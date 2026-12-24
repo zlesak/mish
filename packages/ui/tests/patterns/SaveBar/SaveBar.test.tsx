@@ -1,0 +1,249 @@
+// #660: the bar with "Uložit" of the editors. Where it stands is its stylesheet (jsdom has no layout).
+import { createRef } from 'react';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { createI18n, I18nextProvider, type I18n } from '@mish/i18n';
+import { bottomInset, SAVE_BAR_HEIGHT_VAR } from '../../../src/patterns/SaveBar/bottomInset';
+import { revealNotice } from '../../../src/patterns/SaveBar/revealNotice';
+import { SaveBar, type SaveBarProps } from '../../../src/patterns/SaveBar/SaveBar';
+
+let i18n: I18n;
+beforeAll(async () => {
+  i18n = await createI18n({ language: 'cs' });
+});
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  document.documentElement.removeAttribute('style');
+});
+
+const view = (props: Partial<SaveBarProps> = {}) =>
+  render(
+    <I18nextProvider i18n={i18n}>
+      <SaveBar label="Akce" {...props}>
+        <button type="button">Uložit</button>
+      </SaveBar>
+    </I18nextProvider>,
+  );
+const bar = () => screen.getByRole('region', { name: 'Akce' });
+const reserved = () => document.documentElement.style.getPropertyValue(SAVE_BAR_HEIGHT_VAR);
+const cancel = (onAction: () => void, inMenu?: boolean) => ({
+  id: 'cancel',
+  label: 'Zrušit',
+  onAction,
+  control: <button type="button">Zrušit</button>,
+  ...(inMenu === undefined ? {} : { inMenu }),
+});
+
+/** A bar that sticks, `height` px high (its row as well), in jsdom's window of 768 px. */
+function layout(height: number, position = 'sticky') {
+  const style = window.getComputedStyle.bind(window);
+  vi.spyOn(window, 'getComputedStyle').mockImplementation((element) =>
+    element.hasAttribute('data-mish-save-bar')
+      ? ({ position, getPropertyValue: () => '' } as unknown as CSSStyleDeclaration)
+      : style(element),
+  );
+  vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(height);
+}
+
+describe('SaveBar', () => {
+  it('is a landmark with the state, the summary, the messages and the buttons, the main one last', () => {
+    view({ status: 'Upravujete kvíz', summary: '2 otázky', notices: 'Nejde uložit', more: [cancel(() => {})] });
+    expect(bar().textContent).toContain('Upravujete kvíz');
+    expect(bar().textContent).toContain('2 otázky');
+    expect(bar().textContent).toContain('Nejde uložit');
+    const names = screen.getAllByRole('button').map((b) => b.getAttribute('aria-label') ?? b.textContent);
+    expect(names).toEqual(['Další akce', 'Zrušit', 'Uložit']);
+  });
+
+  it('offers the actions in the menu "Další akce", by the keyboard, and the menu returns the focus', async () => {
+    const onAction = vi.fn();
+    view({ more: [cancel(onAction)] });
+    const user = userEvent.setup();
+    const more = screen.getByRole('button', { name: 'Další akce' });
+    expect(more.getAttribute('aria-haspopup')).toBe('menu');
+    more.focus();
+    await user.keyboard('{Enter}');
+    const item = await screen.findByRole('menuitem', { name: 'Zrušit' });
+    await waitFor(() => expect(document.activeElement).toBe(item));
+    await user.keyboard('{Enter}');
+    expect(onAction).toHaveBeenCalledOnce();
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Další akce' })));
+  });
+
+  it('has no menu without an action for it', () => {
+    view({ more: [cancel(() => {}, false)] });
+    expect(screen.queryByRole('button', { name: 'Další akce' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Zrušit' })).toBeTruthy();
+  });
+
+  it('gives the page its height while it sticks, and takes it back when it goes', () => {
+    layout(64);
+    const ref = createRef<HTMLDivElement>();
+    const { unmount } = view({ ref });
+    expect(ref.current).toBe(bar());
+    expect(reserved()).toBe('64px');
+    document.documentElement.style.setProperty('--mish-cookie-bar-height', '40px');
+    expect(bottomInset()).toBe(104);
+    unmount();
+    expect(reserved()).toBe('');
+  });
+
+  it('takes no room where it does not stick (a low window)', () => {
+    layout(64, 'static');
+    view();
+    expect(reserved()).toBe('0px');
+  });
+
+  it('is let go when its row would take much of the window', () => {
+    layout(400);
+    view();
+    expect(bar().hasAttribute('data-unstuck')).toBe(true);
+  });
+
+  it('is let go while a keyboard covers the bottom of the window', () => {
+    layout(64);
+    const viewport = Object.assign(new EventTarget(), { height: window.innerHeight - 300, scale: 1 });
+    vi.stubGlobal('visualViewport', viewport);
+    view();
+    expect(bar().hasAttribute('data-unstuck')).toBe(true);
+    viewport.height = window.innerHeight;
+    viewport.dispatchEvent(new Event('resize'));
+    expect(bar().hasAttribute('data-unstuck')).toBe(false);
+  });
+});
+
+describe('a field the bar covers (#660)', () => {
+  const rect = (top: number, bottom: number) => () => ({ top, bottom }) as DOMRect;
+  const field = (top: number, bottom: number, parent: Element = bar().parentElement!) => {
+    const input = parent.appendChild(document.createElement('input'));
+    input.getBoundingClientRect = rect(top, bottom);
+    return input;
+  };
+  const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+  const scrolled = async (input: HTMLElement) => {
+    const scrollBy = vi.fn();
+    vi.stubGlobal('scrollBy', scrollBy);
+    input.focus();
+    await frame();
+    return scrollBy.mock.calls;
+  };
+  const stand = () => {
+    view();
+    bar().getBoundingClientRect = rect(600, 660);
+  };
+
+  it('is scrolled out from under it when the keyboard reaches it, not under a pointer', async () => {
+    stand();
+    const covered = field(580, 640);
+    expect(await scrolled(covered)).toEqual([[0, 48]]);
+    expect(await scrolled(field(100, 140))).toEqual([]);
+    document.dispatchEvent(new Event('pointerdown'));
+    expect(await scrolled(covered)).toEqual([]);
+  });
+
+  it('is only of what the bar saves: a dialog, list or menu over the page does not scroll the page', async () => {
+    stand();
+    const layer = document.body.appendChild(document.createElement('div'));
+    expect(await scrolled(field(580, 640, layer))).toEqual([]);
+    layer.remove();
+  });
+
+  it('is never scrolled back up when it starts above the window', async () => {
+    stand();
+    expect((await scrolled(field(-40, 640))).every(([, y]) => y >= 0)).toBe(true);
+  });
+});
+
+describe('a link in a long message (#660)', () => {
+  // The box of the messages is 100 px high and scrolls by itself; the page does not move for it (the stylesheet's
+  // negative margin), so the box is scrolled by hand.
+  it('is brought into sight inside the box when it takes the focus', async () => {
+    view({ notices: <a href="#name">Vyplňte název.</a> });
+    const link = screen.getByRole('link', { name: 'Vyplňte název.' });
+    const box = link.parentElement!;
+    const rect = (top: number, bottom: number) => () => ({ top, bottom }) as DOMRect;
+    box.getBoundingClientRect = rect(500, 600);
+    const at = async (top: number, bottom: number) => {
+      link.blur();
+      box.scrollTop = 50;
+      link.getBoundingClientRect = rect(top, bottom);
+      link.focus();
+      // After the browser's own scrolling, which WebKit does after the event.
+      for (let i = 0; i < 2; i += 1) await new Promise((resolve) => requestAnimationFrame(resolve));
+      return box.scrollTop;
+    };
+    expect(await at(610, 630)).toBe(80);
+    expect(await at(480, 500)).toBe(30);
+    expect(await at(520, 540)).toBe(50);
+    // Taller than the box (the whole message takes the focus): its start, not its end.
+    expect(await at(508, 800)).toBe(58);
+  });
+});
+
+describe('the page behind a link of a message (#660)', () => {
+  it('stays where it was when the browser moves it for the focus, as WebKit does', async () => {
+    const scrollTo = vi.fn();
+    vi.stubGlobal('scrollTo', scrollTo);
+    vi.stubGlobal('scrollY', 200);
+    view({ notices: <a href="#name">Vyplňte název.</a> });
+    screen.getByRole('link', { name: 'Vyplňte název.' }).focus();
+    vi.stubGlobal('scrollY', 340);
+    for (let i = 0; i < 2; i += 1) await new Promise((resolve) => requestAnimationFrame(resolve));
+    expect(scrollTo).toHaveBeenCalledWith(window.scrollX, 200);
+  });
+
+  it('follows the link when it is pressed: a click moves the focus on to the field at once', async () => {
+    const scrollTo = vi.fn();
+    vi.stubGlobal('scrollTo', scrollTo);
+    vi.stubGlobal('scrollY', 900);
+    view({ notices: <a href="#name">Vyplňte název.</a> });
+    screen.getByRole('link', { name: 'Vyplňte název.' }).focus();
+    const field = document.body.appendChild(document.createElement('input'));
+    field.focus();
+    vi.stubGlobal('scrollY', 100);
+    for (let i = 0; i < 2; i += 1) await new Promise((resolve) => requestAnimationFrame(resolve));
+    expect(scrollTo).not.toHaveBeenCalled();
+    field.remove();
+  });
+});
+
+describe('revealNotice', () => {
+  const notice = () => {
+    const node = document.body.appendChild(document.createElement('div'));
+    node.scrollIntoView = vi.fn();
+    return node;
+  };
+  const frames = async () => {
+    for (let i = 0; i < 3; i += 1) await new Promise((resolve) => requestAnimationFrame(resolve));
+  };
+
+  it('scrolls to a message after the focus went back to the button, so that it stays in view', async () => {
+    view();
+    const lost = notice();
+    const order: string[] = [];
+    lost.scrollIntoView = vi.fn(() => order.push('message'));
+    revealNotice(lost);
+    // As useFailureFocus does, after the message is in the page: the browser scrolls to the button.
+    screen.getByRole('button', { name: 'Uložit' }).addEventListener('focus', () => order.push('button'));
+    screen.getByRole('button', { name: 'Uložit' }).focus();
+    await frames();
+    expect(order).toEqual(['button', 'message']);
+    expect(lost.scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' });
+    lost.remove();
+  });
+
+  it('leaves the page where the author has gone on', async () => {
+    view();
+    const field = document.body.appendChild(document.createElement('input'));
+    field.focus();
+    const elsewhere = notice();
+    revealNotice(elsewhere);
+    await frames();
+    expect(elsewhere.scrollIntoView).not.toHaveBeenCalled();
+    field.remove();
+    elsewhere.remove();
+  });
+});
