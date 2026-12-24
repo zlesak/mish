@@ -16,6 +16,7 @@
     "retry": "Try again",
     "close": "Close"
   },
+  "noConnection": "Could not reach the server. Check your connection and try again.",
   "serverBusy": "The server is busy right now. Try again in a moment.",
   "partial": {
     "chapters": "Showing {shown, number} of {total, plural, one {# chapter} other {# chapters}}, refine your search.",
@@ -23,6 +24,21 @@
     "quizzes": "Showing {shown, number} of {total, plural, one {# quiz} other {# quizzes}}, refine your search.",
     "teachers": "Showing {shown, number} of {total, plural, one {# teacher} other {# teachers}}, refine your search.",
     "groups": "Showing {shown, number} of {total, plural, one {# group} other {# groups}}, refine your search.",
-    "quizzesOnly": "Showing {shown, number} of {total, plural, one {# quiz} other {# quizzes}}."
+    "quizzesOnly": "Showing {shown, number} of {total, plural, one {# quiz} other {# quizzes}}.",
+    "groupsOnly": "Showing {shown, number} of {total, plural, one {# group} other {# groups}}.",
+    "coursesOnly": "Showing {shown, number} of {total, plural, one {# course} other {# courses}}.",
+    "groupNames": "Names are loaded for {shown, number} of {total, plural, one {# group} other {# groups}}.",
+    "people": "A search gives at most {max, number} names. If you don't see the person, narrow it."
+  },
+  "save": {
+    "slow": {
+      "title": "Saving is taking longer than usual",
+      "text": "The server has not answered yet, so we don't know whether your changes were saved. Keep the page open. If no answer comes, we will say so here in a while and you can try again."
+    },
+    "leave": {
+      "title": "Leave while saving?",
+      "text": "The server has not confirmed yet that your changes are saved. If you leave, they may not be. If you stay, you will see here how the save ended.",
+      "leave": "Leave"
+    }
   }
 }

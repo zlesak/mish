@@ -152,7 +152,8 @@ describe('settle() and what the apps render for it (#483)', () => {
       const fallbacks = text.match(/<Suspense\s+fallback=\{[\s\S]*?\}>/g) ?? [];
       expect(fallbacks.length, file).toBeGreaterThan(0);
       for (const fallback of fallbacks)
-        expect(fallback.replace(/\s+/g, ' '), file).toBe('<Suspense fallback={<PageLoading />}>');
+        // PageLoading with whatever it is given, and nothing around or instead of it.
+        expect(fallback.replace(/\s+/g, ' '), file).toMatch(/^<Suspense fallback=\{<PageLoading( [^<>{}]*)?\/>\}>$/);
       expect(text.match(/<Suspense\b/g)?.length, `${file}: every Suspense has its fallback`).toBe(fallbacks.length);
     }
   });

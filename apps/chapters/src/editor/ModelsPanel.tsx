@@ -62,7 +62,7 @@ export function ModelsPanel(props: ModelsPanelProps) {
   const modelCell = (id: string | undefined, empty: string) =>
     id ? (
       <span className={styles.modelName}>
-        {nameOf(id)}
+        <span className={styles.itemName}>{nameOf(id)}</span>
         <Button
           variant="quiet"
           aria-pressed={previewId === id}

@@ -6,27 +6,36 @@
   border: var(--mish-border-width) solid var(--mish-color-border);
   border-radius: var(--mish-radius-lg);
   background: var(--mish-color-surface);
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .params {
   display: grid;
   gap: var(--mish-space-2);
   margin: 0;
+  grid-template-columns: minmax(0, 1fr);
+  min-inline-size: 0;
 }
 
+/* Label and value side by side; where there is no room for both, the value goes under its label (#727). */
 .params div {
-  display: grid;
-  grid-template-columns: minmax(6rem, 10rem) 1fr;
-  gap: var(--mish-space-3);
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mish-space-1) var(--mish-space-3);
 }
 
 .params dt {
   color: var(--mish-color-ink-muted);
   font-weight: var(--mish-text-label-weight);
+  flex: 0 0 10rem;
+  max-inline-size: 100%;
 }
 
 .params dd {
   margin: 0;
+  min-inline-size: 0;
+  overflow-wrap: break-word;
+  flex: 1 1 10rem;
 }
 
 .fieldset {
@@ -85,4 +94,5 @@
   max-inline-size: var(--mish-size-measure);
   margin-inline: auto;
   gap: var(--mish-space-6);
+  grid-template-columns: minmax(0, 1fr);
 }

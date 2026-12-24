@@ -48,6 +48,8 @@
 }
 
 .table tbody th {
+  /* A width to read the name of an area in at any text size; the table scrolls in its box (#727). */
+  min-inline-size: 8rem;
   font-weight: 400;
   overflow-wrap: anywhere;
 }
@@ -92,10 +94,6 @@
   .table th,
   .table td {
     padding-inline: var(--mish-space-1);
-  }
-
-  .table tbody th {
-    min-inline-size: 5rem;
   }
 
   .table .bar {

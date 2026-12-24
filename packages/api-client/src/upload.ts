@@ -14,6 +14,14 @@ export class UploadInterruptedError extends Error {
   }
 }
 
+/** A transfer that sends no byte this long stands still (#715): the upload ends as interrupted. */
+export const UPLOAD_STALL_MS = 60_000;
+/**
+ * The longest wait for the answer to a file that is sent whole. The server checks it before it answers (antivirus up
+ * to 120 s and a minute for the job) and the gateway gives up after 300 s (nginx `proxy_read_timeout`).
+ */
+export const UPLOAD_ANSWER_MS = 330_000;
+
 export interface UploadRequest {
   /** E.g. `/api/models/uploads` (`uploadModelFile`). */
   url: string;
@@ -84,10 +92,30 @@ function send(request: UploadRequest, token: string | null, session: UploadSessi
     xhr.setRequestHeader('X-Request-Id', crypto.randomUUID());
     if (token !== null) xhr.setRequestHeader('Authorization', `Bearer ${token}`);
     for (const [name, value] of Object.entries(request.headers ?? {})) xhr.setRequestHeader(name, value);
-    xhr.upload.onprogress = (event) => request.onProgress?.(event.loaded, event.lengthComputable ? event.total : 0);
+    let stalled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const expectWithin = (ms: number) => {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        stalled = true;
+        xhr.abort();
+      }, ms);
+    };
+    let moved = -1;
+    xhr.upload.onprogress = (event) => {
+      if (event.lengthComputable && event.loaded >= event.total) expectWithin(UPLOAD_ANSWER_MS);
+      // The first report counts too: from then on this browser is known to tell how the transfer goes.
+      else if (event.loaded > moved) expectWithin(UPLOAD_STALL_MS);
+      moved = Math.max(moved, event.loaded);
+      request.onProgress?.(event.loaded, event.lengthComputable ? event.total : 0);
+    };
+    xhr.upload.onload = () => expectWithin(UPLOAD_ANSWER_MS);
     const onAbort = () => xhr.abort();
     request.signal?.addEventListener('abort', onAbort, { once: true });
-    const done = () => request.signal?.removeEventListener('abort', onAbort);
+    const done = () => {
+      clearTimeout(timer);
+      request.signal?.removeEventListener('abort', onAbort);
+    };
     xhr.onload = () => {
       done();
       resolve({ status: xhr.status, body: xhr.responseText, headers: parseHeaders(xhr.getAllResponseHeaders()) });
@@ -99,11 +127,13 @@ function send(request: UploadRequest, token: string | null, session: UploadSessi
     xhr.ontimeout = xhr.onerror;
     xhr.onabort = () => {
       done();
-      reject(new DOMException('The upload was aborted', 'AbortError'));
+      reject(stalled ? new UploadInterruptedError() : new DOMException('The upload was aborted', 'AbortError'));
     };
     const body = new FormData();
     for (const [name, value] of Object.entries(request.fields ?? {})) body.append(name, value);
     body.append(request.field ?? 'file', request.file, request.fileName);
+    // Until the first report of progress the long limit: a browser that reports none must not cut a slow upload.
+    expectWithin(UPLOAD_ANSWER_MS);
     xhr.send(body);
   });
 }

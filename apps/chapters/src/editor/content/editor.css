@@ -237,8 +237,21 @@
   white-space: pre-wrap;
 }
 
+/* As in the reader (#727): a cell breaks only a word longer than the editor is wide; a wider table scrolls in its own
+   box (extensions.ts), not the whole text. */
+.mish-editor-host .ProseMirror .tableWrapper {
+  overflow-x: auto;
+  container-type: inline-size;
+}
+
 .mish-editor-host .ProseMirror table {
   border-collapse: collapse;
+  overflow-wrap: break-word;
+}
+
+.mish-editor-host .ProseMirror td p,
+.mish-editor-host .ProseMirror th p {
+  max-inline-size: calc(100cqi - 2 * var(--mish-space-3) - 2 * var(--mish-border-width));
 }
 
 .mish-editor-host .ProseMirror th,

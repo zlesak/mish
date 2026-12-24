@@ -16,8 +16,9 @@ import type {
   StudentAnswer,
   TextureClickAttemptQuestion,
 } from '@mish/api-client/assessment';
-import { LazySection, lazyRetry } from '@mish/ui/notification';
+import { LazySection, lazyRetry, Notification } from '@mish/ui/notification';
 import styles from './Player.module.css';
+import { canDrawModels } from './webgl';
 
 // The 3D viewer is downloaded only when a texture question is shown (R51, nfr.md: a quiz without one never fetches
 // three): its own chunk, imported on first render.
@@ -252,6 +253,18 @@ export function TextureInput({ question, answer, onChange }: QuestionInputProps<
   const { quizId } = useParams();
   const chosen = answer?.type === 'TEXTURE_CLICK' ? answer.letter : undefined;
   const pick = (letter: string) => onChange({ type: 'TEXTURE_CLICK', letter });
+  // #720: without the model the letters mean nothing, so none are offered; an answer given elsewhere stays.
+  const [canDraw] = useState(canDrawModels);
+  if (!canDraw) {
+    return (
+      <>
+        <Notification tone="warning" live="polite" title={t('player.texture.noModelTitle')}>
+          {t('player.texture.noModelBody')}
+        </Notification>
+        {chosen ? <p className={styles.hint}>{t('player.texture.answered', { letter: chosen })}</p> : null}
+      </>
+    );
+  }
   return (
     <>
       <p className={styles.hint}>{t('player.texture.hint')}</p>

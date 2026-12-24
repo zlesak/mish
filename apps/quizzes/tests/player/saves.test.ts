@@ -443,3 +443,210 @@ describe('offline queue (R65, ASM-062)', () => {
     expect(persist).not.toHaveBeenCalled();
   });
 });
+
+describe('answers read from the server are not taken for another window (#716)', () => {
+  // The server's check stores a copy of the known fields with every value as sent (quiz-core `checkAnswer`: the order of
+  // the ids and the text are untouched); the database may give the keys of an object in another order.
+  const cases: [string, StudentAnswer, StudentAnswer?][] = [
+    ['single choice', { type: 'SINGLE_CHOICE', itemId: 'b' }],
+    ['multiple choice, in another order than the options', { type: 'MULTIPLE_CHOICE', itemIds: ['c', 'a'] }],
+    ['nothing ticked', { type: 'MULTIPLE_CHOICE', itemIds: [] }],
+    ['ordering', { type: 'ORDERING', order: ['c', 'a', 'b'] }],
+    [
+      'matching',
+      { type: 'MATCHING', matches: { l2: 'r1', l1: 'r2' } },
+      { type: 'MATCHING', matches: { l1: 'r2', l2: 'r1' } },
+    ],
+    ['no pair', { type: 'MATCHING', matches: {} }],
+    ['open text as typed', { type: 'OPEN_TEXT', text: '  Stehenni\u0301  kost  ' }],
+    ['cleared text', { type: 'OPEN_TEXT', text: '' }],
+    ['texture click', { type: 'TEXTURE_CLICK', letter: 'A' }],
+  ];
+
+  it.each(cases)('%s', async (_name, answer, stored = answer) => {
+    const server = fakeServer();
+    const { saver } = saverWith(server.send);
+    saver.set('q', answer);
+    await settle();
+    const read = JSON.parse(JSON.stringify(stored)) as StudentAnswer;
+    expect(saver.adopt([{ questionId: 'q', savedSeq: 1, answer: read }])).toBe(false);
+  });
+
+  it('a save on its way while the read answers, and an answer sent and changed again', async () => {
+    const server = fakeServer();
+    const { saver } = saverWith(server.send);
+    saver.set('q', single('a'));
+    await settle();
+    server.holdNext();
+    saver.set('q', single('b'));
+    // The read answers before the save is stored, then after it.
+    expect(saver.adopt([{ questionId: 'q', savedSeq: 1, answer: single('a') }])).toBe(false);
+    expect(saver.adopt([{ questionId: 'q', savedSeq: 2, answer: single('b') }])).toBe(false);
+    saver.set('q', single('c'));
+    expect(saver.adopt([{ questionId: 'q', savedSeq: 2, answer: single('b') }])).toBe(false);
+    expect(saver.answer('q')).toEqual(single('c'));
+  });
+});
+
+describe('what adopting the server’s answers did (#716)', () => {
+  it('says whether a change the server did not have gave way', async () => {
+    const server = fakeServer();
+    const { saver } = saverWith(server.send);
+    saver.set('q', single('a'));
+    saver.set('r', single('a'));
+    await settle();
+    expect(saver.adopt([{ questionId: 'q', savedSeq: 2, answer: single('b') }])).toBe('shown');
+    server.holdNext();
+    saver.set('r', single('b'));
+    expect(saver.adopt([{ questionId: 'r', savedSeq: 3, answer: single('c') }])).toBe('replaced');
+    expect(saver.answer('r')).toEqual(single('c'));
+  });
+});
+
+describe('what a reload of the answers says was dropped (#724)', () => {
+  const stored = (savedSeq: number, itemId: string) => [{ questionId: 'q', savedSeq, answer: single(itemId) }];
+
+  it('a change another window overruled; a later change of the question forgets it', async () => {
+    const server = fakeServer();
+    server.saved.set('q', { seq: 5, answer: single('b') });
+    const first = saverWith(server.send).saver;
+    first.set('q', single('a'));
+    await settle();
+    expect(first.reset(stored(5, 'b'))).toBe(true);
+
+    const { saver } = saverWith(server.send);
+    saver.set('q', single('a'));
+    await settle();
+    // The reload failed; the student answers again and it is stored.
+    saver.set('q', single('c'));
+    await settle();
+    expect(saver.adopt(stored(7, 'd'))).toBe('shown');
+  });
+
+  it('an answer the server refused is not counted', async () => {
+    const send = vi.fn(async () => {
+      throw new ApiError({ type: 'about:blank', title: 'x', status: 422, code: 'VALIDATION_FAILED' });
+    });
+    const { saver } = saverWith(send);
+    saver.set('q', single('a'));
+    await settle();
+    expect(saver.reset(stored(1, 'b'))).toBe(false);
+  });
+
+  it('a save on its way that the server will have stays and is not counted', async () => {
+    const server = fakeServer();
+    const { saver } = saverWith(server.send);
+    server.holdNext();
+    saver.set('q', single('a'));
+    expect(saver.reset([])).toBe(false);
+    expect(saver.answer('q')).toEqual(single('a'));
+    server.releaseAll();
+    await settle();
+    expect(saver.status('q')).toBe('saved');
+  });
+});
+
+describe('a reload keeps what the server has nothing newer for (#724)', () => {
+  const offline = async (): Promise<never> => {
+    throw new TypeError('Failed to fetch');
+  };
+
+  it('two saves of one question, the newer waiting for its retry: it stays and goes', async () => {
+    const server = fakeServer();
+    let down = false;
+    const { saver, scheduled } = saverWith((id, body) => (down ? offline() : server.send(id, body)));
+    server.holdNext();
+    saver.set('q', single('a'));
+    down = true;
+    saver.set('q', single('b'));
+    await settle();
+    expect(saver.reset([{ questionId: 'q', savedSeq: 1, answer: single('a') }])).toBe(false);
+    server.releaseAll();
+    await settle();
+    expect(saver.answer('q')).toEqual(single('b'));
+    expect(scheduled.map((s) => s.cancelled)).toEqual([false]);
+    down = false;
+    saver.retryNow();
+    await settle();
+    expect(server.saved.get('q')).toEqual({ seq: 2, answer: single('b') });
+    expect(saver.status('q')).toBe('saved');
+  });
+
+  it('a save waiting for its retry, the server has none: not dropped', async () => {
+    const { saver, scheduled } = saverWith(offline);
+    saver.set('q', single('a'));
+    await settle();
+    expect(saver.reset([])).toBe(false);
+    expect(saver.answer('q')).toEqual(single('a'));
+    expect(saver.status('q')).toBe('retrying');
+    expect(scheduled.map((s) => s.cancelled)).toEqual([false]);
+  });
+
+  it('a change not sent stays, and gives way only to a newer answer of its question', () => {
+    const { saver } = saverWith(fakeServer().send, {}, [{ questionId: 'q', savedSeq: 1, answer: single('a') }]);
+    saver.draft('q', single('b'));
+    expect(saver.reset([{ questionId: 'q', savedSeq: 1, answer: single('a') }])).toBe(false);
+    expect(saver.answer('q')).toEqual(single('b'));
+    expect(saver.status('q')).toBe('draft');
+    expect(saver.reset([{ questionId: 'q', savedSeq: 2, answer: single('c') }])).toBe(true);
+    expect(saver.answer('q')).toEqual(single('c'));
+  });
+});
+
+describe('one attempt in two windows, close timings (#738)', () => {
+  const inServer = (server: ReturnType<typeof fakeServer>, seq: number, itemId: string) => {
+    server.saved.set('q', { seq, answer: single(itemId) });
+    return [{ questionId: 'q', savedSeq: seq, answer: single(itemId) }];
+  };
+
+  /** An older save is answered as stale while a newer answer is being typed. */
+  async function staleWhileTyping() {
+    const server = fakeServer();
+    const { saver, events } = saverWith(server.send);
+    const snapshot = inServer(server, 5, 'other');
+    server.holdNext();
+    saver.set('q', single('a'));
+    saver.draft('q', single('typed'));
+    server.releaseAll();
+    await settle();
+    expect(events.onStale).toHaveBeenCalledOnce();
+    return { server, saver, snapshot };
+  }
+
+  it('the typed answer is not overruled: it stays through the reload and is stored', async () => {
+    const { server, saver, snapshot } = await staleWhileTyping();
+    expect(saver.reset(snapshot)).toBe(false);
+    expect(saver.answer('q')).toEqual(single('typed'));
+    saver.flush('q');
+    await settle();
+    expect(server.saved.get('q')).toEqual({ seq: 6, answer: single('typed') });
+    expect(saver.status('q')).toBe('saved');
+  });
+
+  it('the typed answer is sent before the reload arrives: the form still shows what the server has', async () => {
+    const { server, saver, snapshot } = await staleWhileTyping();
+    saver.flush('q');
+    await settle();
+    expect(saver.reset(snapshot)).toBe(false);
+    expect(saver.answer('q')).toEqual(single('typed'));
+    expect(server.saved.get('q')).toEqual({ seq: 6, answer: single('typed') });
+  });
+
+  it.each([
+    ['holds the older answer', true],
+    ['has no answer yet', false],
+  ])('a stored answer does not go back when the answers read before it %s', async (_, had) => {
+    const server = fakeServer();
+    const snapshot = had ? inServer(server, 1, 'a') : [];
+    const { saver } = saverWith(server.send, {}, snapshot);
+    saver.set('q', single('b'));
+    await settle();
+    expect(saver.reset(snapshot)).toBe(false);
+    expect(saver.answer('q')).toEqual(single('b'));
+    expect(saver.status('q')).toBe('saved');
+    // The next change takes the next number, so the server stores it.
+    saver.set('q', single('c'));
+    await settle();
+    expect(server.saved.get('q')?.answer).toEqual(single('c'));
+  });
+});

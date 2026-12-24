@@ -41,3 +41,11 @@ export const hrefs = {
  * attempt (#714). The player removes it from the history entry at once.
  */
 export const START_STATE = { start: true } as const;
+
+/**
+ * For the `onClick` of a link that starts an attempt (#716): the address changes with the first press, before the next
+ * page is up, so a double click or a repeated Enter would add a second history entry.
+ */
+export function pressOnce(event: { preventDefault: () => void; currentTarget: HTMLAnchorElement }): void {
+  if (event.currentTarget.pathname === window.location.pathname) event.preventDefault();
+}

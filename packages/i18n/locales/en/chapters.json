@@ -134,7 +134,9 @@
     "nav": {
       "label": "Subchapters of the chapter",
       "previous": "← Previous subchapter",
-      "next": "Next subchapter →"
+      "next": "Next subchapter →",
+      "previousShort": "← Previous",
+      "nextShort": "Next →"
     },
     "course": {
       "label": "Course {name}",
@@ -753,6 +755,13 @@
       "unknown": "The server did not answer with a result, so the content may have been written into the chapter. Try again: the Try again button does not write the content twice. If you close this window, load the chapter again and check its content before you import again.",
       "sentText": "The whole file had been sent, so the server may have accepted it. Before you upload it again, load the chapter and check its content.",
       "lostArea": "{place, select, intro {The main area of the chapter introduction} untitled {The main area of an untitled subchapter} other {The main area of the subchapter “{title}”}} is no longer {hasModel, select, yes {in the model “{model}”} other {in the model}}, so nothing was imported. Choose another area or remove it in the editor first, then import again."
+    },
+    "leave": {
+      "title": "Leave during the import?",
+      "text": "The import has not finished yet. If the file is still uploading, leaving stops it. If the server is already processing it, it goes on and you will find the result in the list of chapters.",
+      "stay": "Stay",
+      "leave": "Leave",
+      "close": "Close"
     }
   }
 }

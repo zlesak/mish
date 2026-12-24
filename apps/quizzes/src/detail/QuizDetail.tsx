@@ -13,7 +13,7 @@ import { useProblemText } from '../common/problem';
 import type { PageProps } from '../common/props';
 import { SignedIn } from '../common/SignedIn';
 import { useViewer } from '../common/viewer';
-import { hrefs, START_STATE } from '../routes';
+import { hrefs, pressOnce, START_STATE } from '../routes';
 import { TeacherActions } from './TeacherActions';
 import links from '../common/links.module.css';
 import styles from './Detail.module.css';
@@ -324,7 +324,7 @@ function Start({ quiz, basePath, needsRepair }: { quiz: QuickQuiz; basePath: str
   if (running)
     return (
       <div className={styles.start}>
-        <Link className={links.accentLink} to={hrefs.attempt(basePath, id)}>
+        <Link className={links.accentLink} to={hrefs.attempt(basePath, id)} onClick={pressOnce}>
           {t('detail.start.resume')}
         </Link>
         <span className={styles.hint}>
@@ -338,7 +338,7 @@ function Start({ quiz, basePath, needsRepair }: { quiz: QuickQuiz; basePath: str
   if (needsRepair) return null;
   return (
     <div className={styles.start}>
-      <Link className={links.accentLink} to={hrefs.attempt(basePath, id)} state={START_STATE}>
+      <Link className={links.accentLink} to={hrefs.attempt(basePath, id)} state={START_STATE} onClick={pressOnce}>
         {t('detail.start.button')}
       </Link>
       {quiz.timeLimit > 0 ? (

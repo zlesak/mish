@@ -38,6 +38,8 @@ let down = false;
 /** Holds the reads of the chapter until the test lets them go. */
 let held: Promise<void> | undefined;
 let refuse = false;
+/** The list of teachers says 102; its second page fails. */
+let morePagesFail = false;
 let keepRefused: string | null = null;
 const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
   const url = new URL(String(input), 'https://app');
@@ -57,6 +59,10 @@ const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     }
   }
   if (key === 'GET /api/chapters/c1') return json(chapter);
+  if (key === 'GET /api/users' && morePagesFail)
+    return url.searchParams.get('page') === null
+      ? json({ ...teachers, total: 102 })
+      : json({ status: 503, code: 'SERVICE_UNAVAILABLE' }, 503);
   if (key === 'GET /api/users')
     // users.yaml `q` maxLength 100 (apps/api queryText(100)): a longer one is refused.
     return (url.searchParams.get('q') ?? '').length > 100
@@ -387,4 +393,17 @@ describe('who has the button', () => {
     );
     expect(container.textContent).toBe('');
   });
+});
+
+describe('#724 a further page of teachers that fails', () => {
+  it('the note says how many of how many are listed', async () => {
+    morePagesFail = true;
+    const user = userEvent.setup();
+    render(remote(i18n, '/chapters/c1', testQueryClient()));
+    await user.click(await screen.findByRole('button', { name: t('owner.button') }));
+    const picker = await screen.findByRole('dialog', { name: t('owner.title', { name: 'Stehenní kost' }) });
+    const note = i18n.t('common:partial.teachers', { shown: 2, total: 102 });
+    expect(await within(picker).findByText(note, {}, { timeout: 20_000 })).toBeTruthy();
+    morePagesFail = false;
+  }, 40_000);
 });

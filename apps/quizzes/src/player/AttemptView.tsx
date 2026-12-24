@@ -19,7 +19,7 @@ import {
   type StudentAnswer,
 } from '@mish/api-client/assessment';
 import { AUTO_SUBMIT_AT_SECONDS, Countdown, playerClock } from './countdown';
-import { leftPages, Submission, type SubmissionPage, type SubmissionState } from './submission';
+import { pendingPresses, leftPages, Submission, type SubmissionPage, type SubmissionState } from './submission';
 import { QuizTimer } from './TimeLeft';
 import { useProblemText } from './problem';
 import { QuestionInput, shownOrder } from './questions';
@@ -33,6 +33,10 @@ import styles from './Player.module.css';
 const TICK_MS = 1000;
 /** At most one time check with the server per this interval when the page comes back (focus, visible again). */
 const RESYNC_MIN_MS = 5000;
+/** The longest a press of "Odevzdat" waits for the server's stored answers before it hands in (#716). */
+const READ_BEFORE_HAND_IN_MS = 3000;
+/** A notice that takes the focus is read by that: not announced as well. */
+const FOCUSED = { live: 'off' } as const;
 /** The summary's number in the row of questions (a symbol, its accessible name comes from the catalogue). */
 const SUMMARY_MARK = '✓';
 
@@ -79,6 +83,14 @@ function partial(question: AttemptQuestion, answer: StudentAnswer | undefined): 
   return done > 0 && done < total ? { done, total } : null;
 }
 
+type Stale = false | 'loaded' | 'gaveWay' | 'held' | 'replaced';
+
+/** The notice after a read no press asked for; a stronger one already shown stays. */
+const afterRead = (shown: Stale, gaveWay: boolean): Stale => {
+  if (!gaveWay) return shown || 'loaded';
+  return shown === 'held' || shown === 'replaced' ? 'replaced' : 'gaveWay';
+};
+
 export function AttemptView({
   Page,
   attempt: initial,
@@ -105,7 +117,22 @@ export function AttemptView({
     document.getElementById('quiz-step')?.focus();
   }, [step]);
   const [warning, setWarning] = useState(false);
-  const [stale, setStale] = useState(false);
+  /**
+   * Answers of another window are shown (#716). 'gaveWay': a change not sent from here is gone with them; 'held' and
+   * 'replaced' (the same two, after a press): the quiz waits to be handed in.
+   */
+  const [stale, setStale] = useState<Stale>(false);
+  /** The notice changed without a press while the focus was elsewhere: a change of a held one is read out. */
+  const [spoken, setSpoken] = useState(false);
+  /** Counts the reloads that dropped a change, so a press knows whether one happened while it waited. */
+  const dropsRef = useRef(0);
+  /** Counts the reloads that replaced the answers (`onStale`). */
+  const swappedRef = useRef(0);
+  /** #716: handing in waited for the answers of another window to be shown, or failed: where the keyboard goes. */
+  const [held, setHeld] = useState(0);
+  const [failures, setFailures] = useState(0);
+  /** Set while the server is asked what it holds before a submission; aborting it ends the wait. */
+  const checkingRef = useRef<AbortController | null>(null);
   const [refused, setRefused] = useState<{ writeLimit: boolean; number: number } | null>(null);
   const [sending, setSending] = useState(false);
   const [submitError, setSubmitError] = useState<unknown>(null);
@@ -122,6 +149,13 @@ export function AttemptView({
   /** The submission of this attempt on its way (submission.ts); it may be an earlier page's. */
   const submissionRef = useRef<Submission | null>(null);
   const reloadRef = useRef<() => void>(() => undefined);
+  /** After a read no press asked for. A notice with the focus is drawn anew when it changes: the focus goes with it. */
+  const noteRead = useCallback((gaveWay: boolean) => {
+    const onNotice = !!document.getElementById('quiz-stale')?.contains(document.activeElement);
+    setStale((shown) => afterRead(shown, gaveWay));
+    setSpoken(gaveWay && !onNotice);
+    if (onNotice) setHeld((n) => n + 1);
+  }, []);
 
   // The countdown and the saver live as long as the page shows this attempt; both are plain objects (tested alone).
   const [countdown] = useState(() => new Countdown(initial, playerClock.now()));
@@ -208,10 +242,12 @@ export function AttemptView({
             closeWith(fresh.resultId ?? undefined, fresh);
             return;
           }
-          saver.reset(fresh.savedAnswers);
+          const gaveWay = saver.reset(fresh.savedAnswers);
+          if (gaveWay) dropsRef.current += 1;
+          swappedRef.current += 1;
           countdown.sync(fresh, playerClock.now());
           setAttempt(fresh);
-          setStale(true);
+          noteRead(gaveWay);
         },
         () => undefined,
       );
@@ -293,6 +329,7 @@ export function AttemptView({
         setSubmitError(state.error);
         setUnsure(state.outcome === 'unanswered');
         finishedRef.current = false;
+        setFailures((n) => n + 1);
         flushStep();
         return;
       }
@@ -367,10 +404,57 @@ export function AttemptView({
     (auto: boolean) => {
       if (finishedRef.current) return;
       leaveStep(false);
+      // Handed in now: that it was not, no longer holds.
+      setStale((shown) => (shown === 'held' ? 'loaded' : shown === 'replaced' ? 'gaveWay' : shown));
       join(Submission.create(initial.attemptId, auto));
     },
     [initial.attemptId, join, leaveStep],
   );
+  // A press hands in only what was seen (#716): answers another window stored meanwhile are shown first. A read that
+  // fails or takes long changes nothing – the submission says what is wrong.
+  const handIn = async () => {
+    if (finishedRef.current || checkingRef.current) return;
+    const wait = new AbortController();
+    checkingRef.current = wait;
+    pendingPresses.set(initial.quizId, wait);
+    const swapped = swappedRef.current;
+    const drops = dropsRef.current;
+    setSubmitError(null);
+    setSending(true);
+    const limit = setTimeout(() => wait.abort(), READ_BEFORE_HAND_IN_MS);
+    // Raced with the abort: also a request still waiting for its token holds nothing back.
+    const fresh = await Promise.race([
+      getQuizAttempt(initial.attemptId, { signal: wait.signal }).catch(() => null),
+      new Promise<null>((resolve) => wait.signal.addEventListener('abort', () => resolve(null))),
+    ]);
+    clearTimeout(limit);
+    checkingRef.current = null;
+    if (pendingPresses.get(initial.quizId) === wait) pendingPresses.delete(initial.quizId);
+    // The student opened the attempt again meanwhile: that page decides.
+    if (wait.signal.reason === 'dropped') return;
+    // The end of the time, or a save that found the attempt closed, came first.
+    if (finishedRef.current) return;
+    const adopted = fresh?.state === 'in-progress' && saver.adopt(fresh.savedAnswers);
+    if (adopted || swappedRef.current !== swapped) {
+      setSending(false);
+      setStale(adopted === 'replaced' || dropsRef.current !== drops ? 'replaced' : 'held');
+      setSpoken(false);
+      setHeld((n) => n + 1);
+      if (!onPageRef.current) onLeftRef.current({ kind: 'refused', timeUp: false });
+      return;
+    }
+    submit(false);
+    // Left while the server was asked: the outcome is said in a message.
+    if (!onPageRef.current) submissionRef.current?.detach(page);
+  };
+  // The notice about the other window, or (the pressed button was gone or disabled) a button to try again.
+  useEffect(() => {
+    if (held) document.getElementById('quiz-stale')?.focus();
+  }, [held]);
+  useEffect(() => {
+    if (!failures || (document.activeElement && document.activeElement !== document.body)) return;
+    (document.getElementById('quiz-submit') ?? document.getElementById('quiz-submit-again'))?.focus();
+  }, [failures]);
   // A submission still on its way from an earlier visit goes on here; leaving hands it back to the messages.
   useEffect(() => {
     const earlier = Submission.running(initial.attemptId);
@@ -407,6 +491,8 @@ export function AttemptView({
       // A submission in flight decides the end itself (its result, or 409 closed); a resync now could find the attempt
       // already submitted and flash the "closed" dialog before the result page (DEVCR-M3-9 R2-3).
       if (doneRef.current || finishedRef.current || document.visibilityState !== 'visible') return;
+      // A press is asking already, and decides with what it reads (#716).
+      if (checkingRef.current) return;
       const at = playerClock.now();
       if (at - last < RESYNC_MIN_MS) return;
       last = at;
@@ -420,18 +506,35 @@ export function AttemptView({
             return;
           }
           countdown.sync(fresh, playerClock.now());
+          // #716: another window may have answered meanwhile.
+          const adopted = !checkingRef.current && saver.adopt(fresh.savedAnswers);
+          if (adopted) noteRead(adopted === 'replaced');
+          else setSpoken(false);
           rerender(); // the timer shows the server's time at once
         },
         () => undefined,
       );
     };
-    document.addEventListener('visibilitychange', resync);
-    window.addEventListener('focus', resync);
-    return () => {
-      document.removeEventListener('visibilitychange', resync);
-      window.removeEventListener('focus', resync);
+    // Once this window was left, or the connection was lost, the next check is not held back.
+    const again = () => {
+      last = Number.NEGATIVE_INFINITY;
     };
-  }, [initial.attemptId, countdown, closeWith]);
+    const onVisibility = () => (document.visibilityState === 'hidden' ? again() : resync());
+    const onOnline = () => {
+      again();
+      resync();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('focus', resync);
+    window.addEventListener('blur', again);
+    window.addEventListener('online', onOnline);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('focus', resync);
+      window.removeEventListener('blur', again);
+      window.removeEventListener('online', onOnline);
+    };
+  }, [initial.attemptId, countdown, closeWith, saver, noteRead]);
 
   // Back online, waiting saves and a waiting submission go at once (R65).
   useEffect(() => {
@@ -470,6 +573,8 @@ export function AttemptView({
       const { deadline } = initial;
       if (!onPageRef.current && isExpired({ deadline, skewMs, updatedAt: now }, now)) return;
       const running = timed && !(deadline !== null && Date.parse(deadline) < now + skewMs);
+      // The session may end next: a press still waiting for its read hands in now (#716).
+      checkingRef.current?.abort();
       const found = (event as CustomEvent<SignOutCheck>).detail;
       found.attempt = {
         unsent: unsent() || found.attempt?.unsent === true,
@@ -580,10 +685,27 @@ export function AttemptView({
           {t('player.offline.pending', { count: saver.pendingCount })}
         </Notification>
       ) : null}
+      {/* There before its text, so it is read out: a notice drawn anew is not. */}
+      <p role="status" className={styles.visuallyHidden}>
+        {spoken && stale === 'replaced' ? t('player.stale.replaced') : ''}
+      </p>
       {stale ? (
-        <Notification tone="info" title={t('player.stale.title')}>
-          {t('player.stale.text')}
-        </Notification>
+        // A held press takes the focus to the notice, which is then not announced too. A key: a new one is a new notice.
+        <div key={stale} id="quiz-stale" tabIndex={-1}>
+          <Notification
+            tone="info"
+            title={t('player.stale.title')}
+            {...(stale === 'held' || stale === 'replaced' ? FOCUSED : null)}
+          >
+            {stale === 'loaded'
+              ? t('player.stale.text')
+              : stale === 'gaveWay'
+                ? t('player.stale.gaveWay')
+                : stale === 'held'
+                  ? t('player.stale.held')
+                  : t('player.stale.replaced')}
+          </Notification>
+        </div>
       ) : null}
       {refused ? (
         <Notification tone="warning" title={t('player.save.failed')}>
@@ -597,7 +719,7 @@ export function AttemptView({
           title={unsure ? t('player.left.submitUnknown') : t('player.submit.failedTitle')}
           action={
             sending ? undefined : (
-              <Button variant="secondary" onPress={() => void submit(false)}>
+              <Button id="quiz-submit-again" variant="secondary" onPress={() => void handIn()}>
                 {t('player.submit.again')}
               </Button>
             )
@@ -711,8 +833,15 @@ export function AttemptView({
         <span className={styles.muted}>
           {onSummary ? t('player.nav.summaryShort') : t('player.nav.position', { n: step + 1, total })}
         </span>
+        {/* A key: React Aria keeps the id a button was mounted with, and this place held "Next". */}
         {onSummary ? (
-          <Button variant="accent" isDisabled={sending || !!ending} onPress={() => void submit(false)}>
+          <Button
+            key="submit"
+            id="quiz-submit"
+            variant="accent"
+            isDisabled={sending || !!ending}
+            onPress={() => void handIn()}
+          >
             {sending
               ? t('player.submit.sending')
               : submitError

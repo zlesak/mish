@@ -70,7 +70,10 @@
     },
     "stale": {
       "title": "Kvíz je otevřený i jinde",
-      "text": "Načetli jsme odpovědi uložené z jiného okna nebo zařízení."
+      "text": "Načetli jsme odpovědi uložené z jiného okna nebo zařízení.",
+      "held": "Načetli jsme odpovědi z jiného okna nebo zařízení. Kvíz zatím není odevzdaný: zkontrolujte je a odevzdejte ho znovu.",
+      "replaced": "Místo vaší neodeslané změny se ukazuje odpověď z jiného okna nebo zařízení. Kvíz zatím není odevzdaný: zkontrolujte odpovědi a odevzdejte ho znovu.",
+      "gaveWay": "Místo vaší neodeslané změny se ukazuje odpověď z jiného okna nebo zařízení."
     },
     "writeLimit": "Další změny odpovědí už se průběžně neukládají. Odešlou se spolu s kvízem.",
     "refused": "Odpověď na otázku {n} server nepřijal, a proto se s kvízem neodešle. Změňte ji, nová odpověď se uloží.",
@@ -103,7 +106,10 @@
       "selected": "Vybrána oblast {letter}.",
       "nothing": "Zatím nic nevybráno.",
       "scene": "3D model k otázce",
-      "loadingScene": "Načítám model…"
+      "loadingScene": "Načítám model…",
+      "noModelTitle": "Na tuto otázku v tomto prohlížeči nejde odpovědět",
+      "noModelBody": "Prohlížeč neumí zobrazit 3D model (WebGL 2). Otevřete kvíz v jiném prohlížeči nebo na jiném zařízení. Ostatní otázky můžete zodpovědět tady.",
+      "answered": "Vaše dřívější odpověď: oblast {letter}. Zůstává uložená."
     },
     "summary": {
       "missingTitle": "{count, plural, one {Zbývá zodpovědět # otázka} few {Zbývá zodpovědět # otázky} other {Zbývá zodpovědět # otázek}}",

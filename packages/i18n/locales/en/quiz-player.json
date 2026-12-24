@@ -70,7 +70,10 @@
     },
     "stale": {
       "title": "The quiz is open elsewhere too",
-      "text": "We loaded the answers saved from another window or device."
+      "text": "We loaded the answers saved from another window or device.",
+      "held": "We loaded the answers from another window or device. The quiz has not been handed in yet: check them and hand it in again.",
+      "replaced": "The answer from another window or device is shown instead of your unsent change. The quiz has not been handed in yet: check your answers and hand it in again.",
+      "gaveWay": "The answer from another window or device is shown instead of your unsent change."
     },
     "writeLimit": "Further changes are no longer saved as you go. They are sent together with the quiz.",
     "refused": "The server did not accept the answer to question {n}, so it is not sent with the quiz. Change it and the new answer is saved.",
@@ -103,7 +106,10 @@
       "selected": "Area {letter} selected.",
       "nothing": "Nothing selected yet.",
       "scene": "3D model for the question",
-      "loadingScene": "Loading the model…"
+      "loadingScene": "Loading the model…",
+      "noModelTitle": "This question cannot be answered in this browser",
+      "noModelBody": "The browser cannot show the 3D model (WebGL 2). Open the quiz in another browser or on another device. You can answer the other questions here.",
+      "answered": "Your earlier answer: area {letter}. It stays saved."
     },
     "summary": {
       "missingTitle": "{count, plural, one {# question left to answer} other {# questions left to answer}}",

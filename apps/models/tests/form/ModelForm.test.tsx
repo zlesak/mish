@@ -2391,6 +2391,28 @@ describe('what is said and compared after a model save (#590, #583)', () => {
     expect(screen.queryByText(t('detail.error'))).toBeNull();
   });
 
+  it('#716: offline, neither a save nor a load blames the server', async () => {
+    const user = userEvent.setup();
+    const fake = api.getMockImplementation()!;
+    const view = render(remote(i18n, '/models/m9/edit', shellQueryClient()));
+    await screen.findByRole('textbox', { name: t('form.name') });
+    await user.type(nameField(), ' jedna');
+    const offline = () => Promise.reject(new TypeError('Failed to fetch'));
+    api.mockImplementation(offline);
+    await press(user, 'form.save');
+    const noConnection = i18n.t('common:noConnection');
+    const server500 = i18n.t('common:problem.INTERNAL_ERROR');
+    // The end of this save is not known: its own text stays.
+    expect(await screen.findByText(t('form.saveUnknown.text'))).toBeTruthy();
+    expect(document.body.textContent).not.toContain(server500);
+    view.unmount();
+    render(remote(i18n, '/models/m9/edit', shellQueryClient()));
+    expect(await screen.findByText(t('detail.error'))).toBeTruthy();
+    expect(document.body.textContent).toContain(noConnection);
+    expect(document.body.textContent).not.toContain(server500);
+    api.mockImplementation(fake);
+  });
+
   /** Opens the form, meets a conflict and asks for the current version, which answers with `reload`. */
   async function reloadAfterConflict(reload: () => Promise<Response> | Response) {
     const user = userEvent.setup();
@@ -2520,6 +2542,42 @@ describe('what is said and compared after a model save (#590, #583)', () => {
     await press(user, 'form.save');
     expect(await screen.findByText(t('form.left.filesFailed'))).toBeTruthy();
     expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+});
+
+describe('#715: leaving the model form while its save is on its way', () => {
+  it('asks in words of the save, also for a reload', async () => {
+    const real = api.getMockImplementation()!;
+    api.mockImplementation((input, init) =>
+      init?.method === 'PUT' ? new Promise<Response>(() => undefined) : real(input, init),
+    );
+    const user = userEvent.setup();
+    render(remote(i18n, '/models/m9/edit'));
+    await user.type(await screen.findByRole('textbox', { name: t('form.name') }), '!');
+    await user.click(screen.getByRole('button', { name: t('form.save') }));
+    await waitFor(() => expect(calls('PUT', '/api/models/m9')).toBe(1));
+    expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBe(false);
+    await user.click(screen.getByRole('link', { name: 'Informace' }));
+    expect(await screen.findByRole('alertdialog', { name: i18n.t('common:save.leave.title') })).toBeTruthy();
+    api.mockImplementation(real);
+  });
+});
+
+describe('#715: a model publish without an answer', () => {
+  it('is told to take long after the processing, and ends as one without an answer', async () => {
+    publishAnswers = [() => new Promise<Response>(() => undefined)];
+    render(remote(i18n, '/models/m9/edit'));
+    const name = await screen.findByRole('textbox', { name: t('form.name') });
+    await userEvent.setup().type(name, '!');
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    onTestFinished(() => void vi.useRealTimers());
+    const user = userEvent.setup({ advanceTimers: (ms) => void vi.advanceTimersByTime(ms) });
+    await user.click(screen.getByRole('button', { name: t('form.publish') }));
+    await waitFor(() => expect(calls('POST', '/api/models/m9/publish')).toBe(1));
+    await act(() => vi.advanceTimersByTimeAsync(16_000));
+    expect(screen.getByText(i18n.t('common:save.slow.title'))).toBeTruthy();
+    await act(() => vi.advanceTimersByTimeAsync(80_000));
+    expect(await screen.findByText(t('form.publishFailed.title'))).toBeTruthy();
   });
 });
 

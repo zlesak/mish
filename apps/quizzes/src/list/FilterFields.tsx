@@ -78,7 +78,12 @@ export default function FilterFields({ values, staff, authors, chapterName, onCh
         options={chapterOptions}
         onSearch={setChapterText}
         isLoading={chapters.isFetching}
-        note={partialNote('chapters', chapters.data)}
+        // Chosen ones listed on top count too (#724: not "100 of 101" with all 101 there); one without a name does not.
+        note={partialNote(
+          'chapters',
+          chapters.data,
+          chapterSearch ? undefined : chapterOptions.filter((c) => c.label !== c.id).length,
+        )}
       />
       {staff ? (
         <>

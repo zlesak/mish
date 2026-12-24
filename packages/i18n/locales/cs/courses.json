@@ -90,6 +90,7 @@
     "title": "Kurz",
     "loading": "Načítám kurz",
     "errorTitle": "Kurz není k dispozici",
+    "failedTitle": "Kurz se nepodařilo načíst",
     "missing": "Tento kurz neexistuje, nebo k němu nemáte přístup.",
     "backToList": "Zpět na kurzy",
     "edit": "Upravit kurz",
@@ -235,7 +236,8 @@
     "shared": "Sdílená s vámi",
     "allTaken": {
       "title": "Zobrazené kapitoly už v kurzu jsou",
-      "text": "Další najdete podle názvu."
+      "text": "Další najdete podle názvu.",
+      "textWhole": "Hledání neodpovídá žádná jiná kapitola."
     }
   },
   "access": {
