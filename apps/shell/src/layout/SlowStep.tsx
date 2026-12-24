@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { Routes, useLocation } from 'react-router';
+import { Route, Routes, useLocation } from 'react-router';
 import { PageLoading } from './PageLoading';
 import { focusContent } from './navigationFocus';
 import styles from './SlowStep.module.css';
@@ -36,32 +36,36 @@ function watchAddress(changed: () => void): () => void {
 export function SlowStep({ children }: { children: ReactNode }) {
   const { pathname } = useLocation();
   const shownRef = useRef(pathname);
-  /** The page still shown when its step became slow. */
-  const [behind, setBehind] = useState<string>();
+  /** The page still shown when its step became slow, and the address on its way. */
+  const [step, setStep] = useState<{ from: string; to: string }>();
+  /** The title of the page still shown, kept while its loading page stands in for it. */
+  const titleRef = useRef<string>(undefined);
   useLayoutEffect(() => {
     shownRef.current = pathname;
+    // The next page came: the old title is not to be brought back by a later change of this address.
+    titleRef.current = undefined;
   }, [pathname]);
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
-    let title: string | undefined;
     const unwatch = watchAddress(() => {
       clearTimeout(timer);
+      const to = window.location.pathname;
       // Left behind for good once another page was shown: a return to it starts with it in sight.
-      setBehind((was) => (was === shownRef.current ? was : undefined));
-      if (window.location.pathname === shownRef.current) {
+      setStep((was) => (was?.from === shownRef.current ? { from: was.from, to } : undefined));
+      if (to === shownRef.current) {
         // Back to the page still mounted, after its loading page: it does not set its title again, and no new page
         // comes to take the focus.
-        if (title !== undefined) {
-          document.title = title;
+        if (titleRef.current !== undefined) {
+          document.title = titleRef.current;
           timer = setTimeout(focusContent);
         }
-        title = undefined;
-        return setBehind(undefined);
+        titleRef.current = undefined;
+        return setStep(undefined);
       }
       timer = setTimeout(() => {
         if (window.location.pathname === shownRef.current) return;
-        title ??= document.title;
-        setBehind(shownRef.current);
+        titleRef.current ??= document.title;
+        setStep({ from: shownRef.current, to });
       }, SLOW_STEP_MS);
     });
     return () => {
@@ -69,11 +73,16 @@ export function SlowStep({ children }: { children: ReactNode }) {
       unwatch();
     };
   }, []);
-  const slow = behind === pathname;
+  const slow = step?.from === pathname;
   return (
     <>
       {/* First, so that its <main> is the one an id finds. */}
-      {slow ? <PageLoading /> : null}
+      {/* Under the address on its way, which the router does not give yet: the header marks that section. */}
+      {slow ? (
+        <Routes location={step.to}>
+          <Route path="*" element={<PageLoading />} />
+        </Routes>
+      ) : null}
       <div className={slow ? styles.behind : undefined} inert={slow}>
         {children}
       </div>

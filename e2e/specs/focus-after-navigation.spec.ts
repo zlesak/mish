@@ -180,11 +180,21 @@ test.describe('#762: focus after a navigation from the header, the account menu,
       await arrived('/chapters', catalogText('chapters:page.title'));
 
       await page.getByRole('main').getByRole('link', { name: chapter.name }).click();
+      // #763: a slow step inside a part of the application shows the loading page (its h1 is read, not shown).
+      if (delay > 0)
+        await expect(page.getByRole('heading', { level: 1, name: catalogText('shell:remote.loading') })).toBeAttached();
       await expect(page.locator('#chapter-text')).toBeVisible();
       await arrived(new RegExp(`/chapters/${chapter.id}`), chapter.name);
 
       await page.goBack();
       await arrived('/chapters', catalogText('chapters:page.title'));
+
+      // #763: after such a step a change of the query alone leaves the focus, so typed text stays whole.
+      const search = page.getByRole('main').getByRole('searchbox');
+      await search.pressSequentially('abcdef', { delay: 100 });
+      await expect(search).toHaveValue('abcdef');
+      await expect(search).toBeFocused();
+      await expect(page).toHaveURL(/\?q=abcdef$/);
 
       // The menu by keyboard: it gives the focus back to its button, which the next page must not keep.
       await account(page).focus();

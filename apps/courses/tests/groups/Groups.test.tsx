@@ -4,6 +4,8 @@
 // and error states.
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import type { ReactNode } from 'react';
+import { Router } from 'react-router';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi, onTestFinished } from 'vitest';
 import type { I18n } from '@mish/i18n';
 import { LEAVE_GUARD_CHECK_EVENT } from '@mish/ui/leave-guard';
@@ -363,6 +365,26 @@ describe('the listing', () => {
 });
 
 describe('the detail', () => {
+  // While the code of the group's page is loading, this page stays, and Back gives it back to the user (#763).
+  it('#763: a created group closes its form, so that Back before its page came cannot create it again', async () => {
+    const user = userEvent.setup();
+    const push = vi.fn();
+    // A router whose address does not move: the next page is still on its way.
+    const navigator = { createHref: String, go: vi.fn(), push, replace: push };
+    const Stalled = ({ children }: { children: ReactNode }) => (
+      <Router location="/courses/groups" navigator={navigator}>
+        {children}
+      </Router>
+    );
+    render(remote(i18n, '/courses/groups', undefined, Stalled));
+    await user.click(await screen.findByRole('button', { name: t('list.create.open') }));
+    await user.type(screen.getByLabelText(new RegExp(t('list.create.name'))), 'Kroužek');
+    await user.click(screen.getByRole('button', { name: t('list.create.submit') }));
+    await waitFor(() => expect(push).toHaveBeenCalled());
+    expect(await screen.findByRole('button', { name: t('list.create.open') })).toBeTruthy();
+    expect(screen.queryByRole('textbox')).toBeNull();
+  });
+
   it('#764: a group just created whose page cannot be read says that it is saved', async () => {
     const user = userEvent.setup();
     groupStatus = 500;

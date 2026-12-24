@@ -7,7 +7,10 @@ import { BrowserRouter, Route, Routes, useNavigate, type NavigateFunction } from
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SlowStep } from '../../src/layout/SlowStep';
 
-vi.mock('../../src/layout/PageLoading', () => ({ PageLoading: () => <p>loading page</p> }));
+vi.mock('../../src/layout/PageLoading', async () => {
+  const { useLocation } = await import('react-router');
+  return { PageLoading: () => <p>loading page of {useLocation().pathname}</p> };
+});
 
 let navigate: NavigateFunction;
 let arrive: () => void;
@@ -27,7 +30,15 @@ function app() {
   const Next = lazy(
     () =>
       new Promise<{ default: ComponentType }>((resolve) => {
-        arrive = () => resolve({ default: () => <h1>next page</h1> });
+        arrive = () =>
+          resolve({
+            default: () => (
+              <>
+                <h1>next page</h1>
+                <input aria-label="search" />
+              </>
+            ),
+          });
       }),
   );
   return render(
@@ -61,25 +72,25 @@ describe('#763: a slow step inside the application', () => {
     app();
     await go('/next');
     await pass(900);
-    expect(screen.queryByText('loading page')).toBeNull();
+    expect(screen.queryByText(/^loading page/)).toBeNull();
     expect(old()).not.toBeNull();
     await act(async () => arrive());
     await pass(2000);
     expect(screen.getByRole('heading').textContent).toBe('next page');
-    expect(screen.queryByText('loading page')).toBeNull();
+    expect(screen.queryByText(/^loading page/)).toBeNull();
   });
 
   it('a slow one puts the loading page where the old page was, until the new one is there', async () => {
     app();
     await go('/next');
     await pass(1100);
-    expect(screen.getByText('loading page')).toBeTruthy();
+    expect(screen.getByText(/^loading page/)).toBeTruthy();
     // Still mounted, out of reach (and out of sight: SlowStep.module.css).
     expect(old()!.closest('[inert]')).not.toBeNull();
     await act(async () => arrive());
     await pass(500);
     expect(screen.getByRole('heading').textContent).toBe('next page');
-    expect(screen.queryByText('loading page')).toBeNull();
+    expect(screen.queryByText(/^loading page/)).toBeNull();
   });
 
   it('going back to the page before it arrives shows that page at once', async () => {
@@ -92,7 +103,7 @@ describe('#763: a slow step inside the application', () => {
       window.history.back();
       await vi.advanceTimersByTimeAsync(100);
     });
-    expect(screen.queryByText('loading page')).toBeNull();
+    expect(screen.queryByText(/^loading page/)).toBeNull();
     expect(old()!.closest('[inert]')).toBeNull();
     expect(document.title).toBe('MISH – Old');
     expect(document.activeElement?.id).toBe('main-content');
@@ -109,13 +120,38 @@ describe('#763: a slow step inside the application', () => {
       await vi.advanceTimersByTimeAsync(100);
     });
     expect(old()!.closest('[inert]')).toBeNull();
-    expect(screen.queryByText('loading page')).toBeNull();
+    expect(screen.queryByText(/^loading page/)).toBeNull();
+  });
+
+  it('after the page arrived, a change of its query or fragment leaves its title and the focus', async () => {
+    app();
+    document.title = 'MISH – Old';
+    await go('/next');
+    await pass(1100);
+    await act(async () => arrive());
+    await pass(500);
+    document.title = 'MISH – Next';
+    const search = screen.getByRole('textbox', { name: 'search' });
+    search.focus();
+    for (const address of ['/next?q=a', '/next?q=ab', '/next?q=ab#part']) {
+      await go(address);
+      await pass(10);
+      expect(document.title).toBe('MISH – Next');
+      expect(document.activeElement).toBe(search);
+    }
+  });
+
+  it('the loading page is of the address on its way, so that the header marks that section', async () => {
+    app();
+    await go('/next');
+    await pass(1100);
+    expect(screen.getByText(/^loading page/).textContent).toBe('loading page of /next');
   });
 
   it('a change of the query alone is no step', async () => {
     app();
     await go('/?q=a');
     await pass(2000);
-    expect(screen.queryByText('loading page')).toBeNull();
+    expect(screen.queryByText(/^loading page/)).toBeNull();
   });
 });
