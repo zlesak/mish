@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import { keepPreviousData } from '@tanstack/react-query';
 import { MAX_SEARCH_TEXT, shortenQuery } from '@mish/api-client';
-import { useListModels } from '@mish/api-client/models';
-import { useTranslation } from '@mish/i18n';
+import { useListModels, useListModelsByIds } from '@mish/api-client/models';
+import { usePartialNote, useTranslation } from '@mish/i18n';
 import { LazySection, lazyRetry } from '@mish/ui/notification';
 import styles from './Editor.module.css';
 
@@ -35,6 +35,7 @@ export function ModelDialog(props: ModelDialogProps) {
 }
 
 function Picker({ selectedId, onSelect, onClose }: ModelDialogProps) {
+  const partialNote = usePartialNote();
   const { t } = useTranslation('quiz-editor');
   const [query, setQuery] = useState('');
   const [search, setSearch] = useState('');
@@ -47,9 +48,17 @@ function Picker({ selectedId, onSelect, onClose }: ModelDialogProps) {
     { state: 'published', sortBy: 'name', sortDir: 'asc', size: 50, ...(search ? { name: search } : {}) },
     { query: { placeholderData: keepPreviousData } },
   );
-  const items = (models.data?.elements ?? []).flatMap((m) =>
+  const listed = models.data?.elements ?? [];
+  // The chosen model outside the part shown stays in the list while nothing is searched, so it is seen as chosen.
+  const chosenId = selectedId;
+  const outside = chosenId && !search && models.data && !listed.some((m) => m.id === chosenId) ? [chosenId] : [];
+  const chosen = useListModelsByIds({ ids: outside }, { query: { enabled: outside.length > 0 } });
+  const items = [...(outside.length > 0 ? (chosen.data ?? []) : []), ...listed].flatMap((m) =>
     m.id ? [{ id: m.id, label: m.name?.trim() || t('common.unnamed') }] : [],
   );
+  // The name of a picked model that a later search no longer lists.
+  const [names] = useState(() => new Map<string, string>());
+  for (const item of items) names.set(item.id, item.label);
   return (
     <SelectDialog
       isOpen
@@ -59,11 +68,12 @@ function Picker({ selectedId, onSelect, onClose }: ModelDialogProps) {
       searchLabel={t('picker.search')}
       items={items}
       {...(selectedId ? { selectedId } : {})}
-      onSelect={(id) => onSelect({ id, name: items.find((item) => item.id === id)?.label ?? '' })}
+      onSelect={(id) => onSelect({ id, name: names.get(id) ?? '' })}
       cancelLabel={t('picker.cancel')}
       confirmLabel={t('picker.confirm')}
       listLabel={t('picker.list')}
       resultCount={(count) => t('picker.count', { count })}
+      note={partialNote('models', models.data)}
       empty={{
         title: t('picker.empty.title'),
         description: t('picker.empty.text'),

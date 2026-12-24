@@ -93,7 +93,7 @@ const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
   switch (key) {
     case 'GET /api/chapters':
       return json({
-        total: 2,
+        total: chaptersTotal,
         page: 0,
         elements: [
           { id: 'c1', name: 'Mozeček', state: 'published', ownerId: 'alice-sub', myRight: 'owner' },
@@ -121,6 +121,8 @@ const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       return problem(404, 'NOT_FOUND');
   }
 });
+/** How many chapters `listChapters` says match; it answers two of them. */
+let chaptersTotal = 2;
 const calls = (method: string, path: string) =>
   fetchSpy.mock.calls.filter(
     ([u, init]) => (init?.method ?? 'GET') === method && new URL(String(u), 'https://app').pathname === path,
@@ -147,6 +149,7 @@ beforeEach(() => {
     return new Response(null, { status: 204 });
   };
   teachersFail = false;
+  chaptersTotal = 2;
   lostCreates = 0;
   putAnswer = (body) => {
     serverCourse = { ...serverCourse, ...body, version: Number(serverCourse['version']) + 1 };
@@ -191,6 +194,16 @@ describe('the listing (CRS-030 for a teacher)', () => {
 });
 
 describe('founding a course', () => {
+  it('#719: the picker says which part of the chapters it shows', async () => {
+    const user = userEvent.setup();
+    chaptersTotal = 304;
+    render(remote(i18n, '/courses/new'));
+    await user.click(await screen.findByRole('button', { name: t('editor.chapters.add') }));
+    const dialog = await screen.findByRole('dialog', { name: t('picker.title') });
+    const note = await within(dialog).findByText(i18n.t('common:partial.chapters', { shown: 2, total: 304 }));
+    expect(note.closest('[role="status"]')).toBeTruthy();
+  });
+
   it('needs a name, adds her own and a shared chapter from the picker and creates a draft in that order', async () => {
     const user = userEvent.setup();
     render(remote(i18n, '/courses/new'));

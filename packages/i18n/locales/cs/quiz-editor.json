@@ -332,5 +332,20 @@
   },
   "createStale": {
     "text": "Dřívější vytvoření už nelze dohledat. Zkontrolujte seznam; další uložení založí nový kvíz."
+  },
+  "chapterPicker": {
+    "title": "Vybrat kapitolu",
+    "close": "Zavřít",
+    "search": "Název kapitoly",
+    "list": "Kapitoly",
+    "cancel": "Zrušit",
+    "confirm": "Vybrat",
+    "count": "{count, plural, =0 {Žádná kapitola} one {# kapitola} few {# kapitoly} other {# kapitol}}",
+    "loading": "Načítám kapitoly…",
+    "error": "Kapitoly se nepodařilo načíst",
+    "empty": {
+      "title": "Žádná kapitola neodpovídá",
+      "text": "Zkuste jiný název."
+    }
   }
 }

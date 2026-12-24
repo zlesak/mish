@@ -57,3 +57,35 @@ describe('#409 ModelPicker', () => {
     expect(box.value).toBe(`${twentyWords} xy`);
   });
 });
+
+describe('#719 ModelPicker', () => {
+  it('says which part of the models is shown and keeps the chosen one outside it', async () => {
+    const models = Array.from({ length: 50 }, (_, i) => ({ id: `m${i + 1}`, name: `Model ${i + 1}` }));
+    const json = (body: unknown) =>
+      new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    fetchSpy.mockImplementation(async (input: RequestInfo | URL) =>
+      new URL(String(input), 'https://app').pathname === '/api/models/batch'
+        ? json([{ id: 'm60', name: 'Model 60' }])
+        : json({ total: 65, page: 0, elements: models }),
+    );
+    const onSelect = vi.fn();
+    const user = userEvent.setup();
+    render(
+      <I18nextProvider i18n={i18n}>
+        <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+          <ModelPicker
+            target={{ subchapterTitle: null, selectedId: 'm60' }}
+            onSelect={onSelect}
+            onClose={() => undefined}
+          />
+        </QueryClientProvider>
+      </I18nextProvider>,
+    );
+    const chosen = await screen.findByRole('button', { name: 'Model 60' });
+    expect(chosen.getAttribute('aria-pressed')).toBe('true');
+    const note = screen.getByText(i18n.t('common:partial.models', { shown: 50, total: 65 }));
+    expect(note.closest('[role="status"]')).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: i18n.t('chapters:editor.picker.confirm') }));
+    expect(onSelect).toHaveBeenCalledWith({ id: 'm60', name: 'Model 60' });
+  });
+});

@@ -1,0 +1,134 @@
+// @vitest-environment jsdom
+// #719: the chapter of a quiz is chosen from all chapters, by name over the server's search; a part shown says so.
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { I18n } from '@mish/i18n';
+import { fakeAuth, tokensFor } from '../auth';
+import { chapterSummary, json, listChapters } from '../chapterApi';
+import { loadI18n, remote } from '../render';
+
+let chapterId: string | null = null;
+let chapterName: string | undefined;
+let listStatus = 200;
+/** When set, the list of chapters waits for it. */
+let gate: Promise<void> | null = null;
+const writes: Record<string, unknown>[] = [];
+const quiz = () => ({
+  id: 'q1',
+  name: 'Kosti stehna',
+  description: 'Popis',
+  chapterId,
+  ...(chapterName ? { chapterName } : {}),
+  timeLimit: 0,
+  maxAttempts: null,
+  showCorrectAnswers: false,
+  state: 'draft',
+  version: 3,
+  ownerId: 'alice-sub',
+  questions: [
+    {
+      questionId: 'k1',
+      type: 'OPEN_TEXT',
+      questionText: 'Jak?',
+      points: 3,
+      key: { type: 'OPEN_TEXT', acceptableAnswers: ['tak'], exactMatch: false },
+    },
+  ],
+  issues: [],
+});
+const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+  const url = new URL(String(input), 'https://app');
+  if (init?.method === 'PUT') {
+    writes.push(JSON.parse(String(init.body)) as Record<string, unknown>);
+    return json({ ...quiz(), version: 4 });
+  }
+  if (url.pathname === '/api/quizzes/q1/with-answers') return json(quiz());
+  if (url.pathname === '/api/chapters') {
+    if (gate) await gate;
+    return listStatus === 200 ? listChapters(url) : json({ status: 503, code: 'SERVICE_UNAVAILABLE' }, listStatus);
+  }
+  return chapterSummary(url);
+});
+
+let i18n: I18n;
+const t = (key: string, options: Record<string, unknown> = {}) => i18n.t(`quiz-editor:${key}`, options);
+const part = (shown: number, total: number) => i18n.t('common:partial.chapters', { shown, total });
+
+beforeAll(async () => {
+  await fakeAuth(tokensFor('alice-sub', ['student', 'teacher'], 'Alice')).restore();
+  i18n = await loadI18n();
+  await Promise.all([import('../../src/editor/QuizEditorPage'), import('@mish/ui/select-dialog')]);
+  vi.stubGlobal('fetch', fetchSpy);
+}, 60_000);
+beforeEach(() => {
+  chapterId = null;
+  chapterName = undefined;
+  listStatus = 200;
+  gate = null;
+  writes.length = 0;
+});
+afterEach(() => cleanup());
+
+const trigger = () => screen.findByRole('button', { name: new RegExp(`^${t('basics.chapter')}`) }, { timeout: 30_000 });
+async function open() {
+  const user = userEvent.setup();
+  render(remote(i18n, '/quizzes/q1/edit'));
+  await user.click(await trigger());
+  const dialog = await screen.findByRole('dialog', { name: t('chapterPicker.title') }, { timeout: 15_000 });
+  return { user, dialog: within(dialog) };
+}
+const option = (dialog: ReturnType<typeof within>, name: string) => dialog.findByRole('button', { name });
+
+describe('#719 the chapter of a quiz', () => {
+  it('says which part of 304 is shown, finds a chapter beyond it by name and saves it', async () => {
+    const { user, dialog } = await open();
+    await option(dialog, 'Kapitola 001');
+    expect(dialog.queryByRole('button', { name: 'Kapitola 304' })).toBeNull();
+    const note = await dialog.findByText(part(50, 304));
+    expect(note.closest('[role="status"]')).toBeTruthy();
+    await user.type(dialog.getByRole('searchbox', { name: t('chapterPicker.search') }), '304');
+    await user.click(await option(dialog, 'Kapitola 304'));
+    await waitFor(() => expect(dialog.queryByText(part(50, 304))).toBeNull());
+    await user.click(dialog.getByRole('button', { name: t('chapterPicker.confirm') }));
+    await waitFor(async () => expect((await trigger()).textContent).toContain('Kapitola 304'));
+    await user.click(screen.getByRole('button', { name: t('bar.saveDraft') }));
+    await waitFor(() => expect(writes.at(-1)?.['chapterId']).toBe('c304'));
+  });
+
+  it('keeps the linked chapter outside the part chosen and visible; "Bez kapitoly" unlinks', async () => {
+    chapterId = 'c300';
+    chapterName = 'Kapitola 300';
+    const { user, dialog } = await open();
+    expect((await option(dialog, 'Kapitola 300')).getAttribute('aria-pressed')).toBe('true');
+    await user.click(dialog.getByRole('button', { name: t('basics.chapterNone') }));
+    await user.click(dialog.getByRole('button', { name: t('chapterPicker.confirm') }));
+    await waitFor(async () => expect((await trigger()).textContent).toContain(t('basics.chapterNone')));
+    await user.click(screen.getByRole('button', { name: t('bar.saveDraft') }));
+    await waitFor(() => expect(writes.at(-1)?.['chapterId']).toBeNull());
+  });
+
+  it('a chapter that cannot be read is kept, shown by its id', async () => {
+    chapterId = 'gone';
+    const { dialog } = await open();
+    expect((await option(dialog, 'gone')).getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('while the chapters load it says so, not that there are none', async () => {
+    let release = () => undefined as void;
+    gate = new Promise((resolve) => (release = resolve));
+    const { dialog } = await open();
+    expect(dialog.getByRole('status').textContent).toBe(t('chapterPicker.loading'));
+    expect(dialog.queryByText(t('chapterPicker.empty.title'))).toBeNull();
+    release();
+    await option(dialog, 'Kapitola 001');
+  });
+
+  it('a failed search says so', async () => {
+    const { user, dialog } = await open();
+    await option(dialog, 'Kapitola 001');
+    listStatus = 503;
+    await user.type(dialog.getByRole('searchbox', { name: t('chapterPicker.search') }), 'x');
+    expect(await dialog.findByText(t('chapterPicker.error'), {}, { timeout: 10_000 })).toBeTruthy();
+  });
+});

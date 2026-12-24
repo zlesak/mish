@@ -332,5 +332,20 @@
   },
   "createStale": {
     "text": "⟦Ďříívějšíí výťvóóřěňíí ůž ňěělžě ďóóhlěďááť. Žkóňťřóólůjťěě šěžňáám; ďálšíí ůlóóžěňíí žálóóží ňóóvý kvííž.⟧"
+  },
+  "chapterPicker": {
+    "title": "⟦Výýbřáť káápíťóólů⟧",
+    "close": "⟦Žáávříť⟧",
+    "search": "⟦Ňáážěv káápíťóólý⟧",
+    "list": "⟦Káápíťóólý⟧",
+    "cancel": "⟦Žřůůšíť⟧",
+    "confirm": "⟦Výýbřáť⟧",
+    "count": "⟦{count,plural,one{# káápíťóólá} few{# káápíťóólý} other{# káápíťóól} =0{Žááďňá káápíťóólá}}⟧",
+    "loading": "⟦Ňááčíťáám kápííťólýý…⟧",
+    "error": "⟦Káápíťóólý šěě ňěpóóďářííló ňááčíšť⟧",
+    "empty": {
+      "title": "⟦Žááďňá káápíťóólá ňěěóďpóóvíďáá⟧",
+      "text": "⟦Žkůůšťě jííňý ňáážěv.⟧"
+    }
   }
 }

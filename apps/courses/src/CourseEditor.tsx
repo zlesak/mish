@@ -26,7 +26,7 @@ import {
   type Course,
   type CourseInput,
 } from '@mish/api-client/courses';
-import { useTranslation } from '@mish/i18n';
+import { usePartialNote, useTranslation } from '@mish/i18n';
 import { LeaveGuardDialog, useIsOpen, useLeaveGuard } from '@mish/ui/leave-guard';
 import type { RemoteAppProps } from '@mish/mf-config/contract';
 import { Button } from '@mish/ui/button';
@@ -664,6 +664,7 @@ function ChapterPicker({
 }) {
   const { t } = useTranslation('courses');
   const problemText = useProblemText();
+  const partialNote = usePartialNote();
   const [query, setQuery] = useState('');
   // #409: listChapters `name` is queryText(200) on the server; cut at a whole word, silently (a picker's search).
   const search = useDebounced(shortenQuery(query, MAX_SEARCH_TEXT).text);
@@ -687,6 +688,7 @@ function ChapterPicker({
     label: c.name?.trim() || t('common.unnamed'),
     ...(describe(c) ? { secondary: describe(c) } : {}),
   }));
+  const note = partialNote('chapters', found.data, candidates.length);
   return (
     <LazySection onClose={onClose} fallback={null}>
       <SelectDialog
@@ -712,11 +714,13 @@ function ChapterPicker({
         confirmLabel={t('picker.pick')}
         listLabel={t('picker.list')}
         resultCount={(count) => t('picker.count', { count })}
+        note={note}
         empty={
           found.isError
             ? { title: t('picker.error'), description: problemText(found.error) }
             : {
-                title: t('picker.empty.title'),
+                // Every one of the part shown is in the course already: the rest is found by name.
+                title: note ?? t('picker.empty.title'),
                 description: reachesAll ? t('picker.empty.text') : t('picker.empty.textShared'),
               }
         }
