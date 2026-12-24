@@ -1170,6 +1170,25 @@ describe('editing a stored quiz', () => {
     expect(reloadAsks()).toBe(false);
   });
 
+  it('#715: the text is stored as the save goes out, and stays when it is left and the save fails', async () => {
+    let reject!: (error: Error) => void;
+    const gate = new Promise<Response>((_, refuse) => (reject = refuse));
+    replies.update = () => gate as unknown as Response;
+    const record = () => drafts.store!.data.get('alice-sub:quiz:q1')?.body as { name: string } | undefined;
+    await openStored();
+    const u = user();
+    enter(field(t('basics.name')), '!');
+    await u.click(screen.getByRole('button', { name: t('bar.saveDraft') }));
+    // Well before the five seconds of the usual write.
+    await waitFor(() => expect(record()?.name).toContain('!'));
+    await u.click(screen.getByRole('button', { name: t('bar.cancel') }));
+    const dialog = await screen.findByRole('alertdialog', { name: i18n.t('common:save.leave.title') });
+    await u.click(within(dialog).getByRole('button', { name: i18n.t('common:save.leave.leave') }));
+    await waitFor(() => expect(currentLocation()).toBe('/quizzes/q1'));
+    await act(async () => reject(new TypeError('Failed to fetch')));
+    expect(record()?.name).toContain('!');
+  });
+
   it('unsaved changes: "Zrušit" asks "Odejít bez uložení?", staying keeps the form and leaving goes to the quiz', async () => {
     await openStored();
     const u = user();

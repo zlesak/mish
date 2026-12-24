@@ -19,5 +19,6 @@ export {
   type OpenCreate,
 } from './publish';
 export { MAX_CONTENT_QUERY, MAX_SEARCH_TEXT, MAX_USER_QUERY, shortenQuery, type ShortenedQuery } from './query-length';
+export { SAVE_SLOW_MS, useTakesLong } from './waiting';
 export { followOperation, readEvents, type FollowOptions, type StreamEnd } from './operation-stream';
 export { uploadFile, UploadInterruptedError, type UploadRequest, type UploadSession } from './upload';

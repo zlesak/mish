@@ -14,6 +14,7 @@ import {
   shortenQuery,
   type LostSave,
   type OpenCreate,
+  useTakesLong,
 } from '@mish/api-client';
 import { useListChapters } from '@mish/api-client/chapters';
 import {
@@ -286,7 +287,8 @@ function EditorForm({
   // While a create or a save runs, only what was typed since it was sent would be lost. A delete loses nothing more.
   const unsaved = busy ? !deleting && sent !== null && differs(sent) : differs(valuesOf(stored));
   // Not before the redirect after a delete either.
-  const guard = useLeaveGuard(unsaved, navigate, sending);
+  const guard = useLeaveGuard(unsaved, navigate, sending, conflict);
+  const takesLong = useTakesLong(sending);
 
   const reload = async () => {
     if (!course?.id) return;
@@ -532,7 +534,7 @@ function EditorForm({
             />
           ) : null}
 
-          {guard.slow ? (
+          {takesLong ? (
             <Notification tone="warning" title={t('common:save.slow.title')}>
               <p>{t('common:save.slow.text')}</p>
             </Notification>

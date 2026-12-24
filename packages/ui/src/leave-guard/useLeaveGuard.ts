@@ -28,9 +28,6 @@ export interface SignOutCheck {
   attempt?: { unsent: boolean; timed: boolean };
 }
 
-/** A save with no answer yet: after this long the form says that it takes long (#715). */
-export const SAVE_SLOW_MS = 15_000;
-
 /**
  * "Odejít bez uložení?" (NAV-006; boards MStavy2, KStavy, KvizStavy): while a form has unsaved changes or uploads run,
  * leaving asks first. A reload or closing the tab gets the browser's own question (`beforeunload`); a link inside the
@@ -39,9 +36,10 @@ export const SAVE_SLOW_MS = 15_000;
  * capture phase before the router sees them.
  * One copy for the chapter, quiz and model forms; `@mish/ui` does not depend on the router, so the app passes `navigate`.
  * `sending` = a save is on its way (#715): leaving asks too, until the server has answered. The form words the question
- * for it and offers no save there.
+ * for it and offers no save there. `covered` = the form has a dialog of its own open (a conflict, the impact): the
+ * question gives way, two never stand over each other.
  */
-export function useLeaveGuard(dirty: boolean, navigate: LeaveNavigate, sending = false) {
+export function useLeaveGuard(dirty: boolean, navigate: LeaveNavigate, sending = false, covered = false) {
   const armed = dirty || sending;
   /** An address, or a number of history entries (Back, Forward). */
   const [pending, setPending] = useState<string | number | null>(null);
@@ -49,7 +47,6 @@ export function useLeaveGuard(dirty: boolean, navigate: LeaveNavigate, sending =
   const pendingRef = useRef(pending);
   /** The save ended well and the form stays: an open question goes on to where the author wanted. */
   const savedRef = useRef(false);
-  const [slow, setSlow] = useState(false);
   const navigateRef = useRef(navigate);
   /** Left on purpose (after a save or "Odejít"): a render before the page unmounts must not arm the guard again. */
   const releasedRef = useRef(false);
@@ -63,15 +60,6 @@ export function useLeaveGuard(dirty: boolean, navigate: LeaveNavigate, sending =
     pendingRef.current = pending;
     noteEntry();
   });
-
-  useEffect(() => {
-    if (!sending) return;
-    const timer = setTimeout(() => setSlow(true), SAVE_SLOW_MS);
-    return () => {
-      clearTimeout(timer);
-      setSlow(false);
-    };
-  }, [sending]);
 
   useEffect(() => {
     if (!armed) return;
@@ -138,6 +126,10 @@ export function useLeaveGuard(dirty: boolean, navigate: LeaveNavigate, sending =
     });
   }, [sending, dirty, pending]);
 
+  useEffect(() => {
+    if (covered) whenBack(() => setPending(null));
+  }, [covered]);
+
   return {
     /** Where the user wanted to go; the dialog is open while set. */
     pending,
@@ -149,8 +141,6 @@ export function useLeaveGuard(dirty: boolean, navigate: LeaveNavigate, sending =
       setPending(null);
       if (to !== null) go(to);
     },
-    /** The save takes long (after {@link SAVE_SLOW_MS}); the form says so. */
-    slow,
     /** A save that keeps the form on screen ended well (`release` is for the one that leaves it). */
     saved: () => {
       savedRef.current = true;
@@ -181,7 +171,8 @@ export function useLeaveGuard(dirty: boolean, navigate: LeaveNavigate, sending =
     release: (to: string, state?: unknown, replace = false) => {
       if (!isOpen()) return;
       // #715: a question still open was about leaving: the author gets there.
-      afterSaveRef.current ??= pendingRef.current;
+      // A later question's target wins over the one "save and leave" was pressed for.
+      afterSaveRef.current = pendingRef.current ?? afterSaveRef.current;
       setPending(null);
       releasedRef.current = true;
       dirtyRef.current = false;

@@ -1426,6 +1426,21 @@ describe('the course editor: what counts as unsaved', () => {
     expect(wouldAsk()).toBe(true);
   });
 
+  it('#715: stored while the leave question is open, the author gets there', async () => {
+    let answer!: () => void;
+    const gate = new Promise<void>((resolve) => (answer = resolve));
+    const usual = putAnswer;
+    putAnswer = (body) => gate.then(() => usual(body) as Response) as unknown as Response;
+    const user = await openEditor();
+    await user.type(name(), ' 2');
+    await user.click(screen.getByRole('button', { name: t('editor.save') }));
+    await user.click(backToList());
+    await screen.findByRole('alertdialog', { name: i18n.t('common:save.leave.title') });
+    await act(async () => answer());
+    await waitFor(() => expect(currentLocation()).toBe('/courses'));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+
   it('a changed state', async () => {
     const user = await openEditor();
     await user.click(screen.getByRole('button', { name: new RegExp(t('editor.state')) }));

@@ -1,5 +1,5 @@
-import { getAuthClient } from '@mish/auth';
 import { ApiError, failureOutcome, isApiError } from './problem';
+import { afterWaiting } from './waiting';
 
 /**
  * A write (or the read around it) with no answer this long counts as one with an unknown result (#715). The gateway
@@ -14,31 +14,16 @@ class NoAnswerError extends Error {
   }
 }
 
-/** An ended session holds every request until the user signs in again; that is not the server's silence. */
-function sessionEnded(): boolean {
-  try {
-    return getAuthClient().getState().status === 'expired';
-  } catch {
-    return false;
-  }
-}
-
 /**
  * The answer of `work`, or a failure after {@link SAVE_GIVE_UP_MS}. The request is not aborted: aborting tells nothing
  * about what the server did with it, and a slow one that still arrives is found by the next save.
  */
 export function answerWithin<T>(work: Promise<T>): Promise<T> {
   return new Promise<T>((resolve, reject) => {
-    let waited = 0;
-    const tick = setInterval(() => {
-      waited = sessionEnded() ? 0 : waited + 1000;
-      if (waited < SAVE_GIVE_UP_MS) return;
-      clearInterval(tick);
-      reject(new NoAnswerError());
-    }, 1000);
+    const stop = afterWaiting(SAVE_GIVE_UP_MS, () => reject(new NoAnswerError()));
     work.then(
-      (value) => (clearInterval(tick), resolve(value)),
-      (error: unknown) => (clearInterval(tick), reject(error)),
+      (value) => (stop(), resolve(value)),
+      (error: unknown) => (stop(), reject(error)),
     );
   });
 }

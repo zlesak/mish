@@ -39,16 +39,16 @@ const somethingUnsaved = () => !window.dispatchEvent(new Event(LEAVE_GUARD_CHECK
 
 describe('useLeaveGuard: a save on its way (#715)', () => {
   let own: ReturnType<typeof useLeaveGuard>;
-  function Saving({ dirty = false, sending = false }: { dirty?: boolean; sending?: boolean }) {
-    const g = useLeaveGuard(dirty, navigate, sending);
+  function Saving({ dirty = false, sending = false, covered = false }) {
+    const g = useLeaveGuard(dirty, navigate, sending, covered);
     useEffect(() => {
       own = g;
     });
     return (
       <>
         <a href="/chapters">Kapitoly</a>
+        <a href="/models">Modely</a>
         <span data-testid="pending">{String(g.pending)}</span>
-        <span data-testid="slow">{String(g.slow)}</span>
       </>
     );
   }
@@ -79,6 +79,26 @@ describe('useLeaveGuard: a save on its way (#715)', () => {
     expect(navigate).toHaveBeenCalledWith('/chapters');
   });
 
+  it('gives way to a dialog the form opens', () => {
+    const { rerender } = render(<Saving dirty sending />);
+    ask();
+    rerender(<Saving dirty covered />);
+    expect(pending()).toBe('null');
+  });
+
+  it('a later question wins over the one "save and leave" was pressed for', async () => {
+    navigate.mockReset();
+    const { rerender } = render(<Saving dirty />);
+    ask();
+    let finish!: () => void;
+    void act(() => void own.saveThenLeave(() => new Promise<void>((resolve) => (finish = resolve))));
+    rerender(<Saving dirty sending />);
+    fireEvent.click(screen.getByText('Modely'));
+    act(() => own.release('/done'));
+    expect(navigate).toHaveBeenCalledExactlyOnceWith('/models', {});
+    await act(async () => finish());
+  });
+
   it('release() takes the author where the open question was about', () => {
     navigate.mockReset();
     render(<Saving dirty sending />);
@@ -97,18 +117,6 @@ describe('useLeaveGuard: a save on its way (#715)', () => {
     rerender(<Saving />);
     expect(pending()).toBe('null');
     expect(navigate).not.toHaveBeenCalled();
-  });
-
-  it('says that a save takes long, only after a while', () => {
-    vi.useFakeTimers();
-    const { rerender } = render(<Saving sending />);
-    act(() => vi.advanceTimersByTime(14_999));
-    expect(screen.getByTestId('slow').textContent).toBe('false');
-    act(() => vi.advanceTimersByTime(1));
-    expect(screen.getByTestId('slow').textContent).toBe('true');
-    rerender(<Saving />);
-    expect(screen.getByTestId('slow').textContent).toBe('false');
-    vi.useRealTimers();
   });
 });
 

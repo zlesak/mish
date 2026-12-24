@@ -17,6 +17,7 @@ import {
   answerWithin,
   type LostSave,
   type OpenCreate,
+  useTakesLong,
 } from '@mish/api-client';
 import {
   createModel,
@@ -87,6 +88,9 @@ import styles from './ModelForm.module.css';
 const MB = 1024 * 1024;
 const createUnknown = { type: 'about:blank', title: 'CREATE_UNKNOWN', status: 500, code: 'CREATE_UNKNOWN' };
 const TERMINAL = new Set(['succeeded', 'failed', 'cancelled']);
+
+/** A read of the model is waited for no longer than a write (#715). */
+const readModel = (id: string) => answerWithin(getModel(id));
 
 type Saving = null | { publish: boolean; operation?: Operation };
 
@@ -342,7 +346,16 @@ function ModelForm({
   const navigate = useNavigate();
   // #715: the check before a save belongs to it: left during it, the save never goes out.
   const sending = saving !== null || checkingImpact;
-  const guard = useLeaveGuard(dirty || entries.some((e) => e.status === 'uploading'), navigate, sending);
+  const guard = useLeaveGuard(
+    dirty || entries.some((e) => e.status === 'uploading'),
+    navigate,
+    sending,
+    conflict !== null || impact !== null,
+  );
+  const takesLong = useTakesLong(
+    // Not while the processing runs: its progress is shown. A publish after it may hang like any other write.
+    sending && (!saving?.operation || TERMINAL.has(saving.operation.state)),
+  );
 
   const colorFindings = useAreaColorChecks(entries);
   const { errors, warnings, pending } = formFindings({
@@ -448,8 +461,8 @@ function ModelForm({
    */
   const storedTreeOf = async (held: Model) => {
     if (!openedProcessing)
-      return (filesUnknown ? await getModel(held.id!).catch(() => undefined) : undefined)?.model ?? held.model;
-    const found = await getModel(held.id!);
+      return (filesUnknown ? await readModel(held.id!).catch(() => undefined) : undefined)?.model ?? held.model;
+    const found = await readModel(held.id!);
     // Without files it is a draft whose first processing failed (it stays 'processing' for good) or still runs, and
     // then the server refuses the send itself.
     if (found.processingState === 'processing' && found.model) throw refused('MODEL_PROCESSING');
@@ -476,7 +489,7 @@ function ModelForm({
     let found: Model | undefined;
     let failure: unknown;
     try {
-      found = await getModel(held.id!);
+      found = await readModel(held.id!);
     } catch (readError) {
       failure = readError;
     }
@@ -520,7 +533,7 @@ function ModelForm({
         filesUnknown &&
         isApiError(error) &&
         error.errors?.some((e) => e.code === 'UPLOAD_UNKNOWN') &&
-        (await getModel(model.id!).catch(() => undefined))?.processingState === 'processing'
+        (await readModel(model.id!).catch(() => undefined))?.processingState === 'processing'
       )
         setSaveError({ code: 'MODEL_PROCESSING' });
       else if (await fileGone(error, model, tree)) return;
@@ -541,7 +554,7 @@ function ModelForm({
    */
   async function settle(publish: boolean) {
     setCheckingImpact(true);
-    const found = await getModel(model!.id!).catch(() => undefined);
+    const found = await readModel(model!.id!).catch(() => undefined);
     setCheckingImpact(false);
     if (!found || found.processingState === 'processing' || !guard.isOpen()) return false;
     // Records with the same tree hold the same files: either will do.
@@ -653,7 +666,9 @@ function ModelForm({
       const end = await followOperation(operation.id, {
         onOperation: (next) => setSaving({ publish, operation: next }),
       });
-      return end.operation ?? operation;
+      const last = end.operation ?? operation;
+      setSaving({ publish, operation: last });
+      return last;
     };
     /**
      * #646: an earlier create had no answer and the form holds other content by now. It is sent again as it was; the
@@ -664,7 +679,7 @@ function ModelForm({
       // A failed processing removed the model: there is none to edit.
       if (operation.state === 'failed') return void (createRef.current = undefined);
       if (operation.state !== 'succeeded') throw new ApiError(createUnknown);
-      const found = await createdItem(createRef, () => getModel(operation.resource!.id!));
+      const found = await createdItem(createRef, () => readModel(operation.resource!.id!));
       // Over the version the create made: a later change by someone else is a conflict.
       stored = { ...found, version: 1 };
       tree = built && !sameAsStored(built, found.model) ? filesOver(found.model) : null;
@@ -684,7 +699,7 @@ function ModelForm({
         return undefined;
       } catch (error) {
         if (failureOutcome(error) !== 'unanswered') throw error;
-        const found = await getModel(modelId).catch(() => undefined);
+        const found = await readModel(modelId).catch(() => undefined);
         // An edit leaves a published model published: there one version more can be someone else's save.
         const wasPublished = stored?.state === 'published';
         if (found && publishedAt(found, own) && (!wasPublished || found.version === own)) return found;
@@ -739,7 +754,7 @@ function ModelForm({
       (sameAsStored(built, found.model) || (tree !== null && sameStoredFiles(found.model, stored?.model)));
     /** The model after a save without an answer; nothing can be told while its new files are processed. */
     const readStored = async (modelId: string, over: number, files: boolean) => {
-      const found = await answerWithin(getModel(modelId));
+      const found = await readModel(modelId);
       if (files && found.version !== over && found.processingState === 'processing')
         throw new ApiError({ type: 'about:blank', title: 'Processing', status: 409, code: 'MODEL_PROCESSING' });
       return found;
@@ -833,7 +848,7 @@ function ModelForm({
       // #646: an unchanged repeat of a create without an answer: the model it made may have been deleted since.
       if (!stored && open && operation.state === 'succeeded') {
         const id = operation.resource!.id!;
-        await createdItem(createRef, () => getModel(id));
+        await createdItem(createRef, () => readModel(id));
       }
       // #524: the key lasts until the create's outcome is known, not only until it is accepted: after a failed
       // processing the same key would be answered with the failed operation.
@@ -913,7 +928,7 @@ function ModelForm({
    * A publish of `own` that turns out to be stored after all is taken, and nothing is said about a failure.
    */
   async function readPublishTarget(modelId: string, own: number) {
-    const current = await getModel(modelId).catch(() => undefined);
+    const current = await readModel(modelId).catch(() => undefined);
     if (!current) return;
     const published = publishedAt(current, own) && model?.state !== 'published';
     setModel((held) => (published || held?.version === current.version ? current : held));
@@ -1173,7 +1188,7 @@ function ModelForm({
           </Notification>
         </div>
       ) : null}
-      {guard.slow && !saving?.operation ? (
+      {takesLong ? (
         <Notification tone="warning" title={t('common:save.slow.title')}>
           <p>{t('common:save.slow.text')}</p>
         </Notification>

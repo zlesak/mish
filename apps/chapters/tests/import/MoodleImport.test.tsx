@@ -340,6 +340,26 @@ describe('the Moodle import from the chapter listing', () => {
     await waitFor(() => expect(reloadAsks()).toBe(false));
   });
 
+  it('#715: an import that ends while the leave question is open shows its summary; the person stays', async () => {
+    upload.answer = async () => queued();
+    let release!: () => void;
+    stream.gate = new Promise<void>((resolve) => (release = resolve));
+    stream.final = succeededNew();
+    const dialog = await openDialog();
+    const user = await chooseModelAndFile(dialog);
+    await user.click(within(dialog).getByRole('button', { name: tx('start') }));
+    await within(dialog).findByRole('button', { name: tx('background.close') });
+    // A way out that the modal dialog does not cover, as Back.
+    const link = Object.assign(document.createElement('a'), { href: '/models' });
+    document.body.append(link);
+    fireEvent.click(link);
+    link.remove();
+    await screen.findByRole('alertdialog', { name: tx('leave.title') });
+    await act(async () => release());
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    expect(await screen.findByRole('dialog', { name: tx('done.title') })).toBeTruthy();
+  });
+
   it('M3-3: closing the dialog while the server is processing says that the import continues in the background', async () => {
     upload.answer = async () => queued();
     stream.hang = true;

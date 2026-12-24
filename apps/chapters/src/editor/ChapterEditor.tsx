@@ -14,6 +14,7 @@ import {
   sendSave,
   type LostSave,
   type OpenCreate,
+  useTakesLong,
 } from '@mish/api-client';
 import {
   createChapter,
@@ -478,7 +479,8 @@ function ChapterEditorForm(props: FormProps) {
   const dirty = saving === null && changed;
   // #715: a delete loses nothing; any other save on its way is unsaved work until the server has answered.
   const sending = saving !== null && saving !== 'delete';
-  const guard = useLeaveGuard(dirty, navigate, sending);
+  const guard = useLeaveGuard(dirty, navigate, sending, open !== null);
+  const takesLong = useTakesLong(sending);
 
   // The local draft (R57, NAV-007): written every five seconds while there are unsaved changes, offered on the next start.
   const startBody = useMemo<ChapterDraftBody>(
@@ -1135,7 +1137,7 @@ function ChapterEditorForm(props: FormProps) {
           </div>
         </div>
 
-        {guard.slow ? (
+        {takesLong ? (
           <Notification tone="warning" title={t('common:save.slow.title')}>
             <p>{t('common:save.slow.text')}</p>
           </Notification>

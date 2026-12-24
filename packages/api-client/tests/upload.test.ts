@@ -245,6 +245,7 @@ describe('uploadFile: a transfer that stands still (#715)', () => {
 
   it('ends as interrupted when no byte goes for a minute', async () => {
     const outcome = await begin();
+    Manual.last.progress(0);
     await wait(59);
     expect(outcome).not.toHaveBeenCalled();
     await wait(1);
@@ -279,6 +280,13 @@ describe('uploadFile: a transfer that stands still (#715)', () => {
     const outcome = await begin();
     Manual.last.progress(100);
     await wait(330);
+    expect(outcome).toHaveBeenCalledWith('UploadInterruptedError');
+  });
+  it('a browser that reports no progress has the long limit', async () => {
+    const outcome = await begin();
+    await wait(329);
+    expect(outcome).not.toHaveBeenCalled();
+    await wait(1);
     expect(outcome).toHaveBeenCalledWith('UploadInterruptedError');
   });
 });

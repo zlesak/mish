@@ -101,9 +101,10 @@ function send(request: UploadRequest, token: string | null, session: UploadSessi
         xhr.abort();
       }, ms);
     };
-    let moved = 0;
+    let moved = -1;
     xhr.upload.onprogress = (event) => {
       if (event.lengthComputable && event.loaded >= event.total) expectWithin(UPLOAD_ANSWER_MS);
+      // The first report counts too: from then on this browser is known to tell how the transfer goes.
       else if (event.loaded > moved) expectWithin(UPLOAD_STALL_MS);
       moved = Math.max(moved, event.loaded);
       request.onProgress?.(event.loaded, event.lengthComputable ? event.total : 0);
@@ -131,7 +132,8 @@ function send(request: UploadRequest, token: string | null, session: UploadSessi
     const body = new FormData();
     for (const [name, value] of Object.entries(request.fields ?? {})) body.append(name, value);
     body.append(request.field ?? 'file', request.file, request.fileName);
-    expectWithin(UPLOAD_STALL_MS);
+    // Until the first report of progress the long limit: a browser that reports none must not cut a slow upload.
+    expectWithin(UPLOAD_ANSWER_MS);
     xhr.send(body);
   });
 }

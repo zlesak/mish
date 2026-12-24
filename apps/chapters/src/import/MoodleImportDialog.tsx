@@ -115,7 +115,6 @@ export default function MoodleImportDialog({ onClose, onOpenEditor, onImported, 
 
   const live = useOperation(operationStart, (finished) => {
     if (finished.state === 'succeeded' && finished.result && typeof finished.result === 'object') {
-      guard.saved();
       const summary = finished.result as MoodleImportSummary;
       setPhase({ kind: 'done', summary, name: null });
       if (target) return; // the editor shows the chapter's name already

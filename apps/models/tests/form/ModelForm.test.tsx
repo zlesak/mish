@@ -2541,6 +2541,24 @@ describe('#715: leaving the model form while its save is on its way', () => {
   });
 });
 
+describe('#715: a model publish without an answer', () => {
+  it('is told to take long after the processing, and ends as one without an answer', async () => {
+    publishAnswers = [() => new Promise<Response>(() => undefined) as unknown as Response];
+    render(remote(i18n, '/models/m9/edit'));
+    const name = await screen.findByRole('textbox', { name: t('form.name') });
+    await userEvent.setup().type(name, '!');
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    onTestFinished(() => void vi.useRealTimers());
+    const user = userEvent.setup({ advanceTimers: (ms) => void vi.advanceTimersByTime(ms) });
+    await user.click(screen.getByRole('button', { name: t('form.publish') }));
+    await waitFor(() => expect(calls('POST', '/api/models/m9/publish')).toBe(1));
+    await act(() => vi.advanceTimersByTimeAsync(16_000));
+    expect(screen.getByText(i18n.t('common:save.slow.title'))).toBeTruthy();
+    await act(() => vi.advanceTimersByTimeAsync(80_000));
+    expect(await screen.findByText(t('form.publishFailed.title'))).toBeTruthy();
+  });
+});
+
 describe('the browser’s Back leaving the model form', () => {
   it('asks; staying keeps the form, leaving goes back', async () => {
     const user = userEvent.setup();

@@ -1254,6 +1254,21 @@ describe('the group form: what counts as unsaved', () => {
     expect(wouldAsk()).toBe(true);
   });
 
+  it('#715: stored while the leave question is open, the author gets there', async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const usual = putAnswer;
+    putAnswer = () => gate.then(() => usual()) as unknown as Response;
+    const user = await openForm();
+    await user.type(screen.getByLabelText(new RegExp(t('detail.edit.name'))), ' B');
+    await save(user);
+    await user.click(screen.getByRole('link', { name: t('detail.backToList') }));
+    await screen.findByRole('alertdialog', { name: i18n.t('common:save.leave.title') });
+    await act(async () => release());
+    await waitFor(() => expect(currentLocation()).toBe('/courses/groups'));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+
   it('a reload asks while the save is on its way', async () => {
     const reloadAsks = () => !window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
     let release!: () => void;

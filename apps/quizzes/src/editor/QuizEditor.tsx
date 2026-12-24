@@ -12,6 +12,7 @@ import {
   sendSave,
   type LostSave,
   type OpenCreate,
+  useTakesLong,
 } from '@mish/api-client';
 import { useListChapters } from '@mish/api-client/chapters';
 import {
@@ -280,7 +281,8 @@ function QuizEditorForm({
   const dirty = saving === null && changed;
   // #715: a save on its way is unsaved work until the server has answered.
   const sending = saving !== null;
-  const guard = useLeaveGuard(dirty, navigate, sending);
+  const guard = useLeaveGuard(dirty, navigate, sending, conflict !== null);
+  const takesLong = useTakesLong(sending);
   // The local draft (R57, NAV-007): written every five seconds while there are unsaved changes, offered on the next start.
   const localDraft = useLocalDraft<Draft>({
     sub: viewer.user?.id,
@@ -851,7 +853,7 @@ function QuizEditorForm({
             </Notification>
           </div>
         ) : null}
-        {guard.slow ? (
+        {takesLong ? (
           <Notification tone="warning" title={t('common:save.slow.title')}>
             <p>{t('common:save.slow.text')}</p>
           </Notification>

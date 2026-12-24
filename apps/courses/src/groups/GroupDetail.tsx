@@ -1,7 +1,7 @@
 import { useRef, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from 'react-router';
-import { isApiError, nextVersion, sendSave, type LostSave } from '@mish/api-client';
+import { isApiError, nextVersion, sendSave, type LostSave, useTakesLong } from '@mish/api-client';
 import {
   deleteGroup,
   getGetGroupQueryKey,
@@ -174,7 +174,8 @@ function Detail({ Page, basePath, group, stale }: RemoteAppProps & { group: Grou
   const from = busy ? (deleting ? null : sent) : base;
   const changed = from !== null && (name.trim() !== from.name.trim() || description.trim() !== from.description.trim());
   // Not before the redirect after a delete either.
-  const guard = useLeaveGuard(manual && changed, navigate, sending);
+  const guard = useLeaveGuard(manual && changed, navigate, sending, conflict);
+  const takesLong = useTakesLong(sending);
 
   const reload = () => queryClient.invalidateQueries({ queryKey: getGetGroupQueryKey(groupId) });
 
@@ -329,7 +330,7 @@ function Detail({ Page, basePath, group, stale }: RemoteAppProps & { group: Grou
                   {t('detail.delete.button')}
                 </Button>
               </div>
-              {guard.slow ? (
+              {takesLong ? (
                 <Notification tone="warning" title={t('common:save.slow.title')}>
                   <p>{t('common:save.slow.text')}</p>
                 </Notification>

@@ -824,6 +824,44 @@ describe('editing a chapter', () => {
     expect(screen.queryByRole('alertdialog')).toBeNull();
   });
 
+  /** A save held on its way, and "Zrušit" asked about; `fail` / `conflict` end it. */
+  async function leaveWhileSaving() {
+    await openStored();
+    await user().type(screen.getByRole('textbox', { name: new RegExp(t('editor.basics.name')) }), ' II');
+    let release!: () => void;
+    let reject!: (error: Error) => void;
+    writeGate = new Promise<void>((resolve, refuse) => ((release = resolve), (reject = refuse)));
+    await user().click(screen.getByRole('button', { name: t('editor.actions.saveDraft') }));
+    await waitFor(() => expect(sent('PUT', '/api/chapters/c1')).toHaveLength(1));
+    await user().click(screen.getByRole('button', { name: t('editor.actions.cancel') }));
+    const dialog = await screen.findByRole('alertdialog', { name: i18n.t('common:save.leave.title') });
+    return {
+      dialog,
+      fail: () => act(async () => reject(new TypeError('Failed to fetch'))),
+      conflict: () => {
+        updateStatus = 409;
+        return act(async () => release());
+      },
+    };
+  }
+
+  it('#715: left during a save that then fails, the draft is kept', async () => {
+    const { dialog, fail } = await leaveWhileSaving();
+    await user().click(within(dialog).getByRole('button', { name: i18n.t('common:save.leave.leave') }));
+    await waitFor(() => expect(currentLocation()).toBe('/chapters/c1'));
+    await fail();
+    const record = await drafts.store!.get('alice-sub:chapter:c1');
+    expect((record?.body as { name: string } | undefined)?.name).toContain(' II');
+  });
+
+  it('#715: a conflict takes the place of the leave question, never over it', async () => {
+    const { conflict } = await leaveWhileSaving();
+    await conflict();
+    expect(await screen.findByRole('alertdialog', { name: t('editor.conflict.title') })).toBeTruthy();
+    // `hidden`: a dialog under another one is out of reach for a role query otherwise.
+    expect(screen.getAllByRole('alertdialog', { hidden: true })).toHaveLength(1);
+  });
+
   it('leaving with unsaved changes asks "Odejít ze stránky?"', async () => {
     await openStored();
     await user().type(screen.getByRole('textbox', { name: new RegExp(t('editor.basics.name')) }), ' II');

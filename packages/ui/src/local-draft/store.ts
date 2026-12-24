@@ -87,10 +87,15 @@ export function createIndexedDbStore(factory: IDBFactory = indexedDB): DraftStor
     get: async (key) => (await request((await store('readonly')).get(key))) as DraftRecord | undefined,
     put: async (key, record) => {
       const s = await store('readwrite');
-      const written = request(s.put(record, key));
-      // #715: asked for while the page is being left, it must not wait for the page to say that nothing follows.
-      s.transaction.commit?.();
-      await written;
+      const { transaction } = s;
+      // Stored once the transaction is complete: a full quota aborts it after the request has succeeded.
+      await new Promise<void>((resolve, reject) => {
+        transaction.oncomplete = () => resolve();
+        transaction.onabort = () => reject(transaction.error ?? new Error('IndexedDB write aborted'));
+        s.put(record, key);
+        // #715: asked for while the page is being left, it must not wait for the page to say that nothing follows.
+        transaction.commit?.();
+      });
     },
     delete: async (key) => void (await request((await store('readwrite')).delete(key))),
     keys: async () => (await request((await store('readonly')).getAllKeys())).map(String),
