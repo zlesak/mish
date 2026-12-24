@@ -30,7 +30,10 @@ export interface JobDocument<P = unknown> {
   payload: P;
   state: JobState;
   attempts: number;
-  /** How many of the attempts failed because the antivirus did not answer (`scanRetry`), and since when. */
+  /**
+   * How many of the attempts failed because the antivirus did not answer (`scanRetry`), and since when in the present
+   * outage: a failure of another kind clears the time.
+   */
   scanFailures?: number;
   scanFailedAt?: Date;
   /** Overrides the handler's maxAttempts for this job. */
@@ -147,7 +150,7 @@ export type JobHandler<P = unknown> = (job: JobContext<P>) => Promise<void>;
 export interface ScanRetry {
   readonly maxAttempts: number;
   readonly backoffMaxMs: number;
-  /** No further attempt once this long has passed since the first such failure, however long an attempt takes. */
+  /** No further attempt once one outage has lasted this long from its first failure, however long an attempt takes. */
   readonly windowMs: number;
 }
 
@@ -472,7 +475,8 @@ export class QueueWorker {
     const mine = { _id: job._id, leaseOwner: this.owner, state: 'running' as const, attempts: job.attempts };
     if (job.attempts - (job.scanFailures ?? 0) > maxAttempts) {
       // Taken over after crashes more often than allowed: a job that kills its worker must not loop forever.
-      await this.dead(job, reg, new Error('attempts exhausted by lost leases'), maxAttempts);
+      const counted = job.attempts - (job.scanFailures ?? 0);
+      await this.dead(job, reg, new Error('attempts exhausted by lost leases'), counted, maxAttempts);
       return;
     }
     const controller = new AbortController();
@@ -598,7 +602,7 @@ export class QueueWorker {
     const count = scan === undefined ? job.attempts - scanFailures : scanFailures + 1;
     const scanFailedAt = job.scanFailedAt ?? now;
     const overdue = scan !== undefined && now.getTime() - scanFailedAt.getTime() >= scan.windowMs;
-    if (count >= limit || overdue) return this.dead(job, reg, error, limit);
+    if (count >= limit || overdue) return this.dead(job, reg, error, count, limit);
     const retryAt = new Date(
       now.getTime() + backoffMs(count, reg.backoffBaseMs, scan?.backoffMaxMs ?? reg.backoffMaxMs),
     );
@@ -614,6 +618,8 @@ export class QueueWorker {
             updatedAt: now,
             ...(scan === undefined ? {} : { scanFailures: count, scanFailedAt }),
           },
+          // The attempt got past the antivirus or failed before it: the next outage has its own window.
+          ...(scan === undefined ? { $unset: { scanFailedAt: '' } } : {}),
           $push: {
             failures: {
               $each: [{ attempt: job.attempts, at: now, error: describe(error), retryAt }],
@@ -636,7 +642,14 @@ export class QueueWorker {
     );
   }
 
-  private async dead(job: JobDocument, reg: Registration, error: unknown, maxAttempts: number): Promise<void> {
+  /** `counted` and `maxAttempts` are of the same kind of failure, for the alert line. */
+  private async dead(
+    job: JobDocument,
+    reg: Registration,
+    error: unknown,
+    counted: number,
+    maxAttempts: number,
+  ): Promise<void> {
     const now = new Date();
     const r = await this.track(
       this.db.collection<JobDocument>(JOBS_COLLECTION).updateOne(
@@ -662,7 +675,7 @@ export class QueueWorker {
         'event.action': 'dead-letter',
         'mish.job.id': job._id,
         'mish.job.kind': job.kind,
-        'mish.attempts': job.attempts,
+        'mish.attempts': counted,
         'mish.max_attempts': maxAttempts,
         'error.message': describe(error),
       },

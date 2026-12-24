@@ -108,7 +108,8 @@ describe('JobQueue + QueueWorker (AS-02, R17)', () => {
   };
 
   it('an outage of the antivirus does not raise the limit for later failures of other kinds (#723)', async () => {
-    const w = worker();
+    const log = captureLogger();
+    const w = worker({}, log);
     let runs = 0;
     w.register(
       'file-check',
@@ -119,6 +120,33 @@ describe('JobQueue + QueueWorker (AS-02, R17)', () => {
     const job = await drained(w);
     expect(job).toMatchObject({ attempts: 3, scanFailures: 1 });
     expect(job.maxAttempts).toBeUndefined();
+    // The alert line counts the failures its limit is of.
+    expect(log.lines()).toContainEqual(
+      expect.objectContaining({ 'event.action': 'dead-letter', 'mish.attempts': 2, 'mish.max_attempts': 2 }),
+    );
+  });
+
+  it('a second outage of the antivirus has its own window once an attempt failed for another reason (#723)', async () => {
+    const w = worker();
+    const windowMs = 200;
+    let runs = 0;
+    w.register(
+      'file-check',
+      async () => {
+        if (++runs === 1) throw new VirusScanUnavailableError('down');
+        if (runs === 2) {
+          await sleep(windowMs + 50);
+          throw new Error('bug');
+        }
+        if (runs === 3) throw new VirusScanUnavailableError('down again');
+      },
+      { ...scanOptions, scanRetry: { ...scanOptions.scanRetry, windowMs } },
+    );
+    await queue.enqueue({ kind: 'file-check', payload: {} });
+    await expect
+      .poll(async () => (await w.drain(), (await jobs().findOne())?.state), { timeout: ciMs(5_000), interval: 5 })
+      .toBe('succeeded');
+    expect(await jobs().findOne()).toMatchObject({ attempts: 4, scanFailures: 2 });
   });
 
   it.each([

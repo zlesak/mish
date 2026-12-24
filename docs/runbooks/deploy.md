@@ -7,9 +7,9 @@ jen soubor s konfigurací. Lokální vývojový stack popisuje [local-stack.md](
 
 ## Z čeho se vydání skládá
 
-| Co | Kde vzniká | Obsah |
-|---|---|---|
-| `mish-app:<verze>` | `infra/docker/app.Dockerfile` | `apps/api` (NestJS) + migrace `apps/api/migrations`, běží jako `node` (uid 1000) |
+| Co                 | Kde vzniká                    | Obsah                                                                                                                                             |
+| ------------------ | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `mish-app:<verze>` | `infra/docker/app.Dockerfile` | `apps/api` (NestJS) + migrace `apps/api/migrations`, běží jako `node` (uid 1000)                                                                  |
 | `mish-web:<verze>` | `infra/docker/web.Dockerfile` | výstup `pnpm build:release` (shell v kořeni, `remotes/<jméno>/`, `release.json`) a nástroj `release-volume`, který vydání nahraje do svazku nginx |
 
 Verze má tvar `<RRRR.MM.DD>-<sha7>` (stejně jako `pnpm build:release`), obraz nese plný commit v
@@ -23,17 +23,17 @@ frontendu jen přepnutí symlinku.
 
 ## Soubory
 
-| Soubor | Účel |
-|---|---|
-| `infra/compose.yaml` + `infra/compose.staging.yaml` | stack; druhý soubor nahradí zástupnou `app` skutečným image a přidá službu `release` (profil `tools`, nikdy neběží trvale) |
-| `infra/staging.env` (z `staging.env.example`) | konfigurace prostředí: adresa, porty, hesla, `MISH_REGISTRY` |
-| `infra/.deploy/release.env` | stav: `MISH_VERSION` právě nasazeného vydání (zapisuje `deploy.sh`); jiný adresář přes `STATE_DIR`, relativní od kořene repozitáře |
-| `infra/deploy/compose.sh` | `docker compose` s oběma soubory a oběma env soubory – pro ruční příkazy používejte jen tohle |
-| `infra/deploy/build-images.sh` | postaví oba image z aktuálního commitu (lokálně; na VM se v M4 stahují) |
-| `infra/deploy/deploy.sh <verze>` | nasazení |
-| `infra/deploy/rollback.sh` | návrat na předchozí vydání |
-| `infra/deploy/verify.sh <verze>` | kontrola běžícího vydání (spouští ji i `deploy.sh`) |
-| `<svazek releases>/deployments.log` | jeden řádek JSON na každé přepnutí; z něj `rollback.sh` zjistí předchozí vydání |
+| Soubor                                              | Účel                                                                                                                               |
+| --------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `infra/compose.yaml` + `infra/compose.staging.yaml` | stack; druhý soubor nahradí zástupnou `app` skutečným image a přidá službu `release` (profil `tools`, nikdy neběží trvale)         |
+| `infra/staging.env` (z `staging.env.example`)       | konfigurace prostředí: adresa, porty, hesla, `MISH_REGISTRY`                                                                       |
+| `infra/.deploy/release.env`                         | stav: `MISH_VERSION` právě nasazeného vydání (zapisuje `deploy.sh`); jiný adresář přes `STATE_DIR`, relativní od kořene repozitáře |
+| `infra/deploy/compose.sh`                           | `docker compose` s oběma soubory a oběma env soubory – pro ruční příkazy používejte jen tohle                                      |
+| `infra/deploy/build-images.sh`                      | postaví oba image z aktuálního commitu (lokálně; na VM se v M4 stahují)                                                            |
+| `infra/deploy/deploy.sh <verze>`                    | nasazení                                                                                                                           |
+| `infra/deploy/rollback.sh`                          | návrat na předchozí vydání                                                                                                         |
+| `infra/deploy/verify.sh <verze>`                    | kontrola běžícího vydání (spouští ji i `deploy.sh`)                                                                                |
+| `<svazek releases>/deployments.log`                 | jeden řádek JSON na každé přepnutí; z něj `rollback.sh` zjistí předchozí vydání                                                    |
 
 ## Porty lokálního staging-like prostředí
 
@@ -128,13 +128,13 @@ infra/deploy/compose.sh run --rm -T release current        # vydání frontendu,
 infra/deploy/compose.sh ps app                             # běží app a je healthy?
 ```
 
-| Situace | Co udělat |
-|---|---|
-| `deploy.sh` skončil exit 1 (nová app nenaběhla, předchozí běží) | opravit příčinu (log nové app vypsal skript), nasadit znovu |
-| exit 3 nebo `INTERRUPTED: API DOWN` (ani předchozí app neběží) | `infra/deploy/deploy.sh <verze, která naposledy fungovala>`; když nenaběhne kvůli zámku migrací, viz níže |
-| exit 4 (`seed FAILED`, jen se `SEED=1`) | vydání je nasazené a běží; opravit příčinu z výpisu seedu a spustit znovu `NODE_EXTRA_CA_CERTS=infra/.deploy/ca.pem node scripts/seed/seed.ts --base-url <EXTERNAL_BASE_URL>` (idempotentní) |
-| přerušeno při instalaci nebo přepínání frontendu | `deploy.sh <verze>` znovu: instalace i přepnutí jsou idempotentní |
-| app a frontend se liší (`release.env` ≠ `current`) | `infra/deploy/rollback.sh` (dokončí přechod na verzi frontendu), nebo `deploy.sh <nová verze>` |
+| Situace                                                         | Co udělat                                                                                                                                                                                    |
+| --------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `deploy.sh` skončil exit 1 (nová app nenaběhla, předchozí běží) | opravit příčinu (log nové app vypsal skript), nasadit znovu                                                                                                                                  |
+| exit 3 nebo `INTERRUPTED: API DOWN` (ani předchozí app neběží)  | `infra/deploy/deploy.sh <verze, která naposledy fungovala>`; když nenaběhne kvůli zámku migrací, viz níže                                                                                    |
+| exit 4 (`seed FAILED`, jen se `SEED=1`)                         | vydání je nasazené a běží; opravit příčinu z výpisu seedu a spustit znovu `NODE_EXTRA_CA_CERTS=infra/.deploy/ca.pem node scripts/seed/seed.ts --base-url <EXTERNAL_BASE_URL>` (idempotentní) |
+| přerušeno při instalaci nebo přepínání frontendu                | `deploy.sh <verze>` znovu: instalace i přepnutí jsou idempotentní                                                                                                                            |
+| app a frontend se liší (`release.env` ≠ `current`)              | `infra/deploy/rollback.sh` (dokončí přechod na verzi frontendu), nebo `deploy.sh <nová verze>`                                                                                               |
 
 ### Zámek migrací
 
@@ -302,7 +302,7 @@ zůstává zombie, proto čte stav z `/proc`). Jakmile `clamd` skončí, skript 
 `restart: unless-stopped` ho nastartuje znovu. Změřeno na `clamav/clamav-debian:1.5.5`: `kill -9 clamd` → nový
 kontejner `healthy` za ~10 s (podpisy jsou v image; studený start se stahováním může trvat minuty). Rozepsané
 `file-check` to přečkají: dokud antivirus neodpovídá, pauzy mezi pokusy jsou 5, 10, 20, 40 a pak vždy 60 s, takže
-kontrola pokračuje nejpozději minutu po jeho návratu. Zkouší se asi půl hodiny od prvního takového selhání (nejvýše
+kontrola pokračuje nejpozději minutu po jeho návratu. Zkouší se asi půl hodiny od prvního selhání výpadku (nejvýše
 33 pokusů; antivirus, který spojení přijme a neodpoví, jich stihne méně), totéž platí pro import z Moodle. Tyto pokusy
 se nepočítají do 10 pokusů pro ostatní chyby. Formulář mezitím říká, že kontrola trvá déle než obvykle. Kdyby obnova trvala déle, operace skončí `INTERNAL_ERROR` a nahrání se musí
 zopakovat. První nasazení po této změně kontejner `clamd` znovu vytvoří (nový vstupní bod): krátký výpadek

@@ -24,6 +24,15 @@ describe('isDatabaseUnavailable', () => {
     ['a primary stepping down', serverError(189)],
     ['a server shutting down', serverError(91)],
     ['not the primary', serverError(10107)],
+    // The driver wraps what ends a bulk write once it has begun.
+    [
+      'a bulk write that lost the connection',
+      new MongoBulkWriteError(new MongoNetworkError('x') as never, {} as never),
+    ],
+    [
+      'a bulk write that found no server',
+      new MongoBulkWriteError(new MongoServerSelectionError('x', {} as never) as never, {} as never),
+    ],
   ])('is true for %s', (_name, error) => {
     expect(isDatabaseUnavailable(error)).toBe(true);
   });
