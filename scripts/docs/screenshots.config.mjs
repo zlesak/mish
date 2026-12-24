@@ -880,10 +880,10 @@ export const guides = {
       {
         name: 'owners',
         steps: [
-          { scrollTo: { selector: section('Vlastníci', 3), top: 80 } },
+          { scrollTo: { selector: section('Vlastníci'), top: 80 } },
           { wait: 300 },
         ],
-        region: { selector: section('Vlastníci', 3), padding: 16 },
+        region: { selector: section('Vlastníci'), padding: 16 },
       },
       {
         name: 'access',

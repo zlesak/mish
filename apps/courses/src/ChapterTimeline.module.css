@@ -120,8 +120,8 @@ p.name {
   opacity: 0.6;
 }
 
-/* Where the dragged step would go: an outline, so it is seen in forced colours too. */
-.step[data-over] {
+/* Where the dragged step would go: an outline, so it is seen in forced colours too; not over the next marker. */
+.step[data-over] > .row {
   border-radius: var(--mish-radius-md);
   outline: var(--mish-border-width-strong) dashed var(--mish-color-navy);
   outline-offset: var(--mish-space-1);
@@ -130,6 +130,7 @@ p.name {
 /* A badge of a chapter wraps where the column is narrower than its text (large text on a phone). */
 .text > span {
   max-inline-size: 100%;
+  overflow-wrap: anywhere;
   white-space: normal;
 }
 
