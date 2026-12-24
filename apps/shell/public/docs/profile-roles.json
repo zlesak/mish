@@ -45,7 +45,7 @@
         "file": {
           "url": "/docs/img/profile-roles-profile.webp"
         },
-        "alt": "Stránka Můj profil studentky: jméno, po straně Obsah stránky a začátek části Moje studium",
+        "alt": "Stránka Můj profil studentky: jméno, po straně obsah stránky a začátek části Moje studium",
         "caption": "Můj profil",
         "withBorder": true
       }
@@ -61,7 +61,7 @@
         },
         "items": [
           {
-            "content": "Student má na profilu ještě <b>Moje studium</b> (co jste četli, co si zopakovat a poslední výsledky v kvízech) a <b>Data o mém učení</b> (co se o vašem učení zaznamenává a námitka proti sběru). Obojí popisuje návod <i>Moje studium a data o mém učení</i>. V širokém okně má student po straně <b>Obsah stránky</b>: odkazem se dostanete na danou část a právě zobrazená část je v obsahu zvýrazněná.",
+            "content": "Student má na profilu ještě <b>Moje studium</b> (co jste četli, co si zopakovat a poslední výsledky v kvízech) a <b>Data o mém učení</b> (co se o vašem učení zaznamenává a námitka proti sběru). Obojí popisuje návod <i>Moje studium a data o mém učení</i>. V širokém okně má student po straně obsah stránky: odkazem se dostanete na danou část a právě zobrazená část je v obsahu zvýrazněná.",
             "meta": {},
             "items": []
           },

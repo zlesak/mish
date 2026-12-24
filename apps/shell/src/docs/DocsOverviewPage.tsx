@@ -58,7 +58,13 @@ export function DocsOverviewPage() {
   const retryState = busy ? t('loading') : roleRetried && roleFailed ? t('roleRetryFailed') : null;
 
   const body = (() => {
-    if (!list && entries.status === 'loading') return <LoadingStatus text={t('loading')} />;
+    // The list is longer than the viewport: its room is reserved so the footer does not jump when it arrives (CLS).
+    if (!list && entries.status === 'loading')
+      return (
+        <div className={styles.pending}>
+          <LoadingStatus text={t('loading')} />
+        </div>
+      );
     if (!list) return <Notification tone="danger" title={t('failed')} action={retryButton} />;
     const { visible, roleFailed } = list;
     const shown = visible.filter((entry) => (!area || entry.area === area) && matchesQuery(entry, query));

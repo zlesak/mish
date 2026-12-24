@@ -90,7 +90,9 @@ function useCurrentSection(ids: readonly string[]) {
 
 /**
  * A page loaded (or reloaded) at the address of a section: the browser looks for the section before the page is drawn,
- * so it is scrolled to here, and followed while parts above it arrive and push it down, until the person takes over.
+ * so it is scrolled to here, and followed while parts above it arrive and push it down, until the person takes over:
+ * by an input, or by any scroll that is not from here (a drag of the scrollbar says nothing else). A scroll that comes
+ * with a new height of the page is the browser holding its place, not the person.
  * This wins over the position a reload brings back, which is cut to the height the page has before its parts arrive.
  */
 function useArrival(ids: readonly string[], choose: (id: string) => void) {
@@ -109,9 +111,16 @@ function useArrival(ids: readonly string[], choose: (id: string) => void) {
       sizes?.disconnect();
       listening.abort();
     };
+    // Where the last scroll from here left the page.
+    let left: { readonly top: number; readonly height: number } | undefined;
     const align = () => {
       document.getElementById(arrivedAt)?.scrollIntoView?.({ block: 'start', behavior: 'instant' });
+      left = { top: window.scrollY, height: document.documentElement.scrollHeight };
       choose(arrivedAt);
+    };
+    const scrolled = () => {
+      if (!left || document.documentElement.scrollHeight !== left.height) return;
+      if (Math.abs(window.scrollY - left.top) >= 2) stop();
     };
     // A frame later: after the focus and the scroll of a navigation inside the application.
     const frame = requestAnimationFrame(() => {
@@ -126,6 +135,7 @@ function useArrival(ids: readonly string[], choose: (id: string) => void) {
       timer = setTimeout(stop, FOLLOW_MS);
     });
     TAKEN_OVER.forEach((type) => window.addEventListener(type, stop, { passive: true, signal: listening.signal }));
+    window.addEventListener('scroll', scrolled, { passive: true, signal: listening.signal });
     return stop;
   }, [arrivedAt, known, choose]);
 }

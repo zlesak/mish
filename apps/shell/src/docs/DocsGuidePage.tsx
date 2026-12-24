@@ -12,6 +12,7 @@ import { areaLabel, audience } from './DocsOverviewPage';
 import { DOCS_BASE, guideProblems, isDocsImage, isRoleDocsImage, mayRead, neighbours, type DocsGuide } from './guide';
 import { useAuth } from '@mish/auth';
 import { useDocsJson } from './useDocsJson';
+import { useFontsReady } from './useFontsReady';
 import { useGuideImages, useRoleGuide } from './useRoleGuides';
 import { useVisibleEntries } from './useVisibleEntries';
 import styles from './Docs.module.css';
@@ -38,9 +39,14 @@ export function DocsGuidePage({ guideId }: { guideId: string }) {
   const images = useGuideImages(roleGuide.status === 'ready' ? roleGuide.data : null);
   const guide = isPublic ? publicGuide : roleGuide;
 
+  // The text of the guide, once there is one: it is drawn when the fonts for it have arrived.
+  const fontsReady = useFontsReady(
+    guide.status === 'ready' ? `${guide.data.title} ${JSON.stringify(guide.data.blocks)}` : undefined,
+  );
   const loading =
     (!isPublic && entries.status === 'loading') ||
     (!unsafeId && guide.status === 'loading') ||
+    (!unsafeId && guide.status === 'ready' && !fontsReady) ||
     (!isPublic && roleGuide.status === 'ready' && images.status === 'loading');
   const visible = entries.status === 'ready' ? entries.data.visible : entries.publicEntries;
   const allowed = visible.some((entry) => entry.id === guideId);
@@ -68,7 +74,8 @@ export function DocsGuidePage({ guideId }: { guideId: string }) {
     return (
       <ShellPage title={t('title')}>
         {/* A guide is longer than the viewport: the box is reserved so the footer does not jump when it arrives (CLS). */}
-        <div className={styles.pending}>
+        {/* Keyed apart from the guide: a box of its own, not one that moves when the title takes two lines. */}
+        <div key="pending" className={styles.pending}>
           <LoadingStatus text={t('loading')} />
         </div>
       </ShellPage>
@@ -100,7 +107,7 @@ export function DocsGuidePage({ guideId }: { guideId: string }) {
   const links = entries.status === 'ready' ? neighbours(visible, guideId) : undefined;
   return (
     <ShellPage title={guide.data.title}>
-      <div className={styles.reading}>
+      <div key="guide" className={styles.reading}>
         <nav aria-label={t('breadcrumb')} className={styles.crumbs}>
           <Link to={paths.docs}>{t('title')}</Link>
         </nav>

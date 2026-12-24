@@ -6,7 +6,9 @@
   grid-template-columns: minmax(0, 1fr);
   gap: var(--mish-space-4);
   inline-size: 100%;
-  max-inline-size: calc(var(--mish-size-measure) + 12rem);
+
+  /* In rem, as every width here: a `ch` is as wide as the font in use, and the page would move when the font arrives. */
+  max-inline-size: 47rem;
 }
 
 .intro {
@@ -94,7 +96,8 @@
 }
 
 .guide > :is(p, ol, ul, h2, h3) {
-  max-inline-size: var(--mish-size-measure);
+  /* About 70 characters of the reading font. */
+  max-inline-size: calc(var(--mish-text-reading-size) * 37);
 }
 
 /* On a narrow window the areas are a select instead of the row of buttons. */

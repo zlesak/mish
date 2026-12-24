@@ -216,6 +216,16 @@ async function page(path: string, as: string[] | null = ['student'], client: Que
 const cards = () => screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent);
 
 describe('overview', () => {
+  it.each(['/help', '/help/chapter-edit'])(
+    '#666: %s keeps the room of a long page while it loads, so the footer does not jump (CLS)',
+    async (address) => {
+      held = /./;
+      await page(address, ['teacher']);
+      expect(screen.getByText(t('loading')).closest('[class*="pending"]')).not.toBeNull();
+      release();
+    },
+  );
+
   it('a student sees the guides for everyone, not the teacher-only one and not a planned topic', async () => {
     await page('/help');
     await screen.findByText(t('count', { count: 2 }));

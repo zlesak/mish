@@ -160,6 +160,29 @@ describe('a page loaded at the address of a section (#666)', () => {
     expect(jumped()).toEqual(['two']);
   });
 
+  it('leaves the page alone after a scroll it did not make, such as a drag of the scrollbar', async () => {
+    show('/info#two');
+    await paint();
+    // Its own scroll is heard too and changes nothing.
+    fireEvent.scroll(window);
+    await grow();
+    expect(jumped()).toEqual(['two', 'two']);
+    vi.stubGlobal('scrollY', 900);
+    fireEvent.scroll(window);
+    await grow();
+    expect(jumped()).toEqual(['two', 'two']);
+  });
+
+  it('keeps following where the browser moved the scroll because the page changed its height', async () => {
+    show('/info#two');
+    await paint();
+    vi.stubGlobal('scrollY', 300);
+    Object.defineProperty(document.documentElement, 'scrollHeight', { configurable: true, value: 3300 });
+    fireEvent.scroll(window);
+    await grow();
+    expect(jumped()).toEqual(['two', 'two']);
+  });
+
   // A reload brings back a position before the parts have arrived, cut to the height there is by then.
   it('goes to the section even where the browser brought the page part of the way', async () => {
     vi.stubGlobal('scrollY', 177);

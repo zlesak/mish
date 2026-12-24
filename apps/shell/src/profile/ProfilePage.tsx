@@ -55,7 +55,13 @@ export function ProfilePage() {
       {/* The anchor stands outside the lazy part, so it is there while the code of the section is on its way. */}
       {learner ? (
         <div id="study" tabIndex={-1}>
-          <Suspense fallback={<Skeleton label={t('profile.study.loading')} rows={3} />}>
+          <Suspense
+            fallback={
+              <div className={styles.pending}>
+                <Skeleton label={t('profile.study.loading')} rows={3} />
+              </div>
+            }
+          >
             <MyStudy />
           </Suspense>
         </div>
@@ -63,7 +69,13 @@ export function ProfilePage() {
 
       {learner ? (
         <div id="learning-data" tabIndex={-1}>
-          <Suspense fallback={<Skeleton label={t('profile.data.loading')} rows={3} />}>
+          <Suspense
+            fallback={
+              <div className={styles.pendingLong}>
+                <Skeleton label={t('profile.data.loading')} rows={3} />
+              </div>
+            }
+          >
             <LearningData />
           </Suspense>
         </div>

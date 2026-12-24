@@ -12,6 +12,10 @@
   border-block-end: 0;
 }
 
+.section h2 {
+  overflow-wrap: break-word;
+}
+
 .section p {
   margin: 0;
   overflow-wrap: break-word;

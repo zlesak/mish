@@ -28,4 +28,17 @@ describe('the results of "Moje studium" on a narrow window (#666)', () => {
     expect(css).toMatch(/\.pairs thead \{[^}]*clip-path: inset\(50%\)/);
     expect(css).toMatch(/\.cellLabel \{[^}]*display: none/);
   });
+
+  it('a number wraps with its label too: the rule of the wide table must not win', () => {
+    // as specific as `.table .number` or more, and later
+    expect(css).toMatch(/\.pairs tbody \.number \{[^}]*white-space: normal/);
+  });
+});
+
+describe('the panels of the profile while they load (#666)', () => {
+  it.each(['MyStudy', 'ProfilePage'])('%s reserves the room, so nothing under it moves on the screen', (name) => {
+    const css = fs.readFileSync(path.join(__dirname, `../../src/profile/${name}.module.css`), 'utf8');
+    expect(css).toMatch(/\.pending \{[^}]*min-block-size: 80vh/);
+    expect(css).toMatch(/\.pendingLong \{[^}]*min-block-size: 150vh/);
+  });
 });

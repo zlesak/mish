@@ -58,7 +58,12 @@ export default function LearningData() {
         {t('profile.data.error.text')}
       </Notification>
     );
-  else if (q.data === undefined) body = <Skeleton label={t('profile.data.loading')} rows={3} />;
+  else if (q.data === undefined)
+    body = (
+      <div className={styles.pendingLong}>
+        <Skeleton label={t('profile.data.loading')} rows={3} />
+      </div>
+    );
   else body = <DataFull data={q.data} />;
   return (
     <section className={styles.panel} aria-labelledby={headingId}>
@@ -98,30 +103,47 @@ export function DataFull({ data }: { data: LearningDataBody }) {
     <div className={styles.sections}>
       <p className={styles.line}>{t('profile.data.collection', { state: collectionState(data) })}</p>
 
-      <section aria-labelledby={recordsId} className={styles.section}>
+      <section aria-labelledby={recordsId} className={`${styles.section} ${styles.results}`}>
         <h3 id={recordsId} className={styles.heading}>
           {t('profile.data.records.title')}
         </h3>
         <ScrollRegion aria-labelledby={captionId}>
-          <table className={styles.table}>
+          {/* The roles are named: a narrow window draws the table as blocks, which drops them in some browsers. */}
+          <table role="table" className={`${styles.table} ${styles.pairs}`}>
             <caption id={captionId} className={styles.caption}>
               {t('profile.data.records.caption')}
             </caption>
-            <thead>
-              <tr>
-                <th scope="col">{t('profile.data.records.kind')}</th>
-                <th scope="col">{t('profile.data.records.source')}</th>
-                <th scope="col" className={styles.number}>
+            <thead role="rowgroup">
+              <tr role="row">
+                <th role="columnheader" scope="col">
+                  {t('profile.data.records.kind')}
+                </th>
+                <th role="columnheader" scope="col">
+                  {t('profile.data.records.source')}
+                </th>
+                <th role="columnheader" scope="col" className={styles.number}>
                   {t('profile.data.records.count')}
                 </th>
               </tr>
             </thead>
-            <tbody>
+            <tbody role="rowgroup">
               {data.categories.map((row) => (
-                <tr key={row.category}>
-                  <th scope="row">{t('profile.data.category', { category: selector(row.category) })}</th>
-                  <td>{t('profile.data.tier', { tier: row.tier })}</td>
-                  <td className={styles.number}>{format.number(row.count)}</td>
+                <tr role="row" key={row.category}>
+                  <th role="rowheader" scope="row">
+                    {t('profile.data.category', { category: selector(row.category) })}
+                  </th>
+                  <td role="cell">
+                    <span aria-hidden="true" className={styles.cellLabel}>
+                      {t('profile.data.records.source')}
+                    </span>
+                    {t('profile.data.tier', { tier: row.tier })}
+                  </td>
+                  <td role="cell" className={styles.number}>
+                    <span aria-hidden="true" className={styles.cellLabel}>
+                      {t('profile.data.records.count')}
+                    </span>
+                    {format.number(row.count)}
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -158,6 +180,8 @@ function Objection({ state }: { state: LearningDataBody['objection'] }) {
   const mutation = useUpdateMyLearningPreferences();
   const [said, setSaid] = useState<{ text: string; tone: NotificationTone }>({ text: '', tone: 'info' });
   const say = (tone: NotificationTone, text: string) => setSaid({ tone, text });
+  // The first sentence is the title of the message, the others are its text.
+  const [title = '', ...rest] = said.text.split(/(?<=\.) /);
   /** #679: the data is being read after a lost answer: still saving, so nothing else is sent. */
   const readingRef = useRef(false);
   const offline = t('profile.data.objection.offline');
@@ -206,7 +230,9 @@ function Objection({ state }: { state: LearningDataBody['objection'] }) {
         onChange={change}
         note={
           <div className={said.text ? undefined : styles.unsaid}>
-            <Notification tone={said.tone} live="polite" title={said.text} />
+            <Notification tone={said.tone} live="polite" title={title}>
+              {rest.join(' ')}
+            </Notification>
           </div>
         }
       />

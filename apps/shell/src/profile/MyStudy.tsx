@@ -61,7 +61,12 @@ export default function MyStudy() {
         {t('profile.study.error.text')}
       </Notification>
     );
-  else if (q.data === undefined) body = <Skeleton label={t('profile.study.loading')} rows={3} />;
+  else if (q.data === undefined)
+    body = (
+      <div className={styles.pending}>
+        <Skeleton label={t('profile.study.loading')} rows={3} />
+      </div>
+    );
   else body = <StudyFull summary={q.data} />;
   return (
     <section className={styles.panel} aria-labelledby={headingId}>
