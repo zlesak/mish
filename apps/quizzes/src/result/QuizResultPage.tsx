@@ -1,7 +1,8 @@
 // One finished attempt `results/:resultId` (#70, R45–R47, screen "Kvízy" 4): the score first, then question after
 // question with the outcome (Správně / Špatně / Nezodpovězeno) and the student's answer. Correct answers appear only
 // when the API sends `correctAnswer` (R47: the server decides, the field is simply missing otherwise); without them the
-// page says the teacher has not published them. The result stays readable after the quiz is deleted (ASM-043).
+// page says the teacher has not published them. The result stays readable after the quiz is deleted (ASM-043). The API
+// names the student only on somebody else's result (ASM-070); the name stays out of the page's title.
 import { useEffect, useRef, useState, type ComponentType } from 'react';
 import { Link, useParams } from 'react-router';
 import { useFormat, useTranslation } from '@mish/i18n';
@@ -10,12 +11,29 @@ import { Notification } from '@mish/ui/notification';
 import { Skeleton } from '@mish/ui/skeleton';
 import type { RemotePageProps } from '@mish/mf-config/contract';
 import { isApiError, useDropGone } from '@mish/api-client';
-import { useGetQuizResult } from '@mish/api-client/assessment';
+import { useGetQuizAttemptState, useGetQuizResult } from '@mish/api-client/assessment';
+import { useGetQuizSummary } from '@mish/api-client/quizzes';
 import { useProblemText } from '../player/problem';
 import { gradeOf } from '../common/grade';
+import { useViewer } from '../common/viewer';
 import { pressOnce, START_STATE } from '../routes';
 import { ResultItem } from './ResultItem';
 import styles from '../player/Player.module.css';
+
+/**
+ * "Zkusit znovu" (ASM-069): only a student at their own result, and only while the API says now that a new attempt can
+ * be started: the quiz is there for them and published, none is running and one is left (ASM-049). Both are asked again
+ * whenever the result is opened; until both have answered, and when either fails, nothing is offered.
+ */
+function useCanRetry(quizId: string, ownByStudent: boolean): boolean {
+  const options = { query: { enabled: ownByStudent, retry: false, refetchOnMount: 'always' as const } };
+  const quiz = useGetQuizSummary(quizId, options);
+  const mine = useGetQuizAttemptState({ quizId }, options);
+  if (!ownByStudent || !quiz.isFetchedAfterMount || !mine.isFetchedAfterMount) return false;
+  if (quiz.isError || mine.isError || !quiz.data || !mine.data) return false;
+  const max = quiz.data.maxAttempts ?? null;
+  return quiz.data.state === 'published' && !mine.data.running && (max === null || mine.data.attemptsUsed < max);
+}
 
 export function QuizResultPage({ Page }: { Page: ComponentType<RemotePageProps> }) {
   const { resultId = '' } = useParams();
@@ -34,6 +52,10 @@ export function QuizResultPage({ Page }: { Page: ComponentType<RemotePageProps> 
   const gone = query.isError && isApiError(query.error) && [403, 404].includes(query.error.status);
   // #638: once said to be gone, a later outage must not show the old copy again.
   useDropGone(query.queryKey, gone);
+
+  const viewer = useViewer();
+  const ownByStudent = !viewer.isTeacher && !viewer.isAdmin && query.data?.userId === viewer.user?.id;
+  const canRetry = useCanRetry(query.data?.quizId ?? '', !!query.data && ownByStudent);
 
   if (query.isPending) {
     return (
@@ -90,6 +112,10 @@ export function QuizResultPage({ Page }: { Page: ComponentType<RemotePageProps> 
 
   return (
     <Page title={t('result.heading', { name: result.name ?? '' })}>
+      {/* Sent only for somebody else's result; above the steps, so it stands at every one of them. */}
+      {result.userName !== undefined ? (
+        <p className={styles.text}>{t('result.student', { name: result.userName || t('result.unknownStudent') })}</p>
+      ) : null}
       <nav aria-label={t('result.parts')} className={styles.stepsNav}>
         <ol className={styles.steps}>
           <li>
@@ -181,15 +207,17 @@ export function QuizResultPage({ Page }: { Page: ComponentType<RemotePageProps> 
             </>
           ) : null}
           <div className={styles.actionsRow}>
-            <Link
-              className={styles.linkButton}
-              to={`${quizPath}/attempt`}
-              relative="path"
-              state={START_STATE}
-              onClick={pressOnce}
-            >
-              {t('result.tryAgain')}
-            </Link>
+            {canRetry ? (
+              <Link
+                className={styles.linkButton}
+                to={`${quizPath}/attempt`}
+                relative="path"
+                state={START_STATE}
+                onClick={pressOnce}
+              >
+                {t('result.tryAgain')}
+              </Link>
+            ) : null}
             <Link className={styles.linkButtonSecondary} to={quizPath} relative="path">
               {t('common.backToQuiz')}
             </Link>

@@ -176,7 +176,7 @@
       "id": "p14",
       "type": "paragraph",
       "data": {
-        "text": "Otázka nabízí jen <b>publikované modely</b>; koncept modelu jde vybrat, kvíz s ním ale jde uložit jen jako koncept. Model použitý v kvízu nejde smazat, dokud otázku na model z kvízu neodeberete; v detailu modelu najdete seznam kvízů, které ho používají. Přestane-li být model dostupný, detail kvízu a Kontrola to ohlásí a studenti kvíz nespustí, dokud ho neopravíte."
+        "text": "Otázka nabízí jen <b>publikované modely</b>; koncept modelu jde vybrat, kvíz s ním ale jde uložit jen jako koncept. Model použitý v kvízu nejde smazat, dokud otázku na model z kvízu neodeberete; v detailu modelu najdete seznam kvízů, které ho používají. Přestane-li být model dostupný, detail kvízu a Kontrola to ohlásí a studenti kvíz nespustí, dokud ho neopravíte. Výpis kvízů u takového kvízu vlastníkovi a správci píše, kolik nálezů čeká na kontrolu (například <i>1 nález ke kontrole</i>)."
       }
     },
     {

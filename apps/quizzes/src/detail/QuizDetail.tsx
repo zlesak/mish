@@ -124,6 +124,11 @@ function Detail({ Page, basePath, quiz, onChanged }: PageProps & { quiz: DetailQ
           <section className={styles.panel} aria-labelledby="quiz-about">
             <h2 id="quiz-about">{t('detail.about')}</h2>
             {quiz.description ? <p className={styles.description}>{quiz.description}</p> : null}
+            {/* Right after the description, so that a phone shows it without scrolling past the parameters.
+                quiz.take: a teacher and an admin may try a published quiz too, like a student (#382). */}
+            {quiz.state === 'published' ? (
+              <Start quiz={quiz} basePath={basePath} needsRepair={issues.length > 0} />
+            ) : null}
             <dl className={styles.params}>
               {staff ? (
                 <div>
@@ -190,10 +195,6 @@ function Detail({ Page, basePath, quiz, onChanged }: PageProps & { quiz: DetailQ
                 </div>
               ) : null}
             </dl>
-            {/* quiz.take: a teacher and an admin may try a published quiz too, like a student (#382). */}
-            {quiz.state === 'published' ? (
-              <Start quiz={quiz} basePath={basePath} needsRepair={issues.length > 0} />
-            ) : null}
           </section>
           {staff ? null : <LastResult quizId={id} basePath={basePath} />}
         </div>

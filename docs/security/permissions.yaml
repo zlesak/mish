@@ -839,6 +839,7 @@ objects:
         note: >-
           „Vyžaduje pozornost“ v přehledu učitele: jen vlastní kvízy s nálezem v issues (správce všechny). Cizí kvízy
           učitel dál vidí přes read-others (Q10 A), jen ne v tomto filtru (explicitní vlastník, ne zúžení viditelnosti).
+          Tatáž buňka rozhoduje, které řádky běžného výpisu nesou počet nálezů issueCount (QZ-050).
         change: Nové ve v1.1.
       read-study-impact:
         operations: [getQuizStudyImpact]

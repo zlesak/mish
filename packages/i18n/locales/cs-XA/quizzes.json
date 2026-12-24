@@ -39,6 +39,7 @@
     },
     "timed": "⟦{minutes, number} mííň⟧",
     "lastResult": "⟦Ňáápóšlěěďý {percent}⟧",
+    "findings": "⟦{count,plural,one{# ňáálěž kěě kóňťřóólě} few{# ňáálěžýý kě kóóňťřólěě} other{# ňáálěžůů kě kóóňťřólěě}}⟧",
     "meta": {
       "chapter": "⟦Káápíťóólá:⟧",
       "noChapter": "⟦Ňěěňí váážáňóó ňá káápíťóólů⟧",

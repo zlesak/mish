@@ -69,6 +69,14 @@ describe('quiz detail for a student (#40)', () => {
     expect(screen.queryByRole('link', { name: t('detail.teacher.edit') })).toBeNull();
   });
 
+  it('Spustit kvíz comes right after the description, before the parameters (#670)', async () => {
+    render(remote(i18n, '/quizzes/q1'));
+    const start = await screen.findByRole('link', { name: t('detail.start.button') });
+    const follows = (a: Node, b: Node) => a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING;
+    expect(follows(screen.getByText('<i>Popis</i> kvízu'), start)).toBeTruthy();
+    expect(follows(start, screen.getByText(t('detail.params.timeLimit')))).toBeTruthy();
+  });
+
   it('a running attempt offers Pokračovat with its progress', async () => {
     attempts = {
       quizId: 'q1',

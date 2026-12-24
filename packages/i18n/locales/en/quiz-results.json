@@ -80,7 +80,7 @@
       "excellent": "Excellent",
       "good": "Good work",
       "passed": "Passed",
-      "failed": "Try again"
+      "failed": "Not passed"
     },
     "meta": {
       "student": "Student:",

@@ -39,6 +39,7 @@
     },
     "timed": "{minutes, number} min",
     "lastResult": "Last time {percent}",
+    "findings": "{count, plural, one {# finding to check} other {# findings to check}}",
     "meta": {
       "chapter": "Chapter:",
       "noChapter": "Not linked to a chapter",

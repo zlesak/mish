@@ -71,7 +71,7 @@
         },
         "items": [
           {
-            "content": "Klikněte na název kvízu. Detail kvízu ukáže počet otázek a bodů, časový limit, počet povolených pokusů a to, jestli po odeslání uvidíte správné odpovědi.",
+            "content": "Klikněte na název kvízu. Detail kvízu ukáže popis, hned pod ním tlačítko <b>Spustit kvíz</b> a dál počet otázek a bodů, časový limit, počet povolených pokusů a to, jestli po odeslání uvidíte správné odpovědi.",
             "meta": {},
             "items": []
           }
@@ -340,12 +340,12 @@
         },
         "items": [
           {
-            "content": "Výsledek ukáže skóre, počet správných odpovědí a u každé otázky vaši odpověď a jestli byla správně, špatně, nebo nezodpovězena. Správné odpovědi uvidíte jen tehdy, když to autor kvízu povolil; jinak výsledek říká, že je vyučující nezveřejnil.",
+            "content": "Výsledek ukáže skóre s hodnocením (od 90 % <i>Výborně</i>, od 75 % <i>Dobrá práce</i>, od 60 % <i>Splněno</i>, pod tím <i>Nesplněno</i>), počet správných odpovědí a u každé otázky vaši odpověď a jestli byla správně, špatně, nebo nezodpovězena. Správné odpovědi uvidíte jen tehdy, když to autor kvízu povolil; jinak výsledek říká, že je vyučující nezveřejnil.",
             "meta": {},
             "items": []
           },
           {
-            "content": "Výsledek si kdykoli znovu otevřete z <b>Účet → Moje výsledky</b> nebo z detailu kvízu (<b>Zobrazit výsledek</b>). Zůstane čitelný, i když autor kvíz později smaže. Další pokus začnete v detailu kvízu, pokud vám autor nějaké pokusy nechal (detail ukáže, kolik jste jich využili).",
+            "content": "Výsledek si kdykoli znovu otevřete z <b>Účet → Moje výsledky</b> nebo z detailu kvízu (<b>Zobrazit výsledek</b>). Zůstane čitelný, i když autor kvíz později smaže. Dokud jde kvíz znovu spustit, je v souhrnu vašeho výsledku tlačítko <b>Zkusit znovu</b>. Chybí, když jste využili všechny pokusy (detail kvízu ukáže, kolik), když autor kvíz zrušil z publikování nebo smazal a když už nějaký pokus píšete; ten dokončíte z detailu kvízu (<b>Pokračovat v kvízu</b>).",
             "meta": {},
             "items": []
           }
@@ -368,7 +368,7 @@
       "id": "p25",
       "type": "paragraph",
       "data": {
-        "text": "Kvíz, který autor zrušil z publikování, nejde nově spustit; kdo ho právě píše, ho dopíše. Učitelé a správci kvízy vyplňují stejně, aby viděli, co vidí studenti."
+        "text": "Kvíz, který autor zrušil z publikování, nejde nově spustit; kdo ho právě píše, ho dopíše. Učitelé a správci kvízy vyplňují stejně, aby viděli, co vidí studenti. Tlačítko <b>Zkusit znovu</b> ale u výsledku nemají, kvíz znovu spustí z jeho detailu."
       }
     }
   ]
