@@ -42,7 +42,7 @@
 
 .params {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
   gap: var(--mish-space-3) var(--mish-space-6);
   margin: 0;
 }

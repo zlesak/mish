@@ -62,6 +62,13 @@
   line-height: var(--mish-text-small-line-height);
 }
 
+/* The login (often an e-mail) of a member: a block, not the flex line of .meta, whose text could not wrap (#727). */
+.login {
+  display: block;
+  min-inline-size: 0;
+  overflow-wrap: break-word;
+}
+
 .pager {
   display: flex;
   flex-wrap: wrap;
@@ -83,6 +90,17 @@
   border-radius: var(--mish-radius-md);
   background: var(--mish-color-surface);
   min-inline-size: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+@container (width < 30rem) {
+  .card {
+    padding: var(--mish-space-4);
+  }
+
+  .row {
+    padding: var(--mish-space-2);
+  }
 }
 
 .cardTitle {

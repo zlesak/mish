@@ -179,7 +179,7 @@ function Overview({ Page, basePath, course }: RemoteAppProps & { course: Course 
         ) : (
           <>
             {resume ? (
-              <p>
+              <p className={styles.resume}>
                 <Link
                   className={links.primaryLink}
                   to={chapterInCourseHref(resume.chapterId, courseId)}

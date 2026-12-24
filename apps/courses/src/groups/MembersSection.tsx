@@ -157,7 +157,9 @@ export function MembersSection({
               <div className={styles.main}>
                 <p className={styles.title}>{nameOf(member)}</p>
                 {member.login ? (
-                  <p className={styles.meta}>{t('detail.members.login', { login: member.login })}</p>
+                  <p className={`${styles.meta} ${styles.login}`}>
+                    {t('detail.members.login', { login: member.login })}
+                  </p>
                 ) : null}
               </div>
               {manual ? (
@@ -216,7 +218,9 @@ export function MembersSection({
                   <div className={styles.main}>
                     <p className={styles.title}>{nameOf(student)}</p>
                     {student.login ? (
-                      <p className={styles.meta}>{t('detail.members.login', { login: student.login })}</p>
+                      <p className={`${styles.meta} ${styles.login}`}>
+                        {t('detail.members.login', { login: student.login })}
+                      </p>
                     ) : null}
                   </div>
                   {memberIds.has(student.id) ? (

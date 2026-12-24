@@ -17,7 +17,7 @@ describe('the results tables at 320 px (#681)', () => {
   it('gives the first column a width for whole words, and a long unbroken answer does not widen the table', () => {
     // Without the width `anywhere` lets the column shrink to single letters; `break-word` would let the answer widen it.
     expect(rule('.table tbody th')).toContain('overflow-wrap: anywhere');
-    expect(css).toMatch(/@media \(width <= 40rem\)[^@]*min-inline-size: 9rem/);
+    expect(css).toMatch(/@container \(width < 48rem\)[^@]*min-inline-size: 9rem/);
   });
 
   it('wraps a caption to the box that is seen, not to the table that scrolls in it', () => {
@@ -35,6 +35,15 @@ describe('the results tables at 320 px (#681)', () => {
     expect(rule('.detail .table thead th')).toContain('overflow-wrap: normal');
     // Narrower than in the outer table: beside the longest number the nested table still fits at 320 px.
     expect(rule('.detail .table tbody th')).toContain('min-inline-size: 8rem');
+  });
+
+  it('#727: a column of the numbers and of the details is never wider than its box at 200 % text', () => {
+    expect(rule('.summary')).toContain('minmax(min(100%, 10rem), 1fr)');
+    expect(rule('.detailGrid')).toContain('minmax(min(100%, 16rem), 1fr)');
+  });
+
+  it('#727: the breadcrumb with a long name of the quiz wraps', () => {
+    expect(rule('.crumbs a')).toContain('overflow-wrap: break-word');
   });
 
   it('every table of the overview is in such a box', () => {

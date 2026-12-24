@@ -558,7 +558,7 @@ function Reading({
             {tocOpen ? t('reader.toc.close') : t('reader.toc.open')}
           </Button>
           <p className={styles.position}>
-            <span>{step.title}</span>
+            <span className={styles.current}>{step.title}</span>
             <span>{t('reader.progress.position', { current: current + 1, total: steps.length })}</span>
             {reading.total > 0 ? (
               <span>{t('reader.progress.count', { read: reading.readCount, total: reading.total })}</span>
