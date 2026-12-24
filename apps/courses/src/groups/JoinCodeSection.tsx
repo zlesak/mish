@@ -1,8 +1,14 @@
 import { useState } from 'react';
-import { createGroupJoinCode, deleteGroupJoinCode, type Group, type JoinCodeIssued } from '@mish/api-client/courses';
+import {
+  createGroupJoinCode,
+  deleteGroupJoinCode,
+  type Group,
+  type JoinCodeIssued,
+  type JoinCodeState,
+} from '@mish/api-client/courses';
 import { endOfLocalDay, startOfLocalDay, useFormat, useTranslation } from '@mish/i18n';
 import { Button } from '@mish/ui/button';
-import { Notification, LazySection, lazyRetry } from '@mish/ui/notification';
+import { LazyDialog, LazySection, lazyRetry } from '@mish/ui/notification';
 import { showToast } from '@mish/ui/toast';
 import { useProblemText } from '../common/problem';
 import { unanswered } from '../common/unanswered';
@@ -10,6 +16,8 @@ import styles from './groups.module.css';
 
 // The day fields load with the section's first render of the form (`date-field` is only ever a lazy chunk, nfr.md).
 const DateField = lazyRetry(() => import('@mish/ui/date-field').then((m) => ({ default: m.DateField })));
+
+const GENERATE_ID = 'group-code-generate';
 
 const DAY_MS = 86_400_000;
 /** A local calendar day (YYYY-MM-DD) `days` from now. */
@@ -20,8 +28,8 @@ export const spacedCode = (code: string): string => `${code.slice(0, 4)}-${code.
 
 /**
  * "Kód pro zápis" (R62): the state of the group's code (never the code itself, the server keeps only a hash), making a
- * new one with its validity (the only time the code is shown, with "Zkopírovat") and turning it off. The new code
- * replaces the previous one; the code gives membership only, never access to a chapter.
+ * new one with its validity and turning it off. The new code is shown once, in a dialog with "Zkopírovat kód" that a
+ * press beside it does not close (#665); closing it drops the code. The new code replaces the previous one; the code gives membership only, never access to a chapter.
  */
 export function JoinCodeSection({ group, onChanged }: { group: Group; onChanged: () => Promise<unknown> }) {
   const { t } = useTranslation('groups');
@@ -72,9 +80,8 @@ export function JoinCodeSection({ group, onChanged }: { group: Group; onChanged:
       await onChanged();
     } catch (error) {
       if (!unanswered(error)) return setFailure(problemText(error));
-      // #638: the server may have replaced the code all the same: an earlier one shown here may be dead, and a new
-      // one has never been shown. Only making another gives a code that is known to work.
-      setIssued(null);
+      // #638: the server may have replaced the code all the same: an earlier one may be dead, and a new one has never
+      // been shown. Only making another gives a code that is known to work.
       // One message, after the group is read: a first code then shows whether it was made.
       await onChanged();
       if (state) setFailure(t('detail.code.generateUnknown'));
@@ -84,15 +91,22 @@ export function JoinCodeSection({ group, onChanged }: { group: Group; onChanged:
     }
   };
 
+  /** The code is gone with its dialog; the keyboard goes back to the button that asked for it. */
+  const closeIssued = () => {
+    setIssued(null);
+    requestAnimationFrame(() => document.getElementById(GENERATE_ID)?.focus());
+  };
+
   const disable = async () => {
     setDisabling(true);
     setFailure('');
     setFirstLost(false);
     try {
       await deleteGroupJoinCode(groupId);
-      setIssued(null);
       showToast({ tone: 'success', title: t('detail.code.disableDone') });
       await onChanged();
+      // "Vypnout kód" leaves with the code.
+      document.getElementById(GENERATE_ID)?.focus();
     } catch (error) {
       setFailure(
         unanswered(error) ? `${t('detail.code.disableUnknown')}. ${t('left.checkState')}` : problemText(error),
@@ -113,7 +127,7 @@ export function JoinCodeSection({ group, onChanged }: { group: Group; onChanged:
     }
   };
 
-  const stateText = () => {
+  const stateText = (state: JoinCodeState | null) => {
     if (!state) return t('detail.code.none');
     const to = format.date(state.validTo);
     const fromText = state.validFrom ? format.date(state.validFrom) : null;
@@ -132,22 +146,14 @@ export function JoinCodeSection({ group, onChanged }: { group: Group; onChanged:
         {t('detail.code.title')}
       </h2>
       <p className={styles.muted}>{t('detail.code.intro')}</p>
-      <p>{stateText()}</p>
-
-      {issued ? (
-        <Notification tone="success" title={t('detail.code.issuedTitle')} live="polite">
-          <p>{t('detail.code.issuedText')}</p>
-          <div role="group" aria-label={t('detail.code.issuedLabel')}>
-            <p className={styles.code}>{spacedCode(issued.code)}</p>
-          </div>
-          <div className={styles.actions}>
-            <Button variant="secondary" onPress={() => void copy()}>
-              {t('detail.code.copy')}
-            </Button>
-            <span role="status">{copyResult}</span>
-          </div>
-        </Notification>
-      ) : null}
+      <div className={styles.codeState}>
+        <p className={styles.codeText}>{stateText(state)}</p>
+        {state ? (
+          <Button variant="secondary" isPending={disabling} onPress={() => void disable()}>
+            {t('detail.code.disable')}
+          </Button>
+        ) : null}
+      </div>
 
       <form
         className={styles.form}
@@ -158,22 +164,24 @@ export function JoinCodeSection({ group, onChanged }: { group: Group; onChanged:
         }}
       >
         <LazySection fallback={<div role="status">…</div>}>
-          <DateField
-            label={t('detail.code.from')}
-            value={from}
-            onChange={setFrom}
-            {...(problems.from ? { errorMessage: problems.from } : {})}
-          />
-          <DateField
-            label={t('detail.code.to')}
-            value={to}
-            onChange={setTo}
-            isRequired
-            min={dayFromNow(0)}
-            max={dayFromNow(365)}
-            description={t('detail.code.toHelp')}
-            {...(problems.to ? { errorMessage: problems.to } : {})}
-          />
+          <div className={styles.dates}>
+            <DateField
+              label={t('detail.code.from')}
+              value={from}
+              onChange={setFrom}
+              {...(problems.from ? { errorMessage: problems.from } : {})}
+            />
+            <DateField
+              label={t('detail.code.to')}
+              value={to}
+              onChange={setTo}
+              isRequired
+              min={dayFromNow(0)}
+              max={dayFromNow(365)}
+              description={t('detail.code.toHelp')}
+              {...(problems.to ? { errorMessage: problems.to } : {})}
+            />
+          </div>
         </LazySection>
         {said ? (
           <p role="alert" className={styles.error}>
@@ -181,16 +189,37 @@ export function JoinCodeSection({ group, onChanged }: { group: Group; onChanged:
           </p>
         ) : null}
         <div className={styles.actions}>
-          <Button type="submit" isPending={busy} pendingLabel={t('detail.code.generatePending')}>
+          <Button id={GENERATE_ID} type="submit" isPending={busy} pendingLabel={t('detail.code.generatePending')}>
             {t('detail.code.generate')}
           </Button>
-          {state ? (
-            <Button variant="secondary" isPending={disabling} onPress={() => void disable()}>
-              {t('detail.code.disable')}
-            </Button>
-          ) : null}
         </div>
       </form>
+
+      <LazyDialog
+        isOpen={issued !== null}
+        onOpenChange={(open) => !open && closeIssued()}
+        // Not closed by a press beside it: the code would be lost for good.
+        role="alertdialog"
+        title={t('detail.code.issuedTitle')}
+        closeLabel={t('detail.code.closeLabel')}
+        actions={() => (
+          <>
+            <Button variant="secondary" onPress={closeIssued}>
+              {t('detail.code.done')}
+            </Button>
+            <Button onPress={() => void copy()}>{t('detail.code.copy')}</Button>
+          </>
+        )}
+      >
+        <p>{t('detail.code.issuedText')}</p>
+        <div role="group" aria-label={t('detail.code.issuedLabel')} className={styles.issued}>
+          <p className={styles.code}>{issued ? spacedCode(issued.code) : ''}</p>
+        </div>
+        <p className={styles.muted}>{issued ? stateText(issued) : ''}</p>
+        <p role="status" className={styles.copied}>
+          {copyResult}
+        </p>
+      </LazyDialog>
     </section>
   );
 }

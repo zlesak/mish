@@ -40,6 +40,16 @@ describe('joining with a code', () => {
     expect(posts()).toHaveLength(0);
   });
 
+  it('#665: one field that asks the keyboard for capitals, and a way back to the courses', async () => {
+    render(remote(i18n, '/courses/join'));
+    const field = await screen.findByLabelText<HTMLInputElement>(new RegExp(t('join.label')));
+    expect(screen.getAllByRole('textbox')).toEqual([field]);
+    expect(field.getAttribute('autocapitalize')).toBe('characters');
+    expect(field.getAttribute('autocomplete')).toBe('off');
+    expect(field.getAttribute('spellcheck')).toBe('false');
+    expect(screen.getByRole('link', { name: t('list.back') }).getAttribute('href')).toBe('/courses');
+  });
+
   it('sends the code as typed and says which group the student joined', async () => {
     const user = userEvent.setup();
     render(remote(i18n, '/courses/join'));

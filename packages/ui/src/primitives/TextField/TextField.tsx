@@ -19,6 +19,8 @@ export interface TextFieldProps extends Omit<AriaTextFieldProps, 'className' | '
   errorMessage?: string;
   placeholder?: string;
   className?: string;
+  /** What a touch keyboard capitalises; React Aria passes it on to the input, its props do not name it. */
+  autoCapitalize?: 'off' | 'none' | 'on' | 'sentences' | 'words' | 'characters';
 }
 
 /** Text input with a linked label, hint and error over React Aria `TextField`. */

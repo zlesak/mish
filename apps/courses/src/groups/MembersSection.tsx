@@ -148,40 +148,8 @@ export function MembersSection({
         {t('detail.members.title')}
       </h2>
       <p className={styles.muted}>{t('detail.members.count', { count: group.memberCount ?? members.length })}</p>
-      {members.length === 0 ? (
-        <p>{t('detail.members.empty')}</p>
-      ) : (
-        <ul className={styles.rows} aria-label={t('detail.members.list')}>
-          {members.map((member) => (
-            <li key={member.id} className={styles.row}>
-              <div className={styles.main}>
-                <p className={styles.title}>{nameOf(member)}</p>
-                {member.login ? (
-                  <p className={`${styles.meta} ${styles.login}`}>
-                    {t('detail.members.login', { login: member.login })}
-                  </p>
-                ) : null}
-              </div>
-              {manual ? (
-                <Button
-                  id={removeId(member.id)}
-                  variant="secondary"
-                  aria-label={t('detail.members.removeLabel', { name: nameOf(member) })}
-                  onPress={() => {
-                    setRemoveError('');
-                    setRemoving(member);
-                  }}
-                >
-                  {t('detail.members.remove')}
-                </Button>
-              ) : null}
-            </li>
-          ))}
-        </ul>
-      )}
-
       {manual ? (
-        <div className={styles.form}>
+        <div className={styles.adding}>
           <h3 className={styles.title}>{t('detail.add.title')}</h3>
           <TextField
             id={SEARCH_ID}
@@ -216,7 +184,7 @@ export function MembersSection({
               {found.data.map((student) => (
                 <li key={student.id} className={styles.row}>
                   <div className={styles.main}>
-                    <p className={styles.title}>{nameOf(student)}</p>
+                    <p className={styles.name}>{nameOf(student)}</p>
                     {student.login ? (
                       <p className={`${styles.meta} ${styles.login}`}>
                         {t('detail.members.login', { login: student.login })}
@@ -247,6 +215,38 @@ export function MembersSection({
           ) : null}
         </div>
       ) : null}
+
+      {members.length === 0 ? (
+        <p>{t('detail.members.empty')}</p>
+      ) : (
+        <ul className={`${styles.rows} ${styles.members}`} aria-label={t('detail.members.list')}>
+          {members.map((member) => (
+            <li key={member.id} className={styles.row}>
+              <div className={styles.main}>
+                <p className={styles.name}>{nameOf(member)}</p>
+                {member.login ? (
+                  <p className={`${styles.meta} ${styles.login}`}>
+                    {t('detail.members.login', { login: member.login })}
+                  </p>
+                ) : null}
+              </div>
+              {manual ? (
+                <Button
+                  id={removeId(member.id)}
+                  variant="quiet"
+                  aria-label={t('detail.members.removeLabel', { name: nameOf(member) })}
+                  onPress={() => {
+                    setRemoveError('');
+                    setRemoving(member);
+                  }}
+                >
+                  {t('detail.members.remove')}
+                </Button>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      )}
 
       <LazyDialog
         isOpen={removing !== null}

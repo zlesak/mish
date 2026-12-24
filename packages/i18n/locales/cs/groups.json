@@ -7,7 +7,9 @@
     "error": "Skupiny se nepodařilo načíst",
     "retry": "Zkusit znovu",
     "listLabel": "Skupiny",
-    "members": "{count, plural, =0 {Bez členů} one {# člen} few {# členové} other {# členů}}",
+    "meta": {
+      "members": "Členové"
+    },
     "source": {
       "manual": "Ruční",
       "moodle": "Z Moodlu"
@@ -157,6 +159,8 @@
       "disableDone": "Kód je vypnutý.",
       "issuedTitle": "Nový kód pro zápis",
       "issuedText": "Zapište si ho nebo ho zkopírujte teď, podruhé se neukáže.",
+      "done": "Zavřít",
+      "closeLabel": "Zavřít okno s kódem",
       "issuedLabel": "Vygenerovaný kód",
       "copy": "Zkopírovat kód",
       "copied": "Kód je zkopírovaný.",

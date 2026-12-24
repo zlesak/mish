@@ -22,11 +22,12 @@ import {
   type Group,
   type GroupInput,
 } from '@mish/api-client/courses';
-import { useTranslation } from '@mish/i18n';
+import { useFormat, useTranslation } from '@mish/i18n';
 import { LeaveGuardDialog, useIsOpen, useLeaveGuard } from '@mish/ui/leave-guard';
 import type { RemoteAppProps } from '@mish/mf-config/contract';
 import { Button } from '@mish/ui/button';
 import { EmptyState } from '@mish/ui/empty-state';
+import { EntityList, EntityRow } from '@mish/ui/entity-row';
 import { Notification, usePageRetryFocus } from '@mish/ui/notification';
 import { Pagination } from '@mish/ui/pagination';
 import { Skeleton } from '@mish/ui/skeleton';
@@ -55,6 +56,7 @@ export function GroupListPage(props: RemoteAppProps) {
 
 function Listing({ Page, basePath }: RemoteAppProps) {
   const { t } = useTranslation('groups');
+  const format = useFormat();
   const problemText = useProblemText();
   const viewer = useViewer();
   const navigate = useNavigate();
@@ -302,24 +304,25 @@ function Listing({ Page, basePath }: RemoteAppProps) {
           />
         ) : (
           <>
-            <ul className={styles.rows} aria-label={t('list.listLabel')}>
-              {groups.data.elements.map((group) => (
-                <li key={group.id} className={styles.row}>
-                  <div className={styles.main}>
-                    <h2 className={styles.title}>
-                      <Link to={hrefs.group(basePath, group.id ?? '')}>{group.name}</Link>
-                    </h2>
-                    <p className={styles.meta}>
-                      <span>{t('list.members', { count: group.memberCount ?? 0 })}</span>
+            <div role="group" aria-label={t('list.listLabel')}>
+              <EntityList>
+                {groups.data.elements.map((group) => (
+                  <EntityRow
+                    key={group.id}
+                    title={<Link to={hrefs.group(basePath, group.id ?? '')}>{group.name}</Link>}
+                    badges={[
                       <StatusBadge
+                        key="source"
                         tone={group.source === 'moodle' ? 'info' : 'neutral'}
                         label={group.source === 'moodle' ? t('list.source.moodle') : t('list.source.manual')}
-                      />
-                    </p>
-                  </div>
-                </li>
-              ))}
-            </ul>
+                      />,
+                    ]}
+                    description={group.description}
+                    meta={[{ label: t('list.meta.members'), value: format.number(group.memberCount ?? 0) }]}
+                  />
+                ))}
+              </EntityList>
+            </div>
             <div className={styles.pager}>
               <p className={styles.range}>{t('list.range', { from, to, total })}</p>
               {pageCount > 1 ? (

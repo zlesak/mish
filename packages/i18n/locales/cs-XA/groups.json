@@ -7,7 +7,9 @@
     "error": "⟦Škůůpíňýý šě ňěěpóďáářílóó ňáčííšť⟧",
     "retry": "⟦Žkůůšíť žňóóvů⟧",
     "listLabel": "⟦Škůůpíňýý⟧",
-    "members": "⟦{count,plural,one{# člěěň} few{# člěěňóvéé} other{# člěěňů} =0{Běěž člěňůů}}⟧",
+    "meta": {
+      "members": "⟦Člěěňóvéé⟧"
+    },
     "source": {
       "manual": "⟦Řůůčňí⟧",
       "moodle": "⟦Ž Móóóďlůů⟧"
@@ -157,6 +159,8 @@
       "disableDone": "⟦Kóóď jě výýpňůťýý.⟧",
       "issuedTitle": "⟦Ňóóvý kóóď přó žáápíš⟧",
       "issuedText": "⟦Žáápíšťěě ší hóó ňěbóó hó žkóópířůůjťě ťěěď, póďřůůhé šěě ňěůůkážěě.⟧",
+      "done": "⟦Žáávříť⟧",
+      "closeLabel": "⟦Žáávříť óókňó š kóóďěm⟧",
       "issuedLabel": "⟦Výýgěňěěřóvááňý kóóď⟧",
       "copy": "⟦Žkóópířóóváť kóóď⟧",
       "copied": "⟦Kóóď jě žkóópířóóváňýý.⟧",

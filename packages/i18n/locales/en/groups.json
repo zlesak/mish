@@ -7,7 +7,9 @@
     "error": "The groups could not be loaded",
     "retry": "Try again",
     "listLabel": "Groups",
-    "members": "{count, plural, =0 {No members} one {# member} other {# members}}",
+    "meta": {
+      "members": "Members"
+    },
     "source": {
       "manual": "Manual",
       "moodle": "From Moodle"
@@ -157,6 +159,8 @@
       "disableDone": "The code is turned off.",
       "issuedTitle": "New join code",
       "issuedText": "Write it down or copy it now, it will not be shown again.",
+      "done": "Close",
+      "closeLabel": "Close the code window",
       "issuedLabel": "Generated code",
       "copy": "Copy the code",
       "copied": "The code is copied.",

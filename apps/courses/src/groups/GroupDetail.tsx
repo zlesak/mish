@@ -279,9 +279,13 @@ function Detail({ Page, basePath, group, stale }: RemoteAppProps & { group: Grou
 
   return (
     <Page title={group.name || t('detail.title')}>
-      <div className={styles.page}>
+      <div className={`${styles.page} ${styles.detail}`}>
         {stale}
         {manual ? null : <Notification tone="info" title={t('detail.synced')} />}
+        {!manual && group.description ? <p className={styles.description}>{group.description}</p> : null}
+
+        <MembersSection group={group} manual={manual} onChanged={reload} />
+        {manual ? <JoinCodeSection group={group} onChanged={reload} /> : null}
 
         {manual ? (
           <section className={styles.card} aria-labelledby="group-edit">
@@ -323,15 +327,6 @@ function Detail({ Page, basePath, group, stale }: RemoteAppProps & { group: Grou
                 >
                   {t('detail.edit.submit')}
                 </Button>
-                <Button
-                  variant="secondary"
-                  onPress={() => {
-                    setDeleteError('');
-                    setDeleting(true);
-                  }}
-                >
-                  {t('detail.delete.button')}
-                </Button>
               </div>
               {takesLong ? (
                 <Notification tone="warning" title={t('common:save.slow.title')}>
@@ -342,14 +337,22 @@ function Detail({ Page, basePath, group, stale }: RemoteAppProps & { group: Grou
           </section>
         ) : null}
 
-        <MembersSection group={group} manual={manual} onChanged={reload} />
-        {manual ? <JoinCodeSection group={group} onChanged={reload} /> : null}
-
-        <p className={styles.back}>
+        <div className={styles.footer}>
           <Link className={links.quietLink} to={hrefs.groups(basePath)}>
             {t('detail.backToList')}
           </Link>
-        </p>
+          {manual ? (
+            <Button
+              variant="secondary"
+              onPress={() => {
+                setDeleteError('');
+                setDeleting(true);
+              }}
+            >
+              {t('detail.delete.button')}
+            </Button>
+          ) : null}
+        </div>
       </div>
 
       <ConflictDialog
