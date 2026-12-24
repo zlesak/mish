@@ -32,6 +32,7 @@ import {
   type KnownUserDocument,
 } from '../../../src/modules/users/user';
 import { USERS_CLOCK, UsersService } from '../../../src/modules/users/users.service';
+import { HITS, MISSES, SEARCHED_NAME } from '../../shared/name-queries';
 
 // The users module (M2-9, ADR 0005 R32, #113) in the app's composition: known users written by authenticated
 // requests (at most once per 15 min, clock test), listUsers for the admin only, names from the verified token only,
@@ -464,6 +465,27 @@ describe('AUTH-026: searchStudents – students to add to a group (R61, S7)', ()
     // Dana Barová matches the name but has `teacher`: never in a student search.
     expect(res.body).toEqual([{ id: 'bart', name: 'Bart Student', login: 'bart' }]);
     expectShape('users.yaml#/paths/~1users~1students/get/responses/200/content/application~1json/schema', res.body);
+  });
+
+  it('#733: listUsers, searchStudents and searchTeachers find a name however its letters and spaces are typed', async () => {
+    await signIn(() => bearer('ss', ['student'], { name: SEARCHED_NAME }));
+    await signIn(() => bearer('ts', ['teacher'], { name: SEARCHED_NAME }));
+    const found = async (url: string, q: string) => {
+      const res = await http()
+        .get(url)
+        .query({ q })
+        .set(await (url.includes('role=') ? carol() : alice()));
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+      return ((res.body.elements ?? res.body) as { id: string }[]).map((u) => u.id);
+    };
+    for (const [url, id] of [
+      ['/api/users?role=teacher', 'ts'],
+      ['/api/users/students', 'ss'],
+      ['/api/users/teachers', 'ts'],
+    ] as const) {
+      for (const q of HITS) expect(await found(url, q), `${url} ${q}`).toEqual([id]);
+      for (const q of MISSES) expect(await found(url, q), `${url} ${q}`).toEqual([]);
+    }
   });
 
   it('AUTH-026: name or login, without case or diacritics, literally (not a regex); the admin may search too', async () => {

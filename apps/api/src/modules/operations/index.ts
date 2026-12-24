@@ -10,6 +10,7 @@ export {
   type OperationKindDefinition,
   type OperationOutcome,
 } from './operations.service';
+export { SCAN_RETRY, scanStep } from './scan-step';
 export {
   operationLocation,
   toView,

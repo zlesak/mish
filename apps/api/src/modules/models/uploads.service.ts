@@ -14,14 +14,18 @@ import {
   KIT_MONGO,
   ok,
   virusScanStep,
+  isDatabaseUnavailable,
+  DATABASE_RETRY_AFTER_S,
   type AppError,
   type Logger,
   type Result,
   type VirusScanner,
 } from '@mish/service-kit';
 import {
+  decodeText,
   detectFileType,
   GLB_JSON_START,
+  glbHasNothingToDraw,
   glbJsonLength,
   MAX_CSV_BYTES,
   MAX_GLB_JSON_BYTES,
@@ -39,9 +43,12 @@ import {
   type OperationContext,
   toView,
   type OperationView,
+  SCAN_RETRY,
+  scanStep,
 } from '../operations';
 import { onRequestLost, RequestLostError } from '../../shared/request-lost';
-import { deleteFile, FileTooLargeError, openDownload, readHead, storeStream } from './file-store';
+import { pictureIsBroken } from './content-check';
+import { deleteFile, FileTooLargeError, openDownload, readAll, readHead, storeStream } from './file-store';
 import { UPLOADS_COLLECTION, type UploadDocument } from './model';
 import { MODELS_OPTIONS, VIRUS_SCANNER, type ModelsOptions } from './options';
 
@@ -100,10 +107,11 @@ export class UploadsService implements OnModuleInit {
   onModuleInit(): void {
     this.operations.registerKind<FileCheckPayload>('file-check', {
       cancellable: false,
-      // clamd down = retry with backoff (AS-07, R31); the file stays unused meanwhile. Ten attempts with a capped
-      // backoff cover a clamd restart with signature reload (minutes) before the operation fails INTERNAL_ERROR.
+      // clamd down = retry with backoff (AS-07, R31); the file stays unused meanwhile. SCAN_RETRY keeps trying for
+      // about half an hour before the operation fails INTERNAL_ERROR.
       maxAttempts: this.attempts,
       backoffBaseMs: 5_000,
+      scanRetry: SCAN_RETRY,
       timeoutMs: this.options.CLAMD_TIMEOUT_MS + 60_000,
       run: (ctx) => this.inspect(ctx),
       onFailed: ({ payload, db }) => this.giveUp(db, new ObjectId(payload.uploadId)),
@@ -175,7 +183,9 @@ export class UploadsService implements OnModuleInit {
             settle(
               e instanceof FileTooLargeError
                 ? err({ code: 'FILE_TOO_LARGE', params: { fileName, maxMegabytes: Math.floor(max / MB) } })
-                : err({ code: 'REQUEST_INVALID', errors: [{ pointer: '/file', code: 'UPLOAD_INTERRUPTED' }] }),
+                : isDatabaseUnavailable(e)
+                  ? err({ code: 'SERVICE_UNAVAILABLE', retryAfterSeconds: DATABASE_RETRY_AFTER_S })
+                  : err({ code: 'REQUEST_INVALID', errors: [{ pointer: '/file', code: 'UPLOAD_INTERRUPTED' }] }),
             ),
         );
       });
@@ -301,8 +311,7 @@ export class UploadsService implements OnModuleInit {
         params: { fileName, maxMegabytes: Math.floor(this.options.MODEL_UPLOAD_MAX_BYTES / MB) },
       });
     // Antivirus first (D3): any file, whatever its type, is scanned, and malware is reported and audited as such.
-    await ctx.progress(5, 'VIRUS_SCAN');
-    const scan = await virusScanStep(this.scanner, openDownload(ctx.db, id), ctx.signal);
+    const scan = await scanStep(ctx, () => virusScanStep(this.scanner, openDownload(ctx.db, id), ctx.signal));
     if (!scan.clean) {
       const malware = scan.verdict.verdict === 'infected';
       this.audit.record({
@@ -335,6 +344,13 @@ export class UploadsService implements OnModuleInit {
       findings
         .filter((f) => f.severity === 'error')
         .map((f) => ({ pointer: '/file', code: f.code, ...(f.params === undefined ? {} : { params: f.params }) }));
+    // #721: a CSV in another encoding says so, also when only a line past the head tells.
+    if (detection.type === 'csv' && upload.size <= MAX_CSV_BYTES && decodeText(await readAll(ctx.db, id)) === null)
+      await refuse({
+        code: 'FILE_TYPE_MISMATCH',
+        params: { fileName },
+        errors: [{ pointer: '/file', code: 'CSV_ENCODING' }],
+      });
     if (detection.type === null || errors(detection.findings).length > 0)
       await refuse({ code: 'FILE_TYPE_MISMATCH', params: { fileName }, errors: errors(detection.findings) });
     const fileType = detection.type!;
@@ -351,9 +367,16 @@ export class UploadsService implements OnModuleInit {
       else if (length !== null) {
         const end = GLB_JSON_START + length;
         const bytes = end <= head.length ? head : await readHead(ctx.db, id, upload.size, end);
-        const compression = refusedGlbCompression(parseGlbJson(bytes.subarray(GLB_JSON_START, end)));
+        const json = parseGlbJson(bytes.subarray(GLB_JSON_START, end));
+        const compression = refusedGlbCompression(json);
         if (compression !== null)
           await refuse({ code: 'MODEL_COMPRESSION_UNSUPPORTED', params: { fileName, compression } });
+        if (glbHasNothingToDraw(json))
+          await refuse({
+            code: 'FILE_TYPE_MISMATCH',
+            params: { fileName },
+            errors: [{ pointer: '/file', code: 'GLB_NO_GEOMETRY' }],
+          });
       }
     }
     if (fileType === 'obj') {
@@ -365,6 +388,16 @@ export class UploadsService implements OnModuleInit {
       const objErrors = errors(inspector.finish());
       if (objErrors.length > 0) await refuse({ code: 'FILE_TYPE_MISMATCH', params: { fileName }, errors: objErrors });
     }
+
+    if (
+      (fileType === 'png' || fileType === 'jpeg') &&
+      (await pictureIsBroken(fileType, () => openDownload(ctx.db, id), ctx.signal))
+    )
+      await refuse({
+        code: 'IMAGE_INVALID',
+        params: { fileName },
+        errors: [{ pointer: '/file', code: 'IMAGE_BROKEN' }],
+      });
 
     const result: FileCheckResult = {
       uploadId: ctx.payload.uploadId,

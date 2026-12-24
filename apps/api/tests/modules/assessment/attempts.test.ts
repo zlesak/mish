@@ -435,6 +435,35 @@ describe('saving answers (R48, ASM-047, ASM-054, ASM-057, R52)', () => {
     expect((await attempts().findOne({ _id: id }))!.answers['q3']!.answer).toEqual({ type: 'OPEN_TEXT', text: 'šest' });
   });
 
+  it('ASM-054 (#743): the response says whether what was sent is what is stored; a repeat counts as stored', async () => {
+    const id = await startId();
+    const stored = async (questionId: string, seq: number, answer: unknown) => {
+      const res = await save(id, questionId, seq, answer);
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+      expectShape('AnswerSaved', res.body);
+      return res.body.stored as boolean;
+    };
+    const text = (t: string) => ({ type: 'OPEN_TEXT', text: t });
+    expect(await stored('q3', 2, text('první'))).toBe(true);
+    // The same request again (its response was lost, the offline queue after a reload, the other window with the same).
+    expect(await stored('q3', 2, text('první'))).toBe(true);
+    // What the check drops makes no difference.
+    expect(await stored('q3', 2, { ...text('první'), extra: 1 })).toBe(true);
+    expect((await save(id, 'q3', 2, text('první'))).body).not.toHaveProperty('storedAnswer');
+    // Another answer under a number already taken, or a lower one: not stored, and the response says what is.
+    expect(await stored('q3', 2, text('druhá'))).toBe(false);
+    expect((await save(id, 'q3', 2, text('druhá'))).body).toMatchObject({ savedSeq: 2, storedAnswer: text('první') });
+    expect(await stored('q3', 1, text('dřívější'))).toBe(false);
+    // Objects are the same whatever the order of their keys.
+    expect(await stored('q4', 1, { type: 'MATCHING', matches: { l1: 'r2', l2: 'r1' } })).toBe(true);
+    expect(await stored('q4', 1, { matches: { l2: 'r1', l1: 'r2' }, type: 'MATCHING' })).toBe(true);
+    // Two windows at once, the same number: exactly one is told that it was stored, and that one is.
+    const both = await Promise.all(['a', 'b'].map((t) => stored('q3', 3, text(t))));
+    expect(both.filter(Boolean)).toHaveLength(1);
+    const doc = await attempts().findOne({ _id: id });
+    expect(doc!.answers['q3']!.answer).toEqual(text(both[0] ? 'a' : 'b'));
+  });
+
   it('ASM-052 (#250): clearing an answer stores it explicitly empty with its clientSeq – not counted, never resurrected by an older replay, graded unanswered', async () => {
     const id = await startId();
     expect((await save(id, 'q2', 1, { type: 'MULTIPLE_CHOICE', itemIds: ['o2-1'] })).status).toBe(200);

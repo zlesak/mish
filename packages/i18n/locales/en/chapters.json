@@ -676,6 +676,7 @@
       "announce": "Import: {percent} %",
       "upload": "Uploading {name}…",
       "VIRUS_SCAN": "Checking the file for viruses…",
+      "VIRUS_SCAN_DELAYED": "The virus check is taking longer than usual. Trying again…",
       "ARCHIVE": "Converting the book's chapters…",
       "CHAPTER": "Saving the draft chapter…",
       "waiting": "Waiting for processing…"
@@ -714,6 +715,7 @@
     },
     "skipped": {
       "MISSING_HTML": "A chapter of the book without a page",
+      "PAGE_ENCODING": "A page is not UTF-8 and does not say its encoding correctly; some letters may be wrong",
       "HTML_TOO_LARGE": "A page over {maxMegabytes, number} MB",
       "HTML_TOO_COMPLEX": "A page too complex to convert",
       "UNSUPPORTED_ELEMENT": "{element, select, video {Video} audio {Audio} iframe {Embedded page} h5p {Interactive H5P exercise} svg {Embedded SVG drawing} math {Formula} form {Form} other {Embedded content}}{hasSrc, select, yes { ({src})} other {}}",

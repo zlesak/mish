@@ -601,7 +601,8 @@ export type OperationProgress = {
    */
   percent?: number | null;
   /**
-   * Kód aktuálního kroku, např. `VIRUS_SCAN`, `TEXTURES`, `INDEXING`.
+   * Kód aktuálního kroku, např. `VIRUS_SCAN`, `TEXTURES`, `INDEXING`. `VIRUS_SCAN_DELAYED` = antivirus
+   * neodpověděl a kontrola se opakuje nejméně jednou za minutu; trvá déle než obvykle.
    * @pattern ^[A-Z][A-Z0-9_]*$
    */
   step?: string;
@@ -1041,11 +1042,17 @@ export type ListCoursesParams = {
    * @maximum 100
    */
   size?: number;
-  /** Pole pro řazení (whitelist `ListingQueries.SORTABLE_FIELDS` bez polí výsledků). */
+  /**
+   * Pole pro řazení (whitelist `ListingQueries.SORTABLE_FIELDS` bez polí výsledků). `name` a `creatorName` se řadí
+   * bez ohledu na diakritiku a velikost písmen (SRC-008); stejné klíče rozhodne id, takže pořadí drží i mezi stránkami.
+   */
   sortBy?: ListCoursesSortBy;
   /** Směr řazení. */
   sortDir?: ListCoursesSortDir;
-  /** Část názvu, bez ohledu na velikost písmen (doslovně, ne jako regex). Nejvýš 200 znaků (#414). */
+  /**
+   * Část názvu, bez ohledu na velikost písmen, diakritiku a počet či druh mezer (SRC-008; doslovně, ne jako regex).
+   * Jen mezery a diakritická znaménka nefiltrují. Nejvýš 200 znaků (#414).
+   */
   name?: QueryText;
   /**
    * Text z vyhledávacího pole listingu. Kombinuje se s `name` (AND); u modelů, kvízů a kurzů se porovnává s názvem, u kapitol i s obsahem.
@@ -1102,7 +1109,10 @@ export type ListGroupsParams = {
    * @maximum 100
    */
   size?: number;
-  /** Část názvu, bez ohledu na velikost písmen (doslovně, ne jako regex). Nejvýš 200 znaků (#414). */
+  /**
+   * Část názvu, bez ohledu na velikost písmen, diakritiku a počet či druh mezer (SRC-008; doslovně, ne jako regex).
+   * Jen mezery a diakritická znaménka nefiltrují. Nejvýš 200 znaků (#414).
+   */
   name?: QueryText;
   /** Jen skupiny daného zdroje. */
   source?: GroupSource;

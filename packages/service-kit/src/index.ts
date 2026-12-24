@@ -165,6 +165,7 @@ export {
   type JobDocument,
   type JobHandler,
   type JobKindOptions,
+  type ScanRetry,
   type JobState,
   type QueueWorkerOptions,
 } from './queue/queue';
@@ -186,4 +187,5 @@ export {
   type VirusScanner,
 } from './antivirus/clamd';
 export { CLEANUP_JOB, CleanupRegistry, type CleanupTask } from './async/cleanup';
+export { DATABASE_RETRY_AFTER_S, isDatabaseUnavailable } from './resilience/database-errors';
 export { KIT_WORKER_MONGO } from './async/async-kit';

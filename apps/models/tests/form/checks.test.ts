@@ -16,11 +16,12 @@ const file = (name: string, parts: BlobPart[]): PickedFile => {
   return { name, size: blob.size, slice: (start, end) => blob.slice(start, end) };
 };
 
-/** JPEG: SOI, an APP0 segment, SOF0 with height × width. */
+/** JPEG: SOI, an APP0 segment, SOF0 with height × width, a scan and the end marker. */
 function jpeg(width: number, height: number): Uint8Array<ArrayBuffer> {
   return new Uint8Array([
     0xff, 0xd8, 0xff, 0xe0, 0x00, 0x04, 0x00, 0x00,
     0xff, 0xc0, 0x00, 0x0b, 0x08, height >> 8, height & 0xff, width >> 8, width & 0xff, 0x01, 0x01, 0x11, 0x00,
+    0xff, 0xda, 0x00, 0x08, 0x01, 0x01, 0x00, 0x00, 0x3f, 0x00, 0x12,
     0xff, 0xd9,
   ]); // prettier-ignore
 }
@@ -47,6 +48,15 @@ function png(width: number, height: number): Uint8Array<ArrayBuffer> {
     ...chunk('IEND', new Uint8Array()),
   ]); // prettier-ignore
 }
+
+/** The JSON of a GLB with one mesh to draw. */
+const DRAWABLE = {
+  asset: { version: '2.0' },
+  scenes: [{ nodes: [0] }],
+  nodes: [{ mesh: 0 }],
+  meshes: [{ primitives: [{ attributes: { POSITION: 0 } }] }],
+  accessors: [{ componentType: 5126, count: 3, type: 'VEC3' }],
+};
 
 /** A minimal GLB 2.0 with a JSON chunk (padded to 4 bytes) and nothing else. */
 function glb(json: object): Uint8Array<ArrayBuffer> {
@@ -85,7 +95,7 @@ describe('checks right after a file is dropped (#44, #43)', () => {
     expect((await checkPickedFile(file('a.JPG', [jpeg(512, 256)]))).errors).toEqual([]);
     expect((await checkPickedFile(file('femur.obj', [obj]))).errors).toEqual([]);
     expect((await checkPickedFile(file('oblasti.csv', ['#ff0000;Hlavice\n']))).errors).toEqual([]);
-    expect((await checkPickedFile(file('femur.glb', [glb({ asset: { version: '2.0' } })]))).errors).toEqual([]);
+    expect((await checkPickedFile(file('femur.glb', [glb(DRAWABLE)]))).errors).toEqual([]);
   });
 
   it('a file without a known extension is judged by its content only', async () => {
@@ -145,6 +155,23 @@ describe('checks right after a file is dropped (#44, #43)', () => {
     expect(result.errors).toEqual([{ code: 'CSV_ENCODING', severity: 'error' }]);
   });
 
+  it('a GLB with nothing to draw is refused (#721)', async () => {
+    const result = await checkPickedFile(file('femur.glb', [glb({ ...DRAWABLE, meshes: [] })]));
+    expect(result.errors).toEqual([{ code: 'GLB_NO_GEOMETRY', severity: 'error' }]);
+  });
+
+  it('a CSV in Windows-1250 names the encoding, not an unknown file (#721)', async () => {
+    const bytes = new Uint8Array([0x23, 0x66, 0x66, 0x30, 0x30, 0x30, 0x30, 0x3b, 0x8a, 0x65, 0x72, 0x76]);
+    const result = await checkPickedFile(file('oblasti.csv', [bytes]));
+    expect(result.errors).toEqual([{ code: 'CSV_ENCODING', severity: 'error' }]);
+  });
+
+  it('a JPEG header followed by garbage is a broken picture without asking a decoder (#721)', async () => {
+    const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, ...new Array<number>(60).fill(3)]);
+    const result = await checkPickedFile(file('femur.jpg', [bytes]));
+    expect(codes(result.errors)).toEqual(['IMAGE_BROKEN']);
+  });
+
   it('a valid CSV reports its areas; a row without a name is refused', async () => {
     expect((await checkPickedFile(file('a.csv', ['#ff0000;Hlavice\r\n#00ff00;Krček\r\n']))).areas).toBe(2);
     // #43: two colours the viewer cannot tell apart are a warning right at the drop (the file is still used).
@@ -165,7 +192,7 @@ describe('checks right after a file is dropped (#44, #43)', () => {
   });
 
   it('a GLB with its own textures is told apart (conflict with a dropped .jpg)', async () => {
-    const own = file('femur.glb', [glb({ asset: { version: '2.0' }, images: [{ uri: 'x' }] })]);
+    const own = file('femur.glb', [glb({ ...DRAWABLE, images: [{ uri: 'x' }] })]);
     expect((await checkPickedFile(own)).embeddedTextures).toBe(1);
     expect((await glbContent(file('b.glb', [glb({ asset: { version: '2.0' } })]))).images).toBe(0);
   });
@@ -179,7 +206,7 @@ describe('checks right after a file is dropped (#44, #43)', () => {
     // A JSON chunk over the limit is not read, so the file is left to the server and the viewer.
     const long = glb({ extensionsRequired: [draco], extras: 'x'.repeat(MAX_GLB_JSON_BYTES) });
     expect((await checkPickedFile(file('femur.glb', [long]))).errors).toEqual([]);
-    const meshopt = glb({ extensionsRequired: ['EXT_meshopt_compression', 'KHR_mesh_quantization'] });
+    const meshopt = glb({ ...DRAWABLE, extensionsRequired: ['EXT_meshopt_compression', 'KHR_mesh_quantization'] });
     expect((await checkPickedFile(file('femur.glb', [meshopt]))).errors).toEqual([]);
   });
 

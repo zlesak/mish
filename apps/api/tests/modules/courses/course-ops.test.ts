@@ -20,6 +20,14 @@ import {
   type Harness,
   type Who,
 } from './courses.fixture';
+import {
+  AUTHORS,
+  AUTHORS_ASCENDING,
+  EMPTY_AFTER_FOLDING,
+  HITS,
+  MISSES,
+  SEARCHED_NAME,
+} from '../../shared/name-queries';
 
 // Courses (PV-3, ADR 0009 R85, R86) over HTTP in the app's composition: CRUD, ordered chapters, Q10 A, Q15 with the
 // last owner and OWNER_NOT_TEACHER, the CRS-031 limits, Moje kurzy (CRS-030), the student view of a course (CRS-006,
@@ -73,6 +81,7 @@ function seededCourse(owner: string, i: number): CourseDocument {
     accessGrants: [],
     creatorId: owner,
     creatorName: null,
+    creatorNameKey: '',
     created: now,
     updated: now,
     version: 1,
@@ -540,6 +549,33 @@ describe('#449: the course listing filters (searchText, state, sort, paging)', (
     expect(await ids('searchText=mozek&name=lebka', alice)).toEqual([]);
   });
 
+  it('#733: name and searchText without diacritics, any case and spacing, literally', async () => {
+    const open = await c.chapter(alice, 'Otevřená', 'all');
+    const found = await c.course(alice, SEARCHED_NAME, [open]);
+    const other = await c.course(alice, 'Pánev', [open]);
+    for (const param of ['name', 'searchText']) {
+      for (const q of HITS) expect(await ids(`${param}=${encodeURIComponent(q)}`, alice), q).toEqual([found]);
+      for (const q of MISSES) expect(await ids(`${param}=${encodeURIComponent(q)}`, alice), q).toEqual([]);
+      for (const q of EMPTY_AFTER_FOLDING)
+        expect((await ids(`${param}=${encodeURIComponent(q)}`, alice)).sort(), q).toEqual([found, other].sort());
+    }
+  });
+
+  it('sortBy=creatorName orders the authors without regard to diacritics and case', async () => {
+    for (const [i, name] of AUTHORS.entries()) {
+      const author = c.bearer(`autor-${i}`, ['teacher'], { name });
+      await c.signIn(author);
+      await c.course(author, 'Kurz', [], false);
+    }
+    for (const sortDir of ['asc', 'desc']) {
+      const res = await c.call('get', `/api/courses?sortBy=creatorName&sortDir=${sortDir}`, alice);
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+      expect(JSON.stringify(res.body)).not.toContain('creatorNameKey');
+      const names = (res.body.elements as { creatorName: string }[]).map((e) => e.creatorName);
+      expect(sortDir === 'asc' ? names : names.reverse()).toEqual(AUTHORS_ASCENDING);
+    }
+  });
+
   it('searchText and state: limits and bad values are 400 REQUEST_INVALID naming the parameter', async () => {
     const bad = async (query: string) => {
       const res = await c.call('get', `/api/courses?${query}`, alice);
@@ -788,6 +824,7 @@ async function seedCase(cs: CellCase, sub: string): Promise<void> {
     ],
     creatorId: 'someone-else',
     creatorName: null,
+    creatorNameKey: '',
     created: now,
     updated: now,
     version: 1,

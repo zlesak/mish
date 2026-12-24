@@ -13,6 +13,7 @@ import {
   isUnanswered,
   sameContent,
   sendCreate,
+  isServerFault,
   sendSave,
   answerWithin,
   type LostSave,
@@ -78,7 +79,7 @@ import {
   type FormFinding,
   type GlbTextureMode,
 } from './files';
-import { findingText } from './findingText';
+import { findingText, serverReason } from './findingText';
 import { needsDialog, promotesOtherTexture } from './impact';
 import { ImpactDialog, type PendingImpact } from './ImpactDialog';
 import { OrientationField, sameOrientation } from './OrientationField';
@@ -999,14 +1000,16 @@ function ModelForm({
     const statusLabel = {
       invalid: t('file.status.invalid'),
       uploading: t('file.status.uploading', { percent: entry.progress }),
-      checking: t('file.status.checking'),
+      checking: entry.delayed ? t('file.status.delayed') : t('file.status.checking'),
       clean: t('file.status.clean'),
       blocked: t('file.status.blocked'),
       rejected: t('file.status.rejected'),
       interrupted: t('file.status.interrupted'),
     }[entry.status];
-    const error =
-      entry.status === 'invalid'
+    const reason = entry.status === 'rejected' ? serverReason(entry.problem) : undefined;
+    const error = reason
+      ? findingText(t, { code: reason, severity: 'error', fileName: entry.file.name })
+      : entry.status === 'invalid'
         ? entry.check.errors.map((f) => findingText(t, { ...f, fileName: entry.file.name })).join(' ')
         : entry.status === 'blocked' || entry.status === 'rejected' || entry.status === 'interrupted'
           ? entry.status === 'interrupted' && !isApiError(entry.problem)
@@ -1207,7 +1210,9 @@ function ModelForm({
                 ? t('form.fileGone.text', { files: goneFiles })
                 : t('form.fileGone.unnamed')
               : saveUnknown
-                ? t('form.saveUnknown.text')
+                ? isServerFault(saveError)
+                  ? t('common:saveServerFault')
+                  : t('form.saveUnknown.text')
                 : isApiError(saveError) && saveError.code === 'NOT_SAVED'
                   ? t('form.notSaved.text')
                   : problemText(saveError)}

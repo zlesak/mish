@@ -528,6 +528,8 @@ function ImportProgress({
         return t('import.progress.upload', { name: fileName });
       case 'VIRUS_SCAN':
         return t('import.progress.VIRUS_SCAN');
+      case 'VIRUS_SCAN_DELAYED':
+        return t('import.progress.VIRUS_SCAN_DELAYED');
       case 'ARCHIVE':
         return t('import.progress.ARCHIVE');
       case 'CHAPTER':

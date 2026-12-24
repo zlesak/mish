@@ -106,6 +106,13 @@
       }
     },
     {
+      "id": "p7a",
+      "type": "paragraph",
+      "data": {
+        "text": "Každý soubor smí mít nejvýš 150 MB, soubor oblastí (CSV) nejvýš 1 MB. Soubor GLB exportujte bez komprese Draco a bez textur KTX2. Poškozený obrázek formulář odmítne a napíše, který soubor to je."
+      }
+    },
+    {
       "id": "p8",
       "type": "paragraph",
       "data": {
@@ -143,7 +150,7 @@
         },
         "items": [
           {
-            "content": "Zvolte <b>Uložit jako koncept</b>, nebo <b>Publikovat</b>. Koncept studenti nevidí, publikovaný model ano.",
+            "content": "Zvolte <b>Uložit jako koncept</b>, nebo <b>Publikovat</b>. Koncept studenti nevidí, publikovaný model ano. Když chcete odejít dřív, než server potvrdí uložení, stránka se zeptá <i>Odejít během ukládání?</i>; když zůstanete, uvidíte, jak uložení dopadlo.",
             "meta": {},
             "items": []
           },

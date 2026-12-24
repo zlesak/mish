@@ -557,6 +557,15 @@ describe('the detail', () => {
     expect(JSON.parse(String(calls('PUT')[1]![1]?.body))).toMatchObject({ name: 'Název od kolegy', version: 4 });
   });
 
+  it('a 500 on renaming says the fault is ours and that it is not known whether it was saved (#723)', async () => {
+    putAnswer = () => problem(500, 'INTERNAL_ERROR');
+    const user = userEvent.setup();
+    render(remote(i18n, '/courses/groups/g1'));
+    await screen.findByLabelText(new RegExp(t('detail.edit.name')));
+    await user.click(screen.getByRole('button', { name: t('detail.edit.submit') }));
+    expect((await screen.findByRole('alert')).textContent).toBe(i18n.t('common:saveServerFault'));
+  });
+
   it('a student who is no longer a known user (USER_UNKNOWN) gets its own text, not the generic validation one', async () => {
     addAnswer = () =>
       json(
@@ -1475,6 +1484,15 @@ describe('a group created without an answer and changed since (#646)', () => {
     await submit(user);
     await founded('Kroužek B');
     expect(puts()).toHaveLength(1);
+  });
+
+  it('a 500 on the edit after a create without an answer says the fault is ours (#723)', async () => {
+    server();
+    const user = await lostCreate();
+    putAnswer = () => problem(500, 'INTERNAL_ERROR');
+    await user.type(name(), ' B');
+    await submit(user);
+    await screen.findByText(i18n.t('common:saveServerFault'));
   });
 
   it('the edit cannot be read back either: the next submit goes over the version it made', async () => {

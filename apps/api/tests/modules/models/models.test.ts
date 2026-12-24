@@ -1,5 +1,6 @@
 import 'reflect-metadata';
 import fs from 'node:fs';
+import { deflateSync } from 'node:zlib';
 import http_ from 'node:http';
 import path from 'node:path';
 import { Readable } from 'node:stream';
@@ -12,6 +13,7 @@ import request from 'supertest';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, inject, it, vi } from 'vitest';
 import { parse } from 'yaml';
 import {
+  backoffMs,
   cellCases,
   DomainEventPublisher,
   JobQueue,
@@ -49,7 +51,6 @@ import { deleteFiles, readAll, storeStream } from '../../../src/modules/models/f
 import {
   FILES_BUCKET,
   MODELS_COLLECTION,
-  nameKey,
   UPLOADS_COLLECTION,
   USAGE_COLLECTION,
   type ModelDocument,
@@ -93,9 +94,19 @@ import {
 } from '../../shared/lost-connection';
 import { leaveDownload, stalledDownload } from '../../shared/download.fixture';
 import { failFinalWrite } from '../../shared/final-write';
+import { loseDatabaseOnInsert } from '../../shared/database-down';
 import { uploadDeadlineMs, UploadsService } from '../../../src/modules/models/uploads.service';
 import { UsageConsumer } from '../../../src/modules/models/usage.consumer';
 import { afterNextRead } from '../../shared/write-races';
+import {
+  AUTHORS,
+  AUTHORS_ASCENDING,
+  EMPTY_AFTER_FOLDING,
+  HITS,
+  MISSES,
+  SEARCHED_NAME,
+} from '../../shared/name-queries';
+import { normalizeSearchText } from '@mish/content';
 
 // The models module end to end on a Testcontainers Mongo replica set (M2-4): uploads by files with file-check (R30,
 // R31), models from checked uploads with model-processing (MOD-002, FILE-010), drafts and publication (#46, D7),
@@ -306,11 +317,41 @@ function gltf(json: string | Record<string, unknown>, declared?: number): Buffer
   return b;
 }
 const requiring = (...names: string[]) => ({
-  asset: { version: '2.0' },
+  ...DRAWABLE,
   extensionsUsed: names,
   extensionsRequired: names,
 });
-const jpeg = (fill = 1) => Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(60, fill)]);
+/** A JPEG as far as its structure goes: a frame, a scan of `fill` bytes and the end marker. */
+const jpeg = (fill = 1) =>
+  Buffer.concat([
+    Buffer.from([0xff, 0xd8, 0xff, 0xc0, 0, 11, 8, 0, 1, 0, 1, 1, 1, 0x11, 0]),
+    Buffer.from([0xff, 0xda, 0, 8, 1, 1, 0, 0, 0x3f, 0]),
+    Buffer.alloc(40, fill),
+    Buffer.from([0xff, 0xd9]),
+  ]);
+/** The JSON of a GLB with one mesh to draw. */
+const DRAWABLE = {
+  asset: { version: '2.0' },
+  scenes: [{ nodes: [0] }],
+  nodes: [{ mesh: 0 }],
+  meshes: [{ primitives: [{ attributes: { POSITION: 0 } }] }],
+  accessors: [{ componentType: 5126, count: 3, type: 'VEC3' }],
+};
+/** A PNG of 2 × 3 grey pixels; `raw` is what its data unpacks to (9 bytes in a sound one). */
+const png = (raw = 9, data?: Buffer) => {
+  const chunk = (type: string, content: Buffer) => {
+    const head = Buffer.alloc(8);
+    head.writeUInt32BE(content.length, 0);
+    head.write(type, 4, 'latin1');
+    return Buffer.concat([head, content, Buffer.alloc(4)]);
+  };
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    chunk('IHDR', Buffer.from([0, 0, 0, 2, 0, 0, 0, 3, 8, 0, 0, 0, 0])),
+    chunk('IDAT', data ?? deflateSync(Buffer.alloc(raw))),
+    chunk('IEND', Buffer.alloc(0)),
+  ]);
+};
 const FILES = {
   'organ.glb': glb(),
   'main.jpg': jpeg(1),
@@ -430,10 +471,11 @@ async function seedModel(overrides: Partial<ModelDocument> = {}): Promise<ModelD
     hasTextures: false,
     pending: null,
     usage: { chapters: [] },
-    ...(overrides.creatorName ? { creatorNameKey: nameKey(overrides.creatorName) } : {}),
+    ...(overrides.creatorName ? { creatorNameKey: normalizeSearchText(overrides.creatorName) } : {}),
     ...overrides,
   };
-  if (overrides.name !== undefined && overrides.nameKey === undefined) doc.nameKey = nameKey(overrides.name);
+  if (overrides.name !== undefined && overrides.nameKey === undefined)
+    doc.nameKey = normalizeSearchText(overrides.name);
   await models().insertOne(doc);
   return doc;
 }
@@ -510,6 +552,46 @@ describe('uploadModelFile + file-check (R30, R31, #44)', () => {
     expect(await gridFiles().countDocuments()).toBe(0);
   });
 
+  it.each([
+    ['a PNG cut in half', png().subarray(0, 40)],
+    ['a PNG of its header only', png().subarray(0, 33)],
+    ['a PNG whose data unpacks to too little', png(5)],
+    ['a PNG whose data is not compressed data', png(9, Buffer.alloc(20, 7))],
+    ['a JPEG header followed by garbage', Buffer.concat([jpeg().subarray(0, 4), Buffer.alloc(60, 3)])],
+    ['a JPEG cut before its end', jpeg().subarray(0, 40)],
+  ])('%s is refused as a damaged picture and deleted', async (_, content) => {
+    const res = await upload('alice-sub', 'texture.png', content);
+    const op = await settle(res.body.id);
+    expect(op.state).toBe('failed');
+    expect(op.error).toMatchObject({ code: 'IMAGE_INVALID' });
+    expect(op.error?.errors?.[0]?.code).toBe('IMAGE_BROKEN');
+    expect(await gridFiles().countDocuments()).toBe(0);
+  });
+
+  it('a sound PNG passes', async () => {
+    await cleanUpload('alice-sub', 'texture.png', png());
+  });
+
+  it('a GLB with nothing to draw is refused with that reason and deleted', async () => {
+    const res = await upload('alice-sub', 'organ.glb', gltf({ ...DRAWABLE, meshes: [] }));
+    const op = await settle(res.body.id);
+    expect(op.state).toBe('failed');
+    expect(op.error).toMatchObject({ code: 'FILE_TYPE_MISMATCH', params: { fileName: 'organ.glb' } });
+    expect(op.error?.errors?.[0]?.code).toBe('GLB_NO_GEOMETRY');
+    expect(await gridFiles().countDocuments()).toBe(0);
+  });
+
+  it.each([
+    ['from its first line', Buffer.from('#ff0000;Kr\xe8ek\n', 'latin1')],
+    ['past the sniffed head', Buffer.from(`${'#ff0000;A\n'.repeat(7000)}#00ff00;Kr\xe8ek\n`, 'latin1')],
+  ])('an areas CSV that is not UTF-8 %s is refused with that reason', async (_, content) => {
+    const res = await upload('alice-sub', 'areas.csv', content);
+    const op = await settle(res.body.id);
+    expect(op.state).toBe('failed');
+    expect(op.error).toMatchObject({ code: 'FILE_TYPE_MISMATCH' });
+    expect(op.error?.errors?.[0]?.code).toBe('CSV_ENCODING');
+  });
+
   const DRACO = 'KHR_draco_mesh_compression';
   const KTX2 = 'KHR_texture_basisu';
   const OVER_JSON_LIMIT = 'x'.repeat(4 * 1024 * 1024);
@@ -545,7 +627,7 @@ describe('uploadModelFile + file-check (R30, R31, #44)', () => {
   it.each([
     ['requires Meshopt and quantisation', gltf(requiring('EXT_meshopt_compression', 'KHR_mesh_quantization'))],
     ['requires extensions the loader only warns about', gltf(requiring('VENDOR_magic', 'KHR_materials_variants'))],
-    ['uses KTX2 textures with a fallback', gltf({ extensionsUsed: [KTX2] })],
+    ['uses KTX2 textures with a fallback', gltf({ ...DRAWABLE, extensionsUsed: [KTX2] })],
     // A header that cannot be read cheaply or at all is left to the viewer, as before.
     ['declares a JSON chunk far beyond the file', gltf(requiring(DRACO), 0xffffffff)],
     ['has a truncated JSON chunk', gltf('{"extensionsRequired":["KHR_draco_mesh_compression"')],
@@ -627,6 +709,44 @@ describe('uploadModelFile + file-check (R30, R31, #44)', () => {
       'mish.malware.signature': 'Eicar-Test-Signature',
     });
     expect(audit?.['file.hash.sha256']).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it('the database fails while the file is stored: 503 to send again, not an interrupted upload (#723)', async () => {
+    const down = loseDatabaseOnInsert(`${FILES_BUCKET}.chunks`);
+    try {
+      const res = await upload('alice-sub', 'organ.glb', FILES['organ.glb']);
+      expect(res.status).toBe(503);
+      expect(res.body.code).toBe('SERVICE_UNAVAILABLE');
+      expect(res.headers['retry-after']).toBe('5');
+    } finally {
+      down.mockRestore();
+    }
+    expect(await gridFiles().countDocuments()).toBe(0);
+    expect(await uploads().countDocuments()).toBe(0);
+  });
+
+  it('antivirus down: the operation says the check takes longer and tries at least once a minute (#723)', async () => {
+    scanner.mode = 'unavailable';
+    const res = await upload('alice-sub', 'organ.glb', FILES['organ.glb']);
+    await expect
+      .poll(async () => (await t.db.collection(OPERATIONS_COLLECTION).findOne({ _id: res.body.id }))?.['progress'], {
+        timeout: 5_000,
+      })
+      .toEqual({ percent: 5, step: 'VIRUS_SCAN_DELAYED' });
+    const { kinds } = app.get(QueueWorker) as unknown as {
+      kinds: Map<
+        string,
+        { backoffBaseMs: number; scanRetry: { maxAttempts: number; backoffMaxMs: number; windowMs: number } }
+      >;
+    };
+    const { backoffBaseMs, scanRetry } = kinds.get('operation:file-check')!;
+    expect(scanRetry.backoffMaxMs).toBe(60_000);
+    expect(scanRetry.windowMs).toBe(30 * 60_000);
+    // The file still waits as long as before for clamd to come back: about half an hour.
+    let window = 0;
+    for (let attempt = 1; attempt < scanRetry.maxAttempts; attempt++)
+      window += backoffMs(attempt, backoffBaseMs, scanRetry.backoffMaxMs);
+    expect(window).toBeGreaterThanOrEqual(25 * 60_000);
   });
 
   it('clamd unavailable: the operation keeps retrying (running), and createModel with the file is 409 FILE_SCAN_PENDING', async () => {
@@ -2161,6 +2281,27 @@ describe('MINOR-3: a failed first processing keeps the usage invariant', () => {
   });
 });
 
+describe('#733: listModels searches names by the folded key', () => {
+  it('name, searchText and creatorName: without diacritics, any case and spacing, literally', async () => {
+    const found = (await seedModel({ name: SEARCHED_NAME, creatorName: SEARCHED_NAME }))._id.toHexString();
+    await seedModel({ name: 'Pánev', creatorName: 'Dana' });
+    const list = async (query: Record<string, string>) => {
+      const res = await http()
+        .get('/api/models')
+        .query(query)
+        .set(await auth('alice-sub'));
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+      return (res.body.elements as { id: string }[]).map((m) => m.id);
+    };
+    for (const param of ['name', 'searchText', 'creatorName']) {
+      for (const q of HITS) expect(await list({ [param]: q }), `${param}=${q}`).toEqual([found]);
+      for (const q of MISSES) expect(await list({ [param]: q }), `${param}=${q}`).toEqual([]);
+      for (const q of EMPTY_AFTER_FOLDING) expect(await list({ [param]: q }), `${param}=${q}`).toHaveLength(2);
+    }
+    for (const q of HITS) expect(await app.get(ModelsPublicApi).findModelIdsByName(q), q).toEqual([found]);
+  });
+});
+
 describe('DEVCR-M2-9 MINOR-3: listModels?creatorName is a case-insensitive part of the name (model.yaml)', () => {
   it('nováková, Alice and NOVÁKOVÁ find Alice’s model, not Dana’s; regex characters are literal', async () => {
     const a = (await seedModel({ name: 'A', creatorName: 'Alice Nováková' }))._id.toHexString();
@@ -2221,6 +2362,18 @@ describe('M3-3: listModels sorts by creatorName and finds authors without diacri
     expect(response.status).toBe(200);
     expect((response.body.elements as { id: string }[]).map((m) => m.id)).toEqual([a, c, d]);
     expect(await idsOf({ sortBy: 'creatorName', sortDir: 'desc' })).toEqual([d, c, a]);
+  });
+
+  it('sortBy=creatorName orders the authors without regard to diacritics and case', async () => {
+    for (const name of AUTHORS) await seedModel({ name: 'M', creatorName: name });
+    for (const sortDir of ['asc', 'desc']) {
+      const res = await http()
+        .get('/api/models')
+        .query({ sortBy: 'creatorName', sortDir })
+        .set(await auth('alice-sub'));
+      const names = (res.body.elements as { creatorName: string }[]).map((e) => e.creatorName);
+      expect(sortDir === 'asc' ? names : names.reverse()).toEqual(AUTHORS_ASCENDING);
+    }
   });
 
   it('MOD-LIST-creatorName: "novakova" and "DVORAKOVA" find the authors with diacritics', async () => {
@@ -2341,19 +2494,26 @@ describe('MINOR-4: guards without a test (DEVCR P8, K2, K10, K5)', () => {
 describe('NITs', () => {
   it('NIT 1: the last file-check attempt with clamd still down marks the upload failed (not checking for 24 h)', async () => {
     scanner.mode = 'unavailable';
-    const { kinds } = app.get(QueueWorker) as unknown as { kinds: Map<string, { backoffBaseMs: number }> };
+    const { kinds } = app.get(QueueWorker) as unknown as {
+      kinds: Map<string, { backoffBaseMs: number; scanRetry: object }>;
+    };
     const registration = kinds.get('operation:file-check')!;
-    const { backoffBaseMs } = registration;
-    registration.backoffBaseMs = 1;
+    const { backoffBaseMs, scanRetry } = registration;
+    Object.assign(registration, {
+      backoffBaseMs: 1,
+      scanRetry: { maxAttempts: 12, backoffMaxMs: 1, windowMs: 60_000 },
+    });
     let id: ObjectId;
     try {
       const res = await upload('alice-sub', 'organ.glb', glb(), key());
       id = new ObjectId(res.body.resource.id);
       expect((await settle(res.body.id, ciMs(20_000))).state).toBe('failed');
     } finally {
-      registration.backoffBaseMs = backoffBaseMs;
+      Object.assign(registration, { backoffBaseMs, scanRetry });
     }
     expect((await uploads().findOne({ _id: id }))?.state).toBe('failed');
+    // More attempts than the job's own ten, and then it ends.
+    expect((await t.db.collection(JOBS_COLLECTION).findOne({ kind: 'operation:file-check' }))?.['attempts']).toBe(12);
     const create = await http()
       .post('/api/models')
       .set(await auth('alice-sub'))
@@ -4680,8 +4840,9 @@ describe(
         const res = await upload('alice-sub', 'main.jpg', FILES['main.jpg']);
         const queued = { kind: 'operation:file-check', state: 'queued', attempts: 1 };
         await expect.poll(async () => await jobs().countDocuments(queued)).toBe(1);
+        // Its own ten attempts are used up here, besides the one that waited for the antivirus.
         await jobs().updateOne(queued, {
-          $set: { state: 'running', attempts: 10, leaseOwner: 'dead-worker', leaseUntil: new Date(Date.now() - 1) },
+          $set: { state: 'running', attempts: 11, leaseOwner: 'dead-worker', leaseUntil: new Date(Date.now() - 1) },
         });
         const op = await settle(res.body.id);
         expect(op.error).toMatchObject({ code: 'INTERNAL_ERROR' });

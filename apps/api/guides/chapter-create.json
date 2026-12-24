@@ -159,7 +159,7 @@
         },
         "items": [
           {
-            "content": "Hotovou kapitolu uložte tlačítkem <b>Uložit koncept</b>. Panel <b>Kontrola</b> předem ukáže chyby, které brání uložení (prázdný název nebo obsah, odkaz na oblast, která v modelu není, chybějící výchozí model), a upozornění. Publikování popisuje návod <i>Upravit kapitolu</i>.",
+            "content": "Hotovou kapitolu uložte tlačítkem <b>Uložit koncept</b>. Panel <b>Kontrola</b> předem ukáže chyby, které brání uložení (prázdný název nebo obsah, odkaz na oblast, která v modelu není, chybějící výchozí model), a upozornění. Publikování popisuje návod <i>Upravit kapitolu</i>. Když chcete odejít dřív, než server potvrdí uložení, stránka se zeptá <i>Odejít během ukládání?</i>; když zůstanete, uvidíte, jak uložení dopadlo.",
             "meta": {},
             "items": []
           }

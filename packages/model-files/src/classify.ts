@@ -59,6 +59,15 @@ export function classifyText(text: string): 'obj' | 'csv' | null {
   return null;
 }
 
+/**
+ * Bytes that are not UTF-8 but begin like an areas CSV (what a Czech Excel saves as "CSV", in Windows-1250). Only the
+ * ASCII start of the first line is looked at, so no encoding is assumed; nothing of the content is taken over.
+ */
+function isCsvInAnotherEncoding(head: Uint8Array): boolean {
+  if (head.includes(0)) return false;
+  return classifyText(new TextDecoder('latin1').decode(head).replace(/^\u00ef\u00bb\u00bf/, '')) === 'csv';
+}
+
 export interface Detection {
   readonly type: UploadedFileType | null;
   readonly findings: readonly FileFinding[];
@@ -89,6 +98,8 @@ export function detectFileType(head: Uint8Array, size: number): Detection {
     return { type: 'jpeg', findings: size < 4 ? [{ code: 'FILE_CORRUPTED', severity: 'error' }] : [] };
   }
   const text = decodeText(head, head.length < size);
+  if (text === null && isCsvInAnotherEncoding(head))
+    return { type: 'csv', findings: [{ code: 'CSV_ENCODING', severity: 'error' }] };
   const kind = text === null ? null : classifyText(text);
   if (kind === null) return { type: null, findings: [{ code: 'FILE_TYPE_UNKNOWN', severity: 'error' }] };
   return { type: kind, findings: [] };
