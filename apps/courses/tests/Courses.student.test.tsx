@@ -187,6 +187,32 @@ describe('the course page for a student (CRS-004, CRS-006)', () => {
     expect(await screen.findByText(t('page.missing'))).toBeTruthy();
     expect(screen.getByRole('heading', { level: 1, name: t('page.errorTitle') })).toBeTruthy();
   });
+
+  it.each([404, 403])('#756 %s, opened directly: the focus is on the heading', async (status) => {
+    courseStatus = status;
+    render(remote(i18n, '/courses/K'));
+    const heading = await screen.findByRole('heading', { level: 1, name: t('page.errorTitle') });
+    await waitFor(() => expect(document.activeElement).toBe(heading));
+    // The shared look of errors: the sentence, then the ways out.
+    expect(screen.getByText(t('page.missing')).closest('[data-error-view]')).not.toBeNull();
+  });
+
+  it('#756: a read on window focus does not take the focus from what the person focused', async () => {
+    courseStatus = 404;
+    const client = testQueryClient();
+    render(remote(i18n, '/courses/K', client));
+    const heading = await screen.findByRole('heading', { level: 1, name: t('page.errorTitle') });
+    await waitFor(() => expect(document.activeElement).toBe(heading));
+    const link = screen.getByRole('link', { name: t('page.backToList') });
+    link.focus();
+    await act(async () => {
+      await client.refetchQueries();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    const after = screen.getByRole('link', { name: t('page.backToList') });
+    expect(document.activeElement).not.toBe(screen.getByRole('heading', { level: 1 }));
+    expect([after, document.body]).toContain(document.activeElement);
+  });
 });
 
 describe('a course that failed to load', () => {

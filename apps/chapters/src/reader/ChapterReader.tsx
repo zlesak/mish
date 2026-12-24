@@ -11,7 +11,7 @@ import { useTranslation } from '@mish/i18n';
 import type { RemoteAppProps } from '@mish/mf-config/contract';
 import { Button } from '@mish/ui/button';
 import { Notification, usePageRetryFocus, useRetryFocus, LazySection, lazyRetry } from '@mish/ui/notification';
-import { PAGE_TITLE_ID } from '@mish/ui/page';
+import { ErrorLayout, PAGE_TITLE_ID, useHeadingFocusWhen } from '@mish/ui/page';
 import { Skeleton } from '@mish/ui/skeleton';
 import { useProblemText } from '../common/problem';
 import { SignedIn } from '../common/SignedIn';
@@ -116,6 +116,8 @@ function Loader(props: RemoteAppProps) {
   const [openedId, setOpenedId] = useState('');
   if (query.data !== undefined && openedId !== chapterId) setOpenedId(chapterId);
   const chapter = useVersionAfterDialog(query.data);
+  // #756: a chapter that is not there, opened directly: the keyboard is on the heading that says so.
+  useHeadingFocusWhen(openedId !== chapterId && !query.data && query.isError && isMissing(query.error), chapterId);
 
   if (query.isPending)
     return (
@@ -134,28 +136,30 @@ function Loader(props: RemoteAppProps) {
     const missingText = courseId ? t('reader.error.inCourse') : t('reader.error.missing');
     return (
       <Page title={t('reader.error.title')}>
-        <div className={styles.error}>
-          <p>{missing ? missingText : problemText(query.error)}</p>
-          <div className={styles.errorActions}>
-            {courseId ? (
-              <Link className={styles.primaryLink} to={courseHref(courseId)}>
-                {t('reader.course.back')}
+        <ErrorLayout
+          text={missing ? missingText : problemText(query.error)}
+          actions={
+            <>
+              {courseId ? (
+                <Link className={styles.primaryLink} to={courseHref(courseId)}>
+                  {t('reader.course.back')}
+                </Link>
+              ) : null}
+              <Link className={courseId ? links.quietLink : styles.primaryLink} to={hrefs.list(basePath)}>
+                {t('reader.backToList')}
               </Link>
-            ) : null}
-            <Link className={courseId ? links.quietLink : styles.primaryLink} to={hrefs.list(basePath)}>
-              {t('reader.backToList')}
-            </Link>
-            {missing ? null : (
-              <Button
-                variant="secondary"
-                id={retryFocus.retryId}
-                onPress={(event) => retryFocus.arm(event.target, query.refetch())}
-              >
-                {t('common.retry')}
-              </Button>
-            )}
-          </div>
-        </div>
+              {missing ? null : (
+                <Button
+                  variant="secondary"
+                  id={retryFocus.retryId}
+                  onPress={(event) => retryFocus.arm(event.target, query.refetch())}
+                >
+                  {t('common.retry')}
+                </Button>
+              )}
+            </>
+          }
+        />
       </Page>
     );
   }

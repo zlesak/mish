@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { useLocation, useNavigationType } from 'react-router';
-import { MAIN_CONTENT_ID, type SAME_PAGE_STATE } from '@mish/ui/page';
+import { MAIN_CONTENT_ID, PAGE_TITLE_ID, type SAME_PAGE_STATE } from '@mish/ui/page';
 import { takeRetryMark } from '../errors/retry';
 
 /**
@@ -51,6 +51,19 @@ function lostWithRemount(): boolean {
   if (!handed || handed.element.isConnected) return false;
   const active = document.activeElement;
   return active === null || active === document.body;
+}
+
+/**
+ * Puts the keyboard on the content of the page shown, without scrolling (#661: "Rozumím" is gone with its bar). On a
+ * page of an error that is its heading (#667). On a loading page the focus is held like the one of a navigation, so the
+ * page that replaces it gets it (#756).
+ */
+export function focusContent(): void {
+  const heading = document.querySelector('[data-error-view]') && document.getElementById(PAGE_TITLE_ID);
+  const target = heading || document.getElementById(MAIN_CONTENT_ID);
+  if (!target) return;
+  target.focus({ preventScroll: true });
+  if (target.id === MAIN_CONTENT_ID) hold(MAIN_CONTENT_ID, target, true);
 }
 
 /**

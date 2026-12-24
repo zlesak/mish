@@ -1,12 +1,3 @@
-/* The one template of the errors (#64, #667): the text, a hint, the actions, and the code as a small detail. */
-.view {
-  display: grid;
-  gap: var(--mish-space-4);
-  justify-items: start;
-  max-inline-size: 60ch;
-  padding-block: var(--mish-space-4) var(--mish-space-12);
-}
-
 .code {
   color: var(--mish-color-ink-muted);
   font-family: var(--mish-text-mono-family);

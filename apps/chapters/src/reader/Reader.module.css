@@ -373,21 +373,6 @@
   margin: 0;
 }
 
-.error {
-  display: grid;
-  gap: var(--mish-space-4);
-}
-
-.error p {
-  margin: 0;
-}
-
-.errorActions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--mish-space-2);
-}
-
 .primaryLink {
   display: inline-flex;
   align-items: center;

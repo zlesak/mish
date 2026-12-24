@@ -2,8 +2,10 @@
 // only): the adapter of ../adapter.ts. The page sees block JSON only; this module and ./convert.ts are the only ones
 // that know Tiptap. Loaded lazily (./index.ts), so no other route downloads it.
 import { useEffect, useImperativeHandle, useReducer, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { getMarkRange, type Editor } from '@tiptap/core';
 import { NodeSelection } from '@tiptap/pm/state';
+import type { ChapterContent } from '@mish/content';
 import { useTranslation } from '@mish/i18n';
 import { Button } from '@mish/ui/button';
 import { Notification, LazySection, lazyRetry } from '@mish/ui/notification';
@@ -37,6 +39,7 @@ export function TiptapEditor({
   imageUrls,
   label,
   onChange,
+  onPending,
   onAreaLinkRequest,
   onError,
   ref,
@@ -73,14 +76,14 @@ export function TiptapEditor({
   // `blob:` URLs the editor shows its uploaded pictures by; revoked with the editor.
   const objectUrlsRef = useRef<string[]>([]);
   // The latest callbacks for the editor's own handlers (created once).
-  const callbacksRef = useRef({ onChange, onAreaLinkRequest, onError });
+  const callbacksRef = useRef({ onChange, onPending, onAreaLinkRequest, onError });
   // Texts the editor's own handlers show (the language may change after it starts).
   const areaLinkNeedsSelection = t('editor.areaLinkNeedsSelection');
   const textsRef = useRef({ areaLinkNeedsSelection });
   // When the "select text first" hint was last shown (an info toast closes after SUCCESS_TIMEOUT_MS).
   const hintShownAtRef = useRef(Number.NEGATIVE_INFINITY);
   useEffect(() => {
-    callbacksRef.current = { onChange, onAreaLinkRequest, onError };
+    callbacksRef.current = { onChange, onPending, onAreaLinkRequest, onError };
     textsRef.current = { areaLinkNeedsSelection };
   });
   // What the editor starts from (adapter.ts: read once, when the editor starts).
@@ -129,6 +132,7 @@ export function TiptapEditor({
           onTransaction: () => rerender(),
           onUpdate: ({ editor: changed }) => {
             if (pendingRef.current) clearTimeout(pendingRef.current);
+            callbacksRef.current.onPending?.();
             pendingRef.current = setTimeout(() => {
               pendingRef.current = null;
               callbacksRef.current.onChange(fromEditorHtml(changed.getHTML()));
@@ -149,9 +153,36 @@ export function TiptapEditor({
     };
   }, []);
 
+  /** Only a change the page has not heard of yet: reading an untouched document is no edit. */
+  const report = (content: () => ChapterContent) => {
+    if (!pendingRef.current) return;
+    clearTimeout(pendingRef.current);
+    pendingRef.current = null;
+    callbacksRef.current.onChange(content());
+  };
+
+  // A reload or a closed tab: what is waiting goes to the page first, so that its local draft takes it (#756). In the
+  // capture phase: the draft writes on the same event.
+  useEffect(() => {
+    if (!editor) return undefined;
+    const leaving = () => {
+      // eslint-disable-next-line @eslint-react/dom-no-flush-sync -- the page has to hold the text within this event
+      flushSync(() => report(() => fromEditorHtml(editor.getHTML())));
+    };
+    window.addEventListener('beforeunload', leaving, true);
+    window.addEventListener('pagehide', leaving, true);
+    return () => {
+      window.removeEventListener('beforeunload', leaving, true);
+      window.removeEventListener('pagehide', leaving, true);
+    };
+  }, [editor]);
+
   useImperativeHandle(
     ref,
     () => ({
+      flush: () => {
+        if (editor) report(() => fromEditorHtml(editor.getHTML()));
+      },
       save: async () => {
         if (!editor) return startRef.current.initial;
         // A picture pasted as a data URL is still on its way to the server: the document is read when it has an id.
@@ -159,12 +190,7 @@ export function TiptapEditor({
           (editor.storage as unknown as Record<string, PastedImagesStorage | undefined>)['pastedImages'],
         );
         const content = fromEditorHtml(editor.getHTML());
-        // Only a change the page has not heard of yet: reading an untouched document is no edit.
-        if (pendingRef.current) {
-          clearTimeout(pendingRef.current);
-          pendingRef.current = null;
-          callbacksRef.current.onChange(content);
-        }
+        report(() => content);
         return content;
       },
       focusBlock: (blockId, areaLink) => {

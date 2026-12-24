@@ -1,7 +1,7 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import { useLocation } from 'react-router';
 import { useTranslation } from '@mish/i18n';
-import { PAGE_TITLE_ID } from '@mish/ui/page';
+import { ErrorLayout, PAGE_TITLE_ID } from '@mish/ui/page';
 import { ShellPage } from '../layout/ShellPage';
 import actions from '../layout/actions.module.css';
 import styles from './ErrorView.module.css';
@@ -68,20 +68,23 @@ export function ErrorBody({
   codeLabel: string;
 }) {
   return (
-    <div className={styles.view}>
-      <p className={actions.muted}>{text}</p>
+    <ErrorLayout
+      text={text}
+      actions={children}
+      detail={
+        code ? (
+          <span className={styles.code} aria-hidden="true">
+            {code}
+          </span>
+        ) : null
+      }
+    >
       {hint ? <p className={actions.hint}>{hint}</p> : null}
       {correlationId ? (
         <p className={actions.hint}>
           {codeLabel} <code className={styles.correlation}>{correlationId}</code>
         </p>
       ) : null}
-      {children ? <div className={actions.row}>{children}</div> : null}
-      {code ? (
-        <span className={styles.code} aria-hidden="true">
-          {code}
-        </span>
-      ) : null}
-    </div>
+    </ErrorLayout>
   );
 }
