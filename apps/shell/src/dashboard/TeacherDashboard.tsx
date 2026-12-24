@@ -208,7 +208,9 @@ export function TeacherDashboard() {
     chapters: q.chapterIssues.data?.total ?? 0,
   }));
 
-  const holding = useHold([drafts, submitted, attention]);
+  // Everything but "Moje kurzy", which come last (NAV-016).
+  const above = [drafts, submitted, attention];
+  const holding = useHold(above);
   const placed = useAttentionPlace(attention, holding);
   const reports = attention.status === 'ready' && attention.data.rows.length > 0;
   const allFine = attention.status === 'ready' && !reports;
@@ -217,7 +219,6 @@ export function TeacherDashboard() {
   const attentionClass = [styles.wide, reports ? styles.warn : '', oneLine ? styles.line : '']
     .filter(Boolean)
     .join(' ');
-  const offline = [drafts, submitted, attention].some((b) => b.status === 'loading' && b.offline);
   const attentionBlock = (
     <Block
       title={t('attention.title')}
@@ -266,7 +267,7 @@ export function TeacherDashboard() {
   );
 
   return (
-    <BlockGrid holding={holding} offline={offline}>
+    <BlockGrid holding={holding} blocks={[...above, blockState([q.courses], () => null)]}>
       {placed.place === 'first' ? attentionBlock : null}
       <Block
         title={t('drafts.title')}

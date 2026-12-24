@@ -3,6 +3,7 @@ import type { ComponentType } from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router';
+import { onlineManager } from '@tanstack/react-query';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createI18n, I18nextProvider, type I18n } from '@mish/i18n';
 import { freshAuth, tokensFor } from '../auth';
@@ -441,6 +442,21 @@ describe('teacher overview: after a retry and on return (#662, NAV-016)', () => 
   it('all in order in its later place is one line', async () => {
     renderDashboard();
     expect((await answeredAttention()).className).toMatch(/line/);
+  });
+
+  it('offline, the note counts every block, "Moje kurzy" too', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const view = renderDashboard(client);
+    await settled();
+    view.unmount();
+    client.removeQueries({ predicate: (q) => String(q.queryKey[0]).includes('courses') });
+    onlineManager.setOnline(false);
+    try {
+      renderDashboard(client);
+      expect(await screen.findByText(t('offline.title'))).toBeTruthy();
+    } finally {
+      act(() => onlineManager.setOnline(true));
+    }
   });
 
   it('on return a block that failed and is asked again does not hold the overview back', async () => {

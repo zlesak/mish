@@ -53,6 +53,21 @@
   visibility: hidden;
 }
 
+/* Text for assistive technologies only; not display: none, so it is read. */
+.spoken {
+  position: absolute;
+  inline-size: var(--mish-border-width);
+  block-size: var(--mish-border-width);
+  margin: calc(-1 * var(--mish-border-width));
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.note {
+  margin-block-end: var(--mish-space-6);
+}
+
 /* "Vyžaduje pozornost" with something to report. */
 .warn {
   border-color: var(--mish-color-warning);

@@ -75,19 +75,24 @@ function ReadingItem({ entry, first }: { entry: ReadingChapter; first: boolean }
 function AttemptItem({ attempt, askedAt }: { attempt: MyAttempt; askedAt: number }) {
   const { t } = useTranslation('dashboard');
   const [now, setNow] = useState(Date.now);
+  const remaining = attempt.remainingSeconds ?? null;
+  const msLeft = remaining === null ? null : remaining * 1000 - Math.max(0, now - askedAt);
+  // Drawn again when the minutes shown change, at zero the last time; a page that slept, as soon as it is shown.
   useEffect(() => {
-    const tick = setInterval(() => setNow(Date.now()), 60_000);
-    return () => clearInterval(tick);
-  }, []);
-  const seconds =
-    attempt.remainingSeconds === null || attempt.remainingSeconds === undefined
-      ? null
-      : attempt.remainingSeconds - Math.floor(Math.max(0, now - askedAt) / 1000);
+    if (msLeft === null || msLeft <= 0) return;
+    const update = () => setNow(Date.now());
+    const timer = setTimeout(update, msLeft % 60_000 || 60_000);
+    document.addEventListener('visibilitychange', update);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange', update);
+    };
+  }, [now, msLeft]);
   const left =
-    seconds === null
+    msLeft === null
       ? t('todo.noLimit')
-      : seconds > 0
-        ? t('todo.remaining', { minutes: Math.ceil(seconds / 60) })
+      : msLeft > 0
+        ? t('todo.remaining', { minutes: Math.ceil(msLeft / 60_000) })
         : t('todo.timeUp');
   return (
     <Item
@@ -195,10 +200,9 @@ export function StudentDashboard() {
     ...(learner ? [blockState([q.courses], () => null), blockState([myStudy], () => null)] : []),
   ];
   const holding = useHold(above);
-  const offline = [...above, news].some((b) => b.status === 'loading' && b.offline);
 
   return (
-    <BlockGrid holding={holding} offline={offline}>
+    <BlockGrid holding={holding} blocks={[...above, news]}>
       <Block
         title={t('reading.title')}
         className={`${styles.wide} ${styles.primary}`}

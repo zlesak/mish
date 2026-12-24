@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from 'react';
 import type { UseQueryResult } from '@tanstack/react-query';
 import { useTranslation } from '@mish/i18n';
+import { Button } from '@mish/ui/button';
 import { Notification, useRetryFocus, type RetryOutcome } from '@mish/ui/notification';
 import { Skeleton } from '@mish/ui/skeleton';
 import actions from '../layout/actions.module.css';
@@ -58,17 +59,40 @@ export function useHold(above: readonly BlockState<unknown>[]): boolean {
 }
 
 /**
- * The grid of the blocks. While it is held, the blocks are there but unseen (each asks for its data at once) under one
- * loading message. Offline, one note says why blocks are still empty; they load by themselves once back.
+ * The grid of the blocks, `blocks` being every one on the page. While it is held, they are there but unseen (each asks
+ * for its data at once) under one loading message. Offline, one note says why some are still empty; they load by
+ * themselves once back.
  */
-export function BlockGrid({ holding, offline, children }: { holding: boolean; offline: boolean; children: ReactNode }) {
+export function BlockGrid({
+  holding,
+  blocks,
+  children,
+}: {
+  holding: boolean;
+  blocks: readonly BlockState<unknown>[];
+  children: ReactNode;
+}) {
   const { t } = useTranslation('dashboard');
+  const offline = blocks.some((state) => state.status === 'loading' && state.offline);
+  // The region that says it is on the page before its text, or the text would not be announced.
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setMounted(true));
+    return () => clearTimeout(timer);
+  }, []);
+  const note = mounted && offline;
   return (
-    <>
-      {offline ? (
-        <Notification tone="warning" live="polite" title={t('offline.title')}>
-          {t('offline.text')}
-        </Notification>
+    <div>
+      <p role="status" className={styles.spoken}>
+        {note ? `${t('offline.title')}. ${t('offline.text')}` : ''}
+      </p>
+      {note ? (
+        // Seen only: it is said by the region above.
+        <div className={styles.note} aria-hidden="true">
+          <Notification tone="warning" live="off" title={t('offline.title')}>
+            {t('offline.text')}
+          </Notification>
+        </div>
       ) : null}
       <div className={styles.holder}>
         {holding ? (
@@ -78,7 +102,7 @@ export function BlockGrid({ holding, offline, children }: { holding: boolean; of
         ) : null}
         <div className={holding ? `${styles.grid} ${styles.unseen}` : styles.grid}>{children}</div>
       </div>
-    </>
+    </div>
   );
 }
 
@@ -112,6 +136,8 @@ export function Block<T>({
   const [asked, setAsked] = useState<'no' | 'pending' | 'answered'>('no');
   const [failures, setFailures] = useState(0);
   const retrying = asked !== 'no';
+  // "It failed again" is about the last retry: nothing of it once the block has had its data.
+  if (failures > 0 && state.status === 'ready') setFailures(0);
   // The answer is shown once the block's state has it, which may be a render after the request's own promise.
   if (asked === 'answered' && state.status !== 'loading') {
     setAsked('no');
@@ -129,27 +155,24 @@ export function Block<T>({
   let body: ReactNode;
   if (state.status === 'error' || (retrying && state.status === 'loading'))
     body = (
-      <>
-        <Notification
-          tone="danger"
-          title={t('error.title', { title })}
-          action={
-            <button
-              type="button"
-              className={`${actions.button} ${actions.secondary}`}
-              id={retryFocus.retryId}
-              aria-disabled={retrying || undefined}
-              onClick={(event) => retry(event.currentTarget)}
-            >
-              {t('error.retry')}
-            </button>
-          }
-        >
-          {/* A new node each time, so that a repeated failure is announced again. */}
-          {failures > 0 ? <span key={failures}>{t('error.again')}</span> : null}
-        </Notification>
-        {retrying ? <Skeleton label={t('loading', { title })} rows={0} /> : null}
-      </>
+      <Notification
+        tone="danger"
+        title={t('error.title', { title })}
+        action={
+          <Button
+            variant="secondary"
+            id={retryFocus.retryId}
+            isPending={retrying}
+            pendingLabel={t('loading', { title })}
+            onPress={(event) => retry(event.target as HTMLButtonElement)}
+          >
+            {t('error.retry')}
+          </Button>
+        }
+      >
+        {/* A new node each time, so that a repeated failure is announced again. */}
+        {failures > 0 ? <span key={failures}>{t('error.again')}</span> : null}
+      </Notification>
     );
   else if (state.status === 'loading') body = <Skeleton label={t('loading', { title })} rows={2} />;
   else body = isEmpty(state.data) ? <div className={styles.empty}>{empty}</div> : children(state.data);

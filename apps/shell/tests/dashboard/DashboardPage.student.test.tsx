@@ -324,18 +324,34 @@ describe('student overview: a running attempt’s time (#662)', () => {
     expect(row()).not.toContain(t('todo.remaining', { minutes: 1 }));
   });
 
-  it('counts down once a minute without asking again', async () => {
+  it('counts down at each minute of the time left, without asking again', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
       answers.attempts = running(90);
       renderDashboard();
       await within(block('todo.title')).findByRole('listitem');
       expect(row()).toContain(t('todo.remaining', { minutes: 2 }));
-      await act(() => vi.advanceTimersByTimeAsync(60_000));
+      // 90 s left: "1 minuta" from 60 s on, half a minute later, not a minute after the page was opened.
+      await act(() => vi.advanceTimersByTimeAsync(30_000));
       expect(row()).toContain(t('todo.remaining', { minutes: 1 }));
       await act(() => vi.advanceTimersByTimeAsync(60_000));
       expect(row()).toContain(t('todo.timeUp'));
       expect(api.requests('/api/attempts/mine')).toHaveLength(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('is right as soon as a slept page is shown again', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      answers.attempts = running(600);
+      renderDashboard();
+      await within(block('todo.title')).findByRole('listitem');
+      // Asleep: the clock went on, the timers did not.
+      vi.setSystemTime(Date.now() + 660_000);
+      act(() => void document.dispatchEvent(new Event('visibilitychange')));
+      expect(row()).toContain(t('todo.timeUp'));
     } finally {
       vi.useRealTimers();
     }
@@ -354,7 +370,8 @@ describe('student overview: retry and offline (#662)', () => {
     fireEvent.click(retry);
     await waitFor(() => expect(retry.getAttribute('aria-disabled')).toBe('true'));
     expect(document.activeElement).toBe(retry);
-    expect(within(results).getByText(t('loading', { title: t('results.title') }))).toBeTruthy();
+    // Seen, not only said: the design system's busy button.
+    expect(within(retry).getByRole('progressbar', { name: t('loading', { title: t('results.title') }) })).toBeTruthy();
     await act(async () => answer(problem(500)));
     await waitFor(() => expect(retry.getAttribute('aria-disabled')).not.toBe('true'));
     expect(within(results).getByRole('alert').textContent).toContain(t('error.again'));
@@ -366,6 +383,23 @@ describe('student overview: retry and offline (#662)', () => {
     await waitFor(() =>
       expect(document.activeElement).toBe(within(results).getByRole('heading', { name: t('results.title') })),
     );
+  });
+
+  it('"it failed again" is about the last retry only: gone once the block has had its data', async () => {
+    answers.results = () => problem(500);
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    renderDashboard(client);
+    const results = block('results.title');
+    fireEvent.click(await within(results).findByRole('button', { name: t('error.retry') }));
+    await within(results).findByText(t('error.again'));
+    answers.results = () => json(page([result('r1', 'q1', 'Kosti pánve')]));
+    fireEvent.click(within(results).getByRole('button', { name: t('error.retry') }));
+    await within(results).findByRole('link', { name: /Kosti pánve/ });
+    // A later request of its own fails, and nothing is cached any more.
+    answers.results = () => problem(500);
+    await act(() => client.resetQueries());
+    await within(results).findByRole('alert');
+    expect(within(results).queryByText(t('error.again'))).toBeNull();
   });
 
   it('when everything fails, no block claims that the others work', async () => {
@@ -380,11 +414,20 @@ describe('student overview: retry and offline (#662)', () => {
       );
   });
 
+  it('the region that says "offline" is there before the text, so that the text is announced', async () => {
+    const view = renderDashboard();
+    await settled();
+    const regions = () => [...view.container.querySelectorAll('p[role="status"]')];
+    expect(regions().map((p) => p.textContent)).toEqual(['']);
+  });
+
   it('offline with nothing cached says so, and loads when the connection is back', async () => {
     onlineManager.setOnline(false);
     try {
       renderDashboard();
-      expect(await screen.findByText(t('offline.title'))).toBeTruthy();
+      const said = await screen.findByText(`${t('offline.title')}. ${t('offline.text')}`);
+      expect(said.getAttribute('role')).toBe('status');
+      expect(screen.getByText(t('offline.title'))).toBeTruthy();
       expect(api.all()).toHaveLength(0);
     } finally {
       act(() => onlineManager.setOnline(true));
@@ -668,7 +711,9 @@ describe('#441 a successful "Zkusit znovu" keeps the keyboard in the block', () 
     const retry = within(results).getByRole('button', { name: t('error.retry') });
     retry.focus();
     fireEvent.click(retry);
-    expect(await within(results).findByText(t('loading', { title: t('results.title') }))).toBeTruthy();
+    expect(
+      await within(results).findByRole('progressbar', { name: t('loading', { title: t('results.title') }) }),
+    ).toBeTruthy();
     await new Promise((resolve) => setTimeout(resolve, 50));
     const heading = within(results).getByRole('heading', { level: 2, name: t('results.title') });
     expect(document.activeElement).not.toBe(heading);
@@ -691,7 +736,9 @@ describe('#441 a successful "Zkusit znovu" keeps the keyboard in the block', () 
     const retry = within(results).getByRole('button', { name: t('error.retry') });
     retry.focus();
     fireEvent.click(retry);
-    expect(await within(results).findByText(t('loading', { title: t('results.title') }))).toBeTruthy();
+    expect(
+      await within(results).findByRole('progressbar', { name: t('loading', { title: t('results.title') }) }),
+    ).toBeTruthy();
     release();
     const again = await within(results).findByRole('button', { name: t('error.retry') });
     await waitFor(() => expect(document.activeElement).toBe(again));
