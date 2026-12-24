@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { useLocation, useNavigationType } from 'react-router';
-import { MAIN_CONTENT_ID, PAGE_TITLE_ID, type SAME_PAGE_STATE } from '@mish/ui/page';
+import { MAIN_CONTENT_ID, PAGE_SHOWN_AGAIN_EVENT, PAGE_TITLE_ID, type SAME_PAGE_STATE } from '@mish/ui/page';
 import { takeRetryMark } from '../errors/retry';
 
 /**
@@ -107,6 +107,23 @@ export function NavigationFocusRequest(): null {
   }, [location.key, location.hash, location.pathname, location.state, navigationType]);
   // #667: a page reloaded by "Zkusit znovu" gives its content the focus, like a page reached by a navigation.
   const retriedRef = useRef<boolean | null>(null);
+  // #775: a page that a loading page had covered is shown again with no effect of its own run: it gets the focus here.
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const again = () => {
+      clearTimeout(timer);
+      // After the commit and its effects: the loading page is gone, and a page that took the request is served.
+      timer = setTimeout(() => {
+        pending = null;
+        if (document.activeElement === document.body) focusContent();
+      });
+    };
+    document.addEventListener(PAGE_SHOWN_AGAIN_EVENT, again);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener(PAGE_SHOWN_AGAIN_EVENT, again);
+    };
+  }, []);
   // Nothing outlives the routes (a remounted app, a test): no request and no listener is left behind.
   useEffect(() => {
     retriedRef.current ??= takeRetryMark();

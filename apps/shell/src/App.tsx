@@ -1,4 +1,4 @@
-import { Suspense, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { Navigate, Route, useNavigate } from 'react-router';
 import { RequireRole } from './auth/RequireRole';
 import { SignInPage } from './auth/SignInPage';
@@ -9,6 +9,7 @@ import { createEventBus } from './events';
 import { InfoPage } from './info/InfoPage';
 import { LandingPage } from './landing/LandingPage';
 import { NavigationFocusRequest } from './layout/navigationFocus';
+import { holdPlaceOverReload } from './layout/place';
 import { useRenderedLocation } from './layout/renderedLocation';
 import { SteppedRoutes } from './layout/SlowStep';
 import { useLinkNavigation } from './layout/useLinkNavigation';
@@ -42,6 +43,8 @@ export function App() {
   useLinkNavigation(useNavigate());
   // #483: the location this commit shows, for the e2e suite's settle() (the URL changes before the page does).
   useRenderedLocation();
+  // #772: the place a reload left, once the application has taken over the pre-rendered markup.
+  useEffect(() => holdPlaceOverReload(), []);
   return (
     <>
       <NavigationFocusRequest />

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useLocation } from 'react-router';
 import styles from './Contents.module.css';
+import { followPlace } from './place';
 
 export interface ContentsItem {
   /** The id of the section's element, which takes `tabIndex={-1}`: following the link gives it the focus. */
@@ -12,10 +13,6 @@ export interface ContentsItem {
 const LINE = 1 / 3;
 /** Ignores a sub-pixel difference of the scroll position. */
 const STILL = 2;
-/** The longest a page loaded at a section follows it: by then what was on its way has arrived. */
-const FOLLOW_MS = 10_000;
-/** What shows that the person has taken over the page. */
-const TAKEN_OVER = ['wheel', 'touchstart', 'pointerdown', 'keydown', 'popstate'] as const;
 
 const inView = (id: string): boolean => {
   const box = document.getElementById(id)?.getBoundingClientRect();
@@ -90,9 +87,7 @@ function useCurrentSection(ids: readonly string[]) {
 
 /**
  * A page loaded (or reloaded) at the address of a section: the browser looks for the section before the page is drawn,
- * so it is scrolled to here, and followed while parts above it arrive and push it down, until the person takes over:
- * by an input, or by any scroll that is not from here (a drag of the scrollbar says nothing else). A scroll that comes
- * with a new height of the page is the browser holding its place, not the person.
+ * so it is scrolled to here, and followed while parts above it arrive and push it down (place.ts).
  * This wins over the position a reload brings back, which is cut to the height the page has before its parts arrive.
  */
 function useArrival(ids: readonly string[], choose: (id: string) => void) {
@@ -103,47 +98,17 @@ function useArrival(ids: readonly string[], choose: (id: string) => void) {
 
   useEffect(() => {
     if (!known) return;
-    let sizes: ResizeObserver | undefined;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const listening = new AbortController();
-    const stop = () => {
-      cancelAnimationFrame(frame);
-      clearTimeout(timer);
-      sizes?.disconnect();
-      listening.abort();
-    };
-    // Where the last scroll from here left the page.
-    let left: { readonly top: number; readonly height: number } | undefined;
     const align = () => {
-      document.getElementById(arrivedAt)?.scrollIntoView?.({ block: 'start', behavior: 'instant' });
-      left = { top: window.scrollY, height: document.documentElement.scrollHeight };
-      // With every alignment until it has taken: a section not drawn yet cannot take the focus.
       const target = document.getElementById(arrivedAt);
-      if (document.activeElement === document.body) target?.focus({ preventScroll: true });
+      if (!target) return;
+      target.scrollIntoView?.({ block: 'start', behavior: 'instant' });
+      // With every alignment until it has taken: a section not drawn yet cannot take the focus.
+      if (document.activeElement === document.body) target.focus({ preventScroll: true });
       choose(arrivedAt);
     };
-    const scrolled = () => {
-      if (!left || document.documentElement.scrollHeight !== left.height) return;
-      if (Math.abs(window.scrollY - left.top) >= 2) stop();
-    };
-    // A frame later: after the focus and the scroll of a navigation inside the application.
-    const frame = requestAnimationFrame(() => {
-      if (!document.getElementById(arrivedAt)) return;
-      align();
-      if (typeof ResizeObserver !== 'undefined') {
-        sizes = new ResizeObserver(align);
-        sizes.observe(document.body);
-        // And every section: a page no shorter than the window keeps its height while one of them changes.
-        for (const id of watched.split(' ')) {
-          const section = document.getElementById(id);
-          if (section) sizes.observe(section);
-        }
-      }
-      timer = setTimeout(stop, FOLLOW_MS);
-    });
-    TAKEN_OVER.forEach((type) => window.addEventListener(type, stop, { passive: true, signal: listening.signal }));
-    window.addEventListener('scroll', scrolled, { passive: true, signal: listening.signal });
-    return stop;
+    // And every section: a page no shorter than the window keeps its height while one of them changes.
+    const sections = watched.split(' ').flatMap((id) => document.getElementById(id) ?? []);
+    return followPlace(align, sections);
   }, [arrivedAt, known, watched, choose]);
 }
 

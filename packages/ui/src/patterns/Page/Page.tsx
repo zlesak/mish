@@ -57,7 +57,7 @@ export function Page({
   sceneContent,
 }: PageProps) {
   if (!title.trim()) throw new Error('Page: title must not be empty (one non-empty h1, #39)');
-  useDocumentTitle(title, siteName);
+  const mainRef = useDocumentTitle(title, siteName);
 
   useEffect(() => {
     // Not in a production build, which does not even count.
@@ -78,7 +78,12 @@ export function Page({
   return (
     <div className={styles.page} data-page={fullWidth ? 'scene' : undefined}>
       {header}
-      <main id={MAIN_CONTENT_ID} tabIndex={-1} className={fullWidth ? `${styles.main} ${styles.scene}` : styles.main}>
+      <main
+        ref={mainRef}
+        id={MAIN_CONTENT_ID}
+        tabIndex={-1}
+        className={fullWidth ? `${styles.main} ${styles.scene}` : styles.main}
+      >
         {sceneContent ? (
           <>
             {notice ? (

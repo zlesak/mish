@@ -205,3 +205,126 @@ test.describe('#762: focus after a navigation from the header, the account menu,
     });
   }
 });
+
+// #775: the title, the focus and the place on the page around a step whose code is still on its way. The scripts of the
+// next page are held, so each state is one to wait for, not a moment to hit.
+const loadingHeading = (page: Page) =>
+  page.getByRole('heading', { level: 1, name: catalogText('shell:remote.loading') });
+
+/** Holds every script asked for from now on; returns what lets them through. */
+async function holdScripts(page: Page): Promise<() => void> {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route(/\/static\/js\/async\/|\/remotes\//, async (route) => {
+    await held;
+    await route.continue();
+  });
+  return release;
+}
+
+test.describe('#775: Back and Forward while the next page is on its way', () => {
+  test.beforeEach(async ({ context }) => {
+    await useSession(context, STUDENT);
+  });
+
+  const COURSES = `MISH – ${catalogText('courses:list.mine')}`;
+  const focused = (page: Page) => page.evaluate(() => document.activeElement?.id ?? null);
+
+  /** "Moje kurzy" loaded, and the code of everything asked for from here on held. */
+  async function openCourses(page: Page) {
+    await page.goto('/courses');
+    await settle(page);
+    await expect(page).toHaveTitle(COURSES);
+    const release = await holdScripts(page);
+    return { release, link: page.getByRole('main').getByRole('link', { name: course.name }) };
+  }
+
+  test(
+    'Back, Forward, Back: the list has its title and the focus',
+    { tag: ['@shell', '@stack', '@cross-browser'] },
+    async ({ page }) => {
+      const { release, link } = await openCourses(page);
+      await link.click();
+      await expect(loadingHeading(page)).toBeAttached();
+      await page.goBack();
+      await expect(page).toHaveTitle(COURSES);
+      // The step forward cannot keep the list: the loading page of the part, under its own title.
+      await page.goForward();
+      await expect(page).toHaveTitle(`MISH – ${catalogText('courses:list.title')}`);
+      await page.goBack();
+      await expect(page).toHaveTitle(COURSES);
+      await expect.poll(() => focused(page)).toBe('main-content');
+      release();
+    },
+  );
+
+  test(
+    'the loading page of a section starts at the top of a scrolled page',
+    { tag: ['@shell', '@stack', '@cross-browser'] },
+    async ({ page }) => {
+      await page.goto('/');
+      await settle(page);
+      const quizzes = page.getByRole('banner').getByRole('link', { name: catalogText('shell:nav.quizzes') });
+      await expect(quizzes).toBeAttached();
+      await page.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' }));
+      const release = await holdScripts(page);
+      // Without the scroll into view of a click: the link is pressed from where the reader is.
+      await quizzes.dispatchEvent('click');
+      await expect(loadingHeading(page)).toBeAttached();
+      await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
+      release();
+    },
+  );
+});
+
+// The same with the step of a form that was saved (a new group), where the loading page is on screen before React has
+// run what it leaves for later: the title it was to write then stayed after Back.
+test.describe('#775: Back at the moment the loading page of a new group appears', () => {
+  test.beforeEach(async ({ context }) => {
+    await useSession(context, 'alice');
+  });
+
+  test(
+    'leaves the list of groups with its own title',
+    { tag: ['@shell', '@stack', '@cross-browser'] },
+    async ({ page }) => {
+      // The answer of the create only: nothing is stored.
+      await page.route(/\/api\/groups$/, (route) =>
+        route.request().method() === 'POST'
+          ? route.fulfill({ status: 201, json: { id: 'e2e-775', name: 'Skupina (e2e)', version: 1, source: 'manual' } })
+          : route.fallback(),
+      );
+      await page.goto('/courses/groups');
+      await settle(page);
+      const title = `MISH – ${catalogText('groups:list.title')}`;
+      await expect(page).toHaveTitle(title);
+      await page
+        .getByRole('button', { name: catalogText('groups:list.create.open') })
+        .first()
+        .click();
+      await page.getByRole('textbox', { name: catalogText('groups:list.create.name') }).fill('Skupina (e2e)');
+      const release = await holdScripts(page);
+      // The step back from within the change that shows the loading page. The browser's own Back arrives when it
+      // arrives, so the test writes the entry of the list and says the step itself.
+      await page.evaluate(() => {
+        const list = window.history.state as unknown;
+        const watch = new MutationObserver(() => {
+          if (!document.querySelector('main [data-loading]')) return;
+          watch.disconnect();
+          History.prototype.replaceState.call(window.history, list, '', '/courses/groups');
+          window.dispatchEvent(new PopStateEvent('popstate', { state: list }));
+          Object.assign(window, { steppedBack: true });
+        });
+        watch.observe(document.body, { subtree: true, childList: true, attributes: true });
+      });
+      await page.getByRole('button', { name: catalogText('groups:list.create.submit') }).click();
+      await page.waitForFunction(() => 'steppedBack' in window);
+      await expect(page).toHaveURL(/\/courses\/groups$/);
+      await expect(loadingHeading(page)).toHaveCount(0);
+      // A frame more: whatever the loading page left to run has run.
+      await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve))));
+      expect(await page.title()).toBe(title);
+      release();
+    },
+  );
+});

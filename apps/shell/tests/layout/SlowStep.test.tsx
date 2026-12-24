@@ -6,17 +6,23 @@ import { lazy, Suspense, useEffect, type ComponentType } from 'react';
 import { BrowserRouter, Route, Routes, useNavigate, type NavigateFunction } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SlowStep } from '../../src/layout/SlowStep';
-import { watchHistorySteps } from '@mish/ui/page';
+import { Page, watchHistorySteps } from '@mish/ui/page';
+import { NavigationFocusRequest } from '../../src/layout/navigationFocus';
 
 /** Renders of the loading page: one that is shown and taken away at once counts too. */
 const loading = vi.hoisted(() => ({ renders: 0 }));
 vi.mock('../../src/layout/PageLoading', async () => {
   const { useLocation } = await import('react-router');
+  const { Page } = await import('@mish/ui/page');
   return {
     PageLoading: () => {
       loading.renders++;
       const { pathname, search, hash } = useLocation();
-      return <p>loading page of {pathname + search + hash}</p>;
+      return (
+        <Page title="Loading" siteName="MISH" header={null} footer={null}>
+          <p>loading page of {pathname + search + hash}</p>
+        </Page>
+      );
     },
   };
 });
@@ -29,9 +35,9 @@ function Old() {
     navigate = own;
   }, [own]);
   return (
-    <main id="main-content" tabIndex={-1}>
+    <Page title="Old" siteName="MISH" header={null} footer={null}>
       <input aria-label="old page" />
-    </main>
+    </Page>
   );
 }
 
@@ -62,10 +68,9 @@ function app() {
         arrive = () =>
           resolve({
             default: () => (
-              <>
-                <h1>next page</h1>
+              <Page title="Next" siteName="MISH" header={null} footer={null}>
                 <input aria-label="search" />
-              </>
+              </Page>
             ),
           });
       }),
@@ -73,6 +78,7 @@ function app() {
   return render(
     <BrowserRouter>
       <RouterFirst />
+      <NavigationFocusRequest />
       <SlowStep>
         <Suspense fallback={<p>boundary</p>}>
           <Routes>
@@ -107,7 +113,7 @@ describe('#763: a slow step inside the application', () => {
     expect(old()).not.toBeNull();
     await act(async () => arrive());
     await pass(2000);
-    expect(screen.getByRole('heading').textContent).toBe('next page');
+    expect(screen.getByRole('heading').textContent).toBe('Next');
     expect(screen.queryByText(/^loading page/)).toBeNull();
   });
 
@@ -120,16 +126,15 @@ describe('#763: a slow step inside the application', () => {
     expect(old()!.closest('[inert]')).not.toBeNull();
     await act(async () => arrive());
     await pass(500);
-    expect(screen.getByRole('heading').textContent).toBe('next page');
+    expect(screen.getByRole('heading').textContent).toBe('Next');
     expect(screen.queryByText(/^loading page/)).toBeNull();
   });
 
   it('going back to the page before it arrives shows that page at once', async () => {
     app();
-    document.title = 'MISH – Old';
     await go('/next');
     await pass(1100);
-    document.title = 'MISH – Loading';
+    expect(document.title).toBe('MISH – Loading');
     await act(async () => {
       window.history.back();
       await vi.advanceTimersByTimeAsync(100);
@@ -137,6 +142,8 @@ describe('#763: a slow step inside the application', () => {
     expect(screen.queryByText(/^loading page/)).toBeNull();
     expect(old()!.closest('[inert]')).toBeNull();
     expect(document.title).toBe('MISH – Old');
+    // The focus is taken after the commit that showed the page again.
+    await pass(1);
     expect(document.activeElement?.id).toBe('main-content');
   });
 
@@ -173,12 +180,10 @@ describe('#763: a slow step inside the application', () => {
 
   it('after the page arrived, a change of its query or fragment leaves its title and the focus', async () => {
     app();
-    document.title = 'MISH – Old';
     await go('/next');
     await pass(1100);
     await act(async () => arrive());
     await pass(500);
-    document.title = 'MISH – Next';
     const search = screen.getByRole('textbox', { name: 'search' });
     search.focus();
     for (const address of ['/next?q=a', '/next?q=ab', '/next?q=ab#part']) {
@@ -209,15 +214,6 @@ describe('#763: a slow step inside the application', () => {
         window.history.back();
         await vi.advanceTimersByTimeAsync(100);
       });
-
-    it('the loading page starts at the top', async () => {
-      app();
-      await go('/next');
-      await pass(900);
-      expect(scrollTo).not.toHaveBeenCalled();
-      await pass(200);
-      expect(scrollTo).toHaveBeenCalledExactlyOnceWith({ top: 0, behavior: 'instant' });
-    });
 
     it('and Back during the wait returns to the place left', async () => {
       app();
