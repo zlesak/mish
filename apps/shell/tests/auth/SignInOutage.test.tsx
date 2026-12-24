@@ -114,9 +114,12 @@ describe('a protected page when the service has just not answered', () => {
         </MemoryRouter>
       </I18nextProvider>,
     );
+    // A redirect asks for the port before the address: let it get that far.
+    await act(() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
     expect(screen.getByRole('button', { name: shell('signIn.retry') })).toBeTruthy();
     expect(setup.port.signinUrl).not.toHaveBeenCalled();
     expect(setup.environment.navigate).not.toHaveBeenCalled();
+    expect(setup.environment.replace).not.toHaveBeenCalled();
   });
 });
 

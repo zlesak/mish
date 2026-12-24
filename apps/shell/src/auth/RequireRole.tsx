@@ -18,7 +18,7 @@ export function RequireRole({ role, children }: { role?: Role | undefined; child
   const { state, hasRole } = useAuth();
   const anonymous = state.status === 'anonymous';
   const down = state.status === 'anonymous' && state.unavailable === true;
-  const failed = useSignInRedirect(anonymous && !down);
+  const failed = useSignInRedirect(anonymous && !down, undefined, true);
   if (state.status === 'restoring') return <AuthPending text={t('auth.checking')} />;
   if (anonymous) return down || failed ? <SignInUnavailable /> : <AuthPending text={t('signIn.redirecting')} />;
   if (role && !hasRole(role)) return <ForbiddenPage />;

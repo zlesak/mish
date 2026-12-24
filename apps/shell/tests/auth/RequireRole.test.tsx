@@ -43,15 +43,17 @@ describe('RequireRole (shell guard for remotes)', () => {
     expect(environment.navigate).not.toHaveBeenCalled();
   });
 
-  it('anonymous: straight to Keycloak with this page as returnTo', async () => {
+  // Replacing: Back from Keycloak goes to where the person came from, not to the page that sends them there again.
+  it('anonymous: straight to Keycloak with this page as returnTo, no way back to the guard', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     window.history.replaceState(null, '', '/models/new?x=1');
     const { client, environment, port } = await renderGuarded(null);
     await act(() => client.restore());
     expect(h1()).toBe(i18n.t('signIn.redirecting', { ns: 'shell' }));
-    await vi.waitFor(() => expect(environment.navigate).toHaveBeenCalledWith('https://kc/auth?mode=redirect'));
+    await vi.waitFor(() => expect(environment.replace).toHaveBeenCalledWith('https://kc/auth?mode=redirect'));
     expect(port.signinUrl).toHaveBeenLastCalledWith({ returnTo: '/models/new?x=1', mode: 'redirect' });
-    expect(environment.navigate).toHaveBeenCalledTimes(1);
+    expect(environment.replace).toHaveBeenCalledTimes(1);
+    expect(environment.navigate).not.toHaveBeenCalled();
   });
 
   it('anonymous and Keycloak unreachable: the SERVICE_UNAVAILABLE text instead of waiting', async () => {
