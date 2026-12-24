@@ -1448,7 +1448,7 @@ describe('the course editor: what counts as unsaved', () => {
     expect(sent('PUT', '/api/courses/K')).not.toHaveProperty('ownerIds');
   });
 
-  it('does not ask while a save runs; what was typed meanwhile stays and is unsaved afterwards', async () => {
+  it('asks while a save runs; what was typed meanwhile stays and is unsaved afterwards', async () => {
     let answer!: () => void;
     const gate = new Promise<void>((resolve) => (answer = resolve));
     const usual = putAnswer;
@@ -1456,12 +1456,8 @@ describe('the course editor: what counts as unsaved', () => {
     const user = await openEditor();
     await user.type(name(), ' 2');
     await user.click(screen.getByRole('button', { name: t('editor.save') }));
-    expect(wouldAsk()).toBe(false);
-    await user.type(name(), '3');
-    // Only what was typed since the save was sent would be lost.
+    // #715: the save itself is unsaved work until the server has answered.
     expect(wouldAsk()).toBe(true);
-    await user.type(name(), '{Backspace}');
-    expect(wouldAsk()).toBe(false);
     await user.type(name(), '3');
     await act(async () => answer());
     await waitFor(() => expect(wouldAsk()).toBe(true));
@@ -1663,7 +1659,7 @@ describe('the course editor: a second submit and leaving while the create runs',
     const { user, answer } = await creating();
     await user.type(name(), 'a krk');
     await user.click(cancel());
-    const dialog = await screen.findByRole('alertdialog', { name: t('editor.leave.title') });
+    const dialog = await screen.findByRole('alertdialog', { name: i18n.t('common:save.leave.title') });
     await user.click(within(dialog).getByRole('button', { name: t('editor.leave.stay') }));
     expect(currentLocation()).toBe('/courses/new');
     await answer();
@@ -1671,12 +1667,15 @@ describe('the course editor: a second submit and leaving while the create runs',
     expect(name().value).toBe('Hlava a krk');
   });
 
-  it('does not ask while the create runs when nothing was typed since it was sent', async () => {
+  it('#715: asks while the create runs; once it is stored the question goes and the author gets there', async () => {
     const { user, answer } = await creating();
     await user.click(cancel());
-    expect(leaveDialog()).toBeNull();
-    await waitFor(() => expect(currentLocation()).toBe('/courses'));
+    const dialog = await screen.findByRole('alertdialog', { name: i18n.t('common:save.leave.title') });
+    expect(within(dialog).getByText(i18n.t('common:save.leave.text'))).toBeTruthy();
+    expect(currentLocation()).toBe('/courses/new');
     await answer();
+    await waitFor(() => expect(currentLocation()).toBe('/courses'));
+    expect(leaveDialog()).toBeNull();
   });
 });
 
@@ -1774,7 +1773,7 @@ describe('the course editor: a lost answer, a repeated create and the focus (#63
     expect(calls('PUT', '/api/courses/K')).toHaveLength(0);
   });
 
-  it('a changed state is part of what was sent: leaving does not ask while its save runs', async () => {
+  it('a changed state is part of what was sent: leaving asks while its save runs', async () => {
     let answer!: () => void;
     const gate = new Promise<void>((resolve) => (answer = resolve));
     const usual = putAnswer;
@@ -1783,7 +1782,9 @@ describe('the course editor: a lost answer, a repeated create and the focus (#63
     await user.click(screen.getByRole('button', { name: new RegExp(t('editor.state')) }));
     await user.click(await screen.findByRole('option', { name: t('state.published') }));
     await press(user, 'editor.save');
-    expect(window.dispatchEvent(new Event(LEAVE_GUARD_CHECK_EVENT, { cancelable: true }))).toBe(true);
+    expect(window.dispatchEvent(new Event(LEAVE_GUARD_CHECK_EVENT, { cancelable: true }))).toBe(false);
+    // A reload would drop the request.
+    expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBe(false);
     await act(async () => answer());
   });
 

@@ -14,6 +14,7 @@ import {
   sameContent,
   sendCreate,
   sendSave,
+  answerWithin,
   type LostSave,
   type OpenCreate,
 } from '@mish/api-client';
@@ -339,7 +340,9 @@ function ModelForm({
     fieldsRef.current = fields;
   });
   const navigate = useNavigate();
-  const guard = useLeaveGuard(dirty || entries.some((e) => e.status === 'uploading'), navigate);
+  // #715: the check before a save belongs to it: left during it, the save never goes out.
+  const sending = saving !== null || checkingImpact;
+  const guard = useLeaveGuard(dirty || entries.some((e) => e.status === 'uploading'), navigate, sending);
 
   const colorFindings = useAreaColorChecks(entries);
   const { errors, warnings, pending } = formFindings({
@@ -505,7 +508,7 @@ function ModelForm({
     let tree: ApiFileNode | null = null;
     try {
       tree = filesOver(await storedTreeOf(model));
-      const found = await previewModelImpact(model.id!, { files: tree });
+      const found = await answerWithin(previewModelImpact(model.id!, { files: tree }));
       // #584: the question cannot be asked once the form was left, so nothing is sent.
       if (!needsDialog(found)) await save(publish);
       else if (guard.isOpen())
@@ -570,10 +573,12 @@ function ModelForm({
 
   /** MOD-031 (PV-7): the dialog's preview again with the teacher's manual assignment of removed areas. */
   const recheckImpact = async (areaMapping: AreaMapping[]) =>
-    previewModelImpact(model!.id!, {
-      files: filesOver(await storedTreeOf(model!)),
-      ...(areaMapping.length > 0 ? { areaMapping } : {}),
-    });
+    answerWithin(
+      previewModelImpact(model!.id!, {
+        files: filesOver(await storedTreeOf(model!)),
+        ...(areaMapping.length > 0 ? { areaMapping } : {}),
+      }),
+    );
 
   const create = (body: ModelInput) =>
     sendCreate((input, key) => createModel(input, { headers: { 'Idempotency-Key': key } }), body, createRef);
@@ -675,7 +680,7 @@ function ModelForm({
      */
     const sendPublish = async (modelId: string, own: number): Promise<Model | undefined> => {
       try {
-        await publishModel(modelId, { version: own });
+        await answerWithin(publishModel(modelId, { version: own }));
         return undefined;
       } catch (error) {
         if (failureOutcome(error) !== 'unanswered') throw error;
@@ -734,7 +739,7 @@ function ModelForm({
       (sameAsStored(built, found.model) || (tree !== null && sameStoredFiles(found.model, stored?.model)));
     /** The model after a save without an answer; nothing can be told while its new files are processed. */
     const readStored = async (modelId: string, over: number, files: boolean) => {
-      const found = await getModel(modelId);
+      const found = await answerWithin(getModel(modelId));
       if (files && found.version !== over && found.processingState === 'processing')
         throw new ApiError({ type: 'about:blank', title: 'Processing', status: 409, code: 'MODEL_PROCESSING' });
       return found;
@@ -1054,6 +1059,17 @@ function ModelForm({
 
   const title = editing ? t('edit.titleOf', { name: model.name ?? t('common.unnamed') }) : t('create.title');
   const processing = saving?.operation?.progress;
+  const leaveQuestion = sending
+    ? {
+        title: t('common:save.leave.title'),
+        text: t('common:save.leave.text'),
+        leaveLabel: t('common:save.leave.leave'),
+      }
+    : {
+        title: t('form.leave.title'),
+        text: pending > 0 ? t('form.leave.uploading', { count: pending }) : t('form.leave.text'),
+        leaveLabel: t('form.leave.leave'),
+      };
 
   // The render after the take-over: the press goes on with the form as it is now.
   useEffect(() => {
@@ -1156,6 +1172,11 @@ function ModelForm({
             {t('form.reloaded.text')}
           </Notification>
         </div>
+      ) : null}
+      {guard.slow && !saving?.operation ? (
+        <Notification tone="warning" title={t('common:save.slow.title')}>
+          <p>{t('common:save.slow.text')}</p>
+        </Notification>
       ) : null}
       {saveError ? (
         <Notification
@@ -1381,27 +1402,25 @@ function ModelForm({
 
       <LazyDialog
         question={{
-          title: t('form.leave.title'),
-          text: pending > 0 ? t('form.leave.uploading', { count: pending }) : t('form.leave.text'),
+          ...leaveQuestion,
           stayLabel: t('form.leave.stay'),
-          leaveLabel: t('form.leave.leave'),
           onLeave: guard.leave,
         }}
         isOpen={guard.pending !== null}
         onOpenChange={(open) => !open && guard.stay()}
         role="alertdialog"
-        title={t('form.leave.title')}
+        title={leaveQuestion.title}
         closeLabel={t('common.close')}
         actions={() => (
           <>
             <Button variant="secondary" onPress={guard.leave}>
-              {t('form.leave.leave')}
+              {leaveQuestion.leaveLabel}
             </Button>
             <Button onPress={guard.stay}>{t('form.leave.stay')}</Button>
           </>
         )}
       >
-        <p>{pending > 0 ? t('form.leave.uploading', { count: pending }) : t('form.leave.text')}</p>
+        <p>{leaveQuestion.text}</p>
       </LazyDialog>
 
       <LazyDialog

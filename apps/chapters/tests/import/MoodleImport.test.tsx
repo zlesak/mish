@@ -325,6 +325,21 @@ describe('the Moodle import from the chapter listing', () => {
     expect(alert.textContent).not.toContain(tx('failed.guide'));
   });
 
+  it('#715: a reload during a running import asks; before the start it does not', async () => {
+    const reloadAsks = () => !window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
+    upload.answer = async () => queued();
+    stream.hang = true;
+    const dialog = await openDialog();
+    const user = await chooseModelAndFile(dialog);
+    expect(reloadAsks()).toBe(false);
+    await user.click(within(dialog).getByRole('button', { name: tx('start') }));
+    await within(dialog).findByRole('button', { name: tx('background.close') });
+    expect(reloadAsks()).toBe(true);
+    await pastDoubleClick();
+    await user.click(within(dialog).getByRole('button', { name: tx('background.close') }));
+    await waitFor(() => expect(reloadAsks()).toBe(false));
+  });
+
   it('M3-3: closing the dialog while the server is processing says that the import continues in the background', async () => {
     upload.answer = async () => queued();
     stream.hang = true;

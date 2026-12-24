@@ -2523,6 +2523,24 @@ describe('what is said and compared after a model save (#590, #583)', () => {
   });
 });
 
+describe('#715: leaving the model form while its save is on its way', () => {
+  it('asks in words of the save, also for a reload', async () => {
+    const real = api.getMockImplementation()!;
+    api.mockImplementation((input, init) =>
+      init?.method === 'PUT' ? new Promise<Response>(() => undefined) : real(input, init),
+    );
+    const user = userEvent.setup();
+    render(remote(i18n, '/models/m9/edit'));
+    await user.type(await screen.findByRole('textbox', { name: t('form.name') }), '!');
+    await user.click(screen.getByRole('button', { name: t('form.save') }));
+    await waitFor(() => expect(calls('PUT', '/api/models/m9')).toBe(1));
+    expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBe(false);
+    await user.click(screen.getByRole('link', { name: 'Informace' }));
+    expect(await screen.findByRole('alertdialog', { name: i18n.t('common:save.leave.title') })).toBeTruthy();
+    api.mockImplementation(real);
+  });
+});
+
 describe('the browser’s Back leaving the model form', () => {
   it('asks; staying keeps the form, leaving goes back', async () => {
     const user = userEvent.setup();

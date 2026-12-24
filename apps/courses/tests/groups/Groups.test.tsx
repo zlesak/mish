@@ -212,9 +212,7 @@ describe('#638: the form of a new group asks before it is left (NAV-006)', () =>
     await waitFor(() => expect(currentLocation()).toBe('/courses'));
   });
 
-  // As the other editors while their request runs: only what was typed since it was sent would be asked about, and
-  // here nothing can be.
-  it('while the create runs, leaving does not ask', async () => {
+  it('#715: while the create runs, leaving asks', async () => {
     let release!: () => void;
     const gate = new Promise<void>((resolve) => (release = resolve));
     fetchSpy.mockImplementation(async (input, init) => {
@@ -223,9 +221,9 @@ describe('#638: the form of a new group asks before it is left (NAV-006)', () =>
     });
     const user = await write('list.create.name');
     await user.click(screen.getByRole('button', { name: t('list.create.submit') }));
-    expect(unload()).toBe(false);
+    expect(unload()).toBe(true);
     await user.click(screen.getByRole('link', { name: t('list.back') }));
-    await waitFor(() => expect(currentLocation()).toBe('/courses'));
+    expect(await screen.findByRole('alertdialog', { name: i18n.t('common:save.leave.title') })).toBeTruthy();
     await act(async () => release());
   });
 
@@ -318,6 +316,8 @@ describe('the listing', () => {
     await user.type(description, 'Popis');
     expect([name.value, description.value]).toEqual(['Kroužek', '']);
     expect([name.readOnly, description.readOnly]).toEqual([true, true]);
+    // A reload would drop the request.
+    expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBe(false);
     await act(async () => release());
     await waitFor(() => expect(currentLocation()).toBe('/courses/groups/g1'));
   });
@@ -1254,6 +1254,21 @@ describe('the group form: what counts as unsaved', () => {
     expect(wouldAsk()).toBe(true);
   });
 
+  it('a reload asks while the save is on its way', async () => {
+    const reloadAsks = () => !window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const usual = putAnswer;
+    putAnswer = () => gate.then(() => usual()) as unknown as Response;
+    const user = await openForm();
+    await user.type(screen.getByLabelText(new RegExp(t('detail.edit.name'))), ' B');
+    await save(user);
+    await waitFor(() => expect(calls('PUT', '/api/groups/g1')).toHaveLength(1));
+    expect(reloadAsks()).toBe(true);
+    await act(async () => release());
+    await waitFor(() => expect(reloadAsks()).toBe(false));
+  });
+
   it('nothing once the group is synchronised from Moodle and has no form', async () => {
     const client = testQueryClient();
     const user = await openForm(client);
@@ -1265,13 +1280,13 @@ describe('the group form: what counts as unsaved', () => {
     expect(wouldAsk()).toBe(false);
   });
 
-  it('does not ask while a save runs; what was typed meanwhile is unsaved afterwards', async () => {
+  it('asks while a save runs; what was typed meanwhile is unsaved afterwards', async () => {
     let answer!: (response: Response) => void;
     putAnswer = () => new Promise<Response>((resolve) => (answer = resolve)) as unknown as Response;
     const user = await openForm();
     await user.type(description(), 'Popis');
     await save(user);
-    expect(wouldAsk()).toBe(false);
+    expect(wouldAsk()).toBe(true);
     await user.type(description(), ' dál');
     serverDescription = 'Popis';
     serverVersion++;
@@ -1286,7 +1301,7 @@ describe('the group form: what counts as unsaved', () => {
     const user = await openForm();
     await user.type(description(), 'Popis ');
     await save(user);
-    expect(wouldAsk()).toBe(false);
+    expect(wouldAsk()).toBe(true);
     await user.type(screen.getByLabelText(new RegExp(t('detail.edit.name'))), ' B');
     expect(wouldAsk()).toBe(true);
     await act(async () => answer(problem(503, 'SERVICE_UNAVAILABLE')));

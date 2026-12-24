@@ -7,6 +7,7 @@ export { editorQuery, editorQueryKey } from './editor-query';
 export { useDropGone } from './use-gone';
 export { queryDefaults, retryUnlessRefused } from './retry';
 export {
+  answerWithin,
   createdItem,
   isStored,
   nextVersion,

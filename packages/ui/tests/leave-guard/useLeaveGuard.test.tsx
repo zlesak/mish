@@ -37,6 +37,81 @@ function Page({ dirty }: { dirty: boolean }) {
 
 const somethingUnsaved = () => !window.dispatchEvent(new Event(LEAVE_GUARD_CHECK_EVENT, { cancelable: true }));
 
+describe('useLeaveGuard: a save on its way (#715)', () => {
+  let own: ReturnType<typeof useLeaveGuard>;
+  function Saving({ dirty = false, sending = false }: { dirty?: boolean; sending?: boolean }) {
+    const g = useLeaveGuard(dirty, navigate, sending);
+    useEffect(() => {
+      own = g;
+    });
+    return (
+      <>
+        <a href="/chapters">Kapitoly</a>
+        <span data-testid="pending">{String(g.pending)}</span>
+        <span data-testid="slow">{String(g.slow)}</span>
+      </>
+    );
+  }
+  const reloadAsks = () => !window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
+  const pending = () => screen.getByTestId('pending').textContent;
+  const ask = () => fireEvent.click(screen.getByText('Kapitoly'));
+
+  it('a reload and a link ask, not once it is stored', () => {
+    navigate.mockReset();
+    const { rerender } = render(<Saving sending />);
+    expect(reloadAsks()).toBe(true);
+    expect(somethingUnsaved()).toBe(true);
+    ask();
+    expect(pending()).toBe('/chapters');
+    act(() => own.stay());
+    rerender(<Saving />);
+    expect(reloadAsks()).toBe(false);
+  });
+
+  it('the save ends well while the question is open: the question goes and the author gets there', () => {
+    navigate.mockReset();
+    const { rerender } = render(<Saving sending />);
+    ask();
+    act(() => own.saved());
+    expect(navigate).not.toHaveBeenCalled();
+    rerender(<Saving />);
+    expect(pending()).toBe('null');
+    expect(navigate).toHaveBeenCalledWith('/chapters');
+  });
+
+  it('release() takes the author where the open question was about', () => {
+    navigate.mockReset();
+    render(<Saving dirty sending />);
+    ask();
+    act(() => own.release('/chapters/c1'));
+    expect(navigate).toHaveBeenCalledExactlyOnceWith('/chapters', {});
+    expect(pending()).toBe('null');
+  });
+
+  it('a failed save leaves the question open while something is unsaved, and closes it when nothing is', () => {
+    navigate.mockReset();
+    const { rerender } = render(<Saving dirty sending />);
+    ask();
+    rerender(<Saving dirty />);
+    expect(pending()).toBe('/chapters');
+    rerender(<Saving />);
+    expect(pending()).toBe('null');
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it('says that a save takes long, only after a while', () => {
+    vi.useFakeTimers();
+    const { rerender } = render(<Saving sending />);
+    act(() => vi.advanceTimersByTime(14_999));
+    expect(screen.getByTestId('slow').textContent).toBe('false');
+    act(() => vi.advanceTimersByTime(1));
+    expect(screen.getByTestId('slow').textContent).toBe('true');
+    rerender(<Saving />);
+    expect(screen.getByTestId('slow').textContent).toBe('false');
+    vi.useRealTimers();
+  });
+});
+
 describe('useLeaveGuard', () => {
   it('#456: answers the check of a navigation without a link (the guided tour): only while it has unsaved changes', () => {
     navigate.mockReset();

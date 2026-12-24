@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('@mish/auth', () => ({
   authFetch: vi.fn(),
@@ -211,5 +211,74 @@ describe('uploadFile (XHR with progress, R16)', () => {
     await vi.waitFor(() => expect(FakeXhr.sent).toHaveLength(1));
     controller.abort();
     await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
+  });
+});
+
+describe('uploadFile: a transfer that stands still (#715)', () => {
+  /** An XHR the test drives itself. */
+  class Manual extends FakeXhr {
+    static last: Manual;
+    override send() {
+      Manual.last = this;
+    }
+    progress(loaded: number) {
+      this.upload.onprogress?.({ loaded, total: 100, lengthComputable: true });
+    }
+    answer() {
+      this.status = 202;
+      this.responseText = JSON.stringify(operation);
+      this.onload?.();
+    }
+  }
+  async function begin() {
+    vi.useFakeTimers();
+    const outcome = vi.fn();
+    void uploadFile(request, session({ createXhr: () => new Manual() as unknown as XMLHttpRequest })).then(
+      () => outcome('done'),
+      (error: unknown) => outcome((error as Error).name),
+    );
+    await vi.advanceTimersByTimeAsync(0);
+    return outcome;
+  }
+  const wait = (seconds: number) => vi.advanceTimersByTimeAsync(seconds * 1000);
+  afterEach(() => vi.useRealTimers());
+
+  it('ends as interrupted when no byte goes for a minute', async () => {
+    const outcome = await begin();
+    await wait(59);
+    expect(outcome).not.toHaveBeenCalled();
+    await wait(1);
+    expect(outcome).toHaveBeenCalledWith('UploadInterruptedError');
+  });
+
+  it('is not cut while it moves, however slowly', async () => {
+    const outcome = await begin();
+    for (let sent = 1; sent < 20; sent++) {
+      await wait(50);
+      Manual.last.progress(sent);
+    }
+    expect(outcome).not.toHaveBeenCalled();
+    // The same number again is no movement.
+    await wait(30);
+    Manual.last.progress(19);
+    await wait(30);
+    expect(outcome).toHaveBeenCalledWith('UploadInterruptedError');
+  });
+
+  it('waits five and a half minutes for the answer once the file is sent', async () => {
+    const outcome = await begin();
+    Manual.last.progress(100);
+    await wait(329);
+    expect(outcome).not.toHaveBeenCalled();
+    Manual.last.answer();
+    await wait(0);
+    expect(outcome).toHaveBeenCalledWith('done');
+  });
+
+  it('and ends as interrupted when that answer never comes', async () => {
+    const outcome = await begin();
+    Manual.last.progress(100);
+    await wait(330);
+    expect(outcome).toHaveBeenCalledWith('UploadInterruptedError');
   });
 });

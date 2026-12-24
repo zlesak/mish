@@ -528,3 +528,25 @@ describe('useLocalDraft: an offer of a record that was moved away (#590)', () =>
     expect(screen.queryByRole('button', { name: 'Obnovit' })).toBeNull();
   });
 });
+
+describe('useLocalDraft: written before it is too late (#715)', () => {
+  it('a reload writes what is waiting when the browser starts to ask', async () => {
+    const store = createMemoryStore();
+    const { rerender } = render(<Harness store={store} current={START} dirty={false} />);
+    await act(async () => {});
+    rerender(<Harness store={store} current={{ text: 'a' }} dirty />);
+    await act(async () => void window.dispatchEvent(new Event('beforeunload', { cancelable: true })));
+    expect([...store.data.values()].map((r) => r.body)).toEqual([{ text: 'a' }]);
+  });
+
+  it('writeNow() writes the given text at once, only while something is unsaved', async () => {
+    const store = createMemoryStore();
+    const { rerender } = render(<Harness store={store} current={START} dirty={false} />);
+    await act(async () => {});
+    await act(async () => api.writeNow({ text: 'x' }));
+    expect(store.data.size).toBe(0);
+    rerender(<Harness store={store} current={{ text: 'a' }} dirty />);
+    await act(async () => api.writeNow({ text: 'ab' }));
+    expect([...store.data.values()].map((r) => r.body)).toEqual([{ text: 'ab' }]);
+  });
+});

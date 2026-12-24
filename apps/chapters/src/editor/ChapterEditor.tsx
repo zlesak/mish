@@ -476,7 +476,9 @@ function ChapterEditorForm(props: FormProps) {
     !sameModels(subModels, initialModels) ||
     !sameContent(mainAreas, initialAreas);
   const dirty = saving === null && changed;
-  const guard = useLeaveGuard(dirty, navigate);
+  // #715: a delete loses nothing; any other save on its way is unsaved work until the server has answered.
+  const sending = saving !== null && saving !== 'delete';
+  const guard = useLeaveGuard(dirty, navigate, sending);
 
   // The local draft (R57, NAV-007): written every five seconds while there are unsaved changes, offered on the next start.
   const startBody = useMemo<ChapterDraftBody>(
@@ -686,6 +688,8 @@ function ChapterEditorForm(props: FormProps) {
     // The chapter an earlier create without an answer turned out to have made, with older text (#646).
     let found: Chapter | undefined;
     const keepText = () => (found ? localDraft.keep({ id, version: found.version! }) : localDraft.keep());
+    // #715: the text is in the browser before the request leaves it.
+    localDraft.writeNow({ name, description, mainModelId, subModels, mainAreas, content });
     // False while only the read before the write runs.
     let sent = !editing;
     try {
@@ -1131,6 +1135,11 @@ function ChapterEditorForm(props: FormProps) {
           </div>
         </div>
 
+        {guard.slow ? (
+          <Notification tone="warning" title={t('common:save.slow.title')}>
+            <p>{t('common:save.slow.text')}</p>
+          </Notification>
+        ) : null}
         {reloadFailed ? (
           <div ref={reloadFailedRef} tabIndex={-1}>
             <Notification
@@ -1562,9 +1571,18 @@ function ChapterEditorForm(props: FormProps) {
         leaveLabel={t('editor.leave.leave')}
         saveLabel={published ? t('editor.leave.savePublished') : t('editor.leave.saveDraft')}
         onStay={guard.stay}
+        {...(sending
+          ? {
+              title: t('common:save.leave.title'),
+              text: t('common:save.leave.text'),
+              leaveLabel: t('common:save.leave.leave'),
+              saveLabel: undefined,
+            }
+          : {})}
         // An explicit "Odejít bez uložení" is a deliberate discard: the local record goes too (a closed tab keeps it).
         onLeave={() => {
-          localDraft.clear();
+          // #715: left during a save, the text is not discarded: the save may still fail.
+          if (!sending) localDraft.clear();
           guard.leave();
         }}
         onSave={() => void guard.saveThenLeave(() => requestSave('draft'))}

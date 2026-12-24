@@ -24,5 +24,16 @@
     "teachers": "Zobrazeno {shown, number} z {total, plural, one {# učitele} few {# učitelů} other {# učitelů}}, zpřesněte hledání.",
     "groups": "Zobrazeno {shown, number} z {total, plural, one {# skupiny} few {# skupin} other {# skupin}}, zpřesněte hledání.",
     "quizzesOnly": "Zobrazeno {shown, number} z {total, plural, one {# kvízu} few {# kvízů} other {# kvízů}}."
+  },
+  "save": {
+    "slow": {
+      "title": "Ukládání trvá déle než obvykle",
+      "text": "Server zatím neodpověděl, takže nevíme, jestli se změny uložily. Nechte stránku otevřenou. Když odpověď nepřijde, za chvíli to tu napíšeme a můžete to zkusit znovu."
+    },
+    "leave": {
+      "title": "Odejít během ukládání?",
+      "text": "Server zatím nepotvrdil, že se změny uložily. Když odejdete, nemusí se uložit. Když zůstanete, uvidíte tady, jak ukládání dopadlo.",
+      "leave": "Odejít"
+    }
   }
 }

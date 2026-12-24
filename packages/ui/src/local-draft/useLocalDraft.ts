@@ -62,6 +62,8 @@ export interface LocalDraft {
    * text is not stored (nothing unsaved, an offer still open, storage failed): the message then must not promise it.
    */
   keep: (saved?: SavedAs) => Promise<boolean>;
+  /** Before a save is sent (#715): the text it sends is stored at once, not at the next due write. */
+  writeNow: (body: unknown) => void;
 }
 
 /** What the server saved while the author typed on: the text, as `body`, is unsaved work over this version. */
@@ -227,16 +229,28 @@ export function useLocalDraft<T>(options: UseLocalDraftOptions<T>): LocalDraft {
     if (latestRef.current.dirty) void write();
   }, [store, key, base, sub, kind, write]);
 
-  // Leaving the page (a reload, a closed tab) writes what is waiting, best effort.
+  // Leaving the page (a reload, a closed tab) writes what is waiting, best effort. Already when the browser starts to
+  // ask (`beforeunload`) or the tab is hidden: a write begun on `pagehide` alone does not finish on a reload (#715).
   useEffect(() => {
     const flush = () => {
       if (timerRef.current === undefined) return;
       clearTimeout(timerRef.current);
       void write();
     };
-    window.addEventListener('pagehide', flush);
+    const flushDue = () => {
+      flush();
+      timerRef.current = undefined;
+    };
+    const hidden = () => {
+      if (document.visibilityState === 'hidden') flushDue();
+    };
+    window.addEventListener('pagehide', flushDue);
+    window.addEventListener('beforeunload', flushDue);
+    document.addEventListener('visibilitychange', hidden);
     return () => {
-      window.removeEventListener('pagehide', flush);
+      window.removeEventListener('pagehide', flushDue);
+      window.removeEventListener('beforeunload', flushDue);
+      document.removeEventListener('visibilitychange', hidden);
       // Unmounting (Back, a link) with a write still due: write it now, the edit must survive leaving. `clear()` has
       // closed the draft after a save, so nothing is written then.
       if (timerRef.current !== undefined) {
@@ -258,6 +272,12 @@ export function useLocalDraft<T>(options: UseLocalDraftOptions<T>): LocalDraft {
   }, []);
 
   return {
+    writeNow: (body) => {
+      if (!latestRef.current.dirty) return;
+      bodyRef.current = body as T;
+      clearTimeout(timerRef.current);
+      void write();
+    },
     offer: offered ? { savedAt: offered.record.savedAt, outdated: offered.outdated } : null,
     restore: () => {
       if (!offered) return;

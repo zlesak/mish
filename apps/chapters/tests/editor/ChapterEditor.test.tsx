@@ -790,6 +790,40 @@ describe('editing a chapter', () => {
     expect(unsaved()).toBe(true);
   });
 
+  it('a reload asks while the save is on its way, not once it is stored', async () => {
+    const reloadAsks = () => !window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
+    await openStored();
+    await user().type(screen.getByRole('textbox', { name: new RegExp(t('editor.basics.name')) }), ' II');
+    let release!: () => void;
+    writeGate = new Promise<void>((resolve) => (release = resolve));
+    await user().click(screen.getByRole('button', { name: t('editor.actions.saveDraft') }));
+    await waitFor(() => expect(sent('PUT', '/api/chapters/c1')).toHaveLength(1));
+    expect(reloadAsks()).toBe(true);
+    await act(async () => release());
+    await waitFor(() => expect(currentLocation()).toBe('/chapters/c1'));
+    expect(reloadAsks()).toBe(false);
+  });
+
+  it('#715: leaving during a save asks without offering another save; stored, the author gets there', async () => {
+    await openStored();
+    await user().type(screen.getByRole('textbox', { name: new RegExp(t('editor.basics.name')) }), ' II');
+    let release!: () => void;
+    writeGate = new Promise<void>((resolve) => (release = resolve));
+    await user().click(screen.getByRole('button', { name: t('editor.actions.saveDraft') }));
+    await waitFor(() => expect(sent('PUT', '/api/chapters/c1')).toHaveLength(1));
+    await user().click(screen.getByRole('button', { name: t('editor.actions.cancel') }));
+    const dialog = await screen.findByRole('alertdialog', { name: i18n.t('common:save.leave.title') });
+    expect(within(dialog).queryByRole('button', { name: t('editor.leave.saveDraft') })).toBeNull();
+    expect(currentLocation()).toBe('/chapters/c1/edit');
+    // The text is in the browser although the five seconds have not passed.
+    await waitFor(async () =>
+      expect(((await drafts.store!.get('alice-sub:chapter:c1'))?.body as { name: string }).name).toContain(' II'),
+    );
+    await act(async () => release());
+    await waitFor(() => expect(currentLocation()).toBe('/chapters/c1'));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+
   it('leaving with unsaved changes asks "Odejít ze stránky?"', async () => {
     await openStored();
     await user().type(screen.getByRole('textbox', { name: new RegExp(t('editor.basics.name')) }), ' II');

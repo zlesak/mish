@@ -1154,6 +1154,22 @@ describe('editing a stored quiz', () => {
     expect(unsaved()).toBe(true);
   });
 
+  it('a reload asks while the save is on its way, not once it is stored', async () => {
+    const reloadAsks = () => !window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const usual = replies.update;
+    replies.update = () => gate.then(() => usual()) as unknown as Response;
+    await openStored();
+    enter(field(t('basics.name')), '!');
+    await user().click(screen.getByRole('button', { name: t('bar.saveDraft') }));
+    await waitFor(() => expect(sent('PUT', '/api/quizzes/q1')).toHaveLength(1));
+    expect(reloadAsks()).toBe(true);
+    await act(async () => release());
+    await waitFor(() => expect(currentLocation()).toBe('/quizzes/q1'));
+    expect(reloadAsks()).toBe(false);
+  });
+
   it('unsaved changes: "Zrušit" asks "Odejít bez uložení?", staying keeps the form and leaving goes to the quiz', async () => {
     await openStored();
     const u = user();
