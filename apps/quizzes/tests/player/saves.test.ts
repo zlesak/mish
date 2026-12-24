@@ -502,3 +502,46 @@ describe('what adopting the server’s answers did (#716)', () => {
     expect(saver.answer('r')).toEqual(single('c'));
   });
 });
+
+describe('what a reload of the answers says was dropped (#724)', () => {
+  const stored = (savedSeq: number, itemId: string) => [{ questionId: 'q', savedSeq, answer: single(itemId) }];
+
+  it('a change another window overruled; a later change of the question forgets it', async () => {
+    const server = fakeServer();
+    server.saved.set('q', { seq: 5, answer: single('b') });
+    const first = saverWith(server.send).saver;
+    first.set('q', single('a'));
+    await settle();
+    expect(first.reset(stored(5, 'b'))).toBe(true);
+
+    const { saver } = saverWith(server.send);
+    saver.set('q', single('a'));
+    await settle();
+    // The reload failed; the student answers again and it is stored.
+    saver.set('q', single('c'));
+    await settle();
+    expect(saver.adopt(stored(7, 'd'))).toBe('shown');
+  });
+
+  it('an answer the server refused is not counted', async () => {
+    const send = vi.fn(async () => {
+      throw new ApiError({ type: 'about:blank', title: 'x', status: 422, code: 'VALIDATION_FAILED' });
+    });
+    const { saver } = saverWith(send);
+    saver.set('q', single('a'));
+    await settle();
+    expect(saver.reset(stored(1, 'b'))).toBe(false);
+  });
+
+  it('a save on its way that the server will have stays and is not counted', async () => {
+    const server = fakeServer();
+    const { saver } = saverWith(server.send);
+    server.holdNext();
+    saver.set('q', single('a'));
+    expect(saver.reset([])).toBe(false);
+    expect(saver.answer('q')).toEqual(single('a'));
+    server.releaseAll();
+    await settle();
+    expect(saver.status('q')).toBe('saved');
+  });
+});

@@ -2990,8 +2990,45 @@ describe('one attempt in two windows (#716)', () => {
     stored = attempt({ savedAnswers: [{ questionId: 'q1', savedSeq: 4, answer: answerOfA2 }] });
     await user.click(screen.getByRole('button', { name: t('player.nav.summary') }));
     await user.click(await screen.findByRole('button', { name: t('player.submit.confirm') }));
-    expect(await screen.findByText(t('player.stale.replaced'))).toBeTruthy();
+    // The press lost nothing: the older "gave way" does not make it say so again.
+    expect(await screen.findByText(t('player.stale.held'))).toBeTruthy();
     expect(submitCalls(fake)).toHaveLength(0);
+  });
+
+  it.each([
+    ['on the notice: it goes to the new one', true],
+    ['elsewhere: the new one is read out', false],
+  ])('#724: "held" turns into "replaced" without a press, the focus %s', async (_, onNotice) => {
+    const clock = vi.spyOn(playerClock, 'now').mockReturnValue(1_000_000);
+    let stored = attempt();
+    const fake = api({
+      [PUT]: () => Promise.reject(new TypeError('Failed to fetch')),
+      'GET /api/attempts/a1': () => json(stored),
+    });
+    vi.stubGlobal('fetch', fake.api);
+    const user = userEvent.setup({ delay: null });
+    render(started(i18n, PATH));
+    await question('Která kost je nejdelší?');
+    stored = attempt({ savedAnswers: [{ questionId: 'q2', savedSeq: 2, answer: { type: 'OPEN_TEXT', text: 'x' } }] });
+    await user.click(screen.getByRole('button', { name: t('player.nav.summary') }));
+    await user.click(await screen.findByRole('button', { name: t('player.submit.confirm') }));
+    await screen.findByText(t('player.stale.held'));
+    await user.click(screen.getByRole('button', { name: t('player.nav.questionUnanswered', { n: 1 }) }));
+    await user.click(screen.getByRole('radio', { name: 'Femur' }));
+    if (onNotice) document.getElementById('quiz-stale')!.focus();
+    stored = attempt({ savedAnswers: [{ questionId: 'q1', savedSeq: 3, answer: answerOfA2 }] });
+    clock.mockReturnValue(1_100_000);
+    await act(async () => void window.dispatchEvent(new Event('focus')));
+    const notice = () => document.getElementById('quiz-stale')!;
+    await waitFor(() => expect(notice().textContent).toContain(t('player.stale.replaced')));
+    const readOut = () => screen.queryAllByRole('status').filter((n) => n.textContent === t('player.stale.replaced'));
+    if (onNotice) {
+      await waitFor(() => expect(document.activeElement).toBe(notice()));
+      expect(readOut()).toHaveLength(0);
+    } else {
+      expect(notice().contains(document.activeElement)).toBe(false);
+      expect(readOut()).toHaveLength(1);
+    }
   });
 
   it('#724: a reload of the answers that drops a change says so', async () => {

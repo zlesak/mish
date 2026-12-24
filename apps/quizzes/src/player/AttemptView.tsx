@@ -122,6 +122,10 @@ export function AttemptView({
    * 'replaced' (the same two, after a press): the quiz waits to be handed in.
    */
   const [stale, setStale] = useState<Stale>(false);
+  /** The notice changed without a press while the focus was elsewhere: a change of a held one is read out. */
+  const [spoken, setSpoken] = useState(false);
+  /** Counts the reloads that dropped a change, so a press knows whether one happened while it waited. */
+  const dropsRef = useRef(0);
   /** Counts the reloads that replaced the answers (`onStale`). */
   const swappedRef = useRef(0);
   /** #716: handing in waited for the answers of another window to be shown, or failed: where the keyboard goes. */
@@ -145,6 +149,13 @@ export function AttemptView({
   /** The submission of this attempt on its way (submission.ts); it may be an earlier page's. */
   const submissionRef = useRef<Submission | null>(null);
   const reloadRef = useRef<() => void>(() => undefined);
+  /** After a read no press asked for. A notice with the focus is drawn anew when it changes: the focus goes with it. */
+  const noteRead = useCallback((gaveWay: boolean) => {
+    const onNotice = !!document.getElementById('quiz-stale')?.contains(document.activeElement);
+    setStale((shown) => afterRead(shown, gaveWay));
+    setSpoken(!onNotice);
+    if (onNotice) setHeld((n) => n + 1);
+  }, []);
 
   // The countdown and the saver live as long as the page shows this attempt; both are plain objects (tested alone).
   const [countdown] = useState(() => new Countdown(initial, playerClock.now()));
@@ -232,10 +243,11 @@ export function AttemptView({
             return;
           }
           const gaveWay = saver.reset(fresh.savedAnswers);
+          if (gaveWay) dropsRef.current += 1;
           swappedRef.current += 1;
           countdown.sync(fresh, playerClock.now());
           setAttempt(fresh);
-          setStale((shown) => afterRead(shown, gaveWay));
+          noteRead(gaveWay);
         },
         () => undefined,
       );
@@ -406,6 +418,7 @@ export function AttemptView({
     checkingRef.current = wait;
     pendingPresses.set(initial.quizId, wait);
     const swapped = swappedRef.current;
+    const drops = dropsRef.current;
     setSubmitError(null);
     setSending(true);
     const limit = setTimeout(() => wait.abort(), READ_BEFORE_HAND_IN_MS);
@@ -424,9 +437,8 @@ export function AttemptView({
     const adopted = fresh?.state === 'in-progress' && saver.adopt(fresh.savedAnswers);
     if (adopted || swappedRef.current !== swapped) {
       setSending(false);
-      setStale((shown) =>
-        adopted === 'replaced' || shown === 'gaveWay' || shown === 'replaced' ? 'replaced' : 'held',
-      );
+      setStale(adopted === 'replaced' || dropsRef.current !== drops ? 'replaced' : 'held');
+      setSpoken(false);
       setHeld((n) => n + 1);
       if (!onPageRef.current) onLeftRef.current({ kind: 'refused', timeUp: false });
       return;
@@ -496,7 +508,7 @@ export function AttemptView({
           countdown.sync(fresh, playerClock.now());
           // #716: another window may have answered meanwhile.
           const adopted = !checkingRef.current && saver.adopt(fresh.savedAnswers);
-          if (adopted) setStale((shown) => afterRead(shown, adopted === 'replaced'));
+          if (adopted) noteRead(adopted === 'replaced');
           rerender(); // the timer shows the server's time at once
         },
         () => undefined,
@@ -521,7 +533,7 @@ export function AttemptView({
       window.removeEventListener('blur', again);
       window.removeEventListener('online', onOnline);
     };
-  }, [initial.attemptId, countdown, closeWith, saver]);
+  }, [initial.attemptId, countdown, closeWith, saver, noteRead]);
 
   // Back online, waiting saves and a waiting submission go at once (R65).
   useEffect(() => {
@@ -672,6 +684,10 @@ export function AttemptView({
           {t('player.offline.pending', { count: saver.pendingCount })}
         </Notification>
       ) : null}
+      {/* There before its text, so it is read out: a notice drawn anew is not. */}
+      <p role="status" className={styles.visuallyHidden}>
+        {spoken && stale === 'replaced' ? t('player.stale.replaced') : ''}
+      </p>
       {stale ? (
         // A held press takes the focus to the notice, which is then not announced too. A key: a new one is a new notice.
         <div key={stale} id="quiz-stale" tabIndex={-1}>

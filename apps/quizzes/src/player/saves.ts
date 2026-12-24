@@ -91,18 +91,26 @@ export class AnswerSaver {
   }
 
   /**
-   * Starts over from the server's saved answers (after a reload of the attempt). True if a change the server did not
-   * have gave way.
+   * Starts over from the server's saved answers (after a reload of the attempt). A save on its way under a higher number
+   * than the server's stays: the server will have it. True if a change the server will not get gave way.
    */
   reset(saved: readonly SavedAnswer[]): boolean {
-    const dropped = [...this.entries].some(([questionId, e]) => {
-      if (!e.lost && !e.draft && e.confirmed >= e.seq) return false;
+    let dropped = false;
+    const onItsWay: [string, Entry][] = [];
+    for (const [questionId, e] of this.entries) {
       const kept = saved.find((s) => s.questionId === questionId);
-      return kept ? !sameContent(kept.answer, e.answer) : !isEmptyAnswer(e.answer);
-    });
+      if (e.inFlight > 0 && !e.draft && !e.lost && e.seq > (kept?.savedSeq ?? 0)) {
+        onItsWay.push([questionId, e]);
+        continue;
+      }
+      // What the server refused (422) is not replaced by another window.
+      if (!e.lost && !e.draft && (e.refused || e.confirmed >= e.seq)) continue;
+      if (kept ? !sameContent(kept.answer, e.answer) : !isEmptyAnswer(e.answer)) dropped = true;
+    }
     for (const entry of this.entries.values()) entry.retry?.();
     this.entries.clear();
     this.addSaved(saved);
+    for (const [questionId, e] of onItsWay) this.entries.set(questionId, e);
     this.persistNow();
     return dropped;
   }
@@ -268,6 +276,7 @@ export class AnswerSaver {
     if (e) {
       e.answer = answer;
       e.draft = true;
+      e.lost = false; // a new answer: another window's was over the old one
       e.refused = false; // a new answer: the refusal was about the old one
     } else {
       this.entries.set(questionId, {

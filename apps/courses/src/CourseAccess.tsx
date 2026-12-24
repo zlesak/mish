@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { useQueries, useQueryClient } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import { isApiError } from '@mish/api-client';
+import { useFurtherPages } from '@mish/api-client/further-pages';
 import {
   createCourseAccessGrant,
   deleteCourseAccessGrant,
@@ -63,13 +64,11 @@ export function CourseAccess({
   // Group names for the list (a course grant carries only the group's id): the groups the caller may see.
   const needsGroups = !!grants.data?.some((g) => g.target.type === 'group');
   const groups = useListGroups({ size: 100 }, { query: { enabled: needsGroups } });
-  const pages = needsGroups ? Math.min(Math.ceil((groups.data?.total ?? 0) / 100), GROUP_PAGES) : 0;
-  const moreGroups = useQueries({
-    queries: Array.from({ length: Math.max(0, pages - 1) }, (_, i) =>
-      getListGroupsQueryOptions({ page: i + 1, size: 100 }),
-    ),
-  });
-  const knownGroups = [groups.data, ...moreGroups.map((q) => q.data)].flatMap((page) => page?.elements ?? []);
+  const { elements: knownGroups, read: groupsRead } = useFurtherPages(
+    groups.data,
+    (page) => getListGroupsQueryOptions({ page, size: 100 }),
+    { maxPages: GROUP_PAGES, enabled: needsGroups },
+  );
   const partialNote = usePartialNote();
   const [adding, setAdding] = useState(false);
   const [removing, setRemoving] = useState<CourseAccessGrant | null>(null);
@@ -183,12 +182,9 @@ export function CourseAccess({
 
   const list = grants.data ?? [];
   // Only when a grant's group was not found and pages were left unread.
-  const namesNote =
-    groups.data &&
-    moreGroups.every((q) => q.data) &&
-    list.some((g) => g.target.type === 'group' && !knownGroups.some((k) => k.id === g.target.groupId))
-      ? partialNote('groupNames', { total: groups.data.total, elements: knownGroups })
-      : undefined;
+  const namesNote = list.some((g) => g.target.type === 'group' && !knownGroups.some((k) => k.id === g.target.groupId))
+    ? partialNote('groupNames', groupsRead)
+    : undefined;
   return (
     <section className={styles.card} aria-labelledby="course-access-title">
       <h2 id="course-access-title" ref={headingRef} tabIndex={-1} className={styles.cardTitle}>

@@ -8,11 +8,14 @@ import { useScopeLists } from '../../src/results/scopeLists';
 import { fakeAuth, tokensFor } from '../auth';
 
 let groupsTotal = 250;
+/** A page that fails. */
+let failing = -1;
 const asked: string[] = [];
 const fetchSpy = vi.fn(async (input: RequestInfo | URL) => {
   const url = new URL(String(input), 'https://app');
   const page = Number(url.searchParams.get('page'));
   const total = url.pathname === '/api/groups' ? groupsTotal : 120;
+  if (page === failing) return new Response('{}', { status: 503 });
   asked.push(`${url.pathname}:${page}`);
   const elements = Array.from({ length: Math.max(0, Math.min(100, total - page * 100)) }, (_, i) => ({
     id: `x${page * 100 + i}`,
@@ -53,5 +56,16 @@ describe('the groups and courses of the results (#724)', () => {
     await waitFor(() => expect(result.current.groupsRead?.elements).toHaveLength(1000));
     expect(result.current.groupsRead?.total).toBe(1200);
     expect(asked.filter((a) => a.startsWith('/api/groups'))).toHaveLength(10);
+  });
+
+  it('a further page that fails leaves what was read and the real number', async () => {
+    groupsTotal = 250;
+    failing = 2;
+    const result = lists();
+    await waitFor(() => expect(result.current.groupsRead).toBeDefined());
+    expect(result.current.groupsRead).toMatchObject({ total: 250 });
+    expect(result.current.groupsRead?.elements).toHaveLength(200);
+    expect(result.current.groups).toHaveLength(200);
+    failing = -1;
   });
 });

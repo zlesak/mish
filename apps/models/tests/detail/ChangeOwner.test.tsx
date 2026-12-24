@@ -31,6 +31,7 @@ const teachers = {
   totalPages: 1,
 };
 let usersAnswer: (url: URL) => unknown = () => teachers;
+const answer = (body: unknown) => (body instanceof Response ? body : json(body));
 let ownerAnswer: () => Response = () => json({ ...model, ownerId: 'dana-sub', version: 4 });
 const { api, calls } = fakeApi({
   'GET /api/models/m1': () => json(model),
@@ -39,7 +40,7 @@ const { api, calls } = fakeApi({
   'GET /api/users': (url) =>
     (url.searchParams.get('q') ?? '').length > 100
       ? json({ type: '/problems/request-invalid', title: 'x', status: 400, code: 'REQUEST_INVALID' }, 400)
-      : json(usersAnswer(url)),
+      : answer(usersAnswer(url)),
   'PUT /api/models/m1/owner': () => ownerAnswer(),
 });
 
@@ -181,4 +182,22 @@ describe('#724 more teachers than one page', () => {
     const confirm = await screen.findByRole('alertdialog', { name: t('owner.confirm.title') });
     expect(within(confirm).getByText(t('owner.confirm.text', { name: 'Koule', owner: 'Dana Svobodová' }))).toBeTruthy();
   }, 30_000);
+
+  it('a further page that fails: the note says how many are there; the owner from it cannot be confirmed by id', async () => {
+    usersAnswer = (url) => {
+      if (url.searchParams.get('page') !== null)
+        return json({ type: 'about:blank', title: 'x', status: 503, code: 'SERVICE_UNAVAILABLE' }, 503);
+      return { total: 102, page: 0, elements: Array.from({ length: 100 }, (_, i) => teacher(`t${i}`, `Učitel ${i}`)) };
+    };
+    const user = userEvent.setup();
+    render(remote(i18n, '/models/m1'));
+    await user.click(await screen.findByRole('button', { name: t('owner.button') }));
+    const picker = await screen.findByRole('dialog', { name: t('owner.title', { name: 'Koule' }) });
+    const note = i18n.t('common:partial.teachers', { shown: 100, total: 102 });
+    expect(await within(picker).findByText(note, {}, { timeout: 20_000 })).toBeTruthy();
+    // The present owner is chosen for the dialog, but their name did not come: nothing to confirm.
+    await user.click(within(picker).getByRole('button', { name: t('owner.pick') }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+  }, 40_000);
 });

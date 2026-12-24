@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { useQueries } from '@tanstack/react-query';
 import { failureOutcome, isApiError, MAX_USER_QUERY, shortenQuery } from '@mish/api-client';
 import { changeChapterOwner, getChapter, listChapterCollaborators, type Chapter } from '@mish/api-client/chapters';
+import { useFurtherPages } from '@mish/api-client/further-pages';
 import { getListUsersQueryOptions, useListUsers } from '@mish/api-client/users';
 import { usePartialNote, useTranslation } from '@mish/i18n';
 import { Button } from '@mish/ui/button';
@@ -87,13 +87,11 @@ export function ChangeOwner({
   const teacherParams = { role: 'teacher', size: 100, ...(debounced ? { q: debounced } : {}) } as const;
   const users = useListUsers(teacherParams, { query: { enabled: isAdmin && step === 'pick' } });
   // #724: the further pages too, so a teacher far down the list (the present owner) is there.
-  const pages = step === 'pick' ? Math.min(Math.ceil((users.data?.total ?? 0) / 100), TEACHER_PAGES) : 0;
-  const more = useQueries({
-    queries: Array.from({ length: Math.max(0, pages - 1) }, (_, i) =>
-      getListUsersQueryOptions({ ...teacherParams, page: i + 1 }),
-    ),
-  });
-  const teachers = [users.data, ...more.map((q) => q.data)].flatMap((page) => page?.elements ?? []);
+  const { elements: teachers, read: teachersRead } = useFurtherPages(
+    users.data,
+    (page) => getListUsersQueryOptions({ ...teacherParams, page }),
+    { maxPages: TEACHER_PAGES, enabled: step === 'pick' },
+  );
   /** Names of the teachers listed before the last search: a choice made among them stays chosen. */
   const namesRef = useRef(new Map<string, string>());
   if (!isAdmin) return null;
@@ -233,7 +231,10 @@ export function ChangeOwner({
               // A new pick (also after "Zpět") starts with the option off (O5: off by default).
               setKeep(false);
               const name = teachers.find((u) => u.id === id)?.name ?? namesRef.current.get(id);
-              setPicked({ id, name: name ?? id });
+              // Only the present owner, chosen for the dialog, can be without a name (their page is not there): nothing
+              // changes then, and no confirmation names an id (#724).
+              if (name === undefined) return;
+              setPicked({ id, name });
               setUnsure('');
               setError(null);
               setStep('confirm');
@@ -246,11 +247,7 @@ export function ChangeOwner({
             confirmLabel={t('owner.pick')}
             listLabel={t('owner.list')}
             resultCount={(count) => t('owner.count', { count })}
-            note={
-              users.data && more.every((q) => q.data)
-                ? partialNote('teachers', { total: users.data.total, elements: teachers })
-                : undefined
-            }
+            note={partialNote('teachers', teachersRead)}
             empty={{
               title: users.isError ? t('owner.error') : t('owner.empty.title'),
               description: users.isError ? problemText(users.error) : t('owner.empty.text'),

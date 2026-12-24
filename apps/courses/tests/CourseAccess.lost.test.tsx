@@ -40,6 +40,7 @@ const keys: (string | null)[] = [];
 let made = 0;
 /** 0: one group; else so many groups, in pages of 100. */
 let manyGroups = 0;
+let furtherFail = false;
 const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
   const url = new URL(String(input), 'https://app');
   const method = init?.method ?? 'GET';
@@ -49,6 +50,7 @@ const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
   if (method === 'GET' && url.pathname === '/api/groups') {
     if (!manyGroups) return json({ total: 1, page: 0, elements: [{ id: 'g1', name: 'Kroužek' }] });
     const page = Number(url.searchParams.get('page'));
+    if (page > 0 && furtherFail) return problem(503, 'SERVICE_UNAVAILABLE');
     const elements = Array.from({ length: 100 }, (_, i) => ({ id: `g${page * 100 + i}`, name: `S${page * 100 + i}` }));
     return json({ total: manyGroups, page, elements });
   }
@@ -88,6 +90,7 @@ beforeAll(async () => {
 }, 60_000);
 afterEach(() => {
   manyGroups = 0;
+  furtherFail = false;
   cleanup();
   vi.restoreAllMocks();
 });
@@ -121,6 +124,15 @@ describe('the names of groups in the access of a course (#724)', () => {
     panel();
     expect(await screen.findByText(i18n.t('courses:access.target.group', { name: 'S250' }))).toBeTruthy();
     expect(screen.queryByText(/Názvy jsou načtené/)).toBeNull();
+  });
+
+  it('say so when a further page fails', async () => {
+    manyGroups = 200;
+    furtherFail = true;
+    grants = [to('g150')];
+    panel();
+    expect(await screen.findByText(/Názvy jsou načtené u 100 z 200 skupin\./)).toBeTruthy();
+    expect(screen.getByText(c('access.target.groupHidden'))).toBeTruthy();
   });
 
   it('say so when a group is beyond the pages read', async () => {
