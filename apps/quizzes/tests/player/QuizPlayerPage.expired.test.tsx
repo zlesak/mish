@@ -184,8 +184,45 @@ describe('the session ends before "Odeslat kvíz"', () => {
     await act(async () => void (await client.reauthenticate()));
     await wait(200);
     expect(submits()).toHaveLength(0);
+    // Signed in by now: only the press is left to say.
+    expect(screen.getByText(t('player.submit.signedInAgainText'))).toBeTruthy();
+    expect(screen.queryByText(t('player.submit.signedOutText'))).toBeNull();
     await user.click(document.getElementById('quiz-submit-again')!);
     await vi.waitFor(() => expect(submits()).toHaveLength(1));
+  }, 15_000);
+
+  it('a hand-in the server may hold is not said to be missing after a session that ended', async () => {
+    const { i18n, client, t } = await signedIn();
+    let ended = false;
+    const untimed = attempt({ ...timing(null), timeLimit: undefined });
+    let answered = false;
+    const fake = api({
+      'POST /api/attempts': () => json(untimed, 201),
+      'GET /api/attempts/a1': () => (ended ? refused() : json(untimed)),
+      'POST /api/attempts/a1/submit': () => {
+        if (ended) return refused();
+        answered = true;
+        throw new TypeError('Failed to fetch');
+      },
+    });
+    const user = userEvent.setup();
+    render(started(i18n, '/quizzes/quiz1/attempt'));
+    await screen.findByText('Která kost je nejdelší?');
+    await user.click(screen.getByRole('button', { name: t('player.nav.summary') }));
+    await user.click(screen.getByRole('button', { name: t('player.submit.confirm') }));
+    await screen.findByText(t('player.left.submitUnknown'));
+    expect(answered).toBe(true);
+
+    ended = true;
+    await user.click(document.getElementById('quiz-submit-again')!);
+    await vi.waitFor(() => expect(client.getState().status).toBe('expired'));
+    // Longer than the read before a hand-in waits: the submission goes, and ends with the dialog.
+    await wait(3200);
+    act(() => client.dismissReauthentication());
+    await wait(200);
+    expect(screen.getByText(t('player.left.submitUnknown'))).toBeTruthy();
+    expect(screen.queryByText(t('player.submit.signedOutTitle'))).toBeNull();
+    expect(fake.callsTo('POST', '/api/attempts/a1/submit').length).toBeGreaterThan(0);
   }, 15_000);
 });
 

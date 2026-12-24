@@ -136,7 +136,8 @@
       "done": "The quiz was submitted",
       "unknownText": "Your answers are still filled in. Submit again: if the quiz was already submitted, you will see your result.",
       "signedOutTitle": "The quiz is not submitted yet",
-      "signedOutText": "You are not signed in. Once you sign in, press Submit again. Your answers are still filled in."
+      "signedOutText": "You are not signed in. Once you sign in, press Submit again. Your answers are still filled in.",
+      "signedInAgainText": "Press Submit again to hand in the quiz. Your answers are still filled in."
     },
     "expired": {
       "title": "Time is up",

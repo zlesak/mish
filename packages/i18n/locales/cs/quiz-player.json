@@ -136,7 +136,8 @@
       "done": "Kvíz byl odevzdán",
       "unknownText": "Odpovědi zůstaly vyplněné. Odešlete kvíz znovu: pokud už byl odevzdán, uvidíte svůj výsledek.",
       "signedOutTitle": "Kvíz zatím není odevzdaný",
-      "signedOutText": "Nejste přihlášení. Po přihlášení stiskněte Odeslat znovu. Odpovědi zůstaly vyplněné."
+      "signedOutText": "Nejste přihlášení. Po přihlášení stiskněte Odeslat znovu. Odpovědi zůstaly vyplněné.",
+      "signedInAgainText": "Stiskněte Odeslat znovu, tím kvíz odevzdáte. Odpovědi zůstaly vyplněné."
     },
     "expired": {
       "title": "Čas vypršel",

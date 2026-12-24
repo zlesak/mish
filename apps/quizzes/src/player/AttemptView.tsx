@@ -336,7 +336,8 @@ export function AttemptView({
       if (state.kind === 'failed') {
         // ASM-022: nothing is lost, the player is enabled again and the student sends again.
         setSubmitError(state.error);
-        setUnsure(state.outcome === 'unanswered');
+        // A session that ended (no outcome) says nothing about a try that got no answer before it.
+        if (state.outcome) setUnsure(state.outcome === 'unanswered');
         finishedRef.current = false;
         setFailures((n) => n + 1);
         flushStep();
@@ -787,7 +788,9 @@ export function AttemptView({
               ? `${t('player.signedOut.submit')}${countdown.hasLimit ? ` ${t('player.signedOut.late')}` : ''}`
               : t('player.submit.retrying')
             : !unsure && isSignedOut(submitError)
-              ? t('player.submit.signedOutText')
+              ? signedIn
+                ? t('player.submit.signedInAgainText')
+                : t('player.submit.signedOutText')
               : `${unsure ? t('player.submit.unknownText') : t('player.submit.failedText')} ${problemText(submitError)}`}
         </Notification>
       ) : null}
