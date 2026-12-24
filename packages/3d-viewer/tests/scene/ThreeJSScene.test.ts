@@ -1,8 +1,6 @@
 import * as THREE from 'three';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { AreaIdPass, type AreaIdResult } from '../../src/scene/AreaIdPass';
-import { decodeAreaIdImage, visibleRegions } from '../../src/scene/areaRegions';
-import { AREA_ID_FIXTURE, fixtureRgba } from '../areaIdFixture';
+import { AreaIdPass } from '../../src/scene/AreaIdPass';
 import { DEFAULT_VIEW_DIRECTION } from '../../src/scene/CameraActions';
 import type { CameraRig } from '../../src/scene/CameraRig';
 import { Model } from '../../src/scene/Model';
@@ -1218,81 +1216,73 @@ describe('#286 area callouts in the scene', () => {
     triangles: 1,
   });
 
-  function withCanvas() {
-    const subject = createSubject();
-    vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation(() => 7);
-    const renderer = field<{ domElement: object }>(subject.subject, 'renderer');
+  // #544: the callouts are a class of their own (CalloutController.test.ts); here the scene drives it, by its public
+  // methods and its render loop.
+  function looping() {
+    const made = createSubject();
+    const frames: FrameRequestCallback[] = [];
+    vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation((cb) => frames.push(cb));
+    vi.spyOn(globalThis, 'cancelAnimationFrame').mockImplementation(() => undefined);
+    const renderer = field<{ domElement: object }>(made.subject, 'renderer');
     Object.assign(renderer.domElement, { clientWidth: 400, clientHeight: 300 });
-    Object.assign(internals(subject.subject), { isAnimating: true });
-    const camera = rig(subject.subject).camera!;
+    const camera = rig(made.subject).camera!;
     camera.aspect = 4 / 3;
     camera.updateProjectionMatrix();
-    camera.position.set(0, 0, 5);
-    camera.lookAt(0, 0, 0);
-    return { ...subject, camera };
+    made.subject.setView({ position: new THREE.Vector3(0, 0, 5), target: new THREE.Vector3() });
+    const frame = () => frames.splice(0).forEach((cb) => cb(0));
+    const look = (x: number) =>
+      made.subject.setView({ position: new THREE.Vector3(x, 0, 5), target: new THREE.Vector3() });
+    return { ...made, camera, frames, frame, look };
   }
 
-  it('the render loop reports the visible dots of the anchors for the model on screen, when the camera changed', async () => {
-    const { subject, camera } = withCanvas();
+  const items = (onFrame: ReturnType<typeof vi.fn>) =>
+    (onFrame.mock.calls.at(-1)![0] as { items: { key: string }[] }).items;
+
+  it('tracking starts the stopped loop, and each frame follows the camera', async () => {
+    const { subject, frames, frame, look } = looping();
     const onFrame = vi.fn();
     await subject.setCallouts('model-1', [anchor('a', [0, 0, 0.5])], onFrame);
-    call(subject, 'animate');
+    expect(frames).toHaveLength(1);
     expect(onFrame).toHaveBeenCalledTimes(1);
     expect(onFrame.mock.calls[0]![0]).toMatchObject({ width: 400, height: 300, items: [{ key: 'a' }] });
-    call(subject, 'animate');
+    frame();
     expect(onFrame).toHaveBeenCalledTimes(1);
-    camera.position.set(1, 0, 5);
-    camera.lookAt(0.2, 0, 0);
-    call(subject, 'animate');
+    look(1);
+    frame();
     expect(onFrame).toHaveBeenCalledTimes(2);
   });
 
-  it("#453: the callouts' code loads on demand; a tracking replaced or cleared while it loads never starts", async () => {
-    const { subject } = withCanvas();
-    const first = vi.fn();
-    const second = vi.fn();
-    const cleared = vi.fn();
-    // Both start loading; only the newer one starts.
-    const a = subject.setCallouts('model-1', [anchor('a', [0, 0, 0.5])], first);
-    const b = subject.setCallouts('model-1', [anchor('b', [0, 0, 0.5])], second);
-    await Promise.all([a, b]);
-    call(subject, 'animate');
-    expect(first).not.toHaveBeenCalled();
-    expect(second.mock.calls.at(-1)![0].items).toMatchObject([{ key: 'b' }]);
-    // Cleared before the code was there: nothing starts, the earlier tracking is gone too.
-    const c = subject.setCallouts('model-1', [anchor('c', [0, 0, 0.5])], cleared);
-    subject.clearCallouts();
-    await c;
-    second.mockClear();
-    call(subject, 'animate');
-    expect(cleared).not.toHaveBeenCalled();
-  });
-
-  it('callouts of another model than the one on screen show nothing; clearing and dispose stop them', async () => {
-    const { subject } = withCanvas();
-    const other = vi.fn();
-    await subject.setCallouts('model-2', [anchor('a', [0, 0, 0.5])], other);
-    call(subject, 'animate');
-    expect(other.mock.calls.at(-1)![0].items).toEqual([]);
-
+  it('another model on screen empties the callouts, and they are back with theirs', async () => {
+    const { subject, frame, modelManager, currentModel } = looping();
     const onFrame = vi.fn();
     await subject.setCallouts('model-1', [anchor('a', [0, 0, 0.5])], onFrame);
-    call(subject, 'animate');
-    expect(onFrame.mock.calls.at(-1)![0].items).toHaveLength(1);
-    subject.clearCallouts();
-    expect(onFrame.mock.calls.at(-1)![0].items).toEqual([]);
-    const calls = onFrame.mock.calls.length;
-    call(subject, 'animate');
-    expect(onFrame.mock.calls.length).toBe(calls);
+    modelManager.getCurrentModel.mockReturnValue(new Model('model-2', '/model-2.glb'));
+    frame();
+    expect(items(onFrame)).toEqual([]);
+    modelManager.getCurrentModel.mockReturnValue(currentModel);
+    frame();
+    expect(items(onFrame)).toMatchObject([{ key: 'a' }]);
+  });
 
-    await subject.setCallouts('model-1', [anchor('a', [0, 0, 0.5])], onFrame);
-    subject.dispose();
-    call(subject, 'animate');
+  it('the selected area comes first; clearing empties the last frame and stops them', async () => {
+    const { subject, frame, look } = looping();
+    const onFrame = vi.fn();
+    subject.setCalloutSelected('b');
+    await subject.setCallouts('model-1', [anchor('a', [0, 0, 0.5]), anchor('b', [0.1, 0, 0.5])], onFrame);
+    expect(items(onFrame)[0]!.key).toBe('b');
+    subject.setCalloutSelected('a');
+    frame();
+    expect(items(onFrame)[0]!.key).toBe('a');
+    subject.clearCallouts();
+    expect(items(onFrame)).toEqual([]);
+    const calls = onFrame.mock.calls.length;
+    look(1);
+    frame();
     expect(onFrame.mock.calls.length).toBe(calls);
   });
 
-  it("#453: the area-ID pass is made at rest from the anchors' textures and disposed with the callouts (no GPU leak)", async () => {
-    const { subject, textureManager, currentModel } = withCanvas();
+  it('dispose stops them and frees the area-ID pass; nothing is tracked afterwards', async () => {
+    const { subject, textureManager, currentModel, frames, frame } = looping();
     let now = 0;
     vi.spyOn(performance, 'now').mockImplementation(() => now);
     const areaIndex = vi.fn(() => ({
@@ -1305,132 +1295,46 @@ describe('#286 area callouts in the scene', () => {
     Object.assign(textureManager, { areaIndex });
     const run = vi.spyOn(AreaIdPass.prototype, 'run').mockResolvedValue(null);
     const dispose = vi.spyOn(AreaIdPass.prototype, 'dispose');
-    // (a macrotask: the pass's code is imported on demand, #453)
-    const rest = async () => {
-      call(subject, 'animate');
-      now += 1000;
-      call(subject, 'animate');
-      await new Promise((resolve) => setTimeout(resolve, 0));
-    };
-    await subject.setCallouts('model-1', [{ ...anchor('a', [0, 0, 0.5]), texture: 'mask' }], vi.fn());
-    await rest();
+    const onFrame = vi.fn();
+    await subject.setCallouts('model-1', [{ ...anchor('a', [0, 0, 0.5]), texture: 'mask' }], onFrame);
+    now += 1000;
+    frame();
+    // (a macrotask: the pass's answer is asynchronous)
+    await new Promise((resolve) => setTimeout(resolve, 0));
     expect(areaIndex).toHaveBeenCalledWith(currentModel, 'mask');
     expect(run).toHaveBeenCalledTimes(1);
-    subject.clearCallouts();
-    expect(dispose).toHaveBeenCalledTimes(1);
-    // Replaced by a new tracking, and on leaving.
-    await subject.setCallouts('model-1', [{ ...anchor('a', [0, 0, 0.5]), texture: 'mask' }], vi.fn());
-    await rest();
-    await subject.setCallouts('model-1', [{ ...anchor('a', [0, 0, 0.5]), texture: 'mask' }], vi.fn());
-    expect(dispose).toHaveBeenCalledTimes(2);
-    await rest();
+
     subject.dispose();
-    expect(dispose).toHaveBeenCalledTimes(3);
-    // Anchors without an area-index image (none built yet): no pass at all.
-    const fresh = withCanvas();
-    Object.assign(fresh.textureManager, { areaIndex: vi.fn(() => null) });
-    await fresh.subject.setCallouts('model-1', [anchor('a', [0, 0, 0.5])], vi.fn());
-    run.mockClear();
-    call(fresh.subject, 'animate');
-    now += 1000;
-    call(fresh.subject, 'animate');
-    await Promise.resolve();
-    expect(run).not.toHaveBeenCalled();
-    vi.restoreAllMocks();
+    expect(dispose).toHaveBeenCalledTimes(1);
+    frames.length = 0;
+    onFrame.mockClear();
+    await subject.setCallouts('model-1', [anchor('a', [0, 0, 0.5])], onFrame);
+    expect(frames).toHaveLength(0);
+    expect(onFrame).not.toHaveBeenCalled();
   });
 
-  it('#453: the selected area keeps its label when it shows only as a sliver; other slivers lose theirs', async () => {
-    const { subject, textureManager } = withCanvas();
-    let now = 0;
-    vi.spyOn(performance, 'now').mockImplementation(() => now);
-    Object.assign(textureManager, {
-      areaIndex: vi.fn(() => ({ data: new Uint8Array(1), width: 1, height: 1, channels: 1 as const, keys: ['a'] })),
+  it('computes the anchors of a registered model, cancelled by the end of the scene', async () => {
+    const { subject, textureManager, currentModel } = looping();
+    let signal: AbortSignal | undefined;
+    let finish: (anchors: ReturnType<typeof anchor>[]) => void = () => undefined;
+    const computeAreaAnchors = vi.fn((...args: unknown[]) => {
+      signal = args[3] as AbortSignal;
+      return new Promise<ReturnType<typeof anchor>[]>((resolve) => (finish = resolve));
     });
-    // The fixture image (tests/areaIdFixture.ts) for a canvas of its size: of A–E only B is not a sliver.
-    const fixtureCamera = new THREE.PerspectiveCamera(50, 40 / 25, 1, 11);
-    fixtureCamera.position.set(0, 0, 6);
-    fixtureCamera.updateMatrixWorld();
-    const { rgba, width, height } = fixtureRgba(AREA_ID_FIXTURE, () => 0.5);
-    const image = decodeAreaIdImage(rgba, width, height);
-    const result: AreaIdResult = {
-      width,
-      height,
-      cssWidth: width,
-      cssHeight: height,
-      camera: {
-        projectionInverse: fixtureCamera.projectionMatrixInverse.elements,
-        matrixWorld: fixtureCamera.matrixWorld.elements,
-        near: 1,
-        far: 11,
-      },
-      layers: [{ keys: ['a', 'b', 'c', 'd', 'e'], image, regions: visibleRegions(image) }],
-      timings: { draw: 0, read: 0, analyse: 0 },
-    };
-    vi.spyOn(AreaIdPass.prototype, 'run').mockResolvedValue(result);
-    const onFrame = vi.fn();
-    subject.setCalloutSelected('d');
-    await subject.setCallouts(
-      'model-1',
-      ['a', 'b', 'c', 'd', 'e'].map((key) => ({ ...anchor(key, [0, 0, 0.5]), texture: 'mask' })),
-      onFrame,
-    );
-    call(subject, 'animate');
-    now += 1000;
-    call(subject, 'animate');
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    const keys = onFrame.mock.calls
-      .at(-1)![0]
-      .items.map((item: { key: string }) => item.key)
-      .sort();
-    expect(keys).toEqual(['b', 'd']);
-    vi.restoreAllMocks();
-  });
+    Object.assign(textureManager, { computeAreaAnchors, hexToRgb: () => ({ r: 255, g: 0, b: 0 }) });
 
-  it('#453: the pass answers nothing for callouts of a model that is not the one shown', async () => {
-    const { subject, textureManager } = withCanvas();
-    let now = 0;
-    vi.spyOn(performance, 'now').mockImplementation(() => now);
-    const areaIndex = vi.fn(() => ({
-      data: new Uint8Array(1),
-      width: 1,
-      height: 1,
-      channels: 1 as const,
-      keys: ['a'],
-    }));
-    Object.assign(textureManager, { areaIndex });
-    const run = vi.spyOn(AreaIdPass.prototype, 'run').mockResolvedValue(null);
-    await subject.setCallouts('model-2', [{ ...anchor('a', [0, 0, 0.5]), texture: 'mask' }], vi.fn());
-    call(subject, 'animate');
-    now += 1000;
-    call(subject, 'animate');
-    await Promise.resolve();
-    expect(run).not.toHaveBeenCalled();
-    expect(areaIndex).not.toHaveBeenCalled();
-    vi.restoreAllMocks();
-  });
-
-  it('computes the anchors through the texture manager with RGB colours; unknown model: null; the selection is kept for a new tracking', async () => {
-    const { subject, textureManager, currentModel } = withCanvas();
-    const computeAreaAnchors = vi.fn(async () => [anchor('a', [0, 0, 0.5])]);
-    Object.assign(textureManager, {
-      computeAreaAnchors,
-      hexToRgb: (hex: string) => ({ r: Number.parseInt(hex.slice(1, 3), 16), g: 0, b: 0 }),
-    });
-    const abort = new AbortController();
-    const result = await subject.computeAreaAnchors('model-1', 'mask', [{ key: 'a', color: '#ff0000' }], abort.signal);
-    expect(result).toHaveLength(1);
+    expect(await subject.computeAreaAnchors('missing', 'mask', [])).toBeNull();
+    const result = subject.computeAreaAnchors('model-1', 'mask', [{ key: 'a', color: '#ff0000' }]);
     expect(computeAreaAnchors).toHaveBeenCalledWith(
       currentModel,
       'mask',
       [{ key: 'a', color: { r: 255, g: 0, b: 0 } }],
       expect.any(AbortSignal),
     );
-    expect(await subject.computeAreaAnchors('missing', 'mask', [])).toBeNull();
-
-    subject.setCalloutSelected('a');
-    const onFrame = vi.fn();
-    await subject.setCallouts('model-1', [anchor('a', [0, 0, 0.5]), anchor('b', [0.1, 0, 0.5])], onFrame);
-    call(subject, 'animate');
-    expect(onFrame.mock.calls.at(-1)![0].items[0].key).toBe('a');
+    expect(signal!.aborted).toBe(false);
+    subject.dispose();
+    expect(signal!.aborted).toBe(true);
+    finish([]);
+    expect(await result).toEqual([]);
   });
 });
