@@ -151,7 +151,10 @@ function changeModels(
 const withoutArea = (areas: MainAreas, key: string): MainAreas =>
   Object.fromEntries(Object.entries(areas).filter(([k]) => k !== key));
 
-/** An action that changes nothing returns the same draft, so React renders nothing for it. */
+/**
+ * An action that changes nothing returns the same draft, so nothing below the form is rendered anew. React may still run
+ * the form itself once for it: whoever sends an action on every keystroke asks first (useChapterDraft, `startTyping`).
+ */
 export function chapterDraftReducer(draft: ChapterDraft, action: ChapterDraftAction): ChapterDraft {
   switch (action.type) {
     case 'nameTyped':
