@@ -1,5 +1,6 @@
 import { useId, useState, type KeyboardEvent } from 'react';
 import { foldSearch as fold } from './foldSearch';
+import { showOption } from './showOption';
 
 /**
  * Search and keyboard of the list of areas (#243, #668): one Tab stop, the text box. Typing filters without case and
@@ -24,7 +25,9 @@ export function useAreaListKeys<T>(all: readonly T[], name: (option: T) => strin
 
   const move = (index: number) => {
     setActive(index);
-    document.getElementById(optionId(index))?.scrollIntoView?.({ block: 'nearest' });
+    const option = document.getElementById(optionId(index));
+    const list = option?.closest('[role="listbox"]');
+    if (option && list) showOption(list, option);
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {

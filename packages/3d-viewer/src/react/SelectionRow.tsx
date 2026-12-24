@@ -4,8 +4,6 @@ import { useTranslation } from '@mish/i18n';
 import { IconButton } from './ViewerControls';
 import styles from './SpecimenPanel.module.css';
 
-const GROUP = 'group';
-
 export interface SelectionRowProps {
   /** "Vybraná oblast: …"; `null` = nothing selected. */
   text: string | null;
@@ -64,7 +62,9 @@ export function SelectionRow({
       data-callout-obstacle={empty ? undefined : ''}
       tabIndex={-1}
       // It takes the focus on a phone: named, so that is not read as a nameless block (its text is the live region).
-      {...(empty ? {} : { role: GROUP, 'aria-label': t('panel.selection') })}
+      // Always the same, or the first announcement could be lost with the element it lies in.
+      role="group"
+      aria-label={t('panel.selection')}
     >
       {text && color ? <span className={styles.swatch} style={{ backgroundColor: color }} aria-hidden="true" /> : null}
       <p className={styles.rowText} role="status">

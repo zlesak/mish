@@ -76,12 +76,33 @@
   flex-shrink: 0;
 }
 
-.texture,
-.areas {
+.texture {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--mish-space-1);
   min-inline-size: 0;
+}
+
+/* The list of areas gives way in a low stage, so that only it scrolls and the search stays where it is. */
+.content > .areasSlot,
+.areas {
+  display: flex;
+  flex-direction: column;
+  flex: 0 1 auto;
+  min-inline-size: 0;
+  min-block-size: 0;
+}
+
+.content > .areasSlot[hidden] {
+  display: none;
+}
+
+.areas {
+  gap: var(--mish-space-1);
+}
+
+.areas > * {
+  flex: none;
 }
 
 .label {
@@ -122,9 +143,16 @@
 }
 
 /* The list scrolls inside the panel; a search field and about five areas stay in sight. */
-.list {
+.areas > .list {
+  flex: 0 1 auto;
+  min-block-size: 0;
   max-block-size: 15rem;
   overflow: auto;
+}
+
+/* About two areas at least; where not even that fits, the panel scrolls (showOption keeps the search in sight). */
+.areas > .list[data-many] {
+  min-block-size: calc(2 * var(--mish-size-target-min) + var(--mish-space-2));
 }
 
 .heading {

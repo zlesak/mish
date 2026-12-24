@@ -100,15 +100,16 @@ describe('#243 area combobox', () => {
       { textureId: 'a', color: '#ff0000', label: 'Hlavice', textureName: 'Části' },
       { textureId: 'b', color: '#00ff00', label: 'Krček', textureName: 'Plochy' },
     ];
+    const groups = () => within(screen.getByRole('listbox', { name: 'Oblasti modelu' })).queryAllByRole('group');
     const first = await renderWithI18n(viewer({ areas: two }));
-    expect(screen.getAllByRole('group').map((g) => g.getAttribute('aria-label'))).toEqual(['Části', 'Plochy']);
+    expect(groups().map((g) => g.getAttribute('aria-label'))).toEqual(['Části', 'Plochy']);
     expect(within(screen.getByRole('group', { name: 'Plochy' })).getByRole('option').textContent).toBe('Krček');
     // The search goes through every group and hides the empty ones.
     await userEvent.type(areaCombobox(), 'krc');
-    expect(screen.getAllByRole('group').map((g) => g.getAttribute('aria-label'))).toEqual(['Plochy']);
+    expect(groups().map((g) => g.getAttribute('aria-label'))).toEqual(['Plochy']);
     first.unmount();
     await renderWithI18n(viewer({ areas: two.slice(0, 1) }));
-    expect(screen.queryByRole('group')).toBeNull();
+    expect(groups()).toEqual([]);
   });
 
   it('marks the chosen option and deselects only with "Zrušit výběr oblasti"', async () => {

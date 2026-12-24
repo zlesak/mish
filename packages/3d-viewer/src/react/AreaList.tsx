@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { useTranslation } from '@mish/i18n';
 import { areaName, visibleAreas, type AreaLabels, type ViewerArea } from './areas';
+import { showOption } from './showOption';
 import { useAreaListKeys } from './useAreaListKeys';
 import styles from './SpecimenPanel.module.css';
 
@@ -35,21 +36,13 @@ export function AreaList({ areas: allAreas, selected, onSelect, areaLabels = 'na
   const listRef = useRef<HTMLDivElement>(null);
   const selectedKey = selected ? areaKey(selected) : null;
   // An area chosen elsewhere (a click on the model, a link in the text) comes into the list's view – also when the list
-  // is shown only later. Only the list and its panel scroll, never the page.
+  // is shown only later. Only the list scrolls, never the page.
   useEffect(() => {
     const box = listRef.current;
     if (!box || !selectedKey) return undefined;
     const reveal = () => {
       const option = box.querySelector('[aria-selected="true"]');
-      if (!option) return;
-      // The list, then the panel around it: a low stage shows only part of the list.
-      for (const view of [box, box.closest('[data-panel-content]')]) {
-        if (!view) continue;
-        const at = option.getBoundingClientRect();
-        const shown = view.getBoundingClientRect();
-        if (at.top < shown.top) view.scrollTop -= shown.top - at.top;
-        else if (at.bottom > shown.bottom) view.scrollTop += at.bottom - shown.bottom;
-      }
+      if (option) showOption(box, option);
     };
     reveal();
     if (typeof ResizeObserver === 'undefined') return undefined;
@@ -104,7 +97,15 @@ export function AreaList({ areas: allAreas, selected, onSelect, areaLabels = 'na
         onChange={(event) => list.search(event.target.value)}
         onKeyDown={list.onKeyDown}
       />
-      <div ref={listRef} id={listId} role="listbox" aria-label={t('areas.label')} className={styles.list} tabIndex={-1}>
+      <div
+        ref={listRef}
+        id={listId}
+        role="listbox"
+        aria-label={t('areas.label')}
+        className={styles.list}
+        data-many={list.options.length > 1 || undefined}
+        tabIndex={-1}
+      >
         {headings
           ? byTexture(list.options).map((group) => (
               <div key={group[0]!.textureId} role="group" aria-label={group[0]!.textureName}>

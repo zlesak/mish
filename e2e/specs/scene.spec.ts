@@ -429,6 +429,26 @@ test(
   },
 );
 
+// #668: the panel's one button becomes a bar of buttons below the model on a phone; the focus stays with the panel.
+test(
+  'the focus on "Textura a oblasti" moves to the first button of the phone layout',
+  { tag: ['@models', '@cross-browser', '@stack'] },
+  async ({ page, context, browserName }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await useSession(context, 'alice');
+    await page.goto(seededPath());
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(SEED_MODEL_NAME);
+    // Without WebGL 2 there is no scene and no panel over it, only the plain list.
+    const webgl2 = await page.evaluate(() => !!document.createElement('canvas').getContext('webgl2'));
+    test.skip(!webgl2, `${browserName} has no WebGL 2 here`);
+    const toggle = page.getByRole('button', { name: catalogText('viewer:panel.title'), exact: true });
+    await toggle.focus();
+    await expect(toggle).toBeFocused();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(page.locator('[data-panel-toggle] button').first()).toBeFocused();
+  },
+);
+
 // #255: on a phone (iPhone 16, 393 px; and 320 px) the model is a full-width square and the control panel starts
 // folded below it – the model is never covered or squeezed by the pad; light and dark pass axe, no horizontal scroll.
 // #287: the view cube starts folded to an orientation icon there.

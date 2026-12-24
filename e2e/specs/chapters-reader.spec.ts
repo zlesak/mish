@@ -7,7 +7,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { disposeReading, readingFixture, type ReadingFixture } from '../lib/chapters';
 import { createResultsFixture } from '../lib/quiz-results';
 import { AREAS } from '../lib/models';
-import { expectTexturedModel, sceneCanvas, openAreaList, selectionRow } from '../lib/scene';
+import { areaCombobox, expectTexturedModel, sceneCanvas, openAreaList, selectionRow } from '../lib/scene';
 import { SEED_AREA, SEED_AREA_LINK_TEXT } from '../lib/seed-chapter';
 import { checkRouteBudget } from '@mish/mf-config/checks';
 import { measure, recordJs } from '../lib/release';
@@ -135,7 +135,10 @@ for (const size of ['100%', '200%']) {
       await expect(page.locator('[data-viewer-state]')).toHaveAttribute('data-viewer-state', /idle|fallback/, {
         timeout: 30_000,
       });
-      await page.addStyleTag({ content: `html { font-size: ${size}; }` });
+      // Through the CSSOM: the stack's CSP refuses an added style element.
+      await page.evaluate((value) => {
+        document.documentElement.style.fontSize = value;
+      }, size);
       await openAreaList(page, text('viewer:areas.label'));
       await shownText(page).getByRole('button', { name: SEED_AREA_LINK_TEXT }).click();
       await expect(selectionRow(page)).toContainText(AREA_NAME);
@@ -165,6 +168,29 @@ for (const size of ['100%', '200%']) {
     },
   );
 }
+
+// #668: an area chosen by a link while the panel is closed is in sight when it opens, and so is the search above it –
+// only the list scrolls. A low stage: a chapter at 1440×900 with text of 200 %.
+test(
+  'the panel opened after an area link shows the search and the selected area',
+  { tag: ['@chapters', '@stack'] },
+  async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await read(page);
+    await expect(page.locator('[data-viewer-state]')).toHaveAttribute('data-viewer-state', /idle|fallback/, {
+      timeout: 30_000,
+    });
+    await page.evaluate(() => {
+      document.documentElement.style.fontSize = '200%';
+    });
+    await shownText(page).getByRole('button', { name: SEED_AREA_LINK_TEXT }).click();
+    await expect(selectionRow(page)).toContainText(AREA_NAME);
+    await openAreaList(page, text('viewer:areas.label'));
+    await expect(page.getByRole('option', { name: AREA_NAME, exact: true })).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByRole('option', { name: AREA_NAME, exact: true })).toBeInViewport({ ratio: 0.9 });
+    await expect(areaCombobox(page, text('viewer:areas.label'))).toBeInViewport({ ratio: 1 });
+  },
+);
 
 // #615 (CH-053): a subchapter without a main area opens on the first area its text links to, one with neither on the
 // whole model, and coming back shows the area again.

@@ -40,7 +40,7 @@
         "file": {
           "url": "/api/docs/images/model-view-detail.webp"
         },
-        "alt": "Detail modelu Stehenní kost (femur): počet textur a oblastí, 3D scéna s kostí, tlačítkem Textura a oblasti a tlačítky ovládání",
+        "alt": "Detail modelu Stehenní kost (femur): počet textur a oblastí, 3D scéna s kostí, otevřeným panelem Textura a oblasti s polem textury a tlačítky ovládání",
         "caption": "Detail modelu",
         "withBorder": true
       }

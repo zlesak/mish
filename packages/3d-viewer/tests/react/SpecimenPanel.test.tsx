@@ -346,6 +346,25 @@ describe('a quiz (letters)', () => {
   });
 });
 
+/** The list and its panel 100 px high from the top, the search 30 px down, the selected option at 180 px. */
+function layOut(list: HTMLElement) {
+  const panel = list.closest('[data-panel-content]');
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+    if (this === list || this === panel) return new DOMRect(0, 0, 200, 100);
+    if (this.hasAttribute('data-area-search') || this.tagName === 'CANVAS') return new DOMRect(0, 30, 200, 44);
+    return new DOMRect(0, this.getAttribute('aria-selected') === 'true' ? 180 : 0, 200, 44);
+  });
+}
+
+/** How far each element was scrolled. */
+function scrolls(...elements: Element[]): number[] {
+  const tops = elements.map(() => 0);
+  elements.forEach((element, i) =>
+    Object.defineProperty(element, 'scrollTop', { get: () => tops[i], set: (top: number) => (tops[i] = top) }),
+  );
+  return tops;
+}
+
 const expanded = (name: string | RegExp) => button(name).getAttribute('aria-expanded');
 const focusOn = (element: HTMLElement) => act(() => element.focus());
 
@@ -393,6 +412,16 @@ describe('where the rail has no room for the panel and "Vzhled" together', () =>
 });
 
 describe('a change of the layout keeps the focus', () => {
+  it('both open beside the model, only one stays across the width of a phone', async () => {
+    const resize = screenOf(1440);
+    await show(detail());
+    await press('Zobrazit vzhled');
+    focusOn(areaCombobox());
+    resize(390);
+    expect(expanded('Oblasti modelu · 2')).toBe('true');
+    expect(expanded('Zobrazit vzhled')).toBe('false');
+  });
+
   it('a stage that gets too narrow does not close the panel the focus is in', async () => {
     const resize = stageOf({ width: 900 });
     await show(detail());
@@ -478,6 +507,42 @@ describe('Escape, the list and the row', () => {
     await waitFor(() => expect(list.scrollTop).toBe(124));
   });
 
+  it('a list shown only later scrolls then, and the panel around it is left alone', async () => {
+    const observed: (() => void)[] = [];
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(private readonly callback: () => void) {}
+        observe(target: Element) {
+          if (target.getAttribute('role') === 'listbox') observed.push(this.callback);
+        }
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+    await show(detail({ highlightedArea: areas[1]! }));
+    const list = screen.getByRole('listbox', { name: 'Oblasti modelu' });
+    const panel = list.closest('[data-panel-content]')!;
+    const scrolled = scrolls(list, panel);
+    layOut(list);
+    // The focus is on the model, not in the search: the panel is not scrolled for it.
+    focusOn(screen.getByRole('application'));
+    act(() => observed.forEach((report) => report()));
+    expect(scrolled).toEqual([124, 0]);
+  });
+
+  it('an area chosen from the focused search keeps the search in sight', async () => {
+    const view = await show(detail());
+    const list = screen.getByRole('listbox', { name: 'Oblasti modelu' });
+    const panel = list.closest('[data-panel-content]')!;
+    const scrolled = scrolls(list, panel);
+    // The search lies 30 px under the panel's top: the panel goes no further, though the option is 124 px below it.
+    layOut(list);
+    focusOn(areaCombobox());
+    view.update(detail({ highlightedArea: areas[1]! }));
+    await waitFor(() => expect(scrolled).toEqual([124, 30]));
+  });
+
   it('a new set of areas starts with an empty search', async () => {
     const user = userEvent.setup();
     const view = await show(detail());
@@ -491,11 +556,11 @@ describe('Escape, the list and the row', () => {
     expect(screen.queryByText(/Po zrušení se vrátí/)).toBeNull();
   });
 
-  it('the row with a selection is a named group, an empty one has no role; its two buttons stay together', async () => {
+  it('the row is the same named group from the start; its two buttons stay together', async () => {
     const user = userEvent.setup();
     const { container } = await show(detail());
     const row = container.querySelector<HTMLElement>('[data-selection-row]')!;
-    expect(row.getAttribute('role')).toBeNull();
+    expect(screen.getByRole('group', { name: 'Výběr' })).toBe(row);
     await chooseArea(user, 'Krček');
     expect(screen.getByRole('group', { name: 'Výběr' })).toBe(row);
     expect(button('Zaměřit oblast').closest('[data-row-buttons]')).toBe(
