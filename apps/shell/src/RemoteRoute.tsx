@@ -1,5 +1,6 @@
 import { lazy, Suspense, useMemo, type ComponentType } from 'react';
-import type { RemoteAppProps, ShellEventBus } from '@mish/mf-config/contract';
+import type { RemoteAppProps, RemoteModule, ShellEventBus } from '@mish/mf-config/contract';
+import { noteFailedLoad } from '@mish/ui/app-header';
 import { RequireRole } from './auth/RequireRole';
 import { PageLoading } from './layout/PageLoading';
 import { ShellPage } from './layout/ShellPage';
@@ -9,12 +10,34 @@ import { correlationIdOf, ServerErrorPage } from './errors/ServerErrorPage';
 import { ErrorBoundary } from './ErrorBoundary';
 import { remotes, type RemoteName } from './remotes';
 
+/** What a remote's own module failed with: its page was never there. */
+const notLoaded = new WeakSet<Error>();
+
+export function lazyRemote(load: () => Promise<RemoteModule>): ComponentType<RemoteAppProps> {
+  return lazy(() =>
+    load()
+      .then((module) => {
+        // After a failed preload the same import can resolve with a module that holds no page.
+        if (typeof module?.default !== 'function') throw new Error('remote module without a page');
+        return module;
+      })
+      .catch((cause: unknown) => {
+        const error = cause instanceof Error ? cause : new Error(String(cause));
+        notLoaded.add(error);
+        throw error;
+      }),
+  );
+}
+
+/** The remote, or a part of it, did not arrive; any other error happened while it was shown (#756). */
+const didNotLoad = (error: unknown) => (error instanceof Error && notLoaded.has(error)) || noteFailedLoad(error);
+
 // One lazy component per remote, created once: React.lazy caches the loaded module.
 export const lazyRemotes: Record<RemoteName, ComponentType<RemoteAppProps>> = {
-  models: lazy(remotes.models.load),
-  chapters: lazy(remotes.chapters.load),
-  quizzes: lazy(remotes.quizzes.load),
-  courses: lazy(remotes.courses.load),
+  models: lazyRemote(remotes.models.load),
+  chapters: lazyRemote(remotes.chapters.load),
+  quizzes: lazyRemote(remotes.quizzes.load),
+  courses: lazyRemote(remotes.courses.load),
 };
 
 /** A remote mounted at its base path, behind its own error boundary (MF-06) and loading state. */
@@ -36,14 +59,14 @@ export function RemoteRoute({
     <ErrorBoundary
       key={name}
       name={`remote ${name}`}
-      // A failed API request thrown during render (5xx with X-Request-Id) is the 500 page with its correlation id;
-      // anything else is the remote's failure (a missing chunk, a render bug).
+      // Code that did not arrive is "this part did not load" (#667). Anything thrown while the remote is shown is the
+      // 500 page, with the correlation id of a failed API request (5xx with X-Request-Id) when the error carries one.
       fallback={(error) => {
         const correlationId = correlationIdOf(error);
-        return correlationId ? (
-          <ServerErrorPage correlationId={correlationId} atMountPoint />
-        ) : (
+        return !correlationId && didNotLoad(error) ? (
           <PageFailed atMountPoint />
+        ) : (
+          <ServerErrorPage correlationId={correlationId} atMountPoint />
         );
       }}
     >

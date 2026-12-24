@@ -941,6 +941,13 @@ describe('a chapter that cannot be read', () => {
     expect(asked).toHaveLength(1);
   });
 
+  it.each([404, 403])('#756 %s, opened directly: the focus is on the heading', async (status) => {
+    chapterStatus = status;
+    open();
+    const heading = await screen.findByRole('heading', { level: 1, name: t('reader.error.title') });
+    await waitFor(() => expect(document.activeElement).toBe(heading));
+  });
+
   // D7: whatever 4xx the chapter answers (malformed id, refused, unknown or removed, withdrawn), the page in a course
   // is the same – one text, the same two links, no "Zkusit znovu", no second request – so it tells nothing about the
   // chapter.

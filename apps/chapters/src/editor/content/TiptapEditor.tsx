@@ -4,6 +4,7 @@
 import { useEffect, useImperativeHandle, useReducer, useRef, useState } from 'react';
 import { getMarkRange, type Editor } from '@tiptap/core';
 import { NodeSelection } from '@tiptap/pm/state';
+import type { ChapterContent } from '@mish/content';
 import { useTranslation } from '@mish/i18n';
 import { Button } from '@mish/ui/button';
 import { Notification, LazySection, lazyRetry } from '@mish/ui/notification';
@@ -149,9 +150,20 @@ export function TiptapEditor({
     };
   }, []);
 
+  /** Only a change the page has not heard of yet: reading an untouched document is no edit. */
+  const report = (content: () => ChapterContent) => {
+    if (!pendingRef.current) return;
+    clearTimeout(pendingRef.current);
+    pendingRef.current = null;
+    callbacksRef.current.onChange(content());
+  };
+
   useImperativeHandle(
     ref,
     () => ({
+      flush: () => {
+        if (editor) report(() => fromEditorHtml(editor.getHTML()));
+      },
       save: async () => {
         if (!editor) return startRef.current.initial;
         // A picture pasted as a data URL is still on its way to the server: the document is read when it has an id.
@@ -159,12 +171,7 @@ export function TiptapEditor({
           (editor.storage as unknown as Record<string, PastedImagesStorage | undefined>)['pastedImages'],
         );
         const content = fromEditorHtml(editor.getHTML());
-        // Only a change the page has not heard of yet: reading an untouched document is no edit.
-        if (pendingRef.current) {
-          clearTimeout(pendingRef.current);
-          pendingRef.current = null;
-          callbacksRef.current.onChange(content);
-        }
+        report(() => content);
         return content;
       },
       focusBlock: (blockId, areaLink) => {

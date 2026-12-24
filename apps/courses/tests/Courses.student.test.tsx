@@ -2,7 +2,7 @@
 // Courses for a student (PV-4; CRS-006, CRS-030), persona bart: "Moje kurzy" asks only for visible courses, the course
 // page lists the chapters he may read in the course's order with what he has read, a course he may not see is the
 // missing page (404, D7), and no management is offered.
-import { act, cleanup, render, screen, within } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { I18n } from '@mish/i18n';
 import { fakeAuth, tokensFor } from './auth';
@@ -145,6 +145,13 @@ describe('the course page for a student (CRS-004, CRS-006)', () => {
     render(remote(i18n, '/courses/K'));
     expect(await screen.findByText(t('page.missing'))).toBeTruthy();
     expect(screen.getByRole('heading', { level: 1, name: t('page.errorTitle') })).toBeTruthy();
+  });
+
+  it.each([404, 403])('#756 %s, opened directly: the focus is on the heading', async (status) => {
+    courseStatus = status;
+    render(remote(i18n, '/courses/K'));
+    const heading = await screen.findByRole('heading', { level: 1, name: t('page.errorTitle') });
+    await waitFor(() => expect(document.activeElement).toBe(heading));
   });
 });
 

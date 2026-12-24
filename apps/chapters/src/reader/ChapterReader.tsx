@@ -11,7 +11,7 @@ import { useTranslation } from '@mish/i18n';
 import type { RemoteAppProps } from '@mish/mf-config/contract';
 import { Button } from '@mish/ui/button';
 import { Notification, usePageRetryFocus, useRetryFocus, LazySection, lazyRetry } from '@mish/ui/notification';
-import { PAGE_TITLE_ID } from '@mish/ui/page';
+import { PAGE_TITLE_ID, useHeadingFocusWhen } from '@mish/ui/page';
 import { Skeleton } from '@mish/ui/skeleton';
 import { useProblemText } from '../common/problem';
 import { SignedIn } from '../common/SignedIn';
@@ -116,6 +116,8 @@ function Loader(props: RemoteAppProps) {
   const [openedId, setOpenedId] = useState('');
   if (query.data !== undefined && openedId !== chapterId) setOpenedId(chapterId);
   const chapter = useVersionAfterDialog(query.data);
+  // #756: a chapter that is not there, opened directly: the keyboard is on the heading that says so.
+  useHeadingFocusWhen(openedId !== chapterId && !query.data && query.isError && isMissing(query.error), chapterId);
 
   if (query.isPending)
     return (

@@ -68,7 +68,7 @@ export function ErrorBody({
   codeLabel: string;
 }) {
   return (
-    <div className={styles.view}>
+    <div className={styles.view} data-error-view="">
       <p className={actions.muted}>{text}</p>
       {hint ? <p className={actions.hint}>{hint}</p> : null}
       {correlationId ? (

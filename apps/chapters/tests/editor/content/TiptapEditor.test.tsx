@@ -1272,3 +1272,19 @@ describe('Tiptap adapter', () => {
     await waitFor(() => expect(document.activeElement).toBe(tool(t('editor.toolbar.insert'))));
   });
 });
+
+describe('#756: flush', () => {
+  it('reports a change that is still waiting at once, and only once', async () => {
+    const { ref, onChange } = mount();
+    await ready();
+    act(() => ref.current!.flush());
+    expect(onChange).not.toHaveBeenCalled();
+    act(() => void tiptap().commands.insertContent('Nově '));
+    expect(onChange).not.toHaveBeenCalled();
+    act(() => ref.current!.flush());
+    expect(onChange).toHaveBeenCalledOnce();
+    expect(JSON.stringify(onChange.mock.calls[0]![0])).toContain('Nově ');
+    await act(() => new Promise((resolve) => setTimeout(resolve, 300)));
+    expect(onChange).toHaveBeenCalledOnce();
+  });
+});

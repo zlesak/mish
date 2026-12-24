@@ -57,6 +57,10 @@ vi.mock('../../src/editor/content', () => ({
         editor.pending = undefined;
         return editor.current;
       },
+      flush: () => {
+        editor.pending?.();
+        editor.pending = undefined;
+      },
       focusBlock: (id: string, link?: unknown) => {
         editor.focused.push(id);
         editor.focusedLinks.push(link ?? null);
@@ -1010,6 +1014,25 @@ describe('leaving and the local draft (#67, R57, NAV-006, NAV-007)', () => {
     await user().click(await screen.findByRole('button', { name: t('editor.localDraft.restore') }));
     await waitFor(() => expect((nameField() as HTMLInputElement).value).toBe('Rozepsaná kapitola'));
     expect(screen.queryByRole('button', { name: t('editor.localDraft.restore') })).toBeNull();
+  });
+
+  it('#756 NAV-007: a text the editor has not reported yet is stored by Obnovit and offered next', async () => {
+    await seed(draftBody('Rozepsaná kapitola'));
+    await openStored();
+    const restore = await screen.findByRole('button', { name: t('editor.localDraft.restore') });
+    const typed: ChapterContent = { blocks: [p('p1', 'Napsáno těsně před Obnovit.')] };
+    // Within the editor's debounce: the page has not heard of the text.
+    editor.current = typed;
+    editor.pending = () => editor.props!.onChange(typed);
+    await user().click(restore);
+    await waitFor(() => expect((nameField() as HTMLInputElement).value).toBe('Rozepsaná kapitola'));
+    await waitFor(() =>
+      expect(
+        [...drafts.store!.data.values()].map((r) => (r.body as { content: ChapterContent }).content),
+      ).toContainEqual(typed),
+    );
+    await user().click(await screen.findByRole('button', { name: t('editor.localDraft.restore') }));
+    await waitFor(() => expect(editor.props!.initial).toEqual(typed));
   });
 
   it('NAV-007: an older local version (server saved later, version moved on) is not offered', async () => {

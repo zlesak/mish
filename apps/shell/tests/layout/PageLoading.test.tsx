@@ -47,7 +47,7 @@ describe('PageLoading (#483)', () => {
       render(
         <I18nextProvider i18n={i18n}>
           <MemoryRouter initialEntries={['/help']}>
-            {kind === 'page' ? <PageLoading offerRetry /> : <LoadingStatus text={loading} />}
+            {kind === 'page' ? <PageLoading /> : <LoadingStatus text={loading} />}
           </MemoryRouter>
         </I18nextProvider>,
       );

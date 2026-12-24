@@ -8,6 +8,7 @@ import type { RemoteAppProps } from '@mish/mf-config/contract';
 import { Button } from '@mish/ui/button';
 import { EmptyState } from '@mish/ui/empty-state';
 import { usePageRetryFocus } from '@mish/ui/notification';
+import { useHeadingFocusWhen } from '@mish/ui/page';
 import { Skeleton } from '@mish/ui/skeleton';
 import { StatusBadge } from '@mish/ui/status-badge';
 import { chapterInCourseHref, COURSE_PROGRESS_KEY, rememberCourse } from '@mish/course-context';
@@ -76,6 +77,8 @@ function Loader(props: RemoteAppProps) {
   // #638: once said to be gone, a later outage must not show the old copy again.
   const gone = query.isError && isCourseMissing(query.error);
   useDropGone(query.queryKey, gone);
+  // #756: also opened directly, the keyboard is on the heading that says so.
+  useHeadingFocusWhen(query.isError && isCourseMissing(query.error), courseId);
   if (query.isPending)
     return (
       <Page title={t('page.title')}>
