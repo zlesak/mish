@@ -40,6 +40,8 @@ function SubmittedRow({
     average: t('submitted.stats.average'),
     worst: t('submitted.stats.worst'),
   };
+  // Numbers that failed leave their room too: the date stands where they would be.
+  const failed = withOverview && overview.isError;
   const stats = data
     ? [
         { label: labels.count, value: String(data.attemptCount) },
@@ -56,7 +58,7 @@ function SubmittedRow({
             }
           : null,
       ].filter((stat) => stat !== null)
-    : pending
+    : pending || failed
       ? // Unseen stand-ins about as wide as the values, so that a phone's line breaks do not change either.
         [
           { label: labels.count, value: '00' },
@@ -67,26 +69,30 @@ function SubmittedRow({
           },
         ]
       : null;
+  const numbers = stats ? (
+    <dl className={data ? styles.stats : `${styles.stats} ${styles.unseen}`} aria-hidden={data ? undefined : true}>
+      {stats.map((stat) => (
+        <div key={stat.label} className={styles.stat}>
+          <dt>{stat.label}</dt>
+          <dd>{stat.value}</dd>
+        </div>
+      ))}
+    </dl>
+  ) : null;
+  const last = latest ? t('submitted.last', { when: format.dateTime(latest) }) : null;
   return (
     <Item
       name={name}
       // The numbers stand before the action, as a phone shows them.
       meta={
-        stats ? (
-          <dl
-            className={pending ? `${styles.stats} ${styles.unseen}` : styles.stats}
-            aria-hidden={pending || undefined}
-          >
-            {stats.map((stat) => (
-              <div key={stat.label} className={styles.stat}>
-                <dt>{stat.label}</dt>
-                <dd>{stat.value}</dd>
-              </div>
-            ))}
-          </dl>
-        ) : latest ? (
-          t('submitted.last', { when: format.dateTime(latest) })
-        ) : null
+        failed ? (
+          <div className={styles.stacked}>
+            {numbers}
+            <span>{last}</span>
+          </div>
+        ) : (
+          (numbers ?? last)
+        )
       }
       action={
         <ButtonLink href={links.quizResults(quizId)} label={t('linkLabel', { action: t('submitted.results'), name })}>
@@ -127,6 +133,8 @@ function useAttentionPlace<T extends { rows: readonly unknown[] }>(state: BlockS
 
   if (place === null && !holding) setPlace(reports ? 'first' : 'later');
   else if (place === 'later' && retried !== null && reports) setPlace('first');
+  // The retry's answer is shown and brings nothing to report: what a later refetch finds moves nothing.
+  else if (retried !== null && state.status === 'ready' && !reports) setRetried(null);
 
   // The block is a new element in its new place: the keyboard that was on the retry goes to its heading (#441).
   useLayoutEffect(() => {
@@ -198,13 +206,15 @@ export function TeacherDashboard() {
   const placed = useAttentionPlace(attention, holding);
   const reports = attention.status === 'ready' && attention.data.rows.length > 0;
   const allFine = attention.status === 'ready' && !reports;
-  const attentionClass = [styles.wide, reports ? styles.warn : '', allFine ? styles.line : '']
+  // First only by a cached answer on return, with nothing to report any more: it keeps the panel of its place.
+  const oneLine = allFine && placed.place !== 'first';
+  const attentionClass = [styles.wide, reports ? styles.warn : '', oneLine ? styles.line : '']
     .filter(Boolean)
     .join(' ');
   const attentionBlock = (
     <Block
       title={t('attention.title')}
-      // All in order is one line; something to report stands out.
+      // All in order is one line in its later place; something to report stands out.
       className={attentionClass}
       state={placed.state}
       headingRef={placed.headingRef}

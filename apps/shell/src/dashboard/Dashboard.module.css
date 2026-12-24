@@ -83,6 +83,16 @@
   min-inline-size: 0;
 }
 
+/* Over each other in one cell: as tall as the taller of the two. */
+.stacked {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.stacked > * {
+  grid-area: 1 / 1;
+}
+
 .stat {
   min-inline-size: 6rem;
 }
@@ -100,16 +110,16 @@
 }
 
 @media (width <= 37.5rem) {
+  .stats {
+    column-gap: var(--mish-space-4);
+  }
+
   .stat {
     display: flex;
     flex-wrap: wrap;
     gap: var(--mish-space-1);
     align-items: baseline;
     min-inline-size: 0;
-  }
-
-  .stat:not(:last-child)::after {
-    content: '·';
   }
 }
 

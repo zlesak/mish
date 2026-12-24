@@ -8,7 +8,8 @@ import styles from './Dashboard.module.css';
 
 /** What one block shows: its data are on the way, one of them failed (R55: that block only), or it can be drawn. */
 export type BlockState<T> =
-  | { readonly status: 'loading' }
+  /** `again`: every query still on its way has answered before (a failed one that is asked again). */
+  | { readonly status: 'loading'; readonly again: boolean }
   | { readonly status: 'error'; readonly retry: () => Promise<RetryOutcome> }
   | { readonly status: 'ready'; readonly data: T };
 
@@ -25,7 +26,8 @@ export function blockState<T>(queries: readonly UseQueryResult<unknown, unknown>
       retry: () =>
         Promise.all(failed.map((q) => q.refetch())).then((results) => ({ isError: results.some((r) => r.isError) })),
     };
-  if (queries.some((q) => q.isPending)) return { status: 'loading' };
+  const pending = queries.filter((q) => q.isPending);
+  if (pending.length > 0) return { status: 'loading', again: pending.every((q) => q.isFetched) };
   return { status: 'ready', data: build() };
 }
 
@@ -35,11 +37,11 @@ const PATIENCE_MS = 1000;
 /**
  * Whether the overview still holds its blocks back (NAV-016). Their heights are unknown until they answer, so a block
  * that answers late would push those under it: `above` are the blocks with another one under them, and the grid is shown
- * once each of them has answered, with its data or its error. A slow one holds the page back for a while only. Once
+ * once each of them has answered, with its data or its error (on a return, also one that failed before). A slow one holds the page back for a while only. Once
  * shown, never held again (a retry loads in place).
  */
 export function useHold(above: readonly BlockState<unknown>[]): boolean {
-  const answered = above.every((state) => state.status !== 'loading');
+  const answered = above.every((state) => state.status !== 'loading' || state.again);
   const [shown, setShown] = useState(false);
   const [patienceOver, setPatienceOver] = useState(false);
   useEffect(() => {

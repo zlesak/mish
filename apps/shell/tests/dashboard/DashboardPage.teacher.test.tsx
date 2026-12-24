@@ -60,8 +60,7 @@ afterEach(() => {
   api.spy.mockClear();
 });
 
-function renderDashboard() {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+function renderDashboard(queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })) {
   return render(
     <I18nextProvider i18n={i18n}>
       <QueryClientProvider client={queryClient}>
@@ -363,6 +362,56 @@ describe('teacher overview: where "Vyžaduje pozornost" stands (#662, NAV-016)',
   });
 });
 
+describe('teacher overview: after a retry and on return (#662, NAV-016)', () => {
+  it('a retry that brings nothing to report is over: a later refetch moves neither the block nor the keyboard', async () => {
+    quizzes = (u) => (isIssues(u) ? problem(500) : json(page([])));
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    renderDashboard(client);
+    const retry = await within(await answeredAttention()).findByRole('button', { name: t('error.retry') });
+    quizzes = empty;
+    retry.focus();
+    fireEvent.click(retry);
+    await within(block('attention.title')).findByText(t('attention.empty'));
+    (document.activeElement as HTMLElement).blur();
+    quizzes = oneFinding;
+    await act(() => client.invalidateQueries());
+    await within(block('attention.title')).findByRole('link', { name: new RegExp(`^${t('attention.fix')}`) });
+    expect(order()).toEqual(titles('drafts', 'submitted', 'attention', 'courses'));
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it('on return the cached answer decides the place; "all in order" first keeps the panel of that place', async () => {
+    quizzes = oneFinding;
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const view = renderDashboard(client);
+    await within(await answeredAttention()).findByRole('link', { name: new RegExp(`^${t('attention.fix')}`) });
+    view.unmount();
+    quizzes = empty;
+    renderDashboard(client);
+    expect(screen.queryByText(t('loadingAll'))).toBeNull();
+    await within(block('attention.title')).findByText(t('attention.empty'));
+    expect(order()).toEqual(titles('attention', 'drafts', 'submitted', 'courses'));
+    expect(block('attention.title').className).not.toMatch(/line/);
+  });
+
+  it('all in order in its later place is one line', async () => {
+    renderDashboard();
+    expect((await answeredAttention()).className).toMatch(/line/);
+  });
+
+  it('on return a block that failed and is asked again does not hold the overview back', async () => {
+    results = () => problem(500);
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const view = renderDashboard(client);
+    await within(block('submitted.title')).findByRole('alert');
+    view.unmount();
+    results = () => new Promise<Response>(() => undefined);
+    renderDashboard(client);
+    expect(screen.queryByText(t('loadingAll'))).toBeNull();
+    expect(within(block('submitted.title')).getByText(t('loading', { title: t('submitted.title') }))).toBeTruthy();
+  });
+});
+
 describe('teacher overview: Moje kurzy (PV-4, CRS-030)', () => {
   it('only the courses alice owns (mine=true), never one of another teacher, with state, chapters and a link', async () => {
     courses = coursesOf;
@@ -420,7 +469,11 @@ describe('teacher overview: empty states, errors, calls (NAV-005, R55)', () => {
     const submitted = block('submitted.title');
     expect(await within(submitted).findByRole('link', { name: new RegExp(`^${t('submitted.results')}`) })).toBeTruthy();
     expect(within(submitted).getByText(/Kosti stehna/)).toBeTruthy();
-    expect(within(submitted).queryByText(/Průměr/)).toBeNull();
+    // No numbers: the date stands instead, in the room the unseen stand-ins keep, so the row does not shrink.
+    const row = within(submitted).getByRole('listitem');
+    await waitFor(() => expect(row.textContent).toContain(t('submitted.last', { when: '' }).trim()));
+    expect(within(row).queryAllByRole('term')).toHaveLength(0);
+    expect(row.querySelector('dl[aria-hidden="true"]')).not.toBeNull();
     // Retry of the failed block.
     quizzes = (u) => (isIssues(u) ? json(page([quiz('q7', 'Kosti pánve', { issueCount: 1 })])) : json(page([])));
     fireEvent.click(within(attention).getByRole('button', { name: t('error.retry') }));
