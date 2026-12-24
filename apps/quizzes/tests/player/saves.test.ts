@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { ApiError } from '@mish/api-client';
+import { ApiError, sameContent } from '@mish/api-client';
 import type { AnswerSave, AnswerSaved, StudentAnswer } from '@mish/api-client/assessment';
 import { AnswerSaver, retryDelay, type SaverOptions } from '../../src/player/saves';
 
@@ -24,7 +24,8 @@ function fakeServer() {
     // No clientSeq at all (the mutant): last write wins, which is exactly what clientSeq exists to prevent.
     if (typeof body.clientSeq !== 'number' || !current || body.clientSeq > current.seq)
       saved.set(questionId, { seq: body.clientSeq, answer: body.answer });
-    return { ...timing, questionId, savedSeq: saved.get(questionId)!.seq };
+    const kept = saved.get(questionId)!;
+    return { ...timing, questionId, savedSeq: kept.seq, stored: sameContent(kept.answer, body.answer) };
   };
   const send = vi.fn(async (questionId: string, body: AnswerSave): Promise<AnswerSaved> => {
     if (holdNext > 0) {
@@ -99,7 +100,7 @@ describe('saving answers (R48, ASM-054)', () => {
   });
 
   it('ASM-054: a savedSeq above anything this page sent means another tab wrote: the page reloads the attempt', async () => {
-    const send = vi.fn(async (questionId: string) => ({ ...timing, questionId, savedSeq: 9 }));
+    const send = vi.fn(async (questionId: string) => ({ ...timing, questionId, savedSeq: 9, stored: false }));
     const { saver, events } = saverWith(send);
     saver.set('q1', single('a'));
     await settle();
@@ -203,7 +204,7 @@ describe('saving answers (R48, ASM-054)', () => {
     let fail = true;
     const send = vi.fn(async (questionId: string, body: AnswerSave) => {
       if (fail) throw new TypeError('Failed to fetch');
-      return { ...timing, questionId, savedSeq: body.clientSeq };
+      return { ...timing, questionId, savedSeq: body.clientSeq, stored: true };
     });
     const { saver, scheduled } = saverWith(send);
     saver.set('q1', single('a'));
@@ -223,7 +224,7 @@ describe('saving answers (R48, ASM-054)', () => {
     let fail = true;
     const send = vi.fn(async (questionId: string, body: AnswerSave) => {
       if (fail) throw new TypeError('Failed to fetch');
-      return { ...timing, questionId, savedSeq: body.clientSeq };
+      return { ...timing, questionId, savedSeq: body.clientSeq, stored: true };
     });
     const { saver, scheduled } = saverWith(send);
     saver.set('q1', single('a'));
@@ -315,7 +316,8 @@ describe('offline queue (R65, ASM-062)', () => {
       if (!state.online) throw new TypeError('Failed to fetch');
       const current = saved.get(questionId);
       if (!current || body.clientSeq > current.seq) saved.set(questionId, { seq: body.clientSeq, answer: body.answer });
-      return { ...timing, questionId, savedSeq: saved.get(questionId)!.seq };
+      const kept = saved.get(questionId)!;
+      return { ...timing, questionId, savedSeq: kept.seq, stored: sameContent(kept.answer, body.answer) };
     });
     return { saved, send, state };
   }
@@ -648,5 +650,68 @@ describe('one attempt in two windows, close timings (#738)', () => {
     saver.set('q', single('c'));
     await settle();
     expect(server.saved.get('q')?.answer).toEqual(single('c'));
+  });
+});
+
+describe('another window took the number first (#743)', () => {
+  const theirs = [{ questionId: 'q', savedSeq: 1, answer: single('other') }];
+
+  function taken() {
+    const server = fakeServer();
+    server.saved.set('q', { seq: 1, answer: single('other') });
+    return { server, ...saverWith(server.send) };
+  }
+
+  it('the answer that was not stored is never called saved, and it gives way at the reload', async () => {
+    const { saver, events } = taken();
+    saver.set('q', single('mine'));
+    await settle();
+    expect(events.onStale).toHaveBeenCalledOnce();
+    expect(saver.status('q')).toBeNull();
+    expect(saver.reset(theirs)).toBe(true);
+    expect(saver.answer('q')).toEqual(single('other'));
+  });
+
+  it('a read before a hand-in that comes first says that the change gave way', async () => {
+    const { saver } = taken();
+    saver.set('q', single('mine'));
+    await settle();
+    expect(saver.adopt(theirs)).toBe('replaced');
+  });
+
+  it('the same answer from the other window is stored', async () => {
+    const { saver, events } = taken();
+    saver.set('q', single('other'));
+    await settle();
+    expect(events.onStale).not.toHaveBeenCalled();
+    expect(saver.status('q')).toBe('saved');
+  });
+
+  it('an answer still being typed stays and is stored under the next number; nothing else is sent', async () => {
+    const { server, saver, events } = taken();
+    server.holdNext();
+    saver.set('q', single('mine'));
+    saver.draft('q', single('typed'));
+    server.releaseAll();
+    await settle();
+    expect(events.onStale).toHaveBeenCalledOnce();
+    expect(saver.reset(theirs)).toBe(false);
+    saver.flush('q');
+    await settle();
+    expect(server.saved.get('q')).toEqual({ seq: 2, answer: single('typed') });
+    expect(saver.status('q')).toBe('saved');
+    expect(server.send).toHaveBeenCalledTimes(2);
+  });
+
+  it('a newer change already on its way is not disturbed', async () => {
+    const { server, saver, events } = taken();
+    server.holdNext();
+    saver.set('q', single('mine'));
+    saver.set('q', single('newer'));
+    server.releaseAll();
+    await settle();
+    expect(events.onStale).not.toHaveBeenCalled();
+    expect(server.saved.get('q')).toEqual({ seq: 2, answer: single('newer') });
+    expect(saver.status('q')).toBe('saved');
   });
 });

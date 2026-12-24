@@ -1475,7 +1475,7 @@ export const GetQuizAttemptResponse = zod
  * (přeházené požadavky nepřepíšou novější odpověď, ASM-054). Klient čísluje od `savedSeq` otázky, které mu
  * server vrátil (`savedAnswers` ve startu a v `getQuizAttempt`, odpověď na zápis): další zápis = `savedSeq + 1`,
  * u otázky bez uložené odpovědi od 1; po obnovení stránky tedy nezačíná od nuly. Vrácené `savedSeq` vyšší než
- * poslané znamená, že klient zastaral (druhá karta), a načte pokus znovu. Idempotentní podle přirozeného klíče
+ * poslané nebo `stored: false` znamená, že klient zastaral (druhá karta), a načte pokus znovu. Idempotentní podle přirozeného klíče
  * (pokus, otázka, `clientSeq`). Odpověď se ověří proti snímku pokusu (typ, `itemId` z otázky, písmeno
  * z pokusu, text nejvýš 1000 znaků): neznámá otázka nebo neplatná odpověď → `422 ANSWER_INVALID`
  * s `pointer` nebo `parameter`, nikdy tiché zahození (ASM-057). Přijímá se do `deadline` + 15 s včetně;
@@ -1628,6 +1628,11 @@ export const SaveAttemptAnswerResponse = zod
         .min(saveAttemptAnswerResponseTwoSavedSeqMin)
         .describe(
           '`clientSeq` odpovědi, která je teď uložená. Vyšší než poslaná = novější už byla uložená (klient\nzastaral a načte pokus znovu); další zápis klienta je `savedSeq + 1`.\n',
+        ),
+      stored: zod
+        .boolean()
+        .describe(
+          '`true`, když je uložená odpověď stejná jako poslaná (i když ji uložil dřívější stejný požadavek; na\npořadí klíčů objektu nezáleží). `false` se `savedSeq` rovným poslanému `clientSeq` znamená, že pod\ntímto číslem už je jiná odpověď (druhá karta): platí ta, klient pokus načte znovu (ASM-054).\n',
         ),
     }),
   )

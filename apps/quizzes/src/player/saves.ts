@@ -28,7 +28,7 @@ interface Entry {
   failed: boolean;
   /** The server refused this answer (422, not the save cap): it is not sent with the submission either (DEVCR NIT-2). */
   refused: boolean;
-  /** The server holds a newer answer of another window than the one sent from here. */
+  /** The server holds an answer of another window over the one sent from here. */
   lost?: boolean;
 }
 
@@ -37,7 +37,7 @@ export interface SaverEvents {
   onTiming: (saved: AnswerSaved) => void;
   /** The attempt is closed (`409 ATTEMPT_CLOSED`): its result exists. */
   onClosed: (resultId: string | undefined) => void;
-  /** The server has a newer answer than this page ever sent (another tab): reload the attempt. */
+  /** The server has an answer of another tab over this page's: reload the attempt. */
   onStale: () => void;
   /** A save the server refused (`422`, `404`): not retried. `writeLimit` = the R52 cap of saves per attempt. */
   onRefused: (error: unknown, writeLimit: boolean, questionId: string) => void;
@@ -254,6 +254,7 @@ export class AnswerSaver {
     if (!e) return null;
     if (e.failed) return 'failed';
     if (e.draft) return 'draft';
+    if (e.lost) return null; // not what the server has: it is about to be read
     if (e.retry) return 'retrying';
     if (e.confirmed >= e.seq) return 'saved';
     return 'saving';
@@ -341,8 +342,9 @@ export class AnswerSaver {
         if (this.stopped || this.entries.get(questionId) !== e) return;
         e.confirmed = Math.max(e.confirmed, saved.savedSeq);
         this.options.onTiming(saved);
-        if (saved.savedSeq > e.seq) {
-          // The server holds an answer this page never sent: another tab wrote it (ASM-054).
+        // The server holds an answer this page never sent, under a higher number or under the one of this page's latest
+        // change, which was therefore not stored: another tab wrote it (ASM-054).
+        if (saved.savedSeq > e.seq || (saved.stored === false && seq === e.seq)) {
           e.seq = saved.savedSeq;
           // An answer still being typed is newer than that one: it goes with the next number.
           if (!e.draft) e.lost = true;

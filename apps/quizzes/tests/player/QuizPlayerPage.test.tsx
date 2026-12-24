@@ -3,6 +3,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { sameContent } from '@mish/api-client';
 import type { I18n } from '@mish/i18n';
 import { SIGN_OUT_CHECK_EVENT, type SignOutCheck } from '@mish/ui/leave-guard';
 import { showToast, type ToastContent } from '@mish/ui/toast';
@@ -96,7 +97,7 @@ function saving(remaining: number | null = 900) {
     const questionId = call.path.split('/').pop()!;
     const body = call.body as AnswerSave;
     if (body.clientSeq > (saved.get(questionId) ?? 0)) saved.set(questionId, body.clientSeq);
-    return json({ ...timing(remaining), questionId, savedSeq: saved.get(questionId) });
+    return json({ ...timing(remaining), questionId, savedSeq: saved.get(questionId), stored: true });
   };
 }
 
@@ -2090,7 +2091,9 @@ describe('offline queue (R65, #137)', () => {
         const body = call.body as AnswerSave;
         if (body.clientSeq > (saved.get(questionId)?.savedSeq ?? 0))
           saved.set(questionId, { questionId, savedSeq: body.clientSeq, answer: body.answer });
-        return json({ ...timing(remaining), questionId, savedSeq: saved.get(questionId)!.savedSeq });
+        const kept = saved.get(questionId)!;
+        const stored = sameContent(kept.answer, body.answer);
+        return json({ ...timing(remaining), questionId, savedSeq: kept.savedSeq, stored });
       },
     };
   };
@@ -2370,7 +2373,7 @@ describe('offline queue (R65, #137)', () => {
       'GET /api/attempts': () => json(running(600)),
       'GET /api/attempts/a1': () => json(attempt({ savedAnswers: [{ questionId: 'q1', savedSeq: 3, answer: tibia }] })),
       // another tab saved seq 6 meanwhile: this replay changes nothing
-      'PUT /api/attempts/a1/answers/q1': () => json({ ...timing(600), questionId: 'q1', savedSeq: 6 }),
+      'PUT /api/attempts/a1/answers/q1': () => json({ ...timing(600), questionId: 'q1', savedSeq: 6, stored: false }),
     });
     vi.stubGlobal('fetch', fake.api);
     render(started(i18n, PATH));
@@ -3039,7 +3042,7 @@ describe('one attempt in two windows (#716)', () => {
     let reads = 0;
     const fake = api({
       // The server holds a newer answer than this window sent: the page reloads the attempt.
-      [PUT]: () => json({ ...timing(900), questionId: 'q1', savedSeq: 5 }),
+      [PUT]: () => json({ ...timing(900), questionId: 'q1', savedSeq: 5, stored: false }),
       'GET /api/attempts/a1': () => ((reads += 1), elsewhere(5)),
     });
     vi.stubGlobal('fetch', fake.api);
@@ -3172,7 +3175,7 @@ describe('one attempt in two windows (#716)', () => {
     let reads = 0;
     const fake = api({
       // The server holds a newer answer than this window sent: the page reloads the attempt.
-      [PUT]: () => json({ ...timing(900), questionId: 'q1', savedSeq: 5 }),
+      [PUT]: () => json({ ...timing(900), questionId: 'q1', savedSeq: 5, stored: false }),
       'GET /api/attempts/a1': () => ((reads += 1) === 1 ? held.then(() => elsewhere(5)) : json(attempt())),
       'POST /api/attempts/a1/submit': () => json(result(), 201),
     });
@@ -3316,7 +3319,7 @@ describe('a reload of the answers keeps what only this window has (#724)', () =>
     let release: () => void = () => undefined;
     const held = new Promise<void>((resolve) => (release = resolve));
     const stale = (call: FakeCall) =>
-      held.then(() => json({ ...timing(900), questionId: call.path.split('/').pop()!, savedSeq: 9 }));
+      held.then(() => json({ ...timing(900), questionId: call.path.split('/').pop()!, savedSeq: 9, stored: false }));
     const fake = api({
       'PUT /api/attempts/a1/answers/q1': () => Promise.reject(new TypeError('Failed to fetch')),
       'PUT /api/attempts/a1/answers/q2': stale,
@@ -3338,5 +3341,26 @@ describe('a reload of the answers keeps what only this window has (#724)', () =>
     await user.click(screen.getByRole('button', { name: t('player.nav.questionAnswered', { n: 1 }) }));
     const again = await question('Která kost je nejdelší?');
     expect((within(again).getByRole('radio', { name: 'Femur' }) as HTMLInputElement).checked).toBe(true);
+  });
+});
+
+describe('another window took the same number (#743)', () => {
+  it('its answer is shown, and it is said that the change gave way', async () => {
+    let refused = false;
+    const theirs = { questionId: 'q1', savedSeq: 1, answer: { type: 'SINGLE_CHOICE' as const, itemId: 'a2' } };
+    const fake = api({
+      'PUT /api/attempts/a1/answers/q1': () => {
+        refused = true;
+        return json({ ...timing(900), questionId: 'q1', savedSeq: 1, stored: false });
+      },
+      'GET /api/attempts/a1': () => json(attempt(refused ? { savedAnswers: [theirs] } : {})),
+    });
+    vi.stubGlobal('fetch', fake.api);
+    const user = userEvent.setup({ delay: null });
+    render(started(i18n, PATH));
+    const q1 = await question('Která kost je nejdelší?');
+    await user.click(within(q1).getByRole('radio', { name: 'Femur' }));
+    await screen.findByText(t('player.stale.gaveWay'));
+    expect((within(q1).getByRole('radio', { name: 'Tibia' }) as HTMLInputElement).checked).toBe(true);
   });
 });
