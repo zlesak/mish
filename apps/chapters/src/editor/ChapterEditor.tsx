@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type RefObject } from 'react';
 import { flushSync } from 'react-dom';
 import { useNavigate } from 'react-router';
-import { keepPreviousData, useQueryClient } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import {
   createdItem,
   editorQueryKey,
@@ -30,20 +30,17 @@ import {
   type ChapterInput,
   type PublishAccess as PublishAccessBody,
 } from '@mish/api-client/chapters';
-import { useListModelsByIds } from '@mish/api-client/models';
-import { useListQuizzes, type QuickQuizPage } from '@mish/api-client/quizzes';
-import { areaExists, buildOutline, type AreaRef, type ChapterContent } from '@mish/content';
+import { buildOutline, type AreaRef, type ChapterContent } from '@mish/content';
 import { useFlag } from '@mish/flags/web';
 import { useFormat, useTranslation } from '@mish/i18n';
 import type { RemoteAppProps } from '@mish/mf-config/contract';
 import { Button } from '@mish/ui/button';
 import { CheckPanel, type CheckItem } from '@mish/ui/check-panel';
-import { LeaveGuardDialog, useLeaveGuard } from '@mish/ui/leave-guard';
-import { revealNotice, SaveBar } from '@mish/ui/save-bar';
+import { useLeaveGuard } from '@mish/ui/leave-guard';
+import { revealNotice } from '@mish/ui/save-bar';
 import { LocalDraftOffer, useLocalDraft } from '@mish/ui/local-draft';
-import { Notification, LazySection, lazyRetry, LazyDialog, useFailureFocus } from '@mish/ui/notification';
+import { Notification, LazySection, lazyRetry, useFailureFocus } from '@mish/ui/notification';
 import { Skeleton } from '@mish/ui/skeleton';
-import { StatusBadge } from '@mish/ui/status-badge';
 import { TextField } from '@mish/ui/text-field';
 import { SAME_PAGE_STATE } from '@mish/ui/page';
 import { showToast } from '@mish/ui/toast';
@@ -52,7 +49,6 @@ import { useViewer } from '../common/viewer';
 import { hrefs } from '../routes';
 import type { AreaLinkTarget, ContentEditorHandle } from './adapter';
 import { AreaLinkDialog } from './AreaLinkDialog';
-import { areaCatalog } from './areas';
 import { ContentEditor } from './content';
 import { useChapterImages } from '../common/useChapterImages';
 import { findingText } from './findingText';
@@ -70,18 +66,17 @@ import {
   type MainAreas,
 } from './findings';
 import { ModelPicker, type PickerTarget } from '../common/ModelPicker';
-// PV-12 (#52, R93): "Importovat z Moodle" into this chapter opens the listing's import dialog with the chapter as the
-// target, through the listing's own lazy import: the same chunk, no new one.
-import { MoodleImportDialog } from '../import/ImportAction';
 import { ModelsPanel, modelRowId } from './ModelsPanel';
 import { useMissingTargets } from './useLinkTargets';
-import {
-  DEFAULT_CHOICE,
-  publishAccess,
-  type ChoiceProblem,
-  type PublishChoice,
-  type PublishFailure,
-} from '../access/publish-choice';
+import { useChapterModels } from './useChapterModels';
+import { ConflictDialog } from './ConflictDialog';
+import { DeleteChapterDialog } from './DeleteChapterDialog';
+import { EditorActionBar, type SaveIntent } from './EditorActionBar';
+import { EditorLeaveDialog } from './EditorLeaveDialog';
+import { HistoryDialog } from './HistoryDialog';
+import { ImportChapterDialog } from './ImportChapterDialog';
+import { PublishDialog } from './PublishDialog';
+import { DEFAULT_CHOICE, type ChoiceProblem, type PublishChoice, type PublishFailure } from '../access/publish-choice';
 import type { LostRestore } from './History';
 import styles from './Editor.module.css';
 
@@ -90,20 +85,9 @@ import styles from './Editor.module.css';
 const StudentPreview = lazyRetry(() =>
   import('./StudentPreview').then((module) => ({ default: module.StudentPreview })),
 );
-// "Komu kapitolu zpřístupnit" (#248): the pickers and date fields load with the publish dialog of a draft.
-const PublishAccess = lazyRetry(() => import('../access/PublishAccess'));
-// PV-13 (#54): the version history and the conflict's differences load when the teacher asks for them, as ONE chunk
-// (History.tsx re-exports ConflictDiff): every chunk costs the chapters remoteEntry a hash entry, and it has ~160 B left.
-// Neither the editor's first load nor the entry grows.
-const History = lazyRetry(() => import('./History').then((module) => ({ default: module.History })));
-const ConflictDiff = lazyRetry(() => import('./History').then((module) => ({ default: module.ConflictDiff })));
-/** The delete dialog names at most this many linked quizzes, then "a N dalších". */
-const QUIZZES_NAMED = 10;
-
 const EMPTY: ChapterContent = { blocks: [] };
 const MODELS_ANCHOR = 'modely-podkapitol';
 
-type Intent = 'draft' | 'publish';
 type Open = null | 'publish' | 'conflict' | 'delete' | 'history' | 'import';
 
 /** What the local draft keeps of the editor (R57): the fields the teacher edits, in the form the editor holds them. */
@@ -245,7 +229,6 @@ function ChapterEditorForm(props: FormProps) {
   const [raw, setRaw] = useState<ChapterContent>(initialContent);
   const [contentChanged, setContentChanged] = useState(restored !== undefined);
   const [knownTitles, setKnownTitles] = useState<Record<string, string>>(() => subchapterTitles(initialContent));
-  const [pickedNames, setPickedNames] = useState<Record<string, string>>({});
 
   const [mode, setMode] = useState<'edit' | 'preview'>('edit');
   const [open, setOpen] = useState<Open>(null);
@@ -260,7 +243,7 @@ function ChapterEditorForm(props: FormProps) {
   const [choiceBlocked, setChoiceBlocked] = useState(true);
   const [picker, setPicker] = useState<(PickerTarget & { headingId: string | null }) | null>(null);
   const [areaRequest, setAreaRequest] = useState<{ current: AreaRef | null } | undefined>(undefined);
-  const [saving, setSaving] = useState<Intent | 'delete' | null>(null);
+  const [saving, setSaving] = useState<SaveIntent | 'delete' | null>(null);
   const [blocked, setBlocked] = useState(false);
   const [refused, setRefused] = useState<EditorFinding[]>([]);
   const [saveError, setSaveError] = useState<unknown>(null);
@@ -316,62 +299,18 @@ function ChapterEditorForm(props: FormProps) {
     if (restored) restoredRef.current?.focus();
   }, [restored]);
 
-  // The chapter's models in one request (R25): names for the rows, area CSVs for links and the check, the preview.
-  const modelIds = useMemo(
-    () => [...new Set([...(mainModelId ? [mainModelId] : []), ...Object.values(subModels)])],
-    [mainModelId, subModels],
-  );
-  const models = useListModelsByIds(
-    { ids: modelIds },
-    { query: { enabled: modelIds.length > 0, placeholderData: keepPreviousData } },
-  );
-  const loadedModels = useMemo(() => (modelIds.length > 0 ? (models.data ?? []) : []), [modelIds, models.data]);
-  // CH-009 (PV-13): the delete dialog names the quizzes that detach from the chapter (they stay), asked when it opens.
-  const linkedQuizzes = useListQuizzes(
-    { chapterId: chapter?.id ? [chapter.id] : [], page: 0, size: QUIZZES_NAMED, sortBy: 'name', sortDir: 'asc' },
-    { query: { enabled: open === 'delete' && Boolean(chapter?.id) } },
-  );
-  const catalog = useMemo(() => areaCatalog(loadedModels), [loadedModels]);
-  const areasReady = modelIds.length === 0 || (models.isSuccess && !models.isPlaceholderData);
-  const modelName = useCallback(
-    (id: string) => loadedModels.find((m) => m.id === id)?.name ?? pickedNames[id],
-    [loadedModels, pickedNames],
-  );
-  // #426: a model is "not available" only once the lookup that asked for it has answered (or failed) without it. Until
-  // then (the first load, or a new lookup after the form started again, e.g. after a Moodle import) its name is loading.
-  // Placeholder data (the previous ids' answer, kept while a new lookup runs) is not an answer for the new ids.
-  // An id the lookup never asks for (the query is off with no ids) cannot wait for it: it is not available.
-  const namesSettled = models.isError || (models.isSuccess && !models.isPlaceholderData);
-  const nameOf = useCallback(
-    (id: string) =>
-      modelName(id) ??
-      (!namesSettled && modelIds.includes(id) ? t('editor.models.loading') : t('editor.models.unknown')),
-    [modelName, namesSettled, modelIds, t],
-  );
-
-  // #426: the saved subchapter models the form no longer has (the teacher removed them) are not in the lookup above;
-  // the restore warning names them, so they get their own lookup while the history is open. At most 20 (CH-029, the
-  // batch's limit); the lookup above stays the form's models only (areas, preview, one request per chapter).
-  const savedOnlyIds = useMemo(
-    () =>
-      open === 'history' && chapter
-        ? [...new Set([chapter.mainModelId!, ...(chapter.subchapterModels ?? []).map((s) => s.modelId)])]
-            .filter((id) => !modelIds.includes(id))
-            .slice(0, 20)
-        : [],
-    [open, chapter, modelIds],
-  );
-  const savedOnly = useListModelsByIds({ ids: savedOnlyIds }, { query: { enabled: savedOnlyIds.length > 0 } });
-  const savedOnlySettled = savedOnly.isError || savedOnly.isSuccess;
-  const savedNameOf = useCallback(
-    (id: string) =>
-      modelIds.includes(id)
-        ? nameOf(id)
-        : (savedOnly.data?.find((m) => m.id === id)?.name ??
-          pickedNames[id] ??
-          (!savedOnlySettled && savedOnlyIds.includes(id) ? t('editor.models.loading') : t('editor.models.unknown'))),
-    [modelIds, nameOf, savedOnly.data, pickedNames, savedOnlySettled, savedOnlyIds, t],
-  );
+  const {
+    modelIds,
+    models,
+    error: modelsError,
+    catalog,
+    areasReady,
+    nameOf,
+    areaName,
+    rememberName,
+    savedSubchapterModels,
+    savedMainAreas,
+  } = useChapterModels({ mainModelId, subModels, chapter, historyOpen: open === 'history' });
 
   // The last document the schema accepted: the rows and the preview keep showing it while a block is being fixed.
   // (Adjusted while rendering, React's pattern for state derived from a changed value: no effect, no extra commit.)
@@ -400,9 +339,6 @@ function ChapterEditorForm(props: FormProps) {
   const findings = check.findings;
   const errors = findings.filter((f) => f.severity === 'error');
   const warnings = findings.filter((f) => f.severity === 'warning');
-  const areaName = (modelId: string, textureId: string, areaId: string) =>
-    catalog.choices.find((c) => c.modelId === modelId && c.textureId === textureId && c.areaId === areaId)?.areaName ??
-    t('editor.mainArea.unknown');
   const sentence = (f: EditorFinding) => findingText(t, f, nameOf, areaName);
 
   const rowName = (key: string) => {
@@ -634,7 +570,7 @@ function ChapterEditorForm(props: FormProps) {
     });
   }
 
-  async function requestSave(intent: Intent) {
+  async function requestSave(intent: SaveIntent) {
     setSaveError(null);
     const latest = await currentCheck();
     if (hasErrors(latest.findings) || !latest.content || !areasReady) {
@@ -664,7 +600,7 @@ function ChapterEditorForm(props: FormProps) {
     fieldsRef.current = fields;
   });
 
-  async function save(intent: Intent, content: ChapterContent, access?: PublishAccessBody) {
+  async function save(intent: SaveIntent, content: ChapterContent, access?: PublishAccessBody) {
     setOpen(null);
     setSaving(intent);
     // A new save: what is said about an earlier publish no longer holds.
@@ -889,45 +825,6 @@ function ChapterEditorForm(props: FormProps) {
       ? t('access:add.groupGone')
       : problemText(error);
 
-  /** PV-13, CH-043: the saved chapter's subchapter models by heading title and model name, for the restore warning. */
-  const savedSubchapterModels = useMemo(() => {
-    if (open !== 'history' || !chapter) return [];
-    const titles = new Map(
-      buildOutline((chapter.content ?? { blocks: [] }) as ChapterContent).subchapters.map((s) => [s.id, s.title]),
-    );
-    return (chapter.subchapterModels ?? []).map((s) => ({
-      headingBlockId: s.headingBlockId,
-      title: titles.get(s.headingBlockId) ?? '',
-      model: savedNameOf(s.modelId),
-    }));
-  }, [open, chapter, savedNameOf]);
-
-  /** CH-052: the saved chapter's main areas by row and area name, for the restore confirmation. */
-  const savedMainAreas = useMemo(() => {
-    if (open !== 'history' || !chapter) return [];
-    const titles = new Map(
-      buildOutline((chapter.content ?? { blocks: [] }) as ChapterContent).subchapters.map((s) => [s.id, s.title]),
-    );
-    const models = [...loadedModels, ...(savedOnly.data ?? [])];
-    const { index, choices } = areaCatalog(models);
-    return (chapter.mainAreas ?? []).map(({ headingBlockId, textureId, areaId }) => {
-      const own = chapter.subchapterModels?.find((s) => s.headingBlockId === headingBlockId)?.modelId;
-      const modelId = own ?? chapter.mainModelId!;
-      const known = choices.find((c) => c.modelId === modelId && c.textureId === textureId && c.areaId === areaId);
-      return {
-        headingBlockId,
-        row:
-          headingBlockId === null
-            ? t('editor.models.intro')
-            : titles.get(headingBlockId) || t('editor.models.untitled'),
-        area: known?.areaName ?? t('editor.mainArea.unknown'),
-        // Not judged while the model is not read.
-        lost: models.some((m) => m.id === modelId) && !areaExists(index, { modelId, textureId, areaId }),
-        unchecked: !models.some((m) => m.id === modelId),
-      };
-    });
-  }, [open, chapter, loadedModels, savedOnly.data, t]);
-
   /**
    * PV-12: the import was written into this chapter (a new version), however its dialog ended (DEVCR-PV-12 MINOR-1).
    * The editor reads the chapter again and starts from it (the page keys the form on the version); the local draft of
@@ -1064,7 +961,6 @@ function ChapterEditorForm(props: FormProps) {
         : undefined;
   const subchapterCount = rows.length;
   const cancel = () => guard.go(chapter?.id ? hrefs.detail(basePath, chapter.id) : hrefs.list(basePath));
-  const previewLabel = mode === 'preview' ? t('editor.actions.backToEdit') : t('editor.actions.preview');
   const togglePreview = () => {
     if (mode === 'preview') setMode('edit');
     else void currentCheck().then(() => setMode('preview'));
@@ -1240,7 +1136,7 @@ function ChapterEditorForm(props: FormProps) {
                 mainModelId={mainModelId}
                 subchapterModels={subModels}
                 mainAreas={shownAreas}
-                models={loadedModels}
+                models={models}
               />
             </LazySection>
           ) : (
@@ -1316,7 +1212,7 @@ function ChapterEditorForm(props: FormProps) {
             mainModelId={mainModelId}
             subchapterModels={subModels}
             nameOf={nameOf}
-            models={loadedModels}
+            models={models}
             orphans={findings
               .filter((f) => f.code === 'SUBCHAPTER_MODEL_ORPHANED' || f.code === 'SUBCHAPTER_MAIN_AREA_ORPHANED')
               .map(sentence)}
@@ -1328,7 +1224,7 @@ function ChapterEditorForm(props: FormProps) {
             undo={undoPlan()}
             onChooseArea={(key, row, modelId) => setAreaPick({ key, row, modelId })}
             onRemoveArea={(key) => changeArea(key, null)}
-            loadError={models.isError ? problemText(models.error) : null}
+            loadError={modelsError ? problemText(modelsError) : null}
             onPick={({ headingId, title: rowTitle, selectedId }) =>
               setPicker({ headingId, subchapterTitle: rowTitle, ...(selectedId ? { selectedId } : {}) })
             }
@@ -1339,80 +1235,27 @@ function ChapterEditorForm(props: FormProps) {
             }}
           />
         </div>
-        <SaveBar
-          label={t('editor.actions.label')}
-          status={
-            <>
-              {editing ? (
-                <StatusBadge
-                  tone={published ? 'success' : 'neutral'}
-                  label={published ? t('list.state.published') : t('list.state.draft')}
-                />
-              ) : null}
-              <span>{editing ? t('editor.status.editing') : t('editor.status.new')}</span>
-              {dirty ? <span className={styles.muted}>· {t('editor.status.dirty')}</span> : null}
-            </>
-          }
-          summary={t('editor.status.summary', { subchapters: subchapterCount, models: modelIds.length })}
-          more={[
-            {
-              id: 'cancel',
-              label: t('editor.actions.cancel'),
-              onAction: cancel,
-              control: (
-                <Button variant="quiet" onPress={cancel}>
-                  {t('editor.actions.cancel')}
-                </Button>
-              ),
-            },
-            {
-              id: 'preview',
-              label: previewLabel,
-              onAction: togglePreview,
-              control: (
-                <Button
-                  id={`${baseId}-preview-toggle`}
-                  variant="secondary"
-                  aria-pressed={mode === 'preview'}
-                  onPress={togglePreview}
-                >
-                  {previewLabel}
-                </Button>
-              ),
-            },
-          ]}
-        >
-          {published ? null : (
-            <Button
-              variant="secondary"
-              data-opens="draft"
-              isPending={saving === 'draft'}
-              pendingLabel={t('editor.actions.saving')}
-              isDisabled={saving !== null}
-              onPress={() => void requestSave('draft')}
-            >
-              {t('editor.actions.saveDraft')}
-            </Button>
-          )}
-          {published || manages ? (
-            <Button
-              data-opens="main"
-              isPending={saving === 'publish'}
-              pendingLabel={t('editor.actions.saving')}
-              isDisabled={saving !== null}
-              onPress={() => void requestSave('publish')}
-            >
-              {published ? t('editor.actions.savePublished') : t('editor.actions.publish')}
-            </Button>
-          ) : null}
-        </SaveBar>
+        <EditorActionBar
+          editing={editing}
+          published={published}
+          manages={manages}
+          dirty={dirty}
+          saving={saving}
+          subchapters={subchapterCount}
+          models={modelIds.length}
+          previewing={mode === 'preview'}
+          previewToggleId={`${baseId}-preview-toggle`}
+          onCancel={cancel}
+          onTogglePreview={togglePreview}
+          onSave={(intent) => void requestSave(intent)}
+        />
       </div>
 
       <ModelPicker
         target={picker}
         onClose={() => setPicker(null)}
         onSelect={(model) => {
-          setPickedNames((names) => ({ ...names, [model.id]: model.name }));
+          rememberName(model);
           if (picker?.headingId) changeModels(mainModelId, { ...subModels, [picker.headingId]: model.id });
           else changeModels(model.id, subModels);
           setPicker(null);
@@ -1443,193 +1286,80 @@ function ChapterEditorForm(props: FormProps) {
         />
       ) : null}
 
-      <LazyDialog
+      <PublishDialog
         isOpen={open === 'publish'}
-        onOpenChange={(isOpen) => !isOpen && setOpen(null)}
-        // A draft's dialog is a form (who reads it); a published chapter's only asks about the warnings.
-        role={published ? 'alertdialog' : 'dialog'}
-        // Warnings are heard on opening also above the form of a draft, which stays out of the description.
-        described={published || warnings.length > 0}
-        title={warnings.length > 0 ? t('editor.publishDialog.title') : t('editor.publishDialog.titlePlain')}
-        closeLabel={t('editor.publishDialog.close')}
-        actions={(close) => (
-          <>
-            <Button variant="secondary" onPress={close}>
-              {t('editor.publishDialog.back')}
-            </Button>
-            <Button
-              isDisabled={!published && choiceBlocked}
-              onPress={() => {
-                if (!check.content) return;
-                // A draft goes out with who reads it (#248); a published chapter keeps its grants.
-                const chosen = published ? null : publishAccess(choice);
-                if (chosen && !chosen.ok) setChoiceProblem(chosen.problem);
-                else void save('publish', check.content, chosen?.access);
-              }}
-            >
-              {warnings.length > 0 ? t('editor.publishDialog.confirm') : t('editor.publishDialog.confirmPlain')}
-            </Button>
-          </>
-        )}
-      >
-        {/* The count is said even where the list is too long to be read with it (#681). */}
-        {warnings.length > 0 ? <p>{t('editor.publishDialog.warnings', { count: warnings.length })}</p> : null}
-        {warnings.length > 0 ? (
-          <ul className={styles.dialogList}>
-            {warnings.map((f) => (
-              <li key={`${f.code}-${f.blockId ?? ''}-${JSON.stringify(f.params ?? {})}`}>{sentence(f)}</li>
-            ))}
-          </ul>
-        ) : null}
-        <p>{t('editor.publishDialog.published')}</p>
-        {published ? null : (
-          <LazySection fallback={<Skeleton label={t('editor.publishDialog.titlePlain')} rows={3} />}>
-            {refusal ? (
-              <p role="alert" className={styles.refusal}>
-                {refusal}
-              </p>
-            ) : null}
-            <PublishAccess
-              chapterId={chapter?.id}
-              value={choice}
-              onChange={(next) => {
-                setChoice(next);
-                setChoiceProblem(null);
-                setRefusal(null);
-              }}
-              problem={choiceProblem}
-              onBlockedChange={setChoiceBlocked}
-            />
-          </LazySection>
-        )}
-      </LazyDialog>
+        onClose={() => setOpen(null)}
+        published={published}
+        chapterId={chapter?.id}
+        content={check.content}
+        warnings={warnings}
+        sentence={sentence}
+        choice={choice}
+        choiceProblem={choiceProblem}
+        refusal={refusal}
+        choiceBlocked={choiceBlocked}
+        onChoiceChange={(next) => {
+          setChoice(next);
+          setChoiceProblem(null);
+          setRefusal(null);
+        }}
+        onChoiceProblem={setChoiceProblem}
+        onBlockedChange={setChoiceBlocked}
+        onPublish={(content, access) => void save('publish', content, access)}
+      />
 
-      <LazyDialog
+      <ConflictDialog
         isOpen={open === 'conflict'}
-        onOpenChange={(isOpen) => !isOpen && closeConflict()}
-        role="alertdialog"
-        title={unsettled?.unknown ? t('editor.publishUnknown.title') : t('editor.conflict.title')}
-        closeLabel={t('editor.conflict.close')}
-        actions={(close) => (
-          <>
-            <Button variant="secondary" onPress={close}>
-              {t('editor.conflict.back')}
-            </Button>
-            <Button
-              onPress={() => {
-                closeConflict();
-                void loadCurrent();
-              }}
-            >
-              {t('editor.conflict.reload')}
-            </Button>
-          </>
-        )}
-      >
-        {unsettled ? (
-          <p>{unsettled.unknown ? t('editor.publishUnknown.text') : t('editor.publishConflict.text')}</p>
-        ) : (
-          <>
-            <p>{moved ? t('editor.conflict.movedText') : t('editor.conflict.text')}</p>
-            {kept || dirty ? <p>{kept ? t('editor.conflict.reloadNote') : t('editor.conflict.lostNote')}</p> : null}
-          </>
-        )}
-        {chapter?.id ? (
-          <div>
-            <Button variant="secondary" aria-expanded={showDiff} onPress={() => setShowDiff((shown) => !shown)}>
-              {showDiff ? t('editor.conflict.hideDiff') : t('editor.conflict.showDiff')}
-            </Button>
-          </div>
-        ) : null}
-        {showDiff && chapter?.id ? (
-          <LazySection fallback={<Skeleton label={t('editor.conflict.diff.loading')} rows={3} variant="text" />}>
-            <ConflictDiff chapterId={chapter.id} mine={raw} />
-          </LazySection>
-        ) : null}
-      </LazyDialog>
+        onClose={closeConflict}
+        onReload={() => void loadCurrent()}
+        unsettled={unsettled}
+        moved={moved}
+        kept={kept}
+        dirty={dirty}
+        chapterId={chapter?.id}
+        mine={raw}
+        showDiff={showDiff}
+        onToggleDiff={() => setShowDiff((shown) => !shown)}
+      />
 
       {chapter?.id ? (
-        <LazyDialog
+        <HistoryDialog
           isOpen={open === 'history'}
-          onOpenChange={(isOpen) => !isOpen && setOpen(null)}
-          title={t('editor.history.title')}
-          closeLabel={t('editor.history.close')}
-        >
-          <LazySection fallback={<Skeleton label={t('editor.history.loading')} rows={4} />}>
-            <History
-              chapterId={chapter.id}
-              version={chapter.version ?? 1}
-              state={chapter.state}
-              lostRef={restoreRef}
-              chapterName={chapter.name ?? ''}
-              dirty={dirty}
-              onRestored={onVersionRestored}
-              onConflict={openConflict}
-              subchapterModels={savedSubchapterModels}
-              mainAreas={savedMainAreas}
-            />
-          </LazySection>
-        </LazyDialog>
+          onClose={() => setOpen(null)}
+          chapterId={chapter.id}
+          chapter={chapter}
+          lostRef={restoreRef}
+          dirty={dirty}
+          onRestored={onVersionRestored}
+          onConflict={openConflict}
+          subchapterModels={savedSubchapterModels}
+          mainAreas={savedMainAreas}
+        />
       ) : null}
 
       {open === 'import' && chapter?.id ? (
-        <LazySection onClose={() => setOpen(null)} fallback={null}>
-          <MoodleImportDialog
-            target={{ chapterId: chapter.id, version: chapter.version ?? 1, name: chapter.name ?? '', dirty }}
-            onClose={() => setOpen(null)}
-            onImported={onImported}
-            onOpenEditor={(id) => {
-              setOpen(null);
-              onImported(id);
-            }}
-          />
-        </LazySection>
+        <ImportChapterDialog
+          chapterId={chapter.id}
+          chapter={chapter}
+          dirty={dirty}
+          onClose={() => setOpen(null)}
+          onImported={onImported}
+        />
       ) : null}
 
-      <LazyDialog
+      <DeleteChapterDialog
         isOpen={open === 'delete'}
-        onOpenChange={(isOpen) => !isOpen && setOpen(null)}
-        role="alertdialog"
-        title={t('editor.deleteDialog.title')}
-        closeLabel={t('editor.deleteDialog.close')}
-        actions={(close) => (
-          <>
-            <Button variant="secondary" onPress={close}>
-              {t('editor.deleteDialog.cancel')}
-            </Button>
-            <Button
-              isPending={saving === 'delete'}
-              pendingLabel={t('editor.actions.saving')}
-              onPress={() => void remove()}
-            >
-              {t('editor.deleteDialog.confirm')}
-            </Button>
-          </>
-        )}
-      >
-        <p>{t('editor.deleteDialog.text', { name: chapter?.name ?? '' })}</p>
-        <p>{t('editor.deleteDialog.models')}</p>
-        <LinkedQuizzes page={linkedQuizzes.data} failed={linkedQuizzes.isError} />
-        <p>{t('editor.deleteDialog.history')}</p>
-      </LazyDialog>
+        onClose={() => setOpen(null)}
+        chapter={chapter}
+        isPending={saving === 'delete'}
+        onConfirm={() => void remove()}
+      />
 
-      <LeaveGuardDialog
+      <EditorLeaveDialog
         isOpen={guard.pending !== null}
-        title={t('editor.leave.title')}
-        text={published ? t('editor.leave.textPublished') : t('editor.leave.text')}
-        closeLabel={t('editor.leave.close')}
-        stayLabel={t('editor.leave.stay')}
-        leaveLabel={t('editor.leave.leave')}
-        saveLabel={published ? t('editor.leave.savePublished') : t('editor.leave.saveDraft')}
+        published={published}
+        sending={sending}
         onStay={guard.stay}
-        {...(sending
-          ? {
-              title: t('common:save.leave.title'),
-              text: t('common:save.leave.text'),
-              leaveLabel: t('common:save.leave.leave'),
-              saveLabel: undefined,
-            }
-          : {})}
         // An explicit "Odejít bez uložení" is a deliberate discard: the local record goes too (a closed tab keeps it).
         onLeave={() => {
           // #715: left during a save, the text is not discarded: the save may still fail.
@@ -1639,30 +1369,5 @@ function ChapterEditorForm(props: FormProps) {
         onSave={() => void guard.saveThenLeave(() => requestSave('draft'))}
       />
     </Page>
-  );
-}
-
-/**
- * CH-009 in the delete dialog (PV-13): the quizzes linked to the chapter by name ("odpojí se, zůstanou"); nothing while
- * they load or when there are none; a failed list still says what happens to them.
- */
-function LinkedQuizzes({ page, failed }: { page: QuickQuizPage | undefined; failed: boolean }) {
-  const { t } = useTranslation('chapters');
-  if (failed) return <p>{t('editor.deleteDialog.quizzesUnknown')}</p>;
-  const elements = page?.elements ?? [];
-  const total = page?.total ?? 0;
-  if (elements.length === 0) return null;
-  return (
-    <>
-      <p>{t('editor.deleteDialog.quizzes', { count: total })}</p>
-      <ul className={styles.dialogList}>
-        {elements.map((quiz) => (
-          <li key={quiz.id}>{quiz.name}</li>
-        ))}
-        {total > elements.length ? (
-          <li>{t('editor.deleteDialog.quizzesMore', { count: total - elements.length })}</li>
-        ) : null}
-      </ul>
-    </>
   );
 }

@@ -107,8 +107,8 @@ describe('the editor loads lazily', () => {
   it('PV-13 mutants: a static import of the history into the editor or of Unavailable into App.tsx is reported', () => {
     const page = path.join('editor', 'ChapterEditor.tsx');
     const reader = path.join('reader', 'ChapterReader.tsx');
-    expect(read(page)).toMatch(/lazyRetry\(\(\) => import\('\.\/History'\)/);
-    expect(read(page)).toMatch(
+    expect(read(path.join('editor', 'HistoryDialog.tsx'))).toMatch(/lazyRetry\(\(\) => import\('\.\/History'\)/);
+    expect(read(path.join('editor', 'ConflictDialog.tsx'))).toMatch(
       /lazyRetry\(\(\) =>\s*import\('\.\/History'\)\.then\(\(module\) => \(\{ default: module\.ConflictDiff \}\)\)/,
     );
     expect(read(reader)).toMatch(/import Unavailable from '\.\/Unavailable'/);
