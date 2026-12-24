@@ -12,6 +12,7 @@ import { areaLabel, audience } from './DocsOverviewPage';
 import { DOCS_BASE, guideProblems, isDocsImage, isRoleDocsImage, mayRead, neighbours, type DocsGuide } from './guide';
 import { useAuth } from '@mish/auth';
 import { useDocsJson } from './useDocsJson';
+import { useFontsReady } from './useFontsReady';
 import { useGuideImages, useRoleGuide } from './useRoleGuides';
 import { useVisibleEntries } from './useVisibleEntries';
 import styles from './Docs.module.css';
@@ -38,9 +39,14 @@ export function DocsGuidePage({ guideId }: { guideId: string }) {
   const images = useGuideImages(roleGuide.status === 'ready' ? roleGuide.data : null);
   const guide = isPublic ? publicGuide : roleGuide;
 
+  // The text of the guide, once there is one: it is drawn when the fonts for it have arrived.
+  const fontsReady = useFontsReady(
+    guide.status === 'ready' ? `${guide.data.title} ${JSON.stringify(guide.data.blocks)}` : undefined,
+  );
   const loading =
     (!isPublic && entries.status === 'loading') ||
     (!unsafeId && guide.status === 'loading') ||
+    (!unsafeId && guide.status === 'ready' && !fontsReady) ||
     (!isPublic && roleGuide.status === 'ready' && images.status === 'loading');
   const visible = entries.status === 'ready' ? entries.data.visible : entries.publicEntries;
   const allowed = visible.some((entry) => entry.id === guideId);
@@ -55,15 +61,21 @@ export function DocsGuidePage({ guideId }: { guideId: string }) {
       !mayRead(guide.data.roles, user?.roles ?? []));
   // After a pressed retry the keyboard goes to the page, or back to the button when it failed again (#441).
   // A retry may also end on the 404 page, which has no button: the keyboard goes to that page.
-  const retryFocus = useRetryFocus(!loading, failed || (!loading && notFound), () => document.getElementById(MAIN_CONTENT_ID), {
-    fallbackToTarget: true,
-  });
+  const retryFocus = useRetryFocus(
+    !loading,
+    failed || (!loading && notFound),
+    () => document.getElementById(MAIN_CONTENT_ID),
+    {
+      fallbackToTarget: true,
+    },
+  );
 
   if (loading)
     return (
       <ShellPage title={t('title')}>
         {/* A guide is longer than the viewport: the box is reserved so the footer does not jump when it arrives (CLS). */}
-        <div className={styles.pending}>
+        {/* Keyed apart from the guide: a box of its own, not one that moves when the title takes two lines. */}
+        <div key="pending" className={styles.pending}>
           <LoadingStatus text={t('loading')} />
         </div>
       </ShellPage>
@@ -80,7 +92,9 @@ export function DocsGuidePage({ guideId }: { guideId: string }) {
               type="button"
               className={`${actions.button} ${actions.secondary}`}
               id={retryFocus.retryId}
-              onClick={(event) => retryFocus.arm(event.currentTarget, listFailed ? entries.retry(guideId) : guide.retry())}
+              onClick={(event) =>
+                retryFocus.arm(event.currentTarget, listFailed ? entries.retry(guideId) : guide.retry())
+              }
             >
               {t('error.retry', { ns: 'shell' })}
             </button>
@@ -93,54 +107,56 @@ export function DocsGuidePage({ guideId }: { guideId: string }) {
   const links = entries.status === 'ready' ? neighbours(visible, guideId) : undefined;
   return (
     <ShellPage title={guide.data.title}>
-      <nav aria-label={t('breadcrumb')} className={styles.crumbs}>
-        <Link to={paths.docs}>{t('title')}</Link>
-      </nav>
-      <p className={styles.meta}>
-        <span>{areaLabel(t, guide.data.area)}</span>
-        <span className={styles.role}>{audience(guide.data.roles, t)}</span>
-      </p>
-      {isPublic ? (
-        <ContentView content={{ blocks: guide.data.blocks }} isImageAllowed={isDocsImage} className={styles.guide} />
-      ) : images.status === 'ready' ? (
-        <ContentView
-          content={{ blocks: images.data.blocks }}
-          isImageAllowed={(url) => images.data.allowed.has(url)}
-          // Only an image that did not load is left as one "by id" (useGuideImages).
-          renderImage={({ alt }) => <span>{t('imageFailed', { alt })}</span>}
-          className={styles.guide}
-        />
-      ) : null}
-      {links && links.related.length > 0 ? (
-        <section aria-labelledby="docs-related" className={styles.related}>
-          <h2 id="docs-related">{t('related')}</h2>
-          <ul>
-            {links.related.map((entry) => (
-              <li key={entry.id}>
-                <Link to={docsHref(entry.id)}>{entry.title}</Link>
-              </li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
-      {links ? (
-        <nav className={styles.nextPrev} aria-label={t('nav.label')}>
-          {links.previous ? (
-            <Link className={styles.prev} to={docsHref(links.previous.id)}>
-              <small>{t('nav.previous')}</small>
-              <b>{links.previous.title}</b>
-            </Link>
-          ) : (
-            <span />
-          )}
-          {links.next ? (
-            <Link className={styles.next} to={docsHref(links.next.id)}>
-              <small>{t('nav.next')}</small>
-              <b>{links.next.title}</b>
-            </Link>
-          ) : null}
+      <div key="guide" className={styles.reading}>
+        <nav aria-label={t('breadcrumb')} className={styles.crumbs}>
+          <Link to={paths.docs}>{t('title')}</Link>
         </nav>
-      ) : null}
+        <p className={styles.meta}>
+          <span>{areaLabel(t, guide.data.area)}</span>
+          <span className={styles.role}>{audience(guide.data.roles, t)}</span>
+        </p>
+        {isPublic ? (
+          <ContentView content={{ blocks: guide.data.blocks }} isImageAllowed={isDocsImage} className={styles.guide} />
+        ) : images.status === 'ready' ? (
+          <ContentView
+            content={{ blocks: images.data.blocks }}
+            isImageAllowed={(url) => images.data.allowed.has(url)}
+            // Only an image that did not load is left as one "by id" (useGuideImages).
+            renderImage={({ alt }) => <span>{t('imageFailed', { alt })}</span>}
+            className={styles.guide}
+          />
+        ) : null}
+        {links && links.related.length > 0 ? (
+          <section aria-labelledby="docs-related" className={styles.related}>
+            <h2 id="docs-related">{t('related')}</h2>
+            <ul>
+              {links.related.map((entry) => (
+                <li key={entry.id}>
+                  <Link to={docsHref(entry.id)}>{entry.title}</Link>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : null}
+        {links ? (
+          <nav className={styles.nextPrev} aria-label={t('nav.label')}>
+            {links.previous ? (
+              <Link className={styles.prev} to={docsHref(links.previous.id)}>
+                <small>{t('nav.previous')}</small>
+                <b>{links.previous.title}</b>
+              </Link>
+            ) : (
+              <span />
+            )}
+            {links.next ? (
+              <Link className={styles.next} to={docsHref(links.next.id)}>
+                <small>{t('nav.next')}</small>
+                <b>{links.next.title}</b>
+              </Link>
+            ) : null}
+          </nav>
+        ) : null}
+      </div>
     </ShellPage>
   );
 }

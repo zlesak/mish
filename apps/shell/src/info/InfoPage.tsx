@@ -1,5 +1,5 @@
 import { useTranslation } from '@mish/i18n';
-import actions from '../layout/actions.module.css';
+import { WithContents } from '../layout/Contents';
 import { ShellPage } from '../layout/ShellPage';
 import type { InfoSection } from '../paths';
 import styles from './InfoPage.module.css';
@@ -26,22 +26,21 @@ export function InfoPage() {
   ];
   return (
     <ShellPage title={t('info.title')}>
-      <nav aria-label={t('info.contents')}>
-        <ul className={styles.chips}>
-          {sections.map((section) => (
-            <li key={section.id}>
-              <a href={`#${section.id}`}>{section.title}</a>
-            </li>
-          ))}
-        </ul>
-      </nav>
-      {sections.map((section) => (
-        <section key={section.id} id={section.id} className={styles.section} aria-labelledby={`${section.id}-title`}>
-          <h2 id={`${section.id}-title`}>{section.title}</h2>
-          <p className={actions.hint}>{t('info.placeholder')}</p>
-          <p>{section.text}</p>
-        </section>
-      ))}
+      <WithContents label={t('info.contents')} items={sections}>
+        {sections.map((section) => (
+          <section
+            key={section.id}
+            id={section.id}
+            tabIndex={-1}
+            className={styles.section}
+            aria-labelledby={`${section.id}-title`}
+          >
+            <h2 id={`${section.id}-title`}>{section.title}</h2>
+            <p className={styles.placeholder}>{t('info.placeholder')}</p>
+            <p>{section.text}</p>
+          </section>
+        ))}
+      </WithContents>
     </ShellPage>
   );
 }

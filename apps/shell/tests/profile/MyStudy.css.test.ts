@@ -18,3 +18,44 @@ describe('"Moje studium" in the profile on a phone', () => {
     expect(css).toMatch(/\.counts div \{[^}]*min-inline-size: min\(100%, 10rem\)/);
   });
 });
+
+describe('the results of "Moje studium" on a narrow window (#666)', () => {
+  const css = fs.readFileSync(path.join(__dirname, '../../src/profile/MyStudy.module.css'), 'utf8');
+
+  it('the table becomes a list of pairs; its headings stay for a screen reader', () => {
+    expect(css).toMatch(/\.results \{[^}]*container-type: inline-size/);
+    expect(css).toMatch(/@container \(width < 30rem\) \{/);
+    expect(css).toMatch(/\.pairs thead \{[^}]*clip-path: inset\(50%\)/);
+    expect(css).toMatch(/\.cellLabel \{[^}]*display: none/);
+  });
+
+  it('a number wraps with its label too: the rule of the wide table must not win', () => {
+    // as specific as `.table .number` or more, and later
+    expect(css).toMatch(/\.pairs tbody \.number \{[^}]*white-space: normal/);
+  });
+});
+
+// jsdom has no layout and applies no stylesheet: the rule that keeps the page still is checked in the stylesheet.
+describe('the profile while its panels load (#666)', () => {
+  const css = fs.readFileSync(path.join(__dirname, '../../src/profile/ProfilePage.module.css'), 'utf8');
+
+  it('draws nothing under a waiting panel, so nothing seen moves when the answer comes; not for ever', () => {
+    expect(css).toMatch(
+      /\.anchor:has\(\[data-profile-waiting\]\) ~ \* \{[^}]*visibility: hidden;[^}]*animation: reveal 0s 3s forwards/,
+    );
+    expect(css).toMatch(/@keyframes reveal \{\s*to \{[^}]*visibility: visible/);
+  });
+
+  it('does not draw the footer either while a panel waits: an address of a section may scroll to it', () => {
+    expect(css).toMatch(/:global\(main:has\(\[data-profile-waiting\]\) ~ footer\) \{\s*visibility: hidden/);
+  });
+
+  it('prints everything, also while a panel waits', () => {
+    expect(css).toMatch(/@media screen \{\s*\.anchor:has\(/);
+    expect(css.match(/visibility: hidden/g)).toHaveLength(2);
+  });
+
+  it('keeps the footer under the window, so it does not come up where a panel ends short', () => {
+    expect(css).toMatch(/\.learner \{[^}]*min-block-size: 100vh/);
+  });
+});

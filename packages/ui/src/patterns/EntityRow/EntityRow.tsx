@@ -28,8 +28,10 @@ export interface EntityMeta {
 }
 
 export interface EntityRowProps {
-  /** The name of the item, usually a link to it: the content of the row's `h2`. */
+  /** The name of the item, usually a link to it: the content of the row's heading. */
   title: ReactNode;
+  /** 3 in a list that stands under an `h2` of its own (#666); otherwise the row's heading is an `h2`. */
+  titleLevel?: 2 | 3;
   /** `StatusBadge`s (with a `key`) at the end of the title's line; a `null` is left out. */
   badges?: readonly (ReactElement | null)[];
   /** Plain text under the title. */
@@ -50,6 +52,7 @@ export interface EntityRowProps {
 /** One item of a listing (models, chapters, quizzes, courses; #659). */
 export function EntityRow({
   title,
+  titleLevel = 2,
   badges,
   description,
   clampDescription = false,
@@ -57,6 +60,7 @@ export function EntityRow({
   picture,
   action,
 }: EntityRowProps) {
+  const Heading = titleLevel === 3 ? 'h3' : 'h2';
   const shown = badges?.filter((badge) => badge !== null);
   const details = meta.filter((item) => item !== null);
   return (
@@ -64,7 +68,7 @@ export function EntityRow({
       {picture ? <div className={styles.picture}>{picture}</div> : null}
       <div className={styles.main}>
         <div className={styles.titleRow}>
-          <h2 className={styles.title}>{title}</h2>
+          <Heading className={styles.title}>{title}</Heading>
           {shown?.length ? <div className={styles.badges}>{shown}</div> : null}
         </div>
         {description ? (

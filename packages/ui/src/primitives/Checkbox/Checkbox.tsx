@@ -1,4 +1,4 @@
-import { useId, type InputHTMLAttributes } from 'react';
+import { useId, type InputHTMLAttributes, type ReactNode } from 'react';
 import { cx } from '../../internal/cx';
 import styles from './Checkbox.module.css';
 
@@ -10,13 +10,15 @@ export interface CheckboxProps extends Omit<
   label: string;
   /** Hint under the label, linked by aria-describedby. */
   description?: string;
+  /** What is said about the box (a confirmation), between the label and the hint; not part of the description. */
+  note?: ReactNode;
   /** Called with the new state. */
   onChange?: (checked: boolean) => void;
   className?: string;
 }
 
 /** Native checkbox with its label as a 44 px target. Uncontrolled (`defaultChecked`) or controlled (`checked`). */
-export function Checkbox({ label, description, onChange, className, id, ...input }: CheckboxProps) {
+export function Checkbox({ label, description, note, onChange, className, id, ...input }: CheckboxProps) {
   const fallbackId = useId();
   const inputId = id ?? fallbackId;
   const hintId = `${inputId}-hint`;
@@ -33,6 +35,7 @@ export function Checkbox({ label, description, onChange, className, id, ...input
       <label htmlFor={inputId} className={styles.label}>
         {label}
       </label>
+      {note ? <div className={styles.note}>{note}</div> : null}
       {description ? (
         <p id={hintId} className={styles.description}>
           {description}
