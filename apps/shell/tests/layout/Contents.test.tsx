@@ -116,6 +116,7 @@ describe('contents at the side', () => {
 
 describe('a page loaded at the address of a section (#666)', () => {
   let resized: () => void = () => undefined;
+  let watched: Element[] = [];
   let into: ReturnType<typeof vi.fn<(this: Element) => void>>;
   const jumped = () => into.mock.contexts.map((element) => (element as Element).id);
 
@@ -126,13 +127,16 @@ describe('a page loaded at the address of a section (#666)', () => {
         constructor(run: () => void) {
           resized = run;
         }
-        observe() {}
+        observe(element: Element) {
+          watched.push(element);
+        }
         disconnect() {
           resized = () => undefined;
         }
       },
     );
     into = vi.fn();
+    watched = [];
     Element.prototype.scrollIntoView = into;
   });
   afterEach(() => {
@@ -150,6 +154,24 @@ describe('a page loaded at the address of a section (#666)', () => {
     expect(document.activeElement?.id).toBe('two');
     await grow();
     expect(jumped()).toEqual(['two', 'two']);
+  });
+
+  // A page that is never shorter than the window keeps its height while a section in it changes.
+  it('watches the sections too, not only the height of the page', async () => {
+    show('/info#two');
+    await paint();
+    expect(watched).toContain(document.body);
+    expect(watched.map((element) => element.id)).toEqual(expect.arrayContaining(['one', 'two', 'three']));
+  });
+
+  it('gives the focus once the section can take it: it may not be drawn yet', async () => {
+    const focus = vi.spyOn(HTMLElement.prototype, 'focus').mockImplementationOnce(() => undefined);
+    show('/info#two');
+    await paint();
+    expect(document.activeElement).toBe(document.body);
+    await grow();
+    expect(document.activeElement?.id).toBe('two');
+    focus.mockRestore();
   });
 
   it.each(['wheel', 'touchstart', 'pointerdown', 'keydown'])('leaves the page alone after a %s', async (type) => {

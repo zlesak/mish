@@ -99,6 +99,7 @@ function useArrival(ids: readonly string[], choose: (id: string) => void) {
   const { hash } = useLocation();
   const [arrivedAt] = useState(() => hash.slice(1));
   const known = ids.includes(arrivedAt);
+  const watched = ids.join(' ');
 
   useEffect(() => {
     if (!known) return;
@@ -116,6 +117,9 @@ function useArrival(ids: readonly string[], choose: (id: string) => void) {
     const align = () => {
       document.getElementById(arrivedAt)?.scrollIntoView?.({ block: 'start', behavior: 'instant' });
       left = { top: window.scrollY, height: document.documentElement.scrollHeight };
+      // With every alignment until it has taken: a section not drawn yet cannot take the focus.
+      const target = document.getElementById(arrivedAt);
+      if (document.activeElement === document.body) target?.focus({ preventScroll: true });
       choose(arrivedAt);
     };
     const scrolled = () => {
@@ -124,20 +128,23 @@ function useArrival(ids: readonly string[], choose: (id: string) => void) {
     };
     // A frame later: after the focus and the scroll of a navigation inside the application.
     const frame = requestAnimationFrame(() => {
-      const target = document.getElementById(arrivedAt);
-      if (!target) return;
+      if (!document.getElementById(arrivedAt)) return;
       align();
-      if (document.activeElement === document.body) target.focus({ preventScroll: true });
       if (typeof ResizeObserver !== 'undefined') {
         sizes = new ResizeObserver(align);
         sizes.observe(document.body);
+        // And every section: a page no shorter than the window keeps its height while one of them changes.
+        for (const id of watched.split(' ')) {
+          const section = document.getElementById(id);
+          if (section) sizes.observe(section);
+        }
       }
       timer = setTimeout(stop, FOLLOW_MS);
     });
     TAKEN_OVER.forEach((type) => window.addEventListener(type, stop, { passive: true, signal: listening.signal }));
     window.addEventListener('scroll', scrolled, { passive: true, signal: listening.signal });
     return stop;
-  }, [arrivedAt, known, choose]);
+  }, [arrivedAt, known, watched, choose]);
 }
 
 /**

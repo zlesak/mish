@@ -54,10 +54,10 @@ export function ProfilePage() {
     <>
       {/* The anchor stands outside the lazy part, so it is there while the code of the section is on its way. */}
       {learner ? (
-        <div id="study" tabIndex={-1}>
+        <div id="study" className={styles.anchor} tabIndex={-1}>
           <Suspense
             fallback={
-              <div className={styles.pending}>
+              <div data-pending>
                 <Skeleton label={t('profile.study.loading')} rows={3} />
               </div>
             }
@@ -68,10 +68,10 @@ export function ProfilePage() {
       ) : null}
 
       {learner ? (
-        <div id="learning-data" tabIndex={-1}>
+        <div id="learning-data" className={styles.anchor} tabIndex={-1}>
           <Suspense
             fallback={
-              <div className={styles.pendingLong}>
+              <div data-pending>
                 <Skeleton label={t('profile.data.loading')} rows={3} />
               </div>
             }
@@ -117,17 +117,19 @@ export function ProfilePage() {
         <dd>{user?.name}</dd>
       </dl>
       {learner ? (
-        <WithContents
-          label={t('info.contents')}
-          narrow="hidden"
-          items={[
-            { id: 'study', title: t('profile.study.title') },
-            { id: 'learning-data', title: t('profile.data.title') },
-            { id: 'settings', title: t('profile.settings') },
-          ]}
-        >
-          {sections}
-        </WithContents>
+        <div className={styles.learner}>
+          <WithContents
+            label={t('info.contents')}
+            narrow="hidden"
+            items={[
+              { id: 'study', title: t('profile.study.title') },
+              { id: 'learning-data', title: t('profile.data.title') },
+              { id: 'settings', title: t('profile.settings') },
+            ]}
+          >
+            {sections}
+          </WithContents>
+        </div>
       ) : (
         <div className={styles.stack}>{sections}</div>
       )}

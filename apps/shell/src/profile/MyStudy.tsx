@@ -63,7 +63,7 @@ export default function MyStudy() {
     );
   else if (q.data === undefined)
     body = (
-      <div className={styles.pending}>
+      <div data-pending>
         <Skeleton label={t('profile.study.loading')} rows={3} />
       </div>
     );

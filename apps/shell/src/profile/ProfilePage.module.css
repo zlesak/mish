@@ -97,15 +97,30 @@
   grid-template-columns: minmax(0, 1fr);
 }
 
-/* A panel is longer than the window once it has arrived: its room is reserved, so what is under it (the next panel, the
-   address of a section) does not move on the screen (CLS). */
-.pending {
-  min-block-size: 80vh;
+/* What is under a panel that waits for its answer (an error is one) is drawn with it, so nothing seen moves (CLS),
+   whatever height the panel takes. It keeps its place, so an address of a section still arrives. An answer that does not
+   come holds it back for 3 s only. The panels mark themselves with data-pending. */
+.anchor:has([data-pending]) ~ * {
+  visibility: hidden;
+  animation: reveal 0s 3s forwards;
 }
 
-/* The records and the objection are longer still, for every student. */
-.pendingLong {
-  min-block-size: 150vh;
+/* The footer too: the address of a section near the end scrolls the window down to it. */
+/* stylelint-disable-next-line selector-pseudo-class-no-unknown -- CSS Modules :global, the footer is the page's */
+:global(main:has([data-pending]) ~ footer) {
+  visibility: hidden;
+  animation: reveal 0s 3s forwards;
+}
+
+@keyframes reveal {
+  to {
+    visibility: visible;
+  }
+}
+
+/* The footer stays under the window: it would come up into it where the panels end short. */
+.learner {
+  min-block-size: 100vh;
 }
 
 @media print {

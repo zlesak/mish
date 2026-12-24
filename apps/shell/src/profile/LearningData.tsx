@@ -60,7 +60,7 @@ export default function LearningData() {
     );
   else if (q.data === undefined)
     body = (
-      <div className={styles.pendingLong}>
+      <div data-pending>
         <Skeleton label={t('profile.data.loading')} rows={3} />
       </div>
     );

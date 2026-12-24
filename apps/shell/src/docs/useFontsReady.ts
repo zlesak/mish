@@ -8,7 +8,7 @@ const FACES = [
   'italic 400 1em "Source Serif 4"',
 ];
 /** A font that is later than this does not hold the guide back. */
-export const FONTS_LIMIT_MS = 3000;
+export const FONTS_LIMIT_MS = 1000;
 
 /**
  * Whether the fonts for `text` have arrived (`undefined`: the text is not there yet). A guide is long text in a narrow

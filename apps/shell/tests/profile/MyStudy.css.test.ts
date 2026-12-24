@@ -35,10 +35,22 @@ describe('the results of "Moje studium" on a narrow window (#666)', () => {
   });
 });
 
-describe('the panels of the profile while they load (#666)', () => {
-  it.each(['MyStudy', 'ProfilePage'])('%s reserves the room, so nothing under it moves on the screen', (name) => {
-    const css = fs.readFileSync(path.join(__dirname, `../../src/profile/${name}.module.css`), 'utf8');
-    expect(css).toMatch(/\.pending \{[^}]*min-block-size: 80vh/);
-    expect(css).toMatch(/\.pendingLong \{[^}]*min-block-size: 150vh/);
+// jsdom has no layout and applies no stylesheet: the rule that keeps the page still is checked in the stylesheet.
+describe('the profile while its panels load (#666)', () => {
+  const css = fs.readFileSync(path.join(__dirname, '../../src/profile/ProfilePage.module.css'), 'utf8');
+
+  it('draws nothing under a waiting panel, so nothing seen moves when the answer comes; not for ever', () => {
+    expect(css).toMatch(
+      /\.anchor:has\(\[data-pending\]\) ~ \* \{[^}]*visibility: hidden;[^}]*animation: reveal 0s 3s forwards/,
+    );
+    expect(css).toMatch(/@keyframes reveal \{\s*to \{[^}]*visibility: visible/);
+  });
+
+  it('does not draw the footer either while a panel waits: an address of a section may scroll to it', () => {
+    expect(css).toMatch(/:global\(main:has\(\[data-pending\]\) ~ footer\) \{\s*visibility: hidden/);
+  });
+
+  it('keeps the footer under the window, so it does not come up where a panel ends short', () => {
+    expect(css).toMatch(/\.learner \{[^}]*min-block-size: 100vh/);
   });
 });
