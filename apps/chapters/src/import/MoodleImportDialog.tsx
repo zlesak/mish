@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useId, useRef, useState } from 'react';
+import { useNavigate } from 'react-router';
 import { useIdempotencyKey } from '@mish/api-client/idempotency';
 import { followOperation, isApiError } from '@mish/api-client';
 import { getChapterSummary } from '@mish/api-client/chapters';
@@ -8,6 +9,7 @@ import { Button } from '@mish/ui/button';
 import { Dialog } from '@mish/ui/dialog';
 import { DropZone } from '@mish/ui/drop-zone';
 import { Notification } from '@mish/ui/notification';
+import { LeaveGuardDialog, useLeaveGuard } from '@mish/ui/leave-guard';
 import { Progress } from '@mish/ui/progress';
 import { StatusBadge } from '@mish/ui/status-badge';
 import { showToast } from '@mish/ui/toast';
@@ -106,6 +108,10 @@ export default function MoodleImportDialog({ onClose, onOpenEditor, onImported, 
       (input?.previousElementSibling as HTMLElement | null | undefined)?.focus();
     }
   }, [phase.kind]);
+
+  // #715: a running import is left only on purpose: a reload would cut its upload, and nothing would say it goes on.
+  const navigate = useNavigate();
+  const guard = useLeaveGuard(false, navigate, phase.kind === 'uploading' || phase.kind === 'processing');
 
   const live = useOperation(operationStart, (finished) => {
     if (finished.state === 'succeeded' && finished.result && typeof finished.result === 'object') {
@@ -290,6 +296,16 @@ export default function MoodleImportDialog({ onClose, onOpenEditor, onImported, 
 
   return (
     <>
+      <LeaveGuardDialog
+        isOpen={guard.pending !== null}
+        title={t('import.leave.title')}
+        text={t('import.leave.text')}
+        closeLabel={t('import.leave.close')}
+        stayLabel={t('import.leave.stay')}
+        leaveLabel={t('import.leave.leave')}
+        onStay={guard.stay}
+        onLeave={guard.leave}
+      />
       <Dialog
         isOpen
         onOpenChange={(open) => (open ? undefined : close())}

@@ -528,3 +528,100 @@ describe('useLocalDraft: an offer of a record that was moved away (#590)', () =>
     expect(screen.queryByRole('button', { name: 'Obnovit' })).toBeNull();
   });
 });
+
+describe('useLocalDraft: written before it is too late (#715)', () => {
+  it('a reload writes what is waiting when the browser starts to ask', async () => {
+    const store = createMemoryStore();
+    const { rerender } = render(<Harness store={store} current={START} dirty={false} />);
+    await act(async () => {});
+    rerender(<Harness store={store} current={{ text: 'a' }} dirty />);
+    await act(async () => void window.dispatchEvent(new Event('beforeunload', { cancelable: true })));
+    expect([...store.data.values()].map((r) => r.body)).toEqual([{ text: 'a' }]);
+  });
+
+  it('writeNow() writes the given text at once, only while something is unsaved', async () => {
+    const store = createMemoryStore();
+    const { rerender } = render(<Harness store={store} current={START} dirty={false} />);
+    await act(async () => {});
+    await act(async () => api.writeNow({ text: 'x' }));
+    expect(store.data.size).toBe(0);
+    rerender(<Harness store={store} current={{ text: 'a' }} dirty />);
+    await act(async () => api.writeNow({ text: 'ab' }));
+    expect([...store.data.values()].map((r) => r.body)).toEqual([{ text: 'ab' }]);
+  });
+});
+
+describe('useLocalDraft: a hidden tab (#715)', () => {
+  it('writes what is waiting', async () => {
+    const store = createMemoryStore();
+    const { rerender } = render(<Harness store={store} current={START} dirty={false} />);
+    await act(async () => {});
+    rerender(<Harness store={store} current={{ text: 'a' }} dirty />);
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    await act(async () => void document.dispatchEvent(new Event('visibilitychange')));
+    visibility.mockRestore();
+    expect([...store.data.values()].map((r) => r.body)).toEqual([{ text: 'a' }]);
+  });
+});
+
+describe('useLocalDraft: an edit counts as written only when the write ended well (#715)', () => {
+  const stored = (store: ReturnType<typeof createMemoryStore>) => [...store.data.values()].map((r) => r.body);
+  const fire = (type: string) => act(async () => void window.dispatchEvent(new Event(type, { cancelable: true })));
+  async function editing(store = createMemoryStore()) {
+    const view = render(<Harness store={store} current={START} dirty={false} />);
+    await act(async () => {});
+    view.rerender(<Harness store={store} current={{ text: 'a' }} dirty />);
+    return { store, ...view };
+  }
+
+  it('the browser’s question answered with "stay", more typing, then the page left', async () => {
+    const { store, rerender } = await editing();
+    await fire('beforeunload');
+    rerender(<Harness store={store} current={{ text: 'ab' }} dirty />);
+    await fire('pagehide');
+    expect(stored(store)).toEqual([{ text: 'ab' }]);
+  });
+
+  it('asked to leave while the check for an offer still runs: written later', async () => {
+    const store = createMemoryStore();
+    const { rerender } = render(<Harness store={store} current={START} dirty={false} />);
+    rerender(<Harness store={store} current={{ text: 'a' }} dirty />);
+    // Before anything was awaited: the write is refused here.
+    void window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
+    expect(store.data.size).toBe(0);
+    await act(async () => {});
+    await fire('pagehide');
+    expect(stored(store)).toEqual([{ text: 'a' }]);
+  });
+
+  it('the due time passes while the check for an offer still runs: written without another key stroke', async () => {
+    const memory = createMemoryStore();
+    let read!: () => void;
+    const gate = new Promise<void>((resolve) => (read = resolve));
+    const store = { ...memory, get: (key: string) => gate.then(() => memory.get(key)) };
+    const { rerender } = render(<Harness store={store} current={START} dirty={false} />);
+    rerender(<Harness store={store} current={{ text: 'a' }} dirty />);
+    await act(() => vi.advanceTimersByTimeAsync(6000));
+    await act(async () => read());
+    await act(() => vi.advanceTimersByTimeAsync(5000));
+    expect(stored(memory)).toEqual([{ text: 'a' }]);
+  });
+
+  it.each(['pagehide', 'unmount'])('a write that failed is made again on %s', async (leave) => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const memory = createMemoryStore();
+    let broken = true;
+    const store: typeof memory = {
+      ...memory,
+      put: (key, record) => (broken ? Promise.reject(new Error('quota')) : memory.put(key, record)),
+    };
+    const { unmount } = await editing(store);
+    await act(() => vi.advanceTimersByTimeAsync(5000));
+    expect(memory.data.size).toBe(0);
+    broken = false;
+    if (leave === 'unmount') await act(async () => unmount());
+    else await fire('pagehide');
+    expect(stored(memory)).toEqual([{ text: 'a' }]);
+    vi.restoreAllMocks();
+  });
+});
