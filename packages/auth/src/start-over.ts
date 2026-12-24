@@ -16,6 +16,8 @@ function closeStorage(): void {
 /** Nothing of the person stays to be seen. */
 function hidePage(): void {
   document.body.style.display = 'none';
+  // An open modal dialog, hidden with the body, would still keep the button of `offer` out of reach.
+  for (const dialog of document.querySelectorAll('dialog[open]')) (dialog as HTMLDialogElement).close();
   // The title can name a person or their work, and a late answer may set it again at any time.
   const unname = () => {
     if (document.title !== 'MISH') document.title = 'MISH';

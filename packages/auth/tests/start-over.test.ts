@@ -71,6 +71,18 @@ describe('another person takes the page over', () => {
     expect(replace.mock.calls).toEqual([['/dashboard'], ['/dashboard']]);
   });
 
+  // A native modal dialog makes everything outside it inert, also while its hidden body shows nothing of it.
+  it('an open dialog is closed, so that it does not block the button', () => {
+    const dialog = document.body.appendChild(document.createElement('dialog'));
+    dialog.setAttribute('open', '');
+    // jsdom does not implement it.
+    dialog.close = vi.fn();
+    const { end } = setup();
+    end(true);
+    expect(dialog.close).toHaveBeenCalledOnce();
+    dialog.remove();
+  });
+
   it('the tab title no longer names what was on the page, however late an answer sets it again', async () => {
     vi.useFakeTimers();
     document.title = 'MISH – Dobrý den, Alice';
