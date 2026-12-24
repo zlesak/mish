@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import type { AreaAnchor } from './areaAnchors';
 import { focusDistance, type AreaFocus, type FocusView } from './areaFocus';
-import type { AreaIdLayer, AreaIdPass } from './AreaIdPass';
-import type { CalloutFrame, CalloutTracker } from './CalloutTracker';
+import { CalloutController } from './CalloutController';
+import type { CalloutFrame } from './CalloutTracker';
 import type { CameraActions } from './CameraActions';
 import { CameraRig, type ViewPose } from './CameraRig';
 import { DisposalManager } from './DisposalManager';
@@ -67,34 +67,8 @@ export class ThreeJSScene {
   private textureManager = new TextureManager();
   private eventManager: EventManager | null = null;
   private disposalManager = new DisposalManager();
-  /** Area callouts (#286): the tracker exists while a host asked for them, for the anchors of one model. */
-  private callouts: {
-    tracker: CalloutTracker;
-    modelId: string;
-    anchors: readonly AreaAnchor[];
-    applied: readonly AreaAnchor[] | null;
-    /** The area-ID pass (#453), made on first use; `null` also when there is nothing to draw it with. */
-    pass: AreaIdPass | null;
-  } | null = null;
-  private calloutSelected: string | null = null;
-  /**
-   * The callouts' code (#453: the tracker and the area-ID pass, ./calloutRuntime.ts), loaded only once callouts are
-   * asked for: a scene without them (quizzes, the plain viewer) does not download it. The load starts with the anchors'
-   * computation, so it is there by the time they are.
-   */
-  private calloutCode: Promise<typeof import('./calloutRuntime') | null> | null = null;
-  /** Counts {@link setCallouts} / {@link clearCallouts}: a tracking whose code arrives after a newer call is dropped. */
-  private calloutTicket = 0;
-
-  private loadCalloutCode(): Promise<typeof import('./calloutRuntime') | null> {
-    this.calloutCode ??= import('./calloutRuntime').catch((error: unknown) => {
-      // (offline, a new release replaced the chunk) No callouts this time; the next request tries again.
-      console.warn('Area callouts: their code could not be loaded:', error);
-      this.calloutCode = null;
-      return null;
-    });
-    return this.calloutCode;
-  }
+  /** The area callouts (./CalloutController.ts). */
+  private readonly callouts: CalloutController;
 
   /** #455: how an areas texture is shown; `over-main` blends it over the main texture in the shader. */
   private partsMode: PartsTextureMode = 'as-is';
@@ -127,6 +101,16 @@ export class ThreeJSScene {
       model: () => this.modelManager.getCurrentModel()?.modelLoader ?? null,
       render: () => this.render(),
       start: () => this.startAnimation(),
+    });
+    this.callouts = new CalloutController({
+      camera: () => this.rig.camera,
+      renderer: () => this.renderer,
+      model: () => this.modelManager.getCurrentModel(),
+      findModel: (modelId) => this.modelManager.findModel(modelId),
+      textures: () => this.textureManager,
+      withSignal: (signal, operation) => this.withSignal(signal, operation),
+      start: () => this.startAnimation(),
+      load: () => import('./calloutRuntime'),
     });
   }
 
@@ -237,121 +221,35 @@ export class ThreeJSScene {
     this.rig.step();
     this.stage?.beforeRender();
     this.rig.follow();
-    this.updateCallouts();
+    this.callouts.update();
     this.render();
     this.stage?.frame();
     this.animationId = requestAnimationFrame(this.animate);
   };
 
-  /** The callouts follow the camera (#286); they are shown only while their model is the one on screen. */
-  private updateCallouts(): void {
-    const callouts = this.callouts;
-    if (!callouts) return;
-    const active = this.modelManager.getCurrentModel()?.id === callouts.modelId;
-    const wanted = active ? callouts.anchors : null;
-    if (wanted !== callouts.applied) {
-      callouts.applied = wanted;
-      callouts.tracker.setAnchors(wanted);
-    }
-    callouts.tracker.update();
-  }
-
-  /**
-   * The anchors of the area callouts of one texture (#286), computed in a worker and cached per model and texture.
-   * `null`: the model or texture is not there (yet), it failed or was cancelled. `signal` cancels the computation.
-   */
-  async computeAreaAnchors(
+  /** The anchors of the callouts of one texture (#286, {@link CalloutController.computeAnchors}). */
+  computeAreaAnchors(
     modelId: string,
     textureId: string,
     areas: readonly { key: string; color: string }[],
     signal?: AbortSignal,
   ): Promise<AreaAnchor[] | null> {
-    const model = this.modelManager.findModel(modelId);
-    if (!model || this.disposed) return null;
-    // The anchors are asked for only by the callouts: their code loads meanwhile.
-    void this.loadCalloutCode();
-    return this.withSignal(signal, (linked) =>
-      this.textureManager.computeAreaAnchors(
-        model,
-        textureId,
-        areas.map((area) => ({ key: area.key, color: this.textureManager.hexToRgb(area.color) })),
-        linked,
-      ),
-    );
+    return this.callouts.computeAnchors(modelId, textureId, areas, signal);
   }
 
-  /**
-   * Starts tracking the callouts of `modelId` (#286): every frame in which the camera or the canvas changed, `onFrame`
-   * gets the visible dots in canvas pixels (see {@link CalloutTracker}). Replaces a previous tracking. Resolves once the
-   * tracking runs (its code is loaded on demand, #453); a newer call, {@link clearCallouts} or dispose meanwhile wins.
-   */
-  async setCallouts(
-    modelId: string,
-    anchors: readonly AreaAnchor[],
-    onFrame: (frame: CalloutFrame) => void,
-  ): Promise<void> {
-    const camera = this.rig.camera;
-    const renderer = this.renderer;
-    if (!camera || !renderer || this.disposed) return;
-    const ticket = ++this.calloutTicket;
-    const code = await this.loadCalloutCode();
-    if (!code || ticket !== this.calloutTicket || this.disposed) return;
-    const size = () => ({ width: renderer.domElement.clientWidth, height: renderer.domElement.clientHeight });
-    const tracker = new code.CalloutTracker(
-      {
-        camera,
-        size,
-        visible: async () => {
-          const record = this.callouts;
-          const model = this.modelManager.getCurrentModel();
-          const root = model?.modelLoader;
-          if (!record || !root || model.id !== record.modelId) return null;
-          if (!record.pass) {
-            const layers = this.areaIdLayers(model, record.anchors);
-            if (!layers.length) return null;
-            record.pass = new code.AreaIdPass(renderer);
-            record.pass.setLayers(layers);
-          }
-          const result = await record.pass.run(camera, root, size());
-          // The selected area keeps its label while it shows at all, a sliver or not.
-          return result ? code.visibleAreas(result, undefined, this.calloutSelected) : null;
-        },
-      },
-      onFrame,
-    );
-    tracker.setSelected(this.calloutSelected);
-    this.callouts?.tracker.cancel();
-    this.callouts?.pass?.dispose();
-    this.callouts = { tracker, modelId, anchors, applied: null, pass: null };
-    this.startAnimation();
-  }
-
-  /** The textures of the anchors with their area-index images (#453): the layers of the area-ID pass. */
-  private areaIdLayers(model: Model, anchors: readonly AreaAnchor[]): AreaIdLayer[] {
-    const textures = [...new Set(anchors.flatMap((anchor) => (anchor.texture ? [anchor.texture] : [])))];
-    const sampling = model.uvSampling();
-    return textures.flatMap((texture) => {
-      const index = this.textureManager.areaIndex(model, texture);
-      return index ? [{ index, sampling }] : [];
-    });
+  /** Starts tracking the callouts of `modelId` (#286, {@link CalloutController.track}). */
+  setCallouts(modelId: string, anchors: readonly AreaAnchor[], onFrame: (frame: CalloutFrame) => void): Promise<void> {
+    return this.callouts.track(modelId, anchors, onFrame);
   }
 
   /** Stops the callouts: the last frame is empty. */
   clearCallouts(): void {
-    this.calloutTicket++;
-    const callouts = this.callouts;
-    if (!callouts) return;
-    callouts.tracker.setAnchors(null);
-    callouts.tracker.update();
-    callouts.tracker.cancel();
-    callouts.pass?.dispose();
-    this.callouts = null;
+    this.callouts.clear();
   }
 
   /** The selected area has priority among the callouts (#286). */
   setCalloutSelected(key: string | null): void {
-    this.calloutSelected = key;
-    this.callouts?.tracker.setSelected(key);
+    this.callouts.select(key);
   }
 
   private startAnimation(): void {
@@ -809,9 +707,7 @@ export class ThreeJSScene {
   /** Stops rendering, cancels downloads, frees the GPU (context loss) and removes every listener. */
   dispose(): void {
     this.disposed = true;
-    this.callouts?.tracker.cancel();
-    this.callouts?.pass?.dispose();
-    this.callouts = null;
+    this.callouts.dispose();
     this.partsBlend?.dispose();
     this.abort.abort();
     this.stopAnimation();
