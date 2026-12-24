@@ -305,7 +305,7 @@ Then('stránka kurzu bez znovunačtení ukazuje kapitolu jako přečtenou', asyn
     .getByRole('list', { name: t('courses:page.chapters') })
     .getByRole('listitem')
     .filter({ has: page.getByRole('link', { name: chapters[0]!.name }) });
-  await expect(row.getByText(t('courses:page.read'), { exact: true })).toBeVisible();
+  await expect(row.getByText(t('common:reading.read'), { exact: true })).toBeVisible();
   await expect(row.getByText(/^Rozečteno/)).toHaveCount(0);
   await expect(page.getByText(fill(t('courses:page.progress'), { read: 1, total: 1 }))).toBeVisible();
 });

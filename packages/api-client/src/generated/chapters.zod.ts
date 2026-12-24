@@ -979,7 +979,8 @@ export const ImportChapterFromMoodleResponse = zod
  * přihlášený rozečetl, s jeho postupem, seřazené podle `lastVisited` sestupně. Vrací jen vlastní postup (jiná
  * operace postup nečte, CH-032) a jen kapitoly, které přihlášený **teď** smí číst: postup kapitoly smazané,
  * vrácené do konceptu nebo bez platného zpřístupnění se vynechá i z `total` (stejný filtr jako `listChapters`,
- * S12). `subchapterCount` je počet podkapitol aktuálního obsahu; `readSubchapterIds` obsahuje jen podkapitoly,
+ * S12). S `chapterId` jen postup vyjmenovaných kapitol (výpis kapitol si bere postup svých řádků, #669);
+ * nezačatá a nečitelná kapitola ve výsledku chybí. `subchapterCount` je počet podkapitol aktuálního obsahu; `readSubchapterIds` obsahuje jen podkapitoly,
  * které v obsahu ještě jsou (zaniklé se ignorují, CH-032).
  * @summary Rozečtené kapitoly přihlášeného
  */
@@ -988,6 +989,14 @@ export const listChapterReadingProgressQueryPageMin = 0;
 
 export const listChapterReadingProgressQuerySizeDefault = 10;
 export const listChapterReadingProgressQuerySizeMax = 20;
+
+export const listChapterReadingProgressQueryChapterIdOneMax = 64;
+
+export const listChapterReadingProgressQueryChapterIdOneRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const listChapterReadingProgressQueryChapterIdTwoItemMax = 64;
+
+export const listChapterReadingProgressQueryChapterIdTwoItemRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const listChapterReadingProgressQueryChapterIdTwoMax = 20;
 
 export const ListChapterReadingProgressQueryParams = zod.object({
   page: zod
@@ -1001,6 +1010,33 @@ export const ListChapterReadingProgressQueryParams = zod.object({
     .max(listChapterReadingProgressQuerySizeMax)
     .default(listChapterReadingProgressQuerySizeDefault)
     .describe('Velikost stránky, 1–20, výchozí 10.'),
+  chapterId: zod
+    .union([
+      zod
+        .string()
+        .min(1)
+        .max(listChapterReadingProgressQueryChapterIdOneMax)
+        .regex(listChapterReadingProgressQueryChapterIdOneRegExp)
+        .describe(
+          'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+        ),
+      zod
+        .array(
+          zod
+            .string()
+            .min(1)
+            .max(listChapterReadingProgressQueryChapterIdTwoItemMax)
+            .regex(listChapterReadingProgressQueryChapterIdTwoItemRegExp)
+            .describe(
+              'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+            ),
+        )
+        .max(listChapterReadingProgressQueryChapterIdTwoMax),
+    ])
+    .optional()
+    .describe(
+      'Jen tyto z rozečtených kapitol přihlášeného (#669), nejvýš 20 opakovaným parametrem\n(`chapterId=a&chapterId=b`). `total` pak počítá jen je.\n',
+    ),
 });
 
 export const listChapterReadingProgressResponseOneTotalMin = 0;
