@@ -45,7 +45,7 @@ function serve(status = 200) {
 
 const props = (over: Partial<StageViewerProps> = {}): StageViewerProps => ({
   model: { url: '/landing/stage/anuloid.obj' },
-  secondsPerTurn: 40,
+  shot: { size: 1 },
   detectWebGL2: () => true,
   ...over,
 });
@@ -77,7 +77,20 @@ describe('StageViewer (#295)', () => {
     expect(new Headers(init?.headers).has('Authorization')).toBe(false);
   });
 
-  it('the canvas is not a tab stop, has no role and lets a vertical swipe scroll the page', async () => {
+  it('with a label the canvas is a named, focusable picture that the arrow keys turn', async () => {
+    serve();
+    const onReady = vi.fn();
+    const { container } = render(<StageViewer {...props({ onReady, label: 'Model' })} />);
+    await waitFor(() => expect(onReady).toHaveBeenCalled());
+    const canvas = container.querySelector('canvas')!;
+    await waitFor(() => expect(canvas.getAttribute('aria-label')).toBe('Model'));
+    expect([canvas.tabIndex, canvas.getAttribute('role')]).toEqual([0, 'img']);
+    const key = new KeyboardEvent('keydown', { key: 'ArrowLeft', cancelable: true });
+    canvas.dispatchEvent(key);
+    expect(key.defaultPrevented).toBe(true);
+  });
+
+  it('without a label the canvas is not a tab stop, has no role and lets a vertical swipe scroll the page', async () => {
     serve();
     const onReady = vi.fn();
     const { container } = render(<StageViewer {...props({ onReady })} />);
@@ -144,6 +157,32 @@ describe('StageViewer (#295)', () => {
     const [map] = onProject.mock.calls[0]! as [ReadonlyMap<string, { x: number; y: number; visible: boolean }>];
     expect([...map.keys()]).toEqual(['a']);
     expect(Number.isFinite(map.get('a')!.x)).toBe(true);
+  });
+
+  it('a click on the model does not focus the canvas: the arrow keys go on scrolling the page', async () => {
+    serve();
+    const onReady = vi.fn();
+    const onError = vi.fn();
+    const { container } = render(<StageViewer {...props({ onReady, onError })} />);
+    await waitFor(() => expect(onReady).toHaveBeenCalled());
+    const canvas = container.querySelector('canvas')!;
+    const down = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
+    canvas.dispatchEvent(down);
+    expect(down.defaultPrevented).toBe(true);
+  });
+
+  it('a lost graphics context is an error for the host, not one after the stage is gone', async () => {
+    serve();
+    const onReady = vi.fn();
+    const onError = vi.fn();
+    const { container, unmount } = render(<StageViewer {...props({ onReady, onError })} />);
+    await waitFor(() => expect(onReady).toHaveBeenCalled());
+    const canvas = container.querySelector('canvas')!;
+    canvas.dispatchEvent(new Event('webglcontextlost'));
+    expect(onError).toHaveBeenCalledExactlyOnceWith(expect.any(Error));
+    unmount();
+    canvas.dispatchEvent(new Event('webglcontextlost'));
+    expect(onError).toHaveBeenCalledTimes(1);
   });
 
   it('leaving the page frees the GPU context and removes the canvas', async () => {

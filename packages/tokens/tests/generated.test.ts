@@ -31,6 +31,14 @@ describe('FE-09 generated tokens match the definition', () => {
     const css = await readFile(path.join(generated, 'tokens.css'), 'utf8');
     expect(css).toContain('--mish-color-focus: var(--mish-color-red);');
     expect(css).toMatch(/:root\[data-theme='dark'\] \{[^}]*--mish-color-ink: #e9eff3;/);
-    expect(css).toMatch(/@media \(prefers-color-scheme: dark\) \{\s*:root:not\(\[data-theme='light'\]\)/);
+    expect(css).toMatch(/@media screen and \(prefers-color-scheme: dark\) \{\s*:root:not\(\[data-theme='light'\]\)/);
+  });
+
+  it('#770 the dark mode is for a screen only, and paper keeps the surfaces with a colour', async () => {
+    const css = await readFile(path.join(generated, 'tokens.css'), 'utf8');
+    // Neither way into the dark mode stands outside a `screen` query.
+    expect(css).toMatch(/@media screen \{\s*:root\[data-theme='dark'\] \{/);
+    expect(css.match(/color-scheme: dark;/g)).toHaveLength(2);
+    expect(css).toMatch(/@media print \{\s*:root \{[^}]*\sprint-color-adjust: exact;/);
   });
 });

@@ -225,7 +225,7 @@ describe('the landing stage (#570)', () => {
     await renderWithI18n(
       <StageViewer
         model={{ url: '/landing/stage.glb' }}
-        secondsPerTurn={null}
+        shot={{ size: 1 }}
         detectWebGL2={() => true}
         onReady={onReady}
         onError={onError}

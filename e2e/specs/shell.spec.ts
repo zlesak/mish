@@ -138,7 +138,8 @@ test(
     await page.goto('/');
     await expect(h1(page)).toBeVisible();
     await page.evaluate(() => document.fonts.ready);
-    // The faces the home page renders (h1 in the display face, body text in the sans face) are loaded from the release;
+    // The faces the home page renders (h1 in the display face, body text in the sans face, the sample of a chapter in the
+    // reading face) are loaded from the release;
     // the "<family> Fallback" faces are system fonts (local(), src/fonts.css) and not files of the release.
     const loaded = await page.evaluate(() =>
       [...document.fonts]
@@ -146,7 +147,7 @@ test(
         .map((face) => face.family.replaceAll('"', ''))
         .filter((family) => !family.endsWith(' Fallback')),
     );
-    expect(new Set(loaded)).toEqual(new Set(['Plus Jakarta Sans', 'Source Sans 3']));
+    expect(new Set(loaded)).toEqual(new Set(['Plus Jakarta Sans', 'Source Sans 3', 'Source Serif 4']));
     expect(fonts.length).toBeGreaterThan(0);
     for (const url of fonts) expect(new URL(url).origin).toBe(new URL(page.url()).origin);
     // The interface fonts are preloaded from the HTML with the build's hashed URLs (rsbuild.config.ts, no layout shift

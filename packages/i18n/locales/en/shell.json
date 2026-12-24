@@ -123,41 +123,106 @@
     "dark": "Dark mode"
   },
   "landing": {
-    "overline": "Medical Interactive Study Hub",
-    "lead": "Scans of real specimens, expert explanations and quizzes that check what you already know.",
+    "description": "MISH is a learning application for anatomy: scans of real specimens, expert explanations and quizzes in one place.",
+    "lead": "Scans of real specimens, expert explanations and quizzes in one place.",
     "start": "Start studying",
-    "models": "Browse models",
-    "howTitle": "How to study with MISH",
-    "step1Label": "1. chapter",
-    "step1Title": "Read the explanation",
-    "step1Text": "Chapters lead from the overview to the detail. Terms in the text link straight to regions of the model.",
-    "step2Label": "2. model",
-    "step2Title": "Explore the specimen",
-    "step2Text": "Rotate with the mouse or the arrow keys, zoom with + and −. Highlight named regions from the list.",
-    "step3Label": "3. quiz",
-    "step3Title": "Check your knowledge",
-    "step3Text": "Questions with choices, matching and marking a structure on the model. You see the result right after submitting.",
-    "coopTitle": "Two faculties working together",
-    "coopText": "MISH is developed at the Faculty of Informatics and Management of the University of Hradec Králové in cooperation with the Faculty of Medicine in Hradec Králové, Charles University. The medical faculty provides the specimens and the expert content, the informatics faculty the application and the 3D processing.",
-    "facultyFimAlt": "Faculty of Informatics and Management, University of Hradec Králové",
-    "facultyLfhkAlt": "Faculty of Medicine in Hradec Králové, Charles University",
-    "newWindow": "(opens in a new window)",
-    "countModels": "Models",
-    "countChapters": "Chapters",
-    "countQuizzes": "Quizzes",
-    "info": "About the application",
-    "videoCaption": "{id, select, other {A short demonstration of the application}}",
-    "description": "MISH: anatomy in 3D for medical students. Scans of specimens, expert chapters and quizzes.",
-    "signInHint": "Sign in with your university account",
-    "perk1": "3D models of specimens",
-    "perk2": "Chapter-by-chapter explanations",
-    "perk3": "Quizzes with instant results",
-    "previewHint": "Drag to rotate",
+    "overview": "Go to the overview",
+    "tryIt": "Try it without signing in",
+    "models": "Browse the models",
+    "plate": "{name}, the thigh bone. A photogrammetric scan of a real specimen with {count, number} named areas.",
+    "plateStandIn": "Sample model: a generated ring, not an anatomical specimen.",
+    "stageLabel": "3D scan of a femur. Turn it with the arrow keys.",
+    "stageLabelStandIn": "3D sample model. Turn it with the arrow keys.",
     "stage": {
       "outer": "Outer rim",
       "top": "Top surface",
-      "inner": "Inner rim"
-    }
+      "inner": "Inner rim",
+      "hint": "Drag to turn",
+      "loading": "The model is loading…",
+      "late": "The model is not here yet; the quiz goes on with names."
+    },
+    "chapter": {
+      "title": "As you read, the bone turns with you",
+      "titleStill": "Text that points at the model",
+      "intro": "Terms in the chapter lead straight to their place on the model. Choose one.",
+      "introStill": "In the application, terms in a chapter lead straight to their place on the model.",
+      "p1": "The upper end of the femur carries the rounded head, {head}. The neck, {neck}, joins it to the shaft.",
+      "p2": "The greater trochanter, {major}, projects laterally from the neck; the lesser trochanter, {minor}, points medially and backwards. Between them runs {line} in front and the prominent ridge {crest} behind."
+    },
+    "structures": {
+      "title": "Every structure has its name and its place",
+      "intro": "Choose from the list, or click the bone itself.",
+      "introStill": "In the application you choose a structure from the list, or click the model itself.",
+      "paint": "Colour all areas"
+    },
+    "quiz": {
+      "title": "Now without any hints",
+      "progress": "Question {current, number} of {total, number}. Click the bone, or choose a letter.",
+      "progressNoModel": "Question {current, number} of {total, number}. Choose one answer.",
+      "where": "Where is {name}?",
+      "options": "Answers",
+      "correct": "Correct",
+      "wrong": "This is {name}",
+      "optionCorrect": "{option}, correct answer",
+      "optionWrong": "{option}, your wrong answer",
+      "why": {
+        "trochanterMinor": "The lesser trochanter lies on the back of the inner side, below the neck. The iliopsoas muscle attaches to it.",
+        "condylusMedialis": "The medial condyle is on the same side as the head of the bone.",
+        "faciesPatellaris": "The kneecap glides over this joint surface at the front when the knee bends."
+      },
+      "next": "Next question",
+      "finish": "Show the result",
+      "score": "{score, number} of {total, number}",
+      "perfect": "No mistakes. Whole quizzes for every chapter are waiting in the application.",
+      "retryHint": "In the application you can return to the chapter and try the quiz again.",
+      "again": "Try again",
+      "latinFor": "What is the Latin name of the {name}?",
+      "names": {
+        "trochanterMinor": "lesser trochanter",
+        "condylusMedialis": "medial condyle",
+        "faciesPatellaris": "patellar surface"
+      },
+      "notRight": "That is not correct"
+    },
+    "features": {
+      "label": "Where and how MISH works",
+      "browserTitle": "In your browser",
+      "browserText": "Nothing to install, on a computer, tablet or phone.",
+      "keyboardTitle": "By keyboard too",
+      "keyboardText": "Turn the model with the arrow keys and solve a quiz without a mouse.",
+      "languageTitle": "In Czech and English",
+      "languageText": "The names of structures stay in Latin.",
+      "themeTitle": "Day and night",
+      "themeText": "Light and dark mode, equally easy to read."
+    },
+    "teach": {
+      "title": "Build your own lessons",
+      "lead": "From an uploaded scan to the results of a group. A teacher needs no programmer for it.",
+      "tabs": "Tools for teachers",
+      "chapterTitle": "A chapter linked to the model",
+      "chapterText": "Write the text and link terms to areas of the bone. A check finds a link that leads nowhere.",
+      "chapterAlt": "Editor of the chapter about the proximal end of the femur",
+      "quizTitle": "A quiz on the specimen",
+      "quizText": "Choosing, matching, ordering and marking a structure on the model.",
+      "quizAlt": "Editor of a quiz question about marking an area of the model",
+      "resultsTitle": "Results of a group",
+      "resultsText": "Average score and the spread of results by group or course.",
+      "resultsAlt": "Overview of the results of a femur practice quiz",
+      "caption": "A real screen of the application with sample data"
+    },
+    "coop": {
+      "title": "Two faculties in Hradec Králové are behind MISH",
+      "lfhk": "Provides the specimens and the expert content.",
+      "fim": "Develops the application and processes the 3D models."
+    },
+    "end": {
+      "title": "Specimens are waiting inside",
+      "lead": "You sign in with your university account."
+    },
+    "facultyFimAlt": "Faculty of Informatics and Management, University of Hradec Králové",
+    "facultyLfhkAlt": "Faculty of Medicine in Hradec Králové, Charles University",
+    "newWindow": "(opens in a new window)",
+    "info": "About the application"
   },
   "profile": {
     "title": "My profile",
@@ -270,7 +335,7 @@
     "ok": "Got it"
   },
   "home": {
-    "title": "See anatomy from every side"
+    "title": "Take anatomy into your hands"
   },
   "noscript": "MISH needs JavaScript. Turn it on in your browser and reload the page.",
   "scrollTop": "Back to top",

@@ -105,10 +105,19 @@ export const STAGE_ARMED_MARK = STAGE_MARKS.armed;
 /**
  * Calls `go` once, in this order: the page has loaded, the poster is decoded and painted, the browser is idle, the
  * browser has WebGL 2 (probed here, once, in the idle moment: creating a context is not free) and `element` is on
- * screen; never when the visitor asked for less data. Every step sets its {@link STAGE_MARKS} mark. Returns the cleanup.
+ * screen; never when the visitor asked for less data. Every step sets its {@link STAGE_MARKS} mark. `never` is called
+ * when the gate will not open here (less data, no WebGL 2). Returns the cleanup.
  */
-export function watchStage(element: Element, go: () => void, env: StageEnvironment = browserEnvironment): () => void {
-  if (env.isSlowConnection()) return () => undefined;
+export function watchStage(
+  element: Element,
+  go: () => void,
+  env: StageEnvironment = browserEnvironment,
+  never: () => void = () => undefined,
+): () => void {
+  if (env.isSlowConnection()) {
+    never();
+    return () => undefined;
+  }
   const cleanups: (() => void)[] = [];
   const mark = (name: string) => performance.mark(name);
   const visible = () => {
@@ -119,6 +128,7 @@ export function watchStage(element: Element, go: () => void, env: StageEnvironme
   const idle = () => {
     mark(STAGE_MARKS.idle);
     if (env.hasWebGL2()) cleanups.push(env.whenVisible(element, visible));
+    else never();
   };
   const poster = () => {
     mark(STAGE_MARKS.poster);
