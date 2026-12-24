@@ -13,6 +13,7 @@ import { useTranslation } from '@mish/i18n';
 import { Button } from '@mish/ui/button';
 import type { RemotePageProps } from '@mish/mf-config/contract';
 import { isApiError } from '@mish/api-client';
+import { getAuthClient } from '@mish/auth';
 import {
   getQuizAttempt,
   getQuizAttemptState,
@@ -22,6 +23,7 @@ import {
 } from '@mish/api-client/assessment';
 import { Countdown, playerClock } from './countdown';
 import { TimeLeftText, useSecondsLeft } from './TimeLeft';
+import { loginPutOff } from './loginPutOff';
 import { loadForQuiz, mergeEntries, toReplay, type QueueStore } from './localQueue';
 import { isTransient } from './saves';
 import { Submission } from './submission';
@@ -138,6 +140,7 @@ export function ResumeView({
     let active: Promise<void> | null = null;
     let again = false;
     const run = () => {
+      if (loginPutOff()) return;
       if (active) {
         again = true;
         return;
@@ -152,19 +155,27 @@ export function ResumeView({
       })();
     };
     const onVisible = () => {
-      if (cancelled || document.visibilityState !== 'visible') return;
+      if (cancelled || document.visibilityState !== 'visible' || loginPutOff()) return;
       if (playerClock.now() - lastCheck < RESYNC_MIN_MS) return;
       // Timers were throttled while hidden or asleep: ask the server how much is left.
       void refresh().catch(() => undefined);
     };
     run();
     // #638: a submission that was still on its way when the student came back: once it ends, the screen follows.
-    void Submission.ending(attemptId)?.then(() => refresh().catch(() => undefined));
+    void Submission.ending(attemptId)?.then(() => (loginPutOff() ? undefined : refresh().catch(() => undefined)));
+    // Signed in again: what was put off goes now.
+    let signedIn = getAuthClient().getState().status === 'signed-in';
+    const unsubscribe = getAuthClient().subscribe(() => {
+      const now = getAuthClient().getState().status === 'signed-in';
+      if (now && !signedIn) run();
+      signedIn = now;
+    });
     window.addEventListener('online', run);
     document.addEventListener('visibilitychange', onVisible);
     window.addEventListener('focus', onVisible);
     return () => {
       cancelled = true;
+      unsubscribe();
       window.removeEventListener('online', run);
       document.removeEventListener('visibilitychange', onVisible);
       window.removeEventListener('focus', onVisible);

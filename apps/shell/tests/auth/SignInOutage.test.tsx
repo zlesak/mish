@@ -52,6 +52,24 @@ describe('a page opened while signing in does not work', () => {
   });
 });
 
+describe('the page that is about the outage', () => {
+  it('does not say it a second time', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const setup = await freshAuth(null);
+    const { SignInUnavailable } = await import('../../src/auth/SignInUnavailable');
+    setup.port.signinUrl.mockRejectedValue(new setup.auth.SignInServiceError());
+    render(
+      <I18nextProvider i18n={i18n}>
+        <MemoryRouter>
+          <SignInUnavailable />
+        </MemoryRouter>
+      </I18nextProvider>,
+    );
+    await act(() => setup.client.restore());
+    expect(screen.queryByText(shell('signIn.unavailableNote'))).toBeNull();
+  });
+});
+
 describe('signing in again while signing in does not work', () => {
   async function expired(protectedPage: boolean) {
     vi.spyOn(console, 'warn').mockImplementation(() => undefined);
@@ -90,6 +108,18 @@ describe('signing in again while signing in does not work', () => {
     await expired(false);
     fireEvent.click(await screen.findByRole('button', { name: shell('session.signInAgain') }));
     expect(await screen.findByText(shell('session.unavailable'))).toBeTruthy();
+    expect(screen.queryByText(shell('session.failed'))).toBeNull();
+  });
+
+  it('a press on the notice while a sign-in is on its way does nothing', async () => {
+    const setup = await expired(true);
+    setup.port.signinUrl.mockResolvedValue('https://kc/auth?mode=popup');
+    // The window stays on the login page.
+    setup.environment.popupSignin.mockImplementation(() => new Promise<string>(() => undefined));
+    fireEvent.click(await screen.findByRole('button', { name: shell('session.signInAgain') }));
+    await act(async () => setup.client.dismissReauthentication());
+    fireEvent.click(await screen.findByRole('button', { name: shell('session.signInAgain') }));
+    expect(setup.environment.popupSignin).toHaveBeenCalledTimes(1);
     expect(screen.queryByText(shell('session.failed'))).toBeNull();
   });
 

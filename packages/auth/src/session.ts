@@ -383,6 +383,13 @@ export function createAuthClient(options: AuthClientOptions): AuthClient {
     return send(input, init, await getAccessToken());
   }
 
+  /** Signed out as far as this page knows; `unavailable` when the sign-in service is why. */
+  function setAnonymous(error: unknown) {
+    setState(
+      error instanceof SignInServiceError ? { status: 'anonymous', unavailable: true } : { status: 'anonymous' },
+    );
+  }
+
   async function signIn(returnTo: string): Promise<void> {
     const p = await port();
     options.navigate(await p.signinUrl({ returnTo: safeReturnTo(returnTo, options.origin), mode: 'redirect' }));
@@ -439,8 +446,9 @@ export function createAuthClient(options: AuthClientOptions): AuthClient {
       } catch (error) {
         // No Keycloak session (login_required), Keycloak unreachable, frame blocked or timed out: simply anonymous.
         console.warn('[@mish/auth] no session restored', describeError(error));
-        if (error instanceof SignInServiceError && state.status === 'restoring')
-          setState({ status: 'anonymous', unavailable: true });
+        // Also after an earlier try that could not ask: what holds now is said.
+        if (state.status === 'restoring' || (state.status === 'anonymous' && state.unavailable)) setAnonymous(error);
+        return;
       }
       if (state.status === 'restoring') setState({ status: 'anonymous' });
     },
@@ -463,7 +471,7 @@ export function createAuthClient(options: AuthClientOptions): AuthClient {
         return accept(next) === undefined ? '/' : safeReturnTo(returnTo, options.origin);
       } catch (error) {
         console.warn('[@mish/auth] sign-in callback failed', describeError(error));
-        if (state.status === 'restoring') setState({ status: 'anonymous' });
+        if (state.status === 'restoring') setAnonymous(error);
         return '/';
       }
     },

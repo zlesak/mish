@@ -341,6 +341,28 @@ describe('the Moodle import from the chapter listing', () => {
     await user.click(within(dialog).getByRole('button', { name: tx('start') }));
     await waitFor(() => expect(upload.calls).toHaveLength(2));
     expect(upload.calls[1]!.fileName).toBe('kniha.zip');
+    // The message of the earlier try is gone with the new one.
+    expect(within(dialog).queryByText(i18n.t('errors:UNAUTHENTICATED'))).toBeNull();
+  });
+
+  it('a session that ended after an unanswered send: the result stays unknown, so no second chapter', async () => {
+    const { ApiError } = await import('@mish/api-client');
+    upload.answer = async () => {
+      throw new UploadInterruptedError();
+    };
+    const dialog = await openDialog();
+    const user = await chooseModelAndFile(dialog);
+    await user.click(within(dialog).getByRole('button', { name: tx('start') }));
+    await focusedOutcome(dialog, { name: tx('failed.unknownTitle') });
+    upload.answer = async () => {
+      throw new ApiError({ type: '/problems/unauthorized', title: 'x', status: 401, code: 'UNAUTHENTICATED' });
+    };
+    await pastDoubleClick();
+    await user.click(within(dialog).getByRole('button', { name: tx('failed.retry') }));
+    await waitFor(() => expect(upload.calls).toHaveLength(2));
+    await focusedOutcome(dialog, { name: tx('failed.unknownTitle') });
+    expect(within(dialog).queryByRole('button', { name: tx('start') })).toBeNull();
+    expect(upload.calls[1]!.key).toBe(upload.calls[0]!.key);
   });
 
   it('M3-3: closing the dialog while the server is processing says that the import continues in the background', async () => {

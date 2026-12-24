@@ -970,3 +970,41 @@ describe('the sign-in service does not answer', () => {
     expect(env.navigate.mock.calls).toEqual([['https://kc/auth?return=/models']]);
   });
 });
+
+describe('signing in while the service fails or returns', () => {
+  beforeEach(() => vi.spyOn(console, 'warn').mockImplementation(() => undefined));
+  const outage = { status: 'anonymous', unavailable: true };
+
+  it('the window is asked for within the click, before the address is known', async () => {
+    setup({ refresh: vi.fn(async () => Promise.reject(tokenEndpointError('invalid_grant'))) });
+    await signIn();
+    const done = client.reauthenticate();
+    expect(env.popupSignin).toHaveBeenCalledTimes(1);
+    await done;
+  });
+
+  it('a return from the login whose code cannot be exchanged says it, and so does the restore after it', async () => {
+    setup();
+    port.completeSignin.mockRejectedValueOnce(new SignInServiceError());
+    await client.completeSignIn('https://app/sign-in#code=c&state=s');
+    expect(client.getState()).toEqual(outage);
+    port.completeSignin.mockRejectedValueOnce(new SignInServiceError());
+    await client.restore();
+    expect(client.getState()).toEqual(outage);
+  });
+
+  it('asked again once the service answers, the outage is over', async () => {
+    setup({ signinUrl: vi.fn(async () => Promise.reject(new SignInServiceError())) });
+    await client.restore();
+    port.signinUrl.mockResolvedValue('https://kc/auth');
+    port.completeSignin.mockRejectedValue(new Error('login_required'));
+    await client.restore();
+    expect(client.getState()).toEqual({ status: 'anonymous' });
+  });
+
+  it('the page’s sign-in keeps the way back to this origin only', async () => {
+    setup({ signinUrl: vi.fn(async () => Promise.reject(new SignInServiceError())) });
+    await client.signInFromPage('https://evil.example/x');
+    expect(env.navigate).toHaveBeenCalledWith('/sign-in?return=%2F');
+  });
+});

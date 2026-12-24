@@ -81,12 +81,29 @@ export function isSigninCallback(url: URL): boolean {
 }
 
 /**
+ * A page that could not ask who is here asks once more when the user comes back to it or the connection does; no
+ * polling.
+ */
+function askAgainWhenBack(auth: AuthClient) {
+  let asking = false;
+  const ask = () => {
+    const state = auth.getState();
+    if (asking || state.status !== 'anonymous' || !state.unavailable) return;
+    asking = true;
+    void auth.restore().finally(() => (asking = false));
+  };
+  window.addEventListener('focus', ask);
+  window.addEventListener('online', ask);
+}
+
+/**
  * Start-up: finishes a full-page sign-in (and drops code and state from the address bar), otherwise restores the
  * session from Keycloak's SSO session in a hidden frame. A failed callback (stale or replayed state) still tries the
  * restore: Keycloak may have a session. Never navigates away; anonymous when there is no session.
  */
 export async function startAuth(): Promise<void> {
   const auth = getAuthClient();
+  askAgainWhenBack(auth);
   auth.joinOtherTabs(userChannel);
   void auth.clearStaleState();
   const url = new URL(window.location.href);

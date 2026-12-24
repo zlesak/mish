@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { renderToString } from 'react-dom/server';
-import { cleanup } from '@testing-library/react';
-import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { cleanup, render as mount, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { I18n } from '@mish/i18n';
 import type { RemoteRoute } from '@mish/mf-config/contract';
 import { routes } from '../src/routes';
@@ -11,8 +12,10 @@ import { loadI18n, remote } from './render';
 // Server rendering while the session is still being restored: every page shows its template with one h1, never a blank
 // or the 404. As the chapters' App.test.tsx; the group pages moved here with #457.
 let i18n: I18n;
+// The page's one auth client (configured once).
+let auth: ReturnType<typeof fakeAuth>;
 beforeAll(async () => {
-  fakeAuth(null);
+  auth = fakeAuth(null);
   i18n = await loadI18n();
 });
 
@@ -41,5 +44,20 @@ describe('courses remote', () => {
     expect(render('/courses/groups')).toContain('data-require-role="teacher"');
     expect(render('/courses/groups/g1')).toContain('data-require-role="teacher"');
     expect(render('/courses/join')).not.toContain('data-require-role');
+  });
+});
+
+describe('courses remote (anonymous)', () => {
+  beforeAll(async () => {
+    await auth.restore();
+  });
+
+  it('the sign-in button: a sign-in that does not start goes to /sign-in, which says so', async () => {
+    window.history.pushState(null, '', '/courses');
+    auth.port.signinUrl.mockRejectedValueOnce(new Error('down'));
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    mount(remote(i18n, '/courses'));
+    await userEvent.click(await screen.findByRole('button', { name: i18n.t('signIn.button', { ns: 'courses' }) }));
+    await vi.waitFor(() => expect(auth.navigate).toHaveBeenLastCalledWith('/sign-in?return=%2Fcourses'));
   });
 });

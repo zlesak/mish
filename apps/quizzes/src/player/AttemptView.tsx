@@ -8,7 +8,7 @@
 import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState, type ComponentType } from 'react';
 import { useTranslation } from '@mish/i18n';
 import { ApiError } from '@mish/api-client';
-import { getAuthClient, useAuth } from '@mish/auth';
+import { useAuth } from '@mish/auth';
 import { Button } from '@mish/ui/button';
 import { SIGN_OUT_CHECK_EVENT, useIsOpen, type SignOutCheck } from '@mish/ui/leave-guard';
 import { Notification, LazySection, lazyRetry } from '@mish/ui/notification';
@@ -28,6 +28,7 @@ import { QuestionInput, shownOrder } from './questions';
 import { AnswerSaver, type SaveStatus } from './saves';
 import { isExpired, notCounted, type AttemptQueue, type QueuedAnswers } from './localQueue';
 import { useTypeLabel } from './labels';
+import { loginPutOff } from './loginPutOff';
 import type { Ending, LostReason } from './EndingDialog';
 import styles from './Player.module.css';
 
@@ -35,12 +36,6 @@ import styles from './Player.module.css';
 const TICK_MS = 1000;
 /** At most one time check with the server per this interval when the page comes back (focus, visible again). */
 const RESYNC_MIN_MS = 5000;
-
-/** The re-login dialog was closed: any request would open it again, so what the player sends by itself waits. */
-const loginPutOff = () => {
-  const state = getAuthClient().getState();
-  return state.status === 'expired' && state.dismissed === true;
-};
 /** The longest a press of "Odevzdat" waits for the server's stored answers before it hands in (#716). */
 const READ_BEFORE_HAND_IN_MS = 3000;
 /** A notice that takes the focus is read by that: not announced as well. */
@@ -560,11 +555,20 @@ export function AttemptView({
     return () => window.removeEventListener('online', onOnline);
   }, [saver]);
 
-  // Signed in again: what waited goes at once.
-  const signedIn = useAuth().state.status === 'signed-in';
+  // Signed in again: what waited goes at once. A waiting hand-in carries the answers; a save beside it could find the
+  // attempt closed.
+  const auth = useAuth().state;
+  const signedIn = auth.status === 'signed-in';
+  const putOff = auth.status === 'expired' && auth.dismissed === true;
+  const wasSignedInRef = useRef(signedIn);
   useEffect(() => {
-    if (signedIn && !doneRef.current) saver.retryNow();
-  }, [signedIn, saver]);
+    const back = signedIn && !wasSignedInRef.current;
+    wasSignedInRef.current = signedIn;
+    if (!back || doneRef.current) return;
+    const submission = Submission.running(initial.attemptId);
+    if (submission) submission.retryNow();
+    else saver.retryNow();
+  }, [signedIn, saver, initial.attemptId]);
 
   // Unsaved answers may not reach the server (the queue is a backup, R65): the browser asks before leaving.
   useEffect(() => {
@@ -698,8 +702,19 @@ export function AttemptView({
       ) : null}
       {saver.offline ? (
         // polite, not an alert: the banner comes back with every retry and must not interrupt reading (DEVCR-M3-9 NIT-5)
-        <Notification tone="warning" live="polite" title={t('player.offline.title')}>
-          {queue?.healthy ? t('player.offline.kept') : t('player.offline.text')}{' '}
+        <Notification
+          tone="warning"
+          live="polite"
+          title={putOff ? t('player.signedOut.title') : t('player.offline.title')}
+        >
+          {putOff
+            ? queue?.healthy
+              ? t('player.signedOut.kept')
+              : t('player.signedOut.text')
+            : queue?.healthy
+              ? t('player.offline.kept')
+              : t('player.offline.text')}{' '}
+          {putOff && countdown.hasLimit && !sending ? `${t('player.signedOut.late')} ` : null}
           {t('player.offline.pending', { count: saver.pendingCount })}
         </Notification>
       ) : null}
@@ -734,7 +749,13 @@ export function AttemptView({
       {submitError ? (
         <Notification
           tone="danger"
-          title={unsure ? t('player.left.submitUnknown') : t('player.submit.failedTitle')}
+          title={
+            unsure
+              ? t('player.left.submitUnknown')
+              : sending && putOff
+                ? t('player.signedOut.title')
+                : t('player.submit.failedTitle')
+          }
           action={
             sending ? undefined : (
               <Button id="quiz-submit-again" variant="secondary" onPress={() => void handIn()}>
@@ -744,7 +765,9 @@ export function AttemptView({
           }
         >
           {sending
-            ? t('player.submit.retrying')
+            ? putOff
+              ? `${t('player.signedOut.submit')}${countdown.hasLimit ? ` ${t('player.signedOut.late')}` : ''}`
+              : t('player.submit.retrying')
             : `${unsure ? t('player.submit.unknownText') : t('player.submit.failedText')} ${problemText(submitError)}`}
         </Notification>
       ) : null}

@@ -68,6 +68,13 @@
       "kept": "Your answers are also kept in this browser and are sent once the connection is back.",
       "pending": "{count, plural, =0 {All answers are on the server.} one {# answer is waiting to be sent.} other {# answers are waiting to be sent.}}"
     },
+    "signedOut": {
+      "title": "Your answers wait for you to sign in",
+      "kept": "Your answers stay saved in this browser too, and we will send them once you sign in again.",
+      "text": "Your answers stay on this page, and we will send them once you sign in again. Do not close the page.",
+      "late": "Answers the server does not get by the end of the time plus 15 seconds do not count.",
+      "submit": "Your answers stay filled in and the quiz will be submitted by itself once you sign in again. Do not close the page."
+    },
     "stale": {
       "title": "The quiz is open elsewhere too",
       "text": "We loaded the answers saved from another window or device.",

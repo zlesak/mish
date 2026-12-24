@@ -221,3 +221,54 @@ describe('the sign-in service does not answer', () => {
     vi.useRealTimers();
   });
 });
+
+describe('a sign-in service that answers with something else', () => {
+  it.each([
+    ['a page', () => new Response('<title>Maintenance</title>', { headers: { 'content-type': 'text/html' } })],
+    ['another document', () => Response.json({ flags: {} })],
+  ])('%s with 200 hands out no address', async (_, answer) => {
+    vi.stubGlobal('fetch', async () => answer());
+    await expect(port().signinUrl({ returnTo: '/', mode: 'popup' })).rejects.toBeInstanceOf(SignInServiceError);
+  });
+
+  it('one request for the document on the first sign-in address, a fresh one before every next', async () => {
+    const fetch = keycloak();
+    vi.stubGlobal('fetch', fetch);
+    const documents = () => fetch.mock.calls.filter(([input]) => String(input).includes('openid-configuration')).length;
+    const p = port();
+    await p.clearStaleState();
+    const state = new URL(await p.signinUrl({ returnTo: '/', mode: 'silent' })).searchParams.get('state')!;
+    await p.completeSignin(`${origin}/auth-callback.html#code=abc&state=${state}`);
+    expect(documents()).toBe(1);
+    await p.signinUrl({ returnTo: '/', mode: 'popup' });
+    expect(documents()).toBe(2);
+  });
+
+  it.each([
+    ['nothing', () => Promise.reject(new TypeError('Failed to fetch'))],
+    ['502', async () => new Response('Bad Gateway', { status: 502 })],
+  ])('a code exchange that gets %s is the service not working', async (_, token) => {
+    const ok = keycloak();
+    vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) =>
+      String(input) === metadata.token_endpoint ? token() : ok(input, init),
+    );
+    const p = port();
+    const state = new URL(await p.signinUrl({ returnTo: '/', mode: 'redirect' })).searchParams.get('state')!;
+    await expect(p.completeSignin(`${origin}/sign-in#code=abc&state=${state}`)).rejects.toBeInstanceOf(
+      SignInServiceError,
+    );
+  });
+
+  it('a refused code or an unknown state is not', async () => {
+    const ok = keycloak();
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) =>
+      String(input) === metadata.token_endpoint
+        ? Response.json({ error: 'invalid_grant' }, { status: 400 })
+        : ok(input, init),
+    );
+    const p = port();
+    const state = new URL(await p.signinUrl({ returnTo: '/', mode: 'redirect' })).searchParams.get('state')!;
+    for (const url of [`${origin}/sign-in#code=abc&state=${state}`, `${origin}/sign-in#code=abc&state=forged`])
+      await expect(p.completeSignin(url)).rejects.not.toBeInstanceOf(SignInServiceError);
+  });
+});

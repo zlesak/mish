@@ -4,6 +4,7 @@
 import {
   OidcClient,
   WebStorageStateStore,
+  type OidcMetadata,
   type RefreshState,
   type SigninResponse,
   type UserProfile,
@@ -14,12 +15,13 @@ import { SignInServiceError, SIGNED_OUT_STATE, type OidcPort, type SigninMode, t
 const REACH_MS = 5_000;
 
 /**
- * Rejects when Keycloak cannot be reached now. The sign-in and end-session URLs are built from metadata that may have
+ * The discovery document of Keycloak as it answers now; rejects when it cannot be reached or something else answers (a
+ * maintenance page or a captive portal with 200). The sign-in and end-session URLs are built from metadata that may have
  * been read long before, so building them proves nothing: a window would open on a gateway's error page, and a page
  * that has dropped its session and drafts cannot take that back when the way to Keycloak then fails. One small request
  * past every cache, only on the way to Keycloak.
  */
-async function reach(authority: string): Promise<void> {
+async function reach(authority: string): Promise<Partial<OidcMetadata>> {
   const giveUp = new AbortController();
   const timer = setTimeout(() => giveUp.abort(), REACH_MS);
   try {
@@ -29,6 +31,10 @@ async function reach(authority: string): Promise<void> {
       signal: giveUp.signal,
     });
     if (!response.ok) throw new Error(`Keycloak answered ${response.status}`);
+    // Within the time limit too: the body may never end.
+    const document = (await response.json()) as Partial<OidcMetadata> | null;
+    if (typeof document?.issuer !== 'string') throw new Error('not the discovery document');
+    return document;
   } finally {
     clearTimeout(timer);
   }
@@ -48,20 +54,24 @@ export interface OidcSettings {
 }
 
 export function createOidcPort(settings: OidcSettings): OidcPort {
-  const client = new OidcClient({
+  const options = {
     authority: settings.authority,
     client_id: settings.clientId,
     redirect_uri: settings.origin + settings.callbackPath,
     post_logout_redirect_uri: `${settings.origin}/`,
     response_type: 'code',
     // The code and state come back in the URL fragment: never sent to nginx (access log) nor in a Referer (DEVCR-V4).
-    response_mode: 'fragment',
+    response_mode: 'fragment' as const,
     scope: 'openid',
     // The PKCE verifier and `state` survive the redirect in this tab's sessionStorage and are deleted by the callback;
     // they are not tokens. The default store (localStorage) would share them with every tab.
     stateStore: new WebStorageStateStore({ store: window.sessionStorage }),
     loadUserInfo: false,
-  });
+  };
+  let oidc: OidcClient | undefined;
+  /** Made on first use: with the document just read the library does not ask for it a second time. */
+  const client = (metadata?: Partial<OidcMetadata>) =>
+    (oidc ??= new OidcClient({ ...options, ...(metadata === undefined ? {} : { metadata }) }));
   /** Claims of the last id token: oidc-client-ts checks that a refreshed id token belongs to the same `sub`. */
   let profile: UserProfile | undefined;
 
@@ -82,10 +92,10 @@ export function createOidcPort(settings: OidcSettings): OidcPort {
 
   return {
     async signinUrl({ returnTo, mode }) {
-      await reach(settings.authority).catch((error: unknown) => {
+      const metadata = await reach(settings.authority).catch((error: unknown) => {
         throw new SignInServiceError(error);
       });
-      const request = await client.createSigninRequest({
+      const request = await client(metadata).createSigninRequest({
         state: { returnTo },
         redirect_uri: redirectUri(mode),
         // Restore must never show Keycloak's login page in the hidden frame: no session = error login_required.
@@ -94,7 +104,15 @@ export function createOidcPort(settings: OidcSettings): OidcPort {
       return request.url;
     },
     async completeSignin(url) {
-      const response = await client.processSigninResponse(url);
+      // Local: a state this tab never issued throws here, not as a failure of the service.
+      await client().readSigninResponseState(url);
+      const response = await client()
+        .processSigninResponse(url)
+        .catch((error: unknown) => {
+          // An answer of OAuth (login_required, invalid_grant) came from a working service.
+          if (error instanceof Error && error.name === 'ErrorResponse') throw error;
+          throw new SignInServiceError(error);
+        });
       const state = response.userState as { returnTo?: unknown } | undefined;
       return { tokens: toTokens(response), returnTo: typeof state?.returnTo === 'string' ? state.returnTo : '/' };
     },
@@ -106,13 +124,14 @@ export function createOidcPort(settings: OidcSettings): OidcPort {
         scope: 'openid',
         profile: profile ?? ({} as UserProfile),
       };
-      return toTokens(await client.useRefreshToken({ state }));
+      return toTokens(await client().useRefreshToken({ state }));
     },
     async clearStaleState() {
-      await client.clearStaleState();
+      // It only reads the store, and runs before the first sign-in address: not through the one `client` keeps.
+      await new OidcClient(options).clearStaleState();
     },
     async signoutUrl(idToken) {
-      const request = await client.createSignoutRequest({
+      const request = await client().createSignoutRequest({
         ...(idToken === undefined ? {} : { id_token_hint: idToken }),
         post_logout_redirect_uri: `${settings.origin}/`,
         extraQueryParams: { state: SIGNED_OUT_STATE },
