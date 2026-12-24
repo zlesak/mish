@@ -1,5 +1,6 @@
 import { ChevronDown, X } from 'lucide-react';
 import { useCallback, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
+import { foldSearch as fold } from './foldSearch';
 import styles from './ModelViewer.module.css';
 
 export interface SearchComboboxProps<T> {
@@ -25,13 +26,6 @@ export interface SearchComboboxProps<T> {
   /** Shown when the search finds nothing. */
   noneText: string;
 }
-
-/** Case- and diacritics-insensitive form for the search ("krcek" finds "Krček"). */
-const fold = (text: string) =>
-  text
-    .normalize('NFD')
-    .replace(/\p{Diacritic}/gu, '')
-    .toLocaleLowerCase('cs');
 
 /** Room kept between the open list and the bottom of the scene stage (CSS px). */
 const STAGE_MARGIN = 8;

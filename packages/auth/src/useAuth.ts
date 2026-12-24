@@ -9,7 +9,7 @@ export interface UseAuth {
   user: AuthUser | undefined;
   hasRole(role: Role): boolean;
   /** Full-page sign-in, back to `returnTo` (default: the current page). */
-  signIn(returnTo?: string): Promise<void>;
+  signIn(returnTo?: string, options?: { replace?: boolean }): Promise<void>;
   /** `signIn` back to the current page for a button: a failure goes to `/sign-in`, which says so. */
   signInFromPage(): Promise<void>;
   signOut: AuthClient['signOut'];
@@ -26,7 +26,10 @@ export function useAuth(): UseAuth {
   const state = useSyncExternalStore(client.subscribe, client.getState, client.getState);
   const user = state.status === 'signed-in' || state.status === 'expired' ? state.user : undefined;
   const hasRole = useCallback((role: Role) => user?.roles.includes(role) ?? false, [user]);
-  const signIn = useCallback((returnTo?: string) => client.signIn(returnTo ?? here()), [client]);
+  const signIn = useCallback(
+    (returnTo?: string, options?: { replace?: boolean }) => client.signIn(returnTo ?? here(), options),
+    [client],
+  );
   const signInFromPage = useCallback(() => client.signInFromPage(here()), [client]);
   return useMemo(
     () => ({

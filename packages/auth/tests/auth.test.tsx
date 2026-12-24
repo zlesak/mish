@@ -149,4 +149,25 @@ describe('the sign-in service returns', () => {
     expect(signinUrl).toHaveBeenCalledTimes(2);
     frameSignin.mockReset();
   });
+
+  // Last: their pages stay unable to ask, and would answer a later test's focus event.
+  it('a callback the service does not finish ends on the page of the press, without another attempt first', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    window.history.replaceState(null, '', '/sign-in#code=c&state=s');
+    const auth = await freshModule();
+    completeSignin.mockRejectedValueOnce(new auth.SignInServiceError(undefined, '/models/new'));
+    await auth.startAuth();
+    expect(window.location.pathname + window.location.hash).toBe('/models/new');
+    expect(auth.getAuthClient().getState()).toEqual({ status: 'anonymous', unavailable: true });
+    expect(frameSignin).not.toHaveBeenCalled();
+  });
+
+  it('that address too is only a path of this origin', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    window.history.replaceState(null, '', '/sign-in#code=c&state=s');
+    const auth = await freshModule();
+    completeSignin.mockRejectedValueOnce(new auth.SignInServiceError(undefined, '//evil.example/x'));
+    await auth.startAuth();
+    expect(window.location.pathname).toBe('/');
+  });
 });

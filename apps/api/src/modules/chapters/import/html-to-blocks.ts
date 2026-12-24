@@ -249,6 +249,7 @@ export async function htmlToBlocks(html: string, options: ConvertOptions = {}): 
     else overflow++;
   };
 
+  const refused = new Set<Node>();
   /** Inline HTML of the children, rebuilt from the whitelist; long text falls back to plain text (TEXT_TRUNCATED). */
   const inline = (nodes: readonly Node[], max = CONTENT_LIMITS.inline): string => {
     const out = collapse(sanitizeInline(serializeInline(nodes, 0)));
@@ -269,7 +270,9 @@ export async function htmlToBlocks(html: string, options: ConvertOptions = {}): 
       }
       // An image inside inline content (list item, cell, quote, heading) has no place in v1: reported (NIT-5).
       if (node.tagName === 'img') {
-        skip({ code: 'IMAGE_IN_INLINE', params: { src: (attr(node, 'src') ?? '').slice(0, 200) } });
+        // A paragraph's refused image is reported already, by why it was refused.
+        if (!refused.has(node))
+          skip({ code: 'IMAGE_IN_INLINE', params: { src: (attr(node, 'src') ?? '').slice(0, 200) } });
         continue;
       }
       if (depth > limits.htmlDepth) continue;
@@ -424,6 +427,8 @@ export async function htmlToBlocks(html: string, options: ConvertOptions = {}): 
         push(block);
         return;
       }
+      // Without a source nothing was said above; with one, why it was refused.
+      if ((attr(img, 'src') ?? '').trim() !== '') refused.add(img);
     }
     const text = inline(el.childNodes);
     if (text) push({ id: nextId(), type: 'paragraph', data: { text } });

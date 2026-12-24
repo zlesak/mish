@@ -119,13 +119,14 @@ export function createOidcPort(settings: OidcSettings): OidcPort {
     },
     async completeSignin(url, { patient } = {}) {
       // Local: a state this tab never issued throws here, not as a failure of the service.
-      await client().readSigninResponseState(url);
+      const { state: started } = await client().readSigninResponseState(url);
+      const returnTo = (started.data as { returnTo?: unknown } | undefined)?.returnTo;
       // Only here: the library's own limit would also end every refresh on a slow line, until the session expired.
       const limit = patient ? PATIENT_EXCHANGE_MS : EXCHANGE_MS;
       const response = await within(limit, client().processSigninResponse(url)).catch((error: unknown) => {
         // An answer of OAuth (login_required, invalid_grant) came from a working service.
         if (error instanceof Error && error.name === 'ErrorResponse') throw error;
-        throw new SignInServiceError(error);
+        throw new SignInServiceError(error, typeof returnTo === 'string' ? returnTo : undefined);
       });
       const state = response.userState as { returnTo?: unknown } | undefined;
       return { tokens: toTokens(response), returnTo: typeof state?.returnTo === 'string' ? state.returnTo : '/' };

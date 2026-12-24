@@ -223,6 +223,15 @@ describe('the session ends before "Odeslat kvíz"', () => {
     expect(screen.getByText(t('player.left.submitUnknown'))).toBeTruthy();
     expect(screen.queryByText(t('player.submit.signedOutTitle'))).toBeNull();
     expect(fake.callsTo('POST', '/api/attempts/a1/submit').length).toBeGreaterThan(0);
+    const over = i18n.t('errors:UNAUTHENTICATED');
+    expect(document.body.textContent).toContain(over);
+    // Signed in again, the session did not end any more.
+    ended = false;
+    await act(async () => void (await client.reauthenticate()));
+    await wait(100);
+    expect(screen.getByText(t('player.left.submitUnknown'))).toBeTruthy();
+    expect(document.body.textContent).toContain(t('player.submit.unknownText'));
+    expect(document.body.textContent).not.toContain(over);
   }, 15_000);
 });
 

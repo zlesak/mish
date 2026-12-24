@@ -64,6 +64,13 @@ export function skippedText(t: TFunction<'chapters'>, item: MoodleImportSummaryS
   }
 }
 
-/** Items the summary shows as "not converted"; SVG_SANITIZED is converted (cleaned), so it is not among them. */
+/** Converted, but the teacher should look: shown apart from what was not converted. */
+export const toCheck = (items: readonly MoodleImportSummarySkippedItem[]) =>
+  items.filter((item) => item.code === 'PAGE_ENCODING');
+
+/**
+ * Items the summary shows as "not converted"; SVG_SANITIZED is converted (cleaned) and {@link toCheck} are converted
+ * too, so they are not among them.
+ */
 export const notConverted = (items: readonly MoodleImportSummarySkippedItem[]) =>
-  items.filter((item) => item.code !== 'SVG_SANITIZED');
+  items.filter((item) => item.code !== 'SVG_SANITIZED' && item.code !== 'PAGE_ENCODING');

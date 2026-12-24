@@ -5,6 +5,7 @@ import { EmptyState } from '../../primitives/EmptyState/EmptyState';
 import field from '../../primitives/Field/Field.module.css';
 import { cx } from '../../internal/cx';
 import hidden from '../../internal/a11y.module.css';
+import { normalizeText } from '../../internal/normalize';
 import styles from './SelectDialog.module.css';
 
 export interface SelectDialogItem {
@@ -22,6 +23,8 @@ export interface SelectDialogProps {
   items: SelectDialogItem[];
   /** Pre-selected item (the current model of the subchapter, the current owner). */
   selectedId?: string;
+  /** False = the chosen id cannot be confirmed (yet). */
+  canSelect?: (id: string) => boolean;
   /** Called with the chosen item when the user confirms; the dialog then closes. */
   onSelect: (id: string) => void;
   cancelLabel: string;
@@ -48,9 +51,8 @@ export interface SelectDialogProps {
   onOpenChange?: (isOpen: boolean) => void;
 }
 
-/** Lower case without diacritics, for matching typed text ("Stehenní" ~ "stehenni"). */
-export const normalizeForSearch = (text: string) =>
-  text.normalize('NFD').replace(/\p{M}/gu, '').toLocaleLowerCase('cs');
+/** For matching typed text ("Stehenní" ~ "stehenni"): the rule of the filter bar's combo box. */
+export const normalizeForSearch = normalizeText;
 
 /**
  * Dialog for choosing one item from a searchable list (a model for a subchapter, a new owner, #113; board KStavy
@@ -64,6 +66,7 @@ export function SelectDialog({
   items,
   selectedId,
   onSelect,
+  canSelect,
   cancelLabel,
   confirmLabel,
   listLabel,
@@ -117,7 +120,7 @@ export function SelectDialog({
             {cancelLabel}
           </Button>
           <Button
-            isDisabled={chosen === undefined}
+            isDisabled={chosen === undefined || canSelect?.(chosen) === false}
             onPress={() => {
               if (chosen === undefined) return;
               onSelect(chosen);

@@ -69,7 +69,11 @@ export type AuthState =
 
 /** The sign-in service does not answer: no address of it is handed out. */
 export class SignInServiceError extends Error {
-  constructor(cause?: unknown) {
+  /** `returnTo`: where the sign-in that could not be finished was going. */
+  constructor(
+    cause?: unknown,
+    readonly returnTo?: string,
+  ) {
     super('the sign-in service does not answer', { cause });
     this.name = 'SignInServiceError';
   }
@@ -82,6 +86,8 @@ export interface AuthClientOptions {
   loadPort: () => Promise<OidcPort>;
   /** Full-page navigation (sign-in, sign-out). */
   navigate: (url: string) => void;
+  /** The same, leaving no way back to the current address. */
+  replace: (url: string) => void;
   /** Re-login without leaving the page: opens the authorization URL in a popup, resolves with its callback URL. */
   popupSignin: (url: string | Promise<string>) => Promise<string>;
   /** Session restore: loads the prompt=none authorization URL in a hidden frame, resolves with its callback URL. */
@@ -113,8 +119,11 @@ export interface AuthClient {
   /** Start-up housekeeping: PKCE state of abandoned sign-ins is removed from sessionStorage. */
   clearStaleState(): Promise<void>;
   subscribe(listener: () => void): () => void;
-  /** Leaves for Keycloak; comes back to `returnTo` (path + query of this app). */
-  signIn(returnTo: string): Promise<void>;
+  /**
+   * Leaves for Keycloak; comes back to `returnTo` (path + query of this app). `replace`: the current address is a page
+   * that only starts the sign-in, so Back must not come to it.
+   */
+  signIn(returnTo: string, options?: { replace?: boolean }): Promise<void>;
   /** `signIn` for a button: a failure goes to `/sign-in`, which says so. */
   signInFromPage(returnTo: string): Promise<void>;
   /** Handles the redirect back from Keycloak; returns where to go next. */
@@ -392,9 +401,10 @@ export function createAuthClient(options: AuthClientOptions): AuthClient {
     );
   }
 
-  async function signIn(returnTo: string): Promise<void> {
+  async function signIn(returnTo: string, { replace = false } = {}): Promise<void> {
     const p = await port();
-    options.navigate(await p.signinUrl({ returnTo: safeReturnTo(returnTo, options.origin), mode: 'redirect' }));
+    const url = await p.signinUrl({ returnTo: safeReturnTo(returnTo, options.origin), mode: 'redirect' });
+    (replace ? options.replace : options.navigate)(url);
   }
 
   async function reauthenticate(onUnavailable?: () => void): Promise<boolean> {
@@ -488,7 +498,9 @@ export function createAuthClient(options: AuthClientOptions): AuthClient {
       } catch (error) {
         console.warn('[@mish/auth] sign-in callback failed', describeError(error));
         if (state.status === 'restoring') setAnonymous(error);
-        return '/';
+        // Back to the page of the press, which says that signing in does not work.
+        const returnTo = error instanceof SignInServiceError ? error.returnTo : undefined;
+        return safeReturnTo(returnTo ?? '/', options.origin);
       }
     },
     signOut(stillWanted) {

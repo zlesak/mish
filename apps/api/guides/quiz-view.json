@@ -253,7 +253,7 @@
       "id": "p17b",
       "type": "paragraph",
       "data": {
-        "text": "Když během kvízu vyprší přihlášení, objeví se dialog <i>Přihlášení vypršelo</i>. Zvolte <b>Přihlásit se znovu</b>. Odpovědi zůstanou na stránce a po přihlášení se odešlou, stránku proto nezavírejte. Čas kvízu s limitem běží dál; odpovědi, které server nedostane do konce limitu a 15 sekund tolerance, se nezapočítají."
+        "text": "Když během kvízu vyprší přihlášení, objeví se dialog <i>Přihlášení vypršelo</i>. Zvolte <b>Přihlásit se znovu</b>. Odpovědi zůstanou na stránce a po přihlášení se odešlou, stránku proto nezavírejte. Čas kvízu s limitem běží dál; odpovědi, které server nedostane do konce limitu a 15 sekund tolerance, se nezapočítají. Když dialog zavřete, nad otázkami stojí <i>Odpovědi čekají na přihlášení</i>. Když přihlášení vypršelo při odevzdávání, stránka po přihlášení buď kvíz odevzdá sama, nebo napíše <i>Kvíz zatím není odevzdaný</i>; pak zvolte <b>Odeslat znovu</b>."
       }
     },
     {
@@ -268,7 +268,7 @@
       "id": "p17d",
       "type": "paragraph",
       "data": {
-        "text": "Na kvíz odpovídejte jen v jednom okně. Když na něj odpovíte i v jiném okně nebo na jiném zařízení, stránka po návratu napíše <i>Kvíz je otevřený i jinde</i> a ukáže odpovědi uložené odtamtud; mohou nahradit vaši neodeslanou změnu. Když na to přijde až při odesílání, kvíz se neodevzdá: zkontrolujte odpovědi a odevzdejte ho znovu."
+        "text": "Na kvíz odpovídejte jen v jednom okně. Když na něj odpovíte i v jiném okně nebo na jiném zařízení, stránka po návratu do okna nebo po uložení odpovědi napíše <i>Kvíz je otevřený i jinde</i> a ukáže odpovědi uložené odtamtud; mohou nahradit vaši neodeslanou změnu. Když na to přijde až při odesílání, kvíz se neodevzdá: zkontrolujte odpovědi a odevzdejte ho znovu."
       }
     },
     {

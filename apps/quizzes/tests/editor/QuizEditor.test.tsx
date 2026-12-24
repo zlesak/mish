@@ -1189,6 +1189,51 @@ describe('editing a stored quiz', () => {
     expect(record()?.name).toContain('!');
   });
 
+  it('a save that succeeds late: what was typed in the editor opened meanwhile is still offered', async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const usual = replies.update;
+    replies.update = () => gate.then(() => usual()) as unknown as Response;
+    const record = () => drafts.store!.data.get('alice-sub:quiz:q1');
+    await openStored();
+    const u = user();
+    enter(field(t('basics.name')), '!');
+    await u.click(screen.getByRole('button', { name: t('bar.saveDraft') }));
+    await u.click(screen.getByRole('button', { name: t('bar.cancel') }));
+    const dialog = await screen.findByRole('alertdialog', { name: i18n.t('common:save.leave.title') });
+    await u.click(within(dialog).getByRole('button', { name: i18n.t('common:save.leave.leave') }));
+    await waitFor(() => expect(currentLocation()).toBe('/quizzes/q1'));
+    await act(async () => void (await goTo('/quizzes/q1/edit')));
+    await screen.findByRole('button', { name: t('localDraft.restore') });
+    enter(field(t('basics.name')), ' jinak');
+    await act(async () => void window.dispatchEvent(new Event('pagehide')));
+    expect((record()?.body as { name: string }).name).toContain(' jinak');
+    await act(async () => release());
+    await waitFor(() => expect(record()).toMatchObject({ kept: true }));
+  });
+
+  it('a save that fails under the question about leaving: after "Zůstat" the keyboard is on the save button', async () => {
+    let reject!: (error: Error) => void;
+    const gate = new Promise<Response>((_, refuse) => (reject = refuse));
+    replies.update = () => gate as unknown as Response;
+    await openStored();
+    const u = user();
+    enter(field(t('basics.name')), '!');
+    const saveDraft = () => screen.getByRole('button', { name: t('bar.saveDraft') });
+    await u.click(saveDraft());
+    // As a browser, which takes the focus from a disabled button (jsdom leaves it); then a way out as Back.
+    (document.activeElement as HTMLElement).blur();
+    const link = Object.assign(document.createElement('a'), { href: '/models' });
+    document.body.append(link);
+    fireEvent.click(link);
+    link.remove();
+    await screen.findByRole('alertdialog', { name: i18n.t('common:save.leave.title') });
+    await act(async () => reject(new TypeError('Failed to fetch')));
+    const dialog = await screen.findByRole('alertdialog', { name: t('leave.title') });
+    await u.click(within(dialog).getByRole('button', { name: t('leave.stay') }));
+    await waitFor(() => expect(document.activeElement).toBe(saveDraft()));
+  });
+
   it('unsaved changes: "Zrušit" asks "Odejít bez uložení?", staying keeps the form and leaving goes to the quiz', async () => {
     await openStored();
     const u = user();
@@ -1598,7 +1643,12 @@ describe('leaving and the local draft (#67, R57, NAV-006, NAV-007)', () => {
     const dialog = await screen.findByRole('alertdialog', { name: t('leave.title') });
     await u.click(within(dialog).getByRole('button', { name: t('leave.leave') }));
     await waitFor(() => expect(currentLocation()).toBe('/quizzes/q1'));
-    expect(drafts.store!.data.size).toBe(0);
+    // What was typed now goes with the answer; the offer was not answered, so its text stays.
+    await waitFor(() =>
+      expect([...drafts.store!.data.values()].map((r) => (r.body as { name: string }).name)).toEqual([
+        'Rozepsaný kvíz',
+      ]),
+    );
   });
 });
 
@@ -2945,6 +2995,9 @@ describe('a create without an answer: the next save finds out what happened (#64
     enter(nameField(), ' dál');
     await save();
     expect(await screen.findByText(t('createUnknown.text'))).toBeTruthy();
+    // The title does not claim more than the text.
+    expect(screen.getByText(t('left.saveUnknown'))).toBeTruthy();
+    expect(screen.queryByText(t('saveFailed'))).toBeNull();
     await save();
     await waitFor(() => expect(posts()).toHaveLength(3));
     await save();
@@ -2986,9 +3039,16 @@ describe('a create without an answer: the next save finds out what happened (#64
   it('the quiz was changed meanwhile: a conflict, the typed text stays', async () => {
     await fillAndSave();
     enter(nameField(), ' dál');
-    replies.update = () => problem(409, 'VERSION_CONFLICT');
+    // Late enough for the editor to be the quiz's by then.
+    replies.update = () =>
+      new Promise<Response>((resolve) =>
+        setTimeout(() => resolve(problem(409, 'VERSION_CONFLICT')), 200),
+      ) as unknown as Response;
     await save();
-    expect(await screen.findByRole('alertdialog', { name: t('conflict.title') })).toBeTruthy();
+    const dialog = await screen.findByRole('alertdialog', { name: t('conflict.title') });
+    // The text is kept, and the dialog says so.
+    expect(within(dialog).getByText(t('conflict.reloadNote'))).toBeTruthy();
+    expect(drafts.store!.data.get('alice-sub:quiz:new1')).toMatchObject({ kept: true });
     await user().click(screen.getByRole('button', { name: t('conflict.back') }));
     expect(nameField().value).toBe('Nový dál');
     await waitFor(() => expect(currentLocation()).toBe('/quizzes/new1/edit'));

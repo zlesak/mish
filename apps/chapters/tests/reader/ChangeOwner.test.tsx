@@ -2,8 +2,9 @@
 // "Změnit vlastníka" of a chapter (#113, M2-13): the administrator's button in the reader, the picker of known teachers,
 // the confirmation, the request (ownerId + version) and the refusal of a non-teacher.
 import { act, cleanup, configure, getConfig, render, screen, waitFor, within } from '@testing-library/react';
+import { onlineManager } from '@tanstack/react-query';
 import userEvent from '@testing-library/user-event';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { onTestFinished, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { I18nextProvider, type I18n } from '@mish/i18n';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { Chapter } from '@mish/api-client/chapters';
@@ -38,12 +39,20 @@ let down = false;
 /** Holds the reads of the chapter until the test lets them go. */
 let held: Promise<void> | undefined;
 let refuse = false;
+/** Holds the first page of teachers until the test lets it go. */
+let heldTeachers: Promise<void> | undefined;
+/** The teachers listed, when not both. */
+let listed: typeof teachers | undefined;
 /** The list of teachers says 102; its second page fails. */
 let morePagesFail = false;
 let keepRefused: string | null = null;
 const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
   const url = new URL(String(input), 'https://app');
   const key = `${init?.method ?? 'GET'} ${url.pathname}`;
+  if (key === 'GET /api/users') {
+    await heldTeachers;
+    if (listed) return json(listed);
+  }
   if (stored) {
     if (down && url.pathname !== '/api/users') return json({ status: 503, code: 'SERVICE_UNAVAILABLE' }, 503);
     if (key === 'GET /api/chapters/c1') {
@@ -406,4 +415,49 @@ describe('#724 a further page of teachers that fails', () => {
     expect(await within(picker).findByText(note, {}, { timeout: 20_000 })).toBeTruthy();
     morePagesFail = false;
   }, 40_000);
+});
+
+describe('the picker before a teacher can be chosen', () => {
+  const open = async (user: ReturnType<typeof userEvent.setup>) => {
+    render(remote(i18n, '/chapters/c1'));
+    await user.click(await screen.findByRole('button', { name: t('owner.button') }));
+    return screen.findByRole('dialog', { name: t('owner.title', { name: 'Stehenní kost' }) });
+  };
+
+  it('while the teachers load it says that it is loading, not that none was found', async () => {
+    let arrive!: () => void;
+    heldTeachers = new Promise<void>((resolve) => (arrive = resolve));
+    const picker = await open(userEvent.setup());
+    expect(within(picker).getByRole('status').textContent).toBe(t('owner.loading'));
+    expect(within(picker).queryByText(t('owner.empty.title'))).toBeNull();
+    arrive();
+    heldTeachers = undefined;
+    await within(picker).findByRole('button', { name: /Dana Svobodová/ });
+  });
+
+  it('"Vybrat" waits for a choice with a name: the present owner who is not listed is none', async () => {
+    listed = { ...teachers, elements: teachers.elements.slice(1), totalElements: 1 };
+    const user = userEvent.setup();
+    const picker = await open(user);
+    const other = await within(picker).findByRole('button', { name: /Dana Svobodová/ });
+    const pick = within(picker).getByRole('button', { name: t('owner.pick') }) as HTMLButtonElement;
+    expect(pick.disabled).toBe(true);
+    await user.click(other);
+    expect(pick.disabled).toBe(false);
+    listed = undefined;
+  });
+
+  it('offline, the load that cannot start is not said to be under way', async () => {
+    onlineManager.setOnline(false);
+    onTestFinished(() => onlineManager.setOnline(true));
+    render(remote(i18n, '/chapters/c1'));
+    const user = userEvent.setup();
+    onlineManager.setOnline(true);
+    await screen.findByRole('button', { name: t('owner.button') });
+    onlineManager.setOnline(false);
+    await user.click(screen.getByRole('button', { name: t('owner.button') }));
+    const picker = await screen.findByRole('dialog', { name: t('owner.title', { name: 'Stehenní kost' }) });
+    await within(picker).findByText(i18n.t('common:noConnection'));
+    expect(within(picker).queryByText(t('owner.loading'))).toBeNull();
+  });
 });
