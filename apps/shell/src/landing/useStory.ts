@@ -35,9 +35,21 @@ export const useHydrated = () =>
   );
 export const useReducedMotion = () => useMedia(REDUCED, false);
 
-/** Where the reader was on each history entry that showed the interactive part, by the router's key of the entry. */
+/** Where the reader was on each history entry that showed the interactive part, by the key of the entry. */
 const positions = new Map<string, number>();
-const entry = () => (window.history.state as { key?: string } | null)?.key ?? 'default';
+
+/**
+ * The key of the entry on screen. The router gives none to the first entry of a visit, and a plain link to an anchor
+ * (the call to try, the skip link, the way up) makes an entry without one: such an entry gets its own here, beside what
+ * it holds already (`idx`, by which the router and the leave guard count).
+ */
+function entry(): string {
+  const state = window.history.state as { key?: string } | null;
+  if (state?.key) return state.key;
+  const key = Math.random().toString(36).slice(2, 10);
+  window.history.replaceState({ ...state, key }, '');
+  return key;
+}
 
 /** Whether this document has shown the interactive part already: a later POP to it is Back or Forward. */
 let shown = false;
@@ -88,6 +100,18 @@ export function useStepScroll(rootRef: RefObject<HTMLElement | null>, navigation
       positions.set(entry(), window.scrollY);
       update();
     };
+    // Nothing remembered (another document in between) and nothing restored by the browser, once it has had its turn:
+    // the address says which step.
+    let settle = 0;
+    const toAddress = () => {
+      settle = requestAnimationFrame(() => {
+        if (window.scrollY === 0) target?.scrollIntoView?.({ behavior: 'instant' });
+      });
+    };
+    if (!arrival && left === undefined && target) {
+      if (document.readyState === 'complete') toAddress();
+      else window.addEventListener('load', toAddress, { once: true });
+    }
     update();
     // Links travel smoothly only from here on: a smooth scroll to the address's step, the browser's own or ours, ends
     // hundreds of pixels off on a slow machine, where the page still changes under it (snap.css).
@@ -99,6 +123,8 @@ export function useStepScroll(rootRef: RefObject<HTMLElement | null>, navigation
       unwatch();
       cancelAnimationFrame(travel);
       cancelAnimationFrame(back);
+      cancelAnimationFrame(settle);
+      window.removeEventListener('load', toAddress);
       document.documentElement.removeAttribute('data-travel');
       window.removeEventListener('scroll', follow);
       window.removeEventListener('resize', update);

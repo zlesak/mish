@@ -39,7 +39,7 @@ afterEach(() => {
   cleanup();
   vi.useRealTimers();
   vi.restoreAllMocks();
-  window.location.hash = '';
+  window.history.replaceState(null, '', '/');
 });
 
 describe('useStepScroll', () => {
@@ -83,9 +83,56 @@ describe('useStepScroll', () => {
     expect(into).toHaveBeenCalledOnce();
   });
 
-  it.each(['reload', 'back_forward'])('does not jump when the document is opened by %s', (type) => {
-    documentOpenedBy(type);
+  it.each(['reload', 'back_forward'])(
+    'leaves the position the browser restored when the document is opened by %s',
+    (type) => {
+      vi.useFakeTimers();
+      documentOpenedBy(type);
+      vi.spyOn(window, 'scrollY', 'get').mockReturnValue(3882);
+      render(<Story />);
+      vi.advanceTimersByTime(100);
+      expect(into).not.toHaveBeenCalled();
+    },
+  );
+
+  it('goes to the step of the address when nothing is remembered and the browser restored nothing', () => {
+    vi.useFakeTimers();
+    documentOpenedBy('back_forward');
+    vi.spyOn(window, 'scrollY', 'get').mockReturnValue(0);
     render(<Story />);
     expect(into).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(100);
+    expect(into).toHaveBeenCalledExactlyOnceWith({ behavior: 'instant' });
+  });
+
+  it('keeps a position of its own for the entry a link with an anchor makes, which has no key', () => {
+    vi.useFakeTimers();
+    const to = vi.fn();
+    vi.stubGlobal('scrollTo', to);
+    const at = vi.spyOn(window, 'scrollY', 'get').mockReturnValue(0);
+    const scrolledTo = (y: number) => {
+      at.mockReturnValue(y);
+      fireEvent.scroll(window);
+    };
+    // The first entry of the visit, as the router leaves it: a number and no key.
+    window.history.replaceState({ idx: 0 }, '', '/');
+    const first = render(<Story />);
+    scrolledTo(3882);
+    const firstEntry = window.history.state as object;
+    expect(firstEntry).toMatchObject({ idx: 0 });
+    first.unmount();
+    // Back on the page by a link, then an anchor of the page itself: an entry without a key.
+    window.history.pushState({ idx: 2, key: 'logo' }, '', '/');
+    const again = render(<Story arrival="PUSH" />);
+    window.history.pushState(null, '', '/#quiz');
+    scrolledTo(2300);
+    again.unmount();
+    // Back through the history to the first entry.
+    window.history.replaceState(firstEntry, '', '/');
+    at.mockReturnValue(0);
+    render(<Story />);
+    vi.advanceTimersByTime(100);
+    expect(to).toHaveBeenCalledExactlyOnceWith({ top: 3882, behavior: 'instant' });
+    vi.unstubAllGlobals();
   });
 });
