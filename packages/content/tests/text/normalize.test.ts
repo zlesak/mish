@@ -7,9 +7,13 @@ import { chapterParts, normalizeSearchText, normalizeWithMap, originalRange } fr
 // PV-11 (#53, SRC-022/023): the normalized text of a part keeps a map back to the original, so a highlight found in the
 // normalized text (no diacritics, lower case, single spaces) points at the same letters of the original text.
 
+/** Zero-width space and joiners, word joiner, soft hyphen, BOM: what pasted texts carry unseen (#733). */
+const INVISIBLE = /[\u00AD\u200B-\u200D\u2060\uFEFF]/g;
+
 /** The normalization before PV-11, on the whole string (the reference: the index and the queries were built with it). */
 const reference = (text: string) =>
   text
+    .replace(INVISIBLE, '')
     .normalize('NFD')
     .replace(/\p{M}+/gu, '')
     .toLowerCase()
@@ -41,6 +45,10 @@ const tricky = fc
         '\n\t',
         '\u00A0',
         '\u2003',
+        '\u00AD',
+        '\u200B',
+        '\u200D',
+        '\uFEFF',
       ),
       fc.string({ unit: 'grapheme', maxLength: 4 }),
       fc.string({ unit: 'binary', maxLength: 3 }),
@@ -125,6 +133,20 @@ describe('normalizeWithMap (PV-11, SRC-023)', () => {
     const shifted = normalizeWithMap('  a   b');
     expect(shifted.text).toBe('a b');
     expect(shifted.map).toEqual([0, 2, 2, 6, 3, 7]);
+  });
+
+  it('invisible characters of pasted text are dropped, and a highlight still covers the letters (#733)', () => {
+    for (const c of ['\u00AD', '\u200B', '\u200C', '\u200D', '\u2060', '\uFEFF']) {
+      expect(normalizeSearchText(`${c}Srde${c}č${c}ní ${c} komora${c}`), `U+${c.charCodeAt(0).toString(16)}`).toBe(
+        'srdecni komora',
+      );
+      expect(normalizeSearchText(c)).toBe('');
+    }
+    const original = 'a Srde\u00ADč\u200Bní b';
+    const { text, map } = normalizeWithMap(original);
+    const at = text.indexOf('srdecni');
+    const range = originalRange(map, text.length, at, at + 'srdecni'.length);
+    expect(original.slice(range.start, range.end)).toBe('Srde\u00ADč\u200Bní');
   });
 
   it('a blank text is empty and maps nothing', () => {

@@ -4,11 +4,11 @@
 import { plainText } from '../sanitize/inline.js';
 import { normalizeWithMap } from './normalize.js';
 
-export { normalizeWithMap, originalRange, type NormalizedText, type OffsetMap } from './normalize.js';
+export { foldSearchChar, normalizeWithMap, originalRange, type NormalizedText, type OffsetMap } from './normalize.js';
 
 /**
- * Lower case, without diacritics (NFD minus combining marks), whitespace collapsed to single spaces, trimmed. Folded
- * per code point (PV-11, normalize.ts), so a Greek "Σ" is always "σ".
+ * Lower case, without diacritics (NFD minus combining marks) and invisible characters, whitespace collapsed to single
+ * spaces, trimmed. Folded per code point (PV-11, normalize.ts), so a Greek "Σ" is always "σ".
  */
 export function normalizeSearchText(text: string): string {
   return normalizeWithMap(text).text;

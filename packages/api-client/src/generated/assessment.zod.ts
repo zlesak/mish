@@ -2573,7 +2573,7 @@ export const ListQuizResultsQueryParams = zod.object({
     .enum(['created', 'name', 'percentage', 'totalScore', 'userName'])
     .default(listQuizResultsQuerySortByDefault)
     .describe(
-      'Pole pro řazení (#91 řazení podle skóre). `name` se řadí bez ohledu na diakritiku a velikost písmen (SRC-008);\nstejné hodnoty rozhodne id, takže pořadí drží i mezi stránkami.\n',
+      'Pole pro řazení (#91 řazení podle skóre). `name` a `userName` (jméno studenta uložené při vzniku výsledku) se řadí bez ohledu na\ndiakritiku a velikost písmen (SRC-008);\nstejné hodnoty rozhodne id, takže pořadí drží i mezi stránkami.\n',
     ),
   sortDir: zod.enum(['asc', 'desc']).default(listQuizResultsQuerySortDirDefault).describe('Směr řazení.'),
   name: zod

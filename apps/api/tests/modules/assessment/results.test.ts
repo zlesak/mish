@@ -38,6 +38,7 @@ import {
 } from '../../../src/modules/assessment/item-analysis';
 import { OverviewAccumulator, withAnalysis, type OverviewInput } from '../../../src/modules/assessment/overview';
 import {
+  NAMES,
   areaNamesByTexture,
   AREA,
   correctAnswers,
@@ -48,7 +49,7 @@ import {
   startHarness,
   type Harness,
 } from './harness.fixture';
-import { EMPTY_AFTER_FOLDING, HITS, MISSES } from '../../shared/name-queries';
+import { AUTHORS, AUTHORS_ASCENDING, EMPTY_AFTER_FOLDING, HITS, MISSES } from '../../shared/name-queries';
 
 let h: Harness;
 beforeAll(async () => {
@@ -447,6 +448,23 @@ describe('filters and sorting (R46, ASM-059, #91)', () => {
       for (let page = 0; page < names.length; page++)
         paged.push(...(await found({ sortBy: 'name', sortDir, size: '1', page: String(page) })));
       expect(sortDir === 'asc' ? paged : [...paged].reverse()).toEqual(ascending);
+    }
+  });
+
+  it('#733: sortBy=userName orders the students without regard to diacritics and case', async () => {
+    await ownerEvent('quiz-1', 'alice', 1);
+    const subs = AUTHORS.map((_, i) => `student-${i}`);
+    for (const [i, sub] of subs.entries()) NAMES.set(sub, AUTHORS[i]!);
+    try {
+      for (const sub of subs) await takeQuiz('quiz-1', () => h.auth(sub, ['student']), 1);
+      for (const query of ['sortDir=asc', 'sortDir=desc']) {
+        const body = (await get(`/api/results?sortBy=userName&${query}`, alice)).body;
+        expect(JSON.stringify(body)).not.toContain('userNameKey');
+        const names = (body.elements as { userName: string }[]).map((e) => e.userName);
+        expect(query === 'sortDir=asc' ? names : names.reverse()).toEqual(AUTHORS_ASCENDING);
+      }
+    } finally {
+      for (const sub of subs) NAMES.delete(sub);
     }
   });
 
@@ -1104,6 +1122,7 @@ async function seedCase(c: CellCase, sub: string): Promise<void> {
     attemptNumber: 1,
     userId,
     userName: null,
+    userNameKey: '',
     name: 'Kvíz',
     nameKey: 'kviz',
     chapterId: 'ch-1',

@@ -41,7 +41,14 @@ import { makeItemId, QuizzesService } from '../../../src/modules/quizzes/quizzes
 import { gateAreas, settledWithin } from '../../shared/areas-gate.fixture';
 import { areaIdOf, modelAreas } from '../../shared/areas.fixture';
 import { afterNextRead } from '../../shared/write-races';
-import { EMPTY_AFTER_FOLDING, HITS, MISSES, SEARCHED_NAME } from '../../shared/name-queries';
+import {
+  AUTHORS,
+  AUTHORS_ASCENDING,
+  EMPTY_AFTER_FOLDING,
+  HITS,
+  MISSES,
+  SEARCHED_NAME,
+} from '../../shared/name-queries';
 
 // The quizzes module end to end on a Testcontainers Mongo replica set (M3-4 Done): QZ rules of the service layer, the
 // key only for owner and admin (AUTH-013, S1, S2/QZ-045), read access by the matrix in detail and list (D7, R49),
@@ -650,6 +657,18 @@ describe('read access: detail and list agree (D7, QZ-039, QZ-040, QZ-042, R49)',
       for (const q of HITS) expect(await list({ [param]: q }), `${param}=${q}`).toEqual([found]);
       for (const q of MISSES) expect(await list({ [param]: q }), `${param}=${q}`).toEqual([]);
       for (const q of EMPTY_AFTER_FOLDING) expect(await list({ [param]: q }), `${param}=${q}`).toHaveLength(2);
+    }
+  });
+
+  it('sortBy=creatorName orders the authors without regard to diacritics and case', async () => {
+    for (const [i, name] of AUTHORS.entries())
+      await createQuiz({ name: 'Kvíz' }, async () => ({
+        Authorization: `Bearer ${await issuer.token({ sub: `autor-${i}`, roles: ['teacher'], claims: { name } })}`,
+      }));
+    for (const sortDir of ['asc', 'desc']) {
+      const res = await get(`/api/quizzes?sortBy=creatorName&sortDir=${sortDir}`, alice);
+      const names = (res.body.elements as { creatorName: string }[]).map((e) => e.creatorName);
+      expect(sortDir === 'asc' ? names : names.reverse()).toEqual(AUTHORS_ASCENDING);
     }
   });
 

@@ -95,7 +95,14 @@ import { failFinalWrite } from '../../shared/final-write';
 import { uploadDeadlineMs, UploadsService } from '../../../src/modules/models/uploads.service';
 import { UsageConsumer } from '../../../src/modules/models/usage.consumer';
 import { afterNextRead } from '../../shared/write-races';
-import { EMPTY_AFTER_FOLDING, HITS, MISSES, SEARCHED_NAME } from '../../shared/name-queries';
+import {
+  AUTHORS,
+  AUTHORS_ASCENDING,
+  EMPTY_AFTER_FOLDING,
+  HITS,
+  MISSES,
+  SEARCHED_NAME,
+} from '../../shared/name-queries';
 import { normalizeSearchText } from '@mish/content';
 
 // The models module end to end on a Testcontainers Mongo replica set (M2-4): uploads by files with file-check (R30,
@@ -2244,6 +2251,18 @@ describe('M3-3: listModels sorts by creatorName and finds authors without diacri
     expect(response.status).toBe(200);
     expect((response.body.elements as { id: string }[]).map((m) => m.id)).toEqual([a, c, d]);
     expect(await idsOf({ sortBy: 'creatorName', sortDir: 'desc' })).toEqual([d, c, a]);
+  });
+
+  it('sortBy=creatorName orders the authors without regard to diacritics and case', async () => {
+    for (const name of AUTHORS) await seedModel({ name: 'M', creatorName: name });
+    for (const sortDir of ['asc', 'desc']) {
+      const res = await http()
+        .get('/api/models')
+        .query({ sortBy: 'creatorName', sortDir })
+        .set(await auth('alice-sub'));
+      const names = (res.body.elements as { creatorName: string }[]).map((e) => e.creatorName);
+      expect(sortDir === 'asc' ? names : names.reverse()).toEqual(AUTHORS_ASCENDING);
+    }
   });
 
   it('MOD-LIST-creatorName: "novakova" and "DVORAKOVA" find the authors with diacritics', async () => {

@@ -59,6 +59,8 @@ export interface ResultDocument {
   userId: string;
   /** Display name at submission, for sorting by student (#91); the response prefers the current name (R32). */
   userName: string | null;
+  /** `normalizeSearchText(userName)`, '' without a name: the order by student (SRC-008). Written with `userName`. */
+  userNameKey: string;
   /** Quiz name from the attempt snapshot (ASM-042). */
   name: string;
   /** `normalizeSearchText(name)` (SRC-008): the quiz name is searched and sorted by it. */

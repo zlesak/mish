@@ -47,7 +47,14 @@ import {
   type ChapterVersionDocument,
 } from '../../../src/modules/chapters/versions/version';
 import { areaIdOf, modelAreas } from '../../shared/areas.fixture';
-import { EMPTY_AFTER_FOLDING, HITS, MISSES, SEARCHED_NAME } from '../../shared/name-queries';
+import {
+  AUTHORS,
+  AUTHORS_ASCENDING,
+  EMPTY_AFTER_FOLDING,
+  HITS,
+  MISSES,
+  SEARCHED_NAME,
+} from '../../shared/name-queries';
 
 // The chapters module end to end on a Testcontainers Mongo replica set (M2-5 Done): CH and CRS rules, access by the
 // matrix (D5, D7, R35) in detail *and* list, content sanitized on every write (T-B7-01), versions (CH-023, R36), events
@@ -1029,6 +1036,19 @@ describe('listChapters: names are searched and sorted by the folded key (SRC-008
       .get('/api/chapters')
       .set(await alice());
     expect(JSON.stringify(listed.body)).not.toMatch(/nameKey|creatorNameKey/);
+  });
+
+  it('sortBy=creatorName orders the authors without regard to diacritics and case', async () => {
+    for (const [i, name] of AUTHORS.entries())
+      await createId({ name: 'Kapitola' }, () => bearer(`autor-${i}`, ['teacher'], { name }));
+    for (const sortDir of ['asc', 'desc']) {
+      const res = await http()
+        .get('/api/chapters')
+        .query({ sortBy: 'creatorName', sortDir })
+        .set(await alice());
+      const names = (res.body.elements as { creatorName: string }[]).map((e) => e.creatorName);
+      expect(sortDir === 'asc' ? names : names.reverse()).toEqual(AUTHORS_ASCENDING);
+    }
   });
 
   it('a query of the maximum length is accepted even when folding makes it longer', async () => {

@@ -440,6 +440,7 @@ export class AttemptsService implements OnModuleInit {
         attemptNumber: doc.number,
         userId: doc.userId,
         userName,
+        userNameKey: normalizeSearchText(userName ?? ''),
         name: doc.quizName,
         nameKey: normalizeSearchText(doc.quizName),
         chapterId: doc.chapterId,
