@@ -1,31 +1,8 @@
 /**
  * What the landing page says about the femur (#611): the structures (Latin, the same in every language; the areas of the
- * scan carry the same names), the terms of the chapter and the quiz. Anatomy only: nothing measured on the scan is here,
- * the camera's views of it come with the scan (stage.ts `ScanViews`).
+ * models carry the same names), the terms of the chapter and the quiz. Anatomy only: the camera's views come with each
+ * model (stage.ts `ScanViews`).
  */
-export const STRUCTURES: readonly string[] = [
-  'caput femoris',
-  'collum femoris',
-  'trochanter major',
-  'trochanter minor',
-  'fossa trochanterica',
-  'linea intertrochanterica',
-  'crista intertrochanterica',
-  'tuberositas glutealis',
-  'linea pectinea',
-  'labium mediale lineae asperae',
-  'labium laterale lineae asperae',
-  'linea supracondylaris medialis',
-  'linea supracondylaris lateralis',
-  'facies poplitea',
-  'condylus medialis',
-  'condylus lateralis',
-  'epicondylus medialis',
-  'epicondylus lateralis',
-  'fossa intercondylaris',
-  'facies patellaris',
-];
-
 /** The terms of the chapter's two paragraphs, by the placeholder of the text (`landing.chapter.p1`, `p2`). */
 export const CHAPTER_TERMS = [
   { head: 'caput femoris', neck: 'collum femoris' },

@@ -1,7 +1,7 @@
 // The public home page (#254, #611, NAV-008): the model on a stage with four steps (opening, chapter, list of
 // structures, quiz), the features, the part for teachers, both faculties and the call to sign in; the favicon set. The
-// release the suite runs on is built with the stand-in torus, so these specs also check that nothing invites a click on
-// a bone. Layout (393 and 320 px), colour modes, axe, headings, scroll snap and the stage are measured here; LCP/CLS of
+// release the suite runs on has no scan and shows the schematic femur (#853); without WebGL 2 nothing may invite a
+// click on the bone. Layout (393 and 320 px), colour modes, axe, headings, scroll snap and the stage are measured here; LCP/CLS of
 // `/` on the reference network are in perf.spec.ts (the route list has `/`).
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
@@ -30,18 +30,21 @@ test('opening: the h1, the lead, two calls to action for a visitor and the poste
   await expect(intro(page).getByText(landing.lead)).toBeVisible();
   await expect(intro(page).getByRole('link', { name: landing.start })).toHaveAttribute('href', '/sign-in');
   await expect(intro(page).getByRole('link', { name: landing.tryIt })).toHaveAttribute('href', '#chapter');
-  await expect(intro(page).getByText(landing.plateStandIn)).toBeVisible();
+  // The plate says what the model is; the structures' count stands where the text has its placeholder.
+  await expect(intro(page).getByText(landing.plateSchematic.split('}').at(-1)!)).toBeVisible();
   await expect(stageBox(page)).toHaveCount(1);
   await expect(stageBox(page).locator('img')).toHaveAttribute('alt', '');
-  for (const name of Object.values({ o: landing.stage.outer, t: landing.stage.top, i: landing.stage.inner }))
+  for (const name of ['caput femoris', 'trochanter major'])
     await expect(stageBox(page).getByText(name).first()).toBeAttached();
 });
 
 test('headings: one h1 and an h2 for every section', async ({ page }) => {
+  await withoutWebGL2(page);
   await page.goto('/');
   const headings = page.locator('main').getByRole('heading');
   await expect(h1(page)).toHaveCount(1);
-  expect(await headings.allTextContents()).toEqual([
+  // Retried: the chapter's title becomes this one once the missing WebGL 2 is found.
+  await expect(headings).toHaveText([
     shell.home.title,
     landing.chapter.titleStill,
     landing.structures.title,
@@ -54,10 +57,11 @@ test('headings: one h1 and an h2 for every section', async ({ page }) => {
 });
 
 test('without a model to click: the terms and the list are text and the quiz asks for the names', async ({ page }) => {
+  await withoutWebGL2(page);
   await page.goto('/');
   await expect(page.locator('#chapter').getByRole('button')).toHaveCount(0);
   await expect(page.locator('#model').getByRole('button')).toHaveCount(0);
-  await expect(page.locator('#model').getByRole('listitem')).toHaveCount(20);
+  await expect(page.locator('#model').getByRole('listitem')).toHaveCount(21);
   const options = page.locator('#quiz').getByRole('group').getByRole('button');
   await options.first().click();
   await expect(options.first()).toBeDisabled();
@@ -108,7 +112,7 @@ test('steps: an anchor opens its step; with a mouse there is no native snap, on 
 test('steps: keys scroll the page also after a click into its text', async ({ page }) => {
   await page.goto('/');
   // The text of a card: the focus goes to the content (the opening's text lets the pointer through to the model).
-  await page.locator('#chapter').getByText(landing.chapter.introStill).click();
+  await page.locator('#chapter').locator('h2').click();
   for (const key of ['ArrowDown', 'Space']) {
     const before = await page.evaluate(() => scrollY);
     await page.keyboard.press(key);
@@ -163,10 +167,17 @@ for (const [width, height] of [
     await restingAt(page);
     await page.mouse.move(width / 2, height - 200);
     for (const id of ['chapter', 'model', 'quiz']) {
+      const above = await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop));
+      const off = async () => Math.abs((await stepTop(page, id)) - above);
       await page.mouse.wheel(0, 120);
       await restingAt(page);
-      const above = await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop));
-      expect(Math.abs((await stepTop(page, id)) - above), id).toBeLessThanOrEqual(1);
+      // Under the model of a narrow window the list of structures is taller than the room: it is read through first.
+      if (id === 'quiz' && width < 768)
+        for (let notch = 0; notch < 6 && (await off()) > 1; notch++) {
+          await page.mouse.wheel(0, 120);
+          await restingAt(page);
+        }
+      expect(await off(), id).toBeLessThanOrEqual(1);
     }
   });
 }
@@ -380,7 +391,7 @@ test('the pre-rendered page (no JavaScript) has the text, the faculty logos and 
   await expect(intro(page).getByRole('link', { name: landing.start })).toHaveAttribute('href', '/sign-in');
   await expect(coop(page).getByRole('img', { name: landing.facultyLfhkAlt })).toBeVisible();
   await expect(page.locator('main [data-stage="poster"] img')).toBeVisible();
-  await expect(stageBox(page).getByText(landing.stage.outer).first()).toBeAttached();
+  await expect(stageBox(page).getByText('caput femoris').first()).toBeAttached();
   await expect(stageBox(page).locator('canvas')).toHaveCount(0);
   await context.close();
 });
@@ -460,9 +471,24 @@ test('stage: the poster is swapped for the live model in the same box; the canva
   const canvas = stageBox(page).locator('canvas');
   await expect(canvas).toHaveCount(1);
   await expect(canvas).toHaveAttribute('tabindex', '0');
-  await expect(canvas).toHaveAttribute('aria-label', landing.stageLabelStandIn);
+  await expect(canvas).toHaveAttribute('aria-label', landing.stageLabelSchematic);
   await expect(canvas).toHaveCSS('touch-action', 'pan-y');
   await expect(stageBox(page).getByText(landing.stage.hint)).toBeVisible();
+});
+
+test('stage: the whole story on the model: a structure of the list, and a question answered by a letter', async ({
+  page,
+}) => {
+  await openLiveStage(page);
+  await page.locator('#model').evaluate((step) => step.scrollIntoView());
+  const chip = page.locator('#model').getByRole('button', { name: 'facies poplitea' });
+  await chip.click();
+  await expect(chip).toHaveAttribute('aria-pressed', 'true');
+  await expect(stageBox(page).locator('[data-visible="true"]:not([data-poster-label])')).toHaveText('facies poplitea');
+  const letters = page.locator('#quiz').getByRole('group').getByRole('button');
+  await page.locator('#quiz').scrollIntoViewIfNeeded();
+  await letters.first().click();
+  await expect(page.locator('#quiz').getByRole('button', { name: landing.quiz.next })).toBeFocused();
 });
 
 test('stage: the model turns by itself, a horizontal drag turns it, and the labels stay on their points', async ({
@@ -577,7 +603,7 @@ test('stage fallback: a model file that cannot be loaded leaves the poster, no m
   page,
 }) => {
   const lines = recordConsole(page);
-  await page.route('**/landing/stage/anuloid.obj', (route) => route.fulfill({ status: 404, body: '' }));
+  await page.route('**/landing/stage/femur.glb', (route) => route.fulfill({ status: 404, body: '' }));
   await page.goto('/');
   test.skip(!(await hasWebGL2(page)), 'this browser has no WebGL 2');
   await page.waitForTimeout(6000);
@@ -586,7 +612,7 @@ test('stage fallback: a model file that cannot be loaded leaves the poster, no m
   await expect(stageBox(page).locator('[data-visible]:not([data-poster-label])')).toHaveCount(0);
   // The browser itself prints one "Failed to load resource" line for the 404 it was served; the page adds nothing, and
   // everything else (session and flag notices of the server) is what the poster-only page prints too.
-  const own = lines.filter((line) => line.url.endsWith('/landing/stage/anuloid.obj'));
+  const own = lines.filter((line) => line.url.endsWith('/landing/stage/femur.glb'));
   expect(own.map((line) => line.text)).toEqual([expect.stringMatching(/Failed to load resource/)]);
   const baseline = await consoleOfPoster(await page.context().newPage(), withoutWebGL2);
   expect(
@@ -604,7 +630,7 @@ test('stage: while the model is still loading the canvas is locked (pan-y, no po
   const page = await context.newPage();
   let release!: () => void;
   const held = new Promise<void>((resolve) => (release = resolve));
-  await page.route('**/landing/stage/anuloid.obj', async (route) => {
+  await page.route('**/landing/stage/femur.glb', async (route) => {
     await held;
     await route.continue();
   });
@@ -686,12 +712,12 @@ test("stage fallback: a texture that cannot be downloaded adds nothing to the co
   page,
 }) => {
   const lines = recordConsole(page);
-  await page.route('**/landing/stage/anuloid.png', (route) => route.fulfill({ status: 404, body: '' }));
+  await page.route('**/landing/stage/femur.png', (route) => route.fulfill({ status: 404, body: '' }));
   await page.goto('/');
   test.skip(!(await hasWebGL2(page)), 'this browser has no WebGL 2');
   await page.waitForTimeout(6000);
   await expect(page.getByRole('alert')).toHaveCount(0);
-  const own = lines.filter((line) => line.url.endsWith('/landing/stage/anuloid.png'));
+  const own = lines.filter((line) => line.url.endsWith('/landing/stage/femur.png'));
   expect(own.map((line) => line.text)).toEqual([expect.stringMatching(/Failed to load resource/)]);
   const baseline = await consoleOfPoster(await page.context().newPage(), withoutWebGL2);
   expect(
@@ -719,6 +745,8 @@ test('print without background graphics: the text of the dark parts is dark', as
   await page.goto('/#quiz');
   await page.locator('#quiz button').first().click();
   await page.locator('main #chapter').scrollIntoViewIfNeeded();
+  // Not left over the button that the answer brings: nothing is hovered on paper.
+  await page.mouse.move(0, 0);
   await page.emulateMedia({ media: 'print' });
   const light = await page.evaluate(() =>
     [...document.querySelectorAll('#main-content :is(h1, h2, p, li, a, button)')]

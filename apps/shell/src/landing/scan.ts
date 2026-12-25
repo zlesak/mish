@@ -1,9 +1,10 @@
 /**
  * The scan of the femur is not in the repository (the permission to publish it is open). A build with `MISH_LANDING_SCAN`
  * set to the folder with the prepared files takes their manifest (`scan.json`) in as a constant, and the server of the
- * release serves the folder at `/landing/scan/` (scan-setting.ts, tools/mf-config/src/serve.ts). Without it: the stand-in.
+ * release serves the folder at `/landing/scan/` (scan-setting.ts, tools/mf-config/src/serve.ts). Without it: the
+ * schematic femur (stage.ts).
  */
-import { NEUTRAL_VIEWS, standIn, type Poster, type ScanViews, type StageSource, type Vec3 } from './stage';
+import { NEUTRAL_VIEWS, schematic, stageArea, type Poster, type ScanViews, type StageSource, type Vec3 } from './stage';
 
 export interface ScanManifest {
   readonly model: string;
@@ -25,7 +26,7 @@ declare const __MISH_LANDING_SCAN__: ScanManifest | null | undefined;
 export const SCAN_PATH = '/landing/scan/';
 
 export function stageSourceFor(manifest: ScanManifest | null): StageSource {
-  if (!manifest) return standIn;
+  if (!manifest) return schematic;
   const file = (name: string) => `${SCAN_PATH}${name}`;
   const { posters } = manifest;
   return {
@@ -34,11 +35,7 @@ export function stageSourceFor(manifest: ScanManifest | null): StageSource {
     model: { url: file(manifest.model), textureUrl: file(manifest.texture) },
     areas: {
       textureUrl: file(manifest.areasTexture),
-      list: manifest.areas.map(({ name, color, spots }) => ({
-        key: name,
-        color,
-        ...(spots && { spots: spots.map(([point, normal]) => ({ point, normal })) }),
-      })),
+      list: manifest.areas.map(stageArea),
     },
     posters: posters && {
       wide: { ...posters.wide, src: file(posters.wide.src) },

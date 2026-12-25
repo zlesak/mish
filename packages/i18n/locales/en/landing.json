@@ -6,13 +6,10 @@
   "tryIt": "Try it without signing in",
   "models": "Browse the models",
   "plate": "{name}, the thigh bone. A photogrammetric scan of a real specimen with {count, number} named areas.",
-  "plateStandIn": "Sample model: a generated ring, not an anatomical specimen.",
+  "plateSchematic": "{name}, the thigh bone. A schematic, generated model with {count, number} named areas, not a scan or an anatomical specimen.",
   "stageLabel": "3D scan of a femur. Turn it with the arrow keys.",
-  "stageLabelStandIn": "3D sample model. Turn it with the arrow keys.",
+  "stageLabelSchematic": "3D schematic model of a femur. Turn it with the arrow keys.",
   "stage": {
-    "outer": "Outer rim",
-    "top": "Top surface",
-    "inner": "Inner rim",
     "hint": "Drag to turn",
     "loading": "The model is loading…",
     "late": "The model is not here yet; the quiz goes on with names."

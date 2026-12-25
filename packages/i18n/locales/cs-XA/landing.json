@@ -6,13 +6,10 @@
   "tryIt": "⟦Výýžkóůůšěť běěž příhláášěňíí⟧",
   "models": "⟦Přóóhléďňóóůť móóďělýý⟧",
   "plate": "⟦{name}, šťěěhěňňíí kóšť. Fóóťógřáámměťřííčký škěěň škůťěěčňéhóó přěpáářáťůů š {count, number} póójměňóóváňýýmí óóblášťmíí.⟧",
-  "plateStandIn": "⟦ŮŮkážkóóvý móóďěl: výýgěňěěřóvááňý přšťěěňěč, ňěě áňááťómííčký přěěpářááť.⟧",
+  "plateSchematic": "⟦{name}, šťěěhěňňíí kóšť. Ščhěěmáťííčký výýgěňěěřóvááňý móóďěl š {count, number} póójměňóóváňýýmí óóblášťmíí, ňě škěěň áňíí áňááťómííčký přěěpářááť.⟧",
   "stageLabel": "⟦3Ď škěěň šťěhěěňňí kóóšťí. Šíípkámíí jěj óóťáčííťě.⟧",
-  "stageLabelStandIn": "⟦3Ď ůůkážkóóvý móóďěl. Šíípkámíí jěj óóťáčííťě.⟧",
+  "stageLabelSchematic": "⟦3Ď ščhěěmáťííčký móóďěl šťěěhěňňíí kóšťíí. Šípkáámí jěěj óťááčíťěě.⟧",
   "stage": {
-    "outer": "⟦Vňěější óókřáj⟧",
-    "top": "⟦Hóóřňí plóóčhá⟧",
-    "inner": "⟦Vňííťřňí óókřáj⟧",
     "hint": "⟦Ťááhňěťěě á óóťáčěějťě⟧",
     "loading": "⟦Móóďěl šěě ňáčííťá…⟧",
     "late": "⟦Móóďěl jěěšťě ňěěňí k ďííšpóžííčí, kvííž pókřááčůjěě š ňážvýý.⟧"

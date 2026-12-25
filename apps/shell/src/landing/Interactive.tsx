@@ -1,17 +1,17 @@
-import { useEffect, useId, useLayoutEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useReducer, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from '@mish/i18n';
 import type { NavigationType } from 'react-router';
 import { useAuth } from '@mish/auth';
 import actions from '../layout/actions.module.css';
 import { paths } from '../paths';
 import { remotes } from '../remotes';
-import { CHAPTER_TERMS, LETTERS, QUIZ, STRUCTURES, type Question } from './anatomy';
+import { CHAPTER_TERMS, LETTERS, QUIZ, type Question } from './anatomy';
 import { COVERS_STAGE } from './arrangeLabels';
 import { holdPlace } from './holdPlace';
 import { stageSource } from './scan';
-import { NEUTRAL_VIEWS, STAND_IN_LABELS, type StageLayout, type StageSource } from './stage';
+import { NEUTRAL_VIEWS, type StageLayout, type StageSource } from './stage';
 import { StageView, type StageLabelSpec } from './StageView';
-import { highlightFor, labelsFor, quizReducer, scanShot, standInShot, STORY_START, type QuizState } from './story';
+import { highlightFor, labelsFor, quizReducer, storyShot, STORY_START, type QuizState } from './story';
 import { useHydrated, useLow, useReducedMotion, useStepScroll, useWide } from './useStory';
 import styles from './Interactive.module.css';
 import './snap.css';
@@ -34,9 +34,9 @@ const withElements = (text: string, element: (value: string) => ReactNode): Reac
  * The interactive part of the landing page (#611): four steps over a sticky stage with the model (opening, chapter,
  * list of structures, quiz). The scroll position says which step is shown; CSS scroll snap stops on each.
  *
- * Choosing on the model needs the scan, a viewer that can draw it and a stage in sight. Without them (the stand-in,
- * no WebGL 2, less data, a failure, a low narrow window) the terms and the list are text and the quiz asks for the
- * Latin names: nothing invites a click on a bone. Until the model is drawn the choices are disabled.
+ * Choosing on the model needs a viewer that can draw it and a stage in sight. Without them (no WebGL 2, less data, a
+ * failure, a low narrow window) the terms and the list are text and the quiz asks for the Latin names: nothing invites
+ * a click on a bone. Until the model is drawn the choices are disabled.
  */
 export function Interactive({
   heading,
@@ -73,7 +73,6 @@ export function Interactive({
   // Left before the change was rendered: anchoring comes back all the same.
   useEffect(() => () => placeRef.current?.(false), []);
   useEffect(() => {
-    if (!source.scan) return;
     const notice = window.setTimeout(() => setSlow(true), LOADING_NOTICE);
     const limit = window.setTimeout(() => {
       placeRef.current = holdPlace();
@@ -83,9 +82,9 @@ export function Interactive({
       window.clearTimeout(notice);
       window.clearTimeout(limit);
     };
-  }, [source.scan]);
+  }, []);
   const late = timedOut && !live;
-  const onModel = source.scan && !unavailable && !low && !late;
+  const onModel = !unavailable && !low && !late;
   const ready = onModel && live;
   // A reader who has begun answering with names goes on with them when the model comes.
   const [byName, setByName] = useState(false);
@@ -98,7 +97,7 @@ export function Interactive({
   });
   const state = { scene, chapterArea, modelArea, paint, quiz };
   // Said on the stage, seen and announced: the model is loading, or the quiz has gone on without it.
-  const waits = source.scan && !unavailable && !low && !live;
+  const waits = !unavailable && !low && !live;
   const status = !waits ? null : late ? t('stage.late') : slow ? t('stage.loading') : null;
 
   const modelDrawn = () => {
@@ -124,35 +123,13 @@ export function Interactive({
     }
   };
 
-  const standInLabels = useMemo(
-    (): StageLabelSpec[] =>
-      STAND_IN_LABELS.map(({ id, point, normal, side }) => ({
-        id,
-        point,
-        normal,
-        side,
-        occlude: true,
-        text: id === 'outer' ? t('stage.outer') : id === 'top' ? t('stage.top') : t('stage.inner'),
-      })),
-    [t],
-  );
-  const shot = source.scan ? scanShot(state, layout, source.views ?? NEUTRAL_VIEWS) : standInShot(state, layout);
+  const shot = storyShot(state, layout, source.views ?? NEUTRAL_VIEWS);
   // Without letters to answer with, the question is about a name: the model shows none of its own.
-  const labels: readonly StageLabelSpec[] = source.scan
-    ? scene === 'quiz' && !quizOnModel
-      ? []
-      : labelsFor(state, layout)
-    : scene === 'intro'
-      ? standInLabels
-      : [];
-  const posterLabels = source.scan
-    ? {
-        wide: labelsFor(STORY_START, 'wide'),
-        narrow: labelsFor(STORY_START, 'narrow'),
-      }
-    : { wide: standInLabels, narrow: standInLabels };
+  const labels: readonly StageLabelSpec[] = scene === 'quiz' && !quizOnModel ? [] : labelsFor(state, layout);
+  const posterLabels = { wide: labelsFor(STORY_START, 'wide'), narrow: labelsFor(STORY_START, 'narrow') };
 
   const signedIn = !!user;
+  const plate = { name: marked('Femur'), count: source.areas.list.length };
   const id = useId();
   const titles = { chapter: `${id}-chapter`, model: `${id}-model`, quiz: `${id}-quiz` };
 
@@ -163,11 +140,11 @@ export function Interactive({
         <StageView
           source={source}
           shot={reduced ? { ...shot, sway: false } : shot}
-          highlight={source.scan ? highlightFor(state) : null}
-          paintAll={source.scan && scene === 'model' && paint}
+          highlight={highlightFor(state)}
+          paintAll={scene === 'model' && paint}
           labels={labels}
           posterLabels={posterLabels}
-          label={source.scan ? t('stageLabel') : t('stageLabelStandIn')}
+          label={source.scan ? t('stageLabel') : t('stageLabelSchematic')}
           onPick={pick}
           onUnavailable={() => {
             placeRef.current = holdPlace();
@@ -199,13 +176,11 @@ export function Interactive({
             </div>
           </div>
           <p className={styles.plate} {...covers}>
-            {source.areas
-              ? withElements(t('plate', { name: marked('Femur'), count: source.areas.list.length }), (name) => (
-                  <i key={name} lang="la">
-                    {name}
-                  </i>
-                ))
-              : t('plateStandIn')}
+            {withElements(source.scan ? t('plate', plate) : t('plateSchematic', plate), (name) => (
+              <i key={name} lang="la">
+                {name}
+              </i>
+            ))}
           </p>
         </div>
       </div>
@@ -266,7 +241,7 @@ export function Interactive({
           <div className={`${styles.card} ${styles.list}`} {...covers}>
             <h2 id={titles.model}>{t('structures.title')}</h2>
             <p className={actions.muted}>{onModel ? t('structures.intro') : t('structures.introStill')}</p>
-            {onModel && source.areas ? (
+            {onModel ? (
               <label className={styles.check}>
                 <input
                   type="checkbox"
@@ -278,15 +253,12 @@ export function Interactive({
               </label>
             ) : null}
             <ul className={styles.chips}>
-              {(source.areas?.list.map((area) => area.key) ?? STRUCTURES).map((name) => {
-                const color = source.areas?.list.find((area) => area.key === name)?.color;
+              {source.areas.list.map(({ key: name, color }) => {
                 const content = (
                   <>
-                    {color ? (
-                      <svg className={styles.swatch} aria-hidden="true" focusable="false">
-                        <rect width="100%" height="100%" fill={color} />
-                      </svg>
-                    ) : null}
+                    <svg className={styles.swatch} aria-hidden="true" focusable="false">
+                      <rect width="100%" height="100%" fill={color} />
+                    </svg>
                     {name}
                   </>
                 );

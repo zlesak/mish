@@ -107,13 +107,6 @@
   }
 }
 
-/* A phone: the stand-in is small in its picture, so the box is larger than the band and the model fills it. */
-@media (width < 48rem) {
-  .stage:not([data-scan]) > div {
-    inset-block: -14%;
-  }
-}
-
 /* Over the canvas; they take no pointer events, so dragging reaches the model. */
 .labels {
   position: absolute;
