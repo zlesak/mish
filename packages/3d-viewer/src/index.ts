@@ -25,6 +25,7 @@ export {
 export { AREA_HIGHLIGHTED_MARK, MODEL_RENDERED_MARK } from './scene/ThreeJSScene';
 export type { AreaPick, BackgroundSpec, HighlightBase, LoadPhase, SceneCallbacks } from './scene/types';
 // The landing page's stage (#295): a bare, self-rotating model without the viewer's controls.
-export { StageViewer, type StageArea, type StageViewerAnchor, type StageViewerProps } from './react/StageViewer';
+export { StageViewer } from './react/LazyStageViewer';
+export type { StageArea, StageViewerAnchor, StageViewerProps } from './react/StageViewer';
 export type { StageAnchor, StageControl, StageProjection } from './scene/StageControl';
 export type { StageShot } from './scene/stagePose';

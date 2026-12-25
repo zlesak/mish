@@ -184,7 +184,7 @@ Then(
         timeout: 30_000,
       });
       await page.locator('section[data-step-content]:not([hidden])').getByRole('button', { name: word }).click();
-      await expect(page.getByRole('status').filter({ hasText: AREAS[0] })).toHaveText(
+      await expect(page.getByRole('status').filter({ hasText: AREAS[0] })).toContainText(
         texts.viewer.areas.selected.replace('{name}', AREAS[0]),
       );
     } finally {

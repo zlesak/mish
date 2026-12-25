@@ -1,10 +1,18 @@
-import { useId, useState, type ChangeEvent } from 'react';
+import { useId, useState, type ChangeEvent, useImperativeHandle, useRef, type Ref } from 'react';
 import { useTranslation } from '@mish/i18n';
 import type { BackgroundSpec, PartsTextureMode } from '../scene/types';
 import { IconButton, PadIcon } from './ViewerControls';
 import styles from './ModelViewer.module.css';
 
+export interface AppearancePanelHandle {
+  isOpen(): boolean;
+  /** The focus is in the opened panel. */
+  hasFocus(): boolean;
+  close(): void;
+}
+
 export interface AppearancePanelProps {
+  ref?: Ref<AppearancePanelHandle>;
   /** Highlight strength 0–1 (default 0.5). */
   maskOpacity: number;
   onMaskOpacityChange: (opacity: number) => void;
@@ -15,6 +23,8 @@ export interface AppearancePanelProps {
    * quiz). `aria-pressed`, key L.
    */
   callouts?: { pressed: boolean; onToggle: () => void };
+  /** The panel is being opened: what shares its place on a phone steps aside (#668). */
+  onOpen?: () => void;
   /**
    * "Textura oblastí" (#455): an areas texture as it is, or with the main texture showing between its areas; absent =
    * not offered (no texture switch, any quiz, no WebGL 2).
@@ -41,15 +51,23 @@ type BackgroundKind = 'default' | 'color';
 export function AppearancePanel({
   maskOpacity,
   onMaskOpacityChange,
+  onOpen,
   onBackgroundChange,
   callouts,
   partsTexture,
+  ref,
 }: AppearancePanelProps) {
   const { t } = useTranslation('viewer');
   const id = useId();
   const [open, setOpen] = useState(false);
   const [background, setBackground] = useState<BackgroundKind>('default');
   const [color, setColor] = useState('#000000');
+  const panelRef = useRef<HTMLDivElement>(null);
+  useImperativeHandle(ref, () => ({
+    isOpen: () => open,
+    hasFocus: () => !!panelRef.current?.contains(document.activeElement),
+    close: () => setOpen(false),
+  }));
   const transparency = Math.round((1 - maskOpacity) * 100);
 
   const ids = {
@@ -78,7 +96,10 @@ export function AppearancePanel({
           aria-expanded={open}
           aria-controls={ids.panel}
           dismissOnPress
-          onPress={() => setOpen((v) => !v)}
+          onPress={() => {
+            if (!open) onOpen?.();
+            setOpen(!open);
+          }}
         >
           <PadIcon name="appearance" />
         </IconButton>
@@ -97,6 +118,7 @@ export function AppearancePanel({
       </div>
 
       <div
+        ref={panelRef}
         id={ids.panel}
         className={styles.appearance}
         data-callout-obstacle=""

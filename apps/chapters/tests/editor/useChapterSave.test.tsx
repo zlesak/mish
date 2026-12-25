@@ -10,7 +10,7 @@ import type { LostSave, OpenCreate } from '@mish/api-client';
 import type { Chapter, ChapterInput } from '@mish/api-client/chapters';
 import type { ChapterContent } from '@mish/content';
 import { I18nextProvider, type I18n } from '@mish/i18n';
-import type { DraftStore } from '@mish/ui/local-draft';
+import { draftKey, type DraftStore } from '@mish/ui/local-draft';
 import { showToast } from '@mish/ui/toast';
 import { DEFAULT_CHOICE } from '../../src/access/publish-choice';
 import type { EditorCheck, EditorFinding } from '../../src/editor/findings';
@@ -168,6 +168,8 @@ function save({ isNew = false } = {}) {
   const run = async (write: () => Promise<unknown>) => (await start(write)).end();
   return { view, hook, rename, start, run, form: () => view.result.current.form };
 }
+/** The local draft is written only once the editor has looked for an older one. */
+const looked = () => act(() => new Promise((resolve) => setTimeout(resolve, 0)));
 const titles = () => vi.mocked(showToast).mock.calls.map(([toast]) => toast.title);
 
 describe('useChapterSave', () => {
@@ -343,5 +345,46 @@ describe('useChapterSave', () => {
     await running.end();
     expect(titles()).toEqual([t('editor.left.saveConflict')]);
     expect(setOpen).not.toHaveBeenCalled();
+  });
+
+  it('stores the document it sends before the answer, not the one the form still holds', async () => {
+    const s = save();
+    const { answer, release } = gated(saved);
+    answers['PUT /api/chapters/c1'] = answer;
+    await looked();
+    s.rename('Kost II');
+    const newer: ChapterContent = { blocks: [{ id: 'p1', type: 'paragraph', data: { text: 'Novější text.' } }] };
+    const running = await s.start(() => s.hook().publish(newer));
+    const copy = await drafts.store!.get(draftKey('alice-sub', 'chapter', 'c1'));
+    expect(copy?.body).toMatchObject({ content: newer });
+    release();
+    await running.end();
+  });
+
+  it('keeps the open create with the text before the create request is answered', async () => {
+    const s = save({ isNew: true });
+    const { answer, release } = gated(() => json({ ...requests.at(-1)!.body, id: 'new1', version: 1 }, 201));
+    answers['POST /api/chapters'] = answer;
+    await looked();
+    const running = await s.start(() => s.hook().requestSave('draft'));
+    await waitFor(() => expect(lines()).toEqual(['POST /api/chapters']));
+    const copy = await drafts.store!.get(draftKey('alice-sub', 'chapter'));
+    expect(copy).toMatchObject({ kept: true, create: { key: requests[0]!.key } });
+    release();
+    await running.end();
+  });
+
+  it('a delete takes the text kept in the browser with it, also an offered one', async () => {
+    const key = draftKey('alice-sub', 'chapter', 'c1');
+    await drafts.store!.put(key, {
+      baseVersion: 1,
+      savedAt: Date.now() - 1000,
+      body: { name: 'Starší', description: '', mainModelId: 'femur', subModels: {}, mainAreas: {}, content },
+    });
+    const s = save();
+    await waitFor(async () => expect(await drafts.store!.keys()).toEqual([expect.stringContaining(`${key}~`)]));
+    await s.run(() => s.hook().remove());
+    expect(lines()).toContain('DELETE /api/chapters/c1');
+    await waitFor(async () => expect(await drafts.store!.keys()).toEqual([]));
   });
 });

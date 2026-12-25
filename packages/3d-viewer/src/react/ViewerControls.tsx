@@ -1,13 +1,4 @@
-import {
-  useEffect,
-  useId,
-  useLayoutEffect,
-  useRef,
-  useState,
-  useSyncExternalStore,
-  type CSSProperties,
-  type ReactNode,
-} from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import {
   ArrowDown,
   ArrowLeft,
@@ -33,6 +24,7 @@ import {
 import type { ButtonProps } from '@mish/ui/button';
 import { useTranslation } from '@mish/i18n';
 import { useHoverIntent } from './useHoverIntent';
+import { NARROW, useMediaQuery } from './useMediaQuery';
 import { Button } from '@mish/ui/button';
 import { Toggletip } from '@mish/ui/toggletip';
 import { ARIA_SHORTCUTS, SHORTCUT_LABELS, type CameraActions, type ShortcutCommand } from '../scene/CameraActions';
@@ -289,21 +281,6 @@ export interface ViewerControlsProps {
   help?: { content: ReactNode; describedBy?: string; container?: Element | null };
 }
 
-/** The stylesheet's narrow layout (`@media (width < 40rem)`): the camera panel lies below the model there. */
-const NARROW = '(width < 40rem)';
-const narrowQuery = () => (typeof window.matchMedia === 'function' ? window.matchMedia(NARROW) : null);
-function useNarrow(): boolean {
-  return useSyncExternalStore(
-    (onChange) => {
-      const query = narrowQuery();
-      query?.addEventListener('change', onChange);
-      return () => query?.removeEventListener('change', onChange);
-    },
-    () => narrowQuery()?.matches ?? false,
-    () => false,
-  );
-}
-
 /** The four directions of the pad, in its visual (and tab) order between the other buttons. */
 const DIRECTIONS = ['Up', 'Left', 'Right', 'Down'] as const;
 type Direction = (typeof DIRECTIONS)[number];
@@ -346,8 +323,9 @@ export function ViewerControls({
   const [panning, setPanning] = useState(false);
   // #452: the help opens where it covers none of the camera panel. On a wide stage to the left of "?" (the panel sits
   // in the bottom right corner; above "?" are the toggle and fullscreen). On a phone the panel spans the stage below
-  // the model – a row folded, a column beside the pad opened – so the help opens above the whole panel, over the model.
-  const narrow = useNarrow();
+  // the model, and the help opens below the whole panel, clear of the model (#668); in full screen there is no room
+  // below and it flips above.
+  const narrow = useMediaQuery(NARROW);
   const controlsRef = useRef<HTMLDivElement>(null);
 
   const ids = { panel: `${id}-panel` };
@@ -425,7 +403,7 @@ export function ViewerControls({
           <Toggletip
             label={t('controls.help')}
             icon={<PadIcon name="help" />}
-            placement={narrow ? 'top end' : 'start bottom'}
+            placement={narrow ? 'bottom end' : 'start bottom'}
             {...(narrow ? { anchorRef: controlsRef } : {})}
             portalContainer={help.container ?? null}
             {...(help.describedBy ? { 'aria-describedby': help.describedBy } : {})}

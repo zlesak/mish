@@ -99,7 +99,7 @@ describe('M3-6: areaLabels="letters" (#41)', () => {
     expect(document.activeElement).toBe(areaCombobox());
     await user.keyboard('{ArrowDown}{ArrowDown}{Enter}');
 
-    expect((areaCombobox() as HTMLInputElement).value).toBe('Oblast B');
+    expect(chosenOption()).toBe('Oblast B');
     expect(statusTexts()).toContain('Vybraná oblast: B');
     expect(onAreaSelect).toHaveBeenCalledWith(areas[1]);
   });

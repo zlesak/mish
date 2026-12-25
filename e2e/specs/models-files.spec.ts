@@ -50,7 +50,7 @@ test(
     await expect(page.getByRole('button', { name: t.form.preview.show })).toBeVisible();
     await page.getByRole('button', { name: t.form.preview.show }).click();
     await modelRendered(page);
-    // The viewer's texture combobox (VUI) offers the main texture and the two others.
+    // The viewer's texture field (VUI), in the panel "Textura a oblasti" (#668), offers the main texture and two others.
     await page.getByRole('combobox', { name: texts.viewer.textures.label }).click();
     await expect(page.getByRole('option')).toHaveCount(3);
     await page.keyboard.press('Escape');

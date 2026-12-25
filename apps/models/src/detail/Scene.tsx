@@ -33,6 +33,8 @@ export default function Scene({
     const id = texture.id ?? texture.textureFileId;
     if (id) choices.push({ id, label: texture.name || t('detail.otherTexture', { n: choices.length }) });
   }
+  // A texture that is gone (removed in the form) is no longer chosen: the model shows its main one (#795).
+  if (active !== null && !choices.some((choice) => choice.id === active)) setActive(null);
   return (
     <div className={styles.scene} {...learning.surface}>
       <ModelViewer

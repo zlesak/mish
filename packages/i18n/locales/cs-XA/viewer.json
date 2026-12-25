@@ -138,7 +138,6 @@
     "correct": "⟦Špřáávňá óóblášť: {name}⟧",
     "placeholder": "⟦Hlěěďáť óóblášť…⟧",
     "clear": "⟦Žřůůšíť výýběř óóblášťíí⟧",
-    "open": "⟦Žóóbřážííť óbláášťí⟧",
     "results": "⟦{count,plural,one{# óóblášť} few{# óóblášťíí} other{# óóblášťíí} =0{Žááďňá óóblášť}}⟧",
     "none": "⟦Hlěěďáňíí ňěóóďpóvííďá žááďňá óóblášť.⟧",
     "legendSelected": "⟦Výýbřáňáá óbláášť žůšťáává v báářvě, óóšťáťňíí óbláášťí jšóóů žťlůůměňéé.⟧",
@@ -146,5 +145,13 @@
     "notHighlighted": "⟦(ňěěňí žvýýřážňěěňá, přóóťóžěě šě ňěěňáčěěťlá ťěěxťůřáá)⟧",
     "highlightFailed": "⟦(ňěěňí žvýýřážňěěňá, žvýýřážňěěňí šěě ňěpóóďářííló)⟧",
     "inTexture": "⟦{name} ({texture})⟧"
+  },
+  "panel": {
+    "title": "⟦Ťěěxťůřáá á óóblášťíí⟧",
+    "textureValue": "⟦Ťěěxťůřáá móďěělů: {name}⟧",
+    "areasValue": "⟦ÓÓblášťíí móďěělů · {count, number}⟧",
+    "noNamedAreas": "⟦Ťááťó ťěěxťůřáá ňěmáá pójměěňóvááňé óóblášťíí.⟧",
+    "selectionOnMain": "⟦Výýběř jěě víďěěť ňá hláávňí ťěěxťůřěě. Pó žřůůšěňíí šě vřááťí {name}.⟧",
+    "selection": "⟦Výýběř⟧"
   }
 }

@@ -990,7 +990,7 @@ describe('the course page (CRS-004, CRS-006)', () => {
     ]);
     expect(within(list).getByText(t('foreign.outside'))).toBeTruthy();
     expect(screen.getByRole('link', { name: t('page.edit') }).getAttribute('href')).toBe('/courses/K/edit');
-    expect(screen.getByRole('link', { name: t('page.start', { name: 'Mozeček' }) })).toBeTruthy();
+    expect(await screen.findByRole('link', { name: t('page.start', { name: 'Mozeček' }) })).toBeTruthy();
   });
 
   it('an empty course: an empty state that leads the owner to the editor', async () => {
