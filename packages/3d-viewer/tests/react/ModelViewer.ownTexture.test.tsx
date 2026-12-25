@@ -5,7 +5,7 @@ import userEvent from '@testing-library/user-event';
 import * as THREE from 'three';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ViewerArea } from '../../src/react/areas';
-import { ModelViewer, type ModelViewerProps } from '../../src/react/ModelViewer';
+import { ModelViewer, type ExploreViewerProps } from '../../src/react/ModelViewer';
 import { EventManager } from '../../src/scene/EventManager';
 import type * as SceneSetupModule from '../../src/scene/SceneSetup';
 import { TextureManager } from '../../src/scene/TextureManager';
@@ -70,7 +70,7 @@ afterEach(() => {
   window.localStorage.clear();
 });
 
-const viewer = (props: Partial<ModelViewerProps> = {}) => (
+const viewer = (props: Partial<ExploreViewerProps> = {}) => (
   <ModelViewer
     models={[model]}
     activeModelId="own"
@@ -82,7 +82,7 @@ const viewer = (props: Partial<ModelViewerProps> = {}) => (
     {...props}
   />
 );
-const show = (props: Partial<ModelViewerProps> = {}) => renderWithI18n(viewer(props));
+const show = (props: Partial<ExploreViewerProps> = {}) => renderWithI18n(viewer(props));
 const drawn = () => waitFor(() => expect(document.querySelector('[data-rendered-model="own"]')).not.toBeNull());
 
 describe('a model with its texture inside the file', () => {

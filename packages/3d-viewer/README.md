@@ -50,7 +50,7 @@ viewer.current?.highlightArea(link.modelId, link.textureId, link.color);
 - **Zvolená oblast** přežije „Zkusit znovu“ / „Načíst znovu“; chybí-li textura, kterou potřebuje, řádek výběru řekne,
   že zvýrazněná není.
 - **Vyměněná hlavní textura** (stejný model, jiná `mainTextureUrl`): původní obraz zůstává, dokud nová nedorazí – i po
-  zrušení nebo chybě. **Otázka kvízu** (`highlightOn="shown"`) s jinou zobrazenou texturou je naopak nová scéna:
+  zrušení nebo chybě. **Otázka kvízu** (`mode="quiz"`, i editor otázky s `highlightOn="shown"`) s jinou zobrazenou texturou je naopak nová scéna:
   barvy a obtažení předchozí otázky za ni nikdy nestojí (soubor modelu se žádá znovu).
 - **Chyba textury** (i 404/410) model neskryje: u vykresleného modelu hlásí „Texturu se nepodařilo načíst“; hostitel se
   o ní dozví přes `onError` (404/410 bez hlášení selhání). Patří URL textury: zmizí, když ji hostitel vymění nebo odebere, nebo když se textura z téže URL později
@@ -80,14 +80,25 @@ viewer.current?.highlightArea(link.modelId, link.textureId, link.color);
 - **Seznam oblastí** (`AreaList`: ARIA 1.2 combobox nad stále otevřeným listboxem) je na nativních prvcích, bez nového
   singletonu `@mish/ui` na routě se scénou: psaní filtruje bez ohledu na velikost písmen a diakritiku a ohlásí počet,
   ↓/↑ mění aktivní volbu (`aria-activedescendant`, fokus zůstává v textovém poli), Enter vybere, Escape smaže hledání.
-  Oblasti z víc textur mají nadpisy podle textur. V režimu písmen (`areaLabels="letters"`) se volby jmenují jen
-  „Oblast C“, hledá se jen v tom a nadpisy ani počty nejsou (MOD-040).
+  Oblasti z víc textur mají nadpisy podle textur. Kvíz seznam oblastí nemá.
+
+## Režim prohlížení a režim kvízu (#546)
+
+`mode` určuje, co hostitel smí předat:
+
+- **`explore`** (výchozí, lze vynechat): oblasti se jmenují názvy. Čtečka kapitol, editor kapitoly s náhledem pro
+  studenty, detail modelu, náhled ve formuláři modelu i editor kvízu (autor názvy vidí; používá `highlightOn="shown"`
+  a `areaList="hidden"`).
+- **`quiz`**: otázka na texturu a její výsledek (`fromQuizModel`). Oblasti mají jen barvu a písmeno (`QuizArea`),
+  zvýraznění se kreslí na textuře otázky a seznam oblastí není. `areaCallouts`, `areaList`, `highlightOn`, `textures`
+  a `onTextureChange` typ nepřijme. Co se dovnitř dostane i tak (názvy u oblastí, tyto props), viewer zahodí, takže se
+  žádný název nedostane na stránku ani do `onAreaSelect` (MOD-040).
 
 ## Panel „Textura a oblasti“ a řádek výběru (#668)
 
 - **Panel** (`SpecimenPanel`, vlevo nahoře): pole textury (`TextureList`, jen hostitel s `textures` +
   `onTextureChange`), v názvu textury počet jejích oblastí, a pod ním seznam oblastí. `areaList="shown"` (výchozí): na
-  scéně široké aspoň 50 rem od začátku otevřený; `"collapsible"` (kapitola, editor kvízu): zavřený; `"hidden"` (kvíz): oblasti v něm
+  scéně široké aspoň 50 rem od začátku otevřený; `"collapsible"` (kapitola): zavřený; `"hidden"` (editor kvízu i kvíz): oblasti v něm
   nejsou. Panel, ve kterém je fokus, změna rozložení nezavře. Seznam se posune k vybrané oblasti. V nízké scéně
   se zmenšuje jen seznam (aspoň asi dvě oblasti) a posouvá se sám; kde se nevejde ani to, posune se panel, ale pole hledání s fokusem zůstane vidět
   (`showOption`). Možnost, na které je klávesnice, je vždy vidět i v okně nižším než scéna: stránka se posune jen o tolik,
@@ -241,8 +252,9 @@ stránky (#302). Přepínač v ovládacím panelu (`aria-pressed`) a klávesa **
 pamatuje v `localStorage` (`mish.viewer.callouts`, výchozí vypnuto). Zapínají ho detail modelu (bez cizího souboru),
 čtečka kapitol a náhled pro studenty.
 
-- **Kvíz: nikdy.** Při `areaLabels === 'letters'` nebo `highlightOn === 'shown'` se popisky nevykreslí, nepočítají se
-  kotvy a přepínač se nenabídne, i když host `areaCallouts` předá (MOD-024). `apps/quizzes` prop nepředává vůbec.
+- **Kvíz: nikdy.** V režimu `quiz` prop `areaCallouts` typ nepřijme; při něm i při `highlightOn="shown"` se popisky
+  nevykreslí, nepočítají se kotvy a přepínač se nenabídne, i když se hodnota přesto dostane dovnitř (MOD-024).
+  `apps/quizzes` prop nepředává vůbec.
 - Nejvýše 12 popisků: vybraná oblast má přednost, pak největší povrch. Oblast, kterou z aktuálního pohledu není vidět
   (odvrácená, za jiným povrchem modelu) nebo z níž je vidět jen proužek, popisek nemá a uvolní místo další v pořadí
   (MOD-025).
@@ -385,8 +397,8 @@ textura, takže barevné oblasti leží na skutečném povrchu. Volba se pamatuj
 (`mish.viewer.parts-texture`: `over-main` / `as-is`; nedostupné úložiště volbu jen nepamatuje). MOD-035.
 
 - **Kde je nabídnutá:** jen u hostitele s přepínačem textur, který má hlavní texturu i aspoň jednu texturu oblastí
-  a nějaké oblasti z CSV (detail modelu; `partsTextureAllowed` v `src/react/partsTexture.ts`). **Kvíz nikdy** (`areaLabels === 'letters'` nebo
-  `highlightOn === 'shown'`): volba se nenabídne a scéna dostane `as-is`, i když je zapamatované `over-main`. Kapitola
+  a nějaké oblasti z CSV (detail modelu; `partsTextureAllowed` v `src/react/partsTexture.ts`). **Kvíz nikdy** (`mode="quiz"` nebo
+  `highlightOn="shown"`): volba se nenabídne a scéna dostane `as-is`, i když je zapamatované `over-main`. Kapitola
   (bez přepínače textur) ji také nemá. Bez WebGL 2 není panel Vzhled vůbec.
 - **Krytí oblastí (premultiplikované):** při první volbě „Průhledná“ se zobrazená textura oblastí jednou
   proklíčuje ve workeru zvýraznění (`kind: 'parts-cover'`, `src/scene/partsKey.ts`; obrázek tam jde jako

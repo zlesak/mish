@@ -9,7 +9,7 @@ import type { ViewerSelection } from '../../src/scene/ViewerController';
 import { chooseArea } from '../areas';
 import { renderWithI18n } from '../i18n';
 import type { ViewerArea } from '../../src/react/areas';
-import { ModelViewer, type ModelViewerProps } from '../../src/react/ModelViewer';
+import { ModelViewer, type ExploreViewerProps } from '../../src/react/ModelViewer';
 import { faceTransform } from '../../src/react/cubeGeometry';
 import { TIP_DELAY_MS } from '../../src/react/useHoverIntent';
 
@@ -110,7 +110,7 @@ const areas: ViewerArea[] = [
   { textureId: 'parts1', color: '#00ff00', label: 'Krček' },
 ];
 
-async function viewer(props: Partial<ModelViewerProps> = {}) {
+async function viewer(props: Partial<ExploreViewerProps> = {}) {
   const result = await renderWithI18n(
     <ModelViewer
       models={[{ id: 'femur', url: '/api/models/femur/files/f1' }]}
@@ -437,11 +437,10 @@ describe('VUI overlay controls in the scene', () => {
     expect(areaCombobox().closest('[inert]')).toBeNull();
   });
 
-  it('VUI the quiz (areaList hidden) gets no combobox and no empty rail plate; its selection still works', async () => {
+  it('VUI a host with its own list (areaList hidden) gets no combobox and no empty rail plate; its selection still works', async () => {
     await viewer({
       areaList: 'hidden',
-      areaLabels: 'letters',
-      areas: areas.map((area, i) => ({ ...area, letter: 'AB'[i] })),
+      areas: areas.map((area, i) => ({ ...area, letter: 'AB'[i]! })),
     });
     expect(screen.queryByRole('combobox')).toBeNull();
     expect(screen.queryByTestId('specimen-panel')).toBeNull();

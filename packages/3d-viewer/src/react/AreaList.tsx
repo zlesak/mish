@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { useTranslation } from '@mish/i18n';
-import { areaName, visibleAreas, type AreaLabels, type ViewerArea } from './areas';
+import { areaName, type ViewerArea } from './areas';
 import { showOption } from './showOption';
 import { useAreaListKeys } from './useAreaListKeys';
 import styles from './SpecimenPanel.module.css';
@@ -10,8 +10,6 @@ export interface AreaListProps {
   selected: ViewerArea | null;
   /** An area was chosen; the selection is cleared in the row of the selection. */
   onSelect: (area: ViewerArea) => void;
-  /** `letters`: options show and are named "Oblast C" only, never by `label` (#41). */
-  areaLabels?: AreaLabels;
 }
 
 const areaKey = (area: ViewerArea) => `${area.textureId}:${area.color}`;
@@ -28,10 +26,9 @@ function byTexture(areas: readonly ViewerArea[]) {
  * stays open, with a search (#243 – a model may have dozens), under headings of the textures where the areas offered
  * come from more than one (#668). Choosing does exactly what a click on that colour does.
  */
-export function AreaList({ areas: allAreas, selected, onSelect, areaLabels = 'names' }: AreaListProps) {
+export function AreaList({ areas, selected, onSelect }: AreaListProps) {
   const { t } = useTranslation('viewer');
-  const areas = visibleAreas(allAreas, areaLabels);
-  const name = (area: ViewerArea) => areaName(area, areas, areaLabels, t);
+  const name = (area: ViewerArea) => areaName(area, areas, t);
   const list = useAreaListKeys(areas, name, onSelect);
   const listRef = useRef<HTMLDivElement>(null);
   const selectedKey = selected ? areaKey(selected) : null;
@@ -56,8 +53,7 @@ export function AreaList({ areas: allAreas, selected, onSelect, areaLabels = 'na
   }, [selectedKey]);
   if (areas.length === 0) return null;
   const listId = `${list.id}-list`;
-  // A heading needs a texture's name; letters mode never has one.
-  const headings = areaLabels === 'names' && byTexture(areas).length > 1;
+  const headings = byTexture(areas).length > 1;
 
   const option = (area: ViewerArea) => {
     const index = list.options.indexOf(area);

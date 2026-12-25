@@ -1,4 +1,4 @@
-import type { ViewerArea } from '../react/areas';
+import type { QuizArea } from '../react/areas';
 import type { ViewerTexture } from '../scene/ViewerController';
 import { defaultFileUrl, type FromModelDetailOptions, type ViewerModelInput } from './modelDetail';
 
@@ -28,18 +28,20 @@ export interface QuizTextureInput {
   letters: readonly AttemptLetter[];
 }
 
+/** `ViewerModelInput` of a quiz: its areas have no name to show. */
+export type QuizViewerInput = Omit<ViewerModelInput, 'areas'> & { areas: QuizArea[] };
+
 /**
- * Attempt model + letters of a texture question → what `ModelViewer` needs in quiz mode (`areaLabels="letters"`). The
- * result has no name at all: `areas` carry only the letter (`label` = the letter too, so nothing else can be shown by
- * accident) and `name` is `null`. The model is `null` when the snapshot has no model file. Only the question's own
+ * Attempt model + letters of a texture question → what `ModelViewer` needs in the quiz mode (`mode="quiz"`). The
+ * result has no name at all: `areas` carry only the letter and the colour, and `name` is `null`. The model is `null` when the snapshot has no model file. Only the question's own
  * texture is loaded (#251): as the main texture, so the first frame shows it, and as the other texture with the area
- * colours; the host shows it (`activeTextureId` = its id) and draws highlights on it (`highlightOn="shown"`).
+ * colours; the host shows it (`activeTextureId` = its id) and the viewer draws the highlights on it.
  */
 export function fromQuizModel(
   attemptModel: AttemptModelInput | null | undefined,
   question: QuizTextureInput,
   { fileUrl = defaultFileUrl }: FromModelDetailOptions = {},
-): ViewerModelInput | null {
+): QuizViewerInput | null {
   if (!attemptModel?.modelId || !attemptModel.fileId) return null;
   const { modelId } = attemptModel;
 
@@ -52,7 +54,7 @@ export function fromQuizModel(
   const mainTextureUrl = url;
   const textures: ViewerTexture[] = url ? [{ id: question.textureId, url }] : [];
 
-  const areas: ViewerArea[] = question.letters.map(({ letter, color }) => ({
+  const areas: QuizArea[] = question.letters.map(({ letter, color }) => ({
     textureId: question.textureId,
     color,
     letter,

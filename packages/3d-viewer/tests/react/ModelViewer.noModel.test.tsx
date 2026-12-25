@@ -8,7 +8,7 @@ import { Texture } from 'three';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderWithI18n } from '../i18n';
 import type { ViewerArea } from '../../src/react/areas';
-import { ModelViewer, type ModelViewerHandle, type ModelViewerProps } from '../../src/react/ModelViewer';
+import { ModelViewer, type ModelViewerHandle, type ExploreViewerProps } from '../../src/react/ModelViewer';
 import { DownloadError } from '../../src/scene/download';
 import { ModelManager } from '../../src/scene/ModelManager';
 import { TextureManager } from '../../src/scene/TextureManager';
@@ -290,7 +290,7 @@ const cancelLoad = async () => {
   await settle();
 };
 const textured: ViewerModel = { ...femur, textures: [{ id: 'mask', url: '/mask.png' }] };
-const picked = (models: ViewerModel[], props: Partial<ModelViewerProps> = {}) => (
+const picked = (models: ViewerModel[], props: Partial<ExploreViewerProps> = {}) => (
   <ModelViewer models={models} activeModelId="femur" areas={areas} detectWebGL2={() => true} {...props} />
 );
 
@@ -785,7 +785,7 @@ describe('a failed texture', () => {
 
 describe('a file that failed', () => {
   const tibia: ViewerModel = { id: 'tibia', url: '/api/models/tibia/file' };
-  const both = (active: string, props: Partial<ModelViewerProps> = {}) => (
+  const both = (active: string, props: Partial<ExploreViewerProps> = {}) => (
     <ModelViewer models={[femur, tibia]} activeModelId={active} areas={areas} detectWebGL2={() => true} {...props} />
   );
   /** The requests of the model file of `femur`, without its textures. */
@@ -988,9 +988,9 @@ describe('a texture replaced on a drawn model', () => {
   });
   const asked = (id: string) =>
     picked([question(id)], {
+      // The quiz mode, as a host passes it.
+      ...({ mode: 'quiz' } as object),
       activeTextureId: id,
-      highlightOn: 'shown',
-      areaLabels: 'letters',
       areas: [{ textureId: id, color: '#ff0000', letter: 'B' }],
       correctArea: { textureId: id, color: '#ff0000' },
       highlightedArea: { textureId: id, color: '#ff0000', letter: 'B' },

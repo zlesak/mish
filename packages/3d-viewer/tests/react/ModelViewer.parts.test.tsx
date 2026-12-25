@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PartsTextureMode, SceneCallbacks } from '../../src/scene/types';
 import { renderWithI18n } from '../i18n';
 import type { ViewerArea } from '../../src/react/areas';
-import { ModelViewer, type ModelViewerProps } from '../../src/react/ModelViewer';
+import { ModelViewer, type ExploreViewerProps } from '../../src/react/ModelViewer';
 import { PARTS_TEXTURE_STORAGE_KEY } from '../../src/react/partsTexture';
 
 // #455 "Textura oblastí" in the "Vzhled" panel (MOD-035): offered with a texture switch, remembered in the browser,
@@ -73,13 +73,13 @@ const TEXTURES = [
   { id: null, label: 'Povrch' },
   { id: 'mask', label: 'Části' },
 ];
-const detail: Partial<ModelViewerProps> = {
+const detail: Partial<ExploreViewerProps> = {
   activeTextureId: 'mask',
   textures: TEXTURES,
   onTextureChange: () => undefined,
 };
 
-const viewerOf = (props: Partial<ModelViewerProps>) => (
+const viewerOf = (props: Partial<ExploreViewerProps>) => (
   <ModelViewer
     models={[{ id: 'm1', url: '/m1.glb', mainTextureUrl: '/main.png', textures: [{ id: 'mask', url: '/mask.png' }] }]}
     activeModelId="m1"
@@ -101,7 +101,7 @@ async function withI18n(ui: ReactElement) {
 }
 let i18n: Promise<I18n> | null = null;
 
-async function viewer(props: Partial<ModelViewerProps> = detail) {
+async function viewer(props: Partial<ExploreViewerProps> = detail) {
   const result = await renderWithI18n(viewerOf(props));
   await screen.findByRole('application');
   // The controller is ready (its init resolves on the next task) and the effects have run.
@@ -315,14 +315,14 @@ describe('#455 the choice in "Vzhled"', () => {
 
 describe('#455 never in a quiz (MOD-035)', () => {
   it.each([
-    ['letters', { areaLabels: 'letters' as const }],
-    ['shown', { highlightOn: 'shown' as const }],
+    ['quiz mode', { mode: 'quiz' }],
+    ['highlightOn shown', { highlightOn: 'shown' }],
   ])(
     '%s: no choice and the scene gets "as-is" even with "over-main" remembered and a texture switch passed',
     async (_, quiz) => {
       window.localStorage.setItem(PARTS_TEXTURE_STORAGE_KEY, 'over-main');
       const user = userEvent.setup();
-      await viewer({ ...detail, ...quiz, areas: [{ ...areas[0]!, letter: 'A' }] });
+      await viewer({ ...detail, ...quiz, areas: [{ ...areas[0]!, letter: 'A' }] } as Partial<ExploreViewerProps>);
       await user.click(screen.getByRole('button', { name: 'Zobrazit vzhled' }));
       expect(choice()).toBeNull();
       expect(screen.queryByText('Průhledná proti hlavní textuře')).toBeNull();

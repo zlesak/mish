@@ -7,7 +7,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { chooseArea, chosenOption } from '../areas';
 import { renderWithI18n } from '../i18n';
 import type { ViewerArea } from '../../src/react/areas';
-import { ModelViewer } from '../../src/react/ModelViewer';
+import { ModelViewer, type ExploreViewerProps } from '../../src/react/ModelViewer';
 import { ViewerErrorBoundary } from '../../src/react/ViewerErrorBoundary';
 
 // New (the old viewer had no component of its own): the React contract of #20 / #39 in jsdom. Only the WebGL renderer
@@ -67,7 +67,7 @@ beforeEach(() => {
   vi.stubGlobal('cancelAnimationFrame', (id: number) => clearTimeout(id));
 });
 
-const viewer = (extra: Partial<Parameters<typeof ModelViewer>[0]> = {}) => (
+const viewer = (extra: Partial<ExploreViewerProps> = {}) => (
   <ModelViewer
     models={models}
     activeModelId="femur"

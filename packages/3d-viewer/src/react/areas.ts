@@ -10,20 +10,26 @@ export interface ViewerArea {
   /** `#rrggbb` */
   color: string;
   /**
-   * Name shown in the area list and announced when selected (from the area annotation CSV). Optional: a quiz host in
-   * letters mode has no name to give and must not invent one (DEVCR-M3-6 NIT 2), so it leaves it out.
+   * Name shown in the area list and announced when selected (from the area annotation CSV). Optional: a quiz has no
+   * name to give (`QuizArea`).
    */
   label?: string;
   /** Name of the area's texture: the list adds it where two textures have an area of the same name. */
   textureName?: string;
   /**
-   * Letter of the area in a quiz attempt (R50). In `areaLabels: 'letters'` mode this is the only text of the area the
-   * viewer shows; `label` is never rendered then.
+   * Letter of the area in a quiz attempt (R50). In the quiz mode this is the only text of the area the viewer shows.
    */
   letter?: string;
 }
 
-/** How areas are named for people: by their names (default), or only by letters (quiz question, #41). */
+/** An area as a quiz has it (R50): the colour that selects it and its letter, and no place for a name. */
+export type QuizArea = Pick<ViewerArea, 'textureId' | 'color'> & {
+  letter: string;
+  label?: never;
+  textureName?: never;
+};
+
+/** How areas are named for people: by their names, or only by letters (the quiz mode, #41). */
 export type AreaLabels = 'names' | 'letters';
 
 /** The text of an area for the given mode; `''` for an area without a letter in letters mode (it is not shown). */
@@ -31,13 +37,12 @@ export const areaText = (area: ViewerArea, mode: AreaLabels): string =>
   mode === 'letters' ? (area.letter ?? '') : (area.label ?? '');
 
 /**
- * An area's name in the list and the announcement: in names mode with its texture where another of the `offered` textures
- * has an area of the same name; in letters mode nothing but the letter is read.
+ * An area's name in the list and the announcement, with its texture where another of the `offered` textures has an area
+ * of the same name. A quiz has neither a list nor names (its row says the letter).
  */
-export function areaName(area: ViewerArea, offered: readonly ViewerArea[], mode: AreaLabels, t: Translate): string {
-  const text = areaText(area, mode);
-  if (mode === 'letters') return t('viewer:areas.letterLabel', { letter: text });
-  const repeated = offered.some((other) => other.textureId !== area.textureId && areaText(other, mode) === text);
+export function areaName(area: ViewerArea, offered: readonly ViewerArea[], t: Translate): string {
+  const text = area.label ?? '';
+  const repeated = offered.some((other) => other.textureId !== area.textureId && other.label === text);
   return repeated && area.textureName ? t('viewer:areas.inTexture', { name: text, texture: area.textureName }) : text;
 }
 
