@@ -399,6 +399,31 @@ describe('whether the bar sticks (#815)', () => {
     expect(unstuck()).toBe(false);
   });
 
+  // #828: the button under the pointer must not move away before the press is over.
+  it.each(['pointerup', 'pointercancel'])('waits for a pointer that is down (%s)', async (end) => {
+    const { row, buttons } = stand(280);
+    buttons('Uložit', true);
+    await new Promise((resolve) => setTimeout(resolve));
+    document.dispatchEvent(new Event('pointerdown'));
+    // The save ends while the pointer is down.
+    buttons('Uložit');
+    row(330);
+    expect(unstuck()).toBe(false);
+    document.dispatchEvent(new Event(end));
+    // Not before the click, which comes right after the pointer is up.
+    expect(unstuck()).toBe(false);
+    await waitFor(() => expect(unstuck()).toBe(true));
+  });
+
+  it('a press alone is no reason to judge again', async () => {
+    const { quietly } = stand(280);
+    quietly(330);
+    document.dispatchEvent(new Event('pointerdown'));
+    document.dispatchEvent(new Event('pointerup'));
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(unstuck()).toBe(false);
+  });
+
   it('what changed during a save is judged once it has ended', () => {
     const { row, buttons } = stand(280);
     buttons('Uložit', true);
@@ -432,12 +457,14 @@ describe('a bar let go, standing in the page (#815)', () => {
     });
     const button = screen.getByRole('button', { name: 'Uložit' });
     button.focus();
-    const grow = async () => {
-      vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(200);
-      reports.forEach((report) => report([]));
+    /** The bar reports its size, and what follows from it has happened. */
+    const report = async (height: number) => {
+      vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(height);
+      reports.forEach((call) => call([]));
       for (let i = 0; i < 3; i += 1) await new Promise((resolve) => requestAnimationFrame(resolve));
     };
-    return { grow, seen };
+    const grow = () => report(200);
+    return { grow, seen, report };
   }
 
   it('brings the message and then the pressed button into sight when it grows', async () => {
@@ -503,28 +530,91 @@ describe('a bar let go, standing in the page (#815)', () => {
     expect(seen).toHaveLength(2);
   });
 
-  // A save or a refusal has ended and the row is judged: what had the focus would be left far down the page.
-  async function letGo() {
-    const stood = await stand();
-    bar().getBoundingClientRect = () => ({ top: 800, bottom: 860 }) as DOMRect;
-    vi.stubGlobal('innerHeight', 400);
-    return stood;
-  }
+  describe('let go (#828)', () => {
+    afterEach(() => {
+      vi.stubGlobal('innerHeight', 768);
+      document.documentElement.style.fontSize = '';
+    });
 
-  it('takes the reader along when it is let go with the focus inside', async () => {
-    const { grow, seen } = await letGo();
-    await grow();
-    expect(bar().hasAttribute('data-unstuck')).toBe(true);
-    expect(seen).toEqual(['Ukládání trvá déle', 'Uložit']);
-    vi.stubGlobal('innerHeight', 768);
-  });
+    /** A bar far below the window of 400 px; a row of 200 px is let go once the row is judged again. */
+    async function low() {
+      vi.stubGlobal('innerHeight', 400);
+      const stood = await stand();
+      bar().getBoundingClientRect = () => ({ top: 800, bottom: 860 }) as DOMRect;
+      /** What has the row judged again in a window of the same size: here another text size. */
+      const textSize = (size: number) => void (document.documentElement.style.fontSize = `${size}px`);
+      return { ...stood, textSize };
+    }
+    const resize = (height: number) => {
+      vi.stubGlobal('innerHeight', height);
+      window.dispatchEvent(new Event('resize'));
+    };
+    const gone = () => bar().hasAttribute('data-unstuck');
 
-  it('but not a reader who has scrolled away', async () => {
-    const { grow, seen } = await letGo();
-    document.dispatchEvent(new Event('wheel'));
-    await grow();
-    expect(seen).toEqual([]);
-    vi.stubGlobal('innerHeight', 768);
+    it('takes the reader along when it has the focus', async () => {
+      const { grow, seen, textSize } = await low();
+      textSize(20);
+      await grow();
+      expect(gone()).toBe(true);
+      expect(seen).toEqual(['Ukládání trvá déle', 'Uložit']);
+    });
+
+    it('but not a reader who has scrolled away', async () => {
+      const { grow, seen, textSize } = await low();
+      document.dispatchEvent(new Event('wheel'));
+      textSize(20);
+      await grow();
+      expect(seen).toEqual([]);
+    });
+
+    it('nor when a resize lets it go', async () => {
+      const { seen, report } = await low();
+      // A window so low that the 60 px row is let go.
+      resize(100);
+      expect(gone()).toBe(true);
+      await report(200);
+      expect(seen).toEqual([]);
+    });
+
+    it('takes the reader along again after a resize that the bar did not report', async () => {
+      const { grow, seen, textSize } = await low();
+      resize(390);
+      textSize(20);
+      await grow();
+      expect(seen).toEqual(['Ukládání trvá déle', 'Uložit']);
+    });
+
+    // WebKit may report the bar's size before the window says that it was resized.
+    it('nor when the report of its size comes before the resize is told', async () => {
+      const { seen, report } = await low();
+      vi.stubGlobal('innerHeight', 100);
+      await report(200);
+      expect(gone()).toBe(true);
+      expect(seen).toEqual([]);
+    });
+
+    it('takes the reader along also when it is let go without growing', async () => {
+      const { seen, report, textSize } = await low();
+      await report(200);
+      expect([gone(), seen.length]).toEqual([false, 0]);
+      textSize(20);
+      await report(200);
+      expect(seen).toEqual(['Ukládání trvá déle', 'Uložit']);
+    });
+
+    it('and again after it has stuck again in the meantime', async () => {
+      const { grow, seen, report, textSize } = await low();
+      textSize(20);
+      await grow();
+      // The message has gone: the bar is lower and sticks again.
+      textSize(21);
+      await report(60);
+      expect(gone()).toBe(false);
+      seen.length = 0;
+      textSize(22);
+      await grow();
+      expect(seen).toEqual(['Ukládání trvá déle', 'Uložit']);
+    });
   });
 
   // The scrollbar dragged: no event tells of it.

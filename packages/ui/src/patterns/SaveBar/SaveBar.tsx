@@ -73,12 +73,14 @@ function useReservedHeight(element: HTMLDivElement | null): void {
     // or what the form says of itself, never lets the bar go or back while one is at work (#815).
     let judged = '';
     let high = false;
+    // Nor while a pointer is down: what it is pressing must not move away from under it (#828).
+    let held = false;
     const update = () => {
       const covered = viewport ? window.innerHeight - viewport.height * viewport.scale : 0;
       const row = element.lastElementChild as HTMLElement;
       // A spinner and its words: judged once the save has ended, together with what it left behind (a hint, a notice).
       if (row.querySelector('[data-pending]')) judged = '';
-      else {
+      else if (!held) {
         // The last part of the row is the buttons: their words tell which they are. A message that comes or goes counts
         // too: the editor's own check refuses a press without a save.
         const key = `${element.firstElementChild!.childNodes.length},${window.innerWidth},${window.innerHeight},${element.offsetWidth},${getComputedStyle(root).fontSize},${row.lastElementChild!.textContent}`;
@@ -104,6 +106,13 @@ function useReservedHeight(element: HTMLDivElement | null): void {
     changes.observe(element, { subtree: true, attributeFilter: ['data-pending'] });
     const off = new AbortController();
     for (const source of [window, viewport]) source?.addEventListener('resize', update, off);
+    const press = ({ type }: Event) => {
+      held = type === 'pointerdown';
+      // Judged after the click, which follows the pointer's release at once.
+      if (!held) setTimeout(() => off.signal.aborted || update());
+    };
+    for (const type of ['pointerdown', 'pointerup', 'pointercancel'])
+      document.addEventListener(type, press, { capture: true, signal: off.signal });
     return () => {
       off.abort();
       observer?.disconnect();
@@ -148,9 +157,21 @@ function useUncoveredFocus(element: HTMLDivElement | null): void {
     let frame = 0;
     let later = 0;
     let height = element.offsetHeight;
-    // Whether the bar was in the window before it grew, and whether it was let go by then.
+    // Whether the bar was in the window before it grew.
     let inSight = true;
-    let gone = element.hasAttribute('data-unstuck');
+    let gone = false;
+    let size = '';
+    /**
+     * Whether the bar has been let go since the last look, in a window of the same size: a resize is nothing the reader
+     * asked the bar for, and they may have left it by the scrollbar (#828).
+     */
+    const released = () => {
+      const [wasGone, wasSize] = [gone, size];
+      gone = element.hasAttribute('data-unstuck');
+      size = `${window.innerWidth},${window.innerHeight}`;
+      return gone && !wasGone && size === wasSize;
+    };
+    released();
     const onPointer = () => ((byPointer = true), (byHand = false));
     const onKey = (event: KeyboardEvent) => ((byPointer = false), (byHand = scrollsByKey(event)));
     const onHand = () => (byHand = true);
@@ -189,11 +210,10 @@ function useUncoveredFocus(element: HTMLDivElement | null): void {
             const before = height;
             height = element.offsetHeight;
             // Let go just now: it stuck in the window until then, wherever it stands in the page from here on.
-            const released = !gone && element.hasAttribute('data-unstuck');
-            gone = element.hasAttribute('data-unstuck');
-            if (height <= before && !released) return;
+            const letGo = released();
+            if (height <= before && !letGo) return;
             const { top } = element.getBoundingClientRect();
-            inSight = released || (top < window.innerHeight && top + before > 0);
+            inSight = letGo || (top < window.innerHeight && top + before > 0);
             soon(document.activeElement as HTMLElement);
           });
     observer?.observe(element);
@@ -204,6 +224,8 @@ function useUncoveredFocus(element: HTMLDivElement | null): void {
     document.addEventListener('wheel', onHand, early);
     document.addEventListener('touchmove', onHand, early);
     document.addEventListener('focusin', onFocus, off);
+    // Also a resize that leaves the bar's size as it was is noted.
+    window.addEventListener('resize', released, off);
     return () => {
       off.abort();
       observer?.disconnect();
