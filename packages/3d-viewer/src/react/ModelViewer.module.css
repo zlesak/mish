@@ -900,6 +900,7 @@
   .dock [data-panel-toggle] button {
     justify-content: center;
     inline-size: 100%;
+    padding-inline: var(--mish-space-2);
   }
 
   .dock [data-selection-row]:not([data-empty]) {
