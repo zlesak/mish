@@ -22,10 +22,16 @@ async function canvasColours(page: Page): Promise<number> {
   const box = await page.locator('canvas[role="application"]').boundingBox();
   if (!box) return 0;
   const clip = { x: box.x + box.width / 4, y: box.y + box.height / 4, width: box.width / 2, height: box.height / 2 };
+  // Opacity, not visibility: under reduced motion (global.css) an inherited `visibility` reaches the parts of an overlay
+  // one level a frame.
   const overlays = page.locator('[data-scene-overlay]');
-  await overlays.evaluateAll((els) => els.forEach((el) => ((el as HTMLElement).style.visibility = 'hidden')));
+  const set = (opacity: '0' | '') =>
+    overlays.evaluateAll((els, value) => {
+      for (const el of els) Object.assign((el as HTMLElement).style, { transition: value && 'none', opacity: value });
+    }, opacity);
+  await set('0');
   const png = (await page.screenshot({ clip })).toString('base64');
-  await overlays.evaluateAll((els) => els.forEach((el) => ((el as HTMLElement).style.visibility = '')));
+  await set('');
   return page.evaluate(async (data) => {
     const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
     const bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
@@ -139,9 +145,10 @@ async function cubePaint(page: Page): Promise<string[]> {
   };
   const cube = page.getByTestId('view-cube');
   const withCube = (await page.screenshot({ clip })).toString('base64');
-  await cube.evaluate((el) => (el.style.visibility = 'hidden'));
+  // Opacity, as in canvasColours: the faces would leave one level a frame.
+  await cube.evaluate((el) => Object.assign(el.style, { transition: 'none', opacity: '0' }));
   const without = (await page.screenshot({ clip })).toString('base64');
-  await cube.evaluate((el) => (el.style.visibility = ''));
+  await cube.evaluate((el) => Object.assign(el.style, { transition: '', opacity: '' }));
   const changed = await page.evaluate(
     async ({ a, b, rects, origin }) => {
       const pixels = async (data: string) => {
