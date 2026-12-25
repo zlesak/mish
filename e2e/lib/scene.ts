@@ -108,14 +108,15 @@ export const areaHighlights = (page: Page): Promise<number> =>
   page.evaluate((mark) => performance.getEntriesByName(mark).length, AREA_HIGHLIGHTED);
 
 /**
- * The texture switch of the models detail (#243; VUI: the viewer's texture combobox in the scene): shows the texture
- * whose name matches, chosen in the list the way a mouse user does.
+ * The texture switch of the models detail (VUI, #857: the textures in the panel of the scene): shows the texture whose
+ * name matches, chosen the way a mouse user does. Opens the panel where it is closed.
  */
 export async function showTexture(page: Page, name: RegExp, label: string): Promise<void> {
-  const box = page.getByRole('combobox', { name: label });
-  await box.click();
-  await page.getByRole('option', { name }).click();
-  await expect(box).toHaveValue(name);
+  const radio = page.getByRole('group', { name: label }).getByRole('radio', { name });
+  const toggle = page.locator('[data-panel-toggle] button');
+  await expect(toggle.or(radio).first()).toBeVisible({ timeout: 30_000 });
+  if (!(await radio.isVisible())) await toggle.click();
+  await radio.check();
 }
 
 /** The search box of the viewer's list of areas (#243, #668), by its label from the viewer catalog. */
@@ -123,7 +124,7 @@ export const areaCombobox = (page: Page, label: string) => page.getByRole('combo
 
 /** Opens the list of areas where it is closed: in a chapter, on a phone and on a narrow stage (#668). */
 export async function openAreaList(page: Page, label: string): Promise<void> {
-  const toggle = page.locator('[data-panel-toggle="panel"], [data-panel-toggle="areas"]');
+  const toggle = page.locator('[data-panel-toggle="panel"]');
   const box = areaCombobox(page, label);
   // Without WebGL 2 there is no panel and no button, only the plain list.
   await expect(toggle.or(box).first()).toBeVisible({ timeout: 30_000 });

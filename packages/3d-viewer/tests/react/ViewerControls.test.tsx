@@ -282,7 +282,7 @@ describe('ViewerControls (old GUIManager)', () => {
       const canvas = /\.canvas \{([^}]*)\}/.exec(narrow)?.[1] ?? '';
       expect(canvas).toContain('aspect-ratio: 1');
       expect(canvas).toContain('max-block-size: 70vh');
-      expect(/\.controls \{([^}]*)\}/.exec(narrow)?.[1]).toContain('grid-area: below');
+      expect(/\.dock \{([^}]*)\}/.exec(narrow)?.[1]).toContain('grid-area: below');
     });
   });
 });
@@ -449,14 +449,13 @@ describe('#268 control panel', () => {
     expect(seen).toEqual(['Zobrazit ovládání modelu', 'Celá obrazovka', 'Za panelem']);
   });
 
-  it('#268 stylesheet: on a phone the folded bar is a row (toggle + fullscreen), opened a column beside the one 3 × 3 pad', () => {
+  it('#857 stylesheet: on a phone the icons stand in one bar that wraps, and what they open comes after it', () => {
     const css = readFileSync(path.join(import.meta.dirname, '../../src/react/ModelViewer.module.css'), 'utf8');
     const narrow = css.slice(css.indexOf('@media (width < 40rem)'));
-    expect(/\.controls \{([^}]*)\}/.exec(narrow)?.[1]).toContain('flex-wrap: wrap');
-    expect(/\.bar \{([^}]*)\}/.exec(narrow)?.[1]).toContain('flex-flow: row wrap');
-    // #280: opened, the bar is a column beside the pad (52 px lower than the bar above the pad).
-    expect(/\.controls\[data-open='true'\] \{([^}]*)\}/.exec(narrow)?.[1]).toContain('flex-wrap: nowrap');
-    expect(/\.controls\[data-open='true'\] \.bar \{([^}]*)\}/.exec(narrow)?.[1]).toContain('flex-flow: column nowrap');
+    expect(/\.dock \{([^}]*)\}/.exec(narrow)?.[1]).toContain('flex-wrap: wrap');
+    // The boxes between the bar and its buttons are taken away, so all of them wrap as one row.
+    expect(narrow).toMatch(/\.dockBar,\s*\.controls,\s*\.bar \{\s*display: contents;/);
+    expect(/\.dock \.panel \{([^}]*)\}/.exec(narrow)?.[1]).toContain('order: 1');
     // #280: one pad – the second pad and the row that held the two side by side are gone.
     expect(css).not.toContain('.panPad');
     expect(css).not.toContain('.pads');
@@ -679,7 +678,7 @@ describe('#268 tooltip and toggle details (DEVCR m4, coordinator)', () => {
     expect(tip.style.getPropertyValue('--tip-shift')).toBe('0px');
   });
 
-  it('#280 the panel toggle carries the controller icon in both states; the folded bar of a phone also says it in words', async () => {
+  it('#280 the panel toggle carries the controller icon in both states, and no words', async () => {
     await setup({}, { open: false });
     const toggle = () => screen.getByRole('button', { name: /ovládání modelu/ });
     const icons = () => [...toggle().querySelectorAll('svg')].map((svg) => svg.getAttribute('class'));
@@ -691,14 +690,6 @@ describe('#268 tooltip and toggle details (DEVCR m4, coordinator)', () => {
     expect(icons()[0]).toContain('lucide-gamepad-2');
     // Not the palette of "Vzhled", and no chevrons left over from the sideways fold.
     expect(toggle().querySelector('.lucide-palette, [class*="lucide-chevron"]')).toBeNull();
-    const css = readFileSync(path.join(import.meta.dirname, '../../src/react/ModelViewer.module.css'), 'utf8');
-    const narrow = css.slice(css.indexOf('@media (width < 40rem)'));
-    // On a phone the folded bar says in words what the icon opens (no hover tooltip on touch, #255); opened, the
-    // pad beside it says it.
-    expect(/\n {2}\.collapseText \{([^}]*)\}/.exec(narrow)?.[1]).toContain('display: inline');
-    expect(/\.controls\[data-open='true'\] \.collapseText \{([^}]*)\}/.exec(narrow)?.[1]).toContain('display: none');
-    expect(css).not.toContain('.wideIcon');
-    expect(css).not.toContain('.narrowIcon');
   });
 });
 
@@ -761,19 +752,5 @@ describe('#452 toggles show their state, the control help sits behind "?"', () =
   it('without help there is no "?" button (the bar stays as it was)', async () => {
     await setup({}, { open: false });
     expect(screen.queryByRole('button', { name: 'Nápověda k ovládání' })).toBeNull();
-  });
-
-  it('QA D2: the folded toggle shows a short word that is part of its name (label in name), so three buttons fit 320 px', async () => {
-    await setup({ fullscreen: { active: false, onToggle: vi.fn() }, help: { content: 'Nápověda' } }, { open: false });
-    const toggle = screen.getByRole('button', { name: 'Zobrazit ovládání modelu' });
-    const word = toggle.querySelector('[class*="collapseText"]')!.textContent!;
-    expect(word).toBe('Ovládání');
-    expect(toggle.getAttribute('aria-label')!.toLowerCase()).toContain(word.toLowerCase());
-  });
-
-  it('stylesheet: the word is never cut; a bar too wide for the stage takes a second line instead (#720)', () => {
-    const css = readFileSync(path.join(import.meta.dirname, '../../src/react/ModelViewer.module.css'), 'utf8');
-    expect(css).not.toMatch(/\.collapseText \{[^}]*(ellipsis|nowrap)/);
-    expect(css).toMatch(/\.collapseText \{[^}]*overflow-wrap: anywhere;/);
   });
 });

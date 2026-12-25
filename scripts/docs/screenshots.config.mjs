@@ -55,8 +55,7 @@ const sceneReady = [{ waitForSelector: '[data-viewer-state="idle"]' }, { wait: 2
  */
 const showArea = (area) => [
   { waitForSelector: '[data-panel-toggle="panel"] button[aria-expanded="true"]' },
-  { click: { role: 'combobox', name: '^Textura modelu' } },
-  { click: { role: 'option', name: '^Výběžky a plochy( \\(\\d+\\))?$' } },
+  { click: { role: 'radio', name: '^Výběžky a plochy( \\(\\d+\\))?$' } },
   { fill: { label: '^Oblasti modelu', text: area } },
   { press: 'ArrowDown' },
   { press: 'Enter' },

@@ -12,7 +12,7 @@ afterEach(() => {
 type Box = [left: number, top: number, width: number, height: number];
 
 function scene(boxes: { stage: Box; rail: Box; panel: Box; row: Box; empty?: boolean }) {
-  document.body.innerHTML = `<div id="stage"><div id="rail" style="position: relative"></div>
+  document.body.innerHTML = `<div id="stage" data-tip-bounds><div id="rail" style="position: relative"></div>
     <div id="panel" data-camera-panel></div><div id="row" data-selection-row ${boxes.empty ? 'data-empty' : ''}></div></div>`;
   const of = (id: string) => document.getElementById(id)!;
   for (const [id, box] of Object.entries(boxes)) {

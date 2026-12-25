@@ -232,14 +232,11 @@ describe('#286 the toggle', () => {
     expect(toggle()!.getAttribute('aria-pressed')).toBe('true');
   });
 
-  it('the key L toggles it from the canvas and is named in aria-keyshortcuts, the hint and the tooltip', async () => {
+  it('the key L toggles it from the canvas and is named in aria-keyshortcuts, the help and the tooltip', async () => {
     const { canvas } = await viewer();
     expect(canvas.getAttribute('aria-keyshortcuts')?.split(' ')).toContain('L');
-    const hint = document.getElementById(canvas.getAttribute('aria-describedby')!)!;
-    expect(hint.textContent).toContain('L zapne a vypne popisky oblastí');
-    // #452: the "?" help shows the same text, L included.
     await userEvent.click(screen.getByRole('button', { name: 'Nápověda k ovládání' }));
-    expect(document.querySelector('[data-toggletip-panel]')?.textContent).toBe(hint.textContent);
+    expect(document.querySelector('[data-command="callouts"]')?.textContent).toBe('L');
     await userEvent.keyboard('{Escape}');
     expect(toggle()!.getAttribute('aria-keyshortcuts')).toBe('L');
     expect(toggle()!.closest('[data-tip-anchor]')!.querySelector('[data-tooltip]')!.textContent).toBe(`${NAME} (L)`);
@@ -259,8 +256,9 @@ describe('#286 the toggle', () => {
     const { canvas, unmount } = await viewer({ areaCallouts: false });
     expect(toggle()).toBeNull();
     expect(canvas.getAttribute('aria-keyshortcuts')?.split(' ')).not.toContain('L');
-    const hint = document.getElementById(canvas.getAttribute('aria-describedby')!)!;
-    expect(hint.textContent).not.toContain('popisky oblastí');
+    await userEvent.click(screen.getByRole('button', { name: 'Nápověda k ovládání' }));
+    expect(document.querySelector('[data-control-help]')!.querySelector('[data-command="callouts"]')).toBeNull();
+    await userEvent.keyboard('{Escape}');
     press(canvas, 'l');
     expect(layer()).toBeNull();
     unmount();
@@ -800,8 +798,9 @@ describe('#286 quiz safety (MOD-024)', () => {
 
     // The key is not a key of the viewer there: not advertised, not handled.
     expect(canvas.getAttribute('aria-keyshortcuts')?.split(' ')).not.toContain('L');
-    const hint = document.getElementById(canvas.getAttribute('aria-describedby')!)!;
-    expect(hint.textContent).not.toMatch(/popisky/i);
+    await userEvent.click(screen.getByRole('button', { name: 'Nápověda k ovládání' }));
+    expect(document.querySelector('[data-control-help]')!.textContent).not.toMatch(/popisky/i);
+    await userEvent.keyboard('{Escape}');
     const event = press(canvas, 'l');
     expect(event.defaultPrevented).toBe(false);
     expect(window.localStorage.getItem(CALLOUTS_STORAGE_KEY)).toBe('1');

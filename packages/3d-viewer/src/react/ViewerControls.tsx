@@ -274,11 +274,10 @@ export interface ViewerControlsProps {
   /** Fullscreen of the scene stage (#268); without it there is no fullscreen button. */
   fullscreen?: { active: boolean; onToggle: () => void };
   /**
-   * The control help (#452): a "?" button in the bar, after fullscreen, whose panel shows `content`. `describedBy`: the
-   * id of the same text kept in the DOM (the canvas description), so a screen reader hears it on the button too.
-   * `container`: where the panel is rendered – the viewer's fullscreen element, so it shows in native fullscreen.
+   * The control help (#452): a "?" button in the bar, after fullscreen, whose panel shows `content`. `container`: where
+   * the panel is rendered – the viewer's fullscreen element, so it shows in native fullscreen.
    */
-  help?: { content: ReactNode; describedBy?: string; container?: Element | null };
+  help?: { content: ReactNode; container?: Element | null };
 }
 
 /** The four directions of the pad, in its visual (and tab) order between the other buttons. */
@@ -322,11 +321,15 @@ export function ViewerControls({
   const open = opened && !isDisabled;
   const [panning, setPanning] = useState(false);
   // #452: the help opens where it covers none of the camera panel. On a wide stage to the left of "?" (the panel sits
-  // in the bottom right corner; above "?" are the toggle and fullscreen). On a phone the panel spans the stage below
-  // the model, and the help opens below the whole panel, clear of the model (#668); in full screen there is no room
-  // below and it flips above.
+  // in the bottom right corner; above "?" are the toggle and fullscreen). On a phone below all that lies under the model,
+  // and in full screen, where there is no room there, above it.
   const narrow = useMediaQuery(NARROW);
   const controlsRef = useRef<HTMLDivElement>(null);
+  /** What the help opens beside on a phone: all that lies below the model, so it covers none of the bar or the pad. */
+  const dockRef = useRef<Element | null>(null);
+  useLayoutEffect(() => {
+    dockRef.current = controlsRef.current?.closest('[data-viewer-dock]') ?? controlsRef.current;
+  });
 
   const ids = { panel: `${id}-panel` };
 
@@ -382,11 +385,6 @@ export function ViewerControls({
           onPress={() => setOpen((v) => !v)}
         >
           <PadIcon name="controls" />
-          {/* #255: on a touch phone there is no hover tooltip – the folded toggle says in a word what it opens (CSS);
-              #452 QA D2: one word, part of its name (label in name), so it fits a 320 px bar beside fullscreen and "?". */}
-          <span className={styles.collapseText} aria-hidden="true">
-            {open ? null : t('controls.showShort')}
-          </span>
         </IconButton>
         {fullscreen ? (
           <IconButton
@@ -404,11 +402,10 @@ export function ViewerControls({
             label={t('controls.help')}
             icon={<PadIcon name="help" />}
             placement={narrow ? 'bottom end' : 'start bottom'}
-            {...(narrow ? { anchorRef: controlsRef } : {})}
+            {...(narrow ? { anchorRef: dockRef } : {})}
             portalContainer={help.container ?? null}
-            {...(help.describedBy ? { 'aria-describedby': help.describedBy } : {})}
           >
-            <p>{help.content}</p>
+            {help.content}
           </Toggletip>
         ) : null}
       </div>

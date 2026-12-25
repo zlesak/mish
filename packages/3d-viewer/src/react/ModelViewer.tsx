@@ -3,7 +3,8 @@ import { useTranslation } from '@mish/i18n';
 import { Button } from '@mish/ui/button';
 import { AppearancePanel } from './AppearancePanel';
 import { AreaCallouts } from './AreaCallouts';
-import { offeredAreas, type ViewerArea } from './areas';
+import { ControlHelp } from './ControlHelp';
+import { areaText, findArea, offeredAreas, type ViewerArea } from './areas';
 import { ViewCube, type ViewCubeHandle } from './ViewCube';
 import { focusSelectedArea } from './focusArea';
 import { useFullscreen } from './fullscreen';
@@ -167,7 +168,8 @@ function ViewerScene(
     // The latest callback on purpose: the host's of now, not of when full screen began.
     return () => latestRef.current.onFullscreenChange?.(false);
   }, [fullscreen.active]);
-  // The same element as state: the control help's panel is rendered into it (#452), so it shows in native fullscreen.
+  // The same element as state: in full screen the control help's panel is rendered into it (#452), so it shows in native
+  // fullscreen. Otherwise it is rendered into the page, where its height is capped to the window.
   const [fullscreenRoot, setFullscreenRoot] = useState<HTMLDivElement | null>(null);
   const attachFullscreenRoot = useCallback((element: HTMLDivElement | null) => {
     fullscreenRef.current = element;
@@ -266,9 +268,6 @@ function ViewerScene(
       : null;
   const rowText = selectionName && notDrawn ? `${selectionName} ${notDrawn}` : selectionName;
   const rowNote = selection.unmatchedPick ? t('areas.picked') : null;
-  // The keyboard help (#268; L only where callouts are offered, #286): the canvas description and the "?" panel (#452).
-  const helpText = `${t('scene.hint')}${callouts.available ? ` ${t('scene.hintCallouts')}` : ''}`;
-
   // The panel "Textura a oblasti" (#668): the texture switch of a host that has one and the areas of the shown texture.
   const { offered, choices, noNamedAreas } = specimen({
     areas,
@@ -295,10 +294,16 @@ function ViewerScene(
     activeEntry?.mainTextureUrl
       ? textures.find((texture) => texture.id === activeTextureId)?.label
       : undefined;
+  // The button of the panel says the chosen area; a quiz has only its letter (MOD-040).
+  const selectedAreaName = highlight
+    ? areaText(findArea(areas, highlight.textureId, highlight.color) ?? highlight, areaLabels)
+    : '';
   const panel =
     choices || offered.length > 0 || noNamedAreas ? (
       <SpecimenPanel
         ref={panelRef}
+        selected={highlight && selectedAreaName ? { name: selectedAreaName, color: highlight.color } : undefined}
+        textureName={textures.find((texture) => texture.id === activeTextureId)?.label}
         wide={stageWide}
         aside={aside === 'panel'}
         onChoose={(opened) => choose('panel', opened)}
@@ -385,54 +390,66 @@ function ViewerScene(
             "Vzhled"; one column, so they never overlap), the view cube top right, the row of the selection at the
             bottom, the camera panel bottom right. On a phone the row and the rail lie below the model (CSS), and come
             after the cube here too: Tab follows what is seen (#668). Keys move them without making them anew. */}
-          {arrange(narrow, {
-            rail: (
-              <div key="rail" ref={railRef} className={styles.rail} data-scene-overlay="" inert={toolsOff}>
-                {panel}
-                <AppearancePanel
-                  maskOpacity={scene.maskOpacity}
-                  onMaskOpacityChange={(opacity) => scene.changeOpacity(opacity, highlight)}
-                  onBackgroundChange={scene.changeBackground}
-                  ref={appearanceRef}
-                  aside={aside === 'appearance'}
-                  onChoose={(opened) => choose('appearance', opened)}
-                  {...(callouts.available ? { callouts: { pressed: callouts.on, onToggle: callouts.toggle } } : {})}
-                  {...(partsAllowed && !unavailable && !failed
-                    ? { partsTexture: { mode: shownPartsMode, onChange: parts.change, note: partsNote } }
-                    : {})}
+          {/* No box of its own beside the model. On a phone it is what lies below it: the row of the selection, then one
+            bar of buttons (the choice of texture and area, "Vzhled", the labels, the controls, full screen, the help) and
+            what they open. */}
+          <div className={styles.dock} data-viewer-dock="">
+            {arrange(narrow, {
+              rail: (
+                <div key="rail" ref={railRef} className={styles.rail} data-scene-overlay="" inert={toolsOff}>
+                  {panel}
+                  <AppearancePanel
+                    maskOpacity={scene.maskOpacity}
+                    onMaskOpacityChange={(opacity) => scene.changeOpacity(opacity, highlight)}
+                    onBackgroundChange={scene.changeBackground}
+                    ref={appearanceRef}
+                    aside={aside === 'appearance'}
+                    onChoose={(opened) => choose('appearance', opened)}
+                    {...(callouts.available ? { callouts: { pressed: callouts.on, onToggle: callouts.toggle } } : {})}
+                    {...(partsAllowed && !unavailable && !failed
+                      ? { partsTexture: { mode: shownPartsMode, onChange: parts.change, note: partsNote } }
+                      : {})}
+                  />
+                </div>
+              ),
+              cube: <ViewCube key="cube" ref={cubeRef} actions={actions} orientation={orientation} inert={toolsOff} />,
+              row: (
+                <SelectionRow
+                  key="row"
+                  ref={rowRef}
+                  text={rowText}
+                  color={highlight?.color}
+                  textureName={rowTexture}
+                  note={rowNote}
+                  onFocusArea={canFocusArea && highlight && !toolsOff ? () => void focusArea() : undefined}
+                  onClear={
+                    props.areaList !== 'hidden' && !toolsOff
+                      ? () => {
+                          focusAfterRow();
+                          selectArea(null);
+                        }
+                      : undefined
+                  }
+                  onFocusLost={focusAfterRow}
                 />
-              </div>
-            ),
-            cube: <ViewCube key="cube" ref={cubeRef} actions={actions} orientation={orientation} inert={toolsOff} />,
-            row: (
-              <SelectionRow
-                key="row"
-                ref={rowRef}
-                text={rowText}
-                color={highlight?.color}
-                textureName={rowTexture}
-                note={rowNote}
-                onFocusArea={canFocusArea && highlight && !toolsOff ? () => void focusArea() : undefined}
-                onClear={
-                  props.areaList !== 'hidden' && !toolsOff
-                    ? () => {
-                        focusAfterRow();
-                        selectArea(null);
-                      }
-                    : undefined
-                }
-                onFocusLost={focusAfterRow}
-              />
-            ),
-          })}
-          <ViewerControls
-            actions={actions}
-            onFocusArea={focusArea}
-            canFocusArea={canFocusArea}
-            isDisabled={toolsOff}
-            fullscreen={{ active: fullscreen.active, onToggle: () => void fullscreen.toggle() }}
-            {...(toolsOff ? {} : { help: { content: helpText, describedBy: hintId, container: fullscreenRoot } })}
-          />
+              ),
+            })}
+            <ViewerControls
+              actions={actions}
+              onFocusArea={focusArea}
+              canFocusArea={canFocusArea}
+              isDisabled={toolsOff}
+              fullscreen={{ active: fullscreen.active, onToggle: () => void fullscreen.toggle() }}
+              {...(toolsOff
+                ? {}
+                : {
+                    help: {
+                      content: <ControlHelp callouts={callouts.available} />,
+                      container: fullscreen.mode ? fullscreenRoot : null,
+                    },
+                  })}
+            />
+          </div>
           {/* The viewer's live regions live in the stage, so they keep speaking in fullscreen, where the rest of the
             page is hidden (native) or inert (the fallback) (#268). Each is mounted before its text
             changes, so screen readers announce the loading phases and the availability; the "not available" notice
@@ -444,10 +461,9 @@ function ViewerScene(
             {unavailable ? t('unavailable.title') : ''}
           </p>
         </div>
-        {/* #452: the control help is seen in the panel of the "?" button in the camera panel's bar. The text stays here,
-          visually hidden, as the canvas's description (and the button's). */}
+        {/* The canvas's short description; the whole help is in the panel of the "?" button (#857). */}
         <p id={hintId} className={styles.visuallyHidden}>
-          {helpText}
+          {t('scene.hint')}
         </p>
         {fullscreen.active && props.fullscreenContent ? (
           <FullscreenContent onFocusLost={() => canvasRef.current?.focus()}>

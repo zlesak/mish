@@ -4,7 +4,7 @@
   display: inline-flex;
 }
 
-/* React Aria writes the position (and a maximum height that fits the window) as inline style. */
+/* React Aria writes the position and a maximum height as inline style. */
 .panel {
   z-index: var(--mish-z-overlay);
   display: flex;
@@ -21,9 +21,12 @@
   line-height: var(--mish-text-small-line-height);
 }
 
-/* The text scrolls here when the panel is capped (then it is a focusable region, Toggletip.tsx). */
+/* The text scrolls here when the panel is capped (then it is a focusable region, Toggletip.tsx). React Aria caps the
+   panel to the room at its side of the button; beside the button it leaves out the margin that it keeps from the
+   window's edge, so the text has a cap of its own. */
 .content {
   min-block-size: 0;
+  max-block-size: calc(100dvh - 2 * var(--mish-space-3) - 2 * var(--mish-border-width));
   padding: var(--mish-space-3);
   overflow: auto;
 }

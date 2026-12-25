@@ -278,8 +278,8 @@ test(
 );
 
 // #452: the control help is no paragraph under the scene but the panel of a "?" button in the camera panel's bar. It
-// opens on a click with the catalog's text, passes axe while open, and Escape closes it with the focus back on "?".
-// The same text stays the canvas's description (visually hidden), so a screen reader keeps it.
+// opens on a click with the catalog's texts, passes axe while open, and Escape closes it with the focus back on "?".
+// The canvas keeps a short description (visually hidden), which names the help.
 test(
   'the control help opens behind "?", passes axe while open and closes on Escape with the focus on "?"',
   { tag: ['@models', '@stack'] },
@@ -306,9 +306,7 @@ test(
     await expect(help).toHaveAttribute('aria-expanded', 'true');
     const panel = page.locator('[data-toggletip-panel]');
     await expect(panel).toBeVisible();
-    await expect(panel).toContainText(texts.viewer.scene.hint);
-    // Rendered in the viewer's fullscreen root (native fullscreen shows nothing outside it).
-    await expect(page.locator('[data-fullscreen-root] [data-toggletip-panel]')).toHaveCount(1);
+    await expect(panel).toContainText(texts.viewer.help.turn);
     const { violations } = await new AxeBuilder({ page })
       .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
       .analyze();
@@ -327,6 +325,70 @@ test(
     await expect(help).toBeFocused();
   },
 );
+
+// The help is longer than most windows: its panel stays inside the window and scrolls, whatever part of the viewer is
+// in sight, and its last row is reached by the wheel and by the keyboard.
+async function expectHelpWhole(page: Page) {
+  const help = page.getByRole('button', { name: texts.viewer.controls.help });
+  await help.click();
+  const panel = page.locator('[data-toggletip-panel]');
+  const last = panel.locator('dd').last();
+  await expect
+    .poll(() =>
+      panel.evaluate((el) => {
+        const { top, bottom } = el.parentElement!.getBoundingClientRect();
+        return Math.round(Math.max(-top, bottom - window.innerHeight, 0));
+      }),
+    )
+    .toBe(0);
+  await panel.hover();
+  await page.mouse.wheel(0, 5000);
+  await expect(last).toBeInViewport({ ratio: 1 });
+  await panel.evaluate((el) => el.scrollTo(0, 0));
+  await help.focus();
+  await page.keyboard.press('Tab');
+  await expect(panel).toBeFocused();
+  await page.keyboard.press('End');
+  await expect(last).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press('Escape');
+  await expect(panel).toHaveCount(0);
+}
+
+for (const [width, height] of [
+  [768, 600],
+  [768, 800],
+  [1024, 600],
+  [1024, 800],
+  [1280, 600],
+  [1280, 800],
+  [844, 390],
+  [390, 844],
+  [320, 568],
+] as const) {
+  test(
+    `the control help stays inside a ${width} × ${height} window`,
+    { tag: ['@models', '@stack'] },
+    async ({ page, context }) => {
+      await page.setViewportSize({ width, height });
+      await useSession(context, 'alice');
+      for (const path of [seededPath(), `/chapters/${readSeed().chapter}`]) {
+        await page.goto(path);
+        await expectTexturedModel(page);
+        await expectHelpWhole(page);
+        // A part of the viewer scrolled out of the window.
+        await page.evaluate(() => window.scrollBy(0, 250));
+        await expectHelpWhole(page);
+      }
+      await page.getByRole('button', { name: texts.viewer.controls.fullscreen, exact: true }).click();
+      await expect(page.locator('[data-fullscreen-root][data-fullscreen]')).toHaveCount(1);
+      // Native fullscreen shows nothing outside the viewer's root: the panel is rendered in it there.
+      await page.getByRole('button', { name: texts.viewer.controls.help }).click();
+      await expect(page.locator('[data-fullscreen-root] [data-toggletip-panel]')).toHaveCount(1);
+      await page.keyboard.press('Escape');
+      await expectHelpWhole(page);
+    },
+  );
+}
 
 // #452 QA D2: on the narrowest phones the folded camera bar (the toggle, fullscreen, "?") fits the stage, and focusing
 // any of its buttons never scrolls the stage (`overflow: hidden`) sideways.
@@ -433,7 +495,7 @@ test(
 
 // #668: the panel's one button becomes a bar of buttons below the model on a phone; the focus stays with the panel.
 test(
-  'the focus on "Textura a oblasti" moves to the first button of the phone layout',
+  'the focus on "Textura a oblasti" stays on it in the phone layout',
   { tag: ['@models', '@cross-browser', '@stack'] },
   async ({ page, context, browserName }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -443,11 +505,11 @@ test(
     // Without WebGL 2 there is no scene and no panel over it, only the plain list.
     const webgl2 = await page.evaluate(() => !!document.createElement('canvas').getContext('webgl2'));
     test.skip(!webgl2, `${browserName} has no WebGL 2 here`);
-    const toggle = page.getByRole('button', { name: catalogText('viewer:panel.title'), exact: true });
+    const toggle = page.locator('[data-panel-toggle] button');
     await toggle.focus();
     await expect(toggle).toBeFocused();
     await page.setViewportSize({ width: 390, height: 844 });
-    await expect(page.locator('[data-panel-toggle] button').first()).toBeFocused();
+    await expect(toggle).toBeFocused();
   },
 );
 
@@ -470,7 +532,8 @@ for (const [width, colorScheme] of [
       let canvas = (await sceneCanvas(page).boundingBox())!;
       const toggle = page.getByRole('button', { name: texts.viewer.controls.show });
       await expect(toggle).toHaveAttribute('aria-expanded', 'false');
-      const controls = (await page.getByRole('group', { name: texts.viewer.controls.group }).boundingBox())!;
+      // On a phone the group of the camera panel has no box of its own (its buttons stand in the one bar).
+      const controls = (await toggle.boundingBox())!;
       expect(canvas.width).toBeGreaterThan(width - 80);
       expect(canvas.height).toBeGreaterThanOrEqual(canvas.width - 1);
       expect(controls.y).toBeGreaterThanOrEqual(canvas.y + canvas.height - 1); // below, not over the model
@@ -482,7 +545,7 @@ for (const [width, colorScheme] of [
       const front = cube.getByRole('button', { name: texts.viewer.controls.viewFrom.replace('{axis}', '+Z') });
       await expect(front).toBeHidden();
       const icon = (await cube.boundingBox())!;
-      const textureButton = (await page.locator('[data-panel-toggle="texture"]').boundingBox())!;
+      const textureButton = (await page.locator('[data-panel-toggle="panel"] button').boundingBox())!;
       expect(textureButton.y).toBeGreaterThanOrEqual(canvas.y + canvas.height - 1);
       expect(Math.max(icon.width, icon.height)).toBeLessThanOrEqual(41);
       expect(icon.y).toBeGreaterThanOrEqual(canvas.y - 1);
@@ -508,7 +571,7 @@ for (const [width, colorScheme] of [
       await expect(page.getByRole('button', { name: texts.viewer.controls.rotateUp })).toHaveCount(0);
       // #268: opened, the whole panel (pads) still covers at most a minor part of the model (both
       // measured now: opening may have scrolled the page).
-      const open = (await page.getByRole('group', { name: texts.viewer.controls.group }).boundingBox())!;
+      const open = (await page.getByTestId('camera-pad').boundingBox())!;
       canvas = (await sceneCanvas(page).boundingBox())!;
       const covered =
         Math.max(0, Math.min(canvas.x + canvas.width, open.x + open.width) - Math.max(canvas.x, open.x)) *
@@ -637,7 +700,8 @@ test(
         const name = el ? `${el.tagName}:${el.getAttribute('aria-label') ?? el.textContent ?? ''}` : '';
         const seen = !!el?.hasAttribute('data-e2e-visited');
         el?.setAttribute('data-e2e-visited', '');
-        return { name, seen, inStage: !!el?.closest('[data-tip-bounds]') };
+        // The help scrolls, so it is a stop of its own right after "?" (#857); it is rendered beside the stage.
+        return { name, seen, inStage: !!el?.closest('[data-tip-bounds], [data-toggletip-panel]') };
       });
     const visited: string[] = [];
     for (let i = 0; i < 60; i++) {

@@ -177,11 +177,6 @@
     block-size: auto;
     min-block-size: clamp(19.5rem, calc(100svh - 24rem - var(--mish-cookie-bar-height, 0rem)), 40rem);
   }
-
-  /* A quiz has no panel of areas beside "Vzhled": its button takes the whole row (@mish/3d-viewer `data-viewer-fill`). */
-  :is(.main, .stage) [data-scene-overlay] > :only-child {
-    grid-column: 1 / -1;
-  }
 }
 
 @media screen and (width >= 64rem) {

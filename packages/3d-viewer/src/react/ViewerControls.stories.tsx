@@ -31,7 +31,10 @@ const inStage: Decorator = (Story) => (
       <div className={styles.canvasHost}>
         <canvas className={styles.canvas} data-testid="canvas-placeholder" aria-hidden="true" />
       </div>
-      <Story />
+      {/* As in the viewer: on a phone the controls are part of what lies below the model. */}
+      <div className={styles.dock} data-viewer-dock="">
+        <Story />
+      </div>
     </div>
   </div>
 );
@@ -130,11 +133,10 @@ export const Mobile: Story = {
     const model = page.getByTestId('canvas-placeholder').getBoundingClientRect();
     const toggle = page.getByRole('button', { name: 'Zobrazit ovládání modelu' });
     await expect(toggle).toHaveAttribute('aria-expanded', 'false');
-    const bar = page.getByRole('group', { name: 'Ovládání modelu' });
-    await expect(bar.getBoundingClientRect().top).toBeGreaterThanOrEqual(model.bottom - 1);
+    await expect(toggle.getBoundingClientRect().top).toBeGreaterThanOrEqual(model.bottom - 1);
     await userEvent.click(toggle);
     await expect(page.getByRole('button', { name: 'Posun místo otáčení' })).toBeVisible();
-    await expect(bar.getBoundingClientRect().top).toBeGreaterThanOrEqual(model.bottom - 1);
+    await expect(toggle.getBoundingClientRect().top).toBeGreaterThanOrEqual(model.bottom - 1);
     // The pressed toggle hides its tooltip until focus moves (#255); leave the focus so the runner sees every tooltip.
     toggle.blur();
   },
@@ -191,8 +193,8 @@ export const WithViewCube320: Story = {
     const open = cube.getBoundingClientRect();
     await expect(Math.max(open.width, open.height)).toBeLessThanOrEqual(97);
     await expect((open.width * open.height) / (model.width * model.height)).toBeLessThanOrEqual(1 / 8);
-    const bar = page.getByRole('group', { name: 'Ovládání modelu' });
-    await expect(bar.getBoundingClientRect().top).toBeGreaterThanOrEqual(model.bottom - 1);
+    const controls = page.getByRole('button', { name: 'Zobrazit ovládání modelu' });
+    await expect(controls.getBoundingClientRect().top).toBeGreaterThanOrEqual(model.bottom - 1);
     toggle.blur();
   },
 };

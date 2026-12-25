@@ -7,7 +7,7 @@ import styles from './ModelDetail.module.css';
 import { useModelLearning } from './useLearning';
 
 /**
- * The model in the 3D viewer (#20, M2-6) with its texture switch (the viewer's texture combobox, VUI). Its own chunk,
+ * The model in the 3D viewer (#20, M2-6) with its texture switch (the viewer's texture choice, VUI). Its own chunk,
  * so @mish/3d-viewer and three (shared singletons, the 250 kB scene row) load only on a route with a scene.
  */
 export default function Scene({
@@ -43,7 +43,7 @@ export default function Scene({
         activeTextureId={active}
         textures={choices}
         onTextureChange={(id) => {
-          // T2: a texture switch is counted when the viewer's texture combobox changes it (AN-7, R78).
+          // T2: a texture switch is counted when the viewer's texture choice changes it (AN-7, R78).
           if (id !== active) learning.onTexture();
           setActive(id);
         }}

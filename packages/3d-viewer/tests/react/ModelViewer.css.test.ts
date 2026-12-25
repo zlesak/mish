@@ -29,17 +29,16 @@ describe('the viewer filling a column of a host (#613)', () => {
   });
 
   it('on a phone the rows lie below the model, which takes what they leave', () => {
-    expect(fill).toContain("'stack stack' minmax(8rem, 1fr)");
+    expect(fill).toContain('grid-template-rows: minmax(8rem, 1fr) auto;');
     // The canvas adds nothing to the height of a column that grows with the rows.
     expect(fill).toMatch(/> \.canvasHost \{\s*contain: size;/);
-    expect(fill).toContain("'panel appearance' auto");
     // What the model loads with fits in the 8rem held for it, so the column does not grow meanwhile.
     expect(fill).toMatch(
       /> \.progress \{\s*margin-block: var\(--mish-space-1\);\s*padding-block: var\(--mish-space-2\);/,
     );
     // The row of the selection has its room from the start, two lines of a name and its texture, also under a panel.
-    expect(fill).toContain("'row row' minmax(4.75rem, auto)");
-    expect(fill).toContain('grid-template-rows: minmax(min(12rem, 30svh), 1fr) minmax(4.75rem, auto);');
+    expect(fill).toMatch(/\.dock:has\(> \[data-selection-row\]\[data-empty\]\)::before \{[^}]*block-size: 4\.75rem;/);
+    expect(fill).toContain('grid-template-rows: minmax(min(12rem, 30svh), 1fr) auto;');
   });
 
   it('#825: a low window below two columns (a phone turned): the stage leaves room for the text under it', () => {
@@ -119,8 +118,6 @@ it('#843: on a small phone turned to landscape the model is beside the rows, no 
   const rule = css
     .slice(css.lastIndexOf('@media (width >= 30rem) and (width < 40rem) and (height < 30rem)'))
     .replace(/\s+/g, ' ');
-  expect(rule).toContain(
-    "'stack row row' minmax(4.75rem, auto) 'stack panel appearance' auto 'stack below below' auto / minmax(0, 1fr) minmax(0, 1fr) fit-content(40%)",
-  );
+  expect(rule).toContain("grid-template: 'stack below' auto / minmax(0, 1fr) minmax(0, 1fr);");
   expect(rule).toContain('min-block-size: max(100svh - 11rem, 13rem);');
 });

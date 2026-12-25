@@ -178,7 +178,7 @@ export const AreaSearch: Story = {
   args: { detectWebGL2: () => false, poster },
   play: async ({ canvasElement }) => {
     const page = within(canvasElement);
-    await openPanel(canvasElement, 'Oblasti modelu');
+    await openPanel(canvasElement);
     const box = page.getByRole('combobox', { name: 'Oblasti modelu' });
     await userEvent.type(box, 'pol');
     await userEvent.keyboard('{ArrowDown}');
@@ -189,7 +189,7 @@ export const AreaSearch: Story = {
 
 /**
  * Areas of the shown texture only (#243): the model has two other textures with their own areas; the host shows
- * `parts2`, so only its areas are offered (with the main texture, `activeTextureId: null`, there is no combobox).
+ * `parts2`, so only its areas are offered (with the main texture, `activeTextureId: null`, there is no list).
  */
 export const AreasOfShownTexture: Story = {
   tags: ['settled'],
@@ -206,7 +206,7 @@ export const AreasOfShownTexture: Story = {
   },
   play: async ({ canvasElement }) => {
     const page = within(canvasElement);
-    await openPanel(canvasElement, 'Oblasti modelu');
+    await openPanel(canvasElement);
     await expect(page.getAllByRole('option').map((o) => o.textContent)).toEqual(['Diafýza', 'Epifýza']);
   },
 };
@@ -540,7 +540,7 @@ export const AreaCalloutsUnderControls: Story = {
 /**
  * #452: the control help is behind "?" at the end of the camera panel's bar (no paragraph under the scene). Opened, its
  * panel is painted above the area labels – a label moved right under it is covered, and the help keeps its text – and
- * it lies in the fullscreen root. The labels toggle shows its state as a filled button. The test-runner runs axe with
+ * it lies in the page, where its height is capped to the window (in the fullscreen root only in full screen). The labels toggle shows its state as a filled button. The test-runner runs axe with
  * the help open.
  */
 export const ControlHelpAboveCallouts: Story = {
@@ -559,13 +559,13 @@ export const ControlHelpAboveCallouts: Story = {
     // The help text is no paragraph under the scene: only the canvas's description, clipped to nothing.
     const canvas = canvasElement.querySelector('canvas[role="application"]')!;
     const description = document.getElementById(canvas.getAttribute('aria-describedby')!)!;
-    await expect(description.textContent).toContain('Klávesnice: šipky');
+    await expect(description.textContent).toContain('Šipky otáčejí modelem');
     await expect(getComputedStyle(description).clipPath).toBe('inset(50%)');
     await userEvent.click(help);
     await expect(help).toHaveAttribute('aria-expanded', 'true');
     const panel = document.getElementById(help.getAttribute('aria-controls')!)!;
-    await expect(panel.textContent).toContain('L zapne a vypne popisky oblastí');
-    await expect(panel.closest('[data-fullscreen-root]')).not.toBeNull();
+    await expect(panel.textContent).toContain('Popisky oblastí');
+    await expect(panel.closest('[data-fullscreen-root]')).toBeNull();
     // A label moved under the middle of the panel: the topmost element there is still the panel.
     const box = panel.getBoundingClientRect();
     const callout = canvasElement.querySelector<HTMLElement>('[data-area-key]')!;
@@ -599,6 +599,9 @@ export const ControlHelpPhonePanelOpen: Story = {
       })
       .map((b) => b.getAttribute('aria-label'));
     await expect(covered).toEqual([]);
+    // Whole in the window: what does not fit above the bar scrolls inside.
+    await expect(box.top).toBeGreaterThanOrEqual(0);
+    await expect(box.bottom).toBeLessThanOrEqual(window.innerHeight);
     await expect(box.left).toBeGreaterThanOrEqual(0);
     await expect(box.right).toBeLessThanOrEqual(window.innerWidth);
   },
@@ -652,7 +655,7 @@ export const ControlHelpStaysOnScroll: Story = {
 };
 
 /**
- * #452 QA D2: the folded camera bar ("Ovládání", fullscreen, "?") fits the stage on the narrowest phones: every button
+ * #452 QA D2: the folded camera bar (controls, fullscreen, "?") fits the stage on the narrowest phones: every button
  * lies inside the stage, and focusing one never scrolls the stage (`overflow: hidden`) sideways – which also moved
  * the open help away from "?".
  */
@@ -685,9 +688,6 @@ async function expectBarInsideStage(canvasElement: HTMLElement) {
     await expect(stage.scrollLeft).toBe(0);
   }
   await expect(stage.scrollWidth).toBeLessThanOrEqual(stage.clientWidth);
-  // The folded toggle's word is shown whole in Czech.
-  const word = buttons[0]!.querySelector<HTMLElement>('[aria-hidden="true"]:not(svg)')!;
-  await expect(word.scrollWidth).toBeLessThanOrEqual(word.clientWidth);
   (document.activeElement as HTMLElement | null)?.blur();
 }
 
@@ -697,7 +697,7 @@ export const ControlBarFits320: Story = {
   play: async ({ canvasElement }) => expectBarInsideStage(canvasElement),
 };
 
-/** #720: a stage narrower than the three buttons in a row (a viewer inside a page at 320 px): the word stays whole. */
+/** #720: a stage narrower than the buttons in a row (a viewer inside a page at 320 px): they wrap. */
 export const ControlBarNarrowStage: Story = {
   tags: ['viewport-320'],
   play: async ({ canvasElement }) => {
@@ -720,8 +720,6 @@ export const ControlBarFits360: Story = {
 export const ControlBarFits320Pseudo: Story = {
   tags: ['viewport-320'],
   globals: { locale: 'pseudo' },
-  // The pseudo "Ovládání" is not spelled as in the pseudo name (its vowels are doubled by position), unlike cs and en.
-  parameters: { axeDisable: ['label-content-name-mismatch'] },
   play: async ({ canvasElement }) => {
     const page = within(canvasElement);
     await page.findByRole('application');
@@ -764,11 +762,13 @@ export const QuizWithoutCallouts: Story = {
   },
 };
 
-/** #668: the panel is closed on a narrower screen; `section` names the one a phone opens. */
-async function openPanel(canvasElement: HTMLElement, section: 'Textura modelu' | 'Oblasti modelu') {
+/** #668: the panel is closed on a narrower screen, its one button opens it; without WebGL its content just lies there. */
+async function openPanel(canvasElement: HTMLElement) {
   const page = within(canvasElement);
-  if (page.queryByRole('combobox', { name: section })) return;
-  await userEvent.click(page.getByRole('button', { name: new RegExp(`^(Textura a oblasti|${section})`) }));
+  const toggle = () => canvasElement.querySelector<HTMLElement>('[data-panel-toggle] button');
+  await waitFor(() => expect(toggle() ?? page.queryByRole('listbox')).not.toBeNull());
+  const button = toggle();
+  if (button && button.getAttribute('aria-expanded') !== 'true') await userEvent.click(button);
 }
 
 // VUI, #668: the panel "Textura a oblasti" and the appearance panel on the left edge of the stage, the view cube in
@@ -779,27 +779,25 @@ const textures = [
   { id: 'areas', label: 'Oblasti' },
 ];
 
-/** A host with a texture switch (models detail): the viewer's texture combobox, controlled by the host's state. */
+/** A host with a texture switch (models detail): the viewer's texture choice, controlled by the host's state. */
 function WithTextureSwitch(args: ExploreViewerProps) {
   const [active, setActive] = useState<string | null>(null);
   return <ModelViewer {...args} textures={textures} activeTextureId={active} onTextureChange={setActive} />;
 }
 
 /**
- * The texture combobox open over the model. The sample GLB carries its texture inside and has no main texture (#617):
- * its own look comes first and offers every area; choosing "Oblasti" offers that texture's areas.
+ * The textures chosen in the panel over the model. The sample GLB carries its texture inside and has no main texture
+ * (#617): its own look comes first and offers every area; choosing "Oblasti" offers that texture's areas.
  */
-export const TextureCombobox: Story = {
+export const TextureChoice: Story = {
   tags: ['webgl-render'],
   render: (args) => <WithTextureSwitch {...(args as ExploreViewerProps)} />,
   play: async ({ canvasElement }) => {
     const page = within(canvasElement);
-    await openPanel(canvasElement, 'Textura modelu');
-    const box = page.getByRole('combobox', { name: 'Textura modelu' });
-    await expect(box).toHaveValue('Původní vzhled');
-    await userEvent.click(box);
-    await userEvent.click(page.getByRole('option', { name: 'Oblasti (3)' }));
-    await expect(box).toHaveValue('Oblasti (3)');
+    await openPanel(canvasElement);
+    await expect(page.getByRole('radio', { name: 'Původní vzhled' })).toBeChecked();
+    await userEvent.click(page.getByRole('radio', { name: 'Oblasti (3)' }));
+    await expect(page.getByRole('radio', { name: 'Oblasti (3)' })).toBeChecked();
     await expect(page.getAllByRole('option').map((o) => o.textContent)).toEqual([
       'Horní polokoule',
       'Rovník',
@@ -824,7 +822,7 @@ export const AreaListLowWindow: Story = {
     })),
   },
   play: async ({ canvasElement }) => {
-    await openPanel(canvasElement, 'Oblasti modelu');
+    await openPanel(canvasElement);
   },
 };
 
@@ -892,7 +890,8 @@ async function expectCubeApart(canvasElement: HTMLElement) {
   const others = [
     page.queryByTestId('specimen-panel'),
     page.queryByRole('button', { name: /^(Zobrazit|Skrýt) vzhled$/ }),
-    page.getByRole('group', { name: 'Ovládání modelu' }),
+    // The group of the camera panel has no box on a phone: its buttons do.
+    ...canvasElement.querySelectorAll<HTMLElement>('[data-camera-panel] button'),
   ];
   for (const other of others) {
     if (!other) continue;
@@ -1027,7 +1026,7 @@ export const Phone: Story = {
   play: async ({ canvasElement }) => {
     const page = within(canvasElement);
     const model = (await page.findByRole('application')).getBoundingClientRect();
-    const textureButton = page.getByRole('button', { name: /^Textura modelu/ }).getBoundingClientRect();
+    const textureButton = page.getByRole('button', { name: /Textura a oblasti$/ }).getBoundingClientRect();
     await expect(textureButton.top).toBeGreaterThanOrEqual(model.bottom - 1);
     const group = page.getByRole('group', { name: 'Pohledy z os X, Y a Z' });
     await expect(page.getByRole('button', { name: 'Zobrazit kostku pohledů' })).toHaveAttribute(
@@ -1146,15 +1145,14 @@ async function expectCubeClear(canvasElement: HTMLElement) {
 /** Opens "Vzhled" with the colour background (its longest content), with a texture chosen in the panel first. */
 async function openAppearance(canvasElement: HTMLElement) {
   const page = within(canvasElement);
-  await openPanel(canvasElement, 'Textura modelu');
-  await userEvent.click(page.getByRole('combobox', { name: 'Textura modelu' }));
-  await userEvent.click(page.getByRole('option', { name: 'Oblasti (3)' }));
+  await openPanel(canvasElement);
+  await userEvent.click(page.getByRole('radio', { name: 'Oblasti (3)' }));
   await userEvent.click(page.getByRole('button', { name: 'Zobrazit vzhled' }));
   await userEvent.selectOptions(page.getByLabelText('Pozadí'), 'color');
 }
 
 /**
- * 640 px (1280 px at 200 % zoom), the desktop layout: the rail (two comboboxes, "Vzhled") and the opened camera panel
+ * 640 px (1280 px at 200 % zoom), the desktop layout: the rail (the panel's button, "Vzhled") and the opened camera panel
  * share the stage's width. The rail ends above the panel and is painted above it (DEVCR M1).
  */
 export const AppearanceBesideCameraPanel: Story = {
@@ -1241,6 +1239,8 @@ export const AppearancePhone320: Story = {
     const panel = page.getByRole('group', { name: 'Vzhled scény' }).getBoundingClientRect();
     await expect(panel.width).toBeGreaterThanOrEqual(model.width - 2 * 8 - 1);
     await expectCubeClear(canvasElement);
+    // The fields and the focused face scrolled the page: the cube is hit-tested where it is on screen.
+    window.scrollTo(0, 0);
     await expectCubeApart(canvasElement);
     // Fullscreen on the phone (here the refused request's fallback: the play's click is not a user gesture), with the
     // camera panel opened too: "Vzhled" ends above the bar, whose buttons stay whole (DEVCR R2 m1).

@@ -18,13 +18,14 @@ const MIN_DISTINCT_COLOURS = 50;
 async function canvasColours(page: Page): Promise<number> {
   // Only the middle of the canvas, where the fitted model is: the control panel overlaps the bottom-right corner
   // and would add colours of its own. The overlays at the top (comboboxes, appearance, view cube, VUI) may reach into
-  // the middle on a narrow stage: hidden for the shot, so only the model's own colours count.
+  // the middle on a narrow stage, and the open help lies over it: hidden for the shot, so only the model's own colours
+  // count.
   const box = await page.locator('canvas[role="application"]').boundingBox();
   if (!box) return 0;
   const clip = { x: box.x + box.width / 4, y: box.y + box.height / 4, width: box.width / 2, height: box.height / 2 };
   // Opacity, not visibility: under reduced motion (global.css) an inherited `visibility` reaches the parts of an overlay
   // one level a frame.
-  const overlays = page.locator('[data-scene-overlay]');
+  const overlays = page.locator('[data-scene-overlay], :has(> [data-toggletip-panel])');
   const set = (opacity: '0' | '') =>
     overlays.evaluateAll((els, value) => {
       for (const el of els) Object.assign((el as HTMLElement).style, { transition: value && 'none', opacity: value });
@@ -702,12 +703,10 @@ async function partsOverMain(page: Page, storyId: string): Promise<string[]> {
   // By keyboard, so the runner's focus checks afterwards still see keyboard focus (tooltips show on :focus-visible).
   const mode = (value: 'as-is' | 'over-main') =>
     page.getByRole('combobox', { name: 'Textura oblastí' }).selectOption(value);
-  /** The texture combobox: ↓ opens it on the shown texture, then `key` moves to the other one, Enter chooses. */
+  /** The textures of the panel: `key` moves from the shown one to the other one, which chooses it. */
   const texture = async (key: 'ArrowUp' | 'ArrowDown') => {
-    await page.getByRole('combobox', { name: 'Textura modelu' }).focus();
-    await page.keyboard.press('ArrowDown');
+    await page.getByRole('group', { name: 'Textura modelu' }).getByRole('radio', { checked: true }).focus();
     await page.keyboard.press(key);
-    await page.keyboard.press('Enter');
   };
 
   const asIs = await shot('as-is');

@@ -3,7 +3,7 @@ import { ChevronDown } from 'lucide-react';
 import { useTranslation } from '@mish/i18n';
 import { Button } from '@mish/ui/button';
 import { AreasContent, TextureContent, type SpecimenContentProps } from './SpecimenContent';
-import { useSpecimenPanel, type SpecimenSection } from './useSpecimenPanel';
+import { useSpecimenPanel } from './useSpecimenPanel';
 import styles from './SpecimenPanel.module.css';
 
 export interface SpecimenPanelHandle {
@@ -28,11 +28,15 @@ export interface SpecimenPanelHandle {
 }
 
 export interface SpecimenPanelProps extends SpecimenContentProps {
+  /** The chosen area: the button says its name, beside its colour. */
+  selected?: { name: string; color: string } | undefined;
+  /** The name of the shown texture: the button says it while no area is chosen. */
+  textureName?: string | undefined;
   /** Open from the start on a wide screen (the page of a model); a chapter starts closed. */
   openOnWide: boolean;
   /** The stage is wide enough for a panel open from the start; `null` until it was measured. */
   wide: boolean | null;
-  /** The layout of a phone: the panel is a bar below the model. */
+  /** The layout of a phone: the panel is below the model. */
   narrow: boolean;
   /** There is no room for it beside "Vzhled": closed for as long. */
   aside?: boolean;
@@ -42,11 +46,13 @@ export interface SpecimenPanelProps extends SpecimenContentProps {
 }
 
 /**
- * "Textura a oblasti" (#668): the texture field and the list of areas of a scene in one panel, behind one button beside
- * the model and behind two buttons below it on a phone. Escape closes it before anything else does (the full screen),
- * and the focus goes back to the button.
+ * "Textura a oblasti" (#668): the textures and the list of areas of a scene in one panel behind one button. The button
+ * says what is chosen; what it is for is in its accessible name. Escape closes the panel before anything else does (the
+ * full screen), and the focus goes back to the button.
  */
 export function SpecimenPanel({
+  selected,
+  textureName,
   openOnWide,
   wide,
   narrow,
@@ -64,33 +70,24 @@ export function SpecimenPanel({
     openOnWide,
     wide,
     narrow,
-    () => {
-      const part = document.activeElement?.closest(`[id="${id}-content"] [data-panel-section]`);
-      return (part?.getAttribute('data-panel-section') as SpecimenSection | undefined) ?? null;
-    },
-    hasAreas ? 'areas' : 'texture',
+    () => !!document.activeElement?.closest(`[id="${id}-content"]`),
   );
-  const wanted = panel.open || !!panel.section || panel.tucked;
-  const open = panel.open && !aside;
-  const section = aside ? null : panel.section;
-  const shown = open || !!section;
+  const wanted = panel.open || panel.tucked;
+  const shown = panel.open && !aside;
   const root = useRef<HTMLDivElement>(null);
 
-  const button = (part: SpecimenSection | 'panel') =>
-    root.current?.querySelector<HTMLButtonElement>(`[data-panel-toggle="${part}"] button`) ?? null;
+  const button = () => root.current?.querySelector<HTMLButtonElement>('[data-panel-toggle] button') ?? null;
   const shownSearch = () =>
-    root.current?.querySelector<HTMLInputElement>(
-      '[data-panel-content]:not([hidden]) [data-panel-section]:not([hidden]) [data-area-search]',
-    ) ?? null;
+    root.current?.querySelector<HTMLInputElement>('[data-panel-content]:not([hidden]) [data-area-search]') ?? null;
 
   useImperativeHandle(ref, () => ({
     focusAreas() {
-      const target = shownSearch() ?? button(panel.narrow ? 'areas' : 'panel');
+      const target = shownSearch() ?? button();
       target?.focus();
       return !!target;
     },
     closeOnPhone() {
-      if (!section) return false;
+      if (!shown || !panel.narrow) return false;
       panel.tuck();
       return true;
     },
@@ -111,64 +108,43 @@ export function SpecimenPanel({
     if (event.key !== 'Escape' || event.defaultPrevented || !shown) return;
     // Taken: the same Escape must not also leave the full screen.
     event.preventDefault();
-    const back = button(section ?? 'panel');
+    const back = button();
     onChoose?.(false);
     panel.choose(false);
     back?.focus();
   };
 
-  const toggle = (part: SpecimenSection | 'panel', label: string, expanded: boolean, onPress: () => void) => (
-    <span key={part} className={styles.toggleSlot} data-panel-toggle={part}>
-      <Button
-        variant="secondary"
-        className={styles.toggle}
-        aria-expanded={expanded}
-        aria-controls={`${id}-content`}
-        onPress={onPress}
-      >
-        <span className={styles.toggleText}>{label}</span>
-        <ChevronDown
-          className={styles.chevron}
-          data-open={expanded || undefined}
-          aria-hidden="true"
-          focusable="false"
-        />
-      </Button>
-    </span>
-  );
-
-  const wideLabel = texture && hasAreas ? t('panel.title') : texture ? t('textures.label') : t('areas.label');
-  const shownTexture = texture?.choices.find((choice) => choice.id === texture.activeId);
-
-  const choose = (next: boolean, part?: SpecimenSection) => {
-    onChoose?.(next);
-    panel.choose(next, part);
-  };
-  const chooseSection = (part: SpecimenSection) => choose(section !== part, part);
-
-  // One button on a wider screen; on a phone one for each section, under the model.
-  const buttons = !panel.narrow
-    ? toggle('panel', wideLabel, open, () => choose(!open))
-    : [
-        texture
-          ? toggle('texture', t('panel.textureValue', { name: shownTexture?.label ?? '' }), section === 'texture', () =>
-              chooseSection('texture'),
-            )
-          : null,
-        hasAreas
-          ? toggle(
-              'areas',
-              areas ? t('panel.areasValue', { count: areas.areas.length }) : t('areas.label'),
-              section === 'areas',
-              () => chooseSection('areas'),
-            )
-          : null,
-      ];
+  const purpose = texture && hasAreas ? t('panel.title') : texture ? t('textures.label') : t('areas.label');
+  const value = selected?.name || textureName || t('areas.label');
 
   return (
     <div ref={root} className={styles.panel} data-testid="specimen-panel" data-specimen-panel="" onKeyDown={onKeyDown}>
       <div className={styles.toggles} data-panel-toggles="" data-callout-obstacle="">
-        {buttons}
+        <span className={styles.toggleSlot} data-panel-toggle="panel">
+          <Button
+            variant="secondary"
+            className={styles.toggle}
+            // The visible text first (label in name), then what the button is for.
+            aria-label={value === purpose ? value : t('panel.buttonName', { value, purpose })}
+            aria-expanded={shown}
+            aria-controls={`${id}-content`}
+            onPress={() => {
+              onChoose?.(!shown);
+              panel.choose(!shown);
+            }}
+          >
+            {selected ? (
+              <span className={styles.swatch} style={{ backgroundColor: selected.color }} aria-hidden="true" />
+            ) : null}
+            <span className={styles.toggleText}>{value}</span>
+            <ChevronDown
+              className={styles.chevron}
+              data-open={shown || undefined}
+              aria-hidden="true"
+              focusable="false"
+            />
+          </Button>
+        </span>
       </div>
       {/* Mounted while closed: what was typed into the search stays. */}
       <div
@@ -176,12 +152,12 @@ export function SpecimenPanel({
         data-panel-content=""
         className={styles.content}
         data-callout-obstacle=""
-        hidden={panel.narrow ? !section : !open}
+        hidden={!shown}
       >
-        <div data-panel-section="texture" hidden={panel.narrow && section !== 'texture'}>
+        <div data-panel-section="texture">
           <TextureContent texture={texture} />
         </div>
-        <div data-panel-section="areas" className={styles.areasSlot} hidden={panel.narrow && section !== 'areas'}>
+        <div data-panel-section="areas" className={styles.areasSlot}>
           <AreasContent areas={areas} noNamedAreas={noNamedAreas} />
         </div>
       </div>

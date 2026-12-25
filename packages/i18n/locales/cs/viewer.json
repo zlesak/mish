@@ -2,14 +2,12 @@
   "scene": {
     "label": "Interaktivní 3D scéna",
     "labelWithName": "Interaktivní 3D scéna: {name}",
-    "hint": "Klávesnice: šipky otáčejí modelem, Shift + šipky jím posouvají, + a − přibližují, R vrátí výchozí pohled, O zaměří vybranou oblast, P, B, H a Z ukážou model z osy +Z, +X, +Y a −Z, Shift + B a Shift + H z osy −X a −Y, F přepne celou obrazovku. Kostka pohledů: Tab se na ní zastaví jednou, šipky vlevo a vpravo přepínají mezi pohledy z −X a +X, šipky nahoru a dolů z +Y a −Y, PageUp a PageDown z +Z a −Z (stěny, hrany i rohy), Enter nebo mezerník pohled zvolí.",
-    "hintCallouts": "L zapne a vypne popisky oblastí."
+    "hint": "Šipky otáčejí modelem. Všechno ovládání popisuje Nápověda k ovládání."
   },
   "controls": {
     "group": "Ovládání modelu",
     "hide": "Skrýt ovládání modelu",
     "show": "Zobrazit ovládání modelu",
-    "showShort": "Ovládání",
     "rotateUp": "Otočit nahoru",
     "rotateDown": "Otočit dolů",
     "rotateLeft": "Otočit vlevo",
@@ -125,7 +123,6 @@
   "textures": {
     "label": "Textura modelu",
     "placeholder": "Hledat texturu…",
-    "open": "Zobrazit textury",
     "results": "{count, plural, =0 {Žádná textura} one {# textura} few {# textury} other {# textur}}",
     "none": "Hledání neodpovídá žádná textura."
   },
@@ -147,10 +144,41 @@
   },
   "panel": {
     "title": "Textura a oblasti",
-    "textureValue": "Textura modelu: {name}",
-    "areasValue": "Oblasti modelu · {count, number}",
+    "buttonName": "{value}, {purpose}",
     "noNamedAreas": "Tato textura nemá pojmenované oblasti.",
     "selectionOnMain": "Výběr je vidět na hlavní textuře. Po zrušení se vrátí {name}.",
     "selection": "Výběr"
+  },
+  "help": {
+    "turning": "Otáčení",
+    "turn": "Otočit model",
+    "moving": "Posouvání",
+    "move": "Posunout model",
+    "zooming": "Přibližování",
+    "views": "Pohledy",
+    "areas": "Oblasti",
+    "areasAndLabels": "Oblasti a popisky",
+    "selectArea": "Vybrat oblast na modelu",
+    "fullscreen": "Zapnout nebo ukončit celou obrazovku",
+    "cube": "Kostka pohledů",
+    "cubePick": "Zvolit pohled (stěna, hrana, roh)",
+    "cubeEnter": "Přejít na kostku",
+    "cubeAxis": "Procházet pohledy podél osy {axis}",
+    "byTouch": "Dotyk: {how}",
+    "byMouse": "Myš: {how}",
+    "byKeys": "Klávesy:",
+    "space": "Mezerník",
+    "oneFinger": "táhněte jedním prstem",
+    "leftDrag": "táhněte levým tlačítkem",
+    "twoFingers": "táhněte dvěma prsty",
+    "rightDrag": "táhněte pravým tlačítkem",
+    "spread": "roztáhněte dva prsty",
+    "pinch": "stáhněte dva prsty",
+    "wheelUp": "kolečko od sebe",
+    "wheelDown": "kolečko k sobě",
+    "tap": "klepněte na model",
+    "click": "klikněte na model",
+    "tapCube": "klepněte na kostku",
+    "clickCube": "klikněte na kostku"
   }
 }

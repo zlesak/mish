@@ -1,0 +1,50 @@
+/* The control help (#857), inside the toggletip's panel, which scrolls where it is higher than the window. */
+.title {
+  margin: var(--mish-space-3) 0 var(--mish-space-1);
+  font-size: var(--mish-text-small-size);
+  font-weight: var(--mish-text-body-strong-weight);
+  line-height: var(--mish-text-small-line-height);
+}
+
+section:first-child > .title {
+  margin-block-start: 0;
+}
+
+.list {
+  margin: 0;
+}
+
+.row {
+  padding-block: var(--mish-space-1);
+  border-block-start: var(--mish-border-width) solid var(--mish-color-border);
+}
+
+.action {
+  font-weight: var(--mish-text-body-strong-weight);
+}
+
+.how {
+  margin: 0;
+  color: var(--mish-color-ink-muted);
+  overflow-wrap: anywhere;
+}
+
+.way {
+  display: block;
+}
+
+.combo {
+  display: inline-block;
+  margin-inline-end: var(--mish-space-2);
+}
+
+.key {
+  display: inline-block;
+  min-inline-size: 1.5rem;
+  padding-inline: var(--mish-space-1);
+  color: var(--mish-color-ink);
+  font: inherit;
+  text-align: center;
+  border: var(--mish-border-width) solid var(--mish-color-border-strong);
+  border-radius: var(--mish-radius-sm);
+}
