@@ -416,7 +416,7 @@ export class ThreeJSScene {
               auth,
               this.textureProgress,
               linked,
-              (next) => this.partsBlend?.prepare(next, textureId),
+              (next) => this.partsBlend?.prepare(next, textureId, linked),
               (map) => this.partsBlend?.sourceOf(map),
             ),
           );
@@ -500,17 +500,26 @@ export class ThreeJSScene {
       const focusOn = this.areaFocus.highlight();
       const model = this.modelManager.getCurrentModel();
       if (!model) return;
-      const result = await this.textureManager.applyMaskToMainTexture(
-        model,
-        selected ? textureId : (correct?.textureId ?? ''),
-        selected ? maskColor : null,
-        () => this.render(),
-        opacity,
-        correct,
-        base,
-        selected || correct ? this.areaFocus.view() : null,
-        this.abort.signal,
-      );
+      let result: Awaited<ReturnType<TextureManager['applyMaskToMainTexture']>> = null;
+      try {
+        result = await this.textureManager.applyMaskToMainTexture(
+          model,
+          selected ? textureId : (correct?.textureId ?? ''),
+          selected ? maskColor : null,
+          () => this.render(),
+          opacity,
+          correct,
+          base,
+          selected || correct ? this.areaFocus.view() : null,
+          this.abort.signal,
+        );
+      } finally {
+        // Nothing drawn over a new main texture: the old one does not stay on screen (#805).
+        if (!result && model.mainTextureOwed) {
+          this.showTexture((await this.textureManager.switchToMainTexture(model)).lastSelectedTextureId);
+          this.render();
+        }
+      }
       if (!result) return;
       this.showTexture(result.lastSelectedTextureId);
       if (!this.disposed) performance.mark(AREA_HIGHLIGHTED_MARK, { detail: { modelId, textureId, color: maskColor } });

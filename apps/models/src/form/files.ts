@@ -66,6 +66,8 @@ export interface FileEntry {
   readonly tookPlaceOf?: readonly string[];
   /** Of a new model file in a stored one's place: the answer about the GLB's own textures that comes back with it. */
   readonly replacedMode?: GlbTextureMode;
+  /** The answer about a GLB's own texture given before this model file replaced another (#805). */
+  readonly answer?: GlbTextureMode;
 }
 
 /** The texture an areas file stays with whatever its own name says; undefined: it is paired by name. */
@@ -345,21 +347,20 @@ export function previewFiles(entries: readonly FileEntry[], before: readonly Fil
 }
 
 /**
- * The preview's {@link previewFiles}, with the answers that go with them: while a new model file is on its way, the one
- * about textures given for the model still shown; the teacher's main texture while it is among them.
+ * The preview's {@link previewFiles}, with the answers that go with them: a model shown in place of its successor keeps
+ * the mode it was shown in (`beforeMode`); the teacher's main texture while it is among them.
  */
 export function previewOf(
   entries: readonly FileEntry[],
   before: readonly FileEntry[],
+  beforeMode: GlbTextureMode,
   mainChoice: string | null,
   mode: GlbTextureMode,
 ): { entries: FileEntry[]; mode: GlbTextureMode; mainKey: string | null } {
   const files = previewFiles(entries, before);
-  // The mode may be a new GLB's already (#805): an OBJ still shown has no texture of its own to keep.
-  const held =
-    modelEntry(files)?.check.type === 'obj'
-      ? 'undecided'
-      : (entries.find((e) => e.replacedMode && onItsWay(e))?.replacedMode ?? mode);
+  const model = modelEntry(files);
+  // Not among the entries: it is held for one still on its way, whose answer is not about it (#805).
+  const held = model && !entries.includes(model) ? beforeMode : mode;
   return { entries: files, mode: held, mainKey: mainKeyFor(files, mainChoice, held) };
 }
 

@@ -335,6 +335,8 @@ export function createPartsBlend(options: PartsBlendOptions) {
     // Kept: the chosen areas texture's coverage (also while a highlight shows), or every one of this model's while its
     // main texture shows (no areas texture chosen); nothing when back to as it is or the model is gone.
     const chosen = partsId ? model?.getOtherTexture(partsId)?.texture : undefined;
+    // Arrived: from now on it is kept or dropped like any other.
+    if (model?.otherTextures.some((other) => other.texture === incoming)) incoming = null;
     for (const texture of [...keyings.keys()]) {
       const ofModel = !!model?.otherTextures.some((other) => other.texture === texture);
       if (texture === incoming && wanted && !release) continue;
@@ -348,12 +350,19 @@ export function createPartsBlend(options: PartsBlendOptions) {
    * Keys `next`, a new file of the areas texture `partsId`, when that one is drawn over the main texture, so that the
    * two can change places with no frame between (#805).
    */
-  async function prepare(next: THREE.Texture, partsId: string): Promise<void> {
+  async function prepare(next: THREE.Texture, partsId: string, signal: AbortSignal): Promise<void> {
     const { over, partsId: chosen } = options.state();
-    if (!over || broken || partsId !== chosen) return;
+    if (!over || broken || partsId !== chosen || signal.aborted) return;
     incoming = next;
     coverOf(next, partsId);
-    await keyings.get(next)?.done;
+    // A load given up waits no longer: the worker may take seconds, and the queue waits for this.
+    await new Promise<void>((resolve) => {
+      signal.addEventListener('abort', () => resolve(), { once: true });
+      void Promise.resolve(keyings.get(next)?.done).then(resolve);
+    });
+    if (!signal.aborted) return;
+    incoming = null;
+    drop(next);
   }
 
   return {

@@ -1099,7 +1099,8 @@ it.each([
     return texture;
   });
 
-  await add(manager, model, given.signal);
+  // Aborted, not done: the host asks again.
+  await expect(add(manager, model, given.signal)).rejects.toMatchObject({ name: 'AbortError' });
 
   expect(freed).toHaveBeenCalled();
   expect(model.loadedMainTexture).toBeNull();

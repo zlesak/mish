@@ -290,6 +290,7 @@ function ModelForm({
   const [previewSeen, setPreviewSeen] = useState(false);
   const previewHeadingRef = useRef<HTMLHeadingElement>(null);
   const [heldFiles, setHeldFiles] = useState<readonly FileEntry[]>([]);
+  const [heldMode, setHeldMode] = useState<GlbTextureMode>('undecided');
   const [saving, setSaving] = useState<Saving>(null);
   const [saveError, setSaveError] = useState<unknown>(null);
   /** The edit was taken, but the new files could not be processed. */
@@ -336,9 +337,10 @@ function ModelForm({
   }, [reloaded]);
   const { tree: built, unplaced } = buildTree(entries, mode, mainKey);
   // #795: the preview's files – checked ones only, a replaced one until its successor is checked.
-  const shown = previewOf(entries, heldFiles, mainChoice, mode);
+  const shown = previewOf(entries, heldFiles, heldMode, mainChoice, mode);
   if (shown.entries.length !== heldFiles.length || shown.entries.some((e, i) => e !== heldFiles[i]))
     setHeldFiles(shown.entries);
+  if (shown.mode !== heldMode) setHeldMode(shown.mode);
   /** The files differ from the stored tree (#244): only then the save replaces files (MOD-008, MOD-019 preview). */
   const filesChanged = editing ? filesUnknown || !sameAsStored(built, model.model) : entries.length > 0;
 

@@ -32,6 +32,8 @@ export class Model {
   modelLoader: THREE.Object3D | null = null;
   textureLoader: THREE.Texture | null = null;
   loadedMainTexture: THREE.Texture | null = null;
+  /** A new main texture has taken another's place and nothing has been drawn since: the old picture is on screen. */
+  mainTextureOwed = false;
   readonly main: boolean;
   private readonly baseMaterialsByMeshId = new Map<string, THREE.Material | THREE.Material[]>();
 
@@ -54,7 +56,10 @@ export class Model {
     texture.colorSpace = THREE.SRGBColorSpace;
     texture.needsUpdate = true;
     // The one it replaces may be on no material (another texture shown): freed here.
-    if (this.loadedMainTexture !== texture) this.loadedMainTexture?.dispose();
+    if (this.loadedMainTexture !== texture && this.loadedMainTexture) {
+      this.loadedMainTexture.dispose();
+      this.mainTextureOwed = true;
+    }
     this.loadedMainTexture = texture;
   }
 
@@ -125,6 +130,7 @@ export class Model {
 
     this.captureBaseMaterialsIfMissing();
     this.alignTextureToModelMaterial(texture);
+    this.mainTextureOwed = false;
 
     this.modelLoader.traverse((child) => {
       if (!isMesh(child)) return;

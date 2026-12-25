@@ -84,6 +84,8 @@ type SceneInternals = {
 const sameTextures = (a: readonly ViewerTexture[] = [], b: readonly ViewerTexture[] = []) =>
   a.length === b.length && a.every((t, i) => t.id === b[i]?.id && t.url === b[i]?.url);
 
+const fileKey = (modelId: string, textureId: string) => `${modelId}\n${textureId}`;
+
 /**
  * Drives one {@link ThreeJSScene}: runs its operations one after another (port of the old `three-javascript.ts`
  * bridge with its per-element queue, without `window` globals) and reconciles the declarative props of the React
@@ -100,6 +102,8 @@ export class ViewerController {
   private shown: ViewerSelection = { activeModelId: null, textureId: null, highlight: null, correctArea: null };
   /** The correct area as of the last mask applied (it is part of every re-applied highlight). */
   private correct: { textureId: string; color: string } | null = null;
+  /** An area is what was asked for last: a highlight is on screen, not a texture chosen since (#805). */
+  private lit = false;
   /** Where highlights are drawn, as of the last selection (#251). */
   private highlightOn: HighlightBase = 'main';
   /**
@@ -173,6 +177,7 @@ export class ViewerController {
     this.generation.abort();
     this.modelAborts.clear();
     this.textureLoads.clear();
+    this.fileLoads.clear();
   }
 
   /**
@@ -188,6 +193,7 @@ export class ViewerController {
 
   /** Aborts the loading operations of one model (running or queued); other models are untouched. */
   private abortModel(id: string): void {
+    for (const key of this.fileLoads.keys()) if (key.startsWith(`${id}\n`)) this.fileLoads.delete(key);
     this.modelAborts.get(id)?.abort();
     this.modelAborts.delete(id);
     this.cancelled.delete(id);
@@ -223,7 +229,7 @@ export class ViewerController {
     // Loads run side by side: the download of an earlier file of this texture must not land after this one (#805).
     let ended: AbortSignal | undefined;
     if (texture) {
-      const key = `${modelId}\n${texture.id}`;
+      const key = fileKey(modelId, texture.id);
       let last = this.fileLoads.get(key);
       if (last?.url !== texture.url) {
         last?.ended.abort();
@@ -275,6 +281,14 @@ export class ViewerController {
     );
   }
 
+  /** A texture taken off the model: the download of its file is over, and nothing waits for it. */
+  private endFileLoad(modelId: string, textureId: string): void {
+    const key = fileKey(modelId, textureId);
+    this.fileLoads.get(key)?.ended.abort();
+    this.fileLoads.delete(key);
+    this.textureLoads.get(modelId)?.delete(textureId);
+  }
+
   private loadsOf(modelId: string) {
     let loads = this.textureLoads.get(modelId);
     if (!loads) this.textureLoads.set(modelId, (loads = new Map()));
@@ -315,7 +329,7 @@ export class ViewerController {
     );
   }
   removeOtherTexture(modelId: string, textureId: string) {
-    this.textureLoads.get(modelId)?.delete(textureId);
+    this.endFileLoad(modelId, textureId);
     return this.run((s) => s.removeOtherTexture(modelId, textureId), modelId);
   }
   addMainTexture(url: string, modelId: string) {
@@ -324,13 +338,15 @@ export class ViewerController {
     return done;
   }
   removeMainTexture(modelId: string) {
-    this.textureLoads.get(modelId)?.delete('');
+    this.endFileLoad(modelId, '');
     return this.run((s) => s.removeMainTexture(modelId), modelId);
   }
   switchToMainTexture(modelId: string) {
+    this.lit = false;
     return this.run((s) => s.switchToMainTexture(modelId), modelId);
   }
   switchOtherTexture(modelId: string, textureId: string) {
+    this.lit = false;
     return this.run((s) => s.switchOtherTexture(modelId, textureId), modelId);
   }
   showModel(modelId: string) {
@@ -367,6 +383,7 @@ export class ViewerController {
     // Without a main texture there is nothing to draw over: the areas texture itself, the other areas dimmed (#617).
     const model = this.known.get(modelId);
     const base = model && !model.mainTextureUrl ? 'shown' : this.highlightOn;
+    this.lit = maskColor !== null || correct !== null;
     // The same area drawn again is no new request: it must not forget input since the one still waiting.
     if (!keepView) this.scene?.holdView();
     this.failedHighlight = null;
@@ -598,6 +615,7 @@ export class ViewerController {
     const { activeModelId } = selection;
     if (activeModelId && next.has(activeModelId) && (activeChanged || activeModelId !== this.shown.activeModelId)) {
       void this.showModel(activeModelId);
+      this.lit = false;
       this.shown = { activeModelId, textureId: null, highlight: null, correctArea: null };
     } else if (!activeModelId || !next.has(activeModelId)) {
       this.shown = { activeModelId, textureId: null, highlight: null, correctArea: null };
@@ -620,7 +638,7 @@ export class ViewerController {
       else void this.removeMainTexture(model.id);
       if (this.shown.activeModelId === model.id) {
         // A highlight stays on screen until it is drawn over the new one (#805).
-        if (!model.mainTextureUrl || !(this.shown.highlight || this.shown.correctArea)) {
+        if (!model.mainTextureUrl || !this.lit) {
           void this.switchToMainTexture(model.id);
           // The selection is asked for again once the new one is there.
           this.shown = { ...this.shown, textureId: null };
@@ -693,7 +711,7 @@ export class ViewerController {
     // A new file of what an area is drawn on, or of its colours, draws it again (#787).
     const fromNewFile = (area: typeof highlight | typeof correct) =>
       !!area && (replaced.has('') || replaced.has(area.textureId));
-    const refreshed = fromNewFile(highlight) || fromNewFile(correct);
+    const refreshed = this.lit && (fromNewFile(highlight) || fromNewFile(correct));
     // The same area again: the camera stays where the user has it.
     const keepView = (redraw && !highlightChanged) || (refreshed && !highlightChanged && !correctChanged);
 

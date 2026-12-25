@@ -51,6 +51,21 @@ const stored = {
   otherTextures: [{ id: 's-upony', name: 'upony', textureFileId: 's-upony', csvContent: '#ff0000;Úpon\n' }],
 };
 
+/** A stored GLB with a main texture. */
+const withMain = {
+  ...stored,
+  id: 'm9',
+  model: {
+    id: 's-glb',
+    name: 'femur.glb',
+    senseType: 'MODEL',
+    size: 4096,
+    relatedFiles: [{ id: 's-main', name: 'Povrch', senseType: 'MAIN_TEXTURE', size: 1024, relatedFiles: [] }],
+  },
+  mainTexture: { id: 's-main', name: 'Povrch', textureFileId: 's-main' },
+  otherTextures: [],
+};
+
 interface Node {
   uploadId: string;
   fileSenseType: string;
@@ -68,6 +83,7 @@ const api = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     return json({ id: 'p', kind: 'model-processing', state: 'succeeded', created: 'x' }, 202);
   }
   if (url.pathname === '/api/models/m8') return json(stored);
+  if (url.pathname === '/api/models/m9') return json(withMain);
   return json({ type: 'x', title: 'x', status: 404, code: 'NOT_FOUND' }, 404);
 });
 
@@ -129,6 +145,11 @@ const radios = () => screen.queryAllByRole('radio');
 const areasOnMain = () =>
   screen.queryByText(t('check.UNPLACED_CSV_FOR_MAIN_TEXTURE', { file: 'upony.csv' }), { exact: false });
 
+const removeButton = (file: string) =>
+  screen.getByRole('button', {
+    name: (name) => name.replace(/\s/g, '') === `${t('file.remove')}${file}`.replace(/\s/g, ''),
+  });
+
 type User = ReturnType<typeof userEvent.setup>;
 async function replace(user: User, file: File) {
   await user.upload(fileInput(), file);
@@ -164,6 +185,25 @@ describe('#805 a replaced GLB', () => {
     await clean(4);
     expect(radios()).toEqual([]);
     expect(areasOnMain()).toBeNull();
+    expect(await save(user)).toEqual(others);
+  });
+
+  it('keeps an answer given after the model was already replaced once', async () => {
+    const user = userEvent.setup();
+    render(remote(i18n, '/models/new'));
+    await user.type(await screen.findByRole('textbox', { name: t('form.name') }), 'Femur');
+    await user.upload(fileInput(), glb('femur.glb'));
+    await clean(1);
+    await replace(user, glb('druhy.glb'));
+    await clean(1);
+    await user.upload(fileInput(), jpg('upony.jpg'));
+    await user.click(await screen.findByRole('button', { name: t('conflict.glb.additional') }));
+    await clean(2);
+    await user.upload(fileInput(), [csv('upony.csv'), jpg('svaly.jpg')]);
+    await clean(4);
+    await replace(user, glb('treti.glb'));
+    await clean(4);
+    expect(radios()).toEqual([]);
     expect(await save(user)).toEqual(others);
   });
 
@@ -212,6 +252,22 @@ describe('#805 a replaced GLB', () => {
     await clean(1);
     return user;
   }
+
+  it('of a stored model with a main texture, taken back after answers about its successors: that one is main again', async () => {
+    const user = userEvent.setup();
+    render(remote(i18n, '/models/m9/edit'));
+    await screen.findByRole('textbox', { name: t('form.name') });
+    await replace(user, glb('druhy.glb'));
+    await clean(1);
+    await user.upload(fileInput(), jpg('svaly.jpg'));
+    await user.click(await screen.findByRole('button', { name: t('conflict.glb.additional') }));
+    await clean(2);
+    await replace(user, glb('treti.glb'));
+    await clean(2);
+    await user.click(removeButton('treti.glb'));
+    await user.click(await screen.findByRole('button', { name: t('file.removeModel.remove') }));
+    expect(await save(user, 'form.save')).toEqual(['MAIN_TEXTURE', 'OTHER_TEXTURE']);
+  });
 
   it('of a stored model keeps its own texture kept', async () => {
     const user = await editModel();

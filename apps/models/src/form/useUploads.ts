@@ -278,7 +278,13 @@ export function useUploads(
         candidate = { ...candidate, standsFor: uploadId ? [uploadId, ...standsFor] : standsFor };
         candidate = { ...candidate, tookPlaceOf: [existing.key, ...(existing.tookPlaceOf ?? [])] };
         if (found.kind === 'second-model')
-          candidate = { ...candidate, replacedMode: existing.replacedMode ?? modeRef.current };
+          candidate = {
+            ...candidate,
+            // The mode of the stored model "Odebrat" brings back: a later answer was about its successors.
+            replacedMode: existing.stored ? modeRef.current : (existing.replacedMode ?? modeRef.current),
+            // The answer in force; one given earlier holds while there is nothing to ask about.
+            answer: modeRef.current === 'undecided' ? existing.answer : modeRef.current,
+          };
         if (type === 'png' || type === 'jpeg') {
           // The replacement keeps the name for students; the areas file follows it (`replaced`).
           candidate = { ...candidate, label: existing.label };
@@ -288,7 +294,7 @@ export function useUploads(
         }
         drop(existing.key);
         // `drop` asks a new model file afresh; one with a texture of its own keeps the answer given before (#805).
-        const answered = candidate.replacedMode;
+        const answered = candidate.answer;
         if (answered && candidate.check.type === 'glb' && (candidate.check.embeddedTextures ?? 0) > 0) {
           modeRef.current = answered;
           setMode(answered);

@@ -348,16 +348,15 @@ describe('#795 the files the preview shows', () => {
     expect(keys(previewFiles([entry('e', 'invalid'), entry('f', 'clean')], before))).toEqual(['f']);
   });
 
-  it('shows an OBJ still on screen with its main texture, whatever the coming GLB was answered', () => {
+  it('shows a held model in the mode it was shown in, whatever the coming one was answered', () => {
     const shown = { check: { type: 'obj', errors: [], warnings: [] } } as Partial<FileEntry>;
     const picture = { check: { type: 'png', errors: [], warnings: [] } } as Partial<FileEntry>;
     const before = [entry('o', 'clean', shown), entry('p', 'clean', picture)];
     const coming = entry('g', 'uploading', {
       check: { type: 'glb', errors: [], warnings: [] },
       standsFor: ['u-o'],
-      replacedMode: 'additional',
     });
-    expect(previewOf([coming, before[1]!], before, null, 'additional')).toMatchObject({
+    expect(previewOf([coming, before[1]!], before, 'undecided', null, 'additional')).toMatchObject({
       mode: 'undecided',
       mainKey: 'p',
     });
@@ -365,18 +364,21 @@ describe('#795 the files the preview shows', () => {
 
   it('keeps the replaced one through a second replacement, and the answers that went with it', () => {
     const picture = { check: { type: 'png', errors: [], warnings: [] } } as Partial<FileEntry>;
-    const before = [entry('other', 'clean', picture), entry('a', 'clean', picture)];
-    const second = entry('a3', 'uploading', { ...picture, standsFor: ['u-a'], replacedMode: 'additional' });
-    const after = [before[0]!, second];
+    const model = { check: { type: 'glb', errors: [], warnings: [] } } as Partial<FileEntry>;
+    const before = [entry('g', 'clean', model), entry('a', 'clean', picture)];
+    const second = entry('g3', 'uploading', { ...model, standsFor: ['u-g'] });
+    const after = [second, before[1]!];
     // The GLB kept its own texture: no main one among the pictures while the new model is on its way.
-    expect(previewOf(after, before, 'a', 'undecided')).toEqual({ entries: before, mode: 'additional', mainKey: null });
-    const done = entry('a3', 'clean', { ...picture, replacedMode: 'additional' });
-    expect(previewOf([before[0]!, done], before, 'a3', 'undecided')).toMatchObject({
-      mode: 'undecided',
-      mainKey: 'a3',
+    expect(previewOf(after, before, 'additional', 'a', 'undecided')).toEqual({
+      entries: before,
+      mode: 'additional',
+      mainKey: null,
     });
-    // The teacher's main texture, while it is the one shown in place of its successor.
-    expect(previewOf([before[0]!, { ...second, replacedMode: undefined }], before, 'a', 'undecided').mainKey).toBe('a');
+    const done = entry('g3', 'clean', model);
+    expect(previewOf([done, before[1]!], before, 'additional', 'a', 'undecided')).toMatchObject({
+      mode: 'undecided',
+      mainKey: 'a',
+    });
     const third = entry('a3', 'clean', { tookPlaceOf: ['a2', 'a'] });
     expect(textureViewId([third], 'u-a3')).toBe('a');
     expect(textureViewId([entry('b', 'clean')], 'u-b')).toBe('b');
