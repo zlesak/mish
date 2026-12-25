@@ -43,7 +43,7 @@ const coursesOf = (u: URL) =>
   );
 
 beforeAll(async () => {
-  i18n = await createI18n({ namespaces: ['shell', 'dashboard'] });
+  i18n = await createI18n({ namespaces: ['shell', 'dashboard', 'profile', 'tour'] });
   const setup = await freshAuth(tokensFor('alice-sub', ['student', 'teacher'], 'Alice'));
   vi.stubGlobal('fetch', api.spy);
   ({ default: Dashboard } = await import('../../src/dashboard/DashboardPage'));
@@ -111,7 +111,7 @@ describe('teacher overview: blocks (NAV-005)', () => {
   it('#474: the tour offer opens the page, before the h1, its actions and the lead (at 320 px the cookie bar covers the rest)', async () => {
     renderDashboard();
     const h1 = await screen.findByRole('heading', { level: 1 });
-    const offer = screen.getByRole('region', { name: i18n.t('shell:tour.offer.title') });
+    const offer = screen.getByRole('region', { name: i18n.t('tour:offer.title') });
     expect(offer.compareDocumentPosition(h1) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.getByRole('main').firstElementChild).toBe(offer);
   });

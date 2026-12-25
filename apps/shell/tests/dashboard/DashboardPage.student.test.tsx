@@ -53,7 +53,7 @@ const api = fakeApi({
 });
 
 beforeAll(async () => {
-  i18n = await createI18n({ namespaces: ['shell', 'dashboard'] });
+  i18n = await createI18n({ namespaces: ['shell', 'dashboard', 'profile', 'tour'] });
   const setup = await freshAuth(tokensFor('bart-sub', ['student'], 'Bart'));
   vi.stubGlobal('fetch', api.spy);
   ({ default: Dashboard } = await import('../../src/dashboard/DashboardPage'));
@@ -101,7 +101,7 @@ describe('student overview: blocks (NAV-005)', () => {
       t('courses.title'),
       t('todo.title'),
       t('results.title'),
-      i18n.t('shell:profile.study.compact.title'),
+      i18n.t('profile:study.compact.title'),
       t('news.title'),
     ]);
   });
@@ -579,8 +579,8 @@ describe('student overview: Moje kurzy (PV-4, CRS-030)', () => {
 
 // AN-6: the block "Moje studium" of the overview (the short form of the profile's section).
 describe('student overview: Moje studium (AN-6)', () => {
-  const ts = (key: string, values: Record<string, unknown> = {}) => i18n.t(`shell:${key}`, values);
-  const study = () => screen.getByRole('region', { name: ts('profile.study.compact.title') });
+  const ts = (key: string, values: Record<string, unknown> = {}) => i18n.t(`profile:${key}`, values);
+  const study = () => screen.getByRole('region', { name: ts('study.compact.title') });
 
   it('shows the two counts, at most three tips with links, and a link to the whole of it in the profile', async () => {
     answers.study = () =>
@@ -598,7 +598,7 @@ describe('student overview: Moje studium (AN-6)', () => {
       );
     renderDashboard();
     const block1 = study();
-    await within(block1).findByText(ts('profile.study.compact.counts', { inProgress: 2, completed: 1 }));
+    await within(block1).findByText(ts('study.compact.counts', { inProgress: 2, completed: 1 }));
     expect(within(block1).getAllByRole('listitem')).toHaveLength(3);
     expect(within(block1).getByRole('link', { name: /Mozek/ }).getAttribute('href')).toBe('/chapters/c1');
     expect(
@@ -609,7 +609,7 @@ describe('student overview: Moje studium (AN-6)', () => {
     expect(within(block1).queryByText(/Plíce/)).toBeNull();
     expect(
       within(block1)
-        .getByRole('link', { name: ts('profile.study.compact.more') })
+        .getByRole('link', { name: ts('study.compact.more') })
         .getAttribute('href'),
     ).toBe('/profile');
   });
@@ -617,8 +617,8 @@ describe('student overview: Moje studium (AN-6)', () => {
   it('nothing read and nothing finished: an encouraging empty state with a way to start, no error', async () => {
     renderDashboard();
     const block1 = study();
-    expect(await within(block1).findByText(ts('profile.study.compact.empty'))).toBeTruthy();
-    expect(within(block1).getByRole('link', { name: ts('profile.study.reading.emptyAction') })).toBeTruthy();
+    expect(await within(block1).findByText(ts('study.compact.empty'))).toBeTruthy();
+    expect(within(block1).getByRole('link', { name: ts('study.reading.emptyAction') })).toBeTruthy();
     expect(within(block1).queryByRole('alert')).toBeNull();
   });
 
@@ -627,13 +627,11 @@ describe('student overview: Moje studium (AN-6)', () => {
     answers.results = () => json(page([result('r1', 'q1', 'Kosti stehna')]));
     renderDashboard();
     const failed = await within(study()).findByRole('alert');
-    expect(failed.textContent).toContain(t('error.title', { title: ts('profile.study.compact.title') }));
+    expect(failed.textContent).toContain(t('error.title', { title: ts('study.compact.title') }));
     expect(await within(block('results.title')).findByText(/Kosti stehna/)).toBeTruthy();
     answers.study = () => json(studySummary({ chapters: { inProgress: 1, completed: 0 } }));
     fireEvent.click(within(failed.parentElement!).getByRole('button', { name: t('error.retry') }));
-    expect(
-      await within(study()).findByText(ts('profile.study.compact.counts', { inProgress: 1, completed: 0 })),
-    ).toBeTruthy();
+    expect(await within(study()).findByText(ts('study.compact.counts', { inProgress: 1, completed: 0 }))).toBeTruthy();
   });
 });
 

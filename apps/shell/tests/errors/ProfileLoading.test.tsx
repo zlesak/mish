@@ -9,7 +9,7 @@ import { freshAuth, tokensFor } from '../auth';
 vi.mock('../../src/profile/ProfilePage', () => new Promise(() => undefined));
 
 it('is not part of the first load: its placeholder stands while the code is on its way', async () => {
-  const i18n = await createI18n({ namespaces: ['shell'] });
+  const i18n = await createI18n({ namespaces: ['shell', 'landing', 'info', 'profile', 'tour'] });
   const setup = await freshAuth(tokensFor('bart-sub', ['student'], 'Bart'));
   const { App } = await import('../../src/App');
   render(

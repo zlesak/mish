@@ -16,6 +16,7 @@ import { legacyPaths, pathRoles, paths } from './paths';
 import { PageLoading } from './layout/PageLoading';
 import { lazyRemotes, RemoteRoute } from './RemoteRoute';
 import { remoteList, remotes } from './remotes';
+import { WithTexts } from './texts';
 import { TourGate } from './tour/TourGate';
 
 // The documentation is its own chunk, never part of the shell's entry (R37, 80 kB).
@@ -23,10 +24,8 @@ const DocsRoutes = lazyOr(() => import('./docs/DocsRoutes'), PageFailed);
 // So is the overview after sign-in (R54): its chunk (the API client of three modules) loads only for signed-in users.
 const DashboardPage = lazyOr(() => import('./dashboard/DashboardPage'), PageFailed);
 // And the profile (#666).
-const ProfilePage = lazyOr<object>(
-  () => import('./profile/ProfilePage').then((m) => ({ default: m.ProfilePage })),
-  PageFailed,
-);
+const loadProfile = () => import('./profile/ProfilePage');
+const ProfilePage = lazyOr<object>(() => loadProfile().then((m) => ({ default: m.ProfilePage })), PageFailed);
 
 // Public like the "?" in the header: a guide without roles is for everyone, also before sign-in (DOC-002); the guides
 // for a role are listed only to users who have it (DOC-003).
@@ -38,7 +37,8 @@ const docs = (
 
 // And the information page with its contents: no other page needs them (bootstrap.tsx starts it early on `/info`).
 // It has no boundary of its own: the one above the routes (SlowStep.tsx) keeps the page before it until it is there.
-const InfoPage = lazyOr<object>(() => import('./info/InfoPage').then((m) => ({ default: m.InfoPage })), PageFailed);
+const loadInfo = () => import('./info/InfoPage');
+const InfoPage = lazyOr<object>(() => loadInfo().then((m) => ({ default: m.InfoPage })), PageFailed);
 
 /** Routes of the shell: its own pages and every remote under its base path (routing through the URL, DS-02). */
 export function App() {
@@ -52,7 +52,14 @@ export function App() {
     <>
       <NavigationFocusRequest />
       <SteppedRoutes>
-        <Route path={paths.landing} element={<LandingPage />} />
+        <Route
+          path={paths.landing}
+          element={
+            <WithTexts namespace="landing">
+              <LandingPage />
+            </WithTexts>
+          }
+        />
         {remoteList.map((name) => (
           <Route
             key={name}
@@ -60,14 +67,23 @@ export function App() {
             element={<RemoteRoute name={name} remote={lazyRemotes[name]} events={events} />}
           />
         ))}
-        <Route path={paths.info} element={<InfoPage />} />
+        <Route
+          path={paths.info}
+          element={
+            <WithTexts namespace="info" code={loadInfo}>
+              <InfoPage />
+            </WithTexts>
+          }
+        />
         <Route path={paths.signIn} element={<SignInPage />} />
         <Route
           path={paths.profile}
           element={
             <RequireRole role={pathRoles[paths.profile]}>
               <Suspense fallback={<PageLoading />}>
-                <ProfilePage />
+                <WithTexts namespace="profile" code={loadProfile}>
+                  <ProfilePage />
+                </WithTexts>
               </Suspense>
             </RequireRole>
           }

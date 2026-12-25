@@ -12,7 +12,7 @@ vi.setConfig({ testTimeout: 30_000, hookTimeout: 60_000 });
 
 let i18n: I18n;
 beforeAll(async () => {
-  i18n = await createI18n({ namespaces: ['shell'] });
+  i18n = await createI18n({ namespaces: ['shell', 'landing', 'info', 'profile', 'tour'] });
 });
 beforeEach(() => {
   localStorage.clear();
@@ -111,7 +111,7 @@ describe('information page: contents and sections (#666)', () => {
       infoSections.map((id) => `#${id}`),
     );
     for (const id of infoSections) expect(document.getElementById(id)!.getAttribute('tabindex')).toBe('-1');
-    expect(screen.getAllByText(t('info.placeholder'))).toHaveLength(infoSections.length);
+    expect(screen.getAllByText(t('info:placeholder'))).toHaveLength(infoSections.length);
   });
 });
 
@@ -176,8 +176,8 @@ describe('profile (#62 for v1)', () => {
 
   it('#666: the name stands above the page without a heading "Účet"; a teacher has no contents', async () => {
     await renderProfile(['student', 'teacher']);
-    expect(screen.getByRole('term').textContent).toBe(t('profile.name'));
-    expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual([t('profile.settings')]);
+    expect(screen.getByRole('term').textContent).toBe(t('profile:name'));
+    expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual([t('profile:settings')]);
     expect(screen.queryByRole('navigation', { name: t('info.contents') })).toBeNull();
   });
 
@@ -186,19 +186,19 @@ describe('profile (#62 for v1)', () => {
     const contents = screen.getByRole('navigation', { name: t('info.contents') });
     const links = [...contents.querySelector('ul')!.querySelectorAll('a')];
     expect(links.map((a) => [a.getAttribute('href'), a.textContent])).toEqual([
-      ['#study', t('profile.study.title')],
-      ['#learning-data', t('profile.data.title')],
-      ['#settings', t('profile.settings')],
+      ['#study', t('profile:study.title')],
+      ['#learning-data', t('profile:data.title')],
+      ['#settings', t('profile:settings')],
     ]);
     for (const link of links) expect(document.querySelector(link.getAttribute('href')!)).not.toBeNull();
     // The anchors name nothing a second time.
-    for (const title of [t('profile.study.title'), t('profile.data.title')])
+    for (const title of [t('profile:study.title'), t('profile:data.title')])
       expect(screen.queryByRole('group', { name: title })).toBeNull();
   });
 
   it("account: only the name – no roles, no link to the identity provider's account console", async () => {
     await renderProfile(['student', 'teacher']);
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(t('profile.title'));
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(t('profile:title'));
     expect(screen.getByText('Alice Učitelová')).toBeTruthy();
     expect(screen.queryByText(t('profile.role', { role: 'teacher' }))).toBeNull();
     expect(screen.queryByText('MISH-ucitele', { exact: false })).toBeNull();
@@ -207,12 +207,12 @@ describe('profile (#62 for v1)', () => {
 
   it('appearance: light / dark / system as one radio group, remembered; system clears data-theme', async () => {
     await renderProfile(['student']);
-    const group = screen.getByRole('group', { name: t('profile.appearance') });
+    const group = screen.getByRole('group', { name: t('profile:appearance') });
     const radios = within(group).getAllByRole('radio');
     expect(radios.map((r) => (r as HTMLInputElement).labels?.[0]?.textContent)).toEqual([
-      t('profile.theme', { mode: 'light' }),
-      t('profile.theme', { mode: 'dark' }),
-      t('profile.theme', { mode: 'system' }),
+      t('profile:theme', { mode: 'light' }),
+      t('profile:theme', { mode: 'dark' }),
+      t('profile:theme', { mode: 'system' }),
     ]);
     expect((radios[2] as HTMLInputElement).checked).toBe(true);
     fireEvent.click(radios[1]!);
@@ -225,7 +225,7 @@ describe('profile (#62 for v1)', () => {
 
   it('language: switching to English re-renders the page in English and is remembered', async () => {
     await renderProfile(['student']);
-    const group = screen.getByRole('group', { name: t('profile.language') });
+    const group = screen.getByRole('group', { name: t('profile:language') });
     await act(async () => {
       fireEvent.click(within(group).getByRole('radio', { name: 'English' }));
     });

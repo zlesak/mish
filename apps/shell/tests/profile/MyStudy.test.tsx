@@ -20,7 +20,7 @@ let body: () => Response;
 const api = fakeApi({ '/api/analytics/me/summary': () => body() });
 
 beforeAll(async () => {
-  i18n = await createI18n({ namespaces: ['shell'] });
+  i18n = await createI18n({ namespaces: ['shell', 'landing', 'info', 'profile', 'tour'] });
 });
 beforeEach(() => {
   body = () => json(studySummary());
@@ -33,7 +33,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const t = (key: string, values: Record<string, unknown> = {}) => i18n.t(`shell:profile.study.${key}`, values);
+const t = (key: string, values: Record<string, unknown> = {}) => i18n.t(`profile:study.${key}`, values);
 /** Percentages are written with a no-break space (Intl); a test reads them with a plain one. */
 const plain = (text: string | null | undefined) => (text ?? '').replaceAll('\u00a0', ' ');
 
@@ -69,9 +69,9 @@ describe('Moje studium in the profile (AN-6)', () => {
     expect(within(study).getByRole('heading', { level: 2, name: t('title') })).toBeTruthy();
     expect(within(study).getByText(t('lead'))).toBeTruthy();
     // "Data o mém učení" (AN-8) is its own lazy chunk: wait for it before reading the order, or a slow runner sees 3
-    await screen.findByRole('heading', { level: 2, name: i18n.t('shell:profile.data.title') });
+    await screen.findByRole('heading', { level: 2, name: i18n.t('profile:data.title') });
     const headings = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent);
-    expect(headings).toEqual([t('title'), i18n.t('shell:profile.data.title'), i18n.t('shell:profile.settings')]);
+    expect(headings).toEqual([t('title'), i18n.t('profile:data.title'), i18n.t('profile:settings')]);
     await vi.waitFor(() => expect(api.requests('/api/analytics/me/summary')).toHaveLength(1));
     expect([...api.requests('/api/analytics/me/summary')[0]!.searchParams.keys()]).toEqual([]);
   });
@@ -285,7 +285,7 @@ describe('Moje studium in the profile (AN-6)', () => {
     const study = await section();
     const alert = await within(study).findByRole('alert');
     expect(alert.textContent).toContain(t('error.title'));
-    expect(screen.getByRole('heading', { level: 2, name: i18n.t('shell:profile.settings') })).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 2, name: i18n.t('profile:settings') })).toBeTruthy();
     body = () => json(studySummary({ chapters: { inProgress: 1, completed: 0 } }));
     fireEvent.click(within(study).getByRole('button', { name: t('error.retry') }));
     expect(await within(study).findByText(t('reading.inProgress'))).toBeTruthy();
@@ -298,7 +298,7 @@ describe('Moje studium in the profile (AN-6)', () => {
       const values: string[] = [];
       const walk = (node: unknown): void =>
         typeof node === 'string' ? void values.push(node) : Object.values(node as object).forEach(walk);
-      walk(JSON.parse(readFileSync(path.join(locales, lng, 'shell.json'), 'utf8')).profile.study);
+      walk(JSON.parse(readFileSync(path.join(locales, lng, 'profile.json'), 'utf8')).study);
       expect(values.length).toBeGreaterThan(30);
       expect(values.join('\n')).not.toMatch(/slab[ýáé]|špatn|neúspěš|selhal|weak|poor|fail|bad/i);
     }

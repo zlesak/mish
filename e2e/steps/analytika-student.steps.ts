@@ -28,11 +28,11 @@ When('uživatel {string} otevře svůj profil', async ({ page, context }, user: 
 });
 
 Then('profil ukazuje „Moje studium“ s částmi čtení a výsledků', async ({ page }) => {
-  const study = page.getByRole('region', { name: t('shell:profile.study.title') });
+  const study = page.getByRole('region', { name: t('profile:study.title') });
   await expect(study).toBeVisible();
-  await expect(study.getByRole('region', { name: t('shell:profile.study.reading.title') })).toBeVisible();
-  await expect(study.getByRole('region', { name: t('shell:profile.study.tips.title') })).toBeVisible();
-  await expect(study.getByRole('region', { name: t('shell:profile.study.results.title') })).toBeVisible();
+  await expect(study.getByRole('region', { name: t('profile:study.reading.title') })).toBeVisible();
+  await expect(study.getByRole('region', { name: t('profile:study.tips.title') })).toBeVisible();
+  await expect(study.getByRole('region', { name: t('profile:study.results.title') })).toBeVisible();
 });
 
 Then('žádost o shrnutí studia nenesla žádný parametr', async ({ page }) => {
@@ -42,6 +42,6 @@ Then('žádost o shrnutí studia nenesla žádný parametr', async ({ page }) =>
 
 Then('profil nemá sekci „Moje studium“ a shrnutí se nevyžádalo', async ({ page }) => {
   await page.waitForLoadState('networkidle');
-  await expect(page.getByRole('region', { name: t('shell:profile.study.title') })).toHaveCount(0);
+  await expect(page.getByRole('region', { name: t('profile:study.title') })).toHaveCount(0);
   expect(asked.get(page) ?? []).toEqual([]);
 });

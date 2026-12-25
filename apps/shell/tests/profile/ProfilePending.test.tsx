@@ -24,7 +24,7 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 it('marks a panel as waiting until it has its answer, an error too', async () => {
-  const i18n = await createI18n({ namespaces: ['shell'] });
+  const i18n = await createI18n({ namespaces: ['shell', 'landing', 'info', 'profile', 'tour'] });
   const client = new QueryClient();
   const { container } = render(
     <QueryClientProvider client={client}>

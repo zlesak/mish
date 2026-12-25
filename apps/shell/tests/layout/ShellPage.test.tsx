@@ -9,7 +9,7 @@ import { freshAuth, tokensFor } from '../auth';
 // neither (the landing page `/` stays public).
 let i18n: I18n;
 beforeAll(async () => {
-  i18n = await createI18n({ namespaces: ['shell'] });
+  i18n = await createI18n({ namespaces: ['shell', 'landing', 'info', 'profile', 'tour'] });
 });
 afterEach(() => cleanup());
 

@@ -8,7 +8,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { texts } from '../lib/release';
 
 const shell = texts.shell;
-const landing = shell.landing;
+const landing = texts.landing;
 const h1 = (page: Page) => page.getByRole('heading', { level: 1 });
 const coop = (page: Page) => page.getByRole('region', { name: landing.coop.title });
 const intro = (page: Page) => page.locator('main #intro');

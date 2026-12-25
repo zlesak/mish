@@ -36,7 +36,7 @@ const { Root } = await import('../src/Root');
 
 let i18n: I18n;
 beforeAll(async () => {
-  i18n = await createI18n({ language: 'cs', namespaces: ['shell'] });
+  i18n = await createI18n({ language: 'cs', namespaces: ['shell', 'landing', 'info', 'profile', 'tour'] });
   configureAuth({ authority: 'https://app/auth/realms/mish', clientId: 'mish-spa' }, fakeKeycloak(null).environment);
 });
 beforeEach(() => {

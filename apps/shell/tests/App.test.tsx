@@ -27,7 +27,7 @@ afterAll(() => {
 });
 let i18n: I18n;
 beforeAll(async () => {
-  i18n = await createI18n({ namespaces: ['shell'] });
+  i18n = await createI18n({ namespaces: ['shell', 'landing', 'info', 'profile', 'tour'] });
   configureAuth({ authority: 'https://app/auth/realms/mish', clientId: 'mish-spa' }, fakeKeycloak(null).environment);
 });
 
@@ -65,7 +65,7 @@ describe('shell', () => {
     const html = render('/');
     expect(html).toContain(`<h1`);
     expect(html).toContain(i18n.t('home.title', { ns: 'shell' }));
-    expect(html).toContain(i18n.t('landing.start', { ns: 'shell' }));
+    expect(html).toContain(i18n.t('landing:start', { ns: 'shell' }));
     expect(html.match(/<h1/g)).toHaveLength(1);
     // #254: a visitor's calls to action lead to sign-in (the chapters and models are for signed-in users).
     expect(html).toContain('href="/sign-in');
@@ -86,7 +86,7 @@ describe('shell', () => {
     const html = render('/dashboard');
     expect(html).toContain(i18n.t('auth.checking', { ns: 'shell' }));
     expect(html).not.toContain(i18n.t('notFound.title', { ns: 'shell' }));
-    expect(render('/')).toContain(i18n.t('landing.start', { ns: 'shell' }));
+    expect(render('/')).toContain(i18n.t('landing:start', { ns: 'shell' }));
   });
 
   it('renders a 404 page for an unknown path', () => {

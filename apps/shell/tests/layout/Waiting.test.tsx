@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createI18n, I18nextProvider } from '@mish/i18n';
 import { Waiting } from '../../src/layout/PageLoading';
 
-const i18n = await createI18n({ namespaces: ['shell'] });
+const i18n = await createI18n({ namespaces: ['shell', 'landing', 'info', 'profile', 'tour'] });
 const ui = (of: string) => (
   <I18nextProvider i18n={i18n}>
     <Waiting key={of} label="Načítání" />

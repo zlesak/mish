@@ -15,7 +15,7 @@ vi.mock('../../src/profile/LearningData', () => {
 
 it('keeps the page and says so twice', async () => {
   vi.spyOn(console, 'error').mockImplementation(() => undefined); // React logs every caught error.
-  const i18n = await createI18n({ namespaces: ['shell'] });
+  const i18n = await createI18n({ namespaces: ['shell', 'landing', 'info', 'profile', 'tour'] });
   const setup = await freshAuth(tokensFor('bart-sub', ['student'], 'Bart'));
   const { ProfilePage } = await import('../../src/profile/ProfilePage');
   render(
@@ -28,12 +28,12 @@ it('keeps the page and says so twice', async () => {
   await act(() => setup.client.restore());
   expect(await screen.findAllByRole('alert')).toHaveLength(2);
   // Each under the heading of the part that is missing, and each names it (#667).
-  for (const title of ['profile.study.title', 'profile.data.title']) {
-    const name = i18n.t(`shell:${title}`);
+  for (const title of ['study.title', 'data.title']) {
+    const name = i18n.t(`profile:${title}`);
     const section = screen.getByRole('region', { name });
     expect(within(section).getByRole('alert').textContent).toBe(i18n.t('shell:remote.partFailed', { part: name }));
     expect(within(section).getByRole('button', { name: i18n.t('shell:error.retry') })).toBeDefined();
   }
-  expect(screen.getByRole('heading', { level: 1, name: i18n.t('shell:profile.title') })).toBeDefined();
-  expect(screen.getByRole('heading', { level: 2, name: i18n.t('shell:profile.settings') })).toBeDefined();
+  expect(screen.getByRole('heading', { level: 1, name: i18n.t('profile:title') })).toBeDefined();
+  expect(screen.getByRole('heading', { level: 2, name: i18n.t('profile:settings') })).toBeDefined();
 });

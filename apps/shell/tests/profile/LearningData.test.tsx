@@ -52,7 +52,7 @@ const announced: boolean[] = [];
 const onAnnounce = (event: Event) => announced.push((event as CustomEvent<{ objection: boolean }>).detail.objection);
 
 beforeAll(async () => {
-  i18n = await createI18n({ namespaces: ['shell'] });
+  i18n = await createI18n({ namespaces: ['shell', 'landing', 'info', 'profile', 'tour'] });
 });
 beforeEach(() => {
   data = () => json(learningData());
@@ -70,7 +70,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const t = (key: string, values: Record<string, unknown> = {}) => i18n.t(`shell:profile.data.${key}`, values);
+const t = (key: string, values: Record<string, unknown> = {}) => i18n.t(`profile:data.${key}`, values);
 
 async function renderProfile(roles: string[] = ['student']) {
   const setup = await freshAuth(tokensFor('bart-sub', roles, 'Bart'));

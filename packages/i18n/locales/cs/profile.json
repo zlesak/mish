@@ -1,0 +1,103 @@
+{
+  "title": "Můj profil",
+  "name": "Jméno",
+  "settings": "Nastavení",
+  "appearance": "Vzhled",
+  "theme": "{mode, select, light {Světlý} dark {Tmavý} other {Podle systému}}",
+  "themeHint": "Rychle přepnout jde i v hlavičce, na telefonu v menu.",
+  "language": "Jazyk",
+  "languageName": "{language, select, cs {Čeština} en {English} other {{language}}}",
+  "signOut": "Odhlásit se",
+  "study": {
+    "title": "Moje studium",
+    "lead": "Tento přehled vidíte jen vy. Vychází z toho, co jste četli a jak jste naposledy dopadli v kvízech, a má vám usnadnit rozhodnout, kam se vrátit.",
+    "loading": "Načítám Moje studium",
+    "error": {
+      "title": "Moje studium se nepodařilo načíst",
+      "text": "Zbytek profilu funguje. Zkuste to prosím znovu.",
+      "retry": "Zkusit znovu"
+    },
+    "reading": {
+      "title": "Čtení",
+      "inProgress": "Rozečtené kapitoly",
+      "completed": "Dočtené kapitoly",
+      "empty": "Zatím jste nezačali číst žádnou kapitolu. Až se do nějaké pustíte, objeví se tu.",
+      "emptyAction": "Vybrat kapitolu"
+    },
+    "tips": {
+      "title": "Co si zopakovat",
+      "intro": "Tipy vycházejí z vašeho posledního výsledku v každém kvízu. Berte je jako pomůcku, ne jako hodnocení.",
+      "chapter": "Zopakujte si kapitolu „{name}“",
+      "chapterAction": "Otevřít kapitolu",
+      "area": "Prohlédněte si oblast „{area}“ v modelu „{model}“",
+      "areaAction": "Otevřít model",
+      "linkLabel": "{action}: {name}",
+      "emptyNone": "Až dokončíte první kvíz, objeví se tu tipy, co si případně zopakovat.",
+      "emptyGood": "Ve všech kvízech jste naposledy dosáhli aspoň {threshold}. Teď tu není nic, co by bylo potřeba zopakovat.",
+      "emptyNoTip": "Konkrétní tip zatím nemáme, ale níže vidíte kvízy, ke kterým se vyplatí vrátit."
+    },
+    "weak": {
+      "title": "Kvízy, ke kterým se vyplatí vrátit",
+      "intro": "Poslední výsledek v těchto kvízech byl pod {threshold}. Počítá se vždy ten poslední, takže další pokus to může změnit.",
+      "result": "Poslední výsledek: {percentage}",
+      "areas": "Oblasti k procvičení: {areas}",
+      "area": "{area} (model {model})",
+      "action": "Otevřít kvíz",
+      "linkLabel": "{action}: {name}"
+    },
+    "results": {
+      "title": "Moje výsledky v kvízech",
+      "caption": "Poslední výsledek v každém kvízu a průměr kvízu",
+      "quiz": "Kvíz",
+      "own": "Můj poslední výsledek",
+      "cohort": "Průměr kvízu",
+      "band": "{from} až pod {to} %",
+      "fewData": "Zatím málo dat",
+      "hint": "Průměr kvízu se ukáže, až má kvíz výsledky aspoň pěti studentů, a je zaokrouhlený na pětibodové pásmo. Pořadí ani srovnání s jednotlivými spolužáky tu nikdy nebude.",
+      "empty": "Zatím jste nedokončili žádný kvíz.",
+      "emptyAction": "Vybrat kvíz"
+    },
+    "compact": {
+      "title": "Moje studium",
+      "counts": "Rozečtené kapitoly: {inProgress} · dočtené kapitoly: {completed}",
+      "empty": "Až začnete číst nebo dokončíte první kvíz, objeví se tu přehled a tipy, co si zopakovat.",
+      "more": "Celé Moje studium"
+    }
+  },
+  "data": {
+    "title": "Data o mém učení",
+    "lead": "Aby učitelé mohli zlepšovat kvízy a studijní texty a abyste vy viděli, co si zopakovat, zaznamenává MISH, jak aplikaci při učení používáte. Záznamy místo jména nesou jen pseudonym. Co jste četli a prohlíželi, učitelé vidí jen v souhrnech, a ty se ukážou až od pěti studentů. Souhrny z kvízů na pět studentů nečekají a výsledky svých kvízů vidí učitelé i u jednotlivých studentů.",
+    "infoLink": "Podrobnosti o analytice učení na stránce Informace",
+    "loading": "Načítám data o mém učení",
+    "error": {
+      "title": "Data o mém učení se nepodařilo načíst",
+      "text": "Zbytek profilu funguje. Zkuste to prosím znovu.",
+      "retry": "Zkusit znovu"
+    },
+    "collection": "{state, select, off {Sběr je teď vypnutý: nic nového se o vašem učení nezaznamenává.} objection {Máte podanou námitku: váš prohlížeč nic neposílá a do souhrnů o používání aplikace se nezapočítáte. Výsledků kvízů se to netýká, jen vás vynechá z průměru kvízu a ze Studia a výsledku.} server {Zaznamenává se jen to, co při vašich akcích vidí server (otevření kapitol, pokusy o kvízy). Váš prohlížeč nic neposílá.} other {Zaznamenává se to, co při vašich akcích vidí server, a údaje, které posílá váš prohlížeč (doba čtení, prohlížení modelů).}}",
+    "records": {
+      "title": "Co se o mně zaznamenalo",
+      "caption": "Moje záznamy podle druhu",
+      "kind": "Druh záznamu",
+      "source": "Odkud",
+      "count": "Počet",
+      "none": "Zatím o vás není žádný záznam.",
+      "oldest": "Nejstarší záznam je z {date}.",
+      "retention": "Každý záznam se {days, plural, one {po # dni} few {po # dnech} other {po # dnech}} od vzniku sám smaže."
+    },
+    "category": "{category, select, chapterOpened {Otevření kapitoly} subchapterCompleted {Dočtení podkapitoly} quizAttempted {Začátek pokusu o kvíz} quizCompleted {Dokončení pokusu o kvíz (výsledek a odpovědi bez volného textu)} subchapterDwell {Doba čtení podkapitoly} modelView {Prohlížení modelu (doba, počet otočení a přiblížení)} areaSelect {Výběr oblasti na modelu} other {Jiný záznam}}",
+    "tier": "{tier, select, T1 {server} other {prohlížeč}}",
+    "objection": {
+      "title": "Námitka proti sběru",
+      "label": "Nesouhlasím se sběrem dat o mém používání (námitka)",
+      "effect": "Po podání námitky váš prohlížeč přestane posílat údaje o čtení a prohlížení modelů a server je od vás nepřijme. Do souhrnů o tom, jak se aplikace při učení používá, ani do exportu pro výzkum se nezapočítáte, a to ani se staršími záznamy. Výsledků kvízů se to netýká: jsou to studijní záznamy. Vyučující, kterému kvíz patří, a správce je uvidí dál a započítají se do přehledu kvízu (úspěšnost a kvalita otázek), ne však do průměru kvízu v části Moje studium a do části Studium a výsledek. Kvízy a Moje studium fungují dál. Záznamy, které vznikají na serveru, se ukládají dál. Námitku můžete kdykoli vzít zpět.",
+      "since": "Námitka platí od {date}.",
+      "saving": "Ukládám změnu…",
+      "saved": "Námitka je uložená. Váš prohlížeč už nic neposílá a do souhrnů o používání aplikace se nezapočítáte. Výsledků kvízů se to netýká, jen vás vynechá z průměru kvízu a ze Studia a výsledku.",
+      "withdrawn": "Námitka je vzatá zpět.",
+      "failed": "Změnu se nepodařilo uložit. Zkuste to prosím znovu.",
+      "unknown": "Nepodařilo se zjistit, jestli se změna uložila. Zkuste to prosím znovu.",
+      "offline": "Jste offline, takže se nic neodeslalo. Zkuste to po připojení."
+    }
+  }
+}

@@ -24,7 +24,7 @@ const api = fakeApi({
 });
 
 beforeAll(async () => {
-  i18n = await createI18n({ namespaces: ['shell', 'dashboard'] });
+  i18n = await createI18n({ namespaces: ['shell', 'dashboard', 'profile', 'tour'] });
   const setup = await freshAuth(tokensFor('admin-sub', ['admin'], 'Admin'));
   vi.stubGlobal('fetch', api.spy);
   ({ default: Dashboard } = await import('../../src/dashboard/DashboardPage'));
@@ -53,6 +53,6 @@ describe('admin overview: no Moje studium (AN-6)', () => {
     expect(api.requests('/api/courses')).toHaveLength(0);
     expect(screen.queryByRole('region', { name: i18n.t('dashboard:courses.title') })).toBeNull();
     expect(api.all().length).toBeGreaterThan(0);
-    expect(screen.queryByRole('region', { name: i18n.t('shell:profile.study.compact.title') })).toBeNull();
+    expect(screen.queryByRole('region', { name: i18n.t('profile:study.compact.title') })).toBeNull();
   });
 });

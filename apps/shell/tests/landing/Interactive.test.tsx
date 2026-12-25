@@ -31,9 +31,9 @@ const source: StageSource = {
 };
 
 let i18n: I18n;
-const t = (key: string, values: Record<string, unknown> = {}) => i18n.t(`shell:${key}`, values);
+const t = (key: string, values: Record<string, unknown> = {}) => i18n.t(`landing:${key}`, values);
 beforeAll(async () => {
-  i18n = await createI18n({ namespaces: ['shell'] });
+  i18n = await createI18n({ namespaces: ['shell', 'landing', 'info', 'profile', 'tour'] });
 });
 afterEach(() => {
   cleanup();
@@ -85,9 +85,9 @@ describe('the interactive part', () => {
     act(() => vi.advanceTimersByTime(999));
     expect(stage.status).toBeNull();
     act(() => vi.advanceTimersByTime(1));
-    expect(stage.status).toBe(t('landing.stage.loading'));
+    expect(stage.status).toBe(t('stage.loading'));
     act(() => vi.advanceTimersByTime(19_000));
-    expect(stage.status).toBe(t('landing.stage.late'));
+    expect(stage.status).toBe(t('stage.late'));
     act(() => stage.onLive());
     expect(stage.status).toBeNull();
     vi.useRealTimers();
@@ -125,11 +125,9 @@ describe('the interactive part', () => {
     expect(document.querySelector('#model button')).not.toBeNull();
     for (let question = 0; question < 3; question++) {
       fireEvent.click(document.querySelector('#quiz button')!);
-      fireEvent.click(
-        screen.getByRole('button', { name: t(question < 2 ? 'landing.quiz.next' : 'landing.quiz.finish') }),
-      );
+      fireEvent.click(screen.getByRole('button', { name: t(question < 2 ? 'quiz.next' : 'quiz.finish') }));
     }
-    fireEvent.click(screen.getByRole('button', { name: t('landing.quiz.again') }));
+    fireEvent.click(screen.getByRole('button', { name: t('quiz.again') }));
     expect(screen.getByRole('button', { name: 'A' })).toBeDefined();
     vi.useRealTimers();
   });
@@ -180,7 +178,7 @@ describe('the interactive part', () => {
     expect(screen.queryByRole('button', { name: 'A' })).toBeNull();
     // A click on the bone would give the name asked for away.
     act(() => stage.onPick('trochanter minor'));
-    expect(screen.getByRole('button', { name: t('landing.quiz.next') })).toBeDefined();
+    expect(screen.getByRole('button', { name: t('quiz.next') })).toBeDefined();
     vi.useRealTimers();
   });
 
@@ -211,13 +209,13 @@ describe('the interactive part', () => {
     for (let question = 0; question < 3; question++) {
       fireEvent.click(screen.getByRole('button', { name: 'A' }));
       const next = screen.getByRole('button', {
-        name: t(question < 2 ? 'landing.quiz.next' : 'landing.quiz.finish'),
+        name: t(question < 2 ? 'quiz.next' : 'quiz.finish'),
       });
       expect(into).toHaveBeenLastCalledWith({ block: 'nearest' });
       expect(into.mock.contexts.at(-1)).toBe(next);
       fireEvent.click(next);
     }
-    const again = screen.getByRole('button', { name: t('landing.quiz.again') });
+    const again = screen.getByRole('button', { name: t('quiz.again') });
     const described = document.getElementById(again.getAttribute('aria-describedby')!);
     expect(described?.textContent).toMatch(/3/);
   });
@@ -251,11 +249,11 @@ describe('the interactive part', () => {
     expect(stage.highlight).toBeNull();
     fireEvent.click(document.body);
     stage.onPick('facies poplitea');
-    expect(screen.queryByText(t('landing.quiz.correct'))).toBeNull();
+    expect(screen.queryByText(t('quiz.correct'))).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'A' }));
-    expect(screen.getByRole('button', { name: t('landing.quiz.optionWrong', { option: 'A' }) })).toBeTruthy();
+    expect(screen.getByRole('button', { name: t('quiz.optionWrong', { option: 'A' }) })).toBeTruthy();
     expect(stage.highlight).toBe('trochanter minor');
-    expect(document.activeElement?.textContent).toBe(t('landing.quiz.next'));
+    expect(document.activeElement?.textContent).toBe(t('quiz.next'));
   });
 
   it('without a live model the choices become text and the quiz asks for names', () => {
@@ -264,10 +262,8 @@ describe('the interactive part', () => {
     act(() => stage.onUnavailable());
     expect(document.querySelectorAll('#chapter [role="button"], #model button, #model input')).toHaveLength(0);
     fireEvent.click(screen.getByRole('button', { name: 'caput femoris' }));
-    expect(screen.getByText(t('landing.quiz.notRight'))).toBeTruthy();
-    expect(
-      screen.getByRole('button', { name: t('landing.quiz.optionCorrect', { option: 'trochanter minor' }) }),
-    ).toBeTruthy();
+    expect(screen.getByText(t('quiz.notRight'))).toBeTruthy();
+    expect(screen.getByRole('button', { name: t('quiz.optionCorrect', { option: 'trochanter minor' }) })).toBeTruthy();
   });
 
   it('with reduced motion the opening shot does not sway', () => {

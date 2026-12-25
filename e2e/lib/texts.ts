@@ -1,6 +1,10 @@
 // The cs text catalogs the tests compare the screens with (@mish/i18n). Separate from release.ts, which reads the
 // assembled release: steps and specs that only need texts load without a release on disk (bddgen, CI step order).
 import shellCs from '../../packages/i18n/locales/cs/shell.json' with { type: 'json' };
+import landingCs from '../../packages/i18n/locales/cs/landing.json' with { type: 'json' };
+import infoCs from '../../packages/i18n/locales/cs/info.json' with { type: 'json' };
+import profileCs from '../../packages/i18n/locales/cs/profile.json' with { type: 'json' };
+import tourCs from '../../packages/i18n/locales/cs/tour.json' with { type: 'json' };
 import modelsCs from '../../packages/i18n/locales/cs/models.json' with { type: 'json' };
 import chaptersCs from '../../packages/i18n/locales/cs/chapters.json' with { type: 'json' };
 import quizzesCs from '../../packages/i18n/locales/cs/quizzes.json' with { type: 'json' };
@@ -19,6 +23,11 @@ import viewerCs from '../../packages/i18n/locales/cs/viewer.json' with { type: '
 
 export const texts = {
   shell: shellCs,
+  // The shell's pages whose texts load with them (#818).
+  landing: landingCs,
+  info: infoCs,
+  profile: profileCs,
+  tour: tourCs,
   // The overview after sign-in (V11-10, a lazy page of the shell with its own namespace).
   dashboard: dashboardCs,
   docs: docsCs,
