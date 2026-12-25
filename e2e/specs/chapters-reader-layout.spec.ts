@@ -217,7 +217,7 @@ test.describe('the size of the scene across widths', () => {
     await open(page);
     await button(page, 'reader.model.collapse').click();
     await page.setViewportSize({ width: 1280, height: 800 });
-    await expect(button(page, 'reader.model.enlarge')).toBeVisible();
+    await expect(button(page, 'reader.chapterText.hide')).toBeVisible();
     await expect(model(page).locator('canvas, [data-viewer-state]').first()).toBeVisible();
   });
 
@@ -655,4 +655,28 @@ test.describe('one column at 200 % zoom (683 × 450)', () => {
       }
     },
   );
+});
+
+// #864: on a computer the arrow of a model's detail hides the text, from any line of it, and gives it back there.
+test.describe('the arrow that hides the text', () => {
+  test.use({ viewport: { width: 1280, height: 800 } });
+  const button = (page: Page, key: string) => page.getByRole('button', { name: catalogText(`chapters:${key}`) });
+
+  test('hidden and shown by the keyboard at the same line', { tag: ['@chapters', '@stack'] }, async ({ page }) => {
+    await open(page);
+    await page.evaluate(() => window.scrollTo(0, 600));
+    const hide = button(page, 'reader.chapterText.hide');
+    await expect(hide).toBeInViewport();
+    await hide.focus();
+    const line = await page.evaluate(() => scrollY);
+    await page.keyboard.press('Enter');
+    const show = button(page, 'reader.chapterText.show');
+    await expect(show).toBeFocused();
+    await expect(show).toBeInViewport();
+    await expect(text(page)).toBeHidden();
+    expect((await box(model(page))).x).toBeLessThan(80);
+    await page.keyboard.press('Enter');
+    await expect(hide).toBeFocused();
+    await expect.poll(() => page.evaluate(() => scrollY)).toBe(line);
+  });
 });

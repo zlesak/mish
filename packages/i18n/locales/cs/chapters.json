@@ -123,6 +123,10 @@
       "next": "Další výskyt",
       "end": "Ukončit hledání"
     },
+    "chapterText": {
+      "hide": "Skrýt text kapitoly",
+      "show": "Zobrazit text kapitoly"
+    },
     "model": {
       "title": "Model: {name}",
       "untitled": "Model kapitoly",

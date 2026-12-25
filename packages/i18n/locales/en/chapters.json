@@ -123,6 +123,10 @@
       "next": "Next match",
       "end": "End the search"
     },
+    "chapterText": {
+      "hide": "Hide the chapter text",
+      "show": "Show the chapter text"
+    },
     "model": {
       "title": "Model: {name}",
       "untitled": "Model of the chapter",

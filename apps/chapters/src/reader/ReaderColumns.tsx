@@ -21,7 +21,7 @@ import { useCollapseMove, type CollapseMove } from './useCollapseMove';
 import styles from './Reader.module.css';
 
 export interface SceneSize {
-  /** "Zvětšit model": the text is hidden. */
+  /** The text is hidden: the arrow from 64rem, "Zvětšit model" on a tablet. */
   enlarged: boolean;
   /** Where the text was read before it was hidden. */
   place: () => number;
@@ -152,7 +152,7 @@ function holdText(text: HTMLElement): void {
 
 /**
  * A button that only one layout has takes the keyboard with it: it goes to the model's name, and on a phone, where the
- * name is not shown, to "Sbalit model". `held` is the button of the scene's bar that last had the keyboard.
+ * name is not shown, to "Sbalit model". `held` is the arrow or the button of the scene's bar that last had the keyboard.
  */
 function useKeptKeyboard(barRef: RefObject<HTMLDivElement | null>, held: RefObject<Element | null>): void {
   useEffect(() => {
@@ -167,7 +167,7 @@ function useKeptKeyboard(barRef: RefObject<HTMLDivElement | null>, held: RefObje
       const bar = barRef.current;
       // On a phone the name of a shown model is read, not seen: the keyboard does not stay on it either.
       const unseen = phone.matches && lost.tagName === 'H2' && !bar?.closest('[data-collapsed]');
-      if (lost.getClientRects().length && !unseen) return;
+      if (lost.isConnected && lost.getClientRects().length && !unseen) return;
       const to = phone.matches ? bar?.querySelector<HTMLElement>(`.${styles.collapse}`) : bar?.querySelector('h2');
       to?.focus({ preventScroll: true });
     };
@@ -364,6 +364,28 @@ export function ReaderColumns({
         clearOfBar(event.target);
       }}
     >
+      {/* #864: the arrow of a model's detail (models DetailColumns), here sticky: the text is hidden from any line. */}
+      {columns && !notice && wide ? (
+        // The wide layout's only: from it the keyboard goes where it goes from a button of the scene's bar.
+        <span
+          className={styles.toggle}
+          onFocus={(event) => {
+            heldRef.current = event.target;
+          }}
+          onBlur={(event) => {
+            if (event.target.getClientRects().length) heldRef.current = null;
+          }}
+        >
+          <Button
+            variant="secondary"
+            aria-label={size.enlarged ? t('reader.chapterText.show') : t('reader.chapterText.hide')}
+            aria-expanded={!size.enlarged}
+            onPress={size.toggleEnlarged}
+          >
+            <span aria-hidden="true">{size.enlarged ? '›' : '‹'}</span>
+          </Button>
+        </span>
+      ) : null}
       {text(columns ? null : sceneColumn)}
     </div>
   );
