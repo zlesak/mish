@@ -59,7 +59,7 @@ export const RequireRole = ({ role, children }: RequireRoleProps) => (
 export const events: ShellEventBus = { emit: () => undefined, on: () => () => undefined };
 
 export const loadI18n = (): Promise<I18n> =>
-  createI18n({ namespaces: ['quizzes', 'quiz-editor', 'quiz-player', 'quiz-results'] });
+  createI18n({ namespaces: ['shell', 'quizzes', 'quiz-editor', 'quiz-player', 'quiz-results'] });
 
 /** The router's `navigate`: a test leaves the page the way a link or Back of the shell would. */
 export let goTo: NavigateFunction;
