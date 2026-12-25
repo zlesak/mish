@@ -4,10 +4,12 @@
 // missing page (404, D7), and no management is offered.
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { onlineManager } from '@tanstack/react-query';
+import { getGetCourseQueryKey } from '@mish/api-client/courses';
 import { COURSE_PROGRESS_KEY } from '@mish/course-context';
 import type { I18n } from '@mish/i18n';
 import { fakeAuth, tokensFor } from './auth';
-import { loadI18n, remote, testQueryClient } from './render';
+import { goTo, loadI18n, remote, testQueryClient } from './render';
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
@@ -43,6 +45,8 @@ const reading = (chapterId: string, read: number, total: number) => ({
 });
 let courseStatus: number;
 let shown: typeof course;
+/** Another course, sharing a chapter with the first. */
+const second = { ...course, id: 'L', name: 'Mícha', chapters: [entry('c3', 'Koncový mozek'), entry('c5', 'Mícha')] };
 // What bart has started (newest first); c9 is a chapter of no course here.
 const partlyRead = () => [reading('c9', 1, 2), reading('c1', 4, 4), reading('c3', 1, 3)];
 let progress: ReturnType<typeof reading>[];
@@ -53,6 +57,7 @@ let progressPart: (ids: string[]) => number | Promise<number>;
 const fetchSpy = vi.fn(async (input: RequestInfo | URL) => {
   const url = new URL(String(input), 'https://app');
   if (url.pathname === '/api/courses') return json({ total: listed.length, page: 0, elements: listed });
+  if (url.pathname === '/api/courses/L') return json(second);
   if (url.pathname === '/api/courses/K') {
     if (courseStatus === 200) return json(shown);
     return courseStatus === 404
@@ -94,6 +99,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  onlineManager.setOnline(true);
   fetchSpy.mockClear();
 });
 
@@ -425,10 +431,98 @@ describe('the main link while the progress is not known (#802)', () => {
         .getAllByRole('listitem')
         .filter((r) => r.hasAttribute('data-state')),
     ).toEqual([]);
-    expect(link.textContent).toBe(t('page.open', { name: 'Mozeček' }));
+    // The link stays as it was until the new answer: no detour through the first chapter.
+    expect(link.textContent).toBe(t('page.continue', { name: 'Koncový mozek' }));
+    expect(link.getAttribute('href')).toBe('/chapters/c3?course=K');
     expect(document.activeElement).toBe(link);
     answer();
     expect(await within(list).findAllByText(i18n.t('common:reading.read'))).toHaveLength(2);
     expect(link.textContent).toBe(t('page.continue', { name: 'Koncový mozek' }));
+  });
+
+  it.each([
+    ['its chapter is not in the course any more', ['c1', 'c4'], 200],
+    ['the new answer is a failure', ['c1', 'c3'], 500],
+  ])('the link kept through a change of the course gives way when %s', async (_, ids, status) => {
+    const client = testQueryClient();
+    render(remote(i18n, '/courses/K', client));
+    const link = await screen.findByRole('link', { name: t('page.continue', { name: 'Koncový mozek' }) });
+    const answer = held();
+    shown = { ...course, chapters: course.chapters.filter((c) => ids.includes(c.chapterId)) };
+    await act(async () => {
+      void client.invalidateQueries();
+    });
+    if (status === 500) {
+      await waitFor(() => expect(requests('/api/chapters/reading-progress')).toHaveLength(2));
+      expect(link.textContent).toBe(t('page.continue', { name: 'Koncový mozek' }));
+      answer(status);
+    }
+    await waitFor(() => expect(link.textContent).toBe(t('page.open', { name: 'Mozeček' })));
+    expect(link.getAttribute('href')).toBe('/chapters/c1?course=K');
+  });
+
+  it('after a failure, a further change of the course does not bring back the link from before it', async () => {
+    const client = testQueryClient();
+    render(remote(i18n, '/courses/K', client));
+    const link = await screen.findByRole('link', { name: t('page.continue', { name: 'Koncový mozek' }) });
+    progressStatus = 500;
+    shown = { ...course, chapters: course.chapters.slice(0, 2) };
+    await act(async () => {
+      void client.invalidateQueries();
+    });
+    await waitFor(() => expect(link.textContent).toBe(t('page.open', { name: 'Mozeček' })));
+    held();
+    // A set of chapters never asked about before.
+    shown = { ...course, chapters: [...course.chapters, entry('c5', 'Mícha')] };
+    await act(async () => {
+      void client.invalidateQueries({ queryKey: getGetCourseQueryKey('K') });
+    });
+    await waitFor(() => expect(screen.getAllByRole('listitem')).toHaveLength(4));
+    expect(link.textContent).toBe(t('page.open', { name: 'Mozeček' }));
+  });
+
+  it('offline with a cached course: the neutral link, which stays while the progress is read again online', async () => {
+    const client = testQueryClient();
+    client.setQueryData(getGetCourseQueryKey('K'), course);
+    onlineManager.setOnline(false);
+    render(remote(i18n, '/courses/K', client));
+    const link = await screen.findByRole('link', { name: t('page.open', { name: 'Mozeček' }) });
+    expect(link.getAttribute('href')).toBe('/chapters/c1?course=K');
+    expect(requests('/api/chapters/reading-progress')).toHaveLength(0);
+    link.focus();
+    const answer = held();
+    await act(async () => onlineManager.setOnline(true));
+    await waitFor(() => expect(requests('/api/chapters/reading-progress')).toHaveLength(1));
+    expect(document.activeElement).toBe(link);
+    answer();
+    await waitFor(() => expect(link.textContent).toBe(t('page.continue', { name: 'Koncový mozek' })));
+    expect(document.activeElement).toBe(link);
+  });
+
+  it('another course opened in place waits for its own first answer: no link, none of the previous one', async () => {
+    const client = testQueryClient();
+    client.setQueryData(getGetCourseQueryKey('L'), second);
+    render(remote(i18n, '/courses/K', client));
+    await screen.findByRole('link', { name: t('page.continue', { name: 'Koncový mozek' }) });
+    const answer = held();
+    await act(() => goTo('/courses/L'));
+    expect(screen.getByRole('heading', { level: 1, name: 'Mícha' })).toBeTruthy();
+    expect(mainLink()).toBeNull();
+    answer();
+    expect(await screen.findByRole('link', { name: t('page.continue', { name: 'Koncový mozek' }) })).toBeTruthy();
+  });
+
+  it('the room for the longest text is kept only where the page had to wait for the answer', async () => {
+    const client = testQueryClient();
+    const places = () => document.querySelectorAll('p > a ~ [data-place]');
+    const first = render(remote(i18n, '/courses/K', client));
+    await screen.findByRole('link', { name: claim });
+    // Waited: the room stays, nothing under the link moves when the answer comes.
+    expect(places()).toHaveLength(2);
+    first.unmount();
+    // Back from the reader: the answer is there at once, the link takes only its own room.
+    render(remote(i18n, '/courses/K', client));
+    await screen.findByRole('link', { name: claim });
+    expect(places()).toHaveLength(0);
   });
 });
