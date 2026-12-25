@@ -69,8 +69,8 @@ function useReservedHeight(element: HTMLDivElement | null): void {
     const root = document.documentElement;
     const viewport = window.visualViewport;
     let height = element.offsetHeight;
-    // The row is judged at rest, and again only for another window, width, text size or other buttons: a save, or what
-    // the form says of itself, never lets the bar go or back while one is at work (#815).
+    // The row is judged at rest, and again only for another window, width, text size, other buttons or messages: a save,
+    // or what the form says of itself, never lets the bar go or back while one is at work (#815).
     let judged = '';
     let high = false;
     const update = () => {
@@ -79,8 +79,9 @@ function useReservedHeight(element: HTMLDivElement | null): void {
       // A spinner and its words: judged once the save has ended, together with what it left behind (a hint, a notice).
       if (row.querySelector('[data-pending]')) judged = '';
       else {
-        // The last part of the row is the buttons: their words tell which they are.
-        const key = `${window.innerWidth},${window.innerHeight},${element.offsetWidth},${getComputedStyle(root).fontSize},${row.lastElementChild!.textContent}`;
+        // The last part of the row is the buttons: their words tell which they are. A message that comes or goes counts
+        // too: the editor's own check refuses a press without a save.
+        const key = `${element.firstElementChild!.childNodes.length},${window.innerWidth},${window.innerHeight},${element.offsetWidth},${getComputedStyle(root).fontSize},${row.lastElementChild!.textContent}`;
         if (key !== judged) high = row.offsetHeight > window.innerHeight * ROW_SHARE;
         judged = key;
       }
@@ -147,12 +148,15 @@ function useUncoveredFocus(element: HTMLDivElement | null): void {
     let frame = 0;
     let later = 0;
     let height = element.offsetHeight;
-    // Whether the bar was in the window before it grew.
+    // Whether the bar was in the window before it grew, and whether it was let go by then.
     let inSight = true;
+    let gone = element.hasAttribute('data-unstuck');
     const onPointer = () => ((byPointer = true), (byHand = false));
     const onKey = (event: KeyboardEvent) => ((byPointer = false), (byHand = scrollsByKey(event)));
     const onHand = () => (byHand = true);
     const uncover = (target: HTMLElement) => {
+      // Something else has the focus by now (the notice of a refusal): the page is left to it.
+      if (target !== document.activeElement) return;
       if (element.contains(target)) {
         if (byHand || !inSight || getComputedStyle(element).position === 'sticky') return;
         element.firstElementChild!.scrollIntoView({ block: 'nearest' });
@@ -184,9 +188,12 @@ function useUncoveredFocus(element: HTMLDivElement | null): void {
         : new ResizeObserver(() => {
             const before = height;
             height = element.offsetHeight;
-            if (height <= before) return;
+            // Let go just now: it stuck in the window until then, wherever it stands in the page from here on.
+            const released = !gone && element.hasAttribute('data-unstuck');
+            gone = element.hasAttribute('data-unstuck');
+            if (height <= before && !released) return;
             const { top } = element.getBoundingClientRect();
-            inSight = top < window.innerHeight && top + before > 0;
+            inSight = released || (top < window.innerHeight && top + before > 0);
             soon(document.activeElement as HTMLElement);
           });
     observer?.observe(element);

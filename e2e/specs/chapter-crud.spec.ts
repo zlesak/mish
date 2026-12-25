@@ -369,3 +369,28 @@ test(
       .toBe(true);
   },
 );
+
+// #815: a phone on its side, where the bar stands in the page. The bar grew as the refusal came and scrolled back to the
+// pressed button, away from the notice that had just taken the focus.
+test(
+  'a refusal by the server on a phone on its side stays in sight (#815)',
+  { tag: ['@chapters', '@stack', '@cross-browser'] },
+  async ({ page }) => {
+    await page.setViewportSize({ width: 844, height: 390 });
+    await openEditor(page, `/chapters/${own.id}/edit`);
+    await page.getByRole('textbox', { name: new RegExp(`^${t.basics.name}`) }).fill(`${own.name} odmítnuto`);
+    const answer = await heldRefusal(page, own.id);
+    await page.locator('[data-mish-save-bar] [data-opens="draft"]').click();
+    // The route answers it: the chapter is not written.
+    answer();
+    const notice = page.getByText(t.blocked.title);
+    await expect
+      .poll(() => notice.evaluate((node) => node.closest('[tabindex]') === document.activeElement))
+      .toBe(true);
+    // The bar scrolls two frames after it has grown: the notice is looked at once that is over.
+    await page.evaluate(async () => {
+      for (let i = 0; i < 10; i += 1) await new Promise((resolve) => requestAnimationFrame(resolve));
+    });
+    await expect(notice).toBeInViewport();
+  },
+);

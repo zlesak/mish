@@ -294,9 +294,9 @@ describe('whether the bar sticks (#815)', () => {
       },
     );
     const height = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(row);
-    const bars = (label: string, pending = false) => (
+    const bars = (label: string, pending = false, notices?: string) => (
       <I18nextProvider i18n={i18n}>
-        <SaveBar label="Akce">
+        <SaveBar label="Akce" notices={notices}>
           <button type="button" data-pending={pending || undefined}>
             {label}
           </button>
@@ -311,6 +311,7 @@ describe('whether the bar sticks (#815)', () => {
       /** The row changes its height without a report of the bar's size. */
       quietly: (next: number) => void height.mockReturnValue(next),
       buttons: (label: string, pending?: boolean) => rerender(bars(label, pending)),
+      message: (text?: string) => rerender(bars('Uložit', false, text)),
     };
   }
   const unstuck = () => bar().hasAttribute('data-unstuck');
@@ -387,6 +388,17 @@ describe('whether the bar sticks (#815)', () => {
     await waitFor(() => expect(unstuck()).toBe(true));
   });
 
+  // The editor's own check refuses a press: no save runs, and its message is what tells.
+  it('a row left taller by a message that came with no save is judged', () => {
+    const { row, message } = stand(280);
+    message('Kvíz nejde uložit');
+    row(330);
+    expect(unstuck()).toBe(true);
+    message();
+    row(280);
+    expect(unstuck()).toBe(false);
+  });
+
   it('what changed during a save is judged once it has ended', () => {
     const { row, buttons } = stand(280);
     buttons('Uložit', true);
@@ -441,6 +453,20 @@ describe('a bar let go, standing in the page (#815)', () => {
     expect(seen).toEqual([]);
   });
 
+  // A refusal by the server: the editor's notice takes the focus between the report and the frame that would scroll.
+  it('leaves the page to what has taken the focus in the meantime', async () => {
+    const { grow, seen } = await stand();
+    // The press was by a pointer, so the notice's own focus asks for no scrolling.
+    document.dispatchEvent(new Event('pointerdown'));
+    const notice = document.body.appendChild(document.createElement('div'));
+    notice.tabIndex = -1;
+    const grown = grow();
+    notice.focus();
+    await grown;
+    expect(seen).toEqual([]);
+    notice.remove();
+  });
+
   const key = (name: string, at: Element = document.body) =>
     at.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true }));
   const button = () => screen.getByRole('button', { name: 'Uložit' });
@@ -475,6 +501,30 @@ describe('a bar let go, standing in the page (#815)', () => {
     document.dispatchEvent(new Event('pointerdown'));
     await grow();
     expect(seen).toHaveLength(2);
+  });
+
+  // A save or a refusal has ended and the row is judged: what had the focus would be left far down the page.
+  async function letGo() {
+    const stood = await stand();
+    bar().getBoundingClientRect = () => ({ top: 800, bottom: 860 }) as DOMRect;
+    vi.stubGlobal('innerHeight', 400);
+    return stood;
+  }
+
+  it('takes the reader along when it is let go with the focus inside', async () => {
+    const { grow, seen } = await letGo();
+    await grow();
+    expect(bar().hasAttribute('data-unstuck')).toBe(true);
+    expect(seen).toEqual(['Ukládání trvá déle', 'Uložit']);
+    vi.stubGlobal('innerHeight', 768);
+  });
+
+  it('but not a reader who has scrolled away', async () => {
+    const { grow, seen } = await letGo();
+    document.dispatchEvent(new Event('wheel'));
+    await grow();
+    expect(seen).toEqual([]);
+    vi.stubGlobal('innerHeight', 768);
   });
 
   // The scrollbar dragged: no event tells of it.
@@ -577,5 +627,60 @@ describe('revealNotice', () => {
     expect(elsewhere.scrollIntoView).not.toHaveBeenCalled();
     field.remove();
     elsewhere.remove();
+  });
+});
+
+describe('a bar that is gone leaves nothing behind (#815)', () => {
+  /** The frames asked for and not yet run, by their number. */
+  function frames() {
+    const waiting = new Map<number, FrameRequestCallback>();
+    let next = 0;
+    vi.stubGlobal('requestAnimationFrame', (run: FrameRequestCallback) => (waiting.set(++next, run), next));
+    vi.stubGlobal('cancelAnimationFrame', (id: number) => void waiting.delete(id));
+    return waiting;
+  }
+  const field = () => document.body.appendChild(document.createElement('input'));
+
+  it('no frame that would still scroll', () => {
+    const waiting = frames();
+    const { unmount } = view();
+    const input = field();
+    input.focus();
+    expect(waiting.size).toBe(1);
+    unmount();
+    expect(waiting.size).toBe(0);
+    input.remove();
+  });
+
+  it('nor the second of the two frames', () => {
+    const waiting = frames();
+    const { unmount } = view();
+    const input = field();
+    input.focus();
+    const [id, first] = [...waiting][0]!;
+    waiting.delete(id);
+    first(0);
+    expect(waiting.size).toBe(1);
+    unmount();
+    expect(waiting.size).toBe(0);
+    input.remove();
+  });
+
+  it('nothing that listens for the focus', () => {
+    const waiting = frames();
+    view().unmount();
+    const input = field();
+    input.focus();
+    expect(waiting.size).toBe(0);
+    input.remove();
+  });
+
+  it('nothing that listens for the window', () => {
+    layout(60);
+    const set = vi.spyOn(document.documentElement.style, 'setProperty');
+    view().unmount();
+    set.mockClear();
+    window.dispatchEvent(new Event('resize'));
+    expect(set).not.toHaveBeenCalled();
   });
 });
