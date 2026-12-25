@@ -4,6 +4,7 @@
  */
 import * as THREE from 'three';
 import { DEFAULT_VIEW_DIRECTION } from './CameraActions';
+import { unlessAborted } from './download';
 import type { Model } from './Model';
 import { SceneSetup } from './SceneSetup';
 import type { PictureError, PictureOptions, PictureResult, PictureView } from './types';
@@ -37,17 +38,6 @@ const changed = (before: PictureState, now: PictureState) =>
   now.wanted?.version !== before.wanted?.version ||
   now.wanted?.mainTextureUrl !== before.wanted?.mainTextureUrl;
 
-/** `promise`, unless `signal` aborts first; then `'aborted'`. */
-function unlessAborted<T>(promise: Promise<T>, signal: AbortSignal | undefined): Promise<T | 'aborted'> {
-  if (!signal) return promise;
-  if (signal.aborted) return Promise.resolve('aborted');
-  return new Promise((resolve, reject) => {
-    const abort = () => resolve('aborted');
-    signal.addEventListener('abort', abort, { once: true });
-    void promise.then(resolve, reject).finally(() => signal.removeEventListener('abort', abort));
-  });
-}
-
 /**
  * A picture of the model on screen; `before` is the state when it was asked for. Waits for what is loading. Never
  * rejects: a failure is in the result.
@@ -74,7 +64,7 @@ export async function takeModelPicture(
     const asked = view === 'shown' ? before.drawn?.pose : view;
     if (view === 'shown' && (!asked || before.drawn?.model !== model)) return failed('stale');
 
-    const files = { model: model.model, mainTexture: model.mainTexture };
+    const files = { model: model.model, mainTexture: model.mainTexture, version: wanted?.version ?? null };
     const object = model.modelLoader;
     const drawn = draw(renderer, model, asked ?? null);
     if (renderer.getContext().isContextLost()) return failed('context-lost');
@@ -114,9 +104,10 @@ function eachVertex(meshes: readonly THREE.Mesh[], visit: (vertex: THREE.Vector3
 
 /**
  * The camera of the default view's direction, as near as the whole model (every vertex, {@link PICTURE_MARGIN} free on
- * each side) fits and in the middle of what it covers.
+ * each side) fits and in the middle of what it covers. Counted from `centre`, the model's own middle: it may be
+ * anywhere, and the camera looks at its depth.
  */
-function frame(camera: THREE.PerspectiveCamera, meshes: readonly THREE.Mesh[]) {
+function frame(camera: THREE.PerspectiveCamera, meshes: readonly THREE.Mesh[], centre: THREE.Vector3) {
   const back = new THREE.Vector3(...DEFAULT_VIEW_DIRECTION);
   const right = camera.up.clone().cross(back).normalize();
   const up = back.clone().cross(right);
@@ -124,6 +115,7 @@ function frame(camera: THREE.PerspectiveCamera, meshes: readonly THREE.Mesh[]) {
   const tanX = Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2) * camera.aspect * (1 - 2 * PICTURE_MARGIN);
   let [maxX, minX, maxY, minY] = [-Infinity, Infinity, -Infinity, Infinity];
   eachVertex(meshes, (vertex) => {
+    vertex.sub(centre);
     const [x, y, z] = [vertex.dot(right), vertex.dot(up), vertex.dot(back)];
     maxX = Math.max(maxX, x + tanX * z);
     minX = Math.min(minX, x - tanX * z);
@@ -131,7 +123,10 @@ function frame(camera: THREE.PerspectiveCamera, meshes: readonly THREE.Mesh[]) {
     minY = Math.min(minY, y - tanY * z);
   });
   const distance = Math.max((maxX - minX) / (2 * tanX), (maxY - minY) / (2 * tanY));
-  const target = right.multiplyScalar((maxX + minX) / 2).add(up.multiplyScalar((maxY + minY) / 2));
+  const target = right
+    .multiplyScalar((maxX + minX) / 2)
+    .add(up.multiplyScalar((maxY + minY) / 2))
+    .add(centre);
   return { target, position: target.clone().add(back.multiplyScalar(distance)) };
 }
 
@@ -161,7 +156,7 @@ function draw(
 
   const camera = new THREE.PerspectiveCamera(45, PICTURE_WIDTH / PICTURE_HEIGHT);
   let pose: { position: THREE.Vector3; target: THREE.Vector3 };
-  if (!asked) pose = frame(camera, meshes);
+  if (!asked) pose = frame(camera, meshes, centre);
   else if (Array.isArray(asked.position))
     pose = { position: vector(asked.position).add(centre), target: vector(asked.target).add(centre) };
   else pose = { position: vector(asked.position), target: vector(asked.target) };
@@ -175,10 +170,11 @@ function draw(
   const scene = new THREE.Scene();
   scene.add(SceneSetup.createAmbientLight());
   const materials: THREE.Material[] = [];
+  const surfaceOf = model.surfacePainter();
   const copies = meshes.map((mesh) => {
     // Shares the geometry; the model on screen keeps its materials.
     const copy = mesh.clone(false);
-    copy.material = model.surfaceMaterial(mesh);
+    copy.material = surfaceOf(mesh);
     materials.push(...[copy.material].flat());
     copy.matrixAutoUpdate = false;
     copy.matrix.copy(mesh.matrixWorld);

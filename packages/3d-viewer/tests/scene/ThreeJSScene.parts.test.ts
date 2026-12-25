@@ -205,7 +205,7 @@ describe('#455 the scene in each mode', () => {
     await t.over();
     let mesh!: THREE.Mesh;
     t.model.modelLoader!.traverse((child) => ((child as THREE.Mesh).isMesh ? (mesh = child as THREE.Mesh) : undefined));
-    const surface = t.model.surfaceMaterial(mesh) as THREE.MeshStandardMaterial;
+    const surface = t.model.surfacePainter()(mesh) as THREE.MeshStandardMaterial;
     expect(surface.map).toBe(t.main);
     expect(surface.onBeforeCompile).toBe(THREE.Material.prototype.onBeforeCompile);
     expect(t.blending()).toBe(true);

@@ -1,6 +1,6 @@
 import type { AreaAnchor } from './areaAnchors';
 import type { CalloutFrame } from './CalloutTracker';
-import { isAbortError, linkSignals } from './download';
+import { isAbortError, linkSignals, unlessAborted } from './download';
 import { ThreeJSScene, type ViewPose } from './ThreeJSScene';
 import type {
   HighlightBase,
@@ -518,8 +518,9 @@ export class ViewerController {
   takePicture(options?: PictureOptions): Promise<PictureResult> {
     const state = () => this.pictureState();
     const asked = state();
-    return import('../onDemand').then(
-      (code) => code.takeModelPicture(state, asked, options),
+    // A code that did not arrive is asked for again by the next call.
+    return unlessAborted(import('../onDemand'), options?.signal).then(
+      (code) => (code === 'aborted' ? { error: code } : code.takeModelPicture(state, asked, options)),
       () => ({ error: 'failed' as const }),
     );
   }

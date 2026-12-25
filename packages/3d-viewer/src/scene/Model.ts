@@ -148,26 +148,31 @@ export class Model {
   }
 
   /**
-   * A new material (the caller disposes it) as `mesh` looks with the main texture, or with the file's own without one,
-   * whatever is on screen now: for the model's picture (#674).
+   * What a mesh looks like with the main texture, or with the file's own material without one, whatever is on screen
+   * now: for the model's picture (#674). Prepared once for all meshes; each call gives new materials, the caller's to
+   * dispose.
    */
-  surfaceMaterial(mesh: THREE.Mesh): THREE.Material | THREE.Material[] {
+  surfacePainter(): (mesh: THREE.Mesh) => THREE.Material | THREE.Material[] {
     this.captureBaseMaterialsIfMissing();
-    const base = cloneMaterial(this.baseMaterialsByMeshId.get(mesh.uuid) ?? mesh.material);
     const texture = this.loadedMainTexture;
-    if (!texture) return base;
     let onScreen = false;
     this.modelLoader?.traverse((child) => {
       if (isMesh(child)) onScreen ||= [child.material].flat().some((m) => (m as MappedMaterial).map === texture);
     });
     // One on screen is aligned already, and aligning uploads it again.
-    if (!onScreen) this.alignTextureToModelMaterial(texture);
+    if (texture && !onScreen) this.alignTextureToModelMaterial(texture);
     const paint = (material: THREE.Material) => {
-      const painted = this.applyTextureToMaterial(material, texture);
+      // The file's own map stays the base material's: taken off the copy, nothing has to ask whose it is.
+      (material as MappedMaterial).map &&= null;
+      const painted = this.applyTextureToMaterial(material, texture!);
       if (painted !== material) material.dispose();
       return painted;
     };
-    return Array.isArray(base) ? base.map(paint) : paint(base);
+    return (mesh) => {
+      const base = cloneMaterial(this.baseMaterialsByMeshId.get(mesh.uuid) ?? mesh.material);
+      if (!texture) return base;
+      return Array.isArray(base) ? base.map(paint) : paint(base);
+    };
   }
 
   /** Forgets every file material and frees its textures (those another texture hides are on no mesh). */

@@ -196,7 +196,7 @@ export type PictureResult =
       picture: Blob;
       /** `null` = automatic. */
       view: PictureView | null;
-      /** The URLs of the files it was drawn from. */
-      files: { model: string; mainTexture: string | null };
+      /** The URLs of the files it was drawn from, and the `version` the host gave that model. */
+      files: { model: string; mainTexture: string | null; version: string | number | null };
     }
   | { error: PictureError };

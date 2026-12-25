@@ -73,6 +73,10 @@ const meta = { title: 'Viewer/ModelPicture', component: WithPicture } satisfies 
 export default meta;
 type Story = StoryObj<typeof meta>;
 
+/** Points of the automatic picture inside one square each, and their colours. */
+const BROWN = [390, 165, [136, 81, 54]] as const;
+const BLUE = [390, 230, [55, 99, 136]] as const;
+
 /** The automatic picture: 780 × 540, transparent around the model, cropped to it. */
 export const Automatic: Story = {
   tags: ['webgl-render'],
@@ -90,9 +94,17 @@ export const Automatic: Story = {
     canvas.height = 540;
     const context = canvas.getContext('2d')!;
     context.drawImage(image, 0, 0);
-    const alpha = (x: number, y: number) => context.getImageData(x, y, 1, 1).data[3];
+    const alpha = (x: number, y: number) => context.getImageData(x, y, 1, 1).data[3]!;
     await expect([alpha(0, 0), alpha(779, 539), alpha(390, 270)]).toEqual([0, 0, 255]);
     // The sphere fills the height but for the margin of 5 % on each side.
     await expect([alpha(390, 20), alpha(390, 34), alpha(390, 505), alpha(390, 520)]).toEqual([0, 255, 255, 0]);
+    // The colours of the texture as the scene lights it: one brown and one blue square of the sphere.
+    for (const [x, y, colour] of [BROWN, BLUE]) {
+      const pixel = context.getImageData(x, y, 1, 1).data;
+      for (let i = 0; i < 3; i++) await expect(Math.abs(pixel[i]! - colour[i]!)).toBeLessThan(12);
+    }
+    // Smoothed edges: along a line across the outline some pixels are partly covered.
+    const lines = [100, 130, 160, 190].flatMap((y) => Array.from({ length: 200 }, (_, i) => alpha(140 + i, y)));
+    await expect(lines.filter((a) => a > 0 && a < 255).length).toBeGreaterThan(1);
   },
 };

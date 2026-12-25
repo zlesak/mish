@@ -187,7 +187,9 @@ export interface ModelViewerHandle {
   showWholeModel?(): void;
   /**
    * A picture of the model on screen for the lists (#674): the automatic one, the view now or a saved view, without
-   * any change on screen. Waits for what is loading, so give it a `signal` with a time limit. Optional like
+   * any change on screen. Waits for what is loading, so give it a `signal` with a time limit. With `'shown'` a viewer
+   * wider than 13:9 loses its sides in the picture (the height of the view is kept). The result says which files and
+   * which `version` it shows: a file replaced at the same address is known by the version only. Optional like
    * `focusSelectedArea`.
    */
   takePicture?(options?: PictureOptions): Promise<PictureResult>;

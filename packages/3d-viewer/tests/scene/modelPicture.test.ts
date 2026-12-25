@@ -111,7 +111,9 @@ function onScreen(mesh: THREE.Mesh, camera: THREE.PerspectiveCamera) {
 describe('takeModelPicture: the automatic picture (#674)', () => {
   it('looks from the default view, in the middle of what the model covers, with the margin on the long side', async () => {
     const t = setup();
-    expect(picture(await t.take())).toMatchObject({ view: null, files: { model: '/m.glb', mainTexture: null } });
+    t.now.state.wanted = { url: '/m.glb', version: 3 };
+    const files = { model: '/m.glb', mainTexture: null, version: 3 };
+    expect(picture(await t.take())).toMatchObject({ view: null, files });
 
     const { camera, meshes } = t.drawn[0]!;
     expect(camera.aspect).toBeCloseTo(PICTURE_WIDTH / PICTURE_HEIGHT);
@@ -187,6 +189,97 @@ describe('takeModelPicture: the automatic picture (#674)', () => {
   });
 });
 
+describe('takeModelPicture: what the automatic picture covers (#674)', () => {
+  const taken = async (arrange: (t: ReturnType<typeof setup>) => void, offset = new THREE.Vector3()) => {
+    const t = setup(offset);
+    arrange(t);
+    picture(await t.take());
+    return t.drawn[0]!;
+  };
+  /** Where the camera is, seen from `middle`, and what it takes in of the depth. */
+  const placed = ({ camera }: { camera: THREE.PerspectiveCamera }, middle: THREE.Vector3) => [
+    ...camera.position.clone().sub(middle).toArray(),
+    ...camera.quaternion.toArray(),
+    camera.near,
+    camera.far,
+  ];
+
+  it.each([
+    [0, 0, -5],
+    [0, 0, -500],
+    [500, 0, 0],
+    [100, 100, -300],
+    [1e5, -1e5, -1e5],
+  ])('is the same for the model moved to %d, %d, %d', async (...at) => {
+    const offset = new THREE.Vector3(...at);
+    const home = placed(await taken(() => undefined), new THREE.Vector3());
+    const moved = await taken(() => undefined, offset);
+    placed(moved, offset).forEach((value, i) => expect(value).toBeCloseTo(home[i]!, 6));
+    const box = onScreen(moved.meshes[0]!, moved.camera);
+    expect(box.max.y).toBeCloseTo(1 - 2 * PICTURE_MARGIN);
+    expect(box.min.y).toBeCloseTo(2 * PICTURE_MARGIN - 1);
+  });
+
+  /** The camera of a model whose only mesh is a box `height` high at the origin. */
+  const boxCamera = (height: number) =>
+    taken((t) => {
+      t.mesh.geometry.dispose();
+      t.mesh.geometry = new THREE.BoxGeometry(1, height, 0.5);
+    });
+  const sameAs = (a: THREE.PerspectiveCamera, b: THREE.PerspectiveCamera) =>
+    a.position.toArray().forEach((value, i) => expect(value).toBeCloseTo(b.position.getComponent(i), 6));
+
+  it('counts every instance of an instanced mesh, and frees the copy', async () => {
+    const free = vi.spyOn(THREE.InstancedMesh.prototype, 'dispose');
+    let original!: THREE.InstancedMesh;
+    const instanced = await taken((t) => {
+      // Two halves of the 6 high box, as instances.
+      original = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 3, 0.5), t.mesh.material, 2);
+      original.setMatrixAt(0, new THREE.Matrix4().makeTranslation(0, -1.5, 0));
+      original.setMatrixAt(1, new THREE.Matrix4().makeTranslation(0, 1.5, 0));
+      t.object.remove(t.mesh);
+      t.object.add(original);
+    });
+    sameAs(instanced.camera, (await boxCamera(6)).camera);
+    expect(free.mock.contexts).toContain(instanced.meshes[0]);
+    expect(free.mock.contexts).not.toContain(original);
+  });
+
+  it('counts the vertices where the morph targets of the mesh put them', async () => {
+    const morphed = await taken((t) => {
+      const geometry = new THREE.BoxGeometry(1, 3, 0.5);
+      geometry.morphAttributes['position'] = [new THREE.BoxGeometry(1, 6, 0.5).attributes['position']!];
+      t.mesh.geometry = geometry;
+      t.mesh.updateMorphTargets();
+      t.mesh.morphTargetInfluences![0] = 1;
+    });
+    sameAs(morphed.camera, (await boxCamera(6)).camera);
+  });
+
+  it('leaves out what is hidden', async () => {
+    const hidden = await taken((t) => {
+      const group = new THREE.Group().add(new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1).translate(0, 50, 0)));
+      group.visible = false;
+      t.object.add(group);
+    });
+    expect(hidden.meshes).toHaveLength(1);
+    sameAs(hidden.camera, (await boxCamera(6)).camera);
+  });
+
+  it('goes through the model for the materials once, however many meshes it has', async () => {
+    const walks = async (count: number) => {
+      const t = setup();
+      for (let i = 1; i < count; i++) t.object.add(t.mesh.clone());
+      t.model.setMainTexture('/main.png', new THREE.Texture());
+      const walk = vi.spyOn(t.object, 'traverse');
+      picture(await t.take());
+      expect(t.drawn[0]!.meshes).toHaveLength(count);
+      return walk.mock.calls.length;
+    };
+    expect(await walks(5)).toBe(await walks(1));
+  });
+});
+
 describe('takeModelPicture: a view of its own (#674)', () => {
   it('takes the camera of the screen and gives a view that draws the same picture again', async () => {
     const t = setup();
@@ -194,6 +287,13 @@ describe('takeModelPicture: a view of its own (#674)', () => {
     expect(own.view).toEqual({ position: [0, 0, 10], target: [0, 0, 0] });
     await t.take({ view: own.view });
     expect(t.drawn[1]!.camera.position).toEqual(new THREE.Vector3(3, -2, 11));
+  });
+
+  it('the view on screen asked for while another model was there is stale', async () => {
+    const t = setup();
+    const before = { ...t.now.state, drawn: { ...t.now.state.drawn!, model: shownModel().model } };
+    await expect(takeModelPicture(() => t.now.state, before, { view: 'shown' })).resolves.toEqual({ error: 'stale' });
+    expect(t.drawn).toHaveLength(0);
   });
 
   it('counts the view from the middle of the model, so a file centred elsewhere looks the same', async () => {
