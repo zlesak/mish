@@ -83,6 +83,11 @@
   margin-inline-start: auto;
 }
 
+/* A badge stays on one line until it is wider than the row (a count of findings at 320 px and 200 % text). */
+.badges > span {
+  white-space: normal;
+}
+
 .description {
   margin: 0;
   overflow-wrap: anywhere;

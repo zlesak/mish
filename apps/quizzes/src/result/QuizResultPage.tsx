@@ -1,7 +1,8 @@
 // One finished attempt `results/:resultId` (#70, R45–R47, screen "Kvízy" 4): the score first, then question after
 // question with the outcome (Správně / Špatně / Nezodpovězeno) and the student's answer. Correct answers appear only
 // when the API sends `correctAnswer` (R47: the server decides, the field is simply missing otherwise); without them the
-// page says the teacher has not published them. The result stays readable after the quiz is deleted (ASM-043).
+// page says the teacher has not published them. The result stays readable after the quiz is deleted (ASM-043). The API
+// names the student only on somebody else's result (ASM-070); the name stays out of the page's title.
 import { useEffect, useRef, useState, type ComponentType } from 'react';
 import { Link, useParams } from 'react-router';
 import { useFormat, useTranslation } from '@mish/i18n';
@@ -10,12 +11,47 @@ import { Notification } from '@mish/ui/notification';
 import { Skeleton } from '@mish/ui/skeleton';
 import type { RemotePageProps } from '@mish/mf-config/contract';
 import { isApiError, useDropGone } from '@mish/api-client';
-import { useGetQuizResult } from '@mish/api-client/assessment';
+import { useGetQuizAttemptState, useGetQuizResult } from '@mish/api-client/assessment';
+import { useGetQuizSummary } from '@mish/api-client/quizzes';
 import { useProblemText } from '../player/problem';
 import { gradeOf } from '../common/grade';
+import { useViewer } from '../common/viewer';
 import { pressOnce, START_STATE } from '../routes';
 import { ResultItem } from './ResultItem';
 import styles from '../player/Player.module.css';
+
+const isGone = (error: unknown) => isApiError(error) && [403, 404].includes(error.status);
+
+/**
+ * What the API answered for `id` during this visit of the page. Data kept from an earlier visit never counts; a later
+ * read that fails in passing keeps the last answer (the link must not go from under the keyboard); 403 and 404 drop it.
+ */
+function useVisitAnswer<Q extends { data: unknown; error: unknown; isError: boolean; isFetchedAfterMount: boolean }>(
+  id: string,
+  query: Q,
+): Q['data'] | undefined {
+  const [kept, setKept] = useState<{ id: string; data: Q['data'] }>();
+  let next = kept?.id === id ? kept : undefined;
+  if (query.isError && isGone(query.error)) next = undefined;
+  else if (query.isFetchedAfterMount && !query.isError && query.data !== undefined && query.data !== next?.data)
+    next = { id, data: query.data };
+  if (next !== kept) setKept(next);
+  return next?.data;
+}
+
+/**
+ * "Zkusit znovu" (ASM-069): only a student at their own result, and only while the API says that a new attempt can be
+ * started: the quiz is there for them and published, none is running and one is left (ASM-049). Both are asked again
+ * whenever the result is opened; until both have answered, nothing is offered.
+ */
+function useCanRetry(quizId: string, ownByStudent: boolean): boolean {
+  const options = { query: { enabled: ownByStudent, retry: false, refetchOnMount: 'always' as const } };
+  const quiz = useVisitAnswer(quizId, useGetQuizSummary(quizId, options));
+  const mine = useVisitAnswer(quizId, useGetQuizAttemptState({ quizId }, options));
+  if (!ownByStudent || !quiz || !mine) return false;
+  const max = quiz.maxAttempts ?? null;
+  return quiz.state === 'published' && !mine.running && (max === null || mine.attemptsUsed < max);
+}
 
 export function QuizResultPage({ Page }: { Page: ComponentType<RemotePageProps> }) {
   const { resultId = '' } = useParams();
@@ -34,6 +70,10 @@ export function QuizResultPage({ Page }: { Page: ComponentType<RemotePageProps> 
   const gone = query.isError && isApiError(query.error) && [403, 404].includes(query.error.status);
   // #638: once said to be gone, a later outage must not show the old copy again.
   useDropGone(query.queryKey, gone);
+
+  const viewer = useViewer();
+  const ownByStudent = !viewer.isTeacher && !viewer.isAdmin && query.data?.userId === viewer.user?.id;
+  const canRetry = useCanRetry(query.data?.quizId ?? '', !!query.data && ownByStudent);
 
   if (query.isPending) {
     return (
@@ -90,6 +130,10 @@ export function QuizResultPage({ Page }: { Page: ComponentType<RemotePageProps> 
 
   return (
     <Page title={t('result.heading', { name: result.name ?? '' })}>
+      {/* Sent only for somebody else's result; above the steps, so it stands at every one of them. */}
+      {result.userName !== undefined ? (
+        <p className={styles.text}>{t('result.student', { name: result.userName || t('result.unknownStudent') })}</p>
+      ) : null}
       <nav aria-label={t('result.parts')} className={styles.stepsNav}>
         <ol className={styles.steps}>
           <li>
@@ -180,19 +224,27 @@ export function QuizResultPage({ Page }: { Page: ComponentType<RemotePageProps> 
               </ul>
             </>
           ) : null}
+          {/* "Zpět na kvíz" first and the retry after it, in a place held from the start: the answer arrives later,
+              and nothing already shown may move under a finger (a press on "back" must not start an attempt). */}
           <div className={styles.actionsRow}>
-            <Link
-              className={styles.linkButton}
-              to={`${quizPath}/attempt`}
-              relative="path"
-              state={START_STATE}
-              onClick={pressOnce}
-            >
-              {t('result.tryAgain')}
-            </Link>
             <Link className={styles.linkButtonSecondary} to={quizPath} relative="path">
               {t('common.backToQuiz')}
             </Link>
+            {canRetry ? (
+              <Link
+                className={styles.linkButton}
+                to={`${quizPath}/attempt`}
+                relative="path"
+                state={START_STATE}
+                onClick={pressOnce}
+              >
+                {t('result.tryAgain')}
+              </Link>
+            ) : ownByStudent ? (
+              <span className={`${styles.linkButton} ${styles.reserved}`} aria-hidden="true">
+                {t('result.tryAgain')}
+              </span>
+            ) : null}
           </div>
         </section>
       ) : (

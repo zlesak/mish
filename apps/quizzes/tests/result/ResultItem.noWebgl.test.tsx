@@ -24,6 +24,6 @@ describe('a question about areas in a result without WebGL 2 (#724)', () => {
       </I18nextProvider>,
     );
     expect(await screen.findByText('scene')).toBeTruthy();
-    expect(screen.queryByText(/V modelu je vaše označení/)).toBeNull();
+    expect(screen.queryByText(i18n.t('quiz-player:result.sceneHint'))).toBeNull();
   });
 });

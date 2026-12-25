@@ -114,6 +114,32 @@ describe('quiz detail for the owner teacher', () => {
     expect(await screen.findByRole('button', { name: t('detail.teacher.unpublish') })).toBeTruthy();
   });
 
+  it('#670: publishing takes nothing away: the parameters stay, the start loads, the focus stays', async () => {
+    quiz = { ...base };
+    let answer!: (r: Response) => void;
+    reply = (key) => {
+      if (key === 'GET /api/attempts?quizId=q1') return new Promise<Response>((resolve) => (answer = resolve)) as never;
+      if (key !== 'POST /api/quizzes/q1/publish') return undefined;
+      quiz = { ...base, state: 'published', version: 5 };
+      return json(quiz);
+    };
+    const user = userEvent.setup();
+    render(remote(i18n, '/quizzes/q1'));
+    const publish = await screen.findByRole('button', { name: t('detail.teacher.publish') });
+    const dt = screen.getByText(t('detail.params.timeLimit'));
+    await user.click(publish);
+    const unpublish = await screen.findByRole('button', { name: t('detail.teacher.unpublish') });
+    expect(screen.getByText(t('detail.params.timeLimit'))).toBe(dt);
+    expect(screen.getByText(t('detail.teacher.state.published'))).toBeTruthy();
+    // The state of the attempts is being read: loading, not a failure.
+    expect(screen.queryByText(t('detail.attemptsState.error'))).toBeNull();
+    expect(screen.getByText(t('common.loading'))).toBeTruthy();
+    await waitFor(() => expect(document.activeElement).toBe(unpublish));
+    await act(async () => answer(json(attempts)));
+    expect(await screen.findByRole('link', { name: t('detail.start.button') })).toBeTruthy();
+    expect(screen.getByText(t('detail.params.timeLimit'))).toBe(dt);
+  });
+
   it('unpublished models block publishing: their names are listed', async () => {
     quiz = { ...base };
     reply = (key) =>

@@ -229,7 +229,7 @@ Podmínky (generováno ze stejné mapy jako tabulka):
 | `quiz.delete-others` | `deleteQuiz` | ne | ne | **ano** – cizí |  |
 | `quiz.change-owner` | `changeQuizOwner` | ne | ne | **ano** | Nové. |
 | `quiz.take` | `startQuizAttempt` | **ano** – publikované, kapitola zpřístupněna | **ano** – publikované, kapitola zpřístupněna | **ano** – publikované, kapitola zpřístupněna | Dnes jde spustit každý kvíz; nově jen publikovaný a ze zpřístupněné kapitoly. |
-| `quiz.list-issues` | – (V11-10 připojí `listQuizzes`) | ne | **ano** – vlastník | **ano** | Nové ve v1.1. |
+| `quiz.list-issues` | `listQuizzes` (`hasIssues=true`; `issueCount` v běžném výpisu) | ne | **ano** – vlastník | **ano** | Nové ve v1.1. |
 | `quiz.read-study-impact` | `getQuizStudyImpact` (AN-5) | ne | **ano** – vlastník kvízu | **ano** | Nové ve fázi 3 (ADR 0008). |
 | `attempt.take` | `getQuizAttemptState`, `getQuizAttempt`, `saveAttemptAnswer`, `submitQuizAttempt` | **ano** – vlastní | **ano** – vlastní | **ano** – vlastní | Nové – starý systém pokus klíčuje dvojicí uživatel + kvíz a stav pokusu nevystavuje. |
 | `attempt.access-others` | `getQuizAttemptState`, `getQuizAttempt`, `saveAttemptAnswer`, `submitQuizAttempt` | ne (404) | ne (404) | ne (404) |  |
