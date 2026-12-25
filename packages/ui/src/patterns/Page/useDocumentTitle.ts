@@ -44,7 +44,7 @@ export function useDocumentTitle(title: string, siteName: string): RefObject<HTM
     element.id = MAIN_CONTENT_ID;
     return () => {
       // #823: React keeps a page it hides for a loading page in the document: the id is the shown page's alone.
-      element.removeAttribute('id');
+      element.id = '';
       delete element.dataset['title'];
       show();
     };
