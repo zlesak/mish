@@ -44,7 +44,7 @@ const webgl2 = (there: boolean) =>
 const show = (scene: boolean) =>
   render(
     <I18nextProvider i18n={i18n}>
-      <DetailColumns head={<h1>Femur</h1>} scene={scene ? <button>canvas</button> : null}>
+      <DetailColumns head={<h1 tabIndex={-1}>Femur</h1>} scene={scene ? <button>canvas</button> : null}>
         <p>description</p>
       </DetailColumns>
     </I18nextProvider>,
@@ -82,6 +82,14 @@ describe('the columns of a model detail', () => {
     setWide(false);
     setWide(true);
     expect(layout.hasAttribute('data-collapsed')).toBe(false);
+  });
+
+  it('gives the keyboard to the heading when the button goes with the wide layout (a tablet turned)', () => {
+    webgl2(true);
+    show(true);
+    toggle()!.focus();
+    setWide(false);
+    expect(document.activeElement).toBe(screen.getByRole('heading'));
   });
 
   it.each([

@@ -20,6 +20,13 @@ describe('the layout of a model detail (#613)', () => {
     expect(media(`screen and ${WIDE_QUERY}`)).toContain('grid-template-columns');
   });
 
+  it('leaves the scene at least half of the window, with large text too', () => {
+    // A column in rem alone would take the row: the description never gets more than half.
+    expect(media(`screen and ${WIDE_QUERY}`)).toContain(
+      'grid-template-columns: minmax(0, min(30rem, 50%)) minmax(0, 1fr);',
+    );
+  });
+
   it('keeps the scene in sight only in a window tall enough', () => {
     expect(media('screen and (width >= 64rem) and (height >= 30rem)')).toContain('position: sticky');
     const narrow = media('screen and (width >= 40rem) and (width < 64rem) and (height >= 30rem)');

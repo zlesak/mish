@@ -59,6 +59,38 @@ for (const width of [1280, 1024]) {
   );
 }
 
+// Text of 200 %: a column in rem would leave the scene a sliver; it keeps half of the window, its buttons uncovered.
+test(
+  'with large text the scene keeps half of a 1024 px window',
+  { tag: ['@models', '@stack', '@cross-browser'] },
+  async ({ page }) => {
+    await open(page, 1024, 768);
+    await page.evaluate(() => (document.documentElement.style.fontSize = '200%'));
+    await expect.poll(async () => (await box(scene(page))).width).toBeGreaterThanOrEqual(500);
+    await noSidewaysScroll(page);
+    // "?" by the keyboard: in sight and on top.
+    const help = page.getByRole('button', { name: catalogText('viewer:controls.help') });
+    await help.focus();
+    expect(
+      await help.evaluate((button) => {
+        const { x, y, width, height } = button.getBoundingClientRect();
+        return button.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+      }),
+    ).toBe(true);
+  },
+);
+
+test(
+  'a tablet turned keeps the keyboard when the collapse button goes',
+  { tag: ['@models', '@stack', '@cross-browser'] },
+  async ({ page }) => {
+    await open(page, 1180, 820);
+    await hide(page).focus();
+    await page.setViewportSize({ width: 820, height: 1180 });
+    await expect(h1(page)).toBeFocused();
+  },
+);
+
 for (const [width, height] of [
   [1023, 768],
   [390, 844],

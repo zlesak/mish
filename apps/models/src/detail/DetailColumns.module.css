@@ -128,8 +128,8 @@
   .layout:not([data-plain]) {
     display: grid;
 
-    /* The scene keeps its column: with large text a column in rem would take the whole row. */
-    grid-template-columns: minmax(min(21rem, 45%), 30rem) minmax(0, 1fr);
+    /* Never more than half for the description: with large text a column in rem would squeeze the scene. */
+    grid-template-columns: minmax(0, min(30rem, 50%)) minmax(0, 1fr);
     align-items: start;
   }
 
