@@ -102,3 +102,14 @@ export function linkSignals(...signals: Array<AbortSignal | undefined>): { signa
   present.forEach((s) => s.addEventListener('abort', onAbort));
   return { signal: controller.signal, release };
 }
+
+/** `promise`, unless `signal` aborts first; then `'aborted'`. */
+export function unlessAborted<T>(promise: Promise<T>, signal: AbortSignal | undefined): Promise<T | 'aborted'> {
+  if (!signal) return promise;
+  return new Promise((resolve, reject) => {
+    const abort = () => resolve('aborted');
+    if (signal.aborted) abort();
+    else signal.addEventListener('abort', abort, { once: true });
+    void promise.then(resolve, reject).finally(() => signal.removeEventListener('abort', abort));
+  });
+}

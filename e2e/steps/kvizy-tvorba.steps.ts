@@ -9,6 +9,7 @@ import {
   addQuestion,
   card,
   choose,
+  chooseCorrectArea,
   descriptionField,
   fill,
   nameField,
@@ -200,7 +201,7 @@ When('přidá otázku na texturu s výchozím modelem a oblastí {string}', asyn
   await q.getByRole('textbox', { name: t.card.text }).fill('Označte oblast na modelu.');
   await pickModel(page, q, SEED_MODEL_NAME);
   await expect(q.getByText(SEED_MODEL_NAME)).toBeVisible();
-  await choose(page, new RegExp(t.texture.area), area, q);
+  await chooseCorrectArea(q, area);
 });
 
 Then('Kontrola hlásí, že je kvíz vyplněný správně', async ({ page }) => {

@@ -121,7 +121,7 @@
             "items": []
           },
           {
-            "content": "<b>Označení na modelu</b>: vyberte publikovaný model, jeho texturu s oblastmi a správnou oblast ze seznamu nebo kliknutím do modelu. Studenti názvy oblastí neuvidí, jen písmena.",
+            "content": "<b>Označení na modelu</b>: vyberte publikovaný model a jeho texturu s oblastmi. Správnou oblast vyberte v seznamu vedle 3D scény (jde v něm hledat) nebo kliknutím do modelu. Scéna ukazuje stejnou texturu jako studentovi. Studenti ale názvy oblastí neuvidí, jen písmena. Když už vybraná oblast v modelu není, editor to u otázky řekne, dokud nevyberete jinou.",
             "meta": {},
             "items": []
           }
@@ -159,7 +159,7 @@
         "file": {
           "url": "/api/docs/images/quiz-edit-texture.webp"
         },
-        "alt": "Karta otázky Označení na modelu s modelem Stehenní kost (femur), texturou Výběžky a plochy, správnou oblastí caput femoris a 3D scénou s celou stehenní kostí a hlavicí v barvě",
+        "alt": "Karta otázky Označení na modelu s modelem Stehenní kost (femur) a texturou Výběžky a plochy: vlevo seznam oblastí s hledáním a vybranou caput femoris, vedle něj 3D scéna se stehenní kostí a zvýrazněnou hlavicí",
         "caption": "Označení na modelu: model, textura a správná oblast",
         "withBorder": true
       }
