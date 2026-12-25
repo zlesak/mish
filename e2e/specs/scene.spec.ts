@@ -528,20 +528,17 @@ for (const [width, colorScheme] of [
 
 /** A PNG of the scene canvas, to tell whether a keyboard command moved the camera. */
 /**
- * The scene's own picture. The overlays over the canvas (panel, "Vzhled", view cube; `data-scene-overlay`) are
- * hidden for the shot: on the stack 2 px of the palette icon came out different in every element shot, which kept
- * `settledShot` from ever settling (VUI R4), and a turned cube must not stand in for a moved camera.
+ * The scene's own picture. The overlays over the canvas (panel, "Vzhled", view cube; `data-scene-overlay`) are not in
+ * it: on the stack 2 px of the palette icon came out different in every element shot, which kept `settledShot` from
+ * ever settling (VUI R4), and a turned cube must not stand in for a moved camera. Cleared with `opacity`, which is not
+ * inherited: under reduced motion every element has a tiny transition (@mish/ui global.css), so an inherited
+ * `visibility` reaches the parts of the cube one level a frame and a shot of a slow browser caught them half hidden.
  */
 const canvasShot = async (page: Page) => {
-  const overlays = page.locator('[data-scene-overlay], [data-selection-row]');
-  const show = (visibility: string) =>
-    overlays.evaluateAll((els, v) => els.forEach((el) => ((el as HTMLElement).style.visibility = v)), visibility);
-  await show('hidden');
-  try {
-    return (await sceneCanvas(page).screenshot()).toString('base64');
-  } finally {
-    await show('');
-  }
+  const shot = await sceneCanvas(page).screenshot({
+    style: '[data-scene-overlay], [data-selection-row] { opacity: 0 !important; transition: none !important }',
+  });
+  return shot.toString('base64');
 };
 
 /** Whether the scene shows something else than `shot` by more than the renderer's noise (#808). */
