@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_VIEW_DIRECTION } from '../../src/scene/CameraActions';
 import { Model } from '../../src/scene/Model';
 import {
+  scenePose,
   PICTURE_HEIGHT,
   PICTURE_MARGIN,
   PICTURE_MAX_BYTES,
@@ -287,6 +288,17 @@ describe('takeModelPicture: a view of its own (#674)', () => {
     expect(own.view).toEqual({ position: [0, 0, 10], target: [0, 0, 0] });
     await t.take({ view: own.view });
     expect(t.drawn[1]!.camera.position).toEqual(new THREE.Vector3(3, -2, 11));
+  });
+
+  it('gives the camera of the scene for a view, the inverse of what it says of the screen', async () => {
+    const t = setup();
+    const own = picture(await t.take({ view: 'shown' }));
+    expect(scenePose(t.model, own.view!)).toEqual({
+      position: new THREE.Vector3(3, -2, 11),
+      target: new THREE.Vector3(3, -2, 1),
+    });
+    t.object.clear();
+    expect(scenePose(t.model, own.view!)).toBeNull();
   });
 
   it('the view on screen asked for while another model was there is stale', async () => {

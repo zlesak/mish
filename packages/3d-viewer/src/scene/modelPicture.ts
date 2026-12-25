@@ -132,6 +132,28 @@ function frame(camera: THREE.PerspectiveCamera, meshes: readonly THREE.Mesh[], c
   return { target, position: target.clone().add(back.multiplyScalar(distance)) };
 }
 
+/** The visible meshes of the model and the box of their vertices where they are in the scene. */
+function measure(model: Model) {
+  const object = model.modelLoader!;
+  object.updateMatrixWorld(true);
+  const meshes: THREE.Mesh[] = [];
+  object.traverseVisible((child) => {
+    if ((child as THREE.Mesh).isMesh && (child as THREE.Mesh).geometry.attributes['position'])
+      meshes.push(child as THREE.Mesh);
+  });
+  const box = new THREE.Box3();
+  eachVertex(meshes, (vertex) => box.expandByPoint(vertex));
+  return { meshes, box };
+}
+
+/** Where the camera of the scene stands for a view a picture came with; `null` for a model with nothing to see. */
+export function scenePose(model: Model, view: PictureView) {
+  const { box } = measure(model);
+  if (box.isEmpty()) return null;
+  const centre = box.getCenter(new THREE.Vector3());
+  return { position: vector(view.position).add(centre), target: vector(view.target).add(centre) };
+}
+
 /**
  * Draws the model into a buffer of its own and reads it back, in one task: no frame of the visible scene comes between.
  * `asked` is a view from the centre of the model's box (or the pose of the camera, in the scene's space), `null` the
@@ -142,15 +164,7 @@ function draw(
   model: Model,
   asked: PictureView | { position: THREE.Vector3; target: THREE.Vector3 } | null,
 ): { pixels: Uint8ClampedArray<ArrayBuffer>; view: PictureView } | null {
-  const object = model.modelLoader!;
-  object.updateMatrixWorld(true);
-  const meshes: THREE.Mesh[] = [];
-  object.traverseVisible((child) => {
-    if ((child as THREE.Mesh).isMesh && (child as THREE.Mesh).geometry.attributes['position'])
-      meshes.push(child as THREE.Mesh);
-  });
-  const box = new THREE.Box3();
-  eachVertex(meshes, (vertex) => box.expandByPoint(vertex));
+  const { meshes, box } = measure(model);
   if (box.isEmpty()) return null;
   // A view is kept from the centre of the box: the same one over a file that is centred and one that is not.
   const centre = box.getCenter(new THREE.Vector3());

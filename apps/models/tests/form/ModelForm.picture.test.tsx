@@ -49,6 +49,7 @@ const scene = vi.hoisted(() => ({
   mounted: 0,
   most: 0,
   taken: [] as { view: unknown; model: unknown }[],
+  opened: [] as unknown[],
   take: null as null | ((view: unknown) => Promise<unknown>),
 }));
 vi.mock('@mish/3d-viewer', async (original) => ({
@@ -61,6 +62,7 @@ vi.mock('@mish/3d-viewer', async (original) => ({
   }) => {
     const model = props.models[0]!;
     useImperativeHandle(props.ref, () => ({
+      showView: (own: unknown) => void scene.opened.push(own),
       takePicture: ({ view = null }: { view?: unknown }) => {
         scene.taken.push({ view, model });
         if (scene.take) return scene.take(view);
@@ -205,6 +207,7 @@ beforeEach(() => {
   webgl = true;
   scene.taken = [];
   scene.take = null;
+  scene.opened = [];
   scene.most = 0;
   vi.mocked(showToast).mockClear();
 });
@@ -717,5 +720,77 @@ describe('a save and the picture, when something goes wrong', () => {
     } finally {
       api.mockImplementation(real);
     }
+  });
+
+  it.each([
+    ['the server', 'PUT /api/models/m9', () => refused()],
+    ['the upload', 'POST /api/models/pictures', problem(429, 'REQUEST_INVALID')],
+  ])(
+    'a draft whose picture %s refuses and whose publishing fails: publishing failed, not the save',
+    async (_, line, answer) => {
+      answers[line] = answer;
+      answers['POST /api/models/m9/publish'] = problem(400, 'REQUEST_INVALID');
+      const user = await made();
+      await user.click(await button('form.publish'));
+      await screen.findByText(t('form.publishFailed.title'), outside);
+      expect(toasts()).toContain(t('form.picture.notSaved.title'));
+      expect(screen.queryByText(t('form.picture.onlyFailed'), outside)).toBeNull();
+      expect(screen.queryByText(t('form.saveFailed'), outside)).toBeNull();
+    },
+  );
+
+  it('a failed "Použít záběr" is forgotten with the automatic picture back', async () => {
+    const user = await edit({ pictureId: 'old', pictureView: view });
+    await said('form.picture.own');
+    await user.click(await button('form.picture.change'));
+    scene.take = () => Promise.resolve({ error: 'context-lost' });
+    await user.click(await button('form.picture.apply'));
+    await screen.findByText(t('form.picture.failed'), outside);
+    scene.take = null;
+    await user.click(await button('form.picture.restore'));
+    await said('form.picture.automatic');
+    expect(screen.queryByText(t('form.picture.failed'))).toBeNull();
+    expect(screen.getByText(t('form.picture.restored'), { selector: '[aria-live="polite"]' })).toBeDefined();
+  });
+
+  it('a view taken while the form is saving stays unsaved', async () => {
+    let finish!: () => void;
+    const held = new Promise<void>((done) => (finish = done));
+    const real = api.getMockImplementation()!;
+    api.mockImplementation(async (input, init) => {
+      if (init?.method === 'PUT') await held;
+      return real(input, init);
+    });
+    try {
+      const user = await edit({ pictureId: 'old', pictureView: null });
+      await rename(user);
+      await user.click(await save());
+      await ownView(user);
+      finish();
+      await waitFor(() => expect(toasts()).toContain(t('form.savedEarlier')));
+      expect(screen.getByText(t('form.picture.applied'), { selector: 'p:not([aria-live])' })).toBeDefined();
+    } finally {
+      api.mockImplementation(real);
+    }
+  });
+
+  it('"Změnit záběr" opens at the view of one\'s own, saved or only used', async () => {
+    const user = await edit({ pictureId: 'old', pictureView: view });
+    await user.click(await button('form.picture.change'));
+    await waitFor(() => expect(scene.opened).toEqual([view]));
+    await user.click(await button('form.picture.apply'));
+    scene.opened = [];
+    await user.click(await button('form.picture.change'));
+    // What "Použít záběr" took, not yet saved.
+    await waitFor(() => expect(scene.opened).toEqual([{ position: [1, 2, 3], target: [0, 0, 0] }]));
+  });
+
+  it('"Změnit záběr" of the automatic picture opens at the default view', async () => {
+    const user = await edit({ pictureId: 'old', pictureView: null });
+    await user.click(await button('form.picture.change'));
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: t('form.picture.apply') })).toHaveProperty('disabled', false),
+    );
+    expect(scene.opened).toEqual([]);
   });
 });

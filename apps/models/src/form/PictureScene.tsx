@@ -21,7 +21,7 @@ const TAKE_MS = 15_000;
 
 interface Props {
   source: PictureSource;
-  /** Draws `view` once the model is there and says what came of it. */
+  /** `view`: what `onDrawn` draws, or where the scene of `edit` opens (`null`: the automatic one). */
   onDrawn?: (result: PictureResult) => void;
   view?: PictureJob['view'];
   /** The teacher turns the model; "Použít záběr" takes the camera as it looks. */
@@ -75,8 +75,14 @@ export default function PictureScene({ source, onDrawn, view = null, edit }: Pro
   const takingRef = useRef<AbortController>(null);
   useEffect(() => () => takingRef.current?.abort(), []);
 
-  // The keyboard goes to the model, which the arrows turn.
   const editing = !!edit;
+  // A view of one's own is where the scene opens, to be fine-tuned.
+  useEffect(() => {
+    if (editing && rendered && view)
+      viewerRef.current?.showView?.(view as Exclude<PictureOptions['view'], 'shown' | null | undefined>);
+  }, [editing, rendered, view]);
+
+  // The keyboard goes to the model, which the arrows turn.
   useEffect(() => {
     if (!editing) return;
     if (rendered) boxRef.current?.querySelector('canvas')?.focus();

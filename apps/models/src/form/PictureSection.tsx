@@ -54,7 +54,8 @@ export function PictureSection({
     // The first button: "Změnit záběr".
     if (returned) actionsRef.current?.querySelector('button')?.focus();
   }, [returned]);
-  const [takeFailed, setTakeFailed] = useState(false);
+  /** The picture that stayed when "Použít záběr" failed: said until another one takes its place. */
+  const [failedOver, setFailedOver] = useState<Blob | null>();
   /** A button that goes away with its press leaves the keyboard on the heading. */
   const keepKeyboard = () => headingRef.current?.focus();
 
@@ -78,6 +79,7 @@ export function PictureSection({
   const unreadable =
     !picture.ready && !!picture.storedId && (stored.isError || (blob !== undefined && (!src || src === broken)));
 
+  const takeFailed = failedOver !== undefined && failedOver === (blob ?? null);
   const { webgl, needed, view, note } = picture;
   const making = needed && !picture.ready && !picture.failed;
   const shown = !!picture.ready || (!needed && !!picture.storedId);
@@ -108,9 +110,10 @@ export function PictureSection({
       <LazySection fallback={<Skeleton label={t('form.preview.loading')} rows={3} />}>
         <PictureScene
           source={picture.viewSource}
+          view={picture.view}
           edit={{
             onTaken: (result) => {
-              setTakeFailed('error' in result || !result.view);
+              setFailedOver('error' in result || !result.view ? (blob ?? null) : undefined);
               if ('error' in result || !result.view) picture.closeView();
               else picture.applyView(result.picture, result.view);
               setReturned({});
@@ -247,7 +250,7 @@ export function PictureSection({
               variant="secondary"
               isDisabled={making}
               onPress={() => {
-                setTakeFailed(false);
+                setFailedOver(undefined);
                 picture.openView();
               }}
             >

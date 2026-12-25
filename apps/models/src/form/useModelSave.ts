@@ -499,13 +499,14 @@ export function useModelSave(input: ModelSaveInput) {
       const input = { ...details, files: tree!, ...(shot.input ? { picture: shot.input } : {}) };
       const open = createRef.current;
       if (!stored && open && !sameContent(open.body, input)) await settleCreate(open);
-      // Publishing an unchanged draft (e.g. after a failed publish) is only the publish: nothing to save first.
-      if (editing && publish && !dirtyFields && !shot.input) {
+      /** Publishes with nothing to save first. */
+      const publishOnly = async () => {
         saved = stored!.state !== 'published';
         const found = await sendPublish(stored!.id!, stored!.version ?? 1);
         done(stored!.id!, true, found);
-        return;
-      }
+      };
+      // Publishing an unchanged draft (e.g. after a failed publish) is only the publish.
+      if (editing && publish && !dirtyFields && !shot.input) return await publishOnly();
       // The version of the author's content (#564): a created model starts at 1, updateModel adds exactly one and the
       // processing none. Publishing it meets VERSION_CONFLICT after any other change.
       const version = stored ? (stored.version ?? 1) + 1 : 1;
@@ -568,15 +569,14 @@ export function useModelSave(input: ModelSaveInput) {
         const state = sameAsStored(built, result.model) ? 'succeeded' : 'failed';
         return { state, resource: { id: modelId } } as Operation;
       };
-      let operation: Operation;
-      try {
-        operation = stored ? await edit(stored.id!, stored.version ?? 1) : (await sendNew()).created;
-      } catch (error) {
-        // A draft whose picture was refused is published without it.
-        if (!isPictureNotSaved(error) || !publish || stored!.state === 'published') throw error;
-        const found = await sendPublish(stored!.id!, stored!.version ?? 1);
-        return done(stored!.id!, true, found);
-      }
+      const sending = stored ? edit(stored.id!, stored.version ?? 1) : sendNew().then((made) => made.created);
+      const first = await sending.catch((error: unknown) => {
+        // A draft whose picture was all there was to save, and refused, is published without it.
+        if (isPictureNotSaved(error) && publish && stored!.state !== 'published') return null;
+        throw error;
+      });
+      if (!first) return await publishOnly();
+      let operation = first;
       processing = operation.state;
       if (stored) {
         accepted = true;
