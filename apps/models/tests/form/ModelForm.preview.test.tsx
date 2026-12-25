@@ -10,7 +10,7 @@ import { followOperation, type StreamEnd } from '@mish/api-client';
 import type { I18n } from '@mish/i18n';
 import { fakeAuth, tokensFor } from '../auth';
 import { loadI18n, remote } from '../render';
-import { previewFiles, previewOf, textureViewId, type FileEntry } from '../../src/form/files';
+import { afterSave, previewFiles, previewOf, textureViewId, type FileEntry } from '../../src/form/files';
 
 vi.mock('@mish/api-client', async (original) => {
   const actual = await original<typeof import('@mish/api-client')>();
@@ -382,6 +382,27 @@ describe('#795 the files the preview shows', () => {
     const third = entry('a3', 'clean', { tookPlaceOf: ['a2', 'a'] });
     expect(textureViewId([third], 'u-a3')).toBe('a');
     expect(textureViewId([entry('b', 'clean')], 'u-b')).toBe('b');
+  });
+});
+
+describe('#805 what "Odebrat" restores after a save that stays in the form', () => {
+  it.each([
+    ['without a main texture', 'OTHER_TEXTURE', 'additional'],
+    ['with one', 'MAIN_TEXTURE', 'undecided'],
+  ] as const)('is the mode of the model the save stored, %s, not of an older one', (_name, role, mode) => {
+    const file = (name: string) => new File([], name);
+    const entry = (key: string, extra: Partial<FileEntry> = {}) =>
+      ({ key, file: file(key), status: 'clean', uploadId: `u-${key}`, ...extra }) as FileEntry;
+    const older = entry('a', { stored: { role: 'MODEL' }, restoreMode: 'replace' });
+    const sent = [entry('b', { replaced: older, standsFor: ['u-a'] }), entry('p')];
+    // Added while that one was being saved.
+    const coming = entry('c', { replaced: older, standsFor: ['u-b', 'u-a'] });
+    const after = afterSave([coming, sent[1]!], sent, {
+      uploadId: 'u-b',
+      fileSenseType: 'MODEL',
+      relatedFiles: [{ uploadId: 'u-p', fileSenseType: role, relatedFiles: [] }],
+    });
+    expect(after[0]!.replaced).toMatchObject({ key: 'b', restoreMode: mode });
   });
 });
 

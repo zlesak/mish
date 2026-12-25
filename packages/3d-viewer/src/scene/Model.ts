@@ -68,6 +68,7 @@ export class Model {
     this.loadedMainTexture?.dispose();
     this.mainTexture = null;
     this.loadedMainTexture = null;
+    this.mainTextureOwed = false;
   }
 
   addOtherTexture(textureId: string, texture: THREE.Texture): void {

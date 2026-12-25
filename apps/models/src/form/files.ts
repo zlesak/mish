@@ -64,8 +64,8 @@ export interface FileEntry {
   readonly standsFor?: readonly string[];
   /** The keys of the entries this one stands in place of: a choice made of one of them is this one's. */
   readonly tookPlaceOf?: readonly string[];
-  /** Of a new model file in a stored one's place: the answer about the GLB's own textures that comes back with it. */
-  readonly replacedMode?: GlbTextureMode;
+  /** Of a stored model file: the answer about the GLB's own textures that "Odebrat" of its replacement brings back. */
+  readonly restoreMode?: GlbTextureMode;
   /** The answer about a GLB's own texture given before this model file replaced another (#805). */
   readonly answer?: GlbTextureMode;
 }
@@ -166,15 +166,20 @@ export function afterSave(entries: readonly FileEntry[], sent: readonly FileEntr
     for (const child of node.relatedFiles ?? []) walk(child, node.uploadId);
   };
   walk(tree);
+  // As `storedMode` reads it from the saved model: textures and no main one is a GLB that keeps its own.
+  const roles = (tree.relatedFiles ?? []).map((node) => node.fileSenseType);
+  const restoreMode: GlbTextureMode =
+    roles.includes('OTHER_TEXTURE') && !roles.includes('MAIN_TEXTURE') ? 'additional' : 'undecided';
   const saved = new Map<string, FileEntry>();
   for (const entry of sent) {
     const place = entry.uploadId ? places.get(entry.uploadId) : undefined;
     if (!place) continue;
-    const { replaced: _replaced, replacedMode: _mode, standsFor: _standsFor, csvOf: _csvOf, ...kept } = entry;
+    const { replaced: _replaced, standsFor: _standsFor, csvOf: _csvOf, ...kept } = entry;
     const parentKey = sent.find((e) => e.uploadId === place.parent)?.key;
     const fileName = entry.stored ? entry.stored.fileName : entry.file.name;
     saved.set(entry.uploadId!, {
       ...kept,
+      ...(place.role === 'MODEL' ? { restoreMode } : {}),
       stored: {
         role: place.role,
         ...(parentKey ? { parentKey } : {}),

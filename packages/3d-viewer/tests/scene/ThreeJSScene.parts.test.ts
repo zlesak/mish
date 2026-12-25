@@ -897,6 +897,26 @@ describe('#805 the swap of a replaced texture', () => {
     },
   );
 
+  it.each(['highlight', 'correctArea'] as const)(
+    'the main texture removed under a %s: the area is drawn again without it',
+    async (field) => {
+      const t = await shown('as-is');
+      const sync = (main: string) =>
+        t.controller.sync(models('/a.png', main), {
+          activeModelId: 'm1',
+          textureId: null,
+          [field]: { textureId: 'parts', color: '#d22d40' },
+        });
+      sync('/main.png');
+      await t.controller.idle();
+      t.highlight.mockClear();
+      sync('');
+      await t.controller.idle();
+      expect(t.highlight).toHaveBeenCalledTimes(1);
+      expect(t.frame().map).toBeInstanceOf(THREE.CanvasTexture);
+    },
+  );
+
   it('a result’s correct area alone stays on screen over a new main texture too', async () => {
     const t = await shown('as-is');
     const sync = (main?: string) =>

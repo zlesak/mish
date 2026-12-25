@@ -581,6 +581,8 @@ export class ViewerController {
     let activeChanged = false;
     /** The textures of the model on screen that a new file takes the place of (`''` = main). */
     const replaced = new Set<string>();
+    // Before a texture taken away switches to another: the area it was under is still to be drawn again (#805).
+    const wasLit = this.lit;
     // Asking for another model ends the cancel: the cancelled ones are loaded from the start.
     const switched = selection.activeModelId !== this.shown.activeModelId;
     if (switched && this.shown.activeModelId) {
@@ -622,7 +624,7 @@ export class ViewerController {
       return;
     }
 
-    this.syncSelection(activeModelId, selection, replaced);
+    this.syncSelection(activeModelId, selection, replaced, wasLit);
   }
 
   private syncTextures(
@@ -687,7 +689,12 @@ export class ViewerController {
     return area && (has(this.known.get(modelId)) || ![...this.known.values()].some(has)) ? area : null;
   }
 
-  private syncSelection(modelId: string, selection: ViewerSelection, replaced: ReadonlySet<string>): void {
+  private syncSelection(
+    modelId: string,
+    selection: ViewerSelection,
+    replaced: ReadonlySet<string>,
+    wasLit: boolean,
+  ): void {
     const textureId = selection.textureId ?? null;
     const highlight = this.onModel(modelId, selection.highlight);
     const previousHighlight = this.shown.highlight ?? null;
@@ -711,7 +718,7 @@ export class ViewerController {
     // A new file of what an area is drawn on, or of its colours, draws it again (#787).
     const fromNewFile = (area: typeof highlight | typeof correct) =>
       !!area && (replaced.has('') || replaced.has(area.textureId));
-    const refreshed = this.lit && (fromNewFile(highlight) || fromNewFile(correct));
+    const refreshed = wasLit && (fromNewFile(highlight) || fromNewFile(correct));
     // The same area again: the camera stays where the user has it.
     const keepView = (redraw && !highlightChanged) || (refreshed && !highlightChanged && !correctChanged);
 
