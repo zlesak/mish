@@ -237,9 +237,10 @@ describe('publishing with warnings (#46): "Publikovat model s upozorněními?"',
     const user = await fillForm(objWithoutUv());
     const real = api.getMockImplementation()!;
     onTestFinished(() => void api.mockImplementation(real));
+    let answer!: (response: Response) => void;
     api.mockImplementation((input, init) =>
       init?.method === 'POST' && String(input).endsWith('/api/models')
-        ? new Promise<Response>(() => undefined)
+        ? new Promise<Response>((resolve) => (answer = resolve))
         : real(input, init),
     );
     await user.click(screen.getByRole('button', { name: t('form.publish') }));
@@ -247,6 +248,9 @@ describe('publishing with warnings (#46): "Publikovat model s upozorněními?"',
     await user.click(screen.getAllByRole('button', { name: t('form.saveDraft') }).at(-1)!);
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
     await waitFor(() => expect(document.activeElement).toBe(document.querySelector('[data-save-button="draft"]')));
+    // The save ends here: one still waiting gives up after 90 s, inside whatever test runs then.
+    await act(async () => answer(json({ type: 'x', title: 'x', status: 422, code: 'VALIDATION_FAILED' }, 422)));
+    expect(await screen.findByText(t('form.saveFailed'))).toBeTruthy();
   });
 
   it('Přesto publikovat creates and publishes', async () => {

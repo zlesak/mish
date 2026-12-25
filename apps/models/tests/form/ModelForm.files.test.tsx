@@ -340,8 +340,9 @@ describe('#244 editing keeps the stored files', () => {
       await allClean(1);
       const real = api.getMockImplementation()!;
       onTestFinished(() => void api.mockImplementation(real));
+      let answer!: (response: Response) => void;
       api.mockImplementation((input, init) =>
-        init?.method === 'PUT' ? new Promise<Response>(() => undefined) : real(input, init),
+        init?.method === 'PUT' ? new Promise<Response>((resolve) => (answer = resolve)) : real(input, init),
       );
       const button = screen.getByRole('button', { name: t(name) });
       await user.click(button);
@@ -352,6 +353,9 @@ describe('#244 editing keeps the stored files', () => {
         expect(api.mock.calls.filter(([, init]) => init?.method === 'PUT').length).toBeGreaterThan(0),
       );
       await waitFor(() => expect(within(button).getByRole('progressbar', { name: t('form.saving') })).toBeTruthy());
+      // The save ends here: one still waiting gives up after 90 s, inside whatever test runs then.
+      await act(async () => answer(json({ type: 'x', title: 'x', status: 422, code: 'VALIDATION_FAILED' }, 422)));
+      expect(await screen.findByText(t('form.saveFailed'))).toBeTruthy();
     },
   );
 
