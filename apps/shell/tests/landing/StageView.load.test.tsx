@@ -5,7 +5,7 @@ import { act, render } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { renderToString } from 'react-dom/server';
 import { createI18n, I18nextProvider } from '@mish/i18n';
-import { standIn } from '../../src/landing/stage';
+import { schematic } from '../../src/landing/stage';
 import { StageView } from '../../src/landing/StageView';
 
 const { arrangeLabels } = vi.hoisted(() => ({ arrangeLabels: vi.fn() }));
@@ -33,7 +33,7 @@ it('keeps the page and the poster, says there is no live model, and reports the 
     <I18nextProvider i18n={i18n}>
       <p>the page</p>
       <StageView
-        source={standIn}
+        source={schematic}
         shot={{ size: 1 }}
         highlight={null}
         paintAll={false}
@@ -66,7 +66,7 @@ it('pre-renders no loading message and no label that the page has not placed yet
   const markup = renderToString(
     <I18nextProvider i18n={i18n}>
       <StageView
-        source={{ ...standIn, posters: { wide: poster, narrow: poster } }}
+        source={{ ...schematic, posters: { wide: poster, narrow: poster } }}
         shot={{ size: 1 }}
         highlight={null}
         paintAll={false}
@@ -95,7 +95,7 @@ it('puts the labels of the poster at their places once the page runs', async () 
   const { container } = render(
     <I18nextProvider i18n={i18n}>
       <StageView
-        source={{ ...standIn, posters: { wide: poster, narrow: poster } }}
+        source={{ ...schematic, posters: { wide: poster, narrow: poster } }}
         shot={{ size: 1 }}
         highlight={null}
         paintAll={false}
@@ -123,7 +123,7 @@ it('arranges the labels again when the message over the stage comes, changes or 
   const stage = (status: string | null) => (
     <I18nextProvider i18n={i18n}>
       <StageView
-        source={{ ...standIn, posters: { wide: poster, narrow: poster } }}
+        source={{ ...schematic, posters: { wide: poster, narrow: poster } }}
         shot={{ size: 1 }}
         highlight={null}
         paintAll={false}

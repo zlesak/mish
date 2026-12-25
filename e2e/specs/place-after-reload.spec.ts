@@ -72,8 +72,10 @@ test.describe('#772: the place on the page after a reload', () => {
       release();
       await settle(page);
       await painted(page);
-      // WebKit takes the reader to the top when the application replaces the pre-rendered markup.
-      expect(await scrollY(page)).toBeLessThanOrEqual(250);
+      // WebKit takes the reader to the top when the application replaces the pre-rendered markup. Without WebGL 2 the
+      // landing page's choices then become text, and the page moves a few pixels to keep the heading in sight in place:
+      // still where the reader scrolled, not at the place left before the reload.
+      expect(await scrollY(page)).toBeLessThan(300);
     },
   );
 

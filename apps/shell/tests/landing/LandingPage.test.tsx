@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
 // #611, NAV-008: the public landing page without the scan setting. The buttons depend on the session (a visitor goes to
-// sign-in, a signed-in user to the overview and the models); the stage is the stand-in and starts as its poster.
+// sign-in, a signed-in user to the overview and the models); the stage is the schematic femur (#853) and starts as its poster.
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { createI18n, I18nextProvider, type I18n } from '@mish/i18n';
+import { schematic } from '../../src/landing/stage';
 import { freshAuth, tokensFor } from '../auth';
 
 let i18n: I18n;
@@ -49,28 +50,32 @@ describe('NAV-008: the landing page', () => {
     expect(hrefs(t('landing:models'))).toEqual(['/models']);
   });
 
-  it('without the scan setting: the stand-in poster with its labels, no areas, no file of a scan', async () => {
+  it('without the scan setting: the poster of the schematic femur with its labels, no file of a scan', async () => {
     await renderLanding(null);
     const stage = document.querySelector('[data-stage]')!;
     expect(stage.getAttribute('data-stage')).toBe('poster');
     expect(stage.querySelector('img')!.getAttribute('src')).toBe('/landing/stage/poster-narrow.webp');
     expect(stage.querySelector('source')!.getAttribute('srcset')).toBe('/landing/stage/poster.webp');
-    expect(stage.textContent).toContain(t('landing:stage.outer'));
+    expect(stage.textContent).toContain('caput femoris');
     expect(stage.querySelector('canvas')).toBeNull();
-    expect(screen.queryByRole('checkbox')).toBeNull();
     expect(document.body.innerHTML).not.toContain('/landing/scan/');
   });
 
-  it('without the scan nothing invites a choice on a bone: terms and structures are text, the quiz asks for names', async () => {
+  it('says that the model is schematic and generated, and calls it a scan nowhere', async () => {
     await renderLanding(null);
-    expect(document.querySelectorAll('#chapter [role="button"]')).toHaveLength(0);
-    expect(document.querySelectorAll('#model button, #model input')).toHaveLength(0);
-    expect(document.querySelectorAll('#model li')).toHaveLength(20);
-    const quiz = document.getElementById('quiz')!;
-    expect(quiz.textContent).toContain(i18n.t('landing:quiz.latinFor', { name: 'malý chocholík' }));
-    expect([...quiz.querySelectorAll('button')].map((button) => button.textContent)).toContain('trochanter minor');
-    expect(document.body.textContent).not.toContain(i18n.t('landing:chapter.title'));
-    expect(document.body.textContent).not.toContain(t('landing:stage.hint'));
+    const plate = document.querySelector('#intro p[class*="plate"]')!;
+    expect(plate.textContent).toBe(
+      i18n.t('landing:plateSchematic', { name: 'Femur', count: document.querySelectorAll('#model li').length }),
+    );
+    expect(document.body.textContent).not.toContain(
+      i18n.t('landing:plate', { name: 'Femur', count: document.querySelectorAll('#model li').length }),
+    );
+  });
+
+  it('lists the structures the model has', async () => {
+    await renderLanding(null);
+    const listed = [...document.querySelectorAll('#model li')].map((item) => item.textContent);
+    expect(listed).toEqual(schematic.areas.list.map((area) => area.key));
   });
 
   it('the teacher part switches its screenshot with the arrow keys', async () => {

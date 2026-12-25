@@ -6,14 +6,14 @@ import {
   labelsFor,
   QUIZ_START,
   quizReducer,
-  scanShot,
+  storyShot,
   STORY_START,
   type QuizState,
   type StoryState,
 } from '../../src/landing/story';
 import { NEUTRAL_VIEWS, type ScanViews } from '../../src/landing/stage';
 
-/** Made-up views: the real ones come with the scan. */
+/** Made-up views: the real ones come with the model. */
 const views: ScanViews = {
   ...NEUTRAL_VIEWS,
   areaRoll: { wide: 0.1, narrow: 0.2 },
@@ -54,27 +54,30 @@ describe('the quiz', () => {
     expect(highlightFor(at({ scene: 'quiz' }))).toBeNull();
     const done = at({ scene: 'quiz', quiz: { index: QUIZ.length, answer: null, score: 3 } });
     expect(labelsFor(done, 'wide')).toEqual([]);
-    expect(scanShot(done, 'wide', views).area).toBeUndefined();
+    expect(storyShot(done, 'wide', views).area).toBeUndefined();
   });
 });
 
 describe('the stage for a step', () => {
-  it('takes the direction, distance and quiz place from the views of the scan', () => {
-    const chosen = scanShot(at({ scene: 'model', modelArea: 'linea pectinea' }), 'wide', views);
+  it('takes the direction, distance and quiz place from the views of the model', () => {
+    const chosen = storyShot(at({ scene: 'model', modelArea: 'linea pectinea' }), 'wide', views);
     expect(chosen).toMatchObject({ direction: [1, 0, 0], size: 1, roll: 0.1 });
     // Without a view the area's own normal gives the direction.
-    expect(scanShot(at({ scene: 'chapter' }), 'wide', views).direction).toBeUndefined();
-    expect(scanShot(at({ scene: 'quiz' }), 'wide', views)).toMatchObject({ direction: [0, 1, 0], at: [0.5, 0.5, 0.5] });
+    expect(storyShot(at({ scene: 'chapter' }), 'wide', views).direction).toBeUndefined();
+    expect(storyShot(at({ scene: 'quiz' }), 'wide', views)).toMatchObject({
+      direction: [0, 1, 0],
+      at: [0.5, 0.5, 0.5],
+    });
   });
 
   it('turns to the chosen area in the chapter and in the list', () => {
-    expect(scanShot(at({ scene: 'chapter' }), 'wide', views).area).toBe('caput femoris');
-    expect(scanShot(at({ scene: 'model', modelArea: 'linea pectinea' }), 'wide', views).area).toBe('linea pectinea');
-    expect(scanShot(at({ scene: 'model' }), 'wide', views).area).toBeUndefined();
+    expect(storyShot(at({ scene: 'chapter' }), 'wide', views).area).toBe('caput femoris');
+    expect(storyShot(at({ scene: 'model', modelArea: 'linea pectinea' }), 'wide', views).area).toBe('linea pectinea');
+    expect(storyShot(at({ scene: 'model' }), 'wide', views).area).toBeUndefined();
   });
 
   it('a narrow screen has its own shots and fewer labels at the opening', () => {
-    expect(scanShot(STORY_START, 'narrow', views)).not.toEqual(scanShot(STORY_START, 'wide', views));
+    expect(storyShot(STORY_START, 'narrow', views)).not.toEqual(storyShot(STORY_START, 'wide', views));
     expect(labelsFor(STORY_START, 'narrow').length).toBe(labelsFor(STORY_START, 'wide').length - 1);
   });
 });

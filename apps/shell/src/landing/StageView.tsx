@@ -182,12 +182,7 @@ export function StageView({
 
   const showViewer = armed && !failed;
   return (
-    <div
-      ref={rootRef}
-      className={styles.stage}
-      data-stage={live ? 'live' : 'poster'}
-      data-scan={source.scan || undefined}
-    >
+    <div ref={rootRef} className={styles.stage} data-stage={live ? 'live' : 'poster'}>
       {source.posters ? (
         <div ref={posterRef} className={styles.poster} aria-hidden="true">
           <div className={styles.frame}>
