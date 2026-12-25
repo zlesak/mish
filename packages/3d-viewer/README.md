@@ -106,12 +106,15 @@ viewer.current?.highlightArea(link.modelId, link.textureId, link.color);
 - **Panel** (`SpecimenPanel`, vlevo nahoře): pole textury (`TextureList`, jen hostitel s `textures` +
   `onTextureChange`), v názvu textury počet jejích oblastí, a pod ním seznam oblastí. `areaList="shown"` (výchozí): na
   scéně široké aspoň 50 rem od začátku otevřený; `"collapsible"` (kapitola): zavřený; `"hidden"` (editor kvízu i kvíz): oblasti v něm
-  nejsou. Panel, ve kterém je fokus, změna rozložení nezavře. Seznam se posune k vybrané oblasti. V nízké scéně
+  nejsou. O tom, zda je od začátku otevřený, se rozhodne jednou: změna velikosti ani otočení ho samy neotevřou ani
+  nezavřou a volba člověka platí v každém rozložení (#830, `useSpecimenPanel`). Seznam se posune k vybrané oblasti. V nízké scéně
   se zmenšuje jen seznam (aspoň asi dvě oblasti) a posouvá se sám; kde se nevejde ani to, posune se panel, ale pole hledání s fokusem zůstane vidět
   (`showOption`). Možnost, na které je klávesnice, je vždy vidět i v okně nižším než scéna: stránka se posune jen o tolik,
   kolik chybí (`useAreaListKeys`; příběh `AreaListLowWindow` se štítkem `area-keys` to projde skutečnými klávesami).
 - **Panel a „Vzhled“** jsou otevřené spolu jen tam, kde je levý sloupec vysoký aspoň 30 rem (`railHoldsBoth`); jinak,
-  a na telefonu vždy, otevření jednoho zavře druhý.
+  a na telefonu vždy, otevření jednoho zavře druhý. Když místo ubude, jeden se jen schová (`aside`, `useStageLayout`):
+  zůstane ten s fokusem, jinak ten, který člověk otevřel; schovaný se s místem vrátí, dokud člověk žádný neotevře ani
+  nezavře.
 - **Řádek výběru** (`SelectionRow`, ve scéně dole, i na celé obrazovce): barva, název, „Zaměřit oblast“ a „Zrušit výběr
   oblasti“ (tlačítka drží pohromadě na konci řádku); bez přepínače textur i název textury. Od začátku je to pojmenovaná
   skupina „Výběr“. Je jediným `role="status"` o výběru. Ve scéně si místo vedle panelu

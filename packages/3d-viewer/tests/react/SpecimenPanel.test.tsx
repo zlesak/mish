@@ -374,10 +374,13 @@ describe('where the rail has no room for the panel and "Vzhled" together', () =>
     expect(expanded('Textura a oblasti')).toBe('true');
   });
 
-  it('where there is room, both stay; a stage that shrinks closes "Vzhled"', async () => {
+  it('where there is room, both stay; a stage that shrinks under two the person opened closes "Vzhled"', async () => {
     const resize = stageOf({ width: 900, rail: 600 });
     await show(detail());
+    await press('Textura a oblasti');
+    await press('Textura a oblasti');
     await press('Zobrazit vzhled');
+    act(() => (document.activeElement as HTMLElement).blur());
     expect(expanded('Textura a oblasti')).toBe('true');
     await resize({ rail: 400 });
     expect(expanded('Textura a oblasti')).toBe('true');
@@ -427,14 +430,6 @@ describe('a change of the layout keeps the focus', () => {
     expect(document.activeElement).toBe(search);
   });
 
-  it('without the focus in it the panel follows the stage', async () => {
-    const resize = stageOf({ width: 900 });
-    await show(detail());
-    await waitFor(() => expect(expanded('Textura a oblasti')).toBe('true'));
-    await resize({ width: 700 });
-    expect(expanded('Textura a oblasti')).toBe('false');
-  });
-
   it('across the width of a phone the part with the focus stays open', async () => {
     const resize = screenOf(1440);
     await show(detail());
@@ -455,20 +450,152 @@ describe('a change of the layout keeps the focus', () => {
     resize(390);
     expect(document.activeElement).toBe(button(/^Textura modelu:/));
   });
+});
 
-  it('crossing the width of a phone starts again, without the earlier choice', async () => {
-    const resize = screenOf(390);
+// #830: a turned tablet. What the person opened or closed stays so; a panel open by default is decided once.
+describe('a turned screen', () => {
+  const leaveFocus = () => act(() => (document.activeElement as HTMLElement).blur());
+
+  it('an open panel stays open and a closed one closed, whatever the width of the stage', async () => {
+    const resize = stageOf({ width: 900 });
     await show(detail());
-    await press('Oblasti modelu · 2');
-    act(() => (document.activeElement as HTMLElement).blur());
-    resize(1440);
+    await waitFor(() => expect(expanded('Textura a oblasti')).toBe('true'));
+    await resize({ width: 700 });
     expect(expanded('Textura a oblasti')).toBe('true');
     await press('Textura a oblasti');
+    leaveFocus();
+    await resize({ width: 900 });
+    await resize({ width: 700 });
+    expect(expanded('Textura a oblasti')).toBe('false');
+  });
+
+  it('a panel closed from the start is not opened by a wider stage', async () => {
+    const resize = stageOf({ width: 700 });
+    await show(detail());
+    await resize({ width: 900 });
+    expect(expanded('Textura a oblasti')).toBe('false');
+  });
+
+  it('where both no longer fit, the panel open by default goes, "Vzhled" stays, and two turns end where they began', async () => {
+    const resize = stageOf({ width: 900, rail: 600 });
+    await show(detail());
+    await press('Zobrazit vzhled');
+    for (const rail of [400, 450, 400]) {
+      await resize({ rail });
+      expect(expanded('Textura a oblasti')).toBe('false');
+      expect(expanded('Skrýt vzhled')).toBe('true');
+    }
+    await resize({ rail: 600 });
+    expect(expanded('Textura a oblasti')).toBe('true');
+    expect(expanded('Skrýt vzhled')).toBe('true');
+  });
+
+  it('the focus on the button of "Vzhled" keeps it, like the focus in it', async () => {
+    const resize = stageOf({ width: 900, rail: 600 });
+    await show(detail());
+    await press('Textura a oblasti');
+    await press('Textura a oblasti');
+    await press('Zobrazit vzhled');
+    await resize({ rail: 400 });
+    expect(expanded('Skrýt vzhled')).toBe('true');
+    expect(expanded('Textura a oblasti')).toBe('false');
+  });
+
+  it('the panel the focus is in stays, "Vzhled" goes and comes back with the room', async () => {
+    const resize = stageOf({ width: 900, rail: 600 });
+    await show(detail());
+    await press('Zobrazit vzhled');
+    focusOn(areaCombobox());
+    await resize({ rail: 400 });
+    expect(expanded('Zobrazit vzhled')).toBe('false');
+    expect(expanded('Textura a oblasti')).toBe('true');
+    await resize({ rail: 600 });
+    expect(expanded('Skrýt vzhled')).toBe('true');
+  });
+
+  it.each([
+    ['closes what stayed', ['Skrýt vzhled'], 'false', 'false'],
+    ['opens what was set aside', ['Textura a oblasti'], 'true', 'false'],
+  ])('after the person %s, a turn back opens nothing else', async (_name, presses, panel, appearance) => {
+    const resize = stageOf({ width: 900, rail: 600 });
+    await show(detail());
+    await press('Zobrazit vzhled');
+    await resize({ rail: 400 });
+    for (const name of presses) await press(name);
+    leaveFocus();
+    await resize({ rail: 600 });
+    expect(expanded('Textura a oblasti')).toBe(panel);
+    expect(expanded(/(Zobrazit|Skrýt) vzhled/)).toBe(appearance);
+  });
+
+  it('a set aside panel the person opens is theirs: a phone shows it too', async () => {
+    const media = screenOf(1440);
+    const resize = stageOf({ width: 900, rail: 600 });
+    await show(detail());
+    await press('Zobrazit vzhled');
+    await resize({ rail: 400 });
+    await press('Textura a oblasti');
     act(() => (document.activeElement as HTMLElement).blur());
+    media(390);
+    expect(expanded('Oblasti modelu · 2')).toBe('true');
+  });
+
+  it('Escape from the model on the one that stayed forgets the other too', async () => {
+    const resize = stageOf({ width: 900, rail: 600 });
+    await show(detail());
+    await press('Zobrazit vzhled');
+    await press('Celá obrazovka');
+    focusOn(areaCombobox());
+    await resize({ rail: 400 });
+    focusOn(screen.getByRole('application'));
+    await userEvent.keyboard('{Escape}');
+    await resize({ rail: 600 });
+    expect(expanded('Textura a oblasti')).toBe('false');
+    expect(expanded('Zobrazit vzhled')).toBe('false');
+  });
+
+  it('the panel the person opened is the same one as a section below the model, and back', async () => {
+    const resize = screenOf(1440);
+    await show(detail());
+    await press('Textura a oblasti');
+    await press('Textura a oblasti');
+    leaveFocus();
+    resize(390);
+    expect(expanded('Oblasti modelu · 2')).toBe('true');
+    expect(expanded(/^Textura modelu:/)).toBe('false');
+    resize(1440);
+    expect(expanded('Textura a oblasti')).toBe('true');
+  });
+
+  it('a section opened on a phone is the panel beside the model and stays that section', async () => {
+    const resize = screenOf(390);
+    await show(detail());
+    await press(/^Textura modelu:/);
+    leaveFocus();
+    resize(1440);
+    expect(expanded('Textura a oblasti')).toBe('true');
+    resize(390);
+    expect(expanded(/^Textura modelu:/)).toBe('true');
+    await press(/^Textura modelu:/);
+    leaveFocus();
+    resize(1440);
+    expect(expanded('Textura a oblasti')).toBe('false');
+  });
+
+  it('a panel open by default is not shown on a phone and is there again beside the model', async () => {
+    const resize = screenOf(1440);
+    await show(detail());
     resize(390);
     expect(expanded('Oblasti modelu · 2')).toBe('false');
     resize(1440);
     expect(expanded('Textura a oblasti')).toBe('true');
+  });
+
+  it('a page first shown on a phone does not open the panel when turned', async () => {
+    const resize = screenOf(390);
+    await show(detail());
+    resize(1440);
+    expect(expanded('Textura a oblasti')).toBe('false');
   });
 });
 

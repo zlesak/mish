@@ -122,14 +122,18 @@ function ViewerScene(
   const canvasHostRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   // The order of the hooks is the order of their effects, and so of the calls on the controller and to the host.
-  const { railRef, panelRef, appearanceRef, narrow, stageWide, onPanelShown, onAppearanceOpen } = useStageLayout();
+  const { railRef, panelRef, appearanceRef, narrow, stageWide, aside, choose } = useStageLayout();
   // Fullscreen takes the stage with the hint and the viewer's notices (one element each, never remounted on a toggle).
   const fullscreenRef = useRef<HTMLDivElement>(null);
   // An Escape from anywhere closes the panel "Textura a oblasti" before it leaves the full screen (#668).
   const fullscreen = useFullscreen(
     fullscreenRef,
     // Not while the tools are shut off (a failed or missing model): there is no panel to close.
-    () => !railRef.current?.hasAttribute('inert') && !!panelRef.current?.close(),
+    () => {
+      if (railRef.current?.hasAttribute('inert') || !panelRef.current?.close()) return false;
+      choose('panel', false);
+      return true;
+    },
   );
   // The same element as state: the control help's panel is rendered into it (#452), so it shows in native fullscreen.
   const [fullscreenRoot, setFullscreenRoot] = useState<HTMLDivElement | null>(null);
@@ -268,7 +272,8 @@ function ViewerScene(
       <SpecimenPanel
         ref={panelRef}
         wide={stageWide}
-        onShown={onPanelShown}
+        aside={aside === 'panel'}
+        onChoose={(opened) => choose('panel', opened)}
         narrow={narrow}
         openOnWide={props.areaList !== 'collapsible'}
         {...(choices && onTextureChange
@@ -361,7 +366,8 @@ function ViewerScene(
                   onMaskOpacityChange={(opacity) => scene.changeOpacity(opacity, highlight)}
                   onBackgroundChange={scene.changeBackground}
                   ref={appearanceRef}
-                  onOpen={onAppearanceOpen}
+                  aside={aside === 'appearance'}
+                  onChoose={(opened) => choose('appearance', opened)}
                   {...(callouts.available ? { callouts: { pressed: callouts.on, onToggle: callouts.toggle } } : {})}
                   {...(partsAllowed && !unavailable && !failed
                     ? { partsTexture: { mode: shownPartsMode, onChange: parts.change, note: partsNote } }
