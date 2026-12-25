@@ -1119,6 +1119,14 @@
     .stage:not([data-fullscreen]):has(button[aria-expanded='true']:not([data-toggletip] button)) {
     block-size: var(--mish-stage-low, calc(100svh - 7rem));
   }
+
+  /* The list of areas, asked for, may be higher than the window: a host says how high (`--mish-stage-list`). */
+  :global([data-viewer-fill])
+    .stage:not([data-fullscreen]):has(
+      [data-panel-content]:not([hidden]) [data-panel-section='areas']:not([hidden]) [role='listbox']
+    ) {
+    block-size: max(var(--mish-stage-low, calc(100svh - 7rem)), var(--mish-stage-list, 0rem));
+  }
   /* stylelint-enable selector-pseudo-class-no-unknown */
 }
 

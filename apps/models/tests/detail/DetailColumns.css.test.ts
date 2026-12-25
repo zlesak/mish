@@ -73,3 +73,8 @@ describe('the layout of a model detail (#613)', () => {
     expect(css).toMatch(/\n\.slot > \[role='status'\] \{[^}]*position: static;[^}]*clip-path: none;/);
   });
 });
+
+it('#825: in a low window the opened list of areas has room for three of them', () => {
+  const styles = fs.readFileSync(path.join(__dirname, '../../src/detail/DetailColumns.module.css'), 'utf8');
+  expect(styles).toMatch(/\(height < 30rem\) \{\s*\.layout \{\s*--mish-stage-list: 34rem;/);
+});

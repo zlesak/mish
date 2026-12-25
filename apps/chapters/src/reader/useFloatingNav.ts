@@ -9,18 +9,23 @@ import { useWideLayout, WIDE_QUERY } from '@mish/remote-kit/scene-layout';
 
 export { useWideLayout, WIDE_QUERY };
 
+/** Below it (30rem) the scene does not stick (Reader.module.css). */
+const LOW_WINDOW = 480;
+
 /**
- * Whether the bar and the cookie bar would leave less than a third of the window to the page (large text on a small
- * phone): then everything the keyboard reaches lay behind them.
+ * Whether the bar must rest: in a low window below two columns it took the strip the text had under the scene, and
+ * where it and the cookie bar would leave less than a third of the window to the page (large text on a small phone),
+ * everything the keyboard reaches lay behind them.
  */
-function useCrowded(navRef: RefObject<HTMLElement | null>, stepKey: string): boolean {
+function useCrowded(navRef: RefObject<HTMLElement | null>, stepKey: string, wide: boolean): boolean {
   const [crowded, setCrowded] = useState(false);
   useEffect(() => {
     const measure = () => {
       const root = document.documentElement;
       const cookie = parseFloat(getComputedStyle(root).getPropertyValue('--mish-cookie-bar-height')) || 0;
       const taken = (navRef.current?.offsetHeight ?? 0) + cookie;
-      setCrowded(window.innerHeight - taken < window.innerHeight / 3);
+      const low = !wide && window.innerHeight < LOW_WINDOW;
+      setCrowded(low || window.innerHeight - taken < window.innerHeight / 3);
     };
     measure();
     const resize = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
@@ -34,7 +39,7 @@ function useCrowded(navRef: RefObject<HTMLElement | null>, stepKey: string): boo
       shell?.disconnect();
       window.removeEventListener('resize', measure);
     };
-  }, [navRef, stepKey]);
+  }, [navRef, stepKey, wide]);
   return crowded;
 }
 
@@ -48,7 +53,7 @@ export function useFloatingNav(
   navRef: RefObject<HTMLElement | null>,
 ): boolean {
   const [progressVisible, setProgressVisible] = useState(true);
-  const crowded = useCrowded(navRef, stepKey);
+  const crowded = useCrowded(navRef, stepKey, wide);
 
   useEffect(() => {
     const progress = progressRef.current;

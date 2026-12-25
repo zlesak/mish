@@ -80,3 +80,11 @@ it('#825: the help, which opens on hover, is no opened panel: it does not change
   expect(expanded).toHaveLength(2);
   for (const rule of expanded) expect(rule).toContain(':not([data-toggletip] button)');
 });
+
+it('#825: in a low window an opened list of areas may make the stage higher, as much as the host says', () => {
+  const flat = css.replace(/\s+/g, ' ').replace(/\( /g, '(').replace(/ \)/g, ')');
+  expect(flat).toContain(
+    ":has([data-panel-content]:not([hidden]) [data-panel-section='areas']:not([hidden]) [role='listbox']) " +
+      '{ block-size: max(var(--mish-stage-low, calc(100svh - 7rem)), var(--mish-stage-list, 0rem)); }',
+  );
+});

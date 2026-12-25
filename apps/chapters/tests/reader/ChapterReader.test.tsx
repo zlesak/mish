@@ -2094,6 +2094,15 @@ describe('the reader’s small faults (#825)', () => {
     await waitFor(() => expect(nav().hasAttribute('data-floating')).toBe(false));
   });
 
+  it('the bar does not float in a low window below two columns: no line of the text would be left', async () => {
+    spies.push(vi.spyOn(window, 'innerHeight', 'get').mockReturnValue(390));
+    await openAt(844);
+    seen(progress().parentElement!, false);
+    expect(nav().hasAttribute('data-floating')).toBe(false);
+    resize(1280);
+    await waitFor(() => expect(nav().hasAttribute('data-floating')).toBe(true));
+  });
+
   it.each(['#%', '#%E0%A4%A'])('a broken address (%s) still shows the chapter', async (hash) => {
     window.location.hash = hash;
     await openAt(1440);

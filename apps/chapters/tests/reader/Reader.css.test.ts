@@ -180,6 +180,10 @@ describe('reader layout', () => {
     expect(declarations(print, hidden)['display']).toBe('none');
   });
 
+  it('#825: in a low window the opened list of areas has room for three of them', () => {
+    expect(reader).toMatch(/\(height < 30rem\) \{\s*\.columns \{\s*--mish-stage-list: 30rem;/);
+  });
+
   it('#727: on paper the text takes the whole width, for a table of many columns', () => {
     expect(reader).toMatch(/@media print \{\s*\.article \{\s*max-inline-size: none;/);
   });

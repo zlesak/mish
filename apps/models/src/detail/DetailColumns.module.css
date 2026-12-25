@@ -119,6 +119,14 @@
   padding-inline-end: var(--mish-space-8);
 }
 
+/* A low window below two columns (a phone turned): the viewer's stage is lower than the window, and an opened list of
+   areas, under the choice of the texture, may make it higher. */
+@media screen and (width >= 40rem) and (width < 64rem) and (height < 30rem) {
+  .layout {
+    --mish-stage-list: 34rem;
+  }
+}
+
 /* A tablet: the scene stays at the top while the description scrolls under it; in a window too low for the text size it
    scrolls away with the page (`data-loose`). */
 @media screen and (width >= 40rem) and (width < 64rem) and (height >= 30rem) {

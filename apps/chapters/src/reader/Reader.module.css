@@ -437,6 +437,10 @@
 /* A low window: the viewer's stage is lower than the window (ModelViewer.module.css), but an enlarged one takes it,
    less the bar above it. */
 @media (width >= 40rem) and (width < 64rem) and (height < 30rem) {
+  .columns {
+    --mish-stage-list: 30rem;
+  }
+
   .columns[data-enlarged] {
     --mish-stage-low: calc(100svh - 4.5rem);
   }
