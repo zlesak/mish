@@ -62,7 +62,9 @@ export function QuizResultPage({ Page }: { Page: ComponentType<RemotePageProps> 
   // Nothing of a result stays in the client after the page is left (ASM-071): it may hold the key with the names of
   // areas, the next visit must show only what the server says then, and an attempt started from here sees none of it.
   const query = useGetQuizResult(resultId, { query: { retry: false, gcTime: 0 } });
-  const [step, setStep] = useState(0);
+  // The step belongs to its result: another one in the same route starts at its summary.
+  const [shown, setShown] = useState({ resultId, step: 0 });
+  const step = shown.resultId === resultId ? shown.step : 0;
   const focusStepRef = useRef(false);
   const numbersRef = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -124,7 +126,7 @@ export function QuizResultPage({ Page }: { Page: ComponentType<RemotePageProps> 
           : t('result.grade.failed');
   const goTo = (index: number) => {
     focusStepRef.current = true;
-    setStep(index);
+    setShown({ resultId, step: index });
   };
   const stepLabel = (outcome: string, n: number) =>
     outcome === 'correct'

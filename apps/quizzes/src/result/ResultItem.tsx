@@ -90,7 +90,7 @@ export function ResultItem({ item, number, total }: { item: QuizResultItem; numb
         </span>
         <h2 id="quiz-step" tabIndex={-1} className={styles.prompt}>
           {/* A long one keeps the model in the window: it scrolls by itself. */}
-          <span ref={reachScrolled} className={styles.prompt} data-prompt="">
+          <span key={q.questionId} ref={reachScrolled} className={styles.prompt} data-prompt="">
             {q.questionText}
           </span>
         </h2>

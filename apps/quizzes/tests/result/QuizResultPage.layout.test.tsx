@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
 // #613 R26, R62: the result in the attempt's layout: one bar with the numbers and the score, "Předchozí" / "Další" at the
 // foot, and a question on a model with its scene (beside it from 64rem, under its answer narrower). One scene at a time.
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { act, cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { I18n } from '@mish/i18n';
 import { fakeAuth, tokensFor } from '../auth';
-import { loadI18n, remote, warmUp } from '../render';
+import { goTo, loadI18n, remote, warmUp } from '../render';
 import { fakeApi, json, result } from '../player/fakeApi';
 
 vi.mock('@mish/3d-viewer', () => ({
@@ -89,5 +89,39 @@ describe('the layout of a result', () => {
     expect(scene.closest('[data-stage]')).toBeTruthy();
     await userEvent.setup().click(screen.getByRole('button', { name: t('result.summaryStep') }));
     expect(screen.queryByTestId('viewer')).toBeNull();
+  });
+
+  const next = () => screen.getByRole('button', { name: t('result.next') });
+  const prompt = () => document.querySelector('[data-prompt]');
+
+  it('Next and a number put the keyboard on the question; the next question’s text is a new box', async () => {
+    serve();
+    const user = userEvent.setup();
+    render(remote(i18n, PATH));
+    await screen.findByRole('navigation', { name: t('result.parts') });
+    await user.click(next());
+    expect(document.activeElement?.id).toBe('quiz-step');
+    // A long text scrolled down must not leave the next one scrolled, and its reach by keyboard is counted again.
+    const first = prompt();
+    await user.click(next());
+    expect(prompt()).not.toBe(first);
+    expect(document.activeElement?.id).toBe('quiz-step');
+    await user.click(screen.getByRole('button', { name: t('result.summaryStep') }));
+    expect(document.activeElement?.id).toBe('quiz-step');
+  });
+
+  it('another result in the same page starts at its summary', async () => {
+    const short = { ...data, id: 'r2', items: data.items.slice(0, 1) };
+    vi.stubGlobal(
+      'fetch',
+      fakeApi({ 'GET /api/results/r1': () => json(data), 'GET /api/results/r2': () => json(short) }).api,
+    );
+    const user = userEvent.setup();
+    render(remote(i18n, PATH));
+    await screen.findByRole('navigation', { name: t('result.parts') });
+    await user.click(next());
+    await user.click(next());
+    await act(async () => void (await goTo('/quizzes/results/r2')));
+    expect(await screen.findByRole('heading', { level: 2, name: t('result.score') })).toBeTruthy();
   });
 });

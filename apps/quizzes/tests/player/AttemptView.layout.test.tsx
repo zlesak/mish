@@ -321,4 +321,14 @@ describe('a question on a model in the layout with a stage (#613)', () => {
     expect(radios()).toHaveLength(2);
     expect((radios()[0] as HTMLInputElement).checked).toBe(true);
   });
+
+  it('a viewer that fails in full screen offers no letters there either', async () => {
+    render(<Page n={1} />);
+    await drawn();
+    click('full');
+    expect(radios()).toHaveLength(2);
+    click('fail');
+    await settled();
+    expect(radios()).toHaveLength(0);
+  });
 });

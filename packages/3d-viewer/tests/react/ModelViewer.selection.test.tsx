@@ -343,7 +343,7 @@ describe('#251 quiz: highlights on the question texture, explained', () => {
       'Vybraná oblast zůstává v barvě, ostatní oblasti jsou ztlumené.',
     );
     expect(screen.getByTestId('correct-area').textContent).toBe(
-      'Správná oblast: B Na modelu je obtažená černobílou přerušovanou čarou a šrafovaná.',
+      'Správná oblast: B. Na modelu je obtažená černobílou přerušovanou čarou a šrafovaná.',
     );
   });
 
