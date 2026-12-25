@@ -1195,10 +1195,48 @@ describe('listQuizzes?hasIssues=true (QZ-047, QZ-049, R55, #63, #233)', () => {
     expect(res.total).toBe(1);
     expect(res.elements[0]!.issueCount).toBe(1);
     expectShape(S('QuickQuiz'), res.elements[0]);
-    // …while the plain list still shows her the foreign quiz (Q10 A) and carries no issueCount.
+    // …while the plain list still shows her the foreign quiz (Q10 A), without its count.
     const plain = await get('/api/quizzes', alice);
     expect(plain.body.elements.map((e: { id: string }) => e.id)).toContain(c);
-    for (const e of plain.body.elements) expect(e).not.toHaveProperty('issueCount');
+    expect(countsOf(plain.body)).toEqual({ [a]: 1 });
+  });
+
+  /** The rows of a list that carry `issueCount`, by quiz id. */
+  const countsOf = (body: { elements: { id: string; issueCount?: number }[] }) =>
+    Object.fromEntries(body.elements.filter((e) => 'issueCount' in e).map((e) => [e.id, e.issueCount]));
+
+  // QZ-047: the plain list tells the count only to those of quiz.list-issues – the owner who is a teacher and the admin.
+  it.each([
+    ['the owner (alice, teacher)', alice, ['a']],
+    ['another owner (dana, teacher)', dana, ['c']],
+    ['a teacher who owns neither', () => auth('erin', ['teacher']), []],
+    ['the admin', carol, ['a', 'c']],
+    ['a student', bart, []],
+    ['an owner who is no teacher any more', () => auth('alice', ['student']), []],
+  ] as const)('QZ-047: the plain list carries issueCount for %s', async (_, who, expected) => {
+    const ids = await seed();
+    // Published, so that a student sees the rows at all.
+    await quizzes().updateMany({}, { $set: { state: 'published' } });
+    const res = await get('/api/quizzes?sortBy=name', who);
+    expect(res.status).toBe(200);
+    expect(res.body.total).toBe(3);
+    expect(countsOf(res.body)).toEqual(Object.fromEntries(expected.map((k) => [ids[k], 1])));
+    for (const e of res.body.elements) expectShape(S('QuickQuiz'), e);
+  });
+
+  it('QZ-047: a quiz without a finding carries no issueCount, and the count of others shows nowhere else', async () => {
+    const { a, b } = await seed();
+    const res = await get('/api/quizzes', alice);
+    expect(res.body.elements.find((e: { id: string }) => e.id === b)).not.toHaveProperty('issueCount');
+    await quizzes().updateOne({ _id: a }, { $set: { state: 'published' } });
+    expect((await get(`/api/quizzes/${a}/summary`, bart)).body).not.toHaveProperty('issueCount');
+  });
+
+  it('QZ-047: the list cannot be sorted by the count', async () => {
+    await seed();
+    const res = await get('/api/quizzes?sortBy=issueCount', bart);
+    expect(res.status).toBe(400);
+    expect(res.body).toMatchObject({ code: 'REQUEST_INVALID', errors: [{ parameter: 'sortBy' }] });
   });
 
   it('QZ-047: the admin gets every quiz with a finding, the student an empty page (200, not 403)', async () => {
@@ -1352,7 +1390,7 @@ describe('listQuizzes?hasIssues=true (QZ-047, QZ-049, R55, #63, #233)', () => {
     const plain = await get('/api/quizzes?hasIssues=false', alice);
     expect(plain.status).toBe(200);
     expect(plain.body.elements.map((e: { id: string }) => e.id)).toContain(b);
-    for (const e of plain.body.elements) expect(e).not.toHaveProperty('issueCount');
+    expect(plain.body).toEqual((await get('/api/quizzes', alice)).body);
     const bad = await get('/api/quizzes?hasIssues=maybe', alice);
     expect(bad.status).toBe(400);
     expect(bad.body).toMatchObject({ code: 'REQUEST_INVALID', errors: [{ parameter: 'hasIssues' }] });

@@ -90,7 +90,7 @@ export function ResultItem({ item, number, total }: { item: QuizResultItem; numb
             <thead>
               <tr>
                 <th scope="col">{t('result.item')}</th>
-                <th scope="col">{t('result.yourMatch')}</th>
+                <th scope="col">{t('result.match')}</th>
                 {correct?.type === 'MATCHING' ? <th scope="col">{t('result.correctMatch')}</th> : null}
               </tr>
             </thead>
@@ -111,7 +111,7 @@ export function ResultItem({ item, number, total }: { item: QuizResultItem; numb
         </ScrollRegion>
       ) : (
         <dl className={styles.answerLine}>
-          <dt>{t('result.yourAnswer')}</dt>
+          <dt>{t('result.answer')}</dt>
           <dd>{answerText(item, item.answer)}</dd>
           {correct ? (
             <>

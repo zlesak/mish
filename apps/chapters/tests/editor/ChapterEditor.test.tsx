@@ -3889,3 +3889,96 @@ describe('main area of a subchapter (#615, CH-050)', () => {
     );
   }, 30_000);
 });
+
+// #552: what the editor hands to the parts it is made of.
+describe('the wiring of the editor’s parts (#552)', () => {
+  const nameBox = () => screen.getByRole('textbox', { name: new RegExp(t('editor.basics.name')) });
+  const press = (name: string) => user().click(screen.getByRole('button', { name }));
+
+  it('a save or the preview takes the freshest document, also one the editor has not reported', async () => {
+    await openStored();
+    editor.current = { blocks: [p('late', 'Jen v editoru.')] };
+    await press(t('editor.actions.preview'));
+    expect(await screen.findByText('Jen v editoru.')).toBeTruthy();
+  });
+
+  it('an older create that was stored leaves the form changed, also when only the content differs', async () => {
+    lostCreates = 1;
+    const real = fetchSpy.getMockImplementation()!;
+    onTestFinished(() => void fetchSpy.mockImplementation(real));
+    fetchSpy.mockImplementation(async (input, init) => {
+      if (init?.method !== 'PUT') return real(input, init);
+      await real(input, init);
+      return problem(500, 'INTERNAL_ERROR');
+    });
+    await openNew();
+    // Given only when a save asks for it, so the form itself never heard of a change.
+    editor.current = { blocks: [p('p1', 'Text v editoru.')] };
+    await user().type(nameBox(), 'Nov');
+    await pickModel(t('editor.models.chooseOf', { row: t('editor.models.main') }), 'Stehenní kost');
+    await screen.findByText(t('editor.check.areasOk'));
+    await press(t('editor.actions.saveDraft'));
+    await screen.findByText(t('editor.saveFailed'));
+    // As the chapter read back holds it: only its content differs from the form, which was never typed into.
+    await user().type(nameBox(), 'á');
+    await press(t('editor.actions.saveDraft'));
+    await waitFor(() => expect(sent('PUT', '/api/chapters/new1')).toHaveLength(1));
+    await waitFor(() => expect(currentLocation()).toBe('/chapters/new1/edit'));
+    await press(t('editor.actions.cancel'));
+    expect(await screen.findByRole('alertdialog', { name: t('editor.leave.title') })).toBeTruthy();
+  }, 30_000);
+
+  it('the delete button of its dialog is pending while the delete runs', async () => {
+    const real = fetchSpy.getMockImplementation()!;
+    onTestFinished(() => void fetchSpy.mockImplementation(real));
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    fetchSpy.mockImplementation(async (input, init) => {
+      if (init?.method === 'DELETE') await gate;
+      return real(input, init);
+    });
+    await openStored();
+    await press(t('editor.actions.delete'));
+    const dialog = await screen.findByRole('alertdialog', { name: t('editor.deleteDialog.title') });
+    const confirm = () => within(dialog).getByRole('button', { name: new RegExp(t('editor.deleteDialog.confirm')) });
+    await user().click(confirm());
+    expect(within(confirm()).getByRole('progressbar')).toBeTruthy();
+    await act(async () => release());
+  });
+
+  it('the conflict dialog unfolds the differences and folds them again', async () => {
+    updateStatus = 409;
+    await openStored();
+    await user().type(nameBox(), ' II');
+    await press(t('editor.actions.saveDraft'));
+    const dialog = await screen.findByRole('alertdialog', { name: t('editor.conflict.title') });
+    await user().click(within(dialog).getByRole('button', { name: t('editor.conflict.showDiff') }));
+    await user().click(within(dialog).getByRole('button', { name: t('editor.conflict.hideDiff') }));
+    expect(within(dialog).getByRole('button', { name: t('editor.conflict.showDiff') })).toBeTruthy();
+  });
+
+  it('the bar counts the subchapters and the distinct models of the form', async () => {
+    await openStored();
+    expect(screen.getByText(t('editor.status.summary', { subchapters: 3, models: 2 }))).toBeTruthy();
+  });
+
+  it('a restore of a published chapter whose answer is lost is recognised as done', async () => {
+    const real = fetchSpy.getMockImplementation()!;
+    onTestFinished(() => void fetchSpy.mockImplementation(real));
+    fetchSpy.mockImplementation(async (input, init) => {
+      const response = await real(input, init);
+      if (String(input).includes('/restore')) throw new TypeError('Failed to fetch');
+      return response;
+    });
+    await openStored({ state: 'published' });
+    await press(t('editor.actions.history'));
+    const dialog = await screen.findByRole('dialog', { name: t('editor.history.title') });
+    await user().click(await within(dialog).findByRole('button', { name: new RegExp(`^${t('editor.history.show')}`) }));
+    await user().click(await within(dialog).findByRole('button', { name: t('editor.history.restore') }));
+    await user().click(within(dialog).getByRole('button', { name: t('editor.history.confirm') }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: t('editor.history.title') })).toBeNull());
+    expect(showToast).toHaveBeenCalledWith(
+      expect.objectContaining({ title: t('editor.history.restored', { version: 2 }) }),
+    );
+  });
+});

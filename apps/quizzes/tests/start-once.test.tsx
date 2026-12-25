@@ -62,7 +62,15 @@ describe('a double press on a start button', () => {
   });
 
   it('"Zkusit znovu" in the result', async () => {
-    vi.stubGlobal('fetch', fakeApi({ 'GET /api/results/r1': () => json(result({ quizId: 'quiz1' })) }).api);
+    const quiz = { id: 'quiz1', name: 'Kosti', state: 'published', maxAttempts: null };
+    vi.stubGlobal(
+      'fetch',
+      fakeApi({
+        'GET /api/results/r1': () => json(result({ quizId: 'quiz1' })),
+        'GET /api/quizzes/quiz1/summary': () => json(quiz),
+        'GET /api/attempts': () => json({ quizId: 'quiz1', attemptsUsed: 1, maxAttempts: null, running: null }),
+      }).api,
+    );
     render(browserRemote(i18n, '/quizzes/results/r1'));
     await pressTwice(i18n.t('quiz-player:result.tryAgain'));
   });

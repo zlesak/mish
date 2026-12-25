@@ -163,6 +163,8 @@ export const guides = {
           { click: { role: 'button', name: '^Zobrazit ovládání modelu$' } },
           { click: { role: 'button', name: '^Výchozí pohled$' } },
           { click: { role: 'button', name: '^Skrýt ovládání modelu$' } },
+          // At the top of the page: scrolled, the picture would show the hidden skip link over its edge.
+          { scrollTo: { selector: 'h1', top: 200 } },
           { wait: 2000 },
         ],
         region: { selector: 'main' },

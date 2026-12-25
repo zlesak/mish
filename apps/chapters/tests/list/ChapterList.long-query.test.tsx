@@ -42,6 +42,7 @@ let mode: 'ok' | 'invalid' | 'down' = 'ok';
 const fetchSpy = vi.fn(async (input: RequestInfo | URL) => {
   const url = new URL(String(input), 'https://app');
   if (url.pathname === '/api/models/batch') return json([]);
+  if (url.pathname === '/api/chapters/reading-progress') return json({ total: 0, page: 0, elements: [] });
   if (mode === 'down') return down();
   if (mode === 'invalid' || (url.searchParams.get('searchText') ?? '').length > 200) return tooBig('searchText');
   return json({ total: 1, page: 0, elements: [chapter] });

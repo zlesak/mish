@@ -83,6 +83,21 @@ describe('quizzes listing for a teacher (#91)', () => {
     expect(fetchSpy.mock.calls.map(([u]) => new URL(String(u), 'https://app').pathname)).toEqual(['/api/quizzes']);
   });
 
+  it.each([
+    [1, '1 nález ke kontrole'],
+    [2, '2 nálezy ke kontrole'],
+    [5, '5 nálezů ke kontrole'],
+  ])('QZ-050: a row with %i findings says so; a row without the field says nothing', async (issueCount, text) => {
+    fetchSpy.mockImplementationOnce(async () =>
+      json({ ...page, elements: [quiz({ issueCount }), quiz({ id: 'q2', name: 'Pánev' })] }),
+    );
+    render(remote(i18n, '/quizzes'));
+    await screen.findByRole('link', { name: 'Kosti stehna' });
+    const [first, second] = rows();
+    expect(within(first!).getByText(text)).toBeTruthy();
+    expect(within(second!).queryByText(/nález/)).toBeNull();
+  });
+
   it('Moje koncepty, state, search and chapter from a link go to the request', async () => {
     render(remote(i18n, '/quizzes?scope=mine-drafts&q=femur&chapter=c1'));
     await screen.findByRole('link', { name: 'Kosti stehna' });

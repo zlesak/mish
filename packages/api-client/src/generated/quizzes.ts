@@ -143,8 +143,9 @@ export const PublicationState = {
  */
 export type QuickQuiz = EntityBase & {
   /**
-   * Jen ve výpisu s `hasIssues=true` (v1.1, QZ-047): počet nálezů kvízu (`issues`), od Po v1 uložená
-   * projekce (QZ-049). Jinde chybí.
+   * Počet nálezů kvízu (`issues`), od Po v1 uložená projekce (QZ-049). Jen ve výpisu `listQuizzes`, jen
+   * u kvízu s nálezem a jen tomu, komu ho dovolí akce `quiz.list-issues`: učiteli u vlastního kvízu,
+   * správci u každého (QZ-047, QZ-050). Jinak pole chybí.
    * @minimum 1
    */
   readonly issueCount?: number;
@@ -1136,7 +1137,8 @@ export type ListQuizzesParams = {
    * **v1.1** ([ADR 0007](../adr/0007-rozsireni-v11.md) R55, QZ-047; přehled učitele „Vyžaduje
    * pozornost“). `true` = jen kvízy, které mají aspoň jeden nález v `issues` (stejný výpočet jako
    * `getQuiz.issues`, R43) **a** které volající vlastní (správce všechny): akce `quiz.list-issues`.
-   * Student s `hasIssues=true` dostane prázdnou stránku (200). Řádky pak nesou `issueCount`. Od Po v1
+   * Student s `hasIssues=true` dostane prázdnou stránku (200). Řádky pak nesou `issueCount`; v běžném
+   * výpisu ho nese jen řádek, který `quiz.list-issues` volajícímu dovolí (QZ-050). Od Po v1
    * (PV-8, QZ-049, [ADR 0009](../adr/0009-po-v1.md) R88) je počet nálezů uložená projekce přepočítaná při
    * uložení kvízu a po `ModelChanged`, `ModelPublished`, `ModelUnpublished` a `ModelDeleted` (obvykle do
    * sekundy, AS-05; detail `getQuiz.issues` počítá vždy hned): stránkování a `total` jsou skutečné, bez stropu

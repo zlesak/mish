@@ -6,6 +6,11 @@
     "loading": "Searching…",
     "count": "{count, plural, one {# value selected} other {# values selected}}"
   },
+  "reading": {
+    "notStarted": "Not started",
+    "read": "Read",
+    "reading": "Read {read} of {total}"
+  },
   "searchNotice": {
     "shortened": "The query is too long (at most {max, number} characters). Only its beginning is searched."
   },

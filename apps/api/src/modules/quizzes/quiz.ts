@@ -124,7 +124,7 @@ export interface QuickQuizView {
   readonly questionCount: number;
   readonly maxScore: number;
   readonly hasTextureQuestion: boolean;
-  /** Only in the `hasIssues=true` list (QZ-047, QZ-049): the stored number of findings of the quiz. */
+  /** Only in the lists (QZ-047, QZ-049): the stored number of findings, for those `quiz.list-issues` allows. */
   readonly issueCount?: number;
 }
 

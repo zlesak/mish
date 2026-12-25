@@ -502,6 +502,109 @@ describe('CH-032: the progress is the caller’s own, and only of what the calle
   });
 });
 
+// --------------------------------------------------------------------------------------------------- chapterId (#669)
+
+describe('CH-032 (#669): the caller’s progress of the chapters a page of a listing shows (chapterId)', () => {
+  const idsOf = (body: { elements: { chapter: { id: string } }[] }) => body.elements.map((e) => e.chapter.id);
+  const ofChapters = (...ids: string[]) => `?size=20&${ids.map((id) => `chapterId=${id}`).join('&')}`;
+  const row = (userId: string, chapterId: string, minutesAgo = 0): ReadingDocument => ({
+    _id: readingId(userId, chapterId),
+    userId,
+    chapterId,
+    lastSubchapterId: 'h1',
+    readSubchapterIds: ['h1'],
+    lastVisited: new Date(Date.now() - minutesAgo * 60_000),
+  });
+
+  it('CH-032: only the asked chapters, however old the visit; one not started is simply not there', async () => {
+    for (let i = 0; i < 25; i++) await seedChapter(`c${i}`);
+    await seedChapter('not-started');
+    // c24 is the oldest visit: no page of the newest 20 would carry it.
+    await reading().insertMany(Array.from({ length: 25 }, (_, i) => row('bart', `c${i}`, i)));
+    const res = await list(bart, ofChapters('c24', 'c3', 'not-started', 'no-such'));
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    expect(res.body.total).toBe(2);
+    expect(idsOf(res.body)).toEqual(['c3', 'c24']);
+    expectShape('ReadingChapterPage', res.body);
+    // One value, a repeated one and an empty one (SRC-012) are what the other listings make of them.
+    expect(idsOf((await list(bart, '?chapterId=c7')).body)).toEqual(['c7']);
+    expect((await list(bart, '?chapterId=c7&chapterId=c7&chapterId=')).body.total).toBe(1);
+  });
+
+  it('CH-032: the subchapter counts follow the current content; a chapter the caller may not read is left out', async () => {
+    await seedChapter('changed');
+    await seedChapter('draft', { state: 'draft' });
+    await seedChapter('no-grant', { grant: false });
+    await seedChapter('expired');
+    await chapters().updateOne(
+      { _id: 'expired' },
+      { $set: { 'accessGrants.0.validTo': new Date(Date.now() - 60_000) } },
+    );
+    await reading().insertMany(['changed', 'draft', 'no-grant', 'expired'].map((id) => row('bart', id)));
+    await chapters().updateOne(
+      { _id: 'changed' },
+      { $set: { 'content.blocks': blocks().filter((b) => b.id !== 'h1') } },
+    );
+    const res = await list(bart, ofChapters('changed', 'draft', 'no-grant', 'expired'));
+    expect(res.body.total).toBe(1);
+    expect(res.body.elements[0]).toMatchObject({
+      chapter: { id: 'changed' },
+      subchapterCount: 2,
+      progress: { readSubchapterIds: [] },
+    });
+  });
+
+  it('CH-032: asking for a chapter never gives another caller’s row: student, teacher and admin get their own only', async () => {
+    await seedChapter('ch-1');
+    await reading().insertOne(row('bart', 'ch-1'));
+    for (const who of [erik, alice, carol]) {
+      expect((await list(who, ofChapters('ch-1'))).body).toMatchObject({ total: 0, elements: [] });
+      expect((await list(who, `${ofChapters('ch-1')}&userId=bart`)).body.total).toBe(0);
+    }
+    // An id that looks like another user's row key is just an unknown chapter (or not an id at all).
+    expect((await list(erik, '?chapterId=bart%3Ach-1')).status).toBe(400);
+    expect((await list(bart, ofChapters('ch-1'))).body.total).toBe(1);
+    expect((await http().get('/api/chapters/reading-progress?chapterId=ch-1')).status).toBe(401);
+  });
+
+  it('CH-032: at most 20 ids, each a well-formed id, otherwise 400 naming the parameter', async () => {
+    const ids = Array.from({ length: 21 }, (_, i) => `c${i}`);
+    for (const query of [ofChapters(...ids), '?chapterId=a.b', `?chapterId=${'x'.repeat(65)}`]) {
+      const res = await list(bart, query);
+      expect([res.status, res.body.code, res.body.errors?.[0]?.parameter]).toEqual([
+        400,
+        'REQUEST_INVALID',
+        'chapterId',
+      ]);
+    }
+    expect((await list(bart, ofChapters(...ids.slice(0, 20)))).status).toBe(200);
+  });
+
+  it('CH-032: the rows of the asked chapters are addressed by their keys, not found among all of the student’s', async () => {
+    await seedChapter('c1');
+    await seedChapter('c2');
+    await reading().insertMany(
+      ['c1', 'c2', ...Array.from({ length: 500 }, (_, i) => `other-${i}`)].map((id, i) => row('bart', id, i)),
+    );
+    await t.db.command({ profile: 2 });
+    try {
+      expect((await list(bart, ofChapters('c1', 'c2'))).body.total).toBe(2);
+    } finally {
+      await t.db.command({ profile: 0 });
+    }
+    const profiled = await t.db
+      .collection('system.profile')
+      .find({ ns: `${t.db.databaseName}.${READING_COLLECTION}`, op: { $in: ['command', 'query'] } })
+      .toArray();
+    expect(profiled.length).toBeGreaterThan(0);
+    // The two rows and their two chapters, not the 502 rows the student has.
+    for (const operation of profiled) {
+      expect(operation['planSummary']).toContain('_id');
+      expect(operation['docsExamined'], JSON.stringify(operation)).toBeLessThanOrEqual(4);
+    }
+  });
+});
+
 // ----------------------------------------------------------------------------------------------------- access by group
 
 describe('CH-032 with CRS-016: access that comes only from a group counts, and stops counting when the membership ends', () => {

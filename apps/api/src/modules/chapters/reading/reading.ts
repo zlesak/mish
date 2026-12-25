@@ -1,6 +1,7 @@
 import type { ClientSession, Db } from 'mongodb';
 import { z } from 'zod';
 import { buildOutline } from '@mish/content';
+import { queryValues } from '../../../shared/query-values';
 import type { ChapterDocument, QuickChapterView } from '../chapter';
 
 /**
@@ -57,6 +58,8 @@ export type ReadingUpdate = z.infer<typeof readingUpdateSchema>;
 export const readingListQuerySchema = z.object({
   page: z.coerce.number().int().min(0).max(1_000_000).default(0),
   size: z.coerce.number().int().min(1).max(READING_PAGE_MAX).default(READING_PAGE_DEFAULT),
+  /** Only these of the caller's chapters in progress (#669: the ones a page of a listing shows); at most 20. */
+  chapterId: queryValues(z.string().regex(/^[A-Za-z0-9_-]{1,64}$/)),
 });
 export type ReadingListQuery = z.infer<typeof readingListQuerySchema>;
 

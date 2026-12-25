@@ -126,6 +126,7 @@ export class QuizzesService {
     query: ListQuery,
     filter: PendingFilter,
     principal: Principal,
+    findingsOf: (doc: Pick<QuizDocument, 'ownerId' | 'issueCount'>) => { issueCount?: number },
   ): Promise<{ total: number; page: number; elements: QuickQuizView[] }> {
     const empty = { total: 0, page: query.page, elements: [] };
     const access = await readFilter(filter, principal, () => this.readableChapterIds(principal));
@@ -142,7 +143,7 @@ export class QuizzesService {
         .toArray(),
       this.collection.countDocuments(where),
     ]);
-    return { total, page: query.page, elements: docs.map(toQuickView) };
+    return { total, page: query.page, elements: docs.map((doc) => ({ ...toQuickView(doc), ...findingsOf(doc) })) };
   }
 
   /** Chapters of published quizzes the caller may read (chapter-access in lists, one filterReadable call). */
