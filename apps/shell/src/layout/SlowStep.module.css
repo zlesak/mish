@@ -6,3 +6,34 @@
   inset-inline: 0;
   visibility: hidden;
 }
+
+/* #821: a bar over the top of the page while a step is on its way; its text is for a screen reader only. */
+.sign {
+  position: fixed;
+  z-index: var(--mish-z-toast);
+  inset-block-start: 0;
+  inset-inline: 0;
+  overflow: hidden;
+  block-size: 0;
+  margin: 0;
+  color: transparent;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+/* A border, not a background: a forced-colours mode keeps it. */
+.sign:not(:empty) {
+  border-block-start: var(--mish-space-1) solid var(--mish-color-red);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .sign:not(:empty) {
+    animation: run var(--mish-motion-duration-slow) ease-in-out infinite;
+  }
+}
+
+@keyframes run {
+  50% {
+    opacity: 0.45;
+  }
+}

@@ -4,7 +4,8 @@
 import { act, cleanup, render, screen } from '@testing-library/react';
 import { lazy, Suspense, useEffect, type ComponentType } from 'react';
 import { BrowserRouter, Route, Routes, useNavigate, type NavigateFunction } from 'react-router';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createI18n, I18nextProvider, type I18n } from '@mish/i18n';
 import { SlowStep } from '../../src/layout/SlowStep';
 import { Page, watchHistorySteps } from '@mish/ui/page';
 import { NavigationFocusRequest } from '../../src/layout/navigationFocus';
@@ -25,6 +26,11 @@ vi.mock('../../src/layout/PageLoading', async () => {
       );
     },
   };
+});
+
+let i18n: I18n;
+beforeAll(async () => {
+  i18n = await createI18n({ namespaces: ['shell'] });
 });
 
 let navigate: NavigateFunction;
@@ -76,21 +82,25 @@ function app() {
       }),
   );
   return render(
-    <BrowserRouter>
-      <RouterFirst />
-      <NavigationFocusRequest />
-      <SlowStep>
-        <Suspense fallback={<p>boundary</p>}>
-          <Routes>
-            <Route path="/" element={<Old />} />
-            <Route path="/next" element={<Next />} />
-          </Routes>
-        </Suspense>
-      </SlowStep>
-    </BrowserRouter>,
+    <I18nextProvider i18n={i18n}>
+      <BrowserRouter>
+        <RouterFirst />
+        <NavigationFocusRequest />
+        <SlowStep>
+          <Suspense fallback={<p>boundary</p>}>
+            <Routes>
+              <Route path="/" element={<Old />} />
+              <Route path="/next" element={<Next />} />
+            </Routes>
+          </Suspense>
+        </SlowStep>
+      </BrowserRouter>
+    </I18nextProvider>,
   );
 }
 const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+/** The region that says a step is on its way; the bar is drawn on it while it has a text (SlowStep.module.css). */
+const sign = () => document.querySelector('[aria-live="polite"]')!.textContent;
 const old = () => screen.queryByRole('textbox', { name: 'old page' });
 const go = (to: string | number) => act(async () => void (typeof to === 'number' ? navigate(to) : navigate(to)));
 
@@ -103,6 +113,85 @@ describe('#763: a slow step inside the application', () => {
     routerAlone = false;
     cleanup();
     vi.useRealTimers();
+  });
+
+  describe('#821: the sign that a step has begun', () => {
+    const loadingText = () => i18n.t('remote.loading', { ns: 'shell' });
+
+    it('a step that waits says so after a moment, beside the old page, which stays usable', async () => {
+      app();
+      expect(sign()).toBe('');
+      await go('/next');
+      await pass(150);
+      expect(sign()).toBe('');
+      await pass(100);
+      expect(sign()).toBe(loadingText());
+      expect(old()!.closest('[inert]')).toBeNull();
+      expect(document.title).toBe('MISH – Old');
+      expect(screen.getByRole('heading').textContent).toBe('Old');
+    });
+
+    it('a step that comes at once says nothing', async () => {
+      app();
+      await go('/next');
+      await pass(100);
+      await act(async () => arrive());
+      await pass(2000);
+      expect(sign()).toBe('');
+    });
+
+    it('it ends with the arrival of the page', async () => {
+      app();
+      await go('/next');
+      await pass(300);
+      await act(async () => arrive());
+      await pass(500);
+      expect(sign()).toBe('');
+      expect(screen.getByRole('heading').textContent).toBe('Next');
+    });
+
+    it('it gives way to the loading page, which says it itself', async () => {
+      app();
+      await go('/next');
+      await pass(1100);
+      expect(screen.getByText(/^loading page/)).toBeTruthy();
+      expect(sign()).toBe('');
+    });
+
+    it('Back ends it at once', async () => {
+      app();
+      await go('/next');
+      await pass(300);
+      await act(async () => {
+        window.history.back();
+        await vi.advanceTimersByTimeAsync(100);
+      });
+      expect(sign()).toBe('');
+      await pass(2000);
+      expect(sign()).toBe('');
+      expect(screen.queryByText(/^loading page/)).toBeNull();
+    });
+
+    it('another step while it is shown keeps it, so that it is not said twice', async () => {
+      app();
+      await go('/next');
+      await pass(300);
+      await go('/next?q=a');
+      expect(sign()).toBe(loadingText());
+    });
+
+    it('a page returned to after its step was left does not show it', async () => {
+      app();
+      await go('/next');
+      await pass(300);
+      await act(async () => arrive());
+      await pass(500);
+      await act(async () => {
+        window.history.back();
+        await vi.advanceTimersByTimeAsync(100);
+      });
+      expect(sign()).toBe('');
+    });
   });
 
   it('a quick step shows no loading page', async () => {

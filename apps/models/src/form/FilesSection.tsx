@@ -35,7 +35,7 @@ export function FilesSection({
 }) {
   const { t } = useTranslation('models');
   const sizeText = useSizeText();
-  const { entries, picked } = uploads;
+  const { entries, picked, settled } = uploads;
   const [confirmRemove, setConfirmRemove] = useState<FileEntry | null>(null);
   const groupAnchor = (group: string) => `${baseId}-group-${group}`;
   const rowId = (key: string) => fileRowId(baseId, key);
@@ -77,6 +77,11 @@ export function FilesSection({
     movedRef.current = null;
     (document.getElementById(removeButtonId(key)) ?? filesRef.current?.querySelector('button'))?.focus();
   });
+  // After a question about an added file the keyboard goes to the file that stays. Before React Aria gives it back to
+  // where the dialog was opened from, which it leaves be then.
+  useEffect(() => {
+    if (settled) document.getElementById(fileRowId(baseId, settled.key))?.focus();
+  }, [settled, baseId]);
   const groups = {
     model: entries.filter((e) => e.status !== 'invalid' && (e.check.type === 'obj' || e.check.type === 'glb')),
     textures: entries.filter((e) => e.status !== 'invalid' && (e.check.type === 'jpeg' || e.check.type === 'png')),
