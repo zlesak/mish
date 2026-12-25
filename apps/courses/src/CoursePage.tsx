@@ -1,7 +1,8 @@
+import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router';
 import { useDropGone } from '@mish/api-client';
-import { listChapterReadingProgress, type ReadingChapter } from '@mish/api-client/chapters';
+import { listChapterReadingProgress } from '@mish/api-client/chapters';
 import { useGetCourse, type Course, type CourseChapter } from '@mish/api-client/courses';
 import { useTranslation } from '@mish/i18n';
 import type { RemoteAppProps } from '@mish/mf-config/contract';
@@ -12,7 +13,7 @@ import { ErrorLayout, useHeadingFocusWhen } from '@mish/ui/page';
 import { Skeleton } from '@mish/ui/skeleton';
 import { StatusBadge } from '@mish/ui/status-badge';
 import { chapterInCourseHref, COURSE_PROGRESS_KEY, rememberCourse } from '@mish/course-context';
-import { readingState, useReadingText, type ReadingCount } from '@mish/course-context/reading';
+import { readingCounts, readingState, useReadingText } from '@mish/course-context/reading';
 import { ChapterTimeline, type TimelineStep } from './ChapterTimeline';
 import { useProblemText } from './common/problem';
 import { SignedIn } from './common/SignedIn';
@@ -23,38 +24,38 @@ import { useViewer } from './common/viewer';
 import { reachBadge } from './order';
 import styles from './courses.module.css';
 
-/** Reading-progress pages read to find the course's chapters (20 rows each, newest visit first; R55-like cap). */
-const PROGRESS_PAGES = 5;
-const PROGRESS_SIZE = 20;
-
-type Progress = ReadonlyMap<string, ReadingCount>;
+/** `GET /chapters/reading-progress` takes at most this many ids (`chapterId`), and as many rows. */
+const PROGRESS_PART = 20;
 
 /**
- * The reader's progress in the course's chapters, from the listing of chapters they have started (newest first): read
- * page by page until every chapter of the course is found or {@link PROGRESS_PAGES} pages are read. A chapter not
- * found is "not started". A failure just leaves the progress out.
+ * The reader's progress in the course's chapters: asked for exactly those they may read, in parts (a course has at most
+ * 100 chapters, so at most five requests, #768). A chapter not in the answers is "not started", so all parts or nothing:
+ * while one is on its way, or after one failed, the page says nothing about the progress. For the main link (#802):
+ * `waiting` while an answer is on its way (offline it is not: the reading is paused), `loading` only while the course has
+ * had no answer of any kind yet.
  */
 function useCourseProgress(course: Course | undefined) {
-  const ids = (course?.chapters ?? []).map((c) => c.chapterId);
-  return useQuery({
+  const ids = (course?.chapters ?? []).filter((c) => c.accessible).map((c) => c.chapterId);
+  const query = useQuery({
     queryKey: [COURSE_PROGRESS_KEY, course?.id, ids],
     enabled: ids.length > 0,
     retry: false,
-    queryFn: async ({ signal }): Promise<Progress> => {
-      const wanted = new Set(ids);
-      const found = new Map<string, { read: number; total: number }>();
-      for (let page = 0; page < PROGRESS_PAGES; page += 1) {
-        const result = await listChapterReadingProgress({ page, size: PROGRESS_SIZE }, { signal });
-        result.elements.forEach((entry: ReadingChapter) => {
-          const id = entry.chapter.id;
-          if (id && wanted.has(id))
-            found.set(id, { read: entry.progress.readSubchapterIds.length, total: entry.subchapterCount });
-        });
-        if (found.size === wanted.size || (page + 1) * PROGRESS_SIZE >= result.total) break;
-      }
-      return found;
+    queryFn: async ({ signal }) => {
+      const parts = await Promise.all(
+        Array.from({ length: Math.ceil(ids.length / PROGRESS_PART) }, (_, part) =>
+          listChapterReadingProgress(
+            { chapterId: ids.slice(part * PROGRESS_PART, (part + 1) * PROGRESS_PART), size: PROGRESS_PART },
+            { signal },
+          ),
+        ),
+      );
+      return readingCounts(parts.flatMap((part) => part.elements));
     },
   });
+  const [answered, setAnswered] = useState<string>();
+  const waiting = !query.isFetched && !query.isPaused;
+  if (!waiting && answered !== course?.id) setAnswered(course?.id);
+  return { data: query.data, waiting, loading: waiting && answered !== course?.id };
 }
 
 /** `/courses/:courseId`: the course's chapters in order, with what the reader has read (CRS-004, CRS-006). */
@@ -137,6 +138,27 @@ function Overview({ Page, basePath, course }: RemoteAppProps & { course: Course 
   const unread = chapters.find((c) => !done(c));
   const resume = unread ?? chapters[0];
   const started = progress.data !== undefined && progress.data.size > 0;
+  const nameOf = (c: CourseChapter) => c.name.trim() || t('common.unnamed');
+  const longest = chapters.map(nameOf).reduce((a, b) => (b.length > a.length ? b : a), '');
+  const kind = !started ? 'start' : unread ? 'continue' : 'readAgain';
+  // What the link said with the last answer: kept while the progress of a changed course is on its way (#802).
+  const [last, setLast] = useState<{ chapterId: string; kind: typeof kind }>();
+  if (progress.data && resume) {
+    if (last?.chapterId !== resume.chapterId || last.kind !== kind) setLast({ chapterId: resume.chapterId, kind });
+  } else if (last && !progress.waiting) setLast(undefined);
+  const kept = progress.waiting ? chapters.find((c) => c.chapterId === last?.chapterId) : undefined;
+  // Without the progress `resume` is the first chapter, and the link says neither "Začít" nor "Pokračovat".
+  const target = kept ?? resume;
+  const said = progress.data ? kind : kept ? last?.kind : undefined;
+  const linkText = (name: string) => {
+    if (said === 'start') return t('page.start', { name });
+    if (said === 'continue') return t('page.continue', { name });
+    return said === 'readAgain' ? t('page.readAgain', { name }) : t('page.open', { name });
+  };
+  // Room for the longest text only where the page first had to wait: there it stays, so that nothing under the link
+  // moves when an answer comes; with the answer already at hand (back from the reader) there is none to keep.
+  const [room, setRoom] = useState<{ courseId: string; held: boolean }>();
+  if (room?.courseId !== courseId) setRoom({ courseId, held: !progress.data });
   const open = (chapterId: string) => rememberCourse(chapterId, courseId);
   const steps: TimelineStep[] = chapters.map((c) => {
     const reach = badge(c);
@@ -182,23 +204,42 @@ function Overview({ Page, basePath, course }: RemoteAppProps & { course: Course 
             <p className={styles.meta}>
               {course.state === 'draft' ? <StatusBadge tone="neutral" label={t('state.draft')} /> : null}
               <span>{t('page.count', { count: chapters.length })}</span>
-              {progress.data && chapters.length > 0 ? (
+              {chapters.length === 0 ? null : progress.data ? (
                 <span>{t('page.progress', { read: readCount, total: chapters.length })}</span>
-              ) : null}
+              ) : (
+                <span
+                  className={styles.place}
+                  data-place={t('page.progress', { read: chapters.length, total: chapters.length })}
+                  aria-hidden="true"
+                />
+              )}
             </p>
-            {resume ? (
+            {target ? (
+              // The hidden places hold the room of the longest text (#802).
               <p className={styles.resume}>
-                <Link
-                  className={links.primaryLink}
-                  to={chapterInCourseHref(resume.chapterId, courseId)}
-                  onClick={() => open(resume.chapterId)}
-                >
-                  {!started
-                    ? t('page.start', { name: resume.name.trim() || t('common.unnamed') })
-                    : unread
-                      ? t('page.continue', { name: resume.name.trim() || t('common.unnamed') })
-                      : t('page.readAgain', { name: resume.name.trim() || t('common.unnamed') })}
-                </Link>
+                {progress.loading ? null : (
+                  <Link
+                    className={links.primaryLink}
+                    to={chapterInCourseHref(target.chapterId, courseId)}
+                    onClick={() => open(target.chapterId)}
+                  >
+                    {linkText(nameOf(target))}
+                  </Link>
+                )}
+                {room?.held ? (
+                  <>
+                    <span
+                      className={`${links.primaryLink} ${styles.place}`}
+                      data-place={t('page.continue', { name: longest })}
+                      aria-hidden="true"
+                    />
+                    <span
+                      className={`${links.primaryLink} ${styles.place}`}
+                      data-place={t('page.readAgain', { name: nameOf(chapters[0]!) })}
+                      aria-hidden="true"
+                    />
+                  </>
+                ) : null}
               </p>
             ) : null}
           </div>

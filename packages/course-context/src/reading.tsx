@@ -13,6 +13,20 @@ export interface ReadingCount {
   total: number;
 }
 
+/** What `GET /chapters/reading-progress` says of one started chapter, as far as a count needs it. */
+export interface ReadingEntry {
+  chapter: { id?: string };
+  progress: { readSubchapterIds: readonly string[] };
+  subchapterCount: number;
+}
+
+/** The counts by chapter id; a chapter without one is not started, or was not asked about. */
+export function readingCounts(entries: readonly ReadingEntry[]): ReadonlyMap<string | undefined, ReadingCount> {
+  return new Map(
+    entries.map((e) => [e.chapter.id, { read: e.progress.readSubchapterIds.length, total: e.subchapterCount }]),
+  );
+}
+
 /** No count: nothing started. A chapter whose subchapters are all gone has nothing to say either. */
 export function readingState(count: ReadingCount | undefined): ReadingState {
   if (!count || count.total === 0) return 'not-started';

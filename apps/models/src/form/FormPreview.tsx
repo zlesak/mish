@@ -6,7 +6,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { defaultFileUrl, type ModelDetailInput } from '@mish/3d-viewer';
 import type { Model, ModelOrientation } from '@mish/api-client/models';
 import Scene from '../detail/Scene';
-import { buildTree, type FileEntry, type GlbTextureMode } from './files';
+import { buildTree, firstUploadId, type FileEntry, type GlbTextureMode } from './files';
 import { useObjectUrls } from './useObjectUrls';
 
 export interface FormPreviewProps {
@@ -72,7 +72,7 @@ export default function FormPreview({ entries, mode, mainKey, model, name, orien
       .map((n) => {
         const csv = (n.relatedFiles ?? []).find((c) => c.fileSenseType === 'CSV_FILE');
         return {
-          id: n.uploadId,
+          id: firstUploadId(entries, n.uploadId),
           name: n.name ?? null,
           textureFileId: n.uploadId,
           csvContent: csv ? (csvTexts.get(csv.uploadId) ?? null) : null,
