@@ -1,6 +1,6 @@
 // Renders the remote like the shell does: under its base path, with the shell's page template, 404 page and role guard
 // replaced by minimal stand-ins, one QueryClient and the real i18n catalogue.
-import { act, useEffect, type ComponentType, type ReactNode } from 'react';
+import { act, Suspense, useEffect, type ComponentType, type ReactNode } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import {
   BrowserRouter,
@@ -109,21 +109,24 @@ export function remote(
         <QueryClientProvider client={queryClient}>
           <Router initialEntries={[path]}>
             <Where />
-            <Routes>
-              <Route
-                path="/models/*"
-                element={
-                  <ModelsApp
-                    basePath="/models"
-                    Page={Page}
-                    NotFound={NotFound}
-                    RequireRole={RequireRole}
-                    events={events}
-                    {...contract}
-                  />
-                }
-              />
-            </Routes>
+            {/* The shell's boundary above its routes: the remote has none for its pages (#827). */}
+            <Suspense fallback={null}>
+              <Routes>
+                <Route
+                  path="/models/*"
+                  element={
+                    <ModelsApp
+                      basePath="/models"
+                      Page={Page}
+                      NotFound={NotFound}
+                      RequireRole={RequireRole}
+                      events={events}
+                      {...contract}
+                    />
+                  }
+                />
+              </Routes>
+            </Suspense>
           </Router>
         </QueryClientProvider>
       </AppLocaleProvider>
