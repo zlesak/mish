@@ -619,8 +619,15 @@ describe('#805 the swap of a replaced texture', () => {
     const loaded = new Map<string, THREE.Texture>();
     const held = new Map<string, () => void>();
     const hold = new Set<string>();
-    vi.spyOn(textureManager, 'loadTextureWithAuth').mockImplementation(async (url) => {
-      if (hold.has(url)) await new Promise<void>((resolve) => held.set(url, resolve));
+    const failing = new Set<string>();
+    vi.spyOn(textureManager, 'loadTextureWithAuth').mockImplementation(async (url, _auth, _progress, signal) => {
+      // As the download: an abort ends the wait.
+      if (hold.has(url))
+        await new Promise<void>((resolve, reject) => {
+          held.set(url, resolve);
+          signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')));
+        });
+      if (failing.has(url)) throw new Error('500');
       const texture = url === '/main.png' ? t.main : red();
       loaded.set(url, texture);
       return texture;
@@ -663,7 +670,7 @@ describe('#805 the swap of a replaced texture', () => {
       return seen;
     }
     const sync = (parts: string, main?: string) => controller.sync(models(parts, main), selection);
-    return { ...t, controller, onError, loaded, held, hold, first, frame, frames, sync, selection };
+    return { ...t, controller, onError, loaded, held, hold, failing, first, frame, frames, sync, selection };
   }
 
   it('as it is: the old texture stays until the new one is drawn, then it is freed', async () => {
@@ -975,5 +982,118 @@ describe('#805 the swap of a replaced texture', () => {
       expect(main ? t.model.mainTexture : t.model.getOtherTexture('parts')).toBeFalsy();
     },
     4000,
+  );
+
+  /** `parts` or the main texture, replaced by a file of the form and then put back to the stored one. */
+  const kinds = [
+    { kind: 'areas texture', chosen: 'parts' as string | null, other: null as string | null },
+    { kind: 'main texture', chosen: null, other: 'parts' },
+  ];
+  const files = (kind: string, file: string): [string, string?] =>
+    kind === 'areas texture' ? [file] : ['/a.png', file];
+  const stored = (kind: string) => (kind === 'areas texture' ? '/a.png' : '/main.png');
+
+  /** The replacement is shown; `choose` asks the viewer for another texture of the same files. */
+  async function replacedBy(kind: string, chosen: string | null, mode: 'as-is' | 'over-main' = 'as-is') {
+    const t = await shown(mode);
+    Object.assign(t.selection, { textureId: chosen });
+    let [parts, main] = files(kind, '/new.png');
+    t.sync(parts, main);
+    await t.controller.idle();
+    await settle();
+    const replacement = t.frame().map;
+    const sync = (file: string, textureId = chosen) => {
+      [parts, main] = files(kind, file);
+      Object.assign(t.selection, { textureId });
+      t.sync(parts, main);
+    };
+    const choose = async (textureId: string | null) => {
+      Object.assign(t.selection, { textureId });
+      t.sync(parts, main);
+      await t.controller.idle();
+      await settle();
+    };
+    return { ...t, replacement, syncFile: sync, choose };
+  }
+
+  describe.each(kinds)('the $kind back at its stored file', ({ kind, chosen, other }) => {
+    it.each(['as-is', 'over-main'] as const)('fails to load, then a new file is shown at once (%s)', async (mode) => {
+      const t = await replacedBy(kind, chosen, mode);
+      t.failing.add(stored(kind));
+      t.syncFile(stored(kind));
+      await t.controller.idle();
+      await settle();
+      expect(t.onError).toHaveBeenCalled();
+      expect(t.frame().map).not.toBe(t.replacement);
+
+      t.syncFile('/newer.png');
+      await t.controller.idle();
+      await settle();
+
+      const newer = t.loaded.get('/newer.png')!;
+      const map = t.frame().map;
+      // Over the main texture the areas are a blend of their coverage, not the picture itself.
+      if (mode === 'over-main' && chosen) expect(t.frame().blend).toBe(true);
+      else expect(map).toBe(newer);
+    });
+
+    it('its load cancelled: the removed file goes, and choosing the texture again loads it', async () => {
+      const t = await replacedBy(kind, chosen);
+      t.hold.add(stored(kind));
+      t.syncFile(stored(kind));
+      await settle();
+      t.controller.cancelLoading();
+      await t.controller.idle();
+      await settle();
+      expect(t.frame().map).not.toBe(t.replacement);
+
+      t.hold.clear();
+      t.loaded.delete(stored(kind));
+      await t.choose(other);
+      await t.choose(chosen);
+
+      expect(t.loaded.has(stored(kind))).toBe(true);
+      expect(t.frame().map).toBe(t.loaded.get(stored(kind)));
+      expect(t.onError).not.toHaveBeenCalled();
+    });
+  });
+
+  it('a failed file of the highlighted areas texture, then a new one: the area is drawn from it', async () => {
+    const t = await shown('as-is', { textureId: 'parts', color: '#d22d40' });
+    t.failing.add('/a2.png');
+    t.sync('/a2.png');
+    await t.controller.idle();
+    await settle();
+    const without = t.frame().map;
+    const draw = vi.spyOn(t.subject, 'applyMaskToMainTexture');
+
+    t.sync('/a3.png');
+    await t.controller.idle();
+    await settle();
+
+    expect(draw).toHaveBeenCalled();
+    expect(t.frame().map).not.toBe(t.loaded.get('/a3.png'));
+    expect(t.frame().map).not.toBe(without);
+  });
+
+  it.each(['/a2.png', '/main2.png'])(
+    'a highlight on screen when the load of %s is cancelled: nothing of the old file stays',
+    async (url) => {
+      const t = await shown('as-is', { textureId: 'parts', color: '#d22d40' });
+      const composite = t.frame().map;
+      const main = url === '/main2.png';
+      t.hold.add(url);
+      if (main) t.sync('/a.png', url);
+      else t.sync(url);
+      await settle();
+      t.controller.cancelLoading();
+      await t.controller.idle();
+      await settle();
+
+      // The main texture, or the chosen one where the main one is gone.
+      expect(t.frame().map).not.toBe(composite);
+      expect(t.frame().map).toBe(main ? t.model.getOtherTexture('parts')!.texture : t.main);
+      expect(t.onError).not.toHaveBeenCalled();
+    },
   );
 });

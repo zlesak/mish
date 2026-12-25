@@ -373,9 +373,14 @@ export class ThreeJSScene {
       const model = this.modelManager.findModel(modelId);
       if (model) {
         const auth = await this.getAuthHeaders();
-        await this.withSignal(signal, (linked) =>
-          this.textureManager.addMainTexture(textureUrl, model, auth, this.textureProgress, linked),
-        );
+        try {
+          await this.withSignal(signal, (linked) =>
+            this.textureManager.addMainTexture(textureUrl, model, auth, this.textureProgress, linked),
+          );
+        } catch (error) {
+          if (!signal?.aborted) await this.dropOutdatedTexture(modelId, '', textureUrl);
+          throw error;
+        }
       }
       this.doneUnlessBusy();
     });
@@ -426,13 +431,30 @@ export class ThreeJSScene {
             this.render();
           }
         } catch (error) {
-          // Nothing comes in its place: the old file is the model's no more (#805).
-          if (!signal?.aborted && model.hasOtherTexture(textureId)) await this.removeOtherTexture(modelId, textureId);
+          if (!signal?.aborted) await this.dropOutdatedTexture(modelId, textureId, textureUrl);
           throw error;
         }
       }
       this.doneUnlessBusy();
     });
+  }
+
+  /**
+   * `url` is not coming (failed, or its load cancelled): the file it was to replace is the model's no more (#805).
+   * `textureId` `''` is the main texture.
+   */
+  async dropOutdatedTexture(modelId: string, textureId: string, url: string): Promise<void> {
+    const model = this.modelManager.findModel(modelId);
+    if (textureId) {
+      const held = model?.getOtherTexture(textureId);
+      if (held && held.texture.userData['url'] !== url) await this.removeOtherTexture(modelId, textureId);
+    } else if (model?.mainTexture && model.mainTexture !== url) {
+      // Also from under a highlight; another texture chosen is shown again.
+      const shown = this.lastSelectedTextureId;
+      await this.removeMainTexture(modelId);
+      if (shown) await this.switchOtherTexture(modelId, shown);
+      else this.render();
+    }
   }
 
   async removeOtherTexture(modelId: string, textureId: string): Promise<void> {
