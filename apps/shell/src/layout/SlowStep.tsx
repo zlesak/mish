@@ -4,6 +4,7 @@ import { useTranslation } from '@mish/i18n';
 import { HISTORY_STEP_EVENT } from '@mish/ui/page';
 import { PageLoading } from './PageLoading';
 import { currentPlace, goToPlace, type Place } from './place';
+import { SeenPage } from './unseenStep';
 import styles from './SlowStep.module.css';
 
 /** A step that has not shown its page by then is said to be on its way (#821). */
@@ -118,12 +119,13 @@ export function SteppedRoutes({ children }: { children: ReactNode }) {
   return (
     <SlowStep>
       {/*
-       * The boundary of a page that has none of its own (the information page). It is already there when a link leads
-       * to such a page, so the transition keeps the old page until the part has come; one that came with the page would
-       * show its loading page at once, and React would keep it there for 300 ms (NAV-017).
+       * The one boundary of every page, of the shell and of the remotes. It is already there when a link leads on, so
+       * the transition keeps the old page until the code has come; one that came with the page would show its loading
+       * page at once, and React would keep it there for 300 ms (NAV-017, #827).
        */}
       <Suspense fallback={<PageLoading />}>
         <Routes>{children}</Routes>
+        <SeenPage />
       </Suspense>
     </SlowStep>
   );

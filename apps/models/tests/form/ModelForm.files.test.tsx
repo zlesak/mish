@@ -1801,4 +1801,24 @@ describe('#821: the keyboard after a question about an added file', () => {
       expect(focused().text).toContain('novy.jpg');
     },
   );
+
+  it.each(['Escape', 'common.close'] as const)(
+    '#827: the question about the GLB’s textures closed by %s: the picture is not added, the row of the model',
+    async (how) => {
+      const user = userEvent.setup();
+      render(remote(i18n, '/models/new'));
+      await screen.findByRole('textbox', { name: t('form.name') });
+      await user.upload(fileInput(), [glb(1), jpg('novy.jpg')]);
+      const dialog = await screen.findByRole('dialog');
+      if (how === 'Escape') await user.keyboard('{Escape}');
+      else await user.click(within(dialog).getByRole('button', { name: t(how) }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      expect(screen.queryByText('novy.jpg')).toBeNull();
+      expect(focused().text).toContain('.glb');
+      // Nothing was answered: the next picture is asked about again.
+      await user.upload(fileInput(), jpg('dalsi.jpg'));
+      expect(await screen.findByRole('dialog')).toBeTruthy();
+    },
+  );
 });

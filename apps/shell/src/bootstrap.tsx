@@ -10,6 +10,7 @@ import { loadLanding } from './landing/load';
 import { startShellRum } from './observability/rum';
 import { paths } from './paths';
 import { watchPlace } from './layout/place';
+import { holdUnseenSteps } from './layout/unseenStep';
 import { storedLanguage } from './prefs/language';
 import { Root } from './Root';
 import { createQueryClient } from './queryClient';
@@ -21,6 +22,8 @@ if (!root) throw new Error('#root element missing in index.html');
 
 // Before the router mounts: a form's leave guard is asked about Back and Forward ahead of it.
 watchHistorySteps();
+// #823: after the guard's say, still before the router's.
+holdUnseenSteps();
 // #772: the place on the page over a reload.
 watchPlace();
 
