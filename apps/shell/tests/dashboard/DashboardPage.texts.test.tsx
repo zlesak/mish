@@ -32,6 +32,8 @@ vi.mock('../../../../packages/i18n/locales/cs/dashboard.json', async (original) 
 });
 
 let Dashboard: ComponentType;
+/** The instance of the visit that failed: the next visit is one of the same page load. */
+let visited: I18n;
 const empty = () => json(page([]));
 const api = fakeApi({
   '/api/chapters/reading-progress': empty,
@@ -48,7 +50,7 @@ beforeAll(async () => {
   vi.stubGlobal('fetch', api.spy);
   ({ default: Dashboard } = await import('../../src/dashboard/DashboardPage'));
   await act(() => setup.client.restore());
-});
+}, 60_000);
 afterEach(cleanup);
 
 const open = (i18n: I18n) =>
@@ -67,7 +69,7 @@ const open = (i18n: I18n) =>
 it('asks for all at once; without two of them: no key, no offer, and "Moje studium" says it did not load', async () => {
   vi.spyOn(console, 'error').mockImplementation(() => undefined);
   vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-  const i18n = await createI18n({ language: 'cs', namespaces: ['shell'] });
+  const i18n = (visited = await createI18n({ language: 'cs', namespaces: ['shell'] }));
   open(i18n);
   // All three at once: the other two are asked for while the overview's own are still on their way.
   await vi.waitFor(() => expect([...first.asked].sort()).toEqual(['study', 'tour']));
@@ -77,6 +79,22 @@ it('asks for all at once; without two of them: no key, no offer, and "Moje studi
   expect(within(study).getByRole('alert')).toBeTruthy();
   expect(screen.queryByRole('region', { name: /offer|prohlédnout/i })).toBeNull();
   expect(document.body.textContent).not.toMatch(/(compact|offer|tips)\./);
+});
+
+it('asks again on the next visit, and only "Moje studium" waits for the answer', async () => {
+  gate.offline = false;
+  gate.wait = new Promise((done) => (gate.open = done));
+  const i18n = visited;
+  await act(async () => void open(i18n));
+  // The rest of the overview is there while the block waits.
+  expect(screen.getByRole('heading', { level: 1 })).toBeTruthy();
+  expect(screen.getByRole('region', { name: i18n.t('dashboard:news.title') })).toBeTruthy();
+  const study = screen.getByRole('region', { name: i18n.t('dashboard:study.title') });
+  expect(within(study).queryByRole('alert')).toBeNull();
+  expect(study.textContent).toContain(i18n.t('dashboard:loading', { title: i18n.t('dashboard:study.title') }));
+  await act(async () => gate.open());
+  // The text is read on every try: its catalogue comes with the answer.
+  await vi.waitFor(() => expect(screen.getByText(i18n.t('study:compact.empty'))).toBeTruthy(), { timeout: 5000 });
 });
 
 it('comes with both at once: nothing of the page before them', async () => {

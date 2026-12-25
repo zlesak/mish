@@ -5,7 +5,7 @@ export type { i18n as I18n, TFunction } from 'i18next';
 export { createI18n, platformNamespaces, type CreateI18nOptions } from './i18n';
 export { loadCatalog } from './catalog';
 export { catalogFailures, type CatalogFailures } from './failures';
-export { hasCatalog, useCatalogs } from './own';
+export { hasCatalog, hasFailed, useCatalogs } from './own';
 export {
   defaultLanguage,
   isUiLanguage,

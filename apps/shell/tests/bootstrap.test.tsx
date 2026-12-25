@@ -63,3 +63,17 @@ it('renders only once the landing page is here', async () => {
   await vi.waitFor(() => expect(render).toHaveBeenCalled(), { timeout: 20_000 });
   expect(here).toBe(true);
 }, 30_000);
+
+// A landing page whose file does not come is the page's to say: the application starts all the same.
+it('renders also when the landing page does not come', async () => {
+  vi.resetModules();
+  render.mockClear();
+  vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+  window.history.replaceState(null, '', '/');
+  document.body.innerHTML = '<div id="root"></div>';
+  vi.doMock('../src/landing/LandingPage', () => {
+    throw new Error('Loading chunk failed.');
+  });
+  await import('../src/bootstrap');
+  await vi.waitFor(() => expect(render).toHaveBeenCalled(), { timeout: 20_000 });
+}, 30_000);

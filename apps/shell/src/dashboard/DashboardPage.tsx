@@ -1,6 +1,7 @@
 import { useAuth } from '@mish/auth';
-import { useTranslation } from '@mish/i18n';
+import { hasFailed, useTranslation } from '@mish/i18n';
 import { ShellPage } from '../layout/ShellPage';
+import { WithTexts } from '../texts';
 import { isOffered, TourOfferSlot } from '../tour/TourOfferSlot';
 import { StudentDashboard } from './StudentDashboard';
 import { TeacherActions, TeacherDashboard } from './TeacherDashboard';
@@ -17,11 +18,24 @@ export default function DashboardPage() {
   // The texts of "Moje studium" (a student's) and of the tour's offer come beside the overview's: both are there with
   // the page, without one more round trip or a shift.
   const study = !teacher && !hasRole('admin');
-  const { t } = useTranslation([
+  // One that failed before is left to the block, so that only the block waits for it.
+  useTranslation([
     'dashboard',
-    ...(study ? ['study'] : []),
+    ...(study && !hasFailed('study') ? ['study'] : []),
     ...(user && isOffered(user) ? ['tour'] : []),
   ]);
+  return (
+    // #818: without its own texts the overview is a failed page, never keys.
+    <WithTexts namespaces={['dashboard']}>
+      <Overview />
+    </WithTexts>
+  );
+}
+
+function Overview() {
+  const { user, hasRole } = useAuth();
+  const teacher = hasRole('teacher');
+  const { t } = useTranslation('dashboard');
   return (
     <ShellPage
       title={t('greeting', { name: user?.name ?? '' })}

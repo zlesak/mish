@@ -1,6 +1,7 @@
-import { useEffect, useId, useState } from 'react';
+import { Suspense, useEffect, useId, useState, type ReactNode } from 'react';
 import { useAuth } from '@mish/auth';
 import { useFormat, useTranslation } from '@mish/i18n';
+import { Skeleton } from '@mish/ui/skeleton';
 import { StatusBadge } from '@mish/ui/status-badge';
 import type { MyAttempt } from '@mish/api-client/assessment';
 import type { ReadingChapter } from '@mish/api-client/chapters';
@@ -139,18 +140,28 @@ function QuizItem({ quiz }: { quiz: QuickQuiz }) {
   );
 }
 
-/** "Moje studium" whose texts did not arrive: said in its place, like a block whose file did not. */
-function StudyTextsFailed() {
+/** The place of "Moje studium" without its texts: under the overview's own title of it. */
+function StudyPlace({ children }: { children: (title: string) => ReactNode }) {
   const { t } = useTranslation('dashboard');
   const id = useId();
+  const title = t('study.title');
   return (
     <section className={styles.panel} aria-labelledby={id}>
       <h2 id={id} className={styles.title}>
-        {t('study.title')}
+        {title}
       </h2>
-      <PartFailed name={t('study.title')} />
+      {children(title)}
     </section>
   );
+}
+
+/** Texts that did not arrive are said in the block's place, like a block whose file did not. */
+const studyFailed = <StudyPlace>{(title) => <PartFailed name={title} />}</StudyPlace>;
+
+/** While a later visit asks for them again, only this block waits (#818). */
+function StudyWaiting() {
+  const { t } = useTranslation('dashboard');
+  return <StudyPlace>{(title) => <Skeleton label={t('loading', { title })} rows={2} />}</StudyPlace>;
 }
 
 /**
@@ -309,9 +320,11 @@ export function StudentDashboard() {
       </Block>
 
       {learner ? (
-        <WithTexts namespaces={['study']} failed={<StudyTextsFailed />}>
-          <StudyBlock query={myStudy} />
-        </WithTexts>
+        <Suspense fallback={<StudyWaiting />}>
+          <WithTexts namespaces={['study']} failed={studyFailed}>
+            <StudyBlock query={myStudy} />
+          </WithTexts>
+        </Suspense>
       ) : null}
 
       <Block

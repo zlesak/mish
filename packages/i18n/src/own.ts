@@ -14,6 +14,13 @@ export const hasCatalog = (instance: i18n, namespace: string): boolean =>
  */
 const shown = new Map<string, string>();
 const asked = new Map<string, Promise<unknown>>();
+const failed = new Set<string>();
+
+/**
+ * Whether a page has had to say that `namespace` did not come. While it is asked for again, every `useTranslation` that
+ * names it suspends, so what only loads it ahead leaves it out, and the part that shows it waits by itself.
+ */
+export const hasFailed = (namespace: string): boolean => failed.has(namespace);
 
 /**
  * Loads `namespaces` with what renders (it suspends) and tells whether all came. `visit` tells one visit of the page
@@ -33,6 +40,7 @@ export function useCatalogs(namespaces: string[], visit: string, onMissing: () =
   useEffect(() => {
     if (!names) return undefined;
     shown.set(names, visit);
+    names.split(',').forEach((namespace) => failed.add(namespace));
     asked.delete(asking);
     onMissing();
     // Back and Forward bring a visit's key again.
