@@ -73,24 +73,17 @@ function useReservedHeight(element: HTMLDivElement | null): void {
     // the form says of itself, never lets the bar go or back while one is at work (#815).
     let judged = '';
     let high = false;
-    const judge = () => {
-      const row = element.lastElementChild as HTMLElement;
-      // A spinner and its words: judged once the save has ended.
-      if (row.querySelector('[data-pending]')) return;
-      const key = [
-        window.innerWidth,
-        window.innerHeight,
-        element.offsetWidth,
-        getComputedStyle(root).fontSize,
-        ...Array.from(row.lastElementChild!.querySelectorAll('a, button'), (control) => control.textContent),
-      ].join();
-      if (key === judged) return;
-      judged = key;
-      high = row.offsetHeight > window.innerHeight * ROW_SHARE;
-    };
     const update = () => {
       const covered = viewport ? window.innerHeight - viewport.height * viewport.scale : 0;
-      judge();
+      const row = element.lastElementChild as HTMLElement;
+      // A spinner and its words: judged once the save has ended, together with what it left behind (a hint, a notice).
+      if (row.querySelector('[data-pending]')) judged = '';
+      else {
+        // The last part of the row is the buttons: their words tell which they are.
+        const key = `${window.innerWidth},${window.innerHeight},${element.offsetWidth},${getComputedStyle(root).fontSize},${row.lastElementChild!.textContent}`;
+        if (key !== judged) high = row.offsetHeight > window.innerHeight * ROW_SHARE;
+        judged = key;
+      }
       element.toggleAttribute('data-unstuck', covered > KEYBOARD_PX || high);
       const stuck = getComputedStyle(element).position === 'sticky';
       root.style.setProperty(SAVE_BAR_HEIGHT_VAR, `${stuck ? height : 0}px`);
@@ -105,16 +98,24 @@ function useReservedHeight(element: HTMLDivElement | null): void {
             update();
           });
     observer?.observe(element);
-    window.addEventListener('resize', update);
-    viewport?.addEventListener('resize', update);
+    // A save that ends, or other buttons, may leave the bar's size as it was: what was put off is judged then.
+    const changes = new MutationObserver(update);
+    changes.observe(element, { subtree: true, attributeFilter: ['data-pending'] });
+    const off = new AbortController();
+    for (const source of [window, viewport]) source?.addEventListener('resize', update, off);
     return () => {
+      off.abort();
       observer?.disconnect();
-      window.removeEventListener('resize', update);
-      viewport?.removeEventListener('resize', update);
+      changes.disconnect();
       root.style.removeProperty(SAVE_BAR_HEIGHT_VAR);
     };
   }, [element]);
 }
+
+/** A key that scrolls the page, unless a field (or, for the space bar, a control) takes it. */
+const scrollsByKey = ({ key, target }: KeyboardEvent): boolean =>
+  /^(Page|Home|End|Arrow[UD]| )/.test(key) &&
+  !(target as Element).closest?.(`input,textarea,select,[contenteditable]${key === ' ' ? ',button,a,summary' : ''}`);
 
 /** Between the bar and what was scrolled out from under it. */
 const GAP_PX = 8;
@@ -136,7 +137,7 @@ function caretBox(): DOMRect | undefined {
  * Only what the bar saves (its own container): a dialog, list or menu stands over the page, which stays where it is.
  * The same when the bar grows over the focused field, by a save and its messages (#764, #815). A bar let go stands in
  * the page instead: as it grows, its messages and the pressed button are kept in the window, unless the reader has
- * scrolled by hand since.
+ * scrolled by hand (wheel, touch, keys) since, or the bar was not in the window (a dragged scrollbar).
  */
 function useUncoveredFocus(element: HTMLDivElement | null): void {
   useEffect(() => {
@@ -146,12 +147,14 @@ function useUncoveredFocus(element: HTMLDivElement | null): void {
     let frame = 0;
     let later = 0;
     let height = element.offsetHeight;
+    // Whether the bar was in the window before it grew.
+    let inSight = true;
     const onPointer = () => ((byPointer = true), (byHand = false));
-    const onKey = () => ((byPointer = false), (byHand = false));
+    const onKey = (event: KeyboardEvent) => ((byPointer = false), (byHand = scrollsByKey(event)));
     const onHand = () => (byHand = true);
     const uncover = (target: HTMLElement) => {
       if (element.contains(target)) {
-        if (byHand || getComputedStyle(element).position === 'sticky') return;
+        if (byHand || !inSight || getComputedStyle(element).position === 'sticky') return;
         element.firstElementChild!.scrollIntoView({ block: 'nearest' });
         return target.scrollIntoView({ block: 'nearest' });
       }
@@ -179,25 +182,26 @@ function useUncoveredFocus(element: HTMLDivElement | null): void {
       typeof ResizeObserver === 'undefined'
         ? undefined
         : new ResizeObserver(() => {
-            const grown = element.offsetHeight > height;
+            const before = height;
             height = element.offsetHeight;
-            if (grown) soon(document.activeElement as HTMLElement);
+            if (height <= before) return;
+            const { top } = element.getBoundingClientRect();
+            inSight = top < window.innerHeight && top + before > 0;
+            soon(document.activeElement as HTMLElement);
           });
     observer?.observe(element);
-    document.addEventListener('pointerdown', onPointer, true);
-    document.addEventListener('keydown', onKey, true);
-    document.addEventListener('wheel', onHand, { capture: true, passive: true });
-    document.addEventListener('touchmove', onHand, { capture: true, passive: true });
-    document.addEventListener('focusin', onFocus);
+    const off = new AbortController();
+    const early = { capture: true, passive: true, signal: off.signal };
+    document.addEventListener('pointerdown', onPointer, early);
+    document.addEventListener('keydown', onKey, early);
+    document.addEventListener('wheel', onHand, early);
+    document.addEventListener('touchmove', onHand, early);
+    document.addEventListener('focusin', onFocus, off);
     return () => {
+      off.abort();
       observer?.disconnect();
       cancelAnimationFrame(frame);
       cancelAnimationFrame(later);
-      document.removeEventListener('pointerdown', onPointer, true);
-      document.removeEventListener('keydown', onKey, true);
-      document.removeEventListener('wheel', onHand, true);
-      document.removeEventListener('touchmove', onHand, true);
-      document.removeEventListener('focusin', onFocus);
     };
   }, [element]);
 }

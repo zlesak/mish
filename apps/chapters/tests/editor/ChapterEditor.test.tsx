@@ -2224,6 +2224,17 @@ describe('#815: the notice of what blocks a save takes the focus once it is on t
     expect(sent('PUT', '/api/chapters/c1')).toHaveLength(0);
   });
 
+  it('and again when the next press is refused', async () => {
+    await openStored({ subchapterModels: [], modelIds: ['femur'], content: { blocks: [p('p1', 'Text.')] } });
+    await screen.findByText(t('editor.check.areasOk'));
+    const name = screen.getByRole('textbox', { name: new RegExp(t('editor.basics.name')) });
+    await user().clear(name);
+    await saveAndLook();
+    await user().click(name);
+    expect(document.activeElement).toBe(name);
+    await saveAndLook();
+  });
+
   it('refused by the server (422)', async () => {
     fetchSpy.mockImplementation(async (input, init) =>
       init?.method === 'PUT'

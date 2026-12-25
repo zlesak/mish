@@ -101,7 +101,8 @@ test(
 );
 
 // #815: a phone with large text. The save's spinner makes the bar's row taller, which must not let the bar go and take
-// the pressed button thousands of pixels down the page. The save is never answered, so the seeded model stays as it is.
+// the pressed button thousands of pixels down the page. The route answers the save itself, with a refusal: nothing
+// reaches the server, and the seeded model stays as it is.
 test(
   'large text on a phone: the pressed save button stays where it is (#815)',
   { tag: ['@models', '@stack', '@cross-browser'] },
@@ -109,22 +110,42 @@ test(
     await useSession(context, 'alice');
     const id = readSeed().model;
     if (!id) throw new Error('no seeded model: run the warm-up project first (lib/seed.ts)');
-    await page.setViewportSize({ width: 390, height: 700 });
-    await page.goto(`/models/${id}/edit`);
-    const name = page.getByRole('textbox', { name: t.form.name });
-    await expect(name).toHaveValue(/./);
-    await page.evaluate(() => (document.documentElement.style.fontSize = '200%'));
-    await name.fill(`${await name.inputValue()} velké písmo`);
-    await page.route(`**/api/models/${id}`, (route) =>
-      route.request().method() === 'PUT' ? undefined : route.fallback(),
-    );
-    const bar = page.locator('[data-mish-save-bar]');
-    const button = bar.locator('[data-save-button="draft"]');
-    await button.scrollIntoViewIfNeeded();
-    const unstuck = await bar.getAttribute('data-unstuck');
-    await button.click();
-    await expect(button).toHaveAttribute('aria-disabled', 'true');
-    await expect(button).toBeInViewport({ ratio: 1 });
-    expect(await bar.getAttribute('data-unstuck'), 'a save does not decide whether the bar sticks').toBe(unstuck);
+    const api = await apiAs('alice');
+    const stored = async () => (await (await api.get(`/api/models/${id}`)).json()) as { name: string; version: number };
+    let answer!: () => void;
+    const gate = new Promise<void>((resolve) => (answer = resolve));
+    try {
+      const before = await stored();
+      await page.route(`**/api/models/${id}`, async (route) => {
+        if (route.request().method() !== 'PUT') return route.fallback();
+        await gate;
+        await route.fulfill({
+          status: 422,
+          contentType: 'application/problem+json',
+          body: JSON.stringify({ type: 'about:blank', title: 'Refused', status: 422, code: 'VALIDATION_FAILED' }),
+        });
+      });
+      await page.setViewportSize({ width: 390, height: 700 });
+      await page.goto(`/models/${id}/edit`);
+      const name = page.getByRole('textbox', { name: t.form.name });
+      await expect(name).toHaveValue(before.name);
+      await page.evaluate(() => (document.documentElement.style.fontSize = '200%'));
+      await name.fill(`${before.name} velké písmo`);
+      const bar = page.locator('[data-mish-save-bar]');
+      const button = bar.locator('[data-save-button="draft"]');
+      await button.scrollIntoViewIfNeeded();
+      const unstuck = await bar.getAttribute('data-unstuck');
+      await button.click();
+      await expect(button).toHaveAttribute('aria-disabled', 'true');
+      await expect(button).toBeInViewport({ ratio: 1 });
+      expect(await bar.getAttribute('data-unstuck'), 'a save does not decide whether the bar sticks').toBe(unstuck);
+      // Answered here, before the page closes: a request still held then may go on to the server (seen in WebKit).
+      answer();
+      await expect(page.getByText(t.form.saveFailed)).toBeVisible();
+      expect(await stored()).toMatchObject({ name: before.name, version: before.version });
+    } finally {
+      answer();
+      await api.dispose();
+    }
   },
 );

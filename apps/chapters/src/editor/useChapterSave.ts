@@ -127,10 +127,13 @@ export function useChapterSave(input: ChapterSaveInput) {
     () => document.querySelector<HTMLElement>(`[data-opens="${fromRef.current}"]`),
     guard.pending !== null,
   );
-  // The alert takes the focus, so a keyboard and screen-reader user lands on what to fix. From an effect: the notice is
-  // on the page only after the render that follows the refusal, and a frame may come before it (#815).
+  // The alert takes the focus, so a keyboard and screen-reader user lands on what to fix. The frame is asked for from an
+  // effect: the notice is on the page only after the render that follows the refusal, and a frame may come before that
+  // render; WebKit does not scroll to a node that has not been laid out yet (#815).
   useEffect(() => {
-    if (state.refusals > 0) blockedRef.current?.focus();
+    if (state.refusals === 0) return undefined;
+    const frame = requestAnimationFrame(() => blockedRef.current?.focus());
+    return () => cancelAnimationFrame(frame);
   }, [state.refusals, blockedRef]);
 
   // The local draft (R57, NAV-007): written every five seconds while there are unsaved changes, offered on the next start.

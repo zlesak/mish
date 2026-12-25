@@ -343,7 +343,25 @@ test(
     const answer = await heldRefusal(page, own.id);
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
     await page.locator('[data-mish-save-bar] [data-opens="draft"]').click();
+    // The route answers it: the chapter is not written.
     answer();
+    const notice = page.getByText(t.blocked.title);
+    await expect(notice).toBeInViewport();
+    await expect
+      .poll(() => notice.evaluate((node) => node.closest('[tabindex]') === document.activeElement))
+      .toBe(true);
+  },
+);
+
+// #815: the check of the editor refuses before anything is sent. WebKit focused the notice without scrolling to it.
+test(
+  'a refusal by the check after scrolling down is focused and in sight (#815)',
+  { tag: ['@chapters', '@stack', '@cross-browser'] },
+  async ({ page }) => {
+    await openEditor(page, `/chapters/${own.id}/edit`);
+    await page.getByRole('textbox', { name: new RegExp(`^${t.basics.name}`) }).clear();
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await page.locator('[data-mish-save-bar] [data-opens="draft"]').click();
     const notice = page.getByText(t.blocked.title);
     await expect(notice).toBeInViewport();
     await expect

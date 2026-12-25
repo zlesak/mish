@@ -246,6 +246,39 @@ describe('a bar that grows over the focused field (#764)', () => {
   });
 });
 
+describe('an empty line of a text editor, which has no box of its own (#815)', () => {
+  it('is measured by the element it stands in', async () => {
+    const reports: ((entries: never[]) => void)[] = [];
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(report: (entries: never[]) => void) {
+          reports.push(report);
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+    const height = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(60);
+    view();
+    bar().getBoundingClientRect = () => ({ top: 560, bottom: 660 }) as DOMRect;
+    const editor = bar().parentElement!.appendChild(document.createElement('div'));
+    editor.tabIndex = 0;
+    Object.defineProperty(editor, 'isContentEditable', { value: true });
+    const line = editor.appendChild(document.createElement('p'));
+    line.getBoundingClientRect = () => ({ top: 565, bottom: 590, height: 25 }) as DOMRect;
+    const range = { startContainer: line, getBoundingClientRect: () => ({ top: 0, bottom: 0, height: 0 }) as DOMRect };
+    vi.spyOn(window, 'getSelection').mockReturnValue({ rangeCount: 1, getRangeAt: () => range } as never);
+    const scrollBy = vi.fn();
+    vi.stubGlobal('scrollBy', scrollBy);
+    editor.focus();
+    height.mockReturnValue(100);
+    reports.forEach((report) => report([]));
+    for (let i = 0; i < 3; i += 1) await new Promise((resolve) => requestAnimationFrame(resolve));
+    expect(scrollBy.mock.calls).toEqual([[0, 38]]);
+  });
+});
+
 describe('whether the bar sticks (#815)', () => {
   /** A window of 768 px: the bar is let go when its row is higher than 307 px. */
   function stand(row: number) {
@@ -275,6 +308,8 @@ describe('whether the bar sticks (#815)', () => {
     return {
       /** The row changes its height, and the bar reports its new size. */
       row: (next: number) => (height.mockReturnValue(next), report()),
+      /** The row changes its height without a report of the bar's size. */
+      quietly: (next: number) => void height.mockReturnValue(next),
       buttons: (label: string, pending?: boolean) => rerender(bars(label, pending)),
     };
   }
@@ -313,6 +348,43 @@ describe('whether the bar sticks (#815)', () => {
     buttons('Uložit a publikovat');
     row(330);
     expect(unstuck()).toBe(true);
+  });
+
+  it('the width of the window is one of them', () => {
+    const { row } = stand(280);
+    row(330);
+    vi.stubGlobal('innerWidth', 500);
+    resize();
+    expect(unstuck()).toBe(true);
+    vi.stubGlobal('innerWidth', 1024);
+  });
+
+  it('and so is the width of the bar', () => {
+    const width = vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(600);
+    const { row } = stand(280);
+    width.mockReturnValue(400);
+    row(330);
+    expect(unstuck()).toBe(true);
+  });
+
+  it('a resize during a save is judged when the save ends, also without another one', async () => {
+    const { buttons, quietly } = stand(280);
+    buttons('Uložit', true);
+    vi.stubGlobal('innerHeight', 600);
+    resize();
+    quietly(280);
+    buttons('Uložit');
+    await waitFor(() => expect(unstuck()).toBe(true));
+  });
+
+  it('a row the save left taller is judged when it ends, with nothing else changed', async () => {
+    const { buttons, quietly } = stand(280);
+    buttons('Uložit', true);
+    // A save lasts at least a turn of the event loop: the bar hears of it.
+    await new Promise((resolve) => setTimeout(resolve));
+    quietly(330);
+    buttons('Uložit');
+    await waitFor(() => expect(unstuck()).toBe(true));
   });
 
   it('what changed during a save is judged once it has ended', () => {
@@ -365,6 +437,53 @@ describe('a bar let go, standing in the page (#815)', () => {
   it('leaves a reader who has scrolled away', async () => {
     const { grow, seen } = await stand();
     document.dispatchEvent(new Event('wheel'));
+    await grow();
+    expect(seen).toEqual([]);
+  });
+
+  const key = (name: string, at: Element = document.body) =>
+    at.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true }));
+  const button = () => screen.getByRole('button', { name: 'Uložit' });
+
+  it.each(['PageUp', 'PageDown', 'Home', 'End', 'ArrowUp', 'ArrowDown', ' '])(
+    'a key that scrolls the page counts as scrolling by hand (%j)',
+    async (name) => {
+      const { grow, seen } = await stand();
+      key(name);
+      await grow();
+      expect(seen).toEqual([]);
+    },
+  );
+
+  it.each([
+    ['Enter', () => document.body],
+    ['Tab', () => document.body],
+    [' ', button],
+    ['ArrowDown', () => document.body.appendChild(document.createElement('textarea'))],
+  ])('a key that does not (%j) ends it', async (name, at) => {
+    const { grow, seen } = await stand();
+    document.dispatchEvent(new Event('wheel'));
+    key(name, at());
+    button().focus();
+    await grow();
+    expect(seen).toHaveLength(2);
+  });
+
+  it('so does a pointer', async () => {
+    const { grow, seen } = await stand();
+    document.dispatchEvent(new Event('wheel'));
+    document.dispatchEvent(new Event('pointerdown'));
+    await grow();
+    expect(seen).toHaveLength(2);
+  });
+
+  // The scrollbar dragged: no event tells of it.
+  it.each([
+    ['below', 800],
+    ['above', -100],
+  ])('leaves a reader for whom the bar was %s the window', async (_, top) => {
+    const { grow, seen } = await stand();
+    bar().getBoundingClientRect = () => ({ top, bottom: top + 60 }) as DOMRect;
     await grow();
     expect(seen).toEqual([]);
   });
