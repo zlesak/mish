@@ -2235,6 +2235,38 @@ describe('#815: the notice of what blocks a save takes the focus once it is on t
     await saveAndLook();
   });
 
+  /** A press that the check refuses, with the frames held back: they run only when the test says so. */
+  async function refusedWithFramesHeld() {
+    await openStored({ subchapterModels: [], modelIds: ['femur'], content: { blocks: [p('p1', 'Text.')] } });
+    await screen.findByText(t('editor.check.areasOk'));
+    await user().clear(screen.getByRole('textbox', { name: new RegExp(t('editor.basics.name')) }));
+    const waiting = new Map<number, FrameRequestCallback>();
+    let next = 0;
+    const spies = [
+      vi.spyOn(window, 'requestAnimationFrame').mockImplementation((run) => (waiting.set(++next, run), next)),
+      vi.spyOn(window, 'cancelAnimationFrame').mockImplementation((id) => void waiting.delete(id)),
+    ];
+    onTestFinished(() => spies.forEach((spy) => spy.mockRestore()));
+    await user().click(screen.getByRole('button', { name: t('editor.actions.saveDraft') }));
+    const notice = await screen.findByText(t('editor.blocked.title'));
+    const run = () => act(() => [...waiting.values()].forEach((frame) => frame(0)));
+    return { notice, run, waiting };
+  }
+
+  // WebKit does not scroll to a node that has not been laid out: the focus waits for a frame.
+  it('not in the commit that put it on the page', async () => {
+    const { notice, run } = await refusedWithFramesHeld();
+    expect(document.activeElement?.contains(notice) && document.activeElement !== document.body).toBe(false);
+    run();
+    expect(document.activeElement?.contains(notice)).toBe(true);
+  });
+
+  it('and no frame is left behind by an editor that is gone', async () => {
+    const { waiting } = await refusedWithFramesHeld();
+    cleanup();
+    expect(waiting.size).toBe(0);
+  });
+
   it('refused by the server (422)', async () => {
     fetchSpy.mockImplementation(async (input, init) =>
       init?.method === 'PUT'
