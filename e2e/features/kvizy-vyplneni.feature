@@ -57,6 +57,12 @@ Požadavek: Vyplnění kvízu
     Když otevře výsledek z dialogu
     Pak vidí výsledek kvízu a hlášku "quiz-player:result.hiddenTitle"
 
+  Scénář: Na telefonu je otázka s modelem i listováním vidět bez rolování
+    Pokud učitelka "alice" publikovala kvíz se všemi typy otázek
+    A student "bart" na mobilu otevře vyplňování toho kvízu
+    Když přejde na otázku 6
+    Pak na výšku telefonu i tabletu je vidět otázka, model, listování a vybrané písmeno
+
   Scénář: Na mobilu je model nad písmeny a nic nepřetéká
     Pokud učitelka "alice" publikovala kvíz se všemi typy otázek
     A student "bart" na mobilu otevře vyplňování toho kvízu

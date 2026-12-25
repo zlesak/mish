@@ -14,3 +14,12 @@ describe('the result of an attempt on a phone', () => {
     expect(css).toMatch(/\.answerLine dd \{[^}]*overflow-wrap: anywhere/);
   });
 });
+
+describe('the bar of an attempt, narrow (#613)', () => {
+  it('wraps by the size of its text: with large text the numbers and the name have their own lines', () => {
+    const css = fs.readFileSync(path.join(__dirname, '../../src/player/Player.module.css'), 'utf8');
+    const narrow = css.slice(css.indexOf('/* Narrow, the bar wraps'));
+    expect(narrow).toMatch(/\.barName \{[^}]*flex: 1 1 9rem;/);
+    expect(narrow).toMatch(/\.barNumbers \{[^}]*flex: 1 1 10rem;/);
+  });
+});

@@ -72,18 +72,20 @@ test(
     // Attempt: the model with the areas texture; choosing a letter draws the selection on it.
     await stepButton(page, 6).click();
     const card = questionCard(page, TEXTURE_QUESTION);
+    // The model stands beside the question's card (#613), in the page's stage.
+    const scene = page.getByRole('region', { name: p.texture.scene });
     await modelRendered(page);
     await card.getByRole('radio', { name: fill(p.texture.letter, { letter: 'B' }) }).check();
     await expect.poll(() => areaHighlights(page), { timeout: 15_000 }).toBeGreaterThanOrEqual(1);
-    await expect(card.getByText(catalogText('viewer:areas.legendSelected'))).toBeVisible();
+    await expect(scene.getByText(catalogText('viewer:areas.legendSelected'))).toBeVisible();
     // #668: a short text keeps its button on its line, there is room for both.
-    const row = card.locator('[data-selection-row]');
+    const row = scene.locator('[data-selection-row]');
     const said = (await row.getByRole('status').boundingBox())!;
     const focus = (await row.getByRole('button').first().boundingBox())!;
     expect(focus.x).toBeGreaterThanOrEqual(said.x + said.width);
     expect(focus.y).toBeLessThan(said.y + said.height);
     // #286: a quiz never offers the area callouts (they would name the areas the student has to find).
-    await expect(card.getByRole('button', { name: catalogText('viewer:callouts.toggle') })).toHaveCount(0);
+    await expect(scene.getByRole('button', { name: catalogText('viewer:callouts.toggle') })).toHaveCount(0);
     await expect(page.getByTestId('area-callouts')).toHaveCount(0);
     await expect(card.getByText(p.save.saved, { exact: true })).toBeVisible();
 
@@ -105,5 +107,35 @@ test(
 
     expect(files.some((path) => path.endsWith(`/files/${areasFile}`))).toBe(true);
     expect(files.filter((path) => path.endsWith(`/files/${mainFile}`))).toEqual([]);
+  },
+);
+
+test(
+  '#613: narrow, the model is still drawn on the next question on the same model after a pick',
+  { tag: ['@quizzes', '@stack'] },
+  async ({ page, context }) => {
+    test.setTimeout(180_000);
+    const api = await apiAs('alice');
+    const quiz = await createQuizViaApi(api, { timeLimit: 0, secondTexture: true }).finally(() => api.dispose());
+    await useSession(context, 'bart');
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(attemptPath(quiz));
+    await pressStart(page);
+    const scene = page.getByRole('region', { name: p.texture.scene });
+    const canvas = scene.locator('canvas');
+    for (const [width, height, letter] of [
+      [390, 844, 'B'],
+      [768, 1024, 'C'],
+    ] as const) {
+      await page.setViewportSize({ width, height });
+      await stepButton(page, 6).click();
+      await modelRendered(page);
+      await questionCard(page, TEXTURE_QUESTION)
+        .getByRole('radio', { name: fill(p.texture.letter, { letter }) })
+        .check();
+      await page.getByRole('button', { name: p.nav.next, exact: true }).click();
+      await expect(questionCard(page, 'Označte severní pól znovu.')).toBeVisible();
+      await expect.poll(async () => (await canvas.boundingBox())?.height ?? 0).toBeGreaterThan(80);
+    }
   },
 );

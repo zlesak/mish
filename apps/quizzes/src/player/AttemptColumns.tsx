@@ -1,0 +1,113 @@
+// The layout of the running attempt (#613): one bar above everything; a question on a model has its text and letters
+// beside the model from 64rem, and narrower the model between its text and the letters. Every other question is one
+// narrow column. The question puts its model into the stage or into itself (SceneStageContext). Previous / Next close
+// the text column (under it beside a model, else at the page's foot), so they come before the stage in the DOM: Tab goes
+// down the column first, then into the scene beside it.
+import { useLayoutEffect, useRef, useState, type FocusEvent, type ReactNode } from 'react';
+import { looseSceneRule, useWideColumns } from '@mish/remote-kit/scene-layout';
+import { SceneStageContext } from './sceneStage';
+import styles from './AttemptColumns.module.css';
+
+/** What gets the keyboard must not stay under a bar, the stuck scene or the foot of the page. */
+function revealFocused(root: HTMLElement, target: HTMLElement, again = true) {
+  requestAnimationFrame(() => {
+    // The keyboard only: a press on something half covered must not move it from under the pointer.
+    if (document.activeElement !== target || !target.matches(':focus-visible')) return;
+    const stuck = (selector: string) => {
+      const element = root.querySelector<HTMLElement>(selector);
+      if (!element || element.contains(target) || getComputedStyle(element).position !== 'sticky') return null;
+      return element.getBoundingClientRect();
+    };
+    // The page's scroll padding holds the room of the shell's header (it comes back on a scroll up) and cookie bar.
+    const page = getComputedStyle(document.documentElement);
+    const header = parseFloat(page.scrollPaddingTop) || 0;
+    const top = Math.max(header, stuck('[data-bar]')?.bottom ?? 0, stuck('[data-scene-slot]')?.bottom ?? 0);
+    const below = window.innerHeight - (parseFloat(page.scrollPaddingBottom) || 0);
+    const bottom = Math.min(below, stuck('[data-foot]')?.top ?? below);
+    // A radio or a checkbox is seen as its whole tile.
+    const tile = target.matches('input[type=radio], input[type=checkbox]') ? target.closest('label') : null;
+    // First inside what scrolls by itself (the column beside the scene).
+    (tile ?? target).scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+    const box = (tile ?? target).getBoundingClientRect();
+    const by = box.top < top ? box.top - top : box.bottom > bottom ? Math.min(box.bottom - bottom, box.top - top) : 0;
+    if (by === 0) return;
+    window.scrollBy(0, by);
+    // At the page's end the bar is pushed up and comes back with the scroll: one more look.
+    if (again) revealFocused(root, target, false);
+  });
+}
+
+export function AttemptColumns({
+  bar,
+  messages,
+  foot,
+  model,
+  children,
+}: {
+  bar: ReactNode;
+  /** Notices about the attempt: with the question, never over the model. */
+  messages: ReactNode;
+  /** Previous / Next. */
+  foot: ReactNode;
+  /** The question on screen is one on a model: its id, else `null`. */
+  model: string | null;
+  children: ReactNode;
+}) {
+  const rootRef = useRef<HTMLDivElement>(null);
+  const barRef = useRef<HTMLDivElement>(null);
+  const probeRef = useRef<HTMLSpanElement>(null);
+  const [stage, setStage] = useState<HTMLElement | null>(null);
+  const wide = useWideColumns(rootRef);
+
+  // Heights the styles need: the bar's, and the stuck narrow scene's (looseSceneRule says whether it sticks). Nothing is
+  // written in the report of an observer (a "ResizeObserver loop").
+  useLayoutEffect(() => {
+    const root = rootRef.current;
+    if (!root) return undefined;
+    const slot = root.querySelector<HTMLElement>('[data-scene-slot]');
+    const isLoose = looseSceneRule();
+    let frame = 0;
+    const measure = () => {
+      const loose = isLoose();
+      root.toggleAttribute('data-loose', loose);
+      root.style.setProperty('--quiz-bar', `${barRef.current?.getBoundingClientRect().height ?? 0}px`);
+      root.style.setProperty('--quiz-scene', `${loose || !slot ? 0 : slot.getBoundingClientRect().height}px`);
+    };
+    measure();
+    const later = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(measure);
+    };
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(later);
+    for (const element of [slot, barRef.current, probeRef.current]) if (element) observer?.observe(element);
+    window.addEventListener('resize', measure);
+    return () => {
+      cancelAnimationFrame(frame);
+      observer?.disconnect();
+      window.removeEventListener('resize', measure);
+    };
+  }, [model, wide]);
+
+  return (
+    <div
+      ref={rootRef}
+      className={styles.layout}
+      data-model={model === null ? undefined : ''}
+      onFocus={(event: FocusEvent<HTMLElement>) => revealFocused(event.currentTarget, event.target)}
+    >
+      <span ref={probeRef} className={styles.textProbe} aria-hidden="true" />
+      <div ref={barRef} className={styles.bar} data-bar="">
+        {bar}
+      </div>
+      <div className={styles.messages}>{messages}</div>
+      <div className={styles.main}>
+        <SceneStageContext value={{ stage, wide }}>{children}</SceneStageContext>
+      </div>
+      <div className={styles.foot} data-foot="">
+        {foot}
+      </div>
+      {/* `data-viewer-fill`: the viewer takes the height of its box (@mish/3d-viewer). */}
+      <div ref={setStage} className={styles.stage} data-viewer-fill="" />
+    </div>
+  );
+}

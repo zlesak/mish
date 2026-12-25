@@ -37,6 +37,10 @@ viewer.current?.highlightArea(link.modelId, link.textureId, link.color);
   pravidla nahrávání a starší uložené CSV prohlížeč nerozbije.
 - **Nová verze modelu pod stejným id** (`version` v `models`) se načte znovu i s texturami, znovu se zobrazí a znovu se
   použije zvýraznění oblasti – i když se URL nezměnily.
+- **`data-viewer-state`** na kořeni prohlížeče čtou hostitelé (styly čtečky, kvíz: kdy model není a kdy je
+  vykreslený), hodnoty se proto nemění bez nich: `starting` (scéna vzniká), `loading` (stahuje nebo zpracovává model),
+  `idle` (model je vykreslený, nebo žádný není zvolený), `cancelled` (načítání zrušeno), `error` (nenačteno, se „Zkusit
+  znovu“), `unavailable` (model není dostupný, níže), `lost` (prohlížeč vzal kontext WebGL), `fallback` (bez WebGL 2).
 - **„Model teď není dostupný“ (#50):** odpověď 404/410 na soubor modelu (koncept pro studenta, smazaný model, soubory
   nahrazené novou verzí: detail u hostitele je zastaralý) a aktivní model, který v `models` chybí (`listModelsByIds` ho
   vynechal), ukážou tento stav (`data-viewer-state="unavailable"`, `onUnavailable(modelId)`), ne chybu prohlížeče.

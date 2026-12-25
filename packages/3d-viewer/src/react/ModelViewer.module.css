@@ -29,8 +29,9 @@
   --controls-layer: 1;
   --rail-layer: 2;
 
-  /* The stage's own width, not the window's, for the container queries of its parts. */
-  container: stage / inline-size;
+  /* The stage's width is never that of its content. It is not a query container, since with one, Chromium 159.0.8154.6 left the
+     stage's children without boxes after a change inside it (#613). The labels ask for the width of their own layer. */
+  contain: inline-size;
   position: relative;
   display: grid;
   grid-template-areas: 'stack';
@@ -422,6 +423,8 @@
    chips. Point, line and chip are the shared StageCallout (@mish/ui, patterns/StageCallout, the landing page's look):
    the chip has its own dark background, so its contrast does not depend on the scene (light and dark mode alike). */
 .callouts {
+  /* As wide as the stage: the labels are small where it is narrow (StageCallout). */
+  container-type: inline-size;
   position: relative;
   z-index: var(--callouts-layer);
   overflow: hidden;

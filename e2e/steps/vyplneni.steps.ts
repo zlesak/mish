@@ -368,7 +368,7 @@ Then('model je nad volbou písmen a stránka nepřetéká do šířky', async ({
     await noHorizontalOverflow(page);
     return;
   }
-  const scene = card.getByRole('region', { name: p.texture.scene });
+  const scene = page.getByRole('region', { name: p.texture.scene });
   const letters = card.getByRole('group', { name: p.texture.letters });
   await expect(scene).toBeVisible();
   const sceneBox = await scene.boundingBox();
@@ -376,6 +376,35 @@ Then('model je nad volbou písmen a stránka nepřetéká do šířky', async ({
   expect(sceneBox && lettersBox && sceneBox.y + sceneBox.height <= lettersBox.y + 1).toBe(true);
   await noHorizontalOverflow(page);
 });
+
+Then(
+  'na výšku telefonu i tabletu je vidět otázka, model, listování a vybrané písmeno',
+  async ({ page, browserName }) => {
+    const card = questionCard(page, QUESTION[5]);
+    const answerable = await areasAnswerable(page, browserName);
+    const question = page.locator('[data-prompt]');
+    const previous = page.getByRole('button', { name: p.nav.previous, exact: true });
+    const scene = page.getByRole('region', { name: p.texture.scene });
+    for (const [width, height] of [
+      [768, 1024],
+      [390, 844],
+      [360, 640],
+      [320, 568],
+    ] as const) {
+      await page.setViewportSize({ width, height });
+      if (answerable) await card.getByRole('radio').first().check();
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await expect(question).toBeInViewport({ ratio: 1 });
+      await expect(previous).toBeInViewport({ ratio: 1 });
+      await noHorizontalOverflow(page);
+      if (!answerable) continue;
+      await expect(page.getByText(fill(p.texture.selected, { letter: 'A' }))).toBeInViewport({ ratio: 1 });
+      // The model starts above the buttons, so some of it is seen with the question.
+      const [sceneBox, footBox] = [await scene.boundingBox(), await previous.boundingBox()];
+      expect(sceneBox && footBox && footBox.y - sceneBox.y).toBeGreaterThan(80);
+    }
+  },
+);
 
 Then('stránka nepřetéká do šířky', async ({ page }) => {
   await noHorizontalOverflow(page);

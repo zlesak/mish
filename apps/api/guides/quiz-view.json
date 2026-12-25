@@ -114,7 +114,7 @@
             "items": []
           },
           {
-            "content": "Otázky se zobrazují po jedné. Čísla v pruhu <b>Otázky kvízu</b> ukazují, které máte zodpovězené a které ne; kliknutím přejdete na kteroukoli, tlačítky <b>Další otázka</b> a <b>Předchozí</b> procházíte po řadě. Nad otázkou je i postup „Zodpovězeno X z Y“.",
+            "content": "Otázky se zobrazují po jedné. Čísla v pruhu <b>Otázky kvízu</b> ukazují, které máte zodpovězené a které ne; kliknutím přejdete na kteroukoli, tlačítky <b>Další otázka</b> a <b>Předchozí</b> procházíte po řadě. Nahoře je jedna lišta pro všechny otázky: název kvízu s postupem „Zodpovězeno X z Y“, čísla otázek, zbývající čas a <b>Odeslat kvíz</b>. Na telefonu a tabletu jsou tlačítka <b>Předchozí</b> a <b>Další otázka</b> u spodního okraje obrazovky.",
             "meta": {},
             "items": []
           },
@@ -168,7 +168,7 @@
             "items": []
           },
           {
-            "content": "<b>Označení na modelu</b>: kliknutím do 3D modelu vyberte oblast, kterou otázka myslí. Bez myši vyberte písmeno v části <b>Nebo vyberte oblast podle písmene</b>; oblast s tímto písmenem se v modelu zvýrazní. Písmena jsou jen značky a o správnosti nic neříkají. Když prohlížeč neumí zobrazit 3D model (WebGL 2), na tuto otázku v něm odpovědět nejde; otevřete kvíz v jiném prohlížeči nebo na jiném zařízení. Když model mezitím někdo skryl, smazal nebo upravil tak, že už není dostupný, stránka místo scény a písmen napíše <i>Model teď není dostupný</i> a na otázku odpovědět nejde; dřív zvolené písmeno stránka ukáže a ostatní otázky zodpovíte jako obvykle.",
+            "content": "<b>Označení na modelu</b>: kliknutím do 3D modelu vyberte oblast, kterou otázka myslí. Bez myši vyberte písmeno v části <b>Nebo vyberte oblast podle písmene</b>; oblast s tímto písmenem se v modelu zvýrazní. U každého písmene je vzorek barvy jeho oblasti. Na počítači stojí otázka s písmeny vlevo a model vpravo, na užší obrazovce je nahoře text otázky se zvoleným písmenem, pod ním model a pod ním písmena; dlouhý text otázky se posouvá ve svém okně. Písmena jsou jen značky a o správnosti nic neříkají. Když se model nepodaří načíst, písmena se neukážou, dokud se po tlačítku <b>Zkusit znovu</b> nezobrazí. Když prohlížeč neumí zobrazit 3D model (WebGL 2), na tuto otázku v něm odpovědět nejde; otevřete kvíz v jiném prohlížeči nebo na jiném zařízení. Když model mezitím někdo skryl, smazal nebo upravil tak, že už není dostupný, stránka místo scény a písmen napíše <i>Model teď není dostupný</i> a na otázku odpovědět nejde; dřív zvolené písmeno stránka ukáže a ostatní otázky zodpovíte jako obvykle.",
             "meta": {},
             "items": []
           }
@@ -305,7 +305,7 @@
         },
         "items": [
           {
-            "content": "Zvolte <b>Odeslat kvíz</b> nad otázkami, nebo značku ✓ (<i>Shrnutí před odesláním</i>) v pruhu otázek. Shrnutí řekne, jestli jsou zodpovězené všechny otázky, nebo vypíše ty, které zbývá zodpovědět; kvíz jde odeslat i s nimi, počítají se za 0 bodů.",
+            "content": "Zvolte <b>Odeslat kvíz</b> v liště nahoře, nebo značku ✓ (<i>Shrnutí před odesláním</i>) v pruhu otázek. Shrnutí řekne, jestli jsou zodpovězené všechny otázky, nebo vypíše ty, které zbývá zodpovědět; kvíz jde odeslat i s nimi, počítají se za 0 bodů.",
             "meta": {},
             "items": []
           },
