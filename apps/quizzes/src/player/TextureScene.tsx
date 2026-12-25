@@ -17,6 +17,11 @@ export interface TextureSceneProps {
   onSelectLetter?: (letter: string) => void;
   /** The correct letter of a result, only when the API sent the answer (R47): outlined on the model. */
   correctLetter?: string | null;
+  /**
+   * The model is not there any more (unpublished or deleted: its file answers 404 / 410). The host shows that in words
+   * instead of the scene (#777). A load that only failed is not reported: the viewer keeps it, with its own retry.
+   */
+  onUnavailable?: () => void;
   /** The quiz of the running attempt: a click on the model goes to T2 as an `area-select` in it (AN-7, R81). */
   quizId?: string;
 }
@@ -28,6 +33,7 @@ export default function TextureScene({
   selectedLetter,
   onSelectLetter,
   correctLetter,
+  onUnavailable,
   quizId,
 }: TextureSceneProps) {
   const learning = useLearningCollector();
@@ -61,6 +67,7 @@ export default function TextureScene({
           });
       }}
       {...(correct ? { correctArea: { textureId: correct.textureId, color: correct.color } } : {})}
+      {...(onUnavailable ? { onUnavailable } : {})}
       getToken={getAccessToken}
     />
   );

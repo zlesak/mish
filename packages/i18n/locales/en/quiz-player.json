@@ -116,7 +116,9 @@
       "loadingScene": "Loading the model…",
       "noModelTitle": "This question cannot be answered in this browser",
       "noModelBody": "The browser cannot show the 3D model (WebGL 2). Open the quiz in another browser or on another device. You can answer the other questions here.",
-      "answered": "Your earlier answer: area {letter}. It stays saved."
+      "answered": "Your earlier answer: area {letter}.",
+      "modelGoneTitle": "The model is not available now",
+      "modelGoneBody": "This question cannot be answered now. The model may have been changed, hidden or deleted in the meantime. You can answer the other questions."
     },
     "summary": {
       "missingTitle": "{count, plural, one {# question left to answer} other {# questions left to answer}}",
@@ -227,6 +229,8 @@
     "sceneHint": "The marking on the model shows the answer. The correct area is outlined only when the teacher allowed showing correct answers.",
     "sceneUnanswered": "3D model of the question",
     "sceneHintUnanswered": "This question has no answer. The correct area is outlined only when the teacher allowed showing correct answers.",
+    "modelGoneTitle": "The model is not available now",
+    "modelGoneBody": "The model may have been changed, hidden or deleted in the meantime.",
     "scenePart": "Model of question {n, number}"
   }
 }
