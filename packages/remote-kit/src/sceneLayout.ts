@@ -39,11 +39,15 @@ export function useWideLayout(
   return wide;
 }
 
-/** As `useWideLayout`; a change of the layout moves a column in the DOM, which drops the keyboard: it is given back. */
+/**
+ * As `useWideLayout`; a change of the layout moves a column in the DOM, which drops the keyboard: it is given back. Only
+ * a dropped keyboard: the viewer changes its own buttons with the window too, in the same commit or an earlier one, and
+ * has then already put it on the new one.
+ */
 export function useWideColumns(
   rootRef: RefObject<HTMLElement | null>,
-  /** Where the keyboard goes when what held it is not there in the other layout. */
-  instead?: () => HTMLElement | null | undefined,
+  /** Where the keyboard goes when what held it is not there in the other layout and nothing else took it. */
+  instead?: (lost: HTMLElement) => HTMLElement | null | undefined,
 ): boolean {
   const heldRef = useRef<Element | null>(null);
   const wide = useWideLayout(() => {
@@ -52,9 +56,10 @@ export function useWideColumns(
   useLayoutEffect(() => {
     const element = heldRef.current;
     heldRef.current = null;
-    if (!(element instanceof HTMLElement) || document.activeElement === element) return;
+    if (!(element instanceof HTMLElement)) return;
+    if (document.activeElement && document.activeElement !== document.body) return;
     if (element.isConnected) element.focus({ preventScroll: true });
-    else instead?.()?.focus();
+    else instead?.(element)?.focus();
   });
   return wide;
 }

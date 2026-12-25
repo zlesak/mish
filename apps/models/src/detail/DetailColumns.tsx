@@ -22,7 +22,9 @@ export function DetailColumns({
   const { t } = useTranslation('models');
   const rootRef = useRef<HTMLDivElement>(null);
   // The collapse button is the wide layout's only: the keyboard goes from it to the heading.
-  const wide = useWideColumns(rootRef, () => rootRef.current?.querySelector('h1'));
+  const wide = useWideColumns(rootRef, (lost) =>
+    lost.classList.contains(styles.toggle!) ? rootRef.current?.querySelector('h1') : null,
+  );
   const [plain] = useState(hasNoWebGL2);
   const columns = scene !== null && !plain;
   // The collapsed column is not remembered, and it opens with the layout that has no button for it.

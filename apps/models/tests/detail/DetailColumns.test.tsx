@@ -2,6 +2,7 @@
 // The two columns of a model's detail (#613): their order, the collapsed column, one column without a model or WebGL 2.
 import { act, cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { useLayoutEffect, useRef, useSyncExternalStore } from 'react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { I18nextProvider, type I18n } from '@mish/i18n';
 import { DetailColumns } from '../../src/detail/DetailColumns';
@@ -49,6 +50,36 @@ const show = (scene: boolean) =>
       </DetailColumns>
     </I18nextProvider>,
   );
+/**
+ * As the viewer does at its own width: another button stands for the one that had the focus, and takes it. It hears of
+ * the change together with the page, so both switch in one commit – the order that lost the focus.
+ */
+function SwappingViewer({ keeps }: { keeps: boolean }) {
+  const narrow = useSyncExternalStore(
+    (listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    () => !wide,
+  );
+  const ref = useRef<HTMLButtonElement>(null);
+  const shownRef = useRef(narrow);
+  useLayoutEffect(() => {
+    if (shownRef.current !== narrow && keeps) ref.current?.focus();
+    shownRef.current = narrow;
+  });
+  return (
+    <button ref={ref} key={narrow ? 'bar' : 'panel'}>
+      {narrow ? 'bar' : 'panel'}
+    </button>
+  );
+}
+const showViewer = (keeps: boolean) =>
+  render(
+    <I18nextProvider i18n={i18n}>
+      <DetailColumns head={<h1 tabIndex={-1}>Femur</h1>} scene={<SwappingViewer keeps={keeps} />} />
+    </I18nextProvider>,
+  );
 const region = () => screen.queryByRole('region', { name: '3D model' });
 const before = (a: Element, b: Element) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
 const toggle = () => screen.queryByRole('button', { name: /informace o modelu/ });
@@ -90,6 +121,24 @@ describe('the columns of a model detail', () => {
     toggle()!.focus();
     setWide(false);
     expect(document.activeElement).toBe(screen.getByRole('heading'));
+  });
+
+  it('leaves the keyboard on the button the viewer gave it to, when both switch at once', () => {
+    webgl2(true);
+    showViewer(true);
+    screen.getByRole('button', { name: 'panel' }).focus();
+    setWide(false);
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'bar' }));
+    setWide(true);
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'panel' }));
+  });
+
+  it('sends nothing but the collapse button to the heading', () => {
+    webgl2(true);
+    showViewer(false);
+    screen.getByRole('button', { name: 'panel' }).focus();
+    setWide(false);
+    expect(document.activeElement).not.toBe(screen.getByRole('heading'));
   });
 
   it.each([

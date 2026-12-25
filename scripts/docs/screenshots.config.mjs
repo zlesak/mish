@@ -280,7 +280,7 @@ export const guides = {
   'model-view': {
     user: 'novakova',
     themes: ['light'],
-    viewport: { width: 960, height: 900 },
+    viewport: { width: 1280, height: 900 },
     shots: [
       { name: 'detail', steps: [...openModel, ...sceneReady] },
       {

@@ -3,7 +3,8 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { switchColorScheme } from '../lib/color-scheme';
-import { modelRendered, sceneCanvas } from '../lib/scene';
+import { AREAS } from '../lib/models';
+import { chooseArea, modelRendered, openAreaList, sceneCanvas, showTexture } from '../lib/scene';
 import { readSeed, SEED_MODEL_NAME } from '../lib/seed';
 import { useSession } from '../lib/session';
 import { catalogText } from '../lib/texts';
@@ -91,6 +92,42 @@ test(
   },
 );
 
+// The viewer swaps its one button for a bar at its own width while the page switches to one column. Here both hear of it
+// in one go, so both change in one commit, whatever the machine: the keyboard stays with the viewer, both ways.
+test(
+  'the focus on "Textura a oblasti" stays with the viewer when it and the page switch at once',
+  { tag: ['@models', '@stack', '@cross-browser'] },
+  async ({ page }) => {
+    await page.addInitScript(() => {
+      const add = MediaQueryList.prototype.addEventListener;
+      const pages: (() => void)[] = [];
+      const viewers: ((event: Event) => void)[] = [];
+      MediaQueryList.prototype.addEventListener = function (
+        this: MediaQueryList,
+        type: string,
+        listener: (event: Event) => void,
+      ) {
+        const media = this.media;
+        if (media === '(width >= 64rem)') pages.push(() => listener(new Event('change')));
+        else if (media === '(width < 40rem)') {
+          viewers.push(listener);
+          add.call(this, type, () => {
+            pages.forEach((tell) => tell());
+            viewers.forEach((tell) => tell(new Event('change')));
+          });
+        } else add.call(this, type, listener);
+      } as typeof add;
+    });
+    await open(page, 1440, 900);
+    const toggle = page.getByRole('button', { name: catalogText('viewer:panel.title'), exact: true });
+    await toggle.focus();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(page.locator('[data-panel-toggle] button').first()).toBeFocused();
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await expect(toggle).toBeFocused();
+  },
+);
+
 for (const [width, height] of [
   [1023, 768],
   [390, 844],
@@ -126,6 +163,28 @@ test(
     expect((await box(actions)).y).toBeGreaterThanOrEqual(stage.y + stage.height - 1);
   },
 );
+
+// With an area picked the row of the selection takes room in the stage; the panel keeps all of its own.
+for (const [width, height] of [
+  [1023, 768],
+  [800, 600],
+] as const) {
+  test(
+    `picking an area with the panel open moves nothing and hides none of the panel (${width}×${height})`,
+    { tag: ['@models', '@stack'] },
+    async ({ page }) => {
+      await open(page, width, height);
+      await openAreaList(page, catalogText('viewer:areas.label'));
+      await showTexture(page, /^Oblasti( \(\d+\))?$/, catalogText('viewer:textures.label'));
+      const before = (await box(scene(page))).height;
+      await chooseArea(page, catalogText('viewer:areas.label'), AREAS[1]);
+      await expect.poll(async () => (await box(scene(page))).height).toBe(before);
+      await expect
+        .poll(() => page.locator('[data-panel-content]').evaluate((el) => el.scrollHeight - el.clientHeight))
+        .toBeLessThanOrEqual(0);
+    },
+  );
+}
 
 for (const [width, height] of [
   [1280, 420],

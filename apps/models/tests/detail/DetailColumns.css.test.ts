@@ -37,6 +37,13 @@ describe('the layout of a model detail (#613)', () => {
     expect(css.match(/position: sticky/g)).toHaveLength(2);
   });
 
+  it('keeps a tablet’s scene tall enough for the open panel with areas, so picking one moves nothing', () => {
+    const tablet = media('screen and (width >= 40rem) and (width < 64rem) and (height >= 30rem)');
+    expect(tablet).toMatch(
+      /:not\(\[data-plain\], \[data-loose\]\)\s*\.stage:has\(\[data-panel-content\]:not\(\[hidden\]\) \[data-area-search\]\) \{\s*min-block-size: min\(33rem, var\(--mish-scene-height, 100svh\)\);/,
+    );
+  });
+
   it('gives a phone a model as tall as it is wide, which does not stick', () => {
     const phone = media('screen and (width < 40rem) and (height >= 30rem)');
     expect(phone).toContain('min-block-size: calc(100vw + 16rem)');
