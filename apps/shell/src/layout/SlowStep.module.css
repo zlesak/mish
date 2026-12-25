@@ -21,11 +21,14 @@
   pointer-events: none;
 }
 
-/* A border, not a background: a forced-colours mode keeps it. */
+/* Borders, not a background: a forced-colours mode keeps them. The red alone is too close to the header's blue, so
+   the bar has an edge of the header's text colour; against the page it is the red. */
 .sign:not(:empty) {
   border-block-start: var(--mish-space-1) solid var(--mish-color-red);
+  border-block-end: var(--mish-focus-width) solid var(--mish-color-on-stage);
 }
 
+/* It moves by its width: fading would lose the contrast. */
 @media (prefers-reduced-motion: no-preference) {
   .sign:not(:empty) {
     animation: run var(--mish-motion-duration-slow) ease-in-out infinite;
@@ -34,6 +37,13 @@
 
 @keyframes run {
   50% {
-    opacity: 0.45;
+    transform: scaleX(0.6);
+  }
+}
+
+/* A fixed box is printed on every page. */
+@media print {
+  .sign {
+    display: none;
   }
 }

@@ -47,10 +47,11 @@ function watchAddress(changed: (step?: Event) => void): () => void {
 export function SlowStep({ children }: { children: ReactNode }) {
   const { pathname } = useLocation();
   const shownRef = useRef(pathname);
-  /** The page still shown when its step became slow, and the address on its way (with its query and fragment). */
-  const [step, setStep] = useState<{ from: string; to: string }>();
-  /** The page still shown when its step was said to be on its way. */
-  const [signFrom, setSignFrom] = useState<string>();
+  /**
+   * The page still shown once its step is said to be on its way, the address on its way (with its query and fragment),
+   * and whether the step became slow.
+   */
+  const [step, setStep] = useState<{ from: string; to: string; slow?: boolean }>();
   const { t } = useTranslation('shell');
   /** The place in the page still shown, kept while its loading page stands in for it. */
   const leftRef = useRef<Place>(undefined);
@@ -61,15 +62,12 @@ export function SlowStep({ children }: { children: ReactNode }) {
   }, [pathname]);
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
-    let early: ReturnType<typeof setTimeout> | undefined;
     const unwatch = watchAddress((back) => {
       clearTimeout(timer);
-      clearTimeout(early);
       const { pathname: path, search, hash } = window.location;
       const to = path + search + hash;
       // Left behind for good once another page was shown: a return to it starts with it in sight.
-      setStep((was) => (was?.from === shownRef.current ? { from: was.from, to } : undefined));
-      setSignFrom((was) => (was === shownRef.current && path !== was ? was : undefined));
+      setStep((was) => (was?.from === shownRef.current ? { ...was, to } : undefined));
       if (path === shownRef.current) {
         // The page still mounted, after its loading page. A step of the history (not a link to it) also returns to the
         // place in it, once the page is laid out again; its title and the focus follow by themselves (#775).
@@ -78,34 +76,35 @@ export function SlowStep({ children }: { children: ReactNode }) {
         if (left && back) timer = setTimeout(() => goToPlace(left));
         return setStep(undefined);
       }
-      early = setTimeout(() => {
-        if (window.location.pathname !== shownRef.current) setSignFrom(shownRef.current);
-      }, SIGN_STEP_MS);
       timer = setTimeout(() => {
         if (window.location.pathname === shownRef.current) return;
-        leftRef.current ??= currentPlace();
-        setStep({ from: shownRef.current, to });
-      }, SLOW_STEP_MS);
+        setStep((was) => was ?? { from: shownRef.current, to });
+        timer = setTimeout(() => {
+          if (window.location.pathname === shownRef.current) return;
+          leftRef.current ??= currentPlace();
+          setStep({ from: shownRef.current, to, slow: true });
+        }, SLOW_STEP_MS - SIGN_STEP_MS);
+      }, SIGN_STEP_MS);
     });
     return () => {
       clearTimeout(timer);
-      clearTimeout(early);
       unwatch();
     };
   }, []);
-  const slow = step?.from === pathname;
+  const current = step?.from === pathname ? step : undefined;
+  const slow = !!current?.slow;
   return (
     <>
       {/* First, so that its <main> is the one an id finds. */}
       {/* Under the address on its way, which the router does not give yet: the header marks that section. */}
-      {slow ? (
-        <Routes location={step.to}>
-          <Route path="*" element={<PageLoading />} />
+      {current?.slow ? (
+        <Routes location={current.to}>
+          <Route path="*" element={<PageLoading said />} />
         </Routes>
       ) : null}
       {/* There from the start, so that a change of its text is read. Not a `status` role: pages have their own. */}
       <p className={styles.sign} aria-live="polite">
-        {signFrom === pathname && !slow ? t('shell:remote.loading') : ''}
+        {current && !slow ? t('shell:remote.loading') : ''}
       </p>
       <div className={slow ? styles.behind : undefined} inert={slow}>
         {children}

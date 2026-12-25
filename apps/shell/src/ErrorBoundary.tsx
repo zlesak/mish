@@ -7,10 +7,14 @@ interface Props {
   /** Rendered instead of the children after a render error; a function gets the error (correlation id, #64). */
   fallback: ReactNode | ((error: unknown) => ReactNode);
   children: ReactNode;
+  /** A change of it takes the failed view away and tries the children again. */
+  resetOn?: string;
 }
 interface State {
   failed: boolean;
   error?: unknown;
+  /** `resetOn` as it was when the failed view came. */
+  at?: string | undefined;
 }
 
 /**
@@ -25,9 +29,15 @@ export class ErrorBoundary extends Component<Props, State> {
     return { failed: true, error };
   }
 
+  // In the render of the change itself: what takes the view's place gets the focus of that step.
+  static getDerivedStateFromProps({ resetOn }: Props, { failed, at }: State): Partial<State> | null {
+    return failed && at !== undefined && at !== resetOn ? { failed: false, at: undefined } : null;
+  }
+
   override componentDidCatch(error: Error, info: ErrorInfo): void {
     console.error(`${this.props.name} failed`, error, info.componentStack);
     reportBoundaryError(error);
+    this.setState({ at: this.props.resetOn });
   }
 
   override render(): ReactNode {

@@ -114,3 +114,50 @@ test(
     expect(await waited(page)).toBe(false);
   },
 );
+
+/** WCAG contrast of two computed colours (`rgb(r, g, b)`). */
+function contrast(one: string, other: string): number {
+  const luminance = (colour: string) => {
+    const [r, g, b] = colour.match(/\d+/g)!.map((part) => {
+      const c = Number(part) / 255;
+      return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+  };
+  const [dark, light] = [luminance(one), luminance(other)].sort((a, b) => a - b);
+  return (light! + 0.05) / (dark! + 0.05);
+}
+
+test(
+  '#821: the bar stands out from the header and the page in both themes, and is not printed',
+  { tag: ['@shell', '@cross-browser'] },
+  async ({ page }) => {
+    await page.goto('/info');
+    await settle(page);
+    // The bar is drawn while the region has a text; here without a step, so that there is time to look.
+    const bar = page.locator('p[aria-live="polite"]').first();
+    await bar.evaluate((element) => (element.textContent = 'x'));
+    for (const colorScheme of ['light', 'dark'] as const) {
+      await page.emulateMedia({ colorScheme });
+      const seen = await bar.evaluate((element) => {
+        const style = getComputedStyle(element);
+        return {
+          line: style.borderTopColor,
+          edge: style.borderBottomColor,
+          header: getComputedStyle(document.querySelector('header')!).backgroundColor,
+          page: getComputedStyle(document.body).backgroundColor,
+          fades: element
+            .getAnimations()
+            .some((a) => (a.effect as KeyframeEffect).getKeyframes().some((frame) => 'opacity' in frame)),
+        };
+      });
+      expect(contrast(seen.edge, seen.header), `${colorScheme}: edge on the header`).toBeGreaterThanOrEqual(3);
+      expect(contrast(seen.line, seen.page), `${colorScheme}: line on the page`).toBeGreaterThanOrEqual(3);
+      expect(contrast(seen.line, seen.edge), `${colorScheme}: line beside its edge`).toBeGreaterThanOrEqual(3);
+      expect(seen.fades).toBe(false);
+    }
+    await expect(bar).toBeVisible();
+    await page.emulateMedia({ media: 'print' });
+    await expect(bar).toBeHidden();
+  },
+);

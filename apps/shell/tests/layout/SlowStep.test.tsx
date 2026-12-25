@@ -16,12 +16,13 @@ vi.mock('../../src/layout/PageLoading', async () => {
   const { useLocation } = await import('react-router');
   const { Page } = await import('@mish/ui/page');
   return {
-    PageLoading: () => {
+    PageLoading: ({ said }: { said?: boolean }) => {
       loading.renders++;
       const { pathname, search, hash } = useLocation();
       return (
         <Page title="Loading" siteName="MISH" header={null} footer={null}>
           <p>loading page of {pathname + search + hash}</p>
+          {said ? <p>already said</p> : null}
         </Page>
       );
     },
@@ -150,12 +151,25 @@ describe('#763: a slow step inside the application', () => {
       expect(screen.getByRole('heading').textContent).toBe('Next');
     });
 
-    it('it gives way to the loading page, which says it itself', async () => {
+    it('it gives way to the loading page, which is told that it was said', async () => {
       app();
       await go('/next');
       await pass(1100);
       expect(screen.getByText(/^loading page/)).toBeTruthy();
+      expect(screen.getByText('already said')).toBeTruthy();
       expect(sign()).toBe('');
+    });
+
+    it('a step that follows quickly waits its own moment', async () => {
+      app();
+      await go('/next');
+      await pass(150);
+      await go('/');
+      await go('/next?q=a');
+      await pass(100);
+      expect(sign()).toBe('');
+      await pass(150);
+      expect(sign()).toBe(loadingText());
     });
 
     it('Back ends it at once', async () => {
