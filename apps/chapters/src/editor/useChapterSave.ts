@@ -1,6 +1,6 @@
 // The save of the chapter editor (#552): the check before it, saving and publishing, a new chapter's create, conflicts
 // and answers that are lost, what becomes of an editor that stays or was left, and deleting. The state is saveState.ts.
-import { useReducer, useRef, type Dispatch, type RefObject, type SetStateAction } from 'react';
+import { useEffect, useReducer, useRef, type Dispatch, type RefObject, type SetStateAction } from 'react';
 import { useNavigate } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import {
@@ -127,6 +127,14 @@ export function useChapterSave(input: ChapterSaveInput) {
     () => document.querySelector<HTMLElement>(`[data-opens="${fromRef.current}"]`),
     guard.pending !== null,
   );
+  // The alert takes the focus, so a keyboard and screen-reader user lands on what to fix. The frame is asked for from an
+  // effect: the notice is on the page only after the render that follows the refusal, and a frame may come before that
+  // render; WebKit does not scroll to a node that has not been laid out yet (#815).
+  useEffect(() => {
+    if (state.refusals === 0) return undefined;
+    const frame = requestAnimationFrame(() => blockedRef.current?.focus());
+    return () => cancelAnimationFrame(frame);
+  }, [state.refusals, blockedRef]);
 
   // The local draft (R57, NAV-007): written every five seconds while there are unsaved changes, offered on the next start.
   const localDraft = useLocalDraft<ChapterDraftBody>({
@@ -185,8 +193,6 @@ export function useChapterSave(input: ChapterSaveInput) {
     const latest = await currentCheck();
     if (hasErrors(latest.findings) || !latest.content || !areasReady) {
       dispatch({ type: 'checkFailed' });
-      // The alert takes the focus, so a keyboard and screen-reader user lands on what to fix.
-      requestAnimationFrame(() => blockedRef.current?.focus());
       return;
     }
     dispatch({ type: 'checkPassed' });
@@ -361,7 +367,6 @@ export function useChapterSave(input: ChapterSaveInput) {
       else if (isApiError(error) && error.status === 422 && error.errors?.length) {
         setRefused(serverFindings(error.errors, content, body.mainAreas));
         dispatch({ type: 'failed', failure: { error, of: 'save' }, blocked: true });
-        requestAnimationFrame(() => blockedRef.current?.focus());
       } else {
         dispatch({ type: 'failed', failure: { error, of: 'save' } });
       }

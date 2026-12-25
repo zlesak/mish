@@ -146,6 +146,12 @@
   color: var(--mish-color-navy-strong);
 }
 
+.areaLink[aria-pressed='true'] {
+  border-radius: var(--mish-radius-sm);
+  background: var(--mish-color-info-bg);
+  text-decoration-thickness: 0.15em;
+}
+
 .swatch {
   display: inline-block;
   inline-size: 0.75em;

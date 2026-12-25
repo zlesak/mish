@@ -8,7 +8,7 @@ import slot from '../SceneSlot.module.css';
 const SceneView = lazyRetry(() => import('./SceneView'));
 
 /**
- * The model under the text (board KDetail): the same viewer as the model detail, switched with the subchapter. While
+ * The model of the step shown (board KDetail): the same viewer as the model detail, switched with the subchapter. While
  * its code loads, a box of the viewer's size keeps the place (CLS ≤ 0.1, nfr.md; SceneSlot of W14).
  */
 export function Scene({ Waiting, ...props }: SceneViewProps & Pick<RemoteAppProps, 'Waiting'>) {

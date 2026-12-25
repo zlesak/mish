@@ -62,15 +62,106 @@ describe('reader layout', () => {
     expect(phone).not.toMatch(/\.nextPrev small/);
   });
 
-  it('#247: two columns (text at reading width, model sticky) from the width useFloatingNav calls wide', () => {
-    const media = WIDE_QUERY.slice(1, -1);
-    const at = reader.indexOf(`@media (${media})`);
-    expect(at, WIDE_QUERY).toBeGreaterThan(0);
-    const wide = reader.slice(at);
-    expect(declarations(wide, '.body')['grid-template-columns']).toBe(
-      'minmax(0, var(--mish-size-measure)) minmax(min(18rem, 40%), 1fr)',
+  it('#247, #613: text left and the scene right, sticky, from the width useFloatingNav calls wide (64rem)', () => {
+    expect(WIDE_QUERY).toBe('(width >= 64rem)');
+    const wide = reader.slice(reader.indexOf(`@media ${WIDE_QUERY}`));
+    expect(declarations(wide, '.columns:not([data-plain])')['grid-template-columns']).toBe(
+      'minmax(min(26rem, 50%), 5fr) minmax(0, 7fr)',
     );
-    expect(declarations(wide, '.model')['position']).toBe('sticky');
+    expect(declarations(wide, '.columns:not([data-plain]) .model')['position']).toBe('sticky');
+  });
+
+  it('#613: narrower, the scene sticks at the top in a window tall enough, 40 % of its height', () => {
+    const narrow = reader.slice(reader.indexOf('@media (width < 64rem) and (height >= 30rem)'));
+    const model = declarations(narrow, '.columns:not([data-plain], [data-collapsed], [data-enlarged]) .model');
+    // The enlarged scene keeps the window's height (same specificity, later in the file): the 40 % are not for it.
+    expect(narrow).not.toContain('.columns:not([data-plain], [data-collapsed]) .model {');
+    expect(model['position']).toBe('sticky');
+    expect(model['inset-block-start']).toBe('var(--mish-header-offset, 0)');
+    // At least that height, never exactly: what the viewer needs under the model is not cut off.
+    expect(model['min-block-size']).toBe('var(--mish-scene-height-narrow, 40svh)');
+    expect(model['block-size']).toBeUndefined();
+    expect(model['z-index']).toBe('var(--mish-z-header)');
+    const loose = declarations(
+      narrow,
+      '.columns:not([data-plain], [data-collapsed], [data-enlarged])[data-loose] .model',
+    );
+    expect(loose['position']).toBe('relative');
+    const phone = reader.slice(reader.indexOf('@media (width < 40rem) and (height >= 30rem)'));
+    expect(phone).toContain('min-block-size: max(var(--mish-scene-height-narrow, 40svh), 19.75rem);');
+    // Nothing else takes the stickiness away: a scene too tall for it (first), and the low window.
+    const relative = [...reader.matchAll(/@media ([^{]+)\{[^@]*?\.model \{\s*position: relative;/g)].map((m) =>
+      m[1]!.trim(),
+    );
+    expect(relative).toEqual(['(width < 64rem) and (height >= 30rem)', '(width < 40rem) and (height < 30rem)']);
+  });
+
+  it('#613: narrower, the box of a notice keeps the height held for a model, the notice in its middle', () => {
+    const narrow = reader.slice(reader.indexOf('/* A notice stands for the model'));
+    const tall = narrow.slice(narrow.indexOf('@media (width < 64rem) and (height >= 30rem)'));
+    const model = declarations(tall, '.columns:not([data-plain])[data-notice] .model');
+    // At least that height, never exactly: at 200 % text the notice is not cut.
+    expect(model['min-block-size']).toBe('var(--mish-scene-height-narrow, 40svh)');
+    expect(model['block-size']).toBeUndefined();
+    expect(declarations(tall, '.columns:not([data-plain])[data-notice] .sceneBody')['justify-content']).toBe('center');
+  });
+
+  it('#613: on paper the model is not stuck and the text comes first', () => {
+    const print = reader.slice(reader.lastIndexOf('@media print'));
+    expect(declarations(print, '.columns .textColumn')['grid-row']).toBe('1');
+    // An enlarged model hides the text on screen only.
+    expect(declarations(print, '.columns[data-enlarged] .textColumn')['display']).toBe('flex');
+  });
+
+  it('#613: only the head of the scene takes the colour of the stage; the viewer keeps its own, in full screen too', () => {
+    expect(declarations(reader, '.columns:not([data-plain]) .model')['color']).toBeUndefined();
+    expect(declarations(reader, '.columns:not([data-plain]) .sceneBar')['color']).toBe('var(--mish-color-on-stage)');
+  });
+
+  it('#613: on a phone "Sbalit model" makes room for what the viewer says instead of the model', () => {
+    const phone = reader.slice(reader.indexOf('/* A phone: the scene is the window'));
+    const said = ['error', 'unavailable', 'cancelled', 'lost'].map((s) => `[data-viewer-state='${s}']`);
+    const rule = phone.slice(phone.indexOf('.model:has('));
+    for (const state of said) expect(rule.slice(0, rule.indexOf('{'))).toContain(state);
+    expect(rule.slice(rule.indexOf('{'), rule.indexOf('}'))).toContain('position: static');
+  });
+
+  it('#613: narrower, the stuck scene leaves before the bar at the end of the text reaches it', () => {
+    const narrow = reader.slice(reader.indexOf('@media (width < 64rem) and (height >= 30rem)'));
+    const stuck = '.columns:not([data-plain], [data-collapsed], [data-enlarged], [data-loose])';
+    expect(declarations(narrow, `${stuck} .model`)['margin-block-end']).toBe('var(--reader-end)');
+    expect(declarations(narrow, `${stuck} .textColumn`)['margin-block-start']).toBe('calc(-1 * var(--reader-end))');
+    // An opened panel makes the scene tall: the bar rests in its place meanwhile.
+    expect(
+      declarations(narrow, `.columns:has(.sceneBody button[aria-expanded='true']) .nextPrev[data-floating]`)[
+        'position'
+      ],
+    ).toBe('static');
+  });
+
+  it('#613: on paper there is no scene, only the name of the model', () => {
+    const print = reader.slice(reader.lastIndexOf('@media print'));
+    expect(declarations(print, '.columns .sceneBar button,\n  .columns .sceneBody')['display']).toBe('none');
+    // Each rule is as specific as the one of the screen it takes back, so that the later one wins.
+    const model = declarations(
+      print,
+      '.columns:not([data-plain]) .model,\n  .columns[data-enlarged] .model,\n  .columns:not([data-plain])[data-notice] .model',
+    );
+    expect(model).toMatchObject({
+      position: 'static',
+      'min-block-size': '0',
+      'block-size': 'auto',
+      'margin-block-end': '0',
+      background: 'none',
+    });
+    expect(declarations(print, '.columns:not([data-plain]) .textColumn')['margin-block-start']).toBe('0');
+    expect(declarations(print, '.columns:not([data-plain]) .sceneBar')['color']).toBe('inherit');
+    // A phone's rule hides the name; narrow paper shows it.
+    expect(declarations(print, '.columns:not([data-plain]) .modelTitle')).toMatchObject({
+      position: 'static',
+      'inline-size': 'auto',
+      'clip-path': 'none',
+    });
   });
 
   it('#727: on paper the text takes the whole width, for a table of many columns', () => {
@@ -107,8 +198,8 @@ describe('search highlight colours (#387)', () => {
 describe('above the cookie strip (#661)', () => {
   const bar = 'var(--mish-cookie-bar-height, 0rem)';
 
-  it('the floating model is no taller than what the strip leaves', () => {
-    expect(reader).toContain(`max-block-size: calc(100dvh - 2 * var(--mish-space-4) - ${bar});`);
+  it('the scene ends above it', () => {
+    expect(reader).toContain('var(--mish-scene-height, 100svh - var(--mish-cookie-bar-height, 0rem))');
   });
 
   it('the floating step buttons stand above it', () => {
