@@ -7,7 +7,14 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { disposeReading, readingFixture, type ReadingFixture } from '../lib/chapters';
 import { createResultsFixture } from '../lib/quiz-results';
 import { AREAS } from '../lib/models';
-import { areaCombobox, expectTexturedModel, sceneCanvas, openAreaList, selectionRow } from '../lib/scene';
+import {
+  areaCombobox,
+  expectRowUncovered,
+  expectTexturedModel,
+  sceneCanvas,
+  openAreaList,
+  selectionRow,
+} from '../lib/scene';
 import { SEED_AREA, SEED_AREA_LINK_TEXT } from '../lib/seed-chapter';
 import { checkRouteBudget } from '@mish/mf-config/checks';
 import { measure, recordJs } from '../lib/release';
@@ -128,10 +135,12 @@ test(
 for (const size of ['100%', '200%']) {
   test(
     `the row of the selection is never covered in a chapter at 1440×900 (text ${size})`,
-    { tag: ['@chapters', '@stack'] },
+    { tag: ['@chapters', '@stack', '@cross-browser'] },
     async ({ page }) => {
       await page.setViewportSize({ width: 1440, height: 900 });
       await read(page);
+      const webgl2 = await page.evaluate(() => !!document.createElement('canvas').getContext('webgl2'));
+      test.skip(!webgl2, 'no WebGL 2 here: the fallback has no scene to lie on the row');
       await expect(page.locator('[data-viewer-state]')).toHaveAttribute('data-viewer-state', /idle|fallback/, {
         timeout: 30_000,
       });
@@ -160,11 +169,13 @@ for (const size of ['100%', '200%']) {
           );
         });
       await expect.poll(clearance).toBeGreaterThan(0);
+      await expectRowUncovered(page);
       await page.getByRole('button', { name: text('viewer:appearance.show') }).click();
       await expect(page.getByRole('group', { name: text('viewer:appearance.group') })).toBeVisible();
       await expect.poll(clearance).toBeGreaterThan(0);
       await openAreaList(page, text('viewer:areas.label'));
       await expect.poll(clearance).toBeGreaterThan(0);
+      await expectRowUncovered(page);
     },
   );
 }

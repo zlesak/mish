@@ -133,6 +133,30 @@ export async function openAreaList(page: Page, label: string): Promise<void> {
 /** The row of the selection in the scene (#668): empty with nothing selected, also in full screen. */
 export const selectionRow = (page: Page) => page.locator('[data-selection-row] [role="status"]');
 
+/**
+ * Nothing is painted over the row of the selection (#668): every point probed in its text and buttons hits the row
+ * itself. A box that does not overlap is not enough – WebKit paints the canvas over an unpositioned element.
+ */
+export async function expectRowUncovered(page: Page): Promise<void> {
+  const row = page.locator('[data-selection-row]');
+  await expect
+    .poll(() =>
+      row.evaluate((element) => {
+        element.scrollIntoView({ block: 'center' });
+        const probed = [element.querySelector('[role="status"]')!, ...element.querySelectorAll('button')];
+        return probed.every((part) => {
+          const box = part.getBoundingClientRect();
+          return [0.1, 0.5, 0.9].every((x) =>
+            [0.2, 0.5, 0.8].every((y) =>
+              element.contains(document.elementFromPoint(box.left + box.width * x, box.top + box.height * y)),
+            ),
+          );
+        });
+      }),
+    )
+    .toBe(true);
+}
+
 /** Chooses an area in the viewer's list by search and keyboard, the way a keyboard user does. */
 export async function chooseArea(page: Page, label: string, area: string): Promise<void> {
   await openAreaList(page, label);

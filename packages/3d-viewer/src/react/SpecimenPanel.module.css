@@ -215,6 +215,9 @@
 /* The row of the selection: at the bottom of the stage, clear of the camera panel (railRoom.ts writes --row-end or,
    where the stage is too narrow beside it, --row-bottom). */
 .row {
+  /* Positioned, above the callouts: unpositioned, WebKit paints the canvas over it. */
+  position: relative;
+  z-index: var(--controls-layer);
   display: flex;
 
   /* With large text the buttons go under the name, which is never broken inside a word (WCAG 1.4.4). */
@@ -251,6 +254,9 @@
 
 .rowText {
   flex: 1 1 min(8rem, 60%);
+
+  /* A short text asks for no more than it is, so its buttons stay on its line. */
+  max-inline-size: max-content;
   min-inline-size: 0;
   margin: 0;
   overflow-wrap: anywhere;
