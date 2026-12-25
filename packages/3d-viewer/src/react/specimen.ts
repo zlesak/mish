@@ -1,10 +1,9 @@
-import { visibleAreas, offeredAreas, areaText, findArea, type AreaLabels, type ViewerArea } from './areas';
+import { offeredAreas, areaText, findArea, type AreaLabels, type ViewerArea } from './areas';
 import type { TextureChoice } from './TextureList';
 
 export interface SpecimenInput {
   areas: readonly ViewerArea[];
-  areaLabels: AreaLabels;
-  /** The host has its own control of the selection (a quiz): no list. */
+  /** The host has its own control of the selection (a quiz, its editor): no list. */
   listHidden: boolean;
   /** The texture as far as offering areas goes (`offeringTexture`). */
   offeredTexture: string | null | undefined;
@@ -14,11 +13,10 @@ export interface SpecimenInput {
 }
 
 /** What the panel and the row of the selection have for one model and texture (#668). */
-export function specimen({ areas, areaLabels, listHidden, offeredTexture, textures, switching }: SpecimenInput) {
-  const names = areaLabels === 'names';
-  const all = listHidden ? [] : visibleAreas(areas, areaLabels);
+export function specimen({ areas, listHidden, offeredTexture, textures, switching }: SpecimenInput) {
+  const all = listHidden ? [] : areas;
   const offered = offeredAreas(all, offeredTexture);
-  const count = (id: string | null) => (names && id !== null ? all.filter((a) => a.textureId === id).length : 0);
+  const count = (id: string | null) => (id !== null ? all.filter((a) => a.textureId === id).length : 0);
   return {
     offered,
     /** The textures to switch between, with the number of their areas after the name; `null` = no field. */
@@ -27,7 +25,7 @@ export function specimen({ areas, areaLabels, listHidden, offeredTexture, textur
         ? textures.map((t) => (count(t.id) ? { id: t.id, label: `${t.label} (${count(t.id)})` } : t))
         : null,
     /** The model has named areas, but the shown texture none. */
-    noNamedAreas: names && switching && offered.length === 0 && all.length > 0,
+    noNamedAreas: switching && offered.length === 0 && all.length > 0,
   };
 }
 

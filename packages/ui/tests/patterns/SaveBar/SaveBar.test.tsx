@@ -12,6 +12,10 @@ let i18n: I18n;
 beforeAll(async () => {
   i18n = await createI18n({ language: 'cs' });
 });
+beforeAll(() => {
+  // jsdom has none.
+  Element.prototype.scrollIntoView ??= () => undefined;
+});
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
@@ -127,6 +131,8 @@ describe('a field the bar covers (#660)', () => {
     const scrollBy = vi.fn();
     vi.stubGlobal('scrollBy', scrollBy);
     input.focus();
+    // Two frames: WebKit's own scrolling to the field comes after the first.
+    await frame();
     await frame();
     return scrollBy.mock.calls;
   };
@@ -134,6 +140,13 @@ describe('a field the bar covers (#660)', () => {
     view();
     bar().getBoundingClientRect = rect(600, 660);
   };
+
+  it('is scrolled out also when the browser moves it under the bar only after the first frame (#764)', async () => {
+    stand();
+    const late = field(900, 960);
+    requestAnimationFrame(() => requestAnimationFrame(() => (late.getBoundingClientRect = rect(580, 640))));
+    expect(await scrolled(late)).toEqual([[0, 48]]);
+  });
 
   it('is scrolled out from under it when the keyboard reaches it, not under a pointer', async () => {
     stand();
@@ -154,6 +167,375 @@ describe('a field the bar covers (#660)', () => {
   it('is never scrolled back up when it starts above the window', async () => {
     stand();
     expect((await scrolled(field(-40, 640))).every(([, y]) => y >= 0)).toBe(true);
+  });
+});
+
+describe('a bar that grows over the focused field (#764)', () => {
+  const rect = (top: number, bottom: number) => () => ({ top, bottom }) as DOMRect;
+  const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+  const frames = async () => {
+    for (let i = 0; i < 3; i += 1) await frame();
+  };
+  /** The bar at 600 px with a focused field above it; `grow` makes it higher and reports the new size. */
+  async function stand(top = 540, bottom = 590, make = () => document.createElement('input') as HTMLElement) {
+    const reports: ((entries: never[]) => void)[] = [];
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(report: (entries: never[]) => void) {
+          reports.push(report);
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+    const height = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(60);
+    view();
+    bar().getBoundingClientRect = rect(600, 660);
+    const input = bar().parentElement!.appendChild(make());
+    input.getBoundingClientRect = rect(top, bottom);
+    const scrollBy = vi.fn();
+    vi.stubGlobal('scrollBy', scrollBy);
+    input.focus();
+    await frames();
+    const grow = async (by: number) => {
+      height.mockReturnValue(60 + by);
+      bar().getBoundingClientRect = rect(600 - by, 660);
+      reports.forEach((report) => report([]));
+      await frames();
+    };
+    return { grow, scrollBy };
+  }
+
+  it('scrolls the field out from under it, also one reached by a pointer', async () => {
+    document.dispatchEvent(new Event('pointerdown'));
+    const { grow, scrollBy } = await stand();
+    expect(scrollBy).not.toHaveBeenCalled();
+    await grow(40);
+    expect(scrollBy.mock.calls).toEqual([[0, 38]]);
+  });
+
+  it('moves nothing while the field stays clear of it', async () => {
+    const { grow, scrollBy } = await stand(100, 140);
+    await grow(40);
+    expect(scrollBy).not.toHaveBeenCalled();
+  });
+
+  // #815: type, scroll a little with the wheel, and a message about the save comes.
+  it.each(['wheel', 'touchmove'])('also after the reader scrolled by hand (%s)', async (event) => {
+    const { grow, scrollBy } = await stand();
+    document.dispatchEvent(new Event(event));
+    await grow(40);
+    expect(scrollBy.mock.calls).toEqual([[0, 38]]);
+  });
+
+  it('keeps the line being written in a text editor in sight (#815)', async () => {
+    const range = { getBoundingClientRect: () => ({ top: 565, bottom: 590, height: 25 }) as DOMRect };
+    vi.spyOn(window, 'getSelection').mockReturnValue({ rangeCount: 1, getRangeAt: () => range } as never);
+    const editor = () => {
+      const node = document.createElement('div');
+      node.tabIndex = 0;
+      Object.defineProperty(node, 'isContentEditable', { value: true });
+      return node;
+    };
+    // The editor itself is far taller than the window: only its caret counts.
+    const { grow, scrollBy } = await stand(-900, 1500, editor);
+    expect(scrollBy).not.toHaveBeenCalled();
+    await grow(40);
+    expect(scrollBy.mock.calls).toEqual([[0, 38]]);
+  });
+});
+
+describe('an empty line of a text editor, which has no box of its own (#815)', () => {
+  it('is measured by the element it stands in', async () => {
+    const reports: ((entries: never[]) => void)[] = [];
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(report: (entries: never[]) => void) {
+          reports.push(report);
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+    const height = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(60);
+    view();
+    bar().getBoundingClientRect = () => ({ top: 560, bottom: 660 }) as DOMRect;
+    const editor = bar().parentElement!.appendChild(document.createElement('div'));
+    editor.tabIndex = 0;
+    Object.defineProperty(editor, 'isContentEditable', { value: true });
+    const line = editor.appendChild(document.createElement('p'));
+    line.getBoundingClientRect = () => ({ top: 565, bottom: 590, height: 25 }) as DOMRect;
+    const range = { startContainer: line, getBoundingClientRect: () => ({ top: 0, bottom: 0, height: 0 }) as DOMRect };
+    vi.spyOn(window, 'getSelection').mockReturnValue({ rangeCount: 1, getRangeAt: () => range } as never);
+    const scrollBy = vi.fn();
+    vi.stubGlobal('scrollBy', scrollBy);
+    editor.focus();
+    height.mockReturnValue(100);
+    reports.forEach((report) => report([]));
+    for (let i = 0; i < 3; i += 1) await new Promise((resolve) => requestAnimationFrame(resolve));
+    expect(scrollBy.mock.calls).toEqual([[0, 38]]);
+  });
+});
+
+describe('whether the bar sticks (#815)', () => {
+  /** A window of 768 px: the bar is let go when its row is higher than 307 px. */
+  function stand(row: number) {
+    const reports: ((entries: never[]) => void)[] = [];
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(report: (entries: never[]) => void) {
+          reports.push(report);
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+    const height = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(row);
+    const bars = (label: string, pending = false, notices?: string) => (
+      <I18nextProvider i18n={i18n}>
+        <SaveBar label="Akce" notices={notices}>
+          <button type="button" data-pending={pending || undefined}>
+            {label}
+          </button>
+        </SaveBar>
+      </I18nextProvider>
+    );
+    const { rerender } = render(bars('Uložit'));
+    const report = () => reports.forEach((call) => call([]));
+    return {
+      /** The row changes its height, and the bar reports its new size. */
+      row: (next: number) => (height.mockReturnValue(next), report()),
+      /** The row changes its height without a report of the bar's size. */
+      quietly: (next: number) => void height.mockReturnValue(next),
+      buttons: (label: string, pending?: boolean) => rerender(bars(label, pending)),
+      message: (text?: string) => rerender(bars('Uložit', false, text)),
+    };
+  }
+  const unstuck = () => bar().hasAttribute('data-unstuck');
+  const resize = () => window.dispatchEvent(new Event('resize'));
+  afterEach(() => vi.stubGlobal('innerHeight', 768));
+
+  it.each([
+    [280, 330, false],
+    [330, 280, true],
+  ])('a save does not change it (row %i, saving %i)', (rest, saving, gone) => {
+    const { row, buttons } = stand(rest);
+    expect(unstuck()).toBe(gone);
+    buttons('Uložit', true);
+    row(saving);
+    resize();
+    expect(unstuck()).toBe(gone);
+  });
+
+  it('nor does what the state of the form says', () => {
+    const { row } = stand(280);
+    row(330);
+    expect(unstuck()).toBe(false);
+  });
+
+  it('a window, a text size and other buttons do', () => {
+    const { row, buttons } = stand(280);
+    row(330);
+    vi.stubGlobal('innerHeight', 760);
+    resize();
+    expect(unstuck()).toBe(true);
+    row(280);
+    document.documentElement.style.fontSize = '20px';
+    resize();
+    expect(unstuck()).toBe(false);
+    buttons('Uložit a publikovat');
+    row(330);
+    expect(unstuck()).toBe(true);
+  });
+
+  it('the width of the window is one of them', () => {
+    const { row } = stand(280);
+    row(330);
+    vi.stubGlobal('innerWidth', 500);
+    resize();
+    expect(unstuck()).toBe(true);
+    vi.stubGlobal('innerWidth', 1024);
+  });
+
+  it('and so is the width of the bar', () => {
+    const width = vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(600);
+    const { row } = stand(280);
+    width.mockReturnValue(400);
+    row(330);
+    expect(unstuck()).toBe(true);
+  });
+
+  it('a resize during a save is judged when the save ends, also without another one', async () => {
+    const { buttons, quietly } = stand(280);
+    buttons('Uložit', true);
+    vi.stubGlobal('innerHeight', 600);
+    resize();
+    quietly(280);
+    buttons('Uložit');
+    await waitFor(() => expect(unstuck()).toBe(true));
+  });
+
+  it('a row the save left taller is judged when it ends, with nothing else changed', async () => {
+    const { buttons, quietly } = stand(280);
+    buttons('Uložit', true);
+    // A save lasts at least a turn of the event loop: the bar hears of it.
+    await new Promise((resolve) => setTimeout(resolve));
+    quietly(330);
+    buttons('Uložit');
+    await waitFor(() => expect(unstuck()).toBe(true));
+  });
+
+  // The editor's own check refuses a press: no save runs, and its message is what tells.
+  it('a row left taller by a message that came with no save is judged', () => {
+    const { row, message } = stand(280);
+    message('Kvíz nejde uložit');
+    row(330);
+    expect(unstuck()).toBe(true);
+    message();
+    row(280);
+    expect(unstuck()).toBe(false);
+  });
+
+  it('what changed during a save is judged once it has ended', () => {
+    const { row, buttons } = stand(280);
+    buttons('Uložit', true);
+    vi.stubGlobal('innerHeight', 600);
+    resize();
+    expect(unstuck()).toBe(false);
+    buttons('Uložit');
+    row(281);
+    expect(unstuck()).toBe(true);
+  });
+});
+
+describe('a bar let go, standing in the page (#815)', () => {
+  async function stand() {
+    const reports: ((entries: never[]) => void)[] = [];
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(report: (entries: never[]) => void) {
+          reports.push(report);
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+    layout(60, 'static');
+    view({ notices: 'Ukládání trvá déle' });
+    const seen: string[] = [];
+    vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (this: Element) {
+      seen.push(this.textContent ?? '');
+    });
+    const button = screen.getByRole('button', { name: 'Uložit' });
+    button.focus();
+    const grow = async () => {
+      vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(200);
+      reports.forEach((report) => report([]));
+      for (let i = 0; i < 3; i += 1) await new Promise((resolve) => requestAnimationFrame(resolve));
+    };
+    return { grow, seen };
+  }
+
+  it('brings the message and then the pressed button into sight when it grows', async () => {
+    const { grow, seen } = await stand();
+    await grow();
+    expect(seen).toEqual(['Ukládání trvá déle', 'Uložit']);
+  });
+
+  it('leaves a reader who has scrolled away', async () => {
+    const { grow, seen } = await stand();
+    document.dispatchEvent(new Event('wheel'));
+    await grow();
+    expect(seen).toEqual([]);
+  });
+
+  // A refusal by the server: the editor's notice takes the focus between the report and the frame that would scroll.
+  it('leaves the page to what has taken the focus in the meantime', async () => {
+    const { grow, seen } = await stand();
+    // The press was by a pointer, so the notice's own focus asks for no scrolling.
+    document.dispatchEvent(new Event('pointerdown'));
+    const notice = document.body.appendChild(document.createElement('div'));
+    notice.tabIndex = -1;
+    const grown = grow();
+    notice.focus();
+    await grown;
+    expect(seen).toEqual([]);
+    notice.remove();
+  });
+
+  const key = (name: string, at: Element = document.body) =>
+    at.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true }));
+  const button = () => screen.getByRole('button', { name: 'Uložit' });
+
+  it.each(['PageUp', 'PageDown', 'Home', 'End', 'ArrowUp', 'ArrowDown', ' '])(
+    'a key that scrolls the page counts as scrolling by hand (%j)',
+    async (name) => {
+      const { grow, seen } = await stand();
+      key(name);
+      await grow();
+      expect(seen).toEqual([]);
+    },
+  );
+
+  it.each([
+    ['Enter', () => document.body],
+    ['Tab', () => document.body],
+    [' ', button],
+    ['ArrowDown', () => document.body.appendChild(document.createElement('textarea'))],
+  ])('a key that does not (%j) ends it', async (name, at) => {
+    const { grow, seen } = await stand();
+    document.dispatchEvent(new Event('wheel'));
+    key(name, at());
+    button().focus();
+    await grow();
+    expect(seen).toHaveLength(2);
+  });
+
+  it('so does a pointer', async () => {
+    const { grow, seen } = await stand();
+    document.dispatchEvent(new Event('wheel'));
+    document.dispatchEvent(new Event('pointerdown'));
+    await grow();
+    expect(seen).toHaveLength(2);
+  });
+
+  // A save or a refusal has ended and the row is judged: what had the focus would be left far down the page.
+  async function letGo() {
+    const stood = await stand();
+    bar().getBoundingClientRect = () => ({ top: 800, bottom: 860 }) as DOMRect;
+    vi.stubGlobal('innerHeight', 400);
+    return stood;
+  }
+
+  it('takes the reader along when it is let go with the focus inside', async () => {
+    const { grow, seen } = await letGo();
+    await grow();
+    expect(bar().hasAttribute('data-unstuck')).toBe(true);
+    expect(seen).toEqual(['Ukládání trvá déle', 'Uložit']);
+    vi.stubGlobal('innerHeight', 768);
+  });
+
+  it('but not a reader who has scrolled away', async () => {
+    const { grow, seen } = await letGo();
+    document.dispatchEvent(new Event('wheel'));
+    await grow();
+    expect(seen).toEqual([]);
+    vi.stubGlobal('innerHeight', 768);
+  });
+
+  // The scrollbar dragged: no event tells of it.
+  it.each([
+    ['below', 800],
+    ['above', -100],
+  ])('leaves a reader for whom the bar was %s the window', async (_, top) => {
+    const { grow, seen } = await stand();
+    bar().getBoundingClientRect = () => ({ top, bottom: top + 60 }) as DOMRect;
+    await grow();
+    expect(seen).toEqual([]);
   });
 });
 
@@ -245,5 +627,60 @@ describe('revealNotice', () => {
     expect(elsewhere.scrollIntoView).not.toHaveBeenCalled();
     field.remove();
     elsewhere.remove();
+  });
+});
+
+describe('a bar that is gone leaves nothing behind (#815)', () => {
+  /** The frames asked for and not yet run, by their number. */
+  function frames() {
+    const waiting = new Map<number, FrameRequestCallback>();
+    let next = 0;
+    vi.stubGlobal('requestAnimationFrame', (run: FrameRequestCallback) => (waiting.set(++next, run), next));
+    vi.stubGlobal('cancelAnimationFrame', (id: number) => void waiting.delete(id));
+    return waiting;
+  }
+  const field = () => document.body.appendChild(document.createElement('input'));
+
+  it('no frame that would still scroll', () => {
+    const waiting = frames();
+    const { unmount } = view();
+    const input = field();
+    input.focus();
+    expect(waiting.size).toBe(1);
+    unmount();
+    expect(waiting.size).toBe(0);
+    input.remove();
+  });
+
+  it('nor the second of the two frames', () => {
+    const waiting = frames();
+    const { unmount } = view();
+    const input = field();
+    input.focus();
+    const [id, first] = [...waiting][0]!;
+    waiting.delete(id);
+    first(0);
+    expect(waiting.size).toBe(1);
+    unmount();
+    expect(waiting.size).toBe(0);
+    input.remove();
+  });
+
+  it('nothing that listens for the focus', () => {
+    const waiting = frames();
+    view().unmount();
+    const input = field();
+    input.focus();
+    expect(waiting.size).toBe(0);
+    input.remove();
+  });
+
+  it('nothing that listens for the window', () => {
+    layout(60);
+    const set = vi.spyOn(document.documentElement.style, 'setProperty');
+    view().unmount();
+    set.mockClear();
+    window.dispatchEvent(new Event('resize'));
+    expect(set).not.toHaveBeenCalled();
   });
 });

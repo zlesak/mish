@@ -8,7 +8,7 @@ import { Texture } from 'three';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderWithI18n } from '../i18n';
 import type { ViewerArea } from '../../src/react/areas';
-import { ModelViewer, type ModelViewerHandle, type ModelViewerProps } from '../../src/react/ModelViewer';
+import { ModelViewer, type ModelViewerHandle, type ExploreViewerProps } from '../../src/react/ModelViewer';
 import { DownloadError } from '../../src/scene/download';
 import { ModelManager } from '../../src/scene/ModelManager';
 import { TextureManager } from '../../src/scene/TextureManager';
@@ -290,7 +290,7 @@ const cancelLoad = async () => {
   await settle();
 };
 const textured: ViewerModel = { ...femur, textures: [{ id: 'mask', url: '/mask.png' }] };
-const picked = (models: ViewerModel[], props: Partial<ModelViewerProps> = {}) => (
+const picked = (models: ViewerModel[], props: Partial<ExploreViewerProps> = {}) => (
   <ModelViewer models={models} activeModelId="femur" areas={areas} detectWebGL2={() => true} {...props} />
 );
 
@@ -785,7 +785,7 @@ describe('a failed texture', () => {
 
 describe('a file that failed', () => {
   const tibia: ViewerModel = { id: 'tibia', url: '/api/models/tibia/file' };
-  const both = (active: string, props: Partial<ModelViewerProps> = {}) => (
+  const both = (active: string, props: Partial<ExploreViewerProps> = {}) => (
     <ModelViewer models={[femur, tibia]} activeModelId={active} areas={areas} detectWebGL2={() => true} {...props} />
   );
   /** The requests of the model file of `femur`, without its textures. */
@@ -970,7 +970,7 @@ describe('a texture replaced on a drawn model', () => {
     await waitFor(() => expect(textures.freed).toHaveBeenCalled());
   });
 
-  it('cancelled: the old picture stays', async () => {
+  it('cancelled: the old picture goes, and the viewer says so (#805)', async () => {
     const textures = slowTextures();
     serve();
     const { update } = await show([main('/first.png')]);
@@ -978,8 +978,43 @@ describe('a texture replaced on a drawn model', () => {
     update(viewer([main('/second.png')]));
     await cancelLoad();
     await state('cancelled');
-    expect(textures.freed).not.toHaveBeenCalled();
+    await waitFor(() => expect(textures.freed).toHaveBeenCalled());
+    expect(screen.getByRole('button', { name: 'Načíst znovu' })).toBeTruthy();
   });
+
+  it.each(['fails', 'is cancelled'])(
+    '#808 the main texture %s under a highlight, another one chosen: no note says it is drawn on the main one',
+    async (how) => {
+      const other = { id: 'other', url: '/other.png' };
+      const model = { ...main('/first.png'), textures: [{ id: 'mask', url: '/mask.png' }, other] };
+      vi.spyOn(TextureManager.prototype, 'loadTextureWithAuth').mockImplementation(
+        (url, _auth, onProgress, signal) =>
+          new Promise((resolve, reject) => {
+            onProgress?.(10, 'downloading-texture');
+            signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')));
+            if (url !== '/first.png') resolve(new Texture());
+            else if (how === 'fails') reject(new Error('500'));
+          }),
+      );
+      serve();
+      await renderWithI18n(
+        picked([model], {
+          highlightedArea: areas[0]!,
+          activeTextureId: 'other',
+          textures: [
+            { id: null, label: 'Povrch' },
+            { id: 'other', label: 'Řez' },
+          ],
+          onTextureChange: () => undefined,
+        }),
+      );
+      if (how !== 'fails') await cancelLoad();
+
+      await waitFor(() => expect(document.body.textContent).toContain('není zvýrazněná'));
+      await settle();
+      expect(document.body.textContent).not.toContain('Výběr je vidět na hlavní textuře');
+    },
+  );
 
   const question = (id: string) => ({
     ...femur,
@@ -988,9 +1023,9 @@ describe('a texture replaced on a drawn model', () => {
   });
   const asked = (id: string) =>
     picked([question(id)], {
+      // The quiz mode, as a host passes it.
+      ...({ mode: 'quiz' } as object),
       activeTextureId: id,
-      highlightOn: 'shown',
-      areaLabels: 'letters',
       areas: [{ textureId: id, color: '#ff0000', letter: 'B' }],
       correctArea: { textureId: id, color: '#ff0000' },
       highlightedArea: { textureId: id, color: '#ff0000', letter: 'B' },

@@ -23,13 +23,13 @@ function FailedSection({ title }: { title: string }) {
 }
 
 function StudyFailed() {
-  const { t } = useTranslation('shell');
-  return <FailedSection title={t('profile.study.title')} />;
+  const { t } = useTranslation('study');
+  return <FailedSection title={t('study:title')} />;
 }
 
 function DataFailed() {
-  const { t } = useTranslation('shell');
-  return <FailedSection title={t('profile.data.title')} />;
+  const { t } = useTranslation('profile');
+  return <FailedSection title={t('profile:data.title')} />;
 }
 
 /** "Moje studium" (AN-6) is its own chunk: the profile loads without the API client of analytics. */
@@ -45,7 +45,7 @@ const LearningData = lazyOr(() => import('./LearningData'), DataFailed);
  * side (#666).
  */
 export function ProfilePage() {
-  const { t, i18n } = useTranslation('shell');
+  const { t, i18n } = useTranslation(['profile', 'study']);
   const { user, hasRole } = useAuth();
   const learner = !hasRole('teacher') && !hasRole('admin');
   const { mode } = useThemeMode();
@@ -58,7 +58,7 @@ export function ProfilePage() {
           <Suspense
             fallback={
               <div data-profile-waiting>
-                <Skeleton label={t('profile.study.loading')} rows={3} />
+                <Skeleton label={t('study:loading')} rows={3} />
               </div>
             }
           >
@@ -72,7 +72,7 @@ export function ProfilePage() {
           <Suspense
             fallback={
               <div data-profile-waiting>
-                <Skeleton label={t('profile.data.loading')} rows={3} />
+                <Skeleton label={t('profile:data.loading')} rows={3} />
               </div>
             }
           >
@@ -82,21 +82,21 @@ export function ProfilePage() {
       ) : null}
 
       <section id="settings" tabIndex={-1} className={styles.panel} aria-labelledby={settingsId}>
-        <h2 id={settingsId}>{t('profile.settings')}</h2>
+        <h2 id={settingsId}>{t('profile:settings')}</h2>
         <Choice
-          legend={t('profile.appearance')}
+          legend={t('profile:appearance')}
           name="theme"
-          options={themeModes.map((value) => ({ value, label: t('profile.theme', { mode: value }) }))}
+          options={themeModes.map((value) => ({ value, label: t('profile:theme', { mode: value }) }))}
           value={mode}
           onChange={(value) => setThemeMode(value as ThemeMode)}
-          hint={t('profile.themeHint')}
+          hint={t('profile:themeHint')}
         />
         <Choice
-          legend={t('profile.language')}
+          legend={t('profile:language')}
           name="language"
           options={offeredLanguages.map((value) => ({
             value,
-            label: t('profile.languageName', { language: value }),
+            label: t('profile:languageName', { language: value }),
           }))}
           value={i18n.language}
           onChange={(value) => void chooseLanguage(i18n, value as Language)}
@@ -105,26 +105,26 @@ export function ProfilePage() {
 
       <div className={styles.signOut}>
         <button type="button" className={`${actions.button} ${actions.secondary}`} onClick={() => requestSignOut(t)}>
-          {t('profile.signOut')}
+          {t('profile:signOut')}
         </button>
       </div>
     </>
   );
   return (
-    <ShellPage title={t('profile.title')}>
+    <ShellPage title={t('profile:title')}>
       <dl className={styles.name}>
-        <dt>{t('profile.name')}</dt>
+        <dt>{t('profile:name')}</dt>
         <dd>{user?.name}</dd>
       </dl>
       {learner ? (
         <div className={styles.learner}>
           <WithContents
-            label={t('info.contents')}
+            label={t('shell:info.contents')}
             narrow="hidden"
             items={[
-              { id: 'study', title: t('profile.study.title') },
-              { id: 'learning-data', title: t('profile.data.title') },
-              { id: 'settings', title: t('profile.settings') },
+              { id: 'study', title: t('study:title') },
+              { id: 'learning-data', title: t('profile:data.title') },
+              { id: 'settings', title: t('profile:settings') },
             ]}
           >
             {sections}

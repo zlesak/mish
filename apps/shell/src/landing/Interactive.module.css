@@ -76,13 +76,15 @@
   text-wrap: pretty;
 }
 
-.outline,
-.outline:hover {
+/* The link also has .button of layout/actions, whose sheet comes after this one since the landing page is lazy: the
+   element selector puts these rules above it by specificity, and still under the print colours below. */
+a.outline,
+a.outline:hover {
   border-color: var(--mish-color-on-stage);
   color: var(--mish-color-on-stage);
 }
 
-.outline:hover {
+a.outline:hover {
   background: color-mix(in srgb, var(--mish-color-on-stage) 12%, transparent);
 }
 

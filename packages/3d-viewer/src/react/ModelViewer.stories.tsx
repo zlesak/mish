@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import type { Meta, StoryObj } from '@storybook/react';
 import { expect, userEvent, waitFor, within } from 'storybook/test';
-import type { ViewerArea } from './areas';
-import { ModelViewer } from './ModelViewer';
+import type { QuizArea, ViewerArea } from './areas';
+import { ModelViewer, type ExploreViewerProps } from './ModelViewer';
 
 // Sample data for stories. In the apps models, areas and names come from the API and the text catalog (FE-06).
 // fixtures/sample_model.glb (scripts/make-fixture.mjs: a sphere with an embedded gradient texture, 33 kB) and
@@ -14,11 +14,11 @@ const areas: ViewerArea[] = [
   { textureId: 'areas', color: '#2da84a', label: 'Dolní polokoule' },
 ];
 
-// A texture question of a quiz (M3-6): the names of the CSV are what must never be shown, only the letters (#41, R50).
-const letterAreas: ViewerArea[] = [
-  { textureId: 'areas', color: '#d22d40', label: 'Horní polokoule', letter: 'A' },
-  { textureId: 'areas', color: '#2d6fd2', label: 'Rovník', letter: 'B' },
-  { textureId: 'areas', color: '#2da84a', label: 'Dolní polokoule', letter: 'C' },
+// The areas of a texture question (M3-6) as an attempt has them: letters and colours, no names (#41, R50).
+const letterAreas: QuizArea[] = [
+  { textureId: 'areas', color: '#d22d40', letter: 'A', quizArea: true },
+  { textureId: 'areas', color: '#2d6fd2', letter: 'B', quizArea: true },
+  { textureId: 'areas', color: '#2da84a', letter: 'C', quizArea: true },
 ];
 
 const poster = {
@@ -212,19 +212,19 @@ export const AreasOfShownTexture: Story = {
 };
 
 /**
- * Quiz mode (#41, M3-6): areas by letters only – options "Oblast A…C", the row says "Vybraná oblast: B"; the names
- * in `label` are never rendered. Selecting a letter highlights the area, clicking the model selects its letter.
+ * Quiz mode (#41, M3-6): areas by letters only – the row says "Vybraná oblast: B", there is no list of areas (the
+ * host has its own control). Clicking the model selects the area's letter.
  */
 export const QuizLetters: Story = {
   tags: ['webgl-render'],
-  args: { areaLabels: 'letters', areas: letterAreas, highlightedArea: letterAreas[1], modelName: undefined },
+  args: { mode: 'quiz', areas: letterAreas, highlightedArea: letterAreas[1]!, modelName: undefined },
 };
 
-/** Quiz mode without WebGL 2: the list of letters is still the way to answer. */
+/** Quiz mode without WebGL 2: the message; the host's own control is the way to answer. */
 export const QuizLettersWithoutWebGL: Story = {
   tags: ['settled'],
   parameters: { viewerState: 'fallback' },
-  args: { areaLabels: 'letters', areas: letterAreas, detectWebGL2: () => false, poster },
+  args: { mode: 'quiz', areas: letterAreas, detectWebGL2: () => false },
 };
 
 /**
@@ -234,9 +234,9 @@ export const QuizLettersWithoutWebGL: Story = {
 export const QuizCorrectArea: Story = {
   tags: ['webgl-render'],
   args: {
-    areaLabels: 'letters',
+    mode: 'quiz',
     areas: letterAreas,
-    highlightedArea: letterAreas[0],
+    highlightedArea: letterAreas[0]!,
     correctArea: { textureId: 'areas', color: '#2da84a' },
     modelName: undefined,
   },
@@ -245,7 +245,7 @@ export const QuizCorrectArea: Story = {
 // #286, #302 area callouts: a point on the model, a short line and a chip with the name per area (the look of the landing
 // page's stage), switched by "Popisky oblastí" (key L). The
 // model carries the areas texture (fixtures/sample_areas.png, three patches facing the default view, in the colours of `calloutArgs.areas`), so the anchors
-// can really be computed in the worker. Never in a quiz: `QuizWithoutCallouts` asks for them and gets none.
+// can really be computed in the worker. Never in a quiz: `QuizWithoutCallouts` has them remembered and gets none.
 const CALLOUTS_KEY = 'mish.viewer.callouts';
 const calloutModel = [
   {
@@ -626,12 +626,15 @@ export const ControlHelpStaysOnScroll: Story = {
       timeout: 30_000,
     });
     const help = page.getByRole('button', { name: 'Nápověda k ovládání' });
+    // Into view first, as before any real press: the click hovers it, which opens the help, and only then focuses it.
+    // Outside the window the help would be placed for a "?" that the focus then scrolls, and stay there.
+    help.scrollIntoView({ block: 'center' });
     await userEvent.click(help);
     await expect(help).toHaveAttribute('aria-expanded', 'true');
     const panel = document.getElementById(help.getAttribute('aria-controls')!)!;
     const frames = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     // Beside "?" (placed at its start, the panel's rows meeting the button's), however far React Aria had to shift it
-    // to keep it in the window; placed again within a few frames of a scroll (also the one bringing "?" into view).
+    // to keep it in the window; still there a few frames after a scroll of the page.
     const beside = () => {
       const p = panel.getBoundingClientRect();
       const h = help.getBoundingClientRect();
@@ -737,7 +740,7 @@ export const ControlBarFits320Pseudo: Story = {
   },
 };
 
-/** A quiz asks for callouts and gets none – no button, no labels (MOD-024): a label would name the answer. */
+/** A quiz gets no callouts, remembered on or not – no button, no labels (MOD-024): a label would name the answer. */
 export const QuizWithoutCallouts: Story = {
   tags: ['webgl-render'],
   beforeEach: () => {
@@ -746,10 +749,9 @@ export const QuizWithoutCallouts: Story = {
   },
   args: {
     ...calloutArgs,
-    areaLabels: 'letters',
+    mode: 'quiz',
     areas: letterAreas,
-    highlightedArea: letterAreas[1],
-    areaCallouts: true,
+    highlightedArea: letterAreas[1]!,
     modelName: undefined,
   },
   play: async ({ canvasElement }) => {
@@ -778,7 +780,7 @@ const textures = [
 ];
 
 /** A host with a texture switch (models detail): the viewer's texture combobox, controlled by the host's state. */
-function WithTextureSwitch(args: React.ComponentProps<typeof ModelViewer>) {
+function WithTextureSwitch(args: ExploreViewerProps) {
   const [active, setActive] = useState<string | null>(null);
   return <ModelViewer {...args} textures={textures} activeTextureId={active} onTextureChange={setActive} />;
 }
@@ -789,7 +791,7 @@ function WithTextureSwitch(args: React.ComponentProps<typeof ModelViewer>) {
  */
 export const TextureCombobox: Story = {
   tags: ['webgl-render'],
-  render: (args) => <WithTextureSwitch {...args} />,
+  render: (args) => <WithTextureSwitch {...(args as ExploreViewerProps)} />,
   play: async ({ canvasElement }) => {
     const page = within(canvasElement);
     await openPanel(canvasElement, 'Textura modelu');
@@ -1021,7 +1023,7 @@ export const ViewCubeLatin: Story = {
  */
 export const Phone: Story = {
   tags: ['webgl-render', 'viewport-393'],
-  render: (args) => <WithTextureSwitch {...args} />,
+  render: (args) => <WithTextureSwitch {...(args as ExploreViewerProps)} />,
   play: async ({ canvasElement }) => {
     const page = within(canvasElement);
     const model = (await page.findByRole('application')).getBoundingClientRect();
@@ -1157,7 +1159,7 @@ async function openAppearance(canvasElement: HTMLElement) {
  */
 export const AppearanceBesideCameraPanel: Story = {
   tags: ['webgl-render', 'viewport-640'],
-  render: (args) => <WithTextureSwitch {...args} />,
+  render: (args) => <WithTextureSwitch {...(args as ExploreViewerProps)} />,
   play: async ({ canvasElement }) => {
     const page = within(canvasElement);
     // #280: the camera panel starts closed; opened, it is one pad and the cube's block stays above it.
@@ -1228,7 +1230,7 @@ export const LowFullscreenCaption: Story = {
 /** 320 px: the open panel is as wide as the model; in fullscreen it ends above the bar below it (DEVCR M2, M1). */
 export const AppearancePhone320: Story = {
   tags: ['webgl-render', 'viewport-320'],
-  render: (args) => <WithTextureSwitch {...args} />,
+  render: (args) => <WithTextureSwitch {...(args as ExploreViewerProps)} />,
   play: async ({ canvasElement }) => {
     const page = within(canvasElement);
     // #302: folded by default; opened, the panel still starts below the whole block.

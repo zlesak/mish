@@ -74,7 +74,9 @@ function setup(csv: Record<string, string[]> = { parts: ['#d22d40'], 'parts-2': 
   const importPartsBlend = vi.fn(() => import('../../src/scene/partsBlend'));
   internals['importPartsBlend'] = () => (loading = importPartsBlend());
   /** A highlight as the worker would draw it: a canvas texture of the main one with the area in. */
-  const highlight = vi.spyOn(textureManager, 'applyMaskToMainTexture').mockImplementation(async (m) => {
+  const highlight = vi.spyOn(textureManager, 'applyMaskToMainTexture').mockImplementation(async (m, ...args) => {
+    // Nothing to draw over.
+    if (args[5] === 'main' && !m.loadedMainTexture) return null;
     m.applyTexture(new THREE.CanvasTexture(document.createElement('canvas')));
     return { model: m, lastSelectedTextureId: 'parts', focus: null };
   });
@@ -570,5 +572,557 @@ describe('#787 a removed or replaced texture, over the main texture', () => {
     const switched = vi.spyOn(t.internals['textureManager'] as TextureManager, 'switchOtherTexture');
     await t.subject.applyMaskToMainTexture('m1', null, null);
     expect(switched).not.toHaveBeenCalled();
+  });
+});
+
+describe('#805 the swap of a replaced texture', () => {
+  const red = () =>
+    partsTexture([
+      [210, 45, 64],
+      [255, 255, 255],
+    ]);
+  const models = (parts: string, main = '/main.png'): ViewerModel[] => [
+    { id: 'm1', url: '/m1.glb', mainTextureUrl: main, textures: [{ id: 'parts', url: parts }] },
+  ];
+
+  /** A controller over the scene of `setup`, texture `parts` chosen; downloads of `held` URLs wait. */
+  async function shown(
+    mode: 'as-is' | 'over-main',
+    highlight: { textureId: string; color: string } | null = null,
+    flipY = true,
+  ) {
+    const t = setup();
+    // A glTF model says its textures are not flipped.
+    if (!flipY) t.model.modelLoader!.userData['flipY'] = false;
+    Object.assign(t.internals['modelManager'] as object, {
+      loadModel: vi.fn(),
+      showModelById: vi.fn(async () => ({ model: t.model, lastSelectedTextureId: null })),
+      detachCurrent: vi.fn(),
+    });
+    const textureManager = t.internals['textureManager'] as TextureManager;
+    const loaded = new Map<string, THREE.Texture>();
+    const held = new Map<string, () => void>();
+    const hold = new Set<string>();
+    const failing = new Set<string>();
+    vi.spyOn(textureManager, 'loadTextureWithAuth').mockImplementation(async (url, _auth, _progress, signal) => {
+      // As the download: an abort ends the wait.
+      if (hold.has(url))
+        await new Promise<void>((resolve, reject) => {
+          held.set(url, resolve);
+          signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')));
+        });
+      if (failing.has(url)) throw new Error('500');
+      const texture = url === '/main.png' ? t.main : red();
+      loaded.set(url, texture);
+      return texture;
+    });
+    // As loaded by the controller: it knows its file.
+    t.parts.userData['url'] = '/a.png';
+    vi.spyOn(t.subject, 'init').mockResolvedValue(undefined);
+    vi.spyOn(t.subject, 'fitCameraToModel').mockResolvedValue(undefined);
+    const ownLook = t.meshMaterials()[0]!.map;
+    const onError = vi.fn();
+    const controller = new ViewerController({ onError }, () => t.subject);
+    await controller.init(document.createElement('canvas'));
+    const selection = { activeModelId: 'm1', textureId: 'parts', highlight };
+    controller.sync(models('/a.png'), selection);
+    await controller.idle();
+    if (mode === 'over-main') controller.setPartsTextureMode(mode);
+    await settle();
+    const first = t.meshMaterials()[0]!.map!;
+    /** What a frame drawn now would show. */
+    const frame = () => {
+      const material = t.meshMaterials()[0]!;
+      const state = partsBlendState(material);
+      return { map: material.map!, blend: !!state?.blend };
+    };
+    /** Every frame that could be drawn while `run`: at each render and between any two tasks. */
+    async function frames(run: () => void | Promise<void>) {
+      const seen: ReturnType<typeof frame>[] = [];
+      vi.spyOn(t.internals as { render: () => void }, 'render').mockImplementation(() => seen.push(frame()));
+      let done = false;
+      const sampling = (async () => {
+        while (!done) {
+          seen.push(frame());
+          await new Promise((resolve) => setTimeout(resolve));
+        }
+      })();
+      await run();
+      await controller.idle();
+      await settle();
+      done = true;
+      await sampling;
+      return seen;
+    }
+    const sync = (parts: string, main?: string) => controller.sync(models(parts, main), selection);
+    return { ...t, controller, onError, loaded, held, hold, failing, ownLook, first, frame, frames, sync, selection };
+  }
+
+  it('as it is: the old texture stays until the new one is drawn, then it is freed', async () => {
+    const t = await shown('as-is');
+    expect(t.first).toBe(t.parts);
+    const freed = vi.spyOn(t.parts, 'dispose');
+    t.hold.add('/a2.png');
+    const seen = await t.frames(async () => {
+      t.sync('/a2.png');
+      await vi.waitFor(() => expect(t.held.has('/a2.png')).toBe(true));
+      expect(t.frame().map).toBe(t.parts);
+      expect(freed).not.toHaveBeenCalled();
+      t.held.get('/a2.png')!();
+    });
+    const next = t.loaded.get('/a2.png')!;
+    expect(seen.filter((f) => f.map !== t.parts && f.map !== next)).toEqual([]);
+    expect(t.frame().map).toBe(next);
+    expect(freed).toHaveBeenCalled();
+    expect(t.model.otherTextures.filter((o) => o.textureId === 'parts').map((o) => o.texture)).toEqual([next]);
+    expect(t.onError).not.toHaveBeenCalled();
+  });
+
+  it('over the main texture: the old blend stays until the new one is keyed', async () => {
+    const t = await shown('over-main');
+    expect(t.blending()).toBe(true);
+    const oldCover = t.first as THREE.DataTexture;
+    const seen = await t.frames(() => t.sync('/a2.png'));
+    expect(seen.filter((f) => !f.blend || !(f.map instanceof THREE.DataTexture))).toEqual([]);
+    expect(t.blending()).toBe(true);
+    expect(t.frame().map).not.toBe(oldCover);
+    expect(oldCover.image.data).toBeNull();
+    // What is blended is the new file's: with the mode off, its texture is the map.
+    t.controller.setPartsTextureMode('as-is');
+    expect(t.frame().map).toBe(t.loaded.get('/a2.png'));
+  });
+
+  it('over the main texture, the new one flipped as the model samples it before it is keyed', async () => {
+    const t = await shown('over-main', null, false);
+    expect(t.frame().map.flipY).toBe(false);
+    await t.frames(() => t.sync('/a2.png'));
+    expect(t.frame().map.flipY).toBe(false);
+  });
+
+  it.each([
+    ['its areas texture', '/a2.png', '/main.png'],
+    ['the main texture', '/a.png', '/main2.png'],
+  ])('a highlight stays on screen until it is drawn again over a new file of %s', async (_name, parts, main) => {
+    const t = await shown('as-is', { textureId: 'parts', color: '#d22d40' });
+    expect(t.first).toBeInstanceOf(THREE.CanvasTexture);
+    t.highlight.mockClear();
+    const seen = await t.frames(() => t.sync(parts, main));
+    expect(seen.filter((f) => !(f.map instanceof THREE.CanvasTexture))).toEqual([]);
+    expect(t.highlight).toHaveBeenCalledTimes(1);
+  });
+
+  it('a highlight taken back along with a new main texture shows the chosen texture', async () => {
+    const t = await shown('as-is', { textureId: 'parts', color: '#d22d40' });
+    await t.frames(() => t.controller.sync(models('/a.png', '/main2.png'), { activeModelId: 'm1', textureId: null }));
+    expect(t.frame().map).toBe(t.loaded.get('/main2.png'));
+  });
+
+  it('a second new file while the first is still loading: the last one is shown, nothing else in between', async () => {
+    const t = await shown('as-is');
+    t.hold.add('/a2.png');
+    const seen = await t.frames(async () => {
+      t.sync('/a2.png');
+      await vi.waitFor(() => expect(t.held.has('/a2.png')).toBe(true));
+      t.sync('/a3.png');
+      t.held.get('/a2.png')!();
+    });
+    const allowed = [t.parts, t.loaded.get('/a2.png'), t.loaded.get('/a3.png')];
+    expect(seen.filter((f) => !allowed.includes(f.map))).toEqual([]);
+    expect(t.frame().map).toBe(t.loaded.get('/a3.png'));
+  });
+
+  it('the old file again while the new one loads: the old one is shown in the end', async () => {
+    const t = await shown('as-is');
+    t.hold.add('/a2.png');
+    await t.frames(async () => {
+      t.sync('/a2.png');
+      await vi.waitFor(() => expect(t.held.has('/a2.png')).toBe(true));
+      t.sync('/a.png');
+      t.held.get('/a2.png')!();
+    });
+    expect(t.frame().map).toBe(t.parts);
+    expect(t.model.getOtherTexture('parts')!.texture).toBe(t.parts);
+    expect(t.onError).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['an areas texture', (url: string) => models(url), null],
+    [
+      'the main texture under a highlight',
+      (url: string) => models('/a.png', url),
+      { textureId: 'parts', color: '#d22d40' },
+    ],
+  ])('two new files of %s, the later one downloaded first: it is the one shown', async (_name, props, lit) => {
+    const t = await shown('as-is', lit);
+    t.hold.add('/n1.png');
+    t.controller.sync(props('/n1.png'), t.selection);
+    await vi.waitFor(() => expect(t.held.has('/n1.png')).toBe(true));
+    t.controller.sync(props('/n2.png'), t.selection);
+    await settle();
+    t.held.get('/n1.png')!();
+    await t.controller.idle();
+    // The given-up download ends on its own: not part of the queue.
+    await settle();
+    const [model] = props('/n2.png');
+    expect(
+      model!.mainTextureUrl === '/n2.png'
+        ? t.model.mainTexture
+        : t.model.getOtherTexture('parts')!.texture.userData['url'],
+    ).toBe('/n2.png');
+  });
+
+  it('a new file that fails to load: the old one does not stay as if it were the model’s', async () => {
+    const t = await shown('over-main');
+    const freed = vi.spyOn(t.parts, 'dispose');
+    vi.mocked((t.internals['textureManager'] as TextureManager).loadTextureWithAuth).mockRejectedValue(
+      new Error('500'),
+    );
+    await t.frames(() => t.sync('/a2.png'));
+    expect(t.model.hasOtherTexture('parts')).toBe(false);
+    expect(freed).toHaveBeenCalled();
+    expect(t.frame()).toEqual({ map: t.model.loadedMainTexture, blend: false });
+    expect(t.onError).toHaveBeenCalledTimes(1);
+  });
+
+  it('another texture chosen while the new file is keyed: it stays', async () => {
+    const t = await shown('over-main');
+    t.hold.add('/a2.png');
+    await t.frames(async () => {
+      t.sync('/a2.png');
+      await vi.waitFor(() => expect(t.held.has('/a2.png')).toBe(true));
+      t.controller.sync(models('/a2.png'), { activeModelId: 'm1', textureId: null });
+      t.held.get('/a2.png')!();
+    });
+    expect(t.frame()).toEqual({ map: t.model.loadedMainTexture, blend: false });
+  });
+
+  /** Model `m1` of {@link shown} with these files, beside a second model to leave it for. */
+  const two = (textures: Record<string, string>, main = '/main.png'): ViewerModel[] => [
+    {
+      id: 'm1',
+      url: '/m1.glb',
+      mainTextureUrl: main,
+      textures: Object.entries(textures).map(([id, url]) => ({ id, url })),
+    },
+    { id: 'm2', url: '/m2.glb' },
+  ];
+  const on = (activeModelId: string, textureId: string | null = 'parts') => ({
+    activeModelId,
+    textureId,
+    highlight: null,
+  });
+
+  /**
+   * A download that ends after it was given up (the picture was being decoded): `held` URLs ignore the abort. Then the
+   * model is left for the other one and opened again.
+   */
+  async function cutAndBack(
+    t: Awaited<ReturnType<typeof shown>>,
+    url: string,
+    textures: Record<string, string>,
+    main?: string,
+  ) {
+    t.hold.add(url);
+    t.controller.sync(two(textures, main), on('m1'));
+    await vi.waitFor(() => expect(t.held.has(url)).toBe(true));
+    t.controller.sync(two(textures, main), on('m2'));
+    await settle();
+    t.held.get(url)!();
+    await t.controller.idle();
+    await settle();
+    t.hold.delete(url);
+    t.controller.sync(two(textures, main), on('m1'));
+    await t.controller.idle();
+    await settle();
+  }
+
+  it.each([
+    ['a new file of an areas texture', { parts: '/a2.png' }, '/main.png', '/a2.png', 'parts'],
+    ['the first file of a texture', { parts: '/a.png', extra: '/e.png' }, '/main.png', '/e.png', 'extra'],
+    ['a new main texture', { parts: '/a.png' }, '/main2.png', '/main2.png', ''],
+  ])('%s, given up while it was decoded, is asked for again', async (_name, textures, main, url, id) => {
+    const t = await shown('as-is');
+    await cutAndBack(t, url, textures, main);
+    expect(id ? t.model.getOtherTexture(id)?.texture : t.model.loadedMainTexture).toBe(t.loaded.get(url));
+    expect(t.onError).not.toHaveBeenCalled();
+  });
+
+  it('a model left while the new file is keyed: nothing waits for the worker, and the file is asked for again', async () => {
+    const t = await shown('over-main');
+    const silent = fakePartsWorker('silent');
+    workers.start = silent.start;
+    t.controller.sync(two({ parts: '/a2.png' }), on('m1'));
+    await vi.waitFor(() => expect(silent.requests).toHaveLength(1));
+    t.controller.sync(two({ parts: '/a2.png' }), on('m2'));
+    // Well inside the worker's 15 s.
+    await t.controller.idle();
+    expect(t.model.getOtherTexture('parts')!.texture).toBe(t.parts);
+    workers.start = fakePartsWorker().start;
+    t.controller.sync(two({ parts: '/a2.png' }), on('m1'));
+    await t.controller.idle();
+    await settle();
+    expect(t.model.getOtherTexture('parts')!.texture.userData['url']).toBe('/a2.png');
+  }, 4000);
+
+  it('the coverage of a new file goes with its texture', async () => {
+    const t = await shown('over-main');
+    await t.frames(() => t.sync('/a2.png'));
+    const cover = t.frame().map as THREE.DataTexture;
+    expect(cover.image.data).toBeTruthy();
+    t.controller.sync(two({}), on('m1', null));
+    await t.controller.idle();
+    await settle();
+    expect(cover.image.data).toBeNull();
+  });
+
+  it.each([
+    ['fails', () => Promise.reject(new Error('no worker'))],
+    ['draws nothing', () => Promise.resolve(null)],
+  ])(
+    'a highlight drawn again over a new main texture that %s: the new main texture is shown',
+    async (_name, redraw) => {
+      const t = await shown('as-is', { textureId: 'parts', color: '#d22d40' });
+      // As the real highlight: it says what it was drawn over.
+      t.highlight.mockImplementationOnce(redraw);
+      await t.frames(() => t.sync('/a.png', '/main2.png'));
+      expect(t.frame().map).toBe(t.loaded.get('/main2.png'));
+    },
+  );
+
+  it.each(['highlight', 'correctArea'] as const)(
+    'the main texture removed under a %s: the area is drawn again without it',
+    async (field) => {
+      const t = await shown('as-is');
+      const sync = (main: string) =>
+        t.controller.sync(models('/a.png', main), {
+          activeModelId: 'm1',
+          textureId: null,
+          [field]: { textureId: 'parts', color: '#d22d40' },
+        });
+      sync('/main.png');
+      await t.controller.idle();
+      t.highlight.mockClear();
+      sync('');
+      await t.controller.idle();
+      expect(t.highlight).toHaveBeenCalledTimes(1);
+      expect(t.frame().map).toBeInstanceOf(THREE.CanvasTexture);
+    },
+  );
+
+  it('a result’s correct area alone stays on screen over a new main texture too', async () => {
+    const t = await shown('as-is');
+    const sync = (main?: string) =>
+      t.controller.sync(models('/a.png', main), {
+        activeModelId: 'm1',
+        textureId: null,
+        correctArea: { textureId: 'parts', color: '#d22d40' },
+      });
+    sync();
+    await t.controller.idle();
+    expect(t.frame().map).toBeInstanceOf(THREE.CanvasTexture);
+    const seen = await t.frames(() => sync('/main2.png'));
+    expect(seen.filter((f) => !(f.map instanceof THREE.CanvasTexture))).toEqual([]);
+  });
+
+  it('a new main texture does not draw a highlight over another texture chosen since', async () => {
+    const t = await shown('as-is');
+    const textures = { parts: '/a.png', 'parts-2': '/b.png' };
+    const highlight = { textureId: 'parts', color: '#d22d40' };
+    const sync = async (textureId: string, main?: string) => {
+      t.controller.sync(two(textures, main), { activeModelId: 'm1', textureId, highlight });
+      await t.controller.idle();
+      await settle();
+    };
+    await sync('parts');
+    await sync('parts-2');
+    const other = t.frame().map;
+    expect(other).toBe(t.model.getOtherTexture('parts-2')!.texture);
+    t.highlight.mockClear();
+    await sync('parts-2', '/main2.png');
+    expect(t.highlight).not.toHaveBeenCalled();
+    expect(t.frame().map).toBe(other);
+  });
+
+  it.each([
+    ['an areas texture', { parts: '/a2.png' }, {}, '/a2.png'],
+    ['the main texture', { parts: '/a.png' }, { parts: '/a.png' }, '/main2.png'],
+  ])(
+    '%s removed while its new file downloads: nothing waits for that',
+    async (_name, during, after, url) => {
+      const t = await shown('as-is');
+      const main = url === '/main2.png';
+      // As the real download: an abort ends it.
+      vi.mocked((t.internals['textureManager'] as TextureManager).loadTextureWithAuth).mockImplementation(
+        (file, _auth, _progress, signal) =>
+          new Promise((_resolve, reject) => {
+            t.held.set(file, () => undefined);
+            signal!.addEventListener('abort', () => reject(signal!.reason as Error));
+          }),
+      );
+      t.controller.sync(two(during, main ? url : undefined), on('m1'));
+      await vi.waitFor(() => expect(t.held.has(url)).toBe(true));
+      t.controller.sync(two(after, main ? '' : undefined), on('m1', null));
+      // The download never ends.
+      await t.controller.idle();
+      expect(main ? t.model.mainTexture : t.model.getOtherTexture('parts')).toBeFalsy();
+    },
+    4000,
+  );
+
+  /** `parts` or the main texture, replaced by a file of the form and then put back to the stored one. */
+  const kinds = [
+    { kind: 'areas texture', chosen: 'parts' as string | null, other: null as string | null },
+    { kind: 'main texture', chosen: null, other: 'parts' },
+  ];
+  const files = (kind: string, file: string): [string, string?] =>
+    kind === 'areas texture' ? [file] : ['/a.png', file];
+  const stored = (kind: string) => (kind === 'areas texture' ? '/a.png' : '/main.png');
+
+  /** The replacement is shown; `choose` asks the viewer for another texture of the same files. */
+  async function replacedBy(kind: string, chosen: string | null, mode: 'as-is' | 'over-main' = 'as-is') {
+    const t = await shown(mode);
+    Object.assign(t.selection, { textureId: chosen });
+    let [parts, main] = files(kind, '/new.png');
+    t.sync(parts, main);
+    await t.controller.idle();
+    await settle();
+    const replacement = t.frame().map;
+    const sync = (file: string, textureId = chosen) => {
+      [parts, main] = files(kind, file);
+      Object.assign(t.selection, { textureId });
+      t.sync(parts, main);
+    };
+    const choose = async (textureId: string | null) => {
+      Object.assign(t.selection, { textureId });
+      t.sync(parts, main);
+      await t.controller.idle();
+      await settle();
+    };
+    return { ...t, replacement, syncFile: sync, choose };
+  }
+
+  describe.each(kinds)('the $kind back at its stored file', ({ kind, chosen, other }) => {
+    it.each(['as-is', 'over-main'] as const)('fails to load, then a new file is shown at once (%s)', async (mode) => {
+      const t = await replacedBy(kind, chosen, mode);
+      t.failing.add(stored(kind));
+      t.syncFile(stored(kind));
+      await t.controller.idle();
+      await settle();
+      expect(t.onError).toHaveBeenCalled();
+      expect(t.frame().map).not.toBe(t.replacement);
+
+      t.syncFile('/newer.png');
+      await t.controller.idle();
+      await settle();
+
+      const newer = t.loaded.get('/newer.png')!;
+      const map = t.frame().map;
+      // Over the main texture the areas are a blend of their coverage, not the picture itself.
+      if (mode === 'over-main' && chosen) expect(t.frame().blend).toBe(true);
+      else expect(map).toBe(newer);
+    });
+
+    it('its load cancelled: the removed file goes, and choosing the texture again loads it', async () => {
+      const t = await replacedBy(kind, chosen);
+      t.hold.add(stored(kind));
+      t.syncFile(stored(kind));
+      await settle();
+      t.controller.cancelLoading();
+      await t.controller.idle();
+      await settle();
+      expect(t.frame().map).not.toBe(t.replacement);
+
+      t.hold.clear();
+      t.loaded.delete(stored(kind));
+      await t.choose(other);
+      await t.choose(chosen);
+
+      expect(t.loaded.has(stored(kind))).toBe(true);
+      expect(t.frame().map).toBe(t.loaded.get(stored(kind)));
+      expect(t.onError).not.toHaveBeenCalled();
+    });
+  });
+
+  it('a failed file of the highlighted areas texture, then a new one: the area is drawn from it', async () => {
+    const t = await shown('as-is', { textureId: 'parts', color: '#d22d40' });
+    t.failing.add('/a2.png');
+    t.sync('/a2.png');
+    await t.controller.idle();
+    await settle();
+    const without = t.frame().map;
+    const draw = vi.spyOn(t.subject, 'applyMaskToMainTexture');
+
+    t.sync('/a3.png');
+    await t.controller.idle();
+    await settle();
+
+    expect(draw).toHaveBeenCalled();
+    expect(t.frame().map).not.toBe(t.loaded.get('/a3.png'));
+    expect(t.frame().map).not.toBe(without);
+  });
+
+  /** The highlight of `parts` over the main texture, with `chosen` as the author's choice. */
+  async function lit(chosen: string | null) {
+    const t = await shown('as-is');
+    Object.assign(t.selection, { textureId: chosen });
+    t.sync('/a.png');
+    Object.assign(t.selection, { highlight: { textureId: 'parts', color: '#d22d40' } });
+    t.sync('/a.png');
+    await t.controller.idle();
+    await settle();
+    // Drawn over the main texture, whatever is chosen.
+    expect(t.frame().map).toBeInstanceOf(THREE.CanvasTexture);
+    return t;
+  }
+
+  it.each([
+    ['/a2.png', 'parts'],
+    ['/a2.png', null],
+    ['/main2.png', 'parts'],
+    ['/main2.png', null],
+  ])('a highlight on screen when the load of %s is cancelled, %s chosen: the old file is gone', async (url, chosen) => {
+    const t = await lit(chosen);
+    const composite = t.frame().map;
+    const main = url === '/main2.png';
+    t.hold.add(url);
+    if (main) t.sync('/a.png', url);
+    else t.sync(url);
+    await settle();
+    t.controller.cancelLoading();
+    await t.controller.idle();
+    await settle();
+
+    // The chosen texture; the main one, or the file's own look where that is gone.
+    expect(t.frame().map).not.toBe(composite);
+    if (!main) expect(t.frame().map).toBe(t.main);
+    else expect(t.frame().map).toBe(chosen ? t.model.getOtherTexture(chosen)!.texture : t.ownLook);
+    expect(t.onError).not.toHaveBeenCalled();
+  });
+
+  it('a failed main texture under a highlight, main chosen: the file’s own look', async () => {
+    const t = await lit(null);
+    t.failing.add('/main2.png');
+    t.sync('/a.png', '/main2.png');
+    await t.controller.idle();
+    await settle();
+
+    expect(t.frame().map).toBe(t.ownLook);
+  });
+
+  it('cancelling on one model leaves what a model left before still holds', async () => {
+    const t = await shown('as-is');
+    const drop = vi.spyOn(t.subject, 'dropOutdatedTexture');
+    t.hold.add('/a2.png');
+    t.sync('/a2.png');
+    await settle();
+    const other = { id: 'm2', url: '/m2.glb', textures: [{ id: 'o', url: '/o.png' }] };
+    const open = () => t.controller.sync([...models('/a2.png'), other], on('m2', 'o'));
+    t.hold.add('/o.png');
+    open();
+    await settle();
+    t.controller.cancelLoading();
+    await t.controller.idle();
+
+    expect(drop.mock.calls.filter(([modelId]) => modelId === 'm1')).toEqual([]);
   });
 });

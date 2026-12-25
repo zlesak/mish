@@ -1823,12 +1823,11 @@ describe('answering and saving (R48)', () => {
     );
     expect(within(q6).getByText(t('player.texture.selected', { letter: 'B' }))).toBeTruthy();
     expect((await within(q6).findByTestId('viewer')).dataset['highlighted']).toBe('B');
-    expect(viewerProps.last?.['areaLabels']).toBe('letters');
-    expect(viewerProps.last?.['areaList']).toBe('hidden'); // one letter control on the page: the radios (M3-9 follow-up)
+    // Letters only, and no list in the viewer: the radios are the one control (M3-9 follow-up).
+    expect(viewerProps.last?.['mode']).toBe('quiz');
     expect(viewerProps.last).not.toHaveProperty('correctArea'); // nothing of a key during the attempt
     // #251: the question's texture is shown and the selection drawn on it – never switched to another texture.
     expect(viewerProps.last?.['activeTextureId']).toBe('t-oblasti');
-    expect(viewerProps.last?.['highlightOn']).toBe('shown');
   });
 
   it('#41: clicking an area on the model picks its letter', async () => {

@@ -48,7 +48,7 @@ export function Interactive({
   /** How the router reached the page (useStory.ts). */
   navigation?: `${NavigationType}`;
 }) {
-  const { t } = useTranslation('shell');
+  const { t } = useTranslation('landing');
   const { user } = useAuth();
   const [chapterArea, setChapterArea] = useState(STORY_START.chapterArea);
   const [modelArea, setModelArea] = useState<string | null>(STORY_START.modelArea);
@@ -99,7 +99,7 @@ export function Interactive({
   const state = { scene, chapterArea, modelArea, paint, quiz };
   // Said on the stage, seen and announced: the model is loading, or the quiz has gone on without it.
   const waits = source.scan && !unavailable && !low && !live;
-  const status = !waits ? null : late ? t('landing.stage.late') : slow ? t('landing.stage.loading') : null;
+  const status = !waits ? null : late ? t('stage.late') : slow ? t('stage.loading') : null;
 
   const modelDrawn = () => {
     placeRef.current = holdPlace();
@@ -132,8 +132,7 @@ export function Interactive({
         normal,
         side,
         occlude: true,
-        text:
-          id === 'outer' ? t('landing.stage.outer') : id === 'top' ? t('landing.stage.top') : t('landing.stage.inner'),
+        text: id === 'outer' ? t('stage.outer') : id === 'top' ? t('stage.top') : t('stage.inner'),
       })),
     [t],
   );
@@ -167,7 +166,7 @@ export function Interactive({
           paintAll={source.scan && scene === 'model' && paint}
           labels={labels}
           posterLabels={posterLabels}
-          label={source.scan ? t('landing.stageLabel') : t('landing.stageLabelStandIn')}
+          label={source.scan ? t('stageLabel') : t('stageLabelStandIn')}
           onPick={pick}
           onUnavailable={() => {
             placeRef.current = holdPlace();
@@ -182,30 +181,30 @@ export function Interactive({
         <div className={styles.wrap}>
           <div className={styles.copy} {...covers}>
             {heading}
-            <p className={styles.lead}>{t('landing.lead')}</p>
+            <p className={styles.lead}>{t('lead')}</p>
             <div className={actions.row}>
               <a
                 className={`${actions.button} ${actions.accent} ${actions.pill}`}
                 href={signedIn ? paths.dashboard : paths.signIn}
               >
-                {signedIn ? t('landing.overview') : t('landing.start')}
+                {signedIn ? t('overview') : t('start')}
               </a>
               <a
                 className={`${actions.button} ${actions.pill} ${styles.outline}`}
                 href={signedIn ? remotes.models.basePath : '#chapter'}
               >
-                {signedIn ? t('landing.models') : t('landing.tryIt')}
+                {signedIn ? t('models') : t('tryIt')}
               </a>
             </div>
           </div>
           <p className={styles.plate} {...covers}>
             {source.areas
-              ? withElements(t('landing.plate', { name: marked('Femur'), count: source.areas.list.length }), (name) => (
+              ? withElements(t('plate', { name: marked('Femur'), count: source.areas.list.length }), (name) => (
                   <i key={name} lang="la">
                     {name}
                   </i>
                 ))
-              : t('landing.plateStandIn')}
+              : t('plateStandIn')}
           </p>
         </div>
       </div>
@@ -213,15 +212,15 @@ export function Interactive({
       <section id="chapter" data-scene="chapter" className={styles.step} aria-labelledby={titles.chapter}>
         <div className={styles.wrap}>
           <div className={styles.card} {...covers}>
-            <h2 id={titles.chapter}>{onModel ? t('landing.chapter.title') : t('landing.chapter.titleStill')}</h2>
-            <p className={actions.muted}>{onModel ? t('landing.chapter.intro') : t('landing.chapter.introStill')}</p>
+            <h2 id={titles.chapter}>{onModel ? t('chapter.title') : t('chapter.titleStill')}</h2>
+            <p className={actions.muted}>{onModel ? t('chapter.intro') : t('chapter.introStill')}</p>
             <div className={styles.reading}>
               {[
-                t('landing.chapter.p1', {
+                t('chapter.p1', {
                   head: marked(CHAPTER_TERMS[0].head),
                   neck: marked(CHAPTER_TERMS[0].neck),
                 }),
-                t('landing.chapter.p2', {
+                t('chapter.p2', {
                   major: marked(CHAPTER_TERMS[1].major),
                   minor: marked(CHAPTER_TERMS[1].minor),
                   line: marked(CHAPTER_TERMS[1].line),
@@ -264,10 +263,8 @@ export function Interactive({
       <section id="model" data-scene="model" className={styles.step} aria-labelledby={titles.model}>
         <div className={styles.wrap}>
           <div className={`${styles.card} ${styles.list}`} {...covers}>
-            <h2 id={titles.model}>{t('landing.structures.title')}</h2>
-            <p className={actions.muted}>
-              {onModel ? t('landing.structures.intro') : t('landing.structures.introStill')}
-            </p>
+            <h2 id={titles.model}>{t('structures.title')}</h2>
+            <p className={actions.muted}>{onModel ? t('structures.intro') : t('structures.introStill')}</p>
             {onModel && source.areas ? (
               <label className={styles.check}>
                 <input
@@ -276,7 +273,7 @@ export function Interactive({
                   disabled={!ready}
                   onChange={(event) => setPaint(event.target.checked)}
                 />
-                {t('landing.structures.paint')}
+                {t('structures.paint')}
               </label>
             ) : null}
             <ul className={styles.chips}>
@@ -321,7 +318,7 @@ export function Interactive({
       <section id="quiz" data-scene="quiz" className={styles.step} aria-labelledby={titles.quiz}>
         <div className={styles.wrap}>
           <div className={styles.card} {...covers}>
-            <h2 id={titles.quiz}>{t('landing.quiz.title')}</h2>
+            <h2 id={titles.quiz}>{t('quiz.title')}</h2>
             <Quiz
               quiz={quiz}
               onModel={quizOnModel}
@@ -357,12 +354,12 @@ function Quiz({
   onNext: () => void;
   onRestart: () => void;
 }) {
-  const { t } = useTranslation('shell');
+  const { t } = useTranslation('landing');
   const question = QUIZ[quiz.index];
   const names: Record<Question['why'], string> = {
-    trochanterMinor: t('landing.quiz.names.trochanterMinor'),
-    condylusMedialis: t('landing.quiz.names.condylusMedialis'),
-    faciesPatellaris: t('landing.quiz.names.faciesPatellaris'),
+    trochanterMinor: t('quiz.names.trochanterMinor'),
+    condylusMedialis: t('quiz.names.condylusMedialis'),
+    faciesPatellaris: t('quiz.names.faciesPatellaris'),
   };
   const answered = quiz.answer !== null;
   const hydrated = useHydrated();
@@ -386,9 +383,9 @@ function Quiz({
     return (
       <div className={styles.quiz}>
         <p id={scoreId} className={styles.score}>
-          {t('landing.quiz.score', { score: quiz.score, total: QUIZ.length })}
+          {t('quiz.score', { score: quiz.score, total: QUIZ.length })}
         </p>
-        <p role="status">{quiz.score === QUIZ.length ? t('landing.quiz.perfect') : t('landing.quiz.retryHint')}</p>
+        <p role="status">{quiz.score === QUIZ.length ? t('quiz.perfect') : t('quiz.retryHint')}</p>
         <div className={actions.row}>
           <button
             ref={nextRef}
@@ -397,7 +394,7 @@ function Quiz({
             aria-describedby={scoreId}
             onClick={onRestart}
           >
-            {t('landing.quiz.again')}
+            {t('quiz.again')}
           </button>
         </div>
       </div>
@@ -408,19 +405,19 @@ function Quiz({
     <div className={styles.quiz}>
       <p className={actions.muted}>
         {onModel
-          ? t('landing.quiz.progress', { current: quiz.index + 1, total: QUIZ.length })
-          : t('landing.quiz.progressNoModel', { current: quiz.index + 1, total: QUIZ.length })}
+          ? t('quiz.progress', { current: quiz.index + 1, total: QUIZ.length })
+          : t('quiz.progressNoModel', { current: quiz.index + 1, total: QUIZ.length })}
       </p>
       <p className={styles.question}>
         {onModel
-          ? withElements(t('landing.quiz.where', { name: marked(question.ask) }), (name) => (
+          ? withElements(t('quiz.where', { name: marked(question.ask) }), (name) => (
               <i key={name} lang="la">
                 {name}
               </i>
             ))
-          : t('landing.quiz.latinFor', { name: names[question.why] })}
+          : t('quiz.latinFor', { name: names[question.why] })}
       </p>
-      <div className={onModel ? styles.options : styles.names} role="group" aria-label={t('landing.quiz.options')}>
+      <div className={onModel ? styles.options : styles.names} role="group" aria-label={t('quiz.options')}>
         {question.options.map((option, index) => {
           const letter = LETTERS[index]!;
           const shown = onModel ? letter : option;
@@ -435,9 +432,9 @@ function Quiz({
               className={`${styles.option} ${right ? styles.right : wrong ? styles.wrong : ''}`}
               aria-label={
                 right
-                  ? t('landing.quiz.optionCorrect', { option: shown })
+                  ? t('quiz.optionCorrect', { option: shown })
                   : wrong
-                    ? t('landing.quiz.optionWrong', { option: shown })
+                    ? t('quiz.optionWrong', { option: shown })
                     : shown
               }
               onClick={() => onAnswer(index)}
@@ -453,23 +450,23 @@ function Quiz({
           <p className={chosen === question.ask ? styles.message : `${styles.message} ${styles.bad}`}>
             <strong>
               {chosen === question.ask
-                ? t('landing.quiz.correct')
+                ? t('quiz.correct')
                 : onModel
-                  ? t('landing.quiz.wrong', { name: chosen })
-                  : t('landing.quiz.notRight')}
+                  ? t('quiz.wrong', { name: chosen })
+                  : t('quiz.notRight')}
             </strong>
             {question.why === 'trochanterMinor'
-              ? t('landing.quiz.why.trochanterMinor')
+              ? t('quiz.why.trochanterMinor')
               : question.why === 'condylusMedialis'
-                ? t('landing.quiz.why.condylusMedialis')
-                : t('landing.quiz.why.faciesPatellaris')}
+                ? t('quiz.why.condylusMedialis')
+                : t('quiz.why.faciesPatellaris')}
           </p>
         )}
       </div>
       {answered ? (
         <div className={actions.row}>
           <button ref={nextRef} type="button" className={`${actions.button} ${actions.primary}`} onClick={onNext}>
-            {quiz.index + 1 < QUIZ.length ? t('landing.quiz.next') : t('landing.quiz.finish')}
+            {quiz.index + 1 < QUIZ.length ? t('quiz.next') : t('quiz.finish')}
           </button>
         </div>
       ) : null}

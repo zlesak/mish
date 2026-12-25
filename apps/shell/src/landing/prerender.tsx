@@ -32,7 +32,7 @@ configureAuth(authSettings('https://prerender.invalid'), {
   silentSignin: never,
 });
 
-const i18n = await createI18n({ language: 'cs', namespaces: ['shell'] });
+const i18n = await createI18n({ language: 'cs', namespaces: ['shell', 'landing'] });
 const markup = renderToString(
   <I18nextProvider i18n={i18n}>
     {/* As in Root (#491); on the server React Aria would fall back to en-US. */}
@@ -69,7 +69,7 @@ writeFileSync(
   index,
   injectLanding(readFileSync(index, 'utf8'), markup, stylesheets, {
     title: `${t('app.name')} – ${t('home.title')}`,
-    description: t('landing.description'),
+    description: i18n.t('landing:description'),
     noscript: t('noscript'),
   }),
 );

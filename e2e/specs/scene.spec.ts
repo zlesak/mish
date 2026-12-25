@@ -17,6 +17,7 @@ import {
   selectionRow,
 } from '../lib/scene';
 import { AREAS } from '../lib/models';
+import { samePicture } from '../lib/png';
 import { expectScrollTopClear } from '../lib/scroll-top';
 import { readSeed, SEED_MODEL_NAME } from '../lib/seed';
 import { SEED_CHAPTER_NAME } from '../lib/seed-chapter';
@@ -527,25 +528,42 @@ for (const [width, colorScheme] of [
 
 /** A PNG of the scene canvas, to tell whether a keyboard command moved the camera. */
 /**
- * The scene's own picture. The overlays over the canvas (panel, "Vzhled", view cube; `data-scene-overlay`) are
- * hidden for the shot: on the stack 2 px of the palette icon came out different in every element shot, which kept
- * `settledShot` from ever settling (VUI R4), and a turned cube must not stand in for a moved camera.
+ * The scene's own picture. The overlays over the canvas (panel, "Vzhled", view cube; `data-scene-overlay`) are not in
+ * it: on the stack 2 px of the palette icon came out different in every element shot, which kept `settledShot` from
+ * ever settling (VUI R4), and a turned cube must not stand in for a moved camera. Cleared with `opacity`, which is not
+ * inherited: under reduced motion every element has a tiny transition (@mish/ui global.css), so an inherited
+ * `visibility` reaches the parts of the cube one level a frame and a shot of a slow browser caught them half hidden.
+ * Set on the elements themselves, which the CSP allows (a `<style>` added to the page it refuses), and read back before
+ * the shot.
  */
 const canvasShot = async (page: Page) => {
   const overlays = page.locator('[data-scene-overlay], [data-selection-row]');
-  const show = (visibility: string) =>
-    overlays.evaluateAll((els, v) => els.forEach((el) => ((el as HTMLElement).style.visibility = v)), visibility);
-  await show('hidden');
+  const set = (opacity: '0' | '') =>
+    overlays.evaluateAll(
+      (elements, value) =>
+        elements.map((element) => {
+          const { style } = element as HTMLElement;
+          style.transition = value && 'none';
+          style.opacity = value;
+          return getComputedStyle(element).opacity;
+        }),
+      opacity,
+    );
   try {
+    expect([...new Set(await set('0'))], 'the overlays would be in the shot').toEqual(['0']);
     return (await sceneCanvas(page).screenshot()).toString('base64');
   } finally {
-    await show('');
+    await set('');
   }
 };
 
+/** Whether the scene shows something else than `shot` by more than the renderer's noise (#808). */
+const movedFrom = async (page: Page, shot: string) =>
+  !samePicture(Buffer.from(shot, 'base64'), Buffer.from(await canvasShot(page), 'base64'));
+
 /**
  * #268 DEVCR m3: the area and preset flights take 1.5 s. A "before" shot taken mid-flight would let a no-op command
- * pass `not.toBe(before)`, so wait until two shots in a row are equal (the camera stopped) and return that picture.
+ * pass for a move, so wait until two shots in a row show the same (the camera stopped) and return the last.
  */
 const settledShot = async (page: Page) => {
   let last = await canvasShot(page);
@@ -555,7 +573,8 @@ const settledShot = async (page: Page) => {
       async () => {
         settled = last;
         last = await canvasShot(page);
-        return last === settled;
+        // #808: a still scene may differ in a pixel or so.
+        return samePicture(Buffer.from(settled, 'base64'), Buffer.from(last, 'base64'));
       },
       { message: 'the scene did not stop moving', intervals: [250], timeout: 15_000 },
     )
@@ -650,13 +669,13 @@ test(
     // Pan and a preset view change the picture.
     let before = await settledShot(page);
     await page.keyboard.press('Shift+ArrowLeft');
-    await expect.poll(() => canvasShot(page), { message: 'Shift+← did not pan' }).not.toBe(before);
+    await expect.poll(() => movedFrom(page, before), { message: 'Shift+← did not pan' }).toBe(true);
     before = await settledShot(page);
     await page.keyboard.press('h');
-    await expect.poll(() => canvasShot(page), { message: 'H did not show the +Y view' }).not.toBe(before);
+    await expect.poll(() => movedFrom(page, before), { message: 'H did not show the +Y view' }).toBe(true);
     before = await settledShot(page);
     await page.keyboard.press('Shift+B');
-    await expect.poll(() => canvasShot(page), { message: 'Shift+B did not show the −X view' }).not.toBe(before);
+    await expect.poll(() => movedFrom(page, before), { message: 'Shift+B did not show the −X view' }).toBe(true);
 
     // O flies back to the selected area (CAM's focusSelectedArea): one more arrival, the highlight is not redrawn.
     await page.keyboard.press('o');
@@ -732,8 +751,9 @@ test(
     const pointAtCube = async () => {
       await showCube();
       const box = (await cube.getByTestId('view-cube').boundingBox())!;
-      // #300: WebKit's hit test takes the CSS 3D cube back a second or two after the settled shots hid and showed the
-      // overlays: the pointer would land on the canvas, and what follows (a face to press where it is drawn) with it.
+      // #300: the shots scroll the page to the canvas, so the cube is brought back first, and the pointer goes there only
+      // once the hit test finds it: otherwise it would land on the canvas, and what follows with it. The shots leave the
+      // hit test alone (opacity, `canvasShot`).
       await expect
         .poll(
           () =>
@@ -768,7 +788,7 @@ test(
     await page.mouse.click(press!.x, press!.y);
     await expect.poll(frontFace, { message: 'the cube did not turn with the camera' }).toBe(name('−X'));
     await expect.poll(labelled, { message: 'the face in front is not the one labelled' }).toEqual(['−X']);
-    await expect.poll(() => canvasShot(page), { message: 'the −X face did not move the camera' }).not.toBe(before);
+    await expect.poll(() => movedFrom(page, before), { message: 'the −X face did not move the camera' }).toBe(true);
     // #287: "Výchozí pohled" at the cube flies back to the default view (+Z in front again).
     await cube.getByRole('button', { name: texts.viewer.controls.reset }).click();
     await expect.poll(frontFace, { message: '"Výchozí pohled" at the cube did not reset the view' }).toBe(name('+Z'));
@@ -798,8 +818,8 @@ test(
     await page.mouse.move(box.x - 140, box.y + box.height + 60, { steps: 8 });
     await page.mouse.up();
     await expect
-      .poll(() => canvasShot(page), { message: 'a drag next to the cube did not turn the model' })
-      .not.toBe(moved);
+      .poll(() => movedFrom(page, moved), { message: 'a drag next to the cube did not turn the model' })
+      .toBe(true);
   },
 );
 

@@ -23,7 +23,7 @@ const t = (key: string, options?: Record<string, unknown>) => i18n.t(key, { ns: 
 const TEACHER = 'alice-sub';
 
 beforeAll(async () => {
-  i18n = await createI18n({ namespaces: ['shell'] });
+  i18n = await createI18n({ namespaces: ['shell', 'landing', 'info', 'profile', 'study', 'tour'] });
   configureAuth(
     { authority: 'https://app/auth/realms/mish', clientId: 'mish-spa' },
     fakeKeycloak(tokensFor(TEACHER, ['student', 'teacher'], 'Alice')).environment,
@@ -124,7 +124,7 @@ function App({ initial }: { initial: string }) {
 
 const accountButton = () =>
   within(screen.getByRole('banner')).getByRole('button', { name: t('account.signedInAs', { name: 'Alice' }) });
-const step = (id: string) => t(`tour.steps.${id}.title`);
+const step = (id: string) => t(`tour:steps.${id}.title`);
 
 /** On /models: "Prohlídka systému" in the account menu; the tour goes to the overview and shows its welcome. */
 async function startFromAccountMenu() {
@@ -157,7 +157,7 @@ describe('the end of the tour returns the focus to the account menu of the page 
   it('Ukončit while the overview is still loading: the same', async () => {
     slowOverview();
     const welcome = await startFromAccountMenu();
-    fireEvent.click(within(welcome).getByRole('button', { name: t('tour.close') }));
+    fireEvent.click(within(welcome).getByRole('button', { name: t('tour:close') }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     await act(async () => releaseOverview());
     await screen.findByRole('heading', { level: 1, name: 'Přehled' });
@@ -179,7 +179,7 @@ describe('the end of the tour returns the focus to the account menu of the page 
     await startFromAccountMenu();
     await act(async () => releaseOverview());
     for (const id of ['nav', 'account', 'models']) {
-      fireEvent.click(screen.getByRole('button', { name: t('tour.next') }));
+      fireEvent.click(screen.getByRole('button', { name: t('tour:next') }));
       await screen.findByRole('dialog', { name: step(id) });
     }
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Modely');
@@ -193,7 +193,7 @@ describe('the end of the tour returns the focus to the account menu of the page 
     await startFromAccountMenu();
     await act(async () => releaseOverview());
     for (const id of ['nav', 'account', 'models']) {
-      fireEvent.click(screen.getByRole('button', { name: t('tour.next') }));
+      fireEvent.click(screen.getByRole('button', { name: t('tour:next') }));
       await screen.findByRole('dialog', { name: step(id) });
     }
     fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
@@ -213,7 +213,7 @@ describe('the end of the tour returns the focus to the account menu of the page 
       const welcome = await startFromAccountMenu();
       await act(async () => releaseOverview());
       await screen.findByRole('heading', { level: 1, name: 'Přehled' });
-      fireEvent.click(within(welcome).getByRole('button', { name: t('tour.close') }));
+      fireEvent.click(within(welcome).getByRole('button', { name: t('tour:close') }));
       await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
       expect(document.activeElement?.id).toBe('main-content');
     } finally {
@@ -225,12 +225,12 @@ describe('the end of the tour returns the focus to the account menu of the page 
     slowOverview();
     render(<App initial="/dashboard" />);
     await act(async () => releaseOverview());
-    const offer = await screen.findByRole('region', { name: t('tour.offer.title') });
-    fireEvent.click(within(offer).getByRole('button', { name: t('tour.offer.start') }));
+    const offer = await screen.findByRole('region', { name: t('tour:offer.title') });
+    fireEvent.click(within(offer).getByRole('button', { name: t('tour:offer.start') }));
     const welcome = await screen.findByRole('dialog', { name: step('welcome') });
-    fireEvent.click(within(welcome).getByRole('button', { name: t('tour.close') }));
+    fireEvent.click(within(welcome).getByRole('button', { name: t('tour:close') }));
     await waitFor(() => expect(tourRunning.get()).toBe(false));
-    expect(screen.queryByRole('region', { name: t('tour.offer.title') })).toBeNull();
+    expect(screen.queryByRole('region', { name: t('tour:offer.title') })).toBeNull();
     expect(document.activeElement).toBe(accountButton());
   });
 });

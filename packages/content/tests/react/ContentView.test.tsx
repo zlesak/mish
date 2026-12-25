@@ -231,6 +231,19 @@ describe('area links (#49)', () => {
     expect(onAreaSelect).toHaveBeenCalledWith({ modelId: 'skull', textureId: 'tex1', areaId: 'a-red' });
   });
 
+  it('the link of the selected area is marked with aria-pressed (#613)', () => {
+    const view = (selected?: (a: AreaRef) => boolean) => (
+      <ContentView content={content} areaColor={available} onAreaSelect={() => {}} areaSelected={selected} />
+    );
+    const { rerender } = render(view());
+    const link = () => screen.getByRole('button', { name: 'čelní kost' });
+    expect(link().hasAttribute('aria-pressed')).toBe(false);
+    rerender(view((a) => a.areaId === 'a-red'));
+    expect(link().getAttribute('aria-pressed')).toBe('true');
+    rerender(view(() => false));
+    expect(link().getAttribute('aria-pressed')).toBe('false');
+  });
+
   it('without a selection handler every area link is text', () => {
     render(<ContentView content={content} areaColor={() => '#ff0000'} />);
     expect(screen.queryAllByRole('button')).toEqual([]);

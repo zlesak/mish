@@ -1,7 +1,8 @@
 // One question of a result (#70, R45, R47): its outcome, points, the student's answer and – only when the API sent
 // `correctAnswer` – the correct one. Everything comes from the item itself (the question snapshot of the attempt, matched
 // by `questionId`, never by its text); the page derives nothing of the key (a texture's correct area is outlined only
-// from `correctAnswer.letter`). Plain text only (R42, S12).
+// from `correctAnswer.letter`; the area's name is `correctAnswer.areaName` and is not handed to the model). Plain text
+// only (R42, S12).
 import { useId } from 'react';
 import { useTranslation } from '@mish/i18n';
 import { isEmptyAnswer } from '@mish/quiz-core';
@@ -55,6 +56,18 @@ export function ResultItem({ item, number, total }: { item: QuizResultItem; numb
   const captionId = useId();
   const q = item.question;
   const correct = item.correctAnswer;
+  // ASM-071: the correct area with its name, which the server sends only together with the key. The name is data,
+  // isolated so that a right-to-left one does not reorder the line around it.
+  const correctText =
+    correct?.type !== 'TEXTURE_CLICK' ? (
+      answerText(item, correct)
+    ) : correct.areaName ? (
+      <>
+        {t('result.areaBeforeName', { letter: correct.letter })} <bdi>{correct.areaName}</bdi>
+      </>
+    ) : (
+      t('result.areaUnnamed', { letter: correct.letter })
+    );
   const outcome =
     item.outcome === 'correct'
       ? t('result.outcome.correct')
@@ -117,7 +130,7 @@ export function ResultItem({ item, number, total }: { item: QuizResultItem; numb
             <>
               <dt>{t('result.correctAnswer')}</dt>
               <dd>
-                {answerText(item, correct)}
+                {correctText}
                 {correct.type === 'OPEN_TEXT' && correct.exactMatch ? ` ${t('result.exactMatch')}` : ''}
               </dd>
             </>

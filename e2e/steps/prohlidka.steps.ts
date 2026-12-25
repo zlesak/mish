@@ -12,7 +12,7 @@ import { test } from './prihlaseni.steps';
 const { Given, When, Then } = createBdd(test);
 const AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'];
 const t = (key: string) => catalogText(`shell:${key}`);
-const tour = texts.shell.tour;
+const tour = texts.tour;
 
 const offer = (page: Page): Locator => page.getByRole('region', { name: tour.offer.title });
 const step = (page: Page, title: string): Locator => page.getByRole('dialog', { name: title });
@@ -62,7 +62,7 @@ const TOURS: Record<string, TourStepCheck[]> = { studenta: STUDENT_STEPS, admini
 
 /** "Krok X z Y" of the catalogue. */
 const progressText = (current: number, total: number) =>
-  catalogText('shell:tour.progress').replace('{current}', String(current)).replace('{total}', String(total));
+  catalogText('tour:progress').replace('{current}', String(current)).replace('{total}', String(total));
 
 /**
  * The step is shown as it should be: a non-modal dialog with the focus in it (announced), "Krok X z Y" and its text as

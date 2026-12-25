@@ -171,6 +171,8 @@ function QuizEditorForm(props: FormProps) {
 
   const title = editing ? t('edit.title') : t('create.title');
   const publishLabel = published ? t('bar.savePublished') : t('bar.publish');
+  // What the main button asks for: a published quiz is only saved.
+  const mainIntent = published ? 'save' : 'publish';
   const cancel = () => guard.go(quiz?.id ? hrefs.detail(basePath, quiz.id) : hrefs.list(basePath));
   const cancelAction = {
     id: 'cancel',
@@ -267,11 +269,6 @@ function QuizEditorForm(props: FormProps) {
           </div>
         ) : null}
 
-        {takesLong ? (
-          <Notification tone="warning" title={t('common:save.slow.title')}>
-            <p>{t('common:save.slow.text')}</p>
-          </Notification>
-        ) : null}
         {saveError && !(blocked && refusal) ? (
           <div ref={revealNotice}>
             <Notification tone="danger" title={resultUnknown ? t('left.saveUnknown') : t('saveFailed')}>
@@ -342,14 +339,24 @@ function QuizEditorForm(props: FormProps) {
             </>
           }
           notices={
-            blocked && (blockedFindings.length > 0 || refusal) ? (
-              <BlockedNotice
-                noticeRef={blockedRef}
-                intent={blocked}
-                findings={blockedFindings}
-                otherwise={blockedFindings.length > 0 ? '' : errorText(saveError)}
-                onShow={focus.showFinding}
-              />
+            // The slow save is said here: in sight from wherever "Uložit" was pressed (#764).
+            takesLong || (blocked && (blockedFindings.length > 0 || refusal)) ? (
+              <>
+                {takesLong ? (
+                  <Notification tone="warning" title={t('common:save.slow.title')}>
+                    <p>{t('common:save.slow.text')}</p>
+                  </Notification>
+                ) : null}
+                {blocked && (blockedFindings.length > 0 || refusal) ? (
+                  <BlockedNotice
+                    noticeRef={blockedRef}
+                    intent={blocked}
+                    findings={blockedFindings}
+                    otherwise={blockedFindings.length > 0 ? '' : errorText(saveError)}
+                    onShow={focus.showFinding}
+                  />
+                ) : null}
+              </>
             ) : null
           }
           // With two buttons only there is room for both; a draft has three.
@@ -361,7 +368,7 @@ function QuizEditorForm(props: FormProps) {
               data-save-button="draft"
               isPending={busy === 'save'}
               pendingLabel={t('bar.saving')}
-              isDisabled={busy !== null}
+              isDisabled={busy !== null && busy !== 'save'}
               onPress={() => void requestSave('save')}
             >
               {t('bar.saveDraft')}
@@ -369,10 +376,10 @@ function QuizEditorForm(props: FormProps) {
           )}
           <Button
             data-save-button="main"
-            isPending={busy === 'publish'}
+            isPending={busy === mainIntent}
             pendingLabel={t('bar.saving')}
-            isDisabled={busy !== null}
-            onPress={() => void requestSave(published ? 'save' : 'publish')}
+            isDisabled={busy !== null && busy !== mainIntent}
+            onPress={() => void requestSave(mainIntent)}
           >
             {publishLabel}
           </Button>

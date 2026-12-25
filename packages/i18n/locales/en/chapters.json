@@ -120,7 +120,8 @@
       "at": "Match {index, number} of {count, number}, subchapter {step, number}",
       "none": "Nothing for “{query}”. All subchapters are searched, ignoring case and diacritics.",
       "previous": "Previous match",
-      "next": "Next match"
+      "next": "Next match",
+      "end": "End the search"
     },
     "model": {
       "title": "Model: {name}",
@@ -130,7 +131,11 @@
       "unavailable": {
         "title": "The model is not available now",
         "text": "The teacher is editing or has withdrawn it. You can go on reading the chapter."
-      }
+      },
+      "enlarge": "Enlarge the model",
+      "back": "Back to the text",
+      "collapse": "Collapse the model",
+      "expand": "Show the model"
     },
     "nav": {
       "label": "Subchapters of the chapter",

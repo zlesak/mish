@@ -245,6 +245,12 @@ export const guides = {
           { fill: { label: 'Hledat v kapitole', text: 'chocholík' } },
           { wait: 800 },
         ],
+        // The panel covers the window: the picture ends a little below the last found subchapter.
+        region: {
+          selector: 'div[role="region"]:has(ol[class*="tocList"])',
+          until: 'ol[class*="tocList"] > li:last-child',
+          padding: 24,
+        },
       },
       {
         name: 'area',
@@ -257,13 +263,17 @@ export const guides = {
           { scrollTo: 'canvas[role="application"]' },
           { wait: 2000 },
         ],
-        region: { selector: 'section:has(> h2:text-matches("^Model: "))' },
+        region: { selector: 'section:has(h2:text-matches("^Model: "))' },
       },
       {
         // V11-11 (#88): Tereza has read the first subchapter of the second chapter; the bar and its count.
         name: 'progress',
         steps: [...openChapter(BODY), { waitForText: '^Přečteno 1 z 3$' }, { wait: 500 }],
-        region: { selector: 'div:has(> nav[aria-label^="Podkapitoly"])', padding: 16 },
+        // From the chapter's title (the top of the text column) to the progress bar and its count.
+        region: {
+          selector: 'div:has(> nav[aria-label^="Podkapitoly"])',
+          until: 'div:has(> nav[aria-label^="Podkapitoly"]) > [class*="progressBar"]',
+        },
       },
     ],
   },

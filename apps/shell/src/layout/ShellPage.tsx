@@ -126,8 +126,6 @@ export function ShellPage({
   titleHidden?: boolean;
   /** The page is about signing in not working itself. */
   saysSignInOutage?: boolean;
-  /** The landing page: a scene whose content places the h1 (@mish/ui Page `sceneContent`). */
-  sceneContent?: (heading: ReactNode) => ReactNode;
   /** Before the h1: the overview's offer of the guided tour (#474), above what the cookie bar covers on a phone. */
   notice?: ReactNode;
   /** Centred h1, for the landing page. */

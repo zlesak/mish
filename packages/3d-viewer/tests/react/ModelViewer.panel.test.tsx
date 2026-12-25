@@ -9,7 +9,7 @@ import type { ViewerSelection } from '../../src/scene/ViewerController';
 import { chooseArea } from '../areas';
 import { renderWithI18n } from '../i18n';
 import type { ViewerArea } from '../../src/react/areas';
-import { ModelViewer, type ModelViewerProps } from '../../src/react/ModelViewer';
+import { ModelViewer, type ExploreViewerProps } from '../../src/react/ModelViewer';
 import { faceTransform } from '../../src/react/cubeGeometry';
 import { TIP_DELAY_MS } from '../../src/react/useHoverIntent';
 
@@ -110,7 +110,7 @@ const areas: ViewerArea[] = [
   { textureId: 'parts1', color: '#00ff00', label: 'Krček' },
 ];
 
-async function viewer(props: Partial<ModelViewerProps> = {}) {
+async function viewer(props: Partial<ExploreViewerProps> = {}) {
   const result = await renderWithI18n(
     <ModelViewer
       models={[{ id: 'femur', url: '/api/models/femur/files/f1' }]}
@@ -437,11 +437,10 @@ describe('VUI overlay controls in the scene', () => {
     expect(areaCombobox().closest('[inert]')).toBeNull();
   });
 
-  it('VUI the quiz (areaList hidden) gets no combobox and no empty rail plate; its selection still works', async () => {
+  it('VUI a host with its own list (areaList hidden) gets no combobox and no empty rail plate; its selection still works', async () => {
     await viewer({
       areaList: 'hidden',
-      areaLabels: 'letters',
-      areas: areas.map((area, i) => ({ ...area, letter: 'AB'[i] })),
+      areas: areas.map((area, i) => ({ ...area, letter: 'AB'[i]! })),
     });
     expect(screen.queryByRole('combobox')).toBeNull();
     expect(screen.queryByTestId('specimen-panel')).toBeNull();
@@ -617,6 +616,8 @@ describe('VUI overlay controls in the scene', () => {
     expect(caption.hidden).toBe(false);
   });
 
+  const nextFrame = () => act(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
+
   describe('VUI R2 (DEVCR M1): the rail ends above the camera panel where they would overlap', () => {
     const observers: Array<{ callback: () => void; targets: Element[] }> = [];
     const Original = globalThis.ResizeObserver;
@@ -653,21 +654,25 @@ describe('VUI overlay controls in the scene', () => {
       const panel = screen.getByRole('group', { name: 'Ovládání modelu' });
       const watched = observers.flatMap((o) => o.targets);
       expect(watched).toEqual(expect.arrayContaining([stage, panel]));
-      const resize = () => act(() => observers.forEach((o) => o.callback()));
+      // #808: a report is measured in the next frame.
+      const resize = async () => {
+        await act(() => observers.forEach((o) => o.callback()));
+        await nextFrame();
+      };
       rail.style.position = 'relative'; // the stylesheet's, which jsdom doesn't apply
       // 640 px stage (1280 px at 200 %): the rail (8..296) reaches over the open panel (269..632, from y 322).
       vi.spyOn(rail, 'getBoundingClientRect').mockReturnValue(new DOMRect(8, 8, 288, 464));
       const panelBox = vi.spyOn(panel, 'getBoundingClientRect').mockReturnValue(new DOMRect(269, 322, 363, 150));
-      resize();
+      await resize();
       expect(rail.style.getPropertyValue('--rail-room')).toBe(`${322 - 8 - 8}px`);
       // Folded, the panel is a narrow bar at the right: the rail takes the stage's height again.
       panelBox.mockReturnValue(new DOMRect(560, 370, 72, 102));
-      resize();
+      await resize();
       expect(rail.style.getPropertyValue('--rail-room')).toBe('');
       // Narrow layout: the rail is `display: contents` (no box), the panel is below the model – nothing to cap.
       panelBox.mockReturnValue(new DOMRect(0, 322, 320, 150));
       vi.spyOn(rail, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 0, 0));
-      resize();
+      await resize();
       expect(rail.style.getPropertyValue('--rail-room')).toBe('');
     });
 
@@ -677,7 +682,29 @@ describe('VUI overlay controls in the scene', () => {
       rail.style.position = 'static';
       const measured = vi.spyOn(rail, 'getBoundingClientRect');
       act(() => observers.forEach((o) => o.callback()));
+      await nextFrame();
       expect(measured).not.toHaveBeenCalled();
+    });
+
+    it('#808 a report writes nothing inside its delivery, and a frame still owed goes with the viewer', async () => {
+      const { unmount } = await viewer();
+      const rail = screen.getByTestId('specimen-panel').parentElement!;
+      const panel = screen.getByRole('group', { name: 'Ovládání modelu' });
+      rail.style.position = 'relative';
+      vi.spyOn(rail, 'getBoundingClientRect').mockReturnValue(new DOMRect(8, 8, 288, 464));
+      vi.spyOn(panel, 'getBoundingClientRect').mockReturnValue(new DOMRect(269, 322, 363, 150));
+      await nextFrame();
+      rail.style.removeProperty('--rail-room');
+      act(() => observers.forEach((o) => o.callback()));
+      expect(rail.style.getPropertyValue('--rail-room')).toBe('');
+      await nextFrame();
+      expect(rail.style.getPropertyValue('--rail-room')).not.toBe('');
+
+      rail.style.removeProperty('--rail-room');
+      act(() => observers.forEach((o) => o.callback()));
+      unmount();
+      await nextFrame();
+      expect(rail.style.getPropertyValue('--rail-room')).toBe('');
     });
   });
 

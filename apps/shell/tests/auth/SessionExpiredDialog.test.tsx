@@ -14,7 +14,7 @@ import { freshAuth, tokensFor } from '../auth';
 
 let i18n: I18n;
 beforeAll(async () => {
-  i18n = await createI18n({ namespaces: ['shell'] });
+  i18n = await createI18n({ namespaces: ['shell', 'landing', 'info', 'profile', 'study', 'tour'] });
   // DEVCR-V4 MINOR-5: the dialog and notice load their @mish/ui modules lazily; compile them once up front so the
   // first findByRole does not race a cold transform under a loaded machine (turbo runs every package at once).
   await Promise.all([import('@mish/ui/dialog'), import('@mish/ui/button'), import('@mish/ui/notification')]);

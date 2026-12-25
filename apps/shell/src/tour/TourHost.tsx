@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { useAuth } from '@mish/auth';
-import { useTranslation } from '@mish/i18n';
+import { hasCatalog, useTranslation, type I18n } from '@mish/i18n';
 import { MAIN_CONTENT_ID } from '@mish/ui/page';
 import { showToast } from '@mish/ui/toast';
 import type { TourProps, TourStep } from '@mish/ui/tour';
@@ -9,6 +9,16 @@ import { KEEP_FOCUS } from '../layout/navigationFocus';
 import { composeTour } from './definitions';
 import { loadTour, stopTour, tourRunning, type TourModule } from './state';
 import { stepTexts } from './texts';
+
+/**
+ * The tour's texts, asked for by TourGate beside this file (#818): rejects when they are not here, after one more try
+ * for ones that failed before. Here and not in texts.tsx, so that no page loads this code.
+ */
+export async function requireTexts(i18n: I18n): Promise<void> {
+  if (hasCatalog(i18n, 'tour')) return;
+  await i18n.reloadResources([...i18n.languages], 'tour');
+  if (!hasCatalog(i18n, 'tour')) throw new Error('the texts of the tour did not arrive');
+}
 
 /** Renders the loaded Tour (the module comes in props, so no component is created during render). */
 function LoadedTour({ module, ...props }: TourProps & { module: TourModule }) {
@@ -50,7 +60,8 @@ const focusFallback = (module: TourModule) => () =>
  * it as seen for this user and these versions, in this browser.
  */
 export function TourHost() {
-  const { t } = useTranslation('shell');
+  // Loaded before the host is (TourGate).
+  const { t } = useTranslation('tour');
   const running = useSyncExternalStore(tourRunning.subscribe, tourRunning.get, () => false);
   const { user } = useAuth();
   const navigate = useNavigate();
@@ -74,7 +85,7 @@ export function TourHost() {
       },
       (error: unknown) => {
         console.error('tour failed to load', error);
-        showToast({ tone: 'danger', title: t('tour.failed') });
+        showToast({ tone: 'danger', title: t('shell:tour.failed') });
         stopTour();
       },
     );
@@ -102,13 +113,13 @@ export function TourHost() {
       module={module}
       steps={steps}
       labels={{
-        next: t('tour.next'),
-        back: t('tour.back'),
-        finish: t('tour.finish'),
-        close: t('tour.close'),
-        tryIt: t('tour.tryIt'),
-        loading: t('tour.loading'),
-        progress: (current, total) => t('tour.progress', { current, total }),
+        next: t('next'),
+        back: t('back'),
+        finish: t('finish'),
+        close: t('close'),
+        tryIt: t('tryIt'),
+        loading: t('loading'),
+        progress: (current, total) => t('progress', { current, total }),
       }}
       onStep={(_step, index) => {
         const route = tour.steps[index]?.route;
@@ -117,7 +128,7 @@ export function TourHost() {
         // the tour does not start, or ends, and says why; the form and its changes stay.
         const lost = unsavedChanges();
         if (lost) {
-          showToast({ tone: 'warning', title: lost.saving ? t('tour.saving') : t('tour.unsaved') });
+          showToast({ tone: 'warning', title: lost.saving ? t('saving') : t('unsaved') });
           stopTour();
           return undefined;
         }

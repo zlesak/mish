@@ -460,6 +460,27 @@ export interface AttemptSubmit {
   answers: AttemptSubmitAnswersItem[];
 }
 
+export type TextureClickCorrectAnswerType =
+  (typeof TextureClickCorrectAnswerType)[keyof typeof TextureClickCorrectAnswerType];
+
+export const TextureClickCorrectAnswerType = {
+  TEXTURE_CLICK: 'TEXTURE_CLICK',
+} as const;
+
+/**
+ * Správná oblast otázky na texturu ve výsledku (ASM-071), jen uvnitř `correctAnswer`: písmeno pokusu a název
+ * oblasti z verze modelu, se kterou pokus běžel (MOD-033). Id oblasti se neposílá.
+ */
+export interface TextureClickCorrectAnswer {
+  type: TextureClickCorrectAnswerType;
+  letter: AreaLetter;
+  /**
+   * Název oblasti, jak ho má CSV modelu; data, nepřekládá se. Chybí, když u výsledku žádný čitelný název není.
+   * @minLength 1
+   */
+  areaName?: string;
+}
+
 /**
  * Jak pokus skončil: `submitted` = odevzdal student, `expired` = uzavřel server po termínu z uložených
  * odpovědí (ASM-046, ASM-048). Pozdní odevzdání po uzavření dostane výsledek s `expired` (R44).
@@ -599,11 +620,16 @@ export interface OpenTextAnswerKey {
 /**
  * Klíč jedné otázky ze snímku pokusu převedený do tvaru odpovědi studenta (`@mish/quiz-core` `resultView`):
  * `itemId`, `itemIds`, `matches`, `order` jako odpověď, otevřená otázka uznávané odpovědi s `exactMatch`, textura
- * **písmeno pokusu** (ne barva). Studentovi se objeví jen jako `correctAnswer` výsledku za podmínek R47
- * (ASM-053); autorský klíč (`*AnswerKey` v `quiz.yaml`) dostane jen editor.
+ * **písmeno pokusu** (ne barva) a název správné oblasti. Studentovi se objeví jen jako `correctAnswer` výsledku
+ * za podmínek R47 (ASM-053); autorský klíč (`*AnswerKey` v `quiz.yaml`) dostane jen editor.
  */
 export type CorrectAnswer =
-  SingleChoiceAnswer | MultipleChoiceAnswer | OpenTextAnswerKey | MatchingAnswer | OrderingAnswer | TextureClickAnswer;
+  | SingleChoiceAnswer
+  | MultipleChoiceAnswer
+  | OpenTextAnswerKey
+  | MatchingAnswer
+  | OrderingAnswer
+  | TextureClickCorrectAnswer;
 
 /**
  * Výsledek jedné otázky; páruje se podle `questionId`, nikdy podle znění (R45).
@@ -3122,7 +3148,8 @@ export const getGetQuizResultUrl = (resultId: string) => {
  * audituje, R49); jinak `403 NOT_PERMITTED` (AUTH-014). Rozpis nese u každé otázky snímek otázky, odpověď
  * studenta a `outcome` (R45). `correctAnswer` (klíč ze snímku pokusu) je jen, když studentovi kvíz
  * správné odpovědi ukazuje (hodnota v okamžiku čtení, u smazaného kvízu snímek), nebo čte vlastník kvízu
- * či správce (R47, ASM-053, akce `result.read-correct-answers`); jinak pole chybí úplně.
+ * či správce (R47, ASM-053, akce `result.read-correct-answers`); jinak pole chybí úplně. U otázky na texturu
+ * nese `correctAnswer` i název správné oblasti (`areaName`, ASM-071).
  * @summary Detail výsledku s rozpisem po otázkách
  */
 export const getQuizResult = async (
@@ -3171,7 +3198,8 @@ export type GetQuizResultQueryError = Problem;
  * audituje, R49); jinak `403 NOT_PERMITTED` (AUTH-014). Rozpis nese u každé otázky snímek otázky, odpověď
  * studenta a `outcome` (R45). `correctAnswer` (klíč ze snímku pokusu) je jen, když studentovi kvíz
  * správné odpovědi ukazuje (hodnota v okamžiku čtení, u smazaného kvízu snímek), nebo čte vlastník kvízu
- * či správce (R47, ASM-053, akce `result.read-correct-answers`); jinak pole chybí úplně.
+ * či správce (R47, ASM-053, akce `result.read-correct-answers`); jinak pole chybí úplně. U otázky na texturu
+ * nese `correctAnswer` i název správné oblasti (`areaName`, ASM-071).
  * @summary Detail výsledku s rozpisem po otázkách
  */
 export function useGetQuizResult<TData = Awaited<ReturnType<typeof getQuizResult>>, TError = Problem>(
@@ -3195,7 +3223,8 @@ export function useGetQuizResult<TData = Awaited<ReturnType<typeof getQuizResult
  * audituje, R49); jinak `403 NOT_PERMITTED` (AUTH-014). Rozpis nese u každé otázky snímek otázky, odpověď
  * studenta a `outcome` (R45). `correctAnswer` (klíč ze snímku pokusu) je jen, když studentovi kvíz
  * správné odpovědi ukazuje (hodnota v okamžiku čtení, u smazaného kvízu snímek), nebo čte vlastník kvízu
- * či správce (R47, ASM-053, akce `result.read-correct-answers`); jinak pole chybí úplně.
+ * či správce (R47, ASM-053, akce `result.read-correct-answers`); jinak pole chybí úplně. U otázky na texturu
+ * nese `correctAnswer` i název správné oblasti (`areaName`, ASM-071).
  * @summary Detail výsledku s rozpisem po otázkách
  */
 export function useGetQuizResult<TData = Awaited<ReturnType<typeof getQuizResult>>, TError = Problem>(
@@ -3219,7 +3248,8 @@ export function useGetQuizResult<TData = Awaited<ReturnType<typeof getQuizResult
  * audituje, R49); jinak `403 NOT_PERMITTED` (AUTH-014). Rozpis nese u každé otázky snímek otázky, odpověď
  * studenta a `outcome` (R45). `correctAnswer` (klíč ze snímku pokusu) je jen, když studentovi kvíz
  * správné odpovědi ukazuje (hodnota v okamžiku čtení, u smazaného kvízu snímek), nebo čte vlastník kvízu
- * či správce (R47, ASM-053, akce `result.read-correct-answers`); jinak pole chybí úplně.
+ * či správce (R47, ASM-053, akce `result.read-correct-answers`); jinak pole chybí úplně. U otázky na texturu
+ * nese `correctAnswer` i název správné oblasti (`areaName`, ASM-071).
  * @summary Detail výsledku s rozpisem po otázkách
  */
 export function useGetQuizResult<TData = Awaited<ReturnType<typeof getQuizResult>>, TError = Problem>(
@@ -3235,7 +3265,8 @@ export function useGetQuizResult<TData = Awaited<ReturnType<typeof getQuizResult
  * audituje, R49); jinak `403 NOT_PERMITTED` (AUTH-014). Rozpis nese u každé otázky snímek otázky, odpověď
  * studenta a `outcome` (R45). `correctAnswer` (klíč ze snímku pokusu) je jen, když studentovi kvíz
  * správné odpovědi ukazuje (hodnota v okamžiku čtení, u smazaného kvízu snímek), nebo čte vlastník kvízu
- * či správce (R47, ASM-053, akce `result.read-correct-answers`); jinak pole chybí úplně.
+ * či správce (R47, ASM-053, akce `result.read-correct-answers`); jinak pole chybí úplně. U otázky na texturu
+ * nese `correctAnswer` i název správné oblasti (`areaName`, ASM-071).
  * @summary Detail výsledku s rozpisem po otázkách
  */
 export function useGetQuizResult<TData = Awaited<ReturnType<typeof getQuizResult>>, TError = Problem>(

@@ -310,3 +310,87 @@ test(
     }
   },
 );
+
+/** The save of the chapter waits until `answer()`, then the server refuses it with a finding (422). Nothing is stored. */
+async function heldRefusal(page: Page, id: string) {
+  let answer!: () => void;
+  const gate = new Promise<void>((resolve) => (answer = resolve));
+  await page.route(`**/api/chapters/${id}`, async (route) => {
+    if (route.request().method() !== 'PUT') return route.fallback();
+    await gate;
+    await route.fulfill({
+      status: 422,
+      contentType: 'application/problem+json',
+      body: JSON.stringify({
+        type: 'about:blank',
+        title: 'Validation failed',
+        status: 422,
+        code: 'VALIDATION_FAILED',
+        errors: [{ field: 'content', code: 'CHAPTER_CONTENT_EMPTY' }],
+      }),
+    });
+  });
+  return answer;
+}
+
+// #815: WebKit ran the frame that asked for the focus before the notice was on the page.
+test(
+  'a refusal by the server after scrolling down is focused and in sight (#815)',
+  { tag: ['@chapters', '@stack', '@cross-browser'] },
+  async ({ page }) => {
+    await openEditor(page, `/chapters/${own.id}/edit`);
+    await page.getByRole('textbox', { name: new RegExp(`^${t.basics.name}`) }).fill(`${own.name} odmítnuto`);
+    const answer = await heldRefusal(page, own.id);
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await page.locator('[data-mish-save-bar] [data-opens="draft"]').click();
+    // The route answers it: the chapter is not written.
+    answer();
+    const notice = page.getByText(t.blocked.title);
+    await expect(notice).toBeInViewport();
+    await expect
+      .poll(() => notice.evaluate((node) => node.closest('[tabindex]') === document.activeElement))
+      .toBe(true);
+  },
+);
+
+// #815: the check of the editor refuses before anything is sent. WebKit focused the notice without scrolling to it.
+test(
+  'a refusal by the check after scrolling down is focused and in sight (#815)',
+  { tag: ['@chapters', '@stack', '@cross-browser'] },
+  async ({ page }) => {
+    await openEditor(page, `/chapters/${own.id}/edit`);
+    await page.getByRole('textbox', { name: new RegExp(`^${t.basics.name}`) }).clear();
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await page.locator('[data-mish-save-bar] [data-opens="draft"]').click();
+    const notice = page.getByText(t.blocked.title);
+    await expect(notice).toBeInViewport();
+    await expect
+      .poll(() => notice.evaluate((node) => node.closest('[tabindex]') === document.activeElement))
+      .toBe(true);
+  },
+);
+
+// #815: a phone on its side, where the bar stands in the page. The bar grew as the refusal came and scrolled back to the
+// pressed button, away from the notice that had just taken the focus.
+test(
+  'a refusal by the server on a phone on its side stays in sight (#815)',
+  { tag: ['@chapters', '@stack', '@cross-browser'] },
+  async ({ page }) => {
+    await page.setViewportSize({ width: 844, height: 390 });
+    await openEditor(page, `/chapters/${own.id}/edit`);
+    await page.getByRole('textbox', { name: new RegExp(`^${t.basics.name}`) }).fill(`${own.name} odmítnuto`);
+    const answer = await heldRefusal(page, own.id);
+    await page.locator('[data-mish-save-bar] [data-opens="draft"]').click();
+    // The route answers it: the chapter is not written.
+    answer();
+    const notice = page.getByText(t.blocked.title);
+    await expect
+      .poll(() => notice.evaluate((node) => node.closest('[tabindex]') === document.activeElement))
+      .toBe(true);
+    // The bar scrolls two frames after it has grown: the notice is looked at once that is over.
+    await page.evaluate(async () => {
+      for (let i = 0; i < 10; i += 1) await new Promise((resolve) => requestAnimationFrame(resolve));
+    });
+    await expect(notice).toBeInViewport();
+  },
+);

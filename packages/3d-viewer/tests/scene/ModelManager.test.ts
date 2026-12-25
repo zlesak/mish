@@ -327,3 +327,25 @@ describe('ModelManager', () => {
     expect(manager.getCurrentModel()).toBe(model);
   });
 });
+
+describe('ModelManager: cancelled while the OBJ reader downloads (#808)', () => {
+  it('ends at once, and says nothing', async () => {
+    vi.resetModules();
+    vi.doMock('../../src/onDemand', () => new Promise(() => undefined));
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const manager = new ModelManager(null);
+    const model = new Model('model-1', '/models/model.obj');
+    internals(manager).models.push(model);
+    internals(manager).modelSourceCache.set('model-1', source('/models/model.obj'));
+    const stop = new AbortController();
+    const progress = vi.fn();
+    const shown = manager.showModelById('model-1', () => undefined, {}, progress, stop.signal);
+    await vi.waitFor(() => expect(progress).toHaveBeenCalledWith(50, 'parsing-model'));
+
+    stop.abort();
+
+    await expect(shown).rejects.toMatchObject({ name: 'AbortError' });
+    expect(error).not.toHaveBeenCalled();
+    vi.doUnmock('../../src/onDemand');
+  });
+});

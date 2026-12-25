@@ -1,9 +1,9 @@
-// The reader's layout on the compose stack (#247, #249, #255): the model beside a long text from 75rem (no empty half
-// of the page), the progress bar switching subchapters without moving the page, "Předchozí / Další" floating at the
-// bottom once the bar is scrolled away and resting under the text (wide) or under the model (narrow), both links in
-// one row at 320 px, light and dark. bart reads a long published chapter of alice's made for this spec.
-// #392: in one column (200 % zoom) Tab follows the visual order (text, model, "Další podkapitola"), and a Tab that
-// jumps the page past the subchapter's end counts it as read; a chapter of the spec's own, so no other test sees its
+// The reader's layout on the compose stack (#247, #249, #255, #613): the model beside a long text from 64rem, narrower
+// on top of it and kept there, the progress bar switching subchapters without moving the page, "Předchozí / Další"
+// floating at the bottom once the bar is out of sight and resting under the text, both links in one row at 320 px, light
+// and dark. bart reads a long published chapter of alice's made for this spec.
+// #392: in one column (200 % zoom) Tab follows the visual order (model, text, "Další podkapitola"), and a jump of the
+// keyboard past the subchapter's end counts it as read; a chapter of the spec's own, so no other test sees its
 // progress.
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Locator, type Page } from '@playwright/test';
@@ -135,7 +135,8 @@ test.describe('wide (1280 px)', () => {
       const resting = await box(nav(page));
       expect(resting.y + resting.height).toBeLessThanOrEqual(800);
       expect(resting.y + resting.height).toBeGreaterThan(700);
-      // At the end it sits under the text, never over it, and never over the model column.
+      // At the end of the page it sits under the text, never over it, and never over the model column. (Only scrolled to
+      // the text's last line it still floats over it, as anywhere in the middle of the text.)
       await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
       const article = await box(text(page));
       const atEnd = await box(nav(page));
@@ -150,7 +151,7 @@ for (const scheme of ['light', 'dark'] as const)
     test.use({ viewport: { width: 320, height: 640 }, colorScheme: scheme });
 
     test(
-      `#249, #255: not over the model; at the end under it; both links in one row; no horizontal scroll (${scheme})`,
+      `#249, #255, #613: the model stays on top, the bar never over it; both links in one row; no horizontal scroll (${scheme})`,
       {
         tag: ['@chapters', '@stack'],
       },
@@ -166,15 +167,190 @@ for (const scheme of ['light', 'dark'] as const)
         const [prev, next] = [await box(links.nth(0)), await box(links.nth(1))];
         expect(Math.abs(prev.y - next.y)).toBeLessThan(1); // #255: same row, same height
         expect(Math.abs(prev.height - next.height)).toBeLessThan(1);
-        // The model on screen: the bar does not float over it.
-        await model(page).scrollIntoViewIfNeeded();
-        await expect(nav(page)).not.toHaveAttribute('data-floating', '');
-        await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+        // The model is kept on screen above the text, and the bar floats below it.
         const scene = await box(model(page));
+        expect(scene.y).toBeGreaterThanOrEqual(0);
+        // 40 % of the window, more where the rows of the viewer need it, never much more than half of it.
+        expect(scene.height).toBeLessThanOrEqual(640 * 0.55);
         expect((await box(nav(page))).y).toBeGreaterThanOrEqual(scene.y + scene.height);
       },
     );
   });
+
+// #613: the contents panel lies over the page, so it closes as soon as the keyboard is elsewhere.
+for (const width of [320, 390, 1280])
+  test.describe(`the contents panel and the keyboard (${width} px)`, () => {
+    test.use({ viewport: { width, height: 844 } });
+
+    test(
+      `Shift+Tab out of the panel closes it, Escape closes it too (${width} px)`,
+      { tag: ['@chapters', '@stack', '@cross-browser'] },
+      async ({ page }) => {
+        await open(page);
+        const toggle = page.getByRole('button', { name: catalogText('chapters:reader.toc.open') });
+        await toggle.click();
+        await page.keyboard.press('Shift+Tab');
+        await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+        await toggle.click();
+        await page.keyboard.press('Escape');
+        await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+        await expect(toggle).toBeFocused();
+      },
+    );
+  });
+
+// #613: no state of the scene's size stays where nothing offers the way out of it.
+test.describe('the size of the scene across widths', () => {
+  test.use({ viewport: { width: 768, height: 1024 } });
+  const button = (page: Page, key: string) => page.getByRole('button', { name: catalogText(`chapters:${key}`) });
+
+  test('collapsed, then wider: the model is shown', { tag: ['@chapters', '@stack'] }, async ({ page }) => {
+    await open(page);
+    await button(page, 'reader.model.collapse').click();
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await expect(button(page, 'reader.model.enlarge')).toBeVisible();
+    await expect(model(page).locator('canvas, [data-viewer-state]').first()).toBeVisible();
+  });
+
+  /** The top of the scene after the text was scrolled: at the top of the window while it sticks, far above it if not. */
+  const topWhenScrolled = async (page: Page) => {
+    await page.evaluate(() => window.scrollTo(0, 900));
+    return (await box(model(page))).y;
+  };
+
+  /** Only a scene sticks; without WebGL 2 (headless Firefox in CI) what stands for it lies on the page. */
+  const skipWithoutScene = async (page: Page) => {
+    const webgl2 = await page.evaluate(() => !!document.createElement('canvas').getContext('webgl2'));
+    test.skip(!webgl2, 'no WebGL 2 here: no scene to stick');
+  };
+
+  test(
+    'the height of a phone changing with its toolbar keeps the model stuck',
+    { tag: ['@chapters', '@stack', '@cross-browser'] },
+    async ({ page }) => {
+      await page.setViewportSize({ width: 390, height: 640 });
+      await open(page);
+      await skipWithoutScene(page);
+      await expect.poll(() => topWhenScrolled(page)).toBeGreaterThanOrEqual(0);
+      for (const height of [580, 520, 580, 640]) {
+        await page.setViewportSize({ width: 390, height });
+        await expect(model(page)).toHaveCSS('position', 'sticky');
+        expect(await topWhenScrolled(page)).toBeGreaterThanOrEqual(0);
+      }
+    },
+  );
+
+  test(
+    'a turned window decides again, also with a panel of the viewer opened',
+    { tag: ['@chapters', '@stack', '@cross-browser'] },
+    async ({ page }) => {
+      // Too low for a stuck model: it scrolls away with the page.
+      await page.setViewportSize({ width: 390, height: 560 });
+      await open(page);
+      await skipWithoutScene(page);
+      await expect(model(page)).toHaveCSS('position', 'relative');
+      await model(page).getByRole('button', { expanded: false }).last().click();
+      await expect(model(page).locator('button[aria-expanded="true"]')).not.toHaveCount(0);
+      for (const [width, height, position] of [
+        [768, 1024, 'sticky'],
+        [1024, 768, 'sticky'],
+        [768, 1024, 'sticky'],
+      ] as const) {
+        await page.setViewportSize({ width, height });
+        await expect(model(page)).toHaveCSS('position', position);
+        await expect.poll(() => topWhenScrolled(page)).toBeGreaterThanOrEqual(0);
+      }
+    },
+  );
+
+  test(
+    'without WebGL 2 nothing sticks: the notice of the model scrolls with the text',
+    { tag: ['@chapters', '@stack', '@cross-browser'] },
+    async ({ page }) => {
+      await page.addInitScript(() => {
+        const real = HTMLCanvasElement.prototype.getContext as (this: HTMLCanvasElement, ...args: unknown[]) => unknown;
+        HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, ...args: unknown[]) {
+          return args[0] === 'webgl2' ? null : real.apply(this, args);
+        } as typeof HTMLCanvasElement.prototype.getContext;
+      });
+      await page.setViewportSize({ width: 390, height: 844 });
+      await open(page);
+      await expect(model(page).locator('[data-viewer-state]')).toHaveAttribute('data-viewer-state', 'fallback', {
+        timeout: 30_000,
+      });
+      await expect(model(page)).toHaveCSS('position', 'static');
+      expect(await topWhenScrolled(page)).toBeLessThan(0);
+    },
+  );
+
+  test(
+    'on a phone the bar at the end of the text never lies on a button of the model',
+    { tag: ['@chapters', '@stack', '@cross-browser'] },
+    async ({ page }) => {
+      await page.setViewportSize({ width: 390, height: 844 });
+      await open(page, 2);
+      await skipWithoutScene(page);
+      await page.getByRole('button', { name: catalogText('shell:cookies.ok') }).click();
+      /** Buttons of the model that the bar takes the click of. */
+      const covered = () =>
+        model(page).evaluate((scene) =>
+          [...scene.querySelectorAll('button')]
+            .filter((button) => {
+              const at = button.getBoundingClientRect();
+              const y = at.top + at.height / 2;
+              if (!button.checkVisibility() || y < 0 || y > window.innerHeight) return false;
+              return !!document.elementFromPoint(at.left + at.width / 2, y)?.closest('nav:not(header nav)');
+            })
+            .map((button) => button.getAttribute('aria-label') ?? button.textContent),
+        );
+      const end = await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight);
+      for (let y = end; y > end - 1200; y -= 40) {
+        await page.evaluate((top) => window.scrollTo(0, top), y);
+        expect(await covered(), `scrolled to ${y}`).toEqual([]);
+      }
+    },
+  );
+
+  test(
+    'each hit of the search comes out from under the model and the bar',
+    { tag: ['@chapters', '@stack', '@cross-browser'] },
+    async ({ page }) => {
+      await page.setViewportSize({ width: 360, height: 640 });
+      await open(page);
+      const highlights = await page.evaluate(() => 'highlights' in CSS);
+      test.skip(!highlights, 'no CSS Custom Highlight API here: the current hit cannot be found');
+      await page.getByRole('button', { name: catalogText('shell:cookies.ok') }).click();
+      await page.getByRole('button', { name: catalogText('chapters:reader.toc.open') }).click();
+      await page.getByRole('searchbox', { name: catalogText('chapters:reader.search.label') }).fill('vláken');
+      /** Whether the middle of the current hit is what a click there would reach. */
+      const inSight = () =>
+        page.evaluate(() => {
+          const registry = (CSS as unknown as { highlights: Map<string, Set<Range>> }).highlights;
+          const [hit] = registry.get('mish-chapter-search-current') ?? [];
+          if (!hit) return false;
+          const at = hit.getBoundingClientRect();
+          const holder = hit.startContainer.parentElement!;
+          return holder.contains(document.elementFromPoint(at.left + 2, at.top + at.height / 2));
+        });
+      for (let i = 0; i < 8; i++) {
+        await page.getByRole('button', { name: catalogText('chapters:reader.search.next') }).click();
+        await expect.poll(inSight, `hit ${i + 1}`).toBe(true);
+      }
+    },
+  );
+
+  test(
+    'enlarged, then a phone: the text is back and the model sticks',
+    { tag: ['@chapters', '@stack'] },
+    async ({ page }) => {
+      await open(page);
+      await button(page, 'reader.model.enlarge').click();
+      await page.setViewportSize({ width: 390, height: 844 });
+      await expect(text(page)).toBeVisible();
+      await expect(model(page)).toHaveCSS('position', 'sticky');
+    },
+  );
+});
 
 // #288: "Nahoru" (the footer link on narrow screens, the gutter button on wide ones) never covers the "Další
 // podkapitola" card or the model.
@@ -192,7 +368,8 @@ for (const width of [320, 393, 1280])
     );
   });
 
-// #392: Chromium at 200 % zoom of a 1366 × 900 window (683 × 450 CSS px): one column, the model under a short text.
+// #392: Chromium at 200 % zoom of a 1366 × 900 window (683 × 450 CSS px): one column, the model above the text; the
+// window is low, so the model scrolls away with the page.
 test.describe('one column at 200 % zoom (683 × 450)', () => {
   test.use({ viewport: { width: 683, height: 450 } });
   const SHORT = { ids: ['k1', 'k2'], titles: ['Krátká s odkazem', 'Krátká druhá'], link: 'výpis kapitol' } as const;
@@ -256,18 +433,18 @@ test.describe('one column at 200 % zoom (683 × 450)', () => {
   const focusIn = (locator: Locator) => locator.evaluate((el) => el.contains(document.activeElement));
 
   test(
-    '#392: Tab from the last text link goes to the model, not to "Další podkapitola"; the subchapter counts as read',
+    '#392: the model, the text, then "Další podkapitola"; a jump past the end of the subchapter counts it as read',
     { tag: ['@chapters', '@stack'] },
     async ({ page }) => {
       await page.goto(`/chapters/${short.id}?subchapter=${SHORT.ids[0]}`);
       await settle(page);
       await expect(page.getByRole('heading', { level: 2, name: SHORT.titles[0] })).toBeVisible();
-      // The scene is there (its canvas is the model's first keyboard stop), one column: the model under the text.
+      // The scene is there, one column: the model above the text.
       const scene = model(page).getByRole('application', { name: new RegExp(`^${catalogText('viewer:scene.label')}`) });
       await expect(scene).toBeVisible();
-      expect((await box(model(page))).y).toBeGreaterThan((await box(text(page))).y);
+      expect((await box(model(page))).y).toBeLessThan((await box(text(page))).y);
       const next = nav(page).getByRole('link', { name: new RegExp(catalogText('chapters:reader.nav.next')) });
-      // The reading order is the visual one: text, model, bar.
+      // The reading order is the visual one: model, text, bar.
       expect(
         await page.evaluate(
           ([a, b, c]) =>
@@ -276,8 +453,8 @@ test.describe('one column at 200 % zoom (683 × 450)', () => {
               b!.compareDocumentPosition(c!) & Node.DOCUMENT_POSITION_FOLLOWING,
             ),
           [
-            await text(page).elementHandle(),
             await model(page).elementHandle(),
+            await text(page).elementHandle(),
             await nav(page).elementHandle(),
           ] as const,
         ),
@@ -292,13 +469,12 @@ test.describe('one column at 200 % zoom (683 × 450)', () => {
           .replace('{read, number}', String(read))
           .replace('{total, number}', '2');
       await expect(page.getByText(count(0))).toBeAttached();
-      await page.keyboard.press('Tab');
-      expect(await focusIn(model(page)), 'Tab after the text lands in the model').toBe(true);
-      expect(await focusIn(nav(page))).toBe(false);
-      // CH-030: the page jumped past the end (the tall model is centred), which counts as reaching it.
+      // CH-030: the page jumps past the end, which counts as reaching it.
+      await page.keyboard.press('End');
       await expect(page.getByText(count(1))).toBeAttached();
-      // On through the model to "Další podkapitola", and on to the next subchapter.
+      // On to "Další podkapitola", and on to the next subchapter.
       await tabTo(page, next);
+      expect(await focusIn(model(page))).toBe(false);
       await page.keyboard.press('Enter');
       await expect.poll(() => new URL(page.url()).searchParams.get('subchapter')).toBe(SHORT.ids[1]);
       await expect(page.getByRole('heading', { level: 2, name: SHORT.titles[1] })).toBeVisible();

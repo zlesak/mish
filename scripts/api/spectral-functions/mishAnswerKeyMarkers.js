@@ -2,8 +2,8 @@
 // rule mish-student-no-answer-key finds an answer key by its schema's `x-mish-answer-key: true` marker and lets a
 // property that only looks like a key through with `x-mish-answer-key: false`. Both markers are therefore part of the
 // guard and are checked here, on the unresolved components of each file:
-//  B. every schema named like an answer key (AnswerKey, each *AnswerKey, QuizWithAnswers, and the older names
-//     Answer, AnswerBase, *AnswerData) carries the marker `true`, and so does whatever a property named `key`
+//  B. every schema named like an answer key (AnswerKey, each *AnswerKey and *CorrectAnswer, QuizWithAnswers, and the
+//     older names Answer, AnswerBase, *AnswerData) carries the marker `true`, and so does whatever a property named `key`
 //     points at, so a new key schema cannot slip past the identity net unmarked (ADR 0006: the key is the `key`
 //     property of a question);
 //  A. the exemption `false` and the reveal marker `x-mish-answer-key-reveal` (R47) are allowed only where
@@ -12,7 +12,7 @@
 import { NOT_A_KEY, REVEALED_KEY } from './answerKeyAllowList.js';
 
 const KEY_SCHEMA =
-  /^(AnswerKey|[A-Za-z0-9]*AnswerKey|CorrectAnswer|Answer|AnswerBase|QuizWithAnswers|[A-Za-z0-9]*AnswerData)$/;
+  /^(AnswerKey|[A-Za-z0-9]*AnswerKey|[A-Za-z0-9]*CorrectAnswer|Answer|AnswerBase|QuizWithAnswers|[A-Za-z0-9]*AnswerData)$/;
 const LOCAL_REF = /^#\/components\/schemas\/([^/]+)$|^\.\/[a-z-]+\.yaml#\/components\/schemas\/([^/]+)$/;
 
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);

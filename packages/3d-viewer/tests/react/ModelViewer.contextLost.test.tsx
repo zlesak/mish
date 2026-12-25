@@ -7,7 +7,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { chosenOption } from '../areas';
 import { renderWithI18n } from '../i18n';
 import type { ViewerArea } from '../../src/react/areas';
-import { ModelViewer, type ModelViewerProps } from '../../src/react/ModelViewer';
+import { ModelViewer, type ExploreViewerProps } from '../../src/react/ModelViewer';
 import { ViewerController } from '../../src/scene/ViewerController';
 
 vi.mock('../../src/scene/SceneSetup', async (importOriginal) => {
@@ -45,7 +45,7 @@ beforeEach(() => {
   vi.spyOn(console, 'warn').mockImplementation(() => undefined);
 });
 
-const viewer = (props: Partial<ModelViewerProps> = {}) => (
+const viewer = (props: Partial<ExploreViewerProps> = {}) => (
   <ModelViewer
     models={[{ id: 'femur', url: '/api/models/femur/file' }]}
     activeModelId="femur"
@@ -61,7 +61,7 @@ const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
 const button = (name: string) => screen.getByRole<HTMLButtonElement>('button', { name });
 const inert = () => canvas().closest('[inert]') !== null;
 
-async function lose(props: Partial<ModelViewerProps> = {}) {
+async function lose(props: Partial<ExploreViewerProps> = {}) {
   const view = await renderWithI18n(viewer(props));
   await rendered();
   vi.useFakeTimers({ shouldAdvanceTime: true });

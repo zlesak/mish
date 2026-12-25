@@ -17,7 +17,7 @@ it('keeps the header and says so', async () => {
     'fetch',
     vi.fn(async () => Response.json({ elements: [], total: 0, page: 0 })),
   );
-  const i18n = await createI18n({ namespaces: ['shell'] });
+  const i18n = await createI18n({ namespaces: ['shell', 'landing', 'info', 'profile', 'study', 'tour'] });
   const setup = await freshAuth(tokensFor('bart-sub', ['student'], 'Bart'));
   const { App } = await import('../../src/App');
   render(

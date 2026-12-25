@@ -1,4 +1,4 @@
-import { useCallback, useId, useMemo, useRef, useState } from 'react';
+import { useCallback, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router';
 import type { Model } from '@mish/api-client/models';
 import type { ModelViewerHandle, ViewerArea } from '@mish/3d-viewer';
@@ -8,7 +8,9 @@ import { renderChapterImage } from '../common/ChapterImageById';
 import { useTranslation } from '@mish/i18n';
 import { Notification } from '@mish/ui/notification';
 import { areaColorOf, shownAreaColor } from '../reader/areaColor';
+import { ReaderColumns, useSceneSize } from '../reader/ReaderColumns';
 import { Scene } from '../reader/Scene';
+import { useAreaMarks } from '../reader/useAreaMarks';
 import { readingSteps } from '../reader/steps';
 import { useStepArea } from '../reader/useStepArea';
 import { STEP_CONTENT_ATTR } from '../reader/useChapterSearch';
@@ -76,20 +78,23 @@ export function StudentPreview({
     (area: AreaRef) => shownAreaColor(models, { modelId: step.modelId, areas }, area),
     [areas, models, step.modelId],
   );
+  const size = useSceneSize(step.id);
   const onAreaSelect = useCallback(
     (area: AreaRef) => {
       const color = areaColorOf(models, area);
-      if (color !== null) viewerRef.current?.highlightArea(area.modelId, area.textureId, color);
+      if (color === null) return;
+      size.setCollapsed(false);
+      viewerRef.current?.highlightArea(area.modelId, area.textureId, color);
     },
-    [models],
+    [models, size],
   );
   const onViewerSelect = useStepArea({ step, models, shown, viewerRef });
+  const marks = useAreaMarks(models, step.modelId, areas, onViewerSelect);
   const available = models.some((m) => m.id === step.modelId);
   const modelName = models.find((m) => m.id === step.modelId)?.name ?? undefined;
 
-  return (
-    <div className={styles.preview} data-preview="students">
-      <Notification tone="info" title={t('editor.preview.note')} />
+  const text = (inline: ReactNode) => (
+    <>
       {description.trim() ? <p className={readerStyles.description}>{description.trim()}</p> : null}
       {steps.length > 1 ? (
         <nav aria-label={t('editor.preview.steps')}>
@@ -113,6 +118,7 @@ export function StudentPreview({
         <span className={readerStyles.current}>{step.title}</span>
         <span>{t('reader.progress.position', { current: current + 1, total: steps.length })}</span>
       </p>
+      {inline}
       <div className={readerStyles.article} role="region" aria-label={t('reader.text', { title: step.title })}>
         {steps.map((s, i) => (
           <section key={s.id ?? 'intro'} hidden={i !== current} {...{ [STEP_CONTENT_ATTR]: i }}>
@@ -121,32 +127,40 @@ export function StudentPreview({
               renderImage={renderChapterImage}
               areaColor={areaColor}
               onAreaSelect={onAreaSelect}
+              areaSelected={marks.selected}
               onNavigate={openInternalLink}
             />
           </section>
         ))}
       </div>
-      {step.modelId ? (
-        <section className={readerStyles.model} aria-labelledby={modelHeadingId}>
-          <h2 id={modelHeadingId} className={readerStyles.modelTitle}>
-            {modelName ? t('reader.model.title', { name: modelName }) : t('reader.model.untitled')}
-          </h2>
-          {available ? (
-            <Scene
-              models={models}
-              activeModelId={step.modelId}
-              viewerRef={viewerRef}
-              onAreas={onAreas}
-              onAreaSelect={onViewerSelect}
-              areaCallouts
-            />
-          ) : (
-            <Notification tone="info" title={t('reader.model.unavailable.title')}>
-              {t('reader.model.unavailable.text')}
-            </Notification>
-          )}
-        </section>
-      ) : null}
+    </>
+  );
+  const scene = !step.modelId ? null : available ? (
+    <Scene
+      models={models}
+      activeModelId={step.modelId}
+      viewerRef={viewerRef}
+      onAreas={onAreas}
+      onAreaSelect={marks.onViewerSelect}
+      areaCallouts
+    />
+  ) : (
+    <Notification tone="info" title={t('reader.model.unavailable.title')}>
+      {t('reader.model.unavailable.text')}
+    </Notification>
+  );
+
+  return (
+    <div className={styles.preview} data-preview="students">
+      <Notification tone="info" title={t('editor.preview.note')} />
+      <ReaderColumns
+        text={text}
+        scene={scene}
+        notice={!available}
+        title={modelName ? t('reader.model.title', { name: modelName }) : t('reader.model.untitled')}
+        titleId={modelHeadingId}
+        size={size}
+      />
     </div>
   );
 }

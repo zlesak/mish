@@ -4,7 +4,7 @@ import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderWithI18n } from '../i18n';
-import { ModelViewer } from '../../src/react/ModelViewer';
+import { ModelViewer, type ExploreViewerProps } from '../../src/react/ModelViewer';
 import { StageViewer } from '../../src/react/StageViewer';
 import { ThreeJSScene } from '../../src/scene/ThreeJSScene';
 import { ViewerController } from '../../src/scene/ViewerController';
@@ -124,7 +124,7 @@ function lateNetwork() {
 /** StrictMode at the root, so effects really run twice. */
 const strict = { reactStrictMode: true };
 
-function viewer(extra: Partial<Parameters<typeof ModelViewer>[0]> = {}) {
+function viewer(extra: Partial<ExploreViewerProps> = {}) {
   return (
     <ModelViewer
       models={models}
@@ -137,7 +137,7 @@ function viewer(extra: Partial<Parameters<typeof ModelViewer>[0]> = {}) {
   );
 }
 
-const show = (extra: Partial<Parameters<typeof ModelViewer>[0]> = {}) => renderWithI18n(viewer(extra), strict);
+const show = (extra: Partial<ExploreViewerProps> = {}) => renderWithI18n(viewer(extra), strict);
 
 describe('ModelViewer reports its failures', () => {
   it('a refused download once, however many files failed, and again after a retry that fails', async () => {
@@ -322,7 +322,7 @@ describe('leaving the page while a model downloads', () => {
   const lost = { kind: 'download', errorName: 'TypeError', status: undefined };
 
   /** A model that is downloading; `fail()` cuts the connection. */
-  async function downloading(extra: Partial<Parameters<typeof ModelViewer>[0]> = {}) {
+  async function downloading(extra: Partial<ExploreViewerProps> = {}) {
     const fails: Array<() => void> = [];
     vi.stubGlobal(
       'fetch',

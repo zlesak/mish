@@ -2,6 +2,7 @@
 // The start-up wiring that nothing else runs: what bootstrap hands to @mish/auth.
 import { expect, it, vi } from 'vitest';
 import type { AuthSettings } from '@mish/auth';
+import type { I18n } from '@mish/i18n';
 
 const configureAuth = vi.fn<(settings: AuthSettings) => void>();
 const render = vi.fn();
@@ -23,4 +24,56 @@ it('the button of a page another person took over says it in the language of the
   await vi.waitFor(() => expect(render).toHaveBeenCalled(), { timeout: 20_000 });
   expect(configureAuth.mock.calls[0]![0].reloadText?.(false)).toBe('Přihlásil se někdo jiný. Načíst stránku znovu');
   expect(configureAuth.mock.calls[0]![0].reloadText?.(true)).toBe('Odhlásili jste se. Načíst stránku znovu');
+}, 30_000);
+
+// #818: the texts of the page opened are there before the first render, so the pre-rendered page is not replaced by
+// an empty one, and the page does not wait for them.
+it.each([
+  ['/', ['landing']],
+  ['/info', ['info']],
+  ['/profile', ['profile', 'study']],
+])(
+  'asks for the texts of %s beside those of the shell',
+  async (path, namespaces) => {
+    vi.resetModules();
+    render.mockClear();
+    window.history.replaceState(null, '', path);
+    document.body.innerHTML = '<div id="root"></div>';
+    await import('../src/bootstrap');
+    await vi.waitFor(() => expect(render).toHaveBeenCalled(), { timeout: 20_000 });
+    const { i18n } = (render.mock.calls[0]![0] as { props: { i18n: I18n } }).props;
+    for (const namespace of namespaces) expect(i18n.hasResourceBundle('cs', namespace), namespace).toBe(true);
+  },
+  30_000,
+);
+
+// The landing page's file is asked for before the first render: its pre-rendered markup gives way to the page itself.
+it('renders only once the landing page is here', async () => {
+  vi.resetModules();
+  render.mockClear();
+  window.history.replaceState(null, '', '/');
+  document.body.innerHTML = '<div id="root"></div>';
+  let here = false;
+  vi.doMock('../src/landing/LandingPage', async () => {
+    await new Promise((done) => setTimeout(done, 100));
+    here = true;
+    return { LandingPage: () => null };
+  });
+  await import('../src/bootstrap');
+  await vi.waitFor(() => expect(render).toHaveBeenCalled(), { timeout: 20_000 });
+  expect(here).toBe(true);
+}, 30_000);
+
+// A landing page whose file does not come is the page's to say: the application starts all the same.
+it('renders also when the landing page does not come', async () => {
+  vi.resetModules();
+  render.mockClear();
+  vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+  window.history.replaceState(null, '', '/');
+  document.body.innerHTML = '<div id="root"></div>';
+  vi.doMock('../src/landing/LandingPage', () => {
+    throw new Error('Loading chunk failed.');
+  });
+  await import('../src/bootstrap');
+  await vi.waitFor(() => expect(render).toHaveBeenCalled(), { timeout: 20_000 });
 }, 30_000);

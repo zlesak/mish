@@ -221,6 +221,8 @@
     "acceptable": "Uznávané odpovědi: {answers}",
     "exactMatch": "Musí sedět i velikost písmen.",
     "area": "Oblast {letter}",
+    "areaBeforeName": "Oblast {letter}:",
+    "areaUnnamed": "Oblast {letter}: název není k dispozici",
     "scene": "3D model s odpovědí",
     "sceneHint": "Označení v modelu ukazuje odpověď. Správnou oblast model obtáhne, jen když vyučující zobrazení správných odpovědí povolil.",
     "sceneUnanswered": "3D model k otázce",
