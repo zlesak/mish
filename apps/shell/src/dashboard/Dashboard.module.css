@@ -281,3 +281,46 @@
   max-inline-size: 100%;
   overflow-wrap: anywhere;
 }
+
+/*
+ * The picture of the model of the chapter to go on with: a column down the whole block, the others' rows beside it too;
+ * on a phone a strip on top. The room is the block's, so the picture arrives without moving anything.
+ */
+.panel:has(.specimen) {
+  position: relative;
+  padding-inline-start: calc(36% + var(--mish-space-6));
+}
+
+.specimen {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  inline-size: 36%;
+  block-size: 100%;
+  border-start-start-radius: calc(var(--mish-radius-lg) - var(--mish-border-width-strong));
+  border-end-start-radius: calc(var(--mish-radius-lg) - var(--mish-border-width-strong));
+  background: var(--mish-color-model-image-bg);
+  overflow: hidden;
+}
+
+.specimen img {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: contain;
+}
+
+@media (width <= 37.5rem) {
+  .panel:has(.specimen) {
+    padding-inline-start: var(--mish-space-6);
+    padding-block-start: calc(9rem + var(--mish-space-4));
+  }
+
+  .specimen {
+    inset-block: 0 auto;
+    inline-size: 100%;
+    block-size: 9rem;
+    border-start-end-radius: calc(var(--mish-radius-lg) - var(--mish-border-width-strong));
+    border-end-start-radius: 0;
+  }
+}

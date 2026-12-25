@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // One persona per file: @mish/auth is configured once per page (module), like in the shell.
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { I18n } from '@mish/i18n';
 import { fakeAuth, tokensFor } from '../auth';
@@ -36,11 +36,11 @@ const page = {
 };
 const json = (body: unknown) =>
   new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
-const fetchSpy = vi.fn(async (input: RequestInfo | URL) =>
+const answer = async (input: RequestInfo | URL) =>
   new URL(String(input), 'https://app').pathname === '/api/models/batch'
     ? json([{ id: 'm1', name: 'Femur' }])
-    : json(page),
-);
+    : json(page);
+const fetchSpy = vi.fn(answer);
 
 const requested = () =>
   fetchSpy.mock.calls
@@ -74,6 +74,28 @@ describe('chapters listing for a student', () => {
     expect(screen.queryByRole('link', { name: i18n.t('chapters:list.create') })).toBeNull();
     // Nor Importovat z Moodle (M2-11; the flag is on by default).
     expect(screen.queryByRole('button', { name: i18n.t('chapters:import.open') })).toBeNull();
+  });
+
+  it('#674: a row with a picture of its model shows it beside the name; a row without one has no place for it', async () => {
+    URL.createObjectURL = () => 'blob:picture';
+    URL.revokeObjectURL = () => undefined;
+    const [first, second] = page.elements;
+    fetchSpy.mockImplementation(async (input) => {
+      const { pathname } = new URL(String(input), 'https://app');
+      if (pathname === '/api/models/m1/pictures/p1')
+        return new Response('png', { headers: { 'Content-Type': 'image/png' } });
+      if (pathname === '/api/models/batch') return json([{ id: 'm1', name: 'Femur' }]);
+      if (pathname === '/api/chapters/reading-progress') return json({ total: 0, page: 0, elements: [] });
+      const pictured = { ...first, mainModelId: 'm1', mainModelPictureId: 'p1' };
+      return json({ ...page, elements: [pictured, { ...second, mainModelId: 'm1', mainModelPictureId: null }] });
+    });
+    render(remote(i18n, '/chapters'));
+    const row = async (name: string) => (await screen.findByRole('link', { name })).closest('li')!;
+    const images = (await row('Stehenní kost')).querySelectorAll('img');
+    expect([...images].map((image) => image.getAttribute('alt'))).toEqual(['']);
+    await waitFor(() => expect(images[0]!.getAttribute('src')).toBe('blob:picture'));
+    expect((await row('Kyčelní kloub')).querySelectorAll('img')).toHaveLength(0);
+    fetchSpy.mockImplementation(answer);
   });
 
   // #457: a student finds "Zapsat se kódem" in the remote courses now; the chapters listing has no group links.

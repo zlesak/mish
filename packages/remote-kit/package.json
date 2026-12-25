@@ -2,7 +2,7 @@
   "name": "@mish/remote-kit",
   "version": "0.0.0",
   "private": true,
-  "description": "What the remotes do alike around their data (#551): who is looking at the page, the sign-in notice of a page for signed-in users, what the listings read from their URL and remember, and the workflow of the change of an owner. Texts, API calls and dialogs stay in the remotes. Bundled into each remote (never an MF shared module).",
+  "description": "What the remotes, and for the model picture the shell too, do alike around their data (#551): who is looking at the page, the sign-in notice of a page for signed-in users, what the listings read from their URL and remember, and the workflow of the change of an owner. Texts, API calls and dialogs stay in the remotes. Bundled into each remote (never an MF shared module).",
   "type": "module",
   "sideEffects": false,
   "exports": {
@@ -10,7 +10,8 @@
     "./sign-in-gate": "./src/SignInGate.tsx",
     "./owner-change": "./src/useOwnerChange.ts",
     "./listing": "./src/listing.ts",
-    "./scene-layout": "./src/sceneLayout.ts"
+    "./scene-layout": "./src/sceneLayout.ts",
+    "./model-picture": "./src/ModelPicture.tsx"
   },
   "scripts": {
     "lint": "eslint .",

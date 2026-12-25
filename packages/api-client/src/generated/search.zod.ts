@@ -498,6 +498,12 @@ export const SearchChaptersResponseItem = zod
         .describe(
           '**[ADR 0010](../adr/0010-spoluprace-na-kapitolach.md) R99, SRC-026 (#393).** Právo volajícího ke\nkapitole: `owner` (vlastník), `share` (smí ji použít ve svých kurzech), `edit` (spoluautor, krok 2,\n#394), `null` (žádné). Jen pro učitele a správce; studentovi chybí. Seznam ostatních spolupracovníků\nkapitola nenese (`listChapterCollaborators`).\n',
         ),
+      mainModelPictureId: zod
+        .string()
+        .nullish()
+        .describe(
+          '**#674 (MOD-041, CH-055).** Id obrázku hlavního modelu kapitoly; soubor dá `downloadModelPicture`\ns `mainModelId`. Jen ve výpisech `listChapters` a `listChapterReadingProgress`; jinde chybí.\n`null` = model obrázek nemá, nebo ho volající nesmí číst (student: model není publikovaný).\n',
+        ),
       issueCount: zod
         .int()
         .min(1)

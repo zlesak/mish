@@ -8,6 +8,7 @@ import path from 'node:path';
 import { request as playwrightRequest, type APIRequestContext } from '@playwright/test';
 import { passwordOf, type TestUser } from './keycloak';
 import { allModelFiles, type UploadFile } from './models';
+import { makePng } from './png';
 import { grantWithRetry } from './token-retry';
 
 const TERMINAL = new Set(['succeeded', 'failed', 'cancelled']);
@@ -174,9 +175,11 @@ export async function uploadFileViaApi(api: APIRequestContext, file: UploadFile)
  */
 export async function createModelViaApi(
   api: APIRequestContext,
-  { name, publish }: { name: string; publish: boolean },
+  { name, publish, pictured = false }: { name: string; publish: boolean; pictured?: boolean },
 ): Promise<string> {
   const [obj, main, areas, csv] = allModelFiles();
+  // A picture for the lists (MOD-041), as the form of a browser with WebGL would draw one.
+  const picture = pictured ? { pictureId: await uploadPictureViaApi(api), view: null } : undefined;
   const id = async (file: UploadFile | undefined) => uploadFileViaApi(api, file!);
   const files = {
     uploadId: await id(obj),
@@ -193,7 +196,7 @@ export async function createModelViaApi(
   };
   const created = await api.post('/api/models', {
     headers: { 'Idempotency-Key': randomUUID() },
-    data: { name, files },
+    data: { name, files, ...(picture && { picture }) },
   });
   const processed = await settle(api, (await expectOk(created, `create model ${name}`)) as Operation);
   const modelId = processed.resource?.id;
@@ -203,6 +206,13 @@ export async function createModelViaApi(
     await expectOk(await api.post(`/api/models/${modelId}/publish`, { data: { version } }), `publish ${modelId}`);
   }
   return modelId;
+}
+
+async function uploadPictureViaApi(api: APIRequestContext): Promise<string> {
+  const response = await api.post('/api/models/pictures', {
+    multipart: { file: { name: 'picture.png', mimeType: 'image/png', buffer: makePng(780, 540) } },
+  });
+  return ((await expectOk(response, 'upload model picture')) as { pictureId: string }).pictureId;
 }
 
 /** A draft chapter whose main model is `modelId` (the usage projection then lists it, R27). */

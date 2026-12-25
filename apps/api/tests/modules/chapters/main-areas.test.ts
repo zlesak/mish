@@ -32,6 +32,7 @@ const fakeModels: ModelsPublicApi = {
   },
   getAreas: async (id) => models.get(id)?.areas ?? null,
   findModelIdsByName: async () => [],
+  getPictureIds: async () => new Map(),
   getModelNames: async (ids) => new Map(ids.flatMap((id) => (models.has(id) ? [[id, id] as const] : []))),
 };
 

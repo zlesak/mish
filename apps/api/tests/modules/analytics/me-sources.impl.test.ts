@@ -51,6 +51,7 @@ describe('StudentAnalyticsSourcesImpl', () => {
     } as unknown as AssessmentPublicApi,
     { getAreaNames: async () => new Map([['area-lalok', 'Lalok']]) } as unknown as ModelAreaNames,
     {
+      getPictureIds: async () => new Map(),
       getModelNames: async (ids: readonly string[]) => new Map(ids.map((id) => [id, `Model ${id}`])),
     } as unknown as ModelsPublicApi,
   );

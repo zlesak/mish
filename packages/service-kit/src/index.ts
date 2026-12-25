@@ -53,6 +53,7 @@ export {
   requiredRoles,
   type Decision,
   type Denial,
+  pendingFilterFor,
   type PendingFilter,
   type ResourceFacts,
 } from './authz/engine';

@@ -1175,6 +1175,13 @@ components:
                 kapitole: `owner` (vlastník), `share` (smí ji použít ve svých kurzech), `edit` (spoluautor, krok 2,
                 #394), `null` (žádné). Jen pro učitele a správce; studentovi chybí. Seznam ostatních spolupracovníků
                 kapitola nenese (`listChapterCollaborators`).
+            mainModelPictureId:
+              type: [string, 'null']
+              readOnly: true
+              description: |
+                **#674 (MOD-041, CH-055).** Id obrázku hlavního modelu kapitoly; soubor dá `downloadModelPicture`
+                s `mainModelId`. Jen ve výpisech `listChapters` a `listChapterReadingProgress`; jinde chybí.
+                `null` = model obrázek nemá, nebo ho volající nesmí číst (student: model není publikovaný).
             issueCount:
               type: integer
               minimum: 1

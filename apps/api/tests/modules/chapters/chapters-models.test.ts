@@ -208,6 +208,96 @@ describe('chapters with the real models module (R25, #47, R27, MOD-010)', () => 
   });
 });
 
+// MOD-041: the picture in the lists is the main model's, for who may read that model; `models` decides.
+describe('the picture of a chapter in the lists (#674)', () => {
+  const carla = () => auth('carla', ['teacher']);
+  const root = () => auth('root', ['admin']);
+
+  /** A published model with a picture; `state` and the owner as asked. */
+  async function pictured(name: string, state: 'draft' | 'published' = 'published', ownerId = 'alice') {
+    const id = await seedModel(name, state);
+    await t.db
+      .collection(MODELS)
+      .updateOne({ _id: new ObjectId(id) }, { $set: { ownerId, picture: { id: `pic-${name}`, sha256: 'x' } } });
+    return id;
+  }
+
+  /** A published chapter over `modelId` that bart reads as the student of a course. */
+  async function chapterOver(modelId: string, owner = 'alice'): Promise<string> {
+    const created = await http()
+      .post('/api/chapters')
+      .set(await auth(owner, ['teacher']))
+      .send(chapterInput(modelId));
+    expect(created.status, JSON.stringify(created.body)).toBe(201);
+    const id = created.body.id as string;
+    await t.db.collection<{ _id: string }>(CHAPTERS_COLLECTION).updateOne(
+      { _id: id },
+      {
+        $set: {
+          state: 'published',
+          accessGrants: ['bart', 'root'].map((userId) => ({
+            id: `g-${userId}`,
+            target: { type: 'user', userId },
+            validFrom: null,
+            validTo: null,
+            origin: { type: 'course', courseId: 'c1', courseGrantId: 'cg1' },
+            creatorId: owner,
+            created: new Date(),
+          })),
+        },
+      },
+    );
+    return id;
+  }
+
+  /** chapter id → picture id, as `listChapters` and the reading overview give them to `who`. */
+  async function pictures(who: { Authorization: string }, chapterId: string) {
+    const list = await http().get('/api/chapters').set(who);
+    expect(list.status, JSON.stringify(list.body)).toBe(200);
+    await http().put(`/api/chapters/${chapterId}/reading-progress`).set(who).send({ subchapterId: 'h1', read: true });
+    const reading = await http().get('/api/chapters/reading-progress').set(who);
+    expect(reading.status, JSON.stringify(reading.body)).toBe(200);
+    const of = (chapter: { id: string; mainModelPictureId?: string | null }) =>
+      [chapter.id, chapter.mainModelPictureId] as const;
+    return {
+      list: Object.fromEntries((list.body.elements as { id: string }[]).map(of)),
+      reading: Object.fromEntries((reading.body.elements as { chapter: { id: string } }[]).map((e) => of(e.chapter))),
+    };
+  }
+
+  it('a student of a course gets it for a published model, and loses it when the model is taken back', async () => {
+    const lebka = await pictured('Lebka');
+    const id = await chapterOver(lebka);
+    expect(await pictures(await bart(), id)).toEqual({ list: { [id]: 'pic-Lebka' }, reading: { [id]: 'pic-Lebka' } });
+
+    await t.db.collection(MODELS).updateOne({ _id: new ObjectId(lebka) }, { $set: { state: 'draft' } });
+    expect(await pictures(await bart(), id)).toEqual({ list: { [id]: null }, reading: { [id]: null } });
+  });
+
+  it('a draft model is nothing to a student: the same null as no picture, and no error', async () => {
+    const id = await chapterOver(await pictured('Koncept', 'draft'));
+    expect((await pictures(await bart(), id)).list).toEqual({ [id]: null });
+  });
+
+  it("the owner of the chapter and an admin with the teacher role get what they may read of another's draft", async () => {
+    const theirs = await pictured('Cizi', 'draft', 'carla');
+    const id = await chapterOver(theirs);
+    for (const who of [await alice(), await auth('root', ['teacher', 'admin']), await carla()]) {
+      expect((await pictures(who, id)).list).toEqual({ [id]: 'pic-Cizi' });
+    }
+    // An admin without the teacher role reads it by a grant, and may read any draft model.
+    expect((await pictures(await root(), id)).list[id]).toBe('pic-Cizi');
+  });
+
+  it('a model without a picture and a model that is gone give null', async () => {
+    const bare = await chapterOver(await seedModel('Holy', 'published'));
+    const gone = await pictured('Pryc');
+    const orphan = await chapterOver(gone);
+    await t.db.collection(MODELS).deleteOne({ _id: new ObjectId(gone) });
+    expect((await pictures(await alice(), bare)).list).toEqual({ [bare]: null, [orphan]: null });
+  });
+});
+
 describe('gated JSON body limit of /api/models (DEVCR-M2-4 MINOR-1, T-B4)', () => {
   /** A createModel-shaped body over the default 100 kB (a long description, MOD-017). */
   const body = JSON.stringify({ name: 'Lebka', description: 'x'.repeat(300_000), files: [] });

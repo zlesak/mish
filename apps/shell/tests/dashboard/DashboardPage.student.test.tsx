@@ -50,6 +50,7 @@ const api = fakeApi({
   '/api/analytics/me/summary': (u) => (answers.study ?? (() => json(studySummary())))(u),
   '/api/results/overview': (u) => (answers.other ?? empty)(u),
   '/api/courses': (u) => (answers.courses ?? empty)(u),
+  '/api/models/m-c1/pictures/p-c1': () => new Response('png', { headers: { 'Content-Type': 'image/png' } }),
 });
 
 beforeAll(async () => {
@@ -122,6 +123,23 @@ describe('student overview: blocks (NAV-005)', () => {
     expect(bar.getAttribute('aria-label')).toBe(t('reading.barLabel', { name: 'Kosti dolní končetiny' }));
     expect(within(reading1).getAllByRole('listitem')).toHaveLength(2);
     expect(api.requests('/api/chapters/reading-progress')[0]!.searchParams.get('size')).toBe('20');
+  });
+
+  it('#674: the picture of the model for the first chapter only, asked for once and said to nobody', async () => {
+    URL.createObjectURL = () => 'blob:picture';
+    URL.revokeObjectURL = () => undefined;
+    const pictured = (id: string, name: string) => {
+      const entry = reading(id, name);
+      return { ...entry, chapter: { ...entry.chapter, mainModelId: `m-${id}`, mainModelPictureId: `p-${id}` } };
+    };
+    answers.progress = () => json(page([pictured('c1', 'Kosti'), pictured('c2', 'Svaly')]));
+    renderDashboard();
+    await within(block('reading.title')).findByRole('link', { name: /Kosti/ });
+    const images = block('reading.title').querySelectorAll('img');
+    expect([...images].map((image) => image.getAttribute('alt'))).toEqual(['']);
+    await waitFor(() => expect(images[0]!.getAttribute('src')).toBe('blob:picture'));
+    const asked = api.all().filter((url) => url.pathname.includes('/pictures/'));
+    expect(asked.map((url) => url.pathname)).toEqual(['/api/models/m-c1/pictures/p-c1']);
   });
 
   it('#252: fully read chapters are not offered; at most three in progress; empty state when none is', async () => {

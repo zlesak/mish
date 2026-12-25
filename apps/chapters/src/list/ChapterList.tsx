@@ -13,6 +13,7 @@ import {
 } from '@mish/course-context/reading';
 import { useFormat, useTranslation } from '@mish/i18n';
 import type { RemoteAppProps } from '@mish/mf-config/contract';
+import { ModelPicture } from '@mish/remote-kit/model-picture';
 import { Button } from '@mish/ui/button';
 import { EmptyState } from '@mish/ui/empty-state';
 import { EntityList, EntityRow } from '@mish/ui/entity-row';
@@ -405,6 +406,11 @@ function ChapterRow({
   const name = chapter.name ?? t('common.unnamed');
   return (
     <EntityRow
+      picture={
+        chapter.mainModelPictureId && chapter.mainModelId ? (
+          <ModelPicture modelId={chapter.mainModelId} pictureId={chapter.mainModelPictureId} />
+        ) : undefined
+      }
       title={<Link to={hrefs.detail(basePath, chapter.id ?? '')}>{name}</Link>}
       badges={[
         teacher ? (

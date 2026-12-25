@@ -21,7 +21,7 @@
         },
         "items": [
           {
-            "content": "V hlavní navigační liště vyberte <b>Kapitoly</b>. Uvidíte seznam kapitol, které můžete číst, s popisem, počtem modelů, autorem a datem poslední úpravy. Student u každé kapitoly vidí i svůj postup čtení: <b>Nezačato</b>, <b>Rozečteno 3 z 8</b> (kolik podkapitol z kolika jste dočetli), nebo <b>Přečteno</b>. Postup vidíte jen vy.",
+            "content": "V hlavní navigační liště vyberte <b>Kapitoly</b>. Uvidíte seznam kapitol, které můžete číst, s popisem, počtem modelů, autorem a datem poslední úpravy, a s obrázkem jejího hlavního 3D modelu, pokud ho model má. Student u každé kapitoly vidí i svůj postup čtení: <b>Nezačato</b>, <b>Rozečteno 3 z 8</b> (kolik podkapitol z kolika jste dočetli), nebo <b>Přečteno</b>. Postup vidíte jen vy.",
             "meta": {},
             "items": []
           }

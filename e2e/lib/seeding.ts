@@ -44,7 +44,7 @@ export const seeders: Record<WarmUpSeedKind, Seeder> = {
       // Still published: an unpublished seed would be a 404 for bart's sweep.
       return model.name === SEED_MODEL_NAME && model.state === 'published';
     },
-    create: (api) => createModelViaApi(api, { name: SEED_MODEL_NAME, publish: true }),
+    create: (api) => createModelViaApi(api, { name: SEED_MODEL_NAME, publish: true, pictured: true }),
   },
   chapter: {
     user: 'alice',

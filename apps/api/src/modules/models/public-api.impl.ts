@@ -1,4 +1,5 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
+import { KIT_MATRIX, pendingFilterFor, type PermissionMatrix, type Principal } from '@mish/service-kit';
 import { areasOf } from '@mish/model-files';
 import { ModelsService } from './models.service';
 import {
@@ -12,8 +13,15 @@ import {
 /** The module's public API for `chapters` (index.ts, AR-03). Reads primary data, no authorization (the caller's job). */
 @Injectable()
 export class ModelsPublicApiImpl extends ModelsPublicApi {
-  constructor(private readonly models: ModelsService) {
+  constructor(
+    private readonly models: ModelsService,
+    @Inject(KIT_MATRIX) private readonly matrix: PermissionMatrix,
+  ) {
     super();
+  }
+
+  override getPictureIds(principal: Principal, ids: readonly string[]): Promise<ReadonlyMap<string, string>> {
+    return this.models.pictureIds(ids, pendingFilterFor(this.matrix, 'downloadModelPicture', principal));
   }
 
   override getPublishedModels(ids: readonly string[]): Promise<readonly PublishedModelRef[]> {

@@ -73,6 +73,7 @@ beforeAll(async () => {
       getPublishedModels: async () => [],
       getAreas: async () => ({}),
       findModelIdsByName: async () => [],
+      getPictureIds: async () => new Map(),
       getModelNames: async () => new Map(),
       getModelForQuiz: async () => null,
     } satisfies ModelsPublicApi)

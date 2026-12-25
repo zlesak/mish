@@ -1,7 +1,7 @@
 import type { Filter } from 'mongodb';
 import {
   decide,
-  ROLES,
+  pendingFilterFor,
   type AppError,
   type PendingFilter,
   type PermissionMatrix,
@@ -175,26 +175,6 @@ export function readFilter(
   });
   if (alternatives.length === 0) return null;
   return alternatives.length === 1 ? alternatives[0]! : { $or: alternatives };
-}
-
-/**
- * The pending filter of an operation for a caller computed from the matrix, as the guard does for a list route; for
- * reads without a route of their own (`readableChapterFilter`, the history of `getChapterVersion`).
- */
-export function pendingFilterFor(matrix: PermissionMatrix, operationId: string, principal: Principal): PendingFilter {
-  const actions = matrix.operations.get(operationId);
-  if (actions === undefined) throw new Error(`operation ${operationId} is not in the permission matrix`);
-  const anyOf: { action: string; role: (typeof ROLES)[number]; when: readonly string[] }[] = [];
-  for (const id of actions) {
-    const action = matrix.actions.get(id);
-    for (const role of ROLES) {
-      const cell = action?.cells[role];
-      if (!principal.roles.has(role) || cell?.effect !== 'allow') continue;
-      if (cell.when.length === 0) return { unrestricted: true, anyOf: [] };
-      anyOf.push({ action: id, role, when: cell.when });
-    }
-  }
-  return { unrestricted: false, anyOf };
 }
 
 /**

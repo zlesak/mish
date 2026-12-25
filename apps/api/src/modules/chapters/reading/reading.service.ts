@@ -16,6 +16,8 @@ import {
 import { filterNeedsGroups, readableChapterFilter, readFilter } from '../access';
 import { toQuickView, type ChapterDocument, type QuickChapterView } from '../chapter';
 import { ChaptersService } from '../chapters.service';
+import { withModelPictures } from '../model-pictures';
+import { ModelsPublicApi } from '../../models';
 import { GroupDirectory } from '../ports';
 import { isLearner, readingRecords } from './learning';
 import {
@@ -45,6 +47,7 @@ export class ReadingService {
     @Inject(KIT_MATRIX) private readonly matrix: PermissionMatrix,
     private readonly chapters: ChaptersService,
     private readonly groups: GroupDirectory,
+    private readonly models: ModelsPublicApi,
     // ADR 0008 R72: learning events go through the kit's publisher, which the global `analytics` module provides in
     // the app. Optional only so module tests that never look at analytics need not provide it; absent = no records.
     @Optional() private readonly learning?: LearningEventPublisher,
@@ -234,7 +237,12 @@ export class ReadingService {
       const quick: QuickChapterView = toQuickView(chapter);
       return [{ chapter: quick, progress: toProgressView(id, row, existing), subchapterCount: existing.length }];
     });
-    return { total, page: query.page, elements };
+    const pictured = await withModelPictures(
+      this.models,
+      principal,
+      elements.map((element) => element.chapter),
+    );
+    return { total, page: query.page, elements: elements.map((e, i) => ({ ...e, chapter: pictured[i]! })) };
   }
 
   /**

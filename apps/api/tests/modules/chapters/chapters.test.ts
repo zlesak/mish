@@ -97,6 +97,7 @@ const fakeModels: ModelsPublicApi = {
     q.trim() === ''
       ? []
       : [...models.entries()].filter(([, m]) => m.name.toLowerCase().includes(q.toLowerCase())).map(([id]) => id),
+  getPictureIds: async () => new Map(),
   getModelNames: async (ids) =>
     new Map(ids.flatMap((id) => (models.has(id) ? [[id, models.get(id)!.name] as const] : []))),
 };

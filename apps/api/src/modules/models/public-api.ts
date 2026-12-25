@@ -1,3 +1,5 @@
+import type { Principal } from '@mish/service-kit';
+
 // Public API of the `models` module for other modules (AR-03, ADR 0005 R25/R27). `chapters` reads it synchronously
 // when it publishes a chapter (CH: only published models, MODEL_NOT_PUBLISHED) and when it checks area links (#49,
 // `checkChapter` → `AreaIndex` of @mish/content). Signatures are a contract with M2-5: change only via the orchestrator.
@@ -72,6 +74,13 @@ export abstract class ModelsPublicApi {
    * `422 MODEL_NOT_PUBLISHED` `params.models` ({ id, name }), which only the chapter's editor sees.
    */
   abstract getModelNames(ids: readonly string[]): Promise<ReadonlyMap<string, string>>;
+
+  /**
+   * modelId → id of its picture (MOD-041), for the lists of another module: only of the models `principal` may read,
+   * by the rules of `downloadModelPicture` (a student: published ones). A model without a picture, one she may not
+   * read, a missing one and an invalid id are all left out alike.
+   */
+  abstract getPictureIds(principal: Principal, ids: readonly string[]): Promise<ReadonlyMap<string, string>>;
 
   /**
    * R43: files of one model for an attempt (`quizzes` builds the snapshot input with it, `assessment` stores it). Any

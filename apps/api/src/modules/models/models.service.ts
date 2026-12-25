@@ -1082,6 +1082,17 @@ export class ModelsService implements OnModuleInit {
     return docs.map((d) => d._id.toHexString());
   }
 
+  /** `ModelsPublicApi.getPictureIds`: the pictures of the models among `ids` that `filter` lets the reader see. */
+  async pictureIds(ids: readonly string[], filter: PendingFilter): Promise<Map<string, string>> {
+    const oids = [...new Set(ids)].map(toObjectId).filter((o): o is ObjectId => o !== null);
+    const access = this.accessFilter(filter);
+    if (oids.length === 0 || access === null) return new Map();
+    const docs = await this.models()
+      .find({ $and: [access, { _id: { $in: oids } }] }, { projection: { picture: 1 } })
+      .toArray();
+    return new Map(docs.flatMap((d) => (d.picture ? [[d._id.toHexString(), d.picture.id] as const] : [])));
+  }
+
   async names(ids: readonly string[]): Promise<Map<string, string>> {
     const oids = [...new Set(ids)].map(toObjectId).filter((o): o is ObjectId => o !== null);
     const docs = await this.models()

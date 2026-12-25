@@ -66,6 +66,7 @@ beforeAll(async () => {
         ids.filter((id) => id === 'm-1').map((id): PublishedModelRef => ({ id, name: 'Lebka', version: 1 })),
       getAreas: async (id: string) => (id === 'm-1' ? {} : null),
       findModelIdsByName: async () => [],
+      getPictureIds: async () => new Map(),
       getModelNames: async () => new Map(),
       getModelForQuiz: async () => null,
     } satisfies ModelsPublicApi)
