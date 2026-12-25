@@ -1,9 +1,4 @@
 {
-  "greeting": "Hello, {name}",
-  "lead": {
-    "student": "Pick up where you left off.",
-    "teacher": "Your work in progress and the latest results of your students."
-  },
   "loading": "Loading “{title}”",
   "loadingAll": "Loading the overview",
   "error": {
@@ -56,15 +51,12 @@
     "readChapter": "Read",
     "openQuiz": "Open"
   },
-  "actions": {
-    "title": "Quick actions",
-    "chapter": "Create a chapter",
-    "model": "Upload a model",
-    "quiz": "Create a quiz"
-  },
   "drafts": {
     "title": "My drafts",
-    "empty": "You have no drafts.",
+    "empty": "You have no drafts. Start with a model, then create a chapter and a quiz for it.",
+    "newModel": "Upload a model",
+    "newChapter": "Create a chapter",
+    "newQuiz": "Create a quiz",
     "chapter": "Chapter: {name}",
     "quiz": "Quiz: {name}",
     "badge": "Draft",

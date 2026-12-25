@@ -417,7 +417,7 @@ const block = (page: Page, key: string) => page.getByRole('region', { name: t(`d
 
 async function openOverview(page: Page) {
   await open(page, '/dashboard');
-  await expect(h1(page)).toContainText(texts.dashboard.greeting.split('{name}')[0]!);
+  await expect(h1(page)).toHaveText(texts.shell.nav.dashboard);
   await expect(page.getByText(/^Načítám blok/)).toHaveCount(0);
   await expect(page.getByRole('alert')).toHaveCount(0);
 }

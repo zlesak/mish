@@ -1,9 +1,4 @@
 {
-  "greeting": "⟦Ďóóbřý ďěěň, {name}⟧",
-  "lead": {
-    "student": "⟦Ťááďý ňáávážěěťě ťáám, kďě jšťěě škóňčíílí.⟧",
-    "teacher": "⟦Váášě řóóžpřáčóóváňáá přáčěě á čěěřšťvé výýšlěďkýý šťůďěěňťů.⟧"
-  },
   "loading": "⟦Ňááčíťáám blók „{title}“⟧",
   "loadingAll": "⟦Ňááčíťáám přěhlěěď⟧",
   "error": {
@@ -56,15 +51,12 @@
     "readChapter": "⟦Čííšť⟧",
     "openQuiz": "⟦ÓÓťěvřííť⟧"
   },
-  "actions": {
-    "title": "⟦Řýýčhlé áákčě⟧",
-    "chapter": "⟦Výýťvóřííť kápííťólůů⟧",
-    "model": "⟦Ňááhřáť móóďěl⟧",
-    "quiz": "⟦Výýťvóřííť kvíž⟧"
-  },
   "drafts": {
     "title": "⟦Móójě kóóňčěpťýý⟧",
-    "empty": "⟦Ňěěmáťěě žáďňýý kóňčěěpť.⟧",
+    "empty": "⟦Ňěěmáťěě žáďňýý kóňčěěpť. Žáčňěěťě móóďělěěm, pák k ňěěmů výýťvóřťěě kápííťólůů á kvííž.⟧",
+    "newModel": "⟦Ňááhřáť móóďěl⟧",
+    "newChapter": "⟦Výýťvóřííť kápííťólůů⟧",
+    "newQuiz": "⟦Výýťvóřííť kvíž⟧",
     "chapter": "⟦Káápíťóólá: {name}⟧",
     "quiz": "⟦Kvííž: {name}⟧",
     "badge": "⟦Kóóňčěpť⟧",

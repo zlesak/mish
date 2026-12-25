@@ -4,8 +4,7 @@ import { ShellPage } from '../layout/ShellPage';
 import { WithTexts } from '../texts';
 import { isOffered, TourOfferSlot } from '../tour/TourOfferSlot';
 import { StudentDashboard } from './StudentDashboard';
-import { TeacherActions, TeacherDashboard } from './TeacherDashboard';
-import styles from './Dashboard.module.css';
+import { TeacherDashboard } from './TeacherDashboard';
 
 /**
  * Přehled po přihlášení (/dashboard, #63, R54): a lazy chunk of the shell, composed by the UI from existing listings
@@ -33,18 +32,16 @@ export default function DashboardPage() {
 }
 
 function Overview() {
-  const { user, hasRole } = useAuth();
+  const { hasRole } = useAuth();
   const teacher = hasRole('teacher');
-  const { t } = useTranslation('dashboard');
+  const { t } = useTranslation('shell');
   return (
     <ShellPage
-      title={t('greeting', { name: user?.name ?? '' })}
-      actions={teacher ? <TeacherActions /> : undefined}
-      // #474: the offer opens the page. After the greeting, its actions and the lead it sat where the cookie bar,
-      // fixed at the bottom of a 320 px screen, covered it until "Rozumím".
+      // #855: named like its menu item; the first block follows at once, a phone's first view included.
+      title={t('shell:nav.dashboard')}
+      // #474: the offer opens the page, above what the cookie bar, fixed at the bottom of a 320 px screen, covers.
       notice={<TourOfferSlot />}
     >
-      <p className={styles.lead}>{teacher ? t('lead.teacher') : t('lead.student')}</p>
       {teacher ? <TeacherDashboard /> : <StudentDashboard />}
     </ShellPage>
   );
