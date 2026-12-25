@@ -62,6 +62,9 @@ export default defineConfig({
   output: {
     assetPrefix: '/',
     distPath: { root: 'dist' },
+    // Two characters less for each file in the runtime's list of chunks, which every page downloads (nfr.md: the
+    // shell's own code): about 0.3 kB (#818 added a catalogue file for each language of four namespaces).
+    filenameHash: 'contenthash:8',
     // The landing page's screenshots for teachers are those of the guides (one source, #611).
     copy: ['chapter-edit-editor', 'quiz-edit-texture', 'quiz-results-overview'].map((name) => ({
       from: `../api/guides/img/${name}.webp`,

@@ -174,7 +174,7 @@ test.describe('#762: focus after a navigation from the header, the account menu,
 
       await account(page).click();
       await profile(page).click();
-      await arrived('/profile', catalogText('shell:profile.title'));
+      await arrived('/profile', catalogText('profile:title'));
 
       await enter(page, header(page));
       await arrived('/chapters', catalogText('chapters:page.title'));
@@ -201,7 +201,7 @@ test.describe('#762: focus after a navigation from the header, the account menu,
       await page.keyboard.press('Enter');
       await expect(profile(page)).toBeVisible();
       await enter(page, profile(page));
-      await arrived('/profile', catalogText('shell:profile.title'));
+      await arrived('/profile', catalogText('profile:title'));
     });
   }
 });

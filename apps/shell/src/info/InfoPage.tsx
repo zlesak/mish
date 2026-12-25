@@ -10,23 +10,23 @@ import styles from './InfoPage.module.css';
  * (#136, M4), so every section says it is a placeholder.
  */
 export function InfoPage() {
-  const { t } = useTranslation('shell');
+  const { t } = useTranslation('info');
   const sections: { id: InfoSection; title: string; text: string }[] = [
-    { id: 'accessibility', title: t('info.accessibility'), text: t('info.accessibilityText') },
-    { id: 'privacy', title: t('info.privacy'), text: t('info.privacyText') },
+    { id: 'accessibility', title: t('shell:info.accessibility'), text: t('info:accessibilityText') },
+    { id: 'privacy', title: t('shell:info.privacy'), text: t('info:privacyText') },
     // AN-8 (ADR 0008 R74): learning analytics, linked from the profile's "Data o mém učení"; final text #136 (M4).
     // "13 měsíců" in the text is ANALYTICS_RAW_RETENTION_DAYS (395, apps/api analytics/statements.ts) written out: the
     // page is public and prerendered, so it does not ask the API. A change of the retention (#110) changes this text.
     // The signed-in student sees the configured value in the profile (`retentionDays` of getMyLearningData).
-    { id: 'learning-analytics', title: t('info.analytics'), text: t('info.analyticsText') },
-    { id: 'cookies', title: t('info.cookies'), text: t('info.cookiesText') },
-    { id: 'licences', title: t('info.licences'), text: t('info.licencesText') },
-    { id: 'help', title: t('info.docs'), text: t('info.docsText') },
-    { id: 'contact', title: t('info.contact'), text: t('info.contactText') },
+    { id: 'learning-analytics', title: t('info:analytics'), text: t('info:analyticsText') },
+    { id: 'cookies', title: t('shell:info.cookies'), text: t('info:cookiesText') },
+    { id: 'licences', title: t('shell:info.licences'), text: t('info:licencesText') },
+    { id: 'help', title: t('info:docs'), text: t('info:docsText') },
+    { id: 'contact', title: t('shell:info.contact'), text: t('info:contactText') },
   ];
   return (
-    <ShellPage title={t('info.title')}>
-      <WithContents label={t('info.contents')} items={sections}>
+    <ShellPage title={t('info:title')}>
+      <WithContents label={t('shell:info.contents')} items={sections}>
         {sections.map((section) => (
           <section
             key={section.id}
@@ -36,7 +36,7 @@ export function InfoPage() {
             aria-labelledby={`${section.id}-title`}
           >
             <h2 id={`${section.id}-title`}>{section.title}</h2>
-            <p className={styles.placeholder}>{t('info.placeholder')}</p>
+            <p className={styles.placeholder}>{t('info:placeholder')}</p>
             <p>{section.text}</p>
           </section>
         ))}

@@ -163,7 +163,7 @@ const apiCalls = () => fetchMock.mock.calls.map(([u]) => String(u)).filter((u) =
 
 let i18n: I18n;
 beforeAll(async () => {
-  i18n = await createI18n({ namespaces: ['docs', 'shell'] });
+  i18n = await createI18n({ namespaces: ['docs', 'shell', 'info'] });
   vi.stubGlobal('fetch', fetchMock);
   let n = 0;
   URL.createObjectURL = vi.fn(() => `blob:docs/${++n}`);

@@ -31,7 +31,7 @@ import styles from './MyStudy.module.css';
 const useLearningData = () => useGetMyLearningData({ query: { retry: false } });
 
 export default function LearningData() {
-  const { t } = useTranslation('shell');
+  const { t } = useTranslation('profile');
   const headingId = useId();
   const q = useLearningData();
   // #441: once a pressed "Zkusit znovu" has brought the data, the keyboard goes to the heading (after one that failed
@@ -43,7 +43,7 @@ export default function LearningData() {
     body = (
       <Notification
         tone="danger"
-        title={t('profile.data.error.title')}
+        title={t('data.error.title')}
         action={
           <button
             type="button"
@@ -51,29 +51,29 @@ export default function LearningData() {
             id={retryFocus.retryId}
             onClick={(event) => retryFocus.arm(event.currentTarget, q.refetch())}
           >
-            {t('profile.data.error.retry')}
+            {t('data.error.retry')}
           </button>
         }
       >
-        {t('profile.data.error.text')}
+        {t('data.error.text')}
       </Notification>
     );
   else if (q.data === undefined)
     body = (
       // Only the first time: asked again after an error, what is shown below stays.
       <div data-profile-waiting={q.errorUpdateCount === 0 || undefined}>
-        <Skeleton label={t('profile.data.loading')} rows={3} />
+        <Skeleton label={t('data.loading')} rows={3} />
       </div>
     );
   else body = <DataFull data={q.data} />;
   return (
     <section className={styles.panel} aria-labelledby={headingId}>
       <h2 id={headingId} ref={headingRef} tabIndex={-1}>
-        {t('profile.data.title')}
+        {t('data.title')}
       </h2>
-      <p className={styles.lead}>{t('profile.data.lead')}</p>
+      <p className={styles.lead}>{t('data.lead')}</p>
       <p className={styles.line}>
-        <a href={infoHref('learning-analytics')}>{t('profile.data.infoLink')}</a>
+        <a href={infoHref('learning-analytics')}>{t('data.infoLink')}</a>
       </p>
       {body}
     </section>
@@ -95,35 +95,35 @@ function collectionState(data: LearningDataBody): 'off' | 'objection' | 'server'
 }
 
 export function DataFull({ data }: { data: LearningDataBody }) {
-  const { t } = useTranslation('shell');
+  const { t } = useTranslation('profile');
   const format = useFormat();
   const recordsId = useId();
   const captionId = useId();
   const objectionId = useId();
   return (
     <div className={styles.sections}>
-      <p className={styles.line}>{t('profile.data.collection', { state: collectionState(data) })}</p>
+      <p className={styles.line}>{t('data.collection', { state: collectionState(data) })}</p>
 
       <section aria-labelledby={recordsId} className={`${styles.section} ${styles.results}`}>
         <h3 id={recordsId} className={styles.heading}>
-          {t('profile.data.records.title')}
+          {t('data.records.title')}
         </h3>
         <ScrollRegion aria-labelledby={captionId}>
           {/* The roles are named: a narrow window draws the table as blocks, which drops them in some browsers. */}
           <table role="table" className={`${styles.table} ${styles.pairs}`}>
             <caption id={captionId} className={styles.caption}>
-              {t('profile.data.records.caption')}
+              {t('data.records.caption')}
             </caption>
             <thead role="rowgroup">
               <tr role="row">
                 <th role="columnheader" scope="col">
-                  {t('profile.data.records.kind')}
+                  {t('data.records.kind')}
                 </th>
                 <th role="columnheader" scope="col">
-                  {t('profile.data.records.source')}
+                  {t('data.records.source')}
                 </th>
                 <th role="columnheader" scope="col" className={styles.number}>
-                  {t('profile.data.records.count')}
+                  {t('data.records.count')}
                 </th>
               </tr>
             </thead>
@@ -131,17 +131,17 @@ export function DataFull({ data }: { data: LearningDataBody }) {
               {data.categories.map((row) => (
                 <tr role="row" key={row.category}>
                   <th role="rowheader" scope="row">
-                    {t('profile.data.category', { category: selector(row.category) })}
+                    {t('data.category', { category: selector(row.category) })}
                   </th>
                   <td role="cell">
                     <span aria-hidden="true" className={styles.cellLabel}>
-                      {t('profile.data.records.source')}
+                      {t('data.records.source')}
                     </span>
-                    {t('profile.data.tier', { tier: row.tier })}
+                    {t('data.tier', { tier: row.tier })}
                   </td>
                   <td role="cell" className={styles.number}>
                     <span aria-hidden="true" className={styles.cellLabel}>
-                      {t('profile.data.records.count')}
+                      {t('data.records.count')}
                     </span>
                     {format.number(row.count)}
                   </td>
@@ -152,15 +152,15 @@ export function DataFull({ data }: { data: LearningDataBody }) {
         </ScrollRegion>
         <p className={styles.hint}>
           {data.oldestRecord === null
-            ? t('profile.data.records.none')
-            : t('profile.data.records.oldest', { date: format.date(data.oldestRecord) })}{' '}
-          {t('profile.data.records.retention', { days: data.retentionDays })}
+            ? t('data.records.none')
+            : t('data.records.oldest', { date: format.date(data.oldestRecord) })}{' '}
+          {t('data.records.retention', { days: data.retentionDays })}
         </p>
       </section>
 
       <section aria-labelledby={objectionId} className={`${styles.section} ${styles.objection}`}>
         <h3 id={objectionId} className={styles.heading}>
-          {t('profile.data.objection.title')}
+          {t('data.objection.title')}
         </h3>
         <Objection state={data.objection} />
       </section>
@@ -175,7 +175,7 @@ export function DataFull({ data }: { data: LearningDataBody }) {
  * out twice). The message is one polite region that is always there, unseen while it says nothing.
  */
 function Objection({ state }: { state: LearningDataBody['objection'] }) {
-  const { t } = useTranslation('shell');
+  const { t } = useTranslation('profile');
   const format = useFormat();
   const queryClient = useQueryClient();
   const mutation = useUpdateMyLearningPreferences();
@@ -185,7 +185,7 @@ function Objection({ state }: { state: LearningDataBody['objection'] }) {
   const [title = '', ...rest] = said.text.split(/(?<=\.) /);
   /** #679: the data is being read after a lost answer: still saving, so nothing else is sent. */
   const readingRef = useRef(false);
-  const offline = t('profile.data.objection.offline');
+  const offline = t('data.objection.offline');
   useEffect(() => {
     const back = () => setSaid((now) => (now.text === offline ? { text: '', tone: 'info' } : now));
     window.addEventListener('online', back);
@@ -195,20 +195,20 @@ function Objection({ state }: { state: LearningDataBody['objection'] }) {
     if (mutation.isPending || readingRef.current) return;
     // Offline before anything is sent: React Query would hold the change and send it on its own later.
     if (!navigator.onLine) return say('danger', offline);
-    say('info', t('profile.data.objection.saving'));
+    say('info', t('data.objection.saving'));
     const done = (saved: LearningDataBody['objection']) => {
       queryClient.setQueryData<LearningDataBody>(getGetMyLearningDataQueryKey(), (old) =>
         old === undefined ? old : { ...old, objection: saved },
       );
       announceLearningPreferences(saved.objection);
-      say('success', saved.objection ? t('profile.data.objection.saved') : t('profile.data.objection.withdrawn'));
+      say('success', saved.objection ? t('data.objection.saved') : t('data.objection.withdrawn'));
     };
     mutation.mutate(
       { data: { objection } },
       {
         onSuccess: done,
         onError: (error) => {
-          if (failureOutcome(error) !== 'unanswered') return say('danger', t('profile.data.objection.failed'));
+          if (failureOutcome(error) !== 'unanswered') return say('danger', t('data.objection.failed'));
           // #679: the change may be saved all the same; the server's data tells.
           readingRef.current = true;
           void getMyLearningData()
@@ -216,7 +216,7 @@ function Objection({ state }: { state: LearningDataBody['objection'] }) {
             .then((now) => {
               readingRef.current = false;
               if (now?.objection.objection === objection) done(now.objection);
-              else say('danger', t('profile.data.objection.unknown'));
+              else say('danger', t('data.objection.unknown'));
             });
         },
       },
@@ -225,8 +225,8 @@ function Objection({ state }: { state: LearningDataBody['objection'] }) {
   return (
     <>
       <Checkbox
-        label={t('profile.data.objection.label')}
-        description={t('profile.data.objection.effect')}
+        label={t('data.objection.label')}
+        description={t('data.objection.effect')}
         checked={state.objection}
         onChange={change}
         note={
@@ -238,7 +238,7 @@ function Objection({ state }: { state: LearningDataBody['objection'] }) {
         }
       />
       {state.objection && state.since !== null ? (
-        <p className={styles.hint}>{t('profile.data.objection.since', { date: format.date(state.since) })}</p>
+        <p className={styles.hint}>{t('data.objection.since', { date: format.date(state.since) })}</p>
       ) : null}
     </>
   );

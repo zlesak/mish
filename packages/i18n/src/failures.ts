@@ -3,7 +3,8 @@ import type { i18n } from 'i18next';
 /** The catalogues of an instance that did not arrive: their texts show as keys until a retry brings them in. */
 export interface CatalogFailures {
   subscribe(listener: () => void): () => void;
-  missing(): boolean;
+  /** `skip`: namespaces whose lack is said elsewhere. */
+  missing(skip?: (namespace: string) => boolean): boolean;
   retry(): Promise<void>;
 }
 
@@ -33,7 +34,7 @@ export function watchCatalogs(instance: i18n): void {
       listeners.add(listener);
       return () => void listeners.delete(listener);
     },
-    missing: () => absent().length > 0,
+    missing: (skip) => absent().some(([, ns]) => !skip?.(ns)),
     async retry() {
       const wanted = absent();
       await instance.reloadResources(
