@@ -13,7 +13,7 @@ import {
 } from '@mish/api-client/chapters';
 import { currentLocation, loadI18n, remote, testQueryClient } from '../render';
 import type { SceneViewProps } from '../../src/reader/SceneView';
-import { PAST_END_MARGIN } from '../../src/reader/useReadingProgress';
+import { PAST_END_MARGIN, SETTLE_LIMIT_MS } from '../../src/reader/useReadingProgress';
 import { COURSE_PROGRESS_KEY } from '@mish/course-context';
 
 // The reader (#48, #50, R25, R39) over a fake API. The 3D viewer is replaced by a stand-in with the same props: it
@@ -120,10 +120,13 @@ let models: {
 }[];
 let chapterStatus = 200;
 let batchStatus = 200;
+/** The models of the chapter wait for this: the scene is on its way. */
+let batchGate: Promise<void> | null = null;
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
   const url = new URL(String(input), 'https://app');
+  if (url.pathname === '/api/models/batch' && batchGate) await batchGate;
   if (url.pathname === '/api/models/batch')
     return batchStatus === 200
       ? json(models.filter((m) => url.searchParams.getAll('ids').includes(m.id)))
@@ -291,6 +294,7 @@ afterEach(() => {
   clockSkew = 0;
   progressStatus = 200;
   putGate = null;
+  batchGate = null;
   chapterContent = chapter.content;
   chapterExtra = {};
   stored = { lastSubchapterId: null, readSubchapterIds: [] };
@@ -433,7 +437,7 @@ describe('reading progress (#88, R56)', () => {
     expect(within(progress()).getByRole('button', { name: '2. Tělo kosti' }).hasAttribute('data-read')).toBe(false);
     expect(screen.getByText(t('reader.progress.count', { read: 0, total: 3 }))).toBeTruthy();
     clockSkew = 11_000; // the next write is not held by the 10 s window
-    reachEnd(1);
+    await vi.waitFor(() => reachEnd(1)); // watched once the scene is there
     expect(await screen.findByText(t('reader.progress.count', { read: 1, total: 3 }))).toBeTruthy();
     expect(within(progress()).getByRole('button', { name: '2. Tělo kosti (přečteno)' }).hasAttribute('data-read')).toBe(
       true,
@@ -855,36 +859,100 @@ describe('the size of the scene (#613)', () => {
     delete (window as { matchMedia?: unknown }).matchMedia;
   });
 
-  it('a scene that would take more than about half the window does not stick', async () => {
+  describe('whether the narrow scene sticks', () => {
+    const before = { innerWidth: window.innerWidth, innerHeight: window.innerHeight };
     const callbacks = new Set<() => void>();
-    vi.stubGlobal(
-      'ResizeObserver',
-      class {
-        constructor(private callback: () => void) {}
-        observe() {
-          callbacks.add(this.callback);
-        }
-        disconnect() {
-          callbacks.delete(this.callback);
-        }
-        unobserve() {}
-      },
-    );
-    open('/chapters/c1?subchapter=s1');
-    await screen.findByText('model femur');
-    const section = screen.getByTestId('scene').closest('section')!;
-    const size = vi.spyOn(section, 'getBoundingClientRect');
-    const measure = (height: number) => {
-      size.mockReturnValue({ height, width: 320, top: 0, bottom: height } as DOMRect);
-      act(() => callbacks.forEach((callback) => callback()));
+    const observed: Element[] = [];
+    const frames: FrameRequestCallback[] = [];
+    const resize = (width: number, height: number) => {
+      vi.stubGlobal('innerWidth', width);
+      vi.stubGlobal('innerHeight', height);
+      act(() => void window.dispatchEvent(new Event('resize')));
     };
-    measure(window.innerHeight * 0.4);
-    expect(columns().hasAttribute('data-loose')).toBe(false);
-    expect(columns().style.getPropertyValue('--reader-scene')).toBe(`${window.innerHeight * 0.4}px`);
-    measure(window.innerHeight * 0.8);
-    expect(columns().hasAttribute('data-loose')).toBe(true);
-    expect(columns().style.getPropertyValue('--reader-scene')).toBe('0px');
-    delete (globalThis as { ResizeObserver?: unknown }).ResizeObserver;
+    const stuck = () => !columns().hasAttribute('data-loose');
+    const show = async (width: number, height: number) => {
+      vi.stubGlobal('innerWidth', width);
+      vi.stubGlobal('innerHeight', height);
+      open('/chapters/c1?subchapter=s1');
+      await screen.findByText('model femur');
+    };
+    beforeEach(() => {
+      vi.stubGlobal(
+        'ResizeObserver',
+        class {
+          constructor(private callback: () => void) {}
+          observe(target: Element) {
+            observed.push(target);
+            callbacks.add(this.callback);
+          }
+          disconnect() {
+            callbacks.delete(this.callback);
+          }
+          unobserve() {}
+        },
+      );
+    });
+    afterEach(() => {
+      vi.stubGlobal('innerWidth', before.innerWidth);
+      vi.stubGlobal('innerHeight', before.innerHeight);
+      vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => (cb(0), 0));
+      delete (globalThis as { ResizeObserver?: unknown }).ResizeObserver;
+      document.documentElement.style.fontSize = '';
+      callbacks.clear();
+      observed.length = 0;
+      frames.length = 0;
+    });
+
+    it.each([
+      [320, 568, '16px', false],
+      [360, 560, '16px', false],
+      [375, 667, '16px', true],
+      [390, 844, '16px', true],
+      [768, 1024, '16px', true],
+      [375, 667, '32px', false],
+      [390, 844, '32px', false],
+      [430, 932, '32px', false],
+      [768, 1024, '32px', true],
+    ])('%i x %i with text of %s: %s', async (width, height, fontSize, expected) => {
+      document.documentElement.style.fontSize = fontSize;
+      await show(width, height);
+      expect(stuck()).toBe(expected);
+    });
+
+    it('not from the height of the scene: tall rows or an opened panel do not move it', async () => {
+      await show(390, 844);
+      const section = screen.getByTestId('scene').closest('section')!;
+      vi.spyOn(section, 'getBoundingClientRect').mockReturnValue({ height: 700, top: 0, bottom: 700 } as DOMRect);
+      act(() => callbacks.forEach((callback) => callback()));
+      expect(stuck()).toBe(true);
+      expect(columns().style.getPropertyValue('--reader-scene')).toBe('700px');
+    });
+
+    it('a toolbar of the browser keeps the decision, a turned window makes a new one', async () => {
+      await show(375, 640);
+      expect(stuck()).toBe(true);
+      resize(375, 580);
+      expect(stuck()).toBe(true);
+      resize(375, 640);
+      expect(stuck()).toBe(true);
+      resize(375, 500);
+      expect(stuck()).toBe(false);
+      expect(columns().style.getPropertyValue('--reader-scene')).toBe('0px');
+      resize(768, 1024);
+      expect(stuck()).toBe(true);
+    });
+
+    it('a change of the text size decides again, in the next frame and not in the report of the observer', async () => {
+      await show(390, 844);
+      // Not the page: what another observer makes taller would be reported late (a "ResizeObserver loop").
+      expect(observed).not.toContain(document.documentElement);
+      vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => frames.push(cb));
+      document.documentElement.style.fontSize = '32px';
+      act(() => callbacks.forEach((callback) => callback()));
+      expect(stuck()).toBe(true);
+      act(() => frames.splice(0).forEach((frame) => frame(0)));
+      expect(stuck()).toBe(false);
+    });
   });
 
   it('the link of the area the scene has selected is marked', async () => {
@@ -1514,6 +1582,20 @@ describe('Předchozí / Další at the bottom of the screen (#249)', () => {
     delete (globalThis as { ResizeObserver?: unknown }).ResizeObserver;
   });
 
+  it('leaving the reader cancels the frame a scroll asked for', async () => {
+    setWide(false);
+    open('/chapters/c1?subchapter=s3');
+    await screen.findByText('model tibia');
+    vi.stubGlobal('requestAnimationFrame', () => 41);
+    const cancel = vi.fn();
+    vi.stubGlobal('cancelAnimationFrame', cancel);
+    act(() => void window.dispatchEvent(new Event('scroll')));
+    cancel.mockClear();
+    cleanup();
+    expect(cancel).toHaveBeenCalledWith(41);
+    vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => (cb(0), 0));
+  });
+
   it('#249: a model on screen does not stop it, in either layout (it floats in the text column)', async () => {
     for (const wide of [false, true]) {
       setWide(wide);
@@ -1691,7 +1773,7 @@ describe('#392 CH-030: a jump past the end of a subchapter counts like scrolling
     await screen.findByText('model femur');
     await vi.waitFor(() => expect(puts.length).toBeGreaterThan(0));
     clockSkew = 11_000;
-    pastEnd(0, false); // on opening: the end is below the screen
+    await vi.waitFor(() => pastEnd(0, false)); // on opening: the end is below the screen
     expect(screen.getByText(count(0))).toBeTruthy();
     pastEnd(0, true); // the page jumped past it, it was never on screen
     expect(await screen.findByText(count(1))).toBeTruthy();
@@ -1714,6 +1796,33 @@ describe('#392 CH-030: a jump past the end of a subchapter counts like scrolling
     // The subchapters skipped through the progress bar are not read.
     expect(within(progress()).getByRole('button', { name: '1. Hlavice a krček' })).toBeTruthy();
     expect(within(progress()).getByRole('button', { name: '2. Tělo kosti' })).toBeTruthy();
+  });
+
+  const endSteps = () => observers.filter((o) => [...o.targets].some((el) => el.getAttribute('data-step-end') === '0'));
+
+  it('the end is not watched while the scene above the text is on its way: its box may still move the end', async () => {
+    let release!: () => void;
+    batchGate = new Promise((resolve) => (release = resolve));
+    open('/chapters/c1?subchapter=s1');
+    await screen.findByText(t('reader.model.loading'));
+    expect(endSteps()).toHaveLength(0);
+    release();
+    await screen.findByText('model femur');
+    await vi.waitFor(() => expect(endSteps()).not.toHaveLength(0));
+  });
+
+  it('a scene that never comes does not keep the end from being watched', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true });
+    try {
+      batchGate = new Promise(() => {});
+      open('/chapters/c1?subchapter=s1');
+      await screen.findByText(t('reader.model.loading'));
+      expect(endSteps()).toHaveLength(0);
+      await act(() => vi.advanceTimersByTimeAsync(SETTLE_LIMIT_MS));
+      expect(endSteps()).not.toHaveLength(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('a keyboard focus past the end that scrolls nothing (the floating bar, a menu) reads nothing', async () => {

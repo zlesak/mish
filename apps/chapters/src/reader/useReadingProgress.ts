@@ -20,6 +20,8 @@ import type { ReadingStep } from './steps';
 
 /** Attribute on the marker after a step's last block; its value is the step index. */
 export const STEP_END_ATTR = 'data-step-end';
+/** How long the end waits for what stands above the text; after that it is watched anyway. */
+export const SETTLE_LIMIT_MS = 10_000;
 /** R56: at most one write per chapter in this window. */
 export const WRITE_INTERVAL_MS = 10_000;
 /** A `read: true` write that fails is tried again, once per window, this many times in all. */
@@ -126,12 +128,15 @@ export function useReadingProgress({
   steps,
   current,
   articleRef,
+  settled,
   onGone,
 }: {
   chapterId: string;
   steps: readonly ReadingStep[];
   current: number;
   articleRef: RefObject<HTMLElement | null>;
+  /** Whether what stands above the text has its size (loaded or failed): until then the end may still move. */
+  settled: boolean;
   /** PV-13: the progress answered 404 (the chapter deleted, or the access ended): the reader checks the chapter. */
   onGone?: () => void;
 }): ReadingProgress {
@@ -186,9 +191,17 @@ export function useReadingProgress({
   // scrolled down when the step changed, before the move to its heading) is not a jump past it: only the marker seen
   // below the screen first, then at or above its bottom. No observer where the browser has none (nothing is marked read).
   const alreadyRead = stepId !== null && read.has(stepId);
+  const [waited, setWaited] = useState(false);
+  useEffect(() => {
+    if (settled) return;
+    const timer = setTimeout(() => setWaited(true), SETTLE_LIMIT_MS);
+    return () => clearTimeout(timer);
+  }, [settled]);
+  const watched = settled || waited;
   useEffect(() => {
     const root = articleRef.current;
-    if (stepId === null || alreadyRead || root === null || typeof IntersectionObserver === 'undefined') return;
+    if (!watched || stepId === null || alreadyRead || root === null || typeof IntersectionObserver === 'undefined')
+      return;
     const end = root.querySelector(`[${STEP_END_ATTR}="${current}"]`);
     if (end === null) return;
     let below = false;
@@ -219,7 +232,7 @@ export function useReadingProgress({
       onScreen.disconnect();
       pastEnd.disconnect();
     };
-  }, [articleRef, current, stepId, alreadyRead, writer]);
+  }, [articleRef, current, stepId, alreadyRead, watched, writer]);
 
   // Leaving (another page, a closed or hidden tab): send what is still waiting.
   useEffect(() => {

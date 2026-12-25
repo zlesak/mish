@@ -170,7 +170,7 @@ for (const scheme of ['light', 'dark'] as const)
         // The model is kept on screen above the text, and the bar floats below it.
         const scene = await box(model(page));
         expect(scene.y).toBeGreaterThanOrEqual(0);
-        // 40 % of the window, more where the rows of the viewer need it, never so much that it would not stick.
+        // 40 % of the window, more where the rows of the viewer need it, never much more than half of it.
         expect(scene.height).toBeLessThanOrEqual(640 * 0.55);
         expect((await box(nav(page))).y).toBeGreaterThanOrEqual(scene.y + scene.height);
       },
@@ -211,6 +211,49 @@ test.describe('the size of the scene across widths', () => {
     await expect(button(page, 'reader.model.enlarge')).toBeVisible();
     await expect(model(page).locator('canvas, [data-viewer-state]').first()).toBeVisible();
   });
+
+  /** The top of the scene after the text was scrolled: at the top of the window while it sticks, far above it if not. */
+  const topWhenScrolled = async (page: Page) => {
+    await page.evaluate(() => window.scrollTo(0, 900));
+    return (await box(model(page))).y;
+  };
+
+  test(
+    'the height of a phone changing with its toolbar keeps the model stuck',
+    { tag: ['@chapters', '@stack', '@cross-browser'] },
+    async ({ page }) => {
+      await page.setViewportSize({ width: 390, height: 640 });
+      await open(page);
+      await expect.poll(() => topWhenScrolled(page)).toBeGreaterThanOrEqual(0);
+      for (const height of [580, 520, 580, 640]) {
+        await page.setViewportSize({ width: 390, height });
+        await expect(model(page)).toHaveCSS('position', 'sticky');
+        expect(await topWhenScrolled(page)).toBeGreaterThanOrEqual(0);
+      }
+    },
+  );
+
+  test(
+    'a turned window decides again, also with a panel of the viewer opened',
+    { tag: ['@chapters', '@stack', '@cross-browser'] },
+    async ({ page }) => {
+      // Too low for a stuck model: it scrolls away with the page.
+      await page.setViewportSize({ width: 390, height: 560 });
+      await open(page);
+      await expect(model(page)).toHaveCSS('position', 'relative');
+      await model(page).getByRole('button', { expanded: false }).last().click();
+      await expect(model(page).locator('button[aria-expanded="true"]')).not.toHaveCount(0);
+      for (const [width, height, position] of [
+        [768, 1024, 'sticky'],
+        [1024, 768, 'sticky'],
+        [768, 1024, 'sticky'],
+      ] as const) {
+        await page.setViewportSize({ width, height });
+        await expect(model(page)).toHaveCSS('position', position);
+        await expect.poll(() => topWhenScrolled(page)).toBeGreaterThanOrEqual(0);
+      }
+    },
+  );
 
   test(
     'enlarged, then a phone: the text is back and the model sticks',

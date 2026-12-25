@@ -1095,13 +1095,15 @@
   /* stylelint-enable selector-pseudo-class-no-unknown */
 }
 
-/* A phone: the rows below the model keep their height and the model takes the rest, the two panel buttons in one row. */
+/* A phone: the rows below the model keep their height and the model takes the rest, the two panel buttons in one row.
+   The row of the selection has its room from the start (two lines of a name, then its texture), so a choice does not
+   change the height of the scene. */
 @media (width < 40rem) and (height >= 30rem) {
   /* stylelint-disable selector-pseudo-class-no-unknown -- CSS Modules :global, the mark of the host */
   :global([data-viewer-fill]) .stage:not([data-fullscreen]) {
     grid-template:
       'stack stack' minmax(8rem, 1fr)
-      'row row' auto
+      'row row' minmax(4.75rem, auto)
       'panel appearance' auto
       'below below' auto
       / minmax(0, 1fr) auto;
@@ -1119,7 +1121,7 @@
 
   /* With a panel opened the column grows; the model keeps a part of it. */
   :global([data-viewer-fill]) .stage:not([data-fullscreen]):has(button[aria-expanded='true']) {
-    grid-template-rows: minmax(min(12rem, 30svh), 1fr);
+    grid-template-rows: minmax(min(12rem, 30svh), 1fr) minmax(4.75rem, auto);
   }
 
   /* The row of the selection lies flush between the model and the buttons below it. */

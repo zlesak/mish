@@ -9,6 +9,12 @@
   min-inline-size: 0;
 }
 
+.textProbe {
+  position: absolute;
+  inline-size: 1rem;
+  block-size: 0;
+}
+
 .textColumn {
   display: flex;
   flex-direction: column;
@@ -359,8 +365,8 @@
 }
 
 /* Narrow: the scene stays at the top while the text scrolls under it; in a low window it scrolls away with the page. It
-   is 40 % of the window high, taller where the viewer's rows need it (large text), and one that would take more than
-   about half the window does not stick (ReaderColumns `data-loose`). */
+   is 40 % of the window high, taller where the viewer's rows need it (large text). In a window too low for the text
+   size it does not stick (ReaderColumns `data-loose`). */
 @media (width < 64rem) {
   .columns[data-collapsed] .sceneBody {
     display: none;
@@ -650,22 +656,30 @@
   }
 }
 
-/* The rows of a phone's viewer (the selection, the buttons of the panel, the camera bar) and a model of 8rem. The same
-   height for a notice and for the box of a model on its way, so nothing moves (CLS). */
+/* The bar, a model of 8rem and the rows of a phone's viewer (the room for the selection, the buttons of the panel, the
+   camera bar). The same height for a notice and for the box of a model on its way, so nothing moves (CLS). */
 @media (width < 40rem) and (height >= 30rem) {
   .columns:not([data-plain], [data-collapsed], [data-enlarged]) .model,
   .columns:not([data-plain])[data-notice] .model {
-    min-block-size: max(var(--mish-scene-height-narrow, 40svh), 17.5rem);
+    min-block-size: max(var(--mish-scene-height-narrow, 40svh), 19.75rem);
   }
 }
 
-/* On paper the text comes first and nothing sticks. */
+/* On paper the text comes first, also beside an enlarged model, and nothing sticks. */
 @media print {
   .columns:not([data-plain], [data-collapsed], [data-enlarged]) .model {
     position: static;
   }
 
+  .columns[data-enlarged] .model {
+    position: static;
+  }
+
   .columns .textColumn {
     grid-row: 1;
+  }
+
+  .columns[data-enlarged] .textColumn {
+    display: flex;
   }
 }

@@ -9,6 +9,7 @@ import { createResultsFixture } from '../lib/quiz-results';
 import { AREAS } from '../lib/models';
 import {
   areaCombobox,
+  chooseArea,
   expectRowUncovered,
   expectTexturedModel,
   sceneCanvas,
@@ -220,6 +221,34 @@ for (const size of ['100%', '200%']) {
     },
   );
 }
+
+// #613: the row of the selection has its room from the start, so a choice does not move the stuck scene or the text.
+test(
+  'a selection with a short and a long name keeps the height of the stuck scene on a phone',
+  { tag: ['@chapters', '@stack', '@cross-browser'] },
+  async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 640 });
+    await read(page);
+    const webgl2 = await page.evaluate(() => !!document.createElement('canvas').getContext('webgl2'));
+    test.skip(!webgl2, 'no WebGL 2 here: the fallback has no scene');
+    await expect(page.locator('[data-viewer-state]')).toHaveAttribute('data-viewer-state', 'idle', { timeout: 30_000 });
+    await page.getByRole('button', { name: catalogText('shell:cookies.ok') }).click();
+    const scene = page.getByRole('region', { name: /^Model/ });
+    await expect(scene).toHaveCSS('position', 'sticky');
+    const height = async () => Math.round((await scene.boundingBox())!.height);
+    await shownText(page).getByRole('button', { name: SEED_AREA_LINK_TEXT }).click();
+    await expect(selectionRow(page)).toContainText(AREA_NAME);
+    const withArea = await height();
+    const shortest = [...AREA_NAMES].sort((a, b) => a.length - b.length)[0]!;
+    await chooseArea(page, text('viewer:areas.label'), shortest);
+    await expect.poll(height).toBe(withArea);
+    await page.getByRole('button', { name: text('viewer:areas.clear') }).click();
+    await expect(selectionRow(page)).toHaveText('');
+    await expect.poll(height).toBe(withArea);
+    await page.evaluate(() => window.scrollTo(0, 600));
+    expect((await scene.boundingBox())!.y).toBeGreaterThanOrEqual(0);
+  },
+);
 
 // #668: an area chosen by a link while the panel is closed is in sight when it opens, and so is the search above it –
 // only the list scrolls. A low stage: a chapter at 1440×900 with text of 200 %.

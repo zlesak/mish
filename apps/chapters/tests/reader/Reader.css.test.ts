@@ -88,7 +88,7 @@ describe('reader layout', () => {
     );
     expect(loose['position']).toBe('relative');
     const phone = reader.slice(reader.indexOf('@media (width < 40rem) and (height >= 30rem)'));
-    expect(phone).toContain('min-block-size: max(var(--mish-scene-height-narrow, 40svh), 17.5rem);');
+    expect(phone).toContain('min-block-size: max(var(--mish-scene-height-narrow, 40svh), 19.75rem);');
     // Nothing else takes the stickiness away: a scene too tall for it (first), and the low window.
     const relative = [...reader.matchAll(/@media ([^{]+)\{[^@]*?\.model \{\s*position: relative;/g)].map((m) =>
       m[1]!.trim(),
@@ -112,6 +112,8 @@ describe('reader layout', () => {
       declarations(print, '.columns:not([data-plain], [data-collapsed], [data-enlarged]) .model')['position'],
     ).toBe('static');
     expect(declarations(print, '.columns .textColumn')['grid-row']).toBe('1');
+    // An enlarged model hides the text on screen only.
+    expect(declarations(print, '.columns[data-enlarged] .textColumn')['display']).toBe('flex');
   });
 
   it('#727: on paper the text takes the whole width, for a table of many columns', () => {

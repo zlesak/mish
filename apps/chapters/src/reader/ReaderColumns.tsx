@@ -83,6 +83,33 @@ export interface ReaderColumnsProps {
   size: SceneSize;
 }
 
+/** A change of height up to this is the browser's toolbar, not another window. */
+const TOOLBAR_PX = 120;
+/** A phone (below 40rem of the stylesheet) stacks the viewer's rows below the model, so it needs a taller window. */
+const PHONE_PX = 640;
+/** The least height of the window, in the size of the text, for the scene to stick. */
+const PHONE_LINES = 37.5;
+const OTHER_LINES = 30;
+
+interface WindowSize {
+  width: number;
+  height: number;
+  /** The root font size: the text as the reader has set it. */
+  text: number;
+}
+
+const windowSize = (): WindowSize => ({
+  width: window.innerWidth,
+  height: window.innerHeight,
+  text: parseFloat(getComputedStyle(document.documentElement).fontSize) || 16,
+});
+
+const isAnotherWindow = (a: WindowSize, b: WindowSize) =>
+  a.width !== b.width || a.text !== b.text || Math.abs(a.height - b.height) > TOOLBAR_PX;
+
+const isTallEnoughToStick = ({ width, height, text }: WindowSize) =>
+  height >= text * (width < PHONE_PX ? PHONE_LINES : OTHER_LINES);
+
 export function ReaderColumns({
   text,
   scene,
@@ -109,25 +136,41 @@ export function ReaderColumns({
   const [plain] = useState(hasNoWebGL2);
   const columns = scene !== null && !plain;
 
-  // How tall the narrow scene is: the text scrolls clear of it, and one over about half the window is not stuck. With a
-  // panel of the viewer opened the decision stays, so the scene does not leave the screen under the hand.
+  const probeRef = useRef<HTMLSpanElement>(null);
+  // Whether the narrow scene sticks follows from the window and the text size alone, never from what the scene holds,
+  // so it does not leave the screen under the reader's hand. Its height only keeps the text clear of it. Nothing is
+  // written in the report of an observer (a "ResizeObserver loop").
   const hasScene = scene !== null;
   useLayoutEffect(() => {
     const root = rootRef.current;
     const model = root?.querySelector<HTMLElement>(`:scope > .${styles.model}`);
-    if (!root || !model || typeof ResizeObserver === 'undefined') return undefined;
+    if (!root || !model) return undefined;
+    let decided: WindowSize | undefined;
+    let loose = false;
+    let frame = 0;
     const measure = () => {
-      if (model.querySelector(`.${styles.sceneBody} button[aria-expanded='true']`)) return;
-      const height = model.getBoundingClientRect().height;
-      const loose = height > window.innerHeight * 0.55;
+      const size = windowSize();
+      if (!decided || isAnotherWindow(decided, size)) {
+        decided = size;
+        loose = !isTallEnoughToStick(size);
+      }
       root.toggleAttribute('data-loose', loose);
-      root.style.setProperty('--reader-scene', `${loose ? 0 : height}px`);
+      root.style.setProperty('--reader-scene', `${loose ? 0 : model.getBoundingClientRect().height}px`);
     };
-    const observer = new ResizeObserver(measure);
-    observer.observe(model);
+    measure();
+    const later = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(measure);
+    };
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(later);
+    observer?.observe(model);
+    // A change of the text size does not always change the scene's height. A box of one root em says it, and nothing
+    // else resizes it.
+    if (probeRef.current) observer?.observe(probeRef.current);
     window.addEventListener('resize', measure);
     return () => {
-      observer.disconnect();
+      cancelAnimationFrame(frame);
+      observer?.disconnect();
       window.removeEventListener('resize', measure);
     };
   }, [hasScene]);
@@ -200,7 +243,11 @@ export function ReaderColumns({
       data-enlarged={columns && !notice && size.enlarged ? '' : undefined}
       data-collapsed={columns && !notice && size.collapsed ? '' : undefined}
     >
-      {!columns ? textColumn : wide ? [textColumn, sceneColumn] : [sceneColumn, textColumn]}
+      {/* One flat list, so no column mounts again when the scene comes or the layout changes. */}
+      {[
+        <span key="probe" ref={probeRef} className={styles.textProbe} aria-hidden="true" />,
+        ...(!columns ? [textColumn] : wide ? [textColumn, sceneColumn] : [sceneColumn, textColumn]),
+      ]}
     </div>
   );
 }

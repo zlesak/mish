@@ -89,6 +89,7 @@ export function useFloatingNav(
     };
     if (model) window.addEventListener('scroll', later, { passive: true });
     return () => {
+      cancelAnimationFrame(frame);
       window.removeEventListener('scroll', later);
       observer?.disconnect();
       resize?.disconnect();

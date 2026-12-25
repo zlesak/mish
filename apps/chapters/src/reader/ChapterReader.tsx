@@ -390,8 +390,6 @@ function Reading({
   const tocButtonRef = useRef<HTMLDivElement>(null);
   const tocPanelRef = useRef<HTMLDivElement>(null);
   const [tocOpen, setTocOpen] = useState(false);
-  // CH-030: read = the end of the subchapter was scrolled to; the last subchapter and the reads are saved (R56).
-  const reading = useReadingProgress({ chapterId: chapter.id ?? '', steps, current, articleRef, onGone });
   useLearning(chapter.id ?? '', step.id); // T2 reading time of the subchapter on screen (AN-7, analytics.client)
 
   const navigate = useNavigate();
@@ -434,6 +432,18 @@ function Reading({
   const onAreas = useCallback((modelId: string, areas: readonly ViewerArea[]) => setShown({ modelId, areas }), []);
   const areas = useMemo(() => (shown.modelId === step.modelId ? shown.areas : []), [shown, step.modelId]);
   const onViewerSelect = useStepArea({ step, models: models.data, shown, viewerRef });
+  // The scene on its way may still move the text: the end waits for the viewer, or for the notice instead of it.
+  const sceneSettled =
+    !step.modelId || shown !== NO_AREAS || (!models.isPending && !models.data?.some((m) => m.id === step.modelId));
+  // CH-030: read = the end of the subchapter was scrolled to; the last subchapter and the reads are saved (R56).
+  const reading = useReadingProgress({
+    chapterId: chapter.id ?? '',
+    steps,
+    current,
+    articleRef,
+    settled: sceneSettled,
+    onGone,
+  });
   const marks = useAreaMarks(models.data, step.modelId, areas, onViewerSelect);
   // The text re-renders with the step and the areas (area links): the search takes its ranges from it again.
   const found = useChapterSearch(articleRef, current, reveal, areas);
