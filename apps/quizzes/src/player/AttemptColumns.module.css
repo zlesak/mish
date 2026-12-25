@@ -44,6 +44,14 @@
   padding: var(--mish-space-4) var(--mish-space-4) var(--mish-space-8);
 }
 
+/* Narrow, the bar's parts wrap by the size of their text (Player.module.css says what each takes). */
+@media screen and (width < 64rem) {
+  .bar {
+    display: flex;
+    flex-wrap: wrap;
+  }
+}
+
 /* The bar of the window's foot is not to hide what is reached by keyboard. */
 .main :is(a, button, input, select, textarea, [tabindex]) {
   scroll-margin-block-end: calc(var(--mish-size-target-min) + var(--mish-space-6));

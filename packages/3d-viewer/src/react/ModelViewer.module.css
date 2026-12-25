@@ -29,8 +29,9 @@
   --controls-layer: 1;
   --rail-layer: 2;
 
-  /* The stage's own width, not the window's, for the container queries of its parts. */
-  container: stage / inline-size;
+  /* The stage's width is never that of its content. It is not a query container, since with one, Chromium 159.0.8154.6 left the
+     stage's children without boxes after a change inside it (#613), and nothing asks for its width. */
+  contain: inline-size;
   position: relative;
   display: grid;
   grid-template-areas: 'stack';

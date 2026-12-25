@@ -14,6 +14,7 @@ vi.mock('@mish/3d-viewer', () => {
 });
 
 const { QuestionInput } = await import('../../src/player/questions');
+const { SceneStageContext } = await import('../../src/player/sceneStage');
 
 const question = {
   questionId: 'q',
@@ -72,5 +73,29 @@ describe('a question about areas without WebGL 2 (#720)', () => {
       throw new Error('blocked');
     });
     await show();
+  });
+
+  it('#613: leaves the page’s stage beside the question empty, so it takes no room', async () => {
+    const i18n = await createI18n({ namespaces: ['quiz-player'] });
+    const stage = document.body.appendChild(document.createElement('div'));
+    render(
+      <I18nextProvider i18n={i18n}>
+        <AppLocaleProvider>
+          <MemoryRouter>
+            <SceneStageContext value={{ stage, wide: true }}>
+              <QuestionInput
+                question={question}
+                answer={undefined}
+                onChange={nothing}
+                onDraft={nothing}
+                onFlush={nothing}
+              />
+            </SceneStageContext>
+          </MemoryRouter>
+        </AppLocaleProvider>
+      </I18nextProvider>,
+    );
+    expect(stage.childElementCount).toBe(0);
+    stage.remove();
   });
 });

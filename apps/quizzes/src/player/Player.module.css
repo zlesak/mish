@@ -552,6 +552,29 @@ fieldset.card {
   }
 }
 
+/* Narrow, the bar wraps by the size of its text: the time beside the name and the submission beside the numbers where
+   there is room, else each on its own line. */
+@media screen and (width < 64rem) {
+  .barName {
+    flex: 1 1 9rem;
+  }
+
+  .barNumbers {
+    order: 1;
+    flex: 1 1 10rem;
+  }
+
+  .barActions > button {
+    order: 2;
+    margin-inline-start: auto;
+  }
+
+  .barTrack {
+    order: 3;
+    flex: 0 0 calc(100% + 2 * var(--mish-space-4));
+  }
+}
+
 /* Narrow: the time beside the name, the submission beside the numbers. */
 .barActions {
   display: contents;

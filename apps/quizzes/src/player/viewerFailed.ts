@@ -8,15 +8,17 @@ export function useViewerFailed(onFail: () => void) {
   useEffect(() => {
     onFailRef.current = onFail;
   });
+  // What was last said, across every time the ref is attached: a viewer made again while it loads is still no model.
+  const lastRef = useRef(false);
   const watch = useCallback((element: Element | null) => {
     if (!element) return undefined;
-    let last = false;
     const read = () => {
       const state = element.querySelector('[data-viewer-state]')?.getAttribute('data-viewer-state');
       // Only a model drawn takes it back: while "try again" loads, nothing has changed yet.
-      const now = state === 'error' || state === 'cancelled' || (last && state !== 'idle');
-      if (now === last) return;
-      last = now;
+      const gone = state === 'error' || state === 'cancelled' || state === 'lost';
+      const now = gone || (lastRef.current && state !== 'idle');
+      if (now === lastRef.current) return;
+      lastRef.current = now;
       if (now) onFailRef.current();
       setFailed(now);
     };

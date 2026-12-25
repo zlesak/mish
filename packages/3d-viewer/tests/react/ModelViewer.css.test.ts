@@ -61,3 +61,14 @@ describe('the tooltip of "Vzhled" with nothing above it in the rail', () => {
     );
   });
 });
+
+describe('the stage and a layout engine that asks it for its size (#613)', () => {
+  // Chromium 159.0.8154.6 left every child of a size container without a box after a change inside it (a pick, then the
+  // next question on the same model): an empty scene for good. Nothing asks the stage for its width.
+  it('contains its inline size without being a query container', () => {
+    const css = fs.readFileSync(path.join(__dirname, '../../src/react/ModelViewer.module.css'), 'utf8');
+    const stage = /\n\.stage \{[^}]*\}/.exec(css)![0];
+    expect(stage).toMatch(/\bcontain: inline-size;/);
+    expect(css).not.toMatch(/container(-type|-name)?:\s|@container/);
+  });
+});

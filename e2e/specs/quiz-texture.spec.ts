@@ -109,3 +109,33 @@ test(
     expect(files.filter((path) => path.endsWith(`/files/${mainFile}`))).toEqual([]);
   },
 );
+
+test(
+  '#613: narrow, the model is still drawn on the next question on the same model after a pick',
+  { tag: ['@quizzes', '@stack'] },
+  async ({ page, context }) => {
+    test.setTimeout(180_000);
+    const api = await apiAs('alice');
+    const quiz = await createQuizViaApi(api, { timeLimit: 0, secondTexture: true }).finally(() => api.dispose());
+    await useSession(context, 'bart');
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(attemptPath(quiz));
+    await pressStart(page);
+    const scene = page.getByRole('region', { name: p.texture.scene });
+    const canvas = scene.locator('canvas');
+    for (const [width, height, letter] of [
+      [390, 844, 'B'],
+      [768, 1024, 'C'],
+    ] as const) {
+      await page.setViewportSize({ width, height });
+      await stepButton(page, 6).click();
+      await modelRendered(page);
+      await questionCard(page, TEXTURE_QUESTION)
+        .getByRole('radio', { name: fill(p.texture.letter, { letter }) })
+        .check();
+      await page.getByRole('button', { name: p.nav.next, exact: true }).click();
+      await expect(questionCard(page, 'Označte severní pól znovu.')).toBeVisible();
+      await expect.poll(async () => (await canvas.boundingBox())?.height ?? 0).toBeGreaterThan(80);
+    }
+  },
+);

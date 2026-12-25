@@ -3,7 +3,7 @@
 // the keyboard alone (#39). Texts of the quiz are plain text and rendered as text, never as HTML (R42, S12). An answer is
 // reported on every change (`onChange`, saved at once) or, for the open answer while typing, as a draft that is saved
 // after a pause and when the field is left (ASM-014).
-import { createElement, use, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { createElement, use, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useParams } from 'react-router';
 import { useTranslation } from '@mish/i18n';
@@ -276,7 +276,9 @@ export function TextureInput({ question, answer, onChange }: QuestionInputProps<
   const inQuestion = layout !== undefined && !layout.wide;
   useLayoutEffect(() => {
     const parent = inQuestion ? slotRef.current : stage;
-    if (parent && box.parentElement !== parent) parent.append(box);
+    // Without a scene in it (a model that is gone) the box leaves the page: an empty stage takes no room.
+    if (!box.hasChildNodes()) box.remove();
+    else if (parent && box.parentElement !== parent) parent.append(box);
   });
   useLayoutEffect(() => () => box.remove(), [box]);
   // The model may stay from one question to the next: a press on it belongs to the question it began on, so that a
@@ -286,6 +288,14 @@ export function TextureInput({ question, answer, onChange }: QuestionInputProps<
   const [failed, watch] = useViewerFailed(() => {
     if (lettersRef.current?.contains(document.activeElement)) document.getElementById('quiz-step')?.focus();
   });
+  // One ref for as long as the question lives: a new one every render would take the watch off the viewer and on again.
+  const attachScene = useCallback(
+    (element: HTMLElement | null) => {
+      sceneRef.current = element;
+      return watch(element);
+    },
+    [watch],
+  );
   const announcement = (
     <GoneAnnouncement
       text={gone && !takesFocus ? `${t('player.texture.modelGoneTitle')}. ${t('player.texture.modelGoneBody')}` : ''}
@@ -313,10 +323,7 @@ export function TextureInput({ question, answer, onChange }: QuestionInputProps<
   }
   const scene = (
     <section
-      ref={(element) => {
-        sceneRef.current = element;
-        return watch(element);
-      }}
+      ref={attachScene}
       className={styles.sceneSlot}
       aria-label={t('player.texture.scene')}
       onPointerDownCapture={() => {
@@ -351,8 +358,9 @@ export function TextureInput({ question, answer, onChange }: QuestionInputProps<
     </section>
   );
   const hint = <p className={styles.hint}>{t('player.texture.hint')}</p>;
+  // Seen, not said: a screen reader hears the pick from the radio, and from the viewer's row after a press on the model.
   const status = (
-    <p key={question.questionId} role="status" className={styles.hint}>
+    <p className={styles.hint}>
       {chosen ? t('player.texture.selected', { letter: chosen }) : t('player.texture.nothing')}
     </p>
   );

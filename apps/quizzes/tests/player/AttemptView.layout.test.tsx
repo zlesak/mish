@@ -12,43 +12,64 @@ import { SceneStageContext } from '../../src/player/sceneStage';
 
 const viewer = vi.hoisted(() => ({
   mounts: 0,
-  props: null as null | { onAreaSelect?: (area: { letter: string } | null) => void },
+  /** What a viewer made now says first. */
+  first: 'idle',
+  props: null as null | {
+    onAreaSelect?: (area: { letter: string } | null) => void;
+    onUnavailable?: (modelId: string) => void;
+  },
 }));
 vi.mock('@mish/auth', () => ({ getAccessToken: async () => null }));
 vi.mock('@mish/learning', () => ({ useLearningCollector: () => null }));
 vi.mock('@mish/3d-viewer', async () => {
   const { useEffect, useState: state } = await import('react');
   return {
-    fromQuizModel: (model: { modelId: string }) => ({ model: { id: model.modelId }, areas: [], name: null }),
-    ModelViewer: function Viewer(props: NonNullable<typeof viewer.props>) {
-      viewer.props = props;
-      useEffect(() => {
-        viewer.mounts += 1;
-      }, []);
-      const [phase, setPhase] = state('idle');
-      return (
-        <div data-viewer-state={phase}>
-          <button type="button" onClick={() => setPhase('error')}>
-            fail
-          </button>
-          <button type="button" onClick={() => setPhase('loading')}>
-            retry
-          </button>
-          <button type="button" onClick={() => setPhase('idle')}>
-            drawn
-          </button>
-        </div>
-      );
-    },
+    fromQuizModel: (model: { modelId: string }, q: { textureId: string }) => ({
+      model: { id: model.modelId, textures: [{ id: q.textureId }] },
+      areas: [],
+      name: null,
+    }),
+    // As in the quiz mode: another texture is another viewer.
+    ModelViewer: (props: NonNullable<typeof viewer.props> & { activeTextureId?: string }) => (
+      <Viewer key={props.activeTextureId} {...props} />
+    ),
   };
+  function Viewer(props: NonNullable<typeof viewer.props>) {
+    useEffect(() => {
+      viewer.props = props;
+    });
+    useEffect(() => {
+      viewer.mounts += 1;
+    }, []);
+    const [phase, setPhase] = state(viewer.first);
+    return (
+      <div data-viewer-state={phase}>
+        <button type="button" onClick={() => setPhase('error')}>
+          fail
+        </button>
+        <button type="button" onClick={() => setPhase('loading')}>
+          retry
+        </button>
+        <button type="button" onClick={() => setPhase('idle')}>
+          drawn
+        </button>
+        <button type="button" onClick={() => setPhase('cancelled')}>
+          cancel
+        </button>
+        <button type="button" onClick={() => setPhase('lost')}>
+          lose
+        </button>
+      </div>
+    );
+  }
 });
 await import('../../src/player/TextureScene');
 
-const question = (n: number) =>
+const question = (n: number, texture = 't') =>
   ({
     type: 'TEXTURE_CLICK',
     questionId: `q${n}`,
-    textureId: 't',
+    textureId: texture,
     model: { modelId: 'm', version: 1, fileId: 'f', textures: [] },
     letters: [
       { letter: 'A', color: '#00ff00' },
@@ -66,21 +87,29 @@ interface PageProps {
   disabled?: boolean;
   /** From 64rem the model stands beside the question, narrower inside it. */
   wide?: boolean;
+  texture?: string;
+  /** The question's own part is on the page. */
+  shown?: boolean;
 }
-function Page({ n, letter, disabled, wide = true }: PageProps) {
+function Page({ n, letter, disabled, wide = true, texture, shown = true }: PageProps) {
   const [stage, setStage] = useState<HTMLElement | null>(null);
   return (
     <I18nextProvider i18n={i18n}>
       <MemoryRouter>
         <SceneStageContext value={{ stage, wide }}>
           <fieldset disabled={disabled}>
-            <TextureInput
-              question={question(n)}
-              answer={letter ? { type: 'TEXTURE_CLICK', letter } : undefined}
-              onChange={onChange}
-              onDraft={vi.fn()}
-              onFlush={vi.fn()}
-            />
+            <legend id="quiz-step" tabIndex={-1}>
+              step
+            </legend>
+            {shown ? (
+              <TextureInput
+                question={question(n, texture)}
+                answer={letter ? { type: 'TEXTURE_CLICK', letter } : undefined}
+                onChange={onChange}
+                onDraft={vi.fn()}
+                onFlush={vi.fn()}
+              />
+            ) : null}
           </fieldset>
           <div data-testid="stage" ref={setStage} />
         </SceneStageContext>
@@ -98,6 +127,7 @@ beforeAll(async () => {
   i18n = await createI18n({ namespaces: ['quiz-player'] });
 });
 beforeEach(() => {
+  viewer.first = 'idle';
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ getExtension: () => null } as never);
   viewer.mounts = 0;
 });
@@ -182,5 +212,81 @@ describe('a question on a model in the layout with a stage (#613)', () => {
     expect(screen.getByTestId('stage').contains(scene())).toBe(true);
     expect(screen.getAllByText(t('player.texture.selected', { letter: 'A' }))).toHaveLength(1);
     expect(viewer.mounts).toBe(1);
+  });
+
+  it('a model that is gone leaves no scene behind: the stage is empty, so the question takes the page', async () => {
+    render(<Page n={1} />);
+    await drawn();
+    expect(screen.getByTestId('stage').childElementCount).toBe(1);
+    act(() => viewer.props!.onUnavailable!('m'));
+    expect(await screen.findByText(t('player.texture.modelGoneBody'))).toBeTruthy();
+    expect(screen.getByTestId('stage').childElementCount).toBe(0);
+  });
+
+  const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+  /** The observer of the viewer's state reports a tick later. */
+  const settled = () => act(async () => {});
+
+  it('a try again with the page rendered meanwhile brings the letters back once the model is drawn', async () => {
+    const shown = render(<Page n={1} />);
+    await drawn();
+    click('fail');
+    await settled();
+    expect(radios()).toHaveLength(0);
+    click('retry');
+    shown.rerender(<Page n={1} />);
+    click('drawn');
+    await settled();
+    expect(radios()).toHaveLength(2);
+  });
+
+  it('a next question on the same model that draws has its letters, whatever the one before did', async () => {
+    const shown = render(<Page n={1} texture="t1" />);
+    await drawn();
+    click('fail');
+    await settled();
+    viewer.first = 'starting';
+    shown.rerender(<Page n={2} texture="t2" />);
+    await settled();
+    click('drawn');
+    await settled();
+    expect(radios()).toHaveLength(2);
+  });
+
+  it.each([
+    ['cancelled', 'cancel'],
+    ['lost (the WebGL context)', 'lose'],
+  ])('a model that is %s is no model: no letters until it is drawn', async (_, name) => {
+    render(<Page n={1} />);
+    await drawn();
+    click(name);
+    await settled();
+    expect(radios()).toHaveLength(0);
+    click('drawn');
+    await settled();
+    expect(radios()).toHaveLength(2);
+  });
+
+  it('the keyboard on a letter goes to the question when the load fails', async () => {
+    render(<Page n={1} />);
+    await drawn();
+    act(() => radios()[0]!.focus());
+    click('fail');
+    await settled();
+    expect(document.activeElement?.id).toBe('quiz-step');
+  });
+
+  it('the scene’s box leaves the stage with its question', async () => {
+    const page = render(<Page n={1} />);
+    await drawn();
+    page.rerender(<Page n={1} shown={false} />);
+    expect(screen.getByTestId('stage').childElementCount).toBe(0);
+  });
+
+  it('a pick is not said by the page: the radio and the viewer’s row say it', async () => {
+    render(<Page n={1} letter="A" />);
+    await drawn();
+    const picked = screen.getByText(t('player.texture.selected', { letter: 'A' }));
+    expect(picked.closest('[role="status"], [aria-live]')).toBeNull();
   });
 });

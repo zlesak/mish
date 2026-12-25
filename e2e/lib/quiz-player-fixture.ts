@@ -53,7 +53,7 @@ interface TextureRef {
 }
 
 /** The questions in the author's order (the ordering key = this order, the matching key = these pairs). */
-function questionsFor(texture: TextureRef | null) {
+function questionsFor(texture: TextureRef | null, secondTexture: boolean) {
   const questions: Record<string, unknown>[] = [
     {
       type: 'SINGLE_CHOICE',
@@ -100,11 +100,14 @@ function questionsFor(texture: TextureRef | null) {
       textureId: texture.textureId,
       key: { type: 'TEXTURE_CLICK', areaId: texture.areaId },
     });
+  // A second question on the same model and texture: the player keeps one scene from the first to it.
+  if (texture && secondTexture) questions.push({ ...questions.at(-1), questionText: 'Označte severní pól znovu.' });
   return questions;
 }
 
 /**
- * A published quiz of alice: six question types (with `texture: true`, the texture question last) or five. `timeLimit`
+ * A published quiz of alice: six question types (with `texture: true`, the texture question last; `secondTexture` adds
+ * one more on the same model) or five. `timeLimit`
  * in minutes (0 = none); `showCorrectAnswers` false by default (R47).
  */
 export async function createQuizViaApi(
@@ -114,7 +117,14 @@ export async function createQuizViaApi(
     timeLimit = 20,
     showCorrectAnswers = false,
     publish = true,
-  }: { texture?: boolean; timeLimit?: number; showCorrectAnswers?: boolean; publish?: boolean } = {},
+    secondTexture = false,
+  }: {
+    texture?: boolean;
+    timeLimit?: number;
+    showCorrectAnswers?: boolean;
+    publish?: boolean;
+    secondTexture?: boolean;
+  } = {},
 ): Promise<QuizFixture> {
   const textureRef = texture ? await seededAreasTexture(api) : null;
   const name = `Kvíz přehrávače ${randomUUID().slice(0, 8)}`;
@@ -128,7 +138,7 @@ export async function createQuizViaApi(
         timeLimit,
         maxAttempts: null,
         showCorrectAnswers,
-        questions: questionsFor(textureRef),
+        questions: questionsFor(textureRef, secondTexture),
       },
     }),
     `create quiz ${name}`,
