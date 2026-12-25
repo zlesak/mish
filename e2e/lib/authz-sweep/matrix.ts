@@ -280,6 +280,7 @@ export const ROWS: Readonly<Record<string, Row>> = {
   listModels: { kind: null, probe: 'read' },
   createModel: { kind: null, probe: 'invalid-body' },
   uploadModelFile: { kind: null, probe: 'invalid-body' },
+  uploadModelPicture: { kind: null, probe: 'invalid-body' },
   listModelsByIds: { kind: null, probe: 'read', query: (_o, f) => ({ ids: f.params.anyModel }) },
   getModel: { kind: 'model', probe: 'read' },
   updateModel: { kind: 'model', probe: 'invalid-body' },
@@ -290,6 +291,11 @@ export const ROWS: Readonly<Record<string, Row>> = {
   changeModelOwner: { kind: 'model', probe: 'invalid-body' },
   getModelUsage: { kind: 'model', probe: 'read' },
   previewModelImpact: { kind: 'model', probe: 'invalid-body' },
+  downloadModelPicture: {
+    kind: 'model',
+    probe: 'read',
+    pathParams: (o) => ({ pictureId: o.kind === 'model' ? o.pictureId : NONEXISTENT_CHILD }),
+  },
   downloadModelFile: {
     kind: 'model',
     probe: 'read',

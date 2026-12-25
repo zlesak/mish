@@ -46,6 +46,8 @@ export interface ModelObject extends Base {
   readonly owner: string;
   readonly state: 'draft' | 'published';
   readonly fileId: string;
+  /** The model's picture. */
+  readonly pictureId: string;
   /** The model's areas texture (an existing texture: the heatmap's 404 for an unknown one is not about access). */
   readonly textureId: string;
 }

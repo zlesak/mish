@@ -62,7 +62,7 @@ limit_req_zone $binary_remote_addr zone=rum:10m rate=20r/s;
 # limits per user (120 events a minute) and per process (6 000) behind it (AN-043); k6 learning.js checks it (AN-10).
 limit_req_zone $binary_remote_addr zone=learning:10m rate=20r/s;
 
-# Model uploads and chapter images: teacher-only writes that start work (antivirus, processing).
+# Model uploads, model pictures and chapter images: teacher-only writes that start work (antivirus, processing).
 # Since ADR 0005 R30 a model is uploaded file by file: a model with 10 textures and their CSVs is ~22 uploads plus
 # one createModel, sent in a few seconds, and several teachers may share one university NAT address (nfr.md: 2
 # concurrent uploads). 30 r/m with a burst of 40 lets two such models through at once and still caps one address at
@@ -70,6 +70,7 @@ limit_req_zone $binary_remote_addr zone=learning:10m rate=20r/s;
 map "$request_method $uri" $upload_limit_key {
     "~^POST /api/models/?$"                    $binary_remote_addr;
     "~^POST /api/models/uploads/?$"            $binary_remote_addr;
+    "~^POST /api/models/pictures/?$"           $binary_remote_addr;
     "~^PUT /api/models/[^/]+/?$"               $binary_remote_addr;
     "~^POST /api/chapters/images/?$"           $binary_remote_addr;
     default                                    "";
@@ -344,6 +345,7 @@ server {
         proxy_read_timeout 300s;
         proxy_send_timeout 300s;
         error_page 413 = @upload_too_large;
+        error_page 429 = @upload_too_many;
         proxy_pass $app_upstream;
         include /etc/nginx/snippets/proxy.conf;
         include /etc/nginx/snippets/headers-common.conf;
@@ -356,11 +358,40 @@ server {
         return 413 '{"type":"/problems/file-too-large","title":"File too large","status":413,"code":"FILE_TOO_LARGE"}';
     }
 
+    # The 429 of every location with zone=upload, as problem+json. Retry-After = that zone's interval (30r/m); it is
+    # also enough when the refusal came from the `api` floor, which refills much faster.
+    location @upload_too_many {
+        include /etc/nginx/snippets/headers-common.conf;
+        add_header Retry-After 2 always;
+        default_type application/problem+json;
+        return 429 '{"type":"about:blank","title":"Too many requests","status":429,"code":"REQUEST_INVALID"}';
+    }
+
+    # A model picture (uploadModelPicture, #674): at most 1 000 000 bytes (the app answers FILE_TOO_LARGE) plus the
+    # multipart framing; buffered, teacher-only and scanned like a chapter image, so the same `upload` zone and refusal
+    # without Authorization. Before the model location below (/api/models/{id} would match it): first regex wins.
+    location ~ ^/api/models/pictures/?$ {
+        limit_req zone=api burst=500 nodelay;
+        limit_req zone=upload burst=40 nodelay;
+        default_type application/problem+json;
+        if ($http_authorization = "") {
+            return 401 '{"type":"/problems/unauthorized","title":"Unauthorized","status":401,"code":"UNAUTHENTICATED"}';
+        }
+        client_max_body_size 2m;
+        error_page 413 = @upload_too_large;
+        error_page 429 = @upload_too_many;
+        proxy_pass $app_upstream;
+        include /etc/nginx/snippets/proxy.conf;
+        include /etc/nginx/snippets/headers-common.conf;
+        include /etc/nginx/snippets/headers-page.conf;
+    }
+
     # createModel / updateModel: JSON that names uploaded files (R30), so the default small body limit; their own
     # rate limit because each starts model processing.
     location ~ ^/api/models(/[^/]+)?/?$ {
         limit_req zone=api burst=500 nodelay;
         limit_req zone=upload burst=40 nodelay;
+        error_page 429 = @upload_too_many;
         proxy_pass $app_upstream;
         include /etc/nginx/snippets/proxy.conf;
         include /etc/nginx/snippets/headers-common.conf;
@@ -425,6 +456,7 @@ server {
         }
         client_max_body_size 6m;
         error_page 413 = @upload_too_large;
+        error_page 429 = @upload_too_many;
         proxy_pass $app_upstream;
         include /etc/nginx/snippets/proxy.conf;
         include /etc/nginx/snippets/headers-common.conf;
