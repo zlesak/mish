@@ -4,7 +4,7 @@ import { Activity, StrictMode, Suspense } from 'react';
 import { act, render } from '@testing-library/react';
 import { createI18n, I18nextProvider } from '@mish/i18n';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { chooseArea } from '../areas';
+import { chooseArea, chosenOption } from '../areas';
 import { renderWithI18n } from '../i18n';
 import type { ViewerArea } from '../../src/react/areas';
 import { ModelViewer } from '../../src/react/ModelViewer';
@@ -149,11 +149,10 @@ describe('ModelViewer', () => {
     await userEvent.keyboard('{ArrowDown}{ArrowDown}{Enter}');
 
     expect(onAreaSelect).toHaveBeenCalledWith(areas[1], undefined);
-    expect((box as HTMLInputElement).value).toBe('Krček');
-    expect(screen.getByText('Vybraná oblast: Krček').getAttribute('role')).toBe('status');
+    expect(chosenOption()).toBe('Krček');
+    expect(screen.getByText('Vybraná oblast: Krček').closest('[role="status"]')).not.toBeNull();
     await userEvent.keyboard('{ArrowDown}');
     expect(document.querySelectorAll('[role="option"][aria-selected="true"]')).toHaveLength(1);
-    await userEvent.keyboard('{Escape}');
 
     await userEvent.click(screen.getByRole('button', { name: 'Zrušit výběr oblasti' }));
     expect(onAreaSelect).toHaveBeenLastCalledWith(null, undefined);

@@ -76,6 +76,12 @@ test(
     await card.getByRole('radio', { name: fill(p.texture.letter, { letter: 'B' }) }).check();
     await expect.poll(() => areaHighlights(page), { timeout: 15_000 }).toBeGreaterThanOrEqual(1);
     await expect(card.getByText(catalogText('viewer:areas.legendSelected'))).toBeVisible();
+    // #668: a short text keeps its button on its line, there is room for both.
+    const row = card.locator('[data-selection-row]');
+    const said = (await row.getByRole('status').boundingBox())!;
+    const focus = (await row.getByRole('button').first().boundingBox())!;
+    expect(focus.x).toBeGreaterThanOrEqual(said.x + said.width);
+    expect(focus.y).toBeLessThan(said.y + said.height);
     // #286: a quiz never offers the area callouts (they would name the areas the student has to find).
     await expect(card.getByRole('button', { name: catalogText('viewer:callouts.toggle') })).toHaveCount(0);
     await expect(page.getByTestId('area-callouts')).toHaveCount(0);

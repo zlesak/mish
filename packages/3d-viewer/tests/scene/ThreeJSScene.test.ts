@@ -12,6 +12,7 @@ import {
   ThreeJSScene,
 } from '../../src/scene/ThreeJSScene';
 import { SceneSetup } from '../../src/scene/SceneSetup';
+import { createStageControl } from '../../src/scene/StageControl';
 import type { SceneCallbacks } from '../../src/scene/types';
 
 // Ported from the old ThreeJSScene.test.ts (11 tests). Vaadin's `$server` became SceneCallbacks, the GUIManager panel
@@ -89,8 +90,9 @@ function land(subject: ThreeJSScene) {
   vi.mocked(Date.now).mockRestore();
 }
 
-function createSubject() {
+function createSubject(extra: Partial<SceneCallbacks> = {}) {
   const host = {
+    ...extra,
     getToken: vi.fn(async (): Promise<string | null> => 'token-1'),
     onBusyChange: vi.fn((_description: string | null) => undefined),
     onProgress: vi.fn(),
@@ -606,8 +608,8 @@ describe('ThreeJSScene', () => {
 
 // #544: the camera is a class of its own (CameraRig.test.ts); here the scene's render loop drives it.
 describe('the render loop and the camera', () => {
-  function looping() {
-    const made = createSubject();
+  function looping(extra: Partial<SceneCallbacks> = {}) {
+    const made = createSubject(extra);
     const frames: FrameRequestCallback[] = [];
     vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation((cb) => frames.push(cb));
     vi.spyOn(globalThis, 'cancelAnimationFrame').mockImplementation(() => undefined);
@@ -633,8 +635,12 @@ describe('the render loop and the camera', () => {
     expect(subject.getView()!.target.toArray()).toEqual([0, 0.5, 0]);
   });
 
+  it('only a host that brings the stage controls has them', () => {
+    expect(looping().subject.getStage()).toBeNull();
+  });
+
   it('#295 the first frame after a pause has no delta', async () => {
-    const { subject, frame } = looping();
+    const { subject, frame } = looping({ createStage: createStageControl });
     const update = vi.fn();
     Object.assign(rig(subject).controls!, { update });
     const clock = vi.spyOn(performance, 'now').mockReturnValue(1_000);

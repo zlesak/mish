@@ -337,7 +337,7 @@ describe('highlightArea from outside (#48)', () => {
     expect(pixels(fromOutside[2]!)).toEqual(pixels(fromList[2]!));
     expect(pixels(fromList[2]!)).not.toEqual(pixels('#000000')); // the highlight changes something
     expect(onAreaSelect).toHaveBeenCalledWith(areas[1], undefined);
-    expect((areaCombobox() as HTMLInputElement).value).toBe('Krček');
+    expect(chosenOption()).toBe('Krček');
     expect(screen.getByText('Vybraná oblast: Krček')).toBeTruthy();
   });
 
@@ -467,27 +467,31 @@ describe('Meshopt decoder that cannot load', () => {
   });
 });
 
-// M2-8 folded the area list on a phone; since #243 the areas are a one-line combobox, which needs no folding: the
-// scene (WebGL path) shows it on any width, with or without the old `collapsible` value.
-describe('area combobox of the scene', () => {
-  it.each([undefined, 'collapsible' as const])(
-    'areaList=%s: the combobox is there, no disclosure',
-    async (areaList) => {
-      serve({ [femur.url]: OBJ });
-      await renderWithI18n(
-        <ModelViewer
-          models={[femur]}
-          activeModelId="femur"
-          areas={areas}
-          {...(areaList ? { areaList } : {})}
-          detectWebGL2={() => true}
-        />,
-      );
-      await waitFor(() => expect(document.querySelector('[data-rendered-model="femur"]')).not.toBeNull());
-      expect(document.querySelector('details')).toBeNull();
-      expect(areaCombobox()).toBeTruthy();
-    },
-  );
+// #668: the list of areas is in the panel "Textura a oblasti": open from the start on the page of a model, behind its
+// button in a chapter (`collapsible`).
+describe('the list of areas of the scene', () => {
+  it.each([
+    [undefined, true],
+    ['collapsible' as const, false],
+  ])('areaList=%s: open from the start %s', async (areaList, open) => {
+    serve({ [femur.url]: OBJ });
+    const user = userEvent.setup();
+    await renderWithI18n(
+      <ModelViewer
+        models={[femur]}
+        activeModelId="femur"
+        areas={areas}
+        {...(areaList ? { areaList } : {})}
+        detectWebGL2={() => true}
+      />,
+    );
+    await waitFor(() => expect(document.querySelector('[data-rendered-model="femur"]')).not.toBeNull());
+    const toggle = screen.getByRole('button', { name: 'Oblasti modelu' });
+    expect(toggle.getAttribute('aria-expanded')).toBe(String(open));
+    expect(screen.queryByRole('combobox', { name: 'Oblasti modelu' }) !== null).toBe(open);
+    await user.click(toggle);
+    expect(screen.queryByRole('combobox', { name: 'Oblasti modelu' }) !== null).toBe(!open);
+  });
 });
 
 describe('showWholeModel (#615: a subchapter without an area)', () => {
