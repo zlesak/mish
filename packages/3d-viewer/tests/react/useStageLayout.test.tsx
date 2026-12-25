@@ -1,4 +1,4 @@
-import { renderHook } from '@testing-library/react';
+import { act, render, renderHook, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useStageLayout } from '../../src/react/useStageLayout';
 
@@ -35,4 +35,38 @@ describe('useStageLayout', () => {
     layout.onAppearanceOpen();
     expect(panel.close).toHaveBeenCalledOnce();
   });
+
+  it('passes a focus that the narrower layout hides to the toggle of the panel', () => {
+    const media = { matches: false, change: () => {} };
+    vi.stubGlobal('matchMedia', () => ({
+      get matches() {
+        return media.matches;
+      },
+      addEventListener: (_type: string, listener: () => void) => (media.change = listener),
+      removeEventListener: () => {},
+    }));
+    render(<Rail />);
+    screen.getByRole('textbox').focus();
+    act(() => {
+      media.matches = true;
+      media.change();
+    });
+    expect(document.activeElement).toBe(screen.getByRole('button'));
+  });
 });
+
+/** A rail whose field a phone moves (and so blurs) and hides, as the stage and its panel do. */
+function Rail() {
+  const { railRef, narrow } = useStageLayout();
+  const toggle = (
+    <div key="toggle" data-panel-toggle="panel">
+      <button type="button">Panel</button>
+    </div>
+  );
+  const part = (
+    <div key="part" hidden={narrow}>
+      <input aria-label="Hledat" />
+    </div>
+  );
+  return <div ref={railRef}>{narrow ? [toggle, part] : [part, toggle]}</div>;
+}

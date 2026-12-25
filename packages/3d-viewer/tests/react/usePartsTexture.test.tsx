@@ -6,15 +6,17 @@ import { usePartsTexture, usePartsTextureSync } from '../../src/react/usePartsTe
 
 const areas = [{ textureId: 'parts', color: '#ff0000', label: 'Hlavice' }];
 
+type Props = { allowed: boolean; activeTextureId: string | null; activeModelId?: string };
+
 function setup() {
   const setPartsTextureMode = vi.fn();
   const controller = { setPartsTextureMode } as unknown as ViewerController;
   const hook = renderHook(
-    (props: { allowed: boolean; activeTextureId: string | null }) => {
+    (props: Props) => {
       const parts = usePartsTexture();
       return { parts, ...usePartsTextureSync(parts, { controller, areas, activeModelId: 'a', ...props }) };
     },
-    { initialProps: { allowed: true, activeTextureId: 'parts' as string | null } },
+    { initialProps: { allowed: true, activeTextureId: 'parts' } as Props },
   );
   return { ...hook, setPartsTextureMode };
 }
@@ -42,6 +44,14 @@ describe('usePartsTexture', () => {
     expect(result.current.shownMode).toBe('as-is');
     expect(result.current.note).toBe('texture');
     expect(result.current.parts.mode).toBe('over-main');
+  });
+
+  it('keeps the choice for the texture of another model with the same areas', () => {
+    const { result, rerender } = setup();
+    act(() => result.current.parts.onUnavailable('a', 'parts', ['#ff0000']));
+    expect(result.current.note).toBe('texture');
+    rerender({ allowed: true, activeTextureId: 'parts', activeModelId: 'b' });
+    expect(result.current.note).toBeNull();
   });
 
   it('has no choice for a texture without areas', () => {

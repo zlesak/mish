@@ -2,6 +2,7 @@ import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DownloadError } from '../../src/scene/download';
 import type { ViewerController } from '../../src/scene/ViewerController';
+import { reportLoadFailure } from '../../src/react/reportFailure';
 import { useSceneSync, useViewerController, type ViewerStage } from '../../src/react/useViewerController';
 
 type Callbacks = Required<NonNullable<ConstructorParameters<typeof ViewerController>[0]>>;
@@ -24,17 +25,23 @@ vi.mock('../../src/scene/ViewerController', () => ({
   },
 }));
 
+vi.mock('../../src/react/reportFailure', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../src/react/reportFailure')>()),
+  reportLoadFailure: vi.fn(),
+}));
+
 const models = [{ id: 'a', url: '/a.glb', mainTextureUrl: '/a.png' }];
+const two = [...models, { id: 'b', url: '/b.glb', mainTextureUrl: '/b.png' }];
 const scene = () => made.callbacks.at(-1) as Callbacks;
 const controller = () => made.controllers.at(-1) as unknown as ViewerController;
 
-async function setup({ webgl = true } = {}) {
+async function setup({ webgl = true, list = models } = {}) {
   const host = document.createElement('div');
   document.body.append(host);
   const onUnavailable = vi.fn();
   const onError = vi.fn();
   const stage = {
-    latestRef: { current: { models, activeModelId: 'a', onUnavailable, onError } },
+    latestRef: { current: { models: list, activeModelId: 'a', onUnavailable, onError } },
     canvasHostRef: { current: host },
     canvasRef: { current: null },
     cubeRef: { current: null },
@@ -50,7 +57,8 @@ async function setup({ webgl = true } = {}) {
   const parts = { onAsIs: vi.fn(), onUnavailable: vi.fn() };
   const detectWebGL2 = () => webgl;
   const hook = renderHook(
-    (activeModelId: string) => useViewerController({ models, activeModelId, detectWebGL2 }, stage, selection, parts),
+    (activeModelId: string) =>
+      useViewerController({ models: list, activeModelId, detectWebGL2 }, stage, selection, parts),
     { initialProps: 'a' },
   );
   await act(async () => {});
@@ -60,6 +68,7 @@ async function setup({ webgl = true } = {}) {
 beforeEach(() => {
   made.callbacks = [];
   made.controllers = [];
+  vi.mocked(reportLoadFailure).mockClear();
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -155,6 +164,116 @@ describe('useViewerController', () => {
   });
 });
 
+/** A scene made again, as after a lost context. */
+const redraw = (hook: Awaited<ReturnType<typeof setup>>) =>
+  act(async () => void expect(hook.result.current.redraw()).toBe(true));
+const fail = (of: Parameters<Callbacks['onError']>[1]) => act(() => scene().onError(new Error('broken'), of));
+const busy = (description: string | null) => act(() => scene().onBusyChange(description));
+
+describe('a new scene after a retry', () => {
+  it('forgets the progress and the failure of the old one', async () => {
+    const hook = await setup();
+    act(() => scene().onModelRendered('a'));
+    fail({ modelId: 'a' });
+    act(() => scene().onProgress(10, 'downloading-texture'));
+    expect(hook.result.current.state).toBe('error');
+    await redraw(hook);
+    expect(hook.result.current.progress).toBeNull();
+    expect(hook.result.current.state).toBe('starting');
+  });
+
+  it('forgets the textures that were lost and those that were there', async () => {
+    const hook = await setup();
+    act(() => scene().onTextureLoaded('/a.png'));
+    await redraw(hook);
+    // Not there in the new scene yet: a cancel leaves it out.
+    act(() => hook.result.current.cancel());
+    expect(hook.result.current.isMissing('/a.png')).toBe(true);
+    fail({ modelId: 'a', textureUrl: '/a.png' });
+    await redraw(hook);
+    expect(hook.result.current.textureOnly).toBe(false);
+    expect(hook.result.current.isMissing('/a.png')).toBe(false);
+  });
+
+  it('forgets what a cancel left out', async () => {
+    const hook = await setup();
+    act(() => hook.result.current.cancel());
+    await redraw(hook);
+    busy('show-model');
+    busy(null);
+    expect(hook.result.current.cancelled).toBe(false);
+  });
+});
+
+describe('what the scene reports', () => {
+  it('leaves alone a load that another one superseded', async () => {
+    const { result, onError } = await setup();
+    act(() => scene().onProgress(10, 'downloading-model'));
+    fail({ modelId: 'a', superseded: true });
+    expect(onError).not.toHaveBeenCalled();
+    expect(result.current.progress).not.toBeNull();
+    expect(result.current.state).not.toBe('error');
+  });
+
+  it('ends the progress with a failed model, not with a failed texture', async () => {
+    const { result } = await setup();
+    act(() => scene().onProgress(10, 'downloading-texture'));
+    fail({ modelId: 'a', textureUrl: '/a.png' });
+    expect(result.current.progress).not.toBeNull();
+    fail({ modelId: 'a' });
+    expect(result.current.progress).toBeNull();
+  });
+
+  it('forgets the failure of a model that is drawn after all', async () => {
+    const { result } = await setup();
+    fail({ modelId: 'a' });
+    act(() => scene().onModelRendered('a'));
+    expect(result.current.failed).toBe(false);
+  });
+
+  it('reports each failure once: a model, its highlight, a model that is gone', async () => {
+    await setup({ list: two });
+    fail({ modelId: 'a', highlight: 'parts:1' });
+    fail({ modelId: 'a', highlight: 'parts:2' });
+    expect(reportLoadFailure).toHaveBeenCalledTimes(1);
+    fail({ modelId: 'b', highlight: 'parts:1' });
+    fail({ modelId: 'gone', highlight: 'parts:1' });
+    fail({ modelId: 'gone' });
+    fail({ modelId: 'a' });
+    fail({ modelId: 'a' });
+    expect(reportLoadFailure).toHaveBeenCalledTimes(5);
+  });
+
+  it('reports nothing after a failure of the whole scene', async () => {
+    await setup();
+    fail({ modelId: null });
+    fail({ modelId: 'a' });
+    expect(reportLoadFailure).toHaveBeenCalledTimes(1);
+  });
+
+  it('forgets the refused retries when the context comes back by itself', async () => {
+    const { result, host } = await setup({ webgl: false });
+    act(() => void result.current.redraw());
+    act(() => void host.querySelector('canvas')!.dispatchEvent(new Event('webglcontextrestored')));
+    expect(result.current.refused).toBe(0);
+  });
+});
+
+describe('a cancel and another model', () => {
+  it('is over with the other model, and does not come back with the first one', async () => {
+    const { result, rerender } = await setup({ list: two });
+    act(() => result.current.cancel());
+    rerender('b');
+    expect(result.current.statusCancelled).toBe(false);
+    expect(result.current.cancelled).toBe(false);
+    busy('show-model');
+    busy(null);
+    rerender('a');
+    expect(result.current.cancelled).toBe(false);
+    expect(result.current.state).toBe('loading');
+  });
+});
+
 describe('useSceneSync', () => {
   it('tells the controller what to show and restores the kept camera once', () => {
     const sync = vi.fn();
@@ -183,5 +302,26 @@ describe('useSceneSync', () => {
     expect(sync).toHaveBeenCalledTimes(2);
     expect(restoreView).toHaveBeenCalledOnce();
     expect(noModelRef.current).toBe(true);
+  });
+
+  it('does not restore the camera kept of another model', () => {
+    const restoreView = vi.fn(() => Promise.resolve());
+    const controller = { sync: vi.fn(), restoreView } as unknown as ViewerController;
+    const kept = {
+      controller,
+      viewRef: { current: { modelId: 'b', view: {} as never } },
+      restoredRef: { current: null },
+      noModel: false,
+      noModelRef: { current: false },
+    };
+    const shown = {
+      models: two,
+      activeModelId: 'a',
+      activeTextureId: null,
+      highlight: null,
+      highlightOn: 'main' as const,
+    };
+    renderHook(() => useSceneSync(kept, { ...shown, correctArea: undefined }));
+    expect(restoreView).not.toHaveBeenCalled();
   });
 });

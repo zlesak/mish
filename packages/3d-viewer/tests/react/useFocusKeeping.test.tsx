@@ -63,4 +63,17 @@ describe('useFocusKeeping', () => {
     rerender(true);
     expect(document.activeElement).toBe(canvas);
   });
+
+  it('leaves the focus on what is hidden while the tools are on', () => {
+    const parts = stage();
+    const { result, rerender } = renderHook(
+      (failed) => useFocusKeeping({ cancelled: false, toolsOff: false, failed }, parts.noticesRef, parts.canvasRef),
+      { initialProps: false },
+    );
+    parts.tool.focus();
+    result.current.onFocus(focused(parts.tool));
+    parts.tool.setAttribute('hidden', '');
+    rerender(true);
+    expect(document.activeElement).toBe(parts.tool);
+  });
 });

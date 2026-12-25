@@ -130,4 +130,20 @@ describe('the selection of the scene', () => {
     rerender({ activeTextureId: 'other' });
     expect(result.current.selectArea).toBe(first);
   });
+
+  it('takes a later change of the selection for no switch of the texture', () => {
+    const { result, rerender, onAreaSelect } = setup();
+    rerender({ activeTextureId: 'other' });
+    act(() => result.current.selectArea(head));
+    onAreaSelect.mockClear();
+    act(() => result.current.selectArea(neck));
+    expect(onAreaSelect.mock.calls).toEqual([[neck, undefined]]);
+  });
+
+  it('no longer says of a click that hit no area after a switch of the texture', () => {
+    const { result, rerender } = setup();
+    act(() => result.current.selectArea(null, { modelId: 'a', textureId: 'parts', color: '#000', questionId: null }));
+    rerender({ activeTextureId: 'other' });
+    expect(result.current.unmatchedPick).toBe(false);
+  });
 });
