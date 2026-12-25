@@ -49,8 +49,8 @@ export function useSpecimenPanel(
     open,
     /** The part open below the model on a phone. */
     section,
-    /** The panel closed itself on a phone. */
-    tucked: kept && !!chosen.tucked,
+    /** The panel closed itself on a phone, and the person has not chosen since. */
+    tucked: !!chosen.tucked,
     /** The person opened or closed it; on a phone, the part of it. */
     choose(next: boolean, part: SpecimenSection | null = chosen.section) {
       setChosen({ ...chosen, touched: true, open: next, section: part, tucked: false });

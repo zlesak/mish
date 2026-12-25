@@ -48,7 +48,8 @@ viewer.current?.highlightArea(link.modelId, link.textureId, link.color);
   Materiál bez barevné mapy by tak byl jedna plochá barva, proto ho `src/scene/shapeShading.ts` stínuje podle
   natočení ke kameře a světlu, které se hýbe s ní: jen úprava shaderu těchto materiálů (žádné světlo ve scéně, u
   materiálu s mapou se kód nepřeloží). Vlastní barva (materiál, vrcholy) zůstává zhruba v dosavadním jasu, bílá a
-  skoro bílá přejde do šedé. Stejně ve scéně i na obrázku modelu. Neosvětlený materiál (`KHR_materials_unlit`) se
+  skoro bílá přejde do šedé. Mění se jen rozptýlené světlo: zastínění (`occlusionTexture`), propustnost a záře
+  materiálu zůstávají. Stejně ve scéně i na obrázku modelu. Neosvětlený materiál (`KHR_materials_unlit`) se
   nemění.
 - **Model bez hlavní textury** (GLB s texturou uvnitř): `activeTextureId={null}` je původní vzhled souboru, seznam
   oblastí v něm nabízí oblasti všech textur a vybraná se kreslí na své textuře oblastí s ostatními plochami ztlumenými

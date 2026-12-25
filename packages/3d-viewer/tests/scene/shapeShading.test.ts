@@ -10,7 +10,7 @@ function shaded(material: THREE.Material): boolean {
   const source = THREE.ShaderLib.standard.fragmentShader;
   const shader = { uniforms: {}, fragmentShader: source };
   material.onBeforeCompile(shader as unknown as THREE.WebGLProgramParametersWithUniforms, {} as THREE.WebGLRenderer);
-  return shader.fragmentShader.includes('#ifndef USE_MAP\n\tvec3 mishBase');
+  return shader.fragmentShader.includes('#if ! defined( USE_MAP ) && ! defined( USE_LIGHTMAP )\n\tvec3 mishBase');
 }
 
 const materialsOf = (root: THREE.Object3D) => root.children.flatMap((child) => [(child as THREE.Mesh).material].flat());

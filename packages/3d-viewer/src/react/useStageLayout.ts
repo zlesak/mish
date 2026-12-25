@@ -22,10 +22,15 @@ export function useStageLayout() {
     const appearance = appearanceRef.current;
     const panel = panelRef.current;
     if (!appearance?.wanted() || !panel?.wanted()) return setAside(null);
+    // A panel that closed itself on a phone gives way to "Vzhled": there it shows nothing, and where only one of them
+    // fits, what the person saw on the phone stays.
+    const tucked = panel.tucked();
+    if (narrow && tucked) return setAside(null);
     // A hidden stage (its rail has no height; a phone's rail never has a box) says nothing about the room: as it was.
     const hidden = !narrow && railRef.current?.getBoundingClientRect().height === 0;
     if (!hidden && holdsBoth()) return setAside(null);
     setAside((known) => {
+      if (tucked && !hidden) return 'panel';
       if (known || hidden) return known;
       if (appearance.hasFocus()) return 'panel';
       return panel.hasFocus() || panel.touched() ? 'appearance' : 'panel';
