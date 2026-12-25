@@ -3957,8 +3957,9 @@ describe('the wiring of the editor’s parts (#552)', () => {
     expect(within(dialog).getByRole('button', { name: t('editor.conflict.showDiff') })).toBeTruthy();
   });
 
-  it('the bar counts the subchapters and the distinct models of the form', async () => {
-    await openStored();
+  it('the bar counts the subchapters and the distinct models of the form, also one that is not found', async () => {
+    await openStored({ modelIds: ['femur', 'ghost'], subchapterModels: [{ headingBlockId: 's2', modelId: 'ghost' }] });
+    await waitFor(() => expect(within(panelRow('s2')).getByText(t('editor.models.unknown'))).toBeTruthy());
     expect(screen.getByText(t('editor.status.summary', { subchapters: 3, models: 2 }))).toBeTruthy();
   });
 
