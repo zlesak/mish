@@ -202,13 +202,6 @@ export class ThreeJSScene {
     return new Promise((resolve) => requestAnimationFrame(() => resolve()));
   }
 
-  private async waitForSceneSettle(maxWaitMs = 2500): Promise<void> {
-    const start = Date.now();
-    while (this.rig.flying && Date.now() - start < maxWaitMs) await this.waitForNextFrame();
-    await this.waitForNextFrame();
-    await this.waitForNextFrame();
-  }
-
   /** Render loop: the camera (flight and controls), the stage, the callouts, the frame. */
   private animate = (): void => {
     if (!this.isAnimating) return;
@@ -565,54 +558,11 @@ export class ThreeJSScene {
     return this.areaFocus.last();
   }
 
-  /** JPEG data URL of the model at `width` × `height`, with the main texture (for the model's thumbnail). */
-  async getThumbnail(modelId: string, width: number, height: number): Promise<string> {
-    await this.waitForIdleActions();
-
-    const active = this.modelManager.getCurrentModel();
-    const targetModelId = active?.modelLoader ? active.id : modelId;
-    let model = this.modelManager.getCurrentModel();
-    if (!model || model.id !== targetModelId || !model.modelLoader) await this.showModelById(targetModelId);
-    model = this.modelManager.getCurrentModel();
-    if (!model || model.id !== targetModelId || !model.modelLoader) {
-      throw new Error('Model is not ready for thumbnail generation');
-    }
-
-    await this.fitCameraToModel(targetModelId);
-    await this.waitForSceneSettle(5000);
-    const camera = this.rig.camera;
-    if (!this.renderer || !camera) throw new Error('Renderer or camera not initialized');
-
-    const originalSize = new THREE.Vector2();
-    this.renderer.getSize(originalSize);
-    const originalAspect = camera.aspect;
-    const originalSelectedTextureId = this.lastSelectedTextureId;
-
-    try {
-      if (model.loadedMainTexture) {
-        await this.textureManager.switchToMainTexture(model);
-        this.showTexture(null);
-      }
-      this.renderer.setSize(width, height, false);
-      camera.aspect = width / height;
-      camera.updateProjectionMatrix();
-      this.render();
-      await this.waitForSceneSettle(1500);
-      this.render();
-      return this.renderer.domElement.toDataURL('image/jpeg', 1.0);
-    } finally {
-      this.renderer.setSize(originalSize.x, originalSize.y, false);
-      camera.aspect = originalAspect;
-      camera.updateProjectionMatrix();
-      let shown = originalSelectedTextureId;
-      if (shown && model.getOtherTexture(shown)) {
-        shown = (await this.textureManager.switchOtherTexture(shown, model)).lastSelectedTextureId;
-      } else if (shown === null && model.loadedMainTexture) {
-        await this.textureManager.switchToMainTexture(model);
-      }
-      this.showTexture(shown);
-      this.render();
-    }
+  /** The model on screen, the renderer and the view now, for its picture (#674, ./modelPicture.ts). */
+  pictureSource() {
+    const model = this.modelManager.getCurrentModel();
+    const { renderer } = this;
+    return this.disposed || !renderer || !model?.modelLoader ? null : { renderer, model, pose: this.rig.getView() };
   }
 
   /** Removes everything from the scene except the light. */
@@ -733,14 +683,6 @@ export class ThreeJSScene {
   private async getAuthHeaders(): Promise<AuthHeaders> {
     const token = await this.callbacks.getToken?.();
     return token ? { Authorization: `Bearer ${token}` } : {};
-  }
-
-  private async waitForIdleActions(maxWaitMs = 12000): Promise<void> {
-    const startedAt = Date.now();
-    while (this.actionQueue.length > 0) {
-      if (Date.now() - startedAt > maxWaitMs) throw new Error('Timed out waiting for Three.js actions to finish');
-      await new Promise((resolve) => setTimeout(resolve, 50));
-    }
   }
 
   /** Reports the running operation to the host (`onBusyChange`), the innermost one while they nest. */
