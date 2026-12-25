@@ -4,55 +4,51 @@ export type SpecimenSection = 'texture' | 'areas';
 
 interface Choice {
   narrow: boolean;
-  wide: boolean;
-  /** The user chose: the width of the stage no longer decides. */
+  /** The person opened or closed the panel: that holds in every layout. */
   touched: boolean;
   open: boolean;
+  /** The part of the panel used last: what a phone shows of an open panel. */
   section: SpecimenSection | null;
 }
 
 /**
  * What of the panel "Textura a oblasti" is open (#668). Beside the model it is one panel: open from the start on a wide
  * stage where the host says so (the page of a model), else behind its button. On a phone it is a bar of two buttons
- * below the model, one of the two parts open at a time, none from the start. The choice is not remembered, and crossing
- * the phone's width starts again. A change of the layout never hides the part that has the focus.
+ * below the model, one of the two parts open at a time, and only what the person opened. A turned or resized screen
+ * changes neither (#830): the start is decided once, and what the person chose stays. The choice is not remembered
+ * beyond the page.
  */
 export function useSpecimenPanel(
   openOnWide: boolean,
-  wide: boolean,
+  /** Whether the stage is wide; `null` until it was measured. */
+  wide: boolean | null,
   /** The layout of a phone, as the viewer lays the stage out: one source, so both change in one render. */
   narrow: boolean,
   /** The part that has the focus, read before the layout changes. */
   focusedSection: () => SpecimenSection | null,
+  /** The part a phone shows of a panel opened beside the model. */
+  first: SpecimenSection,
 ) {
-  const [chosen, setChosen] = useState<Choice>({
-    narrow,
-    wide,
-    touched: false,
-    open: false,
-    section: null,
-  });
-  if (chosen.narrow !== narrow || chosen.wide !== wide) {
+  const [chosen, setChosen] = useState<Choice>({ narrow, touched: false, open: false, section: null });
+  const [atStart, setAtStart] = useState<boolean | null>(null);
+  if (atStart === null && wide !== null) setAtStart(openOnWide && wide && !narrow);
+  if (chosen.narrow !== narrow) {
     const focused = focusedSection();
-    if (focused) setChosen({ narrow, wide, touched: true, open: true, section: narrow ? focused : null });
-    else if (chosen.narrow !== narrow) setChosen({ narrow, wide, touched: false, open: false, section: null });
-    else setChosen({ ...chosen, wide });
+    setChosen(focused ? { narrow, touched: true, open: true, section: focused } : { ...chosen, narrow });
   }
-  const open = chosen.touched ? chosen.open : openOnWide && wide;
+  const open = !narrow && (chosen.touched ? chosen.open : !!atStart);
+  const section = narrow && chosen.touched && chosen.open ? (chosen.section ?? first) : null;
   return {
     narrow,
+    /** The person opened or closed it. */
+    touched: chosen.touched,
     /** The one panel beside the model is open. */
-    open: !narrow && open,
+    open,
     /** The part open below the model on a phone. */
-    section: narrow ? chosen.section : null,
-    toggle() {
-      setChosen({ ...chosen, touched: true, open: !open });
-    },
-    toggleSection(section: SpecimenSection) {
-      setChosen({ ...chosen, section: chosen.section === section ? null : section });
-    },
-    close() {
-      setChosen({ ...chosen, touched: true, open: false, section: null });
+    section,
+    /** The person opened or closed it; on a phone, the part of it. */
+    choose(next: boolean, part: SpecimenSection | null = chosen.section) {
+      setChosen({ ...chosen, touched: true, open: next, section: part });
     },
   };
 }
