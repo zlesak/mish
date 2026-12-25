@@ -4,6 +4,7 @@
 // missing page (404, D7), and no management is offered.
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { COURSE_PROGRESS_KEY } from '@mish/course-context';
 import type { I18n } from '@mish/i18n';
 import { fakeAuth, tokensFor } from './auth';
 import { loadI18n, remote, testQueryClient } from './render';
@@ -41,24 +42,33 @@ const reading = (chapterId: string, read: number, total: number) => ({
   subchapterCount: total,
 });
 let courseStatus: number;
+let shown: typeof course;
 // What bart has started (newest first); c9 is a chapter of no course here.
 const partlyRead = () => [reading('c9', 1, 2), reading('c1', 4, 4), reading('c3', 1, 3)];
 let progress: ReturnType<typeof reading>[];
 let progressStatus: number;
 let listed: unknown[];
+/** The status of one request for progress, by the ids it asks for; may make it wait. */
+let progressPart: (ids: string[]) => number | Promise<number>;
 const fetchSpy = vi.fn(async (input: RequestInfo | URL) => {
   const url = new URL(String(input), 'https://app');
   if (url.pathname === '/api/courses') return json({ total: listed.length, page: 0, elements: listed });
   if (url.pathname === '/api/courses/K') {
-    if (courseStatus === 200) return json(course);
+    if (courseStatus === 200) return json(shown);
     return courseStatus === 404
       ? notFound()
       : json({ type: 'x', title: 'x', status: courseStatus, code: 'X' }, courseStatus);
   }
-  if (url.pathname === '/api/chapters/reading-progress' && progressStatus !== 200)
-    return json({ type: 'x', title: 'x', status: progressStatus, code: 'X' }, progressStatus);
-  if (url.pathname === '/api/chapters/reading-progress')
-    return json({ total: progress.length, page: 0, elements: progress });
+  if (url.pathname === '/api/chapters/reading-progress') {
+    // As the API: the chapters started, newest first, only the asked ones when ids are given, by pages (size 10).
+    const ids = url.searchParams.getAll('chapterId');
+    const status = await progressPart(ids);
+    if (status !== 200) return json({ type: 'x', title: 'x', status, code: 'X' }, status);
+    const rows = ids.length ? progress.filter((e) => ids.includes(e.chapter.id)) : progress;
+    const page = Number(url.searchParams.get('page') ?? 0);
+    const size = Number(url.searchParams.get('size') ?? 10);
+    return json({ total: rows.length, page, elements: rows.slice(page * size, (page + 1) * size) });
+  }
   return notFound();
 });
 const requests = (pathname: string) =>
@@ -74,6 +84,8 @@ beforeAll(async () => {
 }, 60_000);
 beforeEach(() => {
   courseStatus = 200;
+  shown = course;
+  progressPart = () => progressStatus;
   progress = partlyRead();
   progressStatus = 200;
   listed = [{ ...course, chapters: undefined }];
@@ -280,4 +292,66 @@ describe('#638: a course once said to be gone stays gone until a read succeeds',
       expect(screen.queryByRole('heading', { level: 1, name: 'Mozek' })).toBeTruthy();
     },
   );
+});
+
+describe("the progress of exactly the course's chapters (#768)", () => {
+  const asked = () => requests('/api/chapters/reading-progress').map((u) => u.searchParams.getAll('chapterId'));
+  const ids = Array.from({ length: 100 }, (_, i) => `k${i}`);
+  // The most chapters a course may have (CRS-031).
+  const full = () => ({ ...course, chapterIds: ids, chapters: ids.map((id) => entry(id, `Kapitola ${id}`)) });
+  const others = () => Array.from({ length: 120 }, (_, i) => reading(`x${i}`, 1, 2));
+
+  it('a chapter read before 100 others were started is still read, and "Pokračovat" goes past it', async () => {
+    progress = [...others(), reading('c1', 4, 4)];
+    const client = testQueryClient();
+    render(remote(i18n, '/courses/K', client));
+    expect(await screen.findByText(t('page.progress', { read: 1, total: 3 }))).toBeTruthy();
+    const resume = screen.getByRole('link', { name: t('page.continue', { name: 'Koncový mozek' }) });
+    expect(resume.getAttribute('href')).toBe('/chapters/c3?course=K');
+    expect(asked()).toEqual([['c1', 'c3', 'c4']]);
+    // Back from the reader (#389): it marks the course's progress stale, and what was just read shows.
+    progress = [reading('c3', 3, 3), reading('c1', 4, 4)];
+    await act(() => client.invalidateQueries({ queryKey: [COURSE_PROGRESS_KEY] }));
+    expect(await screen.findByText(t('page.progress', { read: 2, total: 3 }))).toBeTruthy();
+  });
+
+  it('a course of 100 chapters asks in five parts of 20, together all of them once, never more than before', async () => {
+    shown = full();
+    progress = [...others(), ...ids.slice(0, 99).map((id) => reading(id, 2, 2))];
+    render(remote(i18n, '/courses/K'));
+    expect(await screen.findByText(t('page.progress', { read: 99, total: 100 }))).toBeTruthy();
+    expect(asked().map((part) => part.length)).toEqual([20, 20, 20, 20, 20]);
+    expect(asked().flat()).toEqual(ids);
+    expect(requests('/api/chapters/reading-progress').every((u) => u.searchParams.get('size') === '20')).toBe(true);
+    expect(screen.getByRole('link', { name: t('page.continue', { name: 'Kapitola k99' }) })).toBeTruthy();
+  });
+
+  it('only chapters the reader may read are asked for', async () => {
+    shown = { ...course, chapters: [...course.chapters, { ...entry('c2', 'Skrytá'), accessible: false }] };
+    render(remote(i18n, '/courses/K'));
+    expect(await screen.findByText(t('page.progress', { read: 1, total: 3 }))).toBeTruthy();
+    expect(asked()).toEqual([['c1', 'c3', 'c4']]);
+  });
+
+  it.each([
+    ['fails', () => 500],
+    ['is still on its way', () => new Promise<number>(() => {})],
+  ])('while one part %s, no chapter says anything and nothing is counted', async (_, second) => {
+    shown = full();
+    progress = ids.map((id) => reading(id, 2, 2));
+    progressPart = (part) => (part.includes('k20') ? second() : 200);
+    render(remote(i18n, '/courses/K'));
+    const list = await screen.findByRole('list', { name: t('page.chapters') });
+    await waitFor(() => expect(asked()).toHaveLength(5));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(
+      within(list)
+        .getAllByRole('listitem')
+        .filter((r) => r.hasAttribute('data-state')),
+    ).toEqual([]);
+    expect(within(list).queryByText(i18n.t('common:reading.notStarted'))).toBeNull();
+    expect(screen.queryByText(new RegExp(t('page.progress', { read: 100, total: 100 })))).toBeNull();
+    expect(screen.queryByRole('link', { name: new RegExp(`^${t('page.continue', { name: '' })}`) })).toBeNull();
+    expect(document.querySelector('[aria-current="step"]')).toBeNull();
+  });
 });

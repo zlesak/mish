@@ -157,8 +157,9 @@ export function useUploads(
       const removed = entriesRef.current[at];
       drop(key);
       unpick(key);
-      const back = removed?.replaced;
-      if (!back) return;
+      if (!removed?.replaced) return;
+      // A choice made of the replacement is the returning file's.
+      const back = { ...removed.replaced, tookPlaceOf: [key, ...(removed.tookPlaceOf ?? [])] };
       if (removed?.replacedMode) {
         modeRef.current = removed.replacedMode;
         setMode(removed.replacedMode);
@@ -275,6 +276,7 @@ export function useUploads(
         const { uploadId, standsFor = [] } = existing;
         if (stored) candidate = { ...candidate, replaced: stored };
         candidate = { ...candidate, standsFor: uploadId ? [uploadId, ...standsFor] : standsFor };
+        candidate = { ...candidate, tookPlaceOf: [existing.key, ...(existing.tookPlaceOf ?? [])] };
         if (found.kind === 'second-model')
           candidate = { ...candidate, replacedMode: existing.replacedMode ?? modeRef.current };
         if (type === 'png' || type === 'jpeg') {

@@ -62,6 +62,8 @@ export interface FileEntry {
    * when it is sent (withReplacements, afterSave): the form stays after some saves.
    */
   readonly standsFor?: readonly string[];
+  /** The keys of the entries this one stands in place of: a choice made of one of them is this one's. */
+  readonly tookPlaceOf?: readonly string[];
   /** Of a new model file in a stored one's place: the answer about the GLB's own textures that comes back with it. */
   readonly replacedMode?: GlbTextureMode;
 }
@@ -207,9 +209,15 @@ export function afterSave(entries: readonly FileEntry[], sent: readonly FileEntr
 export const isBackground = (entry: Pick<FileEntry, 'stored'>) => entry.stored?.role === 'BACKGROUND_IMAGE';
 const isTexture = (entry: FileEntry) => usable(entry) && isImage(entry) && !isBackground(entry);
 
-/** The main texture before the teacher chooses: the stored main texture, else the first usable image (FILE-012). */
+const storedMain = (entry: FileEntry) => entry.stored?.role === 'MAIN_TEXTURE';
+
+/**
+ * The main texture before the teacher chooses: the stored main texture or the picture replacing it, else the first
+ * usable image (FILE-012).
+ */
 export const defaultMainKey = (entries: readonly FileEntry[]): string | null =>
-  (entries.find((e) => e.stored?.role === 'MAIN_TEXTURE') ?? entries.find(isTexture))?.key ?? null;
+  (entries.find((e) => storedMain(e) || (e.replaced && storedMain(e.replaced))) ?? entries.find(isTexture))?.key ??
+  null;
 
 /**
  * The main texture the tree uses: none while a GLB keeps its own texture (`additional`, every image is an other
@@ -217,7 +225,9 @@ export const defaultMainKey = (entries: readonly FileEntry[]): string | null =>
  */
 export function mainKeyFor(entries: readonly FileEntry[], choice: string | null, mode: GlbTextureMode): string | null {
   if (mode === 'additional') return null;
-  const chosen = entries.find((e) => e.key === choice && isTexture(e));
+  const chosen = entries.find(
+    (e) => (e.key === choice || (choice !== null && e.tookPlaceOf?.includes(choice))) && isTexture(e),
+  );
   return chosen ? chosen.key : defaultMainKey(entries);
 }
 
@@ -315,6 +325,43 @@ export function conflictFor(
     return { kind: 'glb-textures', model, embedded: model.check.embeddedTextures ?? 0 };
   return undefined;
 }
+
+/** A file still on its way: it may yet become part of the model. */
+const onItsWay = (entry: FileEntry) =>
+  entry.status === 'uploading' || entry.status === 'checking' || entry.status === 'interrupted';
+
+/**
+ * What the preview shows (#795): the checked files and, in the place of a file whose successor (or own new upload) is
+ * on its way, the checked one shown until now (`before`). Never a file that is not checked, or refused.
+ */
+export function previewFiles(entries: readonly FileEntry[], before: readonly FileEntry[]): FileEntry[] {
+  return entries.flatMap((entry) => {
+    if (entry.status === 'clean') return [entry];
+    if (!onItsWay(entry)) return [];
+    const held =
+      before.find((e) => e.key === entry.key) ?? before.find((e) => entry.standsFor?.includes(e.uploadId ?? ''));
+    return held ? [held] : [];
+  });
+}
+
+/**
+ * The preview's {@link previewFiles}, with the answers that go with them: while a new model file is on its way, the one
+ * about textures given for the model still shown; the teacher's main texture while it is among them.
+ */
+export function previewOf(
+  entries: readonly FileEntry[],
+  before: readonly FileEntry[],
+  mainChoice: string | null,
+  mode: GlbTextureMode,
+): { entries: FileEntry[]; mode: GlbTextureMode; mainKey: string | null } {
+  const files = previewFiles(entries, before);
+  const held = entries.find((e) => e.replacedMode && onItsWay(e))?.replacedMode ?? mode;
+  return { entries: files, mode: held, mainKey: mainKeyFor(files, mainChoice, held) };
+}
+
+/** The id a texture keeps through replacements of its file, so that the viewer's choice of it holds. */
+export const firstUploadId = (entries: readonly FileEntry[], uploadId: string): string =>
+  entries.find((e) => e.uploadId === uploadId)?.standsFor?.at(-1) ?? uploadId;
 
 /**
  * The tree for createModel / updateModel from the clean files, in the order they were added (the first image is the
