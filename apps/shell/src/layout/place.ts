@@ -110,6 +110,13 @@ const restoreAgain = () => {
 
 /** The entry on screen: what {@link note} writes once it has been left. */
 let here = '';
+/** The router's number of it (`history.state.idx`): only a step Forward raises it. */
+let number = 0;
+const numbered = (): number => (window.history.state as { idx?: number } | null)?.idx ?? 0;
+const arrived = () => {
+  here = entry();
+  number = numbered();
+};
 /** Where the entry on screen is still to go: until it is there. Kept for one that is left at its top before that. */
 let pending: number | undefined;
 let unfollow: (() => void) | undefined;
@@ -207,17 +214,17 @@ export function watchPlace(): () => void {
     // Also before the document has loaded: the new entry takes over the mode of the one left (#842).
     restoreByBrowser('auto');
     pushState.call(history, marked(state), ...rest);
-    here = entry();
+    arrived();
   };
   history.replaceState = (state, ...rest) => {
     // An entry without a mark is one the browser made by itself (a link to a fragment, numbered by watchHistorySteps):
     // the one before it is left now, and the browser is left to return to it.
     if (!visit()) forget();
     replaceState.call(history, marked(state, visit()), ...rest);
-    here = entry();
+    arrived();
   };
   if (!visit()) replaceState.call(history, marked(history.state), '');
-  here = entry();
+  arrived();
   window.addEventListener(
     'popstate',
     () => {
@@ -225,9 +232,9 @@ export function watchPlace(): () => void {
       // A fragment link nobody numbered is marked here.
       if (!visit()) history.replaceState(history.state, '');
       // Forward to a section of the page: WebKit has scrolled to it by now (#846).
-      else if (window.location.hash && here.endsWith(` ${address}`)) forget();
+      else if (numbered() > number && window.location.hash && here.endsWith(` ${address}`)) forget();
       else note();
-      here = entry();
+      arrived();
       pending = placeNoted();
       returnToPending(!!window.location.hash);
     },
