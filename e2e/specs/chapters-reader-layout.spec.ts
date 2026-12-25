@@ -8,8 +8,10 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { apiAs, deleteChapterViaApi } from '../lib/api';
+import { areaIdIn, type TextureWithAreas } from '../lib/areas';
 import { settle } from '../lib/routes';
 import { readSeed } from '../lib/seed';
+import { SEED_AREA, SEED_AREA_LINK_TEXT } from '../lib/seed-chapter';
 import { useSession } from '../lib/session';
 import { expectScrollTopClear } from '../lib/scroll-top';
 import { catalogText } from '../lib/texts';
@@ -25,13 +27,20 @@ test.beforeAll(async () => {
   if (!model) throw new Error('no seeded model: run the warm-up project first (lib/seed.ts)');
   const api = await apiAs('alice');
   try {
+    const served = await api.get(`/api/models/${model}`);
+    expect(served.ok(), await served.text()).toBe(true);
+    const texture = ((await served.json()) as { otherTextures: TextureWithAreas[] }).otherTextures[0]!;
+    const term =
+      `<mark class="texture-link" data-model-id="${model}" data-texture-id="${texture.id}" ` +
+      `data-area-id="${areaIdIn(texture, SEED_AREA.color)}">${SEED_AREA_LINK_TEXT}</mark>`;
     // Subchapters 1 and 2 are several screens long (the model would be far below the text in one column).
     const blocks = TITLES.flatMap((title, i) => [
       { id: IDS[i], type: 'header', data: { text: title, level: 1 } },
       ...Array.from({ length: i < 2 ? 14 : 1 }, (_, n) => ({
         id: `${IDS[i]}p${n}`,
         type: 'paragraph',
-        data: { text: sentence.repeat(6) },
+        // One term in the middle of subchapter 2.
+        data: { text: (i === 1 && n === 7 ? `Zde je ${term}. ` : '') + sentence.repeat(6) },
       })),
     ]);
     const created = await api.post('/api/chapters', {
@@ -362,6 +371,34 @@ test.describe('the size of the scene across widths', () => {
   );
 });
 
+// A tap does not focus the term in every engine (WebKit): the line being read stays all the same.
+for (const [width, height] of [
+  [390, 844],
+  [768, 1024],
+] as const)
+  test.describe(`a term of a collapsed model (${width} × ${height})`, () => {
+    test.use({ viewport: { width, height } });
+
+    test(
+      `#858: a term brings the model back and the line stays (${width} px)`,
+      { tag: ['@chapters', '@stack', '@cross-browser'] },
+      async ({ page }) => {
+        await open(page, 2);
+        await page.getByRole('button', { name: catalogText('shell:cookies.ok') }).click();
+        await page.getByRole('button', { name: catalogText('chapters:reader.model.collapse') }).click();
+        await expect(model(page)).toBeHidden();
+        const term = text(page).getByRole('button', { name: SEED_AREA_LINK_TEXT });
+        const top = () => term.evaluate((el) => el.getBoundingClientRect().top);
+        // Where the reader reads, below the place of the scene.
+        await term.evaluate((el) => window.scrollBy(0, el.getBoundingClientRect().top - window.innerHeight * 0.65));
+        const before = await top();
+        await term.click();
+        await expect(model(page)).toBeInViewport();
+        await expect.poll(async () => Math.abs((await top()) - before)).toBeLessThanOrEqual(2);
+      },
+    );
+  });
+
 // #858: a phone. The collapsed model comes back from anywhere, the line being read stays; "Předchozí / Další" are away
 // while the reader scrolls back up.
 for (const [width, height] of [
@@ -679,4 +716,31 @@ test.describe('the arrow that hides the text', () => {
     await expect(hide).toBeFocused();
     await expect.poll(() => page.evaluate(() => scrollY)).toBe(line);
   });
+
+  test(
+    'a window narrowed meanwhile: shown at the same paragraph',
+    { tag: ['@chapters', '@stack'] },
+    async ({ page }) => {
+      await open(page);
+      await page.evaluate(() => window.scrollTo(0, 2000));
+      // The paragraph at the line the reader reads by (65 % of the window).
+      await page.evaluate(() => {
+        const read = [...document.querySelectorAll('#chapter-text p')].find(
+          (p) => p.getClientRects().length > 0 && p.getBoundingClientRect().bottom > innerHeight * 0.65,
+        );
+        Object.assign(window, { read });
+      });
+      await button(page, 'reader.chapterText.hide').click();
+      await page.setViewportSize({ width: 1024, height: 800 });
+      await button(page, 'reader.chapterText.show').click();
+      await expect
+        .poll(() =>
+          page.evaluate(() => {
+            const { top, bottom } = (window as unknown as { read: Element }).read.getBoundingClientRect();
+            return top <= innerHeight * 0.65 + 2 && bottom >= innerHeight * 0.65 - 2;
+          }),
+        )
+        .toBe(true);
+    },
+  );
 });

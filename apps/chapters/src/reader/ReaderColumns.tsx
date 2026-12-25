@@ -17,7 +17,7 @@ import { hasNoWebGL2, looseSceneRule, revealUnderScene, useWideColumns } from '@
 import { useTranslation } from '@mish/i18n';
 import { Button } from '@mish/ui/button';
 import { WIDE_QUERY } from './useFloatingNav';
-import { useCollapseMove, type CollapseMove } from './useCollapseMove';
+import { keepPlace, takePlace, useCollapseMove, type CollapseMove, type Place } from './useCollapseMove';
 import styles from './Reader.module.css';
 
 export interface SceneSize {
@@ -266,13 +266,24 @@ export function ReaderColumns({
 
   // The enlarged scene is brought to the top of the window; the text comes back where it was read. Another step only
   // shows its text (its own move follows).
+  // A window of another width wraps the text anew: the line is found again by its block, not by the number of pixels.
+  const readRef = useRef<{ width: number; place: Place } | null>(null);
+  const toggleEnlarged = () => {
+    const text = textRef.current;
+    if (!size.enlarged && text) readRef.current = { width: window.innerWidth, place: takePlace(text, null) };
+    size.toggleEnlarged();
+  };
   const shownRef = useRef({ enlarged: false, place: size.place });
   useLayoutEffect(() => {
     const before = shownRef.current.enlarged;
     shownRef.current = { enlarged: size.enlarged, place: size.place };
     if (size.enlarged === before) return;
     if (size.enlarged) rootRef.current?.scrollIntoView?.({ block: 'start', behavior: 'instant' });
-    else window.scrollTo({ top: size.place(), behavior: 'instant' });
+    else {
+      window.scrollTo({ top: size.place(), behavior: 'instant' });
+      const read = readRef.current;
+      if (read && read.width !== window.innerWidth && read.place.target.getClientRects().length) keepPlace(read.place);
+    }
   });
 
   const sceneColumn =
@@ -294,7 +305,7 @@ export function ReaderColumns({
           </h2>
           {plain || notice ? null : (
             <>
-              <Button variant="secondary" className={styles.enlarge} onPress={size.toggleEnlarged}>
+              <Button variant="secondary" className={styles.enlarge} onPress={toggleEnlarged}>
                 {size.enlarged ? t('reader.model.back') : t('reader.model.enlarge')}
               </Button>
               <Button
@@ -380,7 +391,7 @@ export function ReaderColumns({
             variant="secondary"
             aria-label={size.enlarged ? t('reader.chapterText.show') : t('reader.chapterText.hide')}
             aria-expanded={!size.enlarged}
-            onPress={size.toggleEnlarged}
+            onPress={toggleEnlarged}
           >
             <span aria-hidden="true">{size.enlarged ? '›' : '‹'}</span>
           </Button>
