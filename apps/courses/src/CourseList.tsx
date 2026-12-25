@@ -1,3 +1,4 @@
+import { browserStorage } from '@mish/auth';
 import { useEffect, useRef, type ReactNode } from 'react';
 import { keepPreviousData } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router';
@@ -46,7 +47,7 @@ import styles from './courses.module.css';
 // The panel's field (Stav) loads on the first open of "Filtry", never with the listing (as the chapters' listing).
 const FilterFields = lazyRetry(() => import('./FilterFields'));
 
-const storage = () => (typeof window === 'undefined' ? undefined : window.localStorage);
+const storage = () => browserStorage('localStorage');
 
 /**
  * A description in the list: its line breaks are kept, its empty lines left out, which would otherwise take the two

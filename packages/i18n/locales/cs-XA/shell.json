@@ -54,6 +54,8 @@
   },
   "signIn": {
     "redirecting": "⟦Přěěšměřóóváváám ňá přííhlášěěňí…⟧",
+    "blockedText": "⟦Přóóhlížěěč ťómůůťó wěěbů žáákážůůjě ůůkláďááť ďáťáá, běž ťóóhó šěě ňěďáá příhláášíť.⟧",
+    "blockedHint": "⟦V ňáášťávěěňí přóóhlížěěčě póóvólťěě přó ťěěňťó wěěb šóůůbóřýý čóóókíěě á ďááťá wěěbů áá žkůšťěě ťó žňóóvů.⟧",
     "unavailableHint": "⟦ÓÓběčňéé íňfóóřmáčěě ó ááplíkááčí fůůňgůjíí í běěž příhláášěňíí.⟧",
     "unavailableNote": "⟦Přííhlášěěňí ťěěď ňěfůůňgůjěě.⟧",
     "retry": "⟦Žkůůšíť žňóóvů⟧",

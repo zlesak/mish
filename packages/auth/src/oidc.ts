@@ -10,6 +10,7 @@ import {
   type UserProfile,
 } from 'oidc-client-ts';
 import { SignInServiceError, SIGNED_OUT_STATE, type OidcPort, type SigninMode, type TokenSet } from './session';
+import { browserStorage } from './storage';
 
 /** How long a sign-in or a sign-out waits for Keycloak before it says that it cannot be reached. */
 const REACH_MS = 5_000;
@@ -68,24 +69,30 @@ export interface OidcSettings {
 }
 
 export function createOidcPort(settings: OidcSettings): OidcPort {
-  const options = {
-    authority: settings.authority,
-    client_id: settings.clientId,
-    redirect_uri: settings.origin + settings.callbackPath,
-    post_logout_redirect_uri: `${settings.origin}/`,
-    response_type: 'code',
-    // The code and state come back in the URL fragment: never sent to nginx (access log) nor in a Referer (DEVCR-V4).
-    response_mode: 'fragment' as const,
-    scope: 'openid',
-    // The PKCE verifier and `state` survive the redirect in this tab's sessionStorage and are deleted by the callback;
-    // they are not tokens. The default store (localStorage) would share them with every tab.
-    stateStore: new WebStorageStateStore({ store: window.sessionStorage }),
-    loadUserInfo: false,
+  /** Read on first use: the page starts also where the browser forbids the storage (#841). */
+  const options = () => {
+    const store = browserStorage('sessionStorage');
+    // Never another store instead: the library's default is localStorage.
+    if (!store) throw new Error('no sessionStorage');
+    return {
+      authority: settings.authority,
+      client_id: settings.clientId,
+      redirect_uri: settings.origin + settings.callbackPath,
+      post_logout_redirect_uri: `${settings.origin}/`,
+      response_type: 'code',
+      // The code and state come back in the URL fragment: never sent to nginx (access log) nor in a Referer (DEVCR-V4).
+      response_mode: 'fragment' as const,
+      scope: 'openid',
+      // The PKCE verifier and `state` survive the redirect in this tab's sessionStorage and are deleted by the callback;
+      // they are not tokens. The default store (localStorage) would share them with every tab.
+      stateStore: new WebStorageStateStore({ store }),
+      loadUserInfo: false,
+    };
   };
   let oidc: OidcClient | undefined;
   /** Made on first use: with the document just read the library does not ask for it a second time. */
   const client = (metadata?: Partial<OidcMetadata>) =>
-    (oidc ??= new OidcClient({ ...options, ...(metadata === undefined ? {} : { metadata }) }));
+    (oidc ??= new OidcClient({ ...options(), ...(metadata === undefined ? {} : { metadata }) }));
   /** Claims of the last id token: oidc-client-ts checks that a refreshed id token belongs to the same `sub`. */
   let profile: UserProfile | undefined;
 
@@ -143,7 +150,7 @@ export function createOidcPort(settings: OidcSettings): OidcPort {
     },
     async clearStaleState() {
       // It only reads the store, and runs before the first sign-in address: not through the one `client` keeps.
-      await new OidcClient(options).clearStaleState();
+      await new OidcClient(options()).clearStaleState();
     },
     async signoutUrl(idToken) {
       const request = await client().createSignoutRequest({

@@ -1,3 +1,4 @@
+import { browserStorage } from '@mish/auth';
 import { RENDERED_LOCATION_ATTRIBUTE } from './renderedLocation';
 
 /**
@@ -94,7 +95,7 @@ export function followPlace(align: () => boolean, watched: readonly Element[] = 
 
 const KEY = 'mish.place';
 /** Where the reader was on the entries they left scrolled, the last one at the end: [entry, scrollY]. */
-const placesLeft = () => JSON.parse(window.sessionStorage.getItem(KEY) ?? '[]') as [string, number][];
+const placesLeft = () => JSON.parse(browserStorage('sessionStorage')?.getItem(KEY) ?? '[]') as [string, number][];
 /** How many are kept: an older one is opened at the top. */
 const KEPT = 50;
 

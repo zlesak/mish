@@ -54,6 +54,8 @@
   },
   "signIn": {
     "redirecting": "Přesměrovávám na přihlášení…",
+    "blockedText": "Prohlížeč tomuto webu zakazuje ukládat data, bez toho se nedá přihlásit.",
+    "blockedHint": "V nastavení prohlížeče povolte pro tento web soubory cookie a data webu a zkuste to znovu.",
     "unavailableHint": "Obecné informace o aplikaci fungují i bez přihlášení.",
     "unavailableNote": "Přihlášení teď nefunguje.",
     "retry": "Zkusit znovu",

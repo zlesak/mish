@@ -3,6 +3,7 @@
 // load the session is restored from Keycloak's SSO session without leaving the page (prompt=none in a hidden frame).
 import { describeError, isGrantRefused } from './log';
 import { safeReturnTo } from './return-to';
+import { browserStorage, canSignIn } from './storage';
 import { userOf, type AuthUser } from './token';
 
 export interface TokenSet {
@@ -57,8 +58,8 @@ export type AuthState =
   /** Start-up: asking Keycloak whether the browser still has a session. */
   | { readonly status: 'restoring' }
   /** `unavailable`: the start-up restore got no answer from the sign-in service, so who is here is not known. */
-  /** `signingIn`: a press is on its way to Keycloak. */
-  | { readonly status: 'anonymous'; readonly unavailable?: true; readonly signingIn?: true }
+  /** `signingIn`: a press is on its way to Keycloak. `blocked`: the browser lets the site keep no data (#841). */
+  | { readonly status: 'anonymous'; readonly unavailable?: true; readonly blocked?: true; readonly signingIn?: true }
   | { readonly status: 'signed-in'; readonly user: AuthUser }
   /**
    * Keycloak ended the session (refresh refused): requests wait until the user signs in again in place. `dismissed`:
@@ -269,7 +270,7 @@ export function createAuthClient(options: AuthClientOptions): AuthClient {
     options.endPage?.(false, undefined, url);
     await forget();
     // The other tabs hear of it only when Keycloak has ended the session (finishSignOut): until then it may stay.
-    if (userId !== undefined) sessionStorage.setItem(SIGNED_OUT_KEY, `${Date.now()} ${userId}`);
+    if (userId !== undefined) browserStorage('sessionStorage')?.setItem(SIGNED_OUT_KEY, `${Date.now()} ${userId}`);
     // The page leaves for Keycloak's end-session endpoint; the state stays until then, because an "anonymous" here
     // would make a route guard start a sign-in that races the logout (and Keycloak's session would still be alive).
     options.navigate(url);
@@ -401,7 +402,15 @@ export function createAuthClient(options: AuthClientOptions): AuthClient {
     );
   }
 
+  /** True where no sign-in can work: the state then says so, and nothing is asked of Keycloak. */
+  function blocked(): boolean {
+    if (canSignIn()) return false;
+    if (state.status === 'restoring' || state.status === 'anonymous') setState({ status: 'anonymous', blocked: true });
+    return true;
+  }
+
   async function signIn(returnTo: string, { replace = false } = {}): Promise<void> {
+    if (blocked()) throw new Error('the browser lets this site keep no data');
     const p = await port();
     const url = await p.signinUrl({ returnTo: safeReturnTo(returnTo, options.origin), mode: 'redirect' });
     (replace ? options.replace : options.navigate)(url);
@@ -434,8 +443,9 @@ export function createAuthClient(options: AuthClientOptions): AuthClient {
       announce = join(heard);
     },
     finishSignOut(url) {
-      const note = sessionStorage.getItem(SIGNED_OUT_KEY);
-      sessionStorage.removeItem(SIGNED_OUT_KEY);
+      const store = browserStorage('sessionStorage');
+      const note = store?.getItem(SIGNED_OUT_KEY) ?? null;
+      store?.removeItem(SIGNED_OUT_KEY);
       if (note === null || new URL(url).searchParams.get('state') !== SIGNED_OUT_STATE) return false;
       const space = note.indexOf(' ');
       const at = space > 0 ? Number(note.slice(0, space)) : Number.NaN;
@@ -451,6 +461,7 @@ export function createAuthClient(options: AuthClientOptions): AuthClient {
       }
     },
     async restore() {
+      if (blocked()) return;
       try {
         const p = await port();
         const callback = await options.silentSignin(await p.signinUrl({ returnTo: '/', mode: 'silent' }));

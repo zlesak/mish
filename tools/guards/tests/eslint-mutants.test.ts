@@ -437,6 +437,34 @@ const mutants: Mutant[] = [
     code: 'export function Mutant() {\n  return <p>Modely</p>;\n}\n',
     expectRule: 'i18next/no-literal-string',
   },
+  {
+    rule: '#841',
+    name: 'a storage read outside try',
+    file: 'apps/shell/src/mutant.ts',
+    code: "export const theme = () => window.localStorage.getItem('t');\n",
+    expectRule: 'mish/guarded-storage',
+  },
+  {
+    rule: '#841',
+    name: 'a bare sessionStorage in a package',
+    file: 'packages/auth/src/mutant.ts',
+    code: 'export const clear = () => sessionStorage.clear();\n',
+    expectRule: 'mish/guarded-storage',
+  },
+  {
+    rule: '#841',
+    name: 'indexedDB as a default parameter',
+    file: 'packages/ui/src/mutant.ts',
+    code: "export const open = (factory = indexedDB) => factory.open('a');\n",
+    expectRule: 'mish/guarded-storage',
+  },
+  {
+    rule: '#841',
+    name: 'a function declared in a try, run later',
+    file: 'apps/models/src/mutant.ts',
+    code: 'export function later(): () => number {\n  try {\n    return () => localStorage.length;\n  } catch (error) {\n    throw error;\n  }\n}\n',
+    expectRule: 'mish/guarded-storage',
+  },
 ];
 
 describe('ESLint guards fire on mutants', () => {
@@ -625,6 +653,14 @@ describe('ESLint guards accept the allowed form (controls)', () => {
     const result = await lint(
       'apps/models/src/Mutant.tsx',
       'const t = (key: string) => key;\nexport function Mutant() {\n  return <p className="x">{t(\'models.title\')}</p>;\n}\n',
+    );
+    expect(result.messages).toEqual([]);
+  });
+
+  it('#841: a storage read in a try, and a property that only shares the name', async () => {
+    const result = await lint(
+      'apps/models/src/mutant.ts',
+      'export function read(options: { localStorage: string }) {\n  try {\n    return window.localStorage.getItem(options.localStorage);\n  } catch (error) {\n    console.warn(error);\n    return null;\n  }\n}\n',
     );
     expect(result.messages).toEqual([]);
   });

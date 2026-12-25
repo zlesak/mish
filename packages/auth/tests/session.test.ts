@@ -500,6 +500,17 @@ describe('authFetch (R16: Authorization on every request; X-Request-Id)', () => 
     expect(client.getState().status).toBe('expired');
   });
 
+  it('site data forbidden while somebody is signed in does not sign them out (#841)', async () => {
+    setup();
+    await signIn();
+    const getter = vi.spyOn(window, 'sessionStorage', 'get').mockImplementation(() => {
+      throw new DOMException('denied', 'SecurityError');
+    });
+    await expect(client.signIn('/models')).rejects.toThrow();
+    getter.mockRestore();
+    expect(client.getState()).toMatchObject({ status: 'signed-in', user: { id: 'u-1' } });
+  });
+
   it('a different user in the re-login popup does not inherit the waiting requests: they fail, nothing is re-sent', async () => {
     setup({ refresh: vi.fn(async () => Promise.reject(tokenEndpointError('invalid_grant'))) });
     vi.spyOn(console, 'warn').mockImplementation(() => undefined);
