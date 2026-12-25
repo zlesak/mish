@@ -1,0 +1,88 @@
+{
+  "offer": {
+    "title": "Would you like a tour of the system?",
+    "text": "A short tour shows where to find things in MISH. Nothing changes during it and you can end it at any time. You can also start it later from the account menu (System tour).",
+    "textPhone": "A short tour shows where to find things in MISH. Nothing changes during it and you can end it at any time. You can also start it later from the menu in the header (System tour).",
+    "start": "Take the tour",
+    "dismiss": "Not now"
+  },
+  "next": "Next",
+  "back": "Back",
+  "finish": "Finish",
+  "close": "End the tour",
+  "tryIt": "Try it",
+  "loading": "Loading the next step of the tour…",
+  "progress": "Step {current} of {total}",
+  "unsaved": "The tour cannot go on: this page has unsaved changes. Save them or leave the page, then start the tour again.",
+  "saving": "The tour cannot go on: a save is running on this page. Wait for its result, then start the tour again.",
+  "steps": {
+    "welcome": {
+      "title": "Welcome to MISH",
+      "body": "In a few steps we show you where to find things. Nothing changes; end the tour with the End button or the Esc key."
+    },
+    "nav": {
+      "title": "Main navigation",
+      "body": "Overview, Models, Chapters, Quizzes and Courses. The order follows how content is built: from a model to a course."
+    },
+    "account": {
+      "title": "Account menu",
+      "body": "Your profile, My results, signing out and this tour (System tour) whenever you want to take it again."
+    },
+    "models": {
+      "title": "1. Model",
+      "body": "Start with a 3D model with textures. A chapter cannot be saved without a main model."
+    },
+    "search": {
+      "title": "Search and filters",
+      "body": "Every listing has a search and filters, so you find your content quickly."
+    },
+    "chapters": {
+      "title": "2. Chapter",
+      "body": "Write the chapter's text and attach the model to it."
+    },
+    "quizzes": {
+      "title": "3. Quiz",
+      "body": "Prepare questions for the chapter. A quiz takes over its chapter's visibility."
+    },
+    "groups": {
+      "title": "4. Groups",
+      "body": "In Courses, first create a group: the list of students you grant the course to."
+    },
+    "courses": {
+      "title": "5. Course",
+      "body": "Put the chapters of the course in order and grant the course to the group."
+    },
+    "sharing": {
+      "title": "6. Sharing",
+      "body": "Open your chapter and in the Collaborators panel invite a colleague with the right “Share” or “Edit”."
+    },
+    "myCourses": {
+      "title": "My courses",
+      "body": "Here are the courses your teacher granted you. You join a group with a code from your teacher."
+    },
+    "reading": {
+      "title": "Reading a chapter",
+      "body": "Open a chapter from the listing. It is read subchapter by subchapter and MISH remembers where you stopped."
+    },
+    "model3d": {
+      "title": "3D model",
+      "body": "In a chapter or on a model, rotate it by dragging or with the arrow keys. Labels show the areas; a click selects an area."
+    },
+    "quizStart": {
+      "title": "Quiz",
+      "body": "Open a quiz from the listing and start it with Start quiz. An unfinished attempt waits for you."
+    },
+    "myResults": {
+      "title": "My results",
+      "body": "The results of your quizzes are here. The account menu links here too."
+    },
+    "adminContent": {
+      "title": "Managing content",
+      "body": "As an administrator you see every chapter and may edit it or change its owner."
+    },
+    "adminGroups": {
+      "title": "All groups",
+      "body": "You see the groups of every teacher and the courses granted to them."
+    }
+  }
+}

@@ -1,0 +1,102 @@
+{
+  "description": "MISH je výuková aplikace pro anatomii: skeny skutečných preparátů, odborný výklad a kvízy na jednom místě.",
+  "lead": "Skeny skutečných preparátů, odborný výklad a kvízy na jednom místě.",
+  "start": "Začít studovat",
+  "overview": "Přejít na přehled",
+  "tryIt": "Vyzkoušet bez přihlášení",
+  "models": "Prohlédnout modely",
+  "plate": "{name}, stehenní kost. Fotogrammetrický sken skutečného preparátu s {count, number} pojmenovanými oblastmi.",
+  "plateStandIn": "Ukázkový model: vygenerovaný prstenec, ne anatomický preparát.",
+  "stageLabel": "3D sken stehenní kosti. Šipkami jej otáčíte.",
+  "stageLabelStandIn": "3D ukázkový model. Šipkami jej otáčíte.",
+  "stage": {
+    "outer": "Vnější okraj",
+    "top": "Horní plocha",
+    "inner": "Vnitřní okraj",
+    "hint": "Táhněte a otáčejte",
+    "loading": "Model se načítá…",
+    "late": "Model ještě není k dispozici, kvíz pokračuje s názvy."
+  },
+  "chapter": {
+    "title": "Čtete a kost se natáčí s vámi",
+    "titleStill": "Výklad, který ukazuje na model",
+    "intro": "Pojmy v kapitole vedou přímo na místo na modelu. Vyberte si některý.",
+    "introStill": "V aplikaci vedou pojmy v kapitole přímo na místo na modelu.",
+    "p1": "Horní konec stehenní kosti nese kulovitou hlavici, {head}. S tělem kosti ji spojuje krček, {neck}.",
+    "p2": "Zevně od krčku vystupuje velký chocholík, {major}, dovnitř a dozadu míří malý chocholík, {minor}. Vpředu mezi nimi probíhá {line}, vzadu výrazný hřeben {crest}."
+  },
+  "structures": {
+    "title": "Každá struktura má své jméno i místo",
+    "intro": "Klikněte do seznamu, nebo rovnou na kost.",
+    "introStill": "V aplikaci si strukturu vyberete v seznamu, nebo kliknete rovnou na model.",
+    "paint": "Obarvit všechny oblasti"
+  },
+  "quiz": {
+    "title": "A teď bez nápovědy",
+    "progress": "Otázka {current, number} z {total, number}. Klikněte na kost, nebo vyberte písmeno.",
+    "progressNoModel": "Otázka {current, number} z {total, number}. Vyberte jednu odpověď.",
+    "where": "Kde je {name}?",
+    "options": "Odpovědi",
+    "correct": "Správně",
+    "wrong": "Tohle je {name}",
+    "optionCorrect": "{option}, správná odpověď",
+    "optionWrong": "{option}, vaše chybná odpověď",
+    "why": {
+      "trochanterMinor": "Malý chocholík leží na vnitřní zadní straně pod krčkem. Upíná se na něj musculus iliopsoas.",
+      "condylusMedialis": "Vnitřní kondyl je na téže straně jako hlavice kosti.",
+      "faciesPatellaris": "Po této styčné ploše na přední straně klouže při ohýbání kolene čéška."
+    },
+    "next": "Další otázka",
+    "finish": "Zobrazit výsledek",
+    "score": "{score, number} z {total, number}",
+    "perfect": "Bez chyby. V aplikaci na vás čekají celé kvízy ke každé kapitole.",
+    "retryHint": "V aplikaci se můžete vrátit ke kapitole a kvíz zkusit znovu.",
+    "again": "Zkusit znovu",
+    "latinFor": "Jak se latinsky jmenuje {name}?",
+    "names": {
+      "trochanterMinor": "malý chocholík",
+      "condylusMedialis": "vnitřní kondyl",
+      "faciesPatellaris": "styčná plocha pro čéšku"
+    },
+    "notRight": "Tohle není správně"
+  },
+  "features": {
+    "label": "Kde a jak MISH funguje",
+    "browserTitle": "V prohlížeči",
+    "browserText": "Bez instalace, na počítači, tabletu i telefonu.",
+    "keyboardTitle": "I z klávesnice",
+    "keyboardText": "Model otočíte šipkami, kvíz vyřešíte bez myši.",
+    "languageTitle": "Česky a anglicky",
+    "languageText": "Názvosloví struktur zůstává latinské.",
+    "themeTitle": "Ve dne i v noci",
+    "themeText": "Světlý a tmavý režim se stejnou čitelností."
+  },
+  "teach": {
+    "title": "Výuku si postavíte sami",
+    "lead": "Od nahraného skenu po výsledky skupiny. Vyučující k tomu nepotřebuje programátora.",
+    "tabs": "Nástroje pro vyučující",
+    "chapterTitle": "Kapitola s odkazy na model",
+    "chapterText": "Píšete text a pojmy propojíte s oblastmi kosti. Kontrola najde odkaz, který nikam nevede.",
+    "chapterAlt": "Editor kapitoly Stehenní kost: proximální konec",
+    "quizTitle": "Kvíz přímo na preparátu",
+    "quizText": "Výběr, přiřazení, řazení i označení struktury na modelu.",
+    "quizAlt": "Editor kvízové otázky na označení oblasti modelu",
+    "resultsTitle": "Výsledky skupiny",
+    "resultsText": "Průměrná úspěšnost a rozložení výsledků podle skupiny nebo kurzu.",
+    "resultsAlt": "Přehled výsledků kvízu Stehenní kost: procvičení",
+    "caption": "Skutečná obrazovka aplikace s ukázkovými daty"
+  },
+  "coop": {
+    "title": "Za MISH stojí dvě hradecké fakulty",
+    "lfhk": "Zajišťuje preparáty a odborný obsah.",
+    "fim": "Vyvíjí aplikaci a zpracovává 3D modely."
+  },
+  "end": {
+    "title": "Preparáty čekají uvnitř",
+    "lead": "Přihlásíte se univerzitním účtem."
+  },
+  "facultyFimAlt": "Fakulta informatiky a managementu Univerzity Hradec Králové",
+  "facultyLfhkAlt": "Lékařská fakulta v Hradci Králové Univerzity Karlovy",
+  "newWindow": "(otevře se v novém okně)",
+  "info": "Informace o aplikaci"
+}

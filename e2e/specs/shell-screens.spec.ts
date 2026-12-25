@@ -19,7 +19,7 @@ const stack = !!process.env['BASE_URL'];
 /** New and changed routes of the shell. On the local release server /profile is the "sign-in unavailable" page. */
 const routes = [
   { path: '/', h1: shell.home.title },
-  { path: '/info', h1: shell.info.title },
+  { path: '/info', h1: texts.info.title },
   { path: '/does-not-exist', h1: shell.notFound.title },
   ...(stack ? [] : [{ path: '/profile', h1: shell.signIn.title }]),
 ];
@@ -155,7 +155,7 @@ test('the header has one row from 320 px up, for a visitor and for a signed-in u
     }
   };
   await page.goto('/info');
-  await expect(h1(page)).toHaveText(shell.info.title);
+  await expect(h1(page)).toHaveText(texts.info.title);
   await expect(phoneMenuButton(page)).toHaveCount(0);
   await oneRow('visitor');
   if (!stack) return;
@@ -189,7 +189,7 @@ test(
     const tab = browserName === 'webkit' ? 'Alt+Tab' : 'Tab';
     await page.setViewportSize({ width: 390, height: 700 });
     await page.goto('/info');
-    await expect(h1(page)).toHaveText(shell.info.title);
+    await expect(h1(page)).toHaveText(texts.info.title);
     await scrollBackTo(page, 900);
     await expect.poll(() => headerTop(page)).toBe(0);
     const header = page.getByRole('banner');
@@ -291,8 +291,8 @@ test('pre-rendered landing (VO-06): "/" has its content without the scripts of t
   await page.goto('/');
   await expect(h1(page)).toHaveText(shell.home.title);
   // #254: a visitor's calls to action lead to sign-in (the prerendered markup is the visitor's); "Začít studovat" ends on the overview.
-  await expect(page.getByRole('link', { name: shell.landing.start }).first()).toHaveAttribute('href', '/sign-in');
-  await expect(page.getByRole('link', { name: shell.landing.tryIt })).toHaveAttribute('href', '#chapter');
+  await expect(page.getByRole('link', { name: texts.landing.start }).first()).toHaveAttribute('href', '/sign-in');
+  await expect(page.getByRole('link', { name: texts.landing.tryIt })).toHaveAttribute('href', '#chapter');
   await expect(page.getByRole('contentinfo')).toBeVisible();
   for (const other of ['/info', '/models', '/does-not-exist']) {
     await page.goto(other);
@@ -308,9 +308,9 @@ test('pre-rendered landing (VO-06): "/" has its content without the scripts of t
 
 test('with JavaScript the app replaces the landing markup on another path (no landing text left)', async ({ page }) => {
   await page.goto('/info');
-  await expect(h1(page)).toHaveText(shell.info.title);
+  await expect(h1(page)).toHaveText(texts.info.title);
   await expect(page.locator('[data-prerendered]')).toHaveCount(0);
-  expect(await page.locator('body').ariaSnapshot()).not.toContain(shell.landing.lead.slice(0, 40));
+  expect(await page.locator('body').ariaSnapshot()).not.toContain(texts.landing.lead.slice(0, 40));
 });
 
 // DEVCR-V5 MAJOR 1: TTFB and FCP of a remote route went to /unmatched because they arrive before the remote renders.
@@ -356,7 +356,7 @@ test('without JavaScript: the landing names itself, every path says JavaScript i
   const page = await context.newPage();
   await page.goto('/');
   await expect(page).toHaveTitle(`${shell.app.name} – ${shell.home.title}`);
-  expect(await page.locator('meta[name="description"]').getAttribute('content')).toBe(shell.landing.description);
+  expect(await page.locator('meta[name="description"]').getAttribute('content')).toBe(texts.landing.description);
   // Chromium's script-disabled emulation keeps parsing <noscript> as text, so the notice is checked in the markup.
   for (const path of ['/', '/info']) {
     const html = await (await context.request.get(path)).text();
@@ -397,15 +397,15 @@ test(
     await page.locator('#username').fill('alice');
     await page.locator('#password').fill(password);
     await page.locator('#kc-login').click();
-    await expect(h1(page)).toHaveText(shell.profile.title);
+    await expect(h1(page)).toHaveText(texts.profile.title);
     // The profile is the user's name and "Odhlásit se": no roles, no link to Keycloak's account console.
     await expect(page.locator('dd').first()).toContainText(/alice/i);
-    await expect(page.getByRole('button', { name: shell.profile.signOut })).toBeVisible();
+    await expect(page.getByRole('button', { name: texts.profile.signOut })).toBeVisible();
     await expect(page.getByText('MISH-ucitele', { exact: false })).toHaveCount(0);
     await expect(page.locator('main a[href*="/realms/mish/account"]')).toHaveCount(0);
     await expect(page.locator('header a[href="/info#help"]')).toHaveCount(0);
     await page.goto('/profile');
-    await expect(h1(page)).toHaveText(shell.profile.title);
+    await expect(h1(page)).toHaveText(texts.profile.title);
     await page.getByRole('link', { name: shell.app.name }).click();
     await expect(page).toHaveURL(/\/$/); // #246: the word mark always leads to the home page, the overview is "Přehled"
     await page.goto('/this-does-not-exist');

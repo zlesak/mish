@@ -12,11 +12,12 @@ import { LEAVE_GUARD_CHECK, SIGN_OUT_CHECK } from '../../src/auth/signOut';
 
 let i18n: I18n;
 const timers: number[] = [];
-const t = (key: string, values: Record<string, unknown> = {}) => i18n.t(`shell:${key}`, values);
+const t = (key: string, values: Record<string, unknown> = {}) =>
+  i18n.t(key.includes(':') ? key : `shell:${key}`, values);
 
 beforeEach(async () => {
   vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-  i18n = await createI18n({ namespaces: ['shell'] });
+  i18n = await createI18n({ namespaces: ['shell', 'landing', 'info', 'profile', 'study', 'tour'] });
   const later = window.setTimeout.bind(window);
   vi.spyOn(window, 'setTimeout').mockImplementation(((fn: () => void, ms?: number) => {
     const id = later(fn, ms);
@@ -429,7 +430,7 @@ it("the profile page's button asks the same way", async () => {
     </I18nextProvider>,
   );
   fireEvent.change(screen.getByRole('textbox', { name: 'name' }), { target: { value: 'Mozek' } });
-  fireEvent.click(await screen.findByRole('button', { name: t('profile.signOut') }));
+  fireEvent.click(await screen.findByRole('button', { name: t('profile:signOut') }));
   await question();
   expect(page.port.signoutUrl).not.toHaveBeenCalled();
 });

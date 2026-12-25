@@ -189,8 +189,8 @@ Then('neodejde žádná dávka učebních událostí', async ({ page, learning }
 const PREFERENCES = '/api/analytics/me/preferences';
 const objectionBox = (page: Page) =>
   page
-    .getByRole('region', { name: catalogText('shell:profile.data.title') })
-    .getByRole('checkbox', { name: catalogText('shell:profile.data.objection.label') });
+    .getByRole('region', { name: catalogText('profile:data.title') })
+    .getByRole('checkbox', { name: catalogText('profile:data.objection.label') });
 
 /** Client-side navigation (React Router listens to popstate): the page, its remotes and their collectors stay loaded. */
 async function navigateInApp(page: Page, path: string) {

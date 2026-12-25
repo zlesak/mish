@@ -1,0 +1,42 @@
+// The texts of one page or part of the shell are a catalogue of their own, loaded with it and never with another page
+// (#818): `profile`, `landing`, `info`, `tour`, and `study` for "Moje studium" (the profile and the student's overview).
+import type { ReactNode } from 'react';
+import { useLocation } from 'react-router';
+import { hasCatalog, useCatalogs, type I18n } from '@mish/i18n';
+import { PageFailed } from './errors/PartFailed';
+import { reportBoundaryError } from './observability/rum';
+import { paths } from './paths';
+
+/** The catalogues of the page at `path` (bootstrap.tsx asks for them beside the shell's own). */
+export const pageTexts = (path: string): string[] =>
+  ({ [paths.landing]: ['landing'], [paths.info]: ['info'], [paths.profile]: ['profile', 'study'] })[path] ?? [];
+
+/** A catalogue that a page shows a failure of itself: the bar over the page offers no second retry for it. */
+export const ownFailure = (i18n: I18n, namespace: string) =>
+  ['landing', 'info', 'profile', 'study', 'dashboard'].includes(namespace) && !hasCatalog(i18n, namespace);
+
+/** For real-user monitoring: a catalogue that did not arrive is a file of the release that did not. */
+export const reportMissing = () =>
+  reportBoundaryError(Object.assign(new Error('catalogue not loaded'), { name: 'ChunkLoadError' }));
+
+/**
+ * A page, or a part of one, that shows nothing before its texts are here. One whose catalogue did not arrive is like
+ * one whose file did not: it says so and offers a reload (`failed`), never its keys. `code` starts the page's own file
+ * beside the texts, not after them.
+ */
+export function WithTexts({
+  namespaces,
+  code,
+  failed = <PageFailed />,
+  children,
+}: {
+  namespaces: string[];
+  code?: () => Promise<unknown>;
+  failed?: ReactNode;
+  children: ReactNode;
+}) {
+  // A file that does not come is said by the page's `lazyOr`.
+  code?.().catch(() => undefined);
+  const { key } = useLocation();
+  return useCatalogs(namespaces, key, reportMissing) ? children : failed;
+}

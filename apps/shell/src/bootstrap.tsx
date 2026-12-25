@@ -6,6 +6,7 @@ import { initWebFlags } from '@mish/flags/web';
 import { createI18n } from '@mish/i18n';
 import { watchHistorySteps } from '@mish/ui/page';
 import { authSettings } from './auth/config';
+import { loadLanding } from './landing/load';
 import { startShellRum } from './observability/rum';
 import { paths } from './paths';
 import { watchPlace } from './layout/place';
@@ -13,6 +14,7 @@ import { storedLanguage } from './prefs/language';
 import { Root } from './Root';
 import { createQueryClient } from './queryClient';
 import { preloadActiveRemote } from './remotes';
+import { pageTexts } from './texts';
 
 const root = document.getElementById('root');
 if (!root) throw new Error('#root element missing in index.html');
@@ -47,9 +49,17 @@ auth.catch((error: unknown) => console.warn('sign-in start-up failed', error));
 // (MF-05); web-vitals reads buffered entries, and RUM checks the `rum` flag before every send.
 void initWebFlags();
 
-// The one i18next instance (@mish/i18n is an MF singleton): shell texts are ready before the first render; a remote's
-// namespace loads with its first useTranslation('<remote>').
-void Promise.all([createI18n({ language: storedLanguage(), namespaces: ['shell'] }), callback ? auth : undefined]).then(
+// The one i18next instance (@mish/i18n is an MF singleton): shell texts are ready before the first render, and beside
+// them those of the page opened (#818: the pre-rendered landing page stays until then); a remote's namespace loads with
+// its first useTranslation('<remote>').
+const namespaces = ['shell', ...pageTexts(window.location.pathname)];
+// The landing page's own file, asked for at the same moment (landing/load.tsx); one that does not come is asked for
+// again by the page, which says so.
+const landing =
+  window.location.pathname === paths.landing
+    ? loadLanding().catch((error: unknown) => console.warn('preload of the landing page failed', error))
+    : undefined;
+void Promise.all([createI18n({ language: storedLanguage(), namespaces }), callback ? auth : undefined, landing]).then(
   ([i18n]) => {
     reloadText = (signedOut) =>
       signedOut ? i18n.t('session.signedOutReload', { ns: 'shell' }) : i18n.t('session.reload', { ns: 'shell' });

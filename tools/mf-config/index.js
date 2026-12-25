@@ -84,10 +84,12 @@ export const singletons = Object.freeze({
  * Packages only the shell provides. Remotes consume them (`import: false`) and never build a fallback, so every
  * component and the React Aria internals behind it (focus scopes, overlay stack, toast queue) exist once, from the
  * shell build, whichever remote renders them; and the sign-in session (@mish/auth: tokens, refresh) exists once, the
- * one the shell configured at start-up; and the feature flags (@mish/flags/web: the values the shell loaded).
+ * one the shell configured at start-up; and the feature flags (@mish/flags/web: the values the shell loaded). Also
+ * @mish/i18n: the shell has its instance before any remote, and a remote's copy, never used, would list every text
+ * catalogue in its remoteEntry (#818; nfr.md: 16 kB).
  * @type {readonly string[]}
  */
-export const hostOnly = Object.freeze(['@mish/ui', '@mish/auth', '@mish/flags']);
+export const hostOnly = Object.freeze(['@mish/ui', '@mish/auth', '@mish/flags', '@mish/i18n']);
 
 /**
  * `shared` for @module-federation/rsbuild-plugin. Versions are the exact pins from the app's package.json; every

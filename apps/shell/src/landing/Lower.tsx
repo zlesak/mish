@@ -12,7 +12,7 @@ const shot = (name: string) => `/landing/guides/${name}.webp`;
 const NEXT_KEYS: Record<string, number> = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 };
 
 function Teach() {
-  const { t } = useTranslation('shell');
+  const { t } = useTranslation('landing');
   const [selected, setSelected] = useState(0);
   const hydrated = useHydrated();
   const tabsRef = useRef<HTMLDivElement>(null);
@@ -22,21 +22,21 @@ function Teach() {
   const tools = [
     {
       image: shot('chapter-edit-editor'),
-      title: t('landing.teach.chapterTitle'),
-      text: t('landing.teach.chapterText'),
-      alt: t('landing.teach.chapterAlt'),
+      title: t('teach.chapterTitle'),
+      text: t('teach.chapterText'),
+      alt: t('teach.chapterAlt'),
     },
     {
       image: shot('quiz-edit-texture'),
-      title: t('landing.teach.quizTitle'),
-      text: t('landing.teach.quizText'),
-      alt: t('landing.teach.quizAlt'),
+      title: t('teach.quizTitle'),
+      text: t('teach.quizText'),
+      alt: t('teach.quizAlt'),
     },
     {
       image: shot('quiz-results-overview'),
-      title: t('landing.teach.resultsTitle'),
-      text: t('landing.teach.resultsText'),
-      alt: t('landing.teach.resultsAlt'),
+      title: t('teach.resultsTitle'),
+      text: t('teach.resultsText'),
+      alt: t('teach.resultsAlt'),
     },
   ];
   const tool = tools[selected]!;
@@ -59,9 +59,9 @@ function Teach() {
     <section className={styles.band} aria-labelledby={titleId}>
       <div className={`${styles.wrap} ${styles.teach}`}>
         <div className={styles.teachText}>
-          <h2 id={titleId}>{t('landing.teach.title')}</h2>
-          <p className={styles.lead}>{t('landing.teach.lead')}</p>
-          <div ref={tabsRef} className={styles.tabs} role="tablist" aria-label={t('landing.teach.tabs')}>
+          <h2 id={titleId}>{t('teach.title')}</h2>
+          <p className={styles.lead}>{t('teach.lead')}</p>
+          <div ref={tabsRef} className={styles.tabs} role="tablist" aria-label={t('teach.tabs')}>
             {tools.map((item, index) => (
               <button
                 key={item.image}
@@ -92,7 +92,7 @@ function Teach() {
                 decoding="async"
               />
             </div>
-            <figcaption>{t('landing.teach.caption')}</figcaption>
+            <figcaption>{t('teach.caption')}</figcaption>
           </figure>
         </div>
       </div>
@@ -102,32 +102,32 @@ function Teach() {
 
 /** What follows the interactive part (#611): features, the part for teachers, both faculties and the closing call. */
 export function Lower() {
-  const { t } = useTranslation('shell');
+  const { t } = useTranslation('landing');
   const { user } = useAuth();
   const id = useId();
   const features = [
-    [t('landing.features.browserTitle'), t('landing.features.browserText')],
-    [t('landing.features.keyboardTitle'), t('landing.features.keyboardText')],
-    [t('landing.features.languageTitle'), t('landing.features.languageText')],
-    [t('landing.features.themeTitle'), t('landing.features.themeText')],
+    [t('features.browserTitle'), t('features.browserText')],
+    [t('features.keyboardTitle'), t('features.keyboardText')],
+    [t('features.languageTitle'), t('features.languageText')],
+    [t('features.themeTitle'), t('features.themeText')],
   ] as const;
   const faculties = [
     {
       id: 'lfhk',
-      name: t('landing.facultyLfhkAlt'),
+      name: t('facultyLfhkAlt'),
       href: 'https://www.lfhk.cuni.cz/',
-      text: t('landing.coop.lfhk'),
+      text: t('coop.lfhk'),
     },
     {
       id: 'fim-uhk',
-      name: t('landing.facultyFimAlt'),
+      name: t('facultyFimAlt'),
       href: 'https://www.uhk.cz/cs/fakulta-informatiky-a-managementu',
-      text: t('landing.coop.fim'),
+      text: t('coop.fim'),
     },
   ] as const;
   return (
     <div className={styles.rest}>
-      <section className={styles.facts} aria-label={t('landing.features.label')}>
+      <section className={styles.facts} aria-label={t('features.label')}>
         <ul className={styles.wrap}>
           {features.map(([title, text]) => (
             <li key={title}>
@@ -142,30 +142,30 @@ export function Lower() {
 
       <section className={`${styles.band} ${styles.coop}`} aria-labelledby={`${id}-coop`}>
         <div className={`${styles.wrap} ${styles.stack}`}>
-          <h2 id={`${id}-coop`}>{t('landing.coop.title')}</h2>
+          <h2 id={`${id}-coop`}>{t('coop.title')}</h2>
           <div className={styles.faculties}>
             {faculties.map(({ text, ...faculty }) => (
               <div key={faculty.id} className={styles.faculty}>
-                <FacultyLogos newWindow={t('landing.newWindow')} faculties={[faculty]} />
+                <FacultyLogos newWindow={t('newWindow')} faculties={[faculty]} />
                 <p>{text}</p>
               </div>
             ))}
           </div>
           <p>
-            <a href={paths.info}>{t('landing.info')}</a>
+            <a href={paths.info}>{t('info')}</a>
           </p>
         </div>
       </section>
 
       <section className={`${styles.band} ${styles.end}`} aria-labelledby={`${id}-end`}>
         <div className={`${styles.wrap} ${styles.stack}`}>
-          <h2 id={`${id}-end`}>{t('landing.end.title')}</h2>
-          {user ? null : <p className={styles.lead}>{t('landing.end.lead')}</p>}
+          <h2 id={`${id}-end`}>{t('end.title')}</h2>
+          {user ? null : <p className={styles.lead}>{t('end.lead')}</p>}
           <a
             className={`${actions.button} ${actions.accent} ${actions.pill}`}
             href={user ? paths.dashboard : paths.signIn}
           >
-            {user ? t('landing.overview') : t('landing.start')}
+            {user ? t('overview') : t('start')}
           </a>
         </div>
       </section>

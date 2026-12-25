@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { catalogFailures, type I18n } from '@mish/i18n';
 import { PAGE_TITLE_ID } from '@mish/ui/page';
 import actions from '../layout/actions.module.css';
-import { reportBoundaryError } from '../observability/rum';
+import { ownFailure, reportMissing } from '../texts';
 import styles from './MissingTexts.module.css';
 
 // Written here, not in a catalogue: shown when one did not arrive.
@@ -19,11 +19,15 @@ const texts = {
   },
 };
 
-/** Over every page while a catalogue is missing (#647). The page stays as it is, with what was typed. */
+/**
+ * Over every page while a catalogue is missing (#647). The page stays as it is, with what was typed. Not for one whose
+ * page shows the failure itself (texts.tsx).
+ */
 export function MissingTexts({ i18n }: { i18n: I18n }) {
   const failures = catalogFailures(i18n);
   // The language, so that the bar follows a change of it.
-  const language = useSyncExternalStore(failures.subscribe, () => (failures.missing() ? i18n.language : ''));
+  const skip = (namespace: string) => ownFailure(i18n, namespace);
+  const language = useSyncExternalStore(failures.subscribe, () => (failures.missing(skip) ? i18n.language : ''));
   const missing = language !== '';
   const [state, setState] = useState<'new' | 'pending' | 'tried'>('new');
   // Where the person was before they came to the button, which a successful retry takes away.
@@ -31,7 +35,7 @@ export function MissingTexts({ i18n }: { i18n: I18n }) {
   const pressedRef = useRef(false);
   useEffect(() => {
     if (missing) {
-      reportBoundaryError(Object.assign(new Error('catalogue not loaded'), { name: 'ChunkLoadError' }));
+      reportMissing();
       return;
     }
     if (!pressedRef.current) return;
@@ -61,7 +65,7 @@ export function MissingTexts({ i18n }: { i18n: I18n }) {
           if (state === 'pending') return;
           pressedRef.current = true;
           setState('pending');
-          void failures.retry().finally(() => setState(failures.missing() ? 'tried' : 'new'));
+          void failures.retry().finally(() => setState(failures.missing(skip) ? 'tried' : 'new'));
         }}
       >
         {text.retry}
