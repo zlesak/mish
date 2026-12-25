@@ -8,6 +8,7 @@ import type {
   PartsTextureMode,
   PictureOptions,
   PictureResult,
+  PictureView,
   SceneCallbacks,
 } from './types';
 
@@ -474,6 +475,21 @@ export class ViewerController {
     return this.run(async (s) => {
       await s.areaFocusSettled();
       if (untouched()) s.setView(view);
+    });
+  }
+  /**
+   * Looks from the view a picture came with (#674), counted from the middle of the model, after what was asked for
+   * before; a camera the user takes meanwhile stays theirs.
+   */
+  showView(view: PictureView): Promise<void> {
+    const untouched = this.scene?.holdView();
+    if (!untouched) return Promise.resolve();
+    return this.run(async (s) => {
+      // Without its code the scene stays at its default view.
+      const code = await import('../onDemand').catch(() => null);
+      const model = s.pictureSource()?.model;
+      const pose = code && model ? code.scenePose(model, view) : null;
+      if (pose && untouched()) s.setView(pose);
     });
   }
   private showOwedView(scene: ThreeJSScene, modelId: string): void {

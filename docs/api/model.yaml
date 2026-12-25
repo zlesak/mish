@@ -1159,7 +1159,9 @@ components:
 
     ModelPictureView:
       type: object
-      description: 'Záběr obrázku: kde stojí kamera a kam se dívá.'
+      description: |
+        Záběr obrázku: kde stojí kamera a kam se dívá. Oba body se počítají od středu obálky modelu, ne od počátku
+        souřadnic souboru, takže stejný záběr platí pro soubor posunutý i vycentrovaný.
       additionalProperties: false
       required: [position, target]
       properties:

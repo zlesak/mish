@@ -348,10 +348,37 @@ export class CameraRig {
 
   /** Flies so `model` fills the view with `margin`. */
   fit(model: THREE.Object3D, margin = 1.2): void {
-    // The direction is kept: the one a running flight is heading to (#615), else a point on its way would stay.
+    this.flyToFit(model, margin, this.heading());
+  }
+
+  /**
+   * A model just put into the scene stands in its middle and at the fitted distance at once: with no flight, a key or a
+   * press as it arrives cannot leave the camera turning around another point or standing too close (#835).
+   */
+  place(model: THREE.Object3D, margin = 1.2): void {
+    if (!this.attached) return;
+    const { camera, controls } = this.attached;
+    const { center, targetPos, radius } = this.framing(model, margin, this.heading());
+    this.cancelFlight();
+    camera.position.copy(targetPos);
+    controls.target.copy(center);
+    this.applyCameraFitConstraints(center, radius, targetPos.distanceTo(center));
+    controls.update();
+    this.deps.frame();
+    this.deps.start();
+  }
+
+  /** The direction a running flight is heading to (#615), else a point on its way would stay; else the one now. */
+  private heading(): THREE.Vector3 | undefined {
     const flight = this.flight;
-    const heading = flight.active ? flight.targetPos!.clone().sub(flight.controlsTargetTarget!) : undefined;
-    this.flyToFit(model, margin, heading);
+    return flight.active ? flight.targetPos!.clone().sub(flight.controlsTargetTarget!) : undefined;
+  }
+
+  /** Where the camera sees the whole of `model` from `direction` (without one: from where it is). */
+  private framing(model: THREE.Object3D, margin: number, direction: THREE.Vector3 | undefined) {
+    const { camera, controls } = this.attached!;
+    const box = new THREE.Box3().setFromObject(model);
+    return SceneSetup.fitCameraToBox(camera, controls, box, margin, direction);
   }
 
   /** A preset view (#268): the whole current model seen from `direction`, flown to like the default view. */
@@ -368,9 +395,7 @@ export class CameraRig {
     path?: 'line' | 'orbit',
   ): void {
     if (!this.attached) return;
-    const { camera, controls } = this.attached;
-    const box = new THREE.Box3().setFromObject(model);
-    const { center, targetPos, radius } = SceneSetup.fitCameraToBox(camera, controls, box, margin, direction);
+    const { center, targetPos, radius } = this.framing(model, margin, direction);
     this.applyCameraFitConstraints(center, radius, targetPos.distanceTo(center));
     this.flyTo(targetPos, center, undefined, path);
     this.deps.start();

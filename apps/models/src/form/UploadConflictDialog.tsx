@@ -14,7 +14,7 @@ export function UploadConflictDialog({ pending }: { pending: PendingConflict | n
     return (
       <LazyDialog
         isOpen
-        onOpenChange={(open) => !open && answer('replace')}
+        onOpenChange={(open) => !open && answer('keep')}
         title={t('conflict.glb.title')}
         closeLabel={t('common.close')}
         actions={() => (

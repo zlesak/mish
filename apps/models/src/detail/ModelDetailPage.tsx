@@ -45,7 +45,7 @@ export function ModelDetailPage(props: RemoteAppProps) {
   );
 }
 
-function Detail({ Page, NotFound, basePath, events }: RemoteAppProps) {
+function Detail({ Page, NotFound, basePath, events, Waiting }: RemoteAppProps) {
   const { t } = useTranslation('models');
   const format = useFormat();
   const viewer = useViewer();
@@ -204,7 +204,12 @@ function Detail({ Page, NotFound, basePath, events }: RemoteAppProps) {
                   name={t('detail.parts.scene')}
                   fallback={
                     <div className={columns.slot} data-scene-slot>
-                      <p role="status">{t('detail.sceneLoading')}</p>
+                      {/* #825: the shell's wait says when it takes long and offers a reload. */}
+                      {Waiting ? (
+                        <Waiting label={t('detail.sceneLoading')} />
+                      ) : (
+                        <p role="status">{t('detail.sceneLoading')}</p>
+                      )}
                     </div>
                   }
                 >

@@ -358,7 +358,7 @@ export class ThreeJSScene {
       const result = await this.withSignal(signal, (linked) =>
         this.modelManager.showModelById(
           modelId,
-          (m) => void this.fitCameraToModel(m.id),
+          (m) => this.rig.place(m.modelLoader!),
           auth,
           this.progress,
           linked,

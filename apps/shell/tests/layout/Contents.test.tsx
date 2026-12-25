@@ -182,6 +182,14 @@ describe('a page loaded at the address of a section (#666)', () => {
     expect(jumped()).toEqual(['two']);
   });
 
+  it('leaves the page alone after a press, such as on the scrollbar', async () => {
+    show('/info#two');
+    await paint();
+    fireEvent.pointerDown(window);
+    await grow();
+    expect(jumped()).toEqual(['two']);
+  });
+
   it('leaves the page alone after a scroll it did not make, such as a drag of the scrollbar', async () => {
     show('/info#two');
     await paint();
@@ -190,16 +198,6 @@ describe('a page loaded at the address of a section (#666)', () => {
     await grow();
     expect(jumped()).toEqual(['two', 'two']);
     vi.stubGlobal('scrollY', 900);
-    fireEvent.scroll(window);
-    await grow();
-    expect(jumped()).toEqual(['two', 'two']);
-  });
-
-  it('keeps following where the browser moved the scroll because the page changed its height', async () => {
-    show('/info#two');
-    await paint();
-    vi.stubGlobal('scrollY', 300);
-    Object.defineProperty(document.documentElement, 'scrollHeight', { configurable: true, value: 3300 });
     fireEvent.scroll(window);
     await grow();
     expect(jumped()).toEqual(['two', 'two']);

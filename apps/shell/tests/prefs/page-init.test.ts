@@ -170,4 +170,12 @@ describe('page-init.js', () => {
     expect(get.mock.calls.map(([key]) => key)).toEqual([THEME_KEY]);
     expect(get).not.toHaveBeenCalledWith(COOKIES_KEY);
   });
+
+  it.each(['pointerdown', 'keydown'])('notes a %s from before the application runs', (type) => {
+    document.documentElement.removeAttribute('data-pressed');
+    run();
+    expect(document.documentElement.hasAttribute('data-pressed')).toBe(false);
+    window.dispatchEvent(new Event(type));
+    expect(document.documentElement.hasAttribute('data-pressed')).toBe(true);
+  });
 });

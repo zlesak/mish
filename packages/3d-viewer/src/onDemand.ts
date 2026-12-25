@@ -3,4 +3,4 @@
 // more line in each remoteEntry.js, which has its own budget.
 export { OBJLoader } from 'three/addons/loaders/OBJLoader.js';
 export { StageViewer } from './react/StageViewer';
-export { takeModelPicture } from './scene/modelPicture';
+export { scenePose, takeModelPicture } from './scene/modelPicture';

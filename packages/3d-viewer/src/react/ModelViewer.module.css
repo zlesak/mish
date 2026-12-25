@@ -30,7 +30,7 @@
   --rail-layer: 2;
 
   /* The stage's width is never that of its content. It is not a query container, since with one, Chromium 159.0.8154.6 left the
-     stage's children without boxes after a change inside it (#613), and nothing asks for its width. */
+     stage's children without boxes after a change inside it (#613). The labels ask for the width of their own layer. */
   contain: inline-size;
   position: relative;
   display: grid;
@@ -464,6 +464,8 @@
    chips. Point, line and chip are the shared StageCallout (@mish/ui, patterns/StageCallout, the landing page's look):
    the chip has its own dark background, so its contrast does not depend on the scene (light and dark mode alike). */
 .callouts {
+  /* As wide as the stage: the labels are small where it is narrow (StageCallout). */
+  container-type: inline-size;
   position: relative;
   z-index: var(--callouts-layer);
   overflow: hidden;
@@ -1144,6 +1146,35 @@
   /* stylelint-enable selector-pseudo-class-no-unknown */
 }
 
+/* A low window below two columns (a phone turned to landscape): at its own 4:3 the stage was higher than the window and
+   the text under it out of sight. It is as high as leaves room for the header, a bar above it and the start of the text;
+   the page is scrolled over that text. Under 13rem the buttons of its rail would lie over each other. A host may give it
+   another height (`--mish-stage-low`). */
+@media (width >= 40rem) and (width < 64rem) and (height < 30rem) {
+  /* stylelint-disable selector-pseudo-class-no-unknown -- CSS Modules :global, the mark of the host */
+  :global([data-viewer-fill]) .stage:not([data-fullscreen]) {
+    aspect-ratio: auto;
+    min-block-size: 0;
+    block-size: var(--mish-stage-low, max(100svh - 11rem, 13rem));
+  }
+
+  /* An opened panel needs more, or the rail's buttons lie over it; a strip of the text still shows under a header. The
+     model detail opens one by itself. */
+  :global([data-viewer-fill])
+    .stage:not([data-fullscreen]):has(button[aria-expanded='true']:not([data-toggletip] button)) {
+    block-size: var(--mish-stage-low, max(100svh - 7rem, 13rem));
+  }
+
+  /* The list of areas, asked for, may be higher than the window: a host says how high (`--mish-stage-list`). */
+  :global([data-viewer-fill])
+    .stage:not([data-fullscreen]):has(
+      [data-panel-content]:not([hidden]) [data-panel-section='areas']:not([hidden]) [role='listbox']
+    ) {
+    block-size: max(var(--mish-stage-low, max(100svh - 7rem, 13rem)), var(--mish-stage-list, 0rem));
+  }
+  /* stylelint-enable selector-pseudo-class-no-unknown */
+}
+
 /* A phone: the rows below the model keep their height and the model takes the rest, the two panel buttons in one row.
    The row of the selection has its room from the start (two lines of a name, then its texture), so a choice does not
    change the height of the scene. */
@@ -1169,7 +1200,8 @@
   }
 
   /* With a panel opened the column grows; the model keeps a part of it. */
-  :global([data-viewer-fill]) .stage:not([data-fullscreen]):has(button[aria-expanded='true']) {
+  :global([data-viewer-fill])
+    .stage:not([data-fullscreen]):has(button[aria-expanded='true']:not([data-toggletip] button)) {
     grid-template-rows: minmax(min(12rem, 30svh), 1fr) minmax(4.75rem, auto);
   }
 

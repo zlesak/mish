@@ -277,7 +277,8 @@ export interface ModelConversionWarning {
 export type ModelPicturePoint = number[];
 
 /**
- * Záběr obrázku: kde stojí kamera a kam se dívá.
+ * Záběr obrázku: kde stojí kamera a kam se dívá. Oba body se počítají od středu obálky modelu, ne od počátku
+ * souřadnic souboru, takže stejný záběr platí pro soubor posunutý i vycentrovaný.
  */
 export interface ModelPictureView {
   position: ModelPicturePoint;

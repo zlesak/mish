@@ -9,7 +9,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router';
+import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 import { isApiError, useDropGone } from '@mish/api-client';
 import { useGetChapter, useGetChapterReadingProgress, type Chapter } from '@mish/api-client/chapters';
 import { useListModelsByIds } from '@mish/api-client/models';
@@ -291,6 +291,11 @@ function useSteps(chapter: Chapter): ReadingStep[] {
   );
 }
 
+/** The subchapter whose heading or section the fragment names. */
+const stepWithSection = (steps: readonly ReadingStep[], hash: string): string | null =>
+  steps.find((step) => [step.id, ...step.sections.map((s) => s.id)].some((id) => id && hash === `#content-${id}`))
+    ?.id ?? null;
+
 /**
  * CH-031 (#88): a chapter opened without `?subchapter=` opens on the last subchapter of the reader's progress, if the
  * content still has it. Decided once per visit, *before* the first block is drawn (replace, no flash, no layout
@@ -317,21 +322,26 @@ function Resume({
   const { Page, chapter } = props;
   const { t } = useTranslation('chapters');
   const [params] = useSearchParams();
+  const { hash } = useLocation();
   const steps = useSteps(chapter);
   const [decided, setDecided] = useState(() => decidedId === chapter.id);
   useEffect(() => {
     if (decided) onDecided(chapter.id);
   }, [decided, onDecided, chapter.id]);
   const anchored = params.has(SUBCHAPTER_PARAM);
+  // #825: an address may name a section and no subchapter: the one that has it is opened.
+  const named = anchored ? null : stepWithSection(steps, hash);
   // Not refetched here: the Loader's observer asks when the visit starts (a cached answer is stale, so it refetches).
   const progress = useGetChapterReadingProgress(chapter.id ?? '', {
-    query: { enabled: !decided && !anchored && Boolean(chapter.id), retry: false, refetchOnMount: false },
+    query: { enabled: !decided && !anchored && !named && Boolean(chapter.id), retry: false, refetchOnMount: false },
   });
   // #234: an answer from before this visit (the cache of the last one, which a later flush may have outdated) is not
   // used: the page waits for the fresh one; a failed request opens the start.
   const outdated = progress.dataUpdatedAt < visitStart;
-  const target = progress.isError || outdated ? null : resumeStepId(steps, progress.data?.lastSubchapterId);
-  const waiting = !decided && !anchored && !progress.isError && (progress.isPending || outdated) && Boolean(chapter.id);
+  const remembered = progress.isError || outdated ? null : resumeStepId(steps, progress.data?.lastSubchapterId);
+  const target = named ?? remembered;
+  const waiting =
+    !decided && !anchored && !named && !progress.isError && (progress.isPending || outdated) && Boolean(chapter.id);
   const resume = !decided && !anchored && !waiting && target !== null;
   // Remembered for the rest of the visit (state adjusted while rendering, as the React docs describe: no extra paint).
   if (!decided && !waiting && !resume) setDecided(true);
@@ -354,7 +364,11 @@ function Resume({
     return (
       <Page title={t('reader.title')}>
         <Skeleton label={t('reader.loading')} rows={6} variant="text" />
-        <Navigate replace to={{ search: `?${withStep(params, target)}` }} />
+        {/* Only a fragment known here goes on: the router decodes it, and a broken one would end the page. */}
+        <Navigate
+          replace
+          to={{ search: `?${withStep(params, target)}`, hash: named || hash === `#${TEXT_ID}` ? hash : '' }}
+        />
       </Page>
     );
   return <Reading {...props} />;
@@ -385,7 +399,8 @@ function Reading({
   const navRef = useRef<HTMLElement>(null);
   // #249: "Předchozí / Další" stays at the bottom of the screen once the progress bar is scrolled away.
   const wide = useWideLayout();
-  const floating = useFloatingNav(progressRef, modelRef, `${step.id ?? 'intro'}:${step.modelId ?? ''}`, wide);
+  const stepKey = `${step.id ?? 'intro'}:${step.modelId ?? ''}`;
+  const floating = useFloatingNav(progressRef, modelRef, stepKey, wide, navRef);
   const size = useSceneSize(step.id);
   const tocButtonRef = useRef<HTMLDivElement>(null);
   const tocPanelRef = useRef<HTMLDivElement>(null);
@@ -417,6 +432,12 @@ function Reading({
     [steps, params, navigate],
   );
   const reveal = useCallback((index: number) => goTo(index, { replace: true }), [goTo]);
+  // A page opened or reloaded on a section's address: Chromium looks for it before the text is there.
+  useEffect(() => {
+    // As it is: the ids are plain, and a broken address must not end the page.
+    const id = window.location.hash.slice(1);
+    if (id) document.getElementById(id)?.scrollIntoView?.({ block: 'start', behavior: 'instant' });
+  }, []);
 
   // Models of the chapter in one request (R25, MOD-014): a model the reader may not see (a draft for a student,
   // deleted) is left out of the answer and the viewer shows "Model teď není dostupný" for it.

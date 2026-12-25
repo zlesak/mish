@@ -108,9 +108,13 @@ export function SaveNotices({
                   ? isServerFault(error)
                     ? t('common:saveServerFault')
                     : t('form.saveUnknown.text')
-                  : isApiError(error) && error.code === 'NOT_SAVED'
-                    ? t('form.notSaved.text')
-                    : problemText(error)}
+                  : saveCode === 'PICTURE_FAILED'
+                    ? (error as { quota?: boolean }).quota
+                      ? t('form.picture.quota')
+                      : t('form.picture.onlyFailed')
+                    : isApiError(error) && error.code === 'NOT_SAVED'
+                      ? t('form.notSaved.text')
+                      : problemText(error)}
           </Notification>
         </div>
       ) : null}

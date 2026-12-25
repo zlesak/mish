@@ -106,6 +106,11 @@ describe('reader layout', () => {
     expect(declarations(tall, '.columns:not([data-plain])[data-notice] .sceneBody')['justify-content']).toBe('center');
   });
 
+  it('#825: an enlarged model in a low window takes the window', () => {
+    const low = reader.slice(reader.indexOf('@media (width >= 40rem) and (width < 64rem) and (height < 30rem)'));
+    expect(declarations(low, '.columns[data-enlarged]')['--mish-stage-low']).toBe('calc(100svh - 4.5rem)');
+  });
+
   it('#613: on paper the model is not stuck and the text comes first', () => {
     const print = reader.slice(reader.lastIndexOf('@media print'));
     expect(declarations(print, '.columns .textColumn')['grid-row']).toBe('1');
@@ -156,12 +161,27 @@ describe('reader layout', () => {
     });
     expect(declarations(print, '.columns:not([data-plain]) .textColumn')['margin-block-start']).toBe('0');
     expect(declarations(print, '.columns:not([data-plain]) .sceneBar')['color']).toBe('inherit');
-    // A phone's rule hides the name; narrow paper shows it.
+    // A phone lays the bar on the stage; on paper it stands in its place.
+    expect(declarations(print, '.columns:not([data-plain]) .sceneBar')['position']).toBe('static');
+    // A phone's rule hides the name; narrow paper shows it, a long one whole.
     expect(declarations(print, '.columns:not([data-plain]) .modelTitle')).toMatchObject({
       position: 'static',
       'inline-size': 'auto',
+      'block-size': 'auto',
+      overflow: 'visible',
       'clip-path': 'none',
+      'white-space': 'normal',
     });
+  });
+
+  it('#825: on paper no controls: progress, "Obsah kapitoly", the step links and what belongs to the chapter', () => {
+    const print = reader.slice(reader.lastIndexOf('@media print'));
+    const hidden = '.progressBar,\n  .columns .nextPrev,\n  .after,\n  .heading a,\n  .heading button';
+    expect(declarations(print, hidden)['display']).toBe('none');
+  });
+
+  it('#825: in a low window the opened list of areas has room for three of them', () => {
+    expect(reader).toMatch(/\(height < 30rem\) \{\s*\.columns \{\s*--mish-stage-list: 30rem;/);
   });
 
   it('#727: on paper the text takes the whole width, for a table of many columns', () => {

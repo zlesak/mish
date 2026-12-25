@@ -1,9 +1,7 @@
-import { lazy, Suspense, useEffect, type ReactNode } from 'react';
+import { lazy, useEffect, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Route, Routes, useParams } from 'react-router';
-import { useTranslation } from '@mish/i18n';
 import type { RemoteAppProps } from '@mish/mf-config/contract';
-import { Skeleton } from '@mish/ui/skeleton';
 import { routes } from './routes';
 import { useViewer } from './common/viewer';
 import { getListModelsByIdsQueryKey } from '@mish/api-client/models';
@@ -16,16 +14,6 @@ const ChapterReaderPage = lazy(() => import('./reader/ChapterReader').then((m) =
 // The editor is its own chunk, and the rich-text editor library a further one inside it (editor/content): neither the
 // listing nor the reader ever downloads them (M2-10, nfr.md `editor` row; a network e2e test asserts it).
 const EditorPage = lazy(() => import('./editor/ChapterEditorPage').then((m) => ({ default: m.ChapterEditorPage })));
-
-/** While a page's chunk loads: the shell's template with a neutral title, so there is always one h1. */
-function Loading({ Page, Waiting = Skeleton }: RemoteAppProps) {
-  const { t } = useTranslation('chapters');
-  return (
-    <Page title={t('page.title')}>
-      <Waiting label={t('common.loading')} />
-    </Page>
-  );
-}
 
 /**
  * The edit route admits a teacher or an admin (permissions.yaml chapter.edit-own for the owner teacher,
@@ -58,16 +46,19 @@ export default function ChaptersApp(props: RemoteAppProps) {
       }),
     [events, queryClient],
   );
-  const lazyPage = (page: ReactNode) => <Suspense fallback={<Loading {...props} />}>{page}</Suspense>;
-  const editor = <ManageGuard {...props}>{lazyPage(<EditorPage {...props} />)}</ManageGuard>;
+  const editor = (
+    <ManageGuard {...props}>
+      <EditorPage {...props} />
+    </ManageGuard>
+  );
   return (
     <div data-remote="chapters" data-base-path={props.basePath}>
       <Routes>
-        <Route index element={lazyPage(<ChapterList {...props} />)} />
+        <Route index element={<ChapterList {...props} />} />
         {/* The role guard sits outside the lazy page: a student is turned away before the editor's code downloads. */}
         <Route path={routes.create.path} element={editor} />
         <Route path={routes.edit.path} element={editor} />
-        <Route path={routes.detail.path} element={lazyPage(<ChapterReaderPage {...props} />)} />
+        <Route path={routes.detail.path} element={<ChapterReaderPage {...props} />} />
         <Route path="*" element={<NotFound />} />
       </Routes>
     </div>

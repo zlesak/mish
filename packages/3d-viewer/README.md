@@ -125,6 +125,11 @@ viewer.current?.highlightArea(link.modelId, link.textureId, link.color);
 
 ## Ovládací panel (#268)
 
+- **Kolem čeho se otáčí:** myš, šipky i tlačítka otáčejí kolem téhož bodu uprostřed záběru (`controls.target`).
+  Po načtení a po pohledech (kostka, P/B/H/Z, R) je to střed modelu, po zaměření oblasti bod na oblasti, posun a zoom
+  kolečkem k ukazateli ho přesunou. Nově vložený model stojí ve svém středu a ve
+  vzdálenosti, ze které je vidět celý, hned a bez letu (`CameraRig.place`, #835): klávesa nebo stisk, když se objeví,
+  tak nenechá kameru otáčet kolem jiného bodu ani stát příliš blízko.
 - **Kroky poměrné k modelu:** zoom je násobek vzdálenosti kamery (`ZOOM_FACTOR` 1,2) v mezích
   `minDistance`/`maxDistance`; otočení má plný krok 7,5° od vzdálenosti, ze které je vidět celý model, blíž se krok
   zmenšuje úměrně vzdálenosti vůči poloměru modelu (nejméně na čtvrtinu); posun je desetina viditelné výšky záběru.
