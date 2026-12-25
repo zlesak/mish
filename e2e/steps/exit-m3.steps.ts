@@ -11,7 +11,7 @@ import type { TestUser } from '../lib/keycloak';
 import {
   addQuestion,
   card,
-  choose,
+  chooseCorrectArea,
   descriptionField,
   fill,
   nameField,
@@ -216,7 +216,7 @@ When(
     await six.getByRole('textbox', { name: t.card.text }).fill(QUESTION[5]);
     await pickModel(page, six, SEED_MODEL);
     await expect(six.getByText(SEED_MODEL)).toBeVisible();
-    await choose(page, new RegExp(t.texture.area), 'Rovník', six);
+    await chooseCorrectArea(six, 'Rovník');
 
     await expect(page.getByText(t.check.ok)).toBeVisible();
     await page.getByRole('button', { name: t.bar.publish }).click();

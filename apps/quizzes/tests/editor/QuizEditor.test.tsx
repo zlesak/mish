@@ -43,8 +43,8 @@ vi.mock('@mish/ui/toast', async (importOriginal) => ({
 }));
 
 vi.mock('../../src/editor/TextureScene', () => ({
-  default: (props: { onSelect: (area: { textureId: string; color: string } | null) => void }) => (
-    <button type="button" onClick={() => props.onSelect({ textureId: 't1', color: '#00ff00' })}>
+  default: (props: { onSelect: (color: string) => void }) => (
+    <button type="button" onClick={() => props.onSelect('#00ff00')}>
       scene-click-green
     </button>
   ),
@@ -471,13 +471,7 @@ describe('creating a quiz (#90)', () => {
       await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
       // The picker offered only published models.
       expect(sent('GET', '/api/models').every((c) => c.url.searchParams.get('state') === 'published')).toBe(true);
-      await waitFor(() =>
-        expect(lastQuestion(6).getByRole('combobox', { name: new RegExp(t('texture.area')) })).toHaveProperty(
-          'disabled',
-          false,
-        ),
-      );
-      await choose(new RegExp(t('texture.area')), 'Rovník');
+      await user().click(await lastQuestion(6).findByRole('option', { name: 'Rovník' }));
 
       expect(screen.getByText(t('check.ok'))).toBeTruthy();
       await u.click(screen.getByRole('button', { name: t('bar.saveDraft') }));
@@ -626,10 +620,7 @@ describe('models and publishing (R43, #46)', () => {
       // The scene opened by itself with the model (the button now offers to hide it).
       expect(screen.getByRole('button', { name: t('texture.hideScene') })).toBeTruthy();
       await u.click(await screen.findByRole('button', { name: 'scene-click-green' }));
-      expect(
-        (screen.getByRole('combobox', { name: new RegExp(t('texture.area')) }) as HTMLSelectElement).selectedOptions[0]!
-          .textContent,
-      ).toBe('Rovník');
+      expect(screen.getByRole('option', { name: 'Rovník' }).getAttribute('aria-selected')).toBe('true');
       // PV-7 (QZ-048): the scene picks by colour, but the saved key names the area by its stable id, never the colour.
       await u.click(screen.getByRole('button', { name: t('bar.saveDraft') }));
       await waitFor(() => expect(sent('POST', '/api/quizzes')).toHaveLength(1));
