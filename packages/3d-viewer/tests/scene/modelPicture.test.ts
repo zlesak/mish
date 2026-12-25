@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_VIEW_DIRECTION } from '../../src/scene/CameraActions';
 import { Model } from '../../src/scene/Model';
 import {
+  scenePose,
   PICTURE_HEIGHT,
   PICTURE_MARGIN,
   PICTURE_MAX_BYTES,
@@ -289,6 +290,17 @@ describe('takeModelPicture: a view of its own (#674)', () => {
     expect(t.drawn[1]!.camera.position).toEqual(new THREE.Vector3(3, -2, 11));
   });
 
+  it('gives the camera of the scene for a view, the inverse of what it says of the screen', async () => {
+    const t = setup();
+    const own = picture(await t.take({ view: 'shown' }));
+    expect(scenePose(t.model, own.view!)).toEqual({
+      position: new THREE.Vector3(3, -2, 11),
+      target: new THREE.Vector3(3, -2, 1),
+    });
+    t.object.clear();
+    expect(scenePose(t.model, own.view!)).toBeNull();
+  });
+
   it('the view on screen asked for while another model was there is stale', async () => {
     const t = setup();
     const before = { ...t.now.state, drawn: { ...t.now.state.drawn!, model: shownModel().model } };
@@ -325,8 +337,21 @@ describe('takeModelPicture: the file (#674)', () => {
     expect(asked).toHaveLength(1);
   });
 
+  it('rounds the colours of a PNG over the limit, not its transparency, at the same size', async () => {
+    const painted: number[][] = [];
+    vi.mocked(HTMLCanvasElement.prototype.getContext).mockReturnValue({
+      putImageData: (image: { data: Uint8ClampedArray }) => painted.push([...image.data.slice(0, 4)]),
+    } as never);
+    const result = await encoded(() => ({ type: 'image/png', size: PICTURE_MAX_BYTES + (asked.length < 2 ? 1 : 0) }));
+    expect(picture(result).picture.size).toBe(PICTURE_MAX_BYTES);
+    expect(asked).toHaveLength(2);
+    expect(painted).toHaveLength(2);
+    expect(painted[1]![3]).toBe(painted[0]![3]);
+    expect(painted[1]!.slice(0, 3)).toEqual(painted[0]!.slice(0, 3).map((v) => Math.min(255, Math.round(v / 8) * 8)));
+  });
+
   it.each([
-    ['a PNG over the limit', 'image/png', 1],
+    ['a PNG over the limit with its colours rounded twice', 'image/png', 3],
     ['a WebP over it at every quality', 'image/webp', 3],
   ])('%s is too large', async (_name, type, tries) => {
     await expect(encoded(() => ({ type, size: PICTURE_MAX_BYTES + 1 }))).resolves.toEqual({ error: 'too-large' });

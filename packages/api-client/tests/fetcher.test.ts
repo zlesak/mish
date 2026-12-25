@@ -5,6 +5,7 @@ vi.mock('@mish/auth', () => ({ authFetch: (input: RequestInfo | URL, init?: Requ
 const { apiFetch } = await import('../src/fetcher');
 const { ApiError, isApiError } = await import('../src/problem');
 const { getQuiz } = await import('../src/generated/quizzes');
+const { downloadModelPicture } = await import('../src/generated/models');
 
 const json = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', ...headers } });
@@ -72,4 +73,40 @@ describe('apiFetch (orval mutator)', () => {
     authFetch.mockResolvedValueOnce(new Response(null, { status: 204 }));
     await expect(apiFetch('/api/models/m1', { method: 'DELETE' })).resolves.toBeUndefined();
   });
+});
+
+describe('apiFetch: an answer that is a file', () => {
+  // Every byte value: not valid UTF-8, so a body read as text would not come back the same.
+  const bytes = Uint8Array.from({ length: 256 }, (_, i) => i);
+  const file = (type: string, body: BodyInit = bytes) => new Response(body, { headers: { 'Content-Type': type } });
+
+  it.each(['image/webp', 'image/png', 'image/svg+xml', 'application/octet-stream', 'model/gltf-binary'])(
+    '%s comes as a Blob with the bytes unchanged',
+    async (type) => {
+      authFetch.mockResolvedValueOnce(file(type));
+      const blob = await downloadModelPicture('m1', 'p1');
+      expect(blob).toBeInstanceOf(Blob);
+      expect(blob.type).toBe(type);
+      expect(new Uint8Array(await blob.arrayBuffer())).toEqual(bytes);
+    },
+  );
+
+  it.each(['text/csv; charset=utf-8', 'text/plain', 'text/event-stream'])('%s stays a string', async (type) => {
+    authFetch.mockResolvedValueOnce(file(type, '#ff0000;Hlavice\n'));
+    await expect(apiFetch('/api/x', { method: 'GET' })).resolves.toBe('#ff0000;Hlavice\n');
+  });
+
+  it.each(['image/webp', 'text/csv', 'application/json'])(
+    'a %s answer cut off on the way is marked as a failed request',
+    async (type) => {
+      const cut = new ReadableStream({
+        start(controller) {
+          controller.enqueue(bytes);
+          controller.error(new TypeError('network error'));
+        },
+      });
+      authFetch.mockResolvedValueOnce(file(type, cut));
+      await expect(apiFetch('/api/x', { method: 'GET' })).rejects.toMatchObject({ network: true });
+    },
+  );
 });
