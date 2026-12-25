@@ -52,6 +52,8 @@ export interface CameraRigDeps {
   render: () => void;
   /** Starts the render loop, unless it runs: a flight needs its frames. */
   start: () => void;
+  /** Asks for one frame: the controls have moved the camera, or a lost context is back. Does not end a pause. */
+  frame?: () => void;
 }
 
 /**
@@ -151,10 +153,15 @@ export class CameraRig {
     canvas.addEventListener('pointerdown', interrupt);
     canvas.addEventListener('wheel', interrupt, { passive: true });
     controls.addEventListener?.('start', interrupt);
+    const moved = () => this.deps.frame?.();
+    controls.addEventListener?.('change', moved);
+    canvas.addEventListener('webglcontextrestored', moved);
     this.interruptUnbind = () => {
       canvas.removeEventListener('pointerdown', interrupt);
       canvas.removeEventListener('wheel', interrupt);
       controls.removeEventListener?.('start', interrupt);
+      controls.removeEventListener?.('change', moved);
+      canvas.removeEventListener('webglcontextrestored', moved);
     };
   }
 

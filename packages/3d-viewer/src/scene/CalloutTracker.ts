@@ -163,13 +163,17 @@ export class CalloutTracker {
     this.last = null;
   }
 
-  /** Called every animation frame: cheap while nothing changed. */
-  update(): void {
+  /**
+   * Called every animation frame: cheap while nothing changed.
+   *
+   * @returns whether a pass is still to come: it needs further frames (the rest before it, its timeout)
+   */
+  update(): boolean {
     const { camera } = this.source;
     const { width, height } = this.source.size();
     if (!this.anchors.length || width <= 0 || height <= 0) {
       this.emit({ width, height, items: [], settled: false, layout: layoutCallouts });
-      return;
+      return false;
     }
     camera.updateMatrixWorld();
     const state = this.state(width, height);
@@ -192,7 +196,10 @@ export class CalloutTracker {
       (this.passedRevision !== this.revision || !this.same(state, this.passed)) &&
       now - this.changedAt >= REST_MS &&
       now - this.passAt >= PASS_INTERVAL_MS;
-    if (!changed && !passDue) return;
+    const waiting = () =>
+      !!this.source.visible &&
+      (this.pending || this.passedRevision !== this.revision || !this.same(state, this.passed));
+    if (!changed && !passDue) return waiting();
 
     if (passDue) {
       this.passAt = now;
@@ -221,6 +228,7 @@ export class CalloutTracker {
       } else apply(answer);
     }
     this.emit(this.frameOf(width, height, state));
+    return waiting();
   }
 
   private forget(): void {

@@ -651,3 +651,23 @@ describe('#454 the frame brings the layout, and at rest the model’s outline fr
     expect(frames.at(-1)!.layout).toBe(layoutCallouts);
   });
 });
+
+// Frames are drawn on demand: the tracker says whether it needs one more.
+describe('CalloutTracker: further frames', () => {
+  it('asks for them until the camera has rested and the pass has answered, then none', () => {
+    const { tracker, advance, visible, move } = setup([anchor('a', [0, 0, 0])]);
+    expect(tracker.update()).toBe(true);
+    advance(REST_MS);
+    expect(tracker.update()).toBe(false);
+    expect(visible).toHaveBeenCalledTimes(1);
+    expect(tracker.update()).toBe(false);
+
+    move(3, 0, 5);
+    expect(tracker.update()).toBe(true);
+  });
+
+  it('asks for none without a pass or without anchors', () => {
+    expect(setup([anchor('a', [0, 0, 0])], { pass: false }).tracker.update()).toBe(false);
+    expect(setup([]).tracker.update()).toBe(false);
+  });
+});

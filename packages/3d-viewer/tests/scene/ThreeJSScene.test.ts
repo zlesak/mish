@@ -1276,10 +1276,13 @@ describe('#286 area callouts in the scene', () => {
     const { subject, frame, modelManager, currentModel } = looping();
     const onFrame = vi.fn();
     await subject.setCallouts('model-1', [anchor('a', [0, 0, 0.5])], onFrame);
+    // A switch of the model always draws; without a change no frame is waiting.
     modelManager.getCurrentModel.mockReturnValue(new Model('model-2', '/model-2.glb'));
+    call(subject, 'render');
     frame();
     expect(items(onFrame)).toEqual([]);
     modelManager.getCurrentModel.mockReturnValue(currentModel);
+    call(subject, 'render');
     frame();
     expect(items(onFrame)).toMatchObject([{ key: 'a' }]);
   });

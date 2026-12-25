@@ -85,6 +85,7 @@ export class ThreeJSScene {
       model: () => this.modelManager.getCurrentModel()?.modelLoader ?? null,
       render: () => this.render(),
       start: () => this.startAnimation(),
+      frame: () => this.requestFrame(),
     });
     this.callouts = new CalloutController({
       camera: () => this.rig.camera,
@@ -171,6 +172,8 @@ export class ThreeJSScene {
       pause: () => this.stopAnimation(),
       resume: () => this.startAnimation(),
     });
+    // From here on every frame is drawn (self-turning, flights, labels) until it is paused.
+    this.requestFrame();
     return this.stage.control;
   }
 
@@ -185,6 +188,7 @@ export class ThreeJSScene {
    */
   setView(view: ViewPose): void {
     this.rig.setView(view);
+    this.requestFrame();
   }
 
   /** Signal of the scene (aborted by {@link dispose}). */
@@ -192,7 +196,13 @@ export class ThreeJSScene {
     return this.abort.signal;
   }
 
+  /** Draws what is there now, then a frame follows the change (clipping, callouts, the view cube). */
   private render = (): void => {
+    this.draw();
+    this.requestFrame();
+  };
+
+  private draw = (): void => {
     // Nothing is drawn after a dispose (#577): it has freed the geometries of what is still in the scene.
     const camera = this.rig.camera;
     if (!this.disposed && this.renderer && this.scene && camera) this.renderer.render(this.scene, camera);
@@ -202,16 +212,26 @@ export class ThreeJSScene {
     return new Promise((resolve) => requestAnimationFrame(() => resolve()));
   }
 
-  /** Render loop: the camera (flight and controls), the stage, the callouts, the frame. */
+  /**
+   * Draw on demand: the one place that asks for a frame. Whatever changes the picture ends up here; nothing is asked
+   * while the loop is paused.
+   */
+  private requestFrame = (): void => {
+    if (this.isAnimating) this.animationId ??= requestAnimationFrame(this.animate);
+  };
+
+  /** One frame: the camera (flight and controls), the stage, the callouts, the picture. */
   private animate = (): void => {
+    this.animationId = null;
     if (!this.isAnimating) return;
     this.rig.step();
     this.stage?.beforeRender();
     this.rig.follow();
-    this.callouts.update();
-    this.render();
+    const waiting = this.callouts.update();
+    this.draw();
     this.stage?.frame();
-    this.animationId = requestAnimationFrame(this.animate);
+    // A damped turn asks by itself (the controls' `change`).
+    if (waiting || this.rig.flying || this.stage) this.requestFrame();
   };
 
   /** The anchors of the callouts of one texture (#286, {@link CalloutController.computeAnchors}). */
@@ -240,7 +260,7 @@ export class ThreeJSScene {
   }
 
   private startAnimation(): void {
-    if (this.isAnimating) return;
+    if (this.isAnimating) return this.requestFrame();
     this.isAnimating = true;
     this.animate();
   }
@@ -733,6 +753,7 @@ export class ThreeJSScene {
     try {
       return await action();
     } finally {
+      this.requestFrame();
       const index = this.actionQueue.lastIndexOf(description);
       if (index !== -1) this.actionQueue.splice(index, 1);
       this.callbacks.onBusyChange?.(this.actionQueue.at(-1) ?? null);
