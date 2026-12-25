@@ -176,6 +176,11 @@ viewer.current?.highlightArea(link.modelId, link.textureId, link.color);
   vykreslený, jsou výběry, „Vzhled“ a kostka pohledů skryté (`inert`), ovládání kamery vypnuté a fokus z nich přejde
   na „Zkusit znovu“, bez něj na scénu; celá obrazovka funguje dál. Po chybě jen textury model i nástroje zůstávají
   (oznámení o textuře se ukáže, až je model vykreslený).
+  **Obsah hostitele v celé obrazovce** (#613, písmena kvízu): `fullscreenContent` se vykreslí jen v celé obrazovce,
+  v `data-fullscreen-root` vedle scény (na výšku pod ní), vlastní sloupec nebo řádek, který sám roluje, takže
+  nezakrývá panely, nápovědu ani řádek výběru; klávesy scény v něm neplatí. Hostitel drží jedinou kopii ovládacích
+  prvků: podle `onFullscreenChange` (`true` / `false`, i když prohlížeč v celé obrazovce zmizí) ji mezitím ze stránky
+  vyjme. Zmizí-li obsah s fokusem, fokus přejde na scénu.
   **Známé omezení:** toasty shellu jsou
   mimo – v náhradním režimu je `inert` umlčí, v nativním nejsou vidět; ukážou se po opuštění celé obrazovky.
 

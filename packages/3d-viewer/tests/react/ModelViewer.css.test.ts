@@ -75,6 +75,19 @@ describe('the tooltip of "Vzhled" with nothing above it in the rail', () => {
   });
 });
 
+describe('the host’s content in full screen (#613)', () => {
+  it('has a column of its own beside the stage, a row under it in an upright window, and scrolls by itself', () => {
+    expect(css).toMatch(
+      /:has\(> \.fullscreenContent\) \{[^}]*grid-template-columns: minmax\(0, 1fr\) minmax\(0, min\(22rem, 40%\)\);/,
+    );
+    expect(css).toMatch(/\.fullscreenContent \{[^}]*overflow: auto;/);
+    const upright = css.slice(css.indexOf('@media (orientation: portrait)'));
+    expect(upright).toMatch(
+      /:has\(> \.fullscreenContent\) \{[^}]*grid-template-rows: auto minmax\(0, 1fr\) fit-content\(40%\);/,
+    );
+  });
+});
+
 describe('the stage and a layout engine that asks it for its size (#613)', () => {
   // Chromium 159.0.8154.6 left every child of a size container without a box after a change inside it (a pick, then the
   // next question on the same model): an empty scene for good. The labels ask the layer of their own for its width.

@@ -10,6 +10,7 @@ import { LazySection, lazyRetry } from '@mish/ui/notification';
 import { ScrollRegion } from '@mish/ui/scroll-region';
 import type { CorrectAnswer, QuizItem, QuizResultItem, StudentAnswer } from '@mish/api-client/assessment';
 import { useTypeLabel } from '../player/labels';
+import { reachScrolled, SceneWait, useSceneBox } from '../player/sceneStage';
 import { canDrawModels } from '../player/webgl';
 import { GoneAnnouncement, GoneMessage, useModelGone } from '../player/modelGone';
 import styles from '../player/Player.module.css';
@@ -77,8 +78,8 @@ export function ResultItem({ item, number, total }: { item: QuizResultItem; numb
         : t('result.outcome.unanswered');
 
   return (
-    <article className={styles.card} data-outcome={item.outcome} aria-labelledby="quiz-step">
-      <div className={styles.legend}>
+    <article className={styles.card} data-question="" data-outcome={item.outcome} aria-labelledby="quiz-step">
+      <div className={styles.legend} data-head="">
         <span className={styles.meta}>
           <span>{t('result.questionHeading', { n: number, total })}</span>
           <span>{typeLabel(q.type)}</span>
@@ -88,7 +89,10 @@ export function ResultItem({ item, number, total }: { item: QuizResultItem; numb
           </span>
         </span>
         <h2 id="quiz-step" tabIndex={-1} className={styles.prompt}>
-          {q.questionText}
+          {/* A long one keeps the model in the window: it scrolls by itself. */}
+          <span key={q.questionId} ref={reachScrolled} className={styles.prompt} data-prompt="">
+            {q.questionText}
+          </span>
         </h2>
       </div>
 
@@ -161,6 +165,7 @@ function ResultScene({
 }) {
   const { t } = useTranslation('quiz-player');
   const sceneRef = useRef<HTMLElement>(null);
+  const { inQuestion, slotRef, place } = useSceneBox(canDrawModels());
   const { gone, takesFocus, lost } = useModelGone(q.model.fileId, sceneRef);
   const correct = item.correctAnswer;
   const answeredArea = item.answer?.type === 'TEXTURE_CLICK';
@@ -184,25 +189,25 @@ function ResultScene({
   return (
     <>
       {announcement}
-      <section
-        ref={sceneRef}
-        className={styles.sceneSlot}
-        aria-label={answeredArea ? t('result.scene') : t('result.sceneUnanswered')}
-      >
-        <LazySection
-          name={t('result.scenePart', { n: number })}
-          fallback={<p className={styles.muted}>{t('common.loading')}</p>}
+      {inQuestion ? <div ref={slotRef} data-scene-slot="" data-viewer-fill="" /> : null}
+      {place(
+        <section
+          ref={sceneRef}
+          className={styles.sceneSlot}
+          aria-label={answeredArea ? t('result.scene') : t('result.sceneUnanswered')}
         >
-          <TextureScene
-            model={q.model}
-            textureId={q.textureId}
-            letters={q.letters}
-            selectedLetter={item.answer?.type === 'TEXTURE_CLICK' ? item.answer.letter : null}
-            correctLetter={correct?.type === 'TEXTURE_CLICK' ? correct.letter : null}
-            onUnavailable={() => lost()}
-          />
-        </LazySection>
-      </section>
+          <LazySection name={t('result.scenePart', { n: number })} fallback={<SceneWait />}>
+            <TextureScene
+              model={q.model}
+              textureId={q.textureId}
+              letters={q.letters}
+              selectedLetter={item.answer?.type === 'TEXTURE_CLICK' ? item.answer.letter : null}
+              correctLetter={correct?.type === 'TEXTURE_CLICK' ? correct.letter : null}
+              onUnavailable={() => lost()}
+            />
+          </LazySection>
+        </section>,
+      )}
       {/* #724: without WebGL 2 the slot says the model cannot be shown: nothing about what is in it. */}
       {canDrawModels() ? (
         <p className={styles.hint}>{answeredArea ? t('result.sceneHint') : t('result.sceneHintUnanswered')}</p>

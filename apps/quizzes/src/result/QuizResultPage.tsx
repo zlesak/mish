@@ -17,6 +17,7 @@ import { useProblemText } from '../player/problem';
 import { gradeOf } from '../common/grade';
 import { useViewer } from '../common/viewer';
 import { pressOnce, START_STATE } from '../routes';
+import { AttemptColumns } from '../player/AttemptColumns';
 import { ResultItem } from './ResultItem';
 import styles from '../player/Player.module.css';
 
@@ -61,9 +62,16 @@ export function QuizResultPage({ Page }: { Page: ComponentType<RemotePageProps> 
   // Nothing of a result stays in the client after the page is left (ASM-071): it may hold the key with the names of
   // areas, the next visit must show only what the server says then, and an attempt started from here sees none of it.
   const query = useGetQuizResult(resultId, { query: { retry: false, gcTime: 0 } });
-  const [step, setStep] = useState(0);
+  // The step belongs to its result: another one in the same route starts at its summary.
+  const [shown, setShown] = useState({ resultId, step: 0 });
+  const step = shown.resultId === resultId ? shown.step : 0;
   const focusStepRef = useRef(false);
+  const numbersRef = useRef<HTMLElement>(null);
   useEffect(() => {
+    // The current number in sight, where the numbers scroll sideways.
+    const current = numbersRef.current?.querySelector<HTMLElement>('[aria-current="step"]');
+    const list = numbersRef.current;
+    if (current && list) list.scrollLeft = current.offsetLeft - list.clientWidth / 2 + current.offsetWidth / 2;
     if (!focusStepRef.current) return;
     focusStepRef.current = false;
     document.getElementById('quiz-step')?.focus();
@@ -118,7 +126,7 @@ export function QuizResultPage({ Page }: { Page: ComponentType<RemotePageProps> 
           : t('result.grade.failed');
   const goTo = (index: number) => {
     focusStepRef.current = true;
-    setStep(index);
+    setShown({ resultId, step: index });
   };
   const stepLabel = (outcome: string, n: number) =>
     outcome === 'correct'
@@ -130,140 +138,170 @@ export function QuizResultPage({ Page }: { Page: ComponentType<RemotePageProps> 
   // From results/:resultId back to the quiz (`/:quizId`) and its attempt page.
   const quizPath = `../../${encodeURIComponent(result.quizId)}`;
 
+  const item = step === 0 ? undefined : items[step - 1];
+
   return (
-    <Page title={t('result.heading', { name: result.name ?? '' })}>
-      {/* Sent only for somebody else's result; above the steps, so it stands at every one of them. */}
-      {result.userName !== undefined ? (
-        <p className={styles.text}>{t('result.student', { name: result.userName || t('result.unknownStudent') })}</p>
-      ) : null}
-      <nav aria-label={t('result.parts')} className={styles.stepsNav}>
-        <ol className={styles.steps}>
-          <li>
-            <button
-              type="button"
-              className={styles.step}
-              aria-current={step === 0 ? 'step' : undefined}
-              aria-label={t('result.summaryStep')}
-              onClick={() => goTo(0)}
-            >
-              Σ
-            </button>
-          </li>
-          {items.map((item, index) => (
-            <li key={item.questionId}>
-              <button
-                type="button"
-                className={styles.step}
-                data-outcome={item.outcome}
-                aria-current={step === index + 1 ? 'step' : undefined}
-                aria-label={stepLabel(item.outcome, index + 1)}
-                onClick={() => goTo(index + 1)}
-              >
-                {mark(item.outcome)}
-                {index + 1}
-              </button>
-            </li>
-          ))}
-        </ol>
-      </nav>
-
-      {step === 0 ? (
-        <section className={styles.card} aria-labelledby="quiz-step">
-          <h2 id="quiz-step" tabIndex={-1} className={styles.h2}>
-            {t('result.score')}
-          </h2>
-          <div className={styles.score}>
-            <span className={styles.scoreBig}>{format.percentage(result.percentage, { wholeDown: true })}</span>
-            <span className={styles.prompt}>{gradeText}</span>
-            <dl className={styles.params}>
-              <div>
-                <dt>{t('result.totalScore')}</dt>
-                <dd>{t('result.totalScoreValue', { score: result.totalScore, max: result.maxScore })}</dd>
-              </div>
-              <div>
-                <dt>{t('result.correctCount')}</dt>
-                <dd>{t('result.correctCountValue', { correct: correctCount, total })}</dd>
-              </div>
-              {result.created ? (
-                <div>
-                  <dt>{t('result.submittedAt')}</dt>
-                  <dd>{format.dateTime(result.created)}</dd>
-                </div>
-              ) : null}
-              {result.chapterName ? (
-                <div>
-                  <dt>{t('result.chapter')}</dt>
-                  <dd>{result.chapterName}</dd>
-                </div>
-              ) : null}
-              <div>
-                <dt>{t('result.attempt')}</dt>
-                <dd>{result.attemptNumber}</dd>
-              </div>
-            </dl>
-          </div>
-          {result.completion === 'expired' ? <p className={styles.text}>{t('result.expiredNote')}</p> : null}
-          {!result.showsCorrectAnswers ? (
-            <Notification tone="info" live="off" title={t('result.hiddenTitle')}>
-              {t('result.hiddenText')}
-            </Notification>
-          ) : null}
-          {toPractice.length > 0 ? (
+    <Page
+      title={t('result.heading', { name: result.name ?? '' })}
+      sceneContent={(heading) => (
+        <AttemptColumns
+          bar={
             <>
-              <h3 className={styles.h2}>{t('result.practice')}</h3>
-              <ul className={styles.missing}>
-                {toPractice.map(({ item, index }) => (
-                  <li key={item.questionId} className={styles.missingRow}>
-                    <Button variant="secondary" onPress={() => goTo(index + 1)}>
-                      {t('player.summary.goTo', { n: index + 1 })}
-                    </Button>
-                    <span className={styles.missingText}>{item.question.questionText}</span>
-                    <span className={styles.tag} data-tone={item.outcome}>
-                      {item.outcome === 'incorrect' ? t('result.outcome.incorrect') : t('result.outcome.unanswered')}
-                    </span>
+              <div className={styles.barName}>
+                {heading}
+                {/* Sent only for somebody else's result; in the bar, so it stands at every step. */}
+                {result.userName !== undefined ? (
+                  <p className={styles.barStudent}>
+                    {t('result.student', { name: result.userName || t('result.unknownStudent') })}
+                  </p>
+                ) : null}
+              </div>
+              <nav ref={numbersRef} aria-label={t('result.parts')} className={styles.barNumbers}>
+                <ol className={styles.steps}>
+                  <li>
+                    <button
+                      type="button"
+                      className={styles.step}
+                      aria-current={step === 0 ? 'step' : undefined}
+                      aria-label={t('result.summaryStep')}
+                      onClick={() => goTo(0)}
+                    >
+                      Σ
+                    </button>
                   </li>
-                ))}
-              </ul>
+                  {items.map((item, index) => (
+                    <li key={item.questionId}>
+                      <button
+                        type="button"
+                        className={styles.step}
+                        data-outcome={item.outcome}
+                        aria-current={step === index + 1 ? 'step' : undefined}
+                        aria-label={stepLabel(item.outcome, index + 1)}
+                        onClick={() => goTo(index + 1)}
+                      >
+                        {mark(item.outcome)}
+                        {index + 1}
+                      </button>
+                    </li>
+                  ))}
+                </ol>
+              </nav>
+              {/* The summary has the score large. */}
+              {item ? (
+                <div className={styles.barActions}>
+                  <p className={styles.barScore}>
+                    <strong>{format.percentage(result.percentage, { wholeDown: true })}</strong>{' '}
+                    <span>{t('result.totalScoreValue', { score: result.totalScore, max: result.maxScore })}</span>
+                  </p>
+                </div>
+              ) : null}
             </>
-          ) : null}
-          {/* "Zpět na kvíz" first and the retry after it, in a place held from the start: the answer arrives later,
-              and nothing already shown may move under a finger (a press on "back" must not start an attempt). */}
-          <div className={styles.actionsRow}>
-            <Link className={styles.linkButtonSecondary} to={quizPath} relative="path">
-              {t('common.backToQuiz')}
-            </Link>
-            {canRetry ? (
-              <Link
-                className={styles.linkButton}
-                to={`${quizPath}/attempt`}
-                relative="path"
-                state={START_STATE}
-                onClick={pressOnce}
-              >
-                {t('result.tryAgain')}
-              </Link>
-            ) : ownByStudent ? (
-              <span className={`${styles.linkButton} ${styles.reserved}`} aria-hidden="true">
-                {t('result.tryAgain')}
+          }
+          messages={null}
+          model={item?.question.type === 'TEXTURE_CLICK' ? item.questionId : null}
+          foot={
+            <div className={styles.stepButtons}>
+              <Button variant="secondary" isDisabled={step === 0} onPress={() => goTo(step - 1)}>
+                {t('result.previous')}
+              </Button>
+              <span className={styles.muted}>
+                {step === 0 ? t('result.summaryShort') : t('result.position', { n: step, total })}
               </span>
-            ) : null}
-          </div>
-        </section>
-      ) : (
-        <ResultItem item={items[step - 1]!} number={step} total={total} />
+              <Button isDisabled={step === total} onPress={() => goTo(step + 1)}>
+                {t('result.next')}
+              </Button>
+            </div>
+          }
+        >
+          {step === 0 ? (
+            <section className={styles.card} aria-labelledby="quiz-step">
+              <h2 id="quiz-step" tabIndex={-1} className={styles.h2}>
+                {t('result.score')}
+              </h2>
+              <div className={styles.score}>
+                <span className={styles.scoreBig}>{format.percentage(result.percentage, { wholeDown: true })}</span>
+                <span className={styles.prompt}>{gradeText}</span>
+                <dl className={styles.params}>
+                  <div>
+                    <dt>{t('result.totalScore')}</dt>
+                    <dd>{t('result.totalScoreValue', { score: result.totalScore, max: result.maxScore })}</dd>
+                  </div>
+                  <div>
+                    <dt>{t('result.correctCount')}</dt>
+                    <dd>{t('result.correctCountValue', { correct: correctCount, total })}</dd>
+                  </div>
+                  {result.created ? (
+                    <div>
+                      <dt>{t('result.submittedAt')}</dt>
+                      <dd>{format.dateTime(result.created)}</dd>
+                    </div>
+                  ) : null}
+                  {result.chapterName ? (
+                    <div>
+                      <dt>{t('result.chapter')}</dt>
+                      <dd>{result.chapterName}</dd>
+                    </div>
+                  ) : null}
+                  <div>
+                    <dt>{t('result.attempt')}</dt>
+                    <dd>{result.attemptNumber}</dd>
+                  </div>
+                </dl>
+              </div>
+              {result.completion === 'expired' ? <p className={styles.text}>{t('result.expiredNote')}</p> : null}
+              {!result.showsCorrectAnswers ? (
+                <Notification tone="info" live="off" title={t('result.hiddenTitle')}>
+                  {t('result.hiddenText')}
+                </Notification>
+              ) : null}
+              {toPractice.length > 0 ? (
+                <>
+                  <h3 className={styles.h2}>{t('result.practice')}</h3>
+                  <ul className={styles.missing}>
+                    {toPractice.map(({ item, index }) => (
+                      <li key={item.questionId} className={styles.missingRow}>
+                        <Button variant="secondary" onPress={() => goTo(index + 1)}>
+                          {t('player.summary.goTo', { n: index + 1 })}
+                        </Button>
+                        <span className={styles.missingText}>{item.question.questionText}</span>
+                        <span className={styles.tag} data-tone={item.outcome}>
+                          {item.outcome === 'incorrect'
+                            ? t('result.outcome.incorrect')
+                            : t('result.outcome.unanswered')}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              ) : null}
+              {/* "Zpět na kvíz" first and the retry after it, in a place held from the start: the answer arrives later,
+                  and nothing already shown may move under a finger (a press on "back" must not start an attempt). */}
+              <div className={styles.actionsRow}>
+                <Link className={styles.linkButtonSecondary} to={quizPath} relative="path">
+                  {t('common.backToQuiz')}
+                </Link>
+                {canRetry ? (
+                  <Link
+                    className={styles.linkButton}
+                    to={`${quizPath}/attempt`}
+                    relative="path"
+                    state={START_STATE}
+                    onClick={pressOnce}
+                  >
+                    {t('result.tryAgain')}
+                  </Link>
+                ) : ownByStudent ? (
+                  <span className={`${styles.linkButton} ${styles.reserved}`} aria-hidden="true">
+                    {t('result.tryAgain')}
+                  </span>
+                ) : null}
+              </div>
+            </section>
+          ) : (
+            <ResultItem item={items[step - 1]!} number={step} total={total} />
+          )}
+        </AttemptColumns>
       )}
-
-      <div className={styles.stepButtons}>
-        <Button variant="secondary" isDisabled={step === 0} onPress={() => goTo(step - 1)}>
-          {t('result.previous')}
-        </Button>
-        <span className={styles.muted}>
-          {step === 0 ? t('result.summaryShort') : t('result.position', { n: step, total })}
-        </span>
-        <Button isDisabled={step === total} onPress={() => goTo(step + 1)}>
-          {t('result.next')}
-        </Button>
-      </div>
-    </Page>
+    />
   );
 }

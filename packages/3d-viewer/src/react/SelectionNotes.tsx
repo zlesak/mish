@@ -39,9 +39,9 @@ export function CorrectAreaNote({
   return text ? (
     <p className={styles.correctNote} data-testid="correct-area">
       {failed
-        ? `${t('areas.correct', { name: text })} ${t('areas.highlightFailed')}`
+        ? `${t('areas.correct', { name: text })}. ${t('areas.highlightFailed')}`
         : onModel
-          ? `${t('areas.correct', { name: text })} ${t('areas.legendCorrect')}`
+          ? `${t('areas.correct', { name: text })}. ${t('areas.legendCorrect')}`
           : t('areas.correct', { name: text })}
     </p>
   ) : null;

@@ -59,6 +59,10 @@ vi.mock('@mish/3d-viewer', () => ({
         data-testid="viewer"
         data-highlighted={(props['highlightedArea'] as { letter?: string } | null)?.letter ?? ''}
       >
+        <button type="button" onClick={() => (props['onFullscreenChange'] as (active: boolean) => void)(true)}>
+          model-full
+        </button>
+        {props['fullscreenContent'] as import('react').ReactNode}
         {areas.map((a) => (
           <button
             key={a.letter}
@@ -1816,6 +1820,25 @@ describe('answering and saving (R48)', () => {
     await question('A druhou.');
     expect(screen.getByTestId('viewer')).toBe(scene);
   });
+
+  it('#613: the letters in full screen are shut while the time that ran out is handed in', async () => {
+    const held = new Promise<Response>(() => {});
+    const fake = api({
+      'POST /api/attempts': () => json(attempt(timing(3)), 201),
+      'POST /api/attempts/a1/submit': () => held,
+    });
+    vi.stubGlobal('fetch', fake.api);
+    const user = userEvent.setup();
+    render(started(i18n, PATH));
+    await question('Která kost je nejdelší?');
+    await user.click(screen.getByRole('button', { name: t('player.nav.questionUnanswered', { n: 6 }) }));
+    await question('Označte oblast.');
+    await user.click(await screen.findByRole('button', { name: 'model-full' }));
+    // The letters' own group: what stands in full screen is outside the question's fieldset in the page.
+    const letters = () => within(screen.getByTestId('viewer')).getByRole('group') as HTMLFieldSetElement;
+    expect(letters().disabled).toBe(false);
+    await waitFor(() => expect(letters().disabled).toBe(true), { timeout: 6000 });
+  }, 15_000);
 
   it('#41: the texture question is answered by letter with the keyboard alone, the model highlights it', async () => {
     const fake = api({ 'PUT /api/attempts/a1/answers/q6': saving() });

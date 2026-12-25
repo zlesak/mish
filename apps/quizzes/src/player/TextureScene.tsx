@@ -2,6 +2,7 @@
 // (MF singletons, the scene budget) download only when such a question is on screen. The viewer gets the attempt's
 // files and the letters only (`fromQuizModel`: no CSV, no names), in the quiz mode, so nothing but a letter can show.
 // It has no area list of its own: the player's radios and the result's text are the one control and the one answer.
+import type { ReactNode } from 'react';
 import { getAccessToken } from '@mish/auth';
 import { fromQuizModel, ModelViewer, type AreaPick, type QuizArea } from '@mish/3d-viewer';
 import { useLearningCollector } from '@mish/learning';
@@ -22,6 +23,9 @@ export interface TextureSceneProps {
    * instead of the scene (#777). A load that only failed is not reported: the viewer keeps it, with its own retry.
    */
   onUnavailable?: () => void;
+  /** The letters while the viewer is in full screen, where the rest of the page is out of reach (#613). */
+  fullscreenContent?: ReactNode;
+  onFullscreenChange?: (active: boolean) => void;
   /** The quiz of the running attempt: a click on the model goes to T2 as an `area-select` in it (AN-7, R81). */
   quizId?: string;
 }
@@ -34,6 +38,8 @@ export default function TextureScene({
   onSelectLetter,
   correctLetter,
   onUnavailable,
+  fullscreenContent,
+  onFullscreenChange,
   quizId,
 }: TextureSceneProps) {
   const learning = useLearningCollector();
@@ -68,6 +74,8 @@ export default function TextureScene({
       }}
       {...(correct ? { correctArea: { textureId: correct.textureId, color: correct.color } } : {})}
       {...(onUnavailable ? { onUnavailable } : {})}
+      fullscreenContent={fullscreenContent}
+      {...(onFullscreenChange ? { onFullscreenChange } : {})}
       getToken={getAccessToken}
     />
   );

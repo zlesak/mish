@@ -112,6 +112,47 @@
   padding: var(--mish-space-4);
 }
 
+/* #613: what the host offers in full screen has its own place beside the stage, so it lies over none of the stage's
+   panels, the help or the row of the selection. */
+.fullscreenRoot[data-fullscreen]:has(> .fullscreenContent) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, min(22rem, 40%));
+  grid-template-rows: auto minmax(0, 1fr);
+}
+
+.fullscreenRoot[data-fullscreen]:has(> .fullscreenContent) > .notices {
+  grid-area: 1 / 1 / 2 / -1;
+}
+
+.fullscreenRoot[data-fullscreen]:has(> .fullscreenContent) > .stage {
+  grid-area: 2 / 1;
+}
+
+.fullscreenContent {
+  grid-area: 2 / 2;
+  box-sizing: border-box;
+  overflow: auto;
+  min-block-size: 0;
+  padding: var(--mish-space-3) max(var(--mish-space-3), env(safe-area-inset-right))
+    max(var(--mish-space-3), env(safe-area-inset-bottom)) var(--mish-space-3);
+  border-inline-start: var(--mish-border-width) solid var(--mish-color-border);
+  color: var(--mish-color-ink);
+  background: var(--mish-color-surface);
+}
+
+@media (orientation: portrait) {
+  .fullscreenRoot[data-fullscreen]:has(> .fullscreenContent) {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr) fit-content(40%);
+  }
+
+  .fullscreenContent {
+    grid-area: 3 / 1;
+    border-block-start: var(--mish-border-width) solid var(--mish-color-border);
+    border-inline-start: 0;
+  }
+}
+
 /* #614: no model, no tools for it. #720: nor a picture of a lost context (white, or the browser's own sign). */
 .canvasHost[inert],
 .rail[inert],

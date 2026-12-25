@@ -1,4 +1,4 @@
-import type { Ref } from 'react';
+import type { ReactNode, Ref } from 'react';
 import type { AreaPick, HighlightBase, PictureOptions, PictureResult, PictureView } from '../scene/types';
 import type { ViewerModel } from '../scene/ViewerController';
 import type { AreaLabels, QuizArea, ViewerArea } from './areas';
@@ -33,6 +33,14 @@ interface ViewerProps {
    * `models` failing does not affect the model on screen; that model shows the state once it is active.
    */
   onUnavailable?: (modelId: string) => void;
+  /**
+   * What the host offers beside the stage in full screen (#613: a quiz's letters), where the rest of the page is out of
+   * reach. Rendered only there, in a column (in an upright window a row under the stage) that scrolls by itself. The
+   * host keeps one copy: it takes its own out while `onFullscreenChange` says full screen.
+   */
+  fullscreenContent?: ReactNode;
+  /** The stage went to full screen (`true`) or left it (`false`, also when the viewer goes away there). */
+  onFullscreenChange?: (active: boolean) => void;
   /**
    * The correct area of a result (#40): outlined (dashed black and white line plus hatching, so it is visible without
    * colour) on the model and named under the scene. Pass it only when the result may show the answer (R47); the
