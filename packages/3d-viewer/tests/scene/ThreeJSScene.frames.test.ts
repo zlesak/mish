@@ -387,6 +387,43 @@ describe('a frame for every change', { timeout: 15_000 }, () => {
     expect(onFrame.mock.calls.at(-1)![0]).toMatchObject({ width: 200 });
   });
 
+  it('a scene folded away and back sends its callouts again', async () => {
+    const { scene, canvas } = await shown();
+    let size = { width: 400, height: 300 };
+    Object.defineProperty(canvas, 'clientWidth', { get: () => size.width });
+    Object.defineProperty(canvas, 'clientHeight', { get: () => size.height });
+    const onFrame = vi.fn();
+    const anchor = {
+      key: 'k',
+      point: [0, 0, 0],
+      normal: [0, 0, 1],
+      surfaceNormal: [0, 0, 1],
+      surface: 1,
+      triangles: 1,
+    };
+    // The pass answers between two frames, so they are run one by one.
+    const answered = async () => {
+      for (let i = 0; waiting.size && i < 100; i++) {
+        rest1();
+        await Promise.resolve();
+      }
+      expect(waiting.size).toBe(0);
+    };
+    await scene.setCallouts('a', [anchor as never], onFrame);
+    await answered();
+
+    for (const next of [
+      { width: 0, height: 0 },
+      { width: 400, height: 300 },
+    ]) {
+      size = next;
+      window.dispatchEvent(new Event('resize'));
+      await answered();
+    }
+
+    expect(onFrame.mock.calls.at(-1)![0]).toMatchObject({ width: 400, items: [{ key: 'k' }] });
+  });
+
   it('a flight is drawn until the camera arrives', async () => {
     const { scene } = await shown();
     const before = screen.frames;

@@ -146,6 +146,8 @@ export class CalloutTracker {
   /** Drops a pass that is still on its way (leaving, the callouts off): its answer is ignored. */
   cancel(): void {
     this.generation++;
+    // The view it was for has no answer: it is to be tried again.
+    if (this.pending) this.passedRevision = -1;
     this.pending = false;
   }
 
@@ -172,6 +174,8 @@ export class CalloutTracker {
     const { camera } = this.source;
     const { width, height } = this.source.size();
     if (!this.anchors.length || width <= 0 || height <= 0) {
+      // The host holds no dots now: the next view is sent, the same as the last one or not.
+      this.seenRevision = -1;
       this.emit({ width, height, items: [], settled: false, layout: layoutCallouts });
       return false;
     }
@@ -188,7 +192,6 @@ export class CalloutTracker {
     }
     if (this.pending && now - this.passAt > PENDING_MS) {
       this.cancel();
-      this.passedRevision = -1; // the view was never answered for: try it again
     }
     const passDue =
       !!this.source.visible &&

@@ -671,3 +671,63 @@ describe('CalloutTracker: further frames', () => {
     expect(setup([]).tracker.update()).toBe(false);
   });
 });
+
+// A scene folded away: its canvas has no size, and comes back with the size it had.
+describe('CalloutTracker: a canvas with no size for a while', () => {
+  const folded = () => {
+    const size = { ...SIZE };
+    const camera = new THREE.PerspectiveCamera(45, SIZE.width / SIZE.height, 0.1, 100);
+    camera.position.set(0, 0, 5);
+    const a = anchor('a', [0, 0, 0]);
+    const answers: ((seen: Seen) => void)[] = [];
+    const visible = vi.fn(() => new Promise<Seen>((resolve) => answers.push(resolve)));
+    const frames: CalloutFrame[] = [];
+    let clock = 0;
+    const tracker = new CalloutTracker(
+      { camera, size: () => size, visible },
+      (frame) => frames.push(frame),
+      () => clock,
+    );
+    tracker.setAnchors([a]);
+    const rest = () => {
+      tracker.update();
+      clock += PASS_INTERVAL_MS;
+      tracker.update();
+    };
+    const answer = async () => {
+      answers.at(-1)!(new Map([['a', { point: a.point, normal: a.surfaceNormal }]]));
+      await Promise.resolve();
+    };
+    const fold = () => {
+      size.width = size.height = 0;
+      tracker.update();
+      expect(frames.at(-1)!.items).toEqual([]);
+      Object.assign(size, SIZE);
+    };
+    return { frames, visible, rest, answer, fold };
+  };
+
+  it('the dots are sent again when the size is back, though nothing else changed', async () => {
+    const t = folded();
+    t.rest();
+    await t.answer();
+
+    t.fold();
+    t.rest();
+    await t.answer();
+
+    expect(t.frames.at(-1)).toMatchObject({ width: 400, settled: true, items: [{ key: 'a' }] });
+  });
+
+  it('a pass on its way when the size went is run again', async () => {
+    const t = folded();
+    t.rest();
+
+    t.fold();
+    t.rest();
+
+    expect(t.visible).toHaveBeenCalledTimes(2);
+    await t.answer();
+    expect(t.frames.at(-1)).toMatchObject({ settled: true, items: [{ key: 'a' }] });
+  });
+});
