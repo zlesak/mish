@@ -123,6 +123,10 @@
       "next": "⟦Ďáálší výýškýť⟧",
       "end": "⟦ŮŮkóňčííť hlěďááňí⟧"
     },
+    "chapterText": {
+      "hide": "⟦Škřýýť ťěxť káápíťóólý⟧",
+      "show": "⟦Žóóbřážííť ťěxť káápíťóólý⟧"
+    },
     "model": {
       "title": "⟦Móóďěl: {name}⟧",
       "untitled": "⟦Móóďěl káápíťóólý⟧",

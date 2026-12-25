@@ -31,7 +31,9 @@ function Columns() {
         </div>
       </section>
       <div ref={textRef}>
-        <p>text</p>
+        <div role="region" tabIndex={-1} aria-label="article">
+          <p>text</p>
+        </div>
       </div>
     </>
   );
@@ -55,6 +57,23 @@ describe('useCollapseMove (#858)', () => {
     const scrollBy = vi.fn();
     vi.stubGlobal('scrollBy', scrollBy);
     const view = render(<Columns />);
+    act(() => {
+      api.set(true);
+      top = -200;
+    });
+    expect(scrollBy).toHaveBeenCalledWith({ top: -300, behavior: 'instant' });
+    view.unmount();
+    vi.unstubAllGlobals();
+  });
+
+  // WebKit: a tap on a term does not focus it, the article around it keeps the focus.
+  it('keeps the line being read when the focused one is the text itself, not a control of it', () => {
+    let top = 100;
+    layout(() => top);
+    const scrollBy = vi.fn();
+    vi.stubGlobal('scrollBy', scrollBy);
+    const view = render(<Columns />);
+    view.getByRole('region', { name: 'article' }).focus();
     act(() => {
       api.set(true);
       top = -200;

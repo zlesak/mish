@@ -14,8 +14,10 @@ const READ_AT = 0.65;
 /** A scroll no longer than this since the scene came back is a shake of the finger. */
 const SHAKE_PX = 48;
 const BLOCKS = 'h1, h2, h3, h4, p, li, figure, pre, table';
+/** What a person works with. Not the article: WebKit leaves the focus on it when a term in it is tapped. */
+const CONTROLS = 'a[href], button, input, select, textarea, summary';
 
-interface Place {
+export interface Place {
   target: Element;
   /** How far down the target the point is, 0 to 1; a narrower text makes it taller. */
   share: number;
@@ -25,10 +27,12 @@ interface Place {
   focused: boolean;
 }
 
-/** A focused control of the text (the term that was chosen), else the block being read. */
-function takePlace(text: HTMLElement): Place {
-  const active = document.activeElement;
-  const focused = active !== null && active !== text && text.contains(active);
+/**
+ * A focused control of the text (the term that was chosen), else the block being read. `active` null: the block being
+ * read, whatever has the focus.
+ */
+export function takePlace(text: HTMLElement, active: Element | null = document.activeElement): Place {
+  const focused = active !== null && text.contains(active) && active.matches(CONTROLS);
   const read = window.innerHeight * READ_AT;
   const target =
     (focused ? active : null) ??
@@ -45,7 +49,7 @@ const moveBy = (top: number) => {
   if (Math.abs(top) >= 1) window.scrollBy({ top, behavior: 'instant' });
 };
 
-function keepPlace({ target, share, at }: Place): void {
+export function keepPlace({ target, share, at }: Place): void {
   const box = target.getBoundingClientRect();
   moveBy(box.top + share * box.height - at);
 }

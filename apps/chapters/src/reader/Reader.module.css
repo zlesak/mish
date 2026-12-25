@@ -524,7 +524,8 @@
     min-block-size: 20rem;
   }
 
-  .sceneBar .collapse {
+  .sceneBar .collapse,
+  .sceneBar .enlarge {
     display: none;
   }
 
@@ -534,6 +535,54 @@
     inset-inline-end: auto;
     padding: var(--mish-space-6);
     border-inline-end: var(--mish-border-width) solid var(--mish-color-border);
+  }
+}
+
+/* #864: from 64rem the text is hidden by the arrow of a model's detail (DetailColumns.module.css: its look, size and
+   place), at the column's edge beside the scene. It takes no height and stays in sight under the header, in a gutter of
+   the column, so it lies on no text. Hidden, a strip with the arrow stays of the column. */
+@media screen and (width >= 64rem) {
+  .columns:not([data-plain], [data-notice]) .textColumn {
+    padding-inline-end: calc(var(--mish-size-target-min) + var(--mish-space-4));
+  }
+
+  .toggle {
+    position: sticky;
+    z-index: var(--mish-z-header);
+    inset-block-start: calc(var(--mish-header-offset, 0rem) + var(--mish-space-4));
+    align-self: flex-end;
+    display: flex;
+    block-size: 0;
+    inline-size: var(--mish-size-target-min);
+    margin-block: calc(var(--mish-space-4) - var(--mish-space-6)) calc(-1 * var(--mish-space-4));
+    margin-inline-end: calc(var(--mish-space-2) - var(--mish-size-target-min) - var(--mish-space-4));
+  }
+
+  .toggle button {
+    justify-content: center;
+    block-size: var(--mish-size-target-min);
+    inline-size: var(--mish-size-target-min);
+    min-inline-size: var(--mish-size-target-min);
+    padding: 0;
+  }
+
+  .columns:not([data-plain])[data-enlarged] {
+    grid-template-columns: calc(var(--mish-size-target-min) + 2 * var(--mish-space-2)) minmax(0, 1fr);
+  }
+
+  .columns:not([data-plain])[data-enlarged] .textColumn {
+    display: flex;
+    max-inline-size: none;
+    margin-inline: 0;
+    padding-inline: 0 var(--mish-space-2);
+  }
+
+  .columns:not([data-plain])[data-enlarged] .toggle {
+    margin-inline-end: 0;
+  }
+
+  .columns[data-enlarged] .textColumn > :not(.toggle) {
+    display: none;
   }
 }
 
@@ -796,6 +845,7 @@
   /* Only title, text and pictures: no progress and "Obsah kapitoly", no step links, nothing of the chapter's handling
      (quizzes, the teacher's panels, "Zpět na výpis"). */
   .progressBar,
+  .columns .toggle,
   .columns .nextPrev,
   .after,
   .heading a,

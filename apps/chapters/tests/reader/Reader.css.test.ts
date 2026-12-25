@@ -176,7 +176,8 @@ describe('reader layout', () => {
 
   it('#825: on paper no controls: progress, "Obsah kapitoly", the step links and what belongs to the chapter', () => {
     const print = reader.slice(reader.lastIndexOf('@media print'));
-    const hidden = '.progressBar,\n  .columns .nextPrev,\n  .after,\n  .heading a,\n  .heading button';
+    const hidden =
+      '.progressBar,\n  .columns .toggle,\n  .columns .nextPrev,\n  .after,\n  .heading a,\n  .heading button';
     expect(declarations(print, hidden)['display']).toBe('none');
   });
 
@@ -195,6 +196,18 @@ describe('reader layout', () => {
 
   it('#392: nothing is reordered by CSS (order): the bar comes after the model in the DOM, not only on screen', () => {
     expect(reader).not.toMatch(/(^|[;{\s])order\s*:/);
+  });
+});
+
+describe('the arrow that hides the text (#864)', () => {
+  it('takes no height, lies in a gutter of its own and is not printed', () => {
+    const arrow = declarations(reader, '.toggle');
+    expect(arrow['position']).toBe('sticky');
+    expect(arrow['block-size']).toBe('0');
+    expect(declarations(reader, '.columns:not([data-plain], [data-notice]) .textColumn')['padding-inline-end']).toBe(
+      'calc(var(--mish-size-target-min) + var(--mish-space-4))',
+    );
+    expect(reader).toContain('  .columns .toggle,\n  .columns .nextPrev,');
   });
 });
 

@@ -881,7 +881,7 @@ describe('the size of the scene (#613)', () => {
     await userEvent.click(screen.getByRole('button', { name: t('reader.model.collapse') }));
     resize(80);
     expect(columns().hasAttribute('data-collapsed')).toBe(false);
-    expect(screen.getByRole('button', { name: t('reader.model.enlarge') })).toBeTruthy();
+    expect(screen.getByRole('button', { name: t('reader.chapterText.hide') })).toBeTruthy();
     delete (window as { matchMedia?: unknown }).matchMedia;
   });
 
@@ -893,6 +893,40 @@ describe('the size of the scene (#613)', () => {
     resize(24);
     expect(columns().hasAttribute('data-enlarged')).toBe(false);
     expect(screen.getByRole('button', { name: t('reader.model.enlarge') })).toBeTruthy();
+    delete (window as { matchMedia?: unknown }).matchMedia;
+  });
+
+  it('#864: from 64rem the arrow hides the text and gives it back at the same line, keeping the keyboard', async () => {
+    stubWidth(80);
+    open('/chapters/c1?subchapter=s1');
+    await screen.findByText('model femur');
+    const scene = screen.getByTestId('scene');
+    const arrow = screen.getByRole('button', { name: t('reader.chapterText.hide') });
+    expect(arrow.getAttribute('aria-expanded')).toBe('true');
+    Object.defineProperty(window, 'scrollY', { configurable: true, value: 420 });
+    await userEvent.click(arrow);
+    expect(columns().hasAttribute('data-enlarged')).toBe(true);
+    expect(screen.getByRole('button', { name: t('reader.chapterText.show') })).toBe(arrow);
+    expect(arrow.getAttribute('aria-expanded')).toBe('false');
+    expect(document.activeElement).toBe(arrow);
+    await userEvent.keyboard('{Enter}');
+    expect(columns().hasAttribute('data-enlarged')).toBe(false);
+    expect(scrolled).toHaveBeenLastCalledWith({ top: 420, behavior: 'instant' });
+    expect(document.activeElement).toBe(arrow);
+    expect(screen.getByTestId('scene')).toBe(scene);
+    // Another step shows its text.
+    await userEvent.click(arrow);
+    await userEvent.click(within(progress()).getByRole('button', { name: '2. Tělo kosti' }));
+    expect(columns().hasAttribute('data-enlarged')).toBe(false);
+    Object.defineProperty(window, 'scrollY', { configurable: true, value: 0 });
+    delete (window as { matchMedia?: unknown }).matchMedia;
+  });
+
+  it('#864: narrower than 64rem there is no arrow', async () => {
+    stubWidth(48);
+    open('/chapters/c1?subchapter=s1');
+    await screen.findByText('model femur');
+    expect(screen.queryByRole('button', { name: t('reader.chapterText.hide') })).toBeNull();
     delete (window as { matchMedia?: unknown }).matchMedia;
   });
 
@@ -1877,10 +1911,10 @@ describe('the reader’s small faults (#825)', () => {
   };
 
   it.each([
-    [1440, 390, 'reader.model.enlarge'],
+    [1440, 390, 'reader.chapterText.hide'],
     [820, 390, 'reader.model.enlarge'],
   ] as const)(
-    'on a phone (%i to %i) the keyboard goes from "Zvětšit model" to "Sbalit model"',
+    'on a phone (%i to %i) the keyboard goes from what enlarges the model to "Sbalit model"',
     async (from, to, key) => {
       await openAt(from);
       const lost = button(t(key));
@@ -1890,6 +1924,26 @@ describe('the reader’s small faults (#825)', () => {
       await waitFor(() => expect(document.activeElement).toBe(button(t('reader.model.collapse'))));
     },
   );
+
+  it('#864: narrower than 64rem (1440 to 820) the keyboard goes from the arrow to the model’s name', async () => {
+    await openAt(1440);
+    const arrow = button(t('reader.chapterText.hide'));
+    arrow.focus();
+    hide(arrow);
+    resize(820);
+    const name = screen.getByRole('heading', { level: 2, name: /Model/ });
+    await waitFor(() => expect(document.activeElement).toBe(name));
+  });
+
+  it('#864: with the text hidden, a phone (1440 to 390) shows it and takes the keyboard to "Sbalit model"', async () => {
+    await openAt(1440);
+    const arrow = button(t('reader.chapterText.hide'));
+    await userEvent.click(arrow);
+    hide(arrow);
+    resize(390);
+    await waitFor(() => expect(document.activeElement).toBe(button(t('reader.model.collapse'))));
+    expect(document.querySelector('[data-enlarged]')).toBeNull();
+  });
 
   it.each([390, 820])('beside the text (%i to 1440) it goes from "Sbalit model" to the model’s name', async (from) => {
     await openAt(from);
@@ -2086,7 +2140,7 @@ describe('the reader’s small faults (#825)', () => {
   });
 
   it('on a phone the keyboard leaves the model’s name, which is not seen, every time', async () => {
-    await openAt(1280);
+    await openAt(820);
     const enlarge = button(t('reader.model.enlarge'));
     const collapse = button(t('reader.model.collapse'));
     const focusOf = (element: HTMLElement) => element.focus.bind(element);
