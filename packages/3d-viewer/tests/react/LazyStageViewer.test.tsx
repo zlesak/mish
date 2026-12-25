@@ -1,0 +1,39 @@
+import { render, screen, waitFor } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+// The stage as hosts get it: its code comes on demand. What the stage itself does is StageViewer.test.tsx.
+const props = { model: { url: '/stage/model.glb' }, shot: { size: 1 }, label: 'Model' };
+
+/** A fresh wrapper over `code`, standing in for the chunk. */
+async function subject(code: () => object) {
+  vi.resetModules();
+  vi.doMock('../../src/onDemand', code);
+  return (await import('../../src/react/LazyStageViewer')).StageViewer;
+}
+
+const loads = () => ({ StageViewer: ({ label }: { label?: string }) => <p>{label}</p> });
+
+afterEach(() => {
+  vi.doUnmock('../../src/onDemand');
+});
+
+describe('the stage on demand', () => {
+  it('draws nothing until its code has come, then the stage with the same props', async () => {
+    const StageViewer = await subject(loads);
+    const onError = vi.fn();
+    const { container } = render(<StageViewer {...props} onError={onError} />);
+    expect(container.childElementCount).toBe(0);
+    expect(await screen.findByText('Model')).toBeDefined();
+    expect(onError).not.toHaveBeenCalled();
+  });
+
+  it('code that does not load ends in onError, so the host keeps its poster', async () => {
+    const StageViewer = await subject(() => {
+      throw new Error('Loading chunk failed');
+    });
+    const onError = vi.fn();
+    const { container } = render(<StageViewer {...props} onError={onError} />);
+    await waitFor(() => expect(onError).toHaveBeenCalledTimes(1));
+    expect(container.childElementCount).toBe(0);
+  });
+});

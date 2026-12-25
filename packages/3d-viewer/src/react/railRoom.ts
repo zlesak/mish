@@ -1,7 +1,45 @@
-import { useLayoutEffect, type RefObject } from 'react';
+import { useLayoutEffect, useRef, type RefObject } from 'react';
 
 /** Room kept between the rail and the camera panel below it (CSS px, --mish-space-2). */
 const GAP = 8;
+
+/** The least width beside the camera panel in which the row of the selection stays beside it (CSS px). */
+const ROW_ROOM = 256;
+
+/** The least height of the rail that holds the panel "Textura a oblasti" and an open "Vzhled" together (rem, #668). */
+const BOTH_REM = 30;
+
+/** From this width of the stage the page of a model has its panel open from the start (rem, #668). */
+const WIDE_STAGE_REM = 50;
+
+const rem = () => parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+
+/** Whether the panel and an open "Vzhled" both fit the rail; a rail that has no height to read holds both. */
+export function railHoldsBoth(rail: HTMLElement): boolean {
+  const { height } = rail.getBoundingClientRect();
+  return height === 0 || height >= BOTH_REM * rem();
+}
+
+/** Whether the stage is wide enough for a panel open from the start; a stage without a layout counts as wide. */
+export const stageIsWide = (stage: HTMLElement): boolean =>
+  stage.clientWidth === 0 || stage.clientWidth >= WIDE_STAGE_REM * rem();
+
+/**
+ * Keeps the row of the selection (#668) clear of the camera panel: in the width left of it, and where that is too
+ * narrow above it. Writes nothing where the panel lies below the model (narrow layout).
+ */
+function placeRow(row: HTMLElement, stage: HTMLElement, panel: DOMRect | undefined, beside: boolean): void {
+  const bounds = stage.getBoundingClientRect();
+  if (!panel || !beside) {
+    row.style.removeProperty('--row-end');
+    row.style.removeProperty('--row-bottom');
+    return;
+  }
+  const end = Math.max(0, Math.ceil(bounds.right - panel.left));
+  const fits = bounds.width - end >= ROW_ROOM;
+  row.style.setProperty('--row-end', `${fits ? end : 0}px`);
+  row.style.setProperty('--row-bottom', `${fits ? 0 : Math.max(0, Math.ceil(bounds.bottom - panel.top))}px`);
+}
 
 /**
  * Caps the left rail (comboboxes, appearance) so it ends above the camera panel when the two share the stage's width
@@ -13,27 +51,49 @@ const GAP = 8;
 export function measureRailRoom(rail: HTMLElement): void {
   // Before the stylesheet is there nothing is to cap, and reading the geometry then makes WebKit report a
   // "ResizeObserver loop".
-  if (getComputedStyle(rail).position === 'static') return;
-  const controls = rail.parentElement?.querySelector<HTMLElement>('[data-camera-panel]');
-  const box = rail.getBoundingClientRect();
+  const stage = rail.parentElement;
+  if (!stage) return;
+  const controls = stage.querySelector<HTMLElement>('[data-camera-panel]');
+  const row = stage.querySelector<HTMLElement>('[data-selection-row]');
   const panel = controls?.getBoundingClientRect();
-  // Only the inline overlap counts: the rail is as tall as the stage, so it always reaches the panel's height.
-  if (!panel || box.width === 0 || panel.left >= box.right) rail.style.removeProperty('--rail-room');
-  else rail.style.setProperty('--rail-room', `${Math.max(0, Math.floor(panel.top - box.top - GAP))}px`);
+  const styled = getComputedStyle(rail).position !== 'static';
+  if (!styled) return;
+  const box = rail.getBoundingClientRect();
+  if (row) placeRow(row, stage, panel, box.width > 0);
+  const line = row && !row.hasAttribute('data-empty') ? row.getBoundingClientRect() : undefined;
+  // Only the inline overlap counts: the rail is as tall as the stage, so it always reaches their height.
+  const tops = [panel, line].flatMap((r) => (r && box.width > 0 && r.left < box.right ? [r.top] : []));
+  if (tops.length === 0) rail.style.removeProperty('--rail-room');
+  else rail.style.setProperty('--rail-room', `${Math.max(0, Math.floor(Math.min(...tops) - box.top - GAP))}px`);
 }
 
-/** Measures whenever the stage or the camera panel (opened, folded) changes size, the first time on mount. */
-export function useRailRoom(railRef: RefObject<HTMLElement | null>): void {
+/**
+ * Measures whenever the stage or the camera panel (opened, folded) changes size, the first time on mount; `measured`
+ * then hears of it.
+ */
+export function useRailRoom(
+  railRef: RefObject<HTMLElement | null>,
+  narrow: boolean,
+  measured?: (stage: HTMLElement) => void,
+): void {
+  const heardRef = useRef(measured);
+  useLayoutEffect(() => {
+    heardRef.current = measured;
+  });
   useLayoutEffect(() => {
     const rail = railRef.current;
     const stage = rail?.parentElement;
     if (!rail || !stage) return undefined;
     // A ResizeObserver reports every target once on observe(): that is the first measurement, before the first paint.
     if (typeof ResizeObserver === 'undefined') return undefined;
-    const observer = new ResizeObserver(() => measureRailRoom(rail));
+    const observer = new ResizeObserver(() => {
+      measureRailRoom(rail);
+      heardRef.current?.(stage);
+    });
+    // At once as well, so that nothing is pressed before the first report (the panel's button would move under it).
+    heardRef.current?.(stage);
     observer.observe(stage);
-    const controls = stage.querySelector('[data-camera-panel]');
-    if (controls) observer.observe(controls);
+    for (const part of stage.querySelectorAll('[data-camera-panel], [data-selection-row]')) observer.observe(part);
     return () => observer.disconnect();
-  }, [railRef]);
+  }, [railRef, narrow]);
 }
