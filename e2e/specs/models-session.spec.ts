@@ -10,7 +10,7 @@ import { signIn } from '../lib/keycloak';
 import { draftKeys } from '../lib/local-draft';
 import { allModelFiles, expectFilesClean, fileInput, fileRow } from '../lib/models';
 import { readSeed } from '../lib/seed';
-import { signInFromShell, useSession } from '../lib/session';
+import { expectSignedIn, signInFromShell, useSession } from '../lib/session';
 import { texts } from '../lib/texts';
 
 /** "Keycloak" refuses the next token refresh: the session of the page ends. */
@@ -142,7 +142,8 @@ test(
 
     // The form has unsaved changes, and still nobody is asked whether to leave.
     await expect(page).toHaveURL(/\/dashboard$/);
-    await expect(page.getByRole('heading', { level: 1 })).toContainText('Bart');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(texts.shell.nav.dashboard);
+    await expectSignedIn(page, 'bart');
     await expect(page.getByRole('textbox', { name: texts.models.form.name })).toHaveCount(0);
     expect(asked).toBe(0);
   },
