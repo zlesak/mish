@@ -322,10 +322,7 @@ test(
     const toggle = page.getByRole('button', { name: text('chapters:reader.toc.open') });
     await tabTo(page, toggle, { backward: true });
     await page.keyboard.press('Enter');
-    await expect(page.getByRole('button', { name: text('chapters:reader.toc.close') })).toHaveAttribute(
-      'aria-expanded',
-      'true',
-    );
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
     const second = page
       .getByRole('list', { name: text('chapters:reader.toc.list') })
       .getByRole('button', { name: new RegExp(`^2\\s*${reading.subchapters[1]}`) });

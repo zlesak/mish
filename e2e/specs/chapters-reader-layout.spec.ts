@@ -1,9 +1,9 @@
-// The reader's layout on the compose stack (#247, #249, #255): the model beside a long text from 75rem (no empty half
-// of the page), the progress bar switching subchapters without moving the page, "Předchozí / Další" floating at the
-// bottom once the bar is scrolled away and resting under the text (wide) or under the model (narrow), both links in
-// one row at 320 px, light and dark. bart reads a long published chapter of alice's made for this spec.
-// #392: in one column (200 % zoom) Tab follows the visual order (text, model, "Další podkapitola"), and a Tab that
-// jumps the page past the subchapter's end counts it as read; a chapter of the spec's own, so no other test sees its
+// The reader's layout on the compose stack (#247, #249, #255, #613): the model beside a long text from 64rem, narrower
+// on top of it and kept there, the progress bar switching subchapters without moving the page, "Předchozí / Další"
+// floating at the bottom once the bar is out of sight and resting under the text, both links in one row at 320 px, light
+// and dark. bart reads a long published chapter of alice's made for this spec.
+// #392: in one column (200 % zoom) Tab follows the visual order (model, text, "Další podkapitola"), and a jump of the
+// keyboard past the subchapter's end counts it as read; a chapter of the spec's own, so no other test sees its
 // progress.
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Locator, type Page } from '@playwright/test';
@@ -135,8 +135,8 @@ test.describe('wide (1280 px)', () => {
       const resting = await box(nav(page));
       expect(resting.y + resting.height).toBeLessThanOrEqual(800);
       expect(resting.y + resting.height).toBeGreaterThan(700);
-      // At the end it sits under the text, never over it, and never over the model column.
-      await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+      // At the end of the columns it sits under the text, never over it, and never over the model column.
+      await text(page).evaluate((el) => el.scrollIntoView({ block: 'end' }));
       const article = await box(text(page));
       const atEnd = await box(nav(page));
       expect(atEnd.y).toBeGreaterThanOrEqual(article.y + article.height);
@@ -150,7 +150,7 @@ for (const scheme of ['light', 'dark'] as const)
     test.use({ viewport: { width: 320, height: 640 }, colorScheme: scheme });
 
     test(
-      `#249, #255: not over the model; at the end under it; both links in one row; no horizontal scroll (${scheme})`,
+      `#249, #255, #613: the model stays on top, the bar never over it; both links in one row; no horizontal scroll (${scheme})`,
       {
         tag: ['@chapters', '@stack'],
       },
@@ -166,11 +166,10 @@ for (const scheme of ['light', 'dark'] as const)
         const [prev, next] = [await box(links.nth(0)), await box(links.nth(1))];
         expect(Math.abs(prev.y - next.y)).toBeLessThan(1); // #255: same row, same height
         expect(Math.abs(prev.height - next.height)).toBeLessThan(1);
-        // The model on screen: the bar does not float over it.
-        await model(page).scrollIntoViewIfNeeded();
-        await expect(nav(page)).not.toHaveAttribute('data-floating', '');
-        await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+        // The model is kept on screen above the text, and the bar floats below it.
         const scene = await box(model(page));
+        expect(scene.y).toBeGreaterThanOrEqual(0);
+        expect(scene.height).toBeLessThanOrEqual(640 * 0.45);
         expect((await box(nav(page))).y).toBeGreaterThanOrEqual(scene.y + scene.height);
       },
     );
@@ -192,7 +191,8 @@ for (const width of [320, 393, 1280])
     );
   });
 
-// #392: Chromium at 200 % zoom of a 1366 × 900 window (683 × 450 CSS px): one column, the model under a short text.
+// #392: Chromium at 200 % zoom of a 1366 × 900 window (683 × 450 CSS px): one column, the model above the text; the
+// window is low, so the model scrolls away with the page.
 test.describe('one column at 200 % zoom (683 × 450)', () => {
   test.use({ viewport: { width: 683, height: 450 } });
   const SHORT = { ids: ['k1', 'k2'], titles: ['Krátká s odkazem', 'Krátká druhá'], link: 'výpis kapitol' } as const;
@@ -256,18 +256,18 @@ test.describe('one column at 200 % zoom (683 × 450)', () => {
   const focusIn = (locator: Locator) => locator.evaluate((el) => el.contains(document.activeElement));
 
   test(
-    '#392: Tab from the last text link goes to the model, not to "Další podkapitola"; the subchapter counts as read',
+    '#392: the model, the text, then "Další podkapitola"; a jump past the end of the subchapter counts it as read',
     { tag: ['@chapters', '@stack'] },
     async ({ page }) => {
       await page.goto(`/chapters/${short.id}?subchapter=${SHORT.ids[0]}`);
       await settle(page);
       await expect(page.getByRole('heading', { level: 2, name: SHORT.titles[0] })).toBeVisible();
-      // The scene is there (its canvas is the model's first keyboard stop), one column: the model under the text.
+      // The scene is there, one column: the model above the text.
       const scene = model(page).getByRole('application', { name: new RegExp(`^${catalogText('viewer:scene.label')}`) });
       await expect(scene).toBeVisible();
-      expect((await box(model(page))).y).toBeGreaterThan((await box(text(page))).y);
+      expect((await box(model(page))).y).toBeLessThan((await box(text(page))).y);
       const next = nav(page).getByRole('link', { name: new RegExp(catalogText('chapters:reader.nav.next')) });
-      // The reading order is the visual one: text, model, bar.
+      // The reading order is the visual one: model, text, bar.
       expect(
         await page.evaluate(
           ([a, b, c]) =>
@@ -276,8 +276,8 @@ test.describe('one column at 200 % zoom (683 × 450)', () => {
               b!.compareDocumentPosition(c!) & Node.DOCUMENT_POSITION_FOLLOWING,
             ),
           [
-            await text(page).elementHandle(),
             await model(page).elementHandle(),
+            await text(page).elementHandle(),
             await nav(page).elementHandle(),
           ] as const,
         ),
@@ -292,13 +292,12 @@ test.describe('one column at 200 % zoom (683 × 450)', () => {
           .replace('{read, number}', String(read))
           .replace('{total, number}', '2');
       await expect(page.getByText(count(0))).toBeAttached();
-      await page.keyboard.press('Tab');
-      expect(await focusIn(model(page)), 'Tab after the text lands in the model').toBe(true);
-      expect(await focusIn(nav(page))).toBe(false);
-      // CH-030: the page jumped past the end (the tall model is centred), which counts as reaching it.
+      // CH-030: the page jumps past the end, which counts as reaching it.
+      await page.keyboard.press('End');
       await expect(page.getByText(count(1))).toBeAttached();
-      // On through the model to "Další podkapitola", and on to the next subchapter.
+      // On to "Další podkapitola", and on to the next subchapter.
       await tabTo(page, next);
+      expect(await focusIn(model(page))).toBe(false);
       await page.keyboard.press('Enter');
       await expect.poll(() => new URL(page.url()).searchParams.get('subchapter')).toBe(SHORT.ids[1]);
       await expect(page.getByRole('heading', { level: 2, name: SHORT.titles[1] })).toBeVisible();

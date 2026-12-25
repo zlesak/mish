@@ -3,7 +3,7 @@ import { act, cleanup, configure, getConfig, render, screen, waitFor, within } f
 import userEvent from '@testing-library/user-event';
 import { useEffect, useImperativeHandle, useLayoutEffect, useRef } from 'react';
 import { QueryObserver } from '@tanstack/react-query';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { I18n } from '@mish/i18n';
 import { fakeAuth, tokensFor } from '../auth';
 import {
@@ -388,7 +388,7 @@ describe('reading a chapter', () => {
     const toggle = screen.getByRole('button', { name: t('reader.toc.open') });
     expect(toggle.getAttribute('aria-expanded')).toBe('false');
     await userEvent.click(toggle);
-    expect(screen.getByRole('button', { name: t('reader.toc.close') }).getAttribute('aria-expanded')).toBe('true');
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
     const list = screen.getByRole('list', { name: t('reader.toc.list') });
     expect(within(list).getByRole('link', { name: 'Krček' })).toBeTruthy();
     await userEvent.click(within(list).getByRole('button', { name: /Distální konec/ }));
@@ -659,11 +659,11 @@ describe('search in the chapter (#48)', () => {
     await screen.findByRole('button', { name: /velký chocholík/ });
     await userEvent.click(screen.getByRole('button', { name: t('reader.toc.open') }));
     await userEvent.type(await screen.findByRole('searchbox', { name: t('reader.search.label') }), 'chocholik');
-    const next = screen.getByRole('button', { name: t('reader.search.next') });
-    await userEvent.click(next); // 1st occurrence: inside the area link in subchapter 1
-    await userEvent.click(next); // 2nd: subchapter 3, the area link of subchapter 1 becomes plain text
+    const next = () => screen.getByRole('button', { name: t('reader.search.next') });
+    await userEvent.click(next()); // 1st occurrence: inside the area link in subchapter 1
+    await userEvent.click(next()); // 2nd: subchapter 3, the area link of subchapter 1 becomes plain text
     expect(await screen.findByText('model tibia')).toBeTruthy();
-    await userEvent.click(next); // back to the 1st
+    await userEvent.click(next()); // back to the 1st
     expect(await screen.findByText('model femur')).toBeTruthy();
     await vi.waitFor(() =>
       expect(painted.get('mish-chapter-search-current')?.map((r) => r.toString())).toEqual(['chocholík']),
@@ -688,6 +688,133 @@ describe('search in the chapter (#48)', () => {
     await userEvent.type(field, 'acetabulum');
     expect(screen.getByText(t('reader.search.none', { query: 'acetabulum' }))).toBeTruthy();
     expect(screen.getByText(t('reader.toc.noMatch'))).toBeTruthy();
+  });
+});
+
+describe('the contents panel and the search bar (#613)', () => {
+  const toggle = () => screen.getByRole('button', { name: t('reader.toc.open') });
+  const nav = () => screen.getByRole('navigation', { name: t('reader.nav.label') });
+
+  it('Escape and "Zavřít obsah" close the panel and give the keyboard back to its button', async () => {
+    open();
+    await screen.findByText('model femur');
+    await userEvent.click(toggle());
+    const panel = screen.getByRole('region', { name: t('reader.toc.list') });
+    expect(document.activeElement).toBe(panel);
+    await userEvent.keyboard('{Escape}');
+    expect(toggle().getAttribute('aria-expanded')).toBe('false');
+    expect(document.activeElement).toBe(toggle());
+    await userEvent.click(toggle());
+    await userEvent.click(within(panel).getByRole('button', { name: t('reader.toc.close') }));
+    expect(toggle().getAttribute('aria-expanded')).toBe('false');
+    expect(document.activeElement).toBe(toggle());
+  });
+
+  it('the keyboard leaving the panel closes it', async () => {
+    open();
+    await screen.findByText('model femur');
+    await userEvent.click(toggle());
+    act(() => screen.getByRole('link', { name: t('reader.backToList') }).focus());
+    expect(toggle().getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('an occurrence closes the panel; the bar moves on and "Ukončit hledání" ends the search', async () => {
+    open();
+    await screen.findByText('model femur');
+    await userEvent.click(toggle());
+    await userEvent.type(await screen.findByRole('searchbox', { name: t('reader.search.label') }), 'chocholik{Enter}');
+    expect(toggle().getAttribute('aria-expanded')).toBe('false');
+    expect(within(nav()).queryAllByRole('link')).toHaveLength(0);
+    expect(within(nav()).getByRole('status').textContent).toBe(t('reader.search.at', { index: 1, count: 2, step: 1 }));
+    expect(document.activeElement).toBe(within(nav()).getByRole('button', { name: t('reader.search.next') }));
+    await userEvent.click(within(nav()).getByRole('button', { name: t('reader.search.end') }));
+    expect(within(nav()).getByRole('link', { name: /Další podkapitola/ })).toBeTruthy();
+    expect(painted.get('mish-chapter-search') ?? []).toHaveLength(0);
+    expect(document.activeElement).toBe(screen.getByRole('region', { name: /^Text:/ }));
+  });
+});
+
+describe('the size of the scene (#613)', () => {
+  const columns = () => screen.getByTestId('scene').closest('section')!.parentElement!;
+  const scrolled = vi.fn();
+  const revealed = vi.fn();
+  beforeEach(() => {
+    vi.stubGlobal('scrollTo', scrolled);
+    Element.prototype.scrollIntoView = revealed;
+  });
+  afterEach(() => {
+    scrolled.mockClear();
+    revealed.mockClear();
+    delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+  });
+
+  it('"Zvětšit model" hides the text and gives it back at the same place; another step shows the text', async () => {
+    open('/chapters/c1?subchapter=s1');
+    await screen.findByText('model femur');
+    Object.defineProperty(window, 'scrollY', { configurable: true, value: 420 });
+    await userEvent.click(screen.getByRole('button', { name: t('reader.model.enlarge') }));
+    expect(columns().hasAttribute('data-enlarged')).toBe(true);
+    // The scene's own place, not the top of the page (the student preview lies far down its page).
+    expect(revealed.mock.contexts.at(-1)).toBe(columns());
+    await userEvent.click(screen.getByRole('button', { name: t('reader.model.back') }));
+    expect(columns().hasAttribute('data-enlarged')).toBe(false);
+    expect(scrolled).toHaveBeenLastCalledWith({ top: 420, behavior: 'instant' });
+    await userEvent.click(screen.getByRole('button', { name: t('reader.model.enlarge') }));
+    await userEvent.click(within(progress()).getByRole('button', { name: '2. Tělo kosti' }));
+    expect(columns().hasAttribute('data-enlarged')).toBe(false);
+    Object.defineProperty(window, 'scrollY', { configurable: true, value: 0 });
+  });
+
+  it('"Sbalit model" collapses the scene and keeps it; a term of the text opens it again', async () => {
+    open('/chapters/c1?subchapter=s1');
+    await screen.findByText('model femur');
+    const link = await screen.findByRole('button', { name: /velký chocholík/ });
+    const scene = screen.getByTestId('scene');
+    await userEvent.click(screen.getByRole('button', { name: t('reader.model.collapse') }));
+    expect(columns().hasAttribute('data-collapsed')).toBe(true);
+    expect(screen.getByRole('button', { name: t('reader.model.expand') }).getAttribute('aria-expanded')).toBe('false');
+    expect(screen.getByTestId('scene')).toBe(scene);
+    await userEvent.click(link);
+    expect(columns().hasAttribute('data-collapsed')).toBe(false);
+  });
+
+  it('the link of the area the scene has selected is marked', async () => {
+    open('/chapters/c1?subchapter=s1');
+    await screen.findByText('model femur');
+    const link = () => within(shownText()).getByRole('button', { name: /velký chocholík/ });
+    await within(shownText()).findByRole('button', { name: /velký chocholík/ });
+    act(() => chooseInViewer('#ff0000'));
+    expect(link().getAttribute('aria-pressed')).toBe('true');
+    act(() => chooseInViewer('#00ff00'));
+    expect(link().getAttribute('aria-pressed')).toBe('false');
+    await userEvent.click(link());
+    expect(link().getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('a model that is not available keeps the column of the scene, which says why; nothing to enlarge', async () => {
+    models = [{ id: 'femur', name: 'Stehenní kost', model: { id: 'f1' } }];
+    render(remote(i18n, '/chapters/c1?subchapter=s3'));
+    const notice = await screen.findByText(t('reader.model.unavailable.title'));
+    const root = notice.closest('section')!.parentElement!;
+    expect(root.hasAttribute('data-notice')).toBe(true);
+    expect(root.hasAttribute('data-plain')).toBe(false);
+    expect(screen.queryByRole('button', { name: t('reader.model.enlarge') })).toBeNull();
+    expect(screen.queryByRole('button', { name: t('reader.model.collapse') })).toBeNull();
+  });
+
+  it('without WebGL 2 one column from the first drawing, what stands for the model before the text', async () => {
+    const context = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = (() => null) as never;
+    try {
+      open('/chapters/c1?subchapter=s1');
+      const scene = await screen.findByTestId('scene');
+      expect(scene.closest('[data-plain]')).not.toBeNull();
+      const text = screen.getByRole('region', { name: /^Text:/ });
+      expect(scene.compareDocumentPosition(text) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(screen.queryByRole('button', { name: t('reader.model.enlarge') })).toBeNull();
+    } finally {
+      HTMLCanvasElement.prototype.getContext = context;
+    }
   });
 });
 
@@ -1207,7 +1334,7 @@ describe('internal links (R59, CH-035)', () => {
 });
 
 // #249, #255: "Předchozí / Další podkapitola" floats at the bottom once the progress bar is scrolled away, never over the
-// model (narrow: the model is under the text), and comes to rest in its place under the text and the model.
+// model, and comes to rest in its place under the text.
 describe('Předchozí / Další at the bottom of the screen (#249)', () => {
   const nav = () => screen.getByRole('navigation', { name: t('reader.nav.label') });
   const progressBar = () => progress().parentElement!;
@@ -1239,25 +1366,17 @@ describe('Předchozí / Další at the bottom of the screen (#249)', () => {
     expect(nav().hasAttribute('data-floating')).toBe(false);
   });
 
-  it('#249: narrow (model under the text): not floating while the model is on screen, so it never covers it', async () => {
-    setWide(false);
-    open('/chapters/c1?subchapter=s3');
-    await screen.findByText('model tibia');
-    seen(progressBar(), false);
-    expect(nav().hasAttribute('data-floating')).toBe(true);
-    seen(model(), true);
-    expect(nav().hasAttribute('data-floating')).toBe(false);
-    seen(model(), false);
-    expect(nav().hasAttribute('data-floating')).toBe(true);
-  });
-
-  it('#249: wide (model in its own column): the model on screen does not stop it (it floats under the text column)', async () => {
-    setWide(true);
-    open('/chapters/c1?subchapter=s3');
-    await screen.findByText('model tibia');
-    seen(progressBar(), false);
-    seen(model(), true);
-    expect(nav().hasAttribute('data-floating')).toBe(true);
+  it('#249: a model on screen does not stop it, in either layout (it floats in the text column)', async () => {
+    for (const wide of [false, true]) {
+      setWide(wide);
+      open('/chapters/c1?subchapter=s3');
+      await screen.findByText('model tibia');
+      seen(progressBar(), false);
+      expect(nav().hasAttribute('data-floating')).toBe(true);
+      // The model is not watched: whether it is on screen changes nothing.
+      expect(observers.filter((o) => o.targets.has(model()))).toHaveLength(0);
+      cleanup();
+    }
   });
 
   it('#249, #247: the bar ends the text column (after the text, in its wrapper); the model is the other column', async () => {
@@ -1275,7 +1394,8 @@ describe('Předchozí / Další at the bottom of the screen (#249)', () => {
     await screen.findByText('model femur');
     const links = within(nav()).getAllByRole('link');
     expect(links).toHaveLength(1);
-    expect(nav().children).toHaveLength(2); // the placeholder of "Předchozí" holds the first column
+    // The search status (empty, out of sight), the placeholder of "Předchozí" in the first column, the link.
+    expect(nav().children).toHaveLength(3);
     expect(nav().lastElementChild).toBe(links[0]);
   });
 });
@@ -1300,20 +1420,17 @@ describe('#392: the reading order is the visual order, also in one column', () =
     delete (window as { matchMedia?: unknown }).matchMedia;
   });
 
-  it('one column (narrow, 200 % zoom): text, then the model, then Předchozí / Další; Tab from the text goes to the model', async () => {
+  it('one column (narrow, 200 % zoom): the model, then the text and Předchozí / Další; Tab goes that way', async () => {
     setWide(false);
     open('/chapters/c1?subchapter=s1');
     await screen.findByText('model femur');
     const text = textOf('Hlavice a krček');
-    expect(follows(text, model())).toBe(true);
-    expect(follows(model(), nav())).toBe(true);
-    // The bar is not in the text column's wrapper (it would come before the model there).
-    expect(nav().parentElement).toBe(model().parentElement);
-    // The last focusable of the text, then Tab: the model, not "Další podkapitola". The area link is a button only
-    // once the viewer has reported the model's areas (its effect, a render after "model femur"): waited for (#494).
+    expect(follows(model(), text)).toBe(true);
+    expect(follows(text, nav())).toBe(true);
+    expect(nav().parentElement).toBe(text.parentElement);
+    // The model comes before the heading; from the last focusable of the text, Tab goes on to "Další podkapitola".
+    expect(follows(model(), screen.getByRole('heading', { level: 1 }))).toBe(true);
     (await within(shownText()).findByRole('button', { name: /velký chocholík/ })).focus();
-    await userEvent.tab();
-    expect(document.activeElement).toBe(screen.getByTestId('scene'));
     await userEvent.tab();
     expect(document.activeElement).toBe(within(nav()).getByRole('link', { name: /Další podkapitola/ }));
   });
@@ -1353,8 +1470,11 @@ describe('#392: the reading order is the visual order, also in one column', () =
     within(nav())
       .getByRole('link', { name: /Další podkapitola/ })
       .focus();
-    zoom(false); // 200 %: one column, the bar after the model
-    expect(nav().parentElement).toBe(model().parentElement);
+    const canvas = screen.getByTestId('scene');
+    zoom(false); // 200 %: one column, the model on top
+    expect(follows(model(), textOf('Tělo kosti'))).toBe(true);
+    // Moved, not made again: the scene keeps what it drew.
+    expect(screen.getByTestId('scene')).toBe(canvas);
     expect(document.activeElement).toBe(within(nav()).getByRole('link', { name: /Další podkapitola/ }));
     within(nav())
       .getByRole('link', { name: /Předchozí podkapitola/ })
@@ -1380,7 +1500,7 @@ describe('#392: the reading order is the visual order, also in one column', () =
         removeEventListener: (_: string, listener: () => void) => listeners.delete(listener),
       }),
     });
-    // Only s3 has a model: on s2 the bar ends the text, on s3 it comes after the model (it is rendered anew).
+    // Only s3 has a model.
     chapterExtra = { mainModelId: null, subchapterModels: [{ headingBlockId: 's3', modelId: 'tibia' }] };
     open('/chapters/c1?subchapter=s2');
     await screen.findByText('Tělo je prohnuté.');
@@ -1393,7 +1513,6 @@ describe('#392: the reading order is the visual order, also in one column', () =
     const segment = within(progress()).getByRole('button', { name: '3. Distální konec' });
     await userEvent.click(segment);
     await screen.findByText('model tibia');
-    expect(nav().parentElement).toBe(model().parentElement);
     expect(nav().contains(document.activeElement)).toBe(false);
     expect(document.activeElement).toBe(segment);
   });
@@ -1454,7 +1573,6 @@ describe('#392 CH-030: a jump past the end of a subchapter counts like scrolling
     await screen.findByText('model femur');
     // A button once the viewer has reported the areas (a render after "model femur", #494).
     (await within(shownText()).findByRole('button', { name: /velký chocholík/ })).focus();
-    await userEvent.tab();
     await userEvent.tab();
     expect(document.activeElement).toBe(within(nav()).getByRole('link', { name: /Další podkapitola/ }));
     await new Promise((resolve) => setTimeout(resolve, 50));

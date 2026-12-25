@@ -18,3 +18,18 @@ describe('the viewer on a phone and with large text', () => {
     expect(css).toMatch(/\.stage \{[^}]*inline-size: 100%;/);
   });
 });
+
+describe('the viewer filling a column of a host (#613)', () => {
+  const fill = css.slice(css.indexOf(':global([data-viewer-fill])'));
+
+  it('the stage takes the column on the stage colour, without a ratio of its own; not the fallback, not fullscreen', () => {
+    expect(fill).toContain(".viewer:not([data-viewer-state='fallback'])");
+    expect(fill).toMatch(/\.stage:not\(\[data-fullscreen\]\) \{[^}]*flex: 1;[^}]*aspect-ratio: auto;/);
+    expect(fill).toMatch(/\.stage:not\(\[data-fullscreen\]\) \{[^}]*background: var\(--mish-color-stage\);/);
+  });
+
+  it('on a phone the rows lie below the model, which takes what they leave', () => {
+    expect(fill).toContain("'stack stack' minmax(6rem, 1fr)");
+    expect(fill).toContain("'panel appearance' auto");
+  });
+});

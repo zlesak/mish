@@ -257,7 +257,7 @@ export const guides = {
           { scrollTo: 'canvas[role="application"]' },
           { wait: 2000 },
         ],
-        region: { selector: 'section:has(> h2:text-matches("^Model: "))' },
+        region: { selector: 'section:has(h2:text-matches("^Model: "))' },
       },
       {
         // V11-11 (#88): Tereza has read the first subchapter of the second chapter; the bar and its count.

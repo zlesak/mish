@@ -79,7 +79,9 @@
 /* The floating "Nahoru" button needs a free gutter of a target and two margins on both sides of the 1200 px column
    (1200 + 2 * (44 + 2 * 16) = 1352 px = 84.5rem); below that the footer link is the way up. */
 @media (width >= 84.5rem) {
-  .toTop {
+  /* A page without the floating button says so (`data-footer-top` in its content): the link stays there. */
+  /* stylelint-disable-next-line selector-pseudo-class-no-unknown -- CSS Modules :global, the mark of the content */
+  :global(:not(:has([data-footer-top]))) > .footer .toTop {
     display: none;
   }
 }

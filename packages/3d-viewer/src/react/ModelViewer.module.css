@@ -1053,3 +1053,77 @@
     max-block-size: none;
   }
 }
+
+/* In a column with a given height (a host marked `data-viewer-fill`, the chapter reader) the viewer is the scene: its
+   stage fills the column from edge to edge on the stage colour. Without WebGL 2 the fallback keeps its own look. In a
+   low window the viewer keeps its own height. */
+@media (height >= 30rem) {
+  /* stylelint-disable selector-pseudo-class-no-unknown -- CSS Modules :global, the mark of the host */
+  :global([data-viewer-fill]) :is(.viewer:not([data-viewer-state='fallback']), .fullscreenRoot:not([data-fullscreen])) {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 0;
+    min-block-size: 0;
+    color: var(--mish-color-on-stage);
+  }
+
+  :global([data-viewer-fill]) .stage:not([data-fullscreen]) {
+    flex: 1;
+    grid-template-rows: minmax(0, 1fr);
+    aspect-ratio: auto;
+    min-block-size: 0;
+    color: var(--mish-color-ink);
+    background: var(--mish-color-stage);
+    border: 0;
+    border-radius: 0;
+  }
+
+  :global([data-viewer-fill]) .canvas:focus-visible {
+    outline-color: var(--mish-color-on-stage);
+  }
+
+  :global([data-viewer-fill]) :is(.hint, .correctNote) {
+    padding-inline: var(--mish-space-4);
+    color: var(--mish-color-on-stage);
+  }
+  /* stylelint-enable selector-pseudo-class-no-unknown */
+}
+
+/* A phone: the rows below the model keep their height and the model takes the rest, the two panel buttons in one row. */
+@media (width < 40rem) and (height >= 30rem) {
+  /* stylelint-disable selector-pseudo-class-no-unknown -- CSS Modules :global, the mark of the host */
+  :global([data-viewer-fill]) .stage:not([data-fullscreen]) {
+    grid-template:
+      'stack stack' minmax(6rem, 1fr)
+      'row row' auto
+      'panel appearance' auto
+      'below below' auto
+      / minmax(0, 1fr) auto;
+  }
+
+  :global([data-viewer-fill]) .stage:not([data-fullscreen]) .canvas {
+    block-size: 100%;
+    aspect-ratio: auto;
+    max-block-size: none;
+  }
+
+  :global([data-viewer-fill]) .stage:not([data-fullscreen]) :is(.dockBar, .controls) {
+    padding-block: var(--mish-space-1);
+  }
+
+  /* With a panel opened the column grows; the model keeps a part of it. */
+  :global([data-viewer-fill]) .stage:not([data-fullscreen]):has(button[aria-expanded='true']) {
+    grid-template-rows: minmax(min(12rem, 30svh), 1fr);
+  }
+
+  /* The row of the selection lies flush between the model and the buttons below it. */
+  :global([data-viewer-fill]) .stage:not([data-fullscreen]) > [data-selection-row]:not([data-empty]) {
+    margin: 0;
+    justify-self: stretch;
+    max-inline-size: none;
+    border-radius: 0;
+    box-shadow: none;
+  }
+  /* stylelint-enable selector-pseudo-class-no-unknown */
+}

@@ -71,7 +71,7 @@ export const AreaLinks: Story = {
     const [selected, setSelected] = useState<AreaRef | null>(null);
     return (
       <div>
-        <ContentView {...args} onAreaSelect={setSelected} />
+        <ContentView {...args} onAreaSelect={setSelected} areaSelected={(a) => a.areaId === selected?.areaId} />
         <output aria-live="polite">
           {selected ? `${selected.modelId} / ${selected.textureId} / ${selected.areaId}` : ''}
         </output>

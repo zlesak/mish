@@ -62,15 +62,38 @@ describe('reader layout', () => {
     expect(phone).not.toMatch(/\.nextPrev small/);
   });
 
-  it('#247: two columns (text at reading width, model sticky) from the width useFloatingNav calls wide', () => {
-    const media = WIDE_QUERY.slice(1, -1);
-    const at = reader.indexOf(`@media (${media})`);
-    expect(at, WIDE_QUERY).toBeGreaterThan(0);
-    const wide = reader.slice(at);
-    expect(declarations(wide, '.body')['grid-template-columns']).toBe(
-      'minmax(0, var(--mish-size-measure)) minmax(min(18rem, 40%), 1fr)',
+  it('#247, #613: text left and the scene right, sticky, from the width useFloatingNav calls wide (64rem)', () => {
+    expect(WIDE_QUERY).toBe('(width >= 64rem)');
+    const wide = reader.slice(reader.indexOf(`@media ${WIDE_QUERY}`));
+    expect(declarations(wide, '.columns:not([data-plain])')['grid-template-columns']).toBe(
+      'minmax(min(26rem, 50%), 5fr) minmax(0, 7fr)',
     );
-    expect(declarations(wide, '.model')['position']).toBe('sticky');
+    expect(declarations(wide, '.columns:not([data-plain]) .model')['position']).toBe('sticky');
+  });
+
+  it('#613: narrower, the scene sticks at the top in a window tall enough, 40 % of its height', () => {
+    const narrow = reader.slice(reader.indexOf('@media (width < 64rem) and (height >= 30rem)'));
+    const model = declarations(narrow, '.columns:not([data-plain], [data-collapsed], [data-enlarged]) .model');
+    // The enlarged scene keeps the window's height (same specificity, later in the file): the 40 % are not for it.
+    expect(narrow).not.toContain('.columns:not([data-plain], [data-collapsed]) .model {');
+    expect(model['position']).toBe('sticky');
+    expect(model['inset-block-start']).toBe('var(--mish-header-offset, 0)');
+    expect(model['block-size']).toBe('var(--mish-scene-height-narrow, 40svh)');
+    // Nothing later takes the stickiness away in such a window: only a low one positions the scene otherwise.
+    const relative = [...reader.matchAll(/@media ([^{]+)\{[^@]*?\.model \{\s*position: relative;/g)].map((m) =>
+      m[1]!.trim(),
+    );
+    expect(relative).toEqual(['(width < 40rem) and (height < 30rem)']);
+  });
+
+  it('#613: narrower, the box of a notice keeps the height held for a model, the notice in its middle', () => {
+    const narrow = reader.slice(reader.indexOf('/* A notice stands for the model'));
+    const tall = narrow.slice(narrow.indexOf('@media (width < 64rem) and (height >= 30rem)'));
+    const model = declarations(tall, '.columns:not([data-plain])[data-notice] .model');
+    // At least that height, never exactly: at 200 % text the notice is not cut.
+    expect(model['min-block-size']).toBe('var(--mish-scene-height-narrow, 40svh)');
+    expect(model['block-size']).toBeUndefined();
+    expect(declarations(tall, '.columns:not([data-plain])[data-notice] .sceneBody')['justify-content']).toBe('center');
   });
 
   it('#727: on paper the text takes the whole width, for a table of many columns', () => {
@@ -107,8 +130,8 @@ describe('search highlight colours (#387)', () => {
 describe('above the cookie strip (#661)', () => {
   const bar = 'var(--mish-cookie-bar-height, 0rem)';
 
-  it('the floating model is no taller than what the strip leaves', () => {
-    expect(reader).toContain(`max-block-size: calc(100dvh - 2 * var(--mish-space-4) - ${bar});`);
+  it('the scene ends above it', () => {
+    expect(reader).toContain('var(--mish-scene-height, 100svh - var(--mish-cookie-bar-height, 0rem))');
   });
 
   it('the floating step buttons stand above it', () => {

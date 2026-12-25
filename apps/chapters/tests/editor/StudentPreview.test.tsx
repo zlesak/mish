@@ -195,6 +195,29 @@ describe('Náhled pro studenty', () => {
   });
 
   // #234: an internal link of the chapter text goes through the router, like in the reader (no page load).
+  it('has the reader’s layout: the scene can be enlarged (#613)', async () => {
+    render(
+      <I18nextProvider i18n={i18n}>
+        <MemoryRouter>
+          <StudentPreview
+            name="Stehenní kost"
+            description="Popis"
+            content={content}
+            mainModelId="femur"
+            subchapterModels={{}}
+            models={models as Model[]}
+          />
+        </MemoryRouter>
+      </I18nextProvider>,
+    );
+    const user = userEvent.setup();
+    const enlarge = () => screen.queryByRole('button', { name: i18n.t('chapters:reader.model.enlarge') });
+    // The introduction has the chapter's main model.
+    await screen.findByText('scene femur');
+    await user.click(enlarge()!);
+    expect(screen.getByRole('button', { name: i18n.t('chapters:reader.model.back') })).toBeTruthy();
+  });
+
   it('opens an internal link through the router, and leaves other origins and modified clicks to the browser', async () => {
     const linked: ChapterContent = {
       blocks: [
