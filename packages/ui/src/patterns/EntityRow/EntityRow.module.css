@@ -143,3 +143,42 @@
   min-inline-size: 0;
   overflow-wrap: break-word;
 }
+
+/*
+ * A phone (#856): the picture is as wide as the card, its height capped so the title stays in sight, and the badges are
+ * the first items of the line with the details. That line is the items of `.main` itself, so their wrappers give up
+ * their boxes; the order in the DOM, which a screen reader follows, stays title, badges, description, details.
+ */
+@media screen and (width < 48rem) {
+  .picture {
+    inline-size: 100%;
+    max-block-size: min(18rem, 50svh);
+  }
+
+  .main {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: var(--mish-space-4);
+  }
+
+  .titleRow,
+  .badges,
+  .meta {
+    display: contents;
+  }
+
+  .title,
+  .description {
+    flex: 0 0 100%;
+    min-inline-size: 0;
+  }
+
+  .badges > * {
+    order: 1;
+  }
+
+  .meta > * {
+    order: 2;
+  }
+}

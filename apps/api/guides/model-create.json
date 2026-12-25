@@ -143,7 +143,7 @@
       "id": "p9b",
       "type": "paragraph",
       "data": {
-        "text": "Jakmile soubor modelu a hlavní textura projdou kontrolou, formulář sám vytvoří <b>Obrázek modelu</b> z výchozího pohledu. Ukazuje se u kapitol s tímto modelem a uloží se s modelem; vidíte ho na světlém i tmavém pozadí. Jiný záběr nastavíte tlačítkem <b>Změnit záběr</b>: natočte model (myší, tlačítky ve scéně, nebo šipkami a klávesami + a −) a zvolte <b>Použít záběr</b>. <b>Vrátit automatický obrázek</b> ho vrátí."
+        "text": "Jakmile soubor modelu a hlavní textura projdou kontrolou, formulář sám vytvoří <b>Obrázek modelu</b> z výchozího pohledu. Ukazuje se ve výpisu modelů a u kapitol s tímto modelem a uloží se s modelem; vidíte ho na světlém i tmavém pozadí. Jiný záběr nastavíte tlačítkem <b>Změnit záběr</b>: natočte model (myší, tlačítky ve scéně, nebo šipkami a klávesami + a −) a zvolte <b>Použít záběr</b>. <b>Vrátit automatický obrázek</b> ho vrátí."
       }
     },
     {
