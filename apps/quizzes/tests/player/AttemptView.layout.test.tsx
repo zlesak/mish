@@ -17,6 +17,8 @@ const viewer = vi.hoisted(() => ({
   props: null as null | {
     onAreaSelect?: (area: { letter: string } | null) => void;
     onUnavailable?: (modelId: string) => void;
+    fullscreenContent?: import('react').ReactNode;
+    onFullscreenChange?: (active: boolean) => void;
   },
 }));
 vi.mock('@mish/auth', () => ({ getAccessToken: async () => null }));
@@ -42,8 +44,19 @@ vi.mock('@mish/3d-viewer', async () => {
       viewer.mounts += 1;
     }, []);
     const [phase, setPhase] = state(viewer.first);
+    const [full, setFull] = state(false);
+    useEffect(() => {
+      if (!full) return undefined;
+      props.onFullscreenChange?.(true);
+      return () => props.onFullscreenChange?.(false);
+      // eslint-disable-next-line react-hooks/exhaustive-deps, @eslint-react/exhaustive-deps
+    }, [full]);
     return (
       <div data-viewer-state={phase}>
+        <button type="button" onClick={() => setFull(!full)}>
+          full
+        </button>
+        {full ? <div data-testid="full">{props.fullscreenContent}</div> : null}
         <button type="button" onClick={() => setPhase('error')}>
           fail
         </button>
@@ -108,6 +121,7 @@ function Page({ n, letter, disabled, wide = true, texture, shown = true }: PageP
                 onChange={onChange}
                 onDraft={vi.fn()}
                 onFlush={vi.fn()}
+                {...(disabled ? { disabled } : {})}
               />
             ) : null}
           </fieldset>
@@ -288,5 +302,33 @@ describe('a question on a model in the layout with a stage (#613)', () => {
     await drawn();
     const picked = screen.getByText(t('player.texture.selected', { letter: 'A' }));
     expect(picked.closest('[role="status"], [aria-live]')).toBeNull();
+  });
+
+  it('in full screen the letters are there instead of in the page: one group, the same answer, shut when handing in', async () => {
+    const shown = render(<Page n={1} letter="B" />);
+    await drawn();
+    expect(screen.queryByTestId('full')).toBeNull();
+    click('full');
+    expect(radios()).toHaveLength(2);
+    expect(radios().every((radio) => screen.getByTestId('full').contains(radio))).toBe(true);
+    expect((radios()[1] as HTMLInputElement).checked).toBe(true);
+    fireEvent.click(radios()[0]!);
+    expect(onChange).toHaveBeenCalledWith({ type: 'TEXTURE_CLICK', letter: 'A' });
+    shown.rerender(<Page n={1} letter="A" disabled />);
+    expect(radios()[0]!.closest('fieldset:disabled')).toBeTruthy();
+    click('full');
+    expect(screen.queryByTestId('full')).toBeNull();
+    expect(radios()).toHaveLength(2);
+    expect((radios()[0] as HTMLInputElement).checked).toBe(true);
+  });
+
+  it('a viewer that fails in full screen offers no letters there either', async () => {
+    render(<Page n={1} />);
+    await drawn();
+    click('full');
+    expect(radios()).toHaveLength(2);
+    click('fail');
+    await settled();
+    expect(radios()).toHaveLength(0);
   });
 });

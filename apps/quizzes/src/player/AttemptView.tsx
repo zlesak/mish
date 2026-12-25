@@ -31,6 +31,7 @@ import { useTypeLabel } from './labels';
 import { loginPutOff } from './loginPutOff';
 import type { Ending, LostReason } from './EndingDialog';
 import { AttemptColumns } from './AttemptColumns';
+import { reachScrolled } from './sceneStage';
 import styles from './Player.module.css';
 
 /** How often the warning and the automatic submission are checked (~1 s); the timer ticks on its own (#450). */
@@ -43,17 +44,6 @@ const READ_BEFORE_HAND_IN_MS = 3000;
 const FOCUSED = { live: 'off' } as const;
 /** The summary's number in the row of questions (a symbol, its accessible name comes from the catalogue). */
 const SUMMARY_MARK = '✓';
-
-/** A question's text too long for its place scrolls by itself: then the keyboard reaches it too. */
-function reachScrolled(element: HTMLElement | null) {
-  if (!element || typeof ResizeObserver === 'undefined') return undefined;
-  const observer = new ResizeObserver(() => {
-    if (element.scrollHeight > element.clientHeight + 1) element.tabIndex = 0;
-    else element.removeAttribute('tabindex');
-  });
-  observer.observe(element);
-  return () => observer.disconnect();
-}
 
 /** What to say about a submission whose page is gone; `withdraw` takes back what was said. */
 export type LeftSubmission =
@@ -905,11 +895,12 @@ export function AttemptView({
             {current ? (
               // By the model for a question on one: its scene stays for the next question on the same model.
               <fieldset
+                data-question=""
                 className={styles.card}
                 disabled={sending || !!ending}
                 key={current.type === 'TEXTURE_CLICK' ? `model ${current.model.fileId}` : current.questionId}
               >
-                <legend id="quiz-step" tabIndex={-1} className={styles.legend}>
+                <legend data-head="" id="quiz-step" tabIndex={-1} className={styles.legend}>
                   <span className={styles.meta}>
                     <span>{t('player.heading', { n: current.number, total })}</span>
                     <span>{typeLabel(current.type)}</span>
@@ -933,6 +924,7 @@ export function AttemptView({
                   onChange={(answer) => saver.set(current.questionId, answer)}
                   onDraft={(answer) => saver.draft(current.questionId, answer)}
                   onFlush={() => saver.flush(current.questionId)}
+                  disabled={sending || !!ending}
                 />
                 <p key={current.questionId} className={styles.saveState} aria-live="polite">
                   {saveText(saver.status(current.questionId))}

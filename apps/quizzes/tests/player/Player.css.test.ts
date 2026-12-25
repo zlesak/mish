@@ -21,5 +21,13 @@ describe('the bar of an attempt, narrow (#613)', () => {
     const narrow = css.slice(css.indexOf('/* Narrow, the bar wraps'));
     expect(narrow).toMatch(/\.barName \{[^}]*flex: 1 1 9rem;/);
     expect(narrow).toMatch(/\.barNumbers \{[^}]*flex: 1 1 10rem;/);
+    expect(narrow).toMatch(/\.barNumbers:last-child \{[^}]*flex-basis: 100%;/);
+  });
+});
+
+describe('the model of a result, narrow (#613)', () => {
+  it('grows for the viewer’s own notes, which with large text would cover its buttons', () => {
+    const css = fs.readFileSync(path.join(__dirname, '../../src/player/AttemptColumns.module.css'), 'utf8');
+    expect(css).toMatch(/\[data-scene-slot\]:has\(\[data-viewer-state\] > p\) \{\s*block-size: auto;/);
   });
 });

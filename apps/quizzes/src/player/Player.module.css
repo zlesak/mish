@@ -552,6 +552,27 @@ fieldset.card {
   }
 }
 
+/* The result's bar (#613): whose it is under the name, the score at the end. */
+.barStudent,
+.barScore {
+  margin: 0;
+  color: var(--mish-color-ink-muted);
+}
+
+/* A narrow window keeps the result short above its model: whose it is on one line, a label beside its answer. */
+@media screen and (width < 40rem), screen and (width < 64rem) and (height < 40rem) {
+  .barStudent {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .card[data-question] .answerLine {
+    grid-template-columns: auto minmax(0, 1fr);
+    column-gap: var(--mish-space-3);
+  }
+}
+
 /* Narrow, the bar wraps by the size of its text: the time beside the name and the submission beside the numbers where
    there is room, else each on its own line. */
 @media screen and (width < 64rem) {
@@ -562,6 +583,11 @@ fieldset.card {
   .barNumbers {
     order: 1;
     flex: 1 1 10rem;
+  }
+
+  /* The summary of a result has nothing beside the numbers: they get a row of their own, as at its questions (#613). */
+  .barNumbers:last-child {
+    flex-basis: 100%;
   }
 
   .barActions > button {

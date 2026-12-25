@@ -107,14 +107,14 @@
     padding: 0 0 var(--mish-space-6);
   }
 
-  .layout[data-model] .main > fieldset {
+  .layout[data-model] .main > [data-question] {
     gap: var(--mish-space-2);
     padding: var(--mish-space-2) var(--mish-space-4) 0;
     border: 0;
     background: transparent;
   }
 
-  .layout[data-model] .main > fieldset > legend {
+  .layout[data-model] .main > [data-question] > [data-head] {
     gap: var(--mish-space-1);
     margin-block-end: 0;
   }
@@ -146,6 +146,12 @@
     block-size: auto;
   }
 
+  /* So do the viewer's own notes under the model (a result's): in a fixed box large text lays them over its buttons. */
+  .main [data-scene-slot]:has([data-viewer-state] > p) {
+    block-size: auto;
+    min-block-size: max(20rem, var(--mish-scene-height-narrow, 40svh));
+  }
+
   .layout[data-loose] .main [data-scene-slot] {
     position: relative;
     inset-block-start: auto;
@@ -165,6 +171,11 @@
 
   .main [data-scene-slot]:has(button[aria-expanded='true']) {
     block-size: auto;
+  }
+
+  .main [data-scene-slot]:has([data-viewer-state] > p) {
+    block-size: auto;
+    min-block-size: clamp(19.5rem, calc(100svh - 24rem - var(--mish-cookie-bar-height, 0rem)), 40rem);
   }
 
   /* A quiz has no panel of areas beside "Vzhled": its button takes the whole row (@mish/3d-viewer `data-viewer-fill`). */
@@ -213,14 +224,14 @@
   }
 
   /* The column is the card: no second frame, and close rows, so the letters stand without scrolling. */
-  .layout:has(.stage:not(:empty)) .main > fieldset {
+  .layout:has(.stage:not(:empty)) .main > [data-question] {
     gap: var(--mish-space-2);
     padding: 0;
     border: 0;
     background: transparent;
   }
 
-  .layout:has(.stage:not(:empty)) .main > fieldset > legend {
+  .layout:has(.stage:not(:empty)) .main > [data-question] > [data-head] {
     margin-block-end: var(--mish-space-2);
   }
 
@@ -278,5 +289,18 @@
 @media print {
   .layout :is(.stage, [data-scene-slot]) {
     display: none;
+  }
+}
+
+/* A small phone turned to landscape: the model is beside the viewer's rows, so the scene takes the whole width. */
+@media screen and (width >= 30rem) and (width < 40rem) and (height < 30rem) {
+  .main [data-scene-slot] {
+    inline-size: auto;
+    margin-inline: calc(-1 * var(--mish-space-4));
+  }
+
+  /* The viewer's section holds 20rem for its chunk (Player `.sceneSlot`): here the stage alone says how high it is. */
+  .main [data-scene-slot] > * > * {
+    min-block-size: 0;
   }
 }

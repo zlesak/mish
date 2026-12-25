@@ -75,6 +75,19 @@ describe('the tooltip of "Vzhled" with nothing above it in the rail', () => {
   });
 });
 
+describe('the host’s content in full screen (#613)', () => {
+  it('has a column of its own beside the stage, a row under it in an upright window, and scrolls by itself', () => {
+    expect(css).toMatch(
+      /:has\(> \.fullscreenContent\) \{[^}]*grid-template-columns: minmax\(0, 1fr\) minmax\(0, min\(22rem, 40%\)\);/,
+    );
+    expect(css).toMatch(/\.fullscreenContent \{[^}]*overflow: auto;/);
+    const upright = css.slice(css.indexOf('@media (orientation: portrait)'));
+    expect(upright).toMatch(
+      /:has\(> \.fullscreenContent\) \{[^}]*grid-template-rows: auto minmax\(0, 1fr\) fit-content\(40%\);/,
+    );
+  });
+});
+
 describe('the stage and a layout engine that asks it for its size (#613)', () => {
   // Chromium 159.0.8154.6 left every child of a size container without a box after a change inside it (a pick, then the
   // next question on the same model): an empty scene for good. The labels ask the layer of their own for its width.
@@ -100,4 +113,14 @@ it('#825: in a low window an opened list of areas may make the stage higher, as 
     ":has([data-panel-content]:not([hidden]) [data-panel-section='areas']:not([hidden]) [role='listbox']) " +
       '{ block-size: max(var(--mish-stage-low, max(100svh - 7rem, 13rem)), var(--mish-stage-list, 0rem)); }',
   );
+});
+
+it('#843: on a small phone turned to landscape the model is beside the rows, no higher than other low windows', () => {
+  const rule = css
+    .slice(css.lastIndexOf('@media (width >= 30rem) and (width < 40rem) and (height < 30rem)'))
+    .replace(/\s+/g, ' ');
+  expect(rule).toContain(
+    "'stack row row' minmax(4.75rem, auto) 'stack panel appearance' auto 'stack below below' auto / minmax(0, 1fr) minmax(0, 1fr) fit-content(40%)",
+  );
+  expect(rule).toContain('min-block-size: max(100svh - 11rem, 13rem);');
 });
