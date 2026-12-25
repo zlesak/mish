@@ -166,6 +166,68 @@ describe('a field the bar covers (#660)', () => {
   });
 });
 
+describe('a bar that grows over the focused field (#764)', () => {
+  const rect = (top: number, bottom: number) => () => ({ top, bottom }) as DOMRect;
+  const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+  const frames = async () => {
+    for (let i = 0; i < 3; i += 1) await frame();
+  };
+  /** The bar at 600 px with a focused field above it; `grow` makes it higher and reports the new size. */
+  async function stand(top = 540, bottom = 590) {
+    const reports: ((entries: never[]) => void)[] = [];
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(report: (entries: never[]) => void) {
+          reports.push(report);
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+    const height = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(60);
+    view();
+    bar().getBoundingClientRect = rect(600, 660);
+    const input = bar().parentElement!.appendChild(document.createElement('input'));
+    input.getBoundingClientRect = rect(top, bottom);
+    const scrollBy = vi.fn();
+    vi.stubGlobal('scrollBy', scrollBy);
+    input.focus();
+    await frames();
+    const grow = async (by: number) => {
+      height.mockReturnValue(60 + by);
+      bar().getBoundingClientRect = rect(600 - by, 660);
+      reports.forEach((report) => report([]));
+      await frames();
+    };
+    return { grow, scrollBy };
+  }
+
+  it('scrolls the field out from under it, also one reached by a pointer', async () => {
+    document.dispatchEvent(new Event('pointerdown'));
+    const { grow, scrollBy } = await stand();
+    expect(scrollBy).not.toHaveBeenCalled();
+    await grow(40);
+    expect(scrollBy.mock.calls).toEqual([[0, 38]]);
+  });
+
+  it('moves nothing while the field stays clear of it', async () => {
+    const { grow, scrollBy } = await stand(100, 140);
+    await grow(40);
+    expect(scrollBy).not.toHaveBeenCalled();
+  });
+
+  it.each(['wheel', 'touchmove'])('moves nothing while the reader scrolls by hand (%s)', async (event) => {
+    const { grow, scrollBy } = await stand();
+    document.dispatchEvent(new Event(event));
+    await grow(40);
+    expect(scrollBy).not.toHaveBeenCalled();
+    document.dispatchEvent(new Event('keydown'));
+    await grow(50);
+    expect(scrollBy).toHaveBeenCalledOnce();
+  });
+});
+
 describe('a link in a long message (#660)', () => {
   // The box of the messages is 100 px high and scrolls by itself; the page does not move for it (the stylesheet's
   // negative margin), so the box is scrolled by hand.

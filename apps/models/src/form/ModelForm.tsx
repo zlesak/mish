@@ -385,6 +385,7 @@ function ModelForm({
   });
   const blocked = errors.length > 0 || saving !== null || checkingImpact !== false;
   const checks = (button: 'draft' | 'main') => checkingImpact === button && impact === null;
+  const pendingLabel = saving ? t('form.saving') : t('form.impact.checking');
   const draftWaits = saving?.publish === false || checks('draft');
   const mainWaits = saving?.publish === true || checks('main');
   const groupAnchor = (group: string) => `${baseId}-group-${group}`;
@@ -1467,7 +1468,7 @@ function ModelForm({
           // #764: a disabled button loses the focus to <body>; the pending one takes no press as it is.
           isDisabled={blocked && !draftWaits}
           isPending={draftWaits}
-          pendingLabel={checkingImpact ? t('form.impact.checking') : t('form.saving')}
+          pendingLabel={pendingLabel}
           onPress={() => void requestSave(false)}
           aria-describedby={`${baseId}-blocked`}
         >
@@ -1477,7 +1478,7 @@ function ModelForm({
           data-save-button="main"
           isDisabled={blocked && !mainWaits}
           isPending={mainWaits}
-          pendingLabel={checkingImpact ? t('form.impact.checking') : t('form.saving')}
+          pendingLabel={pendingLabel}
           onPress={tryPublish}
           aria-describedby={`${baseId}-blocked`}
         >
@@ -1523,7 +1524,14 @@ function ModelForm({
             <Button variant="secondary" onPress={close}>
               {t('form.warningsDialog.back')}
             </Button>
-            <Button variant="quiet" onPress={() => void requestSave(false)}>
+            <Button
+              variant="quiet"
+              onPress={() => {
+                void requestSave(false);
+                // #764: the dialog would give the focus back to "Publikovat", which the save disables.
+                setReturnFocus({ to: 'draft' });
+              }}
+            >
               {editing ? t('form.save') : t('form.saveDraft')}
             </Button>
             <Button onPress={() => void requestSave(true)}>{t('form.warningsDialog.publish')}</Button>
@@ -1545,7 +1553,7 @@ function ModelForm({
         recheck={recheckImpact}
         onBack={() => {
           setImpact(null);
-          // The pressed button was disabled while the form asked: the dialog has no place to return the focus to.
+          // To the button whose press asked: pressed in the dialog of warnings, it did not have the focus.
           setReturnFocus({ to: pressedButtonRef.current });
         }}
         onSave={(publish, areaMapping) => void save(publish, areaMapping)}

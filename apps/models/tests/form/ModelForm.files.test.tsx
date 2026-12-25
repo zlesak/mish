@@ -4,7 +4,7 @@
 // files in their groups, a new file joins them (the model file is not uploaded again), removing is explicit.
 import { act, cleanup, configure, getConfig, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi, onTestFinished } from 'vitest';
 import { ApiError, followOperation, uploadFile } from '@mish/api-client';
 import { showToast } from '@mish/ui/toast';
 import { problemMessage, type I18n } from '@mish/i18n';
@@ -331,6 +331,29 @@ describe('#244 editing keeps the stored files', () => {
     // MOD-019: the impact preview saw the same tree first.
     expect((sent('POST', '/api/models/m9/impact')[0]!.body as { files: unknown }).files).toEqual(files);
   });
+
+  it.each(['form.save', 'form.publish'])(
+    'once the impact of "%s" is known, its button says that it saves (#764)',
+    async (name) => {
+      const user = await openEdit();
+      await user.upload(fileInput(), jpg('femur.1001-parts2.jpg'));
+      await allClean(1);
+      const real = api.getMockImplementation()!;
+      onTestFinished(() => void api.mockImplementation(real));
+      api.mockImplementation((input, init) =>
+        init?.method === 'PUT' ? new Promise<Response>(() => undefined) : real(input, init),
+      );
+      const button = screen.getByRole('button', { name: t(name) });
+      await user.click(button);
+      // The warnings about the files are asked about first.
+      if (name === 'form.publish')
+        await user.click(await screen.findByRole('button', { name: t('form.warningsDialog.publish') }));
+      await waitFor(() =>
+        expect(api.mock.calls.filter(([, init]) => init?.method === 'PUT').length).toBeGreaterThan(0),
+      );
+      await waitFor(() => expect(within(button).getByRole('progressbar', { name: t('form.saving') })).toBeTruthy());
+    },
+  );
 
   it('removing the stored model file asks first; Ponechat keeps it', async () => {
     const user = await openEdit();

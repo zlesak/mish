@@ -233,6 +233,22 @@ describe('publishing with warnings (#46): "Publikovat model s upozorněními?"',
     expect(calls('POST', '/api/models/m9/publish')).toBe(0);
   });
 
+  it('"Uložit jako koncept" of the dialog puts the keyboard on the draft button that waits (#764)', async () => {
+    const user = await fillForm(objWithoutUv());
+    const real = api.getMockImplementation()!;
+    onTestFinished(() => void api.mockImplementation(real));
+    api.mockImplementation((input, init) =>
+      init?.method === 'POST' && String(input).endsWith('/api/models')
+        ? new Promise<Response>(() => undefined)
+        : real(input, init),
+    );
+    await user.click(screen.getByRole('button', { name: t('form.publish') }));
+    await screen.findByRole('alertdialog', { name: t('form.warningsDialog.title') });
+    await user.click(screen.getAllByRole('button', { name: t('form.saveDraft') }).at(-1)!);
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(document.querySelector('[data-save-button="draft"]')));
+  });
+
   it('Přesto publikovat creates and publishes', async () => {
     const user = await fillForm(objWithoutUv());
     await user.click(screen.getByRole('button', { name: t('form.publish') }));

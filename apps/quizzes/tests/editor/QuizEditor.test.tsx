@@ -2546,6 +2546,18 @@ describe('text typed while a save runs, and a save without an answer (#590, #565
     await answer();
   });
 
+  it('a published quiz: "Uložit změny" waits itself and keeps the keyboard (#764)', async () => {
+    await openStored(storedQuiz([single], { state: 'published' }));
+    enter(nameField(), ' jedna');
+    const answer = hold();
+    const button = screen.getByRole('button', { name: t('bar.savePublished') });
+    fireEvent.click(button);
+    await waitFor(() => expect(puts()).toHaveLength(1));
+    expect(button.hasAttribute('disabled')).toBe(false);
+    expect(button.getAttribute('aria-disabled')).toBe('true');
+    await answer();
+  });
+
   async function fillNew() {
     await openNew();
     enter(nameField(), 'Nový');

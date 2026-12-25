@@ -171,6 +171,8 @@ function QuizEditorForm(props: FormProps) {
 
   const title = editing ? t('edit.title') : t('create.title');
   const publishLabel = published ? t('bar.savePublished') : t('bar.publish');
+  // What the main button asks for: a published quiz is only saved.
+  const mainIntent = published ? 'save' : 'publish';
   const cancel = () => guard.go(quiz?.id ? hrefs.detail(basePath, quiz.id) : hrefs.list(basePath));
   const cancelAction = {
     id: 'cancel',
@@ -374,10 +376,10 @@ function QuizEditorForm(props: FormProps) {
           )}
           <Button
             data-save-button="main"
-            isPending={busy === 'publish'}
+            isPending={busy === mainIntent}
             pendingLabel={t('bar.saving')}
-            isDisabled={busy !== null && busy !== 'publish'}
-            onPress={() => void requestSave(published ? 'save' : 'publish')}
+            isDisabled={busy !== null && busy !== mainIntent}
+            onPress={() => void requestSave(mainIntent)}
           >
             {publishLabel}
           </Button>

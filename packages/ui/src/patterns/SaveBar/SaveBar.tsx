@@ -108,39 +108,60 @@ const GAP_PX = 8;
  * window where it is, under the bar. The page is scrolled by what the bar covers. A pointer only reaches what is seen,
  * and scrolling under it would lose the click. The text of an editor follows its caret by itself (createEditor.ts).
  * Only what the bar saves (its own container): a dialog, list or menu stands over the page, which stays where it is.
+ * The same when the bar grows over the focused field, by a message about the save (#764), unless the reader has
+ * scrolled by hand since.
  */
 function useUncoveredFocus(element: HTMLDivElement | null): void {
   useEffect(() => {
     if (!element) return undefined;
     let byPointer = false;
+    let byHand = false;
     let frame = 0;
     let later = 0;
-    const onPointer = () => (byPointer = true);
-    const onKey = () => (byPointer = false);
-    const onFocus = (event: FocusEvent) => {
-      const target = event.target as HTMLElement;
+    let height = element.offsetHeight;
+    const onPointer = () => ((byPointer = true), (byHand = false));
+    const onKey = () => ((byPointer = false), (byHand = false));
+    const onHand = () => (byHand = true);
+    const uncover = (target: HTMLElement) => {
+      if (!element.parentElement?.contains(target) || element.contains(target) || target.isContentEditable) return;
+      const bar = element.getBoundingClientRect();
+      const field = target.getBoundingClientRect();
+      const covered = field.bottom > bar.top && field.top < bar.bottom;
+      // Never so far that the start of the field leaves the window.
+      if (covered) window.scrollBy(0, Math.max(0, Math.min(field.bottom - bar.top + GAP_PX, field.top)));
+    };
+    // After the browser's own scrolling: WebKit does it after the next frame's callbacks, so the frame after that.
+    const soon = (target: HTMLElement) => {
       cancelAnimationFrame(frame);
       cancelAnimationFrame(later);
-      const saved = element.parentElement?.contains(target) && !element.contains(target);
-      if (byPointer || !saved || target.isContentEditable) return;
-      const uncover = () => {
-        const bar = element.getBoundingClientRect();
-        const field = target.getBoundingClientRect();
-        const covered = field.bottom > bar.top && field.top < bar.bottom;
-        // Never so far that the start of the field leaves the window.
-        if (covered) window.scrollBy(0, Math.max(0, Math.min(field.bottom - bar.top + GAP_PX, field.top)));
-      };
-      // After the browser's own scrolling: WebKit does it after the next frame's callbacks, so the frame after that.
-      frame = requestAnimationFrame(() => (later = requestAnimationFrame(uncover)));
+      frame = requestAnimationFrame(() => (later = requestAnimationFrame(() => uncover(target))));
     };
+    const onFocus = (event: FocusEvent) => {
+      if (!byPointer) soon(event.target as HTMLElement);
+    };
+    // A frame later than the report: scrolling inside it would be a "ResizeObserver loop".
+    const observer =
+      typeof ResizeObserver === 'undefined'
+        ? undefined
+        : new ResizeObserver(() => {
+            const grown = element.offsetHeight > height;
+            height = element.offsetHeight;
+            if (grown && !byHand) soon(document.activeElement as HTMLElement);
+          });
+    observer?.observe(element);
     document.addEventListener('pointerdown', onPointer, true);
     document.addEventListener('keydown', onKey, true);
+    document.addEventListener('wheel', onHand, { capture: true, passive: true });
+    document.addEventListener('touchmove', onHand, { capture: true, passive: true });
     document.addEventListener('focusin', onFocus);
     return () => {
+      observer?.disconnect();
       cancelAnimationFrame(frame);
       cancelAnimationFrame(later);
       document.removeEventListener('pointerdown', onPointer, true);
       document.removeEventListener('keydown', onKey, true);
+      document.removeEventListener('wheel', onHand, true);
+      document.removeEventListener('touchmove', onHand, true);
       document.removeEventListener('focusin', onFocus);
     };
   }, [element]);

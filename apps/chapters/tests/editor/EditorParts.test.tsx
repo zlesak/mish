@@ -193,6 +193,13 @@ describe('EditorActionBar', () => {
     if (saving === 'draft') expect(draft().hasAttribute('disabled')).toBe(false);
   });
 
+  // #764: the question about leaving saves a published chapter as a draft would be; its one button waits for it.
+  it('a published chapter being saved: its one save button is pending, not disabled', () => {
+    show(<EditorActionBar {...props} published saving="draft" />);
+    expect(pending(main())).toBe(true);
+    expect(main().hasAttribute('disabled')).toBe(false);
+  });
+
   it('each button saves its own way', async () => {
     const onSave = vi.fn();
     show(<EditorActionBar {...props} onSave={onSave} />);

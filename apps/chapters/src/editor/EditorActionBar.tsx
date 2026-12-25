@@ -32,6 +32,8 @@ export interface EditorActionBarProps {
 export function EditorActionBar(props: EditorActionBarProps) {
   const { editing, published, saving, previewing, onCancel, onTogglePreview, onSave } = props;
   const { t } = useTranslation('chapters');
+  // The question about leaving saves a published chapter as `draft`: its one button waits for that too.
+  const mainWaits = saving === 'publish' || (published && saving === 'draft');
   const previewLabel = previewing ? t('editor.actions.backToEdit') : t('editor.actions.preview');
   return (
     <SaveBar
@@ -95,9 +97,9 @@ export function EditorActionBar(props: EditorActionBarProps) {
       {published || props.manages ? (
         <Button
           data-opens="main"
-          isPending={saving === 'publish'}
+          isPending={mainWaits}
           pendingLabel={t('editor.actions.saving')}
-          isDisabled={saving !== null && saving !== 'publish'}
+          isDisabled={saving !== null && !mainWaits}
           onPress={() => onSave('publish')}
         >
           {published ? t('editor.actions.savePublished') : t('editor.actions.publish')}
