@@ -280,3 +280,16 @@
     display: none;
   }
 }
+
+/* A small phone turned to landscape: the model is beside the viewer's rows, so the scene takes the whole width. */
+@media screen and (width < 40rem) and (height < 30rem) {
+  .main [data-scene-slot] {
+    inline-size: auto;
+    margin-inline: calc(-1 * var(--mish-space-4));
+  }
+
+  /* The viewer's section holds 20rem for its chunk (Player `.sceneSlot`): here the stage alone says how high it is. */
+  .main [data-scene-slot] > * > * {
+    min-block-size: 0;
+  }
+}
