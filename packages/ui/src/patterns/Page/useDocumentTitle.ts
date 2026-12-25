@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, type RefObject } from 'react';
+import { MAIN_CONTENT_ID } from './ids';
 
 /** "MISH – Název stránky": the site name always leads, so every tab of the application starts alike and the page follows. */
 export const formatDocumentTitle = (title: string, siteName: string): string => `${siteName} – ${title}`;
@@ -40,7 +41,10 @@ export function useDocumentTitle(title: string, siteName: string): RefObject<HTM
   }, [title, siteName]);
   useLayoutEffect(() => {
     const element = mainRef.current!;
+    element.id = MAIN_CONTENT_ID;
     return () => {
+      // #823: React keeps a page it hides for a loading page in the document: the id is the shown page's alone.
+      element.id = '';
       delete element.dataset['title'];
       show();
     };
