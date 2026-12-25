@@ -137,7 +137,8 @@ async function holdInfoPage(page: Page) {
   let release!: () => void;
   const held = new Promise<void>((resolve) => (release = resolve));
   await page.route(/\/static\/js\/async\//, async (route) => {
-    const response = await route.fetch();
+    // A connection reset would leave the part, of any page, unanswered for good.
+    const response = await route.fetch({ maxRetries: 3 });
     if ((await response.text()).includes('info.accessibilityText')) await held;
     await route.fulfill({ response });
   });
@@ -278,6 +279,72 @@ test.describe('#791: the place on the page over Back and Forward', () => {
     await expect.poll(() => scrollY(page)).toBe(PLACE);
   });
 
+  // The same address a second time, and a way out by a link to a section, which says nothing of where it left from.
+  for (const [name, again] of [
+    ['typed again', (page: Page) => page.goto('/info')],
+    [
+      'come to again in the application',
+      async (page: Page) => {
+        await page.goBack();
+        await settle(page);
+        await follow(page, '/info');
+      },
+    ],
+  ] as const) {
+    test(`is the last one of a page ${name} and left by a link to a section`, { tag }, async ({ page }) => {
+      if (name === 'typed again') {
+        await page.goto('/info');
+        await settle(page);
+      } else {
+        await page.goto('/');
+        await settle(page);
+        await follow(page, '/info');
+      }
+      await scrollToPlace(page, 500);
+      if (name === 'typed again') await follow(page, '/');
+      await again(page);
+      await settle(page);
+      await scrollToPlace(page, 200);
+      await page
+        .locator('main a[href$="#cookies"]')
+        .first()
+        .evaluate((link: HTMLElement) => link.click());
+      await expect(page).toHaveURL('/info#cookies');
+      await expect(page.locator('#cookies')).toBeInViewport();
+      await step(page, 'back', '/info');
+      await painted(page);
+      await expect.poll(() => scrollY(page)).toBe(200);
+    });
+  }
+
+  // A scroll from within the callback of a size observer that changes the size is reported as an error.
+  test('is gone to outside the callback of the size observer', { tag }, async ({ page }) => {
+    await page.addInitScript(() => {
+      const errors: string[] = [];
+      Object.assign(window, { errors });
+      window.addEventListener('error', (event) => errors.push(event.message));
+      const scrollTo = window.scrollTo.bind(window);
+      let grown = 0;
+      // The page grows a little with a scroll to a place, as one that loads what comes into view.
+      window.scrollTo = ((options: ScrollToOptions) => {
+        scrollTo(options);
+        if (options.top && grown++ < 3) document.body.style.minHeight = `${document.body.offsetHeight + 1}px`;
+      }) as typeof window.scrollTo;
+    });
+    await page.goto('/info');
+    await settle(page);
+    await scrollToPlace(page);
+    await follow(page, '/');
+    await page.reload();
+    await settle(page);
+    await page.goBack();
+    await settle(page);
+    await expect.poll(() => scrollY(page)).toBe(PLACE);
+    await painted(page);
+    await painted(page);
+    expect(await page.evaluate(() => (window as unknown as { errors: string[] }).errors)).toEqual([]);
+  });
+
   test('is left to a reader who pressed a key before the page started', { tag }, async ({ page }) => {
     await page.goto('/');
     await settle(page);
@@ -319,6 +386,46 @@ test.describe('#772: the place in a long chapter after a reload', () => {
     } finally {
       await alice.dispose();
     }
+  });
+
+  test.describe('in a high window', () => {
+    test.use({ viewport: { width: 1440, height: 900 } });
+
+    // WebKit restores the list as far as its loading page goes, late and over the loading page: nobody has touched it.
+    test(
+      'is kept in a list by Back over a reload of the chapter opened from it',
+      { tag: ['@shell', '@stack', '@cross-browser'] },
+      async ({ page, context }) => {
+        await useSession(context, 'alice');
+        // A list longer than the window: the chapter in it over and over.
+        await page.route(/\/api\/chapters\?/, async (route) => {
+          const response = await route.fetch({ maxRetries: 3 });
+          const list = (await response.json()) as { elements: { id: string }[] };
+          const elements = Array.from({ length: 20 }, (_, i) => ({
+            ...list.elements[0]!,
+            id: i ? `copy${i}` : chapter.id,
+          }));
+          await route.fulfill({ response, json: { ...list, total: elements.length, elements } });
+        });
+        const link = page.locator(`main a[href="/chapters/${chapter.id}"]`).first();
+        await page.goto('/chapters');
+        await settle(page);
+        await expect(link).toBeVisible();
+        await scrollToPlace(page, 300);
+        await link.evaluate((element: HTMLElement) => element.click());
+        await expect(page).toHaveURL(`/chapters/${chapter.id}`);
+        await settle(page);
+        await page.reload();
+        await expect(page.locator('#chapter-text')).toBeVisible();
+        await settle(page);
+        await page.goBack();
+        await expect(page).toHaveURL('/chapters');
+        await settle(page);
+        await expect(link).toBeVisible();
+        await painted(page);
+        await expect.poll(() => scrollY(page)).toBe(300);
+      },
+    );
   });
 
   test('is kept', { tag: ['@shell', '@stack', '@cross-browser'] }, async ({ page, context }) => {

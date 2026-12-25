@@ -9,24 +9,18 @@ import { RENDERED_LOCATION_ATTRIBUTE } from './renderedLocation';
 const goTo = (top: number) => window.scrollTo({ top, behavior: 'instant' });
 /** Loading pages on screen (PageLoading.tsx). */
 let loading = 0;
-/** How often the application has scrolled to the top by itself. */
+/** How often a loading page has sent the page to the top. */
 let topped = 0;
-/**
- * A page that arrives starts at the top (a loading page, the focus of a navigation). Said here, so that a page being
- * followed to a place does not take it for the reader's scroll and goes on (#791).
- */
-export function toTop(): void {
-  window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
-  topped++;
-}
-
 /**
  * A loading page that comes after another page starts at the top, not at what is left of the old scroll: its message
  * and its reload are there (#762, #775). The first page of a document is left where the browser puts it. Returns what
  * the loading page calls when it goes: until then no place is returned to on it (#791).
  */
 export function startAtTop(): () => void {
-  if (document.documentElement.hasAttribute(RENDERED_LOCATION_ATTRIBUTE)) toTop();
+  if (document.documentElement.hasAttribute(RENDERED_LOCATION_ATTRIBUTE)) {
+    goTo(0);
+    topped++;
+  }
   loading++;
   return () => void loading--;
 }
@@ -39,15 +33,20 @@ const TAKEN_OVER = ['wheel', 'touchstart', 'pointerdown', 'keydown'] as const;
 const height = () => document.documentElement.scrollHeight;
 /** More than a sub-pixel difference of the scroll position. */
 const moved = (from: number) => Math.abs(window.scrollY - from) >= 2;
-/** The history entry on screen: its number (the router's) and its address. */
-const entry = () => `${(window.history.state as { idx?: number } | null)?.idx} ${window.location.href}`;
+const visit = () => (window.history.state as { visit?: string } | null)?.visit;
+/**
+ * The state of a history entry with its mark of this visit. The router's number and the address do not say which visit
+ * a noted place belongs to: they come again after Back and a new link, or with the address typed again (#791).
+ */
+const marked = (state: unknown, id = Math.random().toString(36).slice(2)) => ({ ...(state as object), visit: id });
+/** The history entry on screen: its visit and its address. */
+const entry = () => `${visit()} ${window.location.href}`;
 
 /**
- * Calls `align` a frame from now and after every change of the size of the page or of `watched`, until the person takes
- * over: by an input, or by any scroll that is not from `align` (a drag of the scrollbar says nothing else). A scroll
- * that comes with a new height of the page is the browser holding its place, not the person. It also ends on another
- * entry of the history (the application moved on) and after {@link FOLLOW_MS}; `ended` is called for each of these.
- * Returns what stops it.
+ * Calls `align` a frame from now and after every change of the size of the page or of `watched`, until the reader takes
+ * over by an input: a wheel, a touch, a key, a press (on the scrollbar too). A scroll alone says nothing: the browser
+ * scrolls by itself, when it restores a place (#791). It also ends on another entry of the history (the application
+ * moved on) and after {@link FOLLOW_MS}; `ended` is called for each of these. Returns what stops it.
  */
 export function followPlace(align: () => void, watched: readonly Element[] = [], ended?: () => void): () => void {
   let sizes: ResizeObserver | undefined;
@@ -64,24 +63,24 @@ export function followPlace(align: () => void, watched: readonly Element[] = [],
     ended?.();
   };
   const followed = entry();
-  // Where the last alignment left the page.
-  let left: { readonly top: number; readonly height: number; readonly topped: number } | undefined;
+  let seen = topped;
   const aligned = () => {
     if (entry() !== followed) return end();
+    seen = topped;
     align();
-    left = { top: window.scrollY, height: height(), topped };
   };
-  const scrolled = () => {
-    // The application's own, also from a loading page that is gone again by now.
-    if (left && left.topped !== topped) return aligned();
-    if (entry() !== followed || (left && height() === left.height && moved(left.top))) end();
-  };
+  // A loading page may come and go without a change of size: the page is at its top and nothing else says so.
+  const scrolled = () => seen !== topped && aligned();
   // A frame later: after the focus and the scroll of a navigation inside the application.
-  const frame = requestAnimationFrame(() => {
+  let frame = requestAnimationFrame(() => {
     aligned();
     if (listening.signal.aborted) return;
     if (typeof ResizeObserver !== 'undefined') {
-      sizes = new ResizeObserver(aligned);
+      // A frame later: a scroll from within the observer's callback raises "ResizeObserver loop …" in WebKit.
+      sizes = new ResizeObserver(() => {
+        cancelAnimationFrame(frame);
+        frame = requestAnimationFrame(aligned);
+      });
       for (const element of [document.body, ...watched]) sizes.observe(element);
     }
     timer = setTimeout(end, FOLLOW_MS);
@@ -145,6 +144,15 @@ function note(): boolean {
   }
 }
 
+/** A link to a fragment has left the entry: where from, it does not say (WebKit has scrolled by now). */
+function forget(): void {
+  try {
+    window.sessionStorage.setItem(KEY, JSON.stringify(placesLeft().filter(([at]) => at !== here)));
+  } catch (error) {
+    console.warn('the place on the page was not saved', error);
+  }
+}
+
 function placeNoted(): number | undefined {
   try {
     return placesLeft().find(([at]) => at === here)?.[1];
@@ -186,25 +194,34 @@ export function watchPlace(): () => void {
   const { history } = window;
   const listening = new AbortController();
   const { signal } = listening;
-  here = entry();
   const { pushState, replaceState } = history;
-  history.pushState = (...args) => {
+  history.pushState = (state, ...rest) => {
     note();
     // A new entry has no place to be returned to (a link followed before the application rendered).
     pending = undefined;
-    pushState.apply(history, args);
+    pushState.call(history, marked(state), ...rest);
     here = entry();
   };
-  history.replaceState = (...args) => {
-    replaceState.apply(history, args);
+  history.replaceState = (state, ...rest) => {
+    // An entry without a mark is one the browser made by itself (a link to a fragment, numbered by watchHistorySteps):
+    // the one before it is left now, and the browser is left to return to it.
+    if (!visit()) forget();
+    replaceState.call(history, marked(state, visit()), ...rest);
     here = entry();
   };
+  if (!visit()) replaceState.call(history, marked(history.state), '');
+  here = entry();
   window.addEventListener(
     'popstate',
     () => {
-      note();
+      // A fragment link nobody numbered is marked here.
+      if (visit()) note();
+      else history.replaceState(history.state, '');
       here = entry();
       pending = placeNoted();
+      // The application goes to a noted place itself. WebKit would do so too, later and again on a page still short,
+      // over the loading page and where the reader is taken for having scrolled.
+      restoreByBrowser(pending === undefined ? 'auto' : 'manual');
       returnToPending();
     },
     { signal },

@@ -12,6 +12,8 @@ const scrollTo = vi.fn(({ top }: ScrollToOptions) => vi.stubGlobal('scrollY', to
 const grow = (to: number) => {
   height = to;
   resized.forEach((run) => run());
+  // The page is followed a frame after its size has changed.
+  vi.advanceTimersByTime(16);
 };
 const scrolled = (to: number) => {
   vi.stubGlobal('scrollY', to);
@@ -26,7 +28,8 @@ function reopen(left: number, type = 'reload', url = '/info', at = 0) {
   window.dispatchEvent(new Event('pagehide'));
   leaving();
   vi.stubGlobal('scrollY', at);
-  window.history.replaceState({ idx: 3 }, '', url);
+  // A reload keeps the state of the entry.
+  window.history.replaceState(window.history.state, '', url);
   vi.spyOn(window.performance, 'getEntriesByType').mockReturnValue([{ type } as PerformanceNavigationTiming]);
   return watchPlace();
 }
@@ -101,14 +104,22 @@ describe('the place on the page over a reload', () => {
   });
 
   describe('#791: the place of every entry that is left', () => {
+    /** The states of the entries, which the browser keeps with them. */
+    const states = new Map<number, unknown>();
+    const keep = () => states.set((window.history.state as { idx: number }).idx, window.history.state);
+    afterEach(() => states.clear());
     /** The router's link to a new entry. */
-    const push = (idx: number, url: string) => window.history.pushState({ idx }, '', url);
+    const push = (idx: number, url: string) => {
+      keep();
+      window.history.pushState({ idx }, '', url);
+    };
     /** Back or Forward: the browser has changed the address and says so. */
     const step = (idx: number, url: string) => {
       // The page of the entry before is still on the screen when the application hears of the step.
       const said = rendered;
       rendered ??= window.location.pathname + window.location.search;
-      History.prototype.replaceState.call(window.history, { idx }, '', url);
+      keep();
+      History.prototype.replaceState.call(window.history, states.get(idx) ?? { idx, visit: `before-${idx}` }, '', url);
       window.dispatchEvent(new PopStateEvent('popstate'));
       rendered = said;
     };
@@ -252,7 +263,7 @@ describe('the place on the page over a reload', () => {
       height = 800;
       vi.stubGlobal('scrollY', 0);
       step(0, '/chapters');
-      expect(places()).toEqual([[`3 ${window.location.origin}/info`, 400]]);
+      expect(places()).toEqual([[expect.stringMatching(/\/info$/), 400]]);
     });
 
     it('forgets the place of an entry left at the top of a page long enough to show it', () => {
@@ -276,6 +287,59 @@ describe('the place on the page over a reload', () => {
       vi.stubGlobal('scrollY', 900);
       push(1, '/courses');
       expect(places()).toEqual([]);
+    });
+
+    /** A link to a fragment: an entry of the browser's own, without a state. */
+    const fragment = (url: string) => {
+      keep();
+      History.prototype.pushState.call(window.history, null, '', url);
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    };
+
+    // WebKit has scrolled to the fragment before it says so.
+    it('leaves to the browser an entry left by a link to a fragment, whatever was noted for it', () => {
+      window.history.replaceState({ idx: 0 }, '', '/info');
+      open();
+      vi.stubGlobal('scrollY', 500);
+      push(1, '/courses');
+      step(0, '/info');
+      vi.advanceTimersByTime(50);
+      vi.stubGlobal('scrollY', 1043);
+      fragment('/info#cookies');
+      expect(places().map(([at]) => at)).not.toContainEqual(expect.stringMatching(/\/info$/));
+      scrollTo.mockClear();
+      step(0, '/info');
+      vi.advanceTimersByTime(50);
+      expect(scrollTo).not.toHaveBeenCalled();
+      expect(window.history.scrollRestoration).toBe('auto');
+    });
+
+    // The router numbers it anew, and the address may be the same.
+    it('does not give a new entry the place of an earlier one of its number and address', () => {
+      window.history.replaceState({ idx: 0 }, '', '/chapters');
+      open();
+      push(1, '/info');
+      vi.stubGlobal('scrollY', 500);
+      step(0, '/chapters');
+      push(1, '/info');
+      // Left while the page before is still shown: it is opened at its top.
+      rendered = '/chapters';
+      step(0, '/chapters');
+      rendered = undefined;
+      scrollTo.mockClear();
+      step(1, '/info');
+      vi.advanceTimersByTime(50);
+      grow(3000);
+      expect(window.scrollY).toBe(0);
+    });
+
+    it('keeps the browser from restoring an entry it goes to itself', () => {
+      window.history.replaceState({ idx: 0 }, '', '/chapters');
+      open();
+      vi.stubGlobal('scrollY', 300);
+      push(1, '/courses');
+      step(0, '/chapters');
+      expect(window.history.scrollRestoration).toBe('manual');
     });
 
     it('leaves a new entry where it is', () => {
@@ -437,9 +501,28 @@ describe('the place on the page over a reload', () => {
   it('leaves a reader who drags the scrollbar after it', () => {
     start(1500);
     grow(3000);
+    window.dispatchEvent(new Event('pointerdown'));
     scrolled(900);
     grow(3200);
     expect(window.scrollY).toBe(900);
+  });
+
+  // WebKit restores a place late, on a page still short and without a word from the reader.
+  it('goes on after a scroll the reader did not make', () => {
+    start(1500);
+    scrolled(230);
+    grow(3000);
+    expect(window.scrollY).toBe(1500);
+  });
+
+  // A scroll from within the observer's callback raises "ResizeObserver loop …" in WebKit.
+  it('does not scroll from within the callback of the size observer', () => {
+    start(1500);
+    height = 3000;
+    resized.forEach((run) => run());
+    expect(scrollTo).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(16);
+    expect(window.scrollY).toBe(1500);
   });
 
   it('gives up after ten seconds', () => {
