@@ -6,10 +6,19 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { useRef, useState, type ReactNode } from 'react';
 import { MemoryRouter, useLocation } from 'react-router';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { followOperation } from '@mish/api-client';
 import type { Model } from '@mish/api-client/models';
 import { I18nextProvider, type I18n } from '@mish/i18n';
 import { showToast } from '@mish/ui/toast';
-import { buildTree, mainKeyFor, storedEntries, storedMode, type FileEntry } from '../../src/form/files';
+import {
+  buildTree,
+  mainKeyFor,
+  storedEntries,
+  storedMode,
+  toStoredTree,
+  type FileEntry,
+  type FormFinding,
+} from '../../src/form/files';
 import { useModelSave } from '../../src/form/useModelSave';
 import { useUploads } from '../../src/form/useUploads';
 import { fakeAuth, tokensFor } from '../auth';
@@ -18,6 +27,11 @@ import { events, loadI18n, shellQueryClient } from '../render';
 vi.mock('@mish/ui/toast', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@mish/ui/toast')>()),
   showToast: vi.fn(),
+}));
+
+vi.mock('@mish/api-client', async (original) => ({
+  ...(await original<typeof import('@mish/api-client')>()),
+  followOperation: vi.fn(),
 }));
 
 const stored = {
@@ -90,11 +104,21 @@ beforeEach(() => {
   server = stored;
   vi.mocked(showToast).mockClear();
 });
-afterEach(() => cleanup());
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  document.body.replaceChildren();
+});
 
 /** The hook as the form holds it: `opened` is the edited model, `added` the files chosen since. */
 function form(opened?: Model, added: FileEntry[] = []) {
   const onCreated = vi.fn();
+  const focusFile = vi.fn();
+  /** What the form's check says now; `recheck` renders with it. */
+  const checks = { errors: [] as FormFinding[], warnings: [] as FormFinding[], pending: 0 };
+  const bar = document.createElement('div');
+  bar.innerHTML = '<button data-save-button="draft"></button><button data-save-button="main"></button>';
+  document.body.append(bar);
   const client = shellQueryClient();
   const initial = [
     ...storedEntries(
@@ -113,7 +137,7 @@ function form(opened?: Model, added: FileEntry[] = []) {
         uploads.mode,
         mainKeyFor(uploads.entries, null, uploads.mode),
       );
-      const barRef = useRef<HTMLDivElement>(null);
+      const barRef = useRef(bar);
       const save = useModelSave({
         opened,
         reloaded: false,
@@ -125,9 +149,9 @@ function form(opened?: Model, added: FileEntry[] = []) {
         uploads,
         built: tree,
         unplaced,
-        checks: { errors: [], warnings: [], pending: 0 },
+        checks,
         barRef,
-        focusFile: () => {},
+        focusFile,
       });
       return { save, uploads, setName, where: useLocation().pathname };
     },
@@ -150,7 +174,14 @@ function form(opened?: Model, added: FileEntry[] = []) {
     return () => act(async () => void (await running));
   };
   const run = async (publish = false) => (await press(publish))();
-  return { view, now, rename, press, run, onCreated };
+  const recheck = (change: Partial<typeof checks>) => {
+    Object.assign(checks, change);
+    view.rerender();
+  };
+  const remove = (key: string) => act(async () => now().uploads.remove(key));
+  /** The pressed save button that has the focus. */
+  const focused = () => (document.activeElement as HTMLElement).dataset['saveButton'];
+  return { view, now, rename, press, run, onCreated, focusFile, recheck, remove, focused };
 }
 const toasts = () => vi.mocked(showToast).mock.calls.map(([toast]) => toast);
 
@@ -193,7 +224,8 @@ describe('useModelSave', () => {
     await f.run();
     expect(f.now().save.state).toMatchObject({ conflict: { saved: false }, error: null, saving: null });
     await act(async () => f.now().save.dismissConflict());
-    expect(f.now().save.state).toMatchObject({ conflict: null, returnTo: { button: 'draft' } });
+    expect(f.now().save.state.conflict).toBeNull();
+    expect(f.focused()).toBe('draft');
   });
 
   it.each([
@@ -293,5 +325,263 @@ describe('useModelSave', () => {
     write.release();
     await act(async () => void (await running));
     expect(toasts()).toEqual([{ tone: 'warning', title: t('form.left.notSaved'), description: 'Koule II' }]);
+  });
+});
+
+const impacts = () => requests.filter((r) => r.line === 'POST /api/models/m9/impact');
+const puts = () => requests.filter((r) => r.line === 'PUT /api/models/m9');
+const refusedUpload = () =>
+  json({ status: 422, code: 'VALIDATION_FAILED', errors: [{ pointer: '/files', code: 'UPLOAD_UNKNOWN' }] }, 422);
+const warning = { code: 'TEXTURE_LARGE', severity: 'warning', fileKey: 'barvy.png' } as unknown as FormFinding;
+
+/** A save with a new picture whose processing the form does not learn the end of. */
+async function unknownEnd(added = [uploaded('barvy.png', 'png')]) {
+  answers['PUT /api/models/m9'] = () => processed('running');
+  vi.mocked(followOperation).mockResolvedValue({
+    reason: 'unreachable',
+    operation: { id: 'p', kind: 'model-processing', state: 'running', created: 'x' },
+  } as never);
+  const f = form(stored, added);
+  await f.run();
+  expect(f.now().save.state.error).not.toBeNull();
+  delete answers['PUT /api/models/m9'];
+  // The server has processed the files meanwhile.
+  server = { ...stored, version: 2, model: toStoredTree(puts()[0]!.body['files'] as never) } as Model;
+  requests = [];
+  return f;
+}
+
+describe('useModelSave: a press after a processing whose end is not known', () => {
+  it('finds the files on the server, takes them over and saves without sending them again', async () => {
+    const f = await unknownEnd();
+    await f.run();
+    await waitFor(() => expect(puts()).toHaveLength(1));
+    expect(lines()).toEqual(['GET /api/models/m9', 'PUT /api/models/m9']);
+    expect(puts()[0]!.body).not.toHaveProperty('files');
+    expect(puts()[0]!.body['version']).toBe(2);
+  });
+
+  it('a file removed meanwhile is said, the old failure is not, and nothing is sent', async () => {
+    const f = await unknownEnd();
+    await f.remove('barvy.png');
+    await f.run();
+    expect(lines()).toEqual(['GET /api/models/m9']);
+    expect(toasts().at(-1)).toMatchObject({ title: t('form.removedSaved.title') });
+    expect(f.now().save.state.error).toBeNull();
+  });
+
+  it('takes no second press while the model is read', async () => {
+    const f = await unknownEnd();
+    const read = gated(() => json(server));
+    answers['GET /api/models/m9'] = read.answer;
+    const end = await f.press();
+    expect(f.now().save.blocked).toBe(true);
+    expect(f.now().save.sending).toBe(true);
+    read.release();
+    await end();
+  });
+
+  it('a form left during the read still sends the save and says what became of it', async () => {
+    const f = await unknownEnd();
+    const read = gated(() => json(server));
+    answers['GET /api/models/m9'] = read.answer;
+    answers['PUT /api/models/m9'] = problem(403, 'NOT_PERMITTED');
+    const end = await f.press();
+    f.view.unmount();
+    read.release();
+    await end();
+    expect(puts()).toHaveLength(1);
+    expect(toasts().at(-1)).toMatchObject({ title: t('form.left.notSaved') });
+  });
+
+  it.each([
+    ['still processing', () => json({ ...server, processingState: 'processing' })],
+    ['unreadable', lost],
+  ])('a model that is %s is not taken over: the files go again', async (_, read) => {
+    const f = await unknownEnd();
+    answers['GET /api/models/m9'] = read;
+    await f.run();
+    expect(puts()[0]!.body).toHaveProperty('files');
+  });
+
+  it('files refused as unknown while the earlier ones are processed: said as processing', async () => {
+    const f = await unknownEnd();
+    answers['GET /api/models/m9'] = () => json({ ...server, processingState: 'processing' });
+    answers['POST /api/models/m9/impact'] = refusedUpload;
+    await f.run();
+    expect(f.now().save.state.error).toEqual({ code: 'MODEL_PROCESSING' });
+    expect(puts()).toEqual([]);
+  });
+
+  it('the press waits for files still checked, then goes on', async () => {
+    const f = await unknownEnd();
+    f.recheck({ pending: 1 });
+    await f.run();
+    expect(lines()).toEqual(['GET /api/models/m9']);
+    await act(async () => f.recheck({ pending: 0 }));
+    await waitFor(() => expect(puts()).toHaveLength(1));
+  });
+
+  it('a waiting press that meets an error gives the file at fault the keyboard', async () => {
+    const f = await unknownEnd();
+    f.recheck({ pending: 1 });
+    await f.run();
+    await act(async () => f.recheck({ pending: 0, errors: [{ ...warning, severity: 'error' }] }));
+    expect(f.focusFile).toHaveBeenCalledWith('barvy.png');
+    expect(puts()).toEqual([]);
+  });
+});
+
+describe('useModelSave: the question about new files', () => {
+  const two = () => [uploaded('barvy.png', 'png'), uploaded('druha.png', 'png')];
+
+  it('a press that waits for files still checked outlives another press whose question got no answer', async () => {
+    const answer = () => json({ quizzes: [], chapters: [], relinked: [], removed: [], added: [] });
+    const first = gated(answer);
+    answers['POST /api/models/m9/impact'] = first.answer;
+    const f = form(stored, two());
+    const end = await f.press();
+    await f.remove('druha.png');
+    f.recheck({ pending: 1 });
+    first.release();
+    await end();
+    expect(puts()).toEqual([]);
+    const second = gated(lost);
+    answers['POST /api/models/m9/impact'] = second.answer;
+    const again = await f.press();
+    await act(async () => f.recheck({ pending: 0 }));
+    answers['POST /api/models/m9/impact'] = answer;
+    second.release();
+    await again();
+    await waitFor(() => expect(puts()).toHaveLength(1));
+    expect(impacts()).toHaveLength(3);
+    expect(JSON.stringify(puts()[0]!.body)).not.toContain('u-druha.png');
+  });
+
+  it('a publish that waited for the check asks about a warning that came meanwhile', async () => {
+    const question = gated(() => json({ quizzes: [], chapters: [], relinked: [], removed: [], added: [] }));
+    answers['POST /api/models/m9/impact'] = question.answer;
+    const f = form(stored, two());
+    const end = await f.press(true);
+    await f.remove('druha.png');
+    f.recheck({ pending: 1 });
+    question.release();
+    await end();
+    await act(async () => f.recheck({ pending: 0, warnings: [warning] }));
+    expect(f.now().save.state.askPublish).toBe(true);
+    expect(puts()).toEqual([]);
+  });
+
+  it.each([
+    ['a version conflict opens the dialog', problem(409, 'VERSION_CONFLICT'), stored, { saved: false }, null],
+    [
+      'a file gone under a newer version is a conflict',
+      refusedUpload,
+      { ...stored, version: 7 },
+      { saved: false },
+      null,
+    ],
+    ['a file gone under this version is named', refusedUpload, stored, null, { code: 'FILE_GONE' }],
+    ['a refusal is said', problem(403, 'NOT_PERMITTED'), stored, null, { code: 'NOT_PERMITTED' }],
+  ])('%s, and nothing is sent', async (_, answer, found, conflict, error) => {
+    answers['POST /api/models/m9/impact'] = answer;
+    server = found as Model;
+    const f = form(stored, two());
+    await f.run();
+    expect(f.now().save.state.conflict).toEqual(conflict);
+    if (error) expect(f.now().save.state.error).toMatchObject(error);
+    else expect(f.now().save.state.error).toBeNull();
+    expect(puts()).toEqual([]);
+  });
+
+  it.each([
+    ['refused', problem(409, 'VERSION_CONFLICT')],
+    ['answered with an impact', () => json({ quizzes: [], chapters: [], relinked: [], removed: [{}], added: [] })],
+  ])('left while it is out and then %s: nothing is sent, and it says so', async (_, answer) => {
+    const question = gated(answer);
+    answers['POST /api/models/m9/impact'] = question.answer;
+    const f = form(stored, two());
+    const end = await f.press();
+    f.view.unmount();
+    question.release();
+    await end();
+    expect(toasts()).toEqual([{ tone: 'warning', title: t('form.left.notSaved'), description: 'Koule' }]);
+    expect(puts()).toEqual([]);
+  });
+
+  it('unanswered after an unknown publish: it is still the publish that is not known', async () => {
+    answers['POST /api/models/m9/publish'] = lost;
+    answers['GET /api/models/m9'] = lost;
+    const f = form(stored, two());
+    await f.run(true);
+    expect(f.now().save.publishUnknown).toBe(true);
+    await f.remove('druha.png');
+    answers['POST /api/models/m9/impact'] = lost;
+    await f.run();
+    expect(f.now().save.state.publishError).toHaveProperty('error');
+    expect(f.now().save.state.error).toBeNull();
+  });
+});
+
+describe('useModelSave: beside the save', () => {
+  /** A refused publish of a saved edit, then the read of the model. */
+  async function refusedPublish(found: Partial<Model>) {
+    answers['POST /api/models/m9/publish'] = problem(422, 'VALIDATION_FAILED');
+    server = { ...stored, ...found } as Model;
+    const f = form(stored);
+    await f.rename('Koule II');
+    await f.run(true);
+    await waitFor(() => expect(lines()).toContain('GET /api/models/m9'));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+    return f;
+  }
+
+  it('a publish said to have failed but stored after all is taken, and no failure stays', async () => {
+    const f = await refusedPublish({ version: 3, state: 'published' });
+    expect(f.now().save.model).toMatchObject({ state: 'published', version: 3 });
+    expect(f.now().save.state.publishError).toBeNull();
+  });
+
+  it.each([
+    [2, 'server'],
+    [5, 'Koule II'],
+  ])('the read after a failed publish is taken only at this version (read %i)', async (version, name) => {
+    const f = await refusedPublish({ version, name: 'server' });
+    expect(f.now().save.model!.name).toBe(name);
+    expect(f.now().save.state.publishError).not.toBeNull();
+  });
+
+  it('the question about leaving gives way to the conflict the save meets', async () => {
+    const write = gated(problem(409, 'VERSION_CONFLICT'));
+    answers['PUT /api/models/m9'] = write.answer;
+    const f = form(stored);
+    await f.rename('Koule II');
+    const end = await f.press();
+    await act(async () => f.now().save.cancel());
+    expect(f.now().save.guard.pending).not.toBeNull();
+    write.release();
+    await end();
+    await waitFor(() => expect(f.now().save.guard.pending).toBeNull());
+  });
+
+  it('a save without an answer for long is said to take long, a processing that runs is not', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    const write = gated(() => processed('running'));
+    let finish!: () => void;
+    vi.mocked(followOperation).mockReturnValue(
+      new Promise((resolve) => (finish = () => resolve({ reason: 'unreachable', operation: undefined } as never))),
+    );
+    answers['PUT /api/models/m9'] = write.answer;
+    const f = form(stored);
+    await f.rename('Koule II');
+    const end = await f.press();
+    await act(async () => void vi.advanceTimersByTime(16_000));
+    expect(f.now().save.takesLong).toBe(true);
+    await act(async () => write.release());
+    await waitFor(() => expect(f.now().save.state.saving?.operation).toBeDefined());
+    await act(async () => void vi.advanceTimersByTime(16_000));
+    expect(f.now().save.takesLong).toBe(false);
+    await act(async () => finish());
+    await end();
   });
 });
