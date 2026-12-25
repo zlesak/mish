@@ -287,6 +287,12 @@ export function useUploads(
           if (texture) candidate = { ...candidate, csvOf: texture };
         }
         drop(existing.key);
+        // `drop` asks a new model file afresh; one with a texture of its own keeps the answer given before (#805).
+        const answered = candidate.replacedMode;
+        if (answered && candidate.check.type === 'glb' && (candidate.check.embeddedTextures ?? 0) > 0) {
+          modeRef.current = answered;
+          setMode(answered);
+        }
       }
     }
     // At once too: the next file is judged against it, maybe before React has run the update.

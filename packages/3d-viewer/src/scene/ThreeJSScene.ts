@@ -405,10 +405,31 @@ export class ThreeJSScene {
     await this.runWithAction('add-other-texture', async () => {
       const model = this.modelManager.findModel(modelId);
       if (model) {
+        const replacing = model.hasOtherTexture(textureId);
         const auth = await this.getAuthHeaders();
-        await this.withSignal(signal, (linked) =>
-          this.textureManager.addOtherTexture(textureUrl, textureId, model, auth, this.textureProgress, linked),
-        );
+        try {
+          await this.withSignal(signal, (linked) =>
+            this.textureManager.addOtherTexture(
+              textureUrl,
+              textureId,
+              model,
+              auth,
+              this.textureProgress,
+              linked,
+              (next) => this.partsBlend?.prepare(next, textureId),
+              (map) => this.partsBlend?.sourceOf(map),
+            ),
+          );
+          // The blend takes the new file's coverage, and the frame shows it (#805).
+          if (replacing) {
+            this.partsBlend?.sync();
+            this.render();
+          }
+        } catch (error) {
+          // Nothing comes in its place: the old file is the model's no more (#805).
+          if (!signal?.aborted && model.hasOtherTexture(textureId)) await this.removeOtherTexture(modelId, textureId);
+          throw error;
+        }
       }
       this.doneUnlessBusy();
     });

@@ -541,6 +541,9 @@ describe('ThreeJSScene', () => {
       { Authorization: 'Bearer token-1' },
       expect.any(Function),
       expect.any(AbortSignal),
+      // What a replacement of a shown texture needs (#805).
+      expect.any(Function),
+      expect.any(Function),
     );
     expect(textureManager.switchOtherTexture).toHaveBeenCalled();
     expect(textureManager.switchToMainTexture).toHaveBeenCalled();

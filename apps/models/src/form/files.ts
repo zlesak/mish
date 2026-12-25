@@ -355,13 +355,19 @@ export function previewOf(
   mode: GlbTextureMode,
 ): { entries: FileEntry[]; mode: GlbTextureMode; mainKey: string | null } {
   const files = previewFiles(entries, before);
-  const held = entries.find((e) => e.replacedMode && onItsWay(e))?.replacedMode ?? mode;
+  // The mode may be a new GLB's already (#805): an OBJ still shown has no texture of its own to keep.
+  const held =
+    modelEntry(files)?.check.type === 'obj'
+      ? 'undecided'
+      : (entries.find((e) => e.replacedMode && onItsWay(e))?.replacedMode ?? mode);
   return { entries: files, mode: held, mainKey: mainKeyFor(files, mainChoice, held) };
 }
 
-/** The id a texture keeps through replacements of its file, so that the viewer's choice of it holds. */
-export const firstUploadId = (entries: readonly FileEntry[], uploadId: string): string =>
-  entries.find((e) => e.uploadId === uploadId)?.standsFor?.at(-1) ?? uploadId;
+/** The viewer's id of a texture: it holds through a replacement, a save (#805) and another upload of the file. */
+export function textureViewId(entries: readonly FileEntry[], uploadId: string): string {
+  const entry = entries.find((e) => e.uploadId === uploadId);
+  return entry?.tookPlaceOf?.at(-1) ?? entry?.key ?? uploadId;
+}
 
 /**
  * The tree for createModel / updateModel from the clean files, in the order they were added (the first image is the

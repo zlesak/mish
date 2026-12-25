@@ -180,6 +180,8 @@ interface Keying {
   cover: THREE.DataTexture | null;
   /** The area colours it was keyed with (another CSV, as in a form's preview, keys it again). */
   palette: string;
+  /** Settles once the worker has answered. */
+  done?: Promise<void>;
 }
 
 /**
@@ -201,6 +203,8 @@ export function createPartsBlend(options: PartsBlendOptions) {
   /** The keying per areas texture; the areas texture of each coverage (also of a dropped one still on a material). */
   const keyings = new Map<THREE.Texture, Keying>();
   const sources = new WeakMap<THREE.Texture, THREE.Texture>();
+  /** The areas texture about to take the shown one's place: its coverage is kept before it is in the model. */
+  let incoming: THREE.Texture | null = null;
   let broken = false;
   let disposed = false;
   /** The renderer whose shader errors the blend watches, and the handler it had before. */
@@ -249,7 +253,7 @@ export function createPartsBlend(options: PartsBlendOptions) {
     if (!image?.width) return null;
     const current = () => !disposed && keyings.get(parts) === keying;
     const modelId = options.state().model?.id;
-    coverBytes(options.startWorker, image, palette).then(
+    keying.done = coverBytes(options.startWorker, image, palette).then(
       (bytes) => {
         if (!current()) return;
         const cover = new THREE.DataTexture(bytes, image.width, image.height, THREE.RGBAFormat);
@@ -333,14 +337,30 @@ export function createPartsBlend(options: PartsBlendOptions) {
     const chosen = partsId ? model?.getOtherTexture(partsId)?.texture : undefined;
     for (const texture of [...keyings.keys()]) {
       const ofModel = !!model?.otherTextures.some((other) => other.texture === texture);
+      if (texture === incoming && wanted && !release) continue;
       if (release || !wanted || !ofModel || (chosen ? texture !== chosen : !!partsId)) drop(texture);
     }
     if (release && root && main && !materials(root).some((m) => (m as THREE.MeshStandardMaterial).map === main))
       main.dispose();
   }
 
+  /**
+   * Keys `next`, a new file of the areas texture `partsId`, when that one is drawn over the main texture, so that the
+   * two can change places with no frame between (#805).
+   */
+  async function prepare(next: THREE.Texture, partsId: string): Promise<void> {
+    const { over, partsId: chosen } = options.state();
+    if (!over || broken || partsId !== chosen) return;
+    incoming = next;
+    coverOf(next, partsId);
+    await keyings.get(next)?.done;
+  }
+
   return {
     sync,
+    prepare,
+    /** The areas texture a coverage was made of. */
+    sourceOf: (map: THREE.Texture) => sources.get(map),
     dispose(): void {
       disposed = true;
       for (const texture of [...keyings.keys()]) drop(texture);

@@ -124,6 +124,8 @@ export class ViewerController {
   private textureLoads = new Map<string, Map<string, { url: string; signal?: AbortSignal; wanted: object }>>();
   /** The main texture asked for last, per model. */
   private mainLoads = new Map<string, { url: string; done: Promise<void> }>();
+  /** The load asked for last, per texture: a new file ends the one of the old. */
+  private readonly fileLoads = new Map<string, { url: string; ended: AbortController }>();
   /** The loads queued last, of one model: they run side by side, and what comes after waits for all of them. */
   private together: { modelId: string; after: Promise<unknown>; end: Promise<unknown> } | null = null;
   /** The number of the latest request to show each model. */
@@ -202,13 +204,13 @@ export class ViewerController {
     this.modelAborts.delete(id);
   }
 
-  private loadSignal(modelId: string) {
+  private loadSignal(modelId: string, ended?: AbortSignal) {
     let controller = this.modelAborts.get(modelId);
     if (!controller) {
       controller = new AbortController();
       this.modelAborts.set(modelId, controller);
     }
-    return linkSignals(controller.signal, this.generation.signal);
+    return linkSignals(controller.signal, this.generation.signal, ended);
   }
 
   /** A loading operation of `modelId`: skipped when cancelled before it starts, aborted when cancelled while running. */
@@ -218,7 +220,18 @@ export class ViewerController {
     texture?: { id: string; url: string },
     superseded?: () => boolean,
   ) {
-    const { signal, release } = this.loadSignal(modelId);
+    // Loads run side by side: the download of an earlier file of this texture must not land after this one (#805).
+    let ended: AbortSignal | undefined;
+    if (texture) {
+      const key = `${modelId}\n${texture.id}`;
+      let last = this.fileLoads.get(key);
+      if (last?.url !== texture.url) {
+        last?.ended.abort();
+        this.fileLoads.set(key, (last = { url: texture.url, ended: new AbortController() }));
+      }
+      ended = last.ended.signal;
+    }
+    const { signal, release } = this.loadSignal(modelId, ended);
     const textureUrl = texture?.url;
     const loads = texture && this.loadsOf(modelId);
     const known = texture && loads?.get(texture.id);
@@ -576,7 +589,7 @@ export class ViewerController {
         // A model added back under the id on screen (removed in this or an earlier update) must be shown again.
         if (this.shown.activeModelId === model.id) activeChanged = true;
       } else {
-        this.syncTextures(previous, model, model.id === selection.activeModelId, replaced);
+        this.syncTextures(previous, model, model.id === selection.activeModelId, switched, replaced);
         if (switched && model.id === selection.activeModelId) this.loadMissingTextures(model.id);
       }
       this.known.set(model.id, model);
@@ -594,15 +607,25 @@ export class ViewerController {
     this.syncSelection(activeModelId, selection, replaced);
   }
 
-  private syncTextures(previous: ViewerModel, model: ViewerModel, active: boolean, replaced: Set<string>): void {
+  private syncTextures(
+    previous: ViewerModel,
+    model: ViewerModel,
+    active: boolean,
+    switched: boolean,
+    replaced: Set<string>,
+  ): void {
     if ((previous.mainTextureUrl ?? null) !== (model.mainTextureUrl ?? null)) {
       // A new one takes the old one's place when it arrives, so the model keeps its picture until then.
       if (model.mainTextureUrl) this.wantTexture(model.id, '', model.mainTextureUrl, active);
       else void this.removeMainTexture(model.id);
       if (this.shown.activeModelId === model.id) {
-        void this.switchToMainTexture(model.id);
-        // The selection is asked for again once the new one is there; a highlight is drawn over it (#787).
-        this.shown = { ...this.shown, textureId: null };
+        // A highlight stays on screen until it is drawn over the new one (#805).
+        if (!model.mainTextureUrl || !(this.shown.highlight || this.shown.correctArea)) {
+          void this.switchToMainTexture(model.id);
+          // The selection is asked for again once the new one is there.
+          this.shown = { ...this.shown, textureId: null };
+        }
+        // A highlight is drawn over it (#787).
         replaced.add('');
       }
     }
@@ -610,12 +633,11 @@ export class ViewerController {
     const nextIds = new Map((model.textures ?? []).map((t) => [t.id, t]));
     for (const t of previous.textures ?? []) {
       if (nextIds.get(t.id)?.url === t.url) continue;
-      void this.removeOtherTexture(model.id, t.id);
-      // Gone from the screen with it: a new file under the same id is shown, or highlighted, again (#787).
-      if (nextIds.has(t.id) && this.shown.activeModelId === model.id) {
-        replaced.add(t.id);
-        if (this.shown.textureId === t.id) this.shown = { ...this.shown, textureId: null };
-      }
+      // On screen, the new file takes the old one's place when it arrives, so the old one stays until then (#805).
+      const stays = active && !switched && nextIds.has(t.id);
+      if (!stays) void this.removeOtherTexture(model.id, t.id);
+      // A new file under the same id is highlighted again (#787).
+      if (nextIds.has(t.id) && this.shown.activeModelId === model.id) replaced.add(t.id);
     }
     const prevIds = new Map((previous.textures ?? []).map((t) => [t.id, t]));
     for (const t of model.textures ?? []) {

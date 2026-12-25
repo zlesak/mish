@@ -79,6 +79,30 @@ export class Model {
     removed?.texture.dispose();
   }
 
+  /**
+   * A new file's texture in the place of the one under `textureId` (#805), drawn at once where the old one is (itself,
+   * or what `sourceOf` says was made of it); the old one is freed. No frame in between.
+   */
+  replaceOtherTexture(
+    textureId: string,
+    texture: THREE.Texture,
+    sourceOf: (map: THREE.Texture) => THREE.Texture | undefined = () => undefined,
+  ): void {
+    const entry = this.getOtherTexture(textureId)!;
+    const old = entry.texture;
+    let drawn = false;
+    this.modelLoader?.traverse((child) => {
+      if (!isMesh(child)) return;
+      for (const material of Array.isArray(child.material) ? child.material : [child.material]) {
+        const map = (material as MappedMaterial).map;
+        if (map && (map === old || sourceOf(map) === old)) drawn = true;
+      }
+    });
+    entry.texture = texture;
+    if (drawn) this.applyTexture(texture);
+    old.dispose();
+  }
+
   getOtherTexture(textureId: string): TextureEntry | undefined {
     return this.otherTextures.find((t) => t.textureId === textureId);
   }
@@ -164,7 +188,7 @@ export class Model {
   }
 
   /** A texture loaded from a file must sample the mesh like the file's own map did (flipY, wrapping, transform). */
-  private alignTextureToModelMaterial(texture: THREE.Texture): void {
+  alignTextureToModelMaterial(texture: THREE.Texture): void {
     texture.colorSpace = THREE.SRGBColorSpace;
     const reference = this.referenceMap();
     if (reference) {

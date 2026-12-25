@@ -963,7 +963,8 @@ it('#787 a new file of a texture not shown, or of another model, switches no tex
   controller.sync(models('/t2b', '/s1b'), selection);
   await controller.idle();
 
-  expect(scene.removeOtherTexture).toHaveBeenCalledTimes(2);
+  // The one on screen stays until its new file is there (#805); the other model's goes at once.
+  expect(scene.removeOtherTexture.mock.calls).toEqual([['m2', 't1']]);
   expect(scene.switchOtherTexture).not.toHaveBeenCalled();
 });
 

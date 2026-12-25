@@ -36,16 +36,15 @@ describe('TextureManager', () => {
   it('does not load duplicate secondary textures and clears all secondary textures', async () => {
     const manager = new TextureManager();
     const model = new Model('model-1', '/model.glb');
-    model.addOtherTexture('existing', new THREE.Texture());
+    const existing = new THREE.Texture();
+    existing.userData['url'] = '/textures/existing.png';
+    model.addOtherTexture('existing', existing);
     model.addOtherTexture('second', new THREE.Texture());
 
     const loadTexture = vi.spyOn(manager, 'loadTextureWithAuth');
-    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-
     await manager.addOtherTexture('/textures/existing.png', 'existing', model, {});
 
     expect(loadTexture).not.toHaveBeenCalled();
-    expect(error).toHaveBeenCalledWith('addOtherTexture: textureId already present', 'existing');
   });
 
   it('switches to main texture when missing secondary texture and applies available textures', async () => {
@@ -1077,4 +1076,32 @@ describe('#286 area anchors through the worker', () => {
     await expect(highlight()).rejects.toMatchObject({ name: 'AbortError' });
     expect(start).toHaveBeenCalledTimes(2);
   });
+});
+
+it.each([
+  [
+    'main',
+    (m: TextureManager, model: Model, signal: AbortSignal) => m.addMainTexture('/t.png', model, {}, undefined, signal),
+  ],
+  [
+    'other',
+    (m: TextureManager, model: Model, signal: AbortSignal) =>
+      m.addOtherTexture('/t.png', 'a', model, {}, undefined, signal),
+  ],
+])('#805 a %s texture decoded after its load was given up is freed, not kept', async (_name, add) => {
+  const manager = new TextureManager();
+  const model = new Model('model-1', '/model.glb');
+  const given = new AbortController();
+  const texture = new THREE.Texture();
+  const freed = vi.spyOn(texture, 'dispose');
+  vi.spyOn(manager, 'loadTextureWithAuth').mockImplementation(async () => {
+    given.abort();
+    return texture;
+  });
+
+  await add(manager, model, given.signal);
+
+  expect(freed).toHaveBeenCalled();
+  expect(model.loadedMainTexture).toBeNull();
+  expect(model.otherTextures).toEqual([]);
 });

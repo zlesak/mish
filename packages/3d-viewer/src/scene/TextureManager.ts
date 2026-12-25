@@ -118,6 +118,8 @@ export class TextureManager {
     signal?: AbortSignal,
   ): Promise<void> {
     const texture = await this.loadTextureWithAuth(textureUrl, auth, onProgress, signal);
+    // Decoded after it was given up: a newer file may be there already (#805).
+    if (signal?.aborted) return texture.dispose();
     model.setMainTexture(textureUrl, texture);
   }
 
@@ -135,18 +137,25 @@ export class TextureManager {
     auth: AuthHeaders,
     onProgress?: ProgressCallback,
     signal?: AbortSignal,
+    /** Readies what a new file in the place of the shown one needs (#805); the old one is shown meanwhile. */
+    ready?: (texture: THREE.Texture) => Promise<void> | undefined,
+    sourceOf?: (map: THREE.Texture) => THREE.Texture | undefined,
   ): Promise<void> {
-    if (model.hasOtherTexture(textureId)) {
-      console.error('addOtherTexture: textureId already present', textureId);
-      return;
-    }
+    const held = model.getOtherTexture(textureId);
+    // This file is here: asked again when a newer one was given up before it arrived.
+    if (held && held.texture.userData['url'] === textureUrl) return;
     try {
       // A clone shares the picture and is disposed by itself.
       const main = model.mainTexture === textureUrl ? model.loadedMainTexture : null;
-      model.addOtherTexture(
-        textureId,
-        main ? main.clone() : await this.loadTextureWithAuth(textureUrl, auth, onProgress, signal),
-      );
+      const texture = main ? main.clone() : await this.loadTextureWithAuth(textureUrl, auth, onProgress, signal);
+      // Decoded after it was given up: a newer file may be there already.
+      if (signal?.aborted) return texture.dispose();
+      texture.userData['url'] = textureUrl;
+      if (!model.hasOtherTexture(textureId)) return model.addOtherTexture(textureId, texture);
+      model.alignTextureToModelMaterial(texture);
+      await ready?.(texture);
+      if (signal?.aborted) return texture.dispose();
+      model.replaceOtherTexture(textureId, texture, sourceOf);
     } catch (error) {
       if (!signal?.aborted) model.failedTextures.add(textureId);
       throw error;
