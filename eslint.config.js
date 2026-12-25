@@ -110,7 +110,49 @@ const queryRetry = [
   },
 ];
 
+// #841: where the browser forbids site data, reading a store throws (the getter on `window` itself) and an application
+// that does it at start-up stays empty. Read it inside a `try` of the same function, or through `browserStorage` of
+// @mish/auth.
+const STORES = ['localStorage', 'sessionStorage', 'indexedDB'];
+const guardedStorage = {
+  meta: {
+    messages: {
+      unguarded: '#841: reading {{name}} throws where site data is forbidden; use browserStorage() or try/catch.',
+    },
+  },
+  create(context) {
+    const inTry = (node) => {
+      for (let n = node; n.parent; n = n.parent) {
+        if (/Function/.test(n.type)) return false;
+        if (n.parent.type === 'TryStatement' && n.parent.block === n && n.parent.handler) return true;
+      }
+      return false;
+    };
+    const check = (node) => {
+      if (!inTry(node)) context.report({ node, messageId: 'unguarded', data: { name: node.name } });
+    };
+    return {
+      'MemberExpression[object.name=/^(window|globalThis|self)$/] > Identifier.property'(node) {
+        if (STORES.includes(node.name) && !node.parent.computed) check(node);
+      },
+      'Program:exit'(program) {
+        const scope = context.sourceCode.getScope(program);
+        const references = [...scope.through, ...STORES.flatMap((name) => scope.set.get(name)?.references ?? [])];
+        for (const { identifier } of new Set(references)) {
+          if (STORES.includes(identifier.name) && !identifier.parent.type.startsWith('TS')) check(identifier);
+        }
+      },
+    };
+  },
+};
+
 export default tseslint.config(
+  {
+    files: ['{apps,packages}/*/src/**/*.{ts,tsx}'],
+    ignores: ['**/*.stories.tsx', 'apps/api/**', 'packages/service-kit/**'],
+    plugins: { mish: { rules: { 'guarded-storage': guardedStorage } } },
+    rules: { 'mish/guarded-storage': 'error' },
+  },
   {
     ignores: [
       '**/dist/**',

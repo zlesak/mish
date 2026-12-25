@@ -1,6 +1,7 @@
 // A page holds its user's work in more places than can be cleared one by one (queries, forms, messages, module state,
 // running transfers), so when the person changes or signs out in another tab, the page is left for a new one.
 import type { TabListener } from './session';
+import { browserStorage } from './storage';
 
 /**
  * An editor or a queue would create a deleted database again, on a timer or on the real `pagehide`: from here on none
@@ -60,7 +61,7 @@ export function pageEnd(
     if (replacing) event.stopImmediatePropagation();
   });
   return (otherUser: boolean, forget?: () => Promise<void>, signOutUrl?: string): void => {
-    sessionStorage.clear();
+    browserStorage('sessionStorage')?.clear();
     window.addEventListener('pageshow', (event) => {
       if (event.persisted) window.location.reload();
     });

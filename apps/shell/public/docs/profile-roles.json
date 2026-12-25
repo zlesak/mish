@@ -21,7 +21,7 @@
         },
         "items": [
           {
-            "content": "Vpravo nahoře zvolte <b>Přihlásit se</b> a přihlaste se univerzitním účtem. Po přihlášení se vrátíte na stránku, ze které jste přišli.",
+            "content": "Vpravo nahoře zvolte <b>Přihlásit se</b> a přihlaste se univerzitním účtem. Po přihlášení se vrátíte na stránku, ze které jste přišli. Pokud máte v prohlížeči pro tento web zakázané soubory cookie a data webu, přihlásit se nedá: stránka to řekne. Povolte je a zkuste to znovu.",
             "meta": {},
             "items": []
           },

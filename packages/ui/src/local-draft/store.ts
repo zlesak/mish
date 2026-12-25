@@ -78,7 +78,7 @@ function request<T>(req: IDBRequest<T>): Promise<T> {
   });
 }
 
-export function createIndexedDbStore(factory: IDBFactory = indexedDB): DraftStore {
+export function createIndexedDbStore(factory: IDBFactory): DraftStore {
   let opened: Promise<IDBDatabase> | undefined;
   const open = () =>
     (opened ??= new Promise<IDBDatabase>((resolve, reject) => {
@@ -153,7 +153,7 @@ export function createIndexedDbStore(factory: IDBFactory = indexedDB): DraftStor
 /** The browser's store, or undefined where IndexedDB does not exist (the editor then simply has no local draft). */
 export function browserStore(): DraftStore | undefined {
   try {
-    return typeof indexedDB === 'undefined' ? undefined : createIndexedDbStore();
+    return typeof indexedDB === 'undefined' ? undefined : createIndexedDbStore(indexedDB);
   } catch {
     return undefined;
   }

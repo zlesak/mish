@@ -54,6 +54,8 @@
   },
   "signIn": {
     "redirecting": "Redirecting to sign-in…",
+    "blockedText": "Your browser does not let this site store data, and you cannot sign in without it.",
+    "blockedHint": "In the browser settings, allow cookies and site data for this site, then try again.",
     "unavailableHint": "General information about the application works without signing in.",
     "unavailableNote": "Signing in doesn't work right now.",
     "retry": "Try again",

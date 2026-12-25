@@ -1,3 +1,4 @@
+import { browserStorage } from '@mish/auth';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { keepPreviousData } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router';
@@ -49,7 +50,7 @@ import styles from './QuizList.module.css';
 // listing budget (nfr.md, M2-3) holds only without them.
 const FilterFields = lazyRetry(() => import('./FilterFields'));
 
-const storage = () => (typeof window === 'undefined' ? undefined : window.localStorage);
+const storage = () => browserStorage('localStorage');
 
 /** `/quizzes`: the listing of quizzes (#26, #91, board KvizyVypis). */
 export function QuizList(props: PageProps) {

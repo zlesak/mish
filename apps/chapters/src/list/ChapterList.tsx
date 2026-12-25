@@ -1,3 +1,4 @@
+import { browserStorage } from '@mish/auth';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { keepPreviousData } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router';
@@ -54,7 +55,7 @@ import styles from './ChapterList.module.css';
 // listing budget (nfr.md, M2-3) holds only without them.
 const FilterFields = lazyRetry(() => import('./FilterFields'));
 
-const storage = () => (typeof window === 'undefined' ? undefined : window.localStorage);
+const storage = () => browserStorage('localStorage');
 
 /** `/chapters`: the listing of chapters, the target of the logo (#25, #91, #116, board KVypis). */
 export function ChapterList(props: RemoteAppProps) {

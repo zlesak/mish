@@ -2,6 +2,7 @@
 export { roles, type AuthUser, type Role } from './token';
 export { SessionUserChangedError, SignInServiceError, type AuthState, type OidcPort, type TokenSet } from './session';
 export { focusSignin } from './browser';
+export { browserStorage } from './storage';
 export { safeReturnTo } from './return-to';
 export { describeError } from './log';
 export {

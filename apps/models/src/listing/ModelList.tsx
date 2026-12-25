@@ -1,3 +1,4 @@
+import { browserStorage } from '@mish/auth';
 import { useEffect, useRef, useState } from 'react';
 import { keepPreviousData } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router';
@@ -44,7 +45,7 @@ import styles from './ModelList.module.css';
 // budget (nfr.md, M2-3) holds only without them.
 const FilterFields = lazyRetry(() => import('./FilterFields'));
 
-const storage = () => (typeof window === 'undefined' ? undefined : window.localStorage);
+const storage = () => browserStorage('localStorage');
 
 /** `/models`: the listing of models (#23, #91, board MVypis). */
 export function ModelList(props: RemoteAppProps) {
