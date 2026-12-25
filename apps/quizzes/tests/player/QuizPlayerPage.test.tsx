@@ -1822,7 +1822,7 @@ describe('answering and saving (R48)', () => {
       }),
     );
     expect(within(q6).getByText(t('player.texture.selected', { letter: 'B' }))).toBeTruthy();
-    expect((await within(q6).findByTestId('viewer')).dataset['highlighted']).toBe('B');
+    expect((await screen.findByTestId('viewer')).dataset['highlighted']).toBe('B');
     // Letters only, and no list in the viewer: the radios are the one control (M3-9 follow-up).
     expect(viewerProps.last?.['mode']).toBe('quiz');
     expect(viewerProps.last).not.toHaveProperty('correctArea'); // nothing of a key during the attempt
@@ -1838,7 +1838,7 @@ describe('answering and saving (R48)', () => {
     await question('Která kost je nejdelší?');
     await user.click(screen.getByRole('button', { name: t('player.nav.questionUnanswered', { n: 6 }) }));
     const q6 = await question('Označte oblast.');
-    await user.click(await within(q6).findByRole('button', { name: 'model-C' }));
+    await user.click(await screen.findByRole('button', { name: 'model-C' }));
     expect(
       (within(q6).getByRole('radio', { name: t('player.texture.letter', { letter: 'C' }) }) as HTMLInputElement)
         .checked,
@@ -1855,7 +1855,7 @@ describe('answering and saving (R48)', () => {
     await question('Která kost je nejdelší?');
     await user.click(screen.getByRole('button', { name: t('player.nav.questionUnanswered', { n: 6 }) }));
     const q6 = await question('Označte oblast.');
-    await user.click(await within(q6).findByRole('button', { name: 'model-C' }));
+    await user.click(await screen.findByRole('button', { name: 'model-C' }));
     await user.click(within(q6).getByRole('radio', { name: t('player.texture.letter', { letter: 'A' }) }));
     expect(learning.pushed).toEqual([
       {

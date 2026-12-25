@@ -2,6 +2,7 @@ import { lazy, Suspense, type ReactNode } from 'react';
 import { Route, Routes, useParams } from 'react-router';
 import { useTranslation } from '@mish/i18n';
 import type { RemoteAppProps } from '@mish/mf-config/contract';
+import { SceneWaitContext } from './player/sceneStage';
 import { Skeleton } from '@mish/ui/skeleton';
 import { routes } from './routes';
 import { SignedIn } from './common/SignedIn';
@@ -124,7 +125,9 @@ export default function QuizzesApp(props: RemoteAppProps) {
           path={routes.attempt.path}
           element={listedPage(
             <RequireRole>
-              <QuizPlayerPage Page={Page} />
+              <SceneWaitContext value={props.Waiting}>
+                <QuizPlayerPage Page={Page} />
+              </SceneWaitContext>
             </RequireRole>,
             'attempt',
           )}

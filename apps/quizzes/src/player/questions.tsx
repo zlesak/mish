@@ -3,7 +3,8 @@
 // the keyboard alone (#39). Texts of the quiz are plain text and rendered as text, never as HTML (R42, S12). An answer is
 // reported on every change (`onChange`, saved at once) or, for the open answer while typing, as a draft that is saved
 // after a pause and when the field is left (ASM-014).
-import { useEffect, useId, useRef, useState } from 'react';
+import { createElement, use, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useParams } from 'react-router';
 import { useTranslation } from '@mish/i18n';
 import type {
@@ -17,6 +18,8 @@ import type {
   TextureClickAttemptQuestion,
 } from '@mish/api-client/assessment';
 import { LazySection, lazyRetry, Notification } from '@mish/ui/notification';
+import { SceneStageContext, SceneWaitContext } from './sceneStage';
+import { useViewerFailed } from './viewerFailed';
 import { GoneAnnouncement, GoneMessage, useModelGone } from './modelGone';
 import styles from './Player.module.css';
 import { canDrawModels } from './webgl';
@@ -259,7 +262,30 @@ export function TextureInput({ question, answer, onChange }: QuestionInputProps<
   // #777: the same when the model is gone (unpublished or deleted).
   const sceneRef = useRef<HTMLElement>(null);
   const lettersRef = useRef<HTMLFieldSetElement>(null);
-  const { gone, takesFocus, lost } = useModelGone(question.model.fileId, sceneRef, lettersRef);
+  const { gone, takesFocus, lost } = useModelGone(question.questionId, sceneRef, lettersRef);
+  // Its box is moved, never made again, so the scene stays when the layout changes: beside the question, or in it.
+  const layout = use(SceneStageContext);
+  const Waiting = use(SceneWaitContext);
+  const [box] = useState(() => {
+    const element = document.createElement('div');
+    element.className = styles.sceneBox!;
+    return element;
+  });
+  const slotRef = useRef<HTMLDivElement>(null);
+  const stage = layout?.wide ? layout.stage : null;
+  const inQuestion = layout !== undefined && !layout.wide;
+  useLayoutEffect(() => {
+    const parent = inQuestion ? slotRef.current : stage;
+    if (parent && box.parentElement !== parent) parent.append(box);
+  });
+  useLayoutEffect(() => () => box.remove(), [box]);
+  // The model may stay from one question to the next: a press on it belongs to the question it began on, so that a
+  // click that ends late never answers the next one.
+  const pressedRef = useRef<string>(undefined);
+  // A model that failed to load keeps its place with its own retry; nothing that points to it stays.
+  const [failed, watch] = useViewerFailed(() => {
+    if (lettersRef.current?.contains(document.activeElement)) document.getElementById('quiz-step')?.focus();
+  });
   const announcement = (
     <GoneAnnouncement
       text={gone && !takesFocus ? `${t('player.texture.modelGoneTitle')}. ${t('player.texture.modelGoneBody')}` : ''}
@@ -285,45 +311,89 @@ export function TextureInput({ question, answer, onChange }: QuestionInputProps<
       </>
     );
   }
+  const scene = (
+    <section
+      ref={(element) => {
+        sceneRef.current = element;
+        return watch(element);
+      }}
+      className={styles.sceneSlot}
+      aria-label={t('player.texture.scene')}
+      onPointerDownCapture={() => {
+        pressedRef.current = question.questionId;
+      }}
+    >
+      <LazySection
+        fallback={
+          <div className={styles.sceneWait}>
+            {Waiting ? (
+              createElement(Waiting, { label: t('player.texture.loadingScene') })
+            ) : (
+              <p role="status">{t('player.texture.loadingScene')}</p>
+            )}
+          </div>
+        }
+      >
+        <TextureScene
+          model={question.model}
+          textureId={question.textureId}
+          letters={question.letters}
+          selectedLetter={chosen ?? null}
+          onSelectLetter={(letter) => {
+            // Like the radios, not while the quiz is being handed in.
+            if (pressedRef.current === question.questionId && !lettersRef.current?.closest('fieldset:disabled'))
+              pick(letter);
+          }}
+          onUnavailable={() => lost()}
+          {...(quizId ? { quizId } : {})}
+        />
+      </LazySection>
+    </section>
+  );
+  const hint = <p className={styles.hint}>{t('player.texture.hint')}</p>;
+  const status = (
+    <p key={question.questionId} role="status" className={styles.hint}>
+      {chosen ? t('player.texture.selected', { letter: chosen }) : t('player.texture.nothing')}
+    </p>
+  );
   return (
     <>
       {announcement}
-      <p className={styles.hint}>{t('player.texture.hint')}</p>
-      <section ref={sceneRef} className={styles.sceneSlot} aria-label={t('player.texture.scene')}>
-        <LazySection fallback={<p className={styles.muted}>{t('player.texture.loadingScene')}</p>}>
-          <TextureScene
-            model={question.model}
-            textureId={question.textureId}
-            letters={question.letters}
-            selectedLetter={chosen ?? null}
-            onSelectLetter={pick}
-            onUnavailable={() => lost()}
-            {...(quizId ? { quizId } : {})}
-          />
-        </LazySection>
-      </section>
-      {/* The keyboard alternative of clicking the model (#41): a radio per letter, names of areas never shown (R50). */}
-      <fieldset ref={lettersRef} className={styles.letters}>
-        <legend className={styles.lettersLegend}>{t('player.texture.letters')}</legend>
-        <div className={styles.letterOptions}>
-          {question.letters.map(({ letter }) => (
-            <label key={letter} className={styles.letterOption} data-on={chosen === letter || undefined}>
-              <input
-                type="radio"
-                name={nameId}
-                checked={chosen === letter}
-                aria-label={t('player.texture.letter', { letter })}
-                onChange={() => pick(letter)}
-              />
-              <span aria-hidden="true">{letter}</span>
-            </label>
-          ))}
-        </div>
-        <p className={styles.hint}>{t('player.texture.lettersHint')}</p>
-      </fieldset>
-      <p role="status" className={styles.hint}>
-        {chosen ? t('player.texture.selected', { letter: chosen }) : t('player.texture.nothing')}
-      </p>
+      {/* Narrow: what is picked is said above the model, where it is seen without scrolling to the letters; how to answer
+          stands under it, so the model starts higher. */}
+      {failed ? null : inQuestion ? status : hint}
+      {inQuestion ? <div ref={slotRef} data-scene-slot="" data-viewer-fill="" /> : null}
+      {layout === undefined ? scene : createPortal(scene, box)}
+      {inQuestion && !failed ? hint : null}
+      {failed ? (
+        chosen ? (
+          <p className={styles.hint}>{t('player.texture.answered', { letter: chosen })}</p>
+        ) : null
+      ) : (
+        <>
+          {/* The keyboard alternative of clicking the model (#41): a radio per letter, names of areas never shown (R50). */}
+          <fieldset ref={lettersRef} className={styles.letters}>
+            <legend className={styles.lettersLegend}>{t('player.texture.letters')}</legend>
+            <div className={styles.letterOptions}>
+              {question.letters.map(({ letter, color }) => (
+                <label key={letter} className={styles.letterOption} data-on={chosen === letter || undefined}>
+                  <input
+                    type="radio"
+                    name={nameId}
+                    checked={chosen === letter}
+                    aria-label={t('player.texture.letter', { letter })}
+                    onChange={() => pick(letter)}
+                  />
+                  <span className={styles.sample} style={{ backgroundColor: color }} aria-hidden="true" />
+                  <span aria-hidden="true">{letter}</span>
+                </label>
+              ))}
+            </div>
+            <p className={styles.hint}>{t('player.texture.lettersHint')}</p>
+          </fieldset>
+          {inQuestion ? null : status}
+        </>
+      )}
     </>
   );
 }

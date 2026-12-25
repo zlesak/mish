@@ -1,0 +1,274 @@
+/* The running attempt (#613). Tokens only (FE-02). */
+
+.layout {
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+}
+
+.textProbe {
+  position: absolute;
+  inline-size: 1rem;
+  block-size: 0;
+}
+
+/* One bar for every question: the quiz and the progress, the numbers in one row, the time and the submission. */
+.bar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--mish-space-1) var(--mish-space-3);
+  align-items: center;
+  min-inline-size: 0;
+  padding: var(--mish-space-2) var(--mish-space-4) 0;
+  border-block-end: var(--mish-border-width) solid var(--mish-color-border);
+  background: var(--mish-color-surface);
+}
+
+.messages {
+  min-inline-size: 0;
+}
+
+.messages > :not(p) {
+  margin: var(--mish-space-3) var(--mish-space-4) 0;
+}
+
+.main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mish-space-4);
+  box-sizing: border-box;
+  inline-size: 100%;
+  max-inline-size: calc(var(--mish-size-measure) + 2 * var(--mish-space-4));
+  min-inline-size: 0;
+  margin-inline: auto;
+  padding: var(--mish-space-4) var(--mish-space-4) var(--mish-space-8);
+}
+
+/* The bar of the window's foot is not to hide what is reached by keyboard. */
+.main :is(a, button, input, select, textarea, [tabindex]) {
+  scroll-margin-block-end: calc(var(--mish-size-target-min) + var(--mish-space-6));
+}
+
+/* The model's box: in the stage beside the question, or in the question under its text. */
+.stage,
+.main [data-scene-slot] {
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+  background: var(--mish-color-stage);
+}
+
+.stage:empty {
+  display: none;
+}
+
+.foot {
+  box-sizing: border-box;
+  inline-size: 100%;
+  padding: var(--mish-space-2) var(--mish-space-4);
+}
+
+.foot > * {
+  max-inline-size: var(--mish-size-measure);
+  margin-inline: auto;
+}
+
+/* Previous / Next stay at the window's foot, above the cookie bar (#655); in a very low window they scroll away. */
+@media screen and (width < 64rem) and (height >= 20rem) {
+  .foot {
+    position: sticky;
+    z-index: var(--mish-z-header);
+    inset-block-end: var(--mish-cookie-bar-height, 0);
+    margin-block-start: auto;
+    border-block-start: var(--mish-border-width) solid var(--mish-color-border);
+    background: var(--mish-color-surface);
+  }
+}
+
+.stage > *,
+.main [data-scene-slot] > * {
+  flex: 1;
+  min-inline-size: 0;
+  min-block-size: 0;
+}
+
+/* Narrow, a question on a model: its text, then the model from edge to edge, then the letters. */
+@media screen and (width < 64rem) {
+  .layout[data-model] .main {
+    max-inline-size: none;
+    padding: 0 0 var(--mish-space-6);
+  }
+
+  .layout[data-model] .main > fieldset {
+    gap: var(--mish-space-2);
+    padding: var(--mish-space-2) var(--mish-space-4) 0;
+    border: 0;
+    background: transparent;
+  }
+
+  .layout[data-model] .main > fieldset > legend {
+    gap: var(--mish-space-1);
+    margin-block-end: 0;
+  }
+
+  /* A long question keeps the model in the window: it scrolls by itself. */
+  .layout[data-model] [data-prompt] {
+    overflow-y: auto;
+    max-block-size: 25svh;
+  }
+
+  .main [data-scene-slot] {
+    margin-inline: calc(-1 * var(--mish-space-4));
+  }
+}
+
+/* A tablet: the model stays at the top while the letters scroll under it; in a window too low for the text size it
+   scrolls away with the page (`data-loose`). */
+@media screen and (width >= 40rem) and (width < 64rem) and (height >= 30rem) {
+  .main [data-scene-slot] {
+    position: sticky;
+    z-index: var(--mish-z-header);
+    inset-block-start: var(--mish-header-offset, 0);
+    block-size: var(--mish-scene-height-narrow, 40svh);
+    min-block-size: 20rem;
+  }
+
+  /* An opened panel of the viewer needs more room than that. */
+  .main [data-scene-slot]:has(button[aria-expanded='true']) {
+    block-size: auto;
+  }
+
+  .layout[data-loose] .main [data-scene-slot] {
+    position: relative;
+    inset-block-start: auto;
+  }
+}
+
+/* A phone: the model takes what the window leaves beside the bars and the question, at least its own rows. */
+@media screen and (width < 40rem) and (height >= 30rem) {
+  /* A short phone leaves a long question fewer lines, so the model stays in the window. */
+  .layout[data-model] [data-prompt] {
+    max-block-size: clamp(4.5rem, 100svh - 32rem - var(--mish-cookie-bar-height, 0rem), 25svh);
+  }
+
+  .main [data-scene-slot] {
+    block-size: clamp(19.5rem, calc(100svh - 24rem - var(--mish-cookie-bar-height, 0rem)), 40rem);
+  }
+
+  .main [data-scene-slot]:has(button[aria-expanded='true']) {
+    block-size: auto;
+  }
+
+  /* A quiz has no panel of areas beside "Vzhled": its button takes the whole row (@mish/3d-viewer `data-viewer-fill`). */
+  :is(.main, .stage) [data-scene-overlay] > :only-child {
+    grid-column: 1 / -1;
+  }
+}
+
+@media screen and (width >= 64rem) {
+  .bar {
+    position: sticky;
+    z-index: var(--mish-z-header);
+    inset-block-start: var(--mish-header-offset, 0);
+    grid-template-columns: minmax(10rem, 1fr) minmax(0, auto) auto;
+    padding-inline: var(--mish-space-6);
+  }
+
+  .main :is(h2, legend, a, button, input, select, textarea, [tabindex]) {
+    scroll-margin-block-start: calc(var(--mish-header-offset, 0rem) + var(--quiz-bar, 0rem) + var(--mish-space-2));
+  }
+
+  .layout:has(.stage:not(:empty)) {
+    display: grid;
+
+    /* Never more than half for the text: with large text a column in rem would squeeze the scene. */
+    grid-template:
+      'bar bar' auto
+      'messages stage' auto
+      'main stage' minmax(0, 1fr)
+      'foot stage' auto
+      / minmax(0, min(30rem, 50%)) minmax(0, 1fr);
+  }
+
+  .layout:has(.stage:not(:empty)) .bar {
+    grid-area: bar;
+  }
+
+  .layout:has(.stage:not(:empty)) .messages {
+    grid-area: messages;
+  }
+
+  .layout:has(.stage:not(:empty)) .main {
+    grid-area: main;
+    max-inline-size: none;
+    padding: var(--mish-space-3) var(--mish-space-6);
+  }
+
+  /* The column is the card: no second frame, and close rows, so the letters stand without scrolling. */
+  .layout:has(.stage:not(:empty)) .main > fieldset {
+    gap: var(--mish-space-2);
+    padding: 0;
+    border: 0;
+    background: transparent;
+  }
+
+  .layout:has(.stage:not(:empty)) .main > fieldset > legend {
+    margin-block-end: var(--mish-space-2);
+  }
+
+  .layout:has(.stage:not(:empty)) .foot {
+    grid-area: foot;
+    padding-inline: var(--mish-space-6);
+  }
+
+  .stage {
+    grid-area: stage;
+    min-block-size: 20rem;
+  }
+}
+
+/* The window's height, above the cookie bar (#661): only the text column scrolls. */
+@media screen and (width >= 64rem) and (height >= 30rem) {
+  .layout:has(.stage:not(:empty)) {
+    block-size: var(--mish-scene-height, 100svh);
+  }
+
+  .layout:has(.stage:not(:empty)) :is(.main, .stage, .messages) {
+    overflow: auto;
+    min-block-size: 0;
+  }
+
+  .layout:has(.stage:not(:empty)) .messages {
+    max-block-size: 30svh;
+  }
+}
+
+/* Text too large for the window: one page that scrolls as a whole, nothing held on top of it. */
+@media screen and (width >= 64rem) {
+  .layout[data-loose] .bar {
+    position: static;
+  }
+
+  .layout[data-loose]:has(.stage:not(:empty)) {
+    block-size: auto;
+  }
+
+  .layout[data-loose]:has(.stage:not(:empty)) .stage {
+    min-block-size: var(--mish-scene-height, 100svh);
+  }
+}
+
+/* A phone turned to landscape: the viewer's height follows its width, so the model is kept narrow enough to fit in the
+   window (the viewer's least height is 20rem). */
+@media screen and (width < 64rem) and (height < 30rem) {
+  .main [data-scene-slot] {
+    inline-size: min(100%, 26rem);
+    margin-inline: auto;
+  }
+}
+
+@media print {
+  .layout :is(.stage, [data-scene-slot]) {
+    display: none;
+  }
+}

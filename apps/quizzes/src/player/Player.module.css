@@ -399,23 +399,201 @@ fieldset.card {
   font-weight: var(--mish-font-weight-semibold);
 }
 
+/* A grid, so that 26 letters fit beside the model without scrolling (#613). */
 .letterOptions {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(3rem, 1fr));
   gap: var(--mish-space-2);
 }
 
 .letterOption {
+  position: relative;
   display: inline-flex;
   gap: var(--mish-space-2);
   align-items: center;
+  justify-content: center;
   min-inline-size: var(--mish-size-target-min);
   min-block-size: var(--mish-size-target-min);
-  padding-inline: var(--mish-space-3);
+  padding-inline: var(--mish-space-2);
   border: var(--mish-border-width) solid var(--mish-color-border-strong);
   border-radius: var(--mish-radius-sm);
   font-weight: var(--mish-font-weight-bold);
   cursor: pointer;
+}
+
+/* The radio covers its whole tile: a press anywhere, and the tile shows the focus. */
+.letterOption input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.letterOption:has(:focus-visible) {
+  outline: var(--mish-focus-width) solid var(--mish-color-focus);
+  outline-offset: var(--mish-focus-offset);
+}
+
+/* The colour of the letter's area; the letter beside it names it. Two outlines, one of which shows on any background. */
+.sample {
+  flex: none;
+  inline-size: 1rem;
+  block-size: 1rem;
+  border: var(--mish-border-width-strong) solid var(--mish-color-ink);
+  border-radius: var(--mish-radius-sm);
+  outline: var(--mish-border-width) solid var(--mish-color-surface);
+}
+
+/* The box of a question's model, moved between the question and the stage beside it (#613). */
+.sceneBox {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-inline-size: 0;
+  min-block-size: 0;
+}
+
+.sceneBox > * {
+  flex: 1;
+}
+
+.sceneBox > * > * {
+  min-block-size: 0;
+}
+
+/* The wait for the viewer's code, the shell's `Waiting` in it: the words in the middle and seen, the reload that comes
+   when it takes long under them (the rows are equal, so it does not move them), and no skeleton of a list. */
+.sceneWait {
+  display: grid;
+  grid-template-rows: 1fr auto 1fr;
+  justify-items: center;
+  min-block-size: 18rem;
+  text-align: center;
+}
+
+.sceneWait > * {
+  grid-row: 2;
+}
+
+.sceneWait > button {
+  grid-row: 3;
+  place-self: start center;
+  margin-block-start: var(--mish-space-4);
+}
+
+.sceneWait > [data-loading] {
+  display: none;
+}
+
+.sceneWait > [role='status'] {
+  position: static;
+  inline-size: auto;
+  block-size: auto;
+  margin: 0;
+  overflow: visible;
+  clip-path: none;
+  white-space: normal;
+}
+
+/* In the page's box for the model, on the stage colour. */
+.sceneBox .sceneWait {
+  color: var(--mish-color-on-stage);
+}
+
+/* The bar of the attempt (#613): inside AttemptColumns' grid. */
+.barName {
+  display: grid;
+  min-inline-size: 0;
+}
+
+.barName h1 {
+  display: -webkit-box;
+  overflow: hidden;
+  margin: 0;
+  font-family: var(--mish-text-label-family);
+  font-size: var(--mish-text-body-size);
+  font-weight: var(--mish-text-label-weight);
+  line-height: var(--mish-text-body-line-height);
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.barNumbers {
+  position: relative;
+  grid-row: 2;
+  grid-column: 1;
+  overflow-x: auto;
+  min-inline-size: 0;
+
+  /* Room for the focus ring inside the scrolling box. */
+  padding: var(--mish-space-2);
+}
+
+.barNumbers ol {
+  flex-wrap: nowrap;
+  inline-size: max-content;
+}
+
+/* A phone or a low window keeps the bar small, so the question and its model are seen together: the name on one line,
+   the count in the progress line only. */
+@media screen and (width < 40rem), screen and (width < 64rem) and (height < 40rem) {
+  .barName h1 {
+    -webkit-line-clamp: 1;
+  }
+
+  .barName > span {
+    position: absolute;
+    overflow: hidden;
+    clip-path: inset(50%);
+    inline-size: var(--mish-border-width);
+    block-size: var(--mish-border-width);
+  }
+}
+
+/* Narrow: the time beside the name, the submission beside the numbers. */
+.barActions {
+  display: contents;
+}
+
+.barActions > :first-child {
+  grid-row: 1;
+  grid-column: 2;
+  justify-self: end;
+}
+
+.barActions > button {
+  grid-row: 2;
+  grid-column: 2;
+}
+
+.barTrack {
+  grid-column: 1 / -1;
+  overflow: hidden;
+  block-size: var(--mish-space-1);
+  margin-inline: calc(-1 * var(--mish-space-4));
+  background: var(--mish-color-surface-tint);
+}
+
+@media screen and (width >= 64rem) {
+  .barNumbers {
+    grid-row: 1;
+    grid-column: 2;
+  }
+
+  .barActions {
+    display: flex;
+    grid-row: 1;
+    grid-column: 3;
+    gap: var(--mish-space-3);
+    align-items: center;
+    justify-content: flex-end;
+  }
+
+  .barTrack {
+    margin-inline: calc(-1 * var(--mish-space-6));
+  }
 }
 
 .letterOption[data-on] {

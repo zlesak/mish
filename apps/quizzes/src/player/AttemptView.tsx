@@ -30,6 +30,7 @@ import { isExpired, notCounted, type AttemptQueue, type QueuedAnswers } from './
 import { useTypeLabel } from './labels';
 import { loginPutOff } from './loginPutOff';
 import type { Ending, LostReason } from './EndingDialog';
+import { AttemptColumns } from './AttemptColumns';
 import styles from './Player.module.css';
 
 /** How often the warning and the automatic submission are checked (~1 s); the timer ticks on its own (#450). */
@@ -42,6 +43,17 @@ const READ_BEFORE_HAND_IN_MS = 3000;
 const FOCUSED = { live: 'off' } as const;
 /** The summary's number in the row of questions (a symbol, its accessible name comes from the catalogue). */
 const SUMMARY_MARK = '✓';
+
+/** A question's text too long for its place scrolls by itself: then the keyboard reaches it too. */
+function reachScrolled(element: HTMLElement | null) {
+  if (!element || typeof ResizeObserver === 'undefined') return undefined;
+  const observer = new ResizeObserver(() => {
+    if (element.scrollHeight > element.clientHeight + 1) element.tabIndex = 0;
+    else element.removeAttribute('tabindex');
+  });
+  observer.observe(element);
+  return () => observer.disconnect();
+}
 
 /** What to say about a submission whose page is gone; `withdraw` takes back what was said. */
 export type LeftSubmission =
@@ -120,6 +132,13 @@ export function AttemptView({
     if (!focusStepRef.current) return;
     focusStepRef.current = false;
     document.getElementById('quiz-step')?.focus();
+  }, [step]);
+  // The numbers stand in one row: the one on screen is brought into it.
+  const numbersRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const row = numbersRef.current;
+    const current = row?.querySelector<HTMLElement>('[aria-current]');
+    if (row && current) row.scrollLeft = current.offsetLeft - (row.clientWidth - current.offsetWidth) / 2;
   }, [step]);
   const [warning, setWarning] = useState(false);
   /**
@@ -692,250 +711,269 @@ export function AttemptView({
   return (
     <Page
       title={attempt.quizName}
-      actions={
-        <div className={styles.headerActions}>
-          <QuizTimer countdown={countdown} />
-          {!onSummary ? (
-            <Button variant="accent" onPress={() => goTo(total)}>
-              {t('player.submit.button')}
-            </Button>
-          ) : null}
-        </div>
-      }
-    >
-      <div className={styles.progress}>
-        <span className={styles.progressText}>{t('player.progress', { answered, total })}</span>
-        <div
-          className={styles.track}
-          role="progressbar"
-          aria-label={t('player.progressLabel')}
-          aria-valuemin={0}
-          aria-valuemax={total}
-          aria-valuenow={answered}
-          aria-valuetext={t('player.progress', { answered, total })}
-        >
-          <div className={styles.fill} style={{ inlineSize: `${Math.round((answered / total) * 100)}%` }} />
-        </div>
-      </div>
+      sceneContent={(heading) => (
+        <>
+          <AttemptColumns
+            bar={
+              <>
+                <div className={styles.barName}>
+                  {heading}
+                  <span className={styles.progressText}>{t('player.progress', { answered, total })}</span>
+                </div>
+                <nav ref={numbersRef} aria-label={t('player.nav.label')} className={styles.barNumbers}>
+                  <ol className={styles.steps}>
+                    {questions.map((q, index) => {
+                      const done = counts(q.questionId);
+                      return (
+                        <li key={q.questionId}>
+                          <button
+                            type="button"
+                            className={styles.step}
+                            data-done={done || undefined}
+                            aria-current={index === step ? 'step' : undefined}
+                            aria-label={
+                              done
+                                ? t('player.nav.questionAnswered', { n: q.number })
+                                : t('player.nav.questionUnanswered', { n: q.number })
+                            }
+                            onClick={() => goTo(index)}
+                          >
+                            {q.number}
+                          </button>
+                        </li>
+                      );
+                    })}
+                    <li>
+                      <button
+                        type="button"
+                        className={styles.step}
+                        aria-current={onSummary ? 'step' : undefined}
+                        aria-label={t('player.nav.summary')}
+                        onClick={() => goTo(total)}
+                      >
+                        {SUMMARY_MARK}
+                      </button>
+                    </li>
+                  </ol>
+                </nav>
 
-      {warning && !(sending && putOff) ? (
-        <Notification tone="warning" title={t('player.timer.warningTitle')}>
-          {t('player.timer.warningText')}
-        </Notification>
-      ) : null}
-      {/* While the hand-in waits for the sign-in, its own notice says it. */}
-      {saver.offline && !(sending && putOff && submitError) ? (
-        // polite, not an alert: the banner comes back with every retry and must not interrupt reading (DEVCR-M3-9 NIT-5)
-        <Notification
-          tone="warning"
-          live="polite"
-          title={putOff ? t('player.signedOut.title') : t('player.offline.title')}
-        >
-          {putOff
-            ? queue?.healthy
-              ? t('player.signedOut.kept')
-              : t('player.signedOut.text')
-            : queue?.healthy
-              ? t('player.offline.kept')
-              : t('player.offline.text')}{' '}
-          {putOff && countdown.hasLimit && !sending ? `${t('player.signedOut.late')} ` : null}
-          {t('player.offline.pending', { count: saver.pendingCount })}
-        </Notification>
-      ) : null}
-      {/* There before its text, so it is read out: a notice drawn anew is not. */}
-      <p role="status" className={styles.visuallyHidden}>
-        {spoken && stale === 'replaced' ? t('player.stale.replaced') : ''}
-      </p>
-      {stale ? (
-        // A held press takes the focus to the notice, which is then not announced too. A key: a new one is a new notice.
-        <div key={stale} id="quiz-stale" tabIndex={-1}>
-          <Notification
-            tone="info"
-            title={t('player.stale.title')}
-            {...(stale === 'held' || stale === 'replaced' ? FOCUSED : null)}
-          >
-            {stale === 'loaded'
-              ? t('player.stale.text')
-              : stale === 'gaveWay'
-                ? t('player.stale.gaveWay')
-                : stale === 'held'
-                  ? t('player.stale.held')
-                  : t('player.stale.replaced')}
-          </Notification>
-        </div>
-      ) : null}
-      {refused ? (
-        <Notification tone="warning" title={t('player.save.failed')}>
-          {refused.writeLimit ? t('player.writeLimit') : t('player.refused', { n: refused.number })}
-        </Notification>
-      ) : null}
-
-      {submitError ? (
-        <Notification
-          tone="danger"
-          title={
-            unsure
-              ? t('player.left.submitUnknown')
-              : sending && putOff
-                ? t('player.signedOut.title')
-                : !sending && isSignedOut(submitError)
-                  ? t('player.submit.signedOutTitle')
-                  : t('player.submit.failedTitle')
-          }
-          action={
-            sending ? undefined : (
-              <Button id="quiz-submit-again" variant="secondary" onPress={() => void handIn()}>
-                {t('player.submit.again')}
-              </Button>
-            )
-          }
-        >
-          {sending
-            ? putOff
-              ? `${t('player.signedOut.submit')}${countdown.hasLimit ? ` ${t('player.signedOut.late')}` : ''}`
-              : t('player.submit.retrying')
-            : !unsure && isSignedOut(submitError)
-              ? signedIn
-                ? t('player.submit.signedInAgainText')
-                : t('player.submit.signedOutText')
-              : `${unsure ? t('player.submit.unknownText') : t('player.submit.failedText')}${
-                  // Signed in again, the session did not end any more.
-                  signedIn && isSignedOut(submitError) ? '' : ` ${problemText(submitError)}`
-                }`}
-        </Notification>
-      ) : null}
-
-      <nav aria-label={t('player.nav.label')} className={styles.stepsNav}>
-        <ol className={styles.steps}>
-          {questions.map((q, index) => {
-            const done = counts(q.questionId);
-            return (
-              <li key={q.questionId}>
-                <button
-                  type="button"
-                  className={styles.step}
-                  data-done={done || undefined}
-                  aria-current={index === step ? 'step' : undefined}
-                  aria-label={
-                    done
-                      ? t('player.nav.questionAnswered', { n: q.number })
-                      : t('player.nav.questionUnanswered', { n: q.number })
-                  }
-                  onClick={() => goTo(index)}
+                <div className={styles.barActions}>
+                  <QuizTimer countdown={countdown} />
+                  {!onSummary ? (
+                    <Button variant="accent" onPress={() => goTo(total)}>
+                      {t('player.submit.button')}
+                    </Button>
+                  ) : null}
+                </div>
+                <div
+                  className={styles.barTrack}
+                  role="progressbar"
+                  aria-label={t('player.progressLabel')}
+                  aria-valuemin={0}
+                  aria-valuemax={total}
+                  aria-valuenow={answered}
+                  aria-valuetext={t('player.progress', { answered, total })}
                 >
-                  {q.number}
-                </button>
-              </li>
-            );
-          })}
-          <li>
-            <button
-              type="button"
-              className={styles.step}
-              aria-current={onSummary ? 'step' : undefined}
-              aria-label={t('player.nav.summary')}
-              onClick={() => goTo(total)}
-            >
-              {SUMMARY_MARK}
-            </button>
-          </li>
-        </ol>
-      </nav>
-
-      {current ? (
-        <fieldset className={styles.card} disabled={sending || !!ending} key={current.questionId}>
-          <legend id="quiz-step" tabIndex={-1} className={styles.legend}>
-            <span className={styles.meta}>
-              <span>{t('player.heading', { n: current.number, total })}</span>
-              <span>{typeLabel(current.type)}</span>
-              <span>{t('points', { count: current.points })}</span>
-              <span className={styles.spacer} />
-              <span className={styles.tag} data-tone={stateTag(current).tone}>
-                {stateTag(current).text}
-              </span>
-            </span>
-            <span className={styles.prompt}>{current.questionText}</span>
-          </legend>
-          {current.type === 'SINGLE_CHOICE' ? <p className={styles.hint}>{t('player.single.hint')}</p> : null}
-          {current.type === 'MULTIPLE_CHOICE' ? <p className={styles.hint}>{t('player.multiple.hint')}</p> : null}
-          {current.type === 'MATCHING' ? <p className={styles.hint}>{t('player.matching.hint')}</p> : null}
-          {current.type === 'ORDERING' ? <p className={styles.hint}>{t('player.ordering.hint')}</p> : null}
-          <QuestionInput
-            question={current}
-            answer={saver.answer(current.questionId)}
-            onChange={(answer) => saver.set(current.questionId, answer)}
-            onDraft={(answer) => saver.draft(current.questionId, answer)}
-            onFlush={() => saver.flush(current.questionId)}
-          />
-          <p className={styles.saveState} aria-live="polite">
-            {saveText(saver.status(current.questionId))}
-          </p>
-        </fieldset>
-      ) : (
-        <section
-          className={styles.card}
-          data-tone={missing.length > 0 ? 'warning' : 'success'}
-          aria-labelledby="quiz-step"
-        >
-          <h2 id="quiz-step" tabIndex={-1} className={styles.h2}>
-            {missing.length > 0
-              ? t('player.summary.missingTitle', { count: missing.length })
-              : t('player.summary.doneTitle', { count: total })}
-          </h2>
-          <p className={styles.text}>
-            {missing.length > 0 ? t('player.summary.missingText') : t('player.summary.doneText')}
-          </p>
-          {missing.length > 0 ? (
-            <ul className={styles.missing}>
-              {missing.map((q) => (
-                <li key={q.questionId} className={styles.missingRow}>
-                  <Button variant="secondary" onPress={() => goTo(questions.indexOf(q))}>
-                    {t('player.summary.goTo', { n: q.number })}
+                  <div className={styles.fill} style={{ inlineSize: `${Math.round((answered / total) * 100)}%` }} />
+                </div>
+              </>
+            }
+            model={current?.type === 'TEXTURE_CLICK' ? current.questionId : null}
+            foot={
+              <div className={styles.stepButtons}>
+                <Button variant="secondary" isDisabled={step === 0} onPress={() => goTo(step - 1)}>
+                  {t('player.nav.previous')}
+                </Button>
+                <span className={styles.muted}>
+                  {onSummary ? t('player.nav.summaryShort') : t('player.nav.position', { n: step + 1, total })}
+                </span>
+                {/* A key: React Aria keeps the id a button was mounted with, and this place held "Next". */}
+                {onSummary ? (
+                  <Button
+                    key="submit"
+                    id="quiz-submit"
+                    variant="accent"
+                    isDisabled={sending || !!ending}
+                    onPress={() => void handIn()}
+                  >
+                    {sending
+                      ? t('player.submit.sending')
+                      : submitError
+                        ? t('player.submit.again')
+                        : missing.length > 0
+                          ? t('player.submit.confirm')
+                          : t('player.submit.button')}
                   </Button>
-                  <span className={styles.missingText}>{q.questionText}</span>
-                </li>
-              ))}
-            </ul>
-          ) : null}
-        </section>
-      )}
+                ) : (
+                  <Button onPress={() => goTo(step + 1)}>
+                    {step === total - 1 ? t('player.nav.toSummary') : t('player.nav.next')}
+                  </Button>
+                )}
+              </div>
+            }
+            messages={
+              <>
+                {warning && !(sending && putOff) ? (
+                  <Notification tone="warning" title={t('player.timer.warningTitle')}>
+                    {t('player.timer.warningText')}
+                  </Notification>
+                ) : null}
+                {/* While the hand-in waits for the sign-in, its own notice says it. */}
+                {saver.offline && !(sending && putOff && submitError) ? (
+                  // polite, not an alert: the banner comes back with every retry and must not interrupt reading (DEVCR-M3-9 NIT-5)
+                  <Notification
+                    tone="warning"
+                    live="polite"
+                    title={putOff ? t('player.signedOut.title') : t('player.offline.title')}
+                  >
+                    {putOff
+                      ? queue?.healthy
+                        ? t('player.signedOut.kept')
+                        : t('player.signedOut.text')
+                      : queue?.healthy
+                        ? t('player.offline.kept')
+                        : t('player.offline.text')}{' '}
+                    {putOff && countdown.hasLimit && !sending ? `${t('player.signedOut.late')} ` : null}
+                    {t('player.offline.pending', { count: saver.pendingCount })}
+                  </Notification>
+                ) : null}
+                {/* There before its text, so it is read out: a notice drawn anew is not. */}
+                <p role="status" className={styles.visuallyHidden}>
+                  {spoken && stale === 'replaced' ? t('player.stale.replaced') : ''}
+                </p>
+                {stale ? (
+                  // A held press takes the focus to the notice, which is then not announced too. A key: a new one is a new notice.
+                  <div key={stale} id="quiz-stale" tabIndex={-1}>
+                    <Notification
+                      tone="info"
+                      title={t('player.stale.title')}
+                      {...(stale === 'held' || stale === 'replaced' ? FOCUSED : null)}
+                    >
+                      {stale === 'loaded'
+                        ? t('player.stale.text')
+                        : stale === 'gaveWay'
+                          ? t('player.stale.gaveWay')
+                          : stale === 'held'
+                            ? t('player.stale.held')
+                            : t('player.stale.replaced')}
+                    </Notification>
+                  </div>
+                ) : null}
+                {refused ? (
+                  <Notification tone="warning" title={t('player.save.failed')}>
+                    {refused.writeLimit ? t('player.writeLimit') : t('player.refused', { n: refused.number })}
+                  </Notification>
+                ) : null}
 
-      <div className={styles.stepButtons}>
-        <Button variant="secondary" isDisabled={step === 0} onPress={() => goTo(step - 1)}>
-          {t('player.nav.previous')}
-        </Button>
-        <span className={styles.muted}>
-          {onSummary ? t('player.nav.summaryShort') : t('player.nav.position', { n: step + 1, total })}
-        </span>
-        {/* A key: React Aria keeps the id a button was mounted with, and this place held "Next". */}
-        {onSummary ? (
-          <Button
-            key="submit"
-            id="quiz-submit"
-            variant="accent"
-            isDisabled={sending || !!ending}
-            onPress={() => void handIn()}
+                {submitError ? (
+                  <Notification
+                    tone="danger"
+                    title={
+                      unsure
+                        ? t('player.left.submitUnknown')
+                        : sending && putOff
+                          ? t('player.signedOut.title')
+                          : !sending && isSignedOut(submitError)
+                            ? t('player.submit.signedOutTitle')
+                            : t('player.submit.failedTitle')
+                    }
+                    action={
+                      sending ? undefined : (
+                        <Button id="quiz-submit-again" variant="secondary" onPress={() => void handIn()}>
+                          {t('player.submit.again')}
+                        </Button>
+                      )
+                    }
+                  >
+                    {sending
+                      ? putOff
+                        ? `${t('player.signedOut.submit')}${countdown.hasLimit ? ` ${t('player.signedOut.late')}` : ''}`
+                        : t('player.submit.retrying')
+                      : !unsure && isSignedOut(submitError)
+                        ? signedIn
+                          ? t('player.submit.signedInAgainText')
+                          : t('player.submit.signedOutText')
+                        : `${unsure ? t('player.submit.unknownText') : t('player.submit.failedText')}${
+                            // Signed in again, the session did not end any more.
+                            signedIn && isSignedOut(submitError) ? '' : ` ${problemText(submitError)}`
+                          }`}
+                  </Notification>
+                ) : null}
+              </>
+            }
           >
-            {sending
-              ? t('player.submit.sending')
-              : submitError
-                ? t('player.submit.again')
-                : missing.length > 0
-                  ? t('player.submit.confirm')
-                  : t('player.submit.button')}
-          </Button>
-        ) : (
-          <Button onPress={() => goTo(step + 1)}>
-            {step === total - 1 ? t('player.nav.toSummary') : t('player.nav.next')}
-          </Button>
-        )}
-      </div>
-
-      {ending ? (
-        <LazySection floating fallback={null}>
-          <EndingDialog ending={ending} onResult={onResult} />
-        </LazySection>
-      ) : null}
-    </Page>
+            {current ? (
+              // By the model for a question on one: its scene stays for the next question on the same model.
+              <fieldset
+                className={styles.card}
+                disabled={sending || !!ending}
+                key={current.type === 'TEXTURE_CLICK' ? `model ${current.model.fileId}` : current.questionId}
+              >
+                <legend id="quiz-step" tabIndex={-1} className={styles.legend}>
+                  <span className={styles.meta}>
+                    <span>{t('player.heading', { n: current.number, total })}</span>
+                    <span>{typeLabel(current.type)}</span>
+                    <span>{t('points', { count: current.points })}</span>
+                    <span className={styles.spacer} />
+                    <span className={styles.tag} data-tone={stateTag(current).tone}>
+                      {stateTag(current).text}
+                    </span>
+                  </span>
+                  <span key={current.questionId} ref={reachScrolled} className={styles.prompt} data-prompt="">
+                    {current.questionText}
+                  </span>
+                </legend>
+                {current.type === 'SINGLE_CHOICE' ? <p className={styles.hint}>{t('player.single.hint')}</p> : null}
+                {current.type === 'MULTIPLE_CHOICE' ? <p className={styles.hint}>{t('player.multiple.hint')}</p> : null}
+                {current.type === 'MATCHING' ? <p className={styles.hint}>{t('player.matching.hint')}</p> : null}
+                {current.type === 'ORDERING' ? <p className={styles.hint}>{t('player.ordering.hint')}</p> : null}
+                <QuestionInput
+                  question={current}
+                  answer={saver.answer(current.questionId)}
+                  onChange={(answer) => saver.set(current.questionId, answer)}
+                  onDraft={(answer) => saver.draft(current.questionId, answer)}
+                  onFlush={() => saver.flush(current.questionId)}
+                />
+                <p key={current.questionId} className={styles.saveState} aria-live="polite">
+                  {saveText(saver.status(current.questionId))}
+                </p>
+              </fieldset>
+            ) : (
+              <section
+                className={styles.card}
+                data-tone={missing.length > 0 ? 'warning' : 'success'}
+                aria-labelledby="quiz-step"
+              >
+                <h2 id="quiz-step" tabIndex={-1} className={styles.h2}>
+                  {missing.length > 0
+                    ? t('player.summary.missingTitle', { count: missing.length })
+                    : t('player.summary.doneTitle', { count: total })}
+                </h2>
+                <p className={styles.text}>
+                  {missing.length > 0 ? t('player.summary.missingText') : t('player.summary.doneText')}
+                </p>
+                {missing.length > 0 ? (
+                  <ul className={styles.missing}>
+                    {missing.map((q) => (
+                      <li key={q.questionId} className={styles.missingRow}>
+                        <Button variant="secondary" onPress={() => goTo(questions.indexOf(q))}>
+                          {t('player.summary.goTo', { n: q.number })}
+                        </Button>
+                        <span className={styles.missingText}>{q.questionText}</span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+              </section>
+            )}
+          </AttemptColumns>
+          {ending ? (
+            <LazySection floating fallback={null}>
+              <EndingDialog ending={ending} onResult={onResult} />
+            </LazySection>
+          ) : null}
+        </>
+      )}
+    />
   );
 }

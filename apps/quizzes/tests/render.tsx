@@ -37,15 +37,26 @@ await Promise.all([
   import('../src/overview/QuestionQuality'),
   import('../src/overview/StudyImpact'),
 ]);
-export const Page = ({ title, actions, children }: RemotePageProps) => (
-  <main>
+export const Page = ({ title, actions, children, sceneContent }: RemotePageProps) => {
+  const h1 = (
     <h1 id={PAGE_TITLE_ID} tabIndex={-1}>
       {title}
     </h1>
-    {actions}
-    {children}
-  </main>
-);
+  );
+  return (
+    <main>
+      {sceneContent ? (
+        sceneContent(h1)
+      ) : (
+        <>
+          {h1}
+          {actions}
+        </>
+      )}
+      {children}
+    </main>
+  );
+};
 const notFound = 'not found';
 // The shell's NotFoundPage renders through its page template: the same h1 (PAGE_TITLE_ID, tabIndex -1, #443).
 export const NotFound = () => (
