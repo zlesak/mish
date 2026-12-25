@@ -42,6 +42,19 @@ describe('the viewer filling a column of a host (#613)', () => {
     expect(fill).toContain('grid-template-rows: minmax(min(12rem, 30svh), 1fr) minmax(4.75rem, auto);');
   });
 
+  it('#825: a low window below two columns (a phone turned): the stage leaves room for the text under it', () => {
+    const low = css.slice(css.indexOf('@media (width >= 40rem) and (width < 64rem) and (height < 30rem)'));
+    const rule = low.slice(0, low.indexOf('\n}'));
+    // Lower than the window less the header and a bar above it; never its 20rem or 4:3, which are higher than it.
+    expect(rule).toMatch(
+      /\.stage:not\(\[data-fullscreen\]\) \{\s*aspect-ratio: auto;\s*min-block-size: 0;\s*block-size: var\(--mish-stage-low, max\(100svh - 11rem, 13rem\)\);/,
+    );
+    // An opened panel is taller, and still leaves a strip under the header (the model detail opens one by itself).
+    expect(rule).toMatch(
+      /:has\(button\[aria-expanded='true'\]:not\(\[data-toggletip\] button\)\) \{\s*block-size: var\(--mish-stage-low, max\(100svh - 7rem, 13rem\)\);/,
+    );
+  });
+
   it('the colours for the stage stay out of full screen, which has its own background', () => {
     expect(fill).toContain('.stage:not([data-fullscreen]) .canvas:focus-visible');
     expect(fill).toContain('.viewer > :is(.hint, .correctNote)');
@@ -73,4 +86,18 @@ describe('the stage and a layout engine that asks it for its size (#613)', () =>
     expect(css.match(/container(-type|-name)?:\s[^;]*;|@container/g)).toEqual(['container-type: inline-size;']);
     expect(/\n\.callouts \{[^}]*\}/.exec(css)![0]).toMatch(/container-type: inline-size;/);
   });
+});
+
+it('#825: the help, which opens on hover, is no opened panel: it does not change the height of the scene', () => {
+  const expanded = css.match(/\.stage[^{]*:has\(button\[aria-expanded='true'\][^{]*\{/g) ?? [];
+  expect(expanded).toHaveLength(2);
+  for (const rule of expanded) expect(rule).toContain(':not([data-toggletip] button)');
+});
+
+it('#825: in a low window an opened list of areas may make the stage higher, as much as the host says', () => {
+  const flat = css.replace(/\s+/g, ' ').replace(/\( /g, '(').replace(/ \)/g, ')');
+  expect(flat).toContain(
+    ":has([data-panel-content]:not([hidden]) [data-panel-section='areas']:not([hidden]) [role='listbox']) " +
+      '{ block-size: max(var(--mish-stage-low, max(100svh - 7rem, 13rem)), var(--mish-stage-list, 0rem)); }',
+  );
 });

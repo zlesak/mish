@@ -14,7 +14,7 @@ import {
 import { queryDefaults } from '@mish/api-client';
 import { createI18n, I18nextProvider, type I18n } from '@mish/i18n';
 import { AppLocaleProvider } from '@mish/ui/locale';
-import type { RemotePageProps, RequireRoleProps, ShellEventBus } from '@mish/mf-config/contract';
+import type { RemoteAppProps, RemotePageProps, RequireRoleProps, ShellEventBus } from '@mish/mf-config/contract';
 import { PAGE_TITLE_ID, watchHistorySteps } from '@mish/ui/page';
 import ModelsApp from '../src/App';
 
@@ -100,6 +100,7 @@ export function remote(
   path: string,
   queryClient = new QueryClient(),
   Router: ComponentType<{ initialEntries?: string[]; children: ReactNode }> = MemoryRouter,
+  contract: Partial<RemoteAppProps> = {},
 ): ReactNode {
   return (
     <I18nextProvider i18n={i18n}>
@@ -120,6 +121,7 @@ export function remote(
                       NotFound={NotFound}
                       RequireRole={RequireRole}
                       events={events}
+                      {...contract}
                     />
                   }
                 />
