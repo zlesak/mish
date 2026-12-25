@@ -86,6 +86,33 @@
       }
     },
     {
+      "id": "h5a",
+      "type": "header",
+      "data": {
+        "text": "Obrázek modelu",
+        "level": 2
+      }
+    },
+    {
+      "id": "p5b",
+      "type": "paragraph",
+      "data": {
+        "text": "V části <b>Obrázek modelu</b> změníte záběr tlačítkem <b>Změnit záběr</b> a <b>Použít záběr</b>, nebo se tlačítkem <b>Vrátit automatický obrázek</b> vrátíte k výchozímu pohledu. Změna platí až po <b>Uložit změny</b>. Model, který obrázek ještě nemá, ho dostane po volbě <b>Vytvořit obrázek</b>. Po nahrání nového souboru modelu se vrátí automatický obrázek; po změně hlavní textury zůstane váš záběr a obrázek se vytvoří znovu."
+      }
+    },
+    {
+      "id": "i5c",
+      "type": "image",
+      "data": {
+        "file": {
+          "url": "/api/docs/images/model-edit-picture.webp"
+        },
+        "alt": "Část Obrázek modelu se stehenní kostí na světlém a na tmavém pozadí, popiskem Automatický obrázek a tlačítkem Změnit záběr",
+        "caption": "Obrázek modelu",
+        "withBorder": true
+      }
+    },
+    {
       "id": "h6",
       "type": "header",
       "data": {

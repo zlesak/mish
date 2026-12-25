@@ -1,5 +1,5 @@
 import type { Ref } from 'react';
-import type { AreaPick, HighlightBase, PictureOptions, PictureResult } from '../scene/types';
+import type { AreaPick, HighlightBase, PictureOptions, PictureResult, PictureView } from '../scene/types';
 import type { ViewerModel } from '../scene/ViewerController';
 import type { AreaLabels, QuizArea, ViewerArea } from './areas';
 import type { ViewOrientation } from './cubeGeometry';
@@ -190,4 +190,6 @@ export interface ModelViewerHandle {
    * `focusSelectedArea`.
    */
   takePicture?(options?: PictureOptions): Promise<PictureResult>;
+  /** Looks from the view a picture came with (#674), so that it can be adjusted. Optional like `focusSelectedArea`. */
+  showView?(view: PictureView): void;
 }

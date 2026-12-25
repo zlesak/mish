@@ -128,6 +128,14 @@
       "$value": "{color.surface-sunken}",
       "$description": "Behind the picture of a model outside the stage (a list row): follows the mode."
     },
+    "model-image-bg-light": {
+      "$value": "#edf1f4",
+      "$description": "model-image-bg of a light page in both modes: a picture of a model shown as the lists of a light page do."
+    },
+    "model-image-bg-dark": {
+      "$value": "#071119",
+      "$description": "model-image-bg of a dark page in both modes, beside model-image-bg-light."
+    },
     "steel": {
       "$value": "#43718b",
       "$description": "Supplementary blue from the LFHK web: illustrations, charts, category icons. Text only from 18 px.",

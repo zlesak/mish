@@ -375,6 +375,17 @@ export const guides = {
         ],
       },
       {
+        name: 'picture',
+        steps: [
+          ...openModel,
+          { click: { role: 'link', name: '^Upravit model$' } },
+          { click: { role: 'button', name: '^Vytvořit obrázek$' } },
+          { waitForSelector: 'img[alt^="Obrázek modelu"]' },
+          { wait: 800 },
+        ],
+        region: { selector: 'section:has(> h2:text-is("Obrázek modelu"))' },
+      },
+      {
         // A new CSV for "Výběžky a plochy" without caput femoris (a new CSV pairs with a stored texture by the texture's
         // name, #244): the practice quiz and the first chapter point at it, so the impact dialog lists them (not saved).
         name: 'impact',
