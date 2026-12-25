@@ -109,6 +109,13 @@ const restoreAgain = () => {
 
 /** The entry on screen: what {@link note} writes once it has been left. */
 let here = '';
+/** The router's number of it (`history.state.idx`): only a step Forward raises it. */
+let number = 0;
+const numbered = (): number => (window.history.state as { idx?: number } | null)?.idx ?? 0;
+const arrived = () => {
+  here = entry();
+  number = numbered();
+};
 /** Where the entry on screen is still to go: until it is there. Kept for one that is left at its top before that. */
 let pending: number | undefined;
 let unfollow: (() => void) | undefined;
@@ -164,16 +171,19 @@ function placeNoted(): number | undefined {
   }
 }
 
-/** Goes to the {@link pending} place as soon as the page is long enough. */
-function returnToPending(): () => void {
+/**
+ * Goes to the {@link pending} place as soon as the page is long enough. With `held` and no place (an address with a
+ * fragment), only a loading page is kept at its top.
+ */
+function returnToPending(held?: boolean): () => void {
   unfollow?.();
   unfollow = undefined;
   const y = pending;
-  if (y === undefined) return () => undefined;
+  if (y === undefined && !held) return () => undefined;
   unfollow = followPlace(() => {
     // A loading page stays at its top, where the browser may have put an earlier place of the entry (#791).
     if (loading) goTo(0);
-    else if (height() - window.innerHeight >= y) {
+    else if (y !== undefined && height() - window.innerHeight >= y) {
       pending = undefined;
       goTo(y);
       return true;
@@ -200,29 +210,40 @@ export function watchPlace(): () => void {
     note();
     // A new entry has no place to be returned to (a link followed before the application rendered).
     pending = undefined;
+    // Also before the document has loaded: the new entry takes over the mode of the one left (#842).
+    restoreByBrowser('auto');
     pushState.call(history, marked(state), ...rest);
-    here = entry();
+    arrived();
   };
   history.replaceState = (state, ...rest) => {
     // An entry without a mark is one the browser made by itself (a link to a fragment, numbered by watchHistorySteps):
     // the one before it is left now, and the browser is left to return to it.
     if (!visit()) forget();
     replaceState.call(history, marked(state, visit()), ...rest);
-    here = entry();
+    arrived();
   };
   if (!visit()) replaceState.call(history, marked(history.state), '');
-  here = entry();
+  arrived();
   window.addEventListener(
     'popstate',
     () => {
+      const [address] = window.location.href.split('#');
       // A fragment link nobody numbered is marked here.
-      if (visit()) note();
-      else history.replaceState(history.state, '');
-      here = entry();
+      if (!visit()) history.replaceState(history.state, '');
+      // Forward to a section of the page: WebKit has scrolled to it by now (#846).
+      else if (numbered() > number && window.location.hash && here.endsWith(` ${address}`)) forget();
+      else note();
+      arrived();
       pending = placeNoted();
-      returnToPending();
+      returnToPending(!!window.location.hash);
     },
     { signal },
+  );
+  // The same ahead of a link to a fragment, whose entry the browser makes by itself.
+  window.addEventListener(
+    'click',
+    (event) => (event.target as Element).closest?.('a[href*="#"]') && restoreByBrowser('auto'),
+    { capture: true, signal },
   );
   window.addEventListener('pagehide', () => note() && restoreByBrowser('manual'), { signal });
   // A document kept, and shown again (the browser's Back from another site), has its place as it was.

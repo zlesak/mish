@@ -11,7 +11,7 @@ import {
   getGetChapterReadingProgressQueryKey,
   getListChapterReadingProgressQueryKey,
 } from '@mish/api-client/chapters';
-import { currentLocation, loadI18n, remote, testQueryClient } from '../render';
+import { browserRemote, currentLocation, followFragment, loadI18n, remote, testQueryClient } from '../render';
 import type { SceneViewProps } from '../../src/reader/SceneView';
 import { PAST_END_MARGIN, SETTLE_LIMIT_MS } from '../../src/reader/useReadingProgress';
 import { COURSE_PROGRESS_KEY } from '@mish/course-context';
@@ -561,6 +561,32 @@ describe('reading progress (#88, R56)', () => {
     expect(await screen.findByText('Malý CHOCHOLIK tu není, jen hrboly.')).toBeTruthy();
     expect(currentLocation()).toBe('/chapters/c1?subchapter=s3');
     expect(shownText().textContent).toContain('Distální konec');
+  });
+
+  it('#847: a link to a section of another subchapter, without ?subchapter, opens that subchapter for good', async () => {
+    const block = chapter.content.blocks.find((b) => b.id === 'p1')!;
+    const { data } = block;
+    block.data = { text: '<a href="/chapters/c1#content-s3">na konec</a>' };
+    try {
+      live = true;
+      render(browserRemote(i18n, '/chapters/c1?subchapter=s1'));
+      const address = () => window.location.search + window.location.hash;
+      await userEvent.click(await screen.findByRole('link', { name: 'na konec' }));
+      await waitFor(() => expect(address()).toBe('?subchapter=s3#content-s3'));
+      expect(shownText().textContent).toContain('Distální konec');
+      // Any other fragment link (the start of the text, the skip link) stays in the subchapter.
+      await followFragment();
+      expect(address()).toBe('?subchapter=s3#main-content');
+      expect(shownText().textContent).toContain('Distální konec');
+      // The address was replaced, so Back goes where the reader came from.
+      for (const before of ['?subchapter=s3#content-s3', '?subchapter=s1']) {
+        await act(async () => window.history.back());
+        await waitFor(() => expect(address()).toBe(before));
+      }
+      expect(shownText().textContent).toContain('Hlavice a krček');
+    } finally {
+      block.data = data;
+    }
   });
 
   it('CH-031: resuming never takes the page away: an h1 is on screen at every DOM change from the first render to the text (no layout shift)', async () => {

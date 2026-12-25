@@ -425,6 +425,79 @@ test.describe('#791: the place on the page over Back and Forward', () => {
     expect(await scrollY(page)).toBe(0);
   });
 
+  // WebKit has scrolled to the section before it says it went there.
+  test('is kept over Back and Forward, again and again, after a link to a section', { tag }, async ({ page }) => {
+    await page.goto('/info');
+    await settle(page);
+    await scrollToPlace(page, 500);
+    await page
+      .locator('main a[href$="#cookies"]')
+      .first()
+      .evaluate((link: HTMLElement) => link.click());
+    await expect(page.locator('#cookies')).toBeInViewport();
+    for (let i = 0; i < 2; i++) {
+      await step(page, 'back', '/info');
+      await painted(page);
+      await expect.poll(() => scrollY(page)).toBe(500);
+      await step(page, 'forward', '/info#cookies');
+      await expect(page.locator('#cookies')).toBeInViewport();
+      await painted(page);
+    }
+    await step(page, 'back', '/info');
+    await painted(page);
+    await expect.poll(() => scrollY(page)).toBe(500);
+  });
+
+  // An image that does not come keeps the document from being loaded. Chromium keeps no scroll made until then, so the
+  // reader leaves from the place the reload returned them to.
+  test('is returned to after a step made before the document has loaded', { tag }, async ({ page }) => {
+    await page.goto('/info');
+    await settle(page);
+    await scrollToPlace(page);
+    await page.route(/\.png$/, () => undefined);
+    await page.reload({ waitUntil: 'commit' });
+    // Nothing here may wait for the document to be loaded (`settle` does).
+    await expect.poll(() => scrollY(page)).toBe(PLACE);
+    await painted(page);
+    await page
+      .locator('a[href="#main-content"]')
+      .first()
+      .evaluate((link: HTMLElement) => link.click());
+    await expect(page).toHaveURL('/info#main-content');
+    // The page slides to its content: a Back within that would be ridden over.
+    await expect.poll(() => scrollY(page)).toBeLessThan(100);
+    await painted(page);
+    await step(page, 'back', '/info');
+    await expect.poll(() => scrollY(page)).toBe(PLACE);
+  });
+
+  test('is not put on the loading page of an address of a section either', { tag }, async ({ page }) => {
+    await page.goto('/info#cookies');
+    await settle(page);
+    await scrollToPlace(page, 900);
+    await follow(page, '/');
+    await page.reload();
+    await settle(page);
+    const release = await holdInfoPage(page);
+    await step(page, 'back', '/info#cookies');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(texts.shell.remote.loading);
+    await painted(page);
+    await expect.poll(() => scrollY(page)).toBe(0);
+    release();
+    await expect(page.locator('#cookies')).toBeInViewport();
+  });
+
+  test('has nothing to say to a broken address of a section', { tag }, async ({ page }) => {
+    await page.goto('/info');
+    await settle(page);
+    await page.evaluate(() => (window.location.hash = '#%'));
+    await expect(page).toHaveURL('/info#%');
+    await step(page, 'back', '/info');
+    await step(page, 'forward', '/info#%');
+    await painted(page);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(texts.info.title);
+  });
+
   test('is left to a reader who pressed a key before the page started', { tag }, async ({ page }) => {
     await page.goto('/');
     await settle(page);
