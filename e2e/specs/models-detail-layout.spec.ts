@@ -35,6 +35,19 @@ async function open(page: Page, width: number, height: number) {
   await modelRendered(page);
 }
 
+test(
+  'on a tablet the header stays and covers nothing of the scene',
+  { tag: ['@models', '@stack'] },
+  async ({ page }) => {
+    await open(page, 800, 1000);
+    await page.evaluate(() => window.scrollTo(0, 300));
+    await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(0);
+    const header = await box(page.getByRole('banner'));
+    expect(header.y).toBe(0);
+    await expect.poll(async () => (await box(scene(page))).y).toBeGreaterThanOrEqual(header.height - 1);
+  },
+);
+
 for (const width of [1280, 1024]) {
   test(
     `the description is beside the scene and its column collapses (${width} px)`,

@@ -156,8 +156,9 @@ export function Interactive({
   const id = useId();
   const titles = { chapter: `${id}-chapter`, model: `${id}-model`, quiz: `${id}-quiz` };
 
+  // The header of this page stays on phones too (`data-header-stays`, AppHeader).
   return (
-    <div ref={rootRef} className={styles.story} data-story>
+    <div ref={rootRef} className={styles.story} data-story data-header-stays>
       <div className={styles.stageHolder}>
         <StageView
           source={source}

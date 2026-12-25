@@ -184,7 +184,7 @@ describe('the interactive part', () => {
 
   it('is text in a low narrow window, where the stage is out of sight of the steps', () => {
     vi.stubGlobal('matchMedia', (query: string) => ({
-      matches: query === '(width < 64rem) and (height < 30rem)',
+      matches: query === '(width < 48rem) and (height < 30rem)',
       addEventListener: () => undefined,
       removeEventListener: () => undefined,
     }));

@@ -31,13 +31,22 @@
   scroll-padding-block: var(--mish-header-offset, 0) var(--mish-cookie-bar-height, 0);
 }
 
-@media (width < 64rem) and (height >= 30rem) {
+/* A short phone: a lower band, lower still while the cookie strip takes its part of the window. */
+@media (width < 48rem) and (height >= 30rem) and (height < 40rem) {
   :root:has(#main-content [data-story]) {
-    scroll-padding-block-start: calc(var(--mish-header-offset, 0rem) + var(--mish-size-stage-narrow));
+    --landing-band: calc(32svh - 0.44 * var(--mish-cookie-bar-height, 0rem));
+  }
+}
+
+@media (width < 48rem) and (height >= 30rem) {
+  :root:has(#main-content [data-story]) {
+    scroll-padding-block-start: calc(
+      var(--mish-header-offset, 0rem) + var(--landing-band, var(--mish-size-stage-narrow))
+    );
   }
 
   /* What is in the band is in sight where it is: focusing it must not scroll the page. */
   :root:has(#main-content [data-story]) [data-stage] * {
-    scroll-margin-block-start: calc(-1 * var(--mish-size-stage-narrow));
+    scroll-margin-block-start: calc(-1 * var(--landing-band, var(--mish-size-stage-narrow)));
   }
 }

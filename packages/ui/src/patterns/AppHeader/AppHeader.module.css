@@ -321,10 +321,9 @@
   }
 }
 
-/* On a narrow window that is tall enough the header stays at the top, leaves while the page is scrolled down and comes
-   back after a short scroll up (#655); never while it holds the keyboard, an open menu or the tour's target. Whatever of a
-   page sticks at the top stands under it: it takes --mish-header-offset. In a low window it scrolls away with the page. */
-@media (width < 48rem) and (height >= 30rem) {
+/* Below 64rem, on a window tall enough, the header stays at the top. Whatever of a page sticks at the top stands under
+   it: it takes --mish-header-offset. In a low window it scrolls away with the page. */
+@media (width < 64rem) and (height >= 30rem) {
   .header {
     position: sticky;
     inset-block-start: 0;
@@ -332,23 +331,6 @@
     /* Above the sticky bars of a page (--mish-z-header), which lie under it; overlays come later in the document and
        stay above. */
     z-index: var(--mish-z-overlay);
-
-    /* With the panel open it may be taller than the window: then it scrolls by itself. */
-    max-block-size: 100dvh;
-    overflow-y: auto;
-  }
-
-  .header[data-away]:not(:has(:focus-visible, [data-tour-active], [aria-expanded='true'])) {
-    translate: 0 -100%;
-  }
-
-  /* A moved header would carry the fixed skip link with it: back at once, or the page scrolls to the link (#710). */
-  .header:has(.skipLink:focus) {
-    translate: none;
-    transition: none;
-
-    /* The link is in the header's layer: above what overlays the header, a docked bubble of the tour included. */
-    z-index: var(--mish-z-toast);
   }
 
   /* Anchors and focused controls of the page land below the header … */
@@ -365,14 +347,45 @@
   .header:not(:has([data-open='true'])) :where(a, button) {
     scroll-margin-block-start: calc(-1 * var(--header-row));
   }
+}
+
+/* A phone: it leaves while the page is scrolled down and comes back after a short scroll up (#655); never while it holds
+   the keyboard, an open menu or the tour's target, nor on a page that keeps it (`data-header-stays`: the landing page). */
+@media (width < 48rem) and (height >= 30rem) {
+  /* With the panel open it may be taller than the window: then it scrolls by itself. */
+  .header {
+    max-block-size: 100dvh;
+    overflow-y: auto;
+  }
+
+  :root:not(:has([data-header-stays]))
+    .header[data-away]:not(:has(:focus-visible, [data-tour-active], [aria-expanded='true'])) {
+    translate: 0 -100%;
+  }
+
+  /* A moved header would carry the fixed skip link with it: back at once, or the page scrolls to the link (#710). */
+  .header:has(.skipLink:focus) {
+    translate: none;
+    transition: none;
+
+    /* The link is in the header's layer: above what overlays the header, a docked bubble of the tour included. */
+    z-index: var(--mish-z-toast);
+  }
 
   /* The same condition as for the translate above: whenever the header is in sight. */
   :root:has(
+    [data-header-stays],
     .header:not([data-away]),
     .header :focus-visible,
     .header [data-tour-active],
     .header [aria-expanded='true']
   ) {
+    --mish-header-offset: var(--header-row);
+  }
+}
+
+@media (width >= 48rem) and (width < 64rem) and (height >= 30rem) {
+  :root:has(.header) {
     --mish-header-offset: var(--header-row);
   }
 }
