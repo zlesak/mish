@@ -397,6 +397,8 @@ for (const [width, height] of [
           // Under 600 px of height the scene of a phone does not stick (looseSceneRule): it is collapsed at the top.
           const sticks = height >= 600;
           await open(page, 2);
+          const webgl2 = await page.evaluate(() => document.createElement('canvas').getContext('webgl2') !== null);
+          test.skip(!webgl2, 'no WebGL 2 here: no scene to collapse');
           await page.getByRole('button', { name: catalogText('shell:cookies.ok') }).click();
           const canvas = await model(page).locator('canvas').first().elementHandle();
           const handle = button(page, 'reader.model.expand');
