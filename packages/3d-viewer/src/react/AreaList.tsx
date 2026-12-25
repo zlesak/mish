@@ -21,6 +21,13 @@ function byTexture(areas: readonly ViewerArea[]) {
   return [...groups.values()];
 }
 
+/** Whether the selected option is wholly in the list's view. */
+function selectedInView(list: Element): boolean {
+  const option = list.querySelector('[aria-selected="true"]')?.getBoundingClientRect();
+  const view = list.getBoundingClientRect();
+  return !!option && option.top >= view.top && option.bottom <= view.bottom;
+}
+
 /**
  * The keyboard (and screen reader, and no-WebGL) alternative to clicking an area on the model (#20, #39): a list that
  * stays open, with a search (#243 – a model may have dozens), under headings of the textures where the areas offered
@@ -32,25 +39,38 @@ export function AreaList({ areas, selected, onSelect }: AreaListProps) {
   const list = useAreaListKeys(areas, name, onSelect);
   const listRef = useRef<HTMLDivElement>(null);
   const selectedKey = selected ? areaKey(selected) : null;
+  // Where the list was while it was shown: a hidden one forgets, and a person may have left the selected area.
+  const keptRef = useRef<{ top: number; away: boolean } | null>(null);
+  const keep = () => {
+    const box = listRef.current;
+    if (box?.clientHeight) keptRef.current = { top: box.scrollTop, away: !selectedInView(box) };
+  };
+  const any = areas.length > 0;
   // An area chosen elsewhere (a click on the model, a link in the text) comes into the list's view – also when the list
   // is shown only later. Only the list scrolls, never the page.
   useEffect(() => {
     const box = listRef.current;
-    if (!box || !selectedKey) return undefined;
+    if (!box) return undefined;
     const reveal = () => {
       const option = box.querySelector('[aria-selected="true"]');
       if (option) showOption(box, option);
     };
-    reveal();
+    if (selectedKey) {
+      reveal();
+      keptRef.current = null;
+      keep();
+    }
     if (typeof ResizeObserver === 'undefined') return undefined;
     const observer = new ResizeObserver(() => {
+      if (!box.clientHeight && keptRef.current) return;
+      if (keptRef.current) box.scrollTop = keptRef.current.top;
       // Typing changes the list's height too: the option the keyboard is on stays in view, not the selected one.
       const keyboard = document.activeElement?.matches('[data-area-search]') && box.querySelector('[data-active]');
-      if (!keyboard) reveal();
+      if (!keyboard && !keptRef.current?.away) reveal();
     });
     observer.observe(box);
     return () => observer.disconnect();
-  }, [selectedKey]);
+  }, [selectedKey, any]);
   if (areas.length === 0) return null;
   const listId = `${list.id}-list`;
   const headings = byTexture(areas).length > 1;
@@ -106,6 +126,7 @@ export function AreaList({ areas, selected, onSelect }: AreaListProps) {
         className={styles.list}
         data-many={list.options.length > 1 || undefined}
         tabIndex={-1}
+        onScroll={keep}
       >
         {headings
           ? byTexture(list.options).map((group) => (

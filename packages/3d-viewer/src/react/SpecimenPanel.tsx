@@ -68,7 +68,7 @@ export function SpecimenPanel({
     },
     hasAreas ? 'areas' : 'texture',
   );
-  const wanted = panel.open || !!panel.section;
+  const wanted = panel.open || !!panel.section || panel.tucked;
   const open = panel.open && !aside;
   const section = aside ? null : panel.section;
   const shown = open || !!section;
@@ -89,8 +89,7 @@ export function SpecimenPanel({
     },
     closeOnPhone() {
       if (!section) return false;
-      onChoose?.(false);
-      panel.choose(false);
+      panel.tuck();
       return true;
     },
     close() {

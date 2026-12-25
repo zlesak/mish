@@ -9,6 +9,8 @@ interface Choice {
   open: boolean;
   /** The part of the panel used last: what a phone shows of an open panel. */
   section: SpecimenSection | null;
+  /** On a phone the panel closed itself, to show the model: still open for the person beside the model. */
+  tucked?: boolean;
 }
 
 /**
@@ -37,7 +39,8 @@ export function useSpecimenPanel(
     setChosen(focused ? { narrow, touched: true, open: true, section: focused } : { ...chosen, narrow });
   }
   const open = !narrow && (chosen.touched ? chosen.open : !!atStart);
-  const section = narrow && chosen.touched && chosen.open ? (chosen.section ?? first) : null;
+  const kept = narrow && chosen.touched && chosen.open;
+  const section = kept && !chosen.tucked ? (chosen.section ?? first) : null;
   return {
     narrow,
     /** The person opened or closed it. */
@@ -46,9 +49,15 @@ export function useSpecimenPanel(
     open,
     /** The part open below the model on a phone. */
     section,
+    /** The panel closed itself on a phone. */
+    tucked: kept && !!chosen.tucked,
     /** The person opened or closed it; on a phone, the part of it. */
     choose(next: boolean, part: SpecimenSection | null = chosen.section) {
-      setChosen({ ...chosen, touched: true, open: next, section: part });
+      setChosen({ ...chosen, touched: true, open: next, section: part, tucked: false });
+    },
+    /** Closes the part a phone shows, without it being the person's choice. */
+    tuck() {
+      setChosen({ ...chosen, tucked: true });
     },
   };
 }

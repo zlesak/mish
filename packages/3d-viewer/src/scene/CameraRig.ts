@@ -352,12 +352,17 @@ export class CameraRig {
   }
 
   /**
-   * A model just put into the scene stands in its middle and at the fitted distance at once: with no flight, a key or a
+   * A model put into the scene (a new one, or one kept in memory) stands in its middle and at the fitted distance at once: with no flight, a key or a
    * press as it arrives cannot leave the camera turning around another point or standing too close (#835).
    */
   place(model: THREE.Object3D, margin = 1.2): void {
     if (!this.attached) return;
     const { camera, controls } = this.attached;
+    // What a damped turn or pan has still to give is given now: later it would move the new model off the middle.
+    const damping = controls.enableDamping;
+    controls.enableDamping = false;
+    controls.update();
+    controls.enableDamping = damping;
     const { center, targetPos, radius } = this.framing(model, margin, this.heading());
     this.cancelFlight();
     camera.position.copy(targetPos);

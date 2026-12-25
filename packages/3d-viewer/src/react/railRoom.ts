@@ -20,9 +20,9 @@ export function railHoldsBoth(rail: HTMLElement): boolean {
   return height === 0 || height >= BOTH_REM * rem();
 }
 
-/** Whether the stage is wide enough for a panel open from the start; a stage without a layout counts as wide. */
-export const stageIsWide = (stage: HTMLElement): boolean =>
-  stage.clientWidth === 0 || stage.clientWidth >= WIDE_STAGE_REM * rem();
+/** Whether the stage is wide enough for a panel open from the start; `null` for a stage without a layout (hidden). */
+export const stageIsWide = (stage: HTMLElement): boolean | null =>
+  stage.clientWidth === 0 ? null : stage.clientWidth >= WIDE_STAGE_REM * rem();
 
 /**
  * Keeps the row of the selection (#668) clear of the camera panel: in the width left of it, and where that is too

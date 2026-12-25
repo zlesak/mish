@@ -129,7 +129,8 @@ viewer.current?.highlightArea(link.modelId, link.textureId, link.color);
 
 - **Kolem čeho se otáčí:** myš, šipky i tlačítka otáčejí kolem téhož bodu uprostřed záběru (`controls.target`).
   Po načtení a po pohledech (kostka, P/B/H/Z, R) je to střed modelu, po zaměření oblasti bod na oblasti, posun a zoom
-  kolečkem k ukazateli ho přesunou. Nově vložený model stojí ve svém středu a ve
+  kolečkem k ukazateli ho přesunou. Model vložený do scény (nový i ten, který
+  zůstal v paměti) stojí ve svém středu a ve
   vzdálenosti, ze které je vidět celý, hned a bez letu (`CameraRig.place`, #835): klávesa nebo stisk, když se objeví,
   tak nenechá kameru otáčet kolem jiného bodu ani stát příliš blízko.
 - **Kroky poměrné k modelu:** zoom je násobek vzdálenosti kamery (`ZOOM_FACTOR` 1,2) v mezích
