@@ -375,14 +375,9 @@ export class ThreeJSScene {
       const model = this.modelManager.findModel(modelId);
       if (model) {
         const auth = await this.getAuthHeaders();
-        try {
-          await this.withSignal(signal, (linked) =>
-            this.textureManager.addMainTexture(textureUrl, model, auth, this.textureProgress, linked),
-          );
-        } catch (error) {
-          if (!signal?.aborted) await this.dropOutdatedTexture(modelId, '', textureUrl);
-          throw error;
-        }
+        await this.withSignal(signal, (linked) =>
+          this.textureManager.addMainTexture(textureUrl, model, auth, this.textureProgress, linked),
+        );
       }
       this.doneUnlessBusy();
     });
@@ -414,27 +409,22 @@ export class ThreeJSScene {
       if (model) {
         const replacing = model.hasOtherTexture(textureId);
         const auth = await this.getAuthHeaders();
-        try {
-          await this.withSignal(signal, (linked) =>
-            this.textureManager.addOtherTexture(
-              textureUrl,
-              textureId,
-              model,
-              auth,
-              this.textureProgress,
-              linked,
-              (next) => this.partsBlend?.prepare(next, textureId, linked),
-              (map) => this.partsBlend?.sourceOf(map),
-            ),
-          );
-          // The blend takes the new file's coverage, and the frame shows it (#805).
-          if (replacing) {
-            this.partsBlend?.sync();
-            this.render();
-          }
-        } catch (error) {
-          if (!signal?.aborted) await this.dropOutdatedTexture(modelId, textureId, textureUrl);
-          throw error;
+        await this.withSignal(signal, (linked) =>
+          this.textureManager.addOtherTexture(
+            textureUrl,
+            textureId,
+            model,
+            auth,
+            this.textureProgress,
+            linked,
+            (next) => this.partsBlend?.prepare(next, textureId, linked),
+            (map) => this.partsBlend?.sourceOf(map),
+          ),
+        );
+        // The blend takes the new file's coverage, and the frame shows it (#805).
+        if (replacing) {
+          this.partsBlend?.sync();
+          this.render();
         }
       }
       this.doneUnlessBusy();
@@ -443,18 +433,17 @@ export class ThreeJSScene {
 
   /**
    * `url` is not coming (failed, or its load cancelled): the file it was to replace is the model's no more (#805).
-   * `textureId` `''` is the main texture.
+   * `textureId` `''` is the main texture; `chosen` is the texture the person chose.
    */
-  async dropOutdatedTexture(modelId: string, textureId: string, url: string): Promise<void> {
+  async dropOutdatedTexture(modelId: string, textureId: string, url: string, chosen?: string | null): Promise<void> {
     const model = this.modelManager.findModel(modelId);
     if (textureId) {
       const held = model?.getOtherTexture(textureId);
       if (held && held.texture.userData['url'] !== url) await this.removeOtherTexture(modelId, textureId);
     } else if (model?.mainTexture && model.mainTexture !== url) {
-      // Also from under a highlight; another texture chosen is shown again.
-      const shown = this.lastSelectedTextureId;
+      // Also from under a highlight; then what is chosen, not what the highlight was drawn from.
       await this.removeMainTexture(modelId);
-      if (shown) await this.switchOtherTexture(modelId, shown);
+      if (chosen) await this.switchOtherTexture(modelId, chosen);
       else this.render();
     }
   }

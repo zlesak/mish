@@ -75,7 +75,9 @@ function setup(csv: Record<string, string[]> = { parts: ['#d22d40'], 'parts-2': 
   const importPartsBlend = vi.fn(() => import('../../src/scene/partsBlend'));
   internals['importPartsBlend'] = () => (loading = importPartsBlend());
   /** A highlight as the worker would draw it: a canvas texture of the main one with the area in. */
-  const highlight = vi.spyOn(textureManager, 'applyMaskToMainTexture').mockImplementation(async (m) => {
+  const highlight = vi.spyOn(textureManager, 'applyMaskToMainTexture').mockImplementation(async (m, ...args) => {
+    // Nothing to draw over.
+    if (args[5] === 'main' && !m.loadedMainTexture) return null;
     m.applyTexture(new THREE.CanvasTexture(document.createElement('canvas')));
     return { model: m, lastSelectedTextureId: 'parts', focus: null };
   });
@@ -644,6 +646,7 @@ describe('#805 the swap of a replaced texture', () => {
     t.parts.userData['url'] = '/a.png';
     vi.spyOn(t.subject, 'init').mockResolvedValue(undefined);
     vi.spyOn(t.subject, 'fitCameraToModel').mockResolvedValue(undefined);
+    const ownLook = t.meshMaterials()[0]!.map;
     const onError = vi.fn();
     const controller = new ViewerController({ onError }, () => t.subject);
     await controller.init(document.createElement('canvas'));
@@ -678,7 +681,7 @@ describe('#805 the swap of a replaced texture', () => {
       return seen;
     }
     const sync = (parts: string, main?: string) => controller.sync(models(parts, main), selection);
-    return { ...t, controller, onError, loaded, held, hold, failing, first, frame, frames, sync, selection };
+    return { ...t, controller, onError, loaded, held, hold, failing, ownLook, first, frame, frames, sync, selection };
   }
 
   it('as it is: the old texture stays until the new one is drawn, then it is freed', async () => {
@@ -1084,24 +1087,68 @@ describe('#805 the swap of a replaced texture', () => {
     expect(t.frame().map).not.toBe(without);
   });
 
-  it.each(['/a2.png', '/main2.png'])(
-    'a highlight on screen when the load of %s is cancelled: nothing of the old file stays',
-    async (url) => {
-      const t = await shown('as-is', { textureId: 'parts', color: '#d22d40' });
-      const composite = t.frame().map;
-      const main = url === '/main2.png';
-      t.hold.add(url);
-      if (main) t.sync('/a.png', url);
-      else t.sync(url);
-      await settle();
-      t.controller.cancelLoading();
-      await t.controller.idle();
-      await settle();
+  /** The highlight of `parts` over the main texture, with `chosen` as the author's choice. */
+  async function lit(chosen: string | null) {
+    const t = await shown('as-is');
+    Object.assign(t.selection, { textureId: chosen });
+    t.sync('/a.png');
+    Object.assign(t.selection, { highlight: { textureId: 'parts', color: '#d22d40' } });
+    t.sync('/a.png');
+    await t.controller.idle();
+    await settle();
+    // Drawn over the main texture, whatever is chosen.
+    expect(t.frame().map).toBeInstanceOf(THREE.CanvasTexture);
+    return t;
+  }
 
-      // The main texture, or the chosen one where the main one is gone.
-      expect(t.frame().map).not.toBe(composite);
-      expect(t.frame().map).toBe(main ? t.model.getOtherTexture('parts')!.texture : t.main);
-      expect(t.onError).not.toHaveBeenCalled();
-    },
-  );
+  it.each([
+    ['/a2.png', 'parts'],
+    ['/a2.png', null],
+    ['/main2.png', 'parts'],
+    ['/main2.png', null],
+  ])('a highlight on screen when the load of %s is cancelled, %s chosen: the old file is gone', async (url, chosen) => {
+    const t = await lit(chosen);
+    const composite = t.frame().map;
+    const main = url === '/main2.png';
+    t.hold.add(url);
+    if (main) t.sync('/a.png', url);
+    else t.sync(url);
+    await settle();
+    t.controller.cancelLoading();
+    await t.controller.idle();
+    await settle();
+
+    // The chosen texture; the main one, or the file's own look where that is gone.
+    expect(t.frame().map).not.toBe(composite);
+    if (!main) expect(t.frame().map).toBe(t.main);
+    else expect(t.frame().map).toBe(chosen ? t.model.getOtherTexture(chosen)!.texture : t.ownLook);
+    expect(t.onError).not.toHaveBeenCalled();
+  });
+
+  it('a failed main texture under a highlight, main chosen: the file’s own look', async () => {
+    const t = await lit(null);
+    t.failing.add('/main2.png');
+    t.sync('/a.png', '/main2.png');
+    await t.controller.idle();
+    await settle();
+
+    expect(t.frame().map).toBe(t.ownLook);
+  });
+
+  it('cancelling on one model leaves what a model left before still holds', async () => {
+    const t = await shown('as-is');
+    const drop = vi.spyOn(t.subject, 'dropOutdatedTexture');
+    t.hold.add('/a2.png');
+    t.sync('/a2.png');
+    await settle();
+    const other = { id: 'm2', url: '/m2.glb', textures: [{ id: 'o', url: '/o.png' }] };
+    const open = () => t.controller.sync([...models('/a2.png'), other], on('m2', 'o'));
+    t.hold.add('/o.png');
+    open();
+    await settle();
+    t.controller.cancelLoading();
+    await t.controller.idle();
+
+    expect(drop.mock.calls.filter(([modelId]) => modelId === 'm1')).toEqual([]);
+  });
 });

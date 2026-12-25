@@ -125,10 +125,7 @@ export class ViewerController {
    * on screen; an aborted one: see {@link leaveModel}. `wanted` stays when it is asked for again, not when the
    * texture was removed in between.
    */
-  private textureLoads = new Map<
-    string,
-    Map<string, { url: string; signal?: AbortSignal; wanted: { replaces?: boolean } }>
-  >();
+  private textureLoads = new Map<string, Map<string, { url: string; signal?: AbortSignal; wanted: object }>>();
   /** The main texture asked for last, per model. */
   private mainLoads = new Map<string, { url: string; done: Promise<void> }>();
   /** The load asked for last, per texture: a new file ends the one of the old. */
@@ -189,14 +186,16 @@ export class ViewerController {
    * version.
    */
   cancelLoading(): void {
+    // Only what this cancel ends: not what leaving a model has ended before.
+    const running = [...this.textureLoads].flatMap(([id, loads]) =>
+      [...loads].filter(([, load]) => load.signal?.aborted === false).map((entry) => [id, ...entry] as const),
+    );
     this.generation.abort();
     this.generation = new AbortController();
     for (const id of this.pendingLoads.keys()) this.cancelled.add(id);
     // A file that was to take another's place: the old one does not stay as if it were current (#805).
-    for (const [id, loads] of this.textureLoads) {
-      for (const [textureId, { url, signal, wanted }] of loads) {
-        if (signal?.aborted && wanted.replaces) void this.run((s) => s.dropOutdatedTexture(id, textureId, url), id);
-      }
+    for (const [id, textureId, { url, signal }] of running) {
+      if (signal?.aborted) void this.run((s) => s.dropOutdatedTexture(id, textureId, url, this.shown.textureId), id);
     }
   }
 
@@ -268,6 +267,10 @@ export class ViewerController {
           }
         } catch (error) {
           fileFailed = !texture && !isAbortError(error);
+          // Nothing comes in its place: the old file is the model's no more (#805).
+          if (texture && !signal.aborted) {
+            await this.scene?.dropOutdatedTexture(modelId, texture.id, texture.url, this.shown.textureId);
+          }
           throw error;
         } finally {
           release();
@@ -645,7 +648,7 @@ export class ViewerController {
   ): void {
     if ((previous.mainTextureUrl ?? null) !== (model.mainTextureUrl ?? null)) {
       // A new one takes the old one's place when it arrives, so the model keeps its picture until then.
-      if (model.mainTextureUrl) this.wantReplacement(model.id, '', model.mainTextureUrl, active);
+      if (model.mainTextureUrl) this.wantTexture(model.id, '', model.mainTextureUrl, active);
       else void this.removeMainTexture(model.id);
       if (this.shown.activeModelId === model.id) {
         // A highlight stays on screen until it is drawn over the new one (#805).
@@ -674,17 +677,8 @@ export class ViewerController {
     }
     const prevIds = new Map((previous.textures ?? []).map((t) => [t.id, t]));
     for (const t of model.textures ?? []) {
-      const old = prevIds.get(t.id)?.url;
-      if (old === t.url) continue;
-      if (old) this.wantReplacement(model.id, t.id, t.url, active);
-      else this.wantTexture(model.id, t.id, t.url, active);
+      if (prevIds.get(t.id)?.url !== t.url) this.wantTexture(model.id, t.id, t.url, active);
     }
-  }
-
-  private wantReplacement(modelId: string, textureId: string, url: string, now: boolean): void {
-    this.wantTexture(modelId, textureId, url, now);
-    const load = this.textureLoads.get(modelId)?.get(textureId);
-    if (load) load.wanted.replaces = true;
   }
 
   /** A texture of the model on screen is downloaded now, one of another model when that is opened. */
@@ -727,10 +721,10 @@ export class ViewerController {
     const correctChanged =
       correct?.textureId !== previousCorrect?.textureId || correct?.color !== previousCorrect?.color;
     this.correct = correct;
-    // A cancelled new file of a texture chosen (again) now is asked for again (#805).
+    // A texture whose load was cancelled is asked for again when it is chosen again (#805).
     if (textureId !== (this.shown.textureId ?? null)) {
       const load = this.textureLoads.get(modelId)?.get(textureId ?? '');
-      if (load?.signal?.aborted && load.wanted.replaces) this.wantTexture(modelId, textureId ?? '', load.url, true);
+      if (load?.signal?.aborted) this.wantTexture(modelId, textureId ?? '', load.url, true);
     }
     this.highlightOn = selection.highlightOn ?? 'main';
 
