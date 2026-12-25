@@ -91,7 +91,7 @@
 }
 
 /* A small phone turned to landscape: the box is as high as the stage to come (the model beside its rows). */
-@media (width < 40rem) and (height < 30rem) {
+@media (width >= 30rem) and (width < 40rem) and (height < 30rem) {
   /* stylelint-disable-next-line selector-pseudo-class-no-unknown -- CSS Modules :global, the mark of the host */
   :global([data-viewer-fill]) .slot {
     min-block-size: max(100svh - 11rem, 13rem);

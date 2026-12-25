@@ -103,9 +103,11 @@ it('#825: in a low window an opened list of areas may make the stage higher, as 
 });
 
 it('#843: on a small phone turned to landscape the model is beside the rows, no higher than other low windows', () => {
-  const rule = css.slice(css.lastIndexOf('@media (width < 40rem) and (height < 30rem)')).replace(/\s+/g, ' ');
+  const rule = css
+    .slice(css.lastIndexOf('@media (width >= 30rem) and (width < 40rem) and (height < 30rem)'))
+    .replace(/\s+/g, ' ');
   expect(rule).toContain(
-    "'stack row row' minmax(4.75rem, auto) 'stack panel appearance' auto 'stack below below' auto",
+    "'stack row row' minmax(4.75rem, auto) 'stack panel appearance' auto 'stack below below' auto / minmax(0, 1fr) minmax(0, 1fr) fit-content(40%)",
   );
   expect(rule).toContain('min-block-size: max(100svh - 11rem, 13rem);');
 });

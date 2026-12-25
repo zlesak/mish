@@ -282,7 +282,7 @@
 }
 
 /* A small phone turned to landscape: the model is beside the viewer's rows, so the scene takes the whole width. */
-@media screen and (width < 40rem) and (height < 30rem) {
+@media screen and (width >= 30rem) and (width < 40rem) and (height < 30rem) {
   .main [data-scene-slot] {
     inline-size: auto;
     margin-inline: calc(-1 * var(--mish-space-4));
