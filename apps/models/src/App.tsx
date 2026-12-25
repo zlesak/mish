@@ -3,13 +3,13 @@ import { Route, Routes, useParams } from 'react-router';
 import { useTranslation } from '@mish/i18n';
 import type { RemoteAppProps } from '@mish/mf-config/contract';
 import { Skeleton } from '@mish/ui/skeleton';
-import { ModelList } from './listing/ModelList';
 import { routes } from './routes';
 import { useViewer } from './common/viewer';
 
-// The listing is the remote's start page and part of its entry chunk; the detail (3D scene) and the upload form are
-// their own chunks, so their code and @mish/ui entries (dialogs, upload components) never load with the listing
-// (nfr.md listing budget, M2-3).
+// The listing, the detail (3D scene) and the upload form are chunks of their own: the listing never loads the other
+// pages' code and @mish/ui entries (dialogs, upload components), and they never load the listing's (filter bar,
+// pagination, rows) – nfr.md budgets, M2-3.
+const ModelList = lazy(() => import('./listing/ModelList').then((m) => ({ default: m.ModelList })));
 const ModelDetailPage = lazy(() => import('./detail/ModelDetailPage').then((m) => ({ default: m.ModelDetailPage })));
 const ModelFormPage = lazy(() => import('./form/ModelForm').then((m) => ({ default: m.ModelFormPage })));
 
@@ -50,7 +50,7 @@ export default function ModelsApp(props: RemoteAppProps) {
   return (
     <div data-remote="models" data-base-path={props.basePath}>
       <Routes>
-        <Route index element={<ModelList {...props} />} />
+        <Route index element={lazyPage(<ModelList {...props} />)} />
         <Route path={routes.create.path} element={form} />
         <Route path={routes.edit.path} element={form} />
         <Route path={routes.detail.path} element={lazyPage(<ModelDetailPage {...props} />)} />

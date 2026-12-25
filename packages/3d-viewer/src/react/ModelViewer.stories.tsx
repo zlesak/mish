@@ -626,12 +626,15 @@ export const ControlHelpStaysOnScroll: Story = {
       timeout: 30_000,
     });
     const help = page.getByRole('button', { name: 'Nápověda k ovládání' });
+    // Into view first, as before any real press: the click hovers it, which opens the help, and only then focuses it.
+    // Outside the window the help would be placed for a "?" that the focus then scrolls, and stay there.
+    help.scrollIntoView({ block: 'center' });
     await userEvent.click(help);
     await expect(help).toHaveAttribute('aria-expanded', 'true');
     const panel = document.getElementById(help.getAttribute('aria-controls')!)!;
     const frames = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     // Beside "?" (placed at its start, the panel's rows meeting the button's), however far React Aria had to shift it
-    // to keep it in the window; placed again within a few frames of a scroll (also the one bringing "?" into view).
+    // to keep it in the window; still there a few frames after a scroll of the page.
     const beside = () => {
       const p = panel.getBoundingClientRect();
       const h = help.getBoundingClientRect();
