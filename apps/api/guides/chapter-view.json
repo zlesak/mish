@@ -26,7 +26,7 @@
             "items": []
           },
           {
-            "content": "Barevný pruh pod názvem ukazuje, ve které podkapitole jste a které už máte přečtené (podkapitola je přečtená, když ji dočtete do konce), a vedle něj „Přečteno X z Y“. Kliknutím na dílek přejdete do jiné podkapitoly; tlačítka dole vedou na předchozí a další podkapitolu.",
+            "content": "Barevný pruh pod názvem ukazuje, ve které podkapitole jste a které už máte přečtené (podkapitola je přečtená, když ji dočtete do konce), a vedle něj „Přečteno X z Y“. Kliknutím na dílek přejdete do jiné podkapitoly; tlačítka dole vedou na předchozí a další podkapitolu. Pod šířkou počítače se při posouvání zpět nahoru schovají a při čtení dál se zase ukážou.",
             "meta": {},
             "items": []
           },
@@ -73,7 +73,7 @@
         },
         "items": [
           {
-            "content": "Slovo s barevným čtverečkem je odkaz na oblast modelu. Po kliknutí se oblast v modelu zvýrazní a odkaz v textu zůstane vyznačený, v řádku dole ve scéně se ukáže barva, název oblasti a název textury. Všechny oblasti modelu najdete pod tlačítkem <b>Oblasti modelu</b> vlevo nahoře ve scéně (na telefonu pod modelem); křížkem v řádku výběr zrušíte. Stejně se model sám natočí při otevření podkapitoly: na její hlavní oblast, nebo na první oblast, na kterou text odkazuje. Tlačítko <b>Zvětšit model</b> skryje text a <b>Zpět k textu</b> ho vrátí na stejné místo (na telefonu je model už přes celou šířku). Pod šířkou počítače můžete model tlačítkem <b>Sbalit model</b> schovat a <b>Zobrazit model</b> vrátit.",
+            "content": "Slovo s barevným čtverečkem je odkaz na oblast modelu. Po kliknutí se oblast v modelu zvýrazní a odkaz v textu zůstane vyznačený, v řádku dole ve scéně se ukáže barva, název oblasti a název textury. Všechny oblasti modelu najdete pod tlačítkem <b>Oblasti modelu</b> vlevo nahoře ve scéně (na telefonu pod modelem); křížkem v řádku výběr zrušíte. Stejně se model sám natočí při otevření podkapitoly: na její hlavní oblast, nebo na první oblast, na kterou text odkazuje. Tlačítko <b>Zvětšit model</b> skryje text a <b>Zpět k textu</b> ho vrátí na stejné místo (na telefonu je model už přes celou šířku). Pod šířkou počítače můžete model tlačítkem <b>Sbalit model</b> odsunout doleva. U levého okraje pak zůstane tlačítko se šipkou (<b>Zobrazit model</b>), kterým ho odkudkoli v kapitole vrátíte, aniž by se posunul text, který čtete.",
             "meta": {},
             "items": []
           },
