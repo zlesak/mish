@@ -284,8 +284,9 @@ test(
   'the control help opens behind "?", passes axe while open and closes on Escape with the focus on "?"',
   { tag: ['@models', '@stack'] },
   async ({ page, context }) => {
-    // 1280 × 800: "?" starts below the fold, so the click scrolls the page first (QA D1: that scroll closed it).
-    await page.setViewportSize({ width: 1280, height: 800 });
+    // A low window, where the viewer has its own height: "?" starts below the fold, so the click scrolls the page first
+    // (QA D1: that scroll closed it).
+    await page.setViewportSize({ width: 1280, height: 420 });
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await useSession(context, 'alice');
     await page.goto(seededPath());

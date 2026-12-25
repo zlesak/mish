@@ -1,22 +1,3 @@
-/* Keeps the place of the 3D viewer while its code loads (CLS <= 0.1, nfr.md): the same box as the viewer's stage
-   (packages/3d-viewer ModelViewer.module.css .stage), so the page below does not jump when the scene appears. */
-.slot {
-  display: grid;
-  place-items: center;
-  min-block-size: 20rem;
-  aspect-ratio: 4 / 3;
-  border: var(--mish-border-width) solid var(--mish-color-border);
-  border-radius: var(--mish-radius-md);
-  background: var(--mish-color-surface-tint);
-}
-
-@media (width < 40rem) {
-  .slot {
-    aspect-ratio: auto;
-    min-block-size: 18rem;
-  }
-}
-
 .scene {
   display: grid;
   gap: var(--mish-space-3);
@@ -108,4 +89,16 @@
   color: var(--mish-color-ink-muted);
   font-size: var(--mish-text-small-size);
   font-weight: 600;
+}
+
+/* Under the two columns, over the full width: what the students' answers say (#613). */
+.after {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mish-space-6);
+  box-sizing: border-box;
+  inline-size: 100%;
+  max-inline-size: var(--mish-size-content-max);
+  margin-inline: auto;
+  padding: var(--mish-space-6) var(--mish-space-4) var(--mish-space-12);
 }

@@ -102,6 +102,13 @@ describe('model detail while loading', () => {
 });
 
 describe('model detail for its owner', () => {
+  it('#613: a model without a file has no scene, its actions and texts stand alone', async () => {
+    render(remote(i18n, '/models/m1'));
+    await screen.findByRole('heading', { level: 1, name: 'Koule' });
+    expect(screen.queryByRole('region', { name: t('detail.scene') })).toBeNull();
+    expect(screen.getByRole('button', { name: t('detail.publish') })).toBeDefined();
+  });
+
   it('M3-3: the conversion warning of the last processing is shown to the owner, with the file and the reason', async () => {
     render(remote(i18n, '/models/m3'));
     expect(await screen.findByText(t('detail.conversionWarning'))).toBeTruthy();

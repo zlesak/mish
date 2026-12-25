@@ -25,6 +25,8 @@ it('keeps the page: the scene, the problem areas and the heatmap each say so', a
   const i18n = await loadI18n();
   render(remote(i18n, '/models/m1'));
   await screen.findByRole('heading', { level: 1, name: 'Koule' });
+  // #613: a model with a file has a place for its scene.
+  expect(screen.getByRole('region', { name: i18n.t('models:detail.scene') })).toBeDefined();
   await waitFor(() =>
     expect(screen.queryAllByRole('button', { name: i18n.t('common:lazyFailed.retry') })).toHaveLength(3),
   );

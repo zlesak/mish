@@ -161,7 +161,12 @@
       "scene": "3D model",
       "problemAreas": "Problémové oblasti",
       "heatmap": "Výběry studentů na textuře"
-    }
+    },
+    "info": {
+      "hide": "Skrýt informace o modelu",
+      "show": "Zobrazit informace o modelu"
+    },
+    "scene": "3D model"
   },
   "conflict": {
     "title": "Model se mezitím změnil",
