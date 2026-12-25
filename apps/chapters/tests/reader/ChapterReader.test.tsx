@@ -1779,6 +1779,182 @@ describe('#392: the reading order is the visual order, also in one column', () =
   });
 });
 
+describe('the reader’s small faults (#825)', () => {
+  const nav = () => screen.getByRole('navigation', { name: t('reader.nav.label') });
+  const button = (name: string) => screen.getByRole('button', { name });
+  // jsdom has no layout: the window's width answers the media queries, and what is hidden has no boxes.
+  let width = 1440;
+  const listeners = new Map<string, Set<() => void>>();
+  const hidden = new Set<Element>();
+  // Restored one by one: the file's own spies (the clock) stay.
+  let spies: { mockRestore: () => void }[] = [];
+  const matches = (query: string) => {
+    const [, op, rem] = /width (<|>=) (\d+)rem/.exec(query) ?? [];
+    return op === '<' ? width < Number(rem) * 16 : op === '>=' && width >= Number(rem) * 16;
+  };
+  const resize = (to: number) =>
+    act(() => {
+      const before = [...listeners.keys()].map((query) => [query, matches(query)] as const);
+      width = to;
+      for (const [query, was] of before)
+        if (matches(query) !== was) for (const listener of listeners.get(query)!) listener();
+    });
+  beforeEach(() => {
+    listeners.clear();
+    hidden.clear();
+    Object.defineProperty(window, 'matchMedia', {
+      configurable: true,
+      writable: true,
+      value: (query: string) => {
+        const set = listeners.get(query) ?? new Set();
+        listeners.set(query, set);
+        return {
+          get matches() {
+            return matches(query);
+          },
+          media: query,
+          addEventListener: (_: string, listener: () => void) => set.add(listener),
+          removeEventListener: (_: string, listener: () => void) => set.delete(listener),
+        };
+      },
+    });
+    spies = [
+      vi.spyOn(Element.prototype, 'getClientRects').mockImplementation(function (this: Element) {
+        return (hidden.has(this) ? [] : [{}]) as unknown as DOMRectList;
+      }),
+    ];
+  });
+  afterEach(() => {
+    delete (window as { matchMedia?: unknown }).matchMedia;
+    delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+    window.location.hash = '';
+    spies.forEach((spy) => spy.mockRestore());
+  });
+
+  const openAt = async (to: number) => {
+    width = to;
+    open('/chapters/c1?subchapter=s1');
+    await screen.findByText('model femur');
+  };
+  // As a browser does with a button the new layout does not have: it cannot be focused and it loses the keyboard.
+  const hide = (element: HTMLElement) => {
+    hidden.add(element);
+    element.focus = () => {};
+  };
+
+  it.each([
+    [1440, 390, 'reader.model.enlarge'],
+    [820, 390, 'reader.model.enlarge'],
+  ] as const)(
+    'on a phone (%i to %i) the keyboard goes from "Zvětšit model" to "Sbalit model"',
+    async (from, to, key) => {
+      await openAt(from);
+      const lost = button(t(key));
+      lost.focus();
+      hide(lost);
+      resize(to);
+      await waitFor(() => expect(document.activeElement).toBe(button(t('reader.model.collapse'))));
+    },
+  );
+
+  it.each([390, 820])('beside the text (%i to 1440) it goes from "Sbalit model" to the model’s name', async (from) => {
+    await openAt(from);
+    const lost = button(t('reader.model.collapse'));
+    lost.focus();
+    hide(lost);
+    lost.blur(); // Chromium drops it by itself
+    resize(1440);
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('heading', { level: 2, name: /Model/ })));
+  });
+
+  it('a button the person left does not take the keyboard with it', async () => {
+    await openAt(820);
+    const left = button(t('reader.model.collapse'));
+    left.focus();
+    left.blur();
+    hide(left);
+    resize(1440);
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it('Tab to what lies under the floating bar brings it above the bar', async () => {
+    await openAt(320);
+    const link = await within(shownText()).findByRole('button', { name: /velký chocholík/ });
+    seen(progress().parentElement!, false);
+    nav().style.position = 'sticky';
+    const box = (top: number, bottom: number) => () => ({ top, bottom, height: bottom - top }) as DOMRect;
+    vi.spyOn(nav(), 'getBoundingClientRect').mockImplementation(box(368, 552));
+    vi.spyOn(link, 'getBoundingClientRect').mockImplementation(box(300, 420));
+    const scrolled = vi.spyOn(window, 'scrollBy').mockImplementation(() => {});
+    spies.push(scrolled);
+    act(() => link.focus());
+    await waitFor(() => expect(scrolled).toHaveBeenCalledWith({ top: 68, behavior: 'instant' }));
+    // One taller than the room above the bar stays where the browser put it.
+    scrolled.mockClear();
+    vi.spyOn(link, 'getBoundingClientRect').mockImplementation(box(100, 600));
+    act(() => link.blur());
+    act(() => link.focus());
+    expect(scrolled).not.toHaveBeenCalled();
+  });
+
+  it('also when the bar only starts to float after the browser has scrolled to what has the keyboard', async () => {
+    await openAt(320);
+    const link = await within(shownText()).findByRole('button', { name: /velký chocholík/ });
+    nav().style.position = 'sticky';
+    const box = (top: number, bottom: number) => () => ({ top, bottom, height: bottom - top }) as DOMRect;
+    vi.spyOn(nav(), 'getBoundingClientRect').mockImplementation(box(368, 552));
+    vi.spyOn(link, 'getBoundingClientRect').mockImplementation(box(448, 568));
+    const scrolled = vi.spyOn(window, 'scrollBy').mockImplementation(() => {});
+    spies.push(scrolled);
+    act(() => link.focus());
+    expect(scrolled).not.toHaveBeenCalled();
+    seen(progress().parentElement!, false);
+    await waitFor(() => expect(scrolled).toHaveBeenCalledWith({ top: 216, behavior: 'instant' }));
+  });
+
+  it('a panel of the viewer: where the browser moves the page but not the text by as much, the text is put back', async () => {
+    await openAt(390);
+    const scene = screen.getByTestId('scene');
+    const panel = document.createElement('button');
+    panel.setAttribute('aria-expanded', 'false');
+    scene.parentElement!.append(panel);
+    const text = screen.getByRole('region', { name: /Hlavice/ }).parentElement!;
+    let y = 2487;
+    let top = -2089;
+    spies.push(vi.spyOn(window, 'scrollY', 'get').mockImplementation(() => y));
+    spies.push(vi.spyOn(text, 'getBoundingClientRect').mockImplementation(() => ({ top }) as DOMRect));
+    const scrolled = vi.spyOn(window, 'scrollBy').mockImplementation(() => {});
+    spies.push(scrolled);
+    const frames: FrameRequestCallback[] = [];
+    const frame = () => frames.splice(0).forEach((run) => run(0));
+    const click = (after: { y: number; top: number }) => {
+      spies.push(vi.spyOn(window, 'requestAnimationFrame').mockImplementation((run) => frames.push(run)));
+      act(() => panel.click());
+      ({ y, top } = after);
+      frame();
+      frame();
+    };
+    click({ y: 2815, top: -2047 });
+    expect(scrolled).toHaveBeenCalledExactlyOnceWith({ top: 42, behavior: 'instant' });
+    // The browser leaves the page: the panel pushes the text, as it should.
+    scrolled.mockClear();
+    click({ y: 2815, top: -1677 });
+    // The browser keeps the text where it was.
+    click({ y: 3185, top: -1677 });
+    expect(scrolled).not.toHaveBeenCalled();
+  });
+
+  it('a page opened on a section’s address brings the section into view once it is there', async () => {
+    const shown: string[] = [];
+    Element.prototype.scrollIntoView = function (this: Element) {
+      shown.push(this.id);
+    };
+    window.location.hash = '#content-s1a';
+    await openAt(1440);
+    await waitFor(() => expect(shown).toEqual(['content-s1a']));
+  });
+});
+
 describe('#392 CH-030: a jump past the end of a subchapter counts like scrolling to it; a focus alone does not', () => {
   // Only the "read" writes: how often "opened" goes out is the writer's business (R56, its own tests).
   const reads = () => puts.filter((p) => p.read).map((p) => p.subchapterId);

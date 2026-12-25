@@ -3,7 +3,16 @@
 // the two are keyed, so a change of the layout moves them and the scene is not made again. Without a model, or without
 // WebGL 2, one column, what stands for the model before the text. A model that cannot be had keeps its column, which
 // says so: that is known only once the models answered, so the page stays put.
-import { useEffect, useLayoutEffect, useRef, useState, type FocusEvent, type ReactNode, type Ref } from 'react';
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type FocusEvent,
+  type ReactNode,
+  type Ref,
+  type RefObject,
+} from 'react';
 import { hasNoWebGL2, looseSceneRule, revealUnderScene, useWideColumns } from '@mish/remote-kit/scene-layout';
 import { useTranslation } from '@mish/i18n';
 import { Button } from '@mish/ui/button';
@@ -59,6 +68,102 @@ export function useSceneSize(stepKey: unknown): SceneSize {
   };
 }
 
+/** What a focused control keeps between itself and the floating bar. */
+const BAR_GAP_PX = 16;
+
+/** The bar floating at the bottom must not lie over what the keyboard just reached (WebKit leaves it there). */
+function revealAboveBar(target: Element, columns: HTMLElement): void {
+  const bar = columns.querySelector<HTMLElement>(`.${styles.nextPrev}[data-floating]`);
+  if (!bar || bar.contains(target) || !target.matches(':focus-visible') || getComputedStyle(bar).position !== 'sticky')
+    return;
+  const model = columns.querySelector<HTMLElement>(`:scope > .${styles.model}`);
+  const stuck = model && !window.matchMedia?.(WIDE_QUERY).matches && getComputedStyle(model).position === 'sticky';
+  const covered = stuck ? model.getBoundingClientRect().bottom : 0;
+  const box = target.getBoundingClientRect();
+  const free = bar.getBoundingClientRect().top - BAR_GAP_PX;
+  if (box.bottom > free && box.height <= free - covered)
+    window.scrollBy({ top: box.bottom - free, behavior: 'instant' });
+}
+
+/** How long after a focus the floating bar coming up still counts as part of that step. */
+const STEP_MS = 500;
+
+/**
+ * Keeps what the keyboard reaches above the floating bar. The browser scrolls to it a frame after the focus (WebKit),
+ * and the bar may only start to float after that scroll, so both are waited for. Returns the focus handler.
+ */
+function useClearOfBar(rootRef: RefObject<HTMLDivElement | null>): (target: Element) => void {
+  const stepRef = useRef<{ target: Element; at: number } | null>(null);
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!root || typeof MutationObserver === 'undefined') return undefined;
+    const observer = new MutationObserver(() => {
+      const step = stepRef.current;
+      if (step && step.target === document.activeElement && performance.now() - step.at < STEP_MS)
+        revealAboveBar(step.target, root);
+    });
+    observer.observe(root, { subtree: true, attributeFilter: ['data-floating'] });
+    return () => observer.disconnect();
+  }, [rootRef]);
+  return (target) => {
+    stepRef.current = { target, at: performance.now() };
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        if (rootRef.current) revealAboveBar(target, rootRef.current);
+      }),
+    );
+  };
+}
+
+/**
+ * A panel of the viewer changes the height of the scene above the text. Near the end of the page WebKit's scroll
+ * anchoring falls short of that, so the text ends up elsewhere: it is put back. Only where the browser moved the page
+ * itself; where the panel is meant to push the text (the top of the page), the scroll stays.
+ */
+function holdText(text: HTMLElement): void {
+  const top = text.getBoundingClientRect().top;
+  const from = window.scrollY;
+  requestAnimationFrame(() =>
+    requestAnimationFrame(() => {
+      const moved = text.getBoundingClientRect().top - top;
+      if (window.scrollY !== from && Math.abs(moved) >= 1) window.scrollBy({ top: moved, behavior: 'instant' });
+    }),
+  );
+}
+
+/**
+ * A button that only one layout has takes the keyboard with it: it goes to the model's name, and on a phone, where the
+ * name is not shown, to "Sbalit model". `held` is the button of the scene's bar that last had the keyboard.
+ */
+function useKeptKeyboard(barRef: RefObject<HTMLDivElement | null>, held: RefObject<Element | null>): void {
+  useEffect(() => {
+    if (typeof window.matchMedia !== 'function') return undefined;
+    const phone = window.matchMedia('(width < 40rem)');
+    const wide = window.matchMedia(WIDE_QUERY);
+    let frame = 0;
+    const give = () => {
+      const lost = held.current;
+      const active = document.activeElement;
+      if (!lost || (active && active !== document.body && active !== lost) || lost.getClientRects().length) return;
+      const bar = barRef.current;
+      const to = phone.matches ? bar?.querySelector<HTMLElement>(`.${styles.collapse}`) : bar?.querySelector('h2');
+      to?.focus({ preventScroll: true });
+    };
+    // After the layout has changed with the window.
+    const later = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(give);
+    };
+    phone.addEventListener('change', later);
+    wide.addEventListener('change', later);
+    return () => {
+      cancelAnimationFrame(frame);
+      phone.removeEventListener('change', later);
+      wide.removeEventListener('change', later);
+    };
+  }, [barRef, held]);
+}
+
 export interface ReaderColumnsProps {
   /** The text column; `inline` is what stands for the model when there is one column (before the text itself). */
   text: (inline: ReactNode) => ReactNode;
@@ -86,6 +191,11 @@ export function ReaderColumns({
   const { t } = useTranslation('chapters');
   const rootRef = useRef<HTMLDivElement>(null);
   const wide = useWideColumns(rootRef);
+  const barRef = useRef<HTMLDivElement>(null);
+  const textRef = useRef<HTMLDivElement>(null);
+  const heldRef = useRef<Element | null>(null);
+  useKeptKeyboard(barRef, heldRef);
+  const clearOfBar = useClearOfBar(rootRef);
   const [plain] = useState(hasNoWebGL2);
   const columns = scene !== null && !plain;
 
@@ -143,7 +253,17 @@ export function ReaderColumns({
   const sceneColumn =
     scene === null ? null : (
       <section key="scene" ref={sceneRef} className={styles.model} aria-labelledby={titleId}>
-        <div className={styles.sceneBar}>
+        <div
+          ref={barRef}
+          className={styles.sceneBar}
+          onFocus={(event) => {
+            heldRef.current = event.target;
+          }}
+          // A button still on screen was left by the person; one that is gone was not.
+          onBlur={(event) => {
+            if (event.target.getClientRects().length) heldRef.current = null;
+          }}
+        >
           <h2 id={titleId} ref={titleRef} tabIndex={-1} className={styles.modelTitle}>
             {title}
           </h2>
@@ -167,6 +287,11 @@ export function ReaderColumns({
           className={styles.sceneBody}
           data-viewer-fill={plain || notice ? undefined : ''}
           data-viewer-notice={notice ? '' : undefined}
+          // Before the viewer's own handler, while the panel is still as it was.
+          onClickCapture={(event) => {
+            const panel = (event.target as Element).closest('button[aria-expanded]');
+            if (panel && !wide && textRef.current) holdText(textRef.current);
+          }}
         >
           {scene}
         </div>
@@ -176,9 +301,12 @@ export function ReaderColumns({
   const textColumn = (
     <div
       key="text"
+      ref={textRef}
       className={styles.textColumn}
       onFocus={(event: FocusEvent) => {
-        if (!wide) revealUnderScene(event, rootRef.current?.querySelector<HTMLElement>(`:scope > .${styles.model}`));
+        const root = rootRef.current;
+        if (!wide) revealUnderScene(event, root?.querySelector<HTMLElement>(`:scope > .${styles.model}`));
+        clearOfBar(event.target);
       }}
     >
       {text(columns ? null : sceneColumn)}

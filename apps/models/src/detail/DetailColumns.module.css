@@ -37,6 +37,41 @@
   margin-inline: auto;
 }
 
+.slot {
+  display: grid;
+  grid-template-rows: 1fr auto 1fr;
+  justify-items: center;
+  text-align: center;
+  min-block-size: 18rem;
+}
+
+/* The wait for the viewer's code, the shell's `Waiting` in it: the words in the middle and seen, the reload that comes
+   when it takes long under them (the rows are equal, so it does not move them), and no skeleton of a list, which is only
+   narrow bars here. */
+.slot > * {
+  grid-row: 2;
+}
+
+.slot > button {
+  grid-row: 3;
+  place-self: start center;
+  margin-block-start: var(--mish-space-4);
+}
+
+.slot > [data-loading] {
+  display: none;
+}
+
+.slot > [role='status'] {
+  position: static;
+  inline-size: auto;
+  block-size: auto;
+  margin: 0;
+  overflow: visible;
+  clip-path: none;
+  white-space: normal;
+}
+
 .stage {
   display: flex;
   flex-direction: column;
@@ -61,14 +96,11 @@
   flex-direction: column;
 }
 
-.slot {
+/* A grid also in the stage, which makes each of its boxes a column; and it keeps its height in a low window, so the
+   words do not move when the reload comes. */
+.layout:not([data-plain]) .stage > .slot {
   display: grid;
-  place-items: center;
   min-block-size: 18rem;
-}
-
-.layout:not([data-plain]) .slot {
-  display: grid;
   color: var(--mish-color-on-stage);
 }
 

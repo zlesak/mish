@@ -417,6 +417,11 @@ function Reading({
     [steps, params, navigate],
   );
   const reveal = useCallback((index: number) => goTo(index, { replace: true }), [goTo]);
+  // A page opened or reloaded on a section's address: Chromium looks for it before the text is there.
+  useEffect(() => {
+    const id = decodeURIComponent(window.location.hash.slice(1));
+    if (id) document.getElementById(id)?.scrollIntoView?.({ block: 'start', behavior: 'instant' });
+  }, []);
 
   // Models of the chapter in one request (R25, MOD-014): a model the reader may not see (a draft for a student,
   // deleted) is left out of the answer and the viewer shows "Model teď není dostupný" for it.

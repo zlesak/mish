@@ -156,11 +156,16 @@ describe('reader layout', () => {
     });
     expect(declarations(print, '.columns:not([data-plain]) .textColumn')['margin-block-start']).toBe('0');
     expect(declarations(print, '.columns:not([data-plain]) .sceneBar')['color']).toBe('inherit');
-    // A phone's rule hides the name; narrow paper shows it.
+    // A phone lays the bar on the stage; on paper it stands in its place.
+    expect(declarations(print, '.columns:not([data-plain]) .sceneBar')['position']).toBe('static');
+    // A phone's rule hides the name; narrow paper shows it, a long one whole.
     expect(declarations(print, '.columns:not([data-plain]) .modelTitle')).toMatchObject({
       position: 'static',
       'inline-size': 'auto',
+      'block-size': 'auto',
+      overflow: 'visible',
       'clip-path': 'none',
+      'white-space': 'normal',
     });
   });
 
