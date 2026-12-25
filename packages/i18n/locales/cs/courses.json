@@ -103,6 +103,7 @@
     },
     "continue": "Pokračovat: {name}",
     "start": "Začít: {name}",
+    "open": "Otevřít: {name}",
     "readAgain": "Číst znovu od začátku: {name}",
     "chapters": "Kapitoly kurzu"
   },
