@@ -42,6 +42,19 @@ describe('the viewer filling a column of a host (#613)', () => {
     expect(fill).toContain('grid-template-rows: minmax(min(12rem, 30svh), 1fr) minmax(4.75rem, auto);');
   });
 
+  it('#825: a low window below two columns (a phone turned): the stage leaves room for the text under it', () => {
+    const low = css.slice(css.indexOf('@media (width >= 40rem) and (width < 64rem) and (height < 30rem)'));
+    const rule = low.slice(0, low.indexOf('\n}'));
+    // Lower than the window less the header and a bar above it; never its 20rem or 4:3, which are higher than it.
+    expect(rule).toMatch(
+      /\.stage:not\(\[data-fullscreen\]\) \{\s*aspect-ratio: auto;\s*min-block-size: 0;\s*block-size: var\(--mish-stage-low, max\(100svh - 11rem, min\(12rem, 60svh\)\)\);/,
+    );
+    // An opened panel is taller, and still leaves a strip under the header (the model detail opens one by itself).
+    expect(rule).toMatch(
+      /:has\(button\[aria-expanded='true'\]:not\(\[data-toggletip\] button\)\) \{\s*block-size: var\(--mish-stage-low, calc\(100svh - 7rem\)\);/,
+    );
+  });
+
   it('the colours for the stage stay out of full screen, which has its own background', () => {
     expect(fill).toContain('.stage:not([data-fullscreen]) .canvas:focus-visible');
     expect(fill).toContain('.viewer > :is(.hint, .correctNote)');
@@ -60,4 +73,10 @@ describe('the tooltip of "Vzhled" with nothing above it in the rail', () => {
       /@media \(width >= 40rem\) \{\s*\.rail > \.appearanceDock:first-child \.tooltip \{\s*inset-block: calc\(100% \+ var\(--mish-space-1\)\) auto;\s*\}/,
     );
   });
+});
+
+it('#825: the help, which opens on hover, is no opened panel: it does not change the height of the scene', () => {
+  const expanded = css.match(/\.stage[^{]*:has\(button\[aria-expanded='true'\][^{]*\{/g) ?? [];
+  expect(expanded).toHaveLength(2);
+  for (const rule of expanded) expect(rule).toContain(':not([data-toggletip] button)');
 });

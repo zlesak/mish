@@ -434,6 +434,14 @@
   }
 }
 
+/* A low window: the viewer's stage is lower than the window (ModelViewer.module.css), but an enlarged one takes it,
+   less the bar above it. */
+@media (width >= 40rem) and (width < 64rem) and (height < 30rem) {
+  .columns[data-enlarged] {
+    --mish-stage-low: calc(100svh - 4.5rem);
+  }
+}
+
 /* Wide (useFloatingNav WIDE_QUERY): the text at reading width, the scene in the rest up to the window's edge. */
 @media (width >= 64rem) {
   .columns:not([data-plain]) {
@@ -707,6 +715,16 @@
    had: its name stays, without the scene and its buttons. A rule here is at least as specific as the one of the screen
    it takes back, for every state (narrow paper takes the phone's rules too). */
 @media print {
+  /* Only title, text and pictures: no progress and "Obsah kapitoly", no step links, nothing of the chapter's handling
+     (quizzes, the teacher's panels, "Zpět na výpis"). */
+  .progressBar,
+  .columns .nextPrev,
+  .after,
+  .heading a,
+  .heading button {
+    display: none;
+  }
+
   .columns .textColumn {
     grid-row: 1;
   }

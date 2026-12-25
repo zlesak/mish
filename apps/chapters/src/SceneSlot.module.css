@@ -79,3 +79,13 @@
   min-block-size: 0;
   padding: var(--mish-space-4);
 }
+
+/* A low window below two columns: the box of the code on its way is as high as the stage to come. */
+@media (width >= 40rem) and (width < 64rem) and (height < 30rem) {
+  /* stylelint-disable-next-line selector-pseudo-class-no-unknown -- CSS Modules :global, the mark of the host */
+  :global([data-viewer-fill]) .slot {
+    aspect-ratio: auto;
+    min-block-size: 0;
+    block-size: max(100svh - 11rem, min(12rem, 60svh));
+  }
+}

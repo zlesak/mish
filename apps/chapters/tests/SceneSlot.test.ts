@@ -28,6 +28,14 @@ describe('the box of the viewer', () => {
     expect(narrow).toMatch(/\.notice,\s*\.slot\s*\{/);
   });
 
+  it('#825: in a low window the box of the code on its way is as low as the stage it holds the place for', () => {
+    const at = css.indexOf('@media (width >= 40rem) and (width < 64rem) and (height < 30rem)');
+    expect(at).toBeGreaterThan(0);
+    expect(css.slice(at)).toMatch(
+      /\[data-viewer-fill\]\) \.slot \{\s*aspect-ratio: auto;\s*min-block-size: 0;\s*block-size: max\(100svh - 11rem, min\(12rem, 60svh\)\);/,
+    );
+  });
+
   it('the wait in the box: the words stay in the middle, the reload comes under them; no skeleton', () => {
     // Rows of equal height around the words: the button does not move them when it comes.
     expect(declarations('.slot')).toMatchObject({

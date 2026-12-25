@@ -40,6 +40,13 @@
   color: var(--mish-color-on-stage);
 }
 
+/* Not on paper: a printed page is its title, text and pictures. */
+@media print {
+  .header {
+    display: none;
+  }
+}
+
 .inner {
   display: flex;
   flex-wrap: wrap;

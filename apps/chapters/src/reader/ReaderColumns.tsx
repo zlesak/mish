@@ -115,16 +115,25 @@ function useClearOfBar(rootRef: RefObject<HTMLDivElement | null>): (target: Elem
   };
 }
 
+/** A person taking the page over. */
+const INPUTS = ['wheel', 'touchstart', 'keydown', 'pointerdown'] as const;
+
 /**
  * A panel of the viewer changes the height of the scene above the text. Near the end of the page WebKit's scroll
  * anchoring falls short of that, so the text ends up elsewhere: it is put back. Only where the browser moved the page
- * itself; where the panel is meant to push the text (the top of the page), the scroll stays.
+ * itself; where the panel is meant to push the text (the top of the page), the scroll stays. Not once the person has
+ * scrolled or pressed something since.
  */
 function holdText(text: HTMLElement): void {
   const top = text.getBoundingClientRect().top;
   const from = window.scrollY;
+  const taken = new AbortController();
+  for (const input of INPUTS)
+    window.addEventListener(input, () => taken.abort(), { passive: true, signal: taken.signal });
   requestAnimationFrame(() =>
     requestAnimationFrame(() => {
+      if (taken.signal.aborted) return;
+      taken.abort();
       const moved = text.getBoundingClientRect().top - top;
       if (window.scrollY !== from && Math.abs(moved) >= 1) window.scrollBy({ top: moved, behavior: 'instant' });
     }),
@@ -144,8 +153,11 @@ function useKeptKeyboard(barRef: RefObject<HTMLDivElement | null>, held: RefObje
     const give = () => {
       const lost = held.current;
       const active = document.activeElement;
-      if (!lost || (active && active !== document.body && active !== lost) || lost.getClientRects().length) return;
+      if (!lost || (active && active !== document.body && active !== lost)) return;
       const bar = barRef.current;
+      // On a phone the name of a shown model is read, not seen: the keyboard does not stay on it either.
+      const unseen = phone.matches && lost.tagName === 'H2' && !bar?.closest('[data-collapsed]');
+      if (lost.getClientRects().length && !unseen) return;
       const to = phone.matches ? bar?.querySelector<HTMLElement>(`.${styles.collapse}`) : bar?.querySelector('h2');
       to?.focus({ preventScroll: true });
     };
@@ -290,7 +302,7 @@ export function ReaderColumns({
           // Before the viewer's own handler, while the panel is still as it was.
           onClickCapture={(event) => {
             const panel = (event.target as Element).closest('button[aria-expanded]');
-            if (panel && !wide && textRef.current) holdText(textRef.current);
+            if (panel && textRef.current) holdText(textRef.current);
           }}
         >
           {scene}

@@ -1944,6 +1944,190 @@ describe('the reader’s small faults (#825)', () => {
     expect(scrolled).not.toHaveBeenCalled();
   });
 
+  // The bar floating, and boxes for it and for a focused control of the text.
+  const box = (top: number, bottom: number) => () => ({ top, bottom, height: bottom - top }) as DOMRect;
+  const floatingBar = async (width: number) => {
+    await openAt(width);
+    const link = await within(shownText()).findByRole('button', { name: /velký chocholík/ });
+    seen(progress().parentElement!, false);
+    nav().style.position = 'sticky';
+    vi.spyOn(nav(), 'getBoundingClientRect').mockImplementation(box(368, 552));
+    const scrolled = vi.spyOn(window, 'scrollBy').mockImplementation(() => {});
+    spies.push(scrolled);
+    return { link, scrolled };
+  };
+
+  it('what a pointer focuses stays where it is', async () => {
+    const { link, scrolled } = await floatingBar(320);
+    vi.spyOn(link, 'getBoundingClientRect').mockImplementation(box(300, 420));
+    const matches = link.matches.bind(link);
+    link.matches = ((selector: string) => selector !== ':focus-visible' && matches(selector)) as Element['matches'];
+    act(() => link.focus());
+    expect(scrolled).not.toHaveBeenCalled();
+  });
+
+  it('what would not fit between the stuck model and the bar stays where it is', async () => {
+    const { link, scrolled } = await floatingBar(320);
+    const model = screen.getByRole('region', { name: /Model/ });
+    model.style.position = 'sticky';
+    vi.spyOn(model, 'getBoundingClientRect').mockImplementation(box(0, 200));
+    vi.spyOn(link, 'getBoundingClientRect').mockImplementation(box(200, 420));
+    act(() => link.focus());
+    expect(scrolled).not.toHaveBeenCalled();
+  });
+
+  it('beside the text the model covers nothing of it', async () => {
+    const { link, scrolled } = await floatingBar(1440);
+    const model = screen.getByRole('region', { name: /Model/ });
+    model.style.position = 'sticky';
+    vi.spyOn(model, 'getBoundingClientRect').mockImplementation(box(0, 900));
+    vi.spyOn(link, 'getBoundingClientRect').mockImplementation(box(300, 420));
+    act(() => link.focus());
+    await waitFor(() => expect(scrolled).toHaveBeenCalled());
+  });
+
+  it('a link of the bar itself moves nothing, nor does anything while the bar rests in its place', async () => {
+    const { link, scrolled } = await floatingBar(320);
+    const own = within(nav()).getByRole('link', { name: /Další podkapitola/ });
+    vi.spyOn(own, 'getBoundingClientRect').mockImplementation(box(377, 543));
+    act(() => own.focus());
+    nav().style.position = 'static';
+    vi.spyOn(link, 'getBoundingClientRect').mockImplementation(box(300, 420));
+    act(() => link.focus());
+    expect(scrolled).not.toHaveBeenCalled();
+  });
+
+  it('a bar that starts to float long after the focus is not that step’s any more', async () => {
+    let now = 1000;
+    spies.push(vi.spyOn(performance, 'now').mockImplementation(() => now));
+    await openAt(320);
+    const link = await within(shownText()).findByRole('button', { name: /velký chocholík/ });
+    nav().style.position = 'sticky';
+    vi.spyOn(nav(), 'getBoundingClientRect').mockImplementation(box(368, 552));
+    vi.spyOn(link, 'getBoundingClientRect').mockImplementation(box(448, 568));
+    const scrolled = vi.spyOn(window, 'scrollBy').mockImplementation(() => {});
+    spies.push(scrolled);
+    act(() => link.focus());
+    now += 600;
+    seen(progress().parentElement!, false);
+    await waitFor(() => expect(nav().hasAttribute('data-floating')).toBe(true));
+    expect(scrolled).not.toHaveBeenCalled();
+  });
+
+  it('a lost button does not take the keyboard from where it has gone meanwhile', async () => {
+    await openAt(820);
+    const lost = button(t('reader.model.collapse'));
+    lost.focus();
+    hide(lost);
+    lost.blur();
+    const taken = screen.getByTestId('scene');
+    taken.focus();
+    resize(1440);
+    expect(document.activeElement).toBe(taken);
+  });
+
+  it('a person who scrolls while the text is about to be put back keeps their place', async () => {
+    await openAt(390);
+    const panel = document.createElement('button');
+    panel.setAttribute('aria-expanded', 'false');
+    screen.getByTestId('scene').parentElement!.append(panel);
+    const text = screen.getByRole('region', { name: /Hlavice/ }).parentElement!;
+    let y = 2487;
+    let top = -2089;
+    spies.push(vi.spyOn(window, 'scrollY', 'get').mockImplementation(() => y));
+    spies.push(vi.spyOn(text, 'getBoundingClientRect').mockImplementation(() => ({ top }) as DOMRect));
+    const scrolled = vi.spyOn(window, 'scrollBy').mockImplementation(() => {});
+    spies.push(scrolled);
+    for (const input of ['wheel', 'touchstart', 'keydown', 'pointerdown']) {
+      const frames: FrameRequestCallback[] = [];
+      const raf = vi.spyOn(window, 'requestAnimationFrame').mockImplementation((run) => frames.push(run));
+      act(() => panel.click());
+      window.dispatchEvent(new Event(input));
+      [y, top] = [y + 328, top + 42];
+      frames.splice(0).forEach((run) => run(0));
+      frames.splice(0).forEach((run) => run(0));
+      raf.mockRestore();
+      expect(scrolled, input).not.toHaveBeenCalled();
+    }
+  });
+
+  it('on a phone the keyboard leaves the model’s name, which is not seen, every time', async () => {
+    await openAt(1280);
+    const enlarge = button(t('reader.model.enlarge'));
+    const collapse = button(t('reader.model.collapse'));
+    const focusOf = (element: HTMLElement) => element.focus.bind(element);
+    const given = [focusOf(enlarge), focusOf(collapse)] as const;
+    const show = (element: HTMLElement, focus: () => void) => {
+      hidden.delete(element);
+      element.focus = focus;
+    };
+    enlarge.focus();
+    hide(enlarge);
+    resize(390);
+    await waitFor(() => expect(document.activeElement).toBe(collapse));
+    show(enlarge, given[0]);
+    hide(collapse);
+    resize(1440);
+    const name = screen.getByRole('heading', { level: 2, name: /Model/ });
+    await waitFor(() => expect(document.activeElement).toBe(name));
+    show(collapse, given[1]);
+    hide(enlarge);
+    resize(390);
+    await waitFor(() => expect(document.activeElement).toBe(collapse));
+  });
+
+  it('the bar does not float where it and the cookie bar would leave under a third of the window', async () => {
+    let height = 568;
+    spies.push(vi.spyOn(window, 'innerHeight', 'get').mockImplementation(() => height));
+    spies.push(vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(() => 184));
+    await openAt(320);
+    seen(progress().parentElement!, false);
+    expect(nav().hasAttribute('data-floating')).toBe(true);
+    // The bar of the cookies comes: 568 - 184 - 240 leaves 144, under a third.
+    act(() => void document.documentElement.style.setProperty('--mish-cookie-bar-height', '240px'));
+    await waitFor(() => expect(nav().hasAttribute('data-floating')).toBe(false));
+    act(() => void document.documentElement.style.removeProperty('--mish-cookie-bar-height'));
+    await waitFor(() => expect(nav().hasAttribute('data-floating')).toBe(true));
+    // A window too low for the bar alone.
+    height = 270;
+    act(() => void window.dispatchEvent(new Event('resize')));
+    await waitFor(() => expect(nav().hasAttribute('data-floating')).toBe(false));
+  });
+
+  it.each(['#%', '#%E0%A4%A'])('a broken address (%s) still shows the chapter', async (hash) => {
+    window.location.hash = hash;
+    await openAt(1440);
+    expect(screen.getByRole('heading', { level: 2, name: /Model/ })).toBeDefined();
+  });
+
+  it.each([
+    ['#content-s1a', 's1', 'Kulovitá hlavice.'],
+    ['#content-s3', 's3', 'hrboly.'],
+  ])('an address with a section and no subchapter (%s) opens the subchapter that has it', async (hash, step, words) => {
+    stored = { lastSubchapterId: 's2', readSubchapterIds: [] };
+    window.location.hash = hash;
+    const shown: string[] = [];
+    Element.prototype.scrollIntoView = function (this: Element) {
+      shown.push(this.id);
+    };
+    open(`/chapters/c1${hash}`);
+    expect(await screen.findByText(words, { exact: false })).toBeDefined();
+    expect(currentLocation()).toBe(`/chapters/c1?subchapter=${step}${hash}`);
+    await waitFor(() => expect(shown).toContain(hash.slice(1)));
+  });
+
+  it.each([
+    ['#chapter-text', '#chapter-text'],
+    // The router would decode it on the way (and fail).
+    ['#%', ''],
+  ])('the remembered subchapter keeps the address’s %s', async (hash, kept) => {
+    stored = { lastSubchapterId: 's2', readSubchapterIds: [] };
+    window.location.hash = hash;
+    open(`/chapters/c1${hash}`);
+    expect(await screen.findByText('Tělo je prohnuté.')).toBeDefined();
+    expect(currentLocation()).toBe(`/chapters/c1?subchapter=s2${kept}`);
+  });
+
   it('a page opened on a section’s address brings the section into view once it is there', async () => {
     const shown: string[] = [];
     Element.prototype.scrollIntoView = function (this: Element) {
