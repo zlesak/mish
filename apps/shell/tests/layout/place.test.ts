@@ -309,6 +309,26 @@ describe('the place on the page over a reload', () => {
     });
 
     it.each([
+      ['Back from a page to a section of it', '/info#cookies', '/info', false],
+      ['Back from a page to a section of another one', '/courses#list', '/info', false],
+      ['Forward from a page to a section of another one', '/info', '/courses#list', true],
+      ['Forward between two entries of one address', '/info', '/info', true],
+    ])('notes the entry left by %s (#846)', (_, first, second, forward) => {
+      window.history.replaceState({ idx: 0 }, '', first);
+      open();
+      push(1, second);
+      const [from, to] = forward ? [0, 1] : [1, 0];
+      const url = [first, second];
+      if (forward) step(0, first);
+      vi.stubGlobal('scrollY', 500);
+      step(to, url[to]!);
+      vi.stubGlobal('scrollY', 0);
+      step(from, url[from]!);
+      vi.advanceTimersByTime(50);
+      expect(window.scrollY).toBe(500);
+    });
+
+    it.each([
       ['a link of the router', () => push(1, '/courses')],
       [
         'a link to a fragment',
