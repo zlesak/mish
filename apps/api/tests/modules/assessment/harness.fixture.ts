@@ -201,6 +201,7 @@ export const fakeModelsApi = {
   },
   getAreas: async (id: string) => realModels.get(id)?.areas ?? null,
   findModelIdsByName: async () => [],
+  getPictureIds: async () => new Map(),
   getModelNames: async (ids: readonly string[]) =>
     new Map(ids.flatMap((id) => (realModels.has(id) ? [[id, `Model ${K}`] as const] : []))),
   getModelForQuiz: async (id: string) =>

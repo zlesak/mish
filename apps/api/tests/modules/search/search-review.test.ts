@@ -51,6 +51,7 @@ const fakeModels: ModelsPublicApi = {
     [...new Set(ids)].filter((id) => id === 'm-1').map((id): PublishedModelRef => ({ id, name: 'Lebka', version: 1 })),
   getAreas: async (id) => (id === 'm-1' ? {} : null),
   findModelIdsByName: async () => [],
+  getPictureIds: async () => new Map(),
   getModelNames: async (ids) => new Map(ids.filter((id) => id === 'm-1').map((id) => [id, 'Lebka'] as const)),
 };
 

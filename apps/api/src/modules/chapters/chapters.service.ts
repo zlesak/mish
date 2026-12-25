@@ -64,6 +64,7 @@ import { UsersPublicApi } from '../users';
 import { ChapterTextSearch, GroupDirectory, OwnerDirectory } from './ports';
 import { ImagesService, type ImageActor } from './images';
 import { literalRegex } from '../../shared/query-text';
+import { withModelPictures } from './model-pictures';
 import { deleteReadingOfChapter } from './reading/reading';
 import { forgetGroupInCourses, reconcileChapter } from './course-grants';
 import { storeChapterIssues } from './chapter-issues';
@@ -268,7 +269,8 @@ export class ChaptersService {
       query.hasIssues === true
         ? { ...toQuickView(d, principal), issueCount: d.issueCount ?? 0 }
         : toQuickView(d, principal);
-    return { total, page: query.page, elements: docs.map(view) };
+    const elements = await withModelPictures(this.models, principal, docs.map(view));
+    return { total, page: query.page, elements };
   }
 
   // -------------------------------------------------------------------------------------------------------- writes

@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { Principal, Role } from '../../src/auth/principal';
-import { checkRole, decide, requiredRoles } from '../../src/authz/engine';
+import { checkRole, decide, pendingFilterFor, requiredRoles } from '../../src/authz/engine';
 import { loadMatrix, parseMatrix } from '../../src/authz/matrix';
 
 const real = loadMatrix();
@@ -80,5 +80,26 @@ describe('matrix cell (checkOrder "condition")', () => {
       value: { deferred: true },
     });
     expect(decide(sample, ['sample.create'], carol, undefined).ok).toBe(false);
+  });
+});
+
+describe('pendingFilterFor (the list filter of a read without a route of its own)', () => {
+  const pictures = (who: Principal) => pendingFilterFor(real, 'downloadModelPicture', who);
+
+  it('gives a role only what its allow cells say: a student the published, a teacher everything', () => {
+    expect(pictures(bart)).toEqual({
+      unrestricted: false,
+      anyOf: [{ action: 'model.read-published', role: 'student', when: ['published'] }],
+    });
+    expect(pictures(alice)).toEqual({ unrestricted: true, anyOf: [] });
+  });
+
+  it('a deny cell and the cell of a role the caller has not add nothing', () => {
+    expect(pendingFilterFor(real, 'createChapter', bart)).toEqual({ unrestricted: false, anyOf: [] });
+    expect(pictures(user('erin-sub'))).toEqual({ unrestricted: false, anyOf: [] });
+  });
+
+  it('refuses an operation the matrix does not know', () => {
+    expect(() => pendingFilterFor(real, 'noSuchOperation', alice)).toThrow(/not in the permission matrix/);
   });
 });

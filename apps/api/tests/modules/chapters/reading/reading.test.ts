@@ -55,6 +55,7 @@ const fakeModels = {
   getPublishedModels: async () => [],
   getAreas: async () => null,
   findModelIdsByName: async () => [],
+  getPictureIds: async () => new Map(),
   getModelNames: async () => new Map(),
 } satisfies ModelsPublicApi;
 @Global()

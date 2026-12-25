@@ -150,6 +150,11 @@ export interface QuickChapterView {
   readonly state: PublicationState;
   readonly mainModelId: string;
   readonly modelIds: readonly string[];
+  /**
+   * Only in listChapters and listChapterReadingProgress (MOD-041): the picture of the main model, for a caller who may
+   * read that model; null otherwise, and when it has none.
+   */
+  readonly mainModelPictureId?: string | null;
   /** Only in the `hasIssues=true` list (CH-039): the stored number of broken area links. */
   readonly issueCount?: number;
   /** ADR 0010 R99, SRC-026: the caller's right to the chapter; only for a teacher or an admin. */

@@ -105,6 +105,11 @@
   .description[data-clamp] {
     display: block;
   }
+
+  /* A picture loaded only near the screen may not be there: no empty place on paper. */
+  .picture:has(img:not([src])) {
+    display: none;
+  }
 }
 
 .meta {

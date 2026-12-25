@@ -735,6 +735,9 @@ importers:
       '@mish/learning':
         specifier: workspace:*
         version: link:../../packages/learning
+      '@mish/remote-kit':
+        specifier: workspace:*
+        version: link:../../packages/remote-kit
       '@mish/rum':
         specifier: workspace:*
         version: link:../../packages/rum

@@ -136,6 +136,13 @@ export type QuickChapter = EntityBase & {
    */
   readonly myRight?: QuickChapterMyRight;
   /**
+   * **#674 (MOD-041, CH-055).** Id obrázku hlavního modelu kapitoly; soubor dá `downloadModelPicture`
+   * s `mainModelId`. Jen ve výpisech `listChapters` a `listChapterReadingProgress`; jinde chybí.
+   * `null` = model obrázek nemá, nebo ho volající nesmí číst (student: model není publikovaný).
+   * @nullable
+   */
+  readonly mainModelPictureId?: string | null;
+  /**
    * **Po v1, PV-8** (CH-039). Počet rozbitých odkazů na oblast modelu v obsahu (uložená projekce
    * přepočítaná při zápisu kapitoly a po `ModelChanged`/`ModelDeleted`). Jen ve výpisu s
    * `hasIssues=true`; jinak chybí.

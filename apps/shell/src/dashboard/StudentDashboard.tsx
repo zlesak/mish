@@ -6,6 +6,7 @@ import { StatusBadge } from '@mish/ui/status-badge';
 import type { MyAttempt } from '@mish/api-client/assessment';
 import type { ReadingChapter } from '@mish/api-client/chapters';
 import type { QuickQuiz } from '@mish/api-client/quizzes';
+import { ModelPicture } from '@mish/remote-kit/model-picture';
 import { PartFailed } from '../errors/PartFailed';
 import { StudyBlock, useMyStudy } from '../profile/MyStudy';
 import { WithTexts } from '../texts';
@@ -66,6 +67,11 @@ function ReadingItem({ entry, first }: { entry: ReadingChapter; first: boolean }
     );
   return (
     <li className={styles.first}>
+      {entry.chapter.mainModelPictureId && entry.chapter.mainModelId ? (
+        <span className={styles.specimen}>
+          <ModelPicture modelId={entry.chapter.mainModelId} pictureId={entry.chapter.mainModelPictureId} />
+        </span>
+      ) : null}
       <span className={styles.firstName}>{name}</span>
       <span className={styles.meta}>{meta}</span>
       {bar}

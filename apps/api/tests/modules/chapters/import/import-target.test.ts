@@ -82,6 +82,7 @@ const fakeModels: ModelsPublicApi = {
     return ['m-pub', 'm-2', 'm-3', 'm-draft'].includes(id) ? {} : null;
   },
   findModelIdsByName: async () => [],
+  getPictureIds: async () => new Map(),
   getModelNames: async (ids) => new Map(ids.map((id) => [id, `Model ${id}`])),
 };
 

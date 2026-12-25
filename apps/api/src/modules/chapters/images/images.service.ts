@@ -23,10 +23,11 @@ import {
   type Principal,
   type Result,
   type VirusScanner,
+  pendingFilterFor,
 } from '@mish/service-kit';
 import { readImagePart } from '../../../shared/read-image-part';
 import { onRequestLost, RequestLostError } from '../../../shared/request-lost';
-import { filterNeedsGroups, pendingFilterFor, readableChapterFilter, readFilter } from '../access';
+import { filterNeedsGroups, readableChapterFilter, readFilter } from '../access';
 import { GroupDirectory } from '../ports';
 import { CHAPTERS_COLLECTION, type ChapterDocument } from '../chapter';
 import { chaptersHoldingInHistory, HISTORY_HOLDERS_BATCH } from '../versions/versions';
