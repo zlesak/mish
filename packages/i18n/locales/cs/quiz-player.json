@@ -116,7 +116,7 @@
       "loadingScene": "Načítám model…",
       "noModelTitle": "Na tuto otázku v tomto prohlížeči nejde odpovědět",
       "noModelBody": "Prohlížeč neumí zobrazit 3D model (WebGL 2). Otevřete kvíz v jiném prohlížeči nebo na jiném zařízení. Ostatní otázky můžete zodpovědět tady.",
-      "answered": "Vaše dřívější odpověď: oblast {letter}. Zůstává uložená.",
+      "answered": "Vaše dřívější odpověď: oblast {letter}.",
       "modelGoneTitle": "Model teď není dostupný",
       "modelGoneBody": "Na tuto otázku teď nejde odpovědět. Model mohl být mezitím upraven, skryt nebo smazán. Ostatní otázky můžete zodpovědět."
     },

@@ -116,7 +116,7 @@
       "loadingScene": "Loading the model…",
       "noModelTitle": "This question cannot be answered in this browser",
       "noModelBody": "The browser cannot show the 3D model (WebGL 2). Open the quiz in another browser or on another device. You can answer the other questions here.",
-      "answered": "Your earlier answer: area {letter}. It stays saved.",
+      "answered": "Your earlier answer: area {letter}.",
       "modelGoneTitle": "The model is not available now",
       "modelGoneBody": "This question cannot be answered now. The model may have been changed, hidden or deleted in the meantime. You can answer the other questions."
     },
