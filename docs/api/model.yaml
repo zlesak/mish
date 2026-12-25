@@ -240,7 +240,12 @@ paths:
               schema:
                 $ref: './common.yaml#/components/schemas/Problem'
         '429':
-          description: Příliš mnoho nahrání z jedné adresy (limit brány pro nahrávání).
+          description: |
+            Příliš mnoho nahrání z jedné adresy (limit brány pro nahrávání). Odpoví nginx (`REQUEST_INVALID`, titulek
+            `Too many requests`, typ `about:blank`) s hlavičkou `Retry-After`.
+          headers:
+            Retry-After:
+              $ref: './common.yaml#/components/headers/RetryAfter'
           content:
             application/problem+json:
               schema:

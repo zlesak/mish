@@ -328,7 +328,7 @@ do záznamů Keycloaku o útocích i do logů a auditu aplikace.
 ## Omezení počtu požadavků
 
 `limit_req` v nginx podle adresy spojení (ne podle `X-Forwarded-For`), odpověď `429` (T-B1-05,
-T-B5-03). Celá třída může sedět za jednou univerzitní NAT adresou (`nfr.md`: 300 studentů píše kvíz
+T-B5-03). Cesty zóny `upload` ji vracejí jako problem+json s `Retry-After: 2`, stejně jako `impact` s `Retry-After: 6`. Celá třída může sedět za jednou univerzitní NAT adresou (`nfr.md`: 300 studentů píše kvíz
 naráz), proto jsou limity nastavené proti záplavě z jedné adresy, ne proti běžné třídě. Všechny
 hodnoty jsou první odhad; **kalibrace k6 (M3-11, 30. 11. 2026) je potvrdila**, viz níže.
 
@@ -353,7 +353,7 @@ zónu plnou. První běh kalibrace pustil 600 požadavků na token endpoint hned
 136 z nich dostalo `429` (burst 300 + 30 r/s se nestihl doplnit); po 20 s pauze prošlo 600 za 10 s čistě. Hodnoty zón se
 nemění; třída, která se přihlásí dvakrát za sebou do deseti sekund, `429` dostane.
 
-Velká těla přijímají jen cesty nahrávání (`/api/models/uploads` a `/api/chapters/imports/moodle` 151 MiB, obrázek kapitoly 6 MiB, zápis kapitoly 2 MiB); jinde je limit 1 MB, u uložení odpovědi pokusu (R42) a u `/api/learning-events` jen 16 KiB (app tam bere nejvýš 8 KiB). `smoke.sh` ověřuje `429`
+Velká těla přijímají jen cesty nahrávání (`/api/models/uploads` a `/api/chapters/imports/moodle` 151 MiB, obrázek kapitoly 6 MiB, obrázek modelu a zápis kapitoly 2 MiB); jinde je limit 1 MB, u uložení odpovědi pokusu (R42) a u `/api/learning-events` jen 16 KiB (app tam bere nejvýš 8 KiB). `smoke.sh` ověřuje `429`
 pro login (i když každý požadavek nese jinou `X-Forwarded-For`), upload, import z Moodlu (vlastní zóna: hned po
 vyčerpání zóny `upload` projde, nad svým burstem `429`, #356), spuštění i odevzdání kvízu
 a uložení odpovědí (jeden token omezen i se schématem `bearer`, druhý token ze stejné adresy projde) jako poslední krok (zóny se pak pár sekund doplňují).

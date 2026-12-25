@@ -20,7 +20,8 @@ interface Location {
 /** Top-level-in-server regex and named locations, in file order. */
 function locations(conf: string): Location[] {
   const out: Location[] = [];
-  const re = /location\s+(~\*?|=|\^~)?\s*(\S+)\s*\{([^{}]*)\}/g;
+  // A block ends at its closing line: an `if` or a JSON body inside has braces of its own.
+  const re = /^ {4}location\s+(~\*?|=|\^~)?\s*(\S+)\s*\{(.*?)^ {4}\}/gms;
   for (const [, modifier = '', pattern = '', body = ''] of conf.matchAll(re)) out.push({ modifier, pattern, body });
   return out;
 }
@@ -88,10 +89,33 @@ describe('model uploads through the gateway (M2-4, R30)', () => {
     expect(Number(rate![1])).toBeGreaterThanOrEqual(12);
   });
 
-  it('a model picture takes the JSON location: the default body limit fits its 1 000 000 bytes, upload zone', () => {
+  it('a model picture has its own location: its limit and a little framing through, problem+json over it', () => {
     const picture = routed('/api/models/pictures')!;
-    expect(picture.pattern).toBe(routed('/api/models')!.pattern);
-    expect(directive(picture.body, 'client_max_body_size')).toBeUndefined();
+    expect(picture.pattern).toMatch(/pictures/);
+    expect(routed('/api/models/pictures/')?.pattern).toBe(picture.pattern);
+    expect(routed('/api/models/665f1c2ab4a3e21f9c0d1e7a')?.pattern).not.toMatch(/pictures/);
+    const limit = bytes(directive(picture.body, 'client_max_body_size')!);
+    // docs/api/model.yaml: 1 000 000 bytes, the app's own refusal just over it.
+    expect(limit).toBeGreaterThan(1_000_000 + 64 * 1024);
+    expect(limit).toBeLessThanOrEqual(2 * 1024 * 1024);
+    expect(directive(picture.body, 'error_page')).toBe('413 = @upload_too_large');
+    expect(picture.body).toMatch(/limit_req\s+zone=upload\s+burst=40\s/);
+    expect(picture.body).toContain('$http_authorization = ""');
+  });
+
+  it('every location of zone=upload answers 429 as problem+json, Retry-After = the interval of the zone', () => {
+    const upload = locations(template).filter((l) => /limit_req\s+zone=upload\s/.test(l.body));
+    expect(upload).toHaveLength(4);
+    for (const { body } of upload) expect(body).toMatch(/error_page 429 = @upload_too_many;/);
+    const named = locations(template).find((l) => l.pattern === '@upload_too_many')!.body;
+    const rate = Number(/zone=upload:\S+ rate=(\d+)r\/m;/.exec(template)![1]);
+    expect(named).toContain(`add_header Retry-After ${60 / rate} always;`);
+    expect(directive(named, 'default_type')).toBe('application/problem+json');
+    expect(JSON.parse(/return\s+429\s+'([^']+)'/.exec(named)![1]!)).toMatchObject({
+      status: 429,
+      code: 'REQUEST_INVALID',
+    });
+    expect(named).toContain('headers-common.conf');
   });
 
   it('createModel / updateModel are JSON: the default small body limit, but still the upload zone', () => {
