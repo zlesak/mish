@@ -7,8 +7,17 @@ const phone = (matches: boolean) =>
 
 function setup() {
   const { result } = renderHook(useStageLayout);
-  const appearance = { isOpen: () => true, hasFocus: () => false, close: vi.fn() };
-  const panel = { close: vi.fn(() => true), shown: () => true, closeOnPhone: () => false, focusAreas: () => false };
+  const appearance = { isOpen: () => true, hasFocus: () => false, close: vi.fn(), wanted: () => true, drop: vi.fn() };
+  const panel = {
+    close: vi.fn(() => true),
+    shown: () => true,
+    hasFocus: () => false,
+    wanted: () => true,
+    touched: () => false,
+    drop: vi.fn(),
+    closeOnPhone: () => false,
+    focusAreas: () => false,
+  };
   result.current.appearanceRef.current = appearance;
   result.current.panelRef.current = panel;
   return { layout: result.current, appearance, panel };
@@ -20,8 +29,8 @@ describe('useStageLayout', () => {
   it('lets both stay open beside the model', () => {
     const { layout, appearance, panel } = setup();
     expect(layout.narrow).toBe(false);
-    layout.onPanelShown();
-    layout.onAppearanceOpen();
+    layout.choose('panel', true);
+    layout.choose('appearance', true);
     expect(appearance.close).not.toHaveBeenCalled();
     expect(panel.close).not.toHaveBeenCalled();
   });
@@ -30,9 +39,9 @@ describe('useStageLayout', () => {
     phone(true);
     const { layout, appearance, panel } = setup();
     expect(layout.narrow).toBe(true);
-    layout.onPanelShown();
+    layout.choose('panel', true);
     expect(appearance.close).toHaveBeenCalledOnce();
-    layout.onAppearanceOpen();
+    layout.choose('appearance', true);
     expect(panel.close).toHaveBeenCalledOnce();
   });
 

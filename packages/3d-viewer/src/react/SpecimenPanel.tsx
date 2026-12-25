@@ -1,4 +1,4 @@
-import { useId, useImperativeHandle, useLayoutEffect, useRef, type KeyboardEvent, type Ref } from 'react';
+import { useId, useImperativeHandle, useRef, type KeyboardEvent, type Ref } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { useTranslation } from '@mish/i18n';
 import { Button } from '@mish/ui/button';
@@ -15,17 +15,27 @@ export interface SpecimenPanelHandle {
   close(): boolean;
   /** The panel or a part of it is open. */
   shown(): boolean;
+  /** The focus is in the panel or on its button. */
+  hasFocus(): boolean;
+  /** It is to be open in this layout, whether there is room for it or not. */
+  wanted(): boolean;
+  /** The person opened or closed it; else it is as it was from the start. */
+  touched(): boolean;
+  /** Closes it also where it is only set aside for lack of room. */
+  drop(): void;
 }
 
 export interface SpecimenPanelProps extends SpecimenContentProps {
   /** Open from the start on a wide screen (the page of a model); a chapter starts closed. */
   openOnWide: boolean;
-  /** The stage is wide enough for a panel open from the start. */
-  wide: boolean;
+  /** The stage is wide enough for a panel open from the start; `null` until it was measured. */
+  wide: boolean | null;
   /** The layout of a phone: the panel is a bar below the model. */
   narrow: boolean;
-  /** The panel or a part of it has just opened: what shares its place may step aside. */
-  onShown?: () => void;
+  /** There is no room for it beside "Vzhled": closed for as long. */
+  aside?: boolean;
+  /** The person opened (`true`) or closed it: what shares its place makes room. */
+  onChoose?: (opened: boolean) => void;
   ref?: Ref<SpecimenPanelHandle>;
 }
 
@@ -38,7 +48,8 @@ export function SpecimenPanel({
   openOnWide,
   wide,
   narrow,
-  onShown,
+  aside = false,
+  onChoose,
   texture,
   areas,
   noNamedAreas,
@@ -46,20 +57,22 @@ export function SpecimenPanel({
 }: SpecimenPanelProps) {
   const { t } = useTranslation('viewer');
   const id = useId();
-  const panel = useSpecimenPanel(openOnWide, wide, narrow, () => {
-    const part = document.activeElement?.closest(`[id="${id}-content"] [data-panel-section]`);
-    return (part?.getAttribute('data-panel-section') as SpecimenSection | undefined) ?? null;
-  });
-  const shown = panel.open || !!panel.section;
-  const heardRef = useRef(onShown);
-  useLayoutEffect(() => {
-    heardRef.current = onShown;
-  });
-  useLayoutEffect(() => {
-    if (shown) heardRef.current?.();
-  }, [shown]);
-  const root = useRef<HTMLDivElement>(null);
   const hasAreas = !!areas || !!noNamedAreas;
+  const panel = useSpecimenPanel(
+    openOnWide,
+    wide,
+    narrow,
+    () => {
+      const part = document.activeElement?.closest(`[id="${id}-content"] [data-panel-section]`);
+      return (part?.getAttribute('data-panel-section') as SpecimenSection | undefined) ?? null;
+    },
+    hasAreas ? 'areas' : 'texture',
+  );
+  const wanted = panel.open || !!panel.section;
+  const open = panel.open && !aside;
+  const section = aside ? null : panel.section;
+  const shown = open || !!section;
+  const root = useRef<HTMLDivElement>(null);
 
   const button = (part: SpecimenSection | 'panel') =>
     root.current?.querySelector<HTMLButtonElement>(`[data-panel-toggle="${part}"] button`) ?? null;
@@ -75,24 +88,30 @@ export function SpecimenPanel({
       return !!target;
     },
     closeOnPhone() {
-      if (!panel.section) return false;
-      panel.close();
+      if (!section) return false;
+      onChoose?.(false);
+      panel.choose(false);
       return true;
     },
     close() {
       if (!shown) return false;
-      panel.close();
+      panel.choose(false);
       return true;
     },
     shown: () => shown,
+    hasFocus: () => !!root.current?.contains(document.activeElement),
+    wanted: () => wanted,
+    touched: () => panel.touched,
+    drop: () => panel.choose(false),
   }));
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (event.key !== 'Escape' || event.defaultPrevented || !(panel.open || panel.section)) return;
+    if (event.key !== 'Escape' || event.defaultPrevented || !shown) return;
     // Taken: the same Escape must not also leave the full screen.
     event.preventDefault();
-    const back = button(panel.section ?? 'panel');
-    panel.close();
+    const back = button(section ?? 'panel');
+    onChoose?.(false);
+    panel.choose(false);
     back?.focus();
   };
 
@@ -118,15 +137,20 @@ export function SpecimenPanel({
 
   const wideLabel = texture && hasAreas ? t('panel.title') : texture ? t('textures.label') : t('areas.label');
   const shownTexture = texture?.choices.find((choice) => choice.id === texture.activeId);
-  const section = panel.section;
+
+  const choose = (next: boolean, part?: SpecimenSection) => {
+    onChoose?.(next);
+    panel.choose(next, part);
+  };
+  const chooseSection = (part: SpecimenSection) => choose(section !== part, part);
 
   // One button on a wider screen; on a phone one for each section, under the model.
   const buttons = !panel.narrow
-    ? toggle('panel', wideLabel, panel.open, panel.toggle)
+    ? toggle('panel', wideLabel, open, () => choose(!open))
     : [
         texture
           ? toggle('texture', t('panel.textureValue', { name: shownTexture?.label ?? '' }), section === 'texture', () =>
-              panel.toggleSection('texture'),
+              chooseSection('texture'),
             )
           : null,
         hasAreas
@@ -134,7 +158,7 @@ export function SpecimenPanel({
               'areas',
               areas ? t('panel.areasValue', { count: areas.areas.length }) : t('areas.label'),
               section === 'areas',
-              () => panel.toggleSection('areas'),
+              () => chooseSection('areas'),
             )
           : null,
       ];
@@ -150,7 +174,7 @@ export function SpecimenPanel({
         data-panel-content=""
         className={styles.content}
         data-callout-obstacle=""
-        hidden={panel.narrow ? !section : !panel.open}
+        hidden={panel.narrow ? !section : !open}
       >
         <div data-panel-section="texture" hidden={panel.narrow && section !== 'texture'}>
           <TextureContent texture={texture} />
