@@ -3,10 +3,10 @@
 // by `questionId`, never by its text); the page derives nothing of the key (a texture's correct area is outlined only
 // from `correctAnswer.letter`; the area's name is `correctAnswer.areaName` and is not handed to the model). Plain text
 // only (R42, S12).
-import { useId } from 'react';
+import { useId, useState } from 'react';
 import { useTranslation } from '@mish/i18n';
 import { isEmptyAnswer } from '@mish/quiz-core';
-import { LazySection, lazyRetry } from '@mish/ui/notification';
+import { LazySection, lazyRetry, Notification } from '@mish/ui/notification';
 import { ScrollRegion } from '@mish/ui/scroll-region';
 import type { CorrectAnswer, QuizItem, QuizResultItem, StudentAnswer } from '@mish/api-client/assessment';
 import { useTypeLabel } from '../player/labels';
@@ -74,7 +74,6 @@ export function ResultItem({ item, number, total }: { item: QuizResultItem; numb
       : item.outcome === 'incorrect'
         ? t('result.outcome.incorrect')
         : t('result.outcome.unanswered');
-  const answeredArea = item.answer?.type === 'TEXTURE_CLICK';
 
   return (
     <article className={styles.card} data-outcome={item.outcome} aria-labelledby="quiz-step">
@@ -138,31 +137,59 @@ export function ResultItem({ item, number, total }: { item: QuizResultItem; numb
         </dl>
       )}
 
-      {q.type === 'TEXTURE_CLICK' ? (
-        <>
-          <section
-            className={styles.sceneSlot}
-            aria-label={answeredArea ? t('result.scene') : t('result.sceneUnanswered')}
-          >
-            <LazySection
-              name={t('result.scenePart', { n: number })}
-              fallback={<p className={styles.muted}>{t('common.loading')}</p>}
-            >
-              <TextureScene
-                model={q.model}
-                textureId={q.textureId}
-                letters={q.letters}
-                selectedLetter={item.answer?.type === 'TEXTURE_CLICK' ? item.answer.letter : null}
-                correctLetter={correct?.type === 'TEXTURE_CLICK' ? correct.letter : null}
-              />
-            </LazySection>
-          </section>
-          {/* #724: without WebGL 2 the slot says the model cannot be shown: nothing about what is in it. */}
-          {canDrawModels() ? (
-            <p className={styles.hint}>{answeredArea ? t('result.sceneHint') : t('result.sceneHintUnanswered')}</p>
-          ) : null}
-        </>
+      {item.question.type === 'TEXTURE_CLICK' ? (
+        <ResultScene item={item} question={item.question} number={number} />
       ) : null}
     </article>
+  );
+}
+
+/**
+ * The model of a question about areas with its hint. A model that is gone leaves neither (#777): a message stands in
+ * their place, the answers stay above in words. Remembered by the model's file, so the next question's model is asked.
+ */
+function ResultScene({
+  item,
+  question: q,
+  number,
+}: {
+  item: QuizResultItem;
+  question: Extract<QuizResultItem['question'], { type: 'TEXTURE_CLICK' }>;
+  number: number;
+}) {
+  const { t } = useTranslation('quiz-player');
+  const [goneFile, setGoneFile] = useState<string>();
+  const correct = item.correctAnswer;
+  const answeredArea = item.answer?.type === 'TEXTURE_CLICK';
+
+  if (goneFile !== undefined && goneFile === q.model.fileId) {
+    return (
+      <Notification tone="info" live="polite" title={t('result.modelGoneTitle')}>
+        {t('result.modelGoneBody')}
+      </Notification>
+    );
+  }
+  return (
+    <>
+      <section className={styles.sceneSlot} aria-label={answeredArea ? t('result.scene') : t('result.sceneUnanswered')}>
+        <LazySection
+          name={t('result.scenePart', { n: number })}
+          fallback={<p className={styles.muted}>{t('common.loading')}</p>}
+        >
+          <TextureScene
+            model={q.model}
+            textureId={q.textureId}
+            letters={q.letters}
+            selectedLetter={item.answer?.type === 'TEXTURE_CLICK' ? item.answer.letter : null}
+            correctLetter={correct?.type === 'TEXTURE_CLICK' ? correct.letter : null}
+            onUnavailable={() => setGoneFile(q.model.fileId)}
+          />
+        </LazySection>
+      </section>
+      {/* #724: without WebGL 2 the slot says the model cannot be shown: nothing about what is in it. */}
+      {canDrawModels() ? (
+        <p className={styles.hint}>{answeredArea ? t('result.sceneHint') : t('result.sceneHintUnanswered')}</p>
+      ) : null}
+    </>
   );
 }

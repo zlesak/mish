@@ -255,11 +255,18 @@ export function TextureInput({ question, answer, onChange }: QuestionInputProps<
   const pick = (letter: string) => onChange({ type: 'TEXTURE_CLICK', letter });
   // #720: without the model the letters mean nothing, so none are offered; an answer given elsewhere stays.
   const [canDraw] = useState(canDrawModels);
-  if (!canDraw) {
+  // #777: the same when the model is gone (unpublished or deleted). By its file: the next question's model is asked.
+  const [goneFile, setGoneFile] = useState<string>();
+  const gone = goneFile !== undefined && goneFile === question.model.fileId;
+  if (!canDraw || gone) {
     return (
       <>
-        <Notification tone="warning" live="polite" title={t('player.texture.noModelTitle')}>
-          {t('player.texture.noModelBody')}
+        <Notification
+          tone="warning"
+          live="polite"
+          title={gone ? t('player.texture.modelGoneTitle') : t('player.texture.noModelTitle')}
+        >
+          {gone ? t('player.texture.modelGoneBody') : t('player.texture.noModelBody')}
         </Notification>
         {chosen ? <p className={styles.hint}>{t('player.texture.answered', { letter: chosen })}</p> : null}
       </>
@@ -276,6 +283,7 @@ export function TextureInput({ question, answer, onChange }: QuestionInputProps<
             letters={question.letters}
             selectedLetter={chosen ?? null}
             onSelectLetter={pick}
+            onUnavailable={() => setGoneFile(question.model.fileId)}
             {...(quizId ? { quizId } : {})}
           />
         </LazySection>

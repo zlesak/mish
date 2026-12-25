@@ -116,7 +116,9 @@
       "loadingScene": "Načítám model…",
       "noModelTitle": "Na tuto otázku v tomto prohlížeči nejde odpovědět",
       "noModelBody": "Prohlížeč neumí zobrazit 3D model (WebGL 2). Otevřete kvíz v jiném prohlížeči nebo na jiném zařízení. Ostatní otázky můžete zodpovědět tady.",
-      "answered": "Vaše dřívější odpověď: oblast {letter}. Zůstává uložená."
+      "answered": "Vaše dřívější odpověď: oblast {letter}. Zůstává uložená.",
+      "modelGoneTitle": "Model teď není dostupný",
+      "modelGoneBody": "Na tuto otázku teď nejde odpovědět. Model mohl být mezitím upraven, skryt nebo smazán. Ostatní otázky můžete zodpovědět."
     },
     "summary": {
       "missingTitle": "{count, plural, one {Zbývá zodpovědět # otázka} few {Zbývá zodpovědět # otázky} other {Zbývá zodpovědět # otázek}}",
@@ -227,6 +229,8 @@
     "sceneHint": "Označení v modelu ukazuje odpověď. Správnou oblast model obtáhne, jen když vyučující zobrazení správných odpovědí povolil.",
     "sceneUnanswered": "3D model k otázce",
     "sceneHintUnanswered": "Na otázku není odpověď. Správnou oblast model obtáhne, jen když vyučující zobrazení správných odpovědí povolil.",
+    "modelGoneTitle": "Model teď není dostupný",
+    "modelGoneBody": "Model mohl být mezitím upraven, skryt nebo smazán.",
     "scenePart": "Model k otázce {n, number}"
   }
 }

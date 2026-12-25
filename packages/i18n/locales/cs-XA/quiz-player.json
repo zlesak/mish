@@ -116,7 +116,9 @@
       "loadingScene": "⟦Ňááčíťáám móďěěl…⟧",
       "noModelTitle": "⟦Ňáá ťůťóó óťáážků v ťóómťó přóóhlížěěčí ňěějďě óóďpóvěěďěť⟧",
       "noModelBody": "⟦Přóóhlížěěč ňěůůmí žóóbřážííť 3Ď móďěěl (WěbGL 2). ÓÓťěvřěěťě kvííž v jíňéém přóhlíížěčíí ňěbóó ňá jííňém žáářížěěňí. ÓÓšťáťňíí óťáážký můůžěťěě žóďpóóvěďěěť ťáďýý.⟧",
-      "answered": "⟦Váášě ďříívějšíí óďpóóvěď: óóblášť {letter}. Žůůšťáváá ůlóóžěňáá.⟧"
+      "answered": "⟦Váášě ďříívějšíí óďpóóvěď: óóblášť {letter}. Žůůšťáváá ůlóóžěňáá.⟧",
+      "modelGoneTitle": "⟦Móóďěl ťěěď ňěňíí ďóšťůůpňý⟧",
+      "modelGoneBody": "⟦Ňáá ťůťóó óťáážků ťěěď ňějďěě óďpóóvěďěěť. Móďěěl móhl býýť měžííťím ůůpřávěěň, škřýť ňěěbó šmáážáň. ÓÓšťáťňíí óťáážký můůžěťěě žóďpóóvěďěěť.⟧"
     },
     "summary": {
       "missingTitle": "⟦{count,plural,one{Žbýývá žóóďpóvěěďěť # óóťážkáá} few{Žbýývá žóóďpóvěěďěť # óóťážkýý} other{Žbýývá žóóďpóvěěďěť # óóťážěěk}}⟧",
@@ -227,6 +229,8 @@
     "sceneHint": "⟦ÓÓžňáčěěňí v móóďělůů ůkáážůjěě óďpóóvěď. Špřáávňóůů óbláášť móďěěl óbťááhňě, jěěň kďýž výýůčůůjíčíí žóbřáážěňíí špřávňýýčh óďpóóvěďíí póvóólíl.⟧",
     "sceneUnanswered": "⟦3Ď móóďěl k óóťážčěě⟧",
     "sceneHintUnanswered": "⟦Ňáá óťáážků ňěěňí óóďpóvěěď. Špřávňóóů óóblášť móóďěl óóbťáhňěě, jěň kďýýž výůůčůjííčí žóóbřážěěňí špřáávňýčh óóďpóvěěďí póóvólííl.⟧",
+    "modelGoneTitle": "⟦Móóďěl ťěěď ňěňíí ďóšťůůpňý⟧",
+    "modelGoneBody": "⟦Móóďěl móóhl býť měěžíťíím ůpřáávěň, škřýýť ňěbóó šmážááň.⟧",
     "scenePart": "⟦Móóďěl k óóťážčěě {n, number}⟧"
   }
 }
