@@ -37,6 +37,10 @@ viewer.current?.highlightArea(link.modelId, link.textureId, link.color);
   pravidla nahrávání a starší uložené CSV prohlížeč nerozbije.
 - **Nová verze modelu pod stejným id** (`version` v `models`) se načte znovu i s texturami, znovu se zobrazí a znovu se
   použije zvýraznění oblasti – i když se URL nezměnily.
+- **`data-viewer-state`** na kořeni prohlížeče čtou hostitelé (styly čtečky, kvíz: kdy model není a kdy je
+  vykreslený), hodnoty se proto nemění bez nich: `starting` (scéna vzniká), `loading` (stahuje nebo zpracovává model),
+  `idle` (model je vykreslený, nebo žádný není zvolený), `cancelled` (načítání zrušeno), `error` (nenačteno, se „Zkusit
+  znovu“), `unavailable` (model není dostupný, níže), `lost` (prohlížeč vzal kontext WebGL), `fallback` (bez WebGL 2).
 - **„Model teď není dostupný“ (#50):** odpověď 404/410 na soubor modelu (koncept pro studenta, smazaný model, soubory
   nahrazené novou verzí: detail u hostitele je zastaralý) a aktivní model, který v `models` chybí (`listModelsByIds` ho
   vynechal), ukážou tento stav (`data-viewer-state="unavailable"`, `onUnavailable(modelId)`), ne chybu prohlížeče.
@@ -159,6 +163,11 @@ viewer.current?.highlightArea(link.modelId, link.textureId, link.color);
   vykreslený, jsou výběry, „Vzhled“ a kostka pohledů skryté (`inert`), ovládání kamery vypnuté a fokus z nich přejde
   na „Zkusit znovu“, bez něj na scénu; celá obrazovka funguje dál. Po chybě jen textury model i nástroje zůstávají
   (oznámení o textuře se ukáže, až je model vykreslený).
+  **Obsah hostitele v celé obrazovce** (#613, písmena kvízu): `fullscreenContent` se vykreslí jen v celé obrazovce,
+  v `data-fullscreen-root` vedle scény (na výšku pod ní), vlastní sloupec nebo řádek, který sám roluje, takže
+  nezakrývá panely, nápovědu ani řádek výběru; klávesy scény v něm neplatí. Hostitel drží jedinou kopii ovládacích
+  prvků: podle `onFullscreenChange` (`true` / `false`, i když prohlížeč v celé obrazovce zmizí) ji mezitím ze stránky
+  vyjme. Zmizí-li obsah s fokusem, fokus přejde na scénu.
   **Známé omezení:** toasty shellu jsou
   mimo – v náhradním režimu je `inert` umlčí, v nativním nejsou vidět; ukážou se po opuštění celé obrazovky.
 

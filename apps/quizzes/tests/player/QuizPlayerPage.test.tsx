@@ -1802,6 +1802,21 @@ describe('answering and saving (R48)', () => {
     expect(document.activeElement?.textContent).toContain('Které kosti jsou v noze?');
   });
 
+  it('#613: two questions on one model share its scene: it is not made again between them', async () => {
+    const texture = attempt().questions[5]!;
+    const questions = [...attempt().questions, { ...texture, questionId: 'q7', number: 7, questionText: 'A druhou.' }];
+    vi.stubGlobal('fetch', api({ 'POST /api/attempts': () => json(attempt({ questions }), 201) }).api);
+    const user = userEvent.setup();
+    render(started(i18n, PATH));
+    await question('Která kost je nejdelší?');
+    await user.click(screen.getByRole('button', { name: t('player.nav.questionUnanswered', { n: 6 }) }));
+    await question('Označte oblast.');
+    const scene = await screen.findByTestId('viewer');
+    await user.click(screen.getByRole('button', { name: t('player.nav.next') }));
+    await question('A druhou.');
+    expect(screen.getByTestId('viewer')).toBe(scene);
+  });
+
   it('#41: the texture question is answered by letter with the keyboard alone, the model highlights it', async () => {
     const fake = api({ 'PUT /api/attempts/a1/answers/q6': saving() });
     vi.stubGlobal('fetch', fake.api);

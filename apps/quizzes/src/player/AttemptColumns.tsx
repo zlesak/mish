@@ -1,7 +1,8 @@
-// The layout of the running attempt (#613): one bar above everything; a question on a model has its text and letters
+// The layout of the running attempt and of its result (#613): one bar above everything; a question on a model has its text and letters
 // beside the model from 64rem, and narrower the model between its text and the letters. Every other question is one
-// narrow column. The question puts its model into the stage or into itself (SceneStageContext). The DOM order is the
-// visual one. Previous / Next close the page and stay at its foot.
+// narrow column. The question puts its model into the stage or into itself (SceneStageContext). Previous / Next close
+// the text column (under it beside a model, else at the page's foot), so they come before the stage in the DOM: Tab goes
+// down the column first, then into the scene beside it.
 import { useLayoutEffect, useRef, useState, type FocusEvent, type ReactNode } from 'react';
 import { looseSceneRule, useWideColumns } from '@mish/remote-kit/scene-layout';
 import { SceneStageContext } from './sceneStage';
@@ -12,6 +13,8 @@ function revealFocused(root: HTMLElement, target: HTMLElement, again = true) {
   requestAnimationFrame(() => {
     // The keyboard only: a press on something half covered must not move it from under the pointer.
     if (document.activeElement !== target || !target.matches(':focus-visible')) return;
+    // In the viewer's full screen there is no bar or foot over anything.
+    if (target.closest('[data-fullscreen-content]')) return;
     const stuck = (selector: string) => {
       const element = root.querySelector<HTMLElement>(selector);
       if (!element || element.contains(target) || getComputedStyle(element).position !== 'sticky') return null;
@@ -102,11 +105,11 @@ export function AttemptColumns({
       <div className={styles.main}>
         <SceneStageContext value={{ stage, wide }}>{children}</SceneStageContext>
       </div>
-      {/* `data-viewer-fill`: the viewer takes the height of its box (@mish/3d-viewer). */}
-      <div ref={setStage} className={styles.stage} data-viewer-fill="" />
       <div className={styles.foot} data-foot="">
         {foot}
       </div>
+      {/* `data-viewer-fill`: the viewer takes the height of its box (@mish/3d-viewer). */}
+      <div ref={setStage} className={styles.stage} data-stage="" data-viewer-fill="" />
     </div>
   );
 }

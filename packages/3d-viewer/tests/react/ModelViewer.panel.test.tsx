@@ -217,6 +217,42 @@ describe('#268 fullscreen in the viewer', () => {
   });
 });
 
+describe('#613 the host’s content in full screen', () => {
+  const content = (
+    <label>
+      <input type="radio" />A
+    </label>
+  );
+
+  it('#613 is there only in full screen, beside the stage in the full screen element; the host hears of it', async () => {
+    const heard: boolean[] = [];
+    const { canvas, container, unmount } = await viewer({
+      fullscreenContent: content,
+      onFullscreenChange: (active) => void heard.push(active),
+    });
+    expect(screen.queryByRole('radio', { name: 'A' })).toBeNull();
+    expect(heard).toEqual([]);
+    await act(async () => void press(canvas, 'f'));
+    const radio = await screen.findByRole('radio', { name: 'A' });
+    expect(radio.closest('[data-fullscreen-root]')).toBeTruthy();
+    expect(radio.closest('[data-tip-bounds]')).toBeNull();
+    expect(container.querySelector('[data-fullscreen-content]')!.contains(radio)).toBe(true);
+    expect(heard).toEqual([true]);
+    // Leaving with the keyboard in the content: it goes to the scene, not to <body>.
+    act(() => radio.focus());
+    fireEvent.keyDown(radio, { key: 'Escape' });
+    fireEvent.keyDown(document, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('radio', { name: 'A' })).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(canvas));
+    expect(heard.at(-1)).toBe(false);
+    // A viewer that goes away in full screen says so too.
+    await act(async () => void press(canvas, 'f'));
+    await screen.findByRole('radio', { name: 'A' });
+    unmount();
+    expect(heard.at(-1)).toBe(false);
+  });
+});
+
 describe('#268 the canvas announces every shortcut', () => {
   it('#268 aria-keyshortcuts and the hint name the pan, view, area and fullscreen keys', async () => {
     const { canvas } = await viewer();

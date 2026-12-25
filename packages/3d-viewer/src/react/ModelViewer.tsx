@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from '@mish/i18n';
 import { Button } from '@mish/ui/button';
 import { AppearancePanel } from './AppearancePanel';
@@ -92,6 +92,27 @@ function arrange(narrow: boolean, parts: { rail: ReactNode; cube: ReactNode; row
   return narrow ? [parts.cube, parts.row, parts.rail] : [parts.rail, parts.cube, parts.row];
 }
 
+/** The host's content in full screen (#613). What goes with the keyboard in it says so: it is not dropped. */
+function FullscreenContent({ onFocusLost, children }: { onFocusLost: () => void; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const lostRef = useRef(onFocusLost);
+  useEffect(() => {
+    lostRef.current = onFocusLost;
+  });
+  useLayoutEffect(() => {
+    const element = ref.current;
+    return () => {
+      // Read before the element leaves the page; the focus is given once it has.
+      if (element?.contains(document.activeElement)) queueMicrotask(() => lostRef.current());
+    };
+  }, []);
+  return (
+    <div ref={ref} className={styles.fullscreenContent} data-fullscreen-content="">
+      {children}
+    </div>
+  );
+}
+
 function ViewerScene(
   props: ViewerSettings & {
     initialSelected: ViewerArea | null;
@@ -123,6 +144,10 @@ function ViewerScene(
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   // The order of the hooks is the order of their effects, and so of the calls on the controller and to the host.
   const { railRef, panelRef, appearanceRef, narrow, stageWide, aside, choose } = useStageLayout();
+  const latestRef = useRef(props);
+  useEffect(() => {
+    latestRef.current = props;
+  });
   // Fullscreen takes the stage with the hint and the viewer's notices (one element each, never remounted on a toggle).
   const fullscreenRef = useRef<HTMLDivElement>(null);
   // An Escape from anywhere closes the panel "Textura a oblasti" before it leaves the full screen (#668).
@@ -135,6 +160,13 @@ function ViewerScene(
       return true;
     },
   );
+  // #613: the host hears of full screen for as long as it lasts, also when the viewer goes away in it.
+  useEffect(() => {
+    if (!fullscreen.active) return undefined;
+    latestRef.current.onFullscreenChange?.(true);
+    // The latest callback on purpose: the host's of now, not of when full screen began.
+    return () => latestRef.current.onFullscreenChange?.(false);
+  }, [fullscreen.active]);
   // The same element as state: the control help's panel is rendered into it (#452), so it shows in native fullscreen.
   const [fullscreenRoot, setFullscreenRoot] = useState<HTMLDivElement | null>(null);
   const attachFullscreenRoot = useCallback((element: HTMLDivElement | null) => {
@@ -145,10 +177,6 @@ function ViewerScene(
   const cubeRef = useRef<ViewCubeHandle>(null);
   const rowRef = useRef<HTMLDivElement>(null);
   const noticesRef = useRef<HTMLDivElement>(null);
-  const latestRef = useRef(props);
-  useEffect(() => {
-    latestRef.current = props;
-  });
 
   const textureSwitch = props.activeTextureId;
   const selection = useSceneSelection(props, latestRef);
@@ -421,6 +449,11 @@ function ViewerScene(
         <p id={hintId} className={styles.visuallyHidden}>
           {helpText}
         </p>
+        {fullscreen.active && props.fullscreenContent ? (
+          <FullscreenContent onFocusLost={() => canvasRef.current?.focus()}>
+            {props.fullscreenContent}
+          </FullscreenContent>
+        ) : null}
       </div>
 
       <SelectionLegend shown={highlightOn === 'shown' && scene.onScreen} selected={!!highlight} />

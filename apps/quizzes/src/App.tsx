@@ -136,7 +136,15 @@ export default function QuizzesApp(props: RemoteAppProps) {
           path={routes.results.path}
           element={listedPage(<MyResultsPage Page={Page} basePath={props.basePath} />, 'results')}
         />
-        <Route path={routes.result.path} element={listedPage(<QuizResultPage Page={Page} />, 'result')} />
+        <Route
+          path={routes.result.path}
+          element={listedPage(
+            <SceneWaitContext value={props.Waiting}>
+              <QuizResultPage Page={Page} />
+            </SceneWaitContext>,
+            'result',
+          )}
+        />
         <Route
           path={routes.detail.path}
           element={listedPage(<QuizDetail Page={Page} basePath={props.basePath} />, 'detail')}
