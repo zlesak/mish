@@ -68,7 +68,7 @@ export class QuizzesController {
     // QZ-047: `hasIssues=true` is the list of quizzes to repair, decided by quiz.list-issues alone.
     return query.hasIssues === true
       ? this.issuesListing.list(query, principal)
-      : this.quizzes.list(query, filter, principal);
+      : this.quizzes.list(query, filter, principal, this.issuesListing.countFor(principal));
   }
 
   @Post()

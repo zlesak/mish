@@ -87,7 +87,8 @@ describe('result summary', () => {
     expect(await screen.findByText(t('result.grade.good'))).toBeTruthy();
     expect(screen.getByText('89 %')).toBeTruthy();
     expect(fake.callsTo('POST', '/api/attempts')).toHaveLength(0);
-    expect(fake.calls.filter((c) => c.path.startsWith('/api/attempts'))).toEqual([]);
+    // The only thing asked about attempts is how many there are (ASM-069), never an attempt itself.
+    expect(fake.calls.filter((c) => c.path.startsWith('/api/attempts/'))).toEqual([]);
   });
 
   it('R47: without correctAnswer the page says the teacher has not published them', async () => {

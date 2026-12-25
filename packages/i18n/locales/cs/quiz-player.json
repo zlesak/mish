@@ -170,6 +170,8 @@
   "result": {
     "title": "Výsledek kvízu",
     "heading": "Výsledek: {name}",
+    "student": "Student: {name}",
+    "unknownStudent": "neznámý student",
     "loadFailed": "Výsledek se nepodařilo načíst",
     "parts": "Části výsledku",
     "summaryStep": "Souhrn výsledku",
@@ -185,8 +187,8 @@
     "grade": {
       "excellent": "Výborně!",
       "good": "Dobrá práce!",
-      "passed": "Prošel/a jste!",
-      "failed": "Bohužel, zkuste to znovu."
+      "passed": "Splněno",
+      "failed": "Nesplněno"
     },
     "totalScore": "Celkové skóre",
     "totalScoreValue": "{score} / {max} bodů",
@@ -197,7 +199,7 @@
     "chapter": "Kapitola",
     "attempt": "Pokus",
     "hiddenTitle": "Správné odpovědi vyučující nezveřejnil",
-    "hiddenText": "U otázek vidíte svou odpověď a jestli byla správně.",
+    "hiddenText": "U otázek je vidět odpověď a jestli byla správně.",
     "practice": "K procvičení",
     "tryAgain": "Zkusit znovu",
     "outcome": {
@@ -206,23 +208,23 @@
       "unanswered": "Nezodpovězeno"
     },
     "points": "{points} / {max} b.",
-    "yourAnswer": "Vaše odpověď",
+    "answer": "Odpověď",
     "correctAnswer": "Správná odpověď",
     "noAnswer": "Bez odpovědi",
     "emptyAnswer": "Prázdná odpověď",
     "nothingSelected": "Nic nevybráno",
     "notMatched": "Nepřiřazeno",
     "item": "Položka",
-    "yourMatch": "Vaše přiřazení",
-    "correctMatch": "Správně",
+    "match": "Přiřazení",
+    "correctMatch": "Správné přiřazení",
     "matchingTable": "Přiřazení položek",
     "acceptable": "Uznávané odpovědi: {answers}",
     "exactMatch": "Musí sedět i velikost písmen.",
     "area": "Oblast {letter}",
-    "scene": "3D model s vaší odpovědí",
-    "sceneHint": "V modelu je vaše označení. Správnou oblast model obtáhne, jen když vyučující zobrazení správných odpovědí povolil.",
+    "scene": "3D model s odpovědí",
+    "sceneHint": "Označení v modelu ukazuje odpověď. Správnou oblast model obtáhne, jen když vyučující zobrazení správných odpovědí povolil.",
     "sceneUnanswered": "3D model k otázce",
-    "sceneHintUnanswered": "Na otázku jste neodpověděli. Správnou oblast model obtáhne, jen když vyučující zobrazení správných odpovědí povolil.",
+    "sceneHintUnanswered": "Na otázku není odpověď. Správnou oblast model obtáhne, jen když vyučující zobrazení správných odpovědí povolil.",
     "scenePart": "Model k otázce {n, number}"
   }
 }

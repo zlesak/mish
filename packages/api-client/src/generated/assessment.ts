@@ -1374,8 +1374,9 @@ export interface Operation {
  */
 export type QuickQuiz = EntityBase & {
   /**
-   * Jen ve výpisu s `hasIssues=true` (v1.1, QZ-047): počet nálezů kvízu (`issues`), od Po v1 uložená
-   * projekce (QZ-049). Jinde chybí.
+   * Počet nálezů kvízu (`issues`), od Po v1 uložená projekce (QZ-049). Jen ve výpisu `listQuizzes`, jen
+   * u kvízu s nálezem a jen tomu, komu ho dovolí akce `quiz.list-issues`: učiteli u vlastního kvízu,
+   * správci u každého (QZ-047, QZ-050). Jinak pole chybí.
    * @minimum 1
    */
   readonly issueCount?: number;

@@ -1,6 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { Filter } from 'mongodb';
-import { KIT_MATRIX, type PermissionMatrix, type Principal } from '@mish/service-kit';
+import { decide, KIT_MATRIX, type PermissionMatrix, type Principal } from '@mish/service-kit';
 import { actionFilter } from '../../shared/action-filter';
 import { readFilter } from './access';
 import { listConditions, listSort } from './list-query';
@@ -23,6 +23,21 @@ export class IssuesListing {
     private readonly quizzes: QuizzesService,
     @Inject(KIT_MATRIX) private readonly matrix: PermissionMatrix,
   ) {}
+
+  /**
+   * What a row of the plain list says about findings (QZ-047): the stored count, only when there is one and only to
+   * those `quiz.list-issues` allows for that quiz. Everybody else gets no field, so nothing is told by it. No query of
+   * its own: the list already reads the documents.
+   */
+  countFor(principal: Principal): (doc: Pick<QuizDocument, 'ownerId' | 'issueCount'>) => { issueCount?: number } {
+    return (doc) => {
+      const count = doc.issueCount ?? 0;
+      if (count === 0) return {};
+      return decide(this.matrix, [LIST_ISSUES_ACTION], principal, { ownerId: doc.ownerId }).ok
+        ? { issueCount: count }
+        : {};
+    };
+  }
 
   async list(
     query: ListQuery,
