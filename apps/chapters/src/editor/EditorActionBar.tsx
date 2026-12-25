@@ -1,5 +1,6 @@
 import { useTranslation } from '@mish/i18n';
 import { Button } from '@mish/ui/button';
+import { Notification } from '@mish/ui/notification';
 import { SaveBar } from '@mish/ui/save-bar';
 import { StatusBadge } from '@mish/ui/status-badge';
 import styles from './Editor.module.css';
@@ -15,6 +16,8 @@ export interface EditorActionBarProps {
   dirty: boolean;
   /** What is on its way to the server. */
   saving: SaveIntent | 'delete' | null;
+  /** The save has had no answer for long: the bar says so. */
+  takesLong: boolean;
   subchapters: number;
   models: number;
   previewing: boolean;
@@ -46,6 +49,14 @@ export function EditorActionBar(props: EditorActionBarProps) {
         </>
       }
       summary={t('editor.status.summary', { subchapters: props.subchapters, models: props.models })}
+      // In the bar, so that it is in sight from wherever "Uložit" was pressed (#764).
+      notices={
+        props.takesLong ? (
+          <Notification tone="warning" title={t('common:save.slow.title')}>
+            <p>{t('common:save.slow.text')}</p>
+          </Notification>
+        ) : null
+      }
       more={[
         {
           id: 'cancel',
@@ -75,7 +86,7 @@ export function EditorActionBar(props: EditorActionBarProps) {
           data-opens="draft"
           isPending={saving === 'draft'}
           pendingLabel={t('editor.actions.saving')}
-          isDisabled={saving !== null}
+          isDisabled={saving !== null && saving !== 'draft'}
           onPress={() => onSave('draft')}
         >
           {t('editor.actions.saveDraft')}
@@ -86,7 +97,7 @@ export function EditorActionBar(props: EditorActionBarProps) {
           data-opens="main"
           isPending={saving === 'publish'}
           pendingLabel={t('editor.actions.saving')}
-          isDisabled={saving !== null}
+          isDisabled={saving !== null && saving !== 'publish'}
           onPress={() => onSave('publish')}
         >
           {published ? t('editor.actions.savePublished') : t('editor.actions.publish')}

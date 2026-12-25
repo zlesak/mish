@@ -114,27 +114,31 @@ function useUncoveredFocus(element: HTMLDivElement | null): void {
     if (!element) return undefined;
     let byPointer = false;
     let frame = 0;
+    let later = 0;
     const onPointer = () => (byPointer = true);
     const onKey = () => (byPointer = false);
     const onFocus = (event: FocusEvent) => {
       const target = event.target as HTMLElement;
       cancelAnimationFrame(frame);
+      cancelAnimationFrame(later);
       const saved = element.parentElement?.contains(target) && !element.contains(target);
       if (byPointer || !saved || target.isContentEditable) return;
-      // After the browser's own scrolling.
-      frame = requestAnimationFrame(() => {
+      const uncover = () => {
         const bar = element.getBoundingClientRect();
         const field = target.getBoundingClientRect();
         const covered = field.bottom > bar.top && field.top < bar.bottom;
         // Never so far that the start of the field leaves the window.
         if (covered) window.scrollBy(0, Math.max(0, Math.min(field.bottom - bar.top + GAP_PX, field.top)));
-      });
+      };
+      // After the browser's own scrolling: WebKit does it after the next frame's callbacks, so the frame after that.
+      frame = requestAnimationFrame(() => (later = requestAnimationFrame(uncover)));
     };
     document.addEventListener('pointerdown', onPointer, true);
     document.addEventListener('keydown', onKey, true);
     document.addEventListener('focusin', onFocus);
     return () => {
       cancelAnimationFrame(frame);
+      cancelAnimationFrame(later);
       document.removeEventListener('pointerdown', onPointer, true);
       document.removeEventListener('keydown', onKey, true);
       document.removeEventListener('focusin', onFocus);

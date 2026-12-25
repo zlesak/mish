@@ -349,6 +349,11 @@
     scroll-padding-block-start: var(--header-row);
   }
 
+  /* WebKit brings the text of a field reached by the keyboard to that line, not the field's edge: a step more. */
+  :root:has(:is(input, textarea):focus-visible):not(:has(.header [data-open='true'])) {
+    scroll-padding-block-start: calc(var(--header-row) + var(--mish-space-3));
+  }
+
   /* … and its own controls are in sight where they are: focusing one must not scroll the page. */
   .header:not(:has([data-open='true'])) :where(a, button) {
     scroll-margin-block-start: calc(-1 * var(--header-row));

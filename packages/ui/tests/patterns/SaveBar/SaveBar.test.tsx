@@ -127,6 +127,8 @@ describe('a field the bar covers (#660)', () => {
     const scrollBy = vi.fn();
     vi.stubGlobal('scrollBy', scrollBy);
     input.focus();
+    // Two frames: WebKit's own scrolling to the field comes after the first.
+    await frame();
     await frame();
     return scrollBy.mock.calls;
   };
@@ -134,6 +136,13 @@ describe('a field the bar covers (#660)', () => {
     view();
     bar().getBoundingClientRect = rect(600, 660);
   };
+
+  it('is scrolled out also when the browser moves it under the bar only after the first frame (#764)', async () => {
+    stand();
+    const late = field(900, 960);
+    requestAnimationFrame(() => requestAnimationFrame(() => (late.getBoundingClientRect = rect(580, 640))));
+    expect(await scrolled(late)).toEqual([[0, 48]]);
+  });
 
   it('is scrolled out from under it when the keyboard reaches it, not under a pointer', async () => {
     stand();

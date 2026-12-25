@@ -167,6 +167,7 @@ describe('EditorActionBar', () => {
     subchapters: 2,
     models: 5,
     previewing: false,
+    takesLong: false,
     previewToggleId: 'preview',
     onCancel: () => undefined,
     onTogglePreview: () => undefined,
@@ -187,6 +188,9 @@ describe('EditorActionBar', () => {
     expect([disabled(draft()) || pending(draft()), disabled(main()) || pending(main())]).toEqual(isDisabled);
     if (saving === 'publish') expect(draft().hasAttribute('disabled')).toBe(true);
     if (saving === 'draft') expect(main().hasAttribute('disabled')).toBe(true);
+    // #764: a disabled button loses the focus to <body>; the one that waits keeps it.
+    if (saving === 'publish') expect(main().hasAttribute('disabled')).toBe(false);
+    if (saving === 'draft') expect(draft().hasAttribute('disabled')).toBe(false);
   });
 
   it('each button saves its own way', async () => {
