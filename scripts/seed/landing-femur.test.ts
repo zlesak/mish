@@ -161,14 +161,76 @@ describe('the schematic femur of the landing page', () => {
     expect(lowest('condylus medialis')).toBeLessThan(lowest('condylus lateralis'));
   });
 
+  describe('the lower end and the line between the trochanters', () => {
+    const surfaceAt = readPng(file('femur.png'));
+    /** The joint surface is grey, bone is warm. */
+    const joint = (n: number) => {
+      const mean = (axis: number) => model.triangles[n]!.reduce((sum, v) => sum + model.uvs[v]![axis]!, 0) / 3;
+      const colour = surfaceAt(mean(0), mean(1));
+      return Number.parseInt(colour.slice(1, 3), 16) - Number.parseInt(colour.slice(5), 16) < 20;
+    };
+    const faceNormal = (n: number) => {
+      const [a, b, c] = model.triangles[n]!.map((v) => model.positions[v]!) as [Vec3, Vec3, Vec3];
+      const u = [0, 1, 2].map((i) => b[i]! - a[i]!);
+      const v = [0, 1, 2].map((i) => c[i]! - a[i]!);
+      const cross = [0, 1, 2].map(
+        (i) => u[(i + 1) % 3]! * v[(i + 2) % 3]! - u[(i + 2) % 3]! * v[(i + 1) % 3]!,
+      ) as number[];
+      return cross.map((c) => c / Math.hypot(...cross)) as unknown as Vec3;
+    };
+    const share = (list: number[]) => {
+      expect(list.length).toBeGreaterThan(20);
+      return list.filter(joint).reduce((sum, n) => sum + size(n), 0) / list.reduce((sum, n) => sum + size(n), 0);
+    };
+    const condyles = () => [...triangles.get('condylus medialis')!, ...triangles.get('condylus lateralis')!];
+    const heights = (name: string) =>
+      triangles.get(name)!.flatMap((n) => model.triangles[n]!.map((v) => model.positions[v]![1]));
+
+    it('has joint surface below and behind the condyles, not on their sides or on the epicondyles', () => {
+      for (const name of ['epicondylus medialis', 'epicondylus lateralis'])
+        expect(share(triangles.get(name)!), name).toBeLessThan(0.05);
+      expect(share(condyles().filter((n) => Math.abs(faceNormal(n)[0]) > 0.85))).toBeLessThan(0.05);
+      expect(share(condyles().filter((n) => faceNormal(n)[1] < -0.85))).toBeGreaterThan(0.8);
+      // The rearmost part; bone lies between the condyles above the notch, further forward.
+      const depth = (n: number) => model.positions[model.triangles[n]![0]]![2];
+      const rear = Math.min(...condyles().map(depth)) + 1.5;
+      expect(share(condyles().filter((n) => faceNormal(n)[2] < -0.85 && depth(n) < rear))).toBeGreaterThan(0.8);
+      // Bone again over the top of the condyles, where the surface turns back up to the shaft.
+      const top = Math.min(...model.positions.map((p) => p[1])) + 4.3;
+      const above = condyles().filter((n) => model.positions[model.triangles[n]![0]]![1] > top);
+      expect(share(above.filter((n) => depth(n) < rear + 1.5))).toBe(0);
+    });
+
+    it('ends the patellar surface above the lowest edge', () => {
+      const lowest = Math.min(...heights('condylus medialis'), ...heights('condylus lateralis'));
+      expect(Math.min(...heights('facies patellaris'))).toBeGreaterThan(lowest + 0.9);
+    });
+
+    it('runs the intertrochanteric line on below the lesser trochanter', () => {
+      expect(Math.min(...heights('linea intertrochanterica'))).toBeLessThan(centre('trochanter minor')[1] - 1.2);
+    });
+
+    it('lets the condyles project backwards', () => {
+      const back = (names: string[]) =>
+        Math.min(
+          ...names
+            .flatMap((name) => triangles.get(name)!)
+            .flatMap((n) => model.triangles[n]!.map((v) => model.positions[v]![2])),
+        );
+      expect(back(['facies poplitea']) - back(['condylus medialis', 'condylus lateralis'])).toBeGreaterThan(2.6);
+    });
+  });
+
   describe('the script', () => {
     let built: ReturnType<typeof buildFemur>;
     beforeAll(() => {
       built = buildFemur();
     }, 60_000);
 
-    it('writes the model and the places of the labels that are committed', () => {
+    it('writes the model, the textures and the places of the labels that are committed', () => {
       expect(built.model.equals(file('femur.glb'))).toBe(true);
+      expect(built.texture.equals(file('femur.png'))).toBe(true);
+      expect(built.areasTexture.equals(file('femur-areas.png'))).toBe(true);
       expect(built.areas).toEqual(manifest.areas);
     });
   });

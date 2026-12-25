@@ -480,8 +480,12 @@ test('stage: the whole story on the model: a structure of the list, and a questi
   page,
 }) => {
   await openLiveStage(page);
+  // The page rests on the list before the choice, as for a reader: a click while it still travels there may scroll the
+  // step, which is taller than the window, so far that the quiz takes over.
   await page.locator('#model').evaluate((step) => step.scrollIntoView());
+  await restingAt(page);
   const chip = page.locator('#model').getByRole('button', { name: 'facies poplitea' });
+  await expect(chip).toBeInViewport({ ratio: 1 });
   await chip.click();
   await expect(chip).toHaveAttribute('aria-pressed', 'true');
   await expect(stageBox(page).locator('[data-visible="true"]:not([data-poster-label])')).toHaveText('facies poplitea');

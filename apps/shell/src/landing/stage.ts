@@ -122,17 +122,17 @@ export const schematic: StageSource = {
       src: '/landing/stage/poster.webp',
       ...POSTER_SIZES.wide,
       labels: [
-        { id: 'caput femoris', x: 74.12, y: 13.47 },
-        { id: 'trochanter major', x: 68.97, y: 19.34 },
-        { id: 'linea intertrochanterica', x: 67.96, y: 25.49 },
+        { id: 'caput femoris', x: 74.02, y: 13.24 },
+        { id: 'trochanter major', x: 68.83, y: 19.16 },
+        { id: 'linea intertrochanterica', x: 69.07, y: 29.8 },
       ],
     },
     narrow: {
       src: '/landing/stage/poster-narrow.webp',
       ...POSTER_SIZES.narrow,
       labels: [
-        { id: 'caput femoris', x: 53.47, y: 12.37 },
-        { id: 'trochanter major', x: 45.06, y: 18.46 },
+        { id: 'caput femoris', x: 53.29, y: 12.12 },
+        { id: 'trochanter major', x: 44.83, y: 18.27 },
       ],
     },
   },

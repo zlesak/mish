@@ -141,21 +141,22 @@ const LESSER: Tube = {
   radii: [1.45, 0.68],
 };
 
-const MEDIAL_CONDYLE: Vec3 = [1.95, 2.55, -0.9];
-const LATERAL_CONDYLE: Vec3 = [-2.1, 2.55, -0.65];
-const condyleMedial = (p: Vec3) => ellipsoid(p, MEDIAL_CONDYLE, [1.6, 2.55, 3.15]);
-const condyleLateral = (p: Vec3) => ellipsoid(p, LATERAL_CONDYLE, [1.7, 2.55, 3.0]);
+// The condyles project well behind the shaft.
+const MEDIAL_CONDYLE: Vec3 = [1.95, 2.55, -1.45];
+const LATERAL_CONDYLE: Vec3 = [-2.1, 2.55, -1.2];
+const condyleMedial = (p: Vec3) => ellipsoid(p, MEDIAL_CONDYLE, [1.6, 2.55, 3.55]);
+const condyleLateral = (p: Vec3) => ellipsoid(p, LATERAL_CONDYLE, [1.7, 2.55, 3.4]);
 /** The notch between the condyles, open behind and below. */
 const NOTCH: Tube = {
   points: [
-    [-0.15, -0.4, -4.4],
-    [-0.15, 0.8, -2.0],
+    [-0.15, -0.4, -5.0],
+    [-0.15, 0.8, -2.3],
     [-0.15, 2.0, -0.4],
   ],
   radii: [1.45, 1.3, 0.8],
 };
-export const EPICONDYLE_MEDIAL: Vec3 = [3.3, 3.9, -0.75];
-export const EPICONDYLE_LATERAL: Vec3 = [-3.45, 3.7, -0.65];
+export const EPICONDYLE_MEDIAL: Vec3 = [3.3, 3.9, -0.55];
+export const EPICONDYLE_LATERAL: Vec3 = [-3.45, 3.7, -0.4];
 const epicondyle = (p: Vec3, c: Vec3) => ellipsoid(p, c, [0.75, 1.15, 1.0]);
 /** The groove the kneecap glides in; its lateral lip stands higher. */
 const GROOVE: Tube = {
@@ -243,6 +244,9 @@ export const RIDGES: Readonly<Record<string, Tube>> = {
     [-5.1, 37.3, 0.6],
     [-4.3, 35.4, 0.6],
     [-3.85, 33.6, 0.45],
+    // On below the lesser trochanter, towards the medial side.
+    [-3.4, 32.3, 0.42],
+    [-3.05, 31.4, 0.36],
   ]),
   'crista intertrochanterica': ridge(-1, 0.38, [
     [-5.9, 39.9, 0.8],
@@ -346,9 +350,9 @@ function classify(p: Vec3, n: Vec3): number {
     if (epicondyle(p, EPICONDYLE_MEDIAL) < 0.3 && n[0] > 0.35) return area('epicondylus medialis');
     if (epicondyle(p, EPICONDYLE_LATERAL) < 0.3 && n[0] < -0.35) return area('epicondylus lateralis');
     // The front of the lower end between the condyles, further out on the lateral side.
-    // Its border is rounded and reaches higher on the lateral side.
-    if (z > 0.7 && n[2] > 0.15 && y > 0.7 && ((x + 0.45) / 2.6) ** 2 + (Math.max(y - 3, 0) / (3.5 - 0.3 * x)) ** 2 < 1)
-      return area('facies patellaris');
+    // Its border is rounded, reaches higher on the lateral side and ends above the lowest edge.
+    const rise = y > 3 ? (y - 3) / (3.5 - 0.3 * x) : (3 - y) / 1.75;
+    if (z > 0.7 && n[2] > 0.15 && ((x + 0.45) / 2.6) ** 2 + rise ** 2 < 1) return area('facies patellaris');
     if (y < 5.3) return area(x > -0.15 ? 'condylus medialis' : 'condylus lateralis');
   }
   if (y < 14.6 && z < shaftAt(y).z && n[2] < -0.5) {
@@ -377,7 +381,7 @@ export interface Mesh {
   triangles: [number, number, number][];
 }
 
-const LOW: Vec3 = [-8.8, -1.2, -5.2];
+const LOW: Vec3 = [-8.8, -1.2, -5.8];
 const HIGH: Vec3 = [5.4, 45.4, 4.8];
 
 const gradient = (f: Field, [x, y, z]: Vec3, e = 0.04): Vec3 => [
@@ -517,6 +521,14 @@ function labelVertices(mesh: Mesh, neighbours: readonly number[][]): number[] {
 
 export type Spot = readonly [Vec3, Vec3];
 
+/** Further ways a label place faces, where a question of the quiz looks at the area from aside. */
+const OBLIQUE: Readonly<Record<string, readonly Vec3[]>> = {
+  'trochanter major': [[0.35, 0.15, -0.92]],
+  'trochanter minor': [[0.4, 0.1, -0.91]],
+  'epicondylus medialis': [[0.55, 0, 0.83]],
+  'epicondylus lateralis': [[-0.55, 0, 0.83]],
+};
+
 /** For each area: places deep inside it that face different ways, the overall deepest one first. */
 function spotsOf(mesh: Mesh, neighbours: readonly number[][], labels: readonly number[]): Spot[][] {
   const depth = mesh.positions.map(() => Infinity);
@@ -548,16 +560,22 @@ function spotsOf(mesh: Mesh, neighbours: readonly number[][], labels: readonly n
     // Deep inside, and of equally deep places the one nearest the middle of the area.
     const value = (v: number) => Math.min(depth[v]!, 1.5) - 0.08 * len(sub(mesh.positions[v]!, middle));
     const chosen = [best(value)];
+    const differs = (v: number) => chosen.every((c) => dot(mesh.normals[c]!, mesh.normals[v]!) < 0.8);
+    const take = (direction: Vec3, wanted: (v: number) => boolean) => {
+      const fits = (i: number) => dot(mesh.normals[i]!, direction) > 0.75 && wanted(i);
+      // Not on the border itself: it is smoothed in the texture and may run beside the vertex.
+      const v = best((i) => (depth[i]! > 0 && fits(i) ? 10 + value(i) : 0));
+      if (fits(v) && differs(v)) chosen.push(v);
+    };
     for (const direction of [
       [1, 0, 0],
       [-1, 0, 0],
       [0, 0, 1],
       [0, 0, -1],
-    ] as Vec3[]) {
-      const v = best((i) => (dot(mesh.normals[i]!, direction) > 0.75 ? 1 : 0) * (10 + value(i)));
-      if (dot(mesh.normals[v]!, direction) > 0.75 && chosen.every((c) => dot(mesh.normals[c]!, mesh.normals[v]!) < 0.8))
-        chosen.push(v);
-    }
+    ] as Vec3[])
+      take(direction, () => true);
+    // Aside: the nearest to the way asked among those unlike the places already there.
+    for (const direction of OBLIQUE[AREAS[label]![0]] ?? []) take(direction, differs);
     return chosen.map((v) => [round(mesh.positions[v]!), round(mesh.normals[v]!)] as const);
   });
 }
@@ -688,13 +706,35 @@ export const surfacePalette = (): [number, number, number][] =>
     return dark.map((c, channel) => Math.round(c + (light[channel]! - c) * t)) as [number, number, number];
   });
 
-const JOINT = new Set(['caput femoris', 'facies patellaris', 'condylus medialis', 'condylus lateralis'].map(area));
+/**
+ * How much a surface point is joint surface, above zero it is: the head and the patellar surface whole, of the condyles
+ * what meets the shin bone below and behind, not their side faces.
+ */
+function jointness([x, y, z]: Vec3, [nx, ny]: Vec3, label: number): number {
+  if (label === area('caput femoris') || label === area('facies patellaris')) return 1;
+  if (label !== area('condylus medialis') && label !== area('condylus lateralis')) return -1;
+  // Above the notch, behind, the two condyles are apart and bone lies between them.
+  const between = z < 0 && y > 2 ? Math.abs(x + 0.15) - 0.75 : 1;
+  // Behind it ends where the condyles turn over at the top, not again on the shaft above them.
+  const top = Math.min(5.15, 4.1 + 0.7 * Math.max(0, z + 1.5));
+  return clamp(4 * Math.min(0.66 - Math.abs(nx), 0.6 - ny, 0.8 * (top - y), between), -1, 1);
+}
+
+/** Each vertex's share in the areas around it, so that a border runs smoothly and not from vertex to vertex. */
+const soften = (neighbours: readonly number[][], labels: readonly number[]) =>
+  neighbours.map((list, v) => {
+    const shares = new Map([[labels[v]!, 1]]);
+    for (const next of list) shares.set(labels[next]!, (shares.get(labels[next]!) ?? 0) + 1.2 / list.length);
+    return shares;
+  });
 
 /** Draws both textures from the charts, then spreads the drawn texels over the whole picture. */
-function paint(mesh: Mesh, unwrapped: Unwrapped, labels: readonly number[]) {
+function paint(mesh: Mesh, neighbours: readonly number[][], unwrapped: Unwrapped, labels: readonly number[]) {
   const areas = new Uint8Array(TEXTURE * TEXTURE).fill(255);
   const surface = new Uint8Array(TEXTURE * TEXTURE);
   const open = mesh.positions.map((p, i) => openness(p, mesh.normals[i]!));
+  const joint = mesh.positions.map((p, i) => jointness(p, mesh.normals[i]!, labels[i]!));
+  const shares = soften(neighbours, labels);
   for (const triangle of unwrapped.triangles) {
     const [a, b, c] = triangle.map((i) => unwrapped.uv[i]!) as [[number, number], [number, number], [number, number]];
     const [va, vb, vc] = triangle.map((i) => unwrapped.source[i]!) as [number, number, number];
@@ -721,11 +761,11 @@ function paint(mesh: Mesh, unwrapped: Unwrapped, labels: readonly number[]) {
           [vb, wb],
           [vc, wc],
         ] as const)
-          weights.set(labels[v]!, (weights.get(labels[v]!) ?? 0) + w);
+          for (const [other, share] of shares[v]!) weights.set(other, (weights.get(other) ?? 0) + w * share);
         const label = [...weights].reduce((best, next) => (next[1] > best[1] ? next : best))[0];
         areas[at] = label;
         const light = clamp(open[va]! * wa + open[vb]! * wb + open[vc]! * wc, 0, 1);
-        surface[at] = Math.round(light * 127) + (JOINT.has(label) ? 128 : 0);
+        surface[at] = Math.round(light * 127) + (joint[va]! * wa + joint[vb]! * wb + joint[vc]! * wc > 0 ? 128 : 0);
       }
   }
   // Every other texel takes its nearest drawn one (no seams where the sampling crosses the edge of a chart).
@@ -864,7 +904,7 @@ export function buildFemur(step = 0.3): Femur {
     return (Math.min(...values) + Math.max(...values)) / 2;
   }) as Vec3;
   const unwrapped = unwrap(mesh);
-  const textures = paint(mesh, unwrapped, labels);
+  const textures = paint(mesh, neighbours, unwrapped, labels);
   const colours = AREAS.map(([, color]) => {
     const n = Number.parseInt(color.slice(1), 16);
     return [n >> 16, (n >> 8) & 255, n & 255] as const;
