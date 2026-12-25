@@ -101,6 +101,18 @@
       }
     },
     {
+      "id": "i5c",
+      "type": "image",
+      "data": {
+        "file": {
+          "url": "/api/docs/images/model-edit-picture.webp"
+        },
+        "alt": "Část Obrázek modelu se stehenní kostí na světlém a na tmavém pozadí, popiskem Automatický obrázek a tlačítkem Změnit záběr",
+        "caption": "Obrázek modelu",
+        "withBorder": true
+      }
+    },
+    {
       "id": "h6",
       "type": "header",
       "data": {

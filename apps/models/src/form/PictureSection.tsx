@@ -66,7 +66,17 @@ export function PictureSection({
   });
   const blob = picture.ready?.blob ?? (picture.storedId ? stored.data : undefined);
   const urlOf = useObjectUrls(blob ? [blob] : []);
-  const src = blob ? urlOf(blob) : undefined;
+  let src: string | undefined;
+  try {
+    src = blob ? urlOf(blob) : undefined;
+  } catch (error) {
+    // An answer that is no picture: said in the section, never an error of the page.
+    console.warn('[models] the model picture cannot be shown', (error as Error).name);
+  }
+  /** The address whose bytes the browser could not show. */
+  const [broken, setBroken] = useState<string>();
+  const unreadable =
+    !picture.ready && !!picture.storedId && (stored.isError || (blob !== undefined && (!src || src === broken)));
 
   const { webgl, needed, view, note } = picture;
   const making = needed && !picture.ready && !picture.failed;
@@ -78,13 +88,16 @@ export function PictureSection({
         ? t('form.picture.applied')
         : t('form.picture.restored')
       : t('form.picture.saveWith');
+  /** Said here alone: the notices and the placeholder below are silent. */
   const announced = picture.viewing
     ? ''
     : making
       ? t('form.picture.creating')
-      : picture.failed
+      : picture.failed || takeFailed
         ? t('form.picture.failed')
-        : (unsaved ?? '');
+        : unreadable
+          ? t('form.picture.unreadable')
+          : (unsaved ?? '');
   // Without WebGL 2 nothing is drawn: what there is stays, what would be drawn is said.
   const cannot = !webgl && !picture.storedId && picture.drawable;
   const noneYet = !needed && !picture.storedId;
@@ -123,6 +136,7 @@ export function PictureSection({
     body = (
       <Notification
         tone="warning"
+        live="off"
         title={t('form.picture.failed')}
         action={
           <Button
@@ -166,7 +180,27 @@ export function PictureSection({
     body = (
       <>
         {making ? (
-          <Skeleton label={t('form.picture.creating')} rows={3} />
+          <Skeleton rows={3} />
+        ) : unreadable ? (
+          <Notification
+            tone="warning"
+            live="off"
+            title={t('form.picture.unreadable')}
+            action={
+              <Button
+                variant="secondary"
+                onPress={() => {
+                  keepKeyboard();
+                  setBroken(undefined);
+                  void stored.refetch();
+                }}
+              >
+                {t('common.retry')}
+              </Button>
+            }
+          >
+            {t('form.picture.unreadableText')}
+          </Notification>
         ) : (
           <>
             <div className={styles.pictures}>
@@ -181,6 +215,7 @@ export function PictureSection({
                         height={540}
                         // Once for a screen reader: the second is the same picture on another background.
                         alt={mode === 'light' ? t('form.picture.alt', { name }) : ''}
+                        onError={() => setBroken(src)}
                       />
                     ) : null}
                   </div>
@@ -190,7 +225,7 @@ export function PictureSection({
                 </figure>
               ))}
             </div>
-            {shown ? (
+            {shown && src ? (
               <p className={styles.pictureState} data-picture-state>
                 {view ? t('form.picture.own') : t('form.picture.automatic')}
               </p>
@@ -222,6 +257,8 @@ export function PictureSection({
               <Button
                 variant="quiet"
                 onPress={() => {
+                  // "Změnit záběr" may be waiting for the drawing by then: the heading keeps the keyboard.
+                  keepKeyboard();
                   picture.restore();
                   setReturned({});
                 }}

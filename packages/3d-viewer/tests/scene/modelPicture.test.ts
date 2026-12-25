@@ -325,8 +325,21 @@ describe('takeModelPicture: the file (#674)', () => {
     expect(asked).toHaveLength(1);
   });
 
+  it('rounds the colours of a PNG over the limit, not its transparency, at the same size', async () => {
+    const painted: number[][] = [];
+    vi.mocked(HTMLCanvasElement.prototype.getContext).mockReturnValue({
+      putImageData: (image: { data: Uint8ClampedArray }) => painted.push([...image.data.slice(0, 4)]),
+    } as never);
+    const result = await encoded(() => ({ type: 'image/png', size: PICTURE_MAX_BYTES + (asked.length < 2 ? 1 : 0) }));
+    expect(picture(result).picture.size).toBe(PICTURE_MAX_BYTES);
+    expect(asked).toHaveLength(2);
+    expect(painted).toHaveLength(2);
+    expect(painted[1]![3]).toBe(painted[0]![3]);
+    expect(painted[1]!.slice(0, 3)).toEqual(painted[0]!.slice(0, 3).map((v) => Math.min(255, Math.round(v / 8) * 8)));
+  });
+
   it.each([
-    ['a PNG over the limit', 'image/png', 1],
+    ['a PNG over the limit with its colours rounded twice', 'image/png', 3],
     ['a WebP over it at every quality', 'image/webp', 3],
   ])('%s is too large', async (_name, type, tries) => {
     await expect(encoded(() => ({ type, size: PICTURE_MAX_BYTES + 1 }))).resolves.toEqual({ error: 'too-large' });

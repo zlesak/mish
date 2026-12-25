@@ -1,14 +1,14 @@
 // @vitest-environment jsdom
 // The model's picture in the form (#674): made without being asked, never in the way of a save, a view of one's own
 // only with the save. The viewer is a stand-in that says what it was asked to draw and can fail.
-import { act, cleanup, configure, getConfig, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, configure, fireEvent, getConfig, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useEffect, useEffectEvent, useImperativeHandle, type Ref } from 'react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { showToast } from '@mish/ui/toast';
 import type { I18n } from '@mish/i18n';
 import { fakeAuth, tokensFor } from '../auth';
-import { loadI18n, remote } from '../render';
+import { loadI18n, remote, shellQueryClient } from '../render';
 
 vi.mock('@mish/api-client', async (original) => {
   const actual = await original<typeof import('@mish/api-client')>();
@@ -127,6 +127,11 @@ const stored = {
   ],
 };
 
+/** Bytes that are not text. */
+const WEBP = Uint8Array.from({ length: 256 }, (_, i) => i);
+const drawnBlobs: Blob[] = [];
+/** The text on the page, not the one said to a screen reader. */
+const outside = { ignore: 'script, style, [aria-live="polite"]' };
 const view = { position: [4, 5, 6], target: [0, 0, 0] };
 let server: Record<string, unknown>;
 let answers: Record<string, (body: Record<string, unknown>) => Response>;
@@ -150,7 +155,7 @@ const api = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
   if (line === 'POST /api/models' || line === 'PUT /api/models/m9') return json(processing, 202);
   if (line === 'GET /api/models/m9') return json(server);
   if (line.startsWith('GET /api/models/m9/pictures/'))
-    return new Response('stored', { headers: { 'Content-Type': 'image/webp' } });
+    return new Response(WEBP, { headers: { 'Content-Type': 'image/webp' } });
   if (line.endsWith('/impact')) return json({ quizzes: [], chapters: [], relinked: [], removed: [], added: [] });
   return json({ type: 'x', title: 'x', status: 404, code: 'NOT_FOUND' }, 404);
 });
@@ -165,7 +170,13 @@ beforeAll(async () => {
   vi.stubGlobal(
     'URL',
     Object.assign(URL, {
-      createObjectURL: (b: Blob) => `blob:test/${(b as File).name ?? b.size}`,
+      createObjectURL: (b: Blob) => {
+        // As the browser: nothing but a Blob (the one of fetch is not jsdom's).
+        if (Object.prototype.toString.call(b) !== '[object Blob]' && !(b instanceof Blob))
+          throw new TypeError("Failed to execute 'createObjectURL' on 'URL': Overload resolution failed.");
+        drawnBlobs.push(b);
+        return `blob:test/${(b as File).name ?? b.size}`;
+      },
       revokeObjectURL: () => undefined,
     }),
   );
@@ -190,6 +201,7 @@ beforeEach(() => {
   answers = {};
   bodies = [];
   uploads = 0;
+  drawnBlobs.length = 0;
   webgl = true;
   scene.taken = [];
   scene.take = null;
@@ -224,7 +236,8 @@ async function newModel() {
 async function edit(more: Record<string, unknown> = {}) {
   server = { ...stored, ...more };
   const user = userEvent.setup();
-  render(remote(i18n, '/models/m9/edit'));
+  // The shell's retries: a refused read is not asked for again.
+  render(remote(i18n, '/models/m9/edit', shellQueryClient()));
   await screen.findByRole('textbox', { name: t('form.name') });
   return user;
 }
@@ -316,12 +329,42 @@ describe('the picture of a stored model', () => {
     const user = await edit({ pictureId: 'old', pictureView: null });
     await said('form.picture.automatic');
     await waitFor(() => expect(lines()).toContain('GET /api/models/m9/pictures/old'));
+    // Through the real client: what is shown is the bytes of the answer.
+    await waitFor(() => expect(drawnBlobs).toHaveLength(1));
+    expect(new Uint8Array(await drawnBlobs[0]!.arrayBuffer())).toEqual(WEBP);
     expect(screen.getAllByRole('img', { name: t('form.picture.alt', { name: 'Femur' }) })).toHaveLength(1);
     await rename(user);
     await user.click(await save());
     await waitFor(() => expect(sent('PUT /api/models/m9')).toHaveLength(1));
     expect(sent('PUT /api/models/m9')[0]).not.toHaveProperty('picture');
     expect(scene.taken).toHaveLength(0);
+  });
+
+  it.each([
+    ['the server does not have it', () => problem(404, 'NOT_FOUND')()],
+    ['the answer is no picture', () => json('nothing')],
+    ['the server fails, again and again', () => problem(500, 'INTERNAL_ERROR')()],
+  ])('that cannot be read (%s) is said so, and the form goes on', async (_, answer) => {
+    answers['GET /api/models/m9/pictures/old'] = answer;
+    const user = await edit({ pictureId: 'old', pictureView: null });
+    await screen.findByText(t('form.picture.unreadable'), outside);
+    expect(screen.queryByRole('img', { name: t('form.picture.alt', { name: 'Femur' }) })).toBeNull();
+    await rename(user);
+    await user.click(await save());
+    await waitFor(() => expect(sent('PUT /api/models/m9')).toHaveLength(1));
+  });
+
+  it('whose bytes cannot be shown is said so, and can be read again or replaced', async () => {
+    const user = await edit({ pictureId: 'old', pictureView: null });
+    fireEvent.error(await screen.findByRole('img', { name: t('form.picture.alt', { name: 'Femur' }) }));
+    await screen.findByText(t('form.picture.unreadable'), outside);
+    await user.click(await button('common.retry'));
+    expect(await screen.findByRole('img', { name: t('form.picture.alt', { name: 'Femur' }) })).toBeDefined();
+    fireEvent.error(screen.getByRole('img', { name: t('form.picture.alt', { name: 'Femur' }) }));
+    await user.click(await button('form.picture.change'));
+    await user.click(await button('form.picture.apply'));
+    await said('form.picture.own');
+    expect(screen.queryByText(t('form.picture.unreadable'), outside)).toBeNull();
   });
 
   it('that is missing is made on request, and saved with the files it was drawn from', async () => {
@@ -441,5 +484,238 @@ describe('the picture of a stored model', () => {
     await screen.findByText(t('form.picture.newModel'), { selector: 'p:not([aria-live])' });
     await said('form.picture.automatic');
     expect(scene.taken.at(-1)!.view).toBeNull();
+  });
+});
+
+describe('a save and the picture, when something goes wrong', () => {
+  const toasts = () => vi.mocked(showToast).mock.calls.map((c) => (c[0] as { title: string }).title);
+  const puts = () => sent('PUT /api/models/m9') as unknown as Record<string, unknown>[];
+  const refused = () =>
+    problem(422, 'VALIDATION_FAILED', [{ code: 'UPLOAD_UNKNOWN', pointer: '/picture/pictureId' }])();
+  const ownView = async (user: ReturnType<typeof userEvent.setup>) => {
+    await user.click(await button('form.picture.change'));
+    await user.click(await button('form.picture.apply'));
+    await said('form.picture.own');
+  };
+  const made = async () => {
+    const user = await edit();
+    await user.click(await button('form.picture.create'));
+    await said('form.picture.automatic');
+    return user;
+  };
+  const pause = (ms: number) => act(() => new Promise((done) => setTimeout(done, ms)));
+
+  it('a lost answer to a save that was stored: saved again, the picture is not sent or said lost', async () => {
+    let online = true;
+    answers['PUT /api/models/m9'] = () => {
+      online = false;
+      server = { ...stored, name: 'Femur 2', version: 4, pictureId: 'p1', pictureView: null };
+      throw new TypeError('network');
+    };
+    answers['GET /api/models/m9'] = () => {
+      if (!online) throw new TypeError('network');
+      return json(server);
+    };
+    const user = await made();
+    await rename(user);
+    await user.click(await save());
+    await waitFor(() => expect(puts()).toHaveLength(1));
+    await pause(500);
+    online = true;
+    delete answers['PUT /api/models/m9'];
+    await user.click(await save());
+    await waitFor(() => expect(puts()).toHaveLength(2));
+    await pause(300);
+    expect(puts()[1]!['picture']).toBeUndefined();
+    expect(toasts()).not.toContain(t('form.picture.notSaved.title'));
+  });
+
+  it('refused when it is the only change: nothing else is sent, the view stays, the next save uploads it again', async () => {
+    answers['PUT /api/models/m9'] = refused;
+    const user = await edit({ pictureId: 'old', pictureView: null });
+    await ownView(user);
+    await user.click(await save());
+    await screen.findByText(t('form.picture.onlyFailed'), outside);
+    expect(puts()).toHaveLength(1);
+    expect(screen.getByText(t('form.picture.own'), { selector: '[data-picture-state]' })).toBeDefined();
+    delete answers['PUT /api/models/m9'];
+    await user.click(await save());
+    await waitFor(() => expect(puts()).toHaveLength(2));
+    expect(uploads).toBe(2);
+  });
+
+  it('is uploaded once while the save is tried again', async () => {
+    answers['PUT /api/models/m9'] = problem(403, 'FORBIDDEN');
+    const user = await made();
+    await user.click(await save());
+    await waitFor(() => expect(puts()).toHaveLength(1));
+    await pause(200);
+    await user.click(await save());
+    await waitFor(() => expect(puts()).toHaveLength(2));
+    expect(uploads).toBe(1);
+  });
+
+  it('a draft whose picture is refused is published without it, and says so', async () => {
+    answers['PUT /api/models/m9'] = refused;
+    answers['POST /api/models/m9/publish'] = () => json({ ...stored, state: 'published', version: 4 });
+    const user = await made();
+    await user.click(await button('form.publish'));
+    await waitFor(() => expect(lines()).toContain('POST /api/models/m9/publish'));
+    await waitFor(() => expect(toasts()).toContain(t('form.picture.notSaved.title')));
+    expect(puts()).toHaveLength(1);
+  });
+
+  it('and publishing fails too: the picture is still said', async () => {
+    answers['POST /api/models/pictures'] = problem(422, 'IMAGE_QUOTA_EXCEEDED');
+    answers['POST /api/models/m9/publish'] = problem(400, 'REQUEST_INVALID');
+    const user = await newModel();
+    await said('form.picture.automatic');
+    await user.click(await button('form.publish'));
+    await waitFor(() => expect(toasts()).toContain(t('form.picture.notSaved.title')), { timeout: 10_000 });
+  });
+
+  it('one limit for the whole save, also when it has to draw again', async () => {
+    let upload!: () => void;
+    const held = new Promise<void>((done) => (upload = done));
+    const user = await made();
+    answers['PUT /api/models/m9'] = (body) =>
+      body['picture'] ? problem(409, 'VERSION_CONFLICT')() : json(processing, 202);
+    answers['POST /api/models/pictures'] = () => json({ pictureId: 'p1' }, 201);
+    const real = api.getMockImplementation()!;
+    api.mockImplementation(async (input, init) => {
+      if (String(input).endsWith('/api/models/pictures')) await held;
+      return real(input, init);
+    });
+    server = { ...stored, model: { ...stored.model, id: 'n-obj' } };
+    scene.take = () => new Promise(() => {});
+    try {
+      await rename(user);
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      await user.click(await save());
+      await act(() => vi.advanceTimersByTimeAsync(4_800));
+      upload();
+      await waitFor(() => expect(puts()).toHaveLength(1));
+      await act(() => vi.advanceTimersByTimeAsync(1_000));
+      expect(puts()).toHaveLength(2);
+    } finally {
+      api.mockImplementation(real);
+    }
+  });
+
+  it('left while the save waits for the only change: says it was not saved', async () => {
+    const user = await edit();
+    scene.take = () => new Promise(() => {});
+    await user.click(await button('form.picture.create'));
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await user.click(await save());
+    await user.click(screen.getByRole('link', { name: 'Informace' }));
+    await user.click(await screen.findByRole('button', { name: t('form.leave.leave') }));
+    await act(() => vi.advanceTimersByTimeAsync(6_000));
+    expect(toasts()).toContain(t('form.left.notSaved'));
+    expect(puts()).toHaveLength(0);
+  });
+
+  it('"Zrušit" while the view is taken cancels it', async () => {
+    const user = await edit({ pictureId: 'old', pictureView: null });
+    let done!: (result: unknown) => void;
+    await user.click(await button('form.picture.change'));
+    scene.take = () => new Promise((resolve) => (done = resolve));
+    await user.click(await button('form.picture.apply'));
+    const cancels = screen.getAllByRole('button', { name: t('common.cancel') });
+    await user.click(cancels.find((one) => one.closest('section'))!);
+    await act(async () => done({ picture: new Blob(['x']), view, files: {} }));
+    expect(screen.queryByText(t('form.picture.own'))).toBeNull();
+    expect(screen.queryByText(t('form.picture.applied'), outside)).toBeNull();
+  });
+
+  it('"Vrátit automatický obrázek" leaves the keyboard in the section', async () => {
+    const user = await edit({ pictureId: 'old', pictureView: view });
+    await said('form.picture.own');
+    scene.take = () => new Promise(() => {});
+    await user.click(await button('form.picture.restore'));
+    await pause(100);
+    expect(document.activeElement).toBe(screen.getByRole('heading', { name: t('form.picture.title') }));
+  });
+
+  it('each state is said once, a failed "Použít záběr" too', async () => {
+    const announced = (text: string) =>
+      [...document.querySelectorAll('[role="status"],[role="alert"],[aria-live]:not([aria-live="off"])')].filter((e) =>
+        e.textContent?.includes(text),
+      ).length;
+    let fail!: (result: unknown) => void;
+    const user = await edit();
+    scene.take = () => new Promise((done) => (fail = done));
+    await user.click(await button('form.picture.create'));
+    await waitFor(() => expect(scene.taken).toHaveLength(1));
+    expect(announced(t('form.picture.creating'))).toBe(1);
+    await act(async () => fail({ error: 'failed' }));
+    expect(announced(t('form.picture.failed'))).toBe(1);
+    cleanup();
+    scene.take = null;
+    const again = await edit({ pictureId: 'old', pictureView: view });
+    await said('form.picture.own');
+    await again.click(await button('form.picture.change'));
+    scene.take = () => Promise.resolve({ error: 'context-lost' });
+    await again.click(await button('form.picture.apply'));
+    await waitFor(() => expect(announced(t('form.picture.failed'))).toBe(1));
+  });
+
+  it('a view chosen over another model file is not taken along', async () => {
+    const user = await edit({ pictureId: 'old', pictureView: null });
+    await ownView(user);
+    await user.upload(fileInput(), new File(['v 0 0 0\nv 1 0 0\nv 0 1 0\nvt 0 0\nf 1/1 2/1 3/1\n'], 'femur.obj'));
+    await user.click(await button('conflict.replace'));
+    await screen.findByText(t('form.picture.newModel'), outside);
+    await said('form.picture.automatic');
+  });
+
+  it('a stored picture still on its way is not called anything yet', async () => {
+    const real = api.getMockImplementation()!;
+    api.mockImplementation(async (input, init) =>
+      String(input).endsWith('/pictures/old') ? new Promise<Response>(() => {}) : real(input, init),
+    );
+    try {
+      await edit({ pictureId: 'old', pictureView: null });
+      await button('form.picture.change');
+      expect(screen.queryByText(t('form.picture.automatic'))).toBeNull();
+    } finally {
+      api.mockImplementation(real);
+    }
+  });
+
+  it('a drawing that does not end is given up', async () => {
+    const user = await edit();
+    scene.take = () => new Promise(() => {});
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await user.click(await button('form.picture.create'));
+    await waitFor(() => expect(scene.taken).toHaveLength(1));
+    await act(() => vi.advanceTimersByTimeAsync(74_000));
+    expect(screen.queryByText(t('form.picture.failed'), outside)).toBeNull();
+    await act(() => vi.advanceTimersByTimeAsync(2_000));
+    await screen.findByText(t('form.picture.failed'), outside);
+    expect(screen.queryByTestId('viewer')).toBeNull();
+  });
+
+  it('a new picture that cannot be read keeps what was typed while the form was saving', async () => {
+    let finish!: () => void;
+    const held = new Promise<void>((done) => (finish = done));
+    answers['GET /api/models/m9/pictures/p1'] = () => json('nothing');
+    const real = api.getMockImplementation()!;
+    api.mockImplementation(async (input, init) => {
+      if (init?.method === 'PUT') await held;
+      return real(input, init);
+    });
+    try {
+      const user = await made();
+      await user.click(await save());
+      await waitFor(() => expect(uploads).toBe(1));
+      await pause(200);
+      await rename(user);
+      finish();
+      await screen.findByText(t('form.picture.unreadable'), outside);
+      expect(screen.getByRole<HTMLInputElement>('textbox', { name: t('form.name') }).value).toBe('Femur 2');
+    } finally {
+      api.mockImplementation(real);
+    }
   });
 });

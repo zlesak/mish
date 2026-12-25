@@ -15,6 +15,8 @@ export const PICTURE_MAX_BYTES = 1_000_000;
 /** Share of the picture left free on each side of an automatic one. */
 export const PICTURE_MARGIN = 0.05;
 const WEBP_QUALITIES = [0.92, 0.8, 0.6];
+/** A PNG has no quality: over the limit, its colours are rounded to these steps. The server asks for the size. */
+const PNG_STEPS = [8, 32];
 
 /** What the viewer holds now, as far as a picture is concerned. */
 export interface PictureState {
@@ -229,6 +231,12 @@ export function straightRows(pixels: Uint8Array, width: number, height: number):
   return drawn ? out : null;
 }
 
+/** Every colour (not the transparency) to the nearest multiple of `step`. */
+function roundColours(pixels: Uint8ClampedArray, step: number): void {
+  for (let i = 0; i < pixels.length; i += 4)
+    for (let c = i; c < i + 3; c++) pixels[c] = Math.round(pixels[c]! / step) * step;
+}
+
 /** WebP, or PNG where the browser cannot make WebP (it then says so only in the type), within the limit. */
 async function encode(pixels: Uint8ClampedArray<ArrayBuffer>): Promise<Blob | 'too-large' | 'failed'> {
   const canvas = document.createElement('canvas');
@@ -236,14 +244,26 @@ async function encode(pixels: Uint8ClampedArray<ArrayBuffer>): Promise<Blob | 't
   canvas.height = PICTURE_HEIGHT;
   const context = canvas.getContext('2d');
   if (!context) return 'failed';
-  context.putImageData(new ImageData(pixels, PICTURE_WIDTH, PICTURE_HEIGHT), 0, 0);
+  const paint = () => context.putImageData(new ImageData(pixels, PICTURE_WIDTH, PICTURE_HEIGHT), 0, 0);
+  const made = (quality: number) =>
+    new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/webp', quality));
+  const usable = (blob: Blob | null): blob is Blob =>
+    !!blob && (blob.type === 'image/webp' || blob.type === 'image/png');
   try {
+    paint();
     for (const quality of WEBP_QUALITIES) {
-      const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/webp', quality));
-      if (!blob || (blob.type !== 'image/webp' && blob.type !== 'image/png')) return 'failed';
+      let blob = await made(quality);
+      if (!usable(blob)) return 'failed';
       if (blob.size <= PICTURE_MAX_BYTES) return blob;
-      // PNG has no quality to give up.
-      if (blob.type === 'image/png') break;
+      if (blob.type !== 'image/png') continue;
+      for (const step of PNG_STEPS) {
+        roundColours(pixels, step);
+        paint();
+        blob = await made(quality);
+        if (!usable(blob)) return 'failed';
+        if (blob.size <= PICTURE_MAX_BYTES) return blob;
+      }
+      break;
     }
     return 'too-large';
   } finally {

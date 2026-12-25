@@ -108,7 +108,7 @@ export function SaveNotices({
                   ? isServerFault(error)
                     ? t('common:saveServerFault')
                     : t('form.saveUnknown.text')
-                  : saveCode === '' && (error as { code?: string }).code === 'PICTURE_FAILED'
+                  : saveCode === 'PICTURE_FAILED'
                     ? (error as { quota?: boolean }).quota
                       ? t('form.picture.quota')
                       : t('form.picture.onlyFailed')

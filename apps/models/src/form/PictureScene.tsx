@@ -71,6 +71,10 @@ export default function PictureScene({ source, onDrawn, view = null, edit }: Pro
     // `view` belongs to the job: another one is another instance.
   }, [automatic, rendered, view, url, mainUrl]);
 
+  /** The view being taken for "Použít záběr": gone with the scene, so "Zrušit" (or a save) cancels it. */
+  const takingRef = useRef<AbortController>(null);
+  useEffect(() => () => takingRef.current?.abort(), []);
+
   // The keyboard goes to the model, which the arrows turn.
   const editing = !!edit;
   useEffect(() => {
@@ -107,7 +111,9 @@ export default function PictureScene({ source, onDrawn, view = null, edit }: Pro
           pendingLabel={t('form.picture.creating')}
           onPress={() => {
             setTaking(true);
-            void take('shown', new AbortController().signal).then((result) => {
+            const controller = (takingRef.current = new AbortController());
+            void take('shown', controller.signal).then((result) => {
+              if (controller.signal.aborted) return;
               setTaking(false);
               edit.onTaken(result);
             });

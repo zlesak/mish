@@ -169,11 +169,15 @@ export function useModelPicture({
   /** One upload of a drawn picture; its id is good for one save. */
   const uploadedRef = useRef(new WeakMap<Blob, string>());
 
-  /** What the picture to be drawn comes to within {@link PICTURE_WAIT_MS}, drawn and uploaded. */
+  /** What is left of {@link PICTURE_WAIT_MS} for the save that runs: one limit, however often it draws. */
+  const leftRef = useRef(PICTURE_WAIT_MS);
+
+  /** What the picture to be drawn comes to within the save's limit, drawn and uploaded. */
   async function send(drawing: (signal: AbortSignal) => Promise<MadePicture | null>): Promise<PictureShot> {
     const controller = new AbortController();
     const { signal } = controller;
-    const timer = setTimeout(() => controller.abort(new DOMException('late', 'TimeoutError')), PICTURE_WAIT_MS);
+    const started = Date.now();
+    const timer = setTimeout(() => controller.abort(new DOMException('late', 'TimeoutError')), leftRef.current);
     const late = new Promise<never>((_, reject) => signal.addEventListener('abort', () => reject(signal.reason)));
     const work = async (): Promise<PictureShot> => {
       const picture = await drawing(signal);
@@ -191,6 +195,7 @@ export function useModelPicture({
       return { failed: true, quota: isApiError(error) && error.code === 'IMAGE_QUOTA_EXCEEDED' };
     } finally {
       clearTimeout(timer);
+      leftRef.current = Math.max(0, leftRef.current - (Date.now() - started));
     }
   }
 
@@ -242,6 +247,7 @@ export function useModelPicture({
     /** For a save that was just pressed. */
     forSave(): Promise<PictureShot> {
       setViewing(false);
+      leftRef.current = PICTURE_WAIT_MS;
       const want = latestRef.current.key;
       if (!webgl || want === null) return Promise.resolve({});
       return send((signal) => {

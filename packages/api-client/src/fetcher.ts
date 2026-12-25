@@ -11,8 +11,13 @@ export async function apiFetch<T>(url: string, init: RequestInit): Promise<T> {
   if (!response.ok) throw await toApiError(response);
   if (response.status === 204 || response.headers.get('Content-Length') === '0') return undefined as T;
   const type = response.headers.get('Content-Type') ?? '';
-  const body: Promise<unknown> = type.includes('json') ? response.json() : response.text();
-  return (await body.catch(cutOff)) as T;
+  return (await bodyOf(response, type).catch(cutOff)) as T;
+}
+
+/** JSON parsed, a text as a string, and a file (a picture, a model) as its bytes in a Blob. */
+function bodyOf(response: Response, type: string): Promise<unknown> {
+  if (type.includes('json')) return response.json();
+  return type === '' || type.startsWith('text/') ? response.text() : response.blob();
 }
 
 /** The connection dropped in the middle of the answer: as a request that failed (marked in @mish/auth). */

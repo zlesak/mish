@@ -61,18 +61,20 @@ import {
   type Unsettled,
 } from './saveRequests';
 import { saveStateReducer, startSaveState, type SaveButton } from './saveState';
+import {
+  isPictureNotSaved,
+  pictureAfterFiles,
+  pictureNotSaved,
+  refusedPicture,
+  taken,
+  writeWithPicture,
+} from './pictureSave';
 import { mainFileOf, useModelPicture, type PictureShot } from './useModelPicture';
 import type { useUploads } from './useUploads';
 import { useSaveToasts } from './useSaveToasts';
 
 const createUnknown = { type: 'about:blank', title: 'CREATE_UNKNOWN', status: 500, code: 'CREATE_UNKNOWN' };
 const TERMINAL = new Set(['succeeded', 'failed', 'cancelled']);
-
-/** A save refused for its picture alone: without it, it goes through. */
-const refusedPicture = (error: unknown, files: boolean) =>
-  isApiError(error) &&
-  ((error.errors ?? []).some((e) => e.pointer?.startsWith('/picture')) ||
-    (!files && error.code === 'MODEL_PROCESSING'));
 
 const warningId = ({ code, fileKey }: FormFinding) => `${code} ${fileKey ?? ''}`;
 
@@ -352,16 +354,6 @@ export function useModelSave(input: ModelSaveInput) {
     let stored = model;
     /** The picture this save takes with it, if one was to be made. */
     let shot: PictureShot = {};
-    /** The server drops the picture with another model file or main texture, and the view with the former. */
-    const pictured = (held: Model, over: Model | undefined): Model => {
-      if (!over?.model || !tree) return shot.input ? { ...held, ...taken(shot.input) } : held;
-      const next = toStoredTree(tree);
-      const other = next.id !== over.model.id;
-      if (shot.input) return { ...held, ...taken(shot.input) };
-      if (!other && mainFileOf(next) === mainFileOf(over.model)) return held;
-      return { ...held, pictureId: null, pictureView: other ? null : (held.pictureView ?? null) };
-    };
-    const taken = ({ pictureId, view }: ModelPictureInput) => ({ pictureId, pictureView: view });
     const warnPicture = () => {
       if (shot.failed)
         showToast({
@@ -462,7 +454,8 @@ export function useModelSave(input: ModelSaveInput) {
       // The picture was all there was to save: the form stays with it, and says why.
       if (editing && !dirtyFields && !shot.input && picture.dirty && (!publish || stored!.state === 'published')) {
         dispatch({ type: 'saveStopped' });
-        setSaveError({ code: 'PICTURE_FAILED', quota: shot.quota });
+        if (guard.isOpen()) setSaveError(pictureNotSaved(shot));
+        else toastLeft(t('form.left.notSaved'));
         return;
       }
     }
@@ -497,6 +490,11 @@ export function useModelSave(input: ModelSaveInput) {
           setModel(stored);
         }
         dispatch({ type: 'publishLookedUp' });
+        // An earlier save without an answer stored this picture: it is used up, and nothing is wrong with it.
+        if (shot.input && stored.pictureId === shot.input.pictureId) {
+          shot = {};
+          if (!publish && !dirtyFields) return done(stored.id!, false, stored);
+        }
       }
       const input = { ...details, files: tree!, ...(shot.input ? { picture: shot.input } : {}) };
       const open = createRef.current;
@@ -535,32 +533,19 @@ export function useModelSave(input: ModelSaveInput) {
           },
           { headers: { 'Idempotency-Key': crypto.randomUUID() } },
         );
-      /** A refusal of the picture never costs the save. */
-      const putWithPicture = async () => {
-        const asked = shot.input;
-        try {
-          return await put(asked);
-        } catch (error) {
-          if (!asked) throw error;
-          // The version check is also how the server says "not the files of this picture": the same version then.
-          if (!tree && isApiError(error) && error.code === 'VERSION_CONFLICT') {
-            const found = await readModel(stored!.id!).catch(() => undefined);
-            if (!found || found.version !== stored!.version) throw error;
-            shot = await picture.drawFrom(found, asked.view);
-            if (shot.input) {
-              try {
-                return await put(shot.input, found.model);
-              } catch (again) {
-                if (!isApiError(again) || (again.code !== 'VERSION_CONFLICT' && !refusedPicture(again, false)))
-                  throw again;
-              }
-            }
-          } else if (!refusedPicture(error, tree !== null)) throw error;
-          picture.forget();
-          shot = { failed: true };
-          return put(undefined);
-        }
-      };
+      const only = editing && !dirtyFields;
+      const putWithPicture = () =>
+        writeWithPicture({
+          shot,
+          files: tree !== null,
+          version: stored!.version!,
+          only,
+          put,
+          read: () => readModel(stored!.id!),
+          redraw: picture.drawFrom,
+          forget: picture.forget,
+          onShot: (next) => (shot = next),
+        });
       const send = () =>
         putWithPicture().catch((error: unknown) => {
           // A refused save stored nothing: what earlier ones left to look for stays.
@@ -583,7 +568,15 @@ export function useModelSave(input: ModelSaveInput) {
         const state = sameAsStored(built, result.model) ? 'succeeded' : 'failed';
         return { state, resource: { id: modelId } } as Operation;
       };
-      let operation = stored ? await edit(stored.id!, stored.version ?? 1) : (await sendNew()).created;
+      let operation: Operation;
+      try {
+        operation = stored ? await edit(stored.id!, stored.version ?? 1) : (await sendNew()).created;
+      } catch (error) {
+        // A draft whose picture was refused is published without it.
+        if (!isPictureNotSaved(error) || !publish || stored!.state === 'published') throw error;
+        const found = await sendPublish(stored!.id!, stored!.version ?? 1);
+        return done(stored!.id!, true, found);
+      }
       processing = operation.state;
       if (stored) {
         accepted = true;
@@ -614,7 +607,9 @@ export function useModelSave(input: ModelSaveInput) {
         saved = true;
         // A later save names the sent files as stored ones and sends them again only when they change once more.
         if (tree) {
-          stored = { ...pictured(stored!, over), model: toStoredTree(tree) };
+          const next = toStoredTree(tree);
+          const held = over?.model ? pictureAfterFiles(stored!, over.model, next, shot.input) : stored!;
+          stored = { ...held, model: next };
           setModel(stored);
           dispatch({ type: 'filesUnknown', unknown: false });
         }
@@ -627,6 +622,8 @@ export function useModelSave(input: ModelSaveInput) {
       done(modelId, publish);
     } catch (error) {
       dispatch({ type: 'saveStopped' });
+      // The model is stored by now, without its picture: said with whatever else failed.
+      if (created !== null || saved || (accepted && processing !== 'failed')) warnPicture();
       // The model of an earlier create is gone, and with it the use of these uploads: the browser still has the files.
       if (isApiError(error) && error.code === 'CREATE_STALE' && guard.isOpen()) uploads.sendAgain();
       // The files of a save without an answer are sent again, and may be processing until then.
@@ -643,6 +640,7 @@ export function useModelSave(input: ModelSaveInput) {
         // A new model whose processing failed is removed again; while it runs, nothing is known.
         else if (processing === 'failed') toastLeft(t('form.left.notSaved'));
         else if (processing !== undefined) toastLeft(t('form.left.saveUnknown'));
+        else if (isPictureNotSaved(error)) toastLeft(t('form.left.notSaved'));
         else warnNotSaved(error);
       }
       const changed = changedByOthers || (isApiError(error) && error.code === 'VERSION_CONFLICT');

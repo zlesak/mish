@@ -386,7 +386,7 @@
       "noWebgl": "Záběr jde změnit jen v prohlížeči, který podporuje WebGL 2.",
       "noWebglNew": {
         "title": "Obrázek v tomto prohlížeči nejde vytvořit",
-        "text": "Model můžete uložit i bez něj. Obrázek se vytvoří, až model otevřete k úpravě a uložíte v prohlížeči, který podporuje WebGL 2."
+        "text": "Model můžete uložit i bez něj. Obrázek pak vytvoříte v úpravě modelu tlačítkem Vytvořit obrázek v prohlížeči, který podporuje WebGL 2."
       },
       "newModel": "Vlastní záběr patřil k předchozímu souboru modelu. Teď je tu zase automatický obrázek.",
       "newTexture": "Záběr zůstal stejný, obrázek ukazuje novou hlavní texturu.",
@@ -397,7 +397,9 @@
         "text": "Model je uložený. Obrázek vytvoříte v úpravě modelu."
       },
       "onlyFailed": "Obrázek se nepodařilo uložit. Zkuste to za chvíli znovu.",
-      "quota": "Máte příliš mnoho neuložených obrázků modelů. Nevyužité se do 24 hodin smažou, zkuste to pak znovu."
+      "quota": "Máte příliš mnoho neuložených obrázků modelů. Nevyužité se do 24 hodin smažou, zkuste to pak znovu.",
+      "unreadable": "Obrázek modelu se nepodařilo načíst",
+      "unreadableText": "Uložený obrázek zůstává, jak byl. Zkuste to znovu, nebo nastavte jiný záběr."
     }
   },
   "file": {

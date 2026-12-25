@@ -386,7 +386,7 @@
       "noWebgl": "The view can only be changed in a browser that supports WebGL 2.",
       "noWebglNew": {
         "title": "The thumbnail cannot be created in this browser",
-        "text": "You can save the model without it. The thumbnail will be created once you open the model for editing and save it in a browser that supports WebGL 2."
+        "text": "You can save the model without it. Then create the thumbnail by editing the model and pressing Create thumbnail in a browser that supports WebGL 2."
       },
       "newModel": "The custom view belonged to the previous model file. The automatic thumbnail is back.",
       "newTexture": "The view is unchanged; the thumbnail shows the new main texture.",
@@ -397,7 +397,9 @@
         "text": "The model is saved. You can create the thumbnail by editing the model."
       },
       "onlyFailed": "The thumbnail could not be saved. Try again in a moment.",
-      "quota": "You have too many unsaved model thumbnails. Unused ones are deleted within 24 hours; try again then."
+      "quota": "You have too many unsaved model thumbnails. Unused ones are deleted within 24 hours; try again then.",
+      "unreadable": "The model thumbnail could not be loaded",
+      "unreadableText": "The saved thumbnail stays as it was. Try again, or set another view."
     }
   },
   "file": {
