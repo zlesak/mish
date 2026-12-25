@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { areaCombobox, chooseArea, chosenOption, offeredAreaNames } from '../areas';
@@ -6,8 +6,8 @@ import { renderWithI18n } from '../i18n';
 import type { ViewerArea } from '../../src/react/areas';
 import { ModelViewer, type ModelViewerProps } from '../../src/react/ModelViewer';
 
-// #243: the areas are chosen in a combobox with search (a femur has 26+ areas, the row of buttons did not scale). ARIA
-// 1.2 combobox with list autocomplete: the focus stays in the text box, ↓/↑ move the active option, Enter chooses.
+// #243, #668: the areas are chosen in a list with a search that stays open in the panel of the scene. ARIA 1.2 combobox
+// with list autocomplete: the focus stays in the text box, ↓/↑ move the active option, Enter chooses.
 
 const areas: ViewerArea[] = [
   { textureId: 'mask', color: '#ff0000', label: 'Hlavice' },
@@ -20,18 +20,21 @@ const viewer = (props: Partial<ModelViewerProps> = {}) => (
 );
 
 describe('#243 area combobox', () => {
-  it('is a labelled, collapsed combobox that controls a listbox; no row of buttons any more', async () => {
+  it('is a labelled combobox over a listbox that is always open', async () => {
     await renderWithI18n(viewer());
     const box = areaCombobox();
-    expect(box.getAttribute('aria-expanded')).toBe('false');
+    expect(box.getAttribute('aria-expanded')).toBe('true');
     expect(box.getAttribute('aria-autocomplete')).toBe('list');
     const list = document.getElementById(box.getAttribute('aria-controls')!)!;
     expect(list.getAttribute('role')).toBe('listbox');
-    expect(list.hidden).toBe(true);
-    expect(screen.queryByRole('button', { name: 'Hlavice' })).toBeNull();
+    expect(
+      within(list)
+        .getAllByRole('option')
+        .map((o) => o.textContent),
+    ).toEqual(['Hlavice', 'Krček', 'Velký chocholík']);
   });
 
-  it('works with the keyboard alone: ↓ opens, ↓/↑ move the active option, Enter chooses and reports it', async () => {
+  it('works with the keyboard alone: one Tab stop, ↓/↑ move the active option, Enter chooses and reports it', async () => {
     const user = userEvent.setup();
     const onAreaSelect = vi.fn();
     await renderWithI18n(viewer({ onAreaSelect }));
@@ -40,7 +43,6 @@ describe('#243 area combobox', () => {
     expect(document.activeElement).toBe(box);
 
     await user.keyboard('{ArrowDown}');
-    expect(box.getAttribute('aria-expanded')).toBe('true');
     const active = () => document.getElementById(box.getAttribute('aria-activedescendant') ?? '')?.textContent;
     expect(active()).toBe('Hlavice');
     await user.keyboard('{ArrowDown}{ArrowDown}{ArrowDown}');
@@ -50,8 +52,7 @@ describe('#243 area combobox', () => {
     await user.keyboard('{Enter}');
 
     expect(onAreaSelect).toHaveBeenCalledWith(areas[1]);
-    expect(box.getAttribute('aria-expanded')).toBe('false');
-    expect((box as HTMLInputElement).value).toBe('Krček');
+    expect(chosenOption()).toBe('Krček');
     expect(document.activeElement).toBe(box);
     expect(screen.getByText('Vybraná oblast: Krček')).toBeTruthy();
   });
@@ -81,17 +82,34 @@ describe('#243 area combobox', () => {
     expect(onAreaSelect).not.toHaveBeenCalled();
   });
 
-  it('Escape closes the list and restores the text of the selection; the selection stays', async () => {
+  it('Escape empties the search and lists every area again; the selection stays', async () => {
     const user = userEvent.setup();
     const onAreaSelect = vi.fn();
     await renderWithI18n(viewer({ onAreaSelect }));
     await chooseArea(user, 'Hlavice');
-    await user.clear(areaCombobox());
     await user.type(areaCombobox(), 'kr');
     await user.keyboard('{Escape}');
-    expect(areaCombobox().getAttribute('aria-expanded')).toBe('false');
-    expect((areaCombobox() as HTMLInputElement).value).toBe('Hlavice');
+    expect((areaCombobox() as HTMLInputElement).value).toBe('');
+    expect(await offeredAreaNames(user)).toHaveLength(3);
+    expect(chosenOption()).toBe('Hlavice');
     expect(onAreaSelect).toHaveBeenCalledTimes(1);
+  });
+
+  it('heads the areas by their textures when they come from more than one, and only then', async () => {
+    const two: ViewerArea[] = [
+      { textureId: 'a', color: '#ff0000', label: 'Hlavice', textureName: 'Části' },
+      { textureId: 'b', color: '#00ff00', label: 'Krček', textureName: 'Plochy' },
+    ];
+    const groups = () => within(screen.getByRole('listbox', { name: 'Oblasti modelu' })).queryAllByRole('group');
+    const first = await renderWithI18n(viewer({ areas: two }));
+    expect(groups().map((g) => g.getAttribute('aria-label'))).toEqual(['Části', 'Plochy']);
+    expect(within(screen.getByRole('group', { name: 'Plochy' })).getByRole('option').textContent).toBe('Krček');
+    // The search goes through every group and hides the empty ones.
+    await userEvent.type(areaCombobox(), 'krc');
+    expect(groups().map((g) => g.getAttribute('aria-label'))).toEqual(['Plochy']);
+    first.unmount();
+    await renderWithI18n(viewer({ areas: two.slice(0, 1) }));
+    expect(groups()).toEqual([]);
   });
 
   it('marks the chosen option and deselects only with "Zrušit výběr oblasti"', async () => {
@@ -108,7 +126,7 @@ describe('#243 area combobox', () => {
 
     await user.click(screen.getByRole('button', { name: 'Zrušit výběr oblasti' }));
     expect(onAreaSelect).toHaveBeenLastCalledWith(null);
-    expect((areaCombobox() as HTMLInputElement).value).toBe('');
+    expect(chosenOption()).toBeNull();
     expect(document.activeElement).toBe(areaCombobox());
   });
 
@@ -126,11 +144,5 @@ describe('#243 area combobox', () => {
     await user.clear(areaCombobox());
     await chooseArea(user, 'Oblast B');
     expect(container.innerHTML).not.toContain('KANAREK-1');
-  });
-
-  it('the old `collapsible` value shows the same combobox (it is one line, nothing to fold)', async () => {
-    await renderWithI18n(viewer({ areaList: 'collapsible' }));
-    expect(areaCombobox()).toBeTruthy();
-    expect(document.querySelector('details')).toBeNull();
   });
 });

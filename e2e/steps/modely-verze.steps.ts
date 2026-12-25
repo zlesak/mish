@@ -319,7 +319,7 @@ Then('odkaz v kapitole vybere ve čtečce oblast {string}', async ({ page, versi
   await expect(viewer).toHaveAttribute('data-viewer-state', /idle|fallback/, { timeout: 30_000 });
   // CH-037/CH-038: the link names the area by id; the reader finds it in the current model and highlights it.
   await page.locator('section[data-step-content]:not([hidden])').getByRole('button', { name: LINK_TEXT }).click();
-  await expect(page.getByRole('status').filter({ hasText: area })).toHaveText(
+  await expect(page.getByRole('status').filter({ hasText: area })).toContainText(
     fill(catalogText('viewer:areas.selected'), { name: area }),
   );
 });

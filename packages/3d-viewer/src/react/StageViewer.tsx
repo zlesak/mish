@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { prefersReducedMotion } from '../scene/ThreeJSScene';
-import type { StageProjection } from '../scene/StageControl';
+import { createStageControl, type StageProjection } from '../scene/StageControl';
 import type { StageShot, Vec3 } from '../scene/stagePose';
 import { hexColorMatch } from '../scene/textureMask';
 import { ViewerController } from '../scene/ViewerController';
@@ -117,6 +117,7 @@ export function StageViewer(props: StageViewerProps) {
       // The host shows its poster on a failure, so the failed operation is logged at debug level only.
       quietErrors: true,
       noAreaFocus: true,
+      createStage: createStageControl,
       getPickAreas: () => (latestRef.current.areas?.list ?? []).map(({ color }) => ({ textureId: AREAS_ID, color })),
       getAreas: () => (latestRef.current.areas?.list ?? []).map(({ color }) => ({ textureId: AREAS_ID, color })),
       onAreaPicked: ({ color }) => {

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type RefObject } from 'react';
+import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 
 /** Prefixed members of Safari before 16.4 (iPad); iPhone Safari has no element fullscreen at all. */
 type FullscreenDocument = Document & {
@@ -45,8 +45,16 @@ function inertOutside(element: HTMLElement): HTMLElement[] {
  * iframe without `allowfullscreen`, a refused request – a CSS fallback in which the element covers the window. Escape
  * leaves either: the browser handles it for the API, a document listener for the fallback.
  */
-export function useFullscreen(ref: RefObject<HTMLElement | null>) {
+export function useFullscreen(
+  ref: RefObject<HTMLElement | null>,
+  /** In the fallback: an Escape nothing else took is offered here first; `true` = taken, the full screen stays. */
+  beforeLeaving?: () => boolean,
+) {
   const [mode, setMode] = useState<FullscreenMode>(null);
+  const takenRef = useRef(beforeLeaving);
+  useEffect(() => {
+    takenRef.current = beforeLeaving;
+  });
 
   // The browser leaves fullscreen on its own (Esc, a system gesture): only the change event says so.
   useEffect(() => {
@@ -73,7 +81,9 @@ export function useFullscreen(ref: RefObject<HTMLElement | null>) {
     const element = ref.current;
     if (mode !== 'fallback' || !element) return undefined;
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !event.defaultPrevented) setMode(null);
+      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      if (takenRef.current?.()) event.preventDefault();
+      else setMode(null);
     };
     window.addEventListener('keydown', onKey);
     const inerted = inertOutside(element);

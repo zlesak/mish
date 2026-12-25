@@ -278,7 +278,7 @@ describe('#243 areas of the shown texture only', () => {
     expect(onAreaSelect).toHaveBeenLastCalledWith(null);
     expect(lastHighlight()).toBeNull();
     expect(scene.syncs.at(-1)?.textureId).toBe('parts2');
-    expect((areaCombobox() as HTMLInputElement).value).toBe('');
+    expect(chosenOption()).toBeNull();
     expect(await offeredAreaNames(user)).toEqual(['Diafýza', 'Epifýza']);
     await user.click(screen.getByRole('option', { name: 'Epifýza' }));
     expect(lastHighlight()).toEqual({ textureId: 'parts2', color: '#0000ff' });
@@ -308,7 +308,7 @@ describe('#243 areas of the shown texture only', () => {
     act(() => void (done = ref.current!.highlightArea('femur', 'parts2', '#0000FF')));
     expect(done).toBe(true);
     expect(lastHighlight()).toEqual({ textureId: 'parts2', color: '#0000ff' });
-    expect((areaCombobox() as HTMLInputElement).value).toBe('Epifýza');
+    expect(chosenOption()).toBe('Epifýza');
     // #268: the host (or the panel) can fly back to the selected area through the same focus.
     expect(await ref.current!.focusSelectedArea!()).toBe(true);
     expect(scene.focusCalls).toBe(1);
@@ -422,7 +422,7 @@ describe('#476 another model drops the selection of the previous model', () => {
       scene.syncs.filter((s) => s.activeModelId === 'sphere').map(() => null),
     );
     expect(scene.syncs.at(-1)).toMatchObject({ activeModelId: 'sphere', highlight: null });
-    expect((areaCombobox() as HTMLInputElement).value).toBe('');
+    expect(chosenOption()).toBeNull();
     expect(chosenOption()).toBeNull();
     expect(screen.queryByText('Vybraná oblast: Hlavice')).toBeNull();
     // The host hears of it once, like after a texture switch (#243).
@@ -442,11 +442,11 @@ describe('#476 another model drops the selection of the previous model', () => {
     const user = userEvent.setup();
     await renderWithI18n(<Reader webgl={false} />);
     await chooseArea(user, 'Hlavice');
-    expect((areaCombobox() as HTMLInputElement).value).toBe('Hlavice');
+    expect(chosenOption()).toBe('Hlavice');
 
     switchTo('sphere');
 
-    expect((areaCombobox() as HTMLInputElement).value).toBe('');
+    expect(chosenOption()).toBeNull();
     expect(screen.queryByRole('button', { name: 'Zrušit výběr oblasti' })).toBeNull();
     expect(screen.queryByText('Vybraná oblast: Hlavice')).toBeNull();
     expect(await offeredAreaNames(user)).toEqual(['Pól']);
@@ -476,7 +476,7 @@ describe('#476 another model drops the selection of the previous model', () => {
     switchTo('sphere');
 
     expect(lastHighlight()).toEqual({ textureId: 'sphere-parts', color: '#ff0000' });
-    expect((areaCombobox() as HTMLInputElement).value).toBe('Pól');
+    expect(chosenOption()).toBe('Pól');
   });
 
   // The e2e failure of #699: the subchapter opens on the area and the reader presses its link. The press sets the area
@@ -492,7 +492,7 @@ describe('#476 another model drops the selection of the previous model', () => {
 
       switchTo('sphere later');
 
-      await waitFor(() => expect((areaCombobox() as HTMLInputElement).value).toBe(''));
+      await waitFor(() => expect(chosenOption()).toBeNull());
       expect(lastHighlight()).toBeNull();
       expect(onAreaSelect).toHaveBeenLastCalledWith(null);
     },
@@ -506,7 +506,7 @@ describe('#476 another model drops the selection of the previous model', () => {
 
     switchTo('sphere later');
 
-    await waitFor(() => expect((areaCombobox() as HTMLInputElement).value).toBe(''));
+    await waitFor(() => expect(chosenOption()).toBeNull());
     expect(screen.queryByRole('button', { name: 'Zrušit výběr oblasti' })).toBeNull();
   });
 
@@ -539,11 +539,11 @@ describe('#476 another model drops the selection of the previous model', () => {
     for (let i = 0; i < 4; i++) act(() => void ref.current!.highlightArea('femur', 'parts1', '#ff0000'));
 
     switchTo('parts2');
-    await waitFor(() => expect((areaCombobox() as HTMLInputElement).value).toBe(''));
+    await waitFor(() => expect(chosenOption()).toBeNull());
     // Back on the first texture nothing is selected: the drop is for good.
     switchTo('parts1');
     await act(() => Promise.resolve());
-    expect((areaCombobox() as HTMLInputElement).value).toBe('');
+    expect(chosenOption()).toBeNull();
   });
 
   it('a controlled host (quiz) keeps its own highlight and is not told to clear it', async () => {

@@ -1,6 +1,7 @@
-import { ChevronDown, X } from 'lucide-react';
-import { useCallback, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
+import { ChevronDown } from 'lucide-react';
+import { useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
 import { foldSearch as fold } from './foldSearch';
+import { placeTopLayer, topLayerSupported } from './topLayer';
 import styles from './ModelViewer.module.css';
 
 export interface SearchComboboxProps<T> {
@@ -12,13 +13,8 @@ export interface SearchComboboxProps<T> {
   optionKey: (option: T) => string;
   /** The option's text: shown, searched and its accessible name. */
   optionName: (option: T) => string;
-  /** Colour shown as a small square before the name (areas); none without it. */
-  swatch?: (option: T) => string;
   selected: T | null;
-  /** An option was chosen; `null` = cleared with the clear button. */
-  onSelect: (option: T | null) => void;
-  /** Name of the clear button; without it there is none (a choice that always has a value, e.g. the texture). */
-  clearLabel?: string;
+  onSelect: (option: T) => void;
   /** Name of the button that opens the list. */
   openLabel: string;
   /** Announced while searching: how many options the search found. */
@@ -27,19 +23,22 @@ export interface SearchComboboxProps<T> {
   noneText: string;
 }
 
+/** The open list lies in the top layer, out of the stage that clips. */
+const topLayer = { popover: 'manual' } as const;
 /** Room kept between the open list and the bottom of the scene stage (CSS px). */
 const STAGE_MARGIN = 8;
 /** The list never shrinks below this (CSS px): about three options. */
 const MIN_LIST = 128;
 
 /**
- * Combobox with search of the viewer (#243, VUI: the areas and the textures look and work the same). ARIA 1.2 combobox
- * pattern with list autocomplete on native elements (no new @mish/ui singleton on the scene route): typing filters,
- * ↓/↑ move through the options (`aria-activedescendant`, the focus stays in the text box), Enter chooses, Escape
- * closes and restores the text of the selection.
+ * Combobox with search of the viewer's textures (#243, VUI). ARIA 1.2 combobox pattern with list autocomplete on
+ * native elements (no new @mish/ui singleton on the scene route): typing filters, ↓/↑ move through the options
+ * (`aria-activedescendant`, the focus stays in the text box), Enter chooses, Escape closes and restores the text of the
+ * selection. A click into the box marks the name, so typing replaces it.
  *
- * Inside the scene stage (which clips, `overflow: hidden`) the open list is as tall as the room below the box allows,
- * so its last options never end up cut off – the stage may be as short as 20rem, or the whole screen in fullscreen.
+ * The open list lies in the top layer where the browser has one, so neither the panel nor the stage (both clip) cut it
+ * off, and it opens upwards where there is no room below (a phone); elsewhere it is as tall as the room below the box
+ * in the stage allows.
  */
 export function SearchCombobox<T>({
   label,
@@ -47,10 +46,8 @@ export function SearchCombobox<T>({
   options: allOptions,
   optionKey,
   optionName,
-  swatch,
   selected,
   onSelect,
-  clearLabel,
   openLabel,
   resultsText,
   noneText,
@@ -66,28 +63,19 @@ export function SearchCombobox<T>({
   /** Height the open list may take inside the stage; `null` = not in a stage (its own 16rem cap only). */
   const [room, setRoom] = useState<number | null>(null);
 
-  /**
-   * #476: the clear button goes with the selection, also when the host drops it (another model or texture); a focus it
-   * had would fall to the page. Its ref's cleanup runs while it is still in the document, so the text box takes over.
-   */
-  const clearLostFocusRef = useRef(false);
-  const clearRef = useCallback((button: HTMLButtonElement | null) => {
-    if (!button) return undefined;
-    return () => {
-      if (document.activeElement === button) clearLostFocusRef.current = true;
-    };
-  }, []);
-  useLayoutEffect(() => {
-    if (!clearLostFocusRef.current) return;
-    clearLostFocusRef.current = false;
-    if (!document.activeElement || document.activeElement === document.body) inputRef.current?.focus();
-  });
-
   const selectedKey = selected ? optionKey(selected) : null;
   const options = query ? allOptions.filter((o) => fold(optionName(o)).includes(fold(query))) : allOptions;
   const listId = `${id}-list`;
   const optionId = (index: number) => `${id}-option-${index}`;
   const current = active >= 0 && active < options.length ? active : -1;
+
+  const shown = open && allOptions.length > 0;
+  useEffect(() => {
+    const list = listRef.current;
+    const box = comboRef.current;
+    if (!shown || !list || !box || !topLayerSupported()) return undefined;
+    return placeTopLayer(list, box);
+  }, [shown, query]);
 
   const measure = () => {
     const stage = comboRef.current?.closest('[data-tip-bounds]')?.getBoundingClientRect();
@@ -150,11 +138,6 @@ export function SearchCombobox<T>({
         {label}
       </label>
       <div ref={comboRef} className={styles.combo}>
-        <span className={styles.comboSwatch} aria-hidden="true">
-          {swatch && selected && query === null ? (
-            <span className={styles.swatch} style={{ backgroundColor: swatch(selected) }} />
-          ) : null}
-        </span>
         <input
           ref={inputRef}
           id={`${id}-input`}
@@ -175,25 +158,14 @@ export function SearchCombobox<T>({
             setOpen(true);
             setActive(event.target.value ? 0 : -1);
           }}
-          onClick={() => (open ? undefined : show(Math.max(0, selectedIndex())))}
+          onClick={(event) => {
+            if (open) return;
+            show(Math.max(0, selectedIndex()));
+            event.currentTarget.select();
+          }}
           onKeyDown={onKeyDown}
           onBlur={close}
         />
-        {clearLabel && selected ? (
-          <button
-            ref={clearRef}
-            type="button"
-            className={styles.comboButton}
-            aria-label={clearLabel}
-            onClick={() => {
-              close();
-              onSelect(null);
-              inputRef.current?.focus();
-            }}
-          >
-            <X className={styles.padIcon} strokeWidth={1.75} aria-hidden="true" focusable="false" />
-          </button>
-        ) : null}
         <button
           type="button"
           className={styles.comboButton}
@@ -220,6 +192,7 @@ export function SearchCombobox<T>({
           aria-label={label}
           className={styles.comboList}
           style={room === null ? undefined : ({ '--combo-room': `${room}px` } as CSSProperties)}
+          {...(topLayerSupported() ? topLayer : {})}
           hidden={!open || options.length === 0}
         >
           {options.map((option, index) => (
@@ -234,9 +207,6 @@ export function SearchCombobox<T>({
               onMouseDown={(event) => event.preventDefault()}
               onClick={() => choose(option)}
             >
-              {swatch ? (
-                <span className={styles.swatch} style={{ backgroundColor: swatch(option) }} aria-hidden="true" />
-              ) : null}
               {optionName(option)}
             </li>
           ))}

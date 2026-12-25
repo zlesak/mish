@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { OBJLoader } from 'three/addons/loaders/OBJLoader.js';
 import { Model } from './Model';
 import { download } from './download';
 import { assertGlbWithinBudget } from './glbBudget';
@@ -227,7 +226,8 @@ export class ModelManager {
     try {
       // A lone CR ends a line for the upload check, but not for OBJLoader.
       const text = new TextDecoder().decode(source.data).replace(/\r\n?/g, '\n');
-      const obj = (this.createObjLoader(auth) as ObjParser).parse(OBJ_START.test(text) ? text : '');
+      const loader = (await this.createObjLoader(auth)) as ObjParser;
+      const obj = loader.parse(OBJ_START.test(text) ? text : '');
       assertGeometry(obj);
       this.applyMainTexture(model, obj);
       onProgress?.(100, 'model-loaded');
@@ -349,8 +349,13 @@ export class ModelManager {
     return sample.startsWith('{') && sample.includes('"asset"') && sample.includes('"version"');
   }
 
-  /** OBJ has no external resources; the header is set for symmetry with the glTF loader (R16). */
-  private createObjLoader(auth: AuthHeaders): ObjParser {
+  /**
+   * OBJ has no external resources; the header is set for symmetry with the glTF loader (R16). Loaded on demand: the
+   * server serves converted GLB (R28), so most scenes never parse an OBJ. A chunk that fails to download fails this
+   * display like a broken file (the error state with retry).
+   */
+  private async createObjLoader(auth: AuthHeaders): Promise<ObjParser> {
+    const { OBJLoader } = await import('../onDemand');
     const loader = new OBJLoader();
     loader.setRequestHeader(auth);
     return loader;
