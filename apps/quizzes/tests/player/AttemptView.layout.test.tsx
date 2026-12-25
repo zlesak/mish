@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // #613: the question on a model beside its scene. The scene stands in the page's stage, outside the question's fieldset,
 // and stays for the next question on the same model; a late click in it never answers that next question.
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { useState } from 'react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -82,6 +82,7 @@ const question = (n: number, texture = 't') =>
   ({
     type: 'TEXTURE_CLICK',
     questionId: `q${n}`,
+    questionText: `Kde je oblast ${n}?`,
     textureId: texture,
     model: { modelId: 'm', version: 1, fileId: 'f', textures: [] },
     letters: [
@@ -320,6 +321,16 @@ describe('a question on a model in the layout with a stage (#613)', () => {
     expect(screen.queryByTestId('full')).toBeNull();
     expect(radios()).toHaveLength(2);
     expect((radios()[0] as HTMLInputElement).checked).toBe(true);
+  });
+
+  it('in full screen the text of the question stands above the letters, and only there', async () => {
+    render(<Page n={1} />);
+    await drawn();
+    click('full');
+    const text = within(screen.getByTestId('full')).getByText(question(1).questionText);
+    expect(text.compareDocumentPosition(radios()[0]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    click('full');
+    expect(screen.queryByText(question(1).questionText)).toBeNull();
   });
 
   it('a viewer that fails in full screen offers no letters there either', async () => {

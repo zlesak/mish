@@ -393,6 +393,13 @@ fieldset.card {
   border: 0;
 }
 
+/* The question above its letters beside the model in full screen; a long one scrolls with them. */
+.fullQuestion {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mish-space-3);
+}
+
 .lettersLegend {
   margin-block-end: var(--mish-space-1);
   padding: 0;

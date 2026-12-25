@@ -334,6 +334,13 @@ export function TextureInput({
       <p className={styles.hint}>{t('player.texture.lettersHint')}</p>
     </fieldset>
   );
+  // In full screen the page with the question is out of sight.
+  const withQuestion = (
+    <div className={styles.fullQuestion}>
+      <p className={styles.prompt}>{question.questionText}</p>
+      {letters}
+    </div>
+  );
   const scene = (
     <section
       ref={attachScene}
@@ -355,7 +362,7 @@ export function TextureInput({
               pick(letter);
           }}
           onUnavailable={() => lost()}
-          fullscreenContent={full && !failed ? letters : undefined}
+          fullscreenContent={full && !failed ? withQuestion : undefined}
           onFullscreenChange={setFull}
           {...(quizId ? { quizId } : {})}
         />
