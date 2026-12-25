@@ -11,7 +11,7 @@ import { EventManager } from './EventManager';
 import { Model } from './Model';
 import { ModelManager } from './ModelManager';
 import { SceneSetup } from './SceneSetup';
-import { createStageControl, type StageControl } from './StageControl';
+import type { createStageControl, StageControl } from './StageControl';
 import { createMaskWorker, TextureManager } from './TextureManager';
 import type {
   AuthHeaders,
@@ -155,12 +155,14 @@ export class ThreeJSScene {
 
   /**
    * The extra controls of the landing page's stage (#295): horizontal turn only, self-rotation, anchors projected onto
-   * the canvas. `null` before {@link init}. Nothing else uses it, so the viewer behaves as before everywhere else.
+   * the canvas. `null` before {@link init}, and for a host that brings no `createStage`. Only the stage uses it, so the
+   * viewer behaves as before everywhere else.
    */
   getStage(): StageControl | null {
     const { camera, controls } = this.rig;
-    if (!camera || !controls || !this.renderer || !this.scene) return null;
-    this.stage ??= createStageControl({
+    const { createStage } = this.callbacks;
+    if (!createStage || !camera || !controls || !this.renderer || !this.scene) return null;
+    this.stage ??= createStage({
       camera,
       controls,
       canvas: this.renderer.domElement,

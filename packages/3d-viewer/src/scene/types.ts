@@ -1,3 +1,4 @@
+import type { createStageControl } from './StageControl';
 import type * as THREE from 'three';
 import type { AreaFocus } from './areaFocus';
 
@@ -96,6 +97,11 @@ export interface SceneCallbacks {
   quietErrors?: boolean;
   /** A highlight computes no camera focus: the host frames the model itself (the landing page's stage, #611). */
   noAreaFocus?: boolean;
+  /**
+   * The controls of the landing page's stage (`createStageControl`). The stage passes them in, so their code is loaded
+   * with it and not with every scene.
+   */
+  createStage?: typeof createStageControl;
   /** Access token for downloads; `null`/empty = no `Authorization` header. */
   getToken?: () => Promise<string | null> | string | null;
   /** `description` of the running operation, `null` when the scene is idle. */
