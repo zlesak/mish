@@ -265,13 +265,15 @@ export function useUploads(
     const found = conflictFor(entriesRef.current, candidate, modeRef.current);
     if (found) {
       const choice = await ask({ conflict: found, fileName: file.name });
+      // Keeping what is there, also by closing the question (#827): the new file is not added.
+      if (choice === 'keep') {
+        setSettled({ key: (found.kind === 'glb-textures' ? found.model : found.existing).key });
+        return unpick(key);
+      }
       if (found.kind === 'glb-textures') {
         const next = choice === 'additional' ? 'additional' : 'replace';
         modeRef.current = next;
         setMode(next);
-      } else if (choice === 'keep') {
-        setSettled({ key: found.existing.key });
-        return unpick(key);
       } else {
         const { existing } = found;
         at = entriesRef.current.findIndex((e) => e.key === existing.key);

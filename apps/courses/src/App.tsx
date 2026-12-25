@@ -1,8 +1,6 @@
-import { lazy, Suspense, type ReactNode } from 'react';
+import { lazy, type ReactNode } from 'react';
 import { Route, Routes, useParams } from 'react-router';
-import { useTranslation } from '@mish/i18n';
 import type { RemoteAppProps } from '@mish/mf-config/contract';
-import { Skeleton } from '@mish/ui/skeleton';
 import { routes } from './routes';
 import { useViewer } from './common/viewer';
 
@@ -15,16 +13,6 @@ const CourseEditorPage = lazy(() => import('./CourseEditor').then((m) => ({ defa
 const GroupListPage = lazy(() => import('./groups/GroupList').then((m) => ({ default: m.GroupListPage })));
 const GroupDetailPage = lazy(() => import('./groups/GroupDetail').then((m) => ({ default: m.GroupDetailPage })));
 const JoinPage = lazy(() => import('./groups/JoinByCode').then((m) => ({ default: m.JoinPage })));
-
-/** While a page's chunk loads: the shell's template with a neutral title, so there is always one h1. */
-function Loading({ Page, Waiting = Skeleton }: RemoteAppProps) {
-  const { t } = useTranslation('courses');
-  return (
-    <Page title={t('list.title')}>
-      <Waiting label={t('common.loading')} />
-    </Page>
-  );
-}
 
 /**
  * The edit route admits a teacher or an admin (permissions.yaml course.edit-own for an owner teacher, the admin
@@ -58,25 +46,36 @@ function EditorGuard({ RequireRole, children }: RemoteAppProps & { children: Rea
  */
 export default function CoursesApp(props: RemoteAppProps) {
   const { NotFound } = props;
-  const lazyPage = (page: ReactNode) => <Suspense fallback={<Loading {...props} />}>{page}</Suspense>;
-  const editor = <EditorGuard {...props}>{lazyPage(<CourseEditorPage {...props} />)}</EditorGuard>;
+  const editor = (
+    <EditorGuard {...props}>
+      <CourseEditorPage {...props} />
+    </EditorGuard>
+  );
   return (
     <div data-remote="courses" data-base-path={props.basePath}>
       <Routes>
-        <Route index element={lazyPage(<CourseListPage {...props} />)} />
+        <Route index element={<CourseListPage {...props} />} />
         {/* The role guard sits outside the lazy page: a student is turned away before the editor's code downloads. */}
         <Route path={routes.create.path} element={editor} />
         <Route path={routes.edit.path} element={editor} />
         <Route
           path={routes.groups.path}
-          element={<ManageGuard {...props}>{lazyPage(<GroupListPage {...props} />)}</ManageGuard>}
+          element={
+            <ManageGuard {...props}>
+              <GroupListPage {...props} />
+            </ManageGuard>
+          }
         />
         <Route
           path={routes.group.path}
-          element={<ManageGuard {...props}>{lazyPage(<GroupDetailPage {...props} />)}</ManageGuard>}
+          element={
+            <ManageGuard {...props}>
+              <GroupDetailPage {...props} />
+            </ManageGuard>
+          }
         />
-        <Route path={routes.join.path} element={lazyPage(<JoinPage {...props} />)} />
-        <Route path={routes.detail.path} element={lazyPage(<CoursePage {...props} />)} />
+        <Route path={routes.join.path} element={<JoinPage {...props} />} />
+        <Route path={routes.detail.path} element={<CoursePage {...props} />} />
         <Route path="*" element={<NotFound />} />
       </Routes>
     </div>

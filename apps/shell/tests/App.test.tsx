@@ -2,7 +2,7 @@
 import { render as renderDom, waitFor } from '@testing-library/react';
 import { renderToString } from 'react-dom/server';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createI18n, I18nextProvider, type I18n } from '@mish/i18n';
 import { configureAuth } from '@mish/auth';
 import { remoteNames } from '@mish/mf-config';
@@ -221,7 +221,8 @@ describe('administration redirect (#28)', () => {
           </I18nextProvider>,
         ),
       );
-      expect(container.querySelector('[data-testid="where"]')?.textContent).toBe('/chapters');
+      // The address moves once the page it leads to has come (or has failed to).
+      await vi.waitFor(() => expect(container.querySelector('[data-testid="where"]')?.textContent).toBe('/chapters'));
       await act(async () => root.unmount());
     },
   );

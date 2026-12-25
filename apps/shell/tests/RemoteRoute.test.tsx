@@ -2,7 +2,7 @@
 // #756: a remote's loading page and failed page: the focus, the reload offered when it takes long, and what the message
 // says (the part did not load, or something went wrong while it was shown).
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { lazy, useEffect, type ComponentType } from 'react';
+import { lazy, Suspense, useEffect, type ComponentType } from 'react';
 import { MemoryRouter, useLocation, useNavigate, type NavigateFunction } from 'react-router';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { configureAuth } from '@mish/auth';
@@ -11,6 +11,7 @@ import type { RemoteAppProps } from '@mish/mf-config/contract';
 import { CookieNotice } from '../src/cookies/CookieNotice';
 import { createEventBus } from '../src/events';
 import { NavigationFocusRequest } from '../src/layout/navigationFocus';
+import { PageLoading } from '../src/layout/PageLoading';
 import { lazyRemote, RemoteRoute } from '../src/RemoteRoute';
 import { reportBoundaryError } from '../src/observability/rum';
 import { fakeKeycloak } from './auth';
@@ -63,7 +64,10 @@ function open(remote: ComponentType<RemoteAppProps>, state?: unknown) {
       <MemoryRouter initialEntries={[{ pathname: '/courses/c1', state }]}>
         <NavigationFocusRequest />
         <Nav />
-        <RemoteRoute name="courses" remote={remote} events={createEventBus()} />
+        {/* The boundary above the shell's routes (SlowStep.tsx). */}
+        <Suspense fallback={<PageLoading />}>
+          <RemoteRoute name="courses" remote={remote} events={createEventBus()} />
+        </Suspense>
         <CookieNotice />
       </MemoryRouter>
     </I18nextProvider>,
