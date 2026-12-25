@@ -275,7 +275,6 @@ function Listing({ Page, basePath }: RemoteAppProps) {
   return (
     <Page title={title} actions={pageActions}>
       <div className={styles.page}>
-        <p className={styles.intro}>{manager ? t('list.introTeacher') : t('list.introStudent')}</p>
         <FilterBar
           label={t('list.filters.label')}
           search={{
