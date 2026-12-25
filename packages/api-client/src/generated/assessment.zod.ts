@@ -2571,16 +2571,27 @@ export const SubmitQuizAttemptResponse = zod
                     .max(submitQuizAttemptResponseTwoItemsItemCorrectAnswerOneFiveOrderMax)
                     .describe('`itemId` v pořadí, které student určil (ASM-026).'),
                 }),
-                zod.object({
-                  type: zod.enum(['TEXTURE_CLICK']),
-                  letter: zod
-                    .string()
-                    .regex(submitQuizAttemptResponseTwoItemsItemCorrectAnswerOneSixLetterRegExp)
-                    .describe('Písmeno oblasti v pokusu (R50).'),
-                }),
+                zod
+                  .object({
+                    type: zod.enum(['TEXTURE_CLICK']),
+                    letter: zod
+                      .string()
+                      .regex(submitQuizAttemptResponseTwoItemsItemCorrectAnswerOneSixLetterRegExp)
+                      .describe('Písmeno oblasti v pokusu (R50).'),
+                    areaName: zod
+                      .string()
+                      .min(1)
+                      .optional()
+                      .describe(
+                        'Název oblasti, jak ho má CSV modelu; data, nepřekládá se. Chybí, když u výsledku žádný čitelný název není.\n',
+                      ),
+                  })
+                  .describe(
+                    'Správná oblast otázky na texturu ve výsledku (ASM-071), jen uvnitř `correctAnswer`: písmeno pokusu a název\noblasti z verze modelu, se kterou pokus běžel (MOD-033). Id oblasti se neposílá.\n',
+                  ),
               ])
               .describe(
-                'Klíč jedné otázky ze snímku pokusu převedený do tvaru odpovědi studenta (`@mish/quiz-core` `resultView`):\n`itemId`, `itemIds`, `matches`, `order` jako odpověď, otevřená otázka uznávané odpovědi s `exactMatch`, textura\n**písmeno pokusu** (ne barva). Studentovi se objeví jen jako `correctAnswer` výsledku za podmínek R47\n(ASM-053); autorský klíč (`*AnswerKey` v `quiz.yaml`) dostane jen editor.\n',
+                'Klíč jedné otázky ze snímku pokusu převedený do tvaru odpovědi studenta (`@mish/quiz-core` `resultView`):\n`itemId`, `itemIds`, `matches`, `order` jako odpověď, otevřená otázka uznávané odpovědi s `exactMatch`, textura\n**písmeno pokusu** (ne barva) a název správné oblasti. Studentovi se objeví jen jako `correctAnswer` výsledku\nza podmínek R47 (ASM-053); autorský klíč (`*AnswerKey` v `quiz.yaml`) dostane jen editor.\n',
               )
               .optional()
               .describe(
@@ -3183,7 +3194,8 @@ export const GetQuizResultsOverviewResponse = zod
  * audituje, R49); jinak `403 NOT_PERMITTED` (AUTH-014). Rozpis nese u každé otázky snímek otázky, odpověď
  * studenta a `outcome` (R45). `correctAnswer` (klíč ze snímku pokusu) je jen, když studentovi kvíz
  * správné odpovědi ukazuje (hodnota v okamžiku čtení, u smazaného kvízu snímek), nebo čte vlastník kvízu
- * či správce (R47, ASM-053, akce `result.read-correct-answers`); jinak pole chybí úplně.
+ * či správce (R47, ASM-053, akce `result.read-correct-answers`); jinak pole chybí úplně. U otázky na texturu
+ * nese `correctAnswer` i název správné oblasti (`areaName`, ASM-071).
  * @summary Detail výsledku s rozpisem po otázkách
  */
 export const getQuizResultPathResultIdMax = 64;
@@ -3889,16 +3901,27 @@ export const GetQuizResultResponse = zod
                     .max(getQuizResultResponseTwoItemsItemCorrectAnswerOneFiveOrderMax)
                     .describe('`itemId` v pořadí, které student určil (ASM-026).'),
                 }),
-                zod.object({
-                  type: zod.enum(['TEXTURE_CLICK']),
-                  letter: zod
-                    .string()
-                    .regex(getQuizResultResponseTwoItemsItemCorrectAnswerOneSixLetterRegExp)
-                    .describe('Písmeno oblasti v pokusu (R50).'),
-                }),
+                zod
+                  .object({
+                    type: zod.enum(['TEXTURE_CLICK']),
+                    letter: zod
+                      .string()
+                      .regex(getQuizResultResponseTwoItemsItemCorrectAnswerOneSixLetterRegExp)
+                      .describe('Písmeno oblasti v pokusu (R50).'),
+                    areaName: zod
+                      .string()
+                      .min(1)
+                      .optional()
+                      .describe(
+                        'Název oblasti, jak ho má CSV modelu; data, nepřekládá se. Chybí, když u výsledku žádný čitelný název není.\n',
+                      ),
+                  })
+                  .describe(
+                    'Správná oblast otázky na texturu ve výsledku (ASM-071), jen uvnitř `correctAnswer`: písmeno pokusu a název\noblasti z verze modelu, se kterou pokus běžel (MOD-033). Id oblasti se neposílá.\n',
+                  ),
               ])
               .describe(
-                'Klíč jedné otázky ze snímku pokusu převedený do tvaru odpovědi studenta (`@mish/quiz-core` `resultView`):\n`itemId`, `itemIds`, `matches`, `order` jako odpověď, otevřená otázka uznávané odpovědi s `exactMatch`, textura\n**písmeno pokusu** (ne barva). Studentovi se objeví jen jako `correctAnswer` výsledku za podmínek R47\n(ASM-053); autorský klíč (`*AnswerKey` v `quiz.yaml`) dostane jen editor.\n',
+                'Klíč jedné otázky ze snímku pokusu převedený do tvaru odpovědi studenta (`@mish/quiz-core` `resultView`):\n`itemId`, `itemIds`, `matches`, `order` jako odpověď, otevřená otázka uznávané odpovědi s `exactMatch`, textura\n**písmeno pokusu** (ne barva) a název správné oblasti. Studentovi se objeví jen jako `correctAnswer` výsledku\nza podmínek R47 (ASM-053); autorský klíč (`*AnswerKey` v `quiz.yaml`) dostane jen editor.\n',
               )
               .optional()
               .describe(

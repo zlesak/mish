@@ -21,7 +21,7 @@
         },
         "items": [
           {
-            "content": "V hlavní navigaci vyberte <b>Modely</b>. Výpis jde zúžit hledáním podle názvu a filtry; model otevřete kliknutím na jeho název. Stránka ukáže počet textur a pojmenovaných oblastí a pod nimi 3D scénu.",
+            "content": "V hlavní navigaci vyberte <b>Modely</b>. Výpis jde zúžit hledáním podle názvu a filtry; model otevřete kliknutím na jeho název. Na počítači je vlevo sloupec s názvem, počtem textur a pojmenovaných oblastí a popisem pro studenty a vpravo vedle něj 3D scéna; tlačítkem se šipkou (<b>Skrýt informace o modelu</b>) sloupec sbalíte doleva a scéna bude širší, tlačítko <b>Zobrazit informace o modelu</b> ho vrátí. Na telefonu a v užším okně je nahoře 3D scéna a informace jsou pod ní. Model bez nahraných souborů scénu nemá.",
             "meta": {},
             "items": []
           },
@@ -139,7 +139,7 @@
       "id": "p10",
       "type": "paragraph",
       "data": {
-        "text": "Když prohlížeč 3D scénu neumí (chybí WebGL 2), stránka to napíše a oblasti jde dál vybírat v seznamu. Popis modelu pro studenty je pod scénou."
+        "text": "Když prohlížeč 3D scénu neumí (chybí WebGL 2), stránka to napíše a oblasti jde dál vybírat v seznamu. Stránka má v tom případě jediný sloupec."
       }
     }
   ]

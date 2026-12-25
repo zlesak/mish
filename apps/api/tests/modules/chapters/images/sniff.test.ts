@@ -15,12 +15,8 @@ import {
   exifTiff,
 } from './images.fixture';
 import { prepareImage } from '../../../../src/modules/chapters/images/image-store';
-import { MAX_IMAGE_DIMENSION, sniffImage } from '../../../../src/modules/chapters/images/sniff';
-import {
-  exifOrientation,
-  MalformedImageError,
-  stripMetadata,
-} from '../../../../src/modules/chapters/images/strip-metadata';
+import { MAX_IMAGE_DIMENSION, sniffImage } from '../../../../src/shared/sniff-image';
+import { exifOrientation, MalformedImageError, stripMetadata } from '../../../../src/shared/strip-metadata';
 
 // FILE-023…025 without Mongo: type by content, dimensions from the header before decoding, metadata removed.
 
@@ -128,6 +124,43 @@ describe('stripMetadata', () => {
     expect(clean.equals(plain)).toBe(true);
     expect(clean.readUInt32LE(4)).toBe(clean.length - 8);
     expect(sniffImage(clean)).toMatchObject({ ok: true, width: 4, height: 3 });
+  });
+
+  const riffChunk = (type: string, data: Buffer) => {
+    const head = Buffer.alloc(8);
+    head.write(type, 0, 'latin1');
+    head.writeUInt32LE(data.length, 4);
+    return Buffer.concat([head, data, Buffer.alloc(data.length & 1)]);
+  };
+  const riff = (...chunks: Buffer[]) => {
+    const head = Buffer.from('RIFF\0\0\0\0WEBP', 'latin1');
+    head.writeUInt32LE(4 + chunks.reduce((n, c) => n + c.length, 0), 4);
+    return Buffer.concat([head, ...chunks]);
+  };
+
+  it('FILE-025: WebP keeps only the chunks that make the picture, also inside an animation frame', () => {
+    const hidden = riffChunk('mETA', Buffer.from(GPS_MARKER));
+    const header = Buffer.alloc(16, 1);
+    const frame = (...more: Buffer[]) =>
+      riffChunk(
+        'ANMF',
+        Buffer.concat([
+          header,
+          riffChunk('ALPH', Buffer.from('odd')),
+          ...more,
+          riffChunk('VP8 ', Buffer.from('pixels')),
+          riffChunk('VP8L', Buffer.from('pixel')),
+        ]),
+      );
+    const kept = ['VP8X', 'ICCP', 'ANIM'].map((type) => riffChunk(type, Buffer.alloc(10)));
+    const clean = stripMetadata('image/webp', riff(...kept, hidden, frame(hidden), hidden));
+    expect(clean.equals(riff(...kept, frame()))).toBe(true);
+  });
+
+  it('FILE-025: a last frame chunk without its padding byte is kept', () => {
+    const data = Buffer.concat([Buffer.alloc(16), riffChunk('VP8L', Buffer.from('odd')).subarray(0, 11)]);
+    const clean = stripMetadata('image/webp', riff(riffChunk('ANMF', data)));
+    expect(clean.equals(riff(riffChunk('ANMF', Buffer.concat([data, Buffer.alloc(1)]))))).toBe(true);
   });
 
   it('a structure that does not parse throws instead of storing a half-cleaned file', () => {

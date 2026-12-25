@@ -27,6 +27,7 @@ const missing = <T extends TestObject>(kind: T['kind'], n: number) =>
     usedBy: [],
     historyOf: [],
     fileId: id(0),
+    pictureId: id(0),
     textureId: id(0),
     kind,
     cls: 'nonexistent',
@@ -39,6 +40,7 @@ const malformed = <T extends TestObject>(kind: T['kind']) =>
     usedBy: [],
     historyOf: [],
     fileId: id(0),
+    pictureId: id(0),
     textureId: id(0),
     kind,
     cls: 'malformed',
@@ -83,6 +85,7 @@ export function testFixture(): SweepFixture {
     owner: sub(owner),
     state,
     fileId: id(n + 1000),
+    pictureId: id(n + 2000),
     textureId: `texture-${n}`,
   });
   const quiz = (

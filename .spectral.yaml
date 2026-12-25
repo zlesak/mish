@@ -77,7 +77,7 @@ rules:
 
   # Odpověď studentovi nenese klíč odpovědí kvízu (#73, AUTH-025): žádná odpověď operace, kterou smí volat student
   # (x-mish-roles [] nebo se student, veřejná operace), v žádné hloubce schématu nedosáhne na schéma označené
-  # x-mish-answer-key: true (AnswerKey, *AnswerKey, QuizWithAnswers) ani na vlastnost pojmenovanou jako klíč
+  # x-mish-answer-key: true (AnswerKey, *AnswerKey, *CorrectAnswer, QuizWithAnswers) ani na vlastnost pojmenovanou jako klíč
   # (key, answers, answerKey, acceptableAnswers, areaColor, correct, isCorrect, correct…; výjimka x-mish-answer-key:
   # false u vlastnosti). Jediné místo, kde student klíč dostat smí, je vlastnost s x-mish-answer-key-reveal (R47,
   # správná odpověď ve výsledku uzavřeného pokusu); obě výjimky jen ze seznamu answerKeyAllowList.js.
@@ -91,7 +91,7 @@ rules:
       function: mishNoAnswerKey
 
   # Značky x-mish-answer-key jsou součástí pravidla výše (AUTH-025, re-review M2-1 NIT A a B, ADR 0006): každé schéma
-  # klíče odpovědí (AnswerKey, *AnswerKey, QuizWithAnswers) i vlastnost key nese x-mish-answer-key: true; výjimka
+  # klíče odpovědí (AnswerKey, *AnswerKey, *CorrectAnswer, QuizWithAnswers) i vlastnost key nese x-mish-answer-key: true; výjimka
   # false a odhalení x-mish-answer-key-reveal jsou jen na místech ze seznamu
   # scripts/api/spectral-functions/answerKeyAllowList.js. Mutanty: spectral-canary.sh 3, 4, 6 a 7.
   mish-answer-key-markers:

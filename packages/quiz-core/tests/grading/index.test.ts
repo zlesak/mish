@@ -166,9 +166,12 @@ describe('grade – rules', () => {
       correct: { areaId: 'area-aabbcc', name: 'KANAREK-AREA #aabbcc' },
     });
     expect(r.items[0]!).not.toHaveProperty('textureAreas');
-    // R50: resultView never copies it, not even with the key revealed
+    // R50: resultView never copies it; only the name of the key's area goes into the revealed key (ASM-071)
     const json = JSON.stringify(resultView(r, { revealKey: true }));
-    expect(json).not.toMatch(/textureAreas|KANAREK-AREA|areaId/);
+    expect(json).not.toMatch(/textureAreas|areaId|area-|KANAREK-AREA #112233/);
+    expect(JSON.stringify(resultView(r, { revealKey: false }))).not.toMatch(
+      /textureAreas|KANAREK-AREA|areaId|areaName/,
+    );
   });
 
   it('ASM-037: an answer of another type than the question is incorrect', () => {
@@ -394,12 +397,29 @@ describe('resultView (R47, ASM-044)', () => {
       { type: 'MATCHING', matches: { l1: 'r2', l2: 'r3', l3: 'r1' } },
       { type: 'ORDERING', order: ['o3', 'o1', 'o2'] },
       { type: 'OPEN_TEXT', acceptableAnswers: ['Mozeček', 'KANAREK-1'], exactMatch: false },
-      { type: 'TEXTURE_CLICK', letter: letterOf('#aabbcc') },
+      { type: 'TEXTURE_CLICK', letter: letterOf('#aabbcc'), areaName: 'KANAREK-AREA #aabbcc' },
     ]);
   });
 
+  it('ASM-071: without a name a reader could see, the key of a texture question stays the letter alone', () => {
+    const letter = { type: 'TEXTURE_CLICK', letter: letterOf('#aabbcc') };
+    const stored = (textureAreas: unknown) => ({
+      ...graded,
+      items: graded.items.map((i) => (i.questionId === 'q6' ? { ...i, textureAreas } : i)),
+    });
+    for (const textureAreas of [
+      undefined,
+      { chosen: null, correct: null },
+      { chosen: null, correct: { areaId: 'a' } },
+      { chosen: null, correct: { areaId: 'a', name: '' } },
+      { chosen: null, correct: { areaId: 'a', name: '  \u200B\u00AD ' } },
+      { chosen: null, correct: { areaId: 'a', name: 7 } },
+    ])
+      expect(resultView(stored(textureAreas) as never, { revealKey: true }).items[5]!.correctAnswer).toEqual(letter);
+  });
+
   it('R47: only a literal true reveals the key', () => {
-    expect(JSON.stringify(resultView(graded, { revealKey: 'yes' as never }))).not.toMatch(/correctAnswer/);
+    expect(JSON.stringify(resultView(graded, { revealKey: 'yes' as never }))).not.toMatch(/correctAnswer|areaName/);
   });
 
   it('R47: the view is a whitelist – extra stored fields (keySnapshot, internals) never serialize', () => {
@@ -410,10 +430,10 @@ describe('resultView (R47, ASM-044)', () => {
         ...i,
         internal: 'KANAREK-INT',
         question: { ...i.question, key: 'KANAREK-QK' },
-        answer: i.answer && { ...i.answer, extra: 'KANAREK-A' },
+        answer: i.answer && { ...i.answer, extra: 'KANAREK-ANS' },
       })),
     } as unknown as GradeResult;
-    expect(JSON.stringify(resultView(stored, { revealKey: true }))).not.toMatch(/KANAREK-(SNAP|INT|QK|A)/);
+    expect(JSON.stringify(resultView(stored, { revealKey: true }))).not.toMatch(/KANAREK-(SNAP|INT|QK|ANS)/);
   });
 
   it('ASM-043: the view needs only the stored result (no quiz), totals included', () => {

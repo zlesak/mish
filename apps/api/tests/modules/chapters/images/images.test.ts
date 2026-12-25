@@ -54,7 +54,7 @@ import {
   makePng,
   makeWebp,
 } from './images.fixture';
-import { exifOrientation } from '../../../../src/modules/chapters/images/strip-metadata';
+import { exifOrientation } from '../../../../src/shared/strip-metadata';
 import {
   loseBeforeRead,
   loseUnreadBody,

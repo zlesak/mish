@@ -8,4 +8,9 @@ describe('the result of an attempt on a phone', () => {
     const css = fs.readFileSync(path.join(__dirname, '../../src/player/Player.module.css'), 'utf8');
     expect(css).toMatch(/\.params dd \{[^}]*overflow-wrap: break-word/);
   });
+
+  it('ASM-071: a long name of the correct area wraps', () => {
+    const css = fs.readFileSync(path.join(__dirname, '../../src/player/Player.module.css'), 'utf8');
+    expect(css).toMatch(/\.answerLine dd \{[^}]*overflow-wrap: anywhere/);
+  });
 });

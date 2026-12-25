@@ -1,8 +1,9 @@
 // One question of a result (#70, R45, R47): its outcome, points, the student's answer and – only when the API sent
 // `correctAnswer` – the correct one. Everything comes from the item itself (the question snapshot of the attempt, matched
 // by `questionId`, never by its text); the page derives nothing of the key (a texture's correct area is outlined only
-// from `correctAnswer.letter`). Plain text only (R42, S12).
-import { useId } from 'react';
+// from `correctAnswer.letter`; the area's name is `correctAnswer.areaName` and is not handed to the model). Plain text
+// only (R42, S12).
+import { useId, useRef } from 'react';
 import { useTranslation } from '@mish/i18n';
 import { isEmptyAnswer } from '@mish/quiz-core';
 import { LazySection, lazyRetry } from '@mish/ui/notification';
@@ -10,6 +11,7 @@ import { ScrollRegion } from '@mish/ui/scroll-region';
 import type { CorrectAnswer, QuizItem, QuizResultItem, StudentAnswer } from '@mish/api-client/assessment';
 import { useTypeLabel } from '../player/labels';
 import { canDrawModels } from '../player/webgl';
+import { GoneAnnouncement, GoneMessage, useModelGone } from '../player/modelGone';
 import styles from '../player/Player.module.css';
 
 // The model only for a texture item on screen (R51): the same lazy chunk as in the player.
@@ -55,13 +57,24 @@ export function ResultItem({ item, number, total }: { item: QuizResultItem; numb
   const captionId = useId();
   const q = item.question;
   const correct = item.correctAnswer;
+  // ASM-071: the correct area with its name, which the server sends only together with the key. The name is data,
+  // isolated so that a right-to-left one does not reorder the line around it.
+  const correctText =
+    correct?.type !== 'TEXTURE_CLICK' ? (
+      answerText(item, correct)
+    ) : correct.areaName ? (
+      <>
+        {t('result.areaBeforeName', { letter: correct.letter })} <bdi>{correct.areaName}</bdi>
+      </>
+    ) : (
+      t('result.areaUnnamed', { letter: correct.letter })
+    );
   const outcome =
     item.outcome === 'correct'
       ? t('result.outcome.correct')
       : item.outcome === 'incorrect'
         ? t('result.outcome.incorrect')
         : t('result.outcome.unanswered');
-  const answeredArea = item.answer?.type === 'TEXTURE_CLICK';
 
   return (
     <article className={styles.card} data-outcome={item.outcome} aria-labelledby="quiz-step">
@@ -117,7 +130,7 @@ export function ResultItem({ item, number, total }: { item: QuizResultItem; numb
             <>
               <dt>{t('result.correctAnswer')}</dt>
               <dd>
-                {answerText(item, correct)}
+                {correctText}
                 {correct.type === 'OPEN_TEXT' && correct.exactMatch ? ` ${t('result.exactMatch')}` : ''}
               </dd>
             </>
@@ -125,31 +138,75 @@ export function ResultItem({ item, number, total }: { item: QuizResultItem; numb
         </dl>
       )}
 
-      {q.type === 'TEXTURE_CLICK' ? (
-        <>
-          <section
-            className={styles.sceneSlot}
-            aria-label={answeredArea ? t('result.scene') : t('result.sceneUnanswered')}
-          >
-            <LazySection
-              name={t('result.scenePart', { n: number })}
-              fallback={<p className={styles.muted}>{t('common.loading')}</p>}
-            >
-              <TextureScene
-                model={q.model}
-                textureId={q.textureId}
-                letters={q.letters}
-                selectedLetter={item.answer?.type === 'TEXTURE_CLICK' ? item.answer.letter : null}
-                correctLetter={correct?.type === 'TEXTURE_CLICK' ? correct.letter : null}
-              />
-            </LazySection>
-          </section>
-          {/* #724: without WebGL 2 the slot says the model cannot be shown: nothing about what is in it. */}
-          {canDrawModels() ? (
-            <p className={styles.hint}>{answeredArea ? t('result.sceneHint') : t('result.sceneHintUnanswered')}</p>
-          ) : null}
-        </>
+      {item.question.type === 'TEXTURE_CLICK' ? (
+        <ResultScene key={item.questionId} item={item} question={item.question} number={number} />
       ) : null}
     </article>
+  );
+}
+
+/**
+ * The model of a question about areas with its hint. A model that is gone leaves neither (#777): a message stands in
+ * their place, the answers stay above in words. Its host keys it by the question, so every return asks for the model
+ * again, as in the attempt.
+ */
+function ResultScene({
+  item,
+  question: q,
+  number,
+}: {
+  item: QuizResultItem;
+  question: Extract<QuizResultItem['question'], { type: 'TEXTURE_CLICK' }>;
+  number: number;
+}) {
+  const { t } = useTranslation('quiz-player');
+  const sceneRef = useRef<HTMLElement>(null);
+  const { gone, takesFocus, lost } = useModelGone(q.model.fileId, sceneRef);
+  const correct = item.correctAnswer;
+  const answeredArea = item.answer?.type === 'TEXTURE_CLICK';
+  const announcement = (
+    <GoneAnnouncement text={gone && !takesFocus ? `${t('result.modelGoneTitle')}. ${t('result.modelGoneBody')}` : ''} />
+  );
+
+  if (gone) {
+    return (
+      <>
+        {announcement}
+        <GoneMessage
+          tone="info"
+          title={t('result.modelGoneTitle')}
+          body={t('result.modelGoneBody')}
+          takesFocus={takesFocus}
+        />
+      </>
+    );
+  }
+  return (
+    <>
+      {announcement}
+      <section
+        ref={sceneRef}
+        className={styles.sceneSlot}
+        aria-label={answeredArea ? t('result.scene') : t('result.sceneUnanswered')}
+      >
+        <LazySection
+          name={t('result.scenePart', { n: number })}
+          fallback={<p className={styles.muted}>{t('common.loading')}</p>}
+        >
+          <TextureScene
+            model={q.model}
+            textureId={q.textureId}
+            letters={q.letters}
+            selectedLetter={item.answer?.type === 'TEXTURE_CLICK' ? item.answer.letter : null}
+            correctLetter={correct?.type === 'TEXTURE_CLICK' ? correct.letter : null}
+            onUnavailable={() => lost()}
+          />
+        </LazySection>
+      </section>
+      {/* #724: without WebGL 2 the slot says the model cannot be shown: nothing about what is in it. */}
+      {canDrawModels() ? (
+        <p className={styles.hint}>{answeredArea ? t('result.sceneHint') : t('result.sceneHintUnanswered')}</p>
+      ) : null}
+    </>
   );
 }

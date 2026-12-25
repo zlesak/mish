@@ -161,7 +161,12 @@
       "scene": "3D model",
       "problemAreas": "Problem areas",
       "heatmap": "Student selections on the texture"
-    }
+    },
+    "info": {
+      "hide": "Hide model information",
+      "show": "Show model information"
+    },
+    "scene": "3D model"
   },
   "conflict": {
     "title": "The model has changed meanwhile",

@@ -33,20 +33,31 @@ await Promise.all([
 
 const otherPage = 'Informace';
 /** The shell's template: a header link outside the remote (for the leave guard) and the page's h1. */
-export const Page = ({ title, actions, children }: RemotePageProps) => (
-  <>
-    <nav>
-      <a href="/info">{otherPage}</a>
-    </nav>
-    <main>
-      <h1 id={PAGE_TITLE_ID} tabIndex={-1}>
-        {title}
-      </h1>
-      {actions}
-      {children}
-    </main>
-  </>
-);
+export const Page = ({ title, actions, children, sceneContent }: RemotePageProps) => {
+  const h1 = (
+    <h1 id={PAGE_TITLE_ID} tabIndex={-1}>
+      {title}
+    </h1>
+  );
+  return (
+    <>
+      <nav>
+        <a href="/info">{otherPage}</a>
+      </nav>
+      <main>
+        {sceneContent ? (
+          sceneContent(h1)
+        ) : (
+          <>
+            {h1}
+            {actions}
+          </>
+        )}
+        {children}
+      </main>
+    </>
+  );
+};
 
 /** The router's `navigate`: a test leaves the page the way a link or Back of the shell would. */
 export let goTo: NavigateFunction;

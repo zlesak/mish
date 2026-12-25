@@ -148,9 +148,21 @@ function useUncoveredFocus(element: HTMLDivElement | null): void {
     let frame = 0;
     let later = 0;
     let height = element.offsetHeight;
-    // Whether the bar was in the window before it grew, and whether it was let go by then.
+    // Whether the bar was in the window before it grew.
     let inSight = true;
-    let gone = element.hasAttribute('data-unstuck');
+    let gone = false;
+    let size = '';
+    /**
+     * Whether the bar has been let go since the last look, in a window of the same size: a resize is nothing the reader
+     * asked the bar for, and they may have left it by the scrollbar (#828).
+     */
+    const released = () => {
+      const [wasGone, wasSize] = [gone, size];
+      gone = element.hasAttribute('data-unstuck');
+      size = `${window.innerWidth},${window.innerHeight}`;
+      return gone && !wasGone && size === wasSize;
+    };
+    released();
     const onPointer = () => ((byPointer = true), (byHand = false));
     const onKey = (event: KeyboardEvent) => ((byPointer = false), (byHand = scrollsByKey(event)));
     const onHand = () => (byHand = true);
@@ -189,11 +201,10 @@ function useUncoveredFocus(element: HTMLDivElement | null): void {
             const before = height;
             height = element.offsetHeight;
             // Let go just now: it stuck in the window until then, wherever it stands in the page from here on.
-            const released = !gone && element.hasAttribute('data-unstuck');
-            gone = element.hasAttribute('data-unstuck');
-            if (height <= before && !released) return;
+            const letGo = released();
+            if (height <= before && !letGo) return;
             const { top } = element.getBoundingClientRect();
-            inSight = released || (top < window.innerHeight && top + before > 0);
+            inSight = letGo || (top < window.innerHeight && top + before > 0);
             soon(document.activeElement as HTMLElement);
           });
     observer?.observe(element);
@@ -204,6 +215,8 @@ function useUncoveredFocus(element: HTMLDivElement | null): void {
     document.addEventListener('wheel', onHand, early);
     document.addEventListener('touchmove', onHand, early);
     document.addEventListener('focusin', onFocus, off);
+    // Also a resize that leaves the bar's size as it was is noted.
+    window.addEventListener('resize', released, off);
     return () => {
       off.abort();
       observer?.disconnect();

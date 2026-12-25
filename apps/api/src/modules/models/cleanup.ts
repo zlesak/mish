@@ -22,6 +22,7 @@ import {
 } from './model';
 import { ModelsService } from './models.service';
 import { MODELS_OPTIONS, type ModelsOptions } from './options';
+import { pictureCleanupTask } from './pictures/cleanup';
 import { AttemptSnapshotFiles } from './ports';
 
 export const ORPHAN_CLEANUP = 'models.orphan-files';
@@ -104,6 +105,7 @@ export class ModelsCleanup implements OnModuleInit {
   constructor(private readonly registry: CleanupRegistry) {}
   onModuleInit(): void {
     this.registry.register(orphanCleanupTask());
+    this.registry.register(pictureCleanupTask());
   }
 }
 
