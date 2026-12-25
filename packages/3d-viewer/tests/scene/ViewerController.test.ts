@@ -24,7 +24,7 @@ function sceneMock() {
     applyMaskToMainTexture: vi.fn(async () => undefined),
     setBackground: vi.fn(async () => undefined),
     restoreDefaultBackground: vi.fn(async () => undefined),
-    getThumbnail: vi.fn(async () => 'thumb-data'),
+    pictureSource: vi.fn((): unknown => null),
     showDefaultView: vi.fn(),
     focusArea: vi.fn((_modelId: string, _textureId: string, _color: string) => true),
     getLastAreaFocus: vi.fn(() => null),
@@ -203,13 +203,11 @@ describe('ViewerController (old three-javascript bridge)', () => {
     void controller.loadModel('/models/femur.glb', 'model-1', true, 'q-1');
     void controller.showModel('model-1');
     await controller.applyMaskToMainTexture('model-1', 'texture-1', '#ff0000');
-    const thumbnail = await controller.getThumbnail('model-1', 100, 80);
 
     expect(scene.loadModel).toHaveBeenCalledWith('/models/femur.glb', 'model-1', true, 'q-1');
     expect(scene.showModelById).toHaveBeenCalledWith('model-1', expect.any(AbortSignal));
     expect(scene.loadModel.mock.invocationCallOrder[0]).toBeLessThan(scene.showModelById.mock.invocationCallOrder[0]!);
     expect(scene.applyMaskToMainTexture).toHaveBeenCalledWith('model-1', 'texture-1', '#ff0000', 0.5);
-    expect(thumbnail).toBe('thumb-data');
 
     controller.maskOpacity = 0.25;
     await controller.applyMaskToMainTexture('model-1', 'texture-1', '#00ff00');
@@ -252,7 +250,42 @@ describe('ViewerController (old three-javascript bridge)', () => {
     const missing = new ViewerController();
     await expect(missing.showModel('unknown')).resolves.toBeUndefined();
     await expect(missing.loadModel('/x', 'x', false, null)).resolves.toBeUndefined();
-    await expect(missing.getThumbnail('x', 1, 1)).resolves.toBeUndefined();
+    await expect(missing.takePicture()).resolves.toEqual({ error: 'no-model' });
+  });
+});
+
+describe('ViewerController.takePicture (#674)', () => {
+  const model = { id: 'm1', url: '/m1.glb', mainTextureUrl: '/main.png' };
+  const drawn = (mainTexture: string | null, id = 'm1') => ({
+    renderer: { getContext: () => ({ isContextLost: () => true }) },
+    model: { id, mainTexture },
+    pose: null,
+  });
+
+  it('pictures the model the host shows, with the main texture it asks for', async () => {
+    const { controller, instances } = controllerWithMocks();
+    await controller.init(document.createElement('canvas'));
+    const scene = instances[0]!;
+    controller.sync([model], { activeModelId: 'm1' });
+
+    // Another model in the scene is not the one asked for.
+    scene.pictureSource.mockReturnValue(drawn('/main.png', 'm2'));
+    await expect(controller.takePicture()).resolves.toEqual({ error: 'no-model' });
+    scene.pictureSource.mockReturnValue(drawn(null));
+    await expect(controller.takePicture()).resolves.toEqual({ error: 'texture' });
+    // Past the checks of the viewer, up to the renderer.
+    scene.pictureSource.mockReturnValue(drawn('/main.png'));
+    await expect(controller.takePicture()).resolves.toEqual({ error: 'context-lost' });
+  });
+
+  it('a picture asked for before the viewer closes is stale', async () => {
+    const { controller, instances } = controllerWithMocks();
+    await controller.init(document.createElement('canvas'));
+    controller.sync([model], { activeModelId: 'm1' });
+    instances[0]!.pictureSource.mockReturnValue(drawn('/main.png'));
+    const picture = controller.takePicture();
+    controller.dispose();
+    await expect(picture).resolves.toEqual({ error: 'stale' });
   });
 });
 

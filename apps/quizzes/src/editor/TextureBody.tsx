@@ -1,10 +1,13 @@
-import { Component, useEffect, useId, type ReactNode } from 'react';
+import { Component, useCallback, useEffect, useId, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { useTranslation } from '@mish/i18n';
 import { Button } from '@mish/ui/button';
 import { Notification, useRetryFocus, LazySection, lazyRetry } from '@mish/ui/notification';
+import { AreaChoice } from './AreaChoice';
 import type { DraftQuestion } from './draft';
+import { findingText } from './findingText';
 import { Field, FIELD_ATTRIBUTE, NativeSelect } from './fields';
 import { textureAreas, type LoadedModel } from './useModels';
+import { useWideEditor } from './useWideEditor';
 import styles from './Editor.module.css';
 
 // The viewer (three, the scene) is a chunk of its own, fetched only when the author asks for the model (#46); the
@@ -20,6 +23,19 @@ class SceneBoundary extends Component<{ fallback: ReactNode; children: ReactNode
   override render() {
     return this.state.failed ? this.props.fallback : this.props.children;
   }
+}
+
+/** Whether the scene has its row of the selection: not while its chunk loads, nor where it or the viewer failed. */
+function useSceneRow(scene: HTMLElement | null): boolean {
+  const subscribe = useCallback(
+    (onChange: () => void) => {
+      const observer = new MutationObserver(onChange);
+      if (scene) observer.observe(scene, { childList: true, subtree: true });
+      return () => observer.disconnect();
+    },
+    [scene],
+  );
+  return useSyncExternalStore(subscribe, () => !!scene?.querySelector('[data-selection-row]'));
 }
 
 type Texture = Extract<DraftQuestion, { type: 'TEXTURE_CLICK' }>;
@@ -40,8 +56,8 @@ export interface TextureBodyProps {
 
 /**
  * The texture question (R43, #46, board KvizEditor): model from the published ones, a texture that has areas, the
- * correct area by name in a list or by a click on the model. Students see the areas only as letters (#41, R50), so
- * the names shown here are the author's alone.
+ * correct area by name in a list beside the scene, connected with a click on the model. Students see the areas only as
+ * letters (#41, R50), so the names shown here are the author's alone.
  */
 export function TextureBody({
   question: q,
@@ -62,7 +78,18 @@ export function TextureBody({
   const fail = (path: string) => messages.get(`${pointer}/${path}`);
   const modelError = fail('modelId');
   const textureError = fail('textureId');
-  const areaError = fail('key/areaId');
+  // A stored texture or area the model has no more is said at once, not only after a refused save: the key stays as it
+  // is until the author chooses another.
+  const lost = (code: 'TEXTURE_NOT_FOUND' | 'AREA_NOT_FOUND') =>
+    findingText(t, { code, params: { question: Number(pointer.split('/')[2]) + 1 } });
+  const area = texture?.areas.find((a) => a.areaId === q.areaId);
+  const textureShownError = textureError ?? (detail && q.textureId && !texture ? lost('TEXTURE_NOT_FOUND') : undefined);
+  // Of a texture that is gone, only the texture is said (as Kontrola does).
+  const areaError = fail('key/areaId') ?? (texture && q.areaId && !area ? lost('AREA_NOT_FOUND') : undefined);
+  const wide = useWideEditor();
+  const sceneShown = !!(detail && texture && sceneOpen);
+  const [sceneElement, setSceneElement] = useState<HTMLElement | null>(null);
+  const saidByScene = useSceneRow(sceneElement);
   // A model with one texture that has areas: nothing to choose, so the texture is taken at once.
   const onlyTexture = textures.length === 1 && q.textureId === '' ? textures[0]!.textureId : null;
   useEffect(() => {
@@ -98,6 +125,11 @@ export function TextureBody({
               <Button id={changeId} variant="secondary" onPress={onChoose}>
                 {q.modelId ? t('texture.change') : t('texture.choose')}
               </Button>
+              {detail && texture ? (
+                <Button variant="secondary" aria-expanded={sceneOpen} onPress={onToggleScene}>
+                  {sceneOpen ? t('texture.hideScene') : t('texture.showScene')}
+                </Button>
+              ) : null}
             </div>
             {modelError ? <p className={styles.error}>{modelError}</p> : null}
           </div>
@@ -110,7 +142,7 @@ export function TextureBody({
           options={textures.map((x) => ({ id: x.textureId, label: x.name }))}
           value={texture ? q.textureId : ''}
           onChange={(id) => onChange({ ...q, textureId: id, areaId: '' })}
-          errorMessage={textureError}
+          errorMessage={textureShownError}
         />
       </div>
 
@@ -138,60 +170,55 @@ export function TextureBody({
       {detail && detail.state !== 'published' ? <Notification tone="warning" title={t('texture.draftModel')} /> : null}
       {detail && textures.length === 0 ? <Notification tone="warning" title={t('texture.noAreas')} /> : null}
 
-      {detail && texture ? (
-        <div className={styles.scene}>
-          <div>
-            <Button variant="secondary" aria-expanded={sceneOpen} onPress={onToggleScene}>
-              {sceneOpen ? t('texture.hideScene') : t('texture.showScene')}
-            </Button>
-          </div>
-          {sceneOpen ? (
-            <section aria-label={t('texture.sceneLabel')}>
-              <SceneBoundary fallback={<Notification tone="warning" title={t('texture.sceneFailed')} />}>
-                <LazySection
-                  name={t('texture.sceneLabel')}
-                  fallback={
-                    <div className={styles.sceneSlot}>
-                      <p role="status">{t('texture.sceneLoading')}</p>
-                    </div>
-                  }
-                >
-                  <TextureScene
-                    model={detail}
-                    textureId={q.textureId}
-                    areaColor={texture.areas.find((a) => a.areaId === q.areaId)?.color ?? ''}
-                    onSelect={(area) => {
-                      // The scene picks by colour (the texture mask); the key stores the area's stable id.
-                      const picked = area
-                        ? textures
-                            .find((x) => x.textureId === area.textureId)
-                            ?.areas.find((a) => a.color.toLowerCase() === area.color.toLowerCase())
-                        : undefined;
-                      onChange(
-                        area && picked
-                          ? { ...q, textureId: area.textureId, areaId: picked.areaId }
-                          : { ...q, areaId: '' },
-                      );
-                    }}
-                  />
-                </LazySection>
-              </SceneBoundary>
-            </section>
-          ) : null}
-        </div>
-      ) : null}
-
-      <NativeSelect
-        pointer={`${pointer}/key/areaId`}
-        label={t('texture.area')}
-        description={t('texture.areaHint')}
-        placeholder={t('texture.areaPlaceholder')}
-        isDisabled={!texture}
-        options={(texture?.areas ?? []).map((a) => ({ id: a.areaId, label: a.name }))}
-        value={texture?.areas.some((a) => a.areaId === q.areaId) ? q.areaId : ''}
-        onChange={(areaId) => onChange({ ...q, areaId })}
-        errorMessage={areaError}
-      />
+      {/* The order follows the layout (useWideEditor): the list first beside the scene, the scene first above it. */}
+      <div className={sceneShown ? styles.areaLayout : undefined}>
+        {(() => {
+          const list = (
+            <AreaChoice
+              key="list"
+              pointer={`${pointer}/key/areaId`}
+              areas={texture?.areas ?? []}
+              value={q.areaId}
+              onChange={(areaId) => {
+                if (areaId !== q.areaId) onChange({ ...q, areaId });
+              }}
+              errorMessage={areaError}
+              saidByScene={saidByScene}
+              wide={wide}
+            />
+          );
+          const scene =
+            detail && texture && sceneOpen ? (
+              <section key="scene" ref={setSceneElement} className={styles.scene} aria-label={t('texture.sceneLabel')}>
+                <SceneBoundary fallback={<Notification tone="warning" title={t('texture.sceneFailed')} />}>
+                  <LazySection
+                    name={t('texture.sceneLabel')}
+                    fallback={
+                      <div className={styles.sceneSlot}>
+                        <p role="status">{t('texture.sceneLoading')}</p>
+                      </div>
+                    }
+                  >
+                    <TextureScene
+                      model={detail}
+                      textureId={q.textureId}
+                      areaColor={area?.color ?? ''}
+                      onSelect={(color) => {
+                        // The scene picks by colour (the texture mask); the key stores the area's stable id.
+                        // Two areas may share a colour: the one the key names stays.
+                        const clicked = color.toLowerCase();
+                        if (area?.color.toLowerCase() === clicked) return;
+                        const picked = texture.areas.find((a) => a.color.toLowerCase() === clicked);
+                        if (picked) onChange({ ...q, areaId: picked.areaId });
+                      }}
+                    />
+                  </LazySection>
+                </SceneBoundary>
+              </section>
+            ) : null;
+          return wide ? [list, scene] : [scene, list];
+        })()}
+      </div>
     </>
   );
 }

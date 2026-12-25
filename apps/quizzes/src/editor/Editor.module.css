@@ -315,8 +315,84 @@
 
 .scene {
   position: relative;
+  min-inline-size: 0;
+}
+
+/* The list of areas and the scene (TextureBody): the scene first, side by side from 64rem (useWideEditor.ts). */
+.areaLayout {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--mish-space-3);
+  align-items: start;
+}
+
+@media (width >= 64rem) {
+  .areaLayout {
+    grid-template-columns: minmax(0, min(20rem, 40%)) minmax(0, 1fr);
+    gap: var(--mish-space-4);
+  }
+}
+
+.areaList {
+  max-block-size: 14rem;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  border: var(--mish-border-width) solid var(--mish-color-border);
+  border-radius: var(--mish-radius-md);
+  background: var(--mish-color-surface);
+  list-style: none;
+}
+
+.areaList[hidden] {
+  display: none;
+}
+
+.areaOption {
+  display: flex;
+  align-items: center;
   gap: var(--mish-space-2);
+  min-block-size: var(--mish-size-target-min);
+  padding-inline: var(--mish-space-3);
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.areaOption:hover {
+  background: var(--mish-color-surface-tint);
+}
+
+.areaOption[aria-selected='true'] {
+  background: var(--mish-color-info-bg);
+  font-weight: var(--mish-text-body-strong-weight);
+}
+
+.areaOption[data-active] {
+  outline: var(--mish-focus-width) solid var(--mish-color-focus);
+  outline-offset: calc(-1 * var(--mish-focus-width));
+}
+
+/* Area colours are content, matched with the model: forced colours must not take them (#720). */
+.swatch {
+  forced-color-adjust: none;
+  flex-shrink: 0;
+  inline-size: 1rem;
+  block-size: 1rem;
+  border: var(--mish-border-width) solid var(--mish-color-border-strong);
+}
+
+@media (forced-colors: active) {
+  /* System colours are no raw colours: the only ones forced-colors mode lets a page use. */
+  /* stylelint-disable scale-unlimited/declaration-strict-value */
+  .areaOption[aria-selected='true'] {
+    forced-color-adjust: none;
+    color: highlighttext;
+    background: highlight;
+
+    /* The outline of the active option, where it is also the chosen one. */
+    outline-color: highlighttext;
+  }
+  /* stylelint-enable scale-unlimited/declaration-strict-value */
 }
 
 .sceneSlot {
