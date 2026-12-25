@@ -156,6 +156,8 @@ async function ensurePicture(api: APIRequestContext, id: string): Promise<string
     description: string | null;
     studentDescription: string | null;
     version: number;
+    model: { id: string };
+    mainTexture: { textureFileId: string } | null;
   }>(await api.get(`/api/models/${id}`), `model ${id}`);
   if (m.pictureId) return m.pictureId;
   const { pictureId } = await ok<{ pictureId: string }>(
@@ -172,7 +174,11 @@ async function ensurePicture(api: APIRequestContext, id: string): Promise<string
         description: m.description,
         studentDescription: m.studentDescription,
         version: m.version,
-        picture: { pictureId, view: null },
+        picture: {
+          pictureId,
+          view: null,
+          source: { modelFileId: m.model.id, mainTextureFileId: m.mainTexture?.textureFileId ?? null },
+        },
       },
     }),
     `picture of model ${id}`,

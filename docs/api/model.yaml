@@ -396,7 +396,9 @@ paths:
 
         **Obrázek modelu (MOD-041).** `picture` je nahraný obrázek (`uploadModelPicture`) a jeho záběr; cizí, neznámé
         nebo už uložené `pictureId` → `422` (`errors[].code` `UPLOAD_UNKNOWN`, `pointer` `/picture/pictureId`). Bez
-        `files` platí hned; model bez souborů nebo se soubory ve zpracování ho nepřijme (`409 MODEL_PROCESSING`). S
+        `files` platí hned; model bez souborů nebo se soubory ve zpracování ho nepřijme (`409 MODEL_PROCESSING`).
+        `picture.source` pak říká, z jakých souborů byl nakreslen: chybí → `422` (`errors[].code` `REQUIRED`,
+        `pointer` `/picture/source`), jiné než aktuální → `409 VERSION_CONFLICT`. S
         `files` platí až spolu s nimi, a nepovede-li se zpracování, zůstane starý obrázek. Nový soubor modelu starý
         obrázek i záběr zahodí, jiná hlavní textura zahodí obrázek a záběr nechá; jiná změna obrázek nemění.
       x-mish-roles: [teacher, admin]
@@ -425,7 +427,8 @@ paths:
             Zastaralá verze (`VERSION_CONFLICT`, `params.currentVersion`), soubor ze stromu `files`
             ještě nemá dokončenou kontrolu (`FILE_SCAN_PENDING`, `params.fileNames`), nebo s `files` během
             běžícího zpracování předchozích souborů (`MODEL_PROCESSING`; náhrada počká, až zpracování skončí; totéž
-            pro `picture` bez `files`, i u modelu, který soubory nemá).
+            pro `picture` bez `files`, i u modelu, který soubory nemá). `VERSION_CONFLICT` je i `picture.source` z jiných
+            souborů, než model má.
           content:
             application/problem+json:
               schema:
@@ -1176,6 +1179,39 @@ components:
             - type: 'null'
           description: Záběr obrázku; `null` = automatický.
 
+    ModelPictureSource:
+      type: object
+      description: Soubory, ze kterých byl obrázek nakreslen.
+      additionalProperties: false
+      required: [modelFileId, mainTextureFileId]
+      properties:
+        modelFileId:
+          $ref: './common.yaml#/components/schemas/Id'
+        mainTextureFileId:
+          oneOf:
+            - $ref: './common.yaml#/components/schemas/Id'
+            - type: 'null'
+          description: '`null` = model bez hlavní textury.'
+
+    ModelPictureUpdate:
+      type: object
+      description: |
+        `ModelPictureInput` u úpravy modelu (MOD-041). Bez `files` je `source` povinný: zpracování souborů nemění
+        verzi modelu, takže jen ze `source` server pozná, že obrázek je z aktuálních souborů (`model.id` a
+        `mainTexture.textureFileId` přečteného modelu). S `files` se nepoužije: obrázek patří k jejich stromu.
+      additionalProperties: false
+      required: [pictureId, view]
+      properties:
+        pictureId:
+          $ref: './common.yaml#/components/schemas/Id'
+        view:
+          oneOf:
+            - $ref: '#/components/schemas/ModelPictureView'
+            - type: 'null'
+          description: Záběr obrázku; `null` = automatický.
+        source:
+          $ref: '#/components/schemas/ModelPictureSource'
+
     InputFileDesc:
       type: object
       description: |
@@ -1264,7 +1300,7 @@ components:
         files:
           $ref: '#/components/schemas/InputFileDesc'
         picture:
-          $ref: '#/components/schemas/ModelPictureInput'
+          $ref: '#/components/schemas/ModelPictureUpdate'
         orientation:
           oneOf:
             - $ref: '#/components/schemas/ModelOrientation'

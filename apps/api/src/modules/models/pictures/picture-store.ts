@@ -3,7 +3,6 @@ import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { GridFSBucket, ObjectId, type ClientSession, type Db, type MongoClient } from 'mongodb';
 import { isCommitUnknown } from '@mish/service-kit';
-import { RequestLostError } from '../../../shared/request-lost';
 import { deleteFiles } from '../file-store';
 import type { ModelPicture } from '../model';
 import {
@@ -23,15 +22,13 @@ export const unusedPicturesOf = (db: Db, uploaderId: string, session?: ClientSes
 
 /**
  * Stores a checked picture: the GridFS file first, then its record (a crash in between leaves only a file the cleanup
- * removes). The record is written only within the uploader's quota (FILE-034): null over it. `lost` says that the
- * request of the upload is gone: then nothing is kept (RequestLostError).
+ * removes). The record is written only within the uploader's quota (FILE-034): null over it.
  */
 export async function storePicture(
   client: MongoClient,
   db: Db,
   picture: { contentType: PictureType; data: Buffer },
   uploaderId: string,
-  lost: () => boolean,
 ): Promise<ModelPictureDocument | null> {
   const id = new ObjectId();
   const doc: ModelPictureDocument = {
@@ -52,7 +49,6 @@ export async function storePicture(
       inserted = false;
       await uploaders.updateOne({ _id: uploaderId }, { $inc: { stores: 1 } }, { upsert: true, session });
       if ((await unusedPicturesOf(db, uploaderId, session)) >= MAX_UNUSED_PICTURES_PER_UPLOADER) return;
-      if (lost()) throw new RequestLostError();
       await picturesCollection(db).insertOne(doc, { session });
       inserted = true;
     });

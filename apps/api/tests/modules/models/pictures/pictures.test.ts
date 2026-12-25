@@ -6,11 +6,19 @@ import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { Ajv2020 } from 'ajv/dist/2020.js';
 import addFormats from 'ajv-formats';
-import { ObjectId, type GridFSFile } from 'mongodb';
+import { ObjectId, type GridFSFile, type MongoClient } from 'mongodb';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, inject, it, vi } from 'vitest';
 import { parse } from 'yaml';
-import { JOBS_COLLECTION, loadMatrix, ServiceKitModule, type ScanVerdict, type VirusScanner } from '@mish/service-kit';
+import {
+  KIT_MONGO,
+  CleanupRegistry,
+  JOBS_COLLECTION,
+  loadMatrix,
+  ServiceKitModule,
+  type ScanVerdict,
+  type VirusScanner,
+} from '@mish/service-kit';
 import { captureLogger, ciMs, createTestIssuer, testConfig, type TestIssuer } from '@mish/service-kit/testing';
 import { testDatabase, withDatabase, type TestDatabase } from '@mish/service-kit/testing/mongo';
 import { configureApp } from '../../../../src/configure-app';
@@ -22,12 +30,13 @@ import {
   OwnerDirectory,
   VIRUS_SCANNER,
 } from '../../../../src/modules/models/options';
-import { pictureCleanupTask } from '../../../../src/modules/models/pictures/cleanup';
+import { PICTURE_CLEANUP, pictureCleanupTask } from '../../../../src/modules/models/pictures/cleanup';
 import type { ModelPictureDocument } from '../../../../src/modules/models/pictures/picture';
 import { ModelsService } from '../../../../src/modules/models/models.service';
 import { OperationsModule } from '../../../../src/modules/operations';
 import { makeJpeg, makePng, makeWebp, pngChunk } from '../../chapters/images/images.fixture';
 import { holdCall } from '../../../shared/lost-connection';
+import { loseCommitAnswer } from '../../../lost-commit';
 
 // The pictures of models (#674) over HTTP on a real Mongo: the upload's checks (FILE-032), the save with a model and
 // what a change of files does with picture and view (MOD-041), who reads them (FILE-033) and the cleanup (FILE-034).
@@ -203,8 +212,18 @@ async function post(body: Record<string, unknown>, headers?: Record<string, stri
     .set('Idempotency-Key', key())
     .send({ name: 'Lebka', ...body });
 }
+/** What a picture drawn now from the model's files names (`picture.source`). */
+async function source(id: string) {
+  const d = (await doc(id))!;
+  const files = d['files'] as { id: string } | null;
+  const main = d['mainTexture'] as { textureFileId: string } | null;
+  return { modelFileId: files?.id ?? 'none', mainTextureFileId: main?.textureFileId ?? null };
+}
+/** A save over the current version; a picture alone names the current files, as the form does. */
 async function put(id: string, body: Record<string, unknown>, headers?: Record<string, string>) {
   const version = (await doc(id))!['version'] as number;
+  const sent = body['picture'] as { source?: unknown } | undefined;
+  if (sent && !body['files'] && !sent.source) body = { ...body, picture: { ...sent, source: await source(id) } };
   return http()
     .put(`/api/models/${id}`)
     .set(headers ?? (await ALICE()))
@@ -308,6 +327,23 @@ describe('uploadModelPicture (FILE-032)', () => {
   };
   const rotated = Buffer.from([0x4d, 0x4d, 0, 42, 0, 0, 0, 8, 0, 1, 1, 0x12, 0, 3, 0, 0, 0, 1, 0, 6, 0, 0, 0, 0, 0, 0]);
 
+  const chunk = (type: string, data: Buffer) => {
+    const head = Buffer.alloc(8);
+    head.write(type, 0, 'latin1');
+    head.writeUInt32LE(data.length, 4);
+    return Buffer.concat([head, data, Buffer.alloc(data.length & 1)]);
+  };
+  const riff = (body: Buffer) => {
+    const head = Buffer.from('RIFF\0\0\0\0WEBP', 'latin1');
+    head.writeUInt32LE(4 + body.length, 4);
+    return Buffer.concat([head, body]);
+  };
+  const withoutIdat = () => {
+    const noIdat = makePng(780, 540);
+    const at = noIdat.indexOf('IDAT', 0, 'latin1') - 4;
+    return Buffer.concat([noIdat.subarray(0, at), noIdat.subarray(at + 12 + noIdat.readUInt32BE(at))]);
+  };
+
   it.each([
     ['a JPEG', makeJpeg(780, 540)],
     ['a GIF', Buffer.from('GIF89a\x0c\x03\x1c\x02\x00\x00\x00;', 'latin1')],
@@ -320,7 +356,13 @@ describe('uploadModelPicture (FILE-032)', () => {
     ['a PNG cut short', PNG.subarray(0, 60)],
     ['a WebP flagged as animated', vp8x(780, 540, 0x02)],
     ['a WebP whose frame is not the canvas', otherFrame()],
-    ['a WebP without picture data', makeWebp(780, 540).subarray(0, 30)],
+    ['a WebP cut short', makeWebp(780, 540).subarray(0, 30)],
+    ['a WebP of a canvas only', riff(makeWebp(780, 540).subarray(12, 30))],
+    ['a PNG without IDAT', withoutIdat()],
+    [
+      'a WebP with an animation frame, not flagged',
+      riff(Buffer.concat([makeWebp(780, 540).subarray(12), chunk('ANMF', Buffer.alloc(16))])),
+    ],
   ])('%s is 422 IMAGE_INVALID and nothing is stored', async (_, content) => {
     const res = await postPicture(content);
     expect(res.status, JSON.stringify(res.body)).toBe(422);
@@ -335,6 +377,21 @@ describe('uploadModelPicture (FILE-032)', () => {
     expect(res.status, JSON.stringify(res.body)).toBe(413);
     expect(res.body.code).toBe('FILE_TOO_LARGE');
     expect(await pictures().countDocuments()).toBe(1);
+  });
+
+  it('a commit whose answer is lost keeps the bytes of the record', async () => {
+    const commit = loseCommitAnswer(
+      app.get<MongoClient>(KIT_MONGO),
+      async () => (await pictures().countDocuments()) > 0,
+    );
+    try {
+      expect((await postPicture(PNG)).status).toBe(503);
+      expect(commit.lost()).toBe(true);
+    } finally {
+      commit.restore();
+    }
+    expect(await pictures().countDocuments()).toBe(1);
+    expect(await pictureFiles().countDocuments()).toBe(1);
   });
 
   it('malware is 422 MALWARE_DETECTED, clamd down 503 with Retry-After; neither stores anything', async () => {
@@ -473,13 +530,14 @@ describe('updateModel without files (MOD-041)', () => {
     const [first, second] = [await picture(), await picture()];
     const version = (await doc(id))!['version'] as number;
     const headers = await ALICE();
+    const from = await source(id);
     const results = await Promise.all(
       [first, second].map((pictureId) =>
         http()
           .put(`/api/models/${id}`)
           .set(headers)
           .set('Idempotency-Key', key())
-          .send({ name: 'Lebka', version, picture: { pictureId, view: null } }),
+          .send({ name: 'Lebka', version, picture: { pictureId, view: null, source: from } }),
       ),
     );
     expect(results.map((r) => r.status).sort()).toEqual([202, 409]);
@@ -514,8 +572,70 @@ describe('updateModel without files (MOD-041)', () => {
       .put(`/api/models/${id}`)
       .set(await ALICE())
       .set('Idempotency-Key', key())
-      .send({ name: 'Lebka', version: 2, picture: { pictureId: next, view: null } });
+      .send({ name: 'Lebka', version: 2, picture: { pictureId: next, view: null, source: await source(id) } });
     expect(res.status, JSON.stringify(res.body)).toBe(404);
+    expect((await pictures().findOne({ _id: next }))!.modelId).toBeNull();
+  });
+});
+
+describe('what a picture was drawn from (MOD-041)', () => {
+  /** A save of the picture alone as a tab sends it: the version and the files it has read. */
+  const saveDrawn = async (id: string, version: number, from: unknown, pictureId: string) =>
+    http()
+      .put(`/api/models/${id}`)
+      .set(await ALICE())
+      .set('Idempotency-Key', key())
+      .send({ name: 'Lebka', version, picture: { pictureId, view: null, ...(from ? { source: from } : {}) } });
+  const versionOf = async (id: string) => (await doc(id))!['version'] as number;
+
+  it.each([
+    ['model file', async () => ({ model: await modelFile(1) })],
+    ['main texture', async () => ({ main: await textureFile() })],
+    ['main texture, now none,', async () => ({ main: undefined })],
+  ])('a tab that read before the %s was switched saves no picture: 409', async (_, change) => {
+    const { id, files } = await model();
+    const gate = holdCall(app.get(ModelsService) as never, 'process');
+    const res = await put(id, { files: tree({ ...files, ...(await change()) }) });
+    // The second tab reads the model while its old files are still served, and draws them.
+    const version = await versionOf(id);
+    const drawn = await source(id);
+    const late = await picture();
+    gate.release();
+    expect(await settle(res.body.id)).toBe('succeeded');
+    expect(await versionOf(id)).toBe(version);
+    const refused = await saveDrawn(id, version, drawn, late);
+    expect(refused.body).toMatchObject({ status: 409, code: 'VERSION_CONFLICT', params: { currentVersion: version } });
+    expect((await pictures().findOne({ _id: late }))!.modelId).toBeNull();
+    expect((await saveDrawn(id, version, await source(id), late)).status).toBe(202);
+  });
+
+  it('without naming it a picture alone is 422 and stays unused', async () => {
+    const { id, pictureId } = await model();
+    const next = await picture();
+    const res = await saveDrawn(id, await versionOf(id), undefined, next);
+    expect(res.body).toMatchObject({
+      status: 422,
+      code: 'VALIDATION_FAILED',
+      errors: [{ pointer: '/picture/source', code: 'REQUIRED' }],
+    });
+    expect((await state(id)).pictureId).toBe(pictureId);
+    expect((await pictures().findOne({ _id: next }))!.modelId).toBeNull();
+  });
+
+  it('with files: a tab older than the save of another one is 409, also after that processing failed', async () => {
+    const { id, files, pictureId } = await model();
+    const version = await versionOf(id);
+    const bad = await areasFile('#ff0000;Head\ninvalid-row\n');
+    const failed = await put(id, { files: tree({ ...files, model: await modelFile(1), csv: bad }) });
+    expect(await settle(failed.body.id)).toBe('failed');
+    const next = await picture();
+    const res = await http()
+      .put(`/api/models/${id}`)
+      .set(await ALICE())
+      .set('Idempotency-Key', key())
+      .send({ name: 'Lebka', version, files: tree(files), picture: { pictureId: next, view: null } });
+    expect(res.body).toMatchObject({ status: 409, code: 'VERSION_CONFLICT' });
+    expect((await state(id)).pictureId).toBe(pictureId);
     expect((await pictures().findOne({ _id: next }))!.modelId).toBeNull();
   });
 });
@@ -637,6 +757,22 @@ describe('who reads the picture (FILE-033, D7)', () => {
     expect((await download(id, pictureId, bart)).status).toBe(200);
   });
 
+  it('the picture of files still being processed is not served', async () => {
+    const { id, files } = await model();
+    await models().updateOne({ _id: new ObjectId(id) }, { $set: { state: 'published' } });
+    const gate = holdCall(app.get(ModelsService) as never, 'process');
+    const next = await picture();
+    const res = await put(id, {
+      files: tree({ ...files, model: await modelFile(1) }),
+      picture: { pictureId: next, view: null },
+    });
+    expect((await download(id, next, await BART())).status).toBe(404);
+    expect((await download(id, next)).status).toBe(404);
+    gate.release();
+    expect(await settle(res.body.id)).toBe('succeeded');
+    expect((await download(id, next, await BART())).status).toBe(200);
+  });
+
   it('the id of another model, an unused one and a malformed one', async () => {
     const [a, b] = [await model(), await model()];
     expect((await download(a.id, b.pictureId)).status).toBe(404);
@@ -662,6 +798,48 @@ describe('deleting and cleaning up (FILE-034)', () => {
     expect(await pictureFiles().countDocuments()).toBe(0);
     gate.release();
     expect(await settle(pending.body.id)).toBe('failed');
+  });
+
+  const cleanup = (db: unknown, hours: number) =>
+    pictureCleanupTask(() => new Date(Date.now() + hours * 3600_000)).run({
+      db,
+      signal: new AbortController().signal,
+    } as never);
+
+  it('is one of the registered cleanup tasks', () => {
+    expect(app.get(CleanupRegistry).names).toContain(PICTURE_CLEANUP);
+  });
+
+  it('leaves a picture that a save takes after the cleanup listed it', async () => {
+    const id = await picture();
+    // A save takes it between the listing and the delete.
+    const db = {
+      collection: (name: string) => {
+        const real = t.db.collection(name);
+        if (name !== 'models_pictures') return real;
+        return {
+          find: real.find.bind(real),
+          countDocuments: real.countDocuments.bind(real),
+          deleteOne: async (filter: Record<string, unknown>) => {
+            await pictures().updateOne({ _id: id }, { $set: { modelId: 'taken' } });
+            return real.deleteOne(filter);
+          },
+        };
+      },
+    };
+    expect(await cleanup(db, 25)).toBe(0);
+    expect(await pictures().countDocuments()).toBe(1);
+    expect(await pictureFiles().countDocuments()).toBe(1);
+  });
+
+  it('removes old chunks that have no file', async () => {
+    const chunks = t.db.collection('models_pictures.chunks');
+    const chunk = (files_id: ObjectId) => ({ files_id, n: 0, data: Buffer.from('x') });
+    const old = ObjectId.createFromTime(Math.floor(Date.now() / 1000) - 7200);
+    const fresh = new ObjectId();
+    await chunks.insertMany([chunk(old), chunk(fresh)]);
+    expect(await cleanup(t.db, 0)).toBe(1);
+    expect((await chunks.find().toArray()).map((c) => c['files_id'])).toEqual([fresh]);
   });
 
   it('removes unused pictures after 24 h and files without a record; a model keeps its picture', async () => {

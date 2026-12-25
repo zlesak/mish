@@ -2619,7 +2619,9 @@ export const GetModelResponse = zod
  *
  * **Obrázek modelu (MOD-041).** `picture` je nahraný obrázek (`uploadModelPicture`) a jeho záběr; cizí, neznámé
  * nebo už uložené `pictureId` → `422` (`errors[].code` `UPLOAD_UNKNOWN`, `pointer` `/picture/pictureId`). Bez
- * `files` platí hned; model bez souborů nebo se soubory ve zpracování ho nepřijme (`409 MODEL_PROCESSING`). S
+ * `files` platí hned; model bez souborů nebo se soubory ve zpracování ho nepřijme (`409 MODEL_PROCESSING`).
+ * `picture.source` pak říká, z jakých souborů byl nakreslen: chybí → `422` (`errors[].code` `REQUIRED`,
+ * `pointer` `/picture/source`), jiné než aktuální → `409 VERSION_CONFLICT`. S
  * `files` platí až spolu s nimi, a nepovede-li se zpracování, zůstane starý obrázek. Nový soubor modelu starý
  * obrázek i záběr zahodí, jiná hlavní textura zahodí obrázek a záběr nechá; jiná změna obrázek nemění.
  * @summary Úprava modelu (metadata, případně nové soubory)
@@ -2680,6 +2682,12 @@ export const updateModelBodyPictureViewOneTargetItemMax = 1000000000;
 export const updateModelBodyPictureViewOneTargetMin = 3;
 export const updateModelBodyPictureViewOneTargetMax = 3;
 
+export const updateModelBodyPictureSourceModelFileIdMax = 64;
+
+export const updateModelBodyPictureSourceModelFileIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const updateModelBodyPictureSourceMainTextureFileIdOneMax = 64;
+
+export const updateModelBodyPictureSourceMainTextureFileIdOneRegExp = new RegExp('^[A-Za-z0-9_-]+$');
 export const updateModelBodyAreaMappingItemFromAreaIdMax = 64;
 
 export const updateModelBodyAreaMappingItemFromAreaIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
@@ -2767,10 +2775,36 @@ export const UpdateModelBody = zod
             zod.null(),
           ])
           .describe('Záběr obrázku; `null` = automatický.'),
+        source: zod
+          .object({
+            modelFileId: zod
+              .string()
+              .min(1)
+              .max(updateModelBodyPictureSourceModelFileIdMax)
+              .regex(updateModelBodyPictureSourceModelFileIdRegExp)
+              .describe(
+                'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+              ),
+            mainTextureFileId: zod
+              .union([
+                zod
+                  .string()
+                  .min(1)
+                  .max(updateModelBodyPictureSourceMainTextureFileIdOneMax)
+                  .regex(updateModelBodyPictureSourceMainTextureFileIdOneRegExp)
+                  .describe(
+                    'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+                  ),
+                zod.null(),
+              ])
+              .describe('`null` = model bez hlavní textury.'),
+          })
+          .optional()
+          .describe('Soubory, ze kterých byl obrázek nakreslen.'),
       })
       .optional()
       .describe(
-        'Nahraný obrázek, který má model dostat, a jeho záběr (MOD-041). Chybí = obrázek se nemění (až na náhradu\nsouboru modelu nebo hlavní textury).\n',
+        '`ModelPictureInput` u úpravy modelu (MOD-041). Bez `files` je `source` povinný: zpracování souborů nemění\nverzi modelu, takže jen ze `source` server pozná, že obrázek je z aktuálních souborů (`model.id` a\n`mainTexture.textureFileId` přečteného modelu). S `files` se nepoužije: obrázek patří k jejich stromu.\n',
       ),
     orientation: zod
       .union([

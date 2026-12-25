@@ -574,6 +574,27 @@ export interface ModelPictureInput {
 }
 
 /**
+ * Soubory, ze kterých byl obrázek nakreslen.
+ */
+export interface ModelPictureSource {
+  modelFileId: Id;
+  /** `null` = model bez hlavní textury. */
+  mainTextureFileId: Id | null;
+}
+
+/**
+ * `ModelPictureInput` u úpravy modelu (MOD-041). Bez `files` je `source` povinný: zpracování souborů nemění
+ * verzi modelu, takže jen ze `source` server pozná, že obrázek je z aktuálních souborů (`model.id` a
+ * `mainTexture.textureFileId` přečteného modelu). S `files` se nepoužije: obrázek patří k jejich stromu.
+ */
+export interface ModelPictureUpdate {
+  pictureId: Id;
+  /** Záběr obrázku; `null` = automatický. */
+  view: ModelPictureView | null;
+  source?: ModelPictureSource;
+}
+
+/**
  * Uzel stromu souborů modelu (`InputFileDesc`), nově s odkazem na zkontrolovaný soubor z odkládací
  * oblasti místo názvu části multipartu (ADR 0005 R30). Strom je nejvýš 8 úrovní hluboký (FILE-005)
  * a nesmí obsahovat cyklus (FILE-004); soubor uvedený ve více větvích se uloží jednou (FILE-002).
@@ -668,7 +689,7 @@ export interface ModelUpdate {
    */
   studentDescription?: string | null;
   files?: InputFileDesc;
-  picture?: ModelPictureInput;
+  picture?: ModelPictureUpdate;
   /**
    * Po v1 (R94, MOD-034). Chybí = beze změny, `null` = orientaci smazat. Uloží se hned, i s `files` (jako
    * název), ne až po zpracování nových souborů. Změna orientace zvýší verzi modelu jako každá úprava, takže
@@ -2225,7 +2246,9 @@ export const getUpdateModelUrl = (modelId: string) => {
  *
  * **Obrázek modelu (MOD-041).** `picture` je nahraný obrázek (`uploadModelPicture`) a jeho záběr; cizí, neznámé
  * nebo už uložené `pictureId` → `422` (`errors[].code` `UPLOAD_UNKNOWN`, `pointer` `/picture/pictureId`). Bez
- * `files` platí hned; model bez souborů nebo se soubory ve zpracování ho nepřijme (`409 MODEL_PROCESSING`). S
+ * `files` platí hned; model bez souborů nebo se soubory ve zpracování ho nepřijme (`409 MODEL_PROCESSING`).
+ * `picture.source` pak říká, z jakých souborů byl nakreslen: chybí → `422` (`errors[].code` `REQUIRED`,
+ * `pointer` `/picture/source`), jiné než aktuální → `409 VERSION_CONFLICT`. S
  * `files` platí až spolu s nimi, a nepovede-li se zpracování, zůstane starý obrázek. Nový soubor modelu starý
  * obrázek i záběr zahodí, jiná hlavní textura zahodí obrázek a záběr nechá; jiná změna obrázek nemění.
  * @summary Úprava modelu (metadata, případně nové soubory)
@@ -2303,7 +2326,9 @@ export type UpdateModelMutationVariables = { modelId: string; data: ModelUpdate 
  *
  * **Obrázek modelu (MOD-041).** `picture` je nahraný obrázek (`uploadModelPicture`) a jeho záběr; cizí, neznámé
  * nebo už uložené `pictureId` → `422` (`errors[].code` `UPLOAD_UNKNOWN`, `pointer` `/picture/pictureId`). Bez
- * `files` platí hned; model bez souborů nebo se soubory ve zpracování ho nepřijme (`409 MODEL_PROCESSING`). S
+ * `files` platí hned; model bez souborů nebo se soubory ve zpracování ho nepřijme (`409 MODEL_PROCESSING`).
+ * `picture.source` pak říká, z jakých souborů byl nakreslen: chybí → `422` (`errors[].code` `REQUIRED`,
+ * `pointer` `/picture/source`), jiné než aktuální → `409 VERSION_CONFLICT`. S
  * `files` platí až spolu s nimi, a nepovede-li se zpracování, zůstane starý obrázek. Nový soubor modelu starý
  * obrázek i záběr zahodí, jiná hlavní textura zahodí obrázek a záběr nechá; jiná změna obrázek nemění.
  * @summary Úprava modelu (metadata, případně nové soubory)

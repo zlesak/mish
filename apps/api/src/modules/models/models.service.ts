@@ -53,6 +53,7 @@ import {
   type ModelPicture,
   type PendingPicture,
   type PictureInput,
+  type PictureSource,
   type PictureView,
   type ImpactInput,
   type ModelUpdate,
@@ -343,6 +344,18 @@ export class ModelsService implements OnModuleInit {
     return { ...taken, view: input.view };
   }
 
+  /**
+   * MOD-041: a picture saved without `files` names what it was drawn from, and that must still be the model's: the
+   * processing switches the files without a new version. With `files` the version and the tree cover it. Throws Abort.
+   */
+  private checkPictureSource(source: PictureSource | undefined, current: ModelDocument): void {
+    if (source === undefined)
+      throw new Abort({ code: 'VALIDATION_FAILED', errors: [{ pointer: '/picture/source', code: 'REQUIRED' }] });
+    const mainTextureFileId = current.mainTexture?.textureFileId ?? null;
+    if (source.modelFileId !== current.files?.id || source.mainTextureFileId !== mainTextureFileId)
+      throw new Abort({ code: 'VERSION_CONFLICT', params: { currentVersion: current.version } });
+  }
+
   private nameError(raw: string): AppError | null {
     // MOD-006 trim, MOD-007 a model needs a name.
     return raw.trim() === '' ? { code: 'VALIDATION_FAILED', errors: [{ pointer: '/name', code: 'REQUIRED' }] } : null;
@@ -466,6 +479,7 @@ export class ModelsService implements OnModuleInit {
         let operation: OperationView;
         if (input.files === undefined) {
           if (input.picture !== undefined) {
+            this.checkPictureSource(input.picture.source, current);
             const { view, ...picture } = await this.takeUploadedPicture(session, input.picture, principal.sub, id);
             Object.assign(set, { picture, pictureView: view });
             replaced = current.picture?.id;
@@ -694,11 +708,9 @@ export class ModelsService implements OnModuleInit {
     await ctx.progress(90, 'SAVE');
     const switched = await this.inTransaction(async (session) => {
       await ctx.fence(session);
-      // Read here: a save of metadata may have changed the picture since `model` was read.
-      const current = await models.findOne({ _id: oid, 'pending.operationId': ctx.operationId }, { session });
-      if (current === null) return null;
-      const { picture, pictureView } = switchedPicture(current, root.id, textures.mainTexture?.textureFileId);
-      const dropped = current.picture && current.picture.id !== picture?.id ? current.picture.id : undefined;
+      // `model` still has the picture and the view: no save changes them while files are processed (MOD-041).
+      const { picture, pictureView } = switchedPicture(model, root.id, textures.mainTexture?.textureFileId);
+      const dropped = model.picture && model.picture.id !== picture?.id ? model.picture.id : undefined;
       const after = await models.findOneAndUpdate(
         { _id: oid, 'pending.operationId': ctx.operationId },
         {

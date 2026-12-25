@@ -270,13 +270,17 @@ const orientation = z
 const coordinate = z.number().min(-1e9).max(1e9);
 const point = z.tuple([coordinate, coordinate, coordinate]);
 /** model.yaml `ModelPictureInput`. */
-const picture = z
-  .strictObject({ pictureId: idSchema, view: z.strictObject({ position: point, target: point }).nullable() })
-  .optional();
-export type PictureInput = NonNullable<z.infer<typeof picture>>;
+const picture = z.strictObject({
+  pictureId: idSchema,
+  view: z.strictObject({ position: point, target: point }).nullable(),
+});
+export type PictureInput = z.infer<typeof picture>;
+/** model.yaml `ModelPictureSource`: the files a picture was drawn from. */
+const pictureSource = z.strictObject({ modelFileId: idSchema, mainTextureFileId: idSchema.nullable() });
+export type PictureSource = z.infer<typeof pictureSource>;
 
 export const modelInputSchema = z.strictObject({
-  picture,
+  picture: picture.optional(),
   name,
   description,
   studentDescription,
@@ -297,7 +301,7 @@ export const modelUpdateSchema = z.strictObject({
   files: inputFileDesc(0).optional(),
   areaMapping: areaMapping.optional(),
   orientation,
-  picture,
+  picture: picture.extend({ source: pictureSource.optional() }).optional(),
   version,
 });
 export type ModelUpdate = z.infer<typeof modelUpdateSchema>;
