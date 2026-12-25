@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // The one control of a texture question's correct area: a list with a search beside the scene.
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -8,9 +8,12 @@ import { I18nextProvider, type I18n } from '@mish/i18n';
 import { TextureBody, type TextureBodyProps } from '../../src/editor/TextureBody';
 import { loadI18n } from '../render';
 
+/** Whether the stand-in scene has the viewer's row of the selection. */
+let row = false;
 vi.mock('../../src/editor/TextureScene', () => ({
   default: (props: { areaColor: string; onSelect: (color: string) => void }) => (
     <div data-color={props.areaColor}>
+      {row ? <p data-selection-row="">scene-row</p> : null}
       <button type="button" onClick={() => props.onSelect('#00FF00')}>
         scene-green
       </button>
@@ -64,12 +67,14 @@ const resize = (to: boolean) =>
 afterEach(() => {
   cleanup();
   wide = false;
+  row = false;
+  vi.restoreAllMocks();
 });
 
 type Question = TextureBodyProps['question'];
 const changes: Question[] = [];
 
-async function show(over: Partial<Question> = {}, props: Partial<TextureBodyProps> = {}) {
+async function show(over: Partial<Question> = {}, props: Partial<TextureBodyProps> = {}, shown = model) {
   changes.length = 0;
   function Host() {
     const [question, setQuestion] = useState({
@@ -84,7 +89,7 @@ async function show(over: Partial<Question> = {}, props: Partial<TextureBodyProp
         question={question}
         pointer="/questions/2"
         messages={new Map()}
-        model={{ status: 'ready', model: model as never }}
+        model={{ status: 'ready', model: shown as never }}
         pickedName={undefined}
         sceneOpen
         onChange={(next) => {
@@ -194,8 +199,65 @@ describe('the correct area of a texture question', () => {
     expect((search() as HTMLInputElement).disabled).toBe(true);
   });
 
+  it('while the open scene has no row of the selection the list says what is chosen, then only the row does', async () => {
+    const said = () => screen.queryByText(t('texture.areaChosen', { name: 'Krček' }));
+    await show({ areaId: 'a-neck' });
+    expect(said()).toBeTruthy();
+    cleanup();
+    row = true;
+    await show({ areaId: 'a-neck' });
+    await waitFor(() => expect(said()).toBeNull());
+    // The viewer failed and took its row along.
+    act(() => screen.getByText('scene-row').remove());
+    await waitFor(() => expect(said()).toBeTruthy());
+  });
+
+  it('a click on a colour two areas share keeps the one the key names', async () => {
+    const [texture] = model.otherTextures;
+    const twin = { areaId: 'a-twin', color: '#00FF00', name: 'Collum' };
+    await show(
+      { areaId: 'a-twin' },
+      {},
+      { ...model, otherTextures: [{ ...texture!, areas: [...texture!.areas, twin] }] },
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'scene-green' }));
+    expect(changes).toHaveLength(0);
+  });
+
+  it('a list moved by the other layout brings the chosen area into view again', async () => {
+    await show({ areaId: 'a-neck' });
+    // jsdom lays nothing out: the list is 100 high and the chosen option lies under it.
+    const rect = (top: number) => ({ top, bottom: top + 40 }) as DOMRect;
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      return this.getAttribute('role') === 'listbox' ? ({ top: 0, bottom: 100 } as DOMRect) : rect(300);
+    });
+    for (const to of [true, false]) {
+      list().scrollTop = 0;
+      resize(to);
+      expect(list().scrollTop).toBe(240);
+    }
+  });
+
   it('the scene comes first when narrow and after the list when wide, and the focus stays', async () => {
     await show();
+    // A browser drops the focus of a node that is moved; jsdom keeps it.
+    const drop = (moved: Node) => {
+      const focused = document.activeElement as HTMLElement | null;
+      if (moved.isConnected && moved.contains(focused)) focused!.blur();
+    };
+    const { insertBefore, appendChild } = Node.prototype;
+    vi.spyOn(Node.prototype, 'insertBefore').mockImplementation(function <T extends Node>(
+      this: Node,
+      node: T,
+      before: Node | null,
+    ) {
+      drop(node);
+      return insertBefore.call(this, node, before) as T;
+    });
+    vi.spyOn(Node.prototype, 'appendChild').mockImplementation(function <T extends Node>(this: Node, node: T) {
+      drop(node);
+      return appendChild.call(this, node) as T;
+    });
     const scene = () => screen.getByRole('region', { name: t('texture.sceneLabel') });
     const sceneFirst = () => !!(scene().compareDocumentPosition(search()) & Node.DOCUMENT_POSITION_FOLLOWING);
     expect(sceneFirst()).toBe(true);

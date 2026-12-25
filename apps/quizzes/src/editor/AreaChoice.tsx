@@ -22,15 +22,17 @@ export interface AreaChoiceProps {
   value: string;
   onChange: (areaId: string) => void;
   errorMessage?: string | undefined;
-  /** The scene says what is chosen; without it the list does. */
-  sceneShown: boolean;
+  /** The scene's row says what is chosen; while there is none, the list does. */
+  saidByScene: boolean;
+  /** The layout: the list is moved in the page when it changes, and loses its scroll. */
+  wide: boolean;
 }
 
 /**
  * The one control of a texture question's correct area: a list that stays open, with a search (the combobox pattern of
  * the viewer's list of areas). It needs no scene, so it works without WebGL; a click on the model sets the same value.
  */
-export function AreaChoice({ pointer, areas, value, onChange, errorMessage, sceneShown }: AreaChoiceProps) {
+export function AreaChoice({ pointer, areas, value, onChange, errorMessage, saidByScene, wide }: AreaChoiceProps) {
   const { t } = useTranslation('quiz-editor');
   const id = useId();
   const inputRef = useRef<HTMLInputElement>(null);
@@ -60,7 +62,7 @@ export function AreaChoice({ pointer, areas, value, onChange, errorMessage, scen
     const shown = list.getBoundingClientRect();
     if (at.top < shown.top) list.scrollTop -= shown.top - at.top;
     else if (at.bottom > shown.bottom) list.scrollTop += at.bottom - shown.bottom;
-  }, [value, set]);
+  }, [value, set, wide]);
 
   const move = (index: number) => {
     setActive(index);
@@ -149,11 +151,9 @@ export function AreaChoice({ pointer, areas, value, onChange, errorMessage, scen
         {query ? t('texture.areaResults', { count: options.length }) : ''}
       </p>
       {query && options.length === 0 ? <p className={styles.muted}>{t('texture.areaNone')}</p> : null}
-      {sceneShown ? null : (
-        <p role="status" className={styles.modelName}>
-          {chosen ? t('texture.areaChosen', { name: chosen.name }) : ''}
-        </p>
-      )}
+      <p role="status" className={saidByScene ? styles.visuallyHidden : styles.modelName}>
+        {chosen && !saidByScene ? t('texture.areaChosen', { name: chosen.name }) : ''}
+      </p>
       {chosen ? (
         <div>
           <Button

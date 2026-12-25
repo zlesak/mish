@@ -388,6 +388,9 @@
     forced-color-adjust: none;
     color: highlighttext;
     background: highlight;
+
+    /* The outline of the active option, where it is also the chosen one. */
+    outline-color: highlighttext;
   }
   /* stylelint-enable scale-unlimited/declaration-strict-value */
 }
