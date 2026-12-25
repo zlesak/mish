@@ -585,6 +585,11 @@ fieldset.card {
     flex: 1 1 10rem;
   }
 
+  /* The summary of a result has nothing beside the numbers: they get a row of their own, as at its questions (#613). */
+  .barNumbers:last-child {
+    flex-basis: 100%;
+  }
+
   .barActions > button {
     order: 2;
     margin-inline-start: auto;

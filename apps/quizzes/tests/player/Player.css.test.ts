@@ -21,6 +21,7 @@ describe('the bar of an attempt, narrow (#613)', () => {
     const narrow = css.slice(css.indexOf('/* Narrow, the bar wraps'));
     expect(narrow).toMatch(/\.barName \{[^}]*flex: 1 1 9rem;/);
     expect(narrow).toMatch(/\.barNumbers \{[^}]*flex: 1 1 10rem;/);
+    expect(narrow).toMatch(/\.barNumbers:last-child \{[^}]*flex-basis: 100%;/);
   });
 });
 
