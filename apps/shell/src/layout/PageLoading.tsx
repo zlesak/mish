@@ -88,14 +88,15 @@ export function LoadingStatus({ text }: { text: string }) {
  * header stays and the content is a skeleton (#667). It does not take the focus a navigation requested (the real page
  * will). Once it takes long it says so and offers a reload; nothing is typed on a page not shown yet (#756). Its h1
  * "Načítám…" is read, not shown. The skeleton's `data-loading` says it is not the page yet: the e2e
- * suite's `settle()` waits until no `[data-loading]` is left (#483).
+ * suite's `settle()` waits until no `[data-loading]` is left (#483). `said`: the step to it was announced already
+ * (#821), so only that it takes long is said.
  */
-export function PageLoading() {
+export function PageLoading({ said }: { said?: boolean }) {
   const { t } = useTranslation('shell');
   useLayoutEffect(startAtTop, []);
   return (
     <ShellPage title={t('shell:remote.loading')} titleHidden placeholder>
-      <Waiting label={t('shell:remote.loading')} />
+      <Waiting label={said ? '' : t('shell:remote.loading')} />
     </ShellPage>
   );
 }

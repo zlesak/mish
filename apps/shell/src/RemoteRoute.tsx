@@ -1,4 +1,5 @@
 import { lazy, Suspense, useMemo, type ComponentType } from 'react';
+import { useLocation } from 'react-router';
 import type { RemoteAppProps, RemoteModule, ShellEventBus } from '@mish/mf-config/contract';
 import { isFailedLoad, noteFailedLoad } from '@mish/ui/app-header';
 import { RequireRole } from './auth/RequireRole';
@@ -57,6 +58,7 @@ export function RemoteRoute({
   remote: ComponentType<RemoteAppProps>;
   events: ShellEventBus;
 }) {
+  const { pathname } = useLocation();
   const props = useMemo<RemoteAppProps>(
     () => ({ basePath: remotes[name].basePath, Page: ShellPage, NotFound: NotFoundPage, RequireRole, Waiting, events }),
     [name, events],
@@ -65,6 +67,8 @@ export function RemoteRoute({
     <ErrorBoundary
       key={name}
       name={`remote ${name}`}
+      // #821: a failed view is of the page it came at: Back to another one shows that one.
+      resetOn={pathname}
       // Code that did not arrive is "this part did not load" (#667). Anything thrown while the remote is shown is the
       // 500 page, with the correlation id of a failed API request (5xx with X-Request-Id) when the error carries one.
       fallback={(error) => {
