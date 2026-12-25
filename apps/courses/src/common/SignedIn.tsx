@@ -1,16 +1,9 @@
 import type { ComponentType, ReactNode } from 'react';
-import { Button } from '@mish/ui/button';
-import { Notification } from '@mish/ui/notification';
-import { Skeleton } from '@mish/ui/skeleton';
 import { useTranslation } from '@mish/i18n';
 import type { RemotePageProps } from '@mish/mf-config/contract';
-import { useViewer } from './viewer';
+import { SignInGate } from '@mish/remote-kit/sign-in-gate';
 
-/**
- * Courses are for signed-in users only (permissions.yaml: anonymous may read nothing). An anonymous visitor gets the
- * page with its h1 and a sign-in notice, and no request goes to the API; the sign-in comes back to this URL. While the
- * session is being restored the page shows a skeleton, so nothing flashes.
- */
+/** Courses are for signed-in users only (permissions.yaml: anonymous may read nothing). */
 export function SignedIn({
   Page,
   title,
@@ -21,21 +14,18 @@ export function SignedIn({
   children: ReactNode;
 }) {
   const { t } = useTranslation('courses');
-  const viewer = useViewer();
-  if (viewer.status === 'signed-in') return children;
   return (
-    <Page title={title}>
-      {viewer.status === 'restoring' ? (
-        <Skeleton label={t('common.loading')} rows={3} />
-      ) : (
-        <Notification
-          tone="info"
-          title={t('signIn.title')}
-          action={<Button onPress={() => void viewer.signIn()}>{t('signIn.button')}</Button>}
-        >
-          {t('signIn.text')}
-        </Notification>
-      )}
-    </Page>
+    <SignInGate
+      Page={Page}
+      title={title}
+      texts={{
+        loading: t('common.loading'),
+        title: t('signIn.title'),
+        text: t('signIn.text'),
+        button: t('signIn.button'),
+      }}
+    >
+      {children}
+    </SignInGate>
   );
 }

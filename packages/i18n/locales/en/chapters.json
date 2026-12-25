@@ -14,6 +14,7 @@
   },
   "list": {
     "count": "{count, plural, =0 {No chapters} one {# chapter} other {# chapters}}",
+    "yourProgress": "Your progress:",
     "counting": "Counting chapters…",
     "range": "Showing {from, number}–{to, number} of {total, number}",
     "loading": "Loading chapters",

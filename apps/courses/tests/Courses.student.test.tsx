@@ -4,9 +4,12 @@
 // missing page (404, D7), and no management is offered.
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { onlineManager } from '@tanstack/react-query';
+import { getGetCourseQueryKey } from '@mish/api-client/courses';
+import { COURSE_PROGRESS_KEY } from '@mish/course-context';
 import type { I18n } from '@mish/i18n';
 import { fakeAuth, tokensFor } from './auth';
-import { loadI18n, remote, testQueryClient } from './render';
+import { goTo, loadI18n, remote, testQueryClient } from './render';
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
@@ -41,30 +44,44 @@ const reading = (chapterId: string, read: number, total: number) => ({
   subchapterCount: total,
 });
 let courseStatus: number;
+let shown: typeof course;
+/** Another course, sharing a chapter with the first. */
+const second = { ...course, id: 'L', name: 'Mícha', chapters: [entry('c3', 'Koncový mozek'), entry('c5', 'Mícha')] };
 // What bart has started (newest first); c9 is a chapter of no course here.
 const partlyRead = () => [reading('c9', 1, 2), reading('c1', 4, 4), reading('c3', 1, 3)];
 let progress: ReturnType<typeof reading>[];
 let progressStatus: number;
 let listed: unknown[];
+/** The status of one request for progress, by the ids it asks for; may make it wait. */
+let progressPart: (ids: string[]) => number | Promise<number>;
 const fetchSpy = vi.fn(async (input: RequestInfo | URL) => {
   const url = new URL(String(input), 'https://app');
   if (url.pathname === '/api/courses') return json({ total: listed.length, page: 0, elements: listed });
+  if (url.pathname === '/api/courses/L') return json(second);
   if (url.pathname === '/api/courses/K') {
-    if (courseStatus === 200) return json(course);
+    if (courseStatus === 200) return json(shown);
     return courseStatus === 404
       ? notFound()
       : json({ type: 'x', title: 'x', status: courseStatus, code: 'X' }, courseStatus);
   }
-  if (url.pathname === '/api/chapters/reading-progress' && progressStatus !== 200)
-    return json({ type: 'x', title: 'x', status: progressStatus, code: 'X' }, progressStatus);
-  if (url.pathname === '/api/chapters/reading-progress')
-    return json({ total: progress.length, page: 0, elements: progress });
+  if (url.pathname === '/api/chapters/reading-progress') {
+    // As the API: the chapters started, newest first, only the asked ones when ids are given, by pages (size 10).
+    const ids = url.searchParams.getAll('chapterId');
+    const status = await progressPart(ids);
+    if (status !== 200) return json({ type: 'x', title: 'x', status, code: 'X' }, status);
+    const rows = ids.length ? progress.filter((e) => ids.includes(e.chapter.id)) : progress;
+    const page = Number(url.searchParams.get('page') ?? 0);
+    const size = Number(url.searchParams.get('size') ?? 10);
+    return json({ total: rows.length, page, elements: rows.slice(page * size, (page + 1) * size) });
+  }
   return notFound();
 });
 const requests = (pathname: string) =>
   fetchSpy.mock.calls.map(([u]) => new URL(String(u), 'https://app')).filter((u) => u.pathname === pathname);
 
 let i18n: I18n;
+/** A link that says where the reader is in the course: only with the progress known. */
+const claim = /^(Začít|Pokračovat|Číst znovu)/;
 const t = (key: string, values: Record<string, unknown> = {}) => i18n.t(`courses:${key}`, values);
 
 beforeAll(async () => {
@@ -74,12 +91,15 @@ beforeAll(async () => {
 }, 60_000);
 beforeEach(() => {
   courseStatus = 200;
+  shown = course;
+  progressPart = () => progressStatus;
   progress = partlyRead();
   progressStatus = 200;
   listed = [{ ...course, chapters: undefined }];
 });
 afterEach(() => {
   cleanup();
+  onlineManager.setOnline(true);
   fetchSpy.mockClear();
 });
 
@@ -120,9 +140,9 @@ describe('the course page for a student (CRS-004, CRS-006)', () => {
       'Koncový mozek',
       'Mozkové plené',
     ]);
-    expect(await within(rows[0]!).findByText(t('page.read'))).toBeTruthy();
-    expect(within(rows[1]!).getByText(t('page.reading', { read: 1, total: 3 }))).toBeTruthy();
-    expect(within(rows[2]!).getByText(t('page.notStarted'))).toBeTruthy();
+    expect(await within(rows[0]!).findByText(i18n.t('common:reading.read'))).toBeTruthy();
+    expect(within(rows[1]!).getByText(i18n.t('common:reading.reading', { read: 1, total: 3 }))).toBeTruthy();
+    expect(within(rows[2]!).getByText(i18n.t('common:reading.notStarted'))).toBeTruthy();
     expect(screen.getByText(t('page.progress', { read: 1, total: 3 }))).toBeTruthy();
     const resume = screen.getByRole('link', { name: t('page.continue', { name: 'Koncový mozek' }) });
     expect(resume.getAttribute('href')).toBe('/chapters/c3?course=K');
@@ -138,12 +158,14 @@ describe('the course page for a student (CRS-004, CRS-006)', () => {
   it('#663: each state has its own icon beside its text; the chapter the main action leads to is the current step', async () => {
     render(remote(i18n, '/courses/K'));
     const list = await screen.findByRole('list', { name: t('page.chapters') });
-    expect(await within(list).findByText(t('page.read'))).toBeTruthy();
+    expect(await within(list).findByText(i18n.t('common:reading.read'))).toBeTruthy();
     const rows = within(list).getAllByRole('listitem');
     expect(rows.map((r) => r.getAttribute('data-state'))).toEqual(['read', 'reading', 'not-started']);
-    const icons = [t('page.read'), t('page.reading', { read: 1, total: 3 }), t('page.notStarted')].map(
-      (text) => within(list).getByText(text).querySelector('svg[aria-hidden="true"]')!.innerHTML,
-    );
+    const icons = [
+      i18n.t('common:reading.read'),
+      i18n.t('common:reading.reading', { read: 1, total: 3 }),
+      i18n.t('common:reading.notStarted'),
+    ].map((text) => within(list).getByText(text).querySelector('svg[aria-hidden="true"]')!.innerHTML);
     expect(new Set(icons).size).toBe(3);
     expect(rows.map((r) => r.getAttribute('aria-current'))).toEqual([null, 'step', null]);
   });
@@ -156,8 +178,11 @@ describe('the course page for a student (CRS-004, CRS-006)', () => {
     const rows = within(list).getAllByRole('listitem');
     expect(rows.map((r) => r.getAttribute('data-state'))).toEqual([null, null, null]);
     expect(rows.map((r) => r.getAttribute('aria-current'))).toEqual([null, null, null]);
-    expect(within(list).queryByText(t('page.notStarted'))).toBeNull();
-    expect(screen.getByRole('link', { name: t('page.start', { name: 'Mozeček' }) })).toBeTruthy();
+    expect(within(list).queryByText(i18n.t('common:reading.notStarted'))).toBeNull();
+    // #802: the page does not know where the reader is, so the link claims neither a start nor a continuation.
+    const open = await screen.findByRole('link', { name: t('page.open', { name: 'Mozeček' }) });
+    expect(open.getAttribute('href')).toBe('/chapters/c1?course=K');
+    expect(screen.queryByRole('link', { name: claim })).toBeNull();
   });
 
   it('#434: every chapter read through, the link reads the course again from its first chapter, not "Pokračovat"', async () => {
@@ -175,7 +200,7 @@ describe('the course page for a student (CRS-004, CRS-006)', () => {
     progress = [reading('c9', 1, 2)];
     render(remote(i18n, '/courses/K'));
     const list = await screen.findByRole('list', { name: t('page.chapters') });
-    expect(await within(list).findAllByText(t('page.notStarted'))).toHaveLength(3);
+    expect(await within(list).findAllByText(i18n.t('common:reading.notStarted'))).toHaveLength(3);
     const start = screen.getByRole('link', { name: t('page.start', { name: 'Mozeček' }) });
     expect(start.getAttribute('href')).toBe('/chapters/c1?course=K');
     expect(screen.queryByRole('link', { name: new RegExp(`^${t('page.continue', { name: '' })}`) })).toBeNull();
@@ -278,4 +303,228 @@ describe('#638: a course once said to be gone stays gone until a read succeeds',
       expect(screen.queryByRole('heading', { level: 1, name: 'Mozek' })).toBeTruthy();
     },
   );
+});
+
+describe("the progress of exactly the course's chapters (#768)", () => {
+  const asked = () => requests('/api/chapters/reading-progress').map((u) => u.searchParams.getAll('chapterId'));
+  const ids = Array.from({ length: 100 }, (_, i) => `k${i}`);
+  // The most chapters a course may have (CRS-031).
+  const full = () => ({ ...course, chapterIds: ids, chapters: ids.map((id) => entry(id, `Kapitola ${id}`)) });
+  const others = () => Array.from({ length: 120 }, (_, i) => reading(`x${i}`, 1, 2));
+
+  it('a chapter read before 100 others were started is still read, and "Pokračovat" goes past it', async () => {
+    progress = [...others(), reading('c1', 4, 4)];
+    const client = testQueryClient();
+    render(remote(i18n, '/courses/K', client));
+    expect(await screen.findByText(t('page.progress', { read: 1, total: 3 }))).toBeTruthy();
+    const resume = screen.getByRole('link', { name: t('page.continue', { name: 'Koncový mozek' }) });
+    expect(resume.getAttribute('href')).toBe('/chapters/c3?course=K');
+    expect(asked()).toEqual([['c1', 'c3', 'c4']]);
+    // Back from the reader (#389): it marks the course's progress stale, and what was just read shows.
+    progress = [reading('c3', 3, 3), reading('c1', 4, 4)];
+    await act(() => client.invalidateQueries({ queryKey: [COURSE_PROGRESS_KEY] }));
+    expect(await screen.findByText(t('page.progress', { read: 2, total: 3 }))).toBeTruthy();
+  });
+
+  it('a course of 100 chapters asks in five parts of 20, together all of them once, never more than before', async () => {
+    shown = full();
+    progress = [...others(), ...ids.slice(0, 99).map((id) => reading(id, 2, 2))];
+    render(remote(i18n, '/courses/K'));
+    expect(await screen.findByText(t('page.progress', { read: 99, total: 100 }))).toBeTruthy();
+    expect(asked().map((part) => part.length)).toEqual([20, 20, 20, 20, 20]);
+    expect(asked().flat()).toEqual(ids);
+    expect(requests('/api/chapters/reading-progress').every((u) => u.searchParams.get('size') === '20')).toBe(true);
+    expect(screen.getByRole('link', { name: t('page.continue', { name: 'Kapitola k99' }) })).toBeTruthy();
+  });
+
+  it('only chapters the reader may read are asked for', async () => {
+    shown = { ...course, chapters: [...course.chapters, { ...entry('c2', 'Skrytá'), accessible: false }] };
+    render(remote(i18n, '/courses/K'));
+    expect(await screen.findByText(t('page.progress', { read: 1, total: 3 }))).toBeTruthy();
+    expect(asked()).toEqual([['c1', 'c3', 'c4']]);
+  });
+
+  it.each([
+    ['fails', () => 500],
+    ['is still on its way', () => new Promise<number>(() => {})],
+  ])('while one part %s, no chapter says anything and nothing is counted', async (_, second) => {
+    shown = full();
+    progress = ids.map((id) => reading(id, 2, 2));
+    progressPart = (part) => (part.includes('k20') ? second() : 200);
+    render(remote(i18n, '/courses/K'));
+    const list = await screen.findByRole('list', { name: t('page.chapters') });
+    await waitFor(() => expect(asked()).toHaveLength(5));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(
+      within(list)
+        .getAllByRole('listitem')
+        .filter((r) => r.hasAttribute('data-state')),
+    ).toEqual([]);
+    expect(within(list).queryByText(i18n.t('common:reading.notStarted'))).toBeNull();
+    expect(screen.queryByText(new RegExp(t('page.progress', { read: 100, total: 100 })))).toBeNull();
+    expect(screen.queryByRole('link', { name: new RegExp(`^${t('page.continue', { name: '' })}`) })).toBeNull();
+    expect(document.querySelector('[aria-current="step"]')).toBeNull();
+  });
+});
+
+describe('the main link while the progress is not known (#802)', () => {
+  const mainLink = () => screen.queryByRole('link', { name: new RegExp(`(${claim.source}|^Otevřít: )`) });
+  const held = () => {
+    let answer: (status: number) => void = () => {};
+    const status = new Promise<number>((resolve) => (answer = resolve));
+    progressPart = () => status;
+    return (value = 200) => answer(value);
+  };
+
+  it('while it loads there is no link, only its place; then the link is where the reader goes on', async () => {
+    const answer = held();
+    render(remote(i18n, '/courses/K'));
+    await screen.findByRole('list', { name: t('page.chapters') });
+    expect(mainLink()).toBeNull();
+    const places = [...document.querySelectorAll('p > [data-place][aria-hidden="true"]')];
+    // The longest texts the link may show, and the count; drawn by CSS, so they are no text of the page.
+    expect(places.map((place) => place.getAttribute('data-place'))).toEqual([
+      t('page.progress', { read: 3, total: 3 }),
+      t('page.continue', { name: 'Koncový mozek' }),
+      t('page.readAgain', { name: 'Mozeček' }),
+    ]);
+    answer();
+    expect(await screen.findByRole('link', { name: t('page.continue', { name: 'Koncový mozek' }) })).toBeTruthy();
+  });
+
+  it('the neutral link keeps the focus through another reading, and its text then says where to go on', async () => {
+    progressStatus = 500;
+    const client = testQueryClient();
+    render(remote(i18n, '/courses/K', client));
+    const link = await screen.findByRole('link', { name: t('page.open', { name: 'Mozeček' }) });
+    link.focus();
+    const answer = held();
+    // The reading is left on its way: act() must not wait for it.
+    await act(async () => {
+      void client.invalidateQueries({ queryKey: [COURSE_PROGRESS_KEY] });
+    });
+    await waitFor(() => expect(requests('/api/chapters/reading-progress')).toHaveLength(2));
+    // Asked again: still the same link, not an empty place under the keyboard.
+    expect(document.activeElement).toBe(link);
+    expect(link.textContent).toBe(t('page.open', { name: 'Mozeček' }));
+    answer();
+    await waitFor(() => expect(link.textContent).toBe(t('page.continue', { name: 'Koncový mozek' })));
+    expect(document.activeElement).toBe(link);
+  });
+
+  it('a chapter added to the course is not shown as not started from the older answer', async () => {
+    const client = testQueryClient();
+    render(remote(i18n, '/courses/K', client));
+    const link = await screen.findByRole('link', { name: t('page.continue', { name: 'Koncový mozek' }) });
+    link.focus();
+    const answer = held();
+    shown = { ...course, chapters: [...course.chapters, entry('c5', 'Mícha')] };
+    progress = [reading('c5', 2, 2), ...partlyRead()];
+    await act(async () => {
+      void client.invalidateQueries();
+    });
+    const list = await screen.findByRole('list', { name: t('page.chapters') });
+    await waitFor(() => expect(within(list).getAllByRole('listitem')).toHaveLength(4));
+    expect(within(list).queryByText(i18n.t('common:reading.notStarted'))).toBeNull();
+    expect(
+      within(list)
+        .getAllByRole('listitem')
+        .filter((r) => r.hasAttribute('data-state')),
+    ).toEqual([]);
+    // The link stays as it was until the new answer: no detour through the first chapter.
+    expect(link.textContent).toBe(t('page.continue', { name: 'Koncový mozek' }));
+    expect(link.getAttribute('href')).toBe('/chapters/c3?course=K');
+    expect(document.activeElement).toBe(link);
+    answer();
+    expect(await within(list).findAllByText(i18n.t('common:reading.read'))).toHaveLength(2);
+    expect(link.textContent).toBe(t('page.continue', { name: 'Koncový mozek' }));
+  });
+
+  it.each([
+    ['its chapter is not in the course any more', ['c1', 'c4'], [], 200],
+    ['the student cannot open its chapter any more', ['c1', 'c3', 'c4'], ['c3'], 200],
+    ['the new answer is a failure', ['c1', 'c3'], [], 500],
+  ])('the link kept through a change of the course gives way when %s', async (_, ids, closed, status) => {
+    const client = testQueryClient();
+    render(remote(i18n, '/courses/K', client));
+    const link = await screen.findByRole('link', { name: t('page.continue', { name: 'Koncový mozek' }) });
+    const answer = held();
+    const kept = course.chapters.filter((c) => ids.includes(c.chapterId));
+    shown = { ...course, chapters: kept.map((c) => ({ ...c, accessible: !closed.some((id) => id === c.chapterId) })) };
+    await act(async () => {
+      void client.invalidateQueries();
+    });
+    if (status === 500) {
+      await waitFor(() => expect(requests('/api/chapters/reading-progress')).toHaveLength(2));
+      expect(link.textContent).toBe(t('page.continue', { name: 'Koncový mozek' }));
+      answer(status);
+    }
+    await waitFor(() => expect(link.textContent).toBe(t('page.open', { name: 'Mozeček' })));
+    expect(link.getAttribute('href')).toBe('/chapters/c1?course=K');
+  });
+
+  it('after a failure, a further change of the course does not bring back the link from before it', async () => {
+    const client = testQueryClient();
+    render(remote(i18n, '/courses/K', client));
+    const link = await screen.findByRole('link', { name: t('page.continue', { name: 'Koncový mozek' }) });
+    progressStatus = 500;
+    shown = { ...course, chapters: course.chapters.slice(0, 2) };
+    await act(async () => {
+      void client.invalidateQueries();
+    });
+    await waitFor(() => expect(link.textContent).toBe(t('page.open', { name: 'Mozeček' })));
+    held();
+    // A set of chapters never asked about before.
+    shown = { ...course, chapters: [...course.chapters, entry('c5', 'Mícha')] };
+    await act(async () => {
+      void client.invalidateQueries({ queryKey: getGetCourseQueryKey('K') });
+    });
+    await waitFor(() => expect(screen.getAllByRole('listitem')).toHaveLength(4));
+    expect(link.textContent).toBe(t('page.open', { name: 'Mozeček' }));
+  });
+
+  it('offline with a cached course: the neutral link, which stays while the progress is read again online', async () => {
+    const client = testQueryClient();
+    client.setQueryData(getGetCourseQueryKey('K'), course);
+    onlineManager.setOnline(false);
+    render(remote(i18n, '/courses/K', client));
+    const link = await screen.findByRole('link', { name: t('page.open', { name: 'Mozeček' }) });
+    expect(link.getAttribute('href')).toBe('/chapters/c1?course=K');
+    expect(requests('/api/chapters/reading-progress')).toHaveLength(0);
+    link.focus();
+    const answer = held();
+    await act(async () => onlineManager.setOnline(true));
+    await waitFor(() => expect(requests('/api/chapters/reading-progress')).toHaveLength(1));
+    expect(document.activeElement).toBe(link);
+    answer();
+    await waitFor(() => expect(link.textContent).toBe(t('page.continue', { name: 'Koncový mozek' })));
+    expect(document.activeElement).toBe(link);
+  });
+
+  it('another course opened in place waits for its own first answer: no link, none of the previous one', async () => {
+    const client = testQueryClient();
+    client.setQueryData(getGetCourseQueryKey('L'), second);
+    render(remote(i18n, '/courses/K', client));
+    await screen.findByRole('link', { name: t('page.continue', { name: 'Koncový mozek' }) });
+    const answer = held();
+    await act(() => goTo('/courses/L'));
+    expect(screen.getByRole('heading', { level: 1, name: 'Mícha' })).toBeTruthy();
+    expect(mainLink()).toBeNull();
+    answer();
+    expect(await screen.findByRole('link', { name: t('page.continue', { name: 'Koncový mozek' }) })).toBeTruthy();
+  });
+
+  it('the room for the longest text is kept only where the page had to wait for the answer', async () => {
+    const client = testQueryClient();
+    const places = () => document.querySelectorAll('p > a ~ [data-place]');
+    const first = render(remote(i18n, '/courses/K', client));
+    await screen.findByRole('link', { name: claim });
+    // Waited: the room stays, nothing under the link moves when the answer comes.
+    expect(places()).toHaveLength(2);
+    first.unmount();
+    // Back from the reader: the answer is there at once, the link takes only its own room.
+    render(remote(i18n, '/courses/K', client));
+    await screen.findByRole('link', { name: claim });
+    expect(places()).toHaveLength(0);
+  });
 });

@@ -14,6 +14,7 @@
   },
   "list": {
     "count": "{count, plural, =0 {Žádná kapitola} one {# kapitola} few {# kapitoly} other {# kapitol}}",
+    "yourProgress": "Váš postup:",
     "counting": "Počítám kapitoly…",
     "range": "Zobrazeno {from, number}–{to, number} z {total, number}",
     "loading": "Načítám kapitoly",

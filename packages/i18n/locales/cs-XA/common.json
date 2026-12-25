@@ -6,6 +6,11 @@
     "loading": "⟦Hlěěďám…⟧",
     "count": "⟦{count,plural,one{Výýbřáňáá # hóóďňóťáá} few{Výýbřáňýý # hóóďňóťýý} other{Výýbřáňóó # hóóďňóť}}⟧"
   },
+  "reading": {
+    "notStarted": "⟦Ňěěžáčááťó⟧",
+    "read": "⟦Přěěčťěňóó⟧",
+    "reading": "⟦Řóóžěčťěěňó {read} ž {total}⟧"
+  },
   "searchNotice": {
     "shortened": "⟦Ďóóťáž jěě přílííš ďlóůůhý (ňěějvýš {max, number} žňááků). Hlěěďá šěě jěň póóďlě jěěhó žááčáťkůů.⟧"
   },

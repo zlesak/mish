@@ -170,6 +170,8 @@
   "result": {
     "title": "Quiz result",
     "heading": "Result: {name}",
+    "student": "Student: {name}",
+    "unknownStudent": "unknown student",
     "loadFailed": "The result could not be loaded",
     "parts": "Parts of the result",
     "summaryStep": "Result summary",
@@ -185,8 +187,8 @@
     "grade": {
       "excellent": "Excellent!",
       "good": "Good job!",
-      "passed": "You passed!",
-      "failed": "Unfortunately, try again."
+      "passed": "Passed",
+      "failed": "Not passed"
     },
     "totalScore": "Total score",
     "totalScoreValue": "{score} / {max} points",
@@ -197,7 +199,7 @@
     "chapter": "Chapter",
     "attempt": "Attempt",
     "hiddenTitle": "The teacher has not published the correct answers",
-    "hiddenText": "For each question you see your answer and whether it was correct.",
+    "hiddenText": "Each question shows the answer and whether it was correct.",
     "practice": "To practise",
     "tryAgain": "Try again",
     "outcome": {
@@ -206,23 +208,23 @@
       "unanswered": "Not answered"
     },
     "points": "{points} / {max} pts",
-    "yourAnswer": "Your answer",
+    "answer": "Answer",
     "correctAnswer": "Correct answer",
     "noAnswer": "No answer",
     "emptyAnswer": "Empty answer",
     "nothingSelected": "Nothing selected",
     "notMatched": "Not matched",
     "item": "Item",
-    "yourMatch": "Your match",
-    "correctMatch": "Correct",
+    "match": "Match",
+    "correctMatch": "Correct match",
     "matchingTable": "Item matches",
     "acceptable": "Accepted answers: {answers}",
     "exactMatch": "Letter case must match too.",
     "area": "Area {letter}",
-    "scene": "3D model with your answer",
-    "sceneHint": "The model shows your answer. The correct area is outlined only when the teacher allowed showing correct answers.",
+    "scene": "3D model with the answer",
+    "sceneHint": "The marking on the model shows the answer. The correct area is outlined only when the teacher allowed showing correct answers.",
     "sceneUnanswered": "3D model of the question",
-    "sceneHintUnanswered": "You did not answer this question. The correct area is outlined only when the teacher allowed showing correct answers.",
+    "sceneHintUnanswered": "This question has no answer. The correct area is outlined only when the teacher allowed showing correct answers.",
     "scenePart": "Model of question {n, number}"
   }
 }

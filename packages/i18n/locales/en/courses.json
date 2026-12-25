@@ -103,11 +103,9 @@
     },
     "continue": "Continue: {name}",
     "start": "Start: {name}",
+    "open": "Open: {name}",
     "readAgain": "Read again from the start: {name}",
-    "chapters": "Chapters of the course",
-    "notStarted": "Not started",
-    "read": "Read",
-    "reading": "Read {read} of {total}"
+    "chapters": "Chapters of the course"
   },
   "editor": {
     "createTitle": "New course",

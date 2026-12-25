@@ -170,6 +170,8 @@
   "result": {
     "title": "⟦Výýšlěďěěk kvížůů⟧",
     "heading": "⟦Výýšlěďěěk: {name}⟧",
+    "student": "⟦Šťůůďěňť: {name}⟧",
+    "unknownStudent": "⟦ňěěžňámýý šťůďěěňť⟧",
     "loadFailed": "⟦Výýšlěďěěk šě ňěěpóďáářílóó ňáčííšť⟧",
     "parts": "⟦Čáášťí výýšlěďkůů⟧",
     "summaryStep": "⟦Šóóůhřň výýšlěďkůů⟧",
@@ -185,8 +187,8 @@
     "grade": {
       "excellent": "⟦Výýbóřňěě!⟧",
       "good": "⟦Ďóóbřá přááčě!⟧",
-      "passed": "⟦Přóóšěl/áá jšťě!⟧",
-      "failed": "⟦Bóóhůžěěl, žkůšťěě ťó žňóóvů.⟧"
+      "passed": "⟦Šplňěěňó⟧",
+      "failed": "⟦Ňěěšplňěňóó⟧"
     },
     "totalScore": "⟦Čěělkóvéé škóřěě⟧",
     "totalScoreValue": "⟦{score} / {max} bóóďů⟧",
@@ -197,7 +199,7 @@
     "chapter": "⟦Káápíťóólá⟧",
     "attempt": "⟦Póókůš⟧",
     "hiddenTitle": "⟦Špřáávňé óóďpóvěěďí výýůčůůjíčíí ňěžvěěřějňííl⟧",
-    "hiddenText": "⟦ŮŮ óťáážěk vííďíťěě švóůů óďpóóvěď áá jěšťlíí býláá špřávňěě.⟧",
+    "hiddenText": "⟦ŮŮ óťáážěk jěě víďěěť óďpóóvěď áá jěšťlíí býláá špřávňěě.⟧",
     "practice": "⟦K přóóčvíčěěňí⟧",
     "tryAgain": "⟦Žkůůšíť žňóóvů⟧",
     "outcome": {
@@ -206,23 +208,23 @@
       "unanswered": "⟦Ňěěžóďpóóvěžěěňó⟧"
     },
     "points": "⟦{points} / {max} b.⟧",
-    "yourAnswer": "⟦Váášě óóďpóvěěď⟧",
+    "answer": "⟦ÓÓďpóvěěď⟧",
     "correctAnswer": "⟦Špřáávňá óóďpóvěěď⟧",
     "noAnswer": "⟦Běěž óďpóóvěďíí⟧",
     "emptyAnswer": "⟦Přáážďňá óóďpóvěěď⟧",
     "nothingSelected": "⟦Ňííč ňěvýýbřáňóó⟧",
     "notMatched": "⟦Ňěěpřířáážěňóó⟧",
     "item": "⟦Póólóžkáá⟧",
-    "yourMatch": "⟦Váášě příířážěěňí⟧",
-    "correctMatch": "⟦Špřáávňě⟧",
+    "match": "⟦Příířážěěňí⟧",
+    "correctMatch": "⟦Špřáávňé příířážěěňí⟧",
     "matchingTable": "⟦Příířážěěňí póólóžěěk⟧",
     "acceptable": "⟦ŮŮžňávááňé óóďpóvěěďí: {answers}⟧",
     "exactMatch": "⟦Můůší šěěďěť íí vělííkóšť pííšměň.⟧",
     "area": "⟦ÓÓblášť {letter}⟧",
-    "scene": "⟦3Ď móóďěl š vááší óóďpóvěěďí⟧",
-    "sceneHint": "⟦V móóďělůů jě váášě óóžňáčěěňí. Špřáávňóůů óbláášť móďěěl óbťááhňě, jěěň kďýž výýůčůůjíčíí žóbřáážěňíí špřávňýýčh óďpóóvěďíí póvóólíl.⟧",
+    "scene": "⟦3Ď móóďěl š óóďpóvěěďí⟧",
+    "sceneHint": "⟦ÓÓžňáčěěňí v móóďělůů ůkáážůjěě óďpóóvěď. Špřáávňóůů óbláášť móďěěl óbťááhňě, jěěň kďýž výýůčůůjíčíí žóbřáážěňíí špřávňýýčh óďpóóvěďíí póvóólíl.⟧",
     "sceneUnanswered": "⟦3Ď móóďěl k óóťážčěě⟧",
-    "sceneHintUnanswered": "⟦Ňáá óťáážků jšťěě ňěóóďpóvěěďělíí. Špřávňóóů óóblášť móóďěl óóbťáhňěě, jěň kďýýž výůůčůjííčí žóóbřážěěňí špřáávňýčh óóďpóvěěďí póóvólííl.⟧",
+    "sceneHintUnanswered": "⟦Ňáá óťáážků ňěěňí óóďpóvěěď. Špřávňóóů óóblášť móóďěl óóbťáhňěě, jěň kďýýž výůůčůjííčí žóóbřážěěňí špřáávňýčh óóďpóvěěďí póóvólííl.⟧",
     "scenePart": "⟦Móóďěl k óóťážčěě {n, number}⟧"
   }
 }

@@ -79,8 +79,8 @@
     "grade": {
       "excellent": "Výborně",
       "good": "Dobrá práce",
-      "passed": "Prošel/a",
-      "failed": "Zkuste znovu"
+      "passed": "Splněno",
+      "failed": "Nesplněno"
     },
     "meta": {
       "student": "Student:",

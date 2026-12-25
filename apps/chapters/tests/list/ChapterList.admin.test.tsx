@@ -30,4 +30,20 @@ describe('chapters listing for an admin', () => {
     const hrefs = screen.queryAllByRole('link').map((link) => link.getAttribute('href') ?? '');
     expect(hrefs.filter((href) => /\/(groups|join)(\/|$)/.test(href))).toEqual([]);
   });
+
+  it('#669, CH-054: rows without a reading progress, and none asked for (also with the student role)', async () => {
+    const chapter = { id: 'c1', name: 'Stehenní kost', state: 'published', modelIds: ['m1'] };
+    const fetchSpy = vi.fn(async (input: RequestInfo | URL) => {
+      void input;
+      return new Response(JSON.stringify({ total: 1, page: 0, elements: [chapter] }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    });
+    vi.stubGlobal('fetch', fetchSpy);
+    render(remote(i18n, '/chapters'));
+    await screen.findByRole('link', { name: 'Stehenní kost' });
+    expect(document.querySelector('[data-progress]')).toBeNull();
+    expect(fetchSpy.mock.calls.filter(([url]) => String(url).includes('reading-progress'))).toEqual([]);
+  });
 });

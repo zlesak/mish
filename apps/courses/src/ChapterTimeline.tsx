@@ -1,8 +1,7 @@
 import type { LiHTMLAttributes, ReactNode } from 'react';
 import { Link } from 'react-router';
+import { ReadingIcon, type ReadingState } from '@mish/course-context/reading';
 import styles from './ChapterTimeline.module.css';
-
-export type ChapterState = 'not-started' | 'reading' | 'read';
 
 export interface TimelineStep {
   id: string;
@@ -11,7 +10,7 @@ export interface TimelineStep {
   href?: string;
   onOpen?: () => void;
   /** Null or left out while the reading progress is not known: the step then says nothing about it. */
-  state?: ChapterState | null;
+  state?: ReadingState | null;
   stateText?: string;
   /** The chapter the page's main action leads to. */
   current?: boolean;
@@ -22,23 +21,6 @@ export interface TimelineStep {
   /** What makes the whole step draggable and movable by keys. */
   item?: LiHTMLAttributes<HTMLLIElement> & { 'data-dragging'?: '' | undefined; 'data-over'?: '' | undefined };
 }
-
-// A shape of its own for each state, so the state is not told by colour alone (WCAG 1.4.1).
-const stateIcons: Record<ChapterState, ReactNode> = {
-  'not-started': <circle cx="12" cy="12" r="9" />,
-  reading: (
-    <>
-      <circle cx="12" cy="12" r="9" />
-      <path d="M12 3a9 9 0 0 1 0 18Z" fill="currentColor" />
-    </>
-  ),
-  read: (
-    <>
-      <circle cx="12" cy="12" r="9" />
-      <path d="m8 12 3 3 5-6" />
-    </>
-  ),
-};
 
 function Glyph({ children }: { children: ReactNode }) {
   return (
@@ -65,7 +47,7 @@ export function ChapterTimeline({ label, steps }: { label: string; steps: readon
             )}
             {step.state ? (
               <p className={styles.state}>
-                <Glyph>{stateIcons[step.state]}</Glyph>
+                <ReadingIcon state={step.state} />
                 {step.stateText}
               </p>
             ) : null}

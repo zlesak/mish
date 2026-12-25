@@ -103,11 +103,9 @@
     },
     "continue": "⟦Póókřáčóóváť: {name}⟧",
     "start": "⟦Žááčíť: {name}⟧",
+    "open": "⟦ÓÓťěvřííť: {name}⟧",
     "readAgain": "⟦Čííšť žňóvůů óď žááčáťkůů: {name}⟧",
-    "chapters": "⟦Káápíťóólý kůůřžů⟧",
-    "notStarted": "⟦Ňěěžáčááťó⟧",
-    "read": "⟦Přěěčťěňóó⟧",
-    "reading": "⟦Řóóžěčťěěňó {read} ž {total}⟧"
+    "chapters": "⟦Káápíťóólý kůůřžů⟧"
   },
   "editor": {
     "createTitle": "⟦Ňóóvý kůůřž⟧",

@@ -7,7 +7,7 @@ import { ModelsService } from './models.service';
  * own operation). `null` = the model or the texture does not exist; an area the model no longer has is simply absent.
  * For "Problémové oblasti" (AN-028, current names by design); results show the names of their own snapshot (MOD-033).
  * A port of its own, not a method of `ModelsPublicApi`, so the fakes of that API in other modules' tests stay as they
- * are (like `ModelsPublishedCount`).
+ * are.
  */
 export abstract class ModelAreaNames {
   abstract getAreaNames(modelId: string, textureId: string): Promise<ReadonlyMap<string, string> | null>;

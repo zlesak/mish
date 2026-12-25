@@ -361,6 +361,10 @@ function QuizRow({
             label={quiz.state === 'published' ? t('list.state.published') : t('list.state.draft')}
           />
         ) : null,
+        // QZ-050: the API sends the count only where the reader may repair the quiz, and only when there is something.
+        quiz.issueCount ? (
+          <StatusBadge key="findings" tone="warning" label={t('list.findings', { count: quiz.issueCount })} />
+        ) : null,
         quiz.timeLimit > 0 ? (
           <StatusBadge key="time" tone="info" label={t('list.timed', { minutes: quiz.timeLimit })} />
         ) : null,

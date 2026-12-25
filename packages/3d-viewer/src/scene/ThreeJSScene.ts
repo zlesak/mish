@@ -383,7 +383,8 @@ export class ThreeJSScene {
 
   /**
    * The texture shown now (`null`: the main one or the file's materials); the blend of the areas texture over the main
-   * one follows it. Removing a texture only forgets the id: what is on screen stays as it is until the next switch.
+   * one follows it. A removal forgets the id only when it takes that texture off the screen: the shown one (the main
+   * one takes its place), or the main one of the model on screen (its file's materials do, at once).
    */
   private showTexture(textureId: string | null): void {
     this.lastSelectedTextureId = textureId;
@@ -393,7 +394,10 @@ export class ThreeJSScene {
   async removeMainTexture(modelId: string): Promise<void> {
     await this.runWithAction('remove-main-texture', async () => {
       const model = this.modelManager.findModel(modelId);
-      if (model) this.lastSelectedTextureId = await this.textureManager.removeMainTexture(model);
+      if (!model) return;
+      const shown = await this.textureManager.removeMainTexture(model);
+      // Another model's main texture is not on screen (#787).
+      if (this.modelManager.getCurrentModel() === model) this.lastSelectedTextureId = shown;
     });
   }
 
@@ -413,12 +417,14 @@ export class ThreeJSScene {
   async removeOtherTexture(modelId: string, textureId: string): Promise<void> {
     const currentModel = this.modelManager.getCurrentModel();
     if (currentModel?.id === modelId && this.lastSelectedTextureId === textureId) {
+      // The main one takes its place, then it goes like any other: a new file may come under its id (#787).
       await this.switchToMainTexture(modelId);
-      return;
     }
     await this.runWithAction('remove-other-texture', async () => {
       const model = this.modelManager.findModel(modelId);
-      if (model) this.lastSelectedTextureId = await this.textureManager.removeOtherTexture(model, textureId);
+      // The shown one stays; the blend lets go of what it held for the removed one (#787).
+      if (model) await this.textureManager.removeOtherTexture(model, textureId);
+      this.partsBlend?.sync();
     });
   }
 

@@ -1,6 +1,9 @@
 import * as THREE from 'three';
 import { handlePartsCoverMessage, type PartsCoverRequest } from '../src/scene/partsKey';
 
+/** Answers on their way. */
+let pending = 0;
+
 /**
  * The mask worker's `parts-cover` answer without a worker (jsdom): the real handler, answered on the next task;
  * `fail` answers an error (`true`: `broken`, a string: that one), `silent` never answers.
@@ -21,7 +24,11 @@ export function fakePartsWorker(fail: boolean | 'silent' | string = false) {
         const answer = fail
           ? { kind: 'parts-cover', error: fail === true ? 'broken' : fail }
           : handlePartsCoverMessage(request);
-        setTimeout(() => worker.onmessage?.({ data: answer } as MessageEvent));
+        pending++;
+        setTimeout(() => {
+          pending--;
+          worker.onmessage?.({ data: answer } as MessageEvent);
+        });
       },
     };
     return worker as unknown as Worker;
@@ -46,5 +53,8 @@ export function partsTexture(colours: readonly (readonly [number, number, number
   return texture;
 }
 
-/** Lets the worker answer and the coverage texture arrive. */
-export const settle = () => new Promise((resolve) => setTimeout(resolve, 5));
+/** Lets the worker answer and the coverage texture arrive, however long the keying takes. */
+export const settle = async () => {
+  do await new Promise((resolve) => setTimeout(resolve, 5));
+  while (pending > 0);
+};

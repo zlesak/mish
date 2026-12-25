@@ -103,11 +103,9 @@
     },
     "continue": "Pokračovat: {name}",
     "start": "Začít: {name}",
+    "open": "Otevřít: {name}",
     "readAgain": "Číst znovu od začátku: {name}",
-    "chapters": "Kapitoly kurzu",
-    "notStarted": "Nezačato",
-    "read": "Přečteno",
-    "reading": "Rozečteno {read} z {total}"
+    "chapters": "Kapitoly kurzu"
   },
   "editor": {
     "createTitle": "Nový kurz",

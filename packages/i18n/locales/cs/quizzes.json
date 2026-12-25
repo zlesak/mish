@@ -39,6 +39,7 @@
     },
     "timed": "{minutes, number} min",
     "lastResult": "Naposledy {percent}",
+    "findings": "{count, plural, one {# nález ke kontrole} few {# nálezy ke kontrole} other {# nálezů ke kontrole}}",
     "meta": {
       "chapter": "Kapitola:",
       "noChapter": "Není vázáno na kapitolu",
@@ -197,6 +198,7 @@
       "checkState": "Server neodpověděl. Obnovte stránku a zkontrolujte, jestli se akce provedla."
     },
     "owner": {
+      "loading": "Načítám učitele…",
       "button": "Změnit vlastníka",
       "title": "Předat kvíz „{name}“ jinému učiteli",
       "search": "Hledat učitele podle jména",

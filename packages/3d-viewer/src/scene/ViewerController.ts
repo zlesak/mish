@@ -549,6 +549,8 @@ export class ViewerController {
     if (!this.scene) return;
     const next = new Map(models.map((m) => [m.id, m]));
     let activeChanged = false;
+    /** The textures of the model on screen that a new file takes the place of (`''` = main). */
+    const replaced = new Set<string>();
     // Asking for another model ends the cancel: the cancelled ones are loaded from the start.
     const switched = selection.activeModelId !== this.shown.activeModelId;
     if (switched && this.shown.activeModelId) {
@@ -574,7 +576,7 @@ export class ViewerController {
         // A model added back under the id on screen (removed in this or an earlier update) must be shown again.
         if (this.shown.activeModelId === model.id) activeChanged = true;
       } else {
-        this.syncTextures(previous, model, model.id === selection.activeModelId);
+        this.syncTextures(previous, model, model.id === selection.activeModelId, replaced);
         if (switched && model.id === selection.activeModelId) this.loadMissingTextures(model.id);
       }
       this.known.set(model.id, model);
@@ -589,20 +591,31 @@ export class ViewerController {
       return;
     }
 
-    this.syncSelection(activeModelId, selection);
+    this.syncSelection(activeModelId, selection, replaced);
   }
 
-  private syncTextures(previous: ViewerModel, model: ViewerModel, active: boolean): void {
+  private syncTextures(previous: ViewerModel, model: ViewerModel, active: boolean, replaced: Set<string>): void {
     if ((previous.mainTextureUrl ?? null) !== (model.mainTextureUrl ?? null)) {
       // A new one takes the old one's place when it arrives, so the model keeps its picture until then.
       if (model.mainTextureUrl) this.wantTexture(model.id, '', model.mainTextureUrl, active);
       else void this.removeMainTexture(model.id);
-      if (this.shown.activeModelId === model.id) void this.switchToMainTexture(model.id);
+      if (this.shown.activeModelId === model.id) {
+        void this.switchToMainTexture(model.id);
+        // The selection is asked for again once the new one is there; a highlight is drawn over it (#787).
+        this.shown = { ...this.shown, textureId: null };
+        replaced.add('');
+      }
     }
     if (sameTextures(previous.textures, model.textures)) return;
     const nextIds = new Map((model.textures ?? []).map((t) => [t.id, t]));
     for (const t of previous.textures ?? []) {
-      if (nextIds.get(t.id)?.url !== t.url) void this.removeOtherTexture(model.id, t.id);
+      if (nextIds.get(t.id)?.url === t.url) continue;
+      void this.removeOtherTexture(model.id, t.id);
+      // Gone from the screen with it: a new file under the same id is shown, or highlighted, again (#787).
+      if (nextIds.has(t.id) && this.shown.activeModelId === model.id) {
+        replaced.add(t.id);
+        if (this.shown.textureId === t.id) this.shown = { ...this.shown, textureId: null };
+      }
     }
     const prevIds = new Map((previous.textures ?? []).map((t) => [t.id, t]));
     for (const t of model.textures ?? []) {
@@ -634,7 +647,7 @@ export class ViewerController {
     return area && (has(this.known.get(modelId)) || ![...this.known.values()].some(has)) ? area : null;
   }
 
-  private syncSelection(modelId: string, selection: ViewerSelection): void {
+  private syncSelection(modelId: string, selection: ViewerSelection, replaced: ReadonlySet<string>): void {
     const textureId = selection.textureId ?? null;
     const highlight = this.onModel(modelId, selection.highlight);
     const previousHighlight = this.shown.highlight ?? null;
@@ -655,7 +668,14 @@ export class ViewerController {
       textureId !== (this.shown.textureId ?? null) &&
       (textureId === null || textureId === highlight.textureId);
 
-    if (redraw || (highlight && highlightChanged) || (correct && (correctChanged || highlightChanged))) {
+    // A new file of what an area is drawn on, or of its colours, draws it again (#787).
+    const fromNewFile = (area: typeof highlight | typeof correct) =>
+      !!area && (replaced.has('') || replaced.has(area.textureId));
+    const refreshed = fromNewFile(highlight) || fromNewFile(correct);
+    // The same area again: the camera stays where the user has it.
+    const keepView = (redraw && !highlightChanged) || (refreshed && !highlightChanged && !correctChanged);
+
+    if (redraw || refreshed || (highlight && highlightChanged) || (correct && (correctChanged || highlightChanged))) {
       void this.applyMaskToMainTexture(
         modelId,
         highlight?.textureId ?? null,
@@ -663,7 +683,7 @@ export class ViewerController {
         undefined,
         correct,
         // Only a redraw of the same area asks for it, so every other call is as it was.
-        ...(redraw && !highlightChanged ? [true] : []),
+        ...(keepView ? [true] : []),
       );
     } else if (
       (!highlight && previousHighlight) ||

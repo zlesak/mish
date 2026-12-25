@@ -34,7 +34,7 @@
             "items": []
           },
           {
-            "content": "U každého výsledku je student, čas odeslání, skóre, číslo pokusu a kapitola, a poznámka, když byl odeslán po vypršení času. <b>Otevřít</b> ukáže rozpis po otázkách. Řadit jde podle data, nejlepšího skóre, kvízu nebo studenta.",
+            "content": "U každého výsledku je student, čas odeslání, skóre, číslo pokusu a kapitola, a poznámka, když byl odeslán po vypršení času. <b>Otevřít</b> ukáže rozpis po otázkách; nad ním stojí jméno studenta (<i>Student: …</i>) a odpovědi jsou popsané neutrálně (<i>Odpověď</i>, <i>Správná odpověď</i>). Řadit jde podle data, nejlepšího skóre, kvízu nebo studenta.",
             "meta": {},
             "items": []
           }

@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
 import type { Chapter } from '@mish/api-client/chapters';
 import type { AreaRef, ChapterContent } from '@mish/content';
 import { chapterDraftReducer, draftChanged, startDraft, type AreaName, type ChapterDraftBody } from './chapterDraft';
-import { mainAreasOf } from './findings';
+import { mainAreasOf, type HeldArea } from './findings';
 
 const EMPTY: ChapterContent = { blocks: [] };
 
@@ -56,7 +56,15 @@ export function useChapterDraft({ chapter, restored, onRevised }: ChapterDraftIn
     },
     [initialContent, revise],
   );
-  const startTyping = useCallback(() => dispatch({ type: 'typingStarted' }), []);
+  // The editor says it on every keystroke, and an action sent to a reducer renders the form even when it changes
+  // nothing: sent only while the content is not yet marked as changed.
+  const changedRef = useRef(draft.contentChanged);
+  useLayoutEffect(() => {
+    changedRef.current = draft.contentChanged;
+  }, [draft.contentChanged]);
+  const startTyping = useCallback(() => {
+    if (!changedRef.current) dispatch({ type: 'typingStarted' });
+  }, []);
 
   return {
     draft,
@@ -80,7 +88,12 @@ export function useChapterDraft({ chapter, restored, onRevised }: ChapterDraftIn
     chooseMainArea: (key: string, area: AreaRef) => revise({ type: 'mainAreaChosen', key, area }),
     removeMainArea: (key: string) => revise({ type: 'mainAreaRemoved', key }),
     findOlderCreate: () => dispatch({ type: 'olderCreateFound' }),
-    dispatch,
+    /** A save is stored and the editor stays (useSaveMark). */
+    stayedAfterSave(editedSince: boolean, forgotten: ReadonlySet<HeldArea['dropped']>) {
+      // At once, so that a keystroke before the next render marks the content again.
+      changedRef.current = editedSince;
+      dispatch({ type: 'savedAndStayed', editedSince, forgotten });
+    },
     editsRef,
   };
 }
@@ -89,7 +102,7 @@ export function useChapterDraft({ chapter, restored, onRevised }: ChapterDraftIn
  * Tells a save what was typed while it ran: `markSave` is taken when it starts. Call it where the save is declared:
  * the React compiler's lint rules give up on a component whose functions reach each other with no hook between them.
  */
-export function useSaveMark({ draft, editsRef, dispatch }: ReturnType<typeof useChapterDraft>) {
+export function useSaveMark({ draft, editsRef, stayedAfterSave }: ReturnType<typeof useChapterDraft>) {
   const { name, description, mainModelId, subModels, mainAreas } = draft;
   const fields = [name, description, mainModelId, subModels, mainAreas];
   const fieldsRef = useRef(fields);
@@ -105,7 +118,7 @@ export function useSaveMark({ draft, editsRef, dispatch }: ReturnType<typeof use
       /** Anything was changed since. */
       edited: () => contentEdited() || fieldsRef.current.some((value, i) => value !== fields[i]),
       /** The save is stored and the editor stays: the rest is unsaved. */
-      stayed: () => dispatch({ type: 'savedAndStayed', editedSince: contentEdited(), forgotten }),
+      stayed: () => stayedAfterSave(contentEdited(), forgotten),
     };
   };
 }

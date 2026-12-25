@@ -164,7 +164,7 @@ export const ListQuizzesQueryParams = zod.object({
     .boolean()
     .optional()
     .describe(
-      '**v1.1** ([ADR 0007](../adr/0007-rozsireni-v11.md) R55, QZ-047; přehled učitele „Vyžaduje\npozornost“). `true` = jen kvízy, které mají aspoň jeden nález v `issues` (stejný výpočet jako\n`getQuiz.issues`, R43) **a** které volající vlastní (správce všechny): akce `quiz.list-issues`.\nStudent s `hasIssues=true` dostane prázdnou stránku (200). Řádky pak nesou `issueCount`. Od Po v1\n(PV-8, QZ-049, [ADR 0009](../adr/0009-po-v1.md) R88) je počet nálezů uložená projekce přepočítaná při\nuložení kvízu a po `ModelChanged`, `ModelPublished`, `ModelUnpublished` a `ModelDeleted` (obvykle do\nsekundy, AS-05; detail `getQuiz.issues` počítá vždy hned): stránkování a `total` jsou skutečné, bez stropu\nskenu. `false` je běžný výpis; jiná hodnota je `400`. Ostatní filtry (`state`, `name`, …) platí dál.\n',
+      '**v1.1** ([ADR 0007](../adr/0007-rozsireni-v11.md) R55, QZ-047; přehled učitele „Vyžaduje\npozornost“). `true` = jen kvízy, které mají aspoň jeden nález v `issues` (stejný výpočet jako\n`getQuiz.issues`, R43) **a** které volající vlastní (správce všechny): akce `quiz.list-issues`.\nStudent s `hasIssues=true` dostane prázdnou stránku (200). Řádky pak nesou `issueCount`; v běžném\nvýpisu ho nese jen řádek, který `quiz.list-issues` volajícímu dovolí (QZ-050). Od Po v1\n(PV-8, QZ-049, [ADR 0009](../adr/0009-po-v1.md) R88) je počet nálezů uložená projekce přepočítaná při\nuložení kvízu a po `ModelChanged`, `ModelPublished`, `ModelUnpublished` a `ModelDeleted` (obvykle do\nsekundy, AS-05; detail `getQuiz.issues` počítá vždy hned): stránkování a `total` jsou skutečné, bez stropu\nskenu. `false` je běžný výpis; jiná hodnota je `400`. Ostatní filtry (`state`, `name`, …) platí dál.\n',
     ),
 });
 
@@ -240,7 +240,7 @@ export const ListQuizzesResponse = zod
                 .min(1)
                 .optional()
                 .describe(
-                  'Jen ve výpisu s `hasIssues=true` (v1.1, QZ-047): počet nálezů kvízu (`issues`), od Po v1 uložená\nprojekce (QZ-049). Jinde chybí.\n',
+                  'Počet nálezů kvízu (`issues`), od Po v1 uložená projekce (QZ-049). Jen ve výpisu `listQuizzes`, jen\nu kvízu s nálezem a jen tomu, komu ho dovolí akce `quiz.list-issues`: učiteli u vlastního kvízu,\nsprávci u každého (QZ-047, QZ-050). Jinak pole chybí.\n',
                 ),
               ownerId: zod
                 .string()
@@ -1085,7 +1085,7 @@ export const CreateQuizResponse = zod
         .min(1)
         .optional()
         .describe(
-          'Jen ve výpisu s `hasIssues=true` (v1.1, QZ-047): počet nálezů kvízu (`issues`), od Po v1 uložená\nprojekce (QZ-049). Jinde chybí.\n',
+          'Počet nálezů kvízu (`issues`), od Po v1 uložená projekce (QZ-049). Jen ve výpisu `listQuizzes`, jen\nu kvízu s nálezem a jen tomu, komu ho dovolí akce `quiz.list-issues`: učiteli u vlastního kvízu,\nsprávci u každého (QZ-047, QZ-050). Jinak pole chybí.\n',
         ),
       ownerId: zod
         .string()
@@ -1807,7 +1807,7 @@ export const GetQuizResponse = zod
         .min(1)
         .optional()
         .describe(
-          'Jen ve výpisu s `hasIssues=true` (v1.1, QZ-047): počet nálezů kvízu (`issues`), od Po v1 uložená\nprojekce (QZ-049). Jinde chybí.\n',
+          'Počet nálezů kvízu (`issues`), od Po v1 uložená projekce (QZ-049). Jen ve výpisu `listQuizzes`, jen\nu kvízu s nálezem a jen tomu, komu ho dovolí akce `quiz.list-issues`: učiteli u vlastního kvízu,\nsprávci u každého (QZ-047, QZ-050). Jinak pole chybí.\n',
         ),
       ownerId: zod
         .string()
@@ -3032,7 +3032,7 @@ export const UpdateQuizResponse = zod
         .min(1)
         .optional()
         .describe(
-          'Jen ve výpisu s `hasIssues=true` (v1.1, QZ-047): počet nálezů kvízu (`issues`), od Po v1 uložená\nprojekce (QZ-049). Jinde chybí.\n',
+          'Počet nálezů kvízu (`issues`), od Po v1 uložená projekce (QZ-049). Jen ve výpisu `listQuizzes`, jen\nu kvízu s nálezem a jen tomu, komu ho dovolí akce `quiz.list-issues`: učiteli u vlastního kvízu,\nsprávci u každého (QZ-047, QZ-050). Jinak pole chybí.\n',
         ),
       ownerId: zod
         .string()
@@ -3709,7 +3709,7 @@ export const GetQuizSummaryResponse = zod
         .min(1)
         .optional()
         .describe(
-          'Jen ve výpisu s `hasIssues=true` (v1.1, QZ-047): počet nálezů kvízu (`issues`), od Po v1 uložená\nprojekce (QZ-049). Jinde chybí.\n',
+          'Počet nálezů kvízu (`issues`), od Po v1 uložená projekce (QZ-049). Jen ve výpisu `listQuizzes`, jen\nu kvízu s nálezem a jen tomu, komu ho dovolí akce `quiz.list-issues`: učiteli u vlastního kvízu,\nsprávci u každého (QZ-047, QZ-050). Jinak pole chybí.\n',
         ),
       ownerId: zod
         .string()
@@ -3935,7 +3935,7 @@ export const GetQuizWithAnswersResponse = zod
         .min(1)
         .optional()
         .describe(
-          'Jen ve výpisu s `hasIssues=true` (v1.1, QZ-047): počet nálezů kvízu (`issues`), od Po v1 uložená\nprojekce (QZ-049). Jinde chybí.\n',
+          'Počet nálezů kvízu (`issues`), od Po v1 uložená projekce (QZ-049). Jen ve výpisu `listQuizzes`, jen\nu kvízu s nálezem a jen tomu, komu ho dovolí akce `quiz.list-issues`: učiteli u vlastního kvízu,\nsprávci u každého (QZ-047, QZ-050). Jinak pole chybí.\n',
         ),
       ownerId: zod
         .string()
@@ -4597,7 +4597,7 @@ export const PublishQuizResponse = zod
         .min(1)
         .optional()
         .describe(
-          'Jen ve výpisu s `hasIssues=true` (v1.1, QZ-047): počet nálezů kvízu (`issues`), od Po v1 uložená\nprojekce (QZ-049). Jinde chybí.\n',
+          'Počet nálezů kvízu (`issues`), od Po v1 uložená projekce (QZ-049). Jen ve výpisu `listQuizzes`, jen\nu kvízu s nálezem a jen tomu, komu ho dovolí akce `quiz.list-issues`: učiteli u vlastního kvízu,\nsprávci u každého (QZ-047, QZ-050). Jinak pole chybí.\n',
         ),
       ownerId: zod
         .string()
@@ -4727,7 +4727,7 @@ export const UnpublishQuizResponse = zod
         .min(1)
         .optional()
         .describe(
-          'Jen ve výpisu s `hasIssues=true` (v1.1, QZ-047): počet nálezů kvízu (`issues`), od Po v1 uložená\nprojekce (QZ-049). Jinde chybí.\n',
+          'Počet nálezů kvízu (`issues`), od Po v1 uložená projekce (QZ-049). Jen ve výpisu `listQuizzes`, jen\nu kvízu s nálezem a jen tomu, komu ho dovolí akce `quiz.list-issues`: učiteli u vlastního kvízu,\nsprávci u každého (QZ-047, QZ-050). Jinak pole chybí.\n',
         ),
       ownerId: zod
         .string()
@@ -4867,7 +4867,7 @@ export const ChangeQuizOwnerResponse = zod
         .min(1)
         .optional()
         .describe(
-          'Jen ve výpisu s `hasIssues=true` (v1.1, QZ-047): počet nálezů kvízu (`issues`), od Po v1 uložená\nprojekce (QZ-049). Jinde chybí.\n',
+          'Počet nálezů kvízu (`issues`), od Po v1 uložená projekce (QZ-049). Jen ve výpisu `listQuizzes`, jen\nu kvízu s nálezem a jen tomu, komu ho dovolí akce `quiz.list-issues`: učiteli u vlastního kvízu,\nsprávci u každého (QZ-047, QZ-050). Jinak pole chybí.\n',
         ),
       ownerId: zod
         .string()

@@ -19,3 +19,34 @@
   gap: var(--mish-space-2);
   align-items: center;
 }
+
+/* A student's own progress under a row's description (#669); `.spoken` names it for a screen reader only. */
+.progress {
+  display: flex;
+  gap: var(--mish-space-2);
+  align-items: center;
+  margin-block-start: var(--mish-space-1);
+  color: var(--mish-color-ink-muted);
+  font-size: var(--mish-text-small-size);
+  line-height: var(--mish-text-small-line-height);
+}
+
+.progress[aria-hidden] {
+  visibility: hidden;
+}
+
+.progress svg {
+  flex: none;
+  inline-size: 1em;
+  block-size: 1em;
+}
+
+.spoken {
+  position: absolute;
+  inline-size: var(--mish-border-width);
+  block-size: var(--mish-border-width);
+  margin: calc(-1 * var(--mish-border-width));
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

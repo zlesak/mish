@@ -89,6 +89,6 @@ describe('the oracle of the authorization sweep', () => {
 
   it('answers 404 for planned operations and the public status for public ones', () => {
     expect(status('listMyEnrollments', bart, null)).toBe(404);
-    expect(status('getPublicSummary', anonymous, null)).toBe('public');
+    expect(status('getWebFlags', anonymous, null)).toBe('public');
   });
 });

@@ -5,6 +5,9 @@ import type { FilterSchema, FilterValues } from '@mish/ui/filter-bar';
 import { toUtcDayRange } from '@mish/ui/filter-bar';
 import { MAX_SEARCH_TEXT, shortenQuery } from '@mish/api-client';
 import type { ListModelsParams } from '@mish/api-client/models';
+import { pageOf, scopeMemory, stateOf } from '@mish/remote-kit/listing';
+
+export { pageOf, states } from '@mish/remote-kit/listing';
 
 export const PAGE_SIZE = 20;
 
@@ -38,20 +41,6 @@ export const panelKeys = ['state', 'author', 'usage', 'from', 'to'] as const;
 /** A student's panel (#253, compact): Autor only; Stav, Použití and Upraveno od–do are the teachers' concern. */
 export const studentPanelKeys = ['author'] as const;
 
-export const states = ['published', 'draft'] as const;
-
-/** One state from the Stav ticks: none or both ticked (or values from an edited URL) = no state filter. */
-export function stateOf(values: readonly string[]): (typeof states)[number] | undefined {
-  const known = states.filter((s) => values.includes(s));
-  return known.length === 1 ? known[0] : undefined;
-}
-
-/** 1-based page number from the URL; anything else is page 1. */
-export function pageOf(values: Pick<ModelFilters, 'page'>): number {
-  const page = Number(values.page);
-  return Number.isInteger(page) && page >= 1 ? page : 1;
-}
-
 /**
  * The `listModels` query for the URL state. A student's request never carries the teacher-only filters (scope,
  * state, usage, dates): the server would ignore `inUse` for them anyway, and a draft filter would only show an empty
@@ -84,22 +73,4 @@ export function listParams(
 /** Where the teacher's last Vše / Moje / Moje koncepty choice is kept (on this device, #57). */
 export const SCOPE_STORAGE_KEY = 'mish.models.scope';
 
-export function rememberedScope(storage: Pick<Storage, 'getItem'> | undefined): Scope | undefined {
-  try {
-    const value = storage?.getItem(SCOPE_STORAGE_KEY);
-    return (scopes as readonly string[]).includes(value ?? '') ? (value as Scope) : undefined;
-  } catch (error) {
-    // Storage blocked (private mode, policy): the listing simply starts with "Vše".
-    console.warn('[models] the remembered scope cannot be read', (error as Error | undefined)?.name);
-    return undefined;
-  }
-}
-
-export function rememberScope(storage: Pick<Storage, 'setItem'> | undefined, scope: Scope): void {
-  try {
-    storage?.setItem(SCOPE_STORAGE_KEY, scope);
-  } catch (error) {
-    // Not remembered; the choice still applies to this listing.
-    console.warn('[models] the scope cannot be remembered', (error as Error | undefined)?.name);
-  }
-}
+export const { rememberedScope, rememberScope } = scopeMemory('models', SCOPE_STORAGE_KEY, scopes);

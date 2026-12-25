@@ -2,8 +2,15 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { keepPreviousData } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router';
 import { MAX_SEARCH_TEXT, shortenQuery } from '@mish/api-client';
-import { useListChapters, type QuickChapter } from '@mish/api-client/chapters';
+import { useListChapterReadingProgress, useListChapters, type QuickChapter } from '@mish/api-client/chapters';
 import { useListModelsByIds } from '@mish/api-client/models';
+import {
+  readingCounts,
+  readingState,
+  ReadingIcon,
+  useReadingText,
+  type ReadingCount,
+} from '@mish/course-context/reading';
 import { useFormat, useTranslation } from '@mish/i18n';
 import type { RemoteAppProps } from '@mish/mf-config/contract';
 import { Button } from '@mish/ui/button';
@@ -110,6 +117,8 @@ function Listing({ Page, basePath }: RemoteAppProps) {
   const total = query.data?.total ?? 0;
   const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const elements = query.data?.elements ?? [];
+  // CH-054: the progress is the student's own reading; a teacher or an admin sees the list without it.
+  const progressOf = useRowProgress(elements, !staff);
   // #443: the h1 names the listing: after a pressed "Zkusit znovu" that brought the chapters, the keyboard goes there
   // (one that failed again: to the new button), not to <body>.
   const retryFocus = usePageRetryFocus(query.data !== undefined, query.isError && !query.data);
@@ -242,7 +251,13 @@ function Listing({ Page, basePath }: RemoteAppProps) {
       <>
         <EntityList busy={query.isFetching} data-tour="chapters-list">
           {elements.map((chapter) => (
-            <ChapterRow key={chapter.id} chapter={chapter} basePath={basePath} teacher={teacher} />
+            <ChapterRow
+              key={chapter.id}
+              chapter={chapter}
+              basePath={basePath}
+              teacher={teacher}
+              progress={progressOf(chapter.id ?? '')}
+            />
           ))}
         </EntityList>
         <div className={styles.pager}>
@@ -328,7 +343,62 @@ function Listing({ Page, basePath }: RemoteAppProps) {
   );
 }
 
-function ChapterRow({ chapter, basePath, teacher }: { chapter: QuickChapter; basePath: string; teacher: boolean }) {
+/** What a row knows of the student's progress: not yet (or never, after a failure), or a count – none: not started. */
+type RowProgress = { known: false } | { known: true; count: ReadingCount | undefined };
+
+/**
+ * The progress of the chapters shown (#669): one request for exactly them, whatever the filters, the sorting, the page
+ * and the number of chapters the student has started. The list does not wait for it; a failure says nothing.
+ */
+function useRowProgress(chapters: readonly QuickChapter[], enabled: boolean): (id: string) => RowProgress | null {
+  // Sorted: another order of the same chapters is the same question.
+  const ids = chapters.flatMap((chapter) => (chapter.id ? [chapter.id] : [])).sort();
+  const query = useListChapterReadingProgress(
+    { chapterId: ids, size: PAGE_SIZE },
+    { query: { enabled: enabled && ids.length > 0, retry: false, placeholderData: keepPreviousData } },
+  );
+  if (!enabled) return () => null;
+  // An answer without a list (e.g. a page of a proxy with 200) says as little as a failed one.
+  const started = query.data?.elements;
+  const counts = readingCounts(started ?? []);
+  return (id) => {
+    const count = counts.get(id);
+    if (count) return { known: true, count };
+    // An answer about other chapters (the previous page's, kept meanwhile) does not say this one is not started.
+    return started && !query.isPlaceholderData ? { known: true, count: undefined } : { known: false };
+  };
+}
+
+/**
+ * The line under a row's description. It is there, unseen, before the answer comes, so nothing moves when it does: the
+ * hidden words are the longest usual ones.
+ */
+function ProgressLine({ progress }: { progress: RowProgress }) {
+  const { t } = useTranslation('chapters');
+  const readingText = useReadingText();
+  const count = progress.known ? progress.count : { read: 0, total: 1 };
+  return (
+    <span className={styles.progress} data-progress aria-hidden={progress.known ? undefined : true}>
+      <ReadingIcon state={readingState(count)} />
+      <span>
+        <span className={styles.spoken}>{t('list.yourProgress')} </span>
+        {readingText(count)}
+      </span>
+    </span>
+  );
+}
+
+function ChapterRow({
+  chapter,
+  basePath,
+  teacher,
+  progress,
+}: {
+  chapter: QuickChapter;
+  basePath: string;
+  teacher: boolean;
+  progress: RowProgress | null;
+}) {
   const { t } = useTranslation('chapters');
   const format = useFormat();
   // Name and description are the teacher's plain text (DEVCR-M2-5 note): rendered as text, never as markup.
@@ -345,7 +415,16 @@ function ChapterRow({ chapter, basePath, teacher }: { chapter: QuickChapter; bas
           />
         ) : null,
       ]}
-      description={chapter.description}
+      description={
+        progress ? (
+          <>
+            {chapter.description}
+            <ProgressLine progress={progress} />
+          </>
+        ) : (
+          chapter.description
+        )
+      }
       meta={[
         { label: t('list.meta.models'), value: format.number(chapter.modelIds?.length ?? 0) },
         chapter.creatorName ? { label: t('list.meta.author'), value: chapter.creatorName } : null,
