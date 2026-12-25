@@ -57,17 +57,43 @@ export function useFloatingNav(
     const progress = progressRef.current;
     if (typeof IntersectionObserver === 'undefined' || !progress) return undefined;
     const model = wide ? null : modelRef.current;
-    // The strip of the screen behind a model stuck at the top.
-    const covered =
-      model && getComputedStyle(model).position === 'sticky' ? Math.round(model.getBoundingClientRect().bottom) : 0;
-    const observer = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) setProgressVisible(entry.isIntersecting);
-      },
-      { rootMargin: `${-Math.max(0, covered)}px 0px 0px 0px` },
-    );
-    observer.observe(progress);
-    return () => observer.disconnect();
+    let observer: IntersectionObserver | undefined;
+    let covered = -1;
+    // The strip of the screen behind a model stuck at the top; measured again when the model or the window changes, and
+    // on a scroll (the header comes and goes above it).
+    const watch = () => {
+      const style = model && getComputedStyle(model);
+      const next =
+        model && style?.position === 'sticky'
+          ? Math.round((parseFloat(style.top) || 0) + model.getBoundingClientRect().height)
+          : 0;
+      if (next === covered) return;
+      covered = next;
+      observer?.disconnect();
+      observer = new IntersectionObserver(
+        (entries) => {
+          for (const entry of entries) setProgressVisible(entry.isIntersecting);
+        },
+        { rootMargin: `${-covered}px 0px 0px 0px` },
+      );
+      observer.observe(progress);
+    };
+    watch();
+    const resize = model && typeof ResizeObserver !== 'undefined' ? new ResizeObserver(watch) : null;
+    if (model) resize?.observe(model);
+    window.addEventListener('resize', watch);
+    let frame = 0;
+    const later = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(watch);
+    };
+    if (model) window.addEventListener('scroll', later, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', later);
+      observer?.disconnect();
+      resize?.disconnect();
+      window.removeEventListener('resize', watch);
+    };
   }, [progressRef, modelRef, stepKey, wide]);
 
   return !progressVisible;

@@ -135,8 +135,9 @@ test.describe('wide (1280 px)', () => {
       const resting = await box(nav(page));
       expect(resting.y + resting.height).toBeLessThanOrEqual(800);
       expect(resting.y + resting.height).toBeGreaterThan(700);
-      // At the end of the columns it sits under the text, never over it, and never over the model column.
-      await text(page).evaluate((el) => el.scrollIntoView({ block: 'end' }));
+      // At the end of the page it sits under the text, never over it, and never over the model column. (Only scrolled to
+      // the text's last line it still floats over it, as anywhere in the middle of the text.)
+      await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
       const article = await box(text(page));
       const atEnd = await box(nav(page));
       expect(atEnd.y).toBeGreaterThanOrEqual(article.y + article.height);
@@ -169,11 +170,60 @@ for (const scheme of ['light', 'dark'] as const)
         // The model is kept on screen above the text, and the bar floats below it.
         const scene = await box(model(page));
         expect(scene.y).toBeGreaterThanOrEqual(0);
-        expect(scene.height).toBeLessThanOrEqual(640 * 0.45);
+        // 40 % of the window, more where the rows of the viewer need it, never so much that it would not stick.
+        expect(scene.height).toBeLessThanOrEqual(640 * 0.55);
         expect((await box(nav(page))).y).toBeGreaterThanOrEqual(scene.y + scene.height);
       },
     );
   });
+
+// #613: the contents panel lies over the page, so it closes as soon as the keyboard is elsewhere.
+for (const width of [320, 390, 1280])
+  test.describe(`the contents panel and the keyboard (${width} px)`, () => {
+    test.use({ viewport: { width, height: 844 } });
+
+    test(
+      `Shift+Tab out of the panel closes it, Escape closes it too (${width} px)`,
+      { tag: ['@chapters', '@stack', '@cross-browser'] },
+      async ({ page }) => {
+        await open(page);
+        const toggle = page.getByRole('button', { name: catalogText('chapters:reader.toc.open') });
+        await toggle.click();
+        await page.keyboard.press('Shift+Tab');
+        await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+        await toggle.click();
+        await page.keyboard.press('Escape');
+        await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+        await expect(toggle).toBeFocused();
+      },
+    );
+  });
+
+// #613: no state of the scene's size stays where nothing offers the way out of it.
+test.describe('the size of the scene across widths', () => {
+  test.use({ viewport: { width: 768, height: 1024 } });
+  const button = (page: Page, key: string) => page.getByRole('button', { name: catalogText(`chapters:${key}`) });
+
+  test('collapsed, then wider: the model is shown', { tag: ['@chapters', '@stack'] }, async ({ page }) => {
+    await open(page);
+    await button(page, 'reader.model.collapse').click();
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await expect(button(page, 'reader.model.enlarge')).toBeVisible();
+    await expect(model(page).locator('canvas, [data-viewer-state]').first()).toBeVisible();
+  });
+
+  test(
+    'enlarged, then a phone: the text is back and the model sticks',
+    { tag: ['@chapters', '@stack'] },
+    async ({ page }) => {
+      await open(page);
+      await button(page, 'reader.model.enlarge').click();
+      await page.setViewportSize({ width: 390, height: 844 });
+      await expect(text(page)).toBeVisible();
+      await expect(model(page)).toHaveCSS('position', 'sticky');
+    },
+  );
+});
 
 // #288: "Nahoru" (the footer link on narrow screens, the gutter button on wide ones) never covers the "Další
 // podkapitola" card or the model.

@@ -29,7 +29,9 @@ describe('the viewer filling a column of a host (#613)', () => {
   });
 
   it('on a phone the rows lie below the model, which takes what they leave', () => {
-    expect(fill).toContain("'stack stack' minmax(6rem, 1fr)");
+    expect(fill).toContain("'stack stack' minmax(8rem, 1fr)");
+    // The canvas adds nothing to the height of a column that grows with the rows.
+    expect(fill).toMatch(/> \.canvasHost \{\s*contain: size;/);
     expect(fill).toContain("'panel appearance' auto");
   });
 });

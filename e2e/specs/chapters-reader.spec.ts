@@ -180,6 +180,47 @@ for (const size of ['100%', '200%']) {
   );
 }
 
+// #613: on a small phone the scene is as tall as its rows need: with an area selected nothing of the viewer is cut off
+// by the scene or lies under something else, also with text of 200 %.
+for (const size of ['100%', '200%']) {
+  test(
+    `every control of the scene can be hit on a 320×568 phone with an area selected (text ${size})`,
+    { tag: ['@chapters', '@stack', '@cross-browser'] },
+    async ({ page }) => {
+      await page.setViewportSize({ width: 320, height: 568 });
+      await read(page);
+      const webgl2 = await page.evaluate(() => !!document.createElement('canvas').getContext('webgl2'));
+      test.skip(!webgl2, 'no WebGL 2 here: the fallback has no scene to cut');
+      await expect(page.locator('[data-viewer-state]')).toHaveAttribute('data-viewer-state', /idle|fallback/, {
+        timeout: 30_000,
+      });
+      await page.getByRole('button', { name: catalogText('shell:cookies.ok') }).click();
+      await page.mouse.move(1, 1);
+      // Through the CSSOM: the stack's CSP refuses an added style element.
+      await page.evaluate((value) => {
+        document.documentElement.style.fontSize = value;
+      }, size);
+      await expect(selectionRow(page)).toContainText(AREA_NAME);
+      /** What of the scene cannot be hit after scrolling only the page to it. */
+      const unreachable = () =>
+        page.getByRole('region', { name: /^Model/ }).evaluate((scene) =>
+          [...scene.querySelectorAll<HTMLElement>('button, [data-selection-row]')]
+            .filter((part) => part.checkVisibility({ visibilityProperty: true }))
+            .filter((part) => {
+              window.scrollTo(0, 0);
+              const below = part.getBoundingClientRect().bottom - window.innerHeight;
+              if (below > 0) window.scrollBy(0, below + 4);
+              const box = part.getBoundingClientRect();
+              const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+              return !hit || !part.contains(hit);
+            })
+            .map((part) => part.getAttribute('aria-label') ?? part.textContent),
+        );
+      await expect.poll(unreachable).toEqual([]);
+    },
+  );
+}
+
 // #668: an area chosen by a link while the panel is closed is in sight when it opens, and so is the search above it –
 // only the list scrolls. A low stage: a chapter at 1440×900 with text of 200 %.
 test(

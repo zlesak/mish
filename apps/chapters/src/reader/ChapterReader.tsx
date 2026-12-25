@@ -462,12 +462,35 @@ function Reading({
     .map((s, index) => ({ s, index }))
     .filter(({ s, index }) => !query || found.perStep.has(index) || searchQuery(s.title).includes(query));
 
-  const closeToc = (focus = true) => {
+  const closeToc = () => {
     setTocOpen(false);
-    if (focus) tocButtonRef.current?.querySelector('button')?.focus({ preventScroll: true });
+    tocButtonRef.current?.querySelector('button')?.focus({ preventScroll: true });
   };
+  // The panel lies over the page: it closes as soon as the keyboard is anywhere else, so what has the focus is never
+  // under it, and Escape closes it wherever the focus is.
   useEffect(() => {
-    if (tocOpen) tocPanelRef.current?.focus({ preventScroll: true });
+    const panel = tocPanelRef.current;
+    if (!tocOpen || !panel) return undefined;
+    panel.focus({ preventScroll: true });
+    // WebKit focuses the target of the URL's fragment again when a lazy chunk has loaded (the search field's, at the
+    // first opening). The keyboard cannot get there by itself (not a tab stop, under the panel): it goes back.
+    const leave = (event: FocusEvent) => {
+      const { target } = event;
+      if (!(target instanceof Element) || panel.contains(target)) return;
+      if (target.id && window.location.hash === `#${target.id}`) panel.focus({ preventScroll: true });
+      else setTocOpen(false);
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      setTocOpen(false);
+      tocButtonRef.current?.querySelector('button')?.focus({ preventScroll: true });
+    };
+    document.addEventListener('focusin', leave);
+    document.addEventListener('keydown', escape);
+    return () => {
+      document.removeEventListener('focusin', leave);
+      document.removeEventListener('keydown', escape);
+    };
   }, [tocOpen]);
   // Moving to an occurrence closes the panel, which lies over the text; the bar below the text goes on from there.
   const toSearchBarRef = useRef(false);
@@ -689,13 +712,6 @@ function Reading({
           role="region"
           aria-labelledby={`${tocId}-title`}
           tabIndex={-1}
-          onKeyDown={(event) => {
-            if (event.key === 'Escape' && !event.defaultPrevented) closeToc();
-          }}
-          onBlur={(event) => {
-            const next = event.relatedTarget;
-            if (next && !event.currentTarget.contains(next) && !tocButtonRef.current?.contains(next)) closeToc(false);
-          }}
         >
           <div className={styles.tocMain}>
             <div className={styles.tocHead}>

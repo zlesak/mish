@@ -358,7 +358,9 @@
   }
 }
 
-/* Narrow: the scene stays at the top while the text scrolls under it; in a low window it scrolls away with the page. */
+/* Narrow: the scene stays at the top while the text scrolls under it; in a low window it scrolls away with the page. It
+   is 40 % of the window high, taller where the viewer's rows need it (large text), and one that would take more than
+   about half the window does not stick (ReaderColumns `data-loose`). */
 @media (width < 64rem) {
   .columns[data-collapsed] .sceneBody {
     display: none;
@@ -368,15 +370,19 @@
 @media (width < 64rem) and (height >= 30rem) {
   .columns:not([data-plain], [data-collapsed], [data-enlarged]) .model {
     position: sticky;
-    z-index: calc(var(--mish-z-header) + 1);
+    z-index: var(--mish-z-header);
     inset-block-start: var(--mish-header-offset, 0);
-    block-size: var(--mish-scene-height-narrow, 40svh);
+    min-block-size: var(--mish-scene-height-narrow, 40svh);
+  }
+
+  .columns:not([data-plain], [data-collapsed], [data-enlarged])[data-loose] .model {
+    position: relative;
+    inset-block-start: auto;
   }
 
   /* An opened panel of the viewer needs more room than that. */
-  .columns:not([data-plain], [data-collapsed], [data-enlarged]) .model:has(.sceneBody button[aria-expanded='true']) {
-    block-size: auto;
-    min-block-size: var(--mish-scene-height-narrow, 40svh);
+  .columns:not([data-plain], [data-collapsed], [data-enlarged], [data-loose])
+    .model:has(.sceneBody button[aria-expanded='true']) {
     max-block-size: var(--mish-scene-height, 100svh);
   }
 
@@ -385,7 +391,8 @@
     .textColumn
     :is(h1, h2, h3, h4, a, button, input, [tabindex]) {
     scroll-margin-block-start: calc(
-      var(--mish-header-offset, 0rem) + var(--mish-scene-height-narrow, 40svh) + var(--mish-space-2)
+      var(--mish-header-offset, 0rem) + var(--reader-scene, var(--mish-scene-height-narrow, 40svh)) +
+        var(--mish-space-2)
     );
   }
 }
@@ -394,7 +401,6 @@
 @media (width < 64rem) {
   .columns:not([data-plain])[data-notice] .model {
     position: static;
-    block-size: auto;
   }
 }
 
@@ -424,6 +430,7 @@
 
   .columns:not([data-plain]) .model {
     position: sticky;
+    z-index: var(--mish-z-header);
     inset-block-start: var(--mish-header-offset, 0);
 
     /* #661: the scene ends above the cookie bar and grows again when it is closed. */
@@ -640,5 +647,25 @@
 @media (width < 40rem) and (height < 30rem) {
   .columns:not([data-plain], [data-notice]) .model {
     position: relative;
+  }
+}
+
+/* The rows of a phone's viewer (the selection, the buttons of the panel, the camera bar) and a model of 8rem. The same
+   height for a notice and for the box of a model on its way, so nothing moves (CLS). */
+@media (width < 40rem) and (height >= 30rem) {
+  .columns:not([data-plain], [data-collapsed], [data-enlarged]) .model,
+  .columns:not([data-plain])[data-notice] .model {
+    min-block-size: max(var(--mish-scene-height-narrow, 40svh), 17.5rem);
+  }
+}
+
+/* On paper the text comes first and nothing sticks. */
+@media print {
+  .columns:not([data-plain], [data-collapsed], [data-enlarged]) .model {
+    position: static;
+  }
+
+  .columns .textColumn {
+    grid-row: 1;
   }
 }

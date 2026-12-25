@@ -3,10 +3,10 @@
 // the two are keyed, so a change of the layout moves them and the scene is not made again. Without a model, or without
 // WebGL 2, one column, what stands for the model before the text. A model that cannot be had keeps its column, which
 // says so: that is known only once the models answered, so the page stays put.
-import { useLayoutEffect, useRef, useState, type FocusEvent, type ReactNode, type Ref } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type FocusEvent, type ReactNode, type Ref } from 'react';
 import { useTranslation } from '@mish/i18n';
 import { Button } from '@mish/ui/button';
-import { useWideLayout } from './useFloatingNav';
+import { useWideLayout, WIDE_QUERY } from './useFloatingNav';
 import styles from './Reader.module.css';
 
 export interface SceneSize {
@@ -39,6 +39,24 @@ export function useSceneSize(stepKey: unknown): SceneSize {
   if (enlargedOn !== null && !enlarged) setEnlargedOn(null);
   // Where the reader was in the text, to go back there.
   const placeRef = useRef(0);
+  // A state the layout has no button to leave ends with the layout: nothing to enlarge on a phone, nothing to collapse
+  // beside the text.
+  useEffect(() => {
+    if (typeof window.matchMedia !== 'function') return undefined;
+    const phone = window.matchMedia('(width < 40rem)');
+    const wide = window.matchMedia(WIDE_QUERY);
+    const end = () => {
+      if (phone.matches) setEnlargedOn(null);
+      if (wide.matches) setCollapsed(false);
+    };
+    end();
+    phone.addEventListener('change', end);
+    wide.addEventListener('change', end);
+    return () => {
+      phone.removeEventListener('change', end);
+      wide.removeEventListener('change', end);
+    };
+  }, []);
   return {
     enlarged,
     collapsed,
@@ -90,6 +108,29 @@ export function ReaderColumns({
   });
   const [plain] = useState(hasNoWebGL2);
   const columns = scene !== null && !plain;
+
+  // How tall the narrow scene is: the text scrolls clear of it, and one over about half the window is not stuck. With a
+  // panel of the viewer opened the decision stays, so the scene does not leave the screen under the hand.
+  const hasScene = scene !== null;
+  useLayoutEffect(() => {
+    const root = rootRef.current;
+    const model = root?.querySelector<HTMLElement>(`:scope > .${styles.model}`);
+    if (!root || !model || typeof ResizeObserver === 'undefined') return undefined;
+    const measure = () => {
+      if (model.querySelector(`.${styles.sceneBody} button[aria-expanded='true']`)) return;
+      const height = model.getBoundingClientRect().height;
+      const loose = height > window.innerHeight * 0.55;
+      root.toggleAttribute('data-loose', loose);
+      root.style.setProperty('--reader-scene', `${loose ? 0 : height}px`);
+    };
+    const observer = new ResizeObserver(measure);
+    observer.observe(model);
+    window.addEventListener('resize', measure);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', measure);
+    };
+  }, [hasScene]);
 
   // The enlarged scene is brought to the top of the window; the text comes back where it was read. Another step only
   // shows its text (its own move follows).

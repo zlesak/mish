@@ -718,6 +718,39 @@ describe('the contents panel and the search bar (#613)', () => {
     expect(toggle().getAttribute('aria-expanded')).toBe('false');
   });
 
+  it('Shift+Tab out of the panel closes it, onto the toggle too; nothing under the panel gets the keyboard', async () => {
+    open();
+    await screen.findByText('model femur');
+    await userEvent.click(toggle());
+    await userEvent.tab({ shift: true });
+    expect(document.activeElement).toBe(toggle());
+    expect(toggle().getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('Escape closes the panel wherever the focus is', async () => {
+    open();
+    await screen.findByText('model femur');
+    await userEvent.click(toggle());
+    act(() => (document.activeElement as HTMLElement).blur());
+    expect(document.activeElement).toBe(document.body);
+    await userEvent.keyboard('{Escape}');
+    expect(toggle().getAttribute('aria-expanded')).toBe('false');
+    expect(document.activeElement).toBe(toggle());
+  });
+
+  it('the focus a browser puts back on the fragment’s target does not close the panel', async () => {
+    open();
+    await screen.findByText('model femur');
+    await userEvent.click(toggle());
+    const panel = screen.getByRole('region', { name: t('reader.toc.list') });
+    // WebKit does this once a lazy chunk has loaded: the search field's, at the first opening of the panel.
+    window.history.replaceState(null, '', '#chapter-text');
+    act(() => screen.getByRole('region', { name: /^Text:/ }).focus());
+    expect(toggle().getAttribute('aria-expanded')).toBe('true');
+    expect(document.activeElement).toBe(panel);
+    window.history.replaceState(null, '', window.location.pathname);
+  });
+
   it('an occurrence closes the panel; the bar moves on and "Ukončit hledání" ends the search', async () => {
     open();
     await screen.findByText('model femur');
@@ -776,6 +809,82 @@ describe('the size of the scene (#613)', () => {
     expect(screen.getByTestId('scene')).toBe(scene);
     await userEvent.click(link);
     expect(columns().hasAttribute('data-collapsed')).toBe(false);
+  });
+
+  /** The window's width in rem, for the queries of the reader; the returned function changes it. */
+  const stubWidth = (rem: number) => {
+    const listeners = new Set<() => void>();
+    let width = rem;
+    vi.stubGlobal('matchMedia', (query: string) => {
+      const [, op, limit] = /width (>=|<) (\d+)rem/.exec(query) ?? [];
+      return {
+        get matches() {
+          return op === '<' ? width < Number(limit) : op === '>=' && width >= Number(limit);
+        },
+        media: query,
+        addEventListener: (_: string, listener: () => void) => listeners.add(listener),
+        removeEventListener: (_: string, listener: () => void) => listeners.delete(listener),
+      };
+    });
+    return (next: number) =>
+      act(() => {
+        width = next;
+        for (const listener of [...listeners]) listener();
+      });
+  };
+
+  it('a collapsed model is shown again from 64rem, where nothing offers to show it', async () => {
+    const resize = stubWidth(48);
+    open('/chapters/c1?subchapter=s1');
+    await screen.findByText('model femur');
+    await userEvent.click(screen.getByRole('button', { name: t('reader.model.collapse') }));
+    resize(80);
+    expect(columns().hasAttribute('data-collapsed')).toBe(false);
+    expect(screen.getByRole('button', { name: t('reader.model.enlarge') })).toBeTruthy();
+    delete (window as { matchMedia?: unknown }).matchMedia;
+  });
+
+  it('an enlarged model ends on a phone’s width, where nothing offers the way back', async () => {
+    const resize = stubWidth(48);
+    open('/chapters/c1?subchapter=s1');
+    await screen.findByText('model femur');
+    await userEvent.click(screen.getByRole('button', { name: t('reader.model.enlarge') }));
+    resize(24);
+    expect(columns().hasAttribute('data-enlarged')).toBe(false);
+    expect(screen.getByRole('button', { name: t('reader.model.enlarge') })).toBeTruthy();
+    delete (window as { matchMedia?: unknown }).matchMedia;
+  });
+
+  it('a scene that would take more than about half the window does not stick', async () => {
+    const callbacks = new Set<() => void>();
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(private callback: () => void) {}
+        observe() {
+          callbacks.add(this.callback);
+        }
+        disconnect() {
+          callbacks.delete(this.callback);
+        }
+        unobserve() {}
+      },
+    );
+    open('/chapters/c1?subchapter=s1');
+    await screen.findByText('model femur');
+    const section = screen.getByTestId('scene').closest('section')!;
+    const size = vi.spyOn(section, 'getBoundingClientRect');
+    const measure = (height: number) => {
+      size.mockReturnValue({ height, width: 320, top: 0, bottom: height } as DOMRect);
+      act(() => callbacks.forEach((callback) => callback()));
+    };
+    measure(window.innerHeight * 0.4);
+    expect(columns().hasAttribute('data-loose')).toBe(false);
+    expect(columns().style.getPropertyValue('--reader-scene')).toBe(`${window.innerHeight * 0.4}px`);
+    measure(window.innerHeight * 0.8);
+    expect(columns().hasAttribute('data-loose')).toBe(true);
+    expect(columns().style.getPropertyValue('--reader-scene')).toBe('0px');
+    delete (globalThis as { ResizeObserver?: unknown }).ResizeObserver;
   });
 
   it('the link of the area the scene has selected is marked', async () => {
@@ -1364,6 +1473,45 @@ describe('Předchozí / Další at the bottom of the screen (#249)', () => {
     expect(nav().hasAttribute('data-floating')).toBe(true);
     seen(progressBar(), true);
     expect(nav().hasAttribute('data-floating')).toBe(false);
+  });
+
+  it('#249: the strip behind a stuck model is measured again when the model or the window changes', async () => {
+    const callbacks = new Set<() => void>();
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(private callback: () => void) {}
+        observe() {
+          callbacks.add(this.callback);
+        }
+        disconnect() {
+          callbacks.delete(this.callback);
+        }
+        unobserve() {}
+      },
+    );
+    setWide(false);
+    open('/chapters/c1?subchapter=s3');
+    await screen.findByText('model tibia');
+    const section = screen.getByTestId('scene').closest('section')!;
+    section.style.position = 'sticky';
+    let height = 300;
+    vi.spyOn(section, 'getBoundingClientRect').mockImplementation(() => ({ height, bottom: height }) as DOMRect);
+    const margin = () => observers.findLast((o) => o.targets.has(progressBar()))!.options!.rootMargin;
+    act(() => callbacks.forEach((callback) => callback()));
+    expect(margin()).toBe('-300px 0px 0px 0px');
+    height = 60;
+    act(() => callbacks.forEach((callback) => callback()));
+    expect(margin()).toBe('-60px 0px 0px 0px');
+    section.style.position = 'static';
+    act(() => void window.dispatchEvent(new Event('resize')));
+    expect(margin()).toBe('0px 0px 0px 0px');
+    // The header comes into sight over a scroll and moves the stuck model down, with no change of its size.
+    section.style.position = 'sticky';
+    section.style.top = '40px';
+    act(() => void window.dispatchEvent(new Event('scroll')));
+    expect(margin()).toBe('-100px 0px 0px 0px');
+    delete (globalThis as { ResizeObserver?: unknown }).ResizeObserver;
   });
 
   it('#249: a model on screen does not stop it, in either layout (it floats in the text column)', async () => {

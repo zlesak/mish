@@ -1079,6 +1079,11 @@
     border-radius: 0;
   }
 
+  /* The canvas adds nothing to the height of a column that grows with the rows below the model. */
+  :global([data-viewer-fill]) .stage:not([data-fullscreen]) > .canvasHost {
+    contain: size;
+  }
+
   :global([data-viewer-fill]) .canvas:focus-visible {
     outline-color: var(--mish-color-on-stage);
   }
@@ -1095,7 +1100,7 @@
   /* stylelint-disable selector-pseudo-class-no-unknown -- CSS Modules :global, the mark of the host */
   :global([data-viewer-fill]) .stage:not([data-fullscreen]) {
     grid-template:
-      'stack stack' minmax(6rem, 1fr)
+      'stack stack' minmax(8rem, 1fr)
       'row row' auto
       'panel appearance' auto
       'below below' auto

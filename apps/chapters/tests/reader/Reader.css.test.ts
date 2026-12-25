@@ -78,12 +78,22 @@ describe('reader layout', () => {
     expect(narrow).not.toContain('.columns:not([data-plain], [data-collapsed]) .model {');
     expect(model['position']).toBe('sticky');
     expect(model['inset-block-start']).toBe('var(--mish-header-offset, 0)');
-    expect(model['block-size']).toBe('var(--mish-scene-height-narrow, 40svh)');
-    // Nothing later takes the stickiness away in such a window: only a low one positions the scene otherwise.
+    // At least that height, never exactly: what the viewer needs under the model is not cut off.
+    expect(model['min-block-size']).toBe('var(--mish-scene-height-narrow, 40svh)');
+    expect(model['block-size']).toBeUndefined();
+    expect(model['z-index']).toBe('var(--mish-z-header)');
+    const loose = declarations(
+      narrow,
+      '.columns:not([data-plain], [data-collapsed], [data-enlarged])[data-loose] .model',
+    );
+    expect(loose['position']).toBe('relative');
+    const phone = reader.slice(reader.indexOf('@media (width < 40rem) and (height >= 30rem)'));
+    expect(phone).toContain('min-block-size: max(var(--mish-scene-height-narrow, 40svh), 17.5rem);');
+    // Nothing else takes the stickiness away: a scene too tall for it (first), and the low window.
     const relative = [...reader.matchAll(/@media ([^{]+)\{[^@]*?\.model \{\s*position: relative;/g)].map((m) =>
       m[1]!.trim(),
     );
-    expect(relative).toEqual(['(width < 40rem) and (height < 30rem)']);
+    expect(relative).toEqual(['(width < 64rem) and (height >= 30rem)', '(width < 40rem) and (height < 30rem)']);
   });
 
   it('#613: narrower, the box of a notice keeps the height held for a model, the notice in its middle', () => {
@@ -94,6 +104,14 @@ describe('reader layout', () => {
     expect(model['min-block-size']).toBe('var(--mish-scene-height-narrow, 40svh)');
     expect(model['block-size']).toBeUndefined();
     expect(declarations(tall, '.columns:not([data-plain])[data-notice] .sceneBody')['justify-content']).toBe('center');
+  });
+
+  it('#613: on paper the model is not stuck and the text comes first', () => {
+    const print = reader.slice(reader.lastIndexOf('@media print'));
+    expect(
+      declarations(print, '.columns:not([data-plain], [data-collapsed], [data-enlarged]) .model')['position'],
+    ).toBe('static');
+    expect(declarations(print, '.columns .textColumn')['grid-row']).toBe('1');
   });
 
   it('#727: on paper the text takes the whole width, for a table of many columns', () => {
