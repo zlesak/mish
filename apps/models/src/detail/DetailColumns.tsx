@@ -1,0 +1,114 @@
+// The layout of a model's detail (#613): from 64rem the description beside the scene, a column that can be collapsed to
+// the left; narrower the scene on top and the description under it. The DOM order is the visual one (Tab, screen
+// readers), and the two are keyed, so a change of the layout moves them and the scene is not made again. Without a
+// model to show, or without WebGL 2, one column.
+import { useLayoutEffect, useRef, useState, type FocusEvent, type ReactNode } from 'react';
+import { useTranslation } from '@mish/i18n';
+import { hasNoWebGL2, looseSceneRule, revealUnderScene, useWideColumns } from '@mish/remote-kit/scene-layout';
+import { Button } from '@mish/ui/button';
+import styles from './DetailColumns.module.css';
+
+export function DetailColumns({
+  head,
+  scene,
+  children,
+}: {
+  /** The h1 with what stands around it; the h1 is its direct child. It is all that stays of a collapsed column. */
+  head: ReactNode;
+  /** The model; `null` = there is none to show. Without WebGL 2 it stands in the one column, under the head. */
+  scene: ReactNode;
+  children?: ReactNode;
+}) {
+  const { t } = useTranslation('models');
+  const rootRef = useRef<HTMLDivElement>(null);
+  const wide = useWideColumns(rootRef);
+  const [plain] = useState(hasNoWebGL2);
+  const columns = scene !== null && !plain;
+  // The collapsed column is not remembered, and it opens with the layout that has no button for it.
+  const [pressed, setPressed] = useState(false);
+  if (pressed && !wide) setPressed(false);
+  const collapsed = columns && wide && pressed;
+
+  // Whether the narrow scene sticks: looseSceneRule. Its height keeps what gets the keyboard clear of it. Nothing is
+  // written in the report of an observer (a "ResizeObserver loop").
+  const probeRef = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    const root = rootRef.current;
+    const stage = root?.querySelector<HTMLElement>(`:scope > .${styles.stage}`);
+    if (!root || !stage) return undefined;
+    const isLoose = looseSceneRule();
+    let frame = 0;
+    const measure = () => {
+      const loose = isLoose();
+      root.toggleAttribute('data-loose', loose);
+      root.style.setProperty('--detail-scene', `${loose ? 0 : stage.getBoundingClientRect().height}px`);
+    };
+    measure();
+    const later = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(measure);
+    };
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(later);
+    observer?.observe(stage);
+    // A change of the text size does not always change the scene's height; a box of one root em says it.
+    if (probeRef.current) observer?.observe(probeRef.current);
+    window.addEventListener('resize', measure);
+    return () => {
+      cancelAnimationFrame(frame);
+      observer?.disconnect();
+      window.removeEventListener('resize', measure);
+    };
+  }, [columns]);
+
+  const stage =
+    scene === null ? null : (
+      <section
+        key="scene"
+        className={styles.stage}
+        aria-label={t('detail.scene')}
+        data-viewer-fill={plain ? undefined : ''}
+      >
+        {scene}
+      </section>
+    );
+
+  const info = (
+    <div
+      key="info"
+      className={styles.info}
+      onFocus={(event: FocusEvent) => {
+        if (!wide) revealUnderScene(event, rootRef.current?.querySelector<HTMLElement>(`:scope > .${styles.stage}`));
+      }}
+    >
+      {columns && wide ? (
+        <Button
+          variant="secondary"
+          className={styles.toggle}
+          aria-label={collapsed ? t('detail.info.show') : t('detail.info.hide')}
+          aria-expanded={!collapsed}
+          onPress={() => setPressed(!collapsed)}
+        >
+          <span aria-hidden="true">{collapsed ? '›' : '‹'}</span>
+        </Button>
+      ) : null}
+      <div className={styles.head}>{head}</div>
+      {columns ? null : stage}
+      {children}
+    </div>
+  );
+
+  return (
+    <div
+      ref={rootRef}
+      className={styles.layout}
+      data-plain={columns ? undefined : ''}
+      data-collapsed={collapsed ? '' : undefined}
+    >
+      {/* One flat list, so no column mounts again when the scene comes or the layout changes. */}
+      {[
+        <span key="probe" ref={probeRef} className={styles.textProbe} aria-hidden="true" />,
+        ...(!columns ? [info] : wide ? [info, stage] : [stage, info]),
+      ]}
+    </div>
+  );
+}

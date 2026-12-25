@@ -4,44 +4,10 @@
 // It ends the text column, so it never covers the model; below 64rem the model may be stuck at the top (#613), and the
 // progress bar is out of view once it is behind it. Sticky ends where its container ends: the bar never covers the end
 // of the text.
-import { useEffect, useRef, useState, type RefObject } from 'react';
+import { useEffect, useState, type RefObject } from 'react';
+import { useWideLayout, WIDE_QUERY } from '@mish/remote-kit/scene-layout';
 
-/** The width from which text and model are two columns (Reader.module.css `@media (width >= 64rem)`). */
-export const WIDE_QUERY = '(width >= 64rem)';
-
-/**
- * Whether text and model are two columns now (WIDE_QUERY). Without matchMedia: one column (the order that reads right
- * on every width, #392).
- */
-export function useWideLayout(
-  /** Called when the layout is about to switch (only then), before the page re-renders (the old DOM is still there). */
-  beforeSwitch?: () => void,
-): boolean {
-  const [wide, setWide] = useState(
-    () => typeof window.matchMedia === 'function' && window.matchMedia(WIDE_QUERY).matches,
-  );
-
-  const beforeRef = useRef(beforeSwitch);
-  useEffect(() => {
-    beforeRef.current = beforeSwitch;
-  });
-  useEffect(() => {
-    if (typeof window.matchMedia !== 'function') return undefined;
-    const query = window.matchMedia(WIDE_QUERY);
-    let last = query.matches;
-    const update = () => {
-      // Only a real switch: a change event that leaves the layout as it was says nothing to the page.
-      if (query.matches === last) return;
-      last = query.matches;
-      beforeRef.current?.();
-      setWide(last);
-    };
-    query.addEventListener('change', update);
-    return () => query.removeEventListener('change', update);
-  }, []);
-
-  return wide;
-}
+export { useWideLayout, WIDE_QUERY };
 
 export function useFloatingNav(
   progressRef: RefObject<HTMLElement | null>,

@@ -1,0 +1,183 @@
+.layout {
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+}
+
+.textProbe {
+  position: absolute;
+  inline-size: 1rem;
+  block-size: 0;
+}
+
+.info {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--mish-space-6);
+  box-sizing: border-box;
+  inline-size: 100%;
+  min-inline-size: 0;
+  padding: var(--mish-space-6) var(--mish-space-4) var(--mish-space-8);
+}
+
+.head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--mish-space-3);
+}
+
+.head h1 {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.layout[data-plain] .info {
+  max-inline-size: calc(var(--mish-size-measure) + 2 * var(--mish-space-4));
+  margin-inline: auto;
+}
+
+.stage {
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+}
+
+.layout:not([data-plain]) .stage {
+  overflow: auto;
+  background: var(--mish-color-stage);
+}
+
+/* What stands in the scene (the viewer, its placeholder, the notice of a failed load) fills it. */
+.layout:not([data-plain]) .stage > * {
+  flex: 1;
+  min-inline-size: 0;
+  min-block-size: 0;
+}
+
+/* The viewer inside the learning surface takes the column's height (@mish/3d-viewer `data-viewer-fill`). */
+.layout:not([data-plain]) .stage > div {
+  display: flex;
+  flex-direction: column;
+}
+
+.slot {
+  display: grid;
+  place-items: center;
+  min-block-size: 18rem;
+}
+
+.layout:not([data-plain]) .slot {
+  display: grid;
+  color: var(--mish-color-on-stage);
+}
+
+.toggle {
+  position: absolute;
+  inset-block-start: var(--mish-space-4);
+  inset-inline-end: var(--mish-space-2);
+  justify-content: center;
+  inline-size: var(--mish-size-target-min);
+  min-inline-size: var(--mish-size-target-min);
+  padding: 0;
+}
+
+/* The first row of the column keeps clear of the button. */
+.toggle + .head > :first-child {
+  padding-inline-end: var(--mish-space-8);
+}
+
+/* A tablet: the scene stays at the top while the description scrolls under it; in a window too low for the text size it
+   scrolls away with the page (`data-loose`). */
+@media screen and (width >= 40rem) and (width < 64rem) and (height >= 30rem) {
+  .layout:not([data-plain]) .stage {
+    position: sticky;
+    z-index: var(--mish-z-header);
+    inset-block-start: var(--mish-header-offset, 0);
+    min-block-size: var(--mish-scene-height-narrow, 40svh);
+  }
+
+  .layout:not([data-plain])[data-loose] .stage {
+    position: relative;
+    inset-block-start: auto;
+  }
+
+  /* An opened panel of the viewer needs more room than that. */
+  .layout:not([data-plain], [data-loose]) .stage:has(button[aria-expanded='true']) {
+    max-block-size: var(--mish-scene-height, 100svh);
+  }
+
+  /* What is scrolled to or gets the keyboard comes out from under the scene. */
+  .layout:not([data-plain]) .info :is(h1, h2, a, button, input, [tabindex]) {
+    scroll-margin-block-start: calc(
+      var(--mish-header-offset, 0rem) + var(--detail-scene, var(--mish-scene-height-narrow, 40svh)) +
+        var(--mish-space-2)
+    );
+  }
+}
+
+/* A phone: the model is as tall as it is wide, above the viewer's rows (#255), so the scene is too tall to stick and
+   scrolls with the page. Its height is there from the start (CLS). */
+@media screen and (width < 40rem) and (height >= 30rem) {
+  .layout:not([data-plain]) .stage {
+    min-block-size: calc(100vw + 16rem);
+  }
+}
+
+@media screen and (width >= 64rem) {
+  .layout:not([data-plain]) {
+    display: grid;
+
+    /* The scene keeps its column: with large text a column in rem would take the whole row. */
+    grid-template-columns: minmax(min(21rem, 45%), 30rem) minmax(0, 1fr);
+    align-items: start;
+  }
+
+  .layout:not([data-plain]) .info {
+    padding-inline: var(--mish-space-6);
+  }
+
+  /* Collapsed: a strip with the button to bring the column back; its h1 is still read. */
+  .layout[data-collapsed]:not([data-plain]) {
+    grid-template-columns: calc(var(--mish-size-target-min) + 2 * var(--mish-space-2)) minmax(0, 1fr);
+  }
+
+  .layout[data-collapsed]:not([data-plain]) .info {
+    min-block-size: calc(var(--mish-size-target-min) + 2 * var(--mish-space-4));
+    padding: 0;
+  }
+
+  .layout[data-collapsed] .info > :not(.toggle, .head),
+  .layout[data-collapsed] .head > :not(h1) {
+    display: none;
+  }
+
+  .layout[data-collapsed] .head {
+    position: absolute;
+    inline-size: var(--mish-border-width);
+    block-size: var(--mish-border-width);
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+
+/* Wide: the scene keeps the window's height while the description scrolls; in a low window it has the viewer's own
+   height and scrolls with the page. */
+@media screen and (width >= 64rem) and (height >= 30rem) {
+  .layout:not([data-plain]) .stage {
+    position: sticky;
+    z-index: var(--mish-z-header);
+    inset-block-start: var(--mish-header-offset, 0);
+
+    /* #661: the scene ends above the cookie bar and grows again when it is closed. */
+    block-size: var(--mish-scene-height, 100svh);
+  }
+}
+
+/* On paper a picture of the model is not to be had: the name and the description stay, without the scene. */
+@media print {
+  .layout .stage,
+  .layout .toggle {
+    display: none;
+  }
+}

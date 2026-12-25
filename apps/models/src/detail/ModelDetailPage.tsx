@@ -23,6 +23,8 @@ import { useViewer } from '../common/viewer';
 import { hrefs } from '../routes';
 import { ChangeOwner } from './ChangeOwner';
 import { DetailActions } from './DetailActions';
+import { DetailColumns } from './DetailColumns';
+import columns from './DetailColumns.module.css';
 import styles from './ModelDetail.module.css';
 
 // The viewer and three load only here (nfr.md: 250 kB scene row, 600 kB route), never with the listing.
@@ -75,34 +77,38 @@ function Detail({ Page, NotFound, basePath, events }: RemoteAppProps) {
 
   if (gone) return <NotFound />;
   if (!model || refused) {
+    if (!query.isError) {
+      return (
+        // The scene's place from the first paint (CLS <= 0.1, nfr.md): the same layout as the loaded page.
+        <Page
+          title={t('detail.title')}
+          sceneContent={(heading) => (
+            <DetailColumns head={heading} scene={<div className={columns.slot} data-scene-slot aria-hidden="true" />}>
+              <Skeleton label={t('detail.loading')} rows={4} />
+            </DetailColumns>
+          )}
+        />
+      );
+    }
     return (
       <Page title={t('detail.title')}>
-        {query.isError ? (
-          <Notification
-            tone="danger"
-            title={t('detail.error')}
-            action={
-              refused ? undefined : (
-                <Button
-                  variant="secondary"
-                  id={retryFocus.retryId}
-                  onPress={(event) => retryFocus.arm(event.target, query.refetch())}
-                >
-                  {t('common.retry')}
-                </Button>
-              )
-            }
-          >
-            {problemText(query.error)}
-          </Notification>
-        ) : (
-          <>
-            <Skeleton label={t('detail.loading')} rows={4} />
-            {/* The scene's place from the first paint (CLS <= 0.1, nfr.md): without it the 4:3 scene arriving with
-                the model pushed the page below out of the viewport (M2-14 perf, CLS 0.12–0.16 signed in). */}
-            <div className={styles.slot} data-scene-slot aria-hidden="true" />
-          </>
-        )}
+        <Notification
+          tone="danger"
+          title={t('detail.error')}
+          action={
+            refused ? undefined : (
+              <Button
+                variant="secondary"
+                id={retryFocus.retryId}
+                onPress={(event) => retryFocus.arm(event.target, query.refetch())}
+              >
+                {t('common.retry')}
+              </Button>
+            )
+          }
+        >
+          {problemText(query.error)}
+        </Notification>
       </Page>
     );
   }
@@ -115,148 +121,161 @@ function Detail({ Page, NotFound, basePath, events }: RemoteAppProps) {
   );
   const processingFailed = processing?.state === 'failed';
 
+  const actions =
+    manage || viewer.isAdmin ? (
+      <ModelActions
+        model={model}
+        basePath={basePath}
+        manage={manage}
+        isAdmin={viewer.isAdmin}
+        usage={usage.data}
+        onChanged={(next: Model | null) => {
+          events.emit('content:changed', { kind: 'model', id: modelId });
+          queryClient.removeQueries({ queryKey: getListModelsQueryKey(), type: 'inactive' });
+          if (next) {
+            // #559: the answer is the model as the page reads it; the old copy does not wait for the read.
+            queryClient.setQueryData(getGetModelQueryKey(modelId), next);
+            void query.refetch();
+          }
+        }}
+      />
+    ) : null;
+
   return (
     <Page
       title={name}
-      actions={
-        manage || viewer.isAdmin ? (
-          <ModelActions
-            model={model}
-            basePath={basePath}
-            manage={manage}
-            isAdmin={viewer.isAdmin}
-            usage={usage.data}
-            onChanged={(next: Model | null) => {
-              events.emit('content:changed', { kind: 'model', id: modelId });
-              queryClient.removeQueries({ queryKey: getListModelsQueryKey(), type: 'inactive' });
-              if (next) {
-                // #559: the answer is the model as the page reads it; the old copy does not wait for the read.
-                queryClient.setQueryData(getGetModelQueryKey(modelId), next);
-                void query.refetch();
-              }
-            }}
-          />
-        ) : undefined
-      }
-    >
-      <nav aria-label={t('detail.breadcrumb')} className={styles.crumbs}>
-        <Link to={hrefs.list(basePath)}>{t('page.title')}</Link>
-      </nav>
-      <p className={styles.meta}>
-        {seesUsage ? (
-          <StatusBadge
-            tone={model.state === 'published' ? 'success' : 'neutral'}
-            label={model.state === 'published' ? t('state.published') : t('state.draft')}
-          />
-        ) : null}
-        <span>{t('detail.summary', { textures, areas })}</span>
-        {model.creatorName ? (
-          <span className={styles.person}>{t('detail.author', { name: model.creatorName })}</span>
-        ) : null}
-        {model.updated ? <span>{t('detail.updated', { date: format.date(model.updated) })}</span> : null}
-      </p>
-
-      {processingId ? (
-        processingFailed ? (
-          <Notification tone="danger" title={t('detail.processingFailed')}>
-            {problemText(processing?.error)}{' '}
-            {manage ? <Link to={hrefs.edit(basePath, modelId)}>{t('detail.fixFiles')}</Link> : null}
-          </Notification>
-        ) : (
-          <Notification tone="info" title={t('detail.processing')}>
-            {manage ? t('detail.processingText') : t('detail.processingTextReader')}
-          </Notification>
-        )
-      ) : null}
-
-      {/* The model works with its old files; a running replacement says what happens to the next ones. */}
-      {manage && !processingId && model.replacementError ? (
-        <Notification tone="warning" title={t('detail.replacementFailed')}>
-          {t('detail.replacementKept')} {problemText(model.replacementError)}{' '}
-          <Link to={hrefs.edit(basePath, modelId)}>{t('detail.uploadAgain')}</Link>
-        </Notification>
-      ) : null}
-
-      {/* The warning of the last processing is the owner's (and the administrator's): the model works, only slower. */}
-      {(manage || viewer.isAdmin) && model.conversionWarning ? (
-        <Notification tone="warning" title={t('detail.conversionWarning')}>
-          {problemText(model.conversionWarning)}
-        </Notification>
-      ) : null}
-
-      {model.model?.id ? (
-        <LazySection
-          name={t('detail.parts.scene')}
-          fallback={
-            <div className={styles.slot} data-scene-slot>
-              <p role="status">{t('detail.sceneLoading')}</p>
-            </div>
-          }
-        >
-          <Scene model={model} />
-        </LazySection>
-      ) : null}
-
-      {model.studentDescription ? (
-        <section aria-labelledby="model-description" className={styles.section}>
-          <h2 id="model-description" className={styles.h2}>
-            {t('detail.description')}
-          </h2>
-          <p className={styles.text}>{model.studentDescription}</p>
-        </section>
-      ) : null}
-
-      {seesUsage ? (
-        <section aria-labelledby="model-usage" className={styles.section}>
-          <h2 id="model-usage" className={styles.h2}>
-            {t('detail.usage.title')}
-          </h2>
-          {usage.data ? (
-            usage.data.chapters.length === 0 && usage.data.quizzes.length === 0 ? (
-              <p className={styles.text}>{t('detail.usage.none')}</p>
-            ) : (
-              <ul className={styles.usage}>
-                {usage.data.chapters.map((chapter) => (
-                  <li key={`c-${chapter.id}`}>
-                    <span className={styles.kind}>{t('detail.usage.chapter')}</span>{' '}
-                    <a href={`/chapters/${encodeURIComponent(chapter.id)}`}>
-                      {chapter.name ?? t('detail.usage.unnamedChapter', { id: chapter.id })}
-                    </a>{' '}
-                    {chapter.state === 'draft' ? <StatusBadge tone="neutral" label={t('state.draft')} /> : null}
-                  </li>
-                ))}
-                {usage.data.quizzes.map((quiz) => (
-                  <li key={`q-${quiz.id}`}>
-                    <span className={styles.kind}>{t('detail.usage.quiz')}</span>{' '}
-                    <a href={`/quizzes/${encodeURIComponent(quiz.id)}`}>
-                      {quiz.name ?? t('detail.usage.unnamedQuiz', { id: quiz.id })}
-                    </a>
-                  </li>
-                ))}
-              </ul>
-            )
-          ) : usage.isError ? (
-            <p className={styles.text}>{problemText(usage.error)}</p>
-          ) : (
-            <Skeleton label={t('detail.usage.loading')} rows={1} variant="text" />
-          )}
-          {usage.data && usage.data.hiddenQuizzes > 0 ? (
-            <p className={styles.hint}>{t('detail.usage.hidden', { count: usage.data.hiddenQuizzes })}</p>
-          ) : null}
-          <p className={styles.hint}>{t('detail.usage.hint')}</p>
-        </section>
-      ) : null}
-      {manage ? (
+      sceneContent={(heading) => (
         <>
-          <LazySection name={t('detail.parts.problemAreas')}>
-            <ProblemAreas modelId={modelId} />
-          </LazySection>
-          <LazySection name={t('detail.parts.heatmap')}>
-            <SelectionHeatmap model={model} />
-          </LazySection>
+          <DetailColumns
+            head={
+              <>
+                <nav aria-label={t('detail.breadcrumb')} className={styles.crumbs}>
+                  <Link to={hrefs.list(basePath)}>{t('page.title')}</Link>
+                </nav>
+                {heading}
+                <p className={styles.meta}>
+                  {seesUsage ? (
+                    <StatusBadge
+                      tone={model.state === 'published' ? 'success' : 'neutral'}
+                      label={model.state === 'published' ? t('state.published') : t('state.draft')}
+                    />
+                  ) : null}
+                  <span>{t('detail.summary', { textures, areas })}</span>
+                  {model.creatorName ? (
+                    <span className={styles.person}>{t('detail.author', { name: model.creatorName })}</span>
+                  ) : null}
+                  {model.updated ? <span>{t('detail.updated', { date: format.date(model.updated) })}</span> : null}
+                </p>
+
+                {actions}
+
+                {processingId ? (
+                  processingFailed ? (
+                    <Notification tone="danger" title={t('detail.processingFailed')}>
+                      {problemText(processing?.error)}{' '}
+                      {manage ? <Link to={hrefs.edit(basePath, modelId)}>{t('detail.fixFiles')}</Link> : null}
+                    </Notification>
+                  ) : (
+                    <Notification tone="info" title={t('detail.processing')}>
+                      {manage ? t('detail.processingText') : t('detail.processingTextReader')}
+                    </Notification>
+                  )
+                ) : null}
+
+                {/* The model works with its old files; a running replacement says what happens to the next ones. */}
+                {manage && !processingId && model.replacementError ? (
+                  <Notification tone="warning" title={t('detail.replacementFailed')}>
+                    {t('detail.replacementKept')} {problemText(model.replacementError)}{' '}
+                    <Link to={hrefs.edit(basePath, modelId)}>{t('detail.uploadAgain')}</Link>
+                  </Notification>
+                ) : null}
+
+                {/* The warning of the last processing is the owner's (and the administrator's): the model works, only slower. */}
+                {(manage || viewer.isAdmin) && model.conversionWarning ? (
+                  <Notification tone="warning" title={t('detail.conversionWarning')}>
+                    {problemText(model.conversionWarning)}
+                  </Notification>
+                ) : null}
+              </>
+            }
+            scene={
+              model.model?.id ? (
+                <LazySection
+                  name={t('detail.parts.scene')}
+                  fallback={
+                    <div className={columns.slot} data-scene-slot>
+                      <p role="status">{t('detail.sceneLoading')}</p>
+                    </div>
+                  }
+                >
+                  <Scene model={model} />
+                </LazySection>
+              ) : null
+            }
+          >
+            {model.studentDescription ? (
+              <section aria-labelledby="model-description" className={styles.section}>
+                <h2 id="model-description" className={styles.h2}>
+                  {t('detail.description')}
+                </h2>
+                <p className={styles.text}>{model.studentDescription}</p>
+              </section>
+            ) : null}
+
+            {seesUsage ? (
+              <section aria-labelledby="model-usage" className={styles.section}>
+                <h2 id="model-usage" className={styles.h2}>
+                  {t('detail.usage.title')}
+                </h2>
+                {usage.data ? (
+                  usage.data.chapters.length === 0 && usage.data.quizzes.length === 0 ? (
+                    <p className={styles.text}>{t('detail.usage.none')}</p>
+                  ) : (
+                    <ul className={styles.usage}>
+                      {usage.data.chapters.map((chapter) => (
+                        <li key={`c-${chapter.id}`}>
+                          <span className={styles.kind}>{t('detail.usage.chapter')}</span>{' '}
+                          <a href={`/chapters/${encodeURIComponent(chapter.id)}`}>
+                            {chapter.name ?? t('detail.usage.unnamedChapter', { id: chapter.id })}
+                          </a>{' '}
+                          {chapter.state === 'draft' ? <StatusBadge tone="neutral" label={t('state.draft')} /> : null}
+                        </li>
+                      ))}
+                      {usage.data.quizzes.map((quiz) => (
+                        <li key={`q-${quiz.id}`}>
+                          <span className={styles.kind}>{t('detail.usage.quiz')}</span>{' '}
+                          <a href={`/quizzes/${encodeURIComponent(quiz.id)}`}>
+                            {quiz.name ?? t('detail.usage.unnamedQuiz', { id: quiz.id })}
+                          </a>
+                        </li>
+                      ))}
+                    </ul>
+                  )
+                ) : usage.isError ? (
+                  <p className={styles.text}>{problemText(usage.error)}</p>
+                ) : (
+                  <Skeleton label={t('detail.usage.loading')} rows={1} variant="text" />
+                )}
+                {usage.data && usage.data.hiddenQuizzes > 0 ? (
+                  <p className={styles.hint}>{t('detail.usage.hidden', { count: usage.data.hiddenQuizzes })}</p>
+                ) : null}
+                <p className={styles.hint}>{t('detail.usage.hint')}</p>
+              </section>
+            ) : null}
+          </DetailColumns>
+          {manage ? (
+            <div className={styles.after}>
+              <LazySection name={t('detail.parts.problemAreas')}>
+                <ProblemAreas modelId={modelId} />
+              </LazySection>
+              <LazySection name={t('detail.parts.heatmap')}>
+                <SelectionHeatmap model={model} />
+              </LazySection>
+            </div>
+          ) : null}
         </>
-      ) : null}
-    </Page>
+      )}
+    />
   );
 }
 
