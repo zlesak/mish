@@ -168,7 +168,7 @@
             "items": []
           },
           {
-            "content": "<b>Označení na modelu</b>: kliknutím do 3D modelu vyberte oblast, kterou otázka myslí. Bez myši vyberte písmeno v části <b>Nebo vyberte oblast podle písmene</b>; oblast s tímto písmenem se v modelu zvýrazní. Písmena jsou jen značky a o správnosti nic neříkají. Když prohlížeč neumí zobrazit 3D model (WebGL 2), na tuto otázku v něm odpovědět nejde; otevřete kvíz v jiném prohlížeči nebo na jiném zařízení.",
+            "content": "<b>Označení na modelu</b>: kliknutím do 3D modelu vyberte oblast, kterou otázka myslí. Bez myši vyberte písmeno v části <b>Nebo vyberte oblast podle písmene</b>; oblast s tímto písmenem se v modelu zvýrazní. Písmena jsou jen značky a o správnosti nic neříkají. Když prohlížeč neumí zobrazit 3D model (WebGL 2), na tuto otázku v něm odpovědět nejde; otevřete kvíz v jiném prohlížeči nebo na jiném zařízení. Když model mezitím někdo skryl, smazal nebo upravil tak, že už není dostupný, stránka místo scény a písmen napíše <i>Model teď není dostupný</i> a na otázku odpovědět nejde; dřív zvolené písmeno stránka ukáže a ostatní otázky zodpovíte jako obvykle.",
             "meta": {},
             "items": []
           }
@@ -340,7 +340,7 @@
         },
         "items": [
           {
-            "content": "Výsledek ukáže skóre s hodnocením (od 90 % <i>Výborně</i>, od 75 % <i>Dobrá práce</i>, od 60 % <i>Splněno</i>, pod tím <i>Nesplněno</i>), počet správných odpovědí a u každé otázky vaši odpověď a jestli byla správně, špatně, nebo nezodpovězena. Správné odpovědi uvidíte jen tehdy, když to autor kvízu povolil; jinak výsledek říká, že je vyučující nezveřejnil. U otázky na model pak správná odpověď uvádí písmeno i název oblasti, například <i>Oblast J: caput femoris</i>.",
+            "content": "Výsledek ukáže skóre s hodnocením (od 90 % <i>Výborně</i>, od 75 % <i>Dobrá práce</i>, od 60 % <i>Splněno</i>, pod tím <i>Nesplněno</i>), počet správných odpovědí a u každé otázky vaši odpověď a jestli byla správně, špatně, nebo nezodpovězena. Správné odpovědi uvidíte jen tehdy, když to autor kvízu povolil; jinak výsledek říká, že je vyučující nezveřejnil. U otázky na model pak správná odpověď uvádí písmeno i název oblasti, například <i>Oblast J: caput femoris</i>. Když model otázky už není dostupný (skrytý nebo smazaný), výsledek to napíše a model neukáže; vaše i správná odpověď zůstanou slovy.",
             "meta": {},
             "items": []
           },

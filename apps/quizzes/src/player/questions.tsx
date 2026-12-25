@@ -17,6 +17,7 @@ import type {
   TextureClickAttemptQuestion,
 } from '@mish/api-client/assessment';
 import { LazySection, lazyRetry, Notification } from '@mish/ui/notification';
+import { GoneAnnouncement, GoneMessage, useModelGone } from './modelGone';
 import styles from './Player.module.css';
 import { canDrawModels } from './webgl';
 
@@ -255,20 +256,40 @@ export function TextureInput({ question, answer, onChange }: QuestionInputProps<
   const pick = (letter: string) => onChange({ type: 'TEXTURE_CLICK', letter });
   // #720: without the model the letters mean nothing, so none are offered; an answer given elsewhere stays.
   const [canDraw] = useState(canDrawModels);
-  if (!canDraw) {
+  // #777: the same when the model is gone (unpublished or deleted).
+  const sceneRef = useRef<HTMLElement>(null);
+  const lettersRef = useRef<HTMLFieldSetElement>(null);
+  const { gone, takesFocus, lost } = useModelGone(question.model.fileId, sceneRef, lettersRef);
+  const announcement = (
+    <GoneAnnouncement
+      text={gone && !takesFocus ? `${t('player.texture.modelGoneTitle')}. ${t('player.texture.modelGoneBody')}` : ''}
+    />
+  );
+  if (!canDraw || gone) {
     return (
       <>
-        <Notification tone="warning" live="polite" title={t('player.texture.noModelTitle')}>
-          {t('player.texture.noModelBody')}
-        </Notification>
+        {announcement}
+        {gone ? (
+          <GoneMessage
+            tone="warning"
+            title={t('player.texture.modelGoneTitle')}
+            body={t('player.texture.modelGoneBody')}
+            takesFocus={takesFocus}
+          />
+        ) : (
+          <Notification tone="warning" live="polite" title={t('player.texture.noModelTitle')}>
+            {t('player.texture.noModelBody')}
+          </Notification>
+        )}
         {chosen ? <p className={styles.hint}>{t('player.texture.answered', { letter: chosen })}</p> : null}
       </>
     );
   }
   return (
     <>
+      {announcement}
       <p className={styles.hint}>{t('player.texture.hint')}</p>
-      <section className={styles.sceneSlot} aria-label={t('player.texture.scene')}>
+      <section ref={sceneRef} className={styles.sceneSlot} aria-label={t('player.texture.scene')}>
         <LazySection fallback={<p className={styles.muted}>{t('player.texture.loadingScene')}</p>}>
           <TextureScene
             model={question.model}
@@ -276,12 +297,13 @@ export function TextureInput({ question, answer, onChange }: QuestionInputProps<
             letters={question.letters}
             selectedLetter={chosen ?? null}
             onSelectLetter={pick}
+            onUnavailable={() => lost()}
             {...(quizId ? { quizId } : {})}
           />
         </LazySection>
       </section>
       {/* The keyboard alternative of clicking the model (#41): a radio per letter, names of areas never shown (R50). */}
-      <fieldset className={styles.letters}>
+      <fieldset ref={lettersRef} className={styles.letters}>
         <legend className={styles.lettersLegend}>{t('player.texture.letters')}</legend>
         <div className={styles.letterOptions}>
           {question.letters.map(({ letter }) => (
