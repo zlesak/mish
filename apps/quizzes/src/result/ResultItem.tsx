@@ -147,7 +147,8 @@ export function ResultItem({ item, number, total }: { item: QuizResultItem; numb
 
 /**
  * The model of a question about areas with its hint. A model that is gone leaves neither (#777): a message stands in
- * their place, the answers stay above in words. Its host keys it by the question, so every return asks for the model again, as in the attempt.
+ * their place, the answers stay above in words. Its host keys it by the question, so every return asks for the model
+ * again, as in the attempt.
  */
 function ResultScene({
   item,

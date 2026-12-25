@@ -18,18 +18,15 @@ export function useModelGone(fileId: string, ...blocks: RefObject<Element | null
   const inside = (node: EventTarget | null) =>
     blocksRef.current.some((block) => block.current?.contains(node as Node | null));
   useEffect(() => {
-    const focused = (event: Event) => {
+    // A press on something that takes no focus counts as well: elsewhere it leaves the blocks.
+    const moved = (event: Event) => {
       wasInsideRef.current = inside(event.target);
     };
-    // A press elsewhere leaves the blocks without focusing anything.
-    const pressed = (event: Event) => {
-      if (!inside(event.target)) wasInsideRef.current = false;
-    };
-    document.addEventListener('focusin', focused);
-    document.addEventListener('pointerdown', pressed);
+    document.addEventListener('focusin', moved);
+    document.addEventListener('pointerdown', moved);
     return () => {
-      document.removeEventListener('focusin', focused);
-      document.removeEventListener('pointerdown', pressed);
+      document.removeEventListener('focusin', moved);
+      document.removeEventListener('pointerdown', moved);
     };
   }, []);
   const lost = () => {

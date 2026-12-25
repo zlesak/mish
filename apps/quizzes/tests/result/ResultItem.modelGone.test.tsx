@@ -141,6 +141,8 @@ describe('a result about a model that is gone (#777)', () => {
     (await screen.findByRole('button', { name: 'scene tool' })).focus();
     await gone();
     act(() => viewer.props!.onUnavailable!('m'));
+    // The body has the text too, but not the attribute.
+    expect(document.activeElement!.getAttribute('tabindex')).toBe('-1');
     expect(document.activeElement!.textContent).toContain(t('result.modelGoneTitle'));
     expect(region().textContent).toBe('');
   });
@@ -161,6 +163,8 @@ describe('a result about a model that is gone (#777)', () => {
     fireEvent.click(retry);
     expect(document.activeElement).toBe(document.body);
     await gone();
+    // The body has the text too, but not the attribute.
+    expect(document.activeElement!.getAttribute('tabindex')).toBe('-1');
     expect(document.activeElement!.textContent).toContain(t('result.modelGoneTitle'));
     expect(region().textContent).toBe('');
   });
