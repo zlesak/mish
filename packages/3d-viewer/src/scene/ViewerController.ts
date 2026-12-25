@@ -2,7 +2,14 @@ import type { AreaAnchor } from './areaAnchors';
 import type { CalloutFrame } from './CalloutTracker';
 import { isAbortError, linkSignals } from './download';
 import { ThreeJSScene, type ViewPose } from './ThreeJSScene';
-import type { HighlightBase, BackgroundSpec, PartsTextureMode, SceneCallbacks } from './types';
+import type {
+  HighlightBase,
+  BackgroundSpec,
+  PartsTextureMode,
+  PictureOptions,
+  PictureResult,
+  SceneCallbacks,
+} from './types';
 
 /** A texture of a model as the host describes it. */
 export interface ViewerTexture {
@@ -504,9 +511,28 @@ export class ViewerController {
   restoreDefaultBackground() {
     return this.run((s) => s.restoreDefaultBackground());
   }
-  /** Not queued, like the old bridge: the scene waits for running operations itself. */
-  async getThumbnail(modelId: string, width: number, height: number): Promise<string | undefined> {
-    return this.scene?.getThumbnail(modelId, width, height);
+  /**
+   * A picture of the model on screen (#674), drawn off the screen once what is loading is there; the code comes when
+   * first asked for. Never rejects.
+   */
+  takePicture(options?: PictureOptions): Promise<PictureResult> {
+    const state = () => this.pictureState();
+    const asked = state();
+    return import('../onDemand').then(
+      (code) => code.takeModelPicture(state, asked, options),
+      () => ({ error: 'failed' as const }),
+    );
+  }
+
+  private pictureState() {
+    const drawn = this.scene?.pictureSource() ?? null;
+    const id = this.shown.activeModelId ?? drawn?.model.id;
+    return {
+      scene: this.scene,
+      queue: this.queue,
+      wanted: id ? this.known.get(id) : undefined,
+      drawn: drawn?.model.id === id ? drawn : null,
+    };
   }
 
   /** Waits until every queued operation has finished. */

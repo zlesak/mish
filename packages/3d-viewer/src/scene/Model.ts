@@ -147,6 +147,29 @@ export class Model {
     });
   }
 
+  /**
+   * A new material (the caller disposes it) as `mesh` looks with the main texture, or with the file's own without one,
+   * whatever is on screen now: for the model's picture (#674).
+   */
+  surfaceMaterial(mesh: THREE.Mesh): THREE.Material | THREE.Material[] {
+    this.captureBaseMaterialsIfMissing();
+    const base = cloneMaterial(this.baseMaterialsByMeshId.get(mesh.uuid) ?? mesh.material);
+    const texture = this.loadedMainTexture;
+    if (!texture) return base;
+    let onScreen = false;
+    this.modelLoader?.traverse((child) => {
+      if (isMesh(child)) onScreen ||= [child.material].flat().some((m) => (m as MappedMaterial).map === texture);
+    });
+    // One on screen is aligned already, and aligning uploads it again.
+    if (!onScreen) this.alignTextureToModelMaterial(texture);
+    const paint = (material: THREE.Material) => {
+      const painted = this.applyTextureToMaterial(material, texture);
+      if (painted !== material) material.dispose();
+      return painted;
+    };
+    return Array.isArray(base) ? base.map(paint) : paint(base);
+  }
+
   /** Forgets every file material and frees its textures (those another texture hides are on no mesh). */
   clearBaseMaterials(): void {
     this.baseMaterialsByMeshId.forEach((base) => this.disposeFileTextures(base));

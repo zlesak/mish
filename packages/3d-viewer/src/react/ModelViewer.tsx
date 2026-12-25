@@ -24,7 +24,15 @@ import {
 import { DownloadError } from '../scene/download';
 import { ViewerController, type ViewerModel } from '../scene/ViewerController';
 import type { ViewPose } from '../scene/ThreeJSScene';
-import type { AreaPick, BackgroundSpec, HighlightBase, LoadPhase, PartsTextureMode } from '../scene/types';
+import type {
+  AreaPick,
+  BackgroundSpec,
+  HighlightBase,
+  LoadPhase,
+  PartsTextureMode,
+  PictureOptions,
+  PictureResult,
+} from '../scene/types';
 import { AppearancePanel, type AppearancePanelHandle } from './AppearancePanel';
 import { AreaCallouts, calloutsAllowed, readCalloutsPreference, writeCalloutsPreference } from './AreaCallouts';
 import { partsTextureAllowed, readPartsTexturePreference, writePartsTexturePreference } from './partsTexture';
@@ -177,6 +185,12 @@ export interface ModelViewerHandle {
   focusSelectedArea?(): Promise<boolean>;
   /** Clears the selection and shows the whole model (the default view): a subchapter without an area (#615). */
   showWholeModel?(): void;
+  /**
+   * A picture of the model on screen for the lists (#674): the automatic one, the view now or a saved view, without
+   * any change on screen. Waits for what is loading, so give it a `signal` with a time limit. Optional like
+   * `focusSelectedArea`.
+   */
+  takePicture?(options?: PictureOptions): Promise<PictureResult>;
 }
 
 type Failure = { kind: 'unavailable' | 'error'; entry: string };
@@ -387,6 +401,7 @@ function ViewerFallback({
         return true;
       },
       focusSelectedArea: () => Promise.resolve(false),
+      takePicture: () => Promise.resolve({ error: 'no-model' as const }),
       showWholeModel() {
         setSelected(null);
         onAreaSelect?.(null);
@@ -884,6 +899,7 @@ function ViewerScene(
         return !!area;
       },
       focusSelectedArea: () => controller?.focusSelectedArea() ?? Promise.resolve(false),
+      takePicture: (options) => controller?.takePicture(options) ?? Promise.resolve({ error: 'no-model' as const }),
       showWholeModel() {
         selectArea(null);
         void controller?.viewDefault();

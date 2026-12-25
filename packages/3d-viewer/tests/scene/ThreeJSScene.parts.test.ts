@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
-import type { CameraRig } from '../../src/scene/CameraRig';
 import { Model } from '../../src/scene/Model';
 import { partsBlendState } from '../../src/scene/partsBlend';
 import { ThreeJSScene } from '../../src/scene/ThreeJSScene';
@@ -200,40 +199,15 @@ describe('#455 the scene in each mode', () => {
     },
   );
 
-  it('a thumbnail is drawn with the plain main texture, and the areas texture comes back over the main one', async () => {
+  it("the model's picture has the plain main texture while the areas stay blended on screen (#674)", async () => {
     const t = setup();
     await t.subject.switchOtherTexture('m1', 'parts');
     await t.over();
-    const during: boolean[] = [];
-    const renderer = {
-      debug: { onShaderError: null },
-      getSize: (v: THREE.Vector2) => v.set(400, 300),
-      setSize: vi.fn(),
-      render: vi.fn(),
-      // What the picture is taken of.
-      domElement: {
-        toDataURL: () => {
-          during.push(t.plain() && t.meshMaterials().every((m) => m.map === t.main));
-          return 'data:image/jpeg;base64,';
-        },
-      },
-    };
-    (t.internals['rig'] as CameraRig).attach(
-      new THREE.PerspectiveCamera(),
-      { target: new THREE.Vector3(), update: vi.fn() } as never,
-      document.createElement('canvas'),
-    );
-    Object.assign(t.internals, {
-      renderer,
-    });
-    vi.spyOn(t.subject, 'fitCameraToModel').mockResolvedValue(undefined);
-    vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation((cb) => {
-      setTimeout(() => cb(0));
-      return 1;
-    });
-    await t.subject.getThumbnail('m1', 64, 64);
-    expect(during).toEqual([true]);
-    await settle();
+    let mesh!: THREE.Mesh;
+    t.model.modelLoader!.traverse((child) => ((child as THREE.Mesh).isMesh ? (mesh = child as THREE.Mesh) : undefined));
+    const surface = t.model.surfaceMaterial(mesh) as THREE.MeshStandardMaterial;
+    expect(surface.map).toBe(t.main);
+    expect(surface.onBeforeCompile).toBe(THREE.Material.prototype.onBeforeCompile);
     expect(t.blending()).toBe(true);
     expect(t.meshMaterials().every((m) => m.map instanceof THREE.DataTexture)).toBe(true);
   });
