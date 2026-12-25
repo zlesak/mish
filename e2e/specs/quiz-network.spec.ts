@@ -104,6 +104,13 @@ test.describe('quiz player over the network (M3-9)', { tag: ['@quizzes', '@stack
     await modelRendered(page);
     await card.getByRole('radio', { name: fill(p.texture.letter, { letter: 'A' }) }).check();
     await expect(card.getByText(p.save.saved, { exact: true })).toBeVisible();
+    // In full screen the question is read above its letters, without leaving it.
+    await page.getByRole('button', { name: catalogText('viewer:controls.fullscreen'), exact: true }).click();
+    const full = page.locator('[data-fullscreen-root][data-fullscreen]');
+    await expect(full.getByText(TEXTURE_QUESTION, { exact: true })).toBeInViewport({ ratio: 1 });
+    await expect(full.getByRole('radio', { name: fill(p.texture.letter, { letter: 'A' }) })).toBeChecked();
+    await full.getByRole('button', { name: catalogText('viewer:controls.exitFullscreen'), exact: true }).click();
+    await expect(full).toHaveCount(0);
     await page.reload();
     await page.getByRole('button', { name: p.resume.continue }).click();
     await page.getByRole('button', { name: p.nav.summary, exact: true }).click();
