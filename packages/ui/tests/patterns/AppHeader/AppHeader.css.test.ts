@@ -23,3 +23,26 @@ describe('on paper (#825)', () => {
     );
   });
 });
+
+// jsdom has no layout: when the header stays at the top is in the stylesheet (#854).
+describe('the header at the top', () => {
+  const raw = fs.readFileSync(path.join(__dirname, '../../../src/patterns/AppHeader/AppHeader.module.css'), 'utf8');
+  const block = (query: string) => raw.split(`@media ${query} {`)[1]?.split('\n}\n')[0] ?? '';
+
+  it('is sticky below 64rem in a window tall enough', () => {
+    expect(block('(width < 64rem) and (height >= 30rem)')).toMatch(/\.header \{\s*position: sticky/);
+  });
+
+  it('leaves only below 48rem, and not on a page that keeps it', () => {
+    expect(raw.match(/translate: 0 -100%/g)).toHaveLength(1);
+    expect(block('(width < 48rem) and (height >= 30rem)')).toMatch(
+      /:root:not\(:has\(\[data-header-stays\]\)\)\s+\.header\[data-away\][^{]*\{\s*translate: 0 -100%/,
+    );
+  });
+
+  it('says its height to what sticks under it from 48rem to 64rem', () => {
+    expect(block('(width >= 48rem) and (width < 64rem) and (height >= 30rem)')).toMatch(
+      /--mish-header-offset: var\(--header-row\)/,
+    );
+  });
+});

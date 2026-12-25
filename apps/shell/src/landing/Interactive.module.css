@@ -5,7 +5,7 @@
   --stage-block: calc(100svh - var(--header-row, var(--mish-size-header)));
 
   /* Narrow screens: the stage is a band at the top, the content stands below it. */
-  --band-block: var(--mish-size-stage-narrow);
+  --band-block: var(--landing-band, var(--mish-size-stage-narrow));
 
   position: relative;
   background: var(--mish-color-stage);
@@ -63,10 +63,9 @@
   font-weight: var(--mish-text-display-hero-weight);
   line-height: var(--mish-text-display-hero-line-height);
   letter-spacing: var(--mish-text-display-hero-letter-spacing);
-  text-wrap: balance;
 
-  /* A large default font on a phone: the word breaks at a syllable. */
-  hyphens: auto;
+  /* Between words only: `overflow-wrap` of the story splits a word that is wider than the line by itself. */
+  text-wrap: balance;
 }
 
 .lead {
@@ -305,7 +304,7 @@ a.outline:hover {
   line-height: var(--mish-text-display-line-height);
 }
 
-@media (width >= 64rem) {
+@media (width >= 48rem) {
   .stageHolder {
     block-size: calc(100svh - var(--mish-header-offset, 0rem));
   }
@@ -328,6 +327,16 @@ a.outline:hover {
 
   .intro {
     margin-block-start: calc(-1 * var(--stage-block));
+  }
+
+  /* The last step is lower than the stage by the cookie strip: the room after it keeps the stage from being pushed
+     under the header. */
+  .story {
+    display: flow-root;
+  }
+
+  .step:last-child {
+    margin-block-end: var(--mish-cookie-bar-height, 0);
   }
 
   .wrap {
@@ -353,14 +362,63 @@ a.outline:hover {
     max-inline-size: 35rem;
     padding-block: var(--mish-space-6);
   }
+}
 
+@media (width >= 64rem) {
   .chip {
     min-block-size: 2.25rem;
   }
 }
 
+/* A tablet and a small window: the text keeps to its half, the model has the other one (StageView.module.css). */
+@media (width >= 48rem) and (width < 64rem) {
+  .copy {
+    max-inline-size: 50%;
+  }
+
+  .plate {
+    max-inline-size: min(25rem, 50%);
+  }
+
+  .card {
+    max-inline-size: 50%;
+    padding: var(--mish-space-6);
+  }
+}
+
+/* A phone: the opening's text stands in the middle of what the band leaves, not at its top. */
+@media (width < 48rem) {
+  .intro .wrap {
+    justify-content: center;
+  }
+
+  .plate {
+    margin-block-start: var(--mish-space-2);
+  }
+}
+
+/* A short phone: smaller text, so that the headline, the text and both buttons are in the first view. */
+@media (width < 48rem) and (height >= 30rem) and (height < 40rem) {
+  .copy {
+    gap: var(--mish-space-2);
+  }
+
+  .copy h1 {
+    font-size: 2rem;
+  }
+
+  .lead {
+    font-size: var(--mish-text-body-size);
+    line-height: var(--mish-text-body-line-height);
+  }
+
+  .intro .wrap {
+    padding-block: var(--mish-space-2);
+  }
+}
+
 /* A low window on a narrow screen (also 400 % zoom): a stage that stays would leave no room for the text. */
-@media (width < 64rem) and (height < 30rem) {
+@media (width < 48rem) and (height < 30rem) {
   .stageHolder {
     position: relative;
     inset-block-start: 0;
@@ -369,6 +427,17 @@ a.outline:hover {
 
   .step {
     min-block-size: 0;
+  }
+}
+
+/* A low wide window (a phone in landscape): a smaller headline, so that the text is in sight too. */
+@media (width >= 48rem) and (height < 30rem) {
+  .copy h1 {
+    font-size: 2.25rem;
+  }
+
+  .intro .wrap {
+    padding-block: var(--mish-space-4);
   }
 }
 

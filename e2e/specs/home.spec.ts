@@ -152,6 +152,25 @@ for (const notch of [100, 120, 240]) {
   });
 }
 
+for (const [width, height] of [
+  [700, 900],
+  [768, 1024],
+] as const) {
+  test(`steps: at ${width}x${height} a wheel notch stops on a whole step`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto('/');
+    await expect(page.locator('[data-prerendered]')).toHaveCount(0);
+    await restingAt(page);
+    await page.mouse.move(width / 2, height - 200);
+    for (const id of ['chapter', 'model', 'quiz']) {
+      await page.mouse.wheel(0, 120);
+      await restingAt(page);
+      const above = await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop));
+      expect(Math.abs((await stepTop(page, id)) - above), id).toBeLessThanOrEqual(1);
+    }
+  });
+}
+
 // The medical faculty first, as in the accepted design of the page.
 const faculties = [
   { id: 'lfhk', name: landing.facultyLfhkAlt },
@@ -242,6 +261,100 @@ for (const width of [393, 320]) {
         expect(box!.x + box!.width, name).toBeLessThanOrEqual(width);
       }
     }
+  });
+}
+
+/** The words of the headline that stand on more than one line. */
+const splitWords = (page: Page) =>
+  h1(page).evaluate((heading) => {
+    const node = heading.firstChild!;
+    return [...node.textContent!.matchAll(/\S+/g)]
+      .filter((word) => {
+        const range = document.createRange();
+        range.setStart(node, word.index);
+        range.setEnd(node, word.index + word[0].length);
+        return range.getClientRects().length > 1;
+      })
+      .map((word) => word[0]);
+  });
+
+for (const locale of ['cs-CZ', 'en-US']) {
+  test(`the two layouts in ${locale}: whole words in the headline; from 768 px the text beside the model`, async ({
+    browser,
+  }) => {
+    for (const [width, height] of [
+      [390, 844],
+      [768, 1024],
+      [986, 747],
+      [1280, 800],
+    ] as const) {
+      const context = await browser.newContext({ locale, viewport: { width, height }, reducedMotion: 'reduce' });
+      const page = await context.newPage();
+      await page.goto('/');
+      await expect(page.locator('[data-prerendered]')).toHaveCount(0);
+      await page.evaluate(() => document.fonts.ready);
+      expect(await splitWords(page), `${width} px`).toEqual([]);
+      const chips = stageBox(page).locator('[data-callout][data-visible="true"] > span:last-child');
+      await expect.poll(() => chips.count()).toBeGreaterThan(0);
+      const heading = (await h1(page).boundingBox())!;
+      const stage = (await stageBox(page).boundingBox())!;
+      if (width < 768) expect(heading.y, `${width} px`).toBeGreaterThanOrEqual(stage.y + stage.height);
+      else {
+        const right = await intro(page)
+          .locator('h1')
+          .evaluate((el) => el.parentElement!.getBoundingClientRect().right);
+        // The names on the model mark where it is: all of them beside the text.
+        for (const chip of await chips.all())
+          expect((await chip.boundingBox())!.x, `${width} px`).toBeGreaterThanOrEqual(right);
+      }
+      await context.close();
+    }
+  });
+}
+
+for (const [width, height] of [
+  [390, 844],
+  [768, 1024],
+] as const) {
+  test(`the header stays on the page at ${width}x${height}: in every section and at its end, anchors below it`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('/');
+    await expect(page.locator('[data-prerendered]')).toHaveCount(0);
+    const header = page.getByRole('banner');
+    const bottom = async () => {
+      const box = (await header.boundingBox())!;
+      return box.y + box.height;
+    };
+    for (const id of ['chapter', 'model', 'quiz']) {
+      await page.evaluate((hash) => (window.location.hash = hash), id);
+      await expect.poll(async () => (await header.boundingBox())!.y, id).toBe(0);
+      expect((await stageBox(page).boundingBox())!.y, id).toBeGreaterThanOrEqual((await bottom()) - 1);
+      expect(await stepTop(page, id), id).toBeGreaterThanOrEqual((await bottom()) - 1);
+    }
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await expect.poll(async () => (await header.boundingBox())!.y).toBe(0);
+  });
+}
+
+for (const [width, height] of [
+  [768, 1024],
+  [1023, 768],
+] as const) {
+  test(`the header stays on another page at ${width}x${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto('/info');
+    await expect(h1(page)).toHaveText(texts.info.title);
+    await page.evaluate(() => window.scrollTo(0, 400));
+    await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(0);
+    const header = page.getByRole('banner');
+    await expect.poll(async () => (await header.boundingBox())!.y).toBe(0);
+    const offset = await page.evaluate(() =>
+      getComputedStyle(document.documentElement).getPropertyValue('--mish-header-offset').trim(),
+    );
+    expect(offset).toBe(`${(await header.boundingBox())!.height}px`);
   });
 }
 

@@ -83,7 +83,7 @@
   display: none;
 }
 
-@media (width >= 64rem) {
+@media (width >= 48rem) {
   .frame {
     aspect-ratio: 1440 / 836;
     inset-inline-start: 76%;
@@ -96,6 +96,21 @@
 
   .labelsWide {
     display: block;
+  }
+}
+
+/* The poster, the canvas and the labels share a box inside the stage. A tablet and a small window: the box is at most
+   as high as 5 : 8 of its width, so the model stays in the half beside the text. */
+@media (width >= 48rem) and (width < 64rem) {
+  .stage > div {
+    inset-block: max(0rem, (100% - 62.5cqw) / 2);
+  }
+}
+
+/* A phone: the stand-in is small in its picture, so the box is larger than the band and the model fills it. */
+@media (width < 48rem) {
+  .stage:not([data-scan]) > div {
+    inset-block: -14%;
   }
 }
 

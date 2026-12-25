@@ -204,6 +204,15 @@ test.describe('the size of the scene across widths', () => {
   test.use({ viewport: { width: 768, height: 1024 } });
   const button = (page: Page, key: string) => page.getByRole('button', { name: catalogText(`chapters:${key}`) });
 
+  test('the header stays and the model sticks under it', { tag: ['@chapters', '@stack'] }, async ({ page }) => {
+    await open(page);
+    await page.evaluate(() => window.scrollTo(0, 600));
+    const header = page.getByRole('banner');
+    await expect.poll(async () => (await box(header)).y).toBe(0);
+    const { height } = await box(header);
+    await expect.poll(async () => Math.abs((await box(model(page))).y - height)).toBeLessThanOrEqual(1);
+  });
+
   test('collapsed, then wider: the model is shown', { tag: ['@chapters', '@stack'] }, async ({ page }) => {
     await open(page);
     await button(page, 'reader.model.collapse').click();
