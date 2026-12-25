@@ -224,6 +224,7 @@ function Listing({ Page, basePath }: RemoteAppProps) {
       onOpenChange={(open) => !open && close()}
       title={t('list.create.title')}
       closeLabel={t('list.create.close')}
+      isCloseDisabled={busy}
       actions={() => (
         <>
           <Button variant="secondary" onPress={close} isDisabled={busy}>

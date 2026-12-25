@@ -63,15 +63,21 @@ const shortened = (description: string) => description.replace(/\s*\n\s*/g, '\n'
  * `/courses` (PV-4, #228; #449 the shared filter bar as the other listings). A student: "Moje kurzy" – published courses
  * with a chapter they may read (`visible=true`, CRS-030), search and sort only. A teacher: their own courses or all of
  * them (Zobrazit, Q10 A), Stav, with "Nový kurz". An admin: all courses and Stav (no creating, D2).
- * "Zapsat se kódem" is a dialog over the list; `/courses/join` is the list with that dialog open (#863).
+ * "Zapsat se kódem" is a dialog over the list; `/courses/join` is the list with that dialog open (#863). Before the
+ * sign-in that address is titled by it, so the visitor knows what they sign in for.
  */
 export function CourseListPage(props: RemoteAppProps) {
   const { t } = useTranslation('courses');
+  const atJoin = useAtJoin(props.basePath);
   return (
-    <SignedIn Page={props.Page} title={t('list.title')}>
+    <SignedIn Page={props.Page} title={atJoin ? t('list.joinByCode') : t('list.title')}>
       <Listing {...props} />
     </SignedIn>
   );
+}
+
+function useAtJoin(basePath: string): boolean {
+  return useLocation().pathname.replace(/\/+$/, '') === hrefs.join(basePath);
 }
 
 function Listing({ Page, basePath }: RemoteAppProps) {
@@ -84,25 +90,10 @@ function Listing({ Page, basePath }: RemoteAppProps) {
   const { values } = filters;
   const teacher = viewer.isTeacher;
   const navigate = useNavigate();
-  const { pathname, search } = useLocation();
-  const atJoin = pathname.replace(/\/+$/, '') === hrefs.join(basePath);
+  const { search } = useLocation();
+  const atJoin = useAtJoin(basePath);
   const [joinPressed, setJoinPressed] = useState(false);
   const joining = joinPressed || atJoin;
-  /** The dialog that the address opened has no button that opened it: the keyboard goes to the title's one. */
-  const refocusJoinRef = useRef(false);
-  useEffect(() => {
-    if (joining || !refocusJoinRef.current) return;
-    refocusJoinRef.current = false;
-    const timer = setTimeout(() => document.querySelector<HTMLElement>('[data-tour="courses-join"]')?.focus(), 50);
-    return () => clearTimeout(timer);
-  }, [joining]);
-  const closeJoin = () => {
-    setJoinPressed(false);
-    if (!atJoin) return;
-    refocusJoinRef.current = true;
-    // In place of the entry of /courses/join: Back does not stop at the list twice.
-    void navigate({ pathname: basePath, search }, { replace: true, state: SAME_PAGE_STATE });
-  };
   const manager = isStaff(viewer);
   const scoped = hasScope(viewer);
 
@@ -127,6 +118,30 @@ function Listing({ Page, basePath }: RemoteAppProps) {
   const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const elements = courses.data?.elements ?? [];
   const failed = courses.isError && !courses.data;
+  const empty = courses.data !== undefined && elements.length === 0;
+  /**
+   * Where the keyboard goes once the dialog is closed, when what opened it cannot take it back: the address has no
+   * button ('title'), the empty list's button goes with the empty list once a joined group brought a course ('empty').
+   */
+  const refocusJoinRef = useRef<'title' | 'empty' | null>(null);
+  useEffect(() => {
+    const to = refocusJoinRef.current;
+    if (joining || !to || (to === 'empty' && empty)) return;
+    refocusJoinRef.current = null;
+    const timer = setTimeout(() => {
+      // From the empty list only a keyboard that was dropped: the person may have gone elsewhere meanwhile.
+      if (to === 'empty' && document.activeElement !== document.body) return;
+      document.querySelector<HTMLElement>('[data-tour="courses-join"]')?.focus();
+    }, 50);
+    return () => clearTimeout(timer);
+  }, [joining, empty]);
+  const closeJoin = () => {
+    setJoinPressed(false);
+    if (!atJoin) return;
+    refocusJoinRef.current = 'title';
+    // In place of the entry of /courses/join: Back does not stop at the list twice.
+    void navigate({ pathname: basePath, search }, { replace: true, state: SAME_PAGE_STATE });
+  };
   // #443: the h1 names the listing: after a pressed "Zkusit znovu" that brought the courses, the keyboard goes there (one
   // that failed again: to the new button), not to <body>.
   const retryFocus = usePageRetryFocus(courses.data !== undefined, failed);
@@ -146,7 +161,14 @@ function Listing({ Page, basePath }: RemoteAppProps) {
           {t('list.groups')}
         </Link>
       ) : null}
-      <Button variant="secondary" onPress={() => setJoinPressed(true)} data-tour="courses-join">
+      <Button
+        variant="secondary"
+        onPress={() => {
+          refocusJoinRef.current = null;
+          setJoinPressed(true);
+        }}
+        data-tour="courses-join"
+      >
         {t('list.joinByCode')}
       </Button>
     </span>
@@ -227,7 +249,20 @@ function Listing({ Page, basePath }: RemoteAppProps) {
         title={manager ? t('list.empty.teacherTitle') : t('list.empty.studentTitle')}
         description={manager ? t('list.empty.teacherText') : t('list.empty.studentText')}
         // Joining by a code is the one step a student can take (#663).
-        action={manager ? create : <Button onPress={() => setJoinPressed(true)}>{t('list.joinByCode')}</Button>}
+        action={
+          manager ? (
+            create
+          ) : (
+            <Button
+              onPress={() => {
+                refocusJoinRef.current = 'empty';
+                setJoinPressed(true);
+              }}
+            >
+              {t('list.joinByCode')}
+            </Button>
+          )
+        }
       />
     );
   } else {

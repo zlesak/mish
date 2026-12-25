@@ -12,12 +12,14 @@ const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 let answer: () => Response | Promise<Response>;
 let listReads = 0;
+/** What the list holds: empty unless a test says a joined group brought a course. */
+let courses: unknown[] = [];
 const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
   const url = new URL(String(input), 'https://app');
   if ((init?.method ?? 'GET') === 'POST' && url.pathname === '/api/groups/join') return answer();
   if (url.pathname === '/api/courses') {
     listReads++;
-    return json({ total: 0, page: 0, elements: [] });
+    return json({ total: courses.length, page: 0, elements: courses });
   }
   return json({ type: 'about:blank', title: 'Not found', status: 404, code: 'NOT_FOUND' }, 404);
 });
@@ -30,6 +32,7 @@ beforeAll(async () => {
 }, 60_000);
 beforeEach(() => {
   fetchSpy.mockClear();
+  courses = [];
   answer = () => json({ groupId: 'g1', name: 'Anatomie 1. ročník' });
 });
 afterEach(() => cleanup());
@@ -146,6 +149,33 @@ describe('#863: "Zapsat se kódem" is a dialog over the list of courses', () => 
     await user.click(await screen.findByRole('button', { name: t('join.toCourses') }));
     await waitFor(() => expect(dialog()).toBeNull());
     expect(listReads).toBeGreaterThan(before);
+  });
+
+  it("from the empty list, whose button goes with the joined course: the keyboard is on the title's button", async () => {
+    const user = userEvent.setup();
+    render(remote(i18n, '/courses'));
+    await screen.findByText(i18n.t('courses:list.empty.studentTitle'));
+    const [, empty] = screen.getAllByRole('button', { name: i18n.t('courses:list.joinByCode') });
+    await user.click(empty!);
+    await screen.findByRole('dialog', { name: t('join.title') });
+    courses = [{ id: 'K', name: 'Mozek', state: 'published', version: 1, ownerIds: [], chapterIds: ['c1'] }];
+    await user.keyboard('ABCD2345{Enter}');
+    await user.click(await screen.findByRole('button', { name: t('join.toCourses') }));
+    await screen.findByRole('link', { name: 'Mozek', hidden: true });
+    await waitFor(() => expect(dialog()).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(opener()));
+  });
+
+  it('from the empty list, closed without joining: the keyboard goes back to its button', async () => {
+    const user = userEvent.setup();
+    render(remote(i18n, '/courses'));
+    await screen.findByText(i18n.t('courses:list.empty.studentTitle'));
+    const [, empty] = screen.getAllByRole('button', { name: i18n.t('courses:list.joinByCode') });
+    await user.click(empty!);
+    await screen.findByRole('dialog', { name: t('join.title') });
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(dialog()).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(empty));
   });
 
   it('/courses/join is the list with the dialog open; closing leaves /courses', async () => {

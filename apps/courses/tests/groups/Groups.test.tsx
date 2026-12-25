@@ -290,7 +290,9 @@ describe('#863: a new group is founded in a dialog over the list', () => {
     fireEvent.submit(form);
     await waitFor(() => expect(calls('POST', '/api/groups')).toHaveLength(1));
     await user.keyboard('{Escape}');
-    await user.click(screen.getByRole('button', { name: t('list.create.close') }));
+    const close = screen.getByRole<HTMLButtonElement>('button', { name: t('list.create.close') });
+    expect(close.disabled).toBe(true);
+    await user.click(close);
     expect(dialog()).toBeTruthy();
     expect(screen.queryByRole('alertdialog')).toBeNull();
     await act(async () => release());
