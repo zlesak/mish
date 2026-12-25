@@ -432,7 +432,7 @@
     "FILE_FAILED": "{file}: {reason}",
     "FILE_INTERRUPTED": "Nahrávání {file} se přerušilo. Zkuste ho nahrát znovu.",
     "UNPLACED_CSV_WITHOUT_TEXTURE": "{file}: k souboru oblastí chybí textura se stejným názvem.",
-    "UNPLACED_CSV_FOR_MAIN_TEXTURE": "{file}: hlavní textura oblasti nemá; oblasti patří k dalším texturám.",
+    "UNPLACED_CSV_FOR_MAIN_TEXTURE": "{file}: hlavní textura oblasti nemá; oblasti patří k dalším texturám. Zvolte jako hlavní jiný obrázek (můžete ho přidat), nebo soubor oblastí odeberte.",
     "UNPLACED_SECOND_CSV": "{file}: textura už má jiný soubor oblastí.",
     "UNPLACED_SECOND_MODEL": "{file}: model může mít jen jeden soubor modelu.",
     "unknown": "{file}: soubor nejde použít."

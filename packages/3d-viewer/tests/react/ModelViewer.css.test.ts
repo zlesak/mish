@@ -38,3 +38,13 @@ describe('the viewer filling a column of a host (#613)', () => {
     expect(fill).toContain('grid-template-rows: minmax(min(12rem, 30svh), 1fr) minmax(4.75rem, auto);');
   });
 });
+
+describe('the tooltip of "Vzhled" with nothing above it in the rail', () => {
+  // A quiz or a model without areas: above the button the stage would clip it. On a phone the rail lies under the
+  // model, where above is inside the stage.
+  it('goes below the button on a wide screen', () => {
+    expect(css).toMatch(
+      /@media \(width >= 40rem\) \{\s*\.rail > \.appearanceDock:first-child \.tooltip \{\s*inset-block: calc\(100% \+ var\(--mish-space-1\)\) auto;\s*\}/,
+    );
+  });
+});

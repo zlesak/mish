@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { Model } from './Model';
-import { download } from './download';
+import { download, unlessAborted } from './download';
 import { assertGlbWithinBudget } from './glbBudget';
 import {
   loadMeshoptDecoder,
@@ -175,7 +175,7 @@ export class ModelManager {
 
       const loaded = source.isGltf
         ? await this.loadGltfModel(targetModel, auth, source, onProgress)
-        : await this.loadObjModel(targetModel, auth, source, onProgress);
+        : await this.loadObjModel(targetModel, auth, source, onProgress, abort.signal);
 
       // Between the removal above and here the file may have been removed or another model asked for. A stale result
       // must not touch the model: assigning it to modelLoader would replace the object that a newer display already
@@ -221,19 +221,20 @@ export class ModelManager {
     auth: AuthHeaders,
     source: ModelSource,
     onProgress?: ProgressCallback,
+    signal?: AbortSignal,
   ): Promise<THREE.Object3D> {
     onProgress?.(50, 'parsing-model');
     try {
       // A lone CR ends a line for the upload check, but not for OBJLoader.
       const text = new TextDecoder().decode(source.data).replace(/\r\n?/g, '\n');
-      const loader = (await this.createObjLoader(auth)) as ObjParser;
+      const loader = (await this.createObjLoader(auth, signal)) as ObjParser;
       const obj = loader.parse(OBJ_START.test(text) ? text : '');
       assertGeometry(obj);
       this.applyMainTexture(model, obj);
       onProgress?.(100, 'model-loaded');
       return obj;
     } catch (error) {
-      this.logError('Error loading OBJ model:', error);
+      if (!signal?.aborted) this.logError('Error loading OBJ model:', error);
       onProgress?.(0, 'error');
       throw error;
     }
@@ -354,9 +355,11 @@ export class ModelManager {
    * server serves converted GLB (R28), so most scenes never parse an OBJ. A chunk that fails to download fails this
    * display like a broken file (the error state with retry).
    */
-  private async createObjLoader(auth: AuthHeaders): Promise<ObjParser> {
-    const { OBJLoader } = await import('../onDemand');
-    const loader = new OBJLoader();
+  private async createObjLoader(auth: AuthHeaders, signal?: AbortSignal): Promise<ObjParser> {
+    // Cancelled while the code is on its way (#808); what is processed by then is drawn after all.
+    const code = await unlessAborted(import('../onDemand'), signal?.aborted ? undefined : signal);
+    if (code === 'aborted') throw signal!.reason;
+    const loader = new code.OBJLoader();
     loader.setRequestHeader(auth);
     return loader;
   }

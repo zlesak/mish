@@ -233,6 +233,26 @@ describe('publishing with warnings (#46): "Publikovat model s upozorněními?"',
     expect(calls('POST', '/api/models/m9/publish')).toBe(0);
   });
 
+  it('"Uložit jako koncept" of the dialog puts the keyboard on the draft button that waits (#764)', async () => {
+    const user = await fillForm(objWithoutUv());
+    const real = api.getMockImplementation()!;
+    onTestFinished(() => void api.mockImplementation(real));
+    let answer!: (response: Response) => void;
+    api.mockImplementation((input, init) =>
+      init?.method === 'POST' && String(input).endsWith('/api/models')
+        ? new Promise<Response>((resolve) => (answer = resolve))
+        : real(input, init),
+    );
+    await user.click(screen.getByRole('button', { name: t('form.publish') }));
+    await screen.findByRole('alertdialog', { name: t('form.warningsDialog.title') });
+    await user.click(screen.getAllByRole('button', { name: t('form.saveDraft') }).at(-1)!);
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(document.querySelector('[data-save-button="draft"]')));
+    // The save ends here: one still waiting gives up after 90 s, inside whatever test runs then.
+    await act(async () => answer(json({ type: 'x', title: 'x', status: 422, code: 'VALIDATION_FAILED' }, 422)));
+    expect(await screen.findByText(t('form.saveFailed'))).toBeTruthy();
+  });
+
   it('Přesto publikovat creates and publishes', async () => {
     const user = await fillForm(objWithoutUv());
     await user.click(screen.getByRole('button', { name: t('form.publish') }));
@@ -2601,6 +2621,10 @@ describe('#715: leaving the model form while its save is on its way', () => {
     await user.type(await screen.findByRole('textbox', { name: t('form.name') }), '!');
     await user.click(screen.getByRole('button', { name: t('form.save') }));
     await waitFor(() => expect(calls('PUT', '/api/models/m9')).toBe(1));
+    // #764: the pressed button is not disabled, so the browser leaves the keyboard on it.
+    const pressed = document.querySelector('[data-save-button="draft"]')!;
+    expect(pressed.hasAttribute('disabled')).toBe(false);
+    expect(pressed.getAttribute('aria-disabled')).toBe('true');
     expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBe(false);
     await user.click(screen.getByRole('link', { name: 'Informace' }));
     expect(await screen.findByRole('alertdialog', { name: i18n.t('common:save.leave.title') })).toBeTruthy();
@@ -2642,7 +2666,12 @@ describe('#715: a model publish without an answer', () => {
     await user.click(screen.getByRole('button', { name: t('form.publish') }));
     await waitFor(() => expect(calls('POST', '/api/models/m9/publish')).toBe(1));
     await act(() => vi.advanceTimersByTimeAsync(16_000));
-    expect(screen.getByText(i18n.t('common:save.slow.title'))).toBeTruthy();
+    // #764: said in the bar, in sight from anywhere on the page, and the pressed button keeps the keyboard.
+    const bar = screen.getByRole('region', { name: t('form.bar') });
+    expect(within(bar).getByText(i18n.t('common:save.slow.title'))).toBeTruthy();
+    const pressed = within(bar).getByRole('button', { name: new RegExp(t('form.publish')) });
+    expect(pressed.hasAttribute('disabled')).toBe(false);
+    expect(pressed.getAttribute('aria-disabled')).toBe('true');
     await act(() => vi.advanceTimersByTimeAsync(80_000));
     expect(await screen.findByText(t('form.publishFailed.title'))).toBeTruthy();
   });

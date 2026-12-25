@@ -676,6 +676,13 @@
   inset-block: calc(100% + var(--mish-space-1)) auto;
 }
 
+/* Nothing above "Vzhled" in the rail (a quiz, a model without areas): their tooltips go below too. */
+@media (width >= 40rem) {
+  .rail > .appearanceDock:first-child .tooltip {
+    inset-block: calc(100% + var(--mish-space-1)) auto;
+  }
+}
+
 /* Folded: the orientation icon alone, 2.5rem, in the stage's corner. */
 .viewCube[data-open='false'] .cubeCorner {
   position: static;

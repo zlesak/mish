@@ -104,8 +104,8 @@ const onCreated = vi.fn();
 let findings: EditorFinding[];
 
 /** The hook over the real form state and a fake rich-text editor; the editor's own check is `findings`. */
-function save({ isNew = false } = {}) {
-  const chapter = isNew ? undefined : stored;
+function save({ isNew = false, published = false } = {}) {
+  const chapter: Chapter | undefined = isNew ? undefined : published ? { ...stored, state: 'published' } : stored;
   findings = [];
   const client = testQueryClient();
   const unknownRef = { current: undefined as number | undefined };
@@ -312,6 +312,12 @@ describe('useChapterSave', () => {
     expect(s.hook().state.differencesShown).toBe(true);
     await s.run(() => s.hook().openConflict());
     expect(s.hook().state.differencesShown).toBe(false);
+  });
+
+  it('the focus returns to a button a published chapter has, also after the leave question saved it', async () => {
+    const s = save({ published: true });
+    await s.run(() => s.hook().requestSave('draft'));
+    expect(s.hook().returnsTo()).toBe('main');
   });
 
   it('a create without an answer is repeated under its key, and the newer text written over what it made', async () => {

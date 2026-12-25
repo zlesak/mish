@@ -418,11 +418,6 @@ function ChapterEditorForm(props: FormProps) {
       }
     >
       <div className={styles.editor}>
-        {takesLong ? (
-          <Notification tone="warning" title={t('common:save.slow.title')}>
-            <p>{t('common:save.slow.text')}</p>
-          </Notification>
-        ) : null}
         {reloadFailed ? (
           <div ref={reloadFailedRef} tabIndex={-1}>
             <Notification
@@ -615,6 +610,7 @@ function ChapterEditorForm(props: FormProps) {
           manages={manages}
           dirty={dirty}
           saving={saving}
+          takesLong={takesLong}
           subchapters={subchapterCount}
           models={modelIds.length}
           previewing={mode === 'preview'}

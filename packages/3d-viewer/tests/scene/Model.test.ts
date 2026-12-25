@@ -211,3 +211,12 @@ describe('Model', () => {
     expect(model.uvSampling().flipY).toBe(false);
   });
 });
+
+it('#805 a main texture taken away leaves no old picture owed a redraw', () => {
+  const model = new Model('m1', '/m1.glb');
+  model.setMainTexture('/a.png', new THREE.Texture());
+  model.setMainTexture('/b.png', new THREE.Texture());
+  expect(model.mainTextureOwed).toBe(true);
+  model.clearMainTexture();
+  expect(model.mainTextureOwed).toBe(false);
+});

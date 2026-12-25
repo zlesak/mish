@@ -493,11 +493,8 @@ describe('ThreeJSScene', () => {
     expect((bareRegister.mock.calls[0]![2] as () => unknown)()).toEqual([]);
   });
 
-  it('runs wrapper operations, busy notifications and thumbnail restore flow', async () => {
+  it('runs wrapper operations and busy notifications', async () => {
     const { subject, host, currentModel, modelManager, textureManager } = createSubject();
-    vi.spyOn(internals(subject) as { waitForSceneSettle: () => Promise<void> }, 'waitForSceneSettle').mockResolvedValue(
-      undefined,
-    );
     const onAreaFocus = vi.fn();
     Object.assign(host, { onAreaFocus });
     const flyTo = vi.spyOn(rig(subject), 'flyTo');
@@ -519,10 +516,6 @@ describe('ThreeJSScene', () => {
     await subject.applyMaskToMainTexture('model-1', 'mask-1', '#ff0000', 0.4);
     await subject.areaFocusSettled();
 
-    currentModel.addOtherTexture('mask-1', new THREE.Texture());
-    Object.assign(internals(subject), { lastSelectedTextureId: 'mask-1' });
-    const thumbnail = await subject.getThumbnail('model-1', 120, 80);
-
     expect(modelManager.loadModel).toHaveBeenCalledWith('/models/femur.glb', 'model-1', true, 'q-1');
     expect(modelManager.removeModel).toHaveBeenCalledWith('model-1', expect.any(Function));
     // Removing the file must also drop the registration and the cached bytes, or a later display request would
@@ -543,6 +536,9 @@ describe('ThreeJSScene', () => {
       { Authorization: 'Bearer token-1' },
       expect.any(Function),
       expect.any(AbortSignal),
+      // What a replacement of a shown texture needs (#805).
+      expect.any(Function),
+      expect.any(Function),
     );
     expect(textureManager.switchOtherTexture).toHaveBeenCalled();
     expect(textureManager.switchToMainTexture).toHaveBeenCalled();
@@ -550,7 +546,6 @@ describe('ThreeJSScene', () => {
     expect(onAreaFocus).toHaveBeenCalledWith(
       expect.objectContaining({ modelId: 'model-1', textureId: 'mask-1', color: '#ff0000' }),
     );
-    expect(thumbnail).toBe('data:image/png;base64,thumb');
     expect(render).toHaveBeenCalled();
     expect(host.onBusyChange).toHaveBeenCalledWith('apply-mask');
     expect(host.onBusyChange).toHaveBeenLastCalledWith(null);
@@ -570,6 +565,21 @@ describe('ThreeJSScene', () => {
 
     expect(flyTo).not.toHaveBeenCalled();
     expect(subject.getLastAreaFocus()?.focus.target).toEqual([1, 1, 1]);
+  });
+
+  it('hands the model on screen to its picture, none without a model or after a dispose (#674)', async () => {
+    const { subject, currentModel, modelManager } = createSubject();
+    const renderer = internals(subject)['renderer' as never];
+    currentModel.modelLoader = new THREE.Group();
+    expect(subject.pictureSource()).toMatchObject({ model: currentModel, renderer });
+
+    currentModel.modelLoader = null;
+    expect(subject.pictureSource()).toBeNull();
+    currentModel.modelLoader = new THREE.Group();
+    modelManager.getCurrentModel.mockReturnValueOnce(null as never);
+    expect(subject.pictureSource()).toBeNull();
+    Object.assign(internals(subject), { disposed: true });
+    expect(subject.pictureSource()).toBeNull();
   });
 
   it('handles clear and the busy stack', async () => {
