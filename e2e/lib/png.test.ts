@@ -39,11 +39,13 @@ describe('samePicture (#808)', () => {
   it('allows for the noise of one pixel in a corner', () => {
     expect(samePicture(grey(still), grey(noisy(1, 3)))).toBe(true);
     expect(samePicture(grey(still), grey(noisy(4, -4)))).toBe(true);
+    expect(samePicture(grey(still), grey(noisy(32, 1)))).toBe(true);
   });
 
   it('notices a moved scene, a faint change over many pixels and a clear one in a few', () => {
     expect(samePicture(grey(still), grey(disc(11)))).toBe(false);
-    expect(samePicture(grey(still), grey(noisy(5, 1)))).toBe(false);
+    expect(samePicture(grey(still), grey(noisy(33, 1)))).toBe(false);
+    expect(samePicture(grey(still), grey(noisy(5, 2)))).toBe(false);
     expect(samePicture(grey(still), grey(noisy(1, 12)))).toBe(false);
     expect(samePicture(grey(still), makePng(40, 31))).toBe(false);
   });

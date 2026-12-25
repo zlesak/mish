@@ -81,19 +81,24 @@ function pixels(png: Buffer): { width: number; channels: number; bytes: Buffer }
   return { width, channels, bytes };
 }
 
-/** How much of a difference is the renderer's noise (#808: one pixel by 3 levels on a still scene). */
-const NOISE = { pixels: 4, levels: 4 };
+/**
+ * How much of a difference is the renderer's noise on a still scene (#808: one pixel by 3 levels, nine pixels by 1):
+ * a few pixels a few levels off, and some more by one level.
+ */
+const NOISE = { pixels: 4, levels: 4, faint: 32 };
 
-/** Whether two screenshots show the same: equal but for a few pixels a few levels off. A moved picture is not. */
+/** Whether two screenshots show the same: equal but for {@link NOISE}. A moved picture is not. */
 export function samePicture(first: Buffer, second: Buffer): boolean {
   if (first.equals(second)) return true;
   const [a, b] = [pixels(first), pixels(second)];
   if (a.width !== b.width || a.channels !== b.channels || a.bytes.length !== b.bytes.length) return false;
   let off = 0;
+  let faint = 0;
   for (let at = 0; at < a.bytes.length; at += a.channels) {
     let most = 0;
     for (let c = 0; c < a.channels; c++) most = Math.max(most, Math.abs(a.bytes[at + c]! - b.bytes[at + c]!));
-    if (most > NOISE.levels || (most > 0 && ++off > NOISE.pixels)) return false;
+    if (most > NOISE.levels || (most > 1 && ++off > NOISE.pixels) || (most === 1 && ++faint > NOISE.faint))
+      return false;
   }
   return true;
 }
