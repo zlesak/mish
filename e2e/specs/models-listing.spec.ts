@@ -2,6 +2,9 @@
 // the previous filter), the teacher's Moje is remembered on the device, the Filtry panel loads its date fields only
 // when opened, and LCP of the signed-in listing on the reference network (nfr.md) at p75.
 import { expect, test } from '@playwright/test';
+import { apiAs, createModelViaApi } from '../lib/api';
+import { CARD_HEIGHT, CARD_WIDTHS, card, expectCard } from '../lib/list-cards';
+import { deleteModels } from '../lib/quiz-editor-fixture';
 import { SEED_MODEL_NAME } from '../lib/seed';
 import { useSession } from '../lib/session';
 import { texts } from '../lib/texts';
@@ -97,3 +100,42 @@ test(
     expect(vitalsProblems('/models (alice)', samples)).toEqual([]);
   },
 );
+
+// #856: each row has the picture of its model, the same card as in the list of chapters (MOD-041).
+test.describe('the cards of the models', () => {
+  // One worker: the models are uploaded once, under the upload limit of one user.
+  test.describe.configure({ mode: 'default' });
+  const token = `karty${Date.now().toString(36)}`;
+  const names = { pictured: `S obrázkem ${token}`, plain: `Bez obrázku ${token}` };
+  const models: string[] = [];
+  test.beforeAll(async () => {
+    const api = await apiAs('alice');
+    try {
+      for (const pictured of [true, false])
+        models.push(
+          await createModelViaApi(api, {
+            name: pictured ? names.pictured : names.plain,
+            publish: false,
+            pictured,
+          }),
+        );
+    } finally {
+      await api.dispose();
+    }
+  });
+  test.afterAll(async () => {
+    await deleteModels(models);
+  });
+
+  for (const colorScheme of ['light', 'dark'] as const)
+    for (const width of CARD_WIDTHS)
+      test(`${width} px, ${colorScheme}`, { tag: ['@models', '@stack'] }, async ({ page, context }) => {
+        await useSession(context, 'alice');
+        await page.emulateMedia({ colorScheme });
+        await page.setViewportSize({ width, height: CARD_HEIGHT });
+        await page.goto(`/models?q=${token}`);
+        const badge = texts.models.state.draft;
+        await expectCard(card(page, names.pictured), { width, badge, pictured: true });
+        await expectCard(card(page, names.plain), { width, badge, pictured: false });
+      });
+});
