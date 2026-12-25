@@ -10,16 +10,24 @@ export function useStageLayout() {
   const narrow = useMediaQuery(NARROW);
   const railRef = useRef<HTMLDivElement>(null);
   const appearanceRef = useRef<AppearancePanelHandle>(null);
-  const [stageWide, setStageWide] = useState(() => typeof ResizeObserver === 'undefined');
+  const [stageWide, setStageWide] = useState<boolean | null>(() =>
+    typeof ResizeObserver === 'undefined' ? true : null,
+  );
+  // The one of the two there is no room for: closed on the screen, still open for the person (#830).
+  const [aside, setAside] = useState<'panel' | 'appearance' | null>(null);
   /** Whether the panel and an open "Vzhled" may stay open together: never on a phone, else by the rail's height. */
   const holdsBoth = () => !narrow && (!railRef.current || railHoldsBoth(railRef.current));
-  useRailRoom(railRef, narrow, (stage) => {
-    setStageWide(stageIsWide(stage));
-    // The stage shrank under the two: one of them goes, never the one with the focus.
-    if (narrow || !appearanceRef.current?.isOpen() || !panelRef.current?.shown() || holdsBoth()) return;
-    if (appearanceRef.current.hasFocus()) panelRef.current.close();
-    else appearanceRef.current.close();
-  });
+  /** Where both are to be open and do not fit: the one with the focus stays, else the one the person opened. */
+  const makeRoom = () => {
+    const appearance = appearanceRef.current;
+    const panel = panelRef.current;
+    if (!appearance?.wanted() || !panel?.wanted() || holdsBoth()) return setAside(null);
+    setAside((known) => {
+      if (known) return known;
+      if (appearance.hasFocus()) return 'panel';
+      return panel.hasFocus() || panel.touched() ? 'appearance' : 'panel';
+    });
+  };
   // Crossing the phone's width moves and swaps parts of the stage: what had the focus keeps it (read before the commit).
   const [laidOut, setLaidOut] = useState<{ narrow: boolean; focus: Element | null }>({ narrow, focus: null });
   if (laidOut.narrow !== narrow) setLaidOut({ narrow, focus: document.activeElement });
@@ -31,21 +39,27 @@ export function useStageLayout() {
       railRef.current.querySelector<HTMLElement>('[data-panel-toggle] button')?.focus({ preventScroll: true });
     }
   }, [laidOut]);
-  // Both may be open beside the model; below it, on a phone, only one of them stays: a part of the panel is open there
-  // only with the focus in it.
+  // Read once the focus is where it stays.
   useLayoutEffect(() => {
-    const appearance = appearanceRef.current;
-    if (!laidOut.focus || !narrow || !appearance?.isOpen() || !panelRef.current?.shown()) return;
-    appearance.close();
-  }, [laidOut, narrow]);
+    if (laidOut.focus) makeRoom();
+    // Only a change of the layout: the stage's size is heard below.
+    // eslint-disable-next-line react-hooks/exhaustive-deps, @eslint-react/exhaustive-deps
+  }, [laidOut]);
+  useRailRoom(railRef, narrow, (stage) => {
+    setStageWide(stageIsWide(stage));
+    makeRoom();
+  });
 
-  /** The panel opened: "Vzhled" makes room where the two do not fit. */
-  const onPanelShown = () => {
-    if (appearanceRef.current?.isOpen() && !holdsBoth()) appearanceRef.current.close();
-  };
-  const onAppearanceOpen = () => {
-    if (!holdsBoth()) panelRef.current?.close();
+  /**
+   * The person opened or closed one of the two. The other one closes where the two do not fit; one that was set aside
+   * stays closed, so that a later turn opens nothing by itself.
+   */
+  const choose = (which: 'panel' | 'appearance', opened: boolean) => {
+    const other = which === 'panel' ? appearanceRef.current : panelRef.current;
+    if (aside && aside !== which) other?.drop();
+    else if (opened && !holdsBoth()) other?.close();
+    setAside(null);
   };
 
-  return { railRef, panelRef, appearanceRef, narrow, stageWide, onPanelShown, onAppearanceOpen };
+  return { railRef, panelRef, appearanceRef, narrow, stageWide, aside, choose };
 }

@@ -6,9 +6,13 @@ import styles from './ModelViewer.module.css';
 
 export interface AppearancePanelHandle {
   isOpen(): boolean;
-  /** The focus is in the opened panel. */
+  /** The focus is in the opened panel or on its button. */
   hasFocus(): boolean;
   close(): void;
+  /** It is to be open, whether there is room for it or not. */
+  wanted(): boolean;
+  /** Closes it also where it is only set aside for lack of room. */
+  drop(): void;
 }
 
 export interface AppearancePanelProps {
@@ -23,8 +27,10 @@ export interface AppearancePanelProps {
    * quiz). `aria-pressed`, key L.
    */
   callouts?: { pressed: boolean; onToggle: () => void };
-  /** The panel is being opened: what shares its place on a phone steps aside (#668). */
-  onOpen?: () => void;
+  /** There is no room for it beside the panel: closed for as long. */
+  aside?: boolean;
+  /** The person opens (`true`) or closes it: what shares its place makes room (#668). */
+  onChoose?: (opened: boolean) => void;
   /**
    * "Textura oblastí" (#455): an areas texture as it is, or with the main texture showing between its areas; absent =
    * not offered (no texture switch, any quiz, no WebGL 2).
@@ -51,7 +57,8 @@ type BackgroundKind = 'default' | 'color';
 export function AppearancePanel({
   maskOpacity,
   onMaskOpacityChange,
-  onOpen,
+  aside = false,
+  onChoose,
   onBackgroundChange,
   callouts,
   partsTexture,
@@ -59,17 +66,11 @@ export function AppearancePanel({
 }: AppearancePanelProps) {
   const { t } = useTranslation('viewer');
   const id = useId();
-  const [open, setOpen] = useState(false);
+  const [wanted, setWanted] = useState(false);
+  const open = wanted && !aside;
   const [background, setBackground] = useState<BackgroundKind>('default');
   const [color, setColor] = useState('#000000');
   const panelRef = useRef<HTMLDivElement>(null);
-  useImperativeHandle(ref, () => ({
-    isOpen: () => open,
-    hasFocus: () => !!panelRef.current?.contains(document.activeElement),
-    close: () => setOpen(false),
-  }));
-  const transparency = Math.round((1 - maskOpacity) * 100);
-
   const ids = {
     panel: `${id}-appearance`,
     opacity: `${id}-opacity`,
@@ -78,6 +79,16 @@ export function AppearancePanel({
     parts: `${id}-parts`,
     partsNote: `${id}-parts-note`,
   };
+  useImperativeHandle(ref, () => ({
+    isOpen: () => open,
+    hasFocus: () =>
+      !!panelRef.current?.contains(document.activeElement) ||
+      document.activeElement?.getAttribute('aria-controls') === ids.panel,
+    close: () => setWanted(false),
+    wanted: () => wanted,
+    drop: () => setWanted(false),
+  }));
+  const transparency = Math.round((1 - maskOpacity) * 100);
 
   const changeBackground = (event: ChangeEvent<HTMLSelectElement>) => {
     const kind = event.target.value as BackgroundKind;
@@ -97,8 +108,8 @@ export function AppearancePanel({
           aria-controls={ids.panel}
           dismissOnPress
           onPress={() => {
-            if (!open) onOpen?.();
-            setOpen(!open);
+            onChoose?.(!open);
+            setWanted(!open);
           }}
         >
           <PadIcon name="appearance" />
