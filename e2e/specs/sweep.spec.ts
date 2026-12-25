@@ -103,8 +103,9 @@ for (const persona of personas) {
           problems.push(`${route}: axe ${v.id} (${v.impact}) ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`);
         // Content pictures (chapters, guides: <figure><img>) carry information, so an empty alt is a defect here even
         // though axe accepts it as "decorative" (#49; M2-14 mutant: the seeded chapter's image without its alt).
+        // A second copy of a picture says so with aria-hidden (the form of a model, on both backgrounds).
         for (const src of await page
-          .locator('main figure img')
+          .locator('main figure img:not([aria-hidden="true"])')
           .evaluateAll((images) =>
             images
               .filter((img) => !img.getAttribute('alt')?.trim())

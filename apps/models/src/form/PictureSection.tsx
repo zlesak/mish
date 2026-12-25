@@ -218,6 +218,7 @@ export function PictureSection({
                         height={540}
                         // Once for a screen reader: the second is the same picture on another background.
                         alt={mode === 'light' ? t('form.picture.alt', { name }) : ''}
+                        aria-hidden={mode === 'light' ? undefined : true}
                         onError={() => setBroken(src)}
                       />
                     ) : null}
