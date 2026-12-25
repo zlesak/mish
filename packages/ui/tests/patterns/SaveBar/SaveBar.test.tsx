@@ -399,31 +399,6 @@ describe('whether the bar sticks (#815)', () => {
     expect(unstuck()).toBe(false);
   });
 
-  // #828: the button under the pointer must not move away before the press is over.
-  it.each(['pointerup', 'pointercancel'])('waits for a pointer that is down (%s)', async (end) => {
-    const { row, buttons } = stand(280);
-    buttons('Uložit', true);
-    await new Promise((resolve) => setTimeout(resolve));
-    document.dispatchEvent(new Event('pointerdown'));
-    // The save ends while the pointer is down.
-    buttons('Uložit');
-    row(330);
-    expect(unstuck()).toBe(false);
-    document.dispatchEvent(new Event(end));
-    // Not before the click, which comes right after the pointer is up.
-    expect(unstuck()).toBe(false);
-    await waitFor(() => expect(unstuck()).toBe(true));
-  });
-
-  it('a press alone is no reason to judge again', async () => {
-    const { quietly } = stand(280);
-    quietly(330);
-    document.dispatchEvent(new Event('pointerdown'));
-    document.dispatchEvent(new Event('pointerup'));
-    await new Promise((resolve) => setTimeout(resolve));
-    expect(unstuck()).toBe(false);
-  });
-
   it('what changed during a save is judged once it has ended', () => {
     const { row, buttons } = stand(280);
     buttons('Uložit', true);

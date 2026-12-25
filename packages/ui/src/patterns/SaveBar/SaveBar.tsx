@@ -73,14 +73,12 @@ function useReservedHeight(element: HTMLDivElement | null): void {
     // or what the form says of itself, never lets the bar go or back while one is at work (#815).
     let judged = '';
     let high = false;
-    // Nor while a pointer is down: what it is pressing must not move away from under it (#828).
-    let held = false;
     const update = () => {
       const covered = viewport ? window.innerHeight - viewport.height * viewport.scale : 0;
       const row = element.lastElementChild as HTMLElement;
       // A spinner and its words: judged once the save has ended, together with what it left behind (a hint, a notice).
       if (row.querySelector('[data-pending]')) judged = '';
-      else if (!held) {
+      else {
         // The last part of the row is the buttons: their words tell which they are. A message that comes or goes counts
         // too: the editor's own check refuses a press without a save.
         const key = `${element.firstElementChild!.childNodes.length},${window.innerWidth},${window.innerHeight},${element.offsetWidth},${getComputedStyle(root).fontSize},${row.lastElementChild!.textContent}`;
@@ -106,13 +104,6 @@ function useReservedHeight(element: HTMLDivElement | null): void {
     changes.observe(element, { subtree: true, attributeFilter: ['data-pending'] });
     const off = new AbortController();
     for (const source of [window, viewport]) source?.addEventListener('resize', update, off);
-    const press = ({ type }: Event) => {
-      held = type === 'pointerdown';
-      // Judged after the click, which follows the pointer's release at once.
-      if (!held) setTimeout(() => off.signal.aborted || update());
-    };
-    for (const type of ['pointerdown', 'pointerup', 'pointercancel'])
-      document.addEventListener(type, press, { capture: true, signal: off.signal });
     return () => {
       off.abort();
       observer?.disconnect();
