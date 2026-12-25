@@ -279,6 +279,8 @@ describe('the SRC rules of search, through both paths (searchChapters and listCh
       .set(await alice());
     const validate = ajv.getSchema('https://mish.test/api/chapter.yaml#/components/schemas/QuickChapter')!;
     for (const item of res.body) expect(validate(item), JSON.stringify(validate.errors)).toBe(true);
+    expect((res.body as { id: string }[]).map((c) => c.id)).toEqual([id]);
+    expect(res.body[0]).not.toHaveProperty('mainModelPictureId');
   });
 
   it('400 for a missing or too long q; 401 anonymous', async () => {

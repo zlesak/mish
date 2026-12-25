@@ -289,6 +289,17 @@ describe('the picture of a chapter in the lists (#674)', () => {
     expect((await pictures(await root(), id)).list[id]).toBe('pic-Cizi');
   });
 
+  it('the detail and the summary of a chapter carry no picture', async () => {
+    const id = await chapterOver(await pictured('Lebka'));
+    for (const path of [`/api/chapters/${id}`, `/api/chapters/${id}/summary`]) {
+      const res = await http()
+        .get(path)
+        .set(await alice());
+      expect([res.status, res.body.id]).toEqual([200, id]);
+      expect(res.body).not.toHaveProperty('mainModelPictureId');
+    }
+  });
+
   it('a model without a picture and a model that is gone give null', async () => {
     const bare = await chapterOver(await seedModel('Holy', 'published'));
     const gone = await pictured('Pryc');

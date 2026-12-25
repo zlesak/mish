@@ -324,3 +324,14 @@
     border-end-start-radius: 0;
   }
 }
+
+/* On paper no empty place for a picture that has not loaded. */
+@media print {
+  .panel:has(.specimen img:not([src])) {
+    padding: var(--mish-space-6);
+  }
+
+  .specimen:has(img:not([src])) {
+    display: none;
+  }
+}

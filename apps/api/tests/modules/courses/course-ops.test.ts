@@ -117,6 +117,7 @@ describe('createCourse and updateCourse (CRS-004, CRS-024, CRS-031)', () => {
       { chapterId: b, name: 'B', state: 'draft', accessible: true, grantingOwnerIds: ['alice'] },
       { chapterId: a, name: 'A', state: 'published', accessible: true, grantingOwnerIds: ['alice'] },
     ]);
+    expect(res.body.chapters.filter((c: object) => 'mainModelPictureId' in c)).toEqual([]);
     expectShape('course.yaml#/components/schemas/Course', res.body);
     expect(auditLines().map((l) => [l['event.action'], l['event.outcome'], l['mish.entity.type']])).toContainEqual([
       'course.create',
