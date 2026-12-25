@@ -115,6 +115,80 @@ test(
   },
 );
 
+/** Notes from now on every state of the page: the headings, the number of `main` elements and the tab's title. */
+const record = (page: Page) =>
+  page.evaluate(() => {
+    const seen: string[] = [];
+    (window as unknown as { seen: string[] }).seen = seen;
+    // What is there for people: a page left behind stays mounted, inert and out of sight (SlowStep.module.css).
+    const note = () => {
+      const mains = [...document.querySelectorAll('main')].filter((main) => !main.closest('[inert]'));
+      const headings = mains.map((main) => main.querySelector('h1')?.textContent).join('+');
+      const state = `${mains.length} ${headings} | ${document.title}`;
+      if (seen.at(-1) !== state) seen.push(state);
+    };
+    note();
+    new MutationObserver(note).observe(document.documentElement, {
+      subtree: true,
+      childList: true,
+      characterData: true,
+      attributes: true,
+    });
+  });
+const recorded = (page: Page) => page.evaluate(() => (window as unknown as { seen: string[] }).seen);
+
+/** Holds every script asked for from now on. */
+async function holdCode(page: Page) {
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route(/\.js$/, async (route) => {
+    await held;
+    await route.continue();
+  });
+  return () => release();
+}
+
+/** The old page with the sign, then the loading page, then the next one: never two `main`, never a wrong title. */
+async function staysThenWaits(page: Page, old: string, next: string, step: () => Promise<unknown>) {
+  const release = await holdCode(page);
+  await record(page);
+  await step();
+  await expect(sign(page)).toHaveCount(1);
+  await expect(title(page, old)).toBeVisible();
+  await expect(title(page, LOADING)).toBeAttached();
+  release();
+  await expect(title(page, next)).toBeVisible();
+  const states = await recorded(page);
+  // The next page may show a wait of its own for its data, under its own title.
+  expect(states.slice(0, 2)).toEqual([`1 ${old} | MISH – ${old}`, `1 ${LOADING} | MISH – ${LOADING}`]);
+  expect(states.at(-1)).toBe(`1 ${next} | MISH – ${next}`);
+  expect(states.filter((state) => !/^1 (.+) \| MISH – \1$/.test(state))).toEqual([]);
+}
+
+async function answers(page: Page) {
+  await signIn(page);
+  await page.route('**/api/**', (route) => {
+    const { pathname } = new URL(route.request().url());
+    if (pathname === '/api/models') return route.fulfill({ json: { elements: [model], total: 1, page: 0 } });
+    if (pathname === `/api/models/${model.id}`) return route.fulfill({ json: model });
+    if (pathname.startsWith('/api/chapters')) return route.fulfill({ json: { elements: [], total: 0, page: 0 } });
+    return route.fulfill({ status: 404, json: { status: 404 } });
+  });
+}
+
+test(
+  '#827: the first step to another part of the application keeps the page before',
+  { tag: ['@shell', '@cross-browser'] },
+  async ({ page }) => {
+    await answers(page);
+    await page.goto('/models');
+    await settle(page);
+    await staysThenWaits(page, catalogText('models:page.title'), catalogText('chapters:page.title'), () =>
+      page.locator('header a[href="/chapters"]').first().click(),
+    );
+  },
+);
+
 /** WCAG contrast of two computed colours (`rgb(r, g, b)`). */
 function contrast(one: string, other: string): number {
   const luminance = (colour: string) => {
