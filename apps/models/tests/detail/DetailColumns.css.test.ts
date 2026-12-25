@@ -48,7 +48,7 @@ describe('the layout of a model detail (#613)', () => {
 
   it('gives a phone a model as tall as it is wide, which does not stick', () => {
     const phone = media('screen and (width < 40rem) and (height >= 30rem)');
-    expect(phone).toContain('min-block-size: calc(100vw + 16rem)');
+    expect(phone).toContain('min-block-size: calc(100vw + 10rem)');
     expect(phone).not.toContain('sticky');
   });
 

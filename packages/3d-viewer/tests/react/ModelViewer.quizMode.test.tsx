@@ -99,6 +99,8 @@ const noName = () => {
   expect(page()).not.toContain('KANAREK');
   expect(screen.queryByRole('combobox')).toBeNull();
   expect(screen.queryByRole('listbox')).toBeNull();
+  // Nor the button of the panel, whose name and title would say what is chosen (MOD-040).
+  expect(document.querySelector('[data-panel-toggle]')).toBeNull();
   expect(screen.queryByRole('button', { name: /popisk/i })).toBeNull();
   expect(page()).not.toMatch(/anterior|posterior|superior|inferior/i);
 };

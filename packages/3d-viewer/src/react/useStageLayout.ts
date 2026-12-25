@@ -39,21 +39,11 @@ export function useStageLayout() {
   // Crossing the phone's width moves and swaps parts of the stage: what had the focus keeps it (read before the commit).
   const [laidOut, setLaidOut] = useState<{ narrow: boolean; focus: Element | null }>({ narrow, focus: null });
   if (laidOut.narrow !== narrow) setLaidOut({ narrow, focus: document.activeElement });
-  // The part of a phone's bar the focus was on last: the wider layout has one button for both.
-  const sectionRef = useRef<string | null>(null);
   useLayoutEffect(() => {
     const focus = laidOut.focus as HTMLElement | null;
     if (!focus || focus === document.body || !railRef.current || document.activeElement === focus) return;
-    const part = focus.closest('[data-panel-toggle]')?.getAttribute('data-panel-toggle');
-    if (part && part !== 'panel') sectionRef.current = part;
     if (focus.isConnected && !focus.closest('[hidden]')) focus.focus({ preventScroll: true });
-    else {
-      const rail = railRef.current;
-      const toggle =
-        rail.querySelector<HTMLElement>(`[data-panel-toggle="${sectionRef.current}"] button`) ??
-        rail.querySelector<HTMLElement>('[data-panel-toggle] button');
-      toggle?.focus({ preventScroll: true });
-    }
+    else railRef.current.querySelector<HTMLElement>('[data-panel-toggle] button')?.focus({ preventScroll: true });
   }, [laidOut]);
   // Read once the focus is where it stays.
   useLayoutEffect(() => {

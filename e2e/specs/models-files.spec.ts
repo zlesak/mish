@@ -51,10 +51,8 @@ test(
     await expect(page.getByRole('button', { name: t.form.preview.show })).toBeVisible();
     await page.getByRole('button', { name: t.form.preview.show }).click();
     await modelRendered(page);
-    // The viewer's texture field (VUI), in the panel "Textura a oblasti" (#668), offers the main texture and two others.
-    await page.getByRole('combobox', { name: texts.viewer.textures.label }).click();
-    await expect(page.getByRole('option')).toHaveCount(3);
-    await page.keyboard.press('Escape');
+    // The viewer's textures (VUI), in the panel "Textura a oblasti" (#668), offers the main texture and two others.
+    await expect(page.getByRole('group', { name: texts.viewer.textures.label }).getByRole('radio')).toHaveCount(3);
     await page.getByRole('button', { name: t.form.saveDraft }).click();
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(name, { timeout: 90_000 });
     const modelId = modelIdOf(page);

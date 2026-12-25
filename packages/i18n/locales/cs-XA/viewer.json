@@ -2,14 +2,12 @@
   "scene": {
     "label": "⟦ÍÍňťěřáákťívňíí 3Ď ščéňáá⟧",
     "labelWithName": "⟦ÍÍňťěřáákťívňíí 3Ď ščéňáá: {name}⟧",
-    "hint": "⟦Kláávěšňííčě: šíípký óóťáčěějí móóďělěěm, Šhífť + šíípký jíím póšóóůváájí, + áá − příblíížůjíí, Ř vřáťíí výčhóóží póóhlěď, ÓÓ žáměěří výýbřáňóóů óóblášť, P, B, H áá Ž ůkáážóůů móďěěl ž óšýý +Ž, +X, +Ý áá −Ž, Šhífť + B áá Šhífť + H ž óóšý −X áá −Ý, F přěěpňě čěělóůů óbřáážóvkůů. Kóšťkáá póhlěěďů: Ťááb šě ňáá ňí žáášťávíí jěďňóóů, šíípký vlěěvó áá vpřávóó přěpííňájíí měžíí póhlěěďý ž −X áá +X, šípkýý ňáhóóřů áá ďólůů ž +Ý áá −Ý, PáágěŮŮp á PáágěĎóówň ž +Ž á −Ž (šťěěňý, hřááňý íí řóhýý), Ěňťěěř ňěbóó měžěěřňík póóhlěď žvóólí.⟧",
-    "hintCallouts": "⟦L žáápňě áá výpňěě pópííšký óóblášťíí.⟧"
+    "hint": "⟦Šíípký óóťáčěějí móóďělěěm. Všěčhňóó óvlááďáňíí pópííšůjěě Ňápóóvěďáá k óvlááďáňíí.⟧"
   },
   "controls": {
     "group": "⟦ÓÓvláďááňí móóďělůů⟧",
     "hide": "⟦Škřýýť óvlááďáňíí móďěělů⟧",
     "show": "⟦Žóóbřážííť óvlááďáňíí móďěělů⟧",
-    "showShort": "⟦ÓÓvláďááňí⟧",
     "rotateUp": "⟦ÓÓťóčííť ňáhóóřů⟧",
     "rotateDown": "⟦ÓÓťóčííť ďólůů⟧",
     "rotateLeft": "⟦ÓÓťóčííť vlěvóó⟧",
@@ -125,7 +123,6 @@
   "textures": {
     "label": "⟦Ťěěxťůřáá móďěělů⟧",
     "placeholder": "⟦Hlěěďáť ťěěxťůřůů…⟧",
-    "open": "⟦Žóóbřážííť ťěxťůůřý⟧",
     "results": "⟦{count,plural,one{# ťěěxťůřáá} few{# ťěěxťůřýý} other{# ťěěxťůř} =0{Žááďňá ťěěxťůřáá}}⟧",
     "none": "⟦Hlěěďáňíí ňěóóďpóvííďá žááďňá ťěěxťůřáá.⟧"
   },
@@ -147,10 +144,41 @@
   },
   "panel": {
     "title": "⟦Ťěěxťůřáá á óóblášťíí⟧",
-    "textureValue": "⟦Ťěěxťůřáá móďěělů: {name}⟧",
-    "areasValue": "⟦ÓÓblášťíí móďěělů · {count, number}⟧",
+    "buttonName": "⟦{value}, {purpose}⟧",
     "noNamedAreas": "⟦Ťááťó ťěěxťůřáá ňěmáá pójměěňóvááňé óóblášťíí.⟧",
     "selectionOnMain": "⟦Výýběř jěě víďěěť ňá hláávňí ťěěxťůřěě. Pó žřůůšěňíí šě vřááťí {name}.⟧",
     "selection": "⟦Výýběř⟧"
+  },
+  "help": {
+    "turning": "⟦ÓÓťáčěěňí⟧",
+    "turn": "⟦ÓÓťóčííť móďěěl⟧",
+    "moving": "⟦Póóšóůůváňíí⟧",
+    "move": "⟦Póóšůňóóůť móóďěl⟧",
+    "zooming": "⟦Přííblížóóváňíí⟧",
+    "views": "⟦Póóhlěďýý⟧",
+    "areas": "⟦ÓÓblášťíí⟧",
+    "areasAndLabels": "⟦ÓÓblášťíí á póópíškýý⟧",
+    "selectArea": "⟦Výýbřáť óóblášť ňáá móďěělů⟧",
+    "fullscreen": "⟦Žáápňóůůť ňěbóó ůkóóňčíť čěělóůů óbřáážóvkůů⟧",
+    "cube": "⟦Kóóšťká póóhlěďůů⟧",
+    "cubePick": "⟦Žvóólíť póóhlěď (šťěěňá, hřááňá, řóóh)⟧",
+    "cubeEnter": "⟦Přěějíť ňáá kóšťkůů⟧",
+    "cubeAxis": "⟦Přóóčhážěěť póhlěěďý póóďél óóšý {axis}⟧",
+    "byTouch": "⟦Ďóóťýk: {how}⟧",
+    "byMouse": "⟦Mýýš: {how}⟧",
+    "byKeys": "⟦Kláávěšýý:⟧",
+    "space": "⟦Měěžěřňíík⟧",
+    "oneFinger": "⟦ťááhňěťěě jěďňíím přšťěm⟧",
+    "leftDrag": "⟦ťááhňěťěě lěvýým ťláčííťkěm⟧",
+    "twoFingers": "⟦ťááhňěťěě ďvěmáá přšťý⟧",
+    "rightDrag": "⟦ťááhňěťěě přávýým ťláčííťkěm⟧",
+    "spread": "⟦řóóžťáhňěěťě ďváá přšťý⟧",
+    "pinch": "⟦šťááhňěťěě ďvá přšťýý⟧",
+    "wheelUp": "⟦kóólěčkóó óď šěěbě⟧",
+    "wheelDown": "⟦kóólěčkóó k šóběě⟧",
+    "tap": "⟦klěěpňěťěě ňá móóďěl⟧",
+    "click": "⟦klííkňěťěě ňá móóďěl⟧",
+    "tapCube": "⟦klěěpňěťěě ňá kóóšťků⟧",
+    "clickCube": "⟦klííkňěťěě ňá kóóšťků⟧"
   }
 }

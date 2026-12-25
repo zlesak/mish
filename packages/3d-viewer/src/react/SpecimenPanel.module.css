@@ -35,10 +35,13 @@
   pointer-events: auto;
 }
 
+/* One line: a longer name ends with an ellipsis, the whole of it is in the opened panel. */
 .toggleText {
   min-inline-size: 0;
-  overflow-wrap: anywhere;
+  overflow: hidden;
   text-align: start;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .chevron,
@@ -112,6 +115,25 @@
   line-height: var(--mish-text-label-line-height);
 }
 
+.textures {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mish-space-1);
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.textures > legend {
+  padding: 0;
+}
+
+.textureList {
+  max-block-size: 11rem;
+  overflow: auto;
+}
+
 .note {
   margin: 0;
   color: var(--mish-color-ink-muted);
@@ -165,7 +187,8 @@
   overflow-wrap: anywhere;
 }
 
-.option {
+.option,
+.textureOption {
   display: flex;
   align-items: center;
   gap: var(--mish-space-2);
@@ -177,7 +200,8 @@
   border-radius: var(--mish-radius-sm);
 }
 
-.option:hover {
+.option:hover,
+.textureOption:hover {
   background: var(--mish-color-surface-tint);
 }
 
@@ -188,6 +212,21 @@
 
 /* The option the arrow keys are on (aria-activedescendant): the focus ring of the other controls, inside the list. */
 .option[data-active] {
+  outline: var(--mish-focus-width) solid var(--mish-color-focus);
+  outline-offset: calc(-1 * var(--mish-focus-width));
+}
+
+.textureOption > input {
+  flex: none;
+  margin: 0;
+}
+
+.textureOption:has(:checked) {
+  background: var(--mish-color-info-bg);
+  font-weight: var(--mish-text-body-strong-weight);
+}
+
+.textureOption:has(:focus-visible) {
   outline: var(--mish-focus-width) solid var(--mish-color-focus);
   outline-offset: calc(-1 * var(--mish-focus-width));
 }
@@ -308,21 +347,6 @@
     min-block-size: 0;
     pointer-events: auto;
     background: var(--mish-color-surface);
-  }
-
-  .toggles {
-    flex-wrap: wrap;
-    padding: var(--mish-space-2);
-  }
-
-  .toggleSlot {
-    flex: 1 1 9rem;
-    justify-content: center;
-  }
-
-  .toggle.toggle {
-    justify-content: center;
-    inline-size: 100%;
   }
 
   .content {

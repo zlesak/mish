@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-// VUI: the detail's texture switch is the viewer's texture combobox. The host names the textures and keeps which one is
-// shown; the viewer draws the combobox inside the scene (also in fullscreen).
+// VUI: the detail's texture switch is the viewer's texture choice. The host names the textures and keeps which one is
+// shown; the viewer draws the choice inside the scene (also in fullscreen).
 import { act, cleanup, render } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { I18nextProvider, type I18n } from '@mish/i18n';
@@ -74,7 +74,7 @@ describe('VUI texture switch of the models detail', () => {
     expect(viewer.last?.['activeTextureId']).toBe('x2');
     act(() => (viewer.last?.['onTextureChange'] as (id: string | null) => void)(null));
     expect(viewer.last?.['activeTextureId']).toBeNull();
-    // AN-7: each switch in the viewer's combobox is one texture switch of the view; choosing the shown one again not.
+    // AN-7: each switch in the viewer's texture choice is one texture switch of the view; choosing the shown one again not.
     act(() => (viewer.last?.['onTextureChange'] as (id: string | null) => void)(null));
     cleanup();
     expect(learning.pushed).toEqual([
@@ -94,7 +94,7 @@ describe('VUI texture switch of the models detail', () => {
     ]);
   });
 
-  it('a model with only the main texture: one choice, so the viewer shows no combobox', () => {
+  it('a model with only the main texture: one choice, so the viewer shows no texture choice', () => {
     render(
       <I18nextProvider i18n={i18n}>
         <Scene model={model([])} />

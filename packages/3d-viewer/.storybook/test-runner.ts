@@ -702,12 +702,10 @@ async function partsOverMain(page: Page, storyId: string): Promise<string[]> {
   // By keyboard, so the runner's focus checks afterwards still see keyboard focus (tooltips show on :focus-visible).
   const mode = (value: 'as-is' | 'over-main') =>
     page.getByRole('combobox', { name: 'Textura oblastí' }).selectOption(value);
-  /** The texture combobox: ↓ opens it on the shown texture, then `key` moves to the other one, Enter chooses. */
+  /** The textures of the panel: `key` moves from the shown one to the other one, which chooses it. */
   const texture = async (key: 'ArrowUp' | 'ArrowDown') => {
-    await page.getByRole('combobox', { name: 'Textura modelu' }).focus();
-    await page.keyboard.press('ArrowDown');
+    await page.getByRole('group', { name: 'Textura modelu' }).getByRole('radio', { checked: true }).focus();
     await page.keyboard.press(key);
-    await page.keyboard.press('Enter');
   };
 
   const asIs = await shot('as-is');

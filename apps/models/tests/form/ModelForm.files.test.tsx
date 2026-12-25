@@ -280,7 +280,7 @@ describe('#241 main texture, preview and "Přejít na soubor"', () => {
       'blob:test/femur.1001-parts1.jpg',
       'blob:test/femur.1001-parts2.jpg',
     ]);
-    // The texture switch of the detail (the viewer's texture combobox, VUI): main + two others.
+    // The texture switch of the detail (the viewer's texture choice, VUI): main + two others.
     expect((viewer.last?.['textures'] as unknown[]).length).toBe(3);
     expect(viewer.last?.['onTextureChange']).toBeTypeOf('function');
     // Nothing was saved by previewing.

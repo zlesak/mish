@@ -88,7 +88,7 @@ describe('ModelViewer', () => {
     expect(canvas.tabIndex).toBe(0);
     expect(canvas.getAttribute('aria-keyshortcuts')).toContain('ArrowLeft');
     const hint = document.getElementById(canvas.getAttribute('aria-describedby')!);
-    expect(hint?.textContent).toContain('šipky');
+    expect(hint?.textContent).toContain('Šipky');
   });
 
   it('shows progress with a cancel button; cancelling aborts the download and offers to load again', async () => {

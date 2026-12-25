@@ -82,6 +82,9 @@ const show = async (ui: ReturnType<typeof viewer>) => {
 };
 const button = (name: string | RegExp) => screen.getByRole('button', { name });
 const press = (name: string | RegExp) => userEvent.click(button(name));
+/** The one button of the panel; its name says what is chosen. */
+const toggle = () => document.querySelector<HTMLButtonElement>('[data-panel-toggle] button')!;
+const pressToggle = () => userEvent.click(toggle());
 const miss = () => act(() => scene.callbacks!.onAreaPicked!({ textureId: 'parts', color: '#123456' } as AreaPick));
 
 /** The size of the stage and the height of its rail, as a browser would report them; `resize` tells the observers. */
@@ -132,24 +135,24 @@ beforeEach(() => {
 describe('the panel "Textura a oblasti"', () => {
   it('holds the texture field with the numbers of areas and the list, open on a wide screen on a model’s page', async () => {
     await show(detail());
-    expect(button('Textura a oblasti').getAttribute('aria-expanded')).toBe('true');
-    expect(screen.getByRole('combobox', { name: 'Textura modelu' })).toHaveProperty('value', 'Části kosti (2)');
+    expect(toggle().getAttribute('aria-expanded')).toBe('true');
+    expect(screen.getByRole('radio', { name: 'Části kosti (2)' })).toHaveProperty('checked', true);
     expect(screen.getByRole('listbox', { name: 'Oblasti modelu' }).textContent).toBe('HlaviceKrček');
-    await press('Textura a oblasti');
+    await pressToggle();
     expect(screen.queryByRole('combobox')).toBeNull();
   });
 
   it('is open from the start by the width of the stage, not of the window, and closed in a chapter', async () => {
     stageOf({ width: 799 });
     const narrow = await show(detail());
-    expect(button('Textura a oblasti').getAttribute('aria-expanded')).toBe('false');
+    expect(toggle().getAttribute('aria-expanded')).toBe('false');
     narrow.unmount();
     stageOf({ width: 800 });
     const wide = await show(detail());
-    expect(button('Textura a oblasti').getAttribute('aria-expanded')).toBe('true');
+    expect(toggle().getAttribute('aria-expanded')).toBe('true');
     wide.unmount();
     await show(viewer({ areaList: 'collapsible' }));
-    expect(button('Oblasti modelu').getAttribute('aria-expanded')).toBe('false');
+    expect(toggle().getAttribute('aria-expanded')).toBe('false');
     expect(screen.queryByRole('combobox')).toBeNull();
   });
 
@@ -162,7 +165,7 @@ describe('the panel "Textura a oblasti"', () => {
   it('a model without any area has no such sentence, only the texture field', async () => {
     await show(detail({ areas: [], activeTextureId: null }));
     expect(screen.queryByText('Tato textura nemá pojmenované oblasti.')).toBeNull();
-    expect(button('Textura modelu')).toBeTruthy();
+    expect(toggle()).toBeTruthy();
   });
 
   it('says that the selection is seen on the main texture while another one is chosen', async () => {
@@ -184,8 +187,8 @@ describe('the panel "Textura a oblasti"', () => {
     await user.keyboard('{Escape}');
     expect((areaCombobox() as HTMLInputElement).value).toBe('');
     await user.keyboard('{Escape}');
-    expect(button('Textura a oblasti').getAttribute('aria-expanded')).toBe('false');
-    expect(document.activeElement).toBe(button('Textura a oblasti'));
+    expect(toggle().getAttribute('aria-expanded')).toBe('false');
+    expect(document.activeElement).toBe(toggle());
     expect(root.getAttribute('data-fullscreen')).toBe('fallback');
     await user.keyboard('{Escape}');
     await waitFor(() => expect(root.getAttribute('data-fullscreen')).toBeNull());
@@ -196,7 +199,7 @@ describe('the row of the selection', () => {
   it('names the area in the scene, with its texture where every texture’s areas are offered', async () => {
     const user = userEvent.setup();
     const { container } = await show(viewer({ areaList: 'collapsible' }));
-    await press('Oblasti modelu');
+    await pressToggle();
     await chooseArea(user, 'Chocholík');
     expect(rowText()).toBe('Vybraná oblast: Chocholík Plochy');
     expect(container.querySelector('[data-tip-bounds] [data-selection-row]')).not.toBeNull();
@@ -222,44 +225,44 @@ describe('the row of the selection', () => {
     expect(document.activeElement).toBe(areaCombobox());
 
     await chooseArea(user, 'Krček');
-    await press('Textura a oblasti');
+    await pressToggle();
     await press('Zrušit výběr oblasti');
-    expect(document.activeElement).toBe(button('Textura a oblasti'));
+    expect(document.activeElement).toBe(toggle());
   });
 });
 
 describe('on a phone', () => {
-  it('clearing the selection beside the open textures never puts the focus into the hidden search', async () => {
+  it('clearing the selection beside the open panel puts the focus into its search', async () => {
     screenOf(390);
     await show(detail());
     act(() => scene.callbacks!.onAreaPicked!({ textureId: 'parts', color: '#ff0000' } as AreaPick));
-    await press('Textura modelu: Části kosti (2)');
+    await pressToggle();
     await press('Zrušit výběr oblasti');
     expect(rowText()).toBe('');
-    expect(document.activeElement).toBe(button('Oblasti modelu · 2'));
+    expect(document.activeElement).toBe(areaCombobox());
   });
 
-  it('two buttons below the model; choosing an area closes the panel and the row takes the focus', async () => {
+  it('one button below the model; choosing an area closes the panel and the row takes the focus', async () => {
     screenOf(390);
     const user = userEvent.setup();
     await show(detail());
     expect(screen.queryByRole('combobox')).toBeNull();
-    expect(button('Textura modelu: Části kosti (2)').getAttribute('aria-expanded')).toBe('false');
-    await press('Oblasti modelu · 2');
+    expect(toggle().getAttribute('aria-expanded')).toBe('false');
+    await pressToggle();
     await chooseArea(user, 'Krček');
-    expect(button('Oblasti modelu · 2').getAttribute('aria-expanded')).toBe('false');
+    expect(toggle().getAttribute('aria-expanded')).toBe('false');
     expect(screen.queryByRole('combobox')).toBeNull();
     expect(document.activeElement?.hasAttribute('data-selection-row')).toBe(true);
-    await press('Textura modelu: Části kosti (2)');
-    expect(screen.getByRole('combobox', { name: 'Textura modelu' })).toBeTruthy();
+    await pressToggle();
+    expect(screen.getByRole('radio', { name: 'Povrch' })).toBeTruthy();
   });
 
-  it('opening "Vzhled" closes the section of the panel, which would share its place', async () => {
+  it('opening "Vzhled" closes the panel, which would share its place', async () => {
     screenOf(390);
     await show(detail());
-    await press('Oblasti modelu · 2');
+    await pressToggle();
     await press('Zobrazit vzhled');
-    expect(button('Oblasti modelu · 2').getAttribute('aria-expanded')).toBe('false');
+    expect(toggle().getAttribute('aria-expanded')).toBe('false');
     expect(button('Skrýt vzhled').getAttribute('aria-expanded')).toBe('true');
   });
 
@@ -359,31 +362,31 @@ function scrolls(...elements: Element[]): number[] {
   return tops;
 }
 
-const expanded = (name: string | RegExp) => button(name).getAttribute('aria-expanded');
+const expanded = (name?: string | RegExp) => (name ? button(name) : toggle()).getAttribute('aria-expanded');
 const focusOn = (element: HTMLElement) => act(() => element.focus());
 
 describe('where the rail has no room for the panel and "Vzhled" together', () => {
   it('opening one closes the other', async () => {
     stageOf({ width: 900, rail: 400 });
     await show(detail());
-    await waitFor(() => expect(expanded('Textura a oblasti')).toBe('true'));
+    await waitFor(() => expect(expanded()).toBe('true'));
     await press('Zobrazit vzhled');
-    expect(expanded('Textura a oblasti')).toBe('false');
-    await press('Textura a oblasti');
+    expect(expanded()).toBe('false');
+    await pressToggle();
     expect(expanded('Zobrazit vzhled')).toBe('false');
-    expect(expanded('Textura a oblasti')).toBe('true');
+    expect(expanded()).toBe('true');
   });
 
   it('where there is room, both stay; a stage that shrinks under two the person opened closes "Vzhled"', async () => {
     const resize = stageOf({ width: 900, rail: 600 });
     await show(detail());
-    await press('Textura a oblasti');
-    await press('Textura a oblasti');
+    await pressToggle();
+    await pressToggle();
     await press('Zobrazit vzhled');
     act(() => (document.activeElement as HTMLElement).blur());
-    expect(expanded('Textura a oblasti')).toBe('true');
+    expect(expanded()).toBe('true');
     await resize({ rail: 400 });
-    expect(expanded('Textura a oblasti')).toBe('true');
+    expect(expanded()).toBe('true');
     expect(expanded('Zobrazit vzhled')).toBe('false');
   });
 
@@ -394,7 +397,7 @@ describe('where the rail has no room for the panel and "Vzhled" together', () =>
     const slider = screen.getByRole('slider');
     focusOn(slider);
     await resize({ rail: 400 });
-    expect(expanded('Textura a oblasti')).toBe('false');
+    expect(expanded()).toBe('false');
     expect(expanded('Skrýt vzhled')).toBe('true');
     expect(document.activeElement).toBe(slider);
   });
@@ -403,7 +406,7 @@ describe('where the rail has no room for the panel and "Vzhled" together', () =>
     screenOf(390);
     await show(detail());
     await press('Zobrazit vzhled');
-    await press('Oblasti modelu · 2');
+    await pressToggle();
     expect(expanded('Zobrazit vzhled')).toBe('false');
   });
 });
@@ -415,18 +418,18 @@ describe('a change of the layout keeps the focus', () => {
     await press('Zobrazit vzhled');
     focusOn(areaCombobox());
     resize(390);
-    expect(expanded('Oblasti modelu · 2')).toBe('true');
+    expect(expanded()).toBe('true');
     expect(expanded('Zobrazit vzhled')).toBe('false');
   });
 
   it('a stage that gets too narrow does not close the panel the focus is in', async () => {
     const resize = stageOf({ width: 900 });
     await show(detail());
-    await waitFor(() => expect(expanded('Textura a oblasti')).toBe('true'));
+    await waitFor(() => expect(expanded()).toBe('true'));
     const search = areaCombobox();
     focusOn(search);
     await resize({ width: 700 });
-    expect(expanded('Textura a oblasti')).toBe('true');
+    expect(expanded()).toBe('true');
     expect(document.activeElement).toBe(search);
   });
 
@@ -436,19 +439,19 @@ describe('a change of the layout keeps the focus', () => {
     const search = areaCombobox();
     focusOn(search);
     resize(390);
-    expect(expanded('Oblasti modelu · 2')).toBe('true');
+    expect(expanded()).toBe('true');
     expect(document.activeElement).toBe(search);
     resize(1440);
-    expect(expanded('Textura a oblasti')).toBe('true');
+    expect(expanded()).toBe('true');
     expect(document.activeElement).toBe(search);
   });
 
   it('the focus on a button that goes away moves to a button of the panel', async () => {
     const resize = screenOf(1440);
     await show(detail());
-    focusOn(button('Textura a oblasti'));
+    focusOn(toggle());
     resize(390);
-    expect(document.activeElement).toBe(button(/^Textura modelu:/));
+    expect(document.activeElement).toBe(toggle());
   });
 });
 
@@ -459,21 +462,21 @@ describe('a turned screen', () => {
   it('an open panel stays open and a closed one closed, whatever the width of the stage', async () => {
     const resize = stageOf({ width: 900 });
     await show(detail());
-    await waitFor(() => expect(expanded('Textura a oblasti')).toBe('true'));
+    await waitFor(() => expect(expanded()).toBe('true'));
     await resize({ width: 700 });
-    expect(expanded('Textura a oblasti')).toBe('true');
-    await press('Textura a oblasti');
+    expect(expanded()).toBe('true');
+    await pressToggle();
     leaveFocus();
     await resize({ width: 900 });
     await resize({ width: 700 });
-    expect(expanded('Textura a oblasti')).toBe('false');
+    expect(expanded()).toBe('false');
   });
 
   it('a panel closed from the start is not opened by a wider stage', async () => {
     const resize = stageOf({ width: 700 });
     await show(detail());
     await resize({ width: 900 });
-    expect(expanded('Textura a oblasti')).toBe('false');
+    expect(expanded()).toBe('false');
   });
 
   it('where both no longer fit, the panel open by default goes, "Vzhled" stays, and two turns end where they began', async () => {
@@ -482,23 +485,23 @@ describe('a turned screen', () => {
     await press('Zobrazit vzhled');
     for (const rail of [400, 450, 400]) {
       await resize({ rail });
-      expect(expanded('Textura a oblasti')).toBe('false');
+      expect(expanded()).toBe('false');
       expect(expanded('Skrýt vzhled')).toBe('true');
     }
     await resize({ rail: 600 });
-    expect(expanded('Textura a oblasti')).toBe('true');
+    expect(expanded()).toBe('true');
     expect(expanded('Skrýt vzhled')).toBe('true');
   });
 
   it('the focus on the button of "Vzhled" keeps it, like the focus in it', async () => {
     const resize = stageOf({ width: 900, rail: 600 });
     await show(detail());
-    await press('Textura a oblasti');
-    await press('Textura a oblasti');
+    await pressToggle();
+    await pressToggle();
     await press('Zobrazit vzhled');
     await resize({ rail: 400 });
     expect(expanded('Skrýt vzhled')).toBe('true');
-    expect(expanded('Textura a oblasti')).toBe('false');
+    expect(expanded()).toBe('false');
   });
 
   it('the panel the focus is in stays, "Vzhled" goes and comes back with the room', async () => {
@@ -508,7 +511,7 @@ describe('a turned screen', () => {
     focusOn(areaCombobox());
     await resize({ rail: 400 });
     expect(expanded('Zobrazit vzhled')).toBe('false');
-    expect(expanded('Textura a oblasti')).toBe('true');
+    expect(expanded()).toBe('true');
     await resize({ rail: 600 });
     expect(expanded('Skrýt vzhled')).toBe('true');
   });
@@ -521,10 +524,10 @@ describe('a turned screen', () => {
     await show(detail());
     await press('Zobrazit vzhled');
     await resize({ rail: 400 });
-    for (const name of presses) await press(name);
+    for (const name of presses) await (name === 'Textura a oblasti' ? pressToggle() : press(name));
     leaveFocus();
     await resize({ rail: 600 });
-    expect(expanded('Textura a oblasti')).toBe(panel);
+    expect(expanded()).toBe(panel);
     expect(expanded(/(Zobrazit|Skrýt) vzhled/)).toBe(appearance);
   });
 
@@ -534,10 +537,10 @@ describe('a turned screen', () => {
     await show(detail());
     await press('Zobrazit vzhled');
     await resize({ rail: 400 });
-    await press('Textura a oblasti');
+    await pressToggle();
     act(() => (document.activeElement as HTMLElement).blur());
     media(390);
-    expect(expanded('Oblasti modelu · 2')).toBe('true');
+    expect(expanded()).toBe('true');
   });
 
   it('Escape from the model on the one that stayed forgets the other too', async () => {
@@ -550,52 +553,51 @@ describe('a turned screen', () => {
     focusOn(screen.getByRole('application'));
     await userEvent.keyboard('{Escape}');
     await resize({ rail: 600 });
-    expect(expanded('Textura a oblasti')).toBe('false');
+    expect(expanded()).toBe('false');
     expect(expanded('Zobrazit vzhled')).toBe('false');
   });
 
   it('the panel the person opened is the same one as a section below the model, and back', async () => {
     const resize = screenOf(1440);
     await show(detail());
-    await press('Textura a oblasti');
-    await press('Textura a oblasti');
+    await pressToggle();
+    await pressToggle();
     leaveFocus();
     resize(390);
-    expect(expanded('Oblasti modelu · 2')).toBe('true');
-    expect(expanded(/^Textura modelu:/)).toBe('false');
+    expect(expanded()).toBe('true');
     resize(1440);
-    expect(expanded('Textura a oblasti')).toBe('true');
+    expect(expanded()).toBe('true');
   });
 
   it('a section opened on a phone is the panel beside the model and stays that section', async () => {
     const resize = screenOf(390);
     await show(detail());
-    await press(/^Textura modelu:/);
+    await pressToggle();
     leaveFocus();
     resize(1440);
-    expect(expanded('Textura a oblasti')).toBe('true');
+    expect(expanded()).toBe('true');
     resize(390);
-    expect(expanded(/^Textura modelu:/)).toBe('true');
-    await press(/^Textura modelu:/);
+    expect(expanded()).toBe('true');
+    await pressToggle();
     leaveFocus();
     resize(1440);
-    expect(expanded('Textura a oblasti')).toBe('false');
+    expect(expanded()).toBe('false');
   });
 
   it('a panel open by default is not shown on a phone and is there again beside the model', async () => {
     const resize = screenOf(1440);
     await show(detail());
     resize(390);
-    expect(expanded('Oblasti modelu · 2')).toBe('false');
+    expect(expanded()).toBe('false');
     resize(1440);
-    expect(expanded('Textura a oblasti')).toBe('true');
+    expect(expanded()).toBe('true');
   });
 
   it('a page first shown on a phone does not open the panel when turned', async () => {
     const resize = screenOf(390);
     await show(detail());
     resize(1440);
-    expect(expanded('Textura a oblasti')).toBe('false');
+    expect(expanded()).toBe('false');
   });
 });
 
@@ -607,7 +609,7 @@ describe('Escape, the list and the row', () => {
     const root = container.querySelector('[data-fullscreen-root]')!;
     focusOn(screen.getByRole('application'));
     await user.keyboard('{Escape}');
-    expect(expanded('Textura a oblasti')).toBe('false');
+    expect(expanded()).toBe('false');
     expect(root.getAttribute('data-fullscreen')).toBe('fallback');
     expect(document.activeElement).toBe(screen.getByRole('application'));
     await user.keyboard('{Escape}');
@@ -643,7 +645,7 @@ describe('Escape, the list and the row', () => {
     );
     await show(detail({ highlightedArea: areas[1]! }));
     // This stage is never measured: the person opens the panel.
-    await press('Textura a oblasti');
+    await pressToggle();
     const list = screen.getByRole('listbox', { name: 'Oblasti modelu' });
     const panel = list.closest('[data-panel-content]')!;
     const scrolled = scrolls(list, panel);
@@ -670,7 +672,7 @@ describe('Escape, the list and the row', () => {
     );
     await show(detail({ highlightedArea: areas[1]! }));
     // This stage is never measured: the person opens the panel.
-    await press('Textura a oblasti');
+    await pressToggle();
     const list = screen.getByRole('listbox', { name: 'Oblasti modelu' });
     await user.type(areaCombobox(), 'e');
     const scrolled = scrolls(list);
@@ -700,7 +702,7 @@ describe('Escape, the list and the row', () => {
       },
     );
     await show(detail({ highlightedArea: selected }));
-    await press('Textura a oblasti');
+    await pressToggle();
     const list = screen.getByRole('listbox', { name: 'Oblasti modelu' });
     let height = 100;
     Object.defineProperty(list, 'clientHeight', { get: () => height });
@@ -736,7 +738,7 @@ describe('Escape, the list and the row', () => {
       },
     );
     const view = await show(ui);
-    await press('Textura a oblasti');
+    await pressToggle();
     const list = screen.getByRole('listbox', { name: 'Oblasti modelu' });
     let height = 100;
     Object.defineProperty(list, 'clientHeight', { get: () => height });
@@ -840,21 +842,21 @@ describe('what only the layout or the panel itself does is no choice of the pers
   it('across a turn and back a phone gets the focus on the button it came from', async () => {
     const resize = screenOf(390);
     await show(detail());
-    await press('Oblasti modelu · 2');
+    await pressToggle();
     resize(1440);
-    expect(document.activeElement).toBe(button('Textura a oblasti'));
+    expect(document.activeElement).toBe(toggle());
     resize(390);
-    expect(document.activeElement).toBe(button('Oblasti modelu · 2'));
+    expect(document.activeElement).toBe(toggle());
   });
 
   it('a button of a closed section gets the focus back too', async () => {
     const resize = screenOf(390);
     await show(detail());
-    await press('Oblasti modelu · 2');
-    await press('Oblasti modelu · 2');
+    await pressToggle();
+    await pressToggle();
     resize(1440);
     resize(390);
-    expect(document.activeElement).toBe(button('Oblasti modelu · 2'));
+    expect(document.activeElement).toBe(toggle());
   });
 
   it.each([
@@ -864,19 +866,19 @@ describe('what only the layout or the panel itself does is no choice of the pers
     const resize = stageOf({ width: 0 });
     await show(detail());
     await resize({ width });
-    expect(expanded('Textura a oblasti')).toBe(open);
+    expect(expanded()).toBe(open);
   });
 
   /** "Vzhled" has the focus as the stage shrinks, so the panel the person opened is set aside; then the focus goes. */
   async function asidePanel() {
     const resize = stageOf({ width: 900, rail: 600 });
     await show(detail());
-    await press('Textura a oblasti');
-    await press('Textura a oblasti');
+    await pressToggle();
+    await pressToggle();
     await press('Zobrazit vzhled');
     focusOn(screen.getByRole('slider'));
     await resize({ rail: 400 });
-    expect(expanded('Textura a oblasti')).toBe('false');
+    expect(expanded()).toBe('false');
     leaveFocus();
     return resize;
   }
@@ -888,14 +890,14 @@ describe('what only the layout or the panel itself does is no choice of the pers
     const resize = await asidePanel();
     await resize({ rail });
     await resize({ rail: 390 });
-    expect(expanded('Textura a oblasti')).toBe('false');
+    expect(expanded()).toBe('false');
     expect(expanded('Skrýt vzhled')).toBe('true');
   });
 
   it('the set aside panel the person presses shows at once', async () => {
     await asidePanel();
-    await press('Textura a oblasti');
-    expect(expanded('Textura a oblasti')).toBe('true');
+    await pressToggle();
+    expect(expanded()).toBe('true');
     expect(expanded('Zobrazit vzhled')).toBe('false');
   });
 
@@ -906,7 +908,7 @@ describe('what only the layout or the panel itself does is no choice of the pers
     await press('Celá obrazovka');
     focusOn(screen.getByRole('slider'));
     await resize({ rail: 400 });
-    expect(expanded('Textura a oblasti')).toBe('false');
+    expect(expanded()).toBe('false');
     focusOn(screen.getByRole('application'));
     await userEvent.keyboard('{Escape}');
     await waitFor(() => expect(container.querySelector('[data-fullscreen-root][data-fullscreen]')).toBeNull());
@@ -920,19 +922,19 @@ describe('what only the layout or the panel itself does is no choice of the pers
     await resize({ rail: 400 });
     await userEvent.keyboard('{Escape}');
     await resize({ rail: 600 });
-    expect(expanded('Textura a oblasti')).toBe('false');
+    expect(expanded()).toBe('false');
     expect(expanded('Zobrazit vzhled')).toBe('false');
   });
 
   it('a phone shows no section of a panel set aside for "Vzhled"', async () => {
     const media = screenOf(1440);
     await show(detail());
-    await press('Textura a oblasti');
-    await press('Textura a oblasti');
+    await pressToggle();
+    await pressToggle();
     await press('Zobrazit vzhled');
     focusOn(screen.getByRole('slider'));
     media(390);
-    expect(expanded('Oblasti modelu · 2')).toBe('false');
+    expect(expanded()).toBe('false');
     expect(expanded('Skrýt vzhled')).toBe('true');
   });
 
@@ -942,15 +944,15 @@ describe('what only the layout or the panel itself does is no choice of the pers
     stageOf({ width: 900, rail: 600 });
     await show(detail());
     await press('Zobrazit vzhled');
-    await press('Textura a oblasti');
-    await press('Textura a oblasti');
+    await pressToggle();
+    await pressToggle();
     focusOn(areaCombobox());
     media(390);
     await chooseArea(user, 'Krček');
-    expect(expanded('Oblasti modelu · 2')).toBe('false');
+    expect(expanded()).toBe('false');
     expect(expanded('Zobrazit vzhled')).toBe('false');
     media(1440);
-    expect(expanded('Textura a oblasti')).toBe('true');
+    expect(expanded()).toBe('true');
     expect(expanded('Skrýt vzhled')).toBe('true');
   });
 });
@@ -961,7 +963,7 @@ describe('a panel that closed itself on a phone', () => {
     const media = screenOf(390);
     const resize = stageOf({ width: 390, rail: 300 });
     await show(detail());
-    await press('Oblasti modelu · 2');
+    await pressToggle();
     await chooseArea(user, 'Krček');
     await press('Zobrazit vzhled');
     act(() => (document.activeElement as HTMLElement).blur());
@@ -969,9 +971,69 @@ describe('a panel that closed itself on a phone', () => {
     await resize({ width: 844 });
     // Where only one of them fits, the one the person sees on the phone stays.
     expect(expanded('Skrýt vzhled')).toBe('true');
-    expect(expanded('Textura a oblasti')).toBe('false');
+    expect(expanded()).toBe('false');
     media(390);
     await resize({ width: 390 });
     expect(expanded('Skrýt vzhled')).toBe('true');
+  });
+});
+
+describe('the one button of the panel', () => {
+  const name = () => toggle().getAttribute('aria-label');
+  const text = () => toggle().textContent;
+  const choose = (color: string) =>
+    act(() => scene.callbacks!.onAreaPicked!({ textureId: 'parts', color } as AreaPick));
+
+  it('says the texture, then the chosen area with its colour; what it is for is in its name only', async () => {
+    await show(detail());
+    expect(document.querySelectorAll('[data-panel-toggle]')).toHaveLength(1);
+    expect(text()).toBe('Části kosti');
+    expect(name()).toBe('Části kosti, Textura a oblasti');
+    choose('#00ff00');
+    expect(text()).toBe('Krček');
+    expect(name()).toBe('Krček, Textura a oblasti');
+    expect(toggle().querySelector<HTMLElement>('[aria-hidden="true"]')!.style.backgroundColor).toBe('rgb(0, 255, 0)');
+  });
+
+  it('without a texture switch it says what it opens until an area is chosen', async () => {
+    await show(viewer());
+    expect(text()).toBe('Oblasti modelu');
+    expect(name()).toBe('Oblasti modelu');
+    choose('#ff0000');
+    expect(text()).toBe('Hlavice');
+    expect(name()).toBe('Hlavice, Oblasti modelu');
+  });
+
+  it('a model with textures and no areas has textures only; with neither it has no button', async () => {
+    const { rerender } = await show(detail({ areas: [], activeTextureId: null }));
+    expect(name()).toBe('Povrch, Textura modelu');
+    expect(screen.getAllByRole('radio')).toHaveLength(3);
+    expect(screen.queryByRole('combobox')).toBeNull();
+    rerender(viewer({ areas: [] }));
+    expect(document.querySelector('[data-panel-toggle]')).toBeNull();
+  });
+
+  it('a texture is chosen in one step, and on a phone the panel stays open', async () => {
+    screenOf(390);
+    const onTextureChange = vi.fn();
+    await show(detail({ onTextureChange }));
+    await pressToggle();
+    await userEvent.click(screen.getByRole('radio', { name: 'Plochy (1)' }));
+    expect(onTextureChange).toHaveBeenCalledWith('more');
+    expect(expanded()).toBe('true');
+  });
+
+  it('has a search among many textures, and the first Escape empties it', async () => {
+    const many = Array.from({ length: 8 }, (_, i) => ({ id: `t${i}`, label: `Vrstva ${i}` }));
+    await show(detail({ textures: many, areas: [], activeTextureId: 't0' }));
+    const search = screen.getByRole('searchbox', { name: 'Hledat texturu…' });
+    await userEvent.type(search, 'va 3');
+    expect(screen.getAllByRole('radio')).toHaveLength(1);
+    await userEvent.keyboard('{Escape}');
+    expect(screen.getAllByRole('radio')).toHaveLength(8);
+    expect(expanded()).toBe('true');
+    await userEvent.keyboard('{Escape}');
+    expect(expanded()).toBe('false');
+    expect(document.activeElement).toBe(toggle());
   });
 });

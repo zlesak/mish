@@ -168,7 +168,7 @@
    scrolls with the page. Its height is there from the start (CLS). */
 @media screen and (width < 40rem) and (height >= 30rem) {
   .layout:not([data-plain]) .stage {
-    min-block-size: calc(100vw + 16rem);
+    min-block-size: calc(100vw + 10rem);
   }
 }
 

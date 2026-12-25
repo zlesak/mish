@@ -254,15 +254,12 @@ describe('#613 the host’s content in full screen', () => {
 });
 
 describe('#268 the canvas announces every shortcut', () => {
-  it('#268 aria-keyshortcuts and the hint name the pan, view, area and fullscreen keys', async () => {
+  it('#268 aria-keyshortcuts names the pan, view, area and fullscreen keys', async () => {
     const { canvas } = await viewer();
     const keys = canvas.getAttribute('aria-keyshortcuts')?.split(' ') ?? [];
     for (const key of ['ArrowUp', 'Shift+ArrowLeft', 'Plus', 'Minus', 'R', 'P', 'B', 'H', 'Z', 'O', 'F']) {
       expect(keys).toContain(key);
     }
-    const hint = document.getElementById(canvas.getAttribute('aria-describedby')!)!;
-    expect(hint.textContent).toContain('Shift + šipky');
-    expect(hint.textContent).toContain('O zaměří vybranou oblast');
   });
 });
 
@@ -414,57 +411,47 @@ describe('VUI overlay controls in the scene', () => {
     { id: 'parts1', label: 'Části' },
     { id: 'parts2', label: 'Svaly' },
   ];
-  const textureCombobox = () => screen.queryByRole('combobox', { name: 'Textura modelu' });
+  const textureChoice = () => screen.queryByRole('group', { name: 'Textura modelu' });
+  const radio = (name: string) => screen.getByRole('radio', { name });
   const areaCombobox = () => screen.getByRole('combobox', { name: 'Oblasti modelu' });
 
-  it('VUI the texture combobox shows the textures, reports a choice and has no clear button', async () => {
+  it('VUI the textures are chosen directly and report a choice', async () => {
     const user = userEvent.setup();
     const onTextureChange = vi.fn();
     await viewer({ textures, activeTextureId: 'parts1', onTextureChange });
-    const box = textureCombobox()!;
     // #668: the number of areas stands after the name.
-    expect(box).toHaveProperty('value', 'Části (2)');
-    await user.click(box);
-    const names = () =>
-      within(document.getElementById(box.getAttribute('aria-controls')!)!)
-        .queryAllByRole('option')
-        .map((o) => o.textContent);
-    expect(names()).toEqual(['Povrch', 'Části (2)', 'Svaly']);
-    expect(screen.getByRole('option', { name: 'Části (2)' }).getAttribute('aria-selected')).toBe('true');
-    await user.click(screen.getByRole('option', { name: 'Povrch' }));
+    expect(screen.getAllByRole('radio').map((o) => o.parentElement!.textContent)).toEqual([
+      'Povrch',
+      'Části (2)',
+      'Svaly',
+    ]);
+    expect(radio('Části (2)')).toHaveProperty('checked', true);
+    await user.click(radio('Povrch'));
     expect(onTextureChange).toHaveBeenCalledWith(null);
-    // Search and keyboard work as in the area combobox.
-    await user.clear(box);
-    await user.type(box, 'svl');
-    expect(names()).toEqual([]);
-    await user.clear(box);
-    await user.type(box, 'sva');
-    await user.keyboard('{Enter}');
-    expect(onTextureChange).toHaveBeenLastCalledWith('parts2');
     expect(screen.queryByRole('button', { name: /Zrušit výběr/ })).toBeNull();
   });
 
-  it('VUI no texture combobox with one texture, or for a host without a texture switch (chapter, quiz)', async () => {
-    // The one texture has areas: the area combobox is there, the texture combobox is not.
+  it('VUI no texture choice with one texture, or for a host without a texture switch (chapter, quiz)', async () => {
+    // The one texture has areas: the area combobox is there, the texture choice is not.
     const first = await viewer({
       textures: [{ id: 'parts1', label: 'Části' }],
       activeTextureId: 'parts1',
       onTextureChange: vi.fn(),
     });
     expect(areaCombobox()).toBeTruthy();
-    expect(textureCombobox()).toBeNull();
+    expect(textureChoice()).toBeNull();
     first.unmount();
     await viewer({ textures });
-    expect(textureCombobox()).toBeNull();
+    expect(textureChoice()).toBeNull();
   });
 
-  it('VUI texture, then area combobox, in the stage (top left rail) – so they are there in fullscreen', async () => {
+  it('VUI textures, then area combobox, in the stage (top left rail) – so they are there in fullscreen', async () => {
     const { container, canvas } = await viewer({ textures, onTextureChange: vi.fn() });
     const stage = container.querySelector('[data-tip-bounds]')!;
     const pickers = screen.getByTestId('specimen-panel');
     expect(stage.contains(pickers)).toBe(true);
-    const boxes = [...pickers.querySelectorAll('[role="combobox"]')];
-    expect(boxes).toEqual([textureCombobox(), areaCombobox()]);
+    expect(pickers.contains(textureChoice())).toBe(true);
+    expect(textureChoice()!.compareDocumentPosition(areaCombobox()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     // Not part of the camera panel.
     expect(screen.getByRole('group', { name: 'Ovládání modelu' }).contains(pickers)).toBe(false);
     press(canvas, 'f');
@@ -482,40 +469,10 @@ describe('VUI overlay controls in the scene', () => {
     expect(screen.queryByTestId('specimen-panel')).toBeNull();
   });
 
-  it('VUI the open list is no taller than the room below the combobox in the stage (it clips)', async () => {
-    const user = userEvent.setup();
-    const { container } = await viewer({ textures, onTextureChange: vi.fn() });
-    const stage = container.querySelector<HTMLElement>('[data-tip-bounds]')!;
-    const combo = textureCombobox()!.parentElement!;
-    const rect = (top: number, bottom: number) =>
-      ({
-        top,
-        bottom,
-        left: 0,
-        right: 300,
-        width: 300,
-        height: bottom - top,
-        x: 0,
-        y: top,
-        toJSON: () => null,
-      }) as DOMRect;
-    vi.spyOn(stage, 'getBoundingClientRect').mockReturnValue(rect(0, 400));
-    vi.spyOn(combo, 'getBoundingClientRect').mockReturnValue(rect(50, 94));
-    await user.click(textureCombobox()!);
-    const list = document.getElementById(textureCombobox()!.getAttribute('aria-controls')!)!;
-    expect(list.style.getPropertyValue('--combo-room')).toBe(`${400 - 94 - 8}px`);
-    await user.keyboard('{Escape}');
-    // A very short stage: never below three options' worth.
-    vi.spyOn(combo, 'getBoundingClientRect').mockReturnValue(rect(300, 344));
-    await user.click(textureCombobox()!);
-    expect(list.style.getPropertyValue('--combo-room')).toBe('128px');
-  });
-
-  it('VUI the stylesheet caps the list by the measured room; the stage is one column as wide as itself', () => {
+  it('VUI the stage is one column as wide as itself', () => {
     const css = readFileSync(path.join(import.meta.dirname, '../../src/react/ModelViewer.module.css'), 'utf8');
     // The canvas's buffer width must not widen the column past the stage after a viewport shrink (overlays pushed out).
     expect(/\.stage \{([^}]*)\}/.exec(css)?.[1]).toContain('grid-template-columns: minmax(0, 1fr)');
-    expect(/\.comboList \{([^}]*)\}/.exec(css)?.[1]).toContain('max-block-size: min(16rem, var(--combo-room, 16rem))');
   });
 
   it('VUI "Vzhled" is its own folded panel in the stage, not in the camera panel, below the comboboxes', async () => {
@@ -598,7 +555,7 @@ describe('VUI overlay controls in the scene', () => {
     expect([stage.scrollLeft, stage.scrollTop]).toEqual([0, 0]);
   });
 
-  it('VUI R2 (DEVCR M3): without WebGL the texture combobox comes before the areas and reports a choice', async () => {
+  it('VUI R2 (DEVCR M3): without WebGL the textures come before the areas and reports a choice', async () => {
     const user = userEvent.setup();
     const onTextureChange = vi.fn();
     const { container } = await renderWithI18n(
@@ -613,27 +570,9 @@ describe('VUI overlay controls in the scene', () => {
       />,
     );
     expect(container.querySelector('[data-viewer-state="fallback"]')).not.toBeNull();
-    const boxes = screen.getAllByRole('combobox');
-    expect(boxes).toEqual([textureCombobox(), areaCombobox()]);
-    await user.click(textureCombobox()!);
-    await user.click(screen.getByRole('option', { name: 'Svaly' }));
+    expect(textureChoice()!.compareDocumentPosition(areaCombobox()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    await user.click(radio('Svaly'));
     expect(onTextureChange).toHaveBeenCalledWith('parts2');
-  });
-
-  it('VUI R2 (DEVCR m5): typing into a closed combobox measures the room too (a keyboard user never clicks)', async () => {
-    const user = userEvent.setup();
-    const { container } = await viewer({ textures, onTextureChange: vi.fn() });
-    const stage = container.querySelector<HTMLElement>('[data-tip-bounds]')!;
-    const combo = textureCombobox()!.parentElement!;
-    vi.spyOn(stage, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 300, 400));
-    vi.spyOn(combo, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 50, 300, 44));
-    act(() => textureCombobox()!.focus());
-    // The box shows the chosen texture: marked, the key replaces it.
-    act(() => (textureCombobox() as HTMLInputElement).select());
-    await user.keyboard('a');
-    const list = document.getElementById(textureCombobox()!.getAttribute('aria-controls')!)!;
-    expect(list.hidden).toBe(false);
-    expect(list.style.getPropertyValue('--combo-room')).toBe(`${400 - 94 - 8}px`);
   });
 
   it('VUI R2 (DEVCR m5): an Escape an inner control already took leaves the cube caption shown', async () => {
@@ -758,20 +697,20 @@ describe('VUI overlay controls in the scene', () => {
     // Its own stacking context: the rail stays below the fullscreen notices, which lie over the stage.
     expect(rule('.stage')).toContain('isolation: isolate');
     // Full screen on a phone (#668): what is opened comes up over at most half of the model.
-    expect(css).toMatch(/\[data-panel-content\],\s*\.stage\[data-fullscreen\] \.appearance \{[^}]*max-block-size: 50%/);
-    // Narrow (#668): "Vzhled" lies in its own row below the model, never over it.
-    expect(rule('  .appearanceDock')).toContain('grid-area: appearance');
+    expect(css).toMatch(
+      /\[data-panel-content\],\s*\.stage\[data-fullscreen\] \.appearance \{[^}]*max-block-size: min\(50%/,
+    );
+    // Narrow (#857): what "Vzhled" opens comes after the bar, in the flow below the model.
+    expect(rule('  .dock .panel')).toContain('order: 1');
   });
 
-  it('VUI Shift + B and Shift + H show −X and −Y from anywhere in the stage; the hint names them', async () => {
+  it('VUI Shift + B and Shift + H show −X and −Y from anywhere in the stage; the canvas names them', async () => {
     const { canvas } = await viewer();
     press(canvas, 'B', { shiftKey: true });
     press(canvas, 'H', { shiftKey: true });
     expect(scene.calls).toEqual(['view:-x', 'view:-y']);
     const keys = canvas.getAttribute('aria-keyshortcuts')?.split(' ') ?? [];
     expect(keys).toEqual(expect.arrayContaining(['Shift+B', 'Shift+H']));
-    const hint = document.getElementById(canvas.getAttribute('aria-describedby')!)!;
-    expect(hint.textContent).toContain('Shift + B a Shift + H z osy −X a −Y');
   });
 });
 
@@ -861,30 +800,22 @@ describe('#452 the control help moved behind "?"', () => {
   const helpButton = () => screen.getByRole('button', { name: 'Nápověda k ovládání' });
   const helpPanel = () => document.querySelector<HTMLElement>('[data-toggletip-panel]');
 
-  it('no help paragraph under the scene: the canvas description is the same text, in the DOM but visually hidden', async () => {
-    const { canvas, container } = await viewer();
+  it('no help paragraph under the scene: the canvas has a short description, visually hidden', async () => {
+    const { canvas } = await viewer();
     const hint = document.getElementById(canvas.getAttribute('aria-describedby')!)!;
-    expect(hint.textContent).toContain('Klávesnice: šipky otáčejí modelem');
-    expect(hint.textContent).toContain('Kostka pohledů');
+    expect(hint.textContent).toBe('Šipky otáčejí modelem. Všechno ovládání popisuje Nápověda k ovládání.');
     expect(hint.className).toMatch(/visuallyHidden/);
-    expect(hint.className).not.toMatch(/\bhint\b|_hint_/);
-    // Nothing else on the page shows the text while the help is closed.
-    const shown = [...container.querySelectorAll('p')].filter(
-      (p) => p !== hint && p.textContent?.includes('Klávesnice: šipky'),
-    );
-    expect(shown).toEqual([]);
-    // The "?" button tells screen readers the same text.
-    expect(helpButton().getAttribute('aria-describedby')).toBe(hint.id);
+    expect(helpPanel()).toBeNull();
+    expect(helpButton().hasAttribute('aria-describedby')).toBe(false);
   });
 
-  it('"?" opens the help with the same text inside the fullscreen root; Escape closes it and the focus is on "?"', async () => {
+  it('"?" opens the whole help inside the fullscreen root; Escape closes it and the focus is on "?"', async () => {
     const user = userEvent.setup();
-    const { canvas, container } = await viewer();
-    const hint = document.getElementById(canvas.getAttribute('aria-describedby')!)!;
+    const { container } = await viewer();
     const root = container.querySelector('[data-fullscreen-root]')!;
     await user.click(helpButton());
     expect(helpButton().getAttribute('aria-expanded')).toBe('true');
-    expect(helpPanel()?.textContent).toBe(hint.textContent);
+    expect(helpPanel()!.querySelectorAll('[data-command]').length).toBeGreaterThan(15);
     expect(root.contains(helpPanel())).toBe(true);
     await user.keyboard('{Escape}');
     expect(helpPanel()).toBeNull();

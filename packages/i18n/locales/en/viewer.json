@@ -2,14 +2,12 @@
   "scene": {
     "label": "Interactive 3D scene",
     "labelWithName": "Interactive 3D scene: {name}",
-    "hint": "Keyboard: arrows rotate the model, Shift + arrows pan it, + and − zoom, R restores the default view, O focuses the selected area, P, B, H and Z show the model from the +Z, +X, +Y and −Z axes, Shift + B and Shift + H from the −X and −Y axes, F toggles fullscreen. View cube: Tab stops on it once, the left and right arrows move between the views from −X and +X, the up and down arrows between +Y and −Y, PageUp and PageDown between +Z and −Z (faces, edges and corners), Enter or Space picks the view.",
-    "hintCallouts": "L toggles the area labels."
+    "hint": "Arrows rotate the model. All controls are described in Controls help."
   },
   "controls": {
     "group": "Model controls",
     "hide": "Hide model controls",
     "show": "Show model controls",
-    "showShort": "Controls",
     "rotateUp": "Rotate up",
     "rotateDown": "Rotate down",
     "rotateLeft": "Rotate left",
@@ -125,7 +123,6 @@
   "textures": {
     "label": "Model texture",
     "placeholder": "Search textures…",
-    "open": "Show textures",
     "results": "{count, plural, =0 {No texture} one {# texture} other {# textures}}",
     "none": "No texture matches the search."
   },
@@ -147,10 +144,41 @@
   },
   "panel": {
     "title": "Texture and areas",
-    "textureValue": "Model texture: {name}",
-    "areasValue": "Model areas · {count, number}",
+    "buttonName": "{value}, {purpose}",
     "noNamedAreas": "This texture has no named areas.",
     "selectionOnMain": "The selection is shown on the main texture. Clear it to go back to {name}.",
     "selection": "Selection"
+  },
+  "help": {
+    "turning": "Turning",
+    "turn": "Turn the model",
+    "moving": "Moving",
+    "move": "Move the model",
+    "zooming": "Zooming",
+    "views": "Views",
+    "areas": "Areas",
+    "areasAndLabels": "Areas and labels",
+    "selectArea": "Select an area on the model",
+    "fullscreen": "Enter or leave fullscreen",
+    "cube": "View cube",
+    "cubePick": "Pick a view (face, edge, corner)",
+    "cubeEnter": "Move to the cube",
+    "cubeAxis": "Step through the views along the {axis} axis",
+    "byTouch": "Touch: {how}",
+    "byMouse": "Mouse: {how}",
+    "byKeys": "Keys:",
+    "space": "Space",
+    "oneFinger": "drag with one finger",
+    "leftDrag": "drag with the left button",
+    "twoFingers": "drag with two fingers",
+    "rightDrag": "drag with the right button",
+    "spread": "spread two fingers",
+    "pinch": "pinch two fingers",
+    "wheelUp": "wheel away from you",
+    "wheelDown": "wheel towards you",
+    "tap": "tap the model",
+    "click": "click the model",
+    "tapCube": "tap the cube",
+    "clickCube": "click the cube"
   }
 }

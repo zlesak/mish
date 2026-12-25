@@ -119,10 +119,10 @@ test(
       } as typeof add;
     });
     await open(page, 1440, 900);
-    const toggle = page.getByRole('button', { name: catalogText('viewer:panel.title'), exact: true });
+    const toggle = page.locator('[data-panel-toggle] button');
     await toggle.focus();
     await page.setViewportSize({ width: 390, height: 844 });
-    await expect(page.locator('[data-panel-toggle] button').first()).toBeFocused();
+    await expect(toggle).toBeFocused();
     await page.setViewportSize({ width: 1440, height: 900 });
     await expect(toggle).toBeFocused();
   },

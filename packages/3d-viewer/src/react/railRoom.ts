@@ -51,7 +51,7 @@ function placeRow(row: HTMLElement, stage: HTMLElement, panel: DOMRect | undefin
 export function measureRailRoom(rail: HTMLElement): void {
   // Before the stylesheet is there nothing is to cap, and reading the geometry then makes WebKit report a
   // "ResizeObserver loop".
-  const stage = rail.parentElement;
+  const stage = rail.closest<HTMLElement>('[data-tip-bounds]');
   if (!stage) return;
   const controls = stage.querySelector<HTMLElement>('[data-camera-panel]');
   const row = stage.querySelector<HTMLElement>('[data-selection-row]');
@@ -83,12 +83,15 @@ export function useRailRoom(
   });
   useLayoutEffect(() => {
     const rail = railRef.current;
-    const stage = rail?.parentElement;
+    const stage = rail?.closest<HTMLElement>('[data-tip-bounds]');
     if (!rail || !stage) return undefined;
+    const dock = rail.closest<HTMLElement>('[data-viewer-dock]');
     if (typeof ResizeObserver === 'undefined') return undefined;
     let frame = 0;
     const measure = () => {
       measureRailRoom(rail);
+      // What a phone's full screen opens lies over the model, right above the bar.
+      if (narrow && dock) stage.style.setProperty('--dock-height', `${dock.offsetHeight}px`);
       heardRef.current?.(stage);
     };
     const observer = new ResizeObserver(() => {
@@ -98,7 +101,8 @@ export function useRailRoom(
     // At once, before the first paint: nothing jumps, nor is pressed where it will not stay.
     measure();
     observer.observe(stage);
-    for (const part of stage.querySelectorAll('[data-camera-panel], [data-selection-row]')) observer.observe(part);
+    for (const part of stage.querySelectorAll('[data-viewer-dock], [data-camera-panel], [data-selection-row]'))
+      observer.observe(part);
     return () => {
       observer.disconnect();
       cancelAnimationFrame(frame);
