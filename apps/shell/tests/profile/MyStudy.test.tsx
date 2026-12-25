@@ -20,7 +20,7 @@ let body: () => Response;
 const api = fakeApi({ '/api/analytics/me/summary': () => body() });
 
 beforeAll(async () => {
-  i18n = await createI18n({ namespaces: ['shell', 'landing', 'info', 'profile', 'tour'] });
+  i18n = await createI18n({ namespaces: ['shell', 'landing', 'info', 'profile', 'study', 'tour'] });
 });
 beforeEach(() => {
   body = () => json(studySummary());
@@ -33,7 +33,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const t = (key: string, values: Record<string, unknown> = {}) => i18n.t(`profile:study.${key}`, values);
+const t = (key: string, values: Record<string, unknown> = {}) => i18n.t(`study:${key}`, values);
 /** Percentages are written with a no-break space (Intl); a test reads them with a plain one. */
 const plain = (text: string | null | undefined) => (text ?? '').replaceAll('\u00a0', ' ');
 
@@ -298,7 +298,7 @@ describe('Moje studium in the profile (AN-6)', () => {
       const values: string[] = [];
       const walk = (node: unknown): void =>
         typeof node === 'string' ? void values.push(node) : Object.values(node as object).forEach(walk);
-      walk(JSON.parse(readFileSync(path.join(locales, lng, 'profile.json'), 'utf8')).study);
+      walk(JSON.parse(readFileSync(path.join(locales, lng, 'study.json'), 'utf8')));
       expect(values.length).toBeGreaterThan(30);
       expect(values.join('\n')).not.toMatch(/slab[ýáé]|špatn|neúspěš|selhal|weak|poor|fail|bad/i);
     }

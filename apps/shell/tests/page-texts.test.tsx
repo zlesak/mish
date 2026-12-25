@@ -36,7 +36,7 @@ const page = (i18n: Awaited<ReturnType<typeof createI18n>>, code?: () => Promise
     <I18nextProvider i18n={i18n}>
       <MemoryRouter>
         <Suspense fallback={<p>waiting</p>}>
-          <WithTexts namespace="info" code={code}>
+          <WithTexts namespaces={['info']} code={code}>
             <Title />
           </WithTexts>
         </Suspense>
@@ -45,8 +45,13 @@ const page = (i18n: Awaited<ReturnType<typeof createI18n>>, code?: () => Promise
   );
 
 describe('the texts of a page (#818)', () => {
-  it('names the catalogue of each of the three pages, and none for another', () => {
-    expect(['/', '/info', '/profile', '/dashboard'].flatMap(pageTexts)).toEqual(['landing', 'info', 'profile']);
+  it('names the catalogues of each of the three pages, and none for another', () => {
+    expect(['/', '/info', '/profile', '/dashboard'].map(pageTexts)).toEqual([
+      ['landing'],
+      ['info'],
+      ['profile', 'study'],
+      [],
+    ]);
   });
 
   it('shows a failed page instead of keys when they do not come', async () => {

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import type { ComponentType } from 'react';
+import { Suspense, type ComponentType } from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router';
@@ -43,7 +43,7 @@ const coursesOf = (u: URL) =>
   );
 
 beforeAll(async () => {
-  i18n = await createI18n({ namespaces: ['shell', 'dashboard', 'profile', 'tour'] });
+  i18n = await createI18n({ namespaces: ['shell'] });
   const setup = await freshAuth(tokensFor('alice-sub', ['student', 'teacher'], 'Alice'));
   vi.stubGlobal('fetch', api.spy);
   ({ default: Dashboard } = await import('../../src/dashboard/DashboardPage'));
@@ -66,7 +66,9 @@ function renderDashboard(queryClient = new QueryClient({ defaultOptions: { queri
     <I18nextProvider i18n={i18n}>
       <QueryClientProvider client={queryClient}>
         <MemoryRouter initialEntries={['/dashboard']}>
-          <Dashboard />
+          <Suspense fallback={null}>
+            <Dashboard />
+          </Suspense>
         </MemoryRouter>
       </QueryClientProvider>
     </I18nextProvider>,
@@ -100,6 +102,8 @@ function held(answer: Handler) {
 describe('teacher overview: blocks (NAV-005)', () => {
   it('greets the teacher and shows the actions in the header and the three blocks, not the student’s', async () => {
     renderDashboard();
+    // The name is read once the page has brought its texts.
+    await screen.findByRole('heading', { level: 1 });
     expect(await screen.findByRole('heading', { level: 1, name: t('greeting', { name: 'Alice' }) })).toBeTruthy();
     expect(screen.getByText(t('lead.teacher'))).toBeTruthy();
     expect(actionsGroup()).toBeTruthy();

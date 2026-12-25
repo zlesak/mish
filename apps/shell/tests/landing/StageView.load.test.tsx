@@ -28,7 +28,7 @@ it('keeps the page and the poster, says there is no live model, and reports the 
   const debug = vi.spyOn(console, 'debug').mockImplementation(() => undefined);
   vi.spyOn(console, 'error').mockImplementation(() => undefined); // React logs every caught error.
   vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
-  const i18n = await createI18n({ namespaces: ['shell', 'landing', 'info', 'profile', 'tour'] });
+  const i18n = await createI18n({ namespaces: ['shell', 'landing', 'info', 'profile', 'study', 'tour'] });
   const { container } = render(
     <I18nextProvider i18n={i18n}>
       <p>the page</p>
@@ -59,7 +59,7 @@ it('keeps the page and the poster, says there is no live model, and reports the 
 });
 
 it('pre-renders no loading message and no label that the page has not placed yet', async () => {
-  const i18n = await createI18n({ namespaces: ['shell', 'landing', 'info', 'profile', 'tour'] });
+  const i18n = await createI18n({ namespaces: ['shell', 'landing', 'info', 'profile', 'study', 'tour'] });
   vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
   const spec = { id: 'x', text: 'caput femoris', side: 'right' as const };
   const poster = { src: '/poster.webp', width: 390, height: 360, labels: [{ id: 'x', x: 60, y: 20 }] };
@@ -88,7 +88,7 @@ it('pre-renders no loading message and no label that the page has not placed yet
 });
 
 it('puts the labels of the poster at their places once the page runs', async () => {
-  const i18n = await createI18n({ namespaces: ['shell', 'landing', 'info', 'profile', 'tour'] });
+  const i18n = await createI18n({ namespaces: ['shell', 'landing', 'info', 'profile', 'study', 'tour'] });
   vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
   const spec = { id: 'x', text: 'caput femoris', side: 'right' as const };
   const poster = { src: '/poster.webp', width: 390, height: 360, labels: [{ id: 'x', x: 60.5, y: 20 }] };
@@ -116,7 +116,7 @@ it('puts the labels of the poster at their places once the page runs', async () 
 });
 
 it('arranges the labels again when the message over the stage comes, changes or goes', async () => {
-  const i18n = await createI18n({ namespaces: ['shell', 'landing', 'info', 'profile', 'tour'] });
+  const i18n = await createI18n({ namespaces: ['shell', 'landing', 'info', 'profile', 'study', 'tour'] });
   vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
   vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => (callback(0), 1));
   const poster = { src: '/poster.webp', width: 390, height: 360, labels: [] };

@@ -17,7 +17,7 @@ const t = (key: string, values: Record<string, unknown> = {}) =>
 
 beforeEach(async () => {
   vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-  i18n = await createI18n({ namespaces: ['shell', 'landing', 'info', 'profile', 'tour'] });
+  i18n = await createI18n({ namespaces: ['shell', 'landing', 'info', 'profile', 'study', 'tour'] });
   const later = window.setTimeout.bind(window);
   vi.spyOn(window, 'setTimeout').mockImplementation(((fn: () => void, ms?: number) => {
     const id = later(fn, ms);

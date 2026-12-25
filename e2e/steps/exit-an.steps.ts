@@ -427,7 +427,7 @@ Then('žádný nový záznam analytiky ani učební událost v outboxu nenese je
 });
 
 const dataRegion = (page: Page) => page.getByRole('region', { name: t('profile:data.title') });
-const studyRegion = (page: Page) => page.getByRole('region', { name: t('profile:study.title') });
+const studyRegion = (page: Page) => page.getByRole('region', { name: t('study:title') });
 const recordsTable = (page: Page) => page.getByRole('table', { name: t('profile:data.records.caption') });
 
 Then('„Data o mém učení“ v profilu mu ukazují záznamy každého z těchto druhů', async ({ page }) => {
@@ -450,7 +450,7 @@ Then(
     await expect(study).toBeVisible();
     const own = an.own!;
     // AN-031 (#316): both quizzes of the exit chapter are weak, the chapter is still recommended exactly once
-    const chapterTip = fill(t('profile:study.tips.chapter'), { name: own.chapter.name });
+    const chapterTip = fill(t('study:tips.chapter'), { name: own.chapter.name });
     await expect(study.getByText(chapterTip)).toHaveCount(1);
     const hidden = study.getByRole('listitem').filter({ hasText: own.hidden.name });
     const revealed = study.getByRole('listitem').filter({ hasText: own.revealed.name });
@@ -459,7 +459,7 @@ Then(
     // AN-032: the area is the answer key in the student's words: named only for a result that may show it (R47).
     await expect(revealed).toContainText('Severní pól');
     await expect(hidden).not.toContainText('Severní pól');
-    await expect(hidden).not.toContainText(t('profile:study.weak.areas').split('{')[0]!.trim());
+    await expect(hidden).not.toContainText(t('study:weak.areas').split('{')[0]!.trim());
   },
 );
 

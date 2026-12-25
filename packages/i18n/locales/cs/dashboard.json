@@ -108,5 +108,8 @@
     "draft": "Koncept",
     "open": "Otevřít",
     "all": "Všechny kurzy ({count})"
+  },
+  "study": {
+    "title": "Moje studium"
   }
 }

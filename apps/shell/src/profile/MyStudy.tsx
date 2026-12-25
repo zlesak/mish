@@ -34,7 +34,7 @@ export const useMyStudy = (enabled = true) => useGetMyLearningSummary({ query: {
 
 /** The "Moje studium" section of the profile: its own heading, skeleton, error with a retry and the summary. */
 export default function MyStudy() {
-  const { t } = useTranslation('profile');
+  const { t } = useTranslation('study');
   const headingId = useId();
   const q = useMyStudy();
   // #441: once a pressed "Zkusit znovu" has brought the data, the keyboard goes to the heading (after one that failed
@@ -46,7 +46,7 @@ export default function MyStudy() {
     body = (
       <Notification
         tone="danger"
-        title={t('study.error.title')}
+        title={t('error.title')}
         action={
           <button
             type="button"
@@ -54,27 +54,27 @@ export default function MyStudy() {
             id={retryFocus.retryId}
             onClick={(event) => retryFocus.arm(event.currentTarget, q.refetch())}
           >
-            {t('study.error.retry')}
+            {t('error.retry')}
           </button>
         }
       >
-        {t('study.error.text')}
+        {t('error.text')}
       </Notification>
     );
   else if (q.data === undefined)
     body = (
       // Only the first time: asked again after an error, what is shown below stays.
       <div data-profile-waiting={q.errorUpdateCount === 0 || undefined}>
-        <Skeleton label={t('study.loading')} rows={3} />
+        <Skeleton label={t('loading')} rows={3} />
       </div>
     );
   else body = <StudyFull summary={q.data} />;
   return (
     <section className={styles.panel} aria-labelledby={headingId}>
       <h2 id={headingId} ref={headingRef} tabIndex={-1}>
-        {t('study.title')}
+        {t('title')}
       </h2>
-      <p className={styles.lead}>{t('study.lead')}</p>
+      <p className={styles.lead}>{t('lead')}</p>
       {body}
     </section>
   );
@@ -82,16 +82,16 @@ export default function MyStudy() {
 
 /** A recommendation as a row: what to do, and a link that says which row it belongs to. */
 function Tip({ tip }: { tip: LearningRecommendation }) {
-  const { t } = useTranslation('profile');
+  const { t } = useTranslation('study');
   if (tip.kind === 'chapter') {
-    const action = t('study.tips.chapterAction');
+    const action = t('tips.chapterAction');
     return (
       <Item
-        name={t('study.tips.chapter', { name: tip.chapterName })}
+        name={t('tips.chapter', { name: tip.chapterName })}
         action={
           <ButtonLink
             href={links.chapter(tip.chapterId)}
-            label={t('study.tips.linkLabel', { action, name: tip.chapterName })}
+            label={t('tips.linkLabel', { action, name: tip.chapterName })}
           >
             {action}
           </ButtonLink>
@@ -99,14 +99,14 @@ function Tip({ tip }: { tip: LearningRecommendation }) {
       />
     );
   }
-  const action = t('study.tips.areaAction');
+  const action = t('tips.areaAction');
   return (
     <Item
-      name={t('study.tips.area', { area: tip.area.areaName, model: tip.area.modelName })}
+      name={t('tips.area', { area: tip.area.areaName, model: tip.area.modelName })}
       action={
         <ButtonLink
           href={links.model(tip.area.modelId)}
-          label={t('study.tips.linkLabel', { action, name: tip.area.modelName })}
+          label={t('tips.linkLabel', { action, name: tip.area.modelName })}
         >
           {action}
         </ButtonLink>
@@ -116,21 +116,21 @@ function Tip({ tip }: { tip: LearningRecommendation }) {
 }
 
 function WeakSpotItem({ spot }: { spot: WeakSpot }) {
-  const { t } = useTranslation('profile');
+  const { t } = useTranslation('study');
   const format = useFormat();
-  const action = t('study.weak.action');
-  const areas = spot.areas?.map((a) => t('study.weak.area', { area: a.areaName, model: a.modelName }));
+  const action = t('weak.action');
+  const areas = spot.areas?.map((a) => t('weak.area', { area: a.areaName, model: a.modelName }));
   return (
     <Item
       name={spot.quizName}
       meta={[
-        t('study.weak.result', { percentage: format.percentage(spot.percentage, { wholeDown: true }) }),
-        areas && areas.length > 0 ? t('study.weak.areas', { areas: areas.join(', ') }) : null,
+        t('weak.result', { percentage: format.percentage(spot.percentage, { wholeDown: true }) }),
+        areas && areas.length > 0 ? t('weak.areas', { areas: areas.join(', ') }) : null,
       ]
         .filter(Boolean)
         .join(' · ')}
       action={
-        <ButtonLink href={links.quiz(spot.quizId)} label={t('study.weak.linkLabel', { action, name: spot.quizName })}>
+        <ButtonLink href={links.quiz(spot.quizId)} label={t('weak.linkLabel', { action, name: spot.quizName })}>
           {action}
         </ButtonLink>
       }
@@ -140,7 +140,7 @@ function WeakSpotItem({ spot }: { spot: WeakSpot }) {
 
 /** The whole summary, as sections with headings and tables (nothing is only a picture). */
 export function StudyFull({ summary }: { summary: LearningSummary }) {
-  const { t } = useTranslation('profile');
+  const { t } = useTranslation('study');
   const format = useFormat();
   const threshold = format.percentage(WEAK_BELOW_PERCENT);
   const readingId = useId();
@@ -152,17 +152,17 @@ export function StudyFull({ summary }: { summary: LearningSummary }) {
   const noChapters = chapters.inProgress === 0 && chapters.completed === 0;
   const tipsEmpty =
     quizAverages.length === 0
-      ? t('study.tips.emptyNone')
+      ? t('tips.emptyNone')
       : weakSpots.length === 0
-        ? t('study.tips.emptyGood', { threshold })
-        : t('study.tips.emptyNoTip');
+        ? t('tips.emptyGood', { threshold })
+        : t('tips.emptyNoTip');
   return (
     <div className={styles.sections}>
       <section aria-labelledby={tipsId} className={styles.section}>
         <h3 id={tipsId} className={styles.heading}>
-          {t('study.tips.title')}
+          {t('tips.title')}
         </h3>
-        <p className={styles.hint}>{t('study.tips.intro')}</p>
+        <p className={styles.hint}>{t('tips.intro')}</p>
         {recommendations.length === 0 ? (
           <p className={styles.empty}>{tipsEmpty}</p>
         ) : (
@@ -177,9 +177,9 @@ export function StudyFull({ summary }: { summary: LearningSummary }) {
       {weakSpots.length > 0 ? (
         <section aria-labelledby={weakId} className={styles.section}>
           <h3 id={weakId} className={styles.heading}>
-            {t('study.weak.title')}
+            {t('weak.title')}
           </h3>
-          <p className={styles.hint}>{t('study.weak.intro', { threshold })}</p>
+          <p className={styles.hint}>{t('weak.intro', { threshold })}</p>
           <ul className={dashboard.list}>
             {weakSpots.map((spot) => (
               <WeakSpotItem key={spot.quizId} spot={spot} />
@@ -190,21 +190,21 @@ export function StudyFull({ summary }: { summary: LearningSummary }) {
 
       <section aria-labelledby={readingId} className={styles.section}>
         <h3 id={readingId} className={styles.heading}>
-          {t('study.reading.title')}
+          {t('reading.title')}
         </h3>
         {noChapters ? (
           <div className={styles.empty}>
-            <p>{t('study.reading.empty')}</p>
-            <ButtonLink href={links.chapters}>{t('study.reading.emptyAction')}</ButtonLink>
+            <p>{t('reading.empty')}</p>
+            <ButtonLink href={links.chapters}>{t('reading.emptyAction')}</ButtonLink>
           </div>
         ) : (
           <dl className={styles.counts}>
             <div>
-              <dt>{t('study.reading.inProgress')}</dt>
+              <dt>{t('reading.inProgress')}</dt>
               <dd>{chapters.inProgress}</dd>
             </div>
             <div>
-              <dt>{t('study.reading.completed')}</dt>
+              <dt>{t('reading.completed')}</dt>
               <dd>{chapters.completed}</dd>
             </div>
           </dl>
@@ -213,12 +213,12 @@ export function StudyFull({ summary }: { summary: LearningSummary }) {
 
       <section aria-labelledby={resultsId} className={`${styles.section} ${styles.results}`}>
         <h3 id={resultsId} className={styles.heading}>
-          {t('study.results.title')}
+          {t('results.title')}
         </h3>
         {quizAverages.length === 0 ? (
           <div className={styles.empty}>
-            <p>{t('study.results.empty')}</p>
-            <ButtonLink href={links.quizzes}>{t('study.results.emptyAction')}</ButtonLink>
+            <p>{t('results.empty')}</p>
+            <ButtonLink href={links.quizzes}>{t('results.emptyAction')}</ButtonLink>
           </div>
         ) : (
           <>
@@ -226,18 +226,18 @@ export function StudyFull({ summary }: { summary: LearningSummary }) {
               {/* The roles are named: a narrow window draws the table as blocks, which drops them in some browsers. */}
               <table role="table" className={`${styles.table} ${styles.pairs}`}>
                 <caption id={captionId} className={styles.caption}>
-                  {t('study.results.caption')}
+                  {t('results.caption')}
                 </caption>
                 <thead role="rowgroup">
                   <tr role="row">
                     <th role="columnheader" scope="col">
-                      {t('study.results.quiz')}
+                      {t('results.quiz')}
                     </th>
                     <th role="columnheader" scope="col" className={styles.number}>
-                      {t('study.results.own')}
+                      {t('results.own')}
                     </th>
                     <th role="columnheader" scope="col" className={styles.number}>
-                      {t('study.results.cohort')}
+                      {t('results.cohort')}
                     </th>
                   </tr>
                 </thead>
@@ -249,18 +249,18 @@ export function StudyFull({ summary }: { summary: LearningSummary }) {
                       </th>
                       <td role="cell" className={styles.number}>
                         <span aria-hidden="true" className={styles.cellLabel}>
-                          {t('study.results.own')}
+                          {t('results.own')}
                         </span>
                         <span>{format.percentage(row.own, { wholeDown: true })}</span>
                       </td>
                       <td role="cell" className={styles.number}>
                         <span aria-hidden="true" className={styles.cellLabel}>
-                          {t('study.results.cohort')}
+                          {t('results.cohort')}
                         </span>
                         <span>
                           {row.cohort === null
-                            ? t('study.results.fewData')
-                            : t('study.results.band', { from: row.cohort, to: row.cohort + 5 })}
+                            ? t('results.fewData')
+                            : t('results.band', { from: row.cohort, to: row.cohort + 5 })}
                         </span>
                       </td>
                     </tr>
@@ -268,7 +268,7 @@ export function StudyFull({ summary }: { summary: LearningSummary }) {
                 </tbody>
               </table>
             </ScrollRegion>
-            <p className={styles.hint}>{t('study.results.hint')}</p>
+            <p className={styles.hint}>{t('results.hint')}</p>
           </>
         )}
       </section>
@@ -278,12 +278,12 @@ export function StudyFull({ summary }: { summary: LearningSummary }) {
 
 /** The short form for the overview (`/dashboard`): the two counts, the first tips and a link to the whole of it. */
 export function StudyCompact({ summary }: { summary: LearningSummary }) {
-  const { t } = useTranslation('profile');
+  const { t } = useTranslation('study');
   const tips = summary.recommendations.slice(0, COMPACT_TIPS);
   return (
     <>
       <p className={styles.line}>
-        {t('study.compact.counts', {
+        {t('compact.counts', {
           inProgress: summary.chapters.inProgress,
           completed: summary.chapters.completed,
         })}
@@ -296,7 +296,7 @@ export function StudyCompact({ summary }: { summary: LearningSummary }) {
         </ul>
       ) : null}
       <a className={dashboard.more} href={paths.profile}>
-        {t('study.compact.more')}
+        {t('compact.more')}
       </a>
     </>
   );
@@ -316,16 +316,16 @@ const tipKey = (tip: LearningRecommendation): string =>
 
 /** The block of the overview: its own state (R55), the compact summary, an encouraging empty state. */
 export function StudyBlock({ query }: { query: ReturnType<typeof useMyStudy> }) {
-  const { t } = useTranslation('profile');
+  const { t } = useTranslation('study');
   return (
     <Block
-      title={t('study.compact.title')}
+      title={t('dashboard:study.title')}
       state={blockState([query], () => query.data!)}
       isEmpty={studyIsEmpty}
       empty={
         <>
-          <p>{t('study.compact.empty')}</p>
-          <ButtonLink href={links.chapters}>{t('study.reading.emptyAction')}</ButtonLink>
+          <p>{t('compact.empty')}</p>
+          <ButtonLink href={links.chapters}>{t('reading.emptyAction')}</ButtonLink>
         </>
       }
     >

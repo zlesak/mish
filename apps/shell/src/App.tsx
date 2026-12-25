@@ -6,7 +6,7 @@ import { CookieNotice } from './cookies/CookieNotice';
 import { NotFoundPage } from './errors/NotFoundPage';
 import { lazyOr, PageFailed } from './errors/PartFailed';
 import { createEventBus } from './events';
-import { LandingPage } from './landing/LandingPage';
+import { Landing, loadLanding } from './landing/load';
 import { NavigationFocusRequest } from './layout/navigationFocus';
 import { holdPlaceOverReload } from './layout/place';
 import { useRenderedLocation } from './layout/renderedLocation';
@@ -16,7 +16,7 @@ import { legacyPaths, pathRoles, paths } from './paths';
 import { PageLoading } from './layout/PageLoading';
 import { lazyRemotes, RemoteRoute } from './RemoteRoute';
 import { remoteList, remotes } from './remotes';
-import { WithTexts } from './texts';
+import { pageTexts, WithTexts } from './texts';
 import { TourGate } from './tour/TourGate';
 
 // The documentation is its own chunk, never part of the shell's entry (R37, 80 kB).
@@ -55,8 +55,8 @@ export function App() {
         <Route
           path={paths.landing}
           element={
-            <WithTexts namespace="landing">
-              <LandingPage />
+            <WithTexts namespaces={pageTexts(paths.landing)} code={loadLanding}>
+              <Landing />
             </WithTexts>
           }
         />
@@ -70,7 +70,7 @@ export function App() {
         <Route
           path={paths.info}
           element={
-            <WithTexts namespace="info" code={loadInfo}>
+            <WithTexts namespaces={pageTexts(paths.info)} code={loadInfo}>
               <InfoPage />
             </WithTexts>
           }
@@ -81,7 +81,7 @@ export function App() {
           element={
             <RequireRole role={pathRoles[paths.profile]}>
               <Suspense fallback={<PageLoading />}>
-                <WithTexts namespace="profile" code={loadProfile}>
+                <WithTexts namespaces={pageTexts(paths.profile)} code={loadProfile}>
                   <ProfilePage />
                 </WithTexts>
               </Suspense>

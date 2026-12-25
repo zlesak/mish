@@ -27,7 +27,7 @@ const t = (key: string, options?: Record<string, unknown>) => i18n.t(key, { ns: 
 const TEACHER = 'alice-sub';
 
 beforeAll(async () => {
-  i18n = await createI18n({ namespaces: ['shell', 'landing', 'info', 'profile', 'tour'] });
+  i18n = await createI18n({ namespaces: ['shell', 'landing', 'info', 'profile', 'study', 'tour'] });
   configureAuth(
     { authority: 'https://app/auth/realms/mish', clientId: 'mish-spa' },
     fakeKeycloak(tokensFor(TEACHER, ['student', 'teacher'], 'Alice')).environment,

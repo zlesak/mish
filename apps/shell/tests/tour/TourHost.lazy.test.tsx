@@ -14,7 +14,7 @@ import { TourGate } from '../../src/tour/TourGate';
 let i18n: I18n;
 const t = (key: string) => i18n.t(key, { ns: 'shell' });
 beforeAll(async () => {
-  i18n = await createI18n({ namespaces: ['shell', 'landing', 'info', 'profile', 'tour'] });
+  i18n = await createI18n({ namespaces: ['shell', 'landing', 'info', 'profile', 'study', 'tour'] });
   configureAuth(
     { authority: 'https://app/auth/realms/mish', clientId: 'mish-spa' },
     fakeKeycloak(tokensFor('a', ['student', 'teacher'], 'A')).environment,

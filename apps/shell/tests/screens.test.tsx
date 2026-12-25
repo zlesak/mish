@@ -12,7 +12,7 @@ vi.setConfig({ testTimeout: 30_000, hookTimeout: 60_000 });
 
 let i18n: I18n;
 beforeAll(async () => {
-  i18n = await createI18n({ namespaces: ['shell', 'landing', 'info', 'profile', 'tour'] });
+  i18n = await createI18n({ namespaces: ['shell', 'landing', 'info', 'profile', 'study', 'tour'] });
 });
 beforeEach(() => {
   localStorage.clear();
@@ -186,13 +186,13 @@ describe('profile (#62 for v1)', () => {
     const contents = screen.getByRole('navigation', { name: t('info.contents') });
     const links = [...contents.querySelector('ul')!.querySelectorAll('a')];
     expect(links.map((a) => [a.getAttribute('href'), a.textContent])).toEqual([
-      ['#study', t('profile:study.title')],
+      ['#study', t('study:title')],
       ['#learning-data', t('profile:data.title')],
       ['#settings', t('profile:settings')],
     ]);
     for (const link of links) expect(document.querySelector(link.getAttribute('href')!)).not.toBeNull();
     // The anchors name nothing a second time.
-    for (const title of [t('profile:study.title'), t('profile:data.title')])
+    for (const title of [t('study:title'), t('profile:data.title')])
       expect(screen.queryByRole('group', { name: title })).toBeNull();
   });
 

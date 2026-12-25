@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { useAuth } from '@mish/auth';
-import { useTranslation, type I18n } from '@mish/i18n';
+import { hasCatalog, useTranslation, type I18n } from '@mish/i18n';
 import { MAIN_CONTENT_ID } from '@mish/ui/page';
 import { showToast } from '@mish/ui/toast';
 import type { TourProps, TourStep } from '@mish/ui/tour';
@@ -9,16 +9,15 @@ import { KEEP_FOCUS } from '../layout/navigationFocus';
 import { composeTour } from './definitions';
 import { loadTour, stopTour, tourRunning, type TourModule } from './state';
 import { stepTexts } from './texts';
-import { arrived } from '../texts';
 
 /**
  * The tour's texts, asked for by TourGate beside this file (#818): rejects when they are not here, after one more try
  * for ones that failed before. Here and not in texts.tsx, so that no page loads this code.
  */
 export async function requireTexts(i18n: I18n): Promise<void> {
-  if (arrived(i18n, 'tour')) return;
+  if (hasCatalog(i18n, 'tour')) return;
   await i18n.reloadResources([...i18n.languages], 'tour');
-  if (!arrived(i18n, 'tour')) throw new Error('the texts of the tour did not arrive');
+  if (!hasCatalog(i18n, 'tour')) throw new Error('the texts of the tour did not arrive');
 }
 
 /** Renders the loaded Tour (the module comes in props, so no component is created during render). */

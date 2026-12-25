@@ -13,9 +13,15 @@ import styles from './Dashboard.module.css';
  */
 export default function DashboardPage() {
   const { user, hasRole } = useAuth();
-  // The texts of the tour's offer come beside the overview's, so the offer is there with the page (no shift).
-  const { t } = useTranslation(['dashboard', ...(user && isOffered(user) ? ['tour'] : [])]);
   const teacher = hasRole('teacher');
+  // The texts of "Moje studium" (a student's) and of the tour's offer come beside the overview's: both are there with
+  // the page, without one more round trip or a shift.
+  const study = !teacher && !hasRole('admin');
+  const { t } = useTranslation([
+    'dashboard',
+    ...(study ? ['study'] : []),
+    ...(user && isOffered(user) ? ['tour'] : []),
+  ]);
   return (
     <ShellPage
       title={t('greeting', { name: user?.name ?? '' })}

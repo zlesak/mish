@@ -14,7 +14,7 @@ import { freshAuth, tokensFor } from '../auth';
 
 let i18n: I18n;
 beforeAll(async () => {
-  i18n = await createI18n({ namespaces: ['shell', 'landing', 'info', 'profile', 'tour'] });
+  i18n = await createI18n({ namespaces: ['shell', 'landing', 'info', 'profile', 'study', 'tour'] });
   await Promise.all([import('@mish/ui/dialog'), import('@mish/ui/button'), import('@mish/ui/notification')]);
 }, 60_000);
 /** Every page of a test adds its own to the one `window`; an ended page's would silence the next one's question. */

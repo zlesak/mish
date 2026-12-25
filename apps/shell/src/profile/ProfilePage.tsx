@@ -23,8 +23,8 @@ function FailedSection({ title }: { title: string }) {
 }
 
 function StudyFailed() {
-  const { t } = useTranslation('profile');
-  return <FailedSection title={t('profile:study.title')} />;
+  const { t } = useTranslation('study');
+  return <FailedSection title={t('study:title')} />;
 }
 
 function DataFailed() {
@@ -45,7 +45,7 @@ const LearningData = lazyOr(() => import('./LearningData'), DataFailed);
  * side (#666).
  */
 export function ProfilePage() {
-  const { t, i18n } = useTranslation('profile');
+  const { t, i18n } = useTranslation(['profile', 'study']);
   const { user, hasRole } = useAuth();
   const learner = !hasRole('teacher') && !hasRole('admin');
   const { mode } = useThemeMode();
@@ -58,7 +58,7 @@ export function ProfilePage() {
           <Suspense
             fallback={
               <div data-profile-waiting>
-                <Skeleton label={t('profile:study.loading')} rows={3} />
+                <Skeleton label={t('study:loading')} rows={3} />
               </div>
             }
           >
@@ -122,7 +122,7 @@ export function ProfilePage() {
             label={t('shell:info.contents')}
             narrow="hidden"
             items={[
-              { id: 'study', title: t('profile:study.title') },
+              { id: 'study', title: t('study:title') },
               { id: 'learning-data', title: t('profile:data.title') },
               { id: 'settings', title: t('profile:settings') },
             ]}

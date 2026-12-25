@@ -1,6 +1,6 @@
 import { useState, useSyncExternalStore } from 'react';
 import { useAuth, type AuthUser } from '@mish/auth';
-import { useTranslation } from '@mish/i18n';
+import { hasCatalog, useTranslation } from '@mish/i18n';
 import { MAIN_CONTENT_ID } from '@mish/ui/page';
 import { isTourSeen, markTourSeen, TourOffer } from '@mish/ui/tour';
 import { composeTour } from './definitions';
@@ -55,7 +55,7 @@ export function TourOfferSlot() {
 function Offer({ phone, onStart, onDismiss }: { phone: boolean; onStart: () => void; onDismiss: () => void }) {
   const { t, i18n } = useTranslation('tour');
   // Without its texts there is no offer: the bar over the page says that some did not load and loads them again.
-  if (!i18n.languages.some((language) => i18n.hasResourceBundle(language, 'tour'))) return null;
+  if (!hasCatalog(i18n, 'tour')) return null;
   return (
     <section aria-label={t('offer.title')}>
       <TourOffer

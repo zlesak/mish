@@ -4,6 +4,7 @@ import shellCs from '../../packages/i18n/locales/cs/shell.json' with { type: 'js
 import landingCs from '../../packages/i18n/locales/cs/landing.json' with { type: 'json' };
 import infoCs from '../../packages/i18n/locales/cs/info.json' with { type: 'json' };
 import profileCs from '../../packages/i18n/locales/cs/profile.json' with { type: 'json' };
+import studyCs from '../../packages/i18n/locales/cs/study.json' with { type: 'json' };
 import tourCs from '../../packages/i18n/locales/cs/tour.json' with { type: 'json' };
 import modelsCs from '../../packages/i18n/locales/cs/models.json' with { type: 'json' };
 import chaptersCs from '../../packages/i18n/locales/cs/chapters.json' with { type: 'json' };
@@ -28,6 +29,7 @@ export const texts = {
   info: infoCs,
   profile: profileCs,
   tour: tourCs,
+  study: studyCs,
   // The overview after sign-in (V11-10, a lazy page of the shell with its own namespace).
   dashboard: dashboardCs,
   docs: docsCs,

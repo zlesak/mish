@@ -21,7 +21,7 @@ vi.mock('@mish/auth', async (importOriginal) => ({
 
 let i18n: I18n;
 beforeAll(async () => {
-  i18n = await createI18n({ namespaces: ['shell', 'landing', 'info', 'profile', 'tour'] });
+  i18n = await createI18n({ namespaces: ['shell', 'landing', 'info', 'profile', 'study', 'tour'] });
   await import('@mish/ui/tour');
   Element.prototype.scrollIntoView = () => undefined;
 });

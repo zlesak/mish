@@ -9,6 +9,7 @@ import { remoteNames } from '@mish/mf-config';
 import { isRouteTemplate } from '@mish/rum';
 import { CHAPTERS_BASE_PATH, COURSES_BASE_PATH } from '@mish/course-context';
 import { App } from '../src/App';
+import { loadLanding } from '../src/landing/load';
 import { ShellPage } from '../src/layout/ShellPage';
 import { currentRumRoute, templateOf, UNMATCHED } from '../src/observability/route-template';
 import { infoSections, paths } from '../src/paths';
@@ -25,9 +26,12 @@ beforeAll(() => {
 afterAll(() => {
   delete actEnvironment.IS_REACT_ACT_ENVIRONMENT;
 });
+
 let i18n: I18n;
 beforeAll(async () => {
-  i18n = await createI18n({ namespaces: ['shell', 'landing', 'info', 'profile', 'tour'] });
+  i18n = await createI18n({ namespaces: ['shell', 'landing', 'info', 'profile', 'study', 'tour'] });
+  // These render to a string, where a lazy page is its placeholder: the landing page's file is here, as after bootstrap.
+  await loadLanding();
   configureAuth({ authority: 'https://app/auth/realms/mish', clientId: 'mish-spa' }, fakeKeycloak(null).environment);
 });
 

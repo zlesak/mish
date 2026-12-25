@@ -1,11 +1,13 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { useAuth } from '@mish/auth';
 import { useFormat, useTranslation } from '@mish/i18n';
 import { StatusBadge } from '@mish/ui/status-badge';
 import type { MyAttempt } from '@mish/api-client/assessment';
 import type { ReadingChapter } from '@mish/api-client/chapters';
 import type { QuickQuiz } from '@mish/api-client/quizzes';
+import { PartFailed } from '../errors/PartFailed';
 import { StudyBlock, useMyStudy } from '../profile/MyStudy';
+import { WithTexts } from '../texts';
 import { Block, BlockGrid, blockState, ButtonLink, Item, useHold } from './Block';
 import { CoursesBlock } from './CoursesBlock';
 import { limits, useStudentData } from './data';
@@ -134,6 +136,20 @@ function QuizItem({ quiz }: { quiz: QuickQuiz }) {
         </ButtonLink>
       }
     />
+  );
+}
+
+/** "Moje studium" whose texts did not arrive: said in its place, like a block whose file did not. */
+function StudyTextsFailed() {
+  const { t } = useTranslation('dashboard');
+  const id = useId();
+  return (
+    <section className={styles.panel} aria-labelledby={id}>
+      <h2 id={id} className={styles.title}>
+        {t('study.title')}
+      </h2>
+      <PartFailed name={t('study.title')} />
+    </section>
   );
 }
 
@@ -292,7 +308,11 @@ export function StudentDashboard() {
         )}
       </Block>
 
-      {learner ? <StudyBlock query={myStudy} /> : null}
+      {learner ? (
+        <WithTexts namespaces={['study']} failed={<StudyTextsFailed />}>
+          <StudyBlock query={myStudy} />
+        </WithTexts>
+      ) : null}
 
       <Block
         title={t('news.title')}

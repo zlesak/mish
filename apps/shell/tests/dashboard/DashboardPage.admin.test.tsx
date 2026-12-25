@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import type { ComponentType } from 'react';
+import { Suspense, type ComponentType } from 'react';
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router';
@@ -24,7 +24,7 @@ const api = fakeApi({
 });
 
 beforeAll(async () => {
-  i18n = await createI18n({ namespaces: ['shell', 'dashboard', 'profile', 'tour'] });
+  i18n = await createI18n({ namespaces: ['shell'] });
   const setup = await freshAuth(tokensFor('admin-sub', ['admin'], 'Admin'));
   vi.stubGlobal('fetch', api.spy);
   ({ default: Dashboard } = await import('../../src/dashboard/DashboardPage'));
@@ -41,7 +41,9 @@ describe('admin overview: no Moje studium (AN-6)', () => {
       <I18nextProvider i18n={i18n}>
         <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
           <MemoryRouter initialEntries={['/dashboard']}>
-            <Dashboard />
+            <Suspense fallback={null}>
+              <Dashboard />
+            </Suspense>
           </MemoryRouter>
         </QueryClientProvider>
       </I18nextProvider>,
@@ -53,6 +55,6 @@ describe('admin overview: no Moje studium (AN-6)', () => {
     expect(api.requests('/api/courses')).toHaveLength(0);
     expect(screen.queryByRole('region', { name: i18n.t('dashboard:courses.title') })).toBeNull();
     expect(api.all().length).toBeGreaterThan(0);
-    expect(screen.queryByRole('region', { name: i18n.t('profile:study.compact.title') })).toBeNull();
+    expect(screen.queryByRole('region', { name: i18n.t('dashboard:study.title') })).toBeNull();
   });
 });

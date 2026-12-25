@@ -33,7 +33,7 @@ const source: StageSource = {
 let i18n: I18n;
 const t = (key: string, values: Record<string, unknown> = {}) => i18n.t(`landing:${key}`, values);
 beforeAll(async () => {
-  i18n = await createI18n({ namespaces: ['shell', 'landing', 'info', 'profile', 'tour'] });
+  i18n = await createI18n({ namespaces: ['shell', 'landing', 'info', 'profile', 'study', 'tour'] });
 });
 afterEach(() => {
   cleanup();
