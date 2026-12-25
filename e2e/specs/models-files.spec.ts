@@ -5,6 +5,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { apiAs } from '../lib/api';
 import { expectFilesClean, fileInput, fileRow, modelFiles, modelIdOf, type UploadFile } from '../lib/models';
 import { modelRendered } from '../lib/scene';
+import { readSeed } from '../lib/seed';
 import { useSession } from '../lib/session';
 import { texts } from '../lib/texts';
 
@@ -50,7 +51,7 @@ test(
     await expect(page.getByRole('button', { name: t.form.preview.show })).toBeVisible();
     await page.getByRole('button', { name: t.form.preview.show }).click();
     await modelRendered(page);
-    // The viewer's texture combobox (VUI) offers the main texture and the two others.
+    // The viewer's texture field (VUI), in the panel "Textura a oblasti" (#668), offers the main texture and two others.
     await page.getByRole('combobox', { name: texts.viewer.textures.label }).click();
     await expect(page.getByRole('option')).toHaveCount(3);
     await page.keyboard.press('Escape');
@@ -94,6 +95,56 @@ test(
       const after = (await (await api.get(`/api/models/${modelId}`)).json()) as { model: { id: string } };
       expect(after.model.id).toBe(detail.model.id); // the model file is the same stored file
     } finally {
+      await api.dispose();
+    }
+  },
+);
+
+// #815: a phone with large text. The save's spinner makes the bar's row taller, which must not let the bar go and take
+// the pressed button thousands of pixels down the page. The route answers the save itself, with a refusal: nothing
+// reaches the server, and the seeded model stays as it is.
+test(
+  'large text on a phone: the pressed save button stays where it is (#815)',
+  { tag: ['@models', '@stack', '@cross-browser'] },
+  async ({ page, context }) => {
+    await useSession(context, 'alice');
+    const id = readSeed().model;
+    if (!id) throw new Error('no seeded model: run the warm-up project first (lib/seed.ts)');
+    const api = await apiAs('alice');
+    const stored = async () => (await (await api.get(`/api/models/${id}`)).json()) as { name: string; version: number };
+    let answer!: () => void;
+    const gate = new Promise<void>((resolve) => (answer = resolve));
+    try {
+      const before = await stored();
+      await page.route(`**/api/models/${id}`, async (route) => {
+        if (route.request().method() !== 'PUT') return route.fallback();
+        await gate;
+        await route.fulfill({
+          status: 422,
+          contentType: 'application/problem+json',
+          body: JSON.stringify({ type: 'about:blank', title: 'Refused', status: 422, code: 'VALIDATION_FAILED' }),
+        });
+      });
+      await page.setViewportSize({ width: 390, height: 700 });
+      await page.goto(`/models/${id}/edit`);
+      const name = page.getByRole('textbox', { name: t.form.name });
+      await expect(name).toHaveValue(before.name);
+      await page.evaluate(() => (document.documentElement.style.fontSize = '200%'));
+      await name.fill(`${before.name} velké písmo`);
+      const bar = page.locator('[data-mish-save-bar]');
+      const button = bar.locator('[data-save-button="draft"]');
+      await button.scrollIntoViewIfNeeded();
+      const unstuck = await bar.getAttribute('data-unstuck');
+      await button.click();
+      await expect(button).toHaveAttribute('aria-disabled', 'true');
+      await expect(button).toBeInViewport({ ratio: 1 });
+      expect(await bar.getAttribute('data-unstuck'), 'a save does not decide whether the bar sticks').toBe(unstuck);
+      // Answered here, before the page closes: a request still held then may go on to the server (seen in WebKit).
+      answer();
+      await expect(page.getByText(t.form.saveFailed)).toBeVisible();
+      expect(await stored()).toMatchObject({ name: before.name, version: before.version });
+    } finally {
+      answer();
       await api.dispose();
     }
   },

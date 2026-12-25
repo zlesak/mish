@@ -9,7 +9,8 @@
     "./viewer": "./src/viewer.ts",
     "./sign-in-gate": "./src/SignInGate.tsx",
     "./owner-change": "./src/useOwnerChange.ts",
-    "./listing": "./src/listing.ts"
+    "./listing": "./src/listing.ts",
+    "./scene-layout": "./src/sceneLayout.ts"
   },
   "scripts": {
     "lint": "eslint .",

@@ -11,7 +11,7 @@ import { EventManager } from './EventManager';
 import { Model } from './Model';
 import { ModelManager } from './ModelManager';
 import { SceneSetup } from './SceneSetup';
-import { createStageControl, type StageControl } from './StageControl';
+import type { createStageControl, StageControl } from './StageControl';
 import { createMaskWorker, TextureManager } from './TextureManager';
 import type {
   AuthHeaders,
@@ -85,6 +85,7 @@ export class ThreeJSScene {
       model: () => this.modelManager.getCurrentModel()?.modelLoader ?? null,
       render: () => this.render(),
       start: () => this.startAnimation(),
+      frame: () => this.requestFrame(),
     });
     this.callouts = new CalloutController({
       camera: () => this.rig.camera,
@@ -155,12 +156,14 @@ export class ThreeJSScene {
 
   /**
    * The extra controls of the landing page's stage (#295): horizontal turn only, self-rotation, anchors projected onto
-   * the canvas. `null` before {@link init}. Nothing else uses it, so the viewer behaves as before everywhere else.
+   * the canvas. `null` before {@link init}, and for a host that brings no `createStage`. Only the stage uses it, so the
+   * viewer behaves as before everywhere else.
    */
   getStage(): StageControl | null {
     const { camera, controls } = this.rig;
-    if (!camera || !controls || !this.renderer || !this.scene) return null;
-    this.stage ??= createStageControl({
+    const { createStage } = this.callbacks;
+    if (!createStage || !camera || !controls || !this.renderer || !this.scene) return null;
+    this.stage ??= createStage({
       camera,
       controls,
       canvas: this.renderer.domElement,
@@ -169,6 +172,8 @@ export class ThreeJSScene {
       pause: () => this.stopAnimation(),
       resume: () => this.startAnimation(),
     });
+    // From here on every frame is drawn (self-turning, flights, labels) until it is paused.
+    this.requestFrame();
     return this.stage.control;
   }
 
@@ -190,7 +195,13 @@ export class ThreeJSScene {
     return this.abort.signal;
   }
 
+  /** Draws what is there now, then a frame follows the change (clipping, callouts, the view cube). */
   private render = (): void => {
+    this.draw();
+    this.requestFrame();
+  };
+
+  private draw = (): void => {
     // Nothing is drawn after a dispose (#577): it has freed the geometries of what is still in the scene.
     const camera = this.rig.camera;
     if (!this.disposed && this.renderer && this.scene && camera) this.renderer.render(this.scene, camera);
@@ -200,23 +211,25 @@ export class ThreeJSScene {
     return new Promise((resolve) => requestAnimationFrame(() => resolve()));
   }
 
-  private async waitForSceneSettle(maxWaitMs = 2500): Promise<void> {
-    const start = Date.now();
-    while (this.rig.flying && Date.now() - start < maxWaitMs) await this.waitForNextFrame();
-    await this.waitForNextFrame();
-    await this.waitForNextFrame();
-  }
+  /**
+   * Draw on demand: the one place that asks for a frame. Whatever changes the picture ends up here; nothing is asked
+   * while the loop is paused.
+   */
+  private requestFrame = (): void => {
+    if (this.isAnimating) this.animationId ??= requestAnimationFrame(this.animate);
+  };
 
-  /** Render loop: the camera (flight and controls), the stage, the callouts, the frame. */
+  /** One frame: the camera (flight and controls), the stage, the callouts, the picture. */
   private animate = (): void => {
+    this.animationId = null;
     if (!this.isAnimating) return;
-    this.rig.step();
+    const turning = this.rig.step();
     this.stage?.beforeRender();
     this.rig.follow();
-    this.callouts.update();
-    this.render();
+    const waiting = this.callouts.update();
+    this.draw();
     this.stage?.frame();
-    this.animationId = requestAnimationFrame(this.animate);
+    if (turning || waiting || this.rig.flying || this.stage) this.requestFrame();
   };
 
   /** The anchors of the callouts of one texture (#286, {@link CalloutController.computeAnchors}). */
@@ -245,7 +258,7 @@ export class ThreeJSScene {
   }
 
   private startAnimation(): void {
-    if (this.isAnimating) return;
+    if (this.isAnimating) return this.requestFrame();
     this.isAnimating = true;
     this.animate();
   }
@@ -340,6 +353,8 @@ export class ThreeJSScene {
 
     return this.runWithAction('show-model', async () => {
       const auth = await this.getAuthHeaders();
+      // The frame comes after the switch below has taken the old model out, while the next one downloads.
+      this.requestFrame();
       const result = await this.withSignal(signal, (linked) =>
         this.modelManager.showModelById(
           modelId,
@@ -405,13 +420,45 @@ export class ThreeJSScene {
     await this.runWithAction('add-other-texture', async () => {
       const model = this.modelManager.findModel(modelId);
       if (model) {
+        const replacing = model.hasOtherTexture(textureId);
         const auth = await this.getAuthHeaders();
         await this.withSignal(signal, (linked) =>
-          this.textureManager.addOtherTexture(textureUrl, textureId, model, auth, this.textureProgress, linked),
+          this.textureManager.addOtherTexture(
+            textureUrl,
+            textureId,
+            model,
+            auth,
+            this.textureProgress,
+            linked,
+            (next) => this.partsBlend?.prepare(next, textureId, linked),
+            (map) => this.partsBlend?.sourceOf(map),
+          ),
         );
+        // The blend takes the new file's coverage, and the frame shows it (#805).
+        if (replacing) {
+          this.partsBlend?.sync();
+          this.render();
+        }
       }
       this.doneUnlessBusy();
     });
+  }
+
+  /**
+   * `url` is not coming (failed, or its load cancelled): the file it was to replace is the model's no more (#805).
+   * `textureId` `''` is the main texture; `chosen` is the texture the person chose.
+   */
+  async dropOutdatedTexture(modelId: string, textureId: string, url: string, chosen?: string | null): Promise<void> {
+    const model = this.modelManager.findModel(modelId);
+    if (textureId) {
+      const held = model?.getOtherTexture(textureId);
+      if (held && held.texture.userData['url'] !== url) await this.removeOtherTexture(modelId, textureId);
+    } else if (model?.mainTexture && model.mainTexture !== url) {
+      // Also from under a highlight; then what is chosen, not what the highlight was drawn from.
+      await this.removeMainTexture(modelId);
+      if (chosen) await this.switchOtherTexture(modelId, chosen);
+      else this.render();
+    }
   }
 
   async removeOtherTexture(modelId: string, textureId: string): Promise<void> {
@@ -479,17 +526,26 @@ export class ThreeJSScene {
       const focusOn = this.areaFocus.highlight();
       const model = this.modelManager.getCurrentModel();
       if (!model) return;
-      const result = await this.textureManager.applyMaskToMainTexture(
-        model,
-        selected ? textureId : (correct?.textureId ?? ''),
-        selected ? maskColor : null,
-        () => this.render(),
-        opacity,
-        correct,
-        base,
-        selected || correct ? this.areaFocus.view() : null,
-        this.abort.signal,
-      );
+      let result: Awaited<ReturnType<TextureManager['applyMaskToMainTexture']>> = null;
+      try {
+        result = await this.textureManager.applyMaskToMainTexture(
+          model,
+          selected ? textureId : (correct?.textureId ?? ''),
+          selected ? maskColor : null,
+          () => this.render(),
+          opacity,
+          correct,
+          base,
+          selected || correct ? this.areaFocus.view() : null,
+          this.abort.signal,
+        );
+      } finally {
+        // Nothing drawn over a new main texture: the old one does not stay on screen (#805).
+        if (!result && model.mainTextureOwed) {
+          this.showTexture((await this.textureManager.switchToMainTexture(model)).lastSelectedTextureId);
+          this.render();
+        }
+      }
       if (!result) return;
       this.showTexture(result.lastSelectedTextureId);
       if (!this.disposed) performance.mark(AREA_HIGHLIGHTED_MARK, { detail: { modelId, textureId, color: maskColor } });
@@ -563,54 +619,11 @@ export class ThreeJSScene {
     return this.areaFocus.last();
   }
 
-  /** JPEG data URL of the model at `width` × `height`, with the main texture (for the model's thumbnail). */
-  async getThumbnail(modelId: string, width: number, height: number): Promise<string> {
-    await this.waitForIdleActions();
-
-    const active = this.modelManager.getCurrentModel();
-    const targetModelId = active?.modelLoader ? active.id : modelId;
-    let model = this.modelManager.getCurrentModel();
-    if (!model || model.id !== targetModelId || !model.modelLoader) await this.showModelById(targetModelId);
-    model = this.modelManager.getCurrentModel();
-    if (!model || model.id !== targetModelId || !model.modelLoader) {
-      throw new Error('Model is not ready for thumbnail generation');
-    }
-
-    await this.fitCameraToModel(targetModelId);
-    await this.waitForSceneSettle(5000);
-    const camera = this.rig.camera;
-    if (!this.renderer || !camera) throw new Error('Renderer or camera not initialized');
-
-    const originalSize = new THREE.Vector2();
-    this.renderer.getSize(originalSize);
-    const originalAspect = camera.aspect;
-    const originalSelectedTextureId = this.lastSelectedTextureId;
-
-    try {
-      if (model.loadedMainTexture) {
-        await this.textureManager.switchToMainTexture(model);
-        this.showTexture(null);
-      }
-      this.renderer.setSize(width, height, false);
-      camera.aspect = width / height;
-      camera.updateProjectionMatrix();
-      this.render();
-      await this.waitForSceneSettle(1500);
-      this.render();
-      return this.renderer.domElement.toDataURL('image/jpeg', 1.0);
-    } finally {
-      this.renderer.setSize(originalSize.x, originalSize.y, false);
-      camera.aspect = originalAspect;
-      camera.updateProjectionMatrix();
-      let shown = originalSelectedTextureId;
-      if (shown && model.getOtherTexture(shown)) {
-        shown = (await this.textureManager.switchOtherTexture(shown, model)).lastSelectedTextureId;
-      } else if (shown === null && model.loadedMainTexture) {
-        await this.textureManager.switchToMainTexture(model);
-      }
-      this.showTexture(shown);
-      this.render();
-    }
+  /** The model on screen, the renderer and the view now, for its picture (#674, ./modelPicture.ts). */
+  pictureSource() {
+    const model = this.modelManager.getCurrentModel();
+    const { renderer } = this;
+    return this.disposed || !renderer || !model?.modelLoader ? null : { renderer, model, pose: this.rig.getView() };
   }
 
   /** Removes everything from the scene except the light. */
@@ -733,14 +746,6 @@ export class ThreeJSScene {
     return token ? { Authorization: `Bearer ${token}` } : {};
   }
 
-  private async waitForIdleActions(maxWaitMs = 12000): Promise<void> {
-    const startedAt = Date.now();
-    while (this.actionQueue.length > 0) {
-      if (Date.now() - startedAt > maxWaitMs) throw new Error('Timed out waiting for Three.js actions to finish');
-      await new Promise((resolve) => setTimeout(resolve, 50));
-    }
-  }
-
   /** Reports the running operation to the host (`onBusyChange`), the innermost one while they nest. */
   private async runWithAction<T>(description: string, action: () => Promise<T>): Promise<T> {
     this.actionQueue.push(description);
@@ -748,6 +753,7 @@ export class ThreeJSScene {
     try {
       return await action();
     } finally {
+      this.requestFrame();
       const index = this.actionQueue.lastIndexOf(description);
       if (index !== -1) this.actionQueue.splice(index, 1);
       this.callbacks.onBusyChange?.(this.actionQueue.at(-1) ?? null);

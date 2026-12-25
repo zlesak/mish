@@ -39,6 +39,11 @@ export async function choose(
   await scope.getByRole('combobox', { name: label }).selectOption({ label: option });
 }
 
+/** Chooses the correct area of a texture question in the list of its card. */
+export async function chooseCorrectArea(scope: Locator, area: string): Promise<void> {
+  await scope.getByRole('listbox', { name: t.texture.area }).getByRole('option', { name: area, exact: true }).click();
+}
+
 /** Adds a question of the type with that name (the select and the button of the panel under the cards). */
 export async function addQuestion(page: Page, type: string): Promise<void> {
   await choose(page, new RegExp(t.questions.add.type), type);

@@ -137,7 +137,6 @@
 }
 
 .hint,
-.announcement,
 .correctNote {
   margin: 0;
   color: var(--mish-color-ink-muted);
@@ -146,12 +145,9 @@
   line-height: var(--mish-text-small-line-height);
 }
 
-.announcement {
+.correctNote {
   min-inline-size: 0;
   overflow-wrap: break-word;
-}
-
-.correctNote {
   color: var(--mish-color-ink);
   font-weight: 600;
 }
@@ -165,10 +161,6 @@
   clip-path: inset(50%);
   white-space: nowrap;
   border: 0;
-}
-
-.announcement:empty {
-  display: none;
 }
 
 /* Positioned: unpositioned, WebKit paints the canvas over it and the cancel button takes no click. */
@@ -364,8 +356,8 @@
   block-size: var(--mish-size-icon);
 }
 
-/* The left rail over the model (VUI): the comboboxes, then the appearance panel, in one column – so the appearance
-   never covers the comboboxes – as tall as the stage at most (the appearance scrolls inside). It leaves the right side
+/* The left rail over the model (VUI): the panel of textures and areas, then the appearance panel, in one column – so
+   the appearance never covers the panel – as tall as the stage at most (the appearance scrolls inside). It leaves the right side
    to the view cube and the camera panel, and takes pointer input only on its own controls: a drag beside them turns
    the model. Where the stage is too narrow for both, the rail ends above the opened camera panel (--rail-room,
    railRoom.ts) and is painted above it, so an open "Vzhled" is never covered (VUI R2, DEVCR M1). */
@@ -384,18 +376,6 @@
   pointer-events: none;
 }
 
-.pickers {
-  pointer-events: auto;
-  display: grid;
-  gap: var(--mish-space-2);
-  flex: none;
-  inline-size: 100%;
-  padding: var(--mish-space-2);
-  border-radius: var(--mish-radius-md);
-  background: var(--mish-color-surface);
-  box-shadow: var(--mish-shadow-raised);
-}
-
 /* The dock's buttons side by side: "Vzhled" and, where callouts are offered, "Popisky oblastí" (#286). */
 .dockBar {
   display: flex;
@@ -410,6 +390,12 @@
   gap: var(--mish-space-2);
   inline-size: 100%;
   min-block-size: 0;
+}
+
+/* Closed it is two buttons: never squeezed by the panel above it (#668). */
+.appearanceDock[data-open='false'],
+.dockBar {
+  flex: none;
 }
 
 .appearanceToggle {
@@ -690,6 +676,13 @@
   inset-block: calc(100% + var(--mish-space-1)) auto;
 }
 
+/* Nothing above "Vzhled" in the rail (a quiz, a model without areas): their tooltips go below too. */
+@media (width >= 40rem) {
+  .rail > .appearanceDock:first-child .tooltip {
+    inset-block: calc(100% + var(--mish-space-1)) auto;
+  }
+}
+
 /* Folded: the orientation icon alone, 2.5rem, in the stage's corner. */
 .viewCube[data-open='false'] .cubeCorner {
   position: static;
@@ -803,16 +796,6 @@
   border-radius: var(--mish-radius-sm);
 }
 
-.comboSwatch {
-  display: inline-flex;
-  flex: none;
-  padding-inline-start: var(--mish-space-2);
-}
-
-.comboSwatch:empty {
-  display: none;
-}
-
 .comboInput {
   flex: 1;
   min-inline-size: 0;
@@ -871,6 +854,15 @@
   box-shadow: var(--mish-shadow-raised);
 }
 
+/* In the top layer (topLayer.ts places it), so the panel and the stage do not cut it off. */
+.comboList[popover] {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  box-sizing: border-box;
+  color: var(--mish-color-ink);
+}
+
 .comboList[hidden] {
   display: none;
 }
@@ -907,16 +899,6 @@
   color: var(--mish-color-ink-muted);
 }
 
-.swatch {
-  /* A small square next to the name (design system: area colours are content, never text colour). Forced colours
-     must not take it: the colour is matched with the model (#720). */
-  forced-color-adjust: none;
-  flex-shrink: 0;
-  inline-size: 1rem;
-  block-size: 1rem;
-  border: var(--mish-border-width) solid var(--mish-color-border-strong);
-}
-
 .poster {
   display: block;
   max-inline-size: 100%;
@@ -925,13 +907,16 @@
 }
 
 /* Narrow screens (WCAG 1.4.10 at 320 px, #255 phones): the model is a full-width square (at most 70 % of the screen
-   height) and the control panel goes below it instead of covering it; the panel starts folded to one bar
-   (ViewerControls, #280: as everywhere) and, opened, shows its pad beside the bar's two buttons. */
+   height) and everything else lies below it instead of covering it (#668): the row of the selection, the panel of
+   textures and areas, "Vzhled" and the camera panel, which starts folded to one bar (ViewerControls, #280: as
+   everywhere) and, opened, shows its pad beside the bar's two buttons. */
 @media (width < 40rem) {
   .stage {
     grid-template-areas:
-      'top'
       'stack'
+      'row'
+      'panel'
+      'appearance'
       'below';
     aspect-ratio: auto;
     min-block-size: 0;
@@ -943,41 +928,36 @@
     max-block-size: 70vh;
   }
 
-  /* The comboboxes above the model (they would cover a third of a phone's square), the appearance toggle over its top
-     left corner, opposite the view cube. */
   .rail {
     display: contents;
   }
 
-  .pickers {
-    grid-area: top;
-    margin: 0;
-    border-radius: 0;
-    box-shadow: none;
+  .rail > [data-specimen-panel] {
+    grid-area: panel;
+  }
+
+  .stage > [data-selection-row]:not([data-empty]) {
+    grid-area: row;
   }
 
   .appearanceDock {
     position: relative;
     z-index: var(--rail-layer);
-    grid-area: stack;
-    place-self: start start;
-    inline-size: auto;
-    max-block-size: 100%;
-    margin: var(--mish-space-2);
-    pointer-events: none;
+    grid-area: appearance;
+    gap: 0;
+    background: var(--mish-color-surface);
   }
 
-  /* Open, the panel takes the model's width (at 320 px the corner left room for 158 px of it, DEVCR M2) and its
-     height, below the view cube (it would cover the cube's faces), and scrolls inside. */
-  .appearanceDock[data-open='true'] {
-    place-self: stretch;
+  .dockBar {
+    flex: none;
+    padding: var(--mish-space-2);
+    align-self: center;
   }
 
-  /* No minimum height here: the dock already ends where the model does, so the panel scrolls rather than reach over
-     the bar below the model (320 × 568 in fullscreen with the camera panel open, DEVCR R2 m1). */
-  .appearanceDock[data-open='true'] .appearance {
+  .appearance {
     min-block-size: 0;
-    margin-block-start: calc(var(--cube-block) - var(--mish-size-target-min));
+    border-radius: 0;
+    box-shadow: none;
   }
 
   .controls {
@@ -1029,9 +1009,49 @@
     display: none;
   }
 
-  /* Fullscreen on a phone: the model takes what the bar below leaves, not a square. */
+  /* Fullscreen on a phone: the model takes what the controls below it leave. The buttons of the panel and of
+     "Vzhled" share one row, and what they open comes up from the bottom of the model, over half of it at most (#668). */
   .stage[data-fullscreen] {
-    grid-template-rows: auto minmax(0, 1fr) auto;
+    grid-template:
+      'stack stack' minmax(0, 1fr)
+      'row row' auto
+      'panel dock' auto
+      'below below' auto
+      / minmax(0, 1fr) auto;
+  }
+
+  .stage[data-fullscreen] [data-specimen-panel],
+  .stage[data-fullscreen] .appearanceDock {
+    display: contents;
+  }
+
+  .stage[data-fullscreen] [data-panel-toggles] {
+    grid-area: panel;
+    background: var(--mish-color-surface);
+  }
+
+  .stage[data-fullscreen] .dockBar {
+    grid-area: dock;
+    align-self: stretch;
+    align-items: center;
+    background: var(--mish-color-surface);
+  }
+
+  .stage[data-fullscreen] [data-panel-content],
+  .stage[data-fullscreen] .appearance {
+    position: relative;
+    z-index: var(--rail-layer);
+    grid-area: stack;
+    align-self: end;
+    box-sizing: border-box;
+    min-block-size: 0;
+    max-block-size: 50%;
+    box-shadow: var(--mish-shadow-raised);
+  }
+
+  /* Opened over an open "Vzhled", the section of the panel lies on top of it. */
+  .stage[data-fullscreen] [data-panel-content] {
+    z-index: calc(var(--rail-layer) + 1);
   }
 
   .stage[data-fullscreen] .canvas {
@@ -1039,4 +1059,91 @@
     aspect-ratio: auto;
     max-block-size: none;
   }
+}
+
+/* In a column with a given height (a host marked `data-viewer-fill`, the chapter reader) the viewer is the scene: its
+   stage fills the column from edge to edge on the stage colour. Without WebGL 2 the fallback keeps its own look. In a
+   low window the viewer keeps its own height. */
+@media (height >= 30rem) {
+  /* stylelint-disable selector-pseudo-class-no-unknown -- CSS Modules :global, the mark of the host */
+  :global([data-viewer-fill]) :is(.viewer:not([data-viewer-state='fallback']), .fullscreenRoot:not([data-fullscreen])) {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 0;
+    min-block-size: 0;
+  }
+
+  :global([data-viewer-fill]) .stage:not([data-fullscreen]) {
+    flex: 1;
+    grid-template-rows: minmax(0, 1fr);
+    aspect-ratio: auto;
+    min-block-size: 0;
+    color: var(--mish-color-ink);
+    background: var(--mish-color-stage);
+    border: 0;
+    border-radius: 0;
+  }
+
+  /* The canvas adds nothing to the height of a column that grows with the rows below the model. */
+  :global([data-viewer-fill]) .stage:not([data-fullscreen]) > .canvasHost {
+    contain: size;
+  }
+
+  /* Not in full screen, which has its own background. */
+  :global([data-viewer-fill]) .stage:not([data-fullscreen]) .canvas:focus-visible {
+    outline-color: var(--mish-color-on-stage);
+  }
+
+  :global([data-viewer-fill]) .viewer > :is(.hint, .correctNote) {
+    padding-inline: var(--mish-space-4);
+    color: var(--mish-color-on-stage);
+  }
+  /* stylelint-enable selector-pseudo-class-no-unknown */
+}
+
+/* A phone: the rows below the model keep their height and the model takes the rest, the two panel buttons in one row.
+   The row of the selection has its room from the start (two lines of a name, then its texture), so a choice does not
+   change the height of the scene. */
+@media (width < 40rem) and (height >= 30rem) {
+  /* stylelint-disable selector-pseudo-class-no-unknown -- CSS Modules :global, the mark of the host */
+  :global([data-viewer-fill]) .stage:not([data-fullscreen]) {
+    grid-template:
+      'stack stack' minmax(8rem, 1fr)
+      'row row' minmax(4.75rem, auto)
+      'panel appearance' auto
+      'below below' auto
+      / minmax(0, 1fr) auto;
+  }
+
+  :global([data-viewer-fill]) .stage:not([data-fullscreen]) .canvas {
+    block-size: 100%;
+    aspect-ratio: auto;
+    max-block-size: none;
+  }
+
+  :global([data-viewer-fill]) .stage:not([data-fullscreen]) :is(.dockBar, .controls) {
+    padding-block: var(--mish-space-1);
+  }
+
+  /* With a panel opened the column grows; the model keeps a part of it. */
+  :global([data-viewer-fill]) .stage:not([data-fullscreen]):has(button[aria-expanded='true']) {
+    grid-template-rows: minmax(min(12rem, 30svh), 1fr) minmax(4.75rem, auto);
+  }
+
+  /* The box of what is loading fits in the 8rem of the model, so the column does not grow while it loads. */
+  :global([data-viewer-fill]) .stage:not([data-fullscreen]) > .progress {
+    margin-block: var(--mish-space-1);
+    padding-block: var(--mish-space-2);
+  }
+
+  /* The row of the selection lies flush between the model and the buttons below it. */
+  :global([data-viewer-fill]) .stage:not([data-fullscreen]) > [data-selection-row]:not([data-empty]) {
+    margin: 0;
+    justify-self: stretch;
+    max-inline-size: none;
+    border-radius: 0;
+    box-shadow: none;
+  }
+  /* stylelint-enable selector-pseudo-class-no-unknown */
 }

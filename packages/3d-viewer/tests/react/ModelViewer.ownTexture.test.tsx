@@ -5,11 +5,11 @@ import userEvent from '@testing-library/user-event';
 import * as THREE from 'three';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ViewerArea } from '../../src/react/areas';
-import { ModelViewer, type ModelViewerProps } from '../../src/react/ModelViewer';
+import { ModelViewer, type ExploreViewerProps } from '../../src/react/ModelViewer';
 import { EventManager } from '../../src/scene/EventManager';
 import type * as SceneSetupModule from '../../src/scene/SceneSetup';
 import { TextureManager } from '../../src/scene/TextureManager';
-import { areaCombobox, chooseArea, offeredAreaNames } from '../areas';
+import { chooseArea, offeredAreaNames, rowText } from '../areas';
 import { fixture } from '../glb';
 import { renderWithI18n } from '../i18n';
 
@@ -70,7 +70,7 @@ afterEach(() => {
   window.localStorage.clear();
 });
 
-const viewer = (props: Partial<ModelViewerProps> = {}) => (
+const viewer = (props: Partial<ExploreViewerProps> = {}) => (
   <ModelViewer
     models={[model]}
     activeModelId="own"
@@ -82,7 +82,7 @@ const viewer = (props: Partial<ModelViewerProps> = {}) => (
     {...props}
   />
 );
-const show = (props: Partial<ModelViewerProps> = {}) => renderWithI18n(viewer(props));
+const show = (props: Partial<ExploreViewerProps> = {}) => renderWithI18n(viewer(props));
 const drawn = () => waitFor(() => expect(document.querySelector('[data-rendered-model="own"]')).not.toBeNull());
 
 describe('a model with its texture inside the file', () => {
@@ -93,9 +93,7 @@ describe('a model with its texture inside the file', () => {
     const user = userEvent.setup();
     await show();
     await drawn();
-    await user.click(areaCombobox());
     expect(await offeredAreaNames(user)).toEqual(['Hlavice', 'Krček']);
-    await user.keyboard('{Escape}');
     await chooseArea(user, 'Krček');
     await waitFor(() => expect(applied).toHaveBeenCalled());
     const [, textureId, color, , , , base] = applied.mock.calls.at(-1)!;
@@ -134,7 +132,8 @@ describe('a model with its texture inside the file', () => {
     const same = areas.map((area, i) => ({ ...area, label: 'Hlavice', textureName: ['Kosti', 'Úpony'][i] }));
     const view = await show({ areas: same, highlightedArea: same[0] });
     await drawn();
-    expect(screen.getByText('Vybraná oblast: Hlavice (Kosti)')).toBeTruthy();
+    // #668: where every texture's areas are offered the row names the texture beside the area.
+    expect(rowText()).toBe('Vybraná oblast: Hlavice Kosti');
     view.update(viewer({ areas: same, highlightedArea: same[0], activeTextureId: 'parts' }));
     expect(screen.getByText('Vybraná oblast: Hlavice')).toBeTruthy();
   });

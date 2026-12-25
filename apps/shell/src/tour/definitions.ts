@@ -1,6 +1,6 @@
 // The guided tour's steps per role (#456). Each part has a version: raising it offers the tour again to the users who
 // saw the older one (the seen state is per user and per part version, @mish/ui/tour). Step texts live in the catalog
-// (shell:tour.*, texts.ts); targets are `data-tour` names in the shell and the remotes. The tour changes no data: a
+// (tour:*, texts.ts); targets are `data-tour` names in the shell and the remotes. The tour changes no data: a
 // step only shows a page and points at something on it; "Zkusit" is a link to the real page or form.
 import type { Role } from '@mish/auth';
 import { paths } from '../paths';

@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import type { Meta, StoryObj } from '@storybook/react';
 import { expect, userEvent, waitFor, within } from 'storybook/test';
-import type { ViewerArea } from './areas';
-import { ModelViewer } from './ModelViewer';
+import type { QuizArea, ViewerArea } from './areas';
+import { ModelViewer, type ExploreViewerProps } from './ModelViewer';
 
 // Sample data for stories. In the apps models, areas and names come from the API and the text catalog (FE-06).
 // fixtures/sample_model.glb (scripts/make-fixture.mjs: a sphere with an embedded gradient texture, 33 kB) and
@@ -14,11 +14,11 @@ const areas: ViewerArea[] = [
   { textureId: 'areas', color: '#2da84a', label: 'Dolní polokoule' },
 ];
 
-// A texture question of a quiz (M3-6): the names of the CSV are what must never be shown, only the letters (#41, R50).
-const letterAreas: ViewerArea[] = [
-  { textureId: 'areas', color: '#d22d40', label: 'Horní polokoule', letter: 'A' },
-  { textureId: 'areas', color: '#2d6fd2', label: 'Rovník', letter: 'B' },
-  { textureId: 'areas', color: '#2da84a', label: 'Dolní polokoule', letter: 'C' },
+// The areas of a texture question (M3-6) as an attempt has them: letters and colours, no names (#41, R50).
+const letterAreas: QuizArea[] = [
+  { textureId: 'areas', color: '#d22d40', letter: 'A', quizArea: true },
+  { textureId: 'areas', color: '#2d6fd2', letter: 'B', quizArea: true },
+  { textureId: 'areas', color: '#2da84a', letter: 'C', quizArea: true },
 ];
 
 const poster = {
@@ -168,8 +168,8 @@ export const Unavailable: Story = {
 };
 
 /**
- * The area combobox open with a search (#243): typing filters the options (case and diacritics ignored), ↓ moves the
- * active option. The test-runner runs axe on the open list in both modes and checks 320 px; without WebGL here so the
+ * The list of areas with a search (#243, #668): typing filters the options (case and diacritics ignored), ↓ moves the
+ * active option. The test-runner runs axe on the list in both modes and checks 320 px; without WebGL here so the
  * story settles in every runner.
  */
 export const AreaSearch: Story = {
@@ -178,6 +178,7 @@ export const AreaSearch: Story = {
   args: { detectWebGL2: () => false, poster },
   play: async ({ canvasElement }) => {
     const page = within(canvasElement);
+    await openPanel(canvasElement, 'Oblasti modelu');
     const box = page.getByRole('combobox', { name: 'Oblasti modelu' });
     await userEvent.type(box, 'pol');
     await userEvent.keyboard('{ArrowDown}');
@@ -205,25 +206,25 @@ export const AreasOfShownTexture: Story = {
   },
   play: async ({ canvasElement }) => {
     const page = within(canvasElement);
-    await userEvent.click(page.getByRole('combobox', { name: 'Oblasti modelu' }));
+    await openPanel(canvasElement, 'Oblasti modelu');
     await expect(page.getAllByRole('option').map((o) => o.textContent)).toEqual(['Diafýza', 'Epifýza']);
   },
 };
 
 /**
- * Quiz mode (#41, M3-6): areas by letters only – combobox options "Oblast A…C", title "Vybraná oblast: B"; the names
- * in `label` are never rendered. Selecting a letter highlights the area, clicking the model selects its letter.
+ * Quiz mode (#41, M3-6): areas by letters only – the row says "Vybraná oblast: B", there is no list of areas (the
+ * host has its own control). Clicking the model selects the area's letter.
  */
 export const QuizLetters: Story = {
   tags: ['webgl-render'],
-  args: { areaLabels: 'letters', areas: letterAreas, highlightedArea: letterAreas[1], modelName: undefined },
+  args: { mode: 'quiz', areas: letterAreas, highlightedArea: letterAreas[1]!, modelName: undefined },
 };
 
-/** Quiz mode without WebGL 2: the letters combobox is still the way to answer. */
+/** Quiz mode without WebGL 2: the message; the host's own control is the way to answer. */
 export const QuizLettersWithoutWebGL: Story = {
   tags: ['settled'],
   parameters: { viewerState: 'fallback' },
-  args: { areaLabels: 'letters', areas: letterAreas, detectWebGL2: () => false, poster },
+  args: { mode: 'quiz', areas: letterAreas, detectWebGL2: () => false },
 };
 
 /**
@@ -233,9 +234,9 @@ export const QuizLettersWithoutWebGL: Story = {
 export const QuizCorrectArea: Story = {
   tags: ['webgl-render'],
   args: {
-    areaLabels: 'letters',
+    mode: 'quiz',
     areas: letterAreas,
-    highlightedArea: letterAreas[0],
+    highlightedArea: letterAreas[0]!,
     correctArea: { textureId: 'areas', color: '#2da84a' },
     modelName: undefined,
   },
@@ -244,7 +245,7 @@ export const QuizCorrectArea: Story = {
 // #286, #302 area callouts: a point on the model, a short line and a chip with the name per area (the look of the landing
 // page's stage), switched by "Popisky oblastí" (key L). The
 // model carries the areas texture (fixtures/sample_areas.png, three patches facing the default view, in the colours of `calloutArgs.areas`), so the anchors
-// can really be computed in the worker. Never in a quiz: `QuizWithoutCallouts` asks for them and gets none.
+// can really be computed in the worker. Never in a quiz: `QuizWithoutCallouts` has them remembered and gets none.
 const CALLOUTS_KEY = 'mish.viewer.callouts';
 const calloutModel = [
   {
@@ -625,12 +626,15 @@ export const ControlHelpStaysOnScroll: Story = {
       timeout: 30_000,
     });
     const help = page.getByRole('button', { name: 'Nápověda k ovládání' });
+    // Into view first, as before any real press: the click hovers it, which opens the help, and only then focuses it.
+    // Outside the window the help would be placed for a "?" that the focus then scrolls, and stay there.
+    help.scrollIntoView({ block: 'center' });
     await userEvent.click(help);
     await expect(help).toHaveAttribute('aria-expanded', 'true');
     const panel = document.getElementById(help.getAttribute('aria-controls')!)!;
     const frames = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     // Beside "?" (placed at its start, the panel's rows meeting the button's), however far React Aria had to shift it
-    // to keep it in the window; placed again within a few frames of a scroll (also the one bringing "?" into view).
+    // to keep it in the window; still there a few frames after a scroll of the page.
     const beside = () => {
       const p = panel.getBoundingClientRect();
       const h = help.getBoundingClientRect();
@@ -736,7 +740,7 @@ export const ControlBarFits320Pseudo: Story = {
   },
 };
 
-/** A quiz asks for callouts and gets none – no button, no labels (MOD-024): a label would name the answer. */
+/** A quiz gets no callouts, remembered on or not – no button, no labels (MOD-024): a label would name the answer. */
 export const QuizWithoutCallouts: Story = {
   tags: ['webgl-render'],
   beforeEach: () => {
@@ -745,10 +749,9 @@ export const QuizWithoutCallouts: Story = {
   },
   args: {
     ...calloutArgs,
-    areaLabels: 'letters',
+    mode: 'quiz',
     areas: letterAreas,
-    highlightedArea: letterAreas[1],
-    areaCallouts: true,
+    highlightedArea: letterAreas[1]!,
     modelName: undefined,
   },
   play: async ({ canvasElement }) => {
@@ -761,7 +764,14 @@ export const QuizWithoutCallouts: Story = {
   },
 };
 
-// VUI: the comboboxes (texture, then areas) and the appearance panel on the left edge of the stage, the view cube in
+/** #668: the panel is closed on a narrower screen; `section` names the one a phone opens. */
+async function openPanel(canvasElement: HTMLElement, section: 'Textura modelu' | 'Oblasti modelu') {
+  const page = within(canvasElement);
+  if (page.queryByRole('combobox', { name: section })) return;
+  await userEvent.click(page.getByRole('button', { name: new RegExp(`^(Textura a oblasti|${section})`) }));
+}
+
+// VUI, #668: the panel "Textura a oblasti" and the appearance panel on the left edge of the stage, the view cube in
 // its top right corner. The test-runner runs axe on each of them in both modes, checks 320 px and the cube's caption.
 
 const textures = [
@@ -770,7 +780,7 @@ const textures = [
 ];
 
 /** A host with a texture switch (models detail): the viewer's texture combobox, controlled by the host's state. */
-function WithTextureSwitch(args: React.ComponentProps<typeof ModelViewer>) {
+function WithTextureSwitch(args: ExploreViewerProps) {
   const [active, setActive] = useState<string | null>(null);
   return <ModelViewer {...args} textures={textures} activeTextureId={active} onTextureChange={setActive} />;
 }
@@ -781,27 +791,44 @@ function WithTextureSwitch(args: React.ComponentProps<typeof ModelViewer>) {
  */
 export const TextureCombobox: Story = {
   tags: ['webgl-render'],
-  render: (args) => <WithTextureSwitch {...args} />,
+  render: (args) => <WithTextureSwitch {...(args as ExploreViewerProps)} />,
   play: async ({ canvasElement }) => {
     const page = within(canvasElement);
+    await openPanel(canvasElement, 'Textura modelu');
     const box = page.getByRole('combobox', { name: 'Textura modelu' });
     await expect(box).toHaveValue('Původní vzhled');
     await userEvent.click(box);
-    await userEvent.click(page.getByRole('option', { name: 'Oblasti' }));
-    await expect(box).toHaveValue('Oblasti');
-    await userEvent.click(page.getByRole('combobox', { name: 'Oblasti modelu' }));
+    await userEvent.click(page.getByRole('option', { name: 'Oblasti (3)' }));
+    await expect(box).toHaveValue('Oblasti (3)');
     await expect(page.getAllByRole('option').map((o) => o.textContent)).toEqual([
       'Horní polokoule',
       'Rovník',
       'Dolní polokoule',
     ]);
-    // The open list stays inside the stage (which clips).
+    // The list of areas stays inside the stage (which clips).
     const stage = canvasElement.querySelector('[data-tip-bounds]')!.getBoundingClientRect();
-    await expect(page.getByRole('listbox').getBoundingClientRect().bottom).toBeLessThanOrEqual(stage.bottom);
+    await expect(
+      page.getByRole('listbox', { name: 'Oblasti modelu' }).getBoundingClientRect().bottom,
+    ).toBeLessThanOrEqual(stage.bottom);
   },
 };
 
-/** "Vzhled" opened from its own toggle on the left, below the comboboxes – never over them. */
+/** #668: a long list in a window lower than the stage; the test-runner walks it with real keys (`area-keys`). */
+export const AreaListLowWindow: Story = {
+  tags: ['webgl-render', 'viewport-low', 'area-keys'],
+  args: {
+    areas: Array.from({ length: 12 }, (_, i) => ({
+      textureId: 'areas',
+      color: `#${(0x102030 + i * 0x0a0b0c).toString(16)}`,
+      label: `Oblast číslo ${i + 1}`,
+    })),
+  },
+  play: async ({ canvasElement }) => {
+    await openPanel(canvasElement, 'Oblasti modelu');
+  },
+};
+
+/** "Vzhled" opened from its own toggle on the left, below the panel of textures and areas – never over it. */
 export const AppearanceOpen: Story = {
   tags: ['webgl-render'],
   play: async ({ canvasElement }) => {
@@ -809,8 +836,8 @@ export const AppearanceOpen: Story = {
     await userEvent.click(page.getByRole('button', { name: 'Zobrazit vzhled' }));
     const panel = page.getByRole('group', { name: 'Vzhled scény' });
     await expect(panel).toBeVisible();
-    const combo = page.getByRole('combobox', { name: 'Oblasti modelu' }).getBoundingClientRect();
-    await expect(panel.getBoundingClientRect().top).toBeGreaterThanOrEqual(combo.bottom);
+    const areasPanel = page.getByTestId('specimen-panel').getBoundingClientRect();
+    await expect(panel.getBoundingClientRect().top).toBeGreaterThanOrEqual(areasPanel.bottom);
     // Leave the focus, so the runner sees the toggle's tooltip like every other.
     (document.activeElement as HTMLElement | null)?.blur();
   },
@@ -863,7 +890,7 @@ async function expectCubeApart(canvasElement: HTMLElement) {
   const cube = page.getByRole('group', { name: 'Pohledy z os X, Y a Z' });
   const block = cube.getBoundingClientRect();
   const others = [
-    page.queryByTestId('scene-pickers'),
+    page.queryByTestId('specimen-panel'),
     page.queryByRole('button', { name: /^(Zobrazit|Skrýt) vzhled$/ }),
     page.getByRole('group', { name: 'Ovládání modelu' }),
   ];
@@ -991,18 +1018,17 @@ export const ViewCubeLatin: Story = {
 };
 
 /**
- * Phone (393 px): the comboboxes above the model, the appearance toggle over its top left corner and – #287 – the cube
- * folded to its 2.5rem orientation icon in the top right one, so it covers neither the model nor the area list; a tap
- * opens it.
+ * Phone (393 px): the two buttons of the panel and "Vzhled" below the model and – #287 – the cube folded to its 2.5rem
+ * orientation icon in the model's top right corner; a tap opens it.
  */
 export const Phone: Story = {
   tags: ['webgl-render', 'viewport-393'],
-  render: (args) => <WithTextureSwitch {...args} />,
+  render: (args) => <WithTextureSwitch {...(args as ExploreViewerProps)} />,
   play: async ({ canvasElement }) => {
     const page = within(canvasElement);
     const model = (await page.findByRole('application')).getBoundingClientRect();
-    const pickers = page.getByTestId('scene-pickers').getBoundingClientRect();
-    await expect(pickers.bottom).toBeLessThanOrEqual(model.top + 1);
+    const textureButton = page.getByRole('button', { name: /^Textura modelu/ }).getBoundingClientRect();
+    await expect(textureButton.top).toBeGreaterThanOrEqual(model.bottom - 1);
     const group = page.getByRole('group', { name: 'Pohledy z os X, Y a Z' });
     await expect(page.getByRole('button', { name: 'Zobrazit kostku pohledů' })).toHaveAttribute(
       'aria-expanded',
@@ -1117,11 +1143,12 @@ async function expectCubeClear(canvasElement: HTMLElement) {
   }
 }
 
-/** Opens "Vzhled" with the colour background (its longest content) and both comboboxes above it. */
+/** Opens "Vzhled" with the colour background (its longest content), with a texture chosen in the panel first. */
 async function openAppearance(canvasElement: HTMLElement) {
   const page = within(canvasElement);
+  await openPanel(canvasElement, 'Textura modelu');
   await userEvent.click(page.getByRole('combobox', { name: 'Textura modelu' }));
-  await userEvent.click(page.getByRole('option', { name: 'Oblasti' }));
+  await userEvent.click(page.getByRole('option', { name: 'Oblasti (3)' }));
   await userEvent.click(page.getByRole('button', { name: 'Zobrazit vzhled' }));
   await userEvent.selectOptions(page.getByLabelText('Pozadí'), 'color');
 }
@@ -1132,7 +1159,7 @@ async function openAppearance(canvasElement: HTMLElement) {
  */
 export const AppearanceBesideCameraPanel: Story = {
   tags: ['webgl-render', 'viewport-640'],
-  render: (args) => <WithTextureSwitch {...args} />,
+  render: (args) => <WithTextureSwitch {...(args as ExploreViewerProps)} />,
   play: async ({ canvasElement }) => {
     const page = within(canvasElement);
     // #280: the camera panel starts closed; opened, it is one pad and the cube's block stays above it.
@@ -1143,7 +1170,10 @@ export const AppearanceBesideCameraPanel: Story = {
     await expectAppearanceUnobscured(canvasElement);
     await expectCubeApart(canvasElement);
     for (const name of ['Oddálit', 'Otočit nahoru', 'Přiblížit', 'Zaměřit oblast', 'Celá obrazovka']) {
-      await expectWhole(page.getByRole('button', { name }));
+      const button = page.getByRole('button', { name });
+      // The stage is taller than this window (450 px): the page scrolls to what lies under its edge.
+      button.scrollIntoView({ block: 'nearest' });
+      await expectWhole(button);
     }
     (document.activeElement as HTMLElement | null)?.blur();
   },
@@ -1200,7 +1230,7 @@ export const LowFullscreenCaption: Story = {
 /** 320 px: the open panel is as wide as the model; in fullscreen it ends above the bar below it (DEVCR M2, M1). */
 export const AppearancePhone320: Story = {
   tags: ['webgl-render', 'viewport-320'],
-  render: (args) => <WithTextureSwitch {...args} />,
+  render: (args) => <WithTextureSwitch {...(args as ExploreViewerProps)} />,
   play: async ({ canvasElement }) => {
     const page = within(canvasElement);
     // #302: folded by default; opened, the panel still starts below the whole block.

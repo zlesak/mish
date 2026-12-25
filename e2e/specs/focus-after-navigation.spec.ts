@@ -174,7 +174,7 @@ test.describe('#762: focus after a navigation from the header, the account menu,
 
       await account(page).click();
       await profile(page).click();
-      await arrived('/profile', catalogText('shell:profile.title'));
+      await arrived('/profile', catalogText('profile:title'));
 
       await enter(page, header(page));
       await arrived('/chapters', catalogText('chapters:page.title'));
@@ -201,7 +201,7 @@ test.describe('#762: focus after a navigation from the header, the account menu,
       await page.keyboard.press('Enter');
       await expect(profile(page)).toBeVisible();
       await enter(page, profile(page));
-      await arrived('/profile', catalogText('shell:profile.title'));
+      await arrived('/profile', catalogText('profile:title'));
     });
   }
 });
@@ -248,9 +248,9 @@ test.describe('#775: Back and Forward while the next page is on its way', () => 
       await expect(loadingHeading(page)).toBeAttached();
       await page.goBack();
       await expect(page).toHaveTitle(COURSES);
-      // The step forward cannot keep the list: the loading page of the part, under its own title.
+      // The step forward cannot keep the list: the loading page, under its own title.
       await page.goForward();
-      await expect(page).toHaveTitle(`MISH – ${catalogText('courses:list.title')}`);
+      await expect(page).toHaveTitle(`MISH – ${catalogText('shell:remote.loading')}`);
       await page.goBack();
       await expect(page).toHaveTitle(COURSES);
       await expect.poll(() => focused(page)).toBe('main-content');

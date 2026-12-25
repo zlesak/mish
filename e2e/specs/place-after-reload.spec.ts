@@ -6,7 +6,7 @@ import { apiAs, createChapterViaApi, deleteChapterViaApi } from '../lib/api';
 import { settle } from '../lib/routes';
 import { readSeed } from '../lib/seed';
 import { useSession } from '../lib/session';
-import { catalogText, texts } from '../lib/texts';
+import { texts } from '../lib/texts';
 
 /** Low enough for every page here to be longer than the window by more than the place. */
 const PLACE = 700;
@@ -139,7 +139,7 @@ async function holdInfoPage(page: Page) {
   await page.route(/\/static\/js\/async\//, async (route) => {
     // A connection reset would leave the part, of any page, unanswered for good.
     const response = await route.fetch({ maxRetries: 3 });
-    if ((await response.text()).includes('info.accessibilityText')) await held;
+    if ((await response.text()).includes('info:accessibilityText')) await held;
     await route.fulfill({ response });
   });
   return release;
@@ -183,7 +183,7 @@ test.describe('#791: a page that is not on the screen yet', () => {
         await settle(page);
         await step(page, 'forward', '/info');
       }
-      await expect(page.getByRole('heading', { level: 1 })).toHaveText(catalogText('shell:info.title'));
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText(texts.info.title);
       await settle(page);
       await painted(page);
       expect(await scrollY(page)).toBe(0);
@@ -343,6 +343,86 @@ test.describe('#791: the place on the page over Back and Forward', () => {
     await painted(page);
     await painted(page);
     expect(await page.evaluate(() => (window as unknown as { errors: string[] }).errors)).toEqual([]);
+  });
+
+  /** The information page, left scrolled for the landing page and come back to by Back. */
+  async function returned(page: Page) {
+    await page.goto('/info');
+    await settle(page);
+    await scrollToPlace(page, 1500);
+    await follow(page, '/');
+    await step(page, 'back', '/info');
+    await settle(page);
+    // The browser may be there a frame before the application is.
+    await painted(page);
+    await expect.poll(() => scrollY(page)).toBe(1500);
+  }
+
+  // Nothing but the clicks of the two links: what the return has set must not stay on for the entries after it.
+  for (const [name, link, address] of [
+    ['a section', 'main a[href$="#cookies"]', '/info#cookies'],
+    ['the content', 'a[href="#main-content"]', '/info#main-content'],
+  ] as const) {
+    test(
+      `is left to the browser by a link to ${name} after a Back that returned to a place`,
+      { tag },
+      async ({ page }) => {
+        await returned(page);
+        await scrollToPlace(page, 600);
+        await page
+          .locator(link)
+          .first()
+          .evaluate((element: HTMLElement) => element.click());
+        await expect(page).toHaveURL(address);
+        await expect.poll(() => scrollY(page)).not.toBe(600);
+        await step(page, 'back', '/info');
+        await painted(page);
+        await expect.poll(() => scrollY(page)).toBe(600);
+      },
+    );
+  }
+
+  test(
+    'is the top after a Back that changes only the query, also after a return to a place',
+    { tag },
+    async ({ page }) => {
+      await returned(page);
+      await scrollToPlace(page, 0);
+      await page.evaluate(() => window.history.pushState(window.history.state, '', '/info?part=1'));
+      await scrollToPlace(page, 900);
+      await step(page, 'back', '/info');
+      await painted(page);
+      await expect.poll(() => scrollY(page)).toBe(0);
+    },
+  );
+
+  // A screen reader, or "find" of the browser's menu: the page is scrolled and nothing else says so.
+  test('is not come back to after a scroll without an input, though the page grows', { tag }, async ({ page }) => {
+    await returned(page);
+    await page.locator('h1').evaluate((heading) => heading.scrollIntoView());
+    await expect.poll(() => scrollY(page)).toBeLessThan(600);
+    // The scroll is heard of with the next frame.
+    await painted(page);
+    const at = await scrollY(page);
+    await page.evaluate(() => (document.body.style.minHeight = `${document.body.offsetHeight + 200}px`));
+    await painted(page);
+    await painted(page);
+    expect(await scrollY(page)).toBe(at);
+  });
+
+  test('is the top of a page that got shorter and was left there', { tag }, async ({ page }) => {
+    await returned(page);
+    await page.locator('main').evaluate((main: HTMLElement) => {
+      main.style.height = '300px';
+      main.style.overflow = 'hidden';
+    });
+    await scrollToPlace(page, 0);
+    await follow(page, '/');
+    await step(page, 'back', '/info');
+    await settle(page);
+    await painted(page);
+    await painted(page);
+    expect(await scrollY(page)).toBe(0);
   });
 
   test('is left to a reader who pressed a key before the page started', { tag }, async ({ page }) => {

@@ -4,7 +4,7 @@
 // files in their groups, a new file joins them (the model file is not uploaded again), removing is explicit.
 import { act, cleanup, configure, getConfig, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi, onTestFinished } from 'vitest';
 import { ApiError, followOperation, uploadFile } from '@mish/api-client';
 import { showToast } from '@mish/ui/toast';
 import { problemMessage, type I18n } from '@mish/i18n';
@@ -212,6 +212,24 @@ const removeButton = (name: string) =>
   });
 const mainRadio = (name: string) => screen.getByRole('radio', { name: `${t('file.mainChoice')} ${name}` });
 
+/** A GLB with `images` textures of its own, from its JSON chunk alone. */
+const glb = (images: number) => {
+  const chunk = JSON.stringify({
+    asset: { version: '2.0' },
+    scenes: [{ nodes: [0] }],
+    nodes: [{ mesh: 0 }],
+    meshes: [{ primitives: [{ attributes: { POSITION: 0 } }] }],
+    accessors: [{ count: 3 }],
+    images: Array(images).fill({ uri: 'x' }),
+  });
+  const body = new TextEncoder().encode(chunk.padEnd(Math.ceil(chunk.length / 4) * 4, ' '));
+  const bytes = new Uint8Array(20 + body.length);
+  const view = new DataView(bytes.buffer);
+  [0x46546c67, 2, bytes.length, body.length, 0x4e4f534a].forEach((word, i) => view.setUint32(i * 4, word, true));
+  bytes.set(body, 20);
+  return new File([bytes], 'femur.glb');
+};
+
 describe('#241 main texture, preview and "Přejít na soubor"', () => {
   it('the first image is the main one until the teacher chooses another; the tree sent follows the choice', async () => {
     const user = await uploadFemur();
@@ -331,6 +349,33 @@ describe('#244 editing keeps the stored files', () => {
     // MOD-019: the impact preview saw the same tree first.
     expect((sent('POST', '/api/models/m9/impact')[0]!.body as { files: unknown }).files).toEqual(files);
   });
+
+  it.each(['form.save', 'form.publish'])(
+    'once the impact of "%s" is known, its button says that it saves (#764)',
+    async (name) => {
+      const user = await openEdit();
+      await user.upload(fileInput(), jpg('femur.1001-parts2.jpg'));
+      await allClean(1);
+      const real = api.getMockImplementation()!;
+      onTestFinished(() => void api.mockImplementation(real));
+      let answer!: (response: Response) => void;
+      api.mockImplementation((input, init) =>
+        init?.method === 'PUT' ? new Promise<Response>((resolve) => (answer = resolve)) : real(input, init),
+      );
+      const button = screen.getByRole('button', { name: t(name) });
+      await user.click(button);
+      // The warnings about the files are asked about first.
+      if (name === 'form.publish')
+        await user.click(await screen.findByRole('button', { name: t('form.warningsDialog.publish') }));
+      await waitFor(() =>
+        expect(api.mock.calls.filter(([, init]) => init?.method === 'PUT').length).toBeGreaterThan(0),
+      );
+      await waitFor(() => expect(within(button).getByRole('progressbar', { name: t('form.saving') })).toBeTruthy());
+      // The save ends here: one still waiting gives up after 90 s, inside whatever test runs then.
+      await act(async () => answer(json({ type: 'x', title: 'x', status: 422, code: 'VALIDATION_FAILED' }, 422)));
+      expect(await screen.findByText(t('form.saveFailed'))).toBeTruthy();
+    },
+  );
 
   it('removing the stored model file asks first; Ponechat keeps it', async () => {
     const user = await openEdit();
@@ -557,24 +602,6 @@ describe('#244 editing keeps the stored files', () => {
     await allClean(1);
     expect(await savedAreas(user)).toEqual(['femur.1001-parts1', ['s-csv1']]);
   });
-
-  /** A GLB with `images` textures of its own, from its JSON chunk alone. */
-  const glb = (images: number) => {
-    const chunk = JSON.stringify({
-      asset: { version: '2.0' },
-      scenes: [{ nodes: [0] }],
-      nodes: [{ mesh: 0 }],
-      meshes: [{ primitives: [{ attributes: { POSITION: 0 } }] }],
-      accessors: [{ count: 3 }],
-      images: Array(images).fill({ uri: 'x' }),
-    });
-    const body = new TextEncoder().encode(chunk.padEnd(Math.ceil(chunk.length / 4) * 4, ' '));
-    const bytes = new Uint8Array(20 + body.length);
-    const view = new DataView(bytes.buffer);
-    [0x46546c67, 2, bytes.length, body.length, 0x4e4f534a].forEach((word, i) => view.setUint32(i * 4, word, true));
-    bytes.set(body, 20);
-    return new File([bytes], 'femur.glb');
-  };
 
   it('the form says how many textures of its own a GLB has, beside the added ones', async () => {
     const user = userEvent.setup();
@@ -1723,4 +1750,75 @@ describe('removing a model file the form took: asked unless the server refused i
     expect(await screen.findByRole('alertdialog')).toBeTruthy();
     expect(screen.getByRole('list', { name: t('form.group.model'), hidden: true }).textContent).toContain('femur.obj');
   });
+});
+
+describe('#821: the keyboard after a question about an added file', () => {
+  async function answer(path: string, file: File, button: string) {
+    const user = userEvent.setup();
+    render(remote(i18n, path));
+    await screen.findByRole('textbox', { name: t('form.name') });
+    await user.upload(fileInput(), file);
+    await user.click(await screen.findByRole('button', { name: button }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    // React Aria gives the focus back a frame after the dialog closed: it must not take it from the row.
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  /** The row with the focus, and whether it is of a stored file. */
+  const focused = () => {
+    const row = document.activeElement!;
+    expect(row.tagName).toBe('LI');
+    return { text: row.textContent, stored: row.textContent!.includes(t('file.stored')) };
+  };
+
+  it.each([
+    ['areas file', () => csv('femur.1001-parts1.csv')],
+    ['picture', () => jpg('Povrch.jpg')],
+    ['model', obj],
+  ])('"Nahradit" of the %s: the row of the new file', async (_, file) => {
+    const added = file();
+    await answer('/models/m9/edit', added, t('conflict.replace'));
+    expect(focused()).toMatchObject({ text: expect.stringContaining(added.name), stored: false });
+  });
+
+  it.each([
+    ['areas file', () => csv('femur.1001-parts1.csv'), 'femur.1001-parts1.csv'],
+    ['model', obj, 'femur.obj'],
+  ])('"Ponechat" of the %s: the row of the file kept', async (_, file, kept) => {
+    await answer('/models/m9/edit', file(), t('conflict.keep'));
+    expect(focused()).toMatchObject({ text: expect.stringContaining(kept), stored: true });
+  });
+
+  it.each(['conflict.glb.additional', 'conflict.glb.replace'] as const)(
+    'a picture beside a GLB with its own textures, answered "%s": its row',
+    async (key) => {
+      const user = userEvent.setup();
+      render(remote(i18n, '/models/new'));
+      await screen.findByRole('textbox', { name: t('form.name') });
+      await user.upload(fileInput(), [glb(1), jpg('novy.jpg')]);
+      await user.click(await screen.findByRole('button', { name: t(key) }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      expect(focused().text).toContain('novy.jpg');
+    },
+  );
+
+  it.each(['Escape', 'common.close'] as const)(
+    '#827: the question about the GLB’s textures closed by %s: the picture is not added, the row of the model',
+    async (how) => {
+      const user = userEvent.setup();
+      render(remote(i18n, '/models/new'));
+      await screen.findByRole('textbox', { name: t('form.name') });
+      await user.upload(fileInput(), [glb(1), jpg('novy.jpg')]);
+      const dialog = await screen.findByRole('dialog');
+      if (how === 'Escape') await user.keyboard('{Escape}');
+      else await user.click(within(dialog).getByRole('button', { name: t(how) }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      expect(screen.queryByText('novy.jpg')).toBeNull();
+      expect(focused().text).toContain('.glb');
+      // Nothing was answered: the next picture is asked about again.
+      await user.upload(fileInput(), jpg('dalsi.jpg'));
+      expect(await screen.findByRole('dialog')).toBeTruthy();
+    },
+  );
 });

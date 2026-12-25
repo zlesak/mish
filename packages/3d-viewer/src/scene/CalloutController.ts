@@ -138,17 +138,21 @@ export class CalloutController {
     this.tracked?.pass?.dispose();
   }
 
-  /** Once per frame: the callouts follow the camera; they are shown only while their model is the one on screen. */
-  update(): void {
+  /**
+   * Once per frame: the callouts follow the camera; they are shown only while their model is the one on screen.
+   *
+   * @returns whether they wait for another frame (the camera rests before the area-ID pass)
+   */
+  update(): boolean {
     const tracked = this.tracked;
-    if (!tracked) return;
+    if (!tracked) return false;
     const active = this.deps.model()?.id === tracked.modelId;
     const wanted = active ? tracked.anchors : null;
     if (wanted !== tracked.applied) {
       tracked.applied = wanted;
       tracked.tracker.setAnchors(wanted);
     }
-    tracked.tracker.update();
+    return tracked.tracker.update();
   }
 
   /** Stops the callouts: the last frame is empty. */
@@ -164,7 +168,9 @@ export class CalloutController {
   /** The selected area has priority among the callouts (#286); kept for a later tracking. */
   select(key: string | null): void {
     this.selected = key;
-    this.tracked?.tracker.setSelected(key);
+    if (!this.tracked) return;
+    this.tracked.tracker.setSelected(key);
+    this.deps.start();
   }
 
   /** The scene ends: no frame goes out any more and nothing starts. */

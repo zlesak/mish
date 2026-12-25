@@ -21,6 +21,9 @@
 #     an `areaHint` holding LearningArea without the R47 reveal, which getMyLearningSummary then returns.
 # 13. (ADR 0009 R88, R50) the texture key is an area id: a texture question's letters gain `areaId` – caught by name
 #     now that TextureClickAnswerKey no longer has a property called areaColor.
+# 14. (ASM-071) the texture key of a result names the area and is a key schema too: QuickQuizResult, which the result
+#     lists return, gains a field areaHint holding TextureClickCorrectAnswer.
+# 15. (ASM-071) every *CorrectAnswer schema carries x-mish-answer-key: true: a new HotspotCorrectAnswer without it.
 set -euo pipefail
 
 repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -234,3 +237,13 @@ mutant 'an area name outside the R47 reveal' analytics.yaml \
 mutant 'areaId in the letters of a texture question' assessment.yaml \
   's/(\n                  letter:\n                    \$ref: \x27#\/components\/schemas\/AreaLetter\x27\n)/$1                  areaId:\n                    type: string\n/' \
   mish-student-no-answer-key 'property "areaId"'
+
+# --- 14 and 15: the key of a result (ASM-071) ----------------------------------------------------------------------
+mutant 'the texture key of a result in a result list' assessment.yaml \
+  's/(\n    QuickQuizResult:\n(?:.*\n)*?          properties:\n)/$1            areaHint:\n              \$ref: \x27#\/components\/schemas\/TextureClickCorrectAnswer\x27\n/' \
+  mish-student-no-answer-key 'listQuizResults.*schema marked x-mish-answer-key'
+
+mutant 'an unmarked key of a result' assessment.yaml \
+  's/(\n    TextureClickCorrectAnswer:\n)/\n    HotspotCorrectAnswer:\n      type: object\n      properties:\n        x:\n          type: number\n$1/' \
+  mish-answer-key-markers 'HotspotCorrectAnswer'
+

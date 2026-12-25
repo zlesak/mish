@@ -49,10 +49,14 @@ const openModel = [
 ];
 /** The scene has drawn the model with its texture (the viewer's state, as e2e/lib/scene.ts waits for it). */
 const sceneReady = [{ waitForSelector: '[data-viewer-state="idle"]' }, { wait: 2000 }];
-/** The areas texture in the viewer's "Textura modelu" field, then one area in "Oblasti modelu" (as e2e/lib/scene.ts). */
+/**
+ * The panel "Textura a oblasti" (open from the start at the width these pictures are taken at), the areas texture in
+ * "Textura modelu", then one area in "Oblasti modelu" (as e2e/lib/scene.ts).
+ */
 const showArea = (area) => [
+  { waitForSelector: '[data-panel-toggle="panel"] button[aria-expanded="true"]' },
   { click: { role: 'combobox', name: '^Textura modelu' } },
-  { click: { role: 'option', name: '^Výběžky a plochy$' } },
+  { click: { role: 'option', name: '^Výběžky a plochy( \\(\\d+\\))?$' } },
   { fill: { label: '^Oblasti modelu', text: area } },
   { press: 'ArrowDown' },
   { press: 'Enter' },
@@ -241,6 +245,12 @@ export const guides = {
           { fill: { label: 'Hledat v kapitole', text: 'chocholík' } },
           { wait: 800 },
         ],
+        // The panel covers the window: the picture ends a little below the last found subchapter.
+        region: {
+          selector: 'div[role="region"]:has(ol[class*="tocList"])',
+          until: 'ol[class*="tocList"] > li:last-child',
+          padding: 24,
+        },
       },
       {
         name: 'area',
@@ -253,20 +263,24 @@ export const guides = {
           { scrollTo: 'canvas[role="application"]' },
           { wait: 2000 },
         ],
-        region: { selector: 'section:has(> h2:text-matches("^Model: "))' },
+        region: { selector: 'section:has(h2:text-matches("^Model: "))' },
       },
       {
         // V11-11 (#88): Tereza has read the first subchapter of the second chapter; the bar and its count.
         name: 'progress',
         steps: [...openChapter(BODY), { waitForText: '^Přečteno 1 z 3$' }, { wait: 500 }],
-        region: { selector: 'div:has(> nav[aria-label^="Podkapitoly"])', padding: 16 },
+        // From the chapter's title (the top of the text column) to the progress bar and its count.
+        region: {
+          selector: 'div:has(> nav[aria-label^="Podkapitoly"])',
+          until: 'div:has(> nav[aria-label^="Podkapitoly"]) > [class*="progressBar"]',
+        },
       },
     ],
   },
   'model-view': {
     user: 'novakova',
     themes: ['light'],
-    viewport: { width: 960, height: 900 },
+    viewport: { width: 1280, height: 900 },
     shots: [
       { name: 'detail', steps: [...openModel, ...sceneReady] },
       {

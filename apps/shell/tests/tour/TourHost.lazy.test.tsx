@@ -14,7 +14,7 @@ import { TourGate } from '../../src/tour/TourGate';
 let i18n: I18n;
 const t = (key: string) => i18n.t(key, { ns: 'shell' });
 beforeAll(async () => {
-  i18n = await createI18n({ namespaces: ['shell'] });
+  i18n = await createI18n({ namespaces: ['shell', 'landing', 'info', 'profile', 'study', 'tour'] });
   configureAuth(
     { authority: 'https://app/auth/realms/mish', clientId: 'mish-spa' },
     fakeKeycloak(tokensFor('a', ['student', 'teacher'], 'A')).environment,
@@ -63,7 +63,7 @@ function SlowModels() {
 async function loadModels(waiting: string) {
   await waitFor(() => expect(loads).toHaveLength(1));
   await act(async () => undefined);
-  expect(screen.queryByRole('dialog', { name: t(`tour.steps.${waiting}.title`) })).toBeNull();
+  expect(screen.queryByRole('dialog', { name: t(`tour:steps.${waiting}.title`) })).toBeNull();
   act(() => loads.shift()!());
 }
 it('a step on a lazily loaded page waits for the router: during the transition the old page with the same target stays (#456)', async () => {
@@ -82,16 +82,16 @@ it('a step on a lazily loaded page waits for the router: during the transition t
     </I18nextProvider>,
   );
   act(() => startTour());
-  await screen.findByRole('dialog', { name: t('tour.steps.welcome.title') });
+  await screen.findByRole('dialog', { name: t('tour:steps.welcome.title') });
   for (const id of ['nav', 'account', 'models', 'search', 'chapters']) {
-    fireEvent.click(screen.getByRole('button', { name: t('tour.next') }));
+    fireEvent.click(screen.getByRole('button', { name: t('tour:next') }));
     if (id === 'models') await loadModels(id);
-    await screen.findByRole('dialog', { name: t(`tour.steps.${id}.title`) });
+    await screen.findByRole('dialog', { name: t(`tour:steps.${id}.title`) });
   }
   // Back to "search" on /models: a new history entry, so its page loads again while /chapters (also with a search) stays.
-  fireEvent.click(screen.getByRole('button', { name: t('tour.back') }));
+  fireEvent.click(screen.getByRole('button', { name: t('tour:back') }));
   await loadModels('search');
-  await screen.findByRole('dialog', { name: t('tour.steps.search.title') });
+  await screen.findByRole('dialog', { name: t('tour:steps.search.title') });
   // The highlight comes in an effect, after the dialog: look for it again on every try (#573).
   await waitFor(() =>
     expect(document.querySelector('[data-tour-active]')?.closest('main')?.getAttribute('data-page')).toBe('/models'),

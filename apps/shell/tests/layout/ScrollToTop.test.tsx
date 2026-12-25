@@ -11,7 +11,7 @@ afterEach(() => {
 });
 
 async function setup(reduced = false) {
-  const i18n = await createI18n({ namespaces: ['shell'] });
+  const i18n = await createI18n({ namespaces: ['shell', 'landing', 'info', 'profile', 'study', 'tour'] });
   const scrollTo = vi.fn();
   vi.stubGlobal('scrollTo', scrollTo);
   vi.stubGlobal('matchMedia', () => ({ matches: reduced }));

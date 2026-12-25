@@ -205,7 +205,7 @@ describe('ViewerControls (old GUIManager)', () => {
   });
 
   it('N5: an area colour is shown as a small square next to its name (stylesheet)', () => {
-    const css = readFileSync(path.join(import.meta.dirname, '../../src/react/ModelViewer.module.css'), 'utf8');
+    const css = readFileSync(path.join(import.meta.dirname, '../../src/react/SpecimenPanel.module.css'), 'utf8');
     const swatch = /\.swatch \{([^}]*)\}/.exec(css)?.[1] ?? '';
     expect(swatch).toContain('inline-size: 1rem');
     expect(swatch).toContain('block-size: 1rem');

@@ -211,3 +211,49 @@ describe('Model', () => {
     expect(model.uvSampling().flipY).toBe(false);
   });
 });
+
+it('#805 a main texture taken away leaves no old picture owed a redraw', () => {
+  const model = new Model('m1', '/m1.glb');
+  model.setMainTexture('/a.png', new THREE.Texture());
+  model.setMainTexture('/b.png', new THREE.Texture());
+  expect(model.mainTextureOwed).toBe(true);
+  model.clearMainTexture();
+  expect(model.mainTextureOwed).toBe(false);
+});
+
+describe('uploading a texture', () => {
+  const object = (map: THREE.Texture | null) => {
+    const group = new THREE.Group();
+    group.add(new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshStandardMaterial({ map })));
+    return group;
+  };
+
+  it('is not asked for again when it is applied again', () => {
+    const model = new Model('m', '/m.glb');
+    model.modelLoader = object(null);
+    const texture = new THREE.Texture();
+    model.setMainTexture('/t', texture);
+    model.applyTexture(texture);
+    const uploaded = texture.version;
+
+    model.applyTexture(texture);
+
+    expect(texture.version).toBe(uploaded);
+  });
+
+  it('is asked for again when the file samples it another way', () => {
+    const model = new Model('m', '/m.glb');
+    model.modelLoader = object(null);
+    const texture = new THREE.Texture();
+    model.setMainTexture('/t', texture);
+    model.applyTexture(texture);
+    const uploaded = texture.version;
+    const own = new THREE.Texture();
+    own.wrapS = THREE.RepeatWrapping;
+    model.modelLoader = object(own);
+
+    model.applyTexture(texture);
+
+    expect(texture.version).toBeGreaterThan(uploaded);
+  });
+});

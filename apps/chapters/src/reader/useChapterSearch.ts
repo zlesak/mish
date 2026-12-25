@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } fro
 import { useSearchParams } from 'react-router';
 import { SEARCH_PARAM } from '../routes';
 import { searchWords } from '@mish/content';
+import { revealInText } from './revealInText';
 import { findMatches, searchQuery, type TextMatch, type TextPosition } from './search';
 
 export interface Occurrence {
@@ -172,8 +173,8 @@ export function useChapterSearch(
       onReveal(activeStep);
       return;
     }
-    const element = occurrencesIn(root.current, query, mode)[active]?.range.startContainer.parentElement;
-    if (typeof element?.scrollIntoView === 'function') element.scrollIntoView({ block: 'center' });
+    const range = occurrencesIn(root.current, query, mode)[active]?.range;
+    if (range) revealInText(range);
     // renderKey is left out on purpose: a re-render of the same step must not scroll the reader back.
   }, [root, query, mode, active, activeStep, currentStep, onReveal]);
 

@@ -1,8 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { OBJLoader } from 'three/addons/loaders/OBJLoader.js';
 import { Model } from './Model';
-import { download } from './download';
+import { download, unlessAborted } from './download';
 import { assertGlbWithinBudget } from './glbBudget';
 import {
   loadMeshoptDecoder,
@@ -45,6 +44,9 @@ function assertGeometry(object: THREE.Object3D): void {
   if (new THREE.Box3().setFromObject(object).isEmpty()) throw new Error('No geometry');
 }
 
+/** Models out of the scene that stay ready for a return. */
+const KEPT_HIDDEN = 2;
+
 /**
  * Model registry and display (ported from the old `core/ModelManager.ts`). Models are registered as lightweight
  * {@link Model}s and downloaded only when shown; one model is in the scene at a time; GLB, glTF and OBJ are told apart
@@ -59,6 +61,10 @@ export class ModelManager {
   private scene: THREE.Scene | null;
   private currentModel: Model | null = null;
   private readonly modelSourceCache = new Map<string, ModelSource>();
+  /** The URL an object was parsed from. */
+  private readonly parsedFrom = new WeakMap<THREE.Object3D, string>();
+  /** Models with an object, the one shown last first. */
+  private recent: Model[] = [];
   /** The host handles failures itself: they are logged at debug level instead of as errors (the landing stage, #295). */
   quiet = false;
 
@@ -103,6 +109,8 @@ export class ModelManager {
     } else {
       existing.model = modelUrl;
       existing.clearBaseMaterials();
+      // Its object is not the file's any more: parsed anew when shown.
+      if (existing.modelLoader) this.parsedFrom.delete(existing.modelLoader);
       this.modelSourceCache.delete(modelId);
     }
   }
@@ -167,16 +175,20 @@ export class ModelManager {
 
       if (this.currentModel?.modelLoader) this.scene?.remove(this.currentModel.modelLoader);
 
-      const source = await this.getOrCreateModelSource(targetModel, auth, abort.signal, onProgress);
+      const held = targetModel.modelLoader;
+      const kept = held && this.parsedFrom.get(held) === targetModel.model ? held : null;
+      const source = kept ? null : await this.getOrCreateModelSource(targetModel, auth, abort.signal, onProgress);
       // How much of them is still to come is not known.
       if (textures) onProgress?.(-1, 'downloading-texture');
       await textures;
       if (generation !== this.displayGeneration) return { model: targetModel, lastSelectedTextureId: null };
       signal?.throwIfAborted(); // cancelled while the textures were waited for
 
-      const loaded = source.isGltf
-        ? await this.loadGltfModel(targetModel, auth, source, onProgress)
-        : await this.loadObjModel(targetModel, auth, source, onProgress);
+      const loaded = !source
+        ? this.dressAgain(targetModel, kept!, onProgress)
+        : source.isGltf
+          ? await this.loadGltfModel(targetModel, auth, source, onProgress)
+          : await this.loadObjModel(targetModel, auth, source, onProgress, abort.signal);
 
       // Between the removal above and here the file may have been removed or another model asked for. A stale result
       // must not touch the model: assigning it to modelLoader would replace the object that a newer display already
@@ -189,7 +201,7 @@ export class ModelManager {
       }
 
       if (targetModel.modelLoader && targetModel.modelLoader !== loaded) {
-        // Shown again after another model (A → B → A): the bytes were parsed anew, so the previous object is
+        // The file was parsed anew (it was replaced), so the previous object is
         // garbage – but its GPU buffers stay in the renderer until disposed (DEVCR-V3 F3).
         this.scene?.remove(targetModel.modelLoader);
         disposeReplacedObject(targetModel.modelLoader, targetModel);
@@ -198,6 +210,8 @@ export class ModelManager {
         targetModel.forgetBaseMaterialsOf(targetModel.modelLoader);
       }
       targetModel.modelLoader = loaded;
+      if (source) this.parsedFrom.set(loaded, source.src);
+      this.keepRecent(targetModel);
       if (this.scene) {
         this.scene.add(loaded);
         centerCameraFn(targetModel);
@@ -207,6 +221,31 @@ export class ModelManager {
     } finally {
       signal?.removeEventListener('abort', onOuterAbort);
       if (this.displayAbort === abort) this.displayAbort = null;
+    }
+  }
+
+  /** The kept object looks as a newly parsed one: the materials of its file, the main texture over them. */
+  private dressAgain(model: Model, object: THREE.Object3D, onProgress?: ProgressCallback): THREE.Object3D {
+    model.restoreBaseMaterials();
+    if (model.loadedMainTexture) model.applyTexture(model.loadedMainTexture);
+    onProgress?.(100, 'model-loaded');
+    return object;
+  }
+
+  /**
+   * The model on screen and the {@link KEPT_HIDDEN} left last keep their object and GPU memory. An older one gives both
+   * back; its pictures and file stay here, so opening it reads nothing from the server.
+   */
+  private keepRecent(shown: Model): void {
+    this.recent = [shown, ...this.recent.filter((model) => model !== shown && model.modelLoader)];
+    for (const model of this.recent.splice(1 + KEPT_HIDDEN)) {
+      const object = model.modelLoader!;
+      disposeReplacedObject(object, model);
+      model.forgetBaseMaterialsOf(object);
+      model.modelLoader = null;
+      // The GPU copy only: three uploads it again when it is drawn.
+      model.loadedMainTexture?.dispose();
+      for (const { texture } of model.otherTextures) texture.dispose();
     }
   }
 
@@ -222,18 +261,20 @@ export class ModelManager {
     auth: AuthHeaders,
     source: ModelSource,
     onProgress?: ProgressCallback,
+    signal?: AbortSignal,
   ): Promise<THREE.Object3D> {
     onProgress?.(50, 'parsing-model');
     try {
       // A lone CR ends a line for the upload check, but not for OBJLoader.
       const text = new TextDecoder().decode(source.data).replace(/\r\n?/g, '\n');
-      const obj = (this.createObjLoader(auth) as ObjParser).parse(OBJ_START.test(text) ? text : '');
+      const loader = (await this.createObjLoader(auth, signal)) as ObjParser;
+      const obj = loader.parse(OBJ_START.test(text) ? text : '');
       assertGeometry(obj);
       this.applyMainTexture(model, obj);
       onProgress?.(100, 'model-loaded');
       return obj;
     } catch (error) {
-      this.logError('Error loading OBJ model:', error);
+      if (!signal?.aborted) this.logError('Error loading OBJ model:', error);
       onProgress?.(0, 'error');
       throw error;
     }
@@ -349,9 +390,16 @@ export class ModelManager {
     return sample.startsWith('{') && sample.includes('"asset"') && sample.includes('"version"');
   }
 
-  /** OBJ has no external resources; the header is set for symmetry with the glTF loader (R16). */
-  private createObjLoader(auth: AuthHeaders): ObjParser {
-    const loader = new OBJLoader();
+  /**
+   * OBJ has no external resources; the header is set for symmetry with the glTF loader (R16). Loaded on demand: the
+   * server serves converted GLB (R28), so most scenes never parse an OBJ. A chunk that fails to download fails this
+   * display like a broken file (the error state with retry).
+   */
+  private async createObjLoader(auth: AuthHeaders, signal?: AbortSignal): Promise<ObjParser> {
+    // Cancelled while the code is on its way (#808); what is processed by then is drawn after all.
+    const code = await unlessAborted(import('../onDemand'), signal?.aborted ? undefined : signal);
+    if (code === 'aborted') throw signal!.reason;
+    const loader = new code.OBJLoader();
     loader.setRequestHeader(auth);
     return loader;
   }
@@ -387,6 +435,7 @@ export class ModelManager {
     this.invalidateDisplay();
     this.models.forEach((model) => model.dispose());
     this.models = [];
+    this.recent = [];
     this.currentModel = null;
     this.modelSourceCache.clear();
   }

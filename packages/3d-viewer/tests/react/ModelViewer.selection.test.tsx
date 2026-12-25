@@ -7,7 +7,7 @@ import type { ViewerController, ViewerSelection } from '../../src/scene/ViewerCo
 import { areaCombobox, chooseArea, chosenOption, offeredAreaNames } from '../areas';
 import { renderWithI18n } from '../i18n';
 import type { ViewerArea } from '../../src/react/areas';
-import { ModelViewer, type ModelViewerProps } from '../../src/react/ModelViewer';
+import { ModelViewer, type ExploreViewerProps } from '../../src/react/ModelViewer';
 
 // #242 (a drag or a click elsewhere must not drop the selected area) and #243 (only the areas of the shown texture are
 // offered). The scene is replaced by a fake controller: these are rules of the React layer, the click-vs-drag
@@ -79,7 +79,7 @@ const pick = (color: string, textureId: string | null = 'parts1'): AreaPick => (
   questionId: null,
 });
 
-async function viewer(props: Partial<ModelViewerProps> = {}) {
+async function viewer(props: Partial<ExploreViewerProps> = {}) {
   const result = await renderWithI18n(
     <ModelViewer
       models={[femur]}
@@ -278,7 +278,7 @@ describe('#243 areas of the shown texture only', () => {
     expect(onAreaSelect).toHaveBeenLastCalledWith(null);
     expect(lastHighlight()).toBeNull();
     expect(scene.syncs.at(-1)?.textureId).toBe('parts2');
-    expect((areaCombobox() as HTMLInputElement).value).toBe('');
+    expect(chosenOption()).toBeNull();
     expect(await offeredAreaNames(user)).toEqual(['Diafýza', 'Epifýza']);
     await user.click(screen.getByRole('option', { name: 'Epifýza' }));
     expect(lastHighlight()).toEqual({ textureId: 'parts2', color: '#0000ff' });
@@ -308,7 +308,7 @@ describe('#243 areas of the shown texture only', () => {
     act(() => void (done = ref.current!.highlightArea('femur', 'parts2', '#0000FF')));
     expect(done).toBe(true);
     expect(lastHighlight()).toEqual({ textureId: 'parts2', color: '#0000ff' });
-    expect((areaCombobox() as HTMLInputElement).value).toBe('Epifýza');
+    expect(chosenOption()).toBe('Epifýza');
     // #268: the host (or the panel) can fly back to the selected area through the same focus.
     expect(await ref.current!.focusSelectedArea!()).toBe(true);
     expect(scene.focusCalls).toBe(1);
@@ -316,18 +316,17 @@ describe('#243 areas of the shown texture only', () => {
 });
 
 describe('#251 quiz: highlights on the question texture, explained', () => {
-  it('highlightOn="shown" reaches the scene with the question texture; the legend explains selection and outline', async () => {
-    const letters: ViewerArea[] = [
+  it('the quiz mode reaches the scene as highlightOn "shown" with the question texture; the legend explains selection and outline', async () => {
+    const letters = [
       { textureId: 'parts1', color: '#ff0000', letter: 'A' },
       { textureId: 'parts1', color: '#00ff00', letter: 'B' },
     ];
     await viewer({
+      // The quiz mode, as a host passes it.
+      ...({ mode: 'quiz' } as object),
       areas: letters,
-      areaLabels: 'letters',
-      areaList: 'hidden',
       highlightedArea: letters[0]!,
       correctArea: { textureId: 'parts1', color: '#00ff00' },
-      highlightOn: 'shown',
     });
     await waitFor(() =>
       expect(scene.syncs.at(-1)).toMatchObject({
@@ -369,8 +368,8 @@ describe('#476 another model drops the selection of the previous model', () => {
     viewerRef,
     webgl = true,
   }: {
-    onAreaSelect?: ModelViewerProps['onAreaSelect'];
-    viewerRef?: ModelViewerProps['ref'];
+    onAreaSelect?: ExploreViewerProps['onAreaSelect'];
+    viewerRef?: ExploreViewerProps['ref'];
     webgl?: boolean;
   }) {
     const [model, setModel] = useState('femur');
@@ -422,7 +421,7 @@ describe('#476 another model drops the selection of the previous model', () => {
       scene.syncs.filter((s) => s.activeModelId === 'sphere').map(() => null),
     );
     expect(scene.syncs.at(-1)).toMatchObject({ activeModelId: 'sphere', highlight: null });
-    expect((areaCombobox() as HTMLInputElement).value).toBe('');
+    expect(chosenOption()).toBeNull();
     expect(chosenOption()).toBeNull();
     expect(screen.queryByText('Vybraná oblast: Hlavice')).toBeNull();
     // The host hears of it once, like after a texture switch (#243).
@@ -442,11 +441,11 @@ describe('#476 another model drops the selection of the previous model', () => {
     const user = userEvent.setup();
     await renderWithI18n(<Reader webgl={false} />);
     await chooseArea(user, 'Hlavice');
-    expect((areaCombobox() as HTMLInputElement).value).toBe('Hlavice');
+    expect(chosenOption()).toBe('Hlavice');
 
     switchTo('sphere');
 
-    expect((areaCombobox() as HTMLInputElement).value).toBe('');
+    expect(chosenOption()).toBeNull();
     expect(screen.queryByRole('button', { name: 'Zrušit výběr oblasti' })).toBeNull();
     expect(screen.queryByText('Vybraná oblast: Hlavice')).toBeNull();
     expect(await offeredAreaNames(user)).toEqual(['Pól']);
@@ -476,7 +475,7 @@ describe('#476 another model drops the selection of the previous model', () => {
     switchTo('sphere');
 
     expect(lastHighlight()).toEqual({ textureId: 'sphere-parts', color: '#ff0000' });
-    expect((areaCombobox() as HTMLInputElement).value).toBe('Pól');
+    expect(chosenOption()).toBe('Pól');
   });
 
   // The e2e failure of #699: the subchapter opens on the area and the reader presses its link. The press sets the area
@@ -492,7 +491,7 @@ describe('#476 another model drops the selection of the previous model', () => {
 
       switchTo('sphere later');
 
-      await waitFor(() => expect((areaCombobox() as HTMLInputElement).value).toBe(''));
+      await waitFor(() => expect(chosenOption()).toBeNull());
       expect(lastHighlight()).toBeNull();
       expect(onAreaSelect).toHaveBeenLastCalledWith(null);
     },
@@ -506,7 +505,7 @@ describe('#476 another model drops the selection of the previous model', () => {
 
     switchTo('sphere later');
 
-    await waitFor(() => expect((areaCombobox() as HTMLInputElement).value).toBe(''));
+    await waitFor(() => expect(chosenOption()).toBeNull());
     expect(screen.queryByRole('button', { name: 'Zrušit výběr oblasti' })).toBeNull();
   });
 
@@ -539,11 +538,11 @@ describe('#476 another model drops the selection of the previous model', () => {
     for (let i = 0; i < 4; i++) act(() => void ref.current!.highlightArea('femur', 'parts1', '#ff0000'));
 
     switchTo('parts2');
-    await waitFor(() => expect((areaCombobox() as HTMLInputElement).value).toBe(''));
+    await waitFor(() => expect(chosenOption()).toBeNull());
     // Back on the first texture nothing is selected: the drop is for good.
     switchTo('parts1');
     await act(() => Promise.resolve());
-    expect((areaCombobox() as HTMLInputElement).value).toBe('');
+    expect(chosenOption()).toBeNull();
   });
 
   it('a controlled host (quiz) keeps its own highlight and is not told to clear it', async () => {
@@ -654,9 +653,9 @@ describe('#480 a click picks the offered areas while the main texture is shown',
     ]);
   });
 
-  it('in letters mode only the areas with a letter are offered', async () => {
+  it('in the quiz mode only the areas with a letter are offered', async () => {
     const lettered = [{ ...areas[0]!, letter: 'A' }, areas[1]!];
-    await viewer({ activeTextureId: undefined, areas: lettered, areaLabels: 'letters' });
+    await viewer({ ...({ mode: 'quiz' } as object), activeTextureId: undefined, areas: lettered });
     expect(pickAreas()).toEqual([{ textureId: 'parts1', color: '#ff0000' }]);
   });
 

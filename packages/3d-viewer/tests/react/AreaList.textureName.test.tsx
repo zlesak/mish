@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { fromModelDetail } from '../../src/adapter/modelDetail';
 import { AreaList } from '../../src/react/AreaList';
 import { ModelViewer } from '../../src/react/ModelViewer';
-import { offeredAreaNames } from '../areas';
+import { offeredAreaNames, rowText } from '../areas';
 import { renderWithI18n } from '../i18n';
 
 const { areas } = fromModelDetail({
@@ -26,11 +26,12 @@ describe('areas of the same name', () => {
   });
 
   it('are announced with their texture too (#677)', async () => {
-    // jsdom has no WebGL: the fallback announces the selection like the stage does.
+    // jsdom has no WebGL: the fallback announces the selection like the stage does, the texture beside the name (#668).
     await renderWithI18n(
       <ModelViewer models={[{ id: 'm', url: '/m.glb' }]} activeModelId="m" areas={areas} highlightedArea={areas[0]} />,
     );
-    expect(await screen.findByText('Vybraná oblast: Hlavice (Kosti)')).toBeTruthy();
+    await screen.findByRole('listbox');
+    expect(rowText()).toBe('Vybraná oblast: Hlavice Kosti');
   });
 
   it('need no texture name when only one of them is offered', async () => {

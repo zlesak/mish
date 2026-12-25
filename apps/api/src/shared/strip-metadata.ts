@@ -1,15 +1,16 @@
 import { crc32 } from 'node:zlib';
-import type { RasterType } from './sniff';
+import type { RasterType } from './sniff-image';
 
 /**
- * Removes metadata from a stored chapter image (FILE-025, T-M2-R10, ADR 0007 R58, S3) without decoding pixels: the
+ * Removes metadata from a stored picture: chapter images, model pictures (FILE-025, T-M2-R10, ADR 0007 R58, S3) without decoding pixels: the
  * browser re-encodes before upload, but the server does not rely on it (API clients). Pure TypeScript, no dependency.
  *
  * - JPEG: APP1–APP15 except the ICC profile (APP2 `ICC_PROFILE`) and Adobe (APP14 `Adobe`), and comments (COM), also
  *   between the scans of a progressive file; APP0 only as the bare JFIF header (no thumbnail); nothing after EOI.
  * - PNG: `tEXt`, `zTXt`, `iTXt`, `eXIf`, `tIME` and every other ancillary chunk not needed to render; nothing after
  *   IEND.
- * - WebP: `EXIF` and `XMP ` chunks, their VP8X flags cleared, the RIFF size rewritten; nothing after the RIFF.
+ * - WebP: every chunk not needed to show the picture, still or animated (`EXIF`, `XMP ` and unknown ones, also inside
+ *   an animation frame), the EXIF and XMP flags of VP8X cleared, the RIFF size rewritten; nothing after the RIFF.
  * - GIF (import only): unchanged.
  *
  * The pixel data (scans, IDAT, VP8/VP8L) is copied byte for byte. Input is the sniffed buffer (≤ 5 MB); every loop
@@ -261,7 +262,35 @@ function stripJpeg(buf: Buffer): Buffer {
   throw new MalformedImageError('jpeg-eoi');
 }
 
-const WEBP_DROP = new Set(['EXIF', 'XMP ']);
+/** The WebP chunks that make the picture: everything else goes, as with a PNG's ancillary chunks. */
+const WEBP_KEEP = new Set(['VP8 ', 'VP8L', 'VP8X', 'ALPH', 'ANIM', 'ANMF', 'ICCP']);
+const WEBP_FRAME_KEEP = new Set(['VP8 ', 'VP8L', 'ALPH']);
+/** The frame's position, size, duration and flags, ahead of its own chunks. */
+const ANMF_HEADER_BYTES = 16;
+
+/**
+ * An animation frame holds chunks of its own: only its picture data is kept. What does not parse as a chunk is dropped
+ * with the rest, so nothing is refused that was not refused before.
+ */
+function stripAnmf(chunk: Buffer, size: number): Buffer {
+  const data = chunk.subarray(8, 8 + size);
+  if (data.length < ANMF_HEADER_BYTES) return chunk;
+  const parts: Buffer[] = [data.subarray(0, ANMF_HEADER_BYTES)];
+  for (let i = ANMF_HEADER_BYTES; i + 8 <= data.length;) {
+    const length = data.readUInt32LE(i + 4);
+    const end = i + 8 + length + (length & 1);
+    if (i + 8 + length > data.length) break;
+    if (WEBP_FRAME_KEEP.has(data.toString('latin1', i, i + 4))) {
+      parts.push(data.subarray(i, i + 8 + length), Buffer.alloc(length & 1));
+    }
+    i = end;
+  }
+  const body = Buffer.concat(parts); // the header and padded chunks: even, no padding
+  const head = Buffer.alloc(8);
+  head.write('ANMF', 0, 'latin1');
+  head.writeUInt32LE(body.length, 4);
+  return Buffer.concat([head, body]);
+}
 const VP8X_EXIF = 0x08;
 const VP8X_XMP = 0x04;
 
@@ -284,7 +313,8 @@ function stripWebp(buf: Buffer): Buffer {
       head.write('EXIF', 0, 'latin1');
       head.writeUInt32LE(tiff.length, 4);
       chunks.push(head, tiff);
-    } else if (!WEBP_DROP.has(type)) {
+    } else if (type === 'ANMF') chunks.push(stripAnmf(buf.subarray(i, end), size));
+    else if (WEBP_KEEP.has(type)) {
       const chunk = Buffer.from(buf.subarray(i, end)); // a copy: the VP8X flags are changed below
       if (type === 'VP8X' && size >= 1) {
         chunk[8] = chunk[8]! & ~(VP8X_EXIF | VP8X_XMP);

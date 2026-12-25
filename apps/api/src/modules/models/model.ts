@@ -81,6 +81,8 @@ export interface ModelDocument {
   pending: {
     files: InputFileDesc;
     operationId: string;
+    /** The picture saved with these files; it becomes the model's when they do (MOD-041). */
+    picture?: PendingPicture;
     areaMapping?: readonly AreaMapping[];
     /** Who started the replacement: the reason of its failure carries details only for them (FailedReplacement). */
     initiatorId?: string;
@@ -105,6 +107,26 @@ export interface ModelDocument {
    * front and which up; null = none (the cube shows axes only). Absent on documents written before PV-14 = null.
    */
   orientation?: ModelOrientation | null;
+  /** The picture of the model for lists (MOD-041): a record of `models_pictures`; null/absent = none. */
+  picture?: ModelPicture | null;
+  /** The view the author chose for the picture; null/absent = the automatic one (the default view). */
+  pictureView?: PictureView | null;
+}
+
+/** What a model keeps of its picture: the id in its URL and the SHA-256 of the stored file (ETag). */
+export interface ModelPicture {
+  readonly id: string;
+  readonly sha256: string;
+}
+
+/** model.yaml `ModelPictureView`: the camera's position and the point it looks at. */
+export interface PictureView {
+  readonly position: [number, number, number];
+  readonly target: [number, number, number];
+}
+
+export interface PendingPicture extends ModelPicture {
+  readonly view: PictureView | null;
 }
 
 /**
@@ -245,7 +267,20 @@ const orientation = z
   .nullable()
   .optional();
 
+const coordinate = z.number().min(-1e9).max(1e9);
+const point = z.tuple([coordinate, coordinate, coordinate]);
+/** model.yaml `ModelPictureInput`. */
+const picture = z.strictObject({
+  pictureId: idSchema,
+  view: z.strictObject({ position: point, target: point }).nullable(),
+});
+export type PictureInput = z.infer<typeof picture>;
+/** model.yaml `ModelPictureSource`: the files a picture was drawn from. */
+const pictureSource = z.strictObject({ modelFileId: idSchema, mainTextureFileId: idSchema.nullable() });
+export type PictureSource = z.infer<typeof pictureSource>;
+
 export const modelInputSchema = z.strictObject({
+  picture: picture.optional(),
   name,
   description,
   studentDescription,
@@ -266,6 +301,7 @@ export const modelUpdateSchema = z.strictObject({
   files: inputFileDesc(0).optional(),
   areaMapping: areaMapping.optional(),
   orientation,
+  picture: picture.extend({ source: pictureSource.optional() }).optional(),
   version,
 });
 export type ModelUpdate = z.infer<typeof modelUpdateSchema>;
@@ -374,6 +410,9 @@ function baseView(doc: ModelDocument, reader: ViewReader) {
     conversionWarning: seesConversionWarning(reader) ? (doc.conversionWarning ?? null) : null,
     hasTextures: doc.hasTextures,
     orientation: doc.orientation ?? null,
+    pictureId: doc.picture?.id ?? null,
+    // The chosen view is the editor's working state: only for who may edit the model.
+    ...(mayEdit(doc, reader) ? { pictureView: doc.pictureView ?? null } : {}),
   };
 }
 

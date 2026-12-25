@@ -12,7 +12,7 @@ export { fromQuizModel, type AttemptLetter, type AttemptModelInput, type QuizTex
 export { parseAreasCsv, type AreaCsvRow } from './adapter/areasCsv';
 export type { ViewOrientation } from './react/cubeGeometry';
 export { isWebGL2Available } from './react/webgl';
-export type { AreaLabels, ViewerArea } from './react/areas';
+export type { QuizArea, ViewerArea } from './react/areas';
 export type { TextureChoice } from './react/TextureList';
 export {
   ViewerController,
@@ -23,8 +23,19 @@ export {
   type ViewerTexture,
 } from './scene/ViewerController';
 export { AREA_HIGHLIGHTED_MARK, MODEL_RENDERED_MARK } from './scene/ThreeJSScene';
-export type { AreaPick, BackgroundSpec, HighlightBase, LoadPhase, SceneCallbacks } from './scene/types';
+export type {
+  AreaPick,
+  BackgroundSpec,
+  HighlightBase,
+  LoadPhase,
+  PictureError,
+  PictureOptions,
+  PictureResult,
+  PictureView,
+  SceneCallbacks,
+} from './scene/types';
 // The landing page's stage (#295): a bare, self-rotating model without the viewer's controls.
-export { StageViewer, type StageArea, type StageViewerAnchor, type StageViewerProps } from './react/StageViewer';
+export { StageViewer } from './react/LazyStageViewer';
+export type { StageArea, StageViewerAnchor, StageViewerProps } from './react/StageViewer';
 export type { StageAnchor, StageControl, StageProjection } from './scene/StageControl';
 export type { StageShot } from './scene/stagePose';

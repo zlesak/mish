@@ -21,7 +21,7 @@
         },
         "items": [
           {
-            "content": "V hlavní navigaci vyberte <b>Modely</b>. Výpis jde zúžit hledáním podle názvu a filtry; model otevřete kliknutím na jeho název. Stránka ukáže počet textur a pojmenovaných oblastí a pod nimi 3D scénu.",
+            "content": "V hlavní navigaci vyberte <b>Modely</b>. Výpis jde zúžit hledáním podle názvu a filtry; model otevřete kliknutím na jeho název. Na počítači je vlevo sloupec s názvem, počtem textur a pojmenovaných oblastí a popisem pro studenty a vpravo vedle něj 3D scéna; tlačítkem se šipkou (<b>Skrýt informace o modelu</b>) sloupec sbalíte doleva a scéna bude širší, tlačítko <b>Zobrazit informace o modelu</b> ho vrátí. Na telefonu a v užším okně je nahoře 3D scéna a informace jsou pod ní. Model bez nahraných souborů scénu nemá.",
             "meta": {},
             "items": []
           },
@@ -40,7 +40,7 @@
         "file": {
           "url": "/api/docs/images/model-view-detail.webp"
         },
-        "alt": "Detail modelu Stehenní kost (femur): počet textur a oblastí, pole Textura modelu a 3D scéna s kostí a tlačítky ovládání",
+        "alt": "Detail modelu Stehenní kost (femur): počet textur a oblastí, 3D scéna s kostí, otevřeným panelem Textura a oblasti s polem textury a tlačítky ovládání",
         "caption": "Detail modelu",
         "withBorder": true
       }
@@ -56,17 +56,17 @@
         },
         "items": [
           {
-            "content": "V poli <b>Textura modelu</b> vlevo nahoře ve scéně zvolíte texturu, třeba povrch nebo barevnou mapu oblastí. Na telefonu jsou pole nad modelem.",
+            "content": "Panel <b>Textura a oblasti</b> vlevo nahoře ve scéně je otevřený, když je scéna dost široká, jinak ho otevřete stejnojmenným tlačítkem. V poli <b>Textura modelu</b> zvolíte texturu, třeba povrch nebo barevnou mapu oblastí; číslo za názvem říká, kolik má pojmenovaných oblastí. Na telefonu jsou pod modelem tlačítka <b>Textura modelu</b> a <b>Oblasti modelu</b>. Kde se do scény nevejde panel i <b>Vzhled</b>, otevření jednoho zavře druhý.",
             "meta": {},
             "items": []
           },
           {
-            "content": "Pod ním je pole <b>Oblasti modelu</b>: napište část názvu nebo seznam otevřete a oblast vyberte, ve scéně se zvýrazní. Zvýraznění zrušíte křížkem v poli. Oblast jde vybrat i kliknutím přímo do modelu. Obě pole zůstávají ve scéně i na celé obrazovce.",
+            "content": "Pod ním je seznam <b>Oblasti modelu</b>: oblast v něm vyberte, nebo nejdřív napište část názvu; ve scéně se zvýrazní. Dole ve scéně se ukáže řádek s barvou a názvem vybrané oblasti; tlačítky v něm na oblast pohled zaměříte a křížkem výběr zrušíte. Oblast jde vybrat i kliknutím přímo do modelu. Když zobrazená textura pojmenované oblasti nemá, panel to napíše. Panel zavře klávesa Escape; panel i řádek fungují i na celé obrazovce. Na telefonu se seznam po výběru zavře, aby byl vidět model.",
             "meta": {},
             "items": []
           },
           {
-            "content": "Tlačítko s paletou pod poli (<b>Zobrazit vzhled</b>) otevře panel, kde nastavíte průhlednost zvýraznění a pozadí scény (výchozí, nebo vlastní barvu).",
+            "content": "Tlačítko s paletou pod panelem (<b>Zobrazit vzhled</b>) otevře panel, kde nastavíte průhlednost zvýraznění a pozadí scény (výchozí, nebo vlastní barvu).",
             "meta": {},
             "items": []
           },
@@ -85,7 +85,7 @@
         "file": {
           "url": "/api/docs/images/model-view-area.webp"
         },
-        "alt": "3D scéna s texturou Výběžky a plochy a zeleně zvýrazněnou hlavicí stehenní kosti, v poli Oblasti modelu vybraná oblast caput femoris",
+        "alt": "3D scéna s texturou Výběžky a plochy a zeleně zvýrazněnou hlavicí stehenní kosti, v panelu Textura a oblasti i v řádku dole ve scéně vybraná oblast caput femoris",
         "caption": "Zvýrazněná oblast",
         "withBorder": true
       }
@@ -139,7 +139,7 @@
       "id": "p10",
       "type": "paragraph",
       "data": {
-        "text": "Když prohlížeč 3D scénu neumí (chybí WebGL 2), stránka to napíše a oblasti jde dál vybírat v seznamu. Popis modelu pro studenty je pod scénou."
+        "text": "Když prohlížeč 3D scénu neumí (chybí WebGL 2), stránka to napíše a oblasti jde dál vybírat v seznamu. Stránka má v tom případě jediný sloupec."
       }
     }
   ]

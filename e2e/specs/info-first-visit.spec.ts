@@ -4,7 +4,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { settle } from '../lib/routes';
 import { catalogText, texts } from '../lib/texts';
 
-const TITLE = catalogText('shell:info.title');
+const TITLE = catalogText('info:title');
 const h1 = (page: Page) => page.getByRole('heading', { level: 1 });
 const painted = (page: Page) =>
   page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));

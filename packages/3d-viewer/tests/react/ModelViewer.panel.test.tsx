@@ -9,7 +9,7 @@ import type { ViewerSelection } from '../../src/scene/ViewerController';
 import { chooseArea } from '../areas';
 import { renderWithI18n } from '../i18n';
 import type { ViewerArea } from '../../src/react/areas';
-import { ModelViewer, type ModelViewerProps } from '../../src/react/ModelViewer';
+import { ModelViewer, type ExploreViewerProps } from '../../src/react/ModelViewer';
 import { faceTransform } from '../../src/react/cubeGeometry';
 import { TIP_DELAY_MS } from '../../src/react/useHoverIntent';
 
@@ -110,7 +110,7 @@ const areas: ViewerArea[] = [
   { textureId: 'parts1', color: '#00ff00', label: 'Krček' },
 ];
 
-async function viewer(props: Partial<ModelViewerProps> = {}) {
+async function viewer(props: Partial<ExploreViewerProps> = {}) {
   const result = await renderWithI18n(
     <ModelViewer
       models={[{ id: 'femur', url: '/api/models/femur/files/f1' }]}
@@ -133,7 +133,9 @@ async function viewer(props: Partial<ModelViewerProps> = {}) {
   return { ...result, canvas };
 }
 
-const focusButton = () => screen.getByRole('button', { name: 'Zaměřit oblast' });
+/** The camera panel's button; the row of the selection has one of the same name (#668). */
+const focusButton = () =>
+  within(screen.getByRole('group', { name: 'Ovládání modelu' })).getByRole('button', { name: 'Zaměřit oblast' });
 /** #280: the camera panel starts closed. */
 const openCameraPanel = () => userEvent.click(screen.getByRole('button', { name: 'Zobrazit ovládání modelu' }));
 
@@ -202,6 +204,9 @@ describe('#268 fullscreen in the viewer', () => {
     await waitFor(() => expect(stage.getAttribute('data-fullscreen')).toBe('fallback'));
     expect(screen.getByRole('button', { name: 'Ukončit celou obrazovku' })).toBeTruthy();
 
+    // The panel "Textura a oblasti" open over the model closes first (#668), the next Escape leaves.
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(stage.getAttribute('data-fullscreen')).toBe('fallback');
     fireEvent.keyDown(document, { key: 'Escape' });
     await waitFor(() => expect(stage.hasAttribute('data-fullscreen')).toBe(false));
 
@@ -340,7 +345,7 @@ describe('#268 fullscreen keeps the viewer’s own messages reachable (DEVCR R2 
     expect(document.activeElement).toBe(retry);
   });
 
-  it('#268 DEVCR R3: in native fullscreen the page is not inert, so the selection is announced once (below the stage)', async () => {
+  it('#268 DEVCR R3: in native fullscreen the page is not inert, so the selection is announced once', async () => {
     const request = vi.fn(function (this: HTMLElement) {
       return Promise.resolve();
     });
@@ -357,7 +362,8 @@ describe('#268 fullscreen keeps the viewer’s own messages reachable (DEVCR R2 
         (el) => el.textContent === 'Vybraná oblast: Krček',
       );
       expect(announcing).toHaveLength(1);
-      expect(root.contains(announcing[0]!)).toBe(false);
+      // #668: the row of the selection is in the scene, so it is there in full screen too.
+      expect(root.contains(announcing[0]!)).toBe(true);
     } finally {
       delete (HTMLElement.prototype as Partial<HTMLElement>).requestFullscreen;
       Reflect.deleteProperty(document, 'fullscreenEnabled');
@@ -380,16 +386,21 @@ describe('VUI overlay controls in the scene', () => {
     const onTextureChange = vi.fn();
     await viewer({ textures, activeTextureId: 'parts1', onTextureChange });
     const box = textureCombobox()!;
-    expect(box).toHaveProperty('value', 'Části');
+    // #668: the number of areas stands after the name.
+    expect(box).toHaveProperty('value', 'Části (2)');
     await user.click(box);
-    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['Povrch', 'Části', 'Svaly']);
-    expect(screen.getByRole('option', { name: 'Části' }).getAttribute('aria-selected')).toBe('true');
+    const names = () =>
+      within(document.getElementById(box.getAttribute('aria-controls')!)!)
+        .queryAllByRole('option')
+        .map((o) => o.textContent);
+    expect(names()).toEqual(['Povrch', 'Části (2)', 'Svaly']);
+    expect(screen.getByRole('option', { name: 'Části (2)' }).getAttribute('aria-selected')).toBe('true');
     await user.click(screen.getByRole('option', { name: 'Povrch' }));
     expect(onTextureChange).toHaveBeenCalledWith(null);
     // Search and keyboard work as in the area combobox.
     await user.clear(box);
     await user.type(box, 'svl');
-    expect(screen.queryAllByRole('option')).toHaveLength(0);
+    expect(names()).toEqual([]);
     await user.clear(box);
     await user.type(box, 'sva');
     await user.keyboard('{Enter}');
@@ -414,7 +425,7 @@ describe('VUI overlay controls in the scene', () => {
   it('VUI texture, then area combobox, in the stage (top left rail) – so they are there in fullscreen', async () => {
     const { container, canvas } = await viewer({ textures, onTextureChange: vi.fn() });
     const stage = container.querySelector('[data-tip-bounds]')!;
-    const pickers = screen.getByTestId('scene-pickers');
+    const pickers = screen.getByTestId('specimen-panel');
     expect(stage.contains(pickers)).toBe(true);
     const boxes = [...pickers.querySelectorAll('[role="combobox"]')];
     expect(boxes).toEqual([textureCombobox(), areaCombobox()]);
@@ -426,21 +437,20 @@ describe('VUI overlay controls in the scene', () => {
     expect(areaCombobox().closest('[inert]')).toBeNull();
   });
 
-  it('VUI the quiz (areaList hidden) gets no combobox and no empty rail plate; its selection still works', async () => {
+  it('VUI a host with its own list (areaList hidden) gets no combobox and no empty rail plate; its selection still works', async () => {
     await viewer({
       areaList: 'hidden',
-      areaLabels: 'letters',
-      areas: areas.map((area, i) => ({ ...area, letter: 'AB'[i] })),
+      areas: areas.map((area, i) => ({ ...area, letter: 'AB'[i]! })),
     });
     expect(screen.queryByRole('combobox')).toBeNull();
-    expect(screen.queryByTestId('scene-pickers')).toBeNull();
+    expect(screen.queryByTestId('specimen-panel')).toBeNull();
   });
 
   it('VUI the open list is no taller than the room below the combobox in the stage (it clips)', async () => {
     const user = userEvent.setup();
-    const { container } = await viewer();
+    const { container } = await viewer({ textures, onTextureChange: vi.fn() });
     const stage = container.querySelector<HTMLElement>('[data-tip-bounds]')!;
-    const combo = areaCombobox().parentElement!;
+    const combo = textureCombobox()!.parentElement!;
     const rect = (top: number, bottom: number) =>
       ({
         top,
@@ -455,13 +465,13 @@ describe('VUI overlay controls in the scene', () => {
       }) as DOMRect;
     vi.spyOn(stage, 'getBoundingClientRect').mockReturnValue(rect(0, 400));
     vi.spyOn(combo, 'getBoundingClientRect').mockReturnValue(rect(50, 94));
-    await user.click(areaCombobox());
-    const list = document.getElementById(areaCombobox().getAttribute('aria-controls')!)!;
+    await user.click(textureCombobox()!);
+    const list = document.getElementById(textureCombobox()!.getAttribute('aria-controls')!)!;
     expect(list.style.getPropertyValue('--combo-room')).toBe(`${400 - 94 - 8}px`);
     await user.keyboard('{Escape}');
     // A very short stage: never below three options' worth.
     vi.spyOn(combo, 'getBoundingClientRect').mockReturnValue(rect(300, 344));
-    await user.click(areaCombobox());
+    await user.click(textureCombobox()!);
     expect(list.style.getPropertyValue('--combo-room')).toBe('128px');
   });
 
@@ -481,7 +491,7 @@ describe('VUI overlay controls in the scene', () => {
     expect(stage.contains(toggle)).toBe(true);
     expect(screen.getByRole('group', { name: 'Ovládání modelu' }).contains(toggle)).toBe(false);
     // One column with the comboboxes, after them: it can never cover them.
-    const pickers = screen.getByTestId('scene-pickers');
+    const pickers = screen.getByTestId('specimen-panel');
     expect(pickers.parentElement).toBe(toggle.closest('[data-open]')!.parentElement);
     expect(pickers.compareDocumentPosition(toggle) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     await user.click(toggle);
@@ -576,14 +586,16 @@ describe('VUI overlay controls in the scene', () => {
 
   it('VUI R2 (DEVCR m5): typing into a closed combobox measures the room too (a keyboard user never clicks)', async () => {
     const user = userEvent.setup();
-    const { container } = await viewer();
+    const { container } = await viewer({ textures, onTextureChange: vi.fn() });
     const stage = container.querySelector<HTMLElement>('[data-tip-bounds]')!;
-    const combo = areaCombobox().parentElement!;
+    const combo = textureCombobox()!.parentElement!;
     vi.spyOn(stage, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 300, 400));
     vi.spyOn(combo, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 50, 300, 44));
-    act(() => areaCombobox().focus());
-    await user.keyboard('k');
-    const list = document.getElementById(areaCombobox().getAttribute('aria-controls')!)!;
+    act(() => textureCombobox()!.focus());
+    // The box shows the chosen texture: marked, the key replaces it.
+    act(() => (textureCombobox() as HTMLInputElement).select());
+    await user.keyboard('a');
+    const list = document.getElementById(textureCombobox()!.getAttribute('aria-controls')!)!;
     expect(list.hidden).toBe(false);
     expect(list.style.getPropertyValue('--combo-room')).toBe(`${400 - 94 - 8}px`);
   });
@@ -603,6 +615,8 @@ describe('VUI overlay controls in the scene', () => {
     act(() => void areaCombobox().dispatchEvent(taken));
     expect(caption.hidden).toBe(false);
   });
+
+  const nextFrame = () => act(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
 
   describe('VUI R2 (DEVCR M1): the rail ends above the camera panel where they would overlap', () => {
     const observers: Array<{ callback: () => void; targets: Element[] }> = [];
@@ -636,35 +650,61 @@ describe('VUI overlay controls in the scene', () => {
     it('VUI R2 measured from the panel’s top on each resize of the stage or panel; removed when clear', async () => {
       const { container } = await viewer();
       const stage = container.querySelector<HTMLElement>('[data-tip-bounds]')!;
-      const rail = screen.getByTestId('scene-pickers').parentElement!;
+      const rail = screen.getByTestId('specimen-panel').parentElement!;
       const panel = screen.getByRole('group', { name: 'Ovládání modelu' });
       const watched = observers.flatMap((o) => o.targets);
       expect(watched).toEqual(expect.arrayContaining([stage, panel]));
-      const resize = () => act(() => observers.forEach((o) => o.callback()));
+      // #808: a report is measured in the next frame.
+      const resize = async () => {
+        await act(() => observers.forEach((o) => o.callback()));
+        await nextFrame();
+      };
       rail.style.position = 'relative'; // the stylesheet's, which jsdom doesn't apply
       // 640 px stage (1280 px at 200 %): the rail (8..296) reaches over the open panel (269..632, from y 322).
       vi.spyOn(rail, 'getBoundingClientRect').mockReturnValue(new DOMRect(8, 8, 288, 464));
       const panelBox = vi.spyOn(panel, 'getBoundingClientRect').mockReturnValue(new DOMRect(269, 322, 363, 150));
-      resize();
+      await resize();
       expect(rail.style.getPropertyValue('--rail-room')).toBe(`${322 - 8 - 8}px`);
       // Folded, the panel is a narrow bar at the right: the rail takes the stage's height again.
       panelBox.mockReturnValue(new DOMRect(560, 370, 72, 102));
-      resize();
+      await resize();
       expect(rail.style.getPropertyValue('--rail-room')).toBe('');
       // Narrow layout: the rail is `display: contents` (no box), the panel is below the model – nothing to cap.
       panelBox.mockReturnValue(new DOMRect(0, 322, 320, 150));
       vi.spyOn(rail, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 0, 0));
-      resize();
+      await resize();
       expect(rail.style.getPropertyValue('--rail-room')).toBe('');
     });
 
     it('reads no geometry while the rail has no styles yet (WebKit: "ResizeObserver loop")', async () => {
       await viewer();
-      const rail = screen.getByTestId('scene-pickers').parentElement!;
+      const rail = screen.getByTestId('specimen-panel').parentElement!;
       rail.style.position = 'static';
       const measured = vi.spyOn(rail, 'getBoundingClientRect');
       act(() => observers.forEach((o) => o.callback()));
+      await nextFrame();
       expect(measured).not.toHaveBeenCalled();
+    });
+
+    it('#808 a report writes nothing inside its delivery, and a frame still owed goes with the viewer', async () => {
+      const { unmount } = await viewer();
+      const rail = screen.getByTestId('specimen-panel').parentElement!;
+      const panel = screen.getByRole('group', { name: 'Ovládání modelu' });
+      rail.style.position = 'relative';
+      vi.spyOn(rail, 'getBoundingClientRect').mockReturnValue(new DOMRect(8, 8, 288, 464));
+      vi.spyOn(panel, 'getBoundingClientRect').mockReturnValue(new DOMRect(269, 322, 363, 150));
+      await nextFrame();
+      rail.style.removeProperty('--rail-room');
+      act(() => observers.forEach((o) => o.callback()));
+      expect(rail.style.getPropertyValue('--rail-room')).toBe('');
+      await nextFrame();
+      expect(rail.style.getPropertyValue('--rail-room')).not.toBe('');
+
+      rail.style.removeProperty('--rail-room');
+      act(() => observers.forEach((o) => o.callback()));
+      unmount();
+      await nextFrame();
+      expect(rail.style.getPropertyValue('--rail-room')).toBe('');
     });
   });
 
@@ -681,8 +721,10 @@ describe('VUI overlay controls in the scene', () => {
     expect(rule('.stage')).toContain('--controls-layer: 1');
     // Its own stacking context: the rail stays below the fullscreen notices, which lie over the stage.
     expect(rule('.stage')).toContain('isolation: isolate');
-    // Narrow: the open panel takes the stage width (320 px, DEVCR M2), above the bar below the model.
-    expect(rule(".appearanceDock[data-open='true']")).toContain('place-self: stretch');
+    // Full screen on a phone (#668): what is opened comes up over at most half of the model.
+    expect(css).toMatch(/\[data-panel-content\],\s*\.stage\[data-fullscreen\] \.appearance \{[^}]*max-block-size: 50%/);
+    // Narrow (#668): "Vzhled" lies in its own row below the model, never over it.
+    expect(rule('  .appearanceDock')).toContain('grid-area: appearance');
   });
 
   it('VUI Shift + B and Shift + H show −X and −Y from anywhere in the stage; the hint names them', async () => {
@@ -776,10 +818,6 @@ describe('#302 view cube: no arrows, folded by default', () => {
     expect(rule('.rail')).toContain(
       'inline-size: min(18rem, calc(100% - var(--cube-block) - 3 * var(--mish-space-2)))',
     );
-    // Narrow: the open "Vzhled" starts below the whole block.
-    expect(rule(".appearanceDock[data-open='true'] .appearance")).toContain(
-      'margin-block-start: calc(var(--cube-block) - var(--mish-size-target-min))',
-    );
   });
 });
 
@@ -840,7 +878,9 @@ describe('#452 the control help moved behind "?"', () => {
     await user.keyboard('{Escape}');
     expect(helpPanel()).toBeNull();
     expect(root.getAttribute('data-fullscreen')).toBe('fallback');
-    // The next Escape leaves fullscreen as before.
+    // Then the open panel "Textura a oblasti" closes (#668), and the next Escape leaves fullscreen.
+    await user.keyboard('{Escape}');
+    expect(root.getAttribute('data-fullscreen')).toBe('fallback');
     await user.keyboard('{Escape}');
     await waitFor(() => expect(root.hasAttribute('data-fullscreen')).toBe(false));
   });

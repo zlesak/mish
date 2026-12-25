@@ -426,9 +426,9 @@ Then('žádný nový záznam analytiky ani učební událost v outboxu nenese je
   expect(found.leaked).toEqual([]);
 });
 
-const dataRegion = (page: Page) => page.getByRole('region', { name: t('shell:profile.data.title') });
-const studyRegion = (page: Page) => page.getByRole('region', { name: t('shell:profile.study.title') });
-const recordsTable = (page: Page) => page.getByRole('table', { name: t('shell:profile.data.records.caption') });
+const dataRegion = (page: Page) => page.getByRole('region', { name: t('profile:data.title') });
+const studyRegion = (page: Page) => page.getByRole('region', { name: t('study:title') });
+const recordsTable = (page: Page) => page.getByRole('table', { name: t('profile:data.records.caption') });
 
 Then('„Data o mém učení“ v profilu mu ukazují záznamy každého z těchto druhů', async ({ page }) => {
   await open(page, '/profile');
@@ -450,7 +450,7 @@ Then(
     await expect(study).toBeVisible();
     const own = an.own!;
     // AN-031 (#316): both quizzes of the exit chapter are weak, the chapter is still recommended exactly once
-    const chapterTip = fill(t('shell:profile.study.tips.chapter'), { name: own.chapter.name });
+    const chapterTip = fill(t('study:tips.chapter'), { name: own.chapter.name });
     await expect(study.getByText(chapterTip)).toHaveCount(1);
     const hidden = study.getByRole('listitem').filter({ hasText: own.hidden.name });
     const revealed = study.getByRole('listitem').filter({ hasText: own.revealed.name });
@@ -459,7 +459,7 @@ Then(
     // AN-032: the area is the answer key in the student's words: named only for a result that may show it (R47).
     await expect(revealed).toContainText('Severní pól');
     await expect(hidden).not.toContainText('Severní pól');
-    await expect(hidden).not.toContainText(t('shell:profile.study.weak.areas').split('{')[0]!.trim());
+    await expect(hidden).not.toContainText(t('study:weak.areas').split('{')[0]!.trim());
   },
 );
 
@@ -593,7 +593,7 @@ Then(
 
 // ----------------------------------------------------------------------------------------------------- objection
 
-const objectionBox = (page: Page) => page.getByRole('checkbox', { name: t('shell:profile.data.objection.label') });
+const objectionBox = (page: Page) => page.getByRole('checkbox', { name: t('profile:data.objection.label') });
 
 When('student {string} otevře svůj profil s daty o učení', async ({ page, context, an }, user: TestUser) => {
   await useSession(context, user);
@@ -608,7 +608,7 @@ Then('vidí, co se o něm sbírá, po druzích se zdrojem a počtem', async ({ p
   const table = recordsTable(page);
   await expect(table).toBeVisible();
   for (const name of ['kind', 'source', 'count'])
-    await expect(table.getByRole('columnheader', { name: t(`shell:profile.data.records.${name}`) })).toBeVisible();
+    await expect(table.getByRole('columnheader', { name: t(`profile:data.records.${name}`) })).toBeVisible();
   await expect(table.getByRole('row')).toHaveCount(8); // header + 7 kinds, always all listed (AN-051)
   await expect(objectionBox(page)).not.toBeChecked();
 });
@@ -633,7 +633,7 @@ When('zaškrtne námitku proti sběru', async ({ page, an }) => {
   await toggleObjection(page);
   await expect(objectionBox(page)).toBeChecked();
   // The message has its first sentence as the title and the rest as its text.
-  const [title, ...rest] = t('shell:profile.data.objection.saved').split(/(?<=\.) /);
+  const [title, ...rest] = t('profile:data.objection.saved').split(/(?<=\.) /);
   await expect(page.getByRole('status').filter({ hasText: title! })).toContainText(rest.join(' '));
   an.since = new Date();
 });
@@ -691,7 +691,7 @@ When('v profilu námitku vezme zpět', async ({ page }) => {
   await open(page, '/profile');
   await expect(objectionBox(page)).toBeChecked();
   await toggleObjection(page);
-  await expect(page.getByText(t('shell:profile.data.objection.withdrawn'))).toBeVisible();
+  await expect(page.getByText(t('profile:data.objection.withdrawn'))).toBeVisible();
 });
 
 Then('přepínač námitky je nezaškrtnutý a sběr opět běží', async ({ page, an }) => {

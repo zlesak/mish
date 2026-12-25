@@ -1,0 +1,47 @@
+{
+  "title": "My profile",
+  "name": "Name",
+  "settings": "Settings",
+  "appearance": "Appearance",
+  "theme": "{mode, select, light {Light} dark {Dark} other {System}}",
+  "themeHint": "You can also switch quickly in the header, on a phone in the menu.",
+  "language": "Language",
+  "languageName": "{language, select, cs {Čeština} en {English} other {{language}}}",
+  "signOut": "Sign out",
+  "data": {
+    "title": "My learning data",
+    "lead": "So that teachers can improve quizzes and study texts and you can see what to revise, MISH records how you use it for learning. The records carry a pseudonym instead of your name. What you read and viewed reaches teachers only in summaries, and those appear only from five students. Summaries of quizzes do not wait for five students, and teachers see the results of their own quizzes for each student.",
+    "infoLink": "Details about learning analytics on the About page",
+    "loading": "Loading my learning data",
+    "error": {
+      "title": "My learning data could not be loaded",
+      "text": "The rest of the profile works. Please try again.",
+      "retry": "Try again"
+    },
+    "collection": "{state, select, off {Collection is off: nothing new about your learning is recorded.} objection {Your objection stands: your browser sends nothing and you are not counted in usage summaries. Quiz results are not affected, but you are left out of the quiz average and of Study and result.} server {Only what the server sees when you act is recorded (opening chapters, quiz attempts). Your browser sends nothing.} other {What the server sees when you act is recorded, and what your browser sends (reading time, model viewing).}}",
+    "records": {
+      "title": "What has been recorded about me",
+      "caption": "My records by kind",
+      "kind": "Kind of record",
+      "source": "Source",
+      "count": "Count",
+      "none": "There is no record about you yet.",
+      "oldest": "The oldest record is from {date}.",
+      "retention": "Every record deletes itself {days, plural, one {# day} other {# days}} after it was made."
+    },
+    "category": "{category, select, chapterOpened {Chapter opened} subchapterCompleted {Subchapter read to the end} quizAttempted {Quiz attempt started} quizCompleted {Quiz attempt finished (result and answers, no free text)} subchapterDwell {Subchapter reading time} modelView {Model viewed (time, number of turns and zooms)} areaSelect {Area picked on a model} other {Other record}}",
+    "tier": "{tier, select, T1 {server} other {browser}}",
+    "objection": {
+      "title": "Objection to collection",
+      "label": "I object to the collection of data about my use (objection)",
+      "effect": "After you object, your browser stops sending reading and model-viewing data and the server does not accept it from you. You are not counted in the summaries of how the app is used for learning or in the export for research, not even with older records. Quiz results are not affected: they are study records. The teacher who owns the quiz and administrators still see them, and they count in the quiz's results overview (success and quality of questions), but not in the quiz average in My studies or in Study and result. Quizzes and My studies keep working. Records made on the server are still stored. You can take the objection back at any time.",
+      "since": "The objection applies since {date}.",
+      "saving": "Saving the change…",
+      "saved": "The objection is saved. Your browser no longer sends anything and you are not counted in usage summaries. Quiz results are not affected, but you are left out of the quiz average and of Study and result.",
+      "withdrawn": "The objection is taken back.",
+      "failed": "The change could not be saved. Please try again.",
+      "unknown": "We could not tell whether the change was saved. Please try again.",
+      "offline": "You are offline, so nothing was sent. Try again once you are connected."
+    }
+  }
+}

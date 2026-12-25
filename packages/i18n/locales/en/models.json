@@ -161,7 +161,12 @@
       "scene": "3D model",
       "problemAreas": "Problem areas",
       "heatmap": "Student selections on the texture"
-    }
+    },
+    "info": {
+      "hide": "Hide model information",
+      "show": "Show model information"
+    },
+    "scene": "3D model"
   },
   "conflict": {
     "title": "The model has changed meanwhile",
@@ -432,7 +437,7 @@
     "FILE_FAILED": "{file}: {reason}",
     "FILE_INTERRUPTED": "Uploading {file} broke off. Try to upload it again.",
     "UNPLACED_CSV_WITHOUT_TEXTURE": "{file}: no texture of the same name for this areas file.",
-    "UNPLACED_CSV_FOR_MAIN_TEXTURE": "{file}: the main texture has no areas; areas belong to the other textures.",
+    "UNPLACED_CSV_FOR_MAIN_TEXTURE": "{file}: the main texture has no areas; areas belong to the other textures. Choose another picture as the main one (you can add it), or remove the areas file.",
     "UNPLACED_SECOND_CSV": "{file}: the texture already has another areas file.",
     "UNPLACED_SECOND_MODEL": "{file}: a model has only one model file.",
     "unknown": "{file}: the file cannot be used."

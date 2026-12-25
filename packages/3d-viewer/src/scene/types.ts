@@ -1,3 +1,4 @@
+import type { createStageControl } from './StageControl';
 import type * as THREE from 'three';
 import type { AreaFocus } from './areaFocus';
 
@@ -96,6 +97,11 @@ export interface SceneCallbacks {
   quietErrors?: boolean;
   /** A highlight computes no camera focus: the host frames the model itself (the landing page's stage, #611). */
   noAreaFocus?: boolean;
+  /**
+   * The controls of the landing page's stage (`createStageControl`). The stage passes them in, so their code is loaded
+   * with it and not with every scene.
+   */
+  createStage?: typeof createStageControl;
   /** Access token for downloads; `null`/empty = no `Authorization` header. */
   getToken?: () => Promise<string | null> | string | null;
   /** `description` of the running operation, `null` when the scene is idle. */
@@ -165,3 +171,32 @@ export interface CameraAnimation {
   /** Called once when the flight arrives (not when the user interrupts it). */
   onArrive?: (() => void) | null;
 }
+
+/** A view of a model's picture (#674): where the camera stands and looks, `[x, y, z]` from the model's centre. */
+export interface PictureView {
+  position: [number, number, number];
+  target: [number, number, number];
+}
+
+export interface PictureOptions {
+  /** `null` (default): the automatic picture. `'shown'`: as the camera looks now. Or a view a picture came with. */
+  view?: PictureView | 'shown' | null;
+  signal?: AbortSignal | undefined;
+}
+
+/**
+ * Why there is no picture: no model on screen; its main texture did not load; the graphics context is lost; the model,
+ * its files or the viewer changed meanwhile; `signal`; over the size limit; nothing to see or another failure.
+ */
+export type PictureError = 'no-model' | 'texture' | 'context-lost' | 'stale' | 'aborted' | 'too-large' | 'failed';
+
+export type PictureResult =
+  | {
+      /** WebP or PNG (`picture.type`), 780 × 540, at most 1,000,000 bytes, transparent around the model. */
+      picture: Blob;
+      /** `null` = automatic. */
+      view: PictureView | null;
+      /** The URLs of the files it was drawn from, and the `version` the host gave that model. */
+      files: { model: string; mainTexture: string | null; version: string | number | null };
+    }
+  | { error: PictureError };

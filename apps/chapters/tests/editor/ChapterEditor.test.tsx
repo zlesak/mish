@@ -2199,6 +2199,86 @@ describe('a save that fails after the author left the editor (#584)', () => {
   });
 });
 
+describe('#815: the notice of what blocks a save takes the focus once it is on the page', () => {
+  const usual = fetchSpy.getMockImplementation()!;
+  afterEach(() => void fetchSpy.mockImplementation(usual));
+
+  /** A frame may come before React has put the notice on the page (WebKit): here it always does. */
+  const frameAtOnce = () =>
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation((callback) => (callback(0), 0));
+
+  async function saveAndLook() {
+    const frame = frameAtOnce();
+    onTestFinished(() => frame.mockRestore());
+    await user().click(screen.getByRole('button', { name: t('editor.actions.saveDraft') }));
+    const notice = await screen.findByText(t('editor.blocked.title'));
+    await waitFor(() => expect(document.activeElement?.contains(notice)).toBe(true));
+    expect(document.activeElement).not.toBe(document.body);
+  }
+
+  it('refused by the check of the editor', async () => {
+    await openStored({ subchapterModels: [], modelIds: ['femur'], content: { blocks: [p('p1', 'Text.')] } });
+    await screen.findByText(t('editor.check.areasOk'));
+    await user().clear(screen.getByRole('textbox', { name: new RegExp(t('editor.basics.name')) }));
+    await saveAndLook();
+    expect(sent('PUT', '/api/chapters/c1')).toHaveLength(0);
+  });
+
+  it('and again when the next press is refused', async () => {
+    await openStored({ subchapterModels: [], modelIds: ['femur'], content: { blocks: [p('p1', 'Text.')] } });
+    await screen.findByText(t('editor.check.areasOk'));
+    const name = screen.getByRole('textbox', { name: new RegExp(t('editor.basics.name')) });
+    await user().clear(name);
+    await saveAndLook();
+    await user().click(name);
+    expect(document.activeElement).toBe(name);
+    await saveAndLook();
+  });
+
+  /** A press that the check refuses, with the frames held back: they run only when the test says so. */
+  async function refusedWithFramesHeld() {
+    await openStored({ subchapterModels: [], modelIds: ['femur'], content: { blocks: [p('p1', 'Text.')] } });
+    await screen.findByText(t('editor.check.areasOk'));
+    await user().clear(screen.getByRole('textbox', { name: new RegExp(t('editor.basics.name')) }));
+    const waiting = new Map<number, FrameRequestCallback>();
+    let next = 0;
+    const spies = [
+      vi.spyOn(window, 'requestAnimationFrame').mockImplementation((run) => (waiting.set(++next, run), next)),
+      vi.spyOn(window, 'cancelAnimationFrame').mockImplementation((id) => void waiting.delete(id)),
+    ];
+    onTestFinished(() => spies.forEach((spy) => spy.mockRestore()));
+    await user().click(screen.getByRole('button', { name: t('editor.actions.saveDraft') }));
+    const notice = await screen.findByText(t('editor.blocked.title'));
+    const run = () => act(() => [...waiting.values()].forEach((frame) => frame(0)));
+    return { notice, run, waiting };
+  }
+
+  // WebKit does not scroll to a node that has not been laid out: the focus waits for a frame.
+  it('not in the commit that put it on the page', async () => {
+    const { notice, run } = await refusedWithFramesHeld();
+    expect(document.activeElement?.contains(notice) && document.activeElement !== document.body).toBe(false);
+    run();
+    expect(document.activeElement?.contains(notice)).toBe(true);
+  });
+
+  it('and no frame is left behind by an editor that is gone', async () => {
+    const { waiting } = await refusedWithFramesHeld();
+    cleanup();
+    expect(waiting.size).toBe(0);
+  });
+
+  it('refused by the server (422)', async () => {
+    fetchSpy.mockImplementation(async (input, init) =>
+      init?.method === 'PUT'
+        ? problem(422, 'VALIDATION_FAILED', [{ field: 'content', code: 'CHAPTER_CONTENT_EMPTY' }])
+        : usual(input, init),
+    );
+    await openStored({ subchapterModels: [], modelIds: ['femur'], content: { blocks: [p('p1', 'Text.')] } });
+    await screen.findByText(t('editor.check.areasOk'));
+    await saveAndLook();
+  });
+});
+
 describe('what the editor says after a publish that did not end well', () => {
   const nameField = () => screen.getByRole<HTMLInputElement>('textbox', { name: new RegExp(t('editor.basics.name')) });
   const usual = fetchSpy.getMockImplementation()!;
@@ -3981,5 +4061,25 @@ describe('the wiring of the editor’s parts (#552)', () => {
     expect(showToast).toHaveBeenCalledWith(
       expect.objectContaining({ title: t('editor.history.restored', { version: 2 }) }),
     );
+  });
+});
+
+describe('a save that takes long (#764)', () => {
+  it('is said in the bar at the pressed button, which stays in reach of the keyboard', async () => {
+    let release!: () => void;
+    writeGate = new Promise((resolve) => (release = resolve));
+    await openStored();
+    await user().type(screen.getByRole('textbox', { name: new RegExp(t('editor.basics.name')) }), '!');
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    onTestFinished(() => void vi.useRealTimers());
+    const button = screen.getByRole('button', { name: t('editor.actions.saveDraft') });
+    await userEvent.setup({ advanceTimers: (ms) => void vi.advanceTimersByTime(ms) }).click(button);
+    await act(() => vi.advanceTimersByTimeAsync(16_000));
+    const bar = screen.getByRole('region', { name: t('editor.actions.label') });
+    expect(within(bar).getByText(i18n.t('common:save.slow.title'))).toBeTruthy();
+    expect(button.hasAttribute('disabled')).toBe(false);
+    expect(button.getAttribute('aria-disabled')).toBe('true');
+    vi.useRealTimers();
+    await act(async () => release());
   });
 });

@@ -14,7 +14,7 @@ export interface RemotePageProps {
   /** Page actions next to the h1. */
   actions?: ReactNode;
   /** Content; headings inside start at h2. */
-  children: ReactNode;
+  children?: ReactNode;
   /**
    * A screen with a scene: the content runs from edge to edge (no width limit, no side spacing) and the header stays at
    * the top from 64rem. The h1 keeps the page's spacing.
@@ -22,6 +22,11 @@ export interface RemotePageProps {
   scene?: boolean;
   /** The h1 centred, for a page whose content is one column in the middle. */
   centered?: boolean;
+  /**
+   * A screen with a scene whose content places the `h1` itself (the chapter reader): it is rendered instead of the
+   * template's heading row and `actions`, and implies `scene`.
+   */
+  sceneContent?: (heading: ReactNode) => ReactNode;
 }
 
 /**

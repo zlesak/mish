@@ -18,25 +18,26 @@ function LoadedHost({ module }: { module: HostModule }) {
  * reload and ends the tour instead of throwing during render.
  */
 export function TourGate() {
-  const { t } = useTranslation('shell');
+  const { t, i18n } = useTranslation('shell');
   const running = useSyncExternalStore(tourRunning.subscribe, tourRunning.get, () => false);
   const [module, setModule] = useState<HostModule | null>(null);
   useEffect(() => {
     if (!running || module) return undefined;
     let live = true;
-    loadHost().then(
-      (loaded) => {
+    // Its texts come with it, and a failure of either ends the tour the same way.
+    Promise.all([loadHost(), i18n.loadNamespaces('tour')])
+      .then(async ([loaded]) => {
+        await loaded.requireTexts(i18n);
         if (live) setModule(loaded);
-      },
-      (error: unknown) => {
+      })
+      .catch((error: unknown) => {
         console.error('tour failed to load', error);
         showToast({ tone: 'danger', title: t('tour.failed') });
         stopTour();
-      },
-    );
+      });
     return () => {
       live = false;
     };
-  }, [running, module, t]);
+  }, [running, module, t, i18n]);
   return running && module ? <LoadedHost module={module} /> : null;
 }

@@ -44,11 +44,12 @@ const entry = () => `${visit()} ${window.location.href}`;
 
 /**
  * Calls `align` a frame from now and after every change of the size of the page or of `watched`, until the reader takes
- * over by an input: a wheel, a touch, a key, a press (on the scrollbar too). A scroll alone says nothing: the browser
- * scrolls by itself, when it restores a place (#791). It also ends on another entry of the history (the application
- * moved on) and after {@link FOLLOW_MS}; `ended` is called for each of these. Returns what stops it.
+ * over. Until `align` says it has put the page where it belongs, only an input says so (a wheel, a touch, a key, a
+ * press): the browser scrolls a page on its way by itself (#791). From then on so does any scroll with no new height
+ * that is not from `align`: a screen reader, "find", a scrollbar. It also ends on another entry of the history (the
+ * application moved on) and after {@link FOLLOW_MS}. Returns what stops it.
  */
-export function followPlace(align: () => void, watched: readonly Element[] = [], ended?: () => void): () => void {
+export function followPlace(align: () => boolean, watched: readonly Element[] = []): () => void {
   let sizes: ResizeObserver | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const listening = new AbortController();
@@ -58,19 +59,20 @@ export function followPlace(align: () => void, watched: readonly Element[] = [],
     sizes?.disconnect();
     listening.abort();
   };
-  const end = () => {
-    stop();
-    ended?.();
-  };
   const followed = entry();
   let seen = topped;
+  // Where `align` has left the page, once it was there.
+  let left: { readonly top: number; readonly height: number } | undefined;
   const aligned = () => {
-    if (entry() !== followed) return end();
+    if (entry() !== followed) return stop();
     seen = topped;
-    align();
+    left = align() ? { top: window.scrollY, height: height() } : undefined;
   };
-  // A loading page may come and go without a change of size: the page is at its top and nothing else says so.
-  const scrolled = () => seen !== topped && aligned();
+  const scrolled = () => {
+    // A loading page may come and go without a change of size: the page is at its top and nothing else says so.
+    if (seen !== topped) return aligned();
+    if (left && height() === left.height && moved(left.top)) stop();
+  };
   // A frame later: after the focus and the scroll of a navigation inside the application.
   let frame = requestAnimationFrame(() => {
     aligned();
@@ -83,9 +85,9 @@ export function followPlace(align: () => void, watched: readonly Element[] = [],
       });
       for (const element of [document.body, ...watched]) sizes.observe(element);
     }
-    timer = setTimeout(end, FOLLOW_MS);
+    timer = setTimeout(stop, FOLLOW_MS);
   });
-  TAKEN_OVER.forEach((type) => window.addEventListener(type, end, { passive: true, signal: listening.signal }));
+  TAKEN_OVER.forEach((type) => window.addEventListener(type, stop, { passive: true, signal: listening.signal }));
   window.addEventListener('scroll', scrolled, { passive: true, signal: listening.signal });
   return stop;
 }
@@ -107,7 +109,7 @@ const restoreAgain = () => {
 
 /** The entry on screen: what {@link note} writes once it has been left. */
 let here = '';
-/** Where the entry on screen is still to go: until it is there, or the reader has taken over. */
+/** Where the entry on screen is still to go: until it is there. Kept for one that is left at its top before that. */
 let pending: number | undefined;
 let unfollow: (() => void) | undefined;
 let early: AbortController | undefined;
@@ -125,9 +127,9 @@ function note(): boolean {
     const all = placesLeft();
     const noted = all.find(([at]) => at === here)?.[1];
     if (seen) {
-      // Left at the top before it was back at its place (reloaded twice in a row, Back at once), or on a page still too
-      // short to show it (its content on the way): it keeps what is noted.
-      if (!window.scrollY && (pending !== undefined || noted! > height() - window.innerHeight)) return false;
+      // Left at the top before it was back at its place (reloaded twice in a row, Back at once, its content still on
+      // the way): it keeps what is noted.
+      if (!window.scrollY && pending !== undefined) return false;
     } else if (shown === null || noted !== undefined) return false;
     // A page left before it was ever seen is opened at its top: the browser would give it the scroll of what was shown
     // in its stead.
@@ -168,17 +170,16 @@ function returnToPending(): () => void {
   unfollow = undefined;
   const y = pending;
   if (y === undefined) return () => undefined;
-  unfollow = followPlace(
-    () => {
-      // A loading page stays at its top, where the browser may have put an earlier place of the entry (#791).
-      if (loading) return goTo(0);
-      if (height() - window.innerHeight < y) return;
+  unfollow = followPlace(() => {
+    // A loading page stays at its top, where the browser may have put an earlier place of the entry (#791).
+    if (loading) goTo(0);
+    else if (height() - window.innerHeight >= y) {
       pending = undefined;
       goTo(y);
-    },
-    [],
-    () => (pending = undefined),
-  );
+      return true;
+    }
+    return false;
+  });
   return unfollow;
 }
 
@@ -219,9 +220,6 @@ export function watchPlace(): () => void {
       else history.replaceState(history.state, '');
       here = entry();
       pending = placeNoted();
-      // The application goes to a noted place itself. WebKit would do so too, later and again on a page still short,
-      // over the loading page and where the reader is taken for having scrolled.
-      restoreByBrowser(pending === undefined ? 'auto' : 'manual');
       returnToPending();
     },
     { signal },
@@ -234,22 +232,22 @@ export function watchPlace(): () => void {
 
   const [opened] = (window.performance.getEntriesByType?.('navigation') ?? []) as PerformanceNavigationTiming[];
   pending = opened?.type === 'reload' || opened?.type === 'back_forward' ? placeNoted() : undefined;
-  early = new AbortController();
+  const reading = (early = new AbortController());
   const taken = () => {
     pending = undefined;
-    early?.abort();
+    reading.abort();
   };
   // Neither at the top (where the document starts, and replacing the pre-rendered markup puts it) nor at the place
   // (where a browser that restored by itself has it): the reader has scrolled.
   const elsewhere = () => pending !== undefined && moved(0) && moved(pending);
   // page-init.js notes a press from before this script ran.
   if (document.documentElement.hasAttribute('data-pressed') || elsewhere()) taken();
-  const options = { passive: true, signal: early.signal };
+  const options = { passive: true, signal: reading.signal };
   TAKEN_OVER.forEach((type) => window.addEventListener(type, taken, options));
   window.addEventListener('scroll', () => elsewhere() && taken(), options);
   return () => {
     listening.abort();
-    early?.abort();
+    reading.abort();
     unfollow?.();
     Object.assign(history, { pushState, replaceState });
   };

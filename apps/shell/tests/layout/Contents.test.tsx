@@ -190,9 +190,13 @@ describe('a page loaded at the address of a section (#666)', () => {
     expect(jumped()).toEqual(['two']);
   });
 
-  it('keeps following past a scroll the reader did not make, such as one of the browser', async () => {
+  it('leaves the page alone after a scroll it did not make, such as a drag of the scrollbar', async () => {
     show('/info#two');
     await paint();
+    // Its own scroll is heard too and changes nothing.
+    fireEvent.scroll(window);
+    await grow();
+    expect(jumped()).toEqual(['two', 'two']);
     vi.stubGlobal('scrollY', 900);
     fireEvent.scroll(window);
     await grow();

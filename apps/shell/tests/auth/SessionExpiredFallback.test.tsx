@@ -32,7 +32,7 @@ const hanging = () => new Promise<void>(() => undefined);
 
 let i18n: I18n;
 beforeAll(async () => {
-  i18n = await createI18n({ namespaces: ['shell'] });
+  i18n = await createI18n({ namespaces: ['shell', 'landing', 'info', 'profile', 'study', 'tour'] });
 });
 const showModal = vi.fn();
 beforeEach(() => {

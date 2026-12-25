@@ -1,6 +1,6 @@
 // Renders the remote like the shell does: under its base path, with the shell's page template, 404 page and role guard
 // replaced by minimal stand-ins, one QueryClient and the real i18n catalogue.
-import { act, useEffect, type ComponentType, type ReactNode } from 'react';
+import { act, Suspense, useEffect, type ComponentType, type ReactNode } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import {
   BrowserRouter,
@@ -26,26 +26,38 @@ await Promise.all([
   import('../src/detail/ProblemAreas'),
   import('../src/form/ModelForm'),
   import('../src/listing/FilterFields'),
+  import('../src/listing/ModelList'),
   import('@mish/ui/dialog'),
   import('@mish/ui/select-dialog'),
 ]);
 
 const otherPage = 'Informace';
 /** The shell's template: a header link outside the remote (for the leave guard) and the page's h1. */
-export const Page = ({ title, actions, children }: RemotePageProps) => (
-  <>
-    <nav>
-      <a href="/info">{otherPage}</a>
-    </nav>
-    <main>
-      <h1 id={PAGE_TITLE_ID} tabIndex={-1}>
-        {title}
-      </h1>
-      {actions}
-      {children}
-    </main>
-  </>
-);
+export const Page = ({ title, actions, children, sceneContent }: RemotePageProps) => {
+  const h1 = (
+    <h1 id={PAGE_TITLE_ID} tabIndex={-1}>
+      {title}
+    </h1>
+  );
+  return (
+    <>
+      <nav>
+        <a href="/info">{otherPage}</a>
+      </nav>
+      <main>
+        {sceneContent ? (
+          sceneContent(h1)
+        ) : (
+          <>
+            {h1}
+            {actions}
+          </>
+        )}
+        {children}
+      </main>
+    </>
+  );
+};
 
 /** The router's `navigate`: a test leaves the page the way a link or Back of the shell would. */
 export let goTo: NavigateFunction;
@@ -96,20 +108,23 @@ export function remote(
         <QueryClientProvider client={queryClient}>
           <Router initialEntries={[path]}>
             <Where />
-            <Routes>
-              <Route
-                path="/models/*"
-                element={
-                  <ModelsApp
-                    basePath="/models"
-                    Page={Page}
-                    NotFound={NotFound}
-                    RequireRole={RequireRole}
-                    events={events}
-                  />
-                }
-              />
-            </Routes>
+            {/* The shell's boundary above its routes: the remote has none for its pages (#827). */}
+            <Suspense fallback={null}>
+              <Routes>
+                <Route
+                  path="/models/*"
+                  element={
+                    <ModelsApp
+                      basePath="/models"
+                      Page={Page}
+                      NotFound={NotFound}
+                      RequireRole={RequireRole}
+                      events={events}
+                    />
+                  }
+                />
+              </Routes>
+            </Suspense>
           </Router>
         </QueryClientProvider>
       </AppLocaleProvider>

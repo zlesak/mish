@@ -62,7 +62,7 @@ describe('a question about areas without WebGL 2 (#720)', () => {
 
   it('an answer given elsewhere can be seen and is left as it is', async () => {
     const onChange = await show({ type: 'TEXTURE_CLICK', letter: 'B' });
-    expect(screen.getByText('Vaše dřívější odpověď: oblast B. Zůstává uložená.')).toBeTruthy();
+    expect(screen.getByText('Vaše dřívější odpověď: oblast B.')).toBeTruthy();
     expect(onChange).not.toHaveBeenCalled();
   });
 

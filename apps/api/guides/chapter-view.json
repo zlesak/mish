@@ -8,7 +8,7 @@
       "id": "p1",
       "type": "paragraph",
       "data": {
-        "text": "Kapitola je výklad rozdělený do podkapitol. Pod textem každé podkapitoly je 3D model, který k ní patří."
+        "text": "Kapitola je výklad rozdělený do podkapitol. Vedle textu je 3D model, který k podkapitole patří; na užší obrazovce a na telefonu je model nahoře a text roluje pod ním."
       }
     },
     {
@@ -31,7 +31,7 @@
             "items": []
           },
           {
-            "content": "Tlačítko <b>Obsah kapitoly</b> otevře seznam podkapitol a pole <b>Hledat v kapitole</b>. Hledá se ve všech podkapitolách bez ohledu na velikost písmen a diakritiku a u každé podkapitoly vidíte počet výskytů.",
+            "content": "Tlačítko <b>Obsah kapitoly</b> otevře seznam podkapitol a pole <b>Hledat v kapitole</b>. Hledá se ve všech podkapitolách bez ohledu na velikost písmen a diakritiku a u každé podkapitoly vidíte počet výskytů. Tlačítko <b>Další výskyt</b> nebo klávesa Enter seznam zavře a dole zůstane lišta hledání, kterou ukončíte tlačítkem <b>Ukončit hledání</b>. Seznam zavře také <b>Zavřít obsah</b> nebo klávesa Esc.",
             "meta": {},
             "items": []
           }
@@ -73,12 +73,12 @@
         },
         "items": [
           {
-            "content": "Slovo s barevným čtverečkem je odkaz na oblast modelu. Po kliknutí se oblast v modelu zvýrazní, pole <b>Oblasti modelu</b> vlevo nahoře ve scéně ji ukáže a pod modelem se vypíše její název. Stejně se model sám natočí při otevření podkapitoly: na její hlavní oblast, nebo na první oblast, na kterou text odkazuje. Model je pod textem podkapitoly; na širokém displeji může být ve sloupci vedle textu.",
+            "content": "Slovo s barevným čtverečkem je odkaz na oblast modelu. Po kliknutí se oblast v modelu zvýrazní a odkaz v textu zůstane vyznačený, v řádku dole ve scéně se ukáže barva, název oblasti a název textury. Všechny oblasti modelu najdete pod tlačítkem <b>Oblasti modelu</b> vlevo nahoře ve scéně (na telefonu pod modelem); křížkem v řádku výběr zrušíte. Stejně se model sám natočí při otevření podkapitoly: na její hlavní oblast, nebo na první oblast, na kterou text odkazuje. Tlačítko <b>Zvětšit model</b> skryje text a <b>Zpět k textu</b> ho vrátí na stejné místo (na telefonu je model už přes celou šířku). Pod šířkou počítače můžete model tlačítkem <b>Sbalit model</b> schovat a <b>Zobrazit model</b> vrátit.",
             "meta": {},
             "items": []
           },
           {
-            "content": "Model otáčíte myší nebo šipkami, posouváte klávesami Shift + šipky a přibližujete kolečkem nebo klávesami + a −; tlačítko <b>Zaměřit oblast</b> (klávesa O) vrátí pohled na zvýrazněnou oblast a kostka os vpravo nahoře (na začátku sbalená do ikony) ukáže model ve směru zvolené osy. Ostatní tlačítka ovládání otevřete ikonou ovladače vpravo dole. Víc v návodu <i>Zobrazit model</i>.",
+            "content": "Model otáčíte myší nebo šipkami, posouváte klávesami Shift + šipky a přibližujete kolečkem nebo klávesami + a −; tlačítko <b>Zaměřit oblast</b> (klávesa O) vrátí pohled na zvýrazněnou oblast a kostka os vpravo nahoře (na začátku sbalená do ikony) ukáže model ve směru zvolené osy. Ostatní tlačítka ovládání otevřete ikonou ovladače vpravo dole, na telefonu tlačítkem <b>Ovládání</b> v řadě pod modelem. Víc v návodu <i>Zobrazit model</i>.",
             "meta": {},
             "items": []
           }
@@ -92,7 +92,7 @@
         "file": {
           "url": "/api/docs/images/chapter-view-area.webp"
         },
-        "alt": "3D model stehenní kosti v kapitole se zeleně zvýrazněnou hlavicí a polem Oblasti modelu s vybranou oblastí caput femoris",
+        "alt": "3D model stehenní kosti v kapitole se zeleně zvýrazněnou hlavicí a řádkem dole ve scéně s vybranou oblastí caput femoris",
         "caption": "Oblast zvýrazněná odkazem z textu",
         "withBorder": true
       }

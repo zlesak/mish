@@ -12,7 +12,7 @@ import type { SceneCallbacks } from '../../src/scene/types';
 import { renderWithI18n } from '../i18n';
 import type { ViewerArea } from '../../src/react/areas';
 import { CALLOUTS_STORAGE_KEY } from '../../src/react/AreaCallouts';
-import { ModelViewer, type ModelViewerProps } from '../../src/react/ModelViewer';
+import { ModelViewer, type ExploreViewerProps } from '../../src/react/ModelViewer';
 
 // #286 area callouts (MOD-024, MOD-025): the toggle and its remembered choice, the key L, labels over the canvas, a click
 // on a label, cancelling on a texture or model switch, and – above all – no callouts, no anchors, no toggle and no key
@@ -120,7 +120,7 @@ const TEXTURES = [
 const setHarness = vi.hoisted(() => ({ current: null as null | ((props: Record<string, unknown>) => void) }));
 
 /** The viewer with a host's props that the test can change later (a rerender keeps the i18n provider this way). */
-function Harness({ initial }: { initial: Partial<ModelViewerProps> }) {
+function Harness({ initial }: { initial: Partial<ExploreViewerProps> }) {
   const [props, setProps] = useState(initial);
   useEffect(() => {
     setHarness.current = (next) => setProps((previous) => ({ ...previous, ...next }));
@@ -140,7 +140,7 @@ function Harness({ initial }: { initial: Partial<ModelViewerProps> }) {
   );
 }
 
-async function viewer(props: Partial<ModelViewerProps> = {}) {
+async function viewer(props: Partial<ExploreViewerProps> = {}) {
   const result = await renderWithI18n(<Harness initial={props} />);
   const canvas = await screen.findByRole('application');
   // The scene has drawn the model: callouts may anchor on it.
@@ -149,7 +149,7 @@ async function viewer(props: Partial<ModelViewerProps> = {}) {
     sc.callbacks?.onModelRendered?.('m1');
     await new Promise((resolve) => setTimeout(resolve, 5));
   });
-  const update = (next: Partial<ModelViewerProps>) => act(() => setHarness.current?.(next));
+  const update = (next: Partial<ExploreViewerProps>) => act(() => setHarness.current?.(next));
   return { ...result, canvas, update };
 }
 
@@ -295,7 +295,7 @@ describe('#286 the toggle', () => {
 });
 
 describe('#286 the callouts', () => {
-  async function on(props: Partial<ModelViewerProps> = {}) {
+  async function on(props: Partial<ExploreViewerProps> = {}) {
     window.localStorage.setItem(CALLOUTS_STORAGE_KEY, '1');
     const result = await viewer(props);
     if (!sc.hold) await waitFor(() => expect(sc.onFrame).not.toBeNull());
@@ -538,7 +538,8 @@ describe('#286 the callouts', () => {
       expect(screen.getByRole('group', { name: 'Pohledy z os X, Y a Z' }).hasAttribute('data-callout-obstacle')).toBe(
         true,
       );
-      expect(screen.getByTestId('scene-pickers').hasAttribute('data-callout-obstacle')).toBe(true);
+      // The panel's button and its open content; the wrapper around them takes no room of its own.
+      expect(screen.getByTestId('specimen-panel').querySelectorAll('[data-callout-obstacle]')).toHaveLength(2);
       expect(document.querySelectorAll('[data-callout-obstacle]').length).toBeGreaterThanOrEqual(5);
       const at = (x: number, y: number) =>
         inject({ width: 600, height: 450, items: [{ key: 'mask|#ff0000', x, y, facing: 1 }] });
@@ -763,9 +764,10 @@ describe('#286 quiz safety (MOD-024)', () => {
     { textureId: 'mask', color: '#ff0000', label: 'KANAREK-POPISEK', letter: 'A' },
     { textureId: 'mask', color: '#00ff00', label: 'KANAREK-DRUHY', letter: 'B' },
   ];
-  const modes: [string, Partial<ModelViewerProps>][] = [
-    ['letters', { areaLabels: 'letters' }],
-    ['highlightOn shown', { highlightOn: 'shown', areaLabels: 'letters' }],
+  /** The quiz mode, with what its type refuses arriving all the same. */
+  const inQuiz = { mode: 'quiz' } as object as Partial<ExploreViewerProps>;
+  const modes: [string, Partial<ExploreViewerProps>][] = [
+    ['quiz', inQuiz],
     ['highlightOn shown with names', { highlightOn: 'shown' }],
   ];
 
@@ -808,30 +810,14 @@ describe('#286 quiz safety (MOD-024)', () => {
     expect(sc.anchorRequests).toHaveLength(0);
   });
 
-  it('letters mode: the canary name appears nowhere on the page, in any attribute or accessible name', async () => {
-    window.localStorage.setItem(CALLOUTS_STORAGE_KEY, '1');
-    const user = userEvent.setup();
-    await viewer({
-      areas: quizAreas,
-      areaLabels: 'letters',
-      activeTextureId: undefined,
-      textures: undefined,
-      onTextureChange: undefined,
-    });
-    await user.click(screen.getByRole('combobox', { name: 'Oblasti modelu' }));
-    await user.click(screen.getByRole('option', { name: 'Oblast A' }));
-    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
-    expect(everythingOnPage()).not.toContain('KANAREK');
-  });
-
-  it('turning from names to letters switches a running callout layer off at once', async () => {
+  it('turning from names to the quiz mode switches a running callout layer off at once', async () => {
     window.localStorage.setItem(CALLOUTS_STORAGE_KEY, '1');
     const { update } = await viewer({ areas: quizAreas });
     await waitFor(() => expect(sc.onFrame).not.toBeNull());
     inject(frameOf('mask|#ff0000'));
     expect(labels()).toHaveLength(1);
     const clears = sc.clears;
-    update({ areaLabels: 'letters' });
+    update(inQuiz);
     await waitFor(() => expect(labels()).toHaveLength(0));
     expect(layer()).toBeNull();
     expect(toggle()).toBeNull();
@@ -839,16 +825,16 @@ describe('#286 quiz safety (MOD-024)', () => {
     expect(everythingOnPage()).not.toContain('KANAREK');
   });
 
-  it("the guard is the viewer's: a host that passes areaCallouts in a quiz mode gets the same page as one that does not", async () => {
+  it("the guard is the viewer's: areaCallouts that reaches the quiz mode all the same gives the same page as one that does not", async () => {
     const shape = (root: HTMLElement) =>
       [...root.querySelectorAll('*')].map(
         (e) => `${e.tagName}:${e.getAttribute('role') ?? ''}:${e.getAttribute('aria-label') ?? ''}`,
       );
-    const withProp = await viewer({ areas: quizAreas, areaLabels: 'letters' });
+    const withProp = await viewer({ areas: quizAreas, ...inQuiz, areaCallouts: true });
     const a = { shape: shape(withProp.container), text: withProp.container.textContent };
     withProp.unmount();
     sc.callbacks = null;
-    const without = await viewer({ areas: quizAreas, areaLabels: 'letters', areaCallouts: false });
+    const without = await viewer({ areas: quizAreas, ...inQuiz, areaCallouts: false });
     expect({ shape: shape(without.container), text: without.container.textContent }).toEqual(a);
   });
 });

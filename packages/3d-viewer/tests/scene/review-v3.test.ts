@@ -125,6 +125,8 @@ describe('F3: GPU resources on A -> B -> A', () => {
     const models: ViewerModel[] = [
       { id: 'a', url: '/a.obj' },
       { id: 'b', url: '/b.obj' },
+      { id: 'c', url: '/c.obj' },
+      { id: 'd', url: '/d.obj' },
     ];
     controller.sync(models, { activeModelId: 'a' });
     await controller.idle();
@@ -132,8 +134,11 @@ describe('F3: GPU resources on A -> B -> A', () => {
     const disposed = vi.fn();
     firstA.traverse((o) => (o as THREE.Mesh).geometry?.addEventListener('dispose', disposed));
 
-    controller.sync(models, { activeModelId: 'b' });
-    await controller.idle();
+    // Two that were left are kept (ViewerController.hidden.test.ts): the third pushes `a` out.
+    for (const id of ['b', 'c', 'd']) {
+      controller.sync(models, { activeModelId: id });
+      await controller.idle();
+    }
     controller.sync(models, { activeModelId: 'a' });
     await controller.idle();
 

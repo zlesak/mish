@@ -1,7 +1,6 @@
 import { createHash } from 'node:crypto';
 import type { Readable } from 'node:stream';
 import { Inject, Injectable } from '@nestjs/common';
-import busboy from 'busboy';
 import type { Request } from 'express';
 import { ObjectId, type ClientSession, type Db, type MongoClient } from 'mongodb';
 import type { ChapterContent, ImageBlock } from '@mish/content';
@@ -25,6 +24,7 @@ import {
   type Result,
   type VirusScanner,
 } from '@mish/service-kit';
+import { readImagePart } from '../../../shared/read-image-part';
 import { onRequestLost, RequestLostError } from '../../../shared/request-lost';
 import { filterNeedsGroups, pendingFilterFor, readableChapterFilter, readFilter } from '../access';
 import { GroupDirectory } from '../ports';
@@ -206,7 +206,7 @@ export class ImagesService {
     // The part is read before the whole body: the connection may still close while the picture is being stored.
     let lost = false;
     onRequestLost(request, () => (lost = true));
-    const body = await readFilePart(request, MAX_UPLOAD_BYTES);
+    const body = await readImagePart(request, MAX_UPLOAD_BYTES, problemOf({ code: 'FILE_TOO_LARGE' }));
     if (!body.ok) return body;
     if (key !== undefined) {
       const earlier = await imagesCollection(this.db).findOne({ uploaderId, key });
@@ -397,71 +397,4 @@ export class ImagesService {
   async unlinkAll(session: ClientSession, chapterId: string): Promise<void> {
     await linkImages(this.db, session, chapterId, []);
   }
-}
-
-/** Reads the single `file` part of a multipart body into memory, at most `max` bytes (else 413 FILE_TOO_LARGE). */
-function readFilePart(request: Request, max: number): Promise<Result<Buffer, AppError>> {
-  return new Promise((resolve) => {
-    let bb: busboy.Busboy;
-    try {
-      bb = busboy({ headers: request.headers, limits: { files: 1, fields: 0, parts: 1, fileSize: max + 1 } });
-    } catch {
-      return resolve(err({ code: 'REQUEST_INVALID', errors: [{ pointer: '', code: 'MULTIPART_INVALID' }] }));
-    }
-    let done = false;
-    let fileSeen = false;
-    const settle = (r: Result<Buffer, AppError>) => {
-      if (done) return;
-      done = true;
-      resolve(r);
-    };
-    bb.on('file', (field, stream) => {
-      // First: a body that ends early fails this stream on every path below, also the ones that only drain it.
-      stream.on('error', () => undefined);
-      if (field !== 'file' || done) {
-        stream.resume();
-        return settle(err({ code: 'REQUEST_INVALID', errors: [{ pointer: '/file', code: 'REQUIRED' }] }));
-      }
-      fileSeen = true;
-      const parts: Buffer[] = [];
-      let size = 0;
-      const tooLarge = err(problemOf({ code: 'FILE_TOO_LARGE' }));
-      stream.on('data', (chunk: Buffer) => {
-        size += chunk.length;
-        if (size <= max) return void parts.push(chunk);
-        // Over the limit: busboy cuts the part at max + 1 bytes and discards the rest of the body as it arrives; the
-        // answer (413) comes when the body ends, so the client sees it instead of a reset while still sending.
-        parts.length = 0;
-      });
-      stream.on('end', () => {
-        if (size > max) return settle(tooLarge);
-        if (size === 0)
-          return settle(err({ code: 'IMAGE_INVALID', errors: [{ pointer: '/file', code: 'FILE_EMPTY' }] }));
-        settle(ok(Buffer.concat(parts)));
-      });
-      stream.on('error', () =>
-        settle(err({ code: 'REQUEST_INVALID', errors: [{ pointer: '/file', code: 'UPLOAD_INTERRUPTED' }] })),
-      );
-    });
-    bb.on('error', () =>
-      settle(err({ code: 'REQUEST_INVALID', errors: [{ pointer: '', code: 'MULTIPART_INVALID' }] })),
-    );
-    bb.on('close', () => {
-      if (!fileSeen) settle(err({ code: 'REQUEST_INVALID', errors: [{ pointer: '/file', code: 'REQUIRED' }] }));
-    });
-    // Far over the limit (nginx allows 6 MiB; this bounds a client that reaches the app directly): answer now and stop
-    // reading; the controller closes the connection with the answer.
-    let received = 0;
-    request.on('data', (chunk: Buffer) => {
-      received += chunk.length;
-      if (received <= 2 * max || done) return;
-      settle(err(problemOf({ code: 'FILE_TOO_LARGE' })));
-      request.unpipe(bb);
-      request.pause();
-    });
-    onRequestLost(request, () =>
-      settle(err({ code: 'REQUEST_INVALID', errors: [{ pointer: '/file', code: 'UPLOAD_INTERRUPTED' }] })),
-    );
-    request.pipe(bb);
-  });
 }

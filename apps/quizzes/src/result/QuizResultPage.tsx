@@ -58,7 +58,9 @@ export function QuizResultPage({ Page }: { Page: ComponentType<RemotePageProps> 
   const { t } = useTranslation('quiz-player');
   const format = useFormat();
   const problemText = useProblemText();
-  const query = useGetQuizResult(resultId, { query: { retry: false } });
+  // Nothing of a result stays in the client after the page is left (ASM-071): it may hold the key with the names of
+  // areas, the next visit must show only what the server says then, and an attempt started from here sees none of it.
+  const query = useGetQuizResult(resultId, { query: { retry: false, gcTime: 0 } });
   const [step, setStep] = useState(0);
   const focusStepRef = useRef(false);
   useEffect(() => {

@@ -1,8 +1,7 @@
-import { lazy, Suspense, type ReactNode } from 'react';
+import { lazy, type ReactNode } from 'react';
 import { Route, Routes, useParams } from 'react-router';
 import { useTranslation } from '@mish/i18n';
 import type { RemoteAppProps } from '@mish/mf-config/contract';
-import { Skeleton } from '@mish/ui/skeleton';
 import { routes } from './routes';
 import { SignedIn } from './common/SignedIn';
 import { useViewer } from './common/viewer';
@@ -20,13 +19,26 @@ const QuizOverviewPage = lazy(() =>
   import('./overview/QuizOverviewPage').then((m) => ({ default: m.QuizOverviewPage })),
 );
 
-/** While a page's chunk loads: the shell's template with a neutral title, so there is always one h1. */
-function Loading({ Page, Waiting = Skeleton }: RemoteAppProps) {
+type ListedTitle = 'page' | 'attempt' | 'results' | 'result' | 'detail';
+
+/**
+ * A page for any signed-in user, with its texts from the `quizzes` catalogue: an anonymous visitor gets the sign-in
+ * notice under the title of the page asked for (the sweep requires a unique title per route). Those titles live in this
+ * namespace so a route never downloads another page's catalogue just for the notice.
+ */
+function ListedPage({ of, children, ...props }: RemoteAppProps & { of: ListedTitle; children: ReactNode }) {
   const { t } = useTranslation('quizzes');
+  const titles = {
+    page: t('quizzes:page.title'),
+    attempt: t('quizzes:attempt.title'),
+    results: t('quizzes:results.title'),
+    result: t('quizzes:result.title'),
+    detail: t('quizzes:detail.title'),
+  };
   return (
-    <Page title={t('page.title')}>
-      <Waiting label={t('common.loading')} />
-    </Page>
+    <SignedIn Page={props.Page} title={titles[of]}>
+      {children}
+    </SignedIn>
   );
 }
 
@@ -57,20 +69,20 @@ function OverviewGuard({ RequireRole, children }: RemoteAppProps & { children: R
  */
 export default function QuizzesApp(props: RemoteAppProps) {
   const { NotFound, Page, RequireRole } = props;
-  const { t } = useTranslation('quizzes');
-  // Quizzes are for signed-in users (anonymous may read nothing): an anonymous visitor gets the sign-in notice under the
-  // title of the page asked for (the sweep requires a unique title per route); these titles live in this namespace so
-  // a route never downloads another page's catalog just for the notice.
-  const lazyPage = (page: ReactNode, title = t('page.title')) => (
-    <SignedIn Page={Page} title={title}>
-      <Suspense fallback={<Loading {...props} />}>{page}</Suspense>
-    </SignedIn>
+  const listedPage = (page: ReactNode, of: ListedTitle = 'page') => (
+    <ListedPage {...props} of={of}>
+      {page}
+    </ListedPage>
   );
-  const editor = <EditorGuard {...props}>{lazyPage(<QuizEditorPage Page={Page} />)}</EditorGuard>;
+  const editor = (
+    <EditorGuard {...props}>
+      <QuizEditorPage Page={props.Page} />
+    </EditorGuard>
+  );
   return (
     <div data-remote="quizzes" data-base-path={props.basePath}>
       <Routes>
-        <Route index element={lazyPage(<QuizList Page={Page} basePath={props.basePath} />)} />
+        <Route index element={listedPage(<QuizList Page={Page} basePath={props.basePath} />)} />
         {/* Role guards sit outside the lazy page: a student is turned away before the editor's code downloads. */}
         <Route path={routes.create.path} element={editor} />
         <Route path={routes.edit.path} element={editor} />
@@ -78,28 +90,28 @@ export default function QuizzesApp(props: RemoteAppProps) {
           path={routes.overview.path}
           element={
             <OverviewGuard {...props}>
-              {lazyPage(<QuizOverviewPage Page={Page} basePath={props.basePath} />)}
+              {listedPage(<QuizOverviewPage Page={Page} basePath={props.basePath} />)}
             </OverviewGuard>
           }
         />
         {/* Any signed-in user: the guard is there for its notice after the re-login dialog was closed. */}
         <Route
           path={routes.attempt.path}
-          element={lazyPage(
+          element={listedPage(
             <RequireRole>
               <QuizPlayerPage Page={Page} />
             </RequireRole>,
-            t('attempt.title'),
+            'attempt',
           )}
         />
         <Route
           path={routes.results.path}
-          element={lazyPage(<MyResultsPage Page={Page} basePath={props.basePath} />, t('results.title'))}
+          element={listedPage(<MyResultsPage Page={Page} basePath={props.basePath} />, 'results')}
         />
-        <Route path={routes.result.path} element={lazyPage(<QuizResultPage Page={Page} />, t('result.title'))} />
+        <Route path={routes.result.path} element={listedPage(<QuizResultPage Page={Page} />, 'result')} />
         <Route
           path={routes.detail.path}
-          element={lazyPage(<QuizDetail Page={Page} basePath={props.basePath} />, t('detail.title'))}
+          element={listedPage(<QuizDetail Page={Page} basePath={props.basePath} />, 'detail')}
         />
         <Route path="*" element={<NotFound />} />
       </Routes>

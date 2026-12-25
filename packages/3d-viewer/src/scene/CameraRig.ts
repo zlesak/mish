@@ -52,6 +52,8 @@ export interface CameraRigDeps {
   render: () => void;
   /** Starts the render loop, unless it runs: a flight needs its frames. */
   start: () => void;
+  /** Asks for one frame: a flight begins, the controls have moved the camera, or a lost context is back. */
+  frame: () => void;
 }
 
 /**
@@ -151,10 +153,19 @@ export class CameraRig {
     canvas.addEventListener('pointerdown', interrupt);
     canvas.addEventListener('wheel', interrupt, { passive: true });
     controls.addEventListener?.('start', interrupt);
+    const moved = () => this.deps.frame();
+    // The controls send `change` only for a move of some size, too coarse deep in. A captured pointer drags the scene.
+    const dragged = (event: PointerEvent) => canvas.hasPointerCapture(event.pointerId) && moved();
+    canvas.addEventListener('pointermove', dragged);
+    controls.addEventListener?.('change', moved);
+    canvas.addEventListener('webglcontextrestored', moved);
     this.interruptUnbind = () => {
       canvas.removeEventListener('pointerdown', interrupt);
+      canvas.removeEventListener('pointermove', dragged);
       canvas.removeEventListener('wheel', interrupt);
       controls.removeEventListener?.('start', interrupt);
+      controls.removeEventListener?.('change', moved);
+      canvas.removeEventListener('webglcontextrestored', moved);
     };
   }
 
@@ -171,10 +182,16 @@ export class CameraRig {
     this.cancelFlight();
     this.attached.camera.position.copy(position);
     this.attached.controls.target.copy(target);
+    this.deps.frame();
   }
 
-  /** First half of a frame: the running flight (eased, cubic in-out), then the orbit controls. */
-  step(): void {
+  /**
+   * First half of a frame: the running flight (eased, cubic in-out), then the orbit controls.
+   *
+   * @returns whether the controls moved the camera: a damped turn has more to give. It ends: the rest shrinks by the
+   *   damping factor with every frame.
+   */
+  step(): boolean {
     const anim = this.flight;
     if (anim.active && this.attached && anim.startPos && anim.targetPos) {
       const { camera, controls } = this.attached;
@@ -196,7 +213,12 @@ export class CameraRig {
         arrive?.();
       }
     }
-    this.attached?.controls.update(this.frameDelta());
+    if (!this.attached) return false;
+    const { camera, controls } = this.attached;
+    const from = camera.position.clone();
+    controls.update(this.frameDelta());
+    // Much finer than the controls' own `change`, which stops while a visible jump is still to come.
+    return from.distanceTo(camera.position) > from.distanceTo(controls.target) * 1e-6;
   }
 
   /** Second half of a frame, once nothing moves the camera any more: its turn is reported and the clipping follows. */
@@ -263,6 +285,8 @@ export class CameraRig {
       active: true,
       onArrive: onArrive ?? null,
     });
+    // The loop may be at rest: the focus of a highlight comes after its picture.
+    this.deps.frame();
   }
 
   /**

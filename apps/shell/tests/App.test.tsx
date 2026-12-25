@@ -2,13 +2,14 @@
 import { render as renderDom, waitFor } from '@testing-library/react';
 import { renderToString } from 'react-dom/server';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createI18n, I18nextProvider, type I18n } from '@mish/i18n';
 import { configureAuth } from '@mish/auth';
 import { remoteNames } from '@mish/mf-config';
 import { isRouteTemplate } from '@mish/rum';
 import { CHAPTERS_BASE_PATH, COURSES_BASE_PATH } from '@mish/course-context';
 import { App } from '../src/App';
+import { loadLanding } from '../src/landing/load';
 import { ShellPage } from '../src/layout/ShellPage';
 import { currentRumRoute, templateOf, UNMATCHED } from '../src/observability/route-template';
 import { infoSections, paths } from '../src/paths';
@@ -25,9 +26,12 @@ beforeAll(() => {
 afterAll(() => {
   delete actEnvironment.IS_REACT_ACT_ENVIRONMENT;
 });
+
 let i18n: I18n;
 beforeAll(async () => {
-  i18n = await createI18n({ namespaces: ['shell'] });
+  i18n = await createI18n({ namespaces: ['shell', 'landing', 'info', 'profile', 'study', 'tour'] });
+  // These render to a string, where a lazy page is its placeholder: the landing page's file is here, as after bootstrap.
+  await loadLanding();
   configureAuth({ authority: 'https://app/auth/realms/mish', clientId: 'mish-spa' }, fakeKeycloak(null).environment);
 });
 
@@ -65,7 +69,7 @@ describe('shell', () => {
     const html = render('/');
     expect(html).toContain(`<h1`);
     expect(html).toContain(i18n.t('home.title', { ns: 'shell' }));
-    expect(html).toContain(i18n.t('landing.start', { ns: 'shell' }));
+    expect(html).toContain(i18n.t('landing:start', { ns: 'shell' }));
     expect(html.match(/<h1/g)).toHaveLength(1);
     // #254: a visitor's calls to action lead to sign-in (the chapters and models are for signed-in users).
     expect(html).toContain('href="/sign-in');
@@ -86,7 +90,7 @@ describe('shell', () => {
     const html = render('/dashboard');
     expect(html).toContain(i18n.t('auth.checking', { ns: 'shell' }));
     expect(html).not.toContain(i18n.t('notFound.title', { ns: 'shell' }));
-    expect(render('/')).toContain(i18n.t('landing.start', { ns: 'shell' }));
+    expect(render('/')).toContain(i18n.t('landing:start', { ns: 'shell' }));
   });
 
   it('renders a 404 page for an unknown path', () => {
@@ -217,7 +221,8 @@ describe('administration redirect (#28)', () => {
           </I18nextProvider>,
         ),
       );
-      expect(container.querySelector('[data-testid="where"]')?.textContent).toBe('/chapters');
+      // The address moves once the page it leads to has come (or has failed to).
+      await vi.waitFor(() => expect(container.querySelector('[data-testid="where"]')?.textContent).toBe('/chapters'));
       await act(async () => root.unmount());
     },
   );

@@ -1,9 +1,9 @@
 // The model of a texture question (#41, R50, R51) and of its result (#40): its own chunk, so @mish/3d-viewer and three
 // (MF singletons, the scene budget) download only when such a question is on screen. The viewer gets the attempt's
-// files and the letters only (`fromQuizModel`: no CSV, no names), in letters mode, so nothing but a letter can show.
-// Its own area list stays hidden: the player's radios and the result's text are the one control and the one answer.
+// files and the letters only (`fromQuizModel`: no CSV, no names), in the quiz mode, so nothing but a letter can show.
+// It has no area list of its own: the player's radios and the result's text are the one control and the one answer.
 import { getAccessToken } from '@mish/auth';
-import { fromQuizModel, ModelViewer, type AreaPick, type ViewerArea } from '@mish/3d-viewer';
+import { fromQuizModel, ModelViewer, type AreaPick, type QuizArea } from '@mish/3d-viewer';
 import { useLearningCollector } from '@mish/learning';
 import type { AttemptModel, TextureClickAttemptQuestionLettersItem } from '@mish/api-client/assessment';
 
@@ -17,6 +17,11 @@ export interface TextureSceneProps {
   onSelectLetter?: (letter: string) => void;
   /** The correct letter of a result, only when the API sent the answer (R47): outlined on the model. */
   correctLetter?: string | null;
+  /**
+   * The model is not there any more (unpublished or deleted: its file answers 404 / 410). The host shows that in words
+   * instead of the scene (#777). A load that only failed is not reported: the viewer keeps it, with its own retry.
+   */
+  onUnavailable?: () => void;
   /** The quiz of the running attempt: a click on the model goes to T2 as an `area-select` in it (AN-7, R81). */
   quizId?: string;
 }
@@ -28,6 +33,7 @@ export default function TextureScene({
   selectedLetter,
   onSelectLetter,
   correctLetter,
+  onUnavailable,
   quizId,
 }: TextureSceneProps) {
   const learning = useLearningCollector();
@@ -40,17 +46,13 @@ export default function TextureScene({
   const isOther = input?.model.textures?.some((t) => t.id === textureId) ?? false;
   return (
     <ModelViewer
+      mode="quiz"
       models={input ? [input.model] : []}
       activeModelId={input?.model.id ?? null}
       activeTextureId={isOther ? textureId : null}
       areas={areas}
-      areaLabels="letters"
-      highlightOn="shown"
-      // The page has its own letter radios (the keyboard alternative, #41) and the result names both letters in
-      // words, so the viewer's own area list would be a second control of the same choice (M3-9 follow-up).
-      areaList="hidden"
       highlightedArea={highlighted}
-      onAreaSelect={(area: ViewerArea | null, pick?: AreaPick) => {
+      onAreaSelect={(area: QuizArea | null, pick?: AreaPick) => {
         if (area?.letter && onSelectLetter) onSelectLetter(area.letter);
         // T2 (R81): where on the texture the student clicked, only while answering (not a result) and only a click
         // on the model itself (a pick with UV), never the letter radios. The server keeps it only during the attempt.
@@ -65,6 +67,7 @@ export default function TextureScene({
           });
       }}
       {...(correct ? { correctArea: { textureId: correct.textureId, color: correct.color } } : {})}
+      {...(onUnavailable ? { onUnavailable } : {})}
       getToken={getAccessToken}
     />
   );

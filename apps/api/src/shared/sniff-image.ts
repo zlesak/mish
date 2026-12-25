@@ -3,7 +3,7 @@
  * file name or the client's Content-Type, and the dimensions from the header before anything decodes pixels, so a
  * "decompression bomb" (a small file that declares 60000 × 60000) is refused after reading a few bytes.
  *
- * Bounds (hostile input): the input is a Buffer of at most the upload limit (5 MB, checked by the caller); every loop
+ * Bounds (hostile input): the input is a Buffer of at most the upload limit (5 MB for a chapter image, less elsewhere; checked by the caller); every loop
  * advances by at least two bytes and never reads past the buffer, so the cost is linear in its length at worst and
  * independent of what the header declares.
  */

@@ -200,7 +200,7 @@ Then('otevře ji a odkaz zvýrazní oblast {string}', async ({ browser, exit }, 
       timeout: 30_000,
     });
     await page.locator('section[data-step-content]:not([hidden])').getByRole('button', { name: 'rovník' }).click();
-    await expect(page.getByRole('status').filter({ hasText: area })).toHaveText(
+    await expect(page.getByRole('status').filter({ hasText: area })).toContainText(
       texts.viewer.areas.selected.replace('{name}', area),
     );
   });

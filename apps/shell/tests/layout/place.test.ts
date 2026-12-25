@@ -333,15 +333,6 @@ describe('the place on the page over a reload', () => {
       expect(window.scrollY).toBe(0);
     });
 
-    it('keeps the browser from restoring an entry it goes to itself', () => {
-      window.history.replaceState({ idx: 0 }, '', '/chapters');
-      open();
-      vi.stubGlobal('scrollY', 300);
-      push(1, '/courses');
-      step(0, '/chapters');
-      expect(window.history.scrollRestoration).toBe('manual');
-    });
-
     it('leaves a new entry where it is', () => {
       window.history.replaceState({ idx: 0 }, '', '/chapters');
       open();
@@ -501,18 +492,27 @@ describe('the place on the page over a reload', () => {
   it('leaves a reader who drags the scrollbar after it', () => {
     start(1500);
     grow(3000);
-    window.dispatchEvent(new Event('pointerdown'));
     scrolled(900);
     grow(3200);
     expect(window.scrollY).toBe(900);
   });
 
-  // WebKit restores a place late, on a page still short and without a word from the reader.
-  it('goes on after a scroll the reader did not make', () => {
+  // A browser restores a place late, on a page still short and without a word from the reader.
+  it('goes on after a scroll on a page not yet long enough for the place', () => {
     start(1500);
     scrolled(230);
     grow(3000);
     expect(window.scrollY).toBe(1500);
+  });
+
+  // The content may get shorter than the place for good.
+  it('forgets the place of an entry left at the top after it was there, also on a page now shorter', () => {
+    start(1500);
+    grow(3000);
+    height = 700;
+    vi.stubGlobal('scrollY', 0);
+    window.dispatchEvent(new Event('pagehide'));
+    expect(JSON.parse(sessionStorage.getItem('mish.place')!)).toEqual([]);
   });
 
   // A scroll from within the observer's callback raises "ResizeObserver loop …" in WebKit.
