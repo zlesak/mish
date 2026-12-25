@@ -10,6 +10,7 @@ import {
   type MeshoptDecoderModule,
 } from './meshopt';
 import type { AuthHeaders, ModelSwitchResult, ProgressCallback } from './types';
+import { shadeUntextured } from './shapeShading';
 
 /** Downloaded bytes of a model file, kept per model so showing it again does not download it again. */
 export interface ModelSource {
@@ -210,6 +211,7 @@ export class ModelManager {
         targetModel.forgetBaseMaterialsOf(targetModel.modelLoader);
       }
       targetModel.modelLoader = loaded;
+      shadeUntextured(loaded);
       if (source) this.parsedFrom.set(loaded, source.src);
       this.keepRecent(targetModel);
       if (this.scene) {

@@ -21,6 +21,8 @@ export interface SpecimenPanelHandle {
   wanted(): boolean;
   /** The person opened or closed it; else it is as it was from the start. */
   touched(): boolean;
+  /** It closed itself on a phone, though the person left it open, and they have not chosen since. */
+  tucked(): boolean;
   /** Closes it also where it is only set aside for lack of room. */
   drop(): void;
 }
@@ -68,7 +70,7 @@ export function SpecimenPanel({
     },
     hasAreas ? 'areas' : 'texture',
   );
-  const wanted = panel.open || !!panel.section;
+  const wanted = panel.open || !!panel.section || panel.tucked;
   const open = panel.open && !aside;
   const section = aside ? null : panel.section;
   const shown = open || !!section;
@@ -89,8 +91,7 @@ export function SpecimenPanel({
     },
     closeOnPhone() {
       if (!section) return false;
-      onChoose?.(false);
-      panel.choose(false);
+      panel.tuck();
       return true;
     },
     close() {
@@ -102,6 +103,7 @@ export function SpecimenPanel({
     hasFocus: () => !!root.current?.contains(document.activeElement),
     wanted: () => wanted,
     touched: () => panel.touched,
+    tucked: () => panel.tucked,
     drop: () => panel.choose(false),
   }));
 

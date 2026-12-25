@@ -121,6 +121,16 @@ describe('a newly added model stands in the middle and at the fitted distance at
     scene.dispose();
   });
 
+  it('what a pan has still to give does not move the next model off the middle', async () => {
+    const { scene } = await openScene();
+    await show(scene, 'first');
+    (scene as unknown as { rig: CameraRig }).rig.controls!.pan(200, 120);
+    await show(scene, 'second');
+    await land();
+    expectAround(scene, SECOND);
+    scene.dispose();
+  });
+
   it.each([
     ['in millimetres', 100],
     ['0.01 units long', 0.0025],

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { QuizArea, ViewerArea } from '../../src/react/areas';
@@ -642,6 +642,8 @@ describe('Escape, the list and the row', () => {
       },
     );
     await show(detail({ highlightedArea: areas[1]! }));
+    // This stage is never measured: the person opens the panel.
+    await press('Textura a oblasti');
     const list = screen.getByRole('listbox', { name: 'Oblasti modelu' });
     const panel = list.closest('[data-panel-content]')!;
     const scrolled = scrolls(list, panel);
@@ -667,6 +669,8 @@ describe('Escape, the list and the row', () => {
       },
     );
     await show(detail({ highlightedArea: areas[1]! }));
+    // This stage is never measured: the person opens the panel.
+    await press('Textura a oblasti');
     const list = screen.getByRole('listbox', { name: 'Oblasti modelu' });
     await user.type(areaCombobox(), 'e');
     const scrolled = scrolls(list);
@@ -677,6 +681,119 @@ describe('Escape, the list and the row', () => {
     focusOn(screen.getByRole('application'));
     act(() => observed.forEach((report) => report()));
     expect(scrolled).toEqual([124]);
+  });
+
+  it.each([
+    ['scrolled away from the selected area', areas[1]],
+    ['with nothing selected', null],
+  ])('a list %s stays where it was through changes of its height and hiding', async (_, selected) => {
+    const observed: (() => void)[] = [];
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(private readonly callback: () => void) {}
+        observe(target: Element) {
+          if (target.getAttribute('role') === 'listbox') observed.push(this.callback);
+        }
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+    await show(detail({ highlightedArea: selected }));
+    await press('Textura a oblasti');
+    const list = screen.getByRole('listbox', { name: 'Oblasti modelu' });
+    let height = 100;
+    Object.defineProperty(list, 'clientHeight', { get: () => height });
+    const scrolled = scrolls(list);
+    layOut(list);
+    const report = () => act(() => observed.forEach((callback) => callback()));
+    fireEvent.wheel(list);
+    scrolled[0] = 500;
+    fireEvent.scroll(list);
+    report();
+    expect(scrolled).toEqual([500]);
+    // Hidden, the browser forgets where it was.
+    height = 0;
+    scrolled[0] = 0;
+    report();
+    height = 100;
+    report();
+    expect(scrolled).toEqual([500]);
+  });
+
+  /** A shown list of 100 px with the selected area 80 px under its view; `report` tells of a change of size. */
+  async function measuredList(ui = detail({ highlightedArea: areas[1]! })) {
+    const observed: (() => void)[] = [];
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(private readonly callback: () => void) {}
+        observe(target: Element) {
+          if (target.getAttribute('role') === 'listbox') observed.push(this.callback);
+        }
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+    const view = await show(ui);
+    await press('Textura a oblasti');
+    const list = screen.getByRole('listbox', { name: 'Oblasti modelu' });
+    let height = 100;
+    Object.defineProperty(list, 'clientHeight', { get: () => height });
+    const scrolled = scrolls(list);
+    layOut(list);
+    const report = () => act(() => observed.forEach((callback) => callback()));
+    const hideAndShow = () => {
+      height = 0;
+      scrolled[0] = 0;
+      report();
+      height = 100;
+      report();
+    };
+    return { ...view, list, scrolled, report, hideAndShow };
+  }
+
+  it('a list a search has shortened has not been scrolled by the person: the selected area comes back', async () => {
+    const user = userEvent.setup();
+    const { list, scrolled, report } = await measuredList();
+    // The person's last scroll left the selected area in view.
+    const option = list.querySelector<HTMLElement>('[aria-selected="true"]')!;
+    vi.spyOn(option, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 200, 44));
+    fireEvent.wheel(list);
+    scrolled[0] = 300;
+    fireEvent.scroll(list);
+    await user.type(areaCombobox(), 'kr');
+    // The browser scrolls a list that got shorter than where it stood.
+    scrolled[0] = 0;
+    fireEvent.scroll(list);
+    await user.keyboard('{Escape}');
+    focusOn(screen.getByRole('application'));
+    report();
+    expect(scrolled[0]).toBe(300);
+  });
+
+  it('where the arrow keys took the list is where the person left it', async () => {
+    const user = userEvent.setup();
+    const { list, scrolled, hideAndShow } = await measuredList();
+    act(() => areaCombobox().focus());
+    await user.keyboard('{ArrowDown}');
+    scrolled[0] = 500;
+    fireEvent.scroll(list);
+    focusOn(screen.getByRole('application'));
+    hideAndShow();
+    expect(scrolled[0]).toBe(500);
+  });
+
+  it('the place in the list of one texture is not kept for the areas of another', async () => {
+    const { list, scrolled, report, update } = await measuredList(detail());
+    fireEvent.wheel(list);
+    scrolled[0] = 500;
+    fireEvent.scroll(list);
+    update(detail({ activeTextureId: 'more' }));
+    await waitFor(() => expect(list.textContent).toBe('Chocholík'));
+    scrolled[0] = 0;
+    report();
+    expect(scrolled[0]).toBe(0);
   });
 
   it('an area chosen from the focused search keeps the search in sight', async () => {
@@ -714,5 +831,147 @@ describe('Escape, the list and the row', () => {
     expect(button('Zaměřit oblast').closest('[data-row-buttons]')).toBe(
       button('Zrušit výběr oblasti').closest('[data-row-buttons]'),
     );
+  });
+});
+
+describe('what only the layout or the panel itself does is no choice of the person', () => {
+  const leaveFocus = () => act(() => (document.activeElement as HTMLElement).blur());
+
+  it('across a turn and back a phone gets the focus on the button it came from', async () => {
+    const resize = screenOf(390);
+    await show(detail());
+    await press('Oblasti modelu · 2');
+    resize(1440);
+    expect(document.activeElement).toBe(button('Textura a oblasti'));
+    resize(390);
+    expect(document.activeElement).toBe(button('Oblasti modelu · 2'));
+  });
+
+  it('a button of a closed section gets the focus back too', async () => {
+    const resize = screenOf(390);
+    await show(detail());
+    await press('Oblasti modelu · 2');
+    await press('Oblasti modelu · 2');
+    resize(1440);
+    resize(390);
+    expect(document.activeElement).toBe(button('Oblasti modelu · 2'));
+  });
+
+  it.each([
+    [900, 'true'],
+    [700, 'false'],
+  ])('a scene hidden at first decides the start when it is shown, %i px wide', async (width, open) => {
+    const resize = stageOf({ width: 0 });
+    await show(detail());
+    await resize({ width });
+    expect(expanded('Textura a oblasti')).toBe(open);
+  });
+
+  /** "Vzhled" has the focus as the stage shrinks, so the panel the person opened is set aside; then the focus goes. */
+  async function asidePanel() {
+    const resize = stageOf({ width: 900, rail: 600 });
+    await show(detail());
+    await press('Textura a oblasti');
+    await press('Textura a oblasti');
+    await press('Zobrazit vzhled');
+    focusOn(screen.getByRole('slider'));
+    await resize({ rail: 400 });
+    expect(expanded('Textura a oblasti')).toBe('false');
+    leaveFocus();
+    return resize;
+  }
+
+  it.each([
+    ['another report of the same little room', 400],
+    ['the scene hidden and shown again', 0],
+  ])('the one set aside stays the same one after %s', async (_, rail) => {
+    const resize = await asidePanel();
+    await resize({ rail });
+    await resize({ rail: 390 });
+    expect(expanded('Textura a oblasti')).toBe('false');
+    expect(expanded('Skrýt vzhled')).toBe('true');
+  });
+
+  it('the set aside panel the person presses shows at once', async () => {
+    await asidePanel();
+    await press('Textura a oblasti');
+    expect(expanded('Textura a oblasti')).toBe('true');
+    expect(expanded('Zobrazit vzhled')).toBe('false');
+  });
+
+  it('an Escape from the model is not taken by a set aside panel: the full screen ends', async () => {
+    const resize = stageOf({ width: 900, rail: 600 });
+    const { container } = await show(detail());
+    await press('Zobrazit vzhled');
+    await press('Celá obrazovka');
+    focusOn(screen.getByRole('slider'));
+    await resize({ rail: 400 });
+    expect(expanded('Textura a oblasti')).toBe('false');
+    focusOn(screen.getByRole('application'));
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(container.querySelector('[data-fullscreen-root][data-fullscreen]')).toBeNull());
+  });
+
+  it('Escape in the panel is the person closing it: the one set aside stays closed', async () => {
+    const resize = stageOf({ width: 900, rail: 600 });
+    await show(detail());
+    await press('Zobrazit vzhled');
+    focusOn(areaCombobox());
+    await resize({ rail: 400 });
+    await userEvent.keyboard('{Escape}');
+    await resize({ rail: 600 });
+    expect(expanded('Textura a oblasti')).toBe('false');
+    expect(expanded('Zobrazit vzhled')).toBe('false');
+  });
+
+  it('a phone shows no section of a panel set aside for "Vzhled"', async () => {
+    const media = screenOf(1440);
+    await show(detail());
+    await press('Textura a oblasti');
+    await press('Textura a oblasti');
+    await press('Zobrazit vzhled');
+    focusOn(screen.getByRole('slider'));
+    media(390);
+    expect(expanded('Oblasti modelu · 2')).toBe('false');
+    expect(expanded('Skrýt vzhled')).toBe('true');
+  });
+
+  it('a section closed by picking an area on a phone is still open beside the model, and "Vzhled" still wanted', async () => {
+    const user = userEvent.setup();
+    const media = screenOf(1440);
+    stageOf({ width: 900, rail: 600 });
+    await show(detail());
+    await press('Zobrazit vzhled');
+    await press('Textura a oblasti');
+    await press('Textura a oblasti');
+    focusOn(areaCombobox());
+    media(390);
+    await chooseArea(user, 'Krček');
+    expect(expanded('Oblasti modelu · 2')).toBe('false');
+    expect(expanded('Zobrazit vzhled')).toBe('false');
+    media(1440);
+    expect(expanded('Textura a oblasti')).toBe('true');
+    expect(expanded('Skrýt vzhled')).toBe('true');
+  });
+});
+
+describe('a panel that closed itself on a phone', () => {
+  it('does not take the place of "Vzhled" there, also after a turn and back', async () => {
+    const user = userEvent.setup();
+    const media = screenOf(390);
+    const resize = stageOf({ width: 390, rail: 300 });
+    await show(detail());
+    await press('Oblasti modelu · 2');
+    await chooseArea(user, 'Krček');
+    await press('Zobrazit vzhled');
+    act(() => (document.activeElement as HTMLElement).blur());
+    media(844);
+    await resize({ width: 844 });
+    // Where only one of them fits, the one the person sees on the phone stays.
+    expect(expanded('Skrýt vzhled')).toBe('true');
+    expect(expanded('Textura a oblasti')).toBe('false');
+    media(390);
+    await resize({ width: 390 });
+    expect(expanded('Skrýt vzhled')).toBe('true');
   });
 });
