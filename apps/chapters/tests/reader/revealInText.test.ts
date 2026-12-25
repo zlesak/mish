@@ -20,7 +20,7 @@ function hitAt(middle: number) {
   model.style.position = 'sticky';
   height(document.querySelector('nav')!, 100);
   const range = document.createRange();
-  range.selectNodeContents(document.querySelector('p')!);
+  range.selectNodeContents(document.querySelector('p')!.firstChild!); // a hit lies in a text node
   range.getBoundingClientRect = () => ({ top: middle - 12, height: 24 }) as DOMRect;
   return range;
 }
@@ -56,6 +56,23 @@ describe('a hit of the search (#613)', () => {
   it('beside the scene (two columns) only the header and the bar are in the way', () => {
     window.matchMedia = () => ({ matches: true }) as MediaQueryList;
     revealInText(hitAt(100));
+    expect(lands(100)).toBe(292);
+  });
+
+  it('first scrolls the boxes of their own the hit is in (a wide table, sideways), then the window', () => {
+    const range = hitAt(100);
+    const scrollIntoView = vi.fn();
+    document.querySelector('p')!.scrollIntoView = scrollIntoView;
+    revealInText(range);
+    expect(scrollIntoView).toHaveBeenCalledWith({ block: 'center', inline: 'nearest' });
+    expect(scrollIntoView.mock.invocationCallOrder[0]).toBeLessThan(scrollBy.mock.invocationCallOrder[0]!);
+  });
+
+  it('a scene that does not stick is not in the way, only the header is', () => {
+    const range = hitAt(100);
+    document.querySelector<HTMLElement>(`.${styles.model}`)!.style.position = 'relative';
+    revealInText(range);
+    // Free: 60 to 524.
     expect(lands(100)).toBe(292);
   });
 

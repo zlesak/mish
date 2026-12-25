@@ -268,6 +268,28 @@ test(
   },
 );
 
+// #613: paper gets the name of the model in the text's colour, without the dark stage and its buttons.
+for (const width of [390, 1280]) {
+  test(
+    `on paper only the name of the model is left of its scene (${width} px)`,
+    { tag: ['@chapters', '@stack', '@cross-browser'] },
+    async ({ page }) => {
+      await page.setViewportSize({ width, height: 844 });
+      await page.emulateMedia({ colorScheme: 'light' });
+      await read(page);
+      const scene = page.getByRole('region', { name: /^Model/ });
+      await page.emulateMedia({ media: 'print', colorScheme: 'light' });
+      const name = scene.getByRole('heading', { level: 2 });
+      await expect(name).toBeVisible();
+      await expect(name).not.toHaveCSS('color', 'rgb(255, 255, 255)');
+      // A phone hides the name on screen in a box of one rem.
+      expect((await name.boundingBox())!.width).toBeGreaterThan(40);
+      await expect(scene).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+      await expect(scene.getByRole('button')).toHaveCount(0);
+    },
+  );
+}
+
 // #668: an area chosen by a link while the panel is closed is in sight when it opens, and so is the search above it –
 // only the list scrolls. A low stage: a chapter at 1440×900 with text of 200 %.
 test(

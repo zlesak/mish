@@ -108,9 +108,6 @@ describe('reader layout', () => {
 
   it('#613: on paper the model is not stuck and the text comes first', () => {
     const print = reader.slice(reader.lastIndexOf('@media print'));
-    expect(
-      declarations(print, '.columns:not([data-plain], [data-collapsed], [data-enlarged]) .model')['position'],
-    ).toBe('static');
     expect(declarations(print, '.columns .textColumn')['grid-row']).toBe('1');
     // An enlarged model hides the text on screen only.
     expect(declarations(print, '.columns[data-enlarged] .textColumn')['display']).toBe('flex');
@@ -144,10 +141,27 @@ describe('reader layout', () => {
 
   it('#613: on paper there is no scene, only the name of the model', () => {
     const print = reader.slice(reader.lastIndexOf('@media print'));
-    expect(declarations(print, '.columns .sceneBody')['display']).toBe('none');
-    expect(
-      declarations(print, '.columns:not([data-plain]) .model,\n  .columns[data-enlarged] .model')['block-size'],
-    ).toBe('auto');
+    expect(declarations(print, '.columns .sceneBar button,\n  .columns .sceneBody')['display']).toBe('none');
+    // Each rule is as specific as the one of the screen it takes back, so that the later one wins.
+    const model = declarations(
+      print,
+      '.columns:not([data-plain]) .model,\n  .columns[data-enlarged] .model,\n  .columns:not([data-plain])[data-notice] .model',
+    );
+    expect(model).toMatchObject({
+      position: 'static',
+      'min-block-size': '0',
+      'block-size': 'auto',
+      'margin-block-end': '0',
+      background: 'none',
+    });
+    expect(declarations(print, '.columns:not([data-plain]) .textColumn')['margin-block-start']).toBe('0');
+    expect(declarations(print, '.columns:not([data-plain]) .sceneBar')['color']).toBe('inherit');
+    // A phone's rule hides the name; narrow paper shows it.
+    expect(declarations(print, '.columns:not([data-plain]) .modelTitle')).toMatchObject({
+      position: 'static',
+      'inline-size': 'auto',
+      'clip-path': 'none',
+    });
   });
 
   it('#727: on paper the text takes the whole width, for a table of many columns', () => {

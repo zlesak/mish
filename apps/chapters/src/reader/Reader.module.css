@@ -703,18 +703,30 @@
   }
 }
 
-/* On paper the text comes first, also beside an enlarged model, and nothing sticks. */
+/* On paper the text comes first, also beside an enlarged model, and nothing sticks. A picture of the model is not to be
+   had: its name stays, without the scene and its buttons. A rule here is at least as specific as the one of the screen
+   it takes back, for every state (narrow paper takes the phone's rules too). */
 @media print {
-  .columns:not([data-plain], [data-collapsed], [data-enlarged]) .model {
-    position: static;
-  }
-
-  .columns[data-enlarged] .model {
-    position: static;
-  }
-
   .columns .textColumn {
     grid-row: 1;
+  }
+
+  .columns:not([data-plain]) .textColumn {
+    margin-block-start: 0;
+  }
+
+  .columns[data-enlarged] .textColumn {
+    display: flex;
+  }
+
+  .columns:not([data-plain]) .model,
+  .columns[data-enlarged] .model,
+  .columns:not([data-plain])[data-notice] .model {
+    position: static;
+    min-block-size: 0;
+    block-size: auto;
+    margin-block-end: 0;
+    background: none;
   }
 
   .columns .sceneBar button,
@@ -722,20 +734,17 @@
     display: none;
   }
 
-  .columns .sceneBar {
+  .columns:not([data-plain]) .sceneBar {
     position: static;
     color: inherit;
   }
 
-  .columns[data-enlarged] .textColumn {
-    display: flex;
-  }
-
-  /* A picture of the model is not to be had: its name stays, without the scene and its buttons. */
-  .columns:not([data-plain]) .model,
-  .columns[data-enlarged] .model {
-    min-block-size: 0;
+  .columns:not([data-plain]) .modelTitle {
+    position: static;
+    inline-size: auto;
     block-size: auto;
-    background: none;
+    overflow: visible;
+    clip-path: none;
+    white-space: normal;
   }
 }
