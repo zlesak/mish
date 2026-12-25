@@ -319,7 +319,8 @@ function ModelForm({
   /** Someone else changed the model: `saved` = after this save's edit. */
   const [conflict, setConflict] = useState<{ saved: boolean } | null>(null);
   const [impact, setImpact] = useState<PendingImpact | null>(null);
-  const [checkingImpact, setCheckingImpact] = useState(false);
+  // The button whose press waits for the question about the impact of the new files.
+  const [checkingImpact, setCheckingImpact] = useState<false | 'draft' | 'main'>(false);
   const [openedProcessing] = useState(model?.processingState === 'processing');
   // The focus (WCAG 2.4.3): the button a save was started with, and the notices about the current version.
   const barRef = useRef<HTMLDivElement>(null);
@@ -361,7 +362,7 @@ function ModelForm({
   });
   const navigate = useNavigate();
   // #715: the check before a save belongs to it: left during it, the save never goes out.
-  const sending = saving !== null || checkingImpact;
+  const sending = saving !== null || checkingImpact !== false;
   const guard = useLeaveGuard(
     dirty || entries.some((e) => e.status === 'uploading'),
     navigate,
@@ -384,7 +385,11 @@ function ModelForm({
     mainKey,
     picked,
   });
-  const blocked = errors.length > 0 || saving !== null || checkingImpact;
+  const blocked = errors.length > 0 || saving !== null || checkingImpact !== false;
+  const checks = (button: 'draft' | 'main') => checkingImpact === button && impact === null;
+  const pendingLabel = saving ? t('form.saving') : t('form.impact.checking');
+  const draftWaits = saving?.publish === false || checks('draft');
+  const mainWaits = saving?.publish === true || checks('main');
   const groupAnchor = (group: string) => `${baseId}-group-${group}`;
   const rowId = (key: string) => `${baseId}-file-${key}`;
   // #443: "Zkusit znovu" of a file gives way to the progress of its new upload (it may take a while), so a press from the
@@ -528,7 +533,7 @@ function ModelForm({
   async function fileGone(error: unknown, held: Model, tree: ApiFileNode | null) {
     const gone = isApiError(error) ? (error.errors ?? []).filter(isFileGone) : [];
     if (gone.length === 0) return false;
-    setCheckingImpact(true);
+    setCheckingImpact(pressedButtonRef.current);
     let found: Model | undefined;
     let failure: unknown;
     try {
@@ -572,7 +577,7 @@ function ModelForm({
     if (overtaken(publish)) return;
     if (!editing || !built || !filesChanged) return save(publish);
     setSaveError(null);
-    setCheckingImpact(true);
+    setCheckingImpact(pressedButtonRef.current);
     let tree: ApiFileNode | null = null;
     try {
       tree = filesOver(await storedTreeOf(model));
@@ -610,7 +615,7 @@ function ModelForm({
    * press is done with: it goes on by itself after the next render, or waits because a file left the form.
    */
   async function settle(publish: boolean) {
-    setCheckingImpact(true);
+    setCheckingImpact(pressedButtonRef.current);
     const found = await readModel(model!.id!).catch(() => undefined);
     setCheckingImpact(false);
     if (!found || found.processingState === 'processing' || !guard.isOpen()) return false;
@@ -1211,11 +1216,6 @@ function ModelForm({
           </Notification>
         </div>
       ) : null}
-      {takesLong ? (
-        <Notification tone="warning" title={t('common:save.slow.title')}>
-          <p>{t('common:save.slow.text')}</p>
-        </Notification>
-      ) : null}
       {saveError ? (
         <div ref={revealNotice}>
           <Notification
@@ -1438,6 +1438,14 @@ function ModelForm({
             {pending > 0 ? <span>{t('form.checking', { count: pending })}</span> : null}
           </>
         }
+        // The slow save is said here: in sight from wherever "Uložit" was pressed (#764).
+        notices={
+          takesLong ? (
+            <Notification tone="warning" title={t('common:save.slow.title')}>
+              <p>{t('common:save.slow.text')}</p>
+            </Notification>
+          ) : null
+        }
         hint={
           <p id={`${baseId}-blocked`} className={styles.barHint}>
             {pending > 0 ? t('form.publishAfterCheck') : errors.length > 0 ? t('form.fixErrors') : ''}
@@ -1459,9 +1467,10 @@ function ModelForm({
         <Button
           variant="secondary"
           data-save-button="draft"
-          isDisabled={blocked}
-          isPending={(saving !== null && !saving.publish) || (checkingImpact && impact === null)}
-          pendingLabel={checkingImpact ? t('form.impact.checking') : t('form.saving')}
+          // #764: a disabled button loses the focus to <body>; the pending one takes no press as it is.
+          isDisabled={blocked && !draftWaits}
+          isPending={draftWaits}
+          pendingLabel={pendingLabel}
           onPress={() => void requestSave(false)}
           aria-describedby={`${baseId}-blocked`}
         >
@@ -1469,9 +1478,9 @@ function ModelForm({
         </Button>
         <Button
           data-save-button="main"
-          isDisabled={blocked}
-          isPending={saving !== null && saving.publish}
-          pendingLabel={t('form.saving')}
+          isDisabled={blocked && !mainWaits}
+          isPending={mainWaits}
+          pendingLabel={pendingLabel}
           onPress={tryPublish}
           aria-describedby={`${baseId}-blocked`}
         >
@@ -1517,7 +1526,14 @@ function ModelForm({
             <Button variant="secondary" onPress={close}>
               {t('form.warningsDialog.back')}
             </Button>
-            <Button variant="quiet" onPress={() => void requestSave(false)}>
+            <Button
+              variant="quiet"
+              onPress={() => {
+                void requestSave(false);
+                // #764: the dialog would give the focus back to "Publikovat", which the save disables.
+                setReturnFocus({ to: 'draft' });
+              }}
+            >
               {editing ? t('form.save') : t('form.saveDraft')}
             </Button>
             <Button onPress={() => void requestSave(true)}>{t('form.warningsDialog.publish')}</Button>
@@ -1539,7 +1555,7 @@ function ModelForm({
         recheck={recheckImpact}
         onBack={() => {
           setImpact(null);
-          // The pressed button was disabled while the form asked: the dialog has no place to return the focus to.
+          // To the button whose press asked: pressed in the dialog of warnings, it did not have the focus.
           setReturnFocus({ to: pressedButtonRef.current });
         }}
         onSave={(publish, areaMapping) => void save(publish, areaMapping)}

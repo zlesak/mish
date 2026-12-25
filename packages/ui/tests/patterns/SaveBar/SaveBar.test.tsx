@@ -127,6 +127,8 @@ describe('a field the bar covers (#660)', () => {
     const scrollBy = vi.fn();
     vi.stubGlobal('scrollBy', scrollBy);
     input.focus();
+    // Two frames: WebKit's own scrolling to the field comes after the first.
+    await frame();
     await frame();
     return scrollBy.mock.calls;
   };
@@ -134,6 +136,13 @@ describe('a field the bar covers (#660)', () => {
     view();
     bar().getBoundingClientRect = rect(600, 660);
   };
+
+  it('is scrolled out also when the browser moves it under the bar only after the first frame (#764)', async () => {
+    stand();
+    const late = field(900, 960);
+    requestAnimationFrame(() => requestAnimationFrame(() => (late.getBoundingClientRect = rect(580, 640))));
+    expect(await scrolled(late)).toEqual([[0, 48]]);
+  });
 
   it('is scrolled out from under it when the keyboard reaches it, not under a pointer', async () => {
     stand();
@@ -154,6 +163,68 @@ describe('a field the bar covers (#660)', () => {
   it('is never scrolled back up when it starts above the window', async () => {
     stand();
     expect((await scrolled(field(-40, 640))).every(([, y]) => y >= 0)).toBe(true);
+  });
+});
+
+describe('a bar that grows over the focused field (#764)', () => {
+  const rect = (top: number, bottom: number) => () => ({ top, bottom }) as DOMRect;
+  const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+  const frames = async () => {
+    for (let i = 0; i < 3; i += 1) await frame();
+  };
+  /** The bar at 600 px with a focused field above it; `grow` makes it higher and reports the new size. */
+  async function stand(top = 540, bottom = 590) {
+    const reports: ((entries: never[]) => void)[] = [];
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(report: (entries: never[]) => void) {
+          reports.push(report);
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+    const height = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(60);
+    view();
+    bar().getBoundingClientRect = rect(600, 660);
+    const input = bar().parentElement!.appendChild(document.createElement('input'));
+    input.getBoundingClientRect = rect(top, bottom);
+    const scrollBy = vi.fn();
+    vi.stubGlobal('scrollBy', scrollBy);
+    input.focus();
+    await frames();
+    const grow = async (by: number) => {
+      height.mockReturnValue(60 + by);
+      bar().getBoundingClientRect = rect(600 - by, 660);
+      reports.forEach((report) => report([]));
+      await frames();
+    };
+    return { grow, scrollBy };
+  }
+
+  it('scrolls the field out from under it, also one reached by a pointer', async () => {
+    document.dispatchEvent(new Event('pointerdown'));
+    const { grow, scrollBy } = await stand();
+    expect(scrollBy).not.toHaveBeenCalled();
+    await grow(40);
+    expect(scrollBy.mock.calls).toEqual([[0, 38]]);
+  });
+
+  it('moves nothing while the field stays clear of it', async () => {
+    const { grow, scrollBy } = await stand(100, 140);
+    await grow(40);
+    expect(scrollBy).not.toHaveBeenCalled();
+  });
+
+  it.each(['wheel', 'touchmove'])('moves nothing while the reader scrolls by hand (%s)', async (event) => {
+    const { grow, scrollBy } = await stand();
+    document.dispatchEvent(new Event(event));
+    await grow(40);
+    expect(scrollBy).not.toHaveBeenCalled();
+    document.dispatchEvent(new Event('keydown'));
+    await grow(50);
+    expect(scrollBy).toHaveBeenCalledOnce();
   });
 });
 

@@ -2,7 +2,7 @@
 import { focusManager, QueryClient, QueryObserver } from '@tanstack/react-query';
 import { act, cleanup, configure, fireEvent, getConfig, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi, onTestFinished } from 'vitest';
 import { getGetModelQueryOptions } from '@mish/api-client/models';
 import { SAME_PAGE_STATE } from '@mish/ui/page';
 import type { I18n } from '@mish/i18n';
@@ -2515,6 +2515,39 @@ describe('text typed while a save runs, and a save without an answer (#590, #565
         release();
       });
   };
+
+  it.each([
+    ['bar.saveDraft', 'draft'],
+    ['bar.publish', 'main'],
+  ])('a long "%s" is said in the bar, and the pressed button keeps the keyboard (#764)', async (button, which) => {
+    await openStored();
+    enter(nameField(), ' jedna');
+    const answer = hold();
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    onTestFinished(() => void vi.useRealTimers());
+    fireEvent.click(screen.getByRole('button', { name: t(button) }));
+    await waitFor(() => expect(puts()).toHaveLength(1));
+    await act(() => vi.advanceTimersByTimeAsync(16_000));
+    const bar = screen.getByRole('region', { name: t('bar.label') });
+    expect(within(bar).getByText(i18n.t('common:save.slow.title'))).toBeTruthy();
+    const pressed = bar.querySelector(`[data-save-button="${which}"]`)!;
+    expect(pressed.hasAttribute('disabled')).toBe(false);
+    expect(pressed.getAttribute('aria-disabled')).toBe('true');
+    vi.useRealTimers();
+    await answer();
+  });
+
+  it('a published quiz: "Uložit změny" waits itself and keeps the keyboard (#764)', async () => {
+    await openStored(storedQuiz([single], { state: 'published' }));
+    enter(nameField(), ' jedna');
+    const answer = hold();
+    const button = screen.getByRole('button', { name: t('bar.savePublished') });
+    fireEvent.click(button);
+    await waitFor(() => expect(puts()).toHaveLength(1));
+    expect(button.hasAttribute('disabled')).toBe(false);
+    expect(button.getAttribute('aria-disabled')).toBe('true');
+    await answer();
+  });
 
   async function fillNew() {
     await openNew();

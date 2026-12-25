@@ -209,7 +209,7 @@ export function useChapterSave(input: ChapterSaveInput) {
     setOpen(null);
     // Also takes back what was said about an earlier publish.
     dispatch({ type: 'saveStarted', kind: intent });
-    fromRef.current = intent === 'draft' ? 'draft' : 'main';
+    fromRef.current = intent === 'draft' && !published ? 'draft' : 'main';
     const mark = markSave();
     const typed = async () => {
       // The last key strokes may not have been reported yet.

@@ -10,15 +10,19 @@ import { fakeAuth, tokensFor } from './auth';
 import QuizzesApp from '../src/App';
 
 vi.mock('../src/list/QuizList', () => new Promise(() => undefined));
+vi.mock('../src/editor/QuizEditorPage', () => new Promise(() => undefined));
 afterEach(cleanup);
 
-it('waits with the content the shell hands over', async () => {
-  const i18n = await createI18n({ namespaces: ['quizzes'] });
+it.each([
+  ['/quizzes', 'quizzes:common.loading', 'quizzes:page.title'],
+  ['/quizzes/new', 'shell:remote.loading', 'shell:nav.quizzes'],
+])('%s waits with the content the shell hands over', async (path, label, title) => {
+  const i18n = await createI18n({ namespaces: ['shell', 'quizzes'] });
   await fakeAuth(tokensFor('alice-sub', ['teacher'], 'alice')).restore();
   render(
     <I18nextProvider i18n={i18n}>
       <QueryClientProvider client={new QueryClient()}>
-        <MemoryRouter initialEntries={['/quizzes']}>
+        <MemoryRouter initialEntries={[path]}>
           <Routes>
             <Route
               path="/quizzes/*"
@@ -43,5 +47,6 @@ it('waits with the content the shell hands over', async () => {
       </QueryClientProvider>
     </I18nextProvider>,
   );
-  expect(screen.getByRole('status').textContent).toBe(`shell: ${i18n.t('quizzes:common.loading')}`);
+  expect(screen.getByRole('status').textContent).toBe(`shell: ${i18n.t(label)}`);
+  expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(i18n.t(title));
 });
