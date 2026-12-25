@@ -437,8 +437,11 @@ describe('reading progress (#88, R56)', () => {
     expect(within(progress()).getByRole('button', { name: '2. Tělo kosti' }).hasAttribute('data-read')).toBe(false);
     expect(screen.getByText(t('reader.progress.count', { read: 0, total: 3 }))).toBeTruthy();
     clockSkew = 11_000; // the next write is not held by the 10 s window
-    await vi.waitFor(() => reachEnd(1)); // watched once the scene is there
-    expect(await screen.findByText(t('reader.progress.count', { read: 1, total: 3 }))).toBeTruthy();
+    // Counted once the scene is there.
+    await vi.waitFor(() => {
+      reachEnd(1);
+      expect(screen.getByText(t('reader.progress.count', { read: 1, total: 3 }))).toBeTruthy();
+    });
     expect(within(progress()).getByRole('button', { name: '2. Tělo kosti (přečteno)' }).hasAttribute('data-read')).toBe(
       true,
     );
@@ -1773,7 +1776,9 @@ describe('#392 CH-030: a jump past the end of a subchapter counts like scrolling
     await screen.findByText('model femur');
     await vi.waitFor(() => expect(puts.length).toBeGreaterThan(0));
     clockSkew = 11_000;
-    await vi.waitFor(() => pastEnd(0, false)); // on opening: the end is below the screen
+    // A button once the viewer has reported the areas: the scene is there.
+    await within(shownText()).findByRole('button', { name: /velký chocholík/ });
+    pastEnd(0, false); // on opening: the end is below the screen
     expect(screen.getByText(count(0))).toBeTruthy();
     pastEnd(0, true); // the page jumped past it, it was never on screen
     expect(await screen.findByText(count(1))).toBeTruthy();
@@ -1798,28 +1803,120 @@ describe('#392 CH-030: a jump past the end of a subchapter counts like scrolling
     expect(within(progress()).getByRole('button', { name: '2. Tělo kosti' })).toBeTruthy();
   });
 
-  const endSteps = () => observers.filter((o) => [...o.targets].some((el) => el.getAttribute('data-step-end') === '0'));
-
-  it('the end is not watched while the scene above the text is on its way: its box may still move the end', async () => {
+  /** Opens `s1` with the scene on its way; the returned function lets it come. */
+  const openUnsettled = async () => {
     let release!: () => void;
     batchGate = new Promise((resolve) => (release = resolve));
     open('/chapters/c1?subchapter=s1');
     await screen.findByText(t('reader.model.loading'));
-    expect(endSteps()).toHaveLength(0);
-    release();
-    await screen.findByText('model femur');
-    await vi.waitFor(() => expect(endSteps()).not.toHaveLength(0));
+    await vi.waitFor(() => expect(puts.length).toBeGreaterThan(0));
+    clockSkew = 11_000; // the next write is not held by the 10 s window
+    return async () => {
+      release();
+      await screen.findByText('model femur');
+    };
+  };
+  const toStep = (name: string) => userEvent.click(within(progress()).getByRole('button', { name }));
+  /** What a new observation reports of an end still in sight, once the scene is there. */
+  const stillInSight = () =>
+    vi.waitFor(() => {
+      reachEnd(0);
+      expect(screen.getByText(count(1))).toBeTruthy();
+    });
+  const scrollTo = (y: number) => vi.stubGlobal('scrollY', y);
+  const scrolledToEnd = () => {
+    pastEnd(0, false); // below the screen on opening
+    scrollTo(400);
+    pastEnd(0, true);
+    reachEnd(0);
+  };
+  afterEach(() => void scrollTo(0));
+
+  /** The reader scrolls; the end then lies at `top` of the window. */
+  const scrollWithEndAt = (top: number) => {
+    const end = document.querySelector('[data-step-end="0"]')!;
+    vi.spyOn(end, 'getBoundingClientRect').mockReturnValue({ top, bottom: top } as DOMRect);
+    scrollTo(100);
+    act(() => void window.dispatchEvent(new Event('scroll')));
+  };
+
+  it.each([
+    ['still in sight after a scroll of the reader counts', 400, 1],
+    ['moved below the window by the scroll does not count', 2000, 0],
+  ])('an end in sight from the start, %s', async (_, top, read) => {
+    await openUnsettled();
+    reachEnd(0); // a short subchapter: in sight without scrolling
+    scrollWithEndAt(top);
+    await toStep('2. Tělo kosti');
+    expect(await screen.findByText(count(read))).toBeTruthy();
   });
 
-  it('a scene that never comes does not keep the end from being watched', async () => {
+  it('an end a shrinking box brought into sight and took away again, with no scroll, is not read', async () => {
+    const settle = await openUnsettled();
+    pastEnd(0, false);
+    pastEnd(0, true); // the box of the code on its way is shorter than the one before it
+    reachEnd(0);
+    pastEnd(0, false); // the scene took its room
+    await toStep('2. Tělo kosti');
+    await settle();
+    expect(screen.getByText(count(0))).toBeTruthy();
+    expect(reads()).toEqual([]);
+  });
+
+  it('an end in sight while the scene is on its way waits for it: its box may still move the end', async () => {
+    const settle = await openUnsettled();
+    reachEnd(0); // in sight, nothing scrolled
+    expect(screen.getByText(count(0))).toBeTruthy();
+    await settle();
+    expect(screen.getByText(count(0))).toBeTruthy();
+    await stillInSight();
+  });
+
+  it('an end only in sight before the scene took its room is not read, also when the reader leaves', async () => {
+    await openUnsettled();
+    reachEnd(0);
+    pastEnd(0, true);
+    await toStep('2. Tělo kosti');
+    expect(screen.getByText(count(0))).toBeTruthy();
+    expect(reads()).toEqual([]);
+  });
+
+  it('an end scrolled to counts when the reader leaves the subchapter before the scene came', async () => {
+    await openUnsettled();
+    scrolledToEnd();
+    expect(screen.getByText(count(0))).toBeTruthy();
+    await toStep('2. Tělo kosti');
+    expect(await screen.findByText(count(1))).toBeTruthy();
+    await vi.waitFor(() => expect(reads()).toEqual(['s1']));
+  });
+
+  it('… and when the reader leaves the page', async () => {
+    await openUnsettled();
+    scrolledToEnd();
+    act(() => void window.dispatchEvent(new Event('pagehide')));
+    await vi.waitFor(() => expect(reads()).toEqual(['s1']));
+  });
+
+  it('an end scrolled to counts when the scene comes, also scrolled away again', async () => {
+    const settle = await openUnsettled();
+    scrolledToEnd();
+    pastEnd(0, false);
+    await settle();
+    expect(await screen.findByText(count(1))).toBeTruthy();
+  });
+
+  it('a scene that never comes does not keep the end from counting; each subchapter waits anew', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true });
+    const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
     try {
-      batchGate = new Promise(() => {});
-      open('/chapters/c1?subchapter=s1');
-      await screen.findByText(t('reader.model.loading'));
-      expect(endSteps()).toHaveLength(0);
-      await act(() => vi.advanceTimersByTimeAsync(SETTLE_LIMIT_MS));
-      expect(endSteps()).not.toHaveLength(0);
+      await openUnsettled();
+      await wait(SETTLE_LIMIT_MS);
+      await toStep('2. Tělo kosti');
+      reachEnd(1);
+      expect(screen.getByText(count(0))).toBeTruthy();
+      await wait(SETTLE_LIMIT_MS);
+      reachEnd(1);
+      expect(await screen.findByText(count(1))).toBeTruthy();
     } finally {
       vi.useRealTimers();
     }

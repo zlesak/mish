@@ -366,7 +366,8 @@
 
 /* Narrow: the scene stays at the top while the text scrolls under it; in a low window it scrolls away with the page. It
    is 40 % of the window high, taller where the viewer's rows need it (large text). In a window too low for the text
-   size it does not stick (ReaderColumns `data-loose`). */
+   size it does not stick (ReaderColumns `data-loose`). Without WebGL 2 (`data-plain`) there is no scene to stick: what
+   stands for the model scrolls with the text. */
 @media (width < 64rem) {
   .columns[data-collapsed] .sceneBody {
     display: none;

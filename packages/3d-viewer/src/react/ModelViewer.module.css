@@ -1131,6 +1131,12 @@
     grid-template-rows: minmax(min(12rem, 30svh), 1fr) minmax(4.75rem, auto);
   }
 
+  /* The box of what is loading fits in the 8rem of the model, so the column does not grow while it loads. */
+  :global([data-viewer-fill]) .stage:not([data-fullscreen]) > .progress {
+    margin-block: var(--mish-space-1);
+    padding-block: var(--mish-space-2);
+  }
+
   /* The row of the selection lies flush between the model and the buttons below it. */
   :global([data-viewer-fill]) .stage:not([data-fullscreen]) > [data-selection-row]:not([data-empty]) {
     margin: 0;

@@ -218,12 +218,19 @@ test.describe('the size of the scene across widths', () => {
     return (await box(model(page))).y;
   };
 
+  /** Only a scene sticks; without WebGL 2 (headless Firefox in CI) what stands for it lies on the page. */
+  const skipWithoutScene = async (page: Page) => {
+    const webgl2 = await page.evaluate(() => !!document.createElement('canvas').getContext('webgl2'));
+    test.skip(!webgl2, 'no WebGL 2 here: no scene to stick');
+  };
+
   test(
     'the height of a phone changing with its toolbar keeps the model stuck',
     { tag: ['@chapters', '@stack', '@cross-browser'] },
     async ({ page }) => {
       await page.setViewportSize({ width: 390, height: 640 });
       await open(page);
+      await skipWithoutScene(page);
       await expect.poll(() => topWhenScrolled(page)).toBeGreaterThanOrEqual(0);
       for (const height of [580, 520, 580, 640]) {
         await page.setViewportSize({ width: 390, height });
@@ -240,6 +247,7 @@ test.describe('the size of the scene across widths', () => {
       // Too low for a stuck model: it scrolls away with the page.
       await page.setViewportSize({ width: 390, height: 560 });
       await open(page);
+      await skipWithoutScene(page);
       await expect(model(page)).toHaveCSS('position', 'relative');
       await model(page).getByRole('button', { expanded: false }).last().click();
       await expect(model(page).locator('button[aria-expanded="true"]')).not.toHaveCount(0);
@@ -252,6 +260,26 @@ test.describe('the size of the scene across widths', () => {
         await expect(model(page)).toHaveCSS('position', position);
         await expect.poll(() => topWhenScrolled(page)).toBeGreaterThanOrEqual(0);
       }
+    },
+  );
+
+  test(
+    'without WebGL 2 nothing sticks: the notice of the model scrolls with the text',
+    { tag: ['@chapters', '@stack', '@cross-browser'] },
+    async ({ page }) => {
+      await page.addInitScript(() => {
+        const real = HTMLCanvasElement.prototype.getContext as (this: HTMLCanvasElement, ...args: unknown[]) => unknown;
+        HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, ...args: unknown[]) {
+          return args[0] === 'webgl2' ? null : real.apply(this, args);
+        } as typeof HTMLCanvasElement.prototype.getContext;
+      });
+      await page.setViewportSize({ width: 390, height: 844 });
+      await open(page);
+      await expect(model(page).locator('[data-viewer-state]')).toHaveAttribute('data-viewer-state', 'fallback', {
+        timeout: 30_000,
+      });
+      await expect(model(page)).toHaveCSS('position', 'static');
+      expect(await topWhenScrolled(page)).toBeLessThan(0);
     },
   );
 

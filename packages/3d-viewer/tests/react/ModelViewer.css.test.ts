@@ -33,6 +33,10 @@ describe('the viewer filling a column of a host (#613)', () => {
     // The canvas adds nothing to the height of a column that grows with the rows.
     expect(fill).toMatch(/> \.canvasHost \{\s*contain: size;/);
     expect(fill).toContain("'panel appearance' auto");
+    // What the model loads with fits in the 8rem held for it, so the column does not grow meanwhile.
+    expect(fill).toMatch(
+      /> \.progress \{\s*margin-block: var\(--mish-space-1\);\s*padding-block: var\(--mish-space-2\);/,
+    );
     // The row of the selection has its room from the start, two lines of a name and its texture, also under a panel.
     expect(fill).toContain("'row row' minmax(4.75rem, auto)");
     expect(fill).toContain('grid-template-rows: minmax(min(12rem, 30svh), 1fr) minmax(4.75rem, auto);');
