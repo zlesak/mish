@@ -154,10 +154,14 @@ export class CameraRig {
     canvas.addEventListener('wheel', interrupt, { passive: true });
     controls.addEventListener?.('start', interrupt);
     const moved = () => this.deps.frame();
+    // The controls send `change` only for a move of some size, too coarse deep in. A captured pointer drags the scene.
+    const dragged = (event: PointerEvent) => canvas.hasPointerCapture(event.pointerId) && moved();
+    canvas.addEventListener('pointermove', dragged);
     controls.addEventListener?.('change', moved);
     canvas.addEventListener('webglcontextrestored', moved);
     this.interruptUnbind = () => {
       canvas.removeEventListener('pointerdown', interrupt);
+      canvas.removeEventListener('pointermove', dragged);
       canvas.removeEventListener('wheel', interrupt);
       controls.removeEventListener?.('start', interrupt);
       controls.removeEventListener?.('change', moved);

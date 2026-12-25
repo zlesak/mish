@@ -256,6 +256,72 @@ describe('a frame for every change', { timeout: 15_000 }, () => {
     expect(camera!.position.distanceTo(rested)).toBeLessThan(camera!.position.distanceTo(controls!.target) * 1e-5);
   });
 
+  /** The camera `distance` from its target, the loop at rest; the canvas captures pressed pointers as a browser does. */
+  async function zoomedIn(distance: number) {
+    const { scene, canvas } = await shown();
+    const captured = new Set<number>();
+    canvas.setPointerCapture = (id) => void captured.add(id);
+    canvas.releasePointerCapture = (id) => void captured.delete(id);
+    canvas.hasPointerCapture = (id) => captured.has(id);
+    Object.defineProperty(canvas, 'clientHeight', { value: 600 });
+    canvas.getBoundingClientRect = () => new DOMRect(0, 0, 800, 600);
+    scene.setView({ position: new THREE.Vector3(0, 0, distance), target: new THREE.Vector3() });
+    rest(200);
+    const send = (type: string, x: number, init: PointerEventInit = {}) => {
+      const values = { clientX: x, clientY: 0, pointerId: 1, pointerType: 'mouse', ...init };
+      const event = new PointerEvent(type, values);
+      // A finger is captured by what it touches, without being asked.
+      if (type === 'pointerdown' && init.pointerType === 'touch') captured.add(event.pointerId);
+      canvas.dispatchEvent(event);
+      // The canvas of these tests is in no document: the event goes on to the listeners of the controls there.
+      if (type === 'pointermove') canvas.ownerDocument.dispatchEvent(new PointerEvent(type, values));
+    };
+    const { camera } = (scene as unknown as { rig: CameraRig }).rig;
+    return { send, camera: camera! };
+  }
+
+  it.each([0.1, 0.001])('a short pan of a camera %s from its target is drawn', async (distance) => {
+    const { send, camera } = await zoomedIn(distance);
+    const rested = camera.position.clone();
+    const before = screen.frames;
+
+    send('pointerdown', 0, { button: 2, buttons: 2 });
+    send('pointermove', 5, { buttons: 2 });
+
+    expect(camera.position.equals(rested)).toBe(false);
+    rest(200);
+    expect(screen.frames).toBeGreaterThan(before);
+    expect(screen.shows).toContain(JSON.stringify(camera.position.toArray()).slice(1, -1));
+  });
+
+  it('a short drag of the second finger alone, deep in, is drawn', async () => {
+    const { send, camera } = await zoomedIn(0.1);
+    const finger = (type: string, pointerId: number, x: number, y = 0) =>
+      send(type, x, { clientY: y, pointerId, pointerType: 'touch', buttons: 1 });
+    finger('pointerdown', 1, 0);
+    finger('pointerdown', 2, 50.5);
+    rest(200);
+    const rested = camera.position.clone();
+    const before = screen.frames;
+
+    // On a circle round the first finger: no zoom, only a small pan.
+    finger('pointermove', 2, 49.5, 10);
+    rest(200);
+
+    expect(camera.position.equals(rested)).toBe(false);
+    expect(screen.frames).toBeGreaterThan(before);
+  });
+
+  it('a pointer that was not pressed on the scene asks for nothing', async () => {
+    const { send } = await zoomedIn(0.1);
+
+    send('pointermove', 5);
+    // Pressed on another element and dragged over the scene.
+    send('pointermove', 10, { buttons: 1 });
+
+    expect(waiting.size).toBe(0);
+  });
+
   it('a switch takes the old model off the screen while the next one downloads', async () => {
     const { scene } = await shown();
     await settled(scene.loadModel('/b.obj', 'b', false, null));
