@@ -34,6 +34,11 @@
   background: var(--mish-color-surface);
 }
 
+/* A box that is not one: its content sits in the panel's grid. */
+.contents {
+  display: contents;
+}
+
 .h2 {
   margin: 0;
   font-family: var(--mish-text-h3-family);
