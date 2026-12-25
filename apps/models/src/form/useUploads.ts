@@ -104,6 +104,8 @@ export function useUploads(
   const [mode, setMode] = useState<GlbTextureMode>(initialMode);
   const [conflict, setConflict] = useState<PendingConflict | null>(null);
   const [picked, setPicked] = useState<readonly PickedEntry[]>([]);
+  /** The row of the file that stays after the last answered question: it takes the focus (#821). */
+  const [settled, setSettled] = useState<{ key: string }>();
   const entriesRef = useRef(entries);
   const modeRef = useRef(mode);
   /** One controller per file: removing or replacing it aborts its upload, re-login wait and check. */
@@ -267,8 +269,10 @@ export function useUploads(
         const next = choice === 'additional' ? 'additional' : 'replace';
         modeRef.current = next;
         setMode(next);
-      } else if (choice === 'keep') return unpick(key);
-      else {
+      } else if (choice === 'keep') {
+        setSettled({ key: found.existing.key });
+        return unpick(key);
+      } else {
         const { existing } = found;
         at = entriesRef.current.findIndex((e) => e.key === existing.key);
         const type = candidate.check.type;
@@ -309,6 +313,7 @@ export function useUploads(
       return next;
     });
     unpick(key);
+    if (found) setSettled({ key });
     if (candidate.status !== 'invalid') void upload(candidate);
   };
 
@@ -370,5 +375,5 @@ export function useUploads(
     return { released, removed };
   }, []);
 
-  return { entries, picked, mode, conflict, add, remove, retry, setLabel, sendAgain, saved };
+  return { entries, picked, mode, conflict, settled, add, remove, retry, setLabel, sendAgain, saved };
 }
