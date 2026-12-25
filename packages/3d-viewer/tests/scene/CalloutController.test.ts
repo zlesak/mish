@@ -339,3 +339,13 @@ describe('#286 the anchors of the callouts', () => {
     expect(textures.computeAreaAnchors).toHaveBeenCalledTimes(1);
   });
 });
+
+it('another selected area asks for frames: its label may move', async () => {
+  const { callouts, deps } = createController();
+  await callouts.track('model-1', [anchor('a'), anchor('b')], vi.fn());
+  deps.start.mockClear();
+
+  callouts.select('b');
+
+  expect(deps.start).toHaveBeenCalledTimes(1);
+});

@@ -186,12 +186,7 @@ export class Model {
   surfacePainter(): (mesh: THREE.Mesh) => THREE.Material | THREE.Material[] {
     this.captureBaseMaterialsIfMissing();
     const texture = this.loadedMainTexture;
-    let onScreen = false;
-    this.modelLoader?.traverse((child) => {
-      if (isMesh(child)) onScreen ||= [child.material].flat().some((m) => (m as MappedMaterial).map === texture);
-    });
-    // One on screen is aligned already, and aligning uploads it again.
-    if (texture && !onScreen) this.alignTextureToModelMaterial(texture);
+    if (texture) this.alignTextureToModelMaterial(texture);
     const paint = (material: THREE.Material) => {
       // The file's own map stays the base material's: taken off the copy, nothing has to ask whose it is.
       (material as MappedMaterial).map &&= null;
@@ -224,6 +219,9 @@ export class Model {
 
   /** A texture loaded from a file must sample the mesh like the file's own map did (flipY, wrapping, transform). */
   alignTextureToModelMaterial(texture: THREE.Texture): void {
+    // What the upload to the GPU depends on; the transform is a uniform.
+    const uploadedAs = () => [texture.colorSpace, texture.flipY, texture.wrapS, texture.wrapT].join();
+    const before = uploadedAs();
     texture.colorSpace = THREE.SRGBColorSpace;
     const reference = this.referenceMap();
     if (reference) {
@@ -247,7 +245,8 @@ export class Model {
       texture.center.set(0, 0);
       texture.matrixAutoUpdate = true;
     }
-    texture.needsUpdate = true;
+    // Only then: a 4096² picture takes a long first frame.
+    if (uploadedAs() !== before) texture.needsUpdate = true;
   }
 
   /** Without a map in the file: a glTF's rule (ModelManager says so), otherwise the rule of OBJ (#677). */

@@ -523,6 +523,19 @@ async function areaKeysInSight(page: Page): Promise<string[]> {
 
   await pageTo(0);
   await search.focus();
+  // Without the focus every key below goes elsewhere: say what the search looked like instead.
+  const unfocused = await search.evaluate((input) =>
+    document.activeElement === input
+      ? null
+      : [
+          `shown: ${input.checkVisibility()}`,
+          `inert: ${!!input.closest('[inert]')}`,
+          `focus on: ${document.activeElement?.tagName}`,
+          // The rail is inert with a lost context or no model.
+          `viewer: ${input.closest('[data-viewer-state]')?.getAttribute('data-viewer-state')}`,
+        ].join(', '),
+  );
+  if (unfocused) return [`[area-keys] the search did not take the focus (${unfocused})`];
   const last = (await page.locator('[role="option"]').count()) - 1;
   for (let i = 0; i <= last; i++) await press(`ArrowDown ${i + 1}`, 'ArrowDown');
   await pageTo(0);
