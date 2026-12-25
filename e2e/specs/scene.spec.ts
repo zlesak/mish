@@ -307,8 +307,6 @@ test(
     const panel = page.locator('[data-toggletip-panel]');
     await expect(panel).toBeVisible();
     await expect(panel).toContainText(texts.viewer.help.turn);
-    // Rendered in the viewer's fullscreen root (native fullscreen shows nothing outside it).
-    await expect(page.locator('[data-fullscreen-root] [data-toggletip-panel]')).toHaveCount(1);
     const { violations } = await new AxeBuilder({ page })
       .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
       .analyze();
@@ -327,6 +325,68 @@ test(
     await expect(help).toBeFocused();
   },
 );
+
+// The help is longer than most windows: its panel stays inside the window and scrolls, whatever part of the viewer is
+// in sight, and its last row is reached by the wheel and by the keyboard.
+async function expectHelpWhole(page: Page) {
+  const help = page.getByRole('button', { name: texts.viewer.controls.help });
+  await help.click();
+  const panel = page.locator('[data-toggletip-panel]');
+  const last = panel.locator('dd').last();
+  await expect
+    .poll(() =>
+      panel.evaluate((el) => {
+        const { top, bottom } = el.parentElement!.getBoundingClientRect();
+        return Math.round(Math.max(-top, bottom - window.innerHeight, 0));
+      }),
+    )
+    .toBe(0);
+  await panel.hover();
+  await page.mouse.wheel(0, 5000);
+  await expect(last).toBeInViewport({ ratio: 1 });
+  await panel.evaluate((el) => el.scrollTo(0, 0));
+  await help.focus();
+  await page.keyboard.press('Tab');
+  await expect(panel).toBeFocused();
+  await page.keyboard.press('End');
+  await expect(last).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press('Escape');
+  await expect(panel).toHaveCount(0);
+}
+
+for (const [width, height] of [
+  [768, 600],
+  [768, 800],
+  [1024, 600],
+  [1024, 800],
+  [1280, 600],
+  [1280, 800],
+  [844, 390],
+] as const) {
+  test(
+    `the control help stays inside a ${width} × ${height} window`,
+    { tag: ['@models', '@stack'] },
+    async ({ page, context }) => {
+      await page.setViewportSize({ width, height });
+      await useSession(context, 'alice');
+      for (const path of [seededPath(), `/chapters/${readSeed().chapter}`]) {
+        await page.goto(path);
+        await expectTexturedModel(page);
+        await expectHelpWhole(page);
+        // A part of the viewer scrolled out of the window.
+        await page.evaluate(() => window.scrollBy(0, 250));
+        await expectHelpWhole(page);
+      }
+      await page.getByRole('button', { name: texts.viewer.controls.fullscreen, exact: true }).click();
+      await expect(page.locator('[data-fullscreen-root][data-fullscreen]')).toHaveCount(1);
+      // Native fullscreen shows nothing outside the viewer's root: the panel is rendered in it there.
+      await page.getByRole('button', { name: texts.viewer.controls.help }).click();
+      await expect(page.locator('[data-fullscreen-root] [data-toggletip-panel]')).toHaveCount(1);
+      await page.keyboard.press('Escape');
+      await expectHelpWhole(page);
+    },
+  );
+}
 
 // #452 QA D2: on the narrowest phones the folded camera bar (the toggle, fullscreen, "?") fits the stage, and focusing
 // any of its buttons never scrolls the stage (`overflow: hidden`) sideways.
