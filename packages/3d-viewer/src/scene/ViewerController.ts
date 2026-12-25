@@ -132,7 +132,10 @@ export class ViewerController {
    * on screen; an aborted one: see {@link leaveModel}. `wanted` stays when it is asked for again, not when the
    * texture was removed in between.
    */
-  private textureLoads = new Map<string, Map<string, { url: string; signal?: AbortSignal; wanted: object }>>();
+  private textureLoads = new Map<
+    string,
+    Map<string, { url: string; signal?: AbortSignal; wanted: object; failed?: boolean }>
+  >();
   /** The main texture asked for last, per model. */
   private mainLoads = new Map<string, { url: string; done: Promise<void> }>();
   /** The load asked for last, per texture: a new file ends the one of the old. */
@@ -276,6 +279,9 @@ export class ViewerController {
           fileFailed = !texture && !isAbortError(error);
           // Nothing comes in its place: the old file is the model's no more (#805).
           if (texture && !signal.aborted) {
+            // Asked for again when it is chosen again (#808).
+            const record = loads!.get(texture.id);
+            if (record) record.failed = true;
             await this.scene?.dropOutdatedTexture(modelId, texture.id, texture.url, this.shown.textureId);
           }
           throw error;
@@ -748,10 +754,10 @@ export class ViewerController {
     const correctChanged =
       correct?.textureId !== previousCorrect?.textureId || correct?.color !== previousCorrect?.color;
     this.correct = correct;
-    // A texture whose load was cancelled is asked for again when it is chosen again (#805).
+    // A texture whose load was cancelled or failed is asked for again when it is chosen again (#805, #808).
     if (textureId !== (this.shown.textureId ?? null)) {
       const load = this.textureLoads.get(modelId)?.get(textureId ?? '');
-      if (load?.signal?.aborted) this.wantTexture(modelId, textureId ?? '', load.url, true);
+      if (load?.signal?.aborted || load?.failed) this.wantTexture(modelId, textureId ?? '', load.url, true);
     }
     this.highlightOn = selection.highlightOn ?? 'main';
 

@@ -1257,9 +1257,9 @@ function ViewerScene(
   const focusAfterRow = useCallback(() => {
     if (!panelRef.current?.focusAreas()) canvasRef.current?.focus();
   }, []);
-  // Drawn on the main texture while another one is chosen: the panel says so (#668).
+  // Drawn on the main texture while another one is chosen: the panel says so (#668); not where it is not drawn (#808).
   const selectionReturnsTo =
-    selection && highlightOn === 'main' && activeTextureId !== null && activeEntry?.mainTextureUrl
+    selection && !notHighlighted && highlightOn === 'main' && activeTextureId !== null && activeEntry?.mainTextureUrl
       ? textures.find((texture) => texture.id === activeTextureId)?.label
       : undefined;
   const panel =
