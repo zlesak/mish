@@ -29,6 +29,7 @@ export function useViewerHandle(
       },
       focusSelectedArea: () => controller?.focusSelectedArea() ?? Promise.resolve(false),
       takePicture: (options) => controller?.takePicture(options) ?? Promise.resolve({ error: 'no-model' as const }),
+      showView: (view) => void controller?.showView(view),
       showWholeModel() {
         selectArea(null);
         void controller?.viewDefault();
