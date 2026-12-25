@@ -144,15 +144,18 @@ describe('settle() and what the apps render for it (#483)', () => {
       expect(source(file), file).toMatch(/\sdata-loading=""/);
   });
 
-  it('every Suspense fallback of the shell’s routes is PageLoading, not a placeholder of its own', () => {
-    for (const file of ['apps/shell/src/App.tsx', 'apps/shell/src/RemoteRoute.tsx']) {
-      const text = source(file);
-      const fallbacks = text.match(/<Suspense\s+fallback=\{[\s\S]*?\}>/g) ?? [];
-      expect(fallbacks.length, file).toBeGreaterThan(0);
-      for (const fallback of fallbacks)
-        // PageLoading with whatever it is given, and nothing around or instead of it.
-        expect(fallback.replace(/\s+/g, ' '), file).toMatch(/^<Suspense fallback=\{<PageLoading( [^<>{}]*)?\/>\}>$/);
-      expect(text.match(/<Suspense\b/g)?.length, `${file}: every Suspense has its fallback`).toBe(fallbacks.length);
-    }
+  it('the one Suspense boundary above the shell’s routes falls back to PageLoading, not to a placeholder of its own', () => {
+    const file = 'apps/shell/src/layout/SlowStep.tsx';
+    expect(source(file).match(/<Suspense\b.*$/gm), file).toEqual(['<Suspense fallback={<PageLoading />}>']);
+  });
+
+  // #827: a boundary that comes with its page shows its fallback at once and takes the page before away.
+  it('neither the routes of the shell nor a remote’s pages have a Suspense boundary of their own', () => {
+    for (const file of [
+      'apps/shell/src/App.tsx',
+      'apps/shell/src/RemoteRoute.tsx',
+      ...['models', 'chapters', 'courses', 'quizzes'].map((remote) => `apps/${remote}/src/App.tsx`),
+    ])
+      expect(source(file), file).not.toMatch(/<Suspense\b|\bSuspense\b[^\n]*from 'react'/);
   });
 });

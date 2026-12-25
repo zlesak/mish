@@ -6,6 +6,16 @@ import type { I18n } from '@mish/i18n';
 
 const configureAuth = vi.fn<(settings: AuthSettings) => void>();
 const render = vi.fn();
+const watchHistorySteps = vi.fn();
+const holdUnseenSteps = vi.fn();
+vi.mock('@mish/ui/page', async (original) => ({
+  ...(await original<typeof import('@mish/ui/page')>()),
+  watchHistorySteps,
+}));
+vi.mock('../src/layout/unseenStep', async (original) => ({
+  ...(await original<typeof import('../src/layout/unseenStep')>()),
+  holdUnseenSteps,
+}));
 vi.mock('@mish/auth', async (original) => ({
   ...(await original<typeof import('@mish/auth')>()),
   configureAuth,
@@ -24,6 +34,12 @@ it('the button of a page another person took over says it in the language of the
   await vi.waitFor(() => expect(render).toHaveBeenCalled(), { timeout: 20_000 });
   expect(configureAuth.mock.calls[0]![0].reloadText?.(false)).toBe('Přihlásil se někdo jiný. Načíst stránku znovu');
   expect(configureAuth.mock.calls[0]![0].reloadText?.(true)).toBe('Odhlásili jste se. Načíst stránku znovu');
+  // #823: a leave guard is asked about a step before it is held, and both listen before the router mounts.
+  const [watched, held, rendered] = [watchHistorySteps, holdUnseenSteps, render].map(
+    (called) => called.mock.invocationCallOrder[0]!,
+  );
+  expect(watched).toBeLessThan(held!);
+  expect(held).toBeLessThan(rendered!);
 }, 30_000);
 
 // #818: the texts of the page opened are there before the first render, so the pre-rendered page is not replaced by
