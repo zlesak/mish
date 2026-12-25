@@ -37,11 +37,13 @@ describe('the layout of a model detail (#613)', () => {
     expect(css.match(/position: sticky/g)).toHaveLength(2);
   });
 
-  it('keeps a tablet’s scene tall enough for the open panel with areas, so picking one moves nothing', () => {
-    const tablet = media('screen and (width >= 40rem) and (width < 64rem) and (height >= 30rem)');
-    expect(tablet).toMatch(
+  it('keeps a tablet’s scene tall enough for the open panel with areas, in a window that leaves room for text', () => {
+    const tall = media('screen and (width >= 40rem) and (width < 64rem) and (height >= 44rem)');
+    expect(tall).toMatch(
       /:not\(\[data-plain\], \[data-loose\]\)\s*\.stage:has\(\[data-panel-content\]:not\(\[hidden\]\) \[data-area-search\]\) \{\s*min-block-size: min\(33rem, var\(--mish-scene-height, 100svh\)\);/,
     );
+    // Nowhere else: in a lower window the panel scrolls inside and the text keeps its room.
+    expect(css.replace(tall, '')).not.toContain('[data-area-search]');
   });
 
   it('gives a phone a model as tall as it is wide, which does not stick', () => {

@@ -107,18 +107,20 @@
     max-block-size: var(--mish-scene-height, 100svh);
   }
 
-  /* The open panel with areas keeps its room also once one is picked: the row of the selection would cap it, the scene
-     shrink to the capped panel and the page move. */
-  .layout:not([data-plain], [data-loose]) .stage:has([data-panel-content]:not([hidden]) [data-area-search]) {
-    min-block-size: min(33rem, var(--mish-scene-height, 100svh));
-  }
-
   /* What is scrolled to or gets the keyboard comes out from under the scene. */
   .layout:not([data-plain]) .info :is(h1, h2, a, button, input, [tabindex]) {
     scroll-margin-block-start: calc(
       var(--mish-header-offset, 0rem) + var(--detail-scene, var(--mish-scene-height-narrow, 40svh)) +
         var(--mish-space-2)
     );
+  }
+}
+
+/* The open panel with areas keeps its room also once one is picked: the row of the selection would cap it, the scene
+   shrink to the capped panel and the page move. Only in a window high enough to leave text under such a scene. */
+@media screen and (width >= 40rem) and (width < 64rem) and (height >= 44rem) {
+  .layout:not([data-plain], [data-loose]) .stage:has([data-panel-content]:not([hidden]) [data-area-search]) {
+    min-block-size: min(33rem, var(--mish-scene-height, 100svh));
   }
 }
 

@@ -4,7 +4,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { switchColorScheme } from '../lib/color-scheme';
 import { AREAS } from '../lib/models';
-import { chooseArea, modelRendered, openAreaList, sceneCanvas, showTexture } from '../lib/scene';
+import { chooseArea, modelRendered, sceneCanvas, showTexture } from '../lib/scene';
 import { readSeed, SEED_MODEL_NAME } from '../lib/seed';
 import { useSession } from '../lib/session';
 import { catalogText } from '../lib/texts';
@@ -164,18 +164,28 @@ test(
   },
 );
 
+/** The panel "Textura a oblasti" open on the texture with areas. */
+async function openAreasTexture(page: Page) {
+  // Not `openAreaList`: the first texture has no areas, so it would take the open panel for a closed one.
+  const toggle = page.locator('[data-panel-toggle="panel"] button');
+  await expect(toggle).toBeVisible();
+  if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click();
+  await showTexture(page, /^Oblasti( \(\d+\))?$/, catalogText('viewer:textures.label'));
+}
+
 // With an area picked the row of the selection takes room in the stage; the panel keeps all of its own.
 for (const [width, height] of [
   [1023, 768],
-  [800, 600],
+  [700, 900],
 ] as const) {
   test(
     `picking an area with the panel open moves nothing and hides none of the panel (${width}×${height})`,
     { tag: ['@models', '@stack'] },
     async ({ page }) => {
       await open(page, width, height);
-      await openAreaList(page, catalogText('viewer:areas.label'));
-      await showTexture(page, /^Oblasti( \(\d+\))?$/, catalogText('viewer:textures.label'));
+      await openAreasTexture(page);
+      // The scene grows to the panel's own height first; only then the least height applies.
+      await expect(scene(page)).toHaveCSS('min-block-size', '528px');
       const before = (await box(scene(page))).height;
       await chooseArea(page, catalogText('viewer:areas.label'), AREAS[1]);
       await expect.poll(async () => (await box(scene(page))).height).toBe(before);
@@ -185,6 +195,22 @@ for (const [width, height] of [
     },
   );
 }
+
+test(
+  'in a window under 44rem high the open panel leaves room for the text under the scene (800×600)',
+  { tag: ['@models', '@stack'] },
+  async ({ page }) => {
+    await open(page, 800, 600);
+    await openAreasTexture(page);
+    const room = async () => {
+      const stage = await box(scene(page));
+      return 600 - stage.y - stage.height;
+    };
+    await expect.poll(room).toBeGreaterThanOrEqual(100);
+    await chooseArea(page, catalogText('viewer:areas.label'), AREAS[1]);
+    await expect.poll(room).toBeGreaterThanOrEqual(100);
+  },
+);
 
 for (const [width, height] of [
   [1280, 420],
