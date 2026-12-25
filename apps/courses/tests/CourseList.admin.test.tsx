@@ -79,10 +79,10 @@ describe('the course listing of an admin (#449)', () => {
   });
 
   // #457, Q14 B: an admin manages (reads) every group; every role may join a group with a code (#234).
-  it('Skupiny → /courses/groups and Zapsat se kódem → /courses/join (#457)', async () => {
+  it('Skupiny → /courses/groups and a "Zapsat se kódem" button (#457)', async () => {
     render(remote(i18n, '/courses'));
     await screen.findByRole('list', { name: t('list.title') });
     expect(screen.getByRole('link', { name: t('list.groups') }).getAttribute('href')).toBe('/courses/groups');
-    expect(screen.getByRole('link', { name: t('list.joinByCode') }).getAttribute('href')).toBe('/courses/join');
+    expect(screen.getByRole('button', { name: t('list.joinByCode') })).toBeTruthy();
   });
 });

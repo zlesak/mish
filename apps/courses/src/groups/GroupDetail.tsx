@@ -288,71 +288,72 @@ function Detail({ Page, basePath, group, stale }: RemoteAppProps & { group: Grou
 
   return (
     <Page title={group.name || t('detail.title')}>
-      <div className={`${styles.page} ${styles.detail}`}>
+      <div className={styles.page}>
         {stale}
         {manual ? null : <Notification tone="info" title={t('detail.synced')} />}
         {!manual && group.description ? <p className={styles.description}>{group.description}</p> : null}
 
-        <MembersSection group={group} manual={manual} onChanged={reload} />
+        {/* A group from Moodle has neither: its members stand alone, over the full width. */}
         {manual ? (
-          <JoinCodeSection
-            group={group}
-            onChanged={reload}
-            asking={guard.pending !== null}
-            onAtStake={setCodeAtStake}
-            dropRef={dropCodeRef}
-          />
+          <div className={styles.columns}>
+            <section className={styles.card} aria-labelledby="group-edit">
+              <h2 id="group-edit" className={styles.cardTitle}>
+                {t('detail.edit.title')}
+              </h2>
+              <form
+                className={styles.form}
+                noValidate
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  void save();
+                }}
+              >
+                <TextField
+                  label={t('detail.edit.name')}
+                  value={name}
+                  onChange={setName}
+                  isRequired
+                  maxLength={200}
+                  {...(nameError ? { errorMessage: nameError, isInvalid: true } : {})}
+                />
+                <TextField
+                  label={t('detail.edit.description')}
+                  value={description}
+                  onChange={setDescription}
+                  maxLength={2000}
+                />
+                {failure ? (
+                  <p role="alert" className={styles.error}>
+                    {failure}
+                  </p>
+                ) : null}
+                <div className={styles.actions}>
+                  <Button
+                    type="submit"
+                    isPending={busy && !deleting && !conflict}
+                    pendingLabel={t('detail.edit.pending')}
+                  >
+                    {t('detail.edit.submit')}
+                  </Button>
+                </div>
+                {takesLong ? (
+                  <Notification tone="warning" title={t('common:save.slow.title')}>
+                    <p>{t('common:save.slow.text')}</p>
+                  </Notification>
+                ) : null}
+              </form>
+            </section>
+            <JoinCodeSection
+              group={group}
+              onChanged={reload}
+              asking={guard.pending !== null}
+              onAtStake={setCodeAtStake}
+              dropRef={dropCodeRef}
+            />
+          </div>
         ) : null}
 
-        {manual ? (
-          <section className={styles.card} aria-labelledby="group-edit">
-            <h2 id="group-edit" className={styles.cardTitle}>
-              {t('detail.edit.title')}
-            </h2>
-            <form
-              className={styles.form}
-              noValidate
-              onSubmit={(event) => {
-                event.preventDefault();
-                void save();
-              }}
-            >
-              <TextField
-                label={t('detail.edit.name')}
-                value={name}
-                onChange={setName}
-                isRequired
-                maxLength={200}
-                {...(nameError ? { errorMessage: nameError, isInvalid: true } : {})}
-              />
-              <TextField
-                label={t('detail.edit.description')}
-                value={description}
-                onChange={setDescription}
-                maxLength={2000}
-              />
-              {failure ? (
-                <p role="alert" className={styles.error}>
-                  {failure}
-                </p>
-              ) : null}
-              <div className={styles.actions}>
-                <Button
-                  type="submit"
-                  isPending={busy && !deleting && !conflict}
-                  pendingLabel={t('detail.edit.pending')}
-                >
-                  {t('detail.edit.submit')}
-                </Button>
-              </div>
-              {takesLong ? (
-                <Notification tone="warning" title={t('common:save.slow.title')}>
-                  <p>{t('common:save.slow.text')}</p>
-                </Notification>
-              ) : null}
-            </form>
-          </section>
-        ) : null}
+        <MembersSection group={group} manual={manual} onChanged={reload} />
 
         <div className={styles.footer}>
           <Link className={links.quietLink} to={hrefs.groups(basePath)}>

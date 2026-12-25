@@ -29,7 +29,7 @@
         },
         "items": [
           {
-            "content": "V hlavní navigaci vyberte <b>Kurzy</b>. Výpis ukáže <b>Moje kurzy</b>, nebo <b>Všechny kurzy</b>; zúžit ho jde hledáním a filtry. Ze stránky vedou odkazy <b>Skupiny</b> (návod <i>Skupiny studentů</i>) a <b>Zapsat se kódem</b>.",
+            "content": "V hlavní navigaci vyberte <b>Kurzy</b>. Výpis ukáže <b>Moje kurzy</b>, nebo <b>Všechny kurzy</b>; zúžit ho jde hledáním a filtry. Na stránce je také odkaz <b>Skupiny</b> (návod <i>Skupiny studentů</i>) a tlačítko <b>Zapsat se kódem</b>.",
             "meta": {},
             "items": []
           }

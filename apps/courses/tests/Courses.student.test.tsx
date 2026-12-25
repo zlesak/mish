@@ -124,8 +124,7 @@ describe('Moje kurzy of a student (CRS-030)', () => {
     listed = [];
     render(remote(i18n, '/courses'));
     const title = await screen.findByRole('heading', { level: 2, name: t('list.empty.studentTitle') });
-    const offer = within(title.parentElement!).getByRole('link', { name: t('list.joinByCode') });
-    expect(offer.getAttribute('href')).toBe('/courses/join');
+    expect(within(title.parentElement!).getByRole('button', { name: t('list.joinByCode') })).toBeTruthy();
   });
 });
 

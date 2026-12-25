@@ -31,7 +31,7 @@
             "items": []
           },
           {
-            "content": "Zvolte <b>Zapsat se</b>. Stránka potvrdí, do které skupiny jste zapsáni; odkaz <b>Přejít na kurzy</b> vás vrátí do výpisu kurzů, kde už kurzy skupiny najdete; kapitoly skupiny jsou mezi kapitolami.",
+            "content": "Zvolte <b>Zapsat se</b>. Okno potvrdí, do které skupiny jste zapsáni; tlačítko <b>Přejít na kurzy</b> ho zavře a vrátí vás do výpisu kurzů, kde už kurzy skupiny najdete; kapitoly skupiny jsou mezi kapitolami.",
             "meta": {},
             "items": []
           }
@@ -45,7 +45,7 @@
         "file": {
           "url": "/api/docs/images/group-join-form.webp"
         },
-        "alt": "Stránka Zapsat se kódem s polem Kód pro zápis a tlačítkem Zapsat se",
+        "alt": "Okno Zapsat se kódem s polem Kód pro zápis a tlačítkem Zapsat se",
         "caption": "Zápis do skupiny kódem",
         "withBorder": true
       }
@@ -54,7 +54,7 @@
       "id": "p4",
       "type": "paragraph",
       "data": {
-        "text": "Když kód neplatí (vypršel nebo ho vyučující vypnul), stránka to řekne; požádejte o nový. Po deseti chybných pokusech za hodinu je potřeba chvíli počkat, stránka ukáže jak dlouho."
+        "text": "Když kód neplatí (vypršel nebo ho vyučující vypnul), okno to řekne; požádejte o nový. Po deseti chybných pokusech za hodinu je potřeba chvíli počkat, okno ukáže jak dlouho."
       }
     }
   ]

@@ -9,10 +9,9 @@ import { useViewer } from './common/viewer';
 const CourseListPage = lazy(() => import('./CourseList').then((m) => ({ default: m.CourseListPage })));
 const CoursePage = lazy(() => import('./CoursePage').then((m) => ({ default: m.CoursePage })));
 const CourseEditorPage = lazy(() => import('./CourseEditor').then((m) => ({ default: m.CourseEditorPage })));
-// Groups and joining with a code (V11-8; in this remote since #457) are chunks of their own as well.
+// Groups (V11-8; in this remote since #457) are chunks of their own as well.
 const GroupListPage = lazy(() => import('./groups/GroupList').then((m) => ({ default: m.GroupListPage })));
 const GroupDetailPage = lazy(() => import('./groups/GroupDetail').then((m) => ({ default: m.GroupDetailPage })));
-const JoinPage = lazy(() => import('./groups/JoinByCode').then((m) => ({ default: m.JoinPage })));
 
 /**
  * The edit route admits a teacher or an admin (permissions.yaml course.edit-own for an owner teacher, the admin
@@ -54,7 +53,11 @@ export default function CoursesApp(props: RemoteAppProps) {
   return (
     <div data-remote="courses" data-base-path={props.basePath}>
       <Routes>
-        <Route index element={<CourseListPage {...props} />} />
+        {/* One list for both: `join` opens "Zapsat se kódem" over it, and closing keeps the list as it is. */}
+        <Route element={<CourseListPage {...props} />}>
+          <Route index element={null} />
+          <Route path={routes.join.path} element={null} />
+        </Route>
         {/* The role guard sits outside the lazy page: a student is turned away before the editor's code downloads. */}
         <Route path={routes.create.path} element={editor} />
         <Route path={routes.edit.path} element={editor} />
@@ -74,7 +77,6 @@ export default function CoursesApp(props: RemoteAppProps) {
             </ManageGuard>
           }
         />
-        <Route path={routes.join.path} element={<JoinPage {...props} />} />
         <Route path={routes.detail.path} element={<CoursePage {...props} />} />
         <Route path="*" element={<NotFound />} />
       </Routes>

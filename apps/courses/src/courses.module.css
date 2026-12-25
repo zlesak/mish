@@ -129,7 +129,6 @@
 .form {
   display: grid;
   gap: var(--mish-space-4);
-  max-inline-size: 36rem;
 }
 
 .section {
@@ -287,7 +286,6 @@
   gap: var(--mish-space-3);
   align-items: center;
   justify-content: space-between;
-  max-inline-size: 36rem;
 }
 
 .ownerName {

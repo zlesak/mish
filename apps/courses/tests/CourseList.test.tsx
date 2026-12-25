@@ -255,10 +255,10 @@ describe('the course listing of a teacher (#449)', () => {
   });
 
   // #457: the group pages are part of the module Kurzy: Skupiny and Zapsat se kódem sit next to "Nový kurz".
-  it('Nový kurz, Skupiny → /courses/groups and Zapsat se kódem → /courses/join next to the title (#457)', async () => {
+  it('Nový kurz, Skupiny → /courses/groups and a "Zapsat se kódem" button next to the title (#457)', async () => {
     render(remote(i18n, '/courses'));
     await screen.findByRole('list', { name: t('list.title') });
     expect(screen.getByRole('link', { name: t('list.groups') }).getAttribute('href')).toBe('/courses/groups');
-    expect(screen.getByRole('link', { name: t('list.joinByCode') }).getAttribute('href')).toBe('/courses/join');
+    expect(screen.getByRole('button', { name: t('list.joinByCode') })).toBeTruthy();
   });
 });

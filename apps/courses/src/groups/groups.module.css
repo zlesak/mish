@@ -12,9 +12,19 @@
   color: var(--mish-color-ink-muted);
 }
 
-/* One group's page: forms stay narrow enough to read. */
-.detail {
-  max-inline-size: 60rem;
+/* The name with its description and the join code: beside each other from a tablet up (#863). */
+.columns {
+  display: grid;
+  gap: var(--mish-space-6);
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  min-inline-size: 0;
+}
+
+@media (width >= 48rem) {
+  .columns {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 .description {
@@ -151,7 +161,6 @@
 .form {
   display: grid;
   gap: var(--mish-space-4);
-  max-inline-size: 36rem;
 }
 
 .actions {
@@ -254,13 +263,7 @@
 }
 /* stylelint-enable scale-unlimited/declaration-strict-value */
 
-/* "Zapsat se kódem": one column in the middle of the page, one large field. */
-.join {
-  inline-size: 100%;
-  max-inline-size: 34rem;
-  margin-inline: auto;
-}
-
+/* "Zapsat se kódem": one large field. */
 .codeField {
   container-type: inline-size;
 }

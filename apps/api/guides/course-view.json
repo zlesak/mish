@@ -21,7 +21,7 @@
         },
         "items": [
           {
-            "content": "V hlavní navigaci vyberte <b>Kurzy</b>. Stránka <b>Moje kurzy</b> vypíše kurzy s kapitolami, které můžete číst, s popisem nejvýš na dva řádky (bez prázdných řádků); hledat jde podle názvu a pořadí zvolíte v poli <b>Řadit</b>. Odkaz <b>Zapsat se kódem</b> vás zapíše do skupiny vyučujícího; když zatím žádný kurz nemáte, najdete ho i přímo v prázdném výpisu.",
+            "content": "V hlavní navigaci vyberte <b>Kurzy</b>. Stránka <b>Moje kurzy</b> vypíše kurzy s kapitolami, které můžete číst, s popisem nejvýš na dva řádky (bez prázdných řádků); hledat jde podle názvu a pořadí zvolíte v poli <b>Řadit</b>. Tlačítko <b>Zapsat se kódem</b> otevře okno, kterým se zapíšete do skupiny vyučujícího; když zatím žádný kurz nemáte, najdete ho i přímo v prázdném výpisu.",
             "meta": {},
             "items": []
           }
@@ -35,7 +35,7 @@
         "file": {
           "url": "/api/docs/images/course-view-list.webp"
         },
-        "alt": "Stránka Moje kurzy s kurzem Kosti dolní končetiny: stehenní kost, odkazem Zapsat se kódem a polem pro hledání",
+        "alt": "Stránka Moje kurzy s kurzem Kosti dolní končetiny: stehenní kost, tlačítkem Zapsat se kódem a polem pro hledání",
         "caption": "Moje kurzy",
         "withBorder": true
       }

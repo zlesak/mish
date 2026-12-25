@@ -1,19 +1,24 @@
 // @vitest-environment jsdom
-// "Zapsat se kódem" (V11-8, #120; R62, CRS-017/018): the form, success, the one text for a wrong code, the 429 with its wait,
+// "Zapsat se kódem" (V11-8, #120; R62, CRS-017/018): the dialog over the list of courses, its form, success, the one text for a wrong code, the 429 with its wait,
 // a full group.
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { I18n } from '@mish/i18n';
 import { fakeAuth, tokensFor } from '../auth';
-import { loadI18n, remote } from '../render';
+import { currentLocation, loadI18n, remote } from '../render';
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
-let answer: () => Response;
+let answer: () => Response | Promise<Response>;
+let listReads = 0;
 const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
   const url = new URL(String(input), 'https://app');
   if ((init?.method ?? 'GET') === 'POST' && url.pathname === '/api/groups/join') return answer();
+  if (url.pathname === '/api/courses') {
+    listReads++;
+    return json({ total: 0, page: 0, elements: [] });
+  }
   return json({ type: 'about:blank', title: 'Not found', status: 404, code: 'NOT_FOUND' }, 404);
 });
 
@@ -40,14 +45,14 @@ describe('joining with a code', () => {
     expect(posts()).toHaveLength(0);
   });
 
-  it('#665: one field that asks the keyboard for capitals, and a way back to the courses', async () => {
+  it('#665: one field that asks the keyboard for capitals and has the focus', async () => {
     render(remote(i18n, '/courses/join'));
     const field = await screen.findByLabelText<HTMLInputElement>(new RegExp(t('join.label')));
     expect(screen.getAllByRole('textbox')).toEqual([field]);
     expect(field.getAttribute('autocapitalize')).toBe('characters');
     expect(field.getAttribute('autocomplete')).toBe('off');
     expect(field.getAttribute('spellcheck')).toBe('false');
-    expect(screen.getByRole('link', { name: t('list.back') }).getAttribute('href')).toBe('/courses');
+    expect(document.activeElement).toBe(field);
   });
 
   it('sends the code as typed and says which group the student joined', async () => {
@@ -57,11 +62,10 @@ describe('joining with a code', () => {
     await user.click(screen.getByRole('button', { name: t('join.submit') }));
     expect(await screen.findByText(t('join.done', { name: 'Anatomie 1. ročník' }))).toBeTruthy();
     expect(JSON.parse(String(posts()[0]![1]?.body))).toEqual({ code: 'abcd-2345' });
-    expect(screen.getByRole('link', { name: t('join.toCourses') }).getAttribute('href')).toBe('/courses');
     // The form is gone: the keyboard is on the result, not lost on the page.
     await waitFor(() => {
       expect(document.activeElement).not.toBe(document.body);
-      expect(document.activeElement?.contains(screen.getByRole('link', { name: t('join.toCourses') }))).toBe(true);
+      expect(document.activeElement?.textContent).toContain(t('join.done', { name: 'Anatomie 1. ročník' }));
     });
   });
 
@@ -104,5 +108,54 @@ describe('joining with a code', () => {
     await user.type(await screen.findByLabelText(new RegExp(t('join.label'))), 'ABCD2345');
     await user.click(screen.getByRole('button', { name: t('join.submit') }));
     expect(await screen.findByText(/2000/)).toBeTruthy();
+  });
+});
+
+describe('#863: "Zapsat se kódem" is a dialog over the list of courses', () => {
+  const dialog = () => screen.queryByRole('dialog', { name: t('join.title') });
+  const opener = () => document.querySelector('[data-tour="courses-join"]');
+  const open = async () => {
+    const user = userEvent.setup();
+    render(remote(i18n, '/courses'));
+    await user.click((await screen.findAllByRole('button', { name: i18n.t('courses:list.joinByCode') }))[0]!);
+    await screen.findByRole('dialog', { name: t('join.title') });
+    return user;
+  };
+
+  it('closing drops a typed code without asking and returns the keyboard to the button', async () => {
+    const user = await open();
+    const pressed = screen.getAllByRole('button', { name: i18n.t('courses:list.joinByCode'), hidden: true });
+    await user.keyboard('ABCD');
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(dialog()).toBeNull());
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    await waitFor(() => expect(pressed).toContain(document.activeElement));
+  });
+
+  it('nothing closes it while the code is sent; "Přejít na kurzy" closes it over a list read again', async () => {
+    let release!: (response: Response) => void;
+    answer = () => new Promise<Response>((resolve) => (release = resolve));
+    const user = await open();
+    await user.keyboard('ABCD2345{Enter}');
+    await waitFor(() => expect(posts()).toHaveLength(1));
+    await user.keyboard('{Escape}');
+    await user.click(screen.getByRole('button', { name: t('join.close') }));
+    expect(dialog()).toBeTruthy();
+    const before = listReads;
+    await act(async () => release(json({ groupId: 'g1', name: 'Anatomie' })));
+    await user.click(await screen.findByRole('button', { name: t('join.toCourses') }));
+    await waitFor(() => expect(dialog()).toBeNull());
+    expect(listReads).toBeGreaterThan(before);
+  });
+
+  it('/courses/join is the list with the dialog open; closing leaves /courses', async () => {
+    const user = userEvent.setup();
+    render(remote(i18n, '/courses/join'));
+    const shown = await screen.findByRole('dialog', { name: t('join.title') });
+    expect(screen.getByRole('heading', { level: 1, hidden: true }).textContent).toBe(i18n.t('courses:list.mine'));
+    await user.click(within(shown).getByRole('button', { name: t('join.close') }));
+    await waitFor(() => expect(currentLocation()).toBe('/courses'));
+    expect(dialog()).toBeNull();
+    await waitFor(() => expect(document.activeElement).toBe(opener()));
   });
 });

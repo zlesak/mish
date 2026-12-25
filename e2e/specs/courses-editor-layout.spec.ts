@@ -1,14 +1,14 @@
 // #863: the course and its chapters in the editor – beside each other from a tablet up, below each other on a phone.
 // A new course of alice's, not saved.
-import { expect, test, type Locator } from '@playwright/test';
+import { expect, test } from '@playwright/test';
+import { box, expectAsWideAsOverview } from '../lib/layout';
+import { readSeed } from '../lib/seed';
 import { useSession } from '../lib/session';
 import { catalogText } from '../lib/texts';
 
 test.beforeEach(async ({ context }) => {
   await useSession(context, 'alice');
 });
-
-const box = async (locator: Locator) => (await locator.boundingBox())!;
 
 for (const [width, height, beside] of [
   [1280, 800, true],
@@ -24,7 +24,7 @@ for (const [width, height, beside] of [
       const course = page.getByRole('heading', { level: 2, name: catalogText('courses:editor.basics'), exact: true });
       const chapters = page.getByRole('heading', {
         level: 2,
-        name: catalogText('courses:editor.chapters.title', { count: 0 }),
+        name: catalogText('courses:editor.chapters.title').replace('{count}', '0'),
       });
       await expect(chapters).toBeVisible();
       const [first, second] = [await box(course), await box(chapters)];
@@ -38,6 +38,19 @@ for (const [width, height, beside] of [
       expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(
         0,
       );
+    },
+  );
+}
+
+for (const width of [1280, 1440]) {
+  test(
+    `the course and its editor are as wide as the overview at ${width} px`,
+    { tag: ['@courses', '@stack'] },
+    async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      const course = readSeed().course!;
+      await expectAsWideAsOverview(page, `/courses/${course}`, 'main section');
+      await expectAsWideAsOverview(page, `/courses/${course}/edit`, 'main section');
     },
   );
 }

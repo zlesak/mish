@@ -1,7 +1,7 @@
 import { browserStorage } from '@mish/auth';
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { keepPreviousData } from '@tanstack/react-query';
-import { Link, useSearchParams } from 'react-router';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { MAX_SEARCH_TEXT, shortenQuery } from '@mish/api-client';
 import { useListCourses } from '@mish/api-client/courses';
 import { useTranslation } from '@mish/i18n';
@@ -18,6 +18,7 @@ import {
   type FilterChip,
 } from '@mish/ui/filter-bar';
 import { Notification, usePageRetryFocus, LazySection, lazyRetry } from '@mish/ui/notification';
+import { SAME_PAGE_STATE } from '@mish/ui/page';
 import { Pagination } from '@mish/ui/pagination';
 import { Skeleton } from '@mish/ui/skeleton';
 import { StatusBadge } from '@mish/ui/status-badge';
@@ -47,6 +48,9 @@ import styles from './courses.module.css';
 // The panel's field (Stav) loads on the first open of "Filtry", never with the listing (as the chapters' listing).
 const FilterFields = lazyRetry(() => import('./FilterFields'));
 
+// "Zapsat se kódem" loads when it is first opened, never with the listing.
+const JoinDialog = lazyRetry(() => import('./groups/JoinByCode'));
+
 const storage = () => browserStorage('localStorage');
 
 /**
@@ -59,6 +63,7 @@ const shortened = (description: string) => description.replace(/\s*\n\s*/g, '\n'
  * `/courses` (PV-4, #228; #449 the shared filter bar as the other listings). A student: "Moje kurzy" – published courses
  * with a chapter they may read (`visible=true`, CRS-030), search and sort only. A teacher: their own courses or all of
  * them (Zobrazit, Q10 A), Stav, with "Nový kurz". An admin: all courses and Stav (no creating, D2).
+ * "Zapsat se kódem" is a dialog over the list; `/courses/join` is the list with that dialog open (#863).
  */
 export function CourseListPage(props: RemoteAppProps) {
   const { t } = useTranslation('courses');
@@ -78,6 +83,26 @@ function Listing({ Page, basePath }: RemoteAppProps) {
   const filters = useFilterState(filterSchema, [params, setParams]);
   const { values } = filters;
   const teacher = viewer.isTeacher;
+  const navigate = useNavigate();
+  const { pathname, search } = useLocation();
+  const atJoin = pathname.replace(/\/+$/, '') === hrefs.join(basePath);
+  const [joinPressed, setJoinPressed] = useState(false);
+  const joining = joinPressed || atJoin;
+  /** The dialog that the address opened has no button that opened it: the keyboard goes to the title's one. */
+  const refocusJoinRef = useRef(false);
+  useEffect(() => {
+    if (joining || !refocusJoinRef.current) return;
+    refocusJoinRef.current = false;
+    const timer = setTimeout(() => document.querySelector<HTMLElement>('[data-tour="courses-join"]')?.focus(), 50);
+    return () => clearTimeout(timer);
+  }, [joining]);
+  const closeJoin = () => {
+    setJoinPressed(false);
+    if (!atJoin) return;
+    refocusJoinRef.current = true;
+    // In place of the entry of /courses/join: Back does not stop at the list twice.
+    void navigate({ pathname: basePath, search }, { replace: true, state: SAME_PAGE_STATE });
+  };
   const manager = isStaff(viewer);
   const scoped = hasScope(viewer);
 
@@ -121,9 +146,9 @@ function Listing({ Page, basePath }: RemoteAppProps) {
           {t('list.groups')}
         </Link>
       ) : null}
-      <Link className={links.quietLink} to={hrefs.join(basePath)} data-tour="courses-join">
+      <Button variant="secondary" onPress={() => setJoinPressed(true)} data-tour="courses-join">
         {t('list.joinByCode')}
-      </Link>
+      </Button>
     </span>
   );
 
@@ -202,15 +227,7 @@ function Listing({ Page, basePath }: RemoteAppProps) {
         title={manager ? t('list.empty.teacherTitle') : t('list.empty.studentTitle')}
         description={manager ? t('list.empty.teacherText') : t('list.empty.studentText')}
         // Joining by a code is the one step a student can take (#663).
-        action={
-          manager ? (
-            create
-          ) : (
-            <Link className={links.primaryLink} to={hrefs.join(basePath)}>
-              {t('list.joinByCode')}
-            </Link>
-          )
-        }
+        action={manager ? create : <Button onPress={() => setJoinPressed(true)}>{t('list.joinByCode')}</Button>}
       />
     );
   } else {
@@ -329,6 +346,11 @@ function Listing({ Page, basePath }: RemoteAppProps) {
         <SearchNotice message={searchShortened ? shortenedText(MAX_SEARCH_TEXT) : null} />
         {body}
       </div>
+      {joining ? (
+        <LazySection floating onClose={closeJoin}>
+          <JoinDialog onClose={closeJoin} />
+        </LazySection>
+      ) : null}
     </Page>
   );
 }

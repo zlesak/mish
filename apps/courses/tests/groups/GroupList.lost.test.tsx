@@ -51,6 +51,7 @@ describe.each(['cs', 'en'])('#679: founding a group, %s', (language) => {
     const user = userEvent.setup();
     render(remote(i18n, '/courses/groups'));
     await user.click((await screen.findAllByRole('button', { name: t('list.create.open') }))[0]!);
+    await screen.findByRole('textbox', { name: (name) => name.startsWith(t('list.create.name')) });
     await user.type(field('list.create.name'), 'Anatomie');
     await user.type(field('list.create.description'), 'První ročník');
     mode = next;
