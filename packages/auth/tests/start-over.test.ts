@@ -85,7 +85,7 @@ describe('another person takes the page over', () => {
 
   it('the tab title no longer names what was on the page, however late an answer sets it again', async () => {
     vi.useFakeTimers();
-    document.title = 'MISH – Dobrý den, Alice';
+    document.title = 'MISH – Přehled';
     const { end } = setup();
     end(true);
     expect(document.title).toBe('MISH');
@@ -163,7 +163,7 @@ describe('the way to Keycloak fails after the check', () => {
   });
 
   it('then it is hidden, unnamed, and offers to finish: a focused button that goes to Keycloak again', () => {
-    document.title = 'MISH – Dobrý den, Alice';
+    document.title = 'MISH – Přehled';
     const replace = out();
     vi.advanceTimersByTime(3_100);
     expect(document.body.style.display).toBe('none');

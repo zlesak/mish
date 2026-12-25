@@ -4,10 +4,12 @@
 // (old search-listing): the search text is trimmed and the sort is by name unless another is chosen.
 import { expect, test, type Page } from '@playwright/test';
 import { unexpectedListingUiEntries } from '@mish/mf-config/checks';
-import { apiAs, createChapterViaApi } from '../lib/api';
+import { apiAs, createChapterViaApi, createModelViaApi } from '../lib/api';
 import { disposeReading, readingFixture, type ReadingFixture } from '../lib/chapters';
 import { deleteChapters } from '../lib/editor';
 import { readSeed } from '../lib/seed';
+import { CARD_HEIGHT, CARD_WIDTHS, card, expectCard } from '../lib/list-cards';
+import { deleteModels } from '../lib/quiz-editor-fixture';
 import { recordJs, uiEntriesIn } from '../lib/release';
 import { settle } from '../lib/routes';
 import { useSession } from '../lib/session';
@@ -146,3 +148,43 @@ test(
     }
   },
 );
+
+// #856: the card on a phone and on a wide screen, with and without a picture of the main model (CH-055).
+test.describe('the cards of the chapters', () => {
+  // One worker: the models are uploaded once, under the upload limit of one user.
+  test.describe.configure({ mode: 'default' });
+  const token = `karty${Date.now().toString(36)}`;
+  const names = { pictured: `S obrázkem ${token}`, plain: `Bez obrázku ${token}` };
+  const chapters: string[] = [];
+  const models: string[] = [];
+  test.beforeAll(async () => {
+    const api = await apiAs('alice');
+    try {
+      for (const pictured of [true, false]) {
+        const name = pictured ? names.pictured : names.plain;
+        const modelId = await createModelViaApi(api, { name: `Model ${name}`, publish: false, pictured });
+        models.push(modelId);
+        chapters.push((await createChapterViaApi(api, { name, modelId })).id);
+      }
+    } finally {
+      await api.dispose();
+    }
+  });
+  test.afterAll(async () => {
+    await deleteChapters(chapters);
+    await deleteModels(models);
+  });
+
+  for (const colorScheme of ['light', 'dark'] as const)
+    for (const width of CARD_WIDTHS)
+      test(`${width} px, ${colorScheme}`, { tag: ['@chapters', '@stack'] }, async ({ page, context }) => {
+        await useSession(context, 'alice');
+        await page.emulateMedia({ colorScheme });
+        await page.setViewportSize({ width, height: CARD_HEIGHT });
+        await listing(page, `?q=${token}`);
+        await expect(rows(page)).toHaveCount(2);
+        const badge = catalogText('chapters:list.state.draft');
+        await expectCard(card(page, names.pictured), { width, badge, pictured: true });
+        await expectCard(card(page, names.plain), { width, badge, pictured: false });
+      });
+});

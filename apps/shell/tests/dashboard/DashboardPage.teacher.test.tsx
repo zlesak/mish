@@ -75,7 +75,6 @@ function renderDashboard(queryClient = new QueryClient({ defaultOptions: { queri
   );
 }
 const block = (title: string) => screen.getByRole('region', { name: t(title) });
-const actionsGroup = () => screen.getByRole('group', { name: t('actions.title') });
 const settled = async () => {
   await waitFor(() => expect(screen.queryAllByText(/Načítám blok/)).toHaveLength(0));
 };
@@ -100,44 +99,22 @@ function held(answer: Handler) {
 }
 
 describe('teacher overview: blocks (NAV-005)', () => {
-  it('greets the teacher and shows the actions in the header and the three blocks, not the student’s', async () => {
+  it('#855: the h1 is only "Přehled", with no actions or lead, over the teacher’s blocks, not the student’s', async () => {
     renderDashboard();
-    // The name is read once the page has brought its texts.
-    await screen.findByRole('heading', { level: 1 });
-    expect(await screen.findByRole('heading', { level: 1, name: t('greeting', { name: 'Alice' }) })).toBeTruthy();
-    expect(screen.getByText(t('lead.teacher'))).toBeTruthy();
-    expect(actionsGroup()).toBeTruthy();
+    expect(await screen.findByRole('heading', { level: 1, name: i18n.t('shell:nav.dashboard') })).toBeTruthy();
+    expect(screen.queryByRole('group')).toBeNull();
+    expect(document.title).toBe(`${i18n.t('shell:app.name')} – ${i18n.t('shell:nav.dashboard')}`);
     for (const key of ['drafts', 'submitted', 'attention', 'courses']) expect(block(`${key}.title`)).toBeTruthy();
     for (const key of ['reading', 'todo', 'results', 'news'])
       expect(screen.queryByRole('region', { name: t(`${key}.title`) })).toBeNull();
   });
 
-  it('#474: the tour offer opens the page, before the h1, its actions and the lead (at 320 px the cookie bar covers the rest)', async () => {
+  it('#474: the tour offer opens the page, before the h1 (at 320 px the cookie bar covers the rest)', async () => {
     renderDashboard();
     const h1 = await screen.findByRole('heading', { level: 1 });
     const offer = screen.getByRole('region', { name: i18n.t('tour:offer.title') });
     expect(offer.compareDocumentPosition(h1) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.getByRole('main').firstElementChild).toBe(offer);
-  });
-
-  it('"Rychlé akce": new chapter, upload a model, new quiz – shown at once, no request needed', async () => {
-    renderDashboard();
-    const actions = actionsGroup();
-    expect(
-      within(actions)
-        .getByRole('link', { name: t('actions.chapter') })
-        .getAttribute('href'),
-    ).toBe('/chapters/new');
-    expect(
-      within(actions)
-        .getByRole('link', { name: t('actions.model') })
-        .getAttribute('href'),
-    ).toBe('/models/new');
-    expect(
-      within(actions)
-        .getByRole('link', { name: t('actions.quiz') })
-        .getAttribute('href'),
-    ).toBe('/quizzes/new');
   });
 
   it('"Moje koncepty": own drafts of chapters and quizzes, asked with the caller’s own id (never someone else’s drafts)', async () => {
@@ -504,7 +481,7 @@ describe('teacher overview: Moje kurzy (PV-4, CRS-030)', () => {
 });
 
 describe('teacher overview: empty states, errors, calls (NAV-005, R55)', () => {
-  it('every block has its own empty state; the quick actions are always there', async () => {
+  it('every block has its own empty state; with no drafts the way to a model, a chapter and a quiz (#855)', async () => {
     renderDashboard();
     await settled();
     for (const key of ['drafts', 'submitted', 'attention'])
@@ -515,7 +492,12 @@ describe('teacher overview: empty states, errors, calls (NAV-005, R55)', () => {
         .getByRole('link', { name: t('courses.create') })
         .getAttribute('href'),
     ).toBe('/courses/new');
-    expect(within(actionsGroup()).getAllByRole('link')).toHaveLength(3);
+    const ways = within(block('drafts.title')).getAllByRole('link');
+    expect(ways.map((a) => [a.textContent, a.getAttribute('href')])).toEqual([
+      [t('drafts.newModel'), '/models/new'],
+      [t('drafts.newChapter'), '/chapters/new'],
+      [t('drafts.newQuiz'), '/quizzes/new'],
+    ]);
     expect(screen.queryAllByRole('alert')).toHaveLength(0);
   });
 
