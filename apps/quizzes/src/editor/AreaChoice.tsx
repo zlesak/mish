@@ -14,6 +14,16 @@ export interface AreaOption {
 /** Without case and diacritics: "krcek" finds "Krček". */
 const fold = (text: string) => withoutInvisible(text.normalize('NFD').replace(/\p{M}+/gu, '')).toLocaleLowerCase('cs');
 
+/** The chosen area comes into the list's view. Only the list scrolls, never the page. */
+function revealChosen(list: HTMLElement | null) {
+  const option = list?.querySelector('[aria-selected="true"]');
+  if (!list || !option) return;
+  const at = option.getBoundingClientRect();
+  const shown = list.getBoundingClientRect();
+  if (at.top < shown.top) list.scrollTop -= shown.top - at.top;
+  else if (at.bottom > shown.bottom) list.scrollTop += at.bottom - shown.bottom;
+}
+
 export interface AreaChoiceProps {
   pointer: string;
   /** The areas of the chosen texture; empty while there is none to choose from. */
@@ -53,16 +63,12 @@ export function AreaChoice({ pointer, areas, value, onChange, errorMessage, said
   const current = active >= 0 && active < options.length ? active : -1;
   const optionId = (index: number) => `${id}-option-${index}`;
 
-  // The chosen area comes into the list's view. Only the list scrolls, never the page.
+  useLayoutEffect(() => revealChosen(listRef.current), [value, set, wide]);
+  // Also once a search is emptied; not while one is typed.
+  const searching = query !== '';
   useLayoutEffect(() => {
-    const list = listRef.current;
-    const option = list?.querySelector('[aria-selected="true"]');
-    if (!list || !option) return;
-    const at = option.getBoundingClientRect();
-    const shown = list.getBoundingClientRect();
-    if (at.top < shown.top) list.scrollTop -= shown.top - at.top;
-    else if (at.bottom > shown.bottom) list.scrollTop += at.bottom - shown.bottom;
-  }, [value, set, wide]);
+    if (!searching) revealChosen(listRef.current);
+  }, [searching]);
 
   const move = (index: number) => {
     setActive(index);
@@ -111,7 +117,7 @@ export function AreaChoice({ pointer, areas, value, onChange, errorMessage, said
         aria-controls={`${id}-list`}
         aria-activedescendant={current >= 0 ? optionId(current) : undefined}
         aria-invalid={errorMessage ? true : undefined}
-        aria-describedby={errorMessage ? `${error} ${hint}` : hint}
+        aria-describedby={`${errorMessage ? error : ''} ${areas.length > 0 ? hint : ''}`.trim() || undefined}
         placeholder={t('texture.areaSearch')}
         value={query}
         onChange={(event) => {
@@ -167,9 +173,11 @@ export function AreaChoice({ pointer, areas, value, onChange, errorMessage, said
           </Button>
         </div>
       ) : null}
-      <p id={hint} className={styles.hint}>
-        {t('texture.areaHint')}
-      </p>
+      {areas.length > 0 ? (
+        <p id={hint} className={styles.hint}>
+          {t('texture.areaHint')}
+        </p>
+      ) : null}
     </div>
   );
 }

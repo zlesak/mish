@@ -186,10 +186,13 @@ describe('the correct area of a texture question', () => {
     expect(screen.queryByText(finding)).toBeNull();
   });
 
-  it('a texture the model has no more is a finding too, with its area', async () => {
+  it('a texture the model has no more is the only finding, and no click on a model is offered', async () => {
     await show({ textureId: 't-gone', areaId: 'a-gone' }, { sceneOpen: false });
     expect(screen.getByText(t('findings.TEXTURE_NOT_FOUND', { question: 3 }))).toBeTruthy();
-    expect(screen.getByText(t('findings.AREA_NOT_FOUND', { question: 3 }))).toBeTruthy();
+    expect(screen.queryByText(t('findings.AREA_NOT_FOUND', { question: 3 }))).toBeNull();
+    expect(screen.queryByText(t('texture.areaHint'))).toBeNull();
+    expect(search().getAttribute('aria-invalid')).toBeNull();
+    expect(search().getAttribute('aria-describedby')).toBeNull();
     expect(changes).toHaveLength(0);
   });
 
@@ -234,6 +237,22 @@ describe('the correct area of a texture question', () => {
     for (const to of [true, false]) {
       list().scrollTop = 0;
       resize(to);
+      expect(list().scrollTop).toBe(240);
+    }
+  });
+
+  it('an emptied search brings the chosen area back into view, a typed one does not move the list to it', async () => {
+    await show({ areaId: 'a-neck' });
+    // jsdom lays nothing out: the list is 100 high and the chosen option lies under it.
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      return (this.getAttribute('role') === 'listbox' ? { top: 0, bottom: 100 } : { top: 300, bottom: 340 }) as DOMRect;
+    });
+    const u = userEvent.setup();
+    for (const empty of ['{Escape}', '{Backspace}']) {
+      list().scrollTop = 0;
+      await u.type(search(), 'k');
+      expect(list().scrollTop).toBe(0);
+      await u.keyboard(empty);
       expect(list().scrollTop).toBe(240);
     }
   });

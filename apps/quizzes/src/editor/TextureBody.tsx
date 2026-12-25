@@ -84,7 +84,8 @@ export function TextureBody({
     findingText(t, { code, params: { question: Number(pointer.split('/')[2]) + 1 } });
   const area = texture?.areas.find((a) => a.areaId === q.areaId);
   const textureShownError = textureError ?? (detail && q.textureId && !texture ? lost('TEXTURE_NOT_FOUND') : undefined);
-  const areaError = fail('key/areaId') ?? (detail && q.areaId && !area ? lost('AREA_NOT_FOUND') : undefined);
+  // Of a texture that is gone, only the texture is said (as Kontrola does).
+  const areaError = fail('key/areaId') ?? (texture && q.areaId && !area ? lost('AREA_NOT_FOUND') : undefined);
   const wide = useWideEditor();
   const sceneShown = !!(detail && texture && sceneOpen);
   const [sceneElement, setSceneElement] = useState<HTMLElement | null>(null);
