@@ -9,8 +9,9 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import type { LostSave, OpenCreate } from '@mish/api-client';
 import type { QuizInput, QuizWithAnswers } from '@mish/api-client/quizzes';
 import { I18nextProvider, type I18n } from '@mish/i18n';
-import type { DraftStore } from '@mish/ui/local-draft';
+import { draftKey, type DraftStore } from '@mish/ui/local-draft';
 import { showToast } from '@mish/ui/toast';
+import { fromQuiz } from '../../src/editor/draft';
 import type { ReloadResult } from '../../src/editor/saveState';
 import { useEditorFocus } from '../../src/editor/useEditorFocus';
 import { useQuizCheck } from '../../src/editor/useQuizCheck';
@@ -199,7 +200,7 @@ function editor(quiz?: QuizWithAnswers) {
       </QueryClientProvider>
     </I18nextProvider>,
   );
-  return { current, view };
+  return { current, view, unknownRef };
 }
 
 const rename = (current: ReturnType<typeof editor>['current'], name: string) =>
@@ -347,6 +348,80 @@ describe('saving', () => {
     expect(onCreated).toHaveBeenCalledWith('new1');
     expect(current.save.state.conflict).toEqual({ about: 'publish', unknown: false });
     expect(current.save.saving).toBeNull();
+  });
+});
+
+describe('the copy kept in the browser', () => {
+  const key = draftKey('alice-sub', 'quiz', 'q1');
+
+  it('a publish that met a conflict keeps the text past the version it was typed over', async () => {
+    answers['POST /api/quizzes/q1/publish'] = () => problem(409, 'VERSION_CONFLICT');
+    const { current } = editor(stored);
+    await rename(current, 'Moje');
+    await run(current, 'publish');
+    expect(current.save.state.conflict).toMatchObject({ about: 'publish' });
+    expect(await drafts.store!.get(key)).toMatchObject({ kept: true, body: { name: 'Moje' } });
+  });
+
+  it('a quiz deleted before its publish takes the offered text with it', async () => {
+    await drafts.store!.put(key, {
+      baseVersion: 3,
+      savedAt: Date.now() - 1000,
+      body: { ...fromQuiz(stored), name: 'Starší' },
+    });
+    answers['POST /api/quizzes/q1/publish'] = () => problem(404, 'NOT_FOUND');
+    const { current } = editor(stored);
+    await waitFor(async () => expect(await drafts.store!.keys()).toEqual([expect.stringContaining(`${key}~`)]));
+    await rename(current, 'Moje');
+    await run(current, 'publish');
+    await waitFor(async () => expect(await drafts.store!.keys()).toEqual([]));
+  });
+});
+
+describe('after a save', () => {
+  it('a publish without an answer is forgotten: the next save writes without reading the quiz', async () => {
+    const answer = gated(() => json({ ...stored, name: 'Poslaný', version: 4 }));
+    answers['PUT /api/quizzes/q1'] = answer.answer;
+    const { current, unknownRef } = editor(stored);
+    unknownRef.current = 3;
+    await rename(current, 'Poslaný');
+    const done = press(current, 'save');
+    await waitFor(() => expect(writes()).toHaveLength(1));
+    // Typed meanwhile, so the editor stays.
+    await rename(current, 'Psáno dál');
+    answer.release();
+    await done();
+    delete answers['PUT /api/quizzes/q1'];
+    requests = [];
+    await run(current, 'save');
+    expect(requests.map((r) => r.line)).toEqual(['PUT /api/quizzes/q1']);
+  });
+
+  it('a create found to have made older text is what the form is compared with from then on (#646)', async () => {
+    let first: Record<string, unknown> | undefined;
+    answers['POST /api/quizzes'] = () => {
+      if (!first) {
+        first = requests.at(-1)!.body;
+        throw new TypeError('Failed to fetch');
+      }
+      return json({ ...first, id: 'new1', version: 1, state: 'draft' }, 201);
+    };
+    answers['GET /api/quizzes/new1/with-answers'] = () => json({ ...stored, ...first, id: 'new1', version: 1 });
+    answers['PUT /api/quizzes/new1'] = () => problem(403, 'NOT_PERMITTED');
+    const { current } = editor();
+    await act(() => {
+      current.form.changeBasics({ name: 'Nový', description: 'Popis' });
+      const q = current.form.draft.questions[0]!;
+      if (q.type !== 'SINGLE_CHOICE') throw new Error('not single choice');
+      const options = q.options.map((o, i) => ({ ...o, text: String(i) }));
+      current.form.changeQuestion(q.uid, { ...q, text: 'Co?', options, correct: options[0]!.id });
+    });
+    await run(current, 'save');
+    await rename(current, 'Nový II');
+    await run(current, 'save');
+    expect(writes().map((r) => r.line)).toEqual(['POST /api/quizzes', 'POST /api/quizzes', 'PUT /api/quizzes/new1']);
+    expect(current.form.initial.name).toBe('Nový');
+    expect(current.form.draft.name).toBe('Nový II');
   });
 });
 

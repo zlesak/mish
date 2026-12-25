@@ -83,7 +83,7 @@ function failing(broken: string) {
 }
 
 const button = (name: string) => screen.getByRole<HTMLButtonElement>('button', { name });
-const rail = () => screen.getByTestId('scene-pickers').closest('[data-scene-overlay]')!;
+const rail = () => screen.getByTestId('specimen-panel').closest('[data-scene-overlay]')!;
 const cube = () => screen.getByRole('group', { name: 'Pohledy z os X, Y a Z' });
 const stage = () => document.querySelector('[data-tip-bounds]')!;
 

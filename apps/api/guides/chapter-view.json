@@ -73,7 +73,7 @@
         },
         "items": [
           {
-            "content": "Slovo s barevným čtverečkem je odkaz na oblast modelu. Po kliknutí se oblast v modelu zvýrazní, pole <b>Oblasti modelu</b> vlevo nahoře ve scéně ji ukáže a pod modelem se vypíše její název. Stejně se model sám natočí při otevření podkapitoly: na její hlavní oblast, nebo na první oblast, na kterou text odkazuje. Model je pod textem podkapitoly; na širokém displeji může být ve sloupci vedle textu.",
+            "content": "Slovo s barevným čtverečkem je odkaz na oblast modelu. Po kliknutí se oblast v modelu zvýrazní, v řádku dole ve scéně se ukáže barva, název oblasti a název textury. Všechny oblasti modelu najdete pod tlačítkem <b>Oblasti modelu</b> vlevo nahoře ve scéně (na telefonu pod modelem); křížkem v řádku výběr zrušíte. Stejně se model sám natočí při otevření podkapitoly: na její hlavní oblast, nebo na první oblast, na kterou text odkazuje. Model je pod textem podkapitoly; na širokém displeji může být ve sloupci vedle textu.",
             "meta": {},
             "items": []
           },
@@ -92,7 +92,7 @@
         "file": {
           "url": "/api/docs/images/chapter-view-area.webp"
         },
-        "alt": "3D model stehenní kosti v kapitole se zeleně zvýrazněnou hlavicí a polem Oblasti modelu s vybranou oblastí caput femoris",
+        "alt": "3D model stehenní kosti v kapitole se zeleně zvýrazněnou hlavicí a řádkem dole ve scéně s vybranou oblastí caput femoris",
         "caption": "Oblast zvýrazněná odkazem z textu",
         "withBorder": true
       }

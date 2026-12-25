@@ -6,7 +6,7 @@ import { partsBlendState } from '../../src/scene/partsBlend';
 import { ThreeJSScene } from '../../src/scene/ThreeJSScene';
 import { TextureManager } from '../../src/scene/TextureManager';
 import { ViewerController, type ViewerModel } from '../../src/scene/ViewerController';
-import { fakePartsWorker, partsTexture, settle } from '../partsWorker';
+import { fakePartsWorker, partsTexture, settle as answered } from '../partsWorker';
 
 // The mask worker that keys an areas texture: the real handler without a worker.
 const workers = vi.hoisted(() => ({ start: null as null | (() => Worker) }));
@@ -20,6 +20,14 @@ vi.mock('../../src/scene/TextureManager', async (original) => ({
 // WebGL here: rendering is a stand-in, the model and its textures are real objects, the worker the real handler.
 
 type Bag = Record<string, unknown>;
+
+/** The last load of the blend's code a scene asked for: a loaded machine takes its time over it. */
+let loading: Promise<unknown> = Promise.resolve();
+/** The code is there, and the worker has answered. */
+const settle = async () => {
+  await loading.catch(() => {});
+  await answered();
+};
 
 function setup(csv: Record<string, string[]> = { parts: ['#d22d40'], 'parts-2': ['#2d6fd2'] }) {
   const onPartsAsIs = vi.fn();
@@ -65,7 +73,7 @@ function setup(csv: Record<string, string[]> = { parts: ['#d22d40'], 'parts-2': 
   const worker = fakePartsWorker();
   workers.start = worker.start;
   const importPartsBlend = vi.fn(() => import('../../src/scene/partsBlend'));
-  internals['importPartsBlend'] = importPartsBlend;
+  internals['importPartsBlend'] = () => (loading = importPartsBlend());
   /** A highlight as the worker would draw it: a canvas texture of the main one with the area in. */
   const highlight = vi.spyOn(textureManager, 'applyMaskToMainTexture').mockImplementation(async (m) => {
     m.applyTexture(new THREE.CanvasTexture(document.createElement('canvas')));

@@ -533,7 +533,7 @@ Then(
     });
     // CH-037: the link names the area by id; the renamed area is found under its new name.
     await page.locator('section[data-step-content]:not([hidden])').getByRole('button', { name: LINK_SEVER }).click();
-    await expect(page.getByRole('status').filter({ hasText: area })).toHaveText(
+    await expect(page.getByRole('status').filter({ hasText: area })).toContainText(
       fill(t('viewer:areas.selected'), { name: area }),
     );
   },

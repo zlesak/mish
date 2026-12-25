@@ -168,8 +168,8 @@ export const Unavailable: Story = {
 };
 
 /**
- * The area combobox open with a search (#243): typing filters the options (case and diacritics ignored), ↓ moves the
- * active option. The test-runner runs axe on the open list in both modes and checks 320 px; without WebGL here so the
+ * The list of areas with a search (#243, #668): typing filters the options (case and diacritics ignored), ↓ moves the
+ * active option. The test-runner runs axe on the list in both modes and checks 320 px; without WebGL here so the
  * story settles in every runner.
  */
 export const AreaSearch: Story = {
@@ -178,6 +178,7 @@ export const AreaSearch: Story = {
   args: { detectWebGL2: () => false, poster },
   play: async ({ canvasElement }) => {
     const page = within(canvasElement);
+    await openPanel(canvasElement, 'Oblasti modelu');
     const box = page.getByRole('combobox', { name: 'Oblasti modelu' });
     await userEvent.type(box, 'pol');
     await userEvent.keyboard('{ArrowDown}');
@@ -205,13 +206,13 @@ export const AreasOfShownTexture: Story = {
   },
   play: async ({ canvasElement }) => {
     const page = within(canvasElement);
-    await userEvent.click(page.getByRole('combobox', { name: 'Oblasti modelu' }));
+    await openPanel(canvasElement, 'Oblasti modelu');
     await expect(page.getAllByRole('option').map((o) => o.textContent)).toEqual(['Diafýza', 'Epifýza']);
   },
 };
 
 /**
- * Quiz mode (#41, M3-6): areas by letters only – combobox options "Oblast A…C", title "Vybraná oblast: B"; the names
+ * Quiz mode (#41, M3-6): areas by letters only – options "Oblast A…C", the row says "Vybraná oblast: B"; the names
  * in `label` are never rendered. Selecting a letter highlights the area, clicking the model selects its letter.
  */
 export const QuizLetters: Story = {
@@ -219,7 +220,7 @@ export const QuizLetters: Story = {
   args: { areaLabels: 'letters', areas: letterAreas, highlightedArea: letterAreas[1], modelName: undefined },
 };
 
-/** Quiz mode without WebGL 2: the letters combobox is still the way to answer. */
+/** Quiz mode without WebGL 2: the list of letters is still the way to answer. */
 export const QuizLettersWithoutWebGL: Story = {
   tags: ['settled'],
   parameters: { viewerState: 'fallback' },
@@ -761,7 +762,14 @@ export const QuizWithoutCallouts: Story = {
   },
 };
 
-// VUI: the comboboxes (texture, then areas) and the appearance panel on the left edge of the stage, the view cube in
+/** #668: the panel is closed on a narrower screen; `section` names the one a phone opens. */
+async function openPanel(canvasElement: HTMLElement, section: 'Textura modelu' | 'Oblasti modelu') {
+  const page = within(canvasElement);
+  if (page.queryByRole('combobox', { name: section })) return;
+  await userEvent.click(page.getByRole('button', { name: new RegExp(`^(Textura a oblasti|${section})`) }));
+}
+
+// VUI, #668: the panel "Textura a oblasti" and the appearance panel on the left edge of the stage, the view cube in
 // its top right corner. The test-runner runs axe on each of them in both modes, checks 320 px and the cube's caption.
 
 const textures = [
@@ -784,24 +792,41 @@ export const TextureCombobox: Story = {
   render: (args) => <WithTextureSwitch {...args} />,
   play: async ({ canvasElement }) => {
     const page = within(canvasElement);
+    await openPanel(canvasElement, 'Textura modelu');
     const box = page.getByRole('combobox', { name: 'Textura modelu' });
     await expect(box).toHaveValue('Původní vzhled');
     await userEvent.click(box);
-    await userEvent.click(page.getByRole('option', { name: 'Oblasti' }));
-    await expect(box).toHaveValue('Oblasti');
-    await userEvent.click(page.getByRole('combobox', { name: 'Oblasti modelu' }));
+    await userEvent.click(page.getByRole('option', { name: 'Oblasti (3)' }));
+    await expect(box).toHaveValue('Oblasti (3)');
     await expect(page.getAllByRole('option').map((o) => o.textContent)).toEqual([
       'Horní polokoule',
       'Rovník',
       'Dolní polokoule',
     ]);
-    // The open list stays inside the stage (which clips).
+    // The list of areas stays inside the stage (which clips).
     const stage = canvasElement.querySelector('[data-tip-bounds]')!.getBoundingClientRect();
-    await expect(page.getByRole('listbox').getBoundingClientRect().bottom).toBeLessThanOrEqual(stage.bottom);
+    await expect(
+      page.getByRole('listbox', { name: 'Oblasti modelu' }).getBoundingClientRect().bottom,
+    ).toBeLessThanOrEqual(stage.bottom);
   },
 };
 
-/** "Vzhled" opened from its own toggle on the left, below the comboboxes – never over them. */
+/** #668: a long list in a window lower than the stage; the test-runner walks it with real keys (`area-keys`). */
+export const AreaListLowWindow: Story = {
+  tags: ['webgl-render', 'viewport-low', 'area-keys'],
+  args: {
+    areas: Array.from({ length: 12 }, (_, i) => ({
+      textureId: 'areas',
+      color: `#${(0x102030 + i * 0x0a0b0c).toString(16)}`,
+      label: `Oblast číslo ${i + 1}`,
+    })),
+  },
+  play: async ({ canvasElement }) => {
+    await openPanel(canvasElement, 'Oblasti modelu');
+  },
+};
+
+/** "Vzhled" opened from its own toggle on the left, below the panel of textures and areas – never over it. */
 export const AppearanceOpen: Story = {
   tags: ['webgl-render'],
   play: async ({ canvasElement }) => {
@@ -809,8 +834,8 @@ export const AppearanceOpen: Story = {
     await userEvent.click(page.getByRole('button', { name: 'Zobrazit vzhled' }));
     const panel = page.getByRole('group', { name: 'Vzhled scény' });
     await expect(panel).toBeVisible();
-    const combo = page.getByRole('combobox', { name: 'Oblasti modelu' }).getBoundingClientRect();
-    await expect(panel.getBoundingClientRect().top).toBeGreaterThanOrEqual(combo.bottom);
+    const areasPanel = page.getByTestId('specimen-panel').getBoundingClientRect();
+    await expect(panel.getBoundingClientRect().top).toBeGreaterThanOrEqual(areasPanel.bottom);
     // Leave the focus, so the runner sees the toggle's tooltip like every other.
     (document.activeElement as HTMLElement | null)?.blur();
   },
@@ -863,7 +888,7 @@ async function expectCubeApart(canvasElement: HTMLElement) {
   const cube = page.getByRole('group', { name: 'Pohledy z os X, Y a Z' });
   const block = cube.getBoundingClientRect();
   const others = [
-    page.queryByTestId('scene-pickers'),
+    page.queryByTestId('specimen-panel'),
     page.queryByRole('button', { name: /^(Zobrazit|Skrýt) vzhled$/ }),
     page.getByRole('group', { name: 'Ovládání modelu' }),
   ];
@@ -991,9 +1016,8 @@ export const ViewCubeLatin: Story = {
 };
 
 /**
- * Phone (393 px): the comboboxes above the model, the appearance toggle over its top left corner and – #287 – the cube
- * folded to its 2.5rem orientation icon in the top right one, so it covers neither the model nor the area list; a tap
- * opens it.
+ * Phone (393 px): the two buttons of the panel and "Vzhled" below the model and – #287 – the cube folded to its 2.5rem
+ * orientation icon in the model's top right corner; a tap opens it.
  */
 export const Phone: Story = {
   tags: ['webgl-render', 'viewport-393'],
@@ -1001,8 +1025,8 @@ export const Phone: Story = {
   play: async ({ canvasElement }) => {
     const page = within(canvasElement);
     const model = (await page.findByRole('application')).getBoundingClientRect();
-    const pickers = page.getByTestId('scene-pickers').getBoundingClientRect();
-    await expect(pickers.bottom).toBeLessThanOrEqual(model.top + 1);
+    const textureButton = page.getByRole('button', { name: /^Textura modelu/ }).getBoundingClientRect();
+    await expect(textureButton.top).toBeGreaterThanOrEqual(model.bottom - 1);
     const group = page.getByRole('group', { name: 'Pohledy z os X, Y a Z' });
     await expect(page.getByRole('button', { name: 'Zobrazit kostku pohledů' })).toHaveAttribute(
       'aria-expanded',
@@ -1117,11 +1141,12 @@ async function expectCubeClear(canvasElement: HTMLElement) {
   }
 }
 
-/** Opens "Vzhled" with the colour background (its longest content) and both comboboxes above it. */
+/** Opens "Vzhled" with the colour background (its longest content), with a texture chosen in the panel first. */
 async function openAppearance(canvasElement: HTMLElement) {
   const page = within(canvasElement);
+  await openPanel(canvasElement, 'Textura modelu');
   await userEvent.click(page.getByRole('combobox', { name: 'Textura modelu' }));
-  await userEvent.click(page.getByRole('option', { name: 'Oblasti' }));
+  await userEvent.click(page.getByRole('option', { name: 'Oblasti (3)' }));
   await userEvent.click(page.getByRole('button', { name: 'Zobrazit vzhled' }));
   await userEvent.selectOptions(page.getByLabelText('Pozadí'), 'color');
 }
@@ -1143,7 +1168,10 @@ export const AppearanceBesideCameraPanel: Story = {
     await expectAppearanceUnobscured(canvasElement);
     await expectCubeApart(canvasElement);
     for (const name of ['Oddálit', 'Otočit nahoru', 'Přiblížit', 'Zaměřit oblast', 'Celá obrazovka']) {
-      await expectWhole(page.getByRole('button', { name }));
+      const button = page.getByRole('button', { name });
+      // The stage is taller than this window (450 px): the page scrolls to what lies under its edge.
+      button.scrollIntoView({ block: 'nearest' });
+      await expectWhole(button);
     }
     (document.activeElement as HTMLElement | null)?.blur();
   },

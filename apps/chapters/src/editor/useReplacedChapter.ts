@@ -1,5 +1,5 @@
-// Someone else's write of the chapter from its own editor: a Moodle import into it, a version restored. The editor then
-// starts again from the new version.
+// A write of the chapter from its own editor that is not a save of the form: a Moodle import into it, a version
+// restored. The editor then starts again from the new version.
 import type { RefObject } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { editorQueryKey } from '@mish/api-client';
@@ -27,7 +27,7 @@ export function useReplacedChapter(input: ReplacedChapterInput) {
   const queryClient = useQueryClient();
 
   /**
-   * PV-12: the import was written into this chapter (a new version), however its dialog ended (DEVCR-PV-12 MINOR-1).
+   * PV-12: the import was written into this chapter (a new version), however its dialog ended.
    * The editor reads the chapter again and starts from it (the page keys the form on the version); the local draft of
    * the old version is dropped (the dialog said unsaved changes go), other remotes are told.
    */

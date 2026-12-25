@@ -4,6 +4,7 @@
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { chosenOption } from '../areas';
 import { renderWithI18n } from '../i18n';
 import type { ViewerArea } from '../../src/react/areas';
 import { ModelViewer, type ModelViewerProps } from '../../src/react/ModelViewer';
@@ -132,7 +133,7 @@ describe('a lost graphics context (#720)', () => {
     expect(canvas()).not.toBe(lost);
     expect(screen.queryByText(TITLE)).toBeNull();
     expect(document.activeElement).toBe(screen.getByRole('application'));
-    expect(screen.getByRole<HTMLInputElement>('combobox').value).toBe('Hlavice');
+    expect(chosenOption()).toBe('Hlavice');
     await waitFor(() => expect(restore).toHaveBeenCalledOnce());
     expect(restore.mock.calls[0]![0]).toHaveProperty('position');
   });
