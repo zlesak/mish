@@ -441,14 +441,16 @@ describe('the main link while the progress is not known (#802)', () => {
   });
 
   it.each([
-    ['its chapter is not in the course any more', ['c1', 'c4'], 200],
-    ['the new answer is a failure', ['c1', 'c3'], 500],
-  ])('the link kept through a change of the course gives way when %s', async (_, ids, status) => {
+    ['its chapter is not in the course any more', ['c1', 'c4'], [], 200],
+    ['the student cannot open its chapter any more', ['c1', 'c3', 'c4'], ['c3'], 200],
+    ['the new answer is a failure', ['c1', 'c3'], [], 500],
+  ])('the link kept through a change of the course gives way when %s', async (_, ids, closed, status) => {
     const client = testQueryClient();
     render(remote(i18n, '/courses/K', client));
     const link = await screen.findByRole('link', { name: t('page.continue', { name: 'Koncový mozek' }) });
     const answer = held();
-    shown = { ...course, chapters: course.chapters.filter((c) => ids.includes(c.chapterId)) };
+    const kept = course.chapters.filter((c) => ids.includes(c.chapterId));
+    shown = { ...course, chapters: kept.map((c) => ({ ...c, accessible: !closed.some((id) => id === c.chapterId) })) };
     await act(async () => {
       void client.invalidateQueries();
     });
