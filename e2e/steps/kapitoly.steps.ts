@@ -129,8 +129,14 @@ Given(
   },
 );
 
+// Reading to the end of the shown subchapter (CH-030). Without WebGL 2 (Firefox on CI) the notice and the list of
+// areas stand above the text, so even a short subchapter does not end on the first screen.
+const readToEnd = (page: Page) =>
+  page.locator('[data-step-end]:not([hidden])').evaluate((end) => end.scrollIntoView({ block: 'center' }));
+
 Then('vidí v ní podkapitolu {int}', async ({ page, own }, n: number) => {
   await expect(shownText(page).getByRole('heading', { level: 2 }).first()).toHaveText(own.subchapters[n - 1]!);
+  await readToEnd(page);
 });
 
 When('v ní klikne v pruhu postupu na podkapitolu {int}', async ({ page, own }, n: number) => {
@@ -138,6 +144,7 @@ When('v ní klikne v pruhu postupu na podkapitolu {int}', async ({ page, own }, 
     .getByRole('button', { name: new RegExp(`^${n}\\. ${own.subchapters[n - 1]}`) })
     .click();
   await expect(shownText(page).getByRole('heading', { level: 2 }).first()).toHaveText(own.subchapters[n - 1]!);
+  await readToEnd(page);
 });
 
 // The reader writes at most once per 10 s per chapter, so the server catches up after up to ~20 s.

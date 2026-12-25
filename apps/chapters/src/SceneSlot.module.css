@@ -27,3 +27,26 @@
     min-block-size: 18rem;
   }
 }
+
+/* The reader's scene (#613): the box of the code on its way takes the column's height. */
+@media (height >= 30rem) {
+  /* stylelint-disable-next-line selector-pseudo-class-no-unknown -- CSS Modules :global, the mark of the host */
+  :global([data-viewer-fill]) .slot {
+    flex: 1;
+    aspect-ratio: auto;
+    min-block-size: 0;
+    border: 0;
+    background: transparent;
+    color: var(--mish-color-on-stage);
+  }
+}
+
+/* A notice in that column (no model to show) is as tall as its words, not as the box of a model. */
+/* stylelint-disable-next-line selector-pseudo-class-no-unknown -- CSS Modules :global, the mark of the host */
+:global([data-viewer-notice]) .notice,
+/* stylelint-disable-next-line selector-pseudo-class-no-unknown -- the same */
+:global([data-viewer-fill]) .notice {
+  aspect-ratio: auto;
+  min-block-size: 0;
+  padding: var(--mish-space-4);
+}
