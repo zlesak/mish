@@ -47,11 +47,11 @@ describe('the viewer filling a column of a host (#613)', () => {
     const rule = low.slice(0, low.indexOf('\n}'));
     // Lower than the window less the header and a bar above it; never its 20rem or 4:3, which are higher than it.
     expect(rule).toMatch(
-      /\.stage:not\(\[data-fullscreen\]\) \{\s*aspect-ratio: auto;\s*min-block-size: 0;\s*block-size: var\(--mish-stage-low, max\(100svh - 11rem, min\(12rem, 60svh\)\)\);/,
+      /\.stage:not\(\[data-fullscreen\]\) \{\s*aspect-ratio: auto;\s*min-block-size: 0;\s*block-size: var\(--mish-stage-low, max\(100svh - 11rem, 13rem\)\);/,
     );
     // An opened panel is taller, and still leaves a strip under the header (the model detail opens one by itself).
     expect(rule).toMatch(
-      /:has\(button\[aria-expanded='true'\]:not\(\[data-toggletip\] button\)\) \{\s*block-size: var\(--mish-stage-low, calc\(100svh - 7rem\)\);/,
+      /:has\(button\[aria-expanded='true'\]:not\(\[data-toggletip\] button\)\) \{\s*block-size: var\(--mish-stage-low, max\(100svh - 7rem, 13rem\)\);/,
     );
   });
 
@@ -85,6 +85,6 @@ it('#825: in a low window an opened list of areas may make the stage higher, as 
   const flat = css.replace(/\s+/g, ' ').replace(/\( /g, '(').replace(/ \)/g, ')');
   expect(flat).toContain(
     ":has([data-panel-content]:not([hidden]) [data-panel-section='areas']:not([hidden]) [role='listbox']) " +
-      '{ block-size: max(var(--mish-stage-low, calc(100svh - 7rem)), var(--mish-stage-list, 0rem)); }',
+      '{ block-size: max(var(--mish-stage-low, max(100svh - 7rem, 13rem)), var(--mish-stage-list, 0rem)); }',
   );
 });

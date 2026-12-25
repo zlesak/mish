@@ -32,7 +32,7 @@ describe('the box of the viewer', () => {
     const at = css.indexOf('@media (width >= 40rem) and (width < 64rem) and (height < 30rem)');
     expect(at).toBeGreaterThan(0);
     expect(css.slice(at)).toMatch(
-      /\[data-viewer-fill\]\) \.slot \{\s*aspect-ratio: auto;\s*min-block-size: 0;\s*block-size: max\(100svh - 11rem, min\(12rem, 60svh\)\);/,
+      /\[data-viewer-fill\]\) \.slot \{\s*aspect-ratio: auto;\s*min-block-size: 0;\s*block-size: max\(100svh - 11rem, 13rem\);/,
     );
   });
 

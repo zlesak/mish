@@ -86,6 +86,6 @@
   :global([data-viewer-fill]) .slot {
     aspect-ratio: auto;
     min-block-size: 0;
-    block-size: max(100svh - 11rem, min(12rem, 60svh));
+    block-size: max(100svh - 11rem, 13rem);
   }
 }
