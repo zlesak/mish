@@ -5,6 +5,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { apiAs } from '../lib/api';
 import { expectFilesClean, fileInput, fileRow, modelFiles, modelIdOf, type UploadFile } from '../lib/models';
 import { modelRendered } from '../lib/scene';
+import { readSeed } from '../lib/seed';
 import { useSession } from '../lib/session';
 import { texts } from '../lib/texts';
 
@@ -96,5 +97,34 @@ test(
     } finally {
       await api.dispose();
     }
+  },
+);
+
+// #815: a phone with large text. The save's spinner makes the bar's row taller, which must not let the bar go and take
+// the pressed button thousands of pixels down the page. The save is never answered, so the seeded model stays as it is.
+test(
+  'large text on a phone: the pressed save button stays where it is (#815)',
+  { tag: ['@models', '@stack', '@cross-browser'] },
+  async ({ page, context }) => {
+    await useSession(context, 'alice');
+    const id = readSeed().model;
+    if (!id) throw new Error('no seeded model: run the warm-up project first (lib/seed.ts)');
+    await page.setViewportSize({ width: 390, height: 700 });
+    await page.goto(`/models/${id}/edit`);
+    const name = page.getByRole('textbox', { name: t.form.name });
+    await expect(name).toHaveValue(/./);
+    await page.evaluate(() => (document.documentElement.style.fontSize = '200%'));
+    await name.fill(`${await name.inputValue()} velké písmo`);
+    await page.route(`**/api/models/${id}`, (route) =>
+      route.request().method() === 'PUT' ? undefined : route.fallback(),
+    );
+    const bar = page.locator('[data-mish-save-bar]');
+    const button = bar.locator('[data-save-button="draft"]');
+    await button.scrollIntoViewIfNeeded();
+    const unstuck = await bar.getAttribute('data-unstuck');
+    await button.click();
+    await expect(button).toHaveAttribute('aria-disabled', 'true');
+    await expect(button).toBeInViewport({ ratio: 1 });
+    expect(await bar.getAttribute('data-unstuck'), 'a save does not decide whether the bar sticks').toBe(unstuck);
   },
 );

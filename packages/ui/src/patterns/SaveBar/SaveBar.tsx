@@ -69,13 +69,29 @@ function useReservedHeight(element: HTMLDivElement | null): void {
     const root = document.documentElement;
     const viewport = window.visualViewport;
     let height = element.offsetHeight;
+    // The row is judged at rest, and again only for another window, width, text size or other buttons: a save, or what
+    // the form says of itself, never lets the bar go or back while one is at work (#815).
+    let judged = '';
+    let high = false;
+    const judge = () => {
+      const row = element.lastElementChild as HTMLElement;
+      // A spinner and its words: judged once the save has ended.
+      if (row.querySelector('[data-pending]')) return;
+      const key = [
+        window.innerWidth,
+        window.innerHeight,
+        element.offsetWidth,
+        getComputedStyle(root).fontSize,
+        ...Array.from(row.lastElementChild!.querySelectorAll('a, button'), (control) => control.textContent),
+      ].join();
+      if (key === judged) return;
+      judged = key;
+      high = row.offsetHeight > window.innerHeight * ROW_SHARE;
+    };
     const update = () => {
       const covered = viewport ? window.innerHeight - viewport.height * viewport.scale : 0;
-      const row = element.lastElementChild as HTMLElement;
-      element.toggleAttribute(
-        'data-unstuck',
-        covered > KEYBOARD_PX || row.offsetHeight > window.innerHeight * ROW_SHARE,
-      );
+      judge();
+      element.toggleAttribute('data-unstuck', covered > KEYBOARD_PX || high);
       const stuck = getComputedStyle(element).position === 'sticky';
       root.style.setProperty(SAVE_BAR_HEIGHT_VAR, `${stuck ? height : 0}px`);
     };
@@ -103,12 +119,23 @@ function useReservedHeight(element: HTMLDivElement | null): void {
 /** Between the bar and what was scrolled out from under it. */
 const GAP_PX = 8;
 
+/** The line being written in a text editor: the editor itself may be taller than the window. */
+function caretBox(): DOMRect | undefined {
+  const selection = window.getSelection();
+  if (!selection?.rangeCount) return undefined;
+  const range = selection.getRangeAt(0);
+  const box = range.getBoundingClientRect();
+  // An empty line has no box of its own.
+  return !box.height && range.startContainer instanceof Element ? range.startContainer.getBoundingClientRect() : box;
+}
+
 /**
  * WebKit does not heed `scroll-padding` when the keyboard moves the focus, and leaves a field that is partly in the
  * window where it is, under the bar. The page is scrolled by what the bar covers. A pointer only reaches what is seen,
  * and scrolling under it would lose the click. The text of an editor follows its caret by itself (createEditor.ts).
  * Only what the bar saves (its own container): a dialog, list or menu stands over the page, which stays where it is.
- * The same when the bar grows over the focused field, by a message about the save (#764), unless the reader has
+ * The same when the bar grows over the focused field, by a save and its messages (#764, #815). A bar let go stands in
+ * the page instead: as it grows, its messages and the pressed button are kept in the window, unless the reader has
  * scrolled by hand since.
  */
 function useUncoveredFocus(element: HTMLDivElement | null): void {
@@ -123,9 +150,15 @@ function useUncoveredFocus(element: HTMLDivElement | null): void {
     const onKey = () => ((byPointer = false), (byHand = false));
     const onHand = () => (byHand = true);
     const uncover = (target: HTMLElement) => {
-      if (!element.parentElement?.contains(target) || element.contains(target) || target.isContentEditable) return;
+      if (element.contains(target)) {
+        if (byHand || getComputedStyle(element).position === 'sticky') return;
+        element.firstElementChild!.scrollIntoView({ block: 'nearest' });
+        return target.scrollIntoView({ block: 'nearest' });
+      }
+      if (!element.parentElement?.contains(target)) return;
       const bar = element.getBoundingClientRect();
-      const field = target.getBoundingClientRect();
+      const field = target.isContentEditable ? caretBox() : target.getBoundingClientRect();
+      if (!field) return;
       const covered = field.bottom > bar.top && field.top < bar.bottom;
       // Never so far that the start of the field leaves the window.
       if (covered) window.scrollBy(0, Math.max(0, Math.min(field.bottom - bar.top + GAP_PX, field.top)));
@@ -137,7 +170,9 @@ function useUncoveredFocus(element: HTMLDivElement | null): void {
       frame = requestAnimationFrame(() => (later = requestAnimationFrame(() => uncover(target))));
     };
     const onFocus = (event: FocusEvent) => {
-      if (!byPointer) soon(event.target as HTMLElement);
+      const target = event.target as HTMLElement;
+      // The bar's own controls are the browser's to show, a text editor follows its caret.
+      if (!byPointer && !element.contains(target) && !target.isContentEditable) soon(target);
     };
     // A frame later than the report: scrolling inside it would be a "ResizeObserver loop".
     const observer =
@@ -146,7 +181,7 @@ function useUncoveredFocus(element: HTMLDivElement | null): void {
         : new ResizeObserver(() => {
             const grown = element.offsetHeight > height;
             height = element.offsetHeight;
-            if (grown && !byHand) soon(document.activeElement as HTMLElement);
+            if (grown) soon(document.activeElement as HTMLElement);
           });
     observer?.observe(element);
     document.addEventListener('pointerdown', onPointer, true);

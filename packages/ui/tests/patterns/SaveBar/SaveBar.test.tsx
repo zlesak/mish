@@ -12,6 +12,10 @@ let i18n: I18n;
 beforeAll(async () => {
   i18n = await createI18n({ language: 'cs' });
 });
+beforeAll(() => {
+  // jsdom has none.
+  Element.prototype.scrollIntoView ??= () => undefined;
+});
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
@@ -173,7 +177,7 @@ describe('a bar that grows over the focused field (#764)', () => {
     for (let i = 0; i < 3; i += 1) await frame();
   };
   /** The bar at 600 px with a focused field above it; `grow` makes it higher and reports the new size. */
-  async function stand(top = 540, bottom = 590) {
+  async function stand(top = 540, bottom = 590, make = () => document.createElement('input') as HTMLElement) {
     const reports: ((entries: never[]) => void)[] = [];
     vi.stubGlobal(
       'ResizeObserver',
@@ -188,7 +192,7 @@ describe('a bar that grows over the focused field (#764)', () => {
     const height = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(60);
     view();
     bar().getBoundingClientRect = rect(600, 660);
-    const input = bar().parentElement!.appendChild(document.createElement('input'));
+    const input = bar().parentElement!.appendChild(make());
     input.getBoundingClientRect = rect(top, bottom);
     const scrollBy = vi.fn();
     vi.stubGlobal('scrollBy', scrollBy);
@@ -217,14 +221,152 @@ describe('a bar that grows over the focused field (#764)', () => {
     expect(scrollBy).not.toHaveBeenCalled();
   });
 
-  it.each(['wheel', 'touchmove'])('moves nothing while the reader scrolls by hand (%s)', async (event) => {
+  // #815: type, scroll a little with the wheel, and a message about the save comes.
+  it.each(['wheel', 'touchmove'])('also after the reader scrolled by hand (%s)', async (event) => {
     const { grow, scrollBy } = await stand();
     document.dispatchEvent(new Event(event));
     await grow(40);
+    expect(scrollBy.mock.calls).toEqual([[0, 38]]);
+  });
+
+  it('keeps the line being written in a text editor in sight (#815)', async () => {
+    const range = { getBoundingClientRect: () => ({ top: 565, bottom: 590, height: 25 }) as DOMRect };
+    vi.spyOn(window, 'getSelection').mockReturnValue({ rangeCount: 1, getRangeAt: () => range } as never);
+    const editor = () => {
+      const node = document.createElement('div');
+      node.tabIndex = 0;
+      Object.defineProperty(node, 'isContentEditable', { value: true });
+      return node;
+    };
+    // The editor itself is far taller than the window: only its caret counts.
+    const { grow, scrollBy } = await stand(-900, 1500, editor);
     expect(scrollBy).not.toHaveBeenCalled();
-    document.dispatchEvent(new Event('keydown'));
-    await grow(50);
-    expect(scrollBy).toHaveBeenCalledOnce();
+    await grow(40);
+    expect(scrollBy.mock.calls).toEqual([[0, 38]]);
+  });
+});
+
+describe('whether the bar sticks (#815)', () => {
+  /** A window of 768 px: the bar is let go when its row is higher than 307 px. */
+  function stand(row: number) {
+    const reports: ((entries: never[]) => void)[] = [];
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(report: (entries: never[]) => void) {
+          reports.push(report);
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+    const height = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(row);
+    const bars = (label: string, pending = false) => (
+      <I18nextProvider i18n={i18n}>
+        <SaveBar label="Akce">
+          <button type="button" data-pending={pending || undefined}>
+            {label}
+          </button>
+        </SaveBar>
+      </I18nextProvider>
+    );
+    const { rerender } = render(bars('Uložit'));
+    const report = () => reports.forEach((call) => call([]));
+    return {
+      /** The row changes its height, and the bar reports its new size. */
+      row: (next: number) => (height.mockReturnValue(next), report()),
+      buttons: (label: string, pending?: boolean) => rerender(bars(label, pending)),
+    };
+  }
+  const unstuck = () => bar().hasAttribute('data-unstuck');
+  const resize = () => window.dispatchEvent(new Event('resize'));
+  afterEach(() => vi.stubGlobal('innerHeight', 768));
+
+  it.each([
+    [280, 330, false],
+    [330, 280, true],
+  ])('a save does not change it (row %i, saving %i)', (rest, saving, gone) => {
+    const { row, buttons } = stand(rest);
+    expect(unstuck()).toBe(gone);
+    buttons('Uložit', true);
+    row(saving);
+    resize();
+    expect(unstuck()).toBe(gone);
+  });
+
+  it('nor does what the state of the form says', () => {
+    const { row } = stand(280);
+    row(330);
+    expect(unstuck()).toBe(false);
+  });
+
+  it('a window, a text size and other buttons do', () => {
+    const { row, buttons } = stand(280);
+    row(330);
+    vi.stubGlobal('innerHeight', 760);
+    resize();
+    expect(unstuck()).toBe(true);
+    row(280);
+    document.documentElement.style.fontSize = '20px';
+    resize();
+    expect(unstuck()).toBe(false);
+    buttons('Uložit a publikovat');
+    row(330);
+    expect(unstuck()).toBe(true);
+  });
+
+  it('what changed during a save is judged once it has ended', () => {
+    const { row, buttons } = stand(280);
+    buttons('Uložit', true);
+    vi.stubGlobal('innerHeight', 600);
+    resize();
+    expect(unstuck()).toBe(false);
+    buttons('Uložit');
+    row(281);
+    expect(unstuck()).toBe(true);
+  });
+});
+
+describe('a bar let go, standing in the page (#815)', () => {
+  async function stand() {
+    const reports: ((entries: never[]) => void)[] = [];
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(report: (entries: never[]) => void) {
+          reports.push(report);
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+    layout(60, 'static');
+    view({ notices: 'Ukládání trvá déle' });
+    const seen: string[] = [];
+    vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (this: Element) {
+      seen.push(this.textContent ?? '');
+    });
+    const button = screen.getByRole('button', { name: 'Uložit' });
+    button.focus();
+    const grow = async () => {
+      vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(200);
+      reports.forEach((report) => report([]));
+      for (let i = 0; i < 3; i += 1) await new Promise((resolve) => requestAnimationFrame(resolve));
+    };
+    return { grow, seen };
+  }
+
+  it('brings the message and then the pressed button into sight when it grows', async () => {
+    const { grow, seen } = await stand();
+    await grow();
+    expect(seen).toEqual(['Ukládání trvá déle', 'Uložit']);
+  });
+
+  it('leaves a reader who has scrolled away', async () => {
+    const { grow, seen } = await stand();
+    document.dispatchEvent(new Event('wheel'));
+    await grow();
+    expect(seen).toEqual([]);
   });
 });
 
