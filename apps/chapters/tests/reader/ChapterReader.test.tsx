@@ -840,8 +840,16 @@ describe('the size of the scene (#613)', () => {
     expect(columns().hasAttribute('data-collapsed')).toBe(true);
     expect(screen.getByRole('button', { name: t('reader.model.expand') }).getAttribute('aria-expanded')).toBe('false');
     expect(screen.getByTestId('scene')).toBe(scene);
+    // #858: the handle is the way back; the keyboard went to it.
+    const handle = screen.getByRole('button', { name: t('reader.model.expand') });
+    expect(document.activeElement).toBe(handle);
     await userEvent.click(link);
     expect(columns().hasAttribute('data-collapsed')).toBe(false);
+    expect(screen.queryByRole('button', { name: t('reader.model.expand') })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: t('reader.model.collapse') }));
+    await userEvent.click(screen.getByRole('button', { name: t('reader.model.expand') }));
+    expect(columns().hasAttribute('data-collapsed')).toBe(false);
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: t('reader.model.collapse') }));
   });
 
   /** The window's width in rem, for the queries of the reader; the returned function changes it. */

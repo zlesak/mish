@@ -17,6 +17,7 @@ import { hasNoWebGL2, looseSceneRule, revealUnderScene, useWideColumns } from '@
 import { useTranslation } from '@mish/i18n';
 import { Button } from '@mish/ui/button';
 import { WIDE_QUERY } from './useFloatingNav';
+import { useCollapseMove, type CollapseMove } from './useCollapseMove';
 import styles from './Reader.module.css';
 
 export interface SceneSize {
@@ -28,6 +29,8 @@ export interface SceneSize {
   collapsed: boolean;
   toggleEnlarged: () => void;
   setCollapsed: (collapsed: boolean) => void;
+  /** #858: how the layout takes a change of `collapsed` (useCollapseMove); it calls `apply` to make it. */
+  moveRef: RefObject<CollapseMove | null>;
 }
 
 /** Another step (`stepKey`) shows its text again; a collapsed model stays collapsed. */
@@ -38,6 +41,7 @@ export function useSceneSize(stepKey: unknown): SceneSize {
   if (enlargedOn !== null && !enlarged) setEnlargedOn(null);
   // Where the reader was in the text, to go back there.
   const placeRef = useRef(0);
+  const moveRef = useRef<CollapseMove | null>(null);
   // A state the layout has no button to leave ends with the layout: nothing to enlarge on a phone, nothing to collapse
   // beside the text.
   useEffect(() => {
@@ -59,7 +63,13 @@ export function useSceneSize(stepKey: unknown): SceneSize {
   return {
     enlarged,
     collapsed,
-    setCollapsed,
+    moveRef,
+    setCollapsed: (next) => {
+      if (next === collapsed) return;
+      const move = moveRef.current;
+      if (move) move(next, () => setCollapsed(next));
+      else setCollapsed(next);
+    },
     place: () => placeRef.current,
     toggleEnlarged: () => {
       if (!enlarged) placeRef.current = window.scrollY;
@@ -210,6 +220,9 @@ export function ReaderColumns({
   const clearOfBar = useClearOfBar(rootRef);
   const [plain] = useState(hasNoWebGL2);
   const columns = scene !== null && !plain;
+  const collapsed = columns && !notice && size.collapsed;
+  const handleRef = useRef<HTMLSpanElement>(null);
+  const pressed = useCollapseMove({ textRef, barRef, handleRef, size });
 
   const probeRef = useRef<HTMLSpanElement>(null);
   // Whether the narrow scene sticks: looseSceneRule. Its height only keeps the text clear of it, and that of the bar at
@@ -288,9 +301,12 @@ export function ReaderColumns({
                 variant="secondary"
                 className={styles.collapse}
                 aria-expanded={!size.collapsed}
-                onPress={() => size.setCollapsed(!size.collapsed)}
+                onPress={() => {
+                  pressed();
+                  size.setCollapsed(true);
+                }}
               >
-                {size.collapsed ? t('reader.model.expand') : t('reader.model.collapse')}
+                {t('reader.model.collapse')}
               </Button>
             </>
           )}
@@ -309,6 +325,33 @@ export function ReaderColumns({
         </div>
       </section>
     );
+
+  // #858: a collapsed model leaves the page; this is the way back, from anywhere in the chapter.
+  const handle = (
+    <span
+      key="handle"
+      ref={handleRef}
+      className={styles.handle}
+      onFocus={(event) => {
+        heldRef.current = event.target;
+      }}
+      onBlur={(event) => {
+        if (event.target.getClientRects().length) heldRef.current = null;
+      }}
+    >
+      <Button
+        variant="secondary"
+        aria-label={t('reader.model.expand')}
+        aria-expanded={false}
+        onPress={() => {
+          pressed();
+          size.setCollapsed(false);
+        }}
+      >
+        <span aria-hidden="true">›</span>
+      </Button>
+    </span>
+  );
 
   const textColumn = (
     <div
@@ -332,11 +375,12 @@ export function ReaderColumns({
       data-plain={columns ? undefined : ''}
       data-notice={columns && notice ? '' : undefined}
       data-enlarged={columns && !notice && size.enlarged ? '' : undefined}
-      data-collapsed={columns && !notice && size.collapsed ? '' : undefined}
+      data-collapsed={collapsed ? '' : undefined}
     >
       {/* One flat list, so no column mounts again when the scene comes or the layout changes. */}
       {[
         <span key="probe" ref={probeRef} className={styles.textProbe} aria-hidden="true" />,
+        ...(collapsed ? [handle] : []),
         ...(!columns ? [textColumn] : wide ? [textColumn, sceneColumn] : [sceneColumn, textColumn]),
       ]}
     </div>
