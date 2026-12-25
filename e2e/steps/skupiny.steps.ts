@@ -169,23 +169,26 @@ When('učitel {string} vygeneruje skupině kód pro zápis', async ({ page, cont
   expect(scenario.code).toMatch(/^[A-Z2-9]{4}-[A-Z2-9]{4}$/);
 });
 
-// #457: "Zapsat se kódem" is a link of the course listing, the page /courses/join.
+// #457, #863: "Zapsat se kódem" is a button of the course listing that opens a dialog over it.
 When(
-  'student {string} se v Kurzech zapíše tím kódem na stránce Zapsat se kódem',
+  'student {string} se v Kurzech zapíše tím kódem v okně Zapsat se kódem',
   async ({ page, context, scenario }, user: TestUser) => {
     await switchTo(context, user);
     await open(page, '/courses');
-    // The page's action; an empty listing offers the same link in its empty state as well (#663).
+    // The page's action; an empty listing offers the same button in its empty state as well (#663).
     await page
-      .getByRole('link', { name: t('courses:list.joinByCode'), exact: true })
+      .getByRole('button', { name: t('courses:list.joinByCode'), exact: true })
       .first()
       .click();
-    await expect(page).toHaveURL(/\/courses\/join$/);
+    const dialog = page.getByRole('dialog', { name: t('groups:join.title') });
+    await expect(dialog).toBeVisible();
     // As a student types it: lower case, with the hyphen.
     await page.getByLabel(new RegExp(t('groups:join.label'))).fill(scenario.code!.toLowerCase());
-    await page.getByRole('button', { name: t('groups:join.submit') }).click();
+    await page.getByRole('button', { name: t('groups:join.submit'), exact: true }).click();
     await expect(page.getByText(t('groups:join.done').replace('{name}', scenario.groupName))).toBeVisible();
-    await expect(page.getByRole('link', { name: t('groups:join.toCourses') })).toHaveAttribute('href', '/courses');
+    await dialog.getByRole('button', { name: t('groups:join.toCourses') }).click();
+    await expect(dialog).toBeHidden();
+    await expect(page).toHaveURL(/\/courses(\?.*)?$/);
   },
 );
 
@@ -257,7 +260,7 @@ Then(
     await expect(page.getByRole('heading', { level: 1, name: scenario.groupName })).toBeVisible();
     await axeClean(page);
     await open(page, '/courses/join');
-    await expect(page.getByRole('button', { name: t('groups:join.submit') })).toBeVisible();
+    await expect(page.getByRole('button', { name: t('groups:join.submit'), exact: true })).toBeVisible();
     await axeClean(page);
   },
 );

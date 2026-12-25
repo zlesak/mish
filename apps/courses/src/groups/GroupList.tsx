@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { keepPreviousData, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router';
 import {
@@ -28,7 +28,7 @@ import type { RemoteAppProps } from '@mish/mf-config/contract';
 import { Button } from '@mish/ui/button';
 import { EmptyState } from '@mish/ui/empty-state';
 import { EntityList, EntityRow } from '@mish/ui/entity-row';
-import { Notification, usePageRetryFocus } from '@mish/ui/notification';
+import { LazyDialog, Notification, usePageRetryFocus } from '@mish/ui/notification';
 import { Pagination } from '@mish/ui/pagination';
 import { Skeleton } from '@mish/ui/skeleton';
 import { StatusBadge } from '@mish/ui/status-badge';
@@ -68,6 +68,8 @@ function Listing({ Page, basePath }: RemoteAppProps) {
   // that failed again: to the new button), not to <body>.
   const retryFocus = usePageRetryFocus(groups.data !== undefined, groups.isError && !groups.data);
   const [creating, setCreating] = useState(false);
+  /** The submit button stands among the dialog's buttons, outside its form. */
+  const formId = useId();
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [nameError, setNameError] = useState('');
@@ -78,7 +80,7 @@ function Listing({ Page, basePath }: RemoteAppProps) {
   const unsaved = creating && !busy && (name.trim() !== '' || description.trim() !== '');
   const guard = useLeaveGuard(unsaved, navigate, busy);
   const takesLong = useTakesLong(busy);
-  /** "Zrušit" asked about what is typed. */
+  /** Closing the dialog asked about what is typed. */
   const [askCancel, setAskCancel] = useState(false);
   /** A create without an answer: the next submit repeats it instead of founding a second group (#646). */
   const createRef = useRef<OpenCreate<GroupInput>>(undefined);
@@ -99,6 +101,13 @@ function Listing({ Page, basePath }: RemoteAppProps) {
     if (createRef.current) void refreshList();
     createRef.current = undefined;
     lostRef.current = undefined;
+  };
+
+  /** "Zrušit", ✕, Escape or a press outside the dialog. Nothing closes it while the group is created. */
+  const close = () => {
+    if (busy) return;
+    if (unsaved) setAskCancel(true);
+    else cancel();
   };
 
   // Founding is for teachers (group.create; the admin has none, the API refuses anyway).
@@ -209,62 +218,71 @@ function Listing({ Page, basePath }: RemoteAppProps) {
     }
   };
 
-  const createForm = creating ? (
-    <form
-      className={styles.form}
-      noValidate
-      onSubmit={(event) => {
-        event.preventDefault();
-        void create();
-      }}
+  const createDialog = (
+    <LazyDialog
+      isOpen={creating}
+      onOpenChange={(open) => !open && close()}
+      title={t('list.create.title')}
+      closeLabel={t('list.create.close')}
+      isCloseDisabled={busy}
+      actions={() => (
+        <>
+          <Button variant="secondary" onPress={close} isDisabled={busy}>
+            {t('list.create.cancel')}
+          </Button>
+          <Button type="submit" form={formId} isPending={busy} pendingLabel={t('list.create.pending')}>
+            {t('list.create.submit')}
+          </Button>
+        </>
+      )}
     >
-      <h2 className={styles.cardTitle}>{t('list.create.title')}</h2>
-      <TextField
-        label={t('list.create.name')}
-        value={name}
-        onChange={setName}
-        isRequired
-        maxLength={200}
-        autoFocus
-        // Creating ends on the group's page: what was typed meanwhile would be lost.
-        isReadOnly={busy}
-        {...(nameError ? { errorMessage: nameError, isInvalid: true } : {})}
-      />
-      <TextField
-        label={t('list.create.description')}
-        value={description}
-        onChange={setDescription}
-        maxLength={2000}
-        isReadOnly={busy}
-      />
-      {/* Hidden while the repeat runs, not removed: the list below must not move under the pointer. */}
-      {failure ? (
-        <p role="alert" className={busy ? `${styles.error} ${styles.unseen}` : styles.error}>
-          {failure}
-        </p>
-      ) : null}
-      <div className={styles.actions}>
-        <Button type="submit" isPending={busy} pendingLabel={t('list.create.pending')}>
-          {t('list.create.submit')}
-        </Button>
-        <Button variant="secondary" onPress={() => (unsaved ? setAskCancel(true) : cancel())} isDisabled={busy}>
-          {t('list.create.cancel')}
-        </Button>
-      </div>
-      {takesLong ? (
-        <Notification tone="warning" title={t('common:save.slow.title')}>
-          <p>{t('common:save.slow.text')}</p>
-        </Notification>
-      ) : null}
-    </form>
-  ) : null;
+      <form
+        id={formId}
+        className={styles.form}
+        noValidate
+        onSubmit={(event) => {
+          event.preventDefault();
+          void create();
+        }}
+      >
+        <TextField
+          label={t('list.create.name')}
+          value={name}
+          onChange={setName}
+          isRequired
+          maxLength={200}
+          autoFocus
+          // Creating ends on the group's page: what was typed meanwhile would be lost.
+          isReadOnly={busy}
+          {...(nameError ? { errorMessage: nameError, isInvalid: true } : {})}
+        />
+        <TextField
+          label={t('list.create.description')}
+          value={description}
+          onChange={setDescription}
+          maxLength={2000}
+          isReadOnly={busy}
+        />
+        {/* Hidden while the repeat runs, not removed: the buttons below must not move under the pointer. */}
+        {failure ? (
+          <p role="alert" className={busy ? `${styles.error} ${styles.unseen}` : styles.error}>
+            {failure}
+          </p>
+        ) : null}
+        {takesLong ? (
+          <Notification tone="warning" title={t('common:save.slow.title')}>
+            <p>{t('common:save.slow.text')}</p>
+          </Notification>
+        ) : null}
+      </form>
+    </LazyDialog>
+  );
 
-  const openCreate =
-    canCreate && !creating ? (
-      <Button onPress={() => setCreating(true)} data-tour="groups-create">
-        {t('list.create.open')}
-      </Button>
-    ) : null;
+  const openCreate = canCreate ? (
+    <Button onPress={() => setCreating(true)} data-tour="groups-create">
+      {t('list.create.open')}
+    </Button>
+  ) : null;
 
   const total = groups.data?.total ?? 0;
   const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
@@ -274,10 +292,6 @@ function Listing({ Page, basePath }: RemoteAppProps) {
   return (
     <Page title={t('list.title')} {...(openCreate ? { actions: openCreate } : {})}>
       <div className={styles.page}>
-        <p className={styles.intro}>
-          {t('list.intro')} {viewer.isAdmin ? t('list.introAdmin') : ''}
-        </p>
-        {createForm}
         {groups.isPending ? (
           <Skeleton label={t('list.loading')} rows={3} />
         ) : groups.isError && !groups.data ? (
@@ -300,7 +314,7 @@ function Listing({ Page, basePath }: RemoteAppProps) {
           <EmptyState
             title={t('list.empty.title')}
             description={t('list.empty.text')}
-            {...(canCreate && !creating
+            {...(canCreate
               ? { action: <Button onPress={() => setCreating(true)}>{t('list.create.open')}</Button> }
               : {})}
           />
@@ -347,6 +361,7 @@ function Listing({ Page, basePath }: RemoteAppProps) {
           </Link>
         </p>
       </div>
+      {createDialog}
       <LeaveGuardDialog
         isOpen={guard.pending !== null || askCancel}
         title={t('list.leave.title')}

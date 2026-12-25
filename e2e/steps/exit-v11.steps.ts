@@ -735,7 +735,7 @@ When(
     const join = await deviceOf(browser, exit, student);
     await open(join, '/courses/join');
     await join.getByLabel(new RegExp(t('groups:join.label'))).fill(exit.code.toLowerCase());
-    await join.getByRole('button', { name: t('groups:join.submit') }).click();
+    await join.getByRole('button', { name: t('groups:join.submit'), exact: true }).click();
     await expect(join.getByText(t('groups:join.done').replace('{name}', exit.groupName!))).toBeVisible();
   },
 );

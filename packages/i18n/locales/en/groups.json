@@ -1,8 +1,6 @@
 {
   "list": {
     "title": "Groups",
-    "intro": "Groups of students you can grant courses and chapters to. You only see your own groups.",
-    "introAdmin": "As an administrator you see every group.",
     "loading": "Loading groups",
     "error": "The groups could not be loaded",
     "retry": "Try again",
@@ -21,6 +19,7 @@
     "create": {
       "open": "New group",
       "title": "New group",
+      "close": "Close",
       "name": "Group name",
       "description": "Description (optional)",
       "submit": "Create group",
@@ -190,6 +189,7 @@
   },
   "join": {
     "title": "Join with a code",
+    "close": "Close",
     "intro": "Your teacher gave you the code. It adds you to a group whose students your teacher grants courses and chapters to.",
     "label": "Join code",
     "help": "Upper or lower case and hyphens do not matter.",

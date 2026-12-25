@@ -16,7 +16,7 @@ Požadavek: Skupiny a zpřístupnění kapitoly a kurzu
     Pak student "bart" kapitolu vidí
     A student "erik" kapitolu nevidí
     Když učitel "alice" vygeneruje skupině kód pro zápis
-    A student "erik" se v Kurzech zapíše tím kódem na stránce Zapsat se kódem
+    A student "erik" se v Kurzech zapíše tím kódem v okně Zapsat se kódem
     Pak student "erik" kapitolu vidí
 
   Scénář: Učitel v Kurzech založí skupinu a zpřístupní jí kurz; člen kurz má v Moje kurzy, jiný student ne

@@ -103,6 +103,21 @@
   min-inline-size: 0;
 }
 
+/* The course and its chapters: beside each other from a tablet up, below each other on a phone (#863). */
+.editorColumns {
+  display: grid;
+  gap: var(--mish-space-6);
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  min-inline-size: 0;
+}
+
+@media (width >= 48rem) {
+  .editorColumns {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 .cardTitle {
   margin: 0;
   font-family: var(--mish-text-h2-family);
@@ -114,7 +129,6 @@
 .form {
   display: grid;
   gap: var(--mish-space-4);
-  max-inline-size: 36rem;
 }
 
 .section {
@@ -272,7 +286,6 @@
   gap: var(--mish-space-3);
   align-items: center;
   justify-content: space-between;
-  max-inline-size: 36rem;
 }
 
 .ownerName {

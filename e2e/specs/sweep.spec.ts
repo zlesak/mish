@@ -24,6 +24,9 @@ import { useSession } from '../lib/session';
  */
 const unknownPaths = ['/does-not-exist', ...remoteList.map((name) => `${remotes[name].basePath}/does-not-exist/more`)];
 
+/** An address that opens a dialog over another page (#863): it is that page, with its title. */
+const dialogOver: Readonly<Record<string, string>> = { '/courses/join': '/courses' };
+
 const AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'];
 
 /** CSP violations and page errors from the first byte. */
@@ -86,7 +89,8 @@ for (const persona of personas) {
         // The shared error pages carry the same title on every route that shows them (DEVCR-V5 N2).
         if (!notFound && h1 !== texts.shell.forbidden.title) {
           const other = titles.get(title);
-          if (other) problems.push(`${route}: title "${title}" also used by ${other}`);
+          if (other && dialogOver[route] !== other && dialogOver[other] !== route)
+            problems.push(`${route}: title "${title}" also used by ${other}`);
           titles.set(title, route);
         }
         // A route with a 3D scene: the model is drawn with its texture (a blocked texture fetch is otherwise only a

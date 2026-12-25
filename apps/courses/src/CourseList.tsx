@@ -1,7 +1,7 @@
 import { browserStorage } from '@mish/auth';
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { keepPreviousData } from '@tanstack/react-query';
-import { Link, useSearchParams } from 'react-router';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { MAX_SEARCH_TEXT, shortenQuery } from '@mish/api-client';
 import { useListCourses } from '@mish/api-client/courses';
 import { useTranslation } from '@mish/i18n';
@@ -18,6 +18,7 @@ import {
   type FilterChip,
 } from '@mish/ui/filter-bar';
 import { Notification, usePageRetryFocus, LazySection, lazyRetry } from '@mish/ui/notification';
+import { SAME_PAGE_STATE } from '@mish/ui/page';
 import { Pagination } from '@mish/ui/pagination';
 import { Skeleton } from '@mish/ui/skeleton';
 import { StatusBadge } from '@mish/ui/status-badge';
@@ -47,6 +48,9 @@ import styles from './courses.module.css';
 // The panel's field (Stav) loads on the first open of "Filtry", never with the listing (as the chapters' listing).
 const FilterFields = lazyRetry(() => import('./FilterFields'));
 
+// "Zapsat se kódem" loads when it is first opened, never with the listing.
+const JoinDialog = lazyRetry(() => import('./groups/JoinByCode'));
+
 const storage = () => browserStorage('localStorage');
 
 /**
@@ -59,14 +63,21 @@ const shortened = (description: string) => description.replace(/\s*\n\s*/g, '\n'
  * `/courses` (PV-4, #228; #449 the shared filter bar as the other listings). A student: "Moje kurzy" – published courses
  * with a chapter they may read (`visible=true`, CRS-030), search and sort only. A teacher: their own courses or all of
  * them (Zobrazit, Q10 A), Stav, with "Nový kurz". An admin: all courses and Stav (no creating, D2).
+ * "Zapsat se kódem" is a dialog over the list; `/courses/join` is the list with that dialog open (#863). Before the
+ * sign-in that address is titled by it, so the visitor knows what they sign in for.
  */
 export function CourseListPage(props: RemoteAppProps) {
   const { t } = useTranslation('courses');
+  const atJoin = useAtJoin(props.basePath);
   return (
-    <SignedIn Page={props.Page} title={t('list.title')}>
+    <SignedIn Page={props.Page} title={atJoin ? t('list.joinByCode') : t('list.title')}>
       <Listing {...props} />
     </SignedIn>
   );
+}
+
+function useAtJoin(basePath: string): boolean {
+  return useLocation().pathname.replace(/\/+$/, '') === hrefs.join(basePath);
 }
 
 function Listing({ Page, basePath }: RemoteAppProps) {
@@ -78,6 +89,11 @@ function Listing({ Page, basePath }: RemoteAppProps) {
   const filters = useFilterState(filterSchema, [params, setParams]);
   const { values } = filters;
   const teacher = viewer.isTeacher;
+  const navigate = useNavigate();
+  const { search } = useLocation();
+  const atJoin = useAtJoin(basePath);
+  const [joinPressed, setJoinPressed] = useState(false);
+  const joining = joinPressed || atJoin;
   const manager = isStaff(viewer);
   const scoped = hasScope(viewer);
 
@@ -102,6 +118,30 @@ function Listing({ Page, basePath }: RemoteAppProps) {
   const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const elements = courses.data?.elements ?? [];
   const failed = courses.isError && !courses.data;
+  const empty = courses.data !== undefined && elements.length === 0;
+  /**
+   * Where the keyboard goes once the dialog is closed, when what opened it cannot take it back: the address has no
+   * button ('title'), the empty list's button goes with the empty list once a joined group brought a course ('empty').
+   */
+  const refocusJoinRef = useRef<'title' | 'empty' | null>(null);
+  useEffect(() => {
+    const to = refocusJoinRef.current;
+    if (joining || !to || (to === 'empty' && empty)) return;
+    refocusJoinRef.current = null;
+    const timer = setTimeout(() => {
+      // From the empty list only a keyboard that was dropped: the person may have gone elsewhere meanwhile.
+      if (to === 'empty' && document.activeElement !== document.body) return;
+      document.querySelector<HTMLElement>('[data-tour="courses-join"]')?.focus();
+    }, 50);
+    return () => clearTimeout(timer);
+  }, [joining, empty]);
+  const closeJoin = () => {
+    setJoinPressed(false);
+    if (!atJoin) return;
+    refocusJoinRef.current = 'title';
+    // In place of the entry of /courses/join: Back does not stop at the list twice.
+    void navigate({ pathname: basePath, search }, { replace: true, state: SAME_PAGE_STATE });
+  };
   // #443: the h1 names the listing: after a pressed "Zkusit znovu" that brought the courses, the keyboard goes there (one
   // that failed again: to the new button), not to <body>.
   const retryFocus = usePageRetryFocus(courses.data !== undefined, failed);
@@ -121,9 +161,16 @@ function Listing({ Page, basePath }: RemoteAppProps) {
           {t('list.groups')}
         </Link>
       ) : null}
-      <Link className={links.quietLink} to={hrefs.join(basePath)} data-tour="courses-join">
+      <Button
+        variant="secondary"
+        onPress={() => {
+          refocusJoinRef.current = null;
+          setJoinPressed(true);
+        }}
+        data-tour="courses-join"
+      >
         {t('list.joinByCode')}
-      </Link>
+      </Button>
     </span>
   );
 
@@ -206,9 +253,14 @@ function Listing({ Page, basePath }: RemoteAppProps) {
           manager ? (
             create
           ) : (
-            <Link className={links.primaryLink} to={hrefs.join(basePath)}>
+            <Button
+              onPress={() => {
+                refocusJoinRef.current = 'empty';
+                setJoinPressed(true);
+              }}
+            >
               {t('list.joinByCode')}
-            </Link>
+            </Button>
           )
         }
       />
@@ -275,7 +327,6 @@ function Listing({ Page, basePath }: RemoteAppProps) {
   return (
     <Page title={title} actions={pageActions}>
       <div className={styles.page}>
-        <p className={styles.intro}>{manager ? t('list.introTeacher') : t('list.introStudent')}</p>
         <FilterBar
           label={t('list.filters.label')}
           search={{
@@ -330,6 +381,11 @@ function Listing({ Page, basePath }: RemoteAppProps) {
         <SearchNotice message={searchShortened ? shortenedText(MAX_SEARCH_TEXT) : null} />
         {body}
       </div>
+      {joining ? (
+        <LazySection floating onClose={closeJoin}>
+          <JoinDialog onClose={closeJoin} />
+        </LazySection>
+      ) : null}
     </Page>
   );
 }
