@@ -10,7 +10,7 @@ import { followOperation, type StreamEnd } from '@mish/api-client';
 import type { I18n } from '@mish/i18n';
 import { fakeAuth, tokensFor } from '../auth';
 import { loadI18n, remote } from '../render';
-import { firstUploadId, previewFiles, previewOf, type FileEntry } from '../../src/form/files';
+import { afterSave, previewFiles, previewOf, textureViewId, type FileEntry } from '../../src/form/files';
 
 vi.mock('@mish/api-client', async (original) => {
   const actual = await original<typeof import('@mish/api-client')>();
@@ -348,20 +348,103 @@ describe('#795 the files the preview shows', () => {
     expect(keys(previewFiles([entry('e', 'invalid'), entry('f', 'clean')], before))).toEqual(['f']);
   });
 
+  it('shows a held model in the mode it was shown in, whatever the coming one was answered', () => {
+    const shown = { check: { type: 'obj', errors: [], warnings: [] } } as Partial<FileEntry>;
+    const picture = { check: { type: 'png', errors: [], warnings: [] } } as Partial<FileEntry>;
+    const before = [entry('o', 'clean', shown), entry('p', 'clean', picture)];
+    const coming = entry('g', 'uploading', {
+      check: { type: 'glb', errors: [], warnings: [] },
+      standsFor: ['u-o'],
+    });
+    expect(previewOf([coming, before[1]!], before, 'undecided', null, 'additional')).toMatchObject({
+      mode: 'undecided',
+      mainKey: 'p',
+    });
+  });
+
   it('keeps the replaced one through a second replacement, and the answers that went with it', () => {
     const picture = { check: { type: 'png', errors: [], warnings: [] } } as Partial<FileEntry>;
-    const before = [entry('other', 'clean', picture), entry('a', 'clean', picture)];
-    const second = entry('a3', 'uploading', { ...picture, standsFor: ['u-a'], replacedMode: 'additional' });
-    const after = [before[0]!, second];
+    const model = { check: { type: 'glb', errors: [], warnings: [] } } as Partial<FileEntry>;
+    const before = [entry('g', 'clean', model), entry('a', 'clean', picture)];
+    const second = entry('g3', 'uploading', { ...model, standsFor: ['u-g'] });
+    const after = [second, before[1]!];
     // The GLB kept its own texture: no main one among the pictures while the new model is on its way.
-    expect(previewOf(after, before, 'a', 'undecided')).toEqual({ entries: before, mode: 'additional', mainKey: null });
-    const done = entry('a3', 'clean', { ...picture, replacedMode: 'additional' });
-    expect(previewOf([before[0]!, done], before, 'a3', 'undecided')).toMatchObject({
-      mode: 'undecided',
-      mainKey: 'a3',
+    expect(previewOf(after, before, 'additional', 'a', 'undecided')).toEqual({
+      entries: before,
+      mode: 'additional',
+      mainKey: null,
     });
-    // The teacher's main texture, while it is the one shown in place of its successor.
-    expect(previewOf([before[0]!, { ...second, replacedMode: undefined }], before, 'a', 'undecided').mainKey).toBe('a');
-    expect(firstUploadId([entry('a3', 'clean', { standsFor: ['u-a2', 'u-a'] })], 'u-a3')).toBe('u-a');
+    const done = entry('g3', 'clean', model);
+    expect(previewOf([done, before[1]!], before, 'additional', 'a', 'undecided')).toMatchObject({
+      mode: 'undecided',
+      mainKey: 'a',
+    });
+    const third = entry('a3', 'clean', { tookPlaceOf: ['a2', 'a'] });
+    expect(textureViewId([third], 'u-a3')).toBe('a');
+    expect(textureViewId([entry('b', 'clean')], 'u-b')).toBe('b');
+  });
+});
+
+describe('#805 what "Odebrat" restores after a save that stays in the form', () => {
+  it.each([
+    ['without a main texture', 'OTHER_TEXTURE', 'additional'],
+    ['with one', 'MAIN_TEXTURE', 'undecided'],
+  ] as const)('is the mode of the model the save stored, %s, not of an older one', (_name, role, mode) => {
+    const file = (name: string) => new File([], name);
+    const entry = (key: string, extra: Partial<FileEntry> = {}) =>
+      ({ key, file: file(key), status: 'clean', uploadId: `u-${key}`, ...extra }) as FileEntry;
+    const older = entry('a', { stored: { role: 'MODEL' }, restoreMode: 'replace' });
+    const sent = [entry('b', { replaced: older, standsFor: ['u-a'] }), entry('p')];
+    // Added while that one was being saved.
+    const coming = entry('c', { replaced: older, standsFor: ['u-b', 'u-a'] });
+    const after = afterSave([coming, sent[1]!], sent, {
+      uploadId: 'u-b',
+      fileSenseType: 'MODEL',
+      relatedFiles: [{ uploadId: 'u-p', fileSenseType: role, relatedFiles: [] }],
+    });
+    expect(after[0]!.replaced).toMatchObject({ key: 'b', restoreMode: mode });
+  });
+});
+
+describe('#805 the preview after a save that stays in the form', () => {
+  const json = (body: unknown, status = 200) =>
+    new Response(JSON.stringify(body), {
+      status,
+      headers: { 'Content-Type': status >= 400 ? 'application/problem+json' : 'application/json' },
+    });
+  /** The create succeeds, publishing is refused: the form stays. */
+  const api = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const { pathname } = new URL(String(input), 'https://app');
+    if (init?.method === 'POST' && pathname === '/api/models')
+      return json(
+        { id: 'p', kind: 'model-processing', state: 'succeeded', created: 'x', resource: { type: 'model', id: 'm1' } },
+        202,
+      );
+    if (pathname === '/api/models/m1') return json({ id: 'm1', name: 'Femur', state: 'draft', version: 1 });
+    return json({ type: 'x', title: 'x', status: 422, code: 'VALIDATION_FAILED' }, 422);
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it.each([
+    ['as it was added', false],
+    ['replaced', true],
+  ])('keeps the chosen texture, %s', async (_name, replaced) => {
+    const { user, chosen } = await openPreview();
+    if (replaced) {
+      await user.upload(fileInput(), jpg('oblasti.jpg'));
+      await user.click(await screen.findByRole('button', { name: t('conflict.replace') }));
+      await clean(4);
+      await waitFor(() => expect(urls()).toContain('blob:test/oblasti.jpg'));
+    }
+    expect(shown().activeTextureId).toBe(chosen);
+    const before = urls();
+    vi.stubGlobal('fetch', api);
+    await user.click(screen.getByRole('button', { name: t('form.publish') }));
+    await screen.findByText(t('form.publishFailed.title'));
+    await screen.findByTestId('viewer');
+    expect(shown().activeTextureId).toBe(chosen);
+    expect(model().textures.map((x) => x.id)).toEqual([chosen]);
+    expect(urls()).toBe(before);
+    expect(viewer.built).toBe(1);
   });
 });

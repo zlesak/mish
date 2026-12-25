@@ -970,7 +970,7 @@ describe('a texture replaced on a drawn model', () => {
     await waitFor(() => expect(textures.freed).toHaveBeenCalled());
   });
 
-  it('cancelled: the old picture stays', async () => {
+  it('cancelled: the old picture goes, and the viewer says so (#805)', async () => {
     const textures = slowTextures();
     serve();
     const { update } = await show([main('/first.png')]);
@@ -978,7 +978,8 @@ describe('a texture replaced on a drawn model', () => {
     update(viewer([main('/second.png')]));
     await cancelLoad();
     await state('cancelled');
-    expect(textures.freed).not.toHaveBeenCalled();
+    await waitFor(() => expect(textures.freed).toHaveBeenCalled());
+    expect(screen.getByRole('button', { name: 'Načíst znovu' })).toBeTruthy();
   });
 
   const question = (id: string) => ({

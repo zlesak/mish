@@ -160,9 +160,9 @@ export function useUploads(
       if (!removed?.replaced) return;
       // A choice made of the replacement is the returning file's.
       const back = { ...removed.replaced, tookPlaceOf: [key, ...(removed.tookPlaceOf ?? [])] };
-      if (removed?.replacedMode) {
-        modeRef.current = removed.replacedMode;
-        setMode(removed.replacedMode);
+      if (back.restoreMode) {
+        modeRef.current = back.restoreMode;
+        setMode(back.restoreMode);
       }
       setEntries((all) => {
         const next = all.toSpliced(at, 0, back);
@@ -272,13 +272,19 @@ export function useUploads(
         const { existing } = found;
         at = entriesRef.current.findIndex((e) => e.key === existing.key);
         const type = candidate.check.type;
-        const stored = existing.stored ? existing : existing.replaced;
+        // A stored model takes along the mode "Odebrat" is to bring back.
+        const stored = existing.stored
+          ? found.kind === 'second-model'
+            ? { ...existing, restoreMode: modeRef.current }
+            : existing
+          : existing.replaced;
         const { uploadId, standsFor = [] } = existing;
         if (stored) candidate = { ...candidate, replaced: stored };
         candidate = { ...candidate, standsFor: uploadId ? [uploadId, ...standsFor] : standsFor };
         candidate = { ...candidate, tookPlaceOf: [existing.key, ...(existing.tookPlaceOf ?? [])] };
         if (found.kind === 'second-model')
-          candidate = { ...candidate, replacedMode: existing.replacedMode ?? modeRef.current };
+          // The answer in force; one given earlier holds while there is nothing to ask about.
+          candidate = { ...candidate, answer: modeRef.current === 'undecided' ? existing.answer : modeRef.current };
         if (type === 'png' || type === 'jpeg') {
           // The replacement keeps the name for students; the areas file follows it (`replaced`).
           candidate = { ...candidate, label: existing.label };
@@ -287,6 +293,12 @@ export function useUploads(
           if (texture) candidate = { ...candidate, csvOf: texture };
         }
         drop(existing.key);
+        // `drop` asks a new model file afresh; one with a texture of its own keeps the answer given before (#805).
+        const answered = candidate.answer;
+        if (answered && candidate.check.type === 'glb' && (candidate.check.embeddedTextures ?? 0) > 0) {
+          modeRef.current = answered;
+          setMode(answered);
+        }
       }
     }
     // At once too: the next file is judged against it, maybe before React has run the update.

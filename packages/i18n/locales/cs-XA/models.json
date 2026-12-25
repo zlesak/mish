@@ -432,7 +432,7 @@
     "FILE_FAILED": "⟦{file}: {reason}⟧",
     "FILE_INTERRUPTED": "⟦Ňááhřávááňí {file} šěě přěřůůšílóó. Žkůšťěě hó ňááhřáť žňóóvů.⟧",
     "UNPLACED_CSV_WITHOUT_TEXTURE": "⟦{file}: k šóóůbóóřů óóblášťíí čhýbíí ťěxťůůřá šěě šťějňýým ňážvěěm.⟧",
-    "UNPLACED_CSV_FOR_MAIN_TEXTURE": "⟦{file}: hláávňí ťěěxťůřáá óbláášťí ňěěmá; óóblášťíí páťříí k ďálšíím ťěxťůůřám.⟧",
+    "UNPLACED_CSV_FOR_MAIN_TEXTURE": "⟦{file}: hláávňí ťěěxťůřáá óbláášťí ňěěmá; óóblášťíí páťříí k ďálšíím ťěxťůůřám. Žvóólťě jáákó hláávňí jííňý óóbřážěěk (můžěěťě hóó příďááť), ňěbóó šóůůbóř óóblášťíí óďěěběřťěě.⟧",
     "UNPLACED_SECOND_CSV": "⟦{file}: ťěěxťůřáá ůž máá jíňýý šóůůbóř óóblášťíí.⟧",
     "UNPLACED_SECOND_MODEL": "⟦{file}: móóďěl můůžě mííť jěň jěěďěň šóóůbóóř móďěělů.⟧",
     "unknown": "⟦{file}: šóóůbóóř ňějďěě póůůžíť.⟧"

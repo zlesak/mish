@@ -64,8 +64,10 @@ export interface FileEntry {
   readonly standsFor?: readonly string[];
   /** The keys of the entries this one stands in place of: a choice made of one of them is this one's. */
   readonly tookPlaceOf?: readonly string[];
-  /** Of a new model file in a stored one's place: the answer about the GLB's own textures that comes back with it. */
-  readonly replacedMode?: GlbTextureMode;
+  /** Of a stored model file: the answer about the GLB's own textures that "Odebrat" of its replacement brings back. */
+  readonly restoreMode?: GlbTextureMode;
+  /** The answer about a GLB's own texture given before this model file replaced another (#805). */
+  readonly answer?: GlbTextureMode;
 }
 
 /** The texture an areas file stays with whatever its own name says; undefined: it is paired by name. */
@@ -164,15 +166,20 @@ export function afterSave(entries: readonly FileEntry[], sent: readonly FileEntr
     for (const child of node.relatedFiles ?? []) walk(child, node.uploadId);
   };
   walk(tree);
+  // As `storedMode` reads it from the saved model: textures and no main one is a GLB that keeps its own.
+  const roles = (tree.relatedFiles ?? []).map((node) => node.fileSenseType);
+  const restoreMode: GlbTextureMode =
+    roles.includes('OTHER_TEXTURE') && !roles.includes('MAIN_TEXTURE') ? 'additional' : 'undecided';
   const saved = new Map<string, FileEntry>();
   for (const entry of sent) {
     const place = entry.uploadId ? places.get(entry.uploadId) : undefined;
     if (!place) continue;
-    const { replaced: _replaced, replacedMode: _mode, standsFor: _standsFor, csvOf: _csvOf, ...kept } = entry;
+    const { replaced: _replaced, standsFor: _standsFor, csvOf: _csvOf, ...kept } = entry;
     const parentKey = sent.find((e) => e.uploadId === place.parent)?.key;
     const fileName = entry.stored ? entry.stored.fileName : entry.file.name;
     saved.set(entry.uploadId!, {
       ...kept,
+      ...(place.role === 'MODEL' ? { restoreMode } : {}),
       stored: {
         role: place.role,
         ...(parentKey ? { parentKey } : {}),
@@ -345,23 +352,28 @@ export function previewFiles(entries: readonly FileEntry[], before: readonly Fil
 }
 
 /**
- * The preview's {@link previewFiles}, with the answers that go with them: while a new model file is on its way, the one
- * about textures given for the model still shown; the teacher's main texture while it is among them.
+ * The preview's {@link previewFiles}, with the answers that go with them: a model shown in place of its successor keeps
+ * the mode it was shown in (`beforeMode`); the teacher's main texture while it is among them.
  */
 export function previewOf(
   entries: readonly FileEntry[],
   before: readonly FileEntry[],
+  beforeMode: GlbTextureMode,
   mainChoice: string | null,
   mode: GlbTextureMode,
 ): { entries: FileEntry[]; mode: GlbTextureMode; mainKey: string | null } {
   const files = previewFiles(entries, before);
-  const held = entries.find((e) => e.replacedMode && onItsWay(e))?.replacedMode ?? mode;
+  const model = modelEntry(files);
+  // Not among the entries: it is held for one still on its way, whose answer is not about it (#805).
+  const held = model && !entries.includes(model) ? beforeMode : mode;
   return { entries: files, mode: held, mainKey: mainKeyFor(files, mainChoice, held) };
 }
 
-/** The id a texture keeps through replacements of its file, so that the viewer's choice of it holds. */
-export const firstUploadId = (entries: readonly FileEntry[], uploadId: string): string =>
-  entries.find((e) => e.uploadId === uploadId)?.standsFor?.at(-1) ?? uploadId;
+/** The viewer's id of a texture: it holds through a replacement, a save (#805) and another upload of the file. */
+export function textureViewId(entries: readonly FileEntry[], uploadId: string): string {
+  const entry = entries.find((e) => e.uploadId === uploadId);
+  return entry?.tookPlaceOf?.at(-1) ?? entry?.key ?? uploadId;
+}
 
 /**
  * The tree for createModel / updateModel from the clean files, in the order they were added (the first image is the
