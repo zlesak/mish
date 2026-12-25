@@ -239,9 +239,14 @@ describe('#775: the title and the focus follow the page on screen', () => {
     const view = render(route(false));
     view.rerender(route(true));
     expect(document.title).toBe('MISH – Kurzy');
+    // #823: the hidden page stays in the document; the id of the content (the skip link's) is the shown one's alone.
+    expect(document.querySelectorAll('#main-content')).toHaveLength(1);
+    expect(document.getElementById('main-content')!.textContent).toContain('Kurzy');
+    expect(document.getElementById('main-content')!.textContent).not.toContain('Moje kurzy');
     expect(again).not.toHaveBeenCalled();
     view.rerender(route(false));
     expect(document.title).toBe('MISH – Moje kurzy');
+    expect(document.getElementById('main-content')!.textContent).toContain('Moje kurzy');
     expect(again).toHaveBeenCalledOnce();
   });
 

@@ -189,6 +189,73 @@ test(
   },
 );
 
+// A step of the browser's history shows the loading page at once: the page before it stays in the document, hidden.
+test(
+  '#823: Back and Forward to a page whose code is not here have one main content, its title and the place',
+  { tag: ['@shell', '@cross-browser'] },
+  async ({ page }) => {
+    const listing = catalogText('info:title');
+    const docs = catalogText('docs:title');
+    const at = () => page.evaluate(() => Math.round(window.scrollY));
+    await page.goto('/info');
+    await settle(page);
+    await page.evaluate(() => window.scrollTo(0, 500));
+    await page.locator('header a[href="/help"]').evaluate((link: HTMLElement) => link.click());
+    await expect(title(page, docs)).toBeVisible();
+
+    const stepWhileHeld = async (
+      direction: 'back' | 'forward',
+      address: RegExp,
+      arrived: string,
+      whileWaiting?: () => Promise<void>,
+    ) => {
+      await page.reload();
+      await settle(page);
+      // Every change of the document from now on: how many elements the id finds, and how many `main` are on screen
+      // (by their boxes: WebKit's checkVisibility() answers for the style before the change).
+      await page.evaluate(() => {
+        const seenWrong = window as unknown as { mains?: string };
+        const look = () => {
+          const found = document.querySelectorAll('[id="main-content"]').length;
+          const seen = [...document.querySelectorAll('main')].filter((main) => main.getClientRects().length).length;
+          if (found !== 1 || seen !== 1) seenWrong.mains ??= `${found} ids, ${seen} on screen`;
+        };
+        new MutationObserver(look).observe(document.body, { subtree: true, childList: true, attributes: true });
+      });
+      let release!: () => void;
+      const gate = new Promise<void>((resolve) => (release = resolve));
+      await page.route(/\.js$/, async (route) => {
+        await gate;
+        await route.continue().catch(() => {});
+      });
+      await page.evaluate((way) => window.history[way](), direction);
+      await expect(page).toHaveURL(address);
+      await expect(title(page, LOADING)).toBeAttached();
+      await expect(page).toHaveTitle(new RegExp(LOADING));
+      await expect(page.getByRole('main')).toHaveCount(1);
+      await whileWaiting?.();
+      release();
+      await page.unroute(/\.js$/);
+      await expect(title(page, arrived)).toBeVisible();
+      await settle(page);
+      await expect(page).toHaveTitle(new RegExp(arrived));
+      expect(await page.evaluate(() => (window as unknown as { mains?: string }).mains ?? 'one')).toBe('one');
+    };
+
+    await stepWhileHeld('back', /\/info$/, listing);
+    await expect.poll(at).toBe(500);
+    // The skip link leads to what is on screen.
+    await stepWhileHeld('forward', /\/help$/, docs, async () => {
+      await page
+        .locator('a[href="#main-content"]')
+        .filter({ visible: true })
+        .first()
+        .evaluate((link: HTMLElement) => link.click());
+      await expect(page.getByRole('main')).toBeFocused();
+    });
+  },
+);
+
 /** WCAG contrast of two computed colours (`rgb(r, g, b)`). */
 function contrast(one: string, other: string): number {
   const luminance = (colour: string) => {
