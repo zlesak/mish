@@ -3983,3 +3983,23 @@ describe('the wiring of the editor’s parts (#552)', () => {
     );
   });
 });
+
+describe('a save that takes long (#764)', () => {
+  it('is said in the bar at the pressed button, which stays in reach of the keyboard', async () => {
+    let release!: () => void;
+    writeGate = new Promise((resolve) => (release = resolve));
+    await openStored();
+    await user().type(screen.getByRole('textbox', { name: new RegExp(t('editor.basics.name')) }), '!');
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    onTestFinished(() => void vi.useRealTimers());
+    const button = screen.getByRole('button', { name: t('editor.actions.saveDraft') });
+    await userEvent.setup({ advanceTimers: (ms) => void vi.advanceTimersByTime(ms) }).click(button);
+    await act(() => vi.advanceTimersByTimeAsync(16_000));
+    const bar = screen.getByRole('region', { name: t('editor.actions.label') });
+    expect(within(bar).getByText(i18n.t('common:save.slow.title'))).toBeTruthy();
+    expect(button.hasAttribute('disabled')).toBe(false);
+    expect(button.getAttribute('aria-disabled')).toBe('true');
+    vi.useRealTimers();
+    await act(async () => release());
+  });
+});

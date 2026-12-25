@@ -47,6 +47,7 @@ import {
   offeringTexture,
   visibleAreas,
   type AreaLabels,
+  type QuizArea,
   type ViewerArea,
 } from './areas';
 import type { TextureChoice } from './TextureList';
@@ -64,7 +65,8 @@ import { reportLoadFailure, reportViewerFailure, watchContextLoss } from './repo
 import { isWebGL2Available } from './webgl';
 import styles from './ModelViewer.module.css';
 
-export interface ModelViewerProps {
+/** What both modes of the viewer take. */
+interface ViewerProps {
   /** Models of the page (e.g. of a chapter); downloaded only when shown. */
   models: readonly ViewerModel[];
   /** The model on screen; `null` = none. */
@@ -77,6 +79,33 @@ export interface ModelViewerProps {
    * offered and a selected area is highlighted on the main texture.
    */
   activeTextureId?: string | null;
+  /** Access token for downloads (R16: sent as `Authorization: Bearer`, never in the URL). */
+  getToken?: () => Promise<string | null> | string | null;
+  onModelRendered?: (modelId: string) => void;
+  onError?: (error: unknown) => void;
+  /** WebGL 2 probe; replaceable in tests and stories. */
+  detectWebGL2?: () => boolean;
+  /**
+   * The active model is not available (#50): its model file answered 404/410
+   * (a draft for a student, deleted, files replaced by a newer version: the host's detail is stale), or the model is
+   * missing from `models`. The viewer shows "Model teď není dostupný" instead of an error (a texture that fails leaves the
+   * model on screen and is an error of its own). A file of another model in
+   * `models` failing does not affect the model on screen; that model shows the state once it is active.
+   */
+  onUnavailable?: (modelId: string) => void;
+  /**
+   * The correct area of a result (#40): outlined (dashed black and white line plus hatching, so it is visible without
+   * colour) on the model and named under the scene. Pass it only when the result may show the answer (R47); the
+   * viewer holds nothing else of the key.
+   */
+  correctArea?: { textureId: string; color: string } | null;
+  /** Imperative API for the host, e.g. links in the chapter text (#48). */
+  ref?: Ref<ModelViewerHandle>;
+}
+
+/** The viewer for looking at a model: areas by their names. The quiz editor is this mode too: its author sees names. */
+export interface ExploreViewerProps extends ViewerProps {
+  mode?: 'explore';
   /**
    * Textures the user can switch between (VUI): the main one (`id: null`) and other textures, with their names. With
    * more than one, the panel of the scene has the texture combobox above the list of areas (in the scene, so also in
@@ -102,68 +131,96 @@ export interface ModelViewerProps {
    * fallback without WebGL 2 clears silently and controlled hosts are never told.
    */
   onAreaSelect?: (area: ViewerArea | null, pick?: AreaPick) => void;
-  /** Access token for downloads (R16: sent as `Authorization: Bearer`, never in the URL). */
-  getToken?: () => Promise<string | null> | string | null;
-  /** Name of the model, part of the scene's accessible name. */
-  modelName?: string;
-  /** Picture shown when the scene cannot run (no WebGL 2), with its text alternative. */
-  poster?: { src: string; alt: string };
-  onModelRendered?: (modelId: string) => void;
-  onError?: (error: unknown) => void;
-  /** WebGL 2 probe; replaceable in tests and stories. */
-  detectWebGL2?: () => boolean;
-  /**
-   * The active model is not available (#50): its model file answered 404/410
-   * (a draft for a student, deleted, files replaced by a newer version: the host's detail is stale), or the model is
-   * missing from `models`. The viewer shows "Model teď není dostupný" instead of an error (a texture that fails leaves the
-   * model on screen and is an error of its own). A file of another model in
-   * `models` failing does not affect the model on screen; that model shows the state once it is active.
-   */
-  onUnavailable?: (modelId: string) => void;
   /**
    * The list of areas in the panel "Textura a oblasti" (#243, #668): on a wide screen beside the model, on a phone
    * below it behind its button. `shown` (default): the panel is open from the start on a wide screen (the page of a
    * model). `collapsible`: closed from the start (a chapter, where the text comes first). `hidden`: no list, for a
-   * host with its own control of the same selection (the quiz player's letter radios, M3-9) – the row of the
-   * selection, without "Zrušit výběr oblasti", and the correct-area note stay.
+   * host with its own control of the same selection (the quiz editor) – the row of the selection, without "Zrušit
+   * výběr oblasti", stays.
    */
   areaList?: 'shown' | 'collapsible' | 'hidden';
   /**
-   * How areas are named (#41): `names` (default, `label` of each area) or `letters` – quiz questions on a texture. In
-   * letters mode the viewer shows and announces only `area.letter` (the combobox options are named "Oblast C", the
-   * title "Vybraná oblast: C"); `label` is never rendered, so a host cannot leak a name by mistake.
-   * Areas without a letter are not shown.
-   */
-  areaLabels?: AreaLabels;
-  /**
-   * The correct area of a result (#40): outlined (dashed black and white line plus hatching, so it is visible without
-   * colour) on the model and named under the scene. Pass it only when the result may show the answer (R47); the
-   * viewer holds nothing else of the key.
-   */
-  correctArea?: { textureId: string; color: string } | null;
-  /**
    * Where a highlight is drawn (#251): `main` (default) – the area colour over the main texture (models detail,
-   * chapters); `shown` – on the shown areas texture itself (a quiz question: its texture stays on screen from the first
-   * frame and is never switched to the main one), the selected area kept and the other pixels dimmed. A legend under
-   * the scene says how the selection and the correct area look.
+   * chapters); `shown` – on the shown areas texture itself (a question in the quiz editor, always so in a quiz: the
+   * texture stays on screen from the first frame and is never switched to the main one), the selected area kept and the
+   * other pixels dimmed. A legend under the scene says how the selection and the correct area look.
    */
   highlightOn?: HighlightBase;
+  /**
+   * Area callouts (#286, default `false`): for each named area of the shown texture a point on the model's surface, a
+   * short vertical line and a chip with the area's name right at its end (the look of the landing page's stage, #302), switched on and off by the "Popisky oblastí" button (key L) in the
+   * scene, the choice remembered in the browser (`mish.viewer.callouts`, off by default). For the models detail and the
+   * chapter reader only: never in a quiz or with `highlightOn: 'shown'` (the question's editor), where the viewer
+   * computes no anchors and shows no button, whatever this says. Without WebGL 2 or after a scene error there are none
+   * either.
+   */
+  areaCallouts?: boolean;
+  /** Name of the model, part of the scene's accessible name. */
+  modelName?: string;
+  /** Picture shown when the scene cannot run (no WebGL 2), with its text alternative. */
+  poster?: { src: string; alt: string };
   /**
    * The model's orientation (#290, #296): which of its axes is the front and which the up. With it the view cube names
    * its 26 views by Latin anatomical directions (Anterior, Cranioanterior …) beside the axis; without it by axes only.
    */
   orientation?: ViewOrientation;
-  /**
-   * Area callouts (#286, default `false`): for each named area of the shown texture a point on the model's surface, a
-   * short vertical line and a chip with the area's name right at its end (the look of the landing page's stage, #302), switched on and off by the "Popisky oblastí" button (key L) in the
-   * scene, the choice remembered in the browser (`mish.viewer.callouts`, off by default). For the models detail and the
-   * chapter reader only: with `areaLabels: 'letters'` or `highlightOn: 'shown'` (a quiz) the viewer never draws them,
-   * computes no anchors and shows no button, whatever this says – a label would give the answer away. Quiz hosts must
-   * not pass it at all. Without WebGL 2 or after a scene error there are none either.
-   */
-  areaCallouts?: boolean;
-  /** Imperative API for the host, e.g. links in the chapter text (#48). */
-  ref?: Ref<ModelViewerHandle>;
+}
+
+/**
+ * The viewer of a student's quiz question and of its result (#41, #546): areas by their letters only. The viewer shows
+ * and announces `area.letter`, never a name; the area keeps its own control in the host (no list, `highlightOn`
+ * `shown`), and there are no callouts and no texture switch. Nothing may name the model or its sides either: no
+ * `modelName`, anatomical directions (`orientation`) or poster.
+ */
+export interface QuizViewerProps extends ViewerProps {
+  mode: 'quiz';
+  /** The question's areas as the attempt has them (`fromQuizModel`). Anything else on them is dropped. */
+  areas?: readonly QuizArea[];
+  /** The student's answer. */
+  highlightedArea?: QuizArea | null;
+  /** The student clicked an area on the model. */
+  onAreaSelect?: (area: QuizArea | null, pick?: AreaPick) => void;
+  areaList?: never;
+  highlightOn?: never;
+  areaCallouts?: never;
+  textures?: never;
+  onTextureChange?: never;
+  modelName?: never;
+  orientation?: never;
+  poster?: never;
+}
+
+export type ModelViewerProps = ExploreViewerProps | QuizViewerProps;
+
+/** What the viewer works with: a mode spelled out. */
+type ViewerSettings = Omit<ExploreViewerProps, 'mode'> & { areaLabels: AreaLabels };
+
+/** No more of an area than a quiz may give, as a `QuizArea` again for `onAreaSelect`. */
+const quizAreaOnly = ({ textureId, color, letter }: QuizArea): ViewerArea =>
+  ({ textureId, color, letter, quizArea: true }) satisfies QuizArea as object as ViewerArea;
+
+/**
+ * The quiz mode overrides whatever else arrives with it (a spread, a remote built without these types), so no name
+ * reaches the page or `onAreaSelect`.
+ */
+function settingsOf(props: ModelViewerProps): ViewerSettings {
+  if (props.mode !== 'quiz') return { ...props, areaLabels: 'names' };
+  return {
+    ...props,
+    areas: (props.areas ?? []).map(quizAreaOnly),
+    // `undefined` and `null` differ: the selection is the viewer's own, or there is none.
+    highlightedArea: props.highlightedArea && quizAreaOnly(props.highlightedArea),
+    onAreaSelect: props.onAreaSelect as ExploreViewerProps['onAreaSelect'],
+    areaLabels: 'letters',
+    areaList: 'hidden',
+    highlightOn: 'shown',
+    areaCallouts: false,
+    textures: [],
+    onTextureChange: undefined,
+    modelName: undefined,
+    orientation: undefined,
+    poster: undefined,
+  };
 }
 
 /** What the host can do with a mounted viewer. */
@@ -259,12 +316,13 @@ type Progress = { percent: number; phase: LoadPhase };
  * the keyboard alternative of clicking, load progress with cancel, an error state and a fallback without WebGL 2.
  */
 export function ModelViewer(props: ModelViewerProps) {
-  // A quiz question shows its own texture (`highlightOn="shown"`): another one is another scene, so the previous
+  const settings = settingsOf(props);
+  // A quiz question shows its own texture (`highlightOn` `shown`): another one is another scene, so the previous
   // question's colours and outline never stand for it, also while loading or after a cancel.
-  return <Viewer key={props.highlightOn === 'shown' ? props.activeTextureId : ''} {...props} />;
+  return <Viewer key={settings.highlightOn === 'shown' ? settings.activeTextureId : ''} {...settings} />;
 }
 
-function Viewer(props: ModelViewerProps) {
+function Viewer(props: ViewerSettings) {
   const { detectWebGL2 = isWebGL2Available } = props;
   const [webgl2] = useState(() => detectWebGL2());
   const [attempt, setAttempt] = useState(0);
@@ -361,7 +419,7 @@ function ViewerFallback({
   onTextureChange,
   models,
   ref,
-}: ModelViewerProps) {
+}: ViewerSettings) {
   const { t } = useTranslation('viewer');
   const [selected, setSelected] = useState<ViewerArea | null>(null);
   // #476: another model drops the selection of the previous model's areas, as in the scene.
@@ -378,7 +436,6 @@ function ViewerFallback({
   const current = highlightedArea !== undefined ? highlightedArea : selected;
   const { offered, choices, noNamedAreas } = specimen({
     areas,
-    areaLabels,
     listHidden: areaList === 'hidden',
     offeredTexture: textureShown,
     textures,
@@ -428,9 +485,7 @@ function ViewerFallback({
         />
       ) : null}
       <AreasContent
-        areas={
-          offered.length > 0 ? { areas: offered, areaLabels, selected: current ?? null, onSelect: choose } : undefined
-        }
+        areas={offered.length > 0 ? { areas: offered, selected: current ?? null, onSelect: choose } : undefined}
         noNamedAreas={noNamedAreas}
       />
       <SelectionRow
@@ -463,7 +518,7 @@ function selectedText(
 ): string | null {
   if (!area) return null;
   if (mode === 'letters') return area.letter ? t('areas.selectedLetter', { letter: area.letter }) : null;
-  return area.label ? t('areas.selected', { name: areaName(area, offered, mode, t) }) : null;
+  return area.label ? t('areas.selected', { name: areaName(area, offered, t) }) : null;
 }
 
 /** The correct area in words, so a result does not rest on the outline alone (#40). */
@@ -511,7 +566,7 @@ const partsKey = (modelId: string, textureId: string, palette: readonly string[]
   `${modelId}\n${textureId}\n${String(palette)}`;
 
 function ViewerScene(
-  props: ModelViewerProps & {
+  props: ViewerSettings & {
     initialSelected: ViewerArea | null;
     onRetry: (selected: ViewerArea | null) => void;
     detectWebGL2: () => boolean;
@@ -1188,7 +1243,6 @@ function ViewerScene(
   // The panel "Textura a oblasti" (#668): the texture switch of a host that has one and the areas of the shown texture.
   const { offered, choices, noNamedAreas } = specimen({
     areas,
-    areaLabels,
     listHidden: props.areaList === 'hidden',
     offeredTexture,
     textures,
@@ -1203,9 +1257,9 @@ function ViewerScene(
   const focusAfterRow = useCallback(() => {
     if (!panelRef.current?.focusAreas()) canvasRef.current?.focus();
   }, []);
-  // Drawn on the main texture while another one is chosen: the panel says so (#668).
+  // Drawn on the main texture while another one is chosen: the panel says so (#668); not where it is not drawn (#808).
   const selectionReturnsTo =
-    selection && highlightOn === 'main' && activeTextureId !== null && activeEntry?.mainTextureUrl
+    selection && !notHighlighted && highlightOn === 'main' && activeTextureId !== null && activeEntry?.mainTextureUrl
       ? textures.find((texture) => texture.id === activeTextureId)?.label
       : undefined;
   const panel =
@@ -1229,7 +1283,7 @@ function ViewerScene(
             }
           : {})}
         {...(offered.length > 0
-          ? { areas: { areas: offered, areaLabels, selected: highlight ?? null, onSelect: chooseFromList } }
+          ? { areas: { areas: offered, selected: highlight ?? null, onSelect: chooseFromList } }
           : {})}
         noNamedAreas={noNamedAreas}
       />

@@ -1,13 +1,14 @@
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { areaCombobox, chooseArea, chosenOption, offeredAreaNames } from '../areas';
+import { offeredAreaNames } from '../areas';
 import { renderWithI18n } from '../i18n';
-import type { ViewerArea } from '../../src/react/areas';
+import type { QuizArea, ViewerArea } from '../../src/react/areas';
 import { ViewerController } from '../../src/scene/ViewerController';
-import { ModelViewer } from '../../src/react/ModelViewer';
+import { ModelViewer, type ModelViewerProps, type QuizViewerProps } from '../../src/react/ModelViewer';
 
-// M3-6: quiz mode – areas by letters only (#41, R50) and the correct area of a result (#40).
+// M3-6: quiz mode – areas by letters only (#41, R50) and the correct area of a result (#40). What no name can reach is
+// in ModelViewer.quizMode.test.tsx.
 
 vi.mock('../../src/scene/SceneSetup', async (importOriginal) => {
   const { SceneSetup } = await importOriginal<typeof import('../../src/scene/SceneSetup')>();
@@ -28,11 +29,11 @@ vi.mock('../../src/scene/SceneSetup', async (importOriginal) => {
 });
 
 // The key and the CSV names are canaries: whatever a host passes as `label` must never reach the page in letters mode.
-const areas: ViewerArea[] = [
+const areas = [
   { textureId: 'mask', color: '#ff0000', label: 'KANAREK-1 Hlavice', letter: 'A' },
   { textureId: 'mask', color: '#00ff00', label: 'KANAREK-2 Krček', letter: 'B' },
   { textureId: 'mask', color: '#0000ff', label: 'KANAREK-3 bez písmene' },
-];
+] as unknown as QuizArea[];
 
 /** Everything a user or a screen reader could get from the page: text, attribute values, accessible names. */
 function everythingOnPage(root: HTMLElement): string {
@@ -46,108 +47,39 @@ function everythingOnPage(root: HTMLElement): string {
 
 const statusTexts = () => screen.getAllByRole('status').map((s) => s.textContent);
 
-const quiz = (props: Partial<React.ComponentProps<typeof ModelViewer>> = {}) => (
-  <ModelViewer
-    models={[]}
-    activeModelId={null}
-    areas={areas}
-    areaLabels="letters"
-    detectWebGL2={() => false}
-    {...props}
-  />
+const quiz = (props: Partial<QuizViewerProps> = {}) => (
+  <ModelViewer mode="quiz" models={[]} activeModelId={null} areas={areas} detectWebGL2={() => false} {...props} />
 );
 
-describe('M3-6: areaLabels="letters" (#41)', () => {
-  it('no CSV label appears in the DOM, any attribute or the accessible tree, selected or not', async () => {
-    const user = userEvent.setup();
-    const { container } = await renderWithI18n(quiz());
-    expect(everythingOnPage(container)).not.toContain('KANAREK');
-
-    await chooseArea(user, 'Oblast A');
-    expect(everythingOnPage(container)).not.toContain('KANAREK');
-    // The search does not match hidden labels either: typing a name finds nothing.
-    await user.type(areaCombobox(), 'Hlavice');
-    expect(screen.queryAllByRole('option')).toHaveLength(0);
-    expect(everythingOnPage(container)).not.toContain('KANAREK');
-  });
-
-  it('the same with a running scene (aria-label, announcements, live regions)', async () => {
-    const user = userEvent.setup();
+describe('M3-6: quiz mode (#41)', () => {
+  it('has no list of areas, without WebGL 2 or with a running scene', async () => {
+    const { unmount } = await renderWithI18n(quiz());
+    expect(screen.queryByRole('combobox')).toBeNull();
+    unmount();
     vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => setTimeout(() => cb(performance.now()), 0));
     vi.stubGlobal('cancelAnimationFrame', (id: number) => clearTimeout(id));
-    const { container } = await renderWithI18n(
-      quiz({ detectWebGL2: () => true, correctArea: { textureId: 'mask', color: '#00ff00' } }),
-    );
+    await renderWithI18n(quiz({ detectWebGL2: () => true }));
     await screen.findByRole('application');
-    await chooseArea(user, 'Oblast B');
-    expect(everythingOnPage(container)).not.toContain('KANAREK');
+    expect(screen.queryByRole('combobox')).toBeNull();
   });
 
-  it('the combobox offers options named by letters only; areas without a letter are not offered', async () => {
-    const user = userEvent.setup();
-    await renderWithI18n(quiz());
-    expect(await offeredAreaNames(user)).toEqual(['Oblast A', 'Oblast B']);
-    expect(chosenOption()).toBeNull();
-  });
-
-  it('selects an area with the keyboard alone, announces "Vybraná oblast: B" and reports the area', async () => {
-    const user = userEvent.setup();
-    const onAreaSelect = vi.fn();
-    await renderWithI18n(quiz({ onAreaSelect }));
-
-    await user.tab();
-    expect(document.activeElement).toBe(areaCombobox());
-    await user.keyboard('{ArrowDown}{ArrowDown}{Enter}');
-
-    expect(chosenOption()).toBe('Oblast B');
-    expect(statusTexts()).toContain('Vybraná oblast: B');
-    expect(onAreaSelect).toHaveBeenCalledWith(areas[1]);
-  });
-
-  it('a host that controls the selection gets the letter in the title, not the label', async () => {
-    const user = userEvent.setup();
+  it('a host that controls the selection gets the letter in the row, not the label', async () => {
     await renderWithI18n(quiz({ highlightedArea: areas[0]! }));
     expect(statusTexts()).toContain('Vybraná oblast: A');
-    await user.click(areaCombobox());
-    expect(chosenOption()).toBe('Oblast A');
+    expect(everythingOnPage(document.body)).not.toContain('KANAREK');
   });
 
-  it('a highlighted area without a letter is not announced by its label (letters mode)', async () => {
+  it('a highlighted area without a letter is not announced by its label', async () => {
     const { container } = await renderWithI18n(quiz({ highlightedArea: areas[2]! }));
     expect(statusTexts().join('|')).not.toContain('KANAREK');
     expect(everythingOnPage(container)).not.toContain('KANAREK');
   });
 
-  it('areaList="hidden": no list of the viewer (the host has its own control), the selection is still announced', async () => {
-    const { container } = await renderWithI18n(quiz({ areaList: 'hidden', highlightedArea: areas[1]! }));
-    expect(screen.queryByRole('combobox', { name: 'Oblasti modelu' })).toBeNull();
-    expect(screen.queryAllByRole('option')).toEqual([]);
-    expect(statusTexts()).toContain('Vybraná oblast: B');
-    expect(everythingOnPage(container)).not.toContain('KANAREK');
-  });
-
-  it('areaList="hidden" with a running scene: no list either', async () => {
-    vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => setTimeout(() => cb(performance.now()), 0));
-    vi.stubGlobal('cancelAnimationFrame', (id: number) => clearTimeout(id));
-    await renderWithI18n(quiz({ detectWebGL2: () => true, areaList: 'hidden' }));
-    await screen.findByRole('application');
-    expect(screen.queryByRole('combobox', { name: 'Oblasti modelu' })).toBeNull();
-  });
-
-  it('letter areas without any `label` (what the quiz adapter passes) work: offered, selected, announced', async () => {
-    const user = userEvent.setup();
-    const lettersOnly: ViewerArea[] = [
-      { textureId: 'mask', color: '#ff0000', letter: 'A' },
-      { textureId: 'mask', color: '#00ff00', letter: 'B' },
-    ];
-    await renderWithI18n(quiz({ areas: lettersOnly }));
-    await chooseArea(user, 'Oblast B');
-    expect(statusTexts()).toContain('Vybraná oblast: B');
-  });
-
   it('names mode (default) is unchanged: names are shown', async () => {
     const user = userEvent.setup();
-    await renderWithI18n(<ModelViewer models={[]} activeModelId={null} areas={areas} detectWebGL2={() => false} />);
+    // The same areas as the explore mode gets them.
+    const named = areas as object as ViewerArea[];
+    await renderWithI18n(<ModelViewer models={[]} activeModelId={null} areas={named} detectWebGL2={() => false} />);
     expect(await offeredAreaNames(user)).toContain('KANAREK-1 Hlavice');
   });
 });
@@ -192,7 +124,7 @@ describe('M3-6: correctArea (#40)', () => {
     const STORAGE = 'mish.viewer.callouts';
     afterEach(() => window.localStorage.removeItem(STORAGE));
 
-    async function runningQuiz(props: Partial<React.ComponentProps<typeof ModelViewer>>) {
+    async function runningQuiz(props: object, mode: 'quiz' | 'explore' = 'quiz') {
       window.localStorage.setItem(STORAGE, '1');
       vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => setTimeout(() => cb(performance.now()), 0));
       vi.stubGlobal('cancelAnimationFrame', (id: number) => clearTimeout(id));
@@ -214,15 +146,17 @@ describe('M3-6: correctArea (#40)', () => {
       );
       const anchors = vi.spyOn(ViewerController.prototype, 'computeAreaAnchors');
       const tracking = vi.spyOn(ViewerController.prototype, 'setCallouts');
-      const result = await renderWithI18n(
-        quiz({
-          models: [{ id: 'femur', url: '/api/models/femur/files/f1' }],
-          activeModelId: 'femur',
-          detectWebGL2: () => true,
-          areaCallouts: true,
-          ...props,
-        }),
-      );
+      // `areaCallouts` is no prop of the quiz mode: here it arrives all the same.
+      const passed = {
+        mode,
+        models: [{ id: 'femur', url: '/api/models/femur/files/f1' }],
+        activeModelId: 'femur',
+        areas,
+        detectWebGL2: () => true,
+        areaCallouts: true,
+        ...props,
+      } as object as ModelViewerProps;
+      const result = await renderWithI18n(<ModelViewer {...passed} />);
       // The model is really drawn: anchors would be possible now.
       await waitFor(() => expect(result.container.querySelector('[data-rendered-model="femur"]')).not.toBeNull());
       await new Promise((resolve) => setTimeout(resolve, 50));
@@ -239,7 +173,7 @@ describe('M3-6: correctArea (#40)', () => {
       expect(run.posted.filter((m) => (m as { kind?: string } | null)?.kind === 'anchors')).toEqual([]);
     };
 
-    it('letters mode with areaCallouts: no layer, no button, no key, no anchor request; the canary name is nowhere', async () => {
+    it('quiz mode with areaCallouts: no layer, no button, no key, no anchor request; the canary name is nowhere', async () => {
       const run = await runningQuiz({});
       noCallouts(run);
       const canvas = screen.getByRole('application');
@@ -253,13 +187,13 @@ describe('M3-6: correctArea (#40)', () => {
 
     it("the canary label of an area (S1 canary style) never appears when the scene shows the question's texture", async () => {
       const canary: ViewerArea[] = [{ textureId: 'mask', color: '#ff0000', label: 'KANAREK-POPISEK', letter: 'A' }];
-      const run = await runningQuiz({ areas: canary, highlightOn: 'shown' });
+      const run = await runningQuiz({ areas: canary });
       noCallouts(run);
       expect(everythingOnPage(run.container)).not.toContain('KANAREK-POPISEK');
     });
 
-    it('the same on a model detail would offer them: the guard is the quiz modes, not the test setup', async () => {
-      const run = await runningQuiz({ areaLabels: 'names', activeTextureId: undefined });
+    it('the same on a model detail would offer them: the guard is the quiz mode, not the test setup', async () => {
+      const run = await runningQuiz({ activeTextureId: undefined }, 'explore');
       expect(screen.getByRole('button', { name: 'Popisky oblastí' })).toBeTruthy();
       run.anchors.mockRestore();
       run.tracking.mockRestore();

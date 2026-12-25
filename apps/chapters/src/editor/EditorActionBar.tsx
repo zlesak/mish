@@ -1,5 +1,6 @@
 import { useTranslation } from '@mish/i18n';
 import { Button } from '@mish/ui/button';
+import { Notification } from '@mish/ui/notification';
 import { SaveBar } from '@mish/ui/save-bar';
 import { StatusBadge } from '@mish/ui/status-badge';
 import styles from './Editor.module.css';
@@ -15,6 +16,8 @@ export interface EditorActionBarProps {
   dirty: boolean;
   /** What is on its way to the server. */
   saving: SaveIntent | 'delete' | null;
+  /** The save has had no answer for long: the bar says so. */
+  takesLong: boolean;
   subchapters: number;
   models: number;
   previewing: boolean;
@@ -29,6 +32,8 @@ export interface EditorActionBarProps {
 export function EditorActionBar(props: EditorActionBarProps) {
   const { editing, published, saving, previewing, onCancel, onTogglePreview, onSave } = props;
   const { t } = useTranslation('chapters');
+  // The question about leaving saves a published chapter as `draft`: its one button waits for that too.
+  const mainWaits = saving === 'publish' || (published && saving === 'draft');
   const previewLabel = previewing ? t('editor.actions.backToEdit') : t('editor.actions.preview');
   return (
     <SaveBar
@@ -46,6 +51,14 @@ export function EditorActionBar(props: EditorActionBarProps) {
         </>
       }
       summary={t('editor.status.summary', { subchapters: props.subchapters, models: props.models })}
+      // In the bar, so that it is in sight from wherever "Uložit" was pressed (#764).
+      notices={
+        props.takesLong ? (
+          <Notification tone="warning" title={t('common:save.slow.title')}>
+            <p>{t('common:save.slow.text')}</p>
+          </Notification>
+        ) : null
+      }
       more={[
         {
           id: 'cancel',
@@ -75,7 +88,7 @@ export function EditorActionBar(props: EditorActionBarProps) {
           data-opens="draft"
           isPending={saving === 'draft'}
           pendingLabel={t('editor.actions.saving')}
-          isDisabled={saving !== null}
+          isDisabled={saving !== null && saving !== 'draft'}
           onPress={() => onSave('draft')}
         >
           {t('editor.actions.saveDraft')}
@@ -84,9 +97,9 @@ export function EditorActionBar(props: EditorActionBarProps) {
       {published || props.manages ? (
         <Button
           data-opens="main"
-          isPending={saving === 'publish'}
+          isPending={mainWaits}
           pendingLabel={t('editor.actions.saving')}
-          isDisabled={saving !== null}
+          isDisabled={saving !== null && !mainWaits}
           onPress={() => onSave('publish')}
         >
           {published ? t('editor.actions.savePublished') : t('editor.actions.publish')}

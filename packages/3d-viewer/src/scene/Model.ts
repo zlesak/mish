@@ -32,6 +32,8 @@ export class Model {
   modelLoader: THREE.Object3D | null = null;
   textureLoader: THREE.Texture | null = null;
   loadedMainTexture: THREE.Texture | null = null;
+  /** A new main texture has taken another's place and nothing has been drawn since: the old picture is on screen. */
+  mainTextureOwed = false;
   readonly main: boolean;
   private readonly baseMaterialsByMeshId = new Map<string, THREE.Material | THREE.Material[]>();
 
@@ -54,7 +56,10 @@ export class Model {
     texture.colorSpace = THREE.SRGBColorSpace;
     texture.needsUpdate = true;
     // The one it replaces may be on no material (another texture shown): freed here.
-    if (this.loadedMainTexture !== texture) this.loadedMainTexture?.dispose();
+    if (this.loadedMainTexture !== texture && this.loadedMainTexture) {
+      this.loadedMainTexture.dispose();
+      this.mainTextureOwed = true;
+    }
     this.loadedMainTexture = texture;
   }
 
@@ -63,6 +68,7 @@ export class Model {
     this.loadedMainTexture?.dispose();
     this.mainTexture = null;
     this.loadedMainTexture = null;
+    this.mainTextureOwed = false;
   }
 
   addOtherTexture(textureId: string, texture: THREE.Texture): void {
@@ -77,6 +83,30 @@ export class Model {
     if (index === -1) return;
     const [removed] = this.otherTextures.splice(index, 1);
     removed?.texture.dispose();
+  }
+
+  /**
+   * A new file's texture in the place of the one under `textureId` (#805), drawn at once where the old one is (itself,
+   * or what `sourceOf` says was made of it); the old one is freed. No frame in between.
+   */
+  replaceOtherTexture(
+    textureId: string,
+    texture: THREE.Texture,
+    sourceOf: (map: THREE.Texture) => THREE.Texture | undefined = () => undefined,
+  ): void {
+    const entry = this.getOtherTexture(textureId)!;
+    const old = entry.texture;
+    let drawn = false;
+    this.modelLoader?.traverse((child) => {
+      if (!isMesh(child)) return;
+      for (const material of Array.isArray(child.material) ? child.material : [child.material]) {
+        const map = (material as MappedMaterial).map;
+        if (map && (map === old || sourceOf(map) === old)) drawn = true;
+      }
+    });
+    entry.texture = texture;
+    if (drawn) this.applyTexture(texture);
+    old.dispose();
   }
 
   getOtherTexture(textureId: string): TextureEntry | undefined {
@@ -101,6 +131,7 @@ export class Model {
 
     this.captureBaseMaterialsIfMissing();
     this.alignTextureToModelMaterial(texture);
+    this.mainTextureOwed = false;
 
     this.modelLoader.traverse((child) => {
       if (!isMesh(child)) return;
@@ -192,7 +223,7 @@ export class Model {
   }
 
   /** A texture loaded from a file must sample the mesh like the file's own map did (flipY, wrapping, transform). */
-  private alignTextureToModelMaterial(texture: THREE.Texture): void {
+  alignTextureToModelMaterial(texture: THREE.Texture): void {
     texture.colorSpace = THREE.SRGBColorSpace;
     const reference = this.referenceMap();
     if (reference) {

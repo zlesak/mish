@@ -17,6 +17,7 @@ import {
   selectionRow,
 } from '../lib/scene';
 import { AREAS } from '../lib/models';
+import { samePicture } from '../lib/png';
 import { expectScrollTopClear } from '../lib/scroll-top';
 import { readSeed, SEED_MODEL_NAME } from '../lib/seed';
 import { SEED_CHAPTER_NAME } from '../lib/seed-chapter';
@@ -543,9 +544,13 @@ const canvasShot = async (page: Page) => {
   }
 };
 
+/** Whether the scene shows something else than `shot` by more than the renderer's noise (#808). */
+const movedFrom = async (page: Page, shot: string) =>
+  !samePicture(Buffer.from(shot, 'base64'), Buffer.from(await canvasShot(page), 'base64'));
+
 /**
  * #268 DEVCR m3: the area and preset flights take 1.5 s. A "before" shot taken mid-flight would let a no-op command
- * pass `not.toBe(before)`, so wait until two shots in a row are equal (the camera stopped) and return that picture.
+ * pass for a move, so wait until two shots in a row show the same (the camera stopped) and return the last.
  */
 const settledShot = async (page: Page) => {
   let last = await canvasShot(page);
@@ -555,7 +560,8 @@ const settledShot = async (page: Page) => {
       async () => {
         settled = last;
         last = await canvasShot(page);
-        return last === settled;
+        // #808: a still scene may differ in a pixel or so.
+        return samePicture(Buffer.from(settled, 'base64'), Buffer.from(last, 'base64'));
       },
       { message: 'the scene did not stop moving', intervals: [250], timeout: 15_000 },
     )
@@ -650,13 +656,13 @@ test(
     // Pan and a preset view change the picture.
     let before = await settledShot(page);
     await page.keyboard.press('Shift+ArrowLeft');
-    await expect.poll(() => canvasShot(page), { message: 'Shift+← did not pan' }).not.toBe(before);
+    await expect.poll(() => movedFrom(page, before), { message: 'Shift+← did not pan' }).toBe(true);
     before = await settledShot(page);
     await page.keyboard.press('h');
-    await expect.poll(() => canvasShot(page), { message: 'H did not show the +Y view' }).not.toBe(before);
+    await expect.poll(() => movedFrom(page, before), { message: 'H did not show the +Y view' }).toBe(true);
     before = await settledShot(page);
     await page.keyboard.press('Shift+B');
-    await expect.poll(() => canvasShot(page), { message: 'Shift+B did not show the −X view' }).not.toBe(before);
+    await expect.poll(() => movedFrom(page, before), { message: 'Shift+B did not show the −X view' }).toBe(true);
 
     // O flies back to the selected area (CAM's focusSelectedArea): one more arrival, the highlight is not redrawn.
     await page.keyboard.press('o');
@@ -768,7 +774,7 @@ test(
     await page.mouse.click(press!.x, press!.y);
     await expect.poll(frontFace, { message: 'the cube did not turn with the camera' }).toBe(name('−X'));
     await expect.poll(labelled, { message: 'the face in front is not the one labelled' }).toEqual(['−X']);
-    await expect.poll(() => canvasShot(page), { message: 'the −X face did not move the camera' }).not.toBe(before);
+    await expect.poll(() => movedFrom(page, before), { message: 'the −X face did not move the camera' }).toBe(true);
     // #287: "Výchozí pohled" at the cube flies back to the default view (+Z in front again).
     await cube.getByRole('button', { name: texts.viewer.controls.reset }).click();
     await expect.poll(frontFace, { message: '"Výchozí pohled" at the cube did not reset the view' }).toBe(name('+Z'));
@@ -798,8 +804,8 @@ test(
     await page.mouse.move(box.x - 140, box.y + box.height + 60, { steps: 8 });
     await page.mouse.up();
     await expect
-      .poll(() => canvasShot(page), { message: 'a drag next to the cube did not turn the model' })
-      .not.toBe(moved);
+      .poll(() => movedFrom(page, moved), { message: 'a drag next to the cube did not turn the model' })
+      .toBe(true);
   },
 );
 
