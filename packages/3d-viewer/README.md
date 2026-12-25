@@ -44,6 +44,12 @@ viewer.current?.highlightArea(link.modelId, link.textureId, link.color);
   neaktivního modelu aktivní model neovlivní a ukáže se, až bude ten model aktivní (jen pro tutéž URL a `version`).
   Jiné chyby zůstávají chybou s „Zkusit znovu“. Když se o soubor žádá znovu (přepnutí zpět na model, nová verze),
   stará hláška zmizí a je vidět průběh.
+- **Plocha bez textury** (#838): scéna má jen okolní světlo, aby se textury a barvy oblastí kreslily, jak jsou.
+  Materiál bez barevné mapy by tak byl jedna plochá barva, proto ho `src/scene/shapeShading.ts` stínuje podle
+  natočení ke kameře a světlu, které se hýbe s ní: jen úprava shaderu těchto materiálů (žádné světlo ve scéně, u
+  materiálu s mapou se kód nepřeloží). Vlastní barva (materiál, vrcholy) zůstává zhruba v dosavadním jasu, bílá a
+  skoro bílá přejde do šedé. Stejně ve scéně i na obrázku modelu. Neosvětlený materiál (`KHR_materials_unlit`) se
+  nemění.
 - **Model bez hlavní textury** (GLB s texturou uvnitř): `activeTextureId={null}` je původní vzhled souboru, seznam
   oblastí v něm nabízí oblasti všech textur a vybraná se kreslí na své textuře oblastí s ostatními plochami ztlumenými
   (MOD-036). Hostitel s přepínačem textur ho uvádí jako první volbu `{ id: null, … }`.

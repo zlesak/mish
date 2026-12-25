@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { UvSampling } from './uvSampling';
 import type { TextureEntry } from './types';
+import { shadeUntextured } from './shapeShading';
 
 type MappedMaterial = THREE.Material & {
   map?: THREE.Texture | null;
@@ -173,6 +174,7 @@ export class Model {
       }
       disposeMaterial(child.material);
       child.material = cloneMaterial(baseMaterial);
+      shadeUntextured(child.material);
       const restored = Array.isArray(child.material) ? child.material : [child.material];
       restored.forEach((m) => (m.needsUpdate = true));
     });
@@ -196,7 +198,10 @@ export class Model {
     };
     return (mesh) => {
       const base = cloneMaterial(this.baseMaterialsByMeshId.get(mesh.uuid) ?? mesh.material);
-      if (!texture) return base;
+      if (!texture) {
+        shadeUntextured(base);
+        return base;
+      }
       return Array.isArray(base) ? base.map(paint) : paint(base);
     };
   }
