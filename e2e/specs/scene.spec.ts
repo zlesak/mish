@@ -528,19 +528,32 @@ for (const [width, colorScheme] of [
 
 /** A PNG of the scene canvas, to tell whether a keyboard command moved the camera. */
 /**
- * The scene's own picture. The overlays over the canvas (panel, "Vzhled", view cube; `data-scene-overlay`) are
- * hidden for the shot: on the stack 2 px of the palette icon came out different in every element shot, which kept
- * `settledShot` from ever settling (VUI R4), and a turned cube must not stand in for a moved camera.
+ * The scene's own picture. The overlays over the canvas (panel, "Vzhled", view cube; `data-scene-overlay`) are not in
+ * it: on the stack 2 px of the palette icon came out different in every element shot, which kept `settledShot` from
+ * ever settling (VUI R4), and a turned cube must not stand in for a moved camera. Cleared with `opacity`, which is not
+ * inherited: under reduced motion every element has a tiny transition (@mish/ui global.css), so an inherited
+ * `visibility` reaches the parts of the cube one level a frame and a shot of a slow browser caught them half hidden.
+ * Set on the elements themselves, which the CSP allows (a `<style>` added to the page it refuses), and read back before
+ * the shot.
  */
 const canvasShot = async (page: Page) => {
   const overlays = page.locator('[data-scene-overlay], [data-selection-row]');
-  const show = (visibility: string) =>
-    overlays.evaluateAll((els, v) => els.forEach((el) => ((el as HTMLElement).style.visibility = v)), visibility);
-  await show('hidden');
+  const set = (opacity: '0' | '') =>
+    overlays.evaluateAll(
+      (elements, value) =>
+        elements.map((element) => {
+          const { style } = element as HTMLElement;
+          style.transition = value && 'none';
+          style.opacity = value;
+          return getComputedStyle(element).opacity;
+        }),
+      opacity,
+    );
   try {
+    expect([...new Set(await set('0'))], 'the overlays would be in the shot').toEqual(['0']);
     return (await sceneCanvas(page).screenshot()).toString('base64');
   } finally {
-    await show('');
+    await set('');
   }
 };
 
@@ -738,8 +751,9 @@ test(
     const pointAtCube = async () => {
       await showCube();
       const box = (await cube.getByTestId('view-cube').boundingBox())!;
-      // #300: WebKit's hit test takes the CSS 3D cube back a second or two after the settled shots hid and showed the
-      // overlays: the pointer would land on the canvas, and what follows (a face to press where it is drawn) with it.
+      // #300: the shots scroll the page to the canvas, so the cube is brought back first, and the pointer goes there only
+      // once the hit test finds it: otherwise it would land on the canvas, and what follows with it. The shots leave the
+      // hit test alone (opacity, `canvasShot`).
       await expect
         .poll(
           () =>

@@ -6,7 +6,7 @@
 // floating "Předchozí / Další" or in a menu moves nothing, so it reads nothing.
 // Writes are best effort (a failed write is dropped, the text is what matters) and throttled to one per 10 s per
 // chapter; leaving the page sends what is still waiting, so a quick reader loses nothing.
-import { useEffect, useMemo, useState, type RefObject } from 'react';
+import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { isApiError } from '@mish/api-client';
 import {
@@ -20,6 +20,8 @@ import type { ReadingStep } from './steps';
 
 /** Attribute on the marker after a step's last block; its value is the step index. */
 export const STEP_END_ATTR = 'data-step-end';
+/** How long an end in sight waits for what stands above the text; after that it counts anyway. */
+export const SETTLE_LIMIT_MS = 10_000;
 /** R56: at most one write per chapter in this window. */
 export const WRITE_INTERVAL_MS = 10_000;
 /** A `read: true` write that fails is tried again, once per window, this many times in all. */
@@ -126,12 +128,15 @@ export function useReadingProgress({
   steps,
   current,
   articleRef,
+  settled,
   onGone,
 }: {
   chapterId: string;
   steps: readonly ReadingStep[];
   current: number;
   articleRef: RefObject<HTMLElement | null>;
+  /** Whether what stands above the text has its size (loaded or failed): until then the end may still move. */
+  settled: boolean;
   /** PV-13: the progress answered 404 (the chapter deleted, or the access ended): the reader checks the chapter. */
   onGone?: () => void;
 }): ReadingProgress {
@@ -185,37 +190,88 @@ export function useReadingProgress({
   // the marker to past it in one jump. A marker already above the screen when it is first observed (the page was
   // scrolled down when the step changed, before the move to its heading) is not a jump past it: only the marker seen
   // below the screen first, then at or above its bottom. No observer where the browser has none (nothing is marked read).
+  // Until what stands above the text has its size, an end that is merely in sight proves nothing, as its boxes may
+  // shrink too: it counts then only if it is still there, while one in sight after the reader scrolled counts then, or
+  // when the reader leaves first. Each subchapter waits its own time.
   const alreadyRead = stepId !== null && read.has(stepId);
+  const [waited, setWaited] = useState(false);
+  useEffect(() => {
+    if (settled) return;
+    const timer = setTimeout(() => setWaited(true), SETTLE_LIMIT_MS);
+    return () => {
+      clearTimeout(timer);
+      setWaited(false);
+    };
+  }, [settled, stepId]);
+  const counts = settled || waited;
+  const countsRef = useRef(counts);
+  const endRef = useRef<{ settle: () => void; leave: () => void } | null>(null);
+  useEffect(() => {
+    countsRef.current = counts;
+    if (counts) endRef.current?.settle();
+  }, [counts]);
+
   useEffect(() => {
     const root = articleRef.current;
     if (stepId === null || alreadyRead || root === null || typeof IntersectionObserver === 'undefined') return;
     const end = root.querySelector(`[${STEP_END_ATTR}="${current}"]`);
     if (end === null) return;
     let below = false;
+    let openedAt: number | undefined; // the scroll position of the first report: any move from it is the reader's
+    let scrolledTo = false;
     let done = false; // both observers may have an entry queued for the same frame
     const reached = () => {
       if (done) return;
       done = true;
       onScreen.disconnect();
       pastEnd.disconnect();
+      window.removeEventListener('scroll', onScroll);
       setMarked((before) => new Set(before).add(stepId));
       writer.push({ subchapterId: stepId, read: true });
     };
+    const inSight = () => {
+      if (countsRef.current) reached();
+      else if (openedAt !== undefined && window.scrollY !== openedAt) scrolledTo = true;
+    };
+    // An end that stays in sight while the page scrolls is not reported again.
+    const onScroll = () => {
+      const box = end.getBoundingClientRect();
+      if (!countsRef.current && box.top <= window.innerHeight && box.bottom >= 0) inSight();
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
     const onScreen = new IntersectionObserver((entries) => {
-      if (entries.some((e) => e.isIntersecting)) reached();
+      openedAt ??= window.scrollY;
+      if (entries.some((e) => e.isIntersecting)) inSight();
     });
     const pastEnd = new IntersectionObserver(
       (entries) => {
+        openedAt ??= window.scrollY;
         for (const entry of entries) {
           if (!entry.isIntersecting) below = true;
-          else if (below) return reached();
+          else if (below) inSight();
         }
       },
       { rootMargin: PAST_END_MARGIN },
     );
     onScreen.observe(end);
     pastEnd.observe(end);
+    const leave = () => {
+      if (scrolledTo) reached();
+    };
+    endRef.current = {
+      // Observed anew, so the report is of the layout as it now is.
+      settle: () => {
+        if (scrolledTo) return reached();
+        if (done) return;
+        onScreen.unobserve(end);
+        onScreen.observe(end);
+      },
+      leave,
+    };
     return () => {
+      leave();
+      window.removeEventListener('scroll', onScroll);
+      endRef.current = null;
       onScreen.disconnect();
       pastEnd.disconnect();
     };
@@ -223,10 +279,13 @@ export function useReadingProgress({
 
   // Leaving (another page, a closed or hidden tab): send what is still waiting.
   useEffect(() => {
-    const onHide = () => {
-      if (document.visibilityState === 'hidden') writer.flush();
+    const onPageHide = () => {
+      endRef.current?.leave();
+      writer.flush();
     };
-    const onPageHide = () => writer.flush();
+    const onHide = () => {
+      if (document.visibilityState === 'hidden') onPageHide();
+    };
     document.addEventListener('visibilitychange', onHide);
     window.addEventListener('pagehide', onPageHide);
     return () => {

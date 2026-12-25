@@ -25,7 +25,12 @@ export default defineConfig({
   // Every shared fallback and expose is one self-contained chunk (prototype finding, zlesak/mish#5).
   performance: { chunkSplit: { strategy: 'all-in-one' } },
   // Served from the same release as the shell, under /remotes/chapters/ (MF-04). No HTML page of its own.
-  output: { assetPrefix: remotePublicPath('chapters'), distPath: { root: 'dist' } },
+  // 8 hex digits of the hash, not 10: remoteEntry.js lists one for every chunk and is near its budget (nfr.md).
+  output: {
+    assetPrefix: remotePublicPath('chapters'),
+    distPath: { root: 'dist' },
+    filename: { js: '[name].[contenthash:8].js' },
+  },
   tools: {
     htmlPlugin: false,
     rspack: {

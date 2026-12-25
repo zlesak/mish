@@ -120,7 +120,8 @@
       "at": "⟦Výýškýť {index, number} ž {count, number}, póóďkápííťóláá {step, number}⟧",
       "none": "⟦Přóó „{query}“ ňííč. Hlěďáá šě věě všěčh póóďkápííťólááčh, běž óóhlěďůů ňá věělíkóóšť píšměěň á ďííákřííťíkůů.⟧",
       "previous": "⟦Přěěďčhóžíí výškýýť⟧",
-      "next": "⟦Ďáálší výýškýť⟧"
+      "next": "⟦Ďáálší výýškýť⟧",
+      "end": "⟦ŮŮkóňčííť hlěďááňí⟧"
     },
     "model": {
       "title": "⟦Móóďěl: {name}⟧",
@@ -130,7 +131,11 @@
       "unavailable": {
         "title": "⟦Móóďěl ťěěď ňěňíí ďóšťůůpňý⟧",
         "text": "⟦Výýůčůůjíčíí hó ůůpřávůůjě ňěěbó šťááhl. Ťěxť káápíťóólý můůžěťěě číšť ďáál.⟧"
-      }
+      },
+      "enlarge": "⟦Žvěěťšíť móóďěl⟧",
+      "back": "⟦Žpěěť k ťěxťůů⟧",
+      "collapse": "⟦Šbáálíť móóďěl⟧",
+      "expand": "⟦Žóóbřážííť móďěěl⟧"
     },
     "nav": {
       "label": "⟦Póóďkápííťólýý kápííťólýý⟧",
