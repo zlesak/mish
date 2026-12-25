@@ -61,6 +61,16 @@ describe('courses remote (anonymous)', () => {
     await auth.restore();
   });
 
+  // The notice says why the visitor of a link with a code is to sign in.
+  it.each([
+    ['/courses/join', 'list.joinByCode'],
+    ['/courses', 'list.title'],
+  ])('%s: the sign-in notice stands under the title of what was asked for', async (path, key) => {
+    mount(remote(i18n, path));
+    await screen.findByRole('button', { name: i18n.t('signIn.button', { ns: 'courses' }) });
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(i18n.t(key, { ns: 'courses' }));
+  });
+
   it('the sign-in button: a sign-in that does not start goes to /sign-in, which says so', async () => {
     window.history.pushState(null, '', '/courses');
     auth.port.signinUrl.mockRejectedValueOnce(new Error('down'));

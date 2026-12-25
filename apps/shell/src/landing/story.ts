@@ -62,8 +62,8 @@ const areaShot = (views: ScanViews, layout: StageLayout, area: string): StageSho
   center: spot(layout),
 });
 
-/** What the camera shows of the scan. */
-export function scanShot(state: StoryState, layout: StageLayout, views: ScanViews): StageShot {
+/** What the camera shows of the model. */
+export function storyShot(state: StoryState, layout: StageLayout, views: ScanViews): StageShot {
   const { scene, chapterArea, modelArea, quiz } = state;
   if (scene === 'intro') return { ...views.intro[layout], sway: true };
   if (scene === 'chapter') return areaShot(views, layout, chapterArea);
@@ -77,16 +77,6 @@ export function scanShot(state: StoryState, layout: StageLayout, views: ScanView
     size: views.quizSize * zoom(layout),
     center: spot(layout),
   };
-}
-
-/** The stand-in model has no areas: it only moves out of the card's way. */
-export function standInShot({ scene }: StoryState, layout: StageLayout): StageShot {
-  const view = { direction: [0, 0.574, 0.819] as const };
-  if (scene === 'intro')
-    return layout === 'wide'
-      ? { ...view, size: 0.62, center: [0.74, 0.45], sway: true }
-      : { ...view, size: 0.62, center: [0.5, 0.5], sway: true };
-  return { ...view, size: layout === 'wide' ? 0.6 : 0.62, center: spot(layout) };
 }
 
 /** The area drawn on the model: the one the reader chose, and in the quiz the right one after the answer. */

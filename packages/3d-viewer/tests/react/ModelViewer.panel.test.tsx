@@ -809,14 +809,15 @@ describe('#452 the control help moved behind "?"', () => {
     expect(helpButton().hasAttribute('aria-describedby')).toBe(false);
   });
 
-  it('"?" opens the whole help inside the fullscreen root; Escape closes it and the focus is on "?"', async () => {
+  // In the page it is capped to the window; only in full screen it has to be inside the viewer (the next test).
+  it('"?" opens the whole help in the page, outside the viewer; Escape closes it and the focus is on "?"', async () => {
     const user = userEvent.setup();
     const { container } = await viewer();
     const root = container.querySelector('[data-fullscreen-root]')!;
     await user.click(helpButton());
     expect(helpButton().getAttribute('aria-expanded')).toBe('true');
     expect(helpPanel()!.querySelectorAll('[data-command]').length).toBeGreaterThan(15);
-    expect(root.contains(helpPanel())).toBe(true);
+    expect(root.contains(helpPanel())).toBe(false);
     await user.keyboard('{Escape}');
     expect(helpPanel()).toBeNull();
     expect(document.activeElement).toBe(helpButton());

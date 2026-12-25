@@ -6,13 +6,10 @@
   "tryIt": "Vyzkoušet bez přihlášení",
   "models": "Prohlédnout modely",
   "plate": "{name}, stehenní kost. Fotogrammetrický sken skutečného preparátu s {count, number} pojmenovanými oblastmi.",
-  "plateStandIn": "Ukázkový model: vygenerovaný prstenec, ne anatomický preparát.",
+  "plateSchematic": "{name}, stehenní kost. Schematický vygenerovaný model s {count, number} pojmenovanými oblastmi, ne sken ani anatomický preparát.",
   "stageLabel": "3D sken stehenní kosti. Šipkami jej otáčíte.",
-  "stageLabelStandIn": "3D ukázkový model. Šipkami jej otáčíte.",
+  "stageLabelSchematic": "3D schematický model stehenní kosti. Šipkami jej otáčíte.",
   "stage": {
-    "outer": "Vnější okraj",
-    "top": "Horní plocha",
-    "inner": "Vnitřní okraj",
     "hint": "Táhněte a otáčejte",
     "loading": "Model se načítá…",
     "late": "Model ještě není k dispozici, kvíz pokračuje s názvy."

@@ -1,8 +1,6 @@
 {
   "list": {
     "title": "Skupiny",
-    "intro": "Skupiny studentů, kterým můžete zpřístupnit kurzy a kapitoly. Vidíte jen své skupiny.",
-    "introAdmin": "Jako správce vidíte všechny skupiny.",
     "loading": "Načítám skupiny",
     "error": "Skupiny se nepodařilo načíst",
     "retry": "Zkusit znovu",
@@ -21,6 +19,7 @@
     "create": {
       "open": "Nová skupina",
       "title": "Nová skupina",
+      "close": "Zavřít",
       "name": "Název skupiny",
       "description": "Popis (nepovinný)",
       "submit": "Založit skupinu",
@@ -190,6 +189,7 @@
   },
   "join": {
     "title": "Zapsat se kódem",
+    "close": "Zavřít",
     "intro": "Kód vám dal vyučující. Zapíše vás do skupiny, jejímž studentům vyučující zpřístupňuje kurzy a kapitoly.",
     "label": "Kód pro zápis",
     "help": "Velká a malá písmena ani pomlčky nehrají roli.",

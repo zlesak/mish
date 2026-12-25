@@ -171,6 +171,20 @@ a.outline:hover {
   font-style: italic;
 }
 
+/* A narrow card beside the model: two names in a row, so that the step with the whole list fits a tablet held upright. */
+@media (48rem <= width < 64rem) {
+  .list .chips {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .list .chip,
+  .list .item {
+    padding-inline: var(--mish-space-2);
+    gap: var(--mish-space-1);
+  }
+}
+
 .chip,
 .item {
   display: flex;

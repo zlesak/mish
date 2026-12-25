@@ -1,16 +1,32 @@
-// Writes the model of the landing page's stage (#295) into apps/shell/public/landing/stage/: the seed's torus
-// "Anuloid (ukázka)" (data.ts, synthetic.ts) as OBJ with its main texture, so the stage shows the same generated
-// model as the seed, without the API (a visitor cannot read models). Deterministic: the same bytes every run.
-// Regenerate with `node scripts/seed/make-landing-stage.ts` (Node 24) from the repository root, then commit the files.
+// Writes the model of the landing page's stage (#295, #853) into apps/shell/public/landing/stage/: the schematic femur
+// of landing-femur.ts with its surface and areas textures, and into apps/shell/src/landing/femur.json the names of the
+// files and of the areas with the places of their labels. Deterministic: the same bytes every run.
+// Regenerate with `node scripts/seed/make-landing-stage.ts` (Node 24) from the repository root, then commit the files,
+// and take the posters again (e2e/scripts/capture-stage-poster.ts).
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { SEED_MODELS } from './data.ts';
+import { buildFemur } from './landing-femur.ts';
 
-const seed = SEED_MODELS.find((model) => model.key === 'anuloid');
-if (!seed) throw new Error('the seed has no model "anuloid"');
-const out = path.resolve(import.meta.dirname, '../../apps/shell/public/landing/stage');
+const root = path.resolve(import.meta.dirname, '../..');
+const out = path.join(root, 'apps/shell/public/landing/stage');
 mkdirSync(out, { recursive: true });
-for (const file of [seed.obj, seed.mainTexture]) writeFileSync(path.join(out, file.name), file.bytes);
-console.log(
-  `landing stage: ${seed.obj.name} (${seed.obj.bytes.length} B), ${seed.mainTexture.name} (${seed.mainTexture.bytes.length} B) -> ${out}`,
-);
+const femur = buildFemur();
+const files = {
+  model: ['femur.glb', femur.model],
+  texture: ['femur.png', femur.texture],
+  areasTexture: ['femur-areas.png', femur.areasTexture],
+} as const;
+for (const [name, bytes] of Object.values(files)) writeFileSync(path.join(out, name), bytes);
+const manifest = {
+  model: files.model[0],
+  texture: files.texture[0],
+  areasTexture: files.areasTexture[0],
+  areas: femur.areas,
+};
+writeFileSync(path.join(root, 'apps/shell/src/landing/femur.json'), `${JSON.stringify(manifest)}\n`);
+for (const [name, bytes] of Object.values(files)) console.log(`${name}: ${bytes.length} B`);
+console.log(`${femur.mesh.positions.length} vertices, ${femur.mesh.triangles.length} triangles`);
+for (const { name } of femur.areas) {
+  const label = femur.areas.findIndex((a) => a.name === name);
+  console.log(`  ${name}: ${femur.labels.filter((l) => l === label).length}`);
+}

@@ -80,7 +80,7 @@ Role se sčítají (učitel je zároveň student, správce-učitel má obojí). 
 - **Kdo:** student, který se zapsal pozdě nebo přestoupil; zatím v žádné skupině.
 - **Cíl:** dostat se k obsahu, který mu vyučující nasdílel kódem.
 - **Data ze seedu:** není ve skupině → kapitola jen pro skupinu je pro něj **jako neexistující**.
-- **Typické cesty:** `/dashboard` (prázdný nebo skoro prázdný stav), `/courses/join` (zadání kódu), pak znovu přehled.
+- **Typické cesty:** `/dashboard` (prázdný nebo skoro prázdný stav), `/courses` a tlačítko *Zapsat se kódem* (zadání kódu v okně), pak znovu přehled.
 - **Co zkoušet:**
   - přímá adresa kapitoly jen pro skupinu → `404`, ne `403`, a nikde název kapitoly (hledání, přehled, odkazy z
     kvízu, obrázky kapitoly);

@@ -157,21 +157,24 @@ describe('#638: the form of a new group asks before it is left (NAV-006)', () =>
     const user = userEvent.setup();
     render(remote(i18n, '/courses/groups'));
     await user.click((await screen.findAllByRole('button', { name: t('list.create.open') }))[0]!);
-    await user.type(screen.getByRole('textbox', { name: (name) => name.startsWith(t(label)) }), 'Anatomie');
+    await user.type(await screen.findByRole('textbox', { name: (name) => name.startsWith(t(label)) }), 'Anatomie');
     return user;
   };
+
+  /** The page's link, behind the dialog. */
+  const back = () => screen.getByRole('link', { name: t('list.back'), hidden: true });
 
   it.each(['list.create.name', 'list.create.description'])(
     'text in "%s": a link and closing the tab ask; "Zůstat" keeps it, leaving goes',
     async (label) => {
       const user = await write(label);
       expect(unload()).toBe(true);
-      await user.click(screen.getByRole('link', { name: t('list.back') }));
+      fireEvent.click(back());
       const dialog = await screen.findByRole('alertdialog', { name: t('list.leave.title') });
       expect(currentLocation()).toBe('/courses/groups');
       await user.click(within(dialog).getByRole('button', { name: t('list.leave.stay') }));
       await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
-      await user.click(screen.getByRole('link', { name: t('list.back') }));
+      fireEvent.click(back());
       await user.click(await screen.findByRole('button', { name: t('list.leave.leave') }));
       await waitFor(() => expect(currentLocation()).toBe('/courses'));
     },
@@ -196,7 +199,7 @@ describe('#638: the form of a new group asks before it is left (NAV-006)', () =>
 
   it('a step elsewhere while the question of "Zrušit" is open: leaving goes there', async () => {
     const user = await write('list.create.name');
-    const link = screen.getByRole('link', { name: t('list.back') });
+    const link = back();
     await user.click(screen.getByRole('button', { name: t('list.create.cancel') }));
     await screen.findByRole('alertdialog', { name: t('list.leave.title') });
     fireEvent.click(link);
@@ -224,7 +227,7 @@ describe('#638: the form of a new group asks before it is left (NAV-006)', () =>
     const user = await write('list.create.name');
     await user.click(screen.getByRole('button', { name: t('list.create.submit') }));
     expect(unload()).toBe(true);
-    await user.click(screen.getByRole('link', { name: t('list.back') }));
+    fireEvent.click(back());
     expect(await screen.findByRole('alertdialog', { name: i18n.t('common:save.leave.title') })).toBeTruthy();
     await act(async () => release());
   });
@@ -234,6 +237,66 @@ describe('#638: the form of a new group asks before it is left (NAV-006)', () =>
     await user.click(screen.getByRole('button', { name: t('list.create.submit') }));
     await waitFor(() => expect(currentLocation()).toBe('/courses/groups/g1'));
     expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+});
+
+describe('#863: a new group is founded in a dialog over the list', () => {
+  const opener = () => screen.findByRole('button', { name: t('list.create.open') });
+  const dialog = () => screen.queryByRole('dialog', { name: t('list.create.title') });
+  const name = () =>
+    screen.getByRole<HTMLInputElement>('textbox', { name: (n) => n.startsWith(t('list.create.name')) });
+  const open = async () => {
+    const user = userEvent.setup();
+    render(remote(i18n, '/courses/groups'));
+    const button = await opener();
+    await user.click(button);
+    await screen.findByRole('dialog', { name: t('list.create.title') });
+    return { user, button };
+  };
+
+  it('starts on the name; Escape with nothing typed closes it and the keyboard goes back', async () => {
+    const { user, button } = await open();
+    expect(document.activeElement).toBe(name());
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(dialog()).toBeNull());
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    await waitFor(() => expect(document.activeElement).toBe(button));
+  });
+
+  it.each(['{Escape}', 'close'])('%s asks when something is typed', async (way) => {
+    const { user } = await open();
+    await user.keyboard('Anatomie');
+    if (way === 'close') await user.click(screen.getByRole('button', { name: t('list.create.close') }));
+    else await user.keyboard(way);
+    const question = await screen.findByRole('alertdialog', { name: t('list.leave.title') });
+    await user.click(within(question).getByRole('button', { name: t('list.leave.stay') }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    expect(name().value).toBe('Anatomie');
+  });
+
+  it('its form sends it, and nothing closes it while the group is created', async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    fetchSpy.mockImplementation(async (input, init) => {
+      if (init?.method === 'POST') await gate;
+      return usualFetch(input, init);
+    });
+    const { user } = await open();
+    await user.keyboard('Anatomie');
+    // The submit button is the form's own, so Enter in a field sends it (user-event looks only inside the form; a real
+    // browser presses Enter in e2e/specs/groups-layout.spec.ts).
+    const form = name().closest('form')!;
+    expect(screen.getByRole('button', { name: t('list.create.submit') }).getAttribute('form')).toBe(form.id);
+    fireEvent.submit(form);
+    await waitFor(() => expect(calls('POST', '/api/groups')).toHaveLength(1));
+    await user.keyboard('{Escape}');
+    const close = screen.getByRole<HTMLButtonElement>('button', { name: t('list.create.close') });
+    expect(close.disabled).toBe(true);
+    await user.click(close);
+    expect(dialog()).toBeTruthy();
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    await act(async () => release());
+    await waitFor(() => expect(currentLocation()).toBe('/courses/groups/g1'));
   });
 });
 
@@ -294,7 +357,7 @@ describe('the listing', () => {
     (await screen.findByRole('button', { name: t('list.create.open') })).focus();
     await user.keyboard('{Enter}');
     expect(unsaved()).toBe(false);
-    await user.click(screen.getByLabelText(t('list.create.description')));
+    await user.click(await screen.findByLabelText(t('list.create.description')));
     await user.keyboard('Popis');
     expect(unsaved()).toBe(true);
     await user.click(screen.getByRole('button', { name: t('list.create.cancel') }));
@@ -304,7 +367,7 @@ describe('the listing', () => {
     await user.click(screen.getByLabelText(new RegExp(t('list.create.name'))));
     await user.keyboard('Kroužek');
     expect(unsaved()).toBe(true);
-    await user.keyboard('{Enter}');
+    await user.click(screen.getByRole('button', { name: t('list.create.submit') }));
     await waitFor(() => expect(currentLocation()).toBe('/courses/groups/g1'));
     expect(unsaved()).toBe(false);
   });
@@ -648,13 +711,13 @@ describe('#665: the order of the group page', () => {
   const headings = () => screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent);
   const follows = (a: Element, b: Element) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
 
-  it('members (adding above the list), code, name and description, deleting last', async () => {
+  it('name and description, code, members (adding above the list), deleting last', async () => {
     render(remote(i18n, '/courses/groups/g1'));
     const list = await screen.findByRole('list', { name: t('detail.members.list') });
-    expect(headings()).toEqual([t('detail.members.title'), t('detail.code.title'), t('detail.edit.title')]);
+    expect(headings()).toEqual([t('detail.edit.title'), t('detail.code.title'), t('detail.members.title')]);
     expect(follows(screen.getByLabelText(t('detail.add.label')), list)).toBe(true);
     const remove = screen.getByRole('button', { name: t('detail.delete.button') });
-    expect(follows(screen.getByRole('button', { name: t('detail.edit.submit') }), remove)).toBe(true);
+    expect(follows(list, remove)).toBe(true);
     expect(remove.closest('form')).toBeNull();
   });
 
@@ -1834,7 +1897,7 @@ describe('a group created without an answer and changed since (#646)', () => {
   it('cancelled while the list cannot be read: the list shown stays', async () => {
     server();
     const user = await lostCreate();
-    await screen.findByRole('list', { name: t('list.listLabel') });
+    await screen.findByRole('list', { name: t('list.listLabel'), hidden: true });
     listStatus = 503;
     const reads = () => calls('GET', '/api/groups').filter(([u]) => !String(u).includes('/api/groups/')).length;
     const before = reads();

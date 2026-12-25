@@ -11,7 +11,7 @@ const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 type Mode = 'ok' | 'refused' | 'outage' | 'offline';
 let mode: Mode;
-const fetchSpy = vi.fn(async () => {
+const fetchSpy = vi.fn(async (_input?: RequestInfo | URL, _init?: RequestInit) => {
   if (mode === 'offline') throw new TypeError('Failed to fetch');
   if (mode === 'refused') return json({ type: 'about:blank', title: 'x', status: 422, code: 'JOIN_CODE_INVALID' }, 422);
   if (mode === 'outage') return json({}, 503);
@@ -72,6 +72,7 @@ describe.each(['cs', 'en'])('#679: joining a group by its code, %s', (language) 
   it('offline sends nothing', async () => {
     fetchSpy.mockClear();
     await join('offline');
-    expect(fetchSpy).not.toHaveBeenCalled();
+    // The list behind the dialog is read; nothing is sent.
+    expect(fetchSpy.mock.calls.filter(([, init]) => init?.method === 'POST')).toEqual([]);
   });
 });

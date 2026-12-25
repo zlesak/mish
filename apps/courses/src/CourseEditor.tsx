@@ -525,63 +525,72 @@ function EditorForm({
             void save();
           }}
         >
-          <div className={styles.card}>
-            <h2 id="course-form-title" className={styles.cardTitle}>
-              {t('editor.basics')}
-            </h2>
-            <div className={styles.form}>
-              <div id={NAME_ID} ref={nameRef}>
+          <div className={styles.editorColumns}>
+            <div className={styles.card}>
+              <h2 id="course-form-title" className={styles.cardTitle}>
+                {t('editor.basics')}
+              </h2>
+              <div className={styles.form}>
+                <div id={NAME_ID} ref={nameRef}>
+                  <TextField
+                    label={t('editor.name')}
+                    value={name}
+                    onChange={(value) => {
+                      setName(value);
+                      setNameError('');
+                    }}
+                    isRequired
+                    maxLength={200}
+                    {...(nameError ? { errorMessage: nameError, isInvalid: true } : {})}
+                  />
+                </div>
                 <TextField
-                  label={t('editor.name')}
-                  value={name}
-                  onChange={(value) => {
-                    setName(value);
-                    setNameError('');
-                  }}
-                  isRequired
-                  maxLength={200}
-                  {...(nameError ? { errorMessage: nameError, isInvalid: true } : {})}
+                  label={t('editor.description')}
+                  value={description}
+                  onChange={setDescription}
+                  maxLength={2000}
+                  multiline
+                  rows={4}
                 />
+                {editing ? (
+                  <Select
+                    label={t('editor.state')}
+                    placeholder={t('editor.state')}
+                    description={t('editor.stateHelp')}
+                    options={[
+                      { id: 'draft', label: t('state.draft') },
+                      { id: 'published', label: t('state.published') },
+                    ]}
+                    selectedKey={state}
+                    onSelectionChange={(key) => setState(key === 'published' ? 'published' : 'draft')}
+                  />
+                ) : (
+                  <p className={styles.muted}>{t('editor.draftNote')}</p>
+                )}
               </div>
-              <TextField
-                label={t('editor.description')}
-                value={description}
-                onChange={setDescription}
-                maxLength={2000}
-                multiline
-                rows={4}
-              />
-              {editing ? (
-                <Select
-                  label={t('editor.state')}
-                  placeholder={t('editor.state')}
-                  description={t('editor.stateHelp')}
-                  options={[
-                    { id: 'draft', label: t('state.draft') },
-                    { id: 'published', label: t('state.published') },
-                  ]}
-                  selectedKey={state}
-                  onSelectionChange={(key) => setState(key === 'published' ? 'published' : 'draft')}
-                />
-              ) : (
-                <p className={styles.muted}>{t('editor.draftNote')}</p>
-              )}
             </div>
-          </div>
 
-          <section className={styles.card} aria-labelledby="course-chapters-title">
-            <h2 id="course-chapters-title" className={styles.cardTitle}>
-              {t('editor.chapters.title', { count: chapters.length })}
-            </h2>
-            <p className={styles.muted}>{viewer.isAdmin ? t('foreign.helpAdmin') : t('foreign.help')}</p>
-            <ChapterOrder items={chapters} viewerId={viewer.user?.id} reachesAll={reachesAll} onChange={setChapters} />
-            <div className={styles.actions}>
-              <Button id={ADD_CHAPTER_ID} variant="secondary" isDisabled={full} onPress={() => setPicking(true)}>
-                {t('editor.chapters.add')}
-              </Button>
-              {full ? <p className={styles.muted}>{t('editor.chapters.full', { max: MAX_COURSE_CHAPTERS })}</p> : null}
-            </div>
-          </section>
+            <section className={styles.card} aria-labelledby="course-chapters-title">
+              <h2 id="course-chapters-title" className={styles.cardTitle}>
+                {t('editor.chapters.title', { count: chapters.length })}
+              </h2>
+              <p className={styles.muted}>{viewer.isAdmin ? t('foreign.helpAdmin') : t('foreign.help')}</p>
+              <ChapterOrder
+                items={chapters}
+                viewerId={viewer.user?.id}
+                reachesAll={reachesAll}
+                onChange={setChapters}
+              />
+              <div className={styles.actions}>
+                <Button id={ADD_CHAPTER_ID} variant="secondary" isDisabled={full} onPress={() => setPicking(true)}>
+                  {t('editor.chapters.add')}
+                </Button>
+                {full ? (
+                  <p className={styles.muted}>{t('editor.chapters.full', { max: MAX_COURSE_CHAPTERS })}</p>
+                ) : null}
+              </div>
+            </section>
+          </div>
 
           {editing ? (
             <OwnersSection

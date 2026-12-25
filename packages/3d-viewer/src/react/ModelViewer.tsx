@@ -168,7 +168,8 @@ function ViewerScene(
     // The latest callback on purpose: the host's of now, not of when full screen began.
     return () => latestRef.current.onFullscreenChange?.(false);
   }, [fullscreen.active]);
-  // The same element as state: the control help's panel is rendered into it (#452), so it shows in native fullscreen.
+  // The same element as state: in full screen the control help's panel is rendered into it (#452), so it shows in native
+  // fullscreen. Otherwise it is rendered into the page, where its height is capped to the window.
   const [fullscreenRoot, setFullscreenRoot] = useState<HTMLDivElement | null>(null);
   const attachFullscreenRoot = useCallback((element: HTMLDivElement | null) => {
     fullscreenRef.current = element;
@@ -441,7 +442,12 @@ function ViewerScene(
               fullscreen={{ active: fullscreen.active, onToggle: () => void fullscreen.toggle() }}
               {...(toolsOff
                 ? {}
-                : { help: { content: <ControlHelp callouts={callouts.available} />, container: fullscreenRoot } })}
+                : {
+                    help: {
+                      content: <ControlHelp callouts={callouts.available} />,
+                      container: fullscreen.mode ? fullscreenRoot : null,
+                    },
+                  })}
             />
           </div>
           {/* The viewer's live regions live in the stage, so they keep speaking in fullscreen, where the rest of the

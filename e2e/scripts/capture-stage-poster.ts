@@ -1,7 +1,7 @@
-// Regenerates the posters of the landing page's stage (#295, #611) from the live viewer: the pictures of the stand-in as
+// Regenerates the posters of the landing page's stage (#295, #611) from the live viewer: the pictures of the schematic femur as
 // the viewer first draws it (the same camera, so the swap poster -> canvas does not jump), transparent, one per layout.
 // Run against the shell's dev server (`pnpm --filter @mish/shell dev`, port 3000) or a served release (BASE_URL) after
-// the stand-in or its view in apps/shell/src/landing changed, then convert the PNGs (cwebp is in Homebrew's `webp`):
+// the model or its view in apps/shell/src/landing changed, then convert the PNGs (cwebp is in Homebrew's `webp`):
 //   node e2e/scripts/capture-stage-poster.ts /tmp/poster
 //   cwebp -q 82 -alpha_q 90 /tmp/poster-wide.png -o apps/shell/public/landing/stage/poster.webp
 //   cwebp -q 82 -alpha_q 90 /tmp/poster-narrow.png -o apps/shell/public/landing/stage/poster-narrow.webp

@@ -17,6 +17,8 @@ export interface DialogProps extends Omit<ModalOverlayProps, 'className' | 'styl
   title: string;
   /** Accessible name of the close button (from the text catalogue). */
   closeLabel: string;
+  /** While nothing may close the dialog (a request on its way): the ✕ does not look usable either. */
+  isCloseDisabled?: boolean;
   children: ReactNode;
   /** Buttons at the bottom (primary action last). Receive `close` to close the dialog. */
   actions?: (close: () => void) => ReactNode;
@@ -96,6 +98,7 @@ function watchExplanation(body: HTMLElement, tell: (ids: string | undefined) => 
 export function Dialog({
   title,
   closeLabel,
+  isCloseDisabled = false,
   children,
   actions,
   role = 'dialog',
@@ -133,7 +136,12 @@ export function Dialog({
                   <Heading slot="title" className={styles.title}>
                     {title}
                   </Heading>
-                  <AriaButton aria-label={closeLabel} onPress={close} className={styles.close}>
+                  <AriaButton
+                    aria-label={closeLabel}
+                    onPress={close}
+                    isDisabled={isCloseDisabled}
+                    className={styles.close}
+                  >
                     <Icon name="close" />
                   </AriaButton>
                 </div>
