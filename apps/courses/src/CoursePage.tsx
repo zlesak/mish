@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router';
 import { useDropGone } from '@mish/api-client';
@@ -29,11 +30,12 @@ const PROGRESS_PART = 20;
 /**
  * The reader's progress in the course's chapters: asked for exactly those they may read, in parts (a course has at most
  * 100 chapters, so at most five requests, #768). A chapter not in the answers is "not started", so all parts or nothing:
- * while one is on its way, or after one failed, the page says nothing about the progress.
+ * while one is on its way, or after one failed, the page says nothing about the progress. `loading` is true only before
+ * the first answer or failure for the course (#802): later readings (also of changed chapters) keep the link in place.
  */
 function useCourseProgress(course: Course | undefined) {
   const ids = (course?.chapters ?? []).filter((c) => c.accessible).map((c) => c.chapterId);
-  return useQuery({
+  const query = useQuery({
     queryKey: [COURSE_PROGRESS_KEY, course?.id, ids],
     enabled: ids.length > 0,
     retry: false,
@@ -49,6 +51,9 @@ function useCourseProgress(course: Course | undefined) {
       return readingCounts(parts.flatMap((part) => part.elements));
     },
   });
+  const [answered, setAnswered] = useState<string>();
+  if (query.isFetched && answered !== course?.id) setAnswered(course?.id);
+  return { data: query.data, loading: !query.isFetched && answered !== course?.id };
 }
 
 /** `/courses/:courseId`: the course's chapters in order, with what the reader has read (CRS-004, CRS-006). */
@@ -131,6 +136,15 @@ function Overview({ Page, basePath, course }: RemoteAppProps & { course: Course 
   const unread = chapters.find((c) => !done(c));
   const resume = unread ?? chapters[0];
   const started = progress.data !== undefined && progress.data.size > 0;
+  const nameOf = (c: CourseChapter) => c.name.trim() || t('common.unnamed');
+  const longest = chapters.map(nameOf).reduce((a, b) => (b.length > a.length ? b : a), '');
+  // Without the progress the link says neither "Začít" nor "Pokračovat" (#802); it leads to the first chapter.
+  const target = progress.data ? resume : chapters[0];
+  const linkText = (name: string) => {
+    if (!progress.data) return t('page.open', { name });
+    if (!started) return t('page.start', { name });
+    return unread ? t('page.continue', { name }) : t('page.readAgain', { name });
+  };
   const open = (chapterId: string) => rememberCourse(chapterId, courseId);
   const steps: TimelineStep[] = chapters.map((c) => {
     const reach = badge(c);
@@ -176,23 +190,38 @@ function Overview({ Page, basePath, course }: RemoteAppProps & { course: Course 
             <p className={styles.meta}>
               {course.state === 'draft' ? <StatusBadge tone="neutral" label={t('state.draft')} /> : null}
               <span>{t('page.count', { count: chapters.length })}</span>
-              {progress.data && chapters.length > 0 ? (
+              {chapters.length === 0 ? null : progress.data ? (
                 <span>{t('page.progress', { read: readCount, total: chapters.length })}</span>
-              ) : null}
+              ) : (
+                <span
+                  className={styles.place}
+                  data-place={t('page.progress', { read: chapters.length, total: chapters.length })}
+                  aria-hidden="true"
+                />
+              )}
             </p>
-            {resume ? (
+            {target ? (
+              // The hidden places hold the room of the longest text, so nothing moves when the answer comes (#802).
               <p className={styles.resume}>
-                <Link
-                  className={links.primaryLink}
-                  to={chapterInCourseHref(resume.chapterId, courseId)}
-                  onClick={() => open(resume.chapterId)}
-                >
-                  {!started
-                    ? t('page.start', { name: resume.name.trim() || t('common.unnamed') })
-                    : unread
-                      ? t('page.continue', { name: resume.name.trim() || t('common.unnamed') })
-                      : t('page.readAgain', { name: resume.name.trim() || t('common.unnamed') })}
-                </Link>
+                {progress.loading ? null : (
+                  <Link
+                    className={links.primaryLink}
+                    to={chapterInCourseHref(target.chapterId, courseId)}
+                    onClick={() => open(target.chapterId)}
+                  >
+                    {linkText(nameOf(target))}
+                  </Link>
+                )}
+                <span
+                  className={`${links.primaryLink} ${styles.place}`}
+                  data-place={t('page.continue', { name: longest })}
+                  aria-hidden="true"
+                />
+                <span
+                  className={`${links.primaryLink} ${styles.place}`}
+                  data-place={t('page.readAgain', { name: nameOf(chapters[0]!) })}
+                  aria-hidden="true"
+                />
               </p>
             ) : null}
           </div>

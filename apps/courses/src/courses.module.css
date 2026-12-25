@@ -219,10 +219,28 @@
 
 /* "Pokračovat: <chapter>": a link sized by its content, so only `anywhere` lets a long name wrap; its padding keeps two
    lines off the edge (#727). */
+.resume {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  place-items: start;
+}
+
+/* The link and the places that hold its room lie in one cell: it is as high as the highest of them (#802). */
+.resume > span,
 .resume a {
+  grid-area: 1 / 1;
   max-inline-size: 100%;
   padding-block: var(--mish-space-2);
   overflow-wrap: anywhere;
+}
+
+/* Room for a text that is not shown: drawn by CSS, so it is no text of the page. */
+.place {
+  visibility: hidden;
+}
+
+.place::before {
+  content: attr(data-place);
 }
 
 /* Large text on a phone: less room taken by the rows' own padding. */

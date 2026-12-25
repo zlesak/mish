@@ -51,7 +51,7 @@
         },
         "items": [
           {
-            "content": "Otevřete kurz kliknutím na jeho název. Stránka kurzu ukáže popis se zalomením, jak ho vyučující napsal, počet kapitol, kolik jste jich přečetli, a osu <b>Kapitoly kurzu</b> v pořadí, ve kterém je vyučující doporučuje číst (na široké obrazovce vedle popisu, na telefonu pod ním). U každé kapitoly je ikona a stav: <i>Přečteno</i>, <i>Rozečteno X z Y</i> (podkapitol), nebo <i>Nezačato</i>. Přečtená kapitola má místo čísla fajfku a kapitola, kterou otevře <b>Pokračovat</b> nebo <b>Začít</b>, je zvýrazněná. Když se postup čtení nepodaří načíst, osa stavy neukazuje.",
+            "content": "Otevřete kurz kliknutím na jeho název. Stránka kurzu ukáže popis se zalomením, jak ho vyučující napsal, počet kapitol, kolik jste jich přečetli, a osu <b>Kapitoly kurzu</b> v pořadí, ve kterém je vyučující doporučuje číst (na široké obrazovce vedle popisu, na telefonu pod ním). U každé kapitoly je ikona a stav: <i>Přečteno</i>, <i>Rozečteno X z Y</i> (podkapitol), nebo <i>Nezačato</i>. Přečtená kapitola má místo čísla fajfku a kapitola, kterou otevře <b>Pokračovat</b> nebo <b>Začít</b>, je zvýrazněná. Když se postup čtení nepodaří načíst, osa stavy neukazuje a tlačítko nad ní nabídne <b>Otevřít</b> první kapitolu kurzu.",
             "meta": {},
             "items": []
           }

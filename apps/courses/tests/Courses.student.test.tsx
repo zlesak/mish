@@ -75,6 +75,8 @@ const requests = (pathname: string) =>
   fetchSpy.mock.calls.map(([u]) => new URL(String(u), 'https://app')).filter((u) => u.pathname === pathname);
 
 let i18n: I18n;
+/** A link that says where the reader is in the course: only with the progress known. */
+const claim = /^(Začít|Pokračovat|Číst znovu)/;
 const t = (key: string, values: Record<string, unknown> = {}) => i18n.t(`courses:${key}`, values);
 
 beforeAll(async () => {
@@ -171,7 +173,10 @@ describe('the course page for a student (CRS-004, CRS-006)', () => {
     expect(rows.map((r) => r.getAttribute('data-state'))).toEqual([null, null, null]);
     expect(rows.map((r) => r.getAttribute('aria-current'))).toEqual([null, null, null]);
     expect(within(list).queryByText(i18n.t('common:reading.notStarted'))).toBeNull();
-    expect(screen.getByRole('link', { name: t('page.start', { name: 'Mozeček' }) })).toBeTruthy();
+    // #802: the page does not know where the reader is, so the link claims neither a start nor a continuation.
+    const open = await screen.findByRole('link', { name: t('page.open', { name: 'Mozeček' }) });
+    expect(open.getAttribute('href')).toBe('/chapters/c1?course=K');
+    expect(screen.queryByRole('link', { name: claim })).toBeNull();
   });
 
   it('#434: every chapter read through, the link reads the course again from its first chapter, not "Pokračovat"', async () => {
@@ -353,5 +358,77 @@ describe("the progress of exactly the course's chapters (#768)", () => {
     expect(screen.queryByText(new RegExp(t('page.progress', { read: 100, total: 100 })))).toBeNull();
     expect(screen.queryByRole('link', { name: new RegExp(`^${t('page.continue', { name: '' })}`) })).toBeNull();
     expect(document.querySelector('[aria-current="step"]')).toBeNull();
+  });
+});
+
+describe('the main link while the progress is not known (#802)', () => {
+  const mainLink = () => screen.queryByRole('link', { name: new RegExp(`(${claim.source}|^Otevřít: )`) });
+  const held = () => {
+    let answer: (status: number) => void = () => {};
+    const status = new Promise<number>((resolve) => (answer = resolve));
+    progressPart = () => status;
+    return (value = 200) => answer(value);
+  };
+
+  it('while it loads there is no link, only its place; then the link is where the reader goes on', async () => {
+    const answer = held();
+    render(remote(i18n, '/courses/K'));
+    await screen.findByRole('list', { name: t('page.chapters') });
+    expect(mainLink()).toBeNull();
+    const places = [...document.querySelectorAll('p > [data-place][aria-hidden="true"]')];
+    // The longest texts the link may show, and the count; drawn by CSS, so they are no text of the page.
+    expect(places.map((place) => place.getAttribute('data-place'))).toEqual([
+      t('page.progress', { read: 3, total: 3 }),
+      t('page.continue', { name: 'Koncový mozek' }),
+      t('page.readAgain', { name: 'Mozeček' }),
+    ]);
+    answer();
+    expect(await screen.findByRole('link', { name: t('page.continue', { name: 'Koncový mozek' }) })).toBeTruthy();
+  });
+
+  it('the neutral link keeps the focus through another reading, and its text then says where to go on', async () => {
+    progressStatus = 500;
+    const client = testQueryClient();
+    render(remote(i18n, '/courses/K', client));
+    const link = await screen.findByRole('link', { name: t('page.open', { name: 'Mozeček' }) });
+    link.focus();
+    const answer = held();
+    // The reading is left on its way: act() must not wait for it.
+    await act(async () => {
+      void client.invalidateQueries({ queryKey: [COURSE_PROGRESS_KEY] });
+    });
+    await waitFor(() => expect(requests('/api/chapters/reading-progress')).toHaveLength(2));
+    // Asked again: still the same link, not an empty place under the keyboard.
+    expect(document.activeElement).toBe(link);
+    expect(link.textContent).toBe(t('page.open', { name: 'Mozeček' }));
+    answer();
+    await waitFor(() => expect(link.textContent).toBe(t('page.continue', { name: 'Koncový mozek' })));
+    expect(document.activeElement).toBe(link);
+  });
+
+  it('a chapter added to the course is not shown as not started from the older answer', async () => {
+    const client = testQueryClient();
+    render(remote(i18n, '/courses/K', client));
+    const link = await screen.findByRole('link', { name: t('page.continue', { name: 'Koncový mozek' }) });
+    link.focus();
+    const answer = held();
+    shown = { ...course, chapters: [...course.chapters, entry('c5', 'Mícha')] };
+    progress = [reading('c5', 2, 2), ...partlyRead()];
+    await act(async () => {
+      void client.invalidateQueries();
+    });
+    const list = await screen.findByRole('list', { name: t('page.chapters') });
+    await waitFor(() => expect(within(list).getAllByRole('listitem')).toHaveLength(4));
+    expect(within(list).queryByText(i18n.t('common:reading.notStarted'))).toBeNull();
+    expect(
+      within(list)
+        .getAllByRole('listitem')
+        .filter((r) => r.hasAttribute('data-state')),
+    ).toEqual([]);
+    expect(link.textContent).toBe(t('page.open', { name: 'Mozeček' }));
+    expect(document.activeElement).toBe(link);
+    answer();
+    expect(await within(list).findAllByText(i18n.t('common:reading.read'))).toHaveLength(2);
+    expect(link.textContent).toBe(t('page.continue', { name: 'Koncový mozek' }));
   });
 });
