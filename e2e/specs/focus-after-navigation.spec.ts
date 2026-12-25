@@ -248,7 +248,7 @@ test.describe('#775: Back and Forward while the next page is on its way', () => 
       await expect(loadingHeading(page)).toBeAttached();
       await page.goBack();
       await expect(page).toHaveTitle(COURSES);
-      // The step forward waits like a click (#823): the list, then the loading page, under its own title.
+      // The step forward cannot keep the list: the loading page, under its own title.
       await page.goForward();
       await expect(page).toHaveTitle(`MISH – ${catalogText('shell:remote.loading')}`);
       await page.goBack();

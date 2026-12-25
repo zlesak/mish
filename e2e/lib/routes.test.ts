@@ -156,6 +156,6 @@ describe('settle() and what the apps render for it (#483)', () => {
       'apps/shell/src/RemoteRoute.tsx',
       ...['models', 'chapters', 'courses', 'quizzes'].map((remote) => `apps/${remote}/src/App.tsx`),
     ])
-      expect(source(file), file).not.toMatch(/<Suspense\b|\bSuspense\b[^\n]*from 'react'/);
+      expect(source(file), file).not.toMatch(/\bSuspense\b/);
   });
 });

@@ -189,31 +189,6 @@ test(
   },
 );
 
-test(
-  '#823: Forward to a page whose code is not here keeps the page before; Back comes at once',
-  { tag: ['@shell', '@cross-browser'] },
-  async ({ page }) => {
-    await answers(page);
-    const listing = catalogText('models:page.title');
-    await page.goto('/models');
-    await settle(page);
-    await page.getByRole('main').getByRole('link', { name: model.name }).click();
-    await expect(title(page, model.name)).toBeVisible();
-    await page.goBack();
-    await expect(title(page, listing)).toBeVisible();
-    // The history stays, the code of the detail does not.
-    await page.reload();
-    await settle(page);
-
-    await staysThenWaits(page, listing, model.name, () => page.evaluate(() => history.forward()));
-
-    await watch(page);
-    await page.goBack();
-    await expect(title(page, listing)).toBeVisible();
-    expect(await waited(page)).toBe(false);
-  },
-);
-
 /** WCAG contrast of two computed colours (`rgb(r, g, b)`). */
 function contrast(one: string, other: string): number {
   const luminance = (colour: string) => {

@@ -4,7 +4,6 @@ import { useTranslation } from '@mish/i18n';
 import { HISTORY_STEP_EVENT } from '@mish/ui/page';
 import { PageLoading } from './PageLoading';
 import { currentPlace, goToPlace, type Place } from './place';
-import { SeenPage } from './unseenStep';
 import styles from './SlowStep.module.css';
 
 /** A step that has not shown its page by then is said to be on its way (#821). */
@@ -125,7 +124,6 @@ export function SteppedRoutes({ children }: { children: ReactNode }) {
        */}
       <Suspense fallback={<PageLoading />}>
         <Routes>{children}</Routes>
-        <SeenPage />
       </Suspense>
     </SlowStep>
   );
