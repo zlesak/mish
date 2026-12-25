@@ -30,6 +30,7 @@ import {
 } from './files';
 import { ImpactDialog } from './ImpactDialog';
 import { ModelSaveBar } from './ModelSaveBar';
+import { PictureSection } from './PictureSection';
 import { PreviewSection } from './PreviewSection';
 import { LeaveDialog, VersionConflictDialog, WarningsDialog } from './SaveDialogs';
 import { SaveNotices } from './SaveNotices';
@@ -207,6 +208,7 @@ function ModelForm({
   });
   const {
     state,
+    picture,
     model,
     editing,
     dirty,
@@ -296,6 +298,8 @@ function ModelForm({
         name={name}
         orientation={orientation}
       />
+
+      <PictureSection baseId={baseId} picture={picture} modelId={model?.id} name={name.trim()} />
 
       <ModelSaveBar
         ref={barRef}

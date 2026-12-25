@@ -28,6 +28,7 @@ import {
   type AreaMapping,
   type Model,
   type ModelInput,
+  type ModelPictureInput,
 } from '@mish/api-client/models';
 import { getOperation, type Operation } from '@mish/api-client/operations';
 import { useTranslation } from '@mish/i18n';
@@ -37,7 +38,7 @@ import { useFailureFocus } from '@mish/ui/notification';
 import { SAME_PAGE_STATE } from '@mish/ui/page';
 import { showToast } from '@mish/ui/toast';
 import { hrefs } from '../routes';
-import { detailsChanged, detailsOf, holdsDetails, type DetailFields } from './details';
+import { detailsChanged, detailsOf, holdsDetails, holdsPicture, type DetailFields } from './details';
 import {
   type buildTree,
   sameAsStored,
@@ -60,11 +61,18 @@ import {
   type Unsettled,
 } from './saveRequests';
 import { saveStateReducer, startSaveState, type SaveButton } from './saveState';
+import { mainFileOf, useModelPicture, type PictureShot } from './useModelPicture';
 import type { useUploads } from './useUploads';
 import { useSaveToasts } from './useSaveToasts';
 
 const createUnknown = { type: 'about:blank', title: 'CREATE_UNKNOWN', status: 500, code: 'CREATE_UNKNOWN' };
 const TERMINAL = new Set(['succeeded', 'failed', 'cancelled']);
+
+/** A save refused for its picture alone: without it, it goes through. */
+const refusedPicture = (error: unknown, files: boolean) =>
+  isApiError(error) &&
+  ((error.errors ?? []).some((e) => e.pointer?.startsWith('/picture')) ||
+    (!files && error.code === 'MODEL_PROCESSING'));
 
 const warningId = ({ code, fileKey }: FormFinding) => `${code} ${fileKey ?? ''}`;
 
@@ -131,14 +139,17 @@ export function useModelSave(input: ModelSaveInput) {
     if (button) barRef.current?.querySelector<HTMLElement>(`[data-save-button="${button}"]`)?.focus();
   }, [state.returnTo, barRef]);
 
+  const picture = useModelPicture({ model, built, entries, pending });
+
   /** The files differ from the stored tree (#244): only then the save replaces files (MOD-008, MOD-019 preview). */
   const filesChanged = editing ? filesUnknown || !sameAsStored(built, model.model) : entries.length > 0;
-  const dirtyForm = filesChanged || picked.length > 0 || detailsChanged(typedFields, model);
+  const dirtyFields = filesChanged || picked.length > 0 || detailsChanged(typedFields, model);
+  const dirtyForm = dirtyFields || picture.dirty;
   const dirty = saving === null && dirtyForm;
   // #525: also a file that is not (yet) part of the tree, so that "everything is saved" is not said about it.
   const allSaved = !dirtyForm && unplaced.length === 0 && entries.every((e) => e.status === 'clean');
   /** What the form holds now, for a save that ends after the teacher went on typing. */
-  const fields = [name, description, orientation, entries, mainChoice, picked];
+  const fields = [name, description, orientation, entries, mainChoice, picked, picture.choice];
   const fieldsRef = useRef(fields);
   useEffect(() => {
     fieldsRef.current = fields;
@@ -339,6 +350,26 @@ export function useModelSave(input: ModelSaveInput) {
     /** #563: after a publish without an answer the model turned out to be changed by someone else. */
     let changedByOthers = false;
     let stored = model;
+    /** The picture this save takes with it, if one was to be made. */
+    let shot: PictureShot = {};
+    /** The server drops the picture with another model file or main texture, and the view with the former. */
+    const pictured = (held: Model, over: Model | undefined): Model => {
+      if (!over?.model || !tree) return shot.input ? { ...held, ...taken(shot.input) } : held;
+      const next = toStoredTree(tree);
+      const other = next.id !== over.model.id;
+      if (shot.input) return { ...held, ...taken(shot.input) };
+      if (!other && mainFileOf(next) === mainFileOf(over.model)) return held;
+      return { ...held, pictureId: null, pictureView: other ? null : (held.pictureView ?? null) };
+    };
+    const taken = ({ pictureId, view }: ModelPictureInput) => ({ pictureId, pictureView: view });
+    const warnPicture = () => {
+      if (shot.failed)
+        showToast({
+          tone: 'warning',
+          title: t('form.picture.notSaved.title'),
+          description: shot.quota ? t('form.picture.quota') : t('form.picture.notSaved.text'),
+        });
+    };
     /** The end of a create's or an edit's processing, as far as the stream tells it. */
     const ended = async (operation: Operation) => {
       dispatch({ type: 'progressed', publish, operation });
@@ -390,9 +421,10 @@ export function useModelSave(input: ModelSaveInput) {
           state: 'draft',
           model: toStoredTree(tree!),
         } as Model);
-      return published && sent.state !== 'published'
-        ? { ...sent, state: 'published', version: (sent.version ?? 1) + 1 }
-        : sent;
+      const held = stored || !shot.input ? sent : { ...sent, ...taken(shot.input) };
+      return published && held.state !== 'published'
+        ? { ...held, state: 'published', version: (held.version ?? 1) + 1 }
+        : held;
     };
     /** The form stays: what was typed meanwhile is unsaved. A new model takes the address of its edit page. */
     const stay = (held: Model, keepFocus = true) => {
@@ -408,6 +440,7 @@ export function useModelSave(input: ModelSaveInput) {
       events.emit('content:changed', { kind: 'model', id: held.id! });
     };
     const done = (modelId: string, published: boolean, found?: Model) => {
+      warnPicture();
       if (!typed()) return finish(modelId, published);
       stay(found ?? asSent(modelId, published));
       showToast({ tone: 'warning', title: published ? t('form.publishedEarlier') : t('form.savedEarlier') });
@@ -415,6 +448,7 @@ export function useModelSave(input: ModelSaveInput) {
     /** Whether a stored model holds what this save sends. A failed processing leaves the files as they were. */
     const holds = (found: Model) =>
       holdsDetails(found, details) &&
+      (tree !== null || holdsPicture(found, shot.input)) &&
       (sameAsStored(built, found.model) || (tree !== null && sameStoredFiles(found.model, stored?.model)));
     /** The model after a save without an answer; nothing can be told while its new files are processed. */
     const readStored = async (modelId: string, over: number, files: boolean) => {
@@ -423,6 +457,15 @@ export function useModelSave(input: ModelSaveInput) {
         throw new ApiError({ type: 'about:blank', title: 'Processing', status: 409, code: 'MODEL_PROCESSING' });
       return found;
     };
+    if (picture.needed) {
+      shot = await picture.forSave();
+      // The picture was all there was to save: the form stays with it, and says why.
+      if (editing && !dirtyFields && !shot.input && picture.dirty && (!publish || stored!.state === 'published')) {
+        dispatch({ type: 'saveStopped' });
+        setSaveError({ code: 'PICTURE_FAILED', quota: shot.quota });
+        return;
+      }
+    }
     try {
       // #563: an earlier publish or save without an answer may have been stored (also later than the read after it).
       const lost = lostRef.current;
@@ -455,11 +498,11 @@ export function useModelSave(input: ModelSaveInput) {
         }
         dispatch({ type: 'publishLookedUp' });
       }
-      const input = { ...details, files: tree! };
+      const input = { ...details, files: tree!, ...(shot.input ? { picture: shot.input } : {}) };
       const open = createRef.current;
       if (!stored && open && !sameContent(open.body, input)) await settleCreate(open);
       // Publishing an unchanged draft (e.g. after a failed publish) is only the publish: nothing to save first.
-      if (editing && publish && !dirtyForm) {
+      if (editing && publish && !dirtyFields && !shot.input) {
         saved = stored!.state !== 'published';
         const found = await sendPublish(stored!.id!, stored!.version ?? 1);
         done(stored!.id!, true, found);
@@ -471,7 +514,8 @@ export function useModelSave(input: ModelSaveInput) {
       if (stored && tree) tree = filesOver(await storedTree(stored));
       const record = stored && tree ? { sent: entries, tree } : undefined;
       if (record) unsettledRef.current = [...unsettledRef.current, record];
-      const send = () =>
+      const over = stored;
+      const put = (pictured: ModelPictureInput | undefined, from = over?.model) =>
         updateModel(
           stored!.id!,
           {
@@ -480,12 +524,55 @@ export function useModelSave(input: ModelSaveInput) {
             ...(tree ? { files: tree } : {}),
             // MOD-031: the dialog's assignment of removed areas, only with the files it was made for.
             ...(tree && areaMapping.length > 0 ? { areaMapping } : {}),
+            // Without files the server is told which ones the picture was drawn from.
+            ...(pictured
+              ? {
+                  picture: tree
+                    ? pictured
+                    : { ...pictured, source: { modelFileId: from!.id!, mainTextureFileId: mainFileOf(from!) } },
+                }
+              : {}),
           },
           { headers: { 'Idempotency-Key': crypto.randomUUID() } },
-        ).catch((error: unknown) => {
+        );
+      /** A refusal of the picture never costs the save. */
+      const putWithPicture = async () => {
+        const asked = shot.input;
+        try {
+          return await put(asked);
+        } catch (error) {
+          if (!asked) throw error;
+          // The version check is also how the server says "not the files of this picture": the same version then.
+          if (!tree && isApiError(error) && error.code === 'VERSION_CONFLICT') {
+            const found = await readModel(stored!.id!).catch(() => undefined);
+            if (!found || found.version !== stored!.version) throw error;
+            shot = await picture.drawFrom(found, asked.view);
+            if (shot.input) {
+              try {
+                return await put(shot.input, found.model);
+              } catch (again) {
+                if (!isApiError(again) || (again.code !== 'VERSION_CONFLICT' && !refusedPicture(again, false)))
+                  throw again;
+              }
+            }
+          } else if (!refusedPicture(error, tree !== null)) throw error;
+          picture.forget();
+          shot = { failed: true };
+          return put(undefined);
+        }
+      };
+      const send = () =>
+        putWithPicture().catch((error: unknown) => {
           // A refused save stored nothing: what earlier ones left to look for stays.
           if (!isUnanswered(error)) unsettledRef.current = unsettledRef.current.filter((held) => held !== record);
           throw error;
+        });
+      const sendNew = () =>
+        create(input).catch((error: unknown) => {
+          if (!input.picture || !refusedPicture(error, true)) throw error;
+          picture.forget();
+          shot = { failed: true };
+          return create({ ...details, files: tree! });
         });
       /** #583: an edit without an answer that turned out to be stored counts as the finished operation. */
       const edit = async (modelId: string, over: number): Promise<Operation> => {
@@ -496,12 +583,12 @@ export function useModelSave(input: ModelSaveInput) {
         const state = sameAsStored(built, result.model) ? 'succeeded' : 'failed';
         return { state, resource: { id: modelId } } as Operation;
       };
-      let operation = stored ? await edit(stored.id!, stored.version ?? 1) : (await create(input)).created;
+      let operation = stored ? await edit(stored.id!, stored.version ?? 1) : (await sendNew()).created;
       processing = operation.state;
       if (stored) {
         accepted = true;
         // #563: the form goes on from the raised version whatever happens next; the files change only when processed.
-        stored = { ...stored, ...details, version };
+        stored = { ...stored, ...details, version, ...(!tree && shot.input ? taken(shot.input) : {}) };
         setModel(stored);
         if (tree) dispatch({ type: 'filesUnknown', unknown: true });
       }
@@ -527,7 +614,7 @@ export function useModelSave(input: ModelSaveInput) {
         saved = true;
         // A later save names the sent files as stored ones and sends them again only when they change once more.
         if (tree) {
-          stored = { ...stored, model: toStoredTree(tree) };
+          stored = { ...pictured(stored!, over), model: toStoredTree(tree) };
           setModel(stored);
           dispatch({ type: 'filesUnknown', unknown: false });
         }
@@ -636,6 +723,7 @@ export function useModelSave(input: ModelSaveInput) {
 
   return {
     state,
+    picture,
     model,
     editing,
     dirty,

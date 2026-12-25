@@ -405,7 +405,9 @@ export const ListModelsResponse = zod
                         .max(listModelsResponseTwoElementsItemOneTwoPictureViewOneTargetMax)
                         .describe('Bod ve scéně prohlížeče `[x, y, z]`.'),
                     })
-                    .describe('Záběr obrázku: kde stojí kamera a kam se dívá.'),
+                    .describe(
+                      'Záběr obrázku: kde stojí kamera a kam se dívá. Oba body se počítají od středu obálky modelu, ne od počátku\nsouřadnic souboru, takže stejný záběr platí pro soubor posunutý i vycentrovaný.\n',
+                    ),
                   zod.null(),
                 ])
                 .optional()
@@ -642,7 +644,9 @@ export const CreateModelBody = zod
                   .max(createModelBodyPictureViewOneTargetMax)
                   .describe('Bod ve scéně prohlížeče `[x, y, z]`.'),
               })
-              .describe('Záběr obrázku: kde stojí kamera a kam se dívá.'),
+              .describe(
+                'Záběr obrázku: kde stojí kamera a kam se dívá. Oba body se počítají od středu obálky modelu, ne od počátku\nsouřadnic souboru, takže stejný záběr platí pro soubor posunutý i vycentrovaný.\n',
+              ),
             zod.null(),
           ])
           .describe('Záběr obrázku; `null` = automatický.'),
@@ -1735,7 +1739,9 @@ export const ListModelsByIdsResponseItem = zod
                 .max(listModelsByIdsResponseOneTwoPictureViewOneTargetMax)
                 .describe('Bod ve scéně prohlížeče `[x, y, z]`.'),
             })
-            .describe('Záběr obrázku: kde stojí kamera a kam se dívá.'),
+            .describe(
+              'Záběr obrázku: kde stojí kamera a kam se dívá. Oba body se počítají od středu obálky modelu, ne od počátku\nsouřadnic souboru, takže stejný záběr platí pro soubor posunutý i vycentrovaný.\n',
+            ),
           zod.null(),
         ])
         .optional()
@@ -2304,7 +2310,9 @@ export const GetModelResponse = zod
                 .max(getModelResponseOneTwoPictureViewOneTargetMax)
                 .describe('Bod ve scéně prohlížeče `[x, y, z]`.'),
             })
-            .describe('Záběr obrázku: kde stojí kamera a kam se dívá.'),
+            .describe(
+              'Záběr obrázku: kde stojí kamera a kam se dívá. Oba body se počítají od středu obálky modelu, ne od počátku\nsouřadnic souboru, takže stejný záběr platí pro soubor posunutý i vycentrovaný.\n',
+            ),
           zod.null(),
         ])
         .optional()
@@ -2771,7 +2779,9 @@ export const UpdateModelBody = zod
                   .max(updateModelBodyPictureViewOneTargetMax)
                   .describe('Bod ve scéně prohlížeče `[x, y, z]`.'),
               })
-              .describe('Záběr obrázku: kde stojí kamera a kam se dívá.'),
+              .describe(
+                'Záběr obrázku: kde stojí kamera a kam se dívá. Oba body se počítají od středu obálky modelu, ne od počátku\nsouřadnic souboru, takže stejný záběr platí pro soubor posunutý i vycentrovaný.\n',
+              ),
             zod.null(),
           ])
           .describe('Záběr obrázku; `null` = automatický.'),
@@ -3495,7 +3505,9 @@ export const GetModelSummaryResponse = zod
                 .max(getModelSummaryResponseOneTwoPictureViewOneTargetMax)
                 .describe('Bod ve scéně prohlížeče `[x, y, z]`.'),
             })
-            .describe('Záběr obrázku: kde stojí kamera a kam se dívá.'),
+            .describe(
+              'Záběr obrázku: kde stojí kamera a kam se dívá. Oba body se počítají od středu obálky modelu, ne od počátku\nsouřadnic souboru, takže stejný záběr platí pro soubor posunutý i vycentrovaný.\n',
+            ),
           zod.null(),
         ])
         .optional()
@@ -3879,7 +3891,9 @@ export const PublishModelResponse = zod
                 .max(publishModelResponseOneTwoPictureViewOneTargetMax)
                 .describe('Bod ve scéně prohlížeče `[x, y, z]`.'),
             })
-            .describe('Záběr obrázku: kde stojí kamera a kam se dívá.'),
+            .describe(
+              'Záběr obrázku: kde stojí kamera a kam se dívá. Oba body se počítají od středu obálky modelu, ne od počátku\nsouřadnic souboru, takže stejný záběr platí pro soubor posunutý i vycentrovaný.\n',
+            ),
           zod.null(),
         ])
         .optional()
@@ -4464,7 +4478,9 @@ export const UnpublishModelResponse = zod
                 .max(unpublishModelResponseOneTwoPictureViewOneTargetMax)
                 .describe('Bod ve scéně prohlížeče `[x, y, z]`.'),
             })
-            .describe('Záběr obrázku: kde stojí kamera a kam se dívá.'),
+            .describe(
+              'Záběr obrázku: kde stojí kamera a kam se dívá. Oba body se počítají od středu obálky modelu, ne od počátku\nsouřadnic souboru, takže stejný záběr platí pro soubor posunutý i vycentrovaný.\n',
+            ),
           zod.null(),
         ])
         .optional()
@@ -5058,7 +5074,9 @@ export const ChangeModelOwnerResponse = zod
                 .max(changeModelOwnerResponseOneTwoPictureViewOneTargetMax)
                 .describe('Bod ve scéně prohlížeče `[x, y, z]`.'),
             })
-            .describe('Záběr obrázku: kde stojí kamera a kam se dívá.'),
+            .describe(
+              'Záběr obrázku: kde stojí kamera a kam se dívá. Oba body se počítají od středu obálky modelu, ne od počátku\nsouřadnic souboru, takže stejný záběr platí pro soubor posunutý i vycentrovaný.\n',
+            ),
           zod.null(),
         ])
         .optional()

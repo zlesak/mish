@@ -362,6 +362,42 @@
     "reloaded": {
       "title": "Current version loaded",
       "text": "The form shows the model as it is stored now."
+    },
+    "picture": {
+      "title": "Model thumbnail",
+      "intro": "Shown with chapters that use this model. It is created automatically from the default view; you can change the view.",
+      "alt": "Thumbnail of the model {name}",
+      "automatic": "Automatic thumbnail",
+      "own": "Custom view",
+      "change": "Change view",
+      "restore": "Restore the automatic thumbnail",
+      "hint": "Rotate the model the way it should appear in the thumbnail. The top and bottom edges of the scene are the edges of the thumbnail.",
+      "apply": "Use this view",
+      "applied": "The new view will be saved with the model.",
+      "restored": "The automatic thumbnail will be saved with the model.",
+      "saveWith": "The thumbnail will be saved with the model.",
+      "waiting": "The thumbnail will be created once the model file and the main texture have passed the checks.",
+      "none": "This model has no thumbnail yet.",
+      "create": "Create thumbnail",
+      "creating": "Creating the thumbnail…",
+      "failed": "The thumbnail could not be created",
+      "failedText": "You can save the model without it. Chapters that use this model will then be shown without a picture.",
+      "processing": "The model files are being processed. The thumbnail can be created once that is done.",
+      "noWebgl": "The view can only be changed in a browser that supports WebGL 2.",
+      "noWebglNew": {
+        "title": "The thumbnail cannot be created in this browser",
+        "text": "You can save the model without it. The thumbnail will be created once you open the model for editing and save it in a browser that supports WebGL 2."
+      },
+      "newModel": "The custom view belonged to the previous model file. The automatic thumbnail is back.",
+      "newTexture": "The view is unchanged; the thumbnail shows the new main texture.",
+      "light": "On a light background",
+      "dark": "On a dark background",
+      "notSaved": {
+        "title": "The model thumbnail was not saved",
+        "text": "The model is saved. You can create the thumbnail by editing the model."
+      },
+      "onlyFailed": "The thumbnail could not be saved. Try again in a moment.",
+      "quota": "You have too many unsaved model thumbnails. Unused ones are deleted within 24 hours; try again then."
     }
   },
   "file": {

@@ -21,6 +21,8 @@
   --mish-color-stage-muted: #c4d6e2;
   --mish-color-stage-accent-strong: #a81f31;
   --mish-color-model-image-bg: var(--mish-color-surface-sunken);
+  --mish-color-model-image-bg-light: #edf1f4;
+  --mish-color-model-image-bg-dark: #071119;
   --mish-color-steel: #43718b;
   --mish-color-red: #d22d40;
   --mish-color-red-strong: #a81f31;

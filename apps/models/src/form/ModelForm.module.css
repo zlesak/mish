@@ -181,3 +181,66 @@
 .noPicked ul {
   display: none;
 }
+
+/* "Obrázek modelu" (#674): the picture as a light and as a dark page show it. */
+.pictures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mish-space-3);
+}
+
+.pictureFigure {
+  display: grid;
+  flex: 1 1 14rem;
+  gap: var(--mish-space-1);
+  max-inline-size: 24rem;
+  margin: 0;
+}
+
+.pictureLight,
+.pictureDark {
+  overflow: hidden;
+  aspect-ratio: 13 / 9;
+  border: var(--mish-border-width) solid var(--mish-color-border);
+  border-radius: var(--mish-radius-md);
+}
+
+.pictureLight {
+  background: var(--mish-color-model-image-bg-light);
+}
+
+.pictureDark {
+  background: var(--mish-color-model-image-bg-dark);
+}
+
+.pictureImage {
+  display: block;
+  inline-size: 100%;
+  block-size: auto;
+}
+
+.pictureState {
+  margin: 0;
+  font-weight: var(--mish-text-body-strong-weight);
+}
+
+/* The scene where the view is changed: the buttons under it stay near. */
+.pictureStage {
+  inline-size: 100%;
+  max-inline-size: 40rem;
+}
+
+.pictureActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mish-space-2);
+}
+
+/* The viewer that draws the picture by itself: it needs a size, and is neither seen nor reached. */
+.offscreen {
+  position: fixed;
+  inset-block-start: 0;
+  inset-inline-start: -200vw;
+  inline-size: 24rem;
+  pointer-events: none;
+}

@@ -1,0 +1,250 @@
+// "Obrázek modelu" (#674): the picture the chapters of the model show, as it will look on a light and on a dark page,
+// with the teacher's own view of it.
+import { useEffect, useRef, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { downloadModelPicture, getDownloadModelPictureQueryKey } from '@mish/api-client/models';
+import { useTranslation } from '@mish/i18n';
+import { Button } from '@mish/ui/button';
+import { LazySection, lazyRetry, Notification } from '@mish/ui/notification';
+import { Skeleton } from '@mish/ui/skeleton';
+import { KeepFocus } from './KeepFocus';
+import type { ModelPicture } from './useModelPicture';
+import { useObjectUrls } from './useObjectUrls';
+import styles from './ModelForm.module.css';
+
+/** The two pages the lists are shown on. */
+const MODES = ['light', 'dark'] as const;
+const PictureScene = lazyRetry(() => import('./PictureScene'));
+
+/** The viewer off screen, there only while it draws. A chunk that does not arrive leaves the job to its time limit. */
+function Drawing({ picture }: { picture: ModelPicture }) {
+  const { job } = picture;
+  if (!job) return null;
+  return (
+    <div className={styles.offscreen} inert aria-hidden="true">
+      <LazySection fallback={null}>
+        <PictureScene
+          key={job.key}
+          source={job.source}
+          view={job.view}
+          onDrawn={(result) => picture.drawn(job, result)}
+        />
+      </LazySection>
+    </div>
+  );
+}
+
+export function PictureSection({
+  baseId,
+  picture,
+  modelId,
+  name,
+}: {
+  baseId: string;
+  picture: ModelPicture;
+  modelId: string | undefined;
+  name: string;
+}) {
+  const { t } = useTranslation('models');
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const actionsRef = useRef<HTMLDivElement>(null);
+  /** The button of the view takes the focus back once the scene is closed, or after "Vrátit automatický obrázek". */
+  const [returned, setReturned] = useState<object>();
+  useEffect(() => {
+    // The first button: "Změnit záběr".
+    if (returned) actionsRef.current?.querySelector('button')?.focus();
+  }, [returned]);
+  const [takeFailed, setTakeFailed] = useState(false);
+  /** A button that goes away with its press leaves the keyboard on the heading. */
+  const keepKeyboard = () => headingRef.current?.focus();
+
+  const stored = useQuery({
+    queryKey: getDownloadModelPictureQueryKey(modelId ?? '', picture.storedId ?? ''),
+    queryFn: ({ signal }) => downloadModelPicture(modelId!, picture.storedId!, { signal }),
+    enabled: !!modelId && !!picture.storedId,
+    staleTime: Infinity,
+  });
+  const blob = picture.ready?.blob ?? (picture.storedId ? stored.data : undefined);
+  const urlOf = useObjectUrls(blob ? [blob] : []);
+  const src = blob ? urlOf(blob) : undefined;
+
+  const { webgl, needed, view, note } = picture;
+  const making = needed && !picture.ready && !picture.failed;
+  const shown = !!picture.ready || (!needed && !!picture.storedId);
+  const unsaved = !picture.ready
+    ? null
+    : picture.viewChanged
+      ? view
+        ? t('form.picture.applied')
+        : t('form.picture.restored')
+      : t('form.picture.saveWith');
+  const announced = picture.viewing
+    ? ''
+    : making
+      ? t('form.picture.creating')
+      : picture.failed
+        ? t('form.picture.failed')
+        : (unsaved ?? '');
+  // Without WebGL 2 nothing is drawn: what there is stays, what would be drawn is said.
+  const cannot = !webgl && !picture.storedId && picture.drawable;
+  const noneYet = !needed && !picture.storedId;
+
+  let body;
+  if (picture.viewing && picture.viewSource)
+    body = (
+      <LazySection fallback={<Skeleton label={t('form.preview.loading')} rows={3} />}>
+        <PictureScene
+          source={picture.viewSource}
+          edit={{
+            onTaken: (result) => {
+              setTakeFailed('error' in result || !result.view);
+              if ('error' in result || !result.view) picture.closeView();
+              else picture.applyView(result.picture, result.view);
+              setReturned({});
+            },
+            onCancel: () => {
+              picture.closeView();
+              setReturned({});
+            },
+          }}
+        />
+      </LazySection>
+    );
+  else if (!picture.drawable) body = <p className={styles.hint}>{t('form.picture.waiting')}</p>;
+  else if (picture.processing && !picture.storedId)
+    body = <p className={styles.hint}>{t('form.picture.processing')}</p>;
+  else if (cannot)
+    body = (
+      <Notification tone="info" title={t('form.picture.noWebglNew.title')}>
+        {t('form.picture.noWebglNew.text')}
+      </Notification>
+    );
+  else if (needed && picture.failed)
+    body = (
+      <Notification
+        tone="warning"
+        title={t('form.picture.failed')}
+        action={
+          <Button
+            variant="secondary"
+            onPress={() => {
+              keepKeyboard();
+              picture.retry();
+            }}
+          >
+            {t('common.retry')}
+          </Button>
+        }
+      >
+        {t('form.picture.failedText')}
+      </Notification>
+    );
+  else if (noneYet)
+    body = (
+      <>
+        <p className={styles.hint} data-picture-state>
+          {t('form.picture.none')}
+        </p>
+        {webgl ? (
+          <div className={styles.pictureActions}>
+            <Button
+              variant="secondary"
+              onPress={() => {
+                keepKeyboard();
+                picture.create();
+              }}
+            >
+              {t('form.picture.create')}
+            </Button>
+          </div>
+        ) : (
+          <p className={styles.hint}>{t('form.picture.noWebgl')}</p>
+        )}
+      </>
+    );
+  else
+    body = (
+      <>
+        {making ? (
+          <Skeleton label={t('form.picture.creating')} rows={3} />
+        ) : (
+          <>
+            <div className={styles.pictures}>
+              {MODES.map((mode) => (
+                <figure key={mode} className={styles.pictureFigure}>
+                  <div className={mode === 'light' ? styles.pictureLight : styles.pictureDark}>
+                    {src ? (
+                      <img
+                        className={styles.pictureImage}
+                        src={src}
+                        width={780}
+                        height={540}
+                        // Once for a screen reader: the second is the same picture on another background.
+                        alt={mode === 'light' ? t('form.picture.alt', { name }) : ''}
+                      />
+                    ) : null}
+                  </div>
+                  <figcaption className={styles.hint}>
+                    {mode === 'light' ? t('form.picture.light') : t('form.picture.dark')}
+                  </figcaption>
+                </figure>
+              ))}
+            </div>
+            {shown ? (
+              <p className={styles.pictureState} data-picture-state>
+                {view ? t('form.picture.own') : t('form.picture.automatic')}
+              </p>
+            ) : null}
+            {note ? (
+              <p className={styles.hint}>
+                {note === 'newModel' ? t('form.picture.newModel') : t('form.picture.newTexture')}
+              </p>
+            ) : null}
+            {unsaved ? <p className={styles.hint}>{unsaved}</p> : null}
+            {takeFailed ? <p className={styles.hint}>{t('form.picture.failed')}</p> : null}
+          </>
+        )}
+        {!webgl ? (
+          <p className={styles.hint}>{t('form.picture.noWebgl')}</p>
+        ) : picture.processing || !picture.drawable ? null : (
+          <div ref={actionsRef} className={styles.pictureActions}>
+            <Button
+              variant="secondary"
+              isDisabled={making}
+              onPress={() => {
+                setTakeFailed(false);
+                picture.openView();
+              }}
+            >
+              {t('form.picture.change')}
+            </Button>
+            {view ? (
+              <Button
+                variant="quiet"
+                onPress={() => {
+                  picture.restore();
+                  setReturned({});
+                }}
+              >
+                {t('form.picture.restore')}
+              </Button>
+            ) : null}
+          </div>
+        )}
+      </>
+    );
+
+  return (
+    <section aria-labelledby={`${baseId}-picture`} className={styles.panel}>
+      <h2 id={`${baseId}-picture`} ref={headingRef} tabIndex={-1} className={styles.h2}>
+        {t('form.picture.title')}
+      </h2>
+      <p className={styles.hint}>{t('form.picture.intro')}</p>
+      <KeepFocus fallbackRef={headingRef}>{body}</KeepFocus>
+      <p aria-live="polite" className={styles.visuallyHidden}>
+        {announced}
+      </p>
+      <Drawing picture={picture} />
+    </section>
+  );
+}

@@ -362,6 +362,42 @@
     "reloaded": {
       "title": "Načtena aktuální verze",
       "text": "Formulář ukazuje model tak, jak je teď uložený."
+    },
+    "picture": {
+      "title": "Obrázek modelu",
+      "intro": "Ukazuje se u kapitol s tímto modelem. Vytvoří se sám z výchozího pohledu, záběr můžete změnit.",
+      "alt": "Obrázek modelu {name}",
+      "automatic": "Automatický obrázek",
+      "own": "Vlastní záběr",
+      "change": "Změnit záběr",
+      "restore": "Vrátit automatický obrázek",
+      "hint": "Natočte model tak, jak má být na obrázku. Horní a dolní okraj scény jsou okraje obrázku.",
+      "apply": "Použít záběr",
+      "applied": "Nový záběr se uloží s modelem.",
+      "restored": "Automatický obrázek se uloží s modelem.",
+      "saveWith": "Obrázek se uloží s modelem.",
+      "waiting": "Obrázek se vytvoří, až soubor modelu a hlavní textura projdou kontrolou.",
+      "none": "Model zatím nemá obrázek.",
+      "create": "Vytvořit obrázek",
+      "creating": "Vytváří se obrázek…",
+      "failed": "Obrázek se nepodařilo vytvořit",
+      "failedText": "Model můžete uložit i bez něj. Kapitoly s tímto modelem se pak ukážou bez obrázku.",
+      "processing": "Soubory modelu se zpracovávají. Obrázek půjde vytvořit, až zpracování skončí.",
+      "noWebgl": "Záběr jde změnit jen v prohlížeči, který podporuje WebGL 2.",
+      "noWebglNew": {
+        "title": "Obrázek v tomto prohlížeči nejde vytvořit",
+        "text": "Model můžete uložit i bez něj. Obrázek se vytvoří, až model otevřete k úpravě a uložíte v prohlížeči, který podporuje WebGL 2."
+      },
+      "newModel": "Vlastní záběr patřil k předchozímu souboru modelu. Teď je tu zase automatický obrázek.",
+      "newTexture": "Záběr zůstal stejný, obrázek ukazuje novou hlavní texturu.",
+      "light": "Na světlém pozadí",
+      "dark": "Na tmavém pozadí",
+      "notSaved": {
+        "title": "Obrázek modelu se neuložil",
+        "text": "Model je uložený. Obrázek vytvoříte v úpravě modelu."
+      },
+      "onlyFailed": "Obrázek se nepodařilo uložit. Zkuste to za chvíli znovu.",
+      "quota": "Máte příliš mnoho neuložených obrázků modelů. Nevyužité se do 24 hodin smažou, zkuste to pak znovu."
     }
   },
   "file": {
