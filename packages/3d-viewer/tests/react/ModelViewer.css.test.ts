@@ -41,6 +41,15 @@ describe('the viewer filling a column of a host (#613)', () => {
     expect(fill).toContain("'row row' minmax(4.75rem, auto)");
     expect(fill).toContain('grid-template-rows: minmax(min(12rem, 30svh), 1fr) minmax(4.75rem, auto);');
   });
+
+  it('the colours for the stage stay out of full screen, which has its own background', () => {
+    expect(fill).toContain('.stage:not([data-fullscreen]) .canvas:focus-visible');
+    expect(fill).toContain('.viewer > :is(.hint, .correctNote)');
+    // The viewer and its full-screen root hand no colour down: the full screen would inherit it.
+    expect(fill).not.toMatch(/\.fullscreenRoot:not\(\[data-fullscreen\]\)\) \{[^}]*\bcolor:/);
+    expect(fill).not.toContain(':global([data-viewer-fill]) .canvas:focus-visible');
+    expect(fill).not.toContain(':global([data-viewer-fill]) :is(.hint, .correctNote)');
+  });
 });
 
 describe('the tooltip of "Vzhled" with nothing above it in the rail', () => {

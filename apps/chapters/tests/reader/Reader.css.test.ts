@@ -116,6 +116,40 @@ describe('reader layout', () => {
     expect(declarations(print, '.columns[data-enlarged] .textColumn')['display']).toBe('flex');
   });
 
+  it('#613: only the head of the scene takes the colour of the stage; the viewer keeps its own, in full screen too', () => {
+    expect(declarations(reader, '.columns:not([data-plain]) .model')['color']).toBeUndefined();
+    expect(declarations(reader, '.columns:not([data-plain]) .sceneBar')['color']).toBe('var(--mish-color-on-stage)');
+  });
+
+  it('#613: on a phone "Sbalit model" makes room for what the viewer says instead of the model', () => {
+    const phone = reader.slice(reader.indexOf('/* A phone: the scene is the window'));
+    const said = ['error', 'unavailable', 'cancelled', 'lost'].map((s) => `[data-viewer-state='${s}']`);
+    const rule = phone.slice(phone.indexOf('.model:has('));
+    for (const state of said) expect(rule.slice(0, rule.indexOf('{'))).toContain(state);
+    expect(rule.slice(rule.indexOf('{'), rule.indexOf('}'))).toContain('position: static');
+  });
+
+  it('#613: narrower, the stuck scene leaves before the bar at the end of the text reaches it', () => {
+    const narrow = reader.slice(reader.indexOf('@media (width < 64rem) and (height >= 30rem)'));
+    const stuck = '.columns:not([data-plain], [data-collapsed], [data-enlarged], [data-loose])';
+    expect(declarations(narrow, `${stuck} .model`)['margin-block-end']).toBe('var(--reader-end)');
+    expect(declarations(narrow, `${stuck} .textColumn`)['margin-block-start']).toBe('calc(-1 * var(--reader-end))');
+    // An opened panel makes the scene tall: the bar rests in its place meanwhile.
+    expect(
+      declarations(narrow, `.columns:has(.sceneBody button[aria-expanded='true']) .nextPrev[data-floating]`)[
+        'position'
+      ],
+    ).toBe('static');
+  });
+
+  it('#613: on paper there is no scene, only the name of the model', () => {
+    const print = reader.slice(reader.lastIndexOf('@media print'));
+    expect(declarations(print, '.columns .sceneBody')['display']).toBe('none');
+    expect(
+      declarations(print, '.columns:not([data-plain]) .model,\n  .columns[data-enlarged] .model')['block-size'],
+    ).toBe('auto');
+  });
+
   it('#727: on paper the text takes the whole width, for a table of many columns', () => {
     expect(reader).toMatch(/@media print \{\s*\.article \{\s*max-inline-size: none;/);
   });

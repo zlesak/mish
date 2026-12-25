@@ -284,6 +284,62 @@ test.describe('the size of the scene across widths', () => {
   );
 
   test(
+    'on a phone the bar at the end of the text never lies on a button of the model',
+    { tag: ['@chapters', '@stack', '@cross-browser'] },
+    async ({ page }) => {
+      await page.setViewportSize({ width: 390, height: 844 });
+      await open(page, 2);
+      await skipWithoutScene(page);
+      await page.getByRole('button', { name: catalogText('shell:cookies.ok') }).click();
+      /** Buttons of the model that the bar takes the click of. */
+      const covered = () =>
+        model(page).evaluate((scene) =>
+          [...scene.querySelectorAll('button')]
+            .filter((button) => {
+              const at = button.getBoundingClientRect();
+              const y = at.top + at.height / 2;
+              if (!button.checkVisibility() || y < 0 || y > window.innerHeight) return false;
+              return !!document.elementFromPoint(at.left + at.width / 2, y)?.closest('nav:not(header nav)');
+            })
+            .map((button) => button.getAttribute('aria-label') ?? button.textContent),
+        );
+      const end = await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight);
+      for (let y = end; y > end - 1200; y -= 40) {
+        await page.evaluate((top) => window.scrollTo(0, top), y);
+        expect(await covered(), `scrolled to ${y}`).toEqual([]);
+      }
+    },
+  );
+
+  test(
+    'each hit of the search comes out from under the model and the bar',
+    { tag: ['@chapters', '@stack', '@cross-browser'] },
+    async ({ page }) => {
+      await page.setViewportSize({ width: 360, height: 640 });
+      await open(page);
+      const highlights = await page.evaluate(() => 'highlights' in CSS);
+      test.skip(!highlights, 'no CSS Custom Highlight API here: the current hit cannot be found');
+      await page.getByRole('button', { name: catalogText('shell:cookies.ok') }).click();
+      await page.getByRole('button', { name: catalogText('chapters:reader.toc.open') }).click();
+      await page.getByRole('searchbox', { name: catalogText('chapters:reader.search.label') }).fill('vláken');
+      /** Whether the middle of the current hit is what a click there would reach. */
+      const inSight = () =>
+        page.evaluate(() => {
+          const registry = (CSS as unknown as { highlights: Map<string, Set<Range>> }).highlights;
+          const [hit] = registry.get('mish-chapter-search-current') ?? [];
+          if (!hit) return false;
+          const at = hit.getBoundingClientRect();
+          const holder = hit.startContainer.parentElement!;
+          return holder.contains(document.elementFromPoint(at.left + 2, at.top + at.height / 2));
+        });
+      for (let i = 0; i < 8; i++) {
+        await page.getByRole('button', { name: catalogText('chapters:reader.search.next') }).click();
+        await expect.poll(inSight, `hit ${i + 1}`).toBe(true);
+      }
+    },
+  );
+
+  test(
     'enlarged, then a phone: the text is back and the model sticks',
     { tag: ['@chapters', '@stack'] },
     async ({ page }) => {

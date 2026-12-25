@@ -868,7 +868,7 @@ function Reading({
           <ReaderColumns
             text={(inline) => text(heading, inline)}
             scene={scene}
-            notice={unavailable}
+            notice={unavailable || (models.isError && !models.data)}
             title={modelName ? t('reader.model.title', { name: modelName }) : t('reader.model.untitled')}
             titleId={`${tocId}-model`}
             titleRef={modelHeadingRef}

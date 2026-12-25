@@ -945,6 +945,16 @@ describe('the size of the scene (#613)', () => {
       expect(stuck()).toBe(true);
     });
 
+    it('the stuck scene knows how much the end of the text column takes: the bar and the padding under it', async () => {
+      await show(390, 844);
+      const nav = screen.getByRole('navigation', { name: t('reader.nav.label') });
+      Object.defineProperty(nav, 'offsetHeight', { configurable: true, value: 90 });
+      (nav.parentElement as HTMLElement).style.paddingBlockEnd = '32px';
+      expect(observed).toContain(nav);
+      act(() => callbacks.forEach((callback) => callback()));
+      expect(columns().style.getPropertyValue('--reader-end')).toBe('122px');
+    });
+
     it('a change of the text size decides again, in the next frame and not in the report of the observer', async () => {
       await show(390, 844);
       // Not the page: what another observer makes taller would be reported late (a "ResizeObserver loop").
@@ -1226,6 +1236,10 @@ describe('the models cannot be loaded', () => {
     expect(await screen.findByText(t('reader.model.error'), {}, { timeout: 8000 })).toBeTruthy();
     expect(screen.queryByText(t('reader.model.unavailable.title'))).toBeNull();
     expect(shownText().textContent).toContain('Hlavice a krček');
+    // A notice, not a model: nothing to collapse, and on a phone nothing lies over its words.
+    const columns = screen.getByText(t('reader.model.error')).closest('[data-notice]');
+    expect(columns).not.toBeNull();
+    expect(screen.queryByRole('button', { name: t('reader.model.collapse') })).toBeNull();
     // Zkusit znovu asks again; once the batch answers, the model is shown.
     batchStatus = 200;
     await userEvent.click(screen.getByRole('button', { name: t('common.retry') }));

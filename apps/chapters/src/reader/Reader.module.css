@@ -322,8 +322,11 @@
 }
 
 .columns:not([data-plain]) .model {
-  color: var(--mish-color-on-stage);
   background: var(--mish-color-stage);
+}
+
+.columns:not([data-plain]) .sceneBar {
+  color: var(--mish-color-on-stage);
 }
 
 .columns:not([data-plain]) .sceneBody {
@@ -380,6 +383,15 @@
     z-index: var(--mish-z-header);
     inset-block-start: var(--mish-header-offset, 0);
     min-block-size: var(--mish-scene-height-narrow, 40svh);
+  }
+
+  /* At the end of the text the scene leaves with it: the bar resting there would lie over the viewer's buttons. */
+  .columns:not([data-plain], [data-collapsed], [data-enlarged], [data-loose]) .model {
+    margin-block-end: var(--reader-end);
+  }
+
+  .columns:not([data-plain], [data-collapsed], [data-enlarged], [data-loose]) .textColumn {
+    margin-block-start: calc(-1 * var(--reader-end));
   }
 
   .columns:not([data-plain], [data-collapsed], [data-enlarged])[data-loose] .model {
@@ -505,6 +517,13 @@
 /* stylelint-disable-next-line selector-pseudo-class-no-unknown -- CSS Modules :global, the shell's attribute on <html> */
 :global(html[data-cookie-bar]) .nextPrev[data-floating] {
   inset-block-end: calc(var(--mish-space-4) + var(--mish-cookie-bar-height, 0rem));
+}
+
+/* With a panel of the viewer opened the scene may take the window: the bar waits in its place under the text. */
+@media (width < 64rem) {
+  .columns:has(.sceneBody button[aria-expanded='true']) .nextPrev[data-floating] {
+    position: static;
+  }
 }
 
 /* While a search is on, the bar moves through its occurrences. */
@@ -650,6 +669,24 @@
   }
 }
 
+/* The viewer's words instead of the model (not available, not loaded) stand at its top: the button keeps off them. */
+@media (width < 40rem) {
+  .columns:not([data-plain], [data-collapsed], [data-notice])
+    .model:has(
+      .sceneBody
+        :is(
+          [data-viewer-state='error'],
+          [data-viewer-state='unavailable'],
+          [data-viewer-state='cancelled'],
+          [data-viewer-state='lost']
+        )
+    )
+    .sceneBar {
+    position: static;
+    padding: var(--mish-space-2);
+  }
+}
+
 /* In a low window the scene of a phone is not sticky: the button on the stage still needs it as its frame. */
 @media (width < 40rem) and (height < 30rem) {
   .columns:not([data-plain], [data-notice]) .model {
@@ -680,7 +717,25 @@
     grid-row: 1;
   }
 
+  .columns .sceneBar button,
+  .columns .sceneBody {
+    display: none;
+  }
+
+  .columns .sceneBar {
+    position: static;
+    color: inherit;
+  }
+
   .columns[data-enlarged] .textColumn {
     display: flex;
+  }
+
+  /* A picture of the model is not to be had: its name stays, without the scene and its buttons. */
+  .columns:not([data-plain]) .model,
+  .columns[data-enlarged] .model {
+    min-block-size: 0;
+    block-size: auto;
+    background: none;
   }
 }

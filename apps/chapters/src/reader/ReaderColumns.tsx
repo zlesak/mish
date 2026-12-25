@@ -138,13 +138,15 @@ export function ReaderColumns({
 
   const probeRef = useRef<HTMLSpanElement>(null);
   // Whether the narrow scene sticks follows from the window and the text size alone, never from what the scene holds,
-  // so it does not leave the screen under the reader's hand. Its height only keeps the text clear of it. Nothing is
+  // so it does not leave the screen under the reader's hand. Its height only keeps the text clear of it, and that of
+  // the bar at the end of the text says where the stuck scene has to leave, so the bar never lies on it. Nothing is
   // written in the report of an observer (a "ResizeObserver loop").
   const hasScene = scene !== null;
   useLayoutEffect(() => {
     const root = rootRef.current;
     const model = root?.querySelector<HTMLElement>(`:scope > .${styles.model}`);
     if (!root || !model) return undefined;
+    const bar = root.querySelector<HTMLElement>(`.${styles.nextPrev}`);
     let decided: WindowSize | undefined;
     let loose = false;
     let frame = 0;
@@ -156,6 +158,10 @@ export function ReaderColumns({
       }
       root.toggleAttribute('data-loose', loose);
       root.style.setProperty('--reader-scene', `${loose ? 0 : model.getBoundingClientRect().height}px`);
+      if (bar?.parentElement) {
+        const under = parseFloat(getComputedStyle(bar.parentElement).paddingBlockEnd) || 0;
+        root.style.setProperty('--reader-end', `${bar.offsetHeight + under}px`);
+      }
     };
     measure();
     const later = () => {
@@ -164,6 +170,7 @@ export function ReaderColumns({
     };
     const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(later);
     observer?.observe(model);
+    if (bar) observer?.observe(bar);
     // A change of the text size does not always change the scene's height. A box of one root em says it, and nothing
     // else resizes it.
     if (probeRef.current) observer?.observe(probeRef.current);

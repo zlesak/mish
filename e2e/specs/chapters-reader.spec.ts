@@ -250,6 +250,24 @@ test(
   },
 );
 
+// #613: the scene's stage is dark, but what the viewer says in full screen lies on the theme's own background.
+test(
+  'in full screen in the light theme the selected area can be read',
+  { tag: ['@chapters', '@stack', '@cross-browser'] },
+  async ({ page }) => {
+    await page.emulateMedia({ colorScheme: 'light' });
+    await read(page);
+    const webgl2 = await page.evaluate(() => !!document.createElement('canvas').getContext('webgl2'));
+    test.skip(!webgl2, 'no WebGL 2 here: no full screen of a scene');
+    await expect(page.locator('[data-viewer-state]')).toHaveAttribute('data-viewer-state', 'idle', { timeout: 30_000 });
+    await shownText(page).getByRole('button', { name: SEED_AREA_LINK_TEXT }).click();
+    await expect(selectionRow(page)).toContainText(AREA_NAME);
+    await page.getByRole('button', { name: new RegExp(`^${text('viewer:controls.fullscreen')}`) }).click();
+    await expect(page.locator('[data-fullscreen-root][data-fullscreen]')).toBeVisible();
+    await expect(selectionRow(page)).not.toHaveCSS('color', 'rgb(255, 255, 255)');
+  },
+);
+
 // #668: an area chosen by a link while the panel is closed is in sight when it opens, and so is the search above it –
 // only the list scrolls. A low stage: a chapter at 1440×900 with text of 200 %.
 test(

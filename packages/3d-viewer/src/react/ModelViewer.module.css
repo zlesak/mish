@@ -1072,7 +1072,6 @@
     flex-direction: column;
     gap: 0;
     min-block-size: 0;
-    color: var(--mish-color-on-stage);
   }
 
   :global([data-viewer-fill]) .stage:not([data-fullscreen]) {
@@ -1091,11 +1090,12 @@
     contain: size;
   }
 
-  :global([data-viewer-fill]) .canvas:focus-visible {
+  /* Not in full screen, which has its own background. */
+  :global([data-viewer-fill]) .stage:not([data-fullscreen]) .canvas:focus-visible {
     outline-color: var(--mish-color-on-stage);
   }
 
-  :global([data-viewer-fill]) :is(.hint, .correctNote) {
+  :global([data-viewer-fill]) .viewer > :is(.hint, .correctNote) {
     padding-inline: var(--mish-space-4);
     color: var(--mish-color-on-stage);
   }
