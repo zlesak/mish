@@ -188,7 +188,6 @@ export class ThreeJSScene {
    */
   setView(view: ViewPose): void {
     this.rig.setView(view);
-    this.requestFrame();
   }
 
   /** Signal of the scene (aborted by {@link dispose}). */
@@ -224,14 +223,13 @@ export class ThreeJSScene {
   private animate = (): void => {
     this.animationId = null;
     if (!this.isAnimating) return;
-    this.rig.step();
+    const turning = this.rig.step();
     this.stage?.beforeRender();
     this.rig.follow();
     const waiting = this.callouts.update();
     this.draw();
     this.stage?.frame();
-    // A damped turn asks by itself (the controls' `change`).
-    if (waiting || this.rig.flying || this.stage) this.requestFrame();
+    if (turning || waiting || this.rig.flying || this.stage) this.requestFrame();
   };
 
   /** The anchors of the callouts of one texture (#286, {@link CalloutController.computeAnchors}). */
@@ -355,6 +353,8 @@ export class ThreeJSScene {
 
     return this.runWithAction('show-model', async () => {
       const auth = await this.getAuthHeaders();
+      // The frame comes after the switch below has taken the old model out, while the next one downloads.
+      this.requestFrame();
       const result = await this.withSignal(signal, (linked) =>
         this.modelManager.showModelById(
           modelId,

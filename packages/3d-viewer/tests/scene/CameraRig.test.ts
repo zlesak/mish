@@ -13,6 +13,7 @@ function createRig({ attach = true, host = {} as CameraRigDeps['host'] } = {}) {
     model: vi.fn((): THREE.Object3D | null => model),
     render: vi.fn(),
     start: vi.fn(),
+    frame: vi.fn(),
   } satisfies CameraRigDeps;
   const rig = new CameraRig(deps);
   const camera = new THREE.PerspectiveCamera(45, 1.5);
@@ -433,4 +434,14 @@ describe('what depends on the model and the camera', () => {
     const { rig } = createRig();
     expect(rig.focusView()).toEqual({ fovY: Math.PI / 4, aspect: 1.5, minDistance: 0.01, maxDistance: 100 });
   });
+});
+
+it('a view set from outside and a flight ask for a frame', () => {
+  const { rig, deps } = createRig();
+
+  rig.setView({ position: new THREE.Vector3(1, 2, 3), target: new THREE.Vector3() });
+  expect(deps.frame).toHaveBeenCalledTimes(1);
+
+  rig.flyTo(new THREE.Vector3(3, 2, 1), new THREE.Vector3());
+  expect(deps.frame).toHaveBeenCalledTimes(2);
 });

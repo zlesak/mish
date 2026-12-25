@@ -1,6 +1,10 @@
 import * as THREE from 'three';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { AreaFocus } from '../../src/scene/areaFocus';
 import { createStageControl } from '../../src/scene/StageControl';
+import { TextureManager } from '../../src/scene/TextureManager';
+import type { CameraRig } from '../../src/scene/CameraRig';
+import { AREA_FOCUSED_MARK } from '../../src/scene/AreaFocusCoordinator';
 import { ThreeJSScene } from '../../src/scene/ThreeJSScene';
 import type { SceneCallbacks } from '../../src/scene/types';
 
@@ -58,11 +62,16 @@ let now = 0;
 function rest(limit = 500) {
   for (let i = 0; waiting.size; i++) {
     if (i === limit) throw new Error('the render loop does not come to rest');
-    const due = [...waiting.values()];
-    waiting = new Map();
-    now += 16;
-    due.forEach((callback) => callback(now));
+    rest1();
   }
+}
+
+/** Runs the frames waiting now. */
+function rest1() {
+  const due = [...waiting.values()];
+  waiting = new Map();
+  now += 16;
+  due.forEach((callback) => callback(now));
 }
 
 /** Lets an operation that waits for a frame finish, then rests. */
@@ -227,6 +236,91 @@ describe('a frame for every change', { timeout: 15_000 }, () => {
     expect(screen.shows).toContain(JSON.stringify(camera.matrixWorld.elements));
   });
 
+  it('after a drag nothing of the damped turn is left for a later frame', async () => {
+    const { scene, canvas } = await shown();
+    const { camera, controls } = (scene as unknown as { rig: CameraRig }).rig;
+    canvas.setPointerCapture = vi.fn();
+    canvas.releasePointerCapture = vi.fn();
+    Object.defineProperty(canvas, 'clientHeight', { value: 600 });
+    const pointer = (type: string, x: number) =>
+      new PointerEvent(type, { clientX: x, clientY: 0, pointerId: 1, button: 0, pointerType: 'mouse' });
+
+    canvas.dispatchEvent(pointer('pointerdown', 0));
+    canvas.ownerDocument.dispatchEvent(pointer('pointermove', 100));
+    canvas.ownerDocument.dispatchEvent(pointer('pointerup', 100));
+    rest(200);
+
+    const rested = camera!.position.clone();
+    // What the next frame, for whatever reason, would move.
+    controls!.update();
+    expect(camera!.position.distanceTo(rested)).toBeLessThan(camera!.position.distanceTo(controls!.target) * 1e-5);
+  });
+
+  it('a switch takes the old model off the screen while the next one downloads', async () => {
+    const { scene } = await shown();
+    await settled(scene.loadModel('/b.obj', 'b', false, null));
+    let arrive: (response: Response) => void = () => undefined;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => new Promise<Response>((resolve) => (arrive = resolve))),
+    );
+    const before = screen.frames;
+
+    const showing = scene.showModelById('b');
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    rest();
+
+    expect(screen.frames).toBeGreaterThan(before);
+    expect(JSON.parse(screen.shows)[1]).toEqual([]);
+    arrive(new Response(OBJ));
+    await settled(showing);
+  });
+
+  it('the areas texture over the main one and back, after the first time, is drawn', async () => {
+    const { scene } = await shown();
+    await settled(scene.switchOtherTexture('a', 'parts'));
+    await settled(scene.setPartsTextureMode('over-main'));
+    for (const mode of ['as-is', 'over-main'] as const) {
+      const before = screen.frames;
+
+      await settled(scene.setPartsTextureMode(mode));
+
+      expect(screen.frames).toBeGreaterThan(before);
+    }
+  });
+
+  it('the callouts follow a new size of the canvas', async () => {
+    const { scene, canvas } = await shown();
+    let width = 400;
+    Object.defineProperty(canvas, 'clientWidth', { get: () => width });
+    Object.defineProperty(canvas, 'clientHeight', { get: () => 300 });
+    const onFrame = vi.fn();
+    const anchor = {
+      key: 'k',
+      point: [0, 0, 0],
+      normal: [0, 0, 1],
+      surfaceNormal: [0, 0, 1],
+      surface: 1,
+      triangles: 1,
+    };
+    // The pass answers between two frames, so they are run one by one.
+    const answered = async () => {
+      for (let i = 0; waiting.size && i < 100; i++) {
+        rest1();
+        await Promise.resolve();
+      }
+      expect(waiting.size).toBe(0);
+    };
+    await scene.setCallouts('a', [anchor as never], onFrame);
+    await answered();
+    width = 200;
+
+    window.dispatchEvent(new Event('resize'));
+    await answered();
+
+    expect(onFrame.mock.calls.at(-1)![0]).toMatchObject({ width: 200 });
+  });
+
   it('a flight is drawn until the camera arrives', async () => {
     const { scene } = await shown();
     const before = screen.frames;
@@ -236,6 +330,40 @@ describe('a frame for every change', { timeout: 15_000 }, () => {
     // 1.5 s of flight at 16 ms a frame.
     expect(screen.frames - before).toBeGreaterThan(80);
     expect(waiting.size).toBe(0);
+  });
+
+  it('a flight to an area whose focus comes after the loop has come to rest is flown', async () => {
+    const { scene } = await shown();
+    let answer: (focus: AreaFocus) => void = () => undefined;
+    // The worker answers with the highlight first and the focus later; on a slow machine much later.
+    vi.spyOn(TextureManager.prototype, 'applyMaskToMainTexture').mockImplementation(async (model) => ({
+      model,
+      lastSelectedTextureId: 'parts',
+      focus: new Promise<AreaFocus>((resolve) => (answer = resolve)),
+    }));
+    await settled(scene.applyMaskToMainTexture('a', 'parts', '#ff0000'));
+    expect(waiting.size).toBe(0);
+    performance.clearMarks(AREA_FOCUSED_MARK);
+    const before = screen.frames;
+
+    answer({
+      target: [0, 0, 0],
+      normal: [0, 0, 1],
+      direction: [0, 0, 1],
+      distance: 2,
+      position: [0, 0, 2],
+      radius: 0.5,
+      parts: 1,
+      triangles: 1,
+      occluded: false,
+      occlusion: 0,
+      occluders: [],
+    });
+    await settled(scene.areaFocusSettled());
+
+    expect(screen.frames - before).toBeGreaterThan(80);
+    expect(performance.getEntriesByName(AREA_FOCUSED_MARK)).toHaveLength(1);
+    expect(scene.getView()!.position.distanceTo(new THREE.Vector3(0, 0, 2))).toBeCloseTo(0, 6);
   });
 
   it('a lost context that comes back is drawn again', async () => {

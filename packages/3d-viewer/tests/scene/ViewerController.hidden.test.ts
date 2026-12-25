@@ -129,6 +129,19 @@ describe('a model that was left', () => {
     expect(map(of('a'))).toBeNull();
   });
 
+  it('without a main texture comes back with the look of its file, not the texture it was left with', async () => {
+    const { show, of } = await viewer();
+    const models = MODELS.map((m) => (m.id === 'a' ? { ...m, mainTextureUrl: null } : m));
+    await show('a', models);
+    await show('a', models, 'a-parts');
+    expect(map(of('a'))).toBe(of('a').otherTextures[0]!.texture);
+    await show('b', models);
+
+    await show('a', models);
+
+    expect(map(of('a'))).toBeNull();
+  });
+
   it('is read again when its file was replaced', async () => {
     const { controller, show, of } = await viewer();
     await show('a');
@@ -169,6 +182,8 @@ describe('a model that was left', () => {
     await show('d');
 
     expect(of('a').modelLoader).toBeNull();
+    // Nothing of the released object's file materials stays.
+    expect((of('a') as unknown as { baseMaterialsByMeshId: Map<string, unknown> }).baseMaterialsByMeshId.size).toBe(0);
     expect(new Set(freedA)).toEqual(new Set(['geometry', 'main', 'parts']));
     expect(freedB).toEqual([]);
     expect(['b', 'c', 'd'].every((id) => of(id).modelLoader)).toBe(true);

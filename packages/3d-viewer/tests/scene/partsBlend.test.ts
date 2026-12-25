@@ -461,8 +461,11 @@ describe('createPartsBlend', () => {
     await settle();
     expect(t.states()[0]?.blend).toBe(true);
     const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    t.render.mockClear();
     shaderError(renderer, 'uniform sampler2D mishMainMap;');
     await settle();
+    // Drawn again with the plain shader.
+    expect(t.render).toHaveBeenCalled();
     expect(error).toHaveBeenCalled();
     expect(t.states()).toEqual([null, null]);
     expect(t.materials[0]!.onBeforeCompile).toBe(THREE.Material.prototype.onBeforeCompile);
