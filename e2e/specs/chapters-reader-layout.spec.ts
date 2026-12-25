@@ -313,7 +313,8 @@ test.describe('the size of the scene across widths', () => {
             .map((button) => button.getAttribute('aria-label') ?? button.textContent),
         );
       const end = await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight);
-      for (let y = end; y > end - 1200; y -= 40) {
+      // Downwards: scrolling back up takes the bar away (#858).
+      for (let y = end - 1200; y <= end; y += 40) {
         await page.evaluate((top) => window.scrollTo(0, top), y);
         expect(await covered(), `scrolled to ${y}`).toEqual([]);
       }
@@ -359,6 +360,157 @@ test.describe('the size of the scene across widths', () => {
       await expect(model(page)).toHaveCSS('position', 'sticky');
     },
   );
+});
+
+// #858: a phone. The collapsed model comes back from anywhere, the line being read stays; "Předchozí / Další" are away
+// while the reader scrolls back up.
+for (const [width, height] of [
+  [320, 568],
+  [390, 844],
+] as const)
+  for (const scheme of ['light', 'dark'] as const)
+    test.describe(`a phone (${width} × ${height}, ${scheme})`, () => {
+      test.use({ viewport: { width, height }, colorScheme: scheme });
+      const button = (page: Page, key: string) => page.getByRole('button', { name: catalogText(`chapters:${key}`) });
+
+      /** The paragraph at 65 % of the window and how far off that line it is now. */
+      const markLine = (page: Page) =>
+        page.evaluate(() => {
+          const y = window.innerHeight * 0.65;
+          const line = [...document.querySelectorAll('#chapter-text p')].find(
+            (p) => p.getClientRects().length > 0 && p.getBoundingClientRect().bottom > y,
+          )!;
+          const at = line.getBoundingClientRect();
+          Object.assign(window, { line, share: Math.max(0, (y - at.top) / at.height) });
+        });
+      const lineOff = (page: Page) =>
+        page.evaluate(() => {
+          const { line, share } = window as unknown as { line: Element; share: number };
+          const at = line.getBoundingClientRect();
+          return Math.abs(at.top + share * at.height - window.innerHeight * 0.65);
+        });
+
+      test(
+        `#858: the model is collapsed in a chapter and brought back from its middle (${width} px, ${scheme})`,
+        { tag: ['@chapters', '@stack', '@cross-browser'] },
+        async ({ page }) => {
+          // Under 600 px of height the scene of a phone does not stick (looseSceneRule): it is collapsed at the top.
+          const sticks = height >= 600;
+          await open(page, 2);
+          const webgl2 = await page.evaluate(() => document.createElement('canvas').getContext('webgl2') !== null);
+          test.skip(!webgl2, 'no WebGL 2 here: no scene to collapse');
+          await page.getByRole('button', { name: catalogText('shell:cookies.ok') }).click();
+          const canvas = await model(page).locator('canvas').first().elementHandle();
+          const handle = button(page, 'reader.model.expand');
+          const collapse = button(page, 'reader.model.collapse');
+          /** A tap where the button is: `click()` of a stuck button would first scroll to where it was laid out. */
+          const tap = async (target: Locator) => {
+            const at = await box(target);
+            await page.mouse.click(at.x + at.width / 2, at.y + at.height / 2);
+          };
+          if (sticks) {
+            await page.evaluate(() => window.scrollTo(0, 2000));
+            // The header slides away from the stuck button first (#655).
+            await expect
+              .poll(async () => {
+                const header = await box(page.getByRole('banner'));
+                return header.y + header.height;
+              })
+              .toBeLessThanOrEqual(0);
+            await markLine(page);
+          }
+          await tap(collapse);
+          await expect(handle).toBeFocused();
+          await expect(model(page)).toBeHidden();
+          if (sticks) expect(await lineOff(page)).toBeLessThanOrEqual(2);
+          const at = await box(handle);
+          expect(at.x).toBe(0);
+          expect(Math.min(at.width, at.height)).toBeGreaterThanOrEqual(44);
+          // Nothing of the text lies under it.
+          expect((await box(text(page).locator('section:not([hidden]) p').first())).x).toBeGreaterThanOrEqual(at.width);
+          expect(
+            await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth),
+          ).toBe(0);
+          await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+          await expect(handle).toBeInViewport();
+          await page.evaluate(() => window.scrollTo(0, 1500));
+          await markLine(page);
+          await handle.click();
+          await expect(collapse).toBeFocused();
+          if (sticks) expect(await lineOff(page)).toBeLessThanOrEqual(2);
+          await expect(model(page)).toBeInViewport();
+          const scene = await box(model(page));
+          expect(scene.y).toBeGreaterThanOrEqual(0);
+          expect(scene.y).toBeLessThan(height / 3);
+          // Hidden, not made again.
+          expect(await canvas!.evaluate((el) => el.isConnected)).toBe(true);
+          // Where the page had to leave the line for the scene, "Sbalit model" goes back to it.
+          if (!sticks) {
+            // Not stuck here, so a click scrolls nowhere; it also waits for the scene to have slid in.
+            await collapse.click();
+            await expect(model(page)).toBeHidden();
+            await expect.poll(() => lineOff(page)).toBeLessThanOrEqual(2);
+          }
+        },
+      );
+
+      test(
+        `#858: the buttons hide scrolling up, show scrolling down and at the end (${width} px, ${scheme})`,
+        { tag: ['@chapters', '@stack', '@cross-browser'] },
+        async ({ page }) => {
+          await open(page, 2);
+          const to = async (y: number) => {
+            await page.evaluate((top) => window.scrollTo(0, top), y);
+            // The page hears of a scroll with the next frame.
+            await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+          };
+          await expect(nav(page)).toHaveCSS('opacity', '1');
+          await to(1500);
+          await expect(nav(page)).toHaveAttribute('data-floating', '');
+          await expect(nav(page)).toHaveCSS('opacity', '1');
+          const docTop = () => text(page).evaluate((el) => el.getBoundingClientRect().height);
+          const tall = await docTop();
+          await to(1200);
+          await expect(nav(page)).toHaveCSS('opacity', '0');
+          expect(await docTop()).toBe(tall);
+          await to(1220);
+          await to(1210);
+          await expect(nav(page)).toHaveCSS('opacity', '0');
+          await to(1400);
+          await expect(nav(page)).toHaveCSS('opacity', '1');
+          // Above the cookie bar (NAV-013).
+          const cookies = page.getByRole('region', { name: catalogText('shell:cookies.label') });
+          await expect
+            .poll(async () => (await box(nav(page))).y + (await box(nav(page))).height)
+            .toBeLessThanOrEqual((await box(cookies)).y);
+          await to(1100);
+          await expect(nav(page)).toHaveCSS('opacity', '0');
+          // A keyboard reaches a hidden button, which brings them back.
+          await nav(page).getByRole('link').first().focus();
+          await expect(nav(page)).toHaveCSS('opacity', '1');
+          await nav(page).getByRole('link').first().blur();
+          await expect(nav(page)).toHaveCSS('opacity', '0');
+          // The end of the text, also reached upwards from below it.
+          await to(100_000);
+          const end = await page.evaluate(() => window.scrollY);
+          await to(end - 100);
+          await expect(nav(page)).toHaveCSS('opacity', '1');
+        },
+      );
+    });
+
+test.describe('from 1024 px nothing changes (#858)', () => {
+  test.use({ viewport: { width: 1280, height: 800 } });
+
+  test('the bar stays while scrolling back up', { tag: ['@chapters', '@stack'] }, async ({ page }) => {
+    await open(page);
+    await page.evaluate(() => window.scrollTo(0, 1500));
+    await expect(nav(page)).toHaveAttribute('data-floating', '');
+    await page.evaluate(() => window.scrollTo(0, 1000));
+    await expect(nav(page)).toHaveAttribute('data-away', '');
+    await expect(nav(page)).toHaveCSS('opacity', '1');
+    await expect(page.getByRole('button', { name: catalogText('chapters:reader.model.expand') })).toHaveCount(0);
+  });
 });
 
 // #288: "Nahoru" (the footer link on narrow screens, the gutter button on wide ones) never covers the "Další

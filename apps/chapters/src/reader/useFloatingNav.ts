@@ -43,6 +43,52 @@ function useCrowded(navRef: RefObject<HTMLElement | null>, stepKey: string, wide
   return crowded;
 }
 
+/** As much as the header asks before it comes back (#655): less is a shake of the finger. */
+const TURN_PX = 48;
+
+/** Said by whoever moves the page to keep the reader's place: that is no scroll of theirs. */
+export const PLACE_KEPT = 'mish-reader-place';
+
+/**
+ * #858: marks the floating bar `data-away` while the reader scrolls back up, until they go on down; never at the end of
+ * the text, where it rests in its place. Whether that takes it out of sight is the stylesheet's decision (narrower than
+ * two columns, not while it holds the keyboard). Another step starts with it shown.
+ */
+function useAwayScrollingUp(navRef: RefObject<HTMLElement | null>, stepKey: string): void {
+  useEffect(() => {
+    navRef.current?.removeAttribute('data-away');
+    let last = window.scrollY;
+    /** How far the page went one way since it last turned. */
+    let run = 0;
+    const kept = () => {
+      last = window.scrollY;
+      run = 0;
+    };
+    const onScroll = () => {
+      const nav = navRef.current;
+      if (!nav?.parentElement) return;
+      // Past either end (a bounce) counts as the end: the way back from there is no scroll of the reader's.
+      const max = document.documentElement.scrollHeight - window.innerHeight;
+      const y = Math.max(0, max > 0 ? Math.min(window.scrollY, max) : window.scrollY);
+      const moved = y - last;
+      last = y;
+      if (!moved) return;
+      run = moved > 0 === run > 0 ? run + moved : moved;
+      const end = nav.parentElement.getBoundingClientRect().bottom;
+      const under = parseFloat(getComputedStyle(nav.parentElement).paddingBlockEnd) || 0;
+      const stuck = window.innerHeight - (parseFloat(getComputedStyle(nav).bottom) || 0);
+      if (end - under <= stuck || run > TURN_PX) nav.removeAttribute('data-away');
+      else if (run < -TURN_PX) nav.setAttribute('data-away', '');
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener(PLACE_KEPT, kept);
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener(PLACE_KEPT, kept);
+    };
+  }, [navRef, stepKey]);
+}
+
 export function useFloatingNav(
   progressRef: RefObject<HTMLElement | null>,
   modelRef: RefObject<HTMLElement | null>,
@@ -54,6 +100,7 @@ export function useFloatingNav(
 ): boolean {
   const [progressVisible, setProgressVisible] = useState(true);
   const crowded = useCrowded(navRef, stepKey, wide);
+  useAwayScrollingUp(navRef, stepKey);
 
   useEffect(() => {
     const progress = progressRef.current;
