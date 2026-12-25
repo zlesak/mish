@@ -638,7 +638,8 @@ test(
         const name = el ? `${el.tagName}:${el.getAttribute('aria-label') ?? el.textContent ?? ''}` : '';
         const seen = !!el?.hasAttribute('data-e2e-visited');
         el?.setAttribute('data-e2e-visited', '');
-        return { name, seen, inStage: !!el?.closest('[data-tip-bounds]') };
+        // The help scrolls, so it is a stop of its own right after "?" (#857); it is rendered beside the stage.
+        return { name, seen, inStage: !!el?.closest('[data-tip-bounds], [data-toggletip-panel]') };
       });
     const visited: string[] = [];
     for (let i = 0; i < 60; i++) {

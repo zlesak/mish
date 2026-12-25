@@ -164,11 +164,18 @@
   }
 }
 
+/* In a lower window the open panel scrolls inside, so some of the text stays in sight under the scene. */
+@media screen and (width >= 40rem) and (width < 64rem) and (height >= 30rem) and (height < 44rem) {
+  .layout:not([data-plain], [data-loose]) .stage:has(button[aria-expanded='true']) {
+    max-block-size: min(var(--mish-scene-height, 100svh), 100svh - var(--mish-header-offset, 0rem) - 6.5rem);
+  }
+}
+
 /* A phone: the model is as tall as it is wide, above the viewer's rows (#255), so the scene is too tall to stick and
    scrolls with the page. Its height is there from the start (CLS). */
 @media screen and (width < 40rem) and (height >= 30rem) {
   .layout:not([data-plain]) .stage {
-    min-block-size: calc(100vw + 10rem);
+    min-block-size: calc(100vw + 11.5rem);
   }
 }
 

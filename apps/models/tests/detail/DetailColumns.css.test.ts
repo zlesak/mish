@@ -48,8 +48,14 @@ describe('the layout of a model detail (#613)', () => {
 
   it('gives a phone a model as tall as it is wide, which does not stick', () => {
     const phone = media('screen and (width < 40rem) and (height >= 30rem)');
-    expect(phone).toContain('min-block-size: calc(100vw + 10rem)');
+    expect(phone).toContain('min-block-size: calc(100vw + 11.5rem)');
     expect(phone).not.toContain('sticky');
+  });
+
+  it('leaves some of the text in sight under an open panel in a lower window (#857)', () => {
+    const low = media('screen and (width >= 40rem) and (width < 64rem) and (height >= 30rem) and (height < 44rem)');
+    expect(low).toContain("button[aria-expanded='true']");
+    expect(low).toContain('100svh - var(--mish-header-offset, 0rem) - 6.5rem');
   });
 
   it('hides a collapsed column on a screen only, and leaves its h1 to be read', () => {
