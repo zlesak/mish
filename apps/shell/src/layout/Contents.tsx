@@ -100,11 +100,12 @@ function useArrival(ids: readonly string[], choose: (id: string) => void) {
     if (!known) return;
     const align = () => {
       const target = document.getElementById(arrivedAt);
-      if (!target) return;
+      if (!target) return false;
       target.scrollIntoView?.({ block: 'start', behavior: 'instant' });
       // With every alignment until it has taken: a section not drawn yet cannot take the focus.
       if (document.activeElement === document.body) target.focus({ preventScroll: true });
       choose(arrivedAt);
+      return true;
     };
     // And every section: a page no shorter than the window keeps its height while one of them changes.
     const sections = watched.split(' ').flatMap((id) => document.getElementById(id) ?? []);

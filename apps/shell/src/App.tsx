@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Navigate, Route, useNavigate } from 'react-router';
 import { RequireRole } from './auth/RequireRole';
 import { SignInPage } from './auth/SignInPage';
@@ -13,7 +13,6 @@ import { useRenderedLocation } from './layout/renderedLocation';
 import { SteppedRoutes } from './layout/SlowStep';
 import { useLinkNavigation } from './layout/useLinkNavigation';
 import { legacyPaths, pathRoles, paths } from './paths';
-import { PageLoading } from './layout/PageLoading';
 import { lazyRemotes, RemoteRoute } from './RemoteRoute';
 import { remoteList, remotes } from './remotes';
 import { pageTexts, WithTexts } from './texts';
@@ -27,16 +26,9 @@ const DashboardPage = lazyOr(() => import('./dashboard/DashboardPage'), PageFail
 const loadProfile = () => import('./profile/ProfilePage');
 const ProfilePage = lazyOr<object>(() => loadProfile().then((m) => ({ default: m.ProfilePage })), PageFailed);
 
-// Public like the "?" in the header: a guide without roles is for everyone, also before sign-in (DOC-002); the guides
-// for a role are listed only to users who have it (DOC-003).
-const docs = (
-  <Suspense fallback={<PageLoading />}>
-    <DocsRoutes />
-  </Suspense>
-);
-
 // And the information page with its contents: no other page needs them (bootstrap.tsx starts it early on `/info`).
-// It has no boundary of its own: the one above the routes (SlowStep.tsx) keeps the page before it until it is there.
+// No page has a loading boundary of its own: the one above the routes (SlowStep.tsx) keeps the page before it until the
+// page is there (#827).
 const loadInfo = () => import('./info/InfoPage');
 const InfoPage = lazyOr<object>(() => loadInfo().then((m) => ({ default: m.InfoPage })), PageFailed);
 
@@ -80,11 +72,9 @@ export function App() {
           path={paths.profile}
           element={
             <RequireRole role={pathRoles[paths.profile]}>
-              <Suspense fallback={<PageLoading />}>
-                <WithTexts namespaces={pageTexts(paths.profile)} code={loadProfile}>
-                  <ProfilePage />
-                </WithTexts>
-              </Suspense>
+              <WithTexts namespaces={pageTexts(paths.profile)} code={loadProfile}>
+                <ProfilePage />
+              </WithTexts>
             </RequireRole>
           }
         />
@@ -92,14 +82,14 @@ export function App() {
           path={paths.dashboard}
           element={
             <RequireRole role={pathRoles[paths.dashboard]}>
-              <Suspense fallback={<PageLoading />}>
-                <DashboardPage />
-              </Suspense>
+              <DashboardPage />
             </RequireRole>
           }
         />
-        <Route path={paths.docs} element={docs} />
-        <Route path={paths.docsGuide} element={docs} />
+        {/* Public like the "?" in the header: a guide without roles is for everyone, also before sign-in (DOC-002); the
+            guides for a role are listed only to users who have it (DOC-003). */}
+        <Route path={paths.docs} element={<DocsRoutes />} />
+        <Route path={paths.docsGuide} element={<DocsRoutes />} />
         <Route path={legacyPaths.administration} element={<Navigate to={remotes.chapters.basePath} replace />} />
         <Route path="*" element={<NotFoundPage />} />
       </SteppedRoutes>

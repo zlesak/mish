@@ -108,6 +108,8 @@ const createdQuiz = (id: string, body: Record<string, unknown>, state = 'draft')
   version: 1,
   state,
   ownerId: 'alice-sub',
+  // As every answer with the key has them (the contract's `questions`), also for a test that sends no body.
+  questions: [],
   ...body,
 });
 
