@@ -1221,3 +1221,32 @@
   }
   /* stylelint-enable selector-pseudo-class-no-unknown */
 }
+
+/* A small phone turned to landscape (568×320): the rows of an upright phone below a square model made the scene higher
+   than the window. The model is beside them instead, and the scene is as high as the one of the other low windows. */
+@media (width >= 30rem) and (width < 40rem) and (height < 30rem) {
+  /* stylelint-disable selector-pseudo-class-no-unknown -- CSS Modules :global, the mark of the host */
+  :global([data-viewer-fill]) .stage:not([data-fullscreen]) {
+    grid-template:
+      'stack row row' minmax(4.75rem, auto)
+      'stack panel appearance' auto
+      'stack below below' auto
+      / minmax(0, 1fr) minmax(0, 1fr) fit-content(40%);
+    min-block-size: max(100svh - 11rem, 13rem);
+  }
+
+  :global([data-viewer-fill]) .stage:not([data-fullscreen]) > .canvasHost {
+    contain: size;
+  }
+
+  :global([data-viewer-fill]) .stage:not([data-fullscreen]) .canvas {
+    block-size: 100%;
+    aspect-ratio: auto;
+    max-block-size: none;
+  }
+
+  :global([data-viewer-fill]) .stage:not([data-fullscreen]) :is(.dockBar, .controls) {
+    padding-block: var(--mish-space-1);
+  }
+  /* stylelint-enable selector-pseudo-class-no-unknown */
+}
