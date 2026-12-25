@@ -1,9 +1,4 @@
 {
-  "greeting": "Dobrý den, {name}",
-  "lead": {
-    "student": "Tady navážete tam, kde jste skončili.",
-    "teacher": "Vaše rozpracovaná práce a čerstvé výsledky studentů."
-  },
   "loading": "Načítám blok „{title}“",
   "loadingAll": "Načítám přehled",
   "error": {
@@ -56,15 +51,12 @@
     "readChapter": "Číst",
     "openQuiz": "Otevřít"
   },
-  "actions": {
-    "title": "Rychlé akce",
-    "chapter": "Vytvořit kapitolu",
-    "model": "Nahrát model",
-    "quiz": "Vytvořit kvíz"
-  },
   "drafts": {
     "title": "Moje koncepty",
-    "empty": "Nemáte žádný koncept.",
+    "empty": "Nemáte žádný koncept. Začněte modelem, pak k němu vytvořte kapitolu a kvíz.",
+    "newModel": "Nahrát model",
+    "newChapter": "Vytvořit kapitolu",
+    "newQuiz": "Vytvořit kvíz",
     "chapter": "Kapitola: {name}",
     "quiz": "Kvíz: {name}",
     "badge": "Koncept",

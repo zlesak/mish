@@ -19,7 +19,7 @@ import { catalogText } from '../lib/texts';
  * this spec reads or starts is on a chapter, course and quiz of its own, deleted afterwards.
  */
 const STUDENT = 'bart' as const;
-const GREETING = catalogText('dashboard:greeting').split('{name}')[0]!;
+const OVERVIEW = catalogText('shell:nav.dashboard');
 const linkLabel = (action: string, name: string) =>
   catalogText('dashboard:linkLabel').replace('{action}', action).replace('{name}', name);
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -67,7 +67,7 @@ test.afterAll(async () => {
 async function openOverview(page: Page) {
   await page.goto('/dashboard');
   await settle(page);
-  await expect(page.getByRole('heading', { level: 1 })).toContainText(GREETING);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(OVERVIEW);
   await expect(page.getByText(/^Načítám blok/)).toHaveCount(0);
 }
 

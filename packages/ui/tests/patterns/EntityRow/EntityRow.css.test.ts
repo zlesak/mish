@@ -36,3 +36,24 @@ describe('the rows of a listing on a phone (#727)', () => {
     expect(css).toMatch(/@media print \{\s*\.description\[data-clamp\] \{[^}]*display: block;/);
   });
 });
+
+describe('the card on a phone (#856)', () => {
+  // The one block for a narrow screen ends the sheet: it has to win over the base rules of the same weight.
+  const phone = css.slice(css.indexOf('@media screen and (width < 48rem)'));
+
+  it('its block follows every rule it overrides', () => {
+    expect(phone).not.toMatch(/\n\.meta \{/);
+  });
+
+  it('the picture is as wide as the card and never pushes the title out of sight', () => {
+    expect(phone).toMatch(/\.picture \{[^}]*inline-size: 100%;[^}]*max-block-size: min\(/);
+    expect(rule('.picture img')).toContain('object-fit: contain;');
+  });
+
+  it('the badges are the first items of the line with the details, after the title and the description', () => {
+    expect(phone).toMatch(/\.titleRow,\s*\.badges,\s*\.meta \{\s*display: contents;/);
+    expect(phone).toMatch(/\.title,\s*\.description \{\s*flex: 0 0 100%;/);
+    expect(phone).toMatch(/\.badges > \* \{\s*order: 1;/);
+    expect(phone).toMatch(/\.meta > \* \{\s*order: 2;/);
+  });
+});

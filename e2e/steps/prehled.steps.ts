@@ -52,13 +52,12 @@ const t = (key: string) => catalogText(`dashboard:${key}`);
 const fill = (template: string, values: Record<string, string | number>) =>
   Object.entries(values).reduce((text, [k, v]) => text.replace(`{${k}}`, String(v)), template);
 const block = (page: Page, key: string): Locator => page.getByRole('region', { name: t(`${key}.title`) });
-const actionsGroup = (page: Page): Locator => page.getByRole('group', { name: t('actions.title') });
-const GREETING = texts.dashboard.greeting.split('{name}')[0]!;
+const OVERVIEW = texts.shell.nav.dashboard;
 
 async function openOverview(page: Page) {
   await page.goto('/dashboard');
   await settle(page);
-  await expect(page.getByRole('heading', { level: 1 })).toContainText(GREETING);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(OVERVIEW);
   // Every block has left its skeleton: it shows its data, its empty state or its error.
   await expect(page.getByText(/^Načítám blok/)).toHaveCount(0);
 }
@@ -68,9 +67,9 @@ When('uživatel {string} otevře přehled', async ({ page, context }, user: Test
   await openOverview(page);
 });
 
-Then('je na přehledu a vidí pozdrav', async ({ page }) => {
+Then('je na přehledu', async ({ page }) => {
   await expect.poll(() => new URL(page.url()).pathname).toBe('/dashboard');
-  await expect(page.getByRole('heading', { level: 1 })).toContainText(GREETING);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(OVERVIEW);
 });
 
 Then('v hlavní navigaci je odkaz na přehled označený jako aktuální stránka', async ({ page }) => {
@@ -107,7 +106,6 @@ Then('vidí čtyři bloky přehledu studenta a žádný blok učitele', async ({
   // The student of this scenario is carol, an administrator (lib/dashboard.ts STUDENT): no "Moje kurzy" for her (PV-4;
   // an admin owns no course, D2), as no "Moje studium". A student's block: the scenario of erik below.
   await expect(block(page, 'courses')).toHaveCount(0);
-  await expect(actionsGroup(page)).toHaveCount(0);
   for (const key of ['drafts', 'submitted', 'attention'])
     await expect(page.getByRole('region', { name: t(`${key}.title`) })).toHaveCount(0);
 });
@@ -201,19 +199,23 @@ Given(
   },
 );
 
-Then('vidí rychlé akce a čtyři bloky přehledu učitele včetně Moje kurzy a žádný blok studenta', async ({ page }) => {
-  // "Rychlé akce" are a group of links in the page header (not a block); the four blocks are regions ("Moje kurzy", PV-4).
-  await expect(actionsGroup(page)).toBeVisible();
+Then('vidí čtyři bloky přehledu učitele včetně Moje kurzy a žádný blok studenta', async ({ page }) => {
   for (const key of ['drafts', 'submitted', 'attention', 'courses']) await expect(block(page, key)).toBeVisible();
   for (const key of ['reading', 'todo', 'results', 'news'])
     await expect(page.getByRole('region', { name: t(`${key}.title`) })).toHaveCount(0);
 });
 
-Then('rychlé akce vedou na tvorbu kapitoly, nahrání modelu a tvorbu kvízu', async ({ page }) => {
-  const actions = actionsGroup(page);
-  await expect(actions.getByRole('link', { name: t('actions.chapter') })).toHaveAttribute('href', '/chapters/new');
-  await expect(actions.getByRole('link', { name: t('actions.model') })).toHaveAttribute('href', '/models/new');
-  await expect(actions.getByRole('link', { name: t('actions.quiz') })).toHaveAttribute('href', '/quizzes/new');
+// #855: on a phone the first block starts in the first view, under the header and the h1.
+When('má okno telefonu {int} × {int}', async ({ page }, width: number, height: number) => {
+  await page.setViewportSize({ width, height });
+});
+
+Then('blok {string} začíná v prvním zobrazení', async ({ page }, title: string) => {
+  const region = page.getByRole('region', { name: title });
+  await expect(region).toBeVisible();
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  const heading = await region.getByRole('heading', { level: 2 }).boundingBox();
+  expect(heading!.y + heading!.height).toBeLessThanOrEqual(page.viewportSize()!.height);
 });
 
 Then('„Moje koncepty“ ukazují její koncept kvízu a ne koncept {string}', async ({ page, teacher }, _other: string) => {

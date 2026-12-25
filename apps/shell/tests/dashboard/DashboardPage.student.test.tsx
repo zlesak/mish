@@ -88,14 +88,11 @@ const settled = async () => {
 };
 
 describe('student overview: blocks (NAV-005)', () => {
-  it('greets the student with one h1 and lists the four blocks of the design', async () => {
+  it('#855: one h1 "Přehled" and the four blocks of the design', async () => {
     renderDashboard();
-    // The name is read once the page has brought its texts.
-    await screen.findByRole('heading', { level: 1 });
-    expect(await screen.findByRole('heading', { level: 1, name: t('greeting', { name: 'Bart' }) })).toBeTruthy();
+    expect(await screen.findByRole('heading', { level: 1, name: i18n.t('shell:nav.dashboard') })).toBeTruthy();
     for (const key of ['reading', 'todo', 'results', 'news']) expect(block(`${key}.title`)).toBeTruthy();
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
-    expect(screen.getByText(t('lead.student'))).toBeTruthy();
   });
 
   it('#662, NAV-016: what to go on with first, the news last', async () => {
@@ -507,7 +504,7 @@ describe('student overview: empty states, loading, errors, calls (NAV-005, R55)'
     const alert = await within(results).findByRole('alert');
     expect(alert.textContent).toContain(t('error.title', { title: t('results.title') }));
     expect(within(block('news.title')).getByRole('link', { name: /Kloub kolenní/ })).toBeTruthy();
-    expect(screen.getByRole('heading', { level: 1, name: t('greeting', { name: 'Bart' }) })).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 1, name: i18n.t('shell:nav.dashboard') })).toBeTruthy();
     // Retry asks again and the block recovers.
     answers.results = () => json(page([result('r1', 'q1', 'Kosti pánve')]));
     fireEvent.click(within(results).getByRole('button', { name: t('error.retry') }));

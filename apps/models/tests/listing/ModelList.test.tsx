@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, render, screen, within } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { I18n } from '@mish/i18n';
 import { fakeAuth, tokensFor } from '../auth';
@@ -35,10 +35,9 @@ const page = {
     },
   ],
 };
-const fetchSpy = vi.fn(
-  async (_input: RequestInfo | URL) =>
-    new Response(JSON.stringify(page), { status: 200, headers: { 'Content-Type': 'application/json' } }),
-);
+const listed = async (_input: RequestInfo | URL) =>
+  new Response(JSON.stringify(page), { status: 200, headers: { 'Content-Type': 'application/json' } });
+const fetchSpy = vi.fn(listed);
 
 beforeAll(async () => {
   await fakeAuth(tokensFor('alice-sub', ['student', 'teacher'], 'alice')).restore();
@@ -62,6 +61,36 @@ const countRegion = () => screen.getAllByRole('status').find((s) => s.closest('f
 const requested = () => new URL(String(fetchSpy.mock.calls.at(-1)![0]), 'https://app');
 
 describe('models listing for a teacher (#91)', () => {
+  it('#856: a row with a picture of the model shows it beside the name; a row without one has no place for it', async () => {
+    URL.createObjectURL = () => 'blob:picture';
+    URL.revokeObjectURL = () => {};
+    const [first, second] = page.elements;
+    fetchSpy.mockImplementation(async (input) => {
+      const { pathname } = new URL(String(input), 'https://app');
+      if (pathname === '/api/models/m1/pictures/p1')
+        return new Response('png', { headers: { 'Content-Type': 'image/png' } });
+      const body = {
+        ...page,
+        elements: [
+          { ...first, pictureId: 'p1' },
+          { ...second, pictureId: null },
+        ],
+      };
+      return new Response(JSON.stringify(body), { headers: { 'Content-Type': 'application/json' } });
+    });
+    try {
+      render(remote(i18n, '/models'));
+      await screen.findByRole('link', { name: 'Stehenní kost' });
+      const [pictured, plain] = screen.getAllByRole('heading', { level: 2 }).map((h) => h.closest('li')!);
+      const image = pictured!.querySelector('img')!;
+      expect(image.getAttribute('alt')).toBe('');
+      await waitFor(() => expect(image.getAttribute('src')).toBe('blob:picture'));
+      expect(plain!.querySelector('img')).toBeNull();
+    } finally {
+      fetchSpy.mockImplementation(listed);
+    }
+  });
+
   it('rows with state, the count right away, no Upravit in a row', async () => {
     render(remote(i18n, '/models'));
     expect(await screen.findByRole('link', { name: 'Stehenní kost' })).toBeTruthy();

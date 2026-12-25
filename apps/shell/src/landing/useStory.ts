@@ -6,7 +6,7 @@ import { watchSnapHold } from './snapHold';
 import { watchWheelSteps } from './wheelSteps';
 
 /** The same width as in the stylesheets of the story. */
-export const WIDE = '(min-width: 64rem)';
+export const WIDE = '(min-width: 48rem)';
 const REDUCED = '(prefers-reduced-motion: reduce)';
 
 function useMedia(query: string, fallback: boolean): boolean {
@@ -22,7 +22,7 @@ function useMedia(query: string, fallback: boolean): boolean {
 }
 
 /** A low narrow window (a phone in landscape, 400 % zoom): the stage does not stay, as in Interactive.module.css. */
-const LOW = '(width < 64rem) and (height < 30rem)';
+const LOW = '(width < 48rem) and (height < 30rem)';
 
 export const useWide = () => useMedia(WIDE, true);
 export const useLow = () => useMedia(LOW, false);

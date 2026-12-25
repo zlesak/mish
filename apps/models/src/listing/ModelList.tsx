@@ -6,6 +6,7 @@ import { MAX_SEARCH_TEXT, shortenQuery } from '@mish/api-client';
 import { useListModels, type QuickModel } from '@mish/api-client/models';
 import { useFormat, useTranslation } from '@mish/i18n';
 import type { RemoteAppProps } from '@mish/mf-config/contract';
+import { ModelPicture } from '@mish/remote-kit/model-picture';
 import { EmptyState } from '@mish/ui/empty-state';
 import { EntityList, EntityRow } from '@mish/ui/entity-row';
 import {
@@ -295,6 +296,7 @@ function ModelRow({ model, basePath, teacher }: { model: QuickModel; basePath: s
   const id = model.id ?? '';
   return (
     <EntityRow
+      picture={model.pictureId ? <ModelPicture modelId={id} pictureId={model.pictureId} /> : undefined}
       title={<Link to={hrefs.detail(basePath, id)}>{name}</Link>}
       badges={[
         teacher ? (
