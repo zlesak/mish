@@ -2,8 +2,8 @@
 // #756: a remote's loading page and failed page: the focus, the reload offered when it takes long, and what the message
 // says (the part did not load, or something went wrong while it was shown).
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { lazy, type ComponentType } from 'react';
-import { MemoryRouter } from 'react-router';
+import { lazy, useEffect, type ComponentType } from 'react';
+import { MemoryRouter, useLocation, useNavigate, type NavigateFunction } from 'react-router';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { configureAuth } from '@mish/auth';
 import { createI18n, I18nextProvider, type I18n } from '@mish/i18n';
@@ -12,6 +12,7 @@ import { CookieNotice } from '../src/cookies/CookieNotice';
 import { createEventBus } from '../src/events';
 import { NavigationFocusRequest } from '../src/layout/navigationFocus';
 import { lazyRemote, RemoteRoute } from '../src/RemoteRoute';
+import { reportBoundaryError } from '../src/observability/rum';
 import { fakeKeycloak } from './auth';
 
 vi.mock('../src/observability/rum', () => ({ reportBoundaryError: vi.fn() }));
@@ -47,11 +48,21 @@ afterEach(() => {
 type Module = { default: ComponentType<RemoteAppProps> };
 const page: ComponentType<RemoteAppProps> = ({ Page }) => <Page title="Kurz">content</Page>;
 
+let navigate: NavigateFunction;
+function Nav() {
+  const own = useNavigate();
+  useEffect(() => {
+    navigate = own;
+  }, [own]);
+  return null;
+}
+
 function open(remote: ComponentType<RemoteAppProps>, state?: unknown) {
   return render(
     <I18nextProvider i18n={i18n}>
       <MemoryRouter initialEntries={[{ pathname: '/courses/c1', state }]}>
         <NavigationFocusRequest />
+        <Nav />
         <RemoteRoute name="courses" remote={remote} events={createEventBus()} />
         <CookieNotice />
       </MemoryRouter>
@@ -169,5 +180,33 @@ describe('the message of a remote that failed (#756)', () => {
     expect(await failed(lazyRemote(() => Promise.reject(new TypeError('Failed to fetch'))))).toBe(
       t('remote.failedTitle'),
     );
+  });
+});
+
+// #821: the failed view belongs to the address it came at.
+describe('a remote that failed, left by Back', () => {
+  it('is tried again: the page before it is shown', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const Detail = lazy(() => Promise.reject(new Error('Loading chunk 3 failed.')));
+    const Courses: ComponentType<RemoteAppProps> = ({ Page }) =>
+      useLocation().pathname === '/courses/c1' ? <Page title="Kurz">content</Page> : <Detail />;
+    await act(async () => void open(Courses));
+    expect(heading().textContent).toBe('Kurz');
+    await act(async () => void navigate('/courses/c2'));
+    expect(heading().textContent).toBe(t('error.title'));
+    // A change of the query or the fragment alone is the same page: its view stays and nothing is tried again.
+    const view = heading();
+    vi.mocked(reportBoundaryError).mockClear();
+    await act(async () => void navigate('/courses/c2?q=a'));
+    await act(async () => void navigate('/courses/c2?q=a#part'));
+    expect(heading()).toBe(view);
+    expect(reportBoundaryError).not.toHaveBeenCalled();
+    // To the same code again: it fails again, and says so again.
+    await act(async () => void navigate('/courses/c3'));
+    expect(heading().textContent).toBe(t('error.title'));
+    await act(async () => void navigate(-4));
+    expect(heading().textContent).toBe('Kurz');
+    // The keyboard goes to the page, as after any step (NAV-017).
+    expect(document.activeElement).toBe(screen.getByRole('main'));
   });
 });

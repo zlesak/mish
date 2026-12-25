@@ -59,6 +59,22 @@ describe('PageLoading (#483)', () => {
     },
   );
 
+  it('after the step was said (#821) its page does not say it again, and still says that it takes long', async () => {
+    const { PageLoading } = await import('../../src/layout/PageLoading');
+    vi.useFakeTimers();
+    render(
+      <I18nextProvider i18n={i18n}>
+        <MemoryRouter initialEntries={['/help']}>
+          <PageLoading said />
+        </MemoryRouter>
+      </I18nextProvider>,
+    );
+    const status = screen.getByRole('status');
+    expect(status.textContent).toBe('');
+    await act(() => vi.advanceTimersByTimeAsync(10_000));
+    expect(status.textContent).toBe(i18n.t('common:lazySlow'));
+  });
+
   it('AuthPending, the stand-in while the session is restored, is marked data-loading too', async () => {
     const setup = await freshAuth(null);
     const { AuthPending } = await import('../../src/auth/AuthPending');
