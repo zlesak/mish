@@ -77,7 +77,9 @@ describe('M3-6: quiz mode (#41)', () => {
 
   it('names mode (default) is unchanged: names are shown', async () => {
     const user = userEvent.setup();
-    await renderWithI18n(<ModelViewer models={[]} activeModelId={null} areas={areas} detectWebGL2={() => false} />);
+    // The same areas as the explore mode gets them.
+    const named = areas as object as ViewerArea[];
+    await renderWithI18n(<ModelViewer models={[]} activeModelId={null} areas={named} detectWebGL2={() => false} />);
     expect(await offeredAreaNames(user)).toContain('KANAREK-1 Hlavice');
   });
 });
@@ -153,7 +155,7 @@ describe('M3-6: correctArea (#40)', () => {
         detectWebGL2: () => true,
         areaCallouts: true,
         ...props,
-      } as ModelViewerProps;
+      } as object as ModelViewerProps;
       const result = await renderWithI18n(<ModelViewer {...passed} />);
       // The model is really drawn: anchors would be possible now.
       await waitFor(() => expect(result.container.querySelector('[data-rendered-model="femur"]')).not.toBeNull());

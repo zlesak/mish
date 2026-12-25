@@ -44,8 +44,22 @@ beforeEach(() => {
 
 /** Areas with everything a CSV could name them by, as an object wider than `QuizArea` would carry it. */
 const smuggled = [
-  { textureId: 'mask', color: '#ff0000', letter: 'A', label: 'KANAREK-1', textureName: 'KANAREK-TEXTURA-1' },
-  { textureId: 'mask', color: '#00ff00', letter: 'B', label: 'KANAREK-2', textureName: 'KANAREK-TEXTURA-2' },
+  {
+    textureId: 'mask',
+    color: '#ff0000',
+    letter: 'A',
+    quizArea: true,
+    label: 'KANAREK-1',
+    textureName: 'KANAREK-TEXTURA-1',
+  },
+  {
+    textureId: 'mask',
+    color: '#00ff00',
+    letter: 'B',
+    quizArea: true,
+    label: 'KANAREK-2',
+    textureName: 'KANAREK-TEXTURA-2',
+  },
 ] as unknown as QuizArea[];
 
 /** Every prop the quiz mode refuses, arriving all the same (a spread, a host built without these types). */
@@ -59,6 +73,9 @@ const refused = {
     { id: 'mask', label: 'KANAREK-VOLBA' },
   ],
   onTextureChange: () => undefined,
+  modelName: 'KANAREK-MODEL',
+  orientation: { front: '+z', up: '+y' },
+  poster: { src: 'poster.png', alt: 'KANAREK-OBRAZEK' },
 };
 
 function quiz(extra: object = {}) {
@@ -83,6 +100,7 @@ const noName = () => {
   expect(screen.queryByRole('combobox')).toBeNull();
   expect(screen.queryByRole('listbox')).toBeNull();
   expect(screen.queryByRole('button', { name: /popisk/i })).toBeNull();
+  expect(page()).not.toMatch(/anterior|posterior|superior|inferior/i);
 };
 
 const rowText = () => document.querySelector('[data-selection-row] [role="status"]')?.textContent;
@@ -101,18 +119,24 @@ describe('the quiz mode renders no area name', () => {
       callbacks().onModelRendered('femur');
     });
     noName();
+    expect(screen.getByRole('application').getAttribute('aria-label')).toBe('Interaktivní 3D scéna');
 
     act(() => callbacks().onAreaPicked(pick('#ff0000')));
     expect(rowText()).toBe('Vybraná oblast: A');
     expect(onAreaSelect).toHaveBeenLastCalledWith(
-      { textureId: 'mask', color: '#ff0000', letter: 'A' },
+      { textureId: 'mask', color: '#ff0000', letter: 'A', quizArea: true },
       pick('#ff0000'),
     );
     noName();
 
     act(() => void ref.current!.highlightArea('femur', 'mask', '#00ff00'));
     expect(rowText()).toBe('Vybraná oblast: B');
-    expect(onAreaSelect.mock.lastCall![0]).toEqual({ textureId: 'mask', color: '#00ff00', letter: 'B' });
+    expect(onAreaSelect.mock.lastCall![0]).toEqual({
+      textureId: 'mask',
+      color: '#00ff00',
+      letter: 'B',
+      quizArea: true,
+    });
     noName();
 
     act(() => callbacks().onError(new Error('mask'), { modelId: 'femur', highlight: 'mask:#00ff00:mask:#00ff00' }));
@@ -132,10 +156,12 @@ describe('the quiz mode renders no area name', () => {
       }),
     );
     expect(rowText()).toBe('Vybraná oblast: A');
+    expect(screen.getByText('3D scénu nelze zobrazit')).toBeTruthy();
+    expect(screen.queryByRole('img')).toBeNull();
     expect(screen.getByTestId('correct-area').textContent).toBe('Správná oblast: B');
     noName();
     act(() => void ref.current!.highlightArea('femur', 'mask', '#00ff00'));
-    expect(onAreaSelect).toHaveBeenLastCalledWith({ textureId: 'mask', color: '#00ff00', letter: 'B' });
+    expect(onAreaSelect).toHaveBeenLastCalledWith({ textureId: 'mask', color: '#00ff00', letter: 'B', quizArea: true });
     noName();
   });
 
@@ -149,14 +175,24 @@ describe('the quiz mode renders no area name', () => {
 export function wrongCombinations(named: ViewerArea[], areas: QuizArea[]) {
   const common = { models: [], activeModelId: null } as const;
   return [
+    // @ts-expect-error a quiz that forgets its mode
+    <ModelViewer key="0" {...common} areas={areas} />,
+    // @ts-expect-error nor with the selection alone
+    <ModelViewer key="0b" {...common} highlightedArea={areas[0]!} />,
+    // @ts-expect-error no name of the model
+    <ModelViewer key="0c" {...common} mode="quiz" modelName="Femur" />,
+    // @ts-expect-error no anatomical directions
+    <ModelViewer key="0d" {...common} mode="quiz" orientation={{ front: '+z', up: '+y' }} />,
+    // @ts-expect-error no poster
+    <ModelViewer key="0e" {...common} mode="quiz" poster={{ src: 'a.png', alt: 'a' }} />,
     // @ts-expect-error a quiz takes no area with a name
     <ModelViewer key="1" {...common} mode="quiz" areas={named} />,
-    // @ts-expect-error not even one
     <ModelViewer
       key="2"
       {...common}
       mode="quiz"
-      areas={[{ textureId: 't', color: '#000', letter: 'A', label: 'x' }]}
+      // @ts-expect-error not even one
+      areas={[{ textureId: 't', color: '#000', letter: 'A', quizArea: true, label: 'x' }]}
     />,
     // @ts-expect-error nor a selection with a name
     <ModelViewer key="3" {...common} mode="quiz" highlightedArea={named[0]!} />,

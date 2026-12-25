@@ -81,10 +81,6 @@ interface ViewerProps {
   activeTextureId?: string | null;
   /** Access token for downloads (R16: sent as `Authorization: Bearer`, never in the URL). */
   getToken?: () => Promise<string | null> | string | null;
-  /** Name of the model, part of the scene's accessible name. */
-  modelName?: string;
-  /** Picture shown when the scene cannot run (no WebGL 2), with its text alternative. */
-  poster?: { src: string; alt: string };
   onModelRendered?: (modelId: string) => void;
   onError?: (error: unknown) => void;
   /** WebGL 2 probe; replaceable in tests and stories. */
@@ -103,11 +99,6 @@ interface ViewerProps {
    * viewer holds nothing else of the key.
    */
   correctArea?: { textureId: string; color: string } | null;
-  /**
-   * The model's orientation (#290, #296): which of its axes is the front and which the up. With it the view cube names
-   * its 26 views by Latin anatomical directions (Anterior, Cranioanterior …) beside the axis; without it by axes only.
-   */
-  orientation?: ViewOrientation;
   /** Imperative API for the host, e.g. links in the chapter text (#48). */
   ref?: Ref<ModelViewerHandle>;
 }
@@ -150,10 +141,9 @@ export interface ExploreViewerProps extends ViewerProps {
   areaList?: 'shown' | 'collapsible' | 'hidden';
   /**
    * Where a highlight is drawn (#251): `main` (default) – the area colour over the main texture (models detail,
-   * chapters); `shown` – on the shown areas texture itself (a question in the quiz editor, always so in a quiz: the texture stays on
-   * screen from the first frame and is never switched to the main one), the selected area kept and the other pixels
-   * dimmed. A legend under
-   * the scene says how the selection and the correct area look.
+   * chapters); `shown` – on the shown areas texture itself (a question in the quiz editor, always so in a quiz: the
+   * texture stays on screen from the first frame and is never switched to the main one), the selected area kept and the
+   * other pixels dimmed. A legend under the scene says how the selection and the correct area look.
    */
   highlightOn?: HighlightBase;
   /**
@@ -165,12 +155,22 @@ export interface ExploreViewerProps extends ViewerProps {
    * either.
    */
   areaCallouts?: boolean;
+  /** Name of the model, part of the scene's accessible name. */
+  modelName?: string;
+  /** Picture shown when the scene cannot run (no WebGL 2), with its text alternative. */
+  poster?: { src: string; alt: string };
+  /**
+   * The model's orientation (#290, #296): which of its axes is the front and which the up. With it the view cube names
+   * its 26 views by Latin anatomical directions (Anterior, Cranioanterior …) beside the axis; without it by axes only.
+   */
+  orientation?: ViewOrientation;
 }
 
 /**
  * The viewer of a student's quiz question and of its result (#41, #546): areas by their letters only. The viewer shows
  * and announces `area.letter`, never a name; the area keeps its own control in the host (no list, `highlightOn`
- * `shown`), and there are no callouts and no texture switch.
+ * `shown`), and there are no callouts and no texture switch. Nothing may name the model or its sides either: no
+ * `modelName`, anatomical directions (`orientation`) or poster.
  */
 export interface QuizViewerProps extends ViewerProps {
   mode: 'quiz';
@@ -185,6 +185,9 @@ export interface QuizViewerProps extends ViewerProps {
   areaCallouts?: never;
   textures?: never;
   onTextureChange?: never;
+  modelName?: never;
+  orientation?: never;
+  poster?: never;
 }
 
 export type ModelViewerProps = ExploreViewerProps | QuizViewerProps;
@@ -192,15 +195,21 @@ export type ModelViewerProps = ExploreViewerProps | QuizViewerProps;
 /** What the viewer works with: a mode spelled out. */
 type ViewerSettings = Omit<ExploreViewerProps, 'mode'> & { areaLabels: AreaLabels };
 
+/** No more of an area than a quiz may give, as a `QuizArea` again for `onAreaSelect`. */
+const quizAreaOnly = ({ textureId, color, letter }: QuizArea): ViewerArea =>
+  ({ textureId, color, letter, quizArea: true }) satisfies QuizArea as object as ViewerArea;
+
 /**
- * The quiz mode overrides whatever else arrives with it (a spread, a remote built without these types), and its areas
- * keep no more than a quiz may give, so no name reaches the page or `onAreaSelect`.
+ * The quiz mode overrides whatever else arrives with it (a spread, a remote built without these types), so no name
+ * reaches the page or `onAreaSelect`.
  */
 function settingsOf(props: ModelViewerProps): ViewerSettings {
   if (props.mode !== 'quiz') return { ...props, areaLabels: 'names' };
   return {
     ...props,
-    areas: (props.areas ?? []).map(({ textureId, color, letter }) => ({ textureId, color, letter })),
+    areas: (props.areas ?? []).map(quizAreaOnly),
+    // `undefined` and `null` differ: the selection is the viewer's own, or there is none.
+    highlightedArea: props.highlightedArea && quizAreaOnly(props.highlightedArea),
     onAreaSelect: props.onAreaSelect as ExploreViewerProps['onAreaSelect'],
     areaLabels: 'letters',
     areaList: 'hidden',
@@ -208,6 +217,9 @@ function settingsOf(props: ModelViewerProps): ViewerSettings {
     areaCallouts: false,
     textures: [],
     onTextureChange: undefined,
+    modelName: undefined,
+    orientation: undefined,
+    poster: undefined,
   };
 }
 

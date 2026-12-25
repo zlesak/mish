@@ -90,8 +90,9 @@ viewer.current?.highlightArea(link.modelId, link.textureId, link.color);
   studenty, detail modelu, náhled ve formuláři modelu i editor kvízu (autor názvy vidí; používá `highlightOn="shown"`
   a `areaList="hidden"`).
 - **`quiz`**: otázka na texturu a její výsledek (`fromQuizModel`). Oblasti mají jen barvu a písmeno (`QuizArea`),
-  zvýraznění se kreslí na textuře otázky a seznam oblastí není. `areaCallouts`, `areaList`, `highlightOn`, `textures`
-  a `onTextureChange` typ nepřijme. Co se dovnitř dostane i tak (názvy u oblastí, tyto props), viewer zahodí, takže se
+  zvýraznění se kreslí na textuře otázky a seznam oblastí není. `areaCallouts`, `areaList`, `highlightOn`, `textures`,
+  `onTextureChange`, `modelName`, `orientation` ani `poster` typ nepřijme. Oblasti kvízu (`quizArea: true`) nepřijme
+  režim `explore`, takže kvíz, který `mode` zapomene, se nepřeloží. Co se dovnitř dostane i tak (názvy u oblastí, tyto props), viewer zahodí, takže se
   žádný název nedostane na stránku ani do `onAreaSelect` (MOD-040).
 
 ## Panel „Textura a oblasti“ a řádek výběru (#668)

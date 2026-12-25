@@ -20,11 +20,14 @@ export interface ViewerArea {
    * Letter of the area in a quiz attempt (R50). In the quiz mode this is the only text of the area the viewer shows.
    */
   letter?: string;
+  /** Only a `QuizArea` has it: a quiz area cannot be passed to the explore mode, so a quiz cannot forget `mode`. */
+  quizArea?: never;
 }
 
 /** An area as a quiz has it (R50): the colour that selects it and its letter, and no place for a name. */
 export type QuizArea = Pick<ViewerArea, 'textureId' | 'color'> & {
   letter: string;
+  quizArea: true;
   label?: never;
   textureName?: never;
 };

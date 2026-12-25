@@ -16,9 +16,9 @@ const areas: ViewerArea[] = [
 
 // The areas of a texture question (M3-6) as an attempt has them: letters and colours, no names (#41, R50).
 const letterAreas: QuizArea[] = [
-  { textureId: 'areas', color: '#d22d40', letter: 'A' },
-  { textureId: 'areas', color: '#2d6fd2', letter: 'B' },
-  { textureId: 'areas', color: '#2da84a', letter: 'C' },
+  { textureId: 'areas', color: '#d22d40', letter: 'A', quizArea: true },
+  { textureId: 'areas', color: '#2d6fd2', letter: 'B', quizArea: true },
+  { textureId: 'areas', color: '#2da84a', letter: 'C', quizArea: true },
 ];
 
 const poster = {
@@ -220,11 +220,11 @@ export const QuizLetters: Story = {
   args: { mode: 'quiz', areas: letterAreas, highlightedArea: letterAreas[1]!, modelName: undefined },
 };
 
-/** Quiz mode without WebGL 2: the message and the poster; the host's own control is the way to answer. */
+/** Quiz mode without WebGL 2: the message; the host's own control is the way to answer. */
 export const QuizLettersWithoutWebGL: Story = {
   tags: ['settled'],
   parameters: { viewerState: 'fallback' },
-  args: { mode: 'quiz', areas: letterAreas, detectWebGL2: () => false, poster },
+  args: { mode: 'quiz', areas: letterAreas, detectWebGL2: () => false },
 };
 
 /**
