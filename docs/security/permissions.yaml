@@ -898,13 +898,14 @@ objects:
         change: Dnes vidí učitel výsledky všech kvízů (AUTH-014); nově jen kvízů, které vlastní (R49); výsledky podle kurzu v1.1 (Q12).
       read-correct-answers:
         operations: [getQuizResult]
-        basis: [ASM-053, '#40', 'ADR 0006 R47']
+        basis: [ASM-053, ASM-071, '#40', 'ADR 0006 R47']
         cells:
           student: { effect: allow, when: [self, show-correct-answers] }
           teacher: { effect: allow, when: [quiz-owner], note: 'u vlastního pokusu jako student (self + show-correct-answers)' }
           admin:   { effect: allow, note: 'Q4 (R49)' }
         note: >-
-          Rozhoduje, zda položky výsledku nesou correctAnswer (klíč ze snímku pokusu). Výsledek existuje jen
+          Rozhoduje, zda položky výsledku nesou correctAnswer (klíč ze snímku pokusu, u otázky na texturu i s názvem
+          správné oblasti, ASM-071). Výsledek existuje jen
           k uzavřenému pokusu, takže podmínka „pokus uzavřený“ z R47 platí vždy. Bez této akce pole v odpovědi chybí.
         change: Dnes výsledek správné odpovědi neukazuje nikomu.
       read-overview:

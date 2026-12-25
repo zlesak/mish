@@ -166,7 +166,7 @@ describe('result items (R45, R47)', () => {
             case 'q4':
               return { ...item, correctAnswer: { type: 'MATCHING', matches: { l1: 'r1', l2: 'r2' } } };
             case 'q6':
-              return { ...item, correctAnswer: { type: 'TEXTURE_CLICK', letter: 'C' } };
+              return { ...item, correctAnswer: { type: 'TEXTURE_CLICK', letter: 'C', areaName: 'trochanter' } };
             default:
               return item;
           }
@@ -197,7 +197,9 @@ describe('result items (R45, R47)', () => {
     // #251: the result shows the question's texture too, with the selection and the outline drawn on it.
     expect(viewerProps.last?.['activeTextureId']).toBe('t-oblasti');
     expect(viewerProps.last?.['mode']).toBe('quiz');
-    expect(within(texture).getAllByText(t('result.area', { letter: 'C' }))).toHaveLength(1);
+    expect(within(texture).getByText(t('result.correctAnswer')).nextElementSibling!.textContent).toBe(
+      'Oblast C: trochanter',
+    );
   });
 
   it('S12: texts of the snapshot and of the answer are plain text', async () => {
@@ -220,6 +222,108 @@ describe('result items (R45, R47)', () => {
     const open = await goToQuestion(3, 'Correct');
     expect(within(open).getAllByText(hostile)).toHaveLength(2);
     expect(container.querySelector('img')).toBeNull();
+  });
+});
+
+describe('#671: the name of the correct area (ASM-071)', () => {
+  const NAME = 'caput femoris';
+  const withKey = (areaName?: string) => {
+    const base = result();
+    return result({
+      showsCorrectAnswers: true,
+      items: base.items.map((item) =>
+        item.questionId === 'q6'
+          ? {
+              ...item,
+              correctAnswer: { type: 'TEXTURE_CLICK', letter: 'C', ...(areaName === undefined ? {} : { areaName }) },
+            }
+          : item,
+      ),
+    });
+  };
+  const answerOf = (item: HTMLElement, term: string) => within(item).getByText(term).nextElementSibling!.textContent;
+
+  for (const lng of ['cs', 'en'] as const) {
+    it(`${lng}: the name stands after the letter of the correct answer, not of the student's own`, async () => {
+      await i18n.changeLanguage(lng);
+      try {
+        serve(withKey(NAME));
+        render(remote(i18n, PATH));
+        const item = await goToQuestion(6, 'Incorrect');
+        expect(answerOf(item, t('result.correctAnswer'))).toBe(lng === 'cs' ? `Oblast C: ${NAME}` : `Area C: ${NAME}`);
+        expect(answerOf(item, t('result.answer'))).toBe(t('result.area', { letter: 'B' }));
+        expect(item.querySelectorAll('[lang]')).toHaveLength(0);
+        // the name alone is isolated from the direction of the line
+        expect([...item.querySelectorAll('bdi')].map((e) => e.textContent)).toEqual([NAME]);
+      } finally {
+        await i18n.changeLanguage('cs');
+      }
+    });
+  }
+
+  it('a name is shown as the data it is: braces, tags and length stay as written', async () => {
+    const odd = `{letter} <b>os</b> ${'processus'.repeat(20)}`;
+    serve(withKey(odd));
+    render(remote(i18n, PATH));
+    const item = await goToQuestion(6, 'Incorrect');
+    expect(answerOf(item, t('result.correctAnswer'))).toBe(`Oblast C: ${odd}`);
+    expect(item.querySelector('bdi')!.textContent).toBe(odd);
+    expect(item.querySelector('b')).toBeNull();
+  });
+
+  it('without a name the page says so in words after the letter', async () => {
+    serve(withKey());
+    render(remote(i18n, PATH));
+    const item = await goToQuestion(6, 'Incorrect');
+    expect(answerOf(item, t('result.correctAnswer'))).toBe('Oblast C: název není k dispozici');
+  });
+
+  it('with the answers hidden the page says nothing about a name', async () => {
+    serve(result());
+    render(remote(i18n, PATH));
+    const item = await goToQuestion(6, 'Incorrect');
+    expect(item.textContent).not.toContain('název');
+    expect(within(item).queryByText(t('result.correctAnswer'))).toBeNull();
+  });
+
+  it('the name is not handed to the model and no request or console line carries it', async () => {
+    const logs = (['log', 'info', 'warn', 'error', 'debug'] as const).map((m) => vi.spyOn(console, m));
+    const fake = fakeApi({ 'GET /api/results/r1': () => json(withKey(NAME)) });
+    vi.stubGlobal('fetch', fake.api);
+    render(remote(i18n, PATH));
+    const item = await goToQuestion(6, 'Incorrect');
+    await within(item).findByTestId('viewer');
+    expect(JSON.stringify(viewerProps.last)).not.toContain(NAME);
+    expect(JSON.stringify(fake.calls)).not.toContain(NAME);
+    expect(JSON.stringify(logs.flatMap((l) => l.mock.calls))).not.toContain(NAME);
+    for (const l of logs) l.mockRestore();
+  });
+
+  it('the client keeps no result after its page is left: the next visit shows only what the server says then', async () => {
+    const queryClient = testQueryClient();
+    serve(withKey(NAME));
+    const first = render(remote(i18n, PATH, queryClient));
+    await goToQuestion(6, 'Incorrect');
+    first.unmount();
+    const kept = () =>
+      JSON.stringify(
+        queryClient
+          .getQueryCache()
+          .getAll()
+          .map((q) => q.state.data),
+      );
+    await vi.waitFor(() => expect(kept()).not.toContain(NAME));
+    // the author has hidden the answers meanwhile: nothing of the old reading is shown while the new one is on its way
+    let answer: (r: Response) => void = () => {};
+    const second = fakeApi({ 'GET /api/results/r1': () => new Promise<Response>((r) => (answer = r)) });
+    vi.stubGlobal('fetch', second.api);
+    render(remote(i18n, PATH, queryClient));
+    await vi.waitFor(() => expect(second.callsTo('GET', '/api/results/r1')).toHaveLength(1));
+    expect(screen.queryByText(t('result.score'))).toBeNull();
+    expect(document.body.textContent).not.toContain(NAME);
+    await act(async () => answer(json(result())));
+    expect(await screen.findByText(t('result.hiddenTitle'))).toBeTruthy();
+    expect(document.body.textContent).not.toContain(NAME);
   });
 });
 
