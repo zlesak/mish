@@ -384,6 +384,8 @@ for (const [width, height] of [
       { tag: ['@chapters', '@stack', '@cross-browser'] },
       async ({ page }) => {
         await open(page, 2);
+        const webgl2 = await page.evaluate(() => document.createElement('canvas').getContext('webgl2') !== null);
+        test.skip(!webgl2, 'no WebGL 2 here: no scene to collapse');
         await page.getByRole('button', { name: catalogText('shell:cookies.ok') }).click();
         await page.getByRole('button', { name: catalogText('chapters:reader.model.collapse') }).click();
         await expect(model(page)).toBeHidden();
