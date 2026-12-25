@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { areaCombobox, chooseArea, chosenOption, offeredAreaNames } from '../areas';
 import { renderWithI18n } from '../i18n';
 import type { ViewerArea } from '../../src/react/areas';
-import { ModelViewer, type ModelViewerProps } from '../../src/react/ModelViewer';
+import { ModelViewer, type ExploreViewerProps } from '../../src/react/ModelViewer';
 
 // #243, #668: the areas are chosen in a list with a search that stays open in the panel of the scene. ARIA 1.2 combobox
 // with list autocomplete: the focus stays in the text box, ↓/↑ move the active option, Enter chooses.
@@ -15,7 +15,7 @@ const areas: ViewerArea[] = [
   { textureId: 'mask', color: '#0000ff', label: 'Velký chocholík' },
 ];
 
-const viewer = (props: Partial<ModelViewerProps> = {}) => (
+const viewer = (props: Partial<ExploreViewerProps> = {}) => (
   <ModelViewer models={[]} activeModelId={null} areas={areas} detectWebGL2={() => false} {...props} />
 );
 
@@ -128,21 +128,5 @@ describe('#243 area combobox', () => {
     expect(onAreaSelect).toHaveBeenLastCalledWith(null);
     expect(chosenOption()).toBeNull();
     expect(document.activeElement).toBe(areaCombobox());
-  });
-
-  it('letters mode: options are named "Oblast A…" only, never by the label (answer-key rule, #41)', async () => {
-    const user = userEvent.setup();
-    const lettered: ViewerArea[] = [
-      { textureId: 'mask', color: '#ff0000', label: 'KANAREK-1', letter: 'A' },
-      { textureId: 'mask', color: '#00ff00', label: 'KANAREK-1', letter: 'B' },
-      { textureId: 'mask', color: '#0000ff', label: 'KANAREK-1' },
-    ];
-    const { container } = await renderWithI18n(viewer({ areas: lettered, areaLabels: 'letters' }));
-    expect(await offeredAreaNames(user)).toEqual(['Oblast A', 'Oblast B']);
-    await user.type(areaCombobox(), 'KANAREK');
-    expect(screen.queryAllByRole('option')).toHaveLength(0);
-    await user.clear(areaCombobox());
-    await chooseArea(user, 'Oblast B');
-    expect(container.innerHTML).not.toContain('KANAREK-1');
   });
 });

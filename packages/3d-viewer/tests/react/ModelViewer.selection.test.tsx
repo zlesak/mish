@@ -7,7 +7,7 @@ import type { ViewerController, ViewerSelection } from '../../src/scene/ViewerCo
 import { areaCombobox, chooseArea, chosenOption, offeredAreaNames } from '../areas';
 import { renderWithI18n } from '../i18n';
 import type { ViewerArea } from '../../src/react/areas';
-import { ModelViewer, type ModelViewerProps } from '../../src/react/ModelViewer';
+import { ModelViewer, type ExploreViewerProps } from '../../src/react/ModelViewer';
 
 // #242 (a drag or a click elsewhere must not drop the selected area) and #243 (only the areas of the shown texture are
 // offered). The scene is replaced by a fake controller: these are rules of the React layer, the click-vs-drag
@@ -79,7 +79,7 @@ const pick = (color: string, textureId: string | null = 'parts1'): AreaPick => (
   questionId: null,
 });
 
-async function viewer(props: Partial<ModelViewerProps> = {}) {
+async function viewer(props: Partial<ExploreViewerProps> = {}) {
   const result = await renderWithI18n(
     <ModelViewer
       models={[femur]}
@@ -316,18 +316,17 @@ describe('#243 areas of the shown texture only', () => {
 });
 
 describe('#251 quiz: highlights on the question texture, explained', () => {
-  it('highlightOn="shown" reaches the scene with the question texture; the legend explains selection and outline', async () => {
-    const letters: ViewerArea[] = [
+  it('the quiz mode reaches the scene as highlightOn "shown" with the question texture; the legend explains selection and outline', async () => {
+    const letters = [
       { textureId: 'parts1', color: '#ff0000', letter: 'A' },
       { textureId: 'parts1', color: '#00ff00', letter: 'B' },
     ];
     await viewer({
+      // The quiz mode, as a host passes it.
+      ...({ mode: 'quiz' } as object),
       areas: letters,
-      areaLabels: 'letters',
-      areaList: 'hidden',
       highlightedArea: letters[0]!,
       correctArea: { textureId: 'parts1', color: '#00ff00' },
-      highlightOn: 'shown',
     });
     await waitFor(() =>
       expect(scene.syncs.at(-1)).toMatchObject({
@@ -369,8 +368,8 @@ describe('#476 another model drops the selection of the previous model', () => {
     viewerRef,
     webgl = true,
   }: {
-    onAreaSelect?: ModelViewerProps['onAreaSelect'];
-    viewerRef?: ModelViewerProps['ref'];
+    onAreaSelect?: ExploreViewerProps['onAreaSelect'];
+    viewerRef?: ExploreViewerProps['ref'];
     webgl?: boolean;
   }) {
     const [model, setModel] = useState('femur');
@@ -654,9 +653,9 @@ describe('#480 a click picks the offered areas while the main texture is shown',
     ]);
   });
 
-  it('in letters mode only the areas with a letter are offered', async () => {
+  it('in the quiz mode only the areas with a letter are offered', async () => {
     const lettered = [{ ...areas[0]!, letter: 'A' }, areas[1]!];
-    await viewer({ activeTextureId: undefined, areas: lettered, areaLabels: 'letters' });
+    await viewer({ ...({ mode: 'quiz' } as object), activeTextureId: undefined, areas: lettered });
     expect(pickAreas()).toEqual([{ textureId: 'parts1', color: '#ff0000' }]);
   });
 

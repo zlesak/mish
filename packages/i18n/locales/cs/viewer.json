@@ -133,7 +133,6 @@
     "label": "Oblasti modelu",
     "selected": "Vybraná oblast: {name}",
     "picked": "Kliknutím vybraná barva neodpovídá žádné oblasti.",
-    "letterLabel": "Oblast {letter}",
     "selectedLetter": "Vybraná oblast: {letter}",
     "correct": "Správná oblast: {name}",
     "placeholder": "Hledat oblast…",

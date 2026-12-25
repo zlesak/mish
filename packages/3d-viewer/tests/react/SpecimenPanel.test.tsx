@@ -2,8 +2,8 @@
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ViewerArea } from '../../src/react/areas';
-import { ModelViewer, type ModelViewerProps } from '../../src/react/ModelViewer';
+import type { QuizArea, ViewerArea } from '../../src/react/areas';
+import { ModelViewer, type ExploreViewerProps, type QuizViewerProps } from '../../src/react/ModelViewer';
 import type { AreaPick, SceneCallbacks } from '../../src/scene/types';
 import { areaCombobox, chooseArea, chosenOption, rowText } from '../areas';
 import { renderWithI18n } from '../i18n';
@@ -64,7 +64,7 @@ const areas: ViewerArea[] = [
   { textureId: 'more', color: '#0000ff', label: 'Chocholík', textureName: 'Plochy' },
 ];
 
-const viewer = (props: Partial<ModelViewerProps> = {}) => (
+const viewer = (props: Partial<ExploreViewerProps> = {}) => (
   <ModelViewer
     models={[{ id: 'femur', url: '/m.glb', mainTextureUrl: '/main.png' }]}
     activeModelId="femur"
@@ -73,7 +73,7 @@ const viewer = (props: Partial<ModelViewerProps> = {}) => (
     {...props}
   />
 );
-const detail = (props: Partial<ModelViewerProps> = {}) =>
+const detail = (props: Partial<ExploreViewerProps> = {}) =>
   viewer({ textures, activeTextureId: 'parts', onTextureChange: () => undefined, ...props });
 const show = async (ui: ReturnType<typeof viewer>) => {
   const result = await renderWithI18n(ui);
@@ -296,16 +296,22 @@ describe('a quiz (letters)', () => {
     ...area,
     label: `KANAREK-${i}`,
     textureName: 'KANAREK-TEXTURA',
-    letter: 'ABC'[i],
-  }));
+    letter: 'ABC'[i]!,
+  })) as unknown as QuizArea[];
+  const quiz = (props: Partial<QuizViewerProps>) => (
+    <ModelViewer
+      mode="quiz"
+      models={[{ id: 'femur', url: '/m.glb', mainTextureUrl: '/main.png' }]}
+      activeModelId="femur"
+      areas={secret}
+      detectWebGL2={() => true}
+      {...props}
+    />
+  );
 
   it('the row says the letter only, with no way to clear it, and no panel names anything', async () => {
     const { container } = await show(
-      viewer({
-        areas: secret,
-        areaLabels: 'letters',
-        areaList: 'hidden',
-        highlightOn: 'shown',
+      quiz({
         activeTextureId: 'parts',
         highlightedArea: secret[1]!,
         correctArea: { textureId: 'parts', color: '#ff0000' },
@@ -325,33 +331,8 @@ describe('a quiz (letters)', () => {
   });
 
   it('the row names no texture even where nothing narrows the offer', async () => {
-    const { container } = await show(
-      viewer({ areas: secret, areaLabels: 'letters', areaList: 'hidden', highlightedArea: secret[2]! }),
-    );
+    const { container } = await show(quiz({ highlightedArea: secret[2]! }));
     expect(rowText()).toContain('C');
-    expect(container.innerHTML).not.toContain('KANAREK');
-  });
-
-  it('a list over the areas of two textures has no headings in letters mode', async () => {
-    const { container } = await show(viewer({ areas: secret, areaLabels: 'letters', areaList: 'collapsible' }));
-    await press('Oblasti modelu');
-    expect(screen.getAllByRole('option')).toHaveLength(3);
-    expect(within(screen.getByRole('listbox', { name: 'Oblasti modelu' })).queryByRole('group')).toBeNull();
-    expect(container.innerHTML).not.toContain('KANAREK');
-  });
-
-  it('a list in letters mode has no headings and no numbers after textures', async () => {
-    const { container } = await show(
-      viewer({
-        areas: secret,
-        areaLabels: 'letters',
-        textures,
-        onTextureChange: () => undefined,
-        activeTextureId: 'parts',
-      }),
-    );
-    expect(screen.queryByRole('group', { name: 'KANAREK-TEXTURA' })).toBeNull();
-    expect(screen.getByRole('combobox', { name: 'Textura modelu' })).toHaveProperty('value', 'Části kosti');
     expect(container.innerHTML).not.toContain('KANAREK');
   });
 });
