@@ -533,12 +533,28 @@ for (const [width, colorScheme] of [
  * ever settling (VUI R4), and a turned cube must not stand in for a moved camera. Cleared with `opacity`, which is not
  * inherited: under reduced motion every element has a tiny transition (@mish/ui global.css), so an inherited
  * `visibility` reaches the parts of the cube one level a frame and a shot of a slow browser caught them half hidden.
+ * Set on the elements themselves, which the CSP allows (a `<style>` added to the page it refuses), and read back before
+ * the shot.
  */
 const canvasShot = async (page: Page) => {
-  const shot = await sceneCanvas(page).screenshot({
-    style: '[data-scene-overlay], [data-selection-row] { opacity: 0 !important; transition: none !important }',
-  });
-  return shot.toString('base64');
+  const overlays = page.locator('[data-scene-overlay], [data-selection-row]');
+  const set = (opacity: '0' | '') =>
+    overlays.evaluateAll(
+      (elements, value) =>
+        elements.map((element) => {
+          const { style } = element as HTMLElement;
+          style.transition = value && 'none';
+          style.opacity = value;
+          return getComputedStyle(element).opacity;
+        }),
+      opacity,
+    );
+  try {
+    expect([...new Set(await set('0'))], 'the overlays would be in the shot').toEqual(['0']);
+    return (await sceneCanvas(page).screenshot()).toString('base64');
+  } finally {
+    await set('');
+  }
 };
 
 /** Whether the scene shows something else than `shot` by more than the renderer's noise (#808). */
@@ -735,8 +751,9 @@ test(
     const pointAtCube = async () => {
       await showCube();
       const box = (await cube.getByTestId('view-cube').boundingBox())!;
-      // #300: WebKit's hit test takes the CSS 3D cube back a second or two after the settled shots hid and showed the
-      // overlays: the pointer would land on the canvas, and what follows (a face to press where it is drawn) with it.
+      // #300: the shots scroll the page to the canvas, so the cube is brought back first, and the pointer goes there only
+      // once the hit test finds it: otherwise it would land on the canvas, and what follows with it. The shots leave the
+      // hit test alone (opacity, `canvasShot`).
       await expect
         .poll(
           () =>
