@@ -1,29 +1,29 @@
 /* global window, document */
-// The one blocking script of index.html (same origin: CSP script-src 'self', no inline script). It runs before the
-// first paint and sets two attributes on <html> (and says when the app cannot start, below):
-// - data-theme: the colour mode remembered in this browser (prefs/theme.ts), so a dark page never flashes light;
-//   `system` or nothing leaves it to prefers-color-scheme (@mish/tokens).
-// - data-prerender="hidden" (and the plain site name as the title) on every path but "/": index.html carries the pre-rendered landing page (VO-06, #116) and
-//   is also the SPA fallback for every other route; landing/prerender.css hides that markup (display: none, so also
-//   from assistive technology) until the app renders the real route.
+// Served as written and counted into the shell's size, so comments are short. Before the first paint: colour mode,
+// the pre-rendered landing hidden off "/", a note that the app cannot start, a note of a press.
 (function () {
   var root = document.documentElement;
   function stored(key) {
     try {
       return window.localStorage.getItem(key);
     } catch {
-      // No storage (private mode, blocked site data): the system mode and Czech apply.
+      // No storage: the system mode and Czech apply.
       return null;
     }
+  }
+  // Pressed before the app runs: layout/place.ts leaves the page.
+  window.addEventListener('pointerdown', pressed, true);
+  window.addEventListener('keydown', pressed, true);
+  function pressed() {
+    root.setAttribute('data-pressed', '');
   }
   var mode = stored('mish.theme');
   if (mode === 'light' || mode === 'dark') root.setAttribute('data-theme', mode);
   if (window.location.pathname !== '/') {
     root.setAttribute('data-prerender', 'hidden');
-    // The static <title> names the landing page; until the app sets this page's own title, only the site name.
+    // The static <title> is the landing page's.
     document.title = 'MISH';
-    // The app is not coming (#647): its entry script did not arrive, or src/index.ts says that the rest of it, a
-    // stylesheet included, could not be loaded. Any other lost file does not say so: the app may start all the same.
+    // #647: the entry script lost, or src/index.ts says the rest did not load. Other lost files do not stop the app.
     window.addEventListener('error', entryLost, true);
     window.addEventListener('mish:unstarted', whenParsed);
   }

@@ -9,6 +9,8 @@ import { createI18n, I18nextProvider, type I18n } from '@mish/i18n';
 import { SlowStep } from '../../src/layout/SlowStep';
 import { Page, watchHistorySteps } from '@mish/ui/page';
 import { NavigationFocusRequest } from '../../src/layout/navigationFocus';
+import { watchPlace } from '../../src/layout/place';
+import { useRenderedLocation } from '../../src/layout/renderedLocation';
 
 /** Renders of the loading page: one that is shown and taken away at once counts too. */
 const loading = vi.hoisted(() => ({ renders: 0 }));
@@ -68,6 +70,12 @@ function RouterFirst() {
 // As the shell does before its router mounts.
 watchHistorySteps();
 
+/** As the shell's App does: says which location is on the screen. */
+function Committed() {
+  useRenderedLocation();
+  return null;
+}
+
 function app() {
   const Next = lazy(
     () =>
@@ -86,6 +94,7 @@ function app() {
     <I18nextProvider i18n={i18n}>
       <BrowserRouter>
         <RouterFirst />
+        <Committed />
         <NavigationFocusRequest />
         <SlowStep>
           <Suspense fallback={<p>boundary</p>}>
@@ -329,12 +338,21 @@ describe('#763: a slow step inside the application', () => {
 
   describe('from a scrolled page', () => {
     const scrollTo = vi.fn();
+    let unwatch: () => void;
     beforeEach(() => {
+      // As the shell does: the place of an entry is noted and returned to by place.ts.
+      sessionStorage.clear();
+      unwatch = watchPlace();
+      vi.spyOn(document.documentElement, 'scrollHeight', 'get').mockReturnValue(5000);
       scrollTo.mockReset();
       vi.stubGlobal('scrollTo', scrollTo);
       vi.stubGlobal('scrollY', 1715);
     });
-    afterEach(() => vi.unstubAllGlobals());
+    afterEach(() => {
+      unwatch();
+      vi.restoreAllMocks();
+      vi.unstubAllGlobals();
+    });
     const back = () =>
       act(async () => {
         window.history.back();
@@ -347,7 +365,7 @@ describe('#763: a slow step inside the application', () => {
       await pass(1100);
       scrollTo.mockReset();
       await back();
-      expect(scrollTo).toHaveBeenCalledExactlyOnceWith({ top: 1715, left: 0, behavior: 'instant' });
+      expect(scrollTo).toHaveBeenCalledExactlyOnceWith({ top: 1715, behavior: 'instant' });
     });
 
     it('a link to it during the wait is a new visit, not a return to the place', async () => {
@@ -360,12 +378,14 @@ describe('#763: a slow step inside the application', () => {
       expect(scrollTo).not.toHaveBeenCalled();
     });
 
-    it('a quick Back leaves the scroll to the browser', async () => {
+    // The browser restores it too, where its page is long enough by then: both go to the same place (place.ts).
+    it('a quick Back returns to the place too', async () => {
       app();
       await go('/next');
       await pass(500);
+      scrollTo.mockReset();
       await back();
-      expect(scrollTo).not.toHaveBeenCalled();
+      expect(scrollTo).toHaveBeenCalledExactlyOnceWith({ top: 1715, behavior: 'instant' });
     });
   });
 

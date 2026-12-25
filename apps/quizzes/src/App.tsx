@@ -1,9 +1,8 @@
-import { lazy, Suspense, type ReactNode } from 'react';
+import { lazy, type ReactNode } from 'react';
 import { Route, Routes, useParams } from 'react-router';
 import { useTranslation } from '@mish/i18n';
 import type { RemoteAppProps } from '@mish/mf-config/contract';
 import { SceneWaitContext } from './player/sceneStage';
-import { Skeleton } from '@mish/ui/skeleton';
 import { routes } from './routes';
 import { SignedIn } from './common/SignedIn';
 import { useViewer } from './common/viewer';
@@ -20,15 +19,6 @@ const MyResultsPage = lazy(() => import('./results/MyResultsPage').then((m) => (
 const QuizOverviewPage = lazy(() =>
   import('./overview/QuizOverviewPage').then((m) => ({ default: m.QuizOverviewPage })),
 );
-
-/** While a page's chunk loads: the shell's template with a neutral title, so there is always one h1. */
-function Loading({ Page, Waiting = Skeleton, title, label }: RemoteAppProps & { title: string; label: string }) {
-  return (
-    <Page title={title}>
-      <Waiting label={label} />
-    </Page>
-  );
-}
 
 type ListedTitle = 'page' | 'attempt' | 'results' | 'result' | 'detail';
 
@@ -48,23 +38,8 @@ function ListedPage({ of, children, ...props }: RemoteAppProps & { of: ListedTit
   };
   return (
     <SignedIn Page={props.Page} title={titles[of]}>
-      <Suspense fallback={<Loading {...props} title={t('quizzes:page.title')} label={t('quizzes:common.loading')} />}>
-        {children}
-      </Suspense>
+      {children}
     </SignedIn>
-  );
-}
-
-/**
- * The editor's page reads nothing of the `quizzes` catalogue (nfr.md: its route already carries the viewer): the
- * guard around it has settled who is there, and the waiting title and text are the shell's own, which is always loaded.
- */
-function EditorPage(props: RemoteAppProps) {
-  const { t } = useTranslation('shell');
-  return (
-    <Suspense fallback={<Loading {...props} title={t('shell:nav.quizzes')} label={t('shell:remote.loading')} />}>
-      <QuizEditorPage Page={props.Page} />
-    </Suspense>
   );
 }
 
@@ -102,7 +77,7 @@ export default function QuizzesApp(props: RemoteAppProps) {
   );
   const editor = (
     <EditorGuard {...props}>
-      <EditorPage {...props} />
+      <QuizEditorPage Page={props.Page} />
     </EditorGuard>
   );
   return (
