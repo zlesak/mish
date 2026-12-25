@@ -14,6 +14,7 @@ function setup() {
     hasFocus: () => false,
     wanted: () => true,
     touched: () => false,
+    tucked: () => false,
     drop: vi.fn(),
     closeOnPhone: () => false,
     focusAreas: () => false,

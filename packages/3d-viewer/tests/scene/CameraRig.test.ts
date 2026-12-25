@@ -445,3 +445,28 @@ it('a view set from outside and a flight ask for a frame', () => {
   rig.flyTo(new THREE.Vector3(3, 2, 1), new THREE.Vector3());
   expect(deps.frame).toHaveBeenCalledTimes(2);
 });
+
+describe('a model put into the scene (#835)', () => {
+  const towards = (camera: THREE.Camera, controls: { target: THREE.Vector3 }) =>
+    direction(camera, controls)
+      .toArray()
+      .map((v) => Math.round(v * 1000) / 1000 || 0);
+
+  it('ends a running flight: nothing moves it from where it stands', () => {
+    const { rig, model, camera } = createRig();
+    rig.flyTo(new THREE.Vector3(9, 9, 9), new THREE.Vector3(5, 5, 5));
+    rig.place(model);
+    const stands = camera.position.clone();
+    expect(rig.flying).toBe(false);
+    land(rig);
+    expect(camera.position.distanceTo(stands)).toBe(0);
+  });
+
+  it('is seen from the direction a running flight was heading to', () => {
+    const { rig, model, camera, controls } = createRig();
+    camera.position.set(0, 0, 3);
+    rig.flyTo(new THREE.Vector3(3, 0, 0), new THREE.Vector3());
+    rig.place(model);
+    expect(towards(camera, controls)).toEqual([1, 0, 0]);
+  });
+});

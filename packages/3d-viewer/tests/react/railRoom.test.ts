@@ -77,4 +77,9 @@ describe('the room for both panels and the width of the stage', () => {
     expect(stageIsWide(stage)).toBe(false);
     document.documentElement.style.fontSize = '';
   });
+
+  it('a hidden stage has no width to judge', () => {
+    const { stage } = scene({ stage: [0, 0, 0, 0], rail: [0, 0, 0, 0], panel: [0, 0, 0, 0], row: [0, 0, 0, 0] });
+    expect(stageIsWide(stage)).toBeNull();
+  });
 });
