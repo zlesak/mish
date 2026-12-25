@@ -362,6 +362,8 @@ for (const [width, height] of [
   [1280, 600],
   [1280, 800],
   [844, 390],
+  [390, 844],
+  [320, 568],
 ] as const) {
   test(
     `the control help stays inside a ${width} × ${height} window`,

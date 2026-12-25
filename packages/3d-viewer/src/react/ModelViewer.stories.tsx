@@ -540,7 +540,7 @@ export const AreaCalloutsUnderControls: Story = {
 /**
  * #452: the control help is behind "?" at the end of the camera panel's bar (no paragraph under the scene). Opened, its
  * panel is painted above the area labels – a label moved right under it is covered, and the help keeps its text – and
- * it lies in the fullscreen root. The labels toggle shows its state as a filled button. The test-runner runs axe with
+ * it lies in the page, where its height is capped to the window (in the fullscreen root only in full screen). The labels toggle shows its state as a filled button. The test-runner runs axe with
  * the help open.
  */
 export const ControlHelpAboveCallouts: Story = {
@@ -565,7 +565,7 @@ export const ControlHelpAboveCallouts: Story = {
     await expect(help).toHaveAttribute('aria-expanded', 'true');
     const panel = document.getElementById(help.getAttribute('aria-controls')!)!;
     await expect(panel.textContent).toContain('Popisky oblastí');
-    await expect(panel.closest('[data-fullscreen-root]')).not.toBeNull();
+    await expect(panel.closest('[data-fullscreen-root]')).toBeNull();
     // A label moved under the middle of the panel: the topmost element there is still the panel.
     const box = panel.getBoundingClientRect();
     const callout = canvasElement.querySelector<HTMLElement>('[data-area-key]')!;
@@ -599,6 +599,9 @@ export const ControlHelpPhonePanelOpen: Story = {
       })
       .map((b) => b.getAttribute('aria-label'));
     await expect(covered).toEqual([]);
+    // Whole in the window: what does not fit above the bar scrolls inside.
+    await expect(box.top).toBeGreaterThanOrEqual(0);
+    await expect(box.bottom).toBeLessThanOrEqual(window.innerHeight);
     await expect(box.left).toBeGreaterThanOrEqual(0);
     await expect(box.right).toBeLessThanOrEqual(window.innerWidth);
   },
