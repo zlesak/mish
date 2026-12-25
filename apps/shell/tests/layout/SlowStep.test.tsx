@@ -194,6 +194,18 @@ describe('#763: a slow step inside the application', () => {
       expect(sign()).toBe(loadingText());
     });
 
+    it('another step while the loading page is up keeps it there, under the address now on its way', async () => {
+      app();
+      await go('/next');
+      await pass(1100);
+      await go('/next?q=a');
+      // Past the moment of the sign, before the new step is slow in its own right.
+      await pass(300);
+      expect(screen.getByText(/^loading page/).textContent).toBe('loading page of /next?q=a');
+      expect(old()!.closest('[inert]')).not.toBeNull();
+      expect(sign()).toBe('');
+    });
+
     it('a page returned to after its step was left does not show it', async () => {
       app();
       await go('/next');

@@ -12,6 +12,7 @@ import { CookieNotice } from '../src/cookies/CookieNotice';
 import { createEventBus } from '../src/events';
 import { NavigationFocusRequest } from '../src/layout/navigationFocus';
 import { lazyRemote, RemoteRoute } from '../src/RemoteRoute';
+import { reportBoundaryError } from '../src/observability/rum';
 import { fakeKeycloak } from './auth';
 
 vi.mock('../src/observability/rum', () => ({ reportBoundaryError: vi.fn() }));
@@ -193,10 +194,17 @@ describe('a remote that failed, left by Back', () => {
     expect(heading().textContent).toBe('Kurz');
     await act(async () => void navigate('/courses/c2'));
     expect(heading().textContent).toBe(t('error.title'));
+    // A change of the query or the fragment alone is the same page: its view stays and nothing is tried again.
+    const view = heading();
+    vi.mocked(reportBoundaryError).mockClear();
+    await act(async () => void navigate('/courses/c2?q=a'));
+    await act(async () => void navigate('/courses/c2?q=a#part'));
+    expect(heading()).toBe(view);
+    expect(reportBoundaryError).not.toHaveBeenCalled();
     // To the same code again: it fails again, and says so again.
     await act(async () => void navigate('/courses/c3'));
     expect(heading().textContent).toBe(t('error.title'));
-    await act(async () => void navigate(-2));
+    await act(async () => void navigate(-4));
     expect(heading().textContent).toBe('Kurz');
     // The keyboard goes to the page, as after any step (NAV-017).
     expect(document.activeElement).toBe(screen.getByRole('main'));
