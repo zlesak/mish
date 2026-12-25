@@ -164,16 +164,19 @@ function placeNoted(): number | undefined {
   }
 }
 
-/** Goes to the {@link pending} place as soon as the page is long enough. */
-function returnToPending(): () => void {
+/**
+ * Goes to the {@link pending} place as soon as the page is long enough. With `held` and no place (an address with a
+ * fragment), only a loading page is kept at its top.
+ */
+function returnToPending(held?: boolean): () => void {
   unfollow?.();
   unfollow = undefined;
   const y = pending;
-  if (y === undefined) return () => undefined;
+  if (y === undefined && !held) return () => undefined;
   unfollow = followPlace(() => {
     // A loading page stays at its top, where the browser may have put an earlier place of the entry (#791).
     if (loading) goTo(0);
-    else if (height() - window.innerHeight >= y) {
+    else if (y !== undefined && height() - window.innerHeight >= y) {
       pending = undefined;
       goTo(y);
       return true;
@@ -200,6 +203,8 @@ export function watchPlace(): () => void {
     note();
     // A new entry has no place to be returned to (a link followed before the application rendered).
     pending = undefined;
+    // Also before the document has loaded: the new entry takes over the mode of the one left (#842).
+    restoreByBrowser('auto');
     pushState.call(history, marked(state), ...rest);
     here = entry();
   };
@@ -215,14 +220,23 @@ export function watchPlace(): () => void {
   window.addEventListener(
     'popstate',
     () => {
+      const [address] = window.location.href.split('#');
       // A fragment link nobody numbered is marked here.
-      if (visit()) note();
-      else history.replaceState(history.state, '');
+      if (!visit()) history.replaceState(history.state, '');
+      // Forward to a section of the page: WebKit has scrolled to it by now (#846).
+      else if (window.location.hash && here.endsWith(` ${address}`)) forget();
+      else note();
       here = entry();
       pending = placeNoted();
-      returnToPending();
+      returnToPending(!!window.location.hash);
     },
     { signal },
+  );
+  // The same ahead of a link to a fragment, whose entry the browser makes by itself.
+  window.addEventListener(
+    'click',
+    (event) => (event.target as Element).closest?.('a[href*="#"]') && restoreByBrowser('auto'),
+    { capture: true, signal },
   );
   window.addEventListener('pagehide', () => note() && restoreByBrowser('manual'), { signal });
   // A document kept, and shown again (the browser's Back from another site), has its place as it was.

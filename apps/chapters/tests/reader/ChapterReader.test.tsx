@@ -563,6 +563,20 @@ describe('reading progress (#88, R56)', () => {
     expect(shownText().textContent).toContain('Distální konec');
   });
 
+  it('#847: a link to a section of another subchapter, without ?subchapter, opens that subchapter', async () => {
+    const block = chapter.content.blocks.find((b) => b.id === 'p1')!;
+    const { data } = block;
+    block.data = { text: '<a href="/chapters/c1#content-s3">na konec</a>' };
+    try {
+      open('/chapters/c1?subchapter=s1');
+      await userEvent.click(await screen.findByRole('link', { name: 'na konec' }));
+      await waitFor(() => expect(shownText().textContent).toContain('Distální konec'));
+      expect(currentLocation()).toBe('/chapters/c1#content-s3');
+    } finally {
+      block.data = data;
+    }
+  });
+
   it('CH-031: resuming never takes the page away: an h1 is on screen at every DOM change from the first render to the text (no layout shift)', async () => {
     stored = { lastSubchapterId: 's3', readSubchapterIds: [] };
     const gaps: string[] = [];

@@ -297,6 +297,57 @@ describe('the place on the page over a reload', () => {
     };
 
     // WebKit has scrolled to the fragment before it says so.
+    it('does not note the scroll of a section for the entry left by Forward to it (#846)', () => {
+      window.history.replaceState({ idx: 0 }, '', '/info');
+      open();
+      fragment('/info#cookies');
+      step(0, '/info');
+      // WebKit has scrolled to the section by the time it says it went there.
+      vi.stubGlobal('scrollY', 1043);
+      step(1, '/info#cookies');
+      expect(places()).toEqual([]);
+    });
+
+    it.each([
+      ['a link of the router', () => push(1, '/courses')],
+      [
+        'a link to a fragment',
+        () => {
+          const link = document.body.appendChild(document.createElement('a'));
+          link.href = '#cookies';
+          link.addEventListener('click', (event) => event.preventDefault());
+          link.click();
+          link.remove();
+        },
+      ],
+    ])('has the browser restore again before %s taken before the document has loaded (#842)', (_, follow) => {
+      vi.spyOn(document, 'readyState', 'get').mockReturnValue('interactive');
+      window.history.replaceState({ idx: 0 }, '', '/info');
+      open();
+      window.history.scrollRestoration = 'manual';
+      follow();
+      expect(window.history.scrollRestoration).toBe('auto');
+    });
+
+    it('keeps a loading page of an address with a fragment at its top (#842)', () => {
+      window.history.replaceState({ idx: 0 }, '', '/info#cookies');
+      open();
+      push(1, '/courses');
+      step(0, '/info#cookies');
+      vi.advanceTimersByTime(50);
+      document.documentElement.setAttribute('data-rendered-location', '/courses');
+      const gone = startAtTop();
+      // The browser brings the place of the entry back.
+      scrolled(230);
+      expect(window.scrollY).toBe(0);
+      gone();
+      // The page itself is left to the browser and to whatever finds the section.
+      scrolled(400);
+      grow(3200);
+      expect(window.scrollY).toBe(400);
+      document.documentElement.removeAttribute('data-rendered-location');
+    });
+
     it('leaves to the browser an entry left by a link to a fragment, whatever was noted for it', () => {
       window.history.replaceState({ idx: 0 }, '', '/info');
       open();

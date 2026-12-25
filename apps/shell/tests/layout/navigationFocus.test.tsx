@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, render } from '@testing-library/react';
-import { createMemoryRouter, RouterProvider } from 'react-router';
+import { BrowserRouter, createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MAIN_CONTENT_ID, SAME_PAGE_STATE } from '@mish/ui/page';
 import { KEEP_FOCUS, NavigationFocusRequest, useFocusAfterNavigation } from '../../src/layout/navigationFocus';
@@ -10,7 +10,7 @@ import { KEEP_FOCUS, NavigationFocusRequest, useFocusAfterNavigation } from '../
 function Page() {
   useFocusAfterNavigation(true);
   return (
-    <main id="main" tabIndex={-1}>
+    <main id="main-content" tabIndex={-1}>
       <h2 id="target">Cíl</h2>
     </main>
   );
@@ -150,5 +150,21 @@ describe('a navigation that keeps the focus (#456: the guided tour walks the pag
     await act(() => router.navigate(1));
     expect(document.activeElement?.id).toBe(MAIN_CONTENT_ID);
     elsewhere.remove();
+  });
+
+  it.each(['#%', '#%E0%A4%A'])('#847: a broken address %s does not end the page', async (hash) => {
+    window.history.replaceState(null, '', '/chapter');
+    render(
+      <BrowserRouter>
+        <NavigationFocusRequest />
+        <Page />
+      </BrowserRouter>,
+    );
+    // The address changed by hand on the open page, then left, and come back to by Back.
+    await act(async () => {
+      window.history.pushState(null, '', `/chapter${hash}`);
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
+    expect(document.getElementById('target')).not.toBeNull();
   });
 });

@@ -387,10 +387,12 @@ function Reading({
   const problemText = useProblemText();
   const viewer = useViewer();
   const [params] = useSearchParams();
+  const { hash } = useLocation();
   // Name and description are plain text (DEVCR-M2-5 note): rendered as text, never as markup.
   const name = chapter.name?.trim() || t('common.unnamed');
   const steps = useSteps(chapter);
-  const current = stepIndexOf(steps, params.get(SUBCHAPTER_PARAM));
+  // #847: a link in the text may name a section of another subchapter and no `?subchapter=`.
+  const current = stepIndexOf(steps, params.get(SUBCHAPTER_PARAM) ?? stepWithSection(steps, hash));
   const step = steps[current]!;
   const articleRef = useRef<HTMLDivElement>(null);
   const viewerRef = useRef<ModelViewerHandle>(null);

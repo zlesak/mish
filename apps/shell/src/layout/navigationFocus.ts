@@ -31,6 +31,15 @@ let handed: {
   shown: boolean;
 } | null = null;
 
+/** The element id an address names; a broken one (`#%`) is taken as it is and must not end the page (#847). */
+function fragmentId(hash: string): string {
+  try {
+    return decodeURIComponent(hash.slice(1));
+  } catch {
+    return hash.slice(1);
+  }
+}
+
 /** The focus moved away from the element the navigation focused: a later remount does not bring it back. */
 function onFocusIn(event: FocusEvent): void {
   if (handed && event.target !== handed.element) release();
@@ -102,7 +111,7 @@ export function NavigationFocusRequest(): null {
       if (previous !== location.pathname && !kept.keepScroll) window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
       return;
     }
-    pending = location.hash ? decodeURIComponent(location.hash.slice(1)) : MAIN_CONTENT_ID;
+    pending = location.hash ? fragmentId(location.hash) : MAIN_CONTENT_ID;
     samePage = previous === location.pathname;
   }, [location.key, location.hash, location.pathname, location.state, navigationType]);
   // #667: a page reloaded by "Zkusit znovu" gives its content the focus, like a page reached by a navigation.
