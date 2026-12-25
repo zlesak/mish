@@ -62,4 +62,19 @@ describe('the layout of a model detail (#613)', () => {
   it('prints neither the scene nor the button', () => {
     expect(media('print')).toMatch(/\.layout \.stage,\s*\.layout \.toggle \{\s*display: none;/);
   });
+
+  it('shows the wait for the scene as the reader does: the words in the middle, the reload under them', () => {
+    expect(css).toMatch(/\n\.slot \{[^}]*grid-template-rows: 1fr auto 1fr;[^}]*justify-items: center;/);
+    // The stage makes each of its boxes a column; the wait is told apart by as much.
+    expect(css).toMatch(/\.layout:not\(\[data-plain\]\) \.stage > \.slot \{\s*display: grid;\s*min-block-size: 18rem;/);
+    expect(css).toMatch(/\n\.slot > \* \{\s*grid-row: 2;/);
+    expect(css).toMatch(/\n\.slot > button \{[^}]*grid-row: 3;[^}]*place-self: start center;/);
+    expect(css).toMatch(/\n\.slot > \[data-loading\] \{\s*display: none;/);
+    expect(css).toMatch(/\n\.slot > \[role='status'\] \{[^}]*position: static;[^}]*clip-path: none;/);
+  });
+});
+
+it('#825: in a low window the opened list of areas has room for three of them', () => {
+  const styles = fs.readFileSync(path.join(__dirname, '../../src/detail/DetailColumns.module.css'), 'utf8');
+  expect(styles).toMatch(/\(height < 30rem\) \{\s*\.layout \{\s*--mish-stage-list: 34rem;/);
 });

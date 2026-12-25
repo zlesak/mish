@@ -27,4 +27,34 @@ describe('the box of the viewer', () => {
     const narrow = css.slice(css.indexOf('@media'));
     expect(narrow).toMatch(/\.notice,\s*\.slot\s*\{/);
   });
+
+  it('#825: in a low window the box of the code on its way is as low as the stage it holds the place for', () => {
+    const at = css.indexOf('@media (width >= 40rem) and (width < 64rem) and (height < 30rem)');
+    expect(at).toBeGreaterThan(0);
+    expect(css.slice(at)).toMatch(
+      /\[data-viewer-fill\]\) \.slot \{\s*aspect-ratio: auto;\s*min-block-size: 0;\s*block-size: max\(100svh - 11rem, 13rem\);/,
+    );
+  });
+
+  it('the wait in the box: the words stay in the middle, the reload comes under them; no skeleton', () => {
+    // Rows of equal height around the words: the button does not move them when it comes.
+    expect(declarations('.slot')).toMatchObject({
+      display: 'grid',
+      'grid-template-rows': '1fr auto 1fr',
+      'justify-items': 'center',
+      'text-align': 'center',
+    });
+    expect(declarations('.slot > *')['grid-row']).toBe('2');
+    expect(declarations('.slot > button')).toMatchObject({ 'grid-row': '3', 'place-self': 'start center' });
+    expect(declarations('.slot > [data-loading]')['display']).toBe('none');
+    // The shell reads the words of a short wait only; here they are seen, in the one region that later says more.
+    expect(declarations(".slot > [role='status']")).toMatchObject({
+      position: 'static',
+      'inline-size': 'auto',
+      'block-size': 'auto',
+      overflow: 'visible',
+      'clip-path': 'none',
+      'white-space': 'normal',
+    });
+  });
 });

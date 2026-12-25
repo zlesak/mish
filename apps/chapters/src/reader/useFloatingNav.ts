@@ -9,6 +9,40 @@ import { useWideLayout, WIDE_QUERY } from '@mish/remote-kit/scene-layout';
 
 export { useWideLayout, WIDE_QUERY };
 
+/** Below it (30rem) the scene does not stick (Reader.module.css). */
+const LOW_WINDOW = 480;
+
+/**
+ * Whether the bar must rest: in a low window below two columns it took the strip the text had under the scene, and
+ * where it and the cookie bar would leave less than a third of the window to the page (large text on a small phone),
+ * everything the keyboard reaches lay behind them.
+ */
+function useCrowded(navRef: RefObject<HTMLElement | null>, stepKey: string, wide: boolean): boolean {
+  const [crowded, setCrowded] = useState(false);
+  useEffect(() => {
+    const measure = () => {
+      const root = document.documentElement;
+      const cookie = parseFloat(getComputedStyle(root).getPropertyValue('--mish-cookie-bar-height')) || 0;
+      const taken = (navRef.current?.offsetHeight ?? 0) + cookie;
+      const low = !wide && window.innerHeight < LOW_WINDOW;
+      setCrowded(low || window.innerHeight - taken < window.innerHeight / 3);
+    };
+    measure();
+    const resize = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
+    if (navRef.current) resize?.observe(navRef.current);
+    // The shell's cookie bar says its height on <html>.
+    const shell = typeof MutationObserver === 'undefined' ? null : new MutationObserver(measure);
+    shell?.observe(document.documentElement, { attributeFilter: ['style'] });
+    window.addEventListener('resize', measure);
+    return () => {
+      resize?.disconnect();
+      shell?.disconnect();
+      window.removeEventListener('resize', measure);
+    };
+  }, [navRef, stepKey, wide]);
+  return crowded;
+}
+
 export function useFloatingNav(
   progressRef: RefObject<HTMLElement | null>,
   modelRef: RefObject<HTMLElement | null>,
@@ -16,8 +50,10 @@ export function useFloatingNav(
   stepKey: string,
   /** useWideLayout(): two columns. */
   wide: boolean,
+  navRef: RefObject<HTMLElement | null>,
 ): boolean {
   const [progressVisible, setProgressVisible] = useState(true);
+  const crowded = useCrowded(navRef, stepKey, wide);
 
   useEffect(() => {
     const progress = progressRef.current;
@@ -63,5 +99,5 @@ export function useFloatingNav(
     };
   }, [progressRef, modelRef, stepKey, wide]);
 
-  return !progressVisible;
+  return !progressVisible && !crowded;
 }
