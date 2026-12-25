@@ -1047,3 +1047,44 @@ it.each([
   expect(scene.applyMaskToMainTexture).toHaveBeenCalledTimes(1);
   expect((scene.applyMaskToMainTexture.mock.calls[0] as unknown[])[6]).toBeUndefined();
 });
+
+describe('ViewerController.sync: a texture whose load failed (#808)', () => {
+  const model = {
+    id: 'm1',
+    url: '/m1.glb',
+    mainTextureUrl: '/main.png',
+    textures: [
+      { id: 't1', url: '/t1.png' },
+      { id: 't2', url: '/t2.png' },
+    ],
+  };
+
+  it.each([
+    ['another texture', 't1', 't2'],
+    ['the main texture', null, 't2'],
+  ])('%s is asked for again when it is chosen again, and only then', async (_, failed, other) => {
+    const { controller, instances } = controllerWithMocks();
+    await controller.init(document.createElement('canvas'));
+    const scene = instances[0]!;
+    const add = vi.fn(async (url: string) => {
+      if (url === (failed ? '/t1.png' : '/main.png')) throw new Error('500');
+    });
+    Object.assign(scene, failed ? { addOtherTexture: add } : { addMainTexture: add });
+    const calls = () => add.mock.calls.filter((call) => call[0] === (failed ? '/t1.png' : '/main.png')).length;
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const choose = async (textureId: string | null) => {
+      controller.sync([model], { activeModelId: 'm1', textureId });
+      await controller.idle();
+    };
+
+    await choose(failed);
+    expect(calls()).toBe(1);
+    await choose(failed);
+    await choose(other);
+    expect(calls()).toBe(1);
+    await choose(failed);
+    expect(calls()).toBe(2);
+    await choose(failed);
+    expect(calls()).toBe(2);
+  });
+});

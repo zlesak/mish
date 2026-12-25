@@ -982,6 +982,40 @@ describe('a texture replaced on a drawn model', () => {
     expect(screen.getByRole('button', { name: 'Načíst znovu' })).toBeTruthy();
   });
 
+  it.each(['fails', 'is cancelled'])(
+    '#808 the main texture %s under a highlight, another one chosen: no note says it is drawn on the main one',
+    async (how) => {
+      const other = { id: 'other', url: '/other.png' };
+      const model = { ...main('/first.png'), textures: [{ id: 'mask', url: '/mask.png' }, other] };
+      vi.spyOn(TextureManager.prototype, 'loadTextureWithAuth').mockImplementation(
+        (url, _auth, onProgress, signal) =>
+          new Promise((resolve, reject) => {
+            onProgress?.(10, 'downloading-texture');
+            signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')));
+            if (url !== '/first.png') resolve(new Texture());
+            else if (how === 'fails') reject(new Error('500'));
+          }),
+      );
+      serve();
+      await renderWithI18n(
+        picked([model], {
+          highlightedArea: areas[0]!,
+          activeTextureId: 'other',
+          textures: [
+            { id: null, label: 'Povrch' },
+            { id: 'other', label: 'Řez' },
+          ],
+          onTextureChange: () => undefined,
+        }),
+      );
+      if (how !== 'fails') await cancelLoad();
+
+      await waitFor(() => expect(document.body.textContent).toContain('není zvýrazněná'));
+      await settle();
+      expect(document.body.textContent).not.toContain('Výběr je vidět na hlavní textuře');
+    },
+  );
+
   const question = (id: string) => ({
     ...femur,
     mainTextureUrl: `/${id}.png`,

@@ -17,6 +17,7 @@ import {
   selectionRow,
 } from '../lib/scene';
 import { AREAS } from '../lib/models';
+import { samePicture } from '../lib/png';
 import { expectScrollTopClear } from '../lib/scroll-top';
 import { readSeed, SEED_MODEL_NAME } from '../lib/seed';
 import { SEED_CHAPTER_NAME } from '../lib/seed-chapter';
@@ -545,7 +546,7 @@ const canvasShot = async (page: Page) => {
 
 /**
  * #268 DEVCR m3: the area and preset flights take 1.5 s. A "before" shot taken mid-flight would let a no-op command
- * pass `not.toBe(before)`, so wait until two shots in a row are equal (the camera stopped) and return that picture.
+ * pass `not.toBe(before)`, so wait until two shots in a row show the same (the camera stopped) and return the last.
  */
 const settledShot = async (page: Page) => {
   let last = await canvasShot(page);
@@ -555,7 +556,8 @@ const settledShot = async (page: Page) => {
       async () => {
         settled = last;
         last = await canvasShot(page);
-        return last === settled;
+        // #808: a still scene may differ in a pixel or so.
+        return samePicture(Buffer.from(settled, 'base64'), Buffer.from(last, 'base64'));
       },
       { message: 'the scene did not stop moving', intervals: [250], timeout: 15_000 },
     )

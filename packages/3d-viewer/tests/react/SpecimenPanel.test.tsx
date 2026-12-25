@@ -109,11 +109,14 @@ function stageOf(initial: { width: number; rail?: number }) {
   vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
     return new DOMRect(0, 0, 300, this.hasAttribute('data-scene-overlay') ? size.rail : 0);
   });
-  return (next: { width?: number; rail?: number }) =>
-    act(() => {
+  // #808: a report is measured in the next frame.
+  return async (next: { width?: number; rail?: number }) => {
+    await act(() => {
       size = { ...size, ...next };
       observers.forEach((observer) => observer());
     });
+    await act(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
+  };
 }
 
 afterEach(() => {
@@ -395,7 +398,7 @@ describe('where the rail has no room for the panel and "Vzhled" together', () =>
     await show(detail());
     await press('Zobrazit vzhled');
     expect(expanded('Textura a oblasti')).toBe('true');
-    resize({ rail: 400 });
+    await resize({ rail: 400 });
     expect(expanded('Textura a oblasti')).toBe('true');
     expect(expanded('Zobrazit vzhled')).toBe('false');
   });
@@ -406,7 +409,7 @@ describe('where the rail has no room for the panel and "Vzhled" together', () =>
     await press('Zobrazit vzhled');
     const slider = screen.getByRole('slider');
     focusOn(slider);
-    resize({ rail: 400 });
+    await resize({ rail: 400 });
     expect(expanded('Textura a oblasti')).toBe('false');
     expect(expanded('Skrýt vzhled')).toBe('true');
     expect(document.activeElement).toBe(slider);
@@ -438,7 +441,7 @@ describe('a change of the layout keeps the focus', () => {
     await waitFor(() => expect(expanded('Textura a oblasti')).toBe('true'));
     const search = areaCombobox();
     focusOn(search);
-    resize({ width: 700 });
+    await resize({ width: 700 });
     expect(expanded('Textura a oblasti')).toBe('true');
     expect(document.activeElement).toBe(search);
   });
@@ -447,7 +450,7 @@ describe('a change of the layout keeps the focus', () => {
     const resize = stageOf({ width: 900 });
     await show(detail());
     await waitFor(() => expect(expanded('Textura a oblasti')).toBe('true'));
-    resize({ width: 700 });
+    await resize({ width: 700 });
     expect(expanded('Textura a oblasti')).toBe('false');
   });
 

@@ -1,7 +1,7 @@
 // A real PNG of any size made in memory (zlib from Node, no dependency), for the editor's image tests: a picture wider
 // than the editor's 2560 px limit so the shrinking in the browser is checked on real pixels. A horizontal gradient with
 // a little per-row variation, so it is not a flat colour but still compresses to a few hundred kB.
-import { deflateSync } from 'node:zlib';
+import { deflateSync, inflateSync } from 'node:zlib';
 
 const crcTable = Array.from({ length: 256 }, (_, n) => {
   let c = n;
@@ -49,4 +49,51 @@ export function makePng(width: number, height: number, { text = {} }: { text?: R
     chunk('IDAT', deflateSync(raw)),
     chunk('IEND', Buffer.alloc(0)),
   ]);
+}
+
+/** The bytes of the pixels of an 8-bit RGB or RGBA PNG without interlace, as a browser's screenshot is. */
+function pixels(png: Buffer): { width: number; channels: number; bytes: Buffer } {
+  const width = png.readUInt32BE(16);
+  const channels = png[25] === 6 ? 4 : 3;
+  if (png[24] !== 8 || (png[25] !== 2 && png[25] !== 6) || png[28] !== 0) throw new Error('not such a PNG');
+  const data: Buffer[] = [];
+  for (let at = 8; at < png.length; at += png.readUInt32BE(at) + 12) {
+    if (png.toString('ascii', at + 4, at + 8) === 'IDAT')
+      data.push(png.subarray(at + 8, at + 8 + png.readUInt32BE(at)));
+  }
+  const raw = inflateSync(Buffer.concat(data));
+  const row = width * channels;
+  const bytes = Buffer.alloc((raw.length / (row + 1)) * row);
+  for (let y = 0, at = 0; at < bytes.length; y++) {
+    const filter = raw[y * (row + 1)];
+    for (let x = 0; x < row; x++, at++) {
+      const left = x >= channels ? bytes[at - channels]! : 0;
+      const up = y ? bytes[at - row]! : 0;
+      const corner = y && x >= channels ? bytes[at - row - channels]! : 0;
+      // The filters of the PNG specification: none, Sub, Up, Average, Paeth.
+      const guess = left + up - corner;
+      const [a, b, c] = [Math.abs(guess - left), Math.abs(guess - up), Math.abs(guess - corner)];
+      const paeth = a <= b && a <= c ? left : b <= c ? up : corner;
+      const predicted = [0, left, up, (left + up) >> 1, paeth][filter!]!;
+      bytes[at] = raw[y * (row + 1) + 1 + x]! + predicted;
+    }
+  }
+  return { width, channels, bytes };
+}
+
+/** How much of a difference is the renderer's noise (#808: one pixel by 3 levels on a still scene). */
+const NOISE = { pixels: 4, levels: 4 };
+
+/** Whether two screenshots show the same: equal but for a few pixels a few levels off. A moved picture is not. */
+export function samePicture(first: Buffer, second: Buffer): boolean {
+  if (first.equals(second)) return true;
+  const [a, b] = [pixels(first), pixels(second)];
+  if (a.width !== b.width || a.channels !== b.channels || a.bytes.length !== b.bytes.length) return false;
+  let off = 0;
+  for (let at = 0; at < a.bytes.length; at += a.channels) {
+    let most = 0;
+    for (let c = 0; c < a.channels; c++) most = Math.max(most, Math.abs(a.bytes[at + c]! - b.bytes[at + c]!));
+    if (most > NOISE.levels || (most > 0 && ++off > NOISE.pixels)) return false;
+  }
+  return true;
 }

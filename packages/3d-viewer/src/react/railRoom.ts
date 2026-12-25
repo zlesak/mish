@@ -69,7 +69,8 @@ export function measureRailRoom(rail: HTMLElement): void {
 
 /**
  * Measures whenever the stage or the camera panel (opened, folded) changes size, the first time on mount; `measured`
- * then hears of it.
+ * then hears of it. A report is measured in the next frame: written inside its delivery, the row's own size changes in
+ * it ("ResizeObserver loop", #808).
  */
 export function useRailRoom(
   railRef: RefObject<HTMLElement | null>,
@@ -84,16 +85,23 @@ export function useRailRoom(
     const rail = railRef.current;
     const stage = rail?.parentElement;
     if (!rail || !stage) return undefined;
-    // A ResizeObserver reports every target once on observe(): that is the first measurement, before the first paint.
     if (typeof ResizeObserver === 'undefined') return undefined;
-    const observer = new ResizeObserver(() => {
+    let frame = 0;
+    const measure = () => {
       measureRailRoom(rail);
       heardRef.current?.(stage);
+    };
+    const observer = new ResizeObserver(() => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(measure);
     });
-    // At once as well, so that nothing is pressed before the first report (the panel's button would move under it).
-    heardRef.current?.(stage);
+    // At once, before the first paint: nothing jumps, nor is pressed where it will not stay.
+    measure();
     observer.observe(stage);
     for (const part of stage.querySelectorAll('[data-camera-panel], [data-selection-row]')) observer.observe(part);
-    return () => observer.disconnect();
+    return () => {
+      observer.disconnect();
+      cancelAnimationFrame(frame);
+    };
   }, [railRef, narrow]);
 }
