@@ -99,17 +99,12 @@
         "meta": {},
         "items": [
           {
-            "content": "<b>Rychlé akce</b>: vytvořit kapitolu, nahrát model, vytvořit kvíz.",
-            "meta": {},
-            "items": []
-          },
-          {
             "content": "<b>Vyžaduje pozornost</b>: vaše kapitoly s problémem v oblastech modelu (odkaz v textu nebo hlavní oblast podkapitoly vede na oblast, která v modelu už není) a kvízy s nálezem v Kontrole (například otázka na model, který se změnil). <b>Opravit</b> otevře editor; odkazy pod blokem vypíšou všechny kvízy nebo všechny kapitoly k opravě. Když je co opravit, stojí tento blok první přes celou šířku; když je vše v pořádku, je to jeden řádek pod koncepty a odevzdanými kvízy.",
             "meta": {},
             "items": []
           },
           {
-            "content": "<b>Moje koncepty</b>: vaše rozepsané kapitoly a kvízy s odkazem <b>Upravit</b>.",
+            "content": "<b>Moje koncepty</b>: vaše rozepsané kapitoly a kvízy s odkazem <b>Upravit</b>. Když žádný koncept nemáte, blok nabídne <b>Nahrát model</b>, <b>Vytvořit kapitolu</b> a <b>Vytvořit kvíz</b>; jinak je najdete ve výpisech Modely, Kapitoly a Kvízy.",
             "meta": {},
             "items": []
           },

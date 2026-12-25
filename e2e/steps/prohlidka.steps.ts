@@ -152,12 +152,11 @@ Then('prohlídka začne uvítáním na přehledu a uvítání je bez porušení 
   await expect.poll(() => new URL(page.url()).pathname).toBe('/dashboard');
   await expect(dialog).toBeFocused();
   // #482: the welcome can come while the overview is still its loading page (PageLoading, an h1 "Načítám…" of its own)
-  // or, the router navigating in a transition, while the previous page is still shown. First the overview's greeting,
+  // or, the router navigating in a transition, while the previous page is still shown. First the overview's h1,
   // then settle() (#483: the shell shows this URL and no placeholder is left, the blocks' Skeletons included), so axe
   // checks the welcome over the loaded overview. Ending the tour on the loading page is covered by
   // apps/shell/tests/tour/TourHost.remount.test.tsx.
-  const greeting = texts.dashboard.greeting.split('{name}')[0]!;
-  await expect(page.getByRole('heading', { level: 1 })).toContainText(greeting);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(texts.shell.nav.dashboard);
   await settle(page);
   await expectNoAxeViolations(page, 'welcome');
 });

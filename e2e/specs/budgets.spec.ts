@@ -23,8 +23,6 @@ import { SEED_QUIZ_NAME } from '../lib/seed-quiz';
 import { useSession } from '../lib/session';
 
 const SETTLE_MS = 3000;
-/** "Dobrý den, <name>": the name comes from the token, so the test matches the text around it. */
-const greeting = new RegExp(`^${texts.dashboard.greeting.replace('{name}', '.+')}$`);
 /** performance mark of @mish/3d-viewer after the first frame with the model (MODEL_RENDERED_MARK). */
 const MODEL_RENDERED = 'mish:model-rendered';
 
@@ -72,10 +70,10 @@ const routes: BudgetRoute[] = [
   { path: '/', h1: texts.shell.home.title, lazyScene: true },
   { path: '/info', h1: texts.info.title },
   { path: '/does-not-exist', h1: texts.shell.notFound.title },
-  // The overview after sign-in (V11-10, R54): a lazy page of the shell; its h1 greets the user by name. As a student
+  // The overview after sign-in (V11-10, R54): a lazy page of the shell; its h1 is its menu item's name. As a student
   // (five calls) and as a teacher (seven): the chunk is the same, the data come after the first load.
-  { path: '/dashboard', h1: greeting, user: 'bart', as: 'dashboard_bart' },
-  { path: '/dashboard', h1: greeting, user: 'alice', as: 'dashboard_alice' },
+  { path: '/dashboard', h1: texts.shell.nav.dashboard, user: 'bart', as: 'dashboard_bart' },
+  { path: '/dashboard', h1: texts.shell.nav.dashboard, user: 'alice', as: 'dashboard_alice' },
   ...remoteList.flatMap((name): BudgetRoute[] => [
     // The start page of a remote is its listing (models, chapters): nfr.md 270 kB holds only with lazy extras (M2-3).
     { path: remotes[name].basePath, h1: startTitle(name), listing: true },

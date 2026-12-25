@@ -3,7 +3,6 @@ import { useFormat, useTranslation } from '@mish/i18n';
 import { MAIN_CONTENT_ID } from '@mish/ui/page';
 import type { QuickChapter } from '@mish/api-client/chapters';
 import type { QuickQuiz } from '@mish/api-client/quizzes';
-import actions from '../layout/actions.module.css';
 import { Block, BlockGrid, blockState, ButtonLink, Item, useHold, type BlockState } from './Block';
 import { CoursesBlock } from './CoursesBlock';
 import { limits, useQuizOverview, useTeacherData } from './data';
@@ -165,8 +164,7 @@ function useAttentionPlace<T extends { rows: readonly unknown[] }>(state: BlockS
 
 /**
  * The teacher's overview (NAV-005, QZ-047, CH-039, NAV-010, R55): at most 8 calls, four blocks ("Moje kurzy", PV-4, the
- * last), each with its own state. The quick actions (`TeacherActions`) sit in the page header, to the right of the
- * greeting.
+ * last), each with its own state.
  */
 export function TeacherDashboard() {
   const { t } = useTranslation('dashboard');
@@ -273,7 +271,17 @@ export function TeacherDashboard() {
         title={t('drafts.title')}
         state={drafts}
         isEmpty={(items) => items.length === 0}
-        empty={<p>{t('drafts.empty')}</p>}
+        // #855: what a new teacher does first, in the order content is built (#457).
+        empty={
+          <>
+            <p>{t('drafts.empty')}</p>
+            <div className={styles.row}>
+              <ButtonLink href={links.newModel}>{t('drafts.newModel')}</ButtonLink>
+              <ButtonLink href={links.newChapter}>{t('drafts.newChapter')}</ButtonLink>
+              <ButtonLink href={links.newQuiz}>{t('drafts.newQuiz')}</ButtonLink>
+            </div>
+          </>
+        }
       >
         {(items) => (
           <>
@@ -330,23 +338,5 @@ export function TeacherDashboard() {
 
       <CoursesBlock query={q.courses} teacher />
     </BlockGrid>
-  );
-}
-
-/** "Rychlé akce": new chapter, upload a model, new quiz – in the header of the page (always there, no request). */
-export function TeacherActions() {
-  const { t } = useTranslation('dashboard');
-  return (
-    <div role="group" aria-label={t('actions.title')} className={styles.row}>
-      <a className={`${actions.button} ${actions.primary}`} href={links.newChapter}>
-        {t('actions.chapter')}
-      </a>
-      <a className={`${actions.button} ${actions.secondary}`} href={links.newModel}>
-        {t('actions.model')}
-      </a>
-      <a className={`${actions.button} ${actions.secondary}`} href={links.newQuiz}>
-        {t('actions.quiz')}
-      </a>
-    </div>
   );
 }

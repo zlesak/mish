@@ -237,11 +237,6 @@
   gap: var(--mish-space-2);
 }
 
-.lead {
-  margin: 0 0 var(--mish-space-6);
-  color: var(--mish-color-ink-muted);
-}
-
 /* The news come last and stay in the background: no panel around them, two columns where there is room. */
 .quiet {
   min-block-size: 0;

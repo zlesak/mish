@@ -10,7 +10,7 @@ Požadavek: Přehled po přihlášení
   Scénář: Návštěvník se přihlásí na úvodní stránce a skončí na přehledu
     Pokud nepřihlášený návštěvník otevře stránku "/"
     Když se přihlásí z menu účtu jako "bart"
-    Pak je na přehledu a vidí pozdrav
+    Pak je na přehledu
     A v hlavní navigaci je odkaz na přehled označený jako aktuální stránka
 
   Scénář: Student s rozečtenou kapitolou a rozepsaným kvízem má obojí na přehledu a naváže tam, kde skončil
@@ -31,16 +31,15 @@ Požadavek: Přehled po přihlášení
   Scénář: Student, který ještě nic nečetl ani nevyplnil, vidí prázdné stavy bez chyby
     Pokud nepřihlášený návštěvník otevře stránku "/dashboard"
     Když se na přihlašovacím formuláři přihlásí jako "erik"
-    Pak je na přehledu a vidí pozdrav
+    Pak je na přehledu
     A bloky „Pokračovat ve čtení“ a „Poslední výsledky“ ukazují prázdný stav
     A má blok „Moje kurzy“
     A přehled nehlásí žádnou chybu bloku
 
-  Scénář: Učitelka vidí rychlé akce, jen své koncepty, kvíz k opravě a kvíz, který odevzdal student
+  Scénář: Učitelka vidí jen své koncepty, kvíz k opravě a kvíz, který odevzdal student
     Pokud učitelka "alice" má koncept kvízu, kvíz s nálezem a kvíz, který odevzdal student, a učitelka "dana" má vlastní koncept
     Když uživatel "alice" otevře přehled
-    Pak vidí rychlé akce a čtyři bloky přehledu učitele včetně Moje kurzy a žádný blok studenta
-    A rychlé akce vedou na tvorbu kapitoly, nahrání modelu a tvorbu kvízu
+    Pak vidí čtyři bloky přehledu učitele včetně Moje kurzy a žádný blok studenta
     A „Moje koncepty“ ukazují její koncept kvízu a ne koncept "dana"
     A „Vyžaduje pozornost“ ukazuje její kvíz s nálezem a odkaz na jeho opravu
     A „Vyžaduje pozornost“ ukazuje celkový počet a odkaz na všechny kvízy s problémy
@@ -50,3 +49,15 @@ Požadavek: Přehled po přihlášení
     A „Nově odevzdané kvízy“ ukazují kvíz, který odevzdal student, s průměrem a nejhorší otázkou
     A přehled nehlásí žádnou chybu bloku
     A stránka přehledu nemá závažné porušení přístupnosti
+
+  Scénář: Na telefonu je první blok studenta v prvním zobrazení
+    Pokud student "carol" má rozečtenou kapitolu učitelky "alice" a rozepsaný pokus jejího kvízu
+    Když má okno telefonu 390 × 844
+    A uživatel "carol" otevře přehled
+    Pak blok "Pokračovat ve čtení" začíná v prvním zobrazení
+
+  Scénář: Na telefonu je první blok učitelky v prvním zobrazení
+    Pokud učitelka "alice" má koncept kvízu, kvíz s nálezem a kvíz, který odevzdal student, a učitelka "dana" má vlastní koncept
+    Když má okno telefonu 390 × 844
+    A uživatel "alice" otevře přehled
+    Pak blok "Vyžaduje pozornost" začíná v prvním zobrazení
