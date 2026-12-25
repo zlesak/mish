@@ -21,7 +21,7 @@ vi.mock('@mish/auth', async (importOriginal) => ({
 
 let i18n: I18n;
 beforeAll(async () => {
-  i18n = await createI18n({ namespaces: ['shell'] });
+  i18n = await createI18n({ namespaces: ['shell', 'landing', 'info', 'profile', 'study', 'tour'] });
   await import('@mish/ui/tour');
   Element.prototype.scrollIntoView = () => undefined;
 });
@@ -42,7 +42,7 @@ it('the guided tour ends when its user is gone (#456)', async () => {
     </I18nextProvider>,
   );
   act(() => startTour());
-  await screen.findByRole('dialog', { name: i18n.t('tour.steps.welcome.title', { ns: 'shell' }) });
+  await screen.findByRole('dialog', { name: i18n.t('tour:steps.welcome.title', { ns: 'shell' }) });
   act(() => session.set({ user: undefined }));
   await waitFor(() => expect(tourRunning.get()).toBe(false));
   expect(screen.queryByRole('dialog')).toBeNull();

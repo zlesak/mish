@@ -121,7 +121,7 @@ describe('MF-01 shared singletons', () => {
 
   it('shares an internal singleton declared as workspace:* without a version check', () => {
     const shell = frontendApps.find((p) => p.name === '@mish/shell')!;
-    expect(sharedSingletons(shell, { role: 'host', root: shellRoot })['@mish/i18n']).toEqual({
+    expect(sharedSingletons(shell, { role: 'host', root: shellRoot })['@mish/content']).toEqual({
       singleton: true,
       requiredVersion: false,
     });

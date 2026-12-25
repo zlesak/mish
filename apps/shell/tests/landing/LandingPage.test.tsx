@@ -8,10 +8,10 @@ import { createI18n, I18nextProvider, type I18n } from '@mish/i18n';
 import { freshAuth, tokensFor } from '../auth';
 
 let i18n: I18n;
-const t = (key: string) => i18n.t(`shell:${key}`);
+const t = (key: string) => i18n.t(key.includes(':') ? key : `shell:${key}`);
 
 beforeAll(async () => {
-  i18n = await createI18n({ namespaces: ['shell'] });
+  i18n = await createI18n({ namespaces: ['shell', 'landing', 'info', 'profile', 'study', 'tour'] });
 });
 afterEach(cleanup);
 
@@ -38,15 +38,15 @@ describe('NAV-008: the landing page', () => {
 
   it('a visitor: both calls go to sign-in, the second button to the chapter', async () => {
     await renderLanding(null);
-    expect(hrefs(t('landing.start'))).toEqual(['/sign-in', '/sign-in']);
-    expect(hrefs(t('landing.tryIt'))).toEqual(['#chapter']);
-    expect(hrefs(t('landing.info'))).toEqual(['/info']);
+    expect(hrefs(t('landing:start'))).toEqual(['/sign-in', '/sign-in']);
+    expect(hrefs(t('landing:tryIt'))).toEqual(['#chapter']);
+    expect(hrefs(t('landing:info'))).toEqual(['/info']);
   });
 
   it('a signed-in user: the calls go to the overview, the second button to the models', async () => {
     await renderLanding(tokensFor('bart-sub', ['student'], 'Bart'));
-    await waitFor(() => expect(hrefs(t('landing.overview'))).toEqual(['/dashboard', '/dashboard']));
-    expect(hrefs(t('landing.models'))).toEqual(['/models']);
+    await waitFor(() => expect(hrefs(t('landing:overview'))).toEqual(['/dashboard', '/dashboard']));
+    expect(hrefs(t('landing:models'))).toEqual(['/models']);
   });
 
   it('without the scan setting: the stand-in poster with its labels, no areas, no file of a scan', async () => {
@@ -55,7 +55,7 @@ describe('NAV-008: the landing page', () => {
     expect(stage.getAttribute('data-stage')).toBe('poster');
     expect(stage.querySelector('img')!.getAttribute('src')).toBe('/landing/stage/poster-narrow.webp');
     expect(stage.querySelector('source')!.getAttribute('srcset')).toBe('/landing/stage/poster.webp');
-    expect(stage.textContent).toContain(t('landing.stage.outer'));
+    expect(stage.textContent).toContain(t('landing:stage.outer'));
     expect(stage.querySelector('canvas')).toBeNull();
     expect(screen.queryByRole('checkbox')).toBeNull();
     expect(document.body.innerHTML).not.toContain('/landing/scan/');
@@ -67,10 +67,10 @@ describe('NAV-008: the landing page', () => {
     expect(document.querySelectorAll('#model button, #model input')).toHaveLength(0);
     expect(document.querySelectorAll('#model li')).toHaveLength(20);
     const quiz = document.getElementById('quiz')!;
-    expect(quiz.textContent).toContain(i18n.t('shell:landing.quiz.latinFor', { name: 'malý chocholík' }));
+    expect(quiz.textContent).toContain(i18n.t('landing:quiz.latinFor', { name: 'malý chocholík' }));
     expect([...quiz.querySelectorAll('button')].map((button) => button.textContent)).toContain('trochanter minor');
-    expect(document.body.textContent).not.toContain(i18n.t('shell:landing.chapter.title'));
-    expect(document.body.textContent).not.toContain(t('landing.stage.hint'));
+    expect(document.body.textContent).not.toContain(i18n.t('landing:chapter.title'));
+    expect(document.body.textContent).not.toContain(t('landing:stage.hint'));
   });
 
   it('the teacher part switches its screenshot with the arrow keys', async () => {
@@ -83,6 +83,6 @@ describe('NAV-008: the landing page', () => {
       'true',
       'false',
     ]);
-    expect(screen.getByAltText(t('landing.teach.quizAlt'))).toBeTruthy();
+    expect(screen.getByAltText(t('landing:teach.quizAlt'))).toBeTruthy();
   });
 });

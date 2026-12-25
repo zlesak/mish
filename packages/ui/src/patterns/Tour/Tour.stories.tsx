@@ -4,7 +4,7 @@ import { expect, userEvent, waitFor, within } from 'storybook/test';
 import { Tour, type TourLabels, type TourStep } from './Tour';
 import { TourOffer, type TourOfferProps } from './TourOffer';
 
-// The guided tour (#456): in the shell the steps and texts come from the catalogue (shell:tour.*) and a step may
+// The guided tour (#456): in the shell the steps and texts come from the catalogue (tour:*) and a step may
 // navigate to another page first; here one page holds every target. axe runs on every story (test-runner), at 320 px too.
 const labels: TourLabels = {
   next: 'Další',

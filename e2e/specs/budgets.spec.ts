@@ -70,7 +70,7 @@ const seededQuiz = () => {
 /** Shell pages, and for every remote of the release its start page and a sub-route (an unknown one: the 404). */
 const routes: BudgetRoute[] = [
   { path: '/', h1: texts.shell.home.title, lazyScene: true },
-  { path: '/info', h1: texts.shell.info.title },
+  { path: '/info', h1: texts.info.title },
   { path: '/does-not-exist', h1: texts.shell.notFound.title },
   // The overview after sign-in (V11-10, R54): a lazy page of the shell; its h1 greets the user by name. As a student
   // (five calls) and as a teacher (seven): the chunk is the same, the data come after the first load.

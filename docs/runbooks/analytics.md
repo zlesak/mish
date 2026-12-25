@@ -102,7 +102,7 @@ Retence je TTL index `ts_ttl` z migrace `apps/api/migrations/20261203000000-anal
    `infra/mongo/init-app-user.js`, T-B3-03), který `collMod` nesmí – start by selhal. Mezi smazáním a založením indexu
    se jen nic nemaže (#317 ověřil drop + create pod `readWrite`). Chybu `27` (index nenalezen) u `dropIndex` ignorovat
    jako `relay.ts`: když app spadne mezi smazáním a založením, migrace není zapsaná a při dalším startu běží znovu.
-2. Konstanta `ANALYTICS_RAW_RETENTION_DAYS`, text stránky Informace („13 měsíců“ je v `shell.json` `info.analyticsText`,
+2. Konstanta `ANALYTICS_RAW_RETENTION_DAYS`, text stránky Informace („13 měsíců“ je v `info.json` `analyticsText`,
    InfoPage.tsx na konstantu odkazuje), `docs/analytics.md` (Retence) a [katalog](../domain-rules.md) AN-003.
 3. **Zkrácení** smaže starší záznamy hned při dalším průchodu TTL monitoru (každých 60 s): rozhodnutí je nevratné.
    **Měsíční souhrny** starších měsíců zůstávají (nejdou přepočítat, viz Známé limity) – pokud má pověřenec souhrny

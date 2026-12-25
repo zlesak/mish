@@ -116,7 +116,7 @@ export function StageView({
   onLive,
   status = null,
 }: StageViewProps) {
-  const { t } = useTranslation('shell');
+  const { t } = useTranslation('landing');
   const hydrated = useHydrated();
   const message = hydrated ? status : null;
   const rootRef = useRef<HTMLDivElement>(null);
@@ -252,7 +252,7 @@ export function StageView({
       {live ? (
         // Only what can be done: without a live model there is nothing to turn.
         <p className={styles.hint} aria-hidden="true" {...{ [COVERS_STAGE]: true }}>
-          {t('landing.stage.hint')}
+          {t('stage.hint')}
         </p>
       ) : null}
     </div>

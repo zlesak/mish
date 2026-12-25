@@ -27,7 +27,7 @@ const t = (key: string, options?: Record<string, unknown>) => i18n.t(key, { ns: 
 const TEACHER = 'alice-sub';
 
 beforeAll(async () => {
-  i18n = await createI18n({ namespaces: ['shell'] });
+  i18n = await createI18n({ namespaces: ['shell', 'landing', 'info', 'profile', 'study', 'tour'] });
   configureAuth(
     { authority: 'https://app/auth/realms/mish', clientId: 'mish-spa' },
     fakeKeycloak(tokensFor(TEACHER, ['student', 'teacher'], 'Alice')).environment,
@@ -111,7 +111,7 @@ function App({ initial = '/dashboard' }: { initial?: string }) {
   );
 }
 
-const step = (id: string) => t(`tour.steps.${id}.title`);
+const step = (id: string) => t(`tour:steps.${id}.title`);
 const path = () => screen.getByTestId('path').textContent;
 
 describe('the guided tour in the shell (#456)', () => {
@@ -133,16 +133,16 @@ describe('the guided tour in the shell (#456)', () => {
       ['sharing', '/chapters'],
     ];
     for (const [id, page] of expected) {
-      fireEvent.click(screen.getByRole('button', { name: t('tour.next') }));
+      fireEvent.click(screen.getByRole('button', { name: t('tour:next') }));
       await screen.findByRole('dialog', { name: step(id) });
       await waitFor(() => expect(path(), id).toBe(page));
     }
-    fireEvent.click(screen.getByRole('button', { name: t('tour.back') }));
+    fireEvent.click(screen.getByRole('button', { name: t('tour:back') }));
     await screen.findByRole('dialog', { name: step('courses') });
     expect(path()).toBe('/courses');
-    fireEvent.click(screen.getByRole('button', { name: t('tour.next') }));
+    fireEvent.click(screen.getByRole('button', { name: t('tour:next') }));
     await screen.findByRole('dialog', { name: step('sharing') });
-    fireEvent.click(screen.getByRole('button', { name: t('tour.finish') }));
+    fireEvent.click(screen.getByRole('button', { name: t('tour:finish') }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(tourRunning.get()).toBe(false);
     expect(isTourSeen(TEACHER, composeTour(['student', 'teacher']).versions)).toBe(true);
@@ -153,10 +153,10 @@ describe('the guided tour in the shell (#456)', () => {
     act(() => startTour());
     await screen.findByRole('dialog', { name: step('welcome') });
     for (const id of ['nav', 'account', 'models', 'search', 'chapters']) {
-      fireEvent.click(screen.getByRole('button', { name: t('tour.next') }));
+      fireEvent.click(screen.getByRole('button', { name: t('tour:next') }));
       await screen.findByRole('dialog', { name: step(id) });
     }
-    fireEvent.click(screen.getByRole('button', { name: t('tour.back') }));
+    fireEvent.click(screen.getByRole('button', { name: t('tour:back') }));
     await screen.findByRole('dialog', { name: step('search') });
     // The highlight comes in an effect, after the dialog: look for it again on every try (#573).
     await waitFor(() =>
@@ -169,14 +169,14 @@ describe('the guided tour in the shell (#456)', () => {
     act(() => startTour());
     await screen.findByRole('dialog', { name: step('welcome') });
     for (const id of ['nav', 'account']) {
-      fireEvent.click(screen.getByRole('button', { name: t('tour.next') }));
+      fireEvent.click(screen.getByRole('button', { name: t('tour:next') }));
       await screen.findByRole('dialog', { name: step(id) });
     }
-    fireEvent.click(screen.getByRole('button', { name: t('tour.next') }));
+    fireEvent.click(screen.getByRole('button', { name: t('tour:next') }));
     const dialog = await screen.findByRole('dialog', { name: step('models') });
     expect(
       within(dialog)
-        .getByRole('link', { name: t('tour.tryIt') })
+        .getByRole('link', { name: t('tour:tryIt') })
         .getAttribute('href'),
     ).toBe('/models/new');
   });
@@ -184,7 +184,7 @@ describe('the guided tour in the shell (#456)', () => {
   it('the offer is in the first render of the overview, so it never pushes the page down after the first paint (CLS)', () => {
     render(<App />);
     // No await: an offer that appears later (after a load) shifts the overview's content.
-    expect(screen.getByRole('region', { name: t('tour.offer.title') })).toBeTruthy();
+    expect(screen.getByRole('region', { name: t('tour:offer.title') })).toBeTruthy();
   });
 
   it('on a phone the offer points at the menu button without its text, which is the current page (#655)', () => {
@@ -194,9 +194,9 @@ describe('the guided tour in the shell (#456)', () => {
       removeEventListener: () => undefined,
     }));
     render(<App />);
-    const offer = screen.getByRole('region', { name: t('tour.offer.title') });
-    expect(offer.textContent).toContain(t('tour.offer.textPhone'));
-    expect(t('tour.offer.textPhone')).not.toContain('„');
+    const offer = screen.getByRole('region', { name: t('tour:offer.title') });
+    expect(offer.textContent).toContain(t('tour:offer.textPhone'));
+    expect(t('tour:offer.textPhone')).not.toContain('„');
     vi.unstubAllGlobals();
   });
 
@@ -204,7 +204,7 @@ describe('the guided tour in the shell (#456)', () => {
     // #497: "later" is fake time, so it is far later however slow the runner (the offer is in the first render).
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     const { unmount } = render(<App />);
-    const offer = screen.getByRole('region', { name: t('tour.offer.title') });
+    const offer = screen.getByRole('region', { name: t('tour:offer.title') });
     // Offered, never started on its own.
     expect(screen.queryByRole('dialog')).toBeNull();
     // Not later either (an offer that started the tour by itself after loading).
@@ -214,29 +214,29 @@ describe('the guided tour in the shell (#456)', () => {
     vi.useRealTimers();
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(tourRunning.get()).toBe(false);
-    fireEvent.click(within(offer).getByRole('button', { name: t('tour.offer.dismiss') }));
-    expect(screen.queryByRole('region', { name: t('tour.offer.title') })).toBeNull();
+    fireEvent.click(within(offer).getByRole('button', { name: t('tour:offer.dismiss') }));
+    expect(screen.queryByRole('region', { name: t('tour:offer.title') })).toBeNull();
     expect(document.activeElement?.id).toBe('main-content');
     expect(window.localStorage.getItem(tourSeenKey(TEACHER))).toBe('{"intro":1,"teacher":1}');
     unmount();
     render(<App />);
     await screen.findByRole('button', { name: t('account.signedInAs', { name: 'Alice' }) });
     await act(() => import('@mish/ui/tour'));
-    expect(screen.queryByRole('region', { name: t('tour.offer.title') })).toBeNull();
+    expect(screen.queryByRole('region', { name: t('tour:offer.title') })).toBeNull();
   });
 
   it('"Prohlédnout systém" in the offer starts the tour', async () => {
     render(<App />);
-    const offer = await screen.findByRole('region', { name: t('tour.offer.title') });
-    fireEvent.click(within(offer).getByRole('button', { name: t('tour.offer.start') }));
+    const offer = await screen.findByRole('region', { name: t('tour:offer.title') });
+    fireEvent.click(within(offer).getByRole('button', { name: t('tour:offer.start') }));
     await screen.findByRole('dialog', { name: step('welcome') });
-    expect(screen.queryByRole('region', { name: t('tour.offer.title') })).toBeNull();
+    expect(screen.queryByRole('region', { name: t('tour:offer.title') })).toBeNull();
   });
 
   it('a raised version offers the tour again to a user who saw the old one', async () => {
     window.localStorage.setItem(tourSeenKey(TEACHER), '{"intro":1,"teacher":0}');
     render(<App />);
-    expect(await screen.findByRole('region', { name: t('tour.offer.title') })).toBeTruthy();
+    expect(await screen.findByRole('region', { name: t('tour:offer.title') })).toBeTruthy();
   });
 
   it('restarts from the account menu ("Prohlídka systému") also after it was seen, and Escape returns the focus to the menu', async () => {
@@ -247,7 +247,7 @@ describe('the guided tour in the shell (#456)', () => {
     fireEvent.click(await screen.findByRole('menuitem', { name: t('account.tour') }));
     await screen.findByRole('dialog', { name: step('welcome') });
     await waitFor(() => expect(path()).toBe('/dashboard'));
-    fireEvent.click(screen.getByRole('button', { name: t('tour.next') }));
+    fireEvent.click(screen.getByRole('button', { name: t('tour:next') }));
     await screen.findByRole('dialog', { name: step('nav') });
     fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
@@ -271,7 +271,7 @@ describe('the guided tour in the shell (#456)', () => {
     document.addEventListener('focusin', record);
     try {
       for (const id of ['nav', 'account', 'models', 'search', 'chapters']) {
-        const next = screen.getByRole('button', { name: t('tour.next') });
+        const next = screen.getByRole('button', { name: t('tour:next') });
         next.focus();
         fireEvent.click(next);
         const dialog = await screen.findByRole('dialog', { name: step(id) });
@@ -300,7 +300,7 @@ describe('the guided tour in the shell (#456)', () => {
     await waitFor(() => expect(tourRunning.get()).toBe(false));
     expect(path()).toBe('/chapters/new');
     expect(screen.queryByRole('dialog')).toBeNull();
-    expect(showToast).toHaveBeenCalledWith({ tone: 'warning', title: t('tour.unsaved') });
+    expect(showToast).toHaveBeenCalledWith({ tone: 'warning', title: t('tour:unsaved') });
   });
 
   it('during a save says that a save is running, not that something is unsaved', async () => {
@@ -309,7 +309,7 @@ describe('the guided tour in the shell (#456)', () => {
     render(<App initial="/chapters/new" />);
     fireEvent.click(screen.getByRole('button', { name: t('account.signedInAs', { name: 'Alice' }) }));
     fireEvent.click(await screen.findByRole('menuitem', { name: t('account.tour') }));
-    await waitFor(() => expect(showToast).toHaveBeenCalledWith({ tone: 'warning', title: t('tour.saving') }));
+    await waitFor(() => expect(showToast).toHaveBeenCalledWith({ tone: 'warning', title: t('tour:saving') }));
     expect(path()).toBe('/chapters/new');
     formSaving = false;
   });
@@ -325,18 +325,18 @@ describe('the guided tour in the shell (#456)', () => {
       const progress = (dialog: HTMLElement) => dialog.querySelector('p')?.textContent;
       const shown = ['welcome', 'models', 'search', 'chapters', 'quizzes', 'groups', 'courses', 'sharing'];
       for (const [at, id] of shown.entries()) {
-        if (at > 0) fireEvent.click(screen.getByRole('button', { name: t('tour.next') }));
+        if (at > 0) fireEvent.click(screen.getByRole('button', { name: t('tour:next') }));
         const dialog = await screen.findByRole('dialog', { name: step(id) });
-        expect(progress(dialog), id).toBe(t('tour.progress', { current: at + 1, total: shown.length }));
+        expect(progress(dialog), id).toBe(t('tour:progress', { current: at + 1, total: shown.length }));
       }
-      expect(screen.getByRole('button', { name: t('tour.finish') })).toBeTruthy();
+      expect(screen.getByRole('button', { name: t('tour:finish') })).toBeTruthy();
       // Back to the start over the skipped steps: the same numbers on the way back.
       for (const [at, id] of [...shown.entries()].reverse().slice(1)) {
-        fireEvent.click(screen.getByRole('button', { name: t('tour.back') }));
+        fireEvent.click(screen.getByRole('button', { name: t('tour:back') }));
         const dialog = await screen.findByRole('dialog', { name: step(id) });
-        expect(progress(dialog), id).toBe(t('tour.progress', { current: at + 1, total: shown.length }));
+        expect(progress(dialog), id).toBe(t('tour:progress', { current: at + 1, total: shown.length }));
       }
-      expect(screen.queryByRole('button', { name: t('tour.back') })).toBeNull();
+      expect(screen.queryByRole('button', { name: t('tour:back') })).toBeNull();
     } finally {
       Reflect.deleteProperty(Element.prototype, 'checkVisibility');
     }

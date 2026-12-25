@@ -39,6 +39,8 @@ export interface SaveState {
   /** Kept while the dialog is closed; the next conflict replaces it. */
   conflict: Conflict;
   differencesShown: boolean;
+  /** Counts the saves refused by what blocks them: each takes the keyboard to the notice. */
+  refusals: number;
 }
 
 export type SaveAction =
@@ -63,6 +65,7 @@ export const startSaveState: SaveState = {
   refusal: null,
   conflict: { about: 'write', moved: false, kept: false },
   differencesShown: false,
+  refusals: 0,
 };
 
 export const savingOf = (status: SaveStatus) => (status.is === 'saving' ? status.kind : null);
@@ -108,6 +111,8 @@ export function saveStateReducer(state: SaveState, action: SaveAction): SaveStat
       return { ...state, differencesShown: action.shown };
     default: {
       const status = statusAfter(state.status, action);
+      const refused = action.type === 'checkFailed' || (action.type === 'failed' && action.blocked === true);
+      if (refused) return { ...state, status, refusals: state.refusals + 1 };
       return status === state.status ? state : { ...state, status };
     }
   }
