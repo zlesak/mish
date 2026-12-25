@@ -26,6 +26,7 @@ await Promise.all([
   import('../src/detail/ProblemAreas'),
   import('../src/form/ModelForm'),
   import('../src/listing/FilterFields'),
+  import('../src/listing/ModelList'),
   import('@mish/ui/dialog'),
   import('@mish/ui/select-dialog'),
 ]);
