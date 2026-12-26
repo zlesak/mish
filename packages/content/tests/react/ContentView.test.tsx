@@ -228,7 +228,10 @@ describe('area links (#49)', () => {
     await user.keyboard('{Enter}');
     await user.keyboard(' ');
     expect(onAreaSelect).toHaveBeenCalledTimes(2);
-    expect(onAreaSelect).toHaveBeenCalledWith({ modelId: 'skull', textureId: 'tex1', areaId: 'a-red' });
+    expect(onAreaSelect).toHaveBeenCalledWith(
+      { modelId: 'skull', textureId: 'tex1', areaId: 'a-red' },
+      expect.any(HTMLButtonElement),
+    );
   });
 
   it('the link of the selected area is marked with aria-pressed (#613)', () => {

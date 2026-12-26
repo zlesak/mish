@@ -399,6 +399,29 @@ for (const [width, height] of [
         await expect.poll(async () => Math.abs((await top()) - before)).toBeLessThanOrEqual(2);
       },
     );
+
+    test(
+      `#886: a term high in the window comes out from under the model (${width} px)`,
+      { tag: ['@chapters', '@stack', '@cross-browser'] },
+      async ({ page }) => {
+        await open(page, 2);
+        const webgl2 = await page.evaluate(() => document.createElement('canvas').getContext('webgl2') !== null);
+        test.skip(!webgl2, 'no WebGL 2 here: no scene to collapse');
+        await page.getByRole('button', { name: catalogText('shell:cookies.ok') }).click();
+        await page.getByRole('button', { name: catalogText('chapters:reader.model.collapse') }).click();
+        await expect(model(page)).toBeHidden();
+        const term = text(page).getByRole('button', { name: SEED_AREA_LINK_TEXT });
+        // Where the scene comes back to.
+        await term.evaluate((el) => window.scrollBy(0, el.getBoundingClientRect().top - window.innerHeight * 0.22));
+        await term.click();
+        await expect(model(page)).toBeInViewport();
+        const clear = async () => {
+          const [scene, chosen] = [await model(page).boundingBox(), await term.boundingBox()];
+          return chosen!.y >= scene!.y + scene!.height - 1 && chosen!.y + chosen!.height <= height;
+        };
+        await expect.poll(clear).toBe(true);
+      },
+    );
   });
 
 // #858: a phone. The collapsed model comes back from anywhere, the line being read stays; "Předchozí / Další" are away
@@ -721,30 +744,36 @@ test.describe('the arrow that hides the text', () => {
     await expect.poll(() => page.evaluate(() => scrollY)).toBe(line);
   });
 
-  test(
-    'a window narrowed meanwhile: shown at the same paragraph',
-    { tag: ['@chapters', '@stack'] },
-    async ({ page }) => {
-      await open(page);
-      await page.evaluate(() => window.scrollTo(0, 2000));
-      // The paragraph at the line the reader reads by (65 % of the window).
-      await page.evaluate(() => {
-        const read = [...document.querySelectorAll('#chapter-text p')].find(
-          (p) => p.getClientRects().length > 0 && p.getBoundingClientRect().bottom > innerHeight * 0.65,
-        );
-        Object.assign(window, { read });
-      });
-      await button(page, 'reader.chapterText.hide').click();
-      await page.setViewportSize({ width: 1024, height: 800 });
-      await button(page, 'reader.chapterText.show').click();
-      await expect
-        .poll(() =>
-          page.evaluate(() => {
-            const { top, bottom } = (window as unknown as { read: Element }).read.getBoundingClientRect();
-            return top <= innerHeight * 0.65 + 2 && bottom >= innerHeight * 0.65 - 2;
-          }),
-        )
-        .toBe(true);
-    },
-  );
+  for (const [name, width, height] of [
+    ['narrowed', 1024, 800],
+    ['made lower (#886)', 1280, 500],
+    ['narrowed and made lower (#886)', 900, 420],
+  ] as const)
+    test(
+      `a window ${name} meanwhile: shown at the same paragraph`,
+      { tag: ['@chapters', '@stack'] },
+      async ({ page }) => {
+        await open(page);
+        await page.evaluate(() => window.scrollTo(0, 2000));
+        // The paragraph at the line the reader reads by (65 % of the window).
+        await page.evaluate(() => {
+          const read = [...document.querySelectorAll('#chapter-text p')].find(
+            (p) => p.getClientRects().length > 0 && p.getBoundingClientRect().bottom > innerHeight * 0.65,
+          );
+          Object.assign(window, { read });
+        });
+        await button(page, 'reader.chapterText.hide').click();
+        await page.setViewportSize({ width, height });
+        // Narrower than 1024 px the button of the scene's bar stands for the arrow.
+        await button(page, width < 1024 ? 'reader.model.back' : 'reader.chapterText.show').click();
+        await expect
+          .poll(() =>
+            page.evaluate(() => {
+              const { top, bottom } = (window as unknown as { read: Element }).read.getBoundingClientRect();
+              return top <= innerHeight * 0.65 + 2 && bottom >= innerHeight * 0.65 - 2;
+            }),
+          )
+          .toBe(true);
+      },
+    );
 });

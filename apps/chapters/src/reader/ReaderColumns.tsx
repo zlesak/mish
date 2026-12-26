@@ -28,7 +28,8 @@ export interface SceneSize {
   /** "Sbalit model": narrower than 64rem only. */
   collapsed: boolean;
   toggleEnlarged: () => void;
-  setCollapsed: (collapsed: boolean) => void;
+  /** `by`: the term that was chosen, which stays in sight. */
+  setCollapsed: (collapsed: boolean, by?: Element) => void;
   /** #858: how the layout takes a change of `collapsed` (useCollapseMove); it calls `apply` to make it. */
   moveRef: RefObject<CollapseMove | null>;
 }
@@ -64,10 +65,10 @@ export function useSceneSize(stepKey: unknown): SceneSize {
     enlarged,
     collapsed,
     moveRef,
-    setCollapsed: (next) => {
+    setCollapsed: (next, by) => {
       if (next === collapsed) return;
       const move = moveRef.current;
-      if (move) move(next, () => setCollapsed(next));
+      if (move) move(next, () => setCollapsed(next), by);
       else setCollapsed(next);
     },
     place: () => placeRef.current,
@@ -267,6 +268,7 @@ export function ReaderColumns({
   // The enlarged scene is brought to the top of the window; the text comes back where it was read. Another step only
   // shows its text (its own move follows).
   // A window of another width wraps the text anew: the line is found again by its block, not by the number of pixels.
+  // In a lower one the same number of pixels leaves the line below the window.
   const readRef = useRef<{ width: number; place: Place } | null>(null);
   const toggleEnlarged = () => {
     const text = textRef.current;
@@ -282,7 +284,8 @@ export function ReaderColumns({
     else {
       window.scrollTo({ top: size.place(), behavior: 'instant' });
       const read = readRef.current;
-      if (read && read.width !== window.innerWidth && read.place.target.getClientRects().length) keepPlace(read.place);
+      const resized = read && (read.width !== window.innerWidth || read.place.height !== window.innerHeight);
+      if (resized && read.place.target.getClientRects().length) keepPlace(read.place);
     }
   });
 
