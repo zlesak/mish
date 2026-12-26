@@ -80,10 +80,10 @@ export function StudentPreview({
   );
   const size = useSceneSize(step.id);
   const onAreaSelect = useCallback(
-    (area: AreaRef) => {
+    (area: AreaRef, term?: Element) => {
       const color = areaColorOf(models, area);
       if (color === null) return;
-      size.setCollapsed(false);
+      size.setCollapsed(false, term);
       viewerRef.current?.highlightArea(area.modelId, area.textureId, color);
     },
     [models, size],

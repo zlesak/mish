@@ -483,11 +483,11 @@ function Reading({
     [areas, models.data, step.modelId],
   );
   const onAreaSelect = useCallback(
-    (area: AreaRef) => {
+    (area: AreaRef, term?: Element) => {
       const color = areaColorOf(models.data, area);
       if (color === null) return;
       // A collapsed model opens to show what was chosen.
-      size.setCollapsed(false);
+      size.setCollapsed(false, term);
       viewerRef.current?.highlightArea(area.modelId, area.textureId, color);
     },
     [models.data, size],

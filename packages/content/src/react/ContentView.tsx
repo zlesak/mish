@@ -34,7 +34,7 @@ export interface ContentViewProps {
    */
   areaColor?: (area: AreaRef) => string | null;
   /** Called when the reader activates an area link (click, Enter, Space): highlight the area in the scene. */
-  onAreaSelect?: (area: AreaRef) => void;
+  onAreaSelect?: (area: AreaRef, term: Element) => void;
   /** Whether the linked area is the selected one in the scene: its link is marked (`aria-pressed`). */
   areaSelected?: (area: AreaRef) => boolean;
   /**
@@ -67,7 +67,7 @@ export interface ContentViewProps {
 
 interface InlineOptions {
   areaColor?: ((area: AreaRef) => string | null) | undefined;
-  onAreaSelect?: ((area: AreaRef) => void) | undefined;
+  onAreaSelect?: ((area: AreaRef, term: Element) => void) | undefined;
   areaSelected?: ((area: AreaRef) => boolean) | undefined;
   onNavigate?: ((href: string) => void) | undefined;
 }
@@ -134,7 +134,7 @@ function renderNodes(nodes: readonly InlineNode[], options: InlineOptions): Reac
           type: 'button',
           className: styles['areaLink'],
           'aria-pressed': options.areaSelected?.(area),
-          onClick: () => onAreaSelect(area),
+          onClick: (event: MouseEvent) => onAreaSelect(area, event.currentTarget as Element),
         };
         return el('button', props, [swatch, ...children]);
       }

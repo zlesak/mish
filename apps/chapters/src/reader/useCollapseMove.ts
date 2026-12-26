@@ -5,7 +5,8 @@ import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react';
 import { PLACE_KEPT, WIDE_QUERY } from './useFloatingNav';
 import type { SceneSize } from './ReaderColumns';
 
-export type CollapseMove = (collapse: boolean, apply: () => void) => void;
+/** `by`: the control of the text that asked for the change (a term); WebKit does not focus what is tapped. */
+export type CollapseMove = (collapse: boolean, apply: () => void, by?: Element) => void;
 
 const SLIDE: KeyframeAnimationOptions = { duration: 200, easing: 'ease-in-out' };
 const AWAY = '-100% 0';
@@ -23,7 +24,9 @@ export interface Place {
   share: number;
   /** The point's height on the screen. */
   at: number;
-  /** A focused control of the text: it must not end up under the scene. */
+  /** The height of the window it was taken in. */
+  height: number;
+  /** A chosen or focused control of the text: it must not end up under the scene. */
   focused: boolean;
 }
 
@@ -42,16 +45,24 @@ export function takePlace(text: HTMLElement, active: Element | null = document.a
     text;
   const box = target.getBoundingClientRect();
   const at = focused ? box.top : Math.max(read, box.top);
-  return { target, at, focused, share: box.height ? Math.min(1, (at - box.top) / box.height) : 0 };
+  return {
+    target,
+    at,
+    height: window.innerHeight,
+    focused,
+    share: box.height ? Math.min(1, (at - box.top) / box.height) : 0,
+  };
 }
 
 const moveBy = (top: number) => {
   if (Math.abs(top) >= 1) window.scrollBy({ top, behavior: 'instant' });
 };
 
-export function keepPlace({ target, share, at }: Place): void {
+/** In a window that got lower meanwhile the point comes back where one reads in it, not below its end. */
+export function keepPlace({ target, share, at, height }: Place): void {
   const box = target.getBoundingClientRect();
-  moveBy(box.top + share * box.height - at);
+  const to = window.innerHeight < height ? Math.min(at, window.innerHeight * READ_AT) : at;
+  moveBy(box.top + share * box.height - to);
 }
 
 /**
@@ -101,14 +112,14 @@ export function useCollapseMove({
   const leftRef = useRef<{ place: Place; y: number } | null>(null);
 
   useEffect(() => {
-    moveRef.current = (collapse, apply) => {
+    moveRef.current = (collapse, apply, by) => {
       if (window.matchMedia?.(WIDE_QUERY).matches) return apply();
       if (leavingRef.current) return undefined;
       const change = () => {
         const left = leftRef.current;
         leftRef.current = null;
         if (collapse && left && Math.abs(window.scrollY - left.y) < SHAKE_PX) placeRef.current = left.place;
-        else if (textRef.current) placeRef.current = takePlace(textRef.current);
+        else if (textRef.current) placeRef.current = takePlace(textRef.current, by);
         apply();
       };
       const model = barRef.current?.parentElement;
