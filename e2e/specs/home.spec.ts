@@ -268,11 +268,17 @@ test(
     takeOver = await open();
     const chapter = page.locator('#chapter').getByRole('heading');
     await chapter.click();
-    const scrolled = await page.evaluate(() => scrollY);
+    // Where the text is on the screen. Not the scroll position: the application's steps are not as tall as the
+    // pre-rendered ones (the cookie strip), and it moves the page itself when it finds no WebGL 2 (holdPlace.ts).
+    const seenAt = async () => {
+      await restingAt(page);
+      return (await chapter.boundingBox())!.y;
+    };
+    const clickedAt = await seenAt();
     await takeOver();
     await expect(chapter).toBeFocused();
     await expect(chapter).toHaveCSS('outline-style', 'none');
-    expect(await page.evaluate(() => scrollY)).toBe(scrolled);
+    expect(Math.abs((await seenAt()) - clickedAt)).toBeLessThanOrEqual(1);
     // The keyboard goes on from the text clicked, not from the top of the page.
     await page.keyboard.press(tab);
     expect(await chapter.evaluate((heading) => heading.compareDocumentPosition(document.activeElement!))).toBe(
@@ -283,9 +289,9 @@ test(
     takeOver = await open();
     await page.mouse.wheel(0, 600);
     await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(0);
-    const readTo = await restingAt(page);
+    const readAt = await seenAt();
     await takeOver();
-    expect(await restingAt(page)).toBe(readTo);
+    expect(Math.abs((await seenAt()) - readAt)).toBeLessThanOrEqual(1);
     expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
   },
 );

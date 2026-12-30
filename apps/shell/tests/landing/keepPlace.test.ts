@@ -30,6 +30,8 @@ function click(element: Element) {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+  Reflect.deleteProperty(document.documentElement, 'pressedOn');
   window.getSelection()?.removeAllRanges();
   document.body.innerHTML = '';
 });
@@ -64,6 +66,47 @@ describe('the place of the keyboard when the application takes the pre-rendered 
     expect(at(selector).style.outlineStyle).toBe('none');
   });
 
+  it('takes the text out of the Tab order again, with its ring, once the focus has left it', () => {
+    open();
+    click(at('p'));
+    takeOver();
+    const text = at('p');
+    text.dispatchEvent(new FocusEvent('blur'));
+    // The window's own blur: the focus is still there.
+    expect(text.style.outlineStyle).toBe('none');
+    at('footer a').focus();
+    expect(text.style.outlineStyle).toBe('');
+    expect(text.hasAttribute('tabindex')).toBe(false);
+  });
+
+  it('keeps a tabindex that the application has set since', () => {
+    open();
+    click(at('p'));
+    takeOver();
+    const text = at('p');
+    text.tabIndex = 0;
+    at('footer a').focus();
+    expect(text.tabIndex).toBe(0);
+    expect(text.style.outlineStyle).toBe('');
+  });
+
+  it('goes to the section of a disabled control that was pressed', () => {
+    const chips = page({ extra: '<section id="model"><button disabled><b>Chip</b></button></section>' });
+    open(chips);
+    at('main').focus();
+    Object.assign(document.documentElement, { pressedOn: at('b') });
+    takeOver(chips);
+    expect(document.activeElement).toBe(at('#model'));
+  });
+
+  it('takes no place from a selection over several parts of the page', () => {
+    open();
+    const end = at('footer a').firstChild!;
+    window.getSelection()!.setBaseAndExtent(at('header a').firstChild!, 0, end, 1);
+    takeOver();
+    expect(document.activeElement).toBe(document.body);
+  });
+
   it('stays on the content that had it with no text clicked', () => {
     open();
     at('main').focus();
@@ -92,32 +135,57 @@ describe('the place of the keyboard when the application takes the pre-rendered 
     expect(document.activeElement).toBe(at('main'));
   });
 
-  /** Takes over a page scrolled to `top`, which loses the scroll with the old page as WebKit does. */
-  function takeOverScrolled(top: number) {
+  /**
+   * jsdom lays nothing out: every element of a page gets its top in the document from `tops`, else far below the window.
+   * Takes over a page scrolled to `top`, which loses the scroll with the old page as WebKit does.
+   */
+  function takeOverScrolled(top: number, tops: Record<string, [number, number]> = {}) {
+    let next = false;
     vi.stubGlobal('scrollY', top);
-    const scrollTo = vi.fn();
-    vi.stubGlobal('scrollTo', scrollTo);
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      const found = Object.entries(tops).find(([selector]) => this.matches(selector));
+      const y = (found ? found[1][next ? 1 : 0] : 10_000) - window.scrollY;
+      return { top: y, bottom: y + 40 } as DOMRect;
+    });
+    const scrollBy = vi.fn();
+    vi.stubGlobal('scrollBy', scrollBy);
     renderKeepingPlace(root, () => {
       root.innerHTML = page();
+      next = true;
       vi.stubGlobal('scrollY', 0);
     });
-    return scrollTo;
+    return scrollBy;
   }
+  const by = (top: number) => ({ top, behavior: 'instant' });
 
   it.each([
     ['with the focus on a link', () => at('a[href="/sign-in"]', 1).focus()],
     ['of a reader who has only scrolled', () => {}],
-  ])('keeps the scroll %s', (_, act) => {
+  ])('keeps the text on the screen %s, also where it is higher up on the new page', (_, act) => {
     open();
     act();
     const had = document.activeElement !== document.body;
-    expect(takeOverScrolled(500)).toHaveBeenCalledWith({ top: 500, behavior: 'instant' });
+    // 100 px down the window, and 60 px higher up in the document of the application's page.
+    const scrollBy = takeOverScrolled(500, { '#chapter h2': [600, 540], 'main a[href="/sign-in"]': [600, 540] });
+    // At the top of the document by now, so the text is at 540 and belongs at 100.
+    expect(scrollBy).toHaveBeenCalledExactlyOnceWith(by(440));
     expect(document.activeElement).toBe(had ? at('a[href="/sign-in"]', 1) : document.body);
+  });
+
+  it('goes by the text in sight when the focus is on what is not', () => {
+    open();
+    at('footer a').focus();
+    expect(takeOverScrolled(500, { '#chapter h2': [600, 540] })).toHaveBeenCalledExactlyOnceWith(by(440));
+  });
+
+  it('keeps the scroll where no text of the content is in sight', () => {
+    open();
+    expect(takeOverScrolled(500)).toHaveBeenCalledExactlyOnceWith(by(500));
   });
 
   it('leaves a page at its top alone', () => {
     open();
-    expect(takeOverScrolled(0)).not.toHaveBeenCalled();
+    expect(takeOverScrolled(0, { '#chapter h2': [600, 540] })).not.toHaveBeenCalled();
   });
 
   it('leaves the scroll to the application where the address names a step', () => {
@@ -127,7 +195,7 @@ describe('the place of the keyboard when the application takes the pre-rendered 
     window.history.replaceState(null, '', '/');
   });
 
-  it('keeps the scroll with an address that names no step (the skip link)', () => {
+  it('keeps the scroll itself with an anchor that names no step (the browser may still go to it later)', () => {
     window.history.replaceState(null, '', '#main-content');
     open();
     expect(takeOverScrolled(500)).toHaveBeenCalled();
