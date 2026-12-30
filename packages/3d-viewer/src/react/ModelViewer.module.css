@@ -1106,3 +1106,12 @@
   }
   /* stylelint-enable selector-pseudo-class-no-unknown */
 }
+
+/* A window both narrow and low (800 × 600 at 200 % zoom): at its square the model left no room for the bar below it in
+   the first view. It takes what the header and that bar leave. */
+@media (width < 30rem) and (height < 30rem) {
+  /* stylelint-disable-next-line selector-pseudo-class-no-unknown -- CSS Modules :global, the mark of the host */
+  :global([data-viewer-fill]) .stage:not([data-fullscreen]) .canvas {
+    max-block-size: max(100svh - 8rem, 8rem);
+  }
+}

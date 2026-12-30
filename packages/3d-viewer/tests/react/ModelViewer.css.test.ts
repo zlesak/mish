@@ -121,3 +121,12 @@ it('#843: on a small phone turned to landscape the model is beside the rows, no 
   expect(rule).toContain("grid-template: 'stack below' auto / minmax(0, 1fr) minmax(0, 1fr);");
   expect(rule).toContain('min-block-size: max(100svh - 11rem, 13rem);');
 });
+
+it('#875: in a window narrow and low the model leaves room for the bar below it', () => {
+  const rule = css.slice(css.indexOf('@media (width < 30rem) and (height < 30rem)')).replace(/\s+/g, ' ');
+  expect(rule).toContain('.stage:not([data-fullscreen]) .canvas { max-block-size: max(100svh - 8rem, 8rem); }');
+});
+
+it('#875: the list of areas ends after a whole option', () => {
+  expect(row).toMatch(/\.areas > \.list \{[^}]*max-block-size: calc\(5 \* var\(--mish-size-target-min\)\);/);
+});

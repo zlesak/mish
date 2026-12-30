@@ -168,7 +168,9 @@
 .areas > .list {
   flex: 0 1 auto;
   min-block-size: 0;
-  max-block-size: 15rem;
+
+  /* Whole options: five, not a part of the sixth. */
+  max-block-size: calc(5 * var(--mish-size-target-min));
   overflow: auto;
 }
 

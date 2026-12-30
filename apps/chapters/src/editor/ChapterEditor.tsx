@@ -34,7 +34,7 @@ import { ImportChapterDialog } from './ImportChapterDialog';
 import { PublishDialog } from './PublishDialog';
 import { DEFAULT_CHOICE, type ChoiceProblem, type PublishChoice } from '../access/publish-choice';
 import type { LostRestore } from './History';
-import { SaveNotices } from './SaveNotices';
+import { DeleteFailure, SaveNotices } from './SaveNotices';
 import { useChapterSave } from './useChapterSave';
 import { useReplacedChapter } from './useReplacedChapter';
 import { droppedAreas, undoPlan, type ChapterDraftBody } from './chapterDraft';
@@ -418,6 +418,7 @@ function ChapterEditorForm(props: FormProps) {
       }
     >
       <div className={styles.editor}>
+        <DeleteFailure failure={save.failure} />
         {reloadFailed ? (
           <div ref={reloadFailedRef} tabIndex={-1}>
             <Notification
@@ -474,17 +475,6 @@ function ChapterEditorForm(props: FormProps) {
             onDiscard={discardLocalDraft}
           />
         ) : null}
-
-        <SaveNotices
-          editing={editing}
-          publishFailure={publishFailure}
-          blocked={blocked}
-          picturesLost={picturesLost}
-          findings={blockedFindings.map(sentence)}
-          failure={save.failure}
-          publishFailedRef={publishFailedRef}
-          blockedRef={blockedRef}
-        />
 
         <CheckPanel
           title={t('editor.check.title')}
@@ -614,6 +604,18 @@ function ChapterEditorForm(props: FormProps) {
           dirty={dirty}
           saving={saving}
           takesLong={takesLong}
+          notices={
+            <SaveNotices
+              editing={editing}
+              publishFailure={publishFailure}
+              blocked={blocked}
+              picturesLost={picturesLost}
+              findings={blockedFindings.map(sentence)}
+              failure={save.failure}
+              publishFailedRef={publishFailedRef}
+              blockedRef={blockedRef}
+            />
+          }
           subchapters={subchapterCount}
           models={modelIds.length}
           previewing={mode === 'preview'}

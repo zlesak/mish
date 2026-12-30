@@ -491,7 +491,7 @@
    less the bar above it. */
 @media (width >= 40rem) and (width < 64rem) and (height < 30rem) {
   .columns {
-    --mish-stage-list: 30rem;
+    --mish-stage-list: min(30rem, 150svh);
   }
 
   .columns[data-enlarged] {
@@ -835,6 +835,11 @@
   .columns:not([data-plain], [data-collapsed], [data-enlarged]) .model,
   .columns:not([data-plain])[data-notice] .model {
     min-block-size: max(var(--mish-scene-height-narrow, 40svh), 19.75rem);
+  }
+
+  /* A short phone, where the scene does not stick (320 × 568): its rows left the model 140 px; it may be taller. */
+  .columns:not([data-plain], [data-collapsed], [data-enlarged], [data-notice])[data-loose] .model {
+    min-block-size: 22rem;
   }
 }
 
