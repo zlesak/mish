@@ -99,6 +99,10 @@ test(
       .or(page.getByRole('button', { name: fill(r.stepCorrect, { n: 6 }) }))
       .click();
     await modelRendered(page, 1);
+    // #877: the own answer is the letter with the name of its area.
+    await expect(page.getByRole('article').getByRole('definition').first()).toHaveText(
+      new RegExp(`^${fill(r.areaBeforeName, { letter: 'B' })} (?!${r.areaUnnamed.split(': ')[1]!})\\S`),
+    );
     const note = page.getByTestId('correct-area');
     await expect(note).toContainText(catalogText('viewer:areas.legendCorrect'));
     await expect(page.getByText(catalogText('viewer:areas.legendSelected'))).toBeVisible();

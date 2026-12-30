@@ -294,6 +294,7 @@ export function toResult(doc: ResultDocument, userName: string | null | undefine
       maxPoints: i.maxPoints,
       question: contractQuestion(i.question),
       answer: i.answer,
+      ...(i.answerAreaName === undefined ? {} : { answerAreaName: i.answerAreaName }),
       ...(i.correctAnswer === undefined ? {} : { correctAnswer: i.correctAnswer }),
     })),
   };

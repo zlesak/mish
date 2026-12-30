@@ -121,7 +121,7 @@
             "items": []
           },
           {
-            "content": "<b>Označení na modelu</b>: vyberte publikovaný model a jeho texturu s oblastmi. Správnou oblast vyberte v seznamu vedle 3D scény (jde v něm hledat) nebo kliknutím do modelu. Scéna ukazuje stejnou texturu jako studentovi. Studenti ale názvy oblastí neuvidí, jen písmena. Když už vybraná oblast v modelu není, editor to u otázky řekne, dokud nevyberete jinou.",
+            "content": "<b>Označení na modelu</b>: vyberte publikovaný model a jeho texturu s oblastmi. Správnou oblast vyberte v seznamu vedle 3D scény (jde v něm hledat) nebo kliknutím do modelu. Scéna ukazuje stejnou texturu jako studentovi. Studenti ale během pokusu názvy oblastí neuvidí, jen písmena; ve výsledku se jim ukáže název oblasti, kterou sami vybrali. Když už vybraná oblast v modelu není, editor to u otázky řekne, dokud nevyberete jinou.",
             "meta": {},
             "items": []
           }

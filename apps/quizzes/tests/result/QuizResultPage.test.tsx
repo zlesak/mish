@@ -127,7 +127,7 @@ describe('result items (R45, R47)', () => {
     expect(within(multi).getByText('Ulna')).toBeTruthy();
     expect(within(multi).queryByText(t('result.correctAnswer'))).toBeNull();
     const texture = await goToQuestion(6, 'Incorrect');
-    expect(within(texture).getByText(t('result.area', { letter: 'B' }))).toBeTruthy();
+    expect(within(texture).getByText(t('result.areaUnnamed', { letter: 'B' }))).toBeTruthy();
     await within(texture).findByTestId('viewer');
     expect(viewerProps.last?.['highlightedArea']).toMatchObject({ letter: 'B' });
     expect(viewerProps.last).not.toHaveProperty('correctArea');
@@ -227,8 +227,16 @@ describe('result items (R45, R47)', () => {
 
 describe('#671: the name of the correct area (ASM-071)', () => {
   const NAME = 'caput femoris';
-  const withKey = (areaName?: string) => {
+  const OWN = 'trochanter minor';
+  const answered = (extra: Record<string, unknown> = {}) => {
     const base = result();
+    return result({
+      ...extra,
+      items: base.items.map((item) => (item.questionId === 'q6' ? { ...item, answerAreaName: OWN } : item)),
+    });
+  };
+  const withKey = (areaName?: string) => {
+    const base = answered();
     return result({
       showsCorrectAnswers: true,
       items: base.items.map((item) =>
@@ -244,17 +252,17 @@ describe('#671: the name of the correct area (ASM-071)', () => {
   const answerOf = (item: HTMLElement, term: string) => within(item).getByText(term).nextElementSibling!.textContent;
 
   for (const lng of ['cs', 'en'] as const) {
-    it(`${lng}: the name stands after the letter of the correct answer, not of the student's own`, async () => {
+    it(`${lng}: each name stands after its own letter`, async () => {
       await i18n.changeLanguage(lng);
       try {
         serve(withKey(NAME));
         render(remote(i18n, PATH));
         const item = await goToQuestion(6, 'Incorrect');
         expect(answerOf(item, t('result.correctAnswer'))).toBe(lng === 'cs' ? `Oblast C: ${NAME}` : `Area C: ${NAME}`);
-        expect(answerOf(item, t('result.answer'))).toBe(t('result.area', { letter: 'B' }));
+        expect(answerOf(item, t('result.answer'))).toBe(lng === 'cs' ? `Oblast B: ${OWN}` : `Area B: ${OWN}`);
         expect(item.querySelectorAll('[lang]')).toHaveLength(0);
-        // the name alone is isolated from the direction of the line
-        expect([...item.querySelectorAll('bdi')].map((e) => e.textContent)).toEqual([NAME]);
+        // the names alone are isolated from the direction of the line
+        expect([...item.querySelectorAll('bdi')].map((e) => e.textContent)).toEqual([OWN, NAME]);
       } finally {
         await i18n.changeLanguage('cs');
       }
@@ -267,7 +275,7 @@ describe('#671: the name of the correct area (ASM-071)', () => {
     render(remote(i18n, PATH));
     const item = await goToQuestion(6, 'Incorrect');
     expect(answerOf(item, t('result.correctAnswer'))).toBe(`Oblast C: ${odd}`);
-    expect(item.querySelector('bdi')!.textContent).toBe(odd);
+    expect([...item.querySelectorAll('bdi')].map((e) => e.textContent)).toEqual([OWN, odd]);
     expect(item.querySelector('b')).toBeNull();
   });
 
@@ -278,12 +286,45 @@ describe('#671: the name of the correct area (ASM-071)', () => {
     expect(answerOf(item, t('result.correctAnswer'))).toBe('Oblast C: název není k dispozici');
   });
 
-  it('with the answers hidden the page says nothing about a name', async () => {
+  for (const [reader, extra] of [
+    ['the student', {}],
+    ['a teacher reading it', { userName: 'Bart' }],
+  ] as const) {
+    it(`#877, ${reader}: with the answers hidden the own area is still named, no correct answer`, async () => {
+      serve(answered(extra));
+      render(remote(i18n, PATH));
+      const item = await goToQuestion(6, 'Incorrect');
+      expect(answerOf(item, t('result.answer'))).toBe(`Oblast B: ${OWN}`);
+      expect(within(item).queryByText(t('result.correctAnswer'))).toBeNull();
+      expect(item.textContent).not.toContain(NAME);
+    });
+
+    it(`#877, ${reader}: with the answers shown both areas are named`, async () => {
+      const shown = withKey(NAME);
+      serve({ ...shown, ...extra });
+      render(remote(i18n, PATH));
+      const item = await goToQuestion(6, 'Incorrect');
+      expect(answerOf(item, t('result.answer'))).toBe(`Oblast B: ${OWN}`);
+      expect(answerOf(item, t('result.correctAnswer'))).toBe(`Oblast C: ${NAME}`);
+    });
+  }
+
+  it('#877: an older answer without a readable name keeps its letter, and no answer stays "no answer"', async () => {
     serve(result());
     render(remote(i18n, PATH));
     const item = await goToQuestion(6, 'Incorrect');
-    expect(item.textContent).not.toContain('název');
-    expect(within(item).queryByText(t('result.correctAnswer'))).toBeNull();
+    expect(answerOf(item, t('result.answer'))).toBe('Oblast B: název není k dispozici');
+    cleanup();
+    const base = result();
+    serve(
+      result({
+        items: base.items.map((i) =>
+          i.questionId === 'q6' ? { ...i, answer: null, outcome: 'unanswered', points: 0 } : i,
+        ),
+      }),
+    );
+    render(remote(i18n, PATH));
+    expect(answerOf(await goToQuestion(6, 'Unanswered'), t('result.answer'))).toBe(t('result.noAnswer'));
   });
 
   it('the name is not handed to the model and no request or console line carries it', async () => {
@@ -294,6 +335,7 @@ describe('#671: the name of the correct area (ASM-071)', () => {
     const item = await goToQuestion(6, 'Incorrect');
     await within(item).findByTestId('viewer');
     expect(JSON.stringify(viewerProps.last)).not.toContain(NAME);
+    expect(JSON.stringify(viewerProps.last)).not.toContain(OWN);
     expect(JSON.stringify(fake.calls)).not.toContain(NAME);
     expect(JSON.stringify(logs.flatMap((l) => l.mock.calls))).not.toContain(NAME);
     for (const l of logs) l.mockRestore();

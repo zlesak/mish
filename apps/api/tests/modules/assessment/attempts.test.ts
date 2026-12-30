@@ -1024,8 +1024,15 @@ describe('the answer key never reaches a student before R47 allows it (S1, ASM-0
       expect(json).toMatch(new RegExp(`\\{"letter":"[A-Z]+","color":"${AREA}"\\}`));
     }
     // R50 / PV-6: area ids and names never reach the student (letters are {letter, color} only)
-    for (const body of [started.body, done.body])
+    // (the result names only the area the student answered with, ASM-071)
+    const ownNameOut = {
+      ...done.body,
+      items: done.body.items.map(({ answerAreaName: _, ...rest }: Record<string, unknown>) => rest),
+    };
+    for (const body of [started.body, ownNameOut])
       expect(JSON.stringify(body)).not.toMatch(/area-lalok|area-krk|Lalok|Krk/);
+    expect(done.body.items.find((i: { questionId: string }) => i.questionId === 'q6').answerAreaName).toBe('Lalok');
+    expect(JSON.stringify(done.body)).not.toMatch(/area-lalok|area-krk|Krk/);
     // S3: the attempt model is files and version only
     const q6 = started.body.questions.find((q: { questionId: string }) => q.questionId === 'q6');
     expect(q6.model).toEqual({
@@ -1054,7 +1061,7 @@ describe('the answer key never reaches a student before R47 allows it (S1, ASM-0
       expect(JSON.stringify(body)).toMatch(/KANAREK-1/);
       const stripped = {
         ...body,
-        items: body.items.map(({ correctAnswer: _, ...rest }: { correctAnswer: unknown }) => rest),
+        items: body.items.map(({ correctAnswer: _, answerAreaName: __, ...rest }: Record<string, unknown>) => rest),
       };
       expect(JSON.stringify(stripped)).not.toMatch(/kanarek/i);
       expect(body.items.find((i: { questionId: string }) => i.questionId === 'q6').correctAnswer).toEqual({
@@ -1062,7 +1069,8 @@ describe('the answer key never reaches a student before R47 allows it (S1, ASM-0
         letter: letterFor(started.body),
         areaName: 'Lalok',
       });
-      // ASM-071: the name is a part of the revealed key, so it is nowhere outside it; the id is nowhere at all
+      // ASM-071: the correct area's name is a part of the revealed key; outside it only the student's own answer is
+      // named (`answerAreaName`); the id is nowhere at all
       expect(JSON.stringify(stripped)).not.toMatch(/Lalok|areaName/);
       expect(JSON.stringify(body)).not.toMatch(/area-|Krk|Nos"/);
     }

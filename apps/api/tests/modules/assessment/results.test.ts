@@ -269,18 +269,39 @@ describe('correct answers (R47, ASM-053)', () => {
 
 // --------------------------------------------------------------------------- the name of the correct area (ASM-071)
 
-describe('the name of the correct area (#671, ASM-071, ASM-053)', () => {
-  /** Names that occur nowhere else: the key's area and two others of the texture. */
+describe('the names of areas in a result (#671, #877, ASM-071, ASM-053)', () => {
+  /** Names that occur nowhere else: the key's area, the one the student chooses and a third one of the texture. */
   const NAME = 'JMENO-SPRAVNE';
-  const OTHERS = /JMENO-JINE|area-lalok|area-krk|area-nos/;
+  const OWN = 'JMENO-JINE 1';
+  const OTHERS = /JMENO-JINE 2|area-lalok|area-krk|area-nos/;
   const named = {
     ...MODEL,
     areas: { t1: AREAS.map((a, i) => ({ ...a, name: i === 0 ? NAME : `JMENO-JINE ${i}` })) },
   };
   const publish = (showCorrectAnswers: boolean) =>
     h.quizzes.put('quiz-1', { quiz: fullQuiz({ showCorrectAnswers }), models: new Map([['m1', named]]) });
-  const q6 = (body: { items: { questionId: string; correctAnswer?: Record<string, unknown> }[] }) =>
-    body.items.find((i) => i.questionId === 'q6')!.correctAnswer;
+  type Item = { questionId: string; correctAnswer?: Record<string, unknown>; answerAreaName?: string };
+  const itemOf = (body: { items: Item[] }) => body.items.find((i) => i.questionId === 'q6')!;
+  const q6 = (body: { items: Item[] }) => itemOf(body).correctAnswer;
+  /** A result of bart's that chose the second area, not the correct one. */
+  async function takeWrong(): Promise<string> {
+    const started = await h
+      .http()
+      .post('/api/attempts')
+      .set(await bart())
+      .send({ quizId: 'quiz-1' });
+    const res = await h
+      .http()
+      .post(`/api/attempts/${started.body.attemptId}/submit`)
+      .set({ ...(await bart()), 'Idempotency-Key': `key-${started.body.attemptId}` })
+      .send({
+        answers: [
+          { questionId: 'q6', answer: { type: 'TEXTURE_CLICK', letter: letterFor(started.body, AREAS[1]!.color) } },
+        ],
+      });
+    expect(res.status).toBe(201);
+    return res.body.id as string;
+  }
 
   /** What happens between the submission and the reading. */
   const worlds = {
@@ -304,7 +325,7 @@ describe('the name of the correct area (#671, ASM-071, ASM-053)', () => {
         try {
           await ownerEvent('quiz-1', 'alice', 1);
           publish(published);
-          const id = await takeQuiz();
+          const id = await takeWrong();
           await change();
           const modelReads = [
             vi.spyOn(fakeModelsApi, 'getAreas'),
@@ -323,11 +344,14 @@ describe('the name of the correct area (#671, ASM-071, ASM-053)', () => {
             expect(res.body.showsCorrectAnswers).toBe(sees);
             const json = JSON.stringify(res.body);
             expect(json).not.toMatch(OTHERS);
+            // ASM-071: the own answer is named for every reader, once
+            expect(itemOf(res.body).answerAreaName).toBe(OWN);
+            expect(json.split(OWN)).toHaveLength(2);
             if (sees) {
               expect(q6(res.body)).toEqual({ type: 'TEXTURE_CLICK', letter: expect.any(String), areaName: NAME });
               expect(json.split(NAME)).toHaveLength(2);
             } else {
-              expect(json).not.toMatch(/JMENO|areaName|"correctAnswer"/);
+              expect(json).not.toMatch(/JMENO-SPRAVNE|"areaName"|"correctAnswer"/);
             }
           }
           for (const who of [dana, bert]) {
@@ -339,7 +363,7 @@ describe('the name of the correct area (#671, ASM-071, ASM-053)', () => {
             for (const who of [bart, alice, carol]) {
               const res = await get(url, who);
               expect(res.headers['cache-control']).toBe('no-store');
-              expect(JSON.stringify(res.body)).not.toMatch(/JMENO|areaName/);
+              expect(JSON.stringify(res.body)).not.toMatch(/JMENO|AreaName|areaName/);
             }
           // The name comes with the result itself: no read of any model, whatever happened to it.
           for (const read of modelReads) expect(read).not.toHaveBeenCalled();
@@ -352,7 +376,7 @@ describe('the name of the correct area (#671, ASM-071, ASM-053)', () => {
     }
   }
 
-  it('a student who chose another area: the name belongs to the correct one, the chosen area has its letter only', async () => {
+  it('a student who chose another area: each name belongs to its own area', async () => {
     publish(true);
     const started = await h
       .http()
@@ -372,6 +396,7 @@ describe('the name of the correct area (#671, ASM-071, ASM-053)', () => {
       const item = body.items.find((i: { questionId: string }) => i.questionId === 'q6');
       expect(item.outcome).toBe('incorrect');
       expect(item.answer).toEqual({ type: 'TEXTURE_CLICK', letter: chosen });
+      expect(item.answerAreaName).toBe(OWN);
       expect(item.correctAnswer).toEqual({ type: 'TEXTURE_CLICK', letter: letterFor(started.body), areaName: NAME });
       expect(JSON.stringify(body)).not.toMatch(OTHERS);
     }
@@ -379,12 +404,13 @@ describe('the name of the correct area (#671, ASM-071, ASM-053)', () => {
 
   it('a change of the setting applies to the name at the next reading', async () => {
     publish(false);
-    const id = await takeQuiz();
-    expect(JSON.stringify((await get(`/api/results/${id}`, bart)).body)).not.toMatch(/JMENO|areaName/);
+    const id = await takeWrong();
+    const hidden = /JMENO-SPRAVNE|"areaName"/;
+    expect(JSON.stringify((await get(`/api/results/${id}`, bart)).body)).not.toMatch(hidden);
     publish(true);
     expect(q6((await get(`/api/results/${id}`, bart)).body)).toMatchObject({ areaName: NAME });
     publish(false);
-    expect(JSON.stringify((await get(`/api/results/${id}`, bart)).body)).not.toMatch(/JMENO|areaName/);
+    expect(JSON.stringify((await get(`/api/results/${id}`, bart)).body)).not.toMatch(hidden);
   });
 
   it('a stored result without a name of the area is read with the letter alone', async () => {
@@ -395,6 +421,7 @@ describe('the name of the correct area (#671, ASM-071, ASM-053)', () => {
     expect(res.status).toBe(200);
     expectShape('QuizResult', res.body);
     expect(q6(res.body)).toEqual({ type: 'TEXTURE_CLICK', letter: expect.any(String) });
+    expect(itemOf(res.body)).not.toHaveProperty('answerAreaName');
   });
 
   it('an attempt never carries the name or the id of an area, with the answers published', async () => {
