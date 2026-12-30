@@ -1,6 +1,18 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ComponentType } from 'react';
+import {
+  Component,
+  createElement,
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ComponentType,
+  type ReactNode,
+} from 'react';
 import type { StageShot, StageViewerProps } from '@mish/3d-viewer';
 import { useTranslation } from '@mish/i18n';
+import { noteFailedLoad } from '@mish/ui/app-header';
 import { StageCallout } from '@mish/ui/stage-callout';
 import { reportBoundaryError } from '../observability/rum';
 import { arrangeLabels, COVERS_STAGE } from './arrangeLabels';
@@ -11,16 +23,54 @@ import styles from './StageView.module.css';
 
 // The viewer and `three` come in only here, after the gate (stageGate.ts): this import() is the one place of the shell
 // that refers to them, so the first load of `/` has none of their code (budgets.spec.ts).
-// A viewer whose code does not load leaves the poster, like any other failure of the live model.
-const StageViewer = lazy(() =>
-  import('@mish/3d-viewer').then(
-    (module) => ({ default: module.StageViewer }),
-    (error: Error): { default: ComponentType<StageViewerProps> } => {
-      reportBoundaryError(error);
-      return { default: ({ onError }) => <Unloaded error={error} onError={onError} /> };
-    },
-  ),
-);
+// A viewer whose code does not load leaves the poster, like any other failure of the live model. It is asked for again,
+// once, by the next visit of the page (#879): `React.lazy` would keep the failure for good.
+const lazyViewer = () =>
+  lazy(() =>
+    import('@mish/3d-viewer')
+      // In two steps: after a failed load a module may be half built, and then reading its export throws.
+      .then((module): { default: ComponentType<StageViewerProps> } => ({ default: module.StageViewer }))
+      .catch((error: Error): { default: ComponentType<StageViewerProps> } => {
+        reportBoundaryError(error);
+        noteFailedLoad(error);
+        StageViewer = lazyViewer();
+        return { default: ({ onError }) => <Unloaded error={error} onError={onError} /> };
+      }),
+  );
+let StageViewer = lazyViewer();
+
+function LiveStage(props: StageViewerProps) {
+  // The one of this mount, so a viewer that failed is not asked for again by a render. The boundary is inside: state of
+  // a component that suspends before it is on the page does not last.
+  const [Current] = useState(() => StageViewer);
+  return (
+    <StageBoundary onError={props.onError}>
+      <Suspense fallback={null}>{createElement(Current, props)}</Suspense>
+    </StageBoundary>
+  );
+}
+
+/** What the viewer throws while it renders, e.g. half built as above, ends like its code not coming: never the page. */
+class StageBoundary extends Component<
+  { onError: StageViewerProps['onError']; children: ReactNode },
+  { failed: boolean }
+> {
+  override state = { failed: false };
+
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+
+  override componentDidCatch(error: Error) {
+    reportBoundaryError(error);
+    noteFailedLoad(error);
+    this.props.onError?.(error);
+  }
+
+  override render() {
+    return this.state.failed ? null : this.props.children;
+  }
+}
 
 function Unloaded({ error, onError }: { error: Error; onError: StageViewerProps['onError'] }) {
   useEffect(() => onError?.(error), [error, onError]);
@@ -203,26 +253,24 @@ export function StageView({
         </div>
       ) : null}
       {showViewer ? (
-        <Suspense fallback={null}>
-          <StageViewer
-            model={source.model}
-            areas={source.areas}
-            shot={shot}
-            highlight={highlight}
-            paintAll={paintAll}
-            anchors={labels}
-            onProject={onProject}
-            onPick={onPick}
-            label={label}
-            // The gate has probed WebGL 2 already (once, when idle).
-            detectWebGL2={() => true}
-            onReady={() => {
-              setLive(true);
-              onLive();
-            }}
-            onError={onError}
-          />
-        </Suspense>
+        <LiveStage
+          model={source.model}
+          areas={source.areas}
+          shot={shot}
+          highlight={highlight}
+          paintAll={paintAll}
+          anchors={labels}
+          onProject={onProject}
+          onPick={onPick}
+          label={label}
+          // The gate has probed WebGL 2 already (once, when idle).
+          detectWebGL2={() => true}
+          onReady={() => {
+            setLive(true);
+            onLive();
+          }}
+          onError={onError}
+        />
       ) : null}
       {showViewer ? (
         <div ref={labelsRef} className={styles.labels} aria-hidden="true">

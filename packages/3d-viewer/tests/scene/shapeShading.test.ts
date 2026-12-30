@@ -10,7 +10,7 @@ function shaded(material: THREE.Material): boolean {
   const source = THREE.ShaderLib.standard.fragmentShader;
   const shader = { uniforms: {}, fragmentShader: source };
   material.onBeforeCompile(shader as unknown as THREE.WebGLProgramParametersWithUniforms, {} as THREE.WebGLRenderer);
-  return shader.fragmentShader.includes('#if ! defined( USE_MAP ) && ! defined( USE_LIGHTMAP )\n\tvec3 mishBase');
+  return shader.fragmentShader.includes('! defined( USE_MAP ) && ! defined( USE_LIGHTMAP ) )\n\tvec3 mishBase');
 }
 
 const materialsOf = (root: THREE.Object3D) => root.children.flatMap((child) => [(child as THREE.Mesh).material].flat());
@@ -74,5 +74,25 @@ describe('a surface without a texture is shaded by its shape (#838)', () => {
     model.applyTexture(new THREE.Texture());
     model.restoreBaseMaterials();
     expect(materialsOf(model.modelLoader!)[0]!.onBeforeCompile).toBe(THREE.Material.prototype.onBeforeCompile);
+  });
+});
+
+/** A highlight drawn over an areas texture, with no main texture under it (#879). */
+const painted = () => Object.assign(new THREE.Texture(), { userData: { painted: true } });
+const drawnShaded = (material: THREE.Material) => shaded(material) && 'MISH_PAINTED' in (material.defines ?? {});
+
+describe('an area highlighted on a surface without a texture of its own keeps its shape (#879)', () => {
+  it('a loaded file without one, until another texture takes its place', async () => {
+    const model = await load();
+    model.applyTexture(painted());
+    expect(materialsOf(model.modelLoader!).map(drawnShaded)).toEqual([true]);
+    model.applyTexture(new THREE.Texture());
+    expect(materialsOf(model.modelLoader!).map(drawnShaded)).toEqual([false]);
+  });
+
+  it("a surface with the file's own texture stays as it was", () => {
+    const model = textured(new THREE.MeshStandardMaterial({ map: new THREE.Texture() }));
+    model.applyTexture(painted());
+    expect(materialsOf(model.modelLoader!).map(drawnShaded)).toEqual([false]);
   });
 });

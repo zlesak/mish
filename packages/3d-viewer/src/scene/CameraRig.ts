@@ -310,6 +310,12 @@ export class CameraRig {
     return () => view === this.viewGeneration;
   }
 
+  /** Whether the user has left the camera alone since now; unlike {@link holdView} it asks for nothing. */
+  watchUser(): () => boolean {
+    const view = this.viewGeneration;
+    return () => view === this.viewGeneration;
+  }
+
   /**
    * Like {@link holdView}, counted from the last request made through it, or from now without one.
    *

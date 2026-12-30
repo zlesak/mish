@@ -19,6 +19,7 @@ import type {
 import { LazySection, lazyRetry, Notification } from '@mish/ui/notification';
 import { SceneWait, useSceneBox } from './sceneStage';
 import { FullscreenTimeWarning, TimeWarningContext } from './timeWarning';
+import { loadTextureScene } from './sceneCode';
 import { useViewerFailed } from './viewerFailed';
 import { GoneAnnouncement, GoneMessage, useModelGone } from './modelGone';
 import styles from './Player.module.css';
@@ -26,7 +27,7 @@ import { canDrawModels } from './webgl';
 
 // The 3D viewer is downloaded only when a texture question is shown (R51, nfr.md: a quiz without one never fetches
 // three): its own chunk, imported on first render.
-const TextureScene = lazyRetry(() => import('./TextureScene'));
+const TextureScene = lazyRetry(loadTextureScene);
 
 /** Longest open answer the server accepts (R42, assessment.yaml OpenTextAnswer.text). */
 export const OPEN_ANSWER_MAX = 1000;

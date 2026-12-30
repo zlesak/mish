@@ -9,10 +9,10 @@ import * as THREE from 'three';
  *
  * Only the diffuse light is changed: what the material draws over it (occlusion, transmission, emission, sheen,
  * clearcoat) stays. No light is added to the scene, and the code is compiled out of a material with a colour map or a
- * light map.
+ * light map, unless the map is paint over such a surface ({@link shadePainted}).
  */
 const SHADE = /* glsl */ `
-#if ! defined( USE_MAP ) && ! defined( USE_LIGHTMAP )
+#if defined( MISH_PAINTED ) || ( ! defined( USE_MAP ) && ! defined( USE_LIGHTMAP ) )
 	vec3 mishBase = diffuseColor.rgb * 1.6;
 	float mishWhite = smoothstep( 0.3, 0.6, min( mishBase.r, min( mishBase.g, mishBase.b ) ) );
 	mishBase *= mix( 1.0, min( 1.0, 0.58 / max( max( mishBase.r, max( mishBase.g, mishBase.b ) ), 0.0001 ) ), mishWhite );
@@ -47,7 +47,23 @@ export function shadeUntextured(object: THREE.Object3D | THREE.Material | THREE.
     });
   }
   if (!isLit(object) || (object as THREE.MeshStandardMaterial).map) return;
-  object.onBeforeCompile = compileShaded;
-  object.customProgramCacheKey = shadedKey;
-  object.needsUpdate = true;
+  compileAsShape(object);
+}
+
+function compileAsShape(material: THREE.Material): void {
+  material.onBeforeCompile = compileShaded;
+  material.customProgramCacheKey = shadedKey;
+  material.needsUpdate = true;
+}
+
+/**
+ * `painted`: the map now on `material` is an area highlighted over its areas texture, on a surface that has no colour
+ * map of its own (#879); it is shaded as that surface is. Any other map takes the shading off again.
+ */
+export function shadePainted(material: THREE.Material, painted: boolean): void {
+  if (!isLit(material)) return;
+  const { MISH_PAINTED: _, ...defines } = (material.defines ?? {}) as Record<string, unknown>;
+  material.defines = painted ? { ...defines, MISH_PAINTED: '' } : defines;
+  if (painted) compileAsShape(material);
+  else material.needsUpdate = true;
 }

@@ -36,4 +36,52 @@ describe('the stage on demand', () => {
     await waitFor(() => expect(onError).toHaveBeenCalledTimes(1));
     expect(container.childElementCount).toBe(0);
   });
+
+  it('code that did not load is asked for again by the next stage, once for each (#879)', async () => {
+    let tries = 0;
+    const StageViewer = await subject(() => {
+      if (++tries === 1) throw new Error('Loading chunk failed');
+      return loads();
+    });
+    const onError = vi.fn();
+    const first = render(<StageViewer {...props} onError={onError} />);
+    await waitFor(() => expect(onError).toHaveBeenCalledTimes(1));
+    first.rerender(<StageViewer {...props} label="Jiný" onError={onError} />);
+    expect(tries).toBe(1);
+    first.unmount();
+    render(<StageViewer {...props} />);
+    expect(await screen.findByText('Model')).toBeDefined();
+    expect(tries).toBe(2);
+  });
+
+  it.each([
+    [
+      'an export that throws on access',
+      () => ({
+        get StageViewer(): never {
+          throw new ReferenceError("Cannot access 't6' before initialization");
+        },
+      }),
+    ],
+    [
+      'a stage that throws while it renders',
+      () => ({
+        StageViewer: () => {
+          throw new TypeError('e.x is not a function');
+        },
+      }),
+    ],
+  ])('%s ends in onError, not in the page (#879)', async (_, code) => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const StageViewer = await subject(code);
+    const onError = vi.fn();
+    render(
+      <>
+        <p>the page</p>
+        <StageViewer {...props} onError={onError} />
+      </>,
+    );
+    await waitFor(() => expect(onError).toHaveBeenCalled());
+    expect(screen.getByText('the page')).toBeDefined();
+  });
 });
