@@ -226,6 +226,19 @@ describe('#452 round 2: hover gap, outside click, Tab out, a panel that scrolls'
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Za' }));
   });
 
+  it('Option+Tab (Safari) goes out of a scrolling panel to the control after "?", as Tab does', async () => {
+    vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(400);
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(100);
+    const user = userEvent.setup();
+    render(<Host />);
+    await user.click(trigger());
+    const region = await screen.findByRole('region', { name: LABEL });
+    region.focus();
+    fireEvent.keyDown(region, { key: 'Tab', altKey: true });
+    expect(panel()).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Za' }));
+  });
+
   it('a panel that fits is no tab stop and no region: Tab from "?" goes on and closes it', async () => {
     const user = userEvent.setup();
     render(<Host />);
