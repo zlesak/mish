@@ -172,6 +172,21 @@ describe('useLeaveGuard: a save on its way (#715)', () => {
     await act(async () => finish());
   });
 
+  it('#881: a second "save and leave" keeps its destination when the first one gives up', async () => {
+    navigate.mockReset();
+    render(<Saving dirty />);
+    let drop!: () => void;
+    let finish!: () => void;
+    ask();
+    void act(() => void own.saveThenLeave(() => new Promise<void>((resolve) => (drop = resolve))));
+    ask();
+    void act(() => void own.saveThenLeave(() => new Promise<void>((resolve) => (finish = resolve))));
+    await act(async () => drop());
+    act(() => own.release('/done'));
+    expect(navigate).toHaveBeenCalledExactlyOnceWith('/chapters', { state: { savedAt: expect.any(Number) } });
+    await act(async () => finish());
+  });
+
   it('release() takes the author where the open question was about', () => {
     navigate.mockReset();
     render(<Saving dirty sending />);

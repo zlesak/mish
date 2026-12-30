@@ -58,7 +58,8 @@ for (const native of [true, false])
     test(
       `${native ? 'full screen' : 'its replacement'} lasts from ${from.width} to ${to.width} px`,
       { tag: '@cross-browser' },
-      async ({ page, context }) => {
+      async ({ page, context, browserName }) => {
+        test.skip(browserName === 'firefox', 'no WebGL 2 in headless Firefox on the runner');
         test.setTimeout(90_000);
         await useSession(context, 'bart');
         if (!native)
