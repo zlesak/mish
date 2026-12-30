@@ -164,6 +164,34 @@ for (const [name, upright] of [
       await page.setViewportSize(onItsSide);
       await settled();
       await expect.poll(step).toBe('intro');
+      await page.setViewportSize(upright);
+      await settled();
+      // Below the story: the block at the same line of the window stays there.
+      const blocks = 'main [data-story] + div > section';
+      const block = () =>
+        page.evaluate((selector) => {
+          const line = innerHeight * (matchMedia('(min-width: 48rem)').matches ? 0.55 : 0.75);
+          return [...document.querySelectorAll(selector)].findLastIndex(
+            (section) => section.getBoundingClientRect().top < line,
+          );
+        }, blocks);
+      for (const index of [1, 2]) {
+        await page
+          .locator(blocks)
+          .nth(index)
+          .evaluate((element) => {
+            const line = innerHeight * (matchMedia('(min-width: 48rem)').matches ? 0.55 : 0.75);
+            const { top, height } = element.getBoundingClientRect();
+            scrollBy({ top: top + height / 3 - line, behavior: 'instant' });
+          });
+        await settled();
+        await expect.poll(block).toBe(index);
+        for (const size of [onItsSide, upright, onItsSide, upright]) {
+          await page.setViewportSize(size);
+          await settled();
+          await expect.poll(block, `block ${index} at ${size.width}x${size.height}`).toBe(index);
+        }
+      }
       await context.close();
     },
   );
