@@ -3,6 +3,7 @@
 // a full group.
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { BrowserRouter } from 'react-router';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { I18n } from '@mish/i18n';
 import { fakeAuth, tokensFor } from '../auth';
@@ -206,6 +207,11 @@ describe('#881: Back closes the dialog opened by its button, and the list stays'
     await screen.findByRole('dialog', { name: t('join.title') });
     return user;
   };
+  /** The dialog has the keyboard: Escape goes to it. */
+  const dialogReady = async () => {
+    const field = within(await screen.findByRole('dialog', { name: t('join.title') })).getByRole('textbox');
+    await waitFor(() => expect(document.activeElement).toBe(field));
+  };
   const listKept = async () => {
     await waitFor(() => expect(dialog()).toBeNull());
     expect(currentLocation()).toBe('/courses?q=mo');
@@ -264,16 +270,64 @@ describe('#881: Back closes the dialog opened by its button, and the list stays'
     await oneStepFromGroups();
   });
 
-  it('a search written after the dialog opened keeps it open; closing keeps the search', async () => {
+  it.each(['Back', 'Escape'])(
+    'a search still waiting for its pause goes to the list, not to the dialog: closed by %s, it stays and no entry is left',
+    async (way) => {
+      courses = [course];
+      const user = userEvent.setup();
+      render(browserRemote(i18n, '/courses/groups'));
+      await screen.findByRole('heading', { level: 1 });
+      await act(async () => void goTo('/courses'));
+      await screen.findByRole('link', { name: 'Mozek' });
+      await user.type(screen.getByRole('searchbox'), 'mo');
+      await user.click(button());
+      await screen.findByRole('dialog', { name: t('join.title') });
+      // Longer than the pause: nothing more is written under the dialog.
+      const entries = window.history.length;
+      await act(() => new Promise((resolve) => setTimeout(resolve, 400)));
+      expect(window.history.length).toBe(entries);
+      expect(currentLocation()).toBe('/courses?q=mo');
+      if (way === 'Back') await browserStep(-1);
+      else await user.keyboard('{Escape}');
+      await listKept();
+      await browserStep(-1);
+      await waitFor(() => expect(currentLocation()).toBe('/courses'));
+      expect(dialog()).toBeNull();
+      await oneStepFromGroups();
+    },
+  );
+
+  it('the button pressed twice at once opens one dialog, and closing it works', async () => {
     courses = [course];
     const user = userEvent.setup();
-    render(browserRemote(i18n, '/courses'));
+    render(browserRemote(i18n, '/courses/groups'));
+    await screen.findByRole('heading', { level: 1 });
+    await act(async () => void goTo('/courses?q=mo'));
     await screen.findByRole('link', { name: 'Mozek' });
-    await user.type(screen.getByRole('searchbox'), 'mo');
+    button().focus();
+    const entries = window.history.length;
+    act(() => {
+      button().click();
+      button().click();
+    });
+    await dialogReady();
+    expect(window.history.length).toBe(entries + 1);
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(dialog()).toBeNull());
+    await oneStepFromGroups();
+  });
+
+  it('a page read again with the dialog open: closed, the keyboard goes to the button', async () => {
+    courses = [course];
+    const user = userEvent.setup();
+    const { unmount } = render(browserRemote(i18n, '/courses?q=mo'));
+    await screen.findByRole('link', { name: 'Mozek' });
     await user.click(button());
     await screen.findByRole('dialog', { name: t('join.title') });
-    await waitFor(() => expect(currentLocation()).toBe('/courses?q=mo'));
-    expect(dialog()).toBeTruthy();
+    unmount();
+    // The same history entry, as after a reload.
+    render(remote(i18n, '/courses?q=mo', undefined, BrowserRouter));
+    await dialogReady();
     await user.keyboard('{Escape}');
     await listKept();
   });

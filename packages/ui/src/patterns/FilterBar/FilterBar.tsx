@@ -1,4 +1,14 @@
-import { Suspense, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import {
+  Suspense,
+  useEffect,
+  useId,
+  useImperativeHandle,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from 'react';
 import { filterGlyph } from '../../internal/glyphs';
 import { Icon, SvgIcon } from '../../internal/Icon';
 import { cx } from '../../internal/cx';
@@ -36,6 +46,8 @@ export interface FilterBarProps {
      * The listing then asks the API once per pause, not once per letter. Default 0: every key at once.
      */
     debounceMs?: number;
+    /** Sends a search still waiting for `debounceMs` now, for what the page opens over the listing (#881). */
+    flushRef?: RefObject<(() => void) | null>;
   };
   /** Quick switch "Vše / Moje / Moje koncepty" (teachers only). Rendered only when it has options. */
   scope?: { label: string; options: readonly FilterOption[]; value: string; onChange: (id: string) => void };
@@ -132,6 +144,7 @@ export function FilterBar({
     search.onChange,
     search.debounceMs ?? 0,
   );
+  useImperativeHandle(search.flushRef, () => flushSearch);
   const barRef = useRef<HTMLFormElement>(null);
   const narrow = useNarrow(barRef) && !!panel;
   const toggleRef = useRef<HTMLButtonElement>(null);

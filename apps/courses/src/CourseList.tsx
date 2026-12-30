@@ -77,8 +77,8 @@ export function CourseListPage(props: RemoteAppProps) {
   );
 }
 
-/** The state of the history entry the button adds; `search`: the list's query under the dialog. */
-type JoinEntry = { join?: { search: string } } | null;
+/** The state of the history entry the button adds. */
+type JoinEntry = { join?: true } | null;
 
 function useAtJoin(basePath: string): boolean {
   return useLocation().pathname.replace(/\/+$/, '') === hrefs.join(basePath);
@@ -92,17 +92,13 @@ function Listing({ Page, basePath }: RemoteAppProps) {
   const [params, setParams] = useSearchParams();
   const location = useLocation();
   const { search } = location;
-  const pressed = (location.state as JoinEntry)?.join;
-  // A search still waiting for its pause is written while the dialog is open: the entry stays the dialog's.
-  const filters = useFilterState(filterSchema, [
-    params,
-    (next, options) => setParams(next, { ...options, ...(pressed ? { state: location.state as unknown } : {}) }),
-  ]);
+  const pressed = (location.state as JoinEntry)?.join === true;
+  const filters = useFilterState(filterSchema, [params, setParams]);
   const { values } = filters;
   const teacher = viewer.isTeacher;
   const navigate = useNavigate();
   const atJoin = useAtJoin(basePath);
-  const joining = pressed !== undefined || atJoin;
+  const joining = pressed || atJoin;
   const manager = isStaff(viewer);
   const scoped = hasScope(viewer);
 
@@ -130,9 +126,10 @@ function Listing({ Page, basePath }: RemoteAppProps) {
   const empty = courses.data !== undefined && elements.length === 0;
   /**
    * Where the keyboard goes once the dialog is closed, when what opened it cannot take it back: the address has no
-   * button ('title'), the empty list's button goes with the empty list once a joined group brought a course ('empty').
+   * button ('title'), nor has a page read again with the dialog open; the empty list's button goes with the empty list
+   * once a joined group brought a course ('empty').
    */
-  const refocusJoinRef = useRef<'title' | 'empty' | null>(null);
+  const refocusJoinRef = useRef<'title' | 'empty' | null>(pressed ? 'title' : null);
   useEffect(() => {
     const to = refocusJoinRef.current;
     if (joining || !to || (to === 'empty' && empty)) return;
@@ -144,22 +141,33 @@ function Listing({ Page, basePath }: RemoteAppProps) {
     }, 50);
     return () => clearTimeout(timer);
   }, [joining, empty]);
-  const openJoin = () => {
-    // Pressed again before the dialog covers the button: one entry, so one Back closes it.
-    if (!pressed) void navigate({ pathname: basePath, search }, { state: { ...SAME_PAGE_STATE, join: { search } } });
-  };
-  // One step back per opened dialog: a second press of "close" before it is gone would leave the list.
+  // One entry per opened dialog and one step back per closed one: a press again before the page has moved does nothing.
+  const openingRef = useRef(false);
   const leftRef = useRef(false);
   useEffect(() => {
-    if (!joining) leftRef.current = false;
-  }, [joining]);
+    openingRef.current = false;
+    leftRef.current = false;
+  }, [location.key]);
+  const flushSearchRef = useRef<() => void>(null);
+  const openJoin = () => {
+    if (openingRef.current || pressed) return;
+    openingRef.current = true;
+    // A search still waiting for its pause belongs to the list's entry, not to the dialog's: it is written first.
+    flushSearchRef.current?.();
+    setTimeout(
+      () =>
+        void navigate(
+          { pathname: basePath, search: window.location.search },
+          { state: { ...SAME_PAGE_STATE, join: true } },
+        ),
+    );
+  };
   const closeJoin = () => {
     if (leftRef.current) return;
     leftRef.current = true;
-    if (!atJoin && pressed?.search === search) return void navigate(-1);
-    if (atJoin) refocusJoinRef.current = 'title';
-    // In place of the entry of /courses/join, or of the button's once the search under it has changed: Back does not
-    // stop at the dialog's entry.
+    if (!atJoin) return void navigate(-1);
+    refocusJoinRef.current = 'title';
+    // In place of the entry of /courses/join: Back does not stop at the list twice.
     void navigate({ pathname: basePath, search }, { replace: true, state: SAME_PAGE_STATE });
   };
   // #443: the h1 names the listing: after a pressed "Zkusit znovu" that brought the courses, the keyboard goes there (one
@@ -355,6 +363,7 @@ function Listing({ Page, basePath }: RemoteAppProps) {
             value: values.q,
             // One request per pause in typing, not per letter (as the chapters, #253).
             debounceMs: 300,
+            flushRef: flushSearchRef,
             onChange: (value) => update({ q: value }, true),
           }}
           {...(scoped
