@@ -39,3 +39,11 @@ overrides:
   # take the ESM-only domutils 4. diffable-html serves jest's HTML snapshots; we have none, so it is removed and every
   # test-runner-jest.config.js sets `snapshotSerializers: []`. Adding snapshot tests needs another serializer.
   'jest-serializer-html>diffable-html': '-'
+# Accepted advisories without a fixed version (`pnpm audit`, nightly and in PRs); drop each once a fix is out.
+auditConfig:
+  ignoreGhsas:
+    # html-minifier-terser 7 and 8 (latest), Storybook's builder: it minifies only the page of our own Storybook at build
+    # time. No text of a user and no template engine is involved, and nothing of it is in the release.
+    # Reviewed 2026-12-30.
+    - GHSA-8hjf-fpv2-qp3w
+    - GHSA-fqqw-8w82-9whr
