@@ -43,7 +43,8 @@ export default function FilterFields({ values, teacher, authors, modelName, onCh
   // #283: the model options are searched on the server as the user types (one request per pause), not loaded whole.
   // #409: within the API's limit, cut at a whole word without a notice (a picker's search, see quizzes results).
   const [modelText, setModelText] = useState('');
-  const modelSearch = useDebouncedValue(shortenQuery(modelText, MAX_SEARCH_TEXT).text, 250);
+  const modelTyped = shortenQuery(modelText, MAX_SEARCH_TEXT).text;
+  const modelSearch = useDebouncedValue(modelTyped, 250);
   const models = useListModels({ ...MODEL_OPTIONS, ...(modelSearch ? { searchText: modelSearch } : {}) });
   const authorTexts = useFilterComboTexts(t('list.filters.author'));
   const stateTexts = useFilterComboTexts(t('list.filters.state.label'));
@@ -80,7 +81,7 @@ export default function FilterFields({ values, teacher, authors, modelName, onCh
         onChange={(model) => onChange({ model })}
         options={modelOptions}
         onSearch={setModelText}
-        isLoading={models.isFetching}
+        isLoading={modelTyped !== modelSearch || models.isFetching}
         // Chosen ones listed on top count too (#724: not "100 of 101" with all 101 there); one without a name does not.
         note={partialNote(
           'models',

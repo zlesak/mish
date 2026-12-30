@@ -34,7 +34,7 @@ function StateHandle({ stateRef }: { stateRef: RefObject<ComboState | null> }) {
 export interface FilterComboBoxProps {
   /** The label, e.g. "Autor". */
   label: string;
-  /** What can be picked. With `onSearch` these are the server's answer to the typed text and are shown as they are. */
+  /** What can be picked. With `onSearch` these are the server's answer to the typed text. */
   options: readonly FilterOption[];
   /** Ids picked; one chip per value in the bar. Values missing from `options` (a shared link) stay and can be removed. */
   values: readonly string[];
@@ -47,11 +47,14 @@ export interface FilterComboBoxProps {
   selectedCount: (count: number) => string;
   /**
    * The options come from the server: called on every change of the typed text (the caller debounces and asks); the
-   * list is the answer plus the options seen before that match the text. Without it the loaded `options` are filtered
-   * here, ignoring case and diacritics.
+   * list is the answer plus the options seen before. The server must search in the labels, ignoring case and
+   * diacritics: the list is filtered by the same rule here, so that it narrows before the answer (#910).
    */
   onSearch?: (text: string) => void;
-  /** The server is answering; shown by `loadingLabel` in the empty list instead of `emptyLabel`. */
+  /**
+   * The typed text is not answered yet (the pause before the request, or the request): while nothing matches,
+   * `loadingLabel` is shown and said instead of `emptyLabel`.
+   */
   isLoading?: boolean;
   /** "Hledám…". */
   loadingLabel?: string;
@@ -113,21 +116,31 @@ export function FilterComboBox({
   };
 
   const needle = normalizeText(text);
-  const matches = (option: FilterOption) => normalizeText(option.label).includes(needle);
-  // With a server search the answer is shown as it is, plus what was loaded before and matches the text here: the
-  // server may not ignore diacritics ("cerna" for "Černá"), the options already known can.
-  const visible = !needle
-    ? options
-    : onSearch
-      ? [
-          ...options,
-          ...[...known]
-            .map(([knownId, knownLabel]) => ({ id: knownId, label: knownLabel }))
-            .filter((o) => matches(o) && !options.some((own) => own.id === o.id)),
-        ]
-      : options.filter(matches);
+  // With a server search, what was loaded before stays beside the answer. `known` holds the current options too.
+  const source = onSearch
+    ? Array.from(new Set([...options.map((o) => o.id), ...known.keys()]), (knownId) => ({
+        id: knownId,
+        label: known.get(knownId)!,
+      }))
+    : options;
+  const visible = source.filter((o) => normalizeText(o.label).includes(needle));
   // Not picked first, picked after them (each group in its own order).
   const ordered = [...visible.filter((o) => !shown.includes(o.id)), ...visible.filter((o) => shown.includes(o.id))];
+  // #910: while the list is open and neither the text nor the picks change, a row keeps its place and what an answer
+  // adds goes below: a row under the pointer does not turn into another one.
+  const [kept] = useState(() => new Map<string, string[]>());
+  const view = `${text}\n${shown.join()}`;
+  const before = open ? kept.get(view) : undefined;
+  if (before) {
+    const place = (o: FilterOption) => before.indexOf(o.id) + 1 || before.length + 1;
+    ordered.sort((a, b) => place(a) - place(b));
+  }
+  kept.clear();
+  if (open)
+    kept.set(
+      view,
+      ordered.map((o) => o.id),
+    );
 
   return (
     <div className={cx(field.field, styles.combo, className)}>
@@ -188,7 +201,7 @@ export function FilterComboBox({
           server's options can be a part of a list. */}
       {onSearch ? (
         <span role="status" aria-live="polite" className={hidden.visuallyHidden} data-react-aria-top-layer="true">
-          {open ? note : ''}
+          {open ? (isLoading && !ordered.length ? loadingLabel : note) : ''}
         </span>
       ) : null}
       {description ? (

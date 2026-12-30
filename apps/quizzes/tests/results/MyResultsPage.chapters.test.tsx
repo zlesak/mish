@@ -43,6 +43,10 @@ describe('#719 the chapter filter of the results', () => {
     expect(await screen.findByRole('option', { name: 'Kapitola 304' })).toBeTruthy();
     const note = i18n.t('common:partial.chapters', { shown: 101, total: 304 });
     expect((await screen.findAllByText(note)).some((e) => e.closest('[role="status"]'))).toBe(true);
+    // #910: already searching during the pause before the request, not "nothing found".
+    await user.keyboard('zzz');
+    expect(screen.getAllByText(i18n.t('common:filterCombo.loading')).length).toBeGreaterThan(0);
+    expect(screen.queryByText(i18n.t('common:filterCombo.empty'))).toBeNull();
   });
 
   it('#724: a quiz from the address with no result is named in its chip', async () => {
@@ -68,6 +72,10 @@ describe('#719 the chapter filter of the results', () => {
       );
       await user.click(box);
       expect(screen.queryByRole('option', { name: id })).toBeNull();
+      // #910: already searching during the pause before the request, not "nothing found".
+      await user.keyboard('zzz');
+      expect(screen.getAllByText(i18n.t('common:filterCombo.loading')).length).toBeGreaterThan(0);
+      expect(screen.queryByText(i18n.t('common:filterCombo.empty'))).toBeNull();
       await user.tab();
     }
   }, 30_000);
