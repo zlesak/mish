@@ -437,3 +437,33 @@ for (const route of [
     expect(result.violations).toEqual([]);
   });
 }
+
+// #875: on a phone the footer is below the fold, so it does not move in sight when a list arrives.
+test(
+  'an empty list on a phone does not move the footer in sight (390×844)',
+  { tag: ['@platform', '@stack'] },
+  async ({ page, context }) => {
+    await useSession(context, 'alice');
+    await page.addInitScript(() => {
+      const shifts = ((window as Window & { shifts?: number[] }).shifts = [] as number[]);
+      new PerformanceObserver((list) => {
+        for (const entry of list.getEntries() as (PerformanceEntry & { value: number; hadRecentInput: boolean })[])
+          if (!entry.hadRecentInput) shifts.push(entry.value);
+      }).observe({ type: 'layout-shift', buffered: true });
+    });
+    await page.route('**/api/quizzes?**', async (route) => {
+      const response = await route.fetch();
+      const body = (await response.json()) as { elements: unknown[]; total: number };
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      await route.fulfill({ response, json: { ...body, elements: [], total: 0 } });
+    });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/quizzes');
+    await expect(page.locator('[data-loading]')).toHaveCount(0);
+    await expect(page.getByRole('contentinfo')).not.toBeInViewport();
+    const shift = await page.evaluate(() =>
+      (window as Window & { shifts?: number[] }).shifts!.reduce((a, b) => a + b, 0),
+    );
+    expect(shift).toBeLessThan(0.1);
+  },
+);

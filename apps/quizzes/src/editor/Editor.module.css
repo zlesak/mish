@@ -313,9 +313,14 @@
   flex: 1 1 16rem;
 }
 
+/* The stage is 4:3 of this box: no wider than lets it stand in the window with the fields above it (the header, the save
+   bar and those fields take about 20rem), never below the viewer's own least height (20rem). */
 .scene {
   position: relative;
+  justify-self: center;
+  inline-size: 100%;
   min-inline-size: 0;
+  max-inline-size: max(26.75rem, (100svh - 20rem) * 4 / 3);
 }
 
 /* The list of areas and the scene (TextureBody): the scene first, side by side from 64rem (useWideEditor.ts). */
@@ -334,7 +339,8 @@
 }
 
 .areaList {
-  max-block-size: 14rem;
+  /* Five whole options inside the border. */
+  max-block-size: calc(5 * var(--mish-size-target-min) + 2 * var(--mish-border-width));
   margin: 0;
   padding: 0;
   overflow-y: auto;
@@ -414,6 +420,17 @@
 .modelName {
   font-weight: var(--mish-text-body-strong-weight);
   overflow-wrap: anywhere;
+}
+
+/* In a low window the bar stands in the page: the notice leaves the window room for the buttons under it. */
+@media (height < 30rem) {
+  .blockedNotice {
+    max-block-size: max(6rem, 100svh - 12rem);
+    overflow: auto;
+
+    /* Scrolled to with the focus, the buttons come with it. */
+    scroll-margin-block-end: 6rem;
+  }
 }
 
 /* A reason in the bar why saving is blocked: a link to the field it names. */

@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { useTranslation } from '@mish/i18n';
 import { Button } from '@mish/ui/button';
 import { Notification } from '@mish/ui/notification';
@@ -18,6 +19,8 @@ export interface EditorActionBarProps {
   saving: SaveIntent | 'delete' | null;
   /** The save has had no answer for long: the bar says so. */
   takesLong: boolean;
+  /** What the editor says about a save that did not go through (SaveNotices). */
+  notices?: ReactNode;
   subchapters: number;
   models: number;
   previewing: boolean;
@@ -53,11 +56,14 @@ export function EditorActionBar(props: EditorActionBarProps) {
       summary={t('editor.status.summary', { subchapters: props.subchapters, models: props.models })}
       // In the bar, so that it is in sight from wherever "Uložit" was pressed (#764).
       notices={
-        props.takesLong ? (
-          <Notification tone="warning" title={t('common:save.slow.title')}>
-            <p>{t('common:save.slow.text')}</p>
-          </Notification>
-        ) : null
+        <>
+          {props.takesLong ? (
+            <Notification tone="warning" title={t('common:save.slow.title')}>
+              <p>{t('common:save.slow.text')}</p>
+            </Notification>
+          ) : null}
+          {props.notices}
+        </>
       }
       more={[
         {

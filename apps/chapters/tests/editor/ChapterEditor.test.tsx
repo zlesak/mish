@@ -581,7 +581,8 @@ describe('creating a chapter (#25, #50)', () => {
     await pickModel(t('editor.models.chooseOf', { row: t('editor.models.main') }), 'Stehenní kost');
     await u.click(screen.getByRole('button', { name: t('editor.actions.saveDraft') }));
     const alert = await screen.findByText(t('editor.blocked.title'));
-    expect(alert).toBeTruthy();
+    // #875: said in the save bar, beside the button that was pressed, also in a window where the bar does not stick.
+    expect(alert.closest('[data-mish-save-bar]')).not.toBeNull();
     expect(screen.getAllByText(new RegExp(t('editor.findings.CHAPTER_TITLE_EMPTY'))).length).toBeGreaterThan(0);
     expect(
       screen.getAllByText(new RegExp(t('editor.findings.CHAPTER_CONTENT_EMPTY').slice(0, 15))).length,
@@ -2856,6 +2857,50 @@ describe('a delete or restore that fails after the author left the editor (#616)
     expect(screen.queryByText(t('editor.saveFailed'))).toBeNull();
   });
 
+  it.each([
+    { what: 'refused', reply: () => problem(403, 'NOT_PERMITTED'), said: 'editor.deleteFailed' },
+    { what: 'without an answer', reply: lost, said: 'editor.left.deleteUnknown' },
+  ])('#875: a delete $what is said by its button, not in the save bar, and the page shows it', async (step) => {
+    const shown: Element[] = [];
+    Element.prototype.scrollIntoView = function (this: Element) {
+      shown.push(this);
+    };
+    onTestFinished(() => void delete (Element.prototype as Partial<Element>).scrollIntoView);
+    const answer = hold(actions.delete.method, actions.delete.path, step.reply);
+    await openStored();
+    await actions.delete.run();
+    await waitFor(() => expect(sent(actions.delete.method, actions.delete.path)).toHaveLength(1));
+    await answer();
+    const title = await screen.findByText(t(step.said));
+    const alerts = screen.getAllByRole('alert').filter((node) => node.contains(title));
+    expect(alerts).toHaveLength(1);
+    expect(title.closest('[data-mish-save-bar]')).toBeNull();
+    await waitFor(() => expect(shown.some((node) => node.contains(title))).toBe(true));
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: t('editor.actions.delete') })),
+    );
+  });
+
+  it('#875: a delete that fails while the author writes in a field leaves the page where it is (#638)', async () => {
+    const shown = vi.fn();
+    Element.prototype.scrollIntoView = shown;
+    onTestFinished(() => void delete (Element.prototype as Partial<Element>).scrollIntoView);
+    const answer = hold(actions.delete.method, actions.delete.path, () => problem(403, 'NOT_PERMITTED'));
+    await openStored();
+    await actions.delete.run();
+    await waitFor(() => expect(sent(actions.delete.method, actions.delete.path)).toHaveLength(1));
+    await user().keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    const name = screen.getByRole('textbox', { name: new RegExp(`^${t('editor.basics.name')}`) });
+    name.focus();
+    shown.mockClear();
+    await answer();
+    expect(await screen.findByText(t('editor.deleteFailed'))).toBeTruthy();
+    await act(async () => void (await new Promise((resolve) => setTimeout(resolve, 100))));
+    expect(shown).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(name);
+  });
+
   it('#638: a restore without an answer, the history open: the result is not known', async () => {
     const answer = hold(actions.restore.method, actions.restore.path, lost);
     await openStored();
@@ -3037,7 +3082,7 @@ describe('text typed while a save runs, and a save without an answer (#590, #583
       expect(await screen.findByText(t(notice))).toBeTruthy();
       if (notice === 'editor.publishConflict.text') await press('editor.conflict.back');
       expect(nameField().value).toBe('Nová dál');
-      expect(currentLocation()).toBe('/chapters/new1/edit');
+      await waitFor(() => expect(currentLocation()).toBe('/chapters/new1/edit'), { timeout: 8_000 });
       await press('editor.actions.saveDraft');
       await waitFor(() => expect(puts('new1')[0]).toMatchObject({ name: 'Nová dál', version: 1 }));
     },

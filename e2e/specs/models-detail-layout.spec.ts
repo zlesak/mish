@@ -253,3 +253,79 @@ for (const width of [1280, 390]) {
     }
   });
 }
+
+// #875: low windows and large text.
+test(
+  'in a window narrow and low the bar under the model is in the first view (400×300)',
+  { tag: ['@models', '@stack', '@cross-browser'] },
+  async ({ page }) => {
+    await open(page, 400, 300);
+    const help = page.getByRole('button', { name: catalogText('viewer:controls.help') });
+    await expect.poll(async () => (await box(help)).y + (await box(help)).height).toBeLessThanOrEqual(300);
+  },
+);
+
+test(
+  'with text of 150 % a low window keeps the scene with the list of areas under two windows (844×390)',
+  { tag: ['@models', '@stack', '@cross-browser'] },
+  async ({ page }) => {
+    await open(page, 844, 390);
+    await page.evaluate(() => (document.documentElement.style.fontSize = '150%'));
+    await openAreasTexture(page);
+    await expect.poll(async () => (await box(scene(page))).height).toBeGreaterThan(500);
+    expect((await box(scene(page))).height).toBeLessThanOrEqual(600);
+  },
+);
+
+for (const [width, height] of [
+  [844, 390],
+  [667, 375],
+  [1280, 420],
+] as const) {
+  test(
+    `the box of the loading scene is as high as the scene that comes (${width}×${height})`,
+    { tag: ['@models', '@stack', '@cross-browser'] },
+    async ({ page }) => {
+      let release = () => {};
+      const held = new Promise<void>((resolve) => (release = resolve));
+      await page.route(/\/api\/models\/[^/]+$/, async (route) => {
+        await held;
+        await route.continue();
+      });
+      const { model } = readSeed();
+      await page.setViewportSize({ width, height });
+      await page.goto(`/models/${model}`);
+      const webgl2 = await page.evaluate(() => !!document.createElement('canvas').getContext('webgl2'));
+      test.skip(!webgl2, 'no WebGL 2 here');
+      await expect(page.locator('[data-scene-slot]')).toBeVisible();
+      const loading = (await box(page.locator('[data-viewer-fill]'))).height;
+      release();
+      await modelRendered(page);
+      await expect.poll(async () => (await box(page.locator('[data-viewer-fill]'))).height).toBe(loading);
+    },
+  );
+}
+
+test(
+  'a long list of areas ends after a whole option (1280×800)',
+  { tag: ['@models', '@stack', '@cross-browser'] },
+  async ({ page }) => {
+    // The seeded model with more rows in its areas file, as the page reads it.
+    await page.route(/\/api\/models\/[^/]+$/, async (route) => {
+      const response = await route.fetch();
+      const body = (await response.json()) as { otherTextures: { csvContent?: string }[] };
+      for (const texture of body.otherTextures)
+        texture.csvContent &&= [
+          texture.csvContent.trim(),
+          ...Array.from({ length: 18 }, (_, i) => `#10${10 + i}55;Oblast ${i}`),
+        ].join('\n');
+      await route.fulfill({ response, json: body });
+    });
+    await open(page, 1280, 800);
+    await openAreasTexture(page);
+    const list = page.getByRole('listbox', { name: catalogText('viewer:areas.label') });
+    await expect(list.getByRole('option')).toHaveCount(AREAS.length + 18);
+    const option = (await box(list.getByRole('option').first())).height;
+    expect((await box(list)).height).toBeCloseTo(5 * option, 0);
+  },
+);

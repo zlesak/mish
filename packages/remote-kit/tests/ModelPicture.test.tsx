@@ -1,10 +1,14 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { queryDefaults } from '@mish/api-client';
 import { cleanup, render, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ModelPicture } from '../src/ModelPicture';
 
 // Through the real client: the bytes of the answer must arrive as a Blob, the only thing an object URL is made of.
-vi.mock('@mish/auth', () => ({ authFetch: (url: string, init?: RequestInit) => fetch(url, init) }));
+vi.mock('@mish/auth', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@mish/auth')>()),
+  authFetch: (url: string, init?: RequestInit) => fetch(url, init),
+}));
 
 const bytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0, 255]);
 let made: Blob[];
@@ -86,6 +90,18 @@ describe('ModelPicture', () => {
     expect(fetchPicture).not.toHaveBeenCalled();
     show(true);
     await waitFor(() => expect(images(view.container)[0]!.hasAttribute('src')).toBe(true));
+  });
+
+  it('a picture the server fails on is asked for twice, not four times (#879)', async () => {
+    fetchPicture.mockImplementation(async () => new Response('{"status":500,"code":"X"}', { status: 500 }));
+    const queries = new QueryClient({ defaultOptions: { queries: { ...queryDefaults.queries, retryDelay: 0 } } });
+    render(
+      <QueryClientProvider client={queries}>
+        <ModelPicture modelId="m1" pictureId="p1" />
+      </QueryClientProvider>,
+    );
+    await waitFor(() => expect(queries.getQueryCache().getAll()[0]?.state.status).toBe('error'));
+    expect(fetchPicture).toHaveBeenCalledTimes(2);
   });
 
   it('a refused picture leaves the image empty and says nothing', async () => {

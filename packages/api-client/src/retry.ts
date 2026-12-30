@@ -29,6 +29,14 @@ export function retryUnlessRefused(failureCount: number, error: unknown): boolea
 }
 
 /**
+ * `retry` of a picture in a list (MOD-041): decoration, so after what may pass (a 5xx, a lost network) it is asked for
+ * once more and no more; a place without it says nothing.
+ */
+export function retryPicture(failureCount: number, error: unknown): boolean {
+  return failureCount < 1 && retryUnlessRefused(failureCount, error);
+}
+
+/**
  * `defaultOptions` of the page's QueryClient (the shell's `createQueryClient`; the remotes' tests build theirs from it,
  * so the two cannot drift). Mutations keep TanStack's default: no retry.
  */

@@ -777,3 +777,19 @@ test.describe('the arrow that hides the text', () => {
       },
     );
 });
+
+// #875: a short phone, where the scene does not stick.
+test(
+  'on a phone of 320×568 the model keeps more than the rows under it leave of a sticky scene',
+  { tag: ['@chapters', '@stack'] },
+  async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.goto(`/chapters/${chapter.id}`);
+    await settle(page);
+    const webgl2 = await page.evaluate(() => !!document.createElement('canvas').getContext('webgl2'));
+    test.skip(!webgl2, 'no WebGL 2 here');
+    const canvas = page.locator('[data-viewer-fill] canvas');
+    await expect(canvas).toBeVisible({ timeout: 30_000 });
+    await expect.poll(async () => (await canvas.boundingBox())!.height).toBeGreaterThanOrEqual(160);
+  },
+);

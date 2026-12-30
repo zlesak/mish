@@ -293,6 +293,8 @@ export class TextureManager {
       mainImageData.data.set(new Uint8ClampedArray(highlight.mainData));
       ctx.putImageData(mainImageData, 0, 0);
       const resultTexture = new THREE.CanvasTexture(resultCanvas);
+      // Without a main texture the model keeps its shape under the area (#879).
+      resultTexture.userData['painted'] = base === 'shown' && !model.loadedMainTexture;
       resultTexture.colorSpace = THREE.SRGBColorSpace;
       model.applyTexture(resultTexture);
       renderFn();
