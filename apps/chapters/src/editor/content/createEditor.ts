@@ -21,9 +21,13 @@ export interface ChapterEditorOptions extends ChapterExtensionsOptions {
   onTransaction?: EditorOptions['onTransaction'];
 }
 
-/** ProseMirror's distances from the window's edges: `space`, and at the bottom what covers the page there too. */
+/** ProseMirror's distances from the window's edges: `space`, and at the top and bottom what covers the page too. */
 const belowEdge = (space: number) => ({
-  top: space,
+  get top() {
+    // The page's scroll padding: the header where it stays, and the toolbar under it (editor.css).
+    const covered = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0;
+    return covered ? covered + CARET_GAP_PX : space;
+  },
   left: space,
   right: space,
   get bottom() {
@@ -45,8 +49,8 @@ export function createChapterEditor(options: ChapterEditorOptions): Editor {
     // them while parsing, which is not a lossless round trip (SPIKE-editor.md).
     parseOptions: { preserveWhitespace: 'full' },
     editorProps: {
-      // The caret is kept above the cookie strip and the save bar: ProseMirror scrolls by itself and does not see the
-      // page's scroll padding (#660). Asked at each scroll, so it follows the strip and the bar.
+      // The caret is kept above the cookie strip and the save bar and below the header and the toolbar: ProseMirror
+      // scrolls by itself and does not see the page's scroll padding (#660). Asked at each scroll, so it follows them.
       scrollThreshold: belowEdge(0),
       scrollMargin: belowEdge(5),
       // CH-034: Word, Google Docs and web content become the editor's own blocks and marks before they are read.
