@@ -77,3 +77,18 @@ it('renders also when the landing page does not come', async () => {
   await import('../src/bootstrap');
   await vi.waitFor(() => expect(render).toHaveBeenCalled(), { timeout: 20_000 });
 }, 30_000);
+
+// #911: the first render takes the pre-rendered page over without losing the place of the keyboard.
+it('leaves the focus on the link of the pre-rendered page that had it', async () => {
+  vi.resetModules();
+  render.mockClear();
+  window.history.replaceState(null, '', '/');
+  const page = '<main><a href="/sign-in">Start</a></main>';
+  document.body.innerHTML = `<div id="root"><div data-prerendered="">${page}</div></div>`;
+  vi.doMock('../src/landing/LandingPage', () => ({ LandingPage: () => null }));
+  render.mockImplementationOnce(() => void (document.getElementById('root')!.innerHTML = page));
+  document.querySelector('a')!.focus();
+  await import('../src/bootstrap');
+  await vi.waitFor(() => expect(render).toHaveBeenCalled(), { timeout: 20_000 });
+  expect(document.activeElement).toBe(document.querySelector('a'));
+}, 30_000);

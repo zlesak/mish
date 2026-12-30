@@ -171,6 +171,15 @@ describe('page-init.js', () => {
     expect(get).not.toHaveBeenCalledWith(COOKIES_KEY);
   });
 
+  it('notes what was pressed with a pointer, not what a key went to', () => {
+    run();
+    const button = document.body.appendChild(document.createElement('button'));
+    button.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    document.body.dispatchEvent(new Event('keydown', { bubbles: true }));
+    expect((root as { pressedOn?: EventTarget }).pressedOn).toBe(button);
+    button.remove();
+  });
+
   it.each(['pointerdown', 'keydown'])('notes a %s from before the application runs', (type) => {
     document.documentElement.removeAttribute('data-pressed');
     run();

@@ -768,7 +768,12 @@ async function openPanel(canvasElement: HTMLElement) {
   const toggle = () => canvasElement.querySelector<HTMLElement>('[data-panel-toggle] button');
   await waitFor(() => expect(toggle() ?? page.queryByRole('listbox')).not.toBeNull());
   const button = toggle();
-  if (button && button.getAttribute('aria-expanded') !== 'true') await userEvent.click(button);
+  if (!button) return;
+  const closed = () => button.getAttribute('aria-expanded') !== 'true';
+  if (closed()) await userEvent.click(button);
+  // On a wide stage it opens by itself once the stage is measured: a press that came just after that has closed it.
+  if (closed()) await userEvent.click(button);
+  await waitFor(() => expect(button).toHaveAttribute('aria-expanded', 'true'));
 }
 
 // VUI, #668: the panel "Textura a oblasti" and the appearance panel on the left edge of the stage, the view cube in
