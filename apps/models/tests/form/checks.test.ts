@@ -148,6 +148,23 @@ describe('checks right after a file is dropped (#44, #43)', () => {
     ]);
   });
 
+  it('a colour of several areas keeps the file out, one finding per colour (MOD-043)', async () => {
+    const csv = '#ff0000;Hlavice\n#00ff00;Krček\n#FF0000;Tělo\n#00ff00;Hrana\n#00ff00;Hrbol\n';
+    const result = await checkPickedFile(file('oblasti.csv', [csv]));
+    expect(result.errors).toEqual([
+      { code: 'CSV_COLOR_DUPLICATE', severity: 'error', params: { color: '#ff0000', names: 'Hlavice; Tělo' } },
+      { code: 'CSV_COLOR_DUPLICATE', severity: 'error', params: { color: '#00ff00', names: 'Krček; Hrana; Hrbol' } },
+    ]);
+  });
+
+  it('long names are cut and further colours are said, not dropped silently (MOD-043)', async () => {
+    const csv = Array.from({ length: 22 }, (_, i) => `#0000${String(i % 11).padStart(2, '0')};${i}${'a'.repeat(200)}`);
+    const { errors } = await checkPickedFile(file('oblasti.csv', [csv.join('\n')]));
+    expect(errors).toHaveLength(11);
+    expect(errors[0]!.params!['names']).toBe(`0${'a'.repeat(79)}…; 11${'a'.repeat(78)}…`);
+    expect(errors[10]).toEqual({ code: 'CSV_COLOR_DUPLICATE_MORE', severity: 'error' });
+  });
+
   it('the whole CSV is decoded strictly like on the server: a windows-1250 byte past 64 KiB is refused (MINOR 4)', async () => {
     const rows = Array.from({ length: 4000 }, (_, i) => `#${i.toString(16).padStart(6, '0')};Oblast ${i}`).join('\n');
     const late = new Uint8Array([0x0a, 0x23, 0x66, 0x66, 0x66, 0x66, 0x66, 0x66, 0x3b, 0x9a, 0x65, 0x72, 0x76]); // "#ffffff;Šerv" in cp1250

@@ -58,5 +58,20 @@ test(
       timeout: 30_000,
     });
     await expect(second.getByText(/#ff0000 \(Severní pól\) v textuře/)).toHaveCount(0);
+
+    // A colour of two areas keeps the CSV out: the finding names both (MOD-043).
+    const third = await context.newPage();
+    await third.goto('/models/new');
+    const twice = modelFiles.areasCsv();
+    twice.buffer = Buffer.concat([twice.buffer, Buffer.from('#FF0000;Navíc\n')]);
+    await fileInput(third).setInputFiles([
+      modelFiles.obj(),
+      modelFiles.mainTexture(),
+      modelFiles.areasTexture(),
+      twice,
+    ]);
+    await expect(third.getByText(/barvu #ff0000 má víc oblastí: Severní pól; Navíc/).first()).toBeVisible({
+      timeout: 30_000,
+    });
   },
 );

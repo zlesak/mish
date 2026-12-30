@@ -1286,6 +1286,7 @@ export const StartLearningExportResponse = zod
                 'FILE_SCAN_PENDING',
                 'MODEL_PROCESSING',
                 'CSV_INVALID',
+                'CSV_COLOR_DUPLICATE',
                 'MODEL_NOT_PUBLISHED',
                 'CONTENT_INVALID',
                 'IMAGE_INVALID',

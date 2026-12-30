@@ -32,18 +32,27 @@ export function problemValues(params: Readonly<Record<string, unknown>> = {}): R
   return values;
 }
 
+/** A text value (or a list of them) with its braces as private-use characters. */
+const hideBraces = (value: unknown): unknown => {
+  if (Array.isArray(value)) return value.map(hideBraces);
+  return typeof value === 'string' ? value.replaceAll('{', '\uE000').replaceAll('}', '\uE001') : value;
+};
+
 /**
  * The user's text for a problem; an unknown code (contract newer than the UI) gets the INTERNAL_ERROR text. With only
  * some of the params a text uses (`FILE_TOO_LARGE` with `fileName` but no `maxMegabytes`), ICU cannot format the
  * message and i18next-icu hands back the raw template; then the generic sentence (`hasParams: no`) is used instead, so
- * no `{placeholder}` ever reaches the user (M2-1 re-review NIT C). No catalog text contains a brace (check in the test).
+ * no `{placeholder}` ever reaches the user (M2-1 re-review NIT C). No catalog text contains a brace (check in the test);
+ * braces of the params' own values (an area name) are set aside while looking for a template's.
  */
 export function problemMessage(instance: Pick<i18n, 't'>, problem: ProblemLike): string {
   // The gateway's rate limit answers without a code of its own. TOO_MANY_ATTEMPTS is the API's refusal, with its wait.
   if (problem.status === 429 && problem.code !== 'TOO_MANY_ATTEMPTS') return instance.t('common:serverBusy');
   const code: ProblemCode = isProblemCode(problem.code) ? problem.code : 'INTERNAL_ERROR';
-  const text = instance.t(problemKey(code), problemValues(problem.params));
-  return /[{}]/.test(text) ? instance.t(problemKey(code), problemValues()) : text;
+  const params = Object.entries(problem.params ?? {}).map(([name, value]) => [name, hideBraces(value)] as const);
+  const text = instance.t(problemKey(code), problemValues(Object.fromEntries(params)));
+  if (/[{}]/.test(text)) return instance.t(problemKey(code), problemValues());
+  return text.replaceAll('\uE000', '{').replaceAll('\uE001', '}');
 }
 
 const isProblemLike = (error: unknown): error is ProblemLike =>

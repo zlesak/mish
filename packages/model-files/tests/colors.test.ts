@@ -173,8 +173,9 @@ describe('checkAreaColors (#43)', () => {
       const size = 1024;
       const data = Buffer.alloc(size * size * 4, 255);
       const paint = (x0: number, y0: number, w: number, color: string) => {
-        for (let y = y0; y < y0 + w; y++)
-          for (let x = x0; x < x0 + w; x++) data.set([...rgbOf(color), 255], (y * size + x) * 4);
+        // A row at a time: a pixel at a time took seconds on a busy machine (#873).
+        const row = Buffer.alloc(w * 4, Buffer.from([...rgbOf(color), 255]));
+        for (let y = y0; y < y0 + w; y++) data.set(row, (y * size + x0) * 4);
       };
       paint(100, 100, 800, '#2060c0');
       paint(500, 500, 40, '#2060d4');
