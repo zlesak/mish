@@ -1,0 +1,7 @@
+/* The notice's action holds the two buttons of the offer as they are (#878): a gap between them, beside each other and
+   one under the other. */
+.offer div:has(> button + button) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mish-space-2);
+}

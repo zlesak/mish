@@ -135,4 +135,67 @@ describe('useStepScroll', () => {
     expect(to).toHaveBeenCalledExactlyOnceWith({ top: 3882, behavior: 'instant' });
     vi.unstubAllGlobals();
   });
+
+  // #878: the heights of the steps change with the device's turn, so the same position is another step.
+  describe('turning the device', () => {
+    // Where the two steps start in the page, upright and on its side; the page scrolls by `y`.
+    let y = 0;
+    let [width, height] = [390, 844];
+    const tops = () => (width < height ? { intro: 0, quiz: 1900 } : { intro: 0, quiz: 900 });
+    const story = () => {
+      vi.useFakeTimers();
+      vi.spyOn(window, 'innerWidth', 'get').mockImplementation(() => width);
+      vi.spyOn(window, 'innerHeight', 'get').mockImplementation(() => height);
+      vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+        const top = (tops()[(this.id || 'intro') as 'intro' | 'quiz'] ?? 0) - y;
+        // The story ends a window below its last step.
+        return { top, bottom: this.id ? top : tops().quiz + 900 - y } as DOMRect;
+      });
+      into.mockImplementation(function (this: Element) {
+        y = tops()[this.id as 'intro' | 'quiz'];
+      });
+      window.location.hash = '';
+      [y, width, height] = [0, 390, 844];
+      render(<Story arrival="PUSH" />);
+    };
+    const scrollTo = (to: number) => {
+      y = to;
+      fireEvent.scroll(window);
+    };
+    const resize = (to: [number, number], moved = y) => {
+      [width, height] = to;
+      fireEvent.resize(window);
+      // What the browser does to the position on the way.
+      scrollTo(moved);
+      vi.advanceTimersByTime(100);
+    };
+
+    it('keeps the reader on their step, both ways and several times', () => {
+      story();
+      scrollTo(1900);
+      for (const to of [
+        [844, 390],
+        [390, 844],
+        [844, 390],
+      ] as const) {
+        into.mockClear();
+        resize([...to], 0);
+        expect(into.mock.contexts).toEqual([document.getElementById('quiz')]);
+        expect(y).toBe(tops().quiz);
+        fireEvent.scroll(window);
+      }
+    });
+
+    it('leaves a reader who has scrolled on, below the story, or whose window only changed its height', () => {
+      story();
+      scrollTo(1900);
+      scrollTo(0);
+      resize([844, 390]);
+      scrollTo(3000);
+      resize([390, 844]);
+      scrollTo(1900);
+      resize([390, 300], 0);
+      expect(into).not.toHaveBeenCalled();
+    });
+  });
 });

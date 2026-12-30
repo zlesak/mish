@@ -5,6 +5,7 @@ import { MAIN_CONTENT_ID } from '@mish/ui/page';
 import { isTourSeen, markTourSeen, TourOffer } from '@mish/ui/tour';
 import { composeTour } from './definitions';
 import { startTour, tourRunning } from './state';
+import styles from './TourOfferSlot.module.css';
 
 /** The width under which the header has the menu button (AppHeader.module.css). */
 const PHONE = '(width < 40rem)';
@@ -57,7 +58,7 @@ function Offer({ phone, onStart, onDismiss }: { phone: boolean; onStart: () => v
   // Without its texts there is no offer: the bar over the page says that some did not load and loads them again.
   if (!hasCatalog(i18n, 'tour')) return null;
   return (
-    <section aria-label={t('offer.title')}>
+    <section className={styles.offer} aria-label={t('offer.title')}>
       <TourOffer
         title={t('offer.title')}
         text={phone ? t('offer.textPhone') : t('offer.text')}

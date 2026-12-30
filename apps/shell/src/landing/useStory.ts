@@ -69,8 +69,9 @@ function arrives(navigation: `${NavigationType}`): boolean {
 
 /**
  * The step on screen: the last section (`data-scene`) that starts above the middle of the window (lower on a narrow
- * screen, where the content is below the stage). Also: an arrival at an address with an anchor opens its section (the
- * app replaces the pre-rendered markup after the browser has scrolled).
+ * screen, where the content is below the stage). Turning the device keeps the reader on it. Also: an
+ * arrival at an address with an anchor opens its section (the app replaces the pre-rendered markup after the browser has
+ * scrolled).
  */
 export function useStepScroll(rootRef: RefObject<HTMLElement | null>, navigation: `${NavigationType}` = 'PUSH'): Scene {
   const [scene, setScene] = useState<Scene>('intro');
@@ -81,11 +82,44 @@ export function useStepScroll(rootRef: RefObject<HTMLElement | null>, navigation
     if (!root) return;
 
     const sections = [...root.querySelectorAll<HTMLElement>('[data-scene]')];
-    const update = () => {
-      const middle = window.innerHeight * (window.matchMedia?.(WIDE).matches === false ? 0.75 : 0.55);
+    // The step the reader is on, none below the story, and the window it was read in (#878).
+    let held: HTMLElement | undefined;
+    let [width, height] = [window.innerWidth, window.innerHeight];
+    let turning = 0;
+    const middle = () => window.innerHeight * (window.matchMedia?.(WIDE).matches === false ? 0.75 : 0.55);
+    const stepNow = () => {
+      const line = middle();
       let current = sections[0];
-      for (const section of sections) if (section.getBoundingClientRect().top < middle) current = section;
+      for (const section of sections) if (section.getBoundingClientRect().top < line) current = section;
+      return current;
+    };
+    // None below the story.
+    const inStory = () => (root.getBoundingClientRect().bottom < middle() ? undefined : stepNow());
+    const update = () => {
+      const current = stepNow();
       if (current) setScene(current.dataset['scene'] as Scene);
+      // What moves the page while the window changes its width says nothing about the reader.
+      if (!turning && window.innerWidth === width) held = inStory();
+    };
+    // Turning the device changes the heights of the steps, and the same position is then another step. A change of the
+    // height alone (the browser's bars, a keyboard) is no turn.
+    const resize = () => {
+      const turned = window.innerWidth !== width && window.innerWidth > window.innerHeight !== width > height;
+      [width, height] = [window.innerWidth, window.innerHeight];
+      if (!turned && !turning) return update();
+      cancelAnimationFrame(turning);
+      // Once the new layout stands and the browser has snapped or clamped.
+      turning = requestAnimationFrame(() => {
+        turning = requestAnimationFrame(() => {
+          turning = 0;
+          if (held && held !== inStory()) {
+            // The opening begins at the top: on a low screen the stage is above its section.
+            if (held === sections[0]) window.scrollTo({ top: 0, behavior: 'instant' });
+            else held.scrollIntoView?.({ behavior: 'instant' });
+          }
+          update();
+        });
+      });
     };
     const target = sections.find((section) => section.id && `#${section.id}` === window.location.hash);
     // Back to a step's address: Chromium goes to the anchor instead of restoring the position, because the page is
@@ -118,7 +152,7 @@ export function useStepScroll(rootRef: RefObject<HTMLElement | null>, navigation
     // hundreds of pixels off on a slow machine, where the page still changes under it (snap.css).
     const travel = requestAnimationFrame(() => document.documentElement.setAttribute('data-travel', ''));
     window.addEventListener('scroll', follow, { passive: true });
-    window.addEventListener('resize', update);
+    window.addEventListener('resize', resize);
     const unwatch = watchWheelSteps(root);
     const unhold = watchSnapHold(root);
     return () => {
@@ -127,10 +161,11 @@ export function useStepScroll(rootRef: RefObject<HTMLElement | null>, navigation
       cancelAnimationFrame(travel);
       cancelAnimationFrame(back);
       cancelAnimationFrame(settle);
+      cancelAnimationFrame(turning);
       window.removeEventListener('load', toAddress);
       document.documentElement.removeAttribute('data-travel');
       window.removeEventListener('scroll', follow);
-      window.removeEventListener('resize', update);
+      window.removeEventListener('resize', resize);
     };
   }, [rootRef, reached]);
   return scene;

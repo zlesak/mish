@@ -99,6 +99,15 @@ Then('přehled nabízí prohlídku systému a ta se sama nespustila', async ({ p
   await settle(page);
   await expect(offer(page)).toBeVisible();
   await expect(offer(page).getByRole('button', { name: tour.offer.start })).toBeVisible();
+  // #878: the two buttons do not touch, beside each other or one under the other.
+  const [first, second] = await Promise.all(
+    [tour.offer.dismiss, tour.offer.start].map(
+      async (name) => (await offer(page).getByRole('button', { name }).boundingBox())!,
+    ),
+  );
+  expect(
+    Math.max(second!.x - (first!.x + first!.width), second!.y - (first!.y + first!.height)),
+  ).toBeGreaterThanOrEqual(4);
   await expect(page.getByRole('dialog')).toHaveCount(0);
 });
 

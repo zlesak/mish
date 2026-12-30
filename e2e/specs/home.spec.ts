@@ -109,6 +109,95 @@ test('steps: an anchor opens its step; with a mouse there is no native snap, on 
   await context.close();
 });
 
+// #878: the heights of the steps change with the device's turn, so the same position would be another step.
+for (const [name, upright] of [
+  ['a phone', { width: 375, height: 667 }],
+  ['a tablet', { width: 768, height: 1024 }],
+] as const) {
+  test(
+    `steps: turning ${name} keeps the reader on their step, and scrolling on is left alone`,
+    { tag: '@cross-browser' },
+    async ({ browser, browserName }) => {
+      const context = await browser.newContext({
+        hasTouch: true,
+        isMobile: browserName !== 'firefox',
+        viewport: upright,
+      });
+      const page = await context.newPage();
+      await page.goto('/');
+      await expect(page.locator('[data-prerendered]')).toHaveCount(0);
+      const onItsSide = { width: upright.height, height: upright.width };
+      // The step as the page tells it: the last one that starts above the middle of the window, else the opening.
+      const step = () =>
+        page.evaluate(() => {
+          const line = innerHeight * (matchMedia('(min-width: 48rem)').matches ? 0.55 : 0.75);
+          return (
+            [...document.querySelectorAll<HTMLElement>('main [data-scene]')]
+              .filter((section) => section.getBoundingClientRect().top < line)
+              .at(-1)?.dataset['scene'] ?? 'intro'
+          );
+        });
+      // A few frames: the page puts the reader back once the new layout stands.
+      const settled = () =>
+        page.evaluate(
+          () =>
+            new Promise<void>((done) => {
+              let frames = 10;
+              const next = () => (frames-- ? requestAnimationFrame(next) : done());
+              next();
+            }),
+        );
+      const readerAt = async (scene: string) => {
+        await page.locator(`main #${scene}`).evaluate((element) => element.scrollIntoView({ behavior: 'instant' }));
+        await settled();
+        await expect.poll(step).toBe(scene);
+      };
+      for (const scene of ['chapter', 'quiz', 'model']) {
+        await readerAt(scene);
+        for (const size of [onItsSide, upright, onItsSide, upright]) {
+          await page.setViewportSize(size);
+          await settled();
+          await expect.poll(step, `${scene} at ${size.width}x${size.height}`).toBe(scene);
+        }
+      }
+      await readerAt('intro');
+      await page.setViewportSize(onItsSide);
+      await settled();
+      await expect.poll(step).toBe('intro');
+      await context.close();
+    },
+  );
+}
+
+// #878: with large text the cookie strip took more than half of a narrow window, and the second button of the opening
+// did not fit what was left.
+test('a narrow window with large text: each button of the opening is seen whole above the cookie strip', async ({
+  page,
+  browserName,
+}) => {
+  test.skip(browserName !== 'chromium', 'the default font size is set over CDP');
+  const session = await page.context().newCDPSession(page);
+  await session.send('Page.enable');
+  await session.send('Page.setFontSizes', { fontSizes: { standard: 32, fixed: 26 } });
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto('/');
+  await expect(page.locator('[data-prerendered]')).toHaveCount(0);
+  const strip = page.getByRole('region', { name: shell.cookies.label });
+  await expect(strip).toBeVisible();
+  expect((await strip.boundingBox())!.height).toBeLessThan(568 / 2);
+  for (const button of await intro(page).getByRole('link').all()) {
+    await button.focus();
+    await expect
+      .poll(async () => {
+        const [link, bar, header] = await Promise.all(
+          [button, strip, page.getByRole('banner')].map(async (part) => (await part.boundingBox())!),
+        );
+        return link!.y >= header!.y + header!.height && link!.y + link!.height <= bar!.y;
+      })
+      .toBe(true);
+  }
+});
+
 test('steps: keys scroll the page also after a click into its text', async ({ page }) => {
   await page.goto('/');
   // The text of a card: the focus goes to the content (the opening's text lets the pointer through to the model).
@@ -745,28 +834,38 @@ for (const width of [320, 390, 768, 1024]) {
   });
 }
 
-test('print without background graphics: the text of the dark parts is dark', async ({ page }) => {
-  await page.goto('/#quiz');
-  await page.locator('#quiz button').first().click();
-  await page.locator('main #chapter').scrollIntoViewIfNeeded();
-  // Not left over the button that the answer brings: nothing is hovered on paper.
-  await page.mouse.move(0, 0);
-  await page.emulateMedia({ media: 'print' });
-  const light = await page.evaluate(() =>
-    [...document.querySelectorAll('#main-content :is(h1, h2, p, li, a, button)')]
-      .filter((element) => element.getClientRects().length > 0)
-      .filter((element) => {
-        const [r = 0, g = 0, b = 0] = getComputedStyle(element)
-          .color.match(/[\d.]+/g)!
-          .map(Number);
-        return 0.2126 * r + 0.7152 * g + 0.0722 * b > 140;
-      })
-      .map((element) => element.textContent),
-  );
-  expect(light).toEqual([]);
-  // The stage would lie over the text it stays above on screen.
-  await expect(page.locator('[data-stage]')).toBeHidden();
-});
+test(
+  'print without background graphics: the text of the dark parts is dark',
+  { tag: '@cross-browser' },
+  async ({ page }) => {
+    await page.goto('/#quiz');
+    await page.locator('#quiz button').first().click();
+    await page.locator('main #chapter').scrollIntoViewIfNeeded();
+    // Not left over the button that the answer brings: nothing is hovered on paper.
+    await page.mouse.move(0, 0);
+    await page.emulateMedia({ media: 'print' });
+    const light = () =>
+      page.evaluate(() =>
+        [...document.querySelectorAll('#main-content :is(h1, h2, p, li, a, button)')]
+          .filter((element) => element.getClientRects().length > 0)
+          .filter((element) => {
+            const [r = 0, g = 0, b = 0] = getComputedStyle(element)
+              .color.match(/[\d.]+/g)!
+              .map(Number);
+            return 0.2126 * r + 0.7152 * g + 0.0722 * b > 140;
+          })
+          .map((element) => element.textContent),
+      );
+    await expect.poll(light).toEqual([]);
+    // Also printed with the pointer resting on a main button (#878); hovered in the paper's layout, where it stays.
+    const call = page.locator('#main-content').getByRole('link', { name: landing.start }).last();
+    await call.hover();
+    await expect.poll(() => call.evaluate((element) => element.matches(':hover'))).toBe(true);
+    await expect.poll(light).toEqual([]);
+    // The stage would lie over the text it stays above on screen.
+    await expect(page.locator('[data-stage]')).toBeHidden();
+  },
+);
 
 test('wide window: the headline and the lead can be selected, the wheel scrolls over them', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
