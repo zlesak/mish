@@ -361,6 +361,10 @@ describe('a question on a model in the layout with a stage (#613)', () => {
     expect(shownInFull()).toBeTruthy();
     expect(region()).toBe(before);
     expect(before.textContent).toContain(t('player.timer.warningText'));
+    // Above what scrolls, so it lies over no letter that the keyboard reaches.
+    const scrolled = within(screen.getByTestId('full')).getByText(question(1).questionText).parentElement!;
+    expect(within(scrolled).getAllByRole('radio').length).toBeGreaterThan(0);
+    expect(scrolled.contains(shownInFull())).toBe(false);
     // The visible copy is not read a second time, and is no live region of its own.
     expect(shownInFull()!.closest('[aria-hidden="true"]')).toBeTruthy();
     expect(within(screen.getByTestId('full')).queryByRole('alert')).toBeNull();

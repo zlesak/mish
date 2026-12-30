@@ -393,24 +393,33 @@ fieldset.card {
   border: 0;
 }
 
-/* The question above its letters beside the model in full screen; a long one scrolls with them. */
+/* Beside the model in full screen: the warning about the time (#876), then the question above its letters. A long
+   question scrolls with them under the warning, which so stays in sight and lies over nothing. */
 .fullQuestion {
   display: flex;
   flex-direction: column;
   gap: var(--mish-space-3);
+  min-block-size: 0;
 }
 
-/* The warning about the time stays in sight however far the question is scrolled (#876). */
 .fullWarning {
-  position: sticky;
-  z-index: var(--mish-z-header);
-  inset-block-start: 0;
-  background: var(--mish-color-surface);
+  flex: none;
 }
 
-/* What the keyboard reaches is not left under it. */
-.fullWarning ~ * label {
-  scroll-margin-block-start: 8rem;
+/* The room at its sides is for the focus outlines, which it would cut off. */
+.fullScroll {
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  gap: var(--mish-space-3);
+  overflow: auto;
+  min-block-size: 0;
+  margin: calc(-1 * var(--mish-space-1));
+  padding: var(--mish-space-1);
+}
+
+.fullScroll > * {
+  flex: none;
 }
 
 .lettersLegend {

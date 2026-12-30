@@ -338,14 +338,14 @@ export function TextureInput({
   );
   // In full screen the page with the question and the warning about the time is out of sight.
   const inFullscreen =
-    full && (!failed || timeWarning) ? (
+    full && (!failed || timeWarning?.up) ? (
       <div className={styles.fullQuestion}>
         <FullscreenTimeWarning />
         {failed ? null : (
-          <>
+          <div className={styles.fullScroll}>
             <p className={styles.prompt}>{question.questionText}</p>
             {letters}
-          </>
+          </div>
         )}
       </div>
     ) : undefined;
