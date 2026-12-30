@@ -135,6 +135,9 @@
 }
 
 .fullscreenContent {
+  /* A column, so that the host may keep a part of it in sight and scroll the rest. */
+  display: flex;
+  flex-direction: column;
   grid-area: 2 / 2;
   box-sizing: border-box;
   overflow: auto;

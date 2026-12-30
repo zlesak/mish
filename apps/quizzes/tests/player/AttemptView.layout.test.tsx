@@ -9,6 +9,7 @@ import { createI18n, I18nextProvider, type I18n } from '@mish/i18n';
 import type { TextureClickAttemptQuestion } from '@mish/api-client/assessment';
 import { TextureInput } from '../../src/player/questions';
 import { SceneStageContext } from '../../src/player/sceneStage';
+import { TimeWarningContext, useTimeWarning } from '../../src/player/timeWarning';
 
 const viewer = vi.hoisted(() => ({
   mounts: 0,
@@ -130,6 +131,19 @@ function Page({ n, letter, disabled, wide = true, texture, shown = true }: PageP
         </SceneStageContext>
       </MemoryRouter>
     </I18nextProvider>
+  );
+}
+/** The page of a timed attempt: the minute comes up by a button, as the countdown would raise it. */
+function Timed({ n = 1 }: { n?: number }) {
+  const { came, raise, onFullscreen } = useTimeWarning();
+  return (
+    <TimeWarningContext value={{ up: came !== null, speak: came === 'full', onFullscreen }}>
+      <button type="button" onClick={raise}>
+        minute
+      </button>
+      <span data-testid="came">{came}</span>
+      <Page n={n} />
+    </TimeWarningContext>
   );
 }
 const drawn = () => screen.findByRole('button', { name: 'fail' });
@@ -331,6 +345,59 @@ describe('a question on a model in the layout with a stage (#613)', () => {
     expect(text.compareDocumentPosition(radios()[0]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     click('full');
     expect(screen.queryByText(question(1).questionText)).toBeNull();
+  });
+
+  const warningTitle = () => t('player.timer.warningTitle');
+  const region = () => screen.getByTestId('full').querySelector('[aria-live="assertive"]')!;
+  const shownInFull = () => within(screen.getByTestId('full')).queryByText(warningTitle());
+
+  it('#876: the minute that comes up in full screen is seen there and said once, by a region there before it', async () => {
+    render(<Timed />);
+    await drawn();
+    click('full');
+    const before = region();
+    expect(before.textContent).toBe('');
+    click('minute');
+    expect(shownInFull()).toBeTruthy();
+    expect(region()).toBe(before);
+    expect(before.textContent).toContain(t('player.timer.warningText'));
+    // Above what scrolls, so it lies over no letter that the keyboard reaches.
+    const scrolled = within(screen.getByTestId('full')).getByText(question(1).questionText).parentElement!;
+    expect(within(scrolled).getAllByRole('radio').length).toBeGreaterThan(0);
+    expect(scrolled.contains(shownInFull())).toBe(false);
+    // The visible copy is not read a second time, and is no live region of its own.
+    expect(shownInFull()!.closest('[aria-hidden="true"]')).toBeTruthy();
+    expect(within(screen.getByTestId('full')).queryByRole('alert')).toBeNull();
+    // Leaving and entering again shows it and says nothing.
+    click('full');
+    expect(screen.getByTestId('came').textContent).toBe('said');
+    click('full');
+    expect(shownInFull()).toBeTruthy();
+    expect(region().textContent).toBe('');
+  });
+
+  it('#876: a minute that came up on the page is shown in full screen, not said again', async () => {
+    render(<Timed />);
+    await drawn();
+    click('minute');
+    expect(screen.getByTestId('came').textContent).toBe('page');
+    click('full');
+    expect(shownInFull()).toBeTruthy();
+    expect(shownInFull()!.closest('[aria-hidden="true"]')).toBeNull();
+    expect(region().textContent).toBe('');
+    click('full');
+    expect(screen.getByTestId('came').textContent).toBe('page');
+  });
+
+  it('#876: a viewer that failed in full screen still shows the minute', async () => {
+    render(<Timed />);
+    await drawn();
+    click('full');
+    click('fail');
+    await settled();
+    click('minute');
+    expect(shownInFull()).toBeTruthy();
+    expect(radios()).toHaveLength(0);
   });
 
   it('a viewer that fails in full screen offers no letters there either', async () => {
