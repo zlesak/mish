@@ -397,15 +397,47 @@ test(
 );
 
 // #875: in a low window the save bar stands in the page; what stops the save is said in it, beside the button.
+for (const size of [
+  { width: 844, height: 390 },
+  { width: 400, height: 300 },
+]) {
+  test(
+    `in a low window the reason and the pressed button are in the window together (${size.width}×${size.height})`,
+    { tag: ['@chapters', '@stack', '@cross-browser'] },
+    async ({ page }) => {
+      await page.setViewportSize(size);
+      await openEditor(page, '/chapters/new');
+      const save = page.getByRole('button', { name: catalogText('chapters:editor.actions.saveDraft') });
+      await save.click();
+      await expect(page.getByText(catalogText('chapters:editor.blocked.title'))).toBeInViewport();
+      // The bar scrolls two frames after it has grown: both are looked at once that is over.
+      await page.evaluate(async () => {
+        for (let i = 0; i < 10; i += 1) await new Promise((resolve) => requestAnimationFrame(resolve));
+      });
+      await expect(page.getByRole('alert').filter({ hasText: t.blocked.title })).toBeInViewport();
+      await expect(save).toBeInViewport({ ratio: 1 });
+    },
+  );
+}
+
+// #875: the delete button is at the top of the page, the save bar of a low window far below it.
 test(
-  'in a low window the reason and the pressed button are in the window together (844×390)',
-  { tag: ['@chapters', '@stack'] },
+  'in a low window a failed delete is said by the button that was pressed (844×390)',
+  { tag: ['@chapters', '@stack', '@cross-browser'] },
   async ({ page }) => {
     await page.setViewportSize({ width: 844, height: 390 });
-    await openEditor(page, '/chapters/new');
-    const save = page.getByRole('button', { name: catalogText('chapters:editor.actions.saveDraft') });
-    await save.click();
-    await expect(page.getByText(catalogText('chapters:editor.blocked.title'))).toBeInViewport({ ratio: 1 });
-    await expect(save).toBeInViewport({ ratio: 1 });
+    await page.route(`**/api/chapters/${own.id}?*`, (route) =>
+      route.request().method() === 'DELETE'
+        ? route.fulfill({ status: 500, contentType: 'application/problem+json', body: '{"status":500}' })
+        : route.fallback(),
+    );
+    await openEditor(page, `/chapters/${own.id}/edit`);
+    const button = page.getByRole('button', { name: t.actions.delete, exact: true });
+    await button.click();
+    const dialog = page.getByRole('alertdialog', { name: t.deleteDialog.title });
+    await dialog.getByRole('button', { name: t.deleteDialog.confirm, exact: true }).click();
+    const notice = page.getByRole('alert').filter({ hasText: catalogText('chapters:editor.left.deleteUnknown') });
+    await expect(notice).toHaveCount(1);
+    await expect(notice).toBeInViewport({ ratio: 1 });
   },
 );

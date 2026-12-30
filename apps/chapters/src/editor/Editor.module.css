@@ -32,6 +32,17 @@
   outline-offset: var(--mish-focus-offset);
 }
 
+/* In a low window the bar stands in the page: the notice leaves the window room for the buttons under it. */
+@media (height < 30rem) {
+  .blocked {
+    max-block-size: max(6rem, 100svh - 12rem);
+    overflow: auto;
+
+    /* Scrolled to with the focus, the buttons come with it. */
+    scroll-margin-block-end: 6rem;
+  }
+}
+
 .panel {
   display: grid;
   gap: var(--mish-space-3);
