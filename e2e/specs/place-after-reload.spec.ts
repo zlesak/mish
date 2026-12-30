@@ -262,6 +262,31 @@ test.describe('#791: the place on the page over Back and Forward', () => {
     await expect.poll(() => scrollY(page)).toBe(PLACE);
   });
 
+  test('is kept by Back where the page is busy and is sent to its top late', { tag }, async ({ page }) => {
+    // React's work goes through a MessageChannel: put off, it comes frames after the page is there.
+    await page.addInitScript(() => {
+      const { postMessage } = MessagePort.prototype;
+      MessagePort.prototype.postMessage = function (this: MessagePort, message: unknown) {
+        const post = () => postMessage.call(this, message);
+        if (document.documentElement.hasAttribute('data-busy')) setTimeout(post, 60);
+        else post();
+      };
+    });
+    await page.goto('/info');
+    await settle(page);
+    await scrollToPlace(page);
+    await follow(page, '/');
+    await page.reload();
+    await settle(page);
+    await page.evaluate(() => document.documentElement.setAttribute('data-busy', ''));
+    await page.goBack();
+    await expect(page).toHaveURL('/info');
+    await settle(page);
+    // The late scroll to the top comes after the place was there once.
+    await page.waitForTimeout(500);
+    await expect.poll(() => scrollY(page)).toBe(PLACE);
+  });
+
   test('is not put on the loading page, and is there once the page is', { tag }, async ({ page }) => {
     await page.goto('/');
     await settle(page);

@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import type { ButtonProps } from '@mish/ui/button';
 import { useTranslation } from '@mish/i18n';
+import { BelowBar } from './BelowBar';
 import { useHoverIntent } from './useHoverIntent';
 import { NARROW, useMediaQuery } from './useMediaQuery';
 import { Button } from '@mish/ui/button';
@@ -278,6 +279,8 @@ export interface ViewerControlsProps {
    * the panel is rendered – the viewer's fullscreen element, so it shows in native fullscreen.
    */
   help?: { content: ReactNode; container?: Element | null };
+  /** On a phone: where the opened panel stands, after the bar. */
+  below?: Element | null | undefined;
 }
 
 /** The four directions of the pad, in its visual (and tab) order between the other buttons. */
@@ -314,6 +317,7 @@ export function ViewerControls({
   isDisabled,
   fullscreen,
   help,
+  below,
 }: ViewerControlsProps) {
   const { t } = useTranslation('viewer');
   const id = useId();
@@ -410,56 +414,58 @@ export function ViewerControls({
         ) : null}
       </div>
 
-      <div id={ids.panel} className={styles.panel} hidden={!open}>
-        <div className={styles.pad} data-testid="camera-pad" data-mode={panning ? 'pan' : 'rotate'}>
-          {/* DOM order = visual order (WCAG 2.4.3): the grid rows left to right. */}
-          <PadButton
-            icon="zoomOut"
-            area="zoomOut"
-            shortcut="zoomOut"
-            label={t('controls.zoomOut')}
-            action={act('zoomOut')}
-          />
-          {up}
-          <PadButton
-            icon="zoomIn"
-            area="zoomIn"
-            shortcut="zoomIn"
-            label={t('controls.zoomIn')}
-            action={act('zoomIn')}
-          />
-          {left}
-          <span className={styles.padCell} data-area="mode">
-            <IconButton
-              label={t('controls.panMode')}
-              className={styles.padButton}
-              aria-pressed={panning}
-              onPress={() => setPanning((v) => !v)}
-            >
-              <PadIcon name="panMode" />
-            </IconButton>
-          </span>
-          {right}
-          <PadButton
-            icon="reset"
-            area="reset"
-            shortcut="reset"
-            label={t('controls.reset')}
-            action={act('reset')}
-            repeat={false}
-          />
-          {down}
-          <PadButton
-            icon="focus"
-            area="focus"
-            shortcut="focusArea"
-            label={t('controls.focusArea')}
-            action={() => onFocusArea?.()}
-            repeat={false}
-            isDisabled={!onFocusArea || !canFocusArea}
-          />
+      <BelowBar below={below}>
+        <div id={ids.panel} className={styles.panel} hidden={!open}>
+          <div className={styles.pad} data-testid="camera-pad" data-mode={panning ? 'pan' : 'rotate'}>
+            {/* DOM order = visual order (WCAG 2.4.3): the grid rows left to right. */}
+            <PadButton
+              icon="zoomOut"
+              area="zoomOut"
+              shortcut="zoomOut"
+              label={t('controls.zoomOut')}
+              action={act('zoomOut')}
+            />
+            {up}
+            <PadButton
+              icon="zoomIn"
+              area="zoomIn"
+              shortcut="zoomIn"
+              label={t('controls.zoomIn')}
+              action={act('zoomIn')}
+            />
+            {left}
+            <span className={styles.padCell} data-area="mode">
+              <IconButton
+                label={t('controls.panMode')}
+                className={styles.padButton}
+                aria-pressed={panning}
+                onPress={() => setPanning((v) => !v)}
+              >
+                <PadIcon name="panMode" />
+              </IconButton>
+            </span>
+            {right}
+            <PadButton
+              icon="reset"
+              area="reset"
+              shortcut="reset"
+              label={t('controls.reset')}
+              action={act('reset')}
+              repeat={false}
+            />
+            {down}
+            <PadButton
+              icon="focus"
+              area="focus"
+              shortcut="focusArea"
+              label={t('controls.focusArea')}
+              action={() => onFocusArea?.()}
+              repeat={false}
+              isDisabled={!onFocusArea || !canFocusArea}
+            />
+          </div>
         </div>
-      </div>
+      </BelowBar>
     </div>
   );
 }

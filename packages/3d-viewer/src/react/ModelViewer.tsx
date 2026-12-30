@@ -141,6 +141,10 @@ function ViewerScene(
   } = props;
   const { t } = useTranslation('viewer');
   const hintId = useId();
+  // On a phone what the bar's buttons open stands after all of them: one place for each, in their order.
+  const [belowPanel, setBelowPanel] = useState<HTMLElement | null>(null);
+  const [belowAppearance, setBelowAppearance] = useState<HTMLElement | null>(null);
+  const [belowControls, setBelowControls] = useState<HTMLElement | null>(null);
   const canvasHostRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   // The order of the hooks is the order of their effects, and so of the calls on the controller and to the host.
@@ -308,6 +312,7 @@ function ViewerScene(
         aside={aside === 'panel'}
         onChoose={(opened) => choose('panel', opened)}
         narrow={narrow}
+        below={narrow ? belowPanel : null}
         openOnWide={props.areaList !== 'collapsible'}
         {...(choices && onTextureChange
           ? {
@@ -404,6 +409,7 @@ function ViewerScene(
                     onBackgroundChange={scene.changeBackground}
                     ref={appearanceRef}
                     aside={aside === 'appearance'}
+                    below={narrow ? belowAppearance : null}
                     onChoose={(opened) => choose('appearance', opened)}
                     {...(callouts.available ? { callouts: { pressed: callouts.on, onToggle: callouts.toggle } } : {})}
                     {...(partsAllowed && !unavailable && !failed
@@ -439,6 +445,7 @@ function ViewerScene(
               onFocusArea={focusArea}
               canFocusArea={canFocusArea}
               isDisabled={toolsOff}
+              below={narrow ? belowControls : null}
               fullscreen={{ active: fullscreen.active, onToggle: () => void fullscreen.toggle() }}
               {...(toolsOff
                 ? {}
@@ -449,6 +456,9 @@ function ViewerScene(
                     },
                   })}
             />
+            <div ref={setBelowPanel} className={styles.below} inert={toolsOff} />
+            <div ref={setBelowAppearance} className={styles.below} inert={toolsOff} />
+            <div ref={setBelowControls} className={styles.below} />
           </div>
           {/* The viewer's live regions live in the stage, so they keep speaking in fullscreen, where the rest of the
             page is hidden (native) or inert (the fallback) (#268). Each is mounted before its text

@@ -60,8 +60,10 @@
   grid-area: stack;
 }
 
-/* Beside the model the dock has no box: its parts are placed on the stage. */
-.dock {
+/* Beside the model the dock has no box: its parts are placed on the stage. Neither have the places after the bar, which
+   only a phone fills. */
+.dock,
+.below {
   display: contents;
 }
 

@@ -1,6 +1,7 @@
 import { useId, useState, type ChangeEvent, useImperativeHandle, useRef, type Ref } from 'react';
 import { useTranslation } from '@mish/i18n';
 import type { BackgroundSpec, PartsTextureMode } from '../scene/types';
+import { BelowBar } from './BelowBar';
 import { IconButton, PadIcon } from './ViewerControls';
 import styles from './ModelViewer.module.css';
 
@@ -29,6 +30,8 @@ export interface AppearancePanelProps {
   callouts?: { pressed: boolean; onToggle: () => void };
   /** There is no room for it beside the panel: closed for as long. */
   aside?: boolean;
+  /** On a phone: where the opened panel stands, after the bar. */
+  below?: Element | null | undefined;
   /** The person opens (`true`) or closes it: what shares its place makes room (#668). */
   onChoose?: (opened: boolean) => void;
   /**
@@ -58,6 +61,7 @@ export function AppearancePanel({
   maskOpacity,
   onMaskOpacityChange,
   aside = false,
+  below,
   onChoose,
   onBackgroundChange,
   callouts,
@@ -128,90 +132,92 @@ export function AppearancePanel({
         ) : null}
       </div>
 
-      <div
-        ref={panelRef}
-        id={ids.panel}
-        className={styles.appearance}
-        data-callout-obstacle=""
-        role="group"
-        aria-label={t('appearance.group')}
-        hidden={!open}
-      >
-        <label htmlFor={ids.opacity} className={styles.label}>
-          {t('appearance.opacity')}
-        </label>
-        <div className={styles.row}>
-          <input
-            id={ids.opacity}
-            type="range"
-            min={0}
-            max={100}
-            step={1}
-            value={transparency}
-            className={styles.range}
-            onChange={(e) => onMaskOpacityChange(1 - Number(e.target.value) / 100)}
-          />
-          <output htmlFor={ids.opacity} className={styles.value}>
-            {t('appearance.opacityValue', { value: transparency })}
-          </output>
-        </div>
-
-        {partsTexture ? (
-          <>
-            <label htmlFor={ids.parts} className={styles.label}>
-              {t('appearance.partsTexture')}
-            </label>
-            <div>
-              <select
-                id={ids.parts}
-                className={styles.field}
-                value={partsTexture.mode}
-                aria-describedby={partsTexture.note ? ids.partsNote : undefined}
-                onChange={(e) => partsTexture.onChange(e.target.value as PartsTextureMode)}
-              >
-                <option value="as-is">{t('appearance.partsAsIs')}</option>
-                <option value="over-main" disabled={partsTexture.note === 'texture'}>
-                  {t('appearance.partsOverMain')}
-                </option>
-              </select>
-              {/* Always there (a polite status is announced when its text changes), empty without a note. */}
-              <p id={ids.partsNote} className={styles.hint} role="status">
-                {partsTexture.note === 'texture'
-                  ? t('appearance.partsNotHere')
-                  : partsTexture.note === 'failed'
-                    ? t('appearance.partsFailed')
-                    : null}
-              </p>
-            </div>
-          </>
-        ) : null}
-
-        <label htmlFor={ids.background} className={styles.label}>
-          {t('appearance.background')}
-        </label>
-        <select id={ids.background} className={styles.field} value={background} onChange={changeBackground}>
-          <option value="default">{t('appearance.backgroundDefault')}</option>
-          <option value="color">{t('appearance.backgroundColor')}</option>
-        </select>
-
-        {background === 'color' ? (
-          <>
-            <label htmlFor={ids.color} className={styles.label}>
-              {t('appearance.color')}
-            </label>
+      <BelowBar below={below}>
+        <div
+          ref={panelRef}
+          id={ids.panel}
+          className={styles.appearance}
+          data-callout-obstacle=""
+          role="group"
+          aria-label={t('appearance.group')}
+          hidden={!open}
+        >
+          <label htmlFor={ids.opacity} className={styles.label}>
+            {t('appearance.opacity')}
+          </label>
+          <div className={styles.row}>
             <input
-              id={ids.color}
-              type="color"
-              className={styles.field}
-              value={color}
-              onChange={(e) => {
-                setColor(e.target.value);
-                onBackgroundChange({ type: 'color', value: e.target.value });
-              }}
+              id={ids.opacity}
+              type="range"
+              min={0}
+              max={100}
+              step={1}
+              value={transparency}
+              className={styles.range}
+              onChange={(e) => onMaskOpacityChange(1 - Number(e.target.value) / 100)}
             />
-          </>
-        ) : null}
-      </div>
+            <output htmlFor={ids.opacity} className={styles.value}>
+              {t('appearance.opacityValue', { value: transparency })}
+            </output>
+          </div>
+
+          {partsTexture ? (
+            <>
+              <label htmlFor={ids.parts} className={styles.label}>
+                {t('appearance.partsTexture')}
+              </label>
+              <div>
+                <select
+                  id={ids.parts}
+                  className={styles.field}
+                  value={partsTexture.mode}
+                  aria-describedby={partsTexture.note ? ids.partsNote : undefined}
+                  onChange={(e) => partsTexture.onChange(e.target.value as PartsTextureMode)}
+                >
+                  <option value="as-is">{t('appearance.partsAsIs')}</option>
+                  <option value="over-main" disabled={partsTexture.note === 'texture'}>
+                    {t('appearance.partsOverMain')}
+                  </option>
+                </select>
+                {/* Always there (a polite status is announced when its text changes), empty without a note. */}
+                <p id={ids.partsNote} className={styles.hint} role="status">
+                  {partsTexture.note === 'texture'
+                    ? t('appearance.partsNotHere')
+                    : partsTexture.note === 'failed'
+                      ? t('appearance.partsFailed')
+                      : null}
+                </p>
+              </div>
+            </>
+          ) : null}
+
+          <label htmlFor={ids.background} className={styles.label}>
+            {t('appearance.background')}
+          </label>
+          <select id={ids.background} className={styles.field} value={background} onChange={changeBackground}>
+            <option value="default">{t('appearance.backgroundDefault')}</option>
+            <option value="color">{t('appearance.backgroundColor')}</option>
+          </select>
+
+          {background === 'color' ? (
+            <>
+              <label htmlFor={ids.color} className={styles.label}>
+                {t('appearance.color')}
+              </label>
+              <input
+                id={ids.color}
+                type="color"
+                className={styles.field}
+                value={color}
+                onChange={(e) => {
+                  setColor(e.target.value);
+                  onBackgroundChange({ type: 'color', value: e.target.value });
+                }}
+              />
+            </>
+          ) : null}
+        </div>
+      </BelowBar>
     </div>
   );
 }

@@ -12,6 +12,43 @@ const removeId = (chapterId: string) => `course-remove-${chapterId}`;
 export const ADD_CHAPTER_ID = 'course-chapter-add';
 
 /**
+ * WebKit sends no `pointerdown` for the first press after a drag, and React Aria's buttons begin a press with it: that
+ * press did nothing. Its `mousedown` does come, so the missing event is made from it, for the pointer that started the
+ * drag (whose `pointerup` then ends the press). A `pointerdown` that does come ends the wait.
+ */
+function restoreFirstPress(pointerId: number) {
+  const done = new AbortController();
+  const options = { capture: true, signal: done.signal };
+  window.addEventListener('pointerdown', () => done.abort(), options);
+  window.addEventListener(
+    'mousedown',
+    (event) => {
+      done.abort();
+      const { button, buttons, clientX, clientY } = event;
+      event.target?.dispatchEvent(
+        // A size and a pressure: without them React Aria takes it for a screen reader's and waits for the click.
+        new PointerEvent('pointerdown', {
+          bubbles: true,
+          cancelable: true,
+          composed: true,
+          pointerId,
+          pointerType: 'mouse',
+          isPrimary: true,
+          width: 1,
+          height: 1,
+          pressure: 0.5,
+          button,
+          buttons,
+          clientX,
+          clientY,
+        }),
+      );
+    },
+    options,
+  );
+}
+
+/**
  * The chapters of a course in their order (CRS-004), on the line of the course page. Reordering works three ways, all through `onChange`: dragging a
  * row (pointer), the "Nahoru" / "Dolů" buttons, and Alt+↑ / Alt+↓ on a focused row (keyboard, WCAG 2.1.1 and 2.5.7).
  * Every move is announced in a polite live region ("… je teď na pozici 2 z 5"), and the keyboard stays on the moved
@@ -39,6 +76,8 @@ export function ChapterOrder({
   // After a removal (else the keyboard falls to the page's start): "Odebrat" of the row now in its place, of the row
   // above when the last one went, or "Přidat kapitolu" when none is left.
   const removedAtRef = useRef<number | null>(null);
+  /** The pointer of the last press on a row: the one a drag starts with. */
+  const pointerRef = useRef(1);
 
   useEffect(() => {
     const at = removedAtRef.current;
@@ -137,6 +176,9 @@ export function ChapterOrder({
         'data-over': over === chapter.chapterId && dragging !== chapter.chapterId ? '' : undefined,
         'aria-describedby': 'course-order-help',
         onKeyDown: (event) => onKeyDown(event, index),
+        onPointerDown: (event) => {
+          pointerRef.current = event.pointerId;
+        },
         onDragStart: (event) => {
           setDragging(chapter.chapterId);
           event.dataTransfer.effectAllowed = 'move';
@@ -158,6 +200,7 @@ export function ChapterOrder({
           if (from >= 0) moveTo(from, index);
         },
         onDragEnd: () => {
+          restoreFirstPress(pointerRef.current);
           setDragging(null);
           setOver(null);
         },

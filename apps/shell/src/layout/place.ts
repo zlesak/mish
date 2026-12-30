@@ -10,8 +10,16 @@ import { RENDERED_LOCATION_ATTRIBUTE } from './renderedLocation';
 const goTo = (top: number) => window.scrollTo({ top, behavior: 'instant' });
 /** Loading pages on screen (PageLoading.tsx). */
 let loading = 0;
-/** How often a loading page has sent the page to the top. */
+/** How often the application itself (a loading page, a page just shown) has sent the page to the top. */
 let topped = 0;
+/**
+ * A page just shown starts at the top. It says so late, after its first frames where the browser is busy: it is not the
+ * reader who has moved, and a place the page was already returned to is returned to again (#873).
+ */
+export function goToTop(): void {
+  topped++;
+  window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+}
 /**
  * A loading page that comes after another page starts at the top, not at what is left of the old scroll: its message
  * and its reload are there (#762, #775). The first page of a document is left where the browser puts it. Returns what

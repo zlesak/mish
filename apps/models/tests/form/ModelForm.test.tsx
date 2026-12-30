@@ -2643,9 +2643,12 @@ describe('#715: leaving the model form while its save is on its way', () => {
     const save = () => screen.getByRole('button', { name: t('form.save') });
     await user.click(save());
     await waitFor(() => expect(calls('PUT', '/api/models/m9')).toBeGreaterThan(0));
-    // As a browser, which takes the focus from a disabled button (jsdom leaves it).
+    // As a browser, which takes the focus from a disabled button (jsdom leaves it); then a way out as Back.
     (document.activeElement as HTMLElement).blur();
-    fireEvent.click(screen.getByRole('link', { name: 'Informace' }));
+    const link = Object.assign(document.createElement('a'), { href: '/info' });
+    document.body.append(link);
+    fireEvent.click(link);
+    link.remove();
     await screen.findByRole('alertdialog', { name: i18n.t('common:save.leave.title') });
     api.mockImplementation(real);
     await act(async () => reject(new TypeError('Failed to fetch')));
