@@ -15,6 +15,7 @@ import { settle } from '../lib/routes';
 import { fill, nameField, openQuizEditor, startsWith, t } from '../lib/quiz-editor';
 import { createOwnQuiz, deleteQuizzes, quizName, readStoredQuiz, type OwnQuiz } from '../lib/quiz-editor-fixture';
 import { useSession } from '../lib/session';
+import { catalogText } from '../lib/texts';
 
 const AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'];
 const SETTLE_MS = 3000;
@@ -172,5 +173,42 @@ test(
     await page.goForward();
     await dialog.getByRole('button', { name: t.leave.leave }).click();
     await expect(page).toHaveURL(new RegExp(`/quizzes/${own.id}$`));
+  },
+);
+
+// #875: the scene stands in the window with the fields above it, and in a low window the notice of the bar with the
+// button that was pressed.
+test(
+  'the model of a question is not too high for the window (1280×800)',
+  { tag: ['@quizzes', '@stack'] },
+  async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await openQuizEditor(page, `/quizzes/${own.id}/edit`, t.edit.title);
+    const webgl2 = await page.evaluate(() => !!document.createElement('canvas').getContext('webgl2'));
+    test.skip(!webgl2, 'no WebGL 2 here');
+    await page.getByRole('button', { name: fill(t.card.expandOf, { n: 2 }) }).click();
+    await page.getByRole('button', { name: t.texture.showScene }).click();
+    const scene = page.getByRole('region', { name: t.texture.sceneLabel });
+    // The model itself: the region has the line with the hint under it too.
+    const model = scene.locator('canvas');
+    await expect(model).toBeVisible({ timeout: 30_000 });
+    await expect.poll(async () => (await model.boundingBox())!.height).toBeLessThanOrEqual(490);
+  },
+);
+
+test(
+  'in a low window the reasons and the pressed button are in the window together (844×390)',
+  { tag: ['@quizzes', '@stack'] },
+  async ({ page }) => {
+    await page.setViewportSize({ width: 844, height: 390 });
+    await openQuizEditor(page, '/quizzes/new', t.create.title);
+    await page.getByRole('button', { name: catalogText('shell:cookies.ok') }).click();
+    const publish = page.getByRole('button', { name: t.bar.publish });
+    await publish.click();
+    const bar = page.locator('[data-mish-save-bar]');
+    // The notice takes the focus, and with it the page scrolls; only then is the window looked at.
+    await expect(bar.locator(':focus')).toContainText(t.blocked.titlePublish);
+    await expect(bar.getByText(t.blocked.titlePublish)).toBeInViewport({ ratio: 1 });
+    await expect(publish).toBeInViewport({ ratio: 1 });
   },
 );

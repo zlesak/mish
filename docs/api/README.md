@@ -167,6 +167,7 @@ podle neměnné adresy: `fileId` označuje jeden obsah, `ETag` nese hash obsahu 
 | (nové, R31) soubor ze stromu `files` ještě nemá dokončenou kontrolu (`createModel`, `updateModel`) | 409 | `/problems/file-scan-pending` | `FILE_SCAN_PENDING` | `fileNames` |
 | (nové, R30) publikování modelu, jehož zpracování (`model-processing`) ještě běží | 409 | `/problems/model-processing` | `MODEL_PROCESSING` | – |
 | (nové, FILE-010 na serveru) chybné řádky CSV oblastí (chyba operace `model-processing`) | 422 | `/problems/csv-invalid` | `CSV_INVALID` | `fileName`, `lines` (čísla řádků od 1) |
+| (nové, FILE-010 na serveru) víc oblastí jednoho nově nahraného CSV má stejnou barvu (chyba operace `model-processing`; `previewModelImpact` synchronně) | 422 | `/problems/csv-color-duplicate` | `CSV_COLOR_DUPLICATE` | `fileName`, `areas` (barvy a názvy, `#rrggbb (A; B), …`) |
 | (nové, #46) publikování kapitoly nebo kvízu s modelem v konceptu | 422 | `/problems/model-not-published` | `MODEL_NOT_PUBLISHED` | `models` (`{ id, name }`) |
 | (nové, R33) obsah kapitoly neodpovídá schématu bloků v1 | 422 | `/problems/content-invalid` | `CONTENT_INVALID` | v `errors[]` (`pointer` na blok) |
 | (nové, v1.1 R58) obrázek kapitoly není podle obsahu PNG, JPEG ani WebP, nebo má poškozenou hlavičku | 422 | `/problems/image-invalid` | `IMAGE_INVALID` | – |

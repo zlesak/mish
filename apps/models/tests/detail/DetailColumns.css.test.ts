@@ -86,5 +86,26 @@ describe('the layout of a model detail (#613)', () => {
 
 it('#825: in a low window the opened list of areas has room for three of them', () => {
   const styles = fs.readFileSync(path.join(__dirname, '../../src/detail/DetailColumns.module.css'), 'utf8');
-  expect(styles).toMatch(/\(height < 30rem\) \{\s*\.layout \{\s*--mish-stage-list: 34rem;/);
+  expect(styles).toMatch(/\(height < 30rem\) \{\s*\.layout \{\s*--mish-stage-list: min\(34\.25rem, 150svh\);/);
+});
+
+it('#875: in a low window the box of what is loading is as high as the stage to come', () => {
+  const styles = fs.readFileSync(path.join(__dirname, '../../src/detail/DetailColumns.module.css'), 'utf8');
+  const flat = styles.replace(/\s+/g, ' ');
+  const slot = '{ .layout:not([data-plain]) .stage > .slot {';
+  expect(flat).toContain(
+    `(width >= 40rem) and (width < 64rem) and (height < 30rem) ${slot} flex: none; min-block-size: 0; block-size: max(100svh - 11rem, 13rem);`,
+  );
+  expect(flat).toContain(
+    `(width >= 50rem) and (width < 64rem) and (height < 30rem) ${slot} block-size: max(100svh - 7rem, 13rem);`,
+  );
+  expect(flat).toContain(
+    `(width >= 30rem) and (width < 40rem) and (height < 30rem) ${slot} min-block-size: max(100svh - 11rem, 13rem);`,
+  );
+  expect(flat).toContain(
+    `(width < 30rem) and (height < 30rem) ${slot} flex: none; min-block-size: 0; block-size: calc(min(100vw, max(100svh - 8rem, 8rem)) + 3.875rem);`,
+  );
+  expect(flat).toContain(
+    `(width >= 64rem) and (height < 30rem) ${slot} flex: none; min-block-size: 20rem; aspect-ratio: 4 / 3;`,
+  );
 });

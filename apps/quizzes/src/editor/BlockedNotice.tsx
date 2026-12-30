@@ -19,7 +19,7 @@ export interface BlockedNoticeProps {
 export function BlockedNotice({ noticeRef, intent, findings, otherwise, onShow }: BlockedNoticeProps) {
   const { t } = useTranslation('quiz-editor');
   return (
-    <div ref={noticeRef} tabIndex={-1}>
+    <div ref={noticeRef} tabIndex={-1} className={styles.blockedNotice}>
       <Notification tone="danger" title={intent === 'publish' ? t('blocked.titlePublish') : t('blocked.titleSave')}>
         {findings.length > 0 ? (
           <>

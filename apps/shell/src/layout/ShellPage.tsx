@@ -11,6 +11,7 @@ import { infoHref, paths } from '../paths';
 import { remoteForPath, remoteList, remotes } from '../remotes';
 import { AccountMenu } from './AccountMenu';
 import styles from './actions.module.css';
+import './footerBelow.css';
 import { DocsLink } from './DocsLink';
 import { useFocusAfterNavigation } from './navigationFocus';
 import type { ModuleItem } from './PhoneMenu';

@@ -29,6 +29,7 @@
   "FILE_SCAN_PENDING": "{hasParams, select, no {The check of the uploaded files has not finished yet. Wait until it completes and try again.} other {The check of {fileNamesCount, plural, one {# file} other {# files}} has not finished yet. Wait until it completes and try again.}}",
   "MODEL_PROCESSING": "The model is still being processed. It can be published once processing has finished.",
   "CSV_INVALID": "{hasParams, select, no {The area file has invalid lines. Every line must have the form #colour;Area name.} other {The area file {fileName} has {linesCount, plural, one {# invalid line} other {# invalid lines}}. Every line must have the form #colour;Area name.}}",
+  "CSV_COLOR_DUPLICATE": "{hasParams, select, no {In the area file several areas have the same colour. Give every area its own colour in the file and in the texture, and add them again.} other {In the area file {fileName} several areas have the same colour: {areas}. Give every area its own colour in the file and in the texture, and add them again.}}",
   "MODEL_NOT_PUBLISHED": "{hasParams, select, no {It cannot be published because some of the models it uses are not published. Publish the models first.} other {It cannot be published because {modelsCount, plural, one {# model it uses is not published} other {# models it uses are not published}}. Publish the models first.}}",
   "CONTENT_INVALID": "The chapter content contains a block that cannot be saved. Fix the highlighted places in the editor.",
   "IMAGE_INVALID": "The file is not a PNG, JPEG or WebP image, or it is damaged.",

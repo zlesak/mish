@@ -55,6 +55,10 @@ export function findingText(t: TFunction<'models'>, finding: FormFinding): strin
       return t('models:check.CSV_COLOR_FORMAT', p);
     case 'CSV_NAME_EMPTY':
       return t('models:check.CSV_NAME_EMPTY', p);
+    case 'CSV_COLOR_DUPLICATE':
+      return t('models:check.CSV_COLOR_DUPLICATE', p);
+    case 'CSV_COLOR_DUPLICATE_MORE':
+      return t('models:check.CSV_COLOR_DUPLICATE_MORE', p);
     case 'CSV_ENCODING':
       return t('models:check.CSV_ENCODING', p);
     case 'TEXTURE_LARGE':

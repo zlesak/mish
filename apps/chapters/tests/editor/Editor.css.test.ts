@@ -24,6 +24,13 @@ describe('the chapter editor on a phone', () => {
     expect(css).not.toMatch(/\.ProseMirror \{[^}]*overflow-x/);
     expect(css).toMatch(/th p \{[^}]*max-inline-size: calc\(100cqi/);
   });
+
+  it('#875: in a low window a notice that takes the focus leaves room for the buttons under it', () => {
+    const css = fs.readFileSync(path.join(__dirname, '../../src/editor/Editor.module.css'), 'utf8');
+    expect(css.replace(/\s+/g, ' ')).toContain(
+      '@media (height < 30rem) { .blocked { max-block-size: max(6rem, 100svh - 12rem); overflow: auto; /* Scrolled to with the focus, the buttons come with it. */ scroll-margin-block-end: 6rem; } }',
+    );
+  });
 });
 
 // jsdom has no layout: where the toolbar stays is in the stylesheet (#865).

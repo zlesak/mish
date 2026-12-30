@@ -186,7 +186,13 @@ describe('reader layout', () => {
   });
 
   it('#825: in a low window the opened list of areas has room for three of them', () => {
-    expect(reader).toMatch(/\(height < 30rem\) \{\s*\.columns \{\s*--mish-stage-list: 30rem;/);
+    expect(reader).toMatch(/\(height < 30rem\) \{\s*\.columns \{\s*--mish-stage-list: min\(30rem, 150svh\);/);
+  });
+
+  it('#875: on a short phone, where the scene does not stick, it is taller and leaves the model more', () => {
+    expect(reader.replace(/\s+/g, ' ')).toContain(
+      '.columns:not([data-plain], [data-collapsed], [data-enlarged], [data-notice])[data-loose] .model { min-block-size: 22rem; }',
+    );
   });
 
   it('#727: on paper the text takes the whole width, for a table of many columns', () => {
