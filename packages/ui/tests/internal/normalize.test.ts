@@ -9,4 +9,9 @@ describe('normalizeText (the combo box of the filter bar)', () => {
   it('drops direction marks, embeddings, isolates, invisible operators and the grapheme joiner', () => {
     expect(normalizeText('\u202BSr\u034Fde\u200Eč\u200Fn\u2064í\u202C \u2066komora\u2069')).toBe('srdecni komora');
   });
+
+  it('folds the final sigma as the server does, so a part of a longer word is found', () => {
+    expect(normalizeText('ΟΔΟΣΤΡΩΜΑ')).toContain(normalizeText('ΟΔΟΣ'));
+    expect(normalizeText('ΟΔΟΣ')).toBe('οδοσ');
+  });
 });

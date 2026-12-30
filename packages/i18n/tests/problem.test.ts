@@ -91,6 +91,18 @@ describe('problem texts from the catalog (KD-02)', () => {
   );
 });
 
+describe('braces in a param value', () => {
+  it('stay in the text, which keeps its file and names; a partial problem still gets the generic sentence', async () => {
+    const instance = await createI18n({ language: 'cs' });
+    const params = { fileName: 'oblasti{1}.csv', areas: '#ff0000 (Hlavice {caput}; }Krk{)' };
+    const text = problemMessage(instance, { code: 'CSV_COLOR_DUPLICATE', params });
+    expect(text).toContain('oblasti{1}.csv');
+    expect(text).toContain(params.areas);
+    const partial = { code: 'CSV_COLOR_DUPLICATE', params: { fileName: '{' } };
+    expect(problemMessage(instance, partial)).toBe(problemMessage(instance, { code: partial.code }));
+  });
+});
+
 describe('failureMessage (#716)', () => {
   it('a request without an answer is the connection; a problem keeps its own text, a bug the generic one', async () => {
     const instance = await createI18n({ language: 'cs' });

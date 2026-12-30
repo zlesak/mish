@@ -35,6 +35,7 @@ export const PROBLEM_CODES = [
   'FILE_SCAN_PENDING',
   'MODEL_PROCESSING',
   'CSV_INVALID',
+  'CSV_COLOR_DUPLICATE',
   'MODEL_NOT_PUBLISHED',
   'CONTENT_INVALID',
   'IMAGE_INVALID',
@@ -135,6 +136,7 @@ const KINDS: Readonly<Record<ProblemCode, ProblemKind>> = {
   FILE_SCAN_PENDING: { status: 409, type: '/problems/file-scan-pending', title: 'File scan pending' },
   MODEL_PROCESSING: { status: 409, type: '/problems/model-processing', title: 'Model processing' },
   CSV_INVALID: { status: 422, type: '/problems/csv-invalid', title: 'CSV invalid' },
+  CSV_COLOR_DUPLICATE: { status: 422, type: '/problems/csv-color-duplicate', title: 'CSV colour used twice' },
   MODEL_NOT_PUBLISHED: { status: 422, type: '/problems/model-not-published', title: 'Model not published' },
   CONTENT_INVALID: { status: 422, type: '/problems/content-invalid', title: 'Content invalid' },
   // v1.1 (ADR 0007 R58): chapter images (FILE-023, FILE-024).

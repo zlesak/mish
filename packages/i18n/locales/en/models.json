@@ -461,6 +461,8 @@
     "CSV_ROW_FORMAT": "{file}: {count, plural, one {line {lines} does not have} other {lines {lines} do not have}} the form colour;name.",
     "CSV_COLOR_FORMAT": "{file}: {count, plural, one {line {lines} has no colour} other {lines {lines} have no colour}} in the form #RRGGBB.",
     "CSV_NAME_EMPTY": "{file}: {count, plural, one {line {lines} has} other {lines {lines} have}} no area name.",
+    "CSV_COLOR_DUPLICATE": "{file}: several areas have the colour {color}: {names}. Give every area its own colour in the file and in the texture, and add the corrected files again.",
+    "CSV_COLOR_DUPLICATE_MORE": "{file}: more colours than those listed are each used by several areas.",
     "CSV_ENCODING": "{file}: the file is not UTF-8 (Excel’s plain “CSV” is often Windows-1250). Save it in Excel as “CSV UTF-8” and upload it again.",
     "TEXTURE_LARGE": "{file}: the large resolution {width} × {height} slows phones down.",
     "AREA_COLORS_SIMILAR": "{file}: colours {color} ({name}) and {other} ({otherName}) are so similar that the viewer cannot tell them apart after JPG compression. Change one of them in the texture and in the CSV.",

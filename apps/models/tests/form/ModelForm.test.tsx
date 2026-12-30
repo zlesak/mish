@@ -498,6 +498,21 @@ describe('the colour check of areas (#43): warnings in Kontrola and before publi
   });
 });
 
+describe('a colour of several areas (MOD-043)', () => {
+  it('is named at the areas file with both areas, and the model is not saved', async () => {
+    const user = await fillForm(objWithUv());
+    await user.upload(document.querySelector<HTMLInputElement>('input[type="file"]')!, [
+      png('femur.png'),
+      png('parts1.png'),
+      new File(['#ff0000;Hlavice\n#FF0000;Krček\n'], 'parts1.csv'),
+    ]);
+    const text = t('check.CSV_COLOR_DUPLICATE', { file: 'parts1.csv', color: '#ff0000', names: 'Hlavice; Krček' });
+    expect((await screen.findAllByText(text)).length).toBeGreaterThan(0);
+    await user.click(screen.getByRole('button', { name: t('form.saveDraft') }));
+    expect(calls('POST', '/api/models')).toBe(0);
+  });
+});
+
 describe('a failed publish after a successful create (MAJOR 4)', () => {
   it('moves to the edit page of the created draft with a precise message; Publikovat there only publishes', async () => {
     publishAnswers = [json({ type: 'x', title: 'x', status: 503, code: 'SERVICE_UNAVAILABLE' }, 503)];
