@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ApiError } from '../src/problem';
-import { queryDefaults, retryUnlessRefused } from '../src/retry';
+import { queryDefaults, retryPicture, retryUnlessRefused } from '../src/retry';
 
 const problem = (status: number) => new ApiError({ type: 'about:blank', title: 'x', status, code: 'X' });
 
@@ -70,5 +70,13 @@ describe('retryUnlessRefused (#391, #410: the default of every query)', () => {
 
   it('an error with a status but no Problem code (not an API answer) keeps the default retries', () => {
     expect(retryUnlessRefused(0, Object.assign(new Error('x'), { status: 404 }))).toBe(true);
+  });
+});
+
+describe('retryPicture (#879: a picture is decoration)', () => {
+  it('is asked for once more after what may pass, never after a refusal', () => {
+    expect([retryPicture(0, problem(500)), retryPicture(1, problem(500))]).toEqual([true, false]);
+    expect(retryPicture(0, new TypeError('Failed to fetch'))).toBe(true);
+    expect(retryPicture(0, problem(404))).toBe(false);
   });
 });

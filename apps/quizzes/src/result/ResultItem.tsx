@@ -3,7 +3,7 @@
 // by `questionId`, never by its text); the page derives nothing of the key (a texture's correct area is outlined only
 // from `correctAnswer.letter`; the area's name is `correctAnswer.areaName` and is not handed to the model). Plain text
 // only (R42, S12).
-import { useId, useRef } from 'react';
+import { useCallback, useId, useRef } from 'react';
 import { useTranslation } from '@mish/i18n';
 import { isEmptyAnswer } from '@mish/quiz-core';
 import { LazySection, lazyRetry } from '@mish/ui/notification';
@@ -13,10 +13,12 @@ import { useTypeLabel } from '../player/labels';
 import { reachScrolled, SceneWait, useSceneBox } from '../player/sceneStage';
 import { canDrawModels } from '../player/webgl';
 import { GoneAnnouncement, GoneMessage, useModelGone } from '../player/modelGone';
+import { loadTextureScene } from '../player/sceneCode';
+import { useViewerFailed } from '../player/viewerFailed';
 import styles from '../player/Player.module.css';
 
 // The model only for a texture item on screen (R51): the same lazy chunk as in the player.
-const TextureScene = lazyRetry(() => import('../player/TextureScene'));
+const TextureScene = lazyRetry(loadTextureScene);
 
 const textOf = (items: readonly QuizItem[], itemId: string) => items.find((i) => i.itemId === itemId)?.text ?? '';
 
@@ -167,6 +169,15 @@ function ResultScene({
   const sceneRef = useRef<HTMLElement>(null);
   const { inQuestion, slotRef, place, onFullscreenChange } = useSceneBox(canDrawModels());
   const { gone, takesFocus, lost } = useModelGone(q.model.fileId, sceneRef);
+  // A model that failed to load keeps its place with its own retry; the hint about it goes.
+  const [failed, watch] = useViewerFailed(() => undefined);
+  const attachScene = useCallback(
+    (element: HTMLElement | null) => {
+      sceneRef.current = element;
+      return watch(element);
+    },
+    [watch],
+  );
   const correct = item.correctAnswer;
   const answeredArea = item.answer?.type === 'TEXTURE_CLICK';
   const announcement = (
@@ -192,7 +203,7 @@ function ResultScene({
       {inQuestion ? <div ref={slotRef} data-scene-slot="" data-viewer-fill="" /> : null}
       {place(
         <section
-          ref={sceneRef}
+          ref={attachScene}
           className={styles.sceneSlot}
           aria-label={answeredArea ? t('result.scene') : t('result.sceneUnanswered')}
         >
@@ -210,7 +221,7 @@ function ResultScene({
         </section>,
       )}
       {/* #724: without WebGL 2 the slot says the model cannot be shown: nothing about what is in it. */}
-      {canDrawModels() ? (
+      {canDrawModels() && !failed ? (
         <p className={styles.hint}>{answeredArea ? t('result.sceneHint') : t('result.sceneHintUnanswered')}</p>
       ) : null}
     </>

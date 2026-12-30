@@ -212,6 +212,28 @@ describe('#268 the flight to a highlighted area', () => {
   });
 });
 
+describe('#879 the flight made again once the view has its size', () => {
+  it('goes to the correct area of a result and keeps the selected one for "Zaměřit oblast"', async () => {
+    const { coordinator, highlight, targets } = createCoordinator();
+    await highlight(focusAt([1, 0, 0]), RED, { correct: focusAt([0, 1, 0]) });
+    coordinator.refit();
+    expect(targets()).toEqual([
+      [0, 1, 0],
+      [0, 1, 0],
+    ]);
+    expect(coordinator.focusArea(RED.modelId, RED.textureId, RED.color)).toBe(true);
+    expect(targets().at(-1)).toEqual([1, 0, 0]);
+  });
+
+  it('does nothing once the area is left', async () => {
+    const { coordinator, highlight, flights } = createCoordinator();
+    await highlight(focusAt([1, 0, 0]));
+    coordinator.drop();
+    coordinator.refit();
+    expect(flights).toHaveLength(1);
+  });
+});
+
 describe('#268 "Zaměřit oblast"', () => {
   it('flies back from the distance that fits the current view, and starts the loop', async () => {
     const { coordinator, host, flights, start, highlight } = createCoordinator();

@@ -233,6 +233,9 @@ When(
     await page
       .getByRole('combobox', { name: new RegExp(`^${t('quiz-results:results.filters.chapter')}`) })
       .fill(results.chapter.name);
+    // Until the server's answer to the typed name arrives the list still offers every chapter, and the answer moves the
+    // row under a press (#873): pick once it is the only one left.
+    await expect(page.getByRole('option')).toHaveCount(1);
     await page.getByRole('option', { name: results.chapter.name, exact: true }).click();
     await expect(
       page.getByText(t('quiz-results:results.filters.chip.chapter').replace('{name}', results.chapter.name)),

@@ -34,7 +34,7 @@ export class EventManager {
   ) {}
 
   /** Sizes the canvas to its parent (viewport width and half its height, at least 200 px, when the parent is 0). */
-  createResizeHandler(renderFn: () => void): () => void {
+  createResizeHandler(renderFn: (sized: boolean) => void): () => void {
     return () => {
       const parent = this.element.parentElement;
       if (!parent) return;
@@ -48,7 +48,8 @@ export class EventManager {
       this.camera.aspect = width / height;
       this.camera.updateProjectionMatrix();
       this.renderer.setSize(width, height, false);
-      renderFn();
+      // `false`: a size above is of the window, not of the scene's box.
+      renderFn(!!(parent.clientWidth || rect.width) && !!(parent.clientHeight || rect.height));
     };
   }
 

@@ -1178,24 +1178,34 @@ describe('question analysis in the overview (AN-020…AN-025, R75 1)', () => {
   });
 
   // #497: the absolute budget above cannot see a step quadratic in the students (300² is still fast), the growth can:
-  // the overview and the analysis exactly as the service streams them, at 2000 and 8000 students. Five questions (one
-  // of each kind) keep the linear work per student small, so a quadratic step over the students stands out.
+  // the overview and the analysis exactly as the service streams them, for one quiz of 8000 students against four
+  // quizzes of 2000, streamed interleaved. Both sides are the same number of rows and hold the same memory, so the cost
+  // of the caches is the same and does not count as growth (#873: 2000 against 8000 alone read 5.3× to 7.35× for
+  // linear code). Five questions (one of each kind) keep the linear work per student small, so a quadratic step over
+  // the students stands out: it costs four times as much in the one large quiz.
   it('perf: the overview and the question analysis grow linearly with the students (n → 4n, CPU time)', () => {
-    const docs = new Map<number, ReturnType<typeof perfDocs>>();
+    const rows = new Map<number, ReturnType<typeof perfDocs>[]>();
     const compute = (students: number) => {
-      const rows = docs.get(students) ?? perfDocs(students, 5);
-      docs.set(students, rows);
-      const acc = new OverviewAccumulator('quiz-1');
-      const first = new FirstAttemptCollector();
-      for (const r of rows) {
-        acc.add(r as unknown as OverviewInput);
-        first.add(r as unknown as AnalysisInput);
+      const quizzes = rows.get(students) ?? Array.from({ length: 8000 / students }, () => perfDocs(students, 5));
+      rows.set(students, quizzes);
+      const streams = quizzes.map((quiz) => ({
+        quiz,
+        acc: new OverviewAccumulator('quiz-1'),
+        first: new FirstAttemptCollector(),
+      }));
+      for (let i = 0; i < students; i += 1) {
+        for (const { quiz, acc, first } of streams) {
+          acc.add(quiz[i] as unknown as OverviewInput);
+          first.add(quiz[i] as unknown as AnalysisInput);
+        }
       }
-      return withAnalysis(acc.result(), analyseQuestions(first));
+      return streams.map(({ acc, first }) => withAnalysis(acc.result(), analyseQuestions(first)));
     };
-    expect(compute(2000).questions).toHaveLength(5);
+    expect(compute(2000)).toHaveLength(4);
+    expect(compute(8000)[0]!.studentCount).toBe(8000);
     const s = measureScaling(compute, 2000);
-    expect(s.growth, describeScaling('overview', 2000, s)).toBeLessThan(MAX_GROWTH_4N);
+    // The same rows at both sizes: 1× is linear, 4× is quadratic; the limit is the usual one for n → 4n.
+    expect(s.growth * 4, describeScaling('overview, 4×2000 vs 1×8000', 2000, s)).toBeLessThan(MAX_GROWTH_4N);
   });
 });
 
