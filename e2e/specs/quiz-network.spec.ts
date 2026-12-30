@@ -20,7 +20,7 @@ import {
   type QuizFixture,
 } from '../lib/quiz-player-fixture';
 import { measure, recordJs, texts } from '../lib/release';
-import { modelRendered } from '../lib/scene';
+import { hasWebGL2, modelRendered, sceneCanvas } from '../lib/scene';
 import { useSession } from '../lib/session';
 import { catalogText } from '../lib/texts';
 import { CLS_LIMIT, FIRST_MODEL_LIMIT_MS, LCP_LIMIT_MS, observeVitals, readVitals } from '../lib/vitals';
@@ -237,10 +237,10 @@ test.describe('quiz player over the network (M3-9)', { tag: ['@quizzes', '@stack
     await useSession(context, 'bart');
     await page.clock.install();
     await openAttempt(page, quiz);
-    const webgl2 = await page.evaluate(() => !!document.createElement('canvas').getContext('webgl2'));
-    test.skip(!webgl2, 'no WebGL 2 here: no model to show in full screen');
+    test.skip(!(await hasWebGL2(page)), 'no WebGL 2 here: no model to show in full screen');
     await stepButton(page, 6).click();
-    await modelRendered(page);
+    // Not the viewer's performance mark: the installed clock replaces `performance` and keeps no marks.
+    await expect(sceneCanvas(page)).toBeVisible({ timeout: 30_000 });
     await page.getByRole('button', { name: catalogText('viewer:controls.fullscreen'), exact: true }).click();
     const full = page.locator('[data-fullscreen-root][data-fullscreen]');
     const title = full.getByText(p.timer.warningTitle, { exact: true });
