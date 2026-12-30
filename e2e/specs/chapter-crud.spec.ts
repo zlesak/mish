@@ -4,9 +4,9 @@
 // toolbar and dialogs, and the editor keyboard path (Tab to the toolbar, Ctrl/Cmd+Shift+A). M2-14 (old chapter-crud,
 // relations CH-009): deleting a chapter from the editor.
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { isEditorPackage } from '@mish/mf-config/checks';
-import { apiAs } from '../lib/api';
+import { apiAs, createChapterViaApi, deleteChapterViaApi } from '../lib/api';
 import { acceptLeaveQuestion, draftKeys } from '../lib/local-draft';
 import { createOwnChapter, deleteChapters, editorBox, openEditor, rowLabel, type OwnChapter } from '../lib/editor';
 import { AREAS } from '../lib/models';
@@ -392,5 +392,124 @@ test(
       for (let i = 0; i < 10; i += 1) await new Promise((resolve) => requestAnimationFrame(resolve));
     });
     await expect(notice).toBeInViewport();
+  },
+);
+
+/** Waits some frames: what the editor scrolls, it scrolls a frame or two after the press. */
+const settled = (page: Page) =>
+  page.evaluate(async () => {
+    for (let i = 0; i < 10; i += 1) await new Promise((resolve) => requestAnimationFrame(resolve));
+  });
+
+// #865: a chapter much longer than the window. Nothing is saved, so the text may be changed freely.
+test(
+  'the toolbar stays under the header while the text is in the window and never covers the line written (#865)',
+  { tag: ['@chapters', '@stack', '@cross-browser'] },
+  async ({ page }) => {
+    test.slow();
+    const api = await apiAs('alice');
+    const blocks = [
+      { id: 'h1', type: 'header', data: { text: 'Dlouhá kapitola', level: 1 } },
+      ...Array.from({ length: 80 }, (_, n) => ({
+        id: `p${n}`,
+        type: 'paragraph',
+        data: {
+          text:
+            n === 30
+              ? 'Odstavec 30 s odkazem na <a href="/chapters/000000000000000000000000">chybějící kapitolu</a>.'
+              : `Odstavec ${n} dlouhé kapitoly.`,
+        },
+      })),
+      // Subchapters after the text: their rows under the editor make the page long enough to scroll past the text.
+      ...Array.from({ length: 12 }, (_, n) => ({ id: `s${n}`, type: 'header', data: { text: `Část ${n}`, level: 1 } })),
+    ];
+    const long = await createChapterViaApi(api, {
+      name: `Dlouhá kapitola (e2e) ${Date.now().toString(36)}`,
+      modelId: readSeed().model!,
+      blocks,
+    });
+    try {
+      const toolbar = page.getByRole('toolbar', { name: t.toolbar.label });
+      const paragraph = (n: number) => editorBox(page).locator('p', { hasText: new RegExp(`^Odstavec ${n} `) });
+      const box = async (locator: Locator) => (await locator.boundingBox())!;
+      /** How far the toolbar is from the header's lower edge, or from the window's where the header has left. */
+      const gap = () =>
+        toolbar.evaluate((bar) => {
+          const header = document.querySelector('header')!.getBoundingClientRect().bottom;
+          return Math.round(bar.getBoundingClientRect().top - Math.max(0, header));
+        });
+      /** The line with the caret starts below the toolbar. */
+      const caretBelowToolbar = () =>
+        toolbar.evaluate((bar) => {
+          const range = window.getSelection()!.getRangeAt(0);
+          return Math.round(range.getBoundingClientRect().top - bar.getBoundingClientRect().bottom);
+        });
+      const open = async (width: number, height: number, text = '100%') => {
+        await page.setViewportSize({ width, height });
+        await openEditor(page, `/chapters/${long.id}/edit`);
+        await page.evaluate((size) => (document.documentElement.style.fontSize = size), text);
+        await paragraph(40).evaluate((node) => node.scrollIntoView({ block: 'center' }));
+      };
+
+      for (const [width, height, text] of [
+        [1280, 800, '100%'],
+        [768, 1024, '100%'],
+        [390, 844, '100%'],
+        [1280, 800, '200%'],
+      ] as const) {
+        await test.step(`${width} × ${height}, text ${text}`, async () => {
+          await open(width, height, text);
+          await expect.poll(async () => Math.abs(await gap())).toBeLessThanOrEqual(2);
+
+          // A tool keeps the selection and the place in the text.
+          await paragraph(40).click({ clickCount: 3 });
+          // The click itself may scroll to the line, a frame later.
+          await settled(page);
+          const place = await page.evaluate(() => window.scrollY);
+          // By the mouse where the button is: a locator's click would scroll to it first.
+          const bold = await box(toolbar.getByRole('button', { name: t.toolbar.bold, exact: true }));
+          await page.mouse.click(bold.x + bold.width / 2, bold.y + bold.height / 2);
+          await expect(paragraph(40).locator('strong')).toHaveText('Odstavec 40 dlouhé kapitoly.');
+          await expect(editorBox(page)).toBeFocused();
+          await settled(page);
+          expect(await page.evaluate(() => window.scrollY)).toBe(place);
+
+          // The line being written under the toolbar is brought from under it.
+          await page.keyboard.press('ArrowRight');
+          const hidden = (await box(paragraph(40))).y - (await box(toolbar)).y;
+          await page.evaluate((by) => window.scrollBy(0, by), hidden);
+          await page.keyboard.type(' Dál.');
+          await expect.poll(caretBelowToolbar).toBeGreaterThanOrEqual(0);
+
+          // Focus on a tool moves nothing, also where the phone's header has left.
+          await paragraph(50).evaluate((node) => node.scrollIntoView({ block: 'center' }));
+          await settled(page);
+          const before = await page.evaluate(() => window.scrollY);
+          await toolbar.getByLabel(t.toolbar.blockType).focus();
+          await settled(page);
+          expect(await page.evaluate(() => window.scrollY)).toBe(before);
+
+          // So is the place a finding leads to, from below it. Pressed without scrolling the panel into view.
+          await paragraph(70).evaluate((node) => node.scrollIntoView({ block: 'center' }));
+          await page.getByRole('button', { name: t.check.goTo }).first().dispatchEvent('click');
+          await expect(paragraph(30)).toBeInViewport();
+          await expect
+            .poll(async () => (await box(paragraph(30))).y - ((await box(toolbar)).y + (await box(toolbar)).height))
+            .toBeGreaterThanOrEqual(0);
+
+          // It leaves with the end of the text.
+          await editorBox(page).evaluate((node) => window.scrollBy(0, node.getBoundingClientRect().bottom));
+          await expect(toolbar).not.toBeInViewport();
+        });
+      }
+
+      await test.step('a low window: it stands in the page', async () => {
+        await open(844, 390);
+        await expect(toolbar).not.toBeInViewport();
+      });
+    } finally {
+      await deleteChapterViaApi(api, long);
+      await api.dispose();
+    }
   },
 );

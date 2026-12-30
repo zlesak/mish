@@ -25,3 +25,28 @@ describe('the chapter editor on a phone', () => {
     expect(css).toMatch(/th p \{[^}]*max-inline-size: calc\(100cqi/);
   });
 });
+
+// jsdom has no layout: where the toolbar stays is in the stylesheet (#865).
+describe('the toolbar of a long chapter', () => {
+  const css = fs.readFileSync(path.join(__dirname, '../../src/editor/content/editor.css'), 'utf8');
+  const tall = css.split('@media screen and (height >= 30rem) {')[1]?.split('\n}\n')[0] ?? '';
+
+  it('sticks under the header in a window tall enough, inside a frame that lets it', () => {
+    expect(tall).toMatch(
+      /\.mish-editor-bar \{\s*position: sticky;\s*inset-block-start: max\(var\(--mish-header-offset, 0rem\)/,
+    );
+    // An item of a grid cannot leave its row, so the row would never stick.
+    expect(css).toMatch(/\.mish-editor-frame \{\s*display: flex;\s*flex-direction: column;/);
+  });
+
+  it('keeps what is scrolled to below it, and its own buttons do not move the page', () => {
+    expect(tall).toMatch(
+      /:root:has\(\.mish-editor-bar\) \{\s*scroll-padding-block-start: var\(--mish-sticky-tools-height/,
+    );
+    expect(tall).toMatch(/:where\(button, select\) \{[^}]*scroll-margin-block: calc\(-1 \* var\(--shift\)\)/);
+  });
+
+  it('is scrolled sideways where even the shortest row is too wide', () => {
+    expect(css).toMatch(/\.mish-editor-toolbar \{[^}]*overflow: auto hidden;/);
+  });
+});
