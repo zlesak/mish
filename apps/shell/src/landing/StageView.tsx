@@ -1,4 +1,15 @@
-import { createElement, lazy, Suspense, useCallback, useEffect, useRef, useState, type ComponentType } from 'react';
+import {
+  Component,
+  createElement,
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ComponentType,
+  type ReactNode,
+} from 'react';
 import type { StageShot, StageViewerProps } from '@mish/3d-viewer';
 import { useTranslation } from '@mish/i18n';
 import { noteFailedLoad } from '@mish/ui/app-header';
@@ -16,15 +27,15 @@ import styles from './StageView.module.css';
 // once, by the next visit of the page (#879): `React.lazy` would keep the failure for good.
 const lazyViewer = () =>
   lazy(() =>
-    import('@mish/3d-viewer').then(
-      (module) => ({ default: module.StageViewer }),
-      (error: Error): { default: ComponentType<StageViewerProps> } => {
+    import('@mish/3d-viewer')
+      // In two steps: after a failed load a module may be half built, and then reading its export throws.
+      .then((module): { default: ComponentType<StageViewerProps> } => ({ default: module.StageViewer }))
+      .catch((error: Error): { default: ComponentType<StageViewerProps> } => {
         reportBoundaryError(error);
         noteFailedLoad(error);
         StageViewer = lazyViewer();
         return { default: ({ onError }) => <Unloaded error={error} onError={onError} /> };
-      },
-    ),
+      }),
   );
 let StageViewer = lazyViewer();
 
@@ -32,7 +43,33 @@ function LiveStage(props: StageViewerProps) {
   // The one of this mount, so a viewer that failed is not asked for again by a render. The boundary is inside: state of
   // a component that suspends before it is on the page does not last.
   const [Current] = useState(() => StageViewer);
-  return <Suspense fallback={null}>{createElement(Current, props)}</Suspense>;
+  return (
+    <StageBoundary onError={props.onError}>
+      <Suspense fallback={null}>{createElement(Current, props)}</Suspense>
+    </StageBoundary>
+  );
+}
+
+/** What the viewer throws while it renders, e.g. half built as above, ends like its code not coming: never the page. */
+class StageBoundary extends Component<
+  { onError: StageViewerProps['onError']; children: ReactNode },
+  { failed: boolean }
+> {
+  override state = { failed: false };
+
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+
+  override componentDidCatch(error: Error) {
+    reportBoundaryError(error);
+    noteFailedLoad(error);
+    this.props.onError?.(error);
+  }
+
+  override render() {
+    return this.state.failed ? null : this.props.children;
+  }
 }
 
 function Unloaded({ error, onError }: { error: Error; onError: StageViewerProps['onError'] }) {

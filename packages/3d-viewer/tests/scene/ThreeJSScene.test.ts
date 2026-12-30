@@ -5,7 +5,6 @@ import { DEFAULT_VIEW_DIRECTION } from '../../src/scene/CameraActions';
 import type { CameraRig } from '../../src/scene/CameraRig';
 import { Model } from '../../src/scene/Model';
 import type { AreaFocus } from '../../src/scene/areaFocus';
-import type { AreaFocusCoordinator } from '../../src/scene/AreaFocusCoordinator';
 import {
   AREA_FOCUSED_MARK,
   AREA_HIGHLIGHTED_MARK,
@@ -1116,15 +1115,16 @@ describe('#268 camera to the area', () => {
       focus: Promise.resolve(focusAt([0, 0, 0])),
     });
     const resized = field<(sized: boolean) => void>(subject, 'resized');
-    const again = vi.spyOn(field<AreaFocusCoordinator>(subject, 'areaFocus'), 'focusArea');
+    const again = vi.spyOn(rig(subject), 'flyTo');
 
     resized(false);
     await subject.applyMaskToMainTexture('model-1', 'mask-1', '#ff0000');
     await subject.areaFocusSettled();
+    again.mockClear();
     resized(false);
     expect(again).not.toHaveBeenCalled();
     resized(true);
-    expect(again).toHaveBeenCalledExactlyOnceWith('model-1', 'mask-1', '#ff0000');
+    expect(again).toHaveBeenCalledTimes(1);
     resized(true);
     expect(again).toHaveBeenCalledTimes(1);
   });

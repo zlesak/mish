@@ -53,4 +53,35 @@ describe('the stage on demand', () => {
     expect(await screen.findByText('Model')).toBeDefined();
     expect(tries).toBe(2);
   });
+
+  it.each([
+    [
+      'an export that throws on access',
+      () => ({
+        get StageViewer(): never {
+          throw new ReferenceError("Cannot access 't6' before initialization");
+        },
+      }),
+    ],
+    [
+      'a stage that throws while it renders',
+      () => ({
+        StageViewer: () => {
+          throw new TypeError('e.x is not a function');
+        },
+      }),
+    ],
+  ])('%s ends in onError, not in the page (#879)', async (_, code) => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const StageViewer = await subject(code);
+    const onError = vi.fn();
+    render(
+      <>
+        <p>the page</p>
+        <StageViewer {...props} onError={onError} />
+      </>,
+    );
+    await waitFor(() => expect(onError).toHaveBeenCalled());
+    expect(screen.getByText('the page')).toBeDefined();
+  });
 });
