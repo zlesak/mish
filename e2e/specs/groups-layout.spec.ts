@@ -96,6 +96,24 @@ test('Back closes the dialog opened by its button, and the list stays', tags, as
   await expect(page).toHaveURL(/\/courses\/groups$/);
 });
 
+test('a search still being typed stays with the list under the dialog', tags, async ({ page }) => {
+  await page.goto('/courses');
+  const open = page.locator('[data-tour="courses-join"]');
+  await expect(open).toBeVisible();
+  const dialog = page.getByRole('dialog', { name: catalogText('groups:join.title') });
+  const search = page.getByRole('searchbox');
+  await search.fill('Uk');
+  await open.click();
+  await expect(dialog.getByRole('textbox')).toBeFocused();
+  await expect(page).toHaveURL(/\/courses\?q=Uk$/);
+  await page.goBack();
+  await expect(dialog).toBeHidden();
+  await expect(search).toHaveValue('Uk');
+  await page.goBack();
+  await expect(page).toHaveURL(/\/courses$/);
+  await expect(dialog).toBeHidden();
+});
+
 test(
   '"/courses/join" is the list with the dialog; closing leaves "/courses" with no extra step',
   tags,

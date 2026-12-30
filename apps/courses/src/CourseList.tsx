@@ -148,12 +148,13 @@ function Listing({ Page, basePath }: RemoteAppProps) {
     openingRef.current = false;
     leftRef.current = false;
   }, [location.key]);
-  const flushSearchRef = useRef<() => void>(null);
+  const listingRef = useRef<HTMLDivElement>(null);
   const openJoin = () => {
     if (openingRef.current || pressed) return;
     openingRef.current = true;
-    // A search still waiting for its pause belongs to the list's entry, not to the dialog's: it is written first.
-    flushSearchRef.current?.();
+    // A search still waiting for its pause belongs to the list's entry, not to the dialog's: it is sent first, as by
+    // Enter in its box.
+    listingRef.current?.querySelector('form')?.requestSubmit();
     setTimeout(
       () =>
         void navigate(
@@ -354,7 +355,7 @@ function Listing({ Page, basePath }: RemoteAppProps) {
 
   return (
     <Page title={title} actions={pageActions}>
-      <div className={styles.page}>
+      <div ref={listingRef} className={styles.page}>
         <FilterBar
           label={t('list.filters.label')}
           search={{
@@ -363,7 +364,6 @@ function Listing({ Page, basePath }: RemoteAppProps) {
             value: values.q,
             // One request per pause in typing, not per letter (as the chapters, #253).
             debounceMs: 300,
-            flushRef: flushSearchRef,
             onChange: (value) => update({ q: value }, true),
           }}
           {...(scoped
