@@ -107,6 +107,39 @@ describe('session expired mid-form (#64)', () => {
     expect((screen.getByLabelText('Text') as HTMLTextAreaElement).value).toBe('koncept');
   });
 
+  const forbidSiteData = () =>
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('denied', 'SecurityError');
+    });
+  const why = () => `${shell('signIn.blockedText')} ${shell('signIn.blockedHint')}`;
+  const press = (name: string) => act(async () => void fireEvent.click(screen.getByRole('button', { name })));
+
+  it('site data forbidden meanwhile: the dialog says so and what to do, and opens no window', async () => {
+    const { results, environment } = await setup();
+    const blocked = forbidSiteData();
+    fireEvent.click(screen.getByRole('button', { name: 'Uložit' }));
+    await screen.findByRole('alertdialog', {}, { timeout: 10_000 });
+    expect(screen.getByRole('alert').textContent).toBe(why());
+    await press(shell('session.signInAgain'));
+    expect(environment.popupSignin).not.toHaveBeenCalled();
+    expect(screen.getByRole('alert').textContent).toBe(why());
+    // Allowed again: the same button signs in.
+    blocked.mockRestore();
+    await press(shell('session.signInAgain'));
+    await vi.waitFor(() => expect(results).toEqual([200]));
+  });
+
+  it('site data forbidden after the dialog opened: the press says why', async () => {
+    const { environment } = await setup();
+    fireEvent.click(screen.getByRole('button', { name: 'Uložit' }));
+    await screen.findByRole('alertdialog', {}, { timeout: 10_000 });
+    expect(screen.queryByRole('alert')).toBeNull();
+    forbidSiteData();
+    await press(shell('session.signInAgain'));
+    expect(screen.getByRole('alert').textContent).toBe(why());
+    expect(environment.popupSignin).not.toHaveBeenCalled();
+  });
+
   it('DEVCR-V4 MINOR-3: on a protected page with the popup blocked, "Later" keeps the page and the form; an inline prompt signs in again', async () => {
     const { results, environment, client } = await setup('alice', { protectedPage: true });
     environment.popupSignin.mockRejectedValueOnce(new Error('popup blocked'));

@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { useTranslation } from '@mish/i18n';
 import actions from '../layout/actions.module.css';
 import styles from './PlainSessionExpired.module.css';
-import type { Failure } from './useReauthentication';
+import { useFailureText, type Failure } from './useReauthentication';
 
 /** Says that signing in is under way: there from the start, so that a screen reader is told when it fills. */
 export function SigningInStatus({ busy }: { busy: boolean }) {
@@ -30,6 +30,7 @@ export function PlainSessionDialog({ busy, failed, onSignIn, onClose }: DialogPr
   const { t } = useTranslation('shell');
   const titleId = useId();
   const textId = useId();
+  const failure = useFailureText(failed);
   const ref = useRef<HTMLDialogElement>(null);
   const openerRef = useRef<Element | null>(null);
   useEffect(() => {
@@ -66,7 +67,7 @@ export function PlainSessionDialog({ busy, failed, onSignIn, onClose }: DialogPr
     >
       <h2 id={titleId}>{t('session.expiredTitle')}</h2>
       <p id={textId}>{t('session.expiredText')}</p>
-      {failed ? <p role="alert">{failed === 'unavailable' ? t('session.unavailable') : t('session.failed')}</p> : null}
+      {failure ? <p role="alert">{failure}</p> : null}
       <SigningInStatus busy={busy} />
       <div className={actions.row}>
         <button type="button" className={`${actions.button} ${actions.secondary}`} onClick={onClose}>
@@ -85,19 +86,14 @@ export function PlainSessionDialog({ busy, failed, onSignIn, onClose }: DialogPr
 /** The same for the notice on a protected page. */
 export function PlainSessionNotice({ busy, failed, onSignIn }: Omit<DialogProps, 'onClose'>) {
   const { t } = useTranslation('shell');
+  const failure = useFailureText(failed);
   // The status is beside the alert, and the button's new name is kept out of it: told once.
   return (
     <>
       <SigningInStatus busy={busy} />
       <div className={styles.notice} role="alert">
         <h2>{t('session.expiredTitle')}</h2>
-        <p>
-          {failed === 'unavailable'
-            ? t('session.unavailable')
-            : failed
-              ? t('session.failed')
-              : t('session.dismissedText')}
-        </p>
+        <p>{failure ?? t('session.dismissedText')}</p>
         <button type="button" aria-live="off" className={`${actions.button} ${actions.primary}`} onClick={onSignIn}>
           {busy ? t('session.signingIn') : t('session.signInAgain')}
         </button>

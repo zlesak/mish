@@ -461,7 +461,9 @@ function ChapterEditorForm(props: FormProps) {
             title={t('editor.localDraft.title', { when: format.dateTime(new Date(localDraft.offer.savedAt)) })}
             warning={
               localDraft.offer.failed
-                ? t('editor.localDraft.failed')
+                ? localDraft.offer.full
+                  ? t('editor.localDraft.full')
+                  : t('editor.localDraft.failed')
                 : localDraft.offer.outdated
                   ? t('editor.localDraft.outdated')
                   : undefined

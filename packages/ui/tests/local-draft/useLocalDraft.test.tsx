@@ -901,6 +901,24 @@ describe('useLocalDraft: offers, late saves and other tabs (#732)', () => {
     expect(texts(memory)).toEqual(['older']);
   });
 
+  it.each([
+    ['QuotaExceededError', true],
+    ['NS_ERROR_DOM_QUOTA_REACHED', true],
+    ['SecurityError', false],
+    ['UnknownError', false],
+  ])('a failed "Obnovit" tells a full storage from another refusal (%s)', async (name, isFull) => {
+    const memory = createMemoryStore();
+    await memory.put('u1:chapter:new', record('older'));
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const store: typeof memory = { ...memory };
+    const view = render(<Harness store={store} current={START} dirty={false} />);
+    await screen.findByRole('button', { name: 'Obnovit' });
+    store.change = () => Promise.reject(new DOMException('no', name));
+    view.rerender(<Harness store={store} current={{ text: 't' }} dirty />);
+    await press('Obnovit');
+    expect(api.offer).toMatchObject({ failed: true, full: isFull });
+  });
+
   it('a page left while "Obnovit" is being stored keeps the restored text', async () => {
     const memory = createMemoryStore();
     await memory.put('u1:chapter:new', record('older'));

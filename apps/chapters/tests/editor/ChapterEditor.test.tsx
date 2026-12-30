@@ -1028,6 +1028,17 @@ describe('leaving and the local draft (#67, R57, NAV-006, NAV-007)', () => {
     expect(leaving()).toBe(true);
   });
 
+  it('NAV-007: "Obnovit" refused by a full storage says that the space is used up and what to do', async () => {
+    await seed(draftBody('Rozepsaná kapitola'));
+    await openStored();
+    const restore = await screen.findByRole('button', { name: t('editor.localDraft.restore') });
+    await user().type(nameField(), ' II');
+    drafts.store!.change = () => Promise.reject(new DOMException('no room', 'QuotaExceededError'));
+    await user().click(restore);
+    expect(await screen.findByText(t('editor.localDraft.full'))).toBeTruthy();
+    expect(screen.queryByText(t('editor.localDraft.failed'))).toBeNull();
+  });
+
   it('#756 NAV-007: a text the editor has not reported yet is stored by Obnovit and offered next', async () => {
     await seed(draftBody('Rozepsaná kapitola'));
     await openStored();

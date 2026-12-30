@@ -517,6 +517,7 @@
     },
     "localDraft": {
       "failed": "Restoring did not work: what you have typed cannot be stored in the browser. Nothing changed.",
+      "full": "Restoring did not work: the browser's storage is full. Nothing changed. Free up space on your device or delete the data of other sites, then try again.",
       "title": "Restore the version you were writing from {when}?",
       "outdated": "The chapter has changed in the meantime. Saving the restored version replaces it; changes are not merged.",
       "restore": "Restore",
