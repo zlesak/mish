@@ -16,6 +16,7 @@ import {
 import { ATTEMPT_CLOSE_JOB, cryptoRng } from '../../../src/modules/assessment/attempts.service';
 import {
   AREA,
+  AREAS,
   correctAnswers,
   expectProblem,
   expectShape,
@@ -963,6 +964,7 @@ describe('the answer key never reaches a student before R47 allows it (S1, ASM-0
     const started = await start();
     bodies.push(started.body);
     const id = started.body.attemptId as string;
+    const krk = letterFor(started.body, AREAS[1]!.color); // a wrong pick, so its name isn't the key's
     bodies.push((await start()).body);
     bodies.push(
       (
@@ -974,7 +976,7 @@ describe('the answer key never reaches a student before R47 allows it (S1, ASM-0
     );
     bodies.push((await getAttempt(id)).body);
     bodies.push((await save(id, 'q3', 1, { type: 'OPEN_TEXT', text: 'mozek' })).body);
-    bodies.push((await save(id, 'q6', 1, { type: 'TEXTURE_CLICK', letter: 'A' })).body);
+    bodies.push((await save(id, 'q6', 1, { type: 'TEXTURE_CLICK', letter: krk })).body);
     bodies.push((await save(id, 'q1', 1, { type: 'OPEN_TEXT', text: 'x' })).body);
     const done = await submit(id, [{ questionId: 'q5', answer: { type: 'ORDERING', order: ['i1'] } }]);
     bodies.push(done.body);
@@ -1029,10 +1031,9 @@ describe('the answer key never reaches a student before R47 allows it (S1, ASM-0
       ...done.body,
       items: done.body.items.map(({ answerAreaName: _, ...rest }: Record<string, unknown>) => rest),
     };
-    for (const body of [started.body, ownNameOut])
-      expect(JSON.stringify(body)).not.toMatch(/area-lalok|area-krk|Lalok|Krk/);
-    expect(done.body.items.find((i: { questionId: string }) => i.questionId === 'q6').answerAreaName).toBe('Lalok');
-    expect(JSON.stringify(done.body)).not.toMatch(/area-lalok|area-krk|Krk/);
+    for (const body of [started.body, ownNameOut]) expect(JSON.stringify(body)).not.toMatch(/area-|Lalok|Krk|"Nos"/);
+    expect(done.body.items.find((i: { questionId: string }) => i.questionId === 'q6').answerAreaName).toBe('Krk');
+    expect(JSON.stringify(done.body)).not.toMatch(/area-|Lalok|"Nos"/);
     // S3: the attempt model is files and version only
     const q6 = started.body.questions.find((q: { questionId: string }) => q.questionId === 'q6');
     expect(q6.model).toEqual({
