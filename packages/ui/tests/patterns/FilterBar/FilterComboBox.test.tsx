@@ -269,6 +269,64 @@ describe('#910 FilterComboBox while the server answers', () => {
     expect(spy).toHaveBeenLastCalledWith(['u2']);
   });
 
+  /** A caller as the listings are: the typed text is pending until `answered` catches up, in the same render. */
+  function Caller({ answered, ...answer }: { answered: string } & Parameters<typeof Harness>[0]) {
+    const [typed, setTyped] = useState('');
+    return <Harness {...answer} onSearch={setTyped} isLoading={typed !== answered} />;
+  }
+
+  it('lists by name again after the text is cleared, with the answer on the way and after it', async () => {
+    const user = userEvent.setup();
+    const all = authors.slice(0, 2);
+    const { rerender } = render(<Caller answered="" options={all} />);
+    await user.click(input());
+    await user.keyboard('simek');
+    rerender(<Caller answered="simek" options={[authors[2]!]} />);
+    await user.clear(input());
+    // The pause: the options are still the answer to the searched text.
+    expect(await listed()).toEqual(['Alžběta Černá', 'Dana Nováková']);
+    rerender(<Caller answered="" options={all} />);
+    expect(await listed()).toEqual(['Alžběta Černá', 'Dana Nováková']);
+  });
+
+  it('keeps the note of the list without a text while the cleared text is on the way', async () => {
+    const user = userEvent.setup();
+    const note = 'Zobrazeno 2 z 304';
+    const all = authors.slice(0, 2);
+    const { rerender } = render(<Caller answered="" options={all} note={note} />);
+    await user.click(input());
+    await user.keyboard('simek');
+    rerender(<Caller answered="simek" options={[authors[2]!]} />);
+    await user.clear(input());
+    expect(screen.getAllByText(note).length).toBeGreaterThan(0);
+  });
+
+  it('keeps the list by name when the text is cleared before anything was answered without one', async () => {
+    const user = userEvent.setup();
+    render(server([authors[2]!, authors[0]!], { isLoading: true }));
+    await user.click(input());
+    expect(await listed()).toEqual(['Alžběta Černá', 'Erik Šimek']);
+  });
+
+  it('offers the answer alone without a text: no row seen earlier, no value that was unpicked', async () => {
+    const user = userEvent.setup();
+    const raw = { id: 'gone', label: 'gone' };
+    const { rerender } = render(server([...authors.slice(0, 2), raw], { initial: ['gone'] }));
+    await user.click(input());
+    await user.click(screen.getByRole('option', { name: 'gone' }));
+    rerender(server(authors.slice(0, 2)));
+    await user.click(input());
+    expect(await listed()).toEqual(['Alžběta Černá', 'Dana Nováková']);
+  });
+
+  it('orders a server list by the folded name, as the server does', async () => {
+    const user = userEvent.setup();
+    const names = ['Čáp', 'b 10', 'Dub', 'b 9', 'alfa'];
+    render(server(names.map((label) => ({ id: label, label }))));
+    await user.click(input());
+    expect(await listed()).toEqual(['alfa', 'b 10', 'b 9', 'Čáp', 'Dub']);
+  });
+
   it('says once that it is searching while nothing matches yet', async () => {
     const user = userEvent.setup();
     const { rerender } = render(server(authors, { isLoading: true }));
