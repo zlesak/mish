@@ -172,14 +172,15 @@ function createSubject(extra: Partial<SceneCallbacks> = {}) {
 }
 
 describe('ThreeJSScene', () => {
-  it('reuses current model when already displayed and recenters camera', async () => {
+  it('reuses current model when already displayed and stands it in the middle with no flight (#879)', async () => {
     const { subject, currentModel, textureManager } = createSubject();
-    const fitCameraToModel = vi.spyOn(subject, 'fitCameraToModel').mockResolvedValue(undefined);
+    const place = vi.spyOn(rig(subject), 'place').mockImplementation(() => undefined);
 
     const result = await subject.showModelById(currentModel.id);
 
     expect(textureManager.switchToMainTexture).toHaveBeenCalledWith(currentModel);
-    expect(fitCameraToModel).toHaveBeenCalledWith(currentModel.id);
+    expect(place).toHaveBeenCalledWith(currentModel.modelLoader);
+    expect(rig(subject).flying).toBe(false);
     expect(result).toEqual({ model: currentModel, lastSelectedTextureId: 'mask-1' });
   });
 
@@ -1102,7 +1103,33 @@ describe('#268 camera to the area', () => {
     expect(rig(subject).flying).toBe(false);
   });
 
-  // `fits`: the change flies the camera to the whole model (a view reset), so the target ends at the model's centre.
+  // A result or a saved answer that arrives while the box has no size (#879).
+  it('an area flown to while the scene has no size is flown to again once it has one, and only then', async () => {
+    reducedMotion(true);
+    const { subject, currentModel, modelManager, textureManager } = createSubject();
+    Object.assign(modelManager, { setScene: vi.fn() });
+    await subject.init(document.createElement('canvas'));
+    textureManager.applyMaskToMainTexture.mockResolvedValue({
+      model: currentModel,
+      lastSelectedTextureId: 'mask-1',
+      focus: Promise.resolve(focusAt([0, 0, 0])),
+    });
+    const resized = field<(sized: boolean) => void>(subject, 'resized');
+    const again = vi.spyOn(rig(subject), 'flyTo');
+
+    resized(false);
+    await subject.applyMaskToMainTexture('model-1', 'mask-1', '#ff0000');
+    await subject.areaFocusSettled();
+    again.mockClear();
+    resized(false);
+    expect(again).not.toHaveBeenCalled();
+    resized(true);
+    expect(again).toHaveBeenCalledTimes(1);
+    resized(true);
+    expect(again).toHaveBeenCalledTimes(1);
+  });
+
+  // `fits`: the change puts the camera on the whole model (a view reset), so the target ends at the model's centre.
   it.each([
     ['showModelById (another model)', (s: ThreeJSScene) => s.showModelById('model-2'), false],
     ['showModelById (the same model: view reset)', (s: ThreeJSScene) => s.showModelById('model-1'), true],
@@ -1160,11 +1187,11 @@ describe('#268 camera to the area', () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
 
       expect(onAreaFocus).not.toHaveBeenCalled();
-      // Nothing has moved yet (a view reset may be flying to fit the model).
-      expect(controls.target.toArray()).toEqual(target);
-      expect(camera.position.toArray()).toEqual(position);
+      // A view reset stands at the model's centre at once (#879), with no flight.
+      expect(controls.target.toArray()).toEqual(fits ? [0, 0.5, 0] : target);
+      expect(camera.position.toArray()).toEqual(fits ? [0, 0.5, -5] : position);
       expect(textureManager.cancelPendingFocus).toHaveBeenCalled();
-      // Flown to the end, the camera looks where the change put it, not at the area.
+      // Once any flight has ended, the camera looks where the change put it, not at the area.
       land(subject);
       expect(controls.target.toArray()).toEqual(fits ? [0, 0.5, 0] : target);
       expect(camera.position.toArray()).toEqual(fits ? [0, 0.5, -5] : position);
