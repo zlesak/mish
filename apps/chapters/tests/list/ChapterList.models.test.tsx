@@ -40,5 +40,9 @@ describe('#719 the model filter of the chapters', () => {
     expect(await screen.findByRole('option', { name: 'Model 150' })).toBeTruthy();
     const note = i18n.t('common:partial.models', { shown: 101, total: 165 });
     expect((await screen.findAllByText(note)).some((e) => e.closest('[role="status"]'))).toBe(true);
+    // #910: already searching during the pause before the request, not "nothing found".
+    await user.keyboard('zzz');
+    expect(screen.getAllByText(i18n.t('common:filterCombo.loading')).length).toBeGreaterThan(0);
+    expect(screen.queryByText(i18n.t('common:filterCombo.empty'))).toBeNull();
   });
 });

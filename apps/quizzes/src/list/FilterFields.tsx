@@ -42,7 +42,8 @@ export default function FilterFields({ values, staff, authors, chapterName, onCh
   // #409: `name` is queryText(200) on the server: cut at a whole word without a notice (a picker's search, whose options
   // already show what it found; see results/FilterFields.tsx).
   const [chapterText, setChapterText] = useState('');
-  const chapterSearch = useDebouncedValue(shortenQuery(chapterText, MAX_SEARCH_TEXT).text, 250);
+  const chapterTyped = shortenQuery(chapterText, MAX_SEARCH_TEXT).text;
+  const chapterSearch = useDebouncedValue(chapterTyped, 250);
   const chapters = useListChapters({ ...CHAPTER_OPTIONS, ...(chapterSearch ? { name: chapterSearch } : {}) });
   const authorTexts = useFilterComboTexts(t('list.filters.author'));
   const stateTexts = useFilterComboTexts(t('list.filters.state.label'));
@@ -77,7 +78,7 @@ export default function FilterFields({ values, staff, authors, chapterName, onCh
         onChange={(chapter) => onChange({ chapter })}
         options={chapterOptions}
         onSearch={setChapterText}
-        isLoading={chapters.isFetching}
+        isLoading={chapterTyped !== chapterSearch || chapters.isFetching}
         // Chosen ones listed on top count too (#724: not "100 of 101" with all 101 there); one without a name does not.
         note={partialNote(
           'chapters',

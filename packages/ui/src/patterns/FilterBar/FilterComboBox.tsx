@@ -34,7 +34,7 @@ function StateHandle({ stateRef }: { stateRef: RefObject<ComboState | null> }) {
 export interface FilterComboBoxProps {
   /** The label, e.g. "Autor". */
   label: string;
-  /** What can be picked. With `onSearch` these are the server's answer to the typed text and are shown as they are. */
+  /** What can be picked. With `onSearch` these are the server's answer to the typed text. */
   options: readonly FilterOption[];
   /** Ids picked; one chip per value in the bar. Values missing from `options` (a shared link) stay and can be removed. */
   values: readonly string[];
@@ -47,11 +47,15 @@ export interface FilterComboBoxProps {
   selectedCount: (count: number) => string;
   /**
    * The options come from the server: called on every change of the typed text (the caller debounces and asks); the
-   * list is the answer plus the options seen before that match the text. Without it the loaded `options` are filtered
-   * here, ignoring case and diacritics.
+   * list is the answer, with a text also the options seen before. The server must search in the labels, ignoring case
+   * and diacritics, and list them by name ascending: the list is filtered and ordered by the same rule here, so that it
+   * narrows before the answer (#910).
    */
   onSearch?: (text: string) => void;
-  /** The server is answering; shown by `loadingLabel` in the empty list instead of `emptyLabel`. */
+  /**
+   * The typed text is not answered yet (the pause before the request, or the request): while nothing matches,
+   * `loadingLabel` is shown and said instead of `emptyLabel`.
+   */
   isLoading?: boolean;
   /** "Hledám…". */
   loadingLabel?: string;
@@ -113,21 +117,44 @@ export function FilterComboBox({
   };
 
   const needle = normalizeText(text);
-  const matches = (option: FilterOption) => normalizeText(option.label).includes(needle);
-  // With a server search the answer is shown as it is, plus what was loaded before and matches the text here: the
-  // server may not ignore diacritics ("cerna" for "Černá"), the options already known can.
-  const visible = !needle
-    ? options
-    : onSearch
-      ? [
-          ...options,
-          ...[...known]
-            .map(([knownId, knownLabel]) => ({ id: knownId, label: knownLabel }))
-            .filter((o) => matches(o) && !options.some((own) => own.id === o.id)),
-        ]
-      : options.filter(matches);
+  // The server list without a text, as last answered (its ids, each with the note): shown while a cleared text is on
+  // the way, when `options` and `note` are still those of an older answer.
+  const [unsearched] = useState(() => new Map<string, string | undefined>());
+  if (!needle && !isLoading) {
+    unsearched.clear();
+    for (const option of options) unsearched.set(option.id, note);
+  }
+  const partNote = !needle && isLoading && unsearched.size ? unsearched.values().next().value : note;
+  // Without a text that list alone; otherwise what was loaded before stays beside the answer (`known` holds both).
+  const ids =
+    !needle && (!isLoading || unsearched.size)
+      ? unsearched.keys()
+      : new Set([...options.map((o) => o.id), ...known.keys()]);
+  const source = onSearch ? Array.from(ids, (knownId) => ({ id: knownId, label: known.get(knownId)! })) : options;
+  const visible = source.filter((o) => normalizeText(o.label).includes(needle));
+  // By name as the server lists it: the same folded text, compared by code, not by a locale.
+  if (onSearch)
+    visible.sort((a, b) => {
+      const [x, y] = [normalizeText(a.label), normalizeText(b.label)];
+      return x < y ? -1 : x > y ? 1 : 0;
+    });
   // Not picked first, picked after them (each group in its own order).
   const ordered = [...visible.filter((o) => !shown.includes(o.id)), ...visible.filter((o) => shown.includes(o.id))];
+  // #910: while the list is open and neither the text nor the picks change, a row keeps its place and what an answer
+  // adds goes below: a row under the pointer does not turn into another one.
+  const [kept] = useState(() => new Map<string, string[]>());
+  const view = `${text}\n${shown.join()}`;
+  const before = open ? kept.get(view) : undefined;
+  if (before) {
+    const place = (o: FilterOption) => before.indexOf(o.id) + 1 || before.length + 1;
+    ordered.sort((a, b) => place(a) - place(b));
+  }
+  kept.clear();
+  if (open)
+    kept.set(
+      view,
+      ordered.map((o) => o.id),
+    );
 
   return (
     <div className={cx(field.field, styles.combo, className)}>
@@ -163,7 +190,7 @@ export function FilterComboBox({
             <span className={select.chevron} aria-hidden="true" />
           </Button>
         </div>
-        <Popover className={cx(select.popover, styles.popover, note && styles.partial)}>
+        <Popover className={cx(select.popover, styles.popover, partNote && styles.partial)}>
           <ListBox
             items={ordered}
             className={select.listbox}
@@ -178,7 +205,7 @@ export function FilterComboBox({
               </ListBoxItem>
             )}
           </ListBox>
-          {note ? <p className={styles.note}>{note}</p> : null}
+          {partNote ? <p className={styles.note}>{partNote}</p> : null}
         </Popover>
       </ComboBox>
       <span role="status" aria-live="polite" className={hidden.visuallyHidden}>
@@ -188,7 +215,7 @@ export function FilterComboBox({
           server's options can be a part of a list. */}
       {onSearch ? (
         <span role="status" aria-live="polite" className={hidden.visuallyHidden} data-react-aria-top-layer="true">
-          {open ? note : ''}
+          {open ? (isLoading && !ordered.length ? loadingLabel : partNote) : ''}
         </span>
       ) : null}
       {description ? (

@@ -64,6 +64,46 @@ describe('#719 the chapter filter of the quizzes', () => {
     expect(screen.queryByText(/Zobrazeno/)).toBeNull();
   }, 30_000);
 
+  it('#910: a press while the answer is on the way picks the pressed chapter', async () => {
+    let answer = () => {};
+    const held = new Promise<void>((resolve) => (answer = resolve));
+    fetchSpy.mockImplementation(async (input) => {
+      const url = new URL(String(input), 'https://app');
+      if (url.pathname === '/api/chapters') {
+        if (url.searchParams.has('name')) await held;
+        return listChapters(url);
+      }
+      if (url.pathname === '/api/quizzes' || url.pathname === '/api/results')
+        return json({ total: 0, page: 0, elements: [] });
+      return chapterSummary(url);
+    });
+    const user = userEvent.setup();
+    render(remote(i18n, '/quizzes'));
+    await user.click(screen.getByRole('button', { name: new RegExp(i18n.t('quizzes:list.filters.panel')) }));
+    const box = await screen.findByRole(
+      'combobox',
+      { name: i18n.t('quizzes:list.filters.chapter') },
+      { timeout: 10_000 },
+    );
+    await user.click(box);
+    await screen.findByRole('option', { name: 'Kapitola 001' }, { timeout: 10_000 });
+    await user.keyboard('Kapitola 00');
+    // Narrowed before the answer; the row is pressed, then the answer comes.
+    const row = screen.getByRole('option', { name: 'Kapitola 002' });
+    expect(screen.queryByRole('option', { name: 'Kapitola 010' })).toBeNull();
+    await user.pointer({ keys: '[MouseLeft>]', target: row });
+    await vi.waitFor(() => expect(fetchSpy.mock.calls.some(([u]) => String(u).includes('name='))).toBe(true));
+    answer();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    await user.pointer({ keys: '[/MouseLeft]', target: row });
+    expect(await screen.findByText(i18n.t('quizzes:list.filters.chip.chapter', { name: 'Kapitola 002' }))).toBeTruthy();
+    // Already searching during the pause before the request, not "nothing found".
+    await user.click(box);
+    await user.keyboard('zzz');
+    expect(screen.getAllByText(i18n.t('common:filterCombo.loading')).length).toBeGreaterThan(0);
+    expect(screen.queryByText(i18n.t('common:filterCombo.empty'))).toBeNull();
+  }, 30_000);
+
   it('an id of the address that cannot be an id is not asked for', async () => {
     render(remote(i18n, `/quizzes?chapter=${encodeURIComponent('../users')}&chapter=c304`));
     await screen.findByText(i18n.t('quizzes:list.filters.chip.chapter', { name: 'Kapitola 304' }));

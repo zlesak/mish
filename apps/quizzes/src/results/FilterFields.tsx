@@ -113,8 +113,10 @@ export default function FilterFields(props: FilterFieldsProps) {
   // #409: listQuizzes `searchText` and listChapters `name` are queryText(200) on the server. A longer text is cut at a
   // whole word without a notice: this is a picker's search, whose options show at once what it found, and a status
   // region inside the panel would speak over the combobox's own announcements (its options and their count).
-  const quizSearch = useDebouncedValue(shortenQuery(quizText, MAX_SEARCH_TEXT).text, 250);
-  const chapterSearch = useDebouncedValue(shortenQuery(chapterText, MAX_SEARCH_TEXT).text, 250);
+  const quizTyped = shortenQuery(quizText, MAX_SEARCH_TEXT).text;
+  const chapterTyped = shortenQuery(chapterText, MAX_SEARCH_TEXT).text;
+  const quizSearch = useDebouncedValue(quizTyped, 250);
+  const chapterSearch = useDebouncedValue(chapterTyped, 250);
   const quizzes = useListQuizzes({ ...OPTIONS, ...(quizSearch ? { searchText: quizSearch } : {}) });
   const chapters = useListChapters({ ...OPTIONS, ...(chapterSearch ? { name: chapterSearch } : {}) });
   // Chosen ones outside the part shown stay in the list (a search finds them by their names there).
@@ -133,7 +135,7 @@ export default function FilterFields(props: FilterFieldsProps) {
         onChange={(quiz) => onChange({ quiz })}
         options={quizOptions}
         onSearch={setQuizText}
-        isLoading={quizzes.isFetching}
+        isLoading={quizTyped !== quizSearch || quizzes.isFetching}
         note={partialNote('quizzes', quizzes.data, quizSearch ? undefined : quizOptions.length)}
       />
       <FilterComboBox
@@ -142,7 +144,7 @@ export default function FilterFields(props: FilterFieldsProps) {
         onChange={(chapter) => onChange({ chapter })}
         options={chapterOptions}
         onSearch={setChapterText}
-        isLoading={chapters.isFetching}
+        isLoading={chapterTyped !== chapterSearch || chapters.isFetching}
         note={partialNote('chapters', chapters.data, chapterSearch ? undefined : chapterOptions.length)}
       />
       {teacher ? (
