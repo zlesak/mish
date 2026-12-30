@@ -116,6 +116,8 @@ export function useLeaveGuard(dirty: boolean, navigate: LeaveNavigate, sending =
       // its button, where "Zůstat" then returns it.
       if (link.closest('[role="menu"]'))
         link.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      // Safari does not focus what is pressed: without this "Zůstat" would return the keyboard to the page.
+      else link.focus();
       setPending(`${url.pathname}${url.search}${url.hash}`);
     };
     const check = (event: Event) => {
