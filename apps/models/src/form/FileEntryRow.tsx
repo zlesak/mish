@@ -6,7 +6,7 @@ import { FileRow, type FileStatus } from '@mish/ui/file-list';
 import { useProblemText } from '../common/problem';
 import { uploadFailureText, useSizeText } from './fileText';
 import { isBackground, type FileEntry } from './files';
-import { findingText, serverReason } from './findingText';
+import { duplicateColorsText, findingText, serverReason } from './findingText';
 import styles from './ModelForm.module.css';
 
 const statusOf: Record<FileEntry['status'], FileStatus> = {
@@ -56,10 +56,13 @@ export function FileEntryRow({
     interrupted: t('file.status.interrupted'),
   }[entry.status];
   const reason = entry.status === 'rejected' ? serverReason(entry.problem) : undefined;
+  const duplicates =
+    entry.status === 'invalid' ? duplicateColorsText(t, entry.check.errors, entry.file.name) : undefined;
   const error = reason
     ? findingText(t, { code: reason, severity: 'error', fileName: entry.file.name })
     : entry.status === 'invalid'
-      ? entry.check.errors.map((f) => findingText(t, { ...f, fileName: entry.file.name })).join(' ')
+      ? (duplicates?.message ??
+        entry.check.errors.map((f) => findingText(t, { ...f, fileName: entry.file.name })).join(' '))
       : entry.status === 'blocked' || entry.status === 'rejected' || entry.status === 'interrupted'
         ? uploadFailureText(t, problemText, entry)
         : undefined;
@@ -91,6 +94,17 @@ export function FileEntryRow({
         : {})}
       {...(detail ? { detail } : {})}
       {...(error ? { error } : {})}
+      {...(duplicates
+        ? {
+            errorDetail: (
+              <ul>
+                {duplicates.colors.map((color) => (
+                  <li key={color}>{color}</li>
+                ))}
+              </ul>
+            ),
+          }
+        : {})}
       actions={
         <>
           {entry.status === 'interrupted' ? (

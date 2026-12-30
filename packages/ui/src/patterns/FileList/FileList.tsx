@@ -66,6 +66,8 @@ export interface FileRowProps {
   actions?: ReactNode;
   /** What is wrong and how to fix it; announced (role=alert) and marks the row as invalid. */
   error?: string;
+  /** More about the `error`, e.g. a list; under it and not part of the announcement, which stays short. */
+  errorDetail?: ReactNode;
   /**
    * Anchor of the row (a link from the Kontrola panel, "Přejít na soubor"); with it the row can take the focus
    * programmatically (`tabIndex=-1`), never by Tab.
@@ -87,6 +89,7 @@ export function FileRow({
   detail,
   actions,
   error,
+  errorDetail,
   id,
   highlighted = false,
 }: FileRowProps) {
@@ -139,6 +142,7 @@ export function FileRow({
           {error}
         </p>
       ) : null}
+      {errorDetail ? <div className={styles.errorDetail}>{errorDetail}</div> : null}
     </li>
   );
 }

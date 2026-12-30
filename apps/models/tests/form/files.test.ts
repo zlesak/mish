@@ -248,6 +248,28 @@ describe('the Kontrola panel (#46, mishappfrontend#75)', () => {
     expect(result.warnings).toMatchObject([{ code: 'TEXTURE_WITHOUT_AREAS', params: { texture: 'upony' } }]);
   });
 
+  it('a texture whose areas file was refused or is on its way is not said to have none (#909)', () => {
+    const textures = [entry('femur.png', 'png'), entry('upony.png', 'png'), entry('cevy.png', 'png')];
+    const refused = entry('upony.csv', 'csv', {
+      status: 'invalid',
+      check: { type: 'csv', errors: [{ code: 'CSV_ENCODING', severity: 'error' }], warnings: [] },
+    });
+    const { warnings } = formFindings({
+      name: 'Femur',
+      entries: [entry('femur.obj', 'obj'), ...textures, refused],
+      mode: 'undecided',
+      hasStoredFiles: false,
+    });
+    expect(warnings).toMatchObject([{ code: 'TEXTURE_WITHOUT_AREAS', params: { texture: 'cevy' } }]);
+    const waiting = formFindings({
+      name: 'Femur',
+      entries: [entry('femur.obj', 'obj'), ...textures, entry('cevy.csv', 'csv', { status: 'uploading' }), refused],
+      mode: 'undecided',
+      hasStoredFiles: false,
+    });
+    expect(waiting.warnings).toEqual([]);
+  });
+
   it('a complete model has no findings', () => {
     const result = formFindings({ ...base, entries: [entry('femur.obj', 'obj'), entry('povrch.jpg', 'jpeg')] });
     expect([result.errors, result.warnings]).toEqual([[], []]);

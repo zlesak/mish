@@ -56,7 +56,7 @@ export function findingText(t: TFunction<'models'>, finding: FormFinding): strin
     case 'CSV_NAME_EMPTY':
       return t('models:check.CSV_NAME_EMPTY', p);
     case 'CSV_COLOR_DUPLICATE':
-      return t('models:check.CSV_COLOR_DUPLICATE', p);
+      return t('models:check.CSV_COLOR_DUPLICATE', { ...p, advice: t('models:check.CSV_COLOR_DUPLICATE_ADVICE') });
     case 'CSV_COLOR_DUPLICATE_MORE':
       return t('models:check.CSV_COLOR_DUPLICATE_MORE', p);
     case 'CSV_ENCODING':
@@ -94,4 +94,25 @@ export function findingText(t: TFunction<'models'>, finding: FormFinding): strin
     default:
       return t('models:check.unknown', p);
   }
+}
+
+/**
+ * The row of a file with colours of several areas (MOD-043): the advice once and the colours as a list, where Kontrola
+ * has a finding per colour. Undefined for other errors.
+ */
+export function duplicateColorsText(t: TFunction<'models'>, errors: readonly FormFinding[], file: string) {
+  if (errors[0]?.code !== 'CSV_COLOR_DUPLICATE') return undefined;
+  const colors = errors
+    .filter((f) => f.code === 'CSV_COLOR_DUPLICATE')
+    .map((f) => `${f.params!.color}: ${f.params!.names}`);
+  const more = colors.length < errors.length;
+  return {
+    message: t('models:check.CSV_COLOR_DUPLICATE_ROW', {
+      file,
+      count: colors.length,
+      more: more ? 'yes' : 'no',
+      advice: t('models:check.CSV_COLOR_DUPLICATE_ADVICE'),
+    }),
+    colors: more ? [...colors, t('models:check.CSV_COLOR_DUPLICATE_LIST_MORE')] : colors,
+  };
 }

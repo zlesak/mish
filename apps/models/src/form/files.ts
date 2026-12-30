@@ -3,6 +3,7 @@
 // Pure, so the rules have unit tests; ModelForm only renders them.
 import {
   assembleFileTree,
+  baseName,
   type FileFinding,
   type FileSenseType,
   type InputFileDesc,
@@ -376,6 +377,29 @@ export function textureViewId(entries: readonly FileEntry[], uploadId: string): 
 }
 
 /**
+ * The name a file is paired by (FILE-012, by base name). A stored texture is named by its label and a stored CSV stays
+ * with its stored texture (#244): both get a pairing name from the texture's label; a new CSV named after that label
+ * pairs too.
+ */
+function pairName(entries: readonly FileEntry[], e: FileEntry): string {
+  if (e.stored && isImage(e)) return `${e.label}.png`;
+  if (e.check.type === 'csv') {
+    const texture = keptWith(entries, e);
+    if (texture) return `${pairBase(texture)}.csv`;
+  }
+  return e.file.name;
+}
+
+/** Whether an areas file stands in the form for `texture`, in the tree or not (refused, or still on its way). */
+const hasAreasFile = (entries: readonly FileEntry[], texture: FileEntry) =>
+  entries.some(
+    (e) =>
+      // By its name too: of a refused file the content may not say what it is.
+      (e.check.type === 'csv' || extensionType(e.file.name) === 'csv') &&
+      baseName(pairName(entries, e)) === baseName(pairName(entries, texture)),
+  );
+
+/**
  * The tree for createModel / updateModel from the clean files, in the order they were added (the first image is the
  * main texture, FILE-012). With `additional` (GLB keeps its own textures) every image is an other texture and the
  * model's embedded texture stays its look.
@@ -395,21 +419,11 @@ export function buildTree(
   const keyOf = new Map(clean.map((e) => [e.uploadId!, e.key]));
   const labelOf = new Map(clean.map((e) => [e.uploadId!, e.label]));
   const nameOf = new Map(clean.map((e) => [e.uploadId!, e.file.name]));
-  // Pairing (FILE-012) is by base name. A stored texture is named by its label and a stored CSV stays with its stored
-  // texture (#244): both get a pairing name from the texture's label; a new CSV named after that label pairs too.
-  const pairName = (e: FileEntry): string => {
-    if (e.stored && isImage(e)) return `${e.label}.png`;
-    if (e.check.type === 'csv') {
-      const texture = keptWith(entries, e);
-      if (texture) return `${pairBase(texture)}.csv`;
-    }
-    return e.file.name;
-  };
   const glbOwn = mode === 'additional' && modelEntry(clean)?.check.type === 'glb';
   // With the GLB's own texture kept, no image is the main texture: a placeholder heads the list for assembleFileTree
   // and is dropped from its result, so CSV pairing (no areas on the main texture) treats every image alike.
   const placeholder = '\u0000main';
-  const files = clean.map((e) => ({ uploadId: e.uploadId!, fileName: pairName(e), fileType: e.check.type! }));
+  const files = clean.map((e) => ({ uploadId: e.uploadId!, fileName: pairName(entries, e), fileType: e.check.type! }));
   const firstImage = files.findIndex((f) => f.fileType === 'jpeg' || f.fileType === 'png');
   if (glbOwn && firstImage >= 0)
     files.splice(firstImage, 0, { uploadId: placeholder, fileName: placeholder, fileType: 'png' });
@@ -571,7 +585,8 @@ export function formFindings({
   for (const node of tree?.relatedFiles ?? [])
     if (node.fileSenseType === 'OTHER_TEXTURE' && (node.relatedFiles ?? []).length === 0) {
       const entry = entries.find((e) => e.uploadId === node.uploadId);
-      if (entry)
+      // A refused or unfinished areas file of this texture says so itself.
+      if (entry && !hasAreasFile(entries, entry))
         warnings.push({
           code: 'TEXTURE_WITHOUT_AREAS',
           severity: 'warning',
