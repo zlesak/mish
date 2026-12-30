@@ -39,6 +39,8 @@ export interface AreaFocusDeps {
   cancel: () => void;
   /** Starts the render loop, unless it runs. */
   start: () => void;
+  /** A flight to an area has been set out. */
+  flew?: () => void;
   /** Aborted by the scene's end: nothing flies, is said or marked afterwards. */
   signal: AbortSignal;
 }
@@ -49,6 +51,8 @@ export interface AreaFocusDeps {
  */
 export class AreaFocusCoordinator {
   private lastFocus: LastFocus | null = null;
+  /** The area the camera was sent to last, until the scene leaves it ({@link drop}). */
+  private sent: AreaKey | null = null;
   /** Bumped by every highlight and texture switch: a focus computed for an older one never flies. */
   private generation = 0;
   private pending: Promise<void> = Promise.resolve();
@@ -103,6 +107,8 @@ export class AreaFocusCoordinator {
     const { rig, signal, host } = this.deps;
     if (!rig.camera) return;
     this.lastFocus = { ...key, focus };
+    this.sent = key;
+    this.deps.flew?.();
     const { occluded, occlusion, occluders } = focus;
     const info: AreaFocusInfo = { ...key, occluded, occlusion, occluders: [...occluders] };
     rig.flyTo(position, new THREE.Vector3(...focus.target), () => {
@@ -140,8 +146,15 @@ export class AreaFocusCoordinator {
    * computed for it must not fly the camera, and its computation is stopped.
    */
   drop(): void {
+    this.sent = null;
     this.generation++;
     this.deps.cancel();
+  }
+
+  /** Flies again to the area the camera was sent to, its distance counted for the view as it is now. */
+  refit(): void {
+    const { sent } = this;
+    if (sent) this.focusArea(sent.modelId, sent.textureId, sent.color);
   }
 
   /** Settles when the focus of the last highlight has been applied or dropped. */

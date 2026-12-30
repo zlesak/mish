@@ -344,3 +344,47 @@ describe('one picture as the main texture and as an areas texture (a quiz questi
     expect(onError).toHaveBeenCalledTimes(2);
   });
 });
+
+// A canvas in a box of no size (folded away, not yet in the page) is drawn at the size of the window meanwhile (#879).
+describe('a model that arrives while the scene has no size', () => {
+  async function sizeless() {
+    const net = files('/a.obj');
+    const box = document.createElement('div');
+    let size = { w: 0, h: 0 };
+    Object.defineProperty(box, 'clientWidth', { get: () => size.w });
+    Object.defineProperty(box, 'clientHeight', { get: () => size.h });
+    const canvas = document.createElement('canvas');
+    box.append(canvas);
+    document.body.append(box);
+    const controller = new ViewerController({ quietErrors: true });
+    await controller.init(canvas);
+    controller.sync([a], { activeModelId: 'a' });
+    await vi.waitFor(() => expect(net.asked).toContain('/a.obj'));
+    net.answer();
+    await controller.idle();
+    const scene = () => (controller as unknown as Internals).scene;
+    const distance = () => scene().getView().position.distanceTo(scene().getView().target);
+    // A portrait box: the whole model needs a longer distance than in the window.
+    const show = () => {
+      size = { w: 300, h: 900 };
+      window.dispatchEvent(new Event('resize'));
+    };
+    return { controller, scene, distance, show, canvas };
+  }
+
+  it('is fitted to the window once the scene has one', async () => {
+    const { distance, show } = await sizeless();
+    const inWindow = distance();
+    show();
+    expect(distance()).toBeGreaterThan(inWindow * 1.5);
+  });
+
+  it('keeps a camera the user has taken meanwhile', async () => {
+    const { distance, show, canvas } = await sizeless();
+    const inWindow = distance();
+    canvas.setPointerCapture = () => undefined;
+    canvas.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 1 }));
+    show();
+    expect(distance()).toBeCloseTo(inWindow);
+  });
+});

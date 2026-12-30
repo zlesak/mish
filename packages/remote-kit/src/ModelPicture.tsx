@@ -1,5 +1,6 @@
 // The picture of a model in a list or on the overview (MOD-041), decorative: the name stands beside it.
 import { useEffect, useRef, useState, type RefObject } from 'react';
+import { retryPicture } from '@mish/api-client';
 import { useDownloadModelPicture } from '@mish/api-client/models';
 
 const UNSEEN = { visibility: 'hidden' } as const;
@@ -53,7 +54,9 @@ export function ModelPicture({
 }) {
   const ref = useRef<HTMLImageElement>(null);
   const near = useNear(ref);
-  const picture = useDownloadModelPicture(modelId, pictureId, { query: { enabled: near, staleTime: Infinity } });
+  const picture = useDownloadModelPicture(modelId, pictureId, {
+    query: { enabled: near, staleTime: Infinity, retry: retryPicture },
+  });
   useBlobSource(ref, picture.data);
   // Unseen until it has its picture: a browser draws a frame around an image with a size and nothing to show.
   return <img ref={ref} className={className} style={UNSEEN} alt="" width={780} height={540} />;

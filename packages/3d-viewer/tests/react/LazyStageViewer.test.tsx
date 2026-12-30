@@ -36,4 +36,21 @@ describe('the stage on demand', () => {
     await waitFor(() => expect(onError).toHaveBeenCalledTimes(1));
     expect(container.childElementCount).toBe(0);
   });
+
+  it('code that did not load is asked for again by the next stage, once for each (#879)', async () => {
+    let tries = 0;
+    const StageViewer = await subject(() => {
+      if (++tries === 1) throw new Error('Loading chunk failed');
+      return loads();
+    });
+    const onError = vi.fn();
+    const first = render(<StageViewer {...props} onError={onError} />);
+    await waitFor(() => expect(onError).toHaveBeenCalledTimes(1));
+    first.rerender(<StageViewer {...props} label="Jiný" onError={onError} />);
+    expect(tries).toBe(1);
+    first.unmount();
+    render(<StageViewer {...props} />);
+    expect(await screen.findByText('Model')).toBeDefined();
+    expect(tries).toBe(2);
+  });
 });

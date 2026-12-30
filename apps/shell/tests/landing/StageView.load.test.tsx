@@ -12,7 +12,9 @@ const { arrangeLabels } = vi.hoisted(() => ({ arrangeLabels: vi.fn() }));
 vi.mock('../../src/landing/arrangeLabels', async (original) => ({ ...(await original()), arrangeLabels }));
 const { reportBoundaryError } = vi.hoisted(() => ({ reportBoundaryError: vi.fn() }));
 vi.mock('../../src/observability/rum', () => ({ reportBoundaryError }));
+const code = vi.hoisted(() => ({ asked: 0 }));
 vi.mock('@mish/3d-viewer', () => {
+  code.asked++;
   throw new Error('Loading chunk 3 failed.');
 });
 const gate = vi.hoisted(() => ({ go: undefined as (() => void) | undefined }));
@@ -143,4 +145,36 @@ it('arranges the labels again when the message over the stage comes, changes or 
     rerender(stage(status));
     expect(arrangeLabels, String(status)).toHaveBeenCalled();
   }
+});
+
+it('asks for the code again on the next visit of the page, once for each (#879)', async () => {
+  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+  vi.spyOn(console, 'debug').mockImplementation(() => undefined);
+  vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  const i18n = await createI18n({ namespaces: ['shell', 'landing', 'info', 'profile', 'study', 'tour'] });
+  const visit = async () => {
+    const view = render(
+      <I18nextProvider i18n={i18n}>
+        <StageView
+          source={schematic}
+          shot={{ size: 1 }}
+          highlight={null}
+          paintAll={false}
+          labels={[]}
+          posterLabels={{ wide: [], narrow: [] }}
+          label="model"
+          onPick={() => undefined}
+          onUnavailable={() => undefined}
+          onLive={() => undefined}
+        />
+      </I18nextProvider>,
+    );
+    await act(async () => gate.go!());
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    view.unmount();
+  };
+  await visit();
+  const before = code.asked;
+  await visit();
+  expect(code.asked).toBe(before + 1);
 });

@@ -175,6 +175,8 @@ const others = [
   'waitForNextFrame',
   'computeAreaAnchors',
   'holdView',
+  'framed',
+  'placeModel',
   'loadModel',
   'holds',
   'showTexture',

@@ -74,6 +74,10 @@ export class ThreeJSScene {
   private abort = new AbortController();
   private disposed = false;
   private stage: ReturnType<typeof createStageControl> | null = null;
+  /** The canvas's box had a size at the last resize; without one the window's stands for it. */
+  private sized = true;
+  /** Set while a view counted for such a box is on: whether the user has left the camera alone since (#879). */
+  private unfitted: (() => boolean) | null = null;
   private currentBackgroundSpec: BackgroundSpec | null = null;
   private pendingBackgroundSpec: BackgroundSpec | null = null;
 
@@ -103,6 +107,7 @@ export class ThreeJSScene {
       model: () => this.modelManager.getCurrentModel(),
       cancel: () => this.textureManager.cancelPendingFocus(),
       start: () => this.startAnimation(),
+      flew: () => this.framed(),
       signal: this.abort.signal,
     });
   }
@@ -129,7 +134,7 @@ export class ThreeJSScene {
       this.modelManager.setScene(this.scene);
 
       this.eventManager = new EventManager(camera, this.scene, this.renderer, canvas, this.callbacks.onAreaPicked);
-      const resizeHandler = this.eventManager.createResizeHandler(() => this.render());
+      const resizeHandler = this.eventManager.createResizeHandler(this.resized);
       if (this.windowResizeHandler) window.removeEventListener('resize', this.windowResizeHandler);
       this.windowResizeHandler = resizeHandler;
       window.addEventListener('resize', resizeHandler);
@@ -187,6 +192,7 @@ export class ThreeJSScene {
    * ("the whole model", #724) still comes after it.
    */
   setView(view: ViewPose): void {
+    this.unfitted = null;
     this.rig.setView(view);
   }
 
@@ -199,6 +205,28 @@ export class ThreeJSScene {
   private render = (): void => {
     this.draw();
     this.requestFrame();
+  };
+
+  private framed(): void {
+    if (!this.sized) this.unfitted = this.rig.watchUser();
+  }
+
+  /**
+   * The canvas has been sized to its box. A view counted while the box had no size is counted again now that it has one,
+   * unless the user has taken the camera (#879). The landing stage frames its shots itself.
+   */
+  private resized = (sized: boolean): void => {
+    this.sized = sized;
+    if (sized && this.unfitted) {
+      const untouched = this.unfitted();
+      this.unfitted = null;
+      const model = this.modelManager.getCurrentModel()?.modelLoader;
+      if (untouched && model && !this.stage) {
+        this.rig.place(model);
+        this.areaFocus.refit();
+      }
+    }
+    this.render();
   };
 
   private draw = (): void => {
@@ -347,7 +375,7 @@ export class ThreeJSScene {
       await textures;
       await this.textureManager.switchToMainTexture(currentModel);
       this.partsBlend?.sync();
-      await this.fitCameraToModel(currentModel.id);
+      this.placeModel(currentModel);
       return { model: currentModel, lastSelectedTextureId: this.lastSelectedTextureId };
     }
 
@@ -356,14 +384,7 @@ export class ThreeJSScene {
       // The frame comes after the switch below has taken the old model out, while the next one downloads.
       this.requestFrame();
       const result = await this.withSignal(signal, (linked) =>
-        this.modelManager.showModelById(
-          modelId,
-          (m) => this.rig.place(m.modelLoader!),
-          auth,
-          this.progress,
-          linked,
-          textures,
-        ),
+        this.modelManager.showModelById(modelId, (m) => this.placeModel(m), auth, this.progress, linked, textures),
       );
       this.callbacks.onProgress?.(100, 'done');
       this.showTexture(result.lastSelectedTextureId);
@@ -381,6 +402,12 @@ export class ThreeJSScene {
       }
       return result;
     });
+  }
+
+  /** The whole model in the middle of the view at once, with no flight (#835, #879). */
+  private placeModel(model: Model): void {
+    this.rig.place(model.modelLoader!);
+    this.framed();
   }
 
   async addMainTexture(textureUrl: string, modelId: string, signal?: AbortSignal): Promise<void> {
