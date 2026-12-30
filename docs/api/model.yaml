@@ -106,7 +106,7 @@ paths:
 
         **Asynchronní:** `202` s operací `model-processing` (CSV oblastí FILE-010 na serveru, textury
         a oblasti MOD-002, převod podle ADR 0005 R28; víc oblastí jednoho CSV se stejnou barvou je
-        `CSV_COLOR_DUPLICATE` s `params.areas`, u `updateModel` jen v nově nahraném CSV). Model vznikne hned jako koncept (`state: draft`,
+        `CSV_COLOR_DUPLICATE` s `params.areas`, u `updateModel` jen v nově nahraném CSV, s `areaMapping` rovnou `422`). Model vznikne hned jako koncept (`state: draft`,
         `processingState: processing`) a je v `resource` operace; publikovat jde až po `succeeded`. Při
         `failed` (např. `CSV_INVALID` s `params.lines`) se model smaže (`ModelDeleted`) a důvod je v `error`
         operace; nahrané soubory zůstanou v odkládací oblasti do `expiresAt`, takže učitel opraví jen chybný

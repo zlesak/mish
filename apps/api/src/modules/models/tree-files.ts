@@ -46,9 +46,10 @@ export async function readCsvs(
         code: 'CSV_INVALID',
         params: { fileName, lines: parsed === null ? [1] : parsed.errors.map((e) => e.line) },
       });
-    const duplicates = kept.has(uploadId) ? [] : duplicateAreaColors(parsed.areas);
-    if (duplicates.length > 0) {
-      const areas = duplicates.map((d) => `${d.color} (${d.names.join('; ')})`).join(', ');
+    const duplicates = kept.has(uploadId) ? null : duplicateAreaColors(parsed.areas);
+    if (duplicates !== null && duplicates.colors.length > 0) {
+      const listed = duplicates.colors.map((d) => `${d.color} (${d.names.join('; ')})`).join(', ');
+      const areas = duplicates.more ? `${listed}, …` : listed;
       return err({ code: 'CSV_COLOR_DUPLICATE', params: { fileName, areas } });
     }
     csvText.set(uploadId, text);

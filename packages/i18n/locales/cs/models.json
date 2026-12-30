@@ -462,6 +462,7 @@
     "CSV_COLOR_FORMAT": "{file}: {count, plural, one {řádek {lines} nemá} few {řádky {lines} nemají} other {řádky {lines} nemají}} barvu ve tvaru #RRGGBB.",
     "CSV_NAME_EMPTY": "{file}: {count, plural, one {řádek {lines} nemá} few {řádky {lines} nemají} other {řádky {lines} nemají}} název oblasti.",
     "CSV_COLOR_DUPLICATE": "{file}: barvu {color} má víc oblastí: {names}. Dejte každé oblasti vlastní barvu v souboru i v textuře a opravené soubory nahrajte znovu.",
+    "CSV_COLOR_DUPLICATE_MORE": "{file}: stejnou barvu má víc oblastí i u dalších barev, než je tu vypsáno.",
     "CSV_ENCODING": "{file}: soubor není v kódování UTF-8 (český Excel ukládá „CSV“ ve Windows-1250). Uložte ho v Excelu jako „CSV UTF-8“ a nahrajte znovu.",
     "TEXTURE_LARGE": "{file}: velké rozlišení {width} × {height} zpomalí mobil.",
     "AREA_COLORS_SIMILAR": "{file}: barvy {color} ({name}) a {other} ({otherName}) jsou si tak podobné, že je prohlížeč po kompresi JPG nerozliší. Změňte jednu z nich v textuře i v CSV.",

@@ -21,7 +21,7 @@ import {
   similarAreaColors,
   SNIFF_BYTES,
   type CsvLineError,
-  type DuplicateColor,
+  type DuplicateColors,
   type FileFinding,
   type RefusedGlbCompression,
   type UploadedFileType,
@@ -130,12 +130,14 @@ export function csvFindings(errors: readonly CsvLineError[]): FileFinding[] {
 }
 
 /** One finding per colour that several areas have; names cannot contain `;` (the CSV separator). */
-const duplicateFindings = (duplicates: readonly DuplicateColor[]): FileFinding[] =>
-  duplicates.map(({ color, names }) => ({
+function duplicateFindings({ colors, more }: DuplicateColors): FileFinding[] {
+  const findings: FileFinding[] = colors.map(({ color, names }) => ({
     code: 'CSV_COLOR_DUPLICATE',
     severity: 'error',
     params: { color, names: names.join('; ') },
   }));
+  return more ? [...findings, { code: 'CSV_COLOR_DUPLICATE_MORE', severity: 'error' }] : findings;
+}
 
 /** Whether an <img> draws it; no answer in time is not a refusal. */
 const drawsAsImage = (blob: Blob) =>
@@ -224,7 +226,7 @@ export async function checkPickedFile(file: PickedFile): Promise<LocalCheck> {
         const parsed = parseAreasCsv(text);
         if (parsed.errors.length > 0) return { type, errors: csvFindings(parsed.errors), warnings };
         const duplicates = duplicateAreaColors(parsed.areas);
-        if (duplicates.length > 0) return { type, errors: duplicateFindings(duplicates), warnings };
+        if (duplicates.colors.length > 0) return { type, errors: duplicateFindings(duplicates), warnings };
         // #43: two colours the viewer cannot tell apart; the comparison with the texture runs once both are here.
         return {
           type,

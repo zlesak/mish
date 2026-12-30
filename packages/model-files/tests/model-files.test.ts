@@ -380,24 +380,38 @@ describe('FILE-014 / FILE-020 / FILE-021 download addresses', () => {
 
 describe('a colour of several areas of one CSV (MOD-043)', () => {
   const duplicates = (csv: string) => duplicateAreaColors(parseAreasCsv(csv).areas);
+  const rows = (n: number, color: (i: number) => number) =>
+    Array.from({ length: n }, (_, i) => `#${color(i).toString(16).padStart(6, '0')};Oblast ${i}`).join('\n');
 
   it('names every area of every such colour, whatever the case of the colour', () => {
-    expect(
-      duplicates('#FF0000;Hlavice\n#00ff00;Krk\n#ff0000; Tělo \n#ff0000;Hrbol\n#00FF00;Hrana\n#0000ff;Jiná'),
-    ).toEqual([
-      { color: '#ff0000', names: ['Hlavice', 'Tělo', 'Hrbol'] },
-      { color: '#00ff00', names: ['Krk', 'Hrana'] },
-    ]);
+    const csv = '#FF0000;Hlavice\n#00ff00;Krk\n#ff0000; Tělo \n#ff0000;Hrbol\n#00FF00;Hrana\n#0000ff;Jiná';
+    expect(duplicates(csv)).toEqual({
+      colors: [
+        { color: '#ff0000', names: ['Hlavice', 'Tělo', 'Hrbol'] },
+        { color: '#00ff00', names: ['Krk', 'Hrana'] },
+      ],
+      more: false,
+    });
   });
 
   it('a line written twice is one area; colours that are only close are not the same', () => {
-    expect(duplicates('#ff0000;Hlavice\n#ff0000;Hlavice\n#ff0001;Krk')).toEqual([]);
+    expect(duplicates('#ff0000;Hlavice\n#ff0000;Hlavice\n#ff0001;Krk').colors).toEqual([]);
   });
 
-  it('lists at most 10 colours and 10 names of a colour', () => {
-    const rows = (n: number, color: (i: number) => number) =>
-      Array.from({ length: n }, (_, i) => `#${color(i).toString(16).padStart(6, '0')};Oblast ${i}`).join('\n');
-    expect(duplicates(rows(30, () => 1))[0]!.names).toHaveLength(10);
-    expect(duplicates(rows(30, (i) => i % 15))).toHaveLength(10);
+  it('lists at most 10 names of a colour and 10 colours, and says that there are more', () => {
+    const ten = duplicates(rows(10, () => 1));
+    expect(ten.colors[0]!.names).toHaveLength(10);
+    expect(ten.colors[0]!.names).not.toContain('…');
+    expect(duplicates(rows(11, () => 1)).colors[0]!.names.slice(9)).toEqual(['Oblast 9', '…']);
+    expect(duplicates(rows(20, (i) => i % 10)).more).toBe(false);
+    const many = duplicates(rows(22, (i) => i % 11));
+    expect([many.colors.length, many.more]).toEqual([10, true]);
+  });
+
+  it('cuts a long name to 80 characters and …, never inside a surrogate pair', () => {
+    const exact = 'a'.repeat(80);
+    const pair = `${'b'.repeat(79)}🦴tail`;
+    expect(duplicates(`#000001;${exact}\n#000001;${pair}`).colors[0]!.names).toEqual([exact, `${'b'.repeat(79)}…`]);
+    expect(duplicates(`#000001;x\n#000001;${'c'.repeat(500_000)}`).colors[0]!.names[1]).toBe(`${'c'.repeat(80)}…`);
   });
 });

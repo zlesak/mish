@@ -40,28 +40,48 @@ export function parseAreasCsv(text: string): ParsedCsv {
   return { areas, errors };
 }
 
-/** Colours and names one finding or refusal lists at most, so a wrong file does not flood the text. */
+/** Colours, and names of a colour, one finding or refusal lists at most, so a wrong file does not flood the text. */
 export const MAX_DUPLICATE_LISTED = 10;
+/** A listed name is cut to this length: a name may be as long as the whole file. */
+export const MAX_DUPLICATE_NAME_LENGTH = 80;
 
 export interface DuplicateColor {
   /** `#rrggbb`, lower case. */
   readonly color: string;
-  /** The areas of the colour, in the order of the file (at least two different names). */
+  /** The areas of the colour as they are listed, in the order of the file; a last `…` = there are more. */
   readonly names: readonly string[];
+}
+
+export interface DuplicateColors {
+  readonly colors: readonly DuplicateColor[];
+  /** There are more colours than the listed ones. */
+  readonly more: boolean;
+}
+
+/** At most MAX_DUPLICATE_NAME_LENGTH UTF-16 units and `…`; a surrogate pair is never cut in half. */
+function shortName(name: string): string {
+  if (name.length <= MAX_DUPLICATE_NAME_LENGTH) return name;
+  const last = name.charCodeAt(MAX_DUPLICATE_NAME_LENGTH - 1);
+  const end = last >= 0xd800 && last <= 0xdbff ? MAX_DUPLICATE_NAME_LENGTH - 1 : MAX_DUPLICATE_NAME_LENGTH;
+  return `${name.slice(0, end)}…`;
 }
 
 /**
  * Colours that several areas of one CSV (one texture) have. The viewer tells areas apart by colour only, so all but one
  * of them could never be reached. The same line written twice is one area.
  */
-export function duplicateAreaColors(areas: readonly Area[]): DuplicateColor[] {
+export function duplicateAreaColors(areas: readonly Area[]): DuplicateColors {
   const byColor = new Map<string, Map<string, string>>();
   for (const { color, name } of areas) {
     const names = byColor.get(color) ?? new Map<string, string>();
     byColor.set(color, names.set(name.normalize('NFC'), name));
   }
-  return [...byColor]
-    .filter(([, names]) => names.size > 1)
-    .slice(0, MAX_DUPLICATE_LISTED)
-    .map(([color, names]) => ({ color, names: [...names.values()].slice(0, MAX_DUPLICATE_LISTED) }));
+  const duplicated = [...byColor].filter(([, names]) => names.size > 1);
+  return {
+    colors: duplicated.slice(0, MAX_DUPLICATE_LISTED).map(([color, names]) => {
+      const listed = [...names.values()].slice(0, MAX_DUPLICATE_LISTED).map(shortName);
+      return { color, names: names.size > MAX_DUPLICATE_LISTED ? [...listed, '…'] : listed };
+    }),
+    more: duplicated.length > MAX_DUPLICATE_LISTED,
+  };
 }

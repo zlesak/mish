@@ -58,6 +58,18 @@ describe('readCsvs (MOD-002, MOD-019 bound)', () => {
     expect((await readCsvs(tree(2, 1), files, read, new Set([CSV]))).ok).toBe(true);
   });
 
+  it('MOD-043: the refusal stays short: long names are cut, further colours are …', async () => {
+    const rows = Array.from(
+      { length: 22 },
+      (_, i) => `#0000${String(i % 11).padStart(2, '0')};${i}${'a'.repeat(5000)}`,
+    );
+    const result = await readCsvs(tree(1, 1), new Map(), async () => Buffer.from(rows.join('\n')));
+    const areas = String(!result.ok && result.error.params?.['areas']);
+    expect(areas.length).toBeLessThan(2000);
+    expect(areas.startsWith(`#000000 (0${'a'.repeat(79)}…; 11`)).toBe(true);
+    expect(areas.endsWith('), …')).toBe(true);
+  });
+
   it('MOD-019: distinct CSV uploads of a tree are counted once each', () => {
     expect(distinctCsvIds(tree(64, 64))).toEqual([CSV]);
     expect(distinctCsvIds(tree(2, 33, (t, c) => `csv-${t}-${c}`))).toHaveLength(66);
