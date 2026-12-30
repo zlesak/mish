@@ -284,3 +284,23 @@ describe('the caret stays above what covers the bottom of the window (#660)', ()
     editor.destroy();
   });
 });
+
+describe('the caret stays below what sticks at the top of the window (#865)', () => {
+  const root = document.documentElement;
+  afterEach(() => root.removeAttribute('style'));
+
+  it('keeps its distance from the header and the toolbar by the page’s scroll padding', () => {
+    const editor = createChapterEditor({
+      element: document.createElement('div'),
+      content: sample,
+      label: 'Obsah',
+      onAreaLinkRequest: () => undefined,
+      captionLabels: { table: 'Popisek', quote: 'Autor' },
+    });
+    const top = (name: 'scrollMargin' | 'scrollThreshold') => (editor.view.someProp(name) as { top: number }).top;
+    expect([top('scrollThreshold'), top('scrollMargin')]).toEqual([0, 5]);
+    root.style.scrollPaddingTop = '108px';
+    expect([top('scrollThreshold'), top('scrollMargin')]).toEqual([116, 116]);
+    editor.destroy();
+  });
+});
