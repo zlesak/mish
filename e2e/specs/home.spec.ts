@@ -160,6 +160,8 @@ for (const [name, upright] of [
         for (const size of [onItsSide, upright, onItsSide, upright]) {
           await page.setViewportSize(size);
           await settled();
+          // One round as separate turns, each over before the next; the others follow each other at once.
+          if (scene === 'quiz') await page.waitForTimeout(700);
           await expect.poll(step, `${scene} at ${size.width}x${size.height}`).toBe(scene);
         }
       }
@@ -194,6 +196,7 @@ for (const [name, upright] of [
         for (const size of [onItsSide, upright, onItsSide, upright]) {
           await page.setViewportSize(size);
           await settled();
+          if (index === 2) await page.waitForTimeout(700);
           await expect.poll(block, `block ${index} at ${size.width}x${size.height}`).toBe(index);
         }
       }

@@ -146,6 +146,7 @@ describe('useStepScroll', () => {
       vi.useFakeTimers();
       vi.spyOn(window, 'innerWidth', 'get').mockImplementation(() => width);
       vi.spyOn(window, 'innerHeight', 'get').mockImplementation(() => height);
+      vi.spyOn(window, 'scrollY', 'get').mockImplementation(() => y);
       vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
         const top = (tops()[(this.id || 'intro') as 'intro' | 'quiz'] ?? 0) - y;
         // The story ends a window below its last step.
@@ -226,15 +227,95 @@ describe('useStepScroll', () => {
       expect(y).toBe(tops().quiz);
     });
 
-    it('does not put back a reader who moves the page right after the turn', () => {
+    it.each(['touchStart', 'pointerDown', 'wheel', 'keyDown'] as const)(
+      'does not put back a reader who moves the page right after the turn (%s)',
+      (input) => {
+        story();
+        scrollTo(1900);
+        [width, height] = [844, 390];
+        fireEvent.resize(window);
+        fireEvent[input](window);
+        scrollTo(0);
+        vi.advanceTimersByTime(1000);
+        expect(into).not.toHaveBeenCalled();
+      },
+    );
+
+    // The size and what the browser does to the position, without waiting for the turn to be over.
+    const report = (size: [number, number], moved = y) => {
+      [width, height] = size;
+      fireEvent.resize(window);
+      scrollTo(moved);
+      vi.advanceTimersByTime(100);
+    };
+
+    it.each([
+      [
+        [390, 664],
+        [390, 340],
+        [844, 340],
+      ],
+      [
+        [844, 340],
+        [844, 664],
+        [390, 664],
+      ],
+    ] as [number, number][][])('takes a turn reported the height first as one: %j, %j, %j', (from, between, to) => {
+      story();
+      resize(from);
+      scrollTo(tops().quiz);
+      report(between, 0);
+      resize(to);
+      expect(y).toBe(tops().quiz);
+    });
+
+    it("takes a lasting change of the height for one, and the scrolls around it for the reader's", () => {
+      story();
+      report([390, 700]);
+      scrollTo(1900);
+      vi.advanceTimersByTime(1000);
+      resize([844, 390], 0);
+      expect(y).toBe(tops().quiz);
+      scrollTo(0);
+      into.mockClear();
+      resize([844, 700]);
+      expect(into).not.toHaveBeenCalled();
+      scrollTo(900);
+      resize([390, 700], 0);
+      expect(y).toBe(tops().quiz);
+    });
+
+    it('puts the reader back also when the browser moves the page only after the first frames', () => {
       story();
       scrollTo(1900);
-      [width, height] = [844, 390];
-      fireEvent.resize(window);
-      fireEvent.touchStart(window);
+      report([844, 390]);
       scrollTo(0);
       vi.advanceTimersByTime(1000);
-      expect(into).not.toHaveBeenCalled();
+      expect(y).toBe(tops().quiz);
+    });
+
+    it('keeps the turn when the window is turned back before it is over', () => {
+      story();
+      scrollTo(1900);
+      report([844, 390]);
+      resize([390, 844], 0);
+      expect(y).toBe(tops().quiz);
+    });
+
+    it('keeps the place also when only the end of the turn moves the page, short of it', () => {
+      story();
+      scrollTo(1900);
+      // The browser reports the scroll the page made after the fact, and on its side the page ends before the step.
+      into.mockImplementation(() => {
+        y = width < height ? tops().quiz : 500;
+        window.setTimeout(() => fireEvent.scroll(window), 0);
+      });
+      report([844, 390]);
+      scrollTo(0);
+      vi.advanceTimersByTime(1000);
+      expect(y).toBe(500);
+      resize([390, 844]);
+      expect(y).toBe(tops().quiz);
     });
   });
 });

@@ -95,6 +95,11 @@ export function useStepScroll(rootRef: RefObject<HTMLElement | null>, navigation
     // While the window is changing its width: the browser may report one turn in several steps.
     let turning = 0;
     let turned = false;
+    // A change of the height alone is taken over a while later, the width of a turn may still follow; and where the
+    // page itself has put the reader, which is not where they chose to be.
+    let heightening = 0;
+    let scrolled = false;
+    let put: number | undefined;
     const middle = () => window.innerHeight * (window.matchMedia?.(WIDE).matches === false ? 0.75 : 0.55);
     const lastAbove = (elements: HTMLElement[], line: number) => {
       let current = elements[0];
@@ -114,8 +119,11 @@ export function useStepScroll(rootRef: RefObject<HTMLElement | null>, navigation
     };
     const update = () => {
       show();
-      // What moves the page while the window changes its width says nothing about the reader.
-      if (!turning && window.innerWidth === width) held = placeNow();
+      // What moves the page while the window changes, or by the page's own hand, says nothing about the reader.
+      if (turning || window.innerWidth !== width || window.scrollY === put) return;
+      put = undefined;
+      if (heightening) scrolled = true;
+      else held = placeNow();
     };
     const putBack = () => {
       const { element, into } = held ?? {};
@@ -138,8 +146,9 @@ export function useStepScroll(rootRef: RefObject<HTMLElement | null>, navigation
     const settled = () => {
       cancelAnimationFrame(frame);
       window.clearTimeout(turning);
-      turning = 0;
-      turned = false;
+      window.clearTimeout(heightening);
+      turning = heightening = 0;
+      turned = scrolled = false;
       [width, height] = [window.innerWidth, window.innerHeight];
     };
     const taken = () => {
@@ -149,10 +158,18 @@ export function useStepScroll(rootRef: RefObject<HTMLElement | null>, navigation
     // of the page. A change of the height alone (the browser's bars, a keyboard) is no turn.
     const resize = () => {
       show();
+      window.clearTimeout(heightening);
+      heightening = 0;
       if (!turning && window.innerWidth === width) {
-        height = window.innerHeight;
+        heightening = window.setTimeout(() => {
+          heightening = 0;
+          height = window.innerHeight;
+          if (scrolled) held = placeNow();
+          scrolled = false;
+        }, TURN_QUIET);
         return;
       }
+      scrolled = false;
       turned ||= window.innerWidth !== width && window.innerWidth > window.innerHeight !== width > height;
       cancelAnimationFrame(frame);
       window.clearTimeout(turning);
@@ -161,8 +178,10 @@ export function useStepScroll(rootRef: RefObject<HTMLElement | null>, navigation
       turning = window.setTimeout(() => {
         const back = turned;
         settled();
-        if (back) putBack();
-        else held = placeNow();
+        if (back) {
+          putBack();
+          put = window.scrollY;
+        } else held = placeNow();
       }, TURN_QUIET);
     };
     const inputs = ['touchstart', 'pointerdown', 'wheel', 'keydown'] as const;
