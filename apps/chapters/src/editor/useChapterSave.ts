@@ -115,6 +115,8 @@ export function useChapterSave(input: ChapterSaveInput) {
   const failure = failureOf(state.status);
   // The button the conflict dialog gives the focus back to.
   const fromRef = useRef('main');
+  // The latest press of a save button: an earlier one that still waits for the editor is dropped (#881).
+  const pressRef = useRef(0);
 
   const dirty = saving === null && form.changed;
   // #715: a delete loses nothing; any other save on its way is unsaved work until the server has answered.
@@ -190,7 +192,10 @@ export function useChapterSave(input: ChapterSaveInput) {
 
   async function requestSave(intent: SaveIntent) {
     dispatch({ type: 'writeAsked' });
+    const press = ++pressRef.current;
+    // Takes long while a pasted picture is on its way.
     const latest = await currentCheck();
+    if (press !== pressRef.current) return;
     if (hasErrors(latest.findings) || !latest.content || !areasReady) {
       dispatch({ type: 'checkFailed' });
       return;
