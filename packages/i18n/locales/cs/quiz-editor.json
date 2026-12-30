@@ -102,7 +102,7 @@
     "show": {
       "legend": "Po odeslání kvízu",
       "label": "Ukázat studentům správné odpovědi",
-      "hint": "Výchozí je vypnuto: student uvidí jen svou odpověď a jestli byla správně. Zapněte, pokud kvíz slouží k procvičování, ne ke zkoušení. Student, který kvíz odevzdal, může správné odpovědi předat spolužákům. Platí i pro názvy oblastí u otázek s označením na modelu."
+      "hint": "Výchozí je vypnuto: student uvidí jen svou odpověď a jestli byla správně. Zapněte, pokud kvíz slouží k procvičování, ne ke zkoušení. Student, který kvíz odevzdal, může správné odpovědi předat spolužákům. Název oblasti, kterou student u otázky na modelu sám vybral, uvidí vždy, název správné oblasti jen se správnými odpověďmi."
     }
   },
   "questions": {
@@ -206,7 +206,7 @@
     "areaNone": "Hledání neodpovídá žádná oblast.",
     "areaChosen": "Vybraná oblast: {name}",
     "areaClear": "Zrušit výběr oblasti",
-    "areaHint": "Vyberte ze seznamu nebo klikněte do modelu. Oblast se zvýrazní. Studenti názvy oblastí neuvidí, v kvízu jsou oblasti označené jen písmeny.",
+    "areaHint": "Vyberte ze seznamu nebo klikněte do modelu. Oblast se zvýrazní. Během pokusu studenti názvy oblastí neuvidí, jen písmena.",
     "loading": "Načítám model",
     "failed": "Model se nepodařilo načíst.",
     "missing": "Model už neexistuje nebo ho nesmíte číst. Vyberte jiný.",

@@ -102,7 +102,7 @@
     "show": {
       "legend": "After the quiz is submitted",
       "label": "Show students the correct answers",
-      "hint": "Off by default: the student sees only their own answer and whether it was right. Turn it on when the quiz is for practice, not for an exam. A student who has submitted can pass the correct answers on to classmates. It also applies to area names in questions with an area on the model."
+      "hint": "Off by default: the student sees only their own answer and whether it was right. Turn it on when the quiz is for practice, not for an exam. A student who has submitted can pass the correct answers on to classmates. In questions on the model, the student always sees the name of the area they picked, the correct area’s name only with the correct answers."
     }
   },
   "questions": {
@@ -206,7 +206,7 @@
     "areaNone": "No area matches the search.",
     "areaChosen": "Selected area: {name}",
     "areaClear": "Clear the area selection",
-    "areaHint": "Choose from the list or click the model. The area is highlighted. Students do not see area names; in the quiz the areas are marked by letters only.",
+    "areaHint": "Choose from the list or click the model. The area is highlighted. During the attempt students see no area names, only letters.",
     "loading": "Loading the model",
     "failed": "The model could not be loaded.",
     "missing": "The model no longer exists or you may not read it. Choose another.",
