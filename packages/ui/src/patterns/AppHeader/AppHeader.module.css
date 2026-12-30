@@ -322,7 +322,8 @@
 }
 
 /* Below 64rem, on a window tall enough, the header stays at the top. Whatever of a page sticks at the top stands under
-   it: it takes --mish-header-offset. In a low window it scrolls away with the page. */
+   it: it takes --mish-header-offset, and says its own height in --mish-sticky-tools-height where the page is to be
+   scrolled clear of it. In a low window it scrolls away with the page. */
 @media (width < 64rem) and (height >= 30rem) {
   .header {
     position: sticky;
@@ -335,17 +336,17 @@
 
   /* Anchors and focused controls of the page land below the header … */
   :root:not(:has(.header [data-open='true'])) {
-    scroll-padding-block-start: var(--header-row);
+    scroll-padding-block-start: calc(var(--header-row) + var(--mish-sticky-tools-height, 0rem));
   }
 
   /* WebKit brings the text of a field reached by the keyboard to that line, not the field's edge: a step more. */
   :root:has(:is(input, textarea):focus-visible):not(:has(.header [data-open='true'])) {
-    scroll-padding-block-start: calc(var(--header-row) + var(--mish-space-4));
+    scroll-padding-block-start: calc(var(--header-row) + var(--mish-sticky-tools-height, 0rem) + var(--mish-space-4));
   }
 
   /* … and its own controls are in sight where they are: focusing one must not scroll the page. */
   .header:not(:has([data-open='true'])) :where(a, button) {
-    scroll-margin-block-start: calc(-1 * var(--header-row));
+    scroll-margin-block-start: calc(-1 * (var(--header-row) + var(--mish-sticky-tools-height, 0rem)));
   }
 }
 
@@ -401,14 +402,14 @@
   }
 
   :root:has([data-page='scene'] .header) {
-    scroll-padding-block-start: var(--header-row);
+    scroll-padding-block-start: calc(var(--header-row) + var(--mish-sticky-tools-height, 0rem));
 
     --mish-header-offset: var(--header-row);
   }
 
   /* stylelint-disable-next-line selector-pseudo-class-no-unknown -- CSS Modules :global, the mark of the page template */
   :global([data-page='scene']) .header :where(a, button) {
-    scroll-margin-block-start: calc(-1 * var(--header-row));
+    scroll-margin-block-start: calc(-1 * (var(--header-row) + var(--mish-sticky-tools-height, 0rem)));
   }
 }
 

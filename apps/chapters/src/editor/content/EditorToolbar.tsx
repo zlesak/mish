@@ -2,7 +2,8 @@
 // lists · "Vložit" and, inside a table, "Úpravy tabulky"), WAI-ARIA toolbar pattern (one Tab stop, arrow keys, Home/End),
 // a tooltip with the shortcut on every icon, and an overflow: what does not fit in the row moves into "Další", the row
 // never wraps and the page never scrolls sideways. No font, size, colour or alignment tools: chapters have no text
-// styling (M2), the students' renderer would ignore it. The editor commands stay in TiptapEditor.tsx.
+// styling (M2), the students' renderer would ignore it. In a long chapter the row stays at the top of the window
+// (editor.css). The editor commands stay in TiptapEditor.tsx.
 import {
   useCallback,
   useEffect,
@@ -65,6 +66,10 @@ function ToolbarMenu({ children, ...props }: MenuButtonProps) {
     </>
   );
 }
+
+const TOOLS_HEIGHT_VAR = '--mish-sticky-tools-height';
+/** As in the save bar: a keyboard takes more than this of the window. */
+const KEYBOARD_PX = 150;
 
 export type ToolGroup = 'history' | 'inline' | 'lists';
 
@@ -188,9 +193,35 @@ export function EditorToolbar({ ready, tools, blockType, insertItems, tableItems
   useEffect(() => {
     const bar = barRef.current;
     if (!bar || typeof ResizeObserver === 'undefined') return;
-    const observer = new ResizeObserver(() => setWidth(bar.clientWidth));
+    const root = document.documentElement.style;
+    const observer = new ResizeObserver(() => {
+      setWidth(bar.clientWidth);
+      // The room it takes at the top while it sticks: 0 while the form is hidden (student preview).
+      root.setProperty(TOOLS_HEIGHT_VAR, `${bar.offsetHeight}px`);
+    });
     observer.observe(bar);
-    return () => observer.disconnect();
+    return () => {
+      observer.disconnect();
+      root.removeProperty(TOOLS_HEIGHT_VAR);
+    };
+  }, []);
+
+  // An on-screen keyboard (not a pinch zoom) moves the window over the page: the row goes with its top edge.
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    const frame = frameRef.current;
+    if (!viewport || !frame) return undefined;
+    const follow = () => {
+      const covered = window.innerHeight - viewport.height * viewport.scale;
+      frame.style.setProperty('--mish-keyboard-top', `${covered > KEYBOARD_PX ? viewport.offsetTop : 0}px`);
+    };
+    follow();
+    viewport.addEventListener('resize', follow);
+    viewport.addEventListener('scroll', follow);
+    return () => {
+      viewport.removeEventListener('resize', follow);
+      viewport.removeEventListener('scroll', follow);
+    };
   }, []);
 
   // A new width or a different set of items measures from the full row again; a row that is too wide loses its last

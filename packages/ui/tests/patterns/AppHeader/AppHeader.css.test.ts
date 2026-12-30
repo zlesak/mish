@@ -10,7 +10,7 @@ const css = fs
 it('#764: a field reached by the keyboard on a phone lands a step below the header', () => {
   // WebKit scrolls to the text in the field, which leaves the field's own edge and its focus ring that much higher.
   expect(css).toMatch(
-    /:root:has\(:is\(input, textarea\):focus-visible\):not\(:has\(\.header \[data-open='true'\]\)\) \{ scroll-padding-block-start: calc\(var\(--header-row\) \+ var\(--mish-space-4\)\); \}/,
+    /:root:has\(:is\(input, textarea\):focus-visible\):not\(:has\(\.header \[data-open='true'\]\)\) \{ scroll-padding-block-start: calc\(var\(--header-row\) \+ var\(--mish-sticky-tools-height, 0rem\) \+ var\(--mish-space-4\)\); \}/,
   );
 });
 
@@ -31,6 +31,12 @@ describe('the header at the top', () => {
 
   it('is sticky below 64rem in a window tall enough', () => {
     expect(block('(width < 64rem) and (height >= 30rem)')).toMatch(/\.header \{\s*position: sticky/);
+  });
+
+  it('adds what a page keeps at the top under it to what is scrolled clear (#865)', () => {
+    const rows = [...raw.matchAll(/scroll-(?:padding|margin)-block-start:[^;]*--header-row[^;]*;/g)];
+    expect(rows).toHaveLength(5);
+    for (const [rule] of rows) expect(rule).toContain('var(--mish-sticky-tools-height, 0rem)');
   });
 
   it('leaves only below 48rem, and not on a page that keeps it', () => {

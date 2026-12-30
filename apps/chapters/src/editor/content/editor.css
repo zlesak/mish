@@ -5,8 +5,8 @@
  * everything is scoped under the editor's frame.
  */
 .mish-editor-frame {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
+  display: flex;
+  flex-direction: column;
   gap: var(--mish-space-2);
 }
 
@@ -17,6 +17,31 @@
   min-inline-size: 0;
 }
 
+/* It stays under the header while the text is in the window and leaves with its end, which is why the frame is no grid:
+   an item of a grid cannot leave its own row. In a low window it stands in the page, as the header and the save bar do.
+   `--mish-keyboard-top`: how far a phone's keyboard has moved the window over the page (EditorToolbar.tsx). */
+@media screen and (height >= 30rem) {
+  .mish-editor-bar {
+    position: sticky;
+    inset-block-start: max(var(--mish-header-offset, 0rem), var(--mish-keyboard-top, 0rem));
+    z-index: var(--mish-z-header);
+  }
+
+  /* What is scrolled to lands below it. Where the header stays at the top, its own rules add the two. */
+  :root:has(.mish-editor-bar) {
+    scroll-padding-block-start: var(--mish-sticky-tools-height, 0);
+  }
+
+  /* Its own controls are in sight where they are: focusing one must not scroll the page. For that they are counted as
+     lying lower, at both edges so that the box keeps its size: by the row's height, and by the header's where the header
+     has left and the page's scroll padding still holds its room. */
+  .mish-editor-toolbar :where(button, select) {
+    --shift: calc(var(--mish-sticky-tools-height, 0rem) + var(--header-row, 0rem) - var(--mish-header-offset, 0rem));
+
+    scroll-margin-block: calc(-1 * var(--shift)) var(--shift);
+  }
+}
+
 .mish-editor-toolbar {
   display: flex;
   flex-wrap: nowrap;
@@ -24,7 +49,9 @@
   align-items: center;
   min-inline-size: 0;
   padding: var(--mish-space-1) var(--mish-space-2);
-  overflow: hidden;
+
+  /* Where even the shortest row is too wide (large text on a phone), it is scrolled sideways. */
+  overflow: auto hidden;
   border: var(--mish-border-width) solid var(--mish-color-border);
   border-radius: var(--mish-radius-sm);
   background: var(--mish-color-surface-tint);
