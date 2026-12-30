@@ -236,10 +236,13 @@ test('a narrow window with large text: each button of the opening is seen whole 
 
 test('steps: keys scroll the page also after a click into its text', async ({ page }) => {
   await page.goto('/');
+  // The app's own page: it replaces the prerendered one, and with it what was focused there.
+  await expect(page.locator('[data-prerendered]')).toHaveCount(0);
   // The text of a card: the focus goes to the content (the opening's text lets the pointer through to the model).
   await page.locator('#chapter').locator('h2').click();
   for (const key of ['ArrowDown', 'Space']) {
-    const before = await page.evaluate(() => scrollY);
+    // At rest: a key pressed while the scroll of the last one (or of the click) still runs can be lost (#873).
+    const before = await restingAt(page);
     await page.keyboard.press(key);
     await expect.poll(() => page.evaluate(() => scrollY), key).toBeGreaterThan(before);
   }
