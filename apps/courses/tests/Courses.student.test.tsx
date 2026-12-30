@@ -513,6 +513,47 @@ describe('the main link while the progress is not known (#802)', () => {
     expect(await screen.findByRole('link', { name: t('page.continue', { name: 'Koncový mozek' }) })).toBeTruthy();
   });
 
+  // Read once with nothing started, left for the reader, whose write marked that answer old (#389); then back.
+  const readBeforeTheWrite = async () => {
+    progress = [];
+    const client = testQueryClient();
+    const first = render(remote(i18n, '/courses/K', client));
+    await screen.findByRole('link', { name: t('page.start', { name: 'Mozeček' }) });
+    first.unmount();
+    await client.invalidateQueries({ queryKey: [COURSE_PROGRESS_KEY] });
+    return client;
+  };
+
+  it('an answer "nothing started" from before a write claims no "Začít" while it is read again', async () => {
+    const client = await readBeforeTheWrite();
+    const answer = held();
+    progress = partlyRead();
+    render(remote(i18n, '/courses/K', client));
+    const link = screen.getByRole('link', { name: t('page.open', { name: 'Mozeček' }) });
+    expect(screen.queryByRole('link', { name: claim })).toBeNull();
+    // Its text grows: the room for the longest one is held.
+    expect(document.querySelectorAll('p > a ~ [data-place]')).toHaveLength(2);
+    answer();
+    await waitFor(() => expect(link.textContent).toBe(t('page.continue', { name: 'Koncový mozek' })));
+  });
+
+  it('that answer read again and still empty says "Začít"; read again in vain, it does not', async () => {
+    const client = await readBeforeTheWrite();
+    const answer = held();
+    const second = render(remote(i18n, '/courses/K', client));
+    const link = screen.getByRole('link', { name: t('page.open', { name: 'Mozeček' }) });
+    answer();
+    await waitFor(() => expect(link.textContent).toBe(t('page.start', { name: 'Mozeček' })));
+    second.unmount();
+    progressPart = () => 500;
+    await client.invalidateQueries({ queryKey: [COURSE_PROGRESS_KEY] });
+    render(remote(i18n, '/courses/K', client));
+    await waitFor(() => expect(requests('/api/chapters/reading-progress')).toHaveLength(3));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(screen.getByRole('link', { name: t('page.open', { name: 'Mozeček' }) })).toBeTruthy();
+    expect(screen.queryByRole('link', { name: claim })).toBeNull();
+  });
+
   it('the room for the longest text is kept only where the page had to wait for the answer', async () => {
     const client = testQueryClient();
     const places = () => document.querySelectorAll('p > a ~ [data-place]');

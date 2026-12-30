@@ -1,8 +1,20 @@
 import { useState, useSyncExternalStore } from 'react';
-import { focusSignin, useAuth } from '@mish/auth';
+import { canSignIn, focusSignin, useAuth } from '@mish/auth';
+import { useTranslation } from '@mish/i18n';
 
-/** Why a re-login did not end signed in: the window (`popup`) or the sign-in service (`unavailable`). */
-export type Failure = 'popup' | 'unavailable' | undefined;
+/**
+ * Why a re-login does not end signed in: the window (`popup`), the sign-in service (`unavailable`), or a browser that
+ * lets the site keep no data any more (`blocked`), where none can.
+ */
+export type Failure = 'popup' | 'unavailable' | 'blocked' | undefined;
+
+/** What the dialog and the notice say about it. */
+export function useFailureText(failed: Failure): string | undefined {
+  const { t } = useTranslation('shell');
+  if (failed === 'blocked') return `${t('signIn.blockedText')} ${t('signIn.blockedHint')}`;
+  if (failed === 'unavailable') return t('session.unavailable');
+  return failed ? t('session.failed') : undefined;
+}
 
 interface Attempt {
   busy: boolean;
@@ -29,7 +41,11 @@ export function useReauthentication() {
   const { busy, failed, ended } = useSyncExternalStore(subscribe, () => attempt);
   // Not what had ended before this one appeared.
   const [before] = useState(() => attempt.ended);
+  // Asked on every render: the person may forbid it, or allow it again, while this is shown.
+  const blocked = !canSignIn();
   const signInAgain = () => {
+    // No window that could not end signed in. Told anew, so that what is shown says why.
+    if (!canSignIn()) return tell({ ...attempt });
     // A second window would close the first: the press brings that one to the front.
     if (attempt.busy) return focusSignin();
     tell({ ...attempt, busy: true, failed: undefined });
@@ -38,5 +54,6 @@ export function useReauthentication() {
       tell({ busy: false, failed: ok ? undefined : down ? 'unavailable' : 'popup', ended: attempt.ended + 1 }),
     );
   };
-  return { busy, failed: ended > before ? failed : undefined, signInAgain };
+  const said: Failure = blocked ? 'blocked' : ended > before ? failed : undefined;
+  return { busy, failed: said, signInAgain };
 }

@@ -1547,6 +1547,17 @@ describe('leaving and the local draft (#67, R57, NAV-006, NAV-007)', () => {
     await waitFor(() => expect((field(t('basics.name')) as HTMLInputElement).value).toBe('Rozepsaný kvíz'));
   });
 
+  it('NAV-007: "Obnovit" refused by a full storage says that the space is used up and what to do', async () => {
+    await seed();
+    await openStored();
+    const restore = await screen.findByRole('button', { name: t('localDraft.restore') });
+    enter(field(t('basics.name')), ' jinak');
+    drafts.store!.change = () => Promise.reject(new DOMException('no room', 'QuotaExceededError'));
+    await user().click(restore);
+    expect(await screen.findByText(t('localDraft.full'))).toBeTruthy();
+    expect(screen.queryByText(t('localDraft.failed'))).toBeNull();
+  });
+
   it('#724: a restored draft with a deleted chapter says so instead of its id, and "Kontrola" finds it', async () => {
     await seed({ body: { ...fromQuiz(storedQuiz([single]) as never), chapterId: 'deleted-chapter' } });
     await openStored();

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router';
 import { useDropGone } from '@mish/api-client';
 import { listChapterReadingProgress } from '@mish/api-client/chapters';
@@ -32,12 +32,15 @@ const PROGRESS_PART = 20;
  * 100 chapters, so at most five requests, #768). A chapter not in the answers is "not started", so all parts or nothing:
  * while one is on its way, or after one failed, the page says nothing about the progress. For the main link (#802):
  * `waiting` while an answer is on its way (offline it is not: the reading is paused), `loading` only while the course has
- * had no answer of any kind yet.
+ * had no answer of any kind yet. `outdated` when the answer at hand may not hold any more: a write since (#389), or a
+ * later reading that failed.
  */
 function useCourseProgress(course: Course | undefined) {
   const ids = (course?.chapters ?? []).filter((c) => c.accessible).map((c) => c.chapterId);
+  const queryKey = [COURSE_PROGRESS_KEY, course?.id, ids];
+  const outdated = useQueryClient().getQueryState(queryKey)?.isInvalidated === true;
   const query = useQuery({
-    queryKey: [COURSE_PROGRESS_KEY, course?.id, ids],
+    queryKey,
     enabled: ids.length > 0,
     retry: false,
     queryFn: async ({ signal }) => {
@@ -55,7 +58,12 @@ function useCourseProgress(course: Course | undefined) {
   const [answered, setAnswered] = useState<string>();
   const waiting = !query.isFetched && !query.isPaused;
   if (!waiting && answered !== course?.id) setAnswered(course?.id);
-  return { data: query.data, waiting, loading: waiting && answered !== course?.id };
+  return {
+    data: query.data,
+    outdated: outdated || query.isError,
+    waiting,
+    loading: waiting && answered !== course?.id,
+  };
 }
 
 /** `/courses/:courseId`: the course's chapters in order, with what the reader has read (CRS-004, CRS-006). */
@@ -141,15 +149,18 @@ function Overview({ Page, basePath, course }: RemoteAppProps & { course: Course 
   const nameOf = (c: CourseChapter) => c.name.trim() || t('common.unnamed');
   const longest = chapters.map(nameOf).reduce((a, b) => (b.length > a.length ? b : a), '');
   const kind = !started ? 'start' : unread ? 'continue' : 'readAgain';
+  // An outdated "nothing started" is no longer known: the reader may be half way through by now.
+  const claim = progress.data && !(kind === 'start' && progress.outdated) ? kind : undefined;
   // What the link said with the last answer: kept while the progress of a changed course is on its way (#802).
   const [last, setLast] = useState<{ chapterId: string; kind: typeof kind }>();
-  if (progress.data && resume) {
-    if (last?.chapterId !== resume.chapterId || last.kind !== kind) setLast({ chapterId: resume.chapterId, kind });
+  if (claim && resume) {
+    if (last?.chapterId !== resume.chapterId || last.kind !== claim)
+      setLast({ chapterId: resume.chapterId, kind: claim });
   } else if (last && !progress.waiting) setLast(undefined);
   const kept = progress.waiting ? chapters.find((c) => c.chapterId === last?.chapterId) : undefined;
   // Without the progress `resume` is the first chapter, and the link says neither "Začít" nor "Pokračovat".
   const target = kept ?? resume;
-  const said = progress.data ? kind : kept ? last?.kind : undefined;
+  const said = progress.data ? claim : kept ? last?.kind : undefined;
   const linkText = (name: string) => {
     if (said === 'start') return t('page.start', { name });
     if (said === 'continue') return t('page.continue', { name });
@@ -158,7 +169,7 @@ function Overview({ Page, basePath, course }: RemoteAppProps & { course: Course 
   // Room for the longest text only where the page first had to wait: there it stays, so that nothing under the link
   // moves when an answer comes; with the answer already at hand (back from the reader) there is none to keep.
   const [room, setRoom] = useState<{ courseId: string; held: boolean }>();
-  if (room?.courseId !== courseId) setRoom({ courseId, held: !progress.data });
+  if (room?.courseId !== courseId) setRoom({ courseId, held: !claim });
   const open = (chapterId: string) => rememberCourse(chapterId, courseId);
   const steps: TimelineStep[] = chapters.map((c) => {
     const reach = badge(c);
