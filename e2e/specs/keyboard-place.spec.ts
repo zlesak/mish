@@ -64,7 +64,12 @@ test(
       await page.keyboard.press(tab);
       // The help opens with the keyboard on its button; closed, so that the next Tab goes on through the page.
       const help = dock.getByRole('button', { name: 'Nápověda k ovládání' });
-      if (await help.evaluate((button) => button === document.activeElement)) await page.keyboard.press('Escape');
+      if (await help.evaluate((button) => button === document.activeElement)) {
+        // Open first: an Escape before that closes nothing.
+        await expect(help).toHaveAttribute('aria-expanded', 'true');
+        await page.keyboard.press('Escape');
+        await expect(help).toHaveAttribute('aria-expanded', 'false');
+      }
       const next = await seenAt(page);
       expect(next[0] > last[0] || (next[0] === last[0] && next[1] > last[1]), `step ${step}: ${last} → ${next}`).toBe(
         true,
