@@ -11,7 +11,20 @@ import { fakeApi, json, result } from '../player/fakeApi';
 
 vi.mock('@mish/3d-viewer', () => ({
   fromQuizModel: (model: { modelId: string }) => ({ model: { id: model.modelId }, areas: [], name: null }),
-  ModelViewer: () => <div data-testid="viewer" />,
+  // Full screen by a button, told to the page as the viewer tells it.
+  ModelViewer: ({ onFullscreenChange }: { onFullscreenChange?: (active: boolean) => void }) => (
+    <div data-testid="viewer">
+      <button
+        type="button"
+        onClick={(event) => {
+          const full = event.currentTarget.toggleAttribute('data-fullscreen');
+          onFullscreenChange?.(full);
+        }}
+      >
+        full
+      </button>
+    </div>
+  ),
 }));
 await import('../../src/player/TextureScene');
 
@@ -89,6 +102,32 @@ describe('the layout of a result', () => {
     expect(scene.closest('[data-stage]')).toBeTruthy();
     await userEvent.setup().click(screen.getByRole('button', { name: t('result.summaryStep') }));
     expect(screen.queryByTestId('viewer')).toBeNull();
+  });
+
+  it('a scene in full screen stays where it is when the window narrows, and moves after it', async () => {
+    let wide = true;
+    const listeners = new Set<() => void>();
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      get matches() {
+        return wide && query === '(width >= 64rem)';
+      },
+      media: query,
+      addEventListener: (_: string, listener: () => void) => listeners.add(listener),
+      removeEventListener: (_: string, listener: () => void) => listeners.delete(listener),
+    }));
+    serve();
+    const user = userEvent.setup();
+    render(remote(i18n, PATH));
+    const article = await open();
+    const scene = screen.getByRole('region', { name: t('result.scene') });
+    const full = screen.getByRole('button', { name: 'full' });
+    await user.click(full);
+    wide = false;
+    act(() => listeners.forEach((listener) => listener()));
+    expect(scene.closest('[data-stage]')).toBeTruthy();
+    await user.click(full);
+    expect(article.contains(scene)).toBe(true);
+    expect(document.activeElement).toBe(full);
   });
 
   const next = () => screen.getByRole('button', { name: t('result.next') });

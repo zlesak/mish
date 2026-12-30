@@ -270,11 +270,10 @@ export function TextureInput({
   const sceneRef = useRef<HTMLElement>(null);
   const lettersRef = useRef<HTMLFieldSetElement>(null);
   const { gone, takesFocus, lost } = useModelGone(question.questionId, sceneRef, lettersRef);
-  const { inQuestion, slotRef, place } = useSceneBox();
+  const { inQuestion, slotRef, place, full, onFullscreenChange } = useSceneBox();
   // The model may stay from one question to the next: a press on it belongs to the question it began on, so that a
   // click that ends late never answers the next one.
   const pressedRef = useRef<string>(undefined);
-  const [full, setFull] = useState(false);
   const timeWarning = use(TimeWarningContext);
   // A model that failed to load keeps its place with its own retry; nothing that points to it stays.
   const [failed, watch] = useViewerFailed(() => {
@@ -372,7 +371,7 @@ export function TextureInput({
           onUnavailable={() => lost()}
           fullscreenContent={inFullscreen}
           onFullscreenChange={(active) => {
-            setFull(active);
+            onFullscreenChange(active);
             timeWarning?.onFullscreen(active);
           }}
           {...(quizId ? { quizId } : {})}

@@ -165,7 +165,7 @@ function ResultScene({
 }) {
   const { t } = useTranslation('quiz-player');
   const sceneRef = useRef<HTMLElement>(null);
-  const { inQuestion, slotRef, place } = useSceneBox(canDrawModels());
+  const { inQuestion, slotRef, place, onFullscreenChange } = useSceneBox(canDrawModels());
   const { gone, takesFocus, lost } = useModelGone(q.model.fileId, sceneRef);
   const correct = item.correctAnswer;
   const answeredArea = item.answer?.type === 'TEXTURE_CLICK';
@@ -204,6 +204,7 @@ function ResultScene({
               selectedLetter={item.answer?.type === 'TEXTURE_CLICK' ? item.answer.letter : null}
               correctLetter={correct?.type === 'TEXTURE_CLICK' ? correct.letter : null}
               onUnavailable={() => lost()}
+              onFullscreenChange={onFullscreenChange}
             />
           </LazySection>
         </section>,

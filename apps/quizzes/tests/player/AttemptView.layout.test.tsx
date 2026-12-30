@@ -165,6 +165,43 @@ afterEach(() => {
   onChange.mockClear();
 });
 
+describe('the model in full screen when the layout changes', () => {
+  const full = () => fireEvent.click(screen.getByRole('button', { name: 'full' }));
+  const slot = () => scene().closest('[data-scene-slot]');
+
+  it.each([
+    ['narrower', true],
+    ['wider', false],
+  ])('stays where it is while full screen lasts, and moves after it: %s', async (_name, wide) => {
+    const shown = render(<Page n={1} wide={wide} />);
+    await drawn();
+    const box = scene().parentElement!;
+    const parent = box.parentElement;
+    full();
+    shown.rerender(<Page n={1} wide={!wide} />);
+    expect(box.parentElement).toBe(parent);
+    expect(within(screen.getByTestId('full')).getAllByRole('radio')).toHaveLength(2);
+    screen.getByRole('button', { name: 'full' }).focus();
+    full();
+    expect(screen.getByTestId('stage').contains(box)).toBe(!wide);
+    expect(!!slot()).toBe(wide);
+    expect(radios()).toHaveLength(2);
+    // The move does not take the focus from the button that left full screen.
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'full' }));
+  });
+
+  it('stays also when the window changes before the page hears of the full screen', async () => {
+    const shown = render(<Page n={1} />);
+    await drawn();
+    const box = scene().parentElement!;
+    // As the browser's own full screen: the element is there before its change event.
+    Object.defineProperty(document, 'fullscreenElement', { value: scene().firstElementChild, configurable: true });
+    shown.rerender(<Page n={1} wide={false} />);
+    expect(screen.getByTestId('stage').contains(box)).toBe(true);
+    Reflect.deleteProperty(document, 'fullscreenElement');
+  });
+});
+
 describe('a question on a model in the layout with a stage (#613)', () => {
   it('puts the scene into the stage, outside the fieldset, and keeps it for the next question of the model', async () => {
     const shown = render(<Page n={1} />);
