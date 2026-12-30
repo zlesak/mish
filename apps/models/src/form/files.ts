@@ -390,10 +390,12 @@ function pairName(entries: readonly FileEntry[], e: FileEntry): string {
   return e.file.name;
 }
 
-/** Whether an areas file stands in the form for `texture`, in the tree or not (refused, or still on its way). */
+/** Whether an areas file for `texture` stands in the form outside the tree: refused, or still on its way. */
 const hasAreasFile = (entries: readonly FileEntry[], texture: FileEntry) =>
   entries.some(
     (e) =>
+      // A clean one is in the tree, with its own texture.
+      e.status !== 'clean' &&
       // By its name too: of a refused file the content may not say what it is.
       (e.check.type === 'csv' || extensionType(e.file.name) === 'csv') &&
       baseName(pairName(entries, e)) === baseName(pairName(entries, texture)),

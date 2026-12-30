@@ -248,6 +248,20 @@ describe('the Kontrola panel (#46, mishappfrontend#75)', () => {
     expect(result.warnings).toMatchObject([{ code: 'TEXTURE_WITHOUT_AREAS', params: { texture: 'upony' } }]);
   });
 
+  it('of two textures of one name the areas file belongs to the first, the other has none (#909)', () => {
+    const result = formFindings({
+      ...base,
+      entries: [
+        entry('femur.obj', 'obj'),
+        entry('femur.png', 'png'),
+        entry('upony.png', 'png'),
+        entry('upony.jpg', 'jpeg'),
+        entry('upony.csv', 'csv'),
+      ],
+    });
+    expect(codes(result.warnings)).toEqual(['TEXTURE_WITHOUT_AREAS']);
+  });
+
   it('a texture whose areas file was refused or is on its way is not said to have none (#909)', () => {
     const textures = [entry('femur.png', 'png'), entry('upony.png', 'png'), entry('cevy.png', 'png')];
     const refused = entry('upony.csv', 'csv', {
