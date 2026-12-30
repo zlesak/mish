@@ -155,7 +155,7 @@
         },
         "items": [
           {
-            "content": "Panel <b>Kontrola</b> průběžně vypisuje chyby a upozornění; tlačítko <b>Ukázat</b> přenese kurzor do pole, které je špatně. Dokud jsou v panelu chyby, kvíz nejde uložit. Co brání jen publikování (například model otázky, který je jen koncept), uložení konceptu nebrání.",
+            "content": "Panel <b>Kontrola</b> průběžně vypisuje chyby a upozornění; tlačítko <b>Ukázat</b> přenese kurzor do pole, které je špatně. Dokud jsou v panelu chyby, kvíz nejde uložit. Při víc než pěti je panel při otevření sbalený na počty, druhy a první chybu; tlačítko <b>Celý seznam</b> ho rozbalí a zase sbalí a stejné druhy se otevírají po skupinách. Po odmítnutém uložení se seznam otevře sám. Co brání jen publikování (například model otázky, který je jen koncept), uložení konceptu nebrání.",
             "meta": {},
             "items": []
           },
@@ -174,7 +174,7 @@
         "file": {
           "url": "/api/docs/images/quiz-create-check.webp"
         },
-        "alt": "Panel Kontrola s výpisem chyb prázdného kvízu a tlačítky Ukázat u každé z nich",
+        "alt": "Sbalený panel Kontrola prázdného kvízu: počet chyb, tlačítko Celý seznam, druhy chyb a první chyba s tlačítkem Ukázat",
         "caption": "Kontrola ukazuje, co je ještě špatně",
         "withBorder": true
       }

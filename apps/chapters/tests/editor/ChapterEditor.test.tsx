@@ -6,7 +6,7 @@ import { useImperativeHandle } from 'react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi, onTestFinished } from 'vitest';
 import { editorQueryKey } from '@mish/api-client';
 import { getGetChapterQueryKey, getGetChapterQueryOptions } from '@mish/api-client/chapters';
-import type { ChapterContent } from '@mish/content';
+import { SEVERITY, type ChapterContent } from '@mish/content';
 import { SAME_PAGE_STATE } from '@mish/ui/page';
 import type { I18n } from '@mish/i18n';
 import type { DraftRecord, DraftStore } from '@mish/ui/local-draft';
@@ -4261,5 +4261,65 @@ describe('CH-033: a pasted picture that fails while a save waits for it stops th
       expect(vi.mocked(showToast).mock.calls.at(-1)?.[0]).toMatchObject({ title: t('editor.toast.savedEarlier') }),
     );
     expect(currentLocation()).toBe('/chapters/c1/edit');
+  });
+});
+
+describe('a long check (#867)', () => {
+  /** Subchapters without a model of their own: a warning each. */
+  const bare = (n: number) =>
+    Array.from({ length: n }, (_, i) => [h1(`h${i}`, `Část ${i}`), p(`t${i}`, 'Text.')]).flat();
+  const lost = p('x', `Leží tu ${area('a-gone')}.`);
+  const panel = () => within(screen.getByRole('region', { name: t('editor.check.title') }));
+  const toggle = () => panel().queryByRole('button', { name: t('editor.check.list') });
+  const expanded = () => toggle()!.getAttribute('aria-expanded');
+  const long = (blocks: unknown[]) => openStored({ subchapterModels: [], content: { blocks } });
+
+  it('starts closed to the counts, the kinds in words and the first error with its link', async () => {
+    await long([lost, ...bare(6)]);
+    await waitFor(() => expect(panel().getByText(/podkapitola bez modelu 6×/)).toBeTruthy());
+    expect(expanded()).toBe('false');
+    expect(panel().getByText(/^odkaz na chybějící oblast, podkapitola bez/)).toBeTruthy();
+    expect(panel().getByRole('status').textContent).toBe(t('editor.check.summary', { errors: 1, warnings: 6 }));
+    expect(panel().getAllByRole('listitem')).toHaveLength(1);
+    await user().click(panel().getByRole('button', { name: t('editor.check.goTo') }));
+    expect(editor.focused).toEqual(['x']);
+  });
+
+  it('a refused save opens the list, and the keyboard goes to the notice as before', async () => {
+    await long([lost, ...bare(6)]);
+    await waitFor(() => expect(expanded()).toBe('false'));
+    await user().click(screen.getByRole('button', { name: t('editor.actions.saveDraft') }));
+    const notice = await screen.findByText(t('editor.blocked.title'));
+    await waitFor(() => expect(expanded()).toBe('true'));
+    expect(document.activeElement?.contains(notice)).toBe(true);
+    expect(document.activeElement).not.toBe(document.body);
+    expect(sent('PUT', '/api/chapters/c1')).toHaveLength(0);
+  });
+
+  it('stays as it is while the number crosses the limit under the author’s hands', async () => {
+    await long(bare(2));
+    await type({ blocks: bare(8) });
+    expect(expanded()).toBe('true');
+    expect(panel().getAllByRole('listitem').length).toBeGreaterThanOrEqual(8);
+    await user().click(toggle()!);
+    await type({ blocks: bare(3) });
+    expect(expanded()).toBe('false');
+  });
+
+  it('a finding solved while the list is closed leaves the keyboard on the next one', async () => {
+    const second = p('y', `A ${area('a-gone2')}.`);
+    await long([lost, second, ...bare(6)]);
+    await waitFor(() => expect(expanded()).toBe('false'));
+    const goTo = () => panel().getByRole('button', { name: t('editor.check.goTo') });
+    goTo().focus();
+    await type({ blocks: [second, ...bare(6)] });
+    expect(document.activeElement).toBe(goTo());
+    expect(panel().getByRole('status').textContent).toBe(t('editor.check.summary', { errors: 1, warnings: 6 }));
+  });
+
+  it('every kind of finding has its words', () => {
+    const codes = [...Object.keys(SEVERITY), 'CHAPTER_MAIN_MODEL_MISSING', 'DOCUMENT_TOO_LARGE'];
+    const other = t('editor.check.kind', { code: 'SOMETHING_NEW' });
+    for (const code of codes) expect(t('editor.check.kind', { code }), code).not.toBe(other);
   });
 });

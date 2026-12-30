@@ -156,7 +156,8 @@ function QuizEditorForm(props: FormProps) {
   const points = totalPoints(draft);
 
   const items: CheckItem[] = findings.map((f, index) => ({
-    id: `${f.blocks}-${f.code}-${f.pointer}-${index}`,
+    id: `${f.blocks}-${f.code}-${f.pointer}-${findings.slice(0, index).filter((o) => o.code === f.code && o.pointer === f.pointer).length}`,
+    kind: t('check.kind', { code: f.code }),
     severity: f.blocks === 'save' || published ? 'error' : 'warning',
     text: sentence(f),
     link: { label: t('check.goTo'), onPress: () => focus.showFinding(f.pointer) },
@@ -290,6 +291,11 @@ function QuizEditorForm(props: FormProps) {
             ok: t('check.severity.ok'),
           }}
           hint={t('check.hint')}
+          collapse={{
+            label: t('check.list'),
+            ready: check.modelsReady || check.modelsUnknown,
+            refusals: save.state.refusals,
+          }}
         />
 
         <div className={styles.sections}>

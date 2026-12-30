@@ -330,7 +330,9 @@ function ChapterEditorForm(props: FormProps) {
       document.querySelector<HTMLElement>('[data-mish-save-bar] [aria-haspopup="menu"]')?.focus();
   };
   const goToModels = () => document.getElementById(`${baseId}-${MODELS_ANCHOR}`)?.focus();
-  const checkItem = (f: EditorFinding, index: number): CheckItem => {
+  // Ids of the listed findings: the same one keeps its id while others before it come and go.
+  const seen = new Map<string, number>();
+  const checkItem = (f: EditorFinding): CheckItem => {
     const modelLink =
       f.code === 'SUBCHAPTER_WITHOUT_MODEL' || f.code === 'CHAPTER_MAIN_MODEL_MISSING'
         ? { label: t('editor.check.assign'), onPress: goToModels }
@@ -353,10 +355,14 @@ function ChapterEditorForm(props: FormProps) {
           }
         : undefined;
     const link = modelLink ?? areaLink ?? blockLink;
+    const of = `${f.severity}-${f.code}-${f.blockId ?? ''}`;
+    const nth = seen.get(of) ?? 0;
+    seen.set(of, nth + 1);
     return {
-      id: `${f.severity}-${f.code}-${f.blockId ?? ''}-${index}`,
+      id: `${of}-${nth}`,
       severity: f.severity,
       text: sentence(f),
+      kind: t('editor.check.kind', { code: f.code }),
       ...(link ? { link } : {}),
     };
   };
@@ -487,6 +493,11 @@ function ChapterEditorForm(props: FormProps) {
             ok: t('editor.check.severity.ok'),
           }}
           hint={t('editor.check.hint')}
+          collapse={{
+            label: t('editor.check.list'),
+            ready: areasReady || Boolean(modelsError),
+            refusals: save.state.refusals,
+          }}
         />
 
         {mode === 'preview' ? (

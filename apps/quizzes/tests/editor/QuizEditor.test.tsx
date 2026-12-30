@@ -3248,3 +3248,30 @@ describe('the browser’s Back leaving the quiz editor (NAV-006)', () => {
     expect(window.location.pathname).toBe('/quizzes');
   });
 });
+
+describe('a long check (#867)', () => {
+  const panel = () => within(screen.getByRole('region', { name: t('check.title') }));
+  const toggle = () => panel().getByRole('button', { name: t('check.list') });
+  const blank = (n: number) =>
+    Array.from({ length: n }, (_, i) => ({ ...single, questionId: `b${i}`, questionText: '' }));
+
+  it('starts closed to the counts, the kinds and the first error; a refused save opens it', async () => {
+    await openStored(storedQuiz(blank(6)));
+    expect(toggle().getAttribute('aria-expanded')).toBe('false');
+    expect(panel().getByText('chybějící text otázky 6×')).toBeTruthy();
+    expect(panel().getAllByRole('listitem')).toHaveLength(1);
+    enter(field(t('basics.name')), ' II');
+    await user().click(screen.getByRole('button', { name: t('bar.saveDraft') }));
+    const notice = await screen.findByText(t('blocked.titleSave'));
+    await waitFor(() => expect(document.activeElement).toBe(noticeBox(notice)));
+    expect(toggle().getAttribute('aria-expanded')).toBe('true');
+    // The one group of errors is open with the list: each of the six leads to its field.
+    expect(panel().getAllByRole('button', { name: t('check.goTo') })).toHaveLength(6);
+  });
+
+  it('with few findings lists them as before', async () => {
+    await openStored(storedQuiz(blank(2)));
+    expect(panel().queryByRole('button', { name: t('check.list') })).toBeNull();
+    expect(panel().getAllByRole('listitem')).toHaveLength(2);
+  });
+});

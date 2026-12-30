@@ -242,7 +242,9 @@
       "goTo": "Přejít",
       "assign": "Přiřadit",
       "areasOk": "Všechny odkazy na oblasti míří na existující oblasti modelů.",
-      "checkingAreas": "Ověřuji odkazy na oblasti…"
+      "checkingAreas": "Ověřuji odkazy na oblasti…",
+      "list": "Celý seznam",
+      "kind": "{code, select, CHAPTER_TITLE_EMPTY {chybějící název kapitoly} CHAPTER_CONTENT_EMPTY {prázdný obsah} AREA_LINK_MISSING {odkaz na chybějící oblast} CHAPTER_MAIN_MODEL_MISSING {chybějící výchozí model} DOCUMENT_TOO_LARGE {příliš velká kapitola} LINK_TEXT_NOT_DESCRIPTIVE {odkaz bez popisného textu} IMAGE_ALT_MISSING {chybějící popis obrázku} SUBCHAPTER_WITHOUT_MODEL {podkapitola bez modelu} SUBCHAPTER_WITHOUT_TEXT {podkapitola bez textu} SUBCHAPTER_MODEL_ORPHANED {model smazané podkapitoly} MAIN_AREA_MISSING {chybějící hlavní oblast} SUBCHAPTER_MAIN_AREA_ORPHANED {hlavní oblast smazané podkapitoly} INTERNAL_LINK_MISSING {odkaz na chybějící cíl} TABLE_HEADINGS_MISSING {tabulka bez záhlaví} TABLE_CAPTION_MISSING {tabulka bez popisku} HEADING_LEVEL_SKIPPED {přeskočená úroveň nadpisu} MOODLE_BLOCK_UNCONVERTED {nepřevedená část z Moodlu} SUBCHAPTER_HEADING_INVALID {model u nadpisu, který není podkapitola} SUBCHAPTER_HEADING_DUPLICATE {víc modelů u jedné podkapitoly} CHAPTER_TOO_MANY_MODELS {příliš mnoho modelů} MODEL_NOT_FOUND {neexistující model} IMAGE_DATA_URL {nenahraný obrázek} other {blok, který nejde uložit}}"
     },
     "findings": {
       "CHAPTER_TITLE_EMPTY": "Kapitola nemá název.",
