@@ -14,8 +14,10 @@
   // Pressed before the app runs: layout/place.ts leaves the page.
   window.addEventListener('pointerdown', pressed, true);
   window.addEventListener('keydown', pressed, true);
-  function pressed() {
+  function pressed(event) {
     root.setAttribute('data-pressed', '');
+    // landing/keepPlace.ts: a disabled control takes neither the focus nor the caret.
+    if (event.type === 'pointerdown') root.pressedOn = event.target;
   }
   var mode = stored('mish.theme');
   if (mode === 'light' || mode === 'dark') root.setAttribute('data-theme', mode);
