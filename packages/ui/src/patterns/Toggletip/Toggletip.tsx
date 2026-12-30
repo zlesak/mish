@@ -141,11 +141,11 @@ export function Toggletip({
     };
     // Tab out of a focused panel closes it: Shift+Tab goes back to the button, Tab on to the control after the button.
     // On the window in the capture phase, before React Aria's own focus scope of the popover (on the document), which
-    // would send Shift+Tab to the control before the button.
+    // would send Shift+Tab to the control before the button. With Option too: Safari's key to every control.
     const onTab = (event: globalThis.KeyboardEvent) => {
       const own = button();
       const inside = panelRef.current?.contains(document.activeElement);
-      if (event.key !== 'Tab' || !own || !inside || event.altKey || event.ctrlKey || event.metaKey) return;
+      if (event.key !== 'Tab' || !own || !inside || event.ctrlKey || event.metaKey) return;
       event.preventDefault();
       event.stopPropagation();
       // Shift+Tab, or nothing after the button (its last control; an inert fullscreen fallback): back on the button,
