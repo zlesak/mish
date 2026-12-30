@@ -3,7 +3,7 @@
 // the keyboard alone (#39). Texts of the quiz are plain text and rendered as text, never as HTML (R42, S12). An answer is
 // reported on every change (`onChange`, saved at once) or, for the open answer while typing, as a draft that is saved
 // after a pause and when the field is left (ASM-014).
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, use } from 'react';
 import { useParams } from 'react-router';
 import { useTranslation } from '@mish/i18n';
 import type {
@@ -18,6 +18,7 @@ import type {
 } from '@mish/api-client/assessment';
 import { LazySection, lazyRetry, Notification } from '@mish/ui/notification';
 import { SceneWait, useSceneBox } from './sceneStage';
+import { FullscreenTimeWarning, TimeWarningContext } from './timeWarning';
 import { useViewerFailed } from './viewerFailed';
 import { GoneAnnouncement, GoneMessage, useModelGone } from './modelGone';
 import styles from './Player.module.css';
@@ -274,6 +275,7 @@ export function TextureInput({
   // click that ends late never answers the next one.
   const pressedRef = useRef<string>(undefined);
   const [full, setFull] = useState(false);
+  const timeWarning = use(TimeWarningContext);
   // A model that failed to load keeps its place with its own retry; nothing that points to it stays.
   const [failed, watch] = useViewerFailed(() => {
     if (lettersRef.current?.contains(document.activeElement)) document.getElementById('quiz-step')?.focus();
@@ -334,13 +336,19 @@ export function TextureInput({
       <p className={styles.hint}>{t('player.texture.lettersHint')}</p>
     </fieldset>
   );
-  // In full screen the page with the question is out of sight.
-  const withQuestion = (
-    <div className={styles.fullQuestion}>
-      <p className={styles.prompt}>{question.questionText}</p>
-      {letters}
-    </div>
-  );
+  // In full screen the page with the question and the warning about the time is out of sight.
+  const inFullscreen =
+    full && (!failed || timeWarning?.up) ? (
+      <div className={styles.fullQuestion}>
+        <FullscreenTimeWarning />
+        {failed ? null : (
+          <div className={styles.fullScroll}>
+            <p className={styles.prompt}>{question.questionText}</p>
+            {letters}
+          </div>
+        )}
+      </div>
+    ) : undefined;
   const scene = (
     <section
       ref={attachScene}
@@ -362,8 +370,11 @@ export function TextureInput({
               pick(letter);
           }}
           onUnavailable={() => lost()}
-          fullscreenContent={full && !failed ? withQuestion : undefined}
-          onFullscreenChange={setFull}
+          fullscreenContent={inFullscreen}
+          onFullscreenChange={(active) => {
+            setFull(active);
+            timeWarning?.onFullscreen(active);
+          }}
           {...(quizId ? { quizId } : {})}
         />
       </LazySection>

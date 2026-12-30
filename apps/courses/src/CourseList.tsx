@@ -1,5 +1,5 @@
 import { browserStorage } from '@mish/auth';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { keepPreviousData } from '@tanstack/react-query';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { MAX_SEARCH_TEXT, shortenQuery } from '@mish/api-client';
@@ -64,7 +64,8 @@ const shortened = (description: string) => description.replace(/\s*\n\s*/g, '\n'
  * with a chapter they may read (`visible=true`, CRS-030), search and sort only. A teacher: their own courses or all of
  * them (Zobrazit, Q10 A), Stav, with "Nový kurz". An admin: all courses and Stav (no creating, D2).
  * "Zapsat se kódem" is a dialog over the list; `/courses/join` is the list with that dialog open (#863). Before the
- * sign-in that address is titled by it, so the visitor knows what they sign in for.
+ * sign-in that address is titled by it, so the visitor knows what they sign in for. Its button adds a history entry of
+ * the same address (#881), so Back closes the dialog and the list stays.
  */
 export function CourseListPage(props: RemoteAppProps) {
   const { t } = useTranslation('courses');
@@ -76,6 +77,9 @@ export function CourseListPage(props: RemoteAppProps) {
   );
 }
 
+/** The state of the history entry the button adds. */
+type JoinEntry = { join?: true } | null;
+
 function useAtJoin(basePath: string): boolean {
   return useLocation().pathname.replace(/\/+$/, '') === hrefs.join(basePath);
 }
@@ -86,14 +90,15 @@ function Listing({ Page, basePath }: RemoteAppProps) {
   const viewer = useViewer();
   const canManage = useCourseManager();
   const [params, setParams] = useSearchParams();
+  const location = useLocation();
+  const { search } = location;
+  const pressed = (location.state as JoinEntry)?.join === true;
   const filters = useFilterState(filterSchema, [params, setParams]);
   const { values } = filters;
   const teacher = viewer.isTeacher;
   const navigate = useNavigate();
-  const { search } = useLocation();
   const atJoin = useAtJoin(basePath);
-  const [joinPressed, setJoinPressed] = useState(false);
-  const joining = joinPressed || atJoin;
+  const joining = pressed || atJoin;
   const manager = isStaff(viewer);
   const scoped = hasScope(viewer);
 
@@ -121,9 +126,10 @@ function Listing({ Page, basePath }: RemoteAppProps) {
   const empty = courses.data !== undefined && elements.length === 0;
   /**
    * Where the keyboard goes once the dialog is closed, when what opened it cannot take it back: the address has no
-   * button ('title'), the empty list's button goes with the empty list once a joined group brought a course ('empty').
+   * button ('title'), nor has a page read again with the dialog open; the empty list's button goes with the empty list
+   * once a joined group brought a course ('empty').
    */
-  const refocusJoinRef = useRef<'title' | 'empty' | null>(null);
+  const refocusJoinRef = useRef<'title' | 'empty' | null>(pressed ? 'title' : null);
   useEffect(() => {
     const to = refocusJoinRef.current;
     if (joining || !to || (to === 'empty' && empty)) return;
@@ -135,9 +141,32 @@ function Listing({ Page, basePath }: RemoteAppProps) {
     }, 50);
     return () => clearTimeout(timer);
   }, [joining, empty]);
+  // One entry per opened dialog and one step back per closed one: a press again before the page has moved does nothing.
+  const openingRef = useRef(false);
+  const leftRef = useRef(false);
+  useEffect(() => {
+    openingRef.current = false;
+    leftRef.current = false;
+  }, [location.key]);
+  const listingRef = useRef<HTMLDivElement>(null);
+  const openJoin = () => {
+    if (openingRef.current || pressed) return;
+    openingRef.current = true;
+    // A search still waiting for its pause belongs to the list's entry, not to the dialog's: it is sent first, as by
+    // Enter in its box.
+    listingRef.current?.querySelector('form')?.requestSubmit();
+    setTimeout(
+      () =>
+        void navigate(
+          { pathname: basePath, search: window.location.search },
+          { state: { ...SAME_PAGE_STATE, join: true } },
+        ),
+    );
+  };
   const closeJoin = () => {
-    setJoinPressed(false);
-    if (!atJoin) return;
+    if (leftRef.current) return;
+    leftRef.current = true;
+    if (!atJoin) return void navigate(-1);
     refocusJoinRef.current = 'title';
     // In place of the entry of /courses/join: Back does not stop at the list twice.
     void navigate({ pathname: basePath, search }, { replace: true, state: SAME_PAGE_STATE });
@@ -165,7 +194,7 @@ function Listing({ Page, basePath }: RemoteAppProps) {
         variant="secondary"
         onPress={() => {
           refocusJoinRef.current = null;
-          setJoinPressed(true);
+          openJoin();
         }}
         data-tour="courses-join"
       >
@@ -256,7 +285,7 @@ function Listing({ Page, basePath }: RemoteAppProps) {
             <Button
               onPress={() => {
                 refocusJoinRef.current = 'empty';
-                setJoinPressed(true);
+                openJoin();
               }}
             >
               {t('list.joinByCode')}
@@ -326,7 +355,7 @@ function Listing({ Page, basePath }: RemoteAppProps) {
 
   return (
     <Page title={title} actions={pageActions}>
-      <div className={styles.page}>
+      <div ref={listingRef} className={styles.page}>
         <FilterBar
           label={t('list.filters.label')}
           search={{

@@ -20,7 +20,7 @@ import {
   type QuizFixture,
 } from '../lib/quiz-player-fixture';
 import { measure, recordJs, texts } from '../lib/release';
-import { modelRendered } from '../lib/scene';
+import { hasWebGL2, modelRendered, sceneCanvas } from '../lib/scene';
 import { useSession } from '../lib/session';
 import { catalogText } from '../lib/texts';
 import { CLS_LIMIT, FIRST_MODEL_LIMIT_MS, LCP_LIMIT_MS, observeVitals, readVitals } from '../lib/vitals';
@@ -228,6 +228,30 @@ test.describe('quiz player over the network (M3-9)', { tag: ['@quizzes', '@stack
     expect(result.totals.scene).toBeGreaterThan(0);
     expect(result.violations).toEqual([]);
     expect(firstModel).toBeLessThan(FIRST_MODEL_LIMIT_MS);
+  });
+
+  // #876: the minute comes up while the model covers the screen; the jump on Playwright's clock is its student's wait.
+  test('ASM-011: a minute before the end the student is warned in full screen too', async ({ page, context }) => {
+    test.setTimeout(120_000);
+    const quiz = await quizOfAlice({ texture: true, timeLimit: 2 });
+    await useSession(context, 'bart');
+    await page.clock.install();
+    await openAttempt(page, quiz);
+    test.skip(!(await hasWebGL2(page)), 'no WebGL 2 here: no model to show in full screen');
+    await stepButton(page, 6).click();
+    // Not the viewer's performance mark: the installed clock replaces `performance` and keeps no marks.
+    await expect(sceneCanvas(page)).toBeVisible({ timeout: 30_000 });
+    await page.getByRole('button', { name: catalogText('viewer:controls.fullscreen'), exact: true }).click();
+    const full = page.locator('[data-fullscreen-root][data-fullscreen]');
+    const title = full.getByText(p.timer.warningTitle, { exact: true });
+    await expect(full.getByText(TEXTURE_QUESTION, { exact: true })).toBeVisible();
+    await expect(title).toHaveCount(0);
+    await page.clock.fastForward('01:05');
+    await expect(title).toBeInViewport({ ratio: 1 });
+    await expect(full.getByText(TEXTURE_QUESTION, { exact: true })).toBeInViewport({ ratio: 1 });
+    await expect(
+      full.getByRole('button', { name: catalogText('viewer:controls.exitFullscreen'), exact: true }),
+    ).toBeInViewport({ ratio: 1 });
   });
 
   // The page's side of the end of a 1-minute limit on Playwright's clock (#336): the countdown runs on the page's
