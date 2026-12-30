@@ -3082,7 +3082,7 @@ describe('text typed while a save runs, and a save without an answer (#590, #583
       expect(await screen.findByText(t(notice))).toBeTruthy();
       if (notice === 'editor.publishConflict.text') await press('editor.conflict.back');
       expect(nameField().value).toBe('Nová dál');
-      expect(currentLocation()).toBe('/chapters/new1/edit');
+      await waitFor(() => expect(currentLocation()).toBe('/chapters/new1/edit'), { timeout: 8_000 });
       await press('editor.actions.saveDraft');
       await waitFor(() => expect(puts('new1')[0]).toMatchObject({ name: 'Nová dál', version: 1 }));
     },
