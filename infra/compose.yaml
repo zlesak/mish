@@ -79,18 +79,13 @@ services:
   #   production:           start                     (strict checks on, the test realm with its
   #                                                    demo users and the mish-e2e client stays out)
   #
-  # 26.7.5 pinned by digest (W15): 26.6.2 had 7 CRITICAL findings (trivy), among them keycloak-services
-  # CVE-2026-18963. Two remain in the UBI9 base of every published 26.7/26.8 image (threat model T-X-07). One of
-  # them, OpenJDK CVE-2026-114938, needs the JIT's AVX-512 VBMI intrinsics on x86-64: UseAVX=2 caps HotSpot at AVX2,
-  # so they are never generated (accepted by the JVM; the effect is to be confirmed on the real AVX-512 VM in M4).
-  # The option exists only in x86 JVMs; IgnoreUnrecognizedVMOptions lets the same compose file start on arm64 (this
-  # Mac), where the CVE does not apply. Drop both with a fixed image.
+  # Pinned by digest (W15). The UBI9 base of this build of 26.8.4 (2026-12-23) has the fixed OpenJDK and
+  # ca-certificates (CVE-2026-114938, CVE-2026-114406; threat model T-X-07).
   keycloak:
-    image: quay.io/keycloak/keycloak:26.7.5@sha256:37dbaf6f0722c9ec246335f36e1ef8b2e6cb960f7c27e0d8c615121a3d475a85
+    image: quay.io/keycloak/keycloak:26.8.4@sha256:d6fa62cdbf02f731d58ecc23d26dc90d3696a7bd839d6452189ad19b454bb165
     restart: unless-stopped
     command: ${KEYCLOAK_COMMAND:?set KEYCLOAK_COMMAND in infra/.env}
     environment:
-      JAVA_OPTS_APPEND: -XX:+IgnoreUnrecognizedVMOptions -XX:UseAVX=2
       KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN_USER:?set KEYCLOAK_ADMIN_USER in infra/.env}
       KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?set KEYCLOAK_ADMIN_PASSWORD in infra/.env}
       KC_DB: postgres
