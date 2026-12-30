@@ -189,8 +189,10 @@ test(
     await page.getByRole('button', { name: fill(t.card.expandOf, { n: 2 }) }).click();
     await page.getByRole('button', { name: t.texture.showScene }).click();
     const scene = page.getByRole('region', { name: t.texture.sceneLabel });
-    await expect(scene.locator('canvas')).toBeVisible({ timeout: 30_000 });
-    await expect.poll(async () => (await scene.boundingBox())!.height).toBeLessThanOrEqual(490);
+    // The model itself: the region has the line with the hint under it too.
+    const model = scene.locator('canvas');
+    await expect(model).toBeVisible({ timeout: 30_000 });
+    await expect.poll(async () => (await model.boundingBox())!.height).toBeLessThanOrEqual(490);
   },
 );
 
