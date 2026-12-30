@@ -392,3 +392,15 @@ describe('#763: a saved form takes nothing more while the next page is on its wa
     main.remove();
   });
 });
+
+describe('useLeaveGuard: a browser that does not focus what is pressed (Safari, #874)', () => {
+  it('"Zůstat" returns the keyboard to the pressed link, not to the page', async () => {
+    const user = userEvent.setup();
+    render(<Page dirty />);
+    const link = screen.getByRole('link', { name: 'Kapitoly' });
+    // A click without the focus, as there.
+    fireEvent.click(link);
+    await user.click(screen.getByRole('button', { name: 'Zůstat' }));
+    await waitFor(() => expect(document.activeElement).toBe(link));
+  });
+});

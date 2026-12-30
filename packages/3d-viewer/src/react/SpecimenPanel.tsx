@@ -2,6 +2,7 @@ import { useId, useImperativeHandle, useRef, type KeyboardEvent, type Ref } from
 import { ChevronDown } from 'lucide-react';
 import { useTranslation } from '@mish/i18n';
 import { Button } from '@mish/ui/button';
+import { BelowBar } from './BelowBar';
 import { AreasContent, TextureContent, type SpecimenContentProps } from './SpecimenContent';
 import { useSpecimenPanel } from './useSpecimenPanel';
 import styles from './SpecimenPanel.module.css';
@@ -40,6 +41,8 @@ export interface SpecimenPanelProps extends SpecimenContentProps {
   narrow: boolean;
   /** There is no room for it beside "Vzhled": closed for as long. */
   aside?: boolean;
+  /** On a phone: where what is opened stands, after the bar. */
+  below?: Element | null | undefined;
   /** The person opened (`true`) or closed it: what shares its place makes room. */
   onChoose?: (opened: boolean) => void;
   ref?: Ref<SpecimenPanelHandle>;
@@ -57,6 +60,7 @@ export function SpecimenPanel({
   wide,
   narrow,
   aside = false,
+  below,
   onChoose,
   texture,
   areas,
@@ -75,10 +79,11 @@ export function SpecimenPanel({
   const wanted = panel.open || panel.tucked;
   const shown = panel.open && !aside;
   const root = useRef<HTMLDivElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
 
   const button = () => root.current?.querySelector<HTMLButtonElement>('[data-panel-toggle] button') ?? null;
   const shownSearch = () =>
-    root.current?.querySelector<HTMLInputElement>('[data-panel-content]:not([hidden]) [data-area-search]') ?? null;
+    contentRef.current?.querySelector<HTMLInputElement>(':scope:not([hidden]) [data-area-search]') ?? null;
 
   useImperativeHandle(ref, () => ({
     focusAreas() {
@@ -97,7 +102,7 @@ export function SpecimenPanel({
       return true;
     },
     shown: () => shown,
-    hasFocus: () => !!root.current?.contains(document.activeElement),
+    hasFocus: () => [root, contentRef].some((part) => part.current?.contains(document.activeElement)),
     wanted: () => wanted,
     touched: () => panel.touched,
     tucked: () => panel.tucked,
@@ -147,20 +152,23 @@ export function SpecimenPanel({
         </span>
       </div>
       {/* Mounted while closed: what was typed into the search stays. */}
-      <div
-        id={`${id}-content`}
-        data-panel-content=""
-        className={styles.content}
-        data-callout-obstacle=""
-        hidden={!shown}
-      >
-        <div data-panel-section="texture">
-          <TextureContent texture={texture} />
+      <BelowBar below={below}>
+        <div
+          id={`${id}-content`}
+          ref={contentRef}
+          data-panel-content=""
+          className={styles.content}
+          data-callout-obstacle=""
+          hidden={!shown}
+        >
+          <div data-panel-section="texture">
+            <TextureContent texture={texture} />
+          </div>
+          <div data-panel-section="areas" className={styles.areasSlot}>
+            <AreasContent areas={areas} noNamedAreas={noNamedAreas} />
+          </div>
         </div>
-        <div data-panel-section="areas" className={styles.areasSlot}>
-          <AreasContent areas={areas} noNamedAreas={noNamedAreas} />
-        </div>
-      </div>
+      </BelowBar>
     </div>
   );
 }
