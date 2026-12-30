@@ -894,3 +894,9 @@
     white-space: normal;
   }
 }
+
+/* The replacement of full screen is inside the sticky column, whose layer would keep it under the header, the cookie bar
+   and the save bar. */
+.columns .model:has([data-fullscreen='fallback']) {
+  z-index: var(--mish-z-overlay);
+}

@@ -41,6 +41,20 @@ function inertOutside(element: HTMLElement): HTMLElement[] {
 }
 
 /**
+ * The fallback takes the element out of the page's flow: its box keeps the height meanwhile, or a shorter page would
+ * move what is read (#901). Returns what gives the box back.
+ */
+function holdRoom(element: HTMLElement): () => void {
+  const box = element.parentElement;
+  if (!box) return () => undefined;
+  const before = box.style.minBlockSize;
+  box.style.minBlockSize = `${element.getBoundingClientRect().height}px`;
+  return () => {
+    box.style.minBlockSize = before;
+  };
+}
+
+/**
  * Fullscreen for the scene stage (#268): the Fullscreen API where the browser has it, otherwise – iPhone Safari, an
  * iframe without `allowfullscreen`, a refused request – a CSS fallback in which the element covers the window. Escape
  * leaves either: the browser handles it for the API, a document listener for the fallback.
@@ -51,6 +65,7 @@ export function useFullscreen(
   beforeLeaving?: () => boolean,
 ) {
   const [mode, setMode] = useState<FullscreenMode>(null);
+  const releaseRef = useRef<() => void>(undefined);
   const takenRef = useRef(beforeLeaving);
   useEffect(() => {
     takenRef.current = beforeLeaving;
@@ -94,6 +109,7 @@ export function useFullscreen(
       window.removeEventListener('keydown', onKey);
       for (const other of inerted) other.removeAttribute('inert');
       root.style.overflow = overflow;
+      releaseRef.current?.();
     };
   }, [mode, ref]);
 
@@ -125,6 +141,8 @@ export function useFullscreen(
       // Refused (permissions policy, not a user gesture): the CSS fallback still gives the room.
       console.warn('@mish/3d-viewer: fullscreen refused, the stage covers the window instead', error);
     }
+    // Measured before the element leaves its place.
+    releaseRef.current = holdRoom(element);
     setMode('fallback');
   }, [mode, ref]);
 

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // #613 R26, R62: the result in the attempt's layout: one bar with the numbers and the score, "Předchozí" / "Další" at the
 // foot, and a question on a model with its scene (beside it from 64rem, under its answer narrower). One scene at a time.
-import { act, cleanup, render, screen, within } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { I18n } from '@mish/i18n';
@@ -126,7 +126,8 @@ describe('the layout of a result', () => {
     act(() => listeners.forEach((listener) => listener()));
     expect(scene.closest('[data-stage]')).toBeTruthy();
     await user.click(full);
-    expect(article.contains(scene)).toBe(true);
+    // Two frames after full screen (useWideColumns).
+    await waitFor(() => expect(article.contains(scene)).toBe(true));
     expect(document.activeElement).toBe(full);
   });
 
