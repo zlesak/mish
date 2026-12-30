@@ -23,6 +23,8 @@ export interface AreaLinkTarget {
 export interface ContentEditorHandle {
   /** The document as it is now, as block JSON (not yet sanitized: the page runs `parseContent` on it). */
   save: () => Promise<ChapterContent>;
+  /** How many pasted pictures could not be stored (and were taken out) since the editor started. */
+  lostPictures: () => number;
   /** Reports a change still waiting to `onChange` at once: before the page replaces the document (#756). */
   flush: () => void;
   /**
