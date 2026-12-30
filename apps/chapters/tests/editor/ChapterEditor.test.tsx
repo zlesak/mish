@@ -581,7 +581,8 @@ describe('creating a chapter (#25, #50)', () => {
     await pickModel(t('editor.models.chooseOf', { row: t('editor.models.main') }), 'Stehenní kost');
     await u.click(screen.getByRole('button', { name: t('editor.actions.saveDraft') }));
     const alert = await screen.findByText(t('editor.blocked.title'));
-    expect(alert).toBeTruthy();
+    // #875: said in the save bar, beside the button that was pressed, also in a window where the bar does not stick.
+    expect(alert.closest('[data-mish-save-bar]')).not.toBeNull();
     expect(screen.getAllByText(new RegExp(t('editor.findings.CHAPTER_TITLE_EMPTY'))).length).toBeGreaterThan(0);
     expect(
       screen.getAllByText(new RegExp(t('editor.findings.CHAPTER_CONTENT_EMPTY').slice(0, 15))).length,

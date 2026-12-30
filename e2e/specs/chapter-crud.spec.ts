@@ -9,6 +9,7 @@ import { isEditorPackage } from '@mish/mf-config/checks';
 import { apiAs } from '../lib/api';
 import { acceptLeaveQuestion, draftKeys } from '../lib/local-draft';
 import { createOwnChapter, deleteChapters, editorBox, openEditor, rowLabel, type OwnChapter } from '../lib/editor';
+import { catalogText } from '../lib/texts';
 import { AREAS } from '../lib/models';
 import { apps, measure, recordJs } from '../lib/release';
 import { readSeed } from '../lib/seed';
@@ -392,5 +393,19 @@ test(
       for (let i = 0; i < 10; i += 1) await new Promise((resolve) => requestAnimationFrame(resolve));
     });
     await expect(notice).toBeInViewport();
+  },
+);
+
+// #875: in a low window the save bar stands in the page; what stops the save is said in it, beside the button.
+test(
+  'in a low window the reason and the pressed button are in the window together (844×390)',
+  { tag: ['@chapters', '@stack'] },
+  async ({ page }) => {
+    await page.setViewportSize({ width: 844, height: 390 });
+    await openEditor(page, '/chapters/new');
+    const save = page.getByRole('button', { name: catalogText('chapters:editor.actions.saveDraft') });
+    await save.click();
+    await expect(page.getByText(catalogText('chapters:editor.blocked.title'))).toBeInViewport({ ratio: 1 });
+    await expect(save).toBeInViewport({ ratio: 1 });
   },
 );

@@ -475,17 +475,6 @@ function ChapterEditorForm(props: FormProps) {
           />
         ) : null}
 
-        <SaveNotices
-          editing={editing}
-          publishFailure={publishFailure}
-          blocked={blocked}
-          picturesLost={picturesLost}
-          findings={blockedFindings.map(sentence)}
-          failure={save.failure}
-          publishFailedRef={publishFailedRef}
-          blockedRef={blockedRef}
-        />
-
         <CheckPanel
           title={t('editor.check.title')}
           subtitle={t('editor.check.subtitle')}
@@ -614,6 +603,18 @@ function ChapterEditorForm(props: FormProps) {
           dirty={dirty}
           saving={saving}
           takesLong={takesLong}
+          notices={
+            <SaveNotices
+              editing={editing}
+              publishFailure={publishFailure}
+              blocked={blocked}
+              picturesLost={picturesLost}
+              findings={blockedFindings.map(sentence)}
+              failure={save.failure}
+              publishFailedRef={publishFailedRef}
+              blockedRef={blockedRef}
+            />
+          }
           subchapters={subchapterCount}
           models={modelIds.length}
           previewing={mode === 'preview'}
