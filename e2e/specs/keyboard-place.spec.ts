@@ -55,6 +55,8 @@ test(
     await dock.getByRole('button', { name: 'Zobrazit vzhled' }).click();
     await choice.click();
     await dock.getByRole('button', { name: 'Zobrazit ovládání modelu' }).click();
+    // Off the bar: the tooltip of a button under a resting mouse would take the first Escape.
+    await page.mouse.move(0, 0);
     await choice.focus();
     // Option+Tab is the key that reaches every control in Safari.
     const tab = test.info().project.name === 'webkit' ? 'Alt+Tab' : 'Tab';
