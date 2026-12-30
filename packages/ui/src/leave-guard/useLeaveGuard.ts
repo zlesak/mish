@@ -78,6 +78,8 @@ export function useLeaveGuard(dirty: boolean, navigate: LeaveNavigate, sending =
   const releasedRef = useRef(false);
   /** Where "Uložit jako koncept" takes the user once the save has worked (instead of the entity's page). */
   const afterSaveRef = useRef<string | number | null>(null);
+  /** The latest "save and leave": an earlier one that ends meanwhile must not forget its destination (#881). */
+  const savingLeaveRef = useRef(0);
   /** The editor is still on screen. A save can outlive it: its end must not move the author away (#574). */
   const isOpen = useIsOpen();
   /** Gives the content of a saved form back, once the form is gone. */
@@ -190,12 +192,13 @@ export function useLeaveGuard(dirty: boolean, navigate: LeaveNavigate, sending =
      * wanted to go. When the save does not work the user stays and the destination is forgotten.
      */
     saveThenLeave: async (save: () => Promise<unknown>) => {
+      const call = ++savingLeaveRef.current;
       afterSaveRef.current = pending;
       setPending(null);
       try {
         await save();
       } finally {
-        afterSaveRef.current = null;
+        if (call === savingLeaveRef.current) afterSaveRef.current = null;
       }
     },
     /** Navigation the page starts itself (Zrušit): asks when dirty. */

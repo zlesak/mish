@@ -58,6 +58,8 @@ const KEYBOARD_PX = 150;
  * it is let go. The messages above them are not counted: they are capped and scroll (SaveBar.module.css).
  */
 const ROW_SHARE = 0.4;
+/** From the end of a press until its click has surely come: a touch sends it after the release. */
+const CLICK_MS = 100;
 
 /**
  * Keeps the root's `--mish-save-bar-height`: the room that the bar takes at the bottom of the window while it sticks
@@ -73,6 +75,10 @@ function useReservedHeight(element: HTMLDivElement | null): void {
     // or what the form says of itself, never lets the bar go or back while one is at work (#815).
     let judged = '';
     let high = false;
+    // A pointer is down on the bar: it stays where it is, or the control would leave the pointer and the press be lost
+    // (#881). What has changed meanwhile is done once the press is over.
+    let held = false;
+    let after = 0;
     const update = () => {
       const covered = viewport ? window.innerHeight - viewport.height * viewport.scale : 0;
       const row = element.lastElementChild as HTMLElement;
@@ -85,6 +91,7 @@ function useReservedHeight(element: HTMLDivElement | null): void {
         if (key !== judged) high = row.offsetHeight > window.innerHeight * ROW_SHARE;
         judged = key;
       }
+      if (held) return;
       element.toggleAttribute('data-unstuck', covered > KEYBOARD_PX || high);
       const stuck = getComputedStyle(element).position === 'sticky';
       root.style.setProperty(SAVE_BAR_HEIGHT_VAR, `${stuck ? height : 0}px`);
@@ -104,7 +111,36 @@ function useReservedHeight(element: HTMLDivElement | null): void {
     changes.observe(element, { subtree: true, attributeFilter: ['data-pending'] });
     const off = new AbortController();
     for (const source of [window, viewport]) source?.addEventListener('resize', update, off);
+    const release = () => {
+      if (!held) return;
+      clearTimeout(after);
+      after = window.setTimeout(() => {
+        held = false;
+        const stuck = !element.hasAttribute('data-unstuck');
+        update();
+        // Let go only now: what has the focus stays in the window, as when the bar grows.
+        const focused = document.activeElement;
+        if (stuck && element.hasAttribute('data-unstuck') && element.contains(focused))
+          focused!.scrollIntoView?.({ block: 'nearest' });
+      }, CLICK_MS);
+    };
+    element.addEventListener(
+      'pointerdown',
+      (event) => {
+        if (event.button !== 0) return;
+        clearTimeout(after);
+        held = true;
+      },
+      { capture: true, signal: off.signal },
+    );
+    // Not every browser says that every pointer was released: whatever shows that the press is over ends it.
+    const early = { capture: true, passive: true, signal: off.signal };
+    for (const type of ['pointerup', 'pointercancel', 'pointerdown', 'keydown', 'contextmenu', 'dragstart'] as const)
+      window.addEventListener(type, release, early);
+    window.addEventListener('pointermove', (event) => event.buttons === 0 && release(), early);
+    window.addEventListener('blur', release, off);
     return () => {
+      clearTimeout(after);
       off.abort();
       observer?.disconnect();
       changes.disconnect();
