@@ -400,25 +400,41 @@ describe('JobQueue + QueueWorker (AS-02, R17)', () => {
     expect((await jobs().findOne({ _id: id! }))?.state).toBe('dead');
   });
 
+  // The clock of the claim, the lease and its renewal is the test's: on a busy machine a renewal that is late in real
+  // time cannot let the lease end (#873).
   it('long jobs renew their lease, so nobody takes them over while they run', async () => {
-    const a = worker({ owner: 'a', leaseMs: 60 });
-    const b = worker({ owner: 'b', leaseMs: 60 });
-    let n = 0;
-    const handler = async () => {
-      n++;
-      await sleep(250);
-    };
-    a.register('model-processing', handler);
-    b.register('model-processing', handler);
-    await queue.enqueue({ kind: 'model-processing', payload: {} });
-    await a.tick();
-    for (let i = 0; i < 10; i++) {
-      await sleep(25);
-      await b.tick();
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'], now: Date.now() });
+    try {
+      const leaseMs = 60;
+      const a = worker({ owner: 'a', leaseMs });
+      const b = worker({ owner: 'b', leaseMs });
+      let n = 0;
+      let release = () => undefined as void;
+      const handler = () => {
+        n++;
+        return new Promise<void>((r) => (release = r));
+      };
+      a.register('model-processing', handler);
+      b.register('model-processing', handler);
+      const id = await queue.enqueue({ kind: 'model-processing', payload: {} });
+      await a.tick();
+      // Far past the first lease, a renewal interval at a time, each seen as written before the other worker looks.
+      for (let i = 0; i < 12; i++) {
+        vi.advanceTimersByTime(leaseMs / 3);
+        const renewed = Date.now() + leaseMs;
+        const leased = async () => (await jobs().findOne({ _id: id! }))!.leaseUntil!.getTime();
+        // Waited for in real time: vi.waitFor and expect.poll would move the test's clock while they wait.
+        for (let tries = 0; tries < 300 && (await leased()) < renewed; tries++) await sleep(5);
+        expect(await leased()).toBe(renewed);
+        expect(await b.tick()).toBe(0);
+      }
+      release();
+      await a.idle();
+      expect(n).toBe(1);
+      expect((await jobs().findOne({ _id: id! }))?.state).toBe('succeeded');
+    } finally {
+      vi.useRealTimers();
     }
-    await a.idle();
-    await b.idle();
-    expect(n).toBe(1);
   });
 
   it('on shutdown a running job is aborted after the grace period and goes back to the queue without losing an attempt', async () => {

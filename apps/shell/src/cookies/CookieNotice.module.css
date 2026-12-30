@@ -17,6 +17,7 @@
   max-block-size: 60vh;
   overflow-y: auto;
   display: flex;
+  flex-wrap: wrap;
   gap: var(--mish-space-2) var(--mish-space-4);
   align-items: center;
   justify-content: space-between;
@@ -34,12 +35,16 @@
   }
 }
 
+/* With large text the button goes under the text, which gets the whole width: beside it the strip was a narrow column
+   that left no room for the page's buttons (#878). */
 .text {
+  flex: 1 1 10rem;
   min-inline-size: 0;
 }
 
 .ok {
   flex: none;
+  margin-inline-start: auto;
 }
 
 @media print {

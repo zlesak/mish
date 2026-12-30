@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { UvSampling } from './uvSampling';
 import type { TextureEntry } from './types';
-import { shadeUntextured } from './shapeShading';
+import { shadePainted, shadeUntextured } from './shapeShading';
 
 type MappedMaterial = THREE.Material & {
   map?: THREE.Texture | null;
@@ -145,6 +145,7 @@ export class Model {
         });
         child.material = newMaterials;
         newMaterials.forEach((m) => (m.needsUpdate = true));
+        this.shadeAsBase(child, texture);
         return;
       }
       if (oldMaterial) {
@@ -155,6 +156,15 @@ export class Model {
         child.material = new THREE.MeshStandardMaterial({ map: texture });
       }
       (child.material as THREE.Material).needsUpdate = true;
+      this.shadeAsBase(child, texture);
+    });
+  }
+
+  /** A highlight drawn without a main texture keeps the shape of a mesh whose file gives it no colour map. */
+  private shadeAsBase(mesh: THREE.Mesh, texture: THREE.Texture): void {
+    const base = [this.baseMaterialsByMeshId.get(mesh.uuid)].flat() as (MappedMaterial | undefined)[];
+    [mesh.material].flat().forEach((material, i) => {
+      shadePainted(material, !!texture.userData['painted'] && !base[i]?.map);
     });
   }
 
