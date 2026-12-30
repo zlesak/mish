@@ -2,7 +2,7 @@
 // #772: a reload keeps the reader's place. WebKit restores it on the pre-rendered markup, which the application then
 // replaces, and a page whose content is loaded after the start is too short for it in every browser.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { holdPlaceOverReload, startAtTop, watchPlace } from '../../src/layout/place';
+import { goToTop, holdPlaceOverReload, startAtTop, watchPlace } from '../../src/layout/place';
 
 let height = 600;
 let resized: (() => void)[] = [];
@@ -558,6 +558,20 @@ describe('the place on the page over a reload', () => {
     vi.advanceTimersByTime(50);
     grow(3200);
     expect(scrollTo).not.toHaveBeenCalled();
+  });
+
+  it('goes back to it when the application sends the page just shown to its top later, then leaves the reader', () => {
+    start(1500);
+    grow(3000);
+    expect(window.scrollY).toBe(1500);
+    goToTop();
+    expect(window.scrollY).toBe(0);
+    scrolled(0);
+    expect(window.scrollY).toBe(1500);
+    scrolled(1500);
+    scrolled(900);
+    grow(3200);
+    expect(window.scrollY).toBe(900);
   });
 
   it('leaves a reader who drags the scrollbar after it', () => {
