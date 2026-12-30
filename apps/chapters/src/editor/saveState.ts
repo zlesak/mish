@@ -39,6 +39,8 @@ export interface SaveState {
   /** Kept while the dialog is closed; the next conflict replaces it. */
   conflict: Conflict;
   differencesShown: boolean;
+  /** Pasted pictures that failed while the last press waited for them, so it sent nothing. */
+  picturesLost: number;
   /** Counts the saves refused by what blocks them: each takes the keyboard to the notice. */
   refusals: number;
 }
@@ -48,6 +50,7 @@ export type SaveAction =
   | { type: 'writeAsked' }
   | { type: 'checkFailed' }
   | { type: 'checkPassed' }
+  | { type: 'picturesLost'; count: number }
   | { type: 'saveStarted'; kind: SaveIntent }
   | { type: 'deleteStarted' }
   /** What was on its way has ended. */
@@ -65,6 +68,7 @@ export const startSaveState: SaveState = {
   refusal: null,
   conflict: { about: 'write', moved: false, kept: false },
   differencesShown: false,
+  picturesLost: 0,
   refusals: 0,
 };
 
@@ -101,6 +105,11 @@ export function saveStateReducer(state: SaveState, action: SaveAction): SaveStat
   switch (action.type) {
     case 'saveStarted':
       return { ...state, status: statusAfter(state.status, action), publishFailure: undefined };
+    case 'picturesLost': {
+      // The check's verdict is left for the next press: what blocked an earlier one is not said beside this.
+      const status = statusAfter(state.status, { type: 'checkPassed' });
+      return { ...state, status, picturesLost: action.count, refusals: state.refusals + 1 };
+    }
     case 'publishFailed':
       return { ...state, publishFailure: { problem: action.problem }, refusal: action.problem };
     case 'readersChanged':
@@ -113,6 +122,7 @@ export function saveStateReducer(state: SaveState, action: SaveAction): SaveStat
       const status = statusAfter(state.status, action);
       const refused = action.type === 'checkFailed' || (action.type === 'failed' && action.blocked === true);
       if (refused) return { ...state, status, refusals: state.refusals + 1 };
+      if (action.type === 'writeAsked' && state.picturesLost > 0) return { ...state, status, picturesLost: 0 };
       return status === state.status ? state : { ...state, status };
     }
   }

@@ -274,7 +274,7 @@ function ChapterEditorForm(props: FormProps) {
     createRef,
   });
   const { saving, blocked, dirty, sending, guard, takesLong, localDraft, requestSave } = save;
-  const { publishFailure, conflict, refusal, differencesShown } = save.state;
+  const { publishFailure, picturesLost, conflict, refusal, differencesShown } = save.state;
   // The button that had the focus is gone or was disabled meanwhile: the notice takes it instead of <body>.
   useEffect(() => {
     if (publishFailure) publishFailedRef.current?.focus();
@@ -461,7 +461,9 @@ function ChapterEditorForm(props: FormProps) {
             title={t('editor.localDraft.title', { when: format.dateTime(new Date(localDraft.offer.savedAt)) })}
             warning={
               localDraft.offer.failed
-                ? t('editor.localDraft.failed')
+                ? localDraft.offer.full
+                  ? t('editor.localDraft.full')
+                  : t('editor.localDraft.failed')
                 : localDraft.offer.outdated
                   ? t('editor.localDraft.outdated')
                   : undefined
@@ -477,6 +479,7 @@ function ChapterEditorForm(props: FormProps) {
           editing={editing}
           publishFailure={publishFailure}
           blocked={blocked}
+          picturesLost={picturesLost}
           findings={blockedFindings.map(sentence)}
           failure={save.failure}
           publishFailedRef={publishFailedRef}

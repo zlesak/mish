@@ -32,12 +32,16 @@ const editor: {
   props?: ContentEditorProps;
   current: ChapterContent;
   inserted: unknown[];
+  /** Pictures that could not be stored so far, and a wait of `save()` for one on its way. */
+  lost: number;
+  uploading?: Promise<void> | undefined;
   pending?: (() => void) | undefined;
   focused: string[];
   focusedLinks: unknown[];
 } = {
   current: { blocks: [] },
   inserted: [],
+  lost: 0,
   focused: [],
   focusedLinks: [],
 };
@@ -53,6 +57,7 @@ vi.mock('../../src/editor/content', () => ({
     useImperativeHandle(props.ref, () => ({
       // As the adapter: a change still waiting is reported before the document is given.
       save: async () => {
+        await editor.uploading;
         editor.pending?.();
         editor.pending = undefined;
         return editor.current;
@@ -65,6 +70,7 @@ vi.mock('../../src/editor/content', () => ({
         editor.focused.push(id);
         editor.focusedLinks.push(link ?? null);
       },
+      lostPictures: () => editor.lost,
       insertAreaLink: (area: unknown) => editor.inserted.push(area),
     }));
     return <div role="textbox" aria-label={props.label} />;
@@ -281,6 +287,8 @@ beforeEach(() => {
   publishStatus = 200;
   readStatus = 0;
   writeGate = null;
+  editor.lost = 0;
+  editor.uploading = undefined;
   grants = [];
   publishCode = 'MODEL_NOT_PUBLISHED';
   publishErrors = undefined;
@@ -1026,6 +1034,17 @@ describe('leaving and the local draft (#67, R57, NAV-006, NAV-007)', () => {
     expect(leaving()).toBe(false);
     act(() => editor.props!.onPending!());
     expect(leaving()).toBe(true);
+  });
+
+  it('NAV-007: "Obnovit" refused by a full storage says that the space is used up and what to do', async () => {
+    await seed(draftBody('Rozepsaná kapitola'));
+    await openStored();
+    const restore = await screen.findByRole('button', { name: t('editor.localDraft.restore') });
+    await user().type(nameField(), ' II');
+    drafts.store!.change = () => Promise.reject(new DOMException('no room', 'QuotaExceededError'));
+    await user().click(restore);
+    expect(await screen.findByText(t('editor.localDraft.full'))).toBeTruthy();
+    expect(screen.queryByText(t('editor.localDraft.failed'))).toBeNull();
   });
 
   it('#756 NAV-007: a text the editor has not reported yet is stored by Obnovit and offered next', async () => {
@@ -4081,5 +4100,121 @@ describe('a save that takes long (#764)', () => {
     expect(button.getAttribute('aria-disabled')).toBe('true');
     vi.useRealTimers();
     await act(async () => release());
+  });
+});
+
+describe('CH-033: a pasted picture that fails while a save waits for it stops the save', () => {
+  const picture: ChapterContent = { blocks: [p('p1', 'Text.'), p('pic', 'Obrázek.')] };
+  const without: ChapterContent = { blocks: [p('p1', 'Text.')] };
+  const nameField = () => screen.getByRole('textbox', { name: new RegExp(t('editor.basics.name')) });
+  const press = (key: string) => user().click(screen.getByRole('button', { name: t(key) }));
+  const open = async (chapter: Record<string, unknown> = {}) => {
+    await openStored({ subchapterModels: [], modelIds: ['femur'], content: without, ...chapter });
+    await screen.findByText(t('editor.check.areasOk'));
+  };
+  /** A picture is in the text and on its way; returns what makes its upload fail. */
+  async function uploading() {
+    await type(picture);
+    let fail!: () => void;
+    editor.uploading = new Promise<void>((resolve) => (fail = resolve)).then(() => {
+      editor.uploading = undefined;
+      editor.lost++;
+      editor.current = without;
+      editor.pending = () => editor.props!.onChange(without);
+    });
+    return () => act(async () => fail());
+  }
+  /** Nothing was sent, the editor is still here and the notice has the focus. */
+  async function stopped() {
+    const notice = await screen.findByText(t('editor.picturesLost.title'));
+    await waitFor(() => expect(document.activeElement?.contains(notice)).toBe(true));
+    expect(document.activeElement).not.toBe(document.body);
+    expect(screen.getByText(i18n.t('chapters:editor.picturesLost.text', { count: 1 }))).toBeTruthy();
+    expect(sent('PUT', '/api/chapters/c1')).toHaveLength(0);
+    expect(sent('POST', '/api/chapters/c1/publish')).toHaveLength(0);
+    expect(currentLocation()).toBe('/chapters/c1/edit');
+  }
+  const savedWithoutIt = async () => {
+    await waitFor(() => expect(sent('PUT', '/api/chapters/c1')).toHaveLength(1));
+    expect(sent('PUT', '/api/chapters/c1')[0]!.body).toMatchObject({ content: without });
+  };
+
+  it.each([
+    ['a draft', {}, 'editor.actions.saveDraft'],
+    ['a published chapter', { state: 'published' }, 'editor.actions.savePublished'],
+  ])('%s: nothing is sent; the next press saves without the picture', async (_, chapter, button) => {
+    await open(chapter);
+    const fail = await uploading();
+    await press(button);
+    await fail();
+    await stopped();
+    await press(button);
+    await savedWithoutIt();
+    expect(screen.queryByText(t('editor.picturesLost.title'))).toBeNull();
+  });
+
+  it('a publish does not go on to its dialog; the next press does', async () => {
+    await open();
+    const fail = await uploading();
+    await press('editor.actions.publish');
+    await fail();
+    await stopped();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await press('editor.actions.publish');
+    expect(await screen.findByRole('dialog', { name: t('editor.publishDialog.titlePlain') })).toBeTruthy();
+  });
+
+  it('saving from the question about leaving: the author stays, and the destination is given up', async () => {
+    await open();
+    const fail = await uploading();
+    await press('editor.actions.cancel');
+    const dialog = await screen.findByRole('alertdialog', { name: t('editor.leave.title') });
+    await user().click(within(dialog).getByRole('button', { name: t('editor.leave.saveDraft') }));
+    await fail();
+    await stopped();
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    // A later save goes to the chapter's page as any save does, not to where "Zrušit" led.
+    await user().type(nameField(), ' II');
+    await press('editor.actions.saveDraft');
+    await savedWithoutIt();
+    await waitFor(() => expect(currentLocation()).toBe('/chapters/c1'));
+  });
+
+  it('failed behind the open question about leaving: saving from it stops too', async () => {
+    await open();
+    const fail = await uploading();
+    await press('editor.actions.cancel');
+    const dialog = await screen.findByRole('alertdialog', { name: t('editor.leave.title') });
+    await fail();
+    await user().click(within(dialog).getByRole('button', { name: t('editor.leave.saveDraft') }));
+    await stopped();
+    await press('editor.actions.saveDraft');
+    await savedWithoutIt();
+  });
+
+  it('a picture that failed before the press does not hold the save', async () => {
+    await open();
+    const fail = await uploading();
+    await fail();
+    await user().type(nameField(), ' II');
+    await press('editor.actions.saveDraft');
+    await savedWithoutIt();
+    expect(screen.queryByText(t('editor.picturesLost.title'))).toBeNull();
+  });
+
+  it('pasted after the request left: the editor stays with the earlier version saved', async () => {
+    await open();
+    await user().type(nameField(), ' II');
+    let release!: () => void;
+    writeGate = new Promise<void>((resolve) => (release = resolve));
+    await press('editor.actions.saveDraft');
+    await waitFor(() => expect(sent('PUT', '/api/chapters/c1')).toHaveLength(1));
+    const fail = await uploading();
+    await act(async () => release());
+    await fail();
+    await waitFor(() =>
+      expect(vi.mocked(showToast).mock.calls.at(-1)?.[0]).toMatchObject({ title: t('editor.toast.savedEarlier') }),
+    );
+    expect(currentLocation()).toBe('/chapters/c1/edit');
   });
 });

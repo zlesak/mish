@@ -104,7 +104,7 @@ const onCreated = vi.fn();
 let findings: EditorFinding[];
 
 /** The hook over the real form state and a fake rich-text editor; the editor's own check is `findings`. */
-function save({ isNew = false, published = false, typed = async () => content } = {}) {
+function save({ isNew = false, published = false, typed = async () => content, lostPictures = (): number => 0 } = {}) {
   const chapter: Chapter | undefined = isNew ? undefined : published ? { ...stored, state: 'published' } : stored;
   findings = [];
   const client = testQueryClient();
@@ -127,7 +127,7 @@ function save({ isNew = false, published = false, typed = async () => content } 
         setOpen,
         onAskReaders,
         setRefused,
-        editorRef: { current: { save: typed } as never },
+        editorRef: { current: { save: typed, lostPictures } as never },
         blockedRef: { current: null },
         restored: false,
         stayed: false,
@@ -193,6 +193,24 @@ describe('useChapterSave', () => {
     await first.end();
     await second.end();
     expect(lines()).toEqual(['PUT /api/chapters/c1']);
+  });
+
+  it('CH-033: a picture lost before a second press, while another is still stored, stops that press too', async () => {
+    const { answer: typed, release } = gated(() => content as never);
+    let lost = 0;
+    const { hook, rename, start } = save({ typed: typed as never, lostPictures: () => lost });
+    rename('Femur II');
+    const first = await start(() => hook().requestSave('draft'));
+    lost = 1;
+    const second = await start(() => hook().requestSave('draft'));
+    release();
+    await first.end();
+    await second.end();
+    expect(lines()).not.toContain('PUT /api/chapters/c1');
+    expect(hook().state.picturesLost).toBe(1);
+    // Told: the next one saves.
+    await act(async () => void (await hook().requestSave('draft')));
+    expect(lines().filter((line) => line === 'PUT /api/chapters/c1')).toHaveLength(1);
   });
 
   it('edits made while the save runs stay unsaved, and the editor stays', async () => {

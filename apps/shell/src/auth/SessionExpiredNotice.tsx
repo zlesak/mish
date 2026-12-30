@@ -1,7 +1,7 @@
 import { useTranslation } from '@mish/i18n';
 import { ErrorBoundary } from '../ErrorBoundary';
 import { PlainSessionNotice, SigningInStatus } from './PlainSessionExpired';
-import { useReauthentication, type Failure } from './useReauthentication';
+import { useFailureText, useReauthentication, type Failure } from './useReauthentication';
 import { useSessionParts } from './useSessionParts';
 
 // Loaded only after the user closed the re-login dialog (not part of any first load, nfr.md).
@@ -42,6 +42,7 @@ function Notice({
   const { t } = useTranslation('shell');
   const { Notification } = parts.notification;
   const { Button } = parts.button;
+  const failure = useFailureText(failed);
   // The status is beside the alert, and the button's new name is kept out of it: told once.
   return (
     <>
@@ -55,11 +56,7 @@ function Notice({
           </span>
         }
       >
-        {failed === 'unavailable'
-          ? t('session.unavailable')
-          : failed
-            ? t('session.failed')
-            : t('session.dismissedText')}
+        {failure ?? t('session.dismissedText')}
       </Notification>
     </>
   );
