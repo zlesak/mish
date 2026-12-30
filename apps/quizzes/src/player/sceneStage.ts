@@ -6,6 +6,7 @@
 import { createContext, createElement, use, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from '@mish/i18n';
+import { inFullscreen } from '@mish/remote-kit/scene-layout';
 import type { RemoteAppProps } from '@mish/mf-config/contract';
 import styles from './Player.module.css';
 
@@ -13,13 +14,6 @@ export const SceneStageContext = createContext<{ stage: HTMLElement | null; wide
 
 /** The shell's wait, which says when it takes long and offers a reload: for the viewer's code on its way. */
 export const SceneWaitContext = createContext<RemoteAppProps['Waiting']>(undefined);
-
-/** A full screen inside `box`, also one the browser is in before the viewer has heard of it (the window changes first). */
-function inFullscreen(box: HTMLElement): boolean {
-  const doc = box.ownerDocument as Document & { webkitFullscreenElement?: Element | null };
-  const element = doc.fullscreenElement ?? doc.webkitFullscreenElement ?? null;
-  return box.querySelector('[data-fullscreen]') !== null || (element !== null && box.contains(element));
-}
 
 /**
  * The model's place in a question. `place` puts the scene there; where the question is narrow the host renders

@@ -236,3 +236,9 @@
     display: none;
   }
 }
+
+/* The replacement of full screen is inside the sticky scene, whose layer would keep it under the header, the cookie bar
+   and the save bar. */
+.layout .stage:has([data-fullscreen='fallback']) {
+  z-index: var(--mish-z-overlay);
+}

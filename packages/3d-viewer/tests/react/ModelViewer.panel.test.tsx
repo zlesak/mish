@@ -215,6 +215,20 @@ describe('#268 fullscreen in the viewer', () => {
     await user.click(screen.getByRole('button', { name: 'Ukončit celou obrazovku' }));
     await waitFor(() => expect(stage.hasAttribute('data-fullscreen')).toBe(false));
   });
+
+  it('#901: the place of the stage keeps its height while the replacement of full screen covers the window', async () => {
+    const user = userEvent.setup();
+    const { container } = await viewer();
+    const root = container.querySelector<HTMLElement>('[data-fullscreen-root]')!;
+    vi.spyOn(root, 'getBoundingClientRect').mockReturnValue({ height: 214 } as DOMRect);
+    const place = root.parentElement!;
+    await user.click(screen.getByRole('button', { name: 'Celá obrazovka' }));
+    await waitFor(() => expect(root.getAttribute('data-fullscreen')).toBe('fallback'));
+    expect(place.style.minBlockSize).toBe('214px');
+    await user.click(screen.getByRole('button', { name: 'Ukončit celou obrazovku' }));
+    await waitFor(() => expect(root.hasAttribute('data-fullscreen')).toBe(false));
+    expect(place.style.minBlockSize).toBe('');
+  });
 });
 
 describe('#613 the host’s content in full screen', () => {

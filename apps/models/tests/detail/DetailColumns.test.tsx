@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // The two columns of a model's detail (#613): their order, the collapsed column, one column without a model or WebGL 2.
-import { act, cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useLayoutEffect, useRef, useSyncExternalStore } from 'react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -96,6 +96,34 @@ describe('the columns of a model detail', () => {
     expect(before(scene, screen.getByRole('heading'))).toBe(true);
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'canvas' }));
     expect(toggle()).toBeNull();
+  });
+
+  it.each([
+    ['narrower', true],
+    ['wider', false],
+  ])('keeps the columns while the scene is in full screen and changes them after it: %s', async (_, from) => {
+    webgl2(true);
+    wide = from;
+    const detail = (full: boolean) => (
+      <I18nextProvider i18n={i18n}>
+        <DetailColumns
+          head={<h1 tabIndex={-1}>Femur</h1>}
+          scene={
+            <div data-fullscreen={full ? 'fallback' : undefined}>
+              <button>full screen</button>
+            </div>
+          }
+        />
+      </I18nextProvider>
+    );
+    const page = render(detail(true));
+    const textFirst = () => before(screen.getByRole('heading'), region()!);
+    screen.getByRole('button', { name: 'full screen' }).focus();
+    setWide(!from);
+    expect(textFirst()).toBe(from);
+    await act(async () => page.rerender(detail(false)));
+    await waitFor(() => expect(textFirst()).toBe(!from));
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'full screen' }));
   });
 
   it('collapses the column and brings it back; the state ends with the wide layout', async () => {
