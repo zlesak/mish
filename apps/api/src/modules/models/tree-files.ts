@@ -3,7 +3,13 @@
 // thousands of times (DEVCR-V11-9 MAJOR-1). Everything here works per DISTINCT upload: each CSV is read and parsed once,
 // and the preview refuses more than MAX_PREVIEW_CSV_FILES distinct CSVs before reading any (≤ 64 × 1 MiB, K2).
 import { err, ok, type AppError, type Result } from '@mish/service-kit';
-import { decodeText, parseAreasCsv, type InputFileDesc, type ModelFileNode } from '@mish/model-files';
+import {
+  decodeText,
+  duplicateAreaColors,
+  parseAreasCsv,
+  type InputFileDesc,
+  type ModelFileNode,
+} from '@mish/model-files';
 
 /** Distinct CSV uploads the preview reads at most: one per texture of the 64 a node may hold. */
 export const MAX_PREVIEW_CSV_FILES = 64;
@@ -21,12 +27,14 @@ export function distinctCsvIds(tree: InputFileDesc): string[] {
 
 /**
  * The areas CSVs of a tree, each distinct upload read (`read`) and checked once: a bad row is CSV_INVALID with its line
- * numbers. Returns uploadId → text.
+ * numbers. In a file that is not `kept` (not yet a file of the model) a colour of several areas is CSV_COLOR_DUPLICATE;
+ * a kept one is taken as it is, so that a model stored with such a file can still be edited. Returns uploadId → text.
  */
 export async function readCsvs(
   tree: InputFileDesc,
   files: ReadonlyMap<string, { readonly fileName: string }>,
   read: (uploadId: string) => Promise<Buffer>,
+  kept: ReadonlySet<string> = new Set(),
 ): Promise<Result<Map<string, string>, AppError>> {
   const csvText = new Map<string, string>();
   for (const uploadId of distinctCsvIds(tree)) {
@@ -38,6 +46,11 @@ export async function readCsvs(
         code: 'CSV_INVALID',
         params: { fileName, lines: parsed === null ? [1] : parsed.errors.map((e) => e.line) },
       });
+    const duplicates = kept.has(uploadId) ? [] : duplicateAreaColors(parsed.areas);
+    if (duplicates.length > 0) {
+      const areas = duplicates.map((d) => `${d.color} (${d.names.join('; ')})`).join(', ');
+      return err({ code: 'CSV_COLOR_DUPLICATE', params: { fileName, areas } });
+    }
     csvText.set(uploadId, text);
   }
   return ok(csvText);

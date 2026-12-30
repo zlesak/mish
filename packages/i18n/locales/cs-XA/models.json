@@ -461,6 +461,7 @@
     "CSV_ROW_FORMAT": "⟦{file}: {count,plural,one{řááďěk {lines} ňěěmá} few{řááďký {lines} ňěěmájíí} other{řááďký {lines} ňěěmájíí}} ťváář bářváá;ňážěěv.⟧",
     "CSV_COLOR_FORMAT": "⟦{file}: {count,plural,one{řááďěk {lines} ňěěmá} few{řááďký {lines} ňěěmájíí} other{řááďký {lines} ňěěmájíí}} báářvů věě ťvářůů #ŘŘGGBB.⟧",
     "CSV_NAME_EMPTY": "⟦{file}: {count,plural,one{řááďěk {lines} ňěěmá} few{řááďký {lines} ňěěmájíí} other{řááďký {lines} ňěěmájíí}} ňáážěv óóblášťíí.⟧",
+    "CSV_COLOR_DUPLICATE": "⟦{file}: báářvů {color} máá víč óóblášťíí: {names}. Ďěějťě káážďé óóblášťíí vlášťňíí bářvůů v šóůůbóřůů í v ťěěxťůřěě á óópřávěěňé šóóůbóóřý ňááhřájťěě žňóvůů.⟧",
     "CSV_ENCODING": "⟦{file}: šóóůbóóř ňěňíí v kóďóóváňíí ŮŤF-8 (čěěšký ĚĚxčěl ůůkláďáá „ČŠV“ vě Wííňďówš-1250). ŮŮlóžťěě hó v ĚĚxčělůů jákóó „ČŠV ŮŤF-8“ áá ňáhřáájťě žňóóvů.⟧",
     "TEXTURE_LARGE": "⟦{file}: věělké řóóžlíšěěňí {width} × {height} žpóómálíí móbííl.⟧",
     "AREA_COLORS_SIMILAR": "⟦{file}: báářvý {color} ({name}) áá {other} ({otherName}) jšóóů šíí ťák póóďóbňéé, žě jěě přóhlíížěč póó kómpřěěší JPG ňěěřóžlííší. Žměěňťě jěěďňů ž ňííčh v ťěxťůůřě íí v ČŠV.⟧",

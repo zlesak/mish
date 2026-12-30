@@ -39,3 +39,29 @@ export function parseAreasCsv(text: string): ParsedCsv {
   });
   return { areas, errors };
 }
+
+/** Colours and names one finding or refusal lists at most, so a wrong file does not flood the text. */
+export const MAX_DUPLICATE_LISTED = 10;
+
+export interface DuplicateColor {
+  /** `#rrggbb`, lower case. */
+  readonly color: string;
+  /** The areas of the colour, in the order of the file (at least two different names). */
+  readonly names: readonly string[];
+}
+
+/**
+ * Colours that several areas of one CSV (one texture) have. The viewer tells areas apart by colour only, so all but one
+ * of them could never be reached. The same line written twice is one area.
+ */
+export function duplicateAreaColors(areas: readonly Area[]): DuplicateColor[] {
+  const byColor = new Map<string, Map<string, string>>();
+  for (const { color, name } of areas) {
+    const names = byColor.get(color) ?? new Map<string, string>();
+    byColor.set(color, names.set(name.normalize('NFC'), name));
+  }
+  return [...byColor]
+    .filter(([, names]) => names.size > 1)
+    .slice(0, MAX_DUPLICATE_LISTED)
+    .map(([color, names]) => ({ color, names: [...names.values()].slice(0, MAX_DUPLICATE_LISTED) }));
+}

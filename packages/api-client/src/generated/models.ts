@@ -400,6 +400,7 @@ export const ProblemCode = {
   FILE_SCAN_PENDING: 'FILE_SCAN_PENDING',
   MODEL_PROCESSING: 'MODEL_PROCESSING',
   CSV_INVALID: 'CSV_INVALID',
+  CSV_COLOR_DUPLICATE: 'CSV_COLOR_DUPLICATE',
   MODEL_NOT_PUBLISHED: 'MODEL_NOT_PUBLISHED',
   CONTENT_INVALID: 'CONTENT_INVALID',
   IMAGE_INVALID: 'IMAGE_INVALID',
@@ -1496,7 +1497,8 @@ export const getCreateModelUrl = () => {
  * musí být typu `MODEL` (MOD-001), typ modelu se pozná ze souborů (MOD-005, #46).
  *
  * **Asynchronní:** `202` s operací `model-processing` (CSV oblastí FILE-010 na serveru, textury
- * a oblasti MOD-002, převod podle ADR 0005 R28). Model vznikne hned jako koncept (`state: draft`,
+ * a oblasti MOD-002, převod podle ADR 0005 R28; víc oblastí jednoho CSV se stejnou barvou je
+ * `CSV_COLOR_DUPLICATE` s `params.areas`, u `updateModel` jen v nově nahraném CSV). Model vznikne hned jako koncept (`state: draft`,
  * `processingState: processing`) a je v `resource` operace; publikovat jde až po `succeeded`. Při
  * `failed` (např. `CSV_INVALID` s `params.lines`) se model smaže (`ModelDeleted`) a důvod je v `error`
  * operace; nahrané soubory zůstanou v odkládací oblasti do `expiresAt`, takže učitel opraví jen chybný
@@ -1565,7 +1567,8 @@ export type CreateModelMutationVariables = { data: ModelInput };
  * musí být typu `MODEL` (MOD-001), typ modelu se pozná ze souborů (MOD-005, #46).
  *
  * **Asynchronní:** `202` s operací `model-processing` (CSV oblastí FILE-010 na serveru, textury
- * a oblasti MOD-002, převod podle ADR 0005 R28). Model vznikne hned jako koncept (`state: draft`,
+ * a oblasti MOD-002, převod podle ADR 0005 R28; víc oblastí jednoho CSV se stejnou barvou je
+ * `CSV_COLOR_DUPLICATE` s `params.areas`, u `updateModel` jen v nově nahraném CSV). Model vznikne hned jako koncept (`state: draft`,
  * `processingState: processing`) a je v `resource` operace; publikovat jde až po `succeeded`. Při
  * `failed` (např. `CSV_INVALID` s `params.lines`) se model smaže (`ModelDeleted`) a důvod je v `error`
  * operace; nahrané soubory zůstanou v odkládací oblasti do `expiresAt`, takže učitel opraví jen chybný
@@ -2991,7 +2994,7 @@ export const getPreviewModelImpactUrl = (modelId: string) => {
  * odpovědi (barvu správné oblasti) nevrací, jen číslo otázky a důvod. Prázdné `quizzes` i `chapters` = náhrada
  * nic nerozbije. Uložení i s dopady nechá otázky v Kontrole kvízu (`issues`, `QUIZ_NEEDS_REPAIR`, R43). Kdo smí:
  * vlastník modelu a správce (`model.preview-impact`). Soubor ze stromu bez dokončené kontroly → `409
- * FILE_SCAN_PENDING`; neznámé `uploadId` → `422` (`UPLOAD_UNKNOWN`); CSV s chybnými řádky → `422 CSV_INVALID`; víc než 64 různých souborů CSV ve stromu → `422` (`CSV_FILE_COUNT`, `params.max`) bez čtení souborů. Každý soubor se čte jednou, i když ho strom jmenuje vícekrát.
+ * FILE_SCAN_PENDING`; neznámé `uploadId` → `422` (`UPLOAD_UNKNOWN`); CSV s chybnými řádky → `422 CSV_INVALID`; nový CSV, ve kterém má víc oblastí stejnou barvu → `422 CSV_COLOR_DUPLICATE`; víc než 64 různých souborů CSV ve stromu → `422` (`CSV_FILE_COUNT`, `params.max`) bez čtení souborů. Každý soubor se čte jednou, i když ho strom jmenuje vícekrát.
  *
  * **Kdy je náhled k dispozici:** CSV a textury se čtou přímo ze souborů v odkládací oblasti (jako je čte
  * `model-processing`), takže náhled funguje před uložením, hned jak všechny soubory stromu prošly kontrolou;
@@ -3073,7 +3076,7 @@ export type PreviewModelImpactMutationVariables = { modelId: string; data: Model
  * odpovědi (barvu správné oblasti) nevrací, jen číslo otázky a důvod. Prázdné `quizzes` i `chapters` = náhrada
  * nic nerozbije. Uložení i s dopady nechá otázky v Kontrole kvízu (`issues`, `QUIZ_NEEDS_REPAIR`, R43). Kdo smí:
  * vlastník modelu a správce (`model.preview-impact`). Soubor ze stromu bez dokončené kontroly → `409
- * FILE_SCAN_PENDING`; neznámé `uploadId` → `422` (`UPLOAD_UNKNOWN`); CSV s chybnými řádky → `422 CSV_INVALID`; víc než 64 různých souborů CSV ve stromu → `422` (`CSV_FILE_COUNT`, `params.max`) bez čtení souborů. Každý soubor se čte jednou, i když ho strom jmenuje vícekrát.
+ * FILE_SCAN_PENDING`; neznámé `uploadId` → `422` (`UPLOAD_UNKNOWN`); CSV s chybnými řádky → `422 CSV_INVALID`; nový CSV, ve kterém má víc oblastí stejnou barvu → `422 CSV_COLOR_DUPLICATE`; víc než 64 různých souborů CSV ve stromu → `422` (`CSV_FILE_COUNT`, `params.max`) bez čtení souborů. Každý soubor se čte jednou, i když ho strom jmenuje vícekrát.
  *
  * **Kdy je náhled k dispozici:** CSV a textury se čtou přímo ze souborů v odkládací oblasti (jako je čte
  * `model-processing`), takže náhled funguje před uložením, hned jak všechny soubory stromu prošly kontrolou;

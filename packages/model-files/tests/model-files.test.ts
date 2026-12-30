@@ -8,6 +8,7 @@ import {
   checkMainTexture,
   draftTextures,
   detectFileType,
+  duplicateAreaColors,
   encodeModelDescription,
   fileRefFromUrl,
   inspectObj,
@@ -374,5 +375,29 @@ describe('FILE-014 / FILE-020 / FILE-021 download addresses', () => {
     expect(fileRefFromUrl('/api/models/m1/files/file-1/preview')).toEqual({ modelId: 'm1', fileId: 'file-1' });
     expect(fileRefFromUrl('/api/models/m1/files/')).toBeNull();
     expect(fileRefFromUrl('https://example.org/image.png')).toBeNull();
+  });
+});
+
+describe('a colour of several areas of one CSV (MOD-043)', () => {
+  const duplicates = (csv: string) => duplicateAreaColors(parseAreasCsv(csv).areas);
+
+  it('names every area of every such colour, whatever the case of the colour', () => {
+    expect(
+      duplicates('#FF0000;Hlavice\n#00ff00;Krk\n#ff0000; Tělo \n#ff0000;Hrbol\n#00FF00;Hrana\n#0000ff;Jiná'),
+    ).toEqual([
+      { color: '#ff0000', names: ['Hlavice', 'Tělo', 'Hrbol'] },
+      { color: '#00ff00', names: ['Krk', 'Hrana'] },
+    ]);
+  });
+
+  it('a line written twice is one area; colours that are only close are not the same', () => {
+    expect(duplicates('#ff0000;Hlavice\n#ff0000;Hlavice\n#ff0001;Krk')).toEqual([]);
+  });
+
+  it('lists at most 10 colours and 10 names of a colour', () => {
+    const rows = (n: number, color: (i: number) => number) =>
+      Array.from({ length: n }, (_, i) => `#${color(i).toString(16).padStart(6, '0')};Oblast ${i}`).join('\n');
+    expect(duplicates(rows(30, () => 1))[0]!.names).toHaveLength(10);
+    expect(duplicates(rows(30, (i) => i % 15))).toHaveLength(10);
   });
 });

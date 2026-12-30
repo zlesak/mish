@@ -215,7 +215,7 @@
       "id": "p15",
       "type": "paragraph",
       "data": {
-        "text": "Každý řádek má tvar <code>#rrggbb;Název oblasti</code> a soubor se jmenuje stejně jako textura, ke které patří (<code>oblasti.csv</code> k <code>oblasti.jpg</code>). Hlavní textura oblasti nemá. Soubor uložte v kódování UTF-8 (v Excelu „CSV UTF-8“)."
+        "text": "Každý řádek má tvar <code>#rrggbb;Název oblasti</code> a soubor se jmenuje stejně jako textura, ke které patří (<code>oblasti.csv</code> k <code>oblasti.jpg</code>). Hlavní textura oblasti nemá. Každá oblast jedné textury potřebuje vlastní barvu: soubor, ve kterém má víc oblastí stejnou barvu, formulář nepřijme a napíše které. Soubor uložte v kódování UTF-8 (v Excelu „CSV UTF-8“)."
       }
     }
   ]

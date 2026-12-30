@@ -45,6 +45,19 @@ describe('readCsvs (MOD-002, MOD-019 bound)', () => {
     });
   });
 
+  it('MOD-043: a new CSV with a colour of several areas is CSV_COLOR_DUPLICATE, a kept one is taken', async () => {
+    const files = new Map([[CSV, { fileName: 'oblasti.csv' }]]) as never;
+    const read = async () => Buffer.from('#a1b2c3;Hlavice\n#A1B2C3;Krk\n#000001;A\n#000001;B\n#000001;C\n');
+    expect(await readCsvs(tree(2, 1), files, read)).toEqual({
+      ok: false,
+      error: {
+        code: 'CSV_COLOR_DUPLICATE',
+        params: { fileName: 'oblasti.csv', areas: '#a1b2c3 (Hlavice; Krk), #000001 (A; B; C)' },
+      },
+    });
+    expect((await readCsvs(tree(2, 1), files, read, new Set([CSV]))).ok).toBe(true);
+  });
+
   it('MOD-019: distinct CSV uploads of a tree are counted once each', () => {
     expect(distinctCsvIds(tree(64, 64))).toEqual([CSV]);
     expect(distinctCsvIds(tree(2, 33, (t, c) => `csv-${t}-${c}`))).toHaveLength(66);

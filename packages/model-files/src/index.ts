@@ -12,7 +12,15 @@ export {
   type PngResult,
 } from './picture.js';
 export { baseName, extensionOf, MAX_NAME_LENGTH, safeFileName } from './names.js';
-export { parseAreasCsv, type Area, type CsvLineError, type ParsedCsv } from './csv.js';
+export {
+  duplicateAreaColors,
+  MAX_DUPLICATE_LISTED,
+  parseAreasCsv,
+  type Area,
+  type CsvLineError,
+  type DuplicateColor,
+  type ParsedCsv,
+} from './csv.js';
 export {
   checkFileTree,
   checkMainTexture,

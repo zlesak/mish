@@ -9,7 +9,7 @@ import { Global, Module, type INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { Ajv2020 } from 'ajv/dist/2020.js';
 import addFormats from 'ajv-formats';
-import { ObjectId, type GridFSFile, type MongoClient } from 'mongodb';
+import { Binary, ObjectId, type GridFSFile, type MongoClient } from 'mongodb';
 import request from 'supertest';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, inject, it, vi } from 'vitest';
 import { parse } from 'yaml';
@@ -2737,6 +2737,96 @@ describe('R2-MINOR-2: the upload deadline cuts a trickling upload (DEVCR R2-DL)'
   it('the deadline timer is clamped: a duration over the timer range never fires at once', () => {
     expect(uploadDeadlineMs(3600)).toBe(3_600_000);
     expect(uploadDeadlineMs(10 ** 9)).toBe(2 ** 31 - 1);
+  });
+});
+
+// ------------------------------------------------------------------------------- MOD-043 one colour, one area
+
+describe('MOD-043: a colour belongs to one area of a texture', () => {
+  const TWICE = Buffer.from('#00ff00;Krk\n#00FF00;Hrana\n');
+  const refused = {
+    code: 'CSV_COLOR_DUPLICATE',
+    params: { fileName: 'detail2.csv', areas: '#00ff00 (Krk; Hrana)' },
+  };
+
+  it('createModel fails its operation and leaves no model; the same colour in two textures is fine', async () => {
+    const res = await http()
+      .post('/api/models')
+      .set(await auth('alice-sub'))
+      .set('Idempotency-Key', key())
+      .send({ name: 'X', files: await replacementTree('alice-sub', TWICE) });
+    const op = await settle(res.body.id);
+    expect(op.state).toBe('failed');
+    expect(op.error).toMatchObject(refused);
+    expect(await models().countDocuments()).toBe(0);
+
+    const files = await replacementTree('alice-sub', Buffer.from('#00ff00;Krk\n'));
+    files.relatedFiles.push({
+      uploadId: await cleanUpload('alice-sub', 'other.jpg', jpeg(5)),
+      fileSenseType: 'OTHER_TEXTURE',
+      relatedFiles: [
+        {
+          uploadId: await cleanUpload('alice-sub', 'other.csv', Buffer.from('#00ff00;Hrana\n')),
+          fileSenseType: 'CSV_FILE',
+        },
+      ],
+    });
+    const two = await http()
+      .post('/api/models')
+      .set(await auth('alice-sub'))
+      .set('Idempotency-Key', key())
+      .send({ name: 'X', files });
+    expect((await settle(two.body.id)).state).toBe('succeeded');
+  });
+
+  it('updateModel with a new CSV fails and keeps the old files; the impact preview is 422', async () => {
+    const { id, doc } = await createModel();
+    const files = await replacementTree('alice-sub', TWICE);
+    const preview = await http()
+      .post(`/api/models/${id}/impact`)
+      .set(await auth('alice-sub'))
+      .send({ files });
+    expect(preview.status).toBe(422);
+    expect(preview.body).toMatchObject(refused);
+    expectShape(PROBLEM, preview.body);
+    const op = await replace(id, files, 1);
+    expect(op.error).toMatchObject(refused);
+    expect((await models().findOne({ _id: doc._id }))!.fileIds.sort()).toEqual([...doc.fileIds].sort());
+  });
+
+  it('a model stored with such a CSV is read and can be edited, with its files kept too', async () => {
+    const { id, doc, uploads: kept } = await createModel();
+    // As stored before the rule: the model's own CSV holds the colour twice.
+    const chunks = t.db.collection(`${FILES_BUCKET}.chunks`);
+    const data = Buffer.from('#00ff00;Krk\n#00ff00;Hrana\n');
+    await chunks.updateOne({ files_id: new ObjectId(kept.csv) }, { $set: { data: new Binary(data) } });
+    await gridFiles().updateOne({ _id: new ObjectId(kept.csv) }, { $set: { length: data.length } });
+    const rename = await http()
+      .put(`/api/models/${id}`)
+      .set(await auth('alice-sub'))
+      .set('Idempotency-Key', key())
+      .send({ name: 'Jiný název', version: 1 });
+    expect(rename.status, JSON.stringify(rename.body)).toBe(202);
+    const op = await replace(
+      id,
+      {
+        uploadId: kept.m,
+        fileSenseType: 'MODEL',
+        relatedFiles: [
+          { uploadId: kept.main, fileSenseType: 'MAIN_TEXTURE' },
+          {
+            uploadId: kept.detail,
+            name: 'Nový popisek',
+            fileSenseType: 'OTHER_TEXTURE',
+            relatedFiles: [{ uploadId: kept.csv, fileSenseType: 'CSV_FILE' }],
+          },
+        ],
+      },
+      2,
+    );
+    expect(op.state, JSON.stringify(op.error)).toBe('succeeded');
+    const after = (await models().findOne({ _id: doc._id }))!;
+    expect(after.otherTextures[0]!.areas.map((a) => a.name)).toEqual(['Krk']);
   });
 });
 

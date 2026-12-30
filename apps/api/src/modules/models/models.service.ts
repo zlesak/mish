@@ -599,7 +599,7 @@ export class ModelsService implements OnModuleInit {
     const checked = await this.checkUploads(files, principal.sub, undefined, doc);
     if (!checked.ok) return checked;
     const db = this.mongo.db();
-    const csv = await readCsvs(files, checked.value, (id) => readAll(db, new ObjectId(id)));
+    const csv = await readCsvs(files, checked.value, (id) => readAll(db, new ObjectId(id)), new Set(doc.fileIds));
     if (!csv.ok) return csv;
     return ok(
       draftTextures(
@@ -656,7 +656,9 @@ export class ModelsService implements OnModuleInit {
     );
 
     await ctx.progress(10, 'CSV');
-    const csv = await readCsvs(tree, files, (id) => readAll(ctx.db, new ObjectId(id)));
+    // A create has no files yet; a replacement's kept files are not checked for colours again.
+    const kept = new Set(model.fileIds);
+    const csv = await readCsvs(tree, files, (id) => readAll(ctx.db, new ObjectId(id)), kept);
     if (!csv.ok) {
       // With the compensation: without its `pending` a later run could not tell why it failed (#566).
       await this.failProcessing({
