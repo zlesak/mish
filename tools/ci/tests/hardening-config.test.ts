@@ -152,15 +152,11 @@ describe('nginx runs unprivileged (T-X-02)', () => {
   });
 });
 
-describe('Keycloak image and the OpenJDK AVX-512 mitigation', () => {
+describe('Keycloak image', () => {
   const keycloak = compose.services.keycloak!;
 
   it('is pinned by digest', () => {
     expect(keycloak.image).toMatch(/^quay\.io\/keycloak\/keycloak:\d+\.\d+\.\d+@sha256:[0-9a-f]{64}$/);
-  });
-
-  it('caps the JIT at AVX2 (CVE-2026-114938 needs AVX-512 VBMI intrinsics)', () => {
-    expect(keycloak.environment?.JAVA_OPTS_APPEND).toMatch(/(^|\s)-XX:UseAVX=2(\s|$)/);
   });
 });
 

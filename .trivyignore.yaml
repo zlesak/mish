@@ -26,28 +26,3 @@ vulnerabilities:
       makes the scan step fail closed (D3: an unchecked file is never used) and compose restarts it. No Debian fix
       exists yet. Reviewed 2026-11-28 (W15); upgrade clamav-debian as soon as its libxml2 is fixed.
     expired_at: 2027-02-26
-
-  # UBI9 base of quay.io/keycloak/keycloak:26.7.5 (and of every published 26.7/26.8 image on 2026-11-28). Accepted by
-  # the project owner on 2026-11-28 (W15) with a 30-day expiry; threat model T-X-07. M4: re-check both before the real
-  # VM and remove them as soon as a Keycloak image with the fixed packages exists.
-  - id: CVE-2026-114406
-    purls:
-      - pkg:rpm/redhat/ca-certificates
-    statement: >-
-      Not reachable. The fix distrusts eMudhra intermediate CAs in the system trust store. Keycloak here makes no
-      outbound TLS connection (the database, JWKS and the gateway are plain HTTP/JDBC on the internal compose
-      network; no identity brokering, no SMTP over TLS configured), so the trust store is never consulted. Reviewed
-      2026-11-28 (W15); re-check when an identity provider or mail server is configured (M4).
-    expired_at: 2026-12-28
-  - id: CVE-2026-114938
-    purls:
-      - pkg:rpm/redhat/java-21-openjdk-headless
-    statement: >-
-      Mitigated, not unreachable. Remote code execution via memory corruption in JIT code that uses AVX-512 VBMI on
-      x86-64. infra/compose.yaml starts Keycloak with -XX:UseAVX=2, which caps HotSpot at AVX2 so no AVX-512 code is
-      generated. On amd64 (emulated) the flag is accepted and reaches the JVM (jcmd VM.flags: UseAVX=2 from the
-      command line), but the effect is not observable under emulation, whose CPU has no AVX-512 (the default is 2
-      there as well); confirm on the real AVX-512 VM in M4 that the default is 3 and the flag lowers it to 2. arm64
-      JVMs do not have the option and ignore it (IgnoreUnrecognizedVMOptions); the CVE is x86-only. Reviewed 2026-11-28 (W15); remove the entry
-      and the flag as soon as a Keycloak image ships java-21-openjdk >= 21.0.13.1.2.
-    expired_at: 2026-12-28
