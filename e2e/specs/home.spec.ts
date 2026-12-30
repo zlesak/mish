@@ -234,6 +234,62 @@ test('a narrow window with large text: each button of the opening is seen whole 
   }
 });
 
+// #911: the application renders its page over the pre-rendered one; the keyboard stays where it was on it.
+test(
+  'the focus stays where it was put before the application took the page over',
+  { tag: '@cross-browser' },
+  async ({ page, browserName }) => {
+    // WebKit on a Mac goes to links with Option+Tab only.
+    const tab = browserName === 'webkit' ? 'Alt+Tab' : 'Tab';
+    /** Opens `/` with the application's code held back; returns what lets it go. */
+    const open = async () => {
+      let go = () => {};
+      const held = new Promise<void>((done) => (go = done));
+      await page.route('**/static/js/**', async (route) => {
+        await held;
+        await route.fallback();
+      });
+      await page.goto('/', { waitUntil: 'commit' });
+      await expect(h1(page)).toBeVisible();
+      return async () => {
+        go();
+        await expect(page.locator('[data-prerendered]')).toHaveCount(0);
+      };
+    };
+    const start = intro(page).getByRole('link', { name: landing.start });
+    let takeOver = await open();
+    await expect(async () => {
+      await page.keyboard.press(tab);
+      await expect(start).toBeFocused({ timeout: 100 });
+    }).toPass();
+    await takeOver();
+    await expect(start).toBeFocused();
+
+    takeOver = await open();
+    const chapter = page.locator('#chapter').getByRole('heading');
+    await chapter.click();
+    const scrolled = await page.evaluate(() => scrollY);
+    await takeOver();
+    await expect(chapter).toBeFocused();
+    await expect(chapter).toHaveCSS('outline-style', 'none');
+    expect(await page.evaluate(() => scrollY)).toBe(scrolled);
+    // The keyboard goes on from the text clicked, not from the top of the page.
+    await page.keyboard.press(tab);
+    expect(await chapter.evaluate((heading) => heading.compareDocumentPosition(document.activeElement!))).toBe(
+      4 /* Node.DOCUMENT_POSITION_FOLLOWING */,
+    );
+
+    // One who has only scrolled stays where they were, with the focus on nothing.
+    takeOver = await open();
+    await page.mouse.wheel(0, 600);
+    await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(0);
+    const readTo = await restingAt(page);
+    await takeOver();
+    expect(await restingAt(page)).toBe(readTo);
+    expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
+  },
+);
+
 test('steps: keys scroll the page also after a click into its text', async ({ page }) => {
   await page.goto('/');
   // The app's own page: it replaces the prerendered one, and with it what was focused there.

@@ -6,6 +6,7 @@ import { initWebFlags } from '@mish/flags/web';
 import { createI18n } from '@mish/i18n';
 import { watchHistorySteps } from '@mish/ui/page';
 import { authSettings } from './auth/config';
+import { renderKeepingPlace } from './landing/keepPlace';
 import { loadLanding } from './landing/load';
 import { startShellRum } from './observability/rum';
 import { paths } from './paths';
@@ -64,7 +65,8 @@ void Promise.all([createI18n({ language: storedLanguage(), namespaces }), callba
     reloadText = (signedOut) =>
       signedOut ? i18n.t('session.signedOutReload', { ns: 'shell' }) : i18n.t('session.reload', { ns: 'shell' });
     signOutText = () => i18n.t('session.finishSignOut', { ns: 'shell' });
-    createRoot(root).render(<Root i18n={i18n} queryClient={createQueryClient()} />);
+    // #911: the keyboard stays where it was on the pre-rendered landing page.
+    renderKeepingPlace(root, () => createRoot(root).render(<Root i18n={i18n} queryClient={createQueryClient()} />));
     void startShellRum();
   },
 );
