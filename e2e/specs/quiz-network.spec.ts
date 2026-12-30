@@ -230,6 +230,30 @@ test.describe('quiz player over the network (M3-9)', { tag: ['@quizzes', '@stack
     expect(firstModel).toBeLessThan(FIRST_MODEL_LIMIT_MS);
   });
 
+  // #876: the minute comes up while the model covers the screen; the jump on Playwright's clock is its student's wait.
+  test('ASM-011: a minute before the end the student is warned in full screen too', async ({ page, context }) => {
+    test.setTimeout(120_000);
+    const quiz = await quizOfAlice({ texture: true, timeLimit: 2 });
+    await useSession(context, 'bart');
+    await page.clock.install();
+    await openAttempt(page, quiz);
+    const webgl2 = await page.evaluate(() => !!document.createElement('canvas').getContext('webgl2'));
+    test.skip(!webgl2, 'no WebGL 2 here: no model to show in full screen');
+    await stepButton(page, 6).click();
+    await modelRendered(page);
+    await page.getByRole('button', { name: catalogText('viewer:controls.fullscreen'), exact: true }).click();
+    const full = page.locator('[data-fullscreen-root][data-fullscreen]');
+    const title = full.getByText(p.timer.warningTitle, { exact: true });
+    await expect(full.getByText(TEXTURE_QUESTION, { exact: true })).toBeVisible();
+    await expect(title).toHaveCount(0);
+    await page.clock.fastForward('01:05');
+    await expect(title).toBeInViewport({ ratio: 1 });
+    await expect(full.getByText(TEXTURE_QUESTION, { exact: true })).toBeInViewport({ ratio: 1 });
+    await expect(
+      full.getByRole('button', { name: catalogText('viewer:controls.exitFullscreen'), exact: true }),
+    ).toBeInViewport({ ratio: 1 });
+  });
+
   // The page's side of the end of a 1-minute limit on Playwright's clock (#336): the countdown runs on the page's
   // monotonic clock (`performance.now`, apps/quizzes countdown.ts) and the page submits by itself when its own count
   // reaches the margin (ASM-013, ASM-015), so jumping the page's clock past the minute is the student's minute without

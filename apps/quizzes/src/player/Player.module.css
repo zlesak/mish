@@ -400,6 +400,19 @@ fieldset.card {
   gap: var(--mish-space-3);
 }
 
+/* The warning about the time stays in sight however far the question is scrolled (#876). */
+.fullWarning {
+  position: sticky;
+  z-index: var(--mish-z-header);
+  inset-block-start: 0;
+  background: var(--mish-color-surface);
+}
+
+/* What the keyboard reaches is not left under it. */
+.fullWarning ~ * label {
+  scroll-margin-block-start: 8rem;
+}
+
 .lettersLegend {
   margin-block-end: var(--mish-space-1);
   padding: 0;

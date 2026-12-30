@@ -28,6 +28,7 @@ import { QuestionInput, shownOrder } from './questions';
 import { AnswerSaver, type SaveStatus } from './saves';
 import { isExpired, notCounted, type AttemptQueue, type QueuedAnswers } from './localQueue';
 import { useTypeLabel } from './labels';
+import { TimeWarningContext, useTimeWarning } from './timeWarning';
 import { loginPutOff } from './loginPutOff';
 import type { Ending, LostReason } from './EndingDialog';
 import { AttemptColumns } from './AttemptColumns';
@@ -130,7 +131,7 @@ export function AttemptView({
     const current = row?.querySelector<HTMLElement>('[aria-current]');
     if (row && current) row.scrollLeft = current.offsetLeft - (row.clientWidth - current.offsetWidth) / 2;
   }, [step]);
-  const [warning, setWarning] = useState(false);
+  const { came: warned, raise: warn, onFullscreen } = useTimeWarning();
   /**
    * Answers of another window are shown (#716). 'gaveWay': a change not sent from here is gone with them; 'held' and
    * 'replaced' (the same two, after a press): the quiz waits to be handed in.
@@ -512,13 +513,13 @@ export function AttemptView({
     const tick = () => {
       if (doneRef.current) return;
       const at = playerClock.now();
-      if (countdown.takeWarning(at)) setWarning(true);
+      if (countdown.takeWarning(at)) warn();
       if (countdown.takeExpiry(at)) void submitRef.current(true);
     };
     tick();
     const id = setInterval(tick, TICK_MS);
     return () => clearInterval(id);
-  }, [countdown]);
+  }, [countdown, warn]);
 
   // Back from a hidden tab or a sleeping laptop: timers were throttled and the monotonic clock may have stood still, so
   // ask the server how much is left (and whether the attempt is still open) instead of trusting the count (NIT-1).
@@ -691,6 +692,9 @@ export function AttemptView({
     }
   };
 
+  const warningUp = warned !== null && !(sending && putOff);
+  const timeWarning = countdown.hasLimit ? { up: warningUp, speak: warned === 'full', onFullscreen } : null;
+
   const goTo = (index: number) => {
     if (index !== stepRef.current) leaveStep();
     stepRef.current = index;
@@ -702,7 +706,7 @@ export function AttemptView({
     <Page
       title={attempt.quizName}
       sceneContent={(heading) => (
-        <>
+        <TimeWarningContext value={timeWarning}>
           <AttemptColumns
             bar={
               <>
@@ -803,8 +807,13 @@ export function AttemptView({
             }
             messages={
               <>
-                {warning && !(sending && putOff) ? (
-                  <Notification tone="warning" title={t('player.timer.warningTitle')}>
+                {warningUp ? (
+                  // Said here only when it came up outside full screen (#876).
+                  <Notification
+                    tone="warning"
+                    title={t('player.timer.warningTitle')}
+                    {...(warned === 'page' ? null : { live: 'off' as const })}
+                  >
                     {t('player.timer.warningText')}
                   </Notification>
                 ) : null}
@@ -964,7 +973,7 @@ export function AttemptView({
               <EndingDialog ending={ending} onResult={onResult} />
             </LazySection>
           ) : null}
-        </>
+        </TimeWarningContext>
       )}
     />
   );
