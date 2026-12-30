@@ -104,7 +104,7 @@ const onCreated = vi.fn();
 let findings: EditorFinding[];
 
 /** The hook over the real form state and a fake rich-text editor; the editor's own check is `findings`. */
-function save({ isNew = false, published = false } = {}) {
+function save({ isNew = false, published = false, typed = async () => content, lostPictures = (): number => 0 } = {}) {
   const chapter: Chapter | undefined = isNew ? undefined : published ? { ...stored, state: 'published' } : stored;
   findings = [];
   const client = testQueryClient();
@@ -127,7 +127,7 @@ function save({ isNew = false, published = false } = {}) {
         setOpen,
         onAskReaders,
         setRefused,
-        editorRef: { current: { save: async () => content, lostPictures: () => 0 } as never },
+        editorRef: { current: { save: typed, lostPictures } as never },
         blockedRef: { current: null },
         restored: false,
         stayed: false,
@@ -180,6 +180,37 @@ describe('useChapterSave', () => {
     expect(lines()).toEqual(['PUT /api/chapters/c1']);
     expect(requests[0]!.body).toMatchObject({ name: 'Kost II', version: 1 });
     expect(titles()).toEqual([t('editor.toast.saved')]);
+  });
+
+  it('#881: two presses while the editor still stores a picture save once', async () => {
+    let stored!: () => void;
+    const picture = new Promise<ChapterContent>((resolve) => (stored = () => resolve(content)));
+    const s = save({ typed: () => picture });
+    s.rename('Kost II');
+    const first = await s.start(() => s.hook().requestSave('draft'));
+    const second = await s.start(() => s.hook().requestSave('draft'));
+    stored();
+    await first.end();
+    await second.end();
+    expect(lines()).toEqual(['PUT /api/chapters/c1']);
+  });
+
+  it('CH-033: a picture lost before a second press, while another is still stored, stops that press too', async () => {
+    const { answer: typed, release } = gated(() => content as never);
+    let lost = 0;
+    const { hook, rename, start } = save({ typed: typed as never, lostPictures: () => lost });
+    rename('Femur II');
+    const first = await start(() => hook().requestSave('draft'));
+    lost = 1;
+    const second = await start(() => hook().requestSave('draft'));
+    release();
+    await first.end();
+    await second.end();
+    expect(lines()).not.toContain('PUT /api/chapters/c1');
+    expect(hook().state.picturesLost).toBe(1);
+    // Told: the next one saves.
+    await act(async () => void (await hook().requestSave('draft')));
+    expect(lines().filter((line) => line === 'PUT /api/chapters/c1')).toHaveLength(1);
   });
 
   it('edits made while the save runs stay unsaved, and the editor stays', async () => {

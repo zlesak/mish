@@ -1,6 +1,6 @@
 // #660: the bar with "Uložit" of the editors. Where it stands is its stylesheet (jsdom has no layout).
 import { createRef } from 'react';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createI18n, I18nextProvider, type I18n } from '@mish/i18n';
@@ -747,5 +747,82 @@ describe('a bar that is gone leaves nothing behind (#815)', () => {
     set.mockClear();
     window.dispatchEvent(new Event('resize'));
     expect(set).not.toHaveBeenCalled();
+  });
+});
+
+describe('a press on the bar while it would be let go (#881)', () => {
+  let covered = 0;
+  const viewport = Object.assign(new EventTarget(), { scale: 1 });
+  Object.defineProperty(viewport, 'height', { get: () => window.innerHeight - covered });
+  const keyboard = (px: number) => {
+    covered = px;
+    viewport.dispatchEvent(new Event('resize'));
+  };
+  const unstuck = () => bar().hasAttribute('data-unstuck');
+  const button = () => screen.getByRole('button', { name: 'Uložit' });
+  const later = () => act(() => vi.advanceTimersByTime(200));
+  const stand = () => {
+    covered = 0;
+    layout(64);
+    vi.stubGlobal('visualViewport', viewport);
+    vi.useFakeTimers();
+    view();
+  };
+  afterEach(() => vi.useRealTimers());
+
+  const press = () => fireEvent.pointerDown(button(), { button: 0, buttons: 1 });
+
+  it.each([
+    ['is released', () => fireEvent.pointerUp(button())],
+    ['is cancelled', () => fireEvent.pointerCancel(button())],
+    ['ends unsaid, and the mouse moves with no button', () => fireEvent.pointerMove(document.body, { buttons: 0 })],
+    ['ends unsaid, and a key is pressed', () => fireEvent.keyDown(document.body, { key: 'Tab' })],
+    ['ends unsaid, and the next one starts elsewhere', () => fireEvent.pointerDown(document.body, { button: 0 })],
+    ['ends in a context menu', () => fireEvent.contextMenu(button())],
+    ['ends in another window', () => fireEvent.blur(window)],
+  ])('stays where it is until the press %s', (_, end) => {
+    stand();
+    press();
+    keyboard(300);
+    later();
+    expect(unstuck()).toBe(false);
+    end();
+    // The click that follows a release still finds the button in its place.
+    expect(unstuck()).toBe(false);
+    later();
+    expect(unstuck()).toBe(true);
+  });
+
+  it('brings the pressed button into the window once it is let go', () => {
+    stand();
+    const shown = vi.spyOn(Element.prototype, 'scrollIntoView');
+    button().focus();
+    press();
+    keyboard(300);
+    fireEvent.pointerUp(button());
+    expect(shown).not.toHaveBeenCalled();
+    later();
+    expect(shown.mock.instances).toEqual([button()]);
+  });
+
+  it('nor does it come back under the pointer', () => {
+    stand();
+    keyboard(300);
+    press();
+    keyboard(0);
+    expect(unstuck()).toBe(true);
+    fireEvent.pointerUp(button());
+    later();
+    expect(unstuck()).toBe(false);
+  });
+
+  it('a press elsewhere or by another mouse button holds nothing', () => {
+    stand();
+    fireEvent.pointerDown(document.body, { button: 0 });
+    keyboard(300);
+    expect(unstuck()).toBe(true);
+    fireEvent.pointerDown(button(), { button: 2 });
+    keyboard(0);
+    expect(unstuck()).toBe(false);
   });
 });

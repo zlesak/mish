@@ -115,6 +115,8 @@ export function useChapterSave(input: ChapterSaveInput) {
   const failure = failureOf(state.status);
   // The button the conflict dialog gives the focus back to.
   const fromRef = useRef('main');
+  // The latest press of a save button: an earlier one that still waits for the editor is dropped (#881).
+  const pressRef = useRef(0);
 
   const dirty = saving === null && form.changed;
   // #715: a delete loses nothing; any other save on its way is unsaved work until the server has answered.
@@ -124,6 +126,8 @@ export function useChapterSave(input: ChapterSaveInput) {
   const lostPictures = () => editorRef.current?.lostPictures() ?? 0;
   // The pictures lost before the question about leaving opened: the notice of a later one is behind it.
   const lostAtQuestionRef = useRef<number | null>(null);
+  // Before the press that waits for the editor.
+  const lostAtPressRef = useRef<number | null>(null);
   const asked = guard.pending !== null;
   useEffect(() => {
     lostAtQuestionRef.current = asked ? (editorRef.current?.lostPictures() ?? 0) : null;
@@ -197,9 +201,16 @@ export function useChapterSave(input: ChapterSaveInput) {
 
   async function requestSave(intent: SaveIntent) {
     dispatch({ type: 'writeAsked' });
-    const lostBefore = lostAtQuestionRef.current ?? lostPictures();
+    const press = ++pressRef.current;
+    // A press that takes over from a waiting one also takes over what was lost since.
+    const lostBefore = lostAtPressRef.current ?? lostAtQuestionRef.current ?? lostPictures();
+    lostAtPressRef.current = lostBefore;
+    // Takes long while a pasted picture is on its way.
     const latest = await currentCheck();
-    // A picture that failed while this press waited, or behind the question about leaving: the author reads about it before anything is sent (CH-033).
+    if (press !== pressRef.current) return;
+    lostAtPressRef.current = null;
+    // A picture that failed while this press waited, or behind the question about leaving: the author reads about it
+    // before anything is sent (CH-033).
     const lost = lostPictures() - lostBefore;
     if (lost > 0) {
       dispatch({ type: 'picturesLost', count: lost });
