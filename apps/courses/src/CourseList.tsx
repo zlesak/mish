@@ -1,5 +1,5 @@
 import { browserStorage } from '@mish/auth';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { keepPreviousData } from '@tanstack/react-query';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { MAX_SEARCH_TEXT, shortenQuery } from '@mish/api-client';
@@ -64,7 +64,8 @@ const shortened = (description: string) => description.replace(/\s*\n\s*/g, '\n'
  * with a chapter they may read (`visible=true`, CRS-030), search and sort only. A teacher: their own courses or all of
  * them (Zobrazit, Q10 A), Stav, with "Nový kurz". An admin: all courses and Stav (no creating, D2).
  * "Zapsat se kódem" is a dialog over the list; `/courses/join` is the list with that dialog open (#863). Before the
- * sign-in that address is titled by it, so the visitor knows what they sign in for.
+ * sign-in that address is titled by it, so the visitor knows what they sign in for. Its button adds a history entry of
+ * the same address (#881), so Back closes the dialog and the list stays.
  */
 export function CourseListPage(props: RemoteAppProps) {
   const { t } = useTranslation('courses');
@@ -76,6 +77,9 @@ export function CourseListPage(props: RemoteAppProps) {
   );
 }
 
+/** The state of the history entry the button adds; `search`: the list's query under the dialog. */
+type JoinEntry = { join?: { search: string } } | null;
+
 function useAtJoin(basePath: string): boolean {
   return useLocation().pathname.replace(/\/+$/, '') === hrefs.join(basePath);
 }
@@ -86,14 +90,19 @@ function Listing({ Page, basePath }: RemoteAppProps) {
   const viewer = useViewer();
   const canManage = useCourseManager();
   const [params, setParams] = useSearchParams();
-  const filters = useFilterState(filterSchema, [params, setParams]);
+  const location = useLocation();
+  const { search } = location;
+  const pressed = (location.state as JoinEntry)?.join;
+  // A search still waiting for its pause is written while the dialog is open: the entry stays the dialog's.
+  const filters = useFilterState(filterSchema, [
+    params,
+    (next, options) => setParams(next, { ...options, ...(pressed ? { state: location.state as unknown } : {}) }),
+  ]);
   const { values } = filters;
   const teacher = viewer.isTeacher;
   const navigate = useNavigate();
-  const { search } = useLocation();
   const atJoin = useAtJoin(basePath);
-  const [joinPressed, setJoinPressed] = useState(false);
-  const joining = joinPressed || atJoin;
+  const joining = pressed !== undefined || atJoin;
   const manager = isStaff(viewer);
   const scoped = hasScope(viewer);
 
@@ -135,11 +144,22 @@ function Listing({ Page, basePath }: RemoteAppProps) {
     }, 50);
     return () => clearTimeout(timer);
   }, [joining, empty]);
+  const openJoin = () => {
+    // Pressed again before the dialog covers the button: one entry, so one Back closes it.
+    if (!pressed) void navigate({ pathname: basePath, search }, { state: { ...SAME_PAGE_STATE, join: { search } } });
+  };
+  // One step back per opened dialog: a second press of "close" before it is gone would leave the list.
+  const leftRef = useRef(false);
+  useEffect(() => {
+    if (!joining) leftRef.current = false;
+  }, [joining]);
   const closeJoin = () => {
-    setJoinPressed(false);
-    if (!atJoin) return;
-    refocusJoinRef.current = 'title';
-    // In place of the entry of /courses/join: Back does not stop at the list twice.
+    if (leftRef.current) return;
+    leftRef.current = true;
+    if (!atJoin && pressed?.search === search) return void navigate(-1);
+    if (atJoin) refocusJoinRef.current = 'title';
+    // In place of the entry of /courses/join, or of the button's once the search under it has changed: Back does not
+    // stop at the dialog's entry.
     void navigate({ pathname: basePath, search }, { replace: true, state: SAME_PAGE_STATE });
   };
   // #443: the h1 names the listing: after a pressed "Zkusit znovu" that brought the courses, the keyboard goes there (one
@@ -165,7 +185,7 @@ function Listing({ Page, basePath }: RemoteAppProps) {
         variant="secondary"
         onPress={() => {
           refocusJoinRef.current = null;
-          setJoinPressed(true);
+          openJoin();
         }}
         data-tour="courses-join"
       >
@@ -256,7 +276,7 @@ function Listing({ Page, basePath }: RemoteAppProps) {
             <Button
               onPress={() => {
                 refocusJoinRef.current = 'empty';
-                setJoinPressed(true);
+                openJoin();
               }}
             >
               {t('list.joinByCode')}

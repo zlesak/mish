@@ -6,7 +6,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { I18n } from '@mish/i18n';
 import { fakeAuth, tokensFor } from '../auth';
-import { currentLocation, loadI18n, remote } from '../render';
+import { browserRemote, browserStep, currentLocation, goTo, loadI18n, remote } from '../render';
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
@@ -187,5 +187,94 @@ describe('#863: "Zapsat se kódem" is a dialog over the list of courses', () => 
     await waitFor(() => expect(currentLocation()).toBe('/courses'));
     expect(dialog()).toBeNull();
     await waitFor(() => expect(document.activeElement).toBe(opener()));
+  });
+});
+
+describe('#881: Back closes the dialog opened by its button, and the list stays', () => {
+  const dialog = () => screen.queryByRole('dialog', { name: t('join.title') });
+  const button = () => document.querySelector<HTMLButtonElement>('[data-tour="courses-join"]')!;
+  const course = { id: 'K', name: 'Mozek', state: 'published', version: 1, ownerIds: [], chapterIds: ['c1'] };
+  /** The list, come to from another page, with a search; then the dialog by its button. */
+  const open = async () => {
+    courses = [course];
+    const user = userEvent.setup();
+    render(browserRemote(i18n, '/courses/groups'));
+    await screen.findByRole('heading', { level: 1 });
+    await act(async () => void goTo('/courses?q=mo'));
+    await screen.findByRole('link', { name: 'Mozek' });
+    await user.click(button());
+    await screen.findByRole('dialog', { name: t('join.title') });
+    return user;
+  };
+  const listKept = async () => {
+    await waitFor(() => expect(dialog()).toBeNull());
+    expect(currentLocation()).toBe('/courses?q=mo');
+    await waitFor(() => expect(document.activeElement).toBe(button()));
+  };
+  /** The entry before the list: nothing of the dialog is between. */
+  const oneStepFromGroups = async () => {
+    await browserStep(-1);
+    await waitFor(() => expect(currentLocation()).toBe('/courses/groups'));
+  };
+
+  it('Back closes it over the same list, not read again; Forward opens it again', async () => {
+    await open();
+    const before = listReads;
+    await browserStep(-1);
+    await listKept();
+    expect(listReads).toBe(before);
+    await browserStep(1);
+    await screen.findByRole('dialog', { name: t('join.title') });
+    expect(currentLocation()).toBe('/courses?q=mo');
+  });
+
+  it.each(['the button', 'Escape', 'a press outside'])(
+    'closed by %s: no entry of the dialog is left behind',
+    async (way) => {
+      const user = await open();
+      const steps = vi.spyOn(window.history, 'go');
+      const close = within(dialog()!).getByRole('button', { name: t('join.close') });
+      if (way === 'Escape') await user.keyboard('{Escape}');
+      // The dimmed page around the dialog's window.
+      else if (way === 'a press outside')
+        await user.click(document.body.querySelector<HTMLElement>('[data-placement]')!);
+      else await user.click(close);
+      await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+      await listKept();
+      // One step back and nothing added.
+      expect(steps.mock.calls).toEqual([[-1]]);
+      steps.mockRestore();
+      await oneStepFromGroups();
+    },
+  );
+
+  it('after joining, "Přejít na kurzy", pressed twice, goes one step back', async () => {
+    const user = await open();
+    await user.keyboard('ABCD2345{Enter}');
+    const done = await screen.findByRole('button', { name: t('join.toCourses') });
+    const steps = vi.spyOn(window.history, 'go');
+    act(() => {
+      done.click();
+      done.click();
+    });
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    await listKept();
+    expect(steps.mock.calls).toEqual([[-1]]);
+    steps.mockRestore();
+    await oneStepFromGroups();
+  });
+
+  it('a search written after the dialog opened keeps it open; closing keeps the search', async () => {
+    courses = [course];
+    const user = userEvent.setup();
+    render(browserRemote(i18n, '/courses'));
+    await screen.findByRole('link', { name: 'Mozek' });
+    await user.type(screen.getByRole('searchbox'), 'mo');
+    await user.click(button());
+    await screen.findByRole('dialog', { name: t('join.title') });
+    await waitFor(() => expect(currentLocation()).toBe('/courses?q=mo'));
+    expect(dialog()).toBeTruthy();
+    await user.keyboard('{Escape}');
+    await listKept();
   });
 });

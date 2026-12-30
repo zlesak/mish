@@ -74,6 +74,28 @@ test('the dialog of a new group: Escape, a press outside, Enter', tags, async ({
   await expect(dialog.getByRole('alert')).toHaveText(catalogText('errors:NOT_PERMITTED'));
 });
 
+test('Back closes the dialog opened by its button, and the list stays', tags, async ({ page }) => {
+  await page.goto('/courses/groups');
+  await expect(page.getByRole('heading', { level: 1, name: catalogText('groups:list.title') })).toBeVisible();
+  await page.goto('/courses');
+  const open = page.locator('[data-tour="courses-join"]');
+  const dialog = page.getByRole('dialog', { name: catalogText('groups:join.title') });
+  await open.click();
+  await expect(dialog.getByRole('textbox')).toBeFocused();
+  await page.goBack();
+  await expect(dialog).toBeHidden();
+  await expect(page).toHaveURL(/\/courses$/);
+  await expect(open).toBeFocused();
+  // Closed by Escape: the next Back leaves the list.
+  await open.click();
+  await expect(dialog.getByRole('textbox')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(open).toBeFocused();
+  await page.goBack();
+  await expect(page).toHaveURL(/\/courses\/groups$/);
+});
+
 test(
   '"/courses/join" is the list with the dialog; closing leaves "/courses" with no extra step',
   tags,
