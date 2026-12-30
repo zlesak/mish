@@ -147,7 +147,10 @@ for (const [name, upright] of [
               next();
             }),
         );
+      // The page keeps the reader's place over turns until they move it: an input comes before their scroll.
+      const readerMoves = () => page.keyboard.press('Shift');
       const readerAt = async (scene: string) => {
+        await readerMoves();
         await page.locator(`main #${scene}`).evaluate((element) => element.scrollIntoView({ behavior: 'instant' }));
         await settled();
         await expect.poll(step).toBe(scene);
@@ -175,7 +178,9 @@ for (const [name, upright] of [
             (section) => section.getBoundingClientRect().top < line,
           );
         }, blocks);
-      for (const index of [1, 2]) {
+      // Not the first one, the features: where the page snaps, it cannot rest with them at that line.
+      for (const index of [1, 2, 3]) {
+        await readerMoves();
         await page
           .locator(blocks)
           .nth(index)

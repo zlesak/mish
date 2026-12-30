@@ -167,7 +167,7 @@ describe('useStepScroll', () => {
       fireEvent.resize(window);
       // What the browser does to the position on the way.
       scrollTo(moved);
-      vi.advanceTimersByTime(100);
+      vi.advanceTimersByTime(1000);
     };
 
     it('keeps the reader on their step, both ways and several times', () => {
@@ -195,6 +195,45 @@ describe('useStepScroll', () => {
       resize([390, 844]);
       scrollTo(1900);
       resize([390, 300], 0);
+      expect(into).not.toHaveBeenCalled();
+    });
+
+    it('takes a turn reported as two resizes, the width first, as one', () => {
+      story();
+      scrollTo(1900);
+      resize([844, 390], 900);
+      for (const size of [
+        [390, 390],
+        [390, 844],
+      ] as const) {
+        [width, height] = size;
+        fireEvent.resize(window);
+        // The browser's own scroll between the two, and frames enough for the page to act on the first.
+        scrollTo(0);
+        vi.advanceTimersByTime(100);
+      }
+      expect(y).toBe(tops().quiz);
+    });
+
+    it('keeps the place where the page could not be moved there, until the reader scrolls', () => {
+      story();
+      scrollTo(1900);
+      // On its side the page ends before the step: it stays short of it.
+      into.mockImplementation(() => (y = width < height ? tops().quiz : 500));
+      resize([844, 390], 0);
+      expect(y).toBe(500);
+      resize([390, 844]);
+      expect(y).toBe(tops().quiz);
+    });
+
+    it('does not put back a reader who moves the page right after the turn', () => {
+      story();
+      scrollTo(1900);
+      [width, height] = [844, 390];
+      fireEvent.resize(window);
+      fireEvent.touchStart(window);
+      scrollTo(0);
+      vi.advanceTimersByTime(1000);
       expect(into).not.toHaveBeenCalled();
     });
   });

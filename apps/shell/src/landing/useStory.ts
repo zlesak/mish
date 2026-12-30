@@ -67,6 +67,9 @@ function arrives(navigation: `${NavigationType}`): boolean {
   return first && opened?.type !== 'reload' && opened?.type !== 'back_forward';
 }
 
+/** A turn of the device is over when no resize has come for this long, ms. */
+const TURN_QUIET = 500;
+
 /**
  * The step on screen: the last section (`data-scene`) that starts above the middle of the window (lower on a narrow
  * screen, where the content is below the stage). Turning the device keeps the reader on it, below the story
@@ -84,10 +87,14 @@ export function useStepScroll(rootRef: RefObject<HTMLElement | null>, navigation
 
     const sections = [...root.querySelectorAll<HTMLElement>('[data-scene]')];
     // What the reader reads, a step or below the story a block and how far into it, and the window it was read in (#878).
+    // It changes with a scroll, not with a turn, so turning back finds it also where the page could not be moved there.
     const rest = [...(root.nextElementSibling?.children ?? [])] as HTMLElement[];
     let held: { element: HTMLElement | undefined; into?: number } | undefined;
     let [width, height] = [window.innerWidth, window.innerHeight];
+    let frame = 0;
+    // While the window is changing its width: the browser may report one turn in several steps.
     let turning = 0;
+    let turned = false;
     const middle = () => window.innerHeight * (window.matchMedia?.(WIDE).matches === false ? 0.75 : 0.55);
     const lastAbove = (elements: HTMLElement[], line: number) => {
       let current = elements[0];
@@ -101,14 +108,16 @@ export function useStepScroll(rootRef: RefObject<HTMLElement | null>, navigation
       const box = element.getBoundingClientRect();
       return { element, into: (line - box.top) / box.height };
     };
-    const update = () => {
+    const show = () => {
       const current = lastAbove(sections, middle());
       if (current) setScene(current.dataset['scene'] as Scene);
+    };
+    const update = () => {
+      show();
       // What moves the page while the window changes its width says nothing about the reader.
       if (!turning && window.innerWidth === width) held = placeNow();
     };
     const putBack = () => {
-      turning = 0;
       const { element, into } = held ?? {};
       if (element) {
         const moved = element !== placeNow().element;
@@ -123,24 +132,40 @@ export function useStepScroll(rootRef: RefObject<HTMLElement | null>, navigation
           else element.scrollIntoView?.({ behavior: 'instant' });
         }
       }
-      update();
+      show();
+    };
+    // Over: the window is what it is now. Also as soon as the reader moves the page themselves: they are not put back.
+    const settled = () => {
+      cancelAnimationFrame(frame);
+      window.clearTimeout(turning);
+      turning = 0;
+      turned = false;
+      [width, height] = [window.innerWidth, window.innerHeight];
+    };
+    const taken = () => {
+      if (turning) settled();
     };
     // Turning the device changes the heights, so the same position is another place, and Chromium may snap to the top
     // of the page. A change of the height alone (the browser's bars, a keyboard) is no turn.
     const resize = () => {
-      const turned = window.innerWidth !== width && window.innerWidth > window.innerHeight !== width > height;
-      [width, height] = [window.innerWidth, window.innerHeight];
-      if (!turned && !turning) return update();
-      cancelAnimationFrame(turning);
-      // Once the new layout stands and the browser has snapped or clamped.
-      turning = requestAnimationFrame(() => (turning = requestAnimationFrame(putBack)));
+      show();
+      if (!turning && window.innerWidth === width) {
+        height = window.innerHeight;
+        return;
+      }
+      turned ||= window.innerWidth !== width && window.innerWidth > window.innerHeight !== width > height;
+      cancelAnimationFrame(frame);
+      window.clearTimeout(turning);
+      // Once the new layout stands and the browser has snapped or clamped, and again once no more resizes come.
+      if (turned) frame = requestAnimationFrame(() => (frame = requestAnimationFrame(putBack)));
+      turning = window.setTimeout(() => {
+        const back = turned;
+        settled();
+        if (back) putBack();
+        else held = placeNow();
+      }, TURN_QUIET);
     };
-    // A reader who is already moving the page is not put back.
-    const taken = () => {
-      cancelAnimationFrame(turning);
-      turning = 0;
-    };
-    const inputs = ['touchstart', 'wheel', 'keydown'] as const;
+    const inputs = ['touchstart', 'pointerdown', 'wheel', 'keydown'] as const;
     const target = sections.find((section) => section.id && `#${section.id}` === window.location.hash);
     // Back to a step's address: Chromium goes to the anchor instead of restoring the position, because the page is
     // rendered only after the step through history. So the position is remembered here and put back a frame later.
@@ -182,7 +207,7 @@ export function useStepScroll(rootRef: RefObject<HTMLElement | null>, navigation
       cancelAnimationFrame(travel);
       cancelAnimationFrame(back);
       cancelAnimationFrame(settle);
-      cancelAnimationFrame(turning);
+      settled();
       window.removeEventListener('load', toAddress);
       document.documentElement.removeAttribute('data-travel');
       window.removeEventListener('scroll', follow);
