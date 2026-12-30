@@ -15,6 +15,10 @@ const media = (query: string) => {
 };
 
 describe('the layout of a model detail (#613)', () => {
+  it('#901: the replacement of full screen rises with its column above the header and the bars', () => {
+    expect(css).toContain(".layout .stage:has([data-fullscreen='fallback']) {\n  z-index: var(--mish-z-overlay);");
+  });
+
   it('is two columns from the width the page calls wide, 64rem itself included', () => {
     expect(WIDE_QUERY).toBe('(width >= 64rem)');
     expect(media(`screen and ${WIDE_QUERY}`)).toContain('grid-template-columns');

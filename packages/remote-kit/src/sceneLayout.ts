@@ -5,6 +5,15 @@ import { useEffect, useLayoutEffect, useRef, useState, type FocusEvent, type Ref
 /** The width from which text and scene are two columns (the pages' `@media (width >= 64rem)`). */
 export const WIDE_QUERY = '(width >= 64rem)';
 
+/** A full screen inside `box`, also one the browser is in before the viewer has heard of it (the window changes first). */
+export function inFullscreen(box: HTMLElement): boolean {
+  const doc = box.ownerDocument as Document & { webkitFullscreenElement?: Element | null };
+  const element = doc.fullscreenElement ?? doc.webkitFullscreenElement ?? null;
+  return box.querySelector('[data-fullscreen]') !== null || (element !== null && box.contains(element));
+}
+
+const FULLSCREEN_EVENTS = ['fullscreenchange', 'webkitfullscreenchange'] as const;
+
 /**
  * Whether text and scene are two columns now (WIDE_QUERY). Without matchMedia: one column (the order that reads right
  * on every width, #392).
@@ -12,6 +21,8 @@ export const WIDE_QUERY = '(width >= 64rem)';
 export function useWideLayout(
   /** Called when the layout is about to switch (only then), before the page re-renders (the old DOM is still there). */
   beforeSwitch?: () => void,
+  /** While something inside it is in full screen the layout stays as it is, and takes the window's once that is over. */
+  holdRef?: RefObject<HTMLElement | null>,
 ): boolean {
   const [wide, setWide] = useState(
     () => typeof window.matchMedia === 'function' && window.matchMedia(WIDE_QUERY).matches,
@@ -28,13 +39,39 @@ export function useWideLayout(
     const update = () => {
       // Only a real switch: a change event that leaves the layout as it was says nothing to the page.
       if (query.matches === last) return;
+      // Moving a column takes the scene out of the document, which ends the browser's own full screen.
+      if (holdRef?.current && inFullscreen(holdRef.current)) return;
       last = query.matches;
       beforeRef.current?.();
       setWide(last);
     };
     query.addEventListener('change', update);
-    return () => query.removeEventListener('change', update);
-  }, []);
+    // Two frames after full screen, so the browser has put the page back where it was read: moved at once, WebKit
+    // sometimes scrolls the reader away from their line.
+    let frame = 0;
+    const ended = () => {
+      if (frame || query.matches === last) return;
+      frame = requestAnimationFrame(() => {
+        frame = requestAnimationFrame(() => {
+          frame = 0;
+          update();
+        });
+      });
+    };
+    // The end of full screen: the browser says it, its replacement only takes `data-fullscreen` away (or the scene).
+    let observer: MutationObserver | undefined;
+    if (holdRef?.current) {
+      for (const event of FULLSCREEN_EVENTS) document.addEventListener(event, ended);
+      observer = new MutationObserver(ended);
+      observer.observe(holdRef.current, { subtree: true, childList: true, attributeFilter: ['data-fullscreen'] });
+    }
+    return () => {
+      query.removeEventListener('change', update);
+      cancelAnimationFrame(frame);
+      for (const event of FULLSCREEN_EVENTS) document.removeEventListener(event, ended);
+      observer?.disconnect();
+    };
+  }, [holdRef]);
 
   return wide;
 }
@@ -42,7 +79,7 @@ export function useWideLayout(
 /**
  * As `useWideLayout`; a change of the layout moves a column in the DOM, which drops the keyboard: it is given back. Only
  * a dropped keyboard: the viewer changes its own buttons with the window too, in the same commit or an earlier one, and
- * has then already put it on the new one.
+ * has then already put it on the new one. Not under a full screen inside `rootRef`: the columns change once it is over.
  */
 export function useWideColumns(
   rootRef: RefObject<HTMLElement | null>,
@@ -52,7 +89,7 @@ export function useWideColumns(
   const heldRef = useRef<Element | null>(null);
   const wide = useWideLayout(() => {
     heldRef.current = rootRef.current?.contains(document.activeElement) ? document.activeElement : null;
-  });
+  }, rootRef);
   useLayoutEffect(() => {
     const element = heldRef.current;
     heldRef.current = null;

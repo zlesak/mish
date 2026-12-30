@@ -24,6 +24,10 @@ const declarations = (css: string, selector: string): Record<string, string> => 
 };
 
 describe('reader layout', () => {
+  it('#901: the replacement of full screen rises with its column above the header and the bars', () => {
+    expect(reader).toContain(".columns .model:has([data-fullscreen='fallback']) {\n  z-index: var(--mish-z-overlay);");
+  });
+
   it('a long query without a space wraps in the status of the search', () => {
     expect(declarations(reader, '.searchStatus p')['overflow-wrap']).toBe('anywhere');
   });
