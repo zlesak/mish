@@ -846,6 +846,8 @@ describe('Tiptap adapter', () => {
       });
       const second = await ref.current!.save();
       expect(second.blocks.filter((b) => b.type === 'image')).toHaveLength(2);
+      // The page asks for this count to tell a picture lost while its save waited.
+      expect(ref.current!.lostPictures()).toBe(1);
       expect(await screen.findByText(t('editor.imageFailed.title', { count: 1 }))).toBeTruthy();
       expect(screen.getByText(/škodlivý kód/)).toBeTruthy();
     });

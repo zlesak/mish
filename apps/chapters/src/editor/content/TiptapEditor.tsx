@@ -73,6 +73,8 @@ export function TiptapEditor({
   // Pictures of pasted content that were left out, and pictures that could not be stored: told until dismissed.
   const [droppedImages, setDroppedImages] = useState(0);
   const [imageFailures, setImageFailures] = useState<ImageFailure[]>([]);
+  // Not the length of the list above, which the teacher empties.
+  const lostPicturesRef = useRef(0);
   // `blob:` URLs the editor shows its uploaded pictures by; revoked with the editor.
   const objectUrlsRef = useRef<string[]>([]);
   // The latest callbacks for the editor's own handlers (created once).
@@ -125,7 +127,10 @@ export function TiptapEditor({
             objectUrlsRef.current.push(url);
             return { image, url };
           },
-          onImageFailed: (failure) => setImageFailures((all) => [...all, failure]),
+          onImageFailed: (failure) => {
+            lostPicturesRef.current++;
+            setImageFailures((all) => [...all, failure]);
+          },
           onImagesDropped: (count) => setDroppedImages((n) => n + count),
           // Several files at once: the dialog works on one picture at a time, the others follow it (#234).
           onImageFiles: (files) => setDialog({ kind: 'image', editing: false, file: files[0]!, rest: files.slice(1) }),
@@ -183,6 +188,7 @@ export function TiptapEditor({
       flush: () => {
         if (editor) report(() => fromEditorHtml(editor.getHTML()));
       },
+      lostPictures: () => lostPicturesRef.current,
       save: async () => {
         if (!editor) return startRef.current.initial;
         // A picture pasted as a data URL is still on its way to the server: the document is read when it has an id.

@@ -127,7 +127,7 @@ function save({ isNew = false, published = false } = {}) {
         setOpen,
         onAskReaders,
         setRefused,
-        editorRef: { current: { save: async () => content } as never },
+        editorRef: { current: { save: async () => content, lostPictures: () => 0 } as never },
         blockedRef: { current: null },
         restored: false,
         stayed: false,

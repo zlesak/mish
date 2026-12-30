@@ -276,6 +276,10 @@
       "title": "Kapitolu nejde uložit",
       "text": "Nejdřív opravte chyby v Kontrole."
     },
+    "picturesLost": {
+      "title": "Zatím se nic neuložilo",
+      "text": "{count, plural, one {Vložený obrázek se nepodařilo uložit, a proto v textu není. Dalším stiskem tlačítka uložíte kapitolu bez něj.} few {# vložené obrázky se nepodařilo uložit, a proto v textu nejsou. Dalším stiskem tlačítka uložíte kapitolu bez nich.} other {# vložených obrázků se nepodařilo uložit, a proto v textu nejsou. Dalším stiskem tlačítka uložíte kapitolu bez nich.}}"
+    },
     "saveFailed": "Kapitolu se nepodařilo uložit",
     "saveForbidden": "Kapitolu už upravovat nesmíte: právo upravovat vám mezitím někdo odebral, nebo kapitola změnila vlastníka. Vaše neuložené změny zůstávají v editoru.",
     "publishConflict": {

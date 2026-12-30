@@ -22,6 +22,8 @@ export interface SaveNoticesProps {
   editing: boolean;
   publishFailure: PublishFailure | undefined;
   blocked: boolean;
+  /** Pictures a press lost, so it sent nothing. */
+  picturesLost: number;
   /** The sentences of what blocks the save. */
   findings: readonly string[];
   failure: SaveFailure | null;
@@ -30,7 +32,7 @@ export interface SaveNoticesProps {
 }
 
 export function SaveNotices(props: SaveNoticesProps) {
-  const { editing, publishFailure, blocked, findings, failure, publishFailedRef, blockedRef } = props;
+  const { editing, publishFailure, blocked, picturesLost, findings, failure, publishFailedRef, blockedRef } = props;
   const { t } = useTranslation('chapters');
   const problemText = useProblemText();
   const saveError = failure?.error ?? null;
@@ -50,6 +52,14 @@ export function SaveNotices(props: SaveNoticesProps) {
           {/* Focused instead of announced: as an alert it would be read a second time. */}
           <Notification tone="warning" live="off" title={t('editor.publishFailed.title')}>
             {publishFailure.problem ?? t('editor.publishFailed.text')}
+          </Notification>
+        </div>
+      ) : null}
+
+      {picturesLost > 0 ? (
+        <div ref={blockedRef} tabIndex={-1} className={styles.blocked}>
+          <Notification tone="danger" title={t('editor.picturesLost.title')}>
+            {t('editor.picturesLost.text', { count: picturesLost })}
           </Notification>
         </div>
       ) : null}
