@@ -104,7 +104,7 @@ const onCreated = vi.fn();
 let findings: EditorFinding[];
 
 /** The hook over the real form state and a fake rich-text editor; the editor's own check is `findings`. */
-function save({ isNew = false, published = false } = {}) {
+function save({ isNew = false, published = false, typed = async () => content } = {}) {
   const chapter: Chapter | undefined = isNew ? undefined : published ? { ...stored, state: 'published' } : stored;
   findings = [];
   const client = testQueryClient();
@@ -127,7 +127,7 @@ function save({ isNew = false, published = false } = {}) {
         setOpen,
         onAskReaders,
         setRefused,
-        editorRef: { current: { save: async () => content } as never },
+        editorRef: { current: { save: typed } as never },
         blockedRef: { current: null },
         restored: false,
         stayed: false,
@@ -180,6 +180,19 @@ describe('useChapterSave', () => {
     expect(lines()).toEqual(['PUT /api/chapters/c1']);
     expect(requests[0]!.body).toMatchObject({ name: 'Kost II', version: 1 });
     expect(titles()).toEqual([t('editor.toast.saved')]);
+  });
+
+  it('#881: two presses while the editor still stores a picture save once', async () => {
+    let stored!: () => void;
+    const picture = new Promise<ChapterContent>((resolve) => (stored = () => resolve(content)));
+    const s = save({ typed: () => picture });
+    s.rename('Kost II');
+    const first = await s.start(() => s.hook().requestSave('draft'));
+    const second = await s.start(() => s.hook().requestSave('draft'));
+    stored();
+    await first.end();
+    await second.end();
+    expect(lines()).toEqual(['PUT /api/chapters/c1']);
   });
 
   it('edits made while the save runs stay unsaved, and the editor stays', async () => {
