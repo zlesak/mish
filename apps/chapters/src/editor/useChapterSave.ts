@@ -123,6 +123,15 @@ export function useChapterSave(input: ChapterSaveInput) {
   const sending = saving !== null && saving !== 'delete';
   const guard = useLeaveGuard(dirty, navigate, sending, input.covered);
   const takesLong = useTakesLong(sending);
+  const lostPictures = () => editorRef.current?.lostPictures() ?? 0;
+  // The pictures lost before the question about leaving opened: the notice of a later one is behind it.
+  const lostAtQuestionRef = useRef<number | null>(null);
+  // Before the press that waits for the editor.
+  const lostAtPressRef = useRef<number | null>(null);
+  const asked = guard.pending !== null;
+  useEffect(() => {
+    lostAtQuestionRef.current = asked ? (editorRef.current?.lostPictures() ?? 0) : null;
+  }, [asked, editorRef]);
   // #638: after a save that failed, back to the pressed button (the content's `data-opens`).
   useFailureFocus(
     failure?.error ?? null,
@@ -193,9 +202,20 @@ export function useChapterSave(input: ChapterSaveInput) {
   async function requestSave(intent: SaveIntent) {
     dispatch({ type: 'writeAsked' });
     const press = ++pressRef.current;
+    // A press that takes over from a waiting one also takes over what was lost since.
+    const lostBefore = lostAtPressRef.current ?? lostAtQuestionRef.current ?? lostPictures();
+    lostAtPressRef.current = lostBefore;
     // Takes long while a pasted picture is on its way.
     const latest = await currentCheck();
     if (press !== pressRef.current) return;
+    lostAtPressRef.current = null;
+    // A picture that failed while this press waited, or behind the question about leaving: the author reads about it
+    // before anything is sent (CH-033).
+    const lost = lostPictures() - lostBefore;
+    if (lost > 0) {
+      dispatch({ type: 'picturesLost', count: lost });
+      return;
+    }
     if (hasErrors(latest.findings) || !latest.content || !areasReady) {
       dispatch({ type: 'checkFailed' });
       return;

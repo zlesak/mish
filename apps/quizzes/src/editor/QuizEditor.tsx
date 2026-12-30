@@ -244,7 +244,9 @@ function QuizEditorForm(props: FormProps) {
             title={t('localDraft.title', { when: format.dateTime(new Date(localDraft.offer.savedAt)) })}
             warning={
               localDraft.offer.failed
-                ? t('localDraft.failed')
+                ? localDraft.offer.full
+                  ? t('localDraft.full')
+                  : t('localDraft.failed')
                 : localDraft.offer.outdated
                   ? t('localDraft.outdated')
                   : undefined

@@ -3,6 +3,7 @@ import {
   browserStore,
   draftKey,
   isOutdated,
+  isStorageFull,
   logDraftFailure,
   purgeDrafts,
   shouldOffer,
@@ -47,6 +48,8 @@ export interface LocalDraftOffer {
   outdated: boolean;
   /** "Obnovit" could not store what the form holds, so nothing changed. */
   failed: boolean;
+  /** It failed because the browser's storage has no room left. */
+  full: boolean;
 }
 
 export interface LocalDraft {
@@ -117,8 +120,8 @@ export function useLocalDraft<T>(options: UseLocalDraftOptions<T>): LocalDraft {
   const { sub, kind, id, dirty, current, debounceMs = WRITE_DEBOUNCE_MS } = options;
   const [store] = useState<DraftStore | undefined>(() => options.store ?? browserStore());
   const [offers, setOffers] = useState<readonly Offered[]>([]);
-  /** Where the offer is that could not be restored. */
-  const [failed, setFailed] = useState<string>();
+  /** Where the offer is that could not be restored, and whether for lack of room. */
+  const [failed, setFailed] = useState<{ at: string; full: boolean }>();
   const key = sub ? draftKey(sub, kind, id) : undefined;
   const latestRef = useRef(options);
   useEffect(() => {
@@ -393,7 +396,8 @@ export function useLocalDraft<T>(options: UseLocalDraftOptions<T>): LocalDraft {
       ? {
           savedAt: offers[0].record.savedAt,
           outdated: isOutdated(offers[0].record, options.server),
-          failed: failed === offers[0].at,
+          failed: failed?.at === offers[0].at,
+          full: failed?.at === offers[0].at && failed.full,
         }
       : null,
     restore: () => {
@@ -463,7 +467,7 @@ export function useLocalDraft<T>(options: UseLocalDraftOptions<T>): LocalDraft {
             logDraftFailure('write', error);
             // Nothing that was typed would be lost: the form takes the text, though it is not stored anew.
             if (!next && !overHeld) return give();
-            setFailed(at);
+            setFailed({ at, full: isStorageFull(error) });
             if (!heldRef.current) resume();
           },
         )

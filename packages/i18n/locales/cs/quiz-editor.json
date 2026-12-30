@@ -305,6 +305,7 @@
   },
   "localDraft": {
     "failed": "Obnovit se nepovedlo: to, co máte napsané, nejde uložit v prohlížeči. Nic se nezměnilo.",
+    "full": "Obnovit se nepovedlo: úložiště prohlížeče je plné. Nic se nezměnilo. Uvolněte místo v zařízení nebo smažte data jiných webů a zkuste to znovu.",
     "title": "Obnovit rozepsanou verzi z {when}?",
     "outdated": "Kvíz se mezitím změnil. Rozepsaná verze ho při uložení přepíše, změny se neslučují.",
     "restore": "Obnovit",

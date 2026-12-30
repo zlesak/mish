@@ -159,6 +159,15 @@ export function browserStore(): DraftStore | undefined {
   }
 }
 
+/**
+ * A write refused because no room is left, unlike one the browser does not allow. Current engines name it
+ * `QuotaExceededError` (code 22), older Firefox `NS_ERROR_DOM_QUOTA_REACHED` (code 1014).
+ */
+export function isStorageFull(error: unknown): boolean {
+  const { name, code } = (error ?? {}) as { name?: unknown; code?: unknown };
+  return name === 'QuotaExceededError' || name === 'NS_ERROR_DOM_QUOTA_REACHED' || code === 22 || code === 1014;
+}
+
 /** Logs the kind of failure only: a draft holds the user's own text, which never goes to a log. */
 export function logDraftFailure(action: string, error: unknown): void {
   console.warn(`Local draft: ${action} failed`, error instanceof Error ? error.name : 'error');

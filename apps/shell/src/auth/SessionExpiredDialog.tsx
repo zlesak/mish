@@ -3,7 +3,7 @@ import { useAuth } from '@mish/auth';
 import { useTranslation } from '@mish/i18n';
 import { ErrorBoundary } from '../ErrorBoundary';
 import { PlainSessionDialog, SigningInStatus } from './PlainSessionExpired';
-import { useReauthentication, type Failure } from './useReauthentication';
+import { useFailureText, useReauthentication, type Failure } from './useReauthentication';
 import { useSessionParts } from './useSessionParts';
 
 // The dialog code (React Aria overlay stack) is not part of the first load (nfr.md): loaded when a session ends.
@@ -56,6 +56,7 @@ function ExpiredDialog({
   const { t } = useTranslation('shell');
   const { Dialog } = parts.dialog;
   const { Button } = parts.button;
+  const failure = useFailureText(failed);
   return (
     <Dialog
       isOpen
@@ -77,7 +78,7 @@ function ExpiredDialog({
     >
       <p>{t('session.expiredText')}</p>
       <SigningInStatus busy={busy} />
-      {failed ? <p role="alert">{failed === 'unavailable' ? t('session.unavailable') : t('session.failed')}</p> : null}
+      {failure ? <p role="alert">{failure}</p> : null}
     </Dialog>
   );
 }

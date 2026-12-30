@@ -276,6 +276,10 @@
       "title": "The chapter cannot be saved",
       "text": "Fix the errors in Check first."
     },
+    "picturesLost": {
+      "title": "Nothing has been saved yet",
+      "text": "{count, plural, one {A pasted picture could not be stored, so it is not in the text. Press the button again to save the chapter without it.} other {# pasted pictures could not be stored, so they are not in the text. Press the button again to save the chapter without them.}}"
+    },
     "saveFailed": "The chapter could not be saved",
     "saveForbidden": "You may no longer edit this chapter: the right to edit was taken away from you meanwhile, or the chapter changed owners. Your unsaved changes stay in the editor.",
     "publishConflict": {
@@ -517,6 +521,7 @@
     },
     "localDraft": {
       "failed": "Restoring did not work: what you have typed cannot be stored in the browser. Nothing changed.",
+      "full": "Restoring did not work: the browser's storage is full. Nothing changed. Free up space on your device or delete the data of other sites, then try again.",
       "title": "Restore the version you were writing from {when}?",
       "outdated": "The chapter has changed in the meantime. Saving the restored version replaces it; changes are not merged.",
       "restore": "Restore",
