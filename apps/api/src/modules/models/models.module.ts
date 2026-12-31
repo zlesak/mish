@@ -4,6 +4,7 @@ import { OperationsModule } from '../operations';
 import { ModelsCleanup, PreviousTreesCleanup } from './cleanup';
 import { ModelLoader } from './model.loader';
 import { ModelsController } from './models.controller';
+import { ModelProcessor } from './model-processor';
 import { ModelsService } from './models.service';
 import { MODELS_OPTIONS, modelsOptionsSchema, OwnerDirectory, VIRUS_SCANNER, type ModelsOptions } from './options';
 import { ModelConversion } from './processing/convert/conversion';
@@ -39,6 +40,7 @@ import { UsageConsumer } from './usage.consumer';
       useFactory: (users: UsersPublicApi): OwnerDirectory => ({ isTeacher: (sub) => users.isTeacher(sub) }),
     },
     ModelsService,
+    ModelProcessor,
     ModelConversion,
     UploadsService,
     PicturesService,
