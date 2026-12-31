@@ -162,7 +162,7 @@ describe('runMigrations (the lock)', () => {
   // DEVCR-V4 r2-n3: round-1 code created a TTL index (300 s) on the lock; it would delete a renewed lease.
   it('drops the TTL index older code put on the lock collection', async () => {
     const { url, name } = database();
-    await lockOf(name).createIndex({ createdAt: 1 }, { expireAfterSeconds: 300 });
+    await lockOf(name).createIndex({ createdAt: 1 }, { expireAfterSeconds: 300 }, undefined);
     await runMigrations({ url });
     const indexes = await lockOf(name).indexes();
     expect(indexes.filter((i) => i.expireAfterSeconds !== undefined)).toEqual([]);

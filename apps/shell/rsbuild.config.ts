@@ -1,9 +1,9 @@
-import { defineConfig } from '@rsbuild/core';
+import { defineConfig, type RsbuildConfig } from '@rsbuild/core';
 import { pluginReact } from '@rsbuild/plugin-react';
 import { pluginModuleFederation } from '@module-federation/rsbuild-plugin';
 import {
   federationDefaults,
-  hostChunkSplit,
+  hostSplitChunks,
   hostExperiments,
   remoteNames,
   remotePublicPath,
@@ -48,10 +48,10 @@ export default defineConfig({
   source: { define: scanDefine() },
   html: { template: './index.html' },
   // Every shared fallback is one self-contained chunk (prototype finding, zlesak/mish#5), except the React Aria code
-  // common to several @mish/ui entries (hostChunkSplit): with plain all-in-one every @mish/ui entry would carry its own
+  // common to several @mish/ui entries (hostSplitChunks): without splitting every @mish/ui entry would carry its own
   // copy of React Aria (W6 mutant M7: 132.8 kB instead of 76.3 kB on a listing route).
+  splitChunks: hostSplitChunks,
   performance: {
-    chunkSplit: hostChunkSplit,
     // The interface fonts (body 400/600, headings 600/700, latin subset) are fetched with the HTML, not only once the CSS
     // is parsed and a text uses them (CLS, src/fonts.css). The hrefs are the build's own hashed asset URLs.
     preload: {
@@ -80,4 +80,4 @@ export default defineConfig({
     strictPort: true,
     proxy: { '/api': 'http://localhost:3100' },
   },
-});
+} satisfies RsbuildConfig);

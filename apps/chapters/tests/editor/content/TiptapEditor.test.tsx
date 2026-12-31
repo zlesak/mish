@@ -142,6 +142,7 @@ function pressAreaShortcut() {
       new KeyboardEvent('keydown', {
         key: 'A',
         code: 'KeyA',
+        // eslint-disable-next-line @typescript-eslint/no-deprecated -- the editor's keymap reads it, as from a real key
         keyCode: 65,
         shiftKey: true,
         ctrlKey: true,

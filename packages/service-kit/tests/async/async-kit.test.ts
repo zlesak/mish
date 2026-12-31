@@ -195,7 +195,7 @@ describe('dead TTL index failure (#317)', () => {
     const warnLog = captureLogger();
     try {
       // Same name, another key: the dead TTL step fails (IndexKeySpecsConflict) on every start.
-      await other.db.collection('kit_outbox').createIndex({ createdAt: 1 }, { name: DEAD_TTL_INDEX });
+      await other.db.collection('kit_outbox').createIndex({ createdAt: 1 }, { name: DEAD_TTL_INDEX }, undefined);
       const ref = await Test.createTestingModule({
         imports: [
           ServiceKitModule.forRoot({

@@ -64,8 +64,8 @@ export function InternalLinkPicker({ value, chosenName, onChoose, showRequired }
       <Select
         label={t('editor.link.app.kind')}
         placeholder={t('editor.link.app.kind')}
-        selectedKey={kind}
-        onSelectionChange={(key) => setKind(key as InternalTargetKind)}
+        value={kind}
+        onChange={(key) => setKind(key as InternalTargetKind)}
         options={[
           { id: 'chapter', label: t('editor.link.app.kinds.chapter') },
           { id: 'model', label: t('editor.link.app.kinds.model') },
