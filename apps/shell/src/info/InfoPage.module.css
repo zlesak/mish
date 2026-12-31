@@ -21,6 +21,13 @@
   overflow-wrap: break-word;
 }
 
+/* A computer: the page is as wide as the navigation, the lines of its text are not. */
+@media screen and (width >= 64rem) {
+  .section p {
+    max-inline-size: var(--mish-size-measure);
+  }
+}
+
 /* What marks a text as not final (#136). */
 .section .placeholder {
   padding: var(--mish-space-2) var(--mish-space-3);

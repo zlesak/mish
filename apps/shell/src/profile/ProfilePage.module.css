@@ -125,6 +125,18 @@
   min-block-size: 100vh;
 }
 
+/* A computer: the panels reach both edges of the page; the lines of their text keep their measure. */
+@media screen and (width >= 64rem) {
+  .stack {
+    max-inline-size: none;
+  }
+
+  .stack p,
+  .learner p {
+    max-inline-size: var(--mish-size-measure);
+  }
+}
+
 @media print {
   .stack {
     max-inline-size: none;

@@ -38,3 +38,18 @@ describe('widths of the pages of #666', () => {
     expect(read('docs/Docs.module.css')).toMatch(/\.tools > :first-child \{[^}]*flex: 1 1 18rem/);
   });
 });
+
+// NAV-021: the column beside the contents ends where the page does.
+describe('the width of a page with contents on a computer', () => {
+  const read = (file: string) => fs.readFileSync(path.join(__dirname, '../../src', file), 'utf8');
+
+  it('#992: the column of the text is not capped', () => {
+    expect(read('layout/Contents.module.css')).toMatch(
+      /@media screen and \(width >= 64rem\) \{\s*\.text \{\s*max-inline-size: none;/,
+    );
+  });
+
+  it('#992: the running text of the information page keeps its measure', () => {
+    expect(read('info/InfoPage.module.css')).toMatch(/\.section p \{\s*max-inline-size: var\(--mish-size-measure\)/);
+  });
+});

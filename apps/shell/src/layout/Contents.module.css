@@ -111,6 +111,13 @@
   }
 }
 
+/* A computer: the column of the text ends where the page does; what is running text in it keeps its own measure. */
+@media screen and (width >= 64rem) {
+  .text {
+    max-inline-size: none;
+  }
+}
+
 /* On paper the text takes the whole width. */
 @media print {
   .layout {

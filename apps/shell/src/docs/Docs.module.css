@@ -6,9 +6,21 @@
   grid-template-columns: minmax(0, 1fr);
   gap: var(--mish-space-4);
   inline-size: 100%;
+}
 
-  /* In rem, as every width here: a `ch` is as wide as the font in use, and the page would move when the font arrives. */
-  max-inline-size: 47rem;
+@media screen and (width >= 64rem) {
+  .intro {
+    max-inline-size: calc(var(--mish-text-reading-size) * 37);
+  }
+}
+
+/* Below a computer's width the column of a narrow window. In rem, as every width here: a `ch` is as wide as the font in
+   use, and the page would move when the font arrives. */
+@media screen and (width < 64rem) {
+  .overview,
+  .reading {
+    max-inline-size: 47rem;
+  }
 }
 
 .intro {

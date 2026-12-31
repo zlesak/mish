@@ -372,6 +372,7 @@ export function ReaderColumns({
       key="text"
       ref={textRef}
       className={styles.textColumn}
+      data-page-column={columns ? undefined : ''}
       onFocus={(event: FocusEvent) => {
         const root = rootRef.current;
         if (!wide) revealUnderScene(event, root?.querySelector<HTMLElement>(`:scope > .${styles.model}`));
