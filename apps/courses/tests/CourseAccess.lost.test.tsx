@@ -223,6 +223,32 @@ describe.each(['cs', 'en'])('#679: the access of a course, %s', (language) => {
     expect(within(screen.getByRole('list', { name: c('access.list') })).getAllByRole('listitem')).toHaveLength(1);
   });
 
+  const alreadyThere = async (send: () => Promise<void>) => {
+    await send();
+    await closed();
+    expect(showToast).toHaveBeenCalledExactlyOnceWith({ tone: 'info', title: t('add.already') });
+    expect(grants).toHaveLength(1);
+  };
+
+  it('adding what appeared in the list meanwhile says that it is there', async () => {
+    const { send } = await fill();
+    grants = [{ ...grant }];
+    await alreadyThere(send);
+  });
+
+  it('adding what a list that was never read already has says that it is there', async () => {
+    grants = [{ ...grant }];
+    unreadable = true;
+    const user = userEvent.setup();
+    panel();
+    await screen.findByText(c('access.error'));
+    unreadable = false;
+    await user.click(screen.getByRole('button', { name: c('access.add') }));
+    await user.click(await screen.findByRole('button', { name: new RegExp(t('add.kind')) }));
+    await user.click(await screen.findByRole('option', { name: t('add.kinds.all') }));
+    await alreadyThere(() => user.click(screen.getByRole('button', { name: t('add.submit') })));
+  });
+
   it('adding: a lost answer of a grant that the list shows ends as added', async () => {
     const { send } = await fill();
     mode = 'lost';
