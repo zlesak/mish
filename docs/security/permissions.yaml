@@ -883,14 +883,14 @@ objects:
     contract: docs/api/assessment.yaml
     actions:
       read-own:
-        operations: [listQuizResults, getQuizResult, getQuizResultSummary]
+        operations: [listQuizResults, listQuizResultStudents, getQuizResult, getQuizResultSummary]
         basis: [AUTH-014, AUTH-015]
         cells:
           student: { effect: allow, when: [self] }
           teacher: { effect: allow, when: [self] }
           admin:   { effect: allow, when: [self] }
       read-others:
-        operations: [listQuizResults, getQuizResult, getQuizResultSummary]
+        operations: [listQuizResults, listQuizResultStudents, getQuizResult, getQuizResultSummary]
         basis: [AUTH-014, ASM-055, '#56', 'ADR 0006 R49']
         cells:
           student: { effect: deny }
