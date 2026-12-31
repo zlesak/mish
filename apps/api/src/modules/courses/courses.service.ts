@@ -19,7 +19,7 @@ import {
 } from '@mish/service-kit';
 import { actionFilter } from '../../shared/action-filter';
 import { filterUses } from '../../shared/compile-filter';
-import { parseGrantInput, type AccessGrantInput } from '../../shared/grant-input';
+import { parseGrantInput, sameGrant, type AccessGrantInput } from '../../shared/grant-input';
 import { literalRegex } from '../../shared/query-text';
 import { UsersPublicApi } from '../users';
 import { courseReadFilter, visibleTo, type CourseWriteCheck } from './access';
@@ -61,6 +61,10 @@ export interface CourseStudentScope {
   /** Users of user grants and current members of group grants, each once, sorted. */
   readonly userIds: readonly string[];
 }
+
+/** Both grants reach the same chapters whatever happens to them: two admins', or the same teacher's (CRS-035). */
+const sameReach = (a: CourseGrantDocument, b: CourseGrantDocument): boolean =>
+  a.createdByAdmin === b.createdByAdmin && (a.createdByAdmin || a.creatorId === b.creatorId);
 
 /**
  * Courses (course.yaml `/courses/**`, ADR 0009 R85, R86). Authorization happened in the guard (matrix `course.*`, the
@@ -352,7 +356,8 @@ export class CoursesService {
    * to (ADR 0010 R100; Q13 no) – `chapters` applies that when it writes the grant out; the answer names the others
    * (`unreachedChapterIds`, CRS-039). CourseAccessGranted in the same transaction, which also decides the permission
    * again (`check`) and writes the group's document, so a grant and the group's deletion cannot pass each other
-   * (CRS-020).
+   * (CRS-020). A grant of the same access and reach the course already holds (CRS-042) is answered as stored: no write,
+   * no event, no audit record. Two teachers' grants reach different chapters (CRS-035), so they stay two.
    */
   async createGrant(
     doc: CourseDocument,
@@ -377,15 +382,19 @@ export class CoursesService {
       created: new Date(),
     };
     let after: CourseDocument;
+    let stored = grant;
     try {
       after = await withTransaction(this.mongo, async (session) => {
-        await this.requireAllowed(doc._id, check, session);
+        const before = await this.requireAllowed(doc._id, check, session);
         if (groupId !== null && !(await this.groups.holdForGrant(groupId, session))) {
           throw new TransactionAbort({
             code: 'VALIDATION_FAILED',
             errors: [{ pointer: '/target/groupId', code: 'GROUP_NOT_FOUND' }],
           });
         }
+        const existing = before.accessGrants.find((held) => sameGrant(held, grant) && sameReach(held, grant));
+        stored = existing ?? grant;
+        if (existing !== undefined) return before;
         const written = await this.collection.findOneAndUpdate(
           { _id: doc._id, [`accessGrants.${MAX_COURSE_GRANTS - 1}`]: { $exists: false } },
           { $push: { accessGrants: grant }, $inc: { revision: 1 } },
@@ -422,13 +431,15 @@ export class CoursesService {
       if (e instanceof TransactionAbort) return this.refused('course.grant', 'course.grant-access', doc, e.appError);
       throw e;
     }
-    this.audit.record({
-      action: 'course.grant',
-      outcome: 'success',
-      entity: { type: 'course', id: after._id, name: after.name },
-    });
+    if (stored === grant) {
+      this.audit.record({
+        action: 'course.grant',
+        outcome: 'success',
+        entity: { type: 'course', id: after._id, name: after.name },
+      });
+    }
     const facts = await this.chapters.chapterFacts(after.chapterIds);
-    return ok(toGrantView(after._id, grant, unreached(grant, after.chapterIds, facts)));
+    return ok(toGrantView(after._id, stored, unreached(stored, after.chapterIds, facts)));
   }
 
   /** deleteCourseAccessGrant (CRS-028): the grant and every grant inherited from it go (CourseAccessRevoked). */
@@ -544,11 +555,12 @@ export class CoursesService {
   }
 
   /** The course as the write's transaction reads it, the permission decided on it; a refusal aborts. */
-  private async requireAllowed(id: string, check: CourseWriteCheck, session: ClientSession): Promise<void> {
+  private async requireAllowed(id: string, check: CourseWriteCheck, session: ClientSession): Promise<CourseDocument> {
     const before = await this.collection.findOne({ _id: id }, { session });
     if (before === null) throw new TransactionAbort({ code: 'NOT_FOUND' });
     const refused = check(before);
     if (refused !== null) throw new TransactionAbort(refused);
+    return before;
   }
 
   /** A refused write; a lost permission is audited as denied, once, after the transaction. */

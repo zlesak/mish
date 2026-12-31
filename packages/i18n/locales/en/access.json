@@ -86,6 +86,7 @@
     "submit": "Grant access",
     "pending": "Adding",
     "done": "Access added.",
+    "already": "This access is already in the list. Nothing was added.",
     "groupGone": "You cannot use this group. Choose another one.",
     "limit": "A chapter has at most {max} grants. Remove the ones you do not need.",
     "unknown": "We could not tell whether the access was added. The server did not answer. Keep the form open and send it again unchanged: if the access has been added already, no second one is created."

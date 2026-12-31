@@ -84,7 +84,7 @@ export default function AccessForm({
   groupsHref: string;
   /** Reads the grants anew; default: those of `chapterId`. */
   list?: () => Promise<readonly ListedGrant[]>;
-  /** The grants the page shows now (undefined: not read), to tell a grant of a lost try from one there before. */
+  /** The grants the page shows now (undefined: not read); stands in when the read before a create fails. */
   known: readonly ListedGrant[] | undefined;
   /** The signed-in user. */
   userId: string | undefined;
@@ -165,11 +165,16 @@ export default function AccessForm({
       create ?? ((body: AccessGrantInput, o: RequestInit) => createChapterAccessGrant(chapterId ?? '', body, o));
     const request = JSON.stringify(input);
     const held = open.get(request);
-    const attempt: Open = held ?? { key: createIdempotencyKey(), before: known && new Set(known.map((g) => g.id)) };
+    const attempt: Open = held ?? { key: createIdempotencyKey(), before: undefined };
     const post = () => send(input, { headers: { 'Idempotency-Key': attempt.key.keyFor(input) } });
-    const added = () => {
+    /** `id`: the entry the server answered with. One that was there before this form sent anything was not added. */
+    const added = (id?: string) => {
       open.delete(request);
-      showToast({ tone: 'success', title: t('add.done') });
+      showToast(
+        id && attempt.before?.has(id)
+          ? { tone: 'info', title: t('add.already') }
+          : { tone: 'success', title: t('add.done') },
+      );
       if (kind === 'user' && student) onAdded(student.id, student.name);
       else onAdded();
     };
@@ -179,10 +184,16 @@ export default function AccessForm({
       onUnanswered();
     };
     const sendAll = async () => {
+      // CRS-042: the server answers a repeat like a new grant, so only the list tells them apart; the page's one may
+      // be old (another tab, another owner) or never read.
+      if (!held) {
+        const there = await read().catch(() => known);
+        attempt.before = there && new Set(there.map((g) => g.id));
+      }
       try {
         let repeated = !!held;
         // #737: a repeat without a stored answer names the grant.
-        const made: { id?: string } = await post().catch((error: unknown) => {
+        let made: { id?: string } = await post().catch((error: unknown) => {
           const id = madeId(error);
           if (!id) throw error;
           repeated = true;
@@ -196,10 +207,10 @@ export default function AccessForm({
           if (!now.some((g) => g.id === made.id)) {
             // Removed: once more, as a new create (a new key: never a third time).
             attempt.key.done();
-            await post();
+            made = await post();
           }
         }
-        added();
+        added(made.id);
       } catch (error) {
         attempt.key.failed(error);
         if (failureOutcome(error) === 'unanswered') {
