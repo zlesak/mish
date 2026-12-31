@@ -764,6 +764,8 @@
       "again": "Zkusit jiný soubor",
       "interruptedTitle": "Nahrávání se přerušilo",
       "interrupted": "Spojení se během nahrávání souboru přerušilo, nic se neimportovalo. Zkuste soubor nahrát znovu.",
+      "slowTitle": "Připojení je příliš pomalé",
+      "slow": "Soubor se nestihl nahrát v čase, který je na nahrání vyhrazen, nic se neimportovalo. Zkuste to znovu přes rychlejší připojení.",
       "busyTitle": "Server je teď vytížený",
       "busy": "Soubor jsme teď nepřevzali, nic se neimportovalo. Zkuste to prosím za chvíli znovu.",
       "unknownTitle": "Nepodařilo se zjistit, zda import proběhl",

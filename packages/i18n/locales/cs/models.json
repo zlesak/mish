@@ -414,6 +414,7 @@
       "interrupted": "zatím neověřeno"
     },
     "interrupted": "Nahrávání se přerušilo. Ostatní soubory zůstaly, tento nahrajte znovu.",
+    "tooSlow": "Připojení je příliš pomalé: soubor se nestihl nahrát v čase, který je na nahrání vyhrazen. Ostatní soubory zůstaly; tento zkuste nahrát znovu přes rychlejší připojení.",
     "rateLimited": "Server teď přijímá příliš mnoho souborů najednou. Ostatní soubory zůstaly; tento zkuste nahrát znovu za chvíli.",
     "areas": "{count, plural, one {# oblast} few {# oblasti} other {# oblastí}}",
     "progress": "Nahrávání {name}",

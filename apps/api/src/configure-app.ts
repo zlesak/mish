@@ -1,6 +1,7 @@
 import type { INestApplication } from '@nestjs/common';
 import { applyServiceKit, KIT_MATRIX, requiredRoles, type PermissionMatrix } from '@mish/service-kit';
 import express, { type Express } from 'express';
+import type { Server } from 'node:http';
 import { LEARNING_EVENTS_BODY_LIMIT, LEARNING_EVENTS_PATH } from './modules/analytics';
 import { ATTEMPT_ANSWER_BODY_LIMIT, ATTEMPT_ANSWER_BODY_LIMIT_PATH } from './modules/assessment';
 import {
@@ -12,6 +13,7 @@ import {
 import { MODELS_JSON_BODY_LIMIT } from './modules/models';
 import { QUIZ_BODY_LIMIT, QUIZ_BODY_LIMIT_PATH, QUIZ_WRITE_OPERATIONS } from './modules/quizzes';
 import { RUM_BODY_LIMIT } from './modules/rum';
+import { limitRequests } from './shared/request-limit';
 
 /** The operations whose JSON bodies may exceed the default limit on /api/models (createModel, updateModel). */
 export const MODEL_WRITE_OPERATIONS = ['createModel', 'updateModel'] as const;
@@ -45,6 +47,8 @@ export function createExpress(): Express {
 
 /** App-wide settings shared by main.ts and the tests, so the tests exercise the same routes as production. */
 export function configureApp<T extends INestApplication>(app: T): T {
+  // First: it times every request from its headers on, also one that is refused before any route.
+  app.use(limitRequests(app.getHttpServer() as Server));
   // The public RUM intake reads at most 8 kB from anyone (T-B1-06). Two paths take more, but only from a verified
   // caller whose roles pass the matrix role gate of the operations that need it; anyone else keeps the default 100 kB
   // and a larger body of theirs is never read or parsed (gated `bodyLimits`, DEVCR-M2-5 MAJOR-1, DEVCR-M2-4 MINOR-1):

@@ -764,6 +764,8 @@
       "again": "Try another file",
       "interruptedTitle": "The upload was interrupted",
       "interrupted": "The connection dropped while the file was uploading, and nothing was imported. Please upload the file again.",
+      "slowTitle": "Your connection is too slow",
+      "slow": "The file did not get through in the time an upload may take, and nothing was imported. Please try again over a faster connection.",
       "busyTitle": "The server is busy right now",
       "busy": "The file was not accepted and nothing was imported. Please try again in a moment.",
       "unknownTitle": "We could not find out whether the import went through",

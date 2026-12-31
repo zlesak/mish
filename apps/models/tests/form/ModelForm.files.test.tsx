@@ -1723,6 +1723,19 @@ describe('removing a model file the form took: asked unless the server refused i
     expect(screen.getByText(t('check.FILE_FAILED', { file: 'femur.obj', reason }))).toBeTruthy();
     expect(screen.queryByText(t('check.FILE_INTERRUPTED', { file: 'femur.obj' }))).toBeNull();
   });
+  it('a connection too slow for the upload is said so, and the same file can be sent again', async () => {
+    const errors = [{ pointer: '/file', code: 'UPLOAD_TOO_SLOW' }];
+    vi.mocked(uploadFile).mockRejectedValueOnce(
+      new ApiError({ type: 'x', title: 'x', status: 400, code: 'REQUEST_INVALID', errors }),
+    );
+    await pickModel();
+    await screen.findByText(t('file.status.interrupted'));
+    const reason = t('file.tooSlow');
+    expect(screen.getByText(reason)).toBeTruthy();
+    expect(screen.getByText(t('check.FILE_FAILED', { file: 'femur.obj', reason }))).toBeTruthy();
+    expect(screen.getByRole('button', { name: (n) => n.startsWith(t('file.retry')) })).toBeTruthy();
+  });
+
   it.each(['IMAGE_BROKEN', 'GLB_NO_GEOMETRY', 'FILE_CORRUPTED', 'CSV_ENCODING'] as const)(
     'the reason the server gives for a refused file is what the row says: %s',
     async (reason) => {
