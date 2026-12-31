@@ -391,6 +391,12 @@ describe('#244 stored files in the edit form', () => {
     expect(sameAsStored(built.tree, tree)).toBe(true);
   });
 
+  it('the same files are unchanged also when an accent is written apart from its letter (#928)', () => {
+    const tree = { uploadId: 's', name: 'U\u0301pony.obj', fileSenseType: 'MODEL' as const };
+    const stored = { id: 's', name: '\u00dapony.obj', senseType: 'MODEL' as const, relatedFiles: [] };
+    expect(sameAsStored(tree, stored)).toBe(true);
+  });
+
   it('a new texture joins the stored files – the model file is not uploaded again', () => {
     const stored = storedEntries(storedFemur());
     const added = entry('femur.1001-parts2.jpg', 'jpeg');

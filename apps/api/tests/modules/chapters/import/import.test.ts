@@ -515,6 +515,23 @@ describe('#928: a book without titles is named after its file', () => {
     expect(op.state, JSON.stringify(op.error)).toBe('succeeded');
     expect((await chapters().findOne({ _id: op.resource!.id }))?.name).toBe(name);
   });
+
+  it('a long name is cut between characters, and invisible characters are left out', async () => {
+    const zip = buildZip([
+      {
+        name: 'imsmanifest.xml',
+        data: manifest({ title: null, items: [{ ref: 'r1', title: '' }], resources: [{ id: 'r1', href: 'p.html' }] }),
+      },
+      { name: 'p.html', data: '<p>Text</p>' },
+    ]);
+    const long = `\u200b${'a'.repeat(195)}\u{1f600}\u{1f600}\u{1f600}\u{1f600}.zip`;
+    const idem = key();
+    const res = await importZip(zip, { fileName: long, idem });
+    expect(res.status).toBe(202);
+    expect((await importZip(zip, { fileName: long, idem })).body.id).toBe(res.body.id);
+    const op = await settle(res.body.id);
+    expect((await chapters().findOne({ _id: op.resource!.id }))?.name).toBe(`${'a'.repeat(195)}\u{1f600}`);
+  });
 });
 
 describe('#115 through the API: the operation fails, no chapter, the archive is deleted', () => {

@@ -313,7 +313,8 @@ export function sameStoredFiles(a: StoredFileNode | null | undefined, b: StoredF
   ];
   const fromStored = (n: StoredFileNode): Parameters<typeof canonical>[0] => ({
     id: n.id ?? '',
-    name: n.name ?? null,
+    // The server keeps names in one Unicode form; a file picked on a Mac may have another.
+    name: n.name?.normalize('NFC') ?? null,
     role: n.senseType ?? '',
     children: backgroundsLast(n.relatedFiles ?? [], (c) => c.senseType).map(fromStored),
   });

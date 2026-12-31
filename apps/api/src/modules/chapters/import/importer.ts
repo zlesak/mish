@@ -51,6 +51,8 @@ const MB = 1024 * 1024;
 const extension = (name: string) => /\.([a-z0-9]+)$/i.exec(name)?.[1]?.toLowerCase() ?? '';
 const base64Length = (bytes: number) => Math.ceil(bytes / 3) * 4;
 const dirname = (path: string) => (path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '');
+/** At most 200 units, as a chapter's name may have, without half of a character at the end. */
+const cut = (name: string) => name.slice(0, 200).replace(/[\ud800-\udbff]$/, '');
 const escapeText = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
 export async function importMoodleArchive(
@@ -199,11 +201,8 @@ export async function importMoodleArchive(
   // The converter only emits what the schema accepts; a refusal here is a bug, never stored.
   if (!content.ok) throw new ArchiveRejectedError('invalidArchive', `content: ${JSON.stringify(content.errors[0])}`);
   const name =
-    (parsed.chapterTitle?.trim() || parsed.subChapters[0]?.title.trim() || '').slice(0, 200) ||
-    (options.fileName ?? '')
-      .replace(/\.zip$/i, '')
-      .trim()
-      .slice(0, 200) ||
+    cut(parsed.chapterTitle?.trim() || parsed.subChapters[0]?.title.trim() || '') ||
+    cut((options.fileName ?? '').replace(/\.zip$/i, '').trim()) ||
     'Import z Moodle';
   return { name, content: content.content, summary: { subchapters, images, skipped: summarize(skipped) } };
 }

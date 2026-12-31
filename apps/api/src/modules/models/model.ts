@@ -243,7 +243,8 @@ const MAX_PARSE_DEPTH = 12;
 const inputFileDesc = (depth: number): z.ZodType<InputFileDesc> =>
   z.strictObject({
     uploadId: idSchema,
-    name: z.string().max(200).nullable().optional(),
+    // One Unicode form, as the names of uploads; it may be longer than what was sent.
+    name: z.string().normalize('NFC').max(200).nullable().optional(),
     fileSenseType,
     replacesUploadId: idSchema.optional(),
     relatedFiles:

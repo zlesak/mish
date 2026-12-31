@@ -66,7 +66,7 @@ export function storedTree(
     const size = files.get(n.uploadId)?.size;
     return {
       id: n.uploadId,
-      name: n.name?.normalize('NFC') ?? files.get(n.uploadId)?.fileName ?? null,
+      name: n.name ?? files.get(n.uploadId)?.fileName ?? null,
       senseType: n.fileSenseType,
       relatedFiles: (n.relatedFiles ?? []).map(stored),
       ...(size === undefined ? {} : { size }),
