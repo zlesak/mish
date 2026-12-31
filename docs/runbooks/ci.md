@@ -61,6 +61,15 @@ Začne-li nějaká úloha číst soubor mimo svůj balíček (a ten nepatří ba
 do `globalDependencies`): doplnit ho do `inputs` té úlohy v `turbo.json` (s `$TURBO_DEFAULT$`), úlohu do kroku
 `Tasks that read other packages` (testy do `outside` své části) a příklad cesty do `tools/ci/tests/outside-inputs.test.ts`.
 
+### Lint a typecheck čtou typy závislostí
+
+`lint` i `typecheck` mají v `turbo.json` `dependsOn: ["^build"]` (#936): typový lint čte typy balíčků, na kterých
+balíček závisí. Bez hotového `dist` (nebo s rozestavěným) hlásí chyby, které tam nejsou, a jiné mu uniknou; a protože
+jsou závislosti součástí klíče cache, změna v nich (nové `@deprecated`, funkce nově `async`) znovu zlintuje i nezměněné
+volající. Hlídá to `tools/ci/tests/lint-builds.test.ts`. Výjimka jsou `@mish/guards` (aplikace jsou jejich závislosti jen
+kvůli `--affected`, typy z nich nečtou). Soubory mimo workspaces (`scripts/`, `perf/`, konfigurace v kořeni) lintuje
+`@mish/e2e#lint`.
+
 ### Části testů
 
 Část testů vybírá balíčky filtrem v matici jobu `tests` v `ci.yml`. `Tests (rest)` bere všechno, co ostatní části

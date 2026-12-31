@@ -134,7 +134,9 @@ describe('useViewerController', () => {
     vi.useFakeTimers();
     act(() => void host.querySelector('canvas')!.dispatchEvent(new Event('webglcontextlost')));
     expect(result.current.lost).toBe(false);
-    act(() => vi.advanceTimersByTime(1_100));
+    act(() => {
+      vi.advanceTimersByTime(1_100);
+    });
     expect(result.current.state).toBe('lost');
     const old = controller();
     await act(async () => expect(result.current.redraw()).toBe(true));

@@ -307,17 +307,6 @@ export const deleteQuerySchema = z.object({ version: z.coerce.number().int().min
 
 const dateTime = z.iso.datetime({ offset: true });
 
-export const accessGrantInputSchema = z.object({
-  target: z.strictObject({
-    type: z.enum(['user', 'group', 'all-authenticated']),
-    userId: subjectSchema.optional(),
-    groupId: idSchema.optional(),
-  }),
-  validFrom: dateTime.nullable().optional(),
-  validTo: dateTime.nullable().optional(),
-});
-export type AccessGrantInput = z.infer<typeof accessGrantInputSchema>;
-
 /** At most this many readers (groups, students) chosen when publishing (#248, CRS-023). */
 export const MAX_PUBLISH_TARGETS = 50;
 

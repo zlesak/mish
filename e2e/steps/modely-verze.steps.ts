@@ -12,6 +12,7 @@ import { switchColorScheme } from '../lib/color-scheme';
 import { expectFilesClean, fileInput, modelFiles, removeStoredFiles, type UploadFile } from '../lib/models';
 import { settle } from '../lib/routes';
 import { catalogText } from '../lib/texts';
+import { waitOutUploadLimit } from '../lib/upload-limit';
 import { test as base } from './prihlaseni.steps';
 
 const AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'];
@@ -170,6 +171,7 @@ async function bandsJpeg(page: Page, middle: string): Promise<Buffer> {
  * (koule-oblasti.*): the texture pairs by its file name (MOD-029) and its areas by colour, else by name (MOD-030).
  */
 async function replaceAreas(page: Page, data: Versions, middle: { color: string; name: string }) {
+  await waitOutUploadLimit(page);
   await page.goto(`/models/${data.modelId}/edit`);
   await expect(page.getByRole('heading', { level: 1 })).toContainText(data.modelName);
   const texture = await bandsJpeg(page, middle.color);

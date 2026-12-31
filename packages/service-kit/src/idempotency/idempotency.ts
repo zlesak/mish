@@ -236,6 +236,7 @@ export class IdempotencyInterceptor implements NestInterceptor {
       () => {
         beating = records
           .updateOne(mine, { $set: { lockedUntil: new Date(Date.now() + this.lockMs) } })
+          // eslint-disable-next-line mish/no-dropped-rejection -- the next heartbeat extends the lock; writes are fenced by token
           .catch(() => undefined);
       },
       Math.max(10, Math.floor(this.lockMs / 3)),

@@ -205,3 +205,20 @@ test(
     expect(errors).toEqual([]);
   },
 );
+
+test(
+  'with reduced motion a change of the colour mode reaches every element at once',
+  { tag: ['@shell', '@cross-browser'] },
+  async ({ page }) => {
+    await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
+    await page.goto('/info');
+    await expect(h1(page)).toBeVisible();
+    await page.emulateMedia({ colorScheme: 'dark' });
+    // A transition, however short, would leave inherited ink behind its surface for a frame or more.
+    expect(
+      await page.evaluate(
+        () => document.getAnimations().filter((animation) => animation instanceof CSSTransition).length,
+      ),
+    ).toBe(0);
+  },
+);

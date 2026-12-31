@@ -5,11 +5,13 @@ import { randomUUID } from 'node:crypto';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type APIRequestContext } from '@playwright/test';
 import { apiAs, createModelViaApi, deleteQuizViaApi } from '../lib/api';
+import { switchColorScheme } from '../lib/color-scheme';
 import { expectFilesClean, fileInput, removeStoredFiles, renamedAreasModelFiles } from '../lib/models';
 import { AREA_COLORS, CORRECT_AREA } from '../lib/quiz-player-fixture';
 import { modelRendered } from '../lib/scene';
 import { useSession } from '../lib/session';
 import { texts } from '../lib/texts';
+import { waitOutUploadLimit } from '../lib/upload-limit';
 import { areaIdIn, type TextureWithAreas } from '../lib/areas';
 
 async function ok<T>(response: Awaited<ReturnType<APIRequestContext['get']>>, what: string): Promise<T> {
@@ -92,6 +94,7 @@ test(
 
       // alice replaces all files in the form: the impact dialog names the quiz and question 1 (MOD-019).
       await useSession(context, 'alice');
+      await waitOutUploadLimit(page);
       await page.goto(`/models/${modelId}/edit`);
       await expect(page.getByRole('heading', { level: 1 })).toContainText(modelName);
       // #244: stored files stay unless removed; this flow replaces the whole set.
@@ -112,10 +115,8 @@ test(
       );
       await expect(dialog).toContainText(texts.models.form.impact.textureIds);
       // The dialog has no serious or critical axe violation, light and dark (DEVCR-V11-9 NIT-4).
-      // Reduced motion makes the colour transitions of the theme switch instant (global.css): axe read the dialog
-      // mid-transition and reported a false dark-mode contrast in 2 of 3 runs (V11-11 exit run).
       for (const scheme of ['light', 'dark'] as const) {
-        await page.emulateMedia({ colorScheme: scheme, reducedMotion: 'reduce' });
+        await switchColorScheme(page, scheme, { reducedMotion: 'reduce' });
         const axe = await new AxeBuilder({ page })
           .include('[role="alertdialog"]')
           .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'])
@@ -126,7 +127,7 @@ test(
             .map((v) => `${scheme} ${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`),
         ).toEqual([]);
       }
-      await page.emulateMedia({ colorScheme: 'light' });
+      await switchColorScheme(page, 'light');
       await dialog.getByRole('button', { name: texts.models.form.impact.save }).click();
       await expect(page.getByRole('heading', { level: 1 })).toHaveText(modelName, { timeout: 90_000 });
       await expect

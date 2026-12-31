@@ -76,7 +76,7 @@ export class OperationEvents implements OnApplicationShutdown {
     };
     let reading = false;
     let again = false;
-    const refresh = async () => {
+    const read = async () => {
       if (reading) {
         again = true;
         return;
@@ -89,18 +89,21 @@ export class OperationEvents implements OnApplicationShutdown {
           if (doc === null) close();
           else send(doc);
         } while (again && !closed);
-      } catch (e) {
-        this.logger.warn({ 'event.dataset': 'mish.operations', err: e }, 'SSE refresh failed');
       } finally {
         reading = false;
       }
     };
+    const refresh = () => {
+      read().catch((e: unknown) => {
+        this.logger.warn({ 'event.dataset': 'mish.operations', err: e }, 'SSE refresh failed');
+      });
+    };
 
     this.remember(stream);
     request.on('close', () => close());
-    unsubscribe = this.operations.onChange(op._id, () => void refresh());
+    unsubscribe = this.operations.onChange(op._id, () => refresh());
     // Fallback for changes this process did not see (another instance); the in-process notification is immediate.
-    timers.push(setInterval(() => void refresh(), this.config.OPERATION_POLL_S * 1000));
+    timers.push(setInterval(() => refresh(), this.config.OPERATION_POLL_S * 1000));
     timers.push(
       setInterval(() => {
         if (!closed) response.write(': keep-alive\n\n');
@@ -118,7 +121,7 @@ export class OperationEvents implements OnApplicationShutdown {
     }
     send(op);
     // The loaded snapshot may be older than a change that happened before we subscribed.
-    if (!closed) void refresh();
+    if (!closed) refresh();
   }
 
   /** Open streams of a user (tests, diagnostics). */

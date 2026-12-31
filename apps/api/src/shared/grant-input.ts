@@ -1,0 +1,66 @@
+import { err, ok, subjectSchema, type AppError, type Result } from '@mish/service-kit';
+import { z } from 'zod';
+
+const dateTime = z.iso.datetime({ offset: true });
+
+/** AccessGrantInput (common.yaml), the same for a chapter grant and a course grant. */
+export const accessGrantInputSchema = z.object({
+  target: z.strictObject({
+    type: z.enum(['user', 'group', 'all-authenticated']),
+    userId: subjectSchema.optional(),
+    groupId: z
+      .string()
+      .regex(/^[A-Za-z0-9_-]{1,64}$/)
+      .optional(),
+  }),
+  validFrom: dateTime.nullable().optional(),
+  validTo: dateTime.nullable().optional(),
+});
+export type AccessGrantInput = z.infer<typeof accessGrantInputSchema>;
+
+export type GrantTarget =
+  | { readonly type: 'user'; readonly userId: string }
+  | { readonly type: 'group'; readonly groupId: string }
+  | { readonly type: 'all-authenticated' };
+
+/** The validity of a grant; `reversed`: both bounds are given and `validTo` is not after `validFrom`. */
+export function parseInterval(input: Pick<AccessGrantInput, 'validFrom' | 'validTo'>): {
+  validFrom: Date | null;
+  validTo: Date | null;
+  reversed: boolean;
+} {
+  const validFrom = input.validFrom ? new Date(input.validFrom) : null;
+  const validTo = input.validTo ? new Date(input.validTo) : null;
+  const reversed = validFrom !== null && validTo !== null && validTo.getTime() <= validFrom.getTime();
+  return { validFrom, validTo, reversed };
+}
+
+/**
+ * What one new grant may be: a `user` target names the user, a `group` target a group `grantableGroup` answers for
+ * (the caller's own, an admin any: CRS-019; null looks like a missing group), `validTo` comes after `validFrom`.
+ * Every fault is reported at once (422 VALIDATION_FAILED).
+ */
+export async function parseGrantInput<TGroup extends { readonly id: string }>(
+  input: AccessGrantInput,
+  grantableGroup: (groupId: string) => Promise<TGroup | null>,
+): Promise<
+  Result<{ target: GrantTarget; group: TGroup | null; validFrom: Date | null; validTo: Date | null }, AppError>
+> {
+  const { type, userId, groupId } = input.target;
+  const errors: { pointer: string; code: string }[] = [];
+  let target: GrantTarget = { type: 'all-authenticated' };
+  let group: TGroup | null = null;
+  if (type === 'user') {
+    if (userId === undefined) errors.push({ pointer: '/target/userId', code: 'ACCESS_TARGET_USER_REQUIRED' });
+    else target = { type, userId };
+  } else if (type === 'group') {
+    group = groupId === undefined ? null : await grantableGroup(groupId);
+    if (group === null) errors.push({ pointer: '/target/groupId', code: 'GROUP_NOT_FOUND' });
+    else target = { type, groupId: group.id };
+  }
+  const { validFrom, validTo, reversed } = parseInterval(input);
+  if (reversed) errors.push({ pointer: '/validTo', code: 'ACCESS_GRANT_INTERVAL_INVALID' });
+  // A target left at the default is never used: every branch that could not set it has recorded an error.
+  if (errors.length > 0) return err({ code: 'VALIDATION_FAILED', errors });
+  return ok({ target, group, validFrom, validTo });
+}

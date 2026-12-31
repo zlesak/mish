@@ -14,7 +14,11 @@ beforeAll(() => {
     overrideConfig: {
       files: ['**/*.{ts,tsx}'],
       languageOptions: { parserOptions: { projectService: false } },
-      rules: { '@typescript-eslint/no-deprecated': 'off' },
+      rules: {
+        '@typescript-eslint/no-deprecated': 'off',
+        '@typescript-eslint/no-floating-promises': 'off',
+        '@typescript-eslint/no-misused-promises': 'off',
+      },
     },
   });
   typed = new ESLint({ cwd: repoRoot });
@@ -751,6 +755,90 @@ it('#534: a deprecated key of an Rsbuild config is reported', async () => {
     '@typescript-eslint/no-deprecated',
   );
 }, 60_000);
+
+// #532: a failed promise is seen. Typed rules again, so real files of each side.
+const promiseRules = (result: ESLint.LintResult) => ruleIds(result).filter((id) => id?.includes('promises'));
+const load = 'async function load(): Promise<void> {\n  await Promise.resolve();\n}\n';
+
+it.each(['apps/chapters/src/reader/NextInCourse.tsx', 'apps/api/src/modules/users/user.ts'])(
+  '#532: a floating and a misused promise are reported (%s)',
+  async (file) => {
+    const code = `${load}load();\nsetTimeout(load, 1);\nexport const value = 1;\n`;
+    expect(promiseRules(await lint(file, code, typed))).toEqual([
+      '@typescript-eslint/no-floating-promises',
+      '@typescript-eslint/no-misused-promises',
+    ]);
+  },
+  60_000,
+);
+
+it('#532: `void` says "not awaited" in the frontend', async () => {
+  const code = `${load}void load();\nexport const value = 1;\n`;
+  expect(promiseRules(await lint('apps/chapters/src/reader/NextInCourse.tsx', code, typed))).toEqual([]);
+}, 60_000);
+
+it.each([
+  'apps/api/src/modules/users/user.ts',
+  'packages/service-kit/src/async/async-kit.ts',
+  'apps/models/src/form/areaColors.worker.ts',
+])(
+  '#532: `void` is not enough in the backend and in a web worker, a `.catch` is (%s)',
+  async (file) => {
+    const voided = `${load}void load();\nexport const value = 1;\n`;
+    expect(promiseRules(await lint(file, voided, typed))).toEqual(['@typescript-eslint/no-floating-promises']);
+    const caught = `${load}load().catch((error: unknown) => {\n  console.warn(error);\n});\nexport const value = 1;\n`;
+    expect(promiseRules(await lint(file, caught, typed))).toEqual([]);
+  },
+  60_000,
+);
+
+// #532: the rejection handler that drops the error (KD-01).
+const promise = 'declare const p: Promise<number>;\ndeclare const noop: () => void;\n';
+const dropped = async (file: string, handled: string) =>
+  ruleIds(await lint(file, `${promise}export const value = ${handled};\n`)).filter(
+    (id) => id === 'mish/no-dropped-rejection',
+  );
+
+it.each([
+  'p.catch(() => undefined)',
+  'p.catch(() => {})',
+  'p.catch(() => null)',
+  'p.catch(() => void 0)',
+  'p.catch(() => {\n  // a comment is not an answer\n})',
+  'p.catch(function () {\n  return;\n})',
+  'p.catch((_error: unknown) => 0)',
+  'p.catch(noop)',
+  'p.then(String, () => undefined)',
+  'p.catch(() => {\n  ;\n})',
+  'p.catch((error: unknown) => {\n  void error;\n})',
+  "p['catch'](() => undefined)",
+])('#532: a dropped rejection is reported: %s', async (handled) => {
+  for (const file of ['apps/chapters/src/mutant.ts', 'apps/api/src/mutant.ts', 'packages/ui/src/mutant.ts']) {
+    expect(await dropped(file, handled)).toHaveLength(1);
+  }
+});
+
+it.each([
+  'p.catch((error: unknown) => console.warn(error))',
+  'p.catch(() => false)',
+  "p.catch(() => {\n  console.warn('not loaded');\n})",
+  'p.then(() => undefined)',
+  'p.then(String, undefined)',
+  "p.catch((_error: unknown) => {\n  throw new Error('not loaded');\n})",
+  "p.catch((_error: unknown) => Promise.reject(new Error('not loaded')))",
+  '// eslint-disable-next-line mish/no-dropped-rejection -- why it is safe\np.catch(() => undefined)',
+])('#532: a handled or explained rejection passes: %s', async (handled) => {
+  expect(await dropped('apps/chapters/src/mutant.ts', handled)).toEqual([]);
+});
+
+it('#532: a dropped rejection is reported in a .cjs file', async () => {
+  const code = "module.exports = (db) => db.createCollection('a').catch(() => undefined);\n";
+  expect(ruleIds(await lint('apps/api/migrations/mutant.cjs', code))).toContain('mish/no-dropped-rejection');
+});
+
+it('#532: tests may drop a rejection', async () => {
+  expect(await dropped('apps/chapters/tests/mutant.test.ts', 'p.catch(() => undefined)')).toEqual([]);
+});
 
 it('#883: the scripts outside the packages pass the linter', async () => {
   const results = await eslint.lintFiles([inRepo('scripts'), inRepo('perf')]);

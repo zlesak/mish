@@ -91,6 +91,7 @@ export function createLearningCollector(options: CollectorOptions): LearningColl
     inFlight++;
     const token = await options.getToken().then(
       (t) => t,
+      // eslint-disable-next-line mish/no-dropped-rejection -- without a token the send counts as failed below
       () => null,
     );
     // A network error is a failed send like a refused one (counted below); nothing to log in the user's console.

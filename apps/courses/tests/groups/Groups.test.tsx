@@ -1200,7 +1200,7 @@ describe('the version a save sends belongs to the fields it sends (#604)', () =>
     render(remote(i18n, '/courses/groups/g1'));
     await user.clear(await screen.findByDisplayValue('Anatomie 1. ročník'));
     await user.type(field(), 'Histologie');
-    hold();
+    void hold();
     await user.click(submit());
     await waitFor(() => expect(sent()).toHaveLength(1));
     await act(async () => void (await goTo('/courses/groups')));
@@ -1379,7 +1379,7 @@ describe('the version a save sends belongs to the fields it sends (#604)', () =>
   it('the old name typed back during an own save stays, also when a reload sees the save first', async () => {
     const { user, reload } = await open();
     await retype(user, field(), 'Histologie');
-    hold();
+    void hold();
     await user.click(submit());
     await waitFor(() => expect(sent()).toHaveLength(1));
     await retype(user, field(), 'Anatomie 1. ročník');
@@ -1391,7 +1391,7 @@ describe('the version a save sends belongs to the fields it sends (#604)', () =>
 
   it('a description typed while a save runs stays', async () => {
     const { user } = await open();
-    hold();
+    void hold();
     await user.click(submit());
     await waitFor(() => expect(sent()).toHaveLength(1));
     await user.type(description(), 'Kosti');
@@ -1480,7 +1480,7 @@ describe('the version a save sends belongs to the fields it sends (#604)', () =>
     await user.type(field(), '  ');
     await user.click(submit());
     await waitFor(() => expect(field().value).toBe('Anatomie 1. ročník'));
-    hold();
+    void hold();
     await user.click(submit());
     await waitFor(() => expect(sent()).toHaveLength(2));
     await user.type(field(), ' B');

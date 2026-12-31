@@ -9,6 +9,7 @@ module.exports = {
     await db
       .collection('quizzes_quizzes')
       .dropIndex('modelIds')
+      // eslint-disable-next-line mish/no-dropped-rejection -- manual rollback only: the index may be gone already
       .catch(() => undefined);
   },
 };
