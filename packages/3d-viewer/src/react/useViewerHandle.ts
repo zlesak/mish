@@ -11,7 +11,13 @@ export function useViewerHandle(
     activeModelId,
     areas,
     areaLabels,
-  }: { activeModelId: string | null; areas: readonly ViewerArea[]; areaLabels: AreaLabels },
+    highlight,
+  }: {
+    activeModelId: string | null;
+    areas: readonly ViewerArea[];
+    areaLabels: AreaLabels;
+    highlight: ViewerArea | null | undefined;
+  },
   { selectArea, pendingRef }: Pick<ReturnType<typeof useSceneSelection>, 'selectArea' | 'pendingRef'>,
   controller: ViewerController | null,
 ) {
@@ -24,8 +30,12 @@ export function useViewerHandle(
           return false;
         }
         const area = resolveArea(visibleAreas(areas, areaLabels), { modelId, textureId, color });
-        if (area) selectArea(area);
-        return !!area;
+        if (!area) return false;
+        // #1001: the term of the area already chosen brings the camera back to it.
+        if (area.textureId === highlight?.textureId && area.color === highlight.color)
+          void controller?.focusSelectedArea();
+        selectArea(area);
+        return true;
       },
       focusSelectedArea: () => controller?.focusSelectedArea() ?? Promise.resolve(false),
       takePicture: (options) => controller?.takePicture(options) ?? Promise.resolve({ error: 'no-model' as const }),
@@ -35,7 +45,7 @@ export function useViewerHandle(
         void controller?.viewDefault();
       },
     }),
-    [activeModelId, areas, areaLabels, selectArea, pendingRef, controller],
+    [activeModelId, areas, areaLabels, highlight, selectArea, pendingRef, controller],
   );
 
   // The host made the model of a waiting highlight active: apply it now.

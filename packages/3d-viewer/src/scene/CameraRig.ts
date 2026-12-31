@@ -217,8 +217,24 @@ export class CameraRig {
     const { camera, controls } = this.attached;
     const from = camera.position.clone();
     controls.update(this.frameDelta());
+    this.keepModelInView();
     // Much finer than the controls' own `change`, which stops while a visible jump is still to come.
     return from.distanceTo(camera.position) > from.distanceTo(controls.target) * 1e-6;
+  }
+
+  /**
+   * #1001: what the camera looks at stays within the model's box, however far it is panned or zoomed towards the
+   * pointer, so the model cannot be lost from the window. The camera moves with it: the view does not turn.
+   */
+  private keepModelInView(): void {
+    const { controls, camera } = this.attached!;
+    const model = this.deps.model();
+    if (this.flight.active || !controls.enabled || !model) return;
+    const box = new THREE.Box3().setFromObject(model);
+    if (box.isEmpty() || box.containsPoint(controls.target)) return;
+    const back = box.clampPoint(controls.target, new THREE.Vector3()).sub(controls.target);
+    controls.target.add(back);
+    camera.position.add(back);
   }
 
   /** Second half of a frame, once nothing moves the camera any more: its turn is reported and the clipping follows. */
@@ -341,6 +357,8 @@ export class CameraRig {
       aspect: camera.aspect || 1,
       minDistance: controls.minDistance ?? 0,
       maxDistance: controls.maxDistance ?? Number.POSITIVE_INFINITY,
+      // The view on screen is kept where it shows the area, then the default one.
+      preferred: [camera.position.clone().sub(controls.target).normalize().toArray(), [...DEFAULT_VIEW_DIRECTION]],
     };
   }
 

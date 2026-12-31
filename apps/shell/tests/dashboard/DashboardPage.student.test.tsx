@@ -624,7 +624,7 @@ describe('student overview: Moje studium (AN-6)', () => {
       within(block1)
         .getByRole('link', { name: /Model srdce/ })
         .getAttribute('href'),
-    ).toBe('/models/m1');
+    ).toBe('/models/m1?area=S%C3%AD%C5%88');
     expect(within(block1).queryByText(/Plíce/)).toBeNull();
     expect(
       within(block1)

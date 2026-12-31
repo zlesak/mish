@@ -133,6 +133,7 @@ function Harness({ initial }: { initial: Partial<ExploreViewerProps> }) {
       textures={TEXTURES}
       onTextureChange={() => undefined}
       areas={areas}
+      orientation={{ front: '+z', up: '+y' }}
       areaCallouts
       detectWebGL2={() => true}
       {...props}
@@ -535,9 +536,7 @@ describe('#286 the callouts', () => {
       await on();
       // The chrome the layout keeps clear of is marked: the comboboxes, the appearance toggles and panel, the cube, the panel.
       expect(document.querySelector('[data-camera-panel]')!.hasAttribute('data-callout-obstacle')).toBe(true);
-      expect(screen.getByRole('group', { name: 'Pohledy z os X, Y a Z' }).hasAttribute('data-callout-obstacle')).toBe(
-        true,
-      );
+      expect(screen.getByRole('group', { name: 'Pohledy na model' }).hasAttribute('data-callout-obstacle')).toBe(true);
       // The panel's button and its open content; the wrapper around them takes no room of its own.
       expect(screen.getByTestId('specimen-panel').querySelectorAll('[data-callout-obstacle]')).toHaveLength(2);
       expect(document.querySelectorAll('[data-callout-obstacle]').length).toBeGreaterThanOrEqual(5);

@@ -21,12 +21,12 @@
         },
         "items": [
           {
-            "content": "V hlavní navigaci vyberte <b>Modely</b>. Výpis jde zúžit hledáním podle názvu a filtry; model otevřete kliknutím na jeho název. Na počítači je vlevo sloupec s názvem, počtem textur a pojmenovaných oblastí a popisem pro studenty a vpravo vedle něj 3D scéna; tlačítko se šipkou ve výběžku okraje mezi sloupcem a scénou (<b>Skrýt informace o modelu</b>) sloupec sbalí a scéna bude přes celé okno, tlačítko u levého okraje (<b>Zobrazit informace o modelu</b>) ho vrátí. Tlačítko jde i přetáhnout. Šířku sloupce nastavíte tažením jeho okraje (myší, prstem nebo perem; z klávesnice šipkami, Home a End), dvojklik vrátí obvyklou; prohlížeč si ji pamatuje pro všechny stránky s 3D scénou. Sloupec se posouvá samostatně, model zůstává na místě. Na telefonu a v užším okně je nahoře 3D scéna a informace jsou pod ní. Model bez nahraných souborů scénu nemá.",
+            "content": "V hlavní navigaci vyberte <b>Modely</b>. Výpis jde zúžit hledáním podle názvu a filtry; model otevřete kliknutím na jeho název. Na počítači je vlevo sloupec s názvem, počtem textur a pojmenovaných oblastí a popisem pro studenty a vpravo vedle něj 3D scéna; tlačítko se šipkou ve výběžku okraje mezi sloupcem a scénou (<b>Skrýt informace o modelu</b>) sloupec sbalí a scéna bude přes celé okno, tlačítko u levého okraje (<b>Zobrazit informace o modelu</b>) ho vrátí. Tlačítko jde i přetáhnout. Šířku sloupce nastavíte tažením jeho okraje (myší, prstem nebo perem; z klávesnice šipkami, Home a End), dvojklik vrátí obvyklou; prohlížeč si ji pamatuje pro všechny stránky s 3D scénou. Sloupec se posouvá samostatně, model zůstává na místě. Na telefonu a v užším okně je nahoře 3D scéna a informace jsou pod ní. Model bez nahraných souborů scénu nemá. Studenti pod popisem najdou i kapitoly s tímto modelem, které smějí otevřít.",
             "meta": {},
             "items": []
           },
           {
-            "content": "Modelem otáčejte tažením myší nebo šipkami, posouvejte ho pravým tlačítkem myši, dvěma prsty nebo klávesami Shift + šipky a přibližujte kolečkem nebo klávesami + a −. Kostka os vpravo nahoře ve scéně je na začátku sbalená do ikony, rozbalíte ji klepnutím a tato volba zůstane; rozbalená se otáčí s modelem a kliknutím na její stěnu (+X, −X, +Y, −Y, +Z, −Z), hranu nebo roh uvidíte model z toho směru (z klávesnice se mezi pohledy pohybujete šipkami). Klávesa R vrátí výchozí pohled, P, B, H a Z ukážou model z osy +Z, +X, +Y a −Z, Shift + B a Shift + H z osy −X a −Y, O zaměří vybranou oblast a F zapne celou obrazovku. Stejné příkazy mají tlačítka ovládacího panelu: je sbalený vpravo dole ve scéně (na telefonu pod modelem) a otevře ho tlačítko s ikonou ovladače (<b>Zobrazit ovládání modelu</b>). Šipky v panelu modelem otáčejí; po stisku prostředního tlačítka (<b>Posun místo otáčení</b>) jím posouvají. Tlačítko celé obrazovky je vedle něj i při sbaleném panelu.",
+            "content": "Modelem otáčejte tažením myší nebo šipkami, posouvejte ho pravým tlačítkem myši, dvěma prsty nebo klávesami Shift + šipky a přibližujte kolečkem nebo klávesami + a −. Model nejde posunout pryč z okna a po přiblížení na oblast se dál otáčí kolem svého středu (dlouhý model, třeba kost, kolem své podélné osy ve výšce té oblasti, aby přiblížený konec zůstal v okně). U modelu s anatomickou orientací je vpravo nahoře ve scéně kostka pohledů, na začátku sbalená do ikony; rozbalíte ji klepnutím a tato volba zůstane. Rozbalená se otáčí s modelem a kliknutím na její stěnu, hranu nebo roh uvidíte model z toho směru (z klávesnice se mezi pohledy pohybujete šipkami). Klávesa R vrátí výchozí pohled; u modelu s orientací ukážou P, B, H, Z, Shift + B a Shift + H model zepředu, zleva, shora, zezadu, zprava a zdola (podle toho, jak jsou osy nastavené, najdete to v nápovědě k ovládání). O zaměří vybranou oblast a F zapne celou obrazovku. Stejné příkazy mají tlačítka ovládacího panelu: je sbalený vpravo dole ve scéně (na telefonu pod modelem) a otevře ho tlačítko s ikonou ovladače (<b>Zobrazit ovládání modelu</b>). Šipky v panelu modelem otáčejí; po stisku prostředního tlačítka (<b>Posun místo otáčení</b>) jím posouvají. Tlačítko celé obrazovky je vedle něj i při sbaleném panelu.",
             "meta": {},
             "items": []
           }
@@ -63,7 +63,7 @@
             "items": []
           },
           {
-            "content": "Pod ním je seznam <b>Oblasti modelu</b>: oblast v něm vyberte, nebo nejdřív napište část názvu; ve scéně se zvýrazní. Dole ve scéně se ukáže řádek s barvou a názvem vybrané oblasti; tlačítky v něm na oblast pohled zaměříte a křížkem výběr zrušíte. Oblast jde vybrat i kliknutím přímo do modelu. Když zobrazená textura pojmenované oblasti nemá, panel to napíše. Panel zavře klávesa Escape; panel i řádek fungují i na celé obrazovce. Na telefonu se seznam po výběru zavře, aby byl vidět model.",
+            "content": "Pod ním je seznam <b>Oblasti modelu</b>: oblast v něm vyberte, nebo nejdřív napište část názvu; ve scéně se zvýrazní. Dole ve scéně se ukáže řádek s barvou a názvem vybrané oblasti; tlačítky v něm na oblast pohled zaměříte a křížkem výběr zrušíte. Oblast jde vybrat i kliknutím přímo do modelu. Kamera se natočí tak, aby bylo oblast vidět jako část modelu (když je dobře vidět z výchozího nebo současného pohledu, ten zůstane); volbou stejné oblasti znovu se k ní vrátíte. Když zobrazená textura pojmenované oblasti nemá, panel to napíše. Panel zavře klávesa Escape; panel i řádek fungují i na celé obrazovce. Na telefonu se seznam po výběru zavře, aby byl vidět model.",
             "meta": {},
             "items": []
           },
@@ -106,7 +106,7 @@
       "id": "p7",
       "type": "paragraph",
       "data": {
-        "text": "Když vyučující u modelu nastavil anatomickou orientaci (která osa míří dopředu a která nahoru), kostka pohledů pojmenuje stěny anatomicky: Anterior a Posterior, Cranialis a Caudalis, Dexter a Sinister (zkratky Ant, Post, Cran, Caud, Dex, Sin). Bez orientace ukazuje jen osy ±X, ±Y a ±Z."
+        "text": "Když vyučující u modelu nastavil anatomickou orientaci (která osa míří dopředu a která nahoru), kostka pohledů pojmenuje pohledy anatomicky, například <b>Zepředu (anterior)</b> (na stěnách zkratky Ant, Post, Cran, Caud, Dex, Sin). Bez orientace pohledy názvy nemají: místo kostky je jen tlačítko <b>Výchozí pohled</b>."
       }
     },
     {

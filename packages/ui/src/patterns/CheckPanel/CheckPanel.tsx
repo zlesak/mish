@@ -4,8 +4,11 @@ import { cx } from '../../internal/cx';
 import hidden from '../../internal/a11y.module.css';
 import styles from './CheckPanel.module.css';
 
-/** `error` blocks saving, `warning` does not (publishing asks about it), `ok` is a passed check. */
-export type CheckSeverity = 'error' | 'warning' | 'ok';
+/**
+ * `error` blocks saving, `warning` does not (publishing asks about it), `ok` is a passed check, `info` only says
+ * something worth knowing: it is not counted and nothing asks about it.
+ */
+export type CheckSeverity = 'error' | 'warning' | 'info' | 'ok';
 
 export interface CheckItem {
   id: string;
@@ -50,7 +53,7 @@ export interface CheckPanelProps {
   /** Counts as one line (from the text catalogue, ICU plurals), e.g. "2 chyby brání uložení · 2 upozornění". */
   summary: (counts: { errors: number; warnings: number }) => string;
   /** Spoken before each item, so the severity is not told by icon and colour only, e.g. { error: "Chyba:" }. */
-  severityLabels: Record<CheckSeverity, string>;
+  severityLabels: Record<Exclude<CheckSeverity, 'info'>, string> & { info?: string };
   /** Explanation under the list, e.g. "Dokud jsou tu chyby, model nejde uložit ani publikovat." */
   hint?: string;
   headingLevel?: 2 | 3;
@@ -60,8 +63,8 @@ export interface CheckPanelProps {
   collapse?: CheckCollapse;
 }
 
-const icon: Record<CheckSeverity, IconName> = { error: 'danger', warning: 'warning', ok: 'success' };
-const order: Record<CheckSeverity, number> = { error: 0, warning: 1, ok: 2 };
+const icon: Record<CheckSeverity, IconName> = { error: 'danger', warning: 'warning', info: 'info', ok: 'success' };
+const order: Record<CheckSeverity, number> = { error: 0, warning: 1, info: 2, ok: 3 };
 
 /** `flat`: the whole list as it is; `collapsed`: the summary; `grouped`: the list opened from the summary. */
 type View = 'flat' | 'collapsed' | 'grouped';

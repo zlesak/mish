@@ -622,6 +622,9 @@ describe('#244 editing keeps the stored files', () => {
     render(remote(i18n, '/models/m8/edit'));
     await screen.findByRole('textbox', { name: t('form.name') });
     expect(await screen.findByText(t('check.recognisedStored', { count: 2 }))).toBeTruthy();
+    // #1001: a model without an orientation is said to lack it, as a note that is neither an error nor a warning.
+    const note = screen.getByText(t('check.noOrientation')).closest('li')!;
+    expect(note.textContent).toContain(t('check.info'));
     expect(screen.queryByText(t('check.recognised', { type: 'GLB', count: 0 }))).toBeNull();
   });
 

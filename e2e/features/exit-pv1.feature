@@ -98,7 +98,7 @@ Požadavek: Exit Po v1
     A nahraje model z OBJ, JPG a CSV jako koncept
     Když v úpravách modelu nastaví orientaci dopředu "+z" a nahoru "+y" a uloží
     Pak model má orientaci dopředu "+z" a nahoru "+y"
-    A kostka pohledů v detailu modelu pojmenuje pohled z "+Z" "Anterior, Ant"
+    A kostka pohledů v detailu modelu pojmenuje pohled z "+Z" "Zepředu (anterior), Ant"
 
   Scénář: Dosah kapitoly se 4 čtenáři neprozradí ani jejich počet
     Pokud stack má seed Po v1
