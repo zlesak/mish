@@ -10,7 +10,7 @@ import { ObjectId, type MongoClient } from 'mongodb';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, inject, it, vi } from 'vitest';
 import { parse } from 'yaml';
-import { KIT_MONGO, loadMatrix, OUTBOX_COLLECTION, ServiceKitModule } from '@mish/service-kit';
+import { MalformedEventError, KIT_MONGO, loadMatrix, OUTBOX_COLLECTION, ServiceKitModule } from '@mish/service-kit';
 import { captureLogger, createTestIssuer, testConfig, type TestIssuer } from '@mish/service-kit/testing';
 import { testDatabase, type TestDatabase } from '@mish/service-kit/testing/mongo';
 import { defaultFlagValues } from '@mish/flags';
@@ -139,11 +139,11 @@ async function modelEvent(type: string, modelId: string, version: number, data?:
     await session.withTransaction(() =>
       consumer.handle(
         {
-          id: new ObjectId().toHexString(),
+          eventId: new ObjectId().toHexString(),
           type,
           version: 1,
           aggregate: { type: 'model', id: modelId },
-          data: data === undefined ? { modelId, name: 'Lebka', version } : data,
+          data: data === undefined ? { modelId, name: 'Lebka', state: 'published', version, ownerId: 'alice' } : data,
         } as never,
         session,
       ),
@@ -261,8 +261,8 @@ describe('listChapters?hasIssues=true (CH-039, PV-8, #233)', () => {
   it('CH-039: a deleted model (ModelDeleted) leaves every link to it broken; publication is not a problem', async () => {
     const id = await createChapter(['#00ff00', '#ff0000']);
     models.get('m-pub')!.published = false;
-    await modelEvent('ModelUnpublished', 'm-pub', 2);
-    expect(await stored(id)).toBe(0);
+    // Publication is not heard: the relay never hands it to this consumer.
+    expect(app.get(ChapterIssuesConsumer).types).not.toContain('ModelUnpublished');
     models.delete('m-pub');
     await modelEvent('ModelDeleted', 'm-pub', 3);
     expect(await stored(id)).toBe(2);
@@ -287,11 +287,11 @@ describe('listChapters?hasIssues=true (CH-039, PV-8, #233)', () => {
     expect((await chapters().findOne({ _id: other }))?.issueSync).toBeUndefined();
   });
 
-  it('CH-039: a malformed event is dropped, nothing is written', async () => {
+  it('CH-039: a malformed event is refused, nothing is written', async () => {
     const id = await createChapter(['#00ff00']);
     models.get('m-pub')!.areas = modelAreas({ t1: ['#ff0000'] });
     for (const data of [{ modelId: 'm-pub' }, { modelId: '', version: 2 }, { modelId: 'm-pub', version: 1.5 }, null])
-      await modelEvent('ModelChanged', 'm-pub', 2, data);
+      await expect(modelEvent('ModelChanged', 'm-pub', 2, data)).rejects.toBeInstanceOf(MalformedEventError);
     expect(await stored(id)).toBe(0);
     // The chapter's own write touched the guard (no version); no event applied one.
     expect(await t.db.collection(CHAPTER_ISSUE_MODELS_COLLECTION).countDocuments({ version: { $exists: true } })).toBe(

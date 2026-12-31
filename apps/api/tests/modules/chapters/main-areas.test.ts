@@ -150,11 +150,11 @@ async function removeArea(color: string) {
     await session.withTransaction(() =>
       app.get(ChapterIssuesConsumer).handle(
         {
-          id: new ObjectId().toHexString(),
+          eventId: new ObjectId().toHexString(),
           type: 'ModelChanged',
           version: 1,
           aggregate: { type: 'model', id: 'm-pub' },
-          data: { modelId: 'm-pub', name: 'Lebka', version: 2 },
+          data: { modelId: 'm-pub', name: 'Lebka', state: 'published', version: 2, ownerId: 'alice' },
         } as never,
         session,
       ),

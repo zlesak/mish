@@ -15,6 +15,7 @@ import {
 } from '@mish/quiz-core';
 import {
   DomainEventPublisher,
+  type EventInput,
   err,
   KIT_AUDIT,
   KIT_MONGO,
@@ -26,6 +27,7 @@ import {
   type Result,
   noteIdempotentWrite,
 } from '@mish/service-kit';
+import type { EventData, EventType } from '../../shared/events';
 import { normalizeSearchText } from '@mish/content';
 import { ChaptersPublicApi } from '../chapters';
 import { ModelsPublicApi } from '../models';
@@ -554,13 +556,18 @@ export class QuizzesService {
     }
   }
 
-  private emit(session: ClientSession, type: string, doc: QuizDocument, data: unknown): Promise<unknown> {
+  private emit<K extends EventType>(
+    session: ClientSession,
+    type: K,
+    doc: QuizDocument,
+    data: NoInfer<EventData<K>>,
+  ): Promise<unknown> {
     return this.events.publish(session, {
       type,
       version: EVENT_VERSION,
       aggregate: { type: 'quiz', id: doc._id },
       data,
-    });
+    } as EventInput); // the parameters pair the type with its data
   }
 
   /** AUD-001: successful writes with entity type, id and name (never questions or the key, AUD-003). */

@@ -297,7 +297,7 @@ describe('the consumer is idempotent (redelivery) and order-independent', () => 
     expect([await c.inherited(a), await c.inherited(b)]).toEqual([[], [grant]]);
   });
 
-  it('a malformed course event is dropped, not retried (published, no projection)', async () => {
+  it('a malformed course event is dead-lettered at once, not retried (no projection)', async () => {
     await redeliver({
       eventId: 'x',
       type: 'CourseAccessGranted',
@@ -327,8 +327,27 @@ describe('the consumer is idempotent (redelivery) and order-independent', () => 
         ownerIds: ['alice'],
       },
     });
-    expect(await outbox().countDocuments({ status: { $ne: 'published' } })).toBe(0);
+    expect(
+      await outbox()
+        .find({ status: { $ne: 'published' } }, { projection: { status: 1, attempts: 1 } })
+        .toArray(),
+    ).toEqual([
+      { _id: expect.any(String), status: 'dead', attempts: 1 },
+      { _id: expect.any(String), status: 'dead', attempts: 1 },
+    ]);
     expect(await projection('k')).toBeNull();
+  });
+
+  it('a subject longer than 64 characters (OIDC allows 255) grants and inherits like any other', async () => {
+    const long = `f:${randomUUID()}:${'a'.repeat(40)}`;
+    const teacher: Who = () => c.bearer(long, ['teacher'], { name: 'Long', preferred_username: 'long' })();
+    await c.signIn(bart, teacher);
+    const chapter = await c.chapter(teacher, 'Dlouhý');
+    const course = await c.course(teacher, 'K', [chapter]);
+    const grant = await c.grant(course, teacher, { type: 'user', userId: 'bart' });
+    await c.deliver();
+    expect(await c.inherited(chapter)).toEqual([grant]);
+    expect(await outbox().countDocuments({ status: { $ne: 'published' } })).toBe(0);
   });
 });
 

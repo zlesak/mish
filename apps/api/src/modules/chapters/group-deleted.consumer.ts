@@ -1,6 +1,7 @@
 import { Injectable, type OnModuleInit } from '@nestjs/common';
 import type { ClientSession } from 'mongodb';
-import { OutboxRelay, type EventConsumer, type EventEnvelope } from '@mish/service-kit';
+import { OutboxRelay, readEvent, type EventConsumer, type EventEnvelope } from '@mish/service-kit';
+import { EVENTS } from '../../shared/events';
 import { ChaptersService } from './chapters.service';
 
 export const GROUP_DELETED_CONSUMER = 'chapters.group-deleted';
@@ -26,9 +27,7 @@ export class GroupDeletedConsumer implements OnModuleInit, EventConsumer {
   }
 
   async handle(event: EventEnvelope, session: ClientSession): Promise<void> {
-    const data = (event.data ?? {}) as { groupId?: unknown; version?: unknown };
-    // A malformed event can never succeed: dropped rather than retried (as the ChapterDeleted consumer of quizzes).
-    if (typeof data.groupId !== 'string' || data.groupId.trim() === '' || typeof data.version !== 'number') return;
+    const { data } = readEvent(EVENTS, this.types, event);
     await this.chapters.removeGroupGrants(data.groupId, data.version, session);
   }
 }

@@ -18,6 +18,7 @@ import {
   LearningEventPublisher,
   loadMatrix,
   OutboxRelay,
+  type EventInput,
   QueueWorker,
   ServiceKitModule,
   type AppConfig,
@@ -411,7 +412,7 @@ export async function startHarness(
             version: 1,
             aggregate: { type: 'quiz', id: String(data['quizId']) },
             data,
-          }),
+          } as EventInput),
         );
       } finally {
         await session.endSession();

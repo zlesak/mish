@@ -13,6 +13,7 @@ import { areaExists, checkChapter, normalizeSearchText, type ChapterContent } fr
 import {
   decide,
   DomainEventPublisher,
+  type EventInput,
   err,
   KIT_AUDIT,
   KIT_MATRIX,
@@ -26,6 +27,7 @@ import {
   type Result,
   noteIdempotentWrite,
 } from '@mish/service-kit';
+import type { EventData, EventType } from '../../shared/events';
 import {
   chapterFacts,
   filterNeedsGroups,
@@ -1214,11 +1216,11 @@ export class ChaptersService {
     }
   }
 
-  private emit(
+  private emit<K extends EventType>(
     session: ClientSession,
-    type: string,
+    type: K,
     doc: ChapterDocument,
-    data: unknown,
+    data: NoInfer<EventData<K>>,
     events: DomainEventPublisher = this.events,
   ): Promise<unknown> {
     return events.publish(session, {
@@ -1226,7 +1228,7 @@ export class ChaptersService {
       version: EVENT_VERSION,
       aggregate: { type: 'chapter', id: doc._id },
       data,
-    });
+    } as EventInput); // the parameters pair the type with its data
   }
 
   /**

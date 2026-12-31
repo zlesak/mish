@@ -35,7 +35,6 @@ import {
   type CourseInput,
   type CourseListQuery,
   type CourseOwnerView,
-  type CourseTarget,
   type CourseUpdate,
   type CourseView,
 } from './course';
@@ -385,12 +384,12 @@ export class CoursesService {
       errors.push({ pointer: '/validTo', code: 'ACCESS_GRANT_INTERVAL_INVALID' });
     }
     if (errors.length > 0) return err({ code: 'VALIDATION_FAILED', errors });
-    const courseTarget: CourseTarget =
+    const courseTarget =
       target.type === 'user'
-        ? { type: 'user', userId: target.userId! }
+        ? ({ type: 'user', userId: target.userId! } as const)
         : groupId !== null
-          ? { type: 'group', groupId }
-          : { type: 'all-authenticated' };
+          ? ({ type: 'group', groupId } as const)
+          : ({ type: 'all-authenticated' } as const);
     const grant: CourseGrantDocument = {
       id: new ObjectId().toHexString(),
       target: courseTarget,
@@ -429,7 +428,7 @@ export class CoursesService {
           data: {
             courseId: written._id,
             grantId: grant.id,
-            target: grant.target,
+            target: courseTarget,
             validFrom: grant.validFrom?.toISOString() ?? null,
             validTo: grant.validTo?.toISOString() ?? null,
             chapterIds: written.chapterIds,
