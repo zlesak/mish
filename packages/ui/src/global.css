@@ -87,13 +87,17 @@ svg {
   max-inline-size: 100%;
 }
 
+/* No transitions at all, not very short ones: with a duration above zero every element starts a transition of every
+   property that changes, and a descendant that inherits a colour takes it over a frame later than the surface behind it
+   (dark ink on the dark surface for a moment when the colour mode changes). */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
   *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
+    transition-duration: 0s !important;
+    transition-delay: 0s !important;
     scroll-behavior: auto !important;
   }
 }

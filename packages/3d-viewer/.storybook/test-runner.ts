@@ -23,8 +23,7 @@ async function canvasColours(page: Page): Promise<number> {
   const box = await page.locator('canvas[role="application"]').boundingBox();
   if (!box) return 0;
   const clip = { x: box.x + box.width / 4, y: box.y + box.height / 4, width: box.width / 2, height: box.height / 2 };
-  // Opacity, not visibility: under reduced motion (global.css) an inherited `visibility` reaches the parts of an overlay
-  // one level a frame.
+  // Opacity on the overlays themselves, their own transitions off: nothing of them is left in the shot.
   const overlays = page.locator('[data-scene-overlay], :has(> [data-toggletip-panel])');
   const set = (opacity: '0' | '') =>
     overlays.evaluateAll((els, value) => {
@@ -146,7 +145,7 @@ async function cubePaint(page: Page): Promise<string[]> {
   };
   const cube = page.getByTestId('view-cube');
   const withCube = (await page.screenshot({ clip })).toString('base64');
-  // Opacity, as in canvasColours: the faces would leave one level a frame.
+  // Opacity, as in canvasColours.
   await cube.evaluate((el) => Object.assign(el.style, { transition: 'none', opacity: '0' }));
   const without = (await page.screenshot({ clip })).toString('base64');
   await cube.evaluate((el) => Object.assign(el.style, { transition: '', opacity: '' }));

@@ -70,6 +70,7 @@ export function ResumeView({
 
   // The end dialog's chunk (QuizPlayerPage, lazy) is fetched now, while there is a connection (DEVCR MINOR-3).
   useEffect(() => {
+    // eslint-disable-next-line mish/no-dropped-rejection -- only fetched ahead; the dialog loads it again when shown
     void import('./EndingDialog').catch(() => undefined);
   }, []);
 
@@ -149,6 +150,7 @@ export function ResumeView({
         do {
           again = false;
           // A failed read or store is not an error of the screen: the answers stay where they are.
+          // eslint-disable-next-line mish/no-dropped-rejection -- the answers stay in the browser for the next pass, see above
           await deliver().catch(() => undefined);
         } while (again && !cancelled && !loginPutOff());
         active = null;
@@ -158,10 +160,12 @@ export function ResumeView({
       if (cancelled || document.visibilityState !== 'visible' || loginPutOff()) return;
       if (playerClock.now() - lastCheck < RESYNC_MIN_MS) return;
       // Timers were throttled while hidden or asleep: ask the server how much is left.
+      // eslint-disable-next-line mish/no-dropped-rejection -- the next return to the window reads the time again
       void refresh().catch(() => undefined);
     };
     run();
     // #638: a submission that was still on its way when the student came back: once it ends, the screen follows.
+    // eslint-disable-next-line mish/no-dropped-rejection -- the next return to the window reads the time again
     void Submission.ending(attemptId)?.then(() => (loginPutOff() ? undefined : refresh().catch(() => undefined)));
     // Signed in again: what was put off goes now.
     let signedIn = getAuthClient().getState().status === 'signed-in';

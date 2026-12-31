@@ -59,6 +59,7 @@ export function AccountMenu() {
     );
   };
   const prefetch = () => {
+    // eslint-disable-next-line mish/no-dropped-rejection -- only fetched ahead; opening the menu loads it again and says a failure
     loadMenu().catch(() => undefined);
   };
   // #655: below the widest header a user's button is an icon; the name stays its accessible name.

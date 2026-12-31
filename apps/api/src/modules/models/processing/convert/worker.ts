@@ -18,9 +18,15 @@ if (port !== null) {
       port.postMessage({ type: 'ack' } satisfies FromWorker);
       return;
     }
-    void session.finish().then((result) => {
-      const transfer = result.kind === 'converted' ? [result.glb.buffer as ArrayBuffer] : [];
-      port.postMessage({ type: 'result', result } satisfies FromWorker, transfer);
-    });
+    session.finish().then(
+      (result) => {
+        const transfer = result.kind === 'converted' ? [result.glb.buffer as ArrayBuffer] : [];
+        port.postMessage({ type: 'result', result } satisfies FromWorker, transfer);
+      },
+      (e: unknown) => {
+        const detail = e instanceof Error ? e.message : String(e);
+        port.postMessage({ type: 'result', result: { kind: 'failed', reason: 'ERROR', detail } } satisfies FromWorker);
+      },
+    );
   });
 }

@@ -760,7 +760,10 @@ describe('a press on the bar while it would be let go (#881)', () => {
   };
   const unstuck = () => bar().hasAttribute('data-unstuck');
   const button = () => screen.getByRole('button', { name: 'Uložit' });
-  const later = () => act(() => vi.advanceTimersByTime(200));
+  const later = () =>
+    act(() => {
+      vi.advanceTimersByTime(200);
+    });
   const stand = () => {
     covered = 0;
     layout(64);

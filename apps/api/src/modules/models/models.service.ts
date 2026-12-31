@@ -38,6 +38,7 @@ import { UsersPublicApi } from '../users';
 import { OperationFailedError, OperationsService, type OperationContext, type OperationView } from '../operations';
 import { deleteFiles, readAll } from './file-store';
 import { literalRegex } from '../../shared/query-text';
+import { compileFilter } from '../../shared/compile-filter';
 import {
   LIST_PROJECTION,
   IN_USE,
@@ -162,18 +163,10 @@ export class ModelsService implements OnModuleInit {
 
   /** The list filter of the matrix (README "výpisy nevracejí 403"): published for a student, everything otherwise. */
   private accessFilter(filter: PendingFilter): Filter<ModelDocument> | null {
-    if (filter.unrestricted) return {};
-    const alternatives = filter.anyOf.map(({ when }) => {
-      const clause: Filter<ModelDocument> = {};
-      for (const condition of when) {
-        if (condition === 'published') clause.state = 'published';
-        else if (condition === 'draft') clause.state = 'draft';
-        // Fail closed: a condition this list cannot express must not be dropped.
-        else throw new Error(`listModels cannot filter by condition ${condition}`);
-      }
-      return clause;
+    return compileFilter<ModelDocument, 'published' | 'draft'>(filter, {
+      published: () => ({ state: 'published' }),
+      draft: () => ({ state: 'draft' }),
     });
-    return alternatives.length === 0 ? null : { $or: alternatives };
   }
 
   async list(query: ListQuery, filter: PendingFilter, principal: Principal) {
@@ -806,6 +799,7 @@ export class ModelsService implements OnModuleInit {
     }
     // The switch is committed: a failure from here on must not make the queue run the processing again (#262). What
     // stays released is removed by the cleanup (released uploads have expired, AS-06).
+    // eslint-disable-next-line mish/no-dropped-rejection -- the cleanup removes what stays, see above
     if (!switched.retain) await this.deleteReleased(ctx.db, switched.releasable).catch(() => undefined);
     if (switched.dropped !== undefined) await deletePictureFiles(ctx.db, [switched.dropped]);
     return outcome;

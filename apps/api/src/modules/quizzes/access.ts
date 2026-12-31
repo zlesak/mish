@@ -1,5 +1,6 @@
 import type { Filter } from 'mongodb';
 import type { PendingFilter, Principal, ResourceFacts } from '@mish/service-kit';
+import { compileFilter, filterUses } from '../../shared/compile-filter';
 import type { ChaptersPublicApi } from '../chapters';
 import type { QuizDocument } from './quiz';
 
@@ -33,45 +34,24 @@ export function quizFacts(doc: QuizDocument, chapterAccess: boolean): ResourceFa
   };
 }
 
+type QuizListCondition = 'published' | 'draft' | 'owner' | 'not-owner' | 'chapter-access';
+
 /**
- * Turns the guard's pending conditions of a list into a query (fail closed: an unknown condition throws). `null` = the
- * caller may see nothing. `readableChapterIds` is asked at most once, and only when a clause needs chapter-access.
+ * The guard's pending conditions of a quiz list as a query (compileFilter). `null` = the caller may see nothing.
+ * `readableChapterIds` is asked at most once, and only when the filter uses chapter-access.
  */
 export async function readFilter(
   filter: PendingFilter,
   principal: Principal,
   readableChapterIds: () => Promise<readonly string[]>,
 ): Promise<Filter<QuizDocument> | null> {
-  if (filter.unrestricted) return {};
-  let readable: readonly string[] | undefined;
-  const alternatives: Filter<QuizDocument>[] = [];
-  for (const { when } of filter.anyOf) {
-    const clauses: Filter<QuizDocument>[] = [];
-    for (const condition of when) {
-      switch (condition) {
-        case 'published':
-          clauses.push({ state: 'published' });
-          break;
-        case 'draft':
-          clauses.push({ state: 'draft' });
-          break;
-        case 'owner':
-          clauses.push({ ownerId: principal.sub });
-          break;
-        case 'not-owner':
-          // D6/AUTH-009: content without an owner counts as foreign.
-          clauses.push({ ownerId: { $ne: principal.sub } });
-          break;
-        case 'chapter-access':
-          readable ??= await readableChapterIds();
-          clauses.push({ $or: [{ chapterId: null }, { chapterId: { $in: [...readable] } }] });
-          break;
-        default:
-          throw new Error(`quiz lists cannot filter by condition ${condition}`);
-      }
-    }
-    alternatives.push(clauses.length === 1 ? clauses[0]! : { $and: clauses });
-  }
-  if (alternatives.length === 0) return null;
-  return alternatives.length === 1 ? alternatives[0]! : { $or: alternatives };
+  const readable = filterUses(filter, 'chapter-access') ? await readableChapterIds() : [];
+  return compileFilter<QuizDocument, QuizListCondition>(filter, {
+    published: () => ({ state: 'published' }),
+    draft: () => ({ state: 'draft' }),
+    owner: () => ({ ownerId: principal.sub }),
+    // D6/AUTH-009: content without an owner counts as foreign.
+    'not-owner': () => ({ ownerId: { $ne: principal.sub } }),
+    'chapter-access': () => ({ $or: [{ chapterId: null }, { chapterId: { $in: [...readable] } }] }),
+  });
 }

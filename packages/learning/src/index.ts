@@ -62,6 +62,7 @@ function askObjection(): Promise<void> {
     // A late answer never wins over an announcement made while it was in flight (the profile saved a newer state).
     if (objected === null && typeof objection === 'boolean') storeObjection(objection);
   })()
+    // eslint-disable-next-line mish/no-dropped-rejection -- no answer is asked again, and nothing is collected until then
     .catch(() => undefined)
     .finally(() => {
       // Asked again by the next page that needs it when the answer was no answer (fail closed until then).
@@ -89,6 +90,7 @@ export function loadLearningCollector(): Promise<LearningCollector | null> {
       // Read before every send: an objection announced a second ago drops what is queued (AN-050, AN-8).
       enabled: () => flagValue('analytics.client') && objected === false,
     });
+    // eslint-disable-next-line mish/no-dropped-rejection -- without the collector nothing is collected; the page is not affected
   })().catch(() => null);
   return loading;
 }

@@ -30,6 +30,7 @@ module.exports = {
       db
         .collection(c)
         .dropIndex(n)
+        // eslint-disable-next-line mish/no-dropped-rejection -- manual rollback only: the index may be gone already
         .catch(() => undefined);
     for (const n of ['attempts_number', 'attempts_running', 'attempts_deadline']) await drop('assessment_attempts', n);
     for (const n of ['results_attempt', 'results_user', 'results_quiz', 'results_chapter', 'results_created'])

@@ -53,6 +53,7 @@ async function unpacks(data: Blob, length: number): Promise<boolean> {
     return error instanceof DOMException || (error instanceof Error && /junk|after the end/i.test(error.message));
   } finally {
     // Not awaited: the rest is not wanted.
+    // eslint-disable-next-line mish/no-dropped-rejection -- the rest of the stream is not wanted
     void reader.cancel().catch(() => undefined);
   }
 }

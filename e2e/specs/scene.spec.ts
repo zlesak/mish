@@ -594,11 +594,8 @@ for (const [width, colorScheme] of [
 /**
  * The scene's own picture. The overlays over the canvas (panel, "Vzhled", view cube; `data-scene-overlay`) are not in
  * it: on the stack 2 px of the palette icon came out different in every element shot, which kept `settledShot` from
- * ever settling (VUI R4), and a turned cube must not stand in for a moved camera. Cleared with `opacity`, which is not
- * inherited: under reduced motion every element has a tiny transition (@mish/ui global.css), so an inherited
- * `visibility` reaches the parts of the cube one level a frame and a shot of a slow browser caught them half hidden.
- * Set on the elements themselves, which the CSP allows (a `<style>` added to the page it refuses), and read back before
- * the shot.
+ * ever settling (VUI R4), and a turned cube must not stand in for a moved camera. Cleared with `opacity`, set on the
+ * elements themselves, which the CSP allows (a `<style>` added to the page it refuses), and read back before the shot.
  */
 const canvasShot = async (page: Page) => {
   const overlays = page.locator('[data-scene-overlay], [data-selection-row]');

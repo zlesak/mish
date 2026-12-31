@@ -652,7 +652,7 @@ function EditorForm({
             courseId={course.id}
             chapters={course.chapters ?? []}
             groupsHref={hrefs.groups(basePath)}
-            onChanged={reload}
+            onChanged={() => void reload()}
           />
         ) : null}
 

@@ -125,6 +125,7 @@ export default function CollaboratorsPanel({
    * for; without a list the page reads it again itself.
    */
   const confirmed = async (holds: (now: readonly ChapterCollaborator[]) => boolean) => {
+    // eslint-disable-next-line mish/no-dropped-rejection -- without the list the page reads it again, see above
     const found = await listChapterCollaborators(chapterId).catch(() => undefined);
     if (found) queryClient.setQueryData(key, found);
     else void queryClient.invalidateQueries({ queryKey: key });

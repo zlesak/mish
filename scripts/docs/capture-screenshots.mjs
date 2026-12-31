@@ -200,6 +200,7 @@ const attempts = new WeakMap();
 function recordAttempts(page) {
   page.on('response', async (response) => {
     if (!/\/api\/attempts(\/[^/?]+)?(\?|$)/.test(new URL(response.url()).pathname + '?')) return;
+    // eslint-disable-next-line mish/no-dropped-rejection -- a body that is not JSON holds no questions
     const body = await response.json().catch(() => null);
     if (Array.isArray(body?.questions)) attempts.set(page, body);
   });
@@ -393,6 +394,7 @@ async function main() {
             broken = true;
             failed.push(name);
             console.log(`FAIL ${name}: ${String(error?.message ?? error).split('\n')[0]}`);
+            // eslint-disable-next-line mish/no-dropped-rejection -- the picture of a failure is extra; the failure is already reported
             await page.screenshot({ path: path.join(out, `FAILED-${id}-${shot.name}.png`) }).catch(() => {});
           }
         }

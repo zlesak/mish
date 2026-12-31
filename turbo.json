@@ -32,7 +32,13 @@
     "typecheck": {
       "dependsOn": ["^build"]
     },
-    "lint": {},
+    // Lint reads the types of the workspaces a package depends on (#532, #936): they must be built first (a missing or
+    // half-written dist gives false reports and hides true ones), and their sources are part of the cache key, so a
+    // change there lints the callers again (tools/ci/tests/lint-builds.test.ts). A package's own turbo.json that only
+    // adds inputs keeps this; an entry here that names a package does not.
+    "lint": {
+      "dependsOn": ["^build"]
+    },
     "test": {
       "dependsOn": ["^build"],
       // vitest.ci.ts: with CI set the UI suites get longer timeouts, so the variable is part of the cache key.
@@ -80,9 +86,22 @@
         "$TURBO_ROOT$/infra/keycloak/realm-mish.json"
       ]
     },
-    // The e2e package also lints and typechecks the seed and k6 scripts, which import app and package sources.
+    // The e2e package also lints and typechecks the seed and k6 scripts, which import app and package sources. Its lint
+    // is the one for every file outside the workspaces too: scripts/ and the configs in the root (#936).
     "@mish/e2e#lint": {
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/scripts/seed/**", "$TURBO_ROOT$/perf/**"]
+      "dependsOn": ["^build"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/*.{js,ts}",
+        "$TURBO_ROOT$/scripts/**",
+        "$TURBO_ROOT$/perf/**",
+        "$TURBO_ROOT$/apps/*/src/**",
+        "$TURBO_ROOT$/packages/*/src/**",
+        "$TURBO_ROOT$/packages/i18n/locales/**",
+        "$TURBO_ROOT$/apps/api/tests/modules/chapters/import/zip.fixture.ts",
+        "$TURBO_ROOT$/tools/guards/src/repo.ts",
+        "$TURBO_ROOT$/tools/guards/tests/react-aria-styles.ts"
+      ]
     },
     "@mish/e2e#typecheck": {
       "dependsOn": ["^build"],

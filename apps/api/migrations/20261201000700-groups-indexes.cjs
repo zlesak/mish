@@ -32,14 +32,17 @@ module.exports = {
       await db
         .collection('courses_groups')
         .dropIndex(name)
+        // eslint-disable-next-line mish/no-dropped-rejection -- manual rollback only: the index may be gone already
         .catch(() => undefined);
     await db
       .collection('courses_join_attempts')
       .dropIndex('expiresAt_ttl')
+      // eslint-disable-next-line mish/no-dropped-rejection -- manual rollback only: the index may be gone already
       .catch(() => undefined);
     await db
       .collection('chapters_groups')
       .dropIndex('expiresAt_ttl')
+      // eslint-disable-next-line mish/no-dropped-rejection -- manual rollback only: the index may be gone already
       .catch(() => undefined);
   },
 };
