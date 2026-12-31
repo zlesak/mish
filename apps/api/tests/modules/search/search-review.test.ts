@@ -134,7 +134,7 @@ async function publish(id: string, version = 1) {
   const res = await http()
     .post(`/api/chapters/${id}/publish`)
     .set(await alice())
-    .send({ version });
+    .send({ version, access: { audience: 'all-authenticated' } });
   expect(res.status, JSON.stringify(res.body)).toBe(200);
 }
 /** searchChapters → ids. */

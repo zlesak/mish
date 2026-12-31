@@ -311,9 +311,9 @@ const dateTime = z.iso.datetime({ offset: true });
 export const MAX_PUBLISH_TARGETS = 50;
 
 /**
- * publishChapter (#248, CRS-023): the version and, optionally, who reads. Without `access` (or with
- * `all-authenticated`) publishing grants "all signed-in" as before (CRS-013); `selected` grants exactly these groups
- * and students, optionally from–to, in the same write that publishes.
+ * publishChapter (#248, CRS-023): the version and, optionally, who reads. Without `access` (or with `existing`) no
+ * grant is added (CRS-013); `all-authenticated` grants "all signed-in"; `selected` grants exactly these groups and
+ * students, optionally from–to, in the same write that publishes.
  */
 export const publishInputSchema = z.object({
   version: expectedVersion,

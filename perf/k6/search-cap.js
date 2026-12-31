@@ -73,7 +73,7 @@ export default function (data) {
         op: 'seed',
         extraTags: { scope: 'seed' },
         runId: data.runId,
-        body: { version: chapter.version },
+        body: { version: chapter.version, access: { audience: 'all-authenticated' } },
         expected: [200, 202],
       });
       check(published, { 'chapter published': (r) => r.status === 200 || r.status === 202 });

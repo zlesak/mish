@@ -11,16 +11,24 @@ import { Skeleton } from '@mish/ui/skeleton';
 import { intervalToUtc, useGroupSearch, useStudentSearch } from '@mish/access';
 import { useProblemText } from '../common/problem';
 import { intervalLabel, targetLabel } from '../reader/access-grants';
-import { hasDirectAll, readersOf, type ChapterReaders, type ChoiceProblem, type Chosen } from './publish-choice';
+import {
+  audienceOf,
+  hasDirectAll,
+  openToAll,
+  readersOf,
+  type ChapterReaders,
+  type ChoiceProblem,
+  type Chosen,
+} from './publish-choice';
 import type { PublishChoice } from './publish-choice';
 import styles from './PublishAccess.module.css';
 
 const isAudience = (key: unknown): key is NonNullable<PublishChoice['audience']> =>
-  key === 'all-authenticated' || key === 'selected';
+  key === 'none' || key === 'all-authenticated' || key === 'selected';
 
 /**
- * "Komu kapitolu zpřístupnit" in the publish dialog (#248, CRS-023): all signed-in users or selected groups and
- * students, optionally from–to. It starts from the access the chapter has and says who will read the chapter. The pickers are the ones of the access panel's form (group search, student search).
+ * "Komu kapitolu zpřístupnit" in the publish dialog (#248, CRS-023): nobody yet, all signed-in users or selected
+ * groups and students, optionally from–to. It starts from the access the chapter has and says who will read the chapter. The pickers are the ones of the access panel's form (group search, student search).
  * Its own chunk, loaded when the dialog opens (the editor's first load does not grow). The grants a draft already has
  * stay (they are read anew on each opening; until then nothing can be confirmed); a direct "all signed-in" grant makes "selected" impossible (409 ACCESS_ALL_EXISTS) – said here
  * before publishing, removed in the access panel (nothing is deleted silently).
@@ -60,14 +68,14 @@ export default function PublishAccess({
   const loading = Boolean(chapterId) && !failed && !existing.isFetchedAfterMount;
   const grants = existing.data ?? [];
   const readers = readersOf(grants);
-  const audience = value.audience ?? readers.fallback;
+  const audience = audienceOf(value, readers);
   const blocked = audience === 'selected' && hasDirectAll(grants);
   const ready = !loading && !failed && !blocked;
-  const { keeps, fallback } = readers;
+  const { keeps, fallback, nobody } = readers;
   useEffect(() => {
-    onReadersChange(ready ? { keeps, fallback } : null);
+    onReadersChange(ready ? { keeps, fallback, nobody } : null);
     return () => onReadersChange(null);
-  }, [ready, keeps, fallback, onReadersChange]);
+  }, [ready, keeps, fallback, nobody, onReadersChange]);
 
   const add = (list: 'groups' | 'students', item: Chosen) => {
     if (value[list].some((x) => x.id === item.id)) return;
@@ -88,25 +96,29 @@ export default function PublishAccess({
     ...value.groups.map((g) => ({ list: 'groups' as const, item: g, label: t('target.group', { name: g.name }) })),
     ...value.students.map((s) => ({ list: 'students' as const, item: s, label: t('target.user', { name: s.name }) })),
   ];
-  // One sentence about the readers after publishing: what stays, and what the choice adds.
+  // Who reads right after publishing, and apart from them the access that does not apply now.
   const readersSentence = () => {
-    const spoken = (label: string, when: { validFrom?: string | null; validTo?: string | null }, over = false) => {
-      if (!when.validFrom && !when.validTo) return label;
-      const note = over ? `, ${t('status.inactive').toLocaleLowerCase()}` : '';
-      return `${label} (${intervalLabel(t, format, when)}${note})`;
-    };
-    const everybody = t('publish.everybody');
-    // "Selected" leaves a direct "all signed-in" out (blocked); "all" on top of it adds nothing.
-    const addsAll = audience === 'all-authenticated' && (!keeps || (value.audience !== null && !hasDirectAll(grants)));
-    const unlimited = grants.some((g) => g.target.type === 'all-authenticated' && !g.validFrom && !g.validTo);
-    if (addsAll || unlimited) return t('publish.readers', { who: everybody });
+    if (audience === 'none' && !keeps) return t('publish.nobody');
+    const spoken = (label: string, when: { validFrom?: string | null; validTo?: string | null }) =>
+      when.validFrom || when.validTo ? `${label} (${intervalLabel(t, format, when)})` : label;
+    // "All" on top of one that opens the chapter now adds nothing.
+    const addsAll = audience === 'all-authenticated' && !openToAll(grants);
+    const unlimited = grants.some((g) => g.active && g.target.type === 'all-authenticated' && !g.validTo);
+    if (addsAll || unlimited) return t('publish.everybody');
     const days = intervalToUtc(value.from, value.to);
+    const when: { validFrom?: string | null; validTo?: string | null } = days.ok ? days : {};
     const added = audience === 'selected' ? chosen : [];
-    const who = [
-      ...grants.map((g) => spoken(targetLabel(t, g), g, !g.active)),
-      ...added.map(({ label }) => spoken(label, days.ok ? days : {})),
+    const nowIso = new Date().toISOString();
+    const applies = (!when.validFrom || when.validFrom <= nowIso) && (!when.validTo || when.validTo >= nowIso);
+    const all = [
+      ...grants.map((g) => ({ text: spoken(targetLabel(t, g), g), now: Boolean(g.active) })),
+      ...added.map(({ label }) => ({ text: spoken(label, when), now: applies })),
     ];
-    return who.length > 0 ? t('publish.readers', { who: [...new Set(who)].join(', ') }) : null;
+    const list = (now: boolean) => [...new Set(all.filter((x) => x.now === now).map((x) => x.text))].join(', ');
+    const [who, off] = [list(true), list(false)];
+    if (!who) return off ? t('publish.nobodyNow', { who: off }) : null;
+    const said = t('publish.readers', { who });
+    return off ? `${said} ${t('publish.notNow', { who: off })}` : said;
   };
   const problemMessage =
     problem === 'none-chosen' ? t('publish.required') : problem === 'too-many' ? t('publish.max') : null;
@@ -133,8 +145,9 @@ export default function PublishAccess({
         <>
           <Select
             label={t('publish.audience')}
-            placeholder={t('publish.audiences.all')}
+            placeholder={t('publish.audiences.none')}
             options={[
+              ...(fallback === 'none' ? [{ id: 'none', label: t('publish.audiences.none') }] : []),
               { id: 'all-authenticated', label: t('publish.audiences.all') },
               { id: 'selected', label: t('publish.audiences.selected') },
             ]}

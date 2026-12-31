@@ -100,7 +100,7 @@ describe('PublishDialog', () => {
     const confirm = await screen.findByRole('button', { name: t('editor.publishDialog.confirmPlain') });
     expect(disabled(confirm)).toBe(false);
     await user().click(confirm);
-    expect(onPublish).toHaveBeenCalledWith({ blocks: [] }, undefined);
+    expect(onPublish).toHaveBeenCalledWith({ blocks: [] });
   });
 
   it('"Zpět" and Escape close it', async () => {

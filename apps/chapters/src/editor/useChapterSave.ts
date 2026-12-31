@@ -238,10 +238,16 @@ export function useChapterSave(input: ChapterSaveInput) {
 
   const markSave = useSaveMark(form);
 
-  const save = (intent: SaveIntent, content: ChapterContent, access?: PublishAccessBody) =>
-    running.run(() => write(intent, content, access));
+  // `toNobody`: the publish leaves the chapter without a reader, which the message about it says.
+  const save = (intent: SaveIntent, content: ChapterContent, access?: PublishAccessBody, toNobody = false) =>
+    running.run(() => write(intent, content, access, toNobody));
 
-  async function write(intent: SaveIntent, content: ChapterContent, access?: PublishAccessBody) {
+  async function write(
+    intent: SaveIntent,
+    content: ChapterContent,
+    access: PublishAccessBody | undefined,
+    toNobody: boolean,
+  ) {
     setOpen(null);
     // Also takes back what was said about an earlier publish.
     dispatch({ type: 'saveStarted', kind: intent });
@@ -350,7 +356,8 @@ export function useChapterSave(input: ChapterSaveInput) {
         const title = intent === 'publish' ? t('editor.toast.publishedEarlier') : t('editor.toast.savedEarlier');
         return showToast({ tone: 'warning', title });
       }
-      finish(id, intent === 'publish' ? 'published' : editing ? 'saved' : 'created', await keepTyped());
+      const done = intent === 'publish' ? 'published' : editing ? 'saved' : 'created';
+      finish(id, done, await keepTyped(), toNobody);
     } catch (error) {
       dispatch({ type: 'ended' });
       if (stored) {
@@ -430,7 +437,20 @@ export function useChapterSave(input: ChapterSaveInput) {
     await openConflict({ unknown });
   }
 
-  function finish(id: string, what: 'created' | 'saved' | 'published', keeps: boolean) {
+  /** Says that the published chapter has no reader yet, with the way to its access on the chapter's page. */
+  function toastNobody(id: string, description: string | undefined) {
+    showToast({
+      tone: 'info',
+      title: t('editor.toast.publishedNobody'),
+      ...(description ? { description } : {}),
+      action: {
+        label: t('editor.toast.setAccess'),
+        onPress: () => void navigate(`${hrefs.detail(basePath, id)}#access-title`),
+      },
+    });
+  }
+
+  function finish(id: string, what: 'created' | 'saved' | 'published', keeps: boolean, toNobody: boolean) {
     void invalidate(id);
     events.emit('content:changed', { kind: 'chapter', id });
     const toast = {
@@ -441,7 +461,8 @@ export function useChapterSave(input: ChapterSaveInput) {
     // #574: a save that ends after the editor was left names the chapter.
     const name = form.draft.name.trim();
     const description = keeps ? t('editor.left.draft', { name }) : name;
-    toastSaved(toast, guard.isOpen(), description);
+    if (toNobody) toastNobody(id, guard.isOpen() ? undefined : description);
+    else toastSaved(toast, guard.isOpen(), description);
     guard.release(hrefs.detail(basePath, id));
   }
 
@@ -489,7 +510,8 @@ export function useChapterSave(input: ChapterSaveInput) {
     currentCheck,
     requestSave,
     /** The publish dialog was confirmed. */
-    publish: (content: ChapterContent, access?: PublishAccessBody) => save('publish', content, access),
+    publish: (content: ChapterContent, access?: PublishAccessBody, toNobody?: boolean) =>
+      save('publish', content, access, toNobody),
     remove,
     openConflict,
     /** The `data-opens` of the button a closed conflict dialog returns to. */

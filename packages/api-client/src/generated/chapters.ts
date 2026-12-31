@@ -449,9 +449,9 @@ export interface PublishTarget {
 }
 
 /**
- * Komu publikovaná kapitola bude přístupná. `all-authenticated` = všem přihlášeným (výchozí, CRS-013);
+ * Komu publikovaná kapitola bude přístupná. `all-authenticated` = všem přihlášeným;
  * `selected` = jen `targets` (skupiny a studenti), volitelně od–do; zpřístupnění „všem přihlášeným“ nevznikne.
- * `existing` = žádné zpřístupnění nevznikne, platí ta, která kapitola má.
+ * `existing` = žádné zpřístupnění nevznikne, platí ta, která kapitola má (stejně jako bez `access`, CRS-013).
  */
 export interface PublishAccess {
   audience: PublishAccessAudience;
@@ -475,7 +475,7 @@ export interface PublishAccess {
 
 /**
  * Tělo `publishChapter`: očekávaná verze a volitelně komu kapitolu zpřístupnit (#248, CRS-023). Bez `access`
- * se chová jako dřív (CRS-013).
+ * žádné zpřístupnění nevznikne (CRS-013).
  */
 export interface PublishChapterInput {
   version: ExpectedVersion;
@@ -2752,15 +2752,15 @@ export const getPublishChapterUrl = (chapterId: string) => {
  * publikování (`422 CONTENT_INVALID`), výchozí model je povinný a všechny modely kapitoly musí být
  * publikované (`422 MODEL_NOT_PUBLISHED`, `params.models` = `{ id, name }`). Upozornění publikování
  * nebrání; odpověď je vrátí (`warnings`), aby je UI ukázalo (dialog „Publikovat s upozorněními?“
- * otevírá UI před voláním z téže čisté funkce). Přechod do `published` založí zpřístupnění „všem
- * přihlášeným“, pokud ho kapitola ještě nemá (D5, #119, CRS-013). Už publikovaná kapitola zůstane
+ * otevírá UI před voláním z téže čisté funkce). Samotné publikování **nikomu nic nezpřístupní** (CRS-013):
+ * kapitola bez zpřístupnění je publikovaná a studenti ji nevidí. Už publikovaná kapitola zůstane
  * publikovaná. Vydá `ChapterPublished` a `ChapterModelsChanged` (stav).
  *
- * **Beze změny přístupu (CRS-023, aditivně):** `audience: existing` kapitolu publikuje a žádné zpřístupnění
- * nezaloží (platí ta, která kapitola má; i žádné).
- *
- * **Komu (#248, CRS-023, aditivně):** volitelné `access`. Bez něj nebo s `audience: all-authenticated` platí
- * CRS-013 beze změny. `audience: selected` zpřístupní kapitolu jen vybraným skupinám a studentům
+ * **Komu (#248, CRS-023):** volitelné `access`. Bez něj nebo s `audience: existing` žádné zpřístupnění
+ * nevznikne (platí ta, která kapitola má). `audience: all-authenticated` založí zpřístupnění „všem
+ * přihlášeným“ bez intervalu, pokud kapitolu teď žádné přímé „všem“ neotevírá (skončené ani budoucí se nepočítá).
+ * **Změna chování:** dřív založilo zpřístupnění „všem“ i publikování bez `access`; klient, který posílá jen
+ * `version` a čeká, že kapitolu uvidí studenti, musí poslat `access.audience = all-authenticated`. `audience: selected` zpřístupní kapitolu jen vybraným skupinám a studentům
  * (`targets`, 1–50, volitelně `validFrom`/`validTo` pro všechny): zpřístupnění vzniknou **týmž zápisem**, který
  * kapitolu publikuje, a zpřístupnění „všem přihlášeným“ nevznikne. Skupina se ověří jako u
  * `createChapterAccessGrant` (cizí nebo neexistující → `422 VALIDATION_FAILED`, `GROUP_NOT_FOUND`, `pointer`
@@ -2768,8 +2768,8 @@ export const getPublishChapterUrl = (chapterId: string) => {
  * Má-li kapitola už přímé zpřístupnění „všem přihlášeným“, volba `selected` je `409 ACCESS_ALL_EXISTS` (nic se
  * nemaže potichu; odebere se v panelu Zpřístupnění), a to i u už publikované kapitoly. U už publikované kapitoly
  * bez něj je volba `selected` `409 ALREADY_PUBLISHED`: volba se nikdy potichu neignoruje, čtenáře publikované
- * kapitoly mění panel Zpřístupnění. Bez `access` nebo s `all-authenticated` zůstává opakované publikování `200`
- * beze změny. Kvízy kapitoly viditelnost dědí (`chapter-access`).
+ * kapitoly mění panel Zpřístupnění. Opakované publikování s jinou volbou zůstává `200` beze změny. Kvízy
+ * kapitoly viditelnost dědí (`chapter-access`).
  * @summary Publikovat kapitolu
  */
 export const publishChapter = async (
@@ -2830,15 +2830,15 @@ export type PublishChapterMutationVariables = { chapterId: string; data: Publish
  * publikování (`422 CONTENT_INVALID`), výchozí model je povinný a všechny modely kapitoly musí být
  * publikované (`422 MODEL_NOT_PUBLISHED`, `params.models` = `{ id, name }`). Upozornění publikování
  * nebrání; odpověď je vrátí (`warnings`), aby je UI ukázalo (dialog „Publikovat s upozorněními?“
- * otevírá UI před voláním z téže čisté funkce). Přechod do `published` založí zpřístupnění „všem
- * přihlášeným“, pokud ho kapitola ještě nemá (D5, #119, CRS-013). Už publikovaná kapitola zůstane
+ * otevírá UI před voláním z téže čisté funkce). Samotné publikování **nikomu nic nezpřístupní** (CRS-013):
+ * kapitola bez zpřístupnění je publikovaná a studenti ji nevidí. Už publikovaná kapitola zůstane
  * publikovaná. Vydá `ChapterPublished` a `ChapterModelsChanged` (stav).
  *
- * **Beze změny přístupu (CRS-023, aditivně):** `audience: existing` kapitolu publikuje a žádné zpřístupnění
- * nezaloží (platí ta, která kapitola má; i žádné).
- *
- * **Komu (#248, CRS-023, aditivně):** volitelné `access`. Bez něj nebo s `audience: all-authenticated` platí
- * CRS-013 beze změny. `audience: selected` zpřístupní kapitolu jen vybraným skupinám a studentům
+ * **Komu (#248, CRS-023):** volitelné `access`. Bez něj nebo s `audience: existing` žádné zpřístupnění
+ * nevznikne (platí ta, která kapitola má). `audience: all-authenticated` založí zpřístupnění „všem
+ * přihlášeným“ bez intervalu, pokud kapitolu teď žádné přímé „všem“ neotevírá (skončené ani budoucí se nepočítá).
+ * **Změna chování:** dřív založilo zpřístupnění „všem“ i publikování bez `access`; klient, který posílá jen
+ * `version` a čeká, že kapitolu uvidí studenti, musí poslat `access.audience = all-authenticated`. `audience: selected` zpřístupní kapitolu jen vybraným skupinám a studentům
  * (`targets`, 1–50, volitelně `validFrom`/`validTo` pro všechny): zpřístupnění vzniknou **týmž zápisem**, který
  * kapitolu publikuje, a zpřístupnění „všem přihlášeným“ nevznikne. Skupina se ověří jako u
  * `createChapterAccessGrant` (cizí nebo neexistující → `422 VALIDATION_FAILED`, `GROUP_NOT_FOUND`, `pointer`
@@ -2846,8 +2846,8 @@ export type PublishChapterMutationVariables = { chapterId: string; data: Publish
  * Má-li kapitola už přímé zpřístupnění „všem přihlášeným“, volba `selected` je `409 ACCESS_ALL_EXISTS` (nic se
  * nemaže potichu; odebere se v panelu Zpřístupnění), a to i u už publikované kapitoly. U už publikované kapitoly
  * bez něj je volba `selected` `409 ALREADY_PUBLISHED`: volba se nikdy potichu neignoruje, čtenáře publikované
- * kapitoly mění panel Zpřístupnění. Bez `access` nebo s `all-authenticated` zůstává opakované publikování `200`
- * beze změny. Kvízy kapitoly viditelnost dědí (`chapter-access`).
+ * kapitoly mění panel Zpřístupnění. Opakované publikování s jinou volbou zůstává `200` beze změny. Kvízy
+ * kapitoly viditelnost dědí (`chapter-access`).
  * @summary Publikovat kapitolu
  */
 export const usePublishChapter = <TError = Problem, TContext = unknown>(

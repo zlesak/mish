@@ -715,7 +715,7 @@ function ChapterEditorForm(props: FormProps) {
         }}
         onChoiceProblem={setChoiceProblem}
         onReadersChange={setReaders}
-        onPublish={(content, access) => void save.publish(content, access)}
+        onPublish={(content, access, toNobody) => void save.publish(content, access, toNobody)}
       />
 
       <ConflictDialog

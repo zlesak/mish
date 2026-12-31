@@ -108,7 +108,13 @@ async function publishIfDraft(api: SeedApi, kind: 'models' | 'chapters' | 'quizz
     kind === 'quizzes' ? `/api/quizzes/${id}/summary` : `/api/${kind}/${id}`,
   );
   if (item.state !== 'published')
-    await api.call('POST', `/api/${kind}/${id}/publish`, { version: item.version }, [200, 202, 204]);
+    await api.call(
+      'POST',
+      `/api/${kind}/${id}/publish`,
+      // Publishing a chapter adds nobody by itself (CRS-013): the seeded ones are for everybody signed in.
+      { version: item.version, ...(kind === 'chapters' ? { access: { audience: 'all-authenticated' } } : {}) },
+      [200, 202, 204],
+    );
 }
 
 /**

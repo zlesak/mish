@@ -95,9 +95,13 @@ test(
       await expect(editorBox(page).locator('img[data-image-id]')).toHaveAttribute('src', /^blob:/);
       // A student cannot read a draft chapter, so the picture of it does not exist for them (FILE-026, D7).
       expect((await bart.get(`/api/chapters/images/${stored.imageId}`)).status()).toBe(404);
-      expect((await alice.post(`/api/chapters/${own.id}/publish`, { data: { version: saved.version } })).ok()).toBe(
-        true,
-      );
+      expect(
+        (
+          await alice.post(`/api/chapters/${own.id}/publish`, {
+            data: { version: saved.version, access: { audience: 'all-authenticated' } },
+          })
+        ).ok(),
+      ).toBe(true);
       const served = await bart.get(`/api/chapters/images/${stored.imageId}`);
       expect([served.status(), served.headers()['content-type']]).toEqual([200, 'image/png']);
     } finally {
@@ -198,7 +202,13 @@ test(
     const publisher = await apiAs('alice');
     try {
       const { version } = (await (await publisher.get(`/api/chapters/${own.id}`)).json()) as { version: number };
-      expect((await publisher.post(`/api/chapters/${own.id}/publish`, { data: { version } })).ok()).toBe(true);
+      expect(
+        (
+          await publisher.post(`/api/chapters/${own.id}/publish`, {
+            data: { version, access: { audience: 'all-authenticated' } },
+          })
+        ).ok(),
+      ).toBe(true);
     } finally {
       await publisher.dispose();
     }

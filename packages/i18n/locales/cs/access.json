@@ -126,6 +126,7 @@
     "title": "Komu kapitolu zpřístupnit",
     "audience": "Komu",
     "audiences": {
+      "none": "Zatím nikomu",
       "all": "Všem přihlášeným",
       "selected": "Jen vybraným skupinám a studentům"
     },
@@ -142,7 +143,10 @@
     },
     "existing": "{count, plural, one {Zpřístupnění, které kapitola už má, zůstane.} few {# zpřístupnění, která kapitola už má, zůstanou.} other {# zpřístupnění, která kapitola už má, zůstane.}} Změnit je můžete v panelu Zpřístupnění na stránce kapitoly.",
     "readers": "Po publikování kapitolu uvidí: {who}.",
-    "everybody": "všichni přihlášení",
+    "nobody": "Po publikování kapitolu neuvidí žádný student, dokud ji někomu nezpřístupníte: teď volbou výše, nebo později v panelu Zpřístupnění na stránce kapitoly.",
+    "everybody": "Po publikování kapitolu uvidí každý, kdo je přihlášený.",
+    "nobodyNow": "Po publikování kapitolu zatím neuvidí žádný student. Zpřístupnění, která teď neplatí: {who}.",
+    "notNow": "Teď neplatí: {who}.",
     "quizzes": "Kvízy ke kapitole uvidí stejní studenti jako kapitolu."
   },
   "collaborators": {

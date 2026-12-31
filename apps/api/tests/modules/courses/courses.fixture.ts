@@ -149,7 +149,14 @@ export function client(h: Harness) {
     expect(created.status, JSON.stringify(created.body)).toBe(201);
     const id = created.body.id as string;
     if (access === 'draft') return id;
-    expect((await call('post', `/api/chapters/${id}/publish`, owner, { version: 1 })).status).toBe(200);
+    expect(
+      (
+        await call('post', `/api/chapters/${id}/publish`, owner, {
+          version: 1,
+          access: { audience: 'all-authenticated' },
+        })
+      ).status,
+    ).toBe(200);
     if (access === 'none') {
       const grants = await call('get', `/api/chapters/${id}/access-grants`, owner);
       for (const g of grants.body as { id: string }[])

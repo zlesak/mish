@@ -30,7 +30,8 @@ export interface PublishDialogProps {
   onChoiceChange: (choice: PublishChoice) => void;
   onChoiceProblem: (problem: ChoiceProblem) => void;
   onReadersChange: (readers: ChapterReaders | null) => void;
-  onPublish: (content: ChapterContent, access?: PublishAccessBody) => void;
+  /** `toNobody`: no student reads the chapter after this publish. */
+  onPublish: (content: ChapterContent, access?: PublishAccessBody, toNobody?: boolean) => void;
 }
 
 /** "Publikovat": the warnings asked about, and for a draft who reads it (#248, CRS-023). */
@@ -56,10 +57,21 @@ export function PublishDialog(props: PublishDialogProps) {
             isDisabled={!published && !readers}
             onPress={() => {
               if (!props.content) return;
-              // A draft goes out with who reads it (#248); a published chapter keeps its grants.
-              const chosen = published || !readers ? null : publishAccess(choice, readers);
-              if (chosen && !chosen.ok) props.onChoiceProblem(chosen.problem);
-              else props.onPublish(props.content, chosen?.access);
+              // A published chapter keeps its grants. A draft always goes out saying who reads it (#248), never
+              // without `access`.
+              if (published) return props.onPublish(props.content);
+              if (!readers) return;
+              const chosen = publishAccess(choice, readers);
+              if (!chosen.ok) return props.onChoiceProblem(chosen.problem);
+              const { access } = chosen;
+              const days = access.audience === 'selected' ? access : null;
+              const now = new Date().toISOString();
+              // Nobody reads it after this: nothing applies now, and nothing added does.
+              const toNobody =
+                readers.nobody &&
+                (access.audience === 'existing' ||
+                  Boolean((days?.validFrom && days.validFrom > now) || (days?.validTo && days.validTo < now)));
+              props.onPublish(props.content, access, toNobody);
             }}
           >
             {warnings.length > 0 ? t('editor.publishDialog.confirm') : t('editor.publishDialog.confirmPlain')}

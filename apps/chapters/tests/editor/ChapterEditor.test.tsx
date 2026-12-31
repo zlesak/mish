@@ -667,10 +667,10 @@ describe('creating a chapter (#25, #50)', () => {
     expect(sent('POST', '/api/chapters')).toHaveLength(0);
     await u.click(within(dialog).getByRole('button', { name: t('editor.publishDialog.confirm') }));
     await waitFor(() => expect(sent('POST', '/api/chapters/new1/publish')).toHaveLength(1));
-    // #248: the default choice of who reads (all signed-in, CRS-013).
+    // #248: the default choice of who reads adds nobody (CRS-013).
     expect(sent('POST', '/api/chapters/new1/publish')[0]!.body).toEqual({
       version: 1,
-      access: { audience: 'all-authenticated' },
+      access: { audience: 'existing' },
     });
     await waitFor(() => expect(currentLocation()).toBe('/chapters/new1'));
   });
@@ -717,7 +717,7 @@ describe('editing a chapter', () => {
     expect(sent('PUT', '/api/chapters/c1')[0]!.body).toMatchObject({ version: 3, subchapterModels: [] });
     expect(sent('POST', '/api/chapters/c1/publish')[0]!.body).toEqual({
       version: 4,
-      access: { audience: 'all-authenticated' },
+      access: { audience: 'existing' },
     });
   });
 
@@ -1192,7 +1192,7 @@ describe('publishing a draft: who reads it (#248)', () => {
     await waitFor(() => expect(sent('POST', '/api/chapters/c1/publish')).toHaveLength(1));
     expect(sent('POST', '/api/chapters/c1/publish')[0]!.body).toEqual({
       version: 4,
-      access: { audience: 'all-authenticated' },
+      access: { audience: 'existing' },
     });
   });
 
@@ -1314,7 +1314,8 @@ describe('publishing a draft: who reads it (#248)', () => {
     const dialog = await openDialog();
     const said = await within(dialog).findByText(/2\. ročník/);
     expect(said.textContent).toContain('2020');
-    expect(said.textContent).toContain(ta('status.inactive').toLowerCase());
+    // Never "will see it" for an access that does not apply.
+    expect(said.textContent).toContain(ta('publish.nobodyNow', { who: '' }).split(':')[0]);
     await user().click(confirmButton(dialog));
     expect(await publishedBody()).toEqual({ version: 4, access: { audience: 'existing' } });
   });
@@ -1333,9 +1334,30 @@ describe('publishing a draft: who reads it (#248)', () => {
     });
   });
 
-  it('#990: a chapter without any access says that all signed-in users will read it', async () => {
+  it('#990: a chapter without any access is published to nobody unless the author says otherwise', async () => {
     const dialog = await openDialog();
-    expect(await within(dialog).findByText(readers(ta('publish.everybody')))).toBeTruthy();
+    expect(await within(dialog).findByText(ta('publish.nobody'))).toBeTruthy();
+    expect(within(dialog).getByRole('button', { name: new RegExp(ta('publish.audiences.none')) })).toBeTruthy();
+    await user().click(confirmButton(dialog));
+    expect(await publishedBody()).toEqual({ version: 4, access: { audience: 'existing' } });
+    await waitFor(() =>
+      expect(showToast).toHaveBeenCalledWith(
+        expect.objectContaining({
+          title: t('editor.toast.publishedNobody'),
+          action: expect.objectContaining({ label: t('editor.toast.setAccess') }),
+        }),
+      ),
+    );
+  });
+
+  it('#990: "all signed-in" is a deliberate step and the dialog says that everybody will see it', async () => {
+    const u = user();
+    const dialog = await openDialog();
+    await u.click(await within(dialog).findByRole('button', { name: new RegExp(ta('publish.audience')) }));
+    await u.click(await screen.findByRole('option', { name: ta('publish.audiences.all') }));
+    expect(within(dialog).getByText(ta('publish.everybody'))).toBeTruthy();
+    await u.click(confirmButton(dialog));
+    expect(await publishedBody()).toEqual({ version: 4, access: { audience: 'all-authenticated' } });
   });
 
   it('#990: while the access is being read the dialog offers no confirmation', async () => {
@@ -2121,6 +2143,7 @@ describe('a save or publish that ends after the author left the editor (#574)', 
   ])(
     '$what: the author stays in the other editor with the typed text, and a message says what happened',
     async ({ publish, status, code, read, tone, title }) => {
+      grants = [{ id: 'a0', target: { type: 'all-authenticated' }, origin: { type: 'direct' }, active: true }];
       publishStatus = status;
       if (code) publishCode = code;
       const open = await startAndHold(publish);
@@ -2472,6 +2495,7 @@ describe('what the editor says after a publish that did not end well', () => {
   });
 
   it('#582: a publish whose answer is lost but which is stored ends as published', async () => {
+    grants = [{ id: 'a0', target: { type: 'all-authenticated' }, origin: { type: 'direct' }, active: true }];
     publishEndsWith(lost, { version: 5, state: 'published' });
     await open();
     vi.mocked(showToast).mockClear();

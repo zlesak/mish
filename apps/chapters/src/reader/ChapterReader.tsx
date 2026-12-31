@@ -31,6 +31,7 @@ import { COURSE_PARAM, hrefs, SUBCHAPTER_PARAM } from '../routes';
 import { courseHref } from '@mish/course-context';
 import { areaColorOf, shownAreaColor } from './areaColor';
 import { ChangeOwner } from './ChangeOwner';
+import { NoReaderNote } from './NoReaderNote';
 import NextInCourse from './NextInCourse';
 import { ReaderColumns, useSceneSize } from './ReaderColumns';
 import { Scene } from './Scene';
@@ -697,6 +698,9 @@ function Reading({
         {actions}
       </div>
       {chapter.description ? <p className={styles.description}>{chapter.description}</p> : null}
+      {viewer.canManage(chapter) && chapter.id && chapter.state === 'published' ? (
+        <NoReaderNote chapterId={chapter.id} />
+      ) : null}
 
       <div ref={progressRef} className={styles.progressBar}>
         {steps.length > 1 ? (
