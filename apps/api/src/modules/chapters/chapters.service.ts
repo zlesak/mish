@@ -82,8 +82,6 @@ import {
 import { blockIdsInHistory, deleteVersionsOfChapter, findVersion } from './versions/versions';
 import { ChapterStore, isTooLarge, type WriteCheck } from './chapter-store';
 
-export { isTooLarge };
-
 /** Where a job (the Moodle import) writes: the worker's own pool and its lease fence (W7). */
 export interface ImportWorker {
   readonly client: MongoClient;

@@ -55,6 +55,14 @@ const untouched = async () => {
   expect(await others()).toBe(0);
 };
 
+const tooLarge = {
+  ok: false,
+  error: {
+    code: 'CONTENT_INVALID',
+    errors: [{ pointer: '/content', code: 'CONTENT_INVALID', params: { reason: 'document-too-large' } }],
+  },
+};
+
 const conflict = (currentVersion: number) => ({
   ok: false,
   error: { code: 'VERSION_CONFLICT', params: { currentVersion } },
@@ -63,6 +71,18 @@ const conflict = (currentVersion: number) => ({
 describe('ChapterStore.write', () => {
   beforeEach(async () => {
     await chapters().insertOne(doc());
+  });
+
+  it('reads the chapter in its own transaction, after what the fence wrote there', async () => {
+    const store = storeOf({
+      fence: async (session) => void (await chapters().updateOne({ _id: 'x' }, { $set: { name: 'F' } }, { session })),
+    });
+    const seen: string[] = [];
+    await store.write('x', 1, async (_, before) => {
+      seen.push(before.name);
+      return before;
+    });
+    expect(seen).toEqual(['F']);
   });
 
   it('writes version + 1 and the replaced state as a history record only for `history`', async () => {
@@ -194,6 +214,44 @@ describe('ChapterStore.write', () => {
 });
 
 describe('ChapterStore.insert and remove', () => {
+  it('a lease lost at `succeed` rolls back the inserted chapter and the callback’s documents', async () => {
+    const store = storeOf({ succeed: () => Promise.reject(new Error('lease lost')) });
+    await expect(store.insert(doc(), async (session) => void (await other(session)))).rejects.toThrow('lease lost');
+    expect([await stored(), await others()]).toEqual([null, 0]);
+  });
+
+  it('a chapter over the budget, still under Mongo’s limit, is refused by `insert` and by `set`', async () => {
+    const store = storeOf();
+    const content = { blocks: [], padding: 'x'.repeat(16 * 1024 * 1024 - 128 * 1024) } as never;
+    const alongside = vi.fn();
+    expect(await store.insert({ ...doc(), content }, alongside)).toEqual(tooLarge);
+    expect(alongside).not.toHaveBeenCalled();
+    expect(await stored()).toBeNull();
+    await chapters().insertOne(doc());
+    const res = await store.write('x', 1, (session, before) => store.set(session, before, { content }));
+    expect(res).toEqual(tooLarge);
+    await untouched();
+  });
+
+  it('a document Mongo refuses as too large, grown by the callback, is the same error and nothing stays', async () => {
+    const half = 'x'.repeat(9 * 1024 * 1024);
+    const res = await storeOf().insert(doc(), async (session) => {
+      for (const field of ['a', 'b'])
+        await chapters().updateOne({ _id: 'x' }, { $set: { [field]: half } }, { session });
+    });
+    expect(res).toEqual(tooLarge);
+    expect(await stored()).toBeNull();
+  });
+
+  it('remove names the version its transaction reads', async () => {
+    await chapters().insertOne(doc());
+    const store = storeOf({
+      fence: async (session) => void (await chapters().updateOne({ _id: 'x' }, { $set: { version: 5 } }, { session })),
+    });
+    expect(await store.remove('x', 1, vi.fn())).toEqual(conflict(5));
+    await untouched();
+  });
+
   it('insert commits the chapter with its callback; an abort there leaves neither', async () => {
     const store = storeOf();
     const refused = await store.insert(doc(), async (session) => {
