@@ -512,15 +512,15 @@ test(
 );
 
 test(
-  'a draft chapter is "Kapitolu se nepodařilo načíst" for a student, without technical details',
+  'a draft chapter is the page of content that cannot be opened for a student, without technical details',
   { tag: ['@chapters', '@stack'] },
   async ({ page }) => {
     await page.goto(`/chapters/${reading.draft.id}`);
     await settle(page);
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText(text('chapters:reader.error.title'));
-    await expect(page.getByText(text('chapters:reader.error.missing'))).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(text('common:unavailable.title'));
+    await expect(page.getByText(text('common:unavailable.text'))).toBeVisible();
     await expect(page.getByText(/NOT_FOUND|404/)).toHaveCount(0);
-    await expect(page).toHaveTitle(`${text('shell:app.name')} – ${text('chapters:reader.error.title')}`);
+    await expect(page).toHaveTitle(`${text('shell:app.name')} – ${text('common:unavailable.title')}`);
   },
 );
 

@@ -6,9 +6,17 @@ import { SignInGate } from '../src/SignInGate';
 const viewer = vi.hoisted(() => ({ status: 'anonymous', signIn: vi.fn(() => Promise.resolve()) }));
 vi.mock('../src/viewer', () => ({ useViewer: () => viewer }));
 
-const Page = ({ title, children }: { title: string; children?: ReactNode }) => (
+const Page = ({
+  title,
+  children,
+  sceneContent,
+}: {
+  title: string;
+  children?: ReactNode;
+  sceneContent?: (heading: ReactNode) => ReactNode;
+}) => (
   <main>
-    <h1>{title}</h1>
+    {sceneContent ? sceneContent(<h1>{title}</h1>) : <h1>{title}</h1>}
     {children}
   </main>
 );

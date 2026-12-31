@@ -203,7 +203,7 @@ Then(
     await expect(block).toBeVisible();
     await expect(block.getByText(course.name, { exact: true })).toHaveCount(0);
     await open(page, `/courses/${course.id}`);
-    await expect(page.getByText(t('courses:page.missing'))).toBeVisible();
+    await expect(page.getByText(t('common:unavailable.text'))).toBeVisible();
   },
 );
 

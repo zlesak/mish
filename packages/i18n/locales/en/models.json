@@ -167,7 +167,8 @@
       "hide": "Hide model information",
       "show": "Show model information"
     },
-    "scene": "3D model"
+    "scene": "3D model",
+    "backToList": "Back to models"
   },
   "conflict": {
     "title": "The model has changed meanwhile",

@@ -474,7 +474,7 @@ describe('the detail', () => {
     cleanup();
     groupStatus = 404;
     render(remote(i18n, '/courses/groups/g1'));
-    expect(await screen.findByText(t('detail.missing'))).toBeTruthy();
+    expect(await screen.findByRole('heading', { level: 1, name: i18n.t('common:unavailable.title') })).toBeTruthy();
   });
 
   it('removes a member only after the dialog, and says what they lose', async () => {
@@ -1439,7 +1439,7 @@ describe('the version a save sends belongs to the fields it sends (#604)', () =>
     expect(screen.getByText(t('detail.stale'))).toBeTruthy();
     groupStatus = 404;
     await reload();
-    expect(await screen.findByText(t('detail.missing'))).toBeTruthy();
+    expect(await screen.findByText(t('detail.missing'), { exact: false })).toBeTruthy();
   });
 
   it('a newer version with the same fields is taken, so typed text saves without a conflict', async () => {

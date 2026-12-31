@@ -182,7 +182,7 @@ Then(
       await expect(rowOf(page, quizzes.draft.name)).toHaveCount(0);
       await page.goto(`/quizzes/${quizzes.draft.id}`);
       await settle(page);
-      await expect(page.getByRole('heading', { level: 1 })).toHaveText(t('quizzes:detail.error.title'));
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText(t('common:unavailable.title'));
     } finally {
       await context.close();
     }

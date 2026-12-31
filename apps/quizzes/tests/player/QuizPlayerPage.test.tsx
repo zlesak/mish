@@ -287,6 +287,40 @@ describe('starting and resuming (R44, R48)', () => {
     await waitFor(() => expect(currentLocation()).toBe('/quizzes/results/r9'));
   });
 
+  it.each([400, 403, 404, 410])(
+    '#993: a start refused with %s is the page of content that cannot be opened, with joining by a code',
+    async (status) => {
+      vi.stubGlobal('fetch', api({ 'POST /api/attempts': () => problem(status, 'NOT_FOUND') }).api);
+      render(started(i18n, PATH));
+      const name = i18n.t('common:unavailable.title');
+      expect(await screen.findByRole('heading', { level: 1, name })).toBeTruthy();
+      expect(screen.getByRole('link', { name: i18n.t('common:unavailable.join') })).toBeTruthy();
+      expect(screen.queryByText(t('player.loadFailed'))).toBeNull();
+    },
+  );
+
+  it('#993: a load that failed is read again by "Zkusit znovu", with the keyboard on the page then', async () => {
+    let down = true;
+    vi.stubGlobal(
+      'fetch',
+      api({
+        'GET /api/attempts': () =>
+          down
+            ? problem(503, 'INTERNAL_ERROR')
+            : json({ quizId: 'quiz1', attemptsUsed: 0, maxAttempts: null, running: null }),
+        'POST /api/attempts': () => json(attempt(), 201),
+      }).api,
+    );
+    const user = userEvent.setup();
+    render(started(i18n, PATH));
+    const retry = await screen.findByRole('button', { name: t('common.retry') });
+    down = false;
+    await user.click(retry);
+    expect(await question('Která kost je nejdelší?')).toBeTruthy();
+    expect(screen.queryByText(t('player.loadFailed'))).toBeNull();
+    await waitFor(() => expect(document.activeElement).not.toBe(document.body));
+  });
+
   it('a refused start (attempts used up) says why, with the way back', async () => {
     vi.stubGlobal(
       'fetch',
@@ -297,6 +331,8 @@ describe('starting and resuming (R44, R48)', () => {
     expect(await screen.findByText(t('player.loadFailed'))).toBeTruthy();
     expect(screen.getByText(/2 pokusy/)).toBeTruthy();
     expect(screen.getByRole('link', { name: t('common.backToQuiz') }).getAttribute('href')).toBe('/quizzes/quiz1');
+    // #993: a refusal stays one however often it is asked.
+    expect(screen.queryByRole('button', { name: t('common.retry') })).toBeNull();
     // #385: on a plain load the error is announced (an alert) and takes no focus; the navigation placed it.
     expect(screen.getByText(t('player.loadFailed')).closest('[role="alert"]')).toBeTruthy();
     expect(document.activeElement).toBe(document.body);
@@ -1245,7 +1281,7 @@ describe('#616: a submission that ends after the student left', () => {
   }, 20_000);
 
   it('the numbers of the uncounted answers stay while the attempt page is opened, until a new attempt starts', async () => {
-    let start = () => problem(403, 'ATTEMPTS_EXHAUSTED');
+    let start = () => problem(422, 'ATTEMPT_LIMIT_REACHED', { params: { maxAttempts: 1 } });
     const held = gate();
     let started = false;
     const fake = server(() => held.then(() => json(result({ completion: 'expired', items: [] }), 201)), {
@@ -2476,7 +2512,7 @@ describe('offline queue (R65, #137)', () => {
     let failing = false;
     const fake = api({
       'GET /api/attempts': () => json(running(600)),
-      'GET /api/attempts/a1': () => (failing ? problem(400, 'BAD_REQUEST') : json(attempt())),
+      'GET /api/attempts/a1': () => (failing ? problem(409, 'ATTEMPT_CLOSED') : json(attempt())),
     });
     vi.stubGlobal('fetch', fake.api);
     const user = userEvent.setup({ delay: null });

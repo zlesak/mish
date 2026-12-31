@@ -503,7 +503,7 @@ Then(
       await expect(page.getByText(exit.name)).toHaveCount(0);
       await page.goto(`/quizzes/${exit.id}/results`);
       await settle(page);
-      await expect(page.getByText(r.overview.error)).toBeVisible();
+      await expect(page.getByText(texts.common.unavailable.title)).toBeVisible();
       await expect(page.getByRole('table')).toHaveCount(0);
     });
     const other = await apiAs(user);

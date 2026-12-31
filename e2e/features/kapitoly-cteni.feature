@@ -19,7 +19,7 @@ Požadavek: Čtení kapitoly
 
   Scénář: Koncept kapitoly student nevidí
     Pokud student "bart" otevře testovací koncept kapitoly
-    Pak vidí stránku "chapters:reader.error.title" s textem "chapters:reader.error.missing"
+    Pak vidí stránku "common:unavailable.title" s textem "common:unavailable.text"
 
   Scénář: Model podkapitoly v konceptu není dostupný, text jde číst dál
     Pokud student "bart" otevře publikovanou testovací kapitolu na podkapitole 4

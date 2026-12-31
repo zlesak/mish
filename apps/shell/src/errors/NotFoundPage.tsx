@@ -5,13 +5,13 @@ import { remotes } from '../remotes';
 import { ErrorView } from './ErrorView';
 
 /**
- * 404 (#64): an unknown path, and every path under a remote it does not know (contract `NotFound`). Also what a
- * student gets for a draft or content not made available to them (D7: the page does not reveal it exists).
+ * An unknown path (#64), and every path under a remote it does not know (contract `NotFound`). No code of a fault: a
+ * mistyped address is none. Content that cannot be opened has its own page (`UnavailablePage` of @mish/remote-kit).
  */
 export function NotFoundPage() {
   const { t } = useTranslation('shell');
   return (
-    <ErrorView title={t('notFound.title')} code="404" text={t('notFound.text')}>
+    <ErrorView kind="not-found" title={t('notFound.title')} text={t('notFound.text')}>
       <a className={`${actions.button} ${actions.primary}`} href={paths.landing}>
         {t('notFound.home')}
       </a>

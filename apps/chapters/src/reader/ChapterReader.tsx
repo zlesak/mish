@@ -21,8 +21,10 @@ import { useTranslation } from '@mish/i18n';
 import type { RemoteAppProps } from '@mish/mf-config/contract';
 import { Button } from '@mish/ui/button';
 import { Notification, usePageRetryFocus, useRetryFocus, LazySection, lazyRetry } from '@mish/ui/notification';
-import { ErrorLayout, PAGE_TITLE_ID, useHeadingFocusWhen } from '@mish/ui/page';
+import { PAGE_TITLE_ID, useHeadingFocusWhen } from '@mish/ui/page';
+import { failureKind, StatePage } from '@mish/remote-kit/state-page';
 import { Skeleton } from '@mish/ui/skeleton';
+import { UnavailablePage } from '@mish/remote-kit/unavailable-page';
 import { useProblemText } from '../common/problem';
 import { SignedIn } from '../common/SignedIn';
 import { useViewer } from '../common/viewer';
@@ -139,41 +141,48 @@ function Loader(props: RemoteAppProps) {
       </Page>
     );
   // The chapter was open and reading it again says it is gone (after a refetch, or a 404 of the progress): its own page.
-  if (openedId === chapterId && gone) return <Unavailable Page={Page} basePath={basePath} courseId={courseId} />;
+  if (openedId === chapterId && gone)
+    return <Unavailable Page={Page} basePath={basePath} courseId={courseId} error={query.error} />;
   // #638: any other later read that fails keeps the open chapter.
   if (query.isError && !query.data) {
-    // No technical details (mishappfrontend#78): one page for "not there", the problem's catalogue text otherwise.
-    const missing = isMissing(query.error);
-    // #389: in a course no "the link is incomplete" (the course's own link), still nothing about whether it exists
-    // (D7).
-    const missingText = courseId ? t('reader.error.inCourse') : t('reader.error.missing');
-    return (
-      <Page title={t('reader.error.title')}>
-        <ErrorLayout
-          text={missing ? missingText : problemText(query.error)}
-          actions={
-            <>
-              {courseId ? (
-                <Link className={styles.primaryLink} to={courseHref(courseId)}>
-                  {t('reader.course.back')}
-                </Link>
-              ) : null}
-              <Link className={courseId ? links.quietLink : styles.primaryLink} to={hrefs.list(basePath)}>
-                {t('reader.backToList')}
-              </Link>
-              {missing ? null : (
-                <Button
-                  variant="secondary"
-                  id={retryFocus.retryId}
-                  onPress={(event) => retryFocus.arm(event.target, query.refetch())}
-                >
-                  {t('common.retry')}
-                </Button>
-              )}
-            </>
-          }
+    // One page for "not there" (D7: nothing about whether it exists), the problem's catalogue text otherwise.
+    if (isMissing(query.error))
+      return (
+        <UnavailablePage
+          Page={Page}
+          error={query.error}
+          classes={{ primary: styles.primaryLink, secondary: links.quietLink }}
+          back={[
+            // #389: in a course the way back to it comes first.
+            ...(courseId ? [{ to: courseHref(courseId), label: t('reader.course.back') }] : []),
+            { to: hrefs.list(basePath), label: t('reader.backToList') },
+          ]}
         />
-      </Page>
+      );
+    return (
+      <StatePage
+        Page={Page}
+        kind={failureKind(query.error)}
+        title={t('reader.error.title')}
+        text={problemText(query.error)}
+        alert
+        actions={
+          <>
+            <Button id={retryFocus.retryId} onPress={(event) => retryFocus.arm(event.target, query.refetch())}>
+              {t('common.retry')}
+            </Button>
+            {courseId ? (
+              <Link className={links.quietLink} to={courseHref(courseId)}>
+                {t('reader.course.back')}
+              </Link>
+            ) : null}
+            <Link className={links.quietLink} to={hrefs.list(basePath)}>
+              {t('reader.backToList')}
+            </Link>
+          </>
+        }
+        error={query.error}
+      />
     );
   }
   const shown = chapter ?? query.data;

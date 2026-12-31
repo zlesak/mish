@@ -157,8 +157,8 @@ Then('student {string} kapitolu vidí', async ({ page, context, scenario }, user
 Then('student {string} kapitolu nevidí', async ({ page, context, scenario }, user: TestUser) => {
   await switchTo(context, user);
   await open(page, `/chapters/${scenario.chapter.id}`);
-  await expect(page.getByRole('heading', { level: 1, name: t('chapters:reader.error.title') })).toBeVisible();
-  await expect(page.getByText(t('chapters:reader.error.missing'))).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: t('common:unavailable.title') })).toBeVisible();
+  await expect(page.getByText(t('common:unavailable.text'))).toBeVisible();
 });
 
 When('učitel {string} vygeneruje skupině kód pro zápis', async ({ page, context, scenario }, user: TestUser) => {

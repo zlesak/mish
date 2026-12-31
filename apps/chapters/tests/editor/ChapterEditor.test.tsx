@@ -982,7 +982,9 @@ describe('editing a chapter', () => {
       stored = { id: 'c1', name: 'Cizí', version: 1, ownerId: 'dana-sub', content: { blocks: [] } };
       render(remote(i18n, '/chapters/c1/edit'));
     });
-    expect(await screen.findByText(t('editor.notOwner.title'))).toBeTruthy();
+    // #993: the card of a whole-page state, its title the h1.
+    const heading = await screen.findByRole('heading', { level: 1, name: t('editor.notOwner.title') });
+    expect(heading.closest('[data-error-view="forbidden"]')).not.toBeNull();
     expect(screen.queryByRole('textbox', { name: t('editor.content.label') })).toBeNull();
   });
 
@@ -3602,7 +3604,7 @@ describe('a chapter deleted between its save and its publish is said to be gone'
     if (typed) await u.type(nameField(), ' dál');
     await act(async () => release());
 
-    expect(await screen.findByText('not found')).toBeTruthy();
+    expect(await screen.findByRole('heading', { level: 1, name: i18n.t('common:unavailable.title') })).toBeTruthy();
     await waitFor(() => expect(currentLocation()).toBe(`/chapters/${id}/edit`));
     expect(drafts.store!.data.size).toBe(0);
   });
