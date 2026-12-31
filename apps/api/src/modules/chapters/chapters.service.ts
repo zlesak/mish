@@ -67,7 +67,7 @@ import { UsersPublicApi } from '../users';
 import { ChapterTextSearch, GroupDirectory, OwnerDirectory } from './ports';
 import { ImagesService, type ImageActor } from './images';
 import { literalRegex } from '../../shared/query-text';
-import { parseGrantInput, parseInterval, type AccessGrantInput } from '../../shared/grant-input';
+import { parseGrantInput, parseInterval, sameGrant, type AccessGrantInput } from '../../shared/grant-input';
 import { withModelPictures } from './model-pictures';
 import { deleteReadingOfChapter } from './reading/reading';
 import { forgetGroupInCourses, reconcileChapter } from './course-grants';
@@ -588,6 +588,7 @@ export class ChaptersService {
     }
 
     let changed = false;
+    let added: readonly AccessGrantDocument[] = [];
     const result = await this.write(current._id, version, async (session, before) => {
       if (before.state === 'published') return before;
       changed = true;
@@ -600,7 +601,9 @@ export class ChaptersService {
       } else {
         if (hasAll) throw new TransactionAbort({ code: 'ACCESS_ALL_EXISTS' });
         await this.guardGroups(session, chosen, access);
-        grants = chosen;
+        // CRS-042: a chosen reader who already has this very grant keeps it.
+        grants = chosen.filter((grant) => !directGrant(before, grant));
+        added = grants;
       }
       if (before.accessGrants.length + grants.length > MAX_ACCESS_GRANTS) throw new TransactionAbort(grantLimit());
       const after = await this.conditionalSet(session, before, { state: 'published' }, grants);
@@ -616,7 +619,7 @@ export class ChaptersService {
     if (!result.ok) return result;
     if (changed) {
       this.audited('publish', result.value);
-      for (const grant of chosen ?? [])
+      for (const grant of added)
         this.audit.record({ action: 'create', outcome: 'success', entity: { type: 'access-grant', id: grant.id } });
     }
     return ok({ chapter: toView(result.value), warnings });
@@ -954,7 +957,8 @@ export class ChaptersService {
   }
 
   /**
-   * createChapterAccessGrant (#119, CRS-002/003). A `group` target (v1.1, CRS-019) must be a group the caller owns (an
+   * createChapterAccessGrant (#119, CRS-002/003). A direct grant the chapter already holds (CRS-042) is answered as
+   * stored, with nothing written or audited. A `group` target (v1.1, CRS-019) must be a group the caller owns (an
    * admin: any group), else 422 GROUP_NOT_FOUND, the same for a missing and a foreign group. The grant is then written
    * in one transaction with the group's guard document (`chapters_groups`): a tombstone left there by the `GroupDeleted`
    * consumer refuses the grant (GROUP_NOT_FOUND), and because both transactions write that document, a deletion that
@@ -981,11 +985,13 @@ export class ChaptersService {
       created: new Date(),
     };
     const grown = { ...doc, accessGrants: [...doc.accessGrants, grant] };
-    if (BSON.calculateObjectSize(grown) > OTHER_WRITE_BSON_BUDGET) return err(CHAPTER_DOCUMENT_TOO_LARGE);
-    let matched: number;
+    if (!directGrant(doc, grant) && BSON.calculateObjectSize(grown) > OTHER_WRITE_BSON_BUDGET) {
+      return err(CHAPTER_DOCUMENT_TOO_LARGE);
+    }
+    let stored: AccessGrantDocument | null;
     try {
-      matched = await withTransaction(this.mongo, async (session) => {
-        await this.requireAllowed(doc._id, check, session);
+      stored = await withTransaction(this.mongo, async (session) => {
+        const before = await this.requireAllowed(doc._id, check, session);
         if (group !== null) {
           const guard = await this.guards.findOneAndUpdate(
             { _id: group.id },
@@ -1002,25 +1008,30 @@ export class ChaptersService {
             });
           }
         }
+        const existing = directGrant(before, grant);
+        if (existing !== undefined) return existing;
         // Grants do not change the chapter's version (not its content; an open editor must not conflict).
         const res = await this.collection.updateOne(
           { _id: doc._id, [`accessGrants.${MAX_ACCESS_GRANTS - 1}`]: { $exists: false } },
           { $push: { accessGrants: grant } },
           { session },
         );
-        if (res.matchedCount === 1) await noteIdempotentWrite(session, { id: grant.id });
-        return res.matchedCount;
+        if (res.matchedCount === 0) return null;
+        await noteIdempotentWrite(session, { id: grant.id });
+        return grant;
       });
     } catch (e) {
       if (e instanceof TransactionAbort) return this.grantRefused('create', doc, e.appError);
       if (isTooLarge(e)) return err(CHAPTER_DOCUMENT_TOO_LARGE);
       throw e;
     }
-    if (matched === 0) return err(grantLimit());
-    this.audit.record({ action: 'create', outcome: 'success', entity: { type: 'access-grant', id: grant.id } });
+    if (stored === null) return err(grantLimit());
+    if (stored.id === grant.id) {
+      this.audit.record({ action: 'create', outcome: 'success', entity: { type: 'access-grant', id: grant.id } });
+    }
     const names = group === null ? undefined : new Map([[group.id, group.name]]);
-    const users = grant.target.type === 'user' ? await this.owners.displayNames([grant.target.userId!]) : undefined;
-    return ok(grantView(doc._id, grant, new Date(), names, users));
+    const users = stored.target.type === 'user' ? await this.owners.displayNames([stored.target.userId!]) : undefined;
+    return ok(grantView(doc._id, stored, new Date(), names, users));
   }
 
   /**
@@ -1301,6 +1312,14 @@ const updatedData = (doc: ChapterDocument) => ({ ...changeData(doc), ownerId: do
 const modelsData = (doc: ChapterDocument) => ({ ...changeData(doc), modelIds: doc.modelIds });
 
 const sameIds = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
+
+/** The chapter's own grant of the same access; one inherited from a course is another grant (CRS-042). */
+function directGrant(
+  chapter: Pick<ChapterDocument, 'accessGrants'>,
+  grant: AccessGrantDocument,
+): AccessGrantDocument | undefined {
+  return chapter.accessGrants.find((held) => held.origin.type === 'direct' && sameGrant(held, grant));
+}
 
 function allAuthenticatedGrant(creatorId: string): AccessGrantDocument {
   return {
