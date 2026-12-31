@@ -127,11 +127,21 @@ export function QuizStudentsPage({
             </caption>
             <thead role="rowgroup">
               <tr role="row">
-                <th scope="col">{t('students.student')}</th>
-                <th scope="col">{t('students.last')}</th>
-                <th scope="col">{t('students.best')}</th>
-                <th scope="col">{t('students.attempts')}</th>
-                <th scope="col">{t('students.submitted')}</th>
+                <th role="columnheader" scope="col">
+                  {t('students.student')}
+                </th>
+                <th role="columnheader" scope="col">
+                  {t('students.last')}
+                </th>
+                <th role="columnheader" scope="col">
+                  {t('students.best')}
+                </th>
+                <th role="columnheader" scope="col">
+                  {t('students.attempts')}
+                </th>
+                <th role="columnheader" scope="col">
+                  {t('students.submitted')}
+                </th>
               </tr>
             </thead>
             <tbody role="rowgroup">
@@ -212,7 +222,7 @@ function StudentRow({ row, quizId, basePath }: { row: QuizResultStudent; quizId:
   return (
     <Fragment>
       <tr role="row">
-        <th scope="row">
+        <th role="rowheader" scope="row">
           <button
             type="button"
             className={styles.toggle}

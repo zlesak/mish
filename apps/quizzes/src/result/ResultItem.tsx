@@ -120,9 +120,17 @@ export function ResultItem({
             </caption>
             <thead role="rowgroup">
               <tr role="row">
-                <th scope="col">{t('result.item')}</th>
-                <th scope="col">{t('result.match')}</th>
-                {correct?.type === 'MATCHING' ? <th scope="col">{t('result.correctMatch')}</th> : null}
+                <th role="columnheader" scope="col">
+                  {t('result.item')}
+                </th>
+                <th role="columnheader" scope="col">
+                  {t('result.match')}
+                </th>
+                {correct?.type === 'MATCHING' ? (
+                  <th role="columnheader" scope="col">
+                    {t('result.correctMatch')}
+                  </th>
+                ) : null}
               </tr>
             </thead>
             <tbody role="rowgroup">
@@ -130,8 +138,10 @@ export function ResultItem({
                 const mine = item.answer?.type === 'MATCHING' ? item.answer.matches[left.itemId] : undefined;
                 const right = correct?.type === 'MATCHING' ? correct.matches[left.itemId] : undefined;
                 return (
-                  <tr key={left.itemId} role="row">
-                    <th scope="row">{left.text}</th>
+                  <tr role="row" key={left.itemId}>
+                    <th role="rowheader" scope="row">
+                      {left.text}
+                    </th>
                     <td role="cell">
                       <span className={styles.cellLabel} aria-hidden="true">
                         {t('result.match')}

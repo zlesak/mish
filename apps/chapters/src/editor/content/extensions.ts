@@ -4,7 +4,7 @@
 import { Extension, Mark, mergeAttributes, Node, type AnyExtension, type Editor } from '@tiptap/core';
 import { Heading } from '@tiptap/extension-heading';
 import { Image } from '@tiptap/extension-image';
-import { Table, TableCell, TableHeader, TableRow, type TableOptions } from '@tiptap/extension-table';
+import { Table, TableCell, TableHeader, TableRow } from '@tiptap/extension-table';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
 import { Blockquote } from '@tiptap/extension-blockquote';
 import { Bold } from '@tiptap/extension-bold';
@@ -172,18 +172,11 @@ export function currentArea(attrs: Record<string, unknown>): AreaRef | null {
  * A table in a box of its own, so a wide one scrolls without the text around it (#727). Only in the editor's view: the
  * HTML the content is read from stays a plain table.
  */
-export const ScrollingTable = Table.extend<TableOptions & { regionLabel: string }>({
-  addOptions() {
-    return { ...(this.parent?.() as TableOptions), regionLabel: '' };
-  },
+export const ScrollingTable = Table.extend({
   addNodeView() {
     return () => {
       const dom = document.createElement('div');
       dom.className = 'tableWrapper';
-      // The keyboard reaches a box that scrolls (WCAG 2.1.1, #1000): a named group in the tab order.
-      dom.tabIndex = 0;
-      dom.setAttribute('role', 'group');
-      if (this.options.regionLabel) dom.setAttribute('aria-label', this.options.regionLabel);
       const contentDOM = dom.appendChild(document.createElement('table')).appendChild(document.createElement('tbody'));
       return { dom, contentDOM };
     };
@@ -326,8 +319,6 @@ export interface ChapterExtensionsOptions {
   onInvalidAreaLink?: AreaLinkOptions['onInvalid'];
   onAreaLinkUnavailable?: AreaLinkOptions['onUnavailable'];
   captionLabels: CaptionOptions['labels'];
-  /** The name of the box a table scrolls in. */
-  tableRegionLabel?: string;
   /**
    * Uploads a picture that arrives as a data URL in pasted content (CH-033). Without it such a picture stays in the
    * document as it is (the round-trip tests); the editor always passes it.
@@ -344,7 +335,6 @@ export function chapterExtensions({
   onInvalidAreaLink = () => undefined,
   onAreaLinkUnavailable = () => undefined,
   captionLabels,
-  tableRegionLabel = '',
   storeImage,
   onImageFailed = () => undefined,
   onPartsRefused = () => undefined,
@@ -379,7 +369,7 @@ export function chapterExtensions({
     Text,
     Underline,
     ChapterHeading,
-    ScrollingTable.configure({ resizable: false, regionLabel: tableRegionLabel }),
+    ScrollingTable.configure({ resizable: false }),
     TableRow,
     TableHeader,
     TableCell,

@@ -158,7 +158,7 @@
 
 /* On a phone one block for a question, so that no column is off the screen. */
 @media screen and (width < 40rem) {
-  .blocks thead {
+  .blocks > thead {
     position: absolute;
     inline-size: var(--mish-border-width);
     block-size: var(--mish-border-width);

@@ -1,6 +1,6 @@
 /*
  * The chapter editor's surface (Tiptap/ProseMirror, M2-10). Tiptap runs with injectCSS: false (the strict CSP allows no
- * runtime <style>), so its base rules live here, followed by the content styles of the reader (ContentView) so that what
+ * runtime \3c style>), so its base rules live here, followed by the content styles of the reader (ContentView) so that what
  * the teacher writes looks like what the student reads. Plain (global) CSS: ProseMirror's own class names are fixed;
  * everything is scoped under the editor's frame.
  */
@@ -296,11 +296,6 @@
     0.75rem 100%;
   background-repeat: no-repeat;
   background-attachment: local, local, scroll, scroll;
-}
-
-.mish-editor-host .ProseMirror .tableWrapper:focus-visible {
-  outline: var(--mish-focus-width) solid var(--mish-color-focus);
-  outline-offset: var(--mish-focus-offset);
 }
 
 .mish-editor-host .ProseMirror table {

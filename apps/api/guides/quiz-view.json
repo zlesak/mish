@@ -75,7 +75,7 @@
         },
         "items": [
           {
-            "content": "Klikněte na název kvízu. Detail kvízu ukáže popis, hned pod ním tlačítko <b>Spustit kvíz</b> a dál počet otázek a bodů, časový limit, počet povolených pokusů hranice pro splnění (60 %) a to, jestli po odeslání uvidíte správné odpovědi.",
+            "content": "Klikněte na název kvízu. Detail kvízu ukáže popis, hned pod ním tlačítko <b>Spustit kvíz</b> a dál počet otázek a bodů, časový limit, počet povolených pokusů, hranice pro splnění (60 %) a to, jestli po odeslání uvidíte správné odpovědi.",
             "meta": {},
             "items": []
           }

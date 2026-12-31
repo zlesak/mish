@@ -6,6 +6,9 @@
   border: var(--mish-border-width) solid var(--mish-color-border);
   border-radius: var(--mish-radius-lg);
   background: var(--mish-color-surface);
+
+  --mish-scroll-cover: var(--mish-color-surface);
+
   min-inline-size: 0;
   grid-template-columns: minmax(0, 1fr);
 }

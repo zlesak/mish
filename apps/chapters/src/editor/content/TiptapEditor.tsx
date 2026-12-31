@@ -134,7 +134,6 @@ export function TiptapEditor({
     imageUrls,
     label,
     captions: { table: t('editor.caption.table'), quote: t('editor.caption.quote') },
-    tableRegion: t('editor.toolbar.table'),
   });
   const pendingRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -153,7 +152,6 @@ export function TiptapEditor({
           ...(startRef.current.imageUrls ? { imageUrls: startRef.current.imageUrls } : {}),
           label: startRef.current.label,
           captionLabels: startRef.current.captions,
-          tableRegionLabel: startRef.current.tableRegion,
           onAreaLinkRequest: (current) => callbacksRef.current.onAreaLinkRequest(current),
           onInvalidAreaLink: (text) => setDroppedLinks((texts) => [...texts, text.trim()]),
           // The shortcut has no disabled look of its own, so it says what the greyed-out menu item shows (#390).

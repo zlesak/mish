@@ -234,7 +234,7 @@
     "modelGoneBody": "Model mohl být mezitím upraven, skryt nebo smazán.",
     "scenePart": "Model k otázce {n, number}",
     "passMark": "Ke splnění je potřeba {percent}.",
-    "teacherSees": "Vyučující, kterému kvíz patří, vidí každý odevzdaný pokus studenta i s odpověďmi; žádný pokus nenahrazuje jiný a přehled studentů ukazuje poslední i nejlepší výsledek.",
+    "teacherSees": "Odevzdané pokusy studenta i s odpověďmi vidí vyučující, kterému kvíz patří, a správce. Žádný pokus nenahrazuje jiný.",
     "choices": "Možnosti",
     "onlyDiacritics": "Od uznávané odpovědi se liší jen diakritikou. Diakritika se počítá.",
     "openChapter": "Otevřít kapitolu {name}"

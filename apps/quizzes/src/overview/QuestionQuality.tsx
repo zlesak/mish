@@ -52,18 +52,22 @@ export default function QuestionQuality({ overview, quizId }: { overview: QuizRe
           </caption>
           <thead role="rowgroup">
             <tr role="row">
-              <th scope="col">{t('overview.quality.question')}</th>
-              <th scope="col" className={styles.number}>
+              <th role="columnheader" scope="col">
+                {t('overview.quality.question')}
+              </th>
+              <th role="columnheader" scope="col" className={styles.number}>
                 {t('overview.quality.success')}
               </th>
-              <th scope="col">{t('overview.quality.discrimination')}</th>
-              <th scope="col" className={styles.number}>
+              <th role="columnheader" scope="col">
+                {t('overview.quality.discrimination')}
+              </th>
+              <th role="columnheader" scope="col" className={styles.number}>
                 {t('overview.quality.unanswered')}
               </th>
-              <th scope="col" className={styles.number}>
+              <th role="columnheader" scope="col" className={styles.number}>
                 {t('overview.quality.timedOut')}
               </th>
-              <th scope="col">
+              <th role="columnheader" scope="col">
                 <span className={styles.visuallyHidden}>{t('overview.quality.details')}</span>
               </th>
             </tr>
@@ -75,7 +79,7 @@ export default function QuestionQuality({ overview, quizId }: { overview: QuizRe
               return (
                 <Fragment key={question.questionId}>
                   <tr role="row">
-                    <th scope="row">
+                    <th role="rowheader" scope="row">
                       <span className={styles.questionNumber}>{index + 1}.</span> {question.questionText}
                     </th>
                     <td role="cell" className={styles.number}>

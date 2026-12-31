@@ -280,23 +280,27 @@ function Overview({
             </caption>
             <thead role="rowgroup">
               <tr role="row">
-                <th scope="col">{t('overview.questions.question')}</th>
-                <th scope="col">{t('overview.questions.type')}</th>
-                <th scope="col" className={styles.number}>
+                <th role="columnheader" scope="col">
+                  {t('overview.questions.question')}
+                </th>
+                <th role="columnheader" scope="col">
+                  {t('overview.questions.type')}
+                </th>
+                <th role="columnheader" scope="col" className={styles.number}>
                   {t('overview.questions.results')}
                 </th>
-                <th scope="col" className={styles.number}>
+                <th role="columnheader" scope="col" className={styles.number}>
                   {t('overview.questions.correct')}
                 </th>
-                <th scope="col" className={styles.number}>
+                <th role="columnheader" scope="col" className={styles.number}>
                   {t('overview.questions.unanswered')}
                 </th>
               </tr>
             </thead>
             <tbody role="rowgroup">
               {overview.questions.map((question, index) => (
-                <tr key={question.questionId} role="row">
-                  <th scope="row">
+                <tr role="row" key={question.questionId}>
+                  <th role="rowheader" scope="row">
                     <span className={styles.questionNumber}>{index + 1}.</span> {question.questionText}
                   </th>
                   <td role="cell">{typeLabel(question.type, t)}</td>
