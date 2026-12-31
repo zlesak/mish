@@ -8,7 +8,7 @@ const src = path.join(import.meta.dirname, '../../../src');
 const read = (file: string) => readFileSync(path.join(src, file), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
 const button = read('primitives/Button/Button.module.css');
 const rule = (css: string, selector: string) =>
-  new RegExp(`(?:^|\\n)\\s*${selector.replace(/[.[\]]/g, '\\$&')} \\{([^}]*)\\}`).exec(css)?.[1] ?? '';
+  new RegExp(`(?:^|\\n)\\s*${selector.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&')} \\{([^}]*)\\}`).exec(css)?.[1] ?? '';
 
 describe('scale of buttons (#994)', () => {
   it('main and ordinary 40 px, quiet 32 px, an icon button a square of the quiet height', () => {
