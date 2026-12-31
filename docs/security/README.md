@@ -219,7 +219,7 @@ Podmínky (generováno ze stejné mapy jako tabulka):
 | `model.read-problem-areas` | `getModelProblemAreas` (AN-5) | ne | **ano** – vlastník | **ano** | Nové ve fázi 3 (ADR 0008). |
 | `model.read-selection-heatmap` | `getModelSelectionHeatmap` (PV-9) | ne | **ano** – vlastník | **ano** | Nové po v1 (#326). |
 | `quiz.read-granted` | `listQuizzes`, `getQuizSummary` | **ano** – publikované, kapitola zpřístupněna | **ano** – publikované, kapitola zpřístupněna | **ano** – publikované, kapitola zpřístupněna | Dnes vidí každý kvíz každý přihlášený. |
-| `quiz.read-own` | `listQuizzes`, `getQuizSummary` | ne | **ano** – vlastník | ne |  |
+| `quiz.read-own` | `listQuizzes`, `getQuizSummary` | ne | **ano** – vlastník | **ano** – vlastník |  |
 | `quiz.read-others` | `listQuizzes`, `getQuizSummary` | ne (404) | **ano** – cizí | **ano** – cizí | Nové – starý systém koncepty ani zpřístupnění nemá. |
 | `quiz.read-questions` | `getQuiz` | ne | **ano** | **ano** | Dnes čte otázky kvízu každý přihlášený (náhled bez klíče). |
 | `quiz.read-answer-key` | `getQuizWithAnswers` | ne | **ano** – vlastník | **ano** | Dnes stačí role create_quiz pro jakýkoli kvíz; nově vlastník s rolí teacher a správce. |

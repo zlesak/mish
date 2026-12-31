@@ -15,6 +15,7 @@ import { parseQuiz, type Quiz } from '@mish/quiz-core';
 import {
   MalformedEventError,
   cellCases,
+  decide,
   DomainEventPublisher,
   KIT_MONGO,
   loadMatrix,
@@ -1770,7 +1771,8 @@ describe('unpublishQuiz is refused over another version than the one the guard d
 describe('the plain list is what getQuizSummary answers (#955)', () => {
   const ME = 'me-sub';
   const OWNERS = { mine: ME, foreign: 'someone-else', nobody: null };
-  const CHAPTERS = { none: null, readable: 'ch-1', hidden: 'ch-hidden' };
+  // 'ch-gone' is not there any more (deleted, its event not consumed yet): nobody reads it.
+  const CHAPTERS = { none: null, readable: 'ch-1', hidden: 'ch-hidden', deleted: 'ch-gone' };
   const ROLE_SETS = {
     student: ['student'],
     teacher: ['student', 'teacher'],
@@ -1854,21 +1856,65 @@ describe('the plain list is what getQuizSummary answers (#955)', () => {
     expect(await listed(who, 'hasIssues=false')).toEqual(sorted(expected));
   });
 
-  it('an admin without the teacher role: of her own quizzes the published ones without a chapter or of a readable one', async () => {
+  const summaryStatus = async (who: Who, name: string) => {
+    const doc = await quizzes().findOne({ name });
+    return (await get(`/api/quizzes/${doc!._id}/summary`, who)).status;
+  };
+  const adminOnly: Who = () => auth(ME, ROLE_SETS['admin without teacher']);
+
+  it('an admin without the teacher role opens the summary of her own quiz, and the list carries it', async () => {
     await seed();
-    const rows = await listed(() => auth(ME, ['student', 'admin']), '');
-    const names = (
-      await quizzes()
-        .find({ _id: { $in: rows } })
-        .toArray()
-    ).map((d) => d.name);
-    expect(names.filter((n) => n.includes('mine')).sort()).toEqual([
-      'published mine none 0',
-      'published mine none 1',
-      'published mine readable 0',
-      'published mine readable 1',
-    ]);
-    expect(names).toHaveLength(4 + 2 * 2 * 3 * 2);
+    expect((await openable(adminOnly)).map((r) => r.id).sort()).toEqual([...ids].sort());
+    expect(await listed(adminOnly, '')).toEqual([...ids].sort());
+    for (const name of ['draft mine none 0', 'published mine hidden 0', 'published mine deleted 0'])
+      expect(await summaryStatus(adminOnly, name), name).toBe(200);
+    expect(await summaryStatus(adminOnly, 'draft foreign none 0')).toBe(200);
+  });
+
+  it('a teacher who is not the owner, a student who is: the cell of the admin gives them nothing', async () => {
+    await seed();
+    const student: Who = () => auth(ME, ROLE_SETS.student);
+    expect(await summaryStatus(student, 'draft mine none 0')).toBe(403);
+    expect(await summaryStatus(student, 'published mine hidden 0')).toBe(403);
+    expect(await summaryStatus(student, 'draft foreign none 0')).toBe(404);
+  });
+
+  it('after ChapterDeleted the admin keeps her own quiz of that chapter, now a draft without one', async () => {
+    const who = await adminOnly();
+    await seed();
+    const doc = await quizzes().findOne({ name: 'published mine readable 0' });
+    chapterNames.delete('ch-1');
+    const session = app.get<MongoClient>(KIT_MONGO).startSession();
+    try {
+      await session.withTransaction(() =>
+        app.get(ChapterDeletedConsumer).handle(
+          {
+            id: new ObjectId().toHexString(),
+            type: 'ChapterDeleted',
+            version: 1,
+            aggregate: { type: 'chapter', id: 'ch-1' },
+            data: { chapterId: 'ch-1', modelIds: [], version: 3 },
+          } as never,
+          session,
+        ),
+      );
+    } finally {
+      await session.endSession();
+    }
+    const summary = await get(`/api/quizzes/${doc!._id}/summary`, async () => who);
+    expect(summary.body).toMatchObject({ state: 'draft', chapterId: null });
+    expect(await listed(async () => who, 'state=draft')).toContain(doc!._id);
+  });
+
+  it('the port of assessment sees her own draft; starting an attempt on it stays refused', async () => {
+    await seed();
+    const me = { sub: ME, roles: new Set(ROLE_SETS['admin without teacher']) } as unknown as Principal;
+    for (const name of ['draft mine none 0', 'published mine hidden 0']) {
+      const { _id } = (await quizzes().findOne({ name }))!;
+      const facts = (await app.get(QuizzesPublicApi).quizFacts(_id, me))!;
+      expect(decide(matrix, matrix.operations.get('getQuizSummary')!, me, facts).ok).toBe(true);
+      expect(decide(matrix, matrix.operations.get('startQuizAttempt')!, me, facts).ok).toBe(false);
+    }
   });
 
   it('QZ-047: hasIssues=true stays decided by quiz.list-issues alone', async () => {
