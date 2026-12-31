@@ -13,7 +13,7 @@ export default defineConfig({
       },
     }),
   ],
-  test: serverSuite({
+  test: serverSuite('service-kit', {
     environment: 'node',
     include: ['tests/**/*.test.ts'],
     // Integration tests (outbox, queue, idempotency) need a Mongo replica set: one Testcontainers container per run.

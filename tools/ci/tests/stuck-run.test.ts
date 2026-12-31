@@ -1,25 +1,28 @@
 // vitest.ci.ts: a server test run that no longer gets anywhere ends itself and names the files that hang (#974). A
 // file that hangs in a way no vitest time limit sees (an endless synchronous loop) would otherwise run until the job
 // is cancelled, and turbo would print nothing of the package.
-import { readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { globSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import type { TestModule, TestSpecification } from 'vitest/node';
+import { pathToFileURL } from 'node:url';
+import type { TestModule, TestSpecification, Vitest } from 'vitest/node';
 import { parse } from 'yaml';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { STUCK_LIMITS, StuckRunReporter } from '../../../vitest.ci.js';
 
 const root = path.resolve(import.meta.dirname, '../../..');
 const file = (name: string) => ({ relativeModuleId: name }) as TestModule;
+const vitestOf = (watch: boolean) => ({ config: { watch, root: '/repo/apps/api' } }) as Vitest;
 const files = (count: number) => Array.from({ length: count }, () => ({}) as TestSpecification);
 
 describe('StuckRunReporter', () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
 
-  const reporter = () => {
+  const reporter = (watch = false) => {
     const end = vi.fn<(report: string) => void>();
     const stuck = new StuckRunReporter({ silenceMs: 10_000, totalMs: 60_000, end });
-    stuck.onInit();
+    stuck.onInit(vitestOf(watch));
     stuck.onTestRunStart(files(3));
     return { stuck, end };
   };
@@ -34,6 +37,7 @@ describe('StuckRunReporter', () => {
     vi.advanceTimersByTime(2_000);
     expect(end).toHaveBeenCalledOnce();
     const report = end.mock.calls[0]?.[0];
+    expect(report).toContain('Stuck test run in api:');
     expect(report).toContain('tests/hangs.test.ts');
     expect(report).not.toContain('tests/done.test.ts');
     expect(report).toContain('1 of 3 files did not start');
@@ -52,10 +56,33 @@ describe('StuckRunReporter', () => {
     expect(end.mock.calls[0]?.[0]).toContain('tests/endless.test.ts');
   });
 
+  it('leaves a watching run alone, which waits for changes', () => {
+    const { end } = reporter(true);
+    vi.advanceTimersByTime(120_000);
+    expect(end).not.toHaveBeenCalled();
+  });
+
   it('says so when no file is running, as in a hanging global setup or teardown', () => {
     const { end } = reporter();
     vi.advanceTimersByTime(11_000);
     expect(end.mock.calls[0]?.[0]).toContain('global setup or teardown');
+  });
+});
+
+describe('the way a stuck run ends', () => {
+  it('writes the whole report and exits with a failure', () => {
+    const script = `
+      const { StuckRunReporter } = await import('${pathToFileURL(path.join(root, 'vitest.ci.ts')).href}');
+      new StuckRunReporter({ silenceMs: 1, totalMs: 1000 }).onInit({ config: { watch: false, root: 'apps/api' } });
+      setTimeout(() => process.exit(0), 10_000);
+    `;
+    const child = spawnSync(process.execPath, ['--experimental-transform-types', '--input-type=module', '-e', script], {
+      encoding: 'utf8',
+      timeout: 20_000,
+    });
+    expect(child.stderr).toContain('Stuck test run in api: no progress');
+    expect(child.stderr).toContain('files did not start.\n');
+    expect(child.status).toBe(1);
   });
 });
 
@@ -64,9 +91,8 @@ describe('the limits around the server tests', () => {
     jobs: {
       tests: {
         'timeout-minutes': number;
-        env: Record<string, string>;
-        strategy: { matrix: { include: { part: string; order: string }[] } };
-        steps: { name?: string; run?: string; 'timeout-minutes'?: string }[];
+        strategy: { matrix: { include: { part: string; output: string }[] } };
+        steps: { name?: string; run?: string; 'timeout-minutes'?: number }[];
       };
     };
   };
@@ -75,16 +101,33 @@ describe('the limits around the server tests', () => {
     const steps = workflow.jobs.tests.steps.filter((step) => step.name?.startsWith('Tests'));
     expect(steps).toHaveLength(3);
     for (const step of steps) {
-      const minutes = /matrix\.part == 'server' && (\d+)/.exec(step['timeout-minutes'] ?? '')?.[1];
+      const minutes = step['timeout-minutes'];
       expect(Number(minutes) * 60_000, step.name).toBeGreaterThanOrEqual(STUCK_LIMITS.totalMs + 60_000);
       expect(Number(minutes), step.name).toBeLessThan(workflow.jobs.tests['timeout-minutes']);
     }
   });
 
-  it('the output of the server tests is written as it comes, so a stopped step leaves it behind', () => {
-    expect(workflow.jobs.tests.env['TURBO_LOG_ORDER']).toBe('${{ matrix.order }}');
-    const server = workflow.jobs.tests.strategy.matrix.include.find((part) => part.part === 'server');
-    expect(server?.order).toBe('stream');
+  // A prefix before `::error` would keep GitHub from annotating a failed test.
+  it('the output of the server tests is written as it comes and unprefixed, the other parts as usual', () => {
+    for (const step of workflow.jobs.tests.steps.filter((s) => s.name?.startsWith('Tests'))) {
+      expect(step.run, step.name).toContain('${{ matrix.output }}');
+    }
+    for (const { part, output } of workflow.jobs.tests.strategy.matrix.include) {
+      expect(output, part).toBe(part === 'server' ? '--log-order=stream --log-prefix=none' : '');
+    }
+  });
+
+  it('no time limit of a server test or hook reaches the silence that ends a run', () => {
+    const sources = globSync(['{apps/api,packages/service-kit}/{tests/**/*.ts,vitest.config.mts}', 'vitest.ci.ts'], {
+      cwd: root,
+    });
+    const limits = sources.flatMap((source) =>
+      [...readFileSync(path.join(root, source), 'utf8').matchAll(/(?:testTimeout|hookTimeout): ([\d_]+)/g)].map(
+        (match) => ({ source, ms: Number(match[1]!.replaceAll('_', '')) }),
+      ),
+    );
+    expect(limits.length).toBeGreaterThan(5);
+    expect(limits.filter(({ ms }) => ms >= STUCK_LIMITS.silenceMs)).toEqual([]);
   });
 
   it('both server suites end a stuck run on CI', () => {

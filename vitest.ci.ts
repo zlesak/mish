@@ -1,6 +1,7 @@
+import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { configDefaults, type ViteUserConfig } from 'vitest/config';
-import type { Reporter, TestModule, TestSpecification } from 'vitest/node';
+import type { Reporter, TestModule, TestSpecification, Vitest } from 'vitest/node';
 
 type TestOptions = NonNullable<ViteUserConfig['test']>;
 
@@ -25,10 +26,14 @@ export function ciTimeouts(test: TestOptions): TestOptions {
 
 /**
  * When a server test run counts as stuck (#974). `silenceMs`: no test, hook or file has moved on for this long; it
- * is above the longest hook limit (120 s). `totalMs`: the run as a whole, above the slowest usual one (under 7 min)
- * and below the step's own limit in ci.yml.
+ * is above every `testTimeout` and `hookTimeout` of the server suites (300 s with a real ClamAV;
+ * tools/ci/tests/stuck-run.test.ts holds them to it). `totalMs`: the run as a whole, above the slowest usual one
+ * (under 7 min) and below the step's own limit in ci.yml. The perf suites allow single hooks and tests 600 s: the
+ * total ends those first.
  */
-export const STUCK_LIMITS = { silenceMs: 180_000, totalMs: 540_000 };
+export const STUCK_LIMITS = { silenceMs: 330_000, totalMs: 540_000 };
+
+type StuckOptions = { silenceMs: number; totalMs: number; end: (report: string) => void };
 
 /**
  * Ends a run that gets nowhere and names the files that started and did not end. It runs in the main process, so it
@@ -40,16 +45,23 @@ export class StuckRunReporter implements Reporter {
   private total = 0;
   private ended = 0;
   private lastProgress = 0;
+  private suite = '';
+  private readonly options: StuckOptions;
 
-  constructor(
-    private readonly options: { silenceMs: number; totalMs: number; end: (report: string) => void } = {
+  constructor(options: Partial<StuckOptions> = {}) {
+    this.options = {
       ...STUCK_LIMITS,
       // Exiting closes the channel to vitest's watchdog process, which then kills the blocked workers.
       end: (report) => process.stderr.write(report, () => process.exit(1)),
-    },
-  ) {}
+      ...options,
+    };
+  }
 
-  onInit(): void {
+  onInit(vitest: Vitest): void {
+    // A watching run waits for changes: idle is its usual state.
+    if (vitest.config.watch) return;
+    // The server suites write into one log, line by line: the report says whose it is.
+    this.suite = path.basename(vitest.config.root);
     const { silenceMs, totalMs, end } = this.options;
     const startedAt = Date.now();
     this.lastProgress = startedAt;
@@ -109,7 +121,7 @@ export class StuckRunReporter implements Reporter {
     const files = [...this.running].map(([name, since]) => `  ${name} (for ${Math.round((now - since) / 1000)} s)`);
     return [
       '',
-      `Stuck test run: ${reason}. Ending it.`,
+      `Stuck test run in ${this.suite}: ${reason}. Ending it.`,
       files.length > 0
         ? `Files that started and did not end:\n${files.join('\n')}`
         : 'No test file is running: the hang is in the global setup or teardown, or between files.',
@@ -119,8 +131,11 @@ export class StuckRunReporter implements Reporter {
   }
 }
 
-/** The two server suites (apps/api, @mish/service-kit): the CI timeouts and, on CI, the end of a stuck run. */
-export function serverSuite(test: TestOptions): TestOptions {
+/**
+ * The two server suites (apps/api, @mish/service-kit): the CI timeouts and, on CI, the end of a stuck run. CI writes
+ * both into one log without turbo's prefix, so each names itself: vitest puts `name` on its file and failure lines.
+ */
+export function serverSuite(name: string, test: TestOptions): TestOptions {
   if (!process.env['CI']) return test;
-  return ciTimeouts({ reporters: [...configDefaults.reporters, new StuckRunReporter()], ...test });
+  return ciTimeouts({ name, reporters: [...configDefaults.reporters, new StuckRunReporter()], ...test });
 }

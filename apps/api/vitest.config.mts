@@ -15,7 +15,7 @@ export default defineConfig({
       },
     }),
   ],
-  test: serverSuite({
+  test: serverSuite('api', {
     environment: 'node',
     include: ['tests/**/*.test.ts'],
     // The operations module's integration tests need a Mongo replica set (Testcontainers, one per run).

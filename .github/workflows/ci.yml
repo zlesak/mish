@@ -83,27 +83,28 @@ jobs:
       matrix:
         part: [server, chapters and quizzes, models and courses, rest]
         # `filter`: the packages of the part. `rest` is everything the others do not name, so a new package is tested
-        # without a change here. `outside`: its tests that read other packages (as in the job `static`). `order`: how
-        # turbo writes the output. `auto` gives a package's output when the package ends, `stream` line by line, so
-        # that it is there also when the step is stopped (#974).
+        # without a change here. `outside`: its tests that read other packages (as in the job `static`). `output`:
+        # turbo flags. Turbo writes a package's output when the package ends; the server tests are written line by
+        # line, so that it is there also when the step is stopped (#974), and without a prefix, which would hide the
+        # annotations of failed tests from GitHub.
         include:
           - part: server
-            order: stream
+            output: --log-order=stream --log-prefix=none
             id: server
             filter: --filter=@mish/api --filter=@mish/service-kit
             outside: '@mish/api#test @mish/service-kit#test'
           - part: chapters and quizzes
-            order: auto
+            output: ''
             id: chapters-quizzes
             filter: --filter=@mish/chapters --filter=@mish/quizzes
             outside: ''
           - part: models and courses
-            order: auto
+            output: ''
             id: models-courses
             filter: --filter=@mish/models --filter=@mish/courses --filter=@mish/shell
             outside: '@mish/shell#test'
           - part: rest
-            order: auto
+            output: ''
             id: rest
             filter: >-
               --filter=!@mish/api --filter=!@mish/service-kit --filter=!@mish/chapters --filter=!@mish/quizzes
@@ -111,7 +112,6 @@ jobs:
             outside: '@mish/ci#test @mish/e2e#test @mish/guards#test @mish/mf-config#test @mish/tokens#test'
     env:
       TURBO_TELEMETRY_DISABLED: 1
-      TURBO_LOG_ORDER: ${{ matrix.order }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -136,19 +136,19 @@ jobs:
       # A server test run that hangs ends itself and names the files (vitest.ci.ts, #974); the step's limit is for
       # what that does not see. Both leave the job's limit some room.
       - name: Tests (affected)
-        timeout-minutes: ${{ matrix.part == 'server' && 11 || 15 }}
+        timeout-minutes: 12
         if: github.event_name == 'pull_request'
-        run: pnpm turbo run test --affected ${{ matrix.filter }}
+        run: pnpm turbo run test ${{ matrix.output }} --affected ${{ matrix.filter }}
         env:
           TURBO_SCM_BASE: ${{ github.event.pull_request.base.sha }}
       - name: Tests that read other packages
-        timeout-minutes: ${{ matrix.part == 'server' && 11 || 15 }}
+        timeout-minutes: 12
         if: github.event_name == 'pull_request' && matrix.outside != ''
-        run: pnpm turbo run ${{ matrix.outside }}
+        run: pnpm turbo run ${{ matrix.output }} ${{ matrix.outside }}
       - name: Tests (all)
-        timeout-minutes: ${{ matrix.part == 'server' && 11 || 15 }}
+        timeout-minutes: 12
         if: github.event_name != 'pull_request'
-        run: pnpm turbo run test ${{ matrix.filter }}
+        run: pnpm turbo run test ${{ matrix.output }} ${{ matrix.filter }}
 
   # The required check of the branch ruleset. It must run and fail also when a part failed or was cancelled: a skipped
   # required check counts as passed.
