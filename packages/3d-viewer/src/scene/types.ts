@@ -49,6 +49,8 @@ export interface MaskResult<M> extends ModelSwitchResult<M> {
   focus?: Promise<AreaFocus | null> | null;
   /** The same for the correct area of a result; absent without one or when no focus was asked for. */
   correctFocus?: Promise<AreaFocus | null>;
+  /** One view of both areas of a result (#1001). */
+  bothFocus?: Promise<AreaFocus | null>;
 }
 
 /**

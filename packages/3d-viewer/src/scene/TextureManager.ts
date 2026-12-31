@@ -314,7 +314,12 @@ export class TextureManager {
       model,
       lastSelectedTextureId: textureId,
       focus: focus && focus.then((found) => found.focus),
-      ...(focus && correctRequest ? { correctFocus: focus.then((found) => found.correctFocus ?? null) } : {}),
+      ...(focus && correctRequest
+        ? {
+            correctFocus: focus.then((found) => found.correctFocus ?? null),
+            bothFocus: focus.then((found) => found.bothFocus ?? null),
+          }
+        : {}),
     };
   }
 
@@ -333,7 +338,7 @@ export class TextureManager {
     inbox: ReturnType<typeof workerInbox>,
     worker: Worker,
     signal: AbortSignal | undefined,
-  ): Promise<{ focus: AreaFocus | null; correctFocus?: AreaFocus | null }> {
+  ): Promise<{ focus: AreaFocus | null; correctFocus?: AreaFocus | null; bothFocus?: AreaFocus | null }> {
     const job = new AbortController();
     this.pendingFocus = job;
     const link = linkSignals(job.signal, signal);

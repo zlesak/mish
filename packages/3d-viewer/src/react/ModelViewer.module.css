@@ -1,5 +1,5 @@
-/* 3D viewer chrome. Only tokens (FE-02); the canvas is transparent, so the stage background is the scene background
-   in light and dark mode. */
+/* 3D viewer chrome. Only tokens (FE-02); the canvas is transparent, so the stage background is the scene background:
+   the same one wherever the viewer is, in light and in dark mode (#1001). */
 .viewer {
   display: grid;
   gap: var(--mish-space-3);
@@ -52,7 +52,7 @@
   isolation: isolate;
   border: var(--mish-border-width) solid var(--mish-color-border);
   border-radius: var(--mish-radius-md);
-  background: var(--mish-color-surface-tint);
+  background: var(--mish-color-stage);
 }
 
 .stage > *,
@@ -185,7 +185,7 @@
 }
 
 .canvas:focus-visible {
-  outline: var(--mish-focus-width) solid var(--mish-color-focus);
+  outline: var(--mish-focus-width) solid var(--mish-color-on-stage);
   outline-offset: calc(-1 * var(--mish-focus-width));
 }
 
@@ -981,7 +981,6 @@
     aspect-ratio: auto;
     min-block-size: 0;
     color: var(--mish-color-ink);
-    background: var(--mish-color-stage);
     border: 0;
     border-radius: 0;
   }
@@ -989,11 +988,6 @@
   /* The canvas adds nothing to the height of a column that grows with the rows below the model. */
   :global([data-viewer-fill]) .stage:not([data-fullscreen]) > .canvasHost {
     contain: size;
-  }
-
-  /* Not in full screen, which has its own background. */
-  :global([data-viewer-fill]) .stage:not([data-fullscreen]) .canvas:focus-visible {
-    outline-color: var(--mish-color-on-stage);
   }
 
   :global([data-viewer-fill]) .viewer > :is(.hint, .correctNote) {

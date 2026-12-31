@@ -264,6 +264,7 @@ function ModelForm({
         warnings={warnings}
         entries={entries}
         picked={picked}
+        noOrientation={orientation === null}
         baseId={baseId}
         goToFile={goToFile}
       />

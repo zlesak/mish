@@ -33,6 +33,8 @@ const { api, calls } = fakeApi({
       version: 2,
     }),
   'GET /api/operations/op1': (() => new Promise<Response>(() => undefined)) as unknown as () => Response,
+  // The server lists only the chapters the reader may open.
+  'GET /api/chapters': () => json({ elements: [{ id: 'c1', name: 'Kyčel' }], totalElements: 1 }),
   'GET /api/models/m2/usage': () => json({ type: 'x', title: 'x', status: 403, code: 'NOT_PERMITTED' }, 403),
 });
 
@@ -55,6 +57,15 @@ describe('model detail for a student', () => {
     // M3-3: the conversion warning is the teacher's, even when the API happens to carry it.
     expect(screen.queryByText(i18n.t('models:detail.conversionWarning'))).toBeNull();
     expect(screen.queryByText(i18n.t('models:detail.replacementFailed'))).toBeNull();
+  });
+
+  it('#1001: links the chapters with the model that the server lists for the student', async () => {
+    render(remote(i18n, '/models/m2'));
+    const link = await screen.findByRole('link', { name: 'Kyčel' });
+    expect(link.getAttribute('href')).toBe('/chapters/c1');
+    expect(screen.getByRole('heading', { name: i18n.t('models:detail.chapters') })).toBeTruthy();
+    const listed = api.mock.calls.map(([url]) => String(url)).filter((url) => url.includes('/api/chapters'));
+    expect(listed[0]).toContain('modelId=m2');
   });
 
   it('#657: while the files are processed it only says so, nothing about publishing', async () => {

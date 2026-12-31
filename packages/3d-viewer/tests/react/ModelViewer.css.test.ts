@@ -25,7 +25,9 @@ describe('the viewer filling a column of a host (#613)', () => {
   it('the stage takes the column on the stage colour, without a ratio of its own; not the fallback, not fullscreen', () => {
     expect(fill).toContain(".viewer:not([data-viewer-state='fallback'])");
     expect(fill).toMatch(/\.stage:not\(\[data-fullscreen\]\) \{[^}]*flex: 1;[^}]*aspect-ratio: auto;/);
-    expect(fill).toMatch(/\.stage:not\(\[data-fullscreen\]\) \{[^}]*background: var\(--mish-color-stage\);/);
+    // #1001: the colour is the stage's own, the same in every layout: none sets another.
+    expect(css).toMatch(/\n\.stage \{[^}]*background: var\(--mish-color-stage\);/);
+    expect(fill).not.toMatch(/\.stage:not\(\[data-fullscreen\]\) \{[^}]*background:/);
   });
 
   it('on a phone the rows lie below the model, which takes what they leave', () => {
@@ -54,8 +56,10 @@ describe('the viewer filling a column of a host (#613)', () => {
     );
   });
 
-  it('the colours for the stage stay out of full screen, which has its own background', () => {
-    expect(fill).toContain('.stage:not([data-fullscreen]) .canvas:focus-visible');
+  it('the colours for the text on the stage stay out of full screen', () => {
+    expect(css).toMatch(
+      /\n\.canvas:focus-visible \{\s*outline: var\(--mish-focus-width\) solid var\(--mish-color-on-stage\);/,
+    );
     expect(fill).toContain('.viewer > :is(.hint, .correctNote)');
     // The viewer and its full-screen root hand no colour down: the full screen would inherit it.
     expect(fill).not.toMatch(/\.fullscreenRoot:not\(\[data-fullscreen\]\)\) \{[^}]*\bcolor:/);

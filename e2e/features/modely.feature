@@ -38,7 +38,7 @@ Požadavek: Modely
     A nahraje model z OBJ, JPG a CSV jako koncept
     Když v úpravách modelu nastaví orientaci dopředu "-x" a nahoru "+z" a uloží
     Pak model má orientaci dopředu "-x" a nahoru "+z"
-    A kostka pohledů v detailu modelu pojmenuje pohled z "−X" "Anterior, Ant"
+    A kostka pohledů v detailu modelu pojmenuje pohled z "−X" "Zepředu (anterior), Ant"
     Když v úpravách modelu orientaci smaže a uloží
     Pak model nemá orientaci
-    A kostka pohledů v detailu modelu nepojmenuje žádný pohled "Anterior, Ant"
+    A kostka pohledů v detailu modelu nepojmenuje žádný pohled "Zepředu (anterior), Ant"

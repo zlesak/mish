@@ -432,7 +432,14 @@ describe('what depends on the model and the camera', () => {
 
   it('gives the area focus the field of view, aspect and orbit limits', () => {
     const { rig } = createRig();
-    expect(rig.focusView()).toEqual({ fovY: Math.PI / 4, aspect: 1.5, minDistance: 0.01, maxDistance: 100 });
+    expect(rig.focusView()).toEqual({
+      fovY: Math.PI / 4,
+      aspect: 1.5,
+      minDistance: 0.01,
+      maxDistance: 100,
+      // The view on screen, then the default one: kept where they show the area (#1001).
+      preferred: [expect.any(Array), [...DEFAULT_VIEW_DIRECTION]],
+    });
   });
 });
 
@@ -468,5 +475,17 @@ describe('a model put into the scene (#835)', () => {
     rig.flyTo(new THREE.Vector3(3, 0, 0), new THREE.Vector3());
     rig.place(model);
     expect(towards(camera, controls)).toEqual([1, 0, 0]);
+  });
+});
+
+describe('#1001 the model cannot be moved out of the window', () => {
+  it('a target panned beyond the model comes back to its box, the camera with it', () => {
+    const { rig, camera, controls } = createRig();
+    camera.position.set(7, 0, 3);
+    controls.target.set(7, 0, 0);
+    Object.assign(controls, { enabled: true });
+    rig.step();
+    expect(controls.target.toArray()).toEqual([0.5, 0, 0]);
+    expect(camera.position.toArray()).toEqual([0.5, 0, 3]);
   });
 });

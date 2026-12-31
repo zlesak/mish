@@ -117,6 +117,7 @@ async function viewer(props: Partial<ExploreViewerProps> = {}) {
       activeModelId="femur"
       activeTextureId="parts1"
       areas={areas}
+      orientation={{ front: '+z', up: '+y' }}
       detectWebGL2={() => true}
       {...props}
     />,
@@ -509,19 +510,19 @@ describe('VUI overlay controls in the scene', () => {
   it('VUI the view cube: six faces named by axis fly the camera to look from that side', async () => {
     const user = userEvent.setup();
     const { container } = await viewer();
-    const cube = screen.getByRole('group', { name: 'Pohledy z os X, Y a Z' });
+    const cube = screen.getByRole('group', { name: 'Pohledy na model' });
     expect(container.querySelector('[data-tip-bounds]')!.contains(cube)).toBe(true);
     const faces = [...cube.querySelectorAll<HTMLElement>('[data-axis]')];
     expect(faces.every((face) => face.tagName === 'BUTTON')).toBe(true);
     expect(faces.map((f) => f.getAttribute('aria-label'))).toEqual([
-      'Pohled z +X',
-      'Pohled z −X',
-      'Pohled z +Y',
-      'Pohled z −Y',
-      'Pohled z +Z',
-      'Pohled z −Z',
+      'Zleva (sinister), Sin',
+      'Zprava (dexter), Dex',
+      'Shora (cranialis), Cran',
+      'Zdola (caudalis), Caud',
+      'Zepředu (anterior), Ant',
+      'Zezadu (posterior), Post',
     ]);
-    expect(faces.map((f) => f.textContent)).toEqual(['+X', '−X', '+Y', '−Y', '+Z', '−Z']);
+    expect(faces.map((f) => f.textContent)).toEqual(['Sin', 'Dex', 'Cran', 'Caud', 'Ant', 'Post']);
     expect(faces.map((f) => f.getAttribute('aria-keyshortcuts'))).toEqual(['B', 'Shift+B', 'H', 'Shift+H', 'P', 'Z']);
     for (const face of faces) await user.click(face);
     expect(scene.calls).toEqual(['view:+x', 'view:-x', 'view:+y', 'view:-y', 'view:+z', 'view:-z']);
@@ -543,21 +544,21 @@ describe('VUI overlay controls in the scene', () => {
   it('VUI a focused or pointed face shows a caption with its name and key; Escape hides it (WCAG 1.4.13)', async () => {
     await viewer();
     await userEvent.setup().click(screen.getByRole('button', { name: 'Zobrazit kostku pohledů' }));
-    const face = screen.getByRole('button', { name: 'Pohled z −Y' });
+    const face = screen.getByRole('button', { name: 'Zdola (caudalis), Caud' });
     const caption = screen
-      .getByRole('group', { name: 'Pohledy z os X, Y a Z' })
+      .getByRole('group', { name: 'Pohledy na model' })
       .querySelector<HTMLElement>('[data-tooltip]')!;
     expect(caption.hidden).toBe(true);
     expect(caption.getAttribute('aria-hidden')).toBe('true');
     act(() => face.focus());
     expect(caption.hidden).toBe(false);
-    expect(caption.textContent).toBe('Pohled z −Y (Shift + H)');
+    expect(caption.textContent).toBe('Zdola (caudalis), Caud (Shift + H)');
     const escape = press(face, 'Escape');
     expect(caption.hidden).toBe(true);
     expect(escape.defaultPrevented).toBe(true);
     act(() => face.blur());
-    await enterAndRest(screen.getByRole('button', { name: 'Pohled z +Z' }));
-    expect(caption.textContent).toBe('Pohled z +Z (P)');
+    await enterAndRest(screen.getByRole('button', { name: 'Zepředu (anterior), Ant' }));
+    expect(caption.textContent).toBe('Zepředu (anterior), Ant (P)');
   });
 
   it('VUI focus never scrolls the clipping stage (a face turned away reaches past its edge)', async () => {
@@ -578,6 +579,7 @@ describe('VUI overlay controls in the scene', () => {
         activeModelId="femur"
         activeTextureId="parts1"
         areas={areas}
+        orientation={{ front: '+z', up: '+y' }}
         detectWebGL2={() => false}
         textures={textures}
         onTextureChange={onTextureChange}
@@ -592,9 +594,9 @@ describe('VUI overlay controls in the scene', () => {
   it('VUI R2 (DEVCR m5): an Escape an inner control already took leaves the cube caption shown', async () => {
     await viewer();
     await userEvent.setup().click(screen.getByRole('button', { name: 'Zobrazit kostku pohledů' }));
-    const face = screen.getByRole('button', { name: 'Pohled z +Z' });
+    const face = screen.getByRole('button', { name: 'Zepředu (anterior), Ant' });
     const caption = screen
-      .getByRole('group', { name: 'Pohledy z os X, Y a Z' })
+      .getByRole('group', { name: 'Pohledy na model' })
       .querySelector<HTMLElement>('[data-tooltip]')!;
     await enterAndRest(face);
     expect(caption.hidden).toBe(false);
@@ -737,7 +739,7 @@ describe('#302 view cube: no arrows, folded by default', () => {
     return camera.quaternion.toArray() as [number, number, number, number];
   };
   const turnTo = (x: number, y: number, z: number) => act(() => scene.callbacks!.onCameraTurn!(cameraFrom(x, y, z)));
-  const cube = () => screen.getByRole('group', { name: 'Pohledy z os X, Y a Z' });
+  const cube = () => screen.getByRole('group', { name: 'Pohledy na model' });
   const unfold = (user: ReturnType<typeof userEvent.setup>) =>
     user.click(screen.getByRole('button', { name: 'Zobrazit kostku pohledů' }));
   const caption = () => cube().querySelector<HTMLElement>('[data-tooltip]')!;
@@ -761,9 +763,9 @@ describe('#302 view cube: no arrows, folded by default', () => {
     const user = userEvent.setup();
     await viewer();
     await unfold(user);
-    await user.click(screen.getByRole('button', { name: 'Pohled z +X' }));
-    await user.click(screen.getByRole('button', { name: 'Pohled z +X +Z' }));
-    await user.click(screen.getByRole('button', { name: 'Pohled z +X +Y +Z' }));
+    await user.click(screen.getByRole('button', { name: 'Zleva (sinister), Sin' }));
+    await user.click(screen.getByRole('button', { name: 'Zleva zepředu (sinistroanterior)' }));
+    await user.click(screen.getByRole('button', { name: 'Shora zleva zepředu (craniosinistroanterior)' }));
     expect(scene.calls).toEqual(['view:+x', 'view:1,0,1', 'view:1,1,1']);
   });
 
@@ -771,11 +773,11 @@ describe('#302 view cube: no arrows, folded by default', () => {
     const user = userEvent.setup();
     await viewer();
     await unfold(user);
-    const face = screen.getByRole('button', { name: 'Pohled z +X' });
+    const face = screen.getByRole('button', { name: 'Zleva (sinister), Sin' });
     expect(caption().hidden).toBe(true);
     act(() => face.focus());
     expect(caption().hidden).toBe(false);
-    expect(caption().textContent).toBe('Pohled z +X (B)');
+    expect(caption().textContent).toBe('Zleva (sinister), Sin (B)');
     expect(press(face, 'Escape').defaultPrevented).toBe(true);
     expect(caption().hidden).toBe(true);
   });

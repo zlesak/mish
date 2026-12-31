@@ -21,10 +21,9 @@
     "panLeft": "⟦Póóšůňóóůť vlěěvó⟧",
     "panRight": "⟦Póóšůňóóůť vpřáávó⟧",
     "focusArea": "⟦Žááměřííť óbláášť⟧",
-    "viewCube": "⟦Póóhlěďýý ž óš X, ÝÝ á Ž⟧",
-    "viewFrom": "⟦Póóhlěď ž {axis}⟧",
-    "viewNamed": "⟦Póóhlěď: {name} ({axis})⟧",
-    "viewNamedLabel": "⟦Póóhlěď: {name}, {label} ({axis})⟧",
+    "viewCube": "⟦Póóhlěďýý ňá móóďěl⟧",
+    "viewNamed": "⟦{from} ({latin})⟧",
+    "viewNamedLabel": "⟦{name}, {label}⟧",
     "fullscreen": "⟦Čěělá óóbřážóóvká⟧",
     "exitFullscreen": "⟦ŮŮkóňčííť čělóóů óóbřážóóvků⟧",
     "help": "⟦Ňáápóvěěďá k óóvláďááňí⟧",
@@ -37,32 +36,38 @@
       "anterior": {
         "name": "⟦ÁÁňťěřííóř⟧",
         "stem": "⟦ááňťěřóó⟧",
-        "abbr": "⟦ÁÁňť⟧"
+        "abbr": "⟦ÁÁňť⟧",
+        "from": "⟦Žěěpřěďůů⟧"
       },
       "posterior": {
         "name": "⟦Póóšťěřííóř⟧",
         "stem": "⟦póóšťěřóó⟧",
-        "abbr": "⟦Póóšť⟧"
+        "abbr": "⟦Póóšť⟧",
+        "from": "⟦Žěěžáďůů⟧"
       },
       "sinister": {
         "name": "⟦Šííňíšťěěř⟧",
         "stem": "⟦šííňíšťřóó⟧",
-        "abbr": "⟦Šííň⟧"
+        "abbr": "⟦Šííň⟧",
+        "from": "⟦Žlěěvá⟧"
       },
       "dexter": {
         "name": "⟦Ďěěxťěř⟧",
         "stem": "⟦ďěěxťřó⟧",
-        "abbr": "⟦Ďěěx⟧"
+        "abbr": "⟦Ďěěx⟧",
+        "from": "⟦Žpřáává⟧"
       },
       "cranialis": {
         "name": "⟦Čřááňíáálíš⟧",
         "stem": "⟦čřááňíóó⟧",
-        "abbr": "⟦Čřááň⟧"
+        "abbr": "⟦Čřááň⟧",
+        "from": "⟦Šhóóřá⟧"
       },
       "caudalis": {
         "name": "⟦Čááůďáálíš⟧",
         "stem": "⟦čááůďóó⟧",
-        "abbr": "⟦Čááůď⟧"
+        "abbr": "⟦Čááůď⟧",
+        "from": "⟦Žďóólá⟧"
       }
     }
   },
@@ -137,6 +142,7 @@
     "results": "⟦{count,plural,one{# óóblášť} few{# óóblášťíí} other{# óóblášťíí} =0{Žááďňá óóblášť}}⟧",
     "none": "⟦Hlěěďáňíí ňěóóďpóvííďá žááďňá óóblášť.⟧",
     "legendSelected": "⟦Výýbřáňáá óbláášť žůšťáává v báářvě, óóšťáťňíí óbláášťí jšóóů žťlůůměňéé.⟧",
+    "showCorrect": "⟦Žááměřííť špřávňóóů óóblášť⟧",
     "legendCorrect": "⟦Ňáá móďěělů jěě óbťáážěňáá čěřňóóbílóóů přěěřůšóóváňóóů čáářóůů á šřááfóvááňá.⟧",
     "notHighlighted": "⟦(ňěěňí žvýýřážňěěňá, přóóťóžěě šě ňěěňáčěěťlá ťěěxťůřáá)⟧",
     "highlightFailed": "⟦(ňěěňí žvýýřážňěěňá, žvýýřážňěěňí šěě ňěpóóďářííló)⟧",
