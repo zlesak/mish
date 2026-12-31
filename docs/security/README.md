@@ -115,7 +115,10 @@ ani odpověď `401` jen u operace s `x-mish-public: true` (výjimka po operacíc
    buňka 403 / `denyAs` 404), validace těla až po něm, a zamítnutí zapisuje do auditu (`denied`, AUD-005). Podmínky
    `owner`/`not-owner` počítá kit z `ownerId`, ostatní dodá loader modulu; nedodaná podmínka neplatí.
    Výpisy nevracejí 403: trasa `GET` s `{ filter: true }` dostane čekající podmínky (`@ListFilter()`)
-   a převede je na filtr dotazu (student dostane jen publikované a jen své výsledky). Trasa, jejíž
+   a převede je na filtr dotazu (student dostane jen publikované a jen své výsledky). Na dotaz do Mongo je
+   v API převádí jediné místo, `compileFilter` (`apps/api/src/shared/compile-filter.ts`): modul mu dá dotaz ke
+   každé podmínce, kterou umí; varianta s podmínkou, kterou nezná, nebo bez podmínky nevyhovuje žádnému
+   dokumentu, a to celá, takže ji NEBO ani negace neotočí v přístup. Trasa, jejíž
    operace má buňku s podmínkou a nemá ani `load`, ani `filter`, zastaví start aplikace.
 2. **UI.** Stejný strážce rozhodne, zda se akce (Upravit, Smazat, Publikovat, Změnit vlastníka)
    vůbec ukáže. Skrytí v UI je pohodlí, ne ochrana; rozhoduje server.

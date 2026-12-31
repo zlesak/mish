@@ -49,7 +49,6 @@ import {
   toQuickView,
   toView,
   type AccessGrantDocument,
-  type AccessGrantInput,
   type AccessGrantView,
   type PublishAccess,
   type ChapterCollaborator,
@@ -66,6 +65,7 @@ import { UsersPublicApi } from '../users';
 import { ChapterTextSearch, GroupDirectory, OwnerDirectory } from './ports';
 import { ImagesService, type ImageActor } from './images';
 import { literalRegex } from '../../shared/query-text';
+import { parseGrantInput, parseInterval, type AccessGrantInput } from '../../shared/grant-input';
 import { withModelPictures } from './model-pictures';
 import { deleteReadingOfChapter } from './reading/reading';
 import { forgetGroupInCourses, reconcileChapter } from './course-grants';
@@ -630,8 +630,7 @@ export class ChaptersService {
     principal: Principal,
   ): Promise<Result<AccessGrantDocument[], AppError>> {
     const errors: { pointer: string; code: string }[] = [];
-    const validFrom = access.validFrom ? new Date(access.validFrom) : null;
-    const validTo = access.validTo ? new Date(access.validTo) : null;
+    const { validFrom, validTo, reversed } = parseInterval(access);
     const seen = new Set<string>();
     const grants: AccessGrantDocument[] = [];
     for (const [index, target] of access.targets.entries()) {
@@ -657,7 +656,7 @@ export class ChaptersService {
         created: new Date(),
       });
     }
-    if (validFrom !== null && validTo !== null && validTo.getTime() <= validFrom.getTime()) {
+    if (reversed) {
       errors.push({ pointer: '/access/validTo', code: 'ACCESS_GRANT_INTERVAL_INVALID' });
     }
     if (errors.length > 0) return err({ code: 'VALIDATION_FAILED', errors });
@@ -967,30 +966,12 @@ export class ChaptersService {
     principal: Principal,
     check: AccessCheck,
   ): Promise<Result<AccessGrantView, AppError>> {
-    const { target } = input;
-    const errors: { pointer: string; code: string }[] = [];
-    if (target.type === 'user' && target.userId === undefined) {
-      errors.push({ pointer: '/target/userId', code: 'ACCESS_TARGET_USER_REQUIRED' });
-    }
-    let group: { id: string; name: string } | null = null;
-    if (target.type === 'group') {
-      group = target.groupId === undefined ? null : await this.groups.grantableGroup(principal, target.groupId);
-      if (group === null) errors.push({ pointer: '/target/groupId', code: 'GROUP_NOT_FOUND' });
-    }
-    const validFrom = input.validFrom ? new Date(input.validFrom) : null;
-    const validTo = input.validTo ? new Date(input.validTo) : null;
-    if (validFrom !== null && validTo !== null && validTo.getTime() <= validFrom.getTime()) {
-      errors.push({ pointer: '/validTo', code: 'ACCESS_GRANT_INTERVAL_INVALID' });
-    }
-    if (errors.length > 0) return err({ code: 'VALIDATION_FAILED', errors });
+    const parsed = await parseGrantInput(input, (id) => this.groups.grantableGroup(principal, id));
+    if (!parsed.ok) return parsed;
+    const { target, group, validFrom, validTo } = parsed.value;
     const grant: AccessGrantDocument = {
       id: new ObjectId().toHexString(),
-      target:
-        target.type === 'user'
-          ? { type: 'user', userId: target.userId! }
-          : group !== null
-            ? { type: 'group', groupId: group.id }
-            : { type: 'all-authenticated' },
+      target,
       validFrom,
       validTo,
       origin: { type: 'direct' },

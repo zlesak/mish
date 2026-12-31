@@ -1,4 +1,4 @@
-import { ROLES, type PendingFilter, type PermissionMatrix, type Principal } from '@mish/service-kit';
+import { pendingFilter, type PendingFilter, type PermissionMatrix, type Principal } from '@mish/service-kit';
 
 /**
  * The pending conditions of ONE action as a list filter (what the guard computes for a whole operation): the cells of
@@ -7,14 +7,6 @@ import { ROLES, type PendingFilter, type PermissionMatrix, type Principal } from
  * never widens them.
  */
 export function actionFilter(matrix: PermissionMatrix, actionId: string, principal: Principal): PendingFilter {
-  const action = matrix.actions.get(actionId);
-  if (action === undefined) throw new Error(`action ${actionId} is not in the permission matrix`);
-  const anyOf: { action: string; role: (typeof ROLES)[number]; when: readonly string[] }[] = [];
-  for (const role of ROLES) {
-    const cell = action.cells[role];
-    if (!principal.roles.has(role) || cell?.effect !== 'allow') continue;
-    if (cell.when.length === 0) return { unrestricted: true, anyOf: [] };
-    anyOf.push({ action: actionId, role, when: cell.when });
-  }
-  return { unrestricted: false, anyOf };
+  if (!matrix.actions.has(actionId)) throw new Error(`action ${actionId} is not in the permission matrix`);
+  return pendingFilter(matrix, [actionId], principal);
 }

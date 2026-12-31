@@ -18,9 +18,11 @@ import {
   withTransaction,
 } from '@mish/service-kit';
 import { actionFilter } from '../../shared/action-filter';
+import { filterUses } from '../../shared/compile-filter';
+import { parseGrantInput, type AccessGrantInput } from '../../shared/grant-input';
 import { literalRegex } from '../../shared/query-text';
 import { UsersPublicApi } from '../users';
-import { courseReadFilter, filterUses, visibleTo, type CourseWriteCheck } from './access';
+import { courseReadFilter, visibleTo, type CourseWriteCheck } from './access';
 import {
   COURSE_OWNERS_COLLECTION,
   courseNameKey,
@@ -32,12 +34,10 @@ import {
   type CourseChapterView,
   type CourseDocument,
   type CourseGrantDocument,
-  type CourseGrantInput,
   type CourseGrantView,
   type CourseInput,
   type CourseListQuery,
   type CourseOwnerView,
-  type CourseTarget,
   type CourseUpdate,
   type CourseView,
 } from './course';
@@ -356,39 +356,20 @@ export class CoursesService {
    */
   async createGrant(
     doc: CourseDocument,
-    input: CourseGrantInput,
+    input: AccessGrantInput,
     principal: Principal,
     check: CourseWriteCheck,
   ): Promise<Result<CourseGrantView, AppError>> {
-    const { target } = input;
-    const errors: { pointer: string; code: string }[] = [];
-    if (target.type === 'user' && target.userId === undefined) {
-      errors.push({ pointer: '/target/userId', code: 'ACCESS_TARGET_USER_REQUIRED' });
-    }
-    let groupId: string | null = null;
-    if (target.type === 'group') {
-      const group = target.groupId === undefined ? null : await this.groups.get(target.groupId);
-      if (group === null || !visibleTo(group, principal)) {
-        errors.push({ pointer: '/target/groupId', code: 'GROUP_NOT_FOUND' });
-      } else {
-        groupId = group._id;
-      }
-    }
-    const validFrom = input.validFrom ? new Date(input.validFrom) : null;
-    const validTo = input.validTo ? new Date(input.validTo) : null;
-    if (validFrom !== null && validTo !== null && validTo.getTime() <= validFrom.getTime()) {
-      errors.push({ pointer: '/validTo', code: 'ACCESS_GRANT_INTERVAL_INVALID' });
-    }
-    if (errors.length > 0) return err({ code: 'VALIDATION_FAILED', errors });
-    const courseTarget: CourseTarget =
-      target.type === 'user'
-        ? { type: 'user', userId: target.userId! }
-        : groupId !== null
-          ? { type: 'group', groupId }
-          : { type: 'all-authenticated' };
+    const parsed = await parseGrantInput(input, async (id) => {
+      const group = await this.groups.get(id);
+      return group !== null && visibleTo(group, principal) ? { id: group._id } : null;
+    });
+    if (!parsed.ok) return parsed;
+    const { target, group, validFrom, validTo } = parsed.value;
+    const groupId = group?.id ?? null;
     const grant: CourseGrantDocument = {
       id: new ObjectId().toHexString(),
-      target: courseTarget,
+      target,
       validFrom,
       validTo,
       creatorId: principal.sub,

@@ -25,6 +25,7 @@ import {
   type ScanRetry,
   withTransaction,
 } from '@mish/service-kit';
+import { compileFilter } from '../../shared/compile-filter';
 import {
   OPERATIONS_COLLECTION,
   STEP,
@@ -322,20 +323,11 @@ export class OperationsService implements OnModuleInit, OnApplicationBootstrap {
     filter: PendingFilter,
     principal: Principal,
   ): Promise<{ elements: OperationView[]; total: number; page: number }> {
-    const where: Filter<OperationDocument> = {};
-    if (!filter.unrestricted) {
-      const alternatives = filter.anyOf.map(({ when }) => {
-        const clause: Filter<OperationDocument> = {};
-        for (const condition of when) {
-          if (condition === 'initiator') clause.initiatorId = principal.sub;
-          // Fail closed: a condition this list cannot express would otherwise be dropped.
-          else throw new Error(`listOperations cannot filter by condition ${condition}`);
-        }
-        return clause;
-      });
-      if (alternatives.length === 0) return { elements: [], total: 0, page: query.page };
-      where.$or = alternatives;
-    }
+    const access = compileFilter<OperationDocument, 'initiator'>(filter, {
+      initiator: () => ({ initiatorId: principal.sub }),
+    });
+    if (access === null) return { elements: [], total: 0, page: query.page };
+    const where: Filter<OperationDocument> = { ...access };
     if (query.state !== undefined) where.state = { $eq: query.state };
     if (query.kind !== undefined) where.kind = { $eq: query.kind };
     const [docs, total] = await Promise.all([
