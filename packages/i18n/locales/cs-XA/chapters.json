@@ -631,6 +631,42 @@
       "droppedItem": "⟦{row}: {area}.⟧",
       "undo": "⟦Vřááťíť žpěěť⟧",
       "pending": "⟦Hláávňí óóblášť jěě výbřááňá, óóblášťíí móďěělů šěě žáťíím ňěňááčěťlýý⟧"
+    },
+    "parts": {
+      "view": "⟦Žpůůšób úúpřáv⟧",
+      "whole": "⟦Čěělá káápíťóólá⟧",
+      "byPart": "⟦Póó póďkáápíťóóláčh⟧",
+      "list": "⟦Póóďkápííťólýý⟧",
+      "summary": "⟦Póóďkápííťóláá {number} ž {count}: {title}⟧",
+      "add": "⟦Přííďáť póóďkápííťólůů⟧",
+      "addIntro": "⟦Přííďáť úúvóď⟧",
+      "up": "⟦Ňááhóřůů⟧",
+      "upOf": "⟦Póóšůňóóůť ňááhóřůů: {row}⟧",
+      "down": "⟦Ďóólů⟧",
+      "downOf": "⟦Póóšůňóóůť ďóólů: {row}⟧",
+      "rename": "⟦Přěějměňóóváť⟧",
+      "renameOf": "⟦Přěějměňóóváť: {row}⟧",
+      "remove": "⟦Šmáážáť⟧",
+      "removeOf": "⟦Šmáážáť: {row}⟧",
+      "previous": "⟦Přěěďčhóžíí⟧",
+      "previousOf": "⟦Přěěďčhóžíí: {row}⟧",
+      "next": "⟦Ďáálší⟧",
+      "nextOf": "⟦Ďáálší: {row}⟧",
+      "models": "⟦Móóďěl ťééťó póóďkápííťólýý⟧",
+      "undo": "⟦Vřááťíť žpěěť⟧",
+      "notice": {
+        "added": "⟦{count,plural,one{Žááčáláá ňóváá póďkáápíťóólá.} few{Přííbýlýý # ňóóvé póóďkápííťólýý.} other{Přííbýlóó # ňóóvýčh póóďkápííťól.}}⟧",
+        "merged": "⟦Póóďkápííťóláá šě špóójíláá š přěďčhóóží čáášťí.⟧",
+        "deleted": "⟦Šmáážáňóó: {name}⟧",
+        "moved": "⟦Přěěšůňůůťó: {name}⟧",
+        "opened": "⟦Žměěňá jěě jíňďěě, óťěěvřěňóó: {name}⟧"
+      },
+      "delete": {
+        "title": "⟦Šmáážáť póóďkápííťólůů?⟧",
+        "text": "⟦Šmáážě šěě „{name}“ íí šě všíím ťěxťěěm. Vřáťííť jí můůžěťěě ťláčííťkěm Žpěěť.⟧",
+        "confirm": "⟦Šmáážáť póóďkápííťólůů⟧",
+        "cancel": "⟦Póóňěčhááť⟧"
+      }
     }
   },
   "owner": {

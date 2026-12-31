@@ -631,6 +631,42 @@
       "droppedItem": "{row}: {area}.",
       "undo": "Vrátit zpět",
       "pending": "Hlavní oblast je vybraná, oblasti modelu se zatím nenačetly"
+    },
+    "parts": {
+      "view": "Způsob úprav",
+      "whole": "Celá kapitola",
+      "byPart": "Po podkapitolách",
+      "list": "Podkapitoly",
+      "summary": "Podkapitola {number} z {count}: {title}",
+      "add": "Přidat podkapitolu",
+      "addIntro": "Přidat úvod",
+      "up": "Nahoru",
+      "upOf": "Posunout nahoru: {row}",
+      "down": "Dolů",
+      "downOf": "Posunout dolů: {row}",
+      "rename": "Přejmenovat",
+      "renameOf": "Přejmenovat: {row}",
+      "remove": "Smazat",
+      "removeOf": "Smazat: {row}",
+      "previous": "Předchozí",
+      "previousOf": "Předchozí: {row}",
+      "next": "Další",
+      "nextOf": "Další: {row}",
+      "models": "Model této podkapitoly",
+      "undo": "Vrátit zpět",
+      "notice": {
+        "added": "{count, plural, one {Začala nová podkapitola.} few {Přibyly # nové podkapitoly.} other {Přibylo # nových podkapitol.}}",
+        "merged": "Podkapitola se spojila s předchozí částí.",
+        "deleted": "Smazáno: {name}",
+        "moved": "Přesunuto: {name}",
+        "opened": "Změna je jinde, otevřeno: {name}"
+      },
+      "delete": {
+        "title": "Smazat podkapitolu?",
+        "text": "Smaže se „{name}“ i se vším textem. Vrátit ji můžete tlačítkem Zpět.",
+        "confirm": "Smazat podkapitolu",
+        "cancel": "Ponechat"
+      }
     }
   },
   "owner": {

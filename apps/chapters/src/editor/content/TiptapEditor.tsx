@@ -1,14 +1,15 @@
 // The rich-text editor of a chapter over Tiptap (user decision after the editor spike, SPIKE-editor.md; MIT packages
 // only): the adapter of ../adapter.ts. The page sees block JSON only; this module and ./convert.ts are the only ones
 // that know Tiptap. Loaded lazily (./index.ts), so no other route downloads it.
-import { useEffect, useImperativeHandle, useReducer, useRef, useState } from 'react';
+import { useCallback, useEffect, useImperativeHandle, useReducer, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { getMarkRange, type Editor } from '@tiptap/core';
-import { NodeSelection } from '@tiptap/pm/state';
+import { NodeSelection, Selection } from '@tiptap/pm/state';
 import type { ChapterContent } from '@mish/content';
 import { useTranslation } from '@mish/i18n';
 import { Button } from '@mish/ui/button';
 import { Notification, LazySection, lazyRetry } from '@mish/ui/notification';
+import { bottomInset } from '@mish/ui/save-bar';
 import { showToast, SUCCESS_TIMEOUT_MS } from '@mish/ui/toast';
 import { useProblemText } from '../../common/problem';
 import type { AreaLinkTarget, ContentEditorProps } from '../adapter';
@@ -18,12 +19,30 @@ import { EditorToolbar, type ToolbarMenuItem, type ToolbarTool } from './EditorT
 import { canLinkArea, currentArea } from './extensions';
 import type { StoredPicture } from './Dialogs';
 import { storeImage, type ImageFailure } from './images';
+import {
+  addIntro,
+  addPart,
+  deletePart,
+  hasContent,
+  movePart,
+  noticeOf,
+  openPart,
+  partAt,
+  partsKey,
+  partsOf,
+  selectTitle,
+  setByPart,
+  type Part,
+  type PartsNotice,
+} from './parts';
+import { PartsList, PartsSteps, usePartNames } from './PartsNav';
 import { picturesStored, type PastedImagesStorage } from './pastedImages';
 import './editor.css';
 
 // The dialogs with the heavy parts (tabs, select, progress) load on the first press (nfr.md editor route).
 const LinkDialog = lazyRetry(() => import('./Dialogs').then((m) => ({ default: m.LinkDialog })));
 const ImageDialog = lazyRetry(() => import('./Dialogs').then((m) => ({ default: m.ImageDialog })));
+const DeletePartDialog = lazyRetry(() => import('./Dialogs').then((m) => ({ default: m.DeletePartDialog })));
 
 /** How long typing may go on before the page hears about the change (Kontrola and the models list re-check). */
 const CHANGE_DELAY_MS = 150;
@@ -42,6 +61,10 @@ export function TiptapEditor({
   onPending,
   onAreaLinkRequest,
   onError,
+  byPart,
+  onByPartChange,
+  onPartChange,
+  aside,
   ref,
 }: ContentEditorProps) {
   const { t } = useTranslation('chapters');
@@ -77,6 +100,13 @@ export function TiptapEditor({
   const lostPicturesRef = useRef(0);
   // `blob:` URLs the editor shows its uploaded pictures by; revoked with the editor.
   const objectUrlsRef = useRef<string[]>([]);
+  // What the last change did to the subchapters (CH-060); a deletion can be taken back from the notice while the
+  // document is still the one it left.
+  const [notice, setNotice] = useState<
+    Exclude<PartsNotice, null> | { kind: 'deleted'; name: string; doc: unknown } | { kind: 'moved'; key: string } | null
+  >(null);
+  const [deleting, setDeleting] = useState<{ part: Part; name: string } | null>(null);
+  const byPartRef = useRef(byPart);
   // The latest callbacks for the editor's own handlers (created once).
   const callbacksRef = useRef({ onChange, onPending, onAreaLinkRequest, onError });
   // Texts the editor's own handlers show (the language may change after it starts).
@@ -101,6 +131,7 @@ export function TiptapEditor({
     const host = hostRef.current;
     if (!host) return;
     let instance: Editor | undefined;
+    let before: Editor['state'] | undefined;
     // Created on the next task, not in the effect itself: React's StrictMode runs effect, cleanup, effect at once, and
     // the first timer is cleared before it fires, so there is exactly one editor (M2-10 Done; test in the spec).
     const timer = setTimeout(() => {
@@ -134,7 +165,15 @@ export function TiptapEditor({
           onImagesDropped: (count) => setDroppedImages((n) => n + count),
           // Several files at once: the dialog works on one picture at a time, the others follow it (#234).
           onImageFiles: (files) => setDialog({ kind: 'image', editing: false, file: files[0]!, rest: files.slice(1) }),
-          onTransaction: () => rerender(),
+          onTransaction: ({ editor: changed, transaction }) => {
+            if (before) {
+              const next = noticeOf(before, changed.state, transaction);
+              if (next) setNotice(next);
+              else if (transaction.getMeta(partsKey)) setNotice(null);
+            }
+            before = changed.state;
+            rerender();
+          },
           onUpdate: ({ editor: changed }) => {
             if (pendingRef.current) clearTimeout(pendingRef.current);
             callbacksRef.current.onPending?.();
@@ -144,6 +183,8 @@ export function TiptapEditor({
             }, CHANGE_DELAY_MS);
           },
         });
+        if (byPartRef.current) setByPart(instance.view, true);
+        before = instance.state;
         setEditor(instance);
       } catch (error) {
         callbacksRef.current.onError(error);
@@ -208,8 +249,18 @@ export function TiptapEditor({
         if (target === null) return;
         const { pos, atom } = target as { pos: number; atom: boolean };
         const link = areaLink && !atom ? findAreaLink(editor, pos, areaLink) : null;
-        const chain = editor.chain().focus();
+        // To another subchapter if need be (CH-060).
+        const chain = editor.chain().focus().setMeta(partsKey, { move: true });
         (atom ? chain.setNodeSelection(pos) : chain.setTextSelection(link ?? pos + 1)).scrollIntoView().run();
+      },
+      showBlock: (blockId) => {
+        if (!editor) return;
+        const parts = partsOf(editor.state.doc);
+        let at = 0;
+        editor.state.doc.forEach((node, offset) => {
+          if (node.attrs['bid'] === blockId) at = offset;
+        });
+        if (parts.length > 0) openPart(editor.view, partAt(parts, at));
       },
       insertAreaLink: (area) => {
         // Nothing selected and the caret outside a link: setMark would only store a mark for the next typed text.
@@ -224,6 +275,71 @@ export function TiptapEditor({
     }),
     [editor],
   );
+
+  const host = () => hostRef.current!;
+  /** What covers the top of the window: the header and the toolbar (editor.css). */
+  const covered = () => parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0;
+  /**
+   * Switches between the whole chapter and one subchapter, keeping the line under the eyes where it is: the caret's
+   * line, or, where the author has scrolled away from the caret, the first one in sight (the caret goes there).
+   */
+  const switchView = (next: boolean) => {
+    if (next === byPart) return;
+    if (!editor) return onByPartChange(next);
+    const { view } = editor;
+    const line = (pos: number) => view.coordsAtPos(pos).top;
+    const box = view.dom.getBoundingClientRect();
+    const top = Math.max(box.top, covered());
+    const bottom = window.innerHeight - bottomInset();
+    let anchor: number | null = null;
+    let caret: number | null | undefined;
+    if (box.bottom > top && box.top < bottom) {
+      const { from } = view.state.selection;
+      if (line(from) >= top - 1 && line(from) < bottom) anchor = from;
+      else {
+        // In the text, not between two blocks: the same line is measured before and after.
+        const at = view.posAtCoords({ left: box.left + box.width / 2, top: top + 8 });
+        if (at) anchor = caret = Selection.near(view.state.doc.resolve(at.pos)).from;
+      }
+    }
+    const was = anchor === null ? 0 : line(anchor);
+    // eslint-disable-next-line @eslint-react/dom-no-flush-sync -- the line is measured again after the layout changed
+    flushSync(() => onByPartChange(next));
+    setByPart(view, next, caret ?? undefined);
+    if (anchor !== null) window.scrollBy(0, line(anchor) - was);
+  };
+  /** A subchapter chosen from the list starts in sight. */
+  const showTop = () => {
+    const above = host().getBoundingClientRect().top - covered();
+    if (above < 0) window.scrollBy(0, above - 8);
+  };
+
+  const parts = editor && byPart ? partsOf(editor.state.doc) : [];
+  const current = parts.length > 0 ? partAt(parts, editor!.state.selection.from).key : null;
+  useEffect(() => {
+    if (current !== null) onPartChange(current);
+  }, [current, onPartChange]);
+  const { name: partName, title: partTitle } = usePartNames(parts);
+  const open = (part: Part) => {
+    openPart(editor!.view, part);
+    showTop();
+  };
+  const remove = (part: Part, name: string) => {
+    deletePart(editor!.view, part.key);
+    setNotice({ kind: 'deleted', name, doc: editor!.state.doc });
+  };
+  const noticeText = () => {
+    if (!notice || !byPart) return null;
+    if (notice.kind === 'added') return t('editor.parts.notice.added', { count: notice.count });
+    if (notice.kind === 'merged') return t('editor.parts.notice.merged');
+    if (notice.kind === 'deleted') return t('editor.parts.notice.deleted', { name: notice.name });
+    const part = parts.find((p) => p.key === notice.key);
+    if (!part) return null;
+    return notice.kind === 'moved'
+      ? t('editor.parts.notice.moved', { name: partName(part) })
+      : t('editor.parts.notice.opened', { name: part.key === '' ? partName(part) : partTitle(part) });
+  };
+  const closeDelete = useCallback(() => setDeleting(null), []);
 
   const run = (command: (chain: ReturnType<Editor['chain']>) => ReturnType<Editor['chain']>) =>
     editor ? command(editor.chain().focus()).run() : false;
@@ -331,6 +447,15 @@ export function TiptapEditor({
       shortcut: 'Mod+Shift+7',
       pressed: active('orderedList'),
       onPress: () => run((c) => c.toggleOrderedList()),
+    },
+    // Last in the row, so the first to move into "Další": the choice above the text does the same (CH-060).
+    {
+      id: 'byPart',
+      group: 'lists',
+      icon: 'parts',
+      label: t('editor.parts.byPart'),
+      pressed: byPart,
+      onPress: () => switchView(!byPart),
     },
   ];
   /** "Vložit ▾": what adds a block or a link (the area link needs a selection, or the caret in one). */
@@ -494,18 +619,85 @@ export function TiptapEditor({
           {[...new Set(imageFailures.map((f) => failureText(f)))].join(' ')}
         </Notification>
       ) : null}
-      <EditorToolbar
-        ready={editor !== null}
-        tools={tools}
-        blockType={{
-          value: blockType ? String(blockType) : blockTypes[0]!.value,
-          options: blockTypes,
-          onChange: setBlockType,
-        }}
-        insertItems={insertItems}
-        tableItems={tableItems}
-      />
-      <div ref={hostRef} className="mish-editor-host" data-editor-ready={editor ? 'true' : 'false'} />
+      <div className="mish-editor-view" role="group" aria-label={t('editor.parts.view')}>
+        {[false, true].map((value) => (
+          <Button
+            key={String(value)}
+            variant="secondary"
+            aria-pressed={byPart === value}
+            isDisabled={!editor}
+            onPress={() => switchView(value)}
+          >
+            {value ? t('editor.parts.byPart') : t('editor.parts.whole')}
+          </Button>
+        ))}
+      </div>
+      <div className="mish-parts" data-by-part={byPart || undefined}>
+        {byPart && editor ? (
+          <PartsList
+            parts={parts}
+            current={current ?? ''}
+            actions={{
+              open,
+              add: () => {
+                addPart(editor.view);
+                editor.view.focus();
+                showTop();
+              },
+              addIntro: () => {
+                addIntro(editor.view);
+                editor.view.focus();
+              },
+              rename: (part) => {
+                selectTitle(editor.view, part);
+                editor.view.focus();
+                showTop();
+              },
+              move: (part, by) => {
+                movePart(editor.view, part.key, by);
+                setNotice({ kind: 'moved', key: part.key });
+              },
+              remove: (part) => {
+                if (hasContent(editor.state.doc, part)) setDeleting({ part, name: partName(part) });
+                else remove(part, partName(part));
+              },
+            }}
+          />
+        ) : null}
+        <div className="mish-parts-main">
+          <EditorToolbar
+            ready={editor !== null}
+            tools={tools}
+            blockType={{
+              value: blockType ? String(blockType) : blockTypes[0]!.value,
+              options: blockTypes,
+              onChange: setBlockType,
+            }}
+            insertItems={insertItems}
+            tableItems={tableItems}
+          />
+          <div className="mish-parts-notice" role="status">
+            {noticeText()}
+            {notice?.kind === 'deleted' && byPart && editor?.state.doc === notice.doc ? (
+              <Button variant="quiet" onPress={() => run((c) => c.undo())}>
+                {t('editor.parts.undo')}
+              </Button>
+            ) : null}
+          </div>
+          <div ref={hostRef} className="mish-editor-host" data-editor-ready={editor ? 'true' : 'false'} />
+          {byPart && editor ? <PartsSteps parts={parts} current={current ?? ''} onOpen={open} /> : null}
+        </div>
+        {byPart && aside ? <div className="mish-parts-aside">{aside}</div> : null}
+      </div>
+      {deleting ? (
+        <LazySection onClose={closeDelete} fallback={null}>
+          <DeletePartDialog
+            name={deleting.name}
+            onClose={closeDelete}
+            onConfirm={() => remove(deleting.part, deleting.name)}
+          />
+        </LazySection>
+      ) : null}
       {/* Only while a dialog is open: closing the message of a failed one takes the message away (#527). */}
       {dialog ? (
         <LazySection onClose={() => setDialog(null)} fallback={null}>

@@ -56,6 +56,45 @@
       }
     },
     {
+      "id": "h3a",
+      "type": "header",
+      "data": {
+        "text": "Psaní po podkapitolách",
+        "level": 2
+      }
+    },
+    {
+      "id": "p3b",
+      "type": "paragraph",
+      "data": {
+        "text": "Nad lištou formátování přepnete mezi <b>Celá kapitola</b> a <b>Po podkapitolách</b> (stejné tlačítko je i v liště, na úzkém displeji v nabídce <b>Další</b>). Přepnout jde kdykoli, nic se tím neuloží ani neztratí a editor si volbu v tomto prohlížeči pamatuje. Po podkapitolách vidíte jen jednu část: podkapitolu, nebo <b>Úvod kapitoly</b> (text před prvním nadpisem 1. úrovně). Vedle textu, na úzkém displeji nad ním, je seznam částí a u něj model a hlavní oblast té zobrazené; pod textem jsou tlačítka <b>Předchozí</b> a <b>Další</b>."
+      }
+    },
+    {
+      "id": "s3c",
+      "type": "list",
+      "data": {
+        "style": "unordered",
+        "items": [
+          {
+            "content": "<b>Přidat podkapitolu</b> založí novou za zobrazenou. U vybrané podkapitoly jsou tlačítka <b>Nahoru</b>, <b>Dolů</b>, <b>Přejmenovat</b> a <b>Smazat</b>; před smazáním podkapitoly s textem se editor zeptá a <b>Zpět</b> ji vrátí.",
+            "meta": {},
+            "items": []
+          },
+          {
+            "content": "Nadpis 1. úrovně napsaný uvnitř podkapitoly založí další a editor to oznámí; stejně tak vložený text s více nadpisy. <b>Vybrat vše</b> (Ctrl+A) vezme jen text pod nadpisem.",
+            "meta": {},
+            "items": []
+          },
+          {
+            "content": "<b>Zpět</b> a <b>Znovu</b> platí pro celou kapitolu; když se změna týká jiné části, editor ji otevře. Stejně ji otevře odkaz v panelu <b>Kontrola</b> a hledání v prohlížeči, pokud to prohlížeč umí.",
+            "meta": {},
+            "items": []
+          }
+        ]
+      }
+    },
+    {
       "id": "h4",
       "type": "header",
       "data": {

@@ -30,6 +30,9 @@ it('closes the message of a dialog that could not be loaded', async () => {
           onChange={() => undefined}
           onAreaLinkRequest={() => undefined}
           onError={() => undefined}
+          byPart={false}
+          onByPartChange={() => undefined}
+          onPartChange={() => undefined}
         />
       </QueryClientProvider>
     </I18nextProvider>,

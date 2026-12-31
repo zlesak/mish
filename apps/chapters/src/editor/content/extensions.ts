@@ -12,6 +12,7 @@ import { areaRef, isAllowedImageUrl, safeHref, type AreaRef } from '@mish/conten
 /** The id of a stored chapter image (@mish/content/schema IMAGE_ID; not imported: zod stays off this chunk). */
 const IMAGE_ID = /^[0-9a-f]{24}$/;
 import { newBlockId } from './convert';
+import { Parts } from './parts';
 import { PastedImages, type PastedImagesOptions } from './pastedImages';
 
 /** Node types that are blocks of the document (one `data-bid` each). */
@@ -344,6 +345,7 @@ export function chapterExtensions({
       onInvalid: onInvalidAreaLink,
     }),
     BlockIds,
+    Parts,
     ...(storeImage ? [PastedImages.configure({ store: storeImage, onFailed: onImageFailed })] : []),
   ];
 }

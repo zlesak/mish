@@ -287,3 +287,41 @@ export function ImageDialog({
     </LazyDialog>
   );
 }
+
+/** Deleting a subchapter that has text (CH-060); "Zpět" brings it back. */
+export function DeletePartDialog({
+  name,
+  onClose,
+  onConfirm,
+}: {
+  name: string;
+  onClose: () => void;
+  onConfirm: () => void;
+}) {
+  const { t } = useTranslation('chapters');
+  return (
+    <LazyDialog
+      isOpen
+      onOpenChange={(open) => (open ? undefined : onClose())}
+      title={t('editor.parts.delete.title')}
+      closeLabel={t('editor.parts.delete.cancel')}
+      actions={(close) => (
+        <>
+          <Button variant="secondary" onPress={close}>
+            {t('editor.parts.delete.cancel')}
+          </Button>
+          <Button
+            onPress={() => {
+              onConfirm();
+              close();
+            }}
+          >
+            {t('editor.parts.delete.confirm')}
+          </Button>
+        </>
+      )}
+    >
+      <p>{t('editor.parts.delete.text', { name })}</p>
+    </LazyDialog>
+  );
+}
