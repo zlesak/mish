@@ -194,3 +194,63 @@ describe('the place of the handle', () => {
     expect(handlePlace(400, 55, [[0, 400]])).toBe(345);
   });
 });
+
+describe('the handle drags the edge too', () => {
+  const handle = () => screen.getByRole('button', { name: /Fold|Unfold/ });
+  const on = (type: 'pointerDown' | 'pointerMove' | 'pointerUp', x: number) =>
+    fireEvent[type](handle(), { clientX: x, pointerId: 1, button: 0, pointerType: 'touch' });
+
+  it('gives the panel a width after a move of more than 5 px, and no click follows', () => {
+    render(<Layout />);
+    on('pointerDown', 500);
+    on('pointerMove', 620);
+    on('pointerUp', 620);
+    fireEvent.click(handle(), { detail: 1 });
+    expect(sized()).toBe(column(600));
+    expect(localStorage.getItem(SIDE_PANEL_KEY)).toBe('600');
+    expect(handle().getAttribute('aria-expanded')).toBe('true');
+  });
+
+  it('takes a shorter move for a click that folds, and a click by the keyboard after a drag too', () => {
+    render(<Layout />);
+    on('pointerDown', 500);
+    on('pointerMove', 505);
+    on('pointerUp', 505);
+    expect(sized()).toBe('');
+    fireEvent.click(handle(), { detail: 1 });
+    expect(handle().getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(handle());
+    on('pointerDown', 500);
+    on('pointerMove', 600);
+    on('pointerUp', 600);
+    fireEvent.click(handle());
+    expect(handle().getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('opens a folded panel dragged out, from its least width', () => {
+    render(<Layout />);
+    fireEvent.click(handle());
+    // Folded, the edge stands at the left of the layout.
+    vi.mocked(Element.prototype.getBoundingClientRect).mockImplementation(function (this: Element) {
+      return { left: 0, width: layoutWidth } as DOMRect;
+    });
+    on('pointerDown', 10);
+    on('pointerMove', 30);
+    expect(handle().getAttribute('aria-expanded')).toBe('true');
+    expect(sized()).toBe(column(320));
+    on('pointerMove', 410);
+    on('pointerUp', 410);
+    expect(localStorage.getItem(SIDE_PANEL_KEY)).toBe('400');
+  });
+
+  it('folds again on Escape during a drag that opened it', () => {
+    render(<Layout />);
+    fireEvent.click(handle());
+    on('pointerDown', 484);
+    on('pointerMove', 600);
+    fireEvent.keyDown(handle(), { key: 'Escape' });
+    expect(handle().getAttribute('aria-expanded')).toBe('false');
+    expect(sized()).toBe('');
+    expect(localStorage.getItem(SIDE_PANEL_KEY)).toBeNull();
+  });
+});

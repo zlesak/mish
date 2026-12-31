@@ -35,6 +35,19 @@
   border-inline-start: var(--mish-border-width) solid var(--mish-color-border);
 }
 
+/* A finger takes a wider strip. It widens over the panel's margin, not over the controls of the scene; scrollbars of
+   touch screens lie over the content and take no room. */
+@media (pointer: coarse) {
+  .separator {
+    inset-inline-start: calc(-1 * var(--mish-space-4));
+    inline-size: var(--mish-space-6);
+  }
+
+  .separator::before {
+    inset-inline-start: var(--mish-space-4);
+  }
+}
+
 .separator:hover::before,
 .separator:focus-visible::before,
 .edge[data-dragging] .separator::before {
@@ -62,6 +75,9 @@
   background: none;
   color: var(--mish-color-ink);
   translate: 0 -50%;
+
+  /* It drags the edge: the page does not scroll with the finger. */
+  touch-action: none;
 
   /* Only the bulge takes the pointer, not the corners of its box. */
   pointer-events: none;

@@ -19,4 +19,11 @@ describe('what lies over the scene', () => {
     expect(rule('.handle')).toContain('pointer-events: none;');
     expect(rule('.bulge path')).toContain('pointer-events: visiblefill;');
   });
+
+  it('gives a finger a wide strip and keeps the page from scrolling under a drag of the handle', () => {
+    expect(css).toMatch(
+      /@media \(pointer: coarse\) \{\s*\.separator \{\s*inset-inline-start: calc\(-1 \* var\(--mish-space-4\)\);\s*inline-size: var\(--mish-space-6\);/,
+    );
+    expect(rule('.handle')).toContain('touch-action: none;');
+  });
 });

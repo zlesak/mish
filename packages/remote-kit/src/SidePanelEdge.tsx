@@ -1,5 +1,6 @@
 // The edge between the panel at the left and the scene (#995), on every page that has the two: a separator that gives
-// the panel its width, by mouse, touch, pen and keyboard, and the handle bulging from it that folds the panel. It stands
+// the panel its width, by mouse, touch, pen and keyboard, and the handle bulging from it that folds the panel and
+// drags the edge too. It stands
 // in the layout's grid between the two, in a column without width; the layout takes the width as `--side-panel` for its
 // first column and keeps its own for when that is not set. Folding is the layout's, so are the texts.
 import { useEffect, useLayoutEffect, useRef, type FocusEvent, type PointerEvent } from 'react';
@@ -14,6 +15,8 @@ const LEAST_PANEL_REM = 20;
 const LEAST_SCENE_REM = 22;
 /** What one press of an arrow adds or takes. */
 const STEP_PX = 16;
+/** How far the pointer goes on the handle before the press is a drag and no click. */
+const HANDLE_SLOP_PX = 5;
 
 /** What a viewer of a model and a reader's scene put over the scene; the handle keeps off them. */
 const CONTROLS = '[data-callout-obstacle], [data-panel-content], h2';
@@ -87,7 +90,17 @@ export function SidePanelEdge({ labels, folded, onFold, onFocus, onBlur }: SideP
   const separatorRef = useRef<HTMLDivElement>(null);
   const handleRef = useRef<HTMLButtonElement>(null);
   /** The pointer that drags, where it took the edge, the width before it and the one it has been dragged to. */
-  const dragRef = useRef<{ pointer: number; grip: number; before: string; width: number | null } | null>(null);
+  const dragRef = useRef<{
+    pointer: number;
+    grip: number;
+    start: number;
+    before: string;
+    width: number | null;
+    /** The drag unfolded the panel. */
+    opened: boolean;
+  } | null>(null);
+  /** The last press on the handle became a drag: the click that may follow it folds nothing. */
+  const draggedRef = useRef(false);
 
   /** The panel as it is laid out now: it ends where the edge stands. */
   const measure = () => {
@@ -203,6 +216,43 @@ export function SidePanelEdge({ labels, folded, onFold, onFocus, onBlur }: SideP
     drag.width = null;
     drop();
     report();
+    if (drag.opened) onFold?.(true);
+  };
+  /** By the separator or the handle. */
+  const take = (event: PointerEvent<HTMLElement>) => {
+    const edge = ref.current;
+    if (event.button !== 0 || !edge || dragRef.current) return;
+    // No selection of the text under the pointer; the keyboard comes here all the same.
+    event.preventDefault();
+    event.currentTarget.focus({ preventScroll: true });
+    event.currentTarget.setPointerCapture?.(event.pointerId);
+    const grip = event.clientX - edge.getBoundingClientRect().left;
+    const before = edge.parentElement?.style.getPropertyValue('--side-panel') ?? '';
+    dragRef.current = { pointer: event.pointerId, grip, start: event.clientX, before, width: null, opened: false };
+    edge.setAttribute('data-dragging', '');
+  };
+  /** `slop` is how far the pointer may go on the handle and still click. */
+  const move = (event: PointerEvent, slop?: number) => {
+    const drag = dragRef.current;
+    const size = measure();
+    if (!drag || drag.pointer !== event.pointerId || !size) return;
+    const wanted = event.clientX - drag.grip - size.left;
+    if (drag.width === null) {
+      if (slop === undefined) {
+        // A press that does not move chooses nothing (the double click is two of them).
+        if (Math.abs(wanted - size.panel) < 1) return;
+      } else {
+        const gone = event.clientX - drag.start;
+        // A folded panel is only dragged out.
+        if ((folded ? gone : Math.abs(gone)) <= slop) return;
+        draggedRef.current = true;
+        if (folded) {
+          drag.opened = true;
+          onFold?.(false);
+        }
+      }
+    }
+    drag.width = set(wanted);
   };
   // The separator goes with a folded panel, and no release comes from it.
   useEffect(() => {
@@ -217,6 +267,12 @@ export function SidePanelEdge({ labels, folded, onFold, onFocus, onBlur }: SideP
       data-folded={folded ? '' : undefined}
       onFocus={onFocus}
       onBlur={onBlur}
+      onKeyDown={(event) => {
+        if (event.key !== 'Escape' || !dragRef.current) return;
+        event.preventDefault();
+        event.stopPropagation();
+        cancel();
+      }}
     >
       {folded ? null : (
         <div
@@ -226,27 +282,8 @@ export function SidePanelEdge({ labels, folded, onFold, onFocus, onBlur }: SideP
           aria-label={labels.width}
           tabIndex={0}
           className={styles.separator}
-          onPointerDown={(event: PointerEvent<HTMLDivElement>) => {
-            const edge = ref.current;
-            if (event.button !== 0 || !edge || dragRef.current) return;
-            // No selection of the text under the pointer; the keyboard comes here all the same.
-            event.preventDefault();
-            event.currentTarget.focus({ preventScroll: true });
-            event.currentTarget.setPointerCapture?.(event.pointerId);
-            const grip = event.clientX - edge.getBoundingClientRect().left;
-            const before = edge.parentElement?.style.getPropertyValue('--side-panel') ?? '';
-            dragRef.current = { pointer: event.pointerId, grip, before, width: null };
-            edge.setAttribute('data-dragging', '');
-          }}
-          onPointerMove={(event) => {
-            const drag = dragRef.current;
-            const size = measure();
-            if (!drag || drag.pointer !== event.pointerId || !size) return;
-            const wanted = event.clientX - drag.grip - size.left;
-            // A press that does not move chooses nothing (the double click is two of them).
-            if (drag.width === null && Math.abs(wanted - size.panel) < 1) return;
-            drag.width = set(wanted);
-          }}
+          onPointerDown={take}
+          onPointerMove={(event) => move(event)}
           onPointerUp={release}
           onPointerCancel={release}
           onLostPointerCapture={release}
@@ -256,12 +293,6 @@ export function SidePanelEdge({ labels, folded, onFold, onFocus, onBlur }: SideP
             report();
           }}
           onKeyDown={(event) => {
-            if (event.key === 'Escape' && dragRef.current) {
-              event.preventDefault();
-              event.stopPropagation();
-              cancel();
-              return;
-            }
             const size = measure();
             if (!size || event.altKey || event.ctrlKey || event.metaKey) return;
             const wanted = {
@@ -284,7 +315,19 @@ export function SidePanelEdge({ labels, folded, onFold, onFocus, onBlur }: SideP
           className={styles.handle}
           aria-label={folded ? labels.unfold : labels.fold}
           aria-expanded={!folded}
-          onClick={() => onFold(!folded)}
+          onPointerDown={(event) => {
+            draggedRef.current = false;
+            take(event);
+          }}
+          onPointerMove={(event) => move(event, HANDLE_SLOP_PX)}
+          onPointerUp={release}
+          onPointerCancel={release}
+          onLostPointerCapture={release}
+          onClick={(event) => {
+            // A click by the keyboard or a screen reader has no count of presses.
+            if (draggedRef.current && event.detail > 0) return;
+            onFold(!folded);
+          }}
         >
           <svg aria-hidden="true" className={styles.bulge} viewBox="0 0 44 110" preserveAspectRatio="none">
             <path d="M0 0C0 22 44 25 44 55S0 88 0 110" vectorEffect="non-scaling-stroke" />
