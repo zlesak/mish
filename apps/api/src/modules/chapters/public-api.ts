@@ -125,7 +125,7 @@ export class ChaptersPublicApiImpl extends ChaptersPublicApi {
 
   /**
    * The one access definition of every user-facing read here: the matrix filter (CRS-001/002, R35, D7) turned into a
-   * query by `readFilter`, exactly as `ChaptersService.list` does, AND the given ids.
+   * query by `readFilter`, exactly as `ChapterListing.list` does, AND the given ids.
    */
   private async readable(
     filter: PendingFilter,
