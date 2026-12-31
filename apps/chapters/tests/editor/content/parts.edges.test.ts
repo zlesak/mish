@@ -55,8 +55,9 @@ const caret = (pos: number) =>
   editor.view.dispatch(editor.state.tr.setSelection(TextSelection.create(editor.state.doc, pos)));
 const select = (index: number) =>
   editor.view.dispatch(editor.state.tr.setSelection(NodeSelection.create(editor.state.doc, before(index))));
-const press = (key: string) =>
-  editor.view.someProp('handleKeyDown', (f) => f(editor.view, new KeyboardEvent('keydown', { key })));
+const press = (key: string, init: KeyboardEventInit = {}) =>
+  editor.view.someProp('handleKeyDown', (f) => f(editor.view, new KeyboardEvent('keydown', { key, ...init })));
+const inHeading = () => editor.state.selection.$from.parent.type.name === 'heading';
 const type = (text: string) => {
   const { from, to } = editor.state.selection;
   const plain = () => editor.state.tr.insertText(text);
@@ -121,6 +122,77 @@ describe.each([
   });
 });
 
+describe.each([
+  ['the whole chapter', false],
+  ['by subchapter', true],
+])('undo and redo around the line, %s', (_name, on) => {
+  const write: [string, () => void][] = [
+    ['Enter', () => editor.commands.keyboardShortcut('Enter')],
+    ['typing', () => type('ab')],
+    ['a paste', () => editor.view.pasteHTML('<p>ab</p>')],
+    ['a pasted table', () => editor.view.pasteHTML('<table><tr><td>x</td></tr></table>')],
+    ['a picture from the dialog', () => insertPicture(editor.chain(), editor.state, PICTURE).run()],
+  ];
+  it.each(write)('never leaves the caret in the next name, after %s', (_what, act) => {
+    for (const next of [[h('b', 'Beta')], []]) {
+      start([h('a', 'Alfa'), image('i1'), ...next], on);
+      select(1);
+      press('ArrowDown');
+      act();
+      for (const step of [undo, redo, undo, redo]) {
+        step(editor.state, editor.view.dispatch);
+        expect(inHeading()).toBe(false);
+        expect(editor.state.selection).not.toBeInstanceOf(NodeSelection);
+        expect(shownPart(editor.state).key).toBe('a');
+      }
+      type('TEXT');
+      expect(texts().filter((t) => t.includes('Beta'))).toEqual(next.length > 0 ? ['Beta'] : []);
+      expect(types().filter((t) => t === 'image').length).toBeGreaterThan(0);
+      editor.destroy();
+    }
+    start([p('i', '')], on);
+  });
+});
+
+describe('keys on the line', () => {
+  const setUp = () => {
+    start([h('a', 'Alfa'), image('i1'), h('b', 'Beta')], false);
+    select(1);
+    press('ArrowDown');
+  };
+
+  it.each(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'PageDown', 'PageUp'])(
+    'Shift+%s selects nothing of what is around',
+    (key) => {
+      setUp();
+      expect(press(key, { shiftKey: true })).toBe(true);
+      expect(editor.state.selection).toBeInstanceOf(EndLine);
+    },
+  );
+
+  it.each([
+    ['bold', { ctrlKey: true, code: 'KeyB' }, 'b'],
+    ['a heading', { ctrlKey: true, altKey: true, code: 'Digit2' }, '2'],
+    ['a bullet list', { ctrlKey: true, shiftKey: true, code: 'Digit8' }, '8'],
+  ])('the shortcut for %s makes the line first', (_what, init, key) => {
+    setUp();
+    press(key, init);
+    expect(types()).toEqual(['heading', 'image', expect.not.stringMatching('image'), 'heading']);
+    type('x');
+    const line = editor.state.doc.child(2);
+    expect(line.textContent).toBe('x');
+    if (init.code === 'KeyB') expect(line.firstChild!.marks.map((m) => m.type.name)).toEqual(['bold']);
+    else expect(line.type.name).toBe(init.code === 'Digit2' ? 'heading' : 'bulletList');
+  });
+
+  it('copying and undo leave the line as it is', () => {
+    setUp();
+    press('c', { ctrlKey: true, code: 'KeyC' });
+    expect(editor.state.selection).toBeInstanceOf(EndLine);
+    expect(types()).toHaveLength(3);
+  });
+});
+
 describe('subchapters pasted at the start of a name', () => {
   const PASTE = '<h1 data-bid="b">Gama</h1><p>y</p><h1>Delta</h1><p>z</p>';
   it.each([false, true])('go before it (by subchapter: %s)', (on) => {
@@ -142,6 +214,15 @@ describe('subchapters pasted at the start of a name', () => {
     expect(texts()).toEqual(['Alfa', 'jedna', 'Beta', 'dva']);
     redo(editor.state, editor.view.dispatch);
     expect(texts()).toHaveLength(8);
+  });
+
+  it.each([false, true])('leave the text before the first pasted name above it (by subchapter: %s)', (on) => {
+    start([h('a', 'Alfa'), p('a1', 'jedna'), h('b', 'Beta')], on);
+    if (on) openPart(editor.view, part('b'));
+    caret(before(2) + 1);
+    editor.view.pasteHTML('<p>x</p><h1>Gama</h1><p>y</p>');
+    expect(texts()).toEqual(['Alfa', 'jedna', 'x', 'Gama', 'y', 'Beta']);
+    if (on) expect(shownPart(editor.state).title).toBe('Gama');
   });
 
   it('pasted text without headings goes under the name, as before', () => {

@@ -125,8 +125,8 @@ test('a block added at either edge stays in the shown subchapter, under its head
   await expect(line(page, 'Dva hrboly.')).toBeHidden();
 });
 
-test('a line under a table that ends a subchapter, saved only when written on', tags, async ({ page }) => {
-  await openEditor(page, `/chapters/${own.id}/edit`);
+/** A table ends the second subchapter: pasted over its text, and the line that came with it removed. */
+async function tableEndsSecond(page: Page) {
   await byPart(page).click();
   await choose(page, row(2));
   await line(page, 'Tělo je prohnuté').click();
@@ -138,17 +138,101 @@ test('a line under a table that ends a subchapter, saved only when written on', 
     Object.defineProperty(paste, 'clipboardData', { value: data });
     document.querySelector('.ProseMirror')!.dispatchEvent(paste);
   });
-  // The line that came with the table goes again, so that the table ends the subchapter.
   await editorBox(page).locator('.tableWrapper + p:not([hidden])').click();
   await page.keyboard.press('Backspace');
   await expect(editorBox(page).locator('.tableWrapper + p:not([hidden])')).toHaveCount(0);
-  const table = (await editorBox(page).locator('.tableWrapper').boundingBox())!;
-  await page.mouse.click(table.x + 20, table.y + table.height + 8);
-  await expect(editorBox(page).locator('.ProseMirror-gapcursor')).toHaveCount(1);
+  // What comes next is its own step of the history (Undo takes edits of half a second together).
+  await page.waitForTimeout(600);
+}
+const underTable = async (page: Page) => {
+  const wrapper = editorBox(page).locator('.tableWrapper');
+  // Clear of the save bar, which would take the press.
+  await wrapper.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  const table = (await wrapper.boundingBox())!;
+  return [table.x + 20, table.y + table.height + 8] as const;
+};
+const endLine = (page: Page) => editorBox(page).locator('.ProseMirror-gapcursor');
+const nextName = (page: Page) => editorBox(page).locator('[data-bid="e3"]');
+
+test('a line under a table that ends a subchapter, saved only when written on', tags, async ({ page }) => {
+  await openEditor(page, `/chapters/${own.id}/edit`);
+  await tableEndsSecond(page);
+  await page.mouse.click(...(await underTable(page)));
+  await expect(endLine(page)).toHaveCount(1);
   await expect(editorBox(page).locator('.tableWrapper + p:not([hidden])')).toHaveCount(0);
   await page.keyboard.type('pod tabulkou');
   await expect(line(page, 'pod tabulkou')).toBeVisible();
   await expect(line(page, 'Dva hrboly.')).toBeHidden();
+});
+
+test('undo, redo and undo around that line leave the next name alone', tags, async ({ page }) => {
+  await openEditor(page, `/chapters/${own.id}/edit`);
+  await tableEndsSecond(page);
+  await page.mouse.click(...(await underTable(page)));
+  await page.keyboard.type('ab');
+  await page.keyboard.press('ControlOrMeta+z');
+  await page.keyboard.press('ControlOrMeta+Shift+z');
+  await expect(line(page, 'ab')).toBeVisible();
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(line(page, 'ab')).toHaveCount(0);
+  await expect(line(page, 'Dva hrboly.')).toBeHidden();
+  await page.keyboard.type('TEXT');
+  await expect(line(page, 'TEXT')).toBeVisible();
+  await expect(nextName(page)).toHaveText(own.subchapters[2]!);
+});
+
+test('on that line no key reaches the next name, and formatting works', tags, async ({ page }) => {
+  await openEditor(page, `/chapters/${own.id}/edit`);
+  await tableEndsSecond(page);
+  await whole(page).click();
+  await page.mouse.click(...(await underTable(page)));
+  await page.keyboard.press('Shift+End');
+  await page.keyboard.press('Shift+ArrowUp');
+  await page.getByRole('toolbar').getByRole('button', { name: t.toolbar.bold, exact: true }).click();
+  // The button hands the focus back in the next frame.
+  await expect(editorBox(page)).toBeFocused();
+  await page.keyboard.type('tučně');
+  await expect(editorBox(page).locator('.tableWrapper + p strong')).toHaveText('tučně');
+  await expect(nextName(page)).toHaveText(own.subchapters[2]!);
+});
+
+test('switching the way of editing keeps the line', tags, async ({ page }) => {
+  await openEditor(page, `/chapters/${own.id}/edit`);
+  await tableEndsSecond(page);
+  for (const [to, written] of [
+    [whole, 'jedna'],
+    [byPart, 'dvě'],
+  ] as const) {
+    await page.mouse.click(...(await underTable(page)));
+    await expect(endLine(page)).toHaveCount(1);
+    await to(page).click();
+    await editorBox(page).focus();
+    await page.keyboard.type(written);
+    await expect(line(page, written)).toBeVisible();
+    await expect(nextName(page)).toHaveText(own.subchapters[2]!);
+    await page.keyboard.press('ControlOrMeta+z');
+    await expect(line(page, written)).toHaveCount(0);
+  }
+});
+
+test.describe('by touch', () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
+
+  test('a tap under the table gives the line', tags, async ({ page }) => {
+    await openEditor(page, `/chapters/${own.id}/edit`);
+    await tableEndsSecond(page);
+    for (const view of [byPart, whole]) {
+      await view(page).click();
+      const [x, y] = await underTable(page);
+      await page.touchscreen.tap(x, y);
+      await expect(endLine(page)).toHaveCount(1);
+      await page.keyboard.type('klep');
+      await expect(line(page, 'klep')).toBeVisible();
+      await expect(nextName(page)).toHaveText(own.subchapters[2]!);
+      await page.keyboard.press('ControlOrMeta+z');
+      await expect(line(page, 'klep')).toHaveCount(0);
+    }
+  });
 });
 
 test('a finding opens its subchapter', tags, async ({ page }) => {

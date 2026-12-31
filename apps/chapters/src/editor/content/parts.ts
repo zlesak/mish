@@ -155,6 +155,38 @@ function ontoEndLine(view: EditorView, key: string): boolean {
   return true;
 }
 
+/** The line is put into the document, for what formats it. */
+export function writeEndLine(view: EditorView) {
+  const { selection, tr } = view.state;
+  if (selection instanceof EndLine) view.dispatch(lineAt(tr, selection.from));
+}
+
+/**
+ * The history puts the caret "near the end of the change": for a block that ended a subchapter that is the next name
+ * (typing would rename it), or at the document's end the picture itself (typing would replace it).
+ */
+function backFromTheNextName(transactions: readonly Transaction[], state: EditorState): Selection | null {
+  const range = changedRange(transactions.filter(isHistoryTransaction));
+  if (!range) return null;
+  const { doc, selection } = state;
+  const { $from } = selection;
+  const inNextName =
+    selection.empty && $from.parent.type.name === 'heading' && $from.parentOffset === 0 && $from.before() === range.to;
+  const onBlockBefore = selection instanceof NodeSelection && endsHard(selection.node) && selection.to === range.from;
+  if (!inNextName && !onBlockBefore) return null;
+  if (isDeadEnd(doc, range.to)) return new EndLine(doc.resolve(range.to));
+  return range.from === range.to ? null : Selection.near(doc.resolve(range.to), -1);
+}
+
+/** On the line under such a block, a click or a tap. */
+function toEndLine(view: EditorView, y: number): boolean {
+  const end = deadEndAt(view, y);
+  if (end === null) return false;
+  view.dispatch(view.state.tr.setSelection(EndLine.at(view.state.doc, end)));
+  view.focus();
+  return true;
+}
+
 /** A click under a block that ends a subchapter, above whatever is shown next. */
 function deadEndAt(view: EditorView, y: number): number | null {
   const { doc } = view.state;
@@ -181,6 +213,9 @@ function putOnEndLine(view: EditorView, slice: Slice) {
   const tr = view.state.tr.replace(at, at, new Slice(content, 0, 0));
   view.dispatch(tr.setSelection(EndLine.at(tr.doc, tr.mapping.map(at, 1))).scrollIntoView());
 }
+
+/** Text before the first pasted name stays above it, as in the whole chapter. */
+const PASTED_BEFORE = 'mishPastedBefore';
 
 const hasTitle = (slice: Slice) => slice.content.content.some(isTitle);
 
@@ -210,7 +245,12 @@ function putBeforeTitle(view: EditorView, slice: Slice): boolean {
     const first = partsOf(tr.doc).find((part) => part.key !== '' && part.from >= at && part.from < caret);
     if (first) caret = Math.min(first.to, caret);
   }
-  view.dispatch(tr.setSelection(Selection.near(tr.doc.resolve(caret), -1)).scrollIntoView());
+  view.dispatch(
+    tr
+      .setSelection(Selection.near(tr.doc.resolve(caret), -1))
+      .setMeta(PASTED_BEFORE, true)
+      .scrollIntoView(),
+  );
   return true;
 }
 
@@ -418,7 +458,12 @@ function putUnderTitle(view: EditorView, at: number, slice: Slice, tr: Transacti
   view.dispatch(tr.scrollIntoView());
 }
 
+const TAP_MS = 500;
+const TAP_PX = 10;
+
 export function partsPlugin(on = false, onRefused: () => void = () => undefined) {
+  // Where and when one finger went down: a tap, not a scroll. ProseMirror takes no mouse events just after a touch.
+  let touched: { x: number; y: number; at: number } | null = null;
   return new Plugin<PartsState>({
     key: partsKey,
     state: {
@@ -442,7 +487,10 @@ export function partsPlugin(on = false, onRefused: () => void = () => undefined)
     },
     // A caret or a selection that walks past the edge (arrows, Shift, a phone's "select all") stays in its part.
     appendTransaction: (transactions, old, state) => {
+      const back = backFromTheNextName(transactions, state);
+      if (back) return state.tr.setSelection(back).setMeta(partsKey, { move: true } satisfies PartsMeta);
       if (!partsKey.getState(state)?.on || transactions.some((tr) => tr.getMeta(partsKey))) return null;
+      if (transactions.some((tr) => tr.getMeta(PASTED_BEFORE))) return null;
       if (transactions.some((tr) => tr.docChanged)) {
         const ordinary = transactions.some(
           (tr) =>
@@ -473,8 +521,19 @@ export function partsPlugin(on = false, onRefused: () => void = () => undefined)
         return true;
       },
       handleKeyDown: (view, event) => {
-        if (event.shiftKey || event.ctrlKey || event.metaKey || event.altKey) return false;
         const { selection, doc } = view.state;
+        const command = event.ctrlKey || event.metaKey;
+        if (selection instanceof EndLine) {
+          // A selection from the line, or a jump, would end up in the heading below, and typing would change its name.
+          const moves = /^(Arrow(Up|Down|Left|Right)|Home|End|Page(Up|Down))$/.test(event.key);
+          if (moves && (event.shiftKey || command || /^(Home|End|Page)/.test(event.key))) return true;
+          // A formatting shortcut: the line is made first, and the shortcut then applies to it.
+          if (command && (/^(Key[BIUE]|Digit\d)$/.test(event.code) || (event.shiftKey && event.code === 'KeyS'))) {
+            writeEndLine(view);
+            return false;
+          }
+        }
+        if (event.shiftKey || command || event.altKey) return false;
         if (selection instanceof EndLine) {
           // Back to the block above; "Delete" would reach for the heading below.
           if (event.key === 'ArrowUp' || event.key === 'ArrowLeft') {
@@ -486,13 +545,29 @@ export function partsPlugin(on = false, onRefused: () => void = () => undefined)
         }
         return (event.key === 'ArrowDown' || event.key === 'ArrowRight') && ontoEndLine(view, event.key);
       },
-      handleClick: (view, _pos, event) => {
-        if (event.target !== view.dom) return false;
-        const end = deadEndAt(view, event.clientY);
-        if (end === null) return false;
-        view.dispatch(view.state.tr.setSelection(EndLine.at(view.state.doc, end)));
-        view.focus();
-        return true;
+      handleClick: (view, _pos, event) => event.target === view.dom && toEndLine(view, event.clientY),
+      handleDOMEvents: {
+        // The line has no place in the DOM's selection: one left from before would be read back, into the heading.
+        focus: (view) => {
+          if (view.state.selection instanceof EndLine) view.focus();
+          return false;
+        },
+        touchstart: (_view, event) => {
+          const finger = event.touches.length === 1 ? event.touches[0]! : null;
+          touched = finger ? { x: finger.clientX, y: finger.clientY, at: Date.now() } : null;
+          return false;
+        },
+        touchend: (view, event) => {
+          const from = touched;
+          const finger = event.changedTouches[0];
+          touched = null;
+          if (!from || !finger || event.target !== view.dom || Date.now() - from.at > TAP_MS) return false;
+          if (Math.hypot(finger.clientX - from.x, finger.clientY - from.y) > TAP_PX) return false;
+          if (!toEndLine(view, finger.clientY)) return false;
+          // The browser's own caret for this tap would land in the heading below.
+          event.preventDefault();
+          return true;
+        },
       },
       handlePaste: (view, _event, slice) => {
         const { selection } = view.state;

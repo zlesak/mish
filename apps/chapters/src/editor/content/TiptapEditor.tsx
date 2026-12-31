@@ -22,6 +22,7 @@ import { storeImage, type ImageFailure } from './images';
 import {
   addIntro,
   addPart,
+  EndLine,
   deletePart,
   hasContent,
   insertBlock,
@@ -36,6 +37,7 @@ import {
   setByPart,
   shownPart,
   underTitle,
+  writeEndLine,
   type Part,
   type PartsNotice,
 } from './parts';
@@ -306,8 +308,11 @@ export function TiptapEditor({
     const bottom = window.innerHeight - bottomInset();
     let anchor: number | null = null;
     let caret: number | null | undefined;
-    if (box.bottom > top && box.top < bottom) {
-      const { from } = view.state.selection;
+    const { selection, doc } = view.state;
+    // The line under a picture or a table stays where it is (CH-060); the block above it keeps its place in sight.
+    if (selection instanceof EndLine) anchor = selection.from - doc.resolve(selection.from).nodeBefore!.nodeSize;
+    else if (box.bottom > top && box.top < bottom) {
+      const { from } = selection;
       if (line(from) >= top - 1 && line(from) < bottom) anchor = from;
       else {
         // In the text, not between two blocks: the same line is measured before and after.
@@ -378,6 +383,11 @@ export function TiptapEditor({
 
   const run = (command: (chain: ReturnType<Editor['chain']>) => ReturnType<Editor['chain']>) =>
     editor ? command(editor.chain().focus()).run() : false;
+  /** Formatting on the line under a picture or a table (CH-060) makes that line first. */
+  const format = (command: (chain: ReturnType<Editor['chain']>) => ReturnType<Editor['chain']>) => {
+    if (editor) writeEndLine(editor.view);
+    return run(command);
+  };
   /** A new block; with the caret in the shown part's heading it goes right under it (CH-060). */
   const insert = (content: Parameters<typeof insertBlock>[2], caret?: number) =>
     run((c) => insertBlock(c, editor!.state, content, caret));
@@ -422,7 +432,7 @@ export function TiptapEditor({
       label: t('editor.toolbar.bold'),
       shortcut: 'Mod+B',
       pressed: active('bold'),
-      onPress: () => run((c) => c.toggleBold()),
+      onPress: () => format((c) => c.toggleBold()),
     },
     {
       id: 'italic',
@@ -431,7 +441,7 @@ export function TiptapEditor({
       label: t('editor.toolbar.italic'),
       shortcut: 'Mod+I',
       pressed: active('italic'),
-      onPress: () => run((c) => c.toggleItalic()),
+      onPress: () => format((c) => c.toggleItalic()),
     },
     {
       id: 'underline',
@@ -440,7 +450,7 @@ export function TiptapEditor({
       label: t('editor.toolbar.underline'),
       shortcut: 'Mod+U',
       pressed: active('underline'),
-      onPress: () => run((c) => c.toggleUnderline()),
+      onPress: () => format((c) => c.toggleUnderline()),
     },
     {
       id: 'strike',
@@ -449,7 +459,7 @@ export function TiptapEditor({
       label: t('editor.toolbar.strike'),
       shortcut: 'Mod+Shift+S',
       pressed: active('strike'),
-      onPress: () => run((c) => c.toggleStrike()),
+      onPress: () => format((c) => c.toggleStrike()),
     },
     {
       id: 'code',
@@ -458,7 +468,7 @@ export function TiptapEditor({
       label: t('editor.toolbar.code'),
       shortcut: 'Mod+E',
       pressed: active('code'),
-      onPress: () => run((c) => c.toggleCode()),
+      onPress: () => format((c) => c.toggleCode()),
     },
     {
       id: 'link',
@@ -475,7 +485,7 @@ export function TiptapEditor({
       label: t('editor.toolbar.bulletList'),
       shortcut: 'Mod+Shift+8',
       pressed: active('bulletList'),
-      onPress: () => run((c) => c.toggleBulletList()),
+      onPress: () => format((c) => c.toggleBulletList()),
     },
     {
       id: 'orderedList',
@@ -484,7 +494,7 @@ export function TiptapEditor({
       label: t('editor.toolbar.orderedList'),
       shortcut: 'Mod+Shift+7',
       pressed: active('orderedList'),
-      onPress: () => run((c) => c.toggleOrderedList()),
+      onPress: () => format((c) => c.toggleOrderedList()),
     },
     // Last in the row, so the first to move into "Další": the choice above the text does the same (CH-060).
     {
@@ -521,7 +531,7 @@ export function TiptapEditor({
       onPress: () =>
         editor && underTitle(editor.state) !== null
           ? insert({ type: 'codeBlock' }, 1)
-          : run((c) => c.toggleCodeBlock()),
+          : format((c) => c.toggleCodeBlock()),
     },
     {
       id: 'quote',
@@ -530,7 +540,7 @@ export function TiptapEditor({
       onPress: () =>
         editor && underTitle(editor.state) !== null
           ? insert({ type: 'blockquote', content: [{ type: 'paragraph' }] }, 2)
-          : run((c) => c.toggleBlockquote()),
+          : format((c) => c.toggleBlockquote()),
     },
     {
       id: 'areaLink',
@@ -594,8 +604,10 @@ export function TiptapEditor({
     { value: '3', text: t('editor.toolbar.heading3') },
     { value: '4', text: t('editor.toolbar.heading4') },
   ];
-  const setBlockType = (value: string) =>
+  const setBlockType = (value: string) => {
+    if (editor) writeEndLine(editor.view);
     apply((c) => (value === 'p' ? c.setParagraph() : c.setHeading({ level: Number(value) as 1 | 2 | 3 | 4 })));
+  };
   const imageCurrent =
     selectedImage && dialog?.kind === 'image' && dialog.editing
       ? { alt: String(selectedImage.attrs['alt'] ?? ''), caption: String(selectedImage.attrs['caption'] ?? '') }
