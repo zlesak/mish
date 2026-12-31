@@ -177,7 +177,8 @@ describe('result items (R45, R47)', () => {
     expect(await screen.findByText(t('result.score'))).toBeTruthy();
     expect(screen.queryByText(t('result.hiddenTitle'))).toBeNull();
     const multi = await goToQuestion(2, 'Incorrect');
-    expect(within(multi).getByText('Femur, Fibula')).toBeTruthy();
+    const rightOnes = [...multi.querySelectorAll('li[data-right]')].map((li) => li.firstElementChild?.textContent);
+    expect(rightOnes).toEqual(['Femur', 'Fibula']);
     const open = await goToQuestion(3, 'Correct');
     expect(within(open).getByText(new RegExp('KANAREK-1'))).toBeTruthy();
     expect(within(open).getByText(new RegExp(t('result.exactMatch')))).toBeTruthy();

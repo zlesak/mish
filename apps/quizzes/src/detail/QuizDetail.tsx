@@ -9,6 +9,7 @@ import { Notification, usePageRetryFocus } from '@mish/ui/notification';
 import { Skeleton } from '@mish/ui/skeleton';
 import { StatusBadge } from '@mish/ui/status-badge';
 import { chapterHref } from '../common/chapter-link';
+import { PASS_PERCENT } from '../common/grade';
 import { useProblemText } from '../common/problem';
 import type { PageProps } from '../common/props';
 import { SignedIn } from '../common/SignedIn';
@@ -158,6 +159,10 @@ function Detail({ Page, basePath, quiz, onChanged }: PageProps & { quiz: DetailQ
                       ? t('detail.params.timeLimitValue', { minutes: quiz.timeLimit })
                       : t('detail.params.noLimit')}
                   </dd>
+                </div>
+                <div>
+                  <dt>{t('detail.params.pass')}</dt>
+                  <dd>{t('detail.params.passValue', { percent: format.percentage(PASS_PERCENT) })}</dd>
                 </div>
                 <div>
                   <dt>{t('detail.params.questions')}</dt>

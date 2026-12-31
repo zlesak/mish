@@ -88,6 +88,21 @@
       }
     },
     {
+      "id": "h12",
+      "type": "header",
+      "data": {
+        "text": "Studenti jednoho kvízu",
+        "level": 2
+      }
+    },
+    {
+      "id": "p13",
+      "type": "paragraph",
+      "data": {
+        "text": "V přehledu kvízu zvolte <b>Výsledky jednotlivých studentů</b>. Tabulka má za každého studenta jeden řádek: poslední a nejlepší výsledek se slovem <i>Splněno</i> nebo <i>Nesplněno</i>, počet pokusů a čas posledního odevzdání. Hledá se podle jména, řadit jde podle jména, času nebo výsledku. Kliknutím na jméno se řádek rozbalí a ukáže pokusy, které jde otevřít."
+      }
+    },
+    {
       "id": "h7",
       "type": "header",
       "data": {
@@ -106,7 +121,7 @@
         },
         "items": [
           {
-            "content": "Z výsledku zvolte <b>Přehled kvízu</b>, nebo v detailu kvízu <b>Výsledky studentů</b>.",
+            "content": "Z výsledku nebo ze stránky studentů zvolte <b>Přehled kvízu</b>, nebo v detailu kvízu <b>Výsledky studentů</b> a odtud <b>Výsledky jednotlivých studentů</b>.",
             "meta": {},
             "items": []
           },

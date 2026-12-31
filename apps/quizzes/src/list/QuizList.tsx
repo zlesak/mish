@@ -27,6 +27,7 @@ import type { PageProps } from '../common/props';
 import { SignedIn } from '../common/SignedIn';
 import { useViewer } from '../common/viewer';
 import { chapterHref } from '../common/chapter-link';
+import { gradeOf, gradeTone, PASS_PERCENT } from '../common/grade';
 import { hrefs } from '../routes';
 import {
   CHAPTER_OPTIONS,
@@ -372,8 +373,12 @@ function QuizRow({
         !staff && lastPercent !== undefined ? (
           <StatusBadge
             key="result"
-            tone="success"
-            label={t('list.lastResult', { percent: format.percentage(lastPercent, { wholeDown: true }) })}
+            tone={gradeTone[gradeOf(lastPercent)]}
+            label={
+              lastPercent >= PASS_PERCENT
+                ? t('list.lastPassed', { percent: format.percentage(lastPercent, { wholeDown: true }) })
+                : t('list.lastFailed', { percent: format.percentage(lastPercent, { wholeDown: true }) })
+            }
           />
         ) : null,
       ]}

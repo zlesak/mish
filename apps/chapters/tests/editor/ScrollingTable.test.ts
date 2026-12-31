@@ -20,4 +20,24 @@ describe('a table in the editor', () => {
     expect(editor.getHTML()).toMatch(/^<table/);
     editor.destroy();
   });
+
+  it('#1000: the keyboard reaches its box, which has a name', () => {
+    const editor = new Editor({
+      extensions: [
+        Document,
+        Paragraph,
+        Text,
+        ScrollingTable.configure({ regionLabel: 'Tabulka' }),
+        TableRow,
+        TableHeader,
+        TableCell,
+      ],
+      content: TABLE,
+    });
+    const box = editor.view.dom.querySelector<HTMLElement>('.tableWrapper')!;
+    expect(box.tabIndex).toBe(0);
+    expect(box.getAttribute('role')).toBe('group');
+    expect(box.getAttribute('aria-label')).toBe('Tabulka');
+    editor.destroy();
+  });
 });

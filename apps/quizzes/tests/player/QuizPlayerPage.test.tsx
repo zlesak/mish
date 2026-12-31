@@ -410,14 +410,11 @@ describe('time (R44)', () => {
   }, 20_000); // waits for real 1 s ticks of the countdown (state-gated, no fixed sleep)
 });
 
-describe('time and ordering (#250)', () => {
-  it('ASM-013, ASM-026: the time runs out on an open ordering question – the automatic submission carries the order shown', async () => {
+describe('time and ordering (#250, #1000)', () => {
+  it('ASM-026: the time runs out on an ordering question nobody moved – the submission carries no order', async () => {
     let now = 1_000_000;
     vi.spyOn(playerClock, 'now').mockImplementation(() => now);
-    const fake = api({
-      'PUT /api/attempts/a1/answers/q5': () => new Promise<Response>(() => undefined),
-      'POST /api/attempts/a1/submit': () => json(result({ completion: 'submitted' }), 201),
-    });
+    const fake = api({ 'POST /api/attempts/a1/submit': () => json(result({ completion: 'submitted' }), 201) });
     vi.stubGlobal('fetch', fake.api);
     const user = userEvent.setup();
     render(started(i18n, PATH));
@@ -426,64 +423,12 @@ describe('time and ordering (#250)', () => {
     await question('Seřaďte od hlavy.');
     now += 900_000;
     expect(await screen.findByRole('alertdialog', {}, { timeout: 4000 })).toBeTruthy();
-    expect(submitCalls(fake)).toHaveLength(1);
-    expect((submitCalls(fake)[0]!.body as AttemptSubmit).answers).toEqual([
-      { questionId: 'q5', answer: { type: 'ORDERING', order: ['o3', 'o1', 'o2'] } },
-    ]);
+    expect((submitCalls(fake)[0]!.body as AttemptSubmit).answers).toEqual([]);
+    expect(fake.callsTo('PUT', '/api/attempts/a1/answers/q5')).toHaveLength(0);
   }, 20_000);
 });
 
-describe('ordering and a submission on its way (#250, DEVCR-quiz-empty NIT-1, NIT-3)', () => {
-  it('NIT-1: the time runs out on an ordering step – its order goes only with the submission, no save races it into a "closed" dialog', async () => {
-    let now = 1_000_000;
-    vi.spyOn(playerClock, 'now').mockImplementation(() => now);
-    let release: (r: Response) => void = () => undefined;
-    const fake = api({
-      // a save arriving after the submission's transaction would be refused as closed
-      'PUT /api/attempts/a1/answers/q5': () => problem(409, 'ATTEMPT_CLOSED', { params: { resultId: 'r1' } }),
-      'POST /api/attempts/a1/submit': () => new Promise<Response>((resolve) => (release = resolve)),
-    });
-    vi.stubGlobal('fetch', fake.api);
-    const user = userEvent.setup();
-    render(started(i18n, PATH));
-    await question('Která kost je nejdelší?');
-    await user.click(screen.getByRole('button', { name: t('player.nav.questionUnanswered', { n: 5 }) }));
-    await question('Seřaďte od hlavy.');
-    now += 900_000;
-    await waitFor(() => expect(submitCalls(fake)).toHaveLength(1), { timeout: 4000 });
-    expect((submitCalls(fake)[0]!.body as AttemptSubmit).answers).toEqual([
-      { questionId: 'q5', answer: { type: 'ORDERING', order: ['o3', 'o1', 'o2'] } },
-    ]);
-    expect(fake.callsTo('PUT', '/api/attempts/a1/answers/q5')).toHaveLength(0);
-    expect(screen.queryByRole('alertdialog')).toBeNull();
-    release(json(result({ completion: 'submitted' }), 201));
-    expect(await screen.findByRole('heading', { name: t('player.expired.title') })).toBeTruthy();
-    expect(screen.queryByText(t('player.closed.title'))).toBeNull();
-    expect(fake.callsTo('PUT', '/api/attempts/a1/answers/q5')).toHaveLength(0);
-  }, 20_000);
-
-  it('NIT-1: an automatic submission refused for good (422) saves the ordering draft it carried', async () => {
-    let now = 1_000_000;
-    vi.spyOn(playerClock, 'now').mockImplementation(() => now);
-    const fake = api({
-      'PUT /api/attempts/a1/answers/q5': saving(),
-      'POST /api/attempts/a1/submit': () => problem(422, 'ANSWER_INVALID'),
-    });
-    vi.stubGlobal('fetch', fake.api);
-    const user = userEvent.setup();
-    render(started(i18n, PATH));
-    await question('Která kost je nejdelší?');
-    await user.click(screen.getByRole('button', { name: t('player.nav.questionUnanswered', { n: 5 }) }));
-    await question('Seřaďte od hlavy.');
-    now += 900_000;
-    await waitFor(() => expect(submitCalls(fake)).toHaveLength(1), { timeout: 4000 });
-    await waitFor(() =>
-      expect(fake.callsTo('PUT', '/api/attempts/a1/answers/q5').map((c) => c.body)).toEqual([
-        { clientSeq: 1, answer: { type: 'ORDERING', order: ['o3', 'o1', 'o2'] } },
-      ]),
-    );
-  }, 20_000);
-
+describe('ordering and a submission on its way (#250)', () => {
   it('NIT-3: leaving an ordering step while a submission is on its way saves nothing', async () => {
     let release: (r: Response) => void = () => undefined;
     const fake = api({
@@ -1151,25 +1096,6 @@ describe('#616: a submission that ends after the student left', () => {
     });
   });
 
-  it('a refused submission saves the ordering answer it was holding, also after leaving', async () => {
-    const held = gate();
-    let now = 1_000_000;
-    vi.spyOn(playerClock, 'now').mockImplementation(() => now);
-    const fake = server(() => held.then(() => problem(422, 'ANSWER_INVALID')), {
-      'PUT /api/attempts/a1/answers/q5': saving(),
-    });
-    const user = await open();
-    await user.click(screen.getByRole('button', { name: t('player.nav.questionUnanswered', { n: 5 }) }));
-    await question('Seřaďte od hlavy.');
-    now += 900_000;
-    await tries(fake, 1);
-    await leave();
-    expect(fake.callsTo('PUT', '/api/attempts/a1/answers/q5')).toHaveLength(0);
-    held.open();
-    await settle();
-    expect(fake.callsTo('PUT', '/api/attempts/a1/answers/q5')).toHaveLength(1);
-  });
-
   describe('a page that comes back, with no local queue', () => {
     /** The earlier page holds the second option of q1 unsent; the server has `stored`. */
     async function rejoin(stored: SavedAnswer) {
@@ -1700,38 +1626,32 @@ describe('answering and saving (R48)', () => {
     );
   });
 
-  it('ASM-026 (#250): a visited ordering question is answered when the student leaves it – the order shown is saved; no confirm button', async () => {
+  it('ASM-026 (#1000): an ordering question opened and left is no answer; "Pořadí je správně" makes the order shown one', async () => {
     const fake = api({ 'PUT /api/attempts/a1/answers/q5': saving() });
     vi.stubGlobal('fetch', fake.api);
     const user = userEvent.setup();
     render(started(i18n, PATH));
     await question('Která kost je nejdelší?');
-    expect(screen.getByRole('button', { name: t('player.nav.questionUnanswered', { n: 5 }) })).toBeTruthy();
     await user.click(screen.getByRole('button', { name: t('player.nav.questionUnanswered', { n: 5 }) }));
-    const q5 = await question('Seřaďte od hlavy.');
-    expect(within(q5).queryByRole('button', { name: /Potvrdit/ })).toBeNull();
-    expect(within(q5).getByText(t('player.state.unanswered'))).toBeTruthy(); // open, not left yet
-    expect(fake.callsTo('PUT', '/api/attempts/a1/answers/q5')).toHaveLength(0);
+    await question('Seřaďte od hlavy.');
     await user.click(screen.getByRole('button', { name: t('player.nav.next') }));
     await question('Označte oblast.');
+    expect(screen.getByRole('button', { name: t('player.nav.questionUnanswered', { n: 5 }) })).toBeTruthy();
+    expect(fake.callsTo('PUT', '/api/attempts/a1/answers/q5')).toHaveLength(0);
+    await user.click(screen.getByRole('button', { name: t('player.nav.previous') }));
+    const q5 = await question('Seřaďte od hlavy.');
+    const confirm = within(q5).getByRole('button', { name: t('player.ordering.confirm') });
+    await user.click(confirm);
+    await user.click(confirm); // a second press sends nothing more
     await waitFor(() =>
       expect(fake.callsTo('PUT', '/api/attempts/a1/answers/q5').map((c) => c.body)).toEqual([
         { clientSeq: 1, answer: { type: 'ORDERING', order: ['o3', 'o1', 'o2'] } }, // exactly the order on screen
       ]),
     );
     expect(screen.getByRole('button', { name: t('player.nav.questionAnswered', { n: 5 }) })).toBeTruthy();
-    // back and away again without a change: nothing new is sent
-    await user.click(screen.getByRole('button', { name: t('player.nav.previous') }));
-    await question('Seřaďte od hlavy.');
-    await user.click(screen.getByRole('button', { name: t('player.nav.summary') }));
-    expect(
-      await screen.findByRole('heading', { level: 2, name: t('player.summary.missingTitle', { count: 5 }) }),
-    ).toBeTruthy();
-    expect(screen.queryByRole('button', { name: t('player.summary.goTo', { n: 5 }) })).toBeNull();
-    expect(fake.callsTo('PUT', '/api/attempts/a1/answers/q5')).toHaveLength(1);
   });
 
-  it('ASM-026 (#250): a stored partial order is shown completed – leaving saves exactly what was shown', async () => {
+  it('ASM-026 (#1000): a saved older answer stays an answer, shown completed, and leaving sends nothing', async () => {
     const fake = api({
       'POST /api/attempts': () =>
         json(
@@ -1753,28 +1673,7 @@ describe('answering and saving (R48)', () => {
     ).toEqual(['1.Hlavice', '2.Tělo', '3.Krček']);
     await user.click(screen.getByRole('button', { name: t('player.nav.previous') }));
     await question('Přiřaďte.');
-    await waitFor(() =>
-      expect(fake.callsTo('PUT', '/api/attempts/a1/answers/q5').map((c) => c.body)).toEqual([
-        { clientSeq: 3, answer: { type: 'ORDERING', order: ['o1', 'o3', 'o2'] } },
-      ]),
-    );
-  });
-
-  it('ASM-026 (#250): leaving an ordering question by the header "Odeslat kvíz" or a number also saves it; one never opened stays unanswered', async () => {
-    const fake = api({ 'PUT /api/attempts/a1/answers/q5': saving() });
-    vi.stubGlobal('fetch', fake.api);
-    const user = userEvent.setup();
-    render(started(i18n, PATH));
-    await question('Která kost je nejdelší?');
-    await user.click(screen.getByRole('button', { name: t('player.nav.summary') }));
-    expect(await screen.findByRole('button', { name: t('player.summary.goTo', { n: 5 }) })).toBeTruthy();
-    await user.click(screen.getByRole('button', { name: t('player.summary.goTo', { n: 5 }) }));
-    await question('Seřaďte od hlavy.');
-    await user.click(screen.getByRole('button', { name: t('player.submit.button') }));
-    expect(
-      await screen.findByRole('heading', { level: 2, name: t('player.summary.missingTitle', { count: 5 }) }),
-    ).toBeTruthy();
-    await waitFor(() => expect(fake.callsTo('PUT', '/api/attempts/a1/answers/q5')).toHaveLength(1));
+    expect(fake.callsTo('PUT', '/api/attempts/a1/answers/q5')).toHaveLength(0);
   });
 
   it('ASM-014: leaving the question by any means sends what was typed (even without leaving the field)', async () => {

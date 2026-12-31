@@ -5,11 +5,14 @@
 // the key (`correctAnswer.areaName`); neither name is handed to the model (ASM-071). Plain text only (R42, S12).
 import { useCallback, useId, useRef } from 'react';
 import { useTranslation } from '@mish/i18n';
+import { Link } from 'react-router';
 import { isEmptyAnswer } from '@mish/quiz-core';
 import { LazySection, lazyRetry } from '@mish/ui/notification';
 import { ScrollRegion } from '@mish/ui/scroll-region';
 import type { CorrectAnswer, QuizItem, QuizResultItem, StudentAnswer } from '@mish/api-client/assessment';
 import { useTypeLabel } from '../player/labels';
+import { chapterHref } from '../common/chapter-link';
+import { onlyDiacriticsWrong } from './diacritics';
 import { reachScrolled, SceneWait, useNoModel, useSceneBox } from '../player/sceneStage';
 import { canDrawModels } from '../player/webgl';
 import { GoneAnnouncement, GoneMessage, useModelGone } from '../player/modelGone';
@@ -52,7 +55,18 @@ function useAnswerText() {
   };
 }
 
-export function ResultItem({ item, number, total }: { item: QuizResultItem; number: number; total: number }) {
+export function ResultItem({
+  item,
+  number,
+  total,
+  chapter,
+}: {
+  item: QuizResultItem;
+  number: number;
+  total: number;
+  /** The quiz's chapter at the time of the attempt: where a question that did not succeed leads. */
+  chapter?: { id: string; name: string } | undefined;
+}) {
   const { t } = useTranslation('quiz-player');
   const typeLabel = useTypeLabel();
   const answerText = useAnswerText();
@@ -98,33 +112,48 @@ export function ResultItem({ item, number, total }: { item: QuizResultItem; numb
       {/* A long item or three columns are wider than a phone: the table scrolls in a box the keyboard reaches (#320). */}
       {q.type === 'MATCHING' ? (
         <ScrollRegion aria-labelledby={captionId}>
-          <table className={styles.table}>
+          {/* Narrow, the rows are blocks (CSS): the roles keep the table a table, the labels say the columns there. */}
+          <table className={`${styles.table} ${styles.stacked}`} role="table">
             {/* Named like the other tables, by its caption; hidden, the question heading above already says it. */}
             <caption id={captionId} className={styles.visuallyHidden}>
               {t('result.matchingTable')}
             </caption>
-            <thead>
-              <tr>
+            <thead role="rowgroup">
+              <tr role="row">
                 <th scope="col">{t('result.item')}</th>
                 <th scope="col">{t('result.match')}</th>
                 {correct?.type === 'MATCHING' ? <th scope="col">{t('result.correctMatch')}</th> : null}
               </tr>
             </thead>
-            <tbody>
+            <tbody role="rowgroup">
               {q.leftItems.map((left) => {
                 const mine = item.answer?.type === 'MATCHING' ? item.answer.matches[left.itemId] : undefined;
                 const right = correct?.type === 'MATCHING' ? correct.matches[left.itemId] : undefined;
                 return (
-                  <tr key={left.itemId}>
+                  <tr key={left.itemId} role="row">
                     <th scope="row">{left.text}</th>
-                    <td>{mine ? textOf(q.rightItems, mine) : t('result.notMatched')}</td>
-                    {correct?.type === 'MATCHING' ? <td>{right ? textOf(q.rightItems, right) : ''}</td> : null}
+                    <td role="cell">
+                      <span className={styles.cellLabel} aria-hidden="true">
+                        {t('result.match')}
+                      </span>
+                      {mine ? textOf(q.rightItems, mine) : t('result.notMatched')}
+                    </td>
+                    {correct?.type === 'MATCHING' ? (
+                      <td role="cell">
+                        <span className={styles.cellLabel} aria-hidden="true">
+                          {t('result.correctMatch')}
+                        </span>
+                        {right ? textOf(q.rightItems, right) : ''}
+                      </td>
+                    ) : null}
                   </tr>
                 );
               })}
             </tbody>
           </table>
         </ScrollRegion>
+      ) : q.type === 'SINGLE_CHOICE' || q.type === 'MULTIPLE_CHOICE' ? (
+        <Choices item={item} options={q.options} />
       ) : (
         <dl className={styles.answerLine}>
           <dt>{t('result.answer')}</dt>
@@ -147,10 +176,58 @@ export function ResultItem({ item, number, total }: { item: QuizResultItem; numb
         </dl>
       )}
 
+      {onlyDiacriticsWrong(item) ? <p className={styles.text}>{t('result.onlyDiacritics')}</p> : null}
+
+      {item.outcome !== 'correct' && chapter ? (
+        <p className={styles.text}>
+          <Link to={chapterHref(chapter.id)}>{t('result.openChapter', { name: chapter.name })}</Link>
+        </p>
+      ) : null}
+
       {item.question.type === 'TEXTURE_CLICK' ? (
         <ResultScene key={item.questionId} item={item} question={item.question} number={number} />
       ) : null}
     </article>
+  );
+}
+
+/**
+ * All the options of a choice question, the chosen ones marked. The right ones are marked only from `correctAnswer`:
+ * without it (hidden answers) no word, attribute or style tells one option from another but the student's own pick.
+ */
+function Choices({ item, options }: { item: QuizResultItem; options: readonly QuizItem[] }) {
+  const { t } = useTranslation('quiz-player');
+  const { answer, correctAnswer: correct } = item;
+  const idsOf = (a: StudentAnswer | CorrectAnswer | null | undefined): readonly string[] =>
+    a?.type === 'SINGLE_CHOICE' ? [a.itemId] : a?.type === 'MULTIPLE_CHOICE' ? a.itemIds : [];
+  const chosen = new Set(idsOf(answer));
+  const right = correct ? new Set(idsOf(correct)) : null;
+  return (
+    <>
+      {chosen.size === 0 ? (
+        <p className={styles.text}>{answer ? t('result.nothingSelected') : t('result.noAnswer')}</p>
+      ) : null}
+      <ul className={styles.choices} aria-label={t('result.choices')}>
+        {options.map((option) => (
+          <li
+            key={option.itemId}
+            className={styles.choice}
+            data-chosen={chosen.has(option.itemId) || undefined}
+            data-right={right?.has(option.itemId) || undefined}
+          >
+            <span>{option.text}</span>
+            {chosen.has(option.itemId) ? (
+              <span className={`${styles.tag} ${styles.chosenTag}`}>{t('result.answer')}</span>
+            ) : null}
+            {right?.has(option.itemId) ? (
+              <span className={styles.tag} data-tone="correct">
+                {t('result.correctAnswer')}
+              </span>
+            ) : null}
+          </li>
+        ))}
+      </ul>
+    </>
   );
 }
 

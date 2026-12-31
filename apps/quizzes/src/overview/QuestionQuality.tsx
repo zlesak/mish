@@ -45,12 +45,13 @@ export default function QuestionQuality({ overview, quizId }: { overview: QuizRe
       <p className={styles.note}>{t('overview.quality.basis', { count: students })}</p>
       <p className={styles.note}>{t('overview.quality.levelHint')}</p>
       <ScrollRegion className={styles.tableBox} aria-labelledby={captionId}>
-        <table className={styles.table}>
+        {/* Narrow, a question is a block (CSS): the roles keep the table, the labels say the columns there. */}
+        <table className={`${styles.table} ${styles.blocks}`} role="table">
           <caption id={captionId} className={styles.caption}>
             {t('overview.quality.caption')}
           </caption>
-          <thead>
-            <tr>
+          <thead role="rowgroup">
+            <tr role="row">
               <th scope="col">{t('overview.quality.question')}</th>
               <th scope="col" className={styles.number}>
                 {t('overview.quality.success')}
@@ -67,18 +68,26 @@ export default function QuestionQuality({ overview, quizId }: { overview: QuizRe
               </th>
             </tr>
           </thead>
-          <tbody>
+          <tbody role="rowgroup">
             {overview.questions.map((question, index) => {
               const isOpen = open.has(question.questionId);
               const panelId = `quality-detail-${index}`;
               return (
                 <Fragment key={question.questionId}>
-                  <tr>
+                  <tr role="row">
                     <th scope="row">
                       <span className={styles.questionNumber}>{index + 1}.</span> {question.questionText}
                     </th>
-                    <td className={styles.number}>{share(question.firstCorrectShare)}</td>
-                    <td>
+                    <td role="cell" className={styles.number}>
+                      <span className={styles.cellLabel} aria-hidden="true">
+                        {t('overview.quality.success')}
+                      </span>
+                      {share(question.firstCorrectShare)}
+                    </td>
+                    <td role="cell">
+                      <span className={styles.cellLabel} aria-hidden="true">
+                        {t('overview.quality.discrimination')}
+                      </span>
                       {question.discrimination == null ? (
                         <span>
                           {students < DISCRIMINATION_MIN_STUDENTS
@@ -95,9 +104,19 @@ export default function QuestionQuality({ overview, quizId }: { overview: QuizRe
                         </span>
                       )}
                     </td>
-                    <td className={styles.number}>{share(question.firstUnansweredShare)}</td>
-                    <td className={styles.number}>{share(question.timedOutShare)}</td>
-                    <td>
+                    <td role="cell" className={styles.number}>
+                      <span className={styles.cellLabel} aria-hidden="true">
+                        {t('overview.quality.unanswered')}
+                      </span>
+                      {share(question.firstUnansweredShare)}
+                    </td>
+                    <td role="cell" className={styles.number}>
+                      <span className={styles.cellLabel} aria-hidden="true">
+                        {t('overview.quality.timedOut')}
+                      </span>
+                      {share(question.timedOutShare)}
+                    </td>
+                    <td role="cell">
                       <button
                         type="button"
                         className={styles.toggle}
@@ -115,8 +134,8 @@ export default function QuestionQuality({ overview, quizId }: { overview: QuizRe
                     </td>
                   </tr>
                   {isOpen ? (
-                    <tr id={panelId}>
-                      <td colSpan={6} className={styles.detail}>
+                    <tr role="row" id={panelId}>
+                      <td role="cell" colSpan={6} className={styles.detail}>
                         <QuestionDetail
                           question={question}
                           number={index + 1}

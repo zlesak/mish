@@ -39,7 +39,6 @@
       "draft": "⟦Kóóňčěpť⟧"
     },
     "timed": "⟦{minutes, number} mííň⟧",
-    "lastResult": "⟦Ňáápóšlěěďý {percent}⟧",
     "findings": "⟦{count,plural,one{# ňáálěž kěě kóňťřóólě} few{# ňáálěžýý kě kóóňťřólěě} other{# ňáálěžůů kě kóóňťřólěě}}⟧",
     "meta": {
       "chapter": "⟦Káápíťóólá:⟧",
@@ -92,7 +91,9 @@
         "to": "⟦ŮŮpřávěěňó ďóó {date}⟧",
         "issues": "⟦Š ňáálěžýý kě kóóňťřólěě⟧"
       }
-    }
+    },
+    "lastPassed": "⟦Ňáápóšlěěďý šplňěěňó, {percent}⟧",
+    "lastFailed": "⟦Ňáápóšlěěďý ňěěšplňěňóó, {percent}⟧"
   },
   "detail": {
     "title": "⟦Kvííž⟧",
@@ -122,7 +123,9 @@
       "no": "⟦ňěě⟧",
       "author": "⟦ÁÁůťóóř⟧",
       "created": "⟦Výýťvóřěěňó⟧",
-      "updated": "⟦ÁÁkťůáálížóóváňóó⟧"
+      "updated": "⟦ÁÁkťůáálížóóváňóó⟧",
+      "pass": "⟦Šplňěěňí⟧",
+      "passValue": "⟦óóď {percent}⟧"
     },
     "start": {
       "button": "⟦Špůůšťíť kvííž⟧",

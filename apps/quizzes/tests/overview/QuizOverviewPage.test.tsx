@@ -98,7 +98,11 @@ describe('overview of a quiz', () => {
     expect(bands).toHaveLength(10);
     expect(within(bands[6]!).getByText('3')).toBeTruthy();
     expect(within(bands[6]!).getByRole('rowheader').textContent).toBe(
-      t('overview.distribution.range', { from: 60, to: 70 }),
+      t('overview.distribution.range', { from: 60, to: 69 }),
+    );
+    // #1000: bands that do not share a bound.
+    expect(within(bands[9]!).getByRole('rowheader').textContent).toBe(
+      t('overview.distribution.range', { from: 90, to: 100 }),
     );
 
     const questions = screen.getByRole('table', { name: t('overview.questions.caption') });
@@ -109,7 +113,7 @@ describe('overview of a quiz', () => {
     expect(within(second).getByText(/25\s?%/)).toBeTruthy();
     expect(within(second).getByText(/50\s?%/)).toBeTruthy();
     expect(screen.getByRole('link', { name: t('overview.studentsLink') }).getAttribute('href')).toBe(
-      '/quizzes/results?quiz=q1',
+      '/quizzes/q1/results/students',
     );
   });
 
@@ -152,7 +156,7 @@ describe('overview of a quiz', () => {
       expect([impact.has('groupId'), impact.has('courseId')]).toEqual([false, false]);
       expect(await screen.findByText(t('overview.study.wholeQuiz'))).toBeTruthy();
       expect(screen.getByRole('link', { name: t('overview.studentsLink') }).getAttribute('href')).toBe(
-        '/quizzes/results?quiz=q1&group=g1&course=k1',
+        '/quizzes/q1/results/students?group=g1&course=k1',
       );
       expect(await screen.findByText(t('overview.scope.note'))).toBeTruthy();
     });

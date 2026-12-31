@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useId, useRef, useState, use } from 'react';
 import { useParams } from 'react-router';
 import { useTranslation } from '@mish/i18n';
+import { Button } from '@mish/ui/button';
 import type {
   AttemptQuestion,
   MatchingAttemptQuestion,
@@ -188,10 +189,10 @@ export function MatchingInput({ question, answer, onChange }: QuestionInputProps
 
 /**
  * The order an ordering question shows (R41): the order the server shuffled for this attempt until the student moves
- * something; the saved order after that (items it lacks follow in the shuffled order). Leaving a visited ordering
- * question saves exactly this (ASM-026 as rewritten by #250).
+ * something; the saved order after that (items it lacks follow in the shuffled order). It is an answer only once the
+ * student moved an item or said the order is right (ASM-026, #1000): opening and leaving the question saves nothing.
  */
-export function shownOrder(question: OrderingAttemptQuestion, answer: StudentAnswer | undefined): string[] {
+function shownOrder(question: OrderingAttemptQuestion, answer: StudentAnswer | undefined): string[] {
   const known = new Set(question.items.map((i) => i.itemId));
   const saved = answer?.type === 'ORDERING' ? answer.order.filter((id) => known.has(id)) : [];
   return [...saved, ...question.items.map((i) => i.itemId).filter((id) => !saved.includes(id))];
@@ -246,6 +247,15 @@ export function OrderingInput({ question, answer, onChange }: QuestionInputProps
           );
         })}
       </ol>
+      {/* Stays after the press, so the keyboard does not lose its place; a second press changes nothing. */}
+      <Button
+        variant="secondary"
+        onPress={() => {
+          if (answer?.type !== 'ORDERING') onChange({ type: 'ORDERING', order });
+        }}
+      >
+        {t('player.ordering.confirm')}
+      </Button>
       <p role="status" className={styles.visuallyHidden}>
         {announcement}
       </p>

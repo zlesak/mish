@@ -75,7 +75,7 @@
         },
         "items": [
           {
-            "content": "Klikněte na název kvízu. Detail kvízu ukáže popis, hned pod ním tlačítko <b>Spustit kvíz</b> a dál počet otázek a bodů, časový limit, počet povolených pokusů a to, jestli po odeslání uvidíte správné odpovědi.",
+            "content": "Klikněte na název kvízu. Detail kvízu ukáže popis, hned pod ním tlačítko <b>Spustit kvíz</b> a dál počet otázek a bodů, časový limit, počet povolených pokusů hranice pro splnění (60 %) a to, jestli po odeslání uvidíte správné odpovědi.",
             "meta": {},
             "items": []
           }
@@ -171,7 +171,7 @@
             "items": []
           },
           {
-            "content": "<b>Přiřazování</b>: ke každé položce vlevo vyberte v nabídce jednu položku vpravo. <b>Seřazování</b>: položky posunete tlačítky <b>Nahoru</b> a <b>Dolů</b>. Jakmile otázku opustíte (další otázka, shrnutí, odeslání), uloží se zobrazené pořadí jako vaše odpověď; otázka, kterou jste vůbec neotevřeli, zůstane nezodpovězená.",
+            "content": "<b>Přiřazování</b>: ke každé položce vlevo vyberte v nabídce jednu položku vpravo. <b>Seřazování</b>: položky posunete tlačítky <b>Nahoru</b> a <b>Dolů</b>. Zobrazené pořadí se vaší odpovědí stane až prvním posunem, nebo tlačítkem <b>Pořadí je správně</b>; jinak zůstane otázka nezodpovězená.",
             "meta": {},
             "items": []
           },
@@ -354,7 +354,7 @@
         },
         "items": [
           {
-            "content": "Výsledek ukáže skóre s hodnocením (od 90 % <i>Výborně</i>, od 75 % <i>Dobrá práce</i>, od 60 % <i>Splněno</i>, pod tím <i>Nesplněno</i>), počet správných odpovědí a u každé otázky vaši odpověď a jestli byla správně, špatně, nebo nezodpovězena. Správné odpovědi uvidíte jen tehdy, když to autor kvízu povolil; jinak výsledek říká, že je vyučující nezveřejnil. U otázky na model je za písmenem vaší odpovědi vždy i název oblasti, kterou jste vybrali, například <i>Oblast K: collum femoris</i>, a to i bez zveřejněných správných odpovědí; když jsou zveřejněné, uvádí správná odpověď také písmeno i název, například <i>Oblast J: caput femoris</i>. Když model otázky už není dostupný (skrytý nebo smazaný), výsledek to napíše a model neukáže; vaše i správná odpověď zůstanou slovy. Nahoře je lišta s čísly otázek (a na otázce i se skóre), tlačítka <b>Předchozí</b> a <b>Další</b> jsou pod otázkou, na telefonu a tabletu u spodního okraje. U otázky na model stojí model na počítači vedle odpovědí, na užší obrazovce pod nimi.",
+            "content": "Výsledek ukáže skóre s hodnocením (od 90 % <i>Výborně</i>, od 75 % <i>Dobrá práce</i>, od 60 % <i>Splněno</i>, pod tím <i>Nesplněno</i>), hranici pro splnění, počet správných odpovědí a u každé otázky, jestli byla správně, špatně, nebo nezodpovězena. U otázek s výběrem vidíte všechny možnosti a u té, kterou jste zvolili, je napsáno <i>Odpověď</i>; u otázky, která nevyšla, vede odkaz do kapitoly. Pod skóre čtete, co z pokusu vidí vyučující. Správné odpovědi uvidíte jen tehdy, když to autor kvízu povolil (pak výsledek také upozorní, že se vaše otevřená odpověď lišila jen diakritikou); jinak výsledek říká, že je vyučující nezveřejnil. U otázky na model je za písmenem vaší odpovědi vždy i název oblasti, kterou jste vybrali, například <i>Oblast K: collum femoris</i>, a to i bez zveřejněných správných odpovědí; když jsou zveřejněné, uvádí správná odpověď také písmeno i název, například <i>Oblast J: caput femoris</i>. Když model otázky už není dostupný (skrytý nebo smazaný), výsledek to napíše a model neukáže; vaše i správná odpověď zůstanou slovy. Nahoře je lišta s čísly otázek (a na otázce i se skóre), tlačítka <b>Předchozí</b> a <b>Další</b> jsou pod otázkou, na telefonu a tabletu u spodního okraje. U otázky na model stojí model na počítači vedle odpovědí, na užší obrazovce pod nimi.",
             "meta": {},
             "items": []
           },
