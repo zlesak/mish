@@ -9,7 +9,7 @@ import { SUBJECT_MAX_LENGTH } from '@mish/service-kit';
 // (query parameters are also compared with the server's schemas by query-text-contract.test.ts).
 
 const API = path.resolve(__dirname, '../../../docs/api');
-const NAMES = /^(userIds?|ownerIds?|creatorId)$/;
+const NAMES = /^(userIds?|ownerIds?|creatorId|memberIds?|studentIds?|sub)$/;
 
 type Yaml = Record<string, unknown>;
 const load = (file: string) => parse(fs.readFileSync(path.join(API, file), 'utf8')) as Yaml;
@@ -33,12 +33,15 @@ function deref(node: Yaml, file: string): { node: Yaml; file: string } {
 
 const branches = (node: Yaml) => (node['oneOf'] ?? node['anyOf'] ?? node['allOf'] ?? []) as Yaml[];
 
+const isString = ({ type }: Yaml) => type === undefined || (Array.isArray(type) ? type : [type]).includes('string');
+
 /** The maxLength of every string a schema of a subject admits (arrays and alternatives included). */
 function maxima(schema: Yaml, file: string): unknown[] {
   const { node, file: f } = deref(schema, file);
   if (branches(node).length > 0) return branches(node).flatMap((b) => maxima(b, f));
   if (node['type'] === 'array') return maxima(node['items'] as Yaml, f);
-  return [node['maxLength']];
+  // An alternative that is no string (`null`, a number) has no length.
+  return isString(node) ? [node['maxLength']] : [];
 }
 
 /** `where → maxima` of the subject-named properties anywhere below a request body schema. */
