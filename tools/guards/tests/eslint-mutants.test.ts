@@ -486,6 +486,13 @@ const mutants: Mutant[] = [
     code: 'export const size = ({ sessionStorage } = window) => sessionStorage.length;\n',
     expectRule: 'mish/guarded-storage',
   },
+  {
+    rule: '#841',
+    name: 'a storage assigned out of window',
+    file: 'apps/shell/src/mutant.ts',
+    code: 'let store: Storage;\nexport const size = () => {\n  ({ localStorage: store } = window);\n  return store.length;\n};\n',
+    expectRule: 'mish/guarded-storage',
+  },
 ];
 
 describe('ESLint guards fire on mutants', () => {
