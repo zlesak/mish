@@ -175,13 +175,6 @@ const sign = (n: number) => (n < 0 ? '-' : '+');
 export const viewIdOf = (vector: Vec3): string =>
   vector.map((n, i) => (n === 0 ? '' : `${sign(n)}${AXES[i]!}`)).join('');
 
-/** The axes of a view as text, with U+2212 for minus: `+X +Z`. */
-export const viewText = (vector: Vec3): string =>
-  vector
-    .map((n, i) => (n === 0 ? '' : `${n < 0 ? '\u2212' : '+'}${AXES[i]!.toUpperCase()}`))
-    .filter(Boolean)
-    .join(' ');
-
 /** The 26 views: faces (in the order of `VIEW_PRESETS`), then edges, then corners (also the DOM order). */
 export const CUBE_VIEWS: readonly CubeView[] = (() => {
   const faces = CUBE_FACES.map((face) => {
