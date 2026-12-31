@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { expect, type Page } from '@playwright/test';
 import { texts } from './texts';
+import { waitOutUploadLimit } from './upload-limit';
 
 const fixtures = path.resolve(import.meta.dirname, '../fixtures/models');
 
@@ -99,6 +100,7 @@ export async function uploadModel(
   page: Page,
   { name, files = allModelFiles(), publish }: { name: string; files?: UploadFile[]; publish: boolean },
 ): Promise<string> {
+  await waitOutUploadLimit(page);
   await page.goto('/models/new');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(texts.models.create.title);
   await page.getByRole('textbox', { name: texts.models.form.name }).fill(name);

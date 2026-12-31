@@ -9,6 +9,7 @@ import { modelRendered } from '../lib/scene';
 import { readSeed } from '../lib/seed';
 import { useSession } from '../lib/session';
 import { texts } from '../lib/texts';
+import { waitOutUploadLimit } from '../lib/upload-limit';
 
 const t = texts.models;
 const renamed = (file: UploadFile, name: string): UploadFile => ({ ...file, name });
@@ -30,6 +31,7 @@ test(
   async ({ page, context }) => {
     test.setTimeout(240_000);
     await useSession(context, 'alice');
+    await waitOutUploadLimit(page);
     const name = `Tři textury ${Date.now()}`;
     await page.goto('/models/new');
     await page.getByRole('textbox', { name: t.form.name }).fill(name);
@@ -156,6 +158,7 @@ test(
   async ({ page, context }) => {
     test.setTimeout(120_000);
     await useSession(context, 'alice');
+    await waitOutUploadLimit(page);
     const name = `Oprava oblastí ${Date.now()}`;
     let id: string | undefined;
     try {
