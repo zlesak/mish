@@ -333,9 +333,9 @@ function run(seed: number, on: boolean, log: string[]) {
   while (undoDepth(editor.state) > 0) history(true);
   const bare = (doc: PmNode) =>
     doc.content.content.map((node) =>
-      // Block ids aside: a range copied or dragged across names can give a block a new one (the editor's block ids).
+      // A name with its id, under which the subchapter's model is stored; of the other blocks the id is left aside.
       node.type.name === 'heading'
-        ? node.textContent + String(node.attrs['level'])
+        ? `${String(node.attrs['bid'])} ${node.textContent} ${String(node.attrs['level'])}`
         : JSON.stringify(node.toJSON()).replace(/"bid":"[^"]*",?/g, ''),
     );
   // A picture taken away outside the history leaves the steps around it only partly undoable: the names still are.
@@ -359,5 +359,10 @@ describe.each([
       }
     }
     run(1, on, []);
+  });
+
+  // Sequences of a longer run in which an edit gave blocks new ids.
+  it('gives every name its id back with undo', () => {
+    for (const seed of [1976, 2218, 2699, 2704, 3322, 3856]) run(seed, on, []);
   });
 });
