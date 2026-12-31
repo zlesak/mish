@@ -1,14 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import {
-  BSON,
-  ObjectId,
-  type ClientSession,
-  type Collection,
-  type Db,
-  type Filter,
-  type MongoClient,
-  type Sort,
-} from 'mongodb';
+import { BSON, ObjectId, type ClientSession, type Collection, type Db, type MongoClient } from 'mongodb';
 import { areaExists, checkChapter, normalizeSearchText, type ChapterContent } from '@mish/content';
 import {
   decide,
@@ -21,7 +12,6 @@ import {
   ok,
   type AppError,
   type AuditLog,
-  type PendingFilter,
   type PermissionMatrix,
   type Principal,
   type Result,
@@ -30,24 +20,15 @@ import {
   withTransaction,
 } from '@mish/service-kit';
 import type { EventData, EventType } from '../../shared/events';
-import {
-  chapterFacts,
-  filterNeedsGroups,
-  grantActive,
-  readFilter,
-  type AccessCheck,
-  type ChapterAccessFields,
-} from './access';
+import { chapterFacts, grantActive, type AccessCheck, type ChapterAccessFields } from './access';
 import {
   CHAPTERS_COLLECTION,
   GROUP_GUARD_TTL_MS,
   GROUP_GUARDS_COLLECTION,
   type GroupGuardDocument,
-  LIST_PROJECTION,
   OTHER_WRITE_BSON_BUDGET,
   MAX_ACCESS_GRANTS,
   MAX_COLLABORATORS,
-  toQuickView,
   toView,
   type AccessGrantDocument,
   type AccessGrantView,
@@ -57,17 +38,13 @@ import {
   type ChapterInput,
   type CollaboratorRight,
   type ChapterView,
-  type ListQuery,
   type OwnerChange,
-  type QuickChapterView,
 } from './chapter';
 import { ModelsPublicApi } from '../models';
 import { UsersPublicApi } from '../users';
-import { ChapterTextSearch, GroupDirectory, OwnerDirectory } from './ports';
+import { GroupDirectory, OwnerDirectory } from './ports';
 import { ImagesService, type ImageActor } from './images';
-import { literalRegex } from '../../shared/query-text';
 import { parseGrantInput, parseInterval, sameGrant, type AccessGrantInput } from '../../shared/grant-input';
-import { withModelPictures } from './model-pictures';
 import { deleteReadingOfChapter } from './reading/reading';
 import { forgetGroupInCourses, reconcileChapter } from './course-grants';
 import { storeChapterIssues } from './chapter-issues';
@@ -112,13 +89,6 @@ export async function writeCollaborators(
 
 const EVENT_VERSION = 1;
 
-/**
- * `listChapters?shareable=true` (SRC-026, ADR 0010 R101), decided by the controller from the matrix: `all` = no
- * narrowing (the admin adds any chapter), `mine` = the caller's own and shared chapters (a teacher), `none` = nothing
- * (a student).
- */
-export type Shareable = 'all' | 'mine' | 'none';
-
 /** A collaborator as the owner and the admin see them (CRS-034): `sub`, name, login and right, nothing else (S7). */
 export interface ChapterCollaboratorView {
   readonly userId: string;
@@ -146,7 +116,6 @@ export class ChaptersService {
     private readonly events: DomainEventPublisher,
     private readonly models: ModelsPublicApi,
     private readonly owners: OwnerDirectory,
-    private readonly search: ChapterTextSearch,
     private readonly users: UsersPublicApi,
     private readonly groups: GroupDirectory,
     private readonly images: ImagesService,
@@ -181,86 +150,6 @@ export class ChaptersService {
 
   get(id: string): Promise<ChapterDocument | null> {
     return this.collection.findOne({ _id: id });
-  }
-
-  // ------------------------------------------------------------------------------------------------------- reading
-
-  /**
-   * listChapters: the access filter from the matrix (CRS-001/002, R35, D7) is part of the query, so inaccessible
-   * chapters are left out of the elements *and* of `total` (#91 F34); no 403.
-   */
-  async list(
-    query: ListQuery,
-    filter: PendingFilter,
-    principal: Principal,
-    shareable: Shareable = 'all',
-  ): Promise<{ total: number; page: number; elements: QuickChapterView[] }> {
-    const empty = { total: 0, page: query.page, elements: [] };
-    if (shareable === 'none') return empty;
-    // CRS-016: the caller's groups on this request (S6), only when the access filter can depend on them.
-    const groupIds = filterNeedsGroups(filter) ? await this.groups.groupIdsOf(principal.sub) : [];
-    const access = readFilter(filter, principal, groupIds, new Date());
-    if (access === null) return empty;
-    const and: Filter<ChapterDocument>[] = [access];
-    // SRC-026 (R101): the course editor's picker – the caller's own chapters and the ones shared with her.
-    if (shareable === 'mine')
-      and.push({ $or: [{ ownerId: principal.sub }, { 'collaborators.userId': principal.sub }] });
-    // `name` and `searchText` both given = both apply (AND), neither silently wins (DEVCR-M2-5 NIT4).
-    // SRC-008: every name is matched on its stored folded key, the typed text folded the same way and then escaped.
-    const name = normalizeSearchText(query.name ?? '');
-    if (name) and.push({ nameKey: { $regex: literalRegex(name) } });
-    // SRC-007, R26: `searchText` = the name contains it (here, at once) OR the indexed text contains every word of it
-    // (the `search` projection, after its consumer ran, AS-05). The ids come without authorization; the access filter
-    // above and the other filters still apply to them.
-    const searchText = query.searchText?.trim();
-    const searchKey = normalizeSearchText(searchText ?? '');
-    if (searchText && searchKey) {
-      const ids = await this.search.matchChapterIds(searchText);
-      and.push({ $or: [{ nameKey: { $regex: literalRegex(searchKey) } }, { _id: { $in: [...ids] } }] });
-    }
-    if (query.creatorId !== undefined) and.push({ creatorId: { $in: query.creatorId } });
-    const creatorName = normalizeSearchText(query.creatorName ?? '');
-    if (creatorName) and.push({ creatorNameKey: { $regex: literalRegex(creatorName) } });
-    if (query.ownerId !== undefined) and.push({ ownerId: query.ownerId });
-    if (query.state !== undefined) and.push({ state: query.state });
-    if (query.modelId !== undefined) and.push({ modelIds: { $in: query.modelId } });
-    // CH-039 (PV-8): the stored projection; the caller's filter is then chapter.list-issues' alone (the controller).
-    if (query.hasIssues === true) and.push({ issueCount: { $gt: 0 } });
-    if (query.modelName !== undefined && normalizeSearchText(query.modelName)) {
-      const ids = await this.models.findModelIdsByName(query.modelName.trim());
-      if (ids.length === 0) return empty;
-      and.push({ modelIds: { $in: [...ids] } });
-    }
-    const range = (from?: string, to?: string) => ({
-      ...(from === undefined ? {} : { $gte: new Date(from) }),
-      ...(to === undefined ? {} : { $lte: new Date(to) }),
-    });
-    if (query.createdFrom !== undefined || query.createdTo !== undefined) {
-      and.push({ created: range(query.createdFrom, query.createdTo) });
-    }
-    if (query.updatedFrom !== undefined || query.updatedTo !== undefined) {
-      and.push({ updated: range(query.updatedFrom, query.updatedTo) });
-    }
-    const where: Filter<ChapterDocument> = and.length === 1 ? and[0]! : { $and: and };
-    const dir = query.sortDir === 'asc' ? 1 : -1;
-    const field =
-      query.sortBy === 'name' ? 'nameKey' : query.sortBy === 'creatorName' ? 'creatorNameKey' : query.sortBy;
-    const sort: Sort = { [field]: dir, _id: dir };
-    const [docs, total] = await Promise.all([
-      this.collection
-        .find(where, { projection: LIST_PROJECTION })
-        .sort(sort)
-        .skip(query.page * query.size)
-        .limit(query.size)
-        .toArray(),
-      this.collection.countDocuments(where),
-    ]);
-    const view = (d: ChapterDocument) =>
-      query.hasIssues === true
-        ? { ...toQuickView(d, principal), issueCount: d.issueCount ?? 0 }
-        : toQuickView(d, principal);
-    const elements = await withModelPictures(this.models, principal, docs.map(view));
-    return { total, page: query.page, elements };
   }
 
   // -------------------------------------------------------------------------------------------------------- writes
