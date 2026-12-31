@@ -4,7 +4,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { SIDE_PANEL_KEY, SidePanelEdge } from '../src/SidePanelEdge';
+import { handlePlace, SIDE_PANEL_KEY, SidePanelEdge } from '../src/SidePanelEdge';
 
 const labels = { width: 'Width', value: (percent: number) => `${percent} %`, fold: 'Fold', unfold: 'Unfold' };
 const column = (px: number) => `clamp(min(20rem, 50%), ${px}px, calc(100% - min(22rem, 50%)))`;
@@ -41,8 +41,8 @@ function Layout({ fold = true }: { fold?: boolean }) {
   );
 }
 
-const pointer = (type: 'pointerDown' | 'pointerMove' | 'pointerUp', x: number) =>
-  fireEvent[type](separator(), { clientX: x, pointerId: 1, button: 0, pointerType: 'touch' });
+const pointer = (type: 'pointerDown' | 'pointerMove' | 'pointerUp', x: number, pointerId = 1) =>
+  fireEvent[type](separator(), { clientX: x, pointerId, button: 0, pointerType: 'touch' });
 
 describe('the edge of the panel', () => {
   it('is a separator with the share of the layout as its value, and the usual width untouched', () => {
@@ -80,6 +80,47 @@ describe('the edge of the panel', () => {
     expect(separator().getAttribute('aria-valuenow')).toBe('65');
     pointer('pointerMove', 100);
     expect(sized()).toBe(column(648));
+  });
+
+  it('keeps to the first pointer while it drags: another one neither takes over nor ends it', () => {
+    render(<Layout />);
+    pointer('pointerDown', 484);
+    pointer('pointerDown', 700, 2);
+    pointer('pointerMove', 800, 2);
+    pointer('pointerUp', 800, 2);
+    pointer('pointerMove', 604);
+    expect(sized()).toBe(column(600));
+    pointer('pointerUp', 604);
+    expect(localStorage.getItem(SIDE_PANEL_KEY)).toBe('600');
+  });
+
+  it.each([
+    ['the usual width', null],
+    ['the chosen width', 400],
+  ])('returns %s on Escape during a drag and stores nothing', (_name, chosen) => {
+    if (chosen) localStorage.setItem(SIDE_PANEL_KEY, String(chosen));
+    render(<Layout />);
+    const before = sized();
+    pointer('pointerDown', (chosen ?? USUAL) + 4);
+    pointer('pointerMove', 604);
+    fireEvent.keyDown(separator(), { key: 'Escape' });
+    expect(sized()).toBe(before);
+    pointer('pointerMove', 640);
+    pointer('pointerUp', 640);
+    expect(sized()).toBe(before);
+    expect(localStorage.getItem(SIDE_PANEL_KEY)).toBe(chosen ? String(chosen) : null);
+  });
+
+  it('ends a drag when the panel is folded under it, and can be dragged again', () => {
+    render(<Layout />);
+    pointer('pointerDown', 484);
+    pointer('pointerMove', 604);
+    fireEvent.click(screen.getByRole('button', { name: 'Fold' }));
+    expect(localStorage.getItem(SIDE_PANEL_KEY)).toBe('600');
+    fireEvent.click(screen.getByRole('button', { name: 'Unfold' }));
+    pointer('pointerDown', 604, 2);
+    pointer('pointerMove', 504, 2);
+    expect(sized()).toBe(column(500));
   });
 
   it('chooses nothing by a press that does not move', () => {
@@ -135,5 +176,21 @@ describe('the edge of the panel', () => {
     render(<Layout />);
     fireEvent.keyDown(separator(), { key: 'End' });
     expect(sized()).toBe(column(648));
+  });
+});
+
+describe('the place of the handle', () => {
+  it('is mid height, also beside controls that leave the middle free', () => {
+    expect(handlePlace(800, 55, [])).toBe(400);
+    expect(handlePlace(800, 55, [[10, 200]])).toBe(400);
+  });
+
+  it('moves to the nearest place clear of a control: under an open list, over a bar at the foot', () => {
+    expect(handlePlace(800, 55, [[10, 450]])).toBe(509);
+    expect(handlePlace(800, 55, [[380, 800]])).toBe(321);
+  });
+
+  it('keeps to the foot where nothing is clear', () => {
+    expect(handlePlace(400, 55, [[0, 400]])).toBe(345);
   });
 });

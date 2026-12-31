@@ -225,18 +225,12 @@
     grid-area: 1 / 2;
   }
 
-  /* Room for the half of the handle that lies over the scene, so it covers none of its controls. */
   .layout:not([data-plain]) .stage {
     grid-area: 1 / 3;
-    padding-inline-start: calc(var(--mish-size-target-min) / 2);
   }
 
   .layout[data-collapsed]:not([data-plain]) {
     grid-template-columns: 0 0 minmax(0, 1fr);
-  }
-
-  .layout[data-collapsed]:not([data-plain]) .stage {
-    padding-inline-start: var(--mish-size-target-min);
   }
 
   /* Folded: the panel takes no room; its h1 is still read. */

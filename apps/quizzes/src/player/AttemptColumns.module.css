@@ -305,15 +305,6 @@
     grid-area: stage;
     min-block-size: 20rem;
   }
-
-  /* Room for the half of the handle that lies over the scene, so it covers none of its controls. */
-  .layout:has(.stage:not(:empty)) .stage {
-    padding-inline-start: calc(var(--mish-size-target-min) / 2);
-  }
-
-  .layout[data-folded]:has(.stage:not(:empty)) .stage {
-    padding-inline-start: var(--mish-size-target-min);
-  }
 }
 
 /* The window's height, above the cookie bar (#661): only the text column scrolls. */

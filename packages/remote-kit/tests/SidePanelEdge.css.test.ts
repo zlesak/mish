@@ -1,0 +1,22 @@
+// jsdom lays nothing out: where the strip and the handle stand is checked in the stylesheet (#995).
+import fs from 'node:fs';
+import path from 'node:path';
+import { describe, expect, it } from 'vitest';
+
+const css = fs
+  .readFileSync(path.join(__dirname, '../src/SidePanelEdge.module.css'), 'utf8')
+  .replace(/\/\*[\s\S]*?\*\//g, '');
+const rule = (selector: string) =>
+  [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].find(([, name]) => name!.trim() === selector)?.[2] ?? '';
+
+describe('what lies over the scene', () => {
+  it('keeps the strip for dragging off the scrollbar of the panel', () => {
+    expect(rule('.separator')).toContain('inset-inline-start: 0;');
+  });
+
+  it('starts the handle at the edge, and only its bulge takes the pointer', () => {
+    expect(rule('.handle')).toContain('inset-inline-start: 0;');
+    expect(rule('.handle')).toContain('pointer-events: none;');
+    expect(rule('.bulge path')).toContain('pointer-events: visiblefill;');
+  });
+});

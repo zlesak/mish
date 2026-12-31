@@ -68,10 +68,10 @@ describe('the layout of a model detail (#613)', () => {
     expect(tall).toMatch(/\.info > \* \{\s*flex: none;/);
   });
 
-  it('#995: a folded panel takes no room, and the handle covers nothing of the scene', () => {
+  it('#995: a folded panel takes no room, and the scene starts at its edge', () => {
     const wide = media(`screen and ${WIDE_QUERY}`);
     expect(wide).toMatch(/\[data-collapsed\]:not\(\[data-plain\]\) \{\s*grid-template-columns: 0 0 minmax\(0, 1fr\);/);
-    expect(wide).toContain('padding-inline-start: calc(var(--mish-size-target-min) / 2);');
+    expect(css).not.toContain('padding-inline-start: calc(var(--mish-size-target-min)');
   });
 
   it('hides a collapsed column on a screen only, and leaves its h1 to be read', () => {

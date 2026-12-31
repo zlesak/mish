@@ -219,8 +219,9 @@ describe('the edge between the text and the scene (#995)', () => {
     expect(reader).not.toContain('.toggle');
   });
 
-  it('leaves the half of the handle beside the controls of the scene', () => {
-    expect(reader).toContain('padding-inline-start: calc(var(--mish-size-target-min) / 2);');
+  it('takes no room of the scene for the handle', () => {
+    expect(reader).not.toContain('padding-inline-start: calc(var(--mish-size-target-min)');
+    expect(reader).not.toContain('padding-inline-start: var(--mish-size-target-min);');
   });
 });
 

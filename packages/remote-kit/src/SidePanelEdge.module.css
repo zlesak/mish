@@ -1,5 +1,6 @@
 /* The edge between the panel and the scene (SidePanelEdge). A column without width, as high as the scene and in sight
-   with it, so the handle stands in the middle of the window. */
+   with it, so the handle stands in the middle of the window.
+   The scene starts right here: the edge takes no room of it. */
 .edge {
   position: sticky;
   z-index: var(--mish-z-header);
@@ -14,12 +15,13 @@
   max-block-size: 100%;
 }
 
-/* Wider than the line it shows, to be taken hold of. */
+/* Wider than the line it shows, to be taken hold of. Over the scene only: the panel's scrollbar ends at the edge, and
+   the controls of the scene begin a space from it. */
 .separator {
   position: absolute;
   inset-block: 0;
-  inset-inline-start: calc(-1 * var(--mish-space-3));
-  inline-size: var(--mish-space-6);
+  inset-inline-start: 0;
+  inline-size: var(--mish-space-2);
   cursor: col-resize;
   touch-action: none;
 }
@@ -29,7 +31,7 @@
   content: '';
   position: absolute;
   inset-block: 0;
-  inset-inline-start: calc(50% - var(--mish-border-width));
+  inset-inline-start: 0;
   border-inline-start: var(--mish-border-width) solid var(--mish-color-border);
 }
 
@@ -44,7 +46,8 @@
   outline-offset: calc(-1 * var(--mish-focus-width));
 }
 
-/* A round handle, half over the scene; its box is the target. */
+/* The handle is a bulge of the panel's edge over the scene: one piece with the panel, in its colour, its line going
+   round it. It stands at mid height, or beside where a control of the scene is (SidePanelEdge). */
 .handle {
   position: absolute;
   inset-block-start: 50%;
@@ -53,28 +56,64 @@
   align-items: center;
   justify-content: center;
   inline-size: var(--mish-size-target-min);
-  block-size: var(--mish-size-target-min);
+  block-size: calc(2.5 * var(--mish-size-target-min));
   padding: 0;
-  border: var(--mish-border-width) solid var(--mish-color-border);
-  border-radius: 50%;
-  background: var(--mish-color-surface);
+  border: 0;
+  background: none;
   color: var(--mish-color-ink);
-  cursor: pointer;
-  translate: -50% -50%;
-}
-
-.handle:hover {
-  background: var(--mish-color-surface-tint);
-}
-
-.handle:focus-visible {
-  outline: var(--mish-focus-width) solid var(--mish-color-focus);
-  outline-offset: var(--mish-focus-offset);
-}
-
-/* A folded panel: the handle stands whole at the edge of the window. */
-.edge[data-folded] .handle {
   translate: 0 -50%;
+
+  /* Only the bulge takes the pointer, not the corners of its box. */
+  pointer-events: none;
+}
+
+.bulge {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  overflow: visible;
+  fill: var(--mish-color-bg);
+  stroke: var(--mish-color-border);
+  stroke-width: var(--mish-border-width);
+}
+
+.bulge path {
+  pointer-events: visiblefill;
+  cursor: pointer;
+}
+
+.arrow {
+  position: relative;
+  pointer-events: none;
+}
+
+.handle:hover .bulge {
+  fill: var(--mish-color-surface-tint);
+}
+
+/* The ring is the bulge's own line; the transparent outline still shows where the focus is in forced colours. */
+.handle:focus-visible {
+  outline: var(--mish-focus-width) solid transparent;
+}
+
+.handle:focus-visible .bulge {
+  stroke: var(--mish-color-focus);
+  stroke-width: var(--mish-focus-width);
+}
+
+/* A drawing is not given the system colours by itself. */
+@media (forced-colors: active) {
+  /* stylelint-disable scale-unlimited/declaration-strict-value -- system colours of the forced palette */
+  .bulge {
+    fill: buttonface;
+    stroke: buttontext;
+  }
+
+  .handle:focus-visible .bulge {
+    stroke: highlight;
+  }
+  /* stylelint-enable scale-unlimited/declaration-strict-value */
 }
 
 @media print {

@@ -551,15 +551,10 @@
 
   .columns:not([data-plain]) .model {
     grid-area: 1 / 3;
-    padding-inline-start: calc(var(--mish-size-target-min) / 2);
   }
 
   .columns:not([data-plain])[data-enlarged] {
     grid-template-columns: 0 0 minmax(0, 1fr);
-  }
-
-  .columns:not([data-plain])[data-enlarged] .model {
-    padding-inline-start: var(--mish-size-target-min);
   }
 
   .columns[data-enlarged] .textColumn {

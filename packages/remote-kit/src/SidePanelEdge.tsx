@@ -1,5 +1,5 @@
 // The edge between the panel at the left and the scene (#995), on every page that has the two: a separator that gives
-// the panel its width, by mouse, touch, pen and keyboard, and the handle in its middle that folds the panel. It stands
+// the panel its width, by mouse, touch, pen and keyboard, and the handle bulging from it that folds the panel. It stands
 // in the layout's grid between the two, in a column without width; the layout takes the width as `--side-panel` for its
 // first column and keeps its own for when that is not set. Folding is the layout's, so are the texts.
 import { useEffect, useLayoutEffect, useRef, type FocusEvent, type PointerEvent } from 'react';
@@ -14,6 +14,24 @@ const LEAST_PANEL_REM = 20;
 const LEAST_SCENE_REM = 22;
 /** What one press of an arrow adds or takes. */
 const STEP_PX = 16;
+
+/** What a viewer of a model and a reader's scene put over the scene; the handle keeps off them. */
+const CONTROLS = '[data-callout-obstacle], [data-panel-content], h2';
+const CLEAR_PX = 4;
+/** The share of the handle's height, from its middle, that bulges as far as the controls begin; its ends run flat. */
+const BULGE_SHARE = 0.37;
+
+/**
+ * Where the middle of the handle goes, from the top of an edge `height` high: its middle, or the nearest place where the
+ * handle (`half` above and below) meets no control (`busy`, from and to). With no such place, the foot.
+ */
+export function handlePlace(height: number, half: number, busy: [number, number][]): number {
+  const taken = busy.map(([from, to]) => [from - half - CLEAR_PX, to + half + CLEAR_PX] as const);
+  const free = (y: number) => y >= half && y <= height - half && !taken.some(([from, to]) => y > from && y < to);
+  const places = [height / 2, ...taken.flat()].filter(free);
+  places.sort((a, b) => Math.abs(a - height / 2) - Math.abs(b - height / 2));
+  return places[0] ?? height - half;
+}
 
 /** The same limits for the stylesheet, so a smaller window or larger text needs no script. */
 const column = (width: number) =>
@@ -67,8 +85,9 @@ export interface SidePanelEdgeProps {
 export function SidePanelEdge({ labels, folded, onFold, onFocus, onBlur }: SidePanelEdgeProps) {
   const ref = useRef<HTMLDivElement>(null);
   const separatorRef = useRef<HTMLDivElement>(null);
-  /** Where in the separator the pointer took it, and the width it has been dragged to. */
-  const dragRef = useRef<{ pointer: number; grip: number; width: number | null } | null>(null);
+  const handleRef = useRef<HTMLButtonElement>(null);
+  /** The pointer that drags, where it took the edge, the width before it and the one it has been dragged to. */
+  const dragRef = useRef<{ pointer: number; grip: number; before: string; width: number | null } | null>(null);
 
   /** The panel as it is laid out now: it ends where the edge stands. */
   const measure = () => {
@@ -90,6 +109,22 @@ export function SidePanelEdge({ labels, folded, onFold, onFocus, onBlur }: SideP
     separator.setAttribute('aria-valuemax', String(share(most)));
     separator.setAttribute('aria-valuenow', String(now));
     separator.setAttribute('aria-valuetext', labels.value(now));
+  };
+
+  /** The scene is the edge's next neighbour; a control near its left side moves the handle up or down. */
+  const place = () => {
+    const handle = handleRef.current;
+    const edge = ref.current?.getBoundingClientRect();
+    if (!handle || !edge?.height) return;
+    const reach = edge.left + handle.offsetWidth + CLEAR_PX;
+    const busy = [...(ref.current?.nextElementSibling?.querySelectorAll(CONTROLS) ?? [])]
+      .map((control) => control.getBoundingClientRect())
+      .filter((box) => box.width && box.height && box.left < reach && box.right > edge.left)
+      .map((box): [number, number] => [box.top - edge.top, box.bottom - edge.top]);
+    // An edge taller than the window (a page that scrolls as a whole) has the handle within the first window.
+    const room = Math.min(edge.height, window.innerHeight);
+    const at = handlePlace(room, handle.offsetHeight * BULGE_SHARE, busy);
+    handle.style.insetBlockStart = at === edge.height / 2 ? '' : `${at}px`;
   };
 
   const apply = (width: number | null) => {
@@ -115,24 +150,37 @@ export function SidePanelEdge({ labels, folded, onFold, onFocus, onBlur }: SideP
     return () => apply(null);
   }, []);
   // The value follows the window, the text size and the folding.
-  useLayoutEffect(report);
-  const reportRef = useRef(report);
+  useLayoutEffect(() => {
+    report();
+    place();
+  });
+  const followRef = useRef({ report, place });
   useEffect(() => {
-    reportRef.current = report;
+    followRef.current = { report, place };
   });
   useEffect(() => {
     const layout = ref.current?.parentElement;
-    if (!layout || typeof ResizeObserver === 'undefined') return undefined;
+    const scene = ref.current?.nextElementSibling;
+    if (!layout) return undefined;
     let frame = 0;
     // Nothing is rendered in the report of an observer (a "ResizeObserver loop").
-    const observer = new ResizeObserver(() => {
+    const later = () => {
       cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => reportRef.current());
-    });
-    observer.observe(layout);
+      frame = requestAnimationFrame(() => {
+        followRef.current.report();
+        followRef.current.place();
+      });
+    };
+    const resize = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(later);
+    resize?.observe(layout);
+    if (scene) resize?.observe(scene);
+    // The viewer comes later than the page, and its panels open, close and filter.
+    const controls = new MutationObserver(later);
+    if (scene) controls.observe(scene, { subtree: true, childList: true, attributeFilter: ['hidden'] });
     return () => {
       cancelAnimationFrame(frame);
-      observer.disconnect();
+      resize?.disconnect();
+      controls.disconnect();
     };
   }, []);
 
@@ -142,6 +190,24 @@ export function SidePanelEdge({ labels, folded, onFold, onFocus, onBlur }: SideP
     ref.current?.removeAttribute('data-dragging');
     if (drag && drag.width !== null) store(drag.width);
   };
+  /** Another pointer neither ends nor takes over a drag. */
+  const release = (event: PointerEvent) => {
+    if (dragRef.current?.pointer === event.pointerId) drop();
+  };
+  const cancel = () => {
+    const drag = dragRef.current;
+    const style = ref.current?.parentElement?.style;
+    if (!drag || !style) return;
+    if (drag.before) style.setProperty('--side-panel', drag.before);
+    else style.removeProperty('--side-panel');
+    drag.width = null;
+    drop();
+    report();
+  };
+  // The separator goes with a folded panel, and no release comes from it.
+  useEffect(() => {
+    if (folded) drop();
+  }, [folded]);
 
   return (
     <div
@@ -162,13 +228,14 @@ export function SidePanelEdge({ labels, folded, onFold, onFocus, onBlur }: SideP
           className={styles.separator}
           onPointerDown={(event: PointerEvent<HTMLDivElement>) => {
             const edge = ref.current;
-            if (event.button !== 0 || !edge) return;
+            if (event.button !== 0 || !edge || dragRef.current) return;
             // No selection of the text under the pointer; the keyboard comes here all the same.
             event.preventDefault();
             event.currentTarget.focus({ preventScroll: true });
             event.currentTarget.setPointerCapture?.(event.pointerId);
             const grip = event.clientX - edge.getBoundingClientRect().left;
-            dragRef.current = { pointer: event.pointerId, grip, width: null };
+            const before = edge.parentElement?.style.getPropertyValue('--side-panel') ?? '';
+            dragRef.current = { pointer: event.pointerId, grip, before, width: null };
             edge.setAttribute('data-dragging', '');
           }}
           onPointerMove={(event) => {
@@ -180,15 +247,21 @@ export function SidePanelEdge({ labels, folded, onFold, onFocus, onBlur }: SideP
             if (drag.width === null && Math.abs(wanted - size.panel) < 1) return;
             drag.width = set(wanted);
           }}
-          onPointerUp={drop}
-          onPointerCancel={drop}
-          onLostPointerCapture={drop}
+          onPointerUp={release}
+          onPointerCancel={release}
+          onLostPointerCapture={release}
           onDoubleClick={() => {
             apply(null);
             store(null);
             report();
           }}
           onKeyDown={(event) => {
+            if (event.key === 'Escape' && dragRef.current) {
+              event.preventDefault();
+              event.stopPropagation();
+              cancel();
+              return;
+            }
             const size = measure();
             if (!size || event.altKey || event.ctrlKey || event.metaKey) return;
             const wanted = {
@@ -207,12 +280,16 @@ export function SidePanelEdge({ labels, folded, onFold, onFocus, onBlur }: SideP
       {onFold ? (
         <button
           type="button"
+          ref={handleRef}
           className={styles.handle}
           aria-label={folded ? labels.unfold : labels.fold}
           aria-expanded={!folded}
           onClick={() => onFold(!folded)}
         >
-          <svg aria-hidden="true" viewBox="0 0 16 16" width="16" height="16">
+          <svg aria-hidden="true" className={styles.bulge} viewBox="0 0 44 110" preserveAspectRatio="none">
+            <path d="M0 0C0 22 44 25 44 55S0 88 0 110" vectorEffect="non-scaling-stroke" />
+          </svg>
+          <svg aria-hidden="true" className={styles.arrow} viewBox="0 0 16 16" width="16" height="16">
             <path d={folded ? 'M6 3l5 5-5 5' : 'M10 3L5 8l5 5'} fill="none" stroke="currentColor" strokeWidth="2" />
           </svg>
         </button>
