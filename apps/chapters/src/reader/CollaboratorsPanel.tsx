@@ -275,8 +275,8 @@ export default function CollaboratorsPanel({
                     { id: 'share', label: t('collaborators.right.option.share') },
                     { id: 'edit', label: t('collaborators.right.option.edit') },
                   ]}
-                  selectedKey={c.right}
-                  onSelectionChange={(key) => {
+                  value={c.right}
+                  onChange={(key) => {
                     if (isRight(key)) void changeRight(c, key);
                   }}
                 />

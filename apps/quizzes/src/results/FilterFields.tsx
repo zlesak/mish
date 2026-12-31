@@ -69,16 +69,16 @@ function ScopeFields({
         placeholder={t('results.filters.anyGroup')}
         description={groupsNote}
         options={scopeOptions(t('results.filters.anyGroup'), lists.groups, values.group)}
-        selectedKey={values.group}
-        onSelectionChange={(key) => onChange({ group: key === null ? '' : String(key) })}
+        value={values.group}
+        onChange={(key) => onChange({ group: key === null ? '' : String(key) })}
       />
       <Select
         label={t('results.filters.course')}
         placeholder={t('results.filters.anyCourse')}
         description={coursesNote}
         options={scopeOptions(t('results.filters.anyCourse'), lists.courses, values.course)}
-        selectedKey={values.course}
-        onSelectionChange={(key) => onChange({ course: key === null ? '' : String(key) })}
+        value={values.course}
+        onChange={(key) => onChange({ course: key === null ? '' : String(key) })}
       />
     </>
   );

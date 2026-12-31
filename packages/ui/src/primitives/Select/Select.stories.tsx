@@ -19,11 +19,11 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const Default: Story = {};
-export const Selected: Story = { args: { defaultSelectedKey: 'arthrology' } };
+export const Selected: Story = { args: { defaultValue: 'arthrology' } };
 export const WithDescription: Story = { args: { description: 'Kvíz se zobrazí u vybrané kapitoly.' } };
 export const Invalid: Story = { args: { isRequired: true, isInvalid: true, errorMessage: 'Vyberte kapitolu.' } };
 export const Disabled: Story = { args: { isDisabled: true } };
 export const Open: Story = {
-  args: { defaultOpen: true, defaultSelectedKey: 'osteology' },
+  args: { defaultOpen: true, defaultValue: 'osteology' },
   parameters: { layout: 'padded' },
 };

@@ -529,7 +529,7 @@ describe('reading progress (#88, R56)', () => {
     // The dashboard was visited before the chapter: its list is in the cache (with its query function, so a refetch
     // would really read), with no one watching it.
     let listReads = 0;
-    await queryClient.fetchQuery({
+    await queryClient.query({
       queryKey: listKey,
       queryFn: async () => {
         listReads += 1;

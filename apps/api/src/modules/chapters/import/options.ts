@@ -34,7 +34,7 @@ export const importOptionsSchema = z
   })
   // Otherwise a deterministic conversion would run into the job timeout and be retried 10× (DEVCR-M2-11 R2-NIT-1).
   .refine((o) => o.MOODLE_IMPORT_CONVERT_MS < o.MOODLE_IMPORT_TIMEOUT_MS, {
-    message: 'MOODLE_IMPORT_CONVERT_MS must be below MOODLE_IMPORT_TIMEOUT_MS',
+    error: 'MOODLE_IMPORT_CONVERT_MS must be below MOODLE_IMPORT_TIMEOUT_MS',
     path: ['MOODLE_IMPORT_CONVERT_MS'],
   });
 export type ImportOptions = z.output<typeof importOptionsSchema>;

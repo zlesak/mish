@@ -61,15 +61,15 @@ export default function NextInCourse({ chapterId }: { chapterId: string }) {
   const queryClient = useQueryClient();
   const location = useLocation();
   // The location now, and whether this is still on screen: a late course answer must not move a reader who went on.
-  const locationKey = useRef(location.key);
+  const locationKeyRef = useRef(location.key);
   useEffect(() => {
-    locationKey.current = location.key;
+    locationKeyRef.current = location.key;
   }, [location.key]);
-  const mounted = useRef(true);
+  const mountedRef = useRef(true);
   useEffect(() => {
-    mounted.current = true;
+    mountedRef.current = true;
     return () => {
-      mounted.current = false;
+      mountedRef.current = false;
     };
   }, []);
   const [pending, setPending] = useState(false);
@@ -110,21 +110,21 @@ export default function NextInCourse({ chapterId }: { chapterId: string }) {
     event.preventDefault();
     if (pending) return;
     setPending(true);
-    const clickedAt = locationKey.current;
+    const clickedAt = locationKeyRef.current;
     let to = staleHref;
     try {
-      const fresh = await queryClient.fetchQuery({ ...getGetCourseQueryOptions(courseId), staleTime: 0, retry: false });
+      const fresh = await queryClient.query({ ...getGetCourseQueryOptions(courseId), staleTime: 0, retry: false });
       const freshNext = courseStep(fresh, chapterId)?.next;
       to = freshNext ? chapterInCourseHref(freshNext.chapterId, courseId) : courseHref(courseId);
-      if (freshNext && mounted.current && locationKey.current === clickedAt)
+      if (freshNext && mountedRef.current && locationKeyRef.current === clickedAt)
         rememberCourse(freshNext.chapterId, courseId);
     } catch (error) {
       // The course cannot be read now: the link as it was (the reader's page leads back to the course if it fails).
       console.warn('[courses] the course could not be read again before "Další kapitola"', error);
     }
-    if (!mounted.current) return;
+    if (!mountedRef.current) return;
     setPending(false);
-    if (locationKey.current === clickedAt) void navigate(to);
+    if (locationKeyRef.current === clickedAt) void navigate(to);
   };
 
   return (

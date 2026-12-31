@@ -24,7 +24,7 @@ export function routerImports(source: string): { names: string[]; unsupported: s
   const visit = (node: ts.Node): void => {
     if (ts.isImportDeclaration(node) && isRouter(node.moduleSpecifier)) {
       const clause = node.importClause;
-      if (clause && !clause.isTypeOnly) {
+      if (clause && clause.phaseModifier !== ts.SyntaxKind.TypeKeyword) {
         if (clause.name) unsupported.push('default import');
         const bindings = clause.namedBindings;
         if (bindings && ts.isNamespaceImport(bindings)) unsupported.push('namespace import');

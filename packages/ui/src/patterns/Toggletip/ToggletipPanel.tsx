@@ -46,6 +46,9 @@ export function ToggletipPanel({
       triggerRef={triggerRef}
       placement={placement}
       className={styles.panel}
+      // The replacement, UNSAFE_PortalProvider, is not in react-aria-components: it would take a dependency on
+      // react-aria, whose context must be the same instance in every remote.
+      // eslint-disable-next-line @typescript-eslint/no-deprecated
       {...(portalContainer ? { UNSTABLE_portalContainer: portalContainer } : {})}
     >
       <div

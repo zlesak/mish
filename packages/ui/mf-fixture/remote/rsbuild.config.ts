@@ -1,4 +1,4 @@
-import { defineConfig } from '@rsbuild/core';
+import { defineConfig, type RsbuildConfig } from '@rsbuild/core';
 import { pluginReact } from '@rsbuild/plugin-react';
 import { pluginModuleFederation } from '@module-federation/rsbuild-plugin';
 import { federationDefaults, remoteExperiments } from '@mish/mf-config';
@@ -25,7 +25,7 @@ export default defineConfig({
       experiments: remoteExperiments,
     }),
   ],
-  performance: { chunkSplit: { strategy: 'all-in-one' } },
+  splitChunks: false,
   output: { assetPrefix: '/remote/', distPath: { root: '../../dist/mf-fixture/remote' }, cleanDistPath: true },
   tools: { htmlPlugin: false, rspack: { plugins: [new UiChunkMap()] } },
-});
+} satisfies RsbuildConfig);
