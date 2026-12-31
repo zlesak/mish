@@ -196,8 +196,6 @@ export type ImageFailure =
 export function describeFailure(error: unknown): ImageFailure {
   if (error instanceof ImageProblem) return { text: error.kind };
   if (error instanceof UploadInterruptedError) return { text: 'interrupted' };
-  // The server read a file without content (IMAGE_INVALID with the reason FILE_EMPTY): said like the browser's check.
-  if (isApiError(error) && error.errors?.some((e) => e.code === 'FILE_EMPTY')) return { text: 'empty' };
   // 413 comes from nginx or the app before any image check: the same "over 5 MB" the client checks first.
   if (isApiError(error)) return error.status === 413 ? { text: 'payload' } : { text: 'problem', error };
   return { text: 'interrupted' };

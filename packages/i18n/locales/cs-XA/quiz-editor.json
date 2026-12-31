@@ -94,7 +94,11 @@
     "saved": "⟦Kvííž býl ůůlóžěěň⟧",
     "published": "⟦Kvííž býl půůblíkóóváň⟧",
     "savedEarlier": "⟦ŮŮlóžěěňó běěž žměň přóóvěďěěňýčh běěhěm ůůkláďááňí. Ťýý jěšťěě ůlóóžěňéé ňějšóóů.⟧",
-    "publishedEarlier": "⟦Půůblíkóóváňóó běž žměěň přóvěěďěňýýčh běhěěm ůklááďáňíí. Ťý jěěšťě ůůlóžěěňé ňěějšóůů.⟧"
+    "publishedEarlier": "⟦Půůblíkóóváňóó běž žměěň přóvěěďěňýýčh běhěěm ůklááďáňíí. Ťý jěěšťě ůůlóžěěňé ňěějšóůů.⟧",
+    "seenBy": {
+      "everybody": "⟦Kvííž víďíí kážďýý, kďó jěě příhláášěňýý.⟧",
+      "chapter": "⟦Kvííž víďíí kážďýý, kďó šmíí číšť jěěhó káápíťóólů.⟧"
+    }
   },
   "basics": {
     "title": "⟦Žáákláďňíí úďáájě⟧",

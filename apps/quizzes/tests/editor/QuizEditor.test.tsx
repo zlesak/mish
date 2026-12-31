@@ -1871,7 +1871,9 @@ describe('a save or publish that ends after the author left the editor (#574)', 
       await waitFor(() =>
         expect(showToast).toHaveBeenCalledWith(expect.objectContaining({ tone: toast.tone, title: t(toast.title) })),
       );
-      expect(vi.mocked(showToast).mock.calls.at(-1)![0].description).toBe('Kosti stehna');
+      // After a publish it also says who sees the quiz.
+      const who = toast.title === 'toast.published' ? ` · ${t('toast.seenBy.chapter')}` : '';
+      expect(vi.mocked(showToast).mock.calls.at(-1)![0].description).toBe(`Kosti stehna${who}`);
       expect(currentLocation()).toBe('/quizzes/new');
       expect((field(t('basics.name')) as HTMLInputElement).value).toBe('Jiný kvíz');
       expect(screen.queryByRole('alertdialog')).toBeNull();
@@ -2112,7 +2114,9 @@ describe('what the editor says after a publish that did not end well', () => {
       vi.mocked(showToast).mockClear();
       await publish();
       await waitFor(() => expect(currentLocation()).toBe('/quizzes/q1'));
-      expect(vi.mocked(showToast).mock.calls).toStrictEqual([[{ tone: 'success', title: t('toast.published') }]]);
+      expect(vi.mocked(showToast).mock.calls).toStrictEqual([
+        [{ tone: 'success', title: t('toast.published'), description: t('toast.seenBy.chapter') }],
+      ]);
     },
     LONG,
   );

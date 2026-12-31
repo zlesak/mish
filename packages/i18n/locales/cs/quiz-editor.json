@@ -94,7 +94,11 @@
     "saved": "Kvíz byl uložen",
     "published": "Kvíz byl publikován",
     "savedEarlier": "Uloženo bez změn provedených během ukládání. Ty ještě uložené nejsou.",
-    "publishedEarlier": "Publikováno bez změn provedených během ukládání. Ty ještě uložené nejsou."
+    "publishedEarlier": "Publikováno bez změn provedených během ukládání. Ty ještě uložené nejsou.",
+    "seenBy": {
+      "everybody": "Kvíz vidí každý, kdo je přihlášený.",
+      "chapter": "Kvíz vidí každý, kdo smí číst jeho kapitolu."
+    }
   },
   "basics": {
     "title": "Základní údaje",

@@ -94,7 +94,11 @@
     "saved": "The quiz was saved",
     "published": "The quiz was published",
     "savedEarlier": "Saved without the changes made while saving. Those are not saved yet.",
-    "publishedEarlier": "Published without the changes made while saving. Those are not saved yet."
+    "publishedEarlier": "Published without the changes made while saving. Those are not saved yet.",
+    "seenBy": {
+      "everybody": "Everybody who is signed in sees the quiz.",
+      "chapter": "Everybody who may read its chapter sees the quiz."
+    }
   },
   "basics": {
     "title": "Basic details",
