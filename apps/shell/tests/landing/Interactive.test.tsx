@@ -248,6 +248,32 @@ describe('the interactive part', () => {
     expect(described?.textContent).toMatch(/3/);
   });
 
+  it('goes back to the start of the quiz for a new question and for the score, when its start has scrolled away', () => {
+    const into = vi.fn();
+    Element.prototype.scrollIntoView = into;
+    show();
+    const step = document.querySelector<HTMLElement>('#quiz')!;
+    let top = -120;
+    step.getBoundingClientRect = () => ({ top }) as DOMRect;
+    for (const name of ['quiz.next', 'quiz.next', 'quiz.finish', 'quiz.again'] as const) {
+      if (name !== 'quiz.again') fireEvent.click(screen.getByRole('button', { name: 'A' }));
+      into.mockClear();
+      fireEvent.click(screen.getByRole('button', { name: t(name) }));
+      expect(into).toHaveBeenCalledExactlyOnceWith({ block: 'start', behavior: 'instant' });
+      expect(into.mock.contexts[0]).toBe(step);
+    }
+    // The keyboard is on the first answer, which is read with the question.
+    const first = screen.getByRole('button', { name: 'A' });
+    expect(document.activeElement).toBe(first);
+    expect(document.getElementById(first.getAttribute('aria-describedby')!)?.textContent).not.toBe('');
+    // With the start of the step in sight nothing moves.
+    fireEvent.click(first);
+    top = 300;
+    into.mockClear();
+    fireEvent.click(screen.getByRole('button', { name: t('quiz.next') }));
+    expect(into).not.toHaveBeenCalled();
+  });
+
   it('lists the areas of the data with their colours', () => {
     show();
     const chips = [...document.querySelectorAll('#model button')];

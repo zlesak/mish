@@ -423,26 +423,37 @@ a.outline:hover {
 }
 
 /* A phone, where the stage stays above the steps: a card fills what the band leaves, so no empty strip is below it. The
-   band keeps one size for all steps: the model does not move. In the quiz the button of the next step stands at the foot;
-   the answers stay under the question and the verdict comes below them, so they do not move when one is chosen. */
+   band keeps one size for all steps: the model does not move. The quiz is the last step and as tall as its card, which
+   grows downwards with the verdict: what follows the story stands right below it. */
 @media (width < 48rem) and (height >= 24rem) {
   .card {
     flex: 1 0 auto;
     align-content: start;
   }
 
-  .quizCard,
-  .quiz {
-    display: flex;
-    flex-direction: column;
+  .quizCard {
+    flex: none;
   }
 
+  .step:last-child {
+    min-block-size: 0;
+  }
+}
+
+/* A short phone: a tighter quiz, so that the question stays in sight with the answers, the verdict and the next button. */
+@media (width < 48rem) and (height >= 24rem) and (height < 44rem) {
   .quiz {
-    flex: 1;
+    gap: var(--mish-space-2);
   }
 
-  .after {
-    margin-block-start: auto;
+  .option {
+    min-block-size: var(--mish-size-target-min);
+  }
+
+  .message {
+    padding: var(--mish-space-2) var(--mish-space-3);
+    font-size: var(--mish-text-small-size);
+    line-height: var(--mish-text-small-line-height);
   }
 }
 

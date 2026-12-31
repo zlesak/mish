@@ -122,9 +122,42 @@ test('steps: an anchor opens its step; with a mouse there is no native snap, on 
   await context.close();
 });
 
+// #984: the page scrolls down to the verdict; the next question and the score are read from their start again.
+test('quiz on a small phone: after the verdict the next question and the score stand in full view', async ({
+  browser,
+}) => {
+  const context = await browser.newContext({ hasTouch: true, viewport: { width: 375, height: 667 } });
+  const page = await context.newPage();
+  await openLiveStage(page);
+  const quiz = page.locator('#quiz');
+  await quiz.evaluate((step) => step.scrollIntoView({ behavior: 'instant' }));
+  // Below the header and the band of the model, above the cookie strip.
+  const inView = (selector: string) =>
+    quiz.locator(selector).evaluate((element) => {
+      const style = getComputedStyle(document.documentElement);
+      const { top, bottom } = element.getBoundingClientRect();
+      return top >= parseFloat(style.scrollPaddingTop) && bottom <= innerHeight - parseFloat(style.scrollPaddingBottom);
+    });
+  const answers = quiz.getByRole('group').getByRole('button');
+  for (const name of [landing.quiz.next, landing.quiz.next, landing.quiz.finish]) {
+    await answers.first().click();
+    const next = quiz.getByRole('button', { name });
+    await expect(next).toBeFocused();
+    await next.click();
+    if (name === landing.quiz.finish) break;
+    await expect(answers.first()).toBeFocused();
+    await expect.poll(() => inView('h2 + div > p:nth-of-type(2)'), 'the question').toBe(true);
+    await expect.poll(() => inView('[role="group"]'), 'its answers').toBe(true);
+  }
+  await expect.poll(() => inView('h2 + div > p:first-child'), 'the score').toBe(true);
+  await context.close();
+});
+
 // #984: on a phone the chapter and the list are taller than the room below the model, and a snapping page would take a
-// swipe on past their text; a short step leaves no empty strip under its card.
-test('steps: on a phone a tall step is read by dragging, and a short card fills the screen', async ({ browser }) => {
+// swipe on past their text; the quiz card is as tall as its content, and what follows stands right below it.
+test('steps: on a phone a tall step is read by dragging, and the quiz card is as tall as its content', async ({
+  browser,
+}) => {
   const context = await browser.newContext({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
   const page = await context.newPage();
   await page.goto('/');
@@ -139,7 +172,7 @@ test('steps: on a phone a tall step is read by dragging, and a short card fills 
   const height = (id: string) => page.locator(`#${id}`).evaluate((step) => (step as HTMLElement).offsetHeight);
   expect(await height('chapter')).toBeGreaterThan(await room());
 
-  // The quiz: the card reaches to the foot of its step (its margin apart), the same for every question.
+  // The quiz: its step ends with its card (the margin apart), the same for every question.
   const card = () =>
     page.locator('#quiz h2').evaluate((heading) => {
       const box = heading.parentElement!.getBoundingClientRect();
