@@ -14,6 +14,7 @@ import {
   matched,
   expectExpressible,
   seed,
+  LIST_OPERATIONS,
 } from '../../shared/list-filter.fixture';
 
 let t: TestDatabase;
@@ -68,7 +69,8 @@ describe('quiz lists', () => {
 });
 
 it('every condition the matrix puts on a list is one the module can express', async () => {
-  await expectExpressible('listQuizzes', (f, p) => readFilter(f, p, async () => []));
+  for (const operation of LIST_OPERATIONS.quizzes)
+    await expectExpressible(operation, (f, p) => readFilter(f, p, async () => []));
 });
 
 it('a condition the module does not know matches no document', async () => {

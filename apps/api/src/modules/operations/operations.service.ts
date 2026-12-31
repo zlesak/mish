@@ -317,19 +317,24 @@ export class OperationsService implements OnModuleInit, OnApplicationBootstrap {
     return this.collection.findOne({ _id: id });
   }
 
+  private accessFilter(filter: PendingFilter, principal: Principal): Filter<OperationDocument> | null {
+    return compileFilter<OperationDocument, 'initiator'>(filter, {
+      initiator: () => ({ initiatorId: principal.sub }),
+    });
+  }
+
   /** Listing as a filter (README "výpisy nevracejí 403", OPS-003): own operations, or all for an unrestricted caller. */
   async list(
     query: ListQuery,
     filter: PendingFilter,
     principal: Principal,
   ): Promise<{ elements: OperationView[]; total: number; page: number }> {
-    const access = compileFilter<OperationDocument, 'initiator'>(filter, {
-      initiator: () => ({ initiatorId: principal.sub }),
-    });
+    const access = this.accessFilter(filter, principal);
     if (access === null) return { elements: [], total: 0, page: query.page };
-    const where: Filter<OperationDocument> = { ...access };
-    if (query.state !== undefined) where.state = { $eq: query.state };
-    if (query.kind !== undefined) where.kind = { $eq: query.kind };
+    const and: Filter<OperationDocument>[] = [access];
+    if (query.state !== undefined) and.push({ state: { $eq: query.state } });
+    if (query.kind !== undefined) and.push({ kind: { $eq: query.kind } });
+    const where: Filter<OperationDocument> = and.length === 1 ? access : { $and: and };
     const [docs, total] = await Promise.all([
       this.collection
         .find(where)

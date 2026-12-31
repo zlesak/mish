@@ -18,6 +18,7 @@ import {
   expectExpressible,
   seed,
   past,
+  LIST_OPERATIONS,
 } from '../../shared/list-filter.fixture';
 
 let t: TestDatabase;
@@ -105,7 +106,7 @@ describe('chapter lists', () => {
 });
 
 it('every condition the matrix puts on a list is one the module can express', async () => {
-  for (const operation of ['getChapter', 'getChapterVersion', 'searchChapters', 'listChapters'])
+  for (const operation of LIST_OPERATIONS.chapters)
     await expectExpressible(operation, (f, p) => readFilter(f, p, [], new Date()));
 });
 

@@ -13,6 +13,7 @@ import {
   matched,
   expectExpressible,
   seed,
+  LIST_OPERATIONS,
 } from '../../shared/list-filter.fixture';
 
 let t: TestDatabase;
@@ -56,9 +57,12 @@ describe('attempt and result lists', () => {
 });
 
 it('every condition the matrix puts on a list is one the module can express', async () => {
-  await expectExpressible('listQuizResults', (f, p) => resultReadFilter(f, p, []));
-  await expectExpressible('listMyAttempts', attemptReadFilter);
-  await expectExpressible('getQuizAttemptState', attemptReadFilter);
+  const compile = {
+    listQuizResults: (f: PendingFilter, p: Principal) => resultReadFilter(f, p, []),
+    listMyAttempts: attemptReadFilter,
+    getQuizAttemptState: attemptReadFilter,
+  };
+  for (const operation of LIST_OPERATIONS.assessment) await expectExpressible(operation, compile[operation]);
 });
 
 it('a condition the module does not know matches no document', async () => {

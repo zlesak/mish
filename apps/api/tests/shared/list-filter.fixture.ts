@@ -36,6 +36,19 @@ export async function matched(t: TestDatabase, name: string, filter: unknown): P
   return docs.map((d) => String(d._id)).sort();
 }
 
+/**
+ * The operations whose list filter a module turns into a query. `list-operations.test.ts` fails when a route or a
+ * `pendingFilterFor` call of the API uses an operation that is neither here nor among its exceptions.
+ */
+export const LIST_OPERATIONS = {
+  assessment: ['listQuizResults', 'listMyAttempts', 'getQuizAttemptState'],
+  chapters: ['getChapter', 'getChapterVersion', 'searchChapters', 'listChapters'],
+  courses: ['listGroups', 'listCourses'],
+  models: ['listModels', 'listModelsByIds', 'downloadModelPicture'],
+  operations: ['listOperations'],
+  quizzes: ['listQuizzes'],
+} as const;
+
 /** An alternative of the real matrix that a module did not know would match nothing without a sound. */
 export async function expectExpressible(
   operation: string,

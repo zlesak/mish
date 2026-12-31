@@ -1,9 +1,10 @@
 import { pendingFilterFor, type PendingFilter, type Principal } from '@mish/service-kit';
 import { testDatabase, type TestDatabase } from '@mish/service-kit/testing/mongo';
-import { afterAll, beforeAll, expect, inject, it } from 'vitest';
+import { afterAll, beforeAll, expect, inject, it, vi } from 'vitest';
 import { OperationsService } from '../../../src/modules/operations/operations.service';
 import {
   ADMIN,
+  expectExpressible,
   ALL,
   either,
   matrix,
@@ -13,6 +14,7 @@ import {
   seed,
   STUDENT,
   TEACHER,
+  LIST_OPERATIONS,
 } from '../../shared/list-filter.fixture';
 
 let t: TestDatabase;
@@ -49,6 +51,26 @@ it('operations: each condition and roles', async () => {
   expect(await list(STUDENT)).toEqual(['hers']);
   expect(await list(TEACHER)).toEqual(['hers']);
   expect(await list(ADMIN)).toEqual(['hers', 'his']);
+});
+
+it('every condition the matrix puts on a list is one the module can express', async () => {
+  for (const operation of LIST_OPERATIONS.operations)
+    await expectExpressible(operation, (f, p) => OperationsService.prototype['accessFilter'](f, p));
+});
+
+it('the state and kind of the query only narrow what the access filter gives', async () => {
+  let where: unknown;
+  const collection = t.db.collection('f_operations');
+  const spy = vi.spyOn(collection, 'find').mockImplementation((f) => {
+    where = f;
+    throw new Error('seen');
+  });
+  const service = Object.create(OperationsService.prototype) as OperationsService;
+  Object.defineProperty(service, 'collection', { value: collection });
+  const query = { page: 0, size: 10, state: 'queued', kind: 'x' } as never;
+  await expect(service.list(query, only('initiator'), TEACHER)).rejects.toThrow('seen');
+  expect(where).toEqual({ $and: [{ initiatorId: 'alice' }, { state: { $eq: 'queued' } }, { kind: { $eq: 'x' } }] });
+  spy.mockRestore();
 });
 
 it('a condition the module does not know matches no document', async () => {

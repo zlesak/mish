@@ -1,5 +1,6 @@
 import type { PendingFilter } from '@mish/service-kit';
-import { describe, expect, it } from 'vitest';
+import { Logger } from '@nestjs/common';
+import { describe, expect, it, vi } from 'vitest';
 import { compileFilter, filterUses } from '../../src/shared/compile-filter';
 
 const either = (...alternatives: string[][]): PendingFilter => ({
@@ -29,6 +30,20 @@ describe('compileFilter', () => {
       expect(run(either(['a', name])), name).toBeNull();
       expect(run(either([name], ['b'])), name).toEqual({ b: 1 });
     }
+  });
+
+  it('logs an unknown condition once per process, with the action and the role', () => {
+    const error = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => {});
+    run(either(['a', 'b']));
+    expect(error).not.toHaveBeenCalled();
+    run(either(['logged-once', 'a']));
+    run(either(['logged-once']));
+    expect(error.mock.calls).toEqual([
+      ['list filter: unknown condition logged-once (action test, role student), it matches nothing'],
+    ]);
+    run(either(['logged-once', 'another']));
+    expect(error).toHaveBeenCalledTimes(2);
+    error.mockRestore();
   });
 
   it('an alternative without any condition matches nothing', () => {

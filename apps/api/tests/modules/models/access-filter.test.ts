@@ -12,6 +12,7 @@ import {
   seed,
   STUDENT,
   TEACHER,
+  LIST_OPERATIONS,
 } from '../../shared/list-filter.fixture';
 
 let t: TestDatabase;
@@ -48,7 +49,7 @@ it('models: each condition and roles', async () => {
 });
 
 it('every condition the matrix puts on a list is one the module can express', async () => {
-  for (const operation of ['listModels', 'listModelsByIds', 'downloadModelPicture'])
+  for (const operation of LIST_OPERATIONS.models)
     await expectExpressible(operation, (f) => ModelsService.prototype['accessFilter'](f));
 });
 

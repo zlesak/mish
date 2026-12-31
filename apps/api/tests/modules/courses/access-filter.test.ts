@@ -12,6 +12,7 @@ import {
   matched,
   expectExpressible,
   seed,
+  LIST_OPERATIONS,
 } from '../../shared/list-filter.fixture';
 
 let t: TestDatabase;
@@ -69,8 +70,11 @@ describe('group and course lists', () => {
 });
 
 it('every condition the matrix puts on a list is one the module can express', async () => {
-  await expectExpressible('listGroups', readFilter);
-  await expectExpressible('listCourses', (f, p) => courseReadFilter(f, p, {}));
+  const compile = {
+    listGroups: readFilter,
+    listCourses: (f: PendingFilter, p: Principal) => courseReadFilter(f, p, {}),
+  };
+  for (const operation of LIST_OPERATIONS.courses) await expectExpressible(operation, compile[operation]);
 });
 
 it('a condition the module does not know matches no document', async () => {
