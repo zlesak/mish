@@ -807,3 +807,25 @@ it.each([
     expect(move(40, pos).head).toBe(pos);
   });
 });
+
+describe("the browser's selection, when another subchapter is shown from outside the text", () => {
+  const dom = () => document.getSelection()!;
+  const setUp = () => {
+    start([h('a', 'Alfa'), p('a1', 'jedna'), h('b', 'Beta'), p('b1', 'dva')], true);
+    openPart(editor.view, part('b'));
+    // Where a press in the text left it; the focus is elsewhere since.
+    dom().collapse(editor.view.dom.querySelector('[data-bid="b1"]')!.firstChild, 2);
+  };
+
+  it('does not stay in the hidden block', () => {
+    setUp();
+    openPart(editor.view, part('a'));
+    expect(dom().rangeCount).toBe(0);
+  });
+
+  it('stays while its block is shown', () => {
+    setUp();
+    openPart(editor.view, part('b'));
+    expect(dom().anchorNode?.textContent).toBe('dva');
+  });
+});
