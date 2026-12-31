@@ -54,6 +54,7 @@ export const browserEnvironment: StageEnvironment = {
     };
     const image = element.querySelector('img');
     if (!image) painted();
+    // eslint-disable-next-line mish/no-dropped-rejection -- a picture that cannot be decoded is as painted as it gets
     else void (image.decode?.() ?? Promise.resolve()).catch(() => undefined).then(painted);
     return () => {
       cancelled = true;

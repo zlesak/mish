@@ -364,7 +364,9 @@ describe('useLeaveGuard: Back and Forward', () => {
           guard.replace('/form/7');
           type('');
         });
-        act(() => type('y'));
+        act(() => {
+          type('y');
+        });
       },
       { once: true },
     );

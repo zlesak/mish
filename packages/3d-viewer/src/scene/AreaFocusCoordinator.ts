@@ -94,6 +94,7 @@ export class AreaFocusCoordinator {
           if (free && !correct) this.fly(focus, selected);
           else this.lastFocus = { ...selected, focus };
         },
+        // eslint-disable-next-line mish/no-dropped-rejection -- without the computed view the camera stays where it is
         () => undefined,
       );
     };

@@ -415,6 +415,7 @@ export class AttemptsService implements OnModuleInit {
     const pre = await this.attempts(client).findOne({ _id: attemptId }, { projection: { userId: 1 } });
     if (pre === null) return null;
     // Outside the transaction: a display name for sorting results by student (#91), never a reason to fail a close.
+    // eslint-disable-next-line mish/no-dropped-rejection -- the name only sorts results, see above
     const userName = await this.users.displayName(pre.userId).catch(() => null);
     return this.inTransaction(client, async (session): Promise<Closed | null> => {
       const doc: (AttemptDocument & LearnerMark) | null = await this.attempts(client).findOne(

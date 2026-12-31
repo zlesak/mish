@@ -90,7 +90,7 @@ Ve v1 shell + jeden remote za řez, **stavěné a nasazované společně, jedna 
 
 | ID | Pravidlo | Proč | Nástroj | Hlídá |
 |---|---|---|---|---|
-| KD-01 | **TypeScript `strict`**, ESLint + Prettier, **žádné `any`**, **žádné tiché `catch`** (prázdné nebo jen spolknutá chyba bez logu a bez převodu na `Result`). | Typy jsou jediná dokumentace, která nezastará; spolknutá chyba se v provozu hledá nejdéle. | `tsconfig` `strict: true`; `@typescript-eslint/no-explicit-any`, `no-empty`; Prettier `--check` | **CI (#13)**; spolknutí s logem hlídá review |
+| KD-01 | **TypeScript `strict`**, ESLint + Prettier, **žádné `any`**, **žádné tiché `catch`** (prázdné nebo jen spolknutá chyba bez logu a bez převodu na `Result`). | Typy jsou jediná dokumentace, která nezastará; spolknutá chyba se v provozu hledá nejdéle. | `tsconfig` `strict: true`; `@typescript-eslint/no-explicit-any`, `no-empty`, `no-floating-promises`, `no-misused-promises`, `mish/no-dropped-rejection`; Prettier `--check` | **CI (#13)**; spolknutí s logem hlídá review |
 | KD-02 | **Očekávané chyby jako hodnota** (`Result`) s `code` + `params` (kódy v `docs/api/common.yaml`, `ProblemCode`; #109, #117). Výjimky jen pro neočekávané stavy; na hranici HTTP se `Result` převede na `Problem`. Objekt, který uživatel nesmí vidět (koncept, kapitola nebo kurz bez platného zpřístupnění), vrací `404 NOT_FOUND`, ne `403` (rozhodnutí [D7](adr/README.md#rozhodnutí-m0)). | Volající musí očekávanou chybu ošetřit (typ ho donutí); UI podle kódu vybere text. | malý vlastní typ `Result` v `@mish/service-kit` nebo knihovna (např. neverthrow) — rozhodne #17 | review; Spectral hlídá, že kódy v kontraktu existují |
 | KD-03 | **Validace na hranicích schématem:** HTTP požadavky, Moodle LTI, nahrané soubory (typ, velikost, struktura), konfigurace. Uvnitř domény se už nevaliduje tvar, jen doménová pravidla. | Doména pak pracuje s ověřenými typy; jedno místo pro chybové hlášky polí (`ProblemFieldError`). | zod; typy z OpenAPI (`openapi-typescript`) | review; kontraktové testy proti `docs/api` |
 | KD-04 | **Neměnná data v doméně** (`readonly`, `Readonly<>`, nové hodnoty místo úprav). | Čisté funkce (AR-05) bez skrytých vedlejších efektů. | `readonly` typy; volitelně ESLint pravidlo pro doménové složky | review |
@@ -148,11 +148,15 @@ a soubor se nikde nepoužije, dokud kontrolou neprojde.
   `apps/api/src/modules/<modul>`, veřejné API = jeho `index.ts`; remote = každá aplikace v `apps/` kromě `api` a
   `shell`). FE-06: `eslint-plugin-i18next` (`no-literal-string` pro text i viditelné atributy v JSX). VO-04:
   `@eslint-react` (`dom-no-dangerously-set-innerhtml`; `eslint-plugin-react` nepodporuje ESLint 10). DS-01:
-  `no-restricted-imports` (Redux, MobX, Zustand, Jotai, Recoil, Valtio). KD-01: `no-explicit-any`, `no-empty` a
-  zákaz `catch` jen s komentářem. FE-02 / FE-05: stylelint (`color-no-hex`, `color-named`, zakázané barevné funkce,
-  `px`, `stylelint-declaration-strict-value` pro barvy, zákaz `outline: none`; výjimka jen pro zdroj tokenů).
-  PR-01: commitlint (`@commitlint/config-conventional`). KD-05: gitleaks (historie gitu v CI). Že kontroly
-  zabírají, dokazují mutanty v `tools/guards` (běží s testy v CI).
+  `no-restricted-imports` (Redux, MobX, Zustand, Jotai, Recoil, Valtio). KD-01: `no-explicit-any`, `no-empty` a zákaz
+  `catch` jen s komentářem. Sliby (typový lint): `no-floating-promises` a `no-misused-promises`; v backendu
+  (`apps/api/src`, `packages/service-kit/src`) ani `void` nestačí (neošetřené odmítnutí ukončí proces Node), ve
+  frontendu `void` znamená „nečeká se“ (odmítnutí hlásí RUM). `mish/no-dropped-rejection` zakazuje obsluhu `.catch` a
+  `.then`, která chybu zahodí; bezpečné zahození má nad sebou `// eslint-disable-next-line mish/no-dropped-rejection
+  -- důvod` (testy a e2e jsou vyňaté). FE-02 / FE-05: stylelint (`color-no-hex`, `color-named`, zakázané barevné
+  funkce, `px`, `stylelint-declaration-strict-value` pro barvy, zákaz `outline: none`; výjimka jen pro zdroj tokenů).
+  PR-01: commitlint (`@commitlint/config-conventional`). KD-05: gitleaks (historie gitu v CI). Že kontroly zabírají,
+  dokazují mutanty v `tools/guards` (běží s testy v CI).
 - Nástroj Module Federation je rozhodnutý: Rsbuild + `@module-federation/enhanced` (rsbuild-plugin),
   [ADR 0004](adr/0004-nastroje-platformy-v1.md) R5, podle prototypu [`prototypes/mf/`](https://github.com/zlesak/mish/tree/46b7b01/prototypes/mf) (odstraněn v #498). Tvar event busu (MF-02) určí #18.
 - INP v CI (TS-06) jde měřit jen se skriptovanou interakcí; laboratorní hodnota je orientační,

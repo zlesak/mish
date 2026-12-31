@@ -221,6 +221,7 @@ export function AttemptView({
       if (closed) return finish(closed);
       void getQuizAttempt(initial.attemptId).then(
         (fresh) => (fresh.state === 'in-progress' ? undefined : finish(fresh)),
+        // eslint-disable-next-line mish/no-dropped-rejection -- the local record stays and the next visit says it, see above
         () => undefined,
       );
     },
@@ -275,6 +276,7 @@ export function AttemptView({
           setAttempt(fresh);
           noteRead(gaveWay);
         },
+        // eslint-disable-next-line mish/no-dropped-rejection -- the next save or re-check reads the attempt again
         () => undefined,
       );
     };
@@ -552,6 +554,7 @@ export function AttemptView({
           else setSpoken(false);
           rerender(); // the timer shows the server's time at once
         },
+        // eslint-disable-next-line mish/no-dropped-rejection -- a failed re-check is repeated at the next one
         () => undefined,
       );
     };

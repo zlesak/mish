@@ -20,7 +20,10 @@ const view = (props: { onClose?: () => void; floating?: boolean }) =>
     </I18nextProvider>,
   );
 const loading = () => screen.getByRole('status');
-const after = (ms: number) => act(() => vi.advanceTimersByTime(ms));
+const after = (ms: number) =>
+  act(() => {
+    vi.advanceTimersByTime(ms);
+  });
 
 describe('a dialog that is slow to arrive', () => {
   beforeEach(() => void vi.useFakeTimers());

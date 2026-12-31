@@ -242,6 +242,7 @@ export function previousTreesCleanup(deps: PreviousTreesDeps): (job: PreviousTre
         }
         run.releasedTrees++;
         run.releasedFiles += released.changed;
+        // eslint-disable-next-line mish/no-dropped-rejection -- what stays released has expired; a later cleanup removes it
         await deps.deleteReleased(job.db, released.own).catch(() => undefined);
       }
       const left = await models.findOne({ _id: oid }, { projection: { fileIds: 1, previousTrees: 1 } });

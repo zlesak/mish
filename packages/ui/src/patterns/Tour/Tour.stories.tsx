@@ -166,14 +166,14 @@ async function playTall(canvasElement: HTMLElement, settled: 'docked' | 'docked-
     const dialog = await body.findByRole('dialog', { name: 'Seznam modelů' });
     const list = doc.querySelector('[data-tour="models-list"]')!;
     await waitFor(
-      () => {
+      async () => {
         const bubble = dialog.closest('[data-placement]')!;
-        expect(bubble.getAttribute('data-placement')).toBe(settled);
+        await expect(bubble.getAttribute('data-placement')).toBe(settled);
         const start = list.getBoundingClientRect().top;
         const box = bubble.getBoundingClientRect();
-        expect(start).toBeGreaterThanOrEqual(0);
-        if (settled === 'docked') expect(start + 48).toBeLessThanOrEqual(box.top);
-        else expect(start).toBeGreaterThanOrEqual(box.bottom);
+        await expect(start).toBeGreaterThanOrEqual(0);
+        if (settled === 'docked') await expect(start + 48).toBeLessThanOrEqual(box.top);
+        else await expect(start).toBeGreaterThanOrEqual(box.bottom);
       },
       { timeout: 3000 },
     );
