@@ -46,7 +46,7 @@ export const LIST_OPERATIONS = {
   courses: ['listGroups', 'listCourses'],
   models: ['listModels', 'listModelsByIds', 'downloadModelPicture'],
   operations: ['listOperations'],
-  quizzes: ['listQuizzes'],
+  quizzes: ['listQuizzes', 'getQuizSummary'],
 } as const;
 
 /** An alternative of the real matrix that a module did not know would match nothing without a sound. */

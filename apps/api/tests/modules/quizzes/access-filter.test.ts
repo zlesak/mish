@@ -1,7 +1,7 @@
-import { pendingFilterFor, type PendingFilter, type Principal } from '@mish/service-kit';
+import { type PendingFilter, type Principal } from '@mish/service-kit';
 import { testDatabase, type TestDatabase } from '@mish/service-kit/testing/mongo';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
-import { readFilter } from '../../../src/modules/quizzes/access';
+import { readableQuizFilter, readFilter } from '../../../src/modules/quizzes/access';
 import { actionFilter } from '../../../src/shared/action-filter';
 import {
   matrix,
@@ -55,11 +55,11 @@ describe('quiz lists', () => {
     expect(await run(NOTHING)).toEqual([]);
   });
 
-  it('listQuizzes per roles', async () => {
-    const of = (p: Principal) => run(pendingFilterFor(matrix, 'listQuizzes', p), p);
+  it('the plain list per roles (the actions of getQuizSummary)', async () => {
+    const of = (p: Principal) => run(readableQuizFilter(matrix, p), p);
     expect(await of(STUDENT)).toEqual(['pub-free', 'pub-readable']);
     expect(await of(TEACHER)).toEqual(everything);
-    // The operation listQuizzes also carries quiz.list-issues, whose admin cell has no condition.
+    // Without the teacher role: the own draft too (quiz.read-own), the rest by read-granted and read-others.
     expect(await of(ADMIN)).toEqual(everything);
     const issues = (p: Principal) => run(actionFilter(matrix, 'quiz.list-issues', p), p);
     expect(await issues(STUDENT)).toEqual([]);

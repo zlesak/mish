@@ -1247,7 +1247,9 @@ export const getListQuizzesUrl = (params?: ListQuizzesParams) => {
  *
  * Výpis obsahuje jen kvízy, které čtenář smí vidět, ostatní vynechá i z `total` (filtr, ne `403`):
  * student publikované kvízy přístupných kapitol a publikované kvízy bez kapitoly (Q11 A), učitel všechny
- * včetně cizích konceptů (Q10 A), správce všechny (ADR 0006 R49).
+ * včetně cizích konceptů (Q10 A), správce všechny (ADR 0006 R49). Bez `hasIssues=true` jsou řádky právě ty
+ * kvízy, které čtenář otevře přes `getQuizSummary`; `hasIssues=true` z nich vybírá jen kvízy s nálezem, učiteli
+ * jen vlastní.
  * @summary Stránkovaný výpis kvízů
  */
 export const listQuizzes = async (
@@ -1296,7 +1298,9 @@ export type ListQuizzesQueryError = Problem;
  *
  * Výpis obsahuje jen kvízy, které čtenář smí vidět, ostatní vynechá i z `total` (filtr, ne `403`):
  * student publikované kvízy přístupných kapitol a publikované kvízy bez kapitoly (Q11 A), učitel všechny
- * včetně cizích konceptů (Q10 A), správce všechny (ADR 0006 R49).
+ * včetně cizích konceptů (Q10 A), správce všechny (ADR 0006 R49). Bez `hasIssues=true` jsou řádky právě ty
+ * kvízy, které čtenář otevře přes `getQuizSummary`; `hasIssues=true` z nich vybírá jen kvízy s nálezem, učiteli
+ * jen vlastní.
  * @summary Stránkovaný výpis kvízů
  */
 export function useListQuizzes<TData = Awaited<ReturnType<typeof listQuizzes>>, TError = Problem>(
@@ -1323,7 +1327,9 @@ export function useListQuizzes<TData = Awaited<ReturnType<typeof listQuizzes>>, 
  *
  * Výpis obsahuje jen kvízy, které čtenář smí vidět, ostatní vynechá i z `total` (filtr, ne `403`):
  * student publikované kvízy přístupných kapitol a publikované kvízy bez kapitoly (Q11 A), učitel všechny
- * včetně cizích konceptů (Q10 A), správce všechny (ADR 0006 R49).
+ * včetně cizích konceptů (Q10 A), správce všechny (ADR 0006 R49). Bez `hasIssues=true` jsou řádky právě ty
+ * kvízy, které čtenář otevře přes `getQuizSummary`; `hasIssues=true` z nich vybírá jen kvízy s nálezem, učiteli
+ * jen vlastní.
  * @summary Stránkovaný výpis kvízů
  */
 export function useListQuizzes<TData = Awaited<ReturnType<typeof listQuizzes>>, TError = Problem>(
@@ -1350,7 +1356,9 @@ export function useListQuizzes<TData = Awaited<ReturnType<typeof listQuizzes>>, 
  *
  * Výpis obsahuje jen kvízy, které čtenář smí vidět, ostatní vynechá i z `total` (filtr, ne `403`):
  * student publikované kvízy přístupných kapitol a publikované kvízy bez kapitoly (Q11 A), učitel všechny
- * včetně cizích konceptů (Q10 A), správce všechny (ADR 0006 R49).
+ * včetně cizích konceptů (Q10 A), správce všechny (ADR 0006 R49). Bez `hasIssues=true` jsou řádky právě ty
+ * kvízy, které čtenář otevře přes `getQuizSummary`; `hasIssues=true` z nich vybírá jen kvízy s nálezem, učiteli
+ * jen vlastní.
  * @summary Stránkovaný výpis kvízů
  */
 export function useListQuizzes<TData = Awaited<ReturnType<typeof listQuizzes>>, TError = Problem>(
@@ -1369,7 +1377,9 @@ export function useListQuizzes<TData = Awaited<ReturnType<typeof listQuizzes>>, 
  *
  * Výpis obsahuje jen kvízy, které čtenář smí vidět, ostatní vynechá i z `total` (filtr, ne `403`):
  * student publikované kvízy přístupných kapitol a publikované kvízy bez kapitoly (Q11 A), učitel všechny
- * včetně cizích konceptů (Q10 A), správce všechny (ADR 0006 R49).
+ * včetně cizích konceptů (Q10 A), správce všechny (ADR 0006 R49). Bez `hasIssues=true` jsou řádky právě ty
+ * kvízy, které čtenář otevře přes `getQuizSummary`; `hasIssues=true` z nich vybírá jen kvízy s nálezem, učiteli
+ * jen vlastní.
  * @summary Stránkovaný výpis kvízů
  */
 export function useListQuizzes<TData = Awaited<ReturnType<typeof listQuizzes>>, TError = Problem>(

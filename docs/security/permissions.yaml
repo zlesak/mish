@@ -726,6 +726,7 @@ objects:
         basis: ['#58']
         cells:
           teacher: { effect: allow, when: [owner], note: 'koncept i publikovaný' }
+          admin:   { effect: allow, when: [owner], note: 'i bez role teacher: svůj kvíz čte celý přes getQuiz a smí ho předat (#955)' }
       read-others:
         operations: [listQuizzes, getQuizSummary]
         basis: ['#58', '#119', 'ADR 0006 R49']
