@@ -421,6 +421,8 @@
     "retry": "Zkusit znovu",
     "remove": "Odebrat",
     "textureName": "Název textury {name} pro studenty",
+    "tookOver": "nahradil předchozí soubor",
+    "tookOverAnnounce": "{name}: nahradil předchozí soubor, který nešel použít.",
     "stored": "uložený soubor",
     "isMain": "hlavní textura",
     "mainChoice": "Hlavní textura",

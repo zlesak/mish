@@ -70,6 +70,15 @@ export function FilesSection({
       : filesRef.current?.querySelector('button');
     target?.focus();
   });
+  // A failed row gives way to a new file of its name: the keyboard goes on to that file's row (MOD-044).
+  const takenRef = useRef<string | null>(null);
+  useEffect(() => {
+    const key = takenRef.current;
+    if (key === null) return;
+    takenRef.current = null;
+    const next = entries.find((e) => e.tookOver && e.tookPlaceOf?.includes(key));
+    if (next) document.getElementById(rowId(next.key))?.focus();
+  });
   // A checked file moves from the list of the picked ones to its group: the keyboard stays with it.
   useEffect(() => {
     const key = movedRef.current;
@@ -98,26 +107,26 @@ export function FilesSection({
   /** Removing the model file the model could be saved with asks first (there is one, FILE-013). */
   const removeAsked = (entry: FileEntry) => (isUsableModel(entry) ? setConfirmRemove(entry) : removeFile(entry.key));
   const row = (entry: FileEntry, detail?: ReactNode) => (
-    <FileEntryRow
-      key={entry.key}
-      entry={entry}
-      id={rowId(entry.key)}
-      retryId={retryButtonId(entry.key)}
-      removeId={removeButtonId(entry.key)}
-      highlighted={highlighted === entry.key}
-      isMain={entry.key === mainKey}
-      detail={detail}
-      onRetry={(target) => {
-        if (target === document.activeElement) {
-          document.getElementById(removeButtonId(entry.key))?.focus();
-          parkedRef.current = entry.key;
-        }
-        uploads.retry(entry.key);
-      }}
-      onRemove={() => removeAsked(entry)}
-    />
+    <KeepsFocus key={entry.key} rowId={rowId(entry.key)} onLeft={() => (takenRef.current = entry.key)}>
+      <FileEntryRow
+        entry={entry}
+        id={rowId(entry.key)}
+        retryId={retryButtonId(entry.key)}
+        removeId={removeButtonId(entry.key)}
+        highlighted={highlighted === entry.key}
+        isMain={entry.key === mainKey}
+        detail={detail}
+        onRetry={(target) => {
+          if (target === document.activeElement) {
+            document.getElementById(removeButtonId(entry.key))?.focus();
+            parkedRef.current = entry.key;
+          }
+          uploads.retry(entry.key);
+        }}
+        onRemove={() => removeAsked(entry)}
+      />
+    </KeepsFocus>
   );
-
   return (
     <>
       <section ref={filesRef} aria-labelledby={`${baseId}-files`} className={styles.panel}>
@@ -215,6 +224,14 @@ export function FilesSection({
               <FileList label={t('form.group.invalid')}>{groups.invalid.map((e) => row(e))}</FileList>
             </FileGroup>
           ) : null}
+        </div>
+        {/* There from the start; an added paragraph is read, a removed one is not. */}
+        <div role="status" aria-live="polite" aria-atomic="false" className={styles.visuallyHidden}>
+          {entries
+            .filter((e) => e.tookOver)
+            .map((e) => (
+              <p key={e.key}>{t('file.tookOverAnnounce', { name: e.file.name })}</p>
+            ))}
         </div>
       </section>
 
