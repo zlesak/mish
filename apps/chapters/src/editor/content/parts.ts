@@ -813,13 +813,17 @@ export function partsPlugin(on = false, onRefused: () => void = () => undefined)
       };
       view.dom.addEventListener('beforematch', found);
       return {
-        // The line left by something that had the focus (a toolbar button, a dialog): the browser's selection still
-        // says where the line was, which is now the name below, and would be read back from there.
+        // Without the focus ProseMirror does not move the browser's selection, and a press where the editor's own
+        // selection already is writes nothing either. One left in a block hidden now (another subchapter shown from
+        // the list) would take the typing there; one left from the line, which it cannot hold, into the name below.
         update: (_view, before) => {
-          if (!(before.selection instanceof EndLine) || view.state.selection instanceof EndLine || view.hasFocus())
-            return;
+          if (view.hasFocus()) return;
           const dom = view.dom.ownerDocument.getSelection();
-          if (dom?.anchorNode && view.dom.contains(dom.anchorNode)) dom.removeAllRanges();
+          const node = dom?.anchorNode;
+          if (!node || !view.dom.contains(node)) return;
+          const leftLine = before.selection instanceof EndLine && !(view.state.selection instanceof EndLine);
+          const element = node instanceof Element ? node : node.parentElement;
+          if (leftLine || element?.closest('[hidden]')) dom.removeAllRanges();
         },
         destroy: () => view.dom.removeEventListener('beforematch', found),
       };
