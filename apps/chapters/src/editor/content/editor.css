@@ -32,13 +32,11 @@
     scroll-padding-block-start: var(--mish-sticky-tools-height, 0);
   }
 
-  /* Its own controls are in sight where they are: focusing one must not scroll the page. For that they are counted as
-     lying lower, at both edges so that the box keeps its size: by the row's height, and by the header's where the header
-     has left and the page's scroll padding still holds its room. */
-  .mish-editor-toolbar :where(button, select) {
-    --shift: calc(var(--mish-sticky-tools-height, 0rem) + var(--header-row, 0rem) - var(--mish-header-offset, 0rem));
-
-    scroll-margin-block: calc(-1 * var(--shift)) var(--shift);
+  /* Its own controls are in sight where they are: focusing one must not scroll the page. While one has the focus, only
+     the header's room is kept clear (none where it has left or doesn't stay), not the row's own. `html` outweighs the
+     header's rules. */
+  html:root:has(.mish-editor-toolbar :focus) {
+    scroll-padding-block-start: var(--mish-header-offset, 0);
   }
 }
 
@@ -55,6 +53,13 @@
   border: var(--mish-border-width) solid var(--mish-color-border);
   border-radius: var(--mish-radius-sm);
   background: var(--mish-color-surface-tint);
+}
+
+/* The narrowest phones: the block type, "Vložit" and "Další" stand in the row whole. */
+@media (width < 24rem) {
+  .mish-editor-toolbar {
+    padding-inline: var(--mish-space-1);
+  }
 }
 
 .mish-editor-group {
@@ -95,6 +100,11 @@
 .mish-editor-menu {
   display: inline-flex;
   flex: none;
+}
+
+/* The room kept for a button that is not there (EditorToolbar.tsx). */
+.mish-editor-menu[inert] {
+  visibility: hidden;
 }
 
 .mish-editor-menu > button {
