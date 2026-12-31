@@ -267,7 +267,7 @@ Then(
     }
     await withPage(browser, user, async (page) => {
       await page.goto(`/chapters/${exit.imported}`);
-      await expect(h1(page)).toHaveText(t.reader.error.title);
+      await expect(h1(page)).toHaveText(catalogText('common:unavailable.title'));
     });
   },
 );

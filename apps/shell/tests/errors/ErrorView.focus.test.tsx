@@ -23,7 +23,7 @@ function open(at: string) {
       {
         path: '/missing',
         element: (
-          <ErrorView title="Missing" text="Text">
+          <ErrorView kind="not-found" title="Missing" text="Text">
             <button type="button">Elsewhere</button>
           </ErrorView>
         ),

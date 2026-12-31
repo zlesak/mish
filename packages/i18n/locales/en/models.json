@@ -172,7 +172,8 @@
       "label": "Parts of the panel",
       "areas": "Problem areas",
       "selections": "Student selections"
-    }
+    },
+    "backToList": "Back to models"
   },
   "conflict": {
     "title": "The model has changed meanwhile",

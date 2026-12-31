@@ -205,8 +205,8 @@ Then(
       await api.dispose();
     }
     await open(page, `/courses/${course.id}`);
-    await expect(page.getByRole('heading', { level: 1, name: t('courses:page.errorTitle') })).toBeVisible();
-    await expect(page.getByText(t('courses:page.missing'))).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: t('common:unavailable.title') })).toBeVisible();
+    await expect(page.getByText(t('common:unavailable.text'))).toBeVisible();
   },
 );
 
@@ -245,7 +245,7 @@ Then('je na třetí kapitole kurzu, ne na stránce chyby', async ({ page, course
   const { chapters, course } = data(courses);
   await expect(page).toHaveURL(new RegExp(`/chapters/${chapters[2]!.id}\\?.*course=${course.id}`));
   await expect(page.getByRole('heading', { level: 1, name: chapters[2]!.name })).toBeVisible();
-  await expect(page.getByText(t('chapters:reader.error.title'))).toHaveCount(0);
+  await expect(page.getByText(t('common:unavailable.title'))).toHaveCount(0);
 });
 
 Then(
@@ -253,9 +253,8 @@ Then(
   async ({ page, courses }) => {
     const { chapters, course } = data(courses);
     await open(page, `/chapters/${chapters[1]!.id}?course=${course.id}`);
-    await expect(page.getByRole('heading', { level: 1, name: t('chapters:reader.error.title') })).toBeVisible();
-    await expect(page.getByText(t('chapters:reader.error.inCourse'))).toBeVisible();
-    await expect(page.getByText(t('chapters:reader.error.missing'))).toHaveCount(0);
+    await expect(page.getByRole('heading', { level: 1, name: t('common:unavailable.title') })).toBeVisible();
+    await expect(page.getByText(t('common:unavailable.text'))).toBeVisible();
     const back = page.getByRole('link', { name: t('chapters:reader.course.back') });
     await expect(back).toHaveAttribute('href', `/courses/${course.id}`);
     await back.click();

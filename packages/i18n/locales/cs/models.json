@@ -172,7 +172,8 @@
       "label": "Části panelu",
       "areas": "Problémové oblasti",
       "selections": "Výběry studentů"
-    }
+    },
+    "backToList": "Zpět na modely"
   },
   "conflict": {
     "title": "Model se mezitím změnil",

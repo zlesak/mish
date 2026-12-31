@@ -419,7 +419,7 @@ describe('model detail while someone else replaces the files', () => {
     try {
       // The refused stream may end a moment after its request: the first read comes within two intervals.
       await wait(20_000);
-      expect(await screen.findByText('not found')).toBeTruthy();
+      expect(await screen.findByRole('heading', { level: 1, name: i18n.t('common:unavailable.title') })).toBeTruthy();
       const after = reads();
       await wait(60_000);
       expect(reads()).toBe(after);

@@ -14,8 +14,11 @@ import { useFormat, useTranslation } from '@mish/i18n';
 import type { RemoteAppProps } from '@mish/mf-config/contract';
 import { Button } from '@mish/ui/button';
 import { LazySection, lazyRetry, Notification, usePageRetryFocus } from '@mish/ui/notification';
+import { failureKind, StatePage } from '@mish/remote-kit/state-page';
 import { Skeleton } from '@mish/ui/skeleton';
 import { StatusBadge } from '@mish/ui/status-badge';
+import { UnavailablePage } from '@mish/remote-kit/unavailable-page';
+import links from '../common/links.module.css';
 import { useProblemText } from '../common/problem';
 import { SignedIn } from '../common/SignedIn';
 import { useOperation } from '../common/useOperation';
@@ -36,8 +39,8 @@ const AREAS_ID = 'model-problem-areas';
 const SELECTIONS_ID = 'model-selections';
 const USAGE_ID = 'model-usage-part';
 
-/** 404 and a malformed id are the same to the user: the shell's 404 page (a student's draft too, D7). */
-const isNotFound = (error: unknown) => isApiError(error) && (error.status === 404 || error.status === 400);
+/** Not there or not for this viewer (D7): one page for both. */
+const isNotFound = (error: unknown) => isApiError(error) && [400, 403, 404, 410].includes(error.status);
 
 /** `/models/:modelId`: the model with its 3D scene, textures, areas and where it is used (#23, #46, board MDetail). */
 export function ModelDetailPage(props: RemoteAppProps) {
@@ -49,7 +52,7 @@ export function ModelDetailPage(props: RemoteAppProps) {
   );
 }
 
-function Detail({ Page, NotFound, basePath, events, Waiting }: RemoteAppProps) {
+function Detail({ Page, basePath, events, Waiting }: RemoteAppProps) {
   const { t } = useTranslation('models');
   const format = useFormat();
   const viewer = useViewer();
@@ -74,13 +77,21 @@ function Detail({ Page, NotFound, basePath, events, Waiting }: RemoteAppProps) {
   // #443: after a pressed "Zkusit znovu" the keyboard goes to the page's h1, or back to the button when it fails again.
   const retryFocus = usePageRetryFocus(model !== undefined, query.isError && !model);
 
-  // #638: a later read that fails keeps the loaded model, unless the viewer may not read it any more.
-  const refused = query.isError && isApiError(query.error) && query.error.status === 403;
-  // Once said to be gone, a later outage must not show the old copy again.
-  useDropGone(query.queryKey, refused || gone);
+  // #638: a later read that fails keeps the loaded model, unless the viewer may not read it any more. Once said to be
+  // gone, a later outage must not show the old copy again.
+  useDropGone(query.queryKey, gone);
 
-  if (gone) return <NotFound />;
-  if (!model || refused) {
+  if (gone)
+    return (
+      <UnavailablePage
+        Page={Page}
+        error={query.error}
+        focusHeading
+        classes={{ primary: links.primaryLink, secondary: links.quietLink }}
+        back={[{ to: hrefs.list(basePath), label: t('detail.backToList') }]}
+      />
+    );
+  if (!model) {
     if (!query.isError) {
       return (
         // The scene's place from the first paint (CLS <= 0.1, nfr.md): the same layout as the loaded page.
@@ -95,25 +106,19 @@ function Detail({ Page, NotFound, basePath, events, Waiting }: RemoteAppProps) {
       );
     }
     return (
-      <Page title={t('detail.title')}>
-        <Notification
-          tone="danger"
-          title={t('detail.error')}
-          action={
-            refused ? undefined : (
-              <Button
-                variant="secondary"
-                id={retryFocus.retryId}
-                onPress={(event) => retryFocus.arm(event.target, query.refetch())}
-              >
-                {t('common.retry')}
-              </Button>
-            )
-          }
-        >
-          {problemText(query.error)}
-        </Notification>
-      </Page>
+      <StatePage
+        Page={Page}
+        kind={failureKind(query.error)}
+        title={t('detail.error')}
+        text={problemText(query.error)}
+        alert
+        actions={
+          <Button id={retryFocus.retryId} onPress={(event) => retryFocus.arm(event.target, query.refetch())}>
+            {t('common.retry')}
+          </Button>
+        }
+        error={query.error}
+      />
     );
   }
 

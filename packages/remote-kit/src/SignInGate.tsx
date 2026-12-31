@@ -1,7 +1,7 @@
 import type { ComponentType, ReactNode } from 'react';
 import type { RemotePageProps } from '@mish/mf-config/contract';
 import { Button } from '@mish/ui/button';
-import { Notification } from '@mish/ui/notification';
+import { StatePage } from './StatePage';
 import { Skeleton } from '@mish/ui/skeleton';
 import { useViewer } from './viewer';
 
@@ -33,19 +33,24 @@ export function SignInGate({
 }) {
   const viewer = useViewer();
   if (viewer.status === 'signed-in') return children;
-  return (
-    <Page title={title}>
-      {viewer.status === 'restoring' ? (
+  if (viewer.status === 'restoring')
+    return (
+      <Page title={title}>
         <Skeleton label={texts.loading} rows={3} />
-      ) : (
-        <Notification
-          tone="info"
-          title={texts.title}
-          action={<Button onPress={() => void viewer.signIn()}>{texts.button}</Button>}
-        >
+      </Page>
+    );
+  return (
+    <StatePage
+      Page={Page}
+      kind="sign-in"
+      title={title}
+      text={
+        <>
+          <strong>{texts.title}</strong>
           {texts.text} <a href="/#for-whom">{texts.about}</a>
-        </Notification>
-      )}
-    </Page>
+        </>
+      }
+      actions={<Button onPress={() => void viewer.signIn()}>{texts.button}</Button>}
+    />
   );
 }

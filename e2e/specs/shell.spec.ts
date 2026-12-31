@@ -49,7 +49,7 @@ test(
     await useSession(context, 'bart');
     await page.route('**/remotes/chapters/remoteEntry.js', (route) => route.abort());
     await page.goto('/chapters');
-    await expect(page.getByRole('alert')).toHaveText(texts.shell.remote.failed, { timeout: 30_000 });
+    await expect(page.getByRole('alert')).toHaveText(texts.shell.remote.failedText, { timeout: 30_000 });
     await expect(h1(page)).toHaveText(texts.shell.remote.failedTitle);
     // #667: the error's heading has the keyboard.
     await expect(h1(page)).toBeFocused();

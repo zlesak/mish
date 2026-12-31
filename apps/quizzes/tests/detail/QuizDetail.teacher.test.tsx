@@ -500,12 +500,12 @@ describe('#638: a read in the background that fails keeps the loaded quiz', () =
   it.each([500, 503])('%s: the page stays', async (status) => {
     await readAgain(status);
     expect(screen.getByRole('heading', { level: 1, name: 'Kosti stehna' })).toBeTruthy();
-    expect(screen.queryByText(t('detail.error.title'))).toBeNull();
+    expect(screen.queryByText(i18n.t('common:unavailable.title'))).toBeNull();
   });
 
   it.each([403, 404])('%s: the quiz is not there any more', async (status) => {
     await readAgain(status);
-    expect(await screen.findByText(t('detail.error.missing'))).toBeTruthy();
+    expect(await screen.findByRole('heading', { level: 1, name: i18n.t('common:unavailable.title') })).toBeTruthy();
     expect(screen.queryByRole('heading', { level: 1, name: 'Kosti stehna' })).toBeNull();
   });
 });

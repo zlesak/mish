@@ -80,7 +80,7 @@ test(
       texts.models.detail.deleted.replace('{name}', name),
     );
     await page.goto(`/models/${modelId}`);
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText(texts.shell.notFound.title);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(texts.common.unavailable.title);
     await api.dispose();
   },
 );
