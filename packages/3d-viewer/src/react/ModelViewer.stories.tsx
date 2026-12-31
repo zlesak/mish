@@ -121,7 +121,7 @@ async function expectNoticeOverStage(canvasElement: HTMLElement) {
   await expect(box.bottom).toBeLessThanOrEqual(stage.top);
   const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
   await expect(retry.contains(hit)).toBe(true);
-  // Waited for: under reduced motion the change still takes a (0.01 ms) transition.
+  // Waited for: the tools are hidden by the next rendering of the viewer.
   for (const tool of canvasElement.querySelectorAll('[data-scene-overlay][inert]'))
     await waitFor(() => expect(getComputedStyle(tool).visibility).toBe('hidden'));
   await expect(canvasElement.querySelectorAll('[data-scene-overlay][inert]')).toHaveLength(2);
@@ -294,8 +294,8 @@ async function switchCalloutsOn(canvasElement: HTMLElement) {
 
 /**
  * The labels where they stay: the dots are those of the view at rest (#453). Until then they move from frame to frame,
- * and a chip on the way may be cut short at an edge. A moved chip can still be drawn at its old place for a frame (under
- * reduced motion every change is a very short transition), so their places are checked until they hold.
+ * and a chip on the way may be cut short at an edge. A moved chip can still be drawn at its old place for a frame, so
+ * their places are checked until they hold.
  */
 async function calloutsAtRest(canvasElement: HTMLElement) {
   const layer = within(canvasElement).getByTestId('area-callouts');
