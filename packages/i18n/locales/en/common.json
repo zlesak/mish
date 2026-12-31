@@ -53,6 +53,10 @@
       "leave": "Leave"
     }
   },
+  "sidePanel": {
+    "width": "Panel width",
+    "value": "{percent, number}% of the width"
+  },
   "fault": {
     "code": "Code for the administrator",
     "hint": "If it happens again, send the administrator this code.",

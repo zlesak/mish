@@ -169,6 +169,10 @@
       "submitUnknownText": "{name}. Otevřete pokus: buď v něm budete pokračovat, nebo uvidíte své výsledky.",
       "check": "Zkontrolovat",
       "toResults": "Moje výsledky"
+    },
+    "question": {
+      "hide": "Skrýt otázku",
+      "show": "Zobrazit otázku"
     }
   },
   "result": {
