@@ -9,7 +9,7 @@ import { Global, Module, type INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { Ajv2020 } from 'ajv/dist/2020.js';
 import addFormats from 'ajv-formats';
-import { Binary, ObjectId, type GridFSFile, type MongoClient } from 'mongodb';
+import { Binary, Collection, ObjectId, type GridFSFile, type MongoClient } from 'mongodb';
 import request from 'supertest';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, inject, it, vi } from 'vitest';
 import { parse } from 'yaml';
@@ -60,6 +60,7 @@ import {
   type UsageDocument,
 } from '../../../src/modules/models/model';
 import { contentDisposition } from '../../../src/modules/models/models.controller';
+import { ModelProcessor } from '../../../src/modules/models/model-processor';
 import { ModelsService } from '../../../src/modules/models/models.service';
 import { ModelConversion } from '../../../src/modules/models/processing/convert/conversion';
 import {
@@ -1095,7 +1096,7 @@ describe('model-processing is fenced (W7 DEVCR M2: a stale attempt commits nothi
       pending: { files: { uploadId: m, fileSenseType: 'MODEL' }, operationId: 'op-stale' },
     });
     await uploads().updateOne({ _id: new ObjectId(m) }, { $set: { modelId: doc._id.toHexString() } });
-    const service = app.get(ModelsService) as unknown as { process(ctx: unknown): Promise<unknown> };
+    const service = app.get(ModelProcessor) as unknown as { process(ctx: unknown): Promise<unknown> };
     const client = appClient();
     const ctx = {
       operationId: 'op-stale',
@@ -1116,6 +1117,56 @@ describe('model-processing is fenced (W7 DEVCR M2: a stale attempt commits nothi
       fileIds: [],
     });
     expect(await outbox().countDocuments({ type: 'ModelChanged' })).toBe(0);
+  });
+
+  it('an attempt that lost its lease does not compensate the files it refuses', async () => {
+    const [m, tex, csv] = [
+      await cleanUpload('alice-sub', 'organ.glb'),
+      await cleanUpload('alice-sub', 'detail.jpg'),
+      await cleanUpload('alice-sub', 'detail.csv', Buffer.from('#ff0000;Head\ninvalid-row\n')),
+    ];
+    const doc = await seedModel({
+      processingState: 'processing',
+      files: null,
+      fileIds: [],
+      pending: {
+        files: {
+          uploadId: m,
+          fileSenseType: 'MODEL',
+          relatedFiles: [
+            {
+              uploadId: tex,
+              fileSenseType: 'OTHER_TEXTURE',
+              relatedFiles: [{ uploadId: csv, fileSenseType: 'CSV_FILE' }],
+            },
+          ],
+        },
+        operationId: 'op-stale',
+      },
+    });
+    const id = doc._id.toHexString();
+    const reserved = { _id: { $in: [m, tex, csv].map((x) => new ObjectId(x)) }, modelId: id };
+    await uploads().updateMany({ _id: reserved._id }, { $set: { modelId: id } });
+    const service = app.get(ModelProcessor) as unknown as { process(ctx: unknown): Promise<unknown> };
+    const client = appClient();
+    await expect(
+      service.process({
+        operationId: 'op-stale',
+        payload: { modelId: id, mode: 'create' },
+        attempt: 1,
+        signal: new AbortController().signal,
+        client,
+        db: client.db(),
+        progress: async () => undefined,
+        fence: async () => {
+          throw new Error('lease lost');
+        },
+        fail: async () => undefined,
+      }),
+    ).rejects.toThrow('lease lost');
+    expect(await models().findOne({ _id: doc._id })).toMatchObject({ pending: { operationId: 'op-stale' } });
+    expect(await uploads().countDocuments(reserved)).toBe(3);
+    expect(await outbox().countDocuments({ type: 'ModelDeleted' })).toBe(0);
   });
 });
 
@@ -1383,6 +1434,33 @@ describe('publication (#46), versions (MOD-018, R36), owner (#113)', () => {
     expect(ok.body).toMatchObject({ ownerId: 'dana-sub', creatorId: 'alice-sub', version: 2 });
     expect(log.lines().some((l) => l['event.action'] === 'owner-changed' && l['mish.entity.id'] === id)).toBe(true);
     expect(await outbox().findOne({ type: 'ModelChanged' })).toMatchObject({ data: { ownerId: 'dana-sub' } });
+  });
+
+  it('#951: a teacher with a subject of 255 characters creates, owns and saves a model; 256 is refused', async () => {
+    const sub = 't'.repeat(255);
+    const { id } = await createModel(sub);
+    owners.teachers.add(sub);
+    const hand = async (ownerId: string, version: number) =>
+      http()
+        .put(`/api/models/${id}/owner`)
+        .set(await auth('carol-sub', ['admin']))
+        .send({ ownerId, version });
+    const { version } = (await models().findOne({ _id: new ObjectId(id) }))!;
+    expect((await hand('t'.repeat(256), version)).status).toBe(400);
+    expect((await hand(sub, version)).status).toBe(200);
+    const saved = await http()
+      .put(`/api/models/${id}`)
+      .set(await auth(sub))
+      .set('Idempotency-Key', key())
+      .send({ name: 'Znovu', version: version + 1 });
+    expect(saved.status, JSON.stringify(saved.body)).toBe(202);
+    expect((await settle(saved.body.id)).state).toBe('succeeded');
+    expect(await models().findOne({ _id: new ObjectId(id) })).toMatchObject({ name: 'Znovu', ownerId: sub });
+    const list = await http()
+      .get(`/api/models?ownerId=${sub}`)
+      .set(await auth(sub));
+    expect([list.status, list.body.total]).toEqual([200, 1]);
+    owners.teachers.delete(sub);
   });
 });
 
@@ -2110,6 +2188,66 @@ describe('a multipart body that ends early (#696)', () => {
   });
 });
 
+describe('the parts of a model upload', () => {
+  const file = (name: string, content: string, field = 'file') =>
+    `${partHead(name).toString().replace('name="file"', `name="${field}"`)}${content}\r\n`;
+  const field = (name: string) => `--lostboundary\r\nContent-Disposition: form-data; name="${name}"\r\n\r\nv\r\n`;
+  const END = '--lostboundary--\r\n';
+  const send = async (body: string) => {
+    const headers = { ...(await auth('alice-sub')), 'Idempotency-Key': key() };
+    return sendEndingEarly(app, '/api/models/uploads', headers, Buffer.from(body));
+  };
+  const refused = (pointer: string, code: string) => ({ code: 'REQUEST_INVALID', errors: [{ pointer, code }] });
+
+  it('a second file and a field after the file are ignored', async () => {
+    const res = await send(file('parts-1.csv', 'a;b') + field('extra') + file('parts-2.csv', 'c;d') + END);
+    expect(res.status).toBe(202);
+    expect((await uploads().find().toArray()).map((u) => u.fileName)).toEqual(['parts-1.csv']);
+    expect(await gridFiles().countDocuments({ filename: 'parts-2.csv' })).toBe(0);
+    await cleanUpload('alice-sub', 'organ.glb');
+  });
+
+  it('a storage error that is not the database going away: 400 UPLOAD_INTERRUPTED, nothing is kept', async () => {
+    const real = Collection.prototype.insertOne;
+    const broken = vi.spyOn(Collection.prototype, 'insertOne').mockImplementation(function (this: Collection, ...args) {
+      if (`${this.collectionName}` === `${FILES_BUCKET}.chunks`) return Promise.reject(new Error('insert failed'));
+      return real.apply(this, args);
+    });
+    try {
+      const res = await send(file('parts.csv', 'a;b') + END);
+      expect(res.status).toBe(400);
+      expect(res.body).toMatchObject(refused('/file', 'UPLOAD_INTERRUPTED'));
+      expect(res.uncaught).toEqual([]);
+    } finally {
+      broken.mockRestore();
+    }
+    expect(await gridFiles().countDocuments({ filename: 'parts.csv' })).toBe(0);
+  });
+
+  it.each([
+    ['a field before the file', field('extra') + file('parts.csv', 'a;b') + END, refused('/file', 'REQUIRED')],
+    ['no part', END, refused('/file', 'REQUIRED')],
+    ['another boundary', '--other\r\nabc\r\n--other--\r\n', refused('/file', 'MULTIPART_INVALID')],
+    ['a body cut inside the file', file('parts.csv', 'a;b'), refused('/file', 'MULTIPART_INVALID')],
+  ])('%s is refused and nothing is kept', async (_, body, problem) => {
+    const res = await send(body);
+    expect(res.status).toBe(400);
+    expect(res.body).toMatchObject(problem);
+    expect(res.uncaught).toEqual([]);
+    await expect.poll(looseChunks, { timeout: ciMs(5_000) }).toBe(0);
+    expect(await gridFiles().countDocuments({ filename: 'parts.csv' })).toBe(0);
+  });
+
+  it('a content type without a boundary is MULTIPART_INVALID', async () => {
+    const res = await request(app.getHttpServer())
+      .post('/api/models/uploads')
+      .set({ ...(await auth('alice-sub')), 'Idempotency-Key': key(), 'Content-Type': 'multipart/form-data' })
+      .send('abc');
+    expect(res.status).toBe(400);
+    expect(res.body).toMatchObject(refused('', 'MULTIPART_INVALID'));
+  });
+});
+
 describe('MAJOR-1: an aborted upload leaves no chunks (DEVCR P2, AS-06, T-B4-04)', () => {
   afterEach(() => vi.restoreAllMocks());
 
@@ -2255,7 +2393,7 @@ describe('MINOR-2: a released old-tree upload is never reusable (DEVCR P4, K4)',
     const { id, uploads: old } = await createModel();
     const fresh = await cleanUpload('alice-sub', 'new.glb', glb(96));
     // Hold the post-switch deletion so the released state can be observed.
-    const service = app.get(ModelsService) as unknown as { deleteReleased(db: unknown, ids: string[]): Promise<void> };
+    const service = app.get(ModelProcessor) as unknown as { deleteReleased(db: unknown, ids: string[]): Promise<void> };
     const original = service.deleteReleased.bind(service);
     let release!: () => void;
     const held = new Promise<void>((r) => (release = r));
@@ -2319,7 +2457,7 @@ describe('MINOR-3: a failed first processing keeps the usage invariant', () => {
       { $set: { modelId: doc._id.toHexString() } },
     );
     const client = appClient();
-    const service = app.get(ModelsService) as unknown as { process(ctx: unknown): Promise<unknown> };
+    const service = app.get(ModelProcessor) as unknown as { process(ctx: unknown): Promise<unknown> };
     await expect(
       service.process({
         operationId: 'op-fail',
@@ -3332,7 +3470,7 @@ describe('MOD-029: a picture renamed and replaced in one save (replacesUploadId)
         },
       },
     );
-    const service = app.get(ModelsService) as unknown as { process(ctx: unknown): Promise<unknown> };
+    const service = app.get(ModelProcessor) as unknown as { process(ctx: unknown): Promise<unknown> };
     const lost = service.process({
       operationId: 'op-again',
       payload: { modelId: id, mode: 'replace' },
@@ -3646,7 +3784,7 @@ describe('V11-9: impact preview before a replacement (MOD-019, R63)', () => {
 
 /** Runs model-processing directly, as the queue would run another attempt of `operationId`. */
 async function processAgain(modelId: string, operationId: string, attempt = 2) {
-  const service = app.get(ModelsService) as unknown as { process(ctx: unknown): Promise<unknown> };
+  const service = app.get(ModelProcessor) as unknown as { process(ctx: unknown): Promise<unknown> };
   const client = appClient();
   return service.process({
     operationId,
@@ -3739,7 +3877,7 @@ describe('#262: a repeated or stale model-processing attempt never releases the 
       { _id: doc._id },
       { $set: { pending: { files: { uploadId: mine, fileSenseType: 'MODEL' }, operationId: 'op-mine' } } },
     );
-    const service = app.get(ModelsService) as unknown as { process(ctx: unknown): Promise<unknown> };
+    const service = app.get(ModelProcessor) as unknown as { process(ctx: unknown): Promise<unknown> };
     const client = appClient();
     // Between this attempt's read and its switch, `pending` changes hands (defence in depth: the lease should
     // prevent it) and the newer replacement reserves its upload.
@@ -3777,7 +3915,7 @@ describe('#262: a repeated or stale model-processing attempt never releases the 
   it('a failure while deleting the released old tree after the switch neither fails nor repeats the processing', async () => {
     const { id, doc } = await createModel();
     await setPublished(id);
-    const service = app.get(ModelsService) as unknown as { deleteReleased(db: unknown, ids: string[]): Promise<void> };
+    const service = app.get(ModelProcessor) as unknown as { deleteReleased(db: unknown, ids: string[]): Promise<void> };
     const original = service.deleteReleased.bind(service);
     let calls = 0;
     service.deleteReleased = async () => {
@@ -3792,6 +3930,10 @@ describe('#262: a repeated or stale model-processing attempt never releases the 
     }
     expect(op.state, JSON.stringify(op.error)).toBe('succeeded');
     expect(calls).toBe(1);
+    // The operation succeeds with the switch, before the handler returns: only the job shows a failure after it.
+    await app.get(QueueWorker).idle();
+    const jobs = t.db.collection<{ _id: string; state: string }>(JOBS_COLLECTION);
+    expect(await jobs.findOne({ _id: op._id })).toMatchObject({ state: 'succeeded', attempts: 1, failures: [] });
     const after = (await models().findOne({ _id: doc._id }))!;
     expect(after.fileIds.some((f) => doc.fileIds.includes(f))).toBe(false);
     expect((await uploadStates(after.fileIds)).every(([, modelId]) => modelId === id)).toBe(true);
@@ -3802,6 +3944,84 @@ describe('#262: a repeated or stale model-processing attempt never releases the 
       after.fileIds.length,
     );
     expect((await download(id, after.files!.id, 'bart-sub', ['student'])).status).toBe(200);
+  });
+});
+
+describe('the model-processing job as the queue runs it (#541)', () => {
+  const jobOwner = () =>
+    app.get(ModelProcessor) as unknown as { snapshots: unknown; process(ctx: unknown): Promise<unknown> };
+
+  it('is not cancellable, gets three attempts and reports its four steps in order', async () => {
+    const kinds = (app.get(OperationsService) as unknown as { kinds: Map<string, object> }).kinds;
+    expect(kinds.get('model-processing')).toMatchObject({ cancellable: false, maxAttempts: 3 });
+    const { id, doc } = await createModel();
+    const steps: unknown[][] = [];
+    const client = appClient();
+    await models().updateOne(
+      { _id: doc._id },
+      { $set: { pending: { files: { uploadId: doc.files!.id, fileSenseType: 'MODEL' }, operationId: 'op-steps' } } },
+    );
+    await jobOwner().process({
+      operationId: 'op-steps',
+      payload: { modelId: id, mode: 'replace' },
+      attempt: 1,
+      signal: new AbortController().signal,
+      client,
+      db: client.db(),
+      progress: async (...step: unknown[]) => void steps.push(step),
+      fence: async () => undefined,
+      succeed: async () => undefined,
+    });
+    expect(steps).toEqual([
+      [10, 'CSV'],
+      [60, 'TEXTURES'],
+      [70, 'CONVERT'],
+      [90, 'SAVE'],
+    ]);
+  });
+
+  it('without the assessment port a replacement keeps the old tree (fail closed)', async () => {
+    const { id, doc } = await createModel();
+    const service = jobOwner();
+    const port = service.snapshots;
+    service.snapshots = undefined;
+    try {
+      const op = await replace(id, await replacementTree(), 1);
+      expect(op.state, JSON.stringify(op.error)).toBe('succeeded');
+    } finally {
+      service.snapshots = port;
+    }
+    const after = (await models().findOne({ _id: doc._id }))!;
+    expect(after.previousTrees?.map((tree) => tree.fileIds)).toEqual([doc.fileIds]);
+    expect(
+      (await uploadStates(doc.fileIds)).every(([, modelId, state]) => modelId === id && state === 'retained'),
+    ).toBe(true);
+  });
+
+  it('a model deleted between the read and the switch gives its uploads back and switches nothing', async () => {
+    const m = await cleanUpload('alice-sub', 'organ.glb');
+    const doc = await seedModel({
+      processingState: 'processing',
+      files: null,
+      fileIds: [],
+      pending: { files: { uploadId: m, fileSenseType: 'MODEL' }, operationId: 'op-deleted' },
+    });
+    await uploads().updateOne({ _id: new ObjectId(m) }, { $set: { modelId: doc._id.toHexString() } });
+    const client = appClient();
+    await expect(
+      jobOwner().process({
+        operationId: 'op-deleted',
+        payload: { modelId: doc._id.toHexString(), mode: 'create' },
+        attempt: 1,
+        signal: new AbortController().signal,
+        client,
+        db: client.db(),
+        progress: async () => undefined,
+        fence: async () => void (await models().deleteOne({ _id: doc._id })),
+      }),
+    ).rejects.toThrow(/NOT_FOUND/);
+    expect(await uploadStates([m])).toEqual([[m, null, 'clean']]);
+    expect(await outbox().countDocuments({ type: 'ModelChanged' })).toBe(0);
   });
 });
 
@@ -4333,7 +4553,7 @@ describe('PV-2: older trees kept for snapshots and released by the daily cleanup
     const job = (budgetBytes: number) =>
       previousTreesCleanup({
         snapshots,
-        deleteReleased: (db, ids) => app.get(ModelsService).deleteReleased(db, ids),
+        deleteReleased: (db, ids) => app.get(ModelProcessor).deleteReleased(db, ids),
         logger: log.logger,
         budgetBytes,
       })(jobOf());
@@ -4594,7 +4814,7 @@ describe(
     it('a clean-up that fails the first time is run again by the periodic check', async () => {
       const { id, doc } = await createModel();
       conversion().mockRejectedValue(new Error('boom'));
-      const service = app.get(ModelsService) as unknown as { failProcessing(...args: unknown[]): Promise<void> };
+      const service = app.get(ModelProcessor) as unknown as { failProcessing(...args: unknown[]): Promise<void> };
       const cleanUp = vi.spyOn(service, 'failProcessing').mockRejectedValueOnce(new Error('mongo is down'));
       const { res, file } = await replace(id, doc.version);
       await expect.poll(async () => (await processingJob())?.state, { timeout: ciMs(10_000) }).toBe('dead');

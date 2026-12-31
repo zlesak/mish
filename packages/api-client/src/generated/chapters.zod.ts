@@ -38,15 +38,15 @@ export const listChaptersQueryNameMax = 200;
 
 export const listChaptersQuerySearchTextMax = 200;
 
-export const listChaptersQueryCreatorIdOneMax = 64;
+export const listChaptersQueryCreatorIdOneMax = 255;
 
-export const listChaptersQueryCreatorIdTwoItemMax = 64;
+export const listChaptersQueryCreatorIdTwoItemMax = 255;
 
 export const listChaptersQueryCreatorIdTwoMax = 20;
 
 export const listChaptersQueryCreatorNameMax = 200;
 
-export const listChaptersQueryOwnerIdMax = 64;
+export const listChaptersQueryOwnerIdMax = 255;
 
 export const listChaptersQueryModelIdOneMax = 64;
 
@@ -135,7 +135,7 @@ export const ListChaptersQueryParams = zod.object({
     .string()
     .max(listChaptersQueryOwnerIdMax)
     .optional()
-    .describe('Přesný vlastník (`sub`, nejvýš 64 znaků); UI tak skládá „Moje“ a „Moje koncepty“ (#91,'),
+    .describe('Přesný vlastník (`sub`, nejvýš 255 znaků); UI tak skládá „Moje“ a „Moje koncepty“ (#91,'),
   modelId: zod
     .union([
       zod
@@ -2122,7 +2122,7 @@ export const PublishChapterParams = zod.object({
     .describe('ID kapitoly.'),
 });
 
-export const publishChapterBodyAccessTargetsItemUserIdMax = 64;
+export const publishChapterBodyAccessTargetsItemUserIdMax = 255;
 
 export const publishChapterBodyAccessTargetsItemGroupIdMax = 64;
 
@@ -2672,7 +2672,7 @@ export const ChangeChapterOwnerParams = zod.object({
     .describe('ID kapitoly.'),
 });
 
-export const changeChapterOwnerBodyOwnerIdMax = 64;
+export const changeChapterOwnerBodyOwnerIdMax = 255;
 
 export const ChangeChapterOwnerBody = zod
   .object({
@@ -2965,7 +2965,7 @@ export const ListChapterCollaboratorsResponse = zod
 export const putChapterCollaboratorPathChapterIdMax = 64;
 
 export const putChapterCollaboratorPathChapterIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
-export const putChapterCollaboratorPathUserIdMax = 64;
+export const putChapterCollaboratorPathUserIdMax = 255;
 
 export const PutChapterCollaboratorParams = zod.object({
   chapterId: zod
@@ -3028,7 +3028,7 @@ export const PutChapterCollaboratorResponse = zod
 export const deleteChapterCollaboratorPathChapterIdMax = 64;
 
 export const deleteChapterCollaboratorPathChapterIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
-export const deleteChapterCollaboratorPathUserIdMax = 64;
+export const deleteChapterCollaboratorPathUserIdMax = 255;
 
 export const DeleteChapterCollaboratorParams = zod.object({
   chapterId: zod
@@ -3618,6 +3618,8 @@ export const ListChapterAccessGrantsParams = zod.object({
     .describe('ID kapitoly.'),
 });
 
+export const listChapterAccessGrantsResponseOneTargetUserIdMax = 255;
+
 export const listChapterAccessGrantsResponseOneTargetGroupIdMax = 64;
 
 export const listChapterAccessGrantsResponseOneTargetGroupIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
@@ -3639,7 +3641,12 @@ export const ListChapterAccessGrantsResponseItem = zod
     target: zod
       .object({
         type: zod.enum(['user', 'group', 'all-authenticated']),
-        userId: zod.string().optional().describe('Claim `sub` studenta; povinné pro `user`.'),
+        userId: zod
+          .string()
+          .min(1)
+          .max(listChapterAccessGrantsResponseOneTargetUserIdMax)
+          .optional()
+          .describe('Claim `sub` studenta; povinné pro `user`.'),
         groupId: zod
           .string()
           .min(1)
@@ -3767,6 +3774,8 @@ export const CreateChapterAccessGrantHeader = zod.object({
     ),
 });
 
+export const createChapterAccessGrantBodyTargetUserIdMax = 255;
+
 export const createChapterAccessGrantBodyTargetGroupIdMax = 64;
 
 export const createChapterAccessGrantBodyTargetGroupIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
@@ -3776,7 +3785,12 @@ export const CreateChapterAccessGrantBody = zod
     target: zod
       .object({
         type: zod.enum(['user', 'group', 'all-authenticated']),
-        userId: zod.string().optional().describe('Claim `sub` studenta; povinné pro `user`.'),
+        userId: zod
+          .string()
+          .min(1)
+          .max(createChapterAccessGrantBodyTargetUserIdMax)
+          .optional()
+          .describe('Claim `sub` studenta; povinné pro `user`.'),
         groupId: zod
           .string()
           .min(1)
@@ -3797,6 +3811,8 @@ export const CreateChapterAccessGrantBody = zod
       .describe('Do kdy platí (včetně); `null` = bez konce. Musí být po `validFrom` (jinak `422`).'),
   })
   .describe('Nové zpřístupnění kapitoly nebo kurzu.');
+
+export const createChapterAccessGrantResponseOneTargetUserIdMax = 255;
 
 export const createChapterAccessGrantResponseOneTargetGroupIdMax = 64;
 
@@ -3819,7 +3835,12 @@ export const CreateChapterAccessGrantResponse = zod
     target: zod
       .object({
         type: zod.enum(['user', 'group', 'all-authenticated']),
-        userId: zod.string().optional().describe('Claim `sub` studenta; povinné pro `user`.'),
+        userId: zod
+          .string()
+          .min(1)
+          .max(createChapterAccessGrantResponseOneTargetUserIdMax)
+          .optional()
+          .describe('Claim `sub` studenta; povinné pro `user`.'),
         groupId: zod
           .string()
           .min(1)

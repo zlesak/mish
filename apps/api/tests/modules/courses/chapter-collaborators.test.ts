@@ -129,7 +129,7 @@ describe('CRS-034: the owner and the admin manage the collaborators of a chapter
       const res = await put(chD, dana, 'alice', body);
       expect([res.status, res.body.code], JSON.stringify(body)).toEqual([400, 'REQUEST_INVALID']);
     }
-    expect((await put(chD, dana, 'x'.repeat(65))).status).toBe(400);
+    expect((await put(chD, dana, 'x'.repeat(256))).status).toBe(400);
     expect((await collaborators(chD, dana)).body).toEqual({ elements: [] });
   });
 

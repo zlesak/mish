@@ -1,6 +1,4 @@
-import type { Readable } from 'node:stream';
 import { Inject, Injectable, type OnModuleInit } from '@nestjs/common';
-import busboy from 'busboy';
 import type { Request } from 'express';
 import {
   MongoNetworkError,
@@ -25,8 +23,6 @@ import {
   ROLES,
   virusScanStep,
   isCommitUnknown,
-  isDatabaseUnavailable,
-  DATABASE_RETRY_AFTER_S,
   type AppError,
   type Logger,
   type PermissionMatrix,
@@ -47,7 +43,8 @@ import {
   scanStep,
 } from '../../operations';
 import { ModelsPublicApi } from '../../models';
-import { onRequestLost, RequestLostError } from '../../../shared/request-lost';
+import { receiveSingleFile, storageFailure } from '../../../shared/receive-single-file';
+import { RequestLostError } from '../../../shared/request-lost';
 import { chapterFacts } from '../access';
 import { chapterLocation, idSchema, type ChapterDocument } from '../chapter';
 import { ChaptersService, type WriteCheck } from '../chapters.service';
@@ -92,7 +89,6 @@ const TARGET_ACTIONS = ['chapter.import-moodle-existing', 'chapter.import-moodle
 
 export type ImportOutcome = { readonly operation: OperationView; readonly replay: boolean };
 
-const MB = 1024 * 1024;
 const KIND = 'chapter-import-moodle';
 const invalid = (pointer: string, code: string): Result<never, AppError> =>
   err({ code: 'REQUEST_INVALID', errors: [{ pointer, code }] });
@@ -262,8 +258,6 @@ export class MoodleImportService implements OnModuleInit {
         code: 'REQUEST_INVALID',
         errors: [{ parameter: 'Idempotency-Key', code: key === undefined ? 'REQUIRED' : 'PATTERN' }],
       });
-    if (!/^multipart\/form-data/i.test(request.headers['content-type'] ?? '')) return invalid('', 'MULTIPART_REQUIRED');
-
     const max = this.options.MOODLE_IMPORT_MAX_BYTES;
     type Stored = {
       id: ObjectId;
@@ -273,123 +267,45 @@ export class MoodleImportService implements OnModuleInit {
       mainModelId: string | null;
       target: ImportTarget | null;
     };
-    // The part can be stored before the whole body is read: the connection may still close until the record is written.
-    let lost = false;
-    const stored = await new Promise<Result<Stored, AppError>>((resolve, reject) => {
-      let bb: busboy.Busboy;
-      try {
-        bb = busboy({
-          headers: request.headers,
-          // Browsers send the file name in UTF-8; busboy reads it as Latin-1 unless told.
-          defParamCharset: 'utf8',
-          limits: { files: 1, fields: 4, parts: 5, fieldSize: 128, fieldNameSize: 32, fileSize: max + 1 },
-        });
-      } catch {
-        return resolve(invalid('', 'MULTIPART_INVALID'));
-      }
-      let handled = false;
-      let fileSeen = false;
-      const fields: FormFields = {};
-      let current: Readable | undefined;
-      const settle = (r: Result<Stored, AppError>) => {
-        clearTimeout(deadline);
-        if (handled) return;
-        handled = true;
-        resolve(r);
-      };
-      const abort = (code: string) => {
-        current?.destroy(new Error(`upload aborted: ${code}`));
-        settle(invalid('/file', code));
-      };
-      const deadline = setTimeout(
-        () => {
-          abort('UPLOAD_TOO_SLOW');
-          request.destroy();
-        },
-        Math.min(this.options.MOODLE_IMPORT_MAX_DURATION_S * 1000, 2 ** 31 - 1),
-      );
-      deadline.unref();
-      bb.on('field', (name, value, info) => {
-        if (!FORM_FIELDS.has(name) || info.valueTruncated || handled || fileSeen) return;
-        const field = name as keyof FormFields;
-        fields[field] ??= value;
-      });
-      bb.on('file', (field, stream, info) => {
-        // First: a body that ends early fails this stream on every path below, also the ones that only drain it.
-        stream.on('error', () => undefined);
-        if (field !== 'file' || handled) {
-          stream.resume();
-          return settle(invalid('/file', 'REQUIRED'));
-        }
-        fileSeen = true;
-        const refuse = (r: Result<never, AppError>) => {
-          stream.resume();
-          settle(r);
-        };
+    const stored = await receiveSingleFile<Stored>(
+      request,
+      { maxBytes: max, maxDurationS: this.options.MOODLE_IMPORT_MAX_DURATION_S, fieldNames: FORM_FIELDS },
+      (part) => {
+        const fields: FormFields = part.fields;
         // The target and the model come first (the archive is streamed, nothing is kept to wait for a later field).
         const target = parseTarget(fields);
-        if (!target.ok) return refuse(target);
+        if (!target.ok) return target;
         const mainModelId = target.value === null ? fields.mainModelId : undefined;
         if (target.value === null) {
-          if (mainModelId === undefined) return refuse(invalid('/mainModelId', 'MAIN_MODEL_BEFORE_FILE'));
-          if (!idSchema.safeParse(mainModelId).success) return refuse(invalid('/mainModelId', 'PATTERN'));
+          if (mainModelId === undefined) return invalid('/mainModelId', 'MAIN_MODEL_BEFORE_FILE');
+          if (!idSchema.safeParse(mainModelId).success) return invalid('/mainModelId', 'PATTERN');
         }
-        current = stream;
-        const fileName = safeName(info.filename);
+        const fileName = safeName(part.fileName);
         // PV-12: decided before a byte is stored (the stream waits meanwhile).
-        this.authorize(principal, target.value, key)
-          .then(async (allowed) => {
-            if (!allowed.ok) return refuse(allowed);
-            if (handled) return;
-            try {
-              const r = await storeArchive(this.mongo.db(), stream, { ownerId, fileName }, max);
-              // Refused or interrupted after the part ended: nobody will use what was just stored.
-              if (handled)
-                return await deleteArchive(this.mongo.db(), r.id).catch((e: unknown) => this.leftForCleanup(e));
-              settle(ok({ ...r, fileName, mainModelId: mainModelId ?? null, target: target.value }));
-            } catch (e) {
-              settle(
-                e instanceof ArchiveTooLargeError
-                  ? err({ code: 'FILE_TOO_LARGE', params: { fileName, maxMegabytes: Math.floor(max / MB) } })
-                  : isDatabaseUnavailable(e)
-                    ? err({ code: 'SERVICE_UNAVAILABLE', retryAfterSeconds: DATABASE_RETRY_AFTER_S })
-                    : invalid('/file', 'UPLOAD_INTERRUPTED'),
-              );
-            }
-          })
-          .catch((e: unknown) => {
-            stream.resume();
-            if (!handled) {
-              handled = true;
-              clearTimeout(deadline);
-              reject(e);
-            }
-          });
-      });
-      bb.on('filesLimit', () => undefined);
-      bb.on('fieldsLimit', () => undefined);
-      bb.on('partsLimit', () => undefined);
-      bb.on('error', () => abort('MULTIPART_INVALID'));
-      bb.on('close', () => {
-        if (!fileSeen) {
-          const target = parseTarget(fields);
-          if (!target.ok) return settle(target);
-          settle(
-            invalid(target.value === null && fields.mainModelId === undefined ? '/mainModelId' : '/file', 'REQUIRED'),
-          );
-        }
-      });
-      onRequestLost(request, () => {
-        lost = true;
-        abort('UPLOAD_INTERRUPTED');
-      });
-      request.pipe(bb);
-    });
-    if (!stored.ok) {
-      request.unpipe();
-      return stored;
-    }
-    const file = stored.value;
+        return this.authorize(principal, target.value, key).then(async (allowed) => {
+          if (!allowed.ok) return allowed;
+          if (part.answered()) return invalid('/file', 'UPLOAD_INTERRUPTED');
+          const db = this.mongo.db();
+          try {
+            const r = await storeArchive(db, part.stream, { ownerId, fileName }, max);
+            return ok({
+              value: { ...r, fileName, mainModelId: mainModelId ?? null, target: target.value },
+              discard: () => deleteArchive(db, r.id).catch((e: unknown) => this.leftForCleanup(e)),
+            });
+          } catch (e) {
+            return err(storageFailure(e, e instanceof ArchiveTooLargeError, fileName, max));
+          }
+        });
+      },
+      (fields: FormFields) => {
+        const target = parseTarget(fields);
+        if (!target.ok) return target.error;
+        const pointer = target.value === null && fields.mainModelId === undefined ? '/mainModelId' : '/file';
+        return { code: 'REQUEST_INVALID', errors: [{ pointer, code: 'REQUIRED' }] };
+      },
+    );
+    if (!stored.ok) return stored;
+    const { value: file, lost } = stored.value;
     const db = this.mongo.db();
     if (file.size === 0) {
       await deleteArchive(db, file.id);
@@ -411,7 +327,7 @@ export class MoodleImportService implements OnModuleInit {
           input: { importId: file.id.toHexString() } satisfies ImportPayload,
           resource: { type: 'chapter', id: chapterId },
         });
-        if (lost) throw new RequestLostError();
+        if (lost()) throw new RequestLostError();
         await this.imports().insertOne(
           {
             _id: file.id,

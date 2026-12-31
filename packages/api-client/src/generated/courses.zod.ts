@@ -681,7 +681,7 @@ export const updateCourseBodyOneChapterIdsItemMax = 64;
 export const updateCourseBodyOneChapterIdsItemRegExp = new RegExp('^[A-Za-z0-9_-]+$');
 export const updateCourseBodyOneChapterIdsMax = 100;
 
-export const updateCourseBodyTwoOwnerIdsItemMax = 64;
+export const updateCourseBodyTwoOwnerIdsItemMax = 255;
 
 export const updateCourseBodyTwoOwnerIdsMax = 50;
 
@@ -914,6 +914,8 @@ export const ListCourseAccessGrantsParams = zod.object({
     .describe('ID kurzu.'),
 });
 
+export const listCourseAccessGrantsResponseOneTargetUserIdMax = 255;
+
 export const listCourseAccessGrantsResponseOneTargetGroupIdMax = 64;
 
 export const listCourseAccessGrantsResponseOneTargetGroupIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
@@ -933,7 +935,12 @@ export const ListCourseAccessGrantsResponseItem = zod
     target: zod
       .object({
         type: zod.enum(['user', 'group', 'all-authenticated']),
-        userId: zod.string().optional().describe('Claim `sub` studenta; povinné pro `user`.'),
+        userId: zod
+          .string()
+          .min(1)
+          .max(listCourseAccessGrantsResponseOneTargetUserIdMax)
+          .optional()
+          .describe('Claim `sub` studenta; povinné pro `user`.'),
         groupId: zod
           .string()
           .min(1)
@@ -1047,6 +1054,8 @@ export const CreateCourseAccessGrantHeader = zod.object({
     ),
 });
 
+export const createCourseAccessGrantBodyTargetUserIdMax = 255;
+
 export const createCourseAccessGrantBodyTargetGroupIdMax = 64;
 
 export const createCourseAccessGrantBodyTargetGroupIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
@@ -1056,7 +1065,12 @@ export const CreateCourseAccessGrantBody = zod
     target: zod
       .object({
         type: zod.enum(['user', 'group', 'all-authenticated']),
-        userId: zod.string().optional().describe('Claim `sub` studenta; povinné pro `user`.'),
+        userId: zod
+          .string()
+          .min(1)
+          .max(createCourseAccessGrantBodyTargetUserIdMax)
+          .optional()
+          .describe('Claim `sub` studenta; povinné pro `user`.'),
         groupId: zod
           .string()
           .min(1)
@@ -1078,6 +1092,8 @@ export const CreateCourseAccessGrantBody = zod
   })
   .describe('Nové zpřístupnění kapitoly nebo kurzu.');
 
+export const createCourseAccessGrantResponseOneTargetUserIdMax = 255;
+
 export const createCourseAccessGrantResponseOneTargetGroupIdMax = 64;
 
 export const createCourseAccessGrantResponseOneTargetGroupIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
@@ -1097,7 +1113,12 @@ export const CreateCourseAccessGrantResponse = zod
     target: zod
       .object({
         type: zod.enum(['user', 'group', 'all-authenticated']),
-        userId: zod.string().optional().describe('Claim `sub` studenta; povinné pro `user`.'),
+        userId: zod
+          .string()
+          .min(1)
+          .max(createCourseAccessGrantResponseOneTargetUserIdMax)
+          .optional()
+          .describe('Claim `sub` studenta; povinné pro `user`.'),
         groupId: zod
           .string()
           .min(1)
@@ -1215,6 +1236,8 @@ export const listEnrollmentsResponseIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
 export const listEnrollmentsResponseCourseIdMax = 64;
 
 export const listEnrollmentsResponseCourseIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const listEnrollmentsResponseTargetUserIdMax = 255;
+
 export const listEnrollmentsResponseTargetGroupIdMax = 64;
 
 export const listEnrollmentsResponseTargetGroupIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
@@ -1241,7 +1264,7 @@ export const ListEnrollmentsResponseItem = zod
     target: zod
       .object({
         type: zod.enum(['user', 'group']),
-        userId: zod.string().optional(),
+        userId: zod.string().min(1).max(listEnrollmentsResponseTargetUserIdMax).optional(),
         groupId: zod
           .string()
           .min(1)
@@ -1292,6 +1315,8 @@ export const CreateEnrollmentHeader = zod.object({
     ),
 });
 
+export const createEnrollmentBodyTargetUserIdMax = 255;
+
 export const createEnrollmentBodyTargetGroupIdMax = 64;
 
 export const createEnrollmentBodyTargetGroupIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
@@ -1300,7 +1325,7 @@ export const CreateEnrollmentBody = zod.object({
   target: zod
     .object({
       type: zod.enum(['user', 'group']),
-      userId: zod.string().optional(),
+      userId: zod.string().min(1).max(createEnrollmentBodyTargetUserIdMax).optional(),
       groupId: zod
         .string()
         .min(1)
@@ -1320,6 +1345,8 @@ export const createEnrollmentResponseIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
 export const createEnrollmentResponseCourseIdMax = 64;
 
 export const createEnrollmentResponseCourseIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const createEnrollmentResponseTargetUserIdMax = 255;
+
 export const createEnrollmentResponseTargetGroupIdMax = 64;
 
 export const createEnrollmentResponseTargetGroupIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
@@ -1346,7 +1373,7 @@ export const CreateEnrollmentResponse = zod
     target: zod
       .object({
         type: zod.enum(['user', 'group']),
-        userId: zod.string().optional(),
+        userId: zod.string().min(1).max(createEnrollmentResponseTargetUserIdMax).optional(),
         groupId: zod
           .string()
           .min(1)
@@ -1400,6 +1427,8 @@ export const listMyEnrollmentsResponseIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
 export const listMyEnrollmentsResponseCourseIdMax = 64;
 
 export const listMyEnrollmentsResponseCourseIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const listMyEnrollmentsResponseTargetUserIdMax = 255;
+
 export const listMyEnrollmentsResponseTargetGroupIdMax = 64;
 
 export const listMyEnrollmentsResponseTargetGroupIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
@@ -1426,7 +1455,7 @@ export const ListMyEnrollmentsResponseItem = zod
     target: zod
       .object({
         type: zod.enum(['user', 'group']),
-        userId: zod.string().optional(),
+        userId: zod.string().min(1).max(listMyEnrollmentsResponseTargetUserIdMax).optional(),
         groupId: zod
           .string()
           .min(1)
@@ -2109,7 +2138,7 @@ export const AddGroupMembersParams = zod.object({
     .describe('ID skupiny.'),
 });
 
-export const addGroupMembersBodyUserIdsItemMax = 64;
+export const addGroupMembersBodyUserIdsItemMax = 255;
 
 export const addGroupMembersBodyUserIdsMax = 500;
 
@@ -2247,7 +2276,7 @@ export const AddGroupMembersResponse = zod
 export const removeGroupMemberPathGroupIdMax = 64;
 
 export const removeGroupMemberPathGroupIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
-export const removeGroupMemberPathUserIdMax = 64;
+export const removeGroupMemberPathUserIdMax = 255;
 
 export const RemoveGroupMemberParams = zod.object({
   groupId: zod

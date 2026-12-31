@@ -1,4 +1,4 @@
-import { err, ok, type AppError, type Result } from '@mish/service-kit';
+import { err, ok, subjectSchema, type AppError, type Result } from '@mish/service-kit';
 import { z } from 'zod';
 
 const dateTime = z.iso.datetime({ offset: true });
@@ -7,7 +7,7 @@ const dateTime = z.iso.datetime({ offset: true });
 export const accessGrantInputSchema = z.object({
   target: z.strictObject({
     type: z.enum(['user', 'group', 'all-authenticated']),
-    userId: z.string().min(1).max(64).optional(),
+    userId: subjectSchema.optional(),
     groupId: z
       .string()
       .regex(/^[A-Za-z0-9_-]{1,64}$/)

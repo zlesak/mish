@@ -32,10 +32,20 @@ import {
 } from '../../../../src/modules/models/options';
 import { PICTURE_CLEANUP, pictureCleanupTask } from '../../../../src/modules/models/pictures/cleanup';
 import type { ModelPictureDocument } from '../../../../src/modules/models/pictures/picture';
+import { ModelProcessor } from '../../../../src/modules/models/model-processor';
 import { ModelsService } from '../../../../src/modules/models/models.service';
+import { PicturesService } from '../../../../src/modules/models/pictures/pictures.service';
 import { OperationsModule } from '../../../../src/modules/operations';
 import { makeJpeg, makePng, makeWebp, pngChunk } from '../../chapters/images/images.fixture';
-import { holdCall } from '../../../shared/lost-connection';
+import {
+  holdCall,
+  holdWrite,
+  openMultipart,
+  over,
+  PART_END,
+  partHead,
+  watchUpload,
+} from '../../../shared/lost-connection';
 import { loseCommitAnswer } from '../../../lost-commit';
 
 // The pictures of models (#674) over HTTP on a real Mongo: the upload's checks (FILE-032), the save with a model and
@@ -404,6 +414,20 @@ describe('uploadModelPicture (FILE-032)', () => {
     await nothingStored();
   });
 
+  it('the connection closes after the part ended and before the picture is recorded: nothing is kept', async () => {
+    const server = watchUpload(app.get(PicturesService), 'upload');
+    const hold = holdWrite('models_pictures.files');
+    const client = openMultipart(app, '/api/models/pictures', await ALICE(), 900_000);
+    // The part ends at its boundary; the rest of the declared body never comes.
+    client.write(Buffer.concat([partHead('p.png'), PNG, PART_END.subarray(0, PART_END.length - 4)]));
+    await hold.held;
+    client.destroy();
+    await over(server.request()!);
+    hold.release();
+    await expect.poll(server.ended, { timeout: ciMs(5_000) }).toBe(1);
+    await nothingStored();
+  });
+
   it('a student is 403, a body that is not multipart 400', async () => {
     expect((await postPicture(PNG, await BART())).status).toBe(403);
     const json = await http()
@@ -594,7 +618,7 @@ describe('what a picture was drawn from (MOD-041)', () => {
     ['main texture, now none,', async () => ({ main: undefined })],
   ])('a tab that read before the %s was switched saves no picture: 409', async (_, change) => {
     const { id, files } = await model();
-    const gate = holdCall(app.get(ModelsService) as never, 'process');
+    const gate = holdCall(app.get(ModelProcessor) as never, 'process');
     const res = await put(id, { files: tree({ ...files, ...(await change()) }) });
     // The second tab reads the model while its old files are still served, and draws them.
     const version = await versionOf(id);
@@ -699,7 +723,7 @@ describe('updateModel with files (MOD-041)', () => {
 
   it('while files are processed a picture alone is 409; a change of name then does not revive the old picture', async () => {
     const { id, files, pictureId } = await model();
-    const gate = holdCall(app.get(ModelsService) as never, 'process');
+    const gate = holdCall(app.get(ModelProcessor) as never, 'process');
     const res = await put(id, { files: tree({ ...files, model: await modelFile(1) }) });
     expect(res.status).toBe(202);
     const alone = await picture();
@@ -760,7 +784,7 @@ describe('who reads the picture (FILE-033, D7)', () => {
   it('the picture of files still being processed is not served', async () => {
     const { id, files } = await model();
     await models().updateOne({ _id: new ObjectId(id) }, { $set: { state: 'published' } });
-    const gate = holdCall(app.get(ModelsService) as never, 'process');
+    const gate = holdCall(app.get(ModelProcessor) as never, 'process');
     const next = await picture();
     const res = await put(id, {
       files: tree({ ...files, model: await modelFile(1) }),
@@ -784,7 +808,7 @@ describe('who reads the picture (FILE-033, D7)', () => {
 describe('deleting and cleaning up (FILE-034)', () => {
   it('a deleted model takes its picture and the one of files still being processed', async () => {
     const { id, files } = await model();
-    const gate = holdCall(app.get(ModelsService) as never, 'process');
+    const gate = holdCall(app.get(ModelProcessor) as never, 'process');
     const pending = await put(id, {
       files: tree({ ...files, model: await modelFile(1) }),
       picture: { pictureId: await picture(), view: null },

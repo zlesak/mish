@@ -36,6 +36,11 @@ describe('TokenVerifier (T-B5-02)', () => {
     }
   });
 
+  it('accepts a subject of 255 characters (OIDC Core §2) and rejects a longer one', async () => {
+    expect(await rejection(await issuer.token({ sub: 's'.repeat(255) }))).toBe('accepted');
+    expect(await rejection(await issuer.token({ sub: 's'.repeat(256) }))).toBe('claims');
+  });
+
   it('rejects an invalid signature (key the realm does not publish, same kid)', async () => {
     expect(await rejection(await issuer.forgedToken())).toBe('signature');
   });

@@ -11,6 +11,7 @@ import {
   type PermissionMatrix,
   type Principal,
   type ResourceFacts,
+  subjectSchema,
 } from '@mish/service-kit';
 import { normalizeSearchText } from '@mish/content';
 import { UsersPublicApi } from '../users';
@@ -43,7 +44,7 @@ export const resultListQuerySchema = z.object({
   // SRC-021: each one value or several (repeated parameter), an OR within the filter.
   quizId: queryValues(idSchema),
   chapterId: queryValues(idSchema),
-  userId: queryValues(z.string().min(1).max(64)),
+  userId: queryValues(subjectSchema),
   // PV-5 (R87, ASM-067): resolved by ResultScope before the query; only narrows what `access` already allows.
   groupId: idSchema.optional(),
   courseId: idSchema.optional(),

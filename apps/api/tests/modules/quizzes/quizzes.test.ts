@@ -890,6 +890,26 @@ describe('versions, delete and owner (QZ-033, QZ-041, QZ-030, QZ-044)', () => {
     expect(notTeacher.body.errors).toEqual([{ pointer: '/ownerId', code: 'OWNER_NOT_TEACHER' }]);
   });
 
+  it('#951: a teacher with a subject of 255 characters owns and saves a quiz; 256 is refused', async () => {
+    const sub = 't'.repeat(255);
+    const q = await createQuiz();
+    const hand = async (ownerId: string, version: number) =>
+      http()
+        .put(`/api/quizzes/${q.id}/owner`)
+        .set(await carol())
+        .send({ ownerId, version });
+    expect((await hand('t'.repeat(256), 1)).status).toBe(400);
+    expect((await hand(sub, 1)).status).toBe(200);
+    const saved = await http()
+      .put(`/api/quizzes/${q.id}`)
+      .set(await auth(sub, ['teacher']))
+      .send({ ...input({ name: 'Znovu' }), version: 2 });
+    expect(saved.status, JSON.stringify(saved.body)).toBe(200);
+    expect(saved.body).toMatchObject({ ownerId: sub, version: 3 });
+    const list = await get(`/api/quizzes?ownerId=${sub}`, () => auth(sub, ['teacher']));
+    expect([list.status, list.body.total]).toEqual([200, 1]);
+  });
+
   it('createQuiz with Idempotency-Key: a replay creates no second quiz', async () => {
     const a = await create({}, alice, { 'Idempotency-Key': 'test-key-1' });
     const b = await create({}, alice, { 'Idempotency-Key': 'test-key-1' });

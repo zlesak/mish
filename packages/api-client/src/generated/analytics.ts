@@ -568,7 +568,7 @@ export interface LearningExportInput {
 export type IdFilter = Id | Id[];
 
 /**
- * Jako `IdFilter`, ale hodnoty jsou identity uživatelů (`sub`, nejvýš 64 znaků); nejvýš 20 hodnot (SRC-021).
+ * Jako `IdFilter`, ale hodnoty jsou identity uživatelů (`sub`, nejvýš 255 znaků); nejvýš 20 hodnot (SRC-021).
  */
 export type SubFilter = string | string[];
 
@@ -648,7 +648,7 @@ export interface OwnerChange {
   /**
    * Claim `sub` nového vlastníka (z `listUsers`).
    * @minLength 1
-   * @maxLength 64
+   * @maxLength 255
    */
   ownerId: string;
   version: ExpectedVersion;
@@ -682,7 +682,11 @@ export const AccessTargetType = {
  */
 export interface AccessTarget {
   type: AccessTargetType;
-  /** Claim `sub` studenta; povinné pro `user`. */
+  /**
+   * Claim `sub` studenta; povinné pro `user`.
+   * @minLength 1
+   * @maxLength 255
+   */
   userId?: string;
   groupId?: Id;
 }

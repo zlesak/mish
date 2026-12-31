@@ -209,6 +209,8 @@ paths:
               properties:
                 userId:
                   type: string
+                  minLength: 1
+                  maxLength: 255
                   description: Claim `sub` uživatele, jehož data se mažou.
                 reason:
                   type: string
