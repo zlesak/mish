@@ -486,7 +486,7 @@ describe('the parts of an import', () => {
     );
   const refused = (pointer: string, code: string) => ({ code: 'REQUEST_INVALID', errors: [{ pointer, code }] });
 
-  it('a second file and fields after the file are ignored', async () => {
+  it('a second file is ignored, and a field after the file does not change where the import goes', async () => {
     const late = file({}, 'second').replace('parts.zip', 'second.zip');
     // Not sent before the file: read, it would turn the new chapter into an import into another one.
     const field = '--lostboundary\r\nContent-Disposition: form-data; name="targetChapterId"\r\n\r\nch-none\r\n';

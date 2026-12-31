@@ -144,18 +144,12 @@ export async function receiveSingleFile<T>(
       }
       fileSeen = true;
       current = stream;
-      // Counted where busboy hands the bytes to the stream, so whoever reads it decides when and how.
-      let size = 0;
-      const push = stream.push.bind(stream);
-      stream.push = (chunk: Buffer | null, encoding?: BufferEncoding) => {
-        size += chunk?.length ?? 0;
-        return push(chunk, encoding);
-      };
       const take = (answer: FileAnswer<T>) => {
         stream.resume();
         if (!answer.ok) return settle(answer);
         const { value, discard } = answer.value;
-        const tooLarge = size > limits.maxBytes;
+        // busboy sets it when the part reaches its `fileSize`, one byte past `maxBytes`.
+        const tooLarge = (stream as Readable & { truncated?: boolean }).truncated === true;
         if (!answered && !tooLarge) return settle(ok({ value, lost: () => lost }));
         // A failed discard is the caller's to log; it must not end up unhandled.
         void discard().catch(() => undefined);
