@@ -35,6 +35,8 @@
         "file": {
           "url": "/api/docs/images/course-view-list.webp"
         },
+        "width": 1280,
+        "height": 800,
         "alt": "Stránka Moje kurzy s kurzem Kosti dolní končetiny: stehenní kost, tlačítkem Zapsat se kódem a polem pro hledání",
         "caption": "Moje kurzy",
         "withBorder": true
@@ -65,6 +67,8 @@
         "file": {
           "url": "/api/docs/images/course-view-page.webp"
         },
+        "width": 1280,
+        "height": 800,
         "alt": "Stránka kurzu Kosti dolní končetiny: stehenní kost s textem Přečteno 1 z 2, tlačítkem Pokračovat a osou kapitol se stavem Přečteno a Rozečteno 1 z 3",
         "caption": "Stránka kurzu",
         "withBorder": true
@@ -100,6 +104,8 @@
         "file": {
           "url": "/api/docs/images/course-view-reader.webp"
         },
+        "width": 1280,
+        "height": 800,
         "alt": "Konec poslední podkapitoly kapitoly Stehenní kost: tělo s textem Kapitola 2 z 2 v kurzu, odkazem na kurz a odkazem Zpět na kurz",
         "caption": "Konec kapitoly v kurzu",
         "withBorder": true

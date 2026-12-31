@@ -6,9 +6,21 @@
   grid-template-columns: minmax(0, 1fr);
   gap: var(--mish-space-4);
   inline-size: 100%;
+}
 
-  /* In rem, as every width here: a `ch` is as wide as the font in use, and the page would move when the font arrives. */
-  max-inline-size: 47rem;
+@media screen and (width >= 64rem) {
+  .intro {
+    max-inline-size: calc(var(--mish-text-reading-size) * 37);
+  }
+}
+
+/* Below a computer's width the column of a narrow window. In rem, as every width here: a `ch` is as wide as the font in
+   use, and the page would move when the font arrives. */
+@media screen and (width < 64rem) {
+  .overview,
+  .reading {
+    max-inline-size: 47rem;
+  }
 }
 
 .intro {
@@ -126,13 +138,18 @@
   }
 }
 
-/* The pictures are screenshots of the script's 1280 x 800 viewport: their box is reserved before they load, so the
-   text below does not jump (CLS <= 0.1, nfr.md). A picture of another shape keeps its proportions inside the box. */
-.guide img {
-  inline-size: 100%;
-  max-inline-size: 80rem;
-  aspect-ratio: 8 / 5;
-  object-fit: contain;
+/* The pictures are screenshots taken at one pixel to a CSS pixel: each at most as large as the thing looks in the
+   application, narrowed to the column where it is wider, with its frame around it. The guide gives width and height, so
+   the box is reserved before the picture loads (CLS <= 0.1, nfr.md). */
+.guide figure {
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: start;
+}
+
+/* The frame goes around the picture's own pixels, so it takes none of them. */
+.guide figure img {
+  box-sizing: content-box;
+  max-inline-size: calc(100% - 2 * var(--mish-border-width));
 }
 
 .related {

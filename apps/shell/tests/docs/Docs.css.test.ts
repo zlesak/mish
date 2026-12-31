@@ -17,3 +17,15 @@ describe('the documentation holds still while it loads (#666)', () => {
     );
   });
 });
+
+// NAV-021: on a computer the list and a guide are as wide as the navigation.
+describe('the width of the documentation on a computer', () => {
+  const css = fs.readFileSync(path.join(__dirname, '../../src/docs/Docs.module.css'), 'utf8');
+
+  it('#992: the column of the documentation is capped only below a computer', () => {
+    expect(css).toMatch(
+      /@media screen and \(width < 64rem\) \{\s*\.overview,\s*\.reading \{\s*max-inline-size: 47rem;/,
+    );
+    expect(css.match(/47rem/g)).toHaveLength(1);
+  });
+});

@@ -98,7 +98,5 @@
   gap: var(--mish-space-6);
   box-sizing: border-box;
   inline-size: 100%;
-  max-inline-size: var(--mish-size-content-max);
-  margin-inline: auto;
   padding: var(--mish-space-6) var(--mish-space-4) var(--mish-space-12);
 }

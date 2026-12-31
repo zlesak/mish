@@ -40,6 +40,8 @@
         "file": {
           "url": "/api/docs/images/groups-list.webp"
         },
+        "width": 1280,
+        "height": 800,
         "alt": "Stránka Skupiny se skupinou 1. ročník VL – kruh 3, počtem členů a tlačítkem Nová skupina",
         "caption": "Vaše skupiny",
         "withBorder": true
@@ -87,6 +89,8 @@
         "file": {
           "url": "/api/docs/images/groups-detail.webp"
         },
+        "width": 1280,
+        "height": 800,
         "alt": "Detail skupiny 1. ročník VL – kruh 3 s polem pro hledání studentů a seznamem 12 členů",
         "caption": "Detail skupiny",
         "withBorder": true
@@ -141,6 +145,8 @@
         "file": {
           "url": "/api/docs/images/groups-code.webp"
         },
+        "width": 560,
+        "height": 322,
         "alt": "Dialog Nový kód pro zápis s vygenerovaným kódem a tlačítkem Zkopírovat kód",
         "caption": "Vygenerovaný kód pro zápis",
         "withBorder": true

@@ -45,6 +45,8 @@
         "file": {
           "url": "/docs/img/profile-roles-profile.webp"
         },
+        "width": 1280,
+        "height": 800,
         "alt": "Stránka Můj profil studentky: jméno, po straně obsah stránky a začátek části Moje studium",
         "caption": "Můj profil",
         "withBorder": true
@@ -85,6 +87,8 @@
         "file": {
           "url": "/docs/img/profile-roles-settings.webp"
         },
+        "width": 1280,
+        "height": 800,
         "alt": "Část Nastavení s volbou vzhledu Světlý, Tmavý a Podle systému, volbou jazyka a tlačítkem Odhlásit se",
         "caption": "Nastavení a odhlášení",
         "withBorder": true

@@ -39,8 +39,6 @@
   gap: var(--mish-space-6);
   box-sizing: border-box;
   inline-size: 100%;
-  max-inline-size: var(--mish-size-content-max);
-  margin-inline: auto;
   padding: var(--mish-space-6) var(--mish-space-4) var(--mish-space-12);
 }
 
@@ -335,10 +333,13 @@
   overflow: auto;
 }
 
-/* Without a model, or without WebGL 2: one column, what stands for the model in it. */
-.columns[data-plain] .textColumn {
-  max-inline-size: calc(var(--mish-size-measure) + 2 * var(--mish-space-4));
-  margin-inline: auto;
+/* Without a model, or without WebGL 2: one column, what stands for the model in it. On a computer it has the width of
+   a page (`data-page-column`, Page.module.css of @mish/ui). */
+@media screen and (width < 64rem) {
+  .columns[data-plain] .textColumn {
+    max-inline-size: calc(var(--mish-size-measure) + 2 * var(--mish-space-4));
+    margin-inline: auto;
+  }
 }
 
 .columns[data-plain] .sceneBar {
