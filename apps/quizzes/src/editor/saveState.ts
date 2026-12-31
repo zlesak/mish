@@ -47,6 +47,8 @@ export interface SaveState {
   blocked: Intent | null;
   /** Counts the refusals: each one gives the notice of what blocks the save the focus. */
   refusals: number;
+  /** Publishes of the stored quiz the server refused with findings: the check's list opens, the focus stays. */
+  publishRefusals: number;
   conflict: Conflict | null;
   /** The dialog was closed: the button to focus. A new object for each time, so the same button is focused again. */
   returnTo: { button: SaveButton } | null;
@@ -76,6 +78,7 @@ export const startSaveState: SaveState = {
   reading: null,
   blocked: null,
   refusals: 0,
+  publishRefusals: 0,
   conflict: null,
   returnTo: null,
   reload: { pending: false, failure: null },
@@ -101,7 +104,12 @@ export function saveStateReducer(state: SaveState, action: SaveAction): SaveStat
     case 'saveFailed':
       return { ...state, status: { is: 'failed', error: action.error } };
     case 'publishFailed':
-      return { ...state, status: { is: 'publishFailed' }, blocked: action.found ? 'publish' : state.blocked };
+      return {
+        ...state,
+        status: { is: 'publishFailed' },
+        blocked: action.found ? 'publish' : state.blocked,
+        publishRefusals: state.publishRefusals + (action.found ? 1 : 0),
+      };
     case 'conflictMet':
       return { ...state, conflict: action.conflict };
     case 'conflictClosed': {

@@ -46,3 +46,9 @@ describe('every finding of quiz-core has a text in the editor', () => {
     expect(findingText(t, { code: 'SOMETHING_NEW' })).toBe('quiz-editor:findings.UNKNOWN');
   });
 });
+
+describe('every finding has the words of its kind (#867)', () => {
+  it.each([cs, en] as { check: { kind: string } }[])('a select arm per code', ({ check }) => {
+    for (const code of FINDING_CODES) expect(check.kind, code).toContain(` ${code} {`);
+  });
+});
