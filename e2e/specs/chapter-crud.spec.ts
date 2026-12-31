@@ -527,6 +527,198 @@ test(
   },
 );
 
+/** A chapter of the test's own with a table above a long text, deleted after `use`. */
+async function withTableChapter(use: (id: string) => Promise<void>) {
+  const api = await apiAs('alice');
+  const blocks = [
+    { id: 'h1', type: 'header', data: { text: 'Kapitola s tabulkou', level: 1 } },
+    {
+      id: 't1',
+      type: 'table',
+      data: {
+        withHeadings: true,
+        content: [
+          ['Kost', 'Počet'],
+          ['femur', '2'],
+        ],
+      },
+    },
+    ...Array.from({ length: 40 }, (_, n) => ({ id: `p${n}`, type: 'paragraph', data: { text: `Odstavec ${n}.` } })),
+  ];
+  const chapter = await createChapterViaApi(api, {
+    name: `Kapitola s tabulkou (e2e) ${Date.now().toString(36)}`,
+    modelId: readSeed().model!,
+    blocks,
+  });
+  try {
+    await use(chapter.id);
+  } finally {
+    await deleteChapterViaApi(api, chapter);
+    await api.dispose();
+  }
+}
+
+// #917: the row in a table on a narrow window.
+test(
+  'entering a table moves nothing in the toolbar and "Další" stays whole (#917)',
+  { tag: ['@chapters', '@stack', '@cross-browser'] },
+  async ({ page }) => {
+    test.slow();
+    await withTableChapter(async (id) => {
+      const toolbar = page.getByRole('toolbar', { name: t.toolbar.label });
+      const button = (name: string) => toolbar.getByRole('button', { name, exact: true });
+      const text = editorBox(page).locator('p', { hasText: /^Odstavec 0\.$/ });
+      const cell = editorBox(page).locator('td').first();
+      /** The items the row shows, with their places; the table tools' own button aside. */
+      const row = () =>
+        toolbar.evaluate(
+          (bar, tableTools) =>
+            [...bar.querySelectorAll<HTMLElement>('select, button')]
+              .filter((el) => !el.closest('[inert]') && el.textContent !== tableTools)
+              .map((el) => {
+                const { x, width } = el.getBoundingClientRect();
+                return `${el.getAttribute('aria-label') ?? el.textContent} ${Math.round(x)} ${Math.round(width)}`;
+              }),
+          t.toolbar.tableTools,
+        );
+      const overflow = () => toolbar.evaluate((bar) => bar.scrollWidth - bar.clientWidth);
+
+      for (const [width, height] of [
+        [320, 700],
+        [390, 844],
+        [768, 1024],
+        [1280, 800],
+      ] as const) {
+        await test.step(`${width} × ${height}: in and out of the table`, async () => {
+          await page.setViewportSize({ width, height });
+          await openEditor(page, `/chapters/${id}/edit`);
+          await text.click();
+          await settled(page);
+          const outside = await row();
+          await cell.click();
+          await settled(page);
+          await expect.poll(overflow).toBeLessThanOrEqual(0);
+          expect(await row()).toEqual(outside);
+          // A tablet has no keyboard shortcut for them.
+          if (width >= 768)
+            for (const name of [t.toolbar.undo, t.toolbar.redo])
+              await expect(button(name)).toBeInViewport({ ratio: 1 });
+          if (width < 1280) {
+            // The second press is the item itself.
+            await expect(button(t.toolbar.more)).toBeInViewport({ ratio: 1 });
+            await button(t.toolbar.more).click();
+            await expect(page.getByRole('menuitem', { name: t.toolbar.rowAdd })).toBeVisible();
+            await page.keyboard.press('Escape');
+          } else {
+            await expect(button(t.toolbar.tableTools)).toBeInViewport({ ratio: 1 });
+          }
+        });
+      }
+
+      await test.step('768 wide: larger text, the same width', async () => {
+        await page.setViewportSize({ width: 768, height: 1024 });
+        await openEditor(page, `/chapters/${id}/edit`);
+        await cell.click();
+        for (const size of ['125%', '150%', '100%']) {
+          await page.evaluate((value) => (document.documentElement.style.fontSize = value), size);
+          await settled(page);
+          await expect.poll(overflow, size).toBeLessThanOrEqual(0);
+          await expect(button(t.toolbar.more)).toBeInViewport({ ratio: 1 });
+        }
+      });
+    });
+  },
+);
+
+// #917: in a table "Další" holds more items than a phone's window is high.
+test(
+  'the last item of "Další" in a table is reached and pressed on a small phone (#917)',
+  { tag: ['@chapters', '@stack', '@cross-browser'] },
+  async ({ page }) => {
+    test.slow();
+    await withTableChapter(async (id) => {
+      const toolbar = page.getByRole('toolbar', { name: t.toolbar.label });
+      for (const [width, height] of [
+        [390, 664],
+        [320, 568],
+      ] as const) {
+        await test.step(`${width} × ${height}`, async () => {
+          await page.setViewportSize({ width, height });
+          await openEditor(page, `/chapters/${id}/edit`);
+          await editorBox(page).locator('td').first().click();
+          await settled(page);
+          await toolbar.getByRole('button', { name: t.toolbar.more, exact: true }).click();
+          const menu = page.getByRole('menu');
+          const last = menu.getByRole('menuitem').last();
+          await expect(last).toHaveText(t.toolbar.orderedList);
+          await expect(last).not.toBeInViewport({ ratio: 1 });
+          const place = await page.evaluate(() => window.scrollY);
+          // The pointer over the list; a locator's hover would scroll the page to it first.
+          const list = (await menu.boundingBox())!;
+          await page.mouse.move(list.x + list.width / 2, list.y + list.height / 2);
+          await page.mouse.wheel(0, 2000);
+          await expect(last).toBeInViewport({ ratio: 1 });
+          expect(await page.evaluate(() => window.scrollY)).toBe(place);
+          // Where it is: a locator's press would scroll to it first.
+          const box = (await last.boundingBox())!;
+          await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+          await expect(editorBox(page).locator('td ol')).toHaveCount(1);
+          // Undone for the next size: nothing is saved.
+          await page.keyboard.press('ControlOrMeta+z');
+          await expect(editorBox(page).locator('td ol')).toHaveCount(0);
+        });
+      }
+    });
+  },
+);
+
+// #917: a tool focused where the toolbar stands low, above the save bar.
+test(
+  'focusing a tool in view moves no page where the toolbar stands low in the window (#917)',
+  { tag: ['@chapters', '@stack', '@cross-browser'] },
+  async ({ page }) => {
+    test.slow();
+    await withTableChapter(async (id) => {
+      const toolbar = page.getByRole('toolbar', { name: t.toolbar.label });
+      for (const [width, height, top] of [
+        [1280, 800, 560],
+        [390, 844, 591],
+      ] as const) {
+        await test.step(`${width} × ${height}: a tool in view is focused`, async () => {
+          await page.setViewportSize({ width, height });
+          await openEditor(page, `/chapters/${id}/edit`);
+          await toolbar.evaluate((bar, to) => window.scrollBy(0, bar.getBoundingClientRect().top - to), top);
+          await settled(page);
+          const place = await page.evaluate(() => window.scrollY);
+          await expect(toolbar).toBeInViewport({ ratio: 1 });
+          await toolbar.getByLabel(t.toolbar.blockType).focus();
+          await settled(page);
+          expect(await page.evaluate(() => window.scrollY)).toBe(place);
+          await page.keyboard.press('End');
+          await settled(page);
+          expect(await page.evaluate(() => window.scrollY)).toBe(place);
+        });
+      }
+
+      await test.step('390 × 844: the toolbar ends just above the save bar', async () => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        await openEditor(page, `/chapters/${id}/edit`);
+        await toolbar.evaluate((bar) => {
+          const save = getComputedStyle(document.documentElement).getPropertyValue('--mish-save-bar-height');
+          const cookie = getComputedStyle(document.documentElement).getPropertyValue('--mish-cookie-bar-height');
+          const covered = window.innerHeight - parseFloat(save || '0') - parseFloat(cookie || '0');
+          window.scrollBy(0, bar.getBoundingClientRect().bottom - covered + 2);
+        });
+        await settled(page);
+        const place = await page.evaluate(() => window.scrollY);
+        await toolbar.getByLabel(t.toolbar.blockType).focus();
+        await settled(page);
+        expect(await page.evaluate(() => window.scrollY)).toBe(place);
+      });
+    });
+  },
+);
+
 // #875: in a low window the save bar stands in the page; what stops the save is said in it, beside the button.
 for (const size of [
   { width: 844, height: 390 },
