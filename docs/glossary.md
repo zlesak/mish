@@ -172,7 +172,7 @@ Typy otázek (`QuestionType`):
 | kód pro zápis | join code (`joinCode`, `joinGroup`) | 8znakový kód skupiny s platností od–do, kterým se přihlášený sám zapíše do skupiny (R62); kód kurzu není | issue #120 „kód kurzu“ = ve v1.1 kód skupiny |
 | hledání studentů | student search (`searchStudents`) | omezené hledání známých studentů podle jména nebo loginu pro přidání do skupiny (R61) | — |
 | zápis | enrollment | student nebo skupina ↔ kurz; sám přístup nedává | — |
-| zpřístupnění | access grant | kapitola nebo kurz → komu (`target`), volitelně od–do; publikování kapitoly ve v1 automaticky vytvoří zpřístupnění „všem přihlášeným“ ([D5](adr/README.md#rozhodnutí-m0)); kapitola nebo kurz bez platného zpřístupnění je pro studenta `404` ([D7](adr/README.md#rozhodnutí-m0)) | — |
+| zpřístupnění | access grant | kapitola nebo kurz → komu (`target`), volitelně od–do; samo publikování kapitoly nikomu nic nezpřístupní (CRS-013), zpřístupnění volí učitel; kapitola nebo kurz bez platného zpřístupnění je pro studenta `404` ([D7](adr/README.md#rozhodnutí-m0)) | — |
 | cíl zpřístupnění | access target | `user`, `group` nebo `all-authenticated` | — |
 | všichni přihlášení | all authenticated | cíl zpřístupnění bez id | — |
 | přímé / zděděné zpřístupnění | direct / inherited (původ `course`) | zpřístupnění kapitoly zadané u ní, nebo rozepsané z kurzu | **N12**: kontrakt hodnoty původu `direct` / `course`, ADR a katalog „zděděné“; v kódu `inherited` jen v textu, hodnota zůstává `course` |

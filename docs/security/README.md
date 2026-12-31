@@ -174,7 +174,7 @@ Podmínky (generováno ze stejné mapy jako tabulka):
 
 | Akce | Operace | student | teacher | admin | Změna proti starému systému |
 |---|---|---|---|---|---|
-| `chapter.read-granted` | `listChapters`, `getChapter`, `getChapterSummary`, `searchChapters` | **ano** – publikované, zpřístupněno | **ano** – publikované, zpřístupněno | **ano** – publikované, zpřístupněno | Dnes vidí každou kapitolu každý přihlášený. Publikování kapitoly samo založí zpřístupnění „všem přihlášeným“ (D5, CRS-013), takže bez dalšího nastavení je chování stejné jako dnes. |
+| `chapter.read-granted` | `listChapters`, `getChapter`, `getChapterSummary`, `searchChapters` | **ano** – publikované, zpřístupněno | **ano** – publikované, zpřístupněno | **ano** – publikované, zpřístupněno | Dnes vidí každou kapitolu každý přihlášený. Nově publikovanou kapitolu uvidí student až se zpřístupněním, které zvolí učitel (CRS-013, #990). |
 | `chapter.read-own` | `listChapters`, `getChapter`, `getChapterSummary`, `searchChapters` | ne | **ano** – vlastník | ne |  |
 | `chapter.read-others` | `listChapters`, `getChapter`, `getChapterSummary`, `searchChapters` | ne (404) | **ano** – cizí | **ano** – cizí | Nové – starý systém koncepty ani zpřístupnění nemá. |
 | `chapter.create` | `createChapter` | ne | **ano** | ne |  |

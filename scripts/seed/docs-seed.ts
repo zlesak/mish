@@ -255,7 +255,7 @@ interface Grant {
   target: { type: string; groupId?: string };
 }
 
-/** After publishing (which grants "all signed-in users"), the chapter's own grant is the one to the group. */
+/** After publishing for "all signed-in users" (publishIfDraft), the chapter's own grant is the one to the group. */
 async function grantOnlyToGroup(api: SeedApi, chapterId: string, groupId: string): Promise<void> {
   const grants = await api.call<(Grant & { origin?: { type: string } })[]>(
     'GET',

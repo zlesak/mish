@@ -114,7 +114,7 @@ Skrytí v UI není ochrana; rozhoduje server (AUTH-012) a výpisy filtrují na s
 ### E. Nová kapitola ve v1 bez zpřístupnění, jen přes API — zamítnuto (D5)
 
 Bez obrazovek (#120 je v1.1) by student novou kapitolu neviděl, dokud ji někdo nezpřístupní voláním
-API. Automatické zpřístupnění „všem přihlášeným“ při publikování drží chování starého systému.
+API. Publikování samo nic nezpřístupní (CRS-013, #990).
 
 ## Důsledky
 

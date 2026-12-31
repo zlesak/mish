@@ -26,8 +26,8 @@
 #     D8 #11  https://github.com/zlesak/mish/issues/11#issuecomment-7230037576
 #     Obsah:
 #     D1 cizí kapitolu, model a kvíz upravuje, publikuje, maže a předává jen vlastník a správce;
-#     D2 admin nezahrnuje teacher; D5 publikování kapitoly samo založí zpřístupnění „všem
-#     přihlášeným“; D6 oprávnění používají ownerId, creatorId je historický autor;
+#     D2 admin nezahrnuje teacher; D5 (změněno v #990) publikování kapitoly samo nikomu nic
+#     nezpřístupní; D6 oprávnění používají ownerId, creatorId je historický autor;
 #     D7 koncept a kapitola/kurz bez zpřístupnění jsou pro studenta 404; D8 bez migrace dat.
 #   - ADR 0005 „Obsah v1“ (docs/adr/0005-obsah-v1.md, rozhodnutí uživatele 28. 11. 2026):
 #     R35 učitel vidí všechny kapitoly včetně konceptů (Q10 pro kapitoly, varianta A); R36 i DELETE

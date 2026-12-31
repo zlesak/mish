@@ -135,7 +135,7 @@ export function client(h: Harness) {
     for (const w of who) expect((await call('get', '/api/chapters', w)).status).toBe(200);
   };
   /**
-   * A chapter of `owner`. `access`: 'none' = published without any grant (the automatic "all signed-in" removed),
+   * A chapter of `owner`. `access`: 'none' = published without any grant (the "all signed-in" of publishing removed),
    * 'all' = published with it, 'draft' = never published.
    */
   const chapter = async (owner: Who, name: string, access: 'none' | 'all' | 'draft' = 'none'): Promise<string> => {

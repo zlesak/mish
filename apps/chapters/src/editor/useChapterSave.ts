@@ -22,6 +22,7 @@ import {
   deleteChapter,
   getChapter,
   getGetChapterQueryKey,
+  getListChapterAccessGrantsQueryKey,
   getListChaptersQueryKey,
   publishChapter,
   updateChapter,
@@ -337,6 +338,8 @@ export function useChapterSave(input: ChapterSaveInput) {
       let current = stored;
       // A published chapter stays published after an update (chapter.yaml updateChapter): nothing more to do.
       if (intent === 'publish' && !published) {
+        // The dialog's copy of the chapter's access is out of date once it is published: the page reads it anew.
+        queryClient.removeQueries({ queryKey: getListChapterAccessGrantsQueryKey(id) });
         const outcome = await publishSaved(
           () => publishChapter(id, { version, ...(access ? { access } : {}) }),
           () => getChapter(id),

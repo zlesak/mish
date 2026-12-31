@@ -5,7 +5,11 @@ import { focusManager, onlineManager } from '@tanstack/react-query';
 import { useImperativeHandle } from 'react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi, onTestFinished } from 'vitest';
 import { editorQueryKey } from '@mish/api-client';
-import { getGetChapterQueryKey, getGetChapterQueryOptions } from '@mish/api-client/chapters';
+import {
+  getGetChapterQueryKey,
+  getGetChapterQueryOptions,
+  getListChapterAccessGrantsQueryKey,
+} from '@mish/api-client/chapters';
 import { SEVERITY, type ChapterContent } from '@mish/content';
 import { SAME_PAGE_STATE } from '@mish/ui/page';
 import type { I18n } from '@mish/i18n';
@@ -1348,6 +1352,25 @@ describe('publishing a draft: who reads it (#248)', () => {
         }),
       ),
     );
+  });
+
+  it('#990: publishing drops the dialog’s copy of the access, so the page does not show what was before', async () => {
+    const queryClient = testQueryClient();
+    const key = getListChapterAccessGrantsQueryKey('c1');
+    await openStored(
+      { subchapterModels: [], modelIds: ['femur'], content: { blocks: [p('p1', 'Text.')] } },
+      queryClient,
+    );
+    await type({ blocks: [p('p1', 'Text upravený.')] });
+    await user().click(screen.getByRole('button', { name: t('editor.actions.publish') }));
+    const dialog = await screen.findByRole('dialog', { name: t('editor.publishDialog.titlePlain') });
+    await within(dialog).findByText(ta('publish.nobody'));
+    expect(queryClient.getQueryData(key)).toEqual([]);
+    // Whatever asks next gets no answer yet: only the copy from before the publish could be shown.
+    grantsGate = new Promise<void>(() => undefined);
+    await user().click(confirmButton(dialog));
+    await waitFor(() => expect(currentLocation()).toBe('/chapters/c1'));
+    expect(queryClient.getQueryData(key)).toBeUndefined();
   });
 
   it('#990: "all signed-in" is a deliberate step and the dialog says that everybody will see it', async () => {

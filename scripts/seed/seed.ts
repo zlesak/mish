@@ -140,7 +140,7 @@ interface Grant {
   target: { type: string; groupId?: string };
 }
 
-/** After publishing (which grants "all signed-in users"), the chapter's only grant is the one to the group. */
+/** After publishing for "all signed-in users" (publishIfNeeded), the chapter's only grant is the one to the group. */
 async function grantOnlyToGroup(api: SeedApi, chapterId: string, groupId: string): Promise<void> {
   const grants = await api.call<Grant[]>('GET', `/api/chapters/${chapterId}/access-grants`);
   const isOurs = (g: Grant) => g.target.type === 'group' && g.target.groupId === groupId;

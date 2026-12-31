@@ -31,7 +31,7 @@ z Keycloaku. To vše odpadá.
 | #37 Přepnutí (dnes první spuštění „Spuštění v1“, zavřeno) | Žádná finální migrace dat ani okno zmrazení kvůli datům. Přesměrování starých rout (validace F12) ztrácí část smyslu: staré ID v novém systému neexistují. Rozsah přesměrování je otázka Q-2. |
 | Identity | **Mapování starých `sub` není potřeba.** Uživatelé vznikají nově v realmu [`infra/keycloak/realm-mish.json`](../infra/keycloak/realm-mish.json). Role se přidělují přes skupiny (#65). Starý realm ani databáze Keycloaku se nepřebírají. |
 | Vlastnictví | Každý obsah vzniká v novém systému s autorem a vlastníkem (`ownerId = creatorId`, [rozhodnutí D6](https://github.com/zlesak/mish/issues/113#issuecomment-7230037028)). Obsah bez vlastníka (AUTH-009 ve starém systému) proto nevzniká. |
-| Verze a stav | Nové entity mají `version = 1` a stav podle kontraktů (koncept / publikováno). Publikování kapitoly vytvoří zpřístupnění „všem přihlášeným“ ([rozhodnutí D5](https://github.com/zlesak/mish/issues/119#issuecomment-7230036734)). Žádné převedené entity, kterým by se stav nebo zpřístupnění nastavovaly dodatečně, nejsou. |
+| Verze a stav | Nové entity mají `version = 1` a stav podle kontraktů (koncept / publikováno). Publikování kapitoly samo nikomu nic nezpřístupní (CRS-013), zpřístupnění volí učitel. Žádné převedené entity, kterým by se stav nebo zpřístupnění nastavovaly dodatečně, nejsou. |
 | Starý repozitář | Zůstává jako **reference**: katalog pravidel [`docs/domain-rules.md`](domain-rules.md) z něj vychází a jeho testy a e2e scénáře jsou specifikací nového systému (epic #1). Neslouží jako zdroj dat. |
 | Osobní data | Z nového systému se nic nepřebírá, takže migrace nepřenáší žádné osobní údaje. Doby uchování nových dat řeší #110 (M4). |
 
