@@ -659,7 +659,10 @@ function Summary({ summary, name }: { summary: MoodleImportSummary; name: string
       {missing.length > 0 && (
         <Notification tone="warning" title={t('import.done.skipped', { count: missing.length })} live="off">
           <SkippedList items={missing} />
-          <p className={styles['text']}>{t('import.done.skippedHint')}</p>
+          {/* Only embedded content leaves a marked block in the text. */}
+          {missing.some((item) => item.code === 'UNSUPPORTED_ELEMENT') && (
+            <p className={styles['text']}>{t('import.done.skippedHint')}</p>
+          )}
         </Notification>
       )}
       {check.length > 0 && (

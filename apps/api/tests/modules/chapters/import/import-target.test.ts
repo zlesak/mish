@@ -883,10 +883,24 @@ describe('#978: a book from which no page can be taken over', () => {
   const nothing: [string, string, string, Record<string, unknown>][] = [
     ['a page over the size limit', tooLarge, 'HTML_TOO_LARGE', { source: 'p1.html', maxMegabytes: 1 }],
     ['a page too complex to convert', tooComplex, 'HTML_TOO_COMPLEX', { source: 'p1.html' }],
+    // Only the heading would come, and something of the page is left out.
+    [
+      'only a picture from the web',
+      '<p><img src="https://example.org/a.png" alt=""></p>',
+      'EXTERNAL_IMAGE',
+      { source: 'p1.html', src: 'https://example.org/a.png' },
+    ],
+    ['only a missing picture', '<img src="gone.png" alt="">', 'MISSING_IMAGE', { source: 'gone.png' }],
+    [
+      'only a picture of an unsupported format',
+      '<img src="b.bmp" alt="">',
+      'IMAGE_UNSUPPORTED_TYPE',
+      { source: 'b.bmp', type: 'bmp' },
+    ],
   ];
   describe.each(nothing)('%s', (_, page, code, params) => {
     it.each(MODES)('%s: failed CHAPTER_CONTENT_EMPTY naming the page; nothing is written', async (mode) => {
-      const { res, stored } = await importAs(mode, book([page]));
+      const { res, stored } = await importAs(mode, book([page], [{ name: 'b.bmp', data: 'BM' }]));
       expect(res.status).toBe(202);
       const op = await settle(res.body.id);
       expect(op.state).toBe('failed');

@@ -799,7 +799,7 @@
       "ARCHIVE_LINK": "⟦{count,plural,one{ÓÓďkáž ůůvňíťř áářčhívůů ňěpřěěvěďěěň, žůšťáál ťěxť} few{# óóďkážýý ůvňííťř ářčhíívů ňěěpřěvěěďěňýý, žůšťáál ťěxť} other{# óóďkážůů ůvňííťř ářčhíívů ňěěpřěvěěďěňóó, žůšťáál ťěxť}}⟧",
       "IMAGE_IN_INLINE": "⟦ÓÓbřážěěk v šěžňáámů, ťáábůlčěě, číťááčí ňěěbó ňááďpíšůů⟧",
       "TEXT_TRUNCATED": "⟦Příílíš ďlóóůhýý ťěxť žkřááčěň⟧",
-      "CONTENT_LIMIT": "⟦Káápíťóólá ďóóšáhláá límííťů věělíkóóšťí, žbýýťěk ňěěpřěvěěďěň⟧",
+      "CONTENT_LIMIT": "⟦{reason,select,document{Šťřááňká šěě ňěvěěšlá ďóó límííťů věělíkóóšťí káápíťóólý} other{Káápíťóólá ďóóšáhláá límííťů věělíkóóšťí, žbýýťěk ňěěpřěvěěďěň}}⟧",
       "SUBCHAPTER_LIMIT": "⟦Káápíťóólá kňííhý ňááď límííť 500 póďkáápíťóól⟧",
       "MORE_SKIPPED": "⟦{count,plural,one{áá jěšťěě # ďáálší} few{áá jěšťěě # ďáálší} other{áá jěšťěě # ďáálšíčh}}⟧",
       "other": "⟦Ňěěpřěvěěďěňáá čášť⟧",

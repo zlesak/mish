@@ -37,8 +37,9 @@ export type StoreImportImage = (
 const STORED = 'mish-image:';
 
 /**
- * #978: no page of the book could be taken over (each was left out), so there is nothing to write – neither a new
- * chapter nor a change of an existing one. An empty page counts as taken over: its name becomes a subchapter.
+ * #978: no page of the book could be taken over (each was left out, or nothing but its name would come), so there is
+ * nothing to write – neither a new chapter nor a change of an existing one. A page empty in the book counts as taken
+ * over: its name becomes a subchapter.
  */
 export class NothingImportedError extends Error {
   constructor(readonly skipped: readonly SkippedItem[]) {
@@ -83,8 +84,8 @@ export async function importMoodleArchive(
   let imageBudget = limits.imagesInDocumentBytes;
   let images = 0;
   let subchapters = 0;
-  /** Pages whose content was taken over. */
-  let pages = 0;
+  /** The blocks of each page taken over: one with content, or one empty in the book (nothing left out). */
+  const takenOver: (readonly ContentBlock[])[] = [];
   /** UTF-8 JSON bytes of the blocks so far (headings counted roughly by their text). */
   let documentBytes = 0;
   /** Pages already reported as PAGE_ENCODING: several items may use one. */
@@ -194,13 +195,13 @@ export async function importMoodleArchive(
         skipped.push({ code: 'CONTENT_LIMIT', source: sub.htmlPath, params: { reason: 'document' } });
         blocks.pop(); // the subchapter heading of the page left out
         subchapters--;
-        break;
+      } else {
+        documentBytes += pageBytes;
+        blocks.push(...page.blocks);
+        skipped.push(...page.skipped);
+        images += page.images;
+        if (page.blocks.length > 0 || page.skipped.length === 0) takenOver.push(page.blocks);
       }
-      documentBytes += pageBytes;
-      blocks.push(...page.blocks);
-      skipped.push(...page.skipped);
-      images += page.images;
-      pages++;
     } catch (e) {
       if (!(e instanceof HtmlTooComplexError)) throw e;
       skipped.push({ code: 'HTML_TOO_COMPLEX', source: sub.htmlPath });
@@ -208,11 +209,13 @@ export async function importMoodleArchive(
     // One page at a time; let other requests run between pages.
     await yieldToLoop();
   }
-  if (pages === 0) throw new NothingImportedError(summarize(skipped));
+  const stored = options.storeImage ? await storedImages(blocks, options.storeImage, skipped) : blocks;
+  // Asked after the pictures are stored: one that cannot be leaves its page without it.
+  const kept = new Set(stored.map((b) => b.id));
+  if (!takenOver.some((page) => page.length === 0 || page.some((b) => kept.has(b.id))))
+    throw new NothingImportedError(summarize(skipped));
 
-  const content = parseContent({
-    blocks: options.storeImage ? await storedImages(blocks, options.storeImage, skipped) : blocks,
-  });
+  const content = parseContent({ blocks: stored });
   // The converter only emits what the schema accepts; a refusal here is a bug, never stored.
   if (!content.ok) throw new ArchiveRejectedError('invalidArchive', `content: ${JSON.stringify(content.errors[0])}`);
   const name =

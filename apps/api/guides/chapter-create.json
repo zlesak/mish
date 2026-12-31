@@ -263,12 +263,12 @@
         },
         "items": [
           {
-            "content": "Dialog ukazuje průběh (antivirová kontrola, převod kapitol knihy) a nakonec souhrn: kolik vzniklo podkapitol a obrázků a co se převést nepodařilo, třeba video nebo interaktivní cvičení. Pokud se nedá převzít žádná stránka (třeba jsou všechny větší než 1 MB), kapitola nevznikne a dialog vypíše stránky i důvod; tlačítkem <b>Zkusit jiný soubor</b> vyberete jiný.",
+            "content": "Dialog ukazuje průběh (antivirová kontrola, převod kapitol knihy) a nakonec souhrn: kolik vzniklo podkapitol a obrázků a co se převést nepodařilo, třeba video nebo interaktivní cvičení. Pokud se nedá převzít žádná stránka (třeba jsou všechny větší než 1 MB), kapitola nevznikne a dialog řekne proč (vynechané stránky a obrázky vypíše i s důvodem); tlačítkem <b>Zkusit jiný soubor</b> vyberete jiný.",
             "meta": {},
             "items": []
           },
           {
-            "content": "Zvolte <b>Otevřít v editoru</b>. Kapitoly knihy jsou podkapitolami. Zkontrolujte popisy obrázků pro odečítač; nepřevedené části jsou v textu označené bloky, které smažte nebo nahraďte, a vyberte modely podkapitol.",
+            "content": "Zvolte <b>Otevřít v editoru</b>. Kapitoly knihy jsou podkapitolami. Zkontrolujte popisy obrázků pro odečítač; nepřevedený vložený obsah (třeba video) je v textu označený blokem, který smažte nebo nahraďte, a vyberte modely podkapitol.",
             "meta": {},
             "items": []
           }

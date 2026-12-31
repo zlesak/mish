@@ -799,7 +799,7 @@
       "ARCHIVE_LINK": "{count, plural, one {A link inside the archive was not converted, its text stays} other {# links inside the archive were not converted, their text stays}}",
       "IMAGE_IN_INLINE": "An image in a list, table, quote or heading",
       "TEXT_TRUNCATED": "A too long text was shortened",
-      "CONTENT_LIMIT": "The chapter reached its size limit, the rest was not converted",
+      "CONTENT_LIMIT": "{reason, select, document {The page did not fit within the size limit of the chapter} other {The chapter reached its size limit, the rest was not converted}}",
       "SUBCHAPTER_LIMIT": "A chapter of the book over the limit of 500 subchapters",
       "MORE_SKIPPED": "{count, plural, one {and # more} other {and # more}}",
       "other": "A part not converted",

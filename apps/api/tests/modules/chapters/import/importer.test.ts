@@ -143,7 +143,9 @@ describe('a Moodle book becomes a draft chapter', () => {
   });
 
   it('an image whose bytes do not match its extension is refused (IMAGE_INVALID)', async () => {
-    const zip = oneChapter(page('<p><img src="a.png" alt="a"></p>'), [{ name: 'a.png', data: '<script>x</script>' }]);
+    const zip = oneChapter(page('<p>Text.</p><p><img src="a.png" alt="a"></p>'), [
+      { name: 'a.png', data: '<script>x</script>' },
+    ]);
     const { summary } = await run(zip);
     expect(summary.skipped).toContainEqual(expect.objectContaining({ code: 'IMAGE_INVALID' }));
   });
@@ -180,6 +182,44 @@ describe('a Moodle book becomes a draft chapter', () => {
     );
     expect(Buffer.byteLength(JSON.stringify(content))).toBeLessThan(200 * 1024 + 1024);
     expect(content.blocks.filter((b) => b.type === 'header' && b.data.level === 1)).toHaveLength(2);
+    // Every page left out is named, not only the first.
+    expect(summary.skipped.map((s) => s.source)).toEqual(['p2.html', 'p3.html', 'p4.html']);
+  });
+
+  const pages = (...bodies: string[]) => {
+    const items = bodies.map((_, i) => ({ ref: `r${i}`, title: `S${i}` }));
+    return buildZip([
+      {
+        name: 'imsmanifest.xml',
+        data: manifest({ items, resources: items.map((it, i) => ({ id: it.ref, href: `p${i}.html` })) }),
+      },
+      ...bodies.map((body, i): FixtureEntry => ({ name: `p${i}.html`, data: page(body), method: 0 })),
+    ]);
+  };
+  const long = `<p>${'slovo '.repeat(3000)}</p>`;
+
+  it('a page after one that does not fit the document is still taken over', async () => {
+    const zip = pages(long, '<p>krátká</p>');
+    const { summary, content } = await run(zip, { ...IMPORT_LIMITS, documentBytes: 4 * 1024 });
+    expect(summary.subchapters).toBe(1);
+    expect(summary.skipped.map((s) => s.source)).toEqual(['p0.html']);
+    expect(content.blocks.map((b) => b.type)).toEqual(['header', 'paragraph']);
+  });
+
+  it('the only page is over the document limit: nothing is taken over', async () => {
+    await expect(run(pages(long), { ...IMPORT_LIMITS, documentBytes: 4 * 1024 })).rejects.toMatchObject({
+      name: 'NothingImportedError',
+      skipped: [{ code: 'CONTENT_LIMIT', source: 'p0.html', params: { reason: 'document' } }],
+    });
+  });
+
+  it('the only content is an inline picture that cannot be stored: nothing is taken over', async () => {
+    const zip = pages(`<p><img src="data:image/png;base64,${PNG_1PX.toString('base64')}" alt=""></p>`);
+    const storeImage = async () => ({ skip: { code: 'IMAGE_INVALID' } });
+    await expect(importMoodleArchive(bufferSource(zip), { storeImage })).rejects.toMatchObject({
+      name: 'NothingImportedError',
+      skipped: [{ code: 'IMAGE_INVALID' }],
+    });
   });
 
   it('CH-024: no manifest → notMoodleExport; CH-028: nothing to convert → noContent', async () => {

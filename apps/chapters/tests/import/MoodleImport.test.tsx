@@ -226,6 +226,7 @@ describe('the Moodle import from the chapter listing', () => {
       tx('skipped.other'),
     ]);
     expect(items.join(' ')).not.toMatch(/[{}]/);
+    expect(done.textContent).toContain(tx('done.skippedHint'));
     await user.click(within(done).getByRole('button', { name: tx('done.openEditor') }));
     await waitFor(() => expect(currentLocation()).toBe('/chapters/ch-new/edit'));
   });
@@ -467,6 +468,21 @@ describe('the Moodle import from the chapter listing', () => {
       tx('done.source', { text: tx('skipped.PAGE_ENCODING'), source: '2/index.html' }),
     );
     expect(summary.textContent).not.toContain(tx('done.skipped', { count: 1 }));
+    expect(summary.textContent).not.toContain(tx('done.skippedHint'));
+  });
+
+  it('left out without a marked block in the text: no word about marked blocks', async () => {
+    upload.answer = async () => queued();
+    const done = succeededNew();
+    stream.final = {
+      ...done,
+      result: { ...done.result, skipped: [{ code: 'MISSING_IMAGE', source: 'a.png' }] },
+    };
+    const dialog = await openDialog();
+    const user = await chooseModelAndFile(dialog);
+    await user.click(within(dialog).getByRole('button', { name: tx('start') }));
+    const summary = await screen.findByRole('dialog', { name: tx('done.titleWarnings') });
+    expect(within(summary).getByText(tx('done.skipped', { count: 1 }))).toBeTruthy();
     expect(summary.textContent).not.toContain(tx('done.skippedHint'));
   });
 

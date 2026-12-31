@@ -799,7 +799,7 @@
       "ARCHIVE_LINK": "{count, plural, one {Odkaz uvnitř archivu nepřeveden, zůstal text} few {# odkazy uvnitř archivu nepřevedeny, zůstal text} other {# odkazů uvnitř archivu nepřevedeno, zůstal text}}",
       "IMAGE_IN_INLINE": "Obrázek v seznamu, tabulce, citaci nebo nadpisu",
       "TEXT_TRUNCATED": "Příliš dlouhý text zkrácen",
-      "CONTENT_LIMIT": "Kapitola dosáhla limitu velikosti, zbytek nepřeveden",
+      "CONTENT_LIMIT": "{reason, select, document {Stránka se nevešla do limitu velikosti kapitoly} other {Kapitola dosáhla limitu velikosti, zbytek nepřeveden}}",
       "SUBCHAPTER_LIMIT": "Kapitola knihy nad limit 500 podkapitol",
       "MORE_SKIPPED": "{count, plural, one {a ještě # další} few {a ještě # další} other {a ještě # dalších}}",
       "other": "Nepřevedená část",
