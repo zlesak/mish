@@ -35,7 +35,8 @@ import {
   type AccessGrantDocument,
   type ChapterDocument,
 } from '../../../src/modules/chapters/chapter';
-import { ChaptersService, isTooLarge } from '../../../src/modules/chapters/chapters.service';
+import { ChaptersService } from '../../../src/modules/chapters/chapters.service';
+import { isTooLarge } from '../../../src/modules/chapters/chapter-store';
 import { collaboratorCheck } from '../../../src/modules/chapters/collaborators.controller';
 import { CHAPTER_NAMES_LIMIT, ChaptersModule, ChaptersPublicApi } from '../../../src/modules/chapters/index';
 import { CourseChapterDirectory } from '../../../src/modules/courses';
