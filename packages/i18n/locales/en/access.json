@@ -126,7 +126,7 @@
     "title": "Who can read the chapter",
     "audience": "Who",
     "audiences": {
-      "all": "All signed-in users (default)",
+      "all": "All signed-in users",
       "selected": "Selected groups and students only"
     },
     "addGroup": "Add group",
@@ -141,6 +141,8 @@
       "text": "To publish it for selected readers only, first remove that access in the Access panel on the chapter page. Otherwise publish it for all signed-in users."
     },
     "existing": "{count, plural, one {The access the chapter already has stays.} other {The # accesses the chapter already has stay.}} You can change them in the Access panel on the chapter page.",
+    "readers": "Who will see the chapter after publishing: {who}.",
+    "everybody": "all signed-in users",
     "quizzes": "Quizzes of the chapter are visible to the same students as the chapter."
   },
   "collaborators": {

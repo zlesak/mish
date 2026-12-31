@@ -414,6 +414,8 @@ export class ChaptersService {
    * chapter published (MODEL_NOT_PUBLISHED with names), then draft → published and the grant "all signed-in users" if
    * the chapter has none (D5, CRS-013). An already published chapter stays as it is.
    *
+   * With `access.audience = 'existing'` no grant is added: the chapter keeps the access it has (CRS-023).
+   *
    * #248, CRS-023: with `access.audience = 'selected'` the chosen groups and students get their grants instead, in the
    * same conditional update that publishes (one document write: there is no moment where the chapter is published
    * with the automatic grant or without the chosen ones). Groups are checked as in createGrant (CRS-019) and their
@@ -466,7 +468,9 @@ export class ChaptersService {
         (g) => g.origin.type === 'direct' && g.target.type === 'all-authenticated',
       );
       let grants: AccessGrantDocument[];
-      if (chosen === null) {
+      if (access?.audience === 'existing') {
+        grants = [];
+      } else if (chosen === null) {
         grants = hasAll ? [] : [allAuthenticatedGrant(before.ownerId ?? before.creatorId)];
       } else {
         if (hasAll) throw new TransactionAbort({ code: 'ACCESS_ALL_EXISTS' });

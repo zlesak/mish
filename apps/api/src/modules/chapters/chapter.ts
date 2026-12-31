@@ -320,6 +320,7 @@ export const publishInputSchema = z.object({
   access: z
     .discriminatedUnion('audience', [
       z.strictObject({ audience: z.literal('all-authenticated') }),
+      z.strictObject({ audience: z.literal('existing') }),
       z.strictObject({
         audience: z.literal('selected'),
         targets: z

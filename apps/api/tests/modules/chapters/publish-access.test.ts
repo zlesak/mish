@@ -206,6 +206,22 @@ describe('CRS-023: publishing with a choice of who reads (#248)', () => {
     expect([await reads(id, erik), await reads(id, bart)]).toEqual([200, 404]);
   });
 
+  it('CRS-023: audience existing publishes with the grants the draft has and adds none', async () => {
+    await signIn(bart, erik);
+    const groupId = await createGroup();
+    await addMembers(groupId, ['bart']);
+    const id = await draft();
+    const granted = await call('post', `/api/chapters/${id}/access-grants`, alice, {
+      target: { type: 'group', groupId },
+    });
+    expect(granted.status).toBe(201);
+    const res = await publish(id, { access: { audience: 'existing' } });
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    expect(res.body.chapter.state).toBe('published');
+    expect(await targetsOf(id)).toEqual([{ type: 'group', groupId }]);
+    expect([await reads(id, bart), await reads(id, erik)]).toEqual([200, 404]);
+  });
+
   it('CRS-023: no access, or audience all-authenticated → CRS-013 unchanged (one "all signed-in" grant without interval)', async () => {
     const a = await draft('A');
     const b = await draft('B');

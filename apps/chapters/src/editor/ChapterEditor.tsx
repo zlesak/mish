@@ -32,7 +32,7 @@ import { EditorLeaveDialog } from './EditorLeaveDialog';
 import { HistoryDialog } from './HistoryDialog';
 import { ImportChapterDialog } from './ImportChapterDialog';
 import { PublishDialog } from './PublishDialog';
-import { DEFAULT_CHOICE, type ChoiceProblem, type PublishChoice } from '../access/publish-choice';
+import { DEFAULT_CHOICE, type ChapterReaders, type ChoiceProblem, type PublishChoice } from '../access/publish-choice';
 import type { LostRestore } from './History';
 import { DeleteFailure, SaveNotices } from './SaveNotices';
 import { useChapterSave } from './useChapterSave';
@@ -156,13 +156,13 @@ function ChapterEditorForm(props: FormProps) {
   const [areaPick, setAreaPick] = useState<{ key: string; row: string; modelId: string }>();
   const [mode, setMode] = useState<'edit' | 'preview'>('edit');
   const [open, setOpen] = useState<Open>(null);
-  // #248, CRS-023: who a draft is published for (all signed-in by default), chosen in the publish dialog.
+  // #248, CRS-023: who a draft is published for, chosen in the publish dialog (it starts from the chapter's access).
   // A refused publish starts from the refused choice, never silently from "all signed-in" (DEVCR MAJOR-2).
   const [choice, setChoice] = useState<PublishChoice>(props.choice ?? DEFAULT_CHOICE);
   const [choiceProblem, setChoiceProblem] = useState<ChoiceProblem | null>(null);
-  // "Selected" while a direct "all signed-in" grant exists would be refused (409): not confirmable (PublishAccess says why).
+  // The chapter's access as the dialog read it; null: not confirmable (PublishAccess says why).
   // Until the form of readers is there and says otherwise: nothing is published that was not shown (#527).
-  const [choiceBlocked, setChoiceBlocked] = useState(true);
+  const [readers, setReaders] = useState<ChapterReaders | null>(null);
   const [picker, setPicker] = useState<(PickerTarget & { headingId: string | null }) | null>(null);
   const [areaRequest, setAreaRequest] = useState<{ current: AreaRef | null } | undefined>(undefined);
   const [returnFocus, setReturnFocus] = useState<{ to: string }>();
@@ -707,14 +707,14 @@ function ChapterEditorForm(props: FormProps) {
         choice={choice}
         choiceProblem={choiceProblem}
         refusal={refusal}
-        choiceBlocked={choiceBlocked}
+        readers={readers}
         onChoiceChange={(next) => {
           setChoice(next);
           setChoiceProblem(null);
           save.forgetRefusal();
         }}
         onChoiceProblem={setChoiceProblem}
-        onBlockedChange={setChoiceBlocked}
+        onReadersChange={setReaders}
         onPublish={(content, access) => void save.publish(content, access)}
       />
 

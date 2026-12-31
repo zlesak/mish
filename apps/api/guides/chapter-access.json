@@ -23,7 +23,7 @@
       "id": "p3",
       "type": "paragraph",
       "data": {
-        "text": "Když publikujete koncept, editor se zeptá, <b>Komu kapitolu zpřístupnit</b>: <b>Všem přihlášeným (výchozí)</b>, nebo <b>Jen vybraným skupinám a studentům</b> (návod <i>Upravit kapitolu</i>)."
+        "text": "Když publikujete koncept, editor se zeptá, <b>Komu kapitolu zpřístupnit</b>: <b>Všem přihlášeným</b>, nebo <b>Jen vybraným skupinám a studentům</b>. Kapitola, která už zpřístupnění má, z něj vychází a potvrzením se nikomu dalšímu neotevře (návod <i>Upravit kapitolu</i>)."
       }
     },
     {

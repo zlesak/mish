@@ -586,6 +586,9 @@ paths:
         přihlášeným“, pokud ho kapitola ještě nemá (D5, #119, CRS-013). Už publikovaná kapitola zůstane
         publikovaná. Vydá `ChapterPublished` a `ChapterModelsChanged` (stav).
 
+        **Beze změny přístupu (CRS-023, aditivně):** `audience: existing` kapitolu publikuje a žádné zpřístupnění
+        nezaloží (platí ta, která kapitola má; i žádné).
+
         **Komu (#248, CRS-023, aditivně):** volitelné `access`. Bez něj nebo s `audience: all-authenticated` platí
         CRS-013 beze změny. `audience: selected` zpřístupní kapitolu jen vybraným skupinám a studentům
         (`targets`, 1–50, volitelně `validFrom`/`validTo` pro všechny): zpřístupnění vzniknou **týmž zápisem**, který
@@ -1485,11 +1488,12 @@ components:
       description: |
         Komu publikovaná kapitola bude přístupná. `all-authenticated` = všem přihlášeným (výchozí, CRS-013);
         `selected` = jen `targets` (skupiny a studenti), volitelně od–do; zpřístupnění „všem přihlášeným“ nevznikne.
+        `existing` = žádné zpřístupnění nevznikne, platí ta, která kapitola má.
       required: [audience]
       properties:
         audience:
           type: string
-          enum: [all-authenticated, selected]
+          enum: [all-authenticated, selected, existing]
         targets:
           type: array
           minItems: 1

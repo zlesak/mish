@@ -87,10 +87,10 @@ describe('PublishDialog', () => {
     choice: DEFAULT_CHOICE,
     choiceProblem: null,
     refusal: null,
-    choiceBlocked: true,
+    readers: null,
     onChoiceChange: () => undefined,
     onChoiceProblem: () => undefined,
-    onBlockedChange: () => undefined,
+    onReadersChange: () => undefined,
     onPublish: () => undefined,
   };
 

@@ -4,7 +4,7 @@ import { useTranslation } from '@mish/i18n';
 import { Button } from '@mish/ui/button';
 import { LazySection, lazyRetry, LazyDialog } from '@mish/ui/notification';
 import { Skeleton } from '@mish/ui/skeleton';
-import { publishAccess, type ChoiceProblem, type PublishChoice } from '../access/publish-choice';
+import { publishAccess, type ChapterReaders, type ChoiceProblem, type PublishChoice } from '../access/publish-choice';
 import type { EditorFinding } from './findings';
 import styles from './Editor.module.css';
 
@@ -25,16 +25,17 @@ export interface PublishDialogProps {
   choice: PublishChoice;
   choiceProblem: ChoiceProblem | null;
   refusal: string | null;
-  choiceBlocked: boolean;
+  /** The chapter's access; null while a draft's dialog must not be confirmed. */
+  readers: ChapterReaders | null;
   onChoiceChange: (choice: PublishChoice) => void;
   onChoiceProblem: (problem: ChoiceProblem) => void;
-  onBlockedChange: (blocked: boolean) => void;
+  onReadersChange: (readers: ChapterReaders | null) => void;
   onPublish: (content: ChapterContent, access?: PublishAccessBody) => void;
 }
 
 /** "Publikovat": the warnings asked about, and for a draft who reads it (#248, CRS-023). */
 export function PublishDialog(props: PublishDialogProps) {
-  const { published, warnings, sentence, choice, refusal } = props;
+  const { published, warnings, sentence, choice, refusal, readers } = props;
   const { t } = useTranslation('chapters');
   return (
     <LazyDialog
@@ -52,11 +53,11 @@ export function PublishDialog(props: PublishDialogProps) {
             {t('editor.publishDialog.back')}
           </Button>
           <Button
-            isDisabled={!published && props.choiceBlocked}
+            isDisabled={!published && !readers}
             onPress={() => {
               if (!props.content) return;
               // A draft goes out with who reads it (#248); a published chapter keeps its grants.
-              const chosen = published ? null : publishAccess(choice);
+              const chosen = published || !readers ? null : publishAccess(choice, readers);
               if (chosen && !chosen.ok) props.onChoiceProblem(chosen.problem);
               else props.onPublish(props.content, chosen?.access);
             }}
@@ -88,7 +89,7 @@ export function PublishDialog(props: PublishDialogProps) {
             value={choice}
             onChange={props.onChoiceChange}
             problem={props.choiceProblem}
-            onBlockedChange={props.onBlockedChange}
+            onReadersChange={props.onReadersChange}
           />
         </LazySection>
       )}

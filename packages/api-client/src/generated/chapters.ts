@@ -424,6 +424,7 @@ export type PublishAccessAudience = (typeof PublishAccessAudience)[keyof typeof 
 export const PublishAccessAudience = {
   'all-authenticated': 'all-authenticated',
   selected: 'selected',
+  existing: 'existing',
 } as const;
 
 export type PublishTargetType = (typeof PublishTargetType)[keyof typeof PublishTargetType];
@@ -450,6 +451,7 @@ export interface PublishTarget {
 /**
  * Komu publikovaná kapitola bude přístupná. `all-authenticated` = všem přihlášeným (výchozí, CRS-013);
  * `selected` = jen `targets` (skupiny a studenti), volitelně od–do; zpřístupnění „všem přihlášeným“ nevznikne.
+ * `existing` = žádné zpřístupnění nevznikne, platí ta, která kapitola má.
  */
 export interface PublishAccess {
   audience: PublishAccessAudience;
@@ -2754,6 +2756,9 @@ export const getPublishChapterUrl = (chapterId: string) => {
  * přihlášeným“, pokud ho kapitola ještě nemá (D5, #119, CRS-013). Už publikovaná kapitola zůstane
  * publikovaná. Vydá `ChapterPublished` a `ChapterModelsChanged` (stav).
  *
+ * **Beze změny přístupu (CRS-023, aditivně):** `audience: existing` kapitolu publikuje a žádné zpřístupnění
+ * nezaloží (platí ta, která kapitola má; i žádné).
+ *
  * **Komu (#248, CRS-023, aditivně):** volitelné `access`. Bez něj nebo s `audience: all-authenticated` platí
  * CRS-013 beze změny. `audience: selected` zpřístupní kapitolu jen vybraným skupinám a studentům
  * (`targets`, 1–50, volitelně `validFrom`/`validTo` pro všechny): zpřístupnění vzniknou **týmž zápisem**, který
@@ -2828,6 +2833,9 @@ export type PublishChapterMutationVariables = { chapterId: string; data: Publish
  * otevírá UI před voláním z téže čisté funkce). Přechod do `published` založí zpřístupnění „všem
  * přihlášeným“, pokud ho kapitola ještě nemá (D5, #119, CRS-013). Už publikovaná kapitola zůstane
  * publikovaná. Vydá `ChapterPublished` a `ChapterModelsChanged` (stav).
+ *
+ * **Beze změny přístupu (CRS-023, aditivně):** `audience: existing` kapitolu publikuje a žádné zpřístupnění
+ * nezaloží (platí ta, která kapitola má; i žádné).
  *
  * **Komu (#248, CRS-023, aditivně):** volitelné `access`. Bez něj nebo s `audience: all-authenticated` platí
  * CRS-013 beze změny. `audience: selected` zpřístupní kapitolu jen vybraným skupinám a studentům

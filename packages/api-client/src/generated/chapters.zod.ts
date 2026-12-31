@@ -2104,6 +2104,9 @@ export const GetChapterSummaryResponse = zod
  * přihlášeným“, pokud ho kapitola ještě nemá (D5, #119, CRS-013). Už publikovaná kapitola zůstane
  * publikovaná. Vydá `ChapterPublished` a `ChapterModelsChanged` (stav).
  *
+ * **Beze změny přístupu (CRS-023, aditivně):** `audience: existing` kapitolu publikuje a žádné zpřístupnění
+ * nezaloží (platí ta, která kapitola má; i žádné).
+ *
  * **Komu (#248, CRS-023, aditivně):** volitelné `access`. Bez něj nebo s `audience: all-authenticated` platí
  * CRS-013 beze změny. `audience: selected` zpřístupní kapitolu jen vybraným skupinám a studentům
  * (`targets`, 1–50, volitelně `validFrom`/`validTo` pro všechny): zpřístupnění vzniknou **týmž zápisem**, který
@@ -2147,7 +2150,7 @@ export const PublishChapterBody = zod
       ),
     access: zod
       .object({
-        audience: zod.enum(['all-authenticated', 'selected']),
+        audience: zod.enum(['all-authenticated', 'selected', 'existing']),
         targets: zod
           .array(
             zod
@@ -2186,7 +2189,7 @@ export const PublishChapterBody = zod
       })
       .optional()
       .describe(
-        'Komu publikovaná kapitola bude přístupná. `all-authenticated` = všem přihlášeným (výchozí, CRS-013);\n`selected` = jen `targets` (skupiny a studenti), volitelně od–do; zpřístupnění „všem přihlášeným“ nevznikne.\n',
+        'Komu publikovaná kapitola bude přístupná. `all-authenticated` = všem přihlášeným (výchozí, CRS-013);\n`selected` = jen `targets` (skupiny a studenti), volitelně od–do; zpřístupnění „všem přihlášeným“ nevznikne.\n`existing` = žádné zpřístupnění nevznikne, platí ta, která kapitola má.\n',
       ),
   })
   .describe(

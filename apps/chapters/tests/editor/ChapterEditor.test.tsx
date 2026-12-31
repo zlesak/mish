@@ -159,6 +159,9 @@ let readStatus: number;
 // #574: a save (PUT) or publish of c1 answers only when the test opens this gate.
 let writeGate: Promise<void> | null;
 let grants: unknown[];
+// #990: the list of the chapter's grants answers only when the gate opens, or fails with this status.
+let grantsGate: Promise<void> | null;
+let grantsStatus: number;
 let publishCode: string;
 let publishErrors: unknown[] | undefined;
 // PV-13: the version history, the restore's answer and the quizzes linked to the chapter.
@@ -253,7 +256,10 @@ const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
         );
   if (url.pathname === '/api/chapters/c1' && method === 'DELETE')
     return deleteStatus === 204 ? json(null, 204) : problem(deleteStatus, 'NOT_PERMITTED');
-  if (url.pathname === '/api/chapters/c1/access-grants') return json(grants);
+  if (url.pathname === '/api/chapters/c1/access-grants') {
+    if (grantsGate) await grantsGate;
+    return grantsStatus === 200 ? json(grants) : problem(grantsStatus, 'NOT_PERMITTED');
+  }
   if (url.pathname === '/api/groups')
     return json({ elements: [{ id: 'g1', name: '1. ročník' }], total: 1, page: 0, size: 20 });
   if (url.pathname === '/api/users/students') return json([{ id: 'erik-sub', name: 'Erik Student', login: 'erik' }]);
@@ -304,6 +310,8 @@ beforeEach(() => {
   editor.lost = 0;
   editor.uploading = undefined;
   grants = [];
+  grantsGate = null;
+  grantsStatus = 200;
   publishCode = 'MODEL_NOT_PUBLISHED';
   publishErrors = undefined;
   restoreStatus = 200;
@@ -1266,6 +1274,94 @@ describe('publishing a draft: who reads it (#248)', () => {
     await u.click(within(picker).getByRole('button', { name: ta('picker.pick') }));
     await waitFor(() => expect(screen.queryByRole('dialog', { name: ta('groupPicker.title') })).toBeNull());
   };
+
+  const groupGrant = (over: Record<string, unknown> = {}) => ({
+    id: 'a2',
+    chapterId: 'c1',
+    target: { type: 'group', groupId: 'g2' },
+    groupName: '2. ročník',
+    validFrom: null,
+    validTo: null,
+    origin: { type: 'direct' },
+    active: true,
+    ...over,
+  });
+  const confirmButton = (dialog: HTMLElement) =>
+    within(dialog).getByRole('button', { name: t('editor.publishDialog.confirmPlain') });
+  const publishedBody = async () => {
+    await waitFor(() => expect(sent('POST', '/api/chapters/c1/publish')).toHaveLength(1));
+    return sent('POST', '/api/chapters/c1/publish')[0]!.body;
+  };
+  const readers = (who: string) => ta('publish.readers', { who });
+
+  it.each([
+    ['a group', {}],
+    ["a course's group", { origin: { type: 'course', courseId: 'k1' } }],
+  ])('#990: a draft given to %s starts from it, says who will read it and publishing adds nothing', async (_, over) => {
+    grants = [groupGrant(over)];
+    const dialog = await openDialog();
+    expect(
+      await within(dialog).findByRole('button', { name: new RegExp(ta('publish.audiences.selected')) }),
+    ).toBeTruthy();
+    expect(within(dialog).getByText(readers(ta('target.group', { name: '2. ročník' })))).toBeTruthy();
+    expect(within(dialog).queryByText(ta('publish.noneChosen'))).toBeNull();
+    await user().click(confirmButton(dialog));
+    expect(await publishedBody()).toEqual({ version: 4, access: { audience: 'existing' } });
+  });
+
+  it('#990: an access that is over counts and is said with its day', async () => {
+    grants = [groupGrant({ validTo: '2020-03-01T12:00:00.000Z', active: false })];
+    const dialog = await openDialog();
+    const said = await within(dialog).findByText(/2\. ročník/);
+    expect(said.textContent).toContain('2020');
+    expect(said.textContent).toContain(ta('status.inactive').toLowerCase());
+    await user().click(confirmButton(dialog));
+    expect(await publishedBody()).toEqual({ version: 4, access: { audience: 'existing' } });
+  });
+
+  it('#990: a group added on top is said with the existing one and is what is sent', async () => {
+    grants = [groupGrant()];
+    const dialog = await openDialog();
+    await within(dialog).findByRole('button', { name: ta('publish.addGroup') });
+    await pickGroup(dialog);
+    const both = [ta('target.group', { name: '2. ročník' }), ta('target.group', { name: '1. ročník' })].join(', ');
+    expect(within(dialog).getByText(readers(both))).toBeTruthy();
+    await user().click(confirmButton(dialog));
+    expect(await publishedBody()).toEqual({
+      version: 4,
+      access: { audience: 'selected', targets: [{ type: 'group', groupId: 'g1' }] },
+    });
+  });
+
+  it('#990: a chapter without any access says that all signed-in users will read it', async () => {
+    const dialog = await openDialog();
+    expect(await within(dialog).findByText(readers(ta('publish.everybody')))).toBeTruthy();
+  });
+
+  it('#990: while the access is being read the dialog offers no confirmation', async () => {
+    let open = () => {};
+    grantsGate = new Promise<void>((resolve) => (open = resolve));
+    grants = [groupGrant()];
+    const dialog = await openDialog();
+    await within(dialog).findByText(ta('loading'));
+    expect(confirmButton(dialog)).toHaveProperty('disabled', true);
+    expect(within(dialog).queryByRole('button', { name: new RegExp(ta('publish.audience')) })).toBeNull();
+    open();
+    await waitFor(() => expect(confirmButton(dialog)).toHaveProperty('disabled', false));
+  });
+
+  it('#990: when the access cannot be read there is no confirmation, and it can be read again', async () => {
+    grantsStatus = 403;
+    grants = [groupGrant()];
+    const dialog = await openDialog();
+    expect(await within(dialog).findByText(ta('error'))).toBeTruthy();
+    expect(confirmButton(dialog)).toHaveProperty('disabled', true);
+    grantsStatus = 200;
+    await user().click(within(dialog).getByRole('button', { name: ta('retry') }));
+    await waitFor(() => expect(confirmButton(dialog)).toHaveProperty('disabled', false));
+    await user().click(confirmButton(dialog));
+    expect(await publishedBody()).toEqual({ version: 4, access: { audience: 'existing' } });
+  });
 
   it('DEVCR MAJOR-2: a refused publish (409 ACCESS_ALL_EXISTS) shows the problem’s own text and keeps the choice', async () => {
     publishStatus = 409;
