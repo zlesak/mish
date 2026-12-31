@@ -9,18 +9,17 @@ záložka **Security → Report a vulnerability**
 Do hlášení uveďte, čeho se týká (modul, endpoint, remote), jak chybu zopakovat a jaký může mít dopad. Neposílejte
 skutečná osobní data studentů ani přístupové údaje.
 
-Opravu vydáme v nové verzi a zranitelnost pak zveřejníme jako GitHub Security Advisory.
+Po opravě zranitelnost zveřejníme jako GitHub Security Advisory.
 Pokud chcete, uvedeme vás v něm jako autora hlášení.
 
 ## Podporované verze
 
-Aplikace zatím neběží v provozu. Opravy jdou vždy do větve `main` a do nejnovější vydané verze. Starší verze
-opravy nedostávají.
+Aplikace zatím neběží v provozu a nemá vydané verze. Opravy jdou do větve `main`.
 
 ## Co v repozitáři hlídáme automaticky
 
-- Dependabot alerty a opravné PR u závislostí se známou zranitelností nebo malwarem.
+- Dependabot alerty a opravné PR u závislostí se známou zranitelností.
 - Secret scanning s push protection a gitleaks v CI. Tajemství do repozitáře nepatří.
-- CodeQL (code scanning) a bezpečnostní testy matice oprávnění (`security-matrix.yml`).
+- CodeQL (code scanning) a soulad matice oprávnění s popisem API (`security-matrix.yml`).
 
 Bezpečnostní pravidla a analýza hrozeb jsou v [`docs/security`](docs/security/README.md).
