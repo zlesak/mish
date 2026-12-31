@@ -111,7 +111,8 @@
   },
   "header": {
     "docs": "Dokumentace",
-    "dark": "Tmavý režim"
+    "dark": "Tmavý režim",
+    "language": "{language, select, en {English} other {Čeština}}"
   },
   "profile": {
     "role": "{role, select, student {Student} teacher {Učitel} admin {Správce} other {Jiná role}}"

@@ -213,10 +213,11 @@ a.outline:hover {
   cursor: default;
 }
 
-/* A name that is only read: not the outline of a control. */
+/* A name that is only read: nothing that looks like a control. */
 .item {
-  border-color: var(--mish-color-border);
-  border-radius: var(--mish-radius-md);
+  min-block-size: 0;
+  padding-inline: 0 var(--mish-space-2);
+  border: 0;
 }
 
 .chip:hover {
@@ -239,6 +240,11 @@ a.outline:hover {
 .quiz {
   display: grid;
   gap: var(--mish-space-3);
+}
+
+/* The row of the next step stands empty until an answer; out of the flow it takes no gap either. */
+.after:empty {
+  position: absolute;
 }
 
 .question {
@@ -305,6 +311,11 @@ a.outline:hover {
 
 .message strong {
   display: block;
+}
+
+.rightOne {
+  display: block;
+  font-weight: var(--mish-text-body-strong-weight);
 }
 
 .message.bad {
@@ -411,8 +422,43 @@ a.outline:hover {
   }
 }
 
+/* A phone, where the stage stays above the steps: a card fills what the band leaves, so no empty strip is below it. The
+   band keeps one size for all steps: the model does not move. The quiz is the last step and as tall as its card, which
+   grows downwards with the verdict: what follows the story stands right below it. */
+@media (width < 48rem) and (height >= 24rem) {
+  .card {
+    flex: 1 0 auto;
+    align-content: start;
+  }
+
+  .quizCard {
+    flex: none;
+  }
+
+  .step:last-child {
+    min-block-size: 0;
+  }
+}
+
+/* A short phone: a tighter quiz, so that the question stays in sight with the answers, the verdict and the next button. */
+@media (width < 48rem) and (height >= 24rem) and (height < 44rem) {
+  .quiz {
+    gap: var(--mish-space-2);
+  }
+
+  .option {
+    min-block-size: var(--mish-size-target-min);
+  }
+
+  .message {
+    padding: var(--mish-space-2) var(--mish-space-3);
+    font-size: var(--mish-text-small-size);
+    line-height: var(--mish-text-small-line-height);
+  }
+}
+
 /* A short phone: smaller text, so that the headline, the text and both buttons are in the first view. */
-@media (width < 48rem) and (height >= 30rem) and (height < 40rem) {
+@media (width < 48rem) and (height >= 24rem) and (height < 40rem) {
   .copy {
     gap: var(--mish-space-2);
   }
@@ -432,7 +478,7 @@ a.outline:hover {
 }
 
 /* A low window on a narrow screen (also 400 % zoom): a stage that stays would leave no room for the text. */
-@media (width < 48rem) and (height < 30rem) {
+@media (width < 48rem) and (height < 24rem) {
   .stageHolder {
     position: relative;
     inset-block-start: 0;

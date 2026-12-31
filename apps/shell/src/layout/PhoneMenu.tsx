@@ -8,6 +8,7 @@ import {
   CircleUserRound,
   Compass,
   GraduationCap,
+  Languages,
   LayoutDashboard,
   ListChecks,
   LogOut,
@@ -22,6 +23,7 @@ import { useTranslation } from '@mish/i18n';
 import { Dialog } from '@mish/ui/dialog';
 import { paths } from '../paths';
 import type { RemoteName } from '../remotes';
+import { useLanguageSwitch } from './LanguageSwitch';
 import { accountItems, runAccountAction, type AccountItem } from './accountItems';
 import { useDarkSwitch } from './ThemeToggle';
 import styles from './PhoneMenu.module.css';
@@ -56,6 +58,7 @@ export function PhoneMenu({ items, close }: { items: readonly ModuleItem[]; clos
   const { t } = useTranslation('shell');
   const { user } = useAuth();
   const theme = useDarkSwitch();
+  const language = useLanguageSwitch();
   // A chosen page closes the sheet once the router takes it. An editor with unsaved changes asks first: the sheet then
   // stays under the question, so "Zůstat" returns to the link that was pressed, and leaving closes it.
   const { key } = useLocation();
@@ -64,9 +67,8 @@ export function PhoneMenu({ items, close }: { items: readonly ModuleItem[]; clos
   useEffect(() => {
     if (key !== openedAtRef.current) closeChosen();
   }, [key]);
-  // Signed out meanwhile (another tab): there is nothing to offer.
-  if (!user) return null;
-  const account = accountItems(t);
+  // A visitor has no modules and no account, the language instead (NAV-020).
+  const account = user ? accountItems(t) : [];
   const entry = (item: AccountItem) => (
     <li key={item.id}>
       {item.href ? (
@@ -93,29 +95,31 @@ export function PhoneMenu({ items, close }: { items: readonly ModuleItem[]; clos
   return (
     <Dialog
       placement="sheet"
-      title={user.name}
+      title={user?.name ?? t('nav.menu')}
       closeLabel={t('session.close')}
       isOpen
       onOpenChange={(open) => !open && close()}
     >
       <>
-        <nav aria-label={t('nav.label')}>
-          <ul className={styles.modules}>
-            {items.map((item) => (
-              <li key={item.id}>
-                <a
-                  href={item.href}
-                  aria-current={item.isCurrent ? 'page' : undefined}
-                  className={`${styles.row} ${styles.module}`}
-                >
-                  <Glyph icon={MODULE_ICONS[item.id]} />
-                  {item.label}
-                </a>
-              </li>
-            ))}
-          </ul>
-        </nav>
-        <ul className={styles.second}>
+        {user ? (
+          <nav aria-label={t('nav.label')}>
+            <ul className={styles.modules}>
+              {items.map((item) => (
+                <li key={item.id}>
+                  <a
+                    href={item.href}
+                    aria-current={item.isCurrent ? 'page' : undefined}
+                    className={`${styles.row} ${styles.module}`}
+                  >
+                    <Glyph icon={MODULE_ICONS[item.id]} />
+                    {item.label}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </nav>
+        ) : null}
+        <ul className={user ? styles.second : `${styles.second} ${styles.visitor}`}>
           {account.filter((item) => item.href).map(entry)}
           <li>
             <a href={paths.docs} className={styles.row}>
@@ -124,6 +128,14 @@ export function PhoneMenu({ items, close }: { items: readonly ModuleItem[]; clos
             </a>
           </li>
           {account.filter((item) => item.id === 'tour').map(entry)}
+          {language ? (
+            <li>
+              <button type="button" className={styles.row} lang={language.lang} onClick={language.toggle}>
+                <Glyph icon={Languages} />
+                {language.label}
+              </button>
+            </li>
+          ) : null}
           <li>
             <button type="button" className={styles.row} aria-pressed={theme.dark} onClick={theme.toggle}>
               <Glyph icon={theme.dark ? Sun : Moon} />

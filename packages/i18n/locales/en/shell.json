@@ -111,7 +111,8 @@
   },
   "header": {
     "docs": "Documentation",
-    "dark": "Dark mode"
+    "dark": "Dark mode",
+    "language": "{language, select, en {English} other {Čeština}}"
   },
   "profile": {
     "role": "{role, select, student {Student} teacher {Teacher} admin {Administrator} other {Other role}}"

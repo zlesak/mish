@@ -66,6 +66,26 @@ describe('OIDC port (oidc-client-ts OidcClient, R16)', () => {
     expect(url.searchParams.get('response_mode')).toBe('fragment');
   });
 
+  it.each(['redirect', 'popup'] as const)(
+    'the sign-in page of a %s is asked for in the app’s language',
+    async (mode) => {
+      let language = 'en';
+      const p = createOidcPort({
+        authority,
+        clientId: 'mish-spa',
+        origin,
+        callbackPath: '/sign-in',
+        framePath: '/auth-callback.html',
+        language: () => language,
+      });
+      const asked = async () => new URL(await p.signinUrl({ returnTo: '/', mode })).searchParams.get('ui_locales');
+      expect(await asked()).toBe('en');
+      // Read at each sign-in: the person may have switched since.
+      language = 'cs';
+      expect(await asked()).toBe('cs');
+    },
+  );
+
   it('silent restore asks prompt=none and comes back to the static callback page; the popup too, without prompt', async () => {
     const silent = new URL(await port().signinUrl({ returnTo: '/', mode: 'silent' }));
     expect(silent.searchParams.get('prompt')).toBe('none');

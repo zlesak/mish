@@ -12,7 +12,8 @@
   "stage": {
     "hint": "Drag to turn",
     "loading": "The model is loading…",
-    "late": "The model is not here yet; the quiz goes on with names."
+    "late": "The model is not here yet; the quiz goes on with names.",
+    "tooSmall": "The full sample needs a larger window."
   },
   "chapter": {
     "title": "As you read, the bone turns with you",
@@ -55,7 +56,9 @@
       "condylusMedialis": "medial condyle",
       "faciesPatellaris": "patellar surface"
     },
-    "notRight": "That is not correct"
+    "notRight": "That is not correct",
+    "rightLetter": "The right answer is {letter}, {name}.",
+    "rightName": "The right answer is {name}."
   },
   "features": {
     "label": "Where and how MISH works",
@@ -95,5 +98,12 @@
   "facultyFimAlt": "Faculty of Informatics and Management, University of Hradec Králové",
   "facultyLfhkAlt": "Faculty of Medicine in Hradec Králové, Charles University",
   "newWindow": "(opens in a new window)",
-  "info": "About the application"
+  "info": "About the application",
+  "forWhom": {
+    "title": "Who MISH is for",
+    "who": "For students and teachers of the University of Hradec Králové and Charles University. You sign in with your university account.",
+    "without": "Without an account you can try the sample on this page. For questions, turn to the operator named on the {contact}.",
+    "teachers": "Do you teach and want to create content? Ask an administrator to add you to the group of teachers in the university sign-in system, then sign in again.",
+    "contact": "Contact"
+  }
 }

@@ -111,7 +111,8 @@
   },
   "header": {
     "docs": "⟦Ďóókůměěňťáčěě⟧",
-    "dark": "⟦Ťmáávý řěěžím⟧"
+    "dark": "⟦Ťmáávý řěěžím⟧",
+    "language": "⟦{language,select,en{ĚĚňglíšh} other{Čěěšťíňáá}}⟧"
   },
   "profile": {
     "role": "⟦{role,select,admin{Špřáávčě} other{Jííňá řóólě} student{Šťůůďěňť} teacher{ŮŮčíťěěl}}⟧"

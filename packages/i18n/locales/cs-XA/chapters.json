@@ -10,7 +10,8 @@
   "signIn": {
     "title": "⟦Káápíťóólý jšóóů přóó příhláášěňéé⟧",
     "text": "⟦Póó příhláášěňíí ůvííďíťěě kápííťólýý, kťěřéé můžěěťě čííšť.⟧",
-    "button": "⟦Přííhlášííť šě⟧"
+    "button": "⟦Přííhlášííť šě⟧",
+    "about": "⟦Ňěěmáťěě ůňíívěřžííťňí úúčěť? Přóó kóhóó jě MÍÍŠH⟧"
   },
   "list": {
     "count": "⟦{count,plural,one{# káápíťóólá} few{# káápíťóólý} other{# káápíťóól} =0{Žááďňá káápíťóólá}}⟧",

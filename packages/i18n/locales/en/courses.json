@@ -6,7 +6,8 @@
   "signIn": {
     "title": "Courses are for signed-in users",
     "text": "Sign in to see the courses you can read.",
-    "button": "Sign in"
+    "button": "Sign in",
+    "about": "No university account? Who MISH is for"
   },
   "retry": "Try again",
   "state": {

@@ -107,11 +107,11 @@ describe('header menu button on a phone (#655)', () => {
     expect(screen.getByRole('button', { name: menuName() }).textContent).toBe(label('nav.menu', { ns: 'shell' }));
   });
 
-  it('a visitor has none: help, colour mode and sign-in stay in the header', async () => {
+  it('a visitor has one without the modules: the icon alone, named "Menu" (NAV-020)', async () => {
     await renderPage(null, '/info');
-    const banner = screen.getByRole('banner');
-    expect(within(banner).queryByRole('button', { name: menuName() })).toBeNull();
-    expect(banner.querySelector('[aria-haspopup="dialog"]')).toBeNull();
+    const button = within(screen.getByRole('banner')).getByRole('button', { name: label('nav.menu', { ns: 'shell' }) });
+    expect(button.getAttribute('aria-haspopup')).toBe('dialog');
+    expect(button.textContent).toBe('');
   });
 });
 
