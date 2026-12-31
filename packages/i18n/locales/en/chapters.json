@@ -758,6 +758,12 @@
       "openEditor": "Open in the editor",
       "source": "{text} · {source}"
     },
+    "nothing": {
+      "title": "Nothing was imported",
+      "new": "No page of the file can be taken over, so no chapter was created.",
+      "target": "No page of the file can be taken over, so nothing was added and the chapter is unchanged.",
+      "empty": "The pages of the file have no content, so nothing was replaced and the chapter is unchanged."
+    },
     "failed": {
       "title": "We cannot import this file",
       "guide": "In Moodle, choose Administration → Download book (IMS CP) for the book and upload the downloaded ZIP file.",
@@ -794,7 +800,7 @@
       "ARCHIVE_LINK": "{count, plural, one {A link inside the archive was not converted, its text stays} other {# links inside the archive were not converted, their text stays}}",
       "IMAGE_IN_INLINE": "An image in a list, table, quote or heading",
       "TEXT_TRUNCATED": "A too long text was shortened",
-      "CONTENT_LIMIT": "The chapter reached its size limit, the rest was not converted",
+      "CONTENT_LIMIT": "{reason, select, document {The page did not fit within the size limit of the chapter} other {The chapter reached its size limit, the rest was not converted}}",
       "SUBCHAPTER_LIMIT": "A chapter of the book over the limit of 500 subchapters",
       "MORE_SKIPPED": "{count, plural, one {and # more} other {and # more}}",
       "other": "A part not converted",

@@ -433,6 +433,65 @@ describe('PV-12: Moodle import into the chapter from its editor', () => {
     expect(alert.textContent).not.toContain(t('import.failed.guide'));
   });
 
+  it.each(['append', 'replace'] as const)(
+    '#978: %s with nothing to take over: nothing was added, the page and why; another file can be chosen',
+    async (mode) => {
+      stream.final = {
+        ...succeeded(mode),
+        state: 'failed',
+        result: undefined,
+        error: {
+          type: '/problems/content-invalid',
+          title: 'x',
+          status: 422,
+          code: 'CONTENT_INVALID',
+          errors: [
+            { pointer: '/content/blocks', code: 'CHAPTER_CONTENT_EMPTY' },
+            { pointer: '/file', code: 'HTML_TOO_LARGE', params: { source: '1/big.html', maxMegabytes: 1 } },
+          ],
+        },
+      };
+      const { user, dialog } = await openImport();
+      const input = dialog.querySelector('input[type="file"]') as HTMLInputElement;
+      await user.upload(input, new File(['PK'], 'kniha.zip', { type: 'application/zip' }));
+      await user.click(within(dialog).getByRole('button', { name: t(`import.target.${mode}`) }));
+      const alert = await focusedOutcome(dialog, { name: t('import.nothing.title') });
+      expect(alert.textContent).toContain(t('import.nothing.target'));
+      expect(alert.textContent).toContain(
+        t('import.done.source', {
+          text: t('import.skipped.HTML_TOO_LARGE', { maxMegabytes: 1 }),
+          source: '1/big.html',
+        }),
+      );
+      expect(alert.textContent).not.toContain(i18n.t('errors:CONTENT_INVALID'));
+      await user.click(within(dialog).getByRole('button', { name: t('import.failed.again') }));
+      expect(within(dialog).getByRole('button', { name: t(`import.target.${mode}`) })).toBeTruthy();
+    },
+  );
+
+  it('#978: replace by pages without content: no empty list, a sentence that says so', async () => {
+    stream.final = {
+      ...succeeded('replace'),
+      state: 'failed',
+      result: undefined,
+      error: {
+        type: '/problems/content-invalid',
+        title: 'x',
+        status: 422,
+        code: 'CONTENT_INVALID',
+        errors: [{ pointer: '/content/blocks', code: 'CHAPTER_CONTENT_EMPTY' }],
+      },
+    };
+    const { user, dialog } = await openImport();
+    const input = dialog.querySelector('input[type="file"]') as HTMLInputElement;
+    await user.upload(input, new File(['PK'], 'kniha.zip', { type: 'application/zip' }));
+    await user.click(within(dialog).getByRole('button', { name: t('import.target.replace') }));
+    const alert = await focusedOutcome(dialog, { name: t('import.nothing.title') });
+    expect(alert.textContent).toContain(t('import.nothing.empty'));
+    expect(alert.textContent).not.toContain(t('import.nothing.target'));
+    expect(within(alert).queryByRole('list')).toBeNull();
+  });
+
   it('refused for a main area lost already: names the subchapter and the model and says what to do (#615)', async () => {
     const lost = {
       pointer: '/mainAreas/0',
