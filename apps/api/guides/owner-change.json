@@ -8,7 +8,7 @@
       "id": "p1",
       "type": "paragraph",
       "data": {
-        "text": "Model, kapitolu nebo kvíz upravuje jen jeho vlastník (u kapitoly i kolega, kterému ji vlastník nasdílel k úpravám). Když vlastník odejde nebo obsah přebírá kolega, správce ho předá jinému učiteli. Kurzy vlastníka nemění: kurz má spoluvlastníky, které přidávají sami vlastníci kurzu (návod <i>Vytvořit a spravovat kurz</i>)."
+        "text": "Model, kapitolu nebo kvíz upravuje jen jeho vlastník (u kapitoly i kolega, kterému ji vlastník nasdílel k úpravám) a skupinu studentů spravuje jen její vlastník. Když vlastník odejde nebo je přebírá kolega, správce je předá jinému učiteli. U kurzů se vlastník takhle nemění: kurz má spoluvlastníky, které přidávají sami vlastníci kurzu (návod <i>Vytvořit a spravovat kurz</i>)."
       }
     },
     {
@@ -21,7 +21,7 @@
         },
         "items": [
           {
-            "content": "Jako správce otevřete detail modelu, kapitolu nebo detail kvízu a zvolte <b>Změnit vlastníka</b>.",
+            "content": "Jako správce otevřete detail modelu, kapitolu, detail kvízu nebo stránku skupiny (<b>Kurzy</b>, <b>Skupiny</b>) a zvolte <b>Změnit vlastníka</b>.",
             "meta": {},
             "items": []
           },
@@ -84,6 +84,58 @@
       "type": "paragraph",
       "data": {
         "text": "Nový vlastník může obsah hned upravovat. Původní vlastník ho dál vidí, ale upravit ho nemůže. Změna se zapisuje do auditního záznamu."
+      }
+    },
+    {
+      "id": "p7",
+      "type": "paragraph",
+      "data": {
+        "text": "U skupiny zůstanou členové, kód pro zápis i všechno, co je skupině zpřístupněné, takže studenti nic nepoznají. Nový vlastník ji má mezi svými skupinami, i když jich má už 200; další si pak nezaloží, dokud nějakou nesmaže nebo nepředá. Původní vlastník ji už neuvidí. Kdo je vlastníkem, vidí správce ve výpisu skupin i na stránce skupiny. Skupinu z Moodlu předat nelze."
+      }
+    },
+    {
+      "id": "h8",
+      "type": "header",
+      "data": {
+        "text": "Když učitel odchází",
+        "level": 2
+      }
+    },
+    {
+      "id": "s9",
+      "type": "list",
+      "data": {
+        "style": "ordered",
+        "meta": {
+          "counterType": "numeric"
+        },
+        "items": [
+          {
+            "content": "<b>Kapitoly:</b> u každé zvolte <b>Změnit vlastníka</b>.",
+            "meta": {},
+            "items": []
+          },
+          {
+            "content": "<b>Modely:</b> totéž v detailu modelu.",
+            "meta": {},
+            "items": []
+          },
+          {
+            "content": "<b>Kvízy:</b> totéž v detailu kvízu. Nový vlastník pak vidí i jejich výsledky.",
+            "meta": {},
+            "items": []
+          },
+          {
+            "content": "<b>Kurzy:</b> v editoru kurzu v části <b>Vlastníci</b> přidejte nového učitele, odeberte odcházejícího a kurz uložte. Zpřístupnění kurzu, která založil odcházející učitel, přestanou platit pro kapitoly, ke kterým už nemá právo: založte je v kurzu znovu (jako správce platí pro všechny kapitoly) a původní odeberte.",
+            "meta": {},
+            "items": []
+          },
+          {
+            "content": "<b>Skupiny:</b> na stránce skupiny zvolte <b>Změnit vlastníka</b>.",
+            "meta": {},
+            "items": []
+          }
+        ]
       }
     }
   ]

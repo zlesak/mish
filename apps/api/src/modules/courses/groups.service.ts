@@ -35,6 +35,7 @@ import {
   type JoinCodeInput,
   type JoinCodeState,
   type ListQuery,
+  type OwnerChange,
 } from './group';
 import { COURSES_OPTIONS, generateCode, JoinCodeHasher, normalizeCode, type CoursesOptions } from './join-code';
 import { COURSES_CLOCK, JoinLimiter, type Clock } from './join-limit';
@@ -103,12 +104,21 @@ export class GroupsService {
         .toArray(),
       this.collection.countDocuments(where),
     ]);
-    return { total, page: query.page, elements: docs.map(toListView) };
+    const elements = docs.map(toListView);
+    return { total, page: query.page, elements: await this.named(elements, principal) };
   }
 
   /** getGroup and the answer of every write: members with name and login (known users), the code's state. */
-  async detail(doc: GroupDocument): Promise<GroupView> {
-    return toDetailView(doc, await this.users.profiles(doc.memberIds), this.clock());
+  async detail(doc: GroupDocument, principal: Principal): Promise<GroupView> {
+    const view = toDetailView(doc, await this.users.profiles(doc.memberIds), this.clock());
+    return (await this.named([view], principal))[0]!;
+  }
+
+  /** CRS-043: the owners' display names, only for the admin. */
+  private async named(views: GroupView[], principal: Principal): Promise<GroupView[]> {
+    if (!principal.roles.has('admin')) return views;
+    const names = await this.users.displayNames([...new Set(views.map((v) => v.ownerId))]);
+    return views.map((v) => ({ ...v, ownerName: names.get(v.ownerId) ?? null }));
   }
 
   /** CoursesPublicApi.groupIdsOf: read on every request (CRS-016, S6), through the memberIds index. */
@@ -173,11 +183,15 @@ export class GroupsService {
     });
     if (!created) return err(GROUP_LIMIT_REACHED);
     this.audited('create', doc);
-    return ok(await this.detail(doc));
+    return ok(await this.detail(doc, principal));
   }
 
   /** updateGroup: name and description over the expected version (409 VERSION_CONFLICT), manual groups only. */
-  async update(current: GroupDocument, input: GroupInput & { version: number }): Promise<Result<GroupView, AppError>> {
+  async update(
+    current: GroupDocument,
+    input: GroupInput & { version: number },
+    principal: Principal,
+  ): Promise<Result<GroupView, AppError>> {
     if (current.source !== 'manual') return err(GROUP_SYNCED);
     const fields = cleanInput(input);
     if (!fields.ok) return fields;
@@ -188,7 +202,35 @@ export class GroupsService {
     );
     if (after === null) return err(await this.whyNot(current._id));
     this.audited('update', after);
-    return ok(await this.detail(after));
+    return ok(await this.detail(after, principal));
+  }
+
+  /**
+   * changeGroupOwner (CRS-043): only ownerId (and the version) changes; members, the code and the grants to the group
+   * stay. The new owner must be a known teacher; MAX_GROUPS_PER_OWNER does not apply, so no group is left behind. The
+   * present owner again changes nothing and is not audited (AUD-004).
+   */
+  async changeOwner(
+    current: GroupDocument,
+    { ownerId, version }: OwnerChange,
+    principal: Principal,
+  ): Promise<Result<GroupView, AppError>> {
+    if (current.source !== 'manual') return err(GROUP_SYNCED);
+    if (ownerId === current.ownerId) {
+      if (version !== current.version) return err(await this.whyNot(current._id));
+      return ok(await this.detail(current, principal));
+    }
+    if (!(await this.users.isTeacher(ownerId))) {
+      return err({ code: 'VALIDATION_FAILED', errors: [{ pointer: '/ownerId', code: 'OWNER_NOT_TEACHER' }] });
+    }
+    const after = await this.collection.findOneAndUpdate(
+      { _id: current._id, source: 'manual', version },
+      { $set: { ownerId, updated: this.clock() }, $inc: { version: 1 } },
+      { returnDocument: 'after' },
+    );
+    if (after === null) return err(await this.whyNot(current._id));
+    this.audited('owner-changed', after);
+    return ok(await this.detail(after, principal));
   }
 
   /**
@@ -233,7 +275,11 @@ export class GroupsService {
    * are skipped; the whole request is refused when the group would exceed MAX_MEMBERS (GROUP_FULL). One conditional
    * update, so two concurrent additions cannot pass the bound together.
    */
-  async addMembers(current: GroupDocument, userIds: readonly string[]): Promise<Result<GroupView, AppError>> {
+  async addMembers(
+    current: GroupDocument,
+    userIds: readonly string[],
+    principal: Principal,
+  ): Promise<Result<GroupView, AppError>> {
     if (current.source !== 'manual') return err(GROUP_SYNCED);
     const known = await this.users.profiles(userIds);
     // R61, S7: members are added from the searchStudents population; a teacher or admin answers like an unknown user,
@@ -257,7 +303,7 @@ export class GroupsService {
       return err(now.source !== 'manual' ? GROUP_SYNCED : GROUP_FULL);
     }
     this.audit.record({ action: 'members-added', outcome: 'success', entity: entityOf(after) });
-    return ok(await this.detail(after));
+    return ok(await this.detail(after, principal));
   }
 
   /** removeGroupMember (CRS-016): the member loses access through the group at their next request. Not a member = 204. */

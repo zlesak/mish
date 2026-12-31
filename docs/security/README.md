@@ -260,6 +260,7 @@ Podmínky (generováno ze stejné mapy jako tabulka):
 | `group.create` | `createGroup` | ne | **ano** | ne |  |
 | `group.edit` | `updateGroup`, `addGroupMembers`, `removeGroupMember`, `createGroupJoinCode`, `deleteGroupJoinCode` | ne | **ano** – vlastník skupiny, ruční skupina | **ano** – ruční skupina |  |
 | `group.delete` | `deleteGroup` | ne | **ano** – vlastník skupiny, ruční skupina | **ano** – ruční skupina |  |
+| `group.change-owner` | `changeGroupOwner` | ne | ne | **ano** – ruční skupina | Nové (#1025). |
 | `group.join-by-code` | `joinGroup` | **ano** | **ano** | **ano** |  |
 | `group.sync` | – (chybí v kontraktu) | nikdo | nikdo | nikdo |  |
 | `enrollment.read-own` | `listMyEnrollments` | **ano** – vlastní zápis | **ano** – vlastní zápis | **ano** – vlastní zápis |  |

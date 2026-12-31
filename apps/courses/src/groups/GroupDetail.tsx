@@ -25,7 +25,9 @@ import { UnavailablePage } from '@mish/remote-kit/unavailable-page';
 import { useProblemText } from '../common/problem';
 import { SignedIn } from '../common/SignedIn';
 import { unanswered } from '../common/unanswered';
+import { useViewer } from '../common/viewer';
 import { hrefs } from '../routes';
+import { ChangeOwner } from './ChangeOwner';
 import { JoinCodeSection } from './JoinCodeSection';
 import { MembersSection } from './MembersSection';
 import links from '../common/links.module.css';
@@ -138,6 +140,7 @@ function Detail({ Page, basePath, group, stale }: RemoteAppProps & { group: Grou
   const problemText = useProblemText();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const { isAdmin } = useViewer();
   // #584: a request can outlive the page. Its end then moves nobody, and a message with the group's name says it.
   const isOpen = useIsOpen();
   const groupId = group.id ?? '';
@@ -300,6 +303,22 @@ function Detail({ Page, basePath, group, stale }: RemoteAppProps & { group: Grou
       <div className={styles.page}>
         {stale}
         {manual ? null : <Notification tone="info" title={t('detail.synced')} />}
+        {isAdmin ? (
+          <div className={styles.owner}>
+            <p className={styles.ownerName}>
+              {t('detail.owner.current', { owner: group.ownerName ?? t('detail.owner.unknownOwner') })}
+            </p>
+            {manual ? (
+              <ChangeOwner
+                group={group}
+                onChanged={() => {
+                  dropGroupLists(queryClient);
+                  void reload();
+                }}
+              />
+            ) : null}
+          </div>
+        ) : null}
         {!manual && group.description ? <p className={styles.description}>{group.description}</p> : null}
 
         {/* A group from Moodle has neither: its members stand alone, over the full width. */}

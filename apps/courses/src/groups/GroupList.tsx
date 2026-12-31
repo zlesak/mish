@@ -333,7 +333,12 @@ function Listing({ Page, basePath }: RemoteAppProps) {
                     />,
                   ]}
                   description={group.description}
-                  meta={[{ label: t('list.meta.members'), value: format.number(group.memberCount ?? 0) }]}
+                  meta={[
+                    { label: t('list.meta.members'), value: format.number(group.memberCount ?? 0) },
+                    ...(viewer.isAdmin
+                      ? [{ label: t('list.meta.owner'), value: group.ownerName ?? t('detail.owner.unknownOwner') }]
+                      : []),
+                  ]}
                 />
               ))}
             </EntityList>

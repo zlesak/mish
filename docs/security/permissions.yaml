@@ -1082,6 +1082,15 @@ objects:
         cells:
           teacher: { effect: allow, when: [group-owner, group-manual] }
           admin:   { effect: allow, when: [group-manual] }
+      change-owner:
+        operations: [changeGroupOwner]
+        basis: ['#113', '#1025', CRS-043]
+        cells:
+          admin: { effect: allow, when: [group-manual] }
+        note: >-
+          Mění jen ownerId; nový vlastník je známý uživatel s rolí teacher (user.read-teachers). Členové, kód pro zápis
+          i zpřístupnění skupiny zůstávají.
+        change: Nové.
       join-by-code:
         operations: [joinGroup]
         basis: ['#120', CRS-017, CRS-018, 'ADR 0007 R62', S5]

@@ -1006,6 +1006,160 @@ describe('CRS-018: at most 10 failed join attempts per user per hour (fake clock
   });
 });
 
+// ----------------------------------------------------------------------------------------- CRS-043: change of owner
+
+describe('CRS-043: the admin hands a group to another teacher', () => {
+  const change = (id: string, ownerId: string, version: number, who: Who = carol) =>
+    call('put', `/api/groups/${id}/owner`, who, { ownerId, version });
+  const ownerAudits = () =>
+    logLines().filter((l) => l['event.dataset'] === 'mish.audit' && l['event.action'] === 'owner-changed');
+
+  /** alice's group with bart in it, a join code and a chapter readable only through it. */
+  async function handedOver() {
+    await signIn(alice, dana, bart, erik);
+    const id = await createGroup();
+    expect((await addMembers(id, ['bart'])).status).toBe(200);
+    const code = await issueCode(id);
+    const chapter = await chapterOnlyFor(id);
+    return { id, code, chapter };
+  }
+
+  it('only ownerId and version change: members, join code, grants and creator stay; audited owner-changed', async () => {
+    const { id, code, chapter } = await handedOver();
+    const before = (await groups().findOne({ _id: id }))!;
+    const grants = (await chapters().findOne({ _id: chapter }))!.accessGrants;
+    const res = await change(id, 'dana', 1);
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    expect(res.body).toMatchObject({ ownerId: 'dana', ownerName: 'Dana Učitelka', creatorId: 'alice', version: 2 });
+    expectShape('course.yaml#/components/schemas/Group', res.body);
+    const after = (await groups().findOne({ _id: id }))!;
+    expect(after).toEqual({ ...before, ownerId: 'dana', version: 2, updated: after.updated });
+    expect((await chapters().findOne({ _id: chapter }))!.accessGrants).toEqual(grants);
+    expect(ownerAudits().map((l) => [l['event.outcome'], l['mish.entity.id'], l['user.id']])).toEqual([
+      ['success', id, 'carol'],
+    ]);
+    // The students notice nothing: bart still reads the chapter, erik joins by the same code.
+    expect((await call('get', `/api/chapters/${chapter}`, bart)).status).toBe(200);
+    expect((await join(code)).status).toBe(200);
+  });
+
+  it('the new owner gets every right and the previous one none, also in the list, the names and the result filter', async () => {
+    const { id } = await handedOver();
+    expect((await change(id, 'dana', 1)).status).toBe(200);
+
+    expect((await call('get', '/api/groups', dana)).body).toMatchObject({ total: 1, elements: [{ id }] });
+    expect((await call('get', '/api/groups', alice)).body).toMatchObject({ total: 0 });
+    for (const [method, url, body] of [
+      ['get', '', undefined],
+      ['put', '', { name: 'Moje', version: 2 }],
+      ['post', '/members', { userIds: ['erik'] }],
+      ['delete', '/members/bart', undefined],
+      ['post', '/join-code', { validTo: at(60).toISOString() }],
+      ['delete', '/join-code', undefined],
+      ['delete', '', undefined],
+    ] as const) {
+      const res = await call(method, `/api/groups/${id}${url}`, alice, body);
+      expect([res.status, res.body.code], `alice ${method} ${url}`).toEqual([404, 'NOT_FOUND']);
+    }
+    const api = app.get(CoursesPublicApi);
+    const principal = (sub: string) => ({ sub, roles: new Set(['teacher']) }) as never;
+    expect(await api.groupOwnerOf(id)).toBe('dana');
+    expect(await api.memberIdsOf(id, principal('alice'))).toBeNull();
+    expect(await api.memberIdsOf(id, principal('dana'))).toEqual(['bart']);
+    expect(await api.grantableGroup(principal('alice'), id)).toBeNull();
+    expect(await api.grantableGroup(principal('dana'), id)).toEqual({ id, name: '1. ročník' });
+
+    expect((await call('get', `/api/groups/${id}`, dana)).status).toBe(200);
+    expect((await call('put', `/api/groups/${id}`, dana, { name: 'Danina', version: 2 })).status).toBe(200);
+    expect((await addMembers(id, ['erik'], dana)).status).toBe(200);
+    expect((await call('delete', `/api/groups/${id}/members/erik`, dana)).status).toBe(204);
+    await issueCode(id, at(60), null, dana);
+    expect((await call('delete', `/api/groups/${id}/join-code`, dana)).status).toBe(204);
+    expect((await call('delete', `/api/groups/${id}`, dana)).status).toBe(204);
+  });
+
+  it('the owner, another teacher and a student are refused, signed out too; nothing changes', async () => {
+    const { id } = await handedOver();
+    const before = await groups().findOne({ _id: id });
+    for (const who of [alice, dana, bart]) {
+      const res = await change(id, 'dana', 1, who);
+      expect([res.status, res.body.code]).toEqual([403, 'ROLE_REQUIRED']);
+    }
+    expect((await http().put(`/api/groups/${id}/owner`).send({ ownerId: 'dana', version: 1 })).status).toBe(401);
+    expect(await groups().findOne({ _id: id })).toEqual(before);
+  });
+
+  it('an unknown user or a student is no new owner (422 OWNER_NOT_TEACHER); a missing group is 404', async () => {
+    const { id } = await handedOver();
+    for (const ownerId of ['nobody', 'bart']) {
+      const res = await change(id, ownerId, 1);
+      expect([res.status, res.body.errors]).toEqual([422, [{ pointer: '/ownerId', code: 'OWNER_NOT_TEACHER' }]]);
+    }
+    expect((await groups().findOne({ _id: id }))!.ownerId).toBe('alice');
+    expect((await change('0000000000000000000000ff', 'dana', 1)).status).toBe(404);
+  });
+
+  it('the same owner changes nothing and is not audited', async () => {
+    const { id } = await handedOver();
+    const before = await groups().findOne({ _id: id });
+    const res = await change(id, 'alice', 1);
+    expect([res.status, res.body.ownerId, res.body.version]).toEqual([200, 'alice', 1]);
+    expect(await groups().findOne({ _id: id })).toEqual(before);
+    expect(ownerAudits()).toEqual([]);
+  });
+
+  it('a stale version is 409; of two simultaneous changes exactly one is made', async () => {
+    const { id } = await handedOver();
+    await signIn(bearer('eva', ['teacher']));
+    expect((await change(id, 'alice', 7)).body).toMatchObject({ code: 'VERSION_CONFLICT' });
+    const both = await Promise.all([change(id, 'dana', 1), change(id, 'eva', 1)]);
+    expect(both.map((r) => r.status).sort()).toEqual([200, 409]);
+    expect(both.find((r) => r.status === 409)!.body.params).toEqual({ currentVersion: 2 });
+    const won = both.find((r) => r.status === 200)!.body.ownerId as string;
+    expect((await groups().findOne({ _id: id }))!.ownerId).toBe(won);
+    expect(ownerAudits()).toHaveLength(1);
+  });
+
+  it('the handover is not stopped by the 200 groups of the new owner, nor by a group of the same name', async () => {
+    const { id } = await handedOver();
+    const now = new Date();
+    await groups().insertMany(
+      Array.from({ length: MAX_GROUPS_PER_OWNER }, () => ({
+        _id: new ObjectId().toHexString(),
+        name: '1. ročník',
+        nameKey: '1. rocnik',
+        description: null,
+        source: 'manual' as const,
+        ownerId: 'dana',
+        creatorId: 'dana',
+        creatorName: null,
+        created: now,
+        updated: now,
+        version: 1,
+        memberIds: [],
+        joinCode: null,
+      })),
+    );
+    expect((await change(id, 'dana', 1)).status).toBe(200);
+    expect(await groups().countDocuments({ ownerId: 'dana' })).toBe(MAX_GROUPS_PER_OWNER + 1);
+    expect((await call('post', '/api/groups', dana, { name: 'Navíc' })).body.code).toBe('GROUP_LIMIT_REACHED');
+  });
+
+  it('only the admin gets the owner’s name (ownerName), in the list and the detail; unknown = null', async () => {
+    const { id } = await handedOver();
+    const detail = await call('get', `/api/groups/${id}`, carol);
+    expect(detail.body.ownerName).toBe('Alice Nováková');
+    const list = await call('get', '/api/groups', carol);
+    expect(list.body.elements[0].ownerName).toBe('Alice Nováková');
+    expectShape('course.yaml#/components/schemas/Group', detail.body);
+    expect((await call('get', `/api/groups/${id}`, alice)).body).not.toHaveProperty('ownerName');
+    expect((await call('get', '/api/groups', alice)).body.elements[0]).not.toHaveProperty('ownerName');
+    await groups().updateOne({ _id: id }, { $set: { ownerId: 'never-signed-in' } });
+    expect((await call('get', `/api/groups/${id}`, carol)).body.ownerName).toBeNull();
+    expect((await call('get', '/api/groups', carol)).body.elements[0].ownerName).toBeNull();
+  });
+});
+
 // ---------------------------------------------------------------------------------------------- matrix (generated)
 
 const GROUP_OPS = [
@@ -1019,6 +1173,7 @@ const GROUP_OPS = [
   'createGroupJoinCode',
   'deleteGroupJoinCode',
   'joinGroup',
+  'changeGroupOwner',
 ];
 const cases = GROUP_OPS.flatMap((op) => cellCases(matrix, op, { writeStepConditions: ['group-manual'] }));
 
@@ -1049,7 +1204,7 @@ async function seedCase(c: CellCase, sub: string): Promise<string> {
 async function callCase(c: CellCase) {
   const sub = `${c.role}-sub`;
   const id = await seedCase(c, sub);
-  await signIn(bart);
+  await signIn(bart, dana);
   const who = bearer(sub, [c.role]);
   const base = `/api/groups/${id}`;
   const before = await groups().findOne({ _id: id });
@@ -1075,6 +1230,8 @@ async function callCase(c: CellCase) {
         return call('delete', `${base}/join-code`, who);
       case 'joinGroup':
         return call('post', '/api/groups/join', who, { code: 'ZZZZZZZZ' });
+      case 'changeGroupOwner':
+        return call('put', `${base}/owner`, who, { ownerId: 'dana', version: 1 });
       default:
         throw new Error(`no call for ${c.operationId}`);
     }
@@ -1159,7 +1316,7 @@ describe('groups: every matrix cell over HTTP (generated)', () => {
   it('covers every cell of group.* except group.sync (Moodle, after v1, no operation)', () => {
     const covered = new Set(cases.map((c) => `${c.action}/${c.role}`));
     const actions = [...matrix.actions.keys()].filter((a) => a.startsWith('group.') && a !== 'group.sync');
-    expect(actions.length).toBe(6);
+    expect(actions.length).toBe(7);
     for (const a of actions)
       for (const role of ['student', 'teacher', 'admin'] as const)
         expect(covered, `${a}/${role}`).toContain(`${a}/${role}`);
