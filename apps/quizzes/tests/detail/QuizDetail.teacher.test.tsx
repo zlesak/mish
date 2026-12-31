@@ -5,7 +5,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { I18n } from '@mish/i18n';
 import { showToast } from '@mish/ui/toast';
 import { fakeAuth, tokensFor } from '../auth';
-import { currentLocation, goTo, loadI18n, remote, testQueryClient } from '../render';
+import { currentLocation, currentState, goTo, loadI18n, remote, testQueryClient } from '../render';
 import { heldWrites } from '../heldWrites';
 
 vi.mock('@mish/ui/toast', async (importOriginal) => ({
@@ -189,7 +189,10 @@ describe('quiz detail for the owner teacher', () => {
     const join = screen.getByRole('link', { name: t('detail.teacher.whoSees.join') });
     expect(join.getAttribute('href')).toBe('/quizzes/q1/edit');
     await userEvent.click(join);
-    expect(document.querySelector('output[data-state]')!.getAttribute('data-state')).toBe('{"field":"/chapterId"}');
+    // The editor is a lazy page and the router navigates in a transition: the step commits once the chunk resolves,
+    // which on a busy runner is after the click returns.
+    await waitFor(() => expect(currentState()).toEqual({ field: '/chapterId' }));
+    expect(currentLocation()).toBe('/quizzes/q1/edit');
   });
 
   it('a draft of a chapter says that the readers of the chapter will see it', async () => {

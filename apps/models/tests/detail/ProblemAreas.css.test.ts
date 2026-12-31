@@ -12,7 +12,7 @@ const rule = (selector: string) =>
     .map(([, , body]) => body!)
     .join(';');
 
-describe('the table of problem areas on a phone', () => {
+describe('the table of problem areas on a phone and in a narrow panel', () => {
   it('lets the headings wrap and keeps only the numbers on one line', () => {
     expect(rule('.table td.number')).toContain('white-space: nowrap');
     expect(rule('.table .number')).not.toContain('nowrap');
@@ -26,8 +26,20 @@ describe('the table of problem areas on a phone', () => {
 
   it('gives the name of an area a width to read it in and leaves out the bar, which repeats the number', () => {
     expect(rule('.table tbody th')).toContain('min-inline-size: 8rem');
-    expect(css).toMatch(/@media \(width <= 40rem\)[^@]*\.table \.bar \{\s*display: none/);
+    expect(css).toMatch(/@container \(width <= 26rem\)[^@]*\.table \.bar \{\s*display: none/);
     // The column's heading goes with its cells.
     expect(source('ProblemAreas.tsx')).toMatch(/<th scope="col" className=\{styles\.bar\}>/);
   });
+});
+
+describe('the statistics below the two columns', () => {
+  it.each(['ProblemAreas.module.css', 'SelectionHeatmap.module.css'])(
+    'keep their heading and room there, and are compact only in the panel (%s)',
+    (file) => {
+      const [base, wide] = source(file).split('@media screen and (width >= 64rem)');
+      expect(base).toContain('padding: var(--mish-space-6);');
+      expect(base).toContain('font-size: var(--mish-text-h2-size);');
+      expect(wide).toContain('font-size: var(--mish-text-h3-size);');
+    },
+  );
 });

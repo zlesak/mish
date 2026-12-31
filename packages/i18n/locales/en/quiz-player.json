@@ -168,6 +168,10 @@
       "submitUnknownText": "{name}. Open the attempt: you will either continue it or see your results.",
       "check": "Check",
       "toResults": "My results"
+    },
+    "question": {
+      "hide": "Hide the question",
+      "show": "Show the question"
     }
   },
   "result": {

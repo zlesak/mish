@@ -136,6 +136,10 @@
   color: var(--mish-color-warning);
 }
 
+.info {
+  color: var(--mish-color-info);
+}
+
 .ok {
   color: var(--mish-color-success);
 }

@@ -69,7 +69,7 @@
         },
         "items": [
           {
-            "content": "Otevřete detail svého modelu. Část <b>Problémové oblasti</b> vypíše oblasti textury, ve kterých studenti chybují nejčastěji: u každé <b>Zadáno otázek</b> a podíl <b>Chybně nebo bez odpovědi</b>, z dokončených pokusů v kvízech, které vlastníte. Otázka bez odpovědi se počítá jako chyba.",
+            "content": "Otevřete detail svého modelu; na tyto části vedou tlačítka nahoře ve sloupci s informacemi o modelu. Část <b>Problémové oblasti</b> vypíše oblasti textury, ve kterých studenti chybují nejčastěji: u každé <b>Zadáno otázek</b> a podíl <b>Chybně nebo bez odpovědi</b>, z dokončených pokusů v kvízech, které vlastníte. Otázka bez odpovědi se počítá jako chyba.",
             "meta": {},
             "items": []
           }

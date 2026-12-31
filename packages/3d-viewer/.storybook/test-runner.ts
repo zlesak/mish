@@ -134,7 +134,7 @@ async function cubePaint(page: Page): Promise<string[]> {
   const looking = faces.filter((f) => f.facing >= 0.35);
   if (looking.length === 0) return ['[cube] no face looks at the camera (is the cube open?)'];
   if (faces.some((f) => f.facing >= 0.35 && f.hidden)) wrong.push('[cube] a face that looks at the camera is hidden');
-  const box = await page.getByRole('group', { name: 'Pohledy z os X, Y a Z' }).boundingBox();
+  const box = await page.getByRole('group', { name: 'Pohledy na model' }).boundingBox();
   if (!box) return ['[cube] the cube has no box'];
   await page.mouse.move(0, 0);
   const clip = {
@@ -754,20 +754,26 @@ async function partsOverMain(page: Page, storyId: string): Promise<string[]> {
       };
       const light = (c: number[]) => Math.min(...c) > 140;
       // An area: coloured, up to pale ones such as #8e9fe7 or #87ffc2 (darkest channel 142 and 135).
+      // The stage itself is coloured (#1001): its pixels are no area. `m` is the take of the main texture, `edge` keeps
+      // away from the rounded corners, which show the page behind it.
+      const edge = 16;
+      const background = at(m!, edge, edge);
       const kind = (c: number[]) =>
-        Math.min(...c) > 230
-          ? 'white'
-          : Math.max(...c) - Math.min(...c) > 60 && Math.min(...c) <= 200
-            ? 'area'
-            : 'edge';
+        c.every((v, i) => Math.abs(v - background[i]!) <= 2)
+          ? 'back'
+          : Math.min(...c) > 230
+            ? 'white'
+            : Math.max(...c) - Math.min(...c) > 60 && Math.min(...c) <= 200
+              ? 'area'
+              : 'edge';
       const diff = (p: number[], q: number[]) => Math.max(...p.map((v, i) => Math.abs(v - q[i]!)));
       // The middle of the sphere: its outline on the main texture's take (what differs from the corner, the
       // background), then a square well inside it – no silhouette, no background.
-      const background = at(m!, 2, 2);
       let [left, top, right, bottom] = [w, h, 0, 0];
       for (let y = 0; y < h; y++)
         for (let x = 0; x < w; x++)
-          if (diff(at(m!, x, y), background) > 30) {
+          if ((x < edge || x >= w - edge) && (y < edge || y >= h - edge)) continue;
+          else if (diff(at(m!, x, y), background) > 30) {
             left = Math.min(left, x);
             right = Math.max(right, x);
             top = Math.min(top, y);

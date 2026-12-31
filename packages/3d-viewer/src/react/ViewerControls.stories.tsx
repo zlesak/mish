@@ -151,13 +151,13 @@ export const Mobile: Story = {
 export const WithViewCube: Story = {
   render: (args) => (
     <>
-      <ViewCube actions={args.actions ?? null} />
+      <ViewCube actions={args.actions ?? null} orientation={{ front: '+z', up: '+y' }} />
       <ViewerControls {...args} />
     </>
   ),
   play: async ({ canvasElement, args }) => {
     const page = within(canvasElement);
-    const cube = page.getByRole('group', { name: 'Pohledy z os X, Y a Z' });
+    const cube = page.getByRole('group', { name: 'Pohledy na model' });
     await expect(cube).toHaveAttribute('data-open', 'false');
     await userEvent.click(within(cube).getByRole('button', { name: 'Zobrazit kostku pohledů' }));
     await expect(cube).toHaveAttribute('data-open', 'true');
@@ -182,14 +182,14 @@ export const WithViewCube320: Story = {
   play: async ({ canvasElement }) => {
     const page = within(canvasElement);
     const model = page.getByTestId('canvas-placeholder').getBoundingClientRect();
-    const cube = page.getByRole('group', { name: 'Pohledy z os X, Y a Z' });
+    const cube = page.getByRole('group', { name: 'Pohledy na model' });
     const toggle = within(cube).getByRole('button', { name: 'Zobrazit kostku pohledů' });
     await expect(toggle).toHaveAttribute('aria-expanded', 'false');
     const icon = cube.getBoundingClientRect();
     await expect(Math.max(icon.width, icon.height)).toBeLessThanOrEqual(41);
     await expect(icon.right).toBeLessThanOrEqual(model.right + 1);
     await userEvent.click(toggle);
-    await expect(within(cube).getByRole('button', { name: 'Pohled z +Z' })).toBeVisible();
+    await expect(within(cube).getByRole('button', { name: 'Zepředu (anterior), Ant' })).toBeVisible();
     // Opened, the 96 px block is an eighth of the model's area at most (a third of its width at 320 px).
     const open = cube.getBoundingClientRect();
     await expect(Math.max(open.width, open.height)).toBeLessThanOrEqual(97);
@@ -211,6 +211,7 @@ const paintedCube: Story['render'] = (args) => (
   <>
     <ViewCube
       actions={args.actions ?? null}
+      orientation={{ front: '+z', up: '+y' }}
       ref={(handle) => {
         cubeHandle.current = handle;
       }}
@@ -226,7 +227,7 @@ const turnOf = (x: number, y: number, z: number) => {
   return camera.quaternion.toArray() as [number, number, number, number];
 };
 const unfold = async (canvasElement: HTMLElement) => {
-  const cube = within(canvasElement).getByRole('group', { name: 'Pohledy z os X, Y a Z' });
+  const cube = within(canvasElement).getByRole('group', { name: 'Pohledy na model' });
   await userEvent.click(within(cube).getByRole('button', { name: 'Zobrazit kostku pohledů' }));
   await expect(cube).toHaveAttribute('data-open', 'true');
   (document.activeElement as HTMLElement | null)?.blur();

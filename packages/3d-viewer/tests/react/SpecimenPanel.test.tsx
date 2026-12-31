@@ -69,6 +69,7 @@ const viewer = (props: Partial<ExploreViewerProps> = {}) => (
     models={[{ id: 'femur', url: '/m.glb', mainTextureUrl: '/main.png' }]}
     activeModelId="femur"
     areas={areas}
+    orientation={{ front: '+z', up: '+y' }}
     detectWebGL2={() => true}
     {...props}
   />
