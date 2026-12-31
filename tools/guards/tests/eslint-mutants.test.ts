@@ -777,8 +777,12 @@ it('#532: `void` says "not awaited" in the frontend', async () => {
   expect(promiseRules(await lint('apps/chapters/src/reader/NextInCourse.tsx', code, typed))).toEqual([]);
 }, 60_000);
 
-it.each(['apps/api/src/modules/users/user.ts', 'packages/service-kit/src/async/async-kit.ts'])(
-  '#532: `void` is not enough in the backend, a `.catch` is (%s)',
+it.each([
+  'apps/api/src/modules/users/user.ts',
+  'packages/service-kit/src/async/async-kit.ts',
+  'apps/models/src/form/areaColors.worker.ts',
+])(
+  '#532: `void` is not enough in the backend and in a web worker, a `.catch` is (%s)',
   async (file) => {
     const voided = `${load}void load();\nexport const value = 1;\n`;
     expect(promiseRules(await lint(file, voided, typed))).toEqual(['@typescript-eslint/no-floating-promises']);
@@ -805,6 +809,9 @@ it.each([
   'p.catch((_error: unknown) => 0)',
   'p.catch(noop)',
   'p.then(String, () => undefined)',
+  'p.catch(() => {\n  ;\n})',
+  'p.catch((error: unknown) => {\n  void error;\n})',
+  "p['catch'](() => undefined)",
 ])('#532: a dropped rejection is reported: %s', async (handled) => {
   for (const file of ['apps/chapters/src/mutant.ts', 'apps/api/src/mutant.ts', 'packages/ui/src/mutant.ts']) {
     expect(await dropped(file, handled)).toHaveLength(1);
@@ -816,9 +823,17 @@ it.each([
   'p.catch(() => false)',
   "p.catch(() => {\n  console.warn('not loaded');\n})",
   'p.then(() => undefined)',
+  'p.then(String, undefined)',
+  "p.catch((_error: unknown) => {\n  throw new Error('not loaded');\n})",
+  "p.catch((_error: unknown) => Promise.reject(new Error('not loaded')))",
   '// eslint-disable-next-line mish/no-dropped-rejection -- why it is safe\np.catch(() => undefined)',
 ])('#532: a handled or explained rejection passes: %s', async (handled) => {
   expect(await dropped('apps/chapters/src/mutant.ts', handled)).toEqual([]);
+});
+
+it('#532: a dropped rejection is reported in a .cjs file', async () => {
+  const code = "module.exports = (db) => db.createCollection('a').catch(() => undefined);\n";
+  expect(ruleIds(await lint('apps/api/migrations/mutant.cjs', code))).toContain('mish/no-dropped-rejection');
 });
 
 it('#532: tests may drop a rejection', async () => {

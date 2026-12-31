@@ -1,4 +1,5 @@
 import { mkdtempSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { ciMs } from '@mish/service-kit/testing';
@@ -189,5 +190,20 @@ describe('runMigrations (the lock)', () => {
     expect(results.map((r) => r.length).sort()).toEqual([0, 1]);
     expect(await client.db(name).collection('slow').countDocuments()).toBe(1);
     expect(await lockOf(name).countDocuments()).toBe(0);
+  });
+});
+
+describe('the analytics indexes migration', () => {
+  const migration = createRequire(__filename)(path.join(MIGRATIONS_DIR, '20261203000000-analytics-indexes.cjs')) as {
+    up: (db: unknown) => Promise<void>;
+  };
+  const refusing = (codeName: string) => ({
+    collection: () => ({ createIndexes: () => Promise.resolve() }),
+    createCollection: () => Promise.reject(Object.assign(new Error(codeName), { codeName })),
+  });
+
+  it('goes on when a collection exists, and fails when one cannot be created', async () => {
+    await expect(migration.up(refusing('NamespaceExists'))).resolves.toBeUndefined();
+    await expect(migration.up(refusing('Unauthorized'))).rejects.toThrow('Unauthorized');
   });
 });

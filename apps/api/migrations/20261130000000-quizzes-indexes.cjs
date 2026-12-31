@@ -26,6 +26,7 @@ module.exports = {
         await db
           .collection(collection)
           .dropIndex(name)
+          // eslint-disable-next-line mish/no-dropped-rejection -- manual rollback only: the index may be gone already
           .catch(() => undefined);
       }
     }

@@ -221,7 +221,7 @@ export function AttemptView({
       if (closed) return finish(closed);
       void getQuizAttempt(initial.attemptId).then(
         (fresh) => (fresh.state === 'in-progress' ? undefined : finish(fresh)),
-        // eslint-disable-next-line mish/no-dropped-rejection -- the local record stays and the next visit says it, see above
+        // eslint-disable-next-line mish/no-dropped-rejection -- a local record, if this browser keeps one, stays for the next visit
         () => undefined,
       );
     },
@@ -276,7 +276,9 @@ export function AttemptView({
           setAttempt(fresh);
           noteRead(gaveWay);
         },
-        // eslint-disable-next-line mish/no-dropped-rejection -- the next save or re-check reads the attempt again
+        // The newer answer normally came with the answer to the save (`storedAnswer`); the next re-check on focus or
+        // `online`, or the hand-in, reads the rest.
+        // eslint-disable-next-line mish/no-dropped-rejection -- see above
         () => undefined,
       );
     };

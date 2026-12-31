@@ -150,13 +150,14 @@ a soubor se nikde nepoužije, dokud kontrolou neprojde.
   `@eslint-react` (`dom-no-dangerously-set-innerhtml`; `eslint-plugin-react` nepodporuje ESLint 10). DS-01:
   `no-restricted-imports` (Redux, MobX, Zustand, Jotai, Recoil, Valtio). KD-01: `no-explicit-any`, `no-empty` a zákaz
   `catch` jen s komentářem. Sliby (typový lint): `no-floating-promises` a `no-misused-promises`; v backendu
-  (`apps/api/src`, `packages/service-kit/src`) ani `void` nestačí (neošetřené odmítnutí ukončí proces Node), ve
-  frontendu `void` znamená „nečeká se“ (odmítnutí hlásí RUM). `mish/no-dropped-rejection` zakazuje obsluhu `.catch` a
-  `.then`, která chybu zahodí; bezpečné zahození má nad sebou `// eslint-disable-next-line mish/no-dropped-rejection
-  -- důvod` (testy a e2e jsou vyňaté). FE-02 / FE-05: stylelint (`color-no-hex`, `color-named`, zakázané barevné
-  funkce, `px`, `stylelint-declaration-strict-value` pro barvy, zákaz `outline: none`; výjimka jen pro zdroj tokenů).
-  PR-01: commitlint (`@commitlint/config-conventional`). KD-05: gitleaks (historie gitu v CI). Že kontroly zabírají,
-  dokazují mutanty v `tools/guards` (běží s testy v CI).
+  (`apps/api/src`, `packages/service-kit/src`) a ve web workerech (`*.worker.ts`) ani `void` nestačí: v Node
+  neošetřené odmítnutí ukončí proces a z workeru se nedostane na stránku ani do RUM (to poslouchá jen na `window`).
+  Jinde ve frontendu `void` znamená „nečeká se“ (odmítnutí hlásí RUM). `mish/no-dropped-rejection` zakazuje obsluhu
+  `.catch` a `.then`, která chybu zahodí; bezpečné zahození má nad sebou `// eslint-disable-next-line
+  mish/no-dropped-rejection -- důvod` (testy a e2e jsou vyňaté). FE-02 / FE-05: stylelint (`color-no-hex`,
+  `color-named`, zakázané barevné funkce, `px`, `stylelint-declaration-strict-value` pro barvy, zákaz `outline: none`;
+  výjimka jen pro zdroj tokenů). PR-01: commitlint (`@commitlint/config-conventional`). KD-05: gitleaks (historie gitu
+  v CI). Že kontroly zabírají, dokazují mutanty v `tools/guards` (běží s testy v CI).
 - Nástroj Module Federation je rozhodnutý: Rsbuild + `@module-federation/enhanced` (rsbuild-plugin),
   [ADR 0004](adr/0004-nastroje-platformy-v1.md) R5, podle prototypu [`prototypes/mf/`](https://github.com/zlesak/mish/tree/46b7b01/prototypes/mf) (odstraněn v #498). Tvar event busu (MF-02) určí #18.
 - INP v CI (TS-06) jde měřit jen se skriptovanou interakcí; laboratorní hodnota je orientační,

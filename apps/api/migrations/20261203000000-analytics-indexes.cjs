@@ -18,8 +18,11 @@ module.exports = {
       { key: { 'c.modelId': 1, 'o.t': 1 }, name: 'model_objectType' },
       { key: { ts: 1 }, name: 'ts_ttl', expireAfterSeconds: RETENTION_S },
     ]);
-    await db.createCollection('analytics_preferences').catch(() => undefined);
-    await db.createCollection('analytics_rollups').catch(() => undefined);
+    for (const name of ['analytics_preferences', 'analytics_rollups']) {
+      await db.createCollection(name).catch((error) => {
+        if (error.codeName !== 'NamespaceExists') throw error;
+      });
+    }
   },
   // Rollback of a release never runs down() (runbook docs/runbooks/deploy.md); kept for manual use only.
   async down(db) {
@@ -27,6 +30,7 @@ module.exports = {
       await db
         .collection('analytics_statements')
         .dropIndex(name)
+        // eslint-disable-next-line mish/no-dropped-rejection -- manual rollback only: the index may be gone already
         .catch(() => undefined);
     }
   },
