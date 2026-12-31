@@ -375,7 +375,9 @@ Kolik času smí požadavek trvat, je na jednom místě tady; hodnoty drží `de
 obecných 300 s hlídá aplikace sama u každého požadavku. Výjimku dostane jen požadavek, jehož soubor už přijímá
 `receiveSingleFile` (tedy po ověření uživatele), a po odpovědi limit zase platí. Zastavené nahrávání ukončí jako první
 klient (60 s bez odeslaného bajtu), pak brána (120 s, app vidí přerušené spojení) a nejpozději limit nahrávání v app; ve
-všech případech app smaže, co už uložila.
+všech případech app smaže, co už uložila. Odpověď `UPLOAD_TOO_SLOW` přijde, dokud klient ještě posílá tělo, a prohlížeč ji
+může ztratit (WebKit přes HTTP/2, když brána proud ukončí); stránka pak hlásí přerušené nahrávání a radí rychlejší
+připojení, pokud se to opakuje.
 
 ## Pasti
 

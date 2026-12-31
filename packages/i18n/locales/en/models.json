@@ -413,7 +413,7 @@
       "rejected": "refused",
       "interrupted": "not verified yet"
     },
-    "interrupted": "The upload broke off. The other files stayed; upload this one again.",
+    "interrupted": "The upload broke off. The other files stayed; upload this one again. If it keeps happening, your connection may be too slow; try a faster one.",
     "tooSlow": "Your connection is too slow: the file did not get through in the time an upload may take. The other files stayed; upload this one again over a faster connection.",
     "rateLimited": "The server is taking too many files at once right now. The other files stayed; try this one again in a moment.",
     "areas": "{count, plural, one {# area} other {# areas}}",

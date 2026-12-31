@@ -763,7 +763,7 @@
       "guide": "V Moodle zvolte u knihy Správa → Stáhnout knihu (IMS CP) a nahrajte stažený soubor ZIP.",
       "again": "Zkusit jiný soubor",
       "interruptedTitle": "Nahrávání se přerušilo",
-      "interrupted": "Spojení se během nahrávání souboru přerušilo, nic se neimportovalo. Zkuste soubor nahrát znovu.",
+      "interrupted": "Spojení se během nahrávání souboru přerušilo, nic se neimportovalo. Zkuste soubor nahrát znovu. Pokud se to opakuje, může být připojení příliš pomalé; zkuste rychlejší.",
       "slowTitle": "Připojení je příliš pomalé",
       "slow": "Soubor se nestihl nahrát v čase, který je na nahrání vyhrazen, nic se neimportovalo. Zkuste to znovu přes rychlejší připojení.",
       "busyTitle": "Server je teď vytížený",
