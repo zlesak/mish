@@ -1,4 +1,4 @@
-import { act, renderHook, screen, within } from '@testing-library/react';
+import { act, renderHook, screen, within, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -743,6 +743,8 @@ describe('#452 toggles show their state, the control help sits behind "?"', () =
     expect(help.getAttribute('aria-expanded')).toBe('false');
     await user.click(help);
     expect(help.getAttribute('aria-expanded')).toBe('true');
+    // The panel's code comes with the first opening (@mish/ui/toggletip).
+    await waitFor(() => expect(help.getAttribute('aria-controls')).not.toBeNull());
     expect(document.getElementById(help.getAttribute('aria-controls')!)?.textContent).toBe('Šipky otáčejí modelem.');
     // Tab order: the toggle, fullscreen, help.
     const names = [...bar.querySelectorAll('button')].map((b) => b.getAttribute('aria-label'));

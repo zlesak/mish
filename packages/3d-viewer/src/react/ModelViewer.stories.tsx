@@ -3,6 +3,7 @@ import type { Meta, StoryObj } from '@storybook/react';
 import { expect, userEvent, waitFor, within } from 'storybook/test';
 import type { QuizArea, ViewerArea } from './areas';
 import { ModelViewer, type ExploreViewerProps } from './ModelViewer';
+import { openedPanel } from './openedPanel.stories.helper';
 
 // Sample data for stories. In the apps models, areas and names come from the API and the text catalog (FE-06).
 // fixtures/sample_model.glb (scripts/make-fixture.mjs: a sphere with an embedded gradient texture, 33 kB) and
@@ -563,7 +564,7 @@ export const ControlHelpAboveCallouts: Story = {
     await expect(getComputedStyle(description).clipPath).toBe('inset(50%)');
     await userEvent.click(help);
     await expect(help).toHaveAttribute('aria-expanded', 'true');
-    const panel = document.getElementById(help.getAttribute('aria-controls')!)!;
+    const panel = await openedPanel(help);
     await expect(panel.textContent).toContain('Popisky oblastí');
     await expect(panel.closest('[data-fullscreen-root]')).toBeNull();
     // A label moved under the middle of the panel: the topmost element there is still the panel.
@@ -591,7 +592,7 @@ export const ControlHelpPhonePanelOpen: Story = {
     await userEvent.click(help);
     await expect(help).toHaveAttribute('aria-expanded', 'true');
     await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-    const box = document.getElementById(help.getAttribute('aria-controls')!)!.getBoundingClientRect();
+    const box = (await openedPanel(help)).getBoundingClientRect();
     const covered = [...canvasElement.querySelectorAll<HTMLElement>('[data-camera-panel] button')]
       .filter((button) => {
         const b = button.getBoundingClientRect();
@@ -634,7 +635,7 @@ export const ControlHelpStaysOnScroll: Story = {
     help.scrollIntoView({ block: 'center' });
     await userEvent.click(help);
     await expect(help).toHaveAttribute('aria-expanded', 'true');
-    const panel = document.getElementById(help.getAttribute('aria-controls')!)!;
+    const panel = await openedPanel(help);
     const frames = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     // Beside "?" (placed at its start, the panel's rows meeting the button's), however far React Aria had to shift it
     // to keep it in the window; still there a few frames after a scroll of the page.

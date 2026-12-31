@@ -830,6 +830,7 @@ describe('#452 the control help moved behind "?"', () => {
     const root = container.querySelector('[data-fullscreen-root]')!;
     await user.click(helpButton());
     expect(helpButton().getAttribute('aria-expanded')).toBe('true');
+    await waitFor(() => expect(helpPanel()).not.toBeNull());
     expect(helpPanel()!.querySelectorAll('[data-command]').length).toBeGreaterThan(15);
     expect(root.contains(helpPanel())).toBe(false);
     await user.keyboard('{Escape}');
@@ -843,7 +844,7 @@ describe('#452 the control help moved behind "?"', () => {
     act(() => screen.getByRole('button', { name: 'Celá obrazovka' }).focus());
     await user.tab();
     expect(document.activeElement).toBe(helpButton());
-    expect(helpPanel()).not.toBeNull();
+    await waitFor(() => expect(helpPanel()).not.toBeNull());
     await user.tab();
     expect(helpPanel()).toBeNull();
   });
