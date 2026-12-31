@@ -325,6 +325,17 @@ async function restingAt(page: Page) {
 const stepTop = (page: Page, id: string) =>
   page.locator(`#${id}`).evaluate((el) => Math.round(el.getBoundingClientRect().top));
 
+/** The step gets to the top and stays there. A busy machine starts the move later than `restingAt` waits for one. */
+async function restsAtStep(page: Page, id: string) {
+  const inPlace = async () => {
+    const top = await stepTop(page, id);
+    return top >= 0 && top <= 61 ? 'in place' : `${top} px`;
+  };
+  await expect.poll(inPlace, id).toBe('in place');
+  await restingAt(page);
+  expect(await inPlace(), id).toBe('in place');
+}
+
 for (const notch of [100, 120, 240]) {
   test(`steps: one wheel notch of ${notch} px goes one step down and one back up`, async ({ page }) => {
     await page.goto('/');
@@ -333,15 +344,11 @@ for (const notch of [100, 120, 240]) {
     await page.mouse.move(700, 600);
     for (const id of ['chapter', 'model', 'quiz']) {
       await page.mouse.wheel(0, notch);
-      await restingAt(page);
-      expect(await stepTop(page, id), id).toBeLessThanOrEqual(61);
-      expect(await stepTop(page, id), id).toBeGreaterThanOrEqual(0);
+      await restsAtStep(page, id);
     }
     for (const id of ['model', 'chapter']) {
       await page.mouse.wheel(0, -notch);
-      await restingAt(page);
-      expect(await stepTop(page, id), id).toBeLessThanOrEqual(61);
-      expect(await stepTop(page, id), id).toBeGreaterThanOrEqual(0);
+      await restsAtStep(page, id);
     }
   });
 }
