@@ -372,7 +372,7 @@ describe('a picture dragged onto a name', () => {
 });
 
 /** What the browser does with a click under the block number `index`, above the block that follows. */
-const clickUnder = (index: number) => {
+const clickUnder = (index: number, held?: () => void) => {
   const { view } = editor;
   // jsdom lays nothing out: boxes of 50 in every 100, and nothing to scroll to.
   view.setProps({ handleScrollToSelection: () => true });
@@ -383,9 +383,14 @@ const clickUnder = (index: number) => {
     dom.getBoundingClientRect = () => ({ top: at * 100, bottom: at * 100 + 50 }) as DOMRect;
     return dom;
   };
-  const event = { target: view.dom, clientY: index * 100 + 60 } as unknown as MouseEvent;
-  view.someProp('handleClick', (f) => f(view, 0, event));
+  // Where there is no line, the press is the editor's own: it finds nothing at a point here.
+  const posAtCoords = view.posAtCoords.bind(view);
+  view.posAtCoords = () => null;
+  view.dom.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, clientY: index * 100 + 60 }));
+  held?.();
+  document.dispatchEvent(new MouseEvent('mouseup'));
   view.nodeDOM = nodeDOM;
+  view.posAtCoords = posAtCoords;
 };
 
 describe.each([
@@ -731,4 +736,22 @@ it('undo of what was written on the line kept above a name gives the line back',
   undo(editor.state, editor.view.dispatch);
   expect(editor.state.selection).toBeInstanceOf(EndLine);
   expect(editor.state.selection.from).toBe(posOf('Beta'));
+});
+
+// The press itself gives the line: the editor's own would put the caret into the name below before any click handler.
+it('a drag begun on that line selects from it, and nothing follows the pointer after the release', () => {
+  start([h('a', 'Alfa'), h('b', 'Beta')], false);
+  const { view } = editor;
+  const move = (clientY: number) => document.dispatchEvent(new MouseEvent('mousemove', { clientY, buttons: 1 }));
+  const at3 = () => (view.posAtCoords = () => ({ pos: 3, inside: 0, affinity: 1 }));
+  clickUnder(0);
+  at3();
+  move(0);
+  expect(editor.state.selection).toBeInstanceOf(EndLine);
+  clickUnder(0, () => {
+    at3();
+    move(0);
+  });
+  expect(editor.state.selection.empty).toBe(false);
+  expect(editor.state.selection.head).toBe(3);
 });

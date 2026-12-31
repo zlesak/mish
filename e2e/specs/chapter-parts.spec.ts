@@ -221,9 +221,12 @@ test('after the pictures of a subchapter are deleted, typing stays in it', tags,
 
 test('a click under the name of an empty subchapter gives its line', tags, async ({ page }) => {
   await openEditor(page, `/chapters/${own.id}/edit`);
-  await whole(page).click();
-  await caretAfter(page, 'Tělo je prohnuté');
-  await line(page, 'Tělo je').click({ clickCount: 3 });
+  // The second subchapter emptied by the editor's own "select all", then its empty line taken away. No triple click:
+  // what it selects right after another click differs between browsers and systems.
+  await byPart(page).click();
+  await choose(page, row(2));
+  await line(page, 'Tělo je prohnuté').click();
+  await page.keyboard.press('ControlOrMeta+a');
   await page.keyboard.press('Backspace');
   await page.keyboard.press('Backspace');
   const name = editorBox(page).locator('[data-bid="e2"]');
@@ -242,6 +245,29 @@ test('a click under the name of an empty subchapter gives its line', tags, async
     await page.keyboard.press('ControlOrMeta+z');
     await expect(line(page, 'řádek')).toHaveCount(0);
   }
+  // Low in the window, just above the bar with the buttons, the press may move the page: it still counts where it was.
+  await whole(page).click();
+  await name.evaluate((el) => {
+    el.scrollIntoView({ block: 'end' });
+    window.scrollBy(0, 100);
+  });
+  const low = (await name.boundingBox())!;
+  await page.mouse.click(low.x + 20, low.y + low.height + 4);
+  await expect(endLine(page)).toHaveCount(1);
+  await page.keyboard.type('nízko');
+  await expect(name).toHaveText(own.subchapters[1]!);
+  await expect(nextName(page)).toHaveText(own.subchapters[2]!);
+  await page.keyboard.press('ControlOrMeta+z');
+  await byPart(page).click();
+  await choose(page, row(2));
+  // A double click there, or a click soon after another one: the same line, not a word of the next name.
+  await name.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  const box = (await name.boundingBox())!;
+  await page.mouse.dblclick(box.x + 20, box.y + box.height + 4);
+  await expect(endLine(page)).toHaveCount(1);
+  await page.keyboard.type('dvakrát');
+  await expect(name).toHaveText(own.subchapters[1]!);
+  await expect(nextName(page)).toHaveText(own.subchapters[2]!);
 });
 
 test('a name copied and pasted further down takes the typing', tags, async ({ page }) => {

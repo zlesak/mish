@@ -197,6 +197,26 @@ function toEndLine(view: EditorView, y: number): boolean {
   return true;
 }
 
+/** A drag begun on that line selects from it, as one begun anywhere else does. */
+function dragFromEndLine(view: EditorView, press: MouseEvent) {
+  const root = view.dom.ownerDocument;
+  const from = view.state.selection.from;
+  const stop = () => {
+    root.removeEventListener('mousemove', move);
+    root.removeEventListener('mouseup', stop);
+  };
+  const move = (event: MouseEvent) => {
+    if (!(event.buttons & 1)) return stop();
+    if (Math.hypot(event.clientX - press.clientX, event.clientY - press.clientY) <= TAP_PX) return;
+    const to = view.posAtCoords({ left: event.clientX, top: event.clientY });
+    if (!to) return;
+    const { doc } = view.state;
+    view.dispatch(view.state.tr.setSelection(TextSelection.between(doc.resolve(from), doc.resolve(to.pos))));
+  };
+  root.addEventListener('mousemove', move);
+  root.addEventListener('mouseup', stop);
+}
+
 /** A click under a block that ends a subchapter, above whatever is shown next. */
 function deadEndAt(view: EditorView, y: number): number | null {
   const { doc } = view.state;
@@ -701,7 +721,6 @@ export function partsPlugin(on = false, onRefused: () => void = () => undefined)
         if (event.shiftKey || event.ctrlKey || event.metaKey || event.altKey) return false;
         return (event.key === 'ArrowDown' || event.key === 'ArrowRight') && ontoEndLine(view, event.key);
       },
-      handleClick: (view, _pos, event) => event.target === view.dom && toEndLine(view, event.clientY),
       handleDOMEvents: {
         // The line has no place in the DOM's selection: one left from before would be read back, into the heading.
         // Back and Forward of the browser on Windows and Linux: kept from ProseMirror, which would move the caret
@@ -716,6 +735,16 @@ export function partsPlugin(on = false, onRefused: () => void = () => undefined)
         focus: (view) => {
           if (view.state.selection instanceof EndLine) view.focus();
           return false;
+        },
+        // Decided as the button goes down: ProseMirror's own press puts the caret into the name below at once (by
+        // subchapter that shows the next one), before any click handler.
+        mousedown: (view, event) => {
+          if (event.target !== view.dom || event.button !== 0) return false;
+          if (event.shiftKey || event.ctrlKey || event.metaKey || event.altKey) return false;
+          if (!toEndLine(view, event.clientY)) return false;
+          event.preventDefault();
+          dragFromEndLine(view, event);
+          return true;
         },
         touchstart: (_view, event) => {
           const finger = event.touches.length === 1 ? event.touches[0]! : null;
