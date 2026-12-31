@@ -157,7 +157,7 @@ describe('#597: tasks that read files outside their package', () => {
     for (const s of [other, tests]) expect(s?.['continue-on-error']).toBeUndefined();
     const [pnpm, turbo, run, ...tasks] = words(other?.run ?? '');
     expect([pnpm, turbo, run]).toEqual(['pnpm', 'turbo', 'run']);
-    expect(tests?.run).toBe('pnpm turbo run ${{ matrix.outside }}');
+    expect(tests?.run).toBe('pnpm turbo run ${{ matrix.output }} ${{ matrix.outside }}');
     const ofParts = parts.flatMap((p) => words(p.outside));
     const outside = [...inputs].filter(([, list]) => list.some((i) => i.startsWith(ROOT))).map(([id]) => id);
     expect([...tasks, ...ofParts].sort()).toEqual(outside.filter((id) => !(id in NOT_IN_STEP)).sort());
@@ -212,12 +212,12 @@ describe('the parts of the tests', () => {
     expect(jobs.tests.if).toBeUndefined();
     expect(step('Tests (affected)', 'tests')).toMatchObject({
       if: "github.event_name == 'pull_request'",
-      run: 'pnpm turbo run test --affected ${{ matrix.filter }}',
+      run: 'pnpm turbo run test ${{ matrix.output }} --affected ${{ matrix.filter }}',
       env: { TURBO_SCM_BASE },
     });
     expect(step('Tests (all)', 'tests')).toMatchObject({
       if: "github.event_name != 'pull_request'",
-      run: 'pnpm turbo run test ${{ matrix.filter }}',
+      run: 'pnpm turbo run test ${{ matrix.output }} ${{ matrix.filter }}',
     });
     for (const job of Object.values(jobs)) {
       expect(job['continue-on-error']).toBeUndefined();
