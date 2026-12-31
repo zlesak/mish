@@ -431,6 +431,11 @@ test(
     });
     try {
       const toolbar = page.getByRole('toolbar', { name: t.toolbar.label });
+      /** "Přejít" of the finding about the link in paragraph 30. */
+      const toTheLink = page
+        .getByRole('listitem')
+        .filter({ hasText: 'chybějící kapitolu' })
+        .getByRole('button', { name: t.check.goTo });
       const paragraph = (n: number) => editorBox(page).locator('p', { hasText: new RegExp(`^Odstavec ${n} `) });
       const box = async (locator: Locator) => (await locator.boundingBox())!;
       /** How far the toolbar is from the header's lower edge, or from the window's where the header has left. */
@@ -449,6 +454,12 @@ test(
         await page.setViewportSize({ width, height });
         await openEditor(page, `/chapters/${long.id}/edit`);
         await page.evaluate((size) => (document.documentElement.style.fontSize = size), text);
+        // Twelve empty subchapters: Kontrola starts as a summary (#867), so the author opens its list first. The finding
+        // of the link is there once its target has been looked up.
+        const list = page.getByRole('button', { name: t.check.list, exact: true });
+        await expect(list).toHaveAttribute('aria-expanded', 'false');
+        await list.click();
+        await expect(toTheLink).toHaveCount(1);
         await paragraph(40).evaluate((node) => node.scrollIntoView({ block: 'center' }));
       };
 
@@ -492,14 +503,15 @@ test(
 
           // So is the place a finding leads to, from below it. Pressed without scrolling the panel into view.
           await paragraph(70).evaluate((node) => node.scrollIntoView({ block: 'center' }));
-          await page.getByRole('button', { name: t.check.goTo }).first().dispatchEvent('click');
+          await toTheLink.dispatchEvent('click');
           await expect(paragraph(30)).toBeInViewport();
           await expect
             .poll(async () => (await box(paragraph(30))).y - ((await box(toolbar)).y + (await box(toolbar)).height))
             .toBeGreaterThanOrEqual(0);
 
           // It leaves with the end of the text.
-          await editorBox(page).evaluate((node) => window.scrollBy(0, node.getBoundingClientRect().bottom));
+          // Whole pixels: WebKit scrolls by those only, and a fraction of the toolbar would be left in the window.
+          await editorBox(page).evaluate((node) => window.scrollBy(0, Math.ceil(node.getBoundingClientRect().bottom)));
           await expect(toolbar).not.toBeInViewport();
         });
       }

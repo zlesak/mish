@@ -201,7 +201,7 @@ function ChapterEditorForm(props: FormProps) {
   // (Adjusted while rendering, React's pattern for state derived from a changed value: no effect, no extra commit.)
   const [lastGood, setLastGood] = useState<ChapterContent>(initialContent);
   // CH-035: the targets of the internal links of that document that do not exist (looked up once per target).
-  const missingTargets = useMissingTargets(lastGood);
+  const { missing: missingTargets, pending: targetsPending } = useMissingTargets(lastGood);
 
   const check = useMemo(
     () =>
@@ -330,7 +330,9 @@ function ChapterEditorForm(props: FormProps) {
       document.querySelector<HTMLElement>('[data-mish-save-bar] [aria-haspopup="menu"]')?.focus();
   };
   const goToModels = () => document.getElementById(`${baseId}-${MODELS_ANCHOR}`)?.focus();
-  const checkItem = (f: EditorFinding, index: number): CheckItem => {
+  // Ids of the listed findings: the same one keeps its id while others before it come and go.
+  const seen = new Map<string, number>();
+  const checkItem = (f: EditorFinding): CheckItem => {
     const modelLink =
       f.code === 'SUBCHAPTER_WITHOUT_MODEL' || f.code === 'CHAPTER_MAIN_MODEL_MISSING'
         ? { label: t('editor.check.assign'), onPress: goToModels }
@@ -353,10 +355,14 @@ function ChapterEditorForm(props: FormProps) {
           }
         : undefined;
     const link = modelLink ?? areaLink ?? blockLink;
+    const of = `${f.severity}-${f.code}-${f.blockId ?? ''}`;
+    const nth = seen.get(of) ?? 0;
+    seen.set(of, nth + 1);
     return {
-      id: `${f.severity}-${f.code}-${f.blockId ?? ''}-${index}`,
+      id: `${of}-${nth}`,
       severity: f.severity,
       text: sentence(f),
+      kind: t('editor.check.kind', { code: f.code }),
       ...(link ? { link } : {}),
     };
   };
@@ -364,7 +370,8 @@ function ChapterEditorForm(props: FormProps) {
   const items: CheckItem[] = [...refused, ...findings].map(checkItem);
   if (areasReady && !findings.some((f) => f.code === 'AREA_LINK_MISSING' || f.code === 'MAIN_AREA_MISSING'))
     items.push({ id: 'areas-ok', severity: 'ok', text: t('editor.check.areasOk') });
-  if (!areasReady) items.push({ id: 'areas-checking', severity: 'ok', text: t('editor.check.checkingAreas') });
+  if (!areasReady)
+    items.push({ id: 'areas-checking', severity: 'ok', text: t('editor.check.checkingAreas'), keep: true });
 
   function closeConflict() {
     setOpen(null);
@@ -487,6 +494,11 @@ function ChapterEditorForm(props: FormProps) {
             ok: t('editor.check.severity.ok'),
           }}
           hint={t('editor.check.hint')}
+          collapse={{
+            label: t('editor.check.list'),
+            ready: (areasReady || Boolean(modelsError)) && !targetsPending,
+            refusals: save.state.refusals,
+          }}
         />
 
         {mode === 'preview' ? (
