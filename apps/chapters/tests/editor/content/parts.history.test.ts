@@ -99,7 +99,12 @@ function drag(next: ReturnType<typeof random>): number | null {
 }
 
 const press = (key: string) =>
-  editor.view.someProp('handleKeyDown', (f) => f(editor.view, new KeyboardEvent('keydown', { key })));
+  editor.view.someProp('handleKeyDown', (f) =>
+    // eslint-disable-next-line @typescript-eslint/no-deprecated -- ProseMirror reads keys by keyCode.
+    f(editor.view, new KeyboardEvent('keydown', { key, keyCode: key === 'Enter' ? 13 : 0 })),
+  );
+/** What the last copy put on the clipboard. */
+let clipboard = '';
 const type = (text: string) => {
   const { from, to } = editor.state.selection;
   const plain = () => editor.state.tr.insertText(text);
@@ -114,12 +119,30 @@ function move(next: ReturnType<typeof random>) {
 }
 
 const BACKSPACE = 8;
+const FORWARD_DELETE = 17;
+const FAILED_UPLOAD = 19;
 const MOVE_PART = 13;
+/** The caret at the start of a name in sight: for Enter and typing there. */
+function toNameStart(next: ReturnType<typeof random>) {
+  const all = spots().filter((spot) => spot.$from.parent.type.name === 'heading' && spot.$from.parentOffset === 0);
+  if (all.length > 0) editor.view.dispatch(editor.state.tr.setSelection(all[next(all.length)]!));
+}
+/** A picture that came with the run could not be stored: it is taken away, outside the history. */
+function failUpload(next: ReturnType<typeof random>, first: PmNode) {
+  const known = new Set(first.content.content.map((node) => String(node.attrs['bid'])));
+  const added: [number, number][] = [];
+  editor.state.doc.forEach((node, pos) => {
+    if (node.type.name === 'image' && !known.has(String(node.attrs['bid']))) added.push([pos, pos + node.nodeSize]);
+  });
+  if (added.length === 0) return;
+  const [from, to] = added[next(added.length)]!;
+  editor.view.dispatch(editor.state.tr.delete(from, to).setMeta('addToHistory', false));
+}
 
 /** An edit; a drag says where it dropped. */
-const EDITS: ((next: ReturnType<typeof random>) => unknown)[] = [
+const EDITS: ((next: ReturnType<typeof random>, first: PmNode) => unknown)[] = [
   () => type('cd'),
-  () => editor.commands.keyboardShortcut('Enter'),
+  () => press('Enter'),
   () => editor.view.pasteHTML('<p>x</p><p>y</p>'),
   () => editor.view.pasteHTML('<table><tr><td>t</td></tr></table>'),
   () => editor.view.pasteHTML(`<img src="${PNG}">`),
@@ -144,16 +167,36 @@ const EDITS: ((next: ReturnType<typeof random>) => unknown)[] = [
   () => editor.commands.deleteTable(),
   (next) => {
     const titled = partsOf(editor.state.doc).filter((part) => part.key !== '');
-    if (titled.length > 0) movePart(editor.view, titled[next(titled.length)]!.key, next(2) === 0 ? -1 : 1);
+    if (titled.length === 0) return undefined;
+    const { key } = titled[next(titled.length)]!;
+    movePart(editor.view, key, next(2) === 0 ? -1 : 1);
+    return key;
   },
   drag,
+  // Copy (nothing changes) and paste, names included.
+  () => {
+    const { selection } = editor.state;
+    if (!selection.empty) clipboard = editor.view.serializeForClipboard(selection.content()).dom.innerHTML;
+  },
+  () => clipboard && editor.view.pasteHTML(clipboard),
+  () => {
+    if (press('Delete')) return;
+    const { $from, from, empty } = editor.state.selection;
+    if (!empty) editor.view.dispatch(editor.state.tr.deleteSelection());
+    else if ($from.parentOffset < $from.parent.content.size)
+      editor.view.dispatch(editor.state.tr.delete(from, from + 1));
+  },
+  (next) => editor.commands.setHeading({ level: (1 + next(3)) as 1 | 2 | 3 }),
+  failUpload,
 ];
 
 /**
  * What one edit may do to the subchapters: a name changes, or a subchapter is gone, only where the selection (or the
- * drop) reached it, and the caret is not sent into a name for the next letter to change.
+ * drop) reached it, and the caret is not sent into a name for the next letter to change. `done`: where a drag dropped,
+ * or which subchapter was moved.
  */
-function checkEdit(what: number, before: PmNode, was: Selection, dropped: unknown, log: string) {
+function checkEdit(what: number, before: PmNode, was: Selection, done: unknown, log: string) {
+  const dropped = typeof done === 'number' ? done : undefined;
   const { doc, selection } = editor.state;
   const now = names(doc);
   const { $from } = was;
@@ -161,20 +204,41 @@ function checkEdit(what: number, before: PmNode, was: Selection, dropped: unknow
   const backspace = what === BACKSPACE && was.empty && !line;
   // Backspace at the start of a block reaches the one above it.
   const from = backspace && $from.parentOffset === 0 && $from.depth > 0 ? $from.before() - 1 : was.from;
+  // And Delete at the end of a block the one below it.
+  const atEnd = what === FORWARD_DELETE && was.empty && !line && $from.parentOffset === $from.parent.content.size;
+  const to = atEnd && $from.depth > 0 ? $from.after(1) + 1 : was.to;
   before.forEach((node, pos) => {
     if (node.type.name !== 'heading' || what === MOVE_PART) return;
     const bid = String(node.attrs['bid']);
     if (now.get(bid) === node.textContent) return;
+    // Or its id went to a copy pasted above it: the name itself is still there.
+    const count = (doc: PmNode) => [...names(doc).values()].filter((text) => text === node.textContent).length;
+    if (count(doc) >= count(before)) return;
     const end = pos + node.nodeSize;
-    const reached = !line && from < end && was.to > pos;
-    const landed = typeof dropped === 'number' && dropped > pos && dropped < end;
+    const reached = !line && from < end && to > pos;
+    const landed = dropped !== undefined && dropped > pos && dropped < end;
     expect(reached || landed, `${now.has(bid) ? 'renames' : 'removes'} ${node.textContent}: ${log}`).toBe(true);
   });
-  if (what === MOVE_PART || selection instanceof EndLine || selection.$from.parent.type.name !== 'heading') return;
+  // A range is the author's to type over.
+  const caret = selection.empty || selection instanceof NodeSelection;
+  if (!caret || selection instanceof EndLine || selection.$from.parent.type.name !== 'heading') return;
   const bid = String(selection.$from.parent.attrs['bid']);
   const stayed = !line && $from.parent.type.name === 'heading' && $from.parent.attrs['bid'] === bid;
   const wentUp = backspace && $from.depth === 1 && $from.parent.content.size === 0;
-  if (stayed || wentUp || typeof dropped === 'number' || names(before).get(bid) !== now.get(bid)) return;
+  // A moved subchapter takes the caret to the end of its name, and a dragged name takes it along.
+  let dragged = false;
+  if (dropped !== undefined)
+    was.content().content.descendants((node) => {
+      if (node.type.name === 'heading' && node.attrs['bid'] === bid) dragged = true;
+    });
+  // Or the edit ran into the name (a paste over a selection that ended in it).
+  let ran = false;
+  before.forEach((node, pos) => {
+    if (node.type.name === 'heading' && node.attrs['bid'] === bid && !was.empty)
+      ran = was.from < pos + node.nodeSize && was.to > pos + 1;
+  });
+  if (stayed || wentUp || dragged || ran || (what === MOVE_PART && done === bid)) return;
+  if (names(before).get(bid) !== now.get(bid)) return;
   const typed = editor.state.applyTransaction(editor.state.tr.insertText('§')).state.doc;
   expect(names(typed), `typing renames ${now.get(bid)}: ${log}`).toEqual(now);
 }
@@ -182,6 +246,7 @@ function checkEdit(what: number, before: PmNode, was: Selection, dropped: unknow
 /** One generated sequence; what it did is in `log`. */
 function run(seed: number, on: boolean, log: string[]) {
   const next = random(seed);
+  clipboard = '';
   editor = createChapterEditor({
     element: document.body.appendChild(document.createElement('div')),
     content: { blocks: DOCS[next(DOCS.length)]! } as ChapterContent,
@@ -207,7 +272,9 @@ function run(seed: number, on: boolean, log: string[]) {
     const now = names(doc);
     if (!(selection instanceof EndLine) && selection.$from.parent.type.name === 'heading') {
       const bid = String(selection.$from.parent.attrs['bid']);
-      const changed = names(before).get(bid) !== now.get(bid);
+      // Its text or its level: either is an edit of the name.
+      const node = (of: PmNode) => of.content.content.find((x) => x.type.name === 'heading' && x.attrs['bid'] === bid);
+      const changed = !node(before)?.eq(node(doc)!);
       const author = undone && stood.some((s) => s.bid === bid && s.doc.eq(doc));
       if (!changed && !author) {
         const typed = editor.state.applyTransaction(editor.state.tr.insertText('§')).state.doc;
@@ -235,12 +302,13 @@ function run(seed: number, on: boolean, log: string[]) {
     if (what < EDITS.length) {
       const { doc, selection } = editor.state;
       const heading = selection.$from.parent.type.name === 'heading' && !(selection instanceof EndLine);
-      const dropped = EDITS[what]!(next);
+      const done = EDITS[what]!(next, first);
       log.push(`e${what}`);
-      if (editor.state.doc !== doc) checkEdit(what, doc, selection, dropped, log.join(' '));
+      if (editor.state.doc !== doc) checkEdit(what, doc, selection, done, log.join(' '));
       if (heading && editor.state.doc !== doc) stood.push({ doc, bid: String(selection.$from.parent.attrs['bid']) });
     } else if (what < EDITS.length + 3) {
-      move(next);
+      if (next(5) === 0) toNameStart(next);
+      else move(next);
       log.push(`move@${editor.state.selection.from}`);
     } else if (what < EDITS.length + 6) {
       select(next);
@@ -251,7 +319,17 @@ function run(seed: number, on: boolean, log: string[]) {
   // There and back and there again, then all the way back.
   for (const undone of [true, false, true, true, false, true]) history(undone);
   while (undoDepth(editor.state) > 0) history(true);
-  expect(editor.state.doc.toJSON(), `undo all: ${log.join(' ')}`).toEqual(first.toJSON());
+  const bare = (doc: PmNode) =>
+    doc.content.content.map((node) =>
+      // Block ids aside: a range copied or dragged across names can give a block a new one (the editor's block ids).
+      node.type.name === 'heading'
+        ? node.textContent + String(node.attrs['level'])
+        : JSON.stringify(node.toJSON()).replace(/"bid":"[^"]*",?/g, ''),
+    );
+  // A picture taken away outside the history leaves the steps around it only partly undoable: the names still are.
+  const failed = log.includes(`e${FAILED_UPLOAD}`);
+  const compared = (doc: PmNode) => (failed ? bare(doc).filter((block) => !block.startsWith('{')) : bare(doc));
+  expect(compared(editor.state.doc), `undo all: ${log.join(' ')}`).toEqual(compared(first));
   editor.destroy();
 }
 
@@ -259,7 +337,7 @@ describe.each([
   ['the whole chapter', false],
   ['by subchapter', true],
 ])('generated edits with undo and redo, %s', (_name, on) => {
-  it('never leaves the next letter to change a name the step did not touch', { timeout: 500000 }, () => {
+  it('never leaves the next letter to change a name the step did not touch', { timeout: 30_000 }, () => {
     for (let seed = 1; seed <= 300; seed++) {
       const log: string[] = [`seed ${seed}`];
       try {

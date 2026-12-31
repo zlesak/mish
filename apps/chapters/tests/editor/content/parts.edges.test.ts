@@ -33,8 +33,9 @@ const PICTURE = { src: 'blob:x', imageId: 'a'.repeat(24), alt: 'o', caption: '' 
 let editor: Editor;
 afterEach(() => editor.destroy());
 
-function start(blocks: ContentBlock[], on: boolean) {
+function start(blocks: ContentBlock[], on: boolean, extra: { storeImage?: () => Promise<never> } = {}) {
   editor = createChapterEditor({
+    ...extra,
     element: document.body.appendChild(document.createElement('div')),
     content: { blocks } as ChapterContent,
     label: 'Obsah',
@@ -497,16 +498,6 @@ describe.each([
   });
 });
 
-describe('the line under a block', () => {
-  it.each(['ArrowLeft', 'ArrowRight'])('lets Alt+%s reach the browser outside a Mac', (key) => {
-    start([h('a', 'Alfa'), image('i1'), h('b', 'Delta')], false);
-    select(1);
-    press('ArrowDown');
-    expect(press(key, { altKey: true })).toBeFalsy();
-    expect(editor.state.selection).toBeInstanceOf(EndLine);
-  });
-});
-
 it('by subchapter, what is pasted on the line above the first name goes under it and the name stays whole', () => {
   start([h('a', 'Alfa'), image('i1')], true);
   editor.view.dispatch(editor.state.tr.setSelection(EndLine.at(editor.state.doc, 0)));
@@ -515,4 +506,228 @@ it('by subchapter, what is pasted on the line above the first name goes under it
   expect(types()[0]).toBe('heading');
   expect(texts().join()).toContain('X');
   expect(texts()[0]).toBe('Alfa');
+});
+
+/** The position of the `n`th block with this text. */
+const posOf = (text: string, n = 0) => before(texts().flatMap((t, i) => (t === text ? [i] : []))[n]!);
+/** What Ctrl+C puts on the clipboard of the selection. */
+const copied = () => editor.view.serializeForClipboard(editor.state.selection.content()).dom.innerHTML;
+const range = (from: number, to: number) =>
+  editor.view.dispatch(editor.state.tr.setSelection(TextSelection.create(editor.state.doc, from, to)));
+const headings = () =>
+  editor.state.doc.content.content.filter((n) => n.type.name === 'heading').map((n) => n.textContent);
+
+describe.each([
+  ['the whole chapter', false],
+  ['by subchapter', true],
+])('a name that was just put there, %s', (_name, on) => {
+  const blocks = (level: 1 | 2): ContentBlock[] => [
+    h('a', 'Alfa'),
+    p('a1', 'jedna'),
+    { id: 'b', type: 'header', data: { text: 'Beta', level } },
+    p('b1', 'dva'),
+    p('b2', ''),
+    p('b3', 'tri'),
+  ];
+  const pick = {
+    'the text of a name': () => range(posOf('Beta') + 1, posOf('Beta') + 5),
+    'a whole name': () => select(2),
+    'a name with text around it': () => range(posOf('jedna') + 3, posOf('dva') + 3),
+  };
+  const toEmptyLine = () => {
+    if (on) openPart(editor.view, part(partsOf(editor.state.doc).at(-1)!.key));
+    caret(posOf('') + 1);
+  };
+
+  describe.each([1, 2] as const)('level %i', (level) => {
+    it.each(Object.entries(pick))('%s, copied and pasted, takes the typing', (_what, choose) => {
+      start(blocks(level), on);
+      choose();
+      const html = copied();
+      toEmptyLine();
+      editor.view.pasteHTML(html);
+      type('X');
+      // In the pasted name or after it (a block pasted whole leaves the caret behind it), never above.
+      const names = texts().map((text) => text.replace('X', ''));
+      expect(texts().findIndex((text) => text.includes('X'))).toBeGreaterThanOrEqual(names.lastIndexOf('Beta'));
+      expect(texts()).toContain('jedna');
+      expect(texts()).toContain('dva');
+    });
+  });
+
+  it('two names copied and pasted: the caret stays where the paste ended', () => {
+    start([h('a', 'Alfa'), h('b', 'Beta'), p('b1', 'dva'), p('b2', '')], false);
+    range(posOf('Alfa') + 1, posOf('Beta') + 5);
+    const html = copied();
+    caret(posOf('') + 1);
+    if (on) setByPart(editor.view, true);
+    editor.view.pasteHTML(html);
+    type('X');
+    expect(headings()).toEqual(['Alfa', 'Beta', 'Alfa', 'BetaX']);
+  });
+
+  it('a name cut and pasted further down takes the typing', () => {
+    start(blocks(1), false);
+    range(posOf('Beta') + 1, posOf('Beta') + 5);
+    const html = copied();
+    editor.view.dispatch(editor.state.tr.delete(posOf('Beta'), posOf('dva')));
+    if (on) setByPart(editor.view, true);
+    caret(posOf('') + 1);
+    editor.view.pasteHTML(html);
+    type('X');
+    expect(headings()).toEqual(['Alfa', 'BetaX']);
+  });
+
+  it('a name dragged to an empty line takes the typing', () => {
+    start(blocks(2), false);
+    select(2);
+    const { view } = editor;
+    const node = editor.state.selection as NodeSelection;
+    view.dragging = { slice: node.content(), move: true, node } as unknown as typeof view.dragging;
+    view.posAtCoords = () => ({ pos: posOf('') + 1, inside: -1, affinity: 1 });
+    const event = new MouseEvent('drop', { bubbles: true, cancelable: true });
+    Object.defineProperty(event, 'dataTransfer', { value: { files: [], types: [], getData: () => '' } });
+    view.setProps({ handleScrollToSelection: () => true });
+    view.dom.dispatchEvent(event);
+    view.dragging = null;
+    const name = editor.state.selection.$from.parent;
+    expect(headings()).toEqual(['Alfa', 'Beta']);
+    expect(texts().indexOf('Beta')).toBeGreaterThan(texts().indexOf('dva'));
+    if (name.type.name !== 'heading') expect(editor.state.selection).toBeInstanceOf(NodeSelection);
+  });
+
+  it('Enter at the start of a name leaves the caret in it', () => {
+    start([h('a', 'Alfa'), p('a1', 'jedna'), h('b', 'Beta')], false);
+    if (on) setByPart(editor.view, true);
+    else {
+      caret(posOf('Beta') + 1);
+      // eslint-disable-next-line @typescript-eslint/no-deprecated -- ProseMirror reads keys by keyCode.
+      press('Enter', { keyCode: 13 });
+      type('X');
+      expect(texts()).toEqual(['Alfa', 'jedna', '', 'XBeta']);
+    }
+  });
+
+  it('Delete on an empty line above a name takes the line away and the caret stays at its place', () => {
+    start([h('a', 'Alfa'), p('a1', 'jedna'), p('a2', ''), h('b', 'Beta')], on);
+    caret(posOf('') + 1);
+    press('Delete');
+    expect(texts()).toEqual(['Alfa', 'jedna', 'Beta']);
+    expect(editor.state.selection).toBeInstanceOf(EndLine);
+    expect(editor.state.selection.from).toBe(posOf('Beta'));
+    expect(shownPart(editor.state).key).toBe('a');
+    type('k');
+    expect(texts()).toEqual(['Alfa', 'jedna', 'k', 'Beta']);
+    undo(editor.state, editor.view.dispatch);
+    expect(headings()).toEqual(['Alfa', 'Beta']);
+  });
+
+  it('Backspace on that place goes back to the text above', () => {
+    start([h('a', 'Alfa'), p('a1', 'jedna'), p('a2', ''), h('b', 'Beta')], on);
+    caret(posOf('') + 1);
+    press('Delete');
+    press('Backspace');
+    type('k');
+    expect(texts()).toEqual(['Alfa', 'jednak', 'Beta']);
+  });
+
+  describe('a picture whose upload failed', () => {
+    const failing = () => {
+      let fail: () => void = () => undefined;
+      const storeImage = () => new Promise<never>((_, reject) => (fail = () => reject(new Error('no'))));
+      return { storeImage, fail: () => fail() };
+    };
+    const blocks: ContentBlock[] = [h('a', 'Alfa'), image('i1'), h('b', 'Beta'), p('b1', 'dva')];
+    const gone = () => vi.waitFor(() => expect(types().filter((t) => t === 'image')).toHaveLength(0));
+
+    it('leaves no name under the caret', async () => {
+      const upload = failing();
+      start(blocks, on, upload);
+      select(1);
+      await vi.waitFor(() =>
+        expect(
+          (editor.storage as unknown as { pastedImages: { pending: Set<unknown> } }).pastedImages.pending.size,
+        ).toBe(1),
+      );
+      await new Promise((done) => setTimeout(done));
+      upload.fail();
+      await gone();
+      type('k');
+      expect(headings()).toEqual(['Alfa', 'Beta']);
+      expect(texts()).toContain('k');
+      expect(shownPart(editor.state).key).toBe('a');
+    });
+
+    it('does not move an author who types elsewhere', async () => {
+      const upload = failing();
+      start(blocks, on, upload);
+      if (on) openPart(editor.view, part('b'));
+      caret(posOf('dva') + 4);
+      await new Promise((done) => setTimeout(done));
+      upload.fail();
+      await gone();
+      type('k');
+      expect(texts()).toEqual(['Alfa', 'Beta', 'dvak']);
+    });
+  });
+
+  it('gives no line between a name and a subheading under it', () => {
+    start([h('a', 'Alfa'), { id: 's', type: 'header', data: { text: 'Sub', level: 2 } }, p('a1', 'x')], on);
+    clickUnder(0);
+    expect(editor.state.selection).not.toBeInstanceOf(EndLine);
+  });
+});
+
+describe('the line under a block and the browser', () => {
+  it.each([
+    ['ArrowLeft', 37],
+    ['ArrowRight', 39],
+  ])('Alt+%s is left to the browser outside a Mac', (key, keyCode) => {
+    start([h('a', 'Alfa'), image('i1'), h('b', 'Delta')], false);
+    select(1);
+    press('ArrowDown');
+    const line = editor.state.selection;
+    // eslint-disable-next-line @typescript-eslint/no-deprecated -- ProseMirror reads keys by keyCode.
+    const event = new KeyboardEvent('keydown', { key, keyCode, altKey: true, bubbles: true, cancelable: true });
+    editor.view.dom.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(false);
+    expect(editor.state.selection).toBe(line);
+  });
+});
+
+describe.each([
+  ['the whole chapter', false],
+  ['by subchapter', true],
+])('a name and the changes around it, %s', (_name, on) => {
+  it('a picture pasted over a selection that ends at the start of a name leaves the name alone', () => {
+    start([h('a', 'Alfa'), p('a1', 'jedna'), p('a2', 'dva'), h('b', 'Beta')], false);
+    range(posOf('dva') + 1, posOf('Beta') + 1);
+    if (on) setByPart(editor.view, true);
+    editor.view.pasteHTML('<img src="data:image/png;base64,iVBORw0KGgo=">');
+    type('k');
+    expect(headings()).toContain('Beta');
+    expect(headings()).not.toContain('kBeta');
+  });
+});
+
+it('a table put over a name and what is under it leaves the next name alone', () => {
+  start([h('a', 'Alfa'), image('i1'), h('b', 'Beta')], false);
+  range(1, before(2));
+  editor.commands.insertContent({
+    type: 'table',
+    content: [{ type: 'tableRow', content: [{ type: 'tableCell', content: [{ type: 'paragraph' }] }] }],
+  });
+  type('k');
+  expect(headings()).toEqual(['Beta']);
+});
+
+it('undo of what was written on the line kept above a name gives the line back', () => {
+  start([h('a', 'Alfa'), p('a1', 'jedna'), p('a2', ''), h('b', 'Beta')], false);
+  caret(posOf('') + 1);
+  press('Delete');
+  editor.view.dispatch(closeHistory(editor.state.tr));
+  type('k');
+  undo(editor.state, editor.view.dispatch);
+  expect(editor.state.selection).toBeInstanceOf(EndLine);
+  expect(editor.state.selection.from).toBe(posOf('Beta'));
 });

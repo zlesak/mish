@@ -244,6 +244,41 @@ test('a click under the name of an empty subchapter gives its line', tags, async
   }
 });
 
+test('a name copied and pasted further down takes the typing', tags, async ({ page }) => {
+  await openEditor(page, `/chapters/${own.id}/edit`);
+  await whole(page).click();
+  await line(page, own.subchapters[1]!).click({ clickCount: 3 });
+  await page.keyboard.press('ControlOrMeta+c');
+  await caretAfter(page, 'Dva hrboly.');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('ControlOrMeta+v');
+  await page.keyboard.type('X');
+  await expect(editorBox(page).getByRole('heading', { name: `${own.subchapters[1]!}X` })).toBeVisible();
+  await expect(line(page, 'Dva hrboly.')).toHaveText('Dva hrboly.');
+});
+
+test('Delete on an empty line above a name leaves the caret at its place, out of the names', tags, async ({ page }) => {
+  await openEditor(page, `/chapters/${own.id}/edit`);
+  await whole(page).click();
+  await caretAfter(page, 'Tělo je prohnuté');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Delete');
+  await expect(endLine(page)).toHaveCount(1);
+  await page.keyboard.press('Alt+ArrowRight');
+  await expect(endLine(page)).toHaveCount(1);
+  // What comes next is its own step of the history (Undo takes edits of half a second together).
+  await page.waitForTimeout(600);
+  await page.keyboard.type('zpět');
+  await expect(line(page, 'zpět')).toHaveText('zpět');
+  await expect(nextName(page)).toHaveText(own.subchapters[2]!);
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(endLine(page)).toHaveCount(1);
+  await page.keyboard.press('Backspace');
+  await page.keyboard.type('!');
+  await expect(line(page, 'Tělo je prohnuté.!')).toBeVisible();
+  await expect(nextName(page)).toHaveText(own.subchapters[2]!);
+});
+
 /** A table ends the second subchapter: pasted over its text, and the line that came with it removed. */
 async function tableEndsSecond(page: Page) {
   await byPart(page).click();

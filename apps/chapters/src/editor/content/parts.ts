@@ -109,13 +109,14 @@ const endsHard = (node: PmNode) => ['table', 'image', 'unconverted'].includes(no
 const isShut = (node: PmNode | null) => !node || node.type.name === 'heading' || endsHard(node);
 
 /**
- * Whether a subchapter ends at `pos` with no line to write on: under such a block or its own name (an empty one), and a
- * heading or nothing comes after.
+ * Whether a subchapter ends at `pos` with no line to write on: under such a block with another heading or nothing after
+ * it, or under a heading (its own name, when it is empty) with the next subchapter or nothing after it.
  */
 function isDeadEnd(doc: PmNode, pos: number): boolean {
   const $pos = doc.resolve(pos);
-  const next = $pos.nodeAfter;
-  return $pos.depth === 0 && !!$pos.nodeBefore && isShut($pos.nodeBefore) && (!next || next.type.name === 'heading');
+  const { nodeBefore: last, nodeAfter: next } = $pos;
+  if ($pos.depth !== 0 || !last || !isShut(last)) return false;
+  return !next || (endsHard(last) ? next.type.name === 'heading' : isTitle(next));
 }
 
 /**
@@ -143,7 +144,11 @@ export class EndLine extends GapCursor {
   override getBookmark(): SelectionBookmark {
     const bookmark = (pos: number): SelectionBookmark => ({
       map: (mapping) => bookmark(mapping.map(pos)),
-      resolve: (doc) => EndLine.at(doc, pos),
+      // Undo and Redo give the line back where it was, also the one Delete left above a name, after text.
+      resolve: (doc) => {
+        const $pos = doc.resolve(pos);
+        return $pos.depth === 0 && $pos.nodeAfter?.type.name === 'heading' ? new EndLine($pos) : EndLine.at(doc, pos);
+      },
     });
     return bookmark(this.head);
   }
@@ -364,9 +369,10 @@ function changedSpans(transactions: readonly Transaction[]): { from: number; to:
 
 /**
  * The caret after a change that would else be left where the next letter costs something the change did not touch: in
- * a name (of another subchapter), or over a whole block. Only an edit made in a name changes it. It happens after a
- * table or a picture is pasted or deleted at the end of a subchapter, and with Undo and Redo, where the history takes
- * "near the end of the change", for a block put before a name that is the name.
+ * a name, or over a whole block. A name keeps the caret when the change reached into it (it was typed into, pasted or
+ * dropped there) or the caret was in it already. It happens after a table or a picture is pasted or deleted at the end
+ * of a subchapter, when a picture that could not be stored is taken away, and with Undo and Redo, where the history
+ * takes "near the end of the change", for a block put before a name that is the name.
  */
 function offTheUntouched(
   transactions: readonly Transaction[],
@@ -386,19 +392,29 @@ function offTheUntouched(
   const under = spans.length > 0 && spans.every((span) => span.from >= to - 1);
   if (name) {
     const bid = String(name.attrs['bid']);
-    // Changed, or not there before.
-    const was = old.doc.content.content.find((node) => node.type.name === 'heading' && node.attrs['bid'] === bid);
-    if (!was?.eq(name)) return selection;
     if (history) {
+      // Changed, or not there before.
+      const was = old.doc.content.content.find((node) => node.type.name === 'heading' && node.attrs['bid'] === bid);
+      if (!was?.eq(name)) return selection;
       const undone = redoDepth(state) > redoDepth(old);
       if (undone && partsKey.getState(state)?.stood.some((at) => at.bid === bid && at.doc.eq(doc))) return selection;
     } else {
-      const { $from: before, empty } = old.selection;
-      // The caret was in this name already, or went up to it with the empty line under it (Backspace).
-      if (before.parent.type.name === 'heading' && before.parent.attrs['bid'] === name.attrs['bid']) return selection;
-      if (under && empty && before.depth === 1 && before.parent.content.size === 0) return selection;
+      // By where the change happened, not by the id: a pasted copy still has the original's.
+      // Past its opening: a change that only closes what was above it around the name is not in the name.
+      if (spans.some((span) => span.from <= to - 1 && span.to > from + 1)) return selection;
+      // The caret was in it (by its place: a split gives a name a new id).
+      let at: number | null = old.selection.$from.parent.type.name === 'heading' ? old.selection.from : null;
+      for (const tr of transactions) {
+        const next = at === null ? null : tr.mapping.mapResult(at);
+        at = next && !next.deleted ? next.pos : null;
+      }
+      if (at !== null && at > from && at < to) return selection;
     }
-  } else if (spans.some((span) => span.from < to && span.to > from)) return selection;
+  } else {
+    if (spans.some((span) => span.from < to && span.to > from)) return selection;
+    const was = old.selection;
+    if (!history && was instanceof NodeSelection && was.node === (selection as NodeSelection).node) return selection;
+  }
   const at = under ? Math.max(to, spans[0]!.to) : from;
   const near = EndLine.at(doc, at);
   if (near.$from.parent.type.name !== 'heading') return near;
@@ -630,7 +646,9 @@ export function partsPlugin(on = false, onRefused: () => void = () => undefined)
       if (transactions.some((tr) => tr.getMeta(partsKey) || tr.getMeta(PASTED_BEFORE))) return null;
       const on = partsKey.getState(state)?.on;
       if (transactions.some((tr) => tr.docChanged)) {
-        if (!transactions.some(isAuthors)) return on ? toTheChange(transactions, state) : null;
+        // What the editor does by itself: a picture taken away must not leave the caret in a name either.
+        if (!transactions.some(isAuthors))
+          return (on ? toTheChange(transactions, state) : null) ?? afterEdit(transactions, old, state);
         return (on ? keepInPart(old, state) : null) ?? afterEdit(transactions, old, state);
       }
       if (!on || !transactions.some((tr) => tr.selectionSet)) return null;
@@ -655,16 +673,16 @@ export function partsPlugin(on = false, onRefused: () => void = () => undefined)
       handleKeyDown: (view, event) => {
         const { selection } = view.state;
         if (selection instanceof EndLine) {
-          // Back and Forward of the browser on Windows and Linux.
-          if (!isMac() && event.altKey && !event.ctrlKey && /^Arrow(Left|Right)$/.test(event.key)) return false;
           if (FORMATS.has(shortcut(event))) {
             // The line is made first, and the shortcut then applies to it.
             writeEndLine(view);
             return false;
           }
           if (!passesOnLine(event)) return true;
-          // Back to the block above.
-          if (event.key === 'ArrowUp' || event.key === 'ArrowLeft') {
+          // Back to the block above; with Backspace when it is text (a picture or a table it selects).
+          const above = selection.$from.nodeBefore;
+          const toText = event.key === 'Backspace' && !!above && !isShut(above);
+          if (toText || event.key === 'ArrowUp' || event.key === 'ArrowLeft') {
             const back = Selection.findFrom(selection.$from, -1);
             if (back) view.dispatch(view.state.tr.setSelection(back).scrollIntoView());
             return true;
@@ -677,6 +695,15 @@ export function partsPlugin(on = false, onRefused: () => void = () => undefined)
       handleClick: (view, _pos, event) => event.target === view.dom && toEndLine(view, event.clientY),
       handleDOMEvents: {
         // The line has no place in the DOM's selection: one left from before would be read back, into the heading.
+        // Back and Forward of the browser on Windows and Linux: kept from ProseMirror, which would move the caret
+        // (Right, into the name) and take the key.
+        keydown: (view, event) =>
+          view.state.selection instanceof EndLine &&
+          !isMac() &&
+          event.altKey &&
+          !event.ctrlKey &&
+          !event.metaKey &&
+          /^Arrow(Left|Right)$/.test(event.key),
         focus: (view) => {
           if (view.state.selection instanceof EndLine) view.focus();
           return false;
@@ -787,7 +814,26 @@ export const Parts = Extension.create<{ onRefused: () => void }>({
         return true;
       },
       Backspace: empty,
-      Delete: empty,
+      // On an empty line above a name: the line goes and the caret stays at its place, on the line that is only drawn.
+      // The editor's own deletion would move it to the end of the text above.
+      Delete: () => {
+        if (empty()) return true;
+        const { state, view } = this.editor;
+        const { $from, empty: collapsed } = state.selection;
+        const line = collapsed && $from.depth === 1 && $from.parent.type.name === 'paragraph';
+        if (!line || $from.parent.content.size > 0) return false;
+        if (state.doc.maybeChild($from.index(0) + 1)?.type.name !== 'heading') return false;
+        const tr = state.tr.delete($from.before(), $from.after());
+        const there = new EndLine(tr.doc.resolve($from.before()));
+        // A move of its own: nothing is to put the line back.
+        view.dispatch(
+          tr
+            .setSelection(there)
+            .setMeta(partsKey, { move: true } satisfies PartsMeta)
+            .scrollIntoView(),
+        );
+        return true;
+      },
       'Mod-a': () => {
         const { state, view } = this.editor;
         const value = partsKey.getState(state);
