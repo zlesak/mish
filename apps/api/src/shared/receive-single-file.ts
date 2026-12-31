@@ -4,6 +4,7 @@ import type { Request } from 'express';
 import { safeFileName } from '@mish/model-files';
 import { DATABASE_RETRY_AFTER_S, err, isDatabaseUnavailable, ok, type AppError, type Result } from '@mish/service-kit';
 import { onRequestLost } from './request-lost';
+import { suspendRequestLimit } from './request-limit';
 
 const MB = 1024 * 1024;
 /** Longest value of a text field, in bytes; a longer one counts as not sent. */
@@ -110,11 +111,14 @@ export async function receiveSingleFile<T>(
     // The file part being read. A cut upload must END it with an error: busboy does not end its file stream when the
     // request closes early, so whoever reads it would wait forever and what it stored would stay.
     let current: Readable | undefined;
+    // From here the upload's own deadline holds instead of the limit of every request.
+    const restoreRequestLimit = suspendRequestLimit(request);
     /** True for the first answer only. */
     const claim = (): boolean => {
       clearTimeout(deadline);
       if (answered) return false;
       answered = true;
+      restoreRequestLimit();
       return true;
     };
     const settle = (result: Result<Received<T>, AppError>) => {
@@ -125,10 +129,8 @@ export async function receiveSingleFile<T>(
       settle(invalid('/file', code));
     };
     // An upload may not take longer than this (the cleanups' in-flight thresholds depend on it).
-    const deadline = setTimeout(() => {
-      cut('UPLOAD_TOO_SLOW');
-      request.destroy();
-    }, uploadDeadlineMs(limits.maxDurationS));
+    // The request stays open: the refusal still has to reach the client, which closes the connection with it.
+    const deadline = setTimeout(() => cut('UPLOAD_TOO_SLOW'), uploadDeadlineMs(limits.maxDurationS));
     deadline.unref();
 
     bb.on('field', (name, value, info) => {

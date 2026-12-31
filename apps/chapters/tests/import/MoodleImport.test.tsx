@@ -643,6 +643,18 @@ describe('#571: the import dialog does not hide that an import succeeded', () =>
     expect(within(dialog).queryByRole('button', { name: tx('failed.retry') })).toBeNull();
   });
 
+  it('a connection too slow for the upload is said so', async () => {
+    const { ApiError } = await import('@mish/api-client');
+    upload.answer = async () => {
+      const errors = [{ pointer: '/file', code: 'UPLOAD_TOO_SLOW' }];
+      throw new ApiError({ type: 'about:blank', title: 'x', status: 400, code: 'REQUEST_INVALID', errors });
+    };
+    const { dialog } = await startAnImport();
+    const notice = await focusedOutcome(dialog, { name: tx('failed.slowTitle') });
+    expect(notice.textContent).toContain(tx('failed.slow'));
+    expect(within(dialog).queryByRole('button', { name: tx('failed.retry') })).toBeNull();
+  });
+
   const running = (dialog: HTMLElement) => within(dialog).getByRole('group', { name: tx('progress.label') });
   const cutOff = async () => {
     throw new UploadInterruptedError();
