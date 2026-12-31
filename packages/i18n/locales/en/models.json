@@ -166,7 +166,12 @@
       "hide": "Hide model information",
       "show": "Show model information"
     },
-    "scene": "3D model"
+    "scene": "3D model",
+    "jump": {
+      "label": "Parts of the panel",
+      "areas": "Problem areas",
+      "selections": "Student selections"
+    }
   },
   "conflict": {
     "title": "The model has changed meanwhile",

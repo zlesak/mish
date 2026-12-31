@@ -52,5 +52,9 @@
       "text": "Server zatím nepotvrdil, že se změny uložily. Když odejdete, nemusí se uložit. Když zůstanete, uvidíte tady, jak ukládání dopadlo.",
       "leave": "Odejít"
     }
+  },
+  "sidePanel": {
+    "width": "Šířka panelu",
+    "value": "{percent, number} % šířky"
   }
 }

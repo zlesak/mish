@@ -167,6 +167,10 @@
       "submitUnknownText": "⟦{name}. ÓÓťěvřěěťě póókůš: bůůď v ňěm bůůďěťěě pókřááčóvááť, ňěbóó ůvííďíťěě švé výýšlěďkýý.⟧",
       "check": "⟦Žkóóňťřólóóváť⟧",
       "toResults": "⟦Móójě výýšlěďkýý⟧"
+    },
+    "question": {
+      "hide": "⟦Škřýýť óťáážků⟧",
+      "show": "⟦Žóóbřážííť óťáážků⟧"
     }
   },
   "result": {

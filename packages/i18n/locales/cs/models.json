@@ -166,7 +166,12 @@
       "hide": "Skrýt informace o modelu",
       "show": "Zobrazit informace o modelu"
     },
-    "scene": "3D model"
+    "scene": "3D model",
+    "jump": {
+      "label": "Části panelu",
+      "areas": "Problémové oblasti",
+      "selections": "Výběry studentů"
+    }
   },
   "conflict": {
     "title": "Model se mezitím změnil",

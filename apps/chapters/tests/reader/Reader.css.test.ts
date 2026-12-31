@@ -70,7 +70,7 @@ describe('reader layout', () => {
     expect(WIDE_QUERY).toBe('(width >= 64rem)');
     const wide = reader.slice(reader.indexOf(`@media ${WIDE_QUERY}`));
     expect(declarations(wide, '.columns:not([data-plain])')['grid-template-columns']).toBe(
-      'minmax(min(26rem, 50%), 5fr) minmax(0, 7fr)',
+      'var(--side-panel, minmax(min(26rem, 50%), 5fr)) 0 minmax(0, 7fr)',
     );
     expect(declarations(wide, '.columns:not([data-plain]) .model')['position']).toBe('sticky');
   });
@@ -180,8 +180,7 @@ describe('reader layout', () => {
 
   it('#825: on paper no controls: progress, "Obsah kapitoly", the step links and what belongs to the chapter', () => {
     const print = reader.slice(reader.lastIndexOf('@media print'));
-    const hidden =
-      '.progressBar,\n  .columns .toggle,\n  .columns .nextPrev,\n  .after,\n  .heading a,\n  .heading button';
+    const hidden = '.progressBar,\n  .columns .nextPrev,\n  .after,\n  .heading a,\n  .heading button';
     expect(declarations(print, hidden)['display']).toBe('none');
   });
 
@@ -209,15 +208,19 @@ describe('reader layout', () => {
   });
 });
 
-describe('the arrow that hides the text (#864)', () => {
-  it('takes no height, lies in a gutter of its own and is not printed', () => {
-    const arrow = declarations(reader, '.toggle');
-    expect(arrow['position']).toBe('sticky');
-    expect(arrow['block-size']).toBe('0');
-    expect(declarations(reader, '.columns:not([data-plain], [data-notice]) .textColumn')['padding-inline-end']).toBe(
-      'calc(var(--mish-size-target-min) + var(--mish-space-4))',
+describe('the edge between the text and the scene (#995)', () => {
+  it('has a column without width, and a hidden text takes no room', () => {
+    expect(reader).toContain(
+      'grid-template-columns: var(--side-panel, minmax(min(26rem, 50%), 5fr)) 0 minmax(0, 7fr);',
     );
-    expect(reader).toContain('  .columns .toggle,\n  .columns .nextPrev,');
+    expect(reader).toContain(
+      '.columns:not([data-plain])[data-enlarged] {\n    grid-template-columns: 0 0 minmax(0, 1fr);',
+    );
+    expect(reader).not.toContain('.toggle');
+  });
+
+  it('leaves the half of the handle beside the controls of the scene', () => {
+    expect(reader).toContain('padding-inline-start: calc(var(--mish-size-target-min) / 2);');
   });
 });
 

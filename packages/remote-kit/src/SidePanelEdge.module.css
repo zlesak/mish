@@ -1,0 +1,84 @@
+/* The edge between the panel and the scene (SidePanelEdge). A column without width, as high as the scene and in sight
+   with it, so the handle stands in the middle of the window. */
+.edge {
+  position: sticky;
+  z-index: var(--mish-z-header);
+
+  /* Painted after the scene, which has the same layer and comes later: the layouts give each column its place in the
+     grid, so this moves nothing. Tab follows the DOM: the panel, the edge, the scene. */
+  order: 1;
+  inset-block-start: var(--mish-header-offset, 0);
+  align-self: start;
+  inline-size: 0;
+  block-size: calc(var(--mish-scene-height, 100svh - var(--mish-cookie-bar-height, 0rem)));
+  max-block-size: 100%;
+}
+
+/* Wider than the line it shows, to be taken hold of. */
+.separator {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: calc(-1 * var(--mish-space-3));
+  inline-size: var(--mish-space-6);
+  cursor: col-resize;
+  touch-action: none;
+}
+
+/* A border, not a background: it stays in forced colours. */
+.separator::before {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: calc(50% - var(--mish-border-width));
+  border-inline-start: var(--mish-border-width) solid var(--mish-color-border);
+}
+
+.separator:hover::before,
+.separator:focus-visible::before,
+.edge[data-dragging] .separator::before {
+  border-inline-start: var(--mish-border-width-strong) solid var(--mish-color-steel);
+}
+
+.separator:focus-visible {
+  outline: var(--mish-focus-width) solid var(--mish-color-focus);
+  outline-offset: calc(-1 * var(--mish-focus-width));
+}
+
+/* A round handle, half over the scene; its box is the target. */
+.handle {
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-start: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: var(--mish-size-target-min);
+  block-size: var(--mish-size-target-min);
+  padding: 0;
+  border: var(--mish-border-width) solid var(--mish-color-border);
+  border-radius: 50%;
+  background: var(--mish-color-surface);
+  color: var(--mish-color-ink);
+  cursor: pointer;
+  translate: -50% -50%;
+}
+
+.handle:hover {
+  background: var(--mish-color-surface-tint);
+}
+
+.handle:focus-visible {
+  outline: var(--mish-focus-width) solid var(--mish-color-focus);
+  outline-offset: var(--mish-focus-offset);
+}
+
+/* A folded panel: the handle stands whole at the edge of the window. */
+.edge[data-folded] .handle {
+  translate: 0 -50%;
+}
+
+@media print {
+  .edge {
+    display: none;
+  }
+}

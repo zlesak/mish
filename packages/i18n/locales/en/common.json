@@ -52,5 +52,9 @@
       "text": "The server has not confirmed yet that your changes are saved. If you leave, they may not be. If you stay, you will see here how the save ended.",
       "leave": "Leave"
     }
+  },
+  "sidePanel": {
+    "width": "Panel width",
+    "value": "{percent, number}% of the width"
   }
 }

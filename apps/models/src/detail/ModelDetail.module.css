@@ -91,12 +91,9 @@
   font-weight: 600;
 }
 
-/* Under the two columns, over the full width: what the students' answers say (#613). */
-.after {
+/* From the top of the panel to its further parts. */
+.jumps {
   display: flex;
-  flex-direction: column;
-  gap: var(--mish-space-6);
-  box-sizing: border-box;
-  inline-size: 100%;
-  padding: var(--mish-space-6) var(--mish-space-4) var(--mish-space-12);
+  flex-wrap: wrap;
+  gap: var(--mish-space-2);
 }

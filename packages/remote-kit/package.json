@@ -12,6 +12,7 @@
     "./save": "./src/save.ts",
     "./listing": "./src/listing.ts",
     "./scene-layout": "./src/sceneLayout.ts",
+    "./side-panel": "./src/SidePanelEdge.tsx",
     "./model-picture": "./src/ModelPicture.tsx"
   },
   "scripts": {
