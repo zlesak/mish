@@ -4,7 +4,17 @@
 import type { ReactElement } from 'react';
 
 export type ToolbarIconName =
-  'undo' | 'redo' | 'bold' | 'italic' | 'underline' | 'strike' | 'code' | 'link' | 'bulletList' | 'orderedList';
+  | 'undo'
+  | 'redo'
+  | 'bold'
+  | 'italic'
+  | 'underline'
+  | 'strike'
+  | 'code'
+  | 'link'
+  | 'bulletList'
+  | 'orderedList'
+  | 'parts';
 
 const shapes: Record<ToolbarIconName, ReactElement> = {
   undo: (
@@ -31,6 +41,12 @@ const shapes: Record<ToolbarIconName, ReactElement> = {
     </>
   ),
   bulletList: <path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01" />,
+  parts: (
+    <>
+      <path d="M3 4h18v6H3zM3 14h18" />
+      <path d="M3 18h18" />
+    </>
+  ),
   orderedList: (
     <>
       <path d="M10 6h11M10 12h11M10 18h11" />

@@ -2,7 +2,7 @@
 // interface: the document goes in and comes out as the block JSON of @mish/content (ChapterContent, R33), so the page,
 // the Kontrola panel, the subchapter models, the preview and the save never depend on the library. The library's
 // adapter is the only module that imports it, and it is loaded lazily on the editor routes only (nfr.md `editor` row).
-import type { ComponentType, Ref } from 'react';
+import type { ComponentType, ReactNode, Ref } from 'react';
 import type { AreaRef, ChapterContent } from '@mish/content';
 
 /** An area of a model the teacher may link text to (texture area from the model's area CSV). */
@@ -33,6 +33,8 @@ export interface ContentEditorHandle {
    * the area link shortcut changes it (#390); without such a link the caret goes to the block's start.
    */
   focusBlock: (blockId: string, areaLink?: AreaLinkTarget) => void;
+  /** Opens the subchapter of a block (`''` = the introduction) without taking the keyboard (CH-060). */
+  showBlock: (blockId: string) => void;
   /** Wraps the current selection in an area link (`mark.texture-link`), or changes the link the caret is in. */
   insertAreaLink: (area: AreaRef) => void;
 }
@@ -53,6 +55,13 @@ export interface ContentEditorProps {
    * is in. The page opens its area dialog and calls `insertAreaLink` with the choice.
    */
   onAreaLinkRequest: (current: AreaRef | null) => void;
+  /** Editing by subchapter (CH-060): one level-1 heading with its text is shown, the rest of the document is hidden. */
+  byPart: boolean;
+  onByPartChange: (byPart: boolean) => void;
+  /** The shown subchapter's heading id (`''` = the introduction). */
+  onPartChange: (key: string) => void;
+  /** What stands beside the text while editing by subchapter. */
+  aside?: ReactNode;
   /** The editor failed to start (the page shows "Editor se nepodařilo spustit"). */
   onError: (error: unknown) => void;
   ref?: Ref<ContentEditorHandle>;

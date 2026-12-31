@@ -104,6 +104,9 @@ function mount(props: Partial<ContentEditorProps> = {}, strict = false) {
           onChange={onChange}
           onAreaLinkRequest={onAreaLinkRequest}
           onError={onError}
+          byPart={false}
+          onByPartChange={() => undefined}
+          onPartChange={() => undefined}
           {...props}
         />
       </QueryClientProvider>
@@ -1136,7 +1139,7 @@ describe('Tiptap adapter', () => {
       mount();
       await ready();
       const toolbar = screen.getByRole('toolbar');
-      expect(toolbar.querySelectorAll('.mish-editor-tool')).toHaveLength(10);
+      expect(toolbar.querySelectorAll('.mish-editor-tool')).toHaveLength(11);
       wide = true;
       await act(async () => fontsLoaded());
       await waitFor(() => expect(within(toolbar).getByRole('button', { name: t('editor.toolbar.more') })).toBeTruthy());
@@ -1224,9 +1227,10 @@ describe('Tiptap adapter', () => {
       // What moved is in "Další", in the row's order, and works from there.
       const u = userEvent.setup();
       await openMenu(u, t('editor.toolbar.more'));
-      expect(screen.getAllByRole('menuitem', { hidden: true }).map(menuItemName)).toEqual(
-        ['undo', 'redo', 'strike', 'code', 'orderedList'].map((name) => t(`editor.toolbar.${name}`)),
-      );
+      expect(screen.getAllByRole('menuitem', { hidden: true }).map(menuItemName)).toEqual([
+        ...['undo', 'redo', 'strike', 'code', 'orderedList'].map((name) => t(`editor.toolbar.${name}`)),
+        t('editor.parts.byPart'),
+      ]);
       await closeMenu(u);
       act(() => ref.current!.focusBlock('p1'));
       select('chocholík');
@@ -1246,7 +1250,7 @@ describe('Tiptap adapter', () => {
       act(() => resized());
       await waitFor(() => expect(tool(t('editor.toolbar.code'))).toBeTruthy());
       expect(within(toolbar).queryByRole('button', { name: t('editor.toolbar.more') })).toBeNull();
-      expect(toolbar.querySelectorAll('.mish-editor-tool')).toHaveLength(10);
+      expect(toolbar.querySelectorAll('.mish-editor-tool')).toHaveLength(11);
     } finally {
       vi.unstubAllGlobals();
       delete (HTMLElement.prototype as { clientWidth?: unknown }).clientWidth;
