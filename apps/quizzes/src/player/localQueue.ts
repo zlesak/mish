@@ -20,7 +20,7 @@ import {
 import type { SavedAnswer, StudentAnswer } from '@mish/api-client/assessment';
 
 /** The database (deleted by signOut, @mish/auth). */
-export const QUEUE_DB: (typeof LOCAL_DATABASES)[number] = 'mish-attempts';
+export const QUEUE_DB: (typeof LOCAL_DATABASES)[0] = 'mish-attempts';
 const STORE = QUEUE_STORE;
 /** R44: the server accepts writes up to `deadline + 15 s` (apps/api assessment/time.ts TOLERANCE_MS). */
 export const TOLERANCE_MS = QUEUE_TOLERANCE_MS;
@@ -260,6 +260,7 @@ export class AttemptQueue {
     const written = this.chain;
     this.chain = written.then(async () => {
       if (this.closed || this.failed) return;
+      // eslint-disable-next-line mish/no-dropped-rejection -- a record left over is merged and removed again at the next load
       for (const key of others) await this.store.delete(key).catch(() => undefined);
     });
   }
@@ -280,6 +281,7 @@ export class AttemptQueue {
   /** Submitted or closed: the record goes, and no late write brings it back. */
   clear(): Promise<void> {
     this.closed = true;
+    // eslint-disable-next-line mish/no-dropped-rejection -- a record left over is checked against the server at the next visit
     this.chain = this.chain.then(() => this.store.delete(this.key).catch(() => undefined));
     return this.chain;
   }

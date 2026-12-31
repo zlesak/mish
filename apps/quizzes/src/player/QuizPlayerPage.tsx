@@ -104,6 +104,7 @@ async function lostOf(
   if (attempt.state === 'in-progress') return null;
   // Every tab's record of the attempt counts (#234).
   const lost = notCounted(entriesList(mergeEntries(records)), attempt.savedAnswers);
+  // eslint-disable-next-line mish/no-dropped-rejection -- a record left over is read and removed at the next visit
   for (const record of records) await store.delete(record.key).catch(() => undefined);
   return lost.length === 0
     ? null
@@ -181,11 +182,13 @@ function Player({ Page, quizId }: { Page: ComponentType<RemotePageProps>; quizId
       // Read again now, not the list of the page load: another tab may have written since (#234; "Pokračovat" can come
       // minutes after the load, and adopting a stale list would delete answers that tab wrote meanwhile).
       const latest =
+        // eslint-disable-next-line mish/no-dropped-rejection -- the records read with the page are used instead
         store && userId ? await loadForQuiz(store, userId, attempt.quizId, Date.now()).catch(() => null) : null;
       const own = (latest ?? recordsRef.current).filter((r) => r.attemptId === attempt.attemptId);
       if (attempt.state !== 'in-progress') {
         takeBack(attempt.quizId);
         // Closed while the answers waited in this browser: say which were not counted (ASM-063) before the result.
+        // eslint-disable-next-line mish/no-dropped-rejection -- without it the lost card is left out and the result is shown
         const lost = store && own.length > 0 ? await lostOf(store, own, attempt).catch(() => null) : null;
         if (lost) return setPhase(takesFocus() ? { ...lost, focus: true } : lost);
         // #384: the student expected to continue, but the server closed it past the deadline: say so, as the player
@@ -237,6 +240,7 @@ function Player({ Page, quizId }: { Page: ComponentType<RemotePageProps>; quizId
           const lost = store
             ? await lostOf(store, own).catch(async () => {
                 // The attempt cannot be read, but it does not run: the record waits, and a sign-out asks nobody (NAV-006).
+                // eslint-disable-next-line mish/no-dropped-rejection -- the record stays as it was; only a sign-out asks about it
                 for (const r of own) await store.put({ ...r, closed: true }).catch(() => undefined);
                 return null;
               })

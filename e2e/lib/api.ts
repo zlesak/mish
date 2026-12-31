@@ -10,6 +10,7 @@ import { passwordOf, type TestUser } from './keycloak';
 import { allModelFiles, type UploadFile } from './models';
 import { makePng } from './png';
 import { grantWithRetry } from './token-retry';
+import { withinUploadLimit } from './upload-limit';
 
 const TERMINAL = new Set(['succeeded', 'failed', 'cancelled']);
 
@@ -159,10 +160,8 @@ export async function settle(api: APIRequestContext, operation: Operation, timeo
 
 /** Uploads one file to the staging area and waits for its file-check; returns the upload id. */
 export async function uploadFileViaApi(api: APIRequestContext, file: UploadFile): Promise<string> {
-  const response = await api.post('/api/models/uploads', {
-    headers: { 'Idempotency-Key': randomUUID() },
-    multipart: { file },
-  });
+  const headers = { 'Idempotency-Key': randomUUID() };
+  const response = await withinUploadLimit(() => api.post('/api/models/uploads', { headers, multipart: { file } }));
   const done = await settle(api, (await expectOk(response, `upload ${file.name}`)) as Operation);
   const uploadId = done.result?.uploadId;
   if (!uploadId) throw new Error(`upload ${file.name}: no uploadId`);
@@ -194,10 +193,10 @@ export async function createModelViaApi(
       },
     ],
   };
-  const created = await api.post('/api/models', {
-    headers: { 'Idempotency-Key': randomUUID() },
-    data: { name, files, ...(picture && { picture }) },
-  });
+  const headers = { 'Idempotency-Key': randomUUID() };
+  const created = await withinUploadLimit(() =>
+    api.post('/api/models', { headers, data: { name, files, ...(picture && { picture }) } }),
+  );
   const processed = await settle(api, (await expectOk(created, `create model ${name}`)) as Operation);
   const modelId = processed.resource?.id;
   if (!modelId) throw new Error(`create model ${name}: no model id`);
@@ -209,9 +208,8 @@ export async function createModelViaApi(
 }
 
 async function uploadPictureViaApi(api: APIRequestContext): Promise<string> {
-  const response = await api.post('/api/models/pictures', {
-    multipart: { file: { name: 'picture.png', mimeType: 'image/png', buffer: makePng(780, 540) } },
-  });
+  const file = { name: 'picture.png', mimeType: 'image/png', buffer: makePng(780, 540) };
+  const response = await withinUploadLimit(() => api.post('/api/models/pictures', { multipart: { file } }));
   return ((await expectOk(response, 'upload model picture')) as { pictureId: string }).pictureId;
 }
 

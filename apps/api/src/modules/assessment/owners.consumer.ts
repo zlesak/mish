@@ -1,19 +1,8 @@
 import { Inject, Injectable, type OnModuleInit } from '@nestjs/common';
 import type { ClientSession, MongoClient } from 'mongodb';
-import { KIT_MONGO, OutboxRelay, type EventConsumer, type EventEnvelope } from '@mish/service-kit';
+import { KIT_MONGO, OutboxRelay, readEvent, type EventConsumer, type EventEnvelope } from '@mish/service-kit';
+import { EVENTS } from '../../shared/events';
 import { QUIZ_OWNERS_COLLECTION, type QuizOwnerDocument } from './attempt';
-
-/** docs/events.md as `quizzes` publishes them (version 1). Only the fields this projection reads. */
-interface QuizChanged {
-  quizId: string;
-  ownerId: string | null;
-  version: number;
-}
-interface QuizDeleted {
-  quizId: string;
-  ownerId: string | null;
-  version: number;
-}
 
 export const QUIZ_OWNERS_CONSUMER = 'assessment.quiz-owners';
 
@@ -39,19 +28,16 @@ export class QuizOwnersConsumer implements OnModuleInit, EventConsumer {
   }
 
   async handle(event: EventEnvelope, session: ClientSession): Promise<void> {
-    const data = event.data as QuizChanged | QuizDeleted;
-    if (typeof data?.quizId !== 'string' || typeof data.version !== 'number') {
-      throw new Error(`${event.type} without quizId/version`);
-    }
+    const { type, data } = readEvent(EVENTS, this.types, event);
     const owners = this.mongo.db().collection<QuizOwnerDocument>(QUIZ_OWNERS_COLLECTION);
-    const ownerId = typeof data.ownerId === 'string' ? data.ownerId : null;
+    const { ownerId } = data;
     // Read then write in the relay's transaction (a duplicate-key error would abort it): a concurrent delivery of
     // another event of the same quiz conflicts on this document and is retried.
     const prev = await owners.findOne({ _id: data.quizId }, { session });
     if (prev !== null && prev.version >= data.version) return; // older, repeated, or after the tombstone
     await owners.updateOne(
       { _id: data.quizId },
-      { $set: { ownerId, version: data.version, deleted: event.type === 'QuizDeleted' } },
+      { $set: { ownerId, version: data.version, deleted: type === 'QuizDeleted' } },
       { upsert: true, session },
     );
   }

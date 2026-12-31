@@ -82,11 +82,17 @@ describe('the interactive part', () => {
     vi.useFakeTimers();
     show(false);
     // A model drawn at once flashes no message and announces none.
-    act(() => vi.advanceTimersByTime(999));
+    act(() => {
+      vi.advanceTimersByTime(999);
+    });
     expect(stage.status).toBeNull();
-    act(() => vi.advanceTimersByTime(1));
+    act(() => {
+      vi.advanceTimersByTime(1);
+    });
     expect(stage.status).toBe(t('stage.loading'));
-    act(() => vi.advanceTimersByTime(19_000));
+    act(() => {
+      vi.advanceTimersByTime(19_000);
+    });
     expect(stage.status).toBe(t('stage.late'));
     act(() => stage.onLive());
     expect(stage.status).toBeNull();
@@ -99,9 +105,13 @@ describe('the interactive part', () => {
   it('after 20 s without a model offers the names, and the letters when the model still comes', () => {
     vi.useFakeTimers();
     show(false);
-    act(() => vi.advanceTimersByTime(19_000));
+    act(() => {
+      vi.advanceTimersByTime(19_000);
+    });
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'A' }).disabled).toBe(true);
-    act(() => vi.advanceTimersByTime(1000));
+    act(() => {
+      vi.advanceTimersByTime(1000);
+    });
     expect(screen.queryByRole('button', { name: 'A' })).toBeNull();
     expect(document.querySelector('#quiz button')!.hasAttribute('disabled')).toBe(false);
     expect(document.querySelector('#model button')).toBeNull();
@@ -115,7 +125,9 @@ describe('the interactive part', () => {
   it('does not change the choices under the focus when the model comes late: letters from the restart', () => {
     vi.useFakeTimers();
     show(false);
-    act(() => vi.advanceTimersByTime(20_000));
+    act(() => {
+      vi.advanceTimersByTime(20_000);
+    });
     const focused = document.querySelector<HTMLButtonElement>('#quiz button')!;
     act(() => focused.focus());
     act(() => stage.onLive());
@@ -142,7 +154,9 @@ describe('the interactive part', () => {
     for (const above of [container.querySelector('h1')!, chapter!, model!])
       above.getBoundingClientRect = () => ({ top: -500 }) as DOMRect;
     quiz!.getBoundingClientRect = () => ({ top: container.querySelector('#model button') ? 429 : 397 }) as DOMRect;
-    act(() => vi.advanceTimersByTime(20_000));
+    act(() => {
+      vi.advanceTimersByTime(20_000);
+    });
     expect(scrollBy.mock.calls).toEqual([[{ top: -32, behavior: 'instant' }]]);
     act(() => stage.onLive());
     expect(scrollBy.mock.calls.at(-1)).toEqual([{ top: 32, behavior: 'instant' }]);
@@ -172,7 +186,9 @@ describe('the interactive part', () => {
   it('keeps the names once the reader has answered with one, also when the model comes', () => {
     vi.useFakeTimers();
     show(false);
-    act(() => vi.advanceTimersByTime(20_000));
+    act(() => {
+      vi.advanceTimersByTime(20_000);
+    });
     fireEvent.click(document.querySelector('#quiz button')!);
     act(() => stage.onLive());
     expect(screen.queryByRole('button', { name: 'A' })).toBeNull();

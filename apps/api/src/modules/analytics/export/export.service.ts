@@ -9,6 +9,7 @@ import {
   type AppConfig,
   type LearningStatement,
   noteIdempotentWrite,
+  withTransaction,
 } from '@mish/service-kit';
 import { pipeToUpload } from '../../../shared/gridfs-upload';
 import { OperationsService, type OperationContext, type OperationView } from '../../operations';
@@ -78,17 +79,11 @@ export class LearningExportService implements OnModuleInit {
     const count = await db
       .collection<LearningStatement>(STATEMENTS_COLLECTION)
       .countDocuments(scopeFilter(scope, await objectors(db)));
-    const session = this.mongo.startSession();
-    let view: OperationView;
-    try {
-      view = await session.withTransaction(async () => {
-        const started = await this.operations.start(session, { kind: EXPORT_KIND, initiatorId, input: scope });
-        await noteIdempotentWrite(session, { id: started.id });
-        return started;
-      });
-    } finally {
-      await session.endSession();
-    }
+    const view: OperationView = await withTransaction(this.mongo, async (session) => {
+      const started = await this.operations.start(session, { kind: EXPORT_KIND, initiatorId, input: scope });
+      await noteIdempotentWrite(session, { id: started.id });
+      return started;
+    });
     const filter =
       scope.quizId !== undefined
         ? { type: 'quiz', id: scope.quizId }

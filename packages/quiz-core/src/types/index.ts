@@ -111,15 +111,7 @@ export interface QuizInput {
  * What normalizeQuiz returns: tidied and with ids, but NOT validated. Every field is `unknown`, so it cannot be passed
  * where a Quiz is expected; it is one only when validateQuiz finds nothing (parseQuiz does both).
  */
-export interface NormalizedQuiz {
-  readonly name: unknown;
-  readonly description: unknown;
-  readonly chapterId: unknown;
-  readonly timeLimit: unknown;
-  readonly maxAttempts: unknown;
-  readonly showCorrectAnswers: unknown;
-  readonly questions: unknown;
-}
+export type NormalizedQuiz = { readonly [Field in keyof Quiz]: unknown };
 
 /**
  * One validation or check finding: a JSON Pointer into the quiz body, a code for the text catalogue (FE-06) and

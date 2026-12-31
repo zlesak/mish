@@ -133,6 +133,7 @@ export default function MoodleImportDialog({ onClose, onOpenEditor, onImported, 
       if (target) return; // the editor shows the chapter's name already
       getChapterSummary(summary.chapterId).then(
         (chapter) => setPhase({ kind: 'done', summary, name: chapter.name ?? null }),
+        // eslint-disable-next-line mish/no-dropped-rejection -- only the name is missing: the import is already shown as done
         () => undefined,
       );
     } else setPhase({ kind: 'failed', problem: finished.error ?? { code: 'INTERNAL_ERROR' } });

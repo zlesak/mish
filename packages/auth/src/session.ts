@@ -217,6 +217,7 @@ export function createAuthClient(options: AuthClientOptions): AuthClient {
     // not keep the user signed in.
     Promise.resolve()
       .then(() => options.clearLocalData?.())
+      // eslint-disable-next-line mish/no-dropped-rejection -- a failed clean-up must not keep the user signed in, see above
       .catch(() => undefined);
 
   /** The page is given up: nothing more is sent from it. */
@@ -421,6 +422,7 @@ export function createAuthClient(options: AuthClientOptions): AuthClient {
       // The window opens now, with the click still counting; the address follows.
       const address = port().then((p) => p.signinUrl({ returnTo: '/', mode: 'popup' }));
       // With a blocked window nobody waits for the address.
+      // eslint-disable-next-line mish/no-dropped-rejection -- awaited by popupSignin; this only covers a blocked window
       address.catch(() => undefined);
       const callback = await options.popupSignin(address);
       const p = await port();

@@ -8,7 +8,6 @@ import {
   editorQueryKey,
   failureOutcome,
   isApiError,
-  isUnanswered,
   nextVersion,
   publishSaved,
   sameContent,
@@ -33,6 +32,7 @@ import {
 import type { ChapterContent } from '@mish/content';
 import { useTranslation } from '@mish/i18n';
 import type { RemoteAppProps } from '@mish/mf-config/contract';
+import { toastSaved, useSaveRun, warnLeft, warnLeftSave } from '@mish/remote-kit/save';
 import { useLeaveGuard } from '@mish/ui/leave-guard';
 import { useLocalDraft } from '@mish/ui/local-draft';
 import { useFailureFocus } from '@mish/ui/notification';
@@ -117,6 +117,7 @@ export function useChapterSave(input: ChapterSaveInput) {
   const fromRef = useRef('main');
   // The latest press of a save button: an earlier one that still waits for the editor is dropped (#881).
   const pressRef = useRef(0);
+  const running = useSaveRun();
 
   const dirty = saving === null && form.changed;
   // #715: a delete loses nothing; any other save on its way is unsaved work until the server has answered.
@@ -200,6 +201,7 @@ export function useChapterSave(input: ChapterSaveInput) {
   }
 
   async function requestSave(intent: SaveIntent) {
+    if (running.isRunning()) return;
     dispatch({ type: 'writeAsked' });
     const press = ++pressRef.current;
     // A press that takes over from a waiting one also takes over what was lost since.
@@ -236,7 +238,10 @@ export function useChapterSave(input: ChapterSaveInput) {
 
   const markSave = useSaveMark(form);
 
-  async function save(intent: SaveIntent, content: ChapterContent, access?: PublishAccessBody) {
+  const save = (intent: SaveIntent, content: ChapterContent, access?: PublishAccessBody) =>
+    running.run(() => write(intent, content, access));
+
+  async function write(intent: SaveIntent, content: ChapterContent, access?: PublishAccessBody) {
     setOpen(null);
     // Also takes back what was said about an earlier publish.
     dispatch({ type: 'saveStarted', kind: intent });
@@ -368,25 +373,17 @@ export function useChapterSave(input: ChapterSaveInput) {
           if (guard.isOpen()) void queryClient.resetQueries({ queryKey: copy });
         } else await keepTyped();
         // #574: the editor was left meanwhile; the author stays where they are.
-        if (!guard.isOpen())
-          return showToast({
-            tone: 'warning',
-            title: gone ? t('editor.left.gone') : t('editor.publishFailed.title'),
-            description: body.name,
-          });
+        if (!guard.isOpen()) return warnLeft(gone ? t('editor.left.gone') : t('editor.publishFailed.title'), body.name);
         guard.release(hrefs.edit(basePath, id), undefined, true);
       } else if (!guard.isOpen()) {
         // #584: nothing on screen shows the failure any more. Without an answer the chapter may be saved all the same.
-        const title = !sent
-          ? t('editor.left.notSaved')
-          : !isApiError(error) || isUnanswered(error)
-            ? t('editor.left.saveUnknown')
-            : error.code === 'VERSION_CONFLICT'
-              ? t('editor.left.saveConflict')
-              : t('editor.left.notSaved');
+        const texts = {
+          notSaved: t('editor.left.notSaved'),
+          saveUnknown: t('editor.left.saveUnknown'),
+          saveConflict: t('editor.left.saveConflict'),
+        };
         const kept = await keepText();
-        const text = kept ? t('editor.left.draft', { name: body.name }) : body.name;
-        showToast({ tone: 'warning', title, description: text });
+        warnLeftSave(error, sent, texts, kept ? t('editor.left.draft', { name: body.name }) : body.name);
       } else if (isApiError(error) && error.code === 'VERSION_CONFLICT')
         await openConflict(null, !sent, found ? keepText : undefined);
       else if (isApiError(error) && error.status === 422 && error.errors?.length) {
@@ -428,7 +425,7 @@ export function useChapterSave(input: ChapterSaveInput) {
     if (!guard.isOpen()) {
       // Unknown also when the chapter was deleted meanwhile, so nothing says it is saved.
       const title = unknown ? t('editor.publishUnknown.title') : t('editor.publishConflict.title');
-      return showToast({ tone: 'warning', title, description: form.draft.name.trim() });
+      return warnLeft(title, form.draft.name.trim());
     }
     await openConflict({ unknown });
   }
@@ -444,7 +441,7 @@ export function useChapterSave(input: ChapterSaveInput) {
     // #574: a save that ends after the editor was left names the chapter.
     const name = form.draft.name.trim();
     const description = keeps ? t('editor.left.draft', { name }) : name;
-    showToast({ tone: 'success', title: toast, ...(guard.isOpen() ? null : { description }) });
+    toastSaved(toast, guard.isOpen(), description);
     guard.release(hrefs.detail(basePath, id));
   }
 
@@ -469,7 +466,7 @@ export function useChapterSave(input: ChapterSaveInput) {
         const outcome = failureOutcome(error);
         const refused = isApiError(error) && error.status === 404 ? problemText(error) : t('editor.left.notDeleted');
         const title = !sent || outcome === 'refused' ? refused : t('editor.left.deleteUnknown');
-        if (outcome) showToast({ tone: 'warning', title, description: chapter.name ?? '' });
+        if (outcome) warnLeft(title, chapter.name ?? '');
       } else if (isApiError(error) && error.code === 'VERSION_CONFLICT') await openConflict(null, !sent);
       else {
         setOpen(null);

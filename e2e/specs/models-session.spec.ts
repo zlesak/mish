@@ -12,6 +12,7 @@ import { allModelFiles, expectFilesClean, fileInput, fileRow } from '../lib/mode
 import { readSeed } from '../lib/seed';
 import { expectSignedIn, signInFromShell, useSession } from '../lib/session';
 import { texts } from '../lib/texts';
+import { waitOutUploadLimit } from '../lib/upload-limit';
 
 /** "Keycloak" refuses the next token refresh: the session of the page ends. */
 async function refuseNextRefresh(context: BrowserContext): Promise<() => boolean> {
@@ -31,6 +32,7 @@ test(
   async ({ page, context }) => {
     test.setTimeout(120_000);
     await useSession(context, 'alice');
+    await waitOutUploadLimit(page);
     await page.goto('/models/new');
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(texts.models.create.title);
     const name = 'Koule po vypršení přihlášení';

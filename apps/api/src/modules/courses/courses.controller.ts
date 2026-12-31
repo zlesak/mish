@@ -16,14 +16,12 @@ import {
   type ResourceFacts,
 } from '@mish/service-kit';
 import {
-  courseGrantInputSchema,
   courseGrantLocation,
   courseInputSchema,
   courseListQuerySchema,
   courseLocation,
   courseUpdateSchema,
   idSchema,
-  type CourseGrantInput,
   type CourseGrantView,
   type CourseInput,
   type CourseUpdate,
@@ -32,6 +30,7 @@ import {
 import { courseFacts, coursePermissionCheck } from './access';
 import { CourseLoader, type LoadedCourse } from './course.loader';
 import { CoursesService, type OwnersShown } from './courses.service';
+import { accessGrantInputSchema, type AccessGrantInput } from '../../shared/grant-input';
 
 const loaded = (resource: ResourceFacts) => resource.entity as LoadedCourse;
 
@@ -125,7 +124,7 @@ export class CoursesController {
   })
   async createGrant(
     @LoadedResource() resource: ResourceFacts,
-    @Body(new ZodBody(courseGrantInputSchema)) body: CourseGrantInput,
+    @Body(new ZodBody(accessGrantInputSchema)) body: AccessGrantInput,
     @CurrentPrincipal() principal: Principal,
     @Res({ passthrough: true }) res: Response,
   ): Promise<CourseGrantView> {

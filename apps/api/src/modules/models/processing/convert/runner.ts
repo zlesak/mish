@@ -87,7 +87,7 @@ export class ConversionRunner {
       clearTimeout(waitTimer);
       if (started) this.running--;
       // Never hand the slot on before the previous conversion has released it (a skipped one returns early).
-      void previous.then(release);
+      previous.then(release, release);
     }
   }
 
@@ -124,6 +124,7 @@ export class ConversionRunner {
         clearTimeout(timer);
         options.signal.removeEventListener('abort', onAbort);
         ackWaiter?.();
+        // eslint-disable-next-line @typescript-eslint/no-floating-promises -- terminate() of a worker does not reject
         void worker.terminate();
         if ('result' in outcome) resolve(outcome.result);
         else reject(outcome.error);
@@ -154,7 +155,7 @@ export class ConversionRunner {
           worker.postMessage(message, transfer);
         });
 
-      void (async () => {
+      (async () => {
         let batch: Uint8Array[] = [];
         let batchBytes = 0;
         const flush = async () => {
@@ -170,21 +171,19 @@ export class ConversionRunner {
           batchBytes = 0;
           await post({ type: 'chunk', data }, [data.buffer]);
         };
-        try {
-          for await (const chunk of source) {
-            if (settled) return;
-            batch.push(chunk);
-            batchBytes += chunk.byteLength;
-            if (batchBytes >= BATCH_BYTES) await flush();
-          }
+        for await (const chunk of source) {
           if (settled) return;
-          await flush();
-          if (!settled) worker.postMessage({ type: 'end' } satisfies ToWorker);
-        } catch (e) {
-          // Reading the source failed (GridFS): not the file's fault, the operation retries.
-          finish({ error: e });
+          batch.push(chunk);
+          batchBytes += chunk.byteLength;
+          if (batchBytes >= BATCH_BYTES) await flush();
         }
-      })();
+        if (settled) return;
+        await flush();
+        if (!settled) worker.postMessage({ type: 'end' } satisfies ToWorker);
+      })().catch((e: unknown) => {
+        // Reading the source failed (GridFS): not the file's fault, the operation retries.
+        finish({ error: e });
+      });
     });
   }
 }

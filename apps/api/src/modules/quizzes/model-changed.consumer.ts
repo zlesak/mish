@@ -1,7 +1,7 @@
 import { Injectable, type OnModuleInit } from '@nestjs/common';
 import type { ClientSession } from 'mongodb';
-import { OutboxRelay, type EventConsumer, type EventEnvelope } from '@mish/service-kit';
-import { parseModelEvent } from '../../shared/model-event';
+import { OutboxRelay, readEvent, type EventConsumer, type EventEnvelope } from '@mish/service-kit';
+import { EVENTS } from '../../shared/events';
 import { QuizIssueProjection } from './issue-projection';
 
 export const QUIZ_MODEL_CHANGED_CONSUMER = 'quizzes.model-changed';
@@ -11,8 +11,8 @@ export const QUIZ_MODEL_CHANGED_CONSUMER = 'quizzes.model-changed';
  * ModelChanged (areas after a replacement, metadata) and ModelDeleted as the plan names them, and also ModelPublished /
  * ModelUnpublished: a quiz over an unpublished model has the finding MODEL_NOT_PUBLISHED in its detail (R43, QZ-043),
  * and the stored count must be the detail's. Idempotent by eventId (the relay's dedup record commits with these writes,
- * AS-04) and ordered by the model's `version` (QuizIssueProjection). A malformed event can never succeed, so it is
- * dropped rather than retried.
+ * AS-04) and ordered by the model's `version` (QuizIssueProjection). A malformed event is refused
+ * (MalformedEventError, dead-lettered at once).
  */
 @Injectable()
 export class QuizModelChangedConsumer implements OnModuleInit, EventConsumer {
@@ -29,8 +29,7 @@ export class QuizModelChangedConsumer implements OnModuleInit, EventConsumer {
   }
 
   async handle(event: EventEnvelope, session: ClientSession): Promise<void> {
-    const parsed = parseModelEvent(event.data);
-    if (parsed === null) return;
-    await this.projection.recompute(parsed.modelId, parsed.version, session);
+    const { data } = readEvent(EVENTS, this.types, event);
+    await this.projection.recompute(data.modelId, data.version, session);
   }
 }

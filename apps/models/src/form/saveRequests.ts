@@ -43,6 +43,7 @@ export async function storedTreeOf(
   form: { openedProcessing: boolean; filesUnknown: boolean; unsettled: () => readonly Unsettled[] },
 ) {
   if (!form.openedProcessing)
+    // eslint-disable-next-line mish/no-dropped-rejection -- without an answer the held model is used
     return (form.filesUnknown ? await readModel(held.id!).catch(() => undefined) : undefined)?.model ?? held.model;
   const found = await readModel(held.id!);
   // Without files it is a draft whose first processing failed (it stays 'processing' for good) or still runs, and
@@ -68,6 +69,7 @@ export async function publishVersion(
     return undefined;
   } catch (error) {
     if (failureOutcome(error) !== 'unanswered') throw error;
+    // eslint-disable-next-line mish/no-dropped-rejection -- unreadable is not stored: the publish error is thrown
     const found = await readModel(modelId).catch(() => undefined);
     // An edit leaves a published model published: there one version more can be someone else's save.
     if (found && publishedAt(found, own) && (!wasPublished || found.version === own)) return found;

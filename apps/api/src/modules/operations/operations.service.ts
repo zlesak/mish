@@ -23,7 +23,9 @@ import {
   type Problem,
   type Result,
   type ScanRetry,
+  withTransaction,
 } from '@mish/service-kit';
+import { compileFilter } from '../../shared/compile-filter';
 import {
   OPERATIONS_COLLECTION,
   STEP,
@@ -315,28 +317,24 @@ export class OperationsService implements OnModuleInit, OnApplicationBootstrap {
     return this.collection.findOne({ _id: id });
   }
 
+  private accessFilter(filter: PendingFilter, principal: Principal): Filter<OperationDocument> | null {
+    return compileFilter<OperationDocument, 'initiator'>(filter, {
+      initiator: () => ({ initiatorId: principal.sub }),
+    });
+  }
+
   /** Listing as a filter (README "výpisy nevracejí 403", OPS-003): own operations, or all for an unrestricted caller. */
   async list(
     query: ListQuery,
     filter: PendingFilter,
     principal: Principal,
   ): Promise<{ elements: OperationView[]; total: number; page: number }> {
-    const where: Filter<OperationDocument> = {};
-    if (!filter.unrestricted) {
-      const alternatives = filter.anyOf.map(({ when }) => {
-        const clause: Filter<OperationDocument> = {};
-        for (const condition of when) {
-          if (condition === 'initiator') clause.initiatorId = principal.sub;
-          // Fail closed: a condition this list cannot express would otherwise be dropped.
-          else throw new Error(`listOperations cannot filter by condition ${condition}`);
-        }
-        return clause;
-      });
-      if (alternatives.length === 0) return { elements: [], total: 0, page: query.page };
-      where.$or = alternatives;
-    }
-    if (query.state !== undefined) where.state = { $eq: query.state };
-    if (query.kind !== undefined) where.kind = { $eq: query.kind };
+    const access = this.accessFilter(filter, principal);
+    if (access === null) return { elements: [], total: 0, page: query.page };
+    const and: Filter<OperationDocument>[] = [access];
+    if (query.state !== undefined) and.push({ state: { $eq: query.state } });
+    if (query.kind !== undefined) and.push({ kind: { $eq: query.kind } });
+    const where: Filter<OperationDocument> = and.length === 1 ? access : { $and: and };
     const [docs, total] = await Promise.all([
       this.collection
         .find(where)
@@ -436,15 +434,10 @@ export class OperationsService implements OnModuleInit, OnApplicationBootstrap {
     } else {
       // Fenced (DEVCR M2): the outcome of an attempt commits only while this worker still holds the job's lease, so a
       // stale attempt (lease lost) never overwrites what the attempt that took over decides.
-      const session = job.client.startSession();
-      try {
-        modified = await session.withTransaction(async () => {
-          await job.fence(session);
-          return (await write(job.db.collection<OperationDocument>(OPERATIONS_COLLECTION), session)).modifiedCount;
-        });
-      } finally {
-        await session.endSession();
-      }
+      modified = await withTransaction(job.client, async (session) => {
+        await job.fence(session);
+        return (await write(job.db.collection<OperationDocument>(OPERATIONS_COLLECTION), session)).modifiedCount;
+      });
     }
     if (modified === 1) this.changed(id);
     return modified === 1;

@@ -8,6 +8,7 @@ Sdílené jádro backendu modulárního monolitu (`apps/api`, #17). Moduly impor
 |---|---|---|
 | JWT, matice oprávnění, `@Operation` | `src/auth`, `src/authz`, `src/nest` | AUTH-021 `checkOrder`, D2, D6, D7 ([`docs/security/README.md`](../../docs/security/README.md)) |
 | `Result` / `Problem`, konfigurace, ECS logy, audit, health, odolnost | `src/result`, `src/config`, `src/logging`, `src/audit`, `src/health`, `src/resilience` | KD-02, KD-05, R8, R9, AS-07 |
+| Transakce | `src/mongo` | AS-03 |
 | Outbox a události | `src/events`, `src/outbox` | AS-03, AS-04, T-B3-04 |
 | Fronta úloh | `src/queue` | AS-02, R17, T-B3-05, T-B4-07 |
 | `Idempotency-Key` | `src/idempotency` | OPS-006, AS-04 |
@@ -19,6 +20,13 @@ Sdílené jádro backendu modulárního monolitu (`apps/api`, #17). Moduly impor
 Všechno běží v procesu app (ADR 0001: žádná sedmá komponenta). Mongo musí být replica set: transakce
 přes více dokumentů jinak nefungují (integrační testy proto pouští replica set v Testcontainers).
 
+**Transakce.** Session a transakci otevírá jen `withTransaction(client, async (session) => …)`; `client` je
+klient aplikace (`KIT_MONGO`), v úloze `job.client`. Driver po přechodné chybě (i po konfliktu zápisu) spustí
+práci **znovu**: každý zápis dostane `session` a co práce nastavuje mimo sebe, na začátku vynuluje. Očekávané
+odmítnutí se vyhodí jako `TransactionAbort(appError)`: nezapíše se nic, neopakuje se a volající ho kolem
+transakce převede na svůj `Result`. Ostatní chyby projdou beze změny. Volání uvnitř jiného by byla druhá,
+nezávislá transakce: dál se předává `session`.
+
 **Události (outbox).** Modul zapíše data a událost v jedné transakci:
 `publisher.publish(session, { type: 'ModelProcessed', version: 1, aggregate: { type: 'model', id }, data })`.
 Mimo transakci `publish` odmítne. Obálka nese `eventId`, `type`, `version` (verze schématu události),
@@ -28,8 +36,9 @@ konzumentům zaregistrovaným v `onModuleInit` (`relay.register({ name, types, h
 „aspoň jednou“; konzument je v účinku „právě jednou“, protože jeho zápisy a záznam o zpracování
 (`name` + `eventId`) jdou v jedné transakci přes předanou `session`. Proto se `name` konzumenta nemění.
 Po `maxAttempts` selháních jde událost do stavu `dead` a do logu řádek `error` s `event.action: dead-letter`
-(podklad pro alert, #96). Selhání je **každá** chyba konzumenta, i duplicitní klíč z jeho vlastních zápisů; jako
-„už zpracováno“ platí jen nalezený záznam o zpracování (DEVCR M3). Zveřejněné události maže TTL index po 7 dnech.
+(podklad pro alert, #96). `MalformedEventError` (událost mimo registr aplikace, `readEvent`,
+`interface EventCatalog`) jde do `dead` hned při prvním pokusu ([katalog](../../docs/events.md)). Selhání je
+**každá** chyba konzumenta, i duplicitní klíč z jeho vlastních zápisů; jako „už zpracováno“ platí jen nalezený záznam o zpracování (DEVCR M3). Zveřejněné události maže TTL index po 7 dnech.
 Mrtvé události dostanou `deadAt` a TTL index `deadAt_ttl` (jen nad `status: 'dead'`) je smaže po
 `OUTBOX_DEAD_RETENTION_DAYS` (výchozí 365 dní, 7–395: ne déle než retence učebních záznamů s pseudonymem, R73; #317).
 Změnu hodnoty převezme index při dalším startu: relay ho smaže a založí znovu (uživatel aplikace má jen `readWrite`,

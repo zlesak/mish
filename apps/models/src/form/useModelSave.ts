@@ -33,6 +33,7 @@ import {
 import { getOperation, type Operation } from '@mish/api-client/operations';
 import { useTranslation } from '@mish/i18n';
 import type { RemoteAppProps } from '@mish/mf-config/contract';
+import { useSaveRun } from '@mish/remote-kit/save';
 import { useLeaveGuard } from '@mish/ui/leave-guard';
 import { useFailureFocus } from '@mish/ui/notification';
 import { SAME_PAGE_STATE } from '@mish/ui/page';
@@ -171,8 +172,11 @@ export function useModelSave(input: ModelSaveInput) {
     sending && (!saving?.operation || TERMINAL.has(saving.operation.state)),
   );
   const blocked = errors.length > 0 || sending;
-  const { toastLeft, warnNotSaved, warnLeft, successToast } = useSaveToasts(name, () => guard.isOpen());
+  const { toastLeft, warnNotSaved, warnPublishLeft, successToast } = useSaveToasts(name, () => guard.isOpen());
   const setSaveError = (error: unknown) => dispatch({ type: 'saveFailed', error });
+  /** Nothing was saved: said on the form, or once it was left (#584) in a message. */
+  const sayNotSaved = (error: unknown) => (guard.isOpen() ? setSaveError(error) : toastLeft(t('form.left.notSaved')));
+  const running = useSaveRun();
 
   /** The files to send over the model `held` on the server, naming the pictures the new ones replace. */
   const filesOver = (held: Model['model']) => toApiTree(withReplacements(built!, entries, held));
@@ -231,6 +235,7 @@ export function useModelSave(input: ModelSaveInput) {
   }
 
   async function requestSave(publish: boolean) {
+    if (running.isRunning()) return;
     pressedButtonRef.current = publish ? 'main' : 'draft';
     dispatch({ type: 'pressed' });
     if (editing && unsettledRef.current.length > 0 && (await settle(publish))) return;
@@ -257,6 +262,7 @@ export function useModelSave(input: ModelSaveInput) {
         filesUnknown &&
         isApiError(error) &&
         error.errors?.some((e) => e.code === 'UPLOAD_UNKNOWN') &&
+        // eslint-disable-next-line mish/no-dropped-rejection -- unreadable: the save error below is shown
         (await readModel(model.id!).catch(() => undefined))?.processingState === 'processing'
       )
         setSaveError({ code: 'MODEL_PROCESSING' });
@@ -279,6 +285,7 @@ export function useModelSave(input: ModelSaveInput) {
    */
   async function settle(publish: boolean) {
     dispatch({ type: 'readStarted', button: pressedButtonRef.current });
+    // eslint-disable-next-line mish/no-dropped-rejection -- unreadable: the caller keeps the save unsettled
     const found = await readModel(model!.id!).catch(() => undefined);
     dispatch({ type: 'checkEnded' });
     if (!found || found.processingState === 'processing' || !guard.isOpen()) return false;
@@ -333,7 +340,9 @@ export function useModelSave(input: ModelSaveInput) {
     queryClient.removeQueries({ queryKey: getListModelsQueryKey(), type: 'inactive' });
   };
 
-  async function save(publish: boolean, areaMapping: AreaMapping[] = []) {
+  const save = (publish: boolean, areaMapping: AreaMapping[] = []) => running.run(() => write(publish, areaMapping));
+
+  async function write(publish: boolean, areaMapping: AreaMapping[]) {
     // Whatever the save ends with (stored, a conflict, no answer), the other pages' copies are old.
     dropCopies(model?.id);
     dispatch({ type: 'saveStarted', publish });
@@ -352,6 +361,8 @@ export function useModelSave(input: ModelSaveInput) {
     /** #563: after a publish without an answer the model turned out to be changed by someone else. */
     let changedByOthers = false;
     let stored = model;
+    /** The write itself left the browser; false while only a read before it runs. */
+    let sent = false;
     /** The picture this save takes with it, if one was to be made. */
     let shot: PictureShot = {};
     const warnPicture = () => {
@@ -454,8 +465,7 @@ export function useModelSave(input: ModelSaveInput) {
       // The picture was all there was to save: the form stays with it, and says why.
       if (editing && !dirtyFields && !shot.input && picture.dirty && (!publish || stored!.state === 'published')) {
         dispatch({ type: 'saveStopped' });
-        if (guard.isOpen()) setSaveError(pictureNotSaved(shot));
-        else toastLeft(t('form.left.notSaved'));
+        sayNotSaved(pictureNotSaved(shot));
         return;
       }
     }
@@ -470,15 +480,14 @@ export function useModelSave(input: ModelSaveInput) {
           // Nothing was sent, so this is not "could not be saved": the result of the publish is still not known.
           dispatch({ type: 'saveStopped' });
           if (!unanswered) {
-            if (!guard.isOpen()) toastLeft(t('form.left.notSaved'));
-            else setSaveError(error);
+            sayNotSaved(error);
             return;
           }
           dispatch({ type: 'publishUnanswered', version: unanswered.version, known: false });
           dispatch({ type: 'publishFailed', failure: { error } });
           if (!guard.isOpen()) {
             if (dirtyForm) toastLeft(t('form.left.notSaved'));
-            else if (publish) warnLeft(undefined); // the read failed: nothing refused
+            else if (publish) warnPublishLeft(undefined); // the read failed: nothing refused
           }
           return;
         }
@@ -498,7 +507,10 @@ export function useModelSave(input: ModelSaveInput) {
       }
       const input = { ...details, files: tree!, ...(shot.input ? { picture: shot.input } : {}) };
       const open = createRef.current;
-      if (!stored && open && !sameContent(open.body, input)) await settleCreate(open);
+      if (!stored && open && !sameContent(open.body, input)) {
+        sent = true;
+        await settleCreate(open);
+      }
       /** Publishes with nothing to save first. */
       const publishOnly = async () => {
         saved = stored!.state !== 'published';
@@ -569,6 +581,7 @@ export function useModelSave(input: ModelSaveInput) {
         const state = sameAsStored(built, result.model) ? 'succeeded' : 'failed';
         return { state, resource: { id: modelId } } as Operation;
       };
+      sent = true;
       const sending = stored ? edit(stored.id!, stored.version ?? 1) : sendNew().then((made) => made.created);
       const first = await sending.catch((error: unknown) => {
         // A draft whose picture was all there was to save, and refused, is published without it.
@@ -631,7 +644,8 @@ export function useModelSave(input: ModelSaveInput) {
       dispatch({ type: 'filesFailed', failed: accepted && processing === 'failed' });
       if (!guard.isOpen()) {
         // The model is on the server, or only its publishing was asked for: the message is about publishing.
-        if (created !== null || saved || (publish && !dirtyForm && model?.state !== 'published')) warnLeft(error);
+        if (created !== null || saved || (publish && !dirtyForm && model?.state !== 'published'))
+          warnPublishLeft(error);
         // Publishing alone of an already published model: there was nothing to save.
         else if (publish && !dirtyForm) return;
         // #584: the edit was taken, so the details are saved; the new files are another matter.
@@ -641,7 +655,7 @@ export function useModelSave(input: ModelSaveInput) {
         else if (processing === 'failed') toastLeft(t('form.left.notSaved'));
         else if (processing !== undefined) toastLeft(t('form.left.saveUnknown'));
         else if (isPictureNotSaved(error)) toastLeft(t('form.left.notSaved'));
-        else warnNotSaved(error);
+        else warnNotSaved(error, sent);
       }
       const changed = changedByOthers || (isApiError(error) && error.code === 'VERSION_CONFLICT');
       if (created !== null) {
@@ -675,6 +689,7 @@ export function useModelSave(input: ModelSaveInput) {
    * A publish of `own` that turns out to be stored after all is taken, and nothing is said about a failure.
    */
   async function readPublishTarget(modelId: string, own: number) {
+    // eslint-disable-next-line mish/no-dropped-rejection -- without the copy the form keeps what it sent
     const current = await readModel(modelId).catch(() => undefined);
     if (!current) return;
     const published = publishedAt(current, own) && model?.state !== 'published';

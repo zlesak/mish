@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { ClientSession, Db, MongoClient } from 'mongodb';
 import { z } from 'zod';
 import { currentContext } from '../logging/context';
+import type { EventCatalog, EventContract } from './contracts';
 
 /**
  * AS-03: every domain event travels in one envelope. `version` is the version of the event's schema (not of the
@@ -35,6 +36,18 @@ export interface DomainEventInput<T = unknown> {
   /** Defaults to the current request's correlation id (or a fresh one outside a request). */
   readonly correlationId?: string;
 }
+
+/** What `publish` takes: once the application declares its EventCatalog, only an event of it, in its exact shape. */
+export type EventInput<T = unknown> = [keyof EventCatalog] extends [never]
+  ? DomainEventInput<T>
+  : {
+      [K in keyof EventCatalog]: EventCatalog[K] extends EventContract
+        ? DomainEventInput<z.input<EventCatalog[K]['data']>> & {
+            readonly type: K;
+            readonly version: EventCatalog[K]['version'];
+          }
+        : never;
+    }[keyof EventCatalog];
 
 /** Collection of the transactional outbox. Prefixed `kit_`: it belongs to the kit, not to a module (AR-02). */
 export const OUTBOX_COLLECTION = 'kit_outbox';
@@ -74,7 +87,7 @@ export class OutsideTransactionError extends Error {
 export class DomainEventPublisher {
   constructor(private readonly db: Db) {}
 
-  async publish<T>(session: ClientSession, input: DomainEventInput<T>): Promise<EventEnvelope<T>> {
+  async publish<T = unknown>(session: ClientSession, input: EventInput<T>): Promise<EventEnvelope<T>> {
     if (!session.inTransaction()) throw new OutsideTransactionError();
     const parsed = eventInputSchema.parse({
       type: input.type,
@@ -90,7 +103,7 @@ export class DomainEventPublisher {
       occurredAt: now,
       correlationId: input.correlationId ?? currentContext()?.traceId ?? randomUUID(),
       aggregate: { type: parsed.aggregate.type, id: parsed.aggregate.id },
-      data: input.data,
+      data: input.data as T,
     };
     // Through the session's own client (same database): a job handler's transaction runs on the worker's pool
     // (KIT_WORKER_MONGO, bulkhead), and the driver refuses a session of another client (AN-3, the attempt close job).

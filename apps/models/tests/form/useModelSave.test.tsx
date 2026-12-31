@@ -8,6 +8,7 @@ import { MemoryRouter, useLocation } from 'react-router';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { followOperation } from '@mish/api-client';
 import type { Model } from '@mish/api-client/models';
+import { SessionUserChangedError } from '@mish/auth';
 import { I18nextProvider, type I18n } from '@mish/i18n';
 import { showToast } from '@mish/ui/toast';
 import {
@@ -583,5 +584,67 @@ describe('useModelSave: beside the save', () => {
     expect(f.now().save.takesLong).toBe(false);
     await act(async () => finish());
     await end();
+  });
+});
+
+describe('useModelSave: one save at a time', () => {
+  it('a second press while the save runs sends nothing', async () => {
+    const write = gated(() => processed('succeeded'));
+    answers['PUT /api/models/m9'] = write.answer;
+    const f = form(stored);
+    await f.rename('Koule II');
+    const end = await f.press();
+    const again = await f.press();
+    write.release();
+    await end();
+    await again();
+    expect(puts()).toHaveLength(1);
+  });
+
+  it('the next press after a failed save sends again', async () => {
+    answers['PUT /api/models/m9'] = problem(403, 'NOT_PERMITTED');
+    const f = form(stored);
+    await f.rename('Koule II');
+    await f.run();
+    await f.run();
+    expect(puts()).toHaveLength(2);
+  });
+});
+
+describe('useModelSave: the answer comes after the form was left', () => {
+  const another = (): never => {
+    throw new SessionUserChangedError();
+  };
+
+  it.each([
+    ['no answer', lost, 'form.left.saveUnknown'],
+    ['a version conflict', problem(409, 'VERSION_CONFLICT'), 'form.left.saveConflict'],
+    ['another person signed in', another, 'form.left.saveUnknown'],
+    ['a success', () => processed('succeeded'), 'form.saved'],
+  ])('%s is said with the name of the model', async (_, outcome, key) => {
+    const write = gated(outcome);
+    answers['PUT /api/models/m9'] = write.answer;
+    answers['GET /api/models/m9'] = lost;
+    const f = form(stored);
+    await f.rename('Koule II');
+    const end = await f.press();
+    f.view.unmount();
+    write.release();
+    await end();
+    expect(toasts().at(-1)).toMatchObject({ title: t(key), description: 'Koule II' });
+  });
+
+  it('the read before the write fails: nothing was sent, so it is said as not saved', async () => {
+    const read = gated(lost);
+    let reads = 0;
+    answers['GET /api/models/m9'] = () => (++reads === 1 ? json(stored) : read.answer());
+    const f = form({ ...stored, processingState: 'processing' } as Model, [uploaded('barvy.png', 'png')]);
+    const end = await f.press();
+    await waitFor(() => expect(reads).toBe(2));
+    f.view.unmount();
+    read.release();
+    await end();
+    expect(puts()).toEqual([]);
+    expect(toasts()).toEqual([{ tone: 'warning', title: t('form.left.notSaved'), description: 'Koule' }]);
   });
 });

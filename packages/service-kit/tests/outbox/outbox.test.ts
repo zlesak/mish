@@ -8,6 +8,7 @@ import {
   type EventEnvelope,
   type OutboxDocument,
 } from '../../src/events/events';
+import { MalformedEventError } from '../../src/events/contracts';
 import { requestContext } from '../../src/logging/context';
 import { captureLogger } from '../../src/testing';
 import { testDatabase, type TestDatabase } from '../../src/testing/mongo';
@@ -274,6 +275,32 @@ describe('OutboxRelay (AS-04, T-B3-04)', () => {
     expect(log.lines()).toContainEqual(
       expect.objectContaining({ 'log.level': 'error', 'event.dataset': 'mish.outbox', 'event.action': 'dead-letter' }),
     );
+  });
+
+  it('a malformed event is dead-lettered at once with its paths, never its data, and blocks nothing behind it', async () => {
+    await writeModel('secret-value');
+    await writeModel('m2');
+    const log = captureLogger();
+    const relay = new OutboxRelay(t.client, t.db, log.logger);
+    relay.register(
+      counting('reader', async (e) => {
+        if (e.aggregate.id === 'secret-value') throw new MalformedEventError(e.type, e.eventId, ['data.id']);
+      }),
+    );
+    expect(await relay.drain()).toBe(2);
+    const dead = await outbox().findOne({ 'envelope.aggregate.id': 'secret-value' });
+    expect(dead).toMatchObject({ status: 'dead', attempts: 1, deadAt: expect.any(Date) });
+    expect(await effects('reader', 'm2')).toBe(1);
+    expect(log.lines()).toContainEqual(
+      expect.objectContaining({
+        'log.level': 'error',
+        'event.action': 'dead-letter',
+        'mish.event.id': dead?._id,
+        'mish.event.type': 'ModelProcessed',
+        'error.message': `MalformedEventError: ModelProcessed ${dead?._id}: malformed event at data.id`,
+      }),
+    );
+    expect(log.raw()).not.toContain('secret-value');
   });
 
   it('start/stop runs the loop in the background', async () => {

@@ -6,12 +6,16 @@ import path from 'node:path';
 import { parse } from 'yaml';
 import { describe, expect, it } from 'vitest';
 import {
-  DOCS,
+  CHECKS,
+  CODE_PATHS,
   IMAGE_SCAN_PATHS,
   NIGHTLY_PATHS,
   PR_PATHS,
+  engineMatrix,
   fullCiAdvised,
   fullCiRequired,
+  labelledChecks,
+  any,
   matches,
   needsImageScan,
   plan,
@@ -38,12 +42,16 @@ const workflow = (name: string) =>
       string,
       {
         if?: string;
+        uses?: string;
         permissions?: Record<string, string>;
         steps: { run?: string; uses?: string; with?: Record<string, unknown> }[];
       }
     >;
   };
-const workflowsOf = (runs: { workflow: string }[]) => runs.map((run) => run.workflow);
+const checksOf = (mode: string, files: string[]) =>
+  Object.entries(plan(mode, files).checks)
+    .filter(([, wanted]) => wanted)
+    .map(([name]) => name);
 const cli = (mode: string, files: string[]) =>
   execFileSync('node', [script, mode], { input: files.join('\n'), encoding: 'utf8' }).trim();
 
@@ -72,52 +80,69 @@ describe('PR path filters', () => {
     for (const glob of NIGHTLY_PATHS[name] ?? []) expect(pr).not.toContain(glob);
   });
 
-  it.each([...Object.keys(PR_PATHS), 'e2e.yml'])('%s can be dispatched (nightly, label full-ci, by hand)', (name) => {
-    expect(workflow(name).on).toHaveProperty('workflow_dispatch');
-  });
+  it.each([...Object.keys(PR_PATHS), 'e2e.yml'])(
+    '%s can be called and dispatched (nightly, label, by hand)',
+    (name) => {
+      expect(workflow(name).on).toHaveProperty('workflow_dispatch');
+      expect(workflow(name).on).toHaveProperty('workflow_call');
+      // A called run shares no group with the caller's other runs or with a run the PR paths started.
+      expect(workflow(name).concurrency?.group).toMatch(
+        /\$\{\{ inputs\.called && github\.run_id \|\| github\.ref \}\}$/,
+      );
+    },
+  );
 });
 
 describe('plan', () => {
-  it('all (label full-ci) dispatches every heavy check, e2e with the engines the PR did not run and trivy', () => {
-    const runs = plan('all', []);
-    expect(workflowsOf(runs)).toEqual([
-      'e2e.yml',
-      'storybook.yml',
-      'viewer-storybook.yml',
-      'content-storybook.yml',
-      'security-scan.yml',
-      'backup-restore.yml',
-    ]);
-    expect(runs[0]).toEqual({ workflow: 'e2e.yml', inputs: { browsers: 'firefox webkit', scan: 'true' } });
+  it('all (a manual run) is every heavy check, e2e with the engines a PR does not run and trivy', () => {
+    expect(plan('all', []).e2e).toEqual({ browsers: 'firefox webkit', scan: true });
+    expect(checksOf('all', [])).toEqual(Object.keys(CHECKS));
   });
 
   it('nightly does nothing when main did not change, or changed only in docs', () => {
-    expect(plan('nightly', [])).toEqual([]);
-    expect(plan('nightly', ['docs/runbooks/ci.md', 'README.md'])).toEqual([]);
+    for (const files of [[], ['docs/runbooks/ci.md', 'README.md']]) {
+      expect(plan('nightly', files).e2e).toBeNull();
+      expect(checksOf('nightly', files)).toEqual([]);
+    }
   });
 
   it('nightly runs every engine, chromium included, on the merged main after a code change, without trivy', () => {
-    expect(plan('nightly', ['apps/api/src/main.ts'])).toEqual([
-      { workflow: 'e2e.yml', inputs: { browsers: 'chromium firefox webkit', scan: 'false' } },
-    ]);
+    expect(plan('nightly', ['apps/api/src/main.ts']).e2e).toEqual({
+      browsers: 'chromium firefox webkit',
+      scan: false,
+    });
+    expect(checksOf('nightly', ['apps/api/src/main.ts'])).toEqual([]);
   });
 
   it('nightly runs every Storybook after a dependency change (lockfile is not a PR filter any more)', () => {
-    expect(workflowsOf(plan('nightly', ['pnpm-lock.yaml']))).toEqual([
-      'e2e.yml',
-      'storybook.yml',
-      'viewer-storybook.yml',
-      'content-storybook.yml',
-    ]);
+    expect(checksOf('nightly', ['pnpm-lock.yaml'])).toEqual(['storybook', 'viewer', 'content']);
   });
 
   it('nightly runs the @mish/ui Storybook after an i18n change, not after a ui change (the PR ran it)', () => {
-    expect(workflowsOf(plan('nightly', ['packages/i18n/locales/cs/common.json']))).toEqual([
-      'e2e.yml',
-      'storybook.yml',
-      'viewer-storybook.yml',
+    expect(checksOf('nightly', ['packages/i18n/locales/cs/common.json'])).toEqual(['storybook', 'viewer']);
+    expect(checksOf('nightly', ['packages/ui/src/button.tsx'])).toEqual([]);
+  });
+
+  it('the label adds the checks whose PR paths did not start them', () => {
+    expect(Object.values(labelledChecks(['apps/api/x.ts']))).not.toContain(false);
+    expect(labelledChecks(['packages/ui/x.ts', 'infra/compose.yaml'])).toEqual({
+      storybook: false,
+      viewer: false,
+      content: false,
+      security: false,
+      backup: false,
+    });
+  });
+
+  it('WebKit runs in three shards, Firefox in two', () => {
+    expect(engineMatrix(['firefox', 'webkit']).map((m) => `${m.browser} ${m.shard}/${m.of}`)).toEqual([
+      'firefox 1/2',
+      'firefox 2/2',
+      'webkit 1/3',
+      'webkit 2/3',
+      'webkit 3/3',
     ]);
-    expect(workflowsOf(plan('nightly', ['packages/ui/src/button.tsx']))).toEqual(['e2e.yml']);
+    expect(() => engineMatrix(['opera'])).toThrow(/no shards/);
   });
 
   it('rejects an unknown mode', () => {
@@ -146,11 +171,13 @@ describe('image scan on a PR', () => {
 });
 
 describe('CLI', () => {
-  it('prints the plan as JSON for the dispatcher', () => {
-    expect(JSON.parse(cli('nightly', ['packages/content/src/x.ts']))).toEqual([
-      { workflow: 'e2e.yml', inputs: { browsers: 'chromium firefox webkit', scan: 'false' } },
-      { workflow: 'storybook.yml' },
-    ]);
+  it('prints the plan, the labelled checks and the engine shards as JSON', () => {
+    expect(JSON.parse(cli('nightly', ['packages/content/src/x.ts']))).toEqual(
+      plan('nightly', ['packages/content/x.ts']),
+    );
+    expect(JSON.parse(cli('labelled', ['apps/api/x.ts']))).toEqual(labelledChecks(['apps/api/x.ts']));
+    expect(JSON.parse(cli('engines', ['firefox webkit']))).toEqual(engineMatrix(['firefox', 'webkit']));
+    expect(JSON.parse(cli('engines', ['']))).toEqual([]);
   });
 
   it('prints true/false for the scan decision', () => {
@@ -200,7 +227,7 @@ describe('CLI', () => {
 describe('workflows (variant B)', () => {
   it('e2e.yml runs only chromium on a PR and takes the browsers and the scan from the dispatch inputs', () => {
     const e2e = workflow('e2e.yml');
-    expect(Object.keys(e2e.on.workflow_dispatch?.inputs ?? {})).toEqual(['full_ci_id', 'browsers', 'scan', 'workers']);
+    expect(Object.keys(e2e.on.workflow_dispatch?.inputs ?? {})).toEqual(['browsers', 'scan', 'workers']);
     // #336: the trial of 3 workers per chromium shard is by hand only; every other run (PR, full-ci, night) uses 2.
     expect(e2e.on.workflow_dispatch?.inputs?.['workers']).toMatchObject({ type: 'choice', default: '2' });
     const planStep = e2e.jobs.images!.steps.find((step) => /full-ci-plan\.mjs scan/.test(step.run ?? ''));
@@ -213,67 +240,78 @@ describe('workflows (variant B)', () => {
     }
   });
 
-  it('e2e.yml paths-ignore is DOCS (the nightly "code changed" rule and the guard rely on it)', () => {
-    expect(workflow('e2e.yml').on.pull_request?.['paths-ignore']).toEqual(DOCS);
+  it('e2e.yml paths are CODE_PATHS (the nightly "code changed" rule and the guard rely on it)', () => {
+    expect(workflow('e2e.yml').on.pull_request?.paths).toEqual(CODE_PATHS);
+    expect(workflow('e2e.yml').on.pull_request).not.toHaveProperty('paths-ignore');
   });
 
-  it('full-ci.yml plans only for the full-ci label on a branch of this repository', () => {
-    const full = workflow('full-ci.yml');
-    expect(full.on.pull_request?.types).toEqual(['labeled', 'synchronize', 'reopened']);
-    const job = full.jobs.plan!;
-    expect(job.if).toMatch(/contains\(github\.event\.pull_request\.labels\.\*\.name, 'full-ci'\)/);
-    expect(job.if).toMatch(/github\.event\.label\.name == 'full-ci'/);
-    expect(job.if).toMatch(/github\.event\.pull_request\.head\.repo\.full_name == github\.repository/);
+  it.each([
+    ['apps/api/src/x.ts', true],
+    ['.github/workflows/ci.yml', true],
+    ['docs/api/quiz.yaml', true],
+    ['docs/security/permissions.yaml', true],
+    ['docs/security/notes.md', true],
+    ['docs/runbooks/ci.md', false],
+    ['docs/adr/x.yaml', false],
+    ['README.md', false],
+    ['apps/shell/README.md', false],
+  ])('%s is code for e2e: %s', (file, code) => {
+    expect(any(CODE_PATHS, [file])).toBe(code);
+    expect(any(CODE_PATHS, ['docs/x.md', file])).toBe(code);
+    expect(plan('nightly', [file]).e2e !== null).toBe(code);
   });
 
-  it('full-ci.yml: a run that will not dispatch gets its own concurrency group, so it cannot cancel a dispatch', () => {
-    const group = workflow('full-ci.yml').concurrency!.group;
-    expect(group).toMatch(/contains\(github\.event\.pull_request\.labels\.\*\.name, 'full-ci'\)/);
-    expect(group).toMatch(/github\.event\.label\.name == 'full-ci'/);
-    expect(group).toMatch(/\|\| github\.run_id \}\}$/);
+  it('the engines check out in the step, not from a workflow-level value', () => {
+    const engines = workflow('engines.yml') as unknown as { env: Record<string, string> };
+    expect(engines.env).not.toHaveProperty('COMMIT');
+    const refs = Object.values(workflow('engines.yml').jobs)
+      .flatMap((job) => job.steps)
+      .filter((step) => step.uses?.startsWith('actions/checkout@'))
+      .map((step) => step.with?.['ref']);
+    expect(refs).toEqual(Array(3).fill('${{ github.event.pull_request.head.sha || github.sha }}'));
   });
 
-  it('full-ci.yml: the job that runs repository code is read-only and keeps no token; only dispatch may write', () => {
+  it('the label full-ci is handled in the PR run of e2e.yml; full-ci.yml only runs at night and by hand', () => {
+    expect(Object.keys(workflow('full-ci.yml').on)).toEqual(['schedule', 'workflow_dispatch']);
+    expect(workflow('e2e.yml').on.pull_request?.types).toEqual(['opened', 'synchronize', 'reopened']);
+  });
+
+  it('full-ci, engines and checks ask for no more than reading the repository; nothing may write actions', () => {
     const full = workflow('full-ci.yml');
     expect(full.permissions).toEqual({});
-    const { plan: planJob, dispatch } = full.jobs;
-    expect(planJob!.permissions).toEqual({ contents: 'read' });
-    const checkouts = planJob!.steps.filter((step) => step.uses?.startsWith('actions/checkout@'));
-    expect(checkouts.length).toBe(1);
-    expect(checkouts[0]!.with?.['persist-credentials']).toBe(false);
-    expect(dispatch!.permissions).toEqual({ actions: 'write' });
-    expect(dispatch!.steps.some((step) => step.uses?.startsWith('actions/checkout@'))).toBe(false);
+    expect(Object.fromEntries(Object.entries(full.jobs).map(([name, job]) => [name, job.permissions]))).toEqual({
+      plan: { contents: 'read', actions: 'read' },
+      result: {},
+      e2e: { contents: 'read', 'pull-requests': 'read' },
+      checks: { contents: 'read' },
+    });
+    // Only the job that reads a PR's label asks for more, and only to read.
+    for (const [name, job] of Object.entries(workflow('e2e.yml').jobs)) {
+      if (name === 'images') expect(job.permissions).toEqual({ contents: 'read', 'pull-requests': 'read' });
+      else expect(Object.values(job.permissions ?? {}), name).not.toContain('write');
+    }
+    for (const name of ['e2e.yml', 'engines.yml', 'checks.yml', ...Object.values(CHECKS)]) {
+      expect(workflow(name).permissions, name).toEqual({ contents: 'read' });
+    }
+    for (const name of readdirSync(path.join(root, '.github/workflows'))) {
+      expect(readFileSync(path.join(root, '.github/workflows', name), 'utf8'), name).not.toMatch(/actions: write/);
+    }
   });
 
-  it('full-ci.yml: `Full CI result` waits for every dispatched run on the PR head, read-only, never for forks', () => {
-    const full = workflow('full-ci.yml');
-    const result = full.jobs.result! as (typeof full.jobs)[string] & {
-      name: string;
-      needs: string[];
-      env: Record<string, string>;
-      'timeout-minutes': number;
-    };
-    expect(result.name).toBe('Full CI result');
-    expect(result.permissions).toEqual({ actions: 'read' });
-    expect(result.steps.some((step) => step.uses?.startsWith('actions/checkout@'))).toBe(false);
-    // Runs only after the plan job, which carries the label and fork conditions; red (not skipped) when the dispatch failed.
-    expect(result.needs).toEqual(['plan', 'dispatch']);
-    expect(result.if).toMatch(/!cancelled\(\) && needs\.plan\.result == 'success'/);
-    expect(result.env.FULL_CI_ID).toBe('${{ needs.dispatch.outputs.id }}');
-    const run = result.steps.map((step) => step.run ?? '').join('\n');
-    // Behaviour (run ids, deadline, states, fail-closed) is tested by running the steps: full-ci-wait.test.ts.
-    expect(run).toMatch(/gh api "repos\/\$GH_REPO\/actions\/runs\/\$id"/);
-    expect(run).not.toMatch(/gh run list/);
-    expect(run).toMatch(/\[ "\$state" = success \] \|\| failed\+=/);
-    expect(run).toMatch(/\|\| \{ echo "::error::unreadable plan: \$PLAN"; exit 1; \}/);
-    expect(run).toMatch(/\[ "\$DISPATCH" != success \]/);
-    expect(result['timeout-minutes']).toBeGreaterThanOrEqual(30);
+  it('checks.yml calls each check of the plan under its own input', () => {
+    const jobs = workflow('checks.yml').jobs;
+    expect(Object.keys(jobs)).toEqual(Object.keys(CHECKS));
+    for (const [name, file] of Object.entries(CHECKS)) {
+      expect(jobs[name]).toMatchObject({ if: `inputs.${name}`, uses: `./.github/workflows/${file}` });
+    }
   });
 
-  it('ci-alert.yml watches every workflow that runs on main without a PR (dispatched, weekly) and Full CI itself', () => {
+  it('ci-alert.yml watches every workflow that runs on main without a PR (weekly, by hand) and Full CI itself', () => {
     const watched = workflow('ci-alert.yml').on.workflow_run?.workflows ?? [];
-    const names = [...new Set(plan('all', []).map((run) => workflow(run.workflow).name))];
-    expect([...watched].sort()).toEqual([...names, workflow('full-ci.yml').name].sort());
+    const names = ['e2e.yml', 'full-ci.yml', ...Object.values(CHECKS)].map((file) => workflow(file).name);
+    expect([...watched].sort()).toEqual(names.sort());
+    // A job over its time limit ends the run as cancelled.
+    expect(readFileSync(path.join(root, '.github/workflows/ci-alert.yml'), 'utf8')).toMatch(/"timed_out", "cancelled"/);
   });
 
   it('public repository: no pull_request_target and no secrets in any workflow', () => {

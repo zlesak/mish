@@ -8,6 +8,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, inject, it, vi } fro
 import {
   decide,
   DomainEventPublisher,
+  type EventInput,
   KIT_MONGO,
   loadMatrix,
   OUTBOX_COLLECTION,
@@ -300,7 +301,7 @@ describe('quizzes in the models usage projection (MOD-010, ADR 0006 extension of
       const session = mongo.startSession();
       try {
         await session.withTransaction(() =>
-          publisher.publish(session, { type, version: 1, aggregate: { type: 'quiz', id: 'q-x' }, data }),
+          publisher.publish(session, { type, version: 1, aggregate: { type: 'quiz', id: 'q-x' }, data } as EventInput),
         );
       } finally {
         await session.endSession();

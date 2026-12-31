@@ -4,7 +4,9 @@ import { abortableSleep } from '../async/abortable-sleep';
 import type { Logger } from '../logging/logger';
 import { OutageLog } from '../logging/outage';
 import { requestContext } from '../logging/context';
+import { MalformedEventError } from '../events/contracts';
 import { OUTBOX_COLLECTION, type EventEnvelope, type OutboxDocument } from '../events/events';
+import { withTransaction } from '../mongo/transaction';
 
 /**
  * A consumer of domain events inside the monolith (ADR 0001: in-process consumers between modules). `name` is stable:
@@ -78,8 +80,9 @@ export function isDuplicateKey(e: unknown): boolean {
  * The in-process relay of the transactional outbox (ADR 0001, AS-03): takes pending events in order, delivers each to
  * the interested consumers, then marks it published. Delivery is at least once (a crash between a consumer's commit
  * and the "published" mark redelivers); each consumer is exactly-once in effect because its work and the dedup record
- * commit in one transaction (AS-04, T-B3-04). A consumer that keeps failing dead-letters the event after maxAttempts
- * with an error log line for the alert (#96); the dead entry is deleted deadRetentionDays after that (#317).
+ * commit in one transaction (AS-04, T-B3-04). A consumer that keeps failing dead-letters the event after maxAttempts,
+ * a MalformedEventError dead-letters it at once; both with an error log line for the alert (#96), and the dead entry is
+ * deleted deadRetentionDays after that (#317).
  *
  * No ordering guarantee, not even per aggregate: an event waiting for its retry (backoff) is overtaken by later ones, so
  * consumers must be order-independent or compare versions. Consumers run on the request pool (KIT_MONGO); they should be
@@ -232,7 +235,8 @@ export class OutboxRelay {
     } catch (e) {
       const attempts = doc.attempts + 1;
       const message = e instanceof Error ? `${e.name}: ${e.message}` : String(e);
-      if (attempts >= this.maxAttempts) {
+      // A malformed event cannot get better by retrying: dead at once (docs/events.md).
+      if (attempts >= this.maxAttempts || e instanceof MalformedEventError) {
         await outbox.updateOne(mine, {
           $set: {
             status: 'dead',
@@ -281,22 +285,17 @@ export class OutboxRelay {
   private async deliverTo(consumer: EventConsumer, event: EventEnvelope): Promise<void> {
     const consumed = this.db.collection<ConsumedDocument>(CONSUMED_COLLECTION);
     const id = `${consumer.name}:${event.eventId}`;
-    const session = this.client.startSession();
-    try {
-      await session.withTransaction(async () => {
-        // The only dedup: the record read in the transaction's snapshot. A concurrent delivery of the same pair (lease
-        // takeover) collides as a WriteConflict, which withTransaction retries, and the retry sees the record. Every
-        // other error, a duplicate key from the consumer's own writes included, is a failed delivery: retry, then
-        // dead-letter (DEVCR M3). Never treat an error as "already processed".
-        if ((await consumed.findOne({ _id: id }, { session })) !== null) return;
-        await consumed.insertOne(
-          { _id: id, consumer: consumer.name, eventId: event.eventId, at: new Date() },
-          { session },
-        );
-        await consumer.handle(event, session);
-      });
-    } finally {
-      await session.endSession();
-    }
+    await withTransaction(this.client, async (session) => {
+      // The only dedup: the record read in the transaction's snapshot. A concurrent delivery of the same pair (lease
+      // takeover) collides as a WriteConflict, which withTransaction retries, and the retry sees the record. Every
+      // other error, a duplicate key from the consumer's own writes included, is a failed delivery: retry, then
+      // dead-letter (DEVCR M3). Never treat an error as "already processed".
+      if ((await consumed.findOne({ _id: id }, { session })) !== null) return;
+      await consumed.insertOne(
+        { _id: id, consumer: consumer.name, eventId: event.eventId, at: new Date() },
+        { session },
+      );
+      await consumer.handle(event, session);
+    });
   }
 }

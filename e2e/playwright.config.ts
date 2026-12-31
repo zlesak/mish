@@ -148,7 +148,7 @@ export default defineConfig({
       // (measured 15. 12. 2026). Meant to be selected (`--project=authz`); CI's suite jobs name their projects
       // (`--project=chromium …`), but any run without `--project` against a stack (BASE_URL), `pnpm e2e` included,
       // runs it, as it runs `exit`. It needs the synthetic students of perf/k6/create-users.sh and the stack's Docker
-      // (seed:pv1). CI runs it in its own job `E2E (authz)` on dispatched runs (full-ci, nightly, by hand;
+      // (seed:pv1). CI runs it in its own job `E2E (authz)` with the other engines (full-ci, nightly, by hand;
       // .github/workflows/e2e.yml). One worker: the sweep keeps its own rate.
       name: 'authz',
       testMatch: /specs\/authz-sweep\.spec\.ts$/,

@@ -13,6 +13,7 @@ import { areaExists, checkChapter, normalizeSearchText, type ChapterContent } fr
 import {
   decide,
   DomainEventPublisher,
+  type EventInput,
   err,
   KIT_AUDIT,
   KIT_MATRIX,
@@ -25,7 +26,10 @@ import {
   type Principal,
   type Result,
   noteIdempotentWrite,
+  TransactionAbort,
+  withTransaction,
 } from '@mish/service-kit';
+import type { EventData, EventType } from '../../shared/events';
 import {
   chapterFacts,
   filterNeedsGroups,
@@ -47,7 +51,6 @@ import {
   toQuickView,
   toView,
   type AccessGrantDocument,
-  type AccessGrantInput,
   type AccessGrantView,
   type PublishAccess,
   type ChapterCollaborator,
@@ -64,6 +67,7 @@ import { UsersPublicApi } from '../users';
 import { ChapterTextSearch, GroupDirectory, OwnerDirectory } from './ports';
 import { ImagesService, type ImageActor } from './images';
 import { literalRegex } from '../../shared/query-text';
+import { parseGrantInput, parseInterval, type AccessGrantInput } from '../../shared/grant-input';
 import { withModelPictures } from './model-pictures';
 import { deleteReadingOfChapter } from './reading/reading';
 import { forgetGroupInCourses, reconcileChapter } from './course-grants';
@@ -116,13 +120,6 @@ export async function writeCollaborators(
     .findOneAndUpdate({ _id: id }, { $set: { collaborators: list } }, { session, returnDocument: 'after' });
   if (written !== null) await reconcileChapter(db, written, session);
   return written;
-}
-
-/** Thrown inside a transaction to abort it with an expected failure. */
-class Abort extends Error {
-  constructor(readonly appError: AppError) {
-    super(appError.code);
-  }
 }
 
 const EVENT_VERSION = 1;
@@ -330,20 +327,20 @@ export class ChaptersService {
     const collection = worker ? worker.db.collection<ChapterDocument>(CHAPTERS_COLLECTION) : this.collection;
     const events = worker ? new DomainEventPublisher(worker.db) : this.events;
     try {
-      await this.transaction(async (session) => {
+      await withTransaction(client, async (session) => {
         if (worker) await worker.fence(session);
         await collection.insertOne(doc, { session });
         await noteIdempotentWrite(session, { id: id });
         await storeChapterIssues(worker?.db ?? this.mongo.db(), this.models, session, doc); // CH-039 (PV-8)
         // FILE-027: the images this chapter uses, in the same transaction.
         const unlinked = await this.images.link(worker?.db ?? this.mongo.db(), session, id, images.value.imageIds);
-        if (unlinked !== null) throw new Abort(unlinked);
+        if (unlinked !== null) throw new TransactionAbort(unlinked);
         await this.emit(session, 'ChapterCreated', doc, changeData(doc), events);
         await this.emit(session, 'ChapterModelsChanged', doc, modelsData(doc), events);
         await worker?.succeed(session);
-      }, client);
+      });
     } catch (e) {
-      if (e instanceof Abort) return err(e.appError);
+      if (e instanceof TransactionAbort) return err(e.appError);
       if (isTooLarge(e)) return err(DOCUMENT_TOO_LARGE);
       throw e;
     }
@@ -470,7 +467,7 @@ export class ChaptersService {
         // Decided on the state read in the transaction: a chapter published meanwhile is checked too.
         if (before.state === 'published') {
           const published = await this.requirePublished(prepared.value.modelIds);
-          if (!published.ok) throw new Abort(published.error);
+          if (!published.ok) throw new TransactionAbort(published.error);
         }
         const after = await this.conditionalSet(
           session,
@@ -481,7 +478,7 @@ export class ChaptersService {
         );
         await storeChapterIssues(store.db, this.models, session, after); // CH-039 (PV-8)
         const unlinked = await this.images.link(store.db, session, after._id, images.value.imageIds);
-        if (unlinked !== null) throw new Abort(unlinked);
+        if (unlinked !== null) throw new TransactionAbort(unlinked);
         await this.emit(session, 'ChapterUpdated', after, updatedData(after), store.events);
         if (before.name !== after.name || !sameIds(before.modelIds, after.modelIds)) {
           await this.emit(session, 'ChapterModelsChanged', after, modelsData(after), store.events);
@@ -601,11 +598,11 @@ export class ChaptersService {
       if (chosen === null) {
         grants = hasAll ? [] : [allAuthenticatedGrant(before.ownerId ?? before.creatorId)];
       } else {
-        if (hasAll) throw new Abort({ code: 'ACCESS_ALL_EXISTS' });
+        if (hasAll) throw new TransactionAbort({ code: 'ACCESS_ALL_EXISTS' });
         await this.guardGroups(session, chosen, access);
         grants = chosen;
       }
-      if (before.accessGrants.length + grants.length > MAX_ACCESS_GRANTS) throw new Abort(grantLimit());
+      if (before.accessGrants.length + grants.length > MAX_ACCESS_GRANTS) throw new TransactionAbort(grantLimit());
       const after = await this.conditionalSet(session, before, { state: 'published' }, grants);
       await this.emit(session, 'ChapterUpdated', after, updatedData(after));
       await this.emit(session, 'ChapterPublished', after, {
@@ -635,8 +632,7 @@ export class ChaptersService {
     principal: Principal,
   ): Promise<Result<AccessGrantDocument[], AppError>> {
     const errors: { pointer: string; code: string }[] = [];
-    const validFrom = access.validFrom ? new Date(access.validFrom) : null;
-    const validTo = access.validTo ? new Date(access.validTo) : null;
+    const { validFrom, validTo, reversed } = parseInterval(access);
     const seen = new Set<string>();
     const grants: AccessGrantDocument[] = [];
     for (const [index, target] of access.targets.entries()) {
@@ -662,7 +658,7 @@ export class ChaptersService {
         created: new Date(),
       });
     }
-    if (validFrom !== null && validTo !== null && validTo.getTime() <= validFrom.getTime()) {
+    if (reversed) {
       errors.push({ pointer: '/access/validTo', code: 'ACCESS_GRANT_INTERVAL_INVALID' });
     }
     if (errors.length > 0) return err({ code: 'VALIDATION_FAILED', errors });
@@ -689,7 +685,7 @@ export class ChaptersService {
       );
       if (guard !== null && guard.deletedAtVersion !== null) {
         const index = targets.findIndex((t) => t.type === 'group' && t.groupId === groupId);
-        throw new Abort({
+        throw new TransactionAbort({
           code: 'VALIDATION_FAILED',
           errors: [{ pointer: `/access/targets/${index}/groupId`, code: 'GROUP_NOT_FOUND' }],
         });
@@ -723,12 +719,12 @@ export class ChaptersService {
     // The guard decided on `current`: another version, even a newer one (an owner change), is not written on it.
     if (current.version !== version) return err(await this.conflictOrMissing(current._id));
     try {
-      const deleted = await this.transaction(async (session) => {
+      const deleted = await withTransaction(this.mongo, async (session) => {
         const doc = await this.collection.findOneAndDelete(
           { _id: current._id, version: { $eq: version } },
           { session },
         );
-        if (doc === null) throw new Abort(await this.conflictOrMissing(current._id, session));
+        if (doc === null) throw new TransactionAbort(await this.conflictOrMissing(current._id, session));
         // FILE-027: its images are no longer used by it (the cleanup deletes them after 24 h if no other chapter does).
         await this.images.unlinkAll(session, doc._id);
         // R56, CH-032: the readers' progress dies with the chapter, in the same transaction (docs/events.md: no event).
@@ -746,7 +742,7 @@ export class ChaptersService {
       this.audited('delete', deleted);
       return ok(undefined);
     } catch (e) {
-      if (e instanceof Abort) return err(e.appError);
+      if (e instanceof TransactionAbort) return err(e.appError);
       throw e;
     }
   }
@@ -769,7 +765,7 @@ export class ChaptersService {
       kept = null;
       // The previous owner the request was decided for; at the version the client saw it cannot be anyone else.
       if (keep && before.ownerId !== previous) {
-        throw new Abort({ code: 'VERSION_CONFLICT', params: { currentVersion: before.version } });
+        throw new TransactionAbort({ code: 'VERSION_CONFLICT', params: { currentVersion: before.version } });
       }
       const was = before.collaborators ?? [];
       let list = was.filter((c) => c.userId !== body.ownerId);
@@ -777,7 +773,9 @@ export class ChaptersService {
         const held = list.find((c) => c.userId === previous);
         if (held?.right !== 'edit') {
           if (held === undefined && list.length >= MAX_COLLABORATORS) {
-            throw new Abort(keepRefused('COLLABORATOR_LIMIT_REACHED', { maxCollaborators: MAX_COLLABORATORS }));
+            throw new TransactionAbort(
+              keepRefused('COLLABORATOR_LIMIT_REACHED', { maxCollaborators: MAX_COLLABORATORS }),
+            );
           }
           list =
             held === undefined
@@ -847,12 +845,14 @@ export class ChaptersService {
   ): Promise<Result<ChapterAccessFields, AppError>> {
     if (!(await this.owners.isTeacher(userId))) return err(collaboratorRefused('COLLABORATOR_NOT_TEACHER'));
     return this.changeCollaborators(current, userId, check, (before) => {
-      if (before.ownerId === userId) throw new Abort(collaboratorRefused('COLLABORATOR_IS_OWNER'));
+      if (before.ownerId === userId) throw new TransactionAbort(collaboratorRefused('COLLABORATOR_IS_OWNER'));
       const list = before.collaborators ?? [];
       const held = list.find((c) => c.userId === userId);
       if (held?.right === right) return null;
       if (held === undefined && list.length >= MAX_COLLABORATORS) {
-        throw new Abort(collaboratorRefused('COLLABORATOR_LIMIT_REACHED', { maxCollaborators: MAX_COLLABORATORS }));
+        throw new TransactionAbort(
+          collaboratorRefused('COLLABORATOR_LIMIT_REACHED', { maxCollaborators: MAX_COLLABORATORS }),
+        );
       }
       return held === undefined
         ? [...list, { userId, right }]
@@ -893,13 +893,13 @@ export class ChaptersService {
     let change: { from: CollaboratorRight | null; to: CollaboratorRight | null } | null = null;
     let after: ChapterAccessFields;
     try {
-      after = await this.transaction(async (session) => {
+      after = await withTransaction(this.mongo, async (session) => {
         change = null;
         const before = await this.requireAllowed(id, check, session);
         const list = next(before);
         if (list === null) return before;
         const written = await writeCollaborators(this.mongo.db(), id, list, session);
-        if (written === null) throw new Abort({ code: 'NOT_FOUND' });
+        if (written === null) throw new TransactionAbort({ code: 'NOT_FOUND' });
         change = {
           from: (before.collaborators ?? []).find((c) => c.userId === userId)?.right ?? null,
           to: list.find((c) => c.userId === userId)?.right ?? null,
@@ -907,7 +907,7 @@ export class ChaptersService {
         return written;
       });
     } catch (e) {
-      if (!(e instanceof Abort)) throw e;
+      if (!(e instanceof TransactionAbort)) throw e;
       if (e.appError.code === 'NOT_PERMITTED') {
         this.audit.record({
           action: 'chapter.collaborators',
@@ -968,30 +968,12 @@ export class ChaptersService {
     principal: Principal,
     check: AccessCheck,
   ): Promise<Result<AccessGrantView, AppError>> {
-    const { target } = input;
-    const errors: { pointer: string; code: string }[] = [];
-    if (target.type === 'user' && target.userId === undefined) {
-      errors.push({ pointer: '/target/userId', code: 'ACCESS_TARGET_USER_REQUIRED' });
-    }
-    let group: { id: string; name: string } | null = null;
-    if (target.type === 'group') {
-      group = target.groupId === undefined ? null : await this.groups.grantableGroup(principal, target.groupId);
-      if (group === null) errors.push({ pointer: '/target/groupId', code: 'GROUP_NOT_FOUND' });
-    }
-    const validFrom = input.validFrom ? new Date(input.validFrom) : null;
-    const validTo = input.validTo ? new Date(input.validTo) : null;
-    if (validFrom !== null && validTo !== null && validTo.getTime() <= validFrom.getTime()) {
-      errors.push({ pointer: '/validTo', code: 'ACCESS_GRANT_INTERVAL_INVALID' });
-    }
-    if (errors.length > 0) return err({ code: 'VALIDATION_FAILED', errors });
+    const parsed = await parseGrantInput(input, (id) => this.groups.grantableGroup(principal, id));
+    if (!parsed.ok) return parsed;
+    const { target, group, validFrom, validTo } = parsed.value;
     const grant: AccessGrantDocument = {
       id: new ObjectId().toHexString(),
-      target:
-        target.type === 'user'
-          ? { type: 'user', userId: target.userId! }
-          : group !== null
-            ? { type: 'group', groupId: group.id }
-            : { type: 'all-authenticated' },
+      target,
       validFrom,
       validTo,
       origin: { type: 'direct' },
@@ -1002,7 +984,7 @@ export class ChaptersService {
     if (BSON.calculateObjectSize(grown) > OTHER_WRITE_BSON_BUDGET) return err(CHAPTER_DOCUMENT_TOO_LARGE);
     let matched: number;
     try {
-      matched = await this.transaction(async (session) => {
+      matched = await withTransaction(this.mongo, async (session) => {
         await this.requireAllowed(doc._id, check, session);
         if (group !== null) {
           const guard = await this.guards.findOneAndUpdate(
@@ -1014,7 +996,7 @@ export class ChaptersService {
             { upsert: true, returnDocument: 'after', session },
           );
           if (guard !== null && guard.deletedAtVersion !== null) {
-            throw new Abort({
+            throw new TransactionAbort({
               code: 'VALIDATION_FAILED',
               errors: [{ pointer: '/target/groupId', code: 'GROUP_NOT_FOUND' }],
             });
@@ -1030,7 +1012,7 @@ export class ChaptersService {
         return res.matchedCount;
       });
     } catch (e) {
-      if (e instanceof Abort) return this.grantRefused('create', doc, e.appError);
+      if (e instanceof TransactionAbort) return this.grantRefused('create', doc, e.appError);
       if (isTooLarge(e)) return err(CHAPTER_DOCUMENT_TOO_LARGE);
       throw e;
     }
@@ -1068,12 +1050,12 @@ export class ChaptersService {
    */
   async deleteGrant(doc: ChapterDocument, grantId: string, check: AccessCheck): Promise<Result<void, AppError>> {
     try {
-      await this.transaction(async (session) => {
+      await withTransaction(this.mongo, async (session) => {
         const before = await this.requireAllowed(doc._id, check, session);
         const grant = before.accessGrants.find((g) => g.id === grantId);
-        if (grant === undefined) throw new Abort({ code: 'NOT_FOUND' });
+        if (grant === undefined) throw new TransactionAbort({ code: 'NOT_FOUND' });
         if (grant.origin.type === 'course') {
-          throw new Abort({ code: 'GRANT_INHERITED', params: { courseId: grant.origin.courseId ?? null } });
+          throw new TransactionAbort({ code: 'GRANT_INHERITED', params: { courseId: grant.origin.courseId ?? null } });
         }
         await this.collection.updateOne(
           { _id: doc._id },
@@ -1082,7 +1064,7 @@ export class ChaptersService {
         );
       });
     } catch (e) {
-      if (e instanceof Abort) return this.grantRefused('delete', doc, e.appError);
+      if (e instanceof TransactionAbort) return this.grantRefused('delete', doc, e.appError);
       throw e;
     }
     this.audit.record({ action: 'delete', outcome: 'success', entity: { type: 'access-grant', id: grantId } });
@@ -1112,9 +1094,9 @@ export class ChaptersService {
       { _id: id },
       { session, projection: { content: 0 } },
     );
-    if (before === null) throw new Abort({ code: 'NOT_FOUND' });
+    if (before === null) throw new TransactionAbort({ code: 'NOT_FOUND' });
     const refused = check(before);
-    if (refused !== null) throw new Abort(refused);
+    if (refused !== null) throw new TransactionAbort(refused);
     return before;
   }
 
@@ -1147,25 +1129,25 @@ export class ChaptersService {
     const store = this.store(options.worker);
     try {
       return ok(
-        await this.transaction(async (session) => {
+        await withTransaction(store.client, async (session) => {
           if (store.fence) await store.fence(session);
           const before = await store.collection.findOne({ _id: id }, { session });
-          if (before === null) throw new Abort({ code: 'NOT_FOUND' });
+          if (before === null) throw new TransactionAbort({ code: 'NOT_FOUND' });
           // PV-12 (S9): the permission first, on the chapter as this transaction reads it.
           const refused = options.check?.(before) ?? null;
-          if (refused !== null) throw new Abort(refused);
+          if (refused !== null) throw new TransactionAbort(refused);
           if (before.version !== expected) {
-            throw new Abort({ code: 'VERSION_CONFLICT', params: { currentVersion: before.version } });
+            throw new TransactionAbort({ code: 'VERSION_CONFLICT', params: { currentVersion: before.version } });
           }
           if (options.history) await recordVersion(store.db, session, before);
           const after = await change(session, before);
           await noteIdempotentWrite(session, { id: id });
           await options.worker?.succeed(session);
           return after;
-        }, store.client),
+        }),
       );
     } catch (e) {
-      if (e instanceof Abort) return err(e.appError);
+      if (e instanceof TransactionAbort) return err(e.appError);
       if (isTooLarge(e)) return err(DOCUMENT_TOO_LARGE);
       throw e;
     }
@@ -1182,7 +1164,7 @@ export class ChaptersService {
     // DEVCR-M2-5 MINOR-2: the stored document must fit Mongo's BSON limit; check the document this write would leave.
     const projected = { ...before, ...set, accessGrants: [...before.accessGrants, ...pushGrants] };
     const budget = set.content === undefined ? OTHER_WRITE_BSON_BUDGET : CONTENT_WRITE_BSON_BUDGET;
-    if (BSON.calculateObjectSize(projected) > budget) throw new Abort(DOCUMENT_TOO_LARGE);
+    if (BSON.calculateObjectSize(projected) > budget) throw new TransactionAbort(DOCUMENT_TOO_LARGE);
     const after = await collection.findOneAndUpdate(
       { _id: before._id, version: before.version },
       {
@@ -1192,7 +1174,7 @@ export class ChaptersService {
       },
       { session, returnDocument: 'after' },
     );
-    if (after === null) throw new Abort(await this.conflictOrMissing(before._id, undefined, collection));
+    if (after === null) throw new TransactionAbort(await this.conflictOrMissing(before._id, undefined, collection));
     return after;
   }
 
@@ -1205,20 +1187,11 @@ export class ChaptersService {
     return now === null ? { code: 'NOT_FOUND' } : { code: 'VERSION_CONFLICT', params: { currentVersion: now.version } };
   }
 
-  private async transaction<T>(work: (session: ClientSession) => Promise<T>, client = this.mongo): Promise<T> {
-    const session = client.startSession();
-    try {
-      return await session.withTransaction(() => work(session));
-    } finally {
-      await session.endSession();
-    }
-  }
-
-  private emit(
+  private emit<K extends EventType>(
     session: ClientSession,
-    type: string,
+    type: K,
     doc: ChapterDocument,
-    data: unknown,
+    data: NoInfer<EventData<K>>,
     events: DomainEventPublisher = this.events,
   ): Promise<unknown> {
     return events.publish(session, {
@@ -1226,7 +1199,7 @@ export class ChaptersService {
       version: EVENT_VERSION,
       aggregate: { type: 'chapter', id: doc._id },
       data,
-    });
+    } as EventInput); // the parameters pair the type with its data
   }
 
   /**

@@ -126,17 +126,7 @@ export function pendingFilter(
 export function pendingFilterFor(matrix: PermissionMatrix, operationId: string, principal: Principal): PendingFilter {
   const actions = matrix.operations.get(operationId);
   if (actions === undefined) throw new Error(`operation ${operationId} is not in the permission matrix`);
-  const anyOf: { action: string; role: (typeof ROLES)[number]; when: readonly string[] }[] = [];
-  for (const id of actions) {
-    const action = matrix.actions.get(id);
-    for (const role of ROLES) {
-      const cell = action?.cells[role];
-      if (!principal.roles.has(role) || cell?.effect !== 'allow') continue;
-      if (cell.when.length === 0) return { unrestricted: true, anyOf: [] };
-      anyOf.push({ action: id, role, when: cell.when });
-    }
-  }
-  return { unrestricted: false, anyOf };
+  return pendingFilter(matrix, actions, principal);
 }
 
 /** Whether any cell of these actions has conditions, i.e. the decision needs the object (or a list filter). */

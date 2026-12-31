@@ -11,6 +11,7 @@ export {
   type ProblemCode,
   type ProblemFieldError,
 } from './result/problem';
+export { TransactionAbort, withTransaction } from './mongo/transaction';
 export { ConfigError, configSchema, loadConfig, mongoServerSelectionTimeoutMs, type AppConfig } from './config/config';
 export { correlationId, currentContext, requestContext, type RequestContext } from './logging/context';
 export { createLogger, ECS_VERSION, type Logger, type LoggerOptions } from './logging/logger';
@@ -53,6 +54,7 @@ export {
   requiredRoles,
   type Decision,
   type Denial,
+  pendingFilter,
   pendingFilterFor,
   type PendingFilter,
   type ResourceFacts,
@@ -119,8 +121,17 @@ export {
   OutsideTransactionError,
   type DomainEventInput,
   type EventEnvelope,
+  type EventInput,
   type OutboxDocument,
 } from './events/events';
+export {
+  MalformedEventError,
+  readEvent,
+  type EventCatalog,
+  type EventContract,
+  type EventRegistry,
+  type ReadEvent,
+} from './events/contracts';
 export {
   CONSUMED_COLLECTION,
   DEAD_TTL_INDEX,
