@@ -69,8 +69,26 @@ hodnoty**: data mohou nést osobní údaje. Totéž shrnutí je v `lastError`. U
 nezahazuje mlčky: co vynechá (starší `version`, náhrobek, smazaná kapitola, vymazaný student), je platná událost,
 u které není co dělat.
 
-Mrtvý záznam: `db.kit_outbox.find({ status: 'dead' })`. Po opravě se doručí znovu nastavením `status: 'pending'`
-a `attempts: 0` (konzumenti, kteří ho už zpracovali, ho přeskočí), jinak ho po `OUTBOX_DEAD_RETENTION_DAYS` smaže TTL.
+Mrtvý záznam: `db.kit_outbox.find({ status: 'dead' })`; po `OUTBOX_DEAD_RETENTION_DAYS` (výchozí 365 dní) od
+`deadAt` ho smaže TTL. Po opravě příčiny se dá doručit znovu nastavením `status: 'pending'` a `attempts: 0`, **ale jen
+v mezích, po které si konzumenti pamatují, co už udělali**, protože mrtvý záznam je přežije:
+
+- **30 dní** drží záznam o zpracování (`kit_consumed`, `name` + `eventId`): konzumenti, kteří událost už zpracovali, ji
+  přeskočí. Později ji zpracují znovu.
+- **7 dní** drží náhrobek smazaného kurzu, skupiny, použití modelu (kapitola, kvíz) a indexu hledání. Po jeho zmizení
+  projekce začíná od prázdna: `CourseAccessGranted` doručený po smazání kurzu by přístup **vrátil** a opožděná
+  `ChapterModelsChanged` nebo `QuizModelsChanged` by vrátila smazanou kapitolu nebo kvíz do použití modelu
+  (`409 MODEL_IN_USE`).
+
+Než záznam doručíte znovu, ověřte:
+
+1. **Události, které jen odebírají** (`…Deleted`, `CourseAccessRevoked`), se smí doručit v jakémkoli stáří: opakování
+   nic nevrací.
+2. **Ostatní** jen, když je `envelope.occurredAt` mladší než 7 dní **a** agregát ve zdrojovém modulu stále existuje
+   (u `CourseAccessGranted` i samo zpřístupnění v kurzu). Jinak se záznam **smaže** (`db.kit_outbox.deleteOne`),
+   nedoručuje se.
+3. `LearningEventRecorded` má vlastní postup ([runbook analytiky](runbooks/analytics.md)): záznamy jsou nezávislé a
+   `_id` = `eventId`, náhrobky se ho netýkají.
 
 ### Pořadí není zaručené, ani v rámci agregátu
 

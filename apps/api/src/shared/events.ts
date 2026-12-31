@@ -16,8 +16,16 @@ const sub = z.string().min(1).max(255);
 const version = z.number().int().min(1);
 const name = z.string();
 const state = z.enum(['draft', 'published']);
-const modelIds = z.array(z.string());
-const instant = z.iso.datetime().nullable();
+const modelIds = z.array(id);
+/**
+ * Whatever `toISOString()` writes, years beyond 0000–9999 included: the API takes an offset, which can push an instant
+ * over either end, and neither chapters nor courses bound the year.
+ */
+const isoInstant = z.string().refine((v) => {
+  const date = new Date(v);
+  return !Number.isNaN(date.getTime()) && date.toISOString() === v;
+});
+const instant = isoInstant.nullable();
 
 const v1 = <T extends z.ZodType>(data: T) => ({ version: 1 as const, data });
 
