@@ -119,8 +119,22 @@
 }
 
 .progress,
-.error {
+.error,
+.errorDetail {
   grid-column: 2 / -1;
+}
+
+.errorDetail {
+  font-family: var(--mish-text-small-family);
+  font-size: var(--mish-text-small-size);
+  line-height: var(--mish-text-small-line-height);
+}
+
+.errorDetail ul {
+  display: grid;
+  gap: var(--mish-space-1);
+  margin: 0;
+  padding-inline-start: var(--mish-space-4);
 }
 
 .error {
@@ -171,7 +185,8 @@
 
   .detail,
   .progress,
-  .error {
+  .error,
+  .errorDetail {
     grid-column: 1 / -1;
   }
 }

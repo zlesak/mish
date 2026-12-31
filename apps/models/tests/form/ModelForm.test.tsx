@@ -506,10 +506,53 @@ describe('a colour of several areas (MOD-043)', () => {
       png('parts1.png'),
       new File(['#ff0000;Hlavice\n#FF0000;Krček\n'], 'parts1.csv'),
     ]);
-    const text = t('check.CSV_COLOR_DUPLICATE', { file: 'parts1.csv', color: '#ff0000', names: 'Hlavice; Krček' });
-    expect((await screen.findAllByText(text)).length).toBeGreaterThan(0);
+    const advice = t('check.CSV_COLOR_DUPLICATE_ADVICE');
+    const names = 'Hlavice; Krček';
+    const text = t('check.CSV_COLOR_DUPLICATE', { file: 'parts1.csv', color: '#ff0000', names, advice });
+    expect(await screen.findByText(text)).toBeTruthy();
     await user.click(screen.getByRole('button', { name: t('form.saveDraft') }));
     expect(calls('POST', '/api/models')).toBe(0);
+  });
+});
+
+describe('a refused areas file (#909)', () => {
+  const add = async (csv: string) => {
+    const user = await fillForm(objWithUv());
+    await user.upload(document.querySelector<HTMLInputElement>('input[type="file"]')!, [
+      png('femur.png'),
+      png('parts1.png'),
+      new File([csv], 'parts1.csv'),
+    ]);
+    await screen.findByRole('list', { name: t('form.group.invalid') });
+    await waitFor(() => expect(screen.getAllByText(t('file.status.clean'))).toHaveLength(3));
+  };
+  const missing = () => t('check.TEXTURE_WITHOUT_AREAS', { texture: 'parts1' });
+
+  it.each([
+    ['rows of a wrong format', '#ff0000;\n'],
+    ['content that is not areas', 'Hlavice\n'],
+    ['a colour of several areas', '#ff0000;Hlavice\n#ff0000;Krček\n'],
+  ])('with %s is not followed by "the texture has no areas file", until it is removed', async (_, csv) => {
+    await add(csv);
+    expect(screen.queryByText(missing())).toBeNull();
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: new RegExp(`^${t('file.remove')}\\s*parts1\\.csv$`) }));
+    expect(await screen.findByText(missing())).toBeTruthy();
+  });
+
+  it('with several colours used twice says the advice once in its row and lists the colours below', async () => {
+    await add('#ff0000;Hlavice\n#ff0000;Krček\n#00ff00;Tělo\n#00ff00;Hrbol\n');
+    const row = within(screen.getByRole('list', { name: t('form.group.invalid') })).getAllByRole('listitem')[0]!;
+    const advice = t('check.CSV_COLOR_DUPLICATE_ADVICE');
+    expect(within(row).getByRole('alert').textContent).toBe(
+      t('check.CSV_COLOR_DUPLICATE_ROW', { file: 'parts1.csv', count: 2, more: 'no', advice }),
+    );
+    expect(row.textContent!.split(advice)).toHaveLength(2);
+    expect(
+      within(row)
+        .getAllByRole('listitem')
+        .map((item) => item.textContent),
+    ).toEqual(['#ff0000: Hlavice; Krček', '#00ff00: Tělo; Hrbol']);
   });
 });
 
