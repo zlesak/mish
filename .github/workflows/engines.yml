@@ -29,7 +29,6 @@ permissions:
   contents: read
 
 env:
-  COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
   TURBO_TELEMETRY_DISABLED: 1
 
 jobs:
@@ -52,7 +51,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ env.COMMIT }}
+          # In the step, not in `env`: CodeQL reads a workflow-level value under the caller's triggers.
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - uses: pnpm/action-setup@v6 # version from package.json "packageManager"
       - uses: actions/setup-node@v7
         with:
@@ -104,7 +104,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ env.COMMIT }}
+          # In the step, not in `env`: CodeQL reads a workflow-level value under the caller's triggers.
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
@@ -162,7 +163,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ env.COMMIT }}
+          # In the step, not in `env`: CodeQL reads a workflow-level value under the caller's triggers.
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - uses: pnpm/action-setup@v6 # version from package.json "packageManager"
       - uses: actions/setup-node@v7
         with:

@@ -25,17 +25,22 @@ name: E2E
 #             at night and by hand as asked.
 # Reports (HTML, JUnit, JSON, route budgets, vitals) are uploaded per engine (chromium: one merged report). Target: a PR
 # waits ≤ 13 min (images + the longest chromium part, #336).
-# Because of paths-ignore (= DOCS in tools/ci/full-ci-plan.mjs, tested), a docs-only PR reports no e2e checks; the
-# merge guard derives the expected checks from the changed files (tools/ci/expected-checks.mjs).
+# A PR (and a night) with documentation only has nothing to test and reports no e2e checks; `docs/api` and
+# `docs/security` are inputs of the contracts and of the authorization sweep and count as code (= `paths` below,
+# CODE_PATHS in tools/ci/full-ci-plan.mjs, tested). The merge guard derives the expected checks from the changed files
+# (tools/ci/expected-checks.mjs).
 on:
   # One run per commit, no `labeled`: `gh pr create` with labels fired a run per label, and what a cancelled run leaves
   # (matrix jobs under their unfilled names) stays red on the commit. The job `images` reads the label from the API
   # after the build; a label added later needs "Re-run all jobs".
   pull_request:
     types: [opened, synchronize, reopened]
-    paths-ignore:
-      - 'docs/**'
-      - '**/*.md'
+    paths:
+      - '**'
+      - '!docs/**'
+      - '!**/*.md'
+      - 'docs/api/**'
+      - 'docs/security/**'
   schedule:
     # Weekly: images and trivy only (the trivy database changes, the images do not).
     - cron: '17 5 * * 1'
@@ -94,10 +99,11 @@ jobs:
       full: ${{ steps.label.outputs.full }}
       version: ${{ steps.version.outputs.version }}
       chromium: ${{ steps.plan.outputs.chromium }}
-      engines: ${{ steps.plan.outputs.engines }}
-      authz: ${{ steps.plan.outputs.authz }}
-      scan: ${{ steps.plan.outputs.scan }}
-      checks: ${{ steps.plan.outputs.checks }}
+      # The plan has both cases; the label, read last, picks one.
+      engines: ${{ steps.label.outputs.full == 'true' && steps.plan.outputs.label_engines || steps.plan.outputs.engines }}
+      authz: ${{ steps.label.outputs.full == 'true' && 'true' || steps.plan.outputs.authz }}
+      scan: ${{ steps.label.outputs.full == 'true' && 'true' || steps.plan.outputs.scan }}
+      checks: ${{ steps.label.outputs.full == 'true' && steps.plan.outputs.checks || '' }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -106,6 +112,56 @@ jobs:
           fetch-depth: 0
           # The job's token may read pull requests; nothing after the checkout needs it in the clone.
           persist-credentials: false
+      # Everything the later jobs need, with and without the label: planned from the checkout, before the build.
+      - name: Plan (engines, scan)
+        id: plan
+        env:
+          EVENT: ${{ github.event_name }}
+          CALLED: ${{ inputs.called }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          BROWSERS: ${{ inputs.browsers }}
+          SCAN: ${{ inputs.scan }}
+        run: |
+          set -euo pipefail
+          # A called run has the event of its caller and takes its inputs.
+          [ "$CALLED" != true ] || EVENT=call
+          others='' label_others='' checks=''
+          case "$EVENT" in
+            pull_request)
+              browsers='["chromium"]'
+              git diff --name-only "$BASE...$COMMIT" > "$RUNNER_TEMP/files"
+              scan="$(node tools/ci/full-ci-plan.mjs scan < "$RUNNER_TEMP/files")"
+              # With the label: these engines, trivy, authz and these checks.
+              label_others='firefox webkit'
+              checks="$(node tools/ci/full-ci-plan.mjs labelled < "$RUNNER_TEMP/files")"
+              if [ "$(node tools/ci/full-ci-plan.mjs advise < "$RUNNER_TEMP/files")" = true ]; then
+                echo "::warning title=full-ci::This PR changes the lockfile or i18n; their Storybooks otherwise run only at night. Treat it as RISKY: label full-ci (docs/runbooks/ci.md)."
+              fi ;;
+            schedule)
+              browsers='[]'
+              scan=true ;;
+            *)
+              browsers="$(jq -cn --arg b "$BROWSERS" '$b | split(" ") | map(select(. != ""))')"
+              jq -e 'all(IN("chromium", "firefox", "webkit"))' <<<"$browsers" >/dev/null || { echo "unknown engine in: $BROWSERS"; exit 1; }
+              others="$(jq -r 'map(select(. != "chromium")) | join(" ")' <<<"$browsers")"
+              scan="$SCAN" ;;
+          esac
+          # chromium: the three shards, perf and the check `E2E (chromium)`; engines: the shards of the other engines;
+          # authz: the authorization sweep (#365) in Chromium with the label and whenever e2e is called or dispatched
+          # with an engine (night, by hand).
+          chromium="$(jq -r 'any(. == "chromium")' <<<"$browsers")"
+          engines="$(node tools/ci/full-ci-plan.mjs engines <<<"$others")"
+          label_engines="$(node tools/ci/full-ci-plan.mjs engines <<<"$label_others")"
+          authz=false
+          if [ "$EVENT" = call ] || [ "$EVENT" = workflow_dispatch ]; then authz="$(jq -r 'length > 0' <<<"$browsers")"; fi
+          {
+            echo "chromium=$chromium"
+            echo "engines=$engines"
+            echo "label_engines=$label_engines"
+            echo "authz=$authz"
+            echo "scan=$scan"
+            echo "checks=$checks"
+          } | tee -a "$GITHUB_OUTPUT"
       - uses: docker/setup-buildx-action@v4
       - name: Version
         id: version
@@ -196,56 +252,6 @@ jobs:
           full=false
           if grep -qxF full-ci <<<"$names"; then full=true; fi
           echo "full=$full" | tee -a "$GITHUB_OUTPUT"
-      - name: Plan (engines, scan)
-        id: plan
-        env:
-          EVENT: ${{ github.event_name }}
-          CALLED: ${{ inputs.called }}
-          BASE: ${{ github.event.pull_request.base.sha }}
-          FULL: ${{ steps.label.outputs.full }}
-          BROWSERS: ${{ inputs.browsers }}
-          SCAN: ${{ inputs.scan }}
-        run: |
-          set -euo pipefail
-          # A called run has the event of its caller and takes its inputs.
-          [ "$CALLED" != true ] || EVENT=call
-          others='' checks=''
-          case "$EVENT" in
-            pull_request)
-              browsers='["chromium"]'
-              git diff --name-only "$BASE...$COMMIT" > "$RUNNER_TEMP/files"
-              scan="$(node tools/ci/full-ci-plan.mjs scan < "$RUNNER_TEMP/files")"
-              if [ "$FULL" = true ]; then
-                others='firefox webkit'
-                scan=true
-                checks="$(node tools/ci/full-ci-plan.mjs labelled < "$RUNNER_TEMP/files")"
-              elif [ "$(node tools/ci/full-ci-plan.mjs advise < "$RUNNER_TEMP/files")" = true ]; then
-                echo "::warning title=full-ci::This PR changes the lockfile or i18n; their Storybooks run only at night. Treat it as RISKY and add the label full-ci (docs/runbooks/ci.md)."
-              fi ;;
-            schedule)
-              browsers='[]'
-              scan=true ;;
-            *)
-              browsers="$(jq -cn --arg b "$BROWSERS" '$b | split(" ") | map(select(. != ""))')"
-              jq -e 'all(IN("chromium", "firefox", "webkit"))' <<<"$browsers" >/dev/null || { echo "unknown engine in: $BROWSERS"; exit 1; }
-              others="$(jq -r 'map(select(. != "chromium")) | join(" ")' <<<"$browsers")"
-              scan="$SCAN" ;;
-          esac
-          # chromium: the three shards, perf and the check `E2E (chromium)`; engines: the shards of the other engines;
-          # authz: the authorization sweep (#365) in Chromium with the label and whenever e2e is called or dispatched
-          # with an engine (night, by hand).
-          chromium="$(jq -r 'any(. == "chromium")' <<<"$browsers")"
-          engines="$(node tools/ci/full-ci-plan.mjs engines <<<"$others")"
-          authz=false
-          if [ "${FULL:-}" = true ]; then authz=true; fi
-          if [ "$EVENT" = call ] || [ "$EVENT" = workflow_dispatch ]; then authz="$(jq -r 'length > 0' <<<"$browsers")"; fi
-          {
-            echo "chromium=$chromium"
-            echo "engines=$engines"
-            echo "authz=$authz"
-            echo "scan=$scan"
-            echo "checks=$checks"
-          } | tee -a "$GITHUB_OUTPUT"
 
   # The chromium suite (chromium + chromium-bdd) in three shards, each on its own runner and stack (#336; three, not
   # two: Playwright splits by test count and two shards leave the slow tests in one of them, docs/runbooks/ci.md). Each
@@ -531,7 +537,8 @@ jobs:
               ok("engine reports"; .engines.outputs.reports),
               ok("authz"; .engines.outputs.authz),
               ok("Engines"; .engines.result),
-              (select(($planned | keys) != ["backup", "content", "security", "storybook", "viewer"]) | "no plan of the checks"),
+              (select(($planned | keys) != ["backup", "content", "security", "storybook", "viewer"] or any($planned[]; type != "boolean"))
+                | "no plan of the checks"),
               (select(any($planned[]; .)) | ok("Checks"; .checks.result)),
               (select(any($planned[]; .) | not) | select(.checks.result | IN("success", "skipped") | not) | "Checks: \(.checks.result)"),
               (.checks.outputs as $results | $planned | to_entries[] | select(.value) | ok(.key; $results[.key]))

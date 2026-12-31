@@ -7,7 +7,7 @@ import { parse } from 'yaml';
 import { describe, expect, it } from 'vitest';
 import {
   CHECKS,
-  DOCS,
+  CODE_PATHS,
   IMAGE_SCAN_PATHS,
   NIGHTLY_PATHS,
   PR_PATHS,
@@ -15,6 +15,7 @@ import {
   fullCiAdvised,
   fullCiRequired,
   labelledChecks,
+  any,
   matches,
   needsImageScan,
   plan,
@@ -239,8 +240,35 @@ describe('workflows (variant B)', () => {
     }
   });
 
-  it('e2e.yml paths-ignore is DOCS (the nightly "code changed" rule and the guard rely on it)', () => {
-    expect(workflow('e2e.yml').on.pull_request?.['paths-ignore']).toEqual(DOCS);
+  it('e2e.yml paths are CODE_PATHS (the nightly "code changed" rule and the guard rely on it)', () => {
+    expect(workflow('e2e.yml').on.pull_request?.paths).toEqual(CODE_PATHS);
+    expect(workflow('e2e.yml').on.pull_request).not.toHaveProperty('paths-ignore');
+  });
+
+  it.each([
+    ['apps/api/src/x.ts', true],
+    ['.github/workflows/ci.yml', true],
+    ['docs/api/quiz.yaml', true],
+    ['docs/security/permissions.yaml', true],
+    ['docs/security/notes.md', true],
+    ['docs/runbooks/ci.md', false],
+    ['docs/adr/x.yaml', false],
+    ['README.md', false],
+    ['apps/shell/README.md', false],
+  ])('%s is code for e2e: %s', (file, code) => {
+    expect(any(CODE_PATHS, [file])).toBe(code);
+    expect(any(CODE_PATHS, ['docs/x.md', file])).toBe(code);
+    expect(plan('nightly', [file]).e2e !== null).toBe(code);
+  });
+
+  it('the engines check out in the step, not from a workflow-level value', () => {
+    const engines = workflow('engines.yml') as unknown as { env: Record<string, string> };
+    expect(engines.env).not.toHaveProperty('COMMIT');
+    const refs = Object.values(workflow('engines.yml').jobs)
+      .flatMap((job) => job.steps)
+      .filter((step) => step.uses?.startsWith('actions/checkout@'))
+      .map((step) => step.with?.['ref']);
+    expect(refs).toEqual(Array(3).fill('${{ github.event.pull_request.head.sha || github.sha }}'));
   });
 
   it('the label full-ci is handled in the PR run of e2e.yml; full-ci.yml only runs at night and by hand', () => {
@@ -252,7 +280,8 @@ describe('workflows (variant B)', () => {
     const full = workflow('full-ci.yml');
     expect(full.permissions).toEqual({});
     expect(Object.fromEntries(Object.entries(full.jobs).map(([name, job]) => [name, job.permissions]))).toEqual({
-      plan: { contents: 'read' },
+      plan: { contents: 'read', actions: 'read' },
+      result: {},
       e2e: { contents: 'read', 'pull-requests': 'read' },
       checks: { contents: 'read' },
     });

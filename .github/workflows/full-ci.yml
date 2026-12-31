@@ -3,8 +3,9 @@ name: Full CI
 # Runs the heavy checks of the night and of a manual run (docs/runbooks/ci.md): e2e.yml and checks.yml, called, so every
 # job is a job of this run. The plan (what runs, with which inputs) comes from tools/ci/full-ci-plan.mjs, where the path
 # rules and their tests live.
-# - Nightly: what the files changed on main since the previous window call for (all three engines after a code
-#   change); nothing when main did not change. A red run on main opens an issue (ci-alert.yml).
+# - Nightly: what the files changed on main since the last green night call for (all three engines after a code
+#   change); nothing when main did not change. So what was red runs again until a night passes it, and only that
+#   closes the issue a red night opens (ci-alert.yml). With no green night to start from: everything in the tree.
 # - By hand (Actions → Full CI → Run workflow): `all` on the chosen branch.
 # The PR label `full-ci` does not come here: e2e.yml adds everything to the PR's own run, on the images it built, and
 # reports it as `Full CI result`.
@@ -26,6 +27,8 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: read
+      # The step `Last green night` alone uses it.
+      actions: read
     outputs:
       e2e: ${{ steps.plan.outputs.e2e }}
       checks: ${{ steps.plan.outputs.checks }}
@@ -36,16 +39,31 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      - name: Last green night
+        id: base
+        if: github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          sha="$(gh run list --workflow full-ci.yml --branch main --event schedule --status success --limit 1 \
+            --json headSha --jq '.[0].headSha // ""')"
+          echo "sha=$sha" | tee -a "$GITHUB_OUTPUT"
       - name: Plan
         id: plan
+        env:
+          BASE: ${{ steps.base.outputs.sha }}
         run: |
           set -euo pipefail
           if [ "$EVENT" = schedule ]; then
             mode=nightly
-            # Diff against main as it was 25 hours ago (one hour of overlap for scheduler delays): unlike
-            # `git log --since`, this also sees the files of merge commits and of branch commits made earlier.
-            base="$(git rev-list -1 --before='25 hours ago' origin/main)"
-            if [ -n "$base" ]; then git diff --name-only "$base" origin/main; else git ls-files; fi > "$RUNNER_TEMP/files"
+            # --no-renames: a file moved away counts under its old name too.
+            if [ -n "$BASE" ] && git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+              git diff --name-only --no-renames "$BASE" HEAD
+            else
+              git ls-files
+            fi > "$RUNNER_TEMP/files"
           else
             mode=all
             : > "$RUNNER_TEMP/files"
@@ -84,3 +102,31 @@ jobs:
       content: ${{ fromJSON(needs.plan.outputs.checks).content }}
       security: ${{ fromJSON(needs.plan.outputs.checks).security }}
       backup: ${{ fromJSON(needs.plan.outputs.checks).backup }}
+
+  # Fails the run when a planned part did not succeed, also one that hit its time limit (GitHub calls that
+  # `cancelled`); skipped when somebody cancels the run. ci-alert.yml tells the two apart by it.
+  result:
+    name: Night and manual result
+    needs: [plan, e2e, checks]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    env:
+      PLAN: ${{ needs.plan.result }}
+      E2E_PLANNED: ${{ needs.plan.outputs.e2e != 'null' }}
+      E2E: ${{ needs.e2e.result }}
+      CHECKS_PLANNED: ${{ contains(needs.plan.outputs.checks, 'true') }}
+      CHECKS: ${{ needs.checks.result }}
+    steps:
+      - name: Sum up
+        run: |
+          set -euo pipefail
+          echo "plan=$PLAN e2e=$E2E (planned: $E2E_PLANNED) checks=$CHECKS (planned: $CHECKS_PLANNED)"
+          # One `if` each: `set -e` does not stop at a failing `a || { b && c; }`.
+          part() { [ "$2" = success ] || { [ "$1" = false ] && [ "$2" = skipped ]; }; }
+          red=0
+          if ! part true "$PLAN"; then red=1; fi
+          if ! part "$E2E_PLANNED" "$E2E"; then red=1; fi
+          if ! part "$CHECKS_PLANNED" "$CHECKS"; then red=1; fi
+          exit "$red"

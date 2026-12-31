@@ -5,7 +5,7 @@
 // (tests/full-ci-plan.test.ts compares PR_PATHS with the `paths:` of each workflow).
 //
 //   node tools/ci/full-ci-plan.mjs all     < files   # a manual run of full-ci.yml: every heavy check
-//   node tools/ci/full-ci-plan.mjs nightly < files   # files changed on main since the last nightly window
+//   node tools/ci/full-ci-plan.mjs nightly < files   # files changed on main since the last green night
 //   node tools/ci/full-ci-plan.mjs labelled < files  # label `full-ci`: the checks the PR's own paths do not start
 //   node tools/ci/full-ci-plan.mjs engines <<< "firefox webkit"   # the shards of these engines
 //   node tools/ci/full-ci-plan.mjs scan    < files   # files of a PR: "true" when the release images need trivy
@@ -55,11 +55,24 @@ export function matches(glob, file) {
   return new RegExp(`^${re}$`).test(file);
 }
 
-/** @param {string[]} globs @param {string[]} files */
-export const any = (globs, files) => files.some((file) => globs.some((glob) => matches(glob, file)));
+/**
+ * Does one of the files pass the GitHub `paths:` patterns: the last pattern matching a file decides, `!` excludes.
+ * @param {string[]} globs
+ * @param {string[]} files
+ */
+export const any = (globs, files) =>
+  files.some((file) =>
+    globs.reduce(
+      (hit, glob) => (glob.startsWith('!') ? hit && !matches(glob.slice(1), file) : hit || matches(glob, file)),
+      false,
+    ),
+  );
 
-/** `paths-ignore` of e2e.yml: a PR or a night with only these files has no code to test (tested). */
-export const DOCS = ['docs/**', '**/*.md'];
+/**
+ * `paths` of e2e.yml (tested): a PR or a night with none of these has nothing to test. Documentation is not code;
+ * `docs/api` and `docs/security` are inputs of the contracts and of the authorization sweep.
+ */
+export const CODE_PATHS = ['**', '!docs/**', '!**/*.md', 'docs/api/**', 'docs/security/**'];
 const ROOT_INPUTS = ['pnpm-lock.yaml', 'pnpm-workspace.yaml', 'package.json', '.nvmrc'];
 const DESIGN_SYSTEM = ['packages/ui/**', 'packages/tokens/**', 'stylelint.config.js'];
 
@@ -159,16 +172,15 @@ const checksWhere = (wanted) =>
 
 /**
  * @param {string} mode `all` or `nightly`
- * @param {string[]} files changed files (nightly: on main in the last 25 h)
+ * @param {string[]} files changed files (nightly: on main since the last green night)
  * @returns {Plan}
  */
 export function plan(mode, files) {
   if (mode === 'all') return { e2e: { browsers: OTHER_BROWSERS, scan: true }, checks: checksWhere(() => true) };
   if (mode !== 'nightly') throw new Error(`unknown mode: ${mode}`);
-  const code = files.filter((file) => !DOCS.some((glob) => matches(glob, file)));
   return {
     // Every engine on the merged main (the PR runs tested heads); trivy ran on the PR when relevant and runs weekly.
-    e2e: code.length > 0 ? { browsers: ALL_BROWSERS, scan: false } : null,
+    e2e: any(CODE_PATHS, files) ? { browsers: ALL_BROWSERS, scan: false } : null,
     checks: checksWhere((workflow) => any(NIGHTLY_PATHS[workflow] ?? [], files)),
   };
 }
@@ -200,7 +212,7 @@ export const fullCiAdvised = (files) => any(FULL_CI_ADVISED_PATHS, files);
 export const fullCiRequired = (files) => any(FULL_CI_REQUIRED_PATHS, files);
 
 /** @param {string[]} files */
-export const onlyDocs = (files) => files.every((file) => DOCS.some((glob) => matches(glob, file)));
+export const onlyDocs = (files) => !any(CODE_PATHS, files);
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const mode = process.argv[2] ?? '';

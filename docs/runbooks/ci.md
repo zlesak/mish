@@ -26,7 +26,7 @@ filtry ve workflow sedí s modulem, že se na `main` nic těžkého neopakuje a 
 | **CI** `Lint, typecheck, build`, `Tests (server)`, `Tests (chapters and quizzes)`, `Tests (models and courses)`, `Tests (rest)` (části vedle sebe, každá s vlastní cache Turborepa), `Lint, typecheck, test, build` (souhrn: zelený jen se všemi částmi; povinný check) | ano (affected) | | | | | ano (vše; ohřívá cache pro PR) |
 | **CI** `Secret scan (KD-05)` | ano | | | | | ano |
 | **CI** `Dependency review` | ano (`pnpm audit` blokuje, jen když PR mění závislosti) | | | | | |
-| **E2E** `Release images` (build + kontroly image, dřív `images.yml`) | ano, kromě PR jen s dokumentací | | ano | ano | ano | |
+| **E2E** `Release images` (build + kontroly image, dřív `images.yml`) | ano, kromě PR jen s dokumentací (`docs/api`, `docs/security` se počítají jako kód) | | ano | ano | ano | |
 | **E2E** `E2E (chromium 1/3)` … `E2E (chromium 3/3)` (sada chromium + chromium-bdd ve třech shardech), `E2E (perf 1/2)`, `E2E (perf 2/2)` (perf ve dvou polovinách, každá sama na vlastním stacku; k6 smoke jen po 1/2), `E2E (chromium)` (souhrn: spojený report, zelený jen se zelenými shardy a oběma polovinami perf; povinný check) | ano, kromě PR jen s dokumentací | | ano (po změně kódu; sloučený `main`) | | ručně (výchozí vstup) | |
 | **E2E** `E2E (firefox 1/2, 2/2)`, `E2E (webkit 1/3 … 3/3)`, `E2E (engine reports)` (`engines.yml`; spojené reporty `e2e-firefox` a `e2e-webkit`) | | | ano (po změně kódu) | | ano | |
 | **E2E** `E2E (authz)` (sweep matice oprávnění #365, projekt `authz` na vlastním stacku se syntetickými studenty) | | | ano (po změně kódu) | | ano | |
@@ -107,6 +107,7 @@ repozitáře mají dohromady limit 10 GB; smazaný výsledek se jen spočítá z
 2. **Jeden běh E2E na commit.** Štítek sám nic nespouští: job `Release images` si ho po buildu a kontrolách image
    (1–4 min po otevření) přečte z API, takže štítek daný hned po otevření PR platí. **Přidáš-li ho později** (job už
    doběhl), spusť na běhu E2E **„Re-run all jobs“** (nebo pushni commit); „Re-run failed jobs“ štítek znovu nečte.
+   Re-run běhu z doby **před #942** použije starý workflow: takový PR potřebuje nový push.
    Chyba API job shodí, nečte se jako „bez štítku“. Se štítkem je v **tom jednom běhu** všechno, takže každý job je
    kontrola PR pod svým jménem a image vydání se staví jen jednou:
    - Chromium jako na každém PR, navíc trivy a SBOM;
@@ -121,8 +122,9 @@ repozitáře mají dohromady limit 10 GB; smazaný výsledek se jen spočítá z
    běh neruší, počkají na něj: zrušený běh nechává na commitu maticové joby pod nevyplněným jménem (`… ${{ matrix.… }}`)
    jako červené a guard takový commit odmítne. Po ručním zrušení běhu proto pushni nový commit.
 4. PR z forku se štítkem dostane totéž co bez něj (jen Chromium); plnou sadu správce spustí z větve v repozitáři.
-5. PR jen s dokumentací E2E vůbec nespouští, takže ani `Full CI result` (`expected-checks.mjs` ho tam nevyžaduje).
-   Potřebuje-li takový PR sweep oprávnění (změna `docs/security` nebo `docs/api` bez kódu), spusť Full CI ručně.
+5. PR jen s dokumentací E2E vůbec nespouští, ani se štítkem, takže ani `Full CI result` (`expected-checks.mjs` ho tam
+   nevyžaduje). **`docs/api/**` a `docs/security/**` dokumentace nejsou** (vstupy kontraktů a sweepu oprávnění): PR i
+   noc s nimi běží jako s kódem.
 6. Bez PR: Actions → **Full CI** → Run workflow na zvolené větvi (Firefox, WebKit, authz, trivy, Storybooky, Security
    scan, Backup and restore); nebo přímo jeden workflow (např. **E2E** se vstupem `browsers`).
 
@@ -135,20 +137,26 @@ teprve potom čekej na zelené `full-ci`.
 
 ## Noční a týdenní běhy
 
-`full-ci.yml` těžké workflow **volá** (`workflow_call`): `E2E / …` a `Checks / …` jsou joby jednoho běhu Full CI, ten
-je červený, když selže kterýkoli z nich. Volaný běh má vlastní skupinu concurrency podle id běhu, takže neruší běhy,
+`full-ci.yml` těžké workflow **volá** (`workflow_call`): `E2E / …` a `Checks / …` jsou joby jednoho běhu Full CI a
+`Night and manual result` je červený, když kterákoli naplánovaná část neprošla. Volaný běh má vlastní skupinu concurrency podle id běhu, takže neruší běhy,
 které spustily cesty PR nebo ruční spuštění.
 
-- **Noc 02:17 UTC** (`full-ci.yml`): `git diff` mezi `main` před 25 hodinami a teď (hodina překryvu kvůli zpoždění
-  plánovače; na rozdíl od `git log --since` vidí i soubory merge commitů). Žádná změna nebo jen dokumentace = nic se
+- **Noc 02:17 UTC** (`full-ci.yml`): `git diff` mezi commitem **poslední zelené noci** a `main` (`gh run list`, job
+  `Plan full CI` má pro to `actions: read`). Červená noc tak nechá své změny v diffu, takže co bylo červené, běží
+  znovu, dokud neprojde, a issue zavře až noc, která to spustila a byla zelená. Bez zelené noci (první, nebo commit už
+  v historii není) se bere celý strom, tedy všechno noční. Žádná změna nebo jen dokumentace = nic se
   nespustí. Po změně kódu e2e v **Chromiu, Firefoxu a WebKitu** nad sloučeným `main` (bez trivy, ten běžel na PR a
   běží týdně), po změně širších vstupů příslušné Storybooky.
 - **Týdně v pondělí**: 05:17 UTC `e2e.yml` (jen image + trivy + SBOM) a `security-scan.yml`, 05:47 UTC
   `backup-restore.yml`.
 - **Každou noc 03:17 UTC** `audit-nightly.yml` (beze změny, vede issue se štítkem `security`).
-- **Červený běh na `main`** (noční Full CI, týdenní, ruční; i běh zrušený překročením limitu jobu): `ci-alert.yml` otevře
+- **Červený běh na `main`** (noční Full CI, týdenní, ruční): `ci-alert.yml` otevře
   nebo doplní issue `CI na main červené: <workflow> (<událost>)` se štítkem `ci`; další zelený běh téhož workflow a
-  události ho zavře. O nočním běhu GitHub spolehlivě nikoho neupozorní. Issue z dřívějších nočních běhů
+  události ho zavře. O nočním běhu GitHub spolehlivě nikoho neupozorní. **Zrušený běh** (`cancelled`) je
+  červený, jen když v něm některý job selhal: job přes časový limit končí také jako `cancelled`, ale souhrnný job
+  (`Night and manual result`, `E2E (chromium)`) pak běží a selže. Ručně zrušený nebo ve frontě nahrazený běh issue
+  neotevře ani nezavře. Workflow s joby bez souhrnu (Security scan, Backup and restore, Storybooky spuštěné samostatně)
+  po překročení limitu issue neotevře, stejně jako dřív. Issue z dřívějších nočních běhů
   `… : E2E (workflow_dispatch)` a podobná noc už nezavře (noc je teď jeden běh Full CI). Oprava jde přes PR (ideálně se
   štítkem `full-ci`).
 

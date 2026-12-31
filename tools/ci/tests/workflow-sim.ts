@@ -103,7 +103,7 @@ const asText = (value: unknown) => (typeof value === 'object' && value ? JSON.st
 function runSteps(root: string, job: Job, env: Values, context: Values, scenario: Scenario, failed: boolean) {
   const steps: Record<string, { outputs: Record<string, string> }> = {};
   for (const step of job.steps ?? []) {
-    if (!step.run || (step.id !== 'label' && step.id !== 'plan')) continue;
+    if (!step.run || !['base', 'label', 'plan'].includes(step.id ?? '')) continue;
     const condition = String(step.if ?? 'true').replace(/^\$\{\{([\s\S]*)\}\}\s*$/, '$1');
     const status = /(cancelled|always|failure)\(\)/.test(condition);
     const scope = { ...context, steps };
@@ -123,8 +123,8 @@ function runSteps(root: string, job: Job, env: Values, context: Values, scenario
           RUNNER_TEMP: dir,
           GITHUB_OUTPUT: out,
           GITHUB_STEP_SUMMARY: path.join(dir, 'summary'),
-          'BASH_FUNC_git%%': `() { if [ "$1" = rev-list ]; then echo base; else cat '${dir}/changed'; fi; }`,
-          'BASH_FUNC_gh%%': `() { ${scenario.apiError ? 'echo "HTTP 500" >&2; return 1' : `cat '${dir}/labels'`}; }`,
+          'BASH_FUNC_git%%': `() { [ "$1" = cat-file ] || cat '${dir}/changed'; }`,
+          'BASH_FUNC_gh%%': `() { ${scenario.apiError ? 'echo "HTTP 500" >&2; return 1' : `cat '${dir}/labels'`}; }`, // `gh api` for labels, `gh run list` for the last green night
           ...Object.fromEntries(Object.entries(variables).map(([key, value]) => [key, asText(value)])),
         },
       });
@@ -135,7 +135,7 @@ function runSteps(root: string, job: Job, env: Values, context: Values, scenario
         }
         throw new Error(`plan step failed: ${run.stderr}`);
       }
-      steps[step.id] = {
+      steps[step.id!] = {
         outputs: Object.fromEntries(
           readFileSync(out, 'utf8')
             .split('\n')

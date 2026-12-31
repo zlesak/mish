@@ -92,7 +92,14 @@ describe('Full CI result', () => {
     expect(sum(needs).status).toBe(1);
   });
 
-  it.each(['', '{}', 'not json', '{"storybook":true}'])('is red with an unreadable plan of the checks: `%s`', (bad) => {
+  it.each([
+    '',
+    '{}',
+    'not json',
+    '{"storybook":true}',
+    JSON.stringify({ ...planned, viewer: 'false' }),
+    JSON.stringify({ ...planned, backup: null }),
+  ])('is red with an unreadable plan of the checks: `%s`', (bad) => {
     expect(sum(changed('images.outputs.checks', bad)).status).not.toBe(0);
   });
 });

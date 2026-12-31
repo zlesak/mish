@@ -41,7 +41,7 @@ const SCAN = 'Release images (mish-app, mish-web) and SBOM';
 const checks = (...files: string[]) => expectedChecks(files).checks;
 
 describe('expected checks of a PR', () => {
-  it('a docs-only PR needs only the CI checks (e2e has paths-ignore for docs)', () => {
+  it('a docs-only PR needs only the CI checks (e2e does not run for documentation)', () => {
     expect(checks('docs/runbooks/ci.md', 'README.md')).toEqual(BASE);
   });
 
@@ -79,7 +79,9 @@ describe('expected checks of a PR', () => {
   });
 
   it('a contract change adds Spectral and the permission matrix', () => {
-    expect(checks('docs/api/quiz.yaml').sort()).toEqual([...BASE, 'Spectral (OpenAPI)', 'Matrix vs. contracts'].sort());
+    expect(checks('docs/api/quiz.yaml').sort()).toEqual(
+      [...BASE, ...E2E, 'Spectral (OpenAPI)', 'Matrix vs. contracts'].sort(),
+    );
   });
 
   it('a compose change adds the backup → restore test and trivy', () => {
@@ -105,6 +107,13 @@ describe('expected checks of a PR', () => {
     const named = Object.entries(jobs).filter(([, job]) => job.name === 'E2E (chromium)');
     expect(named.map(([key]) => key)).toEqual(['e2e']);
     expect(named[0]![1].needs).toEqual(expect.arrayContaining(['chromium', 'perf']));
+  });
+
+  it('docs/security and docs/api are code: the PR needs e2e, and Full CI result with --full-ci', () => {
+    for (const file of ['docs/security/permissions.yaml', 'docs/api/quiz.yaml']) {
+      expect(checks(file), file).toEqual(expect.arrayContaining(E2E));
+      expect(expectedChecks([file], { fullCi: true }).checks, file).toContain('Full CI result');
+    }
   });
 
   it('--full-ci asks nothing more of a docs-only PR: e2e.yml does not run for it', () => {

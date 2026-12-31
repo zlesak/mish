@@ -60,6 +60,12 @@ describe('jobs of a PR', () => {
     expect(ran({ ...docs, labels: ['full-ci'] })).toEqual([]);
   });
 
+  it.each(['docs/api/quiz.yaml', 'docs/security/permissions.yaml'])('%s alone is code: e2e runs', (file) => {
+    const scenario: Scenario = { event: 'pull_request', files: [file] };
+    expect(ran(scenario)).toEqual([...CHROMIUM].sort());
+    expect(ran({ ...scenario, labels: ['full-ci'] })).toContain('Engines / E2E (authz)');
+  });
+
   it('a fork gets the same with the label as without it', () => {
     expect(ran({ ...labelled, fork: true })).toEqual(ran(code));
     expect(skipped({ ...labelled, fork: true })).toEqual(skipped(code));
@@ -106,7 +112,11 @@ describe('night and manual run', () => {
   it('the night after a code change: every engine on main, authz, no trivy', () => {
     const names = ran({ event: 'schedule', files: ['apps/api/src/main.ts'] });
     expect(names).toEqual(
-      ['Plan full CI', ...[...CHROMIUM, ...ENGINES.map((n) => `Engines / ${n}`)].map((n) => `E2E / ${n}`)].sort(),
+      [
+        'Plan full CI',
+        'Night and manual result',
+        ...[...CHROMIUM, ...ENGINES.map((n) => `Engines / ${n}`)].map((n) => `E2E / ${n}`),
+      ].sort(),
     );
   });
 
@@ -117,14 +127,23 @@ describe('night and manual run', () => {
   });
 
   it('a quiet night or docs only runs the plan alone', () => {
-    expect(ran({ event: 'schedule', files: [] })).toEqual(['Plan full CI']);
-    expect(ran({ event: 'schedule', files: ['docs/x.md'] })).toEqual(['Plan full CI']);
+    expect(ran({ event: 'schedule', files: [] })).toEqual(['Night and manual result', 'Plan full CI']);
+    expect(ran({ event: 'schedule', files: ['docs/x.md'] })).toEqual(['Night and manual result', 'Plan full CI']);
   });
 
   it('a manual run: the other engines, authz, trivy, the Storybooks, the scan and the backup test', () => {
     const names = ran({ event: 'workflow_dispatch' }).map((name) => name.split(' / ').at(-1)!);
     expect(names.sort()).toEqual(
-      ['Plan full CI', 'Release images', SCAN, ...ENGINES, ...STORYBOOKS, ...SECURITY, BACKUP].sort(),
+      [
+        'Plan full CI',
+        'Night and manual result',
+        'Release images',
+        SCAN,
+        ...ENGINES,
+        ...STORYBOOKS,
+        ...SECURITY,
+        BACKUP,
+      ].sort(),
     );
   });
 });
@@ -142,7 +161,9 @@ describe('the label is read from the API, one run per commit', () => {
     expect(steps.filter((step) => JSON.stringify(step).includes('github.token')).map((step) => step.id)).toEqual([
       'label',
     ]);
-    expect(steps.slice(-2).map((step) => step.id)).toEqual(['label', 'plan']);
+    // The plan comes from the checkout, before anything else of the repository; after the build only the label is read.
+    expect(steps.findIndex((step) => step.id === 'plan')).toBe(1);
+    expect(steps.at(-1)!.id).toBe('label');
     expect(steps.find((step) => step.uses?.startsWith('actions/checkout@'))!.with?.['persist-credentials']).toBe(false);
   });
 

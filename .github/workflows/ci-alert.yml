@@ -17,6 +17,8 @@ on:
     types: [completed]
 
 permissions:
+  # actions: read lists the jobs of a cancelled run.
+  actions: read
   issues: write
 
 concurrency:
@@ -38,6 +40,7 @@ jobs:
       GH_REPO: ${{ github.repository }}
       WORKFLOW: ${{ github.event.workflow_run.name }}
       CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+      RUN_ID: ${{ github.event.workflow_run.id }}
       RUN_URL: ${{ github.event.workflow_run.html_url }}
       SHA: ${{ github.event.workflow_run.head_sha }}
       # Nightly (dispatched) and weekly (schedule) runs of one workflow test different things: one issue each.
@@ -46,6 +49,12 @@ jobs:
       - name: Open, update or close the issue
         run: |
           set -euo pipefail
+          # A cancelled run is red only when a job of it failed: a job over its time limit is `cancelled` too, but then
+          # the job that sums up still runs and fails. A run cancelled by hand, or replaced while waiting, has none.
+          if [ "$CONCLUSION" = cancelled ]; then
+            failed="$(gh run view "$RUN_ID" --json jobs --jq '[.jobs[] | select(.conclusion == "failure")] | length')"
+            [ "$failed" -gt 0 ] || { echo "cancelled with no failed job: nothing to report"; exit 0; }
+          fi
           title="CI na main červené: $WORKFLOW ($EVENT)"
           gh label create ci --color D93F0B --description 'Červené CI na main' --force
           number="$(gh issue list --state open --label ci --limit 100 --json number,title |
