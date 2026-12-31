@@ -1010,6 +1010,11 @@ export const ListCourseAccessGrantsResponse = zod.array(ListCourseAccessGrantsRe
  * kapitoly kurzu (`createdByAdmin`). Kurz má nejvýš 500 zpřístupnění: další je `422 VALIDATION_FAILED` s `errors[].code:
  * ACCESS_GRANT_LIMIT` (`params.max`); skupina, kterou volající nesmí vidět, `422` s `errors[].code:
  * GROUP_NOT_FOUND` (CRS-019). **Implementuje PV-3.**
+ *
+ * **Totéž podruhé (CRS-042):** má-li kurz zpřístupnění se stejným cílem, stejným intervalem (meze se porovnávají
+ * jako okamžiky) a stejným dosahem (od téhož učitele, nebo obě od správce), odpověď je `201` s tímto uloženým
+ * zpřístupněním (jeho `id`, `Location`); nic se nezapíše, nevznikne událost ani auditní záznam a `version` kurzu
+ * se nemění. Zpřístupnění od jiného učitele dosáhne na jiné kapitoly (CRS-035), proto se uloží.
  * @summary Zpřístupnit kurz (Po v1, implementuje PV-3)
  */
 export const createCourseAccessGrantPathCourseIdMax = 64;

@@ -126,6 +126,7 @@ export function client(h: Harness) {
     alice: bearer('alice', ['teacher'], { name: 'Alice Nováková', preferred_username: 'alice' }),
     dana: bearer('dana', ['teacher'], { name: 'Dana Učitelka', preferred_username: 'dana' }),
     carol: bearer('carol', ['admin'], { name: 'Carol Správkyně', preferred_username: 'carol' }),
+    ota: bearer('ota', ['admin'], { name: 'Ota Správce', preferred_username: 'ota' }),
     bart: bearer('bart', ['student'], { name: 'Bart Student', preferred_username: 'bart' }),
     erik: bearer('erik', ['student'], { name: 'Erik Student', preferred_username: 'erik' }),
   };

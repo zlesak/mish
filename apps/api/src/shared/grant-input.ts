@@ -23,6 +23,28 @@ export type GrantTarget =
   | { readonly type: 'group'; readonly groupId: string }
   | { readonly type: 'all-authenticated' };
 
+/** What makes two grants the same access: whom they are for and from when to when. */
+export interface GrantedAccess {
+  readonly target: { readonly type: string; readonly userId?: string; readonly groupId?: string };
+  readonly validFrom: Date | null;
+  readonly validTo: Date | null;
+}
+
+/**
+ * CRS-042: the same access is stored once. Same target and same interval, compared as instants (a missing bound only
+ * equals a missing bound). A writer compares inside the transaction that writes the document holding the grants, so of
+ * two simultaneous requests one is retried and finds the other's grant.
+ */
+export function sameGrant(a: GrantedAccess, b: GrantedAccess): boolean {
+  return (
+    a.target.type === b.target.type &&
+    a.target.userId === b.target.userId &&
+    a.target.groupId === b.target.groupId &&
+    a.validFrom?.getTime() === b.validFrom?.getTime() &&
+    a.validTo?.getTime() === b.validTo?.getTime()
+  );
+}
+
 /** The validity of a grant; `reversed`: both bounds are given and `validTo` is not after `validFrom`. */
 export function parseInterval(input: Pick<AccessGrantInput, 'validFrom' | 'validTo'>): {
   validFrom: Date | null;

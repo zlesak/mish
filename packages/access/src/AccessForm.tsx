@@ -167,9 +167,14 @@ export default function AccessForm({
     const held = open.get(request);
     const attempt: Open = held ?? { key: createIdempotencyKey(), before: known && new Set(known.map((g) => g.id)) };
     const post = () => send(input, { headers: { 'Idempotency-Key': attempt.key.keyFor(input) } });
-    const added = () => {
+    /** `id`: the entry the server answered with. One that was there before this form sent anything was not added. */
+    const added = (id?: string) => {
       open.delete(request);
-      showToast({ tone: 'success', title: t('add.done') });
+      showToast(
+        id && attempt.before?.has(id)
+          ? { tone: 'info', title: t('add.already') }
+          : { tone: 'success', title: t('add.done') },
+      );
       if (kind === 'user' && student) onAdded(student.id, student.name);
       else onAdded();
     };
@@ -182,7 +187,7 @@ export default function AccessForm({
       try {
         let repeated = !!held;
         // #737: a repeat without a stored answer names the grant.
-        const made: { id?: string } = await post().catch((error: unknown) => {
+        let made: { id?: string } = await post().catch((error: unknown) => {
           const id = madeId(error);
           if (!id) throw error;
           repeated = true;
@@ -195,10 +200,10 @@ export default function AccessForm({
           if (!now.some((g) => g.id === made.id)) {
             // Removed: once more, as a new create (a new key: never a third time).
             attempt.key.done();
-            await post();
+            made = await post();
           }
         }
-        added();
+        added(made.id);
       } catch (error) {
         attempt.key.failed(error);
         if (failureOutcome(error) === 'unanswered') {

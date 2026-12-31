@@ -43,6 +43,9 @@ let made = 0;
 /** 0: one group; else so many groups, in pages of 100. */
 let manyGroups = 0;
 let furtherFail = false;
+const sameAsked = (g: Grant, body: Record<string, unknown>) =>
+  JSON.stringify([g.target, g['validFrom'] ?? null, g['validTo'] ?? null]) ===
+  JSON.stringify([body['target'], body['validFrom'] ?? null, body['validTo'] ?? null]);
 const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
   const url = new URL(String(input), 'https://app');
   const method = init?.method ?? 'GET';
@@ -69,6 +72,9 @@ const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     return new Response(null, { status: 204 });
   }
   let held = key ? answered.get(key) : undefined;
+  // CRS-042: the server keeps the same access once and answers with the stored entry, whatever the key.
+  const same = grants.find((g) => sameAsked(g, JSON.parse(String(init?.body)) as Record<string, unknown>));
+  if (!held && same) return json(same, 201);
   if (held && answerUnstored) {
     const done = { type: 'x', title: 'x', status: 409, code: 'REQUEST_ALREADY_DONE', params: { id: held.id } };
     return json(done, 409);
@@ -207,6 +213,16 @@ describe.each(['cs', 'en'])('#679: the access of a course, %s', (language) => {
     expect(keys[1]).not.toBe(keys[0]);
   });
 
+  it('adding what the list already has says so, not that it was added', async () => {
+    grants = [{ ...grant }];
+    const { send } = await fill();
+    await send();
+    await closed();
+    expect(showToast).toHaveBeenCalledExactlyOnceWith({ tone: 'info', title: t('add.already') });
+    expect(grants).toHaveLength(1);
+    expect(within(screen.getByRole('list', { name: c('access.list') })).getAllByRole('listitem')).toHaveLength(1);
+  });
+
   it('adding: a lost answer of a grant that the list shows ends as added', async () => {
     const { send } = await fill();
     mode = 'lost';
@@ -236,6 +252,8 @@ describe.each(['cs', 'en'])('#679: the access of a course, %s', (language) => {
     await closed();
     expect(keys).toEqual([keys[0], keys[0]]);
     expect(grants).toHaveLength(1);
+    // The grant of the first try is this person's own addition, not one that was there before.
+    expect(showToast).toHaveBeenCalledExactlyOnceWith({ tone: 'success', title: t('add.done') });
   });
 
   it('adding: a grant that was there before is not the one of this try', async () => {

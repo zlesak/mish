@@ -3725,6 +3725,11 @@ export const ListChapterAccessGrantsResponse = zod.array(ListChapterAccessGrants
  * Přímé zpřístupnění kapitoly studentovi, skupině nebo všem přihlášeným, volitelně od–do.
  * Kapitola nemusí být v žádném kurzu. `validTo` před `validFrom` je `422`.
  *
+ * **Totéž podruhé (CRS-042):** má-li kapitola přímé zpřístupnění se stejným cílem a stejným intervalem (meze
+ * se porovnávají jako okamžiky), odpověď je `201` s tímto uloženým zpřístupněním (jeho `id`, `created`,
+ * `creatorId`, `Location`); nic se nezapíše ani neaudituje. Jiný interval založí další zpřístupnění; zděděná z
+ * kurzů se neporovnávají.
+ *
  * **Skupina (v1.1, implementuje V11-7, [ADR 0007](../adr/0007-rozsireni-v11.md) R60, R61):** cíl `group`
  * jde zadat jen se skupinou, kterou volající vlastní (správce libovolnou); neexistující nebo cizí skupina je
  * `422 VALIDATION_FAILED` s `errors[].code` `GROUP_NOT_FOUND` (`pointer` `/target/groupId`), aby odpověď

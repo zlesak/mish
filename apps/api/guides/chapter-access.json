@@ -119,7 +119,7 @@
             "items": []
           },
           {
-            "content": "Volitelně vyplňte <b>Od</b> a <b>Do</b>: den „do“ platí celý, prázdné pole znamená bez omezení. Potvrďte <b>Zpřístupnit</b>.",
+            "content": "Volitelně vyplňte <b>Od</b> a <b>Do</b>: den „do“ platí celý, prázdné pole znamená bez omezení. Potvrďte <b>Zpřístupnit</b>. Totéž se podruhé nepřidá: když už kapitola přímé zpřístupnění pro stejného příjemce a stejné dny má, aplikace to oznámí a seznam se nezmění. Jiné dny přidají další řádek.",
             "meta": {},
             "items": []
           }
