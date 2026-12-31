@@ -242,9 +242,9 @@ a.outline:hover {
   gap: var(--mish-space-3);
 }
 
-/* The row of the next step stands empty until an answer. */
+/* The row of the next step stands empty until an answer; out of the flow it takes no gap either. */
 .after:empty {
-  display: none;
+  position: absolute;
 }
 
 .question {
@@ -463,7 +463,7 @@ a.outline:hover {
 
   /* The empty row too. */
   .after:empty {
-    display: flex;
+    position: static;
   }
 
   /* The result has no answers: its button stands at the foot. */
