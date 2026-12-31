@@ -137,14 +137,14 @@
       "id": "p10",
       "type": "paragraph",
       "data": {
-        "text": "Žádné zpřístupnění se přitom nepřidává ani neodebírá a studenti o nic nepřijdou. Odcházející učitel ale dál smí ty kapitoly upravovat a jeho zpřístupnění kurzu neplatí pro kapitoly přidané do kurzu později, které sdílet nemůže. Když mu právo později odeberete, studenti přes jeho zpřístupnění o kapitoly přijdou."
+        "text": "Předávejte, dokud má odcházející učitel ještě roli učitele, jinak mu právo upravovat ponechat nejde. Žádné zpřístupnění se přitom nepřidává ani neodebírá a studenti o nic nepřijdou. Odcházející učitel ale dál smí ty kapitoly upravovat a jeho zpřístupnění kurzu neplatí pro kapitoly přidané do kurzu později, které sdílet nemůže. Když mu právo později odeberete, studenti přes jeho zpřístupnění o kapitoly přijdou."
       }
     },
     {
       "id": "p11",
       "type": "paragraph",
       "data": {
-        "text": "Chcete-li to uzavřít natrvalo, nejdřív nový vlastník kurzu (nebo správce) založí v kurzu vlastní zpřístupnění a teprve pak právo odeberte mezi spolupracovníky kapitoly. Zpřístupnění jednotlivému studentovi (<i>Student …</i>) bez jeho jména znovu založit nejde, u kapitol takového kurzu proto právo ponechte."
+        "text": "Chcete-li to uzavřít natrvalo, nejdřív nový vlastník kurzu založí v kurzu zpřístupnění se stejnými cíli a termíny. Musí platit pro všechny kapitoly: když u některého stojí <i>Platí pro 1 z 2 kapitol</i> a podobně, ať je místo něj založí správce. Teprve pak odeberte právo mezi spolupracovníky kapitol a nakonec v kurzu stará zpřístupnění, která už neplatí pro žádnou kapitolu. Zpřístupnění jednotlivému studentovi (<i>Student …</i>) bez jeho jména znovu založit nejde, u kapitol takového kurzu proto právo ponechte."
       }
     }
   ]
