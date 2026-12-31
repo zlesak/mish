@@ -1,0 +1,216 @@
+// #533: mish/function-limits (eslint.config.js) on virtual files, the shrinking of its lists (`pnpm lint:limits`), and
+// the lists of the tree themselves.
+import { existsSync, globSync, readFileSync } from 'node:fs';
+import { ESLint } from 'eslint';
+import { describe, expect, it } from 'vitest';
+import { formatEntries, parseEntries, shrink, type Entry } from '../src/function-limits';
+import { inRepo, repoRoot } from '../src/repo';
+
+const RULE = 'mish/function-limits';
+
+async function lint(code: string, baseline: string[] = [], file = 'src/Mutant.tsx'): Promise<string[]> {
+  const eslint = new ESLint({
+    cwd: repoRoot,
+    ruleFilter: ({ ruleId }) => ruleId === RULE,
+    overrideConfig: {
+      files: [`apps/models/**/*.{ts,tsx}`],
+      languageOptions: { parserOptions: { projectService: false } },
+      rules: { [RULE]: ['error', { baseline }] },
+    },
+  });
+  const [result] = await eslint.lintText(code, { filePath: inRepo(`apps/models/${file}`) });
+  const messages = result?.messages ?? [];
+  expect(messages.filter((m) => m.fatal)).toEqual([]);
+  return messages.filter((m) => m.ruleId === RULE).map((m) => `${m.messageId}: ${m.message}`);
+}
+
+const statements = (count: number): string => 'a += 1;\n'.repeat(count);
+/** A function of exactly `lines` lines. */
+const fn = (name: string, lines: number): string => `function ${name}(a: number) {\n${statements(lines - 2)}}\n`;
+const branches = (complexity: number): string => 'if (a) a += 1;\n'.repeat(complexity - 1);
+const listed = (name: string, value: number, metric = 'lines'): string => `src/Mutant.tsx: ${name}: ${metric} ${value}`;
+const ids = (messages: string[]): string[] => messages.map((m) => m.slice(0, m.indexOf(':')));
+
+describe('a function that is not listed', () => {
+  it('may have 100 lines and no more', async () => {
+    expect(await lint(fn('load', 100))).toEqual([]);
+    expect(await lint(fn('load', 101))).toEqual([
+      'over: load: 101 lines, the limit is 100. Split it into smaller functions (AR-06).',
+    ]);
+  });
+
+  it.each(['Panel', 'usePanel'])('%s may have 150 lines, being a component or a hook', async (name) => {
+    expect(await lint(fn(name, 150))).toEqual([]);
+    expect(ids(await lint(fn(name, 151)))).toEqual(['over']);
+  });
+
+  it('is a component only in a .tsx, and a constant in capitals is not one', async () => {
+    expect(ids(await lint(fn('Panel', 101), [], 'src/mutant.ts'))).toEqual(['over']);
+    expect(ids(await lint(fn('usePanel', 101), [], 'src/mutant.ts'))).toEqual([]);
+    expect(ids(await lint(fn('LOAD', 101)))).toEqual(['over']);
+  });
+
+  it('is a component also inside memo and forwardRef', async () => {
+    const wrapped = `const Panel = memo(forwardRef((a: number) => {\n${statements(120)}}));\n`;
+    expect(await lint(wrapped)).toEqual([]);
+  });
+
+  it('that is the callback of a hook is not itself a hook', async () => {
+    expect(ids(await lint(`useEffect(() => {\n${statements(101)}}, []);\n`))).toEqual(['over']);
+  });
+
+  it('may have a complexity of 20 and no more', async () => {
+    expect(await lint(`function load(a: number) {\n${branches(20)}}\n`)).toEqual([]);
+    expect(await lint(`function Panel(a: number) {\n${branches(21)}}\n`)).toEqual([
+      'over: Panel: 21 complexity, the limit is 20. Split it into smaller functions (AR-06).',
+    ]);
+  });
+
+  it('is not charged for blank lines and comments', async () => {
+    const code = `function load(a: number) {\n${'// why\n\n/* and\nhow */\n'.repeat(20)}${statements(98)}}\n`;
+    expect(await lint(code)).toEqual([]);
+  });
+
+  it('is not limited in a test', async () => {
+    const eslint = new ESLint({ cwd: repoRoot });
+    const on = async (file: string) => {
+      const config = (await eslint.calculateConfigForFile(inRepo(file))) as { rules: Record<string, unknown> };
+      return RULE in config.rules;
+    };
+    expect(await on('apps/models/src/mutant.tsx')).toBe(true);
+    expect(await on('tools/mf-config/src/mutant.ts')).toBe(true);
+    for (const file of ['apps/models/tests/mutant.test.ts', 'apps/models/src/mutant.test.tsx']) {
+      expect(await on(file), file).toBe(false);
+    }
+  });
+});
+
+describe('a listed function', () => {
+  const baseline = [listed('load', 120)];
+
+  it('passes at its size', async () => {
+    expect(await lint(fn('load', 120), baseline)).toEqual([]);
+  });
+
+  it('may not grow', async () => {
+    expect(await lint(fn('load', 121), baseline)).toEqual([
+      'grown: load has grown to 121 lines (listed with 120). Move the new code out of it (AR-06).',
+    ]);
+  });
+
+  it('that shrinks must be written down', async () => {
+    expect(await lint(fn('load', 119), baseline)).toEqual([
+      'shrunk: load is down to 119 lines (listed with 120). Run `pnpm lint:limits`.',
+    ]);
+  });
+
+  it('that is within the limit or gone must leave the list', async () => {
+    const gone = ['gone: load is listed with 120 lines and is no longer over the limit. Run `pnpm lint:limits`.'];
+    expect(await lint(fn('load', 80), baseline)).toEqual(gone);
+    expect(await lint('export const a = 1;\n', baseline)).toEqual(gone);
+  });
+
+  it('that is renamed is a new one', async () => {
+    expect(ids(await lint(fn('fetchAll', 120), baseline))).toEqual(['over', 'gone']);
+  });
+
+  it('may move within its file', async () => {
+    expect(await lint(`${fn('other', 5)}${fn('load', 120)}`, baseline)).toEqual([]);
+    expect(await lint(`export const x = 1;\n\n\n${fn('load', 120)}`, baseline)).toEqual([]);
+  });
+
+  it('is listed for its file only', async () => {
+    expect(ids(await lint(fn('load', 120), baseline, 'src/Other.tsx'))).toEqual(['over']);
+  });
+});
+
+describe('names', () => {
+  const body = (count: number) => `{\n${statements(count)}}`;
+
+  it('follow the enclosing classes and functions', async () => {
+    const code = `class Models {\n  #read = 0;\n  async load(a: number) ${body(100)}\n}\n`;
+    expect(await lint(code, [listed('Models > load', 102)])).toEqual([]);
+    const hook = `function usePanel(a: number) {\n  useEffect(() => ${body(100)}, []);\n}\n`;
+    expect(await lint(hook, [listed('usePanel > useEffect()', 102)])).toEqual([]);
+  });
+
+  it('take the variable, the property or the attribute', async () => {
+    const code = [
+      `const save = useCallback((a: number) => ${body(100)}, []);`,
+      `export const api = { remove: (a: number) => ${body(100)} };`,
+      `export const View = () => <button onClick={(a: number) => ${body(100)}} />;`,
+    ].join('\n');
+    const names = [listed('save', 102), listed('remove', 102), listed('View > onClick', 102)];
+    expect(await lint(code, names)).toEqual([]);
+  });
+
+  it('of anonymous functions are shared, and matched by size whatever their order', async () => {
+    const run = (count: number) => `items.forEach((a: number) => ${body(count)});\n`;
+    const both = [listed('.forEach()', 122), listed('.forEach()', 112)];
+    expect(await lint(run(120) + run(110), both)).toEqual([]);
+    expect(await lint(run(110) + run(120), both)).toEqual([]);
+    expect(ids(await lint(run(110) + run(121), both))).toEqual(['grown']);
+    expect(ids(await lint(run(110) + run(120) + run(101), both))).toEqual(['over']);
+    expect(ids(await lint(run(120), both))).toEqual(['gone']);
+  });
+
+  it('count an overloaded function once, without its signatures', async () => {
+    const code = `function load(a: number): void;\nfunction load(a: string): void;\n${fn('load', 120)}`;
+    expect(await lint(code, [listed('load', 120)])).toEqual([]);
+  });
+});
+
+describe('pnpm lint:limits', () => {
+  const entry = (name: string, value: number, metric = 'lines'): Entry => ({
+    workspace: 'apps/models',
+    file: 'src/a.ts',
+    name,
+    metric,
+    value,
+  });
+
+  it('lowers what shrank and removes what is gone', () => {
+    const { next, moved, refused } = shrink([entry('a', 150), entry('b', 130)], [entry('a', 140)]);
+    expect({ next, moved, refused }).toEqual({ next: [entry('a', 140)], moved: [], refused: [] });
+  });
+
+  it('never raises a size and never adds a function', () => {
+    const { next, refused } = shrink([entry('a', 150)], [entry('a', 160), entry('b', 101)]);
+    expect(next).toEqual([entry('a', 150)]);
+    expect(refused).toEqual([entry('b', 101)]);
+  });
+
+  it('gives a renamed or moved function the entry of a vanished one that was at least as big', () => {
+    const moved = { ...entry('b', 140), workspace: 'packages/ui' };
+    const result = shrink([entry('a', 300), entry('c', 140)], [moved]);
+    expect(result.next).toEqual([moved]);
+    expect(result.moved).toEqual([{ from: entry('c', 140), to: moved }]);
+    expect(shrink([entry('a', 130)], [entry('b', 131)]).refused).toEqual([entry('b', 131)]);
+    expect(shrink([entry('a', 30, 'complexity')], [entry('b', 25)]).next).toEqual([]);
+  });
+
+  it('keeps one line per entry, sorted, and reads it back', () => {
+    const entries = [entry('z', 101), entry('A > .map()', 25, 'complexity')];
+    const text = formatEntries(entries);
+    expect(text).toBe('src/a.ts: A > .map(): complexity 25\nsrc/a.ts: z: lines 101\n');
+    expect(parseEntries('apps/models', text)).toEqual([...entries].reverse());
+  });
+});
+
+describe('the lists of the tree', () => {
+  const lists = globSync('{apps,packages,tools}/*/function-limits.txt', { cwd: repoRoot });
+
+  it('hold sorted entries of files that exist (lint does not visit a deleted file)', () => {
+    expect(lists.length).toBeGreaterThan(0);
+    for (const list of lists) {
+      const workspace = list.slice(0, list.lastIndexOf('/'));
+      const text = readFileSync(inRepo(list), 'utf8');
+      const entries = parseEntries(workspace, text);
+      expect(formatEntries(entries), list).toBe(text);
+      expect(
+        entries.filter((e) => !existsSync(inRepo(`${workspace}/${e.file}`))),
+        list,
+      ).toEqual([]);
+    }
+  });
+});

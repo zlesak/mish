@@ -34,6 +34,8 @@ const READ_BY_GUARDS: Record<string, string> = {
   'scripts/docs/capture-screenshots.mjs': 'eslint-mutants (the scripts pass the linter, #883)',
   'perf/smoke.js': 'eslint-mutants (the scripts pass the linter, #883)',
   'package.json': 'release-build (the build:release script, #514)',
+  'apps/chapters/function-limits.txt': 'function-limits (the lists, #533)',
+  'tools/mf-config/function-limits.txt': 'function-limits (the lists, #533)',
 };
 
 const ROOT = '$TURBO_ROOT$/';

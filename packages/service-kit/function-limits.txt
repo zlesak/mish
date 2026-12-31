@@ -1,0 +1,6 @@
+src/authz/cases.ts: casesFor: complexity 21
+src/authz/contracts.ts: checkConsistency: complexity 28
+src/authz/matrix.ts: parseMatrix: complexity 28
+src/idempotency/idempotency.ts: IdempotencyInterceptor > run: complexity 21
+src/nest/route-check.ts: RouteCheck > problems: complexity 37
+src/queue/queue.ts: QueueWorker > execute: lines 117

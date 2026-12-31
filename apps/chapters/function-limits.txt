@@ -1,0 +1,35 @@
+src/access/PublishAccess.tsx: PublishAccess: complexity 23
+src/access/PublishAccess.tsx: PublishAccess: lines 185
+src/editor/ChapterEditor.tsx: ChapterEditorForm: complexity 46
+src/editor/ChapterEditor.tsx: ChapterEditorForm: lines 594
+src/editor/ModelsPanel.tsx: ModelsPanel: lines 175
+src/editor/SaveNotices.tsx: SaveNotices: complexity 28
+src/editor/chapterDraft.ts: chapterDraftReducer: complexity 25
+src/editor/content/Dialogs.tsx: ImageDialog: lines 158
+src/editor/content/EditorToolbar.tsx: EditorToolbar: lines 269
+src/editor/content/TiptapEditor.tsx: TiptapEditor: complexity 45
+src/editor/content/TiptapEditor.tsx: TiptapEditor: lines 652
+src/editor/content/convert.ts: fromEditorHtml: complexity 37
+src/editor/content/paste.ts: cleanPastedHtml: complexity 22
+src/editor/findingText.ts: findingText: complexity 27
+src/editor/findings.ts: checkEditor: complexity 22
+src/editor/useChapterSave.ts: useChapterSave > write: complexity 46
+src/editor/useChapterSave.ts: useChapterSave > write: lines 131
+src/editor/useChapterSave.ts: useChapterSave: lines 328
+src/import/MoodleImportDialog.tsx: MoodleImportDialog: complexity 49
+src/import/MoodleImportDialog.tsx: MoodleImportDialog: lines 404
+src/import/skippedText.ts: skippedText: complexity 23
+src/list/ChapterList.tsx: Listing: complexity 44
+src/list/ChapterList.tsx: Listing: lines 245
+src/reader/AccessPanel.tsx: AccessPanel: lines 207
+src/reader/ChangeOwner.tsx: ChangeOwner: complexity 25
+src/reader/ChangeOwner.tsx: ChangeOwner: lines 162
+src/reader/ChapterReader.tsx: Loader: complexity 23
+src/reader/ChapterReader.tsx: Reading > text: lines 192
+src/reader/ChapterReader.tsx: Reading: complexity 48
+src/reader/ChapterReader.tsx: Reading: lines 521
+src/reader/ChapterReader.tsx: Resume: complexity 27
+src/reader/CollaboratorsPanel.tsx: CollaboratorsPanel: lines 300
+src/reader/NextInCourse.tsx: NextInCourse: complexity 29
+src/reader/ReaderColumns.tsx: ReaderColumns: complexity 28
+src/reader/ReaderColumns.tsx: ReaderColumns: lines 202

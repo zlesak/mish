@@ -1,5 +1,6 @@
 // One flat config for the whole monorepo. Packages run `eslint .` and ESLint finds this file upwards.
 // Rule IDs in comments point to docs/development-guidelines.md. Mutants proving each rule fires live in tools/guards.
+import fs from 'node:fs';
 import path from 'node:path';
 import js from '@eslint/js';
 import tseslint from 'typescript-eslint';
@@ -8,6 +9,8 @@ import i18next from 'eslint-plugin-i18next';
 import eslintReact from '@eslint-react/eslint-plugin';
 import reactHooks from 'eslint-plugin-react-hooks';
 import globals from 'globals';
+// The two core rules are run inside mish/function-limits, so their counting stays ESLint's own.
+import { builtinRules } from 'eslint/use-at-your-own-risk';
 
 const root = import.meta.dirname;
 // Where the type-aware rules run; a virtual file (tools/guards mutants) is in no tsconfig and must stay outside.
@@ -235,8 +238,159 @@ const noDroppedRejection = {
   },
 };
 
+// AR-06 (#533): no function grows past the limits below. `function-limits.txt` of a workspace lists the functions that
+// were longer or more complex when the limits came, one `file: name: metric value` per line: a listed function may not
+// grow, and a smaller one must be written down (`pnpm lint:limits`), so the lists only shrink. An entry has no line
+// number; a name is the chain of the enclosing functions and classes, and functions of one name are matched by size.
+// Blank lines and comments are not counted.
+const FUNCTION_LIMITS = {
+  // React components (PascalCase in a .tsx) and hooks (useX). JSX is long but flat, hence more lines.
+  react: { lines: 150, complexity: 20 },
+  other: { lines: 100, complexity: 20 },
+};
+const LIMITS_FILE = 'function-limits.txt';
+const limitsCache = new Map();
+// The baseline is read again when it changes, so a long-running editor sees an update.
+const readLimits = (file) => {
+  const changed = fs.statSync(file, { throwIfNoEntry: false })?.mtimeMs;
+  if (changed === undefined) return [];
+  if (limitsCache.get(file)?.changed !== changed) {
+    limitsCache.set(file, { changed, lines: fs.readFileSync(file, 'utf8').split('\n') });
+  }
+  return limitsCache.get(file).lines;
+};
+const keyName = (key) => (key.type === 'PrivateIdentifier' ? `#${key.name}` : String(key.name ?? key.value ?? '[]'));
+// The name of a function or class by where it stands; undefined for a node that only passes its name on.
+const ownName = (node) => {
+  if (node.id?.type === 'Identifier' && /^(Function|Class)/.test(node.type)) return node.id.name;
+  let value = node;
+  // `const X = memo(forwardRef(function () {}))`, `const save = useCallback(() => {}, [])`: the variable names it.
+  const wrapper = /^(memo|forwardRef|useCallback|useMemo)$/;
+  while (
+    value.parent.type === 'CallExpression' &&
+    value.parent.arguments[0] === value &&
+    wrapper.test(value.parent.callee.name ?? value.parent.callee.property?.name)
+  ) {
+    value = value.parent;
+  }
+  const { parent } = value;
+  if (parent.type === 'VariableDeclarator' && parent.id.type === 'Identifier') return parent.id.name;
+  if (/^(Property|MethodDefinition|PropertyDefinition|AccessorProperty)$/.test(node.parent.type)) {
+    return keyName(node.parent.key);
+  }
+  if (node.parent.type === 'AssignmentExpression') return keyName(node.parent.left.property ?? node.parent.left);
+  if (node.parent.type === 'JSXExpressionContainer') return String(node.parent.parent.name?.name ?? 'children');
+  if (node.parent.type === 'CallExpression') {
+    const { callee } = node.parent;
+    if (callee === node) return 'IIFE';
+    return callee.type === 'MemberExpression' ? `.${keyName(callee.property)}()` : `${callee.name ?? ''}()`;
+  }
+  if (node.parent.type === 'ReturnStatement') return 'return';
+  return node.parent.type === 'ExportDefaultDeclaration' ? 'default' : 'anonymous';
+};
+const functionName = (node) => {
+  const names = [ownName(node)];
+  for (let n = node.parent; n.parent; n = n.parent) {
+    if (/^(Function|ArrowFunction|Class)(Declaration|Expression)$/.test(n.type)) names.unshift(ownName(n));
+  }
+  return names.join(' > ');
+};
+const functionLimits = {
+  meta: {
+    schema: [
+      {
+        type: 'object',
+        // `baseline`: the lines of a list, instead of the workspace's file (tools/guards).
+        properties: { baseline: { type: 'array', items: { type: 'string' } } },
+        additionalProperties: false,
+      },
+    ],
+    messages: {
+      over: '{{name}}: {{value}} {{unit}}, the limit is {{limit}}. Split it into smaller functions (AR-06).',
+      grown: '{{name}} has grown to {{value}} {{unit}} (listed with {{listed}}). Move the new code out of it (AR-06).',
+      shrunk: '{{name}} is down to {{value}} {{unit}} (listed with {{listed}}). Run `pnpm lint:limits`.',
+      gone: '{{name}} is listed with {{listed}} {{unit}} and is no longer over the limit. Run `pnpm lint:limits`.',
+      measured: '{{entry}}',
+    },
+  },
+  create(context) {
+    const [workspaceKind, workspace, ...rest] = path.relative(root, context.filename).split(path.sep);
+    const file = rest.join('/');
+    const { baseline } = context.options[0] ?? {};
+    const found = [];
+    const run = (metric, id, option) =>
+      builtinRules.get(id).create({
+        sourceCode: context.sourceCode,
+        options: [option],
+        report: ({ node, data }) => {
+          // max-lines-per-function reports a method, complexity its function.
+          const fn = /^(Property|MethodDefinition)$/.test(node.type) ? node.value : node;
+          const name = functionName(fn);
+          const own = name.split(' > ').at(-1);
+          const react = /^use[A-Z0-9]\w*$/.test(own) || (/^[A-Z]\w*[a-z]/.test(own) && file.endsWith('.tsx'));
+          const limit = FUNCTION_LIMITS[react ? 'react' : 'other'][metric];
+          const value = data.lineCount ?? data.complexity;
+          if (value > limit) found.push({ node: fn, name, metric, value, limit });
+        },
+      });
+    const lines = run('lines', 'max-lines-per-function', {
+      max: 0,
+      skipBlankLines: true,
+      skipComments: true,
+      IIFEs: true,
+    });
+    return {
+      ...lines,
+      ...run('complexity', 'complexity', 0),
+      'Program:exit'(program) {
+        const head = (node) =>
+          context.sourceCode.getFirstToken(node.parent.type === 'MethodDefinition' ? node.parent : node).loc;
+        // `pnpm lint:limits` asks for every function over a limit.
+        if (context.settings.mishMeasureFunctions) {
+          for (const { node, name, metric, value } of found) {
+            const entry = JSON.stringify([`${workspaceKind}/${workspace}`, file, name, metric, value]);
+            context.report({ loc: head(node), messageId: 'measured', data: { entry } });
+          }
+          return;
+        }
+        const listed = new Map();
+        const list = baseline ?? readLimits(path.join(root, workspaceKind, workspace, LIMITS_FILE));
+        for (const line of list) {
+          const [, inFile, name, metric, value] = /^(.+?): (.+): (lines|complexity) (\d+)$/.exec(line) ?? [];
+          if (inFile !== file) continue;
+          const key = `${name}: ${metric}`;
+          listed.set(
+            key,
+            [...(listed.get(key) ?? []), Number(value)].sort((a, b) => b - a),
+          );
+        }
+        // The biggest of one name against the biggest listed, and so on: moving a function changes nothing.
+        for (const item of found.sort((a, b) => b.value - a.value)) {
+          const { node, name, metric, value, limit } = item;
+          const allowed = listed.get(`${name}: ${metric}`)?.shift();
+          if (allowed === value) continue;
+          const messageId = allowed === undefined ? 'over' : value > allowed ? 'grown' : 'shrunk';
+          context.report({ loc: head(node), messageId, data: { name, value, limit, listed: allowed, unit: metric } });
+        }
+        for (const [key, values] of listed) {
+          const [name, metric] = [key.slice(0, key.lastIndexOf(': ')), key.slice(key.lastIndexOf(': ') + 2)];
+          for (const value of values) {
+            context.report({ node: program, messageId: 'gone', data: { name, listed: value, unit: metric } });
+          }
+        }
+      },
+    };
+  },
+};
+
 // One object: ESLint refuses two different plugins under one name.
-const mish = { rules: { 'guarded-storage': guardedStorage, 'no-dropped-rejection': noDroppedRejection } };
+const mish = {
+  rules: {
+    'function-limits': functionLimits,
+    'guarded-storage': guardedStorage,
+    'no-dropped-rejection': noDroppedRejection,
+  },
+};
 
 export default tseslint.config(
   {
@@ -251,6 +405,13 @@ export default tseslint.config(
     ignores: testFiles,
     plugins: { mish },
     rules: { 'mish/no-dropped-rejection': 'error' },
+  },
+  // AR-06: size and complexity of functions in production code.
+  {
+    files: ['{apps,packages,tools}/*/src/**/*.{ts,tsx,mts}'],
+    ignores: testFiles,
+    plugins: { mish },
+    rules: { 'mish/function-limits': 'error' },
   },
   {
     ignores: [

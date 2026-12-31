@@ -1,0 +1,31 @@
+src/detail/DetailActions.tsx: DetailActions: complexity 25
+src/detail/DetailActions.tsx: DetailActions: lines 217
+src/detail/ModelDetailPage.tsx: Detail > sceneContent: complexity 29
+src/detail/ModelDetailPage.tsx: Detail > sceneContent: lines 131
+src/detail/ModelDetailPage.tsx: Detail: complexity 26
+src/detail/ModelDetailPage.tsx: Detail: lines 220
+src/detail/Scene.tsx: Scene: complexity 21
+src/detail/SelectionHeatmap.tsx: HeatmapView: lines 152
+src/form/FileEntryRow.tsx: FileEntryRow: complexity 28
+src/form/FilesSection.tsx: FilesSection: lines 233
+src/form/ImpactDialog.tsx: ImpactBody: lines 191
+src/form/ModelForm.tsx: ModelForm: complexity 23
+src/form/ModelForm.tsx: ModelForm: lines 189
+src/form/ModelForm.tsx: ModelFormPage: complexity 23
+src/form/PictureSection.tsx: PictureSection: complexity 56
+src/form/PictureSection.tsx: PictureSection: lines 241
+src/form/SaveNotices.tsx: SaveNotices: complexity 34
+src/form/files.ts: formFindings: complexity 29
+src/form/findingText.ts: findingText: complexity 37
+src/form/saveState.ts: saveStateReducer: complexity 26
+src/form/useModelPicture.ts: useModelPicture: complexity 62
+src/form/useModelPicture.ts: useModelPicture: lines 187
+src/form/useModelSave.ts: useModelSave > requestSave: complexity 27
+src/form/useModelSave.ts: useModelSave > write: complexity 118
+src/form/useModelSave.ts: useModelSave > write: lines 288
+src/form/useModelSave.ts: useModelSave: lines 520
+src/form/useUploads.ts: useUploads > addOne: complexity 33
+src/form/useUploads.ts: useUploads > upload: complexity 23
+src/form/useUploads.ts: useUploads: lines 256
+src/listing/ModelList.tsx: Listing: complexity 39
+src/listing/ModelList.tsx: Listing: lines 209

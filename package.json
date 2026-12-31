@@ -12,6 +12,7 @@
     "build": "turbo run build",
     "build:release": "node tools/mf-config/src/clean-dists.ts && turbo run build --cache-dir=.turbo/release-cache --cache=local:rw --filter=@mish/shell... --filter=./apps/* --filter=!@mish/api && node tools/mf-config/src/release.ts",
     "lint": "turbo run lint",
+    "lint:limits": "node tools/guards/src/function-limits.ts",
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
     "check": "turbo run lint typecheck test build",

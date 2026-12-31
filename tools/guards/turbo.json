@@ -19,6 +19,7 @@
     // every test or spec file anywhere in a workspace (a stray one outside src/ and tests/ must fail, not replay) and
     // every test or spec file under any src/ folder of the repository (none may be there).
     // eslint-mutants.test.ts also lints scripts/ and perf/, which no package covers (#883).
+    // function-limits.test.ts checks every workspace's function-limits.txt (#533).
     // tests/turbo-inputs.test.ts keeps this list complete.
     "test": {
       "dependsOn": ["@mish/flags#build", "@mish/content#build"],
@@ -48,6 +49,7 @@
         "$TURBO_ROOT$/apps/*/tsconfig.json",
         "$TURBO_ROOT$/packages/*/tsconfig.json",
         "$TURBO_ROOT$/tools/*/tsconfig.json",
+        "$TURBO_ROOT$/{apps,packages,tools}/*/function-limits.txt",
         "$TURBO_ROOT$/packages/tokens/generated/**",
         "$TURBO_ROOT$/infra/nginx/snippets/headers-page.conf",
         "$TURBO_ROOT$/pnpm-lock.yaml",
