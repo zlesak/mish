@@ -39,7 +39,7 @@ import {
   importOptionsSchema,
 } from '../../../../src/modules/chapters/import/options';
 import { failFinalWrite } from '../../../shared/final-write';
-import { bookArchive } from './zip.fixture';
+import { bookArchive, buildZip, manifest, PNG_1PX, type FixtureEntry } from './zip.fixture';
 
 // PV-12 (#52, ADR 0009 R93, CH-040, CH-041): importChapterFromMoodle into an EXISTING chapter (`targetChapterId`,
 // `targetVersion`, `mode`) on a Testcontainers Mongo replica set. The chapter's owner (or an admin, edit-others) in any
@@ -208,7 +208,10 @@ interface Target {
   mode?: string;
 }
 
-async function importInto(target: Target, options: { sub?: string; roles?: string[]; idem?: string } = {}) {
+async function importInto(
+  target: Target,
+  options: { sub?: string; roles?: string[]; idem?: string; zip?: Buffer } = {},
+) {
   let req = http()
     .post('/api/chapters/imports/moodle')
     .set(await auth(options.sub ?? 'alice', options.roles))
@@ -216,7 +219,7 @@ async function importInto(target: Target, options: { sub?: string; roles?: strin
   if (target.targetChapterId !== undefined) req = req.field('targetChapterId', target.targetChapterId);
   if (target.targetVersion !== undefined) req = req.field('targetVersion', String(target.targetVersion));
   if (target.mode !== undefined) req = req.field('mode', target.mode);
-  return req.attach('file', bookArchive(), 'kniha.zip');
+  return req.attach('file', options.zip ?? bookArchive(), 'kniha.zip');
 }
 
 async function settle(operationId: string): Promise<OperationDocument> {
@@ -832,5 +835,98 @@ describe('a repeated import into a chapter (#566, #569)', () => {
     await chapters().updateOne({ _id: before._id }, { $set: { collaborators: [] } });
     const revoked = await importInto(target, { sub: 'dana', idem: 'dana-569-abcdef' });
     expect(revoked.status).toBe(403);
+  });
+});
+
+// #978: an import that takes over no page is an error in all three ways and writes nothing.
+describe('#978: a book from which no page can be taken over', () => {
+  /** One subchapter per page: `p1.html`, `p2.html`, … */
+  const book = (pages: readonly string[], extra: FixtureEntry[] = []) =>
+    buildZip([
+      {
+        name: 'imsmanifest.xml',
+        data: manifest({
+          items: pages.map((_, i) => ({ ref: `r${i + 1}`, title: `Strana ${i + 1}` })),
+          resources: pages.map((_, i) => ({ id: `r${i + 1}`, href: `p${i + 1}.html` })),
+        }),
+      },
+      // Stored: a repetitive page over 1 MiB would compress like a bomb.
+      ...pages.map((data, i): FixtureEntry => ({ name: `p${i + 1}.html`, data, method: 0 })),
+      ...extra,
+    ]);
+  const tooLarge = `<p>${'a '.repeat(600_000)}</p>`;
+  const tooComplex = '<br>'.repeat(30_000);
+
+  const MODES = ['new', 'append', 'replace'] as const;
+  async function importAs(mode: (typeof MODES)[number], zip: Buffer) {
+    const before = await aliceChapter();
+    const stored = await written();
+    if (mode !== 'new') {
+      const res = await importInto({ targetChapterId: before._id, targetVersion: 1, mode }, { zip });
+      return { before, stored, res };
+    }
+    const res = await http()
+      .post('/api/chapters/imports/moodle')
+      .set(await auth('alice'))
+      .set('Idempotency-Key', key())
+      .field('mainModelId', 'm-pub')
+      .attach('file', zip, 'kniha.zip');
+    return { before, stored, res };
+  }
+  const written = async () => ({
+    chapters: await chapters().find().toArray(),
+    versions: await t.db.collection(CHAPTER_VERSIONS_COLLECTION).countDocuments(),
+    images: await t.db.collection('chapter_images').countDocuments(),
+    events: await t.db.collection(OUTBOX_COLLECTION).countDocuments(),
+  });
+
+  const nothing: [string, string, string, Record<string, unknown>][] = [
+    ['a page over the size limit', tooLarge, 'HTML_TOO_LARGE', { source: 'p1.html', maxMegabytes: 1 }],
+    ['a page too complex to convert', tooComplex, 'HTML_TOO_COMPLEX', { source: 'p1.html' }],
+  ];
+  describe.each(nothing)('%s', (_, page, code, params) => {
+    it.each(MODES)('%s: failed CHAPTER_CONTENT_EMPTY naming the page; nothing is written', async (mode) => {
+      const { res, stored } = await importAs(mode, book([page]));
+      expect(res.status).toBe(202);
+      const op = await settle(res.body.id);
+      expect(op.state).toBe('failed');
+      expect(op.error).toMatchObject({
+        code: 'CONTENT_INVALID',
+        errors: [
+          { pointer: '/content/blocks', code: 'CHAPTER_CONTENT_EMPTY' },
+          { pointer: '/file', code, params },
+        ],
+      });
+      expect(await written()).toEqual(stored);
+      expect(await archives().countDocuments()).toBe(0);
+    });
+  });
+
+  const something: [string, string][] = [
+    ['an empty page (its name is taken)', '<body></body>'],
+    ['only unsupported content', '<video src="v.mp4"></video>'],
+    ['only a picture', '<img src="a.png" alt="">'],
+  ];
+  describe.each(something)('%s', (_, page) => {
+    it.each(MODES)('%s: succeeded', async (mode) => {
+      const { res } = await importAs(mode, book([page], [{ name: 'a.png', data: PNG_1PX }]));
+      const op = await settle(res.body.id);
+      expect(op.error).toBeNull();
+      expect(op.result).toMatchObject({ mode, subchapters: 1 });
+    });
+  });
+
+  it.each(MODES)('%s: one page too large among others: succeeded, the summary names it', async (mode) => {
+    const { before, res } = await importAs(mode, book([tooLarge, '<p>Druhá.</p>']));
+    const op = await settle(res.body.id);
+    expect(op.state).toBe('succeeded');
+    expect(op.result).toMatchObject({
+      subchapters: 1,
+      skipped: [{ code: 'HTML_TOO_LARGE', source: 'p1.html' }],
+    });
+    if (mode === 'replace') {
+      const after = (await chapters().findOne({ _id: before._id }))!;
+      expect(headings(after).map((h) => h.text)).toEqual(['Strana 2']);
+    }
   });
 });

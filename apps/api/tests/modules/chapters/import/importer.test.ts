@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { checkChapter } from '@mish/content';
 import { parseContent } from '@mish/content/schema';
 import { ciMs } from '@mish/service-kit/testing';
-import { importMoodleArchive } from '../../../../src/modules/chapters/import/importer';
+import { importMoodleArchive, type NothingImportedError } from '../../../../src/modules/chapters/import/importer';
 import {
   ArchiveRejectedError,
   IMPORT_LIMITS,
@@ -273,7 +273,10 @@ describe('hostile archives: refused, with memory measured', () => {
   it('worst page for the node cap (1 MiB of tiny elements) → HTML_TOO_COMPLEX, measured', async () => {
     const zip = oneChapter(page('<i>x</i>'.repeat(120_000)));
     let codes: string[] = [];
-    const growth = await peakGrowth(async () => (codes = (await run(zip)).summary.skipped.map((s) => s.code)));
+    // The only page of the book: nothing is taken over, the reason travels with the error (#978).
+    const growth = await peakGrowth(() =>
+      run(zip).catch((e: NothingImportedError) => (codes = e.skipped.map((s) => s.code))),
+    );
     expect(codes).toContain('HTML_TOO_COMPLEX');
     console.info(`[M2-11 measure] 1 MiB of elements: peak growth ${(growth / MiB).toFixed(1)} MiB`);
     expect(growth).toBeLessThan(64 * MiB);

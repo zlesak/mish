@@ -319,6 +319,39 @@ describe('the Moodle import from the chapter listing', () => {
     expect(within(dialog).getByRole('button', { name: tx('start') })).toBeTruthy();
   });
 
+  it('#978: a new chapter with nothing to take over: no chapter, each page and why', async () => {
+    upload.answer = async () => queued();
+    stream.final = {
+      ...queued(),
+      state: 'failed',
+      error: {
+        type: '/problems/content-invalid',
+        title: 'x',
+        status: 422,
+        code: 'CONTENT_INVALID',
+        errors: [
+          { pointer: '/content/blocks', code: 'CHAPTER_CONTENT_EMPTY' },
+          { pointer: '/file', code: 'HTML_TOO_COMPLEX', params: { source: '1/a.html' } },
+          { pointer: '/file', code: 'HTML_TOO_LARGE', params: { source: '2/b.html', maxMegabytes: 1 } },
+        ],
+      },
+    };
+    const dialog = await openDialog();
+    const user = await chooseModelAndFile(dialog);
+    await user.click(within(dialog).getByRole('button', { name: tx('start') }));
+    const alert = await focusedOutcome(dialog, { name: tx('nothing.title') });
+    expect(alert.textContent).toContain(tx('nothing.new'));
+    expect(
+      within(alert)
+        .getAllByRole('listitem')
+        .map((li) => li.textContent),
+    ).toEqual([
+      tx('done.source', { text: tx('skipped.HTML_TOO_COMPLEX'), source: '1/a.html' }),
+      tx('done.source', { text: tx('skipped.HTML_TOO_LARGE', { maxMegabytes: 1 }), source: '2/b.html' }),
+    ]);
+    expect(within(dialog).getByRole('button', { name: tx('failed.again') })).toBeTruthy();
+  });
+
   it('an upload refused by the API (413) shows its catalogue text; a non-ZIP file is refused before upload', async () => {
     const { ApiError } = await import('@mish/api-client');
     upload.answer = async () => {

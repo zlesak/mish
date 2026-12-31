@@ -36,6 +36,17 @@ export type StoreImportImage = (
 /** Placeholder `file.url` of a stored image while the pages are converted; replaced by `file.imageId` at the end. */
 const STORED = 'mish-image:';
 
+/**
+ * #978: no page of the book could be taken over (each was left out), so there is nothing to write – neither a new
+ * chapter nor a change of an existing one. An empty page counts as taken over: its name becomes a subchapter.
+ */
+export class NothingImportedError extends Error {
+  constructor(readonly skipped: readonly SkippedItem[]) {
+    super('no page of the book could be taken over');
+    this.name = 'NothingImportedError';
+  }
+}
+
 /** At most this many `skipped` items reach the summary (the result stays small); the rest is counted. */
 export const MAX_SKIPPED_ITEMS = 200;
 
@@ -72,6 +83,8 @@ export async function importMoodleArchive(
   let imageBudget = limits.imagesInDocumentBytes;
   let images = 0;
   let subchapters = 0;
+  /** Pages whose content was taken over. */
+  let pages = 0;
   /** UTF-8 JSON bytes of the blocks so far (headings counted roughly by their text). */
   let documentBytes = 0;
   /** Pages already reported as PAGE_ENCODING: several items may use one. */
@@ -187,6 +200,7 @@ export async function importMoodleArchive(
       blocks.push(...page.blocks);
       skipped.push(...page.skipped);
       images += page.images;
+      pages++;
     } catch (e) {
       if (!(e instanceof HtmlTooComplexError)) throw e;
       skipped.push({ code: 'HTML_TOO_COMPLEX', source: sub.htmlPath });
@@ -194,6 +208,7 @@ export async function importMoodleArchive(
     // One page at a time; let other requests run between pages.
     await yieldToLoop();
   }
+  if (pages === 0) throw new NothingImportedError(summarize(skipped));
 
   const content = parseContent({
     blocks: options.storeImage ? await storedImages(blocks, options.storeImage, skipped) : blocks,

@@ -1706,7 +1706,9 @@ export const getImportChapterFromMoodleUrl = () => {
  * velikosti po rozbalení a poměru komprese, cesty mimo archiv, šifrované položky), převod HTML na
  * bloky v1 (ADR 0005 R33) s čištěním whitelistem, SVG očištěné a zobrazované jen přes `<img>`
  * (CH-027). Odmítnutý archiv = `failed` s `ARCHIVE_REJECTED` (`params.reason`), infikovaný
- * `MALWARE_DETECTED`. Po `succeeded` je kapitola (nová jako koncept, nebo cílová) v `resource` a souhrn
+ * `MALWARE_DETECTED`. Když se nepřevezme žádná stránka (CH-028), je `failed` s `CONTENT_INVALID`: v `errors[]`
+ * `CHAPTER_CONTENT_EMPTY` a za ním každá vynechaná část (`code` jako v `MoodleImportSummary.skipped`,
+ * `params.source` = místo v archivu) a nic se nezapíše. Po `succeeded` je kapitola (nová jako koncept, nebo cílová) v `resource` a souhrn
  * (`MoodleImportSummary`) v `result`. Povinný `Idempotency-Key`. Výchozí model nové kapitoly (`mainModelId`)
  * i cíl se posílají jako první části formuláře, před souborem (M2-11, rozhodnutí D1). Vypnutý příznak
  * `chapters.moodle-import` = `404`.
@@ -1796,7 +1798,9 @@ export type ImportChapterFromMoodleMutationVariables = { data: ImportChapterFrom
  * velikosti po rozbalení a poměru komprese, cesty mimo archiv, šifrované položky), převod HTML na
  * bloky v1 (ADR 0005 R33) s čištěním whitelistem, SVG očištěné a zobrazované jen přes `<img>`
  * (CH-027). Odmítnutý archiv = `failed` s `ARCHIVE_REJECTED` (`params.reason`), infikovaný
- * `MALWARE_DETECTED`. Po `succeeded` je kapitola (nová jako koncept, nebo cílová) v `resource` a souhrn
+ * `MALWARE_DETECTED`. Když se nepřevezme žádná stránka (CH-028), je `failed` s `CONTENT_INVALID`: v `errors[]`
+ * `CHAPTER_CONTENT_EMPTY` a za ním každá vynechaná část (`code` jako v `MoodleImportSummary.skipped`,
+ * `params.source` = místo v archivu) a nic se nezapíše. Po `succeeded` je kapitola (nová jako koncept, nebo cílová) v `resource` a souhrn
  * (`MoodleImportSummary`) v `result`. Povinný `Idempotency-Key`. Výchozí model nové kapitoly (`mainModelId`)
  * i cíl se posílají jako první části formuláře, před souborem (M2-11, rozhodnutí D1). Vypnutý příznak
  * `chapters.moodle-import` = `404`.

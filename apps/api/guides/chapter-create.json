@@ -263,7 +263,7 @@
         },
         "items": [
           {
-            "content": "Dialog ukazuje průběh (antivirová kontrola, převod kapitol knihy) a nakonec souhrn: kolik vzniklo podkapitol a obrázků a co se převést nepodařilo, třeba video nebo interaktivní cvičení.",
+            "content": "Dialog ukazuje průběh (antivirová kontrola, převod kapitol knihy) a nakonec souhrn: kolik vzniklo podkapitol a obrázků a co se převést nepodařilo, třeba video nebo interaktivní cvičení. Pokud se nedá převzít žádná stránka (třeba jsou všechny větší než 1 MB), kapitola nevznikne a dialog vypíše stránky i důvod; tlačítkem <b>Zkusit jiný soubor</b> vyberete jiný.",
             "meta": {},
             "items": []
           },

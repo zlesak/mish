@@ -758,6 +758,11 @@
       "openEditor": "Open in the editor",
       "source": "{text} · {source}"
     },
+    "nothing": {
+      "title": "Nothing was imported",
+      "new": "No page of the file can be taken over, so no chapter was created.",
+      "target": "No page of the file can be taken over, so nothing was added and the chapter is unchanged."
+    },
     "failed": {
       "title": "We cannot import this file",
       "guide": "In Moodle, choose Administration → Download book (IMS CP) for the book and upload the downloaded ZIP file.",

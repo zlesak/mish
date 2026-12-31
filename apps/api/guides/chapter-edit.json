@@ -358,7 +358,7 @@
             "items": []
           },
           {
-            "content": "Přetáhněte soubor ZIP a zvolte <b>Přidat na konec</b> (obsah kapitoly zůstane a podkapitoly z Moodle přibudou za ním), nebo <b>Nahradit obsah</b> (obsah nahradí import; podkapitoly se stejným názvem si nechají svůj model). Předchozí obsah najdete v historii verzí.",
+            "content": "Přetáhněte soubor ZIP a zvolte <b>Přidat na konec</b> (obsah kapitoly zůstane a podkapitoly z Moodle přibudou za ním), nebo <b>Nahradit obsah</b> (obsah nahradí import; podkapitoly se stejným názvem si nechají svůj model). Předchozí obsah najdete v historii verzí. Pokud se ze souboru nedá převzít žádná stránka, nic se nepřidá ani nenahradí: kapitola zůstane beze změny a dialog vypíše stránky i důvod.",
             "meta": {},
             "items": []
           }
