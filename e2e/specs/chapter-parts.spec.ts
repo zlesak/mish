@@ -94,6 +94,8 @@ test('the first letter after a switch from the list goes where the press was', t
     await choose(page, row(2));
     await editorBox(page).getByText(before).click();
     await choose(page, row(1));
+    // The list focuses its row a frame after the choice; a press before that would lose the focus to it.
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
     // Right of the name's last letter.
     const end = await name.evaluate((el) => {
       const range = document.createRange();
@@ -102,8 +104,12 @@ test('the first letter after a switch from the list goes where the press was', t
       return { x: box.right + 20, y: box.top + box.height / 2 };
     });
     await page.mouse.click(end.x, end.y);
-    // The browser puts a caret of its own first; the editor moves it a moment later, sooner than a hand can type.
-    await page.waitForTimeout(100);
+    // The browser may put a caret of its own at the start first; the editor moves it a moment later.
+    await expect
+      .poll(() =>
+        name.evaluate((el) => (el.contains(getSelection()!.anchorNode) ? getSelection()!.anchorOffset : null)),
+      )
+      .toBe(own.subchapters[0]!.length);
     if (key) await page.keyboard.press(key);
     await page.keyboard.type('XY');
     await expect(name).toHaveText(expected);
