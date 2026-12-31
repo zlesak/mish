@@ -1,6 +1,6 @@
 // The layout of the running attempt and of its result (#613): one bar above everything; a question on a model has its text and letters
 // beside the model from 64rem, and narrower the model between its text and the letters. Every other question is one
-// narrow column. The question puts its model into the stage or into itself (SceneStageContext). Previous / Next close
+// column, on a computer as wide as the header's row. The question puts its model into the stage or into itself (SceneStageContext). Previous / Next close
 // the text column (under it beside a model, else at the page's foot), so they come before the stage in the DOM: Tab goes
 // down the column first, then into the scene beside it.
 import { useLayoutEffect, useRef, useState, type FocusEvent, type ReactNode } from 'react';
@@ -44,6 +44,7 @@ export function AttemptColumns({
   messages,
   foot,
   model,
+  quizModel,
   children,
 }: {
   bar: ReactNode;
@@ -53,6 +54,8 @@ export function AttemptColumns({
   foot: ReactNode;
   /** The question on screen is one on a model: its id, else `null`. */
   model: string | null;
+  /** Some question of the quiz is on a model. */
+  quizModel: boolean;
   children: ReactNode;
 }) {
   const rootRef = useRef<HTMLDivElement>(null);
@@ -95,6 +98,7 @@ export function AttemptColumns({
       ref={rootRef}
       className={styles.layout}
       data-model={model === null ? undefined : ''}
+      data-quiz-model={quizModel ? '' : undefined}
       onFocus={(event: FocusEvent<HTMLElement>) => revealFocused(event.currentTarget, event.target)}
     >
       <span ref={probeRef} className={styles.textProbe} aria-hidden="true" />

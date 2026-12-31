@@ -199,6 +199,7 @@ export function QuizResultPage({ Page }: { Page: ComponentType<RemotePageProps> 
           }
           messages={null}
           model={item?.question.type === 'TEXTURE_CLICK' ? item.questionId : null}
+          quizModel={items.some((i) => i.question.type === 'TEXTURE_CLICK')}
           foot={
             <div className={styles.stepButtons}>
               <Button variant="secondary" isDisabled={step === 0} onPress={() => goTo(step - 1)}>

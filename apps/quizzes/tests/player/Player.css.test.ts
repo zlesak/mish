@@ -31,3 +31,19 @@ describe('the model of a result, narrow (#613)', () => {
     expect(css).toMatch(/\[data-scene-slot\]:has\(\[data-viewer-state\] > p\) \{\s*block-size: auto;/);
   });
 });
+
+// e2e/specs/quiz-question-width.spec.ts measures it in a browser.
+describe('the place of a question without a model (#983)', () => {
+  const css = fs.readFileSync(path.join(__dirname, '../../src/player/AttemptColumns.module.css'), 'utf8');
+
+  it('on a computer it and Previous / Next are as wide as the header’s row', () => {
+    expect(css).toMatch(
+      /\.layout:not\(\[data-model\]\) \.main \{\s*max-inline-size: var\(--mish-size-content-max\);\s*padding-inline: var\(--quiz-inset\);/,
+    );
+    expect(css).toMatch(/\.layout:not\(\[data-model\]\) \.foot > \* \{[^}]*var\(--mish-size-content-max\)/);
+  });
+
+  it('narrow, a short one fills the window, so Previous / Next stand at its foot', () => {
+    expect(css).toMatch(/\.layout:not\(\[data-model\]\) \{\s*min-block-size: calc\(100dvh - /);
+  });
+});
