@@ -1,7 +1,7 @@
 name: CI alert
 
-# Red runs on main that no PR shows (docs/runbooks/ci.md): the nightly runs dispatched by full-ci.yml, the weekly
-# runs and runs started by hand. Runs dispatched with GITHUB_TOKEN have the bot as actor, so GitHub notifies nobody;
+# Red runs on main that no PR shows (docs/runbooks/ci.md): the nightly run of full-ci.yml, the weekly
+# runs and runs started by hand. GitHub notifies nobody reliably about them;
 # this keeps one open issue per workflow, labelled `ci`, updated on every red run and closed by the next green one
 # (the same pattern as audit-nightly.yml). It checks nothing out and runs no repository code.
 on:
@@ -30,7 +30,7 @@ jobs:
       github.event.workflow_run.head_branch == 'main' &&
       github.event.workflow_run.head_repository.full_name == github.repository &&
       contains(fromJSON('["schedule", "workflow_dispatch"]'), github.event.workflow_run.event) &&
-      contains(fromJSON('["success", "failure", "timed_out"]'), github.event.workflow_run.conclusion)
+      contains(fromJSON('["success", "failure", "timed_out", "cancelled"]'), github.event.workflow_run.conclusion)
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:

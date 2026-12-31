@@ -1,5 +1,4 @@
 name: E2E
-run-name: ${{ inputs.full_ci_id && format('{0} [full-ci {1}]', github.workflow, inputs.full_ci_id) || github.event.pull_request.title || github.event.head_commit.message || github.workflow }}
 
 # The one e2e suite (#15, W14; e2e/, docs/runbooks/e2e.md) against the compose stack: the release images of this commit,
 # deployed by infra/deploy/deploy.sh (the W11 procedure, incl. verify.sh) on infra/compose.yaml + compose.staging.yaml.
@@ -12,32 +11,47 @@ run-name: ${{ inputs.full_ci_id && format('{0} [full-ci {1}]', github.workflow, 
 #             roles, sweeps over every route: axe, title/h1, security headers; MF-01 network checks, route budgets) in
 #             three shards `E2E (chromium 1/3)` … `3/3`, perf (LCP/CLS on the reference network) in two halves alone
 #             on their own stacks, `E2E (perf 1/2)` (then the k6 smoke) and `2/2`, and `E2E (chromium)`, the one
-#             required check, which merges their reports and is green only when all of them are. firefox and webkit
-#             (the Czech features and the @cross-browser specs, where the engines differ) run when dispatched: nightly
-#             on main together with chromium (PR runs test heads, the night tests the merged main), for the PR label
-#             `full-ci` (full-ci.yml) or by hand. A red run on main opens an issue (ci-alert.yml).
-# - authz:    the authorization sweep (#365, project `authz`) on its own stack, `E2E (authz)`, whenever e2e is
-#             dispatched (full-ci, nightly, by hand) — with the other engines, not on every PR.
+#             required check, which merges their reports and is green only when all of them are.
+# - engines:  firefox and webkit (the Czech features and the @cross-browser specs, where the engines differ) in shards
+#             and the authorization sweep `E2E (authz)` (#365), engines.yml: for the PR label `full-ci` in this run, on
+#             the images built here; at night and by hand (full-ci.yml calls this workflow). The night runs chromium too
+#             (PR runs test heads, the night tests the merged main). A red run on main opens an issue (ci-alert.yml).
+# - checks:   with the label also the Storybooks, the security scan and backup → restore (checks.yml), except those the
+#             PR's own path filters already start.
+# - full-result: with the label, the one check `Full CI result` (the merge guard requires it): green only when every
+#             job above that was planned succeeded.
 # - scan:     trivy gate and SBOM of the same images (W15, #94; formerly a second build in security-scan.yml). On a PR
-#             only when the images' inputs change (tools/ci/full-ci-plan.mjs scan), weekly for new CVEs, when dispatched.
+#             only when the images' inputs change (tools/ci/full-ci-plan.mjs scan) or with the label, weekly for new CVEs,
+#             at night and by hand as asked.
 # Reports (HTML, JUnit, JSON, route budgets, vitals) are uploaded per engine (chromium: one merged report). Target: a PR
 # waits ≤ 13 min (images + the longest chromium part, #336).
 # Because of paths-ignore (= DOCS in tools/ci/full-ci-plan.mjs, tested), a docs-only PR reports no e2e checks; the
 # merge guard derives the expected checks from the changed files (tools/ci/expected-checks.mjs).
 on:
+  # `labeled`: the label `full-ci` starts the run again with everything. Another label does too (same jobs, the older
+  # run is cancelled): a run that skipped them would report skipped checks under the names of the real ones.
   pull_request:
+    types: [opened, synchronize, reopened, labeled]
     paths-ignore:
       - 'docs/**'
       - '**/*.md'
   schedule:
     # Weekly: images and trivy only (the trivy database changes, the images do not).
     - cron: '17 5 * * 1'
+  # full-ci.yml (night, by hand).
+  workflow_call:
+    inputs:
+      called:
+        type: boolean
+        default: true
+      browsers:
+        type: string
+        default: chromium firefox webkit
+      scan:
+        type: boolean
+        default: true
   workflow_dispatch:
     inputs:
-      full_ci_id:
-        description: Set by full-ci.yml to find this run again (run-name); leave empty by hand
-        type: string
-        default: ''
       browsers:
         description: Engines separated by spaces (chromium firefox webkit); empty = images and scan only
         type: string
@@ -56,7 +70,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: e2e-${{ github.ref }}
+  # A called run belongs to its caller, whose own group decides what it cancels.
+  group: e2e-${{ inputs.called && github.run_id || github.ref }}
   # PRs and dispatched runs of a PR branch cancel their older runs; runs on main finish.
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
@@ -71,11 +86,11 @@ jobs:
     timeout-minutes: 20
     outputs:
       version: ${{ steps.version.outputs.version }}
-      browsers: ${{ steps.plan.outputs.browsers }}
       chromium: ${{ steps.plan.outputs.chromium }}
       engines: ${{ steps.plan.outputs.engines }}
       authz: ${{ steps.plan.outputs.authz }}
       scan: ${{ steps.plan.outputs.scan }}
+      checks: ${{ steps.plan.outputs.checks }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -86,18 +101,27 @@ jobs:
         id: plan
         env:
           EVENT: ${{ github.event_name }}
+          CALLED: ${{ inputs.called }}
           BASE: ${{ github.event.pull_request.base.sha }}
-          FULL_CI_LABEL: ${{ contains(github.event.pull_request.labels.*.name, 'full-ci') }}
+          # The label on a branch of this repository; a fork PR gets the plain PR run.
+          FULL: ${{ github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'full-ci') && github.event.pull_request.head.repo.full_name == github.repository }}
           BROWSERS: ${{ inputs.browsers }}
           SCAN: ${{ inputs.scan }}
         run: |
           set -euo pipefail
+          # A called run has the event of its caller and takes its inputs.
+          [ "$CALLED" != true ] || EVENT=call
+          others='' checks=''
           case "$EVENT" in
             pull_request)
               browsers='["chromium"]'
               git diff --name-only "$BASE...$COMMIT" > "$RUNNER_TEMP/files"
               scan="$(node tools/ci/full-ci-plan.mjs scan < "$RUNNER_TEMP/files")"
-              if [ "$FULL_CI_LABEL" != true ] && [ "$(node tools/ci/full-ci-plan.mjs advise < "$RUNNER_TEMP/files")" = true ]; then
+              if [ "$FULL" = true ]; then
+                others='firefox webkit'
+                scan=true
+                checks="$(node tools/ci/full-ci-plan.mjs labelled < "$RUNNER_TEMP/files")"
+              elif [ "$(node tools/ci/full-ci-plan.mjs advise < "$RUNNER_TEMP/files")" = true ]; then
                 echo "::warning title=full-ci::This PR changes the lockfile or i18n; their Storybooks run only at night. Treat it as RISKY and add the label full-ci (docs/runbooks/ci.md)."
               fi ;;
             schedule)
@@ -106,22 +130,24 @@ jobs:
             *)
               browsers="$(jq -cn --arg b "$BROWSERS" '$b | split(" ") | map(select(. != ""))')"
               jq -e 'all(IN("chromium", "firefox", "webkit"))' <<<"$browsers" >/dev/null || { echo "unknown engine in: $BROWSERS"; exit 1; }
+              others="$(jq -r 'map(select(. != "chromium")) | join(" ")' <<<"$browsers")"
               scan="$SCAN" ;;
           esac
-          # chromium: the three shards, perf and the check `E2E (chromium)`; engines: one job per other engine;
-          # authz: the authorization sweep (#365) in Chromium whenever e2e is dispatched with an engine (full-ci, nightly,
-          # by hand), never on a PR run.
+          # chromium: the three shards, perf and the check `E2E (chromium)`; engines: the shards of the other engines;
+          # authz: the authorization sweep (#365) in Chromium with the label and whenever e2e is called or dispatched
+          # with an engine (night, by hand).
           chromium="$(jq -r 'any(. == "chromium")' <<<"$browsers")"
-          engines="$(jq -c 'map(select(. != "chromium"))' <<<"$browsers")"
-          authz="$([ "$EVENT" = workflow_dispatch ] && jq -r 'length > 0' <<<"$browsers" || echo false)"
-          echo "browsers=$browsers chromium=$chromium engines=$engines authz=$authz scan=$scan"
+          engines="$(node tools/ci/full-ci-plan.mjs engines <<<"$others")"
+          authz=false
+          if [ "${FULL:-}" = true ]; then authz=true; fi
+          if [ "$EVENT" = call ] || [ "$EVENT" = workflow_dispatch ]; then authz="$(jq -r 'length > 0' <<<"$browsers")"; fi
           {
-            echo "browsers=$browsers"
             echo "chromium=$chromium"
             echo "engines=$engines"
             echo "authz=$authz"
             echo "scan=$scan"
-          } >> "$GITHUB_OUTPUT"
+            echo "checks=$checks"
+          } | tee -a "$GITHUB_OUTPUT"
       - uses: docker/setup-buildx-action@v4
       - name: Version
         id: version
@@ -235,7 +261,7 @@ jobs:
       - name: Stack up (compose config -q, deploy.sh + verify.sh, release files for the suite)
         run: e2e/scripts/stack.sh up "$VERSION"
       - name: Playwright browser
-        run: pnpm --filter @mish/e2e exec playwright install --with-deps chromium
+        run: tools/ci/playwright-install.sh chromium
       - name: E2E suite (chromium, shard ${{ matrix.shard }}/3)
         run: |
           echo "workers: $E2E_WORKERS"
@@ -297,7 +323,7 @@ jobs:
       - name: Stack up (compose config -q, deploy.sh + verify.sh, release files for the suite)
         run: e2e/scripts/stack.sh up "$VERSION"
       - name: Playwright browser
-        run: pnpm --filter @mish/e2e exec playwright install --with-deps chromium
+        run: tools/ci/playwright-install.sh chromium
       - name: Perf (warm-up, then ${{ env.PERF_PROJECT }} alone)
         run: |
           pnpm --filter @mish/e2e exec bddgen
@@ -389,124 +415,6 @@ jobs:
           echo "images=$IMAGES shards=$SHARDS perf=$PERF"
           [ "$IMAGES" = success ] && [ "$SHARDS" = success ] && [ "$PERF" = success ]
 
-  # firefox and webkit (dispatched: nightly, the label full-ci, by hand): one job per engine on its own stack.
-  engines:
-    name: E2E (${{ matrix.browser }})
-    needs: images
-    if: needs.images.outputs.engines != '[]'
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        browser: ${{ fromJSON(needs.images.outputs.engines) }}
-    env:
-      CI: 'true'
-      VERSION: ${{ needs.images.outputs.version }}
-      BASE_URL: https://localhost:9543
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ env.COMMIT }}
-      - uses: pnpm/action-setup@v6 # version from package.json "packageManager"
-      - uses: actions/setup-node@v7
-        with:
-          node-version-file: .nvmrc
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - uses: actions/download-artifact@v7
-        with:
-          name: release-images
-          path: ${{ runner.temp }}/images
-      - name: Load the release images
-        run: for tar in "$RUNNER_TEMP"/images/*.tar; do docker load -q -i "$tar"; done
-      - name: Stack up (compose config -q, deploy.sh + verify.sh, release files for the suite)
-        run: e2e/scripts/stack.sh up "$VERSION"
-      - name: Playwright browser
-        run: pnpm --filter @mish/e2e exec playwright install --with-deps ${{ matrix.browser }}
-      - name: E2E suite (${{ matrix.browser }})
-        run: |
-          pnpm --filter @mish/e2e exec bddgen
-          pnpm --filter @mish/e2e exec playwright test --project=${{ matrix.browser }} --project=${{ matrix.browser }}-bdd
-        env:
-          RELEASE_DIR: release/${{ env.VERSION }}
-      - name: Stack logs on failure
-        if: failure()
-        run: e2e/scripts/stack.sh logs > e2e/test-results/stack.log 2>&1 || true
-      - name: Upload report
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: e2e-${{ matrix.browser }}
-          path: |
-            e2e/playwright-report/
-            e2e/test-results/
-          retention-days: 14
-      - name: Stack down
-        if: always()
-        run: e2e/scripts/stack.sh down
-
-  # The authorization sweep (#365, e2e/specs/authz-sweep.spec.ts): every operation × identity × object class against
-  # docs/security/permissions.yaml and the contracts, ≤ 10 requests a second, on its own stack (its fixture writes
-  # chapters, groups, results). Needs the synthetic students of the test realm (perf/k6/create-users.sh) and the
-  # stack's Docker (seed:pv1 backdates in Mongo). With the other engines (full-ci, nightly, by hand), not on every PR:
-  # docs/runbooks/e2e.md (measured time).
-  authz:
-    name: E2E (authz)
-    needs: images
-    if: needs.images.outputs.authz == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    env:
-      CI: 'true'
-      VERSION: ${{ needs.images.outputs.version }}
-      BASE_URL: https://localhost:9543
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ env.COMMIT }}
-      - uses: pnpm/action-setup@v6 # version from package.json "packageManager"
-      - uses: actions/setup-node@v7
-        with:
-          node-version-file: .nvmrc
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - uses: actions/download-artifact@v7
-        with:
-          name: release-images
-          path: ${{ runner.temp }}/images
-      - name: Load the release images
-        run: for tar in "$RUNNER_TEMP"/images/*.tar; do docker load -q -i "$tar"; done
-      - name: Stack up (compose config -q, deploy.sh + verify.sh, release files for the suite)
-        run: e2e/scripts/stack.sh up "$VERSION"
-      - name: Synthetic students of the test realm (k6-student-001 … 100)
-        run: |
-          KEYCLOAK_ADMIN_PASSWORD="$(sed -n 's/^KEYCLOAK_ADMIN_PASSWORD=//p' e2e/.stack/stack.env)" \
-            perf/k6/create-users.sh mishv1-e2e-keycloak-1 100
-      - name: Playwright browser
-        run: pnpm --filter @mish/e2e exec playwright install --with-deps chromium
-      - name: Authorization sweep (warm-up, then authz)
-        run: |
-          pnpm --filter @mish/e2e exec bddgen
-          pnpm --filter @mish/e2e exec playwright test --project=authz
-        env:
-          RELEASE_DIR: release/${{ env.VERSION }}
-      - name: Stack logs on failure
-        if: failure()
-        run: e2e/scripts/stack.sh logs > e2e/test-results/stack.log 2>&1 || true
-      - name: Upload report
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: e2e-authz
-          path: |
-            e2e/playwright-report/
-            e2e/test-results/
-          retention-days: 14
-      - name: Stack down
-        if: always()
-        run: e2e/scripts/stack.sh down
-
   # trivy and syft get the Docker socket (root on the runner): no token stays on the runner (persist-credentials).
   scan:
     name: Release images (mish-app, mish-web) and SBOM
@@ -543,3 +451,68 @@ jobs:
           if-no-files-found: error
       - name: Trivy gate (CRITICAL fails)
         run: infra/security/trivy-gate.sh image "mish-app:$VERSION" "mish-web:$VERSION"
+
+  # firefox, webkit and authz (the label full-ci, the night, by hand), on the images of this run.
+  engines:
+    name: Engines
+    needs: images
+    if: needs.images.outputs.engines != '[]' || needs.images.outputs.authz == 'true'
+    uses: ./.github/workflows/engines.yml
+    with:
+      version: ${{ needs.images.outputs.version }}
+      engines: ${{ needs.images.outputs.engines }}
+      authz: ${{ needs.images.outputs.authz == 'true' }}
+
+  # The label full-ci only: what the PR's path filters did not start. Waits for the plan of `images`.
+  checks:
+    name: Checks
+    needs: images
+    if: contains(needs.images.outputs.checks, 'true')
+    uses: ./.github/workflows/checks.yml
+    with:
+      storybook: ${{ fromJSON(needs.images.outputs.checks).storybook }}
+      viewer: ${{ fromJSON(needs.images.outputs.checks).viewer }}
+      content: ${{ fromJSON(needs.images.outputs.checks).content }}
+      security: ${{ fromJSON(needs.images.outputs.checks).security }}
+      backup: ${{ fromJSON(needs.images.outputs.checks).backup }}
+
+  # The one check the merge guard requires for the label (tools/ci/expected-checks.mjs --full-ci). It only sums up:
+  # everything planned must have succeeded; a failed, cancelled, timed out or never started part makes it red.
+  # A Storybook, scan or backup test that the PR's paths start is a check of its own, which the guard requires by name.
+  full-result:
+    name: Full CI result
+    needs: [images, e2e, scan, engines, checks]
+    if: >-
+      ${{ !cancelled() && github.event_name == 'pull_request' &&
+      contains(github.event.pull_request.labels.*.name, 'full-ci') &&
+      github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    env:
+      NEEDS: ${{ toJSON(needs) }}
+    steps:
+      # Tested in tools/ci/tests/full-ci-result.test.ts (the test runs this script).
+      - name: Sum up
+        run: |
+          set -euo pipefail
+          red="$(jq -r '
+            def ok($part; $result): select($result != "success") | "\($part): \($result // "" | if . == "" then "did not run" else . end)";
+            (.images.outputs.checks // "" | if . == "" then {} else fromjson end) as $planned
+            | ok("Release images"; .images.result),
+              ok("E2E (chromium)"; .e2e.result),
+              ok("image scan and SBOM"; .scan.result),
+              ok("firefox and webkit"; .engines.outputs.engines),
+              ok("engine reports"; .engines.outputs.reports),
+              ok("authz"; .engines.outputs.authz),
+              ok("Engines"; .engines.result),
+              (select(($planned | keys) != ["backup", "content", "security", "storybook", "viewer"]) | "no plan of the checks"),
+              (select(any($planned[]; .)) | ok("Checks"; .checks.result)),
+              (select(any($planned[]; .) | not) | select(.checks.result | IN("success", "skipped") | not) | "Checks: \(.checks.result)"),
+              (.checks.outputs as $results | $planned | to_entries[] | select(.value) | ok(.key; $results[.key]))
+          ' <<<"$NEEDS")"
+          if [ -n "$red" ]; then
+            while IFS= read -r line; do echo "::error::$line"; echo "- $line" >> "$GITHUB_STEP_SUMMARY"; done <<<"$red"
+            exit 1
+          fi
+          echo "Everything planned succeeded." >> "$GITHUB_STEP_SUMMARY"

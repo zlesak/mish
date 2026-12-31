@@ -1,0 +1,206 @@
+name: E2E engines
+
+# The engines a PR does not run and the authorization sweep, called by e2e.yml on the release images of its run (the
+# artifact `release-images`): for the PR label `full-ci`, at night and by hand (docs/runbooks/ci.md). Only called, so
+# that an unlabeled PR shows one skipped entry `Engines` instead of one per job.
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: Tag of the images of this run
+        type: string
+        required: true
+      engines:
+        description: JSON list of { browser, shard, of } (tools/ci/full-ci-plan.mjs engines)
+        type: string
+        required: true
+      authz:
+        type: boolean
+        required: true
+    outputs:
+      engines:
+        value: ${{ jobs.engines.result }}
+      reports:
+        value: ${{ jobs.reports.result }}
+      authz:
+        value: ${{ jobs.authz.result }}
+
+permissions:
+  contents: read
+
+env:
+  COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+  TURBO_TELEMETRY_DISABLED: 1
+
+jobs:
+  # WebKit in three shards, firefox in two (WebKit alone took 12–17 min). Each shard has its own stack.
+  engines:
+    name: E2E (${{ matrix.browser }} ${{ matrix.shard }}/${{ matrix.of }})
+    if: inputs.engines != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(inputs.engines) }}
+    env:
+      CI: 'true'
+      VERSION: ${{ inputs.version }}
+      BASE_URL: https://localhost:9543
+      BROWSER: ${{ matrix.browser }}
+      SHARD: ${{ matrix.shard }}/${{ matrix.of }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.COMMIT }}
+      - uses: pnpm/action-setup@v6 # version from package.json "packageManager"
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - uses: actions/download-artifact@v7
+        with:
+          name: release-images
+          path: ${{ runner.temp }}/images
+      - name: Load the release images
+        run: for tar in "$RUNNER_TEMP"/images/*.tar; do docker load -q -i "$tar"; done
+      - name: Stack up (compose config -q, deploy.sh + verify.sh, release files for the suite)
+        run: e2e/scripts/stack.sh up "$VERSION"
+      - name: Playwright browser
+        run: tools/ci/playwright-install.sh "$BROWSER"
+      - name: E2E suite (${{ matrix.browser }}, shard ${{ matrix.shard }}/${{ matrix.of }})
+        run: |
+          pnpm --filter @mish/e2e exec bddgen
+          pnpm --filter @mish/e2e exec playwright test "--project=$BROWSER" "--project=$BROWSER-bdd" "--shard=$SHARD"
+        env:
+          RELEASE_DIR: release/${{ inputs.version }}
+          E2E_BLOB: ${{ matrix.browser }}-${{ matrix.shard }}
+      - name: Stack logs on failure
+        if: failure()
+        run: e2e/scripts/stack.sh logs > e2e/test-results/stack.log 2>&1 || true
+      # Not `e2e-part-*`: the job `E2E (chromium)` of e2e.yml merges everything of that name.
+      - name: Upload the shard's blob report and results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-engine-${{ matrix.browser }}-${{ matrix.shard }}
+          path: |
+            e2e/blob-report/
+            e2e/test-results/
+          retention-days: 1
+      - name: Stack down
+        if: always()
+        run: e2e/scripts/stack.sh down
+
+  # One report per engine again (artifacts e2e-firefox, e2e-webkit: HTML, JUnit, JSON; the shards' own results under
+  # test-results/<part>/), also when a shard failed.
+  reports:
+    name: E2E (engine reports)
+    needs: engines
+    if: ${{ !cancelled() && inputs.engines != '[]' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.COMMIT }}
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: e2e-engine-*
+          path: ${{ runner.temp }}/parts
+      - name: Merge the reports of the shards
+        run: |
+          set -euo pipefail
+          for browser in firefox webkit; do
+            rm -rf e2e/blob-reports e2e/test-results e2e/playwright-report
+            mkdir -p e2e/blob-reports e2e/test-results
+            for part in "$RUNNER_TEMP"/parts/e2e-engine-"$browser"-*; do
+              [ -d "$part" ] || continue
+              name="${part##*/e2e-engine-}"
+              cp "$part"/blob-report/*.zip e2e/blob-reports/ 2>/dev/null || echo "::warning title=e2e report::no blob report from $name"
+              if [ -d "$part/test-results" ]; then cp -R "$part/test-results" "e2e/test-results/$name"; fi
+            done
+            compgen -G 'e2e/blob-reports/*.zip' >/dev/null || continue
+            (cd e2e && pnpm exec playwright merge-reports --config merge.config.ts blob-reports)
+            mkdir -p "$RUNNER_TEMP/report/$browser"
+            mv e2e/playwright-report e2e/test-results "$RUNNER_TEMP/report/$browser/"
+          done
+      - name: Upload report (firefox)
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-firefox
+          path: ${{ runner.temp }}/report/firefox/
+          retention-days: 14
+      - name: Upload report (webkit)
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-webkit
+          path: ${{ runner.temp }}/report/webkit/
+          retention-days: 14
+
+  # The authorization sweep (#365, e2e/specs/authz-sweep.spec.ts): every operation × identity × object class against
+  # docs/security/permissions.yaml and the contracts, ≤ 10 requests a second, on its own stack (its fixture writes
+  # chapters, groups, results). Needs the synthetic students of the test realm (perf/k6/create-users.sh) and the
+  # stack's Docker (seed:pv1 backdates in Mongo). With the other engines (the label full-ci, nightly, by hand), not on every PR:
+  # docs/runbooks/e2e.md (measured time).
+  authz:
+    name: E2E (authz)
+    if: inputs.authz
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      CI: 'true'
+      VERSION: ${{ inputs.version }}
+      BASE_URL: https://localhost:9543
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.COMMIT }}
+      - uses: pnpm/action-setup@v6 # version from package.json "packageManager"
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - uses: actions/download-artifact@v7
+        with:
+          name: release-images
+          path: ${{ runner.temp }}/images
+      - name: Load the release images
+        run: for tar in "$RUNNER_TEMP"/images/*.tar; do docker load -q -i "$tar"; done
+      - name: Stack up (compose config -q, deploy.sh + verify.sh, release files for the suite)
+        run: e2e/scripts/stack.sh up "$VERSION"
+      - name: Synthetic students of the test realm (k6-student-001 … 100)
+        run: |
+          KEYCLOAK_ADMIN_PASSWORD="$(sed -n 's/^KEYCLOAK_ADMIN_PASSWORD=//p' e2e/.stack/stack.env)" \
+            perf/k6/create-users.sh mishv1-e2e-keycloak-1 100
+      - name: Playwright browser
+        run: tools/ci/playwright-install.sh chromium
+      - name: Authorization sweep (warm-up, then authz)
+        run: |
+          pnpm --filter @mish/e2e exec bddgen
+          pnpm --filter @mish/e2e exec playwright test --project=authz
+        env:
+          RELEASE_DIR: release/${{ env.VERSION }}
+      - name: Stack logs on failure
+        if: failure()
+        run: e2e/scripts/stack.sh logs > e2e/test-results/stack.log 2>&1 || true
+      - name: Upload report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-authz
+          path: |
+            e2e/playwright-report/
+            e2e/test-results/
+          retention-days: 14
+      - name: Stack down
+        if: always()
+        run: e2e/scripts/stack.sh down
