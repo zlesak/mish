@@ -47,7 +47,7 @@ describe('@mish/ui CSS', () => {
 
   it('#917: a menu longer than the room of its popover scrolls inside it', () => {
     const menu = readFileSync(path.join(src, 'primitives/Menu/Menu.module.css'), 'utf8');
-    expect(menu).toMatch(/\.popover \{[^}]*flex-direction: column;\s*overflow: hidden;/);
+    expect(menu).toMatch(/\.popover \{[^}]*flex-direction: column/);
     expect(menu).toMatch(/\.menu \{[^}]*min-block-size: 0;\s*overflow-y: auto;/);
   });
 

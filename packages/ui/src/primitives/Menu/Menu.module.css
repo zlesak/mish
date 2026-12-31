@@ -22,10 +22,9 @@
 }
 
 .popover {
-  /* The window's room is the popover's height (React Aria); the list scrolls inside it, within the rounded corners. */
+  /* The window's room is the popover's height (React Aria); the list scrolls inside it. */
   display: flex;
   flex-direction: column;
-  overflow: hidden;
   min-inline-size: 12rem;
   border: var(--mish-border-width) solid var(--mish-color-border-strong);
   border-radius: var(--mish-radius-md);
@@ -40,6 +39,7 @@
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: var(--mish-space-1);
+  border-radius: calc(var(--mish-radius-md) - var(--mish-border-width));
   scroll-padding-block: var(--mish-space-1);
 
   /* A shade at an edge says that the list goes on: at its ends a cover, which moves with the items, hides it. */
@@ -55,10 +55,6 @@
     100% 1rem;
   background-repeat: no-repeat;
   background-attachment: local, local, scroll, scroll;
-}
-
-.menu:focus-visible {
-  outline-offset: calc(-1 * var(--mish-focus-width));
 }
 
 .item {
