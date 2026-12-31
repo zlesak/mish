@@ -515,15 +515,17 @@ export default function MoodleImportDialog({ onClose, onOpenEditor, onImported, 
                 <div id={outcomeTextId}>
                   <p className={styles['text']}>
                     {nothing
-                      ? target
-                        ? t('import.nothing.target')
-                        : t('import.nothing.new')
+                      ? nothing.length === 0
+                        ? t('import.nothing.empty')
+                        : target
+                          ? t('import.nothing.target')
+                          : t('import.nothing.new')
                       : target && phase.problem.code === 'VERSION_CONFLICT'
                         ? // Not the catalogue's "make your changes again": an earlier attempt may be what changed it.
                           t('import.target.conflict')
                         : (phase.text ?? lostAreas(phase.problem) ?? problemMessage(i18n, phase.problem))}
                   </p>
-                  {nothing && <SkippedList items={nothing} />}
+                  {nothing && nothing.length > 0 && <SkippedList items={nothing} />}
                   {phase.problem.code === 'ARCHIVE_REJECTED' && (
                     <p className={styles['text']}>{t('import.failed.guide')}</p>
                   )}
@@ -612,13 +614,16 @@ function SkippedList({ items }: { items: readonly MoodleImportSummarySkippedItem
   const { t } = useTranslation('chapters');
   return (
     <ul className={styles['list']}>
-      {keyed(items).map(({ key, item }) => (
-        <li key={key}>
-          {item.source
-            ? t('import.done.source', { text: skippedText(t, item), source: item.source })
-            : skippedText(t, item)}
-        </li>
-      ))}
+      {keyed(items).map(({ key, item }) => {
+        // The page's title from the book; its path in the archive only without one.
+        const title = item.params?.['title'];
+        const source = typeof title === 'string' && title ? title : item.source;
+        return (
+          <li key={key}>
+            {source ? t('import.done.source', { text: skippedText(t, item), source }) : skippedText(t, item)}
+          </li>
+        );
+      })}
     </ul>
   );
 }

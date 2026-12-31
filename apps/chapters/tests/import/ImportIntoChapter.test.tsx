@@ -469,6 +469,29 @@ describe('PV-12: Moodle import into the chapter from its editor', () => {
     },
   );
 
+  it('#978: replace by pages without content: no empty list, a sentence that says so', async () => {
+    stream.final = {
+      ...succeeded('replace'),
+      state: 'failed',
+      result: undefined,
+      error: {
+        type: '/problems/content-invalid',
+        title: 'x',
+        status: 422,
+        code: 'CONTENT_INVALID',
+        errors: [{ pointer: '/content/blocks', code: 'CHAPTER_CONTENT_EMPTY' }],
+      },
+    };
+    const { user, dialog } = await openImport();
+    const input = dialog.querySelector('input[type="file"]') as HTMLInputElement;
+    await user.upload(input, new File(['PK'], 'kniha.zip', { type: 'application/zip' }));
+    await user.click(within(dialog).getByRole('button', { name: t('import.target.replace') }));
+    const alert = await focusedOutcome(dialog, { name: t('import.nothing.title') });
+    expect(alert.textContent).toContain(t('import.nothing.empty'));
+    expect(alert.textContent).not.toContain(t('import.nothing.target'));
+    expect(within(alert).queryByRole('list')).toBeNull();
+  });
+
   it('refused for a main area lost already: names the subchapter and the model and says what to do (#615)', async () => {
     const lost = {
       pointer: '/mainAreas/0',

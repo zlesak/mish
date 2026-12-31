@@ -435,6 +435,7 @@ components:
                 description: Místo v archivu (cesta souboru nebo položka manifestu).
               params:
                 type: object
+                description: Parametry textu; u stránky `title` = její název v knize, má-li ho.
                 additionalProperties: true
 
     PageInfo:

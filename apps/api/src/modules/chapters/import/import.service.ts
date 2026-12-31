@@ -449,6 +449,7 @@ export class MoodleImportService implements OnModuleInit {
           return { imageId: stored._id };
         },
         signal: AbortSignal.any([ctx.signal, deadline]),
+        emptyPagesCount: doc.target?.mode !== 'replace',
       });
     } catch (e) {
       const failure = conversionFailure(e, { cancelled: ctx.signal.aborted, deadline: deadline.aborted });

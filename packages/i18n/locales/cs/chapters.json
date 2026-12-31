@@ -761,7 +761,8 @@
     "nothing": {
       "title": "Nic se neimportovalo",
       "new": "Ze souboru se nedá převzít žádná stránka, proto kapitola nevznikla.",
-      "target": "Ze souboru se nedá převzít žádná stránka, proto se nic nepřidalo a kapitola zůstala beze změny."
+      "target": "Ze souboru se nedá převzít žádná stránka, proto se nic nepřidalo a kapitola zůstala beze změny.",
+      "empty": "Stránky v souboru nemají žádný obsah, proto se nic nenahradilo a kapitola zůstala beze změny."
     },
     "failed": {
       "title": "Tento soubor neumíme importovat",

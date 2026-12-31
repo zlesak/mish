@@ -471,6 +471,33 @@ describe('the Moodle import from the chapter listing', () => {
     expect(summary.textContent).not.toContain(tx('done.skippedHint'));
   });
 
+  it('a left-out page is named by its title from the book, by its path only without one', async () => {
+    upload.answer = async () => queued();
+    const done = succeededNew();
+    stream.final = {
+      ...done,
+      result: {
+        ...done.result,
+        skipped: [
+          { code: 'HTML_TOO_COMPLEX', source: '1/index.html', params: { title: 'Mozkovna' } },
+          { code: 'HTML_TOO_COMPLEX', source: '2/index.html' },
+        ],
+      },
+    };
+    const dialog = await openDialog();
+    const user = await chooseModelAndFile(dialog);
+    await user.click(within(dialog).getByRole('button', { name: tx('start') }));
+    const summary = await screen.findByRole('dialog', { name: tx('done.titleWarnings') });
+    expect(
+      within(summary)
+        .getAllByRole('listitem')
+        .map((li) => li.textContent),
+    ).toEqual([
+      tx('done.source', { text: tx('skipped.HTML_TOO_COMPLEX'), source: 'Mozkovna' }),
+      tx('done.source', { text: tx('skipped.HTML_TOO_COMPLEX'), source: '2/index.html' }),
+    ]);
+  });
+
   it('left out without a marked block in the text: no word about marked blocks', async () => {
     upload.answer = async () => queued();
     const done = succeededNew();

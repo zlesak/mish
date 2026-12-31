@@ -761,7 +761,8 @@
     "nothing": {
       "title": "Nothing was imported",
       "new": "No page of the file can be taken over, so no chapter was created.",
-      "target": "No page of the file can be taken over, so nothing was added and the chapter is unchanged."
+      "target": "No page of the file can be taken over, so nothing was added and the chapter is unchanged.",
+      "empty": "The pages of the file have no content, so nothing was replaced and the chapter is unchanged."
     },
     "failed": {
       "title": "We cannot import this file",

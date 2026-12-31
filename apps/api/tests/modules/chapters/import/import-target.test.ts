@@ -916,8 +916,35 @@ describe('#978: a book from which no page can be taken over', () => {
     });
   });
 
+  describe('a book of which only names would come', () => {
+    const books: [string, string[], unknown[]][] = [
+      ['empty pages', ['<body></body>', '<script>x()</script>'], []],
+      ['an empty page and one left out', ['<body></body>', tooComplex], [{ code: 'HTML_TOO_COMPLEX' }]],
+    ];
+    describe.each(books)('%s', (_, content, leftOut) => {
+      it('replace: nothing is imported and the chapter stays', async () => {
+        const { res, stored } = await importAs('replace', book(content));
+        const op = await settle(res.body.id);
+        expect(op.state).toBe('failed');
+        expect(op.error).toMatchObject({
+          code: 'CONTENT_INVALID',
+          errors: [{ code: 'CHAPTER_CONTENT_EMPTY' }, ...(leftOut as object[])],
+        });
+        expect(op.error).toHaveProperty('errors.length', 1 + leftOut.length);
+        expect(await written()).toEqual(stored);
+      });
+
+      it.each(['new', 'append'] as const)('%s: the empty pages give their names', async (mode) => {
+        const { res } = await importAs(mode, book(content));
+        const op = await settle(res.body.id);
+        expect(op.error).toBeNull();
+        expect(op.result).toMatchObject({ subchapters: content.length - leftOut.length });
+      });
+    });
+  });
+
   const something: [string, string][] = [
-    ['an empty page (its name is taken)', '<body></body>'],
+    ['only a heading of its own', '<h3>Nadpis</h3>'],
     ['only unsupported content', '<video src="v.mp4"></video>'],
     ['only a picture', '<img src="a.png" alt="">'],
   ];

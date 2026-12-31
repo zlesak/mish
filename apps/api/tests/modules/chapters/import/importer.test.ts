@@ -178,7 +178,7 @@ describe('a Moodle book becomes a draft chapter', () => {
     const { summary, content } = await run(zip, { ...IMPORT_LIMITS, documentBytes: 200 * 1024 });
     expect(summary.subchapters).toBe(2);
     expect(summary.skipped).toContainEqual(
-      expect.objectContaining({ code: 'CONTENT_LIMIT', params: { reason: 'document' } }),
+      expect.objectContaining({ code: 'CONTENT_LIMIT', params: expect.objectContaining({ reason: 'document' }) }),
     );
     expect(Buffer.byteLength(JSON.stringify(content))).toBeLessThan(200 * 1024 + 1024);
     expect(content.blocks.filter((b) => b.type === 'header' && b.data.level === 1)).toHaveLength(2);
@@ -209,6 +209,41 @@ describe('a Moodle book becomes a draft chapter', () => {
   it('the headings of pages left out do not count against the limit', async () => {
     const zip = pages(long, long, long, long, long, '<p>krátká</p>');
     const { summary, content } = await run(zip, { ...IMPORT_LIMITS, documentBytes: 400 });
+    expect(summary.subchapters).toBe(1);
+    expect(content.blocks.map((b) => b.type)).toEqual(['header', 'paragraph']);
+  });
+
+  it('nine pages that did not fit, then a short one: it is taken over', async () => {
+    const zip = pages(...Array.from({ length: 9 }, () => long), '<p>krátká</p>');
+    const { summary } = await run(zip, { ...IMPORT_LIMITS, documentBytes: 4 * 1024 });
+    expect(summary.subchapters).toBe(1);
+    expect(summary.skipped).toHaveLength(9);
+  });
+
+  it('ten pages that did not fit, then two short ones: both are listed', async () => {
+    const zip = pages('<p>první</p>', ...Array.from({ length: 10 }, () => long), '<p>a</p>', '<p>b</p>');
+    const { summary } = await run(zip, { ...IMPORT_LIMITS, documentBytes: 4 * 1024 });
+    expect(summary.subchapters).toBe(1);
+    expect(summary.skipped.map((s) => s.source)).toEqual(Array.from({ length: 12 }, (_, i) => `p${i + 1}.html`));
+  });
+
+  it.each([
+    ['a page too complex to convert', '<br>'.repeat(30_000), 'HTML_TOO_COMPLEX'],
+    ['a page of which only the heading would come', '<img src="gone.png" alt="">', 'MISSING_IMAGE'],
+  ])('%s among others leaves no heading, is not counted and is listed with its title', async (_, body, code) => {
+    const { summary, content } = await run(pages(body, '<p>ok</p>'));
+    expect(summary.subchapters).toBe(1);
+    expect(content.blocks.map((b) => b.type)).toEqual(['header', 'paragraph']);
+    expect(summary.skipped).toEqual([
+      expect.objectContaining({ code, params: expect.objectContaining({ title: 'S0' }) }),
+    ]);
+  });
+
+  it('a page whose only picture cannot be stored leaves no heading either', async () => {
+    const zip = pages(`<p><img src="data:image/png;base64,${PNG_1PX.toString('base64')}" alt=""></p>`, '<p>ok</p>');
+    const storeImage = async () => ({ skip: { code: 'IMAGE_INVALID' } });
+    const { summary, content } = await importMoodleArchive(bufferSource(zip), { storeImage });
+    expect(summary.skipped).toEqual([{ code: 'IMAGE_INVALID', source: 'p0.html', params: { title: 'S0' } }]);
     expect(summary.subchapters).toBe(1);
     expect(content.blocks.map((b) => b.type)).toEqual(['header', 'paragraph']);
   });

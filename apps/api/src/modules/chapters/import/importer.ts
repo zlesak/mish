@@ -38,8 +38,8 @@ const STORED = 'mish-image:';
 
 /**
  * #978: no page of the book could be taken over (each was left out, or nothing but its name would come), so there is
- * nothing to write – neither a new chapter nor a change of an existing one. A page empty in the book counts as taken
- * over: its name becomes a subchapter.
+ * nothing to write – neither a new chapter nor a change of an existing one. A page empty in the book gives its name as
+ * a subchapter, which counts for something only where `emptyPagesCount`.
  */
 export class NothingImportedError extends Error {
   constructor(readonly skipped: readonly SkippedItem[]) {
@@ -75,7 +75,14 @@ const escapeText = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;')
 
 export async function importMoodleArchive(
   source: ZipSource,
-  options: { fileName?: string; signal?: AbortSignal; limits?: ImportLimits; storeImage?: StoreImportImage } = {},
+  options: {
+    fileName?: string;
+    signal?: AbortSignal;
+    limits?: ImportLimits;
+    storeImage?: StoreImportImage;
+    /** False where the import replaces a content: names alone must not take its place. Default true. */
+    emptyPagesCount?: boolean;
+  } = {},
 ): Promise<ImportedChapter> {
   const limits = options.limits ?? IMPORT_LIMITS;
   const signal = options.signal;
@@ -90,8 +97,12 @@ export async function importMoodleArchive(
   let imageBudget = limits.imagesInDocumentBytes;
   let images = 0;
   let subchapters = 0;
-  /** The blocks of each page taken over: one with content, or one empty in the book (nothing left out). */
-  const takenOver: (readonly ContentBlock[])[] = [];
+  /** The pages whose heading stays: with their content, or empty in the book (nothing left out). */
+  const takenOver: {
+    readonly headingId: string;
+    readonly blocks: readonly ContentBlock[];
+    readonly page: { readonly source: string; readonly params?: { readonly title: string } };
+  }[] = [];
   /** UTF-8 JSON bytes of the blocks so far (headings counted roughly by their text). */
   let documentBytes = 0;
   let overDocument = 0;
@@ -187,10 +198,19 @@ export async function importMoodleArchive(
     }
     const title = sub.title.trim() || (sub.htmlPath.split('/').pop() ?? '').replace(/\.[^.]+$/, '') || '—';
     const heading = escapeText(title.slice(0, 500));
-    blocks.push({ id: nextId(), type: 'header', data: { text: heading, level: 1 } });
+    const headingId = nextId();
+    blocks.push({ id: headingId, type: 'header', data: { text: heading, level: 1 } });
     const headingBytes = Buffer.byteLength(heading) + 80;
     documentBytes += headingBytes;
     subchapters++;
+    const named = sub.title.trim() ? { title: sub.title.trim().slice(0, 500) } : undefined;
+    const thisPage = { source: sub.htmlPath, ...(named ? { params: named } : {}) };
+    /** A page left out leaves no trace of itself in the content. */
+    const leaveOut = () => {
+      blocks.pop(); // its subchapter heading
+      subchapters--;
+      documentBytes -= headingBytes;
+    };
     try {
       const page = await htmlToBlocks(body, {
         headingOffset: 1,
@@ -205,38 +225,69 @@ export async function importMoodleArchive(
       const pageBytes = Buffer.byteLength(JSON.stringify(page.blocks));
       if (documentBytes + pageBytes > limits.documentBytes) {
         skipped.push({ code: 'CONTENT_LIMIT', source: sub.htmlPath, params: { reason: 'document' } });
-        blocks.pop(); // the subchapter heading of the page left out
-        subchapters--;
-        documentBytes -= headingBytes;
+        leaveOut();
         overDocument++;
       } else {
-        documentBytes += pageBytes;
-        blocks.push(...page.blocks);
-        skipped.push(...page.skipped);
-        images += page.images;
-        if (page.blocks.length > 0 || page.skipped.length === 0) takenOver.push(page.blocks);
+        // Only the heading would come, because what the page has is left out: the list then names the page.
+        if (page.blocks.length === 0 && page.skipped.length > 0) {
+          skipped.push(...page.skipped.map((s) => (named ? { ...s, params: { ...s.params, ...named } } : s)));
+          leaveOut();
+        } else {
+          skipped.push(...page.skipped);
+          documentBytes += pageBytes;
+          blocks.push(...page.blocks);
+          images += page.images;
+          takenOver.push({ headingId, blocks: page.blocks, page: thisPage });
+        }
       }
     } catch (e) {
       if (!(e instanceof HtmlTooComplexError)) throw e;
+      leaveOut();
       skipped.push({ code: 'HTML_TOO_COMPLEX', source: sub.htmlPath });
     }
     // One page at a time; let other requests run between pages.
     await yieldToLoop();
   }
-  const stored = options.storeImage ? await storedImages(blocks, options.storeImage, skipped) : blocks;
+  const pageOf = new Map(takenOver.flatMap((p) => p.blocks.map((b) => [b.id, p.page] as const)));
+  const stored = options.storeImage
+    ? await storedImages(blocks, options.storeImage, (id, skip) => {
+        const page = pageOf.get(id);
+        skipped.push({ ...page, ...skip, params: { ...skip.params, ...page?.params } });
+      })
+    : blocks;
   // Asked after the pictures are stored: one that cannot be leaves its page without it.
   const kept = new Set(stored.map((b) => b.id));
-  if (!takenOver.some((page) => page.length === 0 || page.some((b) => kept.has(b.id))))
-    throw new NothingImportedError(summarize(skipped));
+  const lost = new Set(
+    takenOver.filter((p) => p.blocks.length > 0 && !p.blocks.some((b) => kept.has(b.id))).map((p) => p.headingId),
+  );
+  subchapters -= lost.size;
+  const counted = takenOver.filter(
+    (p) => !lost.has(p.headingId) && (options.emptyPagesCount !== false || p.blocks.length > 0),
+  );
+  const titled = withTitles(skipped, parsed.subChapters);
+  if (counted.length === 0) throw new NothingImportedError(summarize(titled));
 
-  const content = parseContent({ blocks: stored });
+  const content = parseContent({ blocks: stored.filter((b) => !lost.has(b.id)) });
   // The converter only emits what the schema accepts; a refusal here is a bug, never stored.
   if (!content.ok) throw new ArchiveRejectedError('invalidArchive', `content: ${JSON.stringify(content.errors[0])}`);
   const name =
     cut(parsed.chapterTitle?.trim() || parsed.subChapters[0]?.title.trim() || '') ||
     cut((options.fileName ?? '').replace(/\.zip$/i, '').trim()) ||
     'Import z Moodle';
-  return { name, content: content.content, summary: { subchapters, images, skipped: summarize(skipped) } };
+  return { name, content: content.content, summary: { subchapters, images, skipped: summarize(titled) } };
+}
+
+/** What concerns a page is named by the page's title in the book, where it has one. */
+function withTitles(items: readonly SkippedItem[], pages: readonly ParsedSubChapter[]): SkippedItem[] {
+  const titles = new Map<string, string>();
+  for (const page of pages) {
+    const title = page.title.trim().slice(0, 500);
+    if (title && !titles.has(page.htmlPath)) titles.set(page.htmlPath, title);
+  }
+  return items.map((item) => {
+    const title = item.source === undefined ? undefined : titles.get(item.source);
+    return title === undefined ? item : { ...item, params: { ...item.params, title } };
+  });
 }
 
 /**
@@ -246,7 +297,7 @@ export async function importMoodleArchive(
 async function storedImages(
   blocks: readonly ContentBlock[],
   store: StoreImportImage,
-  skipped: SkippedItem[],
+  report: (blockId: string, skip: SkippedItem) => void,
 ): Promise<ContentBlock[]> {
   const inline = new Map<string, string | null>();
   const out: ContentBlock[] = [];
@@ -262,7 +313,7 @@ async function storedImages(
       if (!inline.has(url)) {
         const mime = /^data:([^;,]+)/.exec(url)?.[1] ?? '';
         const stored = await store(Buffer.from(url.slice(url.indexOf(',') + 1), 'base64'), mime);
-        if ('skip' in stored) skipped.push(stored.skip);
+        if ('skip' in stored) report(block.id, stored.skip);
         inline.set(url, 'imageId' in stored ? stored.imageId : null);
       }
       imageId = inline.get(url)!;

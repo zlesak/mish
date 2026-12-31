@@ -594,7 +594,9 @@ export const CreateChapterResponse = zod
  * (CH-027). Odmítnutý archiv = `failed` s `ARCHIVE_REJECTED` (`params.reason`), infikovaný
  * `MALWARE_DETECTED`. Když se nepřevezme žádná stránka (CH-028), je `failed` s `CONTENT_INVALID`: v `errors[]`
  * `CHAPTER_CONTENT_EMPTY` a za ním každá vynechaná část (`code` jako v `MoodleImportSummary.skipped`,
- * `params.source` = místo v archivu) a nic se nezapíše. Když v archivu chybí soubory všech stránek, je to
+ * `params.source` = místo v archivu, `params.title` = název
+ * stránky z knihy, má-li ho; při `replace` sem patří i kniha, z níž by přišly jen názvy prázdných stránek, a tehdy
+ * za `CHAPTER_CONTENT_EMPTY` nemusí být nic) a nic se nezapíše. Když v archivu chybí soubory všech stránek, je to
  * `ARCHIVE_REJECTED` (`noContent`) bez výpisu. Po `succeeded` je kapitola (nová jako koncept, nebo cílová) v `resource` a souhrn
  * (`MoodleImportSummary`) v `result`. Povinný `Idempotency-Key`. Výchozí model nové kapitoly (`mainModelId`)
  * i cíl se posílají jako první části formuláře, před souborem (M2-11, rozhodnutí D1). Vypnutý příznak
@@ -811,7 +813,10 @@ export const ImportChapterFromMoodleResponse = zod
                       'Důvod, např. `UNSUPPORTED_ELEMENT`, `MISSING_HTML`, `IMAGE_TOO_LARGE`, `SVG_SANITIZED`,\n`MAIN_AREAS_DROPPED` (`params.count`, CH-041: kolik hlavních oblastí `replace` odebral).\n',
                     ),
                   source: zod.string().optional().describe('Místo v archivu (cesta souboru nebo položka manifestu).'),
-                  params: zod.record(zod.string(), zod.unknown()).optional(),
+                  params: zod
+                    .record(zod.string(), zod.unknown())
+                    .optional()
+                    .describe('Parametry textu; u stránky `title` = její název v knize, má-li ho.'),
                 }),
               )
               .describe('Nepřevedené prvky; text skládá UI z katalogu podle `code` a `params`.'),
