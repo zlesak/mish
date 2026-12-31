@@ -9,14 +9,26 @@ const h1 = (page: Page) => page.getByRole('heading', { level: 1 });
 const painted = (page: Page) =>
   page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
 
+/** From when the shell shows the loading page (`SLOW_STEP_MS` in its SlowStep.tsx). */
+const SLOW_STEP_MS = 1000;
+interface Step {
+  followed: number;
+  titles: { title: string; after: number }[];
+}
+
 /** Once the page is there, holds back every script asked for from then on: the part of the information page. */
 async function holdScripts(page: Page) {
   await settle(page);
   await page.waitForLoadState('networkidle');
-  // Every title the document has from now on: a loading page shown for a moment is in it.
+  // Every title the document has from now on, with its time since the link was followed: a loading page shown for a
+  // moment is in it.
   await page.evaluate(() => {
-    const seen = ((window as unknown as { titles: string[] }).titles = [] as string[]);
-    new MutationObserver(() => seen.push(document.title)).observe(document.head, { subtree: true, childList: true });
+    const step: Step = { followed: 0, titles: [] };
+    (window as unknown as { step: Step }).step = step;
+    document.addEventListener('click', () => (step.followed = performance.now()), { capture: true, once: true });
+    new MutationObserver(() =>
+      step.titles.push({ title: document.title, after: performance.now() - step.followed }),
+    ).observe(document.head, { subtree: true, childList: true });
   });
   let release!: (fail?: boolean) => void;
   const held = new Promise<boolean | undefined>((resolve) => (release = resolve));
@@ -29,9 +41,11 @@ async function holdScripts(page: Page) {
   });
   return { requested, release };
 }
-const titles = (page: Page) => page.evaluate(() => (window as unknown as { titles: string[] }).titles);
-const loadingSeen = async (page: Page) =>
-  (await titles(page)).some((title) => title.includes(texts.shell.remote.loading));
+/** The loading page came sooner than it may. Later it is right: a busy machine may need that long for the step. */
+const loadingTooSoon = async (page: Page) => {
+  const { titles } = await page.evaluate(() => (window as unknown as { step: Step }).step);
+  return titles.some(({ title, after }) => title.includes(texts.shell.remote.loading) && after < SLOW_STEP_MS);
+};
 
 const ways = [
   ['the link of the start page', (page: Page) => page.locator('main a[href="/info"]').click()],
@@ -46,10 +60,14 @@ async function goesStraightThere(page: Page, follow: (page: Page) => Promise<voi
   await follow(page);
   await requested;
   await painted(page);
-  await expect(h1(page)).toHaveText(before!);
+  const { shown, after } = await page.evaluate(() => ({
+    shown: document.querySelector('h1')?.textContent,
+    after: performance.now() - (window as unknown as { step: Step }).step.followed,
+  }));
+  if (after < SLOW_STEP_MS) expect(shown).toBe(before);
   release();
   await expect(h1(page)).toHaveText(TITLE);
-  expect(await loadingSeen(page)).toBe(false);
+  expect(await loadingTooSoon(page)).toBe(false);
 }
 
 test.describe('the first visit to the information page from inside the application', () => {
