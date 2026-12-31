@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 // The edges of a subchapter (CH-060): the way on under a block with no line of its own, subchapters pasted before a
 // name, and a picture from the dialog or dragged onto a name.
-import { afterEach, describe, expect, it } from 'vitest';
-import { redo, undo } from '@tiptap/pm/history';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { closeHistory, redo, undo } from '@tiptap/pm/history';
 import { NodeSelection, TextSelection } from '@tiptap/pm/state';
 import type { Editor } from '@tiptap/core';
 import type { ChapterContent, ContentBlock } from '@mish/content';
@@ -16,6 +16,7 @@ import {
   partsOf,
   setByPart,
   shownPart,
+  writeEndLine,
 } from '../../../src/editor/content/parts';
 
 globalThis.ClipboardEvent ??= class extends Event {} as unknown as typeof ClipboardEvent;
@@ -154,6 +155,49 @@ describe.each([
   });
 });
 
+describe.each([
+  ['the whole chapter', false],
+  ['by subchapter', true],
+])('the longer chains, %s', (_name, on) => {
+  const chain = () => {
+    for (const step of [undo, redo, undo]) step(editor.state, editor.view.dispatch);
+    type('TEXT');
+    expect(texts().filter((t) => t.includes('Beta'))).toEqual(['Beta']);
+    expect(shownPart(editor.state).key).toBe('a');
+  };
+  const apart = () => editor.view.dispatch(closeHistory(editor.state.tr));
+
+  it('the line, a pasted table, then undo, redo, undo', () => {
+    start([h('a', 'Alfa'), image('i1'), h('b', 'Beta')], on);
+    select(1);
+    press('ArrowDown');
+    type('cd');
+    apart();
+    editor.view.pasteHTML('<table><tr><td>x</td></tr></table>');
+    chain();
+  });
+
+  it.each([
+    ['a pasted table', () => editor.view.pasteHTML('<table><tr><td>x</td></tr></table>')],
+    ['a picture from the dialog', () => insertPicture(editor.chain(), editor.state, PICTURE).run()],
+  ])('%s after the last paragraph', (_what, act) => {
+    start([h('a', 'Alfa'), p('a1', 'jedna'), h('b', 'Beta')], on);
+    caret(before(1) + 6);
+    act();
+    chain();
+  });
+
+  it('undo of subchapters pasted at a name gives the name its caret back', () => {
+    start([h('a', 'Alfa'), image('i1'), h('b', 'Beta')], on);
+    if (on) openPart(editor.view, part('b'));
+    caret(before(2) + 1);
+    editor.view.pasteHTML('<h1>Gama</h1><p>y</p>');
+    undo(editor.state, editor.view.dispatch);
+    expect(editor.state.selection.from).toBe(before(2) + 1);
+    expect(shownPart(editor.state).key).toBe('b');
+  });
+});
+
 describe('keys on the line', () => {
   const setUp = () => {
     start([h('a', 'Alfa'), image('i1'), h('b', 'Beta')], false);
@@ -183,6 +227,43 @@ describe('keys on the line', () => {
     expect(line.textContent).toBe('x');
     if (init.code === 'KeyB') expect(line.firstChild!.marks.map((m) => m.type.name)).toEqual(['bold']);
     else expect(line.type.name).toBe(init.code === 'Digit2' ? 'heading' : 'bulletList');
+  });
+
+  it.each([
+    ['Alt+Delete', 'Delete', { altKey: true }, ''],
+    ['Cmd+Delete', 'Delete', { metaKey: true }, 'Mac'],
+    ['Ctrl+Delete', 'Delete', { ctrlKey: true }, ''],
+    ['Cmd+Backspace', 'Backspace', { metaKey: true }, 'Mac'],
+    ['Ctrl+D on a Mac', 'd', { ctrlKey: true, code: 'KeyD' }, 'Mac'],
+    ['Ctrl+K on a Mac', 'k', { ctrlKey: true, code: 'KeyK' }, 'Mac'],
+    ['Cmd+A', 'a', { metaKey: true, code: 'KeyA' }, 'Mac'],
+  ])('%s does nothing there', (_what, key, init, platform) => {
+    vi.spyOn(navigator, 'platform', 'get').mockReturnValue(platform);
+    setUp();
+    expect(press(key, init)).toBe(true);
+    expect(editor.state.selection).toBeInstanceOf(EndLine);
+    expect(texts()).toEqual(['Alfa', '', 'Beta']);
+    vi.restoreAllMocks();
+  });
+
+  it.each([
+    ['0', 'Digit0'],
+    ['1', 'Digit1'],
+    ['9', 'Digit9'],
+  ])('Mod+%s, no shortcut of the editor, writes no line', (key, code) => {
+    setUp();
+    press(key, { ctrlKey: true, code });
+    expect(types()).toEqual(['heading', 'image', 'heading']);
+    press('i', { ctrlKey: true, altKey: true, code: 'KeyI' });
+    expect(types()).toEqual(['heading', 'image', 'heading']);
+  });
+
+  it('left by the toolbar, it takes the stale selection of the browser with it', () => {
+    setUp();
+    const dom = document.getSelection()!;
+    dom.collapse(editor.view.dom, 2);
+    writeEndLine(editor.view);
+    expect(dom.anchorNode).toBeNull();
   });
 
   it('copying and undo leave the line as it is', () => {

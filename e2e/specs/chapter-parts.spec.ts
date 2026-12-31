@@ -181,6 +181,28 @@ test('undo, redo and undo around that line leave the next name alone', tags, asy
   await expect(nextName(page)).toHaveText(own.subchapters[2]!);
 });
 
+test('a longer chain of undo and redo never reaches the next name', tags, async ({ page }) => {
+  await openEditor(page, `/chapters/${own.id}/edit`);
+  await tableEndsSecond(page);
+  await page.mouse.click(...(await underTable(page)));
+  await page.keyboard.type('cd');
+  await page.waitForTimeout(600);
+  await page.evaluate(() => {
+    const data = new DataTransfer();
+    data.setData('text/html', '<table><tbody><tr><td>druhá</td></tr></tbody></table>');
+    const paste = new ClipboardEvent('paste', { bubbles: true, cancelable: true });
+    Object.defineProperty(paste, 'clipboardData', { value: data });
+    document.querySelector('.ProseMirror')!.dispatchEvent(paste);
+  });
+  await expect(line(page, 'druhá')).toBeVisible();
+  for (const keys of ['ControlOrMeta+z', 'ControlOrMeta+Shift+z', 'ControlOrMeta+z']) await page.keyboard.press(keys);
+  await expect(line(page, 'druhá')).toHaveCount(0);
+  await page.keyboard.type('TEXT');
+  await expect(line(page, 'TEXT')).toBeVisible();
+  await expect(line(page, 'Dva hrboly.')).toBeHidden();
+  await expect(nextName(page)).toHaveText(own.subchapters[2]!);
+});
+
 test('on that line no key reaches the next name, and formatting works', tags, async ({ page }) => {
   await openEditor(page, `/chapters/${own.id}/edit`);
   await tableEndsSecond(page);
