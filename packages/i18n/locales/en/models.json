@@ -12,7 +12,8 @@
   "signIn": {
     "title": "Models are for signed-in users only",
     "text": "Sign in and you will come straight back here.",
-    "button": "Sign in"
+    "button": "Sign in",
+    "about": "No university account? Who MISH is for"
   },
   "state": {
     "draft": "Draft",
@@ -168,7 +169,8 @@
       "hide": "Hide model information",
       "show": "Show model information"
     },
-    "scene": "3D model"
+    "scene": "3D model",
+    "backToList": "Back to models"
   },
   "conflict": {
     "title": "The model has changed meanwhile",
@@ -519,5 +521,6 @@
     "offline": "You are offline, so nothing was sent. Try again once you are connected.",
     "earlier": "Your earlier try already changed the owner: it is now {owner}. To choose somebody else, confirm the change again.",
     "conflict": "Someone else changed this content in the meantime. The current version is loaded, confirm the change again."
-  }
+  },
+  "whoSees": "Everybody who is signed in will see the model after publishing."
 }

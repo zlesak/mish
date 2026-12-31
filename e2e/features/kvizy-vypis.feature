@@ -16,7 +16,7 @@ Požadavek: Výpis a publikování kvízů
   Scénář: Student otevře koncept kvízu přes adresu a dostane stránku o nenačtení
     Pokud existuje koncept kvízu a publikovaný kvíz bez kapitoly od učitelky "alice"
     Když student "bart" otevře adresu konceptu kvízu
-    Pak vidí chybovou stránku "quizzes:detail.error.title" s textem "quizzes:detail.error.missing"
+    Pak vidí chybovou stránku "common:unavailable.title" s textem "common:unavailable.text"
 
   Scénář: Učitelka v Moje koncepty vidí jen své koncepty
     Pokud existuje koncept kvízu a publikovaný kvíz bez kapitoly od učitelky "alice"

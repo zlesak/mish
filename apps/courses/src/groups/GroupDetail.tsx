@@ -13,6 +13,7 @@ import {
 import { useTranslation } from '@mish/i18n';
 import { LeaveGuardDialog, useIsOpen, useLeaveGuard } from '@mish/ui/leave-guard';
 import type { RemoteAppProps } from '@mish/mf-config/contract';
+import { failureKind, StatePage } from '@mish/remote-kit/state-page';
 import { Button } from '@mish/ui/button';
 import { Notification, usePageRetryFocus, LazyDialog } from '@mish/ui/notification';
 import { Skeleton } from '@mish/ui/skeleton';
@@ -20,6 +21,7 @@ import { TextField } from '@mish/ui/text-field';
 import { showToast } from '@mish/ui/toast';
 import { ConflictDialog } from '../common/ConflictDialog';
 import { dropGroupLists, reloadGroup, reloadGroupLists } from '../common/copies';
+import { UnavailablePage } from '@mish/remote-kit/unavailable-page';
 import { useProblemText } from '../common/problem';
 import { SignedIn } from '../common/SignedIn';
 import { unanswered } from '../common/unanswered';
@@ -31,7 +33,7 @@ import styles from './groups.module.css';
 import { isServerFault } from '@mish/api-client';
 
 /** A group that is not there for this teacher: unknown, deleted, or another teacher's (404, CRS-019), or malformed. */
-const isMissing = (error: unknown) => isApiError(error) && [400, 403, 404].includes(error.status);
+const isMissing = (error: unknown) => isApiError(error) && [400, 403, 404, 410].includes(error.status);
 
 /** The values of the form and the version they were read with. */
 const fieldsOf = (group: Group) => ({
@@ -76,30 +78,37 @@ function Loader(props: RemoteAppProps) {
     );
   // A failed reload in the background keeps the form and what was typed in it, also when the group is gone (#604).
   if (query.isError && !query.data) {
-    const missing = isMissing(query.error);
+    if (isMissing(query.error))
+      return (
+        <UnavailablePage
+          Page={Page}
+          error={query.error}
+          focusHeading
+          classes={{ primary: links.primaryLink, secondary: links.quietLink }}
+          back={[{ to: hrefs.groups(basePath), label: t('detail.backToList') }]}
+        />
+      );
     return (
-      <Page title={t('detail.errorTitle')}>
-        <div className={styles.page}>
-          {!missing && savedAt !== undefined && openedAt - savedAt < 5 * 60_000 ? (
-            <p>{t('detail.savedUnread')}</p>
-          ) : null}
-          <p>{missing ? t('detail.missing') : problemText(query.error)}</p>
-          <div className={styles.actions}>
-            <Link className={links.primaryLink} to={hrefs.groups(basePath)}>
+      <StatePage
+        Page={Page}
+        kind={failureKind(query.error)}
+        title={t('detail.errorTitle')}
+        text={problemText(query.error)}
+        alert
+        actions={
+          <>
+            <Button id={retryFocus.retryId} onPress={(event) => retryFocus.arm(event.target, query.refetch())}>
+              {t('detail.retry')}
+            </Button>
+            <Link className={links.quietLink} to={hrefs.groups(basePath)}>
               {t('detail.backToList')}
             </Link>
-            {missing ? null : (
-              <Button
-                variant="secondary"
-                id={retryFocus.retryId}
-                onPress={(event) => retryFocus.arm(event.target, query.refetch())}
-              >
-                {t('detail.retry')}
-              </Button>
-            )}
-          </div>
-        </div>
-      </Page>
+          </>
+        }
+        error={query.error}
+      >
+        {savedAt !== undefined && openedAt - savedAt < 5 * 60_000 ? <p>{t('detail.savedUnread')}</p> : null}
+      </StatePage>
     );
   }
   // The form stays when a reload fails, and says that what it shows may be old.

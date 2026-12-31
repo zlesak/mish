@@ -194,7 +194,7 @@
       "id": "p12",
       "type": "paragraph",
       "data": {
-        "text": "Koncept publikujete tlačítkem <b>Publikovat</b> v detailu. <b>Zrušit publikování</b> udělá z modelu koncept: studenti ho přestanou vidět i v kapitolách, které ho používají (dialog je vypíše), a otázky v kvízech, které ho používají, přestanou jít zodpovědět. Text kapitol zůstane čitelný."
+        "text": "Koncept publikujete tlačítkem <b>Publikovat</b> v detailu. Publikovaný model uvidí každý, kdo je přihlášený; detail konceptu to píše pod tlačítky. <b>Zrušit publikování</b> udělá z modelu koncept: studenti ho přestanou vidět i v kapitolách, které ho používají (dialog je vypíše), a otázky v kvízech, které ho používají, přestanou jít zodpovědět. Text kapitol zůstane čitelný."
       }
     }
   ]

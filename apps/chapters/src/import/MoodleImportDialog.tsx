@@ -153,6 +153,11 @@ export default function MoodleImportDialog({ onClose, onOpenEditor, onImported, 
       setFileError(t('import.file.notZip'));
       return;
     }
+    if (chosen.size === 0) {
+      setFile(null);
+      setFileError(t('import.file.empty'));
+      return;
+    }
     setFileError(null);
     setFile(chosen);
   };

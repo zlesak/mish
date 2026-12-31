@@ -44,6 +44,13 @@ describe('NAV-008: the landing page', () => {
     expect(hrefs(t('landing:info'))).toEqual(['/info']);
   });
 
+  it('tells a visitor for whom MISH is, where the invitations of the other pages lead', async () => {
+    await renderLanding(null);
+    const passage = document.querySelector('#for-whom')!;
+    expect(passage.textContent).toContain(t('landing:forWhom.who'));
+    expect(passage.querySelector('a')!.getAttribute('href')).toBe('/info#contact');
+  });
+
   it('a signed-in user: the calls go to the overview, the second button to the models', async () => {
     await renderLanding(tokensFor('bart-sub', ['student'], 'Bart'));
     await waitFor(() => expect(hrefs(t('landing:overview'))).toEqual(['/dashboard', '/dashboard']));

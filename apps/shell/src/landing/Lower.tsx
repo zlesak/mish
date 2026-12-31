@@ -3,7 +3,7 @@ import { useTranslation } from '@mish/i18n';
 import { useAuth } from '@mish/auth';
 import { FacultyLogos } from '@mish/ui/landing-art';
 import actions from '../layout/actions.module.css';
-import { paths } from '../paths';
+import { infoHref, paths } from '../paths';
 import { useHydrated } from './useStory';
 import styles from './Lower.module.css';
 
@@ -100,6 +100,24 @@ function Teach() {
   );
 }
 
+/** For whom MISH is and what to do without an account; the sign-in notices of the other pages lead here. */
+function ForWhom() {
+  const { t } = useTranslation('landing');
+  const [before, after] = t('forWhom.without', { contact: '\u0001' }).split('\u0001');
+  return (
+    <div id="for-whom" data-anchor className={styles.forWhom}>
+      <h3>{t('forWhom.title')}</h3>
+      <p>{t('forWhom.who')}</p>
+      <p>
+        {before}
+        <a href={infoHref('contact')}>{t('forWhom.contact')}</a>
+        {after}
+      </p>
+      <p>{t('forWhom.teachers')}</p>
+    </div>
+  );
+}
+
 /** What follows the interactive part (#611): features, the part for teachers, both faculties and the closing call. */
 export function Lower() {
   const { t } = useTranslation('landing');
@@ -167,6 +185,7 @@ export function Lower() {
           >
             {user ? t('overview') : t('start')}
           </a>
+          {user ? null : <ForWhom />}
         </div>
       </section>
     </div>

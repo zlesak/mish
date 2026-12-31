@@ -79,6 +79,7 @@ export function AccountMenu() {
       aria-expanded={false}
       disabled={restoring}
       aria-busy={restoring || undefined}
+      data-phone-keep={user ? undefined : ''}
       onClick={open}
       onPointerEnter={prefetch}
       onFocus={prefetch}
@@ -91,7 +92,7 @@ export function AccountMenu() {
   // While the silent restore runs the stand-in trigger stays (disabled, aria-busy) so the header does not flip twice.
   if (!user && !restoring) {
     return (
-      <a className={styles.trigger} href={signInHref}>
+      <a className={styles.trigger} href={signInHref} data-phone-keep="">
         {t('account.signIn')}
       </a>
     );
@@ -103,7 +104,7 @@ export function AccountMenu() {
   };
   if (!menuModule)
     return (
-      <span {...account} data-tour="account">
+      <span {...account} data-tour="account" data-phone-keep={user ? undefined : ''}>
         {trigger}
       </span>
     );

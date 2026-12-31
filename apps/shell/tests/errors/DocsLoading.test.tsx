@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // #716: the documentation's code that neither arrives nor fails: after a while the placeholder page offers a reload.
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createI18n, I18nextProvider, type I18n } from '@mish/i18n';
@@ -35,7 +35,7 @@ describe('the documentation on its way', () => {
       </I18nextProvider>,
     );
     await act(() => vi.advanceTimersByTimeAsync(9_000));
-    expect(screen.getByRole('status').textContent).toBe(t('remote.loading'));
+    expect(within(screen.getByRole('main')).getByRole('status').textContent).toBe(t('remote.loading'));
     expect(screen.queryByRole('button', { name: t('error.retry') })).toBeNull();
     await act(() => vi.advanceTimersByTimeAsync(1_000));
     expect(screen.getByText(i18n.t('common:lazySlow'))).toBeDefined();

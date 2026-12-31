@@ -86,8 +86,9 @@ for (const persona of personas) {
         const notFound = h1 === texts.shell.notFound.title;
         if (expectNotFound !== notFound)
           problems.push(`${route}: ${notFound ? 'is the 404 page' : `expected the 404 page, got "${h1}"`}`);
-        // The shared error pages carry the same title on every route that shows them (DEVCR-V5 N2).
-        if (!notFound && h1 !== texts.shell.forbidden.title) {
+        // The shared error pages carry the same title on every route that shows them (DEVCR-V5 N2); so does content
+        // that cannot be opened, which says the same whatever it was (#993, NAV-012).
+        if (!notFound && h1 !== texts.shell.forbidden.title && h1 !== texts.common.unavailable.title) {
           const other = titles.get(title);
           if (other && dialogOver[route] !== other && dialogOver[other] !== route)
             problems.push(`${route}: title "${title}" also used by ${other}`);

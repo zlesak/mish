@@ -9,8 +9,11 @@ import type { RemoteAppProps } from '@mish/mf-config/contract';
 import { parseAreasCsv } from '@mish/model-files';
 import { Button } from '@mish/ui/button';
 import { useCreatedForm } from '@mish/ui/leave-guard';
-import { Notification, usePageRetryFocus } from '@mish/ui/notification';
+import { usePageRetryFocus } from '@mish/ui/notification';
+import { failureKind, StatePage } from '@mish/remote-kit/state-page';
 import { Skeleton } from '@mish/ui/skeleton';
+import { UnavailablePage } from '@mish/remote-kit/unavailable-page';
+import links from '../common/links.module.css';
 import { useProblemText } from '../common/problem';
 import { useViewer } from '../common/viewer';
 import { hrefs } from '../routes';
@@ -46,7 +49,7 @@ import styles from './ModelForm.module.css';
  */
 export function ModelFormPage(props: RemoteAppProps) {
   const { t } = useTranslation('models');
-  const { Page, NotFound, basePath } = props;
+  const { Page, basePath } = props;
   const viewer = useViewer();
   const problemText = useProblemText();
   const id = useParams().modelId;
@@ -68,44 +71,55 @@ export function ModelFormPage(props: RemoteAppProps) {
   // #443: after a pressed "Zkusit znovu" the keyboard goes to the page's h1, or back to the button when it fails again.
   const retryFocus = usePageRetryFocus(model !== undefined, query.isError && !model);
   // Only without the model: a later read that fails never takes the form and its typed text away.
-  if (!model && query.isError && isApiError(query.error) && [400, 404].includes(query.error.status))
-    return <NotFound />;
+  if (!model && query.isError && isApiError(query.error) && [400, 403, 404, 410].includes(query.error.status))
+    return (
+      <UnavailablePage
+        Page={Page}
+        error={query.error}
+        focusHeading
+        classes={{ primary: links.primaryLink, secondary: links.quietLink }}
+        back={[{ to: hrefs.list(basePath), label: t('detail.backToList') }]}
+      />
+    );
   if (form.own && model) form.release();
   if (id === undefined || (form.own && !model))
     return <ModelForm key={form.key} {...props} onCreated={form.setCreated} reload={reload} />;
+  if (!model && query.isError)
+    return (
+      <StatePage
+        Page={Page}
+        kind={failureKind(query.error)}
+        title={t('detail.error')}
+        text={problemText(query.error)}
+        alert
+        actions={
+          <Button id={retryFocus.retryId} onPress={(event) => retryFocus.arm(event.target, query.refetch())}>
+            {t('common.retry')}
+          </Button>
+        }
+        error={query.error}
+      />
+    );
   if (!model)
     return (
       <Page title={t('edit.title')}>
-        {query.isError ? (
-          <Notification
-            tone="danger"
-            title={t('detail.error')}
-            action={
-              isApiError(query.error) && query.error.status === 403 ? undefined : (
-                <Button
-                  variant="secondary"
-                  id={retryFocus.retryId}
-                  onPress={(event) => retryFocus.arm(event.target, query.refetch())}
-                >
-                  {t('common.retry')}
-                </Button>
-              )
-            }
-          >
-            {problemText(query.error)}
-          </Notification>
-        ) : (
-          <Skeleton label={t('detail.loading')} rows={4} />
-        )}
+        <Skeleton label={t('detail.loading')} rows={4} />
       </Page>
     );
   if (!viewer.canManage(model))
     return (
-      <Page title={t('edit.titleOf', { name: model.name ?? t('common.unnamed') })}>
-        <Notification tone="info" title={t('edit.notOwner.title', { author: model.creatorName ?? '' })}>
-          {t('edit.notOwner.text')} <Link to={hrefs.detail(basePath, modelId)}>{t('edit.backToDetail')}</Link>
-        </Notification>
-      </Page>
+      <StatePage
+        Page={Page}
+        kind="forbidden"
+        title={t('edit.notOwner.title', { author: model.creatorName ?? '' })}
+        focusHeading
+        text={t('edit.notOwner.text')}
+        actions={
+          <Link className={links.primaryLink} to={hrefs.detail(basePath, modelId)}>
+            {t('edit.backToDetail')}
+          </Link>
+        }
+      />
     );
   // A new version, and a conflict reload, start the form again from the server's data.
   return (
@@ -329,6 +343,7 @@ function ModelForm({
         open={state.askPublish}
         warnings={warnings}
         editing={editing}
+        published={published}
         onClose={closePublishQuestion}
         onSaveDraft={saveDraftFromQuestion}
         onPublish={() => void requestSave(true)}

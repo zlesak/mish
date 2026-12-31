@@ -7,7 +7,7 @@ import { execFileSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 import { apiAs } from '../lib/api';
-import { eicar, eicarUploadBody, expectFilesClean, fileInput, fileRow, modelFiles } from '../lib/models';
+import { eicar, eicarUploadBody, expectFilesClean, fileInput, pickFiles, fileRow, modelFiles } from '../lib/models';
 import { useSession } from '../lib/session';
 import { stackContainer } from '../lib/stack-env';
 import { texts } from '../lib/texts';
@@ -24,7 +24,7 @@ test(
     const infected = { ...modelFiles.areasTexture(), name: `infikovana-${Date.now().toString(36)}.jpg` };
     // The clean files go first and untouched: a file request that WebKit holds for interception and then continues can
     // arrive without its content (FILE_EMPTY), so only the upload that is rewritten is intercepted.
-    await fileInput(page).setInputFiles([modelFiles.obj(), modelFiles.mainTexture()]);
+    await pickFiles(fileInput(page), [modelFiles.obj(), modelFiles.mainTexture()]);
     await expectFilesClean(page, ['koule.obj', 'koule.jpg']);
     let infectedUploadId = '';
     await page.route('**/api/models/uploads', async (route) => {
@@ -35,7 +35,7 @@ test(
       infectedUploadId = ((await response.json()) as { resource?: { id?: string } }).resource?.id ?? '';
       await route.fulfill({ response });
     });
-    await fileInput(page).setInputFiles([infected]);
+    await pickFiles(fileInput(page), [infected]);
 
     const row = fileRow(page, infected.name);
     await expect(row).toContainText(texts.models.file.status.blocked, { timeout: 60_000 });

@@ -10,7 +10,8 @@
   "signIn": {
     "title": "Kvízy vidí jen přihlášení uživatelé",
     "text": "Přihlaste se a vrátíte se rovnou sem.",
-    "button": "Přihlásit se"
+    "button": "Přihlásit se",
+    "about": "Nemáte univerzitní účet? Pro koho je MISH"
   },
   "list": {
     "create": "Vytvořit kvíz",
@@ -97,8 +98,7 @@
     "title": "Kvíz",
     "loading": "Načítám kvíz",
     "error": {
-      "title": "Kvíz se nepodařilo načíst",
-      "missing": "Kvíz mohl být smazán, nebo je odkaz neúplný. Vraťte se do výpisu kvízů."
+      "title": "Kvíz se nepodařilo načíst"
     },
     "backToList": "Výpis kvízů",
     "about": "O kvízu",
@@ -151,7 +151,7 @@
       "results": "Výsledky studentů",
       "publish": "Publikovat",
       "publishing": "Publikuji…",
-      "published": "Kvíz „{name}“ je publikovaný. Studenti ho uvidí ve výpisu.",
+      "published": "Kvíz „{name}“ je publikovaný.",
       "unpublish": "Zrušit publikování",
       "unpublishing": "Ruším publikování…",
       "unpublished": "Publikování kvízu „{name}“ je zrušeno",
@@ -195,7 +195,16 @@
         "notDeleted": "Kvíz nebyl smazán",
         "deleteUnknown": "Nepodařilo se zjistit, jestli byl kvíz smazán"
       },
-      "checkState": "Server neodpověděl. Obnovte stránku a zkontrolujte, jestli se akce provedla."
+      "checkState": "Server neodpověděl. Obnovte stránku a zkontrolujte, jestli se akce provedla.",
+      "whoSees": {
+        "everybody": "Po publikování kvíz uvidí každý, kdo je přihlášený.",
+        "chapter": "Po publikování kvíz uvidí každý, kdo smí číst jeho kapitolu.",
+        "join": "Spojit s kapitolou"
+      },
+      "seenBy": {
+        "everybody": "Kvíz vidí každý, kdo je přihlášený.",
+        "chapter": "Kvíz vidí každý, kdo smí číst jeho kapitolu."
+      }
     },
     "owner": {
       "loading": "Načítám učitele…",

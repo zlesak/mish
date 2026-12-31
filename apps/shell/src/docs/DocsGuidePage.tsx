@@ -2,7 +2,8 @@ import { Link } from 'react-router';
 import { ContentView } from '@mish/content/react';
 import { useTranslation } from '@mish/i18n';
 import { MAIN_CONTENT_ID } from '@mish/ui/page';
-import { Notification, useRetryFocus } from '@mish/ui/notification';
+import { StatePage } from '@mish/remote-kit/state-page';
+import { useRetryFocus } from '@mish/ui/notification';
 import { docsHref, paths } from '../paths';
 import { ShellPage } from '../layout/ShellPage';
 import { LoadingStatus } from '../layout/PageLoading';
@@ -83,24 +84,25 @@ export function DocsGuidePage({ guideId }: { guideId: string }) {
   if (notFound) return <NotFoundPage />;
   if (failed || guide.status !== 'ready')
     return (
-      <ShellPage title={t('title')}>
-        <Notification
-          tone="danger"
-          title={t('guideFailed')}
-          action={
-            <button
-              type="button"
-              className={`${actions.button} ${actions.secondary}`}
-              id={retryFocus.retryId}
-              onClick={(event) =>
-                retryFocus.arm(event.currentTarget, listFailed ? entries.retry(guideId) : guide.retry())
-              }
-            >
-              {t('error.retry', { ns: 'shell' })}
-            </button>
-          }
-        />
-      </ShellPage>
+      <StatePage
+        Page={ShellPage}
+        kind={navigator.onLine ? 'failed' : 'offline'}
+        title={t('title')}
+        text={t('guideFailed')}
+        alert
+        actions={
+          <button
+            type="button"
+            className={`${actions.button} ${actions.primary}`}
+            id={retryFocus.retryId}
+            onClick={(event) =>
+              retryFocus.arm(event.currentTarget, listFailed ? entries.retry(guideId) : guide.retry())
+            }
+          >
+            {t('error.retry', { ns: 'shell' })}
+          </button>
+        }
+      />
     );
 
   // No links until the whole list is known: they would change under the reader.

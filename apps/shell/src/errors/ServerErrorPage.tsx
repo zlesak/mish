@@ -1,4 +1,5 @@
 import { useTranslation } from '@mish/i18n';
+
 import actions from '../layout/actions.module.css';
 import { paths } from '../paths';
 import { ErrorView } from './ErrorView';
@@ -15,14 +16,14 @@ export function correlationIdOf(error: unknown): string | undefined {
 }
 
 /**
- * 500 (#64): something failed on our side. With the correlation id of the failed request when there is one, so the
+ * 500 (#64): something failed on our side. With the code of the failed request when its error names one, so the
  * administrator finds it in the log (the same X-Request-Id as the API's ECS log line).
  */
 export function ServerErrorPage({
-  correlationId,
+  error,
   atMountPoint = false,
 }: {
-  correlationId?: string | undefined;
+  error?: unknown;
   /** Shown by a remote's boundary at its mount point (RUM gets the mount point, not /unmatched). */
   atMountPoint?: boolean;
 }) {
@@ -30,10 +31,10 @@ export function ServerErrorPage({
   const saved = useJustSaved();
   return (
     <ErrorView
+      kind="server"
       title={t('error.title')}
-      code="500"
       text={saved ? t('error.textSaved') : t('error.text')}
-      correlationId={correlationId}
+      error={error}
       atMountPoint={atMountPoint}
     >
       <button type="button" className={`${actions.button} ${actions.primary}`} onClick={reloadForRetry}>

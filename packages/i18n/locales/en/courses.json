@@ -6,7 +6,8 @@
   "signIn": {
     "title": "Courses are for signed-in users",
     "text": "Sign in to see the courses you can read.",
-    "button": "Sign in"
+    "button": "Sign in",
+    "about": "No university account? Who MISH is for"
   },
   "retry": "Try again",
   "state": {
@@ -87,9 +88,7 @@
   "page": {
     "title": "Course",
     "loading": "Loading the course",
-    "errorTitle": "The course is not available",
     "failedTitle": "The course could not be loaded",
-    "missing": "This course does not exist, or you have no access to it.",
     "backToList": "Back to courses",
     "edit": "Edit course",
     "count": "{count, plural, =0 {No chapter} one {# chapter} other {# chapters}}",
@@ -109,7 +108,6 @@
     "createTitle": "New course",
     "editTitle": "Edit course",
     "editNamed": "Edit course: {name}",
-    "notAllowed": "This course is edited by its owner or an administrator.",
     "nameRequired": "Fill in the course's name.",
     "created": "The course is created as a draft",
     "saved": "The course is saved",
@@ -176,6 +174,11 @@
     },
     "saveUnknown": {
       "text": "The server did not answer. Save again: the editor first finds out what was saved."
+    },
+    "notOwner": {
+      "title": "Only the course's owner or an administrator can edit it",
+      "text": "You can open the course.",
+      "back": "Back to the course"
     }
   },
   "errors": {

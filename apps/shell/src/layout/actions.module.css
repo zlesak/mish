@@ -1,5 +1,18 @@
 /* Links and plain buttons that look like @mish/ui Button (primary, accent, secondary). The shell's pages navigate with
    plain <a href> (useLinkNavigation) and need no React Aria button for a link; the values are the design system's. */
+
+/* The crash page has no page template: its card takes the height of the window, as under a header. */
+.alone,
+.alone > * {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+}
+
+.alone {
+  min-block-size: 100dvh;
+}
+
 .row {
   display: flex;
   flex-wrap: wrap;

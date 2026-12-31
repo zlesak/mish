@@ -15,12 +15,14 @@ type Focus = { kind: 'field'; candidates: readonly string[] } | { kind: 'move'; 
 export interface EditorFocusInput {
   form: ReturnType<typeof useQuizDraft>;
   save: ReturnType<typeof useQuizSave>;
+  /** The field a link into the editor asked for (the detail's "Spojit s kapitolou"). */
+  arriveAt?: string | undefined;
   /** The form was started from the current version read again, or from a restored local draft. */
   reloaded: boolean;
   restored: boolean;
 }
 
-export function useEditorFocus({ form, save, reloaded, restored }: EditorFocusInput) {
+export function useEditorFocus({ form, save, arriveAt, reloaded, restored }: EditorFocusInput) {
   const { t } = useTranslation('quiz-editor');
   const { draft } = form;
   const [announcement, setAnnouncement] = useState('');
@@ -54,6 +56,15 @@ export function useEditorFocus({ form, save, reloaded, restored }: EditorFocusIn
   useEffect(() => {
     if (publishFailed) publishFailedRef.current?.focus();
   }, [publishFailed]);
+
+  // Only as the page opens, not for a form started again. In a task of its own, so it comes after the focus that the
+  // shell gives a new page.
+  useEffect(() => {
+    if (!arriveAt || reloaded || restored) return undefined;
+    const timer = setTimeout(() => setFocus({ kind: 'field', candidates: [arriveAt] }));
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line @eslint-react/exhaustive-deps, react-hooks/exhaustive-deps
+  }, []);
 
   // #432: "Načíst aktuální verzi" restarts the editor; the notice that the current version is loaded takes the focus
   // the dialog's button had.

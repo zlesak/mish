@@ -105,13 +105,17 @@ test(
   },
 );
 
-test('an unknown model id is the shell 404 page', { tag: ['@models', '@stack'] }, async ({ page, context }) => {
-  await useSession(context, 'alice');
-  for (const id of ['neznamy', '665f1c2ab4a3e21f9c0d1e7a']) {
-    await page.goto(`/models/${id}`);
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText(texts.shell.notFound.title);
-  }
-});
+test(
+  'an unknown model id is the page of content that cannot be opened',
+  { tag: ['@models', '@stack'] },
+  async ({ page, context }) => {
+    await useSession(context, 'alice');
+    for (const id of ['neznamy', '665f1c2ab4a3e21f9c0d1e7a']) {
+      await page.goto(`/models/${id}`);
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText(texts.common.unavailable.title);
+    }
+  },
+);
 
 test(
   'MF-01 over both remotes: the scenes of models and chapters share one three and one viewer',

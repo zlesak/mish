@@ -2,7 +2,7 @@
 // follows at most 5 operation streams per user; the form follows a few file checks over SSE and polls the rest, so
 // every row ends "bez virů" and none is reported interrupted.
 import { expect, test } from '@playwright/test';
-import { allModelFiles, expectFilesClean, fileInput, modelFiles } from '../lib/models';
+import { allModelFiles, expectFilesClean, fileInput, pickFiles, modelFiles } from '../lib/models';
 import { useSession } from '../lib/session';
 import { texts } from '../lib/texts';
 
@@ -19,7 +19,7 @@ test(
       name: `textura-${i + 1}.jpg`,
     }));
     const files = [modelFiles.obj(), ...textures];
-    await fileInput(page).setInputFiles(files);
+    await pickFiles(fileInput(page), files);
     await expectFilesClean(
       page,
       files.map((f) => f.name),
@@ -38,7 +38,7 @@ test(
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(texts.models.create.title);
     // The texture is decoded in a worker of the release build (createImageBitmap, OffscreenCanvas): the fixture's
     // three stripes are exactly the CSV's three colours, so nothing is reported, even with JPG edges on 128 px.
-    await fileInput(page).setInputFiles(allModelFiles());
+    await pickFiles(fileInput(page), allModelFiles());
     await expectFilesClean(
       page,
       allModelFiles().map((f) => f.name),
@@ -53,7 +53,7 @@ test(
     await second.goto('/models/new');
     const csv = modelFiles.areasCsv();
     csv.buffer = Buffer.concat([csv.buffer, Buffer.from('#ff00ff;Navíc\n')]);
-    await fileInput(second).setInputFiles([modelFiles.obj(), modelFiles.mainTexture(), modelFiles.areasTexture(), csv]);
+    await pickFiles(fileInput(second), [modelFiles.obj(), modelFiles.mainTexture(), modelFiles.areasTexture(), csv]);
     await expect(second.getByText(/#ff00ff \(Navíc\) v textuře koule-oblasti není/).first()).toBeVisible({
       timeout: 30_000,
     });
@@ -64,12 +64,7 @@ test(
     await third.goto('/models/new');
     const twice = modelFiles.areasCsv();
     twice.buffer = Buffer.concat([twice.buffer, Buffer.from('#FF0000;Navíc\n')]);
-    await fileInput(third).setInputFiles([
-      modelFiles.obj(),
-      modelFiles.mainTexture(),
-      modelFiles.areasTexture(),
-      twice,
-    ]);
+    await pickFiles(fileInput(third), [modelFiles.obj(), modelFiles.mainTexture(), modelFiles.areasTexture(), twice]);
     await expect(third.getByText(/barvu #ff0000 má víc oblastí: Severní pól; Navíc/).first()).toBeVisible({
       timeout: 30_000,
     });

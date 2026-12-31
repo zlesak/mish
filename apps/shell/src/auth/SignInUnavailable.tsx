@@ -15,6 +15,7 @@ export function SignInUnavailable() {
   const blocked = state.status === 'anonymous' && state.blocked === true;
   return (
     <ErrorView
+      kind="sign-in-down"
       title={t('signIn.title')}
       saysSignInOutage
       text={

@@ -742,7 +742,11 @@ describe('the editor: state, owners, conflicts (CRS-024, Q15)', () => {
   it('a course of another teacher is not offered for editing (D1; the API refuses anyway)', async () => {
     serverCourse = { ...baseCourse(), ownerIds: ['dana-sub'] };
     render(remote(i18n, '/courses/K/edit'));
-    expect(await screen.findByText(t('editor.notAllowed'))).toBeTruthy();
+    // #993: the course itself opens for them, so the card of the chapter and the model, not "not available".
+    expect(await screen.findByRole('heading', { level: 1, name: t('editor.notOwner.title') })).toBeTruthy();
+    expect(screen.getByText(t('editor.notOwner.text'))).toBeTruthy();
+    expect(screen.getByRole('link', { name: t('editor.notOwner.back') }).getAttribute('href')).toBe('/courses/K');
+    expect(document.querySelector('[data-error-view="forbidden"]')).not.toBeNull();
     expect(screen.queryByRole('button', { name: t('editor.save') })).toBeNull();
   });
 });
@@ -2046,7 +2050,7 @@ describe('a read in the background never takes the editor and its typed text awa
     await user.click(screen.getByRole('button', { name: t('editor.save') }));
     const dialog = await screen.findByRole('alertdialog', { name: t('editor.conflict.title') });
     await new Promise((resolve) => setTimeout(resolve, 100));
-    expect(screen.queryByText(t('page.errorTitle'))).toBeNull();
+    expect(screen.queryByText(t('editor.notOwner.title'))).toBeNull();
     // "Načíst aktuální verzi" fails too: it says so and can be pressed again.
     await user.click(within(dialog).getByRole('button', { name: t('editor.conflict.reload') }));
     expect(await within(dialog).findByRole('alert')).toBeTruthy();
