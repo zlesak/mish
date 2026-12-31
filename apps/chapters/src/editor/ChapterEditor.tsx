@@ -201,7 +201,7 @@ function ChapterEditorForm(props: FormProps) {
   // (Adjusted while rendering, React's pattern for state derived from a changed value: no effect, no extra commit.)
   const [lastGood, setLastGood] = useState<ChapterContent>(initialContent);
   // CH-035: the targets of the internal links of that document that do not exist (looked up once per target).
-  const missingTargets = useMissingTargets(lastGood);
+  const { missing: missingTargets, pending: targetsPending } = useMissingTargets(lastGood);
 
   const check = useMemo(
     () =>
@@ -370,7 +370,8 @@ function ChapterEditorForm(props: FormProps) {
   const items: CheckItem[] = [...refused, ...findings].map(checkItem);
   if (areasReady && !findings.some((f) => f.code === 'AREA_LINK_MISSING' || f.code === 'MAIN_AREA_MISSING'))
     items.push({ id: 'areas-ok', severity: 'ok', text: t('editor.check.areasOk') });
-  if (!areasReady) items.push({ id: 'areas-checking', severity: 'ok', text: t('editor.check.checkingAreas') });
+  if (!areasReady)
+    items.push({ id: 'areas-checking', severity: 'ok', text: t('editor.check.checkingAreas'), keep: true });
 
   function closeConflict() {
     setOpen(null);
@@ -495,7 +496,7 @@ function ChapterEditorForm(props: FormProps) {
           hint={t('editor.check.hint')}
           collapse={{
             label: t('editor.check.list'),
-            ready: areasReady || Boolean(modelsError),
+            ready: (areasReady || Boolean(modelsError)) && !targetsPending,
             refusals: save.state.refusals,
           }}
         />

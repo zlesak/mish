@@ -160,6 +160,8 @@ let quizTotal: number | undefined;
 let batchGate: Promise<void> | null;
 // #426: the status the lookup answers with (500: the lookup failed).
 let batchStatus: number;
+// #867: the lookups of internal link targets answer only when the test opens this gate.
+let summaryGate: Promise<void> | null;
 const savedVersion2 = {
   version: 2,
   name: 'Stehenní kost (dřív)',
@@ -184,6 +186,7 @@ const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     if (batchStatus !== 200) return problem(batchStatus, 'INTERNAL_ERROR');
     return json([femur, tibia].filter((m) => url.searchParams.getAll('ids').includes(m.id)));
   }
+  if (url.pathname.endsWith('/summary') && summaryGate) await summaryGate;
   if (url.pathname === '/api/models/m-1/summary') return json({ id: 'm-1', name: 'Model' });
   if (url.pathname === '/api/models')
     return json({ elements: [femur, tibia], page: 0, size: 50, totalElements: 2, totalPages: 1 });
@@ -298,6 +301,7 @@ beforeEach(() => {
   quizTotal = undefined;
   batchGate = null;
   batchStatus = 200;
+  summaryGate = null;
   editor.current = { blocks: [] };
   editor.pending = undefined;
   editor.inserted = [];
@@ -4315,6 +4319,20 @@ describe('a long check (#867)', () => {
     await type({ blocks: [second, ...bare(6)] });
     expect(document.activeElement).toBe(goTo());
     expect(panel().getByRole('status').textContent).toBe(t('editor.check.summary', { errors: 1, warnings: 6 }));
+  });
+
+  it('waits for the lookups of internal links before it decides how to start', async () => {
+    let answer!: () => void;
+    summaryGate = new Promise<void>((resolve) => (answer = resolve));
+    const gone = ['chapters', 'quizzes', 'models']
+      .map((kind, i) => `<a href="/${kind}/neexistuje${i}">Cíl ${i}</a>`)
+      .join(' ');
+    await long([...bare(4), p('g', gone)]);
+    await waitFor(() => expect(panel().getAllByRole('listitem')).toHaveLength(5));
+    expect(toggle()).toBeNull();
+    await act(async () => answer());
+    await waitFor(() => expect(expanded()).toBe('false'));
+    expect(panel().getByText(/odkaz na chybějící cíl 3×/)).toBeTruthy();
   });
 
   it('every kind of finding has its words', () => {

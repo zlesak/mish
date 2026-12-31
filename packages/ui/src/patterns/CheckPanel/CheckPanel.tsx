@@ -16,6 +16,10 @@ export interface CheckItem {
   link?: { label: string; href?: string; onPress?: () => void };
   /** What sort of thing it is, in a few words, e.g. "chybějící popis obrázku"; the same words make one group. */
   kind?: string;
+  /** Part of what refused the last save: a refusal opens its group, as the groups of errors. */
+  blocks?: boolean;
+  /** Stays in sight while the list is closed, e.g. that the check could not be finished. */
+  keep?: boolean;
 }
 
 /**
@@ -25,7 +29,10 @@ export interface CheckItem {
 export interface CheckCollapse {
   /** The button that shows and hides the list, e.g. "Celý seznam"; `aria-expanded` says which it is. */
   label: string;
-  /** False while the check still waits for what it reads: until then the number alone decides how the panel starts. */
+  /**
+   * False while the check still waits for what it reads: until then the number alone decides how the panel starts,
+   * unless the author has had the focus in it or pressed it.
+   */
   ready: boolean;
   /** The refused saves so far: each new one opens the list and its errors. */
   refusals: number;
@@ -98,13 +105,16 @@ function useCollapse(collapse: CheckCollapse | undefined, entries: [string, Chec
     setClosed(new Set([...closed].filter((key) => groups.some(([k]) => k === key))));
   if (collapse && collapse.refusals !== refusals) {
     setRefusals(collapse.refusals);
-    const warnings = (key: string) => !key.startsWith('error:');
+    // The groups that hold nothing of what refused the save.
+    const others = new Set(
+      groups.filter(([, entry]) => !entry.some((i) => i.severity === 'error' || i.blocks)).map(([key]) => key),
+    );
     if (shown === 'collapsed') {
       setView('grouped');
-      setClosed(new Set(groups.map(([key]) => key).filter(warnings)));
+      setClosed(others);
     } else {
       setView(shown);
-      setClosed(new Set([...closed].filter(warnings)));
+      setClosed(new Set([...closed].filter((key) => others.has(key))));
     }
   }
 
@@ -114,6 +124,10 @@ function useCollapse(collapse: CheckCollapse | undefined, entries: [string, Chec
     /** The button is there for a long list, and stays once the list has been closed or opened from the summary. */
     toggles: collapse !== undefined && count > 0 && (count > COLLAPSE_OVER || current !== 'flat'),
     closed,
+    /** The author is in the panel: from now on it stays as it is, ready or not. */
+    hold() {
+      setView((was) => was ?? shown);
+    },
     toggle() {
       setChosen(true);
       if (current === 'collapsed') setClosed(new Set(groups.map(([key]) => key)));
@@ -190,6 +204,7 @@ export function CheckPanel({
   const collapsed = panel.view === 'collapsed';
   const kinds = entries.filter(([, entry]) => entry[0]!.kind !== undefined).map(([, entry]) => kindCount(entry));
   const firstError = sorted.find((i) => i.severity === 'error');
+  const inSight = [...(firstError ? [firstError] : []), ...sorted.filter((i) => i.keep && i !== firstError)];
 
   const itemOf = (item: CheckItem) => (
     <li key={item.id} data-stop={item.id} className={styles.item}>
@@ -248,7 +263,12 @@ export function CheckPanel({
       ref={sectionRef}
       id={id}
       aria-labelledby={headingId}
-      onFocus={onFocus}
+      onFocus={(e) => {
+        panel.hold();
+        onFocus(e);
+      }}
+      // A press as well: a browser need not give a pressed button the focus (Safari).
+      onClick={panel.hold}
       onBlur={onBlur}
       className={cx(styles.panel, errors ? styles.hasErrors : warnings ? styles.hasWarnings : null)}
     >
@@ -283,7 +303,7 @@ export function CheckPanel({
       {collapsed ? (
         <>
           {kinds.length ? <p className={styles.kinds}>{kinds.join(', ')}</p> : null}
-          {firstError ? <ul className={styles.list}>{itemOf(firstError)}</ul> : null}
+          {inSight.length ? <ul className={styles.list}>{inSight.map(itemOf)}</ul> : null}
         </>
       ) : null}
       {sorted.length ? (

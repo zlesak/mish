@@ -159,6 +159,7 @@ function QuizEditorForm(props: FormProps) {
     id: `${f.blocks}-${f.code}-${f.pointer}-${findings.slice(0, index).filter((o) => o.code === f.code && o.pointer === f.pointer).length}`,
     kind: t('check.kind', { code: f.code }),
     severity: f.blocks === 'save' || published ? 'error' : 'warning',
+    blocks: blockedFindings.includes(f),
     text: sentence(f),
     link: { label: t('check.goTo'), onPress: () => focus.showFinding(f.pointer) },
   }));
@@ -167,6 +168,7 @@ function QuizEditorForm(props: FormProps) {
       id: 'models-checking',
       severity: 'ok',
       text: check.modelsUnknown ? t('check.modelsUnknown') : t('check.checkingModels'),
+      keep: true,
     });
   else if (findings.length === 0) items.push({ id: 'all-ok', severity: 'ok', text: t('check.ok') });
 
@@ -294,7 +296,7 @@ function QuizEditorForm(props: FormProps) {
           collapse={{
             label: t('check.list'),
             ready: check.modelsReady || check.modelsUnknown,
-            refusals: save.state.refusals,
+            refusals: save.state.refusals + save.state.publishRefusals,
           }}
         />
 

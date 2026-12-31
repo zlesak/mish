@@ -1,6 +1,6 @@
 // The long list of the "Kontrola" panel: collapsed to a summary, groups by kind, and nothing taken from under the
 // author's hands when the number changes.
-import { act, cleanup, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CheckPanel, type CheckItem, type CheckCollapse } from '../../../src/patterns/CheckPanel/CheckPanel';
@@ -202,6 +202,47 @@ describe('CheckPanel with a long list', () => {
     act(() => screen.getByRole('textbox').blur());
     view.rerender(panel(items.slice(1)));
     expect(document.activeElement).toBe(document.body);
+  });
+
+  it('before the check is ready does not close under the focus or after a press', async () => {
+    const view = render(panel(warnings(3), { ready: false }));
+    act(() => screen.getByRole('button', { name: 'Přejít w1' }).focus());
+    view.rerender(panel(warnings(8), { ready: false }));
+    expect(open()).toBe('true');
+    expect(lines()).toHaveLength(8);
+    view.unmount();
+
+    const again = render(panel(warnings(3), { ready: false }));
+    // A press that gives no focus, as Safari's.
+    fireEvent.click(screen.getByRole('button', { name: 'Přejít w1' }));
+    again.rerender(panel(warnings(8)));
+    expect(open()).toBe('true');
+  });
+
+  it('before the check is ready the first press of the button still opens the list', async () => {
+    render(panel(warnings(8), { ready: false }));
+    await userEvent.click(toggle()!);
+    expect(open()).toBe('true');
+  });
+
+  it('a refused save opens also the groups of warnings that refused it, and no others', async () => {
+    const blocking = warnings(3).map((i) => ({ ...i, blocks: true }));
+    const items = [...blocking, ...warnings(3, areaLink).map((i) => ({ ...i, id: `a${i.id}` }))];
+    const view = render(panel(items));
+    view.rerender(panel(items, { refusals: 1 }));
+    expect(group(new RegExp(`${alt} 3×`)).getAttribute('aria-expanded')).toBe('true');
+    expect(group(new RegExp(`${areaLink} 3×`)).getAttribute('aria-expanded')).toBe('false');
+    // Closed by the author, then refused again.
+    await userEvent.click(group(new RegExp(`${alt} 3×`)));
+    view.rerender(panel(items, { refusals: 2 }));
+    expect(group(new RegExp(`${alt} 3×`)).getAttribute('aria-expanded')).toBe('true');
+  });
+
+  it('keeps in sight while closed what it is told to', () => {
+    const unfinished: CheckItem = { id: 'u', severity: 'ok', text: 'Modely se nepodařilo ověřit', keep: true };
+    render(panel([...warnings(6), passed, unfinished]));
+    expect(open()).toBe('false');
+    expect(lines()).toEqual(['V pořádku: Modely se nepodařilo ověřit']);
   });
 
   it('announces only through the counts line', async () => {

@@ -3269,6 +3269,46 @@ describe('a long check (#867)', () => {
     expect(panel().getAllByRole('button', { name: t('check.goTo') })).toHaveLength(6);
   });
 
+  const refusedPublish = () =>
+    problem(
+      422,
+      'VALIDATION_FAILED',
+      Array.from({ length: 6 }, (_, i) => ({ pointer: `/questions/${i}/modelId`, code: 'MODEL_NOT_PUBLISHED' })),
+    );
+
+  it('a publish refused after the quiz was saved opens a list the author had closed, and its groups', async () => {
+    replies.publish = refusedPublish;
+    await openStored(storedQuiz(blank(6)));
+    // The author looks at the list, closes it and fills in what its first error names, one after another.
+    await user().click(toggle());
+    await user().click(toggle());
+    for (let i = 0; i < 6; i++) {
+      await user().click(panel().getByRole('button', { name: t('check.goTo') }));
+      enter(document.activeElement as HTMLElement, 'Otázka?');
+    }
+    // Nothing is left: no button, and the choice is kept.
+    expect(panel().queryByRole('button', { name: t('check.list') })).toBeNull();
+    await user().click(screen.getByRole('button', { name: t('bar.publish') }));
+    const notice = await screen.findByText(t('publishFailed.title'));
+    await waitFor(() => expect(toggle().getAttribute('aria-expanded')).toBe('true'));
+    expect(
+      panel()
+        .getByRole('button', { name: /nepublikovaný model 6×/ })
+        .getAttribute('aria-expanded'),
+    ).toBe('true');
+    expect(document.activeElement).toBe(noticeBox(notice));
+  }, 30_000);
+
+  it('a check of models that could not be finished is said also while the list is closed', async () => {
+    modelStatus = 500;
+    const question = { questionId: 't1', type: 'TEXTURE_CLICK', questionText: '', points: 1, modelId: 'm1' };
+    await openStored(
+      storedQuiz([...blank(6), { ...question, textureId: 'x', key: { type: 'TEXTURE_CLICK', areaColor: '#ff0000' } }]),
+    );
+    await waitFor(() => expect(panel().getByText(t('check.modelsUnknown'))).toBeTruthy());
+    expect(toggle().getAttribute('aria-expanded')).toBe('false');
+  });
+
   it('with few findings lists them as before', async () => {
     await openStored(storedQuiz(blank(2)));
     expect(panel().queryByRole('button', { name: t('check.list') })).toBeNull();
