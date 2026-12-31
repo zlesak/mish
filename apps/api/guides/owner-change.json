@@ -102,6 +102,13 @@
       }
     },
     {
+      "id": "p10",
+      "type": "paragraph",
+      "data": {
+        "text": "Dodržte toto pořadí. Zpřístupnění kurzu od učitele platí jen pro kapitoly, ke kterým má právo. Jakmile kapitolu předáte, studenti o ni přes jeho zpřístupnění hned přijdou, proto je nejdřív založíte znovu jako správce."
+      }
+    },
+    {
       "id": "s9",
       "type": "list",
       "data": {
@@ -111,22 +118,17 @@
         },
         "items": [
           {
-            "content": "<b>Kapitoly:</b> u každé zvolte <b>Změnit vlastníka</b>.",
+            "content": "<b>Zpřístupnění v kurzech:</b> projděte kurzy odcházejícího učitele. Každé zpřístupnění, u kterého není <i>Založil správce: platí pro všechny kapitoly kurzu</i>, založte znovu se stejným cílem a termínem a počkejte několik sekund.",
             "meta": {},
             "items": []
           },
           {
-            "content": "<b>Modely:</b> totéž v detailu modelu.",
+            "content": "<b>Kapitoly, modely a kvízy:</b> u každé položky zvolte <b>Změnit vlastníka</b>. Nový vlastník kvízu vidí i jeho výsledky.",
             "meta": {},
             "items": []
           },
           {
-            "content": "<b>Kvízy:</b> totéž v detailu kvízu. Nový vlastník pak vidí i jejich výsledky.",
-            "meta": {},
-            "items": []
-          },
-          {
-            "content": "<b>Kurzy:</b> v editoru kurzu v části <b>Vlastníci</b> přidejte nového učitele, odeberte odcházejícího a kurz uložte. Zpřístupnění kurzu, která založil odcházející učitel, přestanou platit pro kapitoly, ke kterým už nemá právo: založte je v kurzu znovu (jako správce platí pro všechny kapitoly) a původní odeberte.",
+            "content": "<b>Kurzy:</b> v editoru kurzu v části <b>Vlastníci</b> přidejte nového učitele, odeberte odcházejícího a kurz uložte. Potom odeberte stará zpřístupnění, tedy ta bez poznámky o správci.",
             "meta": {},
             "items": []
           },
@@ -136,6 +138,20 @@
             "items": []
           }
         ]
+      }
+    },
+    {
+      "id": "p11",
+      "type": "paragraph",
+      "data": {
+        "text": "Zpřístupnění od správce platí pro všechny kapitoly kurzu, tedy i pro ty, které odcházející učitel sdílet nemohl. Nový vlastník kurzu ho může později nahradit svým: nejdřív založí stejné zpřístupnění a pak odebere to od správce. Jeho vlastní platí jen pro kapitoly, které vlastní nebo které mu někdo nasdílel."
+      }
+    },
+    {
+      "id": "p12",
+      "type": "paragraph",
+      "data": {
+        "text": "U zpřístupnění jednotlivému studentovi může být vidět jen <i>Student …</i> a konec jeho identifikátoru. Když nevíte, o koho jde, nechte ho být a u kapitol kurzu při změně vlastníka zaškrtněte <b>Ponechat předchozímu vlastníkovi právo upravovat</b>, jinak o ně student přijde."
       }
     }
   ]

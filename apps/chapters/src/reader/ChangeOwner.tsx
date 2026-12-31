@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { isApiError } from '@mish/api-client';
 import { changeChapterOwner, getChapter, listChapterCollaborators, type Chapter } from '@mish/api-client/chapters';
+import { useListCourses } from '@mish/api-client/courses';
 import { usePartialNote, useTranslation } from '@mish/i18n';
 import { isNotTeacher, useOwnerChange } from '@mish/remote-kit/owner-change';
 import { Button } from '@mish/ui/button';
@@ -91,6 +92,11 @@ export function ChangeOwner({
   useEffect(() => {
     if (step === null && staleRef.current) reread();
   });
+  // Course grants of a teacher reach only chapters she has a right to (CRS-035): a handover may end a student's access.
+  const inCourses = useListCourses(
+    { chapterId: chapter.id ?? '', size: 1 },
+    { query: { enabled: isAdmin && step === 'confirm' && !!chapter.id } },
+  );
   if (!isAdmin) return null;
 
   const name = chapter.name ?? t('common.unnamed');
@@ -175,6 +181,9 @@ export function ChangeOwner({
             ? t('owner.confirm.textKeep', { name, owner: picked?.name ?? '' })
             : t('owner.confirm.text', { name, owner: picked?.name ?? '' })}
         </p>
+        {now.ownerId && now.ownerId !== picked?.id && !keepEffective && inCourses.data?.total ? (
+          <p>{t('owner.confirm.courses')}</p>
+        ) : null}
         {now.ownerId && now.ownerId !== picked?.id ? (
           <Checkbox
             label={t('owner.keep.label')}
