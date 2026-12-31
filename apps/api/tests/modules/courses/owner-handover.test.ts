@@ -67,52 +67,44 @@ const studentsRead = async (chapter: string, step: string) => {
 };
 
 describe('the order of a handover when a teacher leaves', () => {
-  it('admin grants first, then chapters, course owners, old grants and groups: nobody loses the chapter', async () => {
-    const { chapter, course, group, toGroup, toStudent } = await setup();
-    const again = await c.grant(course, carol, { type: 'group', groupId: group });
-    await c.grant(course, carol, { type: 'user', userId: 'erik' });
-    await c.deliver();
-    await studentsRead(chapter, 'grants added again');
-    await handOver('chapters', chapter);
+  it('chapters with the right kept, course owners, group: nothing is added or removed and nobody loses', async () => {
+    const { chapter, course, group } = await setup();
+    await handOver('chapters', chapter, { keepPreviousOwnerAs: 'edit' });
     await studentsRead(chapter, 'chapter handed over');
     await setCourseOwners(course, [chapter], ['dana']);
     await studentsRead(chapter, 'course owners set');
-    await revoke(course, toGroup);
-    await revoke(course, toStudent);
-    await studentsRead(chapter, 'old grants removed');
     await handOver('groups', group);
     await studentsRead(chapter, 'group handed over');
 
-    // The new owner may replace the administrator's grant by her own, in this order.
-    await c.grant(course, dana, { type: 'group', groupId: group });
-    await c.deliver();
-    await revoke(course, again, dana);
-    await studentsRead(chapter, 'replaced by the new owner');
+    // What it costs: the leaving teacher's grants do not reach a chapter added later that she cannot share.
+    const later = await c.chapter(dana, 'L');
+    await setCourseOwners(course, [chapter, later], ['dana']);
+    expect([await c.reads(bart, later), await c.reads(erik, later)]).toEqual([404, 404]);
   });
 
-  it('a student named alone, not added again: kept by the chapter’s previous owner staying a co-author', async () => {
-    const { chapter, course, group, toGroup } = await setup();
-    await c.grant(course, carol, { type: 'group', groupId: group });
-    await c.deliver();
+  it('finished for good: the new owner’s grants first, only then the right is taken away', async () => {
+    const { chapter, course, group, toGroup, toStudent } = await setup();
     await handOver('chapters', chapter, { keepPreviousOwnerAs: 'edit' });
     await setCourseOwners(course, [chapter], ['dana']);
-    await revoke(course, toGroup);
-    await studentsRead(chapter, 'the grant to erik stays');
-  });
-
-  it('why the grants come first: a chapter handed over at once ends what the teacher’s grants reached', async () => {
-    const { chapter } = await setup();
-    await handOver('chapters', chapter);
-    expect([await c.reads(bart, chapter), await c.reads(erik, chapter)]).toEqual([404, 404]);
-  });
-
-  it('a grant of the administrator also reaches a chapter of the course the teacher could not share', async () => {
-    const { course, chapter, group } = await setup();
-    const foreign = await c.chapter(dana, 'B');
-    await setCourseOwners(course, [chapter, foreign], ['alice']);
-    expect(await c.reads(bart, foreign)).toBe(404);
-    await c.grant(course, carol, { type: 'group', groupId: group });
+    await handOver('groups', group);
+    await c.grant(course, dana, { type: 'group', groupId: group });
+    await c.grant(course, dana, { type: 'user', userId: 'erik' });
     await c.deliver();
-    expect(await c.reads(bart, foreign)).toBe(200);
+    await studentsRead(chapter, 'new grants');
+    await c.unshare(chapter, carol, 'alice');
+    await c.deliver();
+    await studentsRead(chapter, 'right taken away');
+    await revoke(course, toGroup);
+    await revoke(course, toStudent);
+    await studentsRead(chapter, 'old grants removed');
+  });
+
+  it('why the right is kept: without it the teacher’s grants end at once, also later', async () => {
+    const { chapter } = await setup();
+    await handOver('chapters', chapter, { keepPreviousOwnerAs: 'edit' });
+    await studentsRead(chapter, 'kept');
+    await c.unshare(chapter, carol, 'alice');
+    await c.deliver();
+    expect([await c.reads(bart, chapter), await c.reads(erik, chapter)]).toEqual([404, 404]);
   });
 });

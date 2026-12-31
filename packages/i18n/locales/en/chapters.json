@@ -696,7 +696,7 @@
       "textKeep": "The chapter “{name}” will belong to {owner}. The previous owner can still edit it as a co-author.",
       "button": "Change owner",
       "back": "Back",
-      "courses": "The chapter is in a course. Students who read it through a course access given by the present owner will lose it. The guide Změnit vlastníka (change of owner) says what to do first."
+      "courses": "The chapter is in a course. Students who read it through a course access given by the present owner may lose it. To prevent that, tick “Let the previous owner keep the right to edit”."
     },
     "keep": {
       "label": "Let the previous owner keep the right to edit",
