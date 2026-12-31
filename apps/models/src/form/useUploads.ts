@@ -16,6 +16,7 @@ import {
   type FileEntry,
   type GlbTextureMode,
 } from './files';
+import { isTooSlow } from './fileText';
 
 export const UPLOAD_URL = '/api/models/uploads';
 
@@ -222,10 +223,11 @@ export function useUploads(
       } catch (error) {
         if (signal.aborted) return;
         // A refusal of the upload itself (413, 422, 403) is final for this file. A 401 (the re-login was closed), a
-        // rate limit that outlasted the automatic retries (429), and anything else (network, 5xx) may be retried
-        // with "Zkusit znovu".
+        // rate limit that outlasted the automatic retries (429), a connection too slow for the server, and anything
+        // else (network, 5xx) may be retried with "Zkusit znovu".
         if (
           isApiError(error) &&
+          !isTooSlow(error) &&
           error.status >= 400 &&
           error.status < 500 &&
           error.status !== 401 &&

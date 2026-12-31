@@ -207,6 +207,14 @@ export default function MoodleImportDialog({ onClose, onOpenEditor, onImported, 
             title: t('import.failed.busyTitle'),
             text: t('import.failed.busy'),
           });
+        } else if (isApiError(error) && error.errors?.some((e) => e.code === 'UPLOAD_TOO_SLOW')) {
+          // The server waits only so long for the whole file.
+          setPhase({
+            kind: 'failed',
+            problem: { code: 'REQUEST_INVALID' },
+            title: t('import.failed.slowTitle'),
+            text: t('import.failed.slow'),
+          });
         } else if (refused) {
           setPhase({ kind: 'failed', problem: error });
         } else {
