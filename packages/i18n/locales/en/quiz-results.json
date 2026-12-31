@@ -88,7 +88,7 @@
       "unknownStudent": "unknown student",
       "submitted": "Submitted:",
       "score": "Score:",
-      "scoreValue": "{score, number} / {max, number} points",
+      "scoreValue": "{score, number} / {max, plural, one {# point} other {# points}}",
       "attempt": "Attempt:",
       "chapter": "Chapter:",
       "noChapter": "Not tied to a chapter",

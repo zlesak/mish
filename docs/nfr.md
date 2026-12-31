@@ -162,6 +162,13 @@ uvádí u chunku na požádání `loadedFrom`): načte ho kopie singletonu, kter
 (#453: kód popisků oblastí, sledování bodů a průchod ID oblastí, 5,5 kB gzip, se stahuje až se zapnutými popisky
 a patří do řádku scény; bez popisků se nestahuje).
 
+**Naměřeno 31. 12. 2026** (#1015; produkční build v Chromiu, 390 × 844, 1,6 Mbit/s a 150 ms, procesor 4× pomalejší,
+studená mezipaměť, medián ze tří načtení; API a přihlášení z místní náhrady s malými daty, obrázek modelu 16 kB; LCP
+před úpravou → po ní, CLS): výpis modelů 4,86 → 4,32 s (0,001; největším prvkem už není obrázek, ale název modelu),
+výpis kapitol 4,80 → 4,39 s (0,001), detail kvízu 4,40 → 4,40 s (0,002), přehled studenta 4,94 → 2,80 s (0;
+největším prvkem je nadpis při ověřování přihlášení, ne obrázek kapitoly), výpis kvízů 4,52 → 4,49 s (0,142 před
+i po: štítek s posledním výsledkem přijde druhým požadavkem a posune řádky). Cíl LCP platí pro referenční síť níže.
+
 ### Referenční síť a referenční model
 
 „Běžná síť“ z #112 je potřeba zafixovat, jinak cíl 5 s pro model nejde měřit: model o 30 MB se při

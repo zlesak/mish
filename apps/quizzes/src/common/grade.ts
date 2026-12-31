@@ -4,10 +4,13 @@
  */
 export type Grade = 'excellent' | 'good' | 'passed' | 'failed';
 
+/** The percentage a quiz is passed from. */
+export const PASS_PERCENT = 60;
+
 export function gradeOf(percentage: number): Grade {
   if (percentage >= 90) return 'excellent';
   if (percentage >= 75) return 'good';
-  if (percentage >= 60) return 'passed';
+  if (percentage >= PASS_PERCENT) return 'passed';
   return 'failed';
 }
 

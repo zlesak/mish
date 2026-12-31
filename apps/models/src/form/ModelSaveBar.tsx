@@ -67,7 +67,7 @@ export function ModelSaveBar({
       }
       summary={
         <>
-          <span>{t('form.files', { count: files.count, size: sizeText(files.size) })}</span>
+          {files.count > 0 ? <span>{t('form.files', { count: files.count, size: sizeText(files.size) })}</span> : null}
           {pending > 0 ? <span>{t('form.checking', { count: pending })}</span> : null}
         </>
       }

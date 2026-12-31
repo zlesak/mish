@@ -13,9 +13,11 @@ import { fakeApi, json, page, studySummary } from './fake-api';
 let i18n: I18n;
 let Dashboard: ComponentType;
 const empty = () => json(page([]));
+let running: unknown[] = [];
+let read: unknown[] = [];
 const api = fakeApi({
-  '/api/chapters/reading-progress': empty,
-  '/api/attempts/mine': () => json([]),
+  '/api/chapters/reading-progress': () => json(page(read)),
+  '/api/attempts/mine': () => json(running),
   '/api/quizzes': empty,
   '/api/results': empty,
   '/api/chapters': empty,
@@ -35,19 +37,30 @@ afterEach(() => {
   api.spy.mockClear();
 });
 
+const show = () =>
+  render(
+    <I18nextProvider i18n={i18n}>
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <MemoryRouter initialEntries={['/dashboard']}>
+          <Suspense fallback={null}>
+            <Dashboard />
+          </Suspense>
+        </MemoryRouter>
+      </QueryClientProvider>
+    </I18nextProvider>,
+  );
+
+const loaded = async () => {
+  show();
+  await screen.findByRole('heading', { level: 1 });
+  await screen.findByRole('region', { name: i18n.t('dashboard:results.title') });
+  await waitFor(() => expect(screen.queryAllByText(/Načítám/)).toHaveLength(0));
+};
+const block = (key: string) => screen.queryByRole('region', { name: i18n.t(`dashboard:${key}.title`) });
+
 describe('admin overview: no Moje studium (AN-6)', () => {
   it('asks for no summary and shows no block of it', async () => {
-    render(
-      <I18nextProvider i18n={i18n}>
-        <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-          <MemoryRouter initialEntries={['/dashboard']}>
-            <Suspense fallback={null}>
-              <Dashboard />
-            </Suspense>
-          </MemoryRouter>
-        </QueryClientProvider>
-      </I18nextProvider>,
-    );
+    show();
     await screen.findByRole('heading', { level: 1 });
     await waitFor(() => expect(screen.queryAllByText(/Načítám blok/)).toHaveLength(0));
     expect(api.requests('/api/analytics/me/summary')).toHaveLength(0);
@@ -56,5 +69,36 @@ describe('admin overview: no Moje studium (AN-6)', () => {
     expect(screen.queryByRole('region', { name: i18n.t('dashboard:courses.title') })).toBeNull();
     expect(api.all().length).toBeGreaterThan(0);
     expect(screen.queryByRole('region', { name: i18n.t('dashboard:study.title') })).toBeNull();
+  });
+});
+
+describe('admin overview: the student blocks only with something started', () => {
+  afterEach(() => {
+    running = [];
+    read = [];
+  });
+
+  it('nothing read and no attempt running: neither block', async () => {
+    await loaded();
+    expect(block('reading')).toBeNull();
+    expect(block('todo')).toBeNull();
+    expect(block('results')).not.toBeNull();
+  });
+
+  it('a chapter in progress and a running attempt: both, before the results', async () => {
+    read = [
+      {
+        chapter: { id: 'c1', name: 'Kosti' },
+        subchapterCount: 2,
+        progress: { readSubchapterIds: ['a'], lastSubchapterId: 'a' },
+      },
+    ];
+    running = [{ attemptId: 'a1', quizId: 'q1', quizName: 'Lebka', answeredCount: 1, questionCount: 6 }];
+    await loaded();
+    const results = block('results')!;
+    for (const key of ['reading', 'todo'])
+      expect(block(key)!.compareDocumentPosition(results) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // A phone shows three rows of a block; a running attempt always.
+    expect(screen.getByText('Lebka').closest('li')!.hasAttribute('data-keep')).toBe(true);
   });
 });

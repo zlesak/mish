@@ -88,7 +88,7 @@
       "unknownStudent": "neznámý student",
       "submitted": "Odesláno:",
       "score": "Skóre:",
-      "scoreValue": "{score, number} / {max, number} bodů",
+      "scoreValue": "{score, number} / {max, number} {max, plural, one {bodu} few {bodů} other {bodů}}",
       "attempt": "Pokus:",
       "chapter": "Kapitola:",
       "noChapter": "Není vázáno na kapitolu",

@@ -108,8 +108,6 @@
       "timeLimit": "Časový limit",
       "timeLimitValue": "{minutes, plural, one {# minuta} few {# minuty} other {# minut}}",
       "noLimit": "Bez limitu",
-      "questions": "Otázek",
-      "points": "Bodů celkem",
       "chapter": "Kapitola",
       "noChapter": "Není vázáno na kapitolu",
       "attempts": "Počet pokusů",
@@ -136,11 +134,11 @@
     },
     "last": {
       "title": "Poslední výsledek",
-      "score": "{score, number} / {max, number} bodů · {percent}",
+      "score": "{score, number} / {max, number} {max, plural, one {bodu} few {bodů} other {bodů}} · {percent}",
       "expired": "odesláno po vypršení času",
       "link": "Zobrazit výsledek",
       "all": "Všechny výsledky",
-      "none": "Kvíz jste zatím nepsali.",
+      "none": "Zatím nemáte odeslaný pokus.",
       "error": "Poslední výsledek se nepodařilo načíst"
     },
     "teacher": {
@@ -227,6 +225,15 @@
       "offline": "Jste offline, takže se nic neodeslalo. Zkuste to po připojení.",
       "earlier": "Vlastníka už změnil váš předchozí pokus: teď je to {owner}. Chcete-li určit někoho jiného, potvrďte změnu znovu.",
       "conflict": "Obsah mezitím upravil někdo jiný. Aktuální verze je načtená, potvrďte změnu znovu."
+    },
+    "facts": {
+      "questions": "{count, plural, one {# otázka} few {# otázky} other {# otázek}}",
+      "time": "{minutes, plural, one {# minuta} few {# minuty} other {# minut}}",
+      "noTime": "bez časového limitu",
+      "attemptsUnlimited": "bez omezení pokusů",
+      "attemptsUsed": "využito {used, number}",
+      "pass": "splnění od {percentage}",
+      "points": "{count, plural, one {# bod} few {# body} other {# bodů}}"
     }
   },
   "attempt": {

@@ -105,6 +105,7 @@ function AttemptItem({ attempt, askedAt }: { attempt: MyAttempt; askedAt: number
         : t('todo.timeUp');
   return (
     <Item
+      keep
       name={
         <>
           {attempt.quizName} <StatusBadge tone="warning" label={t('todo.started')} />
@@ -173,7 +174,8 @@ function StudyWaiting() {
 /**
  * The student's overview (NAV-005, R55): five calls, four blocks, each with its own state – and a sixth call for "Moje
  * studium" (AN-6) and a seventh for "Moje kurzy" (PV-4), for a student only (an admin has no learning records, AN-012,
- * reads every course, and keeps five calls).
+ * reads every course, and keeps five calls). An admin sees "Pokračovat ve čtení" and "Kvízy k vyplnění" only with
+ * something of their own started there (NAV-005).
  */
 export function StudentDashboard() {
   const { t } = useTranslation('dashboard');
@@ -234,58 +236,73 @@ export function StudentDashboard() {
   ];
   const holding = useHold(above);
 
+  // An admin's two student blocks: not there while nothing of theirs is started (a failed one is shown, R55). Where they
+  // stand is chosen once, when the blocks are shown: one that answers later goes to the end, so nothing moves.
+  const readingShown = learner || reading.status === 'error' || (reading.status === 'ready' && reading.data.length > 0);
+  const todoShown = learner || todo.status === 'error' || (todo.status === 'ready' && todo.data.running.length > 0);
+  const [places, setPlaces] = useState<{ reading: boolean; todo: boolean } | null>(null);
+  if (places === null && !holding) setPlaces({ reading: readingShown, todo: todoShown });
+  const readingFirst = places?.reading ?? readingShown;
+  const todoFirst = places?.todo ?? todoShown;
+
+  const readingBlock = readingShown ? (
+    <Block
+      title={t('reading.title')}
+      className={`${styles.wide} ${styles.primary}`}
+      state={reading}
+      isEmpty={(items) => items.length === 0}
+      empty={
+        <>
+          <p>{t('reading.empty')}</p>
+          <ButtonLink href={links.chapters}>{t('reading.emptyAction')}</ButtonLink>
+        </>
+      }
+    >
+      {(items) => (
+        <ul className={styles.list}>
+          {items.map((entry, index) => (
+            <ReadingItem key={entry.chapter.id} entry={entry} first={index === 0} />
+          ))}
+        </ul>
+      )}
+    </Block>
+  ) : null;
+
+  const todoBlock = todoShown ? (
+    <Block
+      title={t('todo.title')}
+      state={todo}
+      // "Hotovo" only for a complete listing (NAV-010); otherwise the rest is in the list.
+      isEmpty={(d) => d.running.length + d.open.length === 0 && d.complete}
+      empty={<p>{t('todo.empty')}</p>}
+    >
+      {(d) => (
+        <>
+          {d.running.length + d.open.length === 0 ? (
+            <p>{t('todo.more', { count: d.loaded })}</p>
+          ) : (
+            <ul className={styles.list}>
+              {d.running.map((a) => (
+                <AttemptItem key={a.attemptId} attempt={a} askedAt={q.attempts.dataUpdatedAt} />
+              ))}
+              {d.open.map((quiz) => (
+                <QuizItem key={quiz.id} quiz={quiz} />
+              ))}
+            </ul>
+          )}
+          <a className={styles.more} href={links.quizzes}>
+            {t('todo.all', { count: d.total })}
+          </a>
+        </>
+      )}
+    </Block>
+  ) : null;
+
   return (
     <BlockGrid holding={holding} blocks={[...above, news]}>
-      <Block
-        title={t('reading.title')}
-        className={`${styles.wide} ${styles.primary}`}
-        state={reading}
-        isEmpty={(items) => items.length === 0}
-        empty={
-          <>
-            <p>{t('reading.empty')}</p>
-            <ButtonLink href={links.chapters}>{t('reading.emptyAction')}</ButtonLink>
-          </>
-        }
-      >
-        {(items) => (
-          <ul className={styles.list}>
-            {items.map((entry, index) => (
-              <ReadingItem key={entry.chapter.id} entry={entry} first={index === 0} />
-            ))}
-          </ul>
-        )}
-      </Block>
-
+      {readingFirst ? readingBlock : null}
       {learner ? <CoursesBlock query={q.courses} teacher={false} /> : null}
-
-      <Block
-        title={t('todo.title')}
-        state={todo}
-        // "Hotovo" only for a complete listing (NAV-010); otherwise the rest is in the list.
-        isEmpty={(d) => d.running.length + d.open.length === 0 && d.complete}
-        empty={<p>{t('todo.empty')}</p>}
-      >
-        {(d) => (
-          <>
-            {d.running.length + d.open.length === 0 ? (
-              <p>{t('todo.more', { count: d.loaded })}</p>
-            ) : (
-              <ul className={styles.list}>
-                {d.running.map((a) => (
-                  <AttemptItem key={a.attemptId} attempt={a} askedAt={q.attempts.dataUpdatedAt} />
-                ))}
-                {d.open.map((quiz) => (
-                  <QuizItem key={quiz.id} quiz={quiz} />
-                ))}
-              </ul>
-            )}
-            <a className={styles.more} href={links.quizzes}>
-              {t('todo.all', { count: d.total })}
-            </a>
-          </>
-        )}
-      </Block>
+      {todoFirst ? todoBlock : null}
 
       <Block
         title={t('results.title')}
@@ -341,30 +358,42 @@ export function StudentDashboard() {
         empty={<p>{t('news.empty')}</p>}
       >
         {(items) => (
-          <ul className={styles.list}>
-            {items.map((item) => {
-              const name =
-                item.kind === 'chapter' ? t('news.chapter', { name: item.name }) : t('news.quiz', { name: item.name });
-              const action = item.kind === 'chapter' ? t('news.readChapter') : t('news.openQuiz');
-              return (
-                <Item
-                  key={`${item.kind}-${item.id}`}
-                  name={name}
-                  meta={item.updated ? t('news.updated', { when: format.date(item.updated) }) : undefined}
-                  action={
-                    <ButtonLink
-                      href={item.kind === 'chapter' ? links.chapter(item.id) : links.quiz(item.id)}
-                      label={t('linkLabel', { action, name })}
-                    >
-                      {action}
-                    </ButtonLink>
-                  }
-                />
-              );
-            })}
-          </ul>
+          <>
+            <ul className={styles.list}>
+              {items.map((item) => {
+                const name =
+                  item.kind === 'chapter'
+                    ? t('news.chapter', { name: item.name })
+                    : t('news.quiz', { name: item.name });
+                const action = item.kind === 'chapter' ? t('news.readChapter') : t('news.openQuiz');
+                return (
+                  <Item
+                    key={`${item.kind}-${item.id}`}
+                    name={name}
+                    meta={item.updated ? t('news.updated', { when: format.date(item.updated) }) : undefined}
+                    action={
+                      <ButtonLink
+                        href={item.kind === 'chapter' ? links.chapter(item.id) : links.quiz(item.id)}
+                        label={t('linkLabel', { action, name })}
+                      >
+                        {action}
+                      </ButtonLink>
+                    }
+                  />
+                );
+              })}
+            </ul>
+            {/* A phone shows three of them: the lists have all. */}
+            <div className={`${styles.row} ${styles.phoneOnly}`}>
+              <a href={links.chapters}>{t('drafts.allChapters')}</a>
+              <a href={links.quizzes}>{t('drafts.allQuizzes')}</a>
+            </div>
+          </>
         )}
       </Block>
+
+      {readingFirst ? null : readingBlock}
+      {todoFirst ? null : todoBlock}
     </BlockGrid>
   );
 }

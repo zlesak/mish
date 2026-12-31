@@ -118,7 +118,7 @@
         },
         "items": [
           {
-            "content": "Zvolte <b>Přidat zpřístupnění</b>, v poli <b>Komu</b> vyberte <b>Skupině</b> (a v poli <b>Skupina</b> jednu ze svých skupin), <b>Jednomu studentovi</b> (hledáním podle jména nebo loginu), nebo <b>Všem přihlášeným</b>.",
+            "content": "Zvolte <b>Přidat zpřístupnění</b>, v poli <b>Komu</b> vyberte <b>Skupině</b> (a v poli <b>Skupina</b> jednu ze svých skupin), <b>Jednomu studentovi</b> (hledáním podle jména nebo přihlašovacího jména), nebo <b>Všem přihlášeným</b>.",
             "meta": {},
             "items": []
           },

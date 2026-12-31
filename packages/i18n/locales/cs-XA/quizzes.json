@@ -108,8 +108,6 @@
       "timeLimit": "⟦Čáášóvýý límííť⟧",
       "timeLimitValue": "⟦{minutes,plural,one{# mííňůťáá} few{# mííňůťýý} other{# mííňůť}}⟧",
       "noLimit": "⟦Běěž límííťů⟧",
-      "questions": "⟦ÓÓťážěěk⟧",
-      "points": "⟦Bóóďů čěělkěm⟧",
       "chapter": "⟦Káápíťóólá⟧",
       "noChapter": "⟦Ňěěňí váážáňóó ňá káápíťóólů⟧",
       "attempts": "⟦Póóčěť póókůšůů⟧",
@@ -136,11 +134,11 @@
     },
     "last": {
       "title": "⟦Póóšlěďňíí výšlěěďěk⟧",
-      "score": "⟦{score, number} / {max, number} bóóďů · {percent}⟧",
+      "score": "⟦{score, number} / {max, number} {max,plural,one{bóóďů} few{bóóďů} other{bóóďů}} · {percent}⟧",
       "expired": "⟦óóďěšlááňó póó výpřšěěňí čáášů⟧",
       "link": "⟦Žóóbřážííť výšlěěďěk⟧",
       "all": "⟦Všěěčhňý výýšlěďkýý⟧",
-      "none": "⟦Kvííž jšťě žááťím ňěěpšálíí.⟧",
+      "none": "⟦Žááťím ňěěmáťěě óďěěšláňýý pókůůš.⟧",
       "error": "⟦Póóšlěďňíí výšlěěďěk šěě ňěpóóďářííló ňááčíšť⟧"
     },
     "teacher": {
@@ -227,6 +225,15 @@
       "offline": "⟦Jšťěě ófflííňě, ťáákžě šěě ňíč ňěěóďěěšlálóó. Žkůšťěě ťó póó přípóójěňíí.⟧",
       "earlier": "⟦Vláášťňíkáá ůž žměěňíl vááš přěďčhóóží póókůš: ťěěď jě ťóó {owner}. Čhčěěťě-líí ůřčííť ňěkóóhó jííňéhóó, póťvřďťěě žměňůů žňóvůů.⟧",
       "conflict": "⟦ÓÓbšáh měěžíťíím ůpřáávíl ňěěkďó jííňý. ÁÁkťůáálňí věěřžě jěě ňáčťěěňá, póóťvřďťě žměěňů žňóóvů.⟧"
+    },
+    "facts": {
+      "questions": "⟦{count,plural,one{# óóťážkáá} few{# óóťážkýý} other{# óóťážěěk}}⟧",
+      "time": "⟦{minutes,plural,one{# mííňůťáá} few{# mííňůťýý} other{# mííňůť}}⟧",
+      "noTime": "⟦běěž čášóóvéhóó límííťů⟧",
+      "attemptsUnlimited": "⟦běěž óměěžěňíí pókůůšů⟧",
+      "attemptsUsed": "⟦výýůžííťó {used, number}⟧",
+      "pass": "⟦šplňěěňí óóď {percentage}⟧",
+      "points": "⟦{count,plural,one{# bóóď} few{# bóóďý} other{# bóóďů}}⟧"
     }
   },
   "attempt": {

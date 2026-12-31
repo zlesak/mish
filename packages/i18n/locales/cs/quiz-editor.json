@@ -38,7 +38,7 @@
   "check": {
     "title": "Kontrola",
     "subtitle": "Průběžně podle pravidel kvízu",
-    "summary": "{errors, plural, =0 {Bez chyb} one {# chyba brání uložení} few {# chyby brání uložení} other {# chyb brání uložení}} · {warnings, plural, =0 {bez omezení publikování} one {# věc brání publikování} few {# věci brání publikování} other {# věcí brání publikování}}",
+    "summary": "{errors, plural, =0 {Bez chyb} one {# chyba brání uložení} few {# chyby brání uložení} other {# chyb brání uložení}} · {warnings, plural, =0 {publikovat jde} one {# věc brání publikování} few {# věci brání publikování} other {# věcí brání publikování}}",
     "hint": "Dokud jsou tu chyby, kvíz nejde uložit. To, co brání jen publikování, nebrání uložení konceptu.",
     "goTo": "Ukázat",
     "ok": "Kvíz je vyplněný správně.",

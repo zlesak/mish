@@ -198,7 +198,7 @@
     "add": "Add a co-owner",
     "picker": {
       "title": "Add a co-owner",
-      "search": "Teacher's name or login",
+      "search": "Teacher's name or username",
       "pick": "Add",
       "list": "Teachers found",
       "count": "{count, plural, =0 {No teacher} one {# teacher} other {# teachers}}",
@@ -209,7 +209,7 @@
       },
       "empty": {
         "title": "No teacher matches",
-        "text": "Try another name or login."
+        "text": "Try another name or username."
       },
       "hint": "Only teachers who have signed in to the application are offered."
     }

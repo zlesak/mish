@@ -326,11 +326,17 @@ export function TeacherDashboard() {
         empty={<p>{t('submitted.empty')}</p>}
       >
         {(rows) => (
-          <ul className={styles.list}>
-            {rows.map((row, index) => (
-              <SubmittedRow key={row.quizId} {...row} withOverview={index < limits.overviews} />
-            ))}
-          </ul>
+          <>
+            <ul className={styles.list}>
+              {rows.map((row, index) => (
+                <SubmittedRow key={row.quizId} {...row} withOverview={index < limits.overviews} />
+              ))}
+            </ul>
+            {/* A phone shows three of them. */}
+            <div className={`${styles.row} ${styles.phoneOnly}`}>
+              <a href={links.myResults}>{t('results.all')}</a>
+            </div>
+          </>
         )}
       </Block>
 

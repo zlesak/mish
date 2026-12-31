@@ -112,3 +112,18 @@
   gap: var(--mish-space-2);
   align-items: center;
 }
+
+/* Questions, points, time, attempts and passing in one wrapping line. */
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mish-space-1) var(--mish-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.facts li:not(:last-child)::after {
+  content: ' ·' / '';
+  color: var(--mish-color-ink-muted);
+}

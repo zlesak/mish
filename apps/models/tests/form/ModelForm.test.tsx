@@ -192,6 +192,14 @@ beforeAll(async () => {
 }, 60_000);
 
 // #676: signing out asks every form before it drops anything.
+describe('the bar of an empty form', () => {
+  it('counts no files while there is none', async () => {
+    render(remote(i18n, '/models/new'));
+    const bar = await screen.findByRole('region', { name: t('form.bar') });
+    expect(bar.textContent).not.toContain(t('form.files', { count: 0, size: '' }).replace(/ · $/, ''));
+  });
+});
+
 describe('what signing out would lose', () => {
   const unsaved = () => !window.dispatchEvent(new Event(LEAVE_GUARD_CHECK_EVENT, { cancelable: true }));
 

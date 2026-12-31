@@ -193,7 +193,7 @@
       "failed": "Nesplněno"
     },
     "totalScore": "Celkové skóre",
-    "totalScoreValue": "{score} / {max} bodů",
+    "totalScoreValue": "{score} / {max} {max, plural, one {bodu} few {bodů} other {bodů}}",
     "correctCount": "Správně",
     "correctCountValue": "{correct} z {total} otázek",
     "submittedAt": "Odesláno",

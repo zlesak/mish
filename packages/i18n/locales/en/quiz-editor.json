@@ -38,7 +38,7 @@
   "check": {
     "title": "Check",
     "subtitle": "Updated as you type, by the quiz rules",
-    "summary": "{errors, plural, =0 {No errors} one {# error prevents saving} other {# errors prevent saving}} · {warnings, plural, =0 {nothing prevents publishing} one {# thing prevents publishing} other {# things prevent publishing}}",
+    "summary": "{errors, plural, =0 {No errors} one {# error prevents saving} other {# errors prevent saving}} · {warnings, plural, =0 {can be published} one {# thing prevents publishing} other {# things prevent publishing}}",
     "hint": "While there are errors the quiz cannot be saved. What only prevents publishing does not prevent saving a draft.",
     "goTo": "Show",
     "ok": "The quiz is filled in correctly.",

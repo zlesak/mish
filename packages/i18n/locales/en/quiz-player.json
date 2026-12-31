@@ -193,7 +193,7 @@
       "failed": "Not passed"
     },
     "totalScore": "Total score",
-    "totalScoreValue": "{score} / {max} points",
+    "totalScoreValue": "{score} / {max} {max, plural, one {point} other {points}}",
     "correctCount": "Correct",
     "correctCountValue": "{correct} of {total} questions",
     "submittedAt": "Submitted",
