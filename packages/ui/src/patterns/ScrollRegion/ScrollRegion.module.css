@@ -9,8 +9,8 @@
   /* #1000: a shade at an edge behind which there is more. The covers scroll with the content (`local`) and hide the
      shade of an edge that is reached; the shades stay with the box. */
   background-image:
-    linear-gradient(to right, var(--mish-scroll-cover, var(--mish-color-bg)) 50%, transparent),
-    linear-gradient(to left, var(--mish-scroll-cover, var(--mish-color-bg)) 50%, transparent),
+    linear-gradient(to right, var(--scroll-cover, var(--mish-color-bg)) 50%, transparent),
+    linear-gradient(to left, var(--scroll-cover, var(--mish-color-bg)) 50%, transparent),
     linear-gradient(to right, var(--mish-color-border-strong), transparent),
     linear-gradient(to left, var(--mish-color-border-strong), transparent);
   background-position: left, right, left, right;
