@@ -13,6 +13,7 @@ import { parse } from 'yaml';
 import { repeatAfterLostCommit } from '../../lost-commit';
 import { parseQuiz, type Quiz } from '@mish/quiz-core';
 import {
+  MalformedEventError,
   cellCases,
   DomainEventPublisher,
   KIT_MONGO,
@@ -1044,7 +1045,7 @@ describe('ChapterDeleted detaches quizzes (QZ-031, CH-009, QZ-004, docs/events.m
 
   it('QZ-031: a blank chapter id does nothing', async () => {
     await createQuiz({ chapterId: 'ch-1' });
-    await deliver({ chapterId: ' ', modelIds: [], version: 2 });
+    await expect(deliver({ chapterId: ' ', modelIds: [], version: 2 })).rejects.toBeInstanceOf(MalformedEventError);
     expect(await t.db.collection(CHAPTER_GUARDS_COLLECTION).countDocuments({ deleted: true })).toBe(0);
   });
 });
@@ -1162,7 +1163,7 @@ async function modelEvent(type: string, modelId: string, version: number, data: 
           type,
           version: 1,
           aggregate: { type: 'model', id: modelId },
-          data: { modelId, name: 'Lebka', version, ...data },
+          data: { modelId, name: 'Lebka', state: 'published', version, ownerId: 'alice', ...data },
         } as never,
         session,
       ),
@@ -1301,16 +1302,18 @@ describe('listQuizzes?hasIssues=true (QZ-047, QZ-049, R55, #63, #233)', () => {
     expect((await quizzes().findOne({ _id: a }))?.version).toBe(1);
   });
 
-  it('QZ-049: a malformed event is dropped (never retried forever), nothing is written', async () => {
+  it('QZ-049: a malformed event is refused (never retried forever), nothing is written', async () => {
     const a = (await createQuiz({ questions: [texture()] })).id;
     models.get('m-pub')!.areas = modelAreas({ t1: ['#00ff00'] });
     const consumer = app.get(QuizModelChangedConsumer);
     for (const data of [{ modelId: 'm-pub' }, { modelId: '', version: 2 }, { modelId: 'm-pub', version: 0 }, null]) {
       const session = app.get<MongoClient>(KIT_MONGO).startSession();
       try {
-        await session.withTransaction(() =>
-          consumer.handle({ id: 'e', type: 'ModelChanged', version: 1, data } as never, session),
-        );
+        await expect(
+          session.withTransaction(() =>
+            consumer.handle({ id: 'e', type: 'ModelChanged', version: 1, data } as never, session),
+          ),
+        ).rejects.toBeInstanceOf(MalformedEventError);
       } finally {
         await session.endSession();
       }

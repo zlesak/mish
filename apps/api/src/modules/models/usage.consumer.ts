@@ -1,58 +1,29 @@
 import { Inject, Injectable, type OnModuleInit } from '@nestjs/common';
 import type { ClientSession, MongoClient, ObjectId } from 'mongodb';
-import { KIT_MONGO, OutboxRelay, type EventConsumer, type EventEnvelope } from '@mish/service-kit';
+import { KIT_MONGO, OutboxRelay, readEvent, type EventConsumer, type EventEnvelope } from '@mish/service-kit';
+import { EVENTS } from '../../shared/events';
 import {
   MODELS_COLLECTION,
   QUIZ_USAGE_COLLECTION,
   toObjectId,
   USAGE_COLLECTION,
   type ModelDocument,
-  type PublicationState,
   type UsageDocument,
 } from './model';
-
-/**
- * docs/events.md: `ChapterModelsChanged` / `ChapterDeleted` as `chapters` publishes them and `QuizModelsChanged` /
- * `QuizDeleted` as `quizzes` does (version 1, ADR 0006 extension of R27). A "changed" event carries the full current
- * list of model ids, the name and the state; a "deleted" one the last model ids and the tombstone version.
- */
-interface UsageChanged {
-  name: string | null;
-  state: PublicationState;
-  modelIds: string[];
-  version: number;
-}
-interface UsageDeleted {
-  modelIds: string[];
-  version: number;
-}
 
 /** One kind of user of a model: where its entries are tracked and which array of the model document lists it. */
 interface UsageKind {
   readonly tracking: string;
   readonly field: 'usage.chapters' | 'usage.quizzes';
-  readonly idOf: (data: Record<string, unknown>) => unknown;
-  readonly deleted: string;
 }
 const CHAPTERS: UsageKind = {
   tracking: USAGE_COLLECTION,
   field: 'usage.chapters',
-  idOf: (d) => d['chapterId'],
-  deleted: 'ChapterDeleted',
 };
 const QUIZZES: UsageKind = {
   tracking: QUIZ_USAGE_COLLECTION,
   field: 'usage.quizzes',
-  idOf: (d) => d['quizId'],
-  deleted: 'QuizDeleted',
 };
-const KINDS: Readonly<Record<string, UsageKind>> = {
-  ChapterModelsChanged: CHAPTERS,
-  ChapterDeleted: CHAPTERS,
-  QuizModelsChanged: QUIZZES,
-  QuizDeleted: QUIZZES,
-};
-
 export const USAGE_CONSUMER = 'models.usage';
 /** Tombstones outlive the outbox's longest retry and its 7-day retention (docs/events.md "Náhrobek"). */
 const TOMBSTONE_TTL_MS = 7 * 24 * 3600_000;
@@ -83,55 +54,52 @@ export class UsageConsumer implements OnModuleInit, EventConsumer {
   }
 
   async handle(event: EventEnvelope, session: ClientSession): Promise<void> {
-    const kind = Object.hasOwn(KINDS, event.type) ? KINDS[event.type] : undefined;
-    if (kind === undefined) return;
+    const read = readEvent(EVENTS, this.types, event);
+    const { data } = read;
+    const kind = 'chapterId' in data ? CHAPTERS : QUIZZES;
+    const id = 'chapterId' in data ? data.chapterId : data.quizId;
+    // A "changed" event carries the current name, state and models; a "deleted" one the last models and the tombstone.
+    const change = read.type === 'ChapterModelsChanged' || read.type === 'QuizModelsChanged' ? read.data : null;
     const db = this.mongo.db();
     const usage = db.collection<UsageDocument>(kind.tracking);
     const models = db.collection<ModelDocument>(MODELS_COLLECTION);
-    const raw = (event.data ?? {}) as Record<string, unknown>;
-    const id = kind.idOf(raw);
-    const data = raw as unknown as UsageChanged & UsageDeleted;
-    // A malformed event cannot be applied; dropping it beats a retry loop (it can never succeed).
-    if (typeof id !== 'string' || typeof data.version !== 'number' || !Array.isArray(data.modelIds)) return;
     const prev = await usage.findOne({ _id: id }, { session });
     if (prev !== null && prev.version >= data.version) return; // older, repeated, or after the tombstone
 
-    const deleted = event.type === kind.deleted;
-    const wanted = deleted ? [] : [...new Set(data.modelIds.filter((m): m is string => typeof m === 'string'))];
+    const wanted = change === null ? [] : [...new Set(change.modelIds)];
     const wantedOids = wanted.map(toObjectId).filter((o): o is ObjectId => o !== null);
     const existing = await models.find({ _id: { $in: wantedOids } }, { session, projection: { _id: 1 } }).toArray();
     const keep = existing.map((m) => m._id);
     const keepIds = keep.map((o) => o.toHexString());
 
     // Drop the entry from every model it was recorded on, then record it on the models it uses now.
-    const before = [
-      ...new Set([...(prev?.modelIds ?? []), ...(deleted ? data.modelIds.filter((m) => typeof m === 'string') : [])]),
-    ];
+    const before = [...new Set([...(prev?.modelIds ?? []), ...(change === null ? data.modelIds : [])])];
     const beforeOids = before.map(toObjectId).filter((o): o is ObjectId => o !== null);
     await models.updateMany({ _id: { $in: [...beforeOids, ...keep] } }, { $pull: { [kind.field]: { id } } } as never, {
       session,
     });
-    if (!deleted && keep.length > 0) {
+    if (change !== null && keep.length > 0) {
       await models.updateMany(
         { _id: { $in: keep } },
-        { $push: { [kind.field]: { id, name: data.name, state: data.state } } } as never,
+        { $push: { [kind.field]: { id, name: change.name, state: change.state } } } as never,
         { session },
       );
     }
     await usage.updateOne(
       { _id: id },
       {
-        $set: deleted
-          ? {
-              version: data.version,
-              deleted: true,
-              modelIds: [],
-              name: null,
-              state: null,
-              expireAt: new Date(Date.now() + TOMBSTONE_TTL_MS),
-            }
-          : { version: data.version, deleted: false, modelIds: keepIds, name: data.name, state: data.state },
-        ...(deleted ? {} : { $unset: { expireAt: '' } }),
+        $set:
+          change === null
+            ? {
+                version: data.version,
+                deleted: true,
+                modelIds: [],
+                name: null,
+                state: null,
+                expireAt: new Date(Date.now() + TOMBSTONE_TTL_MS),
+              }
+            : { version: data.version, deleted: false, modelIds: keepIds, name: change.name, state: change.state },
+        ...(change === null ? {} : { $unset: { expireAt: '' } }),
       },
       { session, upsert: true },
     );

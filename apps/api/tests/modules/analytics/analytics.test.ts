@@ -202,29 +202,29 @@ describe('publisher → outbox → consumer (R72)', () => {
 
   it('a record outside the schema is dead-lettered; neither the record nor the pseudonym reaches the log', async () => {
     const envelope = await record(BART);
-    // A producer bypassing the publisher: a canary field and a name. One failed delivery before the limit (8).
+    // A producer bypassing the publisher: a canary field and a name.
     await outbox().updateOne(
       { _id: envelope!.eventId },
-      { $set: { attempts: 7, 'envelope.data.name': 'KANAREK-1', 'envelope.data.o.id': 'KANAREK 2' } },
+      { $set: { 'envelope.data.name': 'KANAREK-1', 'envelope.data.o.id': 'KANAREK 2' } },
     );
     const mark = log.raw().length;
     await relay().drain();
     // deadAt starts the TTL of dead entries (#317, T-AN-R10): the pseudonym does not stay past the retention.
     expect(await outbox().findOne({ _id: envelope!.eventId })).toMatchObject({
       status: 'dead',
-      attempts: 8,
+      attempts: 1,
       deadAt: expect.any(Date),
     });
     expect(await statements().countDocuments()).toBe(0);
     const written = log.raw().slice(mark);
     expect(written).toContain('dead-letter');
-    expect(written).toContain('LearningEventRecorded v1: data outside the schema');
+    expect(written).toContain(`LearningEventRecorded ${envelope!.eventId}: malformed event at data.o.id, data`);
     for (const secret of ['KANAREK', K_BART, BART]) expect(written).not.toContain(secret);
   });
 
   it('an unknown version is refused the same way (no silent reading of a future shape)', async () => {
     const envelope = await record(BART);
-    await outbox().updateOne({ _id: envelope!.eventId }, { $set: { attempts: 7, 'envelope.version': 2 } });
+    await outbox().updateOne({ _id: envelope!.eventId }, { $set: { 'envelope.version': 2 } });
     await relay().drain();
     expect(await outbox().findOne({ _id: envelope!.eventId })).toMatchObject({ status: 'dead' });
     expect(await statements().countDocuments()).toBe(0);

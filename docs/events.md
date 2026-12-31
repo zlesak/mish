@@ -52,6 +52,45 @@ pseudonym studenta `k` a výsledky otázek v uzavřeném formátu. Pseudonym je 
 analytiky maže i z outboxu (čekající, zveřejněné i `dead` záznamy), a obsah psaný uživatelem (text otevřené odpovědi)
 ani u ní do outboxu nesmí.
 
+### Registr a typy
+
+Tvar `data` každé události je zod schéma v registru `apps/api/src/shared/events.ts` (KD-03); tabulky níže ho popisují
+slovy. Registr typuje `publish` (rozšíření rozhraní `EventCatalog` z `@mish/service-kit`), takže producent s jiným
+typem události, verzí nebo tvarem dat se nezkompiluje. Konzument čte obálku jen přes `readEvent`, které ověří typ,
+`version` a `data` proti témuž registru. Pole, které schéma nezná, se ignoruje (nové pole nemění verzi); záznam
+učení je uzavřený a neznámé pole odmítne. Id jsou `[A-Za-z0-9_-]{1,64}`, `sub` uživatele 1 až 255 znaků.
+
+### Vadná událost
+
+Událost, která registru neodpovídá, žádný další pokus neopraví. `readEvent` proto hodí `MalformedEventError` a relay
+ji **hned** (bez opakování) označí jako `dead` v outboxu a zapíše řádek `error` s `event.action: dead-letter`,
+`mish.event.id`, `mish.event.type` a v `error.message` cesty chybných polí (`data.version`, `version`), **nikdy
+hodnoty**: data mohou nést osobní údaje. Totéž shrnutí je v `lastError`. Události za ní se doručují dál. Konzument nic
+nezahazuje mlčky: co vynechá (starší `version`, náhrobek, smazaná kapitola, vymazaný student), je platná událost,
+u které není co dělat.
+
+Mrtvý záznam: `db.kit_outbox.find({ status: 'dead' })`; po `OUTBOX_DEAD_RETENTION_DAYS` (výchozí 365 dní) od
+`deadAt` ho smaže TTL. Po opravě příčiny se dá doručit znovu nastavením `status: 'pending'` a `attempts: 0`, **ale až
+po kontrole, že jeho objekt ještě existuje**. Mrtvý záznam totiž přežije to, co si konzumenti pamatují:
+
+- **30 dní** drží záznam o zpracování (`kit_consumed`, `name` + `eventId`): konzumenti, kteří událost už zpracovali, ji
+  přeskočí. Později ji zpracují znovu.
+- **7 dní** drží náhrobek smazaného kurzu, skupiny, použití modelu (kapitola, kvíz) a indexu hledání. Po jeho zmizení
+  projekce začíná od prázdna: `CourseAccessGranted` doručený po smazání kurzu by přístup **vrátil** a opožděná
+  `ChapterModelsChanged` nebo `QuizModelsChanged` by vrátila smazanou kapitolu nebo kvíz do použití modelu
+  (`409 MODEL_IN_USE`).
+
+Než záznam doručíte znovu, ověřte:
+
+1. **Události, které jen odebírají** (`…Deleted`, `CourseAccessRevoked`), se smí doručit v jakémkoli stáří: opakování
+   nic nevrací.
+2. **Ostatní** jen, když agregát ve zdrojovém modulu stále existuje (u `CourseAccessGranted` i samo zpřístupnění
+   v kurzu). Pak na stáří nezáleží: starší verzi konzument vynechá a bez doručení by projekce zůstala zastaralá, u
+   zpřístupnění by studenti přístup nedostali. Když už neexistuje, záznam se **smaže** (`db.kit_outbox.deleteOne`),
+   nedoručuje se.
+3. `LearningEventRecorded` má vlastní postup ([runbook analytiky](runbooks/analytics.md)): záznamy jsou nezávislé a
+   `_id` = `eventId`, náhrobky se ho netýkají.
+
 ### Pořadí není zaručené, ani v rámci agregátu
 
 Relay outboxu (W7, [`packages/service-kit/README.md`](../packages/service-kit/README.md)) bere události podle
@@ -187,7 +226,7 @@ v `@mish/service-kit`, konzument, `outbox.purge`) a AN-3 (producenti).
 
 | Událost | Kdy | `data` | Konzumenti |
 |---|---|---|---|
-| `LearningEventRecorded` | při zapnutém `analytics.collect` a jen pro přihlášeného s rolí `student` bez `teacher`/`admin` (AN-012): `chapters` – otevření kapitoly nejvýš 1× za 30 min na studenta a kapitolu (AN-010) a první dočtení podkapitoly (AN-011) v `updateChapterReadingProgress`; `assessment` – založení pokusu (`startQuizAttempt`, `201`) a právě jeden záznam na dokončený pokus (odevzdání, líné i úlohou uzavřené, AN-013); vždy ve stejné transakci jako zápis dat (AN-014, ASM-066, CH-036) | `LearningStatement` bez `_id` a `stored` (tvar níže) | `analytics`: zapíše záznam do `analytics_statements` s `_id` = `eventId` (duplicita = už zpracováno, AN-005); neplatný záznam do dead-letter bez logu obsahu |
+| `LearningEventRecorded` | při zapnutém `analytics.collect` a jen pro přihlášeného s rolí `student` bez `teacher`/`admin` (AN-012): `chapters` – otevření kapitoly nejvýš 1× za 30 min na studenta a kapitolu (AN-010) a první dočtení podkapitoly (AN-011) v `updateChapterReadingProgress`; `assessment` – založení pokusu (`startQuizAttempt`, `201`) a právě jeden záznam na dokončený pokus (odevzdání, líné i úlohou uzavřené, AN-013); vždy ve stejné transakci jako zápis dat (AN-014, ASM-066, CH-036) | `LearningStatement` bez `_id` a `stored` (tvar níže) | `analytics`: zapíše záznam do `analytics_statements` s `_id` = `eventId` (duplicita = už zpracováno, AN-005); neplatný záznam hned do dead-letter bez logu obsahu |
 
 **Agregát** `{ type: 'learner', id: k }`. **Idempotence:** `eventId` = `statementId` = `_id` záznamu. **Pořadí nevadí:**
 záznamy jsou nezávislá fakta (nic se nepřepisuje ani nemaže podle pozdější události), takže verze agregátu ani
@@ -264,10 +303,10 @@ interface LearningStatement {
 ## Jak přidat událost
 
 1. Zapsat ji sem (kdy, `data`, konzumenti) a, pokud zakládá projekci, přidat řádek do tabulky AS-05.
-2. Vydávat ji ve stejné transakci jako zápis dat (`DomainEventPublisher` se session transakce); test, že rollback
+2. Přidat její schéma do registru (`apps/api/src/shared/events.ts`) a vydávat ji ve stejné transakci jako zápis dat (`DomainEventPublisher` se session transakce); test, že rollback
    nenechá událost v outboxu.
-3. Konzument: idempotentní podle `eventId`; ignoruje starší `version` a pamatuje si náhrobek smazání (viz Pořadí).
+3. Konzument: čte ji přes `readEvent`; idempotentní podle `eventId`; ignoruje starší `version` a pamatuje si náhrobek smazání (viz Pořadí).
    Testy: opakované doručení, přeházené doručení dvou změn a **smazání předběhne opožděnou změnu**
    (`ChapterModelsChanged` v5 selže a čeká, `ChapterDeleted` v6 se zpracuje, opožděná v5 pak nesmí záznam
    vrátit).
-4. Nekompatibilní změna tvaru = nová `version`, obě verze po přechodnou dobu.
+4. Nekompatibilní změna tvaru = nová `version` v registru, obě verze po přechodnou dobu.

@@ -17,6 +17,7 @@ import {
   backoffMs,
   cellCases,
   DomainEventPublisher,
+  type EventInput,
   JobQueue,
   JOBS_COLLECTION,
   KIT_MONGO,
@@ -496,7 +497,7 @@ async function chapterEvent(type: 'ChapterModelsChanged' | 'ChapterDeleted', dat
         version: 1,
         aggregate: { type: 'chapter', id: String(data['chapterId']) },
         data,
-      }),
+      } as EventInput),
     );
   } finally {
     await session.endSession();

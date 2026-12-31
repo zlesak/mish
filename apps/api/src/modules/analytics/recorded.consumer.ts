@@ -4,30 +4,22 @@ import {
   holdOutboxEntry,
   KIT_MONGO,
   LEARNING_EVENT_TYPE,
-  LEARNING_EVENT_VERSION,
-  learningStatementSchema,
   OutboxRelay,
+  readEvent,
   type EventConsumer,
   type EventEnvelope,
 } from '@mish/service-kit';
+import { EVENTS } from '../../shared/events';
 import { storeStatement } from './statements';
 
 export const RECORDED_CONSUMER = 'analytics';
-
-/** The error of a record outside the schema. Deliberately without the record or the schema's details (no content in logs). */
-export class InvalidLearningEventError extends Error {
-  constructor(version: number) {
-    super(`${LEARNING_EVENT_TYPE} v${version}: data outside the schema`);
-    this.name = 'InvalidLearningEventError';
-  }
-}
 
 /**
  * Writes `LearningEventRecorded` v1 into `analytics_statements` (ADR 0008 R72). Idempotent by eventId twice over: the
  * relay's dedup record commits with the write (AS-04), and the statement's `_id` is the eventId, written with
  * `$setOnInsert`, so even a replay past the dedup window changes nothing (AN-005). Order does not matter: statements are
- * independent. A record outside the closed schema fails the delivery and ends dead-lettered (the relay logs only type,
- * eventId and this error's message, never the data). Before writing it holds its own outbox entry: if the learner's
+ * independent. A record outside the closed schema is a MalformedEventError: dead-lettered at once (the relay logs type,
+ * eventId and the paths of the issues, never the data). Before writing it holds its own outbox entry: if the learner's
  * erasure purged it first, nothing is written (AN-004).
  */
 @Injectable()
@@ -49,10 +41,8 @@ export class LearningRecordedConsumer implements OnModuleInit, EventConsumer {
   }
 
   async handle(event: EventEnvelope, session: ClientSession): Promise<void> {
-    if (event.version !== LEARNING_EVENT_VERSION) throw new InvalidLearningEventError(event.version);
-    const parsed = learningStatementSchema.safeParse(event.data);
-    if (!parsed.success) throw new InvalidLearningEventError(event.version);
+    const { data } = readEvent(EVENTS, this.types, event);
     if (!(await holdOutboxEntry(this.db, event.eventId, session))) return;
-    await storeStatement(this.db, event.eventId, parsed.data, session);
+    await storeStatement(this.db, event.eventId, data, session);
   }
 }

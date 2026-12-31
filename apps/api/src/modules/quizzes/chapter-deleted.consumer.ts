@@ -1,6 +1,7 @@
 import { Injectable, type OnModuleInit } from '@nestjs/common';
 import type { ClientSession } from 'mongodb';
-import { OutboxRelay, type EventConsumer, type EventEnvelope } from '@mish/service-kit';
+import { OutboxRelay, readEvent, type EventConsumer, type EventEnvelope } from '@mish/service-kit';
+import { EVENTS } from '../../shared/events';
 import { QuizzesService } from './quizzes.service';
 
 export const CHAPTER_DELETED_CONSUMER = 'quizzes.chapter-deleted';
@@ -25,9 +26,8 @@ export class ChapterDeletedConsumer implements OnModuleInit, EventConsumer {
   }
 
   async handle(event: EventEnvelope, session: ClientSession): Promise<void> {
-    const data = (event.data ?? {}) as { chapterId?: unknown; version?: unknown };
-    // QZ-031: a blank id does nothing; a malformed event can never succeed, so it is dropped rather than retried.
-    if (typeof data.chapterId !== 'string' || data.chapterId.trim() === '' || typeof data.version !== 'number') return;
+    // QZ-031: a blank id does nothing – it is not an id of the registry, so the event is refused.
+    const { data } = readEvent(EVENTS, this.types, event);
     await this.quizzes.detachChapter(data.chapterId, data.version, session);
   }
 }

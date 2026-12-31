@@ -5,7 +5,14 @@ import { Test } from '@nestjs/testing';
 import type { Collection, MongoClient } from 'mongodb';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, inject, it, vi } from 'vitest';
-import { KIT_MONGO, loadMatrix, OUTBOX_COLLECTION, ServiceKitModule, type OutboxDocument } from '@mish/service-kit';
+import {
+  MalformedEventError,
+  KIT_MONGO,
+  loadMatrix,
+  OUTBOX_COLLECTION,
+  ServiceKitModule,
+  type OutboxDocument,
+} from '@mish/service-kit';
 import { captureLogger, ciMs, createTestIssuer, testConfig, type TestIssuer } from '@mish/service-kit/testing';
 import { testDatabase, type TestDatabase } from '@mish/service-kit/testing/mongo';
 import { defaultFlagValues } from '@mish/flags';
@@ -217,9 +224,9 @@ describe('CRS-020: deleting a group removes its chapter grants (GroupDeleted, id
     expect(await t.db.collection(GROUP_GUARDS_COLLECTION).findOne({ _id: groupId as never })).toMatchObject({
       deletedAtVersion: 3,
     });
-    // malformed events are dropped, not retried
-    await deliver({ groupId: ' ', version: 1 });
-    await deliver({ version: 1 });
+    // malformed events are refused (dead-lettered at once by the relay)
+    await expect(deliver({ groupId: ' ', version: 1 })).rejects.toBeInstanceOf(MalformedEventError);
+    await expect(deliver({ version: 1 })).rejects.toBeInstanceOf(MalformedEventError);
   });
 
   it('CRS-020: a grant to a group whose tombstone is there (deleted, consumer ran first) → 422 GROUP_NOT_FOUND, no grant', async () => {
