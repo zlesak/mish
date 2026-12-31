@@ -118,6 +118,13 @@ export async function typeSubchapters(page: Page, subchapters: readonly { title:
     await page.keyboard.press('Enter');
     await page.keyboard.type(sub.text);
   }
+  // The page hears of the text a moment after the last key. Its check then changes its height, and WebKit, which does
+  // not hold the scroll position through that, moves what stands below: a press on the way there hits nothing.
+  const last = subchapters.length;
+  if (last)
+    await expect(
+      page.getByRole('button', { name: chooseFor(rowLabel(last, subchapters[last - 1]!.title)) }),
+    ).toBeVisible();
 }
 
 /** Chooses a model in the picker opened by `button` (a row's Vybrat / Změnit). */

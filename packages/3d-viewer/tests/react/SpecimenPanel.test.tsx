@@ -941,7 +941,7 @@ describe('what only the layout or the panel itself does is no choice of the pers
   it('a section closed by picking an area on a phone is still open beside the model, and "Vzhled" still wanted', async () => {
     const user = userEvent.setup();
     const media = screenOf(1440);
-    stageOf({ width: 900, rail: 600 });
+    const resize = stageOf({ width: 900, rail: 600 });
     await show(detail());
     await press('Zobrazit vzhled');
     await pressToggle();
@@ -949,8 +949,10 @@ describe('what only the layout or the panel itself does is no choice of the pers
     focusOn(areaCombobox());
     media(390);
     await chooseArea(user, 'Krček');
+    // The row of the selection got its text, so a browser reports the size again: the panel has closed, there is room.
+    await resize({});
     expect(expanded()).toBe('false');
-    expect(expanded('Zobrazit vzhled')).toBe('false');
+    expect(expanded('Skrýt vzhled')).toBe('true');
     media(1440);
     expect(expanded()).toBe('true');
     expect(expanded('Skrýt vzhled')).toBe('true');
