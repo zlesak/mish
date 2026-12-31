@@ -3,7 +3,7 @@ import './fonts.css';
 import { createRoot } from 'react-dom/client';
 import { configureAuth, isSigninCallback, startAuth } from '@mish/auth';
 import { initWebFlags } from '@mish/flags/web';
-import { createI18n } from '@mish/i18n';
+import { createI18n, type I18n } from '@mish/i18n';
 import { watchHistorySteps } from '@mish/ui/page';
 import { authSettings } from './auth/config';
 import { renderKeepingPlace } from './landing/keepPlace';
@@ -11,7 +11,7 @@ import { loadLanding } from './landing/load';
 import { startShellRum } from './observability/rum';
 import { paths } from './paths';
 import { watchPlace } from './layout/place';
-import { storedLanguage } from './prefs/language';
+import { signInLanguage, storedLanguage } from './prefs/language';
 import { Root } from './Root';
 import { createQueryClient } from './queryClient';
 import { preloadActiveRemote } from './remotes';
@@ -36,10 +36,12 @@ if (window.location.pathname === paths.info)
 // and protected routes wait for it (RequireRole).
 let reloadText: ((signedOut: boolean) => string) | undefined;
 let signOutText: (() => string) | undefined;
+let texts: I18n | undefined;
 configureAuth({
   ...authSettings(window.location.origin),
   reloadText: (signedOut) => reloadText?.(signedOut) ?? 'MISH',
   signOutText: () => signOutText?.() ?? 'MISH',
+  language: () => signInLanguage(texts),
 });
 const callback = isSigninCallback(new URL(window.location.href));
 const auth = startAuth();
@@ -62,6 +64,7 @@ const landing =
     : undefined;
 void Promise.all([createI18n({ language: storedLanguage(), namespaces }), callback ? auth : undefined, landing]).then(
   ([i18n]) => {
+    texts = i18n;
     reloadText = (signedOut) =>
       signedOut ? i18n.t('session.signedOutReload', { ns: 'shell' }) : i18n.t('session.reload', { ns: 'shell' });
     signOutText = () => i18n.t('session.finishSignOut', { ns: 'shell' });

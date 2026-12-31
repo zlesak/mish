@@ -1,6 +1,6 @@
 /* global window, document */
 // Served as written and counted into the shell's size, so comments are short. Before the first paint: colour mode,
-// the pre-rendered landing hidden off "/", a note that the app cannot start, a note of a press.
+// the pre-rendered landing hidden off "/" and for English, a note that the app cannot start, a note of a press.
 (function () {
   var root = document.documentElement;
   function stored(key) {
@@ -21,7 +21,9 @@
   }
   var mode = stored('mish.theme');
   if (mode === 'light' || mode === 'dark') root.setAttribute('data-theme', mode);
-  if (window.location.pathname !== '/') {
+  // The pre-rendered page is Czech: with English chosen it is not shown first.
+  var english = stored('mish.language') === 'en';
+  if (window.location.pathname !== '/' || english) {
     root.setAttribute('data-prerender', 'hidden');
     // The static <title> is the landing page's.
     document.title = 'MISH';
@@ -44,7 +46,6 @@
   function unstarted() {
     var landing = document.querySelector('#root > [data-prerendered]');
     if (!landing) return;
-    var english = stored('mish.language') === 'en';
     var message = document.createElement('div');
     message.className = 'unstarted';
     message.setAttribute('role', 'alert');

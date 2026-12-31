@@ -26,6 +26,20 @@ it('the button of a page another person took over says it in the language of the
   expect(configureAuth.mock.calls[0]![0].reloadText?.(true)).toBe('Odhlásili jste se. Načíst stránku znovu');
 }, 30_000);
 
+it('tells the sign-in the language of the app (NAV-020)', async () => {
+  vi.resetModules();
+  render.mockClear();
+  configureAuth.mockClear();
+  document.body.innerHTML = '<div id="root"></div>';
+  await import('../src/bootstrap');
+  await vi.waitFor(() => expect(render).toHaveBeenCalled(), { timeout: 20_000 });
+  const { language } = configureAuth.mock.calls[0]![0];
+  expect(language?.()).toBe('cs');
+  const { i18n } = (render.mock.calls[0]![0] as { props: { i18n: I18n } }).props;
+  await i18n.changeLanguage('en');
+  expect(language?.()).toBe('en');
+}, 30_000);
+
 // #818: the texts of the page opened are there before the first render, so the pre-rendered page is not replaced by
 // an empty one, and the page does not wait for them.
 it.each([

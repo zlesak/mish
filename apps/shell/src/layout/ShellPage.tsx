@@ -13,6 +13,7 @@ import { AccountMenu } from './AccountMenu';
 import styles from './actions.module.css';
 import './footerBelow.css';
 import { DocsLink } from './DocsLink';
+import { LanguageSwitch } from './LanguageSwitch';
 import { useFocusAfterNavigation } from './navigationFocus';
 import type { ModuleItem } from './PhoneMenu';
 import { ScrollToTop, scrollToTop } from './ScrollToTop';
@@ -69,19 +70,24 @@ function Header() {
       navItems={navItems}
       actions={
         <>
+          {/* First: it comes and goes with who is here, and nothing moves (the actions are right-aligned). */}
+          <LanguageSwitch />
           <DocsLink />
           <ThemeToggle />
           <AccountMenu />
         </>
       }
-      {...(user && {
-        phoneMenu: {
-          label: currentModule ?? t('nav.menu'),
-          name: currentModule ? t('nav.menuLabelAt', { current: currentModule }) : t('nav.menuLabel'),
-          loadingLabel: t('common:lazyLoading'),
-          load: () => loadPhoneMenu().then(({ PhoneMenu }) => (close) => <PhoneMenu items={navItems} close={close} />),
-        },
-      })}
+      phoneMenu={{
+        // NAV-020: a visitor's button is the icon alone; "Přihlásit se" stays beside it in the row.
+        ...(user
+          ? {
+              label: currentModule ?? t('nav.menu'),
+              name: currentModule ? t('nav.menuLabelAt', { current: currentModule }) : t('nav.menuLabel'),
+            }
+          : { name: t('nav.menu') }),
+        loadingLabel: t('common:lazyLoading'),
+        load: () => loadPhoneMenu().then(({ PhoneMenu }) => (close) => <PhoneMenu items={navItems} close={close} />),
+      }}
     />
   );
 }
