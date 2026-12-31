@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { subjectSchema } from '@mish/service-kit';
 import { queryText } from '../../shared/query-text';
 import { idSchema, nameKey } from './group';
 
@@ -197,7 +198,7 @@ export type CourseInput = z.infer<typeof courseInputSchema>;
  * → 400 REQUEST_INVALID at /ownerIds).
  */
 export const courseUpdateSchema = courseInputSchema.extend({
-  ownerIds: z.array(z.string().min(1).max(64)).min(1).max(MAX_COURSE_OWNERS).optional(),
+  ownerIds: z.array(subjectSchema).min(1).max(MAX_COURSE_OWNERS).optional(),
   version: expectedVersion,
 });
 export type CourseUpdate = z.infer<typeof courseUpdateSchema>;
@@ -206,7 +207,7 @@ export type CourseUpdate = z.infer<typeof courseUpdateSchema>;
 export const courseGrantInputSchema = z.object({
   target: z.strictObject({
     type: z.enum(['user', 'group', 'all-authenticated']),
-    userId: z.string().min(1).max(64).optional(),
+    userId: subjectSchema.optional(),
     groupId: idSchema.optional(),
   }),
   validFrom: dateTime.nullable().optional(),

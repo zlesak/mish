@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { SUBJECT_MAX_LENGTH, subjectSchema } from '@mish/service-kit';
 import { queryText } from '../../shared/query-text';
 import type { ChapterContent, MainArea } from '@mish/content';
 import { queryValues } from '../../shared/query-values';
@@ -290,7 +291,7 @@ export const versionInputSchema = z.object({ version: expectedVersion });
 
 /** changeChapterOwner (ChapterOwnerChange): `keepPreviousOwnerAs: 'edit'` keeps the previous owner as a co-author (O5). */
 export const ownerChangeSchema = z.object({
-  ownerId: z.string().min(1).max(64),
+  ownerId: subjectSchema,
   version: expectedVersion,
   keepPreviousOwnerAs: z.literal('edit').optional(),
 });
@@ -300,7 +301,7 @@ export type OwnerChange = z.infer<typeof ownerChangeSchema>;
 export const collaboratorInputSchema = z.strictObject({ right: z.enum(['share', 'edit']) });
 export type CollaboratorInput = z.infer<typeof collaboratorInputSchema>;
 /** The `userId` path parameter: a `sub` (as ownerChangeSchema's ownerId). */
-export const collaboratorIdSchema = z.string().min(1).max(64);
+export const collaboratorIdSchema = subjectSchema;
 
 export const deleteQuerySchema = z.object({ version: z.coerce.number().int().min(1).max(Number.MAX_SAFE_INTEGER) });
 
@@ -309,7 +310,7 @@ const dateTime = z.iso.datetime({ offset: true });
 export const accessGrantInputSchema = z.object({
   target: z.strictObject({
     type: z.enum(['user', 'group', 'all-authenticated']),
-    userId: z.string().min(1).max(64).optional(),
+    userId: subjectSchema.optional(),
     groupId: idSchema.optional(),
   }),
   validFrom: dateTime.nullable().optional(),
@@ -335,7 +336,7 @@ export const publishInputSchema = z.object({
         targets: z
           .array(
             z.discriminatedUnion('type', [
-              z.strictObject({ type: z.literal('user'), userId: z.string().min(1).max(64) }),
+              z.strictObject({ type: z.literal('user'), userId: subjectSchema }),
               z.strictObject({ type: z.literal('group'), groupId: idSchema }),
             ]),
           )
@@ -360,14 +361,14 @@ export const listQuerySchema = z.object({
   name: queryText(200).optional(),
   searchText: queryText(200).optional(),
   /** SRC-021: one author or several (repeated parameter). */
-  creatorId: queryValues(z.string().max(64)),
+  creatorId: queryValues(z.string().max(SUBJECT_MAX_LENGTH)),
   creatorName: queryText(200).optional(),
   createdFrom: dateTime.optional(),
   createdTo: dateTime.optional(),
   updatedFrom: dateTime.optional(),
   updatedTo: dateTime.optional(),
   state: z.enum(['draft', 'published']).optional(),
-  ownerId: z.string().max(64).optional(),
+  ownerId: z.string().max(SUBJECT_MAX_LENGTH).optional(),
   /** SRC-021: chapters containing any of the models. */
   modelId: queryValues(idSchema),
   modelName: queryText(200).optional(),

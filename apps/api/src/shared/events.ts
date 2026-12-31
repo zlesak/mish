@@ -3,6 +3,7 @@ import {
   LEARNING_EVENT_TYPE,
   LEARNING_EVENT_VERSION,
   learningStatementSchema,
+  subjectSchema,
   type EventRegistry,
 } from '@mish/service-kit';
 
@@ -11,8 +12,6 @@ import {
 // a schema does not name is ignored, so a new field keeps the version.
 
 const id = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/);
-/** A token's `sub`: OIDC allows up to 255 characters. */
-const sub = z.string().min(1).max(255);
 const version = z.number().int().min(1);
 const name = z.string();
 const state = z.enum(['draft', 'published']);
@@ -38,39 +37,39 @@ const quizName = z.object({ quizId: id, name, version });
 const course = z.object({ courseId: id, version });
 
 export const EVENTS = {
-  ModelChanged: v1(model.extend({ state, ownerId: sub.nullable() })),
+  ModelChanged: v1(model.extend({ state, ownerId: subjectSchema.nullable() })),
   ModelPublished: v1(model),
   ModelUnpublished: v1(model),
   ModelDeleted: v1(model),
   ChapterCreated: v1(chapter),
-  ChapterUpdated: v1(chapter.extend({ ownerId: sub.nullable() })),
+  ChapterUpdated: v1(chapter.extend({ ownerId: subjectSchema.nullable() })),
   ChapterDeleted: v1(z.object({ chapterId: id, modelIds, version })),
   ChapterModelsChanged: v1(chapter.extend(used)),
   ChapterPublished: v1(z.object({ chapterId: id, name, version })),
-  QuizChanged: v1(quiz.extend({ ownerId: sub.nullable(), chapterId: id.nullable() })),
+  QuizChanged: v1(quiz.extend({ ownerId: subjectSchema.nullable(), chapterId: id.nullable() })),
   QuizPublished: v1(quizName),
   QuizUnpublished: v1(quizName),
-  QuizDeleted: v1(quizName.extend({ ownerId: sub.nullable(), modelIds })),
+  QuizDeleted: v1(quizName.extend({ ownerId: subjectSchema.nullable(), modelIds })),
   QuizModelsChanged: v1(quiz.extend(used)),
   GroupDeleted: v1(z.object({ groupId: id, version })),
   CourseAccessGranted: v1(
     course.extend({
       grantId: id,
       target: z.discriminatedUnion('type', [
-        z.object({ type: z.literal('user'), userId: sub }),
+        z.object({ type: z.literal('user'), userId: subjectSchema }),
         z.object({ type: z.literal('group'), groupId: id }),
         z.object({ type: z.literal('all-authenticated') }),
       ]),
       validFrom: instant,
       validTo: instant,
       chapterIds: z.array(id),
-      ownerIds: z.array(sub),
+      ownerIds: z.array(subjectSchema),
       createdByAdmin: z.boolean(),
-      creatorId: sub,
+      creatorId: subjectSchema,
     }),
   ),
   CourseAccessRevoked: v1(course.extend({ grantId: id })),
-  CourseChaptersChanged: v1(course.extend({ chapterIds: z.array(id), ownerIds: z.array(sub) })),
+  CourseChaptersChanged: v1(course.extend({ chapterIds: z.array(id), ownerIds: z.array(subjectSchema) })),
   CourseDeleted: v1(course),
   [LEARNING_EVENT_TYPE]: { version: LEARNING_EVENT_VERSION, data: learningStatementSchema },
 } satisfies EventRegistry;

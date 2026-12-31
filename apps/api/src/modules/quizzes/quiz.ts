@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { SUBJECT_MAX_LENGTH, subjectSchema } from '@mish/service-kit';
 import type { Finding, Item, Question, Quiz } from '@mish/quiz-core';
 import { queryText } from '../../shared/query-text';
 import { queryValues } from '../../shared/query-values';
@@ -318,7 +319,7 @@ export const quizUpdateSchema = quizInputSchema.extend({ version: expectedVersio
 export type QuizUpdateShape = z.infer<typeof quizUpdateSchema>;
 
 export const versionInputSchema = z.object({ version: expectedVersion });
-export const ownerChangeSchema = z.object({ ownerId: z.string().min(1).max(64), version: expectedVersion });
+export const ownerChangeSchema = z.object({ ownerId: subjectSchema, version: expectedVersion });
 export const deleteQuerySchema = z.object({ version: z.coerce.number().int().min(1).max(Number.MAX_SAFE_INTEGER) });
 
 const dateTime = z.iso.datetime({ offset: true });
@@ -332,14 +333,14 @@ export const listQuerySchema = z.object({
   name: queryText(200).optional(),
   searchText: queryText(200).optional(),
   /** SRC-021: one author or several (repeated parameter). */
-  creatorId: queryValues(z.string().max(64)),
+  creatorId: queryValues(z.string().max(SUBJECT_MAX_LENGTH)),
   creatorName: queryText(200).optional(),
   createdFrom: dateTime.optional(),
   createdTo: dateTime.optional(),
   updatedFrom: dateTime.optional(),
   updatedTo: dateTime.optional(),
   state: z.enum(['draft', 'published']).optional(),
-  ownerId: z.string().max(64).optional(),
+  ownerId: z.string().max(SUBJECT_MAX_LENGTH).optional(),
   /** SRC-021: quizzes of any of the chapters. */
   chapterId: queryValues(idSchema),
   /** QZ-047: only `true` filters; `false` is the plain list. Anything else is a 400 naming the parameter. */

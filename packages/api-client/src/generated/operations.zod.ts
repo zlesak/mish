@@ -1174,8 +1174,14 @@ export const RequestPersonalDataErasureHeader = zod.object({
     ),
 });
 
+export const requestPersonalDataErasureBodyUserIdMax = 255;
+
 export const RequestPersonalDataErasureBody = zod.object({
-  userId: zod.string().describe('Claim `sub` uživatele, jehož data se mažou.'),
+  userId: zod
+    .string()
+    .min(1)
+    .max(requestPersonalDataErasureBodyUserIdMax)
+    .describe('Claim `sub` uživatele, jehož data se mažou.'),
   reason: zod.string().optional().describe('Důvod (žádost subjektu, uplynutí doby uchování) pro audit.'),
 });
 

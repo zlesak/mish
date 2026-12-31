@@ -33,15 +33,15 @@ export const listModelsQueryNameMax = 200;
 
 export const listModelsQuerySearchTextMax = 200;
 
-export const listModelsQueryCreatorIdOneMax = 64;
+export const listModelsQueryCreatorIdOneMax = 255;
 
-export const listModelsQueryCreatorIdTwoItemMax = 64;
+export const listModelsQueryCreatorIdTwoItemMax = 255;
 
 export const listModelsQueryCreatorIdTwoMax = 20;
 
 export const listModelsQueryCreatorNameMax = 200;
 
-export const listModelsQueryOwnerIdMax = 64;
+export const listModelsQueryOwnerIdMax = 255;
 
 export const ListModelsQueryParams = zod.object({
   page: zod
@@ -122,7 +122,7 @@ export const ListModelsQueryParams = zod.object({
     .string()
     .max(listModelsQueryOwnerIdMax)
     .optional()
-    .describe('Přesný vlastník (`sub`, nejvýš 64 znaků); UI tak skládá „Moje“ a „Moje koncepty“ (#91,'),
+    .describe('Přesný vlastník (`sub`, nejvýš 255 znaků); UI tak skládá „Moje“ a „Moje koncepty“ (#91,'),
   inUse: zod
     .boolean()
     .optional()
@@ -4796,7 +4796,7 @@ export const ChangeModelOwnerParams = zod.object({
     .describe('ID modelu.'),
 });
 
-export const changeModelOwnerBodyOwnerIdMax = 64;
+export const changeModelOwnerBodyOwnerIdMax = 255;
 
 export const ChangeModelOwnerBody = zod
   .object({

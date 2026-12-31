@@ -26,6 +26,7 @@ export {
   type AuditScope,
   type AuditCollaborator,
 } from './audit/audit';
+export { SUBJECT_MAX_LENGTH, subjectSchema } from './auth/subject';
 export { ROLES, rolesFromClaims, type Principal, type Role } from './auth/principal';
 export {
   ALLOWED_ALGORITHMS,

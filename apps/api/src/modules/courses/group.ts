@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { subjectSchema } from '@mish/service-kit';
 import { normalizeSearchText } from '@mish/content';
 import { queryText } from '../../shared/query-text';
 
@@ -180,7 +181,7 @@ export type GroupUpdate = z.infer<typeof groupUpdateSchema>;
 /** GroupMembersInput: 1–500 distinct `sub`. */
 export const groupMembersSchema = z.object({
   userIds: z
-    .array(z.string().min(1).max(64))
+    .array(subjectSchema)
     .min(1)
     .max(500)
     .refine((ids) => new Set(ids).size === ids.length, 'uniqueItems'),
@@ -197,7 +198,7 @@ export type JoinCodeInput = z.infer<typeof joinCodeInputSchema>;
 /** GroupJoinInput (additionalProperties: false): 1–32 characters as typed; the shape of the code is checked later. */
 export const groupJoinSchema = z.strictObject({ code: z.string().min(1).max(32) });
 
-export const memberIdSchema = z.string().min(1).max(64);
+export const memberIdSchema = subjectSchema;
 
 export const listQuerySchema = z.object({
   page: z.coerce.number().int().min(0).max(1_000_000).default(0),
