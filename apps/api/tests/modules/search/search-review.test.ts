@@ -169,7 +169,12 @@ const page = async (qs: string, who = bart) => {
 };
 const consumer = () => app.get(SearchConsumer);
 const env = (type: string, chapterId: string, version: number): EventEnvelope =>
-  ({ eventId: `e-${type}-${chapterId}-${version}`, type, data: { chapterId, version } }) as unknown as EventEnvelope;
+  ({
+    eventId: `e-${type}-${chapterId}-${version}`,
+    type,
+    version: 1,
+    data: { chapterId, name: 'K', state: 'published', ownerId: null, modelIds: [], version },
+  }) as unknown as EventEnvelope;
 const handle = async (e: EventEnvelope) => {
   const client = app.get<MongoClient>(KIT_MONGO);
   const s = client.startSession();

@@ -144,11 +144,14 @@ export class ModelsService implements OnModuleInit {
 
   private publish(session: ClientSession, type: ModelEventType, doc: ModelDocument, version = doc.version) {
     const id = doc._id.toHexString();
-    const data =
+    const event = { version: 1, aggregate: { type: 'model', id } } as const;
+    const data = { modelId: id, name: doc.name, version };
+    return this.events.publish(
+      session,
       type === 'ModelChanged'
-        ? { modelId: id, name: doc.name, state: doc.state, version, ownerId: doc.ownerId }
-        : { modelId: id, name: doc.name, version };
-    return this.events.publish(session, { type, version: 1, aggregate: { type: 'model', id }, data });
+        ? { ...event, type, data: { ...data, state: doc.state, ownerId: doc.ownerId } }
+        : { ...event, type, data },
+    );
   }
 
   // ------------------------------------------------------------------------------------------------------- reading

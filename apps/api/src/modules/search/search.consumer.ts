@@ -4,18 +4,14 @@ import {
   KIT_LOGGER,
   KIT_MONGO,
   OutboxRelay,
+  readEvent,
   type EventConsumer,
   type EventEnvelope,
   type Logger,
 } from '@mish/service-kit';
+import { EVENTS } from '../../shared/events';
 import { ChaptersPublicApi } from '../chapters';
 import { applyEntry, entries, liveEntry, tombstone } from './search-entry';
-
-/** docs/events.md: the part of `ChapterCreated` / `ChapterUpdated` / `ChapterDeleted` the index uses (version 1). */
-interface ChapterEventData {
-  chapterId: string;
-  version: number;
-}
 
 export const SEARCH_CONSUMER = 'search.chapters';
 
@@ -43,10 +39,10 @@ export class SearchConsumer implements OnModuleInit, EventConsumer {
   }
 
   async handle(event: EventEnvelope, session: ClientSession): Promise<void> {
+    const { type, data } = readEvent(EVENTS, this.types, event);
     const collection = entries(this.mongo.db());
-    const data = event.data as ChapterEventData;
     const now = new Date();
-    if (event.type === 'ChapterDeleted') {
+    if (type === 'ChapterDeleted') {
       await applyEntry(collection, tombstone(data.chapterId, data.version, now), session);
       return;
     }

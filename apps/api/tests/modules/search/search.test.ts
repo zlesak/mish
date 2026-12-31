@@ -818,7 +818,14 @@ describe('PV-11 round 2: a valid 2 MiB chapter is indexed within budget; reindex
     const session = client.startSession();
     try {
       await session.withTransaction(() =>
-        consumer.handle({ type: 'ChapterCreated', data: { chapterId, version } } as EventEnvelope, session),
+        consumer.handle(
+          {
+            type: 'ChapterCreated',
+            version: 1,
+            data: { chapterId, name: 'K', state: 'draft', version },
+          } as unknown as EventEnvelope,
+          session,
+        ),
       );
     } finally {
       await session.endSession();

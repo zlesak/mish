@@ -1,8 +1,8 @@
 import { Inject, Injectable, type OnModuleInit } from '@nestjs/common';
 import type { ClientSession, MongoClient } from 'mongodb';
-import { KIT_MONGO, OutboxRelay, type EventConsumer, type EventEnvelope } from '@mish/service-kit';
+import { KIT_MONGO, OutboxRelay, readEvent, type EventConsumer, type EventEnvelope } from '@mish/service-kit';
 import { ModelsPublicApi } from '../models';
-import { parseModelEvent } from '../../shared/model-event';
+import { EVENTS } from '../../shared/events';
 import { recomputeModelChapters } from './chapter-issues';
 
 export const CHAPTER_ISSUES_CONSUMER = 'chapters.chapter-issues';
@@ -13,7 +13,7 @@ export const CHAPTER_ISSUES_CONSUMER = 'chapters.chapter-issues';
  * `models` now (`ModelsPublicApi.getAreas`), never from the event. Publication does not break a link (a student sees
  * "Model teď není dostupný", #50), so ModelPublished / ModelUnpublished are not heard. Idempotent by eventId (the relay's
  * dedup record commits with these writes, AS-04) and ordered by the model's `version` (chapter-issues.ts). A malformed
- * event can never succeed, so it is dropped rather than retried.
+ * event is refused (MalformedEventError, dead-lettered at once).
  */
 @Injectable()
 export class ChapterIssuesConsumer implements OnModuleInit, EventConsumer {
@@ -31,8 +31,7 @@ export class ChapterIssuesConsumer implements OnModuleInit, EventConsumer {
   }
 
   async handle(event: EventEnvelope, session: ClientSession): Promise<void> {
-    const parsed = parseModelEvent(event.data);
-    if (parsed === null) return;
-    await recomputeModelChapters(this.mongo.db(), this.models, parsed.modelId, parsed.version, session);
+    const { data } = readEvent(EVENTS, this.types, event);
+    await recomputeModelChapters(this.mongo.db(), this.models, data.modelId, data.version, session);
   }
 }

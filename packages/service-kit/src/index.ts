@@ -121,8 +121,17 @@ export {
   OutsideTransactionError,
   type DomainEventInput,
   type EventEnvelope,
+  type EventInput,
   type OutboxDocument,
 } from './events/events';
+export {
+  MalformedEventError,
+  readEvent,
+  type EventCatalog,
+  type EventContract,
+  type EventRegistry,
+  type ReadEvent,
+} from './events/contracts';
 export {
   CONSUMED_COLLECTION,
   DEAD_TTL_INDEX,

@@ -297,7 +297,7 @@ describe('the consumer is idempotent (redelivery) and order-independent', () => 
     expect([await c.inherited(a), await c.inherited(b)]).toEqual([[], [grant]]);
   });
 
-  it('a malformed course event is dropped, not retried (published, no projection)', async () => {
+  it('a malformed course event is dead-lettered at once, not retried (no projection)', async () => {
     await redeliver({
       eventId: 'x',
       type: 'CourseAccessGranted',
@@ -327,8 +327,42 @@ describe('the consumer is idempotent (redelivery) and order-independent', () => 
         ownerIds: ['alice'],
       },
     });
-    expect(await outbox().countDocuments({ status: { $ne: 'published' } })).toBe(0);
+    expect(
+      await outbox()
+        .find({ status: { $ne: 'published' } }, { projection: { status: 1, attempts: 1 } })
+        .toArray(),
+    ).toEqual([
+      { _id: expect.any(String), status: 'dead', attempts: 1 },
+      { _id: expect.any(String), status: 'dead', attempts: 1 },
+    ]);
     expect(await projection('k')).toBeNull();
+  });
+
+  it('an interval whose offset leaves the four-digit years is written and inherited like any other', async () => {
+    await c.signIn(bart);
+    const chapter = await c.chapter(alice, 'A');
+    const course = await c.course(alice, 'K', [chapter]);
+    const created = await c.call('post', `/api/courses/${course}/access-grants`, alice, {
+      target: { type: 'user', userId: 'bart' },
+      validFrom: '0000-01-01T00:00:00+01:00',
+      validTo: '9999-12-31T23:59:59-01:00',
+    });
+    expect(created.status, JSON.stringify(created.body)).toBe(201);
+    await c.deliver();
+    expect(await c.inherited(chapter)).toEqual([created.body.id]);
+    expect(await outbox().countDocuments({ status: { $ne: 'published' } })).toBe(0);
+  });
+
+  it('a subject longer than 64 characters (OIDC allows 255) grants and inherits like any other', async () => {
+    const long = `f:${randomUUID()}:${'a'.repeat(40)}`;
+    const teacher: Who = () => c.bearer(long, ['teacher'], { name: 'Long', preferred_username: 'long' })();
+    await c.signIn(bart, teacher);
+    const chapter = await c.chapter(teacher, 'Dlouhý');
+    const course = await c.course(teacher, 'K', [chapter]);
+    const grant = await c.grant(course, teacher, { type: 'user', userId: 'bart' });
+    await c.deliver();
+    expect(await c.inherited(chapter)).toEqual([grant]);
+    expect(await outbox().countDocuments({ status: { $ne: 'published' } })).toBe(0);
   });
 });
 

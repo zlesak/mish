@@ -405,7 +405,7 @@ export class CoursesService {
           data: {
             courseId: written._id,
             grantId: grant.id,
-            target: grant.target,
+            target,
             validFrom: grant.validFrom?.toISOString() ?? null,
             validTo: grant.validTo?.toISOString() ?? null,
             chapterIds: written.chapterIds,
