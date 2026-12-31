@@ -15,7 +15,7 @@ const listed = () =>
 
 describe('the control help', () => {
   it('lists every shortcut of the keymap once, with the keys drawn as keys', async () => {
-    await renderWithI18n(<ControlHelp callouts />);
+    await renderWithI18n(<ControlHelp callouts orientation={{ front: '+z', up: '+y' }} />);
     const commands = Object.keys(ARIA_SHORTCUTS) as ShortcutCommand[];
     expect(listed().sort()).toEqual(commands.map((command) => [command, SHORTCUT_LABELS[command]]).sort());
     expect([...document.querySelectorAll('[data-command="panUp"] kbd')].map((k) => k.textContent)).toEqual([
@@ -25,7 +25,7 @@ describe('the control help', () => {
   });
 
   it('every key the viewer answers to has a line: what the keymap returns is listed', async () => {
-    await renderWithI18n(<ControlHelp callouts />);
+    await renderWithI18n(<ControlHelp callouts orientation={{ front: '+z', up: '+y' }} />);
     const shown = new Set(listed().map(([command]) => command));
     const keys = [
       'ArrowUp',
@@ -50,7 +50,7 @@ describe('the control help', () => {
   });
 
   it('without callouts says nothing about labels or L', async () => {
-    await renderWithI18n(<ControlHelp callouts={false} />);
+    await renderWithI18n(<ControlHelp callouts={false} orientation={{ front: '+z', up: '+y' }} />);
     expect(listed().map(([command]) => command)).not.toContain('callouts');
     expect(document.body.textContent).not.toMatch(/popisky/i);
   });
@@ -64,7 +64,7 @@ describe('the control help', () => {
       addEventListener: () => undefined,
       removeEventListener: () => undefined,
     }));
-    await renderWithI18n(<ControlHelp callouts />);
+    await renderWithI18n(<ControlHelp callouts orientation={{ front: '+z', up: '+y' }} />);
     const first = screen.getByText('Otočit model').nextElementSibling!;
     expect([...first.children].map((way) => way.textContent!.split(' ')[0])).toEqual(order);
   });

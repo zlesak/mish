@@ -19,6 +19,8 @@ export const links = {
   course: (courseId: string) => `${courses}/${id(courseId)}`,
   newCourse: `${courses}/new`,
   model: (modelId: string) => `${models}/${id(modelId)}`,
+  /** A model with one of its areas chosen (#1001), by the area's name: the summary has no id of it. */
+  modelArea: (modelId: string, areaName: string) => `${models}/${id(modelId)}?area=${encodeURIComponent(areaName)}`,
   newChapter: `${chapters}/new`,
   newModel: `${models}/new`,
   quizzes,

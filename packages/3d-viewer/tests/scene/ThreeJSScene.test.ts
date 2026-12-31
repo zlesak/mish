@@ -63,6 +63,8 @@ function focusAt(target: [number, number, number], extra: Partial<AreaFocus> = {
   const distance = extra.distance ?? 2;
   return {
     target,
+    look: target,
+    framing: { modelRadius: 1, depth: 0, window: 0.5, compact: 0, reach: [] },
     normal: [0, 0, 1],
     direction: [0, 0, 1],
     distance,
@@ -543,7 +545,12 @@ describe('ThreeJSScene', () => {
     );
     expect(textureManager.switchOtherTexture).toHaveBeenCalled();
     expect(textureManager.switchToMainTexture).toHaveBeenCalled();
-    expect(flyTo).toHaveBeenCalledWith(new THREE.Vector3(1, 1, 3), new THREE.Vector3(1, 1, 1), expect.any(Function));
+    expect(flyTo).toHaveBeenCalledWith(
+      new THREE.Vector3(1, 1, 3),
+      new THREE.Vector3(1, 1, 1),
+      expect.any(Function),
+      'orbit',
+    );
     expect(onAreaFocus).toHaveBeenCalledWith(
       expect.objectContaining({ modelId: 'model-1', textureId: 'mask-1', color: '#ff0000' }),
     );
@@ -706,6 +713,7 @@ describe('#268 camera to the area', () => {
       aspect: 1.5,
       minDistance: 0.01,
       maxDistance: 100,
+      preferred: expect.any(Array),
     });
     expect(rig(subject).flying).toBe(true);
     expect(onAreaFocus).toHaveBeenCalledWith({
@@ -783,7 +791,7 @@ describe('#268 camera to the area', () => {
       land(subject);
       expect(rig(subject).controls!.target.toArray()).toEqual([0, 0, -1]);
       expect(subject.getLastAreaFocus()).toMatchObject({ color: '#ff0000' });
-      expect(subject.focusArea('model-1', 'mask-1', '#00ff00')).toBe(false); // another colour
+      expect(subject.focusArea('model-1', 'mask-1', '#0000ff')).toBe(false); // another colour
       expect(subject.focusArea('model-2', 'mask-1', '#ff0000')).toBe(false); // another model
 
       const camera = rig(subject).camera!;
@@ -791,8 +799,8 @@ describe('#268 camera to the area', () => {
       camera.aspect = 0.5; // a narrow (portrait) canvas: further away than the focus computed before
       vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation(() => 1);
       expect(subject.focusArea('model-1', 'mask-1', '#FF0000')).toBe(true);
-      const { focusDistance } = await import('../../src/scene/areaFocus');
-      const expected = focusDistance(0.5, { fovY: Math.PI / 4, aspect: 0.5, minDistance: 0.01, maxDistance: 100 });
+      // The narrower, horizontal half field of view takes in half of the focus's window (0.5).
+      const expected = 0.25 / (Math.tan(Math.PI / 8) * 0.5);
       land(subject);
       expect(camera.position.z).toBeCloseTo(expected, 6);
     });

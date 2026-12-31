@@ -437,8 +437,16 @@ export class ViewerController {
    * or the area has no focus.
    */
   focusSelectedArea(): Promise<boolean> {
+    return this.focusOn(this.shown.highlight ?? this.shown.correctArea);
+  }
+
+  /** The camera to the correct area of a result, asked for by its name (#1001). */
+  focusCorrectArea(): Promise<boolean> {
+    return this.focusOn(this.shown.correctArea);
+  }
+
+  private focusOn(highlight: { textureId: string; color: string } | null | undefined): Promise<boolean> {
     const modelId = this.shown.activeModelId;
-    const highlight = this.shown.highlight ?? this.shown.correctArea;
     if (!modelId || !highlight) return Promise.resolve(false);
     let focused = false;
     const untouched = this.scene?.holdView();

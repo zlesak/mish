@@ -56,7 +56,13 @@ function serve(...statuses: number[]) {
 
 const femur: ViewerModel = { id: 'femur', url: '/api/models/femur/file' };
 const viewer = (models: ViewerModel[] = [femur], activeModelId: string | null = 'femur') => (
-  <ModelViewer models={models} activeModelId={activeModelId} areas={areas} detectWebGL2={() => true} />
+  <ModelViewer
+    models={models}
+    activeModelId={activeModelId}
+    areas={areas}
+    orientation={{ front: '+z', up: '+y' }}
+    detectWebGL2={() => true}
+  />
 );
 const show = (models?: ViewerModel[]) => renderWithI18n(viewer(models));
 const rendered = () => waitFor(() => expect(document.querySelector('[data-rendered-model]')).not.toBeNull());
@@ -84,7 +90,7 @@ function failing(broken: string) {
 
 const button = (name: string) => screen.getByRole<HTMLButtonElement>('button', { name });
 const rail = () => screen.getByTestId('specimen-panel').closest('[data-scene-overlay]')!;
-const cube = () => screen.getByRole('group', { name: 'Pohledy z os X, Y a Z' });
+const cube = () => screen.getByRole('group', { name: 'Pohledy na model' });
 const stage = () => document.querySelector('[data-tip-bounds]')!;
 
 /** The stage's tools for the model: the comboboxes and "Vzhled", the view cube, the camera panel and its help. */
@@ -291,7 +297,14 @@ const cancelLoad = async () => {
 };
 const textured: ViewerModel = { ...femur, textures: [{ id: 'mask', url: '/mask.png' }] };
 const picked = (models: ViewerModel[], props: Partial<ExploreViewerProps> = {}) => (
-  <ModelViewer models={models} activeModelId="femur" areas={areas} detectWebGL2={() => true} {...props} />
+  <ModelViewer
+    models={models}
+    activeModelId="femur"
+    areas={areas}
+    orientation={{ front: '+z', up: '+y' }}
+    detectWebGL2={() => true}
+    {...props}
+  />
 );
 
 describe('cancelled loading stays cancelled', () => {
@@ -385,6 +398,7 @@ describe('cancelled loading stays cancelled', () => {
         ]}
         activeModelId={active}
         areas={areas}
+        orientation={{ front: '+z', up: '+y' }}
         detectWebGL2={() => true}
       />
     );
@@ -786,7 +800,14 @@ describe('a failed texture', () => {
 describe('a file that failed', () => {
   const tibia: ViewerModel = { id: 'tibia', url: '/api/models/tibia/file' };
   const both = (active: string, props: Partial<ExploreViewerProps> = {}) => (
-    <ModelViewer models={[femur, tibia]} activeModelId={active} areas={areas} detectWebGL2={() => true} {...props} />
+    <ModelViewer
+      models={[femur, tibia]}
+      activeModelId={active}
+      areas={areas}
+      orientation={{ front: '+z', up: '+y' }}
+      detectWebGL2={() => true}
+      {...props}
+    />
   );
   /** The requests of the model file of `femur`, without its textures. */
   const files = (asked: readonly { url: string }[]) => asked.filter(({ url }) => url === femur.url).length;

@@ -197,7 +197,7 @@ function ViewerScene(
     parts,
   );
   const { controller, actions, activeEntry, unavailable, failed, lost, toolsOff, loading, progress } = scene;
-  useViewerHandle(ref, { activeModelId, areas, areaLabels }, selection, controller);
+  useViewerHandle(ref, { activeModelId, areas, areaLabels, highlight }, selection, controller);
   useCanvasLabel(label, labelRef, canvasRef);
   useCancelledFocus(scene.statusCancelled, noticesRef);
   const callouts = useCallouts({
@@ -229,6 +229,11 @@ function ViewerScene(
   const focusable = highlight ?? correctArea ?? null;
   const canFocusArea = !!controller && !!activeModelId && !!focusable && !scene.contextLost;
   const focusArea = () => focusSelectedArea(controller, activeModelId, focusable);
+  // #1001: the same area chosen once more (in the list or on its label) brings the camera back to it.
+  const chooseArea = (area: ViewerArea | null) => {
+    if (area && highlight && area.textureId === highlight.textureId && area.color === highlight.color) focusArea();
+    selectArea(area);
+  };
 
   const redraw = () => {
     if (!scene.redraw()) return;
@@ -281,7 +286,7 @@ function ViewerScene(
     switching: !!onTextureChange,
   });
   const chooseFromList = (area: ViewerArea) => {
-    selectArea(area);
+    chooseArea(area);
     // On a phone the panel closes, so the model shows; the row says what was chosen and takes the focus.
     if (panelRef.current?.closeOnPhone()) rowRef.current?.focus();
   };
@@ -372,7 +377,7 @@ function ViewerScene(
               ready={!!activeModelId && scene.renderedModelId === activeModelId}
               areas={callouts.list}
               selected={highlight ?? null}
-              onSelect={(area) => selectArea(area)}
+              onSelect={chooseArea}
             />
           ) : null}
           {loading && progress ? (
@@ -451,7 +456,7 @@ function ViewerScene(
                 ? {}
                 : {
                     help: {
-                      content: <ControlHelp callouts={callouts.available} />,
+                      content: <ControlHelp callouts={callouts.available} orientation={orientation} />,
                       container: fullscreen.mode ? fullscreenRoot : null,
                     },
                   })}
@@ -489,6 +494,8 @@ function ViewerScene(
         areaLabels={areaLabels}
         onModel={scene.onScreen}
         failed={selection.highlightFailed}
+        // With an area of the student's own, "Zaměřit oblast" is that one's: the correct one has its own.
+        {...(highlight && controller && !toolsOff ? { onShow: () => void controller.focusCorrectArea() } : {})}
       />
     </div>
   );

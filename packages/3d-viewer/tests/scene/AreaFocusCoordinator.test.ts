@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import type { AreaFocus, FocusView } from '../../src/scene/areaFocus';
-import { focusDistance } from '../../src/scene/areaFocus';
 import { AREA_FOCUSED_MARK, AreaFocusCoordinator, type AreaFocusDeps } from '../../src/scene/AreaFocusCoordinator';
 import { Model } from '../../src/scene/Model';
 
@@ -12,6 +11,8 @@ const GREEN = { modelId: 'model-1', textureId: 'mask', color: '#00ff00' };
 function focusAt(target: [number, number, number], extra: Partial<AreaFocus> = {}): AreaFocus {
   return {
     target,
+    look: target,
+    framing: { modelRadius: 1, depth: 0, window: 0.5, compact: 0, reach: [] },
     normal: [0, 0, 1],
     direction: [0, 0, 1],
     distance: 2,
@@ -240,7 +241,8 @@ describe('#268 "Zaměřit oblast"', () => {
     await highlight(focusAt([0, 0, -1]), RED, { keepView: true });
     expect(start).not.toHaveBeenCalled();
     expect(coordinator.focusArea('model-1', 'mask', '#FF0000')).toBe(true);
-    expect(flights[0]!.position.toArray()).toEqual([0, 0, -1 + focusDistance(0.5, VIEW)]);
+    // The narrower, horizontal half field of view takes in half of the focus's window (0.5).
+    expect(flights[0]!.position.toArray()).toEqual([0, 0, -1 + 0.25 / (Math.tan(Math.PI / 8) * 0.5)]);
     expect(flights[0]!.target.toArray()).toEqual([0, 0, -1]);
     expect(host.onAreaFocus).toHaveBeenCalledWith(expect.objectContaining(RED));
     expect(start).toHaveBeenCalledTimes(1);

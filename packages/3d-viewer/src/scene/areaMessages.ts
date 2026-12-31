@@ -1,5 +1,12 @@
 import { computeAreaAnchors, type AreaAnchor } from './areaAnchors';
-import { areaMaskFromPixels, computeAreaFocus, type AreaFocus, type FocusView } from './areaFocus';
+import {
+  areaMaskFromPixels,
+  computeAreaFocus,
+  prepareModel,
+  type AreaFocus,
+  type AreaMask,
+  type FocusView,
+} from './areaFocus';
 import { buildAreaIndex, type AnchorArea, type AreaIndexImage } from './areaIndex';
 import type { MaskRequest } from './textureMask';
 import type { RGB } from './types';
@@ -55,20 +62,31 @@ export interface FocusRequest {
 }
 
 /** The worker's second answer to a highlight with a focus request. */
-export type FocusResponse = { focus: AreaFocus | null; correctFocus?: AreaFocus | null } | { focusError: string };
+export type FocusResponse =
+  | {
+      focus: AreaFocus | null;
+      correctFocus?: AreaFocus | null;
+      /** A result with both areas: one view of the correct and the chosen one. */
+      bothFocus?: AreaFocus | null;
+    }
+  | { focusError: string };
 
 /** The worker's focus handler, separate from `self` so it can be tested without a worker. */
 export function handleFocusMessage(request: MaskRequest): FocusResponse {
   try {
     const { focus, maskData, maskColorRgb, correct, width, height } = request;
     if (!focus) return { focus: null };
-    const of = (data: ArrayBuffer, color: RGB) => {
-      const mask = areaMaskFromPixels(new Uint8ClampedArray(data), width, height, color);
-      return computeAreaFocus({ meshes: focus.meshes, mask, sampling: focus.sampling, view: focus.view });
-    };
+    const model = prepareModel(focus.meshes);
+    const maskOf = (data: ArrayBuffer, color: RGB) =>
+      areaMaskFromPixels(new Uint8ClampedArray(data), width, height, color);
+    const of = (mask: AreaMask, also?: AreaMask) =>
+      computeAreaFocus({ meshes: focus.meshes, mask, sampling: focus.sampling, view: focus.view, also, model });
+    const chosen = maskColorRgb ? maskOf(maskData, maskColorRgb) : null;
+    const right = correct ? maskOf(correct.maskData, correct.colorRgb) : null;
     return {
-      focus: maskColorRgb ? of(maskData, maskColorRgb) : null,
-      ...(correct ? { correctFocus: of(correct.maskData, correct.colorRgb) } : {}),
+      focus: chosen ? of(chosen) : null,
+      ...(right ? { correctFocus: of(right) } : {}),
+      ...(right && chosen ? { bothFocus: of(right, chosen) } : {}),
     };
   } catch (err) {
     return { focusError: err instanceof Error ? err.message : String(err) };

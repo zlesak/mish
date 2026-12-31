@@ -15,13 +15,15 @@ interface CheckItemsInput {
   warnings: readonly FormFinding[];
   entries: readonly FileEntry[];
   picked: readonly PickedEntry[];
+  /** The form's model has no orientation set. */
+  noOrientation: boolean;
   baseId: string;
   /** "Přejít na soubor". */
   goToFile: (key: string) => void;
 }
 
 function checkItems(input: CheckItemsInput): CheckItem[] {
-  const { t, problemText, errors, warnings, entries, picked, baseId, goToFile } = input;
+  const { t, problemText, errors, warnings, entries, picked, noOrientation, baseId, goToFile } = input;
 
   function checkText(finding: FormFinding): string {
     const entry = finding.code === 'FILE_INTERRUPTED' ? entries.find((e) => e.key === finding.fileKey) : undefined;
@@ -69,6 +71,8 @@ function checkItems(input: CheckItemsInput): CheckItem[] {
             ? t('check.recognisedOwn', { own, count })
             : t('check.recognised', { type: model.check.type!.toUpperCase(), count }),
     });
+    // #1001: without it the views of the model have no names. A mention: many models do not need one.
+    if (noOrientation) items.push({ id: 'orientation', severity: 'info', text: t('check.noOrientation') });
   }
   return items;
 }
@@ -82,7 +86,12 @@ export function ModelCheck(props: Omit<CheckItemsInput, 't' | 'problemText'>) {
       subtitle={t('check.subtitle')}
       items={checkItems({ ...props, t, problemText })}
       summary={({ errors: e, warnings: w }) => t('form.checkSummary', { errors: e, warnings: w })}
-      severityLabels={{ error: t('check.error'), warning: t('check.warning'), ok: t('check.ok') }}
+      severityLabels={{
+        error: t('check.error'),
+        warning: t('check.warning'),
+        info: t('check.info'),
+        ok: t('check.ok'),
+      }}
       hint={props.errors.length > 0 ? t('check.hintErrors') : t('check.hintWarnings')}
     />
   );

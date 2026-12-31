@@ -1,6 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { Link, useParams } from 'react-router';
+import { Link, useParams, useSearchParams } from 'react-router';
 import { isApiError, useDropGone } from '@mish/api-client';
+import { useListChapters } from '@mish/api-client/chapters';
 import {
   getGetModelQueryKey,
   getListModelsQueryKey,
@@ -55,11 +56,18 @@ function Detail({ Page, basePath, events, Waiting }: RemoteAppProps) {
   const problemText = useProblemText();
   const queryClient = useQueryClient();
   const modelId = useParams().modelId ?? '';
+  // #1001: a link to one area of the model ("Prohlédněte si oblast …").
+  const areaName = useSearchParams()[0].get('area');
   const query = useGetModel(modelId);
   const model = query.data;
   const manage = model ? viewer.canManage(model) : false;
   const seesUsage = viewer.isTeacher || viewer.isAdmin;
   const usage = useGetModelUsage(modelId, { query: { enabled: !!model && seesUsage } });
+  // #1001: a reader without the usage is shown the chapters with this model; the list holds only those they may open.
+  const chapters = useListChapters(
+    { modelId: [modelId], size: 20, sortBy: 'name', sortDir: 'asc' },
+    { query: { enabled: !!model && !seesUsage } },
+  );
   // A model deleted meanwhile stays in `data` beside the error.
   const gone = query.isError && isNotFound(query.error);
   const processingId = !gone && model?.processingState === 'processing' ? model.processingOperationId : null;
@@ -218,7 +226,7 @@ function Detail({ Page, basePath, events, Waiting }: RemoteAppProps) {
                     </div>
                   }
                 >
-                  <Scene model={model} />
+                  <Scene model={model} areaName={areaName} />
                 </LazySection>
               ) : null
             }
@@ -229,6 +237,27 @@ function Detail({ Page, basePath, events, Waiting }: RemoteAppProps) {
                   {t('detail.description')}
                 </h2>
                 <p className={styles.text}>{model.studentDescription}</p>
+              </section>
+            ) : null}
+
+            {!seesUsage && chapters.data?.elements.length ? (
+              <section aria-labelledby="model-chapters" className={styles.section}>
+                <h2 id="model-chapters" className={styles.h2}>
+                  {t('detail.chapters')}
+                </h2>
+                <ul className={styles.usage}>
+                  {chapters.data.elements.map((chapter) => (
+                    <li key={chapter.id}>
+                      <a href={`/chapters/${encodeURIComponent(chapter.id ?? '')}`}>{chapter.name}</a>
+                    </li>
+                  ))}
+                </ul>
+                {chapters.data.total > chapters.data.elements.length ? (
+                  // The list of chapters filters by the model and holds only what the reader may open.
+                  <a href={`/chapters?model=${encodeURIComponent(modelId)}`}>
+                    {t('detail.allChapters', { count: chapters.data.total })}
+                  </a>
+                ) : null}
               </section>
             ) : null}
 

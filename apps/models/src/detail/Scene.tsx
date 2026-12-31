@@ -1,6 +1,12 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { getAccessToken } from '@mish/auth';
-import { fromModelDetail, ModelViewer, type ModelDetailInput, type TextureChoice } from '@mish/3d-viewer';
+import {
+  fromModelDetail,
+  ModelViewer,
+  type ModelDetailInput,
+  type ModelViewerHandle,
+  type TextureChoice,
+} from '@mish/3d-viewer';
 import type { ModelOrientation } from '@mish/api-client/models';
 import { useTranslation } from '@mish/i18n';
 import styles from './ModelDetail.module.css';
@@ -13,15 +19,26 @@ import { useModelLearning } from './useLearning';
 export default function Scene({
   model,
   fileUrl,
+  areaName,
 }: {
   /** PV-14: with the model's `orientation` (MOD-034) the viewer's view cube names the views anatomically. */
   model: ModelDetailInput & { orientation?: ModelOrientation | null };
   /** Where the files come from; default the API (`downloadModelFile`). The form preview passes local files (#241). */
   fileUrl?: (modelId: string, fileId: string) => string;
+  /** #1001: the area a link asks for: shown on its texture, chosen. A name no area has does nothing. */
+  areaName?: string | null | undefined;
 }) {
   const { t } = useTranslation('models');
   const input = fromModelDetail(model, fileUrl ? { fileUrl } : {});
-  const [active, setActive] = useState<string | null>(null);
+  const wanted = areaName ? input?.areas.find((area) => area.label === areaName) : undefined;
+  const [active, setActive] = useState<string | null>(wanted?.textureId ?? null);
+  const viewerRef = useRef<ModelViewerHandle>(null);
+  const wantedId = wanted?.textureId;
+  const wantedColor = wanted?.color;
+  useEffect(() => {
+    if (!model.id || !wantedId || !wantedColor) return;
+    viewerRef.current?.highlightArea(model.id, wantedId, wantedColor);
+  }, [model.id, wantedId, wantedColor]);
   // T2 (AN-7): view time, gesture counts and texture clicks of a student; never in the form's preview (fileUrl).
   const learning = useModelLearning(model.id ?? null, !fileUrl);
   const choices: TextureChoice[] = [];
@@ -38,6 +55,7 @@ export default function Scene({
   return (
     <div className={styles.scene} {...learning.surface}>
       <ModelViewer
+        ref={viewerRef}
         models={input ? [input.model] : []}
         activeModelId={input?.model.id ?? null}
         activeTextureId={active}

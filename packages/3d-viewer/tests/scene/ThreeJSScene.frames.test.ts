@@ -453,6 +453,8 @@ describe('a frame for every change', { timeout: 15_000 }, () => {
 
     answer({
       target: [0, 0, 0],
+      look: [0, 0, 0],
+      framing: { modelRadius: 1, depth: 0, window: 0.5, compact: 0, reach: [] },
       normal: [0, 0, 1],
       direction: [0, 0, 1],
       distance: 2,

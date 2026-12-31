@@ -12,6 +12,12 @@ const rule = (selector: string) =>
     .map(([, , body]) => body!)
     .join(';');
 
+describe('the map of students’ choices', () => {
+  it('#1001: stands on the texture in grey, so its colour is not taken for an area’s', () => {
+    expect(rule('.picture')).toContain('filter: grayscale(1)');
+  });
+});
+
 describe('the table of students’ choices on a phone', () => {
   it('lets the headings wrap and keeps only the numbers on one line', () => {
     expect(rule('.table td.number')).toContain('white-space: nowrap');

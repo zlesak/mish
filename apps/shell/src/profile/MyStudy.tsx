@@ -105,7 +105,7 @@ function Tip({ tip }: { tip: LearningRecommendation }) {
       name={t('tips.area', { area: tip.area.areaName, model: tip.area.modelName })}
       action={
         <ButtonLink
-          href={links.model(tip.area.modelId)}
+          href={links.modelArea(tip.area.modelId, tip.area.areaName)}
           label={t('tips.linkLabel', { action, name: tip.area.modelName })}
         >
           {action}
