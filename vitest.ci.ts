@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { configDefaults, type ViteUserConfig } from 'vitest/config';
-import type { Reporter, TestModule, TestSpecification, Vitest } from 'vitest/node';
+import type { ReportedHookContext, Reporter, TestCase, TestModule, TestSpecification, Vitest } from 'vitest/node';
 
 type TestOptions = NonNullable<ViteUserConfig['test']>;
 
@@ -33,6 +33,9 @@ export function ciTimeouts(test: TestOptions): TestOptions {
  */
 export const STUCK_LIMITS = { silenceMs: 330_000, totalMs: 540_000 };
 
+/** Where a running file stands: what of it started last, and the tests that failed so far (printed only at its end). */
+type Place = { what: string; since: number; over: boolean; failed: number; first: string[] };
+
 type StuckOptions = { silenceMs: number; totalMs: number; end: (report: string) => void };
 
 /**
@@ -42,6 +45,7 @@ type StuckOptions = { silenceMs: number; totalMs: number; end: (report: string) 
  */
 export class StuckRunReporter implements Reporter {
   private readonly running = new Map<string, number>();
+  private readonly places = new Map<string, Place>();
   private total = 0;
   private ended = 0;
   private lastProgress = 0;
@@ -92,19 +96,33 @@ export class StuckRunReporter implements Reporter {
     this.progress();
   }
 
-  onHookStart(): void {
+  onHookStart(hook?: ReportedHookContext): void {
+    if (hook) this.started(hook.entity, `${hook.name} of `);
     this.progress();
   }
 
-  onHookEnd(): void {
+  onHookEnd(hook?: ReportedHookContext): void {
+    // The test goes on after a hook of its own.
+    if (hook?.entity.type === 'test') this.started(hook.entity, '');
+    else if (hook) this.over(hook.entity);
     this.progress();
   }
 
-  onTestCaseReady(): void {
+  onTestCaseReady(testCase?: TestCase): void {
+    if (testCase) this.started(testCase, '');
     this.progress();
   }
 
-  onTestCaseResult(): void {
+  onTestCaseResult(testCase?: TestCase): void {
+    if (testCase) {
+      const place = this.over(testCase);
+      const result = testCase.result();
+      if (place && result.state === 'failed') {
+        place.failed += 1;
+        const why = result.errors[0]?.message.split('\n')[0]?.slice(0, 200) ?? '';
+        if (place.first.length < 5) place.first.push(`${testCase.fullName}: ${why}`);
+      }
+    }
     this.progress();
   }
 
@@ -113,12 +131,39 @@ export class StuckRunReporter implements Reporter {
     this.progress();
   }
 
+  private started(entity: ReportedHookContext['entity'], hook: string): void {
+    const file = (entity.type === 'module' ? entity : entity.module).relativeModuleId;
+    const what = hook + (entity.type === 'module' ? 'the file' : `"${entity.fullName}"`);
+    const { failed = 0, first = [] } = this.places.get(file) ?? {};
+    this.places.set(file, { what, since: Date.now(), over: false, failed, first });
+  }
+
+  private over(entity: ReportedHookContext['entity']): Place | undefined {
+    const place = this.places.get((entity.type === 'module' ? entity : entity.module).relativeModuleId);
+    if (place) place.over = true;
+    return place;
+  }
+
+  private where(name: string, now: number): string {
+    const place = this.places.get(name);
+    if (!place) return '';
+    const seconds = Math.round((now - place.since) / 1000);
+    const state = place.over ? 'ended, nothing started since' : 'not ended';
+    return [
+      `\n    last started ${seconds} s ago (${state}): ${place.what}`,
+      ...(place.failed > 0 ? [`    ${place.failed} tests failed so far, the first:`] : []),
+      ...place.first.map((failure) => `      ${failure}`),
+    ].join('\n');
+  }
+
   private progress(): void {
     this.lastProgress = Date.now();
   }
 
   private report(reason: string, now: number): string {
-    const files = [...this.running].map(([name, since]) => `  ${name} (for ${Math.round((now - since) / 1000)} s)`);
+    const files = [...this.running].map(
+      ([name, since]) => `  ${name} (for ${Math.round((now - since) / 1000)} s)${this.where(name, now)}`,
+    );
     return [
       '',
       `Stuck test run in ${this.suite}: ${reason}. Ending it.`,
