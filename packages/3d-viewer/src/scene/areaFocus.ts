@@ -1,3 +1,12 @@
+import {
+  chooseView,
+  framingOf,
+  occlusionGrid,
+  viewCandidates,
+  viewDistance,
+  type Framing,
+  type ViewSample,
+} from './areaView';
 import { ALPHA_THRESHOLD, colorMatch } from './textureMask';
 import type { RGB } from './types';
 import { maskPixel, type UvSampling } from './uvSampling';
@@ -5,17 +14,18 @@ import { add, clean, closestOnTriangle, cross, dot, length, normalize, scale, su
 import { corner, toWorld, type FocusMesh, type WorldMesh } from './worldMesh';
 
 /**
- * Where the camera looks at a highlighted area (#268 "Natočení na oblast"). Pure functions over plain typed arrays, so
- * they run in the mask worker (no `three` there: the worker is an isolated script, @mish/mf-config) and in unit tests.
+ * Where the camera looks at a highlighted area (#268 "Natočení na oblast", #1001). Pure functions over plain typed
+ * arrays, so they run in the mask worker (no `three` there: the worker is an isolated script, @mish/mf-config) and in
+ * unit tests.
  *
- * - Target: the surface point of the area's largest connected part nearest to that part's area-weighted centroid. The
- *   centroid itself lies off the surface for a curved or concave area (inside the model), and between the parts of a
- *   split one.
- * - Normal: the area-weighted mean of the part's triangle normals, over every mesh of the model and every triangle.
- * - Distance: the part's bounding radius fills {@link FOCUS_FILL} of the narrower field of view, within the orbit limits.
- * - Occlusion: rays from the camera to the target and a few sample points of the part, against every triangle of the
- *   model. When the view along the normal is blocked, a bounded set of directions around the normal is tried; when
- *   all are blocked, the least occluded one wins and the blocking meshes are reported.
+ * - The camera looks at the middle of a compact model, at a long one on its longest axis level with the area
+ *   ({@link framingOf}), so turning goes around the model's middle and an end stays in the window.
+ * - Direction: chosen from points of the whole area ({@link chooseView}, ./areaView.ts): the present or the default view
+ *   when the area is well visible in it, else the direction that shows the most of it.
+ * - Distance: {@link viewDistance}.
+ * - Occlusion: rays from the camera to sample points of what should be seen, against every triangle of the model; what
+ *   blocks them is reported. When no direction shows the area (it is inside the model), a bounded set of directions
+ *   around its mean normal is tried and the least occluded one wins.
  */
 
 /** Pixels of the area in the (areas) texture, row by row from the top. */
@@ -32,17 +42,22 @@ export interface FocusView {
   aspect: number;
   minDistance: number;
   maxDistance: number;
+  /** Directions of the views worth keeping (from the model to the camera): the present one, the default one. */
+  preferred?: readonly Vec3[];
 }
 
 export interface AreaFocus {
-  /** Where the camera looks: on the area's surface. */
+  /** A point on the surface of the area's largest part. */
   target: Vec3;
+  /** What the camera looks at and turns around: see {@link framingOf}. */
+  look: Vec3;
+  framing: Framing;
   /** Area-weighted mean normal of the area's largest part. */
   normal: Vec3;
-  /** Unit vector from the target to the camera (the normal, or another direction when that one is occluded). */
+  /** Unit vector from `look` to the camera. */
   direction: Vec3;
   distance: number;
-  /** `target + direction · distance`. */
+  /** `look + direction · distance`. */
   position: Vec3;
   /** Bounding radius of the largest part around the target. */
   radius: number;
@@ -315,7 +330,7 @@ function describePart(tris: AreaTriangles, part: readonly number[]) {
   return { target, normal, radius: Math.max(radius, 1e-9) };
 }
 
-/** Camera distance at which a sphere of `radius` spans {@link FOCUS_FILL} of the narrower half field of view. */
+/** Camera distance from the area at which a sphere of `radius` spans {@link FOCUS_FILL} of the narrower half field of view. */
 export function focusDistance(radius: number, view: FocusView): number {
   const halfV = view.fovY / 2;
   const halfH = Math.atan(Math.tan(halfV) * view.aspect);
@@ -450,57 +465,169 @@ function occlusionFrom(world: readonly WorldMesh[], from: Vec3, samples: readonl
   return { occlusion: considered ? blocked / considered : 1, occluders };
 }
 
+/** Most points of an area the view is chosen by. */
+const MAX_VIEW_SAMPLES = 384;
+/** A part smaller than this share of its area does not ask for a view of its own. */
+const MIN_PART_SHARE = 0.05;
+/** The chosen and the correct area of a result in one view: a tie goes to the correct one. */
+const CORRECT_SHARE = 0.6;
+
+const centreOf = (tris: AreaTriangles, t: number): Vec3 =>
+  scale(add(add(vertexOf(tris, t, 0), vertexOf(tris, t, 1)), vertexOf(tris, t, 2)), 1 / 3);
+
+/** Points of one area, evenly by surface; every part worth one gets some. */
+function viewSamples(tris: AreaTriangles, parts: readonly number[][], share: number, firstPart: number): ViewSample[] {
+  const surfaces = parts.map((part) => part.reduce((sum, t) => sum + triangleArea(tris, t), 0));
+  const total = surfaces.reduce((sum, a) => sum + a, 0);
+  const out: ViewSample[] = [];
+  if (!(total > 0)) return out;
+  parts.forEach((part, p) => {
+    const whole = surfaces[p]! / total;
+    if (!(whole > 0)) return;
+    const count = Math.min(MAX_VIEW_SAMPLES, Math.max(whole < MIN_PART_SHARE ? 1 : 12, Math.round(whole * 256)));
+    let passed = 0;
+    let at = 0;
+    for (const t of part) {
+      passed += triangleArea(tris, t);
+      let taken = 0;
+      while (at < count && ((at + 0.5) * surfaces[p]!) / count <= passed) {
+        at++;
+        taken++;
+      }
+      if (taken === 0) continue;
+      // Several points in one large triangle are spread over it.
+      const [a, b, c] = [vertexOf(tris, t, 0), vertexOf(tris, t, 1), vertexOf(tris, t, 2)];
+      const normal = normalize(triangleCross(tris, t));
+      for (let k = 0; k < taken; k++) {
+        const r = Math.sqrt((k + 0.5) / taken);
+        const q = (k * 0.618034 + 0.5) % 1;
+        const point =
+          taken === 1 ? centreOf(tris, t) : add(add(scale(a, 1 - r), scale(b, r * (1 - q))), scale(c, r * q));
+        out.push({
+          point,
+          normal,
+          weight: (share * whole) / count,
+          part: whole < MIN_PART_SHARE ? -1 : firstPart + p,
+        });
+      }
+    }
+  });
+  return out;
+}
+
+/** The middle of the model's box and the radius of the sphere around it. */
+function middleOf(world: readonly WorldMesh[]) {
+  const min: [number, number, number] = [Infinity, Infinity, Infinity];
+  const max: [number, number, number] = [-Infinity, -Infinity, -Infinity];
+  for (const mesh of world)
+    for (let i = 0; i < mesh.positions.length; i++) {
+      const c = mesh.positions[i]!;
+      const k = i % 3;
+      if (c < min[k]!) min[k] = c;
+      if (c > max[k]!) max[k] = c;
+    }
+  const centre: Vec3 = [(min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2];
+  const size = sub(max, min);
+  return { centre, size, radius: Math.max(length(size) / 2, 1e-9) };
+}
+
+/** The model as every focus of one highlight needs it. */
+export function prepareModel(meshes: readonly FocusMesh[]) {
+  const world = meshes.map(toWorld);
+  return {
+    meshes,
+    world,
+    triangles: world.reduce((sum, m) => sum + m.triangles, 0),
+    ...middleOf(world),
+    hidden: occlusionGrid(world),
+  };
+}
+
+export type PreparedModel = ReturnType<typeof prepareModel>;
+
 /**
- * The whole focus: area triangles of every mesh, the largest part, its target, normal and radius, the distance, then
- * the first unoccluded candidate direction (or the least occluded one). `null` when no triangle shows the area.
+ * The whole focus: area triangles of every mesh, the direction that shows them, the distance. With `also` (the chosen
+ * area beside the correct one of a result) the direction shows both where one can; the rest describes the area of
+ * `mask`. `null` when no triangle shows that area.
  */
 export function computeAreaFocus(input: {
   meshes: readonly FocusMesh[];
   mask: AreaMask;
   sampling: UvSampling;
   view: FocusView;
+  also?: AreaMask | undefined;
+  model?: PreparedModel | undefined;
 }): AreaFocus | null {
-  const world = input.meshes.map(toWorld);
-  const tris = collectAreaTriangles(input.meshes, world, input.mask, input.sampling);
-  if (tris.count === 0) return null;
-  const parts = connectedParts(tris);
+  const model = input.model ?? prepareModel(input.meshes);
+  const { world, centre, radius: modelRadius } = model;
+  const areaOf = (mask: AreaMask) => {
+    const tris = collectAreaTriangles(input.meshes, world, mask, input.sampling);
+    return tris.count === 0 ? null : { tris, parts: connectedParts(tris) };
+  };
+  const area = areaOf(input.mask);
+  if (!area) return null;
+  const { tris, parts } = area;
   const part = parts[0]!;
   const { target, normal, radius } = describePart(tris, part);
-  const distance = focusDistance(radius, input.view);
 
-  const totalTriangles = world.reduce((sum, m) => sum + m.triangles, 0);
-  const plan = occlusionPlan(totalTriangles);
-  const samples: Sample[] = [{ point: target, normal }];
-  const extra = Math.min(plan.samples - 1, part.length);
-  for (let k = 0; k < extra; k++) {
-    const t = part[Math.floor(((k + 0.5) * part.length) / extra)]!;
-    const centre = scale(add(add(vertexOf(tris, t, 0), vertexOf(tris, t, 1)), vertexOf(tris, t, 2)), 1 / 3);
-    samples.push({ point: centre, normal: normalize(triangleCross(tris, t)) });
+  const other = input.also ? areaOf(input.also) : null;
+  const samples = viewSamples(tris, parts, other ? CORRECT_SHARE : 1, 0);
+  if (other) samples.push(...viewSamples(other.tris, other.parts, 1 - CORRECT_SHARE, parts.length));
+
+  const preferred = (input.view.preferred ?? []).filter((d) => length(d) > 0).map((d) => offPole(normalize(d)));
+  // Seen from about where the camera will stand.
+  const eye = { centre, distance: focusDistance(modelRadius * 0.6, input.view) };
+  // In a result the correct area stays well visible; the chosen one is added only where that holds.
+  const must = other ? viewSamples(tris, parts, 1, 0) : undefined;
+  const chosen = chooseView(samples, model.hidden, preferred, [offPole(normal), ...viewCandidates()], eye, must);
+
+  const plan = occlusionPlan(model.triangles);
+  const rays: Sample[] = [];
+  if (chosen) {
+    const count = Math.min(plan.samples, chosen.seen.length);
+    for (let k = 0; k < count; k++) rays.push(chosen.seen[Math.floor(((k + 0.5) * chosen.seen.length) / count)]!);
+  } else {
+    rays.push({ point: target, normal });
+    const extra = Math.min(plan.samples - 1, part.length);
+    for (let k = 0; k < extra; k++) {
+      const t = part[Math.floor(((k + 0.5) * part.length) / extra)]!;
+      rays.push({ point: centreOf(tris, t), normal: normalize(triangleCross(tris, t)) });
+    }
   }
 
-  const candidates = candidateDirections(normal).slice(0, plan.candidates).map(offPole);
+  const box = { centre, radius: modelRadius, size: model.size };
+  const placed = (direction: Vec3, seen: readonly ViewSample[]) => {
+    const { framing, look } = framingOf(seen, direction, box, { point: target, radius });
+    const distance = viewDistance(framing, input.view);
+    return { framing, look, distance, position: add(look, scale(direction, distance)) };
+  };
+
+  const candidates = chosen ? [chosen.direction] : candidateDirections(normal).slice(0, plan.candidates).map(offPole);
   const scores: number[] = [];
   const blockers: Set<number>[] = [];
   for (const direction of candidates) {
-    const result = occlusionFrom(world, add(target, scale(direction, distance)), samples);
+    const result = occlusionFrom(world, placed(direction, chosen?.seen ?? []).position, rays);
     scores.push(result.occlusion);
     blockers.push(result.occluders);
     if (result.occlusion === 0) break;
   }
-  const chosen = pickLeastOccluded(scores);
-  const direction = candidates[chosen]!;
-  const occlusion = scores[chosen]!;
+  const best = pickLeastOccluded(scores);
+  const direction = candidates[best]!;
+  const occlusion = scores[best]!;
+  const { framing, look, distance, position } = placed(direction, chosen?.seen ?? []);
   return {
     target: clean(target),
+    look: clean(look),
+    framing,
     normal: clean(normal),
     direction: clean(direction),
     distance,
-    position: clean(add(target, scale(direction, distance))),
+    position: clean(position),
     radius,
     parts: parts.length,
     triangles: tris.count,
     occluded: occlusion > 0,
     occlusion,
-    occluders: occlusion > 0 ? [...blockers[chosen]!].sort((a, b) => a - b).map((m) => world[m]!.name) : [],
+    occluders: occlusion > 0 ? [...blockers[best]!].sort((a, b) => a - b).map((m) => world[m]!.name) : [],
   };
 }

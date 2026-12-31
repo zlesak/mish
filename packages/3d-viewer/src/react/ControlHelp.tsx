@@ -1,11 +1,15 @@
 import { useTranslation } from '@mish/i18n';
-import { SHORTCUT_LABELS, type ShortcutCommand } from '../scene/CameraActions';
+import { SHORTCUT_LABELS, type ShortcutCommand, type ViewPreset } from '../scene/CameraActions';
+import { CUBE_VIEWS, validOrientation, type ViewOrientation } from './cubeGeometry';
 import { useMediaQuery } from './useMediaQuery';
+import { useViewNames } from './viewNames';
 import styles from './ControlHelp.module.css';
 
 export interface ControlHelpProps {
   /** Area callouts are offered (never in a quiz): only then L is a key of the viewer. */
   callouts: boolean;
+  /** The model's orientation: with it the views have names and the cube is offered (#1001). */
+  orientation?: ViewOrientation | undefined;
 }
 
 /** Keys of one row: the viewer's shortcuts (their labels come from the keymap), or the view cube's own keys. */
@@ -30,14 +34,19 @@ const caps = (label: string) =>
  * The control help (#857): one line for each action – what it does, and how by touch, by mouse and by keys – in groups.
  * On a touch screen the touch comes first.
  */
-export function ControlHelp({ callouts }: ControlHelpProps) {
+export function ControlHelp({ callouts, orientation }: ControlHelpProps) {
   const { t } = useTranslation('viewer');
   const touchFirst = useMediaQuery('(pointer: coarse)');
 
-  const view = (axis: string, command: ShortcutCommand): Row => ({
-    action: t('controls.viewFrom', { axis }),
-    commands: [command],
-  });
+  const named = validOrientation(orientation) ? orientation : undefined;
+  const { latinName, fromName } = useViewNames(named);
+  const view = (preset: ViewPreset): Row => {
+    const side = CUBE_VIEWS.find(({ id }) => id === preset)!;
+    return {
+      action: t('controls.viewNamed', { from: fromName(side), latin: latinName(side).toLowerCase() }),
+      commands: [`view:${preset}`],
+    };
+  };
   const groups: { title: string; rows: Row[] }[] = [
     {
       title: t('help.turning'),
@@ -72,12 +81,7 @@ export function ControlHelp({ callouts }: ControlHelpProps) {
       title: t('help.views'),
       rows: [
         { action: t('controls.reset'), commands: ['reset'] },
-        view('+Z', 'view:+z'),
-        view('+X', 'view:+x'),
-        view('+Y', 'view:+y'),
-        view('−Z', 'view:-z'),
-        view('−X', 'view:-x'),
-        view('−Y', 'view:-y'),
+        ...(named ? (['+z', '+x', '+y', '-z', '-x', '-y'] as const).map(view) : []),
       ],
     },
     {
@@ -89,21 +93,25 @@ export function ControlHelp({ callouts }: ControlHelpProps) {
       ],
     },
     { title: t('controls.fullscreen'), rows: [{ action: t('help.fullscreen'), commands: ['fullscreen'] }] },
-    {
-      title: t('help.cube'),
-      rows: [
-        {
-          action: t('help.cubePick'),
-          touch: t('help.tapCube'),
-          mouse: t('help.clickCube'),
-          keys: ['Enter', t('help.space')],
-        },
-        { action: t('help.cubeEnter'), keys: ['Tab'] },
-        { action: t('help.cubeAxis', { axis: 'X' }), keys: ['←', '→'] },
-        { action: t('help.cubeAxis', { axis: 'Y' }), keys: ['↑', '↓'] },
-        { action: t('help.cubeAxis', { axis: 'Z' }), keys: ['PageUp', 'PageDown'] },
-      ],
-    },
+    ...(named
+      ? [
+          {
+            title: t('help.cube'),
+            rows: [
+              {
+                action: t('help.cubePick'),
+                touch: t('help.tapCube'),
+                mouse: t('help.clickCube'),
+                keys: ['Enter', t('help.space')],
+              },
+              { action: t('help.cubeEnter'), keys: ['Tab'] },
+              { action: t('help.cubeAxis', { axis: 'X' }), keys: ['←', '→'] },
+              { action: t('help.cubeAxis', { axis: 'Y' }), keys: ['↑', '↓'] },
+              { action: t('help.cubeAxis', { axis: 'Z' }), keys: ['PageUp', 'PageDown'] },
+            ],
+          },
+        ]
+      : []),
   ];
 
   const ways = (row: Row) => {

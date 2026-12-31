@@ -23,7 +23,6 @@ import {
   stepView,
   termsOf,
   turned,
-  viewText,
   type ViewOrientation,
 } from '../../src/react/cubeGeometry';
 
@@ -192,13 +191,10 @@ describe('#290 the 26 views', () => {
     ]);
   });
 
-  it('ids and axis texts: the signed axes in the order x, y, z (U+2212 for minus)', () => {
+  it('ids: the signed axes in the order x, y, z', () => {
     const byId = (id: string) => CUBE_VIEWS.find((v) => v.id === id)!;
     expect(byId('+x+z').vector).toEqual([1, 0, 1]);
     expect(byId('-x+y-z').vector).toEqual([-1, 1, -1]);
-    expect(viewText(byId('+x').vector)).toBe('+X');
-    expect(viewText(byId('+x+z').vector)).toBe('+X +Z');
-    expect(viewText(byId('-x+y-z').vector)).toBe('\u2212X +Y \u2212Z');
   });
 
   it('every view has a vector of its own and is found again from the camera looking along it', () => {

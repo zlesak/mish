@@ -76,6 +76,9 @@
   min-block-size: var(--mish-size-target-min);
   aspect-ratio: auto 1;
   background: var(--mish-color-surface-sunken);
+
+  /* #1001: in grey, so the map's colour is not taken for one of the areas' own. */
+  filter: grayscale(1);
 }
 
 .layer {

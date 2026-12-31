@@ -73,7 +73,7 @@
         },
         "items": [
           {
-            "content": "Volitelně nastavte <b>Anatomickou orientaci</b>: zvolte <b>Nastavit orientaci</b> a vyberte, která osa modelu míří dopředu (anteriorně) a která nahoru (kraniálně). Kostka pohledů pak pojmenuje pohledy anatomicky (Anterior, Cranialis…). Když vyberete osu druhého směru, oba směry se vymění. Orientaci jde změnit i později v úpravě modelu.",
+            "content": "Volitelně nastavte <b>Anatomickou orientaci</b>: zvolte <b>Nastavit orientaci</b> a vyberte, která osa modelu míří dopředu (anteriorně) a která nahoru (kraniálně). Kostka pohledů pak pojmenuje pohledy anatomicky (například Zepředu (anterior)); bez orientace pohledy názvy nemají a <b>Kontrola</b> to u modelu zmíní. Když vyberete osu druhého směru, oba směry se vymění. Orientaci jde změnit i později v úpravě modelu.",
             "meta": {},
             "items": []
           }
