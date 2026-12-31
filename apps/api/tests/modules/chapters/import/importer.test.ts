@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { checkChapter } from '@mish/content';
 import { parseContent } from '@mish/content/schema';
 import { ciMs } from '@mish/service-kit/testing';
-import { importMoodleArchive } from '../../../../src/modules/chapters/import/importer';
+import { importMoodleArchive, type NothingImportedError } from '../../../../src/modules/chapters/import/importer';
 import {
   ArchiveRejectedError,
   IMPORT_LIMITS,
@@ -143,7 +143,9 @@ describe('a Moodle book becomes a draft chapter', () => {
   });
 
   it('an image whose bytes do not match its extension is refused (IMAGE_INVALID)', async () => {
-    const zip = oneChapter(page('<p><img src="a.png" alt="a"></p>'), [{ name: 'a.png', data: '<script>x</script>' }]);
+    const zip = oneChapter(page('<p>Text.</p><p><img src="a.png" alt="a"></p>'), [
+      { name: 'a.png', data: '<script>x</script>' },
+    ]);
     const { summary } = await run(zip);
     expect(summary.skipped).toContainEqual(expect.objectContaining({ code: 'IMAGE_INVALID' }));
   });
@@ -176,10 +178,97 @@ describe('a Moodle book becomes a draft chapter', () => {
     const { summary, content } = await run(zip, { ...IMPORT_LIMITS, documentBytes: 200 * 1024 });
     expect(summary.subchapters).toBe(2);
     expect(summary.skipped).toContainEqual(
-      expect.objectContaining({ code: 'CONTENT_LIMIT', params: { reason: 'document' } }),
+      expect.objectContaining({ code: 'CONTENT_LIMIT', params: expect.objectContaining({ reason: 'document' }) }),
     );
     expect(Buffer.byteLength(JSON.stringify(content))).toBeLessThan(200 * 1024 + 1024);
     expect(content.blocks.filter((b) => b.type === 'header' && b.data.level === 1)).toHaveLength(2);
+    // Every page left out is named, not only the first.
+    expect(summary.skipped.map((s) => s.source)).toEqual(['p2.html', 'p3.html', 'p4.html']);
+  });
+
+  const pages = (...bodies: string[]) => {
+    const items = bodies.map((_, i) => ({ ref: `r${i}`, title: `S${i}` }));
+    return buildZip([
+      {
+        name: 'imsmanifest.xml',
+        data: manifest({ items, resources: items.map((it, i) => ({ id: it.ref, href: `p${i}.html` })) }),
+      },
+      ...bodies.map((body, i): FixtureEntry => ({ name: `p${i}.html`, data: page(body), method: 0 })),
+    ]);
+  };
+  const long = `<p>${'slovo '.repeat(3000)}</p>`;
+
+  it('a page after one that does not fit the document is still taken over', async () => {
+    const zip = pages(long, '<p>krátká</p>');
+    const { summary, content } = await run(zip, { ...IMPORT_LIMITS, documentBytes: 4 * 1024 });
+    expect(summary.subchapters).toBe(1);
+    expect(summary.skipped.map((s) => s.source)).toEqual(['p0.html']);
+    expect(content.blocks.map((b) => b.type)).toEqual(['header', 'paragraph']);
+  });
+
+  it('the headings of pages left out do not count against the limit', async () => {
+    const zip = pages(long, long, long, long, long, '<p>krátká</p>');
+    const { summary, content } = await run(zip, { ...IMPORT_LIMITS, documentBytes: 400 });
+    expect(summary.subchapters).toBe(1);
+    expect(content.blocks.map((b) => b.type)).toEqual(['header', 'paragraph']);
+  });
+
+  it('nine pages that did not fit, then a short one: it is taken over', async () => {
+    const zip = pages(...Array.from({ length: 9 }, () => long), '<p>krátká</p>');
+    const { summary } = await run(zip, { ...IMPORT_LIMITS, documentBytes: 4 * 1024 });
+    expect(summary.subchapters).toBe(1);
+    expect(summary.skipped).toHaveLength(9);
+  });
+
+  it('ten pages that did not fit, then two short ones: both are listed', async () => {
+    const zip = pages('<p>první</p>', ...Array.from({ length: 10 }, () => long), '<p>a</p>', '<p>b</p>');
+    const { summary } = await run(zip, { ...IMPORT_LIMITS, documentBytes: 4 * 1024 });
+    expect(summary.subchapters).toBe(1);
+    expect(summary.skipped.map((s) => s.source)).toEqual(Array.from({ length: 12 }, (_, i) => `p${i + 1}.html`));
+  });
+
+  it.each([
+    ['a page too complex to convert', '<br>'.repeat(30_000), 'HTML_TOO_COMPLEX'],
+    ['a page of which only the heading would come', '<img src="gone.png" alt="">', 'MISSING_IMAGE'],
+  ])('%s among others leaves no heading, is not counted and is listed with its title', async (_, body, code) => {
+    const { summary, content } = await run(pages(body, '<p>ok</p>'));
+    expect(summary.subchapters).toBe(1);
+    expect(content.blocks.map((b) => b.type)).toEqual(['header', 'paragraph']);
+    expect(summary.skipped).toEqual([
+      expect.objectContaining({ code, params: expect.objectContaining({ title: 'S0' }) }),
+    ]);
+  });
+
+  it('a page whose only picture cannot be stored leaves no heading either', async () => {
+    const zip = pages(`<p><img src="data:image/png;base64,${PNG_1PX.toString('base64')}" alt=""></p>`, '<p>ok</p>');
+    const storeImage = async () => ({ skip: { code: 'IMAGE_INVALID' } });
+    const { summary, content } = await importMoodleArchive(bufferSource(zip), { storeImage });
+    expect(summary.skipped).toEqual([{ code: 'IMAGE_INVALID', source: 'p0.html', params: { title: 'S0' } }]);
+    expect(summary.subchapters).toBe(1);
+    expect(content.blocks.map((b) => b.type)).toEqual(['header', 'paragraph']);
+  });
+
+  it('after ten pages that did not fit, the rest is listed without being tried', async () => {
+    const zip = pages('<p>první</p>', ...Array.from({ length: 10 }, () => long), '<p>krátká</p>');
+    const { summary } = await run(zip, { ...IMPORT_LIMITS, documentBytes: 4 * 1024 });
+    expect(summary.subchapters).toBe(1);
+    expect(summary.skipped.map((s) => s.source)).toEqual(Array.from({ length: 11 }, (_, i) => `p${i + 1}.html`));
+  });
+
+  it('the only page is over the document limit: nothing is taken over', async () => {
+    await expect(run(pages(long), { ...IMPORT_LIMITS, documentBytes: 4 * 1024 })).rejects.toMatchObject({
+      name: 'NothingImportedError',
+      skipped: [{ code: 'CONTENT_LIMIT', source: 'p0.html', params: { reason: 'document' } }],
+    });
+  });
+
+  it('the only content is an inline picture that cannot be stored: nothing is taken over', async () => {
+    const zip = pages(`<p><img src="data:image/png;base64,${PNG_1PX.toString('base64')}" alt=""></p>`);
+    const storeImage = async () => ({ skip: { code: 'IMAGE_INVALID' } });
+    await expect(importMoodleArchive(bufferSource(zip), { storeImage })).rejects.toMatchObject({
+      name: 'NothingImportedError',
+      skipped: [{ code: 'IMAGE_INVALID' }],
+    });
   });
 
   it('CH-024: no manifest → notMoodleExport; CH-028: nothing to convert → noContent', async () => {
@@ -273,7 +362,10 @@ describe('hostile archives: refused, with memory measured', () => {
   it('worst page for the node cap (1 MiB of tiny elements) → HTML_TOO_COMPLEX, measured', async () => {
     const zip = oneChapter(page('<i>x</i>'.repeat(120_000)));
     let codes: string[] = [];
-    const growth = await peakGrowth(async () => (codes = (await run(zip)).summary.skipped.map((s) => s.code)));
+    // The only page of the book: nothing is taken over, the reason travels with the error (#978).
+    const growth = await peakGrowth(() =>
+      run(zip).catch((e: NothingImportedError) => (codes = e.skipped.map((s) => s.code))),
+    );
     expect(codes).toContain('HTML_TOO_COMPLEX');
     console.info(`[M2-11 measure] 1 MiB of elements: peak growth ${(growth / MiB).toFixed(1)} MiB`);
     expect(growth).toBeLessThan(64 * MiB);

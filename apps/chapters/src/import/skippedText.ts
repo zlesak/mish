@@ -52,7 +52,7 @@ export function skippedText(t: TFunction<'chapters'>, item: MoodleImportSummaryS
     case 'TEXT_TRUNCATED':
       return t('chapters:import.skipped.TEXT_TRUNCATED');
     case 'CONTENT_LIMIT':
-      return t('chapters:import.skipped.CONTENT_LIMIT');
+      return t('chapters:import.skipped.CONTENT_LIMIT', { reason: str(item, 'reason') });
     case 'SUBCHAPTER_LIMIT':
       return t('chapters:import.skipped.SUBCHAPTER_LIMIT');
     case 'MAIN_AREAS_DROPPED':

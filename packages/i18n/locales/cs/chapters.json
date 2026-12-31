@@ -758,6 +758,12 @@
       "openEditor": "Otevřít v editoru",
       "source": "{text} · {source}"
     },
+    "nothing": {
+      "title": "Nic se neimportovalo",
+      "new": "Ze souboru se nedá převzít žádná stránka, proto kapitola nevznikla.",
+      "target": "Ze souboru se nedá převzít žádná stránka, proto se nic nepřidalo a kapitola zůstala beze změny.",
+      "empty": "Stránky v souboru nemají žádný obsah, proto se nic nenahradilo a kapitola zůstala beze změny."
+    },
     "failed": {
       "title": "Tento soubor neumíme importovat",
       "guide": "V Moodle zvolte u knihy Správa → Stáhnout knihu (IMS CP) a nahrajte stažený soubor ZIP.",
@@ -794,7 +800,7 @@
       "ARCHIVE_LINK": "{count, plural, one {Odkaz uvnitř archivu nepřeveden, zůstal text} few {# odkazy uvnitř archivu nepřevedeny, zůstal text} other {# odkazů uvnitř archivu nepřevedeno, zůstal text}}",
       "IMAGE_IN_INLINE": "Obrázek v seznamu, tabulce, citaci nebo nadpisu",
       "TEXT_TRUNCATED": "Příliš dlouhý text zkrácen",
-      "CONTENT_LIMIT": "Kapitola dosáhla limitu velikosti, zbytek nepřeveden",
+      "CONTENT_LIMIT": "{reason, select, document {Stránka se nevešla do limitu velikosti kapitoly} other {Kapitola dosáhla limitu velikosti, zbytek nepřeveden}}",
       "SUBCHAPTER_LIMIT": "Kapitola knihy nad limit 500 podkapitol",
       "MORE_SKIPPED": "{count, plural, one {a ještě # další} few {a ještě # další} other {a ještě # dalších}}",
       "other": "Nepřevedená část",

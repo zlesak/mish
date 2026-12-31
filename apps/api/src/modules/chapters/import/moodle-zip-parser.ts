@@ -25,7 +25,7 @@ export interface ParsedChapter {
   readonly subChapters: readonly ParsedSubChapter[];
   readonly allImages: ReadonlyMap<string, ZipEntry>;
   /** Items that became nothing (CH-028), for the import summary. */
-  readonly skipped: readonly { code: string; source: string }[];
+  readonly skipped: readonly { code: string; source: string; params?: { title: string } }[];
 }
 
 export const MANIFEST = 'imsmanifest.xml';
@@ -82,7 +82,9 @@ export async function parseMoodleZip(
   const find = (path: string | null): ZipEntry | undefined => (path === null ? undefined : archive.entries.get(path));
   const subChapters: ParsedSubChapter[] = [];
   const allImages = new Map<string, ZipEntry>();
-  const skipped: { code: string; source: string }[] = sure ? [] : [{ code: 'PAGE_ENCODING', source: MANIFEST }];
+  const skipped: { code: string; source: string; params?: { title: string } }[] = sure
+    ? []
+    : [{ code: 'PAGE_ENCODING', source: MANIFEST }];
   // One image map per resource, shared by every item that points at it, keyed by the archive entry it resolves to
   // (DEVCR-M2-11 MAJOR-3: 500 items × 8000 hrefs of one resource were 4 M map entries). At most one key per entry.
   const byResource = new Map<string, ReadonlyMap<string, ZipEntry>>();
@@ -102,6 +104,10 @@ export async function parseMoodleZip(
     byResource.set(id, images);
     return images;
   };
+  const named = (title: string) => {
+    const name = title.trim().slice(0, 500);
+    return name ? { params: { title: name } } : {};
+  };
   for (const item of manifest.items) {
     // CH-028: an item without identifierref is a container, not a subchapter.
     if (item.identifierRef === '') continue;
@@ -110,11 +116,11 @@ export async function parseMoodleZip(
     const html = resource ? find(resolveArchivePath('', source)) : undefined;
     if (html === undefined) {
       // CH-028: a subchapter whose HTML is missing is not taken over.
-      skipped.push({ code: 'MISSING_HTML', source });
+      skipped.push({ code: 'MISSING_HTML', source, ...named(item.title) });
       continue;
     }
     if (subChapters.length >= limits.subchapters) {
-      skipped.push({ code: 'SUBCHAPTER_LIMIT', source });
+      skipped.push({ code: 'SUBCHAPTER_LIMIT', source, ...named(item.title) });
       continue;
     }
     const images = imagesOf(item.identifierRef, resource!);
