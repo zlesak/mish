@@ -786,3 +786,24 @@ it.each([
     expect(editor.state.selection).toBeInstanceOf(EndLine);
   });
 });
+
+// Back in the gap, by what is found there or by being back where it began: the line again, nothing left selected.
+it.each([
+  ['down', 9],
+  ['up', 3],
+] as const)('a drag %s and back gives the line again, and out again selects again', (_way, pos) => {
+  start([h('a', 'Alfa'), h('b', 'Beta')], false);
+  clickUnder(0, () => {
+    const line = editor.state.selection.from;
+    const move = (clientX: number, found: number) => {
+      editor.view.posAtCoords = () => ({ pos: found, inside: -1, affinity: 1 });
+      document.dispatchEvent(new MouseEvent('mousemove', { clientX, clientY: 60, buttons: 1 }));
+      return editor.state.selection;
+    };
+    for (const back of [() => move(40, line), () => move(2, pos)]) {
+      expect(move(40, pos).empty).toBe(false);
+      expect(back()).toBeInstanceOf(EndLine);
+    }
+    expect(move(40, pos).head).toBe(pos);
+  });
+});

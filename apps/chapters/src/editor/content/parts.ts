@@ -207,12 +207,14 @@ function dragFromEndLine(view: EditorView, press: MouseEvent) {
   };
   const move = (event: MouseEvent) => {
     if (!(event.buttons & 1)) return stop();
-    if (Math.hypot(event.clientX - press.clientX, event.clientY - press.clientY) <= TAP_PX) return;
-    const to = view.posAtCoords({ left: event.clientX, top: event.clientY });
-    // Still in the gap: a selection from here to here would be read on into the name below.
-    if (!to || to.pos === from) return;
-    const { doc } = view.state;
-    view.dispatch(view.state.tr.setSelection(TextSelection.between(doc.resolve(from), doc.resolve(to.pos))));
+    const near = Math.hypot(event.clientX - press.clientX, event.clientY - press.clientY) <= TAP_PX;
+    const to = near ? null : view.posAtCoords({ left: event.clientX, top: event.clientY });
+    if (!near && !to) return;
+    const { doc, selection } = view.state;
+    // Back in the gap, the line again: a selection from here to here would be read on into the name below.
+    const next =
+      !to || to.pos === from ? EndLine.at(doc, from) : TextSelection.between(doc.resolve(from), doc.resolve(to.pos));
+    if (!next.eq(selection)) view.dispatch(view.state.tr.setSelection(next));
   };
   root.addEventListener('mousemove', move);
   root.addEventListener('mouseup', stop);
