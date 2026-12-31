@@ -5,9 +5,7 @@
   position: sticky;
   z-index: var(--mish-z-header);
 
-  /* Painted after the scene, which has the same layer and comes later: the layouts give each column its place in the
-     grid, so this moves nothing. Tab follows the DOM: the panel, the edge, the scene. */
-  order: 1;
+  /* A sticky scene is a layer lower (--mish-z-scene): WebKit does not paint by `order`. */
   inset-block-start: var(--mish-header-offset, 0);
   align-self: start;
   inline-size: 0;
@@ -49,12 +47,12 @@
 }
 
 .separator:hover::before,
-.separator:focus-visible::before,
-.edge[data-dragging] .separator::before {
+.edge[data-dragging] .separator::before,
+.edge:not([data-quiet]) .separator:focus-visible::before {
   border-inline-start: var(--mish-border-width-strong) solid var(--mish-color-steel);
 }
 
-.separator:focus-visible {
+.edge:not([data-quiet]) .separator:focus-visible {
   outline: var(--mish-focus-width) solid var(--mish-color-focus);
   outline-offset: calc(-1 * var(--mish-focus-width));
 }
@@ -109,13 +107,19 @@
 }
 
 /* The ring is the bulge's own line; the transparent outline still shows where the focus is in forced colours. */
-.handle:focus-visible {
+.edge:not([data-quiet]) .handle:focus-visible {
   outline: var(--mish-focus-width) solid transparent;
 }
 
-.handle:focus-visible .bulge {
+.edge:not([data-quiet]) .handle:focus-visible .bulge {
   stroke: var(--mish-color-focus);
   stroke-width: var(--mish-focus-width);
+}
+
+/* Focused by a mouse or a finger (SidePanelEdge): no ring, the browser's included. */
+.edge[data-quiet] .separator:focus-visible,
+.edge[data-quiet] .handle:focus-visible {
+  outline-color: transparent;
 }
 
 /* A drawing is not given the system colours by itself. */
@@ -126,7 +130,7 @@
     stroke: buttontext;
   }
 
-  .handle:focus-visible .bulge {
+  .edge:not([data-quiet]) .handle:focus-visible .bulge {
     stroke: highlight;
   }
   /* stylelint-enable scale-unlimited/declaration-strict-value */

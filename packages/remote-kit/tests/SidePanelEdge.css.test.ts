@@ -26,4 +26,17 @@ describe('what lies over the scene', () => {
     );
     expect(rule('.handle')).toContain('touch-action: none;');
   });
+
+  it('stands above a sticky scene by the layer, not by the order of painting (WebKit)', () => {
+    expect(rule('.edge')).toContain('z-index: var(--mish-z-header);');
+    expect(rule('.edge')).not.toContain('order:');
+    for (const [file, selector] of [
+      ['models/src/detail/DetailColumns.module.css', '.layout:not([data-plain]) .stage'],
+      ['chapters/src/reader/Reader.module.css', '.columns:not([data-plain]) .model'],
+    ] as const) {
+      const sheet = fs.readFileSync(path.join(__dirname, '../../../apps', file), 'utf8');
+      const wide = sheet.slice(sheet.indexOf('(width >= 64rem)'));
+      expect(wide).toContain(`${selector} {\n    position: sticky;\n    z-index: var(--mish-z-scene);`);
+    }
+  });
 });

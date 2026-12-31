@@ -124,7 +124,10 @@ export function SidePanelEdge({ labels, folded, onFold, onFocus, onBlur }: SideP
     separator.setAttribute('aria-valuetext', labels.value(now));
   };
 
-  /** The scene is the edge's next neighbour; a control near its left side moves the handle up or down. */
+  /**
+   * The handle stands in the middle of the part of the edge in sight, above the bars at the foot of the window. The scene
+   * is the edge's next neighbour; a control near its left side moves the handle up or down.
+   */
   const place = () => {
     const handle = handleRef.current;
     const edge = ref.current?.getBoundingClientRect();
@@ -134,9 +137,16 @@ export function SidePanelEdge({ labels, folded, onFold, onFocus, onBlur }: SideP
       .map((control) => control.getBoundingClientRect())
       .filter((box) => box.width && box.height && box.left < reach && box.right > edge.left)
       .map((box): [number, number] => [box.top - edge.top, box.bottom - edge.top]);
-    // An edge taller than the window (a page that scrolls as a whole) has the handle within the first window.
-    const room = Math.min(edge.height, window.innerHeight);
-    const at = handlePlace(room, handle.offsetHeight * BULGE_SHARE, busy);
+    const { style } = document.documentElement;
+    const bars = ['--mish-cookie-bar-height', '--mish-save-bar-height']
+      .map((name) => parseFloat(style.getPropertyValue(name)) || 0)
+      .reduce((a, b) => a + b);
+    const from = Math.max(0, -edge.top);
+    const to = Math.min(edge.height, window.innerHeight - bars - edge.top);
+    const half = handle.offsetHeight * BULGE_SHARE;
+    const inSight = busy.map(([a, b]): [number, number] => [a - from, b - from]);
+    // Never off the edge itself, however little of it is in sight.
+    const at = Math.min(Math.max(from + handlePlace(to - from, half, inSight), half), edge.height - half);
     handle.style.insetBlockStart = at === edge.height / 2 ? '' : `${at}px`;
   };
 
@@ -187,11 +197,14 @@ export function SidePanelEdge({ labels, folded, onFold, onFocus, onBlur }: SideP
     const resize = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(later);
     resize?.observe(layout);
     if (scene) resize?.observe(scene);
+    // The part of the edge in sight changes as the page scrolls.
+    window.addEventListener('scroll', later, { passive: true, capture: true });
     // The viewer comes later than the page, and its panels open, close and filter.
     const controls = new MutationObserver(later);
     if (scene) controls.observe(scene, { subtree: true, childList: true, attributeFilter: ['hidden'] });
     return () => {
       cancelAnimationFrame(frame);
+      window.removeEventListener('scroll', later, true);
       resize?.disconnect();
       controls.disconnect();
     };
@@ -218,6 +231,17 @@ export function SidePanelEdge({ labels, folded, onFold, onFocus, onBlur }: SideP
     report();
     if (drag.opened) onFold?.(true);
   };
+  // A pointer leaves the keyboard where it was, so Escape is heard from anywhere.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || !dragRef.current) return;
+      event.preventDefault();
+      event.stopPropagation();
+      cancel();
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  });
   /** By the separator or the handle. */
   const take = (event: PointerEvent<HTMLElement>) => {
     const edge = ref.current;
@@ -225,10 +249,19 @@ export function SidePanelEdge({ labels, folded, onFold, onFocus, onBlur }: SideP
     // No selection of the text under the pointer; the keyboard comes here all the same.
     event.preventDefault();
     event.currentTarget.focus({ preventScroll: true });
+    // A browser may ring a focus given by script: none after a mouse or a finger, until a key or the keyboard leaves.
+    edge.setAttribute('data-quiet', '');
     event.currentTarget.setPointerCapture?.(event.pointerId);
     const grip = event.clientX - edge.getBoundingClientRect().left;
     const before = edge.parentElement?.style.getPropertyValue('--side-panel') ?? '';
-    dragRef.current = { pointer: event.pointerId, grip, start: event.clientX, before, width: null, opened: false };
+    dragRef.current = {
+      pointer: event.pointerId,
+      grip,
+      start: event.clientX,
+      before,
+      width: null,
+      opened: false,
+    };
     edge.setAttribute('data-dragging', '');
   };
   /** `slop` is how far the pointer may go on the handle and still click. */
@@ -266,13 +299,11 @@ export function SidePanelEdge({ labels, folded, onFold, onFocus, onBlur }: SideP
       data-side-panel-edge=""
       data-folded={folded ? '' : undefined}
       onFocus={onFocus}
-      onBlur={onBlur}
-      onKeyDown={(event) => {
-        if (event.key !== 'Escape' || !dragRef.current) return;
-        event.preventDefault();
-        event.stopPropagation();
-        cancel();
+      onBlur={(event) => {
+        event.currentTarget.removeAttribute('data-quiet');
+        onBlur?.(event);
       }}
+      onKeyDownCapture={(event) => event.currentTarget.removeAttribute('data-quiet')}
     >
       {folded ? null : (
         <div

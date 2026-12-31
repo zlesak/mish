@@ -254,3 +254,56 @@ describe('the handle drags the edge too', () => {
     expect(localStorage.getItem(SIDE_PANEL_KEY)).toBeNull();
   });
 });
+
+describe('a press by a pointer', () => {
+  const handle = () => screen.getByRole('button', { name: /Fold|Unfold/ });
+
+  it.each([
+    ['the separator', () => separator()],
+    ['the handle', () => handle()],
+  ])('on %s takes the keyboard without a ring, which the first key brings', (_name, target) => {
+    render(<Layout />);
+    const press = { clientX: 484, pointerId: 1, button: 0 };
+    const quiet = () => layout().firstElementChild!.hasAttribute('data-quiet');
+    // Prevented: no text is selected under the pointer.
+    expect(fireEvent.pointerDown(target(), press)).toBe(false);
+    fireEvent.pointerUp(target(), press);
+    expect(document.activeElement).toBe(target());
+    expect(quiet()).toBe(true);
+    fireEvent.keyDown(target(), { key: 'ArrowLeft' });
+    expect(quiet()).toBe(false);
+    fireEvent.pointerDown(target(), press);
+    fireEvent.pointerUp(target(), press);
+    act(() => target().blur());
+    expect(quiet()).toBe(false);
+  });
+
+  it('gives up the drag on Escape wherever the keyboard is', () => {
+    render(<Layout />);
+    pointer('pointerDown', 484);
+    pointer('pointerMove', 604);
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    expect(sized()).toBe('');
+  });
+});
+
+describe('the handle where the scene is only partly in the window', () => {
+  it('stands in the middle of the part in sight and follows the scrolling', async () => {
+    let top = 400;
+    vi.mocked(Element.prototype.getBoundingClientRect).mockImplementation(function (this: Element) {
+      return { left: 0, top, height: 740, width: layoutWidth } as DOMRect;
+    });
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(110);
+    vi.stubGlobal('innerHeight', 800);
+    document.documentElement.style.setProperty('--mish-cookie-bar-height', '50px');
+    render(<Layout />);
+    const handle = screen.getByRole('button', { name: 'Fold' });
+    expect(handle.style.insetBlockStart).toBe('175px');
+    top = 0;
+    fireEvent.scroll(window);
+    await act(() => new Promise((resolve) => requestAnimationFrame(() => resolve(undefined))));
+    expect(handle.style.insetBlockStart).toBe('');
+    document.documentElement.style.removeProperty('--mish-cookie-bar-height');
+    vi.unstubAllGlobals();
+  });
+});

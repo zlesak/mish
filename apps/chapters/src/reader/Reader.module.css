@@ -515,7 +515,7 @@
 
   .columns:not([data-plain]) .model {
     position: sticky;
-    z-index: var(--mish-z-header);
+    z-index: var(--mish-z-scene);
     inset-block-start: var(--mish-header-offset, 0);
 
     /* #661: the scene ends above the cookie bar and grows again when it is closed. */
