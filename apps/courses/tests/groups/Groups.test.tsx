@@ -12,6 +12,7 @@ import { LEAVE_GUARD_CHECK_EVENT } from '@mish/ui/leave-guard';
 import { showToast } from '@mish/ui/toast';
 import { currentLocation, goTo, loadI18n, remote, testQueryClient, browserRemote, browserStep } from '../render';
 import { fakeAuth, tokensFor } from '../auth';
+import { heldWrites } from '../heldWrites';
 
 // #234: the toast entry is a light stand-in that loads the queue on the first toast; the notice is judged by the call.
 vi.mock('@mish/ui/toast', async (importOriginal) => ({
@@ -2105,5 +2106,64 @@ describe('#638: a new code of a group asked for while offline', () => {
     await user.click(screen.getByRole('button', { name: t('detail.code.generate') }));
     expect(await screen.findByText(t('detail.code.offline'))).toBeTruthy();
     expect(screen.queryByText(t('detail.code.generateUnknown'))).toBeNull();
+  });
+});
+
+describe('one request per press, and a refusal is said', () => {
+  const refused = () => i18n.t('errors:NOT_PERMITTED');
+  const open = async () => {
+    const user = userEvent.setup();
+    render(remote(i18n, '/courses/groups/g1'));
+    await screen.findByRole('list', { name: t('detail.members.list') });
+    return user;
+  };
+  /** Two presses, one write; refused, the next press sends again. */
+  const pressedTwice = async (button: () => HTMLElement) => {
+    const writes = heldWrites();
+    const pressed = button();
+    fireEvent.click(pressed);
+    fireEvent.click(pressed);
+    await waitFor(() => expect(writes.sent).toHaveLength(1));
+    await writes.refuse();
+    expect(await screen.findByText(refused())).toBeTruthy();
+    expect(writes.sent).toHaveLength(1);
+    await waitFor(() => expect(button().getAttribute('data-pending')).toBeNull());
+    fireEvent.click(button());
+    await waitFor(() => expect(writes.sent).toHaveLength(2));
+    await writes.refuse();
+  };
+  const inDialog = (name: string) => () => within(screen.getByRole('alertdialog')).getByRole('button', { name });
+
+  it('adding a member', async () => {
+    const user = await open();
+    await user.type(screen.getByLabelText(t('detail.add.label')), 'eri');
+    const name = t('detail.add.addLabel', { name: 'Erik Dvořák' });
+    await screen.findByRole('button', { name });
+    await pressedTwice(() => screen.getByRole('button', { name }));
+  });
+
+  it('removing a member', async () => {
+    const user = await open();
+    await user.click(screen.getByRole('button', { name: t('detail.members.removeLabel', { name: 'Bart Novák' }) }));
+    await screen.findByRole('alertdialog');
+    await pressedTwice(inDialog(t('detail.members.removeConfirm')));
+  });
+
+  it('a new code', async () => {
+    await open();
+    await pressedTwice(() => screen.getByRole('button', { name: t('detail.code.generate') }));
+  });
+
+  it('turning the code off', async () => {
+    joinCode = { validFrom: null, validTo: '2027-02-01T00:00:00Z', active: true, created: '2026-12-01T10:00:00Z' };
+    await open();
+    await pressedTwice(() => screen.getByRole('button', { name: t('detail.code.disable') }));
+  });
+
+  it('deleting the group', async () => {
+    const user = await open();
+    await user.click(screen.getByRole('button', { name: t('detail.delete.button') }));
+    await screen.findByRole('alertdialog');
+    await pressedTwice(inDialog(t('detail.delete.confirm')));
   });
 });

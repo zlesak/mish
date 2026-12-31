@@ -114,6 +114,20 @@ const mutants: Mutant[] = [
     expectRule: '@eslint-react/dom-no-dangerously-set-innerhtml',
   },
   {
+    rule: '#554',
+    name: 'query key written as a URL',
+    file: 'apps/courses/src/Mutant.tsx',
+    code: "import type { QueryClient } from '@tanstack/react-query';\nexport const reload = (c: QueryClient) => c.invalidateQueries({ queryKey: ['/api/courses'] });\n",
+    expectRule: 'no-restricted-syntax',
+  },
+  {
+    rule: '#554',
+    name: 'cached data set under a key written as a URL, in a shared package',
+    file: 'packages/remote-kit/src/mutant.ts',
+    code: "import type { QueryClient } from '@tanstack/react-query';\nexport const set = (c: QueryClient, id: string) => c.setQueryData([`/api/courses/${id}`], null);\n",
+    expectRule: 'no-restricted-syntax',
+  },
+  {
     rule: 'DS-01',
     name: 'Redux import',
     file: 'apps/models/src/store.ts',

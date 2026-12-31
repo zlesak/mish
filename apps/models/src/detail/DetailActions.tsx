@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router';
-import { failureOutcome, isApiError } from '@mish/api-client';
+import { failureOutcome, isApiError, useAction } from '@mish/api-client';
 import { deleteModel, publishModel, unpublishModel, type Model, type ModelUsage } from '@mish/api-client/models';
 import { useTranslation } from '@mish/i18n';
 import { Button } from '@mish/ui/button';
@@ -53,7 +53,8 @@ export function DetailActions({
   const isOpen = useIsOpen();
   const problemText = useProblemText();
   const [open, setOpen] = useState<Open>(null);
-  const [busy, setBusy] = useState(false);
+  const request = useAction();
+  const busy = request.pending !== null;
   /** The failed action; `unanswered`: what is said when the server may have done it all the same (#638). */
   const [failed, setFailed] = useState<{ error: unknown; unanswered: string } | null>(null);
   const error = failed?.error;
@@ -73,8 +74,10 @@ export function DetailActions({
   };
 
   /** `left`: what a failure says once the page is gone; `removes`: a 404 then means it is gone already. */
-  const run = async (action: () => Promise<void>, left: { refused: string; unanswered: string; removes?: boolean }) => {
-    setBusy(true);
+  const send = async (
+    action: () => Promise<void>,
+    left: { refused: string; unanswered: string; removes?: boolean },
+  ) => {
     setFailed(null);
     try {
       await action();
@@ -86,10 +89,9 @@ export function DetailActions({
         const title = gone ? problemText(failure) : outcome && left[outcome];
         if (title) showToast({ tone: 'warning', title, description: name });
       }
-    } finally {
-      setBusy(false);
     }
   };
+  const run = (action: () => Promise<void>, left: Parameters<typeof send>[1]) => request.run(() => send(action, left));
 
   const publish = () =>
     run(

@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { failureOutcome, isApiError, MAX_USER_QUERY, shortenQuery } from '@mish/api-client';
+import { failureOutcome, isApiError, MAX_USER_QUERY, shortenQuery, useAction } from '@mish/api-client';
 import {
   deleteChapterCollaborator,
   getListChapterCollaboratorsQueryKey,
@@ -73,7 +73,7 @@ export default function CollaboratorsPanel({
   const found = useSearchTeachers({ q: search }, { query: { enabled: picking && isSearchable(search) } });
   const [removing, setRemoving] = useState<ChapterCollaborator | null>(null);
   const [removeError, setRemoveError] = useState('');
-  const [busy, setBusy] = useState(false);
+  const removal = useAction();
   // The title names what failed, or whose result is not known: adding a collaborator, or changing a right (#394).
   const [failure, setFailure] = useState<{ title: string; text: string } | null>(null);
   const failureRef = useRef<HTMLDivElement>(null);
@@ -194,32 +194,32 @@ export default function CollaboratorsPanel({
     if (!removing) return;
     setRemoveError('');
     if (!navigator.onLine) return setRemoveError(t('offline'));
-    setBusy(true);
     const at = elements.findIndex((c) => c.userId === removing.userId);
     const removed = () => {
       setRemoving(null);
       showToast({ tone: 'success', title: t('collaborators.remove.done') });
     };
-    try {
-      await deleteChapterCollaborator(chapterId, removing.userId);
-      removedAtRef.current = at;
-      removed();
-      await queryClient.invalidateQueries({ queryKey: key });
-      // Gone from the list before this try (a lost answer of an earlier one): no new list moves the keyboard.
-      if (at < 0) document.getElementById(ADD_ID)?.focus();
-    } catch (error) {
-      if (failureOutcome(error) !== 'unanswered') setRemoveError(problemText(error));
-      else {
+    const send = async () => {
+      try {
+        await deleteChapterCollaborator(chapterId, removing.userId);
         removedAtRef.current = at;
-        if (await confirmed((now) => !now.some((c) => c.userId === removing.userId))) removed();
+        removed();
+        await queryClient.invalidateQueries({ queryKey: key });
+        // Gone from the list before this try (a lost answer of an earlier one): no new list moves the keyboard.
+        if (at < 0) document.getElementById(ADD_ID)?.focus();
+      } catch (error) {
+        if (failureOutcome(error) !== 'unanswered') setRemoveError(problemText(error));
         else {
-          removedAtRef.current = null;
-          setRemoveError(`${t('collaborators.remove.unknown')}. ${t('retrySafe')}`);
+          removedAtRef.current = at;
+          if (await confirmed((now) => !now.some((c) => c.userId === removing.userId))) removed();
+          else {
+            removedAtRef.current = null;
+            setRemoveError(`${t('collaborators.remove.unknown')}. ${t('retrySafe')}`);
+          }
         }
       }
-    } finally {
-      setBusy(false);
-    }
+    };
+    void removal.run(send);
   };
 
   const taken = new Set([...elements.map((c) => c.userId), ...(ownerId ? [ownerId] : [])]);
@@ -362,7 +362,7 @@ export default function CollaboratorsPanel({
               {t('collaborators.remove.cancel')}
             </Button>
             <Button
-              isPending={busy}
+              isPending={removal.pending !== null}
               pendingLabel={t('collaborators.remove.pending')}
               onPress={() => void confirmRemove()}
             >

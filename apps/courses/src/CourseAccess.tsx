@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { isApiError } from '@mish/api-client';
+import { isApiError, useAction } from '@mish/api-client';
 import { useFurtherPages } from '@mish/api-client/further-pages';
 import {
   createCourseAccessGrant,
@@ -73,7 +73,7 @@ export function CourseAccess({
   const [adding, setAdding] = useState(false);
   const [removing, setRemoving] = useState<CourseAccessGrant | null>(null);
   const [removeError, setRemoveError] = useState('');
-  const [busy, setBusy] = useState(false);
+  const removal = useAction();
   const [names, setNames] = useState<ReadonlyMap<string, string>>(() => new Map());
   // #437 (as OwnersSection, ChapterOrder): the removed row takes the "Odebrat" the dialog would return focus to, so the
   // keyboard moves to the row now in its place (or the one above), or to "Přidat zpřístupnění" – never <body>.
@@ -152,7 +152,6 @@ export function CourseAccess({
     if (!removing) return;
     setRemoveError('');
     if (!navigator.onLine) return setRemoveError(t('left.offline'));
-    setBusy(true);
     /** `gone`: the server holds no such grant and did not say that this press removed it. */
     const removed = async (gone = false) => {
       removedRef.current = { id: removing.id, at: (grants.data ?? []).findIndex((g) => g.id === removing.id) };
@@ -162,22 +161,23 @@ export function CourseAccess({
       setRemoving(null);
       await reload();
     };
-    try {
-      await deleteCourseAccessGrant(courseId, removing.id);
-      await removed();
-    } catch (error) {
-      // A 404 is also the answer to whoever may no longer see the course: the list tells which it is.
-      const gone = isApiError(error) && error.status === 404;
-      if (!gone && !unanswered(error)) return setRemoveError(problemText(error));
-      // #679: the list is read again; without the grant there, it was removed.
-      const found = await listCourseAccessGrants(courseId).catch(() => undefined);
-      if (found && !found.some((g) => g.id === removing.id)) return await removed(gone);
-      if (gone) return setRemoveError(problemText(error));
-      setRemoveError(`${t('access.remove.unknown')}. ${t('left.checkState')}`);
-      void reload();
-    } finally {
-      setBusy(false);
-    }
+    const send = async () => {
+      try {
+        await deleteCourseAccessGrant(courseId, removing.id);
+        await removed();
+      } catch (error) {
+        // A 404 is also the answer to whoever may no longer see the course: the list tells which it is.
+        const gone = isApiError(error) && error.status === 404;
+        if (!gone && !unanswered(error)) return setRemoveError(problemText(error));
+        // #679: the list is read again; without the grant there, it was removed.
+        const found = await listCourseAccessGrants(courseId).catch(() => undefined);
+        if (found && !found.some((g) => g.id === removing.id)) return await removed(gone);
+        if (gone) return setRemoveError(problemText(error));
+        setRemoveError(`${t('access.remove.unknown')}. ${t('left.checkState')}`);
+        void reload();
+      }
+    };
+    void removal.run(send);
   };
 
   const list = grants.data ?? [];
@@ -295,7 +295,11 @@ export function CourseAccess({
             <Button variant="secondary" onPress={closeRemove}>
               {t('access.remove.cancel')}
             </Button>
-            <Button isPending={busy} pendingLabel={t('access.remove.pending')} onPress={() => void confirmRemove()}>
+            <Button
+              isPending={removal.pending !== null}
+              pendingLabel={t('access.remove.pending')}
+              onPress={() => void confirmRemove()}
+            >
               {t('access.remove.confirm')}
             </Button>
           </>

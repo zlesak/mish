@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { failureOutcome, isApiError, MAX_USER_QUERY, shortenQuery } from '@mish/api-client';
+import { failureOutcome, isApiError, MAX_USER_QUERY, shortenQuery, useAction } from '@mish/api-client';
 import { useFurtherPages } from '@mish/api-client/further-pages';
 import { getListUsersQueryOptions, useListUsers } from '@mish/api-client/users';
 
@@ -71,7 +71,7 @@ export function useOwnerChange<T extends Owned, X = null>({
   const [picked, setPicked] = useState<{ id: string; name: string } | null>(null);
   const [search, setSearch] = useState('');
   const [debounced, setDebounced] = useState('');
-  const [busy, setBusy] = useState(false);
+  const change = useAction();
   const [error, setError] = useState<unknown>(null);
   /** #679: what is said when there is no answer about the change, or nothing could be sent. */
   const [unsure, setUnsure] = useState('');
@@ -83,7 +83,14 @@ export function useOwnerChange<T extends Owned, X = null>({
   // Back on the button however the steps end: a picker reached by "Zpět" has nothing to give the keyboard back to.
   const stepBeforeRef = useRef<OwnerChangeStep>(null);
   useEffect(() => {
-    if (step === null && stepBeforeRef.current) document.querySelector<HTMLElement>('[data-opens="owner"]')?.focus();
+    if (step === null && stepBeforeRef.current) {
+      const back = () => document.querySelector<HTMLElement>('[data-opens="owner"]')?.focus();
+      back();
+      // Once more a frame later when nothing took it: the dialog that closes may hold the focus until then.
+      requestAnimationFrame(() => {
+        if (document.activeElement === document.body) back();
+      });
+    }
     stepBeforeRef.current = step;
   }, [step]);
   /** As this workflow last read or changed it, while the page may show an older one: the next press goes from there. */
@@ -120,16 +127,11 @@ export function useOwnerChange<T extends Owned, X = null>({
     clear();
   };
 
-  const confirm = async (extra: X) => {
-    if (!picked) return;
-    setBusy(true);
+  const attempt = async (picked: { id: string; name: string }, extra: X) => {
     setError(null);
     setUnsure('');
     // Offline before anything is sent: nothing reaches the server.
-    if (!navigator.onLine) {
-      setBusy(false);
-      return setUnsure(texts.offline);
-    }
+    if (!navigator.onLine) return setUnsure(texts.offline);
     // The page shows another version than the lost tries were sent over: they are over.
     if (lostRef.current[0] && lostRef.current[0].version !== (now.version ?? 1)) lostRef.current = [];
     const id = object.id ?? '';
@@ -185,17 +187,16 @@ export function useOwnerChange<T extends Owned, X = null>({
       // Somebody else's change.
       if (conflict && (await readAgain())) return setUnsure(texts.conflict);
       setError(failure);
-    } finally {
-      setBusy(false);
     }
   };
+  const confirm = (extra: X): Promise<void> => (picked ? change.run(() => attempt(picked, extra)) : Promise.resolve());
 
   return {
     step,
     /** As last read, here or by the page: the version the next try goes over. */
     now,
     picked,
-    busy,
+    busy: change.pending !== null,
     error,
     unsure,
     open: () => {

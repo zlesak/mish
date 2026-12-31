@@ -166,6 +166,18 @@ describe('the picker', () => {
     act(() => result.current.close());
     expect(document.activeElement).toBe(button);
   });
+
+  it('asks for it once more a frame later when the closing dialog still held it', async () => {
+    const button = document.body.appendChild(document.createElement('button'));
+    button.dataset['opens'] = 'owner';
+    // The first call is lost, as under a focus trap that is still there.
+    vi.spyOn(button, 'focus').mockImplementationOnce(() => undefined);
+    const { result } = start();
+    act(() => result.current.open());
+    act(() => result.current.close());
+    expect(document.activeElement).not.toBe(button);
+    await waitFor(() => expect(document.activeElement).toBe(button));
+  });
 });
 
 describe('a change', () => {
@@ -316,6 +328,27 @@ describe('a change', () => {
     await confirm(result);
     expect(storedTry).toHaveBeenLastCalledWith('x1', [asked('dana', 'Dana')]);
     expect(onDone).not.toHaveBeenCalled();
+  });
+
+  it('sends once however often it is confirmed while under way, and again after a refusal', async () => {
+    let refuse: () => void = () => undefined;
+    send.mockImplementation(() => new Promise<Thing>((_, reject) => (refuse = () => reject(problem(403)))));
+    const { result } = start();
+    await pick(result, 'dana');
+    let sent = Promise.resolve();
+    act(() => {
+      sent = result.current.confirm(null);
+    });
+    act(() => void result.current.confirm(null));
+    await waitFor(() => expect(send).toHaveBeenCalled());
+    await act(async () => {
+      refuse();
+      await sent;
+    });
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(result.current.error).toBeInstanceOf(ApiError);
+    act(() => void result.current.confirm(null));
+    await waitFor(() => expect(send).toHaveBeenCalledTimes(2));
   });
 
   it('shows that it is under way', async () => {

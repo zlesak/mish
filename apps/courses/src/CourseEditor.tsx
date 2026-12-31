@@ -16,6 +16,7 @@ import {
   type LostSave,
   type OpenCreate,
   useTakesLong,
+  useAction,
 } from '@mish/api-client';
 import { useListChapters } from '@mish/api-client/chapters';
 import {
@@ -40,6 +41,7 @@ import { SAME_PAGE_STATE } from '@mish/ui/page';
 import { TextField } from '@mish/ui/text-field';
 import { showToast } from '@mish/ui/toast';
 import { ConflictDialog } from './common/ConflictDialog';
+import { dropCourseCopies, reloadCourse, reloadCourseLists } from './common/copies';
 import { useProblemText } from './common/problem';
 import { SignedIn } from './common/SignedIn';
 import { unanswered } from './common/unanswered';
@@ -271,7 +273,9 @@ function EditorForm({
     if (refused > 0) reasonRef.current?.focus();
   }, [refused]);
   const [failures, setFailures] = useState<string[]>([]);
-  const [busy, setBusy] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const removal = useAction();
+  const busy = saving || removal.pending !== null;
   /** #715: a save is on its way until the server has answered; `busy` also covers the reading after it. */
   const [sending, setSending] = useState(false);
   /** Known at once, before the next render: Enter in a field submits while the button is busy. */
@@ -307,7 +311,7 @@ function EditorForm({
 
   const reload = async () => {
     if (!course?.id) return;
-    await queryClient.invalidateQueries({ queryKey: getGetCourseQueryKey(course.id) });
+    await reloadCourse(queryClient, course.id);
   };
 
   /**
@@ -333,11 +337,7 @@ function EditorForm({
   const done = (title: string, course: string) =>
     showToast({ tone: 'success', title, ...(isOpen() ? null : { description: course }) });
 
-  /** #559: a page not on screen must not show its old copy while it reads again. */
-  const dropCopies = (id = course?.id) => {
-    if (id) queryClient.removeQueries({ queryKey: getGetCourseQueryKey(id), exact: true, type: 'inactive' });
-    queryClient.removeQueries({ queryKey: ['/api/courses'], type: 'inactive' });
-  };
+  const dropCopies = (id = course?.id) => dropCourseCopies(queryClient, id);
 
   const save = async () => {
     if (savingRef.current) return;
@@ -358,7 +358,7 @@ function EditorForm({
       chapterIds: chapters.map((c) => c.chapterId),
     };
     savingRef.current = true;
-    setBusy(true);
+    setSaving(true);
     setSending(true);
     // Whatever the save ends with (stored, a conflict, no answer), the other pages' copies are old.
     dropCopies();
@@ -386,7 +386,7 @@ function EditorForm({
           setSending(false);
           guard.saved();
         }
-        await queryClient.invalidateQueries({ queryKey: ['/api/courses'] });
+        await reloadCourseLists(queryClient);
         if (isOpen()) {
           if (same) take(current, 1, true);
           else {
@@ -435,8 +435,8 @@ function EditorForm({
       done(found ? t('editor.created') : t('editor.saved'), trimmed);
       // The listings and this course (its title and the groups its chapters are granted to).
       dropCopies(id);
-      await queryClient.invalidateQueries({ queryKey: ['/api/courses'] });
-      await queryClient.invalidateQueries({ queryKey: getGetCourseQueryKey(id) });
+      await reloadCourseLists(queryClient);
+      await reloadCourse(queryClient, id);
     } catch (error) {
       if (!isOpen()) {
         const conflicted = isApiError(error) && error.code === 'VERSION_CONFLICT';
@@ -454,24 +454,23 @@ function EditorForm({
         // The typed text stays; the dialog offers the other editor's course.
         setConflict(true);
         // The page's heading and the access panel follow the server; the fields do not. Not awaited: the save is over.
-        void queryClient.invalidateQueries({ queryKey: getGetCourseQueryKey(target.id) });
+        void reloadCourse(queryClient, target.id);
       } else setFailures(saveErrors(error, chapters, ownerIds, ownerName));
     } finally {
       savingRef.current = false;
       setSending(false);
-      setBusy(false);
+      setSaving(false);
     }
   };
 
   const remove = async () => {
     if (!course?.id) return;
-    setBusy(true);
     setDeleteError('');
     try {
       await deleteCourse(course.id);
       dropCopies();
       done(t('editor.delete.done'), course.name ?? '');
-      await queryClient.invalidateQueries({ queryKey: ['/api/courses'] });
+      await reloadCourseLists(queryClient);
       if (isOpen()) void navigate(hrefs.list(basePath));
     } catch (error) {
       if (!isOpen()) {
@@ -480,8 +479,6 @@ function EditorForm({
       }
       // #638: without an answer the course may be deleted all the same.
       setDeleteError(unanswered(error) ? `${t('left.deleteUnknown')}. ${t('left.checkState')}` : problemText(error));
-    } finally {
-      setBusy(false);
     }
   };
 
@@ -723,7 +720,7 @@ function EditorForm({
             <Button
               isPending={busy && deleting}
               pendingLabel={t('editor.delete.pending')}
-              onPress={() => void remove()}
+              onPress={() => void removal.run(remove)}
             >
               {t('editor.delete.confirm')}
             </Button>

@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { Link } from 'react-router';
-import { failureOutcome, madeId, isApiError } from '@mish/api-client';
+import { failureOutcome, madeId, isApiError, useAction } from '@mish/api-client';
 import { createIdempotencyKey, type IdempotencyKey } from '@mish/api-client/idempotency';
 import { createChapterAccessGrant, listChapterAccessGrants, type AccessGrantInput } from '@mish/api-client/chapters';
 import { useListGroups } from '@mish/api-client/courses';
@@ -113,7 +113,7 @@ export default function AccessForm({
     from?: string;
   }>({});
   const [failure, setFailure] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const adding = useAction();
   // #679: the creates without an answer, by what they ask for: sent again (also after the form was changed and back),
   // each keeps its key, so the server answers with the grant it made then instead of making a second one.
   const [open] = useState(() => new Map<string, Open>());
@@ -160,7 +160,6 @@ export default function AccessForm({
     };
     // Offline before anything is sent: nothing reaches the server.
     if (!navigator.onLine) return setFailure(t('offline'));
-    setBusy(true);
     const read = list ?? (() => listChapterAccessGrants(chapterId ?? ''));
     const send =
       create ?? ((body: AccessGrantInput, o: RequestInit) => createChapterAccessGrant(chapterId ?? '', body, o));
@@ -179,43 +178,44 @@ export default function AccessForm({
       setFailure(t('add.unknown'));
       onUnanswered();
     };
-    try {
-      let repeated = !!held;
-      // #737: a repeat without a stored answer names the grant.
-      const made: { id?: string } = await post().catch((error: unknown) => {
-        const id = madeId(error);
-        if (!id) throw error;
-        repeated = true;
-        return { id };
-      });
-      // A key sent before is answered with the grant made then, also one that was removed since.
-      if (repeated) {
-        const now = await read().catch(() => undefined);
-        if (!now) return unknown();
-        if (!now.some((g) => g.id === made.id)) {
-          // Removed: once more, as a new create (a new key: never a third time).
-          attempt.key.done();
-          await post();
+    const sendAll = async () => {
+      try {
+        let repeated = !!held;
+        // #737: a repeat without a stored answer names the grant.
+        const made: { id?: string } = await post().catch((error: unknown) => {
+          const id = madeId(error);
+          if (!id) throw error;
+          repeated = true;
+          return { id };
+        });
+        // A key sent before is answered with the grant made then, also one that was removed since.
+        if (repeated) {
+          const now = await read().catch(() => undefined);
+          if (!now) return unknown();
+          if (!now.some((g) => g.id === made.id)) {
+            // Removed: once more, as a new create (a new key: never a third time).
+            attempt.key.done();
+            await post();
+          }
         }
+        added();
+      } catch (error) {
+        attempt.key.failed(error);
+        if (failureOutcome(error) === 'unanswered') {
+          // The list decides: the grant asked for, not there before, is the one of this create.
+          const now = await read().catch(() => undefined);
+          const { before } = attempt;
+          if (before && now?.some((g) => !before.has(g.id) && isAsked(g, input, userId))) added();
+          else unknown();
+        } else if (isGroupNotFound(error)) {
+          setProblems({ group: t('add.groupGone') });
+          setGroupId(null);
+          setChosenGroup(null);
+          void groups.refetch();
+        } else setFailure(describeError?.(error) ?? problemText(error));
       }
-      added();
-    } catch (error) {
-      attempt.key.failed(error);
-      if (failureOutcome(error) === 'unanswered') {
-        // The list decides: the grant asked for, not there before, is the one of this create.
-        const now = await read().catch(() => undefined);
-        const { before } = attempt;
-        if (before && now?.some((g) => !before.has(g.id) && isAsked(g, input, userId))) added();
-        else unknown();
-      } else if (isGroupNotFound(error)) {
-        setProblems({ group: t('add.groupGone') });
-        setGroupId(null);
-        setChosenGroup(null);
-        void groups.refetch();
-      } else setFailure(describeError?.(error) ?? problemText(error));
-    } finally {
-      setBusy(false);
-    }
+    };
+    void adding.run(sendAll);
   };
 
   const items = (found.data ?? []).map((s) => ({
@@ -422,7 +422,7 @@ export default function AccessForm({
         </p>
       ) : null}
       <div>
-        <Button type="submit" isPending={busy} pendingLabel={t('add.pending')}>
+        <Button type="submit" isPending={adding.pending !== null} pendingLabel={t('add.pending')}>
           {t('add.submit')}
         </Button>
       </div>

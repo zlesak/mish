@@ -110,6 +110,19 @@ const queryRetry = [
   },
 ];
 
+// #554: a query key of the API comes from the generated get…QueryKey helpers of @mish/api-client (or the area's helper
+// built on them): a key written as a URL goes on matching nothing once the URL changes.
+const queryKeyMessage = '#554: take the query key from @mish/api-client (get…QueryKey), do not write the URL.';
+const writtenQueryKey = [
+  "Property[key.name='queryKey'] > ArrayExpression",
+  'CallExpression[callee.property.name=/(Queries|Query(Data|State)?)$/] > ArrayExpression',
+]
+  .flatMap((holder) => [
+    `${holder} > Literal[value=/^\\/api\\//]`,
+    `${holder} > TemplateLiteral > TemplateElement[value.raw=/^\\/api\\//]`,
+  ])
+  .map((selector) => ({ selector, message: queryKeyMessage }));
+
 // #841: where the browser forbids site data, reading a store throws (the getter on `window` itself) and an application
 // that does it at start-up stays empty. Read it inside a `try` of the same function, or through `browserStorage` of
 // @mish/auth.
@@ -265,6 +278,7 @@ export default tseslint.config(
         apiZodDynamic,
         ...quizServerDynamic,
         ...queryRetry,
+        ...writtenQueryKey,
       ],
     },
   },
@@ -287,7 +301,7 @@ export default tseslint.config(
     languageOptions: { parserOptions: { ecmaFeatures: { jsx: true } } },
     rules: {
       'no-restricted-imports': ['error', { patterns: [bannedStoresPattern, ...testOnlyPatterns, quizServerPattern] }],
-      'no-restricted-syntax': ['error', silentCatch, testingDynamic, ...quizServerDynamic],
+      'no-restricted-syntax': ['error', silentCatch, testingDynamic, ...quizServerDynamic, ...writtenQueryKey],
     },
   },
 

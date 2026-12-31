@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // "Zpřístupnění" in the chapter detail (V11-8, #120; CRS-016…019): the list the server sends, the warning for a published
 // chapter nobody can read, removing with the warning dialog, adding for everyone / a group / a student, and the refusals.
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { QueryClientProvider } from '@tanstack/react-query';
@@ -11,6 +11,7 @@ import type { Chapter } from '@mish/api-client/chapters';
 import AccessPanel from '../../src/reader/AccessPanel';
 import { loadI18n, remote, testQueryClient } from '../render';
 import { fakeAuth, tokensFor } from '../auth';
+import { heldWrites } from '../heldWrites';
 
 const chapter: Chapter = { id: 'c1', name: 'Stehenní kost', version: 5, state: 'published', ownerId: 'alice-sub' };
 const json = (body: unknown, status = 200) =>
@@ -517,5 +518,37 @@ describe('the limit of grants of one chapter', () => {
     await user.click(await screen.findByRole('option', { name: t('add.kinds.all') }));
     await user.click(screen.getByRole('button', { name: t('add.submit') }));
     expect(await screen.findByText('Kapitola má nejvýš 500 zpřístupnění. Odeberte nepotřebné.')).toBeTruthy();
+  });
+});
+
+describe('one request per press, and a refusal is said', () => {
+  const pressedTwice = async (button: () => HTMLElement) => {
+    const writes = heldWrites();
+    fireEvent.click(button());
+    fireEvent.click(button());
+    await waitFor(() => expect(writes.sent).toHaveLength(1));
+    await writes.refuse();
+    expect(await screen.findByText(i18n.t('errors:NOT_PERMITTED'))).toBeTruthy();
+    expect(writes.sent).toHaveLength(1);
+  };
+
+  it('removing a grant', async () => {
+    grants = [grant('a')];
+    const user = userEvent.setup();
+    panel();
+    await user.click(await screen.findByRole('button', { name: new RegExp(`^${t('remove.button')}`) }));
+    await screen.findByRole('alertdialog');
+    await pressedTwice(() =>
+      within(screen.getByRole('alertdialog')).getByRole('button', { name: t('remove.confirm') }),
+    );
+  });
+
+  it('adding a grant', async () => {
+    const user = userEvent.setup();
+    panel();
+    await user.click(await screen.findByRole('button', { name: t('add.title') }));
+    await user.click(await screen.findByRole('button', { name: new RegExp(t('add.kind')) }));
+    await user.click(await screen.findByRole('option', { name: t('add.kinds.all') }));
+    await pressedTwice(() => screen.getByRole('button', { name: t('add.submit') }));
   });
 });
