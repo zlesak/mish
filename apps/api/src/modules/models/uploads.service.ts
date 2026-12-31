@@ -1,7 +1,5 @@
-import type { Readable } from 'node:stream';
 import { StringDecoder } from 'node:string_decoder';
 import { Inject, Injectable, type OnModuleInit } from '@nestjs/common';
-import busboy from 'busboy';
 import type { Request } from 'express';
 import { ObjectId, type ClientSession, type Collection, type Db, type MongoClient } from 'mongodb';
 import {
@@ -15,8 +13,6 @@ import {
   ok,
   virusScanStep,
   isCommitUnknown,
-  isDatabaseUnavailable,
-  DATABASE_RETRY_AFTER_S,
   type AppError,
   type Logger,
   type Result,
@@ -48,7 +44,8 @@ import {
   SCAN_RETRY,
   scanStep,
 } from '../operations';
-import { onRequestLost, RequestLostError } from '../../shared/request-lost';
+import { receiveSingleFile, storageFailure, uploadDeadlineMs } from '../../shared/receive-single-file';
+import { RequestLostError } from '../../shared/request-lost';
 import { pictureIsBroken } from './content-check';
 import { deleteFile, FileTooLargeError, openDownload, readAll, readHead, storeStream } from './file-store';
 import { UPLOADS_COLLECTION, type UploadDocument } from './model';
@@ -60,11 +57,7 @@ interface FileCheckPayload {
 
 const MB = 1024 * 1024;
 
-/**
- * The upload deadline in milliseconds, clamped to the timer range: Node fires a timer above 2^31 − 1 ms (~24.8 days)
- * after 1 ms, which would cut every upload at once (DEVCR R2-MINOR-2). The option itself is at most 5 h.
- */
-export const uploadDeadlineMs = (seconds: number): number => Math.min(seconds * 1000, 2 ** 31 - 1);
+export { uploadDeadlineMs };
 
 /** common.yaml `FileCheckResult`. */
 export interface FileCheckResult {
@@ -128,92 +121,26 @@ export class UploadsService implements OnModuleInit {
         code: 'REQUEST_INVALID',
         errors: [{ parameter: 'Idempotency-Key', code: key === undefined ? 'REQUIRED' : 'PATTERN' }],
       });
-    if (!/^multipart\/form-data/i.test(request.headers['content-type'] ?? ''))
-      return err({ code: 'REQUEST_INVALID', errors: [{ pointer: '', code: 'MULTIPART_REQUIRED' }] });
-
     const max = this.options.MODEL_UPLOAD_MAX_BYTES;
-    // The part can be stored before the whole body is read: the connection may still close until the record is written.
-    let lost = false;
-    const stored = await new Promise<
-      Result<{ id: ObjectId; size: number; sha256: string; fileName: string }, AppError>
-    >((resolve) => {
-      let bb: busboy.Busboy;
-      try {
-        bb = busboy({
-          headers: request.headers,
-          // Browsers send the file name in UTF-8; busboy reads it as Latin-1 unless told.
-          defParamCharset: 'utf8',
-          limits: { files: 1, fields: 0, parts: 1, fileSize: max + 1 },
-        });
-      } catch {
-        return resolve(err({ code: 'REQUEST_INVALID', errors: [{ pointer: '', code: 'MULTIPART_INVALID' }] }));
-      }
-      let handled = false;
-      let fileSeen = false;
-      // The file part being stored. An abort must END it with an error: busboy does not end its file stream when the
-      // request closes early, so storeStream's pipeline would wait forever and its partial chunks would stay (DEVCR
-      // MAJOR-1). Destroying it rejects the pipeline, and storeStream deletes the partial file.
-      let current: Readable | undefined;
-      const abort = (code: string) => {
-        current?.destroy(new Error(`upload aborted: ${code}`));
-        settle(err({ code: 'REQUEST_INVALID', errors: [{ pointer: '/file', code }] }));
-      };
-      // An upload may not take longer than this (the cleanup's in-flight threshold depends on it).
-      const deadline = setTimeout(() => {
-        abort('UPLOAD_TOO_SLOW');
-        request.destroy();
-      }, uploadDeadlineMs(this.options.MODEL_UPLOAD_MAX_DURATION_S));
-      deadline.unref();
-      const settle = (r: Result<{ id: ObjectId; size: number; sha256: string; fileName: string }, AppError>) => {
-        clearTimeout(deadline);
-        if (handled) return;
-        handled = true;
-        resolve(r);
-      };
-      bb.on('file', (field, stream, info) => {
-        // First: a body that ends early fails this stream on every path below, also the ones that only drain it.
-        stream.on('error', () => undefined);
-        if (field !== 'file' || handled) {
-          stream.resume();
-          return settle(err({ code: 'REQUEST_INVALID', errors: [{ pointer: '/file', code: 'REQUIRED' }] }));
+    const stored = await receiveSingleFile(
+      request,
+      { maxBytes: max, maxDurationS: this.options.MODEL_UPLOAD_MAX_DURATION_S },
+      async (part) => {
+        const fileName = safeFileName(part.fileName);
+        const db = this.mongo.db();
+        try {
+          const r = await storeStream(db, part.stream, { ownerId, fileName }, max);
+          return ok({
+            value: { ...r, fileName },
+            discard: () => deleteFile(db, r.id).catch((e: unknown) => this.leftForCleanup(e)),
+          });
+        } catch (e) {
+          return err(storageFailure(e, e instanceof FileTooLargeError, fileName, max));
         }
-        fileSeen = true;
-        current = stream;
-        const fileName = safeFileName(info.filename);
-        storeStream(this.mongo.db(), stream, { ownerId, fileName }, max).then(
-          (r) => {
-            if (!handled) return settle(ok({ ...r, fileName }));
-            // Refused or interrupted after the part ended: nobody will use what was just stored.
-            void deleteFile(this.mongo.db(), r.id).catch((e: unknown) => this.leftForCleanup(e));
-          },
-          (e: unknown) =>
-            settle(
-              e instanceof FileTooLargeError
-                ? err({ code: 'FILE_TOO_LARGE', params: { fileName, maxMegabytes: Math.floor(max / MB) } })
-                : isDatabaseUnavailable(e)
-                  ? err({ code: 'SERVICE_UNAVAILABLE', retryAfterSeconds: DATABASE_RETRY_AFTER_S })
-                  : err({ code: 'REQUEST_INVALID', errors: [{ pointer: '/file', code: 'UPLOAD_INTERRUPTED' }] }),
-            ),
-        );
-      });
-      bb.on('filesLimit', () => undefined);
-      bb.on('partsLimit', () => undefined);
-      bb.on('error', () => abort('MULTIPART_INVALID'));
-      bb.on('close', () => {
-        if (!fileSeen) settle(err({ code: 'REQUEST_INVALID', errors: [{ pointer: '/file', code: 'REQUIRED' }] }));
-      });
-      onRequestLost(request, () => {
-        lost = true;
-        abort('UPLOAD_INTERRUPTED');
-      });
-      request.pipe(bb);
-    });
-    if (!stored.ok) {
-      // Stop reading a body we refused (the rest of a too-large file); the response closes the connection.
-      request.unpipe();
-      return stored;
-    }
-    const file = stored.value;
+      },
+    );
+    if (!stored.ok) return stored;
+    const { value: file, lost } = stored.value;
     if (file.size === 0) {
       await deleteFile(this.mongo.db(), file.id);
       return err({
@@ -246,7 +173,7 @@ export class UploadsService implements OnModuleInit {
           input: { uploadId: file.id.toHexString() } satisfies FileCheckPayload,
           resource: { type: 'model-upload', id: file.id.toHexString() },
         });
-        if (lost) throw new RequestLostError();
+        if (lost()) throw new RequestLostError();
         await this.uploads().insertOne({ ...doc, operationId: view.id }, { session });
         return view;
       });

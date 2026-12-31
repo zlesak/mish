@@ -33,9 +33,18 @@ import {
 import { PICTURE_CLEANUP, pictureCleanupTask } from '../../../../src/modules/models/pictures/cleanup';
 import type { ModelPictureDocument } from '../../../../src/modules/models/pictures/picture';
 import { ModelsService } from '../../../../src/modules/models/models.service';
+import { PicturesService } from '../../../../src/modules/models/pictures/pictures.service';
 import { OperationsModule } from '../../../../src/modules/operations';
 import { makeJpeg, makePng, makeWebp, pngChunk } from '../../chapters/images/images.fixture';
-import { holdCall } from '../../../shared/lost-connection';
+import {
+  holdCall,
+  holdWrite,
+  openMultipart,
+  over,
+  PART_END,
+  partHead,
+  watchUpload,
+} from '../../../shared/lost-connection';
 import { loseCommitAnswer } from '../../../lost-commit';
 
 // The pictures of models (#674) over HTTP on a real Mongo: the upload's checks (FILE-032), the save with a model and
@@ -401,6 +410,20 @@ describe('uploadModelPicture (FILE-032)', () => {
     const down = await postPicture(PNG);
     expect(down.body).toMatchObject({ status: 503, code: 'SERVICE_UNAVAILABLE' });
     expect(down.headers['retry-after']).toBeDefined();
+    await nothingStored();
+  });
+
+  it('the connection closes after the part ended and before the picture is recorded: nothing is kept', async () => {
+    const server = watchUpload(app.get(PicturesService), 'upload');
+    const hold = holdWrite('models_pictures.files');
+    const client = openMultipart(app, '/api/models/pictures', await ALICE(), 900_000);
+    // The part ends at its boundary; the rest of the declared body never comes.
+    client.write(Buffer.concat([partHead('p.png'), PNG, PART_END.subarray(0, PART_END.length - 4)]));
+    await hold.held;
+    client.destroy();
+    await over(server.request()!);
+    hold.release();
+    await expect.poll(server.ended, { timeout: ciMs(5_000) }).toBe(1);
     await nothingStored();
   });
 
