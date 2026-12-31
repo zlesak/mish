@@ -1,6 +1,6 @@
 // Renders the remote like the shell does: under its base path, with the shell's page template, 404 page and role guard
 // replaced by minimal stand-ins, one QueryClient and the real i18n catalogue.
-import { act, Suspense, useEffect, type ComponentType, type ReactNode } from 'react';
+import { act, Suspense, useLayoutEffect, type ComponentType, type ReactNode } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import {
   BrowserRouter,
@@ -66,7 +66,8 @@ export let goTo: NavigateFunction;
 function Where() {
   const location = useLocation();
   const navigate = useNavigate();
-  useEffect(() => {
+  // A layout effect, as in the other remotes: `goTo` is set by the commit itself, not some time after it.
+  useLayoutEffect(() => {
     goTo = navigate;
   });
   return (

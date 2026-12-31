@@ -1,5 +1,11 @@
 import type { Filter } from 'mongodb';
-import type { PendingFilter, Principal, ResourceFacts } from '@mish/service-kit';
+import {
+  pendingFilterFor,
+  type PendingFilter,
+  type PermissionMatrix,
+  type Principal,
+  type ResourceFacts,
+} from '@mish/service-kit';
 import { compileFilter, filterUses } from '../../shared/compile-filter';
 import type { ChaptersPublicApi } from '../chapters';
 import type { QuizDocument } from './quiz';
@@ -54,4 +60,13 @@ export async function readFilter(
     'not-owner': () => ({ ownerId: { $ne: principal.sub } }),
     'chapter-access': () => ({ $or: [{ chapterId: null }, { chapterId: { $in: [...readable] } }] }),
   });
+}
+
+/**
+ * Which quizzes the plain list carries: the actions of `getQuizSummary` (quiz.read-granted, read-own, read-others) and
+ * nothing else, so every row can be opened. The operation `listQuizzes` also carries quiz.list-issues; that action
+ * decides the `hasIssues=true` list alone (QZ-047).
+ */
+export function readableQuizFilter(matrix: PermissionMatrix, principal: Principal): PendingFilter {
+  return pendingFilterFor(matrix, 'getQuizSummary', principal);
 }

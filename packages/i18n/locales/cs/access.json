@@ -86,6 +86,7 @@
     "submit": "Zpřístupnit",
     "pending": "Přidávám",
     "done": "Zpřístupnění přidáno.",
+    "already": "Toto zpřístupnění už v seznamu je. Nic se nepřidalo.",
     "groupGone": "Tuto skupinu nemůžete použít. Vyberte jinou.",
     "limit": "Kapitola má nejvýš {max} zpřístupnění. Odeberte nepotřebné.",
     "unknown": "Nepodařilo se zjistit, jestli bylo zpřístupnění přidáno. Server neodpověděl. Formulář nechte otevřený a odešlete ho znovu beze změny: pokud už zpřístupnění vzniklo, druhé nevznikne."

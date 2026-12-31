@@ -358,6 +358,27 @@ pro login (i když každý požadavek nese jinou `X-Forwarded-For`), upload, imp
 vyčerpání zóny `upload` projde, nad svým burstem `429`, #356), spuštění i odevzdání kvízu
 a uložení odpovědí (jeden token omezen i se schématem `bearer`, druhý token ze stejné adresy projde) jako poslední krok (zóny se pak pár sekund doplňují).
 
+## Časové limity požadavků
+
+Kolik času smí požadavek trvat, je na jednom místě tady; hodnoty drží `default.conf.template` (brána) a `apps/api`
+(server).
+
+| Co | Brána (nginx) | Server (app) |
+|---|---|---|
+| Hlavičky požadavku | výchozí `client_header_timeout` 60 s na celé hlavičky | 60 s (`headersTimeout`, výchozí v Node) |
+| Tělo běžného požadavku | 30 s mezi dvěma čteními (`client_body_timeout`) | celé do 300 s, pak `408` a zavřené spojení (`apps/api/src/shared/request-limit.ts`, počítá se od konce hlaviček) |
+| Nahrání souboru modelu (`/api/models/uploads`) | 120 s mezi dvěma čteními, celková doba bez limitu, tělo se nebufferuje | celé do `MODEL_UPLOAD_MAX_DURATION_S` (výchozí 3600 s), pak `400` `UPLOAD_TOO_SLOW` |
+| Import z Moodlu (`/api/chapters/imports/moodle`) | stejně jako nahrání souboru modelu | celé do `MOODLE_IMPORT_MAX_DURATION_S` (výchozí 3600 s), pak `400` `UPLOAD_TOO_SLOW` |
+| Odpověď po odeslání celého těla | `proxy_read_timeout` 300 s u nahrání a importu, jinde výchozích 60 s | — |
+
+`requestTimeout` serveru Node je jeden pro všechny cesty, proto je nastavený nad nejdelší možné nahrávání (5 h) a
+obecných 300 s hlídá aplikace sama u každého požadavku. Výjimku dostane jen požadavek, jehož soubor už přijímá
+`receiveSingleFile` (tedy po ověření uživatele), a po odpovědi limit zase platí. Zastavené nahrávání ukončí jako první
+klient (60 s bez odeslaného bajtu), pak brána (120 s, app vidí přerušené spojení) a nejpozději limit nahrávání v app; ve
+všech případech app smaže, co už uložila. Odpověď `UPLOAD_TOO_SLOW` přijde, dokud klient ještě posílá tělo, a prohlížeč ji
+může ztratit (WebKit přes HTTP/2, když brána proud ukončí); stránka pak hlásí přerušené nahrávání a radí rychlejší
+připojení, pokud se to opakuje.
+
 ## Pasti
 
 - **Colima a bind mounty:** soubory připojené z `/private/tmp` (a tedy i `$TMPDIR`) se v kontejneru

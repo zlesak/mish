@@ -15,6 +15,7 @@ import { parseQuiz, type Quiz } from '@mish/quiz-core';
 import {
   MalformedEventError,
   cellCases,
+  decide,
   DomainEventPublisher,
   KIT_MONGO,
   loadMatrix,
@@ -1629,7 +1630,9 @@ describe('quizzes: every matrix cell over HTTP (generated)', () => {
   )('%s', async (_, c) => {
     const { res } = await callCase(c);
     if (c.operationId === 'listQuizzes') {
-      expect((res.body.elements as { id: string }[]).map((e) => e.id)).toContain('q-1');
+      // The cell of quiz.list-issues is no cell of the plain list (#955): the row is there only if the summary opens it.
+      const ids = (res.body.elements as { id: string }[]).map((e) => e.id);
+      expect(ids.includes('q-1')).toBe(c.shadowedBy !== 'quiz.list-issues');
     } else {
       expect(res.status, JSON.stringify(res.body)).toBeLessThan(300);
     }
@@ -1760,5 +1763,170 @@ describe('unpublishQuiz is refused over another version than the one the guard d
     expect([res.status, res.body.code, res.body.params]).toEqual([409, 'VERSION_CONFLICT', { currentVersion: 3 }]);
     expect(await quizzes().findOne({ _id: q.id })).toMatchObject({ ownerId: 'dana', state: 'published', version: 3 });
     expect((await eventsOf(q.id)).map((e) => e.type)).not.toContain('QuizUnpublished');
+  });
+});
+
+// ------------------------------------------------------------------------------- the plain list vs the summary
+
+describe('the plain list is what getQuizSummary answers (#955)', () => {
+  const ME = 'me-sub';
+  const OWNERS = { mine: ME, foreign: 'someone-else', nobody: null };
+  // 'ch-gone' is not there any more (deleted, its event not consumed yet): nobody reads it.
+  const CHAPTERS = { none: null, readable: 'ch-1', hidden: 'ch-hidden', deleted: 'ch-gone' };
+  const ROLE_SETS = {
+    student: ['student'],
+    teacher: ['student', 'teacher'],
+    'admin without teacher': ['student', 'admin'],
+    'admin and teacher': ['student', 'teacher', 'admin'],
+  };
+  const ids: string[] = [];
+
+  /** Every state × owner × chapter × with and without a finding. */
+  async function seed(): Promise<void> {
+    ids.length = 0;
+    const docs: QuizDocument[] = [];
+    for (const state of ['draft', 'published'] as const)
+      for (const [owner, ownerId] of Object.entries(OWNERS))
+        for (const [chapter, chapterId] of Object.entries(CHAPTERS))
+          for (const issueCount of [0, 1]) {
+            const _id = new ObjectId().toHexString();
+            const name = `${state} ${owner} ${chapter} ${issueCount}`;
+            const now = new Date();
+            ids.push(_id);
+            docs.push({
+              _id,
+              name,
+              nameKey: name,
+              description: '',
+              chapterId,
+              chapterName: chapterId === null ? null : 'Kapitola',
+              timeLimit: 10,
+              maxAttempts: null,
+              showCorrectAnswers: false,
+              questions: [],
+              modelIds: [],
+              questionCount: 1,
+              maxScore: 1,
+              hasTextureQuestion: false,
+              state,
+              ownerId,
+              creatorId: ownerId ?? 'gone',
+              creatorName: null,
+              creatorNameKey: '',
+              created: now,
+              updated: now,
+              version: 1,
+              issueCount,
+            });
+          }
+    await quizzes().insertMany(docs);
+  }
+
+  /** All pages of the list; every page reports the same total, which is the number of rows of all pages. */
+  async function listed(who: Who, query: string): Promise<string[]> {
+    const rows: string[] = [];
+    let total = -1;
+    for (let page = 0; total < 0 || page * 5 < total; page++) {
+      const res = await get(`/api/quizzes?size=5&page=${page}&sortBy=name&${query}`, who);
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+      if (total >= 0) expect(res.body.total).toBe(total);
+      total = res.body.total as number;
+      rows.push(...(res.body.elements as { id: string }[]).map((e) => e.id));
+    }
+    expect(rows).toHaveLength(total);
+    return rows.sort();
+  }
+
+  async function openable(who: Who): Promise<{ id: string; name: string; state: string }[]> {
+    const headers = await who();
+    const answers = await Promise.all(ids.map((id) => http().get(`/api/quizzes/${id}/summary`).set(headers)));
+    for (const res of answers) expect([200, 403, 404]).toContain(res.status);
+    return answers.filter((res) => res.status === 200).map((res) => res.body as never);
+  }
+
+  it.each(Object.entries(ROLE_SETS))('%s: rows, total, pages, state and search', async (_, roles) => {
+    await seed();
+    const who: Who = () => auth(ME, roles);
+    const expected = await openable(who);
+    const sorted = (rows: { id: string }[]) => rows.map((r) => r.id).sort();
+    expect(await listed(who, '')).toEqual(sorted(expected));
+    for (const state of ['draft', 'published'])
+      expect(await listed(who, `state=${state}`)).toEqual(sorted(expected.filter((r) => r.state === state)));
+    expect(await listed(who, 'searchText=mine')).toEqual(sorted(expected.filter((r) => r.name.includes('mine'))));
+    expect(await listed(who, 'hasIssues=false')).toEqual(sorted(expected));
+  });
+
+  const summaryStatus = async (who: Who, name: string) => {
+    const doc = await quizzes().findOne({ name });
+    return (await get(`/api/quizzes/${doc!._id}/summary`, who)).status;
+  };
+  const adminOnly: Who = () => auth(ME, ROLE_SETS['admin without teacher']);
+
+  it('an admin without the teacher role opens the summary of her own quiz, and the list carries it', async () => {
+    await seed();
+    expect((await openable(adminOnly)).map((r) => r.id).sort()).toEqual([...ids].sort());
+    expect(await listed(adminOnly, '')).toEqual([...ids].sort());
+    for (const name of ['draft mine none 0', 'published mine hidden 0', 'published mine deleted 0'])
+      expect(await summaryStatus(adminOnly, name), name).toBe(200);
+    expect(await summaryStatus(adminOnly, 'draft foreign none 0')).toBe(200);
+  });
+
+  it('a teacher who is not the owner, a student who is: the cell of the admin gives them nothing', async () => {
+    await seed();
+    const student: Who = () => auth(ME, ROLE_SETS.student);
+    expect(await summaryStatus(student, 'draft mine none 0')).toBe(403);
+    expect(await summaryStatus(student, 'published mine hidden 0')).toBe(403);
+    expect(await summaryStatus(student, 'draft foreign none 0')).toBe(404);
+  });
+
+  it('after ChapterDeleted the admin keeps her own quiz of that chapter, now a draft without one', async () => {
+    const who = await adminOnly();
+    await seed();
+    const doc = await quizzes().findOne({ name: 'published mine readable 0' });
+    chapterNames.delete('ch-1');
+    const session = app.get<MongoClient>(KIT_MONGO).startSession();
+    try {
+      await session.withTransaction(() =>
+        app.get(ChapterDeletedConsumer).handle(
+          {
+            id: new ObjectId().toHexString(),
+            type: 'ChapterDeleted',
+            version: 1,
+            aggregate: { type: 'chapter', id: 'ch-1' },
+            data: { chapterId: 'ch-1', modelIds: [], version: 3 },
+          } as never,
+          session,
+        ),
+      );
+    } finally {
+      await session.endSession();
+    }
+    const summary = await get(`/api/quizzes/${doc!._id}/summary`, async () => who);
+    expect(summary.body).toMatchObject({ state: 'draft', chapterId: null });
+    expect(await listed(async () => who, 'state=draft')).toContain(doc!._id);
+  });
+
+  it('the port of assessment sees her own draft; starting an attempt on it stays refused', async () => {
+    await seed();
+    const me = { sub: ME, roles: new Set(ROLE_SETS['admin without teacher']) } as unknown as Principal;
+    for (const name of ['draft mine none 0', 'published mine hidden 0']) {
+      const { _id } = (await quizzes().findOne({ name }))!;
+      const facts = (await app.get(QuizzesPublicApi).quizFacts(_id, me))!;
+      expect(decide(matrix, matrix.operations.get('getQuizSummary')!, me, facts).ok).toBe(true);
+      expect(decide(matrix, matrix.operations.get('startQuizAttempt')!, me, facts).ok).toBe(false);
+    }
+  });
+
+  it('QZ-047: hasIssues=true stays decided by quiz.list-issues alone', async () => {
+    await seed();
+    const all = await quizzes()
+      .find({ issueCount: { $gt: 0 } })
+      .toArray();
+    const sorted = (rows: QuizDocument[]) => rows.map((r) => r._id).sort();
+    const list = (roles: string[]) => listed(() => auth(ME, roles), 'hasIssues=true');
+    expect(await list(ROLE_SETS.student)).toEqual([]);
+    expect(await list(ROLE_SETS.teacher)).toEqual(sorted(all.filter((q) => q.ownerId === ME)));
+    expect(await list(ROLE_SETS['admin without teacher'])).toEqual(sorted(all));
+    expect(await list(ROLE_SETS['admin and teacher'])).toEqual(sorted(all));
   });
 });

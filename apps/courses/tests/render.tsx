@@ -1,7 +1,7 @@
 // Renders the remote like the shell does: under its base path, with the shell's page template, 404 page and role guard
 // replaced by minimal stand-ins, one QueryClient and the real i18n catalogue. The current location is shown in a
 // `data-location` element, so tests can read the URL the remote navigated to.
-import { act, type ComponentType, useEffect, type ReactNode } from 'react';
+import { act, type ComponentType, useLayoutEffect, type ReactNode } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import {
   BrowserRouter,
@@ -64,7 +64,9 @@ export let goTo: NavigateFunction;
 function Location() {
   const location = useLocation();
   const navigate = useNavigate();
-  useEffect(() => {
+  // A layout effect: it runs within the commit. A test goes on as soon as the page is in the DOM, and a passive effect
+  // may still be waiting then, which would leave `goTo` with the router of an earlier render.
+  useLayoutEffect(() => {
     goTo = navigate;
   });
   return <output data-location={`${location.pathname}${location.search}${location.hash}`} />;

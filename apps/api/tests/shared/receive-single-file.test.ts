@@ -163,7 +163,7 @@ describe('receiveSingleFile', () => {
     expect(request.readableEnded).toBe(true);
   });
 
-  it('a slow client is cut at the deadline: the stream fails and the connection closes', async () => {
+  it('a slow client is cut at the deadline: the stream fails, the connection is left for the answer', async () => {
     const { request } = await send(started, 4000);
     let read: Promise<unknown> | undefined;
     const result = await receiveSingleFile(request, { ...LIMITS, maxDurationS: 0.1 }, (part) => {
@@ -172,7 +172,8 @@ describe('receiveSingleFile', () => {
     });
     expect(result).toMatchObject(refusal('/file', 'UPLOAD_TOO_SLOW'));
     expect(await read).toBe('upload aborted: UPLOAD_TOO_SLOW');
-    expect(request.destroyed).toBe(true);
+    // The connection is left open for the answer.
+    expect(request.destroyed).toBe(false);
   });
 
   it('a client that aborts mid-file: the stream fails', async () => {

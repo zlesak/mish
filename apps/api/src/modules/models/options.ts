@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { MAX_FILE_BYTES } from '@mish/model-files';
+import { MAX_UPLOAD_DURATION_S } from '../../shared/request-limit';
 
 /**
  * The models module's own settings (KD-05: validated once). clamd is reached inside the compose network
@@ -21,12 +22,7 @@ export const modelsOptionsSchema = z.object({
    * Longest an upload request may take, seconds; a slower one is cut and its partial file deleted. Must stay below the
    * cleanup's in-flight threshold (6 h, cleanup.ts), so the cleanup never touches an upload still in progress.
    */
-  MODEL_UPLOAD_MAX_DURATION_S: z.coerce
-    .number()
-    .int()
-    .min(10)
-    .max(5 * 3600)
-    .default(3600),
+  MODEL_UPLOAD_MAX_DURATION_S: z.coerce.number().int().min(10).max(MAX_UPLOAD_DURATION_S).default(3600),
   /** Upper bound of one file, bytes (nfr.md: 150 MB). Lower only in tests. */
   MODEL_UPLOAD_MAX_BYTES: z.coerce.number().int().min(1).max(MAX_FILE_BYTES).default(MAX_FILE_BYTES),
   /**
