@@ -12,6 +12,15 @@ import styles from './Player.module.css';
 
 export const SceneStageContext = createContext<{ stage: HTMLElement | null; wide: boolean } | undefined>(undefined);
 
+/** A question on a model says there is none to show: the page then lays it out as any other question (#983). */
+export const NoModelContext = createContext<(() => () => void) | undefined>(undefined);
+
+export function useNoModel(none: boolean) {
+  const report = use(NoModelContext);
+  // Before the paint, so the page is not seen in the other layout first.
+  useLayoutEffect(() => (none ? report?.() : undefined), [none, report]);
+}
+
 /** The shell's wait, which says when it takes long and offers a reload: for the viewer's code on its way. */
 export const SceneWaitContext = createContext<RemoteAppProps['Waiting']>(undefined);
 

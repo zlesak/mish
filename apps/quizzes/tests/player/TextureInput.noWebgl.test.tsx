@@ -15,6 +15,7 @@ vi.mock('@mish/3d-viewer', () => {
 
 const { QuestionInput } = await import('../../src/player/questions');
 const { SceneStageContext } = await import('../../src/player/sceneStage');
+const { AttemptColumns } = await import('../../src/player/AttemptColumns');
 
 const question = {
   questionId: 'q',
@@ -97,5 +98,27 @@ describe('a question about areas without WebGL 2 (#720)', () => {
     );
     expect(stage.childElementCount).toBe(0);
     stage.remove();
+  });
+
+  it('#983: the page is laid out as for any other question', async () => {
+    const i18n = await createI18n({ namespaces: ['quiz-player'] });
+    const { container } = render(
+      <I18nextProvider i18n={i18n}>
+        <AppLocaleProvider>
+          <MemoryRouter>
+            <AttemptColumns bar="bar" messages={null} foot="foot" model="q" quizModel>
+              <QuestionInput
+                question={question}
+                answer={undefined}
+                onChange={nothing}
+                onDraft={nothing}
+                onFlush={nothing}
+              />
+            </AttemptColumns>
+          </MemoryRouter>
+        </AppLocaleProvider>
+      </I18nextProvider>,
+    );
+    expect(container.querySelector('[data-model]')).toBeNull();
   });
 });

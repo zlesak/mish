@@ -272,7 +272,6 @@ fieldset.card {
 .openField {
   display: grid;
   gap: var(--mish-space-1);
-  max-inline-size: var(--mish-size-measure);
 }
 
 .fieldLabel {
@@ -293,6 +292,7 @@ fieldset.card {
 
 .pairs {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--mish-space-3);
 }
 
@@ -820,6 +820,25 @@ fieldset.card {
   border-block-start: var(--mish-border-width) solid var(--mish-color-border);
   text-align: start;
   overflow-wrap: anywhere;
+}
+
+/* A computer: the card and the answers are as wide as the page; lines of text stay short enough to read. */
+@media screen and (width >= 64rem) {
+  .prompt,
+  .text,
+  .option > span,
+  .orderText,
+  .missingText,
+  .params,
+  .answerLine dd {
+    max-inline-size: var(--mish-size-measure);
+  }
+
+  /* What stands at a row's end stays at the card's edge. */
+  .orderButtons,
+  .missingRow > .tag {
+    margin-inline-start: auto;
+  }
 }
 
 /* Focus rings last (they win over the states above). */
