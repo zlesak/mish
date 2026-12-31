@@ -369,6 +369,14 @@ describe('the Moodle import from the chapter listing', () => {
     expect(alert.textContent).not.toContain(tx('failed.guide'));
   });
 
+  it('an empty file is said to be empty before the upload', async () => {
+    const dialog = await openDialog();
+    const user = await chooseModelAndFile(dialog);
+    const input = dialog.querySelector('input[type="file"]') as HTMLInputElement;
+    await user.upload(input, new File([], 'kniha.zip', { type: 'application/zip' }));
+    expect(within(dialog).getByRole('alert').textContent).toBe(tx('file.empty'));
+  });
+
   it('a session that ended: the message is about signing in, the file stays chosen and the same button works', async () => {
     const { ApiError } = await import('@mish/api-client');
     upload.answer = async () => {

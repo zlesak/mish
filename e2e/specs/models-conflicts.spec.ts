@@ -2,7 +2,7 @@
 // leaves the first model, replacing swaps it. Checks right after dropping (#44): a ".jpg" that is a PDF is refused in
 // the browser and never uploaded.
 import { expect, test } from '@playwright/test';
-import { expectFilesClean, fileInput, fileRow, modelFiles } from '../lib/models';
+import { expectFilesClean, fileInput, pickFiles, fileRow, modelFiles } from '../lib/models';
 import { useSession } from '../lib/session';
 import { texts } from '../lib/texts';
 
@@ -19,12 +19,12 @@ test(
     await page.goto('/models/new');
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(texts.models.create.title);
     const obj = modelFiles.obj();
-    await fileInput(page).setInputFiles([obj]);
+    await pickFiles(fileInput(page), [obj]);
     await expectFilesClean(page, [obj.name]);
 
     // A second model: keep the current one.
     const second = { ...modelFiles.obj(), name: 'druha-koule.obj' };
-    await fileInput(page).setInputFiles([second]);
+    await pickFiles(fileInput(page), [second]);
     let dialog = page.getByRole('dialog', { name: texts.models.conflict.model.title.replace('{name}', obj.name) });
     await expect(dialog).toBeVisible();
     await dialog.getByRole('button', { name: texts.models.conflict.keep }).click();
@@ -33,7 +33,7 @@ test(
     await expect(fileRow(page, obj.name)).toBeVisible();
 
     // Again: replace it.
-    await fileInput(page).setInputFiles([second]);
+    await pickFiles(fileInput(page), [second]);
     dialog = page.getByRole('dialog', { name: texts.models.conflict.model.title.replace('{name}', obj.name) });
     await dialog.getByRole('button', { name: texts.models.conflict.replace }).click();
     await expectFilesClean(page, [second.name]);
@@ -41,7 +41,7 @@ test(
 
     // Type by content: a PDF named .jpg is refused in the browser, with the reason, and never sent.
     const sent = uploads.length;
-    await fileInput(page).setInputFiles([
+    await pickFiles(fileInput(page), [
       { name: 'textura.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('%PDF-1.7\n%%EOF\n') },
     ]);
     const fake = fileRow(page, 'textura.jpg');

@@ -8,7 +8,7 @@
       "id": "p1",
       "type": "paragraph",
       "data": {
-        "text": "Kvíz upravuje jeho vlastník nebo správce. Úprava funguje stejně u konceptu i u publikovaného kvízu; studenti, kteří právě píšou, dopisují zadání, které dostali při spuštění, takže změna jim kvíz za běhu nezmění."
+        "text": "Kvíz upravuje jeho vlastník nebo správce. Úprava funguje stejně u konceptu i u publikovaného kvízu (když u publikovaného změníte nebo odeberete kapitolu, lišta před uložením napíše, kdo kvíz uvidí); studenti, kteří právě píšou, dopisují zadání, které dostali při spuštění, takže změna jim kvíz za běhu nezmění."
       }
     },
     {
@@ -29,7 +29,7 @@
         },
         "items": [
           {
-            "content": "Otevřete kvíz z výpisu <b>Kvízy</b> a zvolte <b>Upravit</b>. Editor ukáže údaje kvízu, karty otázek a panel <b>Kontrola</b>.",
+            "content": "Otevřete kvíz z výpisu <b>Kvízy</b> a zvolte <b>Upravit</b>. Editor ukáže údaje kvízu, karty otázek a panel <b>Kontrola</b>. Koncept v detailu pod tlačítky píše, kdo ho po publikování uvidí; kvíz bez kapitoly tam nabízí <b>Spojit s kapitolou</b>, které otevře editor.",
             "meta": {},
             "items": []
           }

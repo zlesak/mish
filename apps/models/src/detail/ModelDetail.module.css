@@ -79,6 +79,15 @@
   align-items: center;
 }
 
+/* Who will see the model once published: its own line under the buttons. */
+.whoSees {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--mish-color-ink-muted);
+  font-size: var(--mish-text-small-size);
+  line-height: var(--mish-text-small-line-height);
+}
+
 .actionError {
   flex-basis: 100%;
   margin: 0;

@@ -33,7 +33,16 @@
     "saveDraft": "Save as draft",
     "publish": "Save and publish",
     "savePublished": "Save changes",
-    "saving": "Saving…"
+    "saving": "Saving…",
+    "whoSees": {
+      "everybody": "Everybody who is signed in will see the quiz after publishing.",
+      "chapter": "Everybody who may read its chapter will see the quiz after publishing.",
+      "join": "Join it to a chapter"
+    },
+    "whoSeesSaved": {
+      "everybody": "Everybody who is signed in will see the quiz after saving.",
+      "chapter": "Everybody who may read its chapter will see the quiz after saving."
+    }
   },
   "check": {
     "title": "Check",
@@ -85,7 +94,11 @@
     "saved": "The quiz was saved",
     "published": "The quiz was published",
     "savedEarlier": "Saved without the changes made while saving. Those are not saved yet.",
-    "publishedEarlier": "Published without the changes made while saving. Those are not saved yet."
+    "publishedEarlier": "Published without the changes made while saving. Those are not saved yet.",
+    "seenBy": {
+      "everybody": "Everybody who is signed in sees the quiz.",
+      "chapter": "Everybody who may read its chapter sees the quiz."
+    }
   },
   "basics": {
     "title": "Basic details",

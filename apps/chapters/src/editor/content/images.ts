@@ -15,7 +15,7 @@ export const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
 /** JPEG and WebP quality of the re-encoding: photographs stay sharp and well below the limit. */
 const QUALITY = 0.85;
 
-export type ImageProblemKind = 'type' | 'tooLarge' | 'unreadable';
+export type ImageProblemKind = 'empty' | 'type' | 'tooLarge' | 'unreadable';
 
 /** The picture cannot be uploaded; `kind` picks the text. */
 export class ImageProblem extends Error {
@@ -76,9 +76,10 @@ const isUploadType = (type: string): type is (typeof UPLOAD_TYPES)[number] =>
  * Shrinks `file` to at most MAX_SIDE on the longer side and re-encodes it in the same family (PNG stays PNG for
  * transparency, JPEG and WebP keep their lossy type). A picture already small enough is still re-encoded, so the
  * orientation is applied and the metadata is gone, unless that would make it bigger: then the original goes (the
- * server strips its metadata anyway, FILE-025). Throws ImageProblem (`type`, `tooLarge`, `unreadable`).
+ * server strips its metadata anyway, FILE-025). Throws ImageProblem (`empty`, `type`, `tooLarge`, `unreadable`).
  */
 export async function downsizeImage(file: Blob, codec: ImageCodec = browserCodec): Promise<Downsized> {
+  if (file.size === 0) throw new ImageProblem('empty');
   if (!isUploadType(file.type)) throw new ImageProblem('type');
   let picture: Decoded;
   try {
@@ -189,7 +190,8 @@ export async function storeImage(file: Blob, options: UploadOptions = {}, codec?
 
 /** How a refused upload is told to the teacher: a text key of `editor.image.error.*`, or the API's own problem. */
 export type ImageFailure =
-  { text: 'type' | 'tooLarge' | 'unreadable' | 'interrupted' | 'payload' } | { text: 'problem'; error: ApiError };
+  | { text: 'empty' | 'type' | 'tooLarge' | 'unreadable' | 'interrupted' | 'payload' }
+  | { text: 'problem'; error: ApiError };
 
 export function describeFailure(error: unknown): ImageFailure {
   if (error instanceof ImageProblem) return { text: error.kind };

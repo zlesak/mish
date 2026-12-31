@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { failureOutcome, isApiError, useAction } from '@mish/api-client';
@@ -15,11 +15,12 @@ import { Button } from '@mish/ui/button';
 import { useIsOpen } from '@mish/ui/leave-guard';
 import { showToast } from '@mish/ui/toast';
 import { LazyDialog } from '@mish/ui/notification';
-import { hrefs } from '../routes';
+import { hrefs, JOIN_STATE } from '../routes';
 import { useViewer } from '../common/viewer';
 import { useProblemText } from '../common/problem';
 import { ChangeOwner } from './ChangeOwner';
 import links from '../common/links.module.css';
+import styles from './Detail.module.css';
 
 type Dialog = null | 'unpublish' | 'delete';
 
@@ -51,6 +52,7 @@ export function TeacherActions({
   const action = useAction<'publish' | 'unpublish' | 'delete'>();
   const busy = action.pending;
   const id = quiz.id ?? '';
+  const whoId = useId();
   const version = quiz.version ?? 1;
   const name = quiz.name?.trim() || t('common.unnamed');
   const manage = viewer.canManage(quiz);
@@ -96,7 +98,8 @@ export function TeacherActions({
       'publish',
       () => publishQuiz(id, { version }),
       () => {
-        showToast({ tone: 'success', title: t('detail.teacher.published', { name }) });
+        const who = quiz.chapterId ? t('detail.teacher.seenBy.chapter') : t('detail.teacher.seenBy.everybody');
+        showToast({ tone: 'success', title: t('detail.teacher.published', { name }), description: who });
         onChanged();
       },
     );
@@ -146,6 +149,7 @@ export function TeacherActions({
               isPending={busy === 'publish'}
               pendingLabel={t('detail.teacher.publishing')}
               onPress={() => void publish()}
+              aria-describedby={whoId}
             >
               {t('detail.teacher.publish')}
             </Button>
@@ -161,6 +165,20 @@ export function TeacherActions({
         </>
       ) : null}
       {viewer.isAdmin ? <ChangeOwner quiz={quiz} isAdmin={viewer.isAdmin} onChanged={onChanged} /> : null}
+      {manage && quiz.state !== 'published' ? (
+        <p id={whoId} className={styles.whoSees}>
+          {quiz.chapterId ? (
+            t('detail.teacher.whoSees.chapter')
+          ) : (
+            <>
+              {t('detail.teacher.whoSees.everybody')}{' '}
+              <Link to={hrefs.edit(basePath, id)} state={JOIN_STATE}>
+                {t('detail.teacher.whoSees.join')}
+              </Link>
+            </>
+          )}
+        </p>
+      ) : null}
       <LazyDialog
         isOpen={dialog === 'unpublish'}
         onOpenChange={(open) => !open && setDialog(null)}

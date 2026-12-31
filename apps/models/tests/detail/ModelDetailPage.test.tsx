@@ -110,6 +110,18 @@ describe('model detail for its owner', () => {
     expect(screen.getByRole('button', { name: t('detail.publish') })).toBeDefined();
   });
 
+  it('a draft says beside "Publikovat" that everybody signed in will see it', async () => {
+    render(remote(i18n, '/models/m1'));
+    const button = await screen.findByRole('button', { name: t('detail.publish') });
+    expect(screen.getByText(t('whoSees')).id).toBe(button.getAttribute('aria-describedby'));
+  });
+
+  it('a published model says nothing about who will see it', async () => {
+    render(remote(i18n, '/models/m2'));
+    await screen.findByRole('button', { name: t('detail.unpublish') });
+    expect(screen.queryByText(t('whoSees'))).toBeNull();
+  });
+
   it('M3-3: the conversion warning of the last processing is shown to the owner, with the file and the reason', async () => {
     render(remote(i18n, '/models/m3'));
     expect(await screen.findByText(t('detail.conversionWarning'))).toBeTruthy();

@@ -1,7 +1,9 @@
 // @vitest-environment jsdom
 import { focusManager, QueryClient, QueryObserver } from '@tanstack/react-query';
 import { act, cleanup, configure, fireEvent, getConfig, render, screen, waitFor, within } from '@testing-library/react';
+import type { ReactNode } from 'react';
 import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi, onTestFinished } from 'vitest';
 import { getGetModelQueryOptions } from '@mish/api-client/models';
 import { SAME_PAGE_STATE } from '@mish/ui/page';
@@ -322,6 +324,50 @@ describe('creating a quiz (#90)', () => {
       expect(input.required || input.getAttribute('aria-required') === 'true').toBe(true);
       expect(document.querySelector(`label[for="${input.id}"]`)?.textContent).toBe(`${label}*`);
     }
+  });
+
+  it('opened by "Spojit s kapitolou": the keyboard is on the chapter field', async () => {
+    stored = storedQuiz([single], { chapterId: null, chapterName: null });
+    const entry = { pathname: '/quizzes/q1/edit', state: { field: '/chapterId' } };
+    const Linked = ({ children }: { children: ReactNode }) => (
+      <MemoryRouter initialEntries={[entry]}>{children}</MemoryRouter>
+    );
+    render(remote(i18n, entry.pathname, undefined, Linked));
+    await screen.findByRole('heading', { level: 1, name: t('edit.title') });
+    await waitFor(() => expect(document.activeElement?.textContent).toBe(t('basics.chapterNone')));
+  });
+
+  it('a published quiz whose chapter is taken away says who will see it once saved', async () => {
+    await openStored(storedQuiz([single], { state: 'published' }));
+    const save = screen.getByRole('button', { name: t('bar.savePublished') });
+    expect(save.getAttribute('aria-describedby')).toBeNull();
+    const u = user();
+    await u.click(screen.getByRole('button', { name: new RegExp(`^${t('basics.chapter')}`) }));
+    const picker = await screen.findByRole('dialog', { name: t('chapterPicker.title') });
+    await u.click(await within(picker).findByRole('button', { name: t('basics.chapterNone') }));
+    await u.click(within(picker).getByRole('button', { name: t('chapterPicker.confirm') }));
+    const said = await screen.findByText(t('bar.whoSeesSaved.everybody'));
+    expect(save.getAttribute('aria-describedby')).toBe(said.id);
+  });
+
+  it('says beside "Uložit a publikovat" who will see the quiz; the offered step focuses the chapter field', async () => {
+    await openNew();
+    const button = screen.getByRole('button', { name: t('bar.publish') });
+    const said = document.getElementById(button.getAttribute('aria-describedby')!)!;
+    expect(said.textContent).toContain(t('bar.whoSees.everybody'));
+    await user().click(screen.getByRole('button', { name: t('bar.whoSees.join') }));
+    await waitFor(() =>
+      expect(document.activeElement?.getAttribute('aria-labelledby')).toContain(document.activeElement?.id),
+    );
+    expect(document.activeElement?.textContent).toBe(t('basics.chapterNone'));
+  });
+
+  it('a quiz of a chapter says that the readers of the chapter will see it; a published one says nothing', async () => {
+    await openStored(storedQuiz([single], { chapterId: 'c1', chapterName: 'Kosti' }));
+    expect(screen.getByText(t('bar.whoSees.chapter'))).toBeTruthy();
+    cleanup();
+    await openStored(storedQuiz([single], { state: 'published' }));
+    expect(screen.queryByText(t('bar.whoSees.everybody'))).toBeNull();
   });
 
   it(
@@ -1825,7 +1871,9 @@ describe('a save or publish that ends after the author left the editor (#574)', 
       await waitFor(() =>
         expect(showToast).toHaveBeenCalledWith(expect.objectContaining({ tone: toast.tone, title: t(toast.title) })),
       );
-      expect(vi.mocked(showToast).mock.calls.at(-1)![0].description).toBe('Kosti stehna');
+      // After a publish it also says who sees the quiz.
+      const who = toast.title === 'toast.published' ? ` · ${t('toast.seenBy.chapter')}` : '';
+      expect(vi.mocked(showToast).mock.calls.at(-1)![0].description).toBe(`Kosti stehna${who}`);
       expect(currentLocation()).toBe('/quizzes/new');
       expect((field(t('basics.name')) as HTMLInputElement).value).toBe('Jiný kvíz');
       expect(screen.queryByRole('alertdialog')).toBeNull();
@@ -2066,7 +2114,9 @@ describe('what the editor says after a publish that did not end well', () => {
       vi.mocked(showToast).mockClear();
       await publish();
       await waitFor(() => expect(currentLocation()).toBe('/quizzes/q1'));
-      expect(vi.mocked(showToast).mock.calls).toStrictEqual([[{ tone: 'success', title: t('toast.published') }]]);
+      expect(vi.mocked(showToast).mock.calls).toStrictEqual([
+        [{ tone: 'success', title: t('toast.published'), description: t('toast.seenBy.chapter') }],
+      ]);
     },
     LONG,
   );

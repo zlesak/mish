@@ -518,7 +518,8 @@
         "tooLarge": "The image is still larger than 5 MB after shrinking. Shrink it in another program or choose another one.",
         "unreadable": "The image could not be read. Try another file.",
         "interrupted": "The upload was interrupted. Check your connection and try again.",
-        "payload": "The image is larger than 5 MB. Shrink it and try again."
+        "payload": "The image is larger than 5 MB. Shrink it and try again.",
+        "empty": "The file is empty."
       },
       "retry": "Try again"
     },
@@ -736,7 +737,8 @@
       "button": "Choose a ZIP file",
       "chosen": "File: {name}",
       "notZip": "Choose a ZIP file.",
-      "needModel": "Choose the main model first."
+      "needModel": "Choose the main model first.",
+      "empty": "The file is empty."
     },
     "start": "Import",
     "progress": {

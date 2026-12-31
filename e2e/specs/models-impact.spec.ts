@@ -6,7 +6,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type APIRequestContext } from '@playwright/test';
 import { apiAs, createModelViaApi, deleteQuizViaApi } from '../lib/api';
 import { switchColorScheme } from '../lib/color-scheme';
-import { expectFilesClean, fileInput, removeStoredFiles, renamedAreasModelFiles } from '../lib/models';
+import { expectFilesClean, fileInput, pickFiles, removeStoredFiles, renamedAreasModelFiles } from '../lib/models';
 import { AREA_COLORS, CORRECT_AREA } from '../lib/quiz-player-fixture';
 import { modelRendered } from '../lib/scene';
 import { useSession } from '../lib/session';
@@ -101,7 +101,7 @@ test(
       await removeStoredFiles(page);
       // MOD-030: the same files would pair one to one and lose nothing; a renamed areas texture is a new texture.
       const files = renamedAreasModelFiles();
-      await fileInput(page).setInputFiles(files);
+      await pickFiles(fileInput(page), files);
       await expectFilesClean(
         page,
         files.map((f) => f.name),

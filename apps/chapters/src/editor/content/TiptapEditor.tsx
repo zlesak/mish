@@ -80,6 +80,8 @@ export function TiptapEditor({
     switch (failure.text) {
       case 'problem':
         return problemText(failure.error);
+      case 'empty':
+        return t('editor.image.error.empty');
       case 'type':
         return t('editor.image.error.type');
       case 'tooLarge':
