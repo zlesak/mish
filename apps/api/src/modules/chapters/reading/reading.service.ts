@@ -12,6 +12,7 @@ import {
   type PermissionMatrix,
   type Principal,
   type Result,
+  withTransaction,
 } from '@mish/service-kit';
 import { filterNeedsGroups, readableChapterFilter, readFilter } from '../access';
 import { toQuickView, type ChapterDocument, type QuickChapterView } from '../chapter';
@@ -150,23 +151,18 @@ export class ReadingService {
     filter: { _id: string },
     write: (session: ClientSession) => Promise<ReadingDocument | null>,
   ): Promise<ReadingDocument | null> {
-    const session = this.mongo.startSession();
-    try {
-      return await session.withTransaction(async () => {
-        const before = await this.collection.findOne(filter, {
-          session,
-          projection: { lastVisited: 1, readSubchapterIds: 1 },
-        });
-        const after = await write(session);
-        if (after === null) throw new Error('reading progress upsert returned no row');
-        for (const record of readingRecords(before, after, chapterId, subchapterId, after.lastVisited)) {
-          await this.learning!.record(principal.sub, record, { session });
-        }
-        return after;
+    return withTransaction(this.mongo, async (session) => {
+      const before = await this.collection.findOne(filter, {
+        session,
+        projection: { lastVisited: 1, readSubchapterIds: 1 },
       });
-    } finally {
-      await session.endSession();
-    }
+      const after = await write(session);
+      if (after === null) throw new Error('reading progress upsert returned no row');
+      for (const record of readingRecords(before, after, chapterId, subchapterId, after.lastVisited)) {
+        await this.learning!.record(principal.sub, record, { session });
+      }
+      return after;
+    });
   }
 
   /**
