@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // The detail as its owner sees it (DEVCR-M2-7 MAJOR 3): actions, the version-conflict dialog and unpublishing with
 // its impact, against a fake API (fetch). The 3D viewer is replaced: it is @mish/3d-viewer's own business.
-import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi, onTestFinished } from 'vitest';
 import type { I18n } from '@mish/i18n';
@@ -9,6 +9,7 @@ import { showToast } from '@mish/ui/toast';
 import { fakeAuth, tokensFor } from '../auth';
 import { goTo, loadI18n, remote, shellQueryClient } from '../render';
 import { fakeApi, json } from '../fakeApi';
+import { heldWrites } from '../heldWrites';
 
 vi.mock('@mish/ui/toast', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@mish/ui/toast')>()),
@@ -424,5 +425,40 @@ describe('model detail while someone else replaces the files', () => {
     const after = reads();
     await wait(60_000);
     expect(reads()).toBe(after);
+  });
+});
+
+describe('one request per press, and a refusal is said', () => {
+  const pressedTwice = async (button: () => HTMLElement) => {
+    const writes = heldWrites();
+    fireEvent.click(button());
+    fireEvent.click(button());
+    await waitFor(() => expect(writes.sent).toHaveLength(1));
+    await writes.refuse();
+    expect(await screen.findByText(i18n.t('errors:NOT_PERMITTED'))).toBeTruthy();
+    expect(writes.sent).toHaveLength(1);
+  };
+  const inDialog = (name: string) => () => within(screen.getByRole('alertdialog')).getByRole('button', { name });
+
+  it('publishing', async () => {
+    render(remote(i18n, '/models/m1'));
+    await screen.findByRole('button', { name: t('detail.publish') });
+    await pressedTwice(() => screen.getByRole('button', { name: t('detail.publish') }));
+  });
+
+  it('unpublishing', async () => {
+    const user = userEvent.setup();
+    render(remote(i18n, '/models/m2'));
+    await user.click(await screen.findByRole('button', { name: t('detail.unpublish') }));
+    await screen.findByRole('alertdialog');
+    await pressedTwice(inDialog(t('detail.unpublishDialog.confirm')));
+  });
+
+  it('deleting', async () => {
+    const user = userEvent.setup();
+    render(remote(i18n, '/models/m1'));
+    await user.click(await screen.findByRole('button', { name: t('detail.delete') }));
+    await screen.findByRole('alertdialog');
+    await pressedTwice(inDialog(t('detail.deleteDialog.confirm')));
   });
 });

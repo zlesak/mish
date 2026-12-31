@@ -1,12 +1,13 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { isApiError } from '@mish/api-client';
-import { getListCoursesQueryKey, joinGroup, type GroupJoinResult } from '@mish/api-client/courses';
+import { isApiError, useAction } from '@mish/api-client';
+import { joinGroup, type GroupJoinResult } from '@mish/api-client/courses';
 import { useTranslation } from '@mish/i18n';
 import { Button } from '@mish/ui/button';
 import { Dialog } from '@mish/ui/dialog';
 import { Notification } from '@mish/ui/notification';
 import { TextField } from '@mish/ui/text-field';
+import { reloadCourseLists } from '../common/copies';
 import { useProblemText } from '../common/problem';
 import { unanswered } from '../common/unanswered';
 import styles from './groups.module.css';
@@ -28,7 +29,7 @@ export default function JoinDialog({ onClose }: { onClose: () => void }) {
   const [error, setError] = useState('');
   /** #679: no answer, or nothing sent: not a fault of the code, so the field is not marked. */
   const [unsure, setUnsure] = useState('');
-  const [busy, setBusy] = useState(false);
+  const joining = useAction();
   const [joined, setJoined] = useState<GroupJoinResult | null>(null);
   // The form is replaced by the result: the keyboard goes to it, so it is read and the next action is one Tab away.
   const resultRef = useRef<HTMLDivElement>(null);
@@ -49,18 +50,19 @@ export default function JoinDialog({ onClose }: { onClose: () => void }) {
     if (!code.trim()) return setError(t('join.required'));
     // Offline before anything is sent: nothing reaches the server.
     if (!navigator.onLine) return setUnsure(t('left.offline'));
-    setBusy(true);
+    void joining.run(send);
+  };
+
+  const send = async () => {
     try {
       setJoined(await joinGroup({ code: code.trim() }));
       setCode('');
       // The list behind the dialog may now hold courses of that group.
-      void queryClient.invalidateQueries({ queryKey: getListCoursesQueryKey().slice(0, 1) });
+      void reloadCourseLists(queryClient);
     } catch (failure) {
       // Sent again, a join that happened is answered as the first one (the server: already a member).
       if (unanswered(failure)) setUnsure(t('join.unknown'));
       else setError(failureText(failure));
-    } finally {
-      setBusy(false);
     }
   };
 
@@ -68,7 +70,7 @@ export default function JoinDialog({ onClose }: { onClose: () => void }) {
     <Dialog
       isOpen
       // Nothing closes it while the code is on its way; a typed code is dropped without asking.
-      onOpenChange={(open) => !open && !busy && onClose()}
+      onOpenChange={(open) => !open && !joining.isRunning() && onClose()}
       title={t('join.title')}
       closeLabel={t('join.close')}
       actions={() =>
@@ -80,7 +82,7 @@ export default function JoinDialog({ onClose }: { onClose: () => void }) {
             <Button onPress={onClose}>{t('join.toCourses')}</Button>
           </>
         ) : (
-          <Button type="submit" form={formId} isPending={busy} pendingLabel={t('join.pending')}>
+          <Button type="submit" form={formId} isPending={joining.pending !== null} pendingLabel={t('join.pending')}>
             {t('join.submit')}
           </Button>
         )

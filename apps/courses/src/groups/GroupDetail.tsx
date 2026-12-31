@@ -1,7 +1,7 @@
 import { useRef, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams, useLocation } from 'react-router';
-import { isApiError, nextVersion, sendSave, type LostSave, useTakesLong } from '@mish/api-client';
+import { isApiError, nextVersion, sendSave, type LostSave, useTakesLong, useAction } from '@mish/api-client';
 import {
   deleteGroup,
   getGetGroupQueryKey,
@@ -19,6 +19,7 @@ import { Skeleton } from '@mish/ui/skeleton';
 import { TextField } from '@mish/ui/text-field';
 import { showToast } from '@mish/ui/toast';
 import { ConflictDialog } from '../common/ConflictDialog';
+import { dropGroupLists, reloadGroup, reloadGroupLists } from '../common/copies';
 import { useProblemText } from '../common/problem';
 import { SignedIn } from '../common/SignedIn';
 import { unanswered } from '../common/unanswered';
@@ -140,7 +141,9 @@ function Detail({ Page, basePath, group, stale }: RemoteAppProps & { group: Grou
   const [description, setDescription] = useState(base.description);
   const [nameError, setNameError] = useState('');
   const [failure, setFailure] = useState('');
-  const [busy, setBusy] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const removal = useAction();
+  const busy = saving || removal.pending !== null;
   /** #715: a save is on its way until the server has answered; `busy` also covers the reading after it. */
   const [sending, setSending] = useState(false);
   // What the running save has sent.
@@ -187,14 +190,14 @@ function Detail({ Page, basePath, group, stale }: RemoteAppProps & { group: Grou
   const guard = useLeaveGuard((manual && changed) || codeAtStake, navigate, sending, conflict);
   const takesLong = useTakesLong(sending);
 
-  const reload = () => queryClient.invalidateQueries({ queryKey: getGetGroupQueryKey(groupId) });
+  const reload = () => reloadGroup(queryClient, groupId);
 
   const save = async () => {
     const trimmed = name.trim();
     setNameError('');
     setFailure('');
     if (!trimmed) return setNameError(t('detail.edit.required'));
-    setBusy(true);
+    setSaving(true);
     setSending(true);
     setSent({ name: trimmed, description: description.trim() });
     // The newer version also goes with what was typed to match it after it had arrived.
@@ -203,7 +206,7 @@ function Detail({ Page, basePath, group, stale }: RemoteAppProps & { group: Grou
       agrees(name, base.name, newer.name) &&
       agrees(description, base.description, newer.description);
     // #559: the listing must not show its old copy while it reads again.
-    queryClient.removeQueries({ queryKey: ['/api/groups'], type: 'inactive' });
+    dropGroupLists(queryClient);
     try {
       const input = { name: trimmed, description: description.trim() || null };
       const read = () => getGroup(groupId);
@@ -259,20 +262,19 @@ function Detail({ Page, basePath, group, stale }: RemoteAppProps & { group: Grou
       }
     } finally {
       setSending(false);
-      setBusy(false);
+      setSaving(false);
     }
   };
 
   const remove = async () => {
-    setBusy(true);
     setDeleteError('');
     try {
       await deleteGroup(groupId);
       // #559: the listing must not show its old copy while it reads again.
-      queryClient.removeQueries({ queryKey: ['/api/groups'], type: 'inactive' });
+      dropGroupLists(queryClient);
       const named = isOpen() ? null : { description: group.name ?? '' };
       showToast({ tone: 'success', title: t('detail.delete.done'), ...named });
-      await queryClient.invalidateQueries({ queryKey: ['/api/groups'] });
+      await reloadGroupLists(queryClient);
       if (isOpen()) void navigate(hrefs.groups(basePath));
     } catch (error) {
       if (!isOpen()) {
@@ -281,8 +283,6 @@ function Detail({ Page, basePath, group, stale }: RemoteAppProps & { group: Grou
       }
       // #638: without an answer the group may be deleted all the same.
       setDeleteError(unanswered(error) ? `${t('left.deleteUnknown')}. ${t('left.checkState')}` : problemText(error));
-    } finally {
-      setBusy(false);
     }
   };
 
@@ -406,7 +406,7 @@ function Detail({ Page, basePath, group, stale }: RemoteAppProps & { group: Grou
             <Button
               isPending={busy && deleting}
               pendingLabel={t('detail.delete.pending')}
-              onPress={() => void remove()}
+              onPress={() => void removal.run(remove)}
             >
               {t('detail.delete.confirm')}
             </Button>

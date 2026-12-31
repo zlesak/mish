@@ -5,6 +5,7 @@ export { apiFetch } from './fetcher';
 export { ApiError, failureOutcome, isApiError, isUnanswered, toApiError, type ProblemBody } from './problem';
 export { editorQuery, editorQueryKey } from './editor-query';
 export { useDropGone } from './use-gone';
+export { useAction } from './use-action';
 export { queryDefaults, retryPicture, retryUnlessRefused } from './retry';
 export {
   answerWithin,
