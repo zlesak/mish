@@ -38,7 +38,7 @@ import { settle } from '../lib/routes';
 import { modelRendered } from '../lib/scene';
 import { readSeed } from '../lib/seed';
 import { useSession } from '../lib/session';
-import { catalogText, texts } from '../lib/texts';
+import { catalogText, formatText, texts } from '../lib/texts';
 import { areaIdIn, type TextureWithAreas } from '../lib/areas';
 
 const SEED = {
@@ -205,7 +205,9 @@ Then(
     const page = await deviceOf(browser, exit, teacher);
     await open(page, `/courses/groups/${id}`);
     await expect(h1(page)).toHaveText(name);
-    await expect(page.getByRole('list', { name: t('groups:detail.members.list') })).toContainText(`login ${member}`);
+    await expect(page.getByRole('list', { name: t('groups:detail.members.list') })).toContainText(
+      formatText(t('groups:detail.members.login'), { login: member }),
+    );
   },
 );
 
@@ -663,10 +665,12 @@ When('na stránce Skupiny založí skupinu a přidá do ní studenta {string}', 
   await page
     .getByRole('list', { name: t('groups:detail.add.results') })
     .getByRole('listitem')
-    .filter({ hasText: `login ${login}` })
+    .filter({ hasText: formatText(t('groups:detail.members.login'), { login }) })
     .getByRole('button', { name: /^Přidat do skupiny/ })
     .click();
-  await expect(page.getByRole('list', { name: t('groups:detail.members.list') })).toContainText(`login ${login}`);
+  await expect(page.getByRole('list', { name: t('groups:detail.members.list') })).toContainText(
+    formatText(t('groups:detail.members.login'), { login }),
+  );
 });
 
 async function chooseOption(page: Page, label: string, option: string) {
@@ -751,13 +755,15 @@ When('učitelka {string} odebere ze skupiny studenta {string}', async ({ exit },
   await page
     .getByRole('list', { name: t('groups:detail.members.list') })
     .getByRole('listitem')
-    .filter({ hasText: `login ${login}` })
+    .filter({ hasText: formatText(t('groups:detail.members.login'), { login }) })
     .getByRole('button', { name: /^Odebrat ze skupiny: / })
     .click();
   const dialog = page.getByRole('alertdialog', { name: t('groups:detail.members.removeTitle') });
   await dialog.getByRole('button', { name: t('groups:detail.members.removeConfirm') }).click();
   await expect(dialog).toBeHidden();
-  await expect(page.getByRole('list', { name: t('groups:detail.members.list') })).not.toContainText(`login ${login}`);
+  await expect(page.getByRole('list', { name: t('groups:detail.members.list') })).not.toContainText(
+    formatText(t('groups:detail.members.login'), { login }),
+  );
 });
 
 Then('student {string} exit kapitolu skupin hned dostane 404', async ({ exit }, user: TestUser) => {
