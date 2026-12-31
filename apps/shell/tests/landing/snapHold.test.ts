@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // #611: after a notice above the story, snapping waits for the reader's next drag; it never comes back by itself.
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { watchSnapHold } from '../../src/landing/snapHold';
 
 const held = () => document.documentElement.hasAttribute('data-snap-held');
@@ -17,7 +17,34 @@ const watch = (notice: boolean) => {
 const leave = () => document.querySelector('[data-scene-notice]')!.remove();
 
 let stop: (() => void) | undefined;
-afterEach(() => stop?.());
+afterEach(() => {
+  stop?.();
+  vi.unstubAllGlobals();
+});
+
+/** jsdom has no layout: the step is as tall as `height` says, in a window of 768 px. */
+const watchStep = (height: { value: number }) => {
+  let resized = () => {};
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      constructor(callback: () => void) {
+        resized = callback;
+      }
+      observe() {}
+      disconnect() {}
+    },
+  );
+  document.body.innerHTML = '<main><div id="story"><section data-scene="chapter"></section></div></main>';
+  Object.defineProperty(document.querySelector('section')!, 'offsetHeight', { get: () => height.value });
+  stop = watchSnapHold(document.getElementById('story')!);
+  return { resize: () => resized() };
+};
+const drag = () => {
+  touch('touchstart', 1);
+  scroll();
+  touch('touchend', 0);
+};
 
 describe('the hold of the snapping', () => {
   it('holds nothing on a page without a notice', () => {
@@ -53,5 +80,34 @@ describe('the hold of the snapping', () => {
     expect(held()).toBe(true);
     stop();
     expect(held()).toBe(false);
+  });
+
+  it('holds while a step is taller than the window, whatever the reader drags', () => {
+    const height = { value: window.innerHeight + 100 };
+    const page = watchStep(height);
+    expect(held()).toBe(true);
+    drag();
+    expect(held()).toBe(true);
+    // It fits again: nothing moves the page until the reader's next drag.
+    height.value = window.innerHeight;
+    page.resize();
+    expect(held()).toBe(true);
+    drag();
+    expect(held()).toBe(false);
+  });
+
+  it('holds once a step grows taller than the window, or the window too low for it', () => {
+    const height = { value: window.innerHeight };
+    const page = watchStep(height);
+    expect(held()).toBe(false);
+    height.value += 100;
+    page.resize();
+    expect(held()).toBe(true);
+    height.value -= 100;
+    drag();
+    expect(held()).toBe(false);
+    height.value += 100;
+    window.dispatchEvent(new Event('resize'));
+    expect(held()).toBe(true);
   });
 });

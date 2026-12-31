@@ -21,8 +21,11 @@ function useMedia(query: string, fallback: boolean): boolean {
   );
 }
 
-/** A low narrow window (a phone in landscape, 400 % zoom): the stage does not stay, as in Interactive.module.css. */
-const LOW = '(width < 48rem) and (height < 30rem)';
+/**
+ * A narrow window too low for a stage that stays beside any text (a phone in landscape with large text, 400 % zoom): as
+ * in Interactive.module.css. A page enlarged to 200 % on a notebook still has the room, and so has its sample.
+ */
+const LOW = '(width < 48rem) and (height < 24rem)';
 
 export const useWide = () => useMedia(WIDE, true);
 export const useLow = () => useMedia(LOW, false);
@@ -185,7 +188,9 @@ export function useStepScroll(rootRef: RefObject<HTMLElement | null>, navigation
       }, TURN_QUIET);
     };
     const inputs = ['touchstart', 'pointerdown', 'wheel', 'keydown'] as const;
-    const target = sections.find((section) => section.id && `#${section.id}` === window.location.hash);
+    // A step, or a passage below the story that a link of another page leads to (`data-anchor`).
+    const passages = root.parentElement?.querySelectorAll<HTMLElement>('[data-anchor]') ?? [];
+    const target = [...sections, ...passages].find((part) => part.id && `#${part.id}` === window.location.hash);
     // Back to a step's address: Chromium goes to the anchor instead of restoring the position, because the page is
     // rendered only after the step through history. So the position is remembered here and put back a frame later.
     const left = positions.get(entry());

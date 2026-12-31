@@ -200,7 +200,7 @@ describe('the interactive part', () => {
 
   it('is text in a low narrow window, where the stage is out of sight of the steps', () => {
     vi.stubGlobal('matchMedia', (query: string) => ({
-      matches: query === '(width < 48rem) and (height < 30rem)',
+      matches: query === '(width < 48rem) and (height < 24rem)',
       addEventListener: () => undefined,
       removeEventListener: () => undefined,
     }));
@@ -208,6 +208,18 @@ describe('the interactive part', () => {
     expect(document.querySelector('#model button')).toBeNull();
     expect(screen.queryByRole('button', { name: 'A' })).toBeNull();
     expect(screen.queryByRole('checkbox')).toBeNull();
+    // Both places where the choices would be say why they are not there.
+    expect(screen.getAllByText(t('stage.tooSmall'))).toHaveLength(2);
+  });
+
+  it('says which answer is the right one after a wrong one, before the sentence about it', () => {
+    show();
+    fireEvent.click(screen.getByRole('button', { name: 'A' }));
+    const message = document.querySelector('#quiz [role="status"]')!.textContent;
+    const right = t('quiz.rightLetter', { letter: 'D', name: 'trochanter minor' });
+    expect(message).toContain(right);
+    expect(message.indexOf(right)).toBeLessThan(message.indexOf(t('quiz.why.trochanterMinor')));
+    expect(screen.queryByText(t('stage.tooSmall'))).toBeNull();
   });
 
   it('has no button that does nothing before the script runs', () => {

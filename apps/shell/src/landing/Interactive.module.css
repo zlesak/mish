@@ -213,10 +213,11 @@ a.outline:hover {
   cursor: default;
 }
 
-/* A name that is only read: not the outline of a control. */
+/* A name that is only read: nothing that looks like a control. */
 .item {
-  border-color: var(--mish-color-border);
-  border-radius: var(--mish-radius-md);
+  min-block-size: 0;
+  padding-inline: 0 var(--mish-space-2);
+  border: 0;
 }
 
 .chip:hover {
@@ -239,6 +240,11 @@ a.outline:hover {
 .quiz {
   display: grid;
   gap: var(--mish-space-3);
+}
+
+/* The row of the next step stands empty until an answer. */
+.after:empty {
+  display: none;
 }
 
 .question {
@@ -305,6 +311,11 @@ a.outline:hover {
 
 .message strong {
   display: block;
+}
+
+.rightOne {
+  display: block;
+  font-weight: var(--mish-text-body-strong-weight);
 }
 
 .message.bad {
@@ -411,8 +422,56 @@ a.outline:hover {
   }
 }
 
+/* A phone, where the stage stays above the steps: a card fills what the band leaves, so no empty strip is below it. The
+   band keeps one size for all steps: the model does not move. */
+@media (width < 48rem) and (height >= 24rem) {
+  .card {
+    flex: 1 0 auto;
+    align-content: start;
+  }
+}
+
+/* A phone with room to spare: the answers of the quiz stand at the foot of the card. The verdict is shown above them and
+   the place of the button below them is kept, so they stay where they are when one is chosen. A lower phone has no room
+   for that: its quiz reads from the top. */
+@media (width < 48rem) and (height >= 44rem) {
+  .quizCard {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .quiz {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+  }
+
+  .options,
+  .names,
+  .after {
+    order: 1;
+  }
+
+  .options,
+  .names {
+    margin-block-start: auto;
+  }
+
+  /* The empty row too. */
+  .after,
+  .after:empty {
+    display: flex;
+    min-block-size: var(--mish-size-target-min);
+  }
+
+  /* The result has no answers: its button stands at the foot. */
+  .score ~ .after {
+    margin-block-start: auto;
+  }
+}
+
 /* A short phone: smaller text, so that the headline, the text and both buttons are in the first view. */
-@media (width < 48rem) and (height >= 30rem) and (height < 40rem) {
+@media (width < 48rem) and (height >= 24rem) and (height < 40rem) {
   .copy {
     gap: var(--mish-space-2);
   }
@@ -432,7 +491,7 @@ a.outline:hover {
 }
 
 /* A low window on a narrow screen (also 400 % zoom): a stage that stays would leave no room for the text. */
-@media (width < 48rem) and (height < 30rem) {
+@media (width < 48rem) and (height < 24rem) {
   .stageHolder {
     position: relative;
     inset-block-start: 0;

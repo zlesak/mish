@@ -10,7 +10,8 @@
   "signIn": {
     "title": "Kvízy vidí jen přihlášení uživatelé",
     "text": "Přihlaste se a vrátíte se rovnou sem.",
-    "button": "Přihlásit se"
+    "button": "Přihlásit se",
+    "about": "Nemáte univerzitní účet? Pro koho je MISH"
   },
   "list": {
     "create": "Vytvořit kvíz",

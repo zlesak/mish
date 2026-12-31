@@ -10,7 +10,8 @@
   "signIn": {
     "title": "Quizzes are visible to signed-in users only",
     "text": "Sign in and you come straight back here.",
-    "button": "Sign in"
+    "button": "Sign in",
+    "about": "No university account? Who MISH is for"
   },
   "list": {
     "create": "Create quiz",
