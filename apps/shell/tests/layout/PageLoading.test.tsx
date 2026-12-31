@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createI18n, I18nextProvider, type I18n } from '@mish/i18n';
@@ -30,7 +30,8 @@ describe('PageLoading (#483)', () => {
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(loading);
     // #667: the header stays and the content is a skeleton; the heading is there for assistive technology only.
     expect(screen.getByRole('heading', { level: 1 }).className).toContain('visuallyHidden');
-    const status = screen.getByRole('status');
+    // The page's own: the header has a region of its menu.
+    const status = within(screen.getByRole('main')).getByRole('status');
     expect(status.textContent).toBe(loading);
     expect(status.closest('[aria-busy="true"]')).toBeNull();
     expect(container.querySelectorAll('[data-loading]')).toHaveLength(1);
@@ -69,7 +70,7 @@ describe('PageLoading (#483)', () => {
         </MemoryRouter>
       </I18nextProvider>,
     );
-    const status = screen.getByRole('status');
+    const status = within(screen.getByRole('main')).getByRole('status');
     expect(status.textContent).toBe('');
     await act(() => vi.advanceTimersByTimeAsync(10_000));
     expect(status.textContent).toBe(i18n.t('common:lazySlow'));
@@ -87,7 +88,7 @@ describe('PageLoading (#483)', () => {
     );
     await act(() => setup.client.restore());
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Ověřuji přihlášení…');
-    const status = screen.getByRole('status');
+    const status = within(screen.getByRole('main')).getByRole('status');
     expect(status.hasAttribute('data-loading')).toBe(true);
     expect(status.closest('[aria-busy="true"]')).toBeNull();
   });

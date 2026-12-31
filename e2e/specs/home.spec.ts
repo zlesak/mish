@@ -150,7 +150,9 @@ test('steps: on a phone a tall step is read by dragging, and a short card fills 
   const before = await card();
   expect(before.below).toBeLessThanOrEqual(16);
   const answersAt = await answers();
+  // A wrong answer: its verdict comes below the answers, which stay where they were.
   await page.locator('#quiz [role="group"] button').first().click();
+  expect(await answers()).toBe(answersAt);
   await page.getByRole('button', { name: landing.quiz.next }).click();
   expect(await card()).toEqual(before);
   expect(await answers()).toBe(answersAt);

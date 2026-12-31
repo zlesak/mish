@@ -74,7 +74,7 @@
 }
 
 /* #254: the MISH icon before the word mark; the size comes from the width and height attributes. */
-.brandLogo {
+.brand img {
   flex: none;
   margin-inline-end: var(--mish-space-2);
   border-radius: var(--mish-radius-md);
@@ -86,7 +86,7 @@
   min-inline-size: 0;
 }
 
-.navList {
+.nav ul {
   display: flex;
   flex-wrap: wrap;
   gap: var(--mish-space-1);
@@ -95,7 +95,7 @@
   list-style: none;
 }
 
-.navLink {
+.nav a {
   display: inline-flex;
   align-items: center;
   min-block-size: var(--mish-size-target-min);
@@ -106,18 +106,18 @@
   text-decoration: none;
 }
 
-.navLink:hover {
+.nav a:hover {
   border-block-end-color: var(--mish-color-on-stage);
   color: var(--mish-color-on-stage);
 }
 
-.current {
+.nav a[aria-current] {
   border-block-end-color: var(--mish-color-on-stage);
   border-block-end-width: calc(2 * var(--mish-border-width-strong));
 }
 
 .brand:focus-visible,
-.navLink:focus-visible {
+.nav a:focus-visible {
   outline-color: var(--mish-color-on-stage);
 }
 
@@ -144,7 +144,7 @@
     flex: none;
   }
 
-  .navList {
+  .nav ul {
     flex-wrap: nowrap;
   }
 
@@ -160,11 +160,11 @@
     gap: var(--mish-space-2);
   }
 
-  .navList {
+  .nav ul {
     gap: 0;
   }
 
-  .navLink {
+  .nav a {
     padding-inline: var(--mish-space-2);
   }
 
@@ -256,7 +256,7 @@
 }
 
 /* For a screen reader only. */
-.announced {
+.phoneMenu [role='status'] {
   position: absolute;
   overflow: hidden;
   clip-path: inset(50%);
@@ -278,20 +278,20 @@
     display: none;
   }
 
-  /* A compact menu (a visitor's): what is marked stays in the row, before the button. */
-  .compact .panel:not([data-open='true']) {
+  /* A compact menu (a visitor's), its button has the icon alone: what is marked stays in the row, before it. */
+  .collapsible:has(.menuButton > :only-child) .panel:not([data-open='true']) {
     display: contents;
   }
 
-  .compact .panel:not([data-open='true']) .actions > :not([data-phone-keep]) {
+  .collapsible:has(.menuButton > :only-child) .panel:not([data-open='true']) .actions > :not([data-phone-keep]) {
     display: none;
   }
 
-  .compact .panel:not([data-open='true']) ~ .phoneMenu {
+  .collapsible:has(.menuButton > :only-child) .panel:not([data-open='true']) ~ .phoneMenu {
     margin-inline-start: 0;
   }
 
-  .compact .menuButton {
+  .menuButton:has(> :only-child) {
     padding-inline: 0;
   }
 
@@ -311,7 +311,7 @@
     flex-basis: auto;
   }
 
-  .collapsible .navList {
+  .collapsible .nav ul {
     flex-direction: column;
   }
 
