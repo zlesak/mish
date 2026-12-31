@@ -6,7 +6,7 @@ import type { Readable } from 'node:stream';
 import { Global, Module, type INestApplication } from '@nestjs/common';
 import { ExpressAdapter } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
-import { GridFSBucket, ObjectId, type GridFSFile } from 'mongodb';
+import { Collection, GridFSBucket, ObjectId, type GridFSFile } from 'mongodb';
 import request from 'supertest';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, inject, it, vi } from 'vitest';
 import { defaultFlagValues } from '@mish/flags';
@@ -470,6 +470,69 @@ describe('a multipart body that ends early', () => {
       errors: [{ pointer: '/mainModelId', code: 'MAIN_MODEL_BEFORE_FILE' }],
     });
     expect(res.uncaught).toEqual([]);
+  });
+});
+
+describe('the parts of an import', () => {
+  const END = '--lostboundary--\r\n';
+  const file = (fields: Record<string, string> = {}, content = 'abc') =>
+    `${partHead('parts.zip', fields).toString()}${content}\r\n`;
+  const send = async (body: string) =>
+    sendEndingEarly(
+      app,
+      '/api/chapters/imports/moodle',
+      { ...(await auth('alice')), 'Idempotency-Key': key() },
+      Buffer.from(body),
+    );
+  const refused = (pointer: string, code: string) => ({ code: 'REQUEST_INVALID', errors: [{ pointer, code }] });
+
+  it('a second file and fields after the file are ignored', async () => {
+    const late = file({}, 'second').replace('parts.zip', 'second.zip');
+    const field = '--lostboundary\r\nContent-Disposition: form-data; name="mainModelId"\r\n\r\nm-none\r\n';
+    const res = await send(file({ mainModelId: 'm-pub', unknown: 'x' }) + field + late + END);
+    expect(res.status).toBe(202);
+    expect((await t.db.collection(IMPORTS_COLLECTION).find().toArray()).map((d) => d['fileName'])).toEqual([
+      'parts.zip',
+    ]);
+    await settle((res.body as { id: string }).id);
+  });
+
+  it('a storage error that is not the database going away: 400 UPLOAD_INTERRUPTED, nothing is kept', async () => {
+    const real = Collection.prototype.insertOne;
+    const broken = vi.spyOn(Collection.prototype, 'insertOne').mockImplementation(function (this: Collection, ...args) {
+      if (`${this.collectionName}` === `${IMPORT_FILES_BUCKET}.chunks`)
+        return Promise.reject(new Error('insert failed'));
+      return real.apply(this, args);
+    });
+    try {
+      const res = await send(file({ mainModelId: 'm-pub' }) + END);
+      expect(res.status).toBe(400);
+      expect(res.body).toMatchObject(refused('/file', 'UPLOAD_INTERRUPTED'));
+      expect(res.uncaught).toEqual([]);
+    } finally {
+      broken.mockRestore();
+    }
+    expect(await archives().countDocuments()).toBe(0);
+  });
+
+  it.each([
+    ['no part', END, refused('/mainModelId', 'REQUIRED')],
+    [
+      'a field over 128 bytes',
+      file({ mainModelId: 'm'.repeat(200) }) + END,
+      refused('/mainModelId', 'MAIN_MODEL_BEFORE_FILE'),
+    ],
+    ['another boundary', '--other\r\nabc\r\n--other--\r\n', refused('/file', 'MULTIPART_INVALID')],
+    ['a body cut inside the file', file({ mainModelId: 'm-pub' }), refused('/file', 'MULTIPART_INVALID')],
+  ])('%s is refused and nothing is kept', async (_, body, problem) => {
+    const res = await send(body);
+    expect(res.status).toBe(400);
+    expect(res.body).toMatchObject(problem);
+    expect(res.uncaught).toEqual([]);
+    const chunks = t.db.collection(`${IMPORT_FILES_BUCKET}.chunks`);
+    await expect.poll(() => chunks.countDocuments(), { timeout: ciMs(5_000) }).toBe(0);
+    expect(await archives().countDocuments()).toBe(0);
+    expect(await ops().countDocuments()).toBe(0);
   });
 });
 

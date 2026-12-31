@@ -9,7 +9,7 @@ import { Global, Module, type INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { Ajv2020 } from 'ajv/dist/2020.js';
 import addFormats from 'ajv-formats';
-import { Binary, ObjectId, type GridFSFile, type MongoClient } from 'mongodb';
+import { Binary, Collection, ObjectId, type GridFSFile, type MongoClient } from 'mongodb';
 import request from 'supertest';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, inject, it, vi } from 'vitest';
 import { parse } from 'yaml';
@@ -2107,6 +2107,66 @@ describe('a multipart body that ends early (#696)', () => {
     expect(res.status).toBe(400);
     expect(res.body).toMatchObject({ code: 'REQUEST_INVALID', errors: [{ pointer: '/file', code: 'REQUIRED' }] });
     expect(res.uncaught).toEqual([]);
+  });
+});
+
+describe('the parts of a model upload', () => {
+  const file = (name: string, content: string, field = 'file') =>
+    `${partHead(name).toString().replace('name="file"', `name="${field}"`)}${content}\r\n`;
+  const field = (name: string) => `--lostboundary\r\nContent-Disposition: form-data; name="${name}"\r\n\r\nv\r\n`;
+  const END = '--lostboundary--\r\n';
+  const send = async (body: string) => {
+    const headers = { ...(await auth('alice-sub')), 'Idempotency-Key': key() };
+    return sendEndingEarly(app, '/api/models/uploads', headers, Buffer.from(body));
+  };
+  const refused = (pointer: string, code: string) => ({ code: 'REQUEST_INVALID', errors: [{ pointer, code }] });
+
+  it('a second file and a field after the file are ignored', async () => {
+    const res = await send(file('parts-1.csv', 'a;b') + field('extra') + file('parts-2.csv', 'c;d') + END);
+    expect(res.status).toBe(202);
+    expect((await uploads().find().toArray()).map((u) => u.fileName)).toEqual(['parts-1.csv']);
+    expect(await gridFiles().countDocuments({ filename: 'parts-2.csv' })).toBe(0);
+    await cleanUpload('alice-sub', 'organ.glb');
+  });
+
+  it('a storage error that is not the database going away: 400 UPLOAD_INTERRUPTED, nothing is kept', async () => {
+    const real = Collection.prototype.insertOne;
+    const broken = vi.spyOn(Collection.prototype, 'insertOne').mockImplementation(function (this: Collection, ...args) {
+      if (`${this.collectionName}` === `${FILES_BUCKET}.chunks`) return Promise.reject(new Error('insert failed'));
+      return real.apply(this, args);
+    });
+    try {
+      const res = await send(file('parts.csv', 'a;b') + END);
+      expect(res.status).toBe(400);
+      expect(res.body).toMatchObject(refused('/file', 'UPLOAD_INTERRUPTED'));
+      expect(res.uncaught).toEqual([]);
+    } finally {
+      broken.mockRestore();
+    }
+    expect(await gridFiles().countDocuments({ filename: 'parts.csv' })).toBe(0);
+  });
+
+  it.each([
+    ['a field before the file', field('extra') + file('parts.csv', 'a;b') + END, refused('/file', 'REQUIRED')],
+    ['no part', END, refused('/file', 'REQUIRED')],
+    ['another boundary', '--other\r\nabc\r\n--other--\r\n', refused('/file', 'MULTIPART_INVALID')],
+    ['a body cut inside the file', file('parts.csv', 'a;b'), refused('/file', 'MULTIPART_INVALID')],
+  ])('%s is refused and nothing is kept', async (_, body, problem) => {
+    const res = await send(body);
+    expect(res.status).toBe(400);
+    expect(res.body).toMatchObject(problem);
+    expect(res.uncaught).toEqual([]);
+    await expect.poll(looseChunks, { timeout: ciMs(5_000) }).toBe(0);
+    expect(await gridFiles().countDocuments({ filename: 'parts.csv' })).toBe(0);
+  });
+
+  it('a content type without a boundary is MULTIPART_INVALID', async () => {
+    const res = await request(app.getHttpServer())
+      .post('/api/models/uploads')
+      .set({ ...(await auth('alice-sub')), 'Idempotency-Key': key(), 'Content-Type': 'multipart/form-data' })
+      .send('abc');
+    expect(res.status).toBe(400);
+    expect(res.body).toMatchObject(refused('', 'MULTIPART_INVALID'));
   });
 });
 
