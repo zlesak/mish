@@ -147,6 +147,7 @@ export async function runMigrations({
       () => {
         void lock
           .updateOne({ _id: LOCK_ID, owner }, { $set: { expiresAt: new Date(Date.now() + leaseMs) } })
+          // eslint-disable-next-line mish/no-dropped-rejection -- the next beat renews the lease
           .catch(() => undefined);
       },
       Math.max(50, Math.floor(leaseMs / 4)),

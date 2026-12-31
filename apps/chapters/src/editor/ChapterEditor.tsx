@@ -741,7 +741,7 @@ function ChapterEditorForm(props: FormProps) {
           lostRef={restoreRef}
           dirty={dirty}
           onRestored={onVersionRestored}
-          onConflict={save.openConflict}
+          onConflict={() => void save.openConflict()}
           subchapterModels={savedSubchapterModels}
           mainAreas={savedMainAreas}
         />

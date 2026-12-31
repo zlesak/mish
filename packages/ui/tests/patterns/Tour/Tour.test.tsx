@@ -947,7 +947,9 @@ describe('Tour (#456)', () => {
         const { rerender } = await endOnLoadingPage(() => {
           vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
         });
-        act(() => vi.advanceTimersByTime(RETURN_FOCUS_FOLLOW_MS + 1));
+        act(() => {
+          vi.advanceTimersByTime(RETURN_FOCUS_FOLLOW_MS + 1);
+        });
         rerender(<Page version={2} onEnd={() => undefined} />);
         await act(async () => undefined);
         expect(document.activeElement).toBe(document.body);

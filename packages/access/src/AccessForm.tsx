@@ -195,6 +195,7 @@ export default function AccessForm({
         });
         // A key sent before is answered with the grant made then, also one that was removed since.
         if (repeated) {
+          // eslint-disable-next-line mish/no-dropped-rejection -- no list is the unknown outcome below
           const now = await read().catch(() => undefined);
           if (!now) return unknown();
           if (!now.some((g) => g.id === made.id)) {
@@ -208,6 +209,7 @@ export default function AccessForm({
         attempt.key.failed(error);
         if (failureOutcome(error) === 'unanswered') {
           // The list decides: the grant asked for, not there before, is the one of this create.
+          // eslint-disable-next-line mish/no-dropped-rejection -- without the list the outcome is said to be unknown below
           const now = await read().catch(() => undefined);
           const { before } = attempt;
           if (before && now?.some((g) => !before.has(g.id) && isAsked(g, input, userId))) added();

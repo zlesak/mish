@@ -101,6 +101,7 @@ export function MembersSection({
       } catch (error) {
         if (unanswered(error)) {
           // #679: the group is read again; with the student in it, the add is done.
+          // eslint-disable-next-line mish/no-dropped-rejection -- without the group the outcome is handled below
           const found = await getGroup(groupId).catch(() => undefined);
           addedRef.current = student.id;
           if (found) queryClient.setQueryData(getGetGroupQueryKey(groupId), found);
@@ -133,6 +134,7 @@ export function MembersSection({
       } catch (error) {
         if (!unanswered(error)) return setRemoveError(problemText(error));
         // #679: the group is read again; without the member in it, they were removed.
+        // eslint-disable-next-line mish/no-dropped-rejection -- without the group the outcome is said to be unknown below
         const found = await getGroup(groupId).catch(() => undefined);
         if (found) queryClient.setQueryData(getGetGroupQueryKey(groupId), found);
         if (found && !found.members?.some((m) => m.id === removing.id)) return await removed();

@@ -212,6 +212,7 @@ function Objection({ state }: { state: LearningDataBody['objection'] }) {
           // #679: the change may be saved all the same; the server's data tells.
           readingRef.current = true;
           void getMyLearningData()
+            // eslint-disable-next-line mish/no-dropped-rejection -- no data is the unknown outcome said below
             .catch(() => undefined)
             .then((now) => {
               readingRef.current = false;

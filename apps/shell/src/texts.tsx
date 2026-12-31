@@ -36,6 +36,7 @@ export function WithTexts({
   children: ReactNode;
 }) {
   // A file that does not come is said by the page's `lazyOr`.
+  // eslint-disable-next-line mish/no-dropped-rejection -- said by the page, see above
   code?.().catch(() => undefined);
   const { key } = useLocation();
   return useCatalogs(namespaces, key, reportMissing) ? children : failed;

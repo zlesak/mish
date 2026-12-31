@@ -374,6 +374,7 @@ export class TextureManager {
     const run = this.anchorChain.then(() => this.runAreaAnchors(model, textureId, areas, signal));
     this.anchorChain = run.then(
       () => undefined,
+      // eslint-disable-next-line mish/no-dropped-rejection -- the caller gets the failure from `run`; the chain only orders
       () => undefined,
     );
     return run;

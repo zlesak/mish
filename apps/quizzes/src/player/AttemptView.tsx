@@ -221,6 +221,7 @@ export function AttemptView({
       if (closed) return finish(closed);
       void getQuizAttempt(initial.attemptId).then(
         (fresh) => (fresh.state === 'in-progress' ? undefined : finish(fresh)),
+        // eslint-disable-next-line mish/no-dropped-rejection -- a local record, if this browser keeps one, stays for the next visit
         () => undefined,
       );
     },
@@ -275,6 +276,9 @@ export function AttemptView({
           setAttempt(fresh);
           noteRead(gaveWay);
         },
+        // The newer answer normally came with the answer to the save (`storedAnswer`); the next re-check on focus or
+        // `online`, or the hand-in, reads the rest.
+        // eslint-disable-next-line mish/no-dropped-rejection -- see above
         () => undefined,
       );
     };
@@ -552,6 +556,7 @@ export function AttemptView({
           else setSpoken(false);
           rerender(); // the timer shows the server's time at once
         },
+        // eslint-disable-next-line mish/no-dropped-rejection -- a failed re-check is repeated at the next one
         () => undefined,
       );
     };

@@ -522,6 +522,7 @@ export class QueueWorker {
               controller.abort(new LeaseLostError());
             }
           })
+          // eslint-disable-next-line mish/no-dropped-rejection -- the next renewal tries again; a lost lease is seen by matchedCount
           .catch(() => undefined),
       Math.max(10, Math.floor(this.leaseMs / 3)),
     );

@@ -155,27 +155,23 @@ export class ClamdScanner implements VirusScanner {
 
       let writing = true;
       socket.once('connect', () => {
-        void (async () => {
-          try {
-            socket.write('zINSTREAM\0');
-            for await (const chunk of chunks(content, this.chunkBytes)) {
-              if (settled) return;
-              const header = Buffer.alloc(4);
-              header.writeUInt32BE(chunk.length, 0);
-              if (!socket.write(Buffer.concat([header, chunk]))) {
-                await new Promise<void>((r) => {
-                  socket.once('drain', r);
-                  socket.once('close', r);
-                });
-              }
-            }
+        (async () => {
+          socket.write('zINSTREAM\0');
+          for await (const chunk of chunks(content, this.chunkBytes)) {
             if (settled) return;
-            socket.write(Buffer.alloc(4)); // zero-length chunk ends the stream
-            writing = false;
-          } catch (e) {
-            finish(() => reject(e));
+            const header = Buffer.alloc(4);
+            header.writeUInt32BE(chunk.length, 0);
+            if (!socket.write(Buffer.concat([header, chunk]))) {
+              await new Promise<void>((r) => {
+                socket.once('drain', r);
+                socket.once('close', r);
+              });
+            }
           }
-        })();
+          if (settled) return;
+          socket.write(Buffer.alloc(4)); // zero-length chunk ends the stream
+          writing = false;
+        })().catch((e: unknown) => finish(() => reject(e)));
       });
     });
   }

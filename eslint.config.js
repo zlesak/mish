@@ -178,12 +178,79 @@ const guardedStorage = {
   },
 };
 
+// KD-01 in promise chains: `.catch(() => undefined)` is the same silent catch as `catch {}`. Reported: a rejection
+// handler (of `.catch`, or the second one of `.then`) that does nothing (empty body, `undefined`, `null`, `noop`) or
+// takes the error and never reads it (`void error` is not reading it). A handler that rethrows, or reacts (shows a message, sets a state, returns a fallback value)
+// without a parameter is not reported. A drop that is safe says why on the line above:
+// `// eslint-disable-next-line mish/no-dropped-rejection -- reason`.
+const noDroppedRejection = {
+  meta: {
+    messages: {
+      dropped: 'KD-01: the rejection is dropped; log or show it, or say why it is safe in an eslint-disable comment.',
+    },
+  },
+  create(context) {
+    const nothing = (node) =>
+      !node ||
+      (node.type === 'Literal' && node.value === null) ||
+      (node.type === 'Identifier' && node.name === 'undefined') ||
+      (node.type === 'UnaryExpression' &&
+        node.operator === 'void' &&
+        ['Literal', 'Identifier'].includes(node.argument.type));
+    const doesNothing = (s) =>
+      s.type === 'EmptyStatement' ||
+      (s.type === 'ReturnStatement' && nothing(s.argument)) ||
+      (s.type === 'ExpressionStatement' && nothing(s.expression));
+    // `throw` or `Promise.reject(…)` of the handler itself (not of a function inside it): the rejection goes on.
+    const rethrows = (node) => {
+      if (!node || typeof node.type !== 'string' || /Function/.test(node.type)) return false;
+      if (node.type === 'ThrowStatement') return true;
+      const { callee } = node;
+      if (callee?.object?.name === 'Promise' && callee.property.name === 'reject') return true;
+      return Object.entries(node).some(([key, child]) => key !== 'parent' && [child].flat().some(rethrows));
+    };
+    const drops = (handler) => {
+      // `undefined` is not listed: `.then(ok, undefined)` passes the rejection on.
+      if (handler.type === 'Identifier') return /^noop$/i.test(handler.name);
+      if (handler.type === 'MemberExpression') return handler.property.name === 'noop';
+      if (handler.type !== 'ArrowFunctionExpression' && handler.type !== 'FunctionExpression') return false;
+      const { body } = handler;
+      if (rethrows(body)) return false;
+      const [param] = handler.params;
+      if (param?.type === 'Identifier') {
+        const variable = context.sourceCode.getDeclaredVariables(handler).find((v) => v.name === param.name);
+        return variable.references.every(({ identifier }) => identifier.parent.operator === 'void');
+      }
+      return body.type === 'BlockStatement' ? body.body.every(doesNothing) : nothing(body);
+    };
+    return {
+      CallExpression({ callee, arguments: args }) {
+        if (callee.type !== 'MemberExpression') return;
+        // `p.catch`, `p['catch']`
+        const method = callee.computed ? callee.property.value : callee.property.name;
+        const handler = method === 'catch' ? args[0] : method === 'then' ? args[1] : undefined;
+        if (handler && drops(handler)) context.report({ node: handler, messageId: 'dropped' });
+      },
+    };
+  },
+};
+
+// One object: ESLint refuses two different plugins under one name.
+const mish = { rules: { 'guarded-storage': guardedStorage, 'no-dropped-rejection': noDroppedRejection } };
+
 export default tseslint.config(
   {
     files: ['{apps,packages}/*/src/**/*.{ts,tsx}'],
     ignores: ['**/*.stories.tsx', 'apps/api/**', 'packages/service-kit/**'],
-    plugins: { mish: { rules: { 'guarded-storage': guardedStorage } } },
+    plugins: { mish },
     rules: { 'mish/guarded-storage': 'error' },
+  },
+  // Tests and the e2e suite drop rejections on purpose (an attempt that may fail, a wait that may time out).
+  {
+    files: ['**/*.{ts,tsx,mts,js,mjs,cjs}'],
+    ignores: testFiles,
+    plugins: { mish },
+    rules: { 'mish/no-dropped-rejection': 'error' },
   },
   {
     ignores: [
@@ -414,6 +481,23 @@ export default tseslint.config(
         { allow: [{ from: 'lib', name: 'createElement' }] },
       ],
     },
+  },
+
+  // KD-01: a failed promise is seen. In the browser an unhandled rejection reaches RUM (source `unhandledrejection`),
+  // so `void promise` stays the way to say "not awaited" in a React handler or an effect.
+  {
+    files: typedFiles,
+    ignores: untypedFiles,
+    rules: {
+      '@typescript-eslint/no-floating-promises': 'error',
+      '@typescript-eslint/no-misused-promises': 'error',
+    },
+  },
+  // In the backend and its job workers an unhandled rejection ends the Node process, and one in a web worker reaches
+  // neither the page nor RUM: `void` is not enough there.
+  {
+    files: ['apps/api/src/**/*.ts', 'packages/service-kit/src/**/*.ts', '{apps,packages}/*/src/**/*.worker.ts'],
+    rules: { '@typescript-eslint/no-floating-promises': ['error', { ignoreVoid: false }] },
   },
 
   // Frontend (React): shell, remotes, shared packages.
