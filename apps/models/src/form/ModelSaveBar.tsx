@@ -50,6 +50,7 @@ export function ModelSaveBar({
   const pendingLabel = saving ? t('form.saving') : t('form.impact.checking');
   const draftWaits = saving?.publish === false || checks('draft');
   const mainWaits = saving?.publish === true || checks('main');
+  const blockedText = pending > 0 ? t('form.publishAfterCheck') : errors > 0 ? t('form.fixErrors') : '';
   return (
     <SaveBar
       ref={ref}
@@ -80,9 +81,14 @@ export function ModelSaveBar({
         ) : null
       }
       hint={
-        <p id={`${baseId}-blocked`} className={styles.barHint}>
-          {pending > 0 ? t('form.publishAfterCheck') : errors > 0 ? t('form.fixErrors') : ''}
-        </p>
+        <>
+          <p id={`${baseId}-blocked`} className={styles.barHint}>
+            {blockedText}
+          </p>
+          <p id={`${baseId}-who`} className={styles.barHint}>
+            {published || blockedText ? '' : t('whoSees')}
+          </p>
+        </>
       }
       more={[
         {
@@ -115,7 +121,7 @@ export function ModelSaveBar({
         isPending={mainWaits}
         pendingLabel={pendingLabel}
         onPress={onPublish}
-        aria-describedby={`${baseId}-blocked`}
+        aria-describedby={`${baseId}-blocked ${baseId}-who`}
       >
         {t('form.publish')}
       </Button>

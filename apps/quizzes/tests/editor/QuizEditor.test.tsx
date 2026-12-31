@@ -324,6 +324,26 @@ describe('creating a quiz (#90)', () => {
     }
   });
 
+  it('says beside "Uložit a publikovat" who will see the quiz; the offered step focuses the chapter field', async () => {
+    await openNew();
+    const button = screen.getByRole('button', { name: t('bar.publish') });
+    const said = document.getElementById(button.getAttribute('aria-describedby')!)!;
+    expect(said.textContent).toContain(t('bar.whoSees.everybody'));
+    await user().click(screen.getByRole('button', { name: t('bar.whoSees.join') }));
+    await waitFor(() =>
+      expect(document.activeElement?.getAttribute('aria-labelledby')).toContain(document.activeElement?.id),
+    );
+    expect(document.activeElement?.textContent).toBe(t('basics.chapterNone'));
+  });
+
+  it('a quiz of a chapter says that the readers of the chapter will see it; a published one says nothing', async () => {
+    await openStored(storedQuiz([single], { chapterId: 'c1', chapterName: 'Kosti' }));
+    expect(screen.getByText(t('bar.whoSees.chapter'))).toBeTruthy();
+    cleanup();
+    await openStored(storedQuiz([single], { state: 'published' }));
+    expect(screen.queryByText(t('bar.whoSees.everybody'))).toBeNull();
+  });
+
   it(
     'QZ-001, QZ-003, R40: name, description, one question with its key; saved as a draft with one Idempotency-Key',
     async () => {

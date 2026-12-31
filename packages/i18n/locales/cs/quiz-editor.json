@@ -33,7 +33,12 @@
     "saveDraft": "Uložit jako koncept",
     "publish": "Uložit a publikovat",
     "savePublished": "Uložit změny",
-    "saving": "Ukládám…"
+    "saving": "Ukládám…",
+    "whoSees": {
+      "everybody": "Po publikování kvíz uvidí každý, kdo je přihlášený.",
+      "chapter": "Po publikování kvíz uvidí každý, kdo smí číst jeho kapitolu.",
+      "join": "Spojit s kapitolou"
+    }
   },
   "check": {
     "title": "Kontrola",

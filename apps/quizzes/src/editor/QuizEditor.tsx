@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type ComponentType, type RefObject } from 'react';
+import { useMemo, useRef, useState, type ComponentType, type RefObject, useId } from 'react';
 import { Link } from 'react-router';
 import { isApiError, isServerFault, type LostSave, type OpenCreate } from '@mish/api-client';
 import type { QuizInput, QuizWithAnswers } from '@mish/api-client/quizzes';
@@ -98,6 +98,7 @@ function QuizEditorForm(props: FormProps) {
   const problemText = useProblemText('quiz-editor');
   const editing = quiz !== undefined;
   const published = quiz?.state === 'published';
+  const whoId = useId();
 
   const form = useQuizDraft({ quiz, restored });
   const { draft, refused } = form;
@@ -369,6 +370,27 @@ function QuizEditorForm(props: FormProps) {
               </>
             ) : null
           }
+          hint={
+            published ? null : (
+              <p id={whoId} className={styles.hint}>
+                {draft.chapterId ? (
+                  t('bar.whoSees.chapter')
+                ) : (
+                  <>
+                    {t('bar.whoSees.everybody')}{' '}
+                    <button
+                      type="button"
+                      className={styles.hintAction}
+                      // WebKit does not focus a clicked button; the field takes the focus right after.
+                      onClick={() => focus.showFinding('/chapterId')}
+                    >
+                      {t('bar.whoSees.join')}
+                    </button>
+                  </>
+                )}
+              </p>
+            )
+          }
           // With two buttons only there is room for both; a draft has three.
           more={[{ ...cancelAction, inMenu: !published }]}
         >
@@ -390,6 +412,7 @@ function QuizEditorForm(props: FormProps) {
             pendingLabel={t('bar.saving')}
             isDisabled={busy !== null && busy !== mainIntent}
             onPress={() => void requestSave(mainIntent)}
+            {...(published ? null : { 'aria-describedby': whoId })}
           >
             {publishLabel}
           </Button>

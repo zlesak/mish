@@ -33,7 +33,12 @@
     "saveDraft": "⟦ŮŮlóžííť jákóó kóňčěěpť⟧",
     "publish": "⟦ŮŮlóžííť á půůblíkóóváť⟧",
     "savePublished": "⟦ŮŮlóžííť žměňýý⟧",
-    "saving": "⟦ŮŮkláďáám…⟧"
+    "saving": "⟦ŮŮkláďáám…⟧",
+    "whoSees": {
+      "everybody": "⟦Póó půblííkóvááňí kvííž ůvííďí káážďý, kďóó jě přííhlášěěňý.⟧",
+      "chapter": "⟦Póó půblííkóvááňí kvííž ůvííďí káážďý, kďóó šmí čííšť jěhóó kápííťólůů.⟧",
+      "join": "⟦Špóójíť š káápíťóólóůů⟧"
+    }
   },
   "check": {
     "title": "⟦Kóóňťřóláá⟧",

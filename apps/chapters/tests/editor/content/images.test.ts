@@ -72,6 +72,20 @@ describe('FILE-024: the browser shrinks a picture before upload (R58)', () => {
     });
   });
 
+  it('an empty file is said to be empty, by the browser and by the server alike', async () => {
+    const c = codec(10, 10);
+    await expect(downsizeImage(file('image/png', 0), c.codec)).rejects.toMatchObject({ kind: 'empty' });
+    expect(c.decode).not.toHaveBeenCalled();
+    const refused = new ApiError({
+      type: 'about:blank',
+      title: 'x',
+      status: 422,
+      code: 'IMAGE_INVALID',
+      errors: [{ pointer: '/file', code: 'FILE_EMPTY' }],
+    });
+    expect(describeFailure(refused)).toEqual({ text: 'empty' });
+  });
+
   it('GIF, SVG and anything else are refused before decoding (they come only by import)', async () => {
     const c = codec(10, 10);
     for (const type of ['image/gif', 'image/svg+xml', 'application/pdf', '']) {

@@ -151,7 +151,7 @@
       "results": "Student results",
       "publish": "Publish",
       "publishing": "Publishing…",
-      "published": "The quiz “{name}” is published. Students will see it in the list.",
+      "published": "The quiz “{name}” is published.",
       "unpublish": "Unpublish",
       "unpublishing": "Unpublishing…",
       "unpublished": "The quiz “{name}” is no longer published",
@@ -195,7 +195,12 @@
         "notDeleted": "The quiz was not deleted",
         "deleteUnknown": "We could not tell whether the quiz was deleted"
       },
-      "checkState": "The server did not answer. Reload the page and check whether the action was done."
+      "checkState": "The server did not answer. Reload the page and check whether the action was done.",
+      "whoSees": {
+        "everybody": "Everybody who is signed in will see the quiz after publishing.",
+        "chapter": "Everybody who may read its chapter will see the quiz after publishing.",
+        "join": "Join it to a chapter"
+      }
     },
     "owner": {
       "loading": "Loading teachers…",

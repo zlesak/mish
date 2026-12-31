@@ -33,7 +33,12 @@
     "saveDraft": "Save as draft",
     "publish": "Save and publish",
     "savePublished": "Save changes",
-    "saving": "Saving…"
+    "saving": "Saving…",
+    "whoSees": {
+      "everybody": "Everybody who is signed in will see the quiz after publishing.",
+      "chapter": "Everybody who may read its chapter will see the quiz after publishing.",
+      "join": "Join it to a chapter"
+    }
   },
   "check": {
     "title": "Check",

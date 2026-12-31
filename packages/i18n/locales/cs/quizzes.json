@@ -151,7 +151,7 @@
       "results": "Výsledky studentů",
       "publish": "Publikovat",
       "publishing": "Publikuji…",
-      "published": "Kvíz „{name}“ je publikovaný. Studenti ho uvidí ve výpisu.",
+      "published": "Kvíz „{name}“ je publikovaný.",
       "unpublish": "Zrušit publikování",
       "unpublishing": "Ruším publikování…",
       "unpublished": "Publikování kvízu „{name}“ je zrušeno",
@@ -195,7 +195,12 @@
         "notDeleted": "Kvíz nebyl smazán",
         "deleteUnknown": "Nepodařilo se zjistit, jestli byl kvíz smazán"
       },
-      "checkState": "Server neodpověděl. Obnovte stránku a zkontrolujte, jestli se akce provedla."
+      "checkState": "Server neodpověděl. Obnovte stránku a zkontrolujte, jestli se akce provedla.",
+      "whoSees": {
+        "everybody": "Po publikování kvíz uvidí každý, kdo je přihlášený.",
+        "chapter": "Po publikování kvíz uvidí každý, kdo smí číst jeho kapitolu.",
+        "join": "Spojit s kapitolou"
+      }
     },
     "owner": {
       "loading": "Načítám učitele…",
