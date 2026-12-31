@@ -114,7 +114,10 @@ test('a block added at either edge stays in the shown subchapter, under its head
   await page.evaluate(() => {
     const data = new DataTransfer();
     data.setData('text/html', '<table><tbody><tr><td>vloženo</td></tr></tbody></table>');
-    document.querySelector('.ProseMirror')!.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data }));
+    const paste = new ClipboardEvent('paste', { bubbles: true, cancelable: true });
+    // Firefox hands over an empty clipboard when it comes in the event's options.
+    Object.defineProperty(paste, 'clipboardData', { value: data });
+    document.querySelector('.ProseMirror')!.dispatchEvent(paste);
   });
   await page.keyboard.type('pokračování');
   await expect(line(page, 'pokračování')).toBeVisible();
