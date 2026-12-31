@@ -7,6 +7,7 @@ import { useState } from 'react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createI18n, I18nextProvider, type I18n } from '@mish/i18n';
 import type { QuizResultItem } from '@mish/api-client/assessment';
+import { AttemptColumns } from '../../src/player/AttemptColumns';
 import { ResultItem } from '../../src/result/ResultItem';
 
 vi.mock('@mish/auth', () => ({ getAccessToken: async () => null }));
@@ -78,6 +79,21 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('a result about a model that is gone (#777)', () => {
+  it('#983: the page is laid out as for any other question once the model is known to be gone', async () => {
+    const { container } = render(
+      <I18nextProvider i18n={i18n}>
+        <AttemptColumns bar="bar" messages={null} foot="foot" model="q" quizModel>
+          <ResultItem item={item()} number={1} total={2} />
+        </AttemptColumns>
+      </I18nextProvider>,
+    );
+    await screen.findByRole('button', { name: 'scene tool' });
+    // While the model is there or on its way, the layout of a question on a model.
+    expect(container.querySelector('[data-model]')).not.toBeNull();
+    await gone();
+    expect(container.querySelector('[data-model]')).toBeNull();
+  });
+
   for (const lng of ['cs', 'en'] as const) {
     it(`${lng}: the message and the answers in words; no scene, no tool of it, no hint about the model`, async () => {
       await i18n.changeLanguage(lng);

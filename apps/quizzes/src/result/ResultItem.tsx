@@ -10,7 +10,7 @@ import { LazySection, lazyRetry } from '@mish/ui/notification';
 import { ScrollRegion } from '@mish/ui/scroll-region';
 import type { CorrectAnswer, QuizItem, QuizResultItem, StudentAnswer } from '@mish/api-client/assessment';
 import { useTypeLabel } from '../player/labels';
-import { reachScrolled, SceneWait, useSceneBox } from '../player/sceneStage';
+import { reachScrolled, SceneWait, useNoModel, useSceneBox } from '../player/sceneStage';
 import { canDrawModels } from '../player/webgl';
 import { GoneAnnouncement, GoneMessage, useModelGone } from '../player/modelGone';
 import { loadTextureScene } from '../player/sceneCode';
@@ -172,6 +172,7 @@ function ResultScene({
   const sceneRef = useRef<HTMLElement>(null);
   const { inQuestion, slotRef, place, onFullscreenChange } = useSceneBox(canDrawModels());
   const { gone, takesFocus, lost } = useModelGone(q.model.fileId, sceneRef);
+  useNoModel(!canDrawModels() || gone);
   // A model that failed to load keeps its place with its own retry; the hint about it goes.
   const [failed, watch] = useViewerFailed(() => undefined);
   const attachScene = useCallback(
