@@ -465,6 +465,27 @@ const mutants: Mutant[] = [
     code: 'export function later(): () => number {\n  try {\n    return () => localStorage.length;\n  } catch (error) {\n    throw error;\n  }\n}\n',
     expectRule: 'mish/guarded-storage',
   },
+  {
+    rule: '#841',
+    name: 'a storage read by a name in brackets',
+    file: 'apps/shell/src/mutant.ts',
+    code: "export const theme = () => window['localStorage'].getItem('t');\n",
+    expectRule: 'mish/guarded-storage',
+  },
+  {
+    rule: '#841',
+    name: 'a storage taken out of window',
+    file: 'apps/shell/src/mutant.ts',
+    code: 'const { localStorage: store } = window;\nexport const size = () => store.length;\n',
+    expectRule: 'mish/guarded-storage',
+  },
+  {
+    rule: '#841',
+    name: 'a storage taken out of window by a default value',
+    file: 'packages/auth/src/mutant.ts',
+    code: 'export const size = ({ sessionStorage } = window) => sessionStorage.length;\n',
+    expectRule: 'mish/guarded-storage',
+  },
 ];
 
 describe('ESLint guards fire on mutants', () => {
@@ -664,4 +685,20 @@ describe('ESLint guards accept the allowed form (controls)', () => {
     );
     expect(result.messages).toEqual([]);
   });
+
+  it('#883: a storage taken out of window in a try, and other properties of window', async () => {
+    const result = await lint(
+      'apps/models/src/mutant.ts',
+      "export function read(key: 'name') {\n  const { innerWidth } = window;\n  try {\n    const { localStorage } = window;\n    return window['localStorage'].length + localStorage.length + innerWidth + window[key].length;\n  } catch (error) {\n    console.warn(error);\n    return 0;\n  }\n}\n",
+    );
+    expect(result.messages).toEqual([]);
+  });
 });
+
+// `turbo run lint` covers the packages only.
+it('#883: the scripts outside the packages pass the linter', async () => {
+  const results = await eslint.lintFiles([inRepo('scripts'), inRepo('perf')]);
+  const problems = results.flatMap(({ filePath, messages }) => messages.map((m) => `${filePath}: ${m.message}`));
+  expect(problems).toEqual([]);
+  expect(results.map(({ filePath }) => filePath)).toContain(inRepo('perf/smoke.js'));
+}, 60_000);
