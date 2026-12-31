@@ -21,7 +21,7 @@ import {
   type PreviousTree,
   type UploadDocument,
 } from './model';
-import { ModelsService } from './models.service';
+import { ModelProcessor } from './model-processor';
 import { MODELS_OPTIONS, type ModelsOptions } from './options';
 import { pictureCleanupTask } from './pictures/cleanup';
 import { AttemptSnapshotFiles } from './ports';
@@ -133,7 +133,7 @@ export type PreviousTreesJob = Pick<JobContext, 'db' | 'client' | 'signal' | 'fe
 export interface PreviousTreesDeps {
   /** The `assessment` port; without it nothing is released (fail closed, ports.ts). */
   readonly snapshots: AttemptSnapshotFiles | undefined;
-  /** ModelsService.deleteReleased: deletes uploads still `released`, then their files (FILE-006/007). */
+  /** ModelProcessor.deleteReleased: deletes uploads still `released`, then their files (FILE-006/007). */
   readonly deleteReleased: (db: Db, ids: readonly string[]) => Promise<void>;
   readonly logger: Logger;
   readonly budgetBytes: number;
@@ -325,12 +325,12 @@ export class PreviousTreesCleanup implements OnModuleInit, OnApplicationBootstra
     @Inject(MODELS_OPTIONS) options: ModelsOptions,
     private readonly queue: JobQueue,
     private readonly worker: QueueWorker,
-    service: ModelsService,
+    processor: ModelProcessor,
     @Optional() @Inject(AttemptSnapshotFiles) snapshots?: AttemptSnapshotFiles,
   ) {
     this.run = previousTreesCleanup({
       snapshots,
-      deleteReleased: (db, ids) => service.deleteReleased(db, ids),
+      deleteReleased: (db, ids) => processor.deleteReleased(db, ids),
       logger,
       budgetBytes: options.MODELS_STORAGE_BUDGET_GB * 1e9,
     });
