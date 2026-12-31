@@ -53,6 +53,10 @@
       "leave": "Odejít"
     }
   },
+  "sidePanel": {
+    "width": "Šířka panelu",
+    "value": "{percent, number} % šířky"
+  },
   "fault": {
     "code": "Kód pro správce",
     "hint": "Když se to opakuje, pošlete správci tento kód.",

@@ -116,11 +116,12 @@ Zdroj: `packages/tokens/src/*.json`, generuje `pnpm --filter @mish/tokens genera
 
 ## z
 
-| Proměnná           | Světlý | Tmavý | Použití                                  |
-| ------------------ | ------ | ----- | ---------------------------------------- |
-| `--mish-z-header`  | `10`   | —     | Sticky header.                           |
-| `--mish-z-overlay` | `100`  | —     | Modal dialog and its backdrop, popovers. |
-| `--mish-z-toast`   | `200`  | —     | Toast region, above dialogs.             |
+| Proměnná           | Světlý | Tmavý | Použití                                                                |
+| ------------------ | ------ | ----- | ---------------------------------------------------------------------- |
+| `--mish-z-scene`   | `9`    | —     | Sticky 3D scene beside its panel: under the bars and the panel's edge. |
+| `--mish-z-header`  | `10`   | —     | Sticky header.                                                         |
+| `--mish-z-overlay` | `100`  | —     | Modal dialog and its backdrop, popovers.                               |
+| `--mish-z-toast`   | `200`  | —     | Toast region, above dialogs.                                           |
 
 ## font
 

@@ -170,6 +170,11 @@
       "show": "Show model information"
     },
     "scene": "3D model",
+    "jump": {
+      "label": "Parts of the panel",
+      "areas": "Problem areas",
+      "selections": "Student selections"
+    },
     "backToList": "Back to models"
   },
   "conflict": {

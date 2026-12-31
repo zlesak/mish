@@ -16,6 +16,7 @@
     }
   },
   "z": {
+    "scene": { "$value": 9, "$description": "Sticky 3D scene beside its panel: under the bars and the panel's edge." },
     "header": { "$value": 10, "$description": "Sticky header." },
     "overlay": { "$value": 100, "$description": "Modal dialog and its backdrop, popovers." },
     "toast": { "$value": 200, "$description": "Toast region, above dialogs." }

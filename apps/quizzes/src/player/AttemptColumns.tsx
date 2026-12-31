@@ -4,7 +4,9 @@
 // the text column (under it beside a model, else at the page's foot), so they come before the stage in the DOM: Tab goes
 // down the column first, then into the scene beside it.
 import { useCallback, useLayoutEffect, useRef, useState, type FocusEvent, type ReactNode } from 'react';
+import { useTranslation } from '@mish/i18n';
 import { looseSceneRule, useWideColumns } from '@mish/remote-kit/scene-layout';
+import { SidePanelEdge } from '@mish/remote-kit/side-panel';
 import { NoModelContext, SceneStageContext } from './sceneStage';
 import styles from './AttemptColumns.module.css';
 
@@ -62,12 +64,22 @@ export function AttemptColumns({
   const barRef = useRef<HTMLDivElement>(null);
   const probeRef = useRef<HTMLSpanElement>(null);
   const [stage, setStage] = useState<HTMLElement | null>(null);
-  const wide = useWideColumns(rootRef);
+  const { t } = useTranslation('quiz-player');
+  // #995: from the edge the keyboard goes, in the other layout, to the question.
+  const wide = useWideColumns(rootRef, (lost) =>
+    lost.closest('[data-side-panel-edge]') ? rootRef.current?.querySelector<HTMLElement>('#quiz-step') : null,
+  );
   const [withoutModel, setWithoutModel] = useState(0);
   const sayNoModel = useCallback(() => {
     setWithoutModel((count) => count + 1);
     return () => setWithoutModel((count) => count - 1);
   }, []);
+
+  // #995: a folded question stays folded until another one is shown (its number in the bar).
+  const [foldedOn, setFoldedOn] = useState<string | null>(null);
+  if (foldedOn !== null && foldedOn !== model) setFoldedOn(null);
+  const beside = wide && model !== null && withoutModel === 0;
+  const folded = beside && foldedOn === model;
 
   // Heights the styles need: the bar's, and the stuck narrow scene's (looseSceneRule says whether it sticks). Nothing is
   // written in the report of an observer (a "ResizeObserver loop").
@@ -104,6 +116,7 @@ export function AttemptColumns({
       className={styles.layout}
       data-model={model === null || withoutModel > 0 ? undefined : ''}
       data-quiz-model={quizModel ? '' : undefined}
+      data-folded={folded ? '' : undefined}
       onFocus={(event: FocusEvent<HTMLElement>) => revealFocused(event.currentTarget, event.target)}
     >
       <span ref={probeRef} className={styles.textProbe} aria-hidden="true" />
@@ -119,6 +132,18 @@ export function AttemptColumns({
       <div className={styles.foot} data-foot="">
         {foot}
       </div>
+      {beside ? (
+        <SidePanelEdge
+          folded={folded}
+          onFold={(fold) => setFoldedOn(fold ? model : null)}
+          labels={{
+            width: t('common:sidePanel.width'),
+            value: (percent) => t('common:sidePanel.value', { percent }),
+            fold: t('player.question.hide'),
+            unfold: t('player.question.show'),
+          }}
+        />
+      ) : null}
       {/* `data-viewer-fill`: the viewer takes the height of its box (@mish/3d-viewer). */}
       <div ref={setStage} className={styles.stage} data-stage="" data-viewer-fill="" />
     </div>

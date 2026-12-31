@@ -73,6 +73,7 @@
   --mish-shadow-raised: 0 1px 2px #00223514, 0 4px 12px #0022350f;
   --mish-motion-duration-fast: 150ms;
   --mish-motion-duration-slow: 1.5s;
+  --mish-z-scene: 9;
   --mish-z-header: 10;
   --mish-z-overlay: 100;
   --mish-z-toast: 200;
