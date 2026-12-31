@@ -365,7 +365,7 @@ Kolik času smí požadavek trvat, je na jednom místě tady; hodnoty drží `de
 
 | Co | Brána (nginx) | Server (app) |
 |---|---|---|
-| Hlavičky požadavku | výchozí `client_header_timeout` 60 s mezi čteními | 60 s (`headersTimeout`, výchozí v Node) |
+| Hlavičky požadavku | výchozí `client_header_timeout` 60 s na celé hlavičky | 60 s (`headersTimeout`, výchozí v Node) |
 | Tělo běžného požadavku | 30 s mezi dvěma čteními (`client_body_timeout`) | celé do 300 s, pak `408` a zavřené spojení (`apps/api/src/shared/request-limit.ts`, počítá se od konce hlaviček) |
 | Nahrání souboru modelu (`/api/models/uploads`) | 120 s mezi dvěma čteními, celková doba bez limitu, tělo se nebufferuje | celé do `MODEL_UPLOAD_MAX_DURATION_S` (výchozí 3600 s), pak `400` `UPLOAD_TOO_SLOW` |
 | Import z Moodlu (`/api/chapters/imports/moodle`) | stejně jako nahrání souboru modelu | celé do `MOODLE_IMPORT_MAX_DURATION_S` (výchozí 3600 s), pak `400` `UPLOAD_TOO_SLOW` |
