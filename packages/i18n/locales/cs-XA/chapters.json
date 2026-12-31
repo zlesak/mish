@@ -654,6 +654,7 @@
       "nextOf": "⟦Ďáálší: {row}⟧",
       "models": "⟦Móóďěl ťééťó póóďkápííťólýý⟧",
       "undo": "⟦Vřááťíť žpěěť⟧",
+      "refused": "⟦Ťóó bý žáášáhlóó mímóó žóbřáážěňóóů čáášť. Přěpňěěťě ňáá Čěláá kápííťóláá.⟧",
       "notice": {
         "added": "⟦{count,plural,one{Žááčáláá ňóváá póďkáápíťóólá.} few{Přííbýlýý # ňóóvé póóďkápííťólýý.} other{Přííbýlóó # ňóóvýčh póóďkápííťól.}}⟧",
         "merged": "⟦Póóďkápííťóláá šě špóójíláá š přěďčhóóží čáášťí.⟧",

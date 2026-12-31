@@ -306,6 +306,8 @@ export interface ChapterExtensionsOptions {
    */
   storeImage?: PastedImagesOptions['store'];
   onImageFailed?: PastedImagesOptions['onFailed'];
+  /** By subchapter (CH-060): an edit that would reach past the shown part was not made. */
+  onPartsRefused?: () => void;
 }
 
 /** Everything the editor runs with (R33): no Tiptap Pro or platform extensions. */
@@ -316,6 +318,7 @@ export function chapterExtensions({
   captionLabels,
   storeImage,
   onImageFailed = () => undefined,
+  onPartsRefused = () => undefined,
 }: ChapterExtensionsOptions): AnyExtension[] {
   return [
     StarterKit.configure({
@@ -345,7 +348,7 @@ export function chapterExtensions({
       onInvalid: onInvalidAreaLink,
     }),
     BlockIds,
-    Parts,
+    Parts.configure({ onRefused: onPartsRefused }),
     ...(storeImage ? [PastedImages.configure({ store: storeImage, onFailed: onImageFailed })] : []),
   ];
 }

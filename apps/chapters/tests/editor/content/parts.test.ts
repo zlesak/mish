@@ -1,17 +1,18 @@
 // @vitest-environment jsdom
 // Editing by subchapter (CH-060), the document side: which blocks are a part, what is hidden, and what a change may
 // reach, on the editor the teachers get (createEditor.ts).
-import { afterEach, describe, expect, it } from 'vitest';
-import { undo } from '@tiptap/pm/history';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { redo, undo } from '@tiptap/pm/history';
 import { NodeSelection, TextSelection } from '@tiptap/pm/state';
 import type { Editor } from '@tiptap/core';
 import type { ChapterContent, ContentBlock } from '@mish/content';
-import { createChapterEditor } from '../../../src/editor/content/createEditor';
+import { createChapterEditor, type ChapterEditorOptions } from '../../../src/editor/content/createEditor';
 import {
   addIntro,
   addPart,
   deletePart,
   hasContent,
+  insertBlock,
   movePart,
   noticeOf,
   openPart,
@@ -47,13 +48,20 @@ globalThis.ClipboardEvent ??= class extends Event {} as unknown as typeof Clipbo
 let editor: Editor;
 afterEach(() => editor.destroy());
 
-function start(blocks: ContentBlock[] = BLOCKS, on = true) {
+function start(
+  blocks: ContentBlock[] = BLOCKS,
+  on = true,
+  onPartsRefused?: () => void,
+  extra: Partial<ChapterEditorOptions> = {},
+) {
   editor = createChapterEditor({
     element: document.body.appendChild(document.createElement('div')),
     content: { blocks } as ChapterContent,
     label: 'Obsah',
     captionLabels: { table: 'Tabulka', quote: 'Citát' },
     onAreaLinkRequest: () => undefined,
+    ...(onPartsRefused ? { onPartsRefused } : {}),
+    ...extra,
   });
   if (on) setByPart(editor.view, true);
   return editor;
@@ -289,5 +297,138 @@ describe('the list', () => {
     expect(hasContent(editor.state.doc, part('a'))).toBe(false);
     deletePart(editor.view, 'a');
     expect(texts()).toEqual(['']);
+  });
+});
+
+describe('the one rule of an ordinary edit', () => {
+  const TABLE = [
+    {
+      type: 'table',
+      content: [{ type: 'tableRow', content: [{ type: 'tableCell', content: [{ type: 'paragraph' }] }] }],
+    },
+    { type: 'caption', attrs: { kind: 'table' } },
+  ];
+  const IMAGE = { type: 'image', attrs: { src: 'blob:x', imageId: 'a'.repeat(24), alt: 'o', caption: '' } };
+  const types = () => editor.state.doc.content.content.map((node) => node.type.name);
+  const under = () => editor.state.selection.$from.parent;
+  const beta = () => {
+    start([h('a', 'Alfa'), p('a1', 'jedna'), h('b', 'Beta'), p('b1', 'dva'), h('c', 'Gama')]);
+    go('b');
+  };
+  const end = () => caret(at('dva') + 3);
+
+  it.each([
+    ['a table', TABLE],
+    ['a picture', IMAGE],
+  ])('keeps the view after %s added at the end, the caret on a line under it', (_name, content) => {
+    beta();
+    end();
+    insertBlock(editor.chain(), editor.state, content).run();
+    expect(shownPart(editor.state).key).toBe('b');
+    // A table keeps the caret in its caption, a picture gets an empty line: either way a next line is at hand.
+    if (under().type.name === 'caption') keydown('Enter');
+    expect(shownPart(editor.state).key).toBe('b');
+    expect(under().type.name).toBe('paragraph');
+    expect(under().content.size).toBe(0);
+    expect(editor.state.selection.to).toBe(part('b').to - 1);
+    expect(part('c').title).toBe('Gama');
+  });
+
+  it('does the same for a pasted table, in one step back', () => {
+    beta();
+    end();
+    editor.view.pasteHTML('<table><tr><td>x</td></tr></table>');
+    expect(shownPart(editor.state).key).toBe('b');
+    expect(part('c').title).toBe('Gama');
+    undo(editor.state, editor.view.dispatch);
+    expect(texts()).toEqual(['Alfa', 'jedna', 'Beta', 'dva', 'Gama']);
+    redo(editor.state, editor.view.dispatch);
+    expect(shownPart(editor.state).key).toBe('b');
+  });
+
+  it.each([
+    ['start', 0],
+    ['middle', 2],
+    ['end', 4],
+  ])('puts a block under the heading with the caret at its %s, the heading whole', (_name, offset) => {
+    for (const content of [TABLE, IMAGE, { type: 'codeBlock' }]) {
+      beta();
+      caret(at('Beta') + offset);
+      insertBlock(editor.chain(), editor.state, content).run();
+      expect(texts().slice(0, 3)).toEqual(['Alfa', 'jedna', 'Beta']);
+      expect(types()[3]).toBe(Array.isArray(content) ? 'table' : content.type);
+      expect(shownPart(editor.state).key).toBe('b');
+      editor.destroy();
+    }
+    beta();
+  });
+
+  it('puts pasted paragraphs under the heading', () => {
+    beta();
+    caret(at('Beta') + 2);
+    editor.view.pasteHTML('<p>x</p><p>y</p>');
+    expect(texts()).toEqual(['Alfa', 'jedna', 'Beta', 'x', 'y', 'dva', 'Gama']);
+    expect(under().textContent).toBe('y');
+  });
+
+  it('opens a line under the heading for Enter at its start', () => {
+    beta();
+    caret(at('Beta'));
+    keydown('Enter');
+    expect(texts()).toEqual(['Alfa', 'jedna', 'Beta', '', 'dva', 'Gama']);
+    expect(under().type.name).toBe('paragraph');
+    expect(shownPart(editor.state).key).toBe('b');
+  });
+
+  it('collapses a selection that undo brings back over hidden parts, and takes what is typed', () => {
+    start([h('a', 'Alfa'), p('a1', 'jedna'), h('b', 'Beta'), p('b1', 'dva'), h('c', 'Gama')], false);
+    editor.commands.setTextSelection({ from: at('jedna') + 2, to: at('Gama') + 2 });
+    editor.commands.deleteSelection();
+    setByPart(editor.view, true);
+    undo(editor.state, editor.view.dispatch);
+    expect(editor.state.selection.empty).toBe(true);
+    expect(shownPart(editor.state).key).toBe('a');
+    editor.view.dispatch(editor.state.tr.insertText('!'));
+    expect(texts()[1]).toBe('je!dna');
+  });
+
+  it('says so when an edit is refused', () => {
+    const onPartsRefused = vi.fn();
+    start([h('a', 'Alfa'), p('a1', 'jedna'), h('b', 'Beta')], true, onPartsRefused);
+    go('b');
+    caret(at('Beta'));
+    keydown('Backspace');
+    expect(texts()).toEqual(['Alfa', 'jedna', 'Beta']);
+    expect(onPartsRefused).toHaveBeenCalled();
+  });
+
+  it('stays where it is while a pasted picture finishes its upload for another part', async () => {
+    let stored: (value: unknown) => void = () => undefined;
+    let failed: (reason: unknown) => void = () => undefined;
+    const onFailed = vi.fn();
+    start(BLOCKS, true, undefined, {
+      storeImage: () =>
+        new Promise((resolve, reject) => ((stored = resolve as (value: unknown) => void), (failed = reject))),
+      onImageFailed: onFailed,
+    });
+    for (const ok of [true, false]) {
+      go('a');
+      caret(at('první') + 5);
+      editor.view.pasteHTML(
+        `<img src="data:image/${ok ? 'png;base64,iVBORw0KGgo=' : 'jpeg;base64,/9j/4AAQSkZJRg=='}">`,
+      );
+      expect(shownPart(editor.state).key).toBe('a');
+      await vi.waitFor(() => expect(editor.storage).toHaveProperty('pastedImages'));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      go('b');
+      caret(at('druhý') + 2);
+      const before = { pos: editor.state.selection.$from.parentOffset, count: texts().length };
+      if (ok) stored({ image: { imageId: 'c'.repeat(24) }, url: 'blob:y' });
+      else failed(new Error('x'));
+      await vi.waitFor(() => expect(editor.getHTML().includes('data:image')).toBe(false));
+      expect(shownPart(editor.state).key).toBe('b');
+      expect(editor.state.selection.$from.parentOffset).toBe(before.pos);
+    }
+    expect(onFailed).toHaveBeenCalledOnce();
   });
 });

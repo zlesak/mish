@@ -53,8 +53,9 @@ export function PartsList({ parts, current, actions }: PartsProps & { actions: P
     requestAnimationFrame(() => {
       const root = rootRef.current;
       const same = action ? root?.querySelector<HTMLButtonElement>(`[data-action="${action}"]:enabled`) : null;
-      (same ?? root?.querySelector<HTMLElement>('[aria-current]'))?.focus();
-      if (!root?.contains(document.activeElement)) toggleRef.current?.focus();
+      const target = same ?? root?.querySelector<HTMLElement>('[aria-current]');
+      // Folded away on a narrow screen: the button that unfolds it names the shown part.
+      (target && (target.checkVisibility?.() ?? true) ? target : toggleRef.current)?.focus();
     });
 
   return (
@@ -185,9 +186,10 @@ export function PartsSteps({ parts, current, onOpen }: PartsProps & { onOpen: (p
           onOpen(part);
           // At the first or last part the button is off: the keyboard goes to the other one.
           requestAnimationFrame(() => {
-            const root = rootRef.current;
-            if (root?.contains(document.activeElement)) return;
-            root?.querySelector<HTMLButtonElement>('button:enabled')?.focus();
+            const find = (step: number) => rootRef.current?.querySelector<HTMLButtonElement>(`[data-step="${step}"]`);
+            const same = find(by);
+            if (same?.disabled) find(-by)?.focus();
+            else if (document.activeElement === document.body) same?.focus();
           });
         }}
       >

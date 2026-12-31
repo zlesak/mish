@@ -654,6 +654,7 @@
       "nextOf": "Next: {row}",
       "models": "Model of this subchapter",
       "undo": "Undo",
+      "refused": "That would reach outside the shown part. Switch to Whole chapter.",
       "notice": {
         "added": "{count, plural, one {A new subchapter has started.} other {# new subchapters have started.}}",
         "merged": "The subchapter has joined the part before it.",

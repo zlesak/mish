@@ -6,9 +6,12 @@ import { createRef, useState } from 'react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Editor } from '@tiptap/core';
 import type { ChapterContent } from '@mish/content';
+import { showToast } from '@mish/ui/toast';
 import { I18nextProvider, type I18n } from '@mish/i18n';
 import { loadI18n } from '../../render';
 import type { ContentEditorHandle } from '../../../src/editor/adapter';
+
+vi.mock('@mish/ui/toast', async (original) => ({ ...(await original<object>()), showToast: vi.fn() }));
 
 const { TiptapEditor } = await import('../../../src/editor/content/TiptapEditor');
 await import('../../../src/editor/content/Dialogs');
@@ -79,11 +82,12 @@ describe('editing by subchapter', () => {
   it('starts with the introduction, its list and what stands beside', async () => {
     const { onPartChange } = mount();
     await ready();
+    // The list is drawn a render after the editor says it is ready.
+    await waitFor(() => expect(onPartChange).toHaveBeenLastCalledWith(''));
     expect(shown()).toEqual(['Uvodni veta']);
     expect(list().getByRole('button', { name: 'Úvod kapitoly', current: true })).toBeDefined();
     expect(list().getByRole('button', { name: '1. Alfa' })).toBeDefined();
     expect(screen.getByText('vedle')).toBeDefined();
-    expect(onPartChange).toHaveBeenLastCalledWith('');
   });
 
   it('switches between the two ways from the choice and from the toolbar, keeping the document', async () => {
@@ -179,5 +183,39 @@ describe('editing by subchapter', () => {
     expect(shown()).toEqual(['Beta']);
     act(() => ref.current!.showBlock(''));
     expect(shown()).toEqual(['Uvodni veta']);
+  });
+
+  it('keeps the keyboard on the way back after deleting, and says what it refuses', async () => {
+    const user = userEvent.setup();
+    mount();
+    await ready();
+    await user.click(list().getByRole('button', { name: '2. Beta' }));
+    await user.click(list().getByRole('button', { name: /^Smazat: / }));
+    await waitFor(() => expect(document.activeElement).toBe(button('Vrátit zpět')));
+    act(() => {
+      tiptap().commands.setTextSelection(tiptap().state.doc.content.size - 1);
+      tiptap().commands.joinForward();
+      tiptap().commands.focus('start');
+    });
+    await user.click(list().getByRole('button', { name: '1. Alfa' }));
+    act(() => {
+      tiptap().commands.setTextSelection(tiptap().state.selection.$from.start());
+      tiptap().commands.joinBackward();
+    });
+    expect(showToast).toHaveBeenCalledWith({ tone: 'info', title: expect.stringContaining('mimo zobrazenou část') });
+  });
+
+  it('puts a table from the menu under the heading the caret is in', async () => {
+    const user = userEvent.setup();
+    mount();
+    await ready();
+    await user.click(list().getByRole('button', { name: '1. Alfa' }));
+    act(() => {
+      tiptap().commands.focus();
+    });
+    await user.click(button(/^Vložit/));
+    await user.click(await screen.findByRole('menuitem', { hidden: true, name: /^Tabulka/ }));
+    const texts = tiptap().state.doc.content.content.map((node) => node.type.name);
+    expect(texts.slice(1, 4)).toEqual(['heading', 'table', 'caption']);
   });
 });

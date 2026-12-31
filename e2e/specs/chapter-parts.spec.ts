@@ -94,6 +94,34 @@ test('one undo history: undo opens the subchapter it changes', tags, async ({ pa
   await expect(line(page, 'Dva hrboly.')).toBeHidden();
 });
 
+test('a block added at either edge stays in the shown subchapter, under its heading', tags, async ({ page }) => {
+  await openEditor(page, `/chapters/${own.id}/edit`);
+  await byPart(page).click();
+  await choose(page, row(2));
+  const table = async () => {
+    await page.getByRole('toolbar').getByRole('button', { name: t.toolbar.insert }).click();
+    await page.getByRole('menuitem', { name: new RegExp(`^${t.toolbar.table}`) }).click();
+  };
+  // With the caret in the heading: the table goes under it, the heading stays whole.
+  await line(page, own.subchapters[1]!).click();
+  await page.keyboard.press('Home');
+  await table();
+  await expect(editorBox(page).locator('[data-bid="e2"]')).toHaveText(own.subchapters[1]!);
+  await expect(editorBox(page).locator('[data-bid="e2"] + .tableWrapper')).toBeVisible();
+  // A pasted table at the end: the view stays, with a line under it to write on.
+  await line(page, 'Tělo je prohnuté').click();
+  await page.keyboard.press('End');
+  await page.evaluate(() => {
+    const data = new DataTransfer();
+    data.setData('text/html', '<table><tbody><tr><td>vloženo</td></tr></tbody></table>');
+    document.querySelector('.ProseMirror')!.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data }));
+  });
+  await page.keyboard.type('pokračování');
+  await expect(line(page, 'pokračování')).toBeVisible();
+  await expect(line(page, 'vloženo')).toBeVisible();
+  await expect(line(page, 'Dva hrboly.')).toBeHidden();
+});
+
 test('a finding opens its subchapter', tags, async ({ page }) => {
   await openEditor(page, `/chapters/${own.id}/edit`);
   await byPart(page).click();

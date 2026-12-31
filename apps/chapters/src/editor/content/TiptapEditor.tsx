@@ -24,6 +24,7 @@ import {
   addPart,
   deletePart,
   hasContent,
+  insertBlock,
   movePart,
   noticeOf,
   openPart,
@@ -32,6 +33,7 @@ import {
   partsOf,
   selectTitle,
   setByPart,
+  underTitle,
   type Part,
   type PartsNotice,
 } from './parts';
@@ -111,12 +113,14 @@ export function TiptapEditor({
   const callbacksRef = useRef({ onChange, onPending, onAreaLinkRequest, onError });
   // Texts the editor's own handlers show (the language may change after it starts).
   const areaLinkNeedsSelection = t('editor.areaLinkNeedsSelection');
-  const textsRef = useRef({ areaLinkNeedsSelection });
+  const partsRefused = t('editor.parts.refused');
+  const textsRef = useRef({ areaLinkNeedsSelection, partsRefused });
+  const refusedShownAtRef = useRef(Number.NEGATIVE_INFINITY);
   // When the "select text first" hint was last shown (an info toast closes after SUCCESS_TIMEOUT_MS).
   const hintShownAtRef = useRef(Number.NEGATIVE_INFINITY);
   useEffect(() => {
     callbacksRef.current = { onChange, onPending, onAreaLinkRequest, onError };
-    textsRef.current = { areaLinkNeedsSelection };
+    textsRef.current = { areaLinkNeedsSelection, partsRefused };
   });
   // What the editor starts from (adapter.ts: read once, when the editor starts).
   const startRef = useRef({
@@ -151,6 +155,13 @@ export function TiptapEditor({
             if (now - hintShownAtRef.current < SUCCESS_TIMEOUT_MS) return;
             hintShownAtRef.current = now;
             showToast({ tone: 'info', title: textsRef.current.areaLinkNeedsSelection });
+          },
+          // A held key is one hint, as above.
+          onPartsRefused: () => {
+            const now = Date.now();
+            if (now - refusedShownAtRef.current < SUCCESS_TIMEOUT_MS) return;
+            refusedShownAtRef.current = now;
+            showToast({ tone: 'info', title: textsRef.current.partsRefused });
           },
           storeImage: async (blob) => {
             const image = await storeImage(blob);
@@ -319,6 +330,28 @@ export function TiptapEditor({
   useEffect(() => {
     if (current !== null) onPartChange(current);
   }, [current, onPartChange]);
+  // Another part, and the line with the caret would start under the header and the toolbar (a heading just chosen).
+  useEffect(() => {
+    if (current === null || !editor) return undefined;
+    const frame = requestAnimationFrame(() => {
+      const { view } = editor;
+      if (!view.hasFocus()) return;
+      const hidden = view.coordsAtPos(view.state.selection.from).top - covered();
+      if (hidden < 0) window.scrollBy(0, hidden - 8);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [current, editor]);
+  // The button that deleted is gone with its subchapter: the keyboard goes to the way back.
+  const noticeRef = useRef<HTMLDivElement>(null);
+  const deletedNotice = notice?.kind === 'deleted' ? notice : null;
+  useEffect(() => {
+    if (!deletedNotice) return undefined;
+    // After the dialog has given the focus back.
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => noticeRef.current?.querySelector('button')?.focus());
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [deletedNotice]);
   const { name: partName, title: partTitle } = usePartNames(parts);
   const open = (part: Part) => {
     openPart(editor!.view, part);
@@ -343,6 +376,9 @@ export function TiptapEditor({
 
   const run = (command: (chain: ReturnType<Editor['chain']>) => ReturnType<Editor['chain']>) =>
     editor ? command(editor.chain().focus()).run() : false;
+  /** A new block; with the caret in the shown part's heading it goes right under it (CH-060). */
+  const insert = (content: Parameters<typeof insertBlock>[2], caret?: number) =>
+    run((c) => insertBlock(c, editor!.state, content, caret));
   /** A command that leaves the focus where it is (the block type select: arrow keys step through its options). */
   const apply = (command: (chain: ReturnType<Editor['chain']>) => ReturnType<Editor['chain']>) =>
     editor ? command(editor.chain()).run() : false;
@@ -466,12 +502,10 @@ export function TiptapEditor({
       disabled: inTable,
       // A table comes with its caption (table.data.caption for screen readers, #49).
       onPress: () =>
-        run((c) =>
-          c.insertContent([
-            { type: 'table', content: [tableRow('tableHeader'), tableRow('tableCell'), tableRow('tableCell')] },
-            { type: 'caption', attrs: { kind: 'table' } },
-          ]),
-        ),
+        insert([
+          { type: 'table', content: [tableRow('tableHeader'), tableRow('tableCell'), tableRow('tableCell')] },
+          { type: 'caption', attrs: { kind: 'table' } },
+        ]),
     },
     {
       id: 'image',
@@ -482,13 +516,19 @@ export function TiptapEditor({
       id: 'codeBlock',
       label: t('editor.toolbar.codeBlock'),
       pressed: active('codeBlock'),
-      onPress: () => run((c) => c.toggleCodeBlock()),
+      onPress: () =>
+        editor && underTitle(editor.state) !== null
+          ? insert({ type: 'codeBlock' }, 1)
+          : run((c) => c.toggleCodeBlock()),
     },
     {
       id: 'quote',
       label: t('editor.toolbar.quote'),
       pressed: active('blockquote'),
-      onPress: () => run((c) => c.toggleBlockquote()),
+      onPress: () =>
+        editor && underTitle(editor.state) !== null
+          ? insert({ type: 'blockquote', content: [{ type: 'paragraph' }] }, 2)
+          : run((c) => c.toggleBlockquote()),
     },
     {
       id: 'areaLink',
@@ -568,11 +608,9 @@ export function TiptapEditor({
   const removeLink = () => run((c) => c.extendMarkRange('link').unsetLink());
   const putImage = ({ stored, alt, caption }: { stored: StoredPicture | null; alt: string; caption: string }) => {
     if (stored) objectUrlsRef.current.push(stored.url);
-    return run((c) =>
-      stored
-        ? c.insertContent({ type: 'image', attrs: { src: stored.url, imageId: stored.image.imageId, alt, caption } })
-        : c.updateAttributes('image', { alt, caption }),
-    );
+    return stored
+      ? insert({ type: 'image', attrs: { src: stored.url, imageId: stored.image.imageId, alt, caption } })
+      : run((c) => c.updateAttributes('image', { alt, caption }));
   };
 
   return (
@@ -676,7 +714,7 @@ export function TiptapEditor({
             insertItems={insertItems}
             tableItems={tableItems}
           />
-          <div className="mish-parts-notice" role="status">
+          <div ref={noticeRef} className="mish-parts-notice" role="status">
             {noticeText()}
             {notice?.kind === 'deleted' && byPart && editor?.state.doc === notice.doc ? (
               <Button variant="quiet" onPress={() => run((c) => c.undo())}>

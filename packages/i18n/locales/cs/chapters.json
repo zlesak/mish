@@ -654,6 +654,7 @@
       "nextOf": "Další: {row}",
       "models": "Model této podkapitoly",
       "undo": "Vrátit zpět",
+      "refused": "To by zasáhlo mimo zobrazenou část. Přepněte na Celá kapitola.",
       "notice": {
         "added": "{count, plural, one {Začala nová podkapitola.} few {Přibyly # nové podkapitoly.} other {Přibylo # nových podkapitol.}}",
         "merged": "Podkapitola se spojila s předchozí částí.",
