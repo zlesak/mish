@@ -5,9 +5,11 @@
 // past the part is refused and said. Positions are of top-level nodes; headings inside lists or quotes start no
 // subchapter.
 import { Extension, type ChainedCommands, type Content } from '@tiptap/core';
+import { GapCursor } from '@tiptap/pm/gapcursor';
 import { closeHistory, isHistoryTransaction } from '@tiptap/pm/history';
-import { Slice, type Node as PmNode, type ResolvedPos } from '@tiptap/pm/model';
+import { Fragment, Slice, type Node as PmNode, type ResolvedPos } from '@tiptap/pm/model';
 import {
+  NodeSelection,
   Plugin,
   PluginKey,
   Selection,
@@ -18,6 +20,7 @@ import {
 } from '@tiptap/pm/state';
 import type { Mappable } from '@tiptap/pm/transform';
 import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view';
+import { newBlockId } from './convert';
 
 export interface Part {
   /** Block id of the level-1 heading (the subchapter id); `''` = the introduction. */
@@ -44,7 +47,9 @@ export function partsOf(doc: PmNode): Part[] {
 export const partAt = (parts: readonly Part[], pos: number): Part =>
   parts.findLast((part) => part.from <= pos) ?? parts[0]!;
 
-export const shownPart = (state: EditorState) => partAt(partsOf(state.doc), state.selection.from);
+/** The shown part; the line at its end that is not in the document (EndLine) is its, not the next one's. */
+export const shownPart = (state: EditorState) =>
+  partAt(partsOf(state.doc), state.selection.from - (state.selection instanceof EndLine ? 1 : 0));
 
 export const hasIntro = (parts: readonly Part[]) => parts[0]?.key === '' && parts[0].from === 0;
 
@@ -96,6 +101,118 @@ export class BodySelection extends Selection {
   }
 }
 Selection.jsonID('mishBody', BodySelection);
+
+/** A block with no line of its own to write after it. */
+const endsHard = (node: PmNode) => ['table', 'image', 'unconverted'].includes(node.type.name);
+
+/** Whether such a block ends a subchapter at `pos`: a heading or nothing comes after it. */
+function isDeadEnd(doc: PmNode, pos: number): boolean {
+  const $pos = doc.resolve(pos);
+  const next = $pos.nodeAfter;
+  return $pos.depth === 0 && !!$pos.nodeBefore && endsHard($pos.nodeBefore) && (!next || next.type.name === 'heading');
+}
+
+/**
+ * The line to write on after a block that ends a subchapter. It is drawn (as a gap cursor) but is not in the document
+ * until something is written there, so nothing empty is ever saved.
+ */
+export class EndLine extends GapCursor {
+  static at(doc: PmNode, pos: number): Selection {
+    return isDeadEnd(doc, pos) ? new EndLine(doc.resolve(pos)) : Selection.near(doc.resolve(pos), -1);
+  }
+
+  override map(doc: PmNode, mapping: Mappable): Selection {
+    return EndLine.at(doc, mapping.map(this.head));
+  }
+
+  override getBookmark(): SelectionBookmark {
+    const bookmark = (pos: number): SelectionBookmark => ({
+      map: (mapping) => bookmark(mapping.map(pos)),
+      resolve: (doc) => EndLine.at(doc, pos),
+    });
+    return bookmark(this.head);
+  }
+}
+
+/** From the end of a block that ends a subchapter on to the line under it. */
+function ontoEndLine(view: EditorView, key: string): boolean {
+  const { selection, doc } = view.state;
+  const { $from, empty } = selection;
+  let end: number | null = null;
+  if (selection instanceof NodeSelection) end = selection.to;
+  else if (empty && $from.depth > 1 && $from.node(1).type.name === 'table') {
+    const last =
+      key === 'ArrowDown'
+        ? $from.index(1) === $from.node(1).childCount - 1 &&
+          $from.index(-1) === $from.node(-1).childCount - 1 &&
+          view.endOfTextblock('down')
+        : $from.parentOffset === $from.parent.content.size &&
+          (Selection.findFrom(doc.resolve($from.after()), 1, true)?.from ?? Infinity) >= $from.after(1);
+    if (last) end = $from.after(1);
+  }
+  if (end === null || !isDeadEnd(doc, end)) return false;
+  view.dispatch(view.state.tr.setSelection(EndLine.at(doc, end)).scrollIntoView());
+  return true;
+}
+
+/** A click under a block that ends a subchapter, above whatever is shown next. */
+function deadEndAt(view: EditorView, y: number): number | null {
+  const { doc } = view.state;
+  const shown = partsKey.getState(view.state)?.on ? shownPart(view.state) : null;
+  const box = (pos: number) => (view.nodeDOM(pos) as HTMLElement | null)?.getBoundingClientRect();
+  let found: number | null = null;
+  doc.forEach((node, offset) => {
+    const end = offset + node.nodeSize;
+    if (found !== null || !isDeadEnd(doc, end) || (shown && end !== shown.to)) return;
+    const above = box(offset);
+    // By subchapter the next heading is hidden and limits nothing.
+    const below = !shown && end < doc.content.size ? box(end) : undefined;
+    if (above && y > above.bottom && (!below || y < below.top)) found = end;
+  });
+  return found;
+}
+
+/** What is pasted on the line under such a block becomes blocks of their own there, never part of the heading. */
+function putOnEndLine(view: EditorView, slice: Slice) {
+  const at = view.state.selection.from;
+  const content = slice.content.firstChild!.isInline
+    ? Fragment.from(view.state.schema.nodes['paragraph']!.create(null, slice.content))
+    : slice.content;
+  const tr = view.state.tr.replace(at, at, new Slice(content, 0, 0));
+  view.dispatch(tr.setSelection(EndLine.at(tr.doc, tr.mapping.map(at, 1))).scrollIntoView());
+}
+
+const hasTitle = (slice: Slice) => slice.content.content.some(isTitle);
+
+/**
+ * Subchapters pasted with the caret at the start of a subchapter's name go before it: that one keeps its name, text, id
+ * and model. By subchapter the first pasted one is shown.
+ */
+function putBeforeTitle(view: EditorView, slice: Slice): boolean {
+  const { selection, doc } = view.state;
+  const { $from, empty } = selection;
+  if (!empty || $from.depth !== 1 || $from.parentOffset > 0 || !isTitle($from.parent) || !$from.parent.content.size)
+    return false;
+  const used = new Set(doc.content.content.map((node) => node.attrs['bid'] as unknown));
+  // Ids at once (the heading that stays is told from the new ones by them), new ones for copies of what is still there.
+  const content = Fragment.from(
+    slice.content.content.map((node) => {
+      const bid = node.attrs['bid'] as string | null | undefined;
+      if (bid === undefined || (bid && !used.has(bid))) return node;
+      return node.type.create({ ...node.attrs, bid: newBlockId() }, node.content, node.marks);
+    }),
+  );
+  const at = $from.before();
+  const tr = view.state.tr.insert(at, content);
+  let caret = at + content.size;
+  if (partsKey.getState(view.state)?.on) {
+    // The end of the first pasted subchapter.
+    const first = partsOf(tr.doc).find((part) => part.key !== '' && part.from >= at && part.from < caret);
+    if (first) caret = Math.min(first.to, caret);
+  }
+  view.dispatch(tr.setSelection(Selection.near(tr.doc.resolve(caret), -1)).scrollIntoView());
+  return true;
+}
 
 /** The body of the part, or its heading's text while the caret is in the heading or there is nothing under it. */
 function selectPart(doc: PmNode, part: Part, caret: number): Selection {
@@ -210,8 +327,33 @@ function toTheChange(transactions: readonly Transaction[], state: EditorState): 
   return state.tr.setSelection(Selection.near(doc.resolve(selection.from)));
 }
 
-/** A block with no line of its own to write after it. */
-const endsHard = (node: PmNode) => ['table', 'image', 'unconverted'].includes(node.type.name);
+/**
+ * A picture from the dialog, the caret behind it so that typing goes on under it: at the text that followed the caret,
+ * else on an empty line. One undo step takes it away.
+ */
+export function insertPicture(chain: ChainedCommands, state: EditorState, attrs: Record<string, unknown>) {
+  const title = underTitle(state);
+  return chain.command(({ tr }) => {
+    const { schema } = tr.doc.type;
+    const picture = schema.nodes['image']!.create(attrs);
+    const { $from } = tr.selection;
+    const followed = title === null && $from.parent.isTextblock && $from.parentOffset < $from.parent.content.size;
+    // No marks of the text around: a picture has none, and it is looked for below.
+    if (title === null) tr.replaceSelectionWith(picture, false);
+    else tr.insert(title, picture);
+    let after = 0;
+    tr.doc.descendants((node, pos) => {
+      if (node === picture) after = pos + node.nodeSize;
+    });
+    const next = tr.doc.nodeAt(after);
+    const goesOn = followed
+      ? next?.isTextblock
+      : next?.type.name === 'paragraph' && (title !== null || next.content.size === 0);
+    if (!goesOn) tr.insert(after, schema.nodes['paragraph']!.create());
+    tr.setSelection(TextSelection.create(tr.doc, after + 1)).scrollIntoView();
+    return true;
+  });
+}
 
 /**
  * After an ordinary edit of the part shown before it: nothing is left above its heading (in the part before, out of
@@ -247,7 +389,12 @@ function keepInPart(old: EditorState, state: EditorState): Transaction | null {
     return count;
   };
   const last = doc.resolve(end).nodeBefore;
-  const added = last !== null && endsHard(last) && blocks(doc, start, end) > blocks(old.doc, part.from, part.to);
+  const was = old.doc.resolve(part.to).nodeBefore;
+  const added =
+    last !== null &&
+    endsHard(last) &&
+    !(was && last.eq(was)) &&
+    blocks(doc, start, end) > blocks(old.doc, part.from, part.to);
   if (added || selection.from >= end) return lineAt(tr, tr.mapping.map(end, -1)).scrollIntoView();
   if (selection.to > end) tr.setSelection(Selection.near(tr.doc.resolve(selection.from)));
   return tr.docChanged || tr.selectionSet ? tr : null;
@@ -320,8 +467,40 @@ export function partsPlugin(on = false, onRefused: () => void = () => undefined)
     },
     props: {
       decorations: (state) => partsKey.getState(state)?.hidden,
+      handleTextInput: (view, _from, _to, text) => {
+        if (!(view.state.selection instanceof EndLine)) return false;
+        view.dispatch(lineAt(view.state.tr, view.state.selection.from).insertText(text).scrollIntoView());
+        return true;
+      },
+      handleKeyDown: (view, event) => {
+        if (event.shiftKey || event.ctrlKey || event.metaKey || event.altKey) return false;
+        const { selection, doc } = view.state;
+        if (selection instanceof EndLine) {
+          // Back to the block above; "Delete" would reach for the heading below.
+          if (event.key === 'ArrowUp' || event.key === 'ArrowLeft') {
+            const back = Selection.findFrom(selection.$from, -1);
+            if (back) view.dispatch(view.state.tr.setSelection(back).scrollIntoView());
+            return true;
+          }
+          return event.key === 'Delete' && selection.from < doc.content.size;
+        }
+        return (event.key === 'ArrowDown' || event.key === 'ArrowRight') && ontoEndLine(view, event.key);
+      },
+      handleClick: (view, _pos, event) => {
+        if (event.target !== view.dom) return false;
+        const end = deadEndAt(view, event.clientY);
+        if (end === null) return false;
+        view.dispatch(view.state.tr.setSelection(EndLine.at(view.state.doc, end)));
+        view.focus();
+        return true;
+      },
       handlePaste: (view, _event, slice) => {
         const { selection } = view.state;
+        if (slice.size > 0 && !isInline(slice) && hasTitle(slice) && putBeforeTitle(view, slice)) return true;
+        if (slice.size > 0 && selection instanceof EndLine) {
+          putOnEndLine(view, slice);
+          return true;
+        }
         const at = underTitle(view.state);
         if (at === null || slice.size === 0 || isInline(slice)) return false;
         const tr = view.state.tr;
@@ -335,8 +514,20 @@ export function partsPlugin(on = false, onRefused: () => void = () => undefined)
         if (at == null || slice.size === 0 || isInline(slice)) return false;
         event.preventDefault();
         const tr = view.state.tr;
-        if (moved) tr.deleteSelection();
-        putUnderTitle(view, tr.mapping.map(at, -1), slice, tr);
+        // As ProseMirror moves it: the dragged node itself, which need not be the selection.
+        const { node } = (view.dragging ?? {}) as { node?: NodeSelection };
+        if (moved && node) node.replace(tr);
+        else if (moved) tr.deleteSelection();
+        const to = tr.mapping.map(at, -1);
+        const only = slice.content.childCount === 1 ? slice.content.firstChild! : null;
+        if (only && endsHard(only) && slice.openStart === 0) {
+          // A picture stays selected where it landed, with no empty line made for the caret.
+          tr.insert(to, only);
+          const landed = NodeSelection.isSelectable(only)
+            ? NodeSelection.create(tr.doc, to)
+            : Selection.near(tr.doc.resolve(to + 1));
+          view.dispatch(tr.setSelection(landed).scrollIntoView());
+        } else putUnderTitle(view, to, slice, tr);
         return true;
       },
     },
@@ -399,8 +590,7 @@ export function setByPart(view: EditorView, on: boolean, caret?: number) {
   const { selection } = view.state;
   // A selection across parts collapses to where it ends.
   if (caret !== undefined) tr.setSelection(Selection.near(doc.resolve(caret)));
-  else if (on && !inside(selection, partAt(partsOf(doc), selection.from)))
-    tr.setSelection(Selection.near(selection.$from));
+  else if (on && !inside(selection, shownPart(view.state))) tr.setSelection(Selection.near(selection.$from));
   view.dispatch(tr.setMeta(partsKey, { on, move: true } satisfies PartsMeta));
 }
 

@@ -1,0 +1,209 @@
+// @vitest-environment jsdom
+// The edges of a subchapter (CH-060): the way on under a block with no line of its own, subchapters pasted before a
+// name, and a picture from the dialog or dragged onto a name.
+import { afterEach, describe, expect, it } from 'vitest';
+import { redo, undo } from '@tiptap/pm/history';
+import { NodeSelection, TextSelection } from '@tiptap/pm/state';
+import type { Editor } from '@tiptap/core';
+import type { ChapterContent, ContentBlock } from '@mish/content';
+import { createChapterEditor } from '../../../src/editor/content/createEditor';
+import {
+  EndLine,
+  insertPicture,
+  noticeOf,
+  openPart,
+  partsKey,
+  partsOf,
+  setByPart,
+  shownPart,
+} from '../../../src/editor/content/parts';
+
+globalThis.ClipboardEvent ??= class extends Event {} as unknown as typeof ClipboardEvent;
+
+const p = (id: string, text: string): ContentBlock => ({ id, type: 'paragraph', data: { text } });
+const h = (id: string, text: string): ContentBlock => ({ id, type: 'header', data: { text, level: 1 } });
+const image = (id: string): ContentBlock => ({
+  id,
+  type: 'image',
+  data: { file: { url: 'data:image/png;base64,iVBORw0KGgo=' }, alt: 'obr', caption: '' },
+});
+const PICTURE = { src: 'blob:x', imageId: 'a'.repeat(24), alt: 'o', caption: '' };
+
+let editor: Editor;
+afterEach(() => editor.destroy());
+
+function start(blocks: ContentBlock[], on: boolean) {
+  editor = createChapterEditor({
+    element: document.body.appendChild(document.createElement('div')),
+    content: { blocks } as ChapterContent,
+    label: 'Obsah',
+    captionLabels: { table: 'Tabulka', quote: 'Citát' },
+    onAreaLinkRequest: () => undefined,
+  });
+  if (on) setByPart(editor.view, true);
+}
+const texts = () => editor.state.doc.content.content.map((node) => node.textContent);
+const types = () => editor.state.doc.content.content.map((node) => node.type.name);
+const part = (key: string) => partsOf(editor.state.doc).find((x) => x.key === key)!;
+/** The position before the block number `index`. */
+const before = (index: number) => {
+  let pos = 0;
+  for (let i = 0; i < index; i++) pos += editor.state.doc.child(i).nodeSize;
+  return pos;
+};
+const caret = (pos: number) =>
+  editor.view.dispatch(editor.state.tr.setSelection(TextSelection.create(editor.state.doc, pos)));
+const select = (index: number) =>
+  editor.view.dispatch(editor.state.tr.setSelection(NodeSelection.create(editor.state.doc, before(index))));
+const press = (key: string) =>
+  editor.view.someProp('handleKeyDown', (f) => f(editor.view, new KeyboardEvent('keydown', { key })));
+const type = (text: string) => {
+  const { from, to } = editor.state.selection;
+  const plain = () => editor.state.tr.insertText(text);
+  if (!editor.view.someProp('handleTextInput', (f) => f(editor.view, from, to, text, plain)))
+    editor.view.dispatch(plain());
+};
+
+describe.each([
+  ['the whole chapter', false],
+  ['by subchapter', true],
+])('under a picture that ends a subchapter, %s', (_name, on) => {
+  const setUp = () => {
+    start([h('a', 'Alfa'), image('i1'), h('b', 'Beta'), p('b1', 'dva')], on);
+    select(1);
+  };
+
+  it.each(['ArrowDown', 'ArrowRight'])('%s gives a line that is not saved until written on', (key) => {
+    setUp();
+    const doc = editor.state.doc;
+    press(key);
+    expect(editor.state.selection).toBeInstanceOf(EndLine);
+    expect(editor.state.doc).toBe(doc);
+    expect(shownPart(editor.state).key).toBe('a');
+    type('pod');
+    expect(texts()).toEqual(['Alfa', '', 'pod', 'Beta', 'dva']);
+    expect(shownPart(editor.state).key).toBe('a');
+    undo(editor.state, editor.view.dispatch);
+    expect(texts()).toEqual(['Alfa', '', 'Beta', 'dva']);
+    expect(shownPart(editor.state).key).toBe('a');
+    redo(editor.state, editor.view.dispatch);
+    expect(texts()[2]).toBe('pod');
+  });
+
+  it('takes Enter and pasted text on that line, and keeps the heading below', () => {
+    setUp();
+    press('ArrowDown');
+    editor.view.pasteHTML('<p>x</p><p>y</p>');
+    expect(texts()).toEqual(['Alfa', '', 'x', 'y', 'Beta', 'dva']);
+    select(1);
+    // Now a line follows the picture: nothing to add.
+    press('ArrowDown');
+    expect(editor.state.selection).not.toBeInstanceOf(EndLine);
+    editor.destroy();
+    setUp();
+    press('ArrowDown');
+    press('Delete');
+    expect(texts()).toEqual(['Alfa', '', 'Beta', 'dva']);
+    press('ArrowUp');
+    expect(editor.state.selection).toBeInstanceOf(NodeSelection);
+    press('ArrowDown');
+    editor.commands.keyboardShortcut('Enter');
+    expect(types()).toEqual(['heading', 'image', 'paragraph', 'heading', 'paragraph']);
+    expect(shownPart(editor.state).key).toBe('a');
+  });
+
+  it('stays on the line while something else changes the document', () => {
+    setUp();
+    press('ArrowDown');
+    editor.view.dispatch(editor.state.tr.setNodeAttribute(before(1), 'alt', 'x').setMeta('addToHistory', false));
+    expect(editor.state.selection).toBeInstanceOf(EndLine);
+    expect(shownPart(editor.state).key).toBe('a');
+  });
+});
+
+describe('subchapters pasted at the start of a name', () => {
+  const PASTE = '<h1 data-bid="b">Gama</h1><p>y</p><h1>Delta</h1><p>z</p>';
+  it.each([false, true])('go before it (by subchapter: %s)', (on) => {
+    start([h('a', 'Alfa'), p('a1', 'jedna'), h('b', 'Beta'), p('b1', 'dva')], on);
+    if (on) openPart(editor.view, part('b'));
+    caret(before(2) + 1);
+    const was = editor.state;
+    let notice: unknown;
+    editor.on('transaction', ({ transaction, editor: now }) => (notice ??= noticeOf(was, now.state, transaction)));
+    editor.view.pasteHTML(PASTE);
+    expect(texts()).toEqual(['Alfa', 'jedna', 'Gama', 'y', 'Delta', 'z', 'Beta', 'dva']);
+    expect(part('b').title).toBe('Beta');
+    if (on) {
+      expect(shownPart(editor.state).title).toBe('Gama');
+      expect(partsKey.getState(editor.state)!.on).toBe(true);
+      expect(notice).toEqual({ kind: 'added', count: 2 });
+    }
+    undo(editor.state, editor.view.dispatch);
+    expect(texts()).toEqual(['Alfa', 'jedna', 'Beta', 'dva']);
+    redo(editor.state, editor.view.dispatch);
+    expect(texts()).toHaveLength(8);
+  });
+
+  it('pasted text without headings goes under the name, as before', () => {
+    start([h('b', 'Beta'), p('b1', 'dva')], true);
+    caret(1);
+    editor.view.pasteHTML('<p>x</p><p>y</p>');
+    expect(texts()).toEqual(['Beta', 'x', 'y', 'dva']);
+  });
+});
+
+describe.each([
+  ['the whole chapter', false],
+  ['by subchapter', true],
+])('a picture from the dialog, %s', (_name, on) => {
+  const insert = () => insertPicture(editor.chain(), editor.state, PICTURE).run();
+  it.each([
+    ['at the end of a line', 3, ['Alfa', 'ab', '', 'psát', 'cd', 'Beta'], ['Alfa', 'ab', '', 'cd', 'Beta']],
+    ['inside a line', 2, ['Alfa', 'a', '', 'psátb', 'cd', 'Beta'], ['Alfa', 'a', '', 'b', 'cd', 'Beta']],
+  ])('%s: typing goes on under it, one undo takes it away', (_where, offset, typed, inserted) => {
+    start([h('a', 'Alfa'), p('a1', 'ab'), p('a2', 'cd'), h('b', 'Beta')], on);
+    caret(before(1) + offset);
+    insert();
+    expect(texts()).toEqual(offset === 3 ? ['Alfa', 'ab', '', '', 'cd', 'Beta'] : inserted);
+    type('psát');
+    expect(types()[2]).toBe('image');
+    expect(texts()).toEqual(offset === 3 ? ['Alfa', 'ab', '', 'psát', 'cd', 'Beta'] : typed);
+    undo(editor.state, editor.view.dispatch);
+    undo(editor.state, editor.view.dispatch);
+    expect(types()).not.toContain('image');
+    expect(texts()).toEqual(['Alfa', 'ab', 'cd', 'Beta']);
+  });
+
+  it('inside marked text the caret is behind the picture too', () => {
+    start([h('a', 'Alfa'), p('a1', '<b>abcd</b>'), h('b', 'Beta')], on);
+    caret(before(1) + 3);
+    insert();
+    type('X');
+    expect(texts()).toEqual(['Alfa', 'ab', '', 'Xcd', 'Beta']);
+  });
+
+  it('keeps a second picture behind the first at the end of a part', () => {
+    start([h('a', 'Alfa'), p('a1', ''), h('b', 'Beta')], on);
+    caret(before(1) + 1);
+    insert();
+    insert();
+    expect(types()).toEqual(['heading', 'image', 'image', 'paragraph', 'heading']);
+    expect(editor.state.selection.from).toBe(before(3) + 1);
+  });
+});
+
+describe('a picture dragged onto a name', () => {
+  it('moves the dragged picture and leaves no spare line', () => {
+    start([h('a', 'Alfa'), p('a1', 'jedna'), image('i1'), p('a2', 'dva')], true);
+    const node = NodeSelection.create(editor.state.doc, before(2));
+    caret(before(1) + 1);
+    const { view } = editor;
+    view.dragging = { slice: node.content(), move: true, node } as unknown as typeof view.dragging;
+    view.posAtCoords = () => ({ pos: 2, inside: 0, affinity: 1 });
+    view.someProp('handleDrop', (f) => f(view, new MouseEvent('drop') as DragEvent, node.content(), true));
+    expect(types()).toEqual(['heading', 'image', 'paragraph', 'paragraph']);
+    expect(texts()).toEqual(['Alfa', '', 'jedna', 'dva']);
+    undo(editor.state, view.dispatch);
+    expect(types()).toEqual(['heading', 'paragraph', 'image', 'paragraph']);
+  });
+});

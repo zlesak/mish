@@ -31,7 +31,7 @@
             "items": []
           },
           {
-            "content": "V části <b>Obsah</b> pište text. Každý <b>Nadpis 1 (podkapitola)</b> začíná novou podkapitolu; nadpisy 2 až 4 člení podkapitolu uvnitř. Typ bloku vyberete vlevo v liště formátování. V liště je dál tučné písmo, kurzíva, podtržení, přeškrtnutí, kód, <b>Odkaz</b>, odrážky a číslování; nabídka <b>Vložit</b> přidá tabulku, obrázek, blok kódu, citaci a odkaz na oblast modelu. Na úzkém displeji jsou méně časté nástroje v nabídce <b>Další</b>. V dlouhé kapitole zůstává lišta nahoře v okně, dokud je text vidět, takže se k ní nemusíte vracet; v nízkém okně, třeba na telefonu na šířku, stojí nad textem.",
+            "content": "V části <b>Obsah</b> pište text. Každý <b>Nadpis 1 (podkapitola)</b> začíná novou podkapitolu; nadpisy 2 až 4 člení podkapitolu uvnitř. Typ bloku vyberete vlevo v liště formátování. V liště je dál tučné písmo, kurzíva, podtržení, přeškrtnutí, kód, <b>Odkaz</b>, odrážky a číslování; nabídka <b>Vložit</b> přidá tabulku, obrázek, blok kódu, citaci a odkaz na oblast modelu. Po vložení obrázku pokračujete v psaní pod ním. Když podkapitola končí obrázkem nebo tabulkou bez popisku, šipka dolů nebo kliknutí pod ně vás dostane na další řádek. Na úzkém displeji jsou méně časté nástroje v nabídce <b>Další</b>. V dlouhé kapitole zůstává lišta nahoře v okně, dokud je text vidět, takže se k ní nemusíte vracet; v nízkém okně, třeba na telefonu na šířku, stojí nad textem.",
             "meta": {},
             "items": []
           },
@@ -82,7 +82,7 @@
             "items": []
           },
           {
-            "content": "Nadpis 1. úrovně napsaný uvnitř podkapitoly založí další a editor to oznámí; stejně tak vložený text s více nadpisy. <b>Vybrat vše</b> (Ctrl+A) vezme jen text pod nadpisem. Tabulka, obrázek nebo jiný blok vložený s kurzorem v nadpisu se zařadí pod nadpis. Co by zasáhlo do sousední části (třeba Backspace na začátku nadpisu), editor neprovede a řekne to.",
+            "content": "Nadpis 1. úrovně napsaný uvnitř podkapitoly založí další a editor to oznámí; stejně tak vložený text s více nadpisy. <b>Vybrat vše</b> (Ctrl+A) vezme jen text pod nadpisem. Tabulka, obrázek nebo jiný blok vložený s kurzorem v nadpisu se zařadí pod nadpis. Podkapitoly vložené s kurzorem na začátku nadpisu se zařadí před tuto podkapitolu a zobrazí se první z nich. Co by zasáhlo do sousední části (třeba Backspace na začátku nadpisu), editor neprovede a řekne to.",
             "meta": {},
             "items": []
           },

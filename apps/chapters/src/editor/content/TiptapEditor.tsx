@@ -25,6 +25,7 @@ import {
   deletePart,
   hasContent,
   insertBlock,
+  insertPicture,
   movePart,
   noticeOf,
   openPart,
@@ -33,6 +34,7 @@ import {
   partsOf,
   selectTitle,
   setByPart,
+  shownPart,
   underTitle,
   type Part,
   type PartsNotice,
@@ -326,7 +328,7 @@ export function TiptapEditor({
   };
 
   const parts = editor && byPart ? partsOf(editor.state.doc) : [];
-  const current = parts.length > 0 ? partAt(parts, editor!.state.selection.from).key : null;
+  const current = parts.length > 0 ? shownPart(editor!.state).key : null;
   useEffect(() => {
     if (current !== null) onPartChange(current);
   }, [current, onPartChange]);
@@ -609,7 +611,7 @@ export function TiptapEditor({
   const putImage = ({ stored, alt, caption }: { stored: StoredPicture | null; alt: string; caption: string }) => {
     if (stored) objectUrlsRef.current.push(stored.url);
     return stored
-      ? insert({ type: 'image', attrs: { src: stored.url, imageId: stored.image.imageId, alt, caption } })
+      ? run((c) => insertPicture(c, editor!.state, { src: stored.url, imageId: stored.image.imageId, alt, caption }))
       : run((c) => c.updateAttributes('image', { alt, caption }));
   };
 

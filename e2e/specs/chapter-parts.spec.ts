@@ -125,6 +125,32 @@ test('a block added at either edge stays in the shown subchapter, under its head
   await expect(line(page, 'Dva hrboly.')).toBeHidden();
 });
 
+test('a line under a table that ends a subchapter, saved only when written on', tags, async ({ page }) => {
+  await openEditor(page, `/chapters/${own.id}/edit`);
+  await byPart(page).click();
+  await choose(page, row(2));
+  await line(page, 'Tělo je prohnuté').click();
+  await page.keyboard.press('ControlOrMeta+a');
+  await page.evaluate(() => {
+    const data = new DataTransfer();
+    data.setData('text/html', '<table><tbody><tr><td>buňka</td></tr></tbody></table>');
+    const paste = new ClipboardEvent('paste', { bubbles: true, cancelable: true });
+    Object.defineProperty(paste, 'clipboardData', { value: data });
+    document.querySelector('.ProseMirror')!.dispatchEvent(paste);
+  });
+  // The line that came with the table goes again, so that the table ends the subchapter.
+  await editorBox(page).locator('.tableWrapper + p:not([hidden])').click();
+  await page.keyboard.press('Backspace');
+  await expect(editorBox(page).locator('.tableWrapper + p:not([hidden])')).toHaveCount(0);
+  const table = (await editorBox(page).locator('.tableWrapper').boundingBox())!;
+  await page.mouse.click(table.x + 20, table.y + table.height + 8);
+  await expect(editorBox(page).locator('.ProseMirror-gapcursor')).toHaveCount(1);
+  await expect(editorBox(page).locator('.tableWrapper + p:not([hidden])')).toHaveCount(0);
+  await page.keyboard.type('pod tabulkou');
+  await expect(line(page, 'pod tabulkou')).toBeVisible();
+  await expect(line(page, 'Dva hrboly.')).toBeHidden();
+});
+
 test('a finding opens its subchapter', tags, async ({ page }) => {
   await openEditor(page, `/chapters/${own.id}/edit`);
   await byPart(page).click();
