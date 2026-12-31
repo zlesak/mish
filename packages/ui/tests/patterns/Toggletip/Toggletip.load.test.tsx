@@ -349,4 +349,68 @@ describe('#609 the panel of a toggletip comes when it is first asked for', () =>
 
     expect(retryIn(t)).toBeNull();
   });
+
+  it('the waiting state is a status region from the press on, filled only once it takes long', async () => {
+    const arrive = slow();
+    const t = await view();
+    await userEvent.click(trigger());
+    const status = screen.getByRole('status');
+    expect(status.textContent).toBe('');
+    await later(600);
+    expect(screen.getByRole('status')).toBe(status);
+    expect(status.textContent).toBe(t('lazyLoading'));
+    await arrive();
+  });
+
+  it('Shift+Tab past the first button of the message goes back to "?", not further', async () => {
+    net.up = false;
+    const t = await view();
+    await userEvent.click(trigger());
+    await screen.findByRole('button', { name: t('lazyFailed.retry') });
+
+    await userEvent.tab({ shift: true });
+
+    expect(document.activeElement).toBe(trigger());
+    expect(retryIn(t)).not.toBeNull();
+  });
+
+  it('a press on a button of the message keeps the focus on it (Safari gives a clicked button none)', async () => {
+    net.up = false;
+    const t = await view();
+    await userEvent.click(trigger());
+    const retry = await screen.findByRole('button', { name: t('lazyFailed.retry') });
+    const close = screen.getByRole('button', { name: t('lazyFailed.close') });
+
+    for (const button of [close, retry]) {
+      // Not left to the browser, whose Safari would take the focus to <body> and with it the message.
+      expect(fireEvent.mouseDown(button)).toBe(false);
+      expect(document.activeElement).toBe(button);
+    }
+  });
+
+  it('the message of a "?" in an open dialog, rendered outside it, is not made inert by the dialog', async () => {
+    net.up = false;
+    vi.resetModules();
+    const { Toggletip } = await import('../../../src/patterns/Toggletip/Toggletip');
+    const { Dialog } = await import('../../../src/primitives/Dialog/Dialog');
+    const { createI18n, I18nextProvider } = await import('@mish/i18n');
+    const i18n = await createI18n({ language: 'cs' });
+    render(
+      <I18nextProvider i18n={i18n}>
+        <Dialog isOpen onOpenChange={() => undefined} title="Dialog" closeLabel="Zavřít">
+          <Toggletip label={LABEL} icon={<span aria-hidden="true">?</span>}>
+            <p>{TEXT}</p>
+          </Toggletip>
+        </Dialog>
+      </I18nextProvider>,
+    );
+
+    await userEvent.click(trigger());
+
+    // By role: what is inert or hidden from assistive technology is not found.
+    const retry = await screen.findByRole('button', { name: i18n.t('common:lazyFailed.retry') });
+    await later(50);
+    expect(retry.closest('[inert]')).toBeNull();
+    expect(screen.getByRole('dialog').contains(retry)).toBe(false);
+  });
 });

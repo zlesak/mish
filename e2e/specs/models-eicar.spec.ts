@@ -22,20 +22,20 @@ test(
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(texts.models.create.title);
     await page.getByRole('textbox', { name: texts.models.form.name }).fill('Koule s virem');
     const infected = { ...modelFiles.areasTexture(), name: `infikovana-${Date.now().toString(36)}.jpg` };
+    // The clean files go first and untouched: a file request that WebKit holds for interception and then continues can
+    // arrive without its content (FILE_EMPTY), so only the upload that is rewritten is intercepted.
+    await fileInput(page).setInputFiles([modelFiles.obj(), modelFiles.mainTexture()]);
+    await expectFilesClean(page, ['koule.obj', 'koule.jpg']);
     let infectedUploadId = '';
     await page.route('**/api/models/uploads', async (route) => {
-      const request = route.request();
-      const isInfected = request.postDataBuffer()?.includes(infected.name) ?? false;
-      if (!isInfected) return route.continue();
       const response = await route.fetch({
-        postData: eicarUploadBody(request.headers()['content-type'] ?? '', infected.name),
+        postData: eicarUploadBody(route.request().headers()['content-type'] ?? '', infected.name),
       });
       // The file-check operation names the staged upload it checks (resource model-upload).
       infectedUploadId = ((await response.json()) as { resource?: { id?: string } }).resource?.id ?? '';
       await route.fulfill({ response });
     });
-    await fileInput(page).setInputFiles([modelFiles.obj(), modelFiles.mainTexture(), infected]);
-    await expectFilesClean(page, ['koule.obj', 'koule.jpg']);
+    await fileInput(page).setInputFiles([infected]);
 
     const row = fileRow(page, infected.name);
     await expect(row).toContainText(texts.models.file.status.blocked, { timeout: 60_000 });

@@ -2,7 +2,7 @@
 // "Spolupracovníci" in the chapter detail (ADR 0010 R99, R103, #393; CRS-034): the list the server sends, adding a
 // teacher found by name (`searchTeachers`) with the right "Smí použít v kurzech", the refusals as a focused notice that
 // is not a live region, removing with a confirmation and the keyboard kept in the panel.
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { QueryClientProvider } from '@tanstack/react-query';
@@ -11,6 +11,7 @@ import { I18nextProvider, type I18n } from '@mish/i18n';
 import CollaboratorsPanel from '../../src/reader/CollaboratorsPanel';
 import { loadI18n, testQueryClient } from '../render';
 import { fakeAuth, tokensFor } from '../auth';
+import { heldWrites } from '../heldWrites';
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
@@ -253,5 +254,24 @@ describe('ADR 0010 R106, O6 (#394): the right in the row and the co-author’s r
     expect(screen.getByText(t('collaborators.readOnly'))).toBeTruthy();
     expect(screen.queryAllByRole('button')).toHaveLength(0);
     expect(calls('PUT').concat(calls('DELETE'))).toHaveLength(0);
+  });
+});
+
+describe('one request per press, and a refusal is said', () => {
+  it('removing a collaborator', async () => {
+    const user = userEvent.setup();
+    panel();
+    await screen.findByRole('list', { name: t('collaborators.list') });
+    await user.click(screen.getByRole('button', { name: t('collaborators.remove.label', { name: 'Dana Učitelová' }) }));
+    await screen.findByRole('alertdialog');
+    const button = () =>
+      within(screen.getByRole('alertdialog')).getByRole('button', { name: t('collaborators.remove.confirm') });
+    const writes = heldWrites();
+    fireEvent.click(button());
+    fireEvent.click(button());
+    await waitFor(() => expect(writes.sent).toHaveLength(1));
+    await writes.refuse();
+    expect(await screen.findByText(i18n.t('errors:NOT_PERMITTED'))).toBeTruthy();
+    expect(writes.sent).toHaveLength(1);
   });
 });

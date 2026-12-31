@@ -1,13 +1,14 @@
 // @vitest-environment jsdom
 // "Zapsat se kódem" (V11-8, #120; R62, CRS-017/018): the dialog over the list of courses, its form, success, the one text for a wrong code, the 429 with its wait,
 // a full group.
-import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { BrowserRouter } from 'react-router';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { I18n } from '@mish/i18n';
 import { fakeAuth, tokensFor } from '../auth';
 import { browserRemote, browserStep, currentLocation, goTo, loadI18n, remote } from '../render';
+import { heldWrites } from '../heldWrites';
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
@@ -330,5 +331,21 @@ describe('#881: Back closes the dialog opened by its button, and the list stays'
     await dialogReady();
     await user.keyboard('{Escape}');
     await listKept();
+  });
+});
+
+describe('one request per press, and a refusal is said', () => {
+  it('joining', async () => {
+    const user = userEvent.setup();
+    render(remote(i18n, '/courses/join'));
+    await user.type(await screen.findByLabelText(new RegExp(t('join.label'))), 'ABCD2345');
+    const button = () => screen.getByRole('button', { name: t('join.submit') });
+    const writes = heldWrites();
+    fireEvent.click(button());
+    fireEvent.click(button());
+    await waitFor(() => expect(writes.sent).toHaveLength(1));
+    await writes.refuse();
+    expect(await screen.findByText(i18n.t('errors:NOT_PERMITTED'))).toBeTruthy();
+    expect(writes.sent).toHaveLength(1);
   });
 });

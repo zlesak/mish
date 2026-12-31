@@ -16,7 +16,6 @@ import {
 import {
   createGroup,
   getGroup,
-  getListGroupsQueryKey,
   updateGroup,
   useListGroups,
   type Group,
@@ -34,6 +33,7 @@ import { Skeleton } from '@mish/ui/skeleton';
 import { StatusBadge } from '@mish/ui/status-badge';
 import { TextField } from '@mish/ui/text-field';
 import { showToast } from '@mish/ui/toast';
+import { reloadGroupLists } from '../common/copies';
 import { useProblemText } from '../common/problem';
 import { SignedIn } from '../common/SignedIn';
 import { unanswered } from '../common/unanswered';
@@ -87,7 +87,7 @@ function Listing({ Page, basePath }: RemoteAppProps) {
   /** The edit after such a create, sent without an answer: the next submit may find it stored. */
   const lostRef = useRef<LostSave<Group>>(undefined);
 
-  const refreshList = () => queryClient.invalidateQueries({ queryKey: getListGroupsQueryKey().slice(0, 1) });
+  const refreshList = () => reloadGroupLists(queryClient);
 
   /** A cancelled form is over: the next one founds another group. */
   const cancel = () => {

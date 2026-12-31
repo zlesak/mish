@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { isApiError } from '@mish/api-client';
+import { isApiError, useAction } from '@mish/api-client';
 import {
   addGroupMembers,
   getGetGroupQueryKey,
@@ -49,10 +49,11 @@ export function MembersSection({
   const [query, setQuery] = useState('');
   const found = useStudentSearch(query, manual);
   const [failure, setFailure] = useState('');
-  const [busyId, setBusyId] = useState<string | null>(null);
+  /** By the student's id: another one may be added meanwhile. */
+  const adding = useAction<string>();
   const [removing, setRemoving] = useState<Member | null>(null);
   const [removeError, setRemoveError] = useState('');
-  const [removeBusy, setRemoveBusy] = useState(false);
+  const removal = useAction();
   // #437 (as the course's OwnersSection): the removed row takes the "Odebrat" the dialog would return focus to, so the
   // keyboard moves to the member now in its place (or the one above), or to the student search when nobody is left.
   // React Aria's own return (a frame after the dialog closes) only acts on <body>, so it does not fight this.
@@ -90,56 +91,56 @@ export function MembersSection({
     setFailure('');
     // Offline before anything is sent: nothing reaches the server.
     if (!navigator.onLine) return setFailure(t('left.offline'));
-    setBusyId(student.id);
     const added = () => showToast({ tone: 'success', title: t('detail.add.done') });
-    try {
-      await addGroupMembers(groupId, { userIds: [student.id] });
-      addedRef.current = student.id;
-      added();
-      await onChanged();
-    } catch (error) {
-      if (unanswered(error)) {
-        // #679: the group is read again; with the student in it, the add is done.
-        const found = await getGroup(groupId).catch(() => undefined);
+    const send = async () => {
+      try {
+        await addGroupMembers(groupId, { userIds: [student.id] });
         addedRef.current = student.id;
-        if (found) queryClient.setQueryData(getGetGroupQueryKey(groupId), found);
-        else void onChanged();
-        if (found?.members?.some((m) => m.id === student.id)) return added();
-        return setFailure(`${t('detail.add.unknownResult')}. ${t('left.retrySafe')}`);
+        added();
+        await onChanged();
+      } catch (error) {
+        if (unanswered(error)) {
+          // #679: the group is read again; with the student in it, the add is done.
+          const found = await getGroup(groupId).catch(() => undefined);
+          addedRef.current = student.id;
+          if (found) queryClient.setQueryData(getGetGroupQueryKey(groupId), found);
+          else void onChanged();
+          if (found?.members?.some((m) => m.id === student.id)) return added();
+          return setFailure(`${t('detail.add.unknownResult')}. ${t('left.retrySafe')}`);
+        }
+        // A student who is not (any more) a known user is a field error of VALIDATION_FAILED (R61): say it plainly.
+        const unknown = isApiError(error) && !!error.errors?.some((e) => e.code === 'USER_UNKNOWN');
+        setFailure(unknown ? t('detail.add.unknown') : problemText(error));
       }
-      // A student who is not (any more) a known user is a field error of VALIDATION_FAILED (R61): say it plainly.
-      const unknown = isApiError(error) && !!error.errors?.some((e) => e.code === 'USER_UNKNOWN');
-      setFailure(unknown ? t('detail.add.unknown') : problemText(error));
-    } finally {
-      setBusyId(null);
-    }
+    };
+    void adding.run(send, student.id);
   };
 
   const confirmRemove = async () => {
     if (!removing) return;
     setRemoveError('');
     if (!navigator.onLine) return setRemoveError(t('left.offline'));
-    setRemoveBusy(true);
     const removed = async () => {
       removedRef.current = { id: removing.id, at: members.findIndex((m) => m.id === removing.id) };
       showToast({ tone: 'success', title: t('detail.members.removed') });
       setRemoving(null);
       await onChanged();
     };
-    try {
-      await removeGroupMember(groupId, removing.id);
-      await removed();
-    } catch (error) {
-      if (!unanswered(error)) return setRemoveError(problemText(error));
-      // #679: the group is read again; without the member in it, they were removed.
-      const found = await getGroup(groupId).catch(() => undefined);
-      if (found) queryClient.setQueryData(getGetGroupQueryKey(groupId), found);
-      if (found && !found.members?.some((m) => m.id === removing.id)) return await removed();
-      setRemoveError(`${t('detail.members.removeUnknown')}. ${t('left.checkState')}`);
-      if (!found) void onChanged();
-    } finally {
-      setRemoveBusy(false);
-    }
+    const send = async () => {
+      try {
+        await removeGroupMember(groupId, removing.id);
+        await removed();
+      } catch (error) {
+        if (!unanswered(error)) return setRemoveError(problemText(error));
+        // #679: the group is read again; without the member in it, they were removed.
+        const found = await getGroup(groupId).catch(() => undefined);
+        if (found) queryClient.setQueryData(getGetGroupQueryKey(groupId), found);
+        if (found && !found.members?.some((m) => m.id === removing.id)) return await removed();
+        setRemoveError(`${t('detail.members.removeUnknown')}. ${t('left.checkState')}`);
+        if (!found) void onChanged();
+      }
+    };
+    void removal.run(send);
   };
 
   return (
@@ -199,7 +200,7 @@ export function MembersSection({
                   ) : (
                     <Button
                       id={addId(student.id)}
-                      isPending={busyId === student.id}
+                      isPending={adding.pending === student.id}
                       pendingLabel={t('detail.add.pending')}
                       aria-label={t('detail.add.addLabel', { name: nameOf(student) })}
                       onPress={() => void add(student)}
@@ -263,7 +264,7 @@ export function MembersSection({
               {t('detail.members.removeCancel')}
             </Button>
             <Button
-              isPending={removeBusy}
+              isPending={removal.pending !== null}
               pendingLabel={t('detail.members.removePending')}
               onPress={() => void confirmRemove()}
             >

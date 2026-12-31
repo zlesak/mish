@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
-import { failureOutcome, isApiError } from '@mish/api-client';
+import { failureOutcome, isApiError, useAction } from '@mish/api-client';
 import {
   deleteQuiz,
   getGetQuizQueryKey,
@@ -48,7 +48,8 @@ export function TeacherActions({
   const problemText = useProblemText();
   const queryClient = useQueryClient();
   const [dialog, setDialog] = useState<Dialog>(null);
-  const [busy, setBusy] = useState<null | 'publish' | 'unpublish' | 'delete'>(null);
+  const action = useAction<'publish' | 'unpublish' | 'delete'>();
+  const busy = action.pending;
   const id = quiz.id ?? '';
   const version = quiz.version ?? 1;
   const name = quiz.name?.trim() || t('common.unnamed');
@@ -65,8 +66,7 @@ export function TeacherActions({
   };
 
   /** Runs one write; the listings are stale after any of them. */
-  async function run(kind: NonNullable<typeof busy>, write: () => Promise<object | void>, done: () => void) {
-    setBusy(kind);
+  async function send(kind: NonNullable<typeof busy>, write: () => Promise<object | void>, done: () => void) {
     onError(null);
     try {
       // The answer is a part of the quiz: the page shows its state at once, not the old one until it is read again.
@@ -85,10 +85,11 @@ export function TeacherActions({
         if (title) showToast({ tone: 'warning', title, description: name });
       }
     } finally {
-      setBusy(null);
       setDialog(null);
     }
   }
+  const run = (kind: NonNullable<typeof busy>, write: () => Promise<object | void>, done: () => void) =>
+    action.run(() => send(kind, write, done), kind);
 
   const publish = () =>
     run(

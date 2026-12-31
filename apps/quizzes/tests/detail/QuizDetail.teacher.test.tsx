@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
-import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { I18n } from '@mish/i18n';
 import { showToast } from '@mish/ui/toast';
 import { fakeAuth, tokensFor } from '../auth';
 import { currentLocation, goTo, loadI18n, remote, testQueryClient } from '../render';
+import { heldWrites } from '../heldWrites';
 
 vi.mock('@mish/ui/toast', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@mish/ui/toast')>()),
@@ -467,5 +468,47 @@ describe('#638: a read in the background that fails keeps the loaded quiz', () =
     await readAgain(status);
     expect(await screen.findByText(t('detail.error.missing'))).toBeTruthy();
     expect(screen.queryByRole('heading', { level: 1, name: 'Kosti stehna' })).toBeNull();
+  });
+});
+
+describe('one request per press, and a refusal is said', () => {
+  const open = async () => {
+    reply = () => undefined;
+    const user = userEvent.setup();
+    render(remote(i18n, '/quizzes/q1'));
+    await screen.findByRole('button', { name: t('detail.teacher.delete') });
+    return user;
+  };
+  const pressedTwice = async (button: () => HTMLElement) => {
+    const writes = heldWrites();
+    fireEvent.click(button());
+    fireEvent.click(button());
+    await waitFor(() => expect(writes.sent).toHaveLength(1));
+    await writes.refuse();
+    expect(await screen.findByText(i18n.t('errors:NOT_PERMITTED'))).toBeTruthy();
+    expect(writes.sent).toHaveLength(1);
+  };
+  const inDialog = (name: string) => () => within(screen.getByRole('alertdialog')).getByRole('button', { name });
+
+  it('publishing', async () => {
+    quiz = { ...base };
+    await open();
+    await pressedTwice(() => screen.getByRole('button', { name: t('detail.teacher.publish') }));
+  });
+
+  it('unpublishing', async () => {
+    quiz = { ...base, state: 'published' };
+    const user = await open();
+    await user.click(screen.getByRole('button', { name: t('detail.teacher.unpublish') }));
+    await screen.findByRole('alertdialog');
+    await pressedTwice(inDialog(t('detail.teacher.unpublish')));
+  });
+
+  it('deleting', async () => {
+    quiz = { ...base };
+    const user = await open();
+    await user.click(screen.getByRole('button', { name: t('detail.teacher.delete') }));
+    await screen.findByRole('alertdialog');
+    await pressedTwice(inDialog(t('detail.teacher.delete')));
   });
 });

@@ -16,6 +16,7 @@ import { showToast } from '@mish/ui/toast';
 import { fakeAuth, tokensFor } from './auth';
 import { currentLocation, goTo, loadI18n, remote, testQueryClient, browserRemote, browserStep } from './render';
 import { move } from '../src/order';
+import { heldWrites } from './heldWrites';
 
 // #234: the toast entry is a light stand-in that loads the queue on the first toast; the notice is judged by the call.
 vi.mock('@mish/ui/toast', async (importOriginal) => ({
@@ -2230,5 +2231,40 @@ describe('#664 what stands around the save bar', () => {
     const rows = within(await orderList()).getAllByRole('listitem');
     expect(rows.map((row) => row.querySelector('[aria-hidden="true"]')?.textContent)).toEqual(['1', '2', '3']);
     expect(rows.every((row) => row.getAttribute('draggable') === 'true')).toBe(true);
+  });
+});
+
+describe('one request per press, and a refusal is said', () => {
+  const pressedTwice = async (name: string) => {
+    const button = () => within(screen.getByRole('alertdialog')).getByRole('button', { name });
+    const writes = heldWrites();
+    fireEvent.click(button());
+    fireEvent.click(button());
+    await waitFor(() => expect(writes.sent).toHaveLength(1));
+    await writes.refuse();
+    expect(await screen.findByText(i18n.t('errors:NOT_PERMITTED'))).toBeTruthy();
+    expect(writes.sent).toHaveLength(1);
+    await waitFor(() => expect(button().getAttribute('data-pending')).toBeNull());
+    fireEvent.click(button());
+    await waitFor(() => expect(writes.sent).toHaveLength(2));
+    await writes.refuse();
+  };
+
+  it('deleting the course', async () => {
+    const user = userEvent.setup();
+    render(remote(i18n, '/courses/K/edit'));
+    await user.click(await screen.findByRole('button', { name: t('editor.delete.button') }));
+    await screen.findByRole('alertdialog');
+    await pressedTwice(t('editor.delete.confirm'));
+  });
+
+  it('removing a grant', async () => {
+    grants = [{ id: 'g1', courseId: 'K', target: { type: 'all-authenticated' } }];
+    const user = userEvent.setup();
+    render(remote(i18n, '/courses/K/edit'));
+    const label = t('access.remove.label', { target: t('access.target.all') });
+    await user.click(await screen.findByRole('button', { name: label }));
+    await screen.findByRole('alertdialog');
+    await pressedTwice(t('access.remove.confirm'));
   });
 });
