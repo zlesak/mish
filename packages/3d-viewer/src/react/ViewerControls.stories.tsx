@@ -2,6 +2,7 @@ import type { Decorator, Meta, StoryObj } from '@storybook/react';
 import * as THREE from 'three';
 import { expect, fn, userEvent, within } from 'storybook/test';
 import type { CameraActions } from '../scene/CameraActions';
+import { openedPanel } from './openedPanel.stories.helper';
 import { ViewCube, type ViewCubeHandle } from './ViewCube';
 import { ViewerControls } from './ViewerControls';
 import styles from './ModelViewer.module.css';
@@ -281,7 +282,7 @@ function helpPlay({ openPanel = false, fits = false } = {}) {
     await userEvent.tab();
     await expect(help).toHaveFocus();
     await expect(help).toHaveAttribute('aria-expanded', 'true');
-    const panel = document.getElementById(help.getAttribute('aria-controls')!)!;
+    const panel = await openedPanel(help);
     // React Aria places the panel after layout: the next frame.
     await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     const box = panel.getBoundingClientRect();

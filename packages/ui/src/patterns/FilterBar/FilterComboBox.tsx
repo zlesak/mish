@@ -1,4 +1,4 @@
-import { useContext, useEffect, useId, useRef, useState, type ContextType, type RefObject } from 'react';
+import { use, useEffect, useId, useRef, useState, type ContextType, type RefObject } from 'react';
 import {
   Button,
   ComboBox,
@@ -24,7 +24,7 @@ type ComboState = NonNullable<ContextType<typeof ComboBoxStateContext>>;
 
 /** Hands the combobox state to its owner: a pick closes the list, a click on the focused box opens it. */
 function StateHandle({ stateRef }: { stateRef: RefObject<ComboState | null> }) {
-  const state = useContext(ComboBoxStateContext);
+  const state = use(ComboBoxStateContext);
   useEffect(() => {
     stateRef.current = state;
   }, [state, stateRef]);

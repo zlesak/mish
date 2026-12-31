@@ -42,6 +42,8 @@ export const KeyboardOpen: Story = {
     await userEvent.tab();
     await expect(button).toHaveFocus();
     await waitFor(() => expect(button).toHaveAttribute('aria-expanded', 'true'));
+    // The panel's code comes with the first opening.
+    await waitFor(() => expect(button).toHaveAttribute('aria-controls'));
     const panel = document.getElementById(button.getAttribute('aria-controls')!)!;
     await expect(panel).toHaveTextContent(help);
     // Above the button (placement "top end"), fully in the window.

@@ -35,6 +35,7 @@ import {
   type Role,
   type VirusScanner,
 } from '@mish/service-kit';
+import { safeFileName } from '@mish/model-files';
 import {
   OperationFailedError,
   OperationsService,
@@ -95,8 +96,6 @@ const KIND = 'chapter-import-moodle';
 const invalid = (pointer: string, code: string): Result<never, AppError> =>
   err({ code: 'REQUEST_INVALID', errors: [{ pointer, code }] });
 
-// eslint-disable-next-line no-control-regex -- control characters are what it removes
-const CONTROL = /[\u0000-\u001f\u007f]/g;
 /**
  * What a failed conversion (after VIRUS_SCAN) ends as (F6, MINOR-1): a refused archive and the conversion deadline are
  * ARCHIVE_REJECTED, anything else is a final INTERNAL_ERROR, because a conversion is deterministic in the archive and a
@@ -123,12 +122,8 @@ const isTransientStorageError = (e: unknown): boolean =>
   (e instanceof Error &&
     (e as { hasErrorLabel?: (label: string) => boolean }).hasErrorLabel?.('RetryableReadError') === true);
 
-/** File name as the browser sent it, without a path, bounded (summary, audit). */
-const safeName = (name: string | undefined): string =>
-  (name ?? '')
-    .replace(/^.*[\\/]/, '')
-    .replace(CONTROL, '')
-    .slice(0, 255) || 'moodle.zip';
+/** The name of the file for the summary, the audit and a book without titles. */
+const safeName = (name: string | undefined): string => (name?.trim() ? safeFileName(name) : 'moodle.zip');
 
 /** PV-12, OPS-006: a repeat goes to the same place (a new chapter, or the same target, version and mode). */
 const sameDestination = (first: ImportDocument, target: ImportTarget | null): boolean => {
@@ -284,6 +279,8 @@ export class MoodleImportService implements OnModuleInit {
       try {
         bb = busboy({
           headers: request.headers,
+          // Browsers send the file name in UTF-8; busboy reads it as Latin-1 unless told.
+          defParamCharset: 'utf8',
           limits: { files: 1, fields: 4, parts: 5, fieldSize: 128, fieldNameSize: 32, fileSize: max + 1 },
         });
       } catch {

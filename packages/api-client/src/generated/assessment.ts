@@ -654,6 +654,13 @@ export interface QuizResultItem {
   /** Odpověď studenta; `null` u nezodpovězené otázky. */
   answer: StudentAnswer | null;
   /**
+   * Jen u otázky na texturu s odpovědí: název oblasti, kterou student sám vybral, z verze modelu, se kterou pokus
+   * běžel (ASM-071, MOD-033). Chodí vždy, i když se správné odpovědi neukazují; o jiných oblastech nic neříká a
+   * id oblasti se neposílá. Chybí, když u výsledku žádný čitelný název není.
+   * @minLength 1
+   */
+  answerAreaName?: string;
+  /**
    * Správná odpověď ze snímku klíče v pokusu v pojmech studenta (`CorrectAnswer`), **jen** když (pokus je
    * uzavřený – výsledek vždy je) a (kvíz má `showCorrectAnswers` zapnuté v okamžiku čtení, u smazaného kvízu
    * podle snímku, nebo čte aktuální vlastník kvízu či správce); jinak pole chybí úplně (R47, ASM-053).
@@ -3150,7 +3157,8 @@ export const getGetQuizResultUrl = (resultId: string) => {
  * studenta a `outcome` (R45). `correctAnswer` (klíč ze snímku pokusu) je jen, když studentovi kvíz
  * správné odpovědi ukazuje (hodnota v okamžiku čtení, u smazaného kvízu snímek), nebo čte vlastník kvízu
  * či správce (R47, ASM-053, akce `result.read-correct-answers`); jinak pole chybí úplně. U otázky na texturu
- * nese `correctAnswer` i název správné oblasti (`areaName`, ASM-071).
+ * nese `correctAnswer` i název správné oblasti (`areaName`, ASM-071). Název oblasti, kterou student vybral,
+ * je u položky vždy (`answerAreaName`).
  * @summary Detail výsledku s rozpisem po otázkách
  */
 export const getQuizResult = async (
@@ -3200,7 +3208,8 @@ export type GetQuizResultQueryError = Problem;
  * studenta a `outcome` (R45). `correctAnswer` (klíč ze snímku pokusu) je jen, když studentovi kvíz
  * správné odpovědi ukazuje (hodnota v okamžiku čtení, u smazaného kvízu snímek), nebo čte vlastník kvízu
  * či správce (R47, ASM-053, akce `result.read-correct-answers`); jinak pole chybí úplně. U otázky na texturu
- * nese `correctAnswer` i název správné oblasti (`areaName`, ASM-071).
+ * nese `correctAnswer` i název správné oblasti (`areaName`, ASM-071). Název oblasti, kterou student vybral,
+ * je u položky vždy (`answerAreaName`).
  * @summary Detail výsledku s rozpisem po otázkách
  */
 export function useGetQuizResult<TData = Awaited<ReturnType<typeof getQuizResult>>, TError = Problem>(
@@ -3225,7 +3234,8 @@ export function useGetQuizResult<TData = Awaited<ReturnType<typeof getQuizResult
  * studenta a `outcome` (R45). `correctAnswer` (klíč ze snímku pokusu) je jen, když studentovi kvíz
  * správné odpovědi ukazuje (hodnota v okamžiku čtení, u smazaného kvízu snímek), nebo čte vlastník kvízu
  * či správce (R47, ASM-053, akce `result.read-correct-answers`); jinak pole chybí úplně. U otázky na texturu
- * nese `correctAnswer` i název správné oblasti (`areaName`, ASM-071).
+ * nese `correctAnswer` i název správné oblasti (`areaName`, ASM-071). Název oblasti, kterou student vybral,
+ * je u položky vždy (`answerAreaName`).
  * @summary Detail výsledku s rozpisem po otázkách
  */
 export function useGetQuizResult<TData = Awaited<ReturnType<typeof getQuizResult>>, TError = Problem>(
@@ -3250,7 +3260,8 @@ export function useGetQuizResult<TData = Awaited<ReturnType<typeof getQuizResult
  * studenta a `outcome` (R45). `correctAnswer` (klíč ze snímku pokusu) je jen, když studentovi kvíz
  * správné odpovědi ukazuje (hodnota v okamžiku čtení, u smazaného kvízu snímek), nebo čte vlastník kvízu
  * či správce (R47, ASM-053, akce `result.read-correct-answers`); jinak pole chybí úplně. U otázky na texturu
- * nese `correctAnswer` i název správné oblasti (`areaName`, ASM-071).
+ * nese `correctAnswer` i název správné oblasti (`areaName`, ASM-071). Název oblasti, kterou student vybral,
+ * je u položky vždy (`answerAreaName`).
  * @summary Detail výsledku s rozpisem po otázkách
  */
 export function useGetQuizResult<TData = Awaited<ReturnType<typeof getQuizResult>>, TError = Problem>(
@@ -3267,7 +3278,8 @@ export function useGetQuizResult<TData = Awaited<ReturnType<typeof getQuizResult
  * studenta a `outcome` (R45). `correctAnswer` (klíč ze snímku pokusu) je jen, když studentovi kvíz
  * správné odpovědi ukazuje (hodnota v okamžiku čtení, u smazaného kvízu snímek), nebo čte vlastník kvízu
  * či správce (R47, ASM-053, akce `result.read-correct-answers`); jinak pole chybí úplně. U otázky na texturu
- * nese `correctAnswer` i název správné oblasti (`areaName`, ASM-071).
+ * nese `correctAnswer` i název správné oblasti (`areaName`, ASM-071). Název oblasti, kterou student vybral,
+ * je u položky vždy (`answerAreaName`).
  * @summary Detail výsledku s rozpisem po otázkách
  */
 export function useGetQuizResult<TData = Awaited<ReturnType<typeof getQuizResult>>, TError = Problem>(

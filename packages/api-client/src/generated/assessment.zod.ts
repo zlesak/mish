@@ -1966,6 +1966,7 @@ export const submitQuizAttemptResponseTwoItemsItemAnswerOneFiveOrderItemRegExp =
 export const submitQuizAttemptResponseTwoItemsItemAnswerOneFiveOrderMax = 20;
 
 export const submitQuizAttemptResponseTwoItemsItemAnswerOneSixLetterRegExp = new RegExp('^[A-Z]{1,3}$');
+
 export const submitQuizAttemptResponseTwoItemsItemCorrectAnswerOneOneItemIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 export const submitQuizAttemptResponseTwoItemsItemCorrectAnswerOneTwoItemIdsItemRegExp = new RegExp(
   '^[A-Za-z0-9_-]{1,64}$',
@@ -2497,6 +2498,13 @@ export const SubmitQuizAttemptResponse = zod
                 zod.null(),
               ])
               .describe('Odpověď studenta; `null` u nezodpovězené otázky.'),
+            answerAreaName: zod
+              .string()
+              .min(1)
+              .optional()
+              .describe(
+                'Jen u otázky na texturu s odpovědí: název oblasti, kterou student sám vybral, z verze modelu, se kterou pokus\nběžel (ASM-071, MOD-033). Chodí vždy, i když se správné odpovědi neukazují; o jiných oblastech nic neříká a\nid oblasti se neposílá. Chybí, když u výsledku žádný čitelný název není.\n',
+              ),
             correctAnswer: zod
               .union([
                 zod.object({
@@ -3195,7 +3203,8 @@ export const GetQuizResultsOverviewResponse = zod
  * studenta a `outcome` (R45). `correctAnswer` (klíč ze snímku pokusu) je jen, když studentovi kvíz
  * správné odpovědi ukazuje (hodnota v okamžiku čtení, u smazaného kvízu snímek), nebo čte vlastník kvízu
  * či správce (R47, ASM-053, akce `result.read-correct-answers`); jinak pole chybí úplně. U otázky na texturu
- * nese `correctAnswer` i název správné oblasti (`areaName`, ASM-071).
+ * nese `correctAnswer` i název správné oblasti (`areaName`, ASM-071). Název oblasti, kterou student vybral,
+ * je u položky vždy (`answerAreaName`).
  * @summary Detail výsledku s rozpisem po otázkách
  */
 export const getQuizResultPathResultIdMax = 64;
@@ -3302,6 +3311,7 @@ export const getQuizResultResponseTwoItemsItemAnswerOneFiveOrderItemRegExp = new
 export const getQuizResultResponseTwoItemsItemAnswerOneFiveOrderMax = 20;
 
 export const getQuizResultResponseTwoItemsItemAnswerOneSixLetterRegExp = new RegExp('^[A-Z]{1,3}$');
+
 export const getQuizResultResponseTwoItemsItemCorrectAnswerOneOneItemIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 export const getQuizResultResponseTwoItemsItemCorrectAnswerOneTwoItemIdsItemRegExp = new RegExp(
   '^[A-Za-z0-9_-]{1,64}$',
@@ -3827,6 +3837,13 @@ export const GetQuizResultResponse = zod
                 zod.null(),
               ])
               .describe('Odpověď studenta; `null` u nezodpovězené otázky.'),
+            answerAreaName: zod
+              .string()
+              .min(1)
+              .optional()
+              .describe(
+                'Jen u otázky na texturu s odpovědí: název oblasti, kterou student sám vybral, z verze modelu, se kterou pokus\nběžel (ASM-071, MOD-033). Chodí vždy, i když se správné odpovědi neukazují; o jiných oblastech nic neříká a\nid oblasti se neposílá. Chybí, když u výsledku žádný čitelný název není.\n',
+              ),
             correctAnswer: zod
               .union([
                 zod.object({

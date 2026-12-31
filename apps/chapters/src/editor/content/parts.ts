@@ -1,0 +1,483 @@
+// Editing by subchapter (CH-060): the one document and the one editor stay, the blocks outside the shown part are only
+// hidden. The shown part is the part the selection is in, so whatever moves the selection (a finding, undo, a search of
+// the browser, a new level-1 heading) opens its part; a plain move of the caret never leaves it. One rule for every
+// ordinary edit: what it adds and the selection stay in the shown part, under its heading, and an edit that would reach
+// past the part is refused and said. Positions are of top-level nodes; headings inside lists or quotes start no
+// subchapter.
+import { Extension, type ChainedCommands, type Content } from '@tiptap/core';
+import { closeHistory, isHistoryTransaction } from '@tiptap/pm/history';
+import { Slice, type Node as PmNode, type ResolvedPos } from '@tiptap/pm/model';
+import {
+  Plugin,
+  PluginKey,
+  Selection,
+  TextSelection,
+  type EditorState,
+  type SelectionBookmark,
+  type Transaction,
+} from '@tiptap/pm/state';
+import type { Mappable } from '@tiptap/pm/transform';
+import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view';
+
+export interface Part {
+  /** Block id of the level-1 heading (the subchapter id); `''` = the introduction. */
+  key: string;
+  from: number;
+  to: number;
+  title: string;
+}
+
+const isTitle = (node: PmNode) => node.type.name === 'heading' && node.attrs['level'] === 1;
+
+/** The introduction (where the document does not start with a heading) and one part per level-1 heading. */
+export function partsOf(doc: PmNode): Part[] {
+  const parts: Part[] = [];
+  doc.forEach((node, offset) => {
+    if (isTitle(node))
+      parts.push({ key: String(node.attrs['bid'] ?? ''), from: offset, to: 0, title: node.textContent.trim() });
+    else if (offset === 0) parts.push({ key: '', from: 0, to: 0, title: '' });
+  });
+  parts.forEach((part, i) => (part.to = parts[i + 1]?.from ?? doc.content.size));
+  return parts;
+}
+
+export const partAt = (parts: readonly Part[], pos: number): Part =>
+  parts.findLast((part) => part.from <= pos) ?? parts[0]!;
+
+export const shownPart = (state: EditorState) => partAt(partsOf(state.doc), state.selection.from);
+
+export const hasIntro = (parts: readonly Part[]) => parts[0]?.key === '' && parts[0].from === 0;
+
+/** Anything besides its heading: what "delete" asks about. */
+export function hasContent(doc: PmNode, part: Part): boolean {
+  const body = doc.slice(bodyStart(doc, part), part.to).content;
+  return body.childCount > 1 || (body.childCount === 1 && (body.child(0).content.size > 0 || body.child(0).isLeaf));
+}
+
+function bodyStart(doc: PmNode, part: Part): number {
+  const first = doc.nodeAt(part.from);
+  return first && isTitle(first) ? part.from + first.nodeSize : part.from;
+}
+
+/**
+ * Everything of a part after its heading, as whole blocks (a picture or a table at either end included): what "select
+ * all" takes, so that typing over it or deleting it never takes the subchapter, its id and its model with it.
+ */
+export class BodySelection extends Selection {
+  constructor($from: ResolvedPos, $to: ResolvedPos) {
+    super($from, $to);
+  }
+
+  override replace(tr: Transaction, content?: Slice) {
+    if (content && content.size > 0) return super.replace(tr, content);
+    // Emptied: an empty line stays for the caret, under the heading.
+    tr.replaceWith(this.from, this.to, this.$from.doc.type.schema.nodes['paragraph']!.create());
+    tr.setSelection(TextSelection.create(tr.doc, this.from + 1));
+  }
+
+  override eq(other: Selection) {
+    return other instanceof BodySelection && other.from === this.from && other.to === this.to;
+  }
+
+  override map(doc: PmNode, mapping: Mappable): Selection {
+    return TextSelection.between(doc.resolve(mapping.map(this.from)), doc.resolve(mapping.map(this.to, -1)));
+  }
+
+  override toJSON() {
+    return { type: 'mishBody', from: this.from, to: this.to };
+  }
+
+  static override fromJSON(doc: PmNode, json: { from: number; to: number }) {
+    return new BodySelection(doc.resolve(json.from), doc.resolve(json.to));
+  }
+
+  override getBookmark(): SelectionBookmark {
+    return TextSelection.between(this.$from, this.$to).getBookmark();
+  }
+}
+Selection.jsonID('mishBody', BodySelection);
+
+/** The body of the part, or its heading's text while the caret is in the heading or there is nothing under it. */
+function selectPart(doc: PmNode, part: Part, caret: number): Selection {
+  const start = bodyStart(doc, part);
+  if (start > part.from && (caret < start || start >= part.to))
+    return TextSelection.create(doc, part.from + 1, start - 1);
+  return new BodySelection(doc.resolve(start), doc.resolve(part.to));
+}
+
+export interface PartsMeta {
+  on?: boolean;
+  /** Meant to go to another part (the list, a finding, the browser's search). */
+  move?: boolean;
+}
+
+interface PartsState {
+  on: boolean;
+  part: Part | null;
+  hidden: DecorationSet;
+}
+
+export const partsKey = new PluginKey<PartsState>('mishParts');
+
+/** The blocks outside the shown part: out of sight and out of the accessibility tree, but findable by the browser. */
+function hide(doc: PmNode, part: Part): DecorationSet {
+  const decorations: Decoration[] = [];
+  doc.forEach((node, offset) => {
+    if (offset >= part.from && offset < part.to) return;
+    decorations.push(
+      Decoration.node(offset, offset + node.nodeSize, {
+        // `content-visibility` does nothing to a picture itself.
+        hidden: node.type.name === 'image' ? '' : 'until-found',
+        'aria-hidden': 'true',
+      }),
+    );
+  });
+  return DecorationSet.create(doc, decorations);
+}
+
+function stateFor(on: boolean, state: EditorState): PartsState {
+  if (!on) return { on, part: null, hidden: DecorationSet.empty };
+  const part = shownPart(state);
+  return { on, part, hidden: hide(state.doc, part) };
+}
+
+/** Whether the blocks before and after the part are as they were. */
+function keptOutside(doc: PmNode, next: PmNode, part: Part): boolean {
+  const before = doc.resolve(part.from).index(0);
+  const after = doc.childCount - (part.to >= doc.content.size ? doc.childCount : doc.resolve(part.to).index(0));
+  if (next.childCount < before + after) return false;
+  for (let i = 0; i < before; i++) if (!next.child(i).eq(doc.child(i))) return false;
+  for (let i = 1; i <= after; i++) if (!next.child(next.childCount - i).eq(doc.child(doc.childCount - i))) return false;
+  return true;
+}
+
+const inside = (selection: Selection, part: Part) => selection.from >= part.from && selection.to <= part.to;
+
+/** Where the body of the shown part starts, if `pos` is in its heading; else null. */
+export function underTitle(state: EditorState, pos = state.selection.from): number | null {
+  if (!partsKey.getState(state)?.on) return null;
+  const part = shownPart(state);
+  const start = bodyStart(state.doc, part);
+  return pos > part.from && pos < start ? start : null;
+}
+
+/**
+ * A block from the menu; with the caret in the shown part's heading it goes right under it and the heading stays
+ * whole. `caret`: where in the new block the caret goes (else after it).
+ */
+export function insertBlock(chain: ChainedCommands, state: EditorState, content: Content, caret?: number) {
+  const at = underTitle(state);
+  if (at === null) return chain.insertContent(content);
+  const next = chain.insertContentAt(at, content);
+  return caret === undefined ? next : next.setTextSelection(at + caret);
+}
+
+/** The caret in the empty line at `pos`, which is made first where there is none. */
+function lineAt(tr: Transaction, pos: number): Transaction {
+  const node = tr.doc.nodeAt(pos);
+  if (!node || node.type.name !== 'paragraph' || node.content.size > 0)
+    tr.insert(pos, tr.doc.type.schema.nodes['paragraph']!.create());
+  return tr.setSelection(TextSelection.create(tr.doc, pos + 1));
+}
+
+/** From where to where the document changed, in its positions after the changes. */
+function changedRange(transactions: readonly Transaction[]): { from: number; to: number } | null {
+  let range: { from: number; to: number } | null = null;
+  for (const tr of transactions) {
+    for (const map of tr.mapping.maps) {
+      if (range) range = { from: map.map(range.from, -1), to: map.map(range.to, 1) };
+      map.forEach((_from, _to, from, to) => {
+        range = { from: Math.min(from, range?.from ?? from), to: Math.max(to, range?.to ?? to) };
+      });
+    }
+  }
+  return range;
+}
+
+/**
+ * After undo and redo: the selection stands in the part that changed (redo may leave it after what it put back, in the
+ * next one), and never over hidden blocks, where typing would be refused.
+ */
+function toTheChange(transactions: readonly Transaction[], state: EditorState): Transaction | null {
+  const { selection, doc } = state;
+  const part = shownPart(state);
+  // A picture stored (or given up) meanwhile is no reason to move.
+  const range = changedRange(transactions.filter(isHistoryTransaction));
+  if (range && (range.from === range.to ? part.to < range.from : part.to <= range.from || part.from >= range.to)) {
+    return state.tr.setSelection(Selection.near(doc.resolve(range.to), -1));
+  }
+  if (inside(selection, part)) return null;
+  return state.tr.setSelection(Selection.near(doc.resolve(selection.from)));
+}
+
+/** A block with no line of its own to write after it. */
+const endsHard = (node: PmNode) => ['table', 'image', 'unconverted'].includes(node.type.name);
+
+/**
+ * After an ordinary edit of the part shown before it: nothing is left above its heading (in the part before, out of
+ * sight), and a selection that went on into the next part comes back, to an empty line after what was added.
+ */
+function keepInPart(old: EditorState, state: EditorState): Transaction | null {
+  const part = shownPart(old);
+  const { doc, tr } = { doc: state.doc, tr: state.tr };
+  const first = old.doc.resolve(part.from).index(0);
+  const after =
+    old.doc.childCount - (part.to >= old.doc.content.size ? old.doc.childCount : old.doc.resolve(part.to).index(0));
+  let start = 0;
+  for (let i = 0; i < first; i++) start += doc.child(i).nodeSize;
+  let end = doc.content.size;
+  for (let i = 1; i <= after; i++) end -= doc.child(doc.childCount - i).nodeSize;
+  let { selection } = state;
+  if (part.key !== '') {
+    const titles = partsOf(doc).filter((p) => p.key !== '' && p.from >= start && p.from < end);
+    const at = titles[0]?.from;
+    if (at !== undefined && at > start && titles.some((p) => p.key === part.key)) {
+      const size = doc.nodeAt(at)!.nodeSize;
+      tr.delete(start, at).insert(start + size, doc.slice(start, at).content);
+      const moved = (pos: number) =>
+        pos < start || pos >= at + size ? pos : pos < at ? pos + size : pos - (at - start);
+      selection = TextSelection.between(tr.doc.resolve(moved(selection.anchor)), tr.doc.resolve(moved(selection.head)));
+      tr.setSelection(selection);
+    }
+  }
+  // A table or a picture added as the last block gets an empty line after it: nothing below it is in sight to go to.
+  const blocks = (within: PmNode, from: number, to: number) => {
+    let count = 0;
+    within.slice(from, to).content.forEach((node) => (count += endsHard(node) ? 1 : 0));
+    return count;
+  };
+  const last = doc.resolve(end).nodeBefore;
+  const added = last !== null && endsHard(last) && blocks(doc, start, end) > blocks(old.doc, part.from, part.to);
+  if (added || selection.from >= end) return lineAt(tr, tr.mapping.map(end, -1)).scrollIntoView();
+  if (selection.to > end) tr.setSelection(Selection.near(tr.doc.resolve(selection.from)));
+  return tr.docChanged || tr.selectionSet ? tr : null;
+}
+
+/** Text that goes into the line with the caret, not blocks of its own. */
+const isInline = (slice: Slice) => {
+  const only = slice.content.childCount === 1 ? slice.content.firstChild! : null;
+  return (
+    slice.content.firstChild?.isInline === true || (!!only?.isTextblock && slice.openStart > 0 && slice.openEnd > 0)
+  );
+};
+
+/** Blocks pasted or dropped into the heading go right under it, and the heading stays whole. */
+function putUnderTitle(view: EditorView, at: number, slice: Slice, tr: Transaction) {
+  tr.replace(at, at, new Slice(slice.content, 0, 0));
+  const end = tr.mapping.maps.at(-1)!.map(at, 1);
+  // The caret after what came: at its end, or on an empty line under a table or a picture.
+  if (!endsHard(slice.content.lastChild!)) tr.setSelection(Selection.near(tr.doc.resolve(end), -1));
+  else lineAt(tr, end);
+  view.dispatch(tr.scrollIntoView());
+}
+
+export function partsPlugin(on = false, onRefused: () => void = () => undefined) {
+  return new Plugin<PartsState>({
+    key: partsKey,
+    state: {
+      init: (_config, state) => stateFor(on, state),
+      apply: (tr, value, _old, state) => {
+        const next = (tr.getMeta(partsKey) as PartsMeta | undefined)?.on ?? value.on;
+        if (!next) return value.on ? stateFor(false, state) : value;
+        const part = shownPart(state);
+        if (value.on && !tr.docChanged && value.part?.from === part.from && value.part.to === part.to) return value;
+        return stateFor(true, state);
+      },
+    },
+    filterTransaction: (tr, state) => {
+      if (!partsKey.getState(state)?.on || !tr.docChanged) return true;
+      // Undo, the lists' own moves and what the editor does by itself (ids, a picture just stored) go anywhere.
+      if (isHistoryTransaction(tr) || tr.getMeta(partsKey) || tr.getMeta('appendedTransaction')) return true;
+      if (tr.getMeta('addToHistory') === false) return true;
+      const kept = keptOutside(state.doc, tr.doc, shownPart(state));
+      if (!kept) onRefused();
+      return kept;
+    },
+    // A caret or a selection that walks past the edge (arrows, Shift, a phone's "select all") stays in its part.
+    appendTransaction: (transactions, old, state) => {
+      if (!partsKey.getState(state)?.on || transactions.some((tr) => tr.getMeta(partsKey))) return null;
+      if (transactions.some((tr) => tr.docChanged)) {
+        const ordinary = transactions.some(
+          (tr) =>
+            tr.docChanged &&
+            !isHistoryTransaction(tr) &&
+            !tr.getMeta('appendedTransaction') &&
+            tr.getMeta('addToHistory') !== false,
+        );
+        return ordinary ? keepInPart(old, state) : toTheChange(transactions, state);
+      }
+      if (!transactions.some((tr) => tr.selectionSet)) return null;
+      const part = shownPart(old);
+      const { selection } = state;
+      if (inside(selection, part)) return null;
+      let kept = old.selection;
+      if (selection.from <= part.from && selection.to >= part.to) kept = selectPart(state.doc, part, part.to);
+      else if (inside(TextSelection.create(state.doc, selection.anchor), part)) {
+        const head = Math.min(Math.max(selection.head, part.from + 1), part.to - 1);
+        kept = TextSelection.between(selection.$anchor, state.doc.resolve(head));
+      }
+      return state.tr.setSelection(kept);
+    },
+    props: {
+      decorations: (state) => partsKey.getState(state)?.hidden,
+      handlePaste: (view, _event, slice) => {
+        const { selection } = view.state;
+        const at = underTitle(view.state);
+        if (at === null || slice.size === 0 || isInline(slice)) return false;
+        const tr = view.state.tr;
+        if (selection.to > at) tr.delete(at, selection.to);
+        putUnderTitle(view, at, slice, tr);
+        return true;
+      },
+      handleDrop: (view, event, slice, moved) => {
+        const drop = view.posAtCoords({ left: event.clientX, top: event.clientY });
+        const at = drop && underTitle(view.state, drop.pos);
+        if (at == null || slice.size === 0 || isInline(slice)) return false;
+        event.preventDefault();
+        const tr = view.state.tr;
+        if (moved) tr.deleteSelection();
+        putUnderTitle(view, tr.mapping.map(at, -1), slice, tr);
+        return true;
+      },
+    },
+    view: (view) => {
+      // The browser's search found something in a hidden block: its part opens.
+      const found = (event: Event) => {
+        if (!(event.target instanceof HTMLElement) || !partsKey.getState(view.state)?.on) return;
+        const pos = view.posAtDOM(event.target, 0);
+        view.dispatch(
+          view.state.tr.setSelection(Selection.near(view.state.doc.resolve(pos))).setMeta(partsKey, { move: true }),
+        );
+      };
+      view.dom.addEventListener('beforematch', found);
+      return { destroy: () => view.dom.removeEventListener('beforematch', found) };
+    },
+  });
+}
+
+export const Parts = Extension.create<{ onRefused: () => void }>({
+  name: 'parts',
+  // Before the editor's own "select all" and "Enter".
+  priority: 1000,
+  addOptions: () => ({ onRefused: () => undefined }),
+  addProseMirrorPlugins() {
+    return [partsPlugin(false, () => this.options.onRefused())];
+  },
+  addKeyboardShortcuts() {
+    // The editor's own deletion would take the whole body and leave the caret in the subchapter's name.
+    const empty = () => {
+      const { state, view } = this.editor;
+      if (!(state.selection instanceof BodySelection)) return false;
+      view.dispatch(state.tr.deleteSelection().scrollIntoView());
+      return true;
+    };
+    return {
+      // At the start of the heading a new line would belong to the part before: it opens under the heading.
+      Enter: () => {
+        const { state, view } = this.editor;
+        const at = underTitle(state);
+        const { $from } = state.selection;
+        if (at === null || $from.parentOffset > 0 || $from.parent.content.size === 0) return false;
+        view.dispatch(lineAt(state.tr, at).scrollIntoView());
+        return true;
+      },
+      Backspace: empty,
+      Delete: empty,
+      'Mod-a': () => {
+        const { state, view } = this.editor;
+        const value = partsKey.getState(state);
+        if (!value?.on) return false;
+        view.dispatch(state.tr.setSelection(selectPart(state.doc, shownPart(state), state.selection.from)));
+        return true;
+      },
+    };
+  },
+});
+
+export function setByPart(view: EditorView, on: boolean, caret?: number) {
+  const { tr, doc } = view.state;
+  const { selection } = view.state;
+  // A selection across parts collapses to where it ends.
+  if (caret !== undefined) tr.setSelection(Selection.near(doc.resolve(caret)));
+  else if (on && !inside(selection, partAt(partsOf(doc), selection.from)))
+    tr.setSelection(Selection.near(selection.$from));
+  view.dispatch(tr.setMeta(partsKey, { on, move: true } satisfies PartsMeta));
+}
+
+/** The end of the part's heading, or the start of the introduction. */
+const partStart = (doc: PmNode, part: Part) =>
+  Selection.near(doc.resolve(part.key === '' ? part.from : bodyStart(doc, part) - 1), part.key === '' ? 1 : -1);
+
+/** One undo step of its own that goes where it says. */
+const listStep = (tr: Transaction) => closeHistory(tr).setMeta(partsKey, { move: true } satisfies PartsMeta);
+
+export function openPart(view: EditorView, part: Part) {
+  view.dispatch(view.state.tr.setSelection(partStart(view.state.doc, part)).setMeta(partsKey, { move: true }));
+}
+
+export function selectTitle(view: EditorView, part: Part) {
+  const { doc, tr } = view.state;
+  const title = TextSelection.create(doc, part.from + 1, bodyStart(doc, part) - 1);
+  view.dispatch(tr.setSelection(title).setMeta(partsKey, { move: true }));
+}
+
+/** A new, empty subchapter after the shown part, the caret in its name. */
+export function addPart(view: EditorView) {
+  const { state } = view;
+  const { heading, paragraph } = state.schema.nodes;
+  const nodes = [heading!.create({ level: 1 }), paragraph!.create()];
+  const only = state.doc.childCount === 1 ? state.doc.child(0) : null;
+  const empty = only != null && only.type === paragraph && only.content.size === 0;
+  const at = empty ? 0 : shownPart(state).to;
+  const tr = empty ? state.tr.replaceWith(0, state.doc.content.size, nodes) : state.tr.insert(at, nodes);
+  view.dispatch(listStep(tr.setSelection(TextSelection.create(tr.doc, at + 1))));
+}
+
+export function addIntro(view: EditorView) {
+  const tr = view.state.tr.insert(0, view.state.schema.nodes['paragraph']!.create());
+  view.dispatch(listStep(tr.setSelection(TextSelection.create(tr.doc, 1))));
+}
+
+/** Swaps a subchapter with the one above or below it; the introduction stays first. */
+export function movePart(view: EditorView, key: string, by: -1 | 1) {
+  const { state } = view;
+  const titled = partsOf(state.doc).filter((part) => part.key !== '');
+  const index = titled.findIndex((part) => part.key === key);
+  const part = titled[index];
+  const other = titled[index + by];
+  if (!part || !other) return;
+  const content = state.doc.slice(part.from, part.to).content;
+  const at = by < 0 ? other.from : part.from + (other.to - other.from);
+  const tr = state.tr.delete(part.from, part.to).insert(at, content);
+  view.dispatch(listStep(tr.setSelection(partStart(tr.doc, { ...part, from: at, to: at + content.size }))));
+}
+
+/** Deletes a subchapter with everything in it and shows the one before (or the one that took its place). */
+export function deletePart(view: EditorView, key: string) {
+  const { state } = view;
+  const parts = partsOf(state.doc);
+  const index = parts.findIndex((part) => part.key === key);
+  const part = parts[index];
+  if (!part) return;
+  const tr = state.tr.delete(part.from, part.to);
+  const left = partsOf(tr.doc);
+  const next = left[Math.max(index - 1, 0)] ?? left[0];
+  if (next) tr.setSelection(partStart(tr.doc, next));
+  view.dispatch(listStep(tr));
+}
+
+/** What a change did to the subchapters, for the editor to say. */
+export type PartsNotice =
+  { kind: 'added'; count: number } | { kind: 'merged' } | { kind: 'opened'; key: string } | null;
+
+export function noticeOf(before: EditorState, after: EditorState, tr: Transaction): PartsNotice {
+  if (!partsKey.getState(after)?.on || tr.getMeta(partsKey)) return null;
+  const titles = (state: EditorState) => partsOf(state.doc).filter((part) => part.key !== '').length;
+  if (isHistoryTransaction(tr)) {
+    const key = shownPart(after).key;
+    return shownPart(before).key === key ? null : { kind: 'opened', key };
+  }
+  const by = titles(after) - titles(before);
+  if (by > 0) return { kind: 'added', count: by };
+  return by < 0 ? { kind: 'merged' } : null;
+}

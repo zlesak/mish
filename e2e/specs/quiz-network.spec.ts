@@ -1,8 +1,9 @@
 // The quiz player over the network (M3-9, PLAN-M3 §4 S1, S3; R47, R51; nfr.md budgets and vitals). Each test creates
 // its own published quiz as alice (lib/quiz-player-fixture.ts, canary KANAREK-1 in every key field with text) and
 // bart fills it in the real UI:
-// - S1/S3: no API response bart gets during the attempt and on its result carries the canary, an area name of the
-//   model's CSV or `csvContent`; the player never calls getModel (`GET /api/models/{id}`), only the files;
+// - S1/S3: no API response bart gets during the attempt and on its result carries the canary or `csvContent`, and none
+//   an area name of the model's CSV, except that the finished result names the area he picked (`answerAreaName`,
+//   ASM-071); the player never calls getModel (`GET /api/models/{id}`), only the files;
 // - R47: the correct answers appear in the result only once alice allows them;
 // - R51: a quiz without a texture question never downloads @mish/3d-viewer or three; budgets of the attempt route with
 //   and without the model; LCP/CLS of the start and the first model in a question.
@@ -11,6 +12,7 @@ import { checkRouteBudget } from '@mish/mf-config/checks';
 import { apiAs } from '../lib/api';
 import { AREAS } from '../lib/models';
 import {
+  AREA_COLORS,
   attemptPath,
   pressStart,
   CANARY,
@@ -68,6 +70,22 @@ function recordApi(page: Page): Recorded[] {
   return recorded;
 }
 const settled = (recorded: Recorded[]) => (recorded as unknown as { settled: () => Promise<unknown> }).settled();
+
+/** The two responses that carry a finished result. */
+const RESULT_CALL = /^(POST \/api\/attempts\/[^/]+\/submit|GET \/api\/results\/[^/]+)$/;
+
+interface TextureItem {
+  answerAreaName?: string;
+  question: { type: string; letters?: { letter: string; color: string }[] };
+}
+
+/** The name of the area behind `letter` in this attempt, by the colour the attempt's read gives that letter. */
+function areaBehind(recorded: Recorded[], letter: string): string {
+  const read = recorded.find((c) => c.method === 'GET' && /^\/api\/attempts\/[^/]+$/.test(c.path) && c.body !== '')!;
+  const { questions } = JSON.parse(read.body) as { questions: TextureItem['question'][] };
+  const color = questions.find((q) => q.type === 'TEXTURE_CLICK')!.letters!.find((l) => l.letter === letter)!.color;
+  return AREAS.find((area) => AREA_COLORS[area] === color)!;
+}
 
 /** Loads the attempt page and starts the attempt; returns the time from the press to the first question (ms). */
 async function openAttempt(page: Page, quiz: QuizFixture): Promise<number> {
@@ -136,12 +154,26 @@ test.describe('quiz player over the network (M3-9)', { tag: ['@quizzes', '@stack
     // S3: the player loads the model's files, never its detail (getModel carries the CSV and the area names).
     expect(calls.filter((c) => c === `GET /api/models/${quiz.modelId}`)).toEqual([]);
     expect(calls.filter((c) => /^GET \/api\/quizzes\/[^/]+\/with-answers$/.test(c))).toEqual([]);
+    const picked = areaBehind(recorded, 'A');
+    let named = 0;
     for (const response of recorded) {
       const where = `${response.method} ${response.path}`;
       expect(response.body, `${where} carries the key`).not.toContain(CANARY);
       expect(response.body, `${where} carries csvContent`).not.toContain('csvContent');
-      for (const area of AREAS) expect(response.body, `${where} names the area ${area}`).not.toContain(area);
+      // ASM-071: a result names the picked area, only as `answerAreaName` of its item; the rest names none.
+      let rest = response.body;
+      if (RESULT_CALL.test(where) && rest !== '') {
+        const result = JSON.parse(rest) as { items: TextureItem[] };
+        for (const item of result.items.filter((i) => i.question.type === 'TEXTURE_CLICK')) {
+          expect(item.answerAreaName, `${where} names the picked area`).toBe(picked);
+          delete item.answerAreaName;
+          named += 1;
+        }
+        rest = JSON.stringify(result);
+      }
+      for (const area of AREAS) expect(rest, `${where} names the area ${area}`).not.toContain(area);
     }
+    expect(named).toBeGreaterThan(0);
     // And the page never showed any of it.
     await expect(page.locator('body')).not.toContainText(CANARY);
   });

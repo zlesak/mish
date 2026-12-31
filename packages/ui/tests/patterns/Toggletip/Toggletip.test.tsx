@@ -1,9 +1,9 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { axeViolations, danglingReferences } from '../../a11y';
-import { Toggletip } from '../../../src/patterns/Toggletip/Toggletip';
+import { loadToggletipPanel, Toggletip } from '../../../src/patterns/Toggletip/Toggletip';
 
 // #452: a "?" button whose small panel of help text opens on a click or tap, on hover and on keyboard focus, and
 // closes on Escape, a click outside and when the focus leaves – the focus never gets lost on the way.
@@ -36,6 +36,11 @@ function Host({ describedBy }: { describedBy?: string }) {
 
 const trigger = () => screen.getByRole('button', { name: LABEL });
 const panel = () => screen.queryByText(TEXT, { selector: '[data-toggletip-panel] *' });
+
+// The panel's code is there, as after the first opening (its loading: Toggletip.load.test.tsx).
+beforeAll(async () => {
+  await loadToggletipPanel();
+});
 
 describe('#452 Toggletip', () => {
   it('is a button named by its label, collapsed until used, the panel not rendered', () => {

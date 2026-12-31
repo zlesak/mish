@@ -174,6 +174,38 @@ describe('the stage while another model is opened', () => {
     expect(onModelRendered).not.toHaveBeenCalled();
   });
 
+  it('frees the materials and the geometry of a model left while it is parsed', async () => {
+    let done!: () => void;
+    const gate = new Promise<void>((resolve) => (done = resolve));
+    const manager = ModelManager.prototype as unknown as { loadObjModel: (...args: unknown[]) => Promise<unknown> };
+    const original = manager.loadObjModel;
+    const freed = { geometry: 0, material: 0 };
+    let meshes = 0;
+    const spy = vi.spyOn(manager, 'loadObjModel').mockImplementationOnce(async function (this: unknown, ...args) {
+      const object = (await original.apply(this, args)) as THREE.Object3D;
+      object.traverse((child) => {
+        const mesh = child as THREE.Mesh;
+        if (!mesh.isMesh) return;
+        meshes += 1;
+        mesh.geometry.addEventListener('dispose', () => (freed.geometry += 1));
+        (mesh.material as THREE.Material).addEventListener('dispose', () => (freed.material += 1));
+      });
+      await gate;
+      return object;
+    });
+    files();
+    const { controller, open } = await viewer();
+    open('a');
+    await vi.waitFor(() => expect(meshes).toBe(1));
+
+    open('b');
+    done();
+    await controller.idle();
+
+    expect(spy).toHaveBeenCalled();
+    expect(freed).toEqual({ geometry: 1, material: 1 });
+  });
+
   it('a model left while its first frame is awaited is not said to be drawn', async () => {
     const frames: FrameRequestCallback[] = [];
     files('/b.png');
@@ -290,6 +322,45 @@ describe('the file of an opened model', () => {
     await controller.idle();
 
     expect(drawn()).toBe(0);
+    expect(onError).not.toHaveBeenCalled();
+  });
+});
+
+describe('the address of the main texture changing while the old one downloads', () => {
+  it('ends the old download, and the new picture is the one on the model', async () => {
+    const net = files('/b.png');
+    const { controller, scene, open, askedFor, onError } = await onA(net);
+    open('b');
+    await askedFor(net.asked, '/b.png');
+
+    controller.sync([a, { ...b, mainTextureUrl: '/b2.png' }], { activeModelId: 'b' });
+    await askedFor(net.asked, '/b2.png');
+    await controller.idle();
+    // The old answer, if anything still waited for it.
+    net.answer();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    expect(scene().holds('b')).toBe(true);
+    expect(scene().modelManager.findModel('b')!.mainTexture).toBe('/b2.png');
+    expect(onError).not.toHaveBeenCalled();
+  });
+});
+
+describe('a cancelled file load', () => {
+  // A failed file ends the textures of its model; a cancelled one must not end those asked for since.
+  it('does not count as failed: a texture asked for with the next file still arrives', async () => {
+    const net = files('/b.obj');
+    const { controller, scene, open, askedFor, onError } = await onA(net);
+    open('b');
+    await askedFor(net.asked, '/b.obj');
+
+    net.hanging.length = 0;
+    void controller.removeModel('b');
+    void controller.loadModel('/b.obj', 'b', false, null);
+    void controller.addMainTexture('/b.png', 'b');
+    await controller.idle();
+
+    expect(scene().modelManager.findModel('b')!.loadedMainTexture).not.toBeNull();
     expect(onError).not.toHaveBeenCalled();
   });
 });

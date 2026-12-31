@@ -39,6 +39,7 @@ import { useChapterSave } from './useChapterSave';
 import { useReplacedChapter } from './useReplacedChapter';
 import { droppedAreas, undoPlan, type ChapterDraftBody } from './chapterDraft';
 import { useChapterDraft } from './useChapterDraft';
+import { readByPart, storeByPart } from './viewPreference';
 import styles from './Editor.module.css';
 
 // The student preview (content renderer, reading steps, the scene) is downloaded when the teacher first asks for it, not
@@ -89,10 +90,17 @@ export function ChapterEditor(props: ChapterEditorProps) {
   const lostRef = useRef<LostSave<Chapter>>(undefined);
   const restoreRef = useRef<LostRestore>(undefined);
   const chapter = saved ?? props.chapter;
+  // CH-060: how the author edits, remembered in this browser; outlives "Obnovit" also where nothing can be stored.
+  const [byPart, setByPart] = useState(readByPart);
   return (
     <ChapterEditorForm
       key={restored?.n ?? 0}
       {...props}
+      byPart={byPart}
+      onByPartChange={(next) => {
+        storeByPart(next);
+        setByPart(next);
+      }}
       {...(chapter ? { chapter } : null)}
       reloaded={props.reloaded === true && !restored}
       stayed={saved !== undefined}
@@ -108,6 +116,8 @@ export function ChapterEditor(props: ChapterEditorProps) {
 }
 
 interface FormProps extends ChapterEditorProps {
+  byPart: boolean;
+  onByPartChange: (byPart: boolean) => void;
   restored: ChapterDraftBody | undefined;
   onRestore: (body: ChapterDraftBody) => void;
   stayed: boolean;
@@ -121,6 +131,8 @@ interface FormProps extends ChapterEditorProps {
 function ChapterEditorForm(props: FormProps) {
   const { Page, basePath, events, chapter, reload, reloaded, restored, onRestore, openerRef } = props;
   const { stayed, onStay, onCreated, unknownRef, lostRef, restoreRef, createRef } = props;
+  const { byPart, onByPartChange } = props;
+  const [part, setPart] = useState('');
   const { t } = useTranslation('chapters');
   const format = useFormat();
   const viewer = useViewer();
@@ -329,13 +341,19 @@ function ChapterEditorForm(props: FormProps) {
     if (to && document.activeElement !== to)
       document.querySelector<HTMLElement>('[data-mish-save-bar] [aria-haspopup="menu"]')?.focus();
   };
-  const goToModels = () => document.getElementById(`${baseId}-${MODELS_ANCHOR}`)?.focus();
+  /** Opens the subchapter of a finding first, when only one is shown, then focuses its place in the models. */
+  const toModels = (blockId: string | undefined, id: string) => {
+    setMode('edit');
+    if (byPart && blockId !== undefined) editorRef.current?.showBlock(blockId);
+    requestAnimationFrame(() => document.getElementById(id)?.focus());
+  };
   // Ids of the listed findings: the same one keeps its id while others before it come and go.
   const seen = new Map<string, number>();
   const checkItem = (f: EditorFinding): CheckItem => {
     const modelLink =
       f.code === 'SUBCHAPTER_WITHOUT_MODEL' || f.code === 'CHAPTER_MAIN_MODEL_MISSING'
-        ? { label: t('editor.check.assign'), onPress: goToModels }
+        ? // eslint-disable-next-line react-hooks/refs -- the editor is reached on press, not during render
+          { label: t('editor.check.assign'), onPress: () => toModels(f.blockId, `${baseId}-${MODELS_ANCHOR}`) }
         : undefined;
     const blockLink = f.blockId
       ? // eslint-disable-next-line react-hooks/refs -- the editor is reached on press, not during render
@@ -346,12 +364,7 @@ function ChapterEditorForm(props: FormProps) {
       f.code === 'MAIN_AREA_MISSING'
         ? {
             label: t('editor.check.goTo'),
-            onPress: () => {
-              setMode('edit');
-              requestAnimationFrame(() =>
-                document.getElementById(modelRowId(`${baseId}-${MODELS_ANCHOR}`, f.blockId ?? ''))?.focus(),
-              );
-            },
+            onPress: () => toModels(f.blockId ?? '', modelRowId(`${baseId}-${MODELS_ANCHOR}`, f.blockId ?? '')),
           }
         : undefined;
     const link = modelLink ?? areaLink ?? blockLink;
@@ -393,6 +406,35 @@ function ChapterEditorForm(props: FormProps) {
     else void save.currentCheck().then(() => setMode('preview'));
   };
   const title = editing ? t('editor.title.edit') : t('editor.title.create');
+  // By subchapter, the model of the shown one stands beside its text (CH-060).
+  const beside = byPart && !editorFailed;
+  const modelsPanel = (
+    <ModelsPanel
+      id={`${baseId}-${MODELS_ANCHOR}`}
+      rows={rows}
+      mainModelId={mainModelId}
+      subchapterModels={subModels}
+      nameOf={nameOf}
+      models={models}
+      orphans={findings
+        .filter((f) => f.code === 'SUBCHAPTER_MODEL_ORPHANED' || f.code === 'SUBCHAPTER_MAIN_AREA_ORPHANED')
+        .map(sentence)}
+      mainAreas={shownAreas}
+      choices={catalog.choices}
+      areasReady={areasReady}
+      only={beside ? part : undefined}
+      intro={buildOutline(lastGood).introBlockIds.length > 0 || Object.hasOwn(mainAreas, '')}
+      dropped={dropped.map(({ key, dropped }) => ({ key, row: rowName(key), area: dropped.name }))}
+      undo={undo && { back: undo.back, run: () => form.undoModelChange(rows, areaName) }}
+      onChooseArea={(key, row, modelId) => setAreaPick({ key, row, modelId })}
+      onRemoveArea={form.removeMainArea}
+      loadError={modelsError ? problemText(modelsError) : null}
+      onPick={({ headingId, title: rowTitle, selectedId }) =>
+        setPicker({ headingId, subchapterTitle: rowTitle, ...(selectedId ? { selectedId } : {}) })
+      }
+      onRemove={(headingId) => form.removeSubchapterModel(headingId, areaName)}
+    />
+  );
 
   return (
     <Page
@@ -576,6 +618,10 @@ function ChapterEditorForm(props: FormProps) {
                     onPending={form.startTyping}
                     onAreaLinkRequest={onAreaLinkRequest}
                     onError={onEditorError}
+                    byPart={byPart}
+                    onByPartChange={onByPartChange}
+                    onPartChange={setPart}
+                    aside={modelsPanel}
                   />
                 ) : (
                   <Skeleton label={t('editor.content.loading')} rows={6} variant="text" />
@@ -584,30 +630,7 @@ function ChapterEditorForm(props: FormProps) {
             )}
           </section>
 
-          <ModelsPanel
-            id={`${baseId}-${MODELS_ANCHOR}`}
-            rows={rows}
-            mainModelId={mainModelId}
-            subchapterModels={subModels}
-            nameOf={nameOf}
-            models={models}
-            orphans={findings
-              .filter((f) => f.code === 'SUBCHAPTER_MODEL_ORPHANED' || f.code === 'SUBCHAPTER_MAIN_AREA_ORPHANED')
-              .map(sentence)}
-            mainAreas={shownAreas}
-            choices={catalog.choices}
-            areasReady={areasReady}
-            intro={buildOutline(lastGood).introBlockIds.length > 0 || Object.hasOwn(mainAreas, '')}
-            dropped={dropped.map(({ key, dropped }) => ({ key, row: rowName(key), area: dropped.name }))}
-            undo={undo && { back: undo.back, run: () => form.undoModelChange(rows, areaName) }}
-            onChooseArea={(key, row, modelId) => setAreaPick({ key, row, modelId })}
-            onRemoveArea={form.removeMainArea}
-            loadError={modelsError ? problemText(modelsError) : null}
-            onPick={({ headingId, title: rowTitle, selectedId }) =>
-              setPicker({ headingId, subchapterTitle: rowTitle, ...(selectedId ? { selectedId } : {}) })
-            }
-            onRemove={(headingId) => form.removeSubchapterModel(headingId, areaName)}
-          />
+          {beside ? null : modelsPanel}
         </div>
         <EditorActionBar
           editing={editing}

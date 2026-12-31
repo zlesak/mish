@@ -138,7 +138,12 @@ export class UploadsService implements OnModuleInit {
     >((resolve) => {
       let bb: busboy.Busboy;
       try {
-        bb = busboy({ headers: request.headers, limits: { files: 1, fields: 0, parts: 1, fileSize: max + 1 } });
+        bb = busboy({
+          headers: request.headers,
+          // Browsers send the file name in UTF-8; busboy reads it as Latin-1 unless told.
+          defParamCharset: 'utf8',
+          limits: { files: 1, fields: 0, parts: 1, fileSize: max + 1 },
+        });
       } catch {
         return resolve(err({ code: 'REQUEST_INVALID', errors: [{ pointer: '', code: 'MULTIPART_INVALID' }] }));
       }
