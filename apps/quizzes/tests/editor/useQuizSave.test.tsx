@@ -271,7 +271,11 @@ describe('saving', () => {
     expect(writes().map((r) => r.line)).toEqual(['POST /api/quizzes', 'POST /api/quizzes/new1/publish']);
     expect(writes()[0]!.key).toBeTruthy();
     expect(writes()[1]!.body).toEqual({ version: 1 });
-    expect(vi.mocked(showToast)).toHaveBeenLastCalledWith({ tone: 'success', title: t('toast.published') });
+    expect(vi.mocked(showToast)).toHaveBeenLastCalledWith({
+      tone: 'success',
+      title: t('toast.published'),
+      description: t('toast.seenBy.everybody'),
+    });
   });
 
   it('text typed while it runs stays unsaved, over the stored version, and the author is told', async () => {

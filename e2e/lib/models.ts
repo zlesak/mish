@@ -1,14 +1,15 @@
 // Models in the e2e suite (M2-7): the fixture files, EICAR built at run time, and uploading a model through the real
 // form (/models/new) as a signed-in teacher. Used by the models specs, the BDD steps and the warm-up's seed.
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { expect, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 import { texts } from './texts';
 import { waitOutUploadLimit } from './upload-limit';
 
 const fixtures = path.resolve(import.meta.dirname, '../fixtures/models');
 
-/** A file for `setInputFiles`. */
+/** A file of an upload: `pickFiles` for the form, its bytes for a request of the API. */
 export interface UploadFile {
   name: string;
   mimeType: string;
@@ -77,6 +78,29 @@ export function eicarUploadBody(contentType: string, fileName: string): Buffer {
 
 export const fileInput = (page: Page) => page.locator('input[type="file"]');
 
+/** The files `pickFiles` wrote: the browser reads them when it uploads, so they go with the worker's process. */
+let picked: string | undefined;
+function pickedRoot(): string {
+  if (picked) return picked;
+  const root = mkdtempSync(path.join(tmpdir(), 'mish-e2e-'));
+  process.once('exit', () => rmSync(root, { recursive: true, force: true }));
+  return (picked = root);
+}
+
+/**
+ * Gives `files` to a file input the way a person does, from the disk: WebKit may send the content of a file held only in
+ * memory empty. Each file has its own directory, so two of one name stay two.
+ */
+export async function pickFiles(input: Locator, files: UploadFile | readonly UploadFile[]): Promise<void> {
+  await input.setInputFiles(
+    [files].flat().map((file: UploadFile) => {
+      const target = path.join(mkdtempSync(path.join(pickedRoot(), 'file-')), file.name);
+      writeFileSync(target, file.buffer);
+      return target;
+    }),
+  );
+}
+
 /** A file row of the upload form, by file name. */
 export const fileRow = (page: Page, name: string) =>
   page
@@ -104,7 +128,7 @@ export async function uploadModel(
   await page.goto('/models/new');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(texts.models.create.title);
   await page.getByRole('textbox', { name: texts.models.form.name }).fill(name);
-  await fileInput(page).setInputFiles(files);
+  await pickFiles(fileInput(page), files);
   await expectFilesClean(
     page,
     files.map((f) => f.name),

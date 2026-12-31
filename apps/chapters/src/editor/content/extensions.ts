@@ -6,7 +6,20 @@ import { Heading } from '@tiptap/extension-heading';
 import { Image } from '@tiptap/extension-image';
 import { Table, TableCell, TableHeader, TableRow } from '@tiptap/extension-table';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
-import { StarterKit } from '@tiptap/starter-kit';
+import { Blockquote } from '@tiptap/extension-blockquote';
+import { Bold } from '@tiptap/extension-bold';
+import { Code } from '@tiptap/extension-code';
+import { CodeBlock } from '@tiptap/extension-code-block';
+import { Document } from '@tiptap/extension-document';
+import { HardBreak } from '@tiptap/extension-hard-break';
+import { Italic } from '@tiptap/extension-italic';
+import { Link } from '@tiptap/extension-link';
+import { BulletList, ListItem, ListKeymap, OrderedList } from '@tiptap/extension-list';
+import { Paragraph } from '@tiptap/extension-paragraph';
+import { Strike } from '@tiptap/extension-strike';
+import { Text } from '@tiptap/extension-text';
+import { Underline } from '@tiptap/extension-underline';
+import { Dropcursor, Gapcursor, UndoRedo } from '@tiptap/extensions';
 import { areaRef, isAllowedImageUrl, safeHref, type AreaRef } from '@mish/content';
 
 /** The id of a stored chapter image (@mish/content/schema IMAGE_ID; not imported: zod stays off this chunk). */
@@ -327,19 +340,34 @@ export function chapterExtensions({
   onPartsRefused = () => undefined,
 }: ChapterExtensionsOptions): AnyExtension[] {
   return [
-    StarterKit.configure({
-      heading: false,
-      horizontalRule: false,
-      trailingNode: false,
-      // Links only to http(s), mailto and relative URLs, the same check as the server's whitelist.
-      link: {
-        openOnClick: false,
-        autolink: false,
-        linkOnPaste: false,
-        isAllowedUri: (url) => safeHref(url) !== null,
-        HTMLAttributes: { target: null, rel: null },
-      },
+    // The starter kit's extensions one by one, in its order: the kit would bundle the horizontal rule and the
+    // trailing node as well, which a chapter does not have (nfr.md: the editor's budget).
+    Bold,
+    Blockquote,
+    BulletList,
+    Code,
+    CodeBlock,
+    Document,
+    Dropcursor,
+    Gapcursor,
+    HardBreak,
+    UndoRedo,
+    Italic,
+    ListItem,
+    ListKeymap,
+    // Links only to http(s), mailto and relative URLs, the same check as the server's whitelist.
+    Link.configure({
+      openOnClick: false,
+      autolink: false,
+      linkOnPaste: false,
+      isAllowedUri: (url) => safeHref(url) !== null,
+      HTMLAttributes: { target: null, rel: null },
     }),
+    OrderedList,
+    Paragraph,
+    Strike,
+    Text,
+    Underline,
     ChapterHeading,
     ScrollingTable.configure({ resizable: false }),
     TableRow,

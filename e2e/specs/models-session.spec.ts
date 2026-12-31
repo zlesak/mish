@@ -8,7 +8,7 @@ import { expect, test, type BrowserContext, type Request } from '@playwright/tes
 import { apiAs, createChapterViaApi } from '../lib/api';
 import { signIn } from '../lib/keycloak';
 import { draftKeys } from '../lib/local-draft';
-import { allModelFiles, expectFilesClean, fileInput, fileRow } from '../lib/models';
+import { allModelFiles, expectFilesClean, fileInput, pickFiles, fileRow } from '../lib/models';
 import { readSeed } from '../lib/seed';
 import { expectSignedIn, signInFromShell, useSession } from '../lib/session';
 import { texts } from '../lib/texts';
@@ -59,7 +59,7 @@ test(
     const refusedRefresh = await refuseNextRefresh(context);
 
     const [first, ...others] = allModelFiles();
-    await fileInput(page).setInputFiles([first!]);
+    await pickFiles(fileInput(page), [first!]);
     const dialog = page.getByRole('alertdialog', { name: texts.shell.session.expiredTitle });
     await expect(dialog).toBeVisible();
     // While the dialog is open the page stays: name and the picked file are still in the form.
@@ -89,7 +89,7 @@ test(
     expect(new Set(uploadKeys).size).toBe(1);
 
     // The form goes on as if nothing happened: more files, then saving works.
-    await fileInput(page).setInputFiles(others);
+    await pickFiles(fileInput(page), others);
     await expectFilesClean(
       page,
       others.map((f) => f.name),
@@ -121,7 +121,7 @@ test(
       }),
     );
     await refuseNextRefresh(context);
-    await fileInput(page).setInputFiles([allModelFiles()[0]!]);
+    await pickFiles(fileInput(page), [allModelFiles()[0]!]);
     const dialog = page.getByRole('alertdialog', { name: texts.shell.session.expiredTitle });
     await expect(dialog).toBeVisible();
 

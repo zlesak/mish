@@ -179,6 +179,45 @@ describe('quiz detail for the owner teacher', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Přejmenovaný' })).toBeTruthy();
   });
 
+  it('a draft without a chapter says that everybody signed in will see it, and offers the join', async () => {
+    quiz = { ...base };
+    reply = () => undefined;
+    render(remote(i18n, '/quizzes/q1'));
+    const button = await screen.findByRole('button', { name: t('detail.teacher.publish') });
+    const said = document.getElementById(button.getAttribute('aria-describedby')!)!;
+    expect(said.textContent).toContain(t('detail.teacher.whoSees.everybody'));
+    const join = screen.getByRole('link', { name: t('detail.teacher.whoSees.join') });
+    expect(join.getAttribute('href')).toBe('/quizzes/q1/edit');
+    await userEvent.click(join);
+    expect(document.querySelector('output[data-state]')!.getAttribute('data-state')).toBe('{"field":"/chapterId"}');
+  });
+
+  it('a draft of a chapter says that the readers of the chapter will see it', async () => {
+    quiz = { ...base, chapterId: 'c1', chapterName: 'Kosti' };
+    reply = () => undefined;
+    render(remote(i18n, '/quizzes/q1'));
+    expect(await screen.findByText(t('detail.teacher.whoSees.chapter'))).toBeTruthy();
+    expect(screen.queryByRole('link', { name: t('detail.teacher.whoSees.join') })).toBeNull();
+  });
+
+  it.each([
+    { chapterId: undefined, who: 'everybody' },
+    { chapterId: 'c1', who: 'chapter' },
+  ])('the message after publishing names who sees the quiz ($who)', async ({ chapterId, who }) => {
+    quiz = { ...base, ...(chapterId ? { chapterId, chapterName: 'Kosti' } : {}) };
+    reply = (key) => (key === 'POST /api/quizzes/q1/publish' ? json({ ...quiz, state: 'published' }) : undefined);
+    const user = userEvent.setup();
+    render(remote(i18n, '/quizzes/q1'));
+    await user.click(await screen.findByRole('button', { name: t('detail.teacher.publish') }));
+    await waitFor(() =>
+      expect(showToast).toHaveBeenCalledWith({
+        tone: 'success',
+        title: t('detail.teacher.published', { name: 'Kosti stehna' }),
+        description: t(`detail.teacher.seenBy.${who}`),
+      }),
+    );
+  });
+
   it('Zrušit publikování asks first (writers finish), then sends the version', async () => {
     quiz = { ...base, state: 'published' };
     reply = (key) => {

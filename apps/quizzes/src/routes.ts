@@ -42,6 +42,9 @@ export const hrefs = {
  */
 export const START_STATE = { start: true } as const;
 
+/** The navigation state of "Spojit s kapitolou": the editor opens with the keyboard on the field of this finding. */
+export const JOIN_STATE = { field: '/chapterId' } as const;
+
 /**
  * For the `onClick` of a link that starts an attempt (#716): the address changes with the first press, before the next
  * page is up, so a double click or a repeated Enter would add a second history entry.

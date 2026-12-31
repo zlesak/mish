@@ -328,6 +328,7 @@ function ModelForm({
         open={state.askPublish}
         warnings={warnings}
         editing={editing}
+        published={published}
         onClose={closePublishQuestion}
         onSaveDraft={saveDraftFromQuestion}
         onPublish={() => void requestSave(true)}
