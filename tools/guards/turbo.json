@@ -16,6 +16,7 @@
     // guard (#500) also reads every workspace's tests/ folder, vitest config, tsconfig and test script, the tools' sources,
     // every test or spec file anywhere in a workspace (a stray one outside src/ and tests/ must fail, not replay) and
     // every test or spec file under any src/ folder of the repository (none may be there).
+    // eslint-mutants.test.ts also lints scripts/ and perf/, which no package covers (#883).
     // tests/turbo-inputs.test.ts keeps this list complete.
     "test": {
       "dependsOn": ["@mish/flags#build", "@mish/content#build"],
@@ -49,6 +50,8 @@
         "$TURBO_ROOT$/infra/nginx/snippets/headers-page.conf",
         "$TURBO_ROOT$/pnpm-lock.yaml",
         "$TURBO_ROOT$/package.json",
+        "$TURBO_ROOT$/scripts/**",
+        "$TURBO_ROOT$/perf/**",
         // The test-file globs above would follow the workspace links in node_modules into every package again.
         "!$TURBO_ROOT$/**/node_modules/**"
       ]

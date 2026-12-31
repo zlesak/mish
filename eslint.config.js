@@ -128,18 +128,30 @@ const guardedStorage = {
       }
       return false;
     };
-    const check = (node) => {
-      if (!inTry(node)) context.report({ node, messageId: 'unguarded', data: { name: node.name } });
+    const check = (node, name = node.name) => {
+      if (STORES.includes(name) && !inTry(node)) context.report({ node, messageId: 'unguarded', data: { name } });
     };
+    // The name a property is read by: `x.name`, `x['name']` or x[`name`]; undefined when it is computed at run time.
+    const nameOf = ({ computed }, key) => {
+      if (!computed && key.type === 'Identifier') return key.name;
+      return key.type === 'TemplateLiteral' && key.expressions.length === 0 ? key.quasis[0].value.cooked : key.value;
+    };
+    const isWindow = (node) => node?.type === 'Identifier' && /^(window|globalThis|self)$/.test(node.name);
     return {
-      'MemberExpression[object.name=/^(window|globalThis|self)$/] > Identifier.property'(node) {
-        if (STORES.includes(node.name) && !node.parent.computed) check(node);
+      MemberExpression(node) {
+        if (isWindow(node.object)) check(node.property, nameOf(node, node.property));
+      },
+      // `const { localStorage } = window`, also as an assignment or a default value.
+      ObjectPattern(node) {
+        const { init, right } = node.parent;
+        if (!isWindow(init ?? right)) return;
+        for (const p of node.properties) if (p.type === 'Property') check(p.key, nameOf(p, p.key));
       },
       'Program:exit'(program) {
         const scope = context.sourceCode.getScope(program);
         const references = [...scope.through, ...STORES.flatMap((name) => scope.set.get(name)?.references ?? [])];
         for (const { identifier } of new Set(references)) {
-          if (STORES.includes(identifier.name) && !identifier.parent.type.startsWith('TS')) check(identifier);
+          if (!identifier.parent.type.startsWith('TS')) check(identifier);
         }
       },
     };
@@ -179,6 +191,15 @@ export default tseslint.config(
       '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_', varsIgnorePattern: '^_' }],
       'no-restricted-imports': ['error', { patterns: [bannedStoresPattern] }],
     },
+  },
+  // Scripts outside the packages: one runs functions inside the page, the other runs in k6.
+  {
+    files: ['scripts/docs/capture-screenshots.mjs'],
+    languageOptions: { globals: { ...globals.browser } },
+  },
+  {
+    files: ['perf/smoke.js'],
+    languageOptions: { globals: { __ENV: 'readonly' } },
   },
   // Test helpers (a local token issuer that signs anything) must never reach production code: static and dynamic
   // imports of @mish/service-kit/testing anywhere, and relative imports of the kit's own testing/ folder.

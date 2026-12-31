@@ -31,6 +31,8 @@ const READ_BY_GUARDS: Record<string, string> = {
   'packages/i18n/scripts/pseudo.test.ts': 'test-layout (a test file outside src/ and tests/)',
   'infra/nginx/snippets/headers-page.conf': 'csp-react-aria (the page CSP)',
   'pnpm-lock.yaml': 'csp-react-aria (the installed React Aria)',
+  'scripts/docs/capture-screenshots.mjs': 'eslint-mutants (the scripts pass the linter, #883)',
+  'perf/smoke.js': 'eslint-mutants (the scripts pass the linter, #883)',
   'package.json': 'release-build (the build:release script, #514)',
 };
 
@@ -68,7 +70,7 @@ describe('#489: the guards rerun when a file they read changes', () => {
   it('#500: a test file under any src/ folder of the repository is an input (the layout guard fails on it)', () => {
     expect(uncovered(testInputs(), STRAY_IN_SRC)).toEqual([]);
     const narrowed = testInputs().filter((input) => !input.startsWith(`${ROOT}**/src/`));
-    expect(uncovered(narrowed, STRAY_IN_SRC)).toEqual(['e2e/src/stray.spec.ts', 'scripts/seed/src/stray.test.mjs']);
+    expect(uncovered(narrowed, STRAY_IN_SRC)).toEqual(['e2e/src/stray.spec.ts']);
   });
 
   it('mutant (#500 DEVCR MAJOR-1): without the test-file globs a test outside src/ and tests/ is reported', () => {
