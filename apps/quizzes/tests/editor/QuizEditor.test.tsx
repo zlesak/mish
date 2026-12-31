@@ -1,7 +1,9 @@
 // @vitest-environment jsdom
 import { focusManager, QueryClient, QueryObserver } from '@tanstack/react-query';
 import { act, cleanup, configure, fireEvent, getConfig, render, screen, waitFor, within } from '@testing-library/react';
+import type { ReactNode } from 'react';
 import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi, onTestFinished } from 'vitest';
 import { getGetModelQueryOptions } from '@mish/api-client/models';
 import { SAME_PAGE_STATE } from '@mish/ui/page';
@@ -322,6 +324,30 @@ describe('creating a quiz (#90)', () => {
       expect(input.required || input.getAttribute('aria-required') === 'true').toBe(true);
       expect(document.querySelector(`label[for="${input.id}"]`)?.textContent).toBe(`${label}*`);
     }
+  });
+
+  it('opened by "Spojit s kapitolou": the keyboard is on the chapter field', async () => {
+    stored = storedQuiz([single], { chapterId: null, chapterName: null });
+    const entry = { pathname: '/quizzes/q1/edit', state: { field: '/chapterId' } };
+    const Linked = ({ children }: { children: ReactNode }) => (
+      <MemoryRouter initialEntries={[entry]}>{children}</MemoryRouter>
+    );
+    render(remote(i18n, entry.pathname, undefined, Linked));
+    await screen.findByRole('heading', { level: 1, name: t('edit.title') });
+    await waitFor(() => expect(document.activeElement?.textContent).toBe(t('basics.chapterNone')));
+  });
+
+  it('a published quiz whose chapter is taken away says who will see it once saved', async () => {
+    await openStored(storedQuiz([single], { state: 'published' }));
+    const save = screen.getByRole('button', { name: t('bar.savePublished') });
+    expect(save.getAttribute('aria-describedby')).toBeNull();
+    const u = user();
+    await u.click(screen.getByRole('button', { name: new RegExp(`^${t('basics.chapter')}`) }));
+    const picker = await screen.findByRole('dialog', { name: t('chapterPicker.title') });
+    await u.click(await within(picker).findByRole('button', { name: t('basics.chapterNone') }));
+    await u.click(within(picker).getByRole('button', { name: t('chapterPicker.confirm') }));
+    const said = await screen.findByText(t('bar.whoSeesSaved.everybody'));
+    expect(save.getAttribute('aria-describedby')).toBe(said.id);
   });
 
   it('says beside "Uložit a publikovat" who will see the quiz; the offered step focuses the chapter field', async () => {

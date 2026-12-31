@@ -200,6 +200,10 @@
         "everybody": "Po publikování kvíz uvidí každý, kdo je přihlášený.",
         "chapter": "Po publikování kvíz uvidí každý, kdo smí číst jeho kapitolu.",
         "join": "Spojit s kapitolou"
+      },
+      "seenBy": {
+        "everybody": "Kvíz vidí každý, kdo je přihlášený.",
+        "chapter": "Kvíz vidí každý, kdo smí číst jeho kapitolu."
       }
     },
     "owner": {

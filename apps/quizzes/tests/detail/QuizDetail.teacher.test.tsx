@@ -188,6 +188,8 @@ describe('quiz detail for the owner teacher', () => {
     expect(said.textContent).toContain(t('detail.teacher.whoSees.everybody'));
     const join = screen.getByRole('link', { name: t('detail.teacher.whoSees.join') });
     expect(join.getAttribute('href')).toBe('/quizzes/q1/edit');
+    await userEvent.click(join);
+    expect(document.querySelector('output[data-state]')!.getAttribute('data-state')).toBe('{"field":"/chapterId"}');
   });
 
   it('a draft of a chapter says that the readers of the chapter will see it', async () => {
@@ -211,7 +213,7 @@ describe('quiz detail for the owner teacher', () => {
       expect(showToast).toHaveBeenCalledWith({
         tone: 'success',
         title: t('detail.teacher.published', { name: 'Kosti stehna' }),
-        description: t(`detail.teacher.whoSees.${who}`),
+        description: t(`detail.teacher.seenBy.${who}`),
       }),
     );
   });

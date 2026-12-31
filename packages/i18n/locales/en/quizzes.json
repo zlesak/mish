@@ -200,6 +200,10 @@
         "everybody": "Everybody who is signed in will see the quiz after publishing.",
         "chapter": "Everybody who may read its chapter will see the quiz after publishing.",
         "join": "Join it to a chapter"
+      },
+      "seenBy": {
+        "everybody": "Everybody who is signed in sees the quiz.",
+        "chapter": "Everybody who may read its chapter sees the quiz."
       }
     },
     "owner": {

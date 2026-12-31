@@ -1,6 +1,6 @@
 // Models in the e2e suite (M2-7): the fixture files, EICAR built at run time, and uploading a model through the real
 // form (/models/new) as a signed-in teacher. Used by the models specs, the BDD steps and the warm-up's seed.
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { expect, type Locator, type Page } from '@playwright/test';
@@ -78,14 +78,23 @@ export function eicarUploadBody(contentType: string, fileName: string): Buffer {
 
 export const fileInput = (page: Page) => page.locator('input[type="file"]');
 
+/** The files `pickFiles` wrote: the browser reads them when it uploads, so they go with the worker's process. */
+let picked: string | undefined;
+function pickedRoot(): string {
+  if (picked) return picked;
+  const root = mkdtempSync(path.join(tmpdir(), 'mish-e2e-'));
+  process.once('exit', () => rmSync(root, { recursive: true, force: true }));
+  return (picked = root);
+}
+
 /**
  * Gives `files` to a file input the way a person does, from the disk: WebKit may send the content of a file held only in
- * memory empty. Each file has its own directory, so two of one name stay two; they stay until the upload read them.
+ * memory empty. Each file has its own directory, so two of one name stay two.
  */
 export async function pickFiles(input: Locator, files: UploadFile | readonly UploadFile[]): Promise<void> {
   await input.setInputFiles(
     [files].flat().map((file: UploadFile) => {
-      const target = path.join(mkdtempSync(path.join(tmpdir(), 'mish-e2e-')), file.name);
+      const target = path.join(mkdtempSync(path.join(pickedRoot(), 'file-')), file.name);
       writeFileSync(target, file.buffer);
       return target;
     }),

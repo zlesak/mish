@@ -15,7 +15,7 @@ import { Button } from '@mish/ui/button';
 import { useIsOpen } from '@mish/ui/leave-guard';
 import { showToast } from '@mish/ui/toast';
 import { LazyDialog } from '@mish/ui/notification';
-import { hrefs } from '../routes';
+import { hrefs, JOIN_STATE } from '../routes';
 import { useViewer } from '../common/viewer';
 import { useProblemText } from '../common/problem';
 import { ChangeOwner } from './ChangeOwner';
@@ -98,7 +98,7 @@ export function TeacherActions({
       'publish',
       () => publishQuiz(id, { version }),
       () => {
-        const who = quiz.chapterId ? t('detail.teacher.whoSees.chapter') : t('detail.teacher.whoSees.everybody');
+        const who = quiz.chapterId ? t('detail.teacher.seenBy.chapter') : t('detail.teacher.seenBy.everybody');
         showToast({ tone: 'success', title: t('detail.teacher.published', { name }), description: who });
         onChanged();
       },
@@ -172,7 +172,9 @@ export function TeacherActions({
           ) : (
             <>
               {t('detail.teacher.whoSees.everybody')}{' '}
-              <Link to={hrefs.edit(basePath, id)}>{t('detail.teacher.whoSees.join')}</Link>
+              <Link to={hrefs.edit(basePath, id)} state={JOIN_STATE}>
+                {t('detail.teacher.whoSees.join')}
+              </Link>
             </>
           )}
         </p>

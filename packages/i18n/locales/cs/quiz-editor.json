@@ -38,6 +38,10 @@
       "everybody": "Po publikování kvíz uvidí každý, kdo je přihlášený.",
       "chapter": "Po publikování kvíz uvidí každý, kdo smí číst jeho kapitolu.",
       "join": "Spojit s kapitolou"
+    },
+    "whoSeesSaved": {
+      "everybody": "Po uložení kvíz uvidí každý, kdo je přihlášený.",
+      "chapter": "Po uložení kvíz uvidí každý, kdo smí číst jeho kapitolu."
     }
   },
   "check": {
