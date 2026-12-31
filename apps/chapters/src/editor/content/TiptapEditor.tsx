@@ -310,7 +310,7 @@ export function TiptapEditor({
     let caret: number | null | undefined;
     const { selection, doc } = view.state;
     // The line under a picture or a table stays where it is (CH-060); the block above it keeps its place in sight.
-    if (selection instanceof EndLine) anchor = selection.from - doc.resolve(selection.from).nodeBefore!.nodeSize;
+    if (selection instanceof EndLine) anchor = selection.from - (doc.resolve(selection.from).nodeBefore?.nodeSize ?? 0);
     else if (box.bottom > top && box.top < bottom) {
       const { from } = selection;
       if (line(from) >= top - 1 && line(from) < bottom) anchor = from;

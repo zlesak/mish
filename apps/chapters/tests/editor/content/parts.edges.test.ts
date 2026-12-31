@@ -369,3 +369,150 @@ describe('a picture dragged onto a name', () => {
     expect(types()).toEqual(['heading', 'paragraph', 'image', 'paragraph']);
   });
 });
+
+/** What the browser does with a click under the block number `index`, above the block that follows. */
+const clickUnder = (index: number) => {
+  const { view } = editor;
+  // jsdom lays nothing out: boxes of 50 in every 100, and nothing to scroll to.
+  view.setProps({ handleScrollToSelection: () => true });
+  const nodeDOM = view.nodeDOM.bind(view);
+  view.nodeDOM = (pos: number) => {
+    const at = editor.state.doc.resolve(pos).index(0);
+    const dom = nodeDOM(pos) as HTMLElement;
+    dom.getBoundingClientRect = () => ({ top: at * 100, bottom: at * 100 + 50 }) as DOMRect;
+    return dom;
+  };
+  const event = { target: view.dom, clientY: index * 100 + 60 } as unknown as MouseEvent;
+  view.someProp('handleClick', (f) => f(view, 0, event));
+  view.nodeDOM = nodeDOM;
+};
+
+describe.each([
+  ['the whole chapter', false],
+  ['by subchapter', true],
+])('only an edit made in a name changes it, %s', (_name, on) => {
+  const names = () =>
+    editor.state.doc.content.content.filter((n) => n.type.name === 'heading').map((n) => n.textContent);
+
+  it.each([
+    ['a table', '<table><tr><td>t</td></tr></table>'],
+    ['a picture', '<img src="data:image/png;base64,iVBORw0KGgo=">'],
+    ['a line and a table', '<p>x</p><table><tr><td>t</td></tr></table>'],
+  ])('typing after %s pasted at the end of a subchapter stays in it', (_what, html) => {
+    start([h('a', 'Alfa'), p('a1', 'jedna'), h('b', 'Eta'), p('b1', 'dva')], on);
+    caret(before(1) + 6);
+    editor.view.pasteHTML(html);
+    type('X');
+    expect(names()).toEqual(['Alfa', 'Eta']);
+    expect(shownPart(editor.state).key).toBe('a');
+  });
+
+  it.each([
+    ['the second picture', [h('a', 'Alfa'), image('i1'), image('i2')], 2, ['Alfa', '', 'k']],
+    ['the only picture', [h('a', 'Alfa'), image('i1')], 1, ['Alfa', 'k']],
+    ['a picture under a line', [h('a', 'Alfa'), p('a1', 'jedna'), image('i1')], 2, ['Alfa', 'jedna', 'k']],
+  ] as const)(
+    'after %s is deleted from the line under it, typing stays in its subchapter',
+    (_w, blocks, at, result) => {
+      start([...blocks, h('b', 'Delta'), p('b1', 'dva')], on);
+      select(at);
+      press('ArrowDown');
+      press('Backspace');
+      press('Backspace');
+      type('k');
+      expect(names()).toEqual(['Alfa', 'Delta']);
+      expect(shownPart(editor.state).key).toBe('a');
+      expect(texts().slice(0, -2).join('')).toBe(result.join(''));
+    },
+  );
+
+  it.each([
+    ['before another subchapter', [h('a', 'Alfa'), image('i1'), h('b', 'Delta'), p('b1', 'dva')], 1],
+    ['at the very end', [h('a', 'Alfa'), image('i1')], 1],
+    ['before a second picture', [h('a', 'Alfa'), image('i1'), h('b', 'Delta'), image('i2')], 1],
+  ] as const)('after a selected picture %s is deleted, typing replaces nothing and no name', (_w, blocks, at) => {
+    start([...blocks], on);
+    const pictures = () => types().filter((t) => t === 'image').length;
+    const count = pictures();
+    select(at);
+    press('Backspace');
+    type('k');
+    expect(pictures()).toBe(count - 1);
+    expect(names()).not.toContain('kDelta');
+    expect(names()[0]).toBe('Alfa');
+    expect(shownPart(editor.state).key).toBe('a');
+  });
+
+  it('after a table at the end of a subchapter is deleted, typing stays in it', () => {
+    start([h('a', 'Alfa'), p('a1', 'jedna'), h('b', 'Delta')], on);
+    caret(before(1) + 6);
+    editor.commands.insertContent({
+      type: 'table',
+      content: [{ type: 'tableRow', content: [{ type: 'tableCell', content: [{ type: 'paragraph' }] }] }],
+    });
+    let cell = 0;
+    editor.state.doc.descendants((n, pos) => {
+      if (n.type.name === 'tableCell') cell = pos + 2;
+    });
+    caret(cell);
+    editor.commands.deleteTable();
+    type('k');
+    expect(names()).toEqual(['Alfa', 'Delta']);
+    expect(shownPart(editor.state).key).toBe('a');
+  });
+
+  it('keeps the caret in a name after Backspace on the empty line under it', () => {
+    start([h('a', 'Alfa'), p('a1', ''), h('b', 'Delta')], on);
+    caret(before(1) + 1);
+    press('Backspace');
+    type('k');
+    expect(names()).toEqual(['Alfak', 'Delta']);
+  });
+
+  it.each([
+    ['another one follows', [h('a', 'Alfa'), h('b', 'Delta'), p('b1', 'dva')], 0],
+    ['nothing follows', [p('i', 'úvod'), h('a', 'Alfa')], 1],
+  ] as const)('a click under the name of an empty subchapter gives its line when %s', (_w, blocks, index) => {
+    start([...blocks], on);
+    if (on) openPart(editor.view, part('a'));
+    const doc = editor.state.doc;
+    clickUnder(index);
+    expect(editor.state.selection).toBeInstanceOf(EndLine);
+    expect(editor.state.doc).toBe(doc);
+    type('k');
+    expect(texts()[index + 1]).toBe('k');
+    expect(names()).not.toContain('kDelta');
+    expect(shownPart(editor.state).key).toBe('a');
+  });
+
+  it('redo of the level of a name leaves the caret in it', () => {
+    start([h('a', 'Alfa'), p('a1', 'jedna'), h('b', 'Delta'), p('b1', 'dva')], on);
+    if (on) openPart(editor.view, part('b'));
+    caret(before(2) + 3);
+    editor.commands.setHeading({ level: 2 });
+    undo(editor.state, editor.view.dispatch);
+    redo(editor.state, editor.view.dispatch);
+    expect(editor.state.doc.child(2).attrs['level']).toBe(2);
+    expect(editor.state.selection.$from.parent.textContent).toBe('Delta');
+  });
+});
+
+describe('the line under a block', () => {
+  it.each(['ArrowLeft', 'ArrowRight'])('lets Alt+%s reach the browser outside a Mac', (key) => {
+    start([h('a', 'Alfa'), image('i1'), h('b', 'Delta')], false);
+    select(1);
+    press('ArrowDown');
+    expect(press(key, { altKey: true })).toBeFalsy();
+    expect(editor.state.selection).toBeInstanceOf(EndLine);
+  });
+});
+
+it('by subchapter, what is pasted on the line above the first name goes under it and the name stays whole', () => {
+  start([h('a', 'Alfa'), image('i1')], true);
+  editor.view.dispatch(editor.state.tr.setSelection(EndLine.at(editor.state.doc, 0)));
+  editor.view.pasteHTML('<table><tr><td>t</td></tr></table>');
+  type('X');
+  expect(types()[0]).toBe('heading');
+  expect(texts().join()).toContain('X');
+  expect(texts()[0]).toBe('Alfa');
+});

@@ -105,19 +105,22 @@ Selection.jsonID('mishBody', BodySelection);
 /** A block with no line of its own to write after it. */
 const endsHard = (node: PmNode) => ['table', 'image', 'unconverted'].includes(node.type.name);
 
-/** Whether such a block ends a subchapter at `pos`: a heading or nothing comes after it. */
-function isDeadEnd(doc: PmNode, pos: number): boolean {
-  const $pos = doc.resolve(pos);
-  const next = $pos.nodeAfter;
-  return $pos.depth === 0 && !!$pos.nodeBefore && endsHard($pos.nodeBefore) && (!next || next.type.name === 'heading');
-}
-
 /** A name, a block with no line of its own, or the document's edge. */
 const isShut = (node: PmNode | null) => !node || node.type.name === 'heading' || endsHard(node);
 
 /**
+ * Whether a subchapter ends at `pos` with no line to write on: under such a block or its own name (an empty one), and a
+ * heading or nothing comes after.
+ */
+function isDeadEnd(doc: PmNode, pos: number): boolean {
+  const $pos = doc.resolve(pos);
+  const next = $pos.nodeAfter;
+  return $pos.depth === 0 && !!$pos.nodeBefore && isShut($pos.nodeBefore) && (!next || next.type.name === 'heading');
+}
+
+/**
  * Whether the line can stand at `pos`: between two of those, with no text on either side. Beyond the dead ends this is
- * where Undo and Redo put the caret rather than into a name (an empty subchapter, the very start).
+ * where the caret goes rather than into a name it was not in (the very start, between two pictures).
  */
 function holdsLine(doc: PmNode, pos: number): boolean {
   const $pos = doc.resolve(pos);
@@ -360,9 +363,10 @@ function changedSpans(transactions: readonly Transaction[]): { from: number; to:
 }
 
 /**
- * The caret for Undo or Redo that would else be left in a name the step did not change (the history takes "near the
- * end of the change", for a block put before a name that is the name), or over a whole block it did not touch: the next
- * letter would rename that subchapter or replace the block. A name the author's caret was in comes back with Undo.
+ * The caret after a change that would else be left where the next letter costs something the change did not touch: in
+ * a name (of another subchapter), or over a whole block. Only an edit made in a name changes it. It happens after a
+ * table or a picture is pasted or deleted at the end of a subchapter, and with Undo and Redo, where the history takes
+ * "near the end of the change", for a block put before a name that is the name.
  */
 function offTheUntouched(
   transactions: readonly Transaction[],
@@ -376,29 +380,58 @@ function offTheUntouched(
   if (!name && !(selection instanceof NodeSelection)) return selection;
   const from = name ? $from.before() : selection.from;
   const to = name ? from + name.nodeSize : selection.to;
-  const spans = changedSpans(transactions.filter(isHistoryTransaction));
+  const history = transactions.some(isHistoryTransaction);
+  const spans = changedSpans(history ? transactions.filter(isHistoryTransaction) : transactions);
+  // Before the name: the end of what is above it. A change under it (at its end at the earliest): after the name.
+  const under = spans.length > 0 && spans.every((span) => span.from >= to - 1);
   if (name) {
     const bid = String(name.attrs['bid']);
     // Changed, or not there before.
     const was = old.doc.content.content.find((node) => node.type.name === 'heading' && node.attrs['bid'] === bid);
-    if (!was?.content.eq(name.content)) return selection;
-    const undone = redoDepth(state) > redoDepth(old);
-    if (undone && partsKey.getState(state)?.stood.some((at) => at.bid === bid && at.doc.eq(doc))) return selection;
+    if (!was?.eq(name)) return selection;
+    if (history) {
+      const undone = redoDepth(state) > redoDepth(old);
+      if (undone && partsKey.getState(state)?.stood.some((at) => at.bid === bid && at.doc.eq(doc))) return selection;
+    } else {
+      const { $from: before, empty } = old.selection;
+      // The caret was in this name already, or went up to it with the empty line under it (Backspace).
+      if (before.parent.type.name === 'heading' && before.parent.attrs['bid'] === name.attrs['bid']) return selection;
+      if (under && empty && before.depth === 1 && before.parent.content.size === 0) return selection;
+    }
   } else if (spans.some((span) => span.from < to && span.to > from)) return selection;
-  // Before the name: the end of what is above it. A change under it (at its end at the earliest): after the name.
-  const under = spans.length > 0 && spans.every((span) => span.from >= to - 1);
   const at = under ? Math.max(to, spans[0]!.to) : from;
   const near = EndLine.at(doc, at);
   if (near.$from.parent.type.name !== 'heading') return near;
   return Selection.findFrom(doc.resolve(at), 1, true) ?? near;
 }
 
+/**
+ * The caret kept in its block when a step of the history gave that block only another level or kind (Redo of a name's
+ * level): the history would put it after the change, out of the block.
+ */
+function sameText(old: EditorState, doc: PmNode): Selection | null {
+  const { $from, anchor, head } = old.selection;
+  if (!(old.selection instanceof TextSelection) || $from.depth === 0 || $from.before() >= doc.content.size) return null;
+  const was = $from.parent;
+  const node = doc.nodeAt($from.before());
+  if (!node?.isTextblock || node.sameMarkup(was) || !node.content.eq(was.content)) return null;
+  return node.attrs['bid'] === was.attrs['bid'] ? TextSelection.create(doc, anchor, head) : null;
+}
+
 /** Undo and redo: by subchapter to the part that changed, and never left where typing would change something else. */
 function afterHistory(transactions: readonly Transaction[], old: EditorState, state: EditorState): Transaction | null {
+  const kept = sameText(old, state.doc);
+  if (kept) return state.tr.setSelection(kept).setMeta(partsKey, { move: true } satisfies PartsMeta);
   const toPart = partsKey.getState(state)?.on ? toTheChange(transactions, state)?.selection : undefined;
   const selection = offTheUntouched(transactions, old, state, toPart ?? state.selection);
   if (selection.eq(state.selection)) return null;
   return state.tr.setSelection(selection).setMeta(partsKey, { move: true } satisfies PartsMeta);
+}
+
+/** An edit of the author's own: the same, with no move to another part. */
+function afterEdit(transactions: readonly Transaction[], old: EditorState, state: EditorState): Transaction | null {
+  const selection = offTheUntouched(transactions, old, state, state.selection);
+  return selection.eq(state.selection) ? null : state.tr.setSelection(selection).scrollIntoView();
 }
 
 /** From where to where the document changed, in its positions after the changes. */
@@ -482,7 +515,11 @@ function keepInPart(old: EditorState, state: EditorState): Transaction | null {
       tr.delete(start, at).insert(start + size, doc.slice(start, at).content);
       const moved = (pos: number) =>
         pos < start || pos >= at + size ? pos : pos < at ? pos + size : pos - (at - start);
-      selection = TextSelection.between(tr.doc.resolve(moved(selection.anchor)), tr.doc.resolve(moved(selection.head)));
+      // The line under what moves (before the name, so at `at` at the latest) goes with it.
+      selection =
+        selection instanceof EndLine && selection.from <= at
+          ? EndLine.at(tr.doc, selection.from + size)
+          : TextSelection.between(tr.doc.resolve(moved(selection.anchor)), tr.doc.resolve(moved(selection.head)));
       tr.setSelection(selection);
     }
   }
@@ -590,12 +627,13 @@ export function partsPlugin(on = false, onRefused: () => void = () => undefined)
     // A caret or a selection that walks past the edge (arrows, Shift, a phone's "select all") stays in its part.
     appendTransaction: (transactions, old, state) => {
       if (transactions.some(isHistoryTransaction)) return afterHistory(transactions, old, state);
-      if (!partsKey.getState(state)?.on || transactions.some((tr) => tr.getMeta(partsKey))) return null;
-      if (transactions.some((tr) => tr.getMeta(PASTED_BEFORE))) return null;
+      if (transactions.some((tr) => tr.getMeta(partsKey) || tr.getMeta(PASTED_BEFORE))) return null;
+      const on = partsKey.getState(state)?.on;
       if (transactions.some((tr) => tr.docChanged)) {
-        return transactions.some(isAuthors) ? keepInPart(old, state) : toTheChange(transactions, state);
+        if (!transactions.some(isAuthors)) return on ? toTheChange(transactions, state) : null;
+        return (on ? keepInPart(old, state) : null) ?? afterEdit(transactions, old, state);
       }
-      if (!transactions.some((tr) => tr.selectionSet)) return null;
+      if (!on || !transactions.some((tr) => tr.selectionSet)) return null;
       const part = shownPart(old);
       const { selection } = state;
       if (inside(selection, part)) return null;
@@ -617,6 +655,8 @@ export function partsPlugin(on = false, onRefused: () => void = () => undefined)
       handleKeyDown: (view, event) => {
         const { selection } = view.state;
         if (selection instanceof EndLine) {
+          // Back and Forward of the browser on Windows and Linux.
+          if (!isMac() && event.altKey && !event.ctrlKey && /^Arrow(Left|Right)$/.test(event.key)) return false;
           if (FORMATS.has(shortcut(event))) {
             // The line is made first, and the shortcut then applies to it.
             writeEndLine(view);

@@ -418,12 +418,20 @@
   min-inline-size: 0;
 }
 
+/* A picture's own `display` would win over `hidden`: a hidden one is taken out (parts.ts). */
+.mish-editor-host .ProseMirror > [hidden=''] {
+  display: none;
+}
+
 /* What is hidden takes no room, but stays where the browser's search finds it. */
 .mish-editor-host .ProseMirror > [hidden='until-found'] {
   min-block-size: 0;
   margin: 0;
   padding: 0;
   border: 0;
+
+  /* A box that could scroll (a table's) would be a stop for Tab. */
+  overflow: visible;
 }
 
 .mish-parts-notice {
