@@ -8,14 +8,14 @@ import { inRepo, repoRoot } from '../src/repo';
 
 const RULE = 'mish/function-limits';
 
-async function lint(code: string, baseline: string[] = [], file = 'src/Mutant.tsx'): Promise<string[]> {
+async function lint(code: string, baseline: string[] = [], file = 'src/Mutant.tsx', eol = '\n'): Promise<string[]> {
   const eslint = new ESLint({
     cwd: repoRoot,
     ruleFilter: ({ ruleId }) => ruleId === RULE,
     overrideConfig: {
       files: [`apps/models/**/*.{ts,tsx}`],
       languageOptions: { parserOptions: { projectService: false } },
-      rules: { [RULE]: ['error', { baseline }] },
+      rules: { [RULE]: ['error', { baseline: baseline.join(eol) }] },
     },
   });
   const [result] = await eslint.lintText(code, { filePath: inRepo(`apps/models/${file}`) });
@@ -100,12 +100,14 @@ describe('a listed function', () => {
 
   it('that shrinks must be written down', async () => {
     expect(await lint(fn('load', 119), baseline)).toEqual([
-      'shrunk: load is down to 119 lines (listed with 120). Run `pnpm lint:limits`.',
+      'shrunk: load is down to 119 lines (listed with 120). Run `pnpm lint:limits` in the root of the repository.',
     ]);
   });
 
   it('that is within the limit or gone must leave the list', async () => {
-    const gone = ['gone: load is listed with 120 lines and is no longer over the limit. Run `pnpm lint:limits`.'];
+    const gone = [
+      'gone: load is listed with 120 lines and is no longer over the limit. Run `pnpm lint:limits` in the root of the repository.',
+    ];
     expect(await lint(fn('load', 80), baseline)).toEqual(gone);
     expect(await lint('export const a = 1;\n', baseline)).toEqual(gone);
   });
@@ -117,6 +119,11 @@ describe('a listed function', () => {
   it('may move within its file', async () => {
     expect(await lint(`${fn('other', 5)}${fn('load', 120)}`, baseline)).toEqual([]);
     expect(await lint(`export const x = 1;\n\n\n${fn('load', 120)}`, baseline)).toEqual([]);
+  });
+
+  it('is read from a list with CRLF line ends', async () => {
+    const list = [listed('other', 101), ...baseline, ''];
+    expect(ids(await lint(fn('load', 120), list, 'src/Mutant.tsx', '\r\n'))).toEqual(['gone']);
   });
 
   it('is listed for its file only', async () => {
@@ -161,39 +168,69 @@ describe('names', () => {
 });
 
 describe('pnpm lint:limits', () => {
-  const entry = (name: string, value: number, metric = 'lines'): Entry => ({
-    workspace: 'apps/models',
-    file: 'src/a.ts',
+  const entry = (name: string, value: number, file = 'src/a.ts', workspace = 'apps/models'): Entry => ({
+    workspace,
+    file,
     name,
-    metric,
+    metric: 'lines',
     value,
   });
+  const complexity = (e: Entry): Entry => ({ ...e, metric: 'complexity' });
 
   it('lowers what shrank and removes what is gone', () => {
-    const { next, moved, refused } = shrink([entry('a', 150), entry('b', 130)], [entry('a', 140)]);
-    expect({ next, moved, refused }).toEqual({ next: [entry('a', 140)], moved: [], refused: [] });
+    const result = shrink([entry('a', 150), entry('b', 130)], [entry('a', 140)]);
+    expect(result).toEqual({ next: [entry('a', 140)], moved: [], grown: [], refused: [] });
   });
 
-  it('never raises a size and never adds a function', () => {
-    const { next, refused } = shrink([entry('a', 150)], [entry('a', 160), entry('b', 101)]);
+  it('never raises a size, and reports the function that grew', () => {
+    const { next, grown, refused } = shrink([entry('a', 150)], [entry('a', 160)]);
     expect(next).toEqual([entry('a', 150)]);
-    expect(refused).toEqual([entry('b', 101)]);
+    expect(grown).toEqual([{ from: entry('a', 150), to: entry('a', 160) }]);
+    expect(refused).toEqual([]);
   });
 
-  it('gives a renamed or moved function the entry of a vanished one that was at least as big', () => {
-    const moved = { ...entry('b', 140), workspace: 'packages/ui' };
-    const result = shrink([entry('a', 300), entry('c', 140)], [moved]);
-    expect(result.next).toEqual([moved]);
-    expect(result.moved).toEqual([{ from: entry('c', 140), to: moved }]);
-    expect(shrink([entry('a', 130)], [entry('b', 131)]).refused).toEqual([entry('b', 131)]);
-    expect(shrink([entry('a', 30, 'complexity')], [entry('b', 25)]).next).toEqual([]);
+  it.each([
+    ['moved to another file', entry('a', 140, 'src/b.ts')],
+    ['moved to another workspace', entry('a', 150, 'src/a.ts', 'packages/ui')],
+    ['renamed in its file', entry('b', 140)],
+  ])('carries the entry of a function %s', (_, to) => {
+    const result = shrink([entry('a', 150)], [to]);
+    expect(result).toEqual({ next: [to], moved: [{ from: entry('a', 150), to }], grown: [], refused: [] });
   });
 
-  it('keeps one line per entry, sorted, and reads it back', () => {
-    const entries = [entry('z', 101), entry('A > .map()', 25, 'complexity')];
+  it.each([
+    ['another name in another file', entry('b', 140, 'src/b.ts')],
+    ['another name in another workspace', entry('brandNew', 140, 'src/a.ts', 'apps/api')],
+    ['bigger than the vanished one', entry('b', 151)],
+    ['of the other metric', complexity(entry('b', 25))],
+  ])('does not add a function that is %s', (_, found) => {
+    const result = shrink([entry('a', 150)], [found]);
+    expect(result).toEqual({ next: [], moved: [], grown: [], refused: [found] });
+  });
+
+  it('gives one vanished entry to one function only', () => {
+    const { next, refused } = shrink(
+      [entry('a', 150)],
+      [entry('b', 140), entry('c', 130), entry('a', 120, 'src/b.ts')],
+    );
+    expect(next).toEqual([entry('a', 120, 'src/b.ts')]);
+    expect(refused).toEqual([entry('b', 140), entry('c', 130)]);
+  });
+
+  it('gives nothing away from a duplicate whose name is still there', () => {
+    const listedTwice = [entry('a', 550), entry('a', 500)];
+    const found = [entry('a', 456), entry('brandNew', 480), entry('a', 470, 'src/b.ts')];
+    const result = shrink(listedTwice, found);
+    expect(result.next).toEqual([entry('a', 456)]);
+    expect(result.refused).toEqual([entry('brandNew', 480), entry('a', 470, 'src/b.ts')]);
+  });
+
+  it('keeps one line per entry, sorted, and reads it back, also with CRLF', () => {
+    const entries = [entry('z', 101), complexity(entry('A > .map()', 25))];
     const text = formatEntries(entries);
     expect(text).toBe('src/a.ts: A > .map(): complexity 25\nsrc/a.ts: z: lines 101\n');
     expect(parseEntries('apps/models', text)).toEqual([...entries].reverse());
+    expect(parseEntries('apps/models', text.replaceAll('\n', '\r\n'))).toEqual([...entries].reverse());
   });
 });
 

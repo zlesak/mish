@@ -1,6 +1,7 @@
 // `pnpm lint:limits` (#533): writes the smaller sizes and removes the gone functions from the workspaces'
-// function-limits.txt (mish/function-limits in eslint.config.js). It never adds a function or raises a size. A function
-// that was renamed or moved takes over the entry of a vanished one that was at least as big.
+// function-limits.txt (mish/function-limits in eslint.config.js). It never raises a size, and adds an entry only in place
+// of a vanished one that was at least as big: the same name in another file (moved), or another name in the same file
+// (renamed). Anything else over a limit, and a listed function that grew, is printed and the command fails.
 import { existsSync, globSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { ESLint } from 'eslint';
@@ -17,7 +18,7 @@ export interface Entry {
 }
 
 export const parseEntries = (workspace: string, text: string): Entry[] =>
-  text.split('\n').flatMap((line) => {
+  text.split(/\r?\n/).flatMap((line) => {
     const [, file, name, metric, value] = /^(.+?): (.+): (lines|complexity) (\d+)$/.exec(line) ?? [];
     return file && name && metric ? [{ workspace, file, name, metric, value: Number(value) }] : [];
   });
@@ -29,31 +30,43 @@ export const formatEntries = (entries: readonly Entry[]): string =>
     .map((line) => `${line}\n`)
     .join('');
 
-/** The new baseline, and the functions over a limit that it cannot hold (`refused`). */
+/** The new lists, what moved, and what they cannot hold: functions that grew and functions not to be added. */
 export function shrink(listed: readonly Entry[], found: readonly Entry[]) {
   const id = (e: Entry) => [e.workspace, e.file, e.name, e.metric].join('\n');
+  const sameFile = (a: Entry, b: Entry) => a.workspace === b.workspace && a.file === b.file;
   const free = [...listed].sort((a, b) => b.value - a.value);
   const next: Entry[] = [];
-  const unmatched: Entry[] = [];
+  const grown: { from: Entry; to: Entry }[] = [];
+  let unmatched: Entry[] = [];
   for (const entry of [...found].sort((a, b) => b.value - a.value)) {
     const at = free.findIndex((old) => id(old) === id(entry));
     const [old] = at < 0 ? [] : free.splice(at, 1);
-    if (old) next.push({ ...entry, value: Math.min(old.value, entry.value) });
-    else unmatched.push(entry);
-  }
-  const moved: { from: Entry; to: Entry }[] = [];
-  const refused: Entry[] = [];
-  for (const entry of unmatched) {
-    // The smallest vanished entry that is big enough (`free` is sorted from the biggest).
-    const at = free.findLastIndex((old) => old.metric === entry.metric && old.value >= entry.value);
-    const [from] = at < 0 ? [] : free.splice(at, 1);
-    if (!from) refused.push(entry);
+    if (!old) unmatched.push(entry);
     else {
-      next.push(entry);
-      moved.push({ from, to: entry });
+      next.push({ ...entry, value: Math.min(old.value, entry.value) });
+      if (entry.value > old.value) grown.push({ from: old, to: entry });
     }
   }
-  return { next, moved, refused };
+  // A list may hold one name twice. While the function is still there, a surplus line of it is nobody's to take.
+  const present = new Set(found.map(id));
+  const vanished = free.filter((old) => !present.has(id(old)));
+  const moved: { from: Entry; to: Entry }[] = [];
+  const takeOver = (isSame: (old: Entry, entry: Entry) => boolean) => {
+    unmatched = unmatched.filter((entry) => {
+      // The smallest vanished entry that is big enough (`vanished` is sorted from the biggest).
+      const at = vanished.findLastIndex(
+        (old) => old.metric === entry.metric && old.value >= entry.value && isSame(old, entry),
+      );
+      const [from] = at < 0 ? [] : vanished.splice(at, 1);
+      if (!from) return true;
+      next.push(entry);
+      moved.push({ from, to: entry });
+      return false;
+    });
+  };
+  takeOver((old, entry) => old.name === entry.name && !sameFile(old, entry));
+  takeOver((old, entry) => old.name !== entry.name && sameFile(old, entry));
+  return { next, moved, grown, refused: unmatched };
 }
 
 async function measure(): Promise<Entry[]> {
@@ -90,7 +103,7 @@ async function main(): Promise<void> {
   const listed = baselines.flatMap((file) =>
     parseEntries(file.slice(0, -LIMITS_FILE.length - 1), readFileSync(inRepo(file), 'utf8')),
   );
-  const { next, moved, refused } = shrink(listed, await measure());
+  const { next, moved, grown, refused } = shrink(listed, await measure());
   for (const workspace of new Set(listed.concat(next).map((e) => e.workspace))) {
     const path = inRepo(`${workspace}/${LIMITS_FILE}`);
     const text = formatEntries(next.filter((e) => e.workspace === workspace));
@@ -100,10 +113,16 @@ async function main(): Promise<void> {
   const say = (e: Entry) => `${e.workspace}/${e.file}: ${e.name}: ${e.metric} ${e.value}`;
   for (const { from, to } of moved) console.log(`moved: ${say(from)} -> ${say(to)}`);
   console.log(`${listed.length} entries before, ${next.length} now.`);
-  if (refused.length) {
-    console.error(`Over a limit and not listed; split them (AR-06):\n${refused.map((e) => `  ${say(e)}`).join('\n')}`);
+  const fail = (title: string, lines: string[]) => {
+    if (!lines.length) return;
+    console.error(`${title}\n${lines.map((line) => `  ${line}`).join('\n')}`);
     process.exitCode = 1;
-  }
+  };
+  fail(
+    'Grown past their listed size; move the new code out of them (AR-06):',
+    grown.map(({ from, to }) => `${say(to)} (listed with ${from.value})`),
+  );
+  fail('Over a limit and not listed; split them (AR-06):', refused.map(say));
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) await main();

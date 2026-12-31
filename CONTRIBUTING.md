@@ -16,8 +16,12 @@ pnpm format:check                              # Prettier; opravit: pnpm format
 
 Lint hlídá i velikost funkcí v `src/` (AR-06, `mish/function-limits` v `eslint.config.js`). Funkci nad limitem, která
 v seznamu `function-limits.txt` balíčku není, nebo v něm je a vyrostla, rozdělte. Když se zmenší, zmizí, přejmenuje se
-nebo přesune, seznam upraví `pnpm lint:limits`: jen ubírá a snižuje, novou funkci ani větší číslo nezapíše. Při
-konfliktu v seznamu ponechte řádky obou stran a spusťte tentýž příkaz.
+nebo přesune, upravte seznam příkazem `pnpm lint:limits` v kořeni repozitáře. Ten ubírá a snižuje řádky a nikdy číslo
+nezvýší. Řádek zmizelé funkce přepíše nejvýš na jednu jinou, stejně velkou nebo menší: se stejným jménem v jiném
+souboru (přesun), nebo s jiným jménem v témže souboru (přejmenování); pozor, to druhé platí i pro novou funkci.
+Z funkcí stejného jména, z nichž některá zůstala, se nepřepisuje žádný. Přejmenování spolu s přesunem příkaz nepozná.
+Vyrostlé a nezapsané funkce vypíše a skončí chybou. Při konfliktu v seznamu ponechte řádky obou stran a spusťte
+tentýž příkaz.
 
 Jeden balíček: `pnpm --filter @mish/<jméno> test`. E2E a celý stack: [`e2e/README.md`](e2e/README.md) a
 [`docs/runbooks/e2e.md`](docs/runbooks/e2e.md).

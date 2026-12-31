@@ -250,14 +250,14 @@ const FUNCTION_LIMITS = {
 };
 const LIMITS_FILE = 'function-limits.txt';
 const limitsCache = new Map();
-// The baseline is read again when it changes, so a long-running editor sees an update.
+// The list is read again when it changes, so a long-running editor sees an update.
 const readLimits = (file) => {
   const changed = fs.statSync(file, { throwIfNoEntry: false })?.mtimeMs;
-  if (changed === undefined) return [];
+  if (changed === undefined) return '';
   if (limitsCache.get(file)?.changed !== changed) {
-    limitsCache.set(file, { changed, lines: fs.readFileSync(file, 'utf8').split('\n') });
+    limitsCache.set(file, { changed, text: fs.readFileSync(file, 'utf8') });
   }
-  return limitsCache.get(file).lines;
+  return limitsCache.get(file).text;
 };
 const keyName = (key) => (key.type === 'PrivateIdentifier' ? `#${key.name}` : String(key.name ?? key.value ?? '[]'));
 // The name of a function or class by where it stands; undefined for a node that only passes its name on.
@@ -300,16 +300,17 @@ const functionLimits = {
     schema: [
       {
         type: 'object',
-        // `baseline`: the lines of a list, instead of the workspace's file (tools/guards).
-        properties: { baseline: { type: 'array', items: { type: 'string' } } },
+        // `baseline`: the text of a list, instead of the workspace's file (tools/guards).
+        properties: { baseline: { type: 'string' } },
         additionalProperties: false,
       },
     ],
     messages: {
       over: '{{name}}: {{value}} {{unit}}, the limit is {{limit}}. Split it into smaller functions (AR-06).',
       grown: '{{name}} has grown to {{value}} {{unit}} (listed with {{listed}}). Move the new code out of it (AR-06).',
-      shrunk: '{{name}} is down to {{value}} {{unit}} (listed with {{listed}}). Run `pnpm lint:limits`.',
-      gone: '{{name}} is listed with {{listed}} {{unit}} and is no longer over the limit. Run `pnpm lint:limits`.',
+      shrunk:
+        '{{name}} is down to {{value}} {{unit}} (listed with {{listed}}). Run `pnpm lint:limits` in the root of the repository.',
+      gone: '{{name}} is listed with {{listed}} {{unit}} and is no longer over the limit. Run `pnpm lint:limits` in the root of the repository.',
       measured: '{{entry}}',
     },
   },
@@ -355,7 +356,7 @@ const functionLimits = {
         }
         const listed = new Map();
         const list = baseline ?? readLimits(path.join(root, workspaceKind, workspace, LIMITS_FILE));
-        for (const line of list) {
+        for (const line of list.split(/\r?\n/)) {
           const [, inFile, name, metric, value] = /^(.+?): (.+): (lines|complexity) (\d+)$/.exec(line) ?? [];
           if (inFile !== file) continue;
           const key = `${name}: ${metric}`;
