@@ -1,0 +1,63 @@
+name: Heavy checks
+
+# The heavy checks besides e2e, one call each: by e2e.yml for the PR label `full-ci` (those the PR's own path filters do
+# not start, so nothing runs twice) and by full-ci.yml at night and by hand (what the plan of tools/ci/full-ci-plan.mjs
+# says). Only called, so that an unlabeled PR shows one skipped entry `Checks`.
+on:
+  workflow_call:
+    inputs:
+      storybook:
+        type: boolean
+        required: true
+      viewer:
+        type: boolean
+        required: true
+      content:
+        type: boolean
+        required: true
+      security:
+        type: boolean
+        required: true
+      backup:
+        type: boolean
+        required: true
+    outputs:
+      storybook:
+        value: ${{ jobs.storybook.result }}
+      viewer:
+        value: ${{ jobs.viewer.result }}
+      content:
+        value: ${{ jobs.content.result }}
+      security:
+        value: ${{ jobs.security.result }}
+      backup:
+        value: ${{ jobs.backup.result }}
+
+permissions:
+  contents: read
+
+jobs:
+  storybook:
+    name: UI kit Storybook, unless its paths start it
+    if: inputs.storybook
+    uses: ./.github/workflows/storybook.yml
+
+  viewer:
+    name: Viewer Storybook, unless its paths start it
+    if: inputs.viewer
+    uses: ./.github/workflows/viewer-storybook.yml
+
+  content:
+    name: Content Storybook, unless its paths start it
+    if: inputs.content
+    uses: ./.github/workflows/content-storybook.yml
+
+  security:
+    name: Security scan, unless its paths start it
+    if: inputs.security
+    uses: ./.github/workflows/security-scan.yml
+
+  backup:
+    name: Backup test, unless its paths start it
+    if: inputs.backup
+    uses: ./.github/workflows/backup-restore.yml

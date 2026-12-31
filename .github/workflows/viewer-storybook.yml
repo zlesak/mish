@@ -1,5 +1,4 @@
 name: 3D viewer Storybook
-run-name: ${{ inputs.full_ci_id && format('{0} [full-ci {1}]', github.workflow, inputs.full_ci_id) || github.event.pull_request.title || github.event.head_commit.message || github.workflow }}
 
 # @mish/3d-viewer (#20): axe on every story in light and dark plus 320 px reflow (FE-04, #39), and proof that the
 # test model is really drawn by WebGL 2 on the runner (no GPU: Chromium uses SwiftShader). Full Chromium
@@ -8,7 +7,7 @@ run-name: ${{ inputs.full_ci_id && format('{0} [full-ci {1}]', github.workflow, 
 # context again; the rest stays in Chromium (one engine is enough for axe and reflow, ~15 s instead of ~1 min).
 # When (variant B, docs/runbooks/ci.md): on a PR that clearly touches the viewer or the design system (paths below,
 # = PR_PATHS in tools/ci/full-ci-plan.mjs); after a change of the wider inputs (dependencies, .nvmrc, i18n) in the next
-# nightly run on main; for the PR label `full-ci` and by hand (full-ci.yml dispatches it).
+# nightly run on main; for the PR label `full-ci` (e2e.yml calls it through checks.yml) and by hand.
 on:
   pull_request:
     paths:
@@ -17,18 +16,20 @@ on:
       - packages/tokens/**
       - stylelint.config.js
       - .github/workflows/viewer-storybook.yml
-  workflow_dispatch:
+  # checks.yml (the label full-ci, the night, by hand).
+  workflow_call:
     inputs:
-      full_ci_id:
-        description: Set by full-ci.yml to find this run again (run-name); leave empty by hand
-        type: string
-        default: ''
+      called:
+        type: boolean
+        default: true
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: viewer-storybook-${{ github.ref }}
+  # A called run belongs to its caller, whose own group decides what it cancels.
+  group: viewer-storybook-${{ inputs.called && github.run_id || github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:

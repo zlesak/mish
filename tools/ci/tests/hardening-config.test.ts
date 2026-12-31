@@ -235,7 +235,7 @@ describe('workflows', () => {
     parse(read(`.github/workflows/${name}`)) as { jobs: Record<string, { steps: { run?: string; with?: unknown }[] }> };
   const runs = (name: string) =>
     Object.values(workflow(name).jobs)
-      .flatMap((job) => job.steps)
+      .flatMap((job) => job.steps ?? []) // a job calling another workflow has none
       .map((step) => step.run ?? '')
       .join('\n');
 
@@ -281,7 +281,7 @@ describe('workflows', () => {
     const scanners = [
       ...(Object.values(workflow('security-scan.yml').jobs) as Job[]),
       ...(Object.values(workflow('e2e.yml').jobs) as Job[]).filter((job) =>
-        job.steps.some((step) => /trivy-gate\.sh|sbom\.sh/.test(step.run ?? '')),
+        job.steps?.some((step) => /trivy-gate\.sh|sbom\.sh/.test(step.run ?? '')),
       ),
     ];
     expect(scanners.length).toBe(3);

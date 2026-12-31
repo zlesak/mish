@@ -13,16 +13,17 @@
 // of a renamed file; use the API form instead, whose entries carry `previous_filename` (both names are used).
 // --files-json reads the JSON of pulls/<N>/files (array(s) of { filename, previous_filename? } or of plain strings).
 //
-// Prints JSON { checks: string[], fullCiAdvised: boolean, fullCiRequired: boolean }. --full-ci adds `Full CI result`, the one PR check that
-// full-ci.yml reports for the runs the label `full-ci` dispatches (those runs do not show up on the PR themselves). fullCiAdvised: the PR changes inputs whose Storybooks run only at night
-// (lockfile, i18n), so the guard should treat it as RISKY.
+// Prints JSON { checks: string[], fullCiAdvised: boolean, fullCiRequired: boolean }. --full-ci adds `Full CI result`,
+// the check of e2e.yml that sums up what the label `full-ci` adds to the PR's run; not for a docs-only PR, which e2e.yml
+// does not run (nothing heavy tests documentation). fullCiAdvised: the PR changes inputs whose Storybooks run only at
+// night (lockfile, i18n), so the guard should treat it as RISKY.
 // fullCiRequired: the PR changes the CI itself (.github/workflows, tools/ci, tools/guards, renovate.json, the gate
 // scripts): RISKY always, so the guard must require the label `full-ci` (and call this script with --full-ci) and a person's approval.
 import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parse } from 'yaml';
-import { any, fullCiAdvised, fullCiRequired, needsImageScan } from './full-ci-plan.mjs';
+import { any, fullCiAdvised, fullCiRequired, needsImageScan, onlyDocs } from './full-ci-plan.mjs';
 
 const WORKFLOWS = path.resolve(import.meta.dirname, '../../.github/workflows');
 
@@ -37,22 +38,11 @@ const WORKFLOWS = path.resolve(import.meta.dirname, '../../.github/workflows');
  */
 export const CONDITIONS = {
   'e2e.yml/scan': needsImageScan,
-  // firefox and webkit: dispatched runs only (nightly, the label full-ci, by hand), never on a PR.
+  // The label full-ci only (and the night, by hand); `full-result` stands for them (--full-ci).
   'e2e.yml/engines': () => false,
-  // Skipped without the label; with it, `result` stands for the dispatched runs (--full-ci).
-  'full-ci.yml/plan': () => false,
-  'full-ci.yml/dispatch': () => false,
-  'full-ci.yml/result': () => false,
+  'e2e.yml/checks': () => false,
+  'e2e.yml/full-result': () => false,
 };
-
-/**
- * Jobs of a PR workflow that never run on a PR: their `if:` holds only on workflow_dispatch (tested against the
- * workflow). Named one by one, so a new job cannot slip out of the expected checks by a condition.
- */
-export const DISPATCHED_ONLY = [
-  // The authorization sweep (#365): `needs.images.outputs.authz`, set by the plan only under workflow_dispatch.
-  'e2e.yml/authz',
-];
 
 /**
  * Jobs with an `if:` that is always true on a PR (`event_name == 'pull_request'`, chromium is always planned: its three
@@ -72,19 +62,18 @@ export const readWorkflow = (file) => /** @type {Workflow} */ (parse(readFileSyn
 export const workflowFiles = () => readdirSync(WORKFLOWS).filter((file) => file.endsWith('.yml'));
 
 /**
- * The check names of a job: its name with every `${{ matrix.<key> }}` filled in, one name per combination. The engines
- * come from the run (`browsers`); any other matrix key from the job's own literal list (the chromium shards, the perf halves).
+ * The check names of a job: its name with every `${{ matrix.<key> }}` filled in from the job's own literal list (the
+ * chromium shards, the perf halves), one name per combination.
  * @param {Job} job
  * @param {string} key
- * @param {string[]} browsers engines of the run (the e2e matrix)
  * @returns {string[]}
  */
-export function jobNames(job, key, browsers) {
+export function jobNames(job, key) {
   /** @type {string[]} */
   let names = [job.name ?? key];
   for (const match of (job.name ?? '').matchAll(/\$\{\{ matrix\.([\w-]+) \}\}/g)) {
     const variable = match[1] ?? '';
-    const values = variable === 'browser' ? browsers : job.strategy?.matrix?.[variable];
+    const values = job.strategy?.matrix?.[variable];
     if (!Array.isArray(values)) throw new Error(`job ${key}: matrix.${variable} is not a literal list`);
     names = names.flatMap((name) => values.map((value) => name.replace(`\${{ matrix.${variable} }}`, String(value))));
   }
@@ -104,20 +93,16 @@ export function prChecks(file, files) {
   const ignore = pr?.['paths-ignore'];
   if (ignore && files.every((changed) => any(ignore, [changed]))) return [];
   return Object.entries(workflow.jobs).flatMap(([key, job]) => {
-    if (DISPATCHED_ONLY.includes(`${file}/${key}`)) return [];
     const condition = CONDITIONS[`${file}/${key}`];
     if (condition && !condition(files)) return [];
-    return jobNames(job, key, ['chromium']);
+    return jobNames(job, key);
   });
 }
 
-/**
- * The check that stands for the runs the label `full-ci` dispatches. Runs started by workflow_dispatch do not appear
- * among a PR's checks, so full-ci.yml waits for them in the job `result` and reports one check on the PR.
- */
+/** The check of e2e.yml that sums up what the label `full-ci` adds to the PR's run. */
 export function fullCiChecks() {
-  const result = readWorkflow('full-ci.yml').jobs.result;
-  if (!result?.name) throw new Error('full-ci.yml has no named job `result`');
+  const result = readWorkflow('e2e.yml').jobs['full-result'];
+  if (!result?.name) throw new Error('e2e.yml has no named job `full-result`');
   return [result.name];
 }
 
@@ -152,7 +137,8 @@ export function filesFromJson(text) {
  */
 export function expectedChecks(files, options = {}) {
   const checks = workflowFiles().flatMap((file) => prChecks(file, files));
-  if (options.fullCi) checks.push(...fullCiChecks());
+  const docsOnly = files.length > 0 && onlyDocs(files);
+  if (options.fullCi && !docsOnly) checks.push(...fullCiChecks());
   return {
     checks: [...new Set(checks)],
     fullCiAdvised: fullCiAdvised(files),
