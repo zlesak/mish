@@ -206,6 +206,20 @@ describe('a Moodle book becomes a draft chapter', () => {
     expect(content.blocks.map((b) => b.type)).toEqual(['header', 'paragraph']);
   });
 
+  it('the headings of pages left out do not count against the limit', async () => {
+    const zip = pages(long, long, long, long, long, '<p>krátká</p>');
+    const { summary, content } = await run(zip, { ...IMPORT_LIMITS, documentBytes: 400 });
+    expect(summary.subchapters).toBe(1);
+    expect(content.blocks.map((b) => b.type)).toEqual(['header', 'paragraph']);
+  });
+
+  it('after ten pages that did not fit, the rest is listed without being tried', async () => {
+    const zip = pages('<p>první</p>', ...Array.from({ length: 10 }, () => long), '<p>krátká</p>');
+    const { summary } = await run(zip, { ...IMPORT_LIMITS, documentBytes: 4 * 1024 });
+    expect(summary.subchapters).toBe(1);
+    expect(summary.skipped.map((s) => s.source)).toEqual(Array.from({ length: 11 }, (_, i) => `p${i + 1}.html`));
+  });
+
   it('the only page is over the document limit: nothing is taken over', async () => {
     await expect(run(pages(long), { ...IMPORT_LIMITS, documentBytes: 4 * 1024 })).rejects.toMatchObject({
       name: 'NothingImportedError',

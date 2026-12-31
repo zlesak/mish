@@ -48,6 +48,12 @@ export class NothingImportedError extends Error {
   }
 }
 
+/**
+ * Pages tried that did not fit the document. Past them the rest is listed unread, so a huge book ends with what it has
+ * instead of running into the read limit or the conversion deadline.
+ */
+const MAX_PAGES_OVER_DOCUMENT = 10;
+
 /** At most this many `skipped` items reach the summary (the result stays small); the rest is counted. */
 export const MAX_SKIPPED_ITEMS = 200;
 
@@ -88,6 +94,7 @@ export async function importMoodleArchive(
   const takenOver: (readonly ContentBlock[])[] = [];
   /** UTF-8 JSON bytes of the blocks so far (headings counted roughly by their text). */
   let documentBytes = 0;
+  let overDocument = 0;
   /** Pages already reported as PAGE_ENCODING: several items may use one. */
   const unsurePages = new Set<string>();
   /** Data URLs already built in this import, by archive entry (an image used twice is read once). */
@@ -161,6 +168,10 @@ export async function importMoodleArchive(
       skipped.push({ code: 'CONTENT_LIMIT', source: sub.htmlPath, params: { reason: 'blocks' } });
       break;
     }
+    if (overDocument >= MAX_PAGES_OVER_DOCUMENT) {
+      skipped.push({ code: 'CONTENT_LIMIT', source: sub.htmlPath, params: { reason: 'document' } });
+      continue;
+    }
     const body = await readSubchapterHtml(archive, sub, {
       signal,
       limits,
@@ -177,7 +188,8 @@ export async function importMoodleArchive(
     const title = sub.title.trim() || (sub.htmlPath.split('/').pop() ?? '').replace(/\.[^.]+$/, '') || '—';
     const heading = escapeText(title.slice(0, 500));
     blocks.push({ id: nextId(), type: 'header', data: { text: heading, level: 1 } });
-    documentBytes += Buffer.byteLength(heading) + 80;
+    const headingBytes = Buffer.byteLength(heading) + 80;
+    documentBytes += headingBytes;
     subchapters++;
     try {
       const page = await htmlToBlocks(body, {
@@ -195,6 +207,8 @@ export async function importMoodleArchive(
         skipped.push({ code: 'CONTENT_LIMIT', source: sub.htmlPath, params: { reason: 'document' } });
         blocks.pop(); // the subchapter heading of the page left out
         subchapters--;
+        documentBytes -= headingBytes;
+        overDocument++;
       } else {
         documentBytes += pageBytes;
         blocks.push(...page.blocks);
