@@ -148,11 +148,12 @@
   line-height: var(--mish-text-label-line-height);
 }
 
-.compact .file {
+/* :where keeps the narrow rules below stronger (#973). */
+:where(.compact) .file {
   grid-template-columns: var(--file-type) minmax(0, 1fr) auto;
 }
 
-.compact .detail {
+:where(.compact) .detail {
   grid-column: 2 / -1;
 }
 
