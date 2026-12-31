@@ -6,7 +6,7 @@ import { TextSelection } from '@tiptap/pm/state';
 import type { Editor } from '@tiptap/core';
 import type { ContentBlock } from '@mish/content';
 import { createChapterEditor } from '../../../src/editor/content/createEditor';
-import { setByPart } from '../../../src/editor/content/parts';
+import { BLOCK_IDS_META, setByPart } from '../../../src/editor/content/parts';
 
 globalThis.ClipboardEvent ??= class extends Event {} as unknown as typeof ClipboardEvent;
 
@@ -129,6 +129,40 @@ describe.each([
     expect(blocks().map((block) => block.split(':')[0])).toEqual(['a', 'a1', 'b', 'b1', 'c', 'c1']);
   });
 
+  it.each<[string, ContentBlock, string]>([
+    ['a table', { id: 'b1', type: 'table', data: { withHeadings: false, content: [['x', 'dva']] } }, 'dva'],
+    ['a quote', { id: 'b1', type: 'quote', data: { text: 'dva', caption: '', alignment: 'left' } }, 'dva'],
+  ])('takes a subchapter ending with %s with an empty caption', (_what, last, text) => {
+    open(byPart, [...BLOCKS.slice(0, 3), last, ...BLOCKS.slice(4)]);
+    const captions = () => editor.state.doc.content.content.filter((node) => node.type.name === 'caption').length;
+    expect(captions()).toBe(1);
+    select(edge('Beta'));
+    select(edge('Beta'), edge(text, true));
+    const html = cut();
+    expect(blocks().map((block) => block.split(':')[0])).toEqual(['a', 'a1', 'c', 'c1']);
+    expect(captions()).toBe(0);
+    select(edge('Alfa'));
+    paste(html);
+    expect(blocks()[0]).toBe('b:Beta');
+    expect(captions()).toBe(1);
+  });
+
+  it('keeps the name of an empty subchapter with an empty line under it when only the name is cut', () => {
+    open(byPart, [...BLOCKS.slice(0, 3), p('b1', ''), ...BLOCKS.slice(4)]);
+    select(edge('Beta'));
+    select(edge('Beta'), edge('Beta', true));
+    cut();
+    expect(blocks().map((block) => block.split(':')[0])).toEqual(['a', 'a1', 'b', 'b1', 'c', 'c1']);
+  });
+
+  it('keeps the name where the cut starts inside it', () => {
+    open(byPart);
+    select(edge('Beta') + 1);
+    select(edge('Beta') + 1, edge('dva', true));
+    cut();
+    expect(blocks()).toContain('b:B');
+  });
+
   it('takes the last subchapter and the empty line under it', () => {
     open(byPart, [...BLOCKS, p('end', '')]);
     select(edge('Gama'));
@@ -139,6 +173,32 @@ describe.each([
 });
 
 describe('cut and copy across the whole chapter', () => {
+  it('cuts only what is selected where the selection ends inside a text', () => {
+    open(false);
+    select(edge('Beta'), edge('dva') + 1);
+    cut();
+    expect(editor.state.doc.textContent).toBe('AlfajednavaGamatri');
+  });
+
+  it('takes a subchapter selected up to the next name, which stays', () => {
+    open(false);
+    select(edge('Beta'), edge('Gama'));
+    const html = cut();
+    expect(blocks()).toEqual(['a:Alfa', 'a1:jedna', 'c:Gama', 'c1:tri']);
+    select(edge('Alfa'));
+    paste(html);
+    expect(blocks()).toEqual(['b:Beta', 'b1:dva', 'a:Alfa', 'a1:jedna', 'c:Gama', 'c1:tri']);
+  });
+
+  it('refuses a change of a hidden subchapter, the new block ids aside', () => {
+    open(true);
+    const change = () => editor.state.tr.insertText('x', edge('tri'));
+    editor.view.dispatch(change());
+    expect(blocks()).toEqual(ALL);
+    editor.view.dispatch(change().setMeta(BLOCK_IDS_META, true));
+    expect(blocks()).toContain('c1:xtri');
+  });
+
   it('takes two subchapters, and the only one', () => {
     open(false);
     select(edge('Beta'), edge('tri', true));

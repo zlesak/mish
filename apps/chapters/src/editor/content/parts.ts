@@ -298,12 +298,14 @@ function wholeParts({ doc, selection }: EditorState): { from: number; to: number
   let to: number;
   if ($to.depth === 1 && $to.parentOffset === 0 && isTitle($to.parent)) to = $to.before();
   else {
-    if ($to.parentOffset < $to.parent.content.size) return null;
+    // Still in the name's own block: the name alone, whatever stands under it.
+    if ($to.parentOffset < $to.parent.content.size || $to.index(0) === $from.index(0)) return null;
     to = $to.after(1);
-    // No more text in its last block (a list, a table), and nothing but empty lines up to the next name.
+    // No more text in its last block (a list, a table), and nothing but empty lines and empty captions up to the next
+    // name.
     if ((Selection.findFrom(doc.resolve($to.after()), 1, true)?.from ?? Infinity) < to) return null;
-    for (let next = doc.nodeAt(to); next?.type.name === 'paragraph' && !next.content.size; next = doc.nodeAt(to))
-      to += next.nodeSize;
+    const blank = (node: PmNode) => ['paragraph', 'caption'].includes(node.type.name) && !node.content.size;
+    for (let next = doc.nodeAt(to); next && blank(next); next = doc.nodeAt(to)) to += next.nodeSize;
     const next = doc.nodeAt(to);
     if (next && !isTitle(next)) return null;
   }
