@@ -3,7 +3,7 @@
 // truth: the server's version wins unless the local one is newer (see `shouldOffer`), and nothing is ever merged.
 // A write that fails (quota: a chapter with large images, private window) is only logged, never thrown at the editor.
 
-/** The name the sign-out in `@mish/auth` deletes (V11-3); change both or neither. */
+/** The name the sign-out in `@mish/auth` deletes (V11-3); the shell's tests/auth/localData.test.ts holds the two together. */
 export const DRAFT_DB = 'mish-drafts';
 const STORE = 'drafts';
 
