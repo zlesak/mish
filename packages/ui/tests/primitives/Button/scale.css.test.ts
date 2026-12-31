@@ -42,4 +42,10 @@ describe('scale of buttons (#994)', () => {
     expect(label).toContain('grid-area: 1 / 1 / auto / -1;');
     expect(label).toContain('min-block-size: var(--mish-size-control);');
   });
+
+  it('the controls of the filter row follow the scale, the fields of its panel stay 44 px like the other fields', () => {
+    const bar = read('patterns/FilterBar/FilterBar.module.css');
+    expect(rule(bar, '.row .sortSelect')).toContain('min-block-size: var(--mish-size-control);');
+    expect(bar).toMatch(/\.sortSelect,\s*\.select \{[^}]*min-block-size: var\(--mish-size-target-min\);/);
+  });
 });

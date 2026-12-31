@@ -116,7 +116,7 @@
 .select {
   min-inline-size: 0;
   max-inline-size: 100%;
-  min-block-size: var(--mish-size-control);
+  min-block-size: var(--mish-size-target-min);
   padding-inline: var(--mish-space-3) var(--mish-space-2);
   border: var(--mish-border-width) solid var(--mish-color-border-strong);
   border-radius: var(--mish-radius-md);
@@ -128,6 +128,11 @@
 .sortSelect {
   font-family: var(--mish-text-label-family);
   font-weight: var(--mish-text-label-weight);
+}
+
+/* In the row it stands beside buttons; in the panel of a narrow bar it is a field like the others. */
+.row .sortSelect {
+  min-block-size: var(--mish-size-control);
 }
 
 .panel {

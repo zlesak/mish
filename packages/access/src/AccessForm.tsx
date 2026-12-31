@@ -7,6 +7,7 @@ import { useListGroups } from '@mish/api-client/courses';
 import { failureMessage, useFullSearchNote, usePartialNote, useTranslation } from '@mish/i18n';
 import { Button } from '@mish/ui/button';
 import { DateField } from '@mish/ui/date-field';
+import { linkButtonClass } from '@mish/ui/link-button';
 import { Notification, useRetryFocus } from '@mish/ui/notification';
 import { Select } from '@mish/ui/select';
 import { SelectDialog } from '@mish/ui/select-dialog';
@@ -293,7 +294,7 @@ export default function AccessForm({
           ) : groupOptions.length === 0 ? (
             <p>
               {t('add.group.empty')}{' '}
-              <Link className={styles.quietLink} to={groupsHref}>
+              <Link className={linkButtonClass('secondary')} to={groupsHref}>
                 {t('add.group.create')}
               </Link>
             </p>
