@@ -1,8 +1,9 @@
-import { Body, Controller, Delete, Get, HttpCode, Post, Put, Query, Res } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Inject, Post, Put, Query, Res } from '@nestjs/common';
 import type { Response } from 'express';
 import type { z } from 'zod';
 import {
   CurrentPrincipal,
+  KIT_MATRIX,
   ListFilter,
   LoadedResource,
   Operation,
@@ -10,9 +11,11 @@ import {
   unwrap,
   ZodBody,
   type PendingFilter,
+  type PermissionMatrix,
   type Principal,
   type ResourceFacts,
 } from '@mish/service-kit';
+import { readableQuizFilter } from './access';
 import {
   deleteQuerySchema,
   listQuerySchema,
@@ -55,20 +58,23 @@ export class QuizzesController {
   constructor(
     private readonly quizzes: QuizzesService,
     private readonly issuesListing: IssuesListing,
+    @Inject(KIT_MATRIX) private readonly matrix: PermissionMatrix,
   ) {}
 
   @Get()
   @Operation('listQuizzes', { filter: true })
   list(
     @Query() raw: Record<string, unknown>,
-    @ListFilter() filter: PendingFilter,
+    // The kit binds a filter route to its @ListFilter. The guard's filter covers every action of listQuizzes, so it
+    // includes quiz.list-issues; neither list below uses it.
+    @ListFilter() _filter: PendingFilter,
     @CurrentPrincipal() principal: Principal,
   ): Promise<{ total: number; page: number; elements: QuickQuizView[] }> {
     const query = parseQuery(listQuerySchema, raw);
     // QZ-047: `hasIssues=true` is the list of quizzes to repair, decided by quiz.list-issues alone.
-    return query.hasIssues === true
-      ? this.issuesListing.list(query, principal)
-      : this.quizzes.list(query, filter, principal, this.issuesListing.countFor(principal));
+    if (query.hasIssues === true) return this.issuesListing.list(query, principal);
+    const access = readableQuizFilter(this.matrix, principal);
+    return this.quizzes.list(query, access, principal, this.issuesListing.countFor(principal));
   }
 
   @Post()
