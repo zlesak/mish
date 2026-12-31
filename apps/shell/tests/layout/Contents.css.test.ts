@@ -50,6 +50,8 @@ describe('the width of a page with contents on a computer', () => {
   });
 
   it('#992: the running text of the information page keeps its measure', () => {
-    expect(read('info/InfoPage.module.css')).toMatch(/\.section p \{\s*max-inline-size: var\(--mish-size-measure\)/);
+    expect(read('info/InfoPage.module.css')).toMatch(
+      /\.section p:not\(\.placeholder\) \{\s*max-inline-size: var\(--mish-size-measure\)/,
+    );
   });
 });

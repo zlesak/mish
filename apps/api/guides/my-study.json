@@ -58,6 +58,8 @@
         "file": {
           "url": "/api/docs/images/my-study-study.webp"
         },
+        "width": 557,
+        "height": 676,
         "alt": "Část Moje studium se zprávou, že ve všech kvízech je poslední výsledek aspoň 60 % a není co zopakovat, s počty rozečtených a dočtených kapitol a tabulkou výsledků: procvičení 81 %, průměr kvízu v pásmu 60 až pod 65 %",
         "caption": "Moje studium",
         "withBorder": true
@@ -108,6 +110,8 @@
         "file": {
           "url": "/api/docs/images/my-study-data.webp"
         },
+        "width": 557,
+        "height": 1162,
         "alt": "Část Data o mém učení s vysvětlením, tabulkou Co se o mně zaznamenalo podle druhu záznamu a zaškrtávacím polem Námitka proti sběru",
         "caption": "Data o mém učení",
         "withBorder": true

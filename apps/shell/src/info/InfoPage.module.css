@@ -23,7 +23,8 @@
 
 /* A computer: the page is as wide as the navigation, the lines of its text are not. */
 @media screen and (width >= 64rem) {
-  .section p {
+  /* The note is a box and reaches across the column, as cards do. */
+  .section p:not(.placeholder) {
     max-inline-size: var(--mish-size-measure);
   }
 }

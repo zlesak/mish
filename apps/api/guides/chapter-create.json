@@ -50,6 +50,8 @@
         "file": {
           "url": "/api/docs/images/chapter-create-content.webp"
         },
+        "width": 1280,
+        "height": 900,
         "alt": "Editor nové kapitoly s názvem Kyčelní kloub, panelem Kontrola, lištou formátování a první větou textu",
         "caption": "Nová kapitola v editoru",
         "withBorder": true
@@ -132,6 +134,8 @@
         "file": {
           "url": "/api/docs/images/chapter-create-models.webp"
         },
+        "width": 1152,
+        "height": 532,
         "alt": "Panel Modely podkapitol: výchozí model Stehenní kost (femur) a tři podkapitoly, každá s vybraným modelem",
         "caption": "Modely podkapitol",
         "withBorder": true
@@ -182,6 +186,8 @@
         "file": {
           "url": "/api/docs/images/chapter-create-area.webp"
         },
+        "width": 560,
+        "height": 400,
         "alt": "Dialog Propojit text s oblastí modelu s poli Model, Textura a Oblast a tlačítkem Propojit",
         "caption": "Propojení textu s oblastí",
         "withBorder": true
@@ -247,6 +253,8 @@
         "file": {
           "url": "/api/docs/images/chapter-create-import.webp"
         },
+        "width": 560,
+        "height": 528,
         "alt": "Dialog Import z Moodle s výběrem výchozího modelu kapitoly a místem pro soubor ZIP",
         "caption": "Import knihy z Moodle",
         "withBorder": true
