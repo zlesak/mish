@@ -2,8 +2,9 @@
 // lists · "Vložit" and, inside a table, "Úpravy tabulky"), WAI-ARIA toolbar pattern (one Tab stop, arrow keys, Home/End),
 // a tooltip with the shortcut on every icon, and an overflow: what does not fit in the row moves into "Další", the row
 // never wraps and the page never scrolls sideways. No font, size, colour or alignment tools: chapters have no text
-// styling (M2), the students' renderer would ignore it. In a long chapter the row stays at the top of the window
-// (editor.css). The editor commands stay in TiptapEditor.tsx.
+// styling (M2), the students' renderer would ignore it. Entering a table moves nothing: the row is always measured
+// with the room for its tools, and where they have none, they are the first items of "Další". In a long chapter the row
+// stays at the top of the window (editor.css). The editor commands stay in TiptapEditor.tsx.
 import {
   useCallback,
   useEffect,
@@ -120,15 +121,18 @@ export function shortcutText(shortcut: string, mac = isMac()): string {
 /** `aria-keyshortcuts`: both spellings, the platform's own one is the one that works. */
 const ariaShortcut = (shortcut: string) => `${shortcut.replace('Mod', 'Control')} ${shortcut.replace('Mod', 'Meta')}`;
 
-/** Which buttons leave the row first when it is too narrow: history and lists before the formats (bold goes last). */
+/**
+ * Which buttons leave the row first when it is too narrow: the rare formats, then history (a tablet has no shortcut for
+ * it, so it stays long), lists and the link, then the common formats (bold goes last).
+ */
 const LEAVES_FIRST = [
+  'code',
+  'strike',
   'undo',
   'redo',
   'orderedList',
   'bulletList',
   'link',
-  'code',
-  'strike',
   'underline',
   'italic',
   'bold',
@@ -145,10 +149,10 @@ interface Item {
 }
 /** The row's focusable items in DOM order: buttons and the select; menu popovers live outside the row. */
 function itemsOf(bar: HTMLElement): Item[] {
-  // Not the buttons of a menu's failure message, which floats over the page.
+  // Not the buttons of a menu's failure message, which floats over the page, nor of the room kept for a menu.
   const found = [...bar.querySelectorAll<HTMLButtonElement | HTMLSelectElement>('select, button')];
   return found
-    .filter((el) => !el.closest('[role=alert]'))
+    .filter((el) => !el.closest('[role=alert], [inert]'))
     .map((el) => ({
       el,
       key: el.dataset['toolItem'] ?? el.closest<HTMLElement>('[data-tool-wrap]')?.dataset['toolWrap'] ?? '',
@@ -184,22 +188,27 @@ export function EditorToolbar({ ready, tools, blockType, insertItems, tableItems
       live = false;
     };
   }, []);
-  // Overflow: how many icon buttons stay in the row (everything, until the row measures too wide).
-  const [width, setWidth] = useState(0);
+  // Overflow: how many icon buttons stay in the row and whether the table tools have their own button (everything, until
+  // the row measures too wide).
+  // The row's width and height, and the width of "Vložit": a change of the text size alone shows in its words.
+  const [size, setSize] = useState('');
   const [fit, setFit] = useState(Number.POSITIVE_INFINITY);
   const shown = Math.min(fit, tools.length);
   const hasTableMenu = tableItems.some((item) => !item.hidden);
+  const [tableFolded, setTableFolded] = useState(false);
 
   useEffect(() => {
     const bar = barRef.current;
     if (!bar || typeof ResizeObserver === 'undefined') return;
     const root = document.documentElement.style;
+    const words = bar.querySelector<HTMLElement>('[data-tool-wrap="insert"]')!;
     const observer = new ResizeObserver(() => {
-      setWidth(bar.clientWidth);
+      setSize(`${bar.clientWidth}x${bar.offsetHeight}x${words.offsetWidth}`);
       // The room it takes at the top while it sticks: 0 while the form is hidden (student preview).
       root.setProperty(TOOLS_HEIGHT_VAR, `${bar.offsetHeight}px`);
     });
     observer.observe(bar);
+    observer.observe(words);
     return () => {
       observer.disconnect();
       root.removeProperty(TOOLS_HEIGHT_VAR);
@@ -224,24 +233,28 @@ export function EditorToolbar({ ready, tools, blockType, insertItems, tableItems
     };
   }, []);
 
-  // A new width or a different set of items measures from the full row again; a row that is too wide loses its last
+  // A new size or a different set of items measures from the full row again; a row that is too wide loses its last
   // button into "Další". A layout effect: it runs before the paint, so nothing flickers. Layout is the external system
   // being measured, which is what an effect is for.
-  const layoutKey = `${width}|${tools.length}|${hasTableMenu}|${blockType.value}|${fontsReady}`;
+  const layoutKey = `${size}|${tools.length}|${blockType.value}|${fontsReady}`;
   const measuredRef = useRef('');
   useLayoutEffect(() => {
     const bar = barRef.current;
     if (!bar) return;
     if (measuredRef.current !== layoutKey) {
       measuredRef.current = layoutKey;
-      if (shown < tools.length) {
+      if (shown < tools.length || tableFolded) {
         // eslint-disable-next-line react-hooks/set-state-in-effect -- start again from the full row after a size change
         setFit(Number.POSITIVE_INFINITY);
+        setTableFolded(false);
         return;
       }
     }
-    if (bar.scrollWidth > bar.clientWidth && shown > 0) setFit(shown - 1);
-  }, [layoutKey, shown, tools.length]);
+    if (bar.scrollWidth <= bar.clientWidth) return;
+    // The table tools give up their button before any icon leaves.
+    if (!tableFolded) setTableFolded(true);
+    else if (shown > 0) setFit(shown - 1);
+  }, [layoutKey, shown, tools.length, tableFolded]);
 
   // Roving tabindex: the item last focused (or the first enabled one) is the row's only Tab stop.
   useLayoutEffect(() => {
@@ -250,6 +263,7 @@ export function EditorToolbar({ ready, tools, blockType, insertItems, tableItems
     const items = itemsOf(bar);
     const enabled = items.filter((item) => !item.el.disabled);
     const stop = enabled.find((item) => item.key === activeKey) ?? enabled[0];
+    for (const el of bar.querySelectorAll<HTMLButtonElement>('[inert] button')) el.tabIndex = -1;
     for (const item of items) {
       item.el.tabIndex = item === stop ? 0 : -1;
       // React Aria's Button passes no aria-keyshortcuts through: set it here from the shortcut it carries.
@@ -333,15 +347,18 @@ export function EditorToolbar({ ready, tools, blockType, insertItems, tableItems
       .map((tool) => tool.id),
   );
   const rowTools = tools.filter((tool) => !leaving.has(tool.id));
-  const overflow = tools
-    .filter((tool) => leaving.has(tool.id))
-    .map<ToolbarMenuItem>((tool) => ({
-      id: tool.id,
-      label: tool.label,
-      pressed: tool.pressed === true,
-      disabled: tool.disabled === true,
-      onPress: tool.onPress,
-    }));
+  const overflow = [
+    ...(tableFolded ? tableItems.filter((item) => !item.hidden) : []),
+    ...tools
+      .filter((tool) => leaving.has(tool.id))
+      .map<ToolbarMenuItem>((tool) => ({
+        id: tool.id,
+        label: tool.label,
+        pressed: tool.pressed === true,
+        disabled: tool.disabled === true,
+        onPress: tool.onPress,
+      })),
+  ];
 
   /** A divider before every group but the first that shows something. */
   const parts: ReactNode[] = [];
@@ -372,8 +389,15 @@ export function EditorToolbar({ ready, tools, blockType, insertItems, tableItems
       </Button>
     );
   };
-  const menuButton = (id: string, text: string, items: ToolbarMenuItem[]) => (
-    <span key={id} className="mish-editor-menu" data-tool-wrap={id}>
+  /** Without items the button only keeps its room, unseen and out of reach: the row does not move when they come. */
+  const menuButton = (id: string, text: string, items: ToolbarMenuItem[], reserved = false) => (
+    <span
+      key={id}
+      className="mish-editor-menu"
+      data-tool-wrap={id}
+      inert={reserved}
+      aria-hidden={reserved || undefined}
+    >
       <ToolbarMenu variant="quiet" items={actions(items)} onAction={menu(items)}>
         {text}
       </ToolbarMenu>
@@ -413,8 +437,9 @@ export function EditorToolbar({ ready, tools, blockType, insertItems, tableItems
   }
   push(divider());
   push(menuButton('insert', t('editor.toolbar.insert'), insertItems));
-  if (hasTableMenu) push(menuButton('tableTools', t('editor.toolbar.tableTools'), tableItems));
-  if (overflow.length > 0) push(menuButton('more', t('editor.toolbar.more'), overflow));
+  if (!tableFolded) push(menuButton('tableTools', t('editor.toolbar.tableTools'), tableItems, !hasTableMenu));
+  if (tableFolded || overflow.length > 0)
+    push(menuButton('more', t('editor.toolbar.more'), overflow, overflow.length === 0));
 
   return (
     <div ref={frameRef} className="mish-editor-bar">

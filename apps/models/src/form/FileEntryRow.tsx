@@ -68,6 +68,7 @@ export function FileEntryRow({
         : undefined;
   const meta = [
     entry.stored ? t('file.stored') : null,
+    entry.tookOver ? t('file.tookOver') : null,
     isBackground(entry) ? t('file.background') : null,
     isMain ? t('file.isMain') : null,
     entry.check.areas !== undefined ? t('file.areas', { count: entry.check.areas }) : null,

@@ -69,6 +69,8 @@ export interface FileEntry {
   readonly restoreMode?: GlbTextureMode;
   /** The answer about a GLB's own texture given before this model file replaced another (#805). */
   readonly answer?: GlbTextureMode;
+  /** Added under the name of a refused or failed file, whose place it took (MOD-044). */
+  readonly tookOver?: boolean;
 }
 
 /** The texture an areas file stays with whatever its own name says; undefined: it is paired by name. */
@@ -87,6 +89,31 @@ const keptWith = (entries: readonly FileEntry[], areas: FileEntry) => {
 const pairBase = (texture: FileEntry) => (texture.stored ? texture.label : defaultLabel(texture.file.name));
 
 const comparable = (name: string) => name.trim().normalize('NFC').toLowerCase();
+
+/** A file that did not get through: refused by the browser or the server, or broken off on the way. */
+const failed = ({ status }: FileEntry) => ['invalid', 'blocked', 'rejected', 'interrupted'].includes(status);
+
+/** The failed files a file named `name` takes the place of without a question (MOD-044). */
+export const failedNamesakes = (entries: readonly FileEntry[], name: string): FileEntry[] =>
+  entries.filter((e) => !e.stored && failed(e) && comparable(e.file.name) === comparable(name));
+
+/**
+ * `candidate` in the place of the failed file `old`: what was decided about that one holds for it too (the stored file
+ * it stands for, the texture of an areas file, the name for students, the answer about a GLB's own texture).
+ */
+export function takingOver(candidate: FileEntry, old: FileEntry): FileEntry {
+  const { replaced, standsFor, csvOf, answer } = old;
+  return {
+    ...candidate,
+    tookOver: true,
+    tookPlaceOf: [old.key, ...(old.tookPlaceOf ?? [])],
+    ...(replaced ? { replaced } : {}),
+    ...(standsFor ? { standsFor } : {}),
+    ...(csvOf ? { csvOf } : {}),
+    ...(answer ? { answer } : {}),
+    ...(old.label === defaultLabel(old.file.name) ? {} : { label: old.label }),
+  };
+}
 
 /** The stored tree of a model as getModel returns it (`Model.model`, model.yaml ModelFile). */
 export interface StoredFileNode {
@@ -175,7 +202,7 @@ export function afterSave(entries: readonly FileEntry[], sent: readonly FileEntr
   for (const entry of sent) {
     const place = entry.uploadId ? places.get(entry.uploadId) : undefined;
     if (!place) continue;
-    const { replaced: _replaced, standsFor: _standsFor, csvOf: _csvOf, ...kept } = entry;
+    const { replaced: _replaced, standsFor: _standsFor, csvOf: _csvOf, tookOver: _tookOver, ...kept } = entry;
     const parentKey = sent.find((e) => e.uploadId === place.parent)?.key;
     const fileName = entry.stored ? entry.stored.fileName : entry.file.name;
     saved.set(entry.uploadId!, {
@@ -219,13 +246,20 @@ const isTexture = (entry: FileEntry) => usable(entry) && isImage(entry) && !isBa
 
 const storedMain = (entry: FileEntry) => entry.stored?.role === 'MAIN_TEXTURE';
 
+/** The entry that holds the stored main texture's place: that texture, or the file replacing it. */
+const mainHolder = (entries: readonly FileEntry[]) =>
+  entries.find((e) => storedMain(e) || (e.replaced && storedMain(e.replaced)));
+
 /**
  * The main texture before the teacher chooses: the stored main texture or the picture replacing it, else the first
- * usable image (FILE-012).
+ * usable image (FILE-012). None while that replacement did not get through (MOD-044): no other image moves up, so it
+ * brings no finding about one.
  */
-export const defaultMainKey = (entries: readonly FileEntry[]): string | null =>
-  (entries.find((e) => storedMain(e) || (e.replaced && storedMain(e.replaced))) ?? entries.find(isTexture))?.key ??
-  null;
+export const defaultMainKey = (entries: readonly FileEntry[]): string | null => {
+  const holder = mainHolder(entries);
+  if (holder) return failed(holder) ? null : holder.key;
+  return entries.find(isTexture)?.key ?? null;
+};
 
 /**
  * The main texture the tree uses: none while a GLB keeps its own texture (`additional`, every image is an other
@@ -234,7 +268,10 @@ export const defaultMainKey = (entries: readonly FileEntry[]): string | null =>
 export function mainKeyFor(entries: readonly FileEntry[], choice: string | null, mode: GlbTextureMode): string | null {
   if (mode === 'additional') return null;
   const chosen = entries.find(
-    (e) => (e.key === choice || (choice !== null && e.tookPlaceOf?.includes(choice))) && isTexture(e),
+    (e) =>
+      (e.key === choice || (choice !== null && e.tookPlaceOf?.includes(choice))) &&
+      isTexture(e) &&
+      !(e.replaced && failed(e)),
   );
   return chosen ? chosen.key : defaultMainKey(entries);
 }
@@ -427,7 +464,10 @@ export function buildTree(
   const placeholder = '\u0000main';
   const files = clean.map((e) => ({ uploadId: e.uploadId!, fileName: pairName(entries, e), fileType: e.check.type! }));
   const firstImage = files.findIndex((f) => f.fileType === 'jpeg' || f.fileType === 'png');
-  if (glbOwn && firstImage >= 0)
+  // The same while the stored main texture's replacement did not get through (MOD-044).
+  const holder = mainHolder(entries);
+  const noMain = glbOwn || (!main && !!holder && failed(holder));
+  if (noMain && firstImage >= 0)
     files.splice(firstImage, 0, { uploadId: placeholder, fileName: placeholder, fileType: 'png' });
   const { tree, unplaced } = assembleFileTree(files);
   const named = (node: InputFileDesc): InputFileDesc => ({

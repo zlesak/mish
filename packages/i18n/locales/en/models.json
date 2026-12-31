@@ -421,6 +421,8 @@
     "retry": "Try again",
     "remove": "Remove",
     "textureName": "Name of texture {name} for students",
+    "tookOver": "replaced the earlier file",
+    "tookOverAnnounce": "{name}: replaced the earlier file that could not be used.",
     "stored": "stored file",
     "isMain": "main texture",
     "mainChoice": "Main texture",

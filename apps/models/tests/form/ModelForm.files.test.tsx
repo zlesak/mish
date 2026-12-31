@@ -2,7 +2,7 @@
 // #241 and #244 in the real form over a fake API (fetch): the teacher chooses the main texture whatever the upload order,
 // previews the model before saving, "Přejít na soubor" focuses and marks the row; editing a model shows its stored
 // files in their groups, a new file joins them (the model file is not uploaded again), removing is explicit.
-import { act, cleanup, configure, getConfig, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, configure, fireEvent, getConfig, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi, onTestFinished } from 'vitest';
 import { ApiError, followOperation, uploadFile } from '@mish/api-client';
@@ -1821,4 +1821,255 @@ describe('#821: the keyboard after a question about an added file', () => {
       expect(await screen.findByRole('dialog')).toBeTruthy();
     },
   );
+});
+
+describe('#921 a file added under the name of a refused or failed one takes its place', () => {
+  const badCsv = (name: string) => new File(['Hlavice bez barvy\n'], name, { type: 'text/csv' });
+  const badObj = () => new File(['nic\n'], 'femur.obj');
+  const group = (name: string) => screen.queryByRole('list', { name: t(`form.group.${name}`) });
+  const names = (list: string) =>
+    [...(group(list)?.querySelectorAll('li') ?? [])].map(
+      (li) => li.querySelector('span[class*="fileName"]')?.textContent,
+    );
+  const rowOf = (list: string, name: string) =>
+    within(group(list)!)
+      .getAllByRole('listitem')
+      .find((li) => li.textContent?.includes(name))!;
+  const said = (name: string) => screen.queryByText(t('file.tookOverAnnounce', { name }));
+
+  async function open() {
+    const user = userEvent.setup();
+    render(remote(i18n, '/models/new'));
+    await user.type(await screen.findByRole('textbox', { name: t('form.name') }), 'Femur');
+    return user;
+  }
+  /** The next server check of a file ends refused. */
+  const refuseNext = () =>
+    vi.mocked(followOperation).mockImplementationOnce(async (id: string) => ({
+      reason: 'finished',
+      operation: {
+        id,
+        kind: 'file-check',
+        state: 'failed',
+        created: 'x',
+        error: { code: 'VALIDATION_FAILED', errors: [{ code: 'IMAGE_BROKEN' }] },
+      } as never,
+    }));
+  const breakNext = () => vi.mocked(uploadFile).mockImplementationOnce(() => Promise.reject(new Error('net')));
+  const noQuestion = () => expect(screen.queryByRole('dialog')).toBeNull();
+  const tree = async (user: ReturnType<typeof userEvent.setup>) => {
+    await user.click(screen.getByRole('button', { name: t('form.saveDraft') }));
+    await waitFor(() => expect(sent('POST', '/api/models')).toHaveLength(1));
+    return (sent('POST', '/api/models')[0]!.body as { files: Node }).files;
+  };
+
+  it('a CSV the browser refused: the corrected one (other case and Unicode form) goes to its texture, and is said', async () => {
+    const user = await open();
+    await user.upload(fileInput(), [
+      obj(),
+      jpg('povrch.jpg'),
+      jpg('\u010d\u00e1sti.jpg'.normalize('NFD')),
+      badCsv('\u010d\u00e1sti.csv'),
+    ]);
+    await allClean(3);
+    expect(names('invalid')).toEqual(['\u010d\u00e1sti.csv']);
+    expect(said('\u010d\u00e1sti.csv')).toBeNull();
+    const corrected = '\u010d\u00e1sti.CSV'.normalize('NFD');
+    await user.upload(fileInput(), csv(corrected));
+    await allClean(4);
+    noQuestion();
+    expect(group('invalid')).toBeNull();
+    expect(names('areas')).toEqual([corrected]);
+    expect(rowOf('areas', corrected).textContent).toContain(t('file.tookOver'));
+    expect(said(corrected)!.closest('[role="status"]')).not.toBeNull();
+    expect((await tree(user)).relatedFiles![1]!.relatedFiles).toHaveLength(1);
+  });
+
+  it('a model file the browser refused, then one the server refused and one broken off: each gives way', async () => {
+    const user = await open();
+    await user.upload(fileInput(), badObj());
+    await waitFor(() => expect(names('invalid')).toEqual(['femur.obj']));
+    refuseNext();
+    await user.upload(fileInput(), obj());
+    await screen.findByText(t('file.status.rejected'));
+    expect(group('invalid')).toBeNull();
+    breakNext();
+    await user.upload(fileInput(), obj());
+    await screen.findByText(t('file.status.interrupted'));
+    noQuestion();
+    expect(names('model')).toEqual(['femur.obj']);
+    await user.upload(fileInput(), obj());
+    await allClean(1);
+    noQuestion();
+    expect(names('model')).toEqual(['femur.obj']);
+    expect(screen.queryByText(t('file.status.interrupted'))).toBeNull();
+  });
+
+  it('a texture the server refused: the new one takes its row and keeps the name typed for it; it stays the main one', async () => {
+    const user = await open();
+    await user.upload(fileInput(), obj());
+    refuseNext();
+    await user.upload(fileInput(), [jpg('a.jpg'), jpg('b.jpg')]);
+    await allClean(2);
+    const label = screen.getByRole('textbox', { name: t('file.textureName', { name: 'a.jpg' }) });
+    await user.clear(label);
+    await user.type(label, 'Povrch kosti');
+    await user.upload(fileInput(), jpg('a.jpg'));
+    await allClean(3);
+    noQuestion();
+    expect(names('textures')).toEqual(['a.jpg', 'b.jpg']);
+    expect((mainRadio('a.jpg') as HTMLInputElement).checked).toBe(true);
+    expect((await tree(user)).relatedFiles![0]).toMatchObject({ name: 'Povrch kosti', fileSenseType: 'MAIN_TEXTURE' });
+  });
+
+  it('the new file refused too: one row, its own reason only', async () => {
+    const user = await open();
+    await user.upload(fileInput(), badCsv('a.csv'));
+    await waitFor(() => expect(names('invalid')).toEqual(['a.csv']));
+    await user.upload(fileInput(), new File([], 'a.csv'));
+    await waitFor(() => expect(said('a.csv')).not.toBeNull());
+    expect(names('invalid')).toEqual(['a.csv']);
+    const alerts = screen.getAllByRole('alert').map((a) => a.textContent);
+    expect(alerts).toEqual([t('check.FILE_EMPTY', { file: 'a.csv' })]);
+  });
+
+  it('several at once: the ones of a refused name replace, the others are added', async () => {
+    const user = await open();
+    await user.upload(fileInput(), [badObj(), jpg('povrch.jpg'), badCsv('b.csv')]);
+    await allClean(1);
+    await user.upload(fileInput(), [csv('b.csv'), jpg('b.jpg'), obj()]);
+    await allClean(4);
+    noQuestion();
+    expect(group('invalid')).toBeNull();
+    expect([names('model'), names('textures'), names('areas')]).toEqual([
+      ['femur.obj'],
+      ['povrch.jpg', 'b.jpg'],
+      ['b.csv'],
+    ]);
+  });
+
+  it('an accepted file next to a refused one of its name stays: it is asked about, and keeping it changes nothing', async () => {
+    const user = await open();
+    await user.upload(fileInput(), csv('a.csv'));
+    await allClean(1);
+    await user.upload(fileInput(), badCsv('a.csv'));
+    await waitFor(() => expect(names('invalid')).toEqual(['a.csv']));
+    noQuestion();
+    await user.upload(fileInput(), csv('a.csv'));
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: t('conflict.keep') }));
+    expect([names('areas'), names('invalid')]).toEqual([['a.csv'], ['a.csv']]);
+    await user.upload(fileInput(), csv('a.csv'));
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: t('conflict.replace') }));
+    await allClean(1);
+    expect(names('areas')).toEqual(['a.csv']);
+    expect(group('invalid')).toBeNull();
+  });
+
+  it('the keyboard on the refused row goes to the new one', async () => {
+    const user = await open();
+    await user.upload(fileInput(), badCsv('a.csv'));
+    await waitFor(() => expect(names('invalid')).toEqual(['a.csv']));
+    act(() => removeButton('a.csv').focus());
+    // A drop: the focus stays where it is until the row is exchanged.
+    fireEvent.change(fileInput(), { target: { files: [csv('a.csv')] } });
+    await allClean(1);
+    await waitFor(() => expect(document.activeElement).toBe(rowOf('areas', 'a.csv')));
+  });
+
+  it('a late report of the replaced upload does not touch the new file', async () => {
+    const user = await open();
+    let report: ((sent: number, total: number) => void) | undefined;
+    vi.mocked(uploadFile).mockImplementationOnce(async (options) => {
+      report = options.onProgress;
+      throw new Error('net');
+    });
+    await user.upload(fileInput(), obj());
+    await screen.findByText(t('file.status.interrupted'));
+    await user.upload(fileInput(), obj());
+    await allClean(1);
+    act(() => report!(1, 2));
+    expect(screen.getAllByText(t('file.status.clean'))).toHaveLength(1);
+    expect(names('model')).toEqual(['femur.obj']);
+  });
+
+  it('the answer about a GLB own texture, given next to a refused model file, holds for the corrected one', async () => {
+    const user = await open();
+    refuseNext();
+    await user.upload(fileInput(), glb(1));
+    await screen.findByText(t('file.status.rejected'));
+    await user.upload(fileInput(), jpg('a.jpg'));
+    await user.click(
+      within(await screen.findByRole('dialog')).getByRole('button', { name: t('conflict.glb.additional') }),
+    );
+    await user.upload(fileInput(), glb(1));
+    await allClean(2);
+    noQuestion();
+    expect((await tree(user)).relatedFiles!.map((n) => n.fileSenseType)).toEqual(['OTHER_TEXTURE']);
+  });
+
+  it.each([
+    ['empty', new File([], 'femur.glb')],
+    ['garbage', new File(['nic'], 'femur.glb')],
+  ])('the answer about a GLB own texture holds through an %s second try', async (_, broken) => {
+    const user = await open();
+    breakNext();
+    await user.upload(fileInput(), glb(1));
+    await screen.findByText(t('file.status.interrupted'));
+    await user.upload(fileInput(), jpg('a.jpg'));
+    await user.click(
+      within(await screen.findByRole('dialog')).getByRole('button', { name: t('conflict.glb.additional') }),
+    );
+    await user.upload(fileInput(), broken);
+    await waitFor(() => expect(names('invalid')).toEqual(['femur.glb']));
+    await user.upload(fileInput(), broken);
+    await waitFor(() => expect(names('invalid')).toEqual(['femur.glb']));
+    await user.upload(fileInput(), glb(1));
+    await allClean(2);
+    noQuestion();
+    expect((await tree(user)).relatedFiles!.map((n) => n.fileSenseType)).toEqual(['OTHER_TEXTURE']);
+  });
+
+  it('a stored main texture: its refused replacement, then a broken one, is not the main one and adds no finding', async () => {
+    const user = userEvent.setup();
+    render(remote(i18n, '/models/m9/edit'));
+    await screen.findByRole('textbox', { name: t('form.name') });
+    refuseNext();
+    await user.upload(fileInput(), jpg('Povrch.jpg'));
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: t('conflict.replace') }));
+    await screen.findByText(t('file.status.rejected'));
+    const errors = () => screen.getAllByText(t('check.error'));
+    const own = () => [rowOf('textures', 'Povrch.jpg').textContent, errors().length];
+    expect(own()).toEqual([expect.not.stringContaining(t('file.isMain')), 1]);
+    await user.upload(fileInput(), new File([], 'Povrch.jpg'));
+    await waitFor(() => expect(names('invalid')).toEqual(['Povrch.jpg']));
+    expect(rowOf('invalid', 'Povrch.jpg').textContent).not.toContain(t('file.isMain'));
+    expect(errors()).toHaveLength(1);
+    // The corrected one takes the place of the stored main texture.
+    await user.upload(fileInput(), jpg('Povrch.jpg'));
+    await allClean(1);
+    expect((mainRadio('Povrch.jpg') as HTMLInputElement).checked).toBe(true);
+    await user.upload(fileInput(), new File([], 'other.jpg'));
+    await user.click(removeButton('Povrch.jpg'));
+    expect((mainRadio('Povrch') as HTMLInputElement).checked).toBe(true);
+  });
+
+  it('a refused replacement of a stored texture, corrected: still the replacement of the stored one', async () => {
+    const user = userEvent.setup();
+    render(remote(i18n, '/models/m9/edit'));
+    await screen.findByRole('textbox', { name: t('form.name') });
+    refuseNext();
+    await user.upload(fileInput(), jpg('femur.1001-parts1.jpg'));
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: t('conflict.replace') }));
+    await screen.findByText(t('file.status.rejected'));
+    await user.upload(fileInput(), jpg('femur.1001-parts1.jpg'));
+    await allClean(1);
+    noQuestion();
+    await user.click(screen.getByRole('button', { name: t('form.save') }));
+    await waitFor(() => expect(sent('PUT', '/api/models/m9')).toHaveLength(1));
+    const files = (sent('PUT', '/api/models/m9')[0]!.body as { files: { relatedFiles: object[] } }).files;
+    expect(files.relatedFiles[1]).toMatchObject({
+      replacesUploadId: 's-parts1',
+      relatedFiles: [{ uploadId: 's-csv1' }],
+    });
+  });
 });

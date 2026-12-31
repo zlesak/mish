@@ -1215,36 +1215,36 @@ describe('Tiptap adapter', () => {
       await ready();
       const toolbar = screen.getByRole('toolbar');
       expect(within(toolbar).queryByRole('button', { name: t('editor.toolbar.more') })).toBeNull();
-      room = 560; // 300 + 5 × 44 = 520 fits, 6 buttons do not; undo, redo, lists and the link leave first
+      room = 560; // 300 + 5 × 44 = 520 fits, 6 buttons do not; code, strike, undo, redo and numbering leave first
       act(() => resized());
-      await waitFor(() => expect(within(toolbar).queryByRole('button', { name: t('editor.toolbar.undo') })).toBeNull());
+      await waitFor(() => expect(within(toolbar).queryByRole('button', { name: t('editor.toolbar.code') })).toBeNull());
       expect(toolbar.querySelectorAll('.mish-editor-tool')).toHaveLength(5);
-      for (const name of ['bold', 'italic', 'underline', 'strike', 'code'])
+      for (const name of ['bold', 'italic', 'underline', 'link', 'bulletList'])
         expect(tool(t(`editor.toolbar.${name}`))).toBeTruthy();
       // What moved is in "Další", in the row's order, and works from there.
       const u = userEvent.setup();
       await openMenu(u, t('editor.toolbar.more'));
       expect(screen.getAllByRole('menuitem', { hidden: true }).map(menuItemName)).toEqual(
-        ['undo', 'redo', 'link', 'bulletList', 'orderedList'].map((name) => t(`editor.toolbar.${name}`)),
+        ['undo', 'redo', 'strike', 'code', 'orderedList'].map((name) => t(`editor.toolbar.${name}`)),
       );
       await closeMenu(u);
       act(() => ref.current!.focusBlock('p1'));
       select('chocholík');
-      await choose(u, t('editor.toolbar.more'), t('editor.toolbar.bulletList'));
-      expect(tiptap().isActive('bulletList')).toBe(true);
+      await choose(u, t('editor.toolbar.more'), t('editor.toolbar.orderedList'));
+      expect(tiptap().isActive('orderedList')).toBe(true);
       // The overflow entry shows the state the button would.
       await openMenu(u, t('editor.toolbar.more'));
       expect(
         screen.getByRole('menuitem', {
           hidden: true,
-          name: `${t('editor.toolbar.bulletList')} (${t('editor.toolbar.on')})`,
+          name: `${t('editor.toolbar.orderedList')} (${t('editor.toolbar.on')})`,
         }),
       ).toBeTruthy();
       await closeMenu(u);
       // Room again: everything is back in the row and "Další" is gone.
       room = 1000;
       act(() => resized());
-      await waitFor(() => expect(tool(t('editor.toolbar.undo'))).toBeTruthy());
+      await waitFor(() => expect(tool(t('editor.toolbar.code'))).toBeTruthy());
       expect(within(toolbar).queryByRole('button', { name: t('editor.toolbar.more') })).toBeNull();
       expect(toolbar.querySelectorAll('.mish-editor-tool')).toHaveLength(10);
     } finally {
