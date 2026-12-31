@@ -1,5 +1,5 @@
 import { Inject, Injectable, Optional, type OnApplicationBootstrap, type OnModuleInit } from '@nestjs/common';
-import { ObjectId, type ClientSession, type Db, type GridFSFile, type MongoClient } from 'mongodb';
+import { ObjectId, type ClientSession, type Db, type GridFSFile } from 'mongodb';
 import {
   CleanupRegistry,
   JobQueue,
@@ -10,6 +10,7 @@ import {
   type CleanupTask,
   type JobContext,
   type Logger,
+  withTransaction,
 } from '@mish/service-kit';
 import { deleteFile } from './file-store';
 import {
@@ -211,7 +212,7 @@ export function previousTreesCleanup(deps: PreviousTreesDeps): (job: PreviousTre
           skip++;
           continue;
         }
-        const released = await inTransaction(job.client, async (session) => {
+        const released = await withTransaction(job.client, async (session) => {
           await job.fence(session);
           const current = await models.findOne({ _id: oid }, { session });
           const index = (current?.previousTrees ?? []).findIndex((t) => sameTree(t, candidate));
@@ -312,15 +313,6 @@ async function olderTreeBytes(db: Db, doc: Pick<ModelDocument, 'fileIds' | 'prev
     ])
     .toArray();
   return sum?.bytes ?? 0;
-}
-
-async function inTransaction<T>(client: MongoClient, work: (session: ClientSession) => Promise<T>): Promise<T> {
-  const session = client.startSession();
-  try {
-    return await session.withTransaction(() => work(session));
-  } finally {
-    await session.endSession();
-  }
 }
 
 /** Registers the daily older-trees cleanup on the worker (separate pool, AS-02) and schedules it at start and daily. */

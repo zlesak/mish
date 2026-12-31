@@ -5,6 +5,7 @@ import type { Logger } from '../logging/logger';
 import { OutageLog } from '../logging/outage';
 import { requestContext } from '../logging/context';
 import { OUTBOX_COLLECTION, type EventEnvelope, type OutboxDocument } from '../events/events';
+import { withTransaction } from '../mongo/transaction';
 
 /**
  * A consumer of domain events inside the monolith (ADR 0001: in-process consumers between modules). `name` is stable:
@@ -281,22 +282,17 @@ export class OutboxRelay {
   private async deliverTo(consumer: EventConsumer, event: EventEnvelope): Promise<void> {
     const consumed = this.db.collection<ConsumedDocument>(CONSUMED_COLLECTION);
     const id = `${consumer.name}:${event.eventId}`;
-    const session = this.client.startSession();
-    try {
-      await session.withTransaction(async () => {
-        // The only dedup: the record read in the transaction's snapshot. A concurrent delivery of the same pair (lease
-        // takeover) collides as a WriteConflict, which withTransaction retries, and the retry sees the record. Every
-        // other error, a duplicate key from the consumer's own writes included, is a failed delivery: retry, then
-        // dead-letter (DEVCR M3). Never treat an error as "already processed".
-        if ((await consumed.findOne({ _id: id }, { session })) !== null) return;
-        await consumed.insertOne(
-          { _id: id, consumer: consumer.name, eventId: event.eventId, at: new Date() },
-          { session },
-        );
-        await consumer.handle(event, session);
-      });
-    } finally {
-      await session.endSession();
-    }
+    await withTransaction(this.client, async (session) => {
+      // The only dedup: the record read in the transaction's snapshot. A concurrent delivery of the same pair (lease
+      // takeover) collides as a WriteConflict, which withTransaction retries, and the retry sees the record. Every
+      // other error, a duplicate key from the consumer's own writes included, is a failed delivery: retry, then
+      // dead-letter (DEVCR M3). Never treat an error as "already processed".
+      if ((await consumed.findOne({ _id: id }, { session })) !== null) return;
+      await consumed.insertOne(
+        { _id: id, consumer: consumer.name, eventId: event.eventId, at: new Date() },
+        { session },
+      );
+      await consumer.handle(event, session);
+    });
   }
 }

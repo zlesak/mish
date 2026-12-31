@@ -14,6 +14,8 @@ import {
   type Principal,
   type Result,
   noteIdempotentWrite,
+  TransactionAbort,
+  withTransaction,
 } from '@mish/service-kit';
 import { actionFilter } from '../../shared/action-filter';
 import { literalRegex } from '../../shared/query-text';
@@ -44,13 +46,6 @@ import { CourseChapterDirectory, type CourseChapterFacts } from './ports';
 
 const EVENT_VERSION = 1;
 const COURSE_LIMIT_REACHED: AppError = { code: 'COURSE_LIMIT_REACHED', params: { maxCourses: MAX_COURSES_PER_OWNER } };
-
-/** A domain refusal inside a transaction: aborts it and becomes the operation's error. */
-class Abort extends Error {
-  constructor(readonly appError: AppError) {
-    super(appError.code);
-  }
-}
 
 /**
  * Whether the answer about `doc` names its owners (`owners`, CRS-033): the caller may manage them
@@ -245,14 +240,14 @@ export class CoursesService {
       revision: 1,
     };
     try {
-      await this.transaction(async (session) => {
+      await withTransaction(this.mongo, async (session) => {
         await this.reserveOwners(session, [principal.sub], undefined);
         await this.collection.insertOne(doc, { session });
         await noteIdempotentWrite(session, { id: doc._id });
         await this.publishChaptersChanged(session, doc);
       });
     } catch (e) {
-      if (e instanceof Abort) return err(e.appError);
+      if (e instanceof TransactionAbort) return err(e.appError);
       throw e;
     }
     this.audited('course.create', doc);
@@ -294,7 +289,7 @@ export class CoursesService {
     const layoutChanged = ownersChanged || !sameOrder(chapterIds.value, current.chapterIds);
     let after: CourseDocument;
     try {
-      after = await this.transaction(async (session) => {
+      after = await withTransaction(this.mongo, async (session) => {
         await this.reserveOwners(session, added, current._id);
         const written = await this.collection.findOneAndUpdate(
           { _id: current._id, version: input.version },
@@ -310,12 +305,12 @@ export class CoursesService {
           },
           { returnDocument: 'after', session },
         );
-        if (written === null) throw new Abort(await this.whyNot(current._id, session));
+        if (written === null) throw new TransactionAbort(await this.whyNot(current._id, session));
         if (layoutChanged) await this.publishChaptersChanged(session, written);
         return written;
       });
     } catch (e) {
-      if (e instanceof Abort) return err(e.appError);
+      if (e instanceof TransactionAbort) return err(e.appError);
       throw e;
     }
     this.audited('course.update', after);
@@ -330,10 +325,10 @@ export class CoursesService {
   async delete(current: CourseDocument, check: CourseWriteCheck): Promise<Result<void, AppError>> {
     let deleted: CourseDocument;
     try {
-      deleted = await this.transaction(async (session) => {
+      deleted = await withTransaction(this.mongo, async (session) => {
         await this.requireAllowed(current._id, check, session);
         const doc = await this.collection.findOneAndDelete({ _id: current._id }, { session });
-        if (doc === null) throw new Abort({ code: 'NOT_FOUND' });
+        if (doc === null) throw new TransactionAbort({ code: 'NOT_FOUND' });
         await this.events.publish(session, {
           type: 'CourseDeleted',
           version: EVENT_VERSION,
@@ -343,7 +338,7 @@ export class CoursesService {
         return doc;
       });
     } catch (e) {
-      if (e instanceof Abort) return this.refused('course.delete', 'course.delete', current, e.appError);
+      if (e instanceof TransactionAbort) return this.refused('course.delete', 'course.delete', current, e.appError);
       throw e;
     }
     this.audited('course.delete', deleted);
@@ -402,10 +397,10 @@ export class CoursesService {
     };
     let after: CourseDocument;
     try {
-      after = await this.transaction(async (session) => {
+      after = await withTransaction(this.mongo, async (session) => {
         await this.requireAllowed(doc._id, check, session);
         if (groupId !== null && !(await this.groups.holdForGrant(groupId, session))) {
-          throw new Abort({
+          throw new TransactionAbort({
             code: 'VALIDATION_FAILED',
             errors: [{ pointer: '/target/groupId', code: 'GROUP_NOT_FOUND' }],
           });
@@ -416,7 +411,7 @@ export class CoursesService {
           { returnDocument: 'after', session },
         );
         if (written === null) {
-          throw new Abort({
+          throw new TransactionAbort({
             code: 'VALIDATION_FAILED',
             errors: [{ pointer: '', code: 'ACCESS_GRANT_LIMIT', params: { max: MAX_COURSE_GRANTS } }],
           });
@@ -443,7 +438,7 @@ export class CoursesService {
         return written;
       });
     } catch (e) {
-      if (e instanceof Abort) return this.refused('course.grant', 'course.grant-access', doc, e.appError);
+      if (e instanceof TransactionAbort) return this.refused('course.grant', 'course.grant-access', doc, e.appError);
       throw e;
     }
     this.audit.record({
@@ -459,14 +454,14 @@ export class CoursesService {
   async deleteGrant(doc: CourseDocument, grantId: string, check: CourseWriteCheck): Promise<Result<void, AppError>> {
     let after: CourseDocument;
     try {
-      after = await this.transaction(async (session) => {
+      after = await withTransaction(this.mongo, async (session) => {
         await this.requireAllowed(doc._id, check, session);
         const written = await this.collection.findOneAndUpdate(
           { _id: doc._id, 'accessGrants.id': grantId },
           { $pull: { accessGrants: { id: grantId } }, $inc: { revision: 1 } },
           { returnDocument: 'after', session },
         );
-        if (written === null) throw new Abort({ code: 'NOT_FOUND' });
+        if (written === null) throw new TransactionAbort({ code: 'NOT_FOUND' });
         await this.events.publish(session, {
           type: 'CourseAccessRevoked',
           version: EVENT_VERSION,
@@ -476,7 +471,7 @@ export class CoursesService {
         return written;
       });
     } catch (e) {
-      if (e instanceof Abort) return this.refused('course.revoke', 'course.grant-access', doc, e.appError);
+      if (e instanceof TransactionAbort) return this.refused('course.revoke', 'course.grant-access', doc, e.appError);
       throw e;
     }
     this.audit.record({
@@ -522,7 +517,7 @@ export class CoursesService {
       const where: Filter<CourseDocument> =
         except === undefined ? { ownerIds: owner } : { ownerIds: owner, _id: { $ne: except } };
       if ((await this.collection.countDocuments(where, { session })) >= MAX_COURSES_PER_OWNER)
-        throw new Abort(COURSE_LIMIT_REACHED);
+        throw new TransactionAbort(COURSE_LIMIT_REACHED);
     }
   }
 
@@ -570,9 +565,9 @@ export class CoursesService {
   /** The course as the write's transaction reads it, the permission decided on it; a refusal aborts. */
   private async requireAllowed(id: string, check: CourseWriteCheck, session: ClientSession): Promise<void> {
     const before = await this.collection.findOne({ _id: id }, { session });
-    if (before === null) throw new Abort({ code: 'NOT_FOUND' });
+    if (before === null) throw new TransactionAbort({ code: 'NOT_FOUND' });
     const refused = check(before);
-    if (refused !== null) throw new Abort(refused);
+    if (refused !== null) throw new TransactionAbort(refused);
   }
 
   /** A refused write; a lost permission is audited as denied, once, after the transaction. */
@@ -593,15 +588,6 @@ export class CoursesService {
     const now = await this.collection.findOne({ _id: id }, session === undefined ? {} : { session });
     if (now === null) return { code: 'NOT_FOUND' };
     return { code: 'VERSION_CONFLICT', params: { currentVersion: now.version } };
-  }
-
-  private async transaction<T>(work: (session: ClientSession) => Promise<T>): Promise<T> {
-    const session = this.mongo.startSession();
-    try {
-      return await session.withTransaction(() => work(session));
-    } finally {
-      await session.endSession();
-    }
   }
 
   private audited(action: string, doc: CourseDocument): void {

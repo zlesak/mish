@@ -13,6 +13,7 @@ import {
   type Principal,
   type Result,
   noteIdempotentWrite,
+  withTransaction,
 } from '@mish/service-kit';
 import { literalRegex } from '../../shared/query-text';
 import { UsersPublicApi } from '../users';
@@ -160,21 +161,16 @@ export class GroupsService {
       joinCode: null,
     };
     const owners = this.mongo.db().collection<{ _id: string; creations: number }>(GROUP_OWNERS_COLLECTION);
-    const session = this.mongo.startSession();
     let created = false;
-    try {
-      await session.withTransaction(async () => {
-        created = false;
-        await owners.updateOne({ _id: principal.sub }, { $inc: { creations: 1 } }, { upsert: true, session });
-        if ((await this.collection.countDocuments({ ownerId: principal.sub }, { session })) >= MAX_GROUPS_PER_OWNER)
-          return;
-        await this.collection.insertOne(doc, { session });
-        await noteIdempotentWrite(session, { id: doc._id });
-        created = true;
-      });
-    } finally {
-      await session.endSession();
-    }
+    await withTransaction(this.mongo, async (session) => {
+      created = false;
+      await owners.updateOne({ _id: principal.sub }, { $inc: { creations: 1 } }, { upsert: true, session });
+      if ((await this.collection.countDocuments({ ownerId: principal.sub }, { session })) >= MAX_GROUPS_PER_OWNER)
+        return;
+      await this.collection.insertOne(doc, { session });
+      await noteIdempotentWrite(session, { id: doc._id });
+      created = true;
+    });
     if (!created) return err(GROUP_LIMIT_REACHED);
     this.audited('create', doc);
     return ok(await this.detail(doc));
@@ -202,27 +198,22 @@ export class GroupsService {
    */
   async delete(current: GroupDocument): Promise<Result<void, AppError>> {
     if (current.source !== 'manual') return err(GROUP_SYNCED);
-    const session = this.mongo.startSession();
     let deleted: GroupDocument | null = null;
-    try {
-      await session.withTransaction(async () => {
-        deleted = await this.collection.findOneAndDelete({ _id: current._id, source: 'manual' }, { session });
-        if (deleted === null) return;
-        // Course grants to the group go with it (PV-3): access through them ended anyway (no members); `chapters`
-        // removes the grants inherited from them on GroupDeleted, which also drops them from its course projection.
-        await this.mongo
-          .db()
-          .collection<CourseDocument>(COURSES_COLLECTION)
-          .updateMany(
-            { 'accessGrants.target.groupId': deleted._id },
-            { $pull: { accessGrants: { 'target.type': 'group', 'target.groupId': deleted._id } as never } },
-            { session },
-          );
-        await this.publishDeleted(session, deleted);
-      });
-    } finally {
-      await session.endSession();
-    }
+    await withTransaction(this.mongo, async (session) => {
+      deleted = await this.collection.findOneAndDelete({ _id: current._id, source: 'manual' }, { session });
+      if (deleted === null) return;
+      // Course grants to the group go with it (PV-3): access through them ended anyway (no members); `chapters`
+      // removes the grants inherited from them on GroupDeleted, which also drops them from its course projection.
+      await this.mongo
+        .db()
+        .collection<CourseDocument>(COURSES_COLLECTION)
+        .updateMany(
+          { 'accessGrants.target.groupId': deleted._id },
+          { $pull: { accessGrants: { 'target.type': 'group', 'target.groupId': deleted._id } as never } },
+          { session },
+        );
+      await this.publishDeleted(session, deleted);
+    });
     if (deleted === null) return err(await this.whyNot(current._id));
     this.audited('delete', deleted);
     return ok(undefined);

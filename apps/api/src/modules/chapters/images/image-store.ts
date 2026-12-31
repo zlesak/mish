@@ -4,7 +4,7 @@ import { pipeline } from 'node:stream/promises';
 import { GridFSBucket, ObjectId, type ClientSession, type Db, type MongoClient } from 'mongodb';
 import { MAX_SVG_BYTES, sanitizeSvg } from '@mish/content/schema';
 import { jpegBroken, PngInspector } from '@mish/model-files';
-import { isCommitUnknown } from '@mish/service-kit';
+import { isCommitUnknown, withTransaction } from '@mish/service-kit';
 import {
   CHAPTER_IMAGE_UPLOADERS_COLLECTION,
   CHAPTER_IMAGES_BUCKET,
@@ -157,20 +157,15 @@ export async function storeImageWithinQuota(
 ): Promise<ChapterImageDocument | null> {
   const uploaders = db.collection<{ _id: string; stores: number }>(CHAPTER_IMAGE_UPLOADERS_COLLECTION);
   return store(db, image, meta, async (doc) => {
-    const session = client.startSession();
     let inserted = false;
-    try {
-      await session.withTransaction(async () => {
-        inserted = false;
-        await uploaders.updateOne({ _id: meta.uploaderId }, { $inc: { stores: 1 } }, { upsert: true, session });
-        if ((await unusedImagesOf(db, meta.uploaderId, session)) >= max) return;
-        if (lost()) throw new RequestLostError();
-        await imagesCollection(db).insertOne(doc, { session });
-        inserted = true;
-      });
-    } finally {
-      await session.endSession();
-    }
+    await withTransaction(client, async (session) => {
+      inserted = false;
+      await uploaders.updateOne({ _id: meta.uploaderId }, { $inc: { stores: 1 } }, { upsert: true, session });
+      if ((await unusedImagesOf(db, meta.uploaderId, session)) >= max) return;
+      if (lost()) throw new RequestLostError();
+      await imagesCollection(db).insertOne(doc, { session });
+      inserted = true;
+    });
     return inserted;
   });
 }
