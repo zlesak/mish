@@ -1,6 +1,7 @@
 {
   "common": {
     "loading": "Loading…",
+    "retry": "Try again",
     "backToQuiz": "Back to the quiz",
     "toList": "Quiz list",
     "close": "Close"

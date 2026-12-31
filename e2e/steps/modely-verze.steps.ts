@@ -9,7 +9,7 @@ import { createBdd } from 'playwright-bdd';
 import { apiAs, createModelViaApi, deleteChapterViaApi, deleteQuizViaApi } from '../lib/api';
 import { areaIdIn, type TextureWithAreas } from '../lib/areas';
 import { switchColorScheme } from '../lib/color-scheme';
-import { expectFilesClean, fileInput, modelFiles, removeStoredFiles, type UploadFile } from '../lib/models';
+import { expectFilesClean, fileInput, pickFiles, modelFiles, removeStoredFiles, type UploadFile } from '../lib/models';
 import { settle } from '../lib/routes';
 import { catalogText } from '../lib/texts';
 import { waitOutUploadLimit } from '../lib/upload-limit';
@@ -185,7 +185,7 @@ async function replaceAreas(page: Page, data: Versions, middle: { color: string;
     { name: 'koule-oblasti.jpg', mimeType: 'image/jpeg', buffer: texture },
     { name: 'koule-oblasti.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) },
   ];
-  await fileInput(page).setInputFiles(files);
+  await pickFiles(fileInput(page), files);
   await expectFilesClean(
     page,
     files.map((f) => f.name),

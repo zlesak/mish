@@ -79,7 +79,7 @@ export function RemoteRoute({
         return !correlationId && didNotLoad(error) ? (
           <PageFailed atMountPoint />
         ) : (
-          <ServerErrorPage correlationId={correlationId} atMountPoint />
+          <ServerErrorPage error={error} atMountPoint />
         );
       }}
     >

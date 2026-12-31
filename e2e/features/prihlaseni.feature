@@ -16,7 +16,7 @@ Požadavek: Přihlášení a role
   Scénář: Student nemá přístup na stránku učitele
     Pokud je přihlášený uživatel "bart"
     Když otevře stránku "/models/new"
-    Pak vidí stránku "shell:forbidden.title" s důvodem "errors:ROLE_REQUIRED"
+    Pak vidí stránku "shell:forbidden.title" s důvodem "shell:forbidden.hint"
     A nevidí text "models:form.drop.title"
 
   Scénář: Učitel jde ze stránky učitele přes přihlášení zpět a obnovení stránky ho neodhlásí

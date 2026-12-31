@@ -3,6 +3,7 @@ import type { FormFinding } from './files';
 
 /** What the server's file check may name as its reason: said in the form's words, the problem's text is about types. */
 const SERVER_REASONS: ReadonlySet<string> = new Set([
+  'FILE_EMPTY',
   'FILE_CORRUPTED',
   'IMAGE_BROKEN',
   'GLB_NO_GEOMETRY',

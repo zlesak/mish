@@ -181,7 +181,7 @@
       "id": "p14",
       "type": "paragraph",
       "data": {
-        "text": "Kdo kapitolu číst nesmí, ji nenajde ve výpisu ani v hledání a na její adrese uvidí, že kapitola neexistuje; stejně tak obrázky a kvízy kapitoly. Skupina jiného učitele se v panelu ukáže jen jako <i>Skupina jiného učitele</i>. Kapitolu můžete i nasdílet kolegovi v panelu <b>Spolupracovníci</b>: s právem <b>Sdílet</b> ji přidá do svých kurzů, s právem <b>Upravovat</b> ji navíc upravuje."
+        "text": "Kdo kapitolu číst nesmí, ji nenajde ve výpisu ani v hledání a na její adrese uvidí jen stránku <i>Tento obsah nemůžete otevřít</i>; stejně tak obrázky a kvízy kapitoly. Skupina jiného učitele se v panelu ukáže jen jako <i>Skupina jiného učitele</i>. Kapitolu můžete i nasdílet kolegovi v panelu <b>Spolupracovníci</b>: s právem <b>Sdílet</b> ji přidá do svých kurzů, s právem <b>Upravovat</b> ji navíc upravuje."
       }
     }
   ]

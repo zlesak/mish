@@ -14,6 +14,22 @@
   line-height: var(--mish-text-small-line-height);
 }
 
+/* A step offered inside a hint's sentence: it reads like a link, in the line of the text. */
+.hintAction {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--mish-color-navy);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.hintAction:focus-visible {
+  outline: var(--mish-focus-width) solid var(--mish-color-focus);
+  outline-offset: var(--mish-focus-offset);
+}
+
 .danger {
   color: var(--mish-color-danger);
   font-weight: var(--mish-font-weight-semibold);

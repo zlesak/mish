@@ -4,7 +4,7 @@
  */
 export type Grade = 'excellent' | 'good' | 'passed' | 'failed';
 
-/** The percentage a quiz is passed from. */
+/** The least percentage that passes a quiz; said before the start, in the result and in the editor (#1000). */
 export const PASS_PERCENT = 60;
 
 export function gradeOf(percentage: number): Grade {

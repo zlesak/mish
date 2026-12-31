@@ -1,5 +1,5 @@
-import { useMemo, useRef, useState, type ComponentType, type RefObject } from 'react';
-import { Link } from 'react-router';
+import { useMemo, useRef, useState, type ComponentType, type RefObject, useId } from 'react';
+import { Link, useLocation } from 'react-router';
 import { isApiError, isServerFault, type LostSave, type OpenCreate } from '@mish/api-client';
 import type { QuizInput, QuizWithAnswers } from '@mish/api-client/quizzes';
 import { useFormat, useTranslation } from '@mish/i18n';
@@ -12,7 +12,7 @@ import { LazyDialog, Notification } from '@mish/ui/notification';
 import { revealNotice, SaveBar } from '@mish/ui/save-bar';
 import { StatusBadge } from '@mish/ui/status-badge';
 import { useProblemText } from '../common/problem';
-import { hrefs } from '../routes';
+import { hrefs, JOIN_STATE } from '../routes';
 import { BasicsPanel } from './BasicsPanel';
 import { BlockedNotice } from './BlockedNotice';
 import { blocking, questionOf, type EditorFinding } from './check';
@@ -98,6 +98,8 @@ function QuizEditorForm(props: FormProps) {
   const problemText = useProblemText('quiz-editor');
   const editing = quiz !== undefined;
   const published = quiz?.state === 'published';
+  const whoId = useId();
+  const arriveAt = (useLocation().state as Partial<typeof JOIN_STATE> | null)?.field;
 
   const form = useQuizDraft({ quiz, restored });
   const { draft, refused } = form;
@@ -113,7 +115,7 @@ function QuizEditorForm(props: FormProps) {
   const publish = conflict?.about === 'publish' ? conflict : undefined;
   const write = conflict?.about === 'write' ? conflict : undefined;
   const { rootRef, blockedRef, publishFailedRef, reloadedRef, restoredRef, reloadFailedRef, ...focus } = useEditorFocus(
-    { form, save, reloaded: reloaded === true, restored: restored !== undefined },
+    { form, save, arriveAt, reloaded: reloaded === true, restored: restored !== undefined },
   );
 
   // ---- what the form shows ----
@@ -174,6 +176,16 @@ function QuizEditorForm(props: FormProps) {
 
   const title = editing ? t('edit.title') : t('create.title');
   const publishLabel = published ? t('bar.savePublished') : t('bar.publish');
+  // Who will see the quiz: of a draft once published, of a published one once its changed chapter is saved.
+  const who = !published
+    ? draft.chapterId
+      ? t('bar.whoSees.chapter')
+      : t('bar.whoSees.everybody')
+    : (draft.chapterId ?? null) === (quiz?.chapterId ?? null)
+      ? null
+      : draft.chapterId
+        ? t('bar.whoSeesSaved.chapter')
+        : t('bar.whoSeesSaved.everybody');
   // What the main button asks for: a published quiz is only saved.
   const mainIntent = published ? 'save' : 'publish';
   const cancel = () => guard.go(quiz?.id ? hrefs.detail(basePath, quiz.id) : hrefs.list(basePath));
@@ -369,6 +381,26 @@ function QuizEditorForm(props: FormProps) {
               </>
             ) : null
           }
+          hint={
+            who ? (
+              <p id={whoId} className={styles.hint}>
+                {who}
+                {published || draft.chapterId ? null : (
+                  <>
+                    {' '}
+                    <button
+                      type="button"
+                      className={styles.hintAction}
+                      // WebKit does not focus a clicked button; the field takes the focus right after.
+                      onClick={() => focus.showFinding('/chapterId')}
+                    >
+                      {t('bar.whoSees.join')}
+                    </button>
+                  </>
+                )}
+              </p>
+            ) : null
+          }
           // With two buttons only there is room for both; a draft has three.
           more={[{ ...cancelAction, inMenu: !published }]}
         >
@@ -390,6 +422,7 @@ function QuizEditorForm(props: FormProps) {
             pendingLabel={t('bar.saving')}
             isDisabled={busy !== null && busy !== mainIntent}
             onPress={() => void requestSave(mainIntent)}
+            {...(who ? { 'aria-describedby': whoId } : null)}
           >
             {publishLabel}
           </Button>

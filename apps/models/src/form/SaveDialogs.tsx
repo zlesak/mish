@@ -10,6 +10,7 @@ export function WarningsDialog({
   open,
   warnings,
   editing,
+  published,
   onClose,
   onSaveDraft,
   onPublish,
@@ -17,6 +18,7 @@ export function WarningsDialog({
   open: boolean;
   warnings: readonly FormFinding[];
   editing: boolean;
+  published: boolean;
   onClose: () => void;
   onSaveDraft: () => void;
   onPublish: () => void;
@@ -48,6 +50,7 @@ export function WarningsDialog({
         ))}
       </ul>
       <p>{t('form.warningsDialog.later')}</p>
+      {published ? null : <p>{t('whoSees')}</p>}
     </LazyDialog>
   );
 }

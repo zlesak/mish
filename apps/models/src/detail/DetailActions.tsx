@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { failureOutcome, isApiError, useAction } from '@mish/api-client';
 import { deleteModel, publishModel, unpublishModel, type Model, type ModelUsage } from '@mish/api-client/models';
@@ -53,6 +53,7 @@ export function DetailActions({
   const isOpen = useIsOpen();
   const problemText = useProblemText();
   const [open, setOpen] = useState<Open>(null);
+  const whoId = useId();
   const request = useAction();
   const busy = request.pending !== null;
   /** The failed action; `unanswered`: what is said when the server may have done it all the same (#638). */
@@ -154,6 +155,7 @@ export function DetailActions({
           isPending={busy && open === null}
           pendingLabel={t('detail.publishing')}
           onPress={() => void publish()}
+          aria-describedby={whoId}
         >
           {t('detail.publish')}
         </Button>
@@ -162,6 +164,11 @@ export function DetailActions({
         {t('detail.delete')}
       </Button>
       {extra}
+      {model.state === 'published' ? null : (
+        <p id={whoId} className={styles.whoSees}>
+          {t('whoSees')}
+        </p>
+      )}
       {open === null && error ? (
         <p role="alert" className={styles.actionError}>
           {errorText}

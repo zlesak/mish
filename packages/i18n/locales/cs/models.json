@@ -167,7 +167,8 @@
       "hide": "Skrýt informace o modelu",
       "show": "Zobrazit informace o modelu"
     },
-    "scene": "3D model"
+    "scene": "3D model",
+    "backToList": "Zpět na modely"
   },
   "conflict": {
     "title": "Model se mezitím změnil",
@@ -516,5 +517,6 @@
     "offline": "Jste offline, takže se nic neodeslalo. Zkuste to po připojení.",
     "earlier": "Vlastníka už změnil váš předchozí pokus: teď je to {owner}. Chcete-li určit někoho jiného, potvrďte změnu znovu.",
     "conflict": "Obsah mezitím upravil někdo jiný. Aktuální verze je načtená, potvrďte změnu znovu."
-  }
+  },
+  "whoSees": "Po publikování model uvidí každý, kdo je přihlášený."
 }

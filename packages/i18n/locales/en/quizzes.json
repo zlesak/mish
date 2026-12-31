@@ -98,8 +98,7 @@
     "title": "Quiz",
     "loading": "Loading the quiz",
     "error": {
-      "title": "The quiz could not be loaded",
-      "missing": "The quiz may have been deleted, or the link is incomplete. Go back to the list of quizzes."
+      "title": "The quiz could not be loaded"
     },
     "backToList": "List of quizzes",
     "about": "About the quiz",
@@ -120,7 +119,9 @@
       "no": "no",
       "author": "Author",
       "created": "Created",
-      "updated": "Updated"
+      "updated": "Updated",
+      "pass": "To pass",
+      "passValue": "at least {percent}"
     },
     "start": {
       "button": "Start the quiz",
@@ -150,7 +151,7 @@
       "results": "Student results",
       "publish": "Publish",
       "publishing": "Publishing…",
-      "published": "The quiz “{name}” is published. Students will see it in the list.",
+      "published": "The quiz “{name}” is published.",
       "unpublish": "Unpublish",
       "unpublishing": "Unpublishing…",
       "unpublished": "The quiz “{name}” is no longer published",
@@ -194,7 +195,16 @@
         "notDeleted": "The quiz was not deleted",
         "deleteUnknown": "We could not tell whether the quiz was deleted"
       },
-      "checkState": "The server did not answer. Reload the page and check whether the action was done."
+      "checkState": "The server did not answer. Reload the page and check whether the action was done.",
+      "whoSees": {
+        "everybody": "Everybody who is signed in will see the quiz after publishing.",
+        "chapter": "Everybody who may read its chapter will see the quiz after publishing.",
+        "join": "Join it to a chapter"
+      },
+      "seenBy": {
+        "everybody": "Everybody who is signed in sees the quiz.",
+        "chapter": "Everybody who may read its chapter sees the quiz."
+      }
     },
     "owner": {
       "loading": "Loading teachers…",
@@ -232,7 +242,6 @@
       "noTime": "no time limit",
       "attemptsUnlimited": "unlimited attempts",
       "attemptsUsed": "{used, number} used",
-      "pass": "pass from {percentage}",
       "points": "{count, plural, one {# point} other {# points}}"
     }
   },

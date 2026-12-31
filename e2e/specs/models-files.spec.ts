@@ -3,7 +3,7 @@
 // before saving; then editing the model adds one texture without uploading the model file again (MOD-022).
 import { expect, test, type Page } from '@playwright/test';
 import { apiAs } from '../lib/api';
-import { expectFilesClean, fileInput, fileRow, modelFiles, modelIdOf, type UploadFile } from '../lib/models';
+import { expectFilesClean, fileInput, pickFiles, fileRow, modelFiles, modelIdOf, type UploadFile } from '../lib/models';
 import { deleteModels } from '../lib/quiz-editor-fixture';
 import { modelRendered } from '../lib/scene';
 import { readSeed } from '../lib/seed';
@@ -36,7 +36,7 @@ test(
     await page.goto('/models/new');
     await page.getByRole('textbox', { name: t.form.name }).fill(name);
     const files = femurFiles();
-    await fileInput(page).setInputFiles(files);
+    await pickFiles(fileInput(page), files);
     await expectFilesClean(
       page,
       files.map((f) => f.name),
@@ -80,7 +80,7 @@ test(
       await expect(page.getByRole('list', { name: t.form.group.model })).toContainText('koule.obj');
       await expect(mainRadio(page, 'koule')).toBeChecked();
       const added = renamed(modelFiles.areasTexture(), 'koule-casti3.jpg');
-      await fileInput(page).setInputFiles([added]);
+      await pickFiles(fileInput(page), [added]);
       await expectFilesClean(page, [added.name]);
       await page.getByRole('button', { name: t.form.save, exact: true }).click();
       await expect(page.getByRole('heading', { level: 1 })).toHaveText(name, { timeout: 90_000 });
@@ -166,14 +166,9 @@ test(
       await page.getByRole('textbox', { name: t.form.name }).fill(name);
       const csv = modelFiles.areasCsv();
       const broken = { ...csv, buffer: Buffer.from('#ff0000;Hlavice\nRovník\n') };
-      await fileInput(page).setInputFiles([
-        modelFiles.obj(),
-        modelFiles.mainTexture(),
-        modelFiles.areasTexture(),
-        broken,
-      ]);
+      await pickFiles(fileInput(page), [modelFiles.obj(), modelFiles.mainTexture(), modelFiles.areasTexture(), broken]);
       await expect(fileRow(page, csv.name)).toContainText(t.file.status.invalid);
-      await fileInput(page).setInputFiles(renamed(csv, csv.name.toUpperCase()));
+      await pickFiles(fileInput(page), renamed(csv, csv.name.toUpperCase()));
       await expectFilesClean(page, [csv.name.toUpperCase()]);
       // By its name in any case: one row, the new one.
       await expect(page.getByRole('button', { name: new RegExp(`${csv.name}$`, 'i') })).toHaveCount(1);

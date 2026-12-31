@@ -12,7 +12,7 @@ import { areaIdIn, type TextureWithAreas } from '../lib/areas';
 import { createPublishedCourse, deleteCourseViaApi } from '../lib/courses';
 import { signInViaApi, studentId } from '../lib/groups';
 import type { TestUser } from '../lib/keycloak';
-import { expectFilesClean, fileInput, modelFiles, removeStoredFiles, type UploadFile } from '../lib/models';
+import { expectFilesClean, fileInput, pickFiles, modelFiles, removeStoredFiles, type UploadFile } from '../lib/models';
 import { deleteModels } from '../lib/quiz-editor-fixture';
 import { pressStart, questionCard } from '../lib/quiz-player-fixture';
 import { settle } from '../lib/routes';
@@ -203,7 +203,7 @@ Then(
     await expect(block).toBeVisible();
     await expect(block.getByText(course.name, { exact: true })).toHaveCount(0);
     await open(page, `/courses/${course.id}`);
-    await expect(page.getByText(t('courses:page.missing'))).toBeVisible();
+    await expect(page.getByText(t('common:unavailable.text'))).toBeVisible();
   },
 );
 
@@ -383,7 +383,7 @@ async function replaceAreas(page: Page, data: NonNullable<ExitPv1['areas']>, are
     { name: 'koule-oblasti.jpg', mimeType: 'image/jpeg', buffer: texture },
     { name: 'koule-oblasti.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) },
   ];
-  await fileInput(page).setInputFiles(files);
+  await pickFiles(fileInput(page), files);
   await expectFilesClean(
     page,
     files.map((f) => f.name),

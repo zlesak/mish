@@ -251,15 +251,22 @@ export function useQuizSave(
         }
         current = { ...stored, state: 'published', version: version + 1 };
       }
+      // Who sees the quiz published just now, as the detail says it after its "Publikovat".
+      const seenBy = body.chapterId ? t('toast.seenBy.chapter') : t('toast.seenBy.everybody');
       if (typed() && guard.isOpen()) {
         stay(current, body, from);
         const title = intent === 'publish' ? t('toast.publishedEarlier') : t('toast.savedEarlier');
-        return showToast({ tone: 'warning', title });
+        return showToast({ tone: 'warning', title, ...(intent === 'publish' ? { description: seenBy } : null) });
       }
       void invalidate(id);
       const keeps = await keepTyped(current);
       const title = intent === 'publish' ? t('toast.published') : editing ? t('toast.saved') : t('toast.created');
-      toastSaved(title, guard.isOpen(), keeps ? t('left.draft', { name: body.name }) : body.name);
+      // For an author who has left, the message also names the quiz.
+      const which = keeps ? t('left.draft', { name: body.name }) : body.name;
+      if (intent === 'publish') {
+        const description = guard.isOpen() ? seenBy : `${which} · ${seenBy}`;
+        showToast({ tone: 'success', title, description });
+      } else toastSaved(title, guard.isOpen(), which);
       guard.release(hrefs.detail(basePath, id));
     } catch (error) {
       dispatch({ type: 'saveEnded' });

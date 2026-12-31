@@ -33,7 +33,16 @@
     "saveDraft": "⟦ŮŮlóžííť jákóó kóňčěěpť⟧",
     "publish": "⟦ŮŮlóžííť á půůblíkóóváť⟧",
     "savePublished": "⟦ŮŮlóžííť žměňýý⟧",
-    "saving": "⟦ŮŮkláďáám…⟧"
+    "saving": "⟦ŮŮkláďáám…⟧",
+    "whoSees": {
+      "everybody": "⟦Póó půblííkóvááňí kvííž ůvííďí káážďý, kďóó jě přííhlášěěňý.⟧",
+      "chapter": "⟦Póó půblííkóvááňí kvííž ůvííďí káážďý, kďóó šmí čííšť jěhóó kápííťólůů.⟧",
+      "join": "⟦Špóójíť š káápíťóólóůů⟧"
+    },
+    "whoSeesSaved": {
+      "everybody": "⟦Póó ůlóóžěňíí kvíž ůůvíďíí kážďýý, kďó jěě příhláášěňýý.⟧",
+      "chapter": "⟦Póó ůlóóžěňíí kvíž ůůvíďíí kážďýý, kďó šmíí číšť jěěhó káápíťóólů.⟧"
+    }
   },
   "check": {
     "title": "⟦Kóóňťřóláá⟧",
@@ -85,7 +94,11 @@
     "saved": "⟦Kvííž býl ůůlóžěěň⟧",
     "published": "⟦Kvííž býl půůblíkóóváň⟧",
     "savedEarlier": "⟦ŮŮlóžěěňó běěž žměň přóóvěďěěňýčh běěhěm ůůkláďááňí. Ťýý jěšťěě ůlóóžěňéé ňějšóóů.⟧",
-    "publishedEarlier": "⟦Půůblíkóóváňóó běž žměěň přóvěěďěňýýčh běhěěm ůklááďáňíí. Ťý jěěšťě ůůlóžěěňé ňěějšóůů.⟧"
+    "publishedEarlier": "⟦Půůblíkóóváňóó běž žměěň přóvěěďěňýýčh běhěěm ůklááďáňíí. Ťý jěěšťě ůůlóžěěňé ňěějšóůů.⟧",
+    "seenBy": {
+      "everybody": "⟦Kvííž víďíí kážďýý, kďó jěě příhláášěňýý.⟧",
+      "chapter": "⟦Kvííž víďíí kážďýý, kďó šmíí číšť jěěhó káápíťóólů.⟧"
+    }
   },
   "basics": {
     "title": "⟦Žáákláďňíí úďáájě⟧",

@@ -13,7 +13,7 @@ import { waitForQuizIssue } from '../lib/dashboard';
 import { createOwnChapter, deleteChapters, editorBox, openEditor, type OwnChapter as Draft } from '../lib/editor';
 import type { TestUser } from '../lib/keycloak';
 import { acceptLeaveQuestion, draftKeys } from '../lib/local-draft';
-import { expectFilesClean, fileInput, removeStoredFiles, renamedAreasModelFiles } from '../lib/models';
+import { expectFilesClean, fileInput, pickFiles, removeStoredFiles, renamedAreasModelFiles } from '../lib/models';
 import { makePng } from '../lib/png';
 import {
   createOwnModel,
@@ -722,8 +722,8 @@ Then(
     });
     const page = await deviceOf(browser, exit, user);
     await open(page, `/chapters/${exit.chapter!.id}`);
-    await expect(h1(page)).toHaveText(t('chapters:reader.error.title'));
-    await expect(page.getByText(t('chapters:reader.error.missing'))).toBeVisible();
+    await expect(h1(page)).toHaveText(t('common:unavailable.title'));
+    await expect(page.getByText(t('common:unavailable.text'))).toBeVisible();
   },
 );
 
@@ -856,7 +856,7 @@ When('učitelka {string} ve formuláři modelu nahradí soubory a uloží', asyn
   await removeStoredFiles(page);
   // MOD-030: the same files would pair one to one and lose nothing; a renamed areas texture is a new texture.
   const files = renamedAreasModelFiles();
-  await fileInput(page).setInputFiles(files);
+  await pickFiles(fileInput(page), files);
   await expectFilesClean(
     page,
     files.map((f) => f.name),

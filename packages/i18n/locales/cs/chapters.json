@@ -94,9 +94,7 @@
     "title": "Kapitola",
     "loading": "Načítám kapitolu",
     "error": {
-      "title": "Kapitolu se nepodařilo načíst",
-      "missing": "Mohla být smazána nebo stažena, nebo je odkaz neúplný.",
-      "inCourse": "Kapitola teď v kurzu není k dispozici. Mohla být smazána nebo odebrána z kurzu, nebo k ní nemáte přístup."
+      "title": "Kapitolu se nepodařilo načíst"
     },
     "backToList": "Zpět na výpis kapitol",
     "text": "Text: {title}",
@@ -518,7 +516,8 @@
         "tooLarge": "Obrázek je i po zmenšení větší než 5 MB. Zmenšete ho jiným programem nebo vyberte jiný.",
         "unreadable": "Obrázek se nepodařilo přečíst. Zkuste jiný soubor.",
         "interrupted": "Nahrávání se přerušilo. Zkontrolujte připojení a zkuste to znovu.",
-        "payload": "Obrázek je větší než 5 MB. Zmenšete ho a zkuste to znovu."
+        "payload": "Obrázek je větší než 5 MB. Zmenšete ho a zkuste to znovu.",
+        "empty": "Soubor je prázdný."
       },
       "retry": "Zkusit znovu"
     },
@@ -736,7 +735,8 @@
       "button": "Vybrat soubor ZIP",
       "chosen": "Soubor: {name}",
       "notZip": "Vyberte soubor ZIP.",
-      "needModel": "Nejdřív vyberte výchozí model."
+      "needModel": "Nejdřív vyberte výchozí model.",
+      "empty": "Soubor je prázdný."
     },
     "start": "Importovat",
     "progress": {

@@ -166,7 +166,7 @@
             "items": []
           },
           {
-            "content": "Zvolte <b>Uložit jako koncept</b>, nebo rovnou <b>Uložit a publikovat</b>. Obě tlačítka jsou v liště u spodního okraje; když kvíz nejde uložit, lišta vypíše proč a odkaz vede do pole, které je potřeba opravit. Publikovaný kvíz se ukáže studentům ve výpisu a u kapitoly. Kdykoli později ho v detailu zvolením <b>Zrušit publikování</b> ze studentského výpisu stáhnete; kdo ho právě píše, ho dopíše a výsledky zůstanou.",
+            "content": "Zvolte <b>Uložit jako koncept</b>, nebo rovnou <b>Uložit a publikovat</b>. Obě tlačítka jsou v liště u spodního okraje; u konceptu lišta napíše, kdo kvíz po publikování uvidí: kvíz bez kapitoly každý, kdo je přihlášený (tlačítko <b>Spojit s kapitolou</b> přenese na pole <b>Spjatá kapitola</b>), kvíz kapitoly ten, kdo smí kapitolu číst. Když kvíz nejde uložit, lišta vypíše proč a odkaz vede do pole, které je potřeba opravit. Publikovaný kvíz se ukáže studentům ve výpisu a u kapitoly. Kdykoli později ho v detailu zvolením <b>Zrušit publikování</b> ze studentského výpisu stáhnete; kdo ho právě píše, ho dopíše a výsledky zůstanou.",
             "meta": {},
             "items": []
           }

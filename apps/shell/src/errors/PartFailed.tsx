@@ -1,4 +1,4 @@
-import { lazy, type ComponentType } from 'react';
+import { lazy, useState, type ComponentType } from 'react';
 import { useTranslation } from '@mish/i18n';
 import actions from '../layout/actions.module.css';
 import { reportBoundaryError } from '../observability/rum';
@@ -37,13 +37,21 @@ export function PartFailed({ name }: { name?: string }) {
 export function PageFailed({ atMountPoint }: { atMountPoint?: boolean }) {
   const { t } = useTranslation('shell');
   const saved = useJustSaved();
+  // Without a connection a reload would leave the application for the browser's own error page.
+  const [offline] = useState(() => !navigator.onLine);
+  const [stillOffline, setStillOffline] = useState(false);
+  const retry = () => (navigator.onLine ? reloadForRetry() : setStillOffline(true));
+  let text = saved ? t('remote.failedSaved') : t('remote.failedText');
+  if (offline) text = saved ? t('offline.textSaved') : t('offline.text');
   return (
     <ErrorView
-      title={t('remote.failedTitle')}
+      kind={offline ? 'offline' : 'part'}
+      title={offline ? t('offline.title') : t('remote.failedTitle')}
       atMountPoint={atMountPoint}
-      text={<span role="alert">{saved ? t('remote.failedSaved') : t('remote.failed')}</span>}
+      text={<span role="alert">{text}</span>}
+      hint={<span role="status">{stillOffline ? t('offline.still') : ''}</span>}
     >
-      <button type="button" className={`${actions.button} ${actions.primary}`} onClick={reloadForRetry}>
+      <button type="button" className={`${actions.button} ${actions.primary}`} onClick={retry}>
         {t('error.retry')}
       </button>
     </ErrorView>

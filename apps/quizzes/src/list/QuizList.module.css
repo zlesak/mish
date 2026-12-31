@@ -11,3 +11,24 @@
   margin: 0;
   color: var(--mish-color-ink-muted);
 }
+
+/*
+ * The room of "Naposledy 86 %", filled or not. It comes before the other badges, so that they stay at the end of the
+ * row and an unused room is between them and the title.
+ */
+span.lastResult {
+  display: flex;
+  order: -1;
+  justify-content: flex-end;
+  min-inline-size: 10rem;
+  max-inline-size: 100%;
+  min-block-size: 1.75rem;
+}
+
+/* A phone: after the details, so that the room of a quiz without a result is not a gap in the line. */
+@media screen and (width < 48rem) {
+  span.lastResult {
+    justify-content: flex-start;
+    order: 3;
+  }
+}

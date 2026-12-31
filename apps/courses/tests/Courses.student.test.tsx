@@ -208,24 +208,30 @@ describe('the course page for a student (CRS-004, CRS-006)', () => {
   it('a course he may not see is the missing page (404, D7)', async () => {
     courseStatus = 404;
     render(remote(i18n, '/courses/K'));
-    expect(await screen.findByText(t('page.missing'))).toBeTruthy();
-    expect(screen.getByRole('heading', { level: 1, name: t('page.errorTitle') })).toBeTruthy();
+    expect(
+      await screen.findByText(`${i18n.t('common:unavailable.text')} ${i18n.t('common:unavailable.code')}`),
+    ).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 1, name: i18n.t('common:unavailable.title') })).toBeTruthy();
   });
 
   it.each([404, 403])('#756 %s, opened directly: the focus is on the heading', async (status) => {
     courseStatus = status;
     render(remote(i18n, '/courses/K'));
-    const heading = await screen.findByRole('heading', { level: 1, name: t('page.errorTitle') });
+    const heading = await screen.findByRole('heading', { level: 1, name: i18n.t('common:unavailable.title') });
     await waitFor(() => expect(document.activeElement).toBe(heading));
     // The shared look of errors: the sentence, then the ways out.
-    expect(screen.getByText(t('page.missing')).closest('[data-error-view]')).not.toBeNull();
+    expect(
+      screen
+        .getByText(`${i18n.t('common:unavailable.text')} ${i18n.t('common:unavailable.code')}`)
+        .closest('[data-error-view]'),
+    ).not.toBeNull();
   });
 
   it('#756: a read on window focus does not take the focus from what the person focused', async () => {
     courseStatus = 404;
     const client = testQueryClient();
     render(remote(i18n, '/courses/K', client));
-    const heading = await screen.findByRole('heading', { level: 1, name: t('page.errorTitle') });
+    const heading = await screen.findByRole('heading', { level: 1, name: i18n.t('common:unavailable.title') });
     await waitFor(() => expect(document.activeElement).toBe(heading));
     const link = screen.getByRole('link', { name: t('page.backToList') });
     link.focus();
@@ -244,7 +250,7 @@ describe('a course that failed to load', () => {
     courseStatus = 500;
     render(remote(i18n, '/courses/K'));
     expect(await screen.findByRole('heading', { level: 1, name: t('page.failedTitle') })).toBeTruthy();
-    expect(screen.queryByText(t('page.errorTitle'))).toBeNull();
+    expect(screen.queryByText(i18n.t('common:unavailable.title'))).toBeNull();
   });
 });
 
@@ -263,12 +269,14 @@ describe('#638: a read in the background that fails keeps the loaded course', ()
   it('503: the page stays', async () => {
     await readAgain(503);
     expect(screen.getByRole('heading', { level: 1, name: 'Mozek' })).toBeTruthy();
-    expect(screen.queryByRole('heading', { level: 1, name: t('page.errorTitle') })).toBeNull();
+    expect(screen.queryByRole('heading', { level: 1, name: i18n.t('common:unavailable.title') })).toBeNull();
   });
 
   it.each([403, 404])('%s: the course is not there any more', async (status) => {
     await readAgain(status);
-    expect(await screen.findByText(t('page.missing'))).toBeTruthy();
+    expect(
+      await screen.findByText(`${i18n.t('common:unavailable.text')} ${i18n.t('common:unavailable.code')}`),
+    ).toBeTruthy();
   });
 });
 
