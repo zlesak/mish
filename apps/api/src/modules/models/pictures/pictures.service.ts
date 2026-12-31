@@ -18,6 +18,7 @@ import {
   type VirusScanner,
 } from '@mish/service-kit';
 import { readImagePart } from '../../../shared/read-image-part';
+import { onRequestLost, RequestLostError } from '../../../shared/request-lost';
 import { VIRUS_SCANNER } from '../options';
 import { checkPicture } from './check-picture';
 import { MAX_PICTURE_BYTES, MAX_UNUSED_PICTURES_PER_UPLOADER, type ModelPictureDocument } from './picture';
@@ -61,6 +62,9 @@ export class PicturesService {
   async upload(request: Request, uploaderId: string): Promise<Result<{ pictureId: string }, AppError>> {
     if (!/^multipart\/form-data/i.test(request.headers['content-type'] ?? ''))
       return err({ code: 'REQUEST_INVALID', errors: [{ pointer: '', code: 'MULTIPART_REQUIRED' }] });
+    // The part is read before the whole body: the connection may still close while the picture is being stored.
+    let lost = false;
+    onRequestLost(request, () => (lost = true));
     const body = await readImagePart(request, MAX_PICTURE_BYTES, TOO_LARGE);
     if (!body.ok) return body;
     const db = this.mongo.db();
@@ -92,7 +96,13 @@ export class PicturesService {
       );
       return err(malware ? { code: 'MALWARE_DETECTED' } : TOO_LARGE);
     }
-    const stored = await storePicture(this.mongo, db, picture, uploaderId);
-    return stored === null ? err(QUOTA_EXCEEDED) : ok({ pictureId: stored._id });
+    try {
+      const stored = await storePicture(this.mongo, db, picture, uploaderId, () => lost);
+      return stored === null ? err(QUOTA_EXCEEDED) : ok({ pictureId: stored._id });
+    } catch (e) {
+      if (e instanceof RequestLostError)
+        return err({ code: 'REQUEST_INVALID', errors: [{ pointer: '/file', code: 'UPLOAD_INTERRUPTED' }] });
+      throw e;
+    }
   }
 }
