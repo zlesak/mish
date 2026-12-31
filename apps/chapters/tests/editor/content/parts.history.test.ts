@@ -118,7 +118,9 @@ function move(next: ReturnType<typeof random>) {
   if (all.length > 0) editor.view.dispatch(editor.state.tr.setSelection(all[next(all.length)]!));
 }
 
+const TYPE = 0;
 const BACKSPACE = 8;
+const CUT = 9;
 const FORWARD_DELETE = 17;
 const FAILED_UPLOAD = 19;
 const MOVE_PART = 13;
@@ -219,6 +221,16 @@ function checkEdit(what: number, before: PmNode, was: Selection, done: unknown, 
     const landed = dropped !== undefined && dropped > pos && dropped < end;
     expect(reached || landed, `${now.has(bid) ? 'renames' : 'removes'} ${node.textContent}: ${log}`).toBe(true);
   });
+  // Text edited inside one name leaves the caret in it (at its very edge a deletion joins it with what is next to it).
+  const inName = $from.parent.type.name === 'heading' && was.$to.parent === $from.parent && !line;
+  const joins =
+    was.empty &&
+    ((what === BACKSPACE && $from.parentOffset === 0) ||
+      (what === FORWARD_DELETE && $from.parentOffset === $from.parent.content.size));
+  if (inName && !joins && [TYPE, BACKSPACE, CUT, FORWARD_DELETE].includes(what)) {
+    const { parent } = selection.$from;
+    expect(parent.attrs['bid'], `the caret left ${$from.parent.textContent}: ${log}`).toBe($from.parent.attrs['bid']);
+  }
   // A range is the author's to type over.
   const caret = selection.empty || selection instanceof NodeSelection;
   if (!caret || selection instanceof EndLine || selection.$from.parent.type.name !== 'heading') return;

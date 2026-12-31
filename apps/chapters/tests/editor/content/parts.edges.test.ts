@@ -712,7 +712,8 @@ describe.each([
 
 it('a table put over a name and what is under it leaves the next name alone', () => {
   start([h('a', 'Alfa'), image('i1'), h('b', 'Beta')], false);
-  range(1, before(2));
+  // To the start of the name below, as a selection dragged down to it.
+  range(1, before(2) + 1);
   editor.commands.insertContent({
     type: 'table',
     content: [{ type: 'tableRow', content: [{ type: 'tableCell', content: [{ type: 'paragraph' }] }] }],

@@ -137,18 +137,25 @@ export class EndLine extends GapCursor {
     return holdsLine(doc, pos) ? new EndLine(doc.resolve(pos)) : Selection.near(doc.resolve(pos), -1);
   }
 
+  /**
+   * The line as it was, after a change of the document: also the one Delete left above a name, after text, which `at`
+   * would not put there.
+   */
+  private static kept(doc: PmNode, pos: number): Selection {
+    const $pos = doc.resolve(pos);
+    return $pos.depth === 0 && $pos.nodeAfter?.type.name === 'heading' ? new EndLine($pos) : EndLine.at(doc, pos);
+  }
+
   override map(doc: PmNode, mapping: Mappable): Selection {
-    return EndLine.at(doc, mapping.map(this.head));
+    const to = mapping.map(this.head);
+    // Something put where the line is takes the caret with it.
+    return mapping.map(this.head, -1) === to ? EndLine.kept(doc, to) : EndLine.at(doc, to);
   }
 
   override getBookmark(): SelectionBookmark {
     const bookmark = (pos: number): SelectionBookmark => ({
       map: (mapping) => bookmark(mapping.map(pos)),
-      // Undo and Redo give the line back where it was, also the one Delete left above a name, after text.
-      resolve: (doc) => {
-        const $pos = doc.resolve(pos);
-        return $pos.depth === 0 && $pos.nodeAfter?.type.name === 'heading' ? new EndLine($pos) : EndLine.at(doc, pos);
-      },
+      resolve: (doc) => EndLine.kept(doc, pos),
     });
     return bookmark(this.head);
   }
@@ -399,9 +406,11 @@ function offTheUntouched(
       const undone = redoDepth(state) > redoDepth(old);
       if (undone && partsKey.getState(state)?.stood.some((at) => at.bid === bid && at.doc.eq(doc))) return selection;
     } else {
-      // By where the change happened, not by the id: a pasted copy still has the original's.
-      // Past its opening: a change that only closes what was above it around the name is not in the name.
-      if (spans.some((span) => span.from <= to - 1 && span.to > from + 1)) return selection;
+      // By where the change happened, not by the id: a pasted copy still has the original's. Past the name's opening:
+      // a change that only closes what was above it around the name is not in it; a deletion at the start of its text
+      // is a place with no width there, and counts.
+      const inName = (a: number, b: number) => a <= to - 1 && (b > from + 1 || (a === b && b === from + 1));
+      if (spans.some((span) => inName(span.from, span.to))) return selection;
       // The caret was in it (by its place: a split gives a name a new id).
       let at: number | null = old.selection.$from.parent.type.name === 'heading' ? old.selection.from : null;
       for (const tr of transactions) {
