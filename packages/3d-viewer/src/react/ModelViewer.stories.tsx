@@ -292,6 +292,16 @@ async function switchCalloutsOn(canvasElement: HTMLElement) {
   toggle.blur();
 }
 
+/**
+ * The labels where they stay: the dots are those of the view at rest (#453). Until then they move from frame to frame,
+ * and a chip on the way may be cut short at an edge. A moved chip can still be drawn at its old place for a frame (under
+ * reduced motion every change is a very short transition), so their places are checked until they hold.
+ */
+async function calloutsAtRest(canvasElement: HTMLElement) {
+  const layer = within(canvasElement).getByTestId('area-callouts');
+  await waitFor(() => expect(layer).toHaveAttribute('data-settled', 'true'), { timeout: 15_000 });
+}
+
 /** The chip of each callout (the callout's root is a box of no size at the point). */
 const chipsOf = (root: ParentNode) => [...root.querySelectorAll<HTMLElement>('[data-area-key] > span:last-child')];
 
@@ -355,22 +365,25 @@ export const AreaCallouts: Story = {
     const layer = within(canvasElement).getByTestId('area-callouts');
     await expect(layer.getAttribute('aria-hidden')).toBe('true');
     await waitFor(() => expect(layer.querySelectorAll('[data-area-key]')).toHaveLength(3));
-    // Wide enough, a name stays on one line (all chips are as high as the shortest one) and is not cut short.
-    const chips = chipsOf(layer);
-    const lowest = Math.min(...chips.map((chip) => chip.offsetHeight));
-    for (const chip of chips) {
-      await expect(chip.offsetHeight).toBe(lowest);
-      await expect(chip.scrollWidth).toBeLessThanOrEqual(chip.clientWidth);
-    }
-    // Each point has one short vertical line, no longer than a chip stack allows – or (#454, at rest) its chip is
-    // outside the model and a slanted line of the layer runs from the point to it (AreaCalloutsOutside).
-    await expectLeaders(layer);
-    for (const root of layer.querySelectorAll<HTMLElement>('[data-area-key]:not([data-outside])')) {
-      const line = root.children[1] as HTMLElement;
-      await expect(line.getBoundingClientRect().width).toBeLessThanOrEqual(4);
-      await expect(line.getBoundingClientRect().height).toBeLessThanOrEqual(150);
-    }
-    await expectChipsApart(layer, layer.getBoundingClientRect());
+    await calloutsAtRest(canvasElement);
+    await waitFor(async () => {
+      // Wide enough, a name stays on one line (all chips are as high as the shortest one) and is not cut short.
+      const chips = chipsOf(layer);
+      const lowest = Math.min(...chips.map((chip) => chip.offsetHeight));
+      for (const chip of chips) {
+        await expect(chip.offsetHeight).toBe(lowest);
+        await expect(chip.scrollWidth).toBeLessThanOrEqual(chip.clientWidth);
+      }
+      // Each point has one short vertical line, no longer than a chip stack allows – or (#454, at rest) its chip is
+      // outside the model and a slanted line of the layer runs from the point to it (AreaCalloutsOutside).
+      await expectLeaders(layer);
+      for (const root of layer.querySelectorAll<HTMLElement>('[data-area-key]:not([data-outside])')) {
+        const line = root.children[1] as HTMLElement;
+        await expect(line.getBoundingClientRect().width).toBeLessThanOrEqual(4);
+        await expect(line.getBoundingClientRect().height).toBeLessThanOrEqual(150);
+      }
+      await expectChipsApart(layer, layer.getBoundingClientRect());
+    });
     // A click on a label selects the area like the list: the title says it.
     await userEvent.click(within(layer).getByText('Levá oblast'));
     await waitFor(() => expect(within(canvasElement).getByText('Vybraná oblast: Levá oblast')).toBeTruthy());
@@ -384,8 +397,9 @@ export const AreaCalloutsNarrow: Story = {
   args: { ...calloutArgs, areaCallouts: true },
   play: async ({ canvasElement }) => {
     await switchCalloutsOn(canvasElement);
-    const stage = canvasElement.querySelector('[data-tip-bounds]')!.getBoundingClientRect();
-    await expectChipsApart(canvasElement, stage);
+    await calloutsAtRest(canvasElement);
+    const stage = canvasElement.querySelector('[data-tip-bounds]')!;
+    await waitFor(() => expectChipsApart(canvasElement, stage.getBoundingClientRect()));
   },
 };
 
