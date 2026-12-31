@@ -55,6 +55,19 @@
   background: var(--mish-color-surface);
 }
 
+/*
+ * Stacks over the messages before it in the document, as theirs do (LazySection, the same rule). Without anchor
+ * positioning it lies over them, and closing it shows them.
+ */
+@supports (anchor-name: --a) {
+  .message {
+    inset-block-end: max(
+      calc(var(--mish-space-2) + var(--mish-cookie-bar-height, 0rem) + var(--mish-save-bar-height, 0rem)),
+      min(anchor(--mish-floating start, var(--mish-space-2)), max(var(--mish-space-2), 100% - 14rem))
+    );
+  }
+}
+
 /* Out of the flow: nothing to see and no room taken. */
 .unseen {
   position: absolute;
