@@ -70,8 +70,8 @@ nezahazuje mlčky: co vynechá (starší `version`, náhrobek, smazaná kapitola
 u které není co dělat.
 
 Mrtvý záznam: `db.kit_outbox.find({ status: 'dead' })`; po `OUTBOX_DEAD_RETENTION_DAYS` (výchozí 365 dní) od
-`deadAt` ho smaže TTL. Po opravě příčiny se dá doručit znovu nastavením `status: 'pending'` a `attempts: 0`, **ale jen
-v mezích, po které si konzumenti pamatují, co už udělali**, protože mrtvý záznam je přežije:
+`deadAt` ho smaže TTL. Po opravě příčiny se dá doručit znovu nastavením `status: 'pending'` a `attempts: 0`, **ale až
+po kontrole, že jeho objekt ještě existuje**. Mrtvý záznam totiž přežije to, co si konzumenti pamatují:
 
 - **30 dní** drží záznam o zpracování (`kit_consumed`, `name` + `eventId`): konzumenti, kteří událost už zpracovali, ji
   přeskočí. Později ji zpracují znovu.
@@ -84,8 +84,9 @@ Než záznam doručíte znovu, ověřte:
 
 1. **Události, které jen odebírají** (`…Deleted`, `CourseAccessRevoked`), se smí doručit v jakémkoli stáří: opakování
    nic nevrací.
-2. **Ostatní** jen, když je `envelope.occurredAt` mladší než 7 dní **a** agregát ve zdrojovém modulu stále existuje
-   (u `CourseAccessGranted` i samo zpřístupnění v kurzu). Jinak se záznam **smaže** (`db.kit_outbox.deleteOne`),
+2. **Ostatní** jen, když agregát ve zdrojovém modulu stále existuje (u `CourseAccessGranted` i samo zpřístupnění
+   v kurzu). Pak na stáří nezáleží: starší verzi konzument vynechá a bez doručení by projekce zůstala zastaralá, u
+   zpřístupnění by studenti přístup nedostali. Když už neexistuje, záznam se **smaže** (`db.kit_outbox.deleteOne`),
    nedoručuje se.
 3. `LearningEventRecorded` má vlastní postup ([runbook analytiky](runbooks/analytics.md)): záznamy jsou nezávislé a
    `_id` = `eventId`, náhrobky se ho netýkají.
