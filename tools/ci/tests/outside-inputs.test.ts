@@ -58,7 +58,14 @@ const READS: Record<string, string[]> = {
     'tools/mf-config/turbo.json',
     'e2e/turbo.json',
   ],
-  '@mish/e2e#lint': ['scripts/seed/data.ts', 'perf/upload-150mb.ts'],
+  '@mish/e2e#lint': [
+    'scripts/seed/data.ts',
+    'scripts/docs/capture-screenshots.mjs',
+    'perf/upload-150mb.ts',
+    'vitest.config.ts',
+    'apps/shell/src/paths.ts',
+    'packages/quiz-core/src/index.ts',
+  ],
   '@mish/e2e#typecheck': [
     'scripts/seed/data.ts',
     'perf/k6/users.ts',
