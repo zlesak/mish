@@ -262,6 +262,7 @@ export function useModelSave(input: ModelSaveInput) {
         filesUnknown &&
         isApiError(error) &&
         error.errors?.some((e) => e.code === 'UPLOAD_UNKNOWN') &&
+        // eslint-disable-next-line mish/no-dropped-rejection -- unreadable: the save error below is shown
         (await readModel(model.id!).catch(() => undefined))?.processingState === 'processing'
       )
         setSaveError({ code: 'MODEL_PROCESSING' });
@@ -284,6 +285,7 @@ export function useModelSave(input: ModelSaveInput) {
    */
   async function settle(publish: boolean) {
     dispatch({ type: 'readStarted', button: pressedButtonRef.current });
+    // eslint-disable-next-line mish/no-dropped-rejection -- unreadable: the caller keeps the save unsettled
     const found = await readModel(model!.id!).catch(() => undefined);
     dispatch({ type: 'checkEnded' });
     if (!found || found.processingState === 'processing' || !guard.isOpen()) return false;
@@ -687,6 +689,7 @@ export function useModelSave(input: ModelSaveInput) {
    * A publish of `own` that turns out to be stored after all is taken, and nothing is said about a failure.
    */
   async function readPublishTarget(modelId: string, own: number) {
+    // eslint-disable-next-line mish/no-dropped-rejection -- without the copy the form keeps what it sent
     const current = await readModel(modelId).catch(() => undefined);
     if (!current) return;
     const published = publishedAt(current, own) && model?.state !== 'published';

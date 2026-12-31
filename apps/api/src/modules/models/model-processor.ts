@@ -32,8 +32,8 @@ export interface ProcessingPayload {
 const PROCESSING_ATTEMPTS = 3;
 
 /**
- * The worker's side of a model: the `model-processing` operation, its compensation and the removal of the files a switch
- * released. It runs on the worker's own pool (`ctx.db`, `ctx.client`), never on the one of the requests.
+ * The worker's side of a model: the `model-processing` operation, its compensation and the removal of the files a
+ * switch released. It runs on the worker's own pool (`ctx.db`, `ctx.client`), never on the one of the requests.
  */
 @Injectable()
 export class ModelProcessor implements OnModuleInit {
@@ -236,6 +236,7 @@ export class ModelProcessor implements OnModuleInit {
     }
     // The switch is committed: a failure from here on must not make the queue run the processing again (#262). What
     // stays released is removed by the cleanup (released uploads have expired, AS-06).
+    // eslint-disable-next-line mish/no-dropped-rejection -- the cleanup removes what stays, see above
     if (!switched.retain) await this.deleteReleased(ctx.db, switched.releasable).catch(() => undefined);
     if (switched.dropped !== undefined) await deletePictureFiles(ctx.db, [switched.dropped]);
     return outcome;

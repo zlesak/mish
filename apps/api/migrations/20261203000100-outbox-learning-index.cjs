@@ -15,6 +15,7 @@ module.exports = {
     await db
       .collection('kit_outbox')
       .dropIndex('learning_k')
+      // eslint-disable-next-line mish/no-dropped-rejection -- manual rollback only: the index may be gone already
       .catch(() => undefined);
   },
 };

@@ -127,7 +127,9 @@ export async function sendEndingEarly(
   onTestFinished(() => void process.off('uncaughtException', note));
   const server = app.getHttpServer() as http.Server;
   let handled: Promise<void> | undefined;
-  server.once('request', (incoming: IncomingMessage) => (handled = over(incoming)));
+  server.once('request', (incoming: IncomingMessage) => {
+    handled = over(incoming);
+  });
   const client = openMultipart(app, path, headers, body.length);
   const answer = new Promise<{ status: number | undefined; body: unknown }>((resolve, reject) => {
     client.on('error', reject);

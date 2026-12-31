@@ -12,6 +12,8 @@ pnpm turbo run lint typecheck test build       # totéž, co na PR spouští CI 
 pnpm format:check                              # Prettier; opravit: pnpm format
 ```
 
+`pnpm lint` si nejdřív postaví závislosti (typový lint čte jejich typy).
+
 Jeden balíček: `pnpm --filter @mish/<jméno> test`. E2E a celý stack: [`e2e/README.md`](e2e/README.md) a
 [`docs/runbooks/e2e.md`](docs/runbooks/e2e.md).
 

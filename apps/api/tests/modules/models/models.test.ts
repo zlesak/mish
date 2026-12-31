@@ -1118,6 +1118,56 @@ describe('model-processing is fenced (W7 DEVCR M2: a stale attempt commits nothi
     });
     expect(await outbox().countDocuments({ type: 'ModelChanged' })).toBe(0);
   });
+
+  it('an attempt that lost its lease does not compensate the files it refuses', async () => {
+    const [m, tex, csv] = [
+      await cleanUpload('alice-sub', 'organ.glb'),
+      await cleanUpload('alice-sub', 'detail.jpg'),
+      await cleanUpload('alice-sub', 'detail.csv', Buffer.from('#ff0000;Head\ninvalid-row\n')),
+    ];
+    const doc = await seedModel({
+      processingState: 'processing',
+      files: null,
+      fileIds: [],
+      pending: {
+        files: {
+          uploadId: m,
+          fileSenseType: 'MODEL',
+          relatedFiles: [
+            {
+              uploadId: tex,
+              fileSenseType: 'OTHER_TEXTURE',
+              relatedFiles: [{ uploadId: csv, fileSenseType: 'CSV_FILE' }],
+            },
+          ],
+        },
+        operationId: 'op-stale',
+      },
+    });
+    const id = doc._id.toHexString();
+    const reserved = { _id: { $in: [m, tex, csv].map((x) => new ObjectId(x)) }, modelId: id };
+    await uploads().updateMany({ _id: reserved._id }, { $set: { modelId: id } });
+    const service = app.get(ModelProcessor) as unknown as { process(ctx: unknown): Promise<unknown> };
+    const client = appClient();
+    await expect(
+      service.process({
+        operationId: 'op-stale',
+        payload: { modelId: id, mode: 'create' },
+        attempt: 1,
+        signal: new AbortController().signal,
+        client,
+        db: client.db(),
+        progress: async () => undefined,
+        fence: async () => {
+          throw new Error('lease lost');
+        },
+        fail: async () => undefined,
+      }),
+    ).rejects.toThrow('lease lost');
+    expect(await models().findOne({ _id: doc._id })).toMatchObject({ pending: { operationId: 'op-stale' } });
+    expect(await uploads().countDocuments(reserved)).toBe(3);
+    expect(await outbox().countDocuments({ type: 'ModelDeleted' })).toBe(0);
+  });
 });
 
 describe('MOD-013 / MOD-014 / D7 reading', () => {
@@ -3793,6 +3843,10 @@ describe('#262: a repeated or stale model-processing attempt never releases the 
     }
     expect(op.state, JSON.stringify(op.error)).toBe('succeeded');
     expect(calls).toBe(1);
+    // The operation succeeds with the switch, before the handler returns: only the job shows a failure after it.
+    await app.get(QueueWorker).idle();
+    const jobs = t.db.collection<{ _id: string; state: string }>(JOBS_COLLECTION);
+    expect(await jobs.findOne({ _id: op._id })).toMatchObject({ state: 'succeeded', attempts: 1, failures: [] });
     const after = (await models().findOne({ _id: doc._id }))!;
     expect(after.fileIds.some((f) => doc.fileIds.includes(f))).toBe(false);
     expect((await uploadStates(after.fileIds)).every(([, modelId]) => modelId === id)).toBe(true);

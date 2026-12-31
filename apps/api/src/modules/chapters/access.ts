@@ -8,6 +8,7 @@ import {
   type Principal,
   type ResourceFacts,
 } from '@mish/service-kit';
+import { compileFilter, filterUses } from '../../shared/compile-filter';
 import type { AccessGrantDocument, ChapterDocument } from './chapter';
 
 /**
@@ -90,7 +91,7 @@ export function hasGroupGrant(doc: Pick<ChapterDocument, 'accessGrants'>): boole
 
 /** Whether a list's pending filter uses `access-grant` (else its query does not depend on group membership). */
 export function filterNeedsGroups(filter: PendingFilter): boolean {
-  return !filter.unrestricted && filter.anyOf.some(({ when }) => when.includes('access-grant'));
+  return filterUses(filter, 'access-grant');
 }
 
 /** ADR 0010 R106: `sub` holds the right `edit` on the chapter (a co-author). */
@@ -137,44 +138,28 @@ export function permissionCheck(matrix: PermissionMatrix, action: string, princi
       : { code: 'NOT_PERMITTED' };
 }
 
-/**
- * Turns the guard's pending conditions of a list into a query (fail closed: a condition this module cannot express
- * throws instead of being dropped). `null` = the caller may see nothing.
- */
+type ChapterListCondition =
+  'published' | 'draft' | 'owner' | 'not-owner' | 'access-grant' | 'chapter-editor' | 'not-chapter-editor';
+
+/** The guard's pending conditions of a chapter list as a query (compileFilter). `null` = the caller may see nothing. */
 export function readFilter(
   filter: PendingFilter,
   principal: Principal,
   groupIds: readonly string[],
   now: Date,
 ): Filter<ChapterDocument> | null {
-  if (filter.unrestricted) return {};
-  const alternatives = filter.anyOf.map(({ when }) => {
-    const clauses: Filter<ChapterDocument>[] = when.map((condition) => {
-      switch (condition) {
-        case 'published':
-          return { state: 'published' };
-        case 'draft':
-          return { state: 'draft' };
-        case 'owner':
-          return { ownerId: principal.sub };
-        case 'not-owner':
-          // D6/AUTH-009: content without an owner counts as foreign.
-          return { ownerId: { $ne: principal.sub } };
-        case 'access-grant':
-          return accessGrantFilter(principal, groupIds, now);
-        // ADR 0010 R106: the same condition as `isEditor` (the history's images, #347, read through it).
-        case 'chapter-editor':
-          return { collaborators: { $elemMatch: { userId: principal.sub, right: 'edit' } } };
-        case 'not-chapter-editor':
-          return { collaborators: { $not: { $elemMatch: { userId: principal.sub, right: 'edit' } } } };
-        default:
-          throw new Error(`chapter lists cannot filter by condition ${condition}`);
-      }
-    });
-    return clauses.length === 1 ? clauses[0]! : { $and: clauses };
+  // ADR 0010 R106: the same condition as `isEditor` (the history's images, #347, read through it).
+  const editor = { $elemMatch: { userId: principal.sub, right: 'edit' as const } };
+  return compileFilter<ChapterDocument, ChapterListCondition>(filter, {
+    published: () => ({ state: 'published' }),
+    draft: () => ({ state: 'draft' }),
+    owner: () => ({ ownerId: principal.sub }),
+    // D6/AUTH-009: content without an owner counts as foreign.
+    'not-owner': () => ({ ownerId: { $ne: principal.sub } }),
+    'access-grant': () => accessGrantFilter(principal, groupIds, now),
+    'chapter-editor': () => ({ collaborators: editor }),
+    'not-chapter-editor': () => ({ collaborators: { $not: editor } }),
   });
-  if (alternatives.length === 0) return null;
-  return alternatives.length === 1 ? alternatives[0]! : { $or: alternatives };
 }
 
 /**

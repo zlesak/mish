@@ -54,6 +54,7 @@ export {
   requiredRoles,
   type Decision,
   type Denial,
+  pendingFilter,
   pendingFilterFor,
   type PendingFilter,
   type ResourceFacts,

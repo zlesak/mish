@@ -144,6 +144,7 @@ export function useOwnerChange<T extends Owned, X = null>({
     };
     let seen: T | undefined;
     const readAgain = async () => {
+      // eslint-disable-next-line mish/no-dropped-rejection -- no answer leaves the outcome unknown, which is said below
       const found = seen ?? (await read(id).catch(() => undefined));
       if (found) setSeenLast(found);
       onStale();

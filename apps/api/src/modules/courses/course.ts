@@ -176,7 +176,6 @@ export const courseNameKey = (name: string): string => nameKey(name);
 
 export { idSchema };
 const expectedVersion = z.number().int().min(1).max(Number.MAX_SAFE_INTEGER);
-const dateTime = z.iso.datetime({ offset: true });
 const unique = (ids: readonly string[]) => new Set(ids).size === ids.length;
 
 /**
@@ -201,18 +200,6 @@ export const courseUpdateSchema = courseInputSchema.extend({
   version: expectedVersion,
 });
 export type CourseUpdate = z.infer<typeof courseUpdateSchema>;
-
-/** AccessGrantInput (common.yaml): the same shape as a chapter grant. */
-export const courseGrantInputSchema = z.object({
-  target: z.strictObject({
-    type: z.enum(['user', 'group', 'all-authenticated']),
-    userId: z.string().min(1).max(64).optional(),
-    groupId: idSchema.optional(),
-  }),
-  validFrom: dateTime.nullable().optional(),
-  validTo: dateTime.nullable().optional(),
-});
-export type CourseGrantInput = z.infer<typeof courseGrantInputSchema>;
 
 const flag = z
   .enum(['true', 'false'])

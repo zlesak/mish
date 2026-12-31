@@ -486,6 +486,7 @@ export class ViewerController {
     if (!untouched) return Promise.resolve();
     return this.run(async (s) => {
       // Without its code the scene stays at its default view.
+      // eslint-disable-next-line mish/no-dropped-rejection -- the scene stays at its default view, see above
       const code = await import('../onDemand').catch(() => null);
       const model = s.pictureSource()?.model;
       const pose = code && model ? code.scenePose(model, view) : null;

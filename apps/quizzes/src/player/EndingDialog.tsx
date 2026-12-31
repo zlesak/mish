@@ -25,6 +25,7 @@ export default function EndingDialog({ ending, onResult }: { ending: Ending; onR
   const { resultId } = ending;
   // The browser's full screen shows only the model with its letters, so this dialog would stand unseen behind it (#613).
   useEffect(() => {
+    // eslint-disable-next-line mish/no-dropped-rejection -- refused when full screen has already ended
     if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
   }, []);
   const expired = ending.kind === 'expired';

@@ -7,6 +7,7 @@ import {
   type Principal,
   type ResourceFacts,
 } from '@mish/service-kit';
+import { compileFilter } from '../../shared/compile-filter';
 import type { CourseDocument } from './course';
 import type { GroupDocument } from './group';
 
@@ -39,24 +40,12 @@ export function groupFacts(doc: GroupDocument, principal: Principal): ResourceFa
   };
 }
 
-/** The guard's pending conditions of listGroups as a query (fail closed on an unknown condition). null = nothing. */
+/** The guard's pending conditions of listGroups as a query (compileFilter). null = nothing. */
 export function readFilter(filter: PendingFilter, principal: Principal): Filter<GroupDocument> | null {
-  if (filter.unrestricted) return {};
-  const alternatives = filter.anyOf.map(({ when }) => {
-    const clauses: Filter<GroupDocument>[] = when.map((condition) => {
-      switch (condition) {
-        case 'group-owner':
-          return { ownerId: principal.sub };
-        case 'group-manual':
-          return { source: 'manual' };
-        default:
-          throw new Error(`group lists cannot filter by condition ${condition}`);
-      }
-    });
-    return clauses.length === 1 ? clauses[0]! : { $and: clauses };
+  return compileFilter<GroupDocument, 'group-owner' | 'group-manual'>(filter, {
+    'group-owner': () => ({ ownerId: principal.sub }),
+    'group-manual': () => ({ source: 'manual' }),
   });
-  if (alternatives.length === 0) return null;
-  return alternatives.length === 1 ? alternatives[0]! : { $or: alternatives };
 }
 
 // ------------------------------------------------------------------------------------------------- courses (Po v1)
@@ -95,37 +84,21 @@ export function coursePermissionCheck(
     decide(matrix, [action], principal, courseFacts(doc, principal, false)).ok ? null : { code: 'NOT_PERMITTED' };
 }
 
-/** Whether the pending filter of a list uses `condition` (so the module must compute it). */
-export function filterUses(filter: PendingFilter, condition: string): boolean {
-  return !filter.unrestricted && filter.anyOf.some(({ when }) => when.includes(condition));
-}
-
 /**
- * The guard's pending conditions of listCourses as a query (fail closed on an unknown condition). `visible` is the
- * `course-visible` clause, required when the filter uses it. null = nothing.
+ * The guard's pending conditions of listCourses as a query (compileFilter). `visible` is the `course-visible` clause,
+ * required when the filter uses it. null = nothing.
  */
 export function courseReadFilter(
   filter: PendingFilter,
   principal: Principal,
   visible: Filter<CourseDocument> | undefined,
 ): Filter<CourseDocument> | null {
-  if (filter.unrestricted) return {};
-  const alternatives = filter.anyOf.map(({ when }) => {
-    const clauses: Filter<CourseDocument>[] = when.map((condition) => {
-      switch (condition) {
-        case 'published':
-          return { state: 'published' };
-        case 'course-owner':
-          return { ownerIds: principal.sub };
-        case 'course-visible':
-          if (visible === undefined) throw new Error('course-visible needs the readable chapters');
-          return visible;
-        default:
-          throw new Error(`course lists cannot filter by condition ${condition}`);
-      }
-    });
-    return clauses.length === 1 ? clauses[0]! : { $and: clauses };
+  return compileFilter<CourseDocument, 'published' | 'course-owner' | 'course-visible'>(filter, {
+    published: () => ({ state: 'published' }),
+    'course-owner': () => ({ ownerIds: principal.sub }),
+    'course-visible': () => {
+      if (visible === undefined) throw new Error('course-visible needs the readable chapters');
+      return visible;
+    },
   });
-  if (alternatives.length === 0) return null;
-  return alternatives.length === 1 ? alternatives[0]! : { $or: alternatives };
 }

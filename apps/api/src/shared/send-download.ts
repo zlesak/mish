@@ -5,7 +5,10 @@ import { pipeline, type Readable, type Writable } from 'node:stream';
  * appended to a half-sent file. A GridFS stream closes its cursor only on `abort()`, not on `destroy()`.
  */
 export function sendDownload(source: Readable & { abort?: () => Promise<void> }, response: Writable): void {
-  const close = () => void source.abort?.().catch(() => undefined);
+  const close = () => {
+    // eslint-disable-next-line mish/no-dropped-rejection -- only closes the cursor of an answer already over
+    source.abort?.().catch(() => undefined);
+  };
   // Gone before the answer starts: `pipeline` would throw.
   if (response.destroyed) {
     source.destroy();

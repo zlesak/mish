@@ -46,7 +46,7 @@ export class AsyncLifecycle implements OnApplicationBootstrap, BeforeApplication
 
   onApplicationBootstrap(): void {
     this.worker.register(CLEANUP_JOB, this.cleanup.handler(this.logger), { maxAttempts: 3, backoffBaseMs: 60_000 });
-    void this.ensureIndexes();
+    this.ensureIndexes();
     if (!this.config.WORKERS_ENABLED) return;
     this.relay.start();
     this.worker.start(this.queue);
@@ -62,17 +62,19 @@ export class AsyncLifecycle implements OnApplicationBootstrap, BeforeApplication
     await this.workerMongo.close();
   }
 
-  private async ensureIndexes(): Promise<void> {
-    try {
-      await this.relay.ensureIndexes();
-      await this.queue.ensureIndexes();
-      await ensureIdempotencyIndexes(this.mongo.db());
-    } catch (e) {
+  private ensureIndexes(): void {
+    this.createIndexes().catch((e: unknown) => {
       if (this.stopped) return;
       this.logger.warn({ 'event.dataset': 'mish.queue', err: e }, 'kit indexes not created yet; retrying');
-      this.indexTimer = setTimeout(() => void this.ensureIndexes(), INDEX_RETRY_MS);
+      this.indexTimer = setTimeout(() => this.ensureIndexes(), INDEX_RETRY_MS);
       this.indexTimer.unref();
-    }
+    });
+  }
+
+  private async createIndexes(): Promise<void> {
+    await this.relay.ensureIndexes();
+    await this.queue.ensureIndexes();
+    await ensureIdempotencyIndexes(this.mongo.db());
   }
 }
 

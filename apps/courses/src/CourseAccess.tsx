@@ -170,6 +170,7 @@ export function CourseAccess({
         const gone = isApiError(error) && error.status === 404;
         if (!gone && !unanswered(error)) return setRemoveError(problemText(error));
         // #679: the list is read again; without the grant there, it was removed.
+        // eslint-disable-next-line mish/no-dropped-rejection -- without the list the outcome is said to be unknown below
         const found = await listCourseAccessGrants(courseId).catch(() => undefined);
         if (found && !found.some((g) => g.id === removing.id)) return await removed(gone);
         if (gone) return setRemoveError(problemText(error));

@@ -36,6 +36,7 @@ import { UsersPublicApi } from '../users';
 import { OperationsService, type OperationView } from '../operations';
 import { deleteFiles, readAll } from './file-store';
 import { literalRegex } from '../../shared/query-text';
+import { compileFilter } from '../../shared/compile-filter';
 import {
   LIST_PROJECTION,
   IN_USE,
@@ -79,8 +80,8 @@ const mappingInvalid = (errors: readonly { readonly index: number }[]): AppError
 
 /**
  * The `models` module's core: models as drafts or published (#46), created from checked uploads (R30), processed by the
- * `model-processing` operation (ModelProcessor: MOD-002, FILE-010 on the server), versioned (MOD-018, R36), deleted only when unused
- * (MOD-010, decided at the write against the usage projection, R27 / W7-B).
+ * `model-processing` operation (ModelProcessor: MOD-002, FILE-010 on the server), versioned (MOD-018, R36), deleted
+ * only when unused (MOD-010, decided at the write against the usage projection, R27 / W7-B).
  */
 @Injectable()
 export class ModelsService {
@@ -126,18 +127,10 @@ export class ModelsService {
 
   /** The list filter of the matrix (README "výpisy nevracejí 403"): published for a student, everything otherwise. */
   private accessFilter(filter: PendingFilter): Filter<ModelDocument> | null {
-    if (filter.unrestricted) return {};
-    const alternatives = filter.anyOf.map(({ when }) => {
-      const clause: Filter<ModelDocument> = {};
-      for (const condition of when) {
-        if (condition === 'published') clause.state = 'published';
-        else if (condition === 'draft') clause.state = 'draft';
-        // Fail closed: a condition this list cannot express must not be dropped.
-        else throw new Error(`listModels cannot filter by condition ${condition}`);
-      }
-      return clause;
+    return compileFilter<ModelDocument, 'published' | 'draft'>(filter, {
+      published: () => ({ state: 'published' }),
+      draft: () => ({ state: 'draft' }),
     });
-    return alternatives.length === 0 ? null : { $or: alternatives };
   }
 
   async list(query: ListQuery, filter: PendingFilter, principal: Principal) {

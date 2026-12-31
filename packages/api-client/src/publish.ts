@@ -43,6 +43,7 @@ export async function publishSaved(
   } catch (error) {
     if (isApiError(error) && error.code === 'VERSION_CONFLICT') return 'changed';
     if (failureOutcome(error) !== 'unanswered') throw error;
+    // eslint-disable-next-line mish/no-dropped-rejection -- no answer is 'unknown' below
     const found = await answerWithin(read()).catch(() => undefined);
     if (!found) return 'unknown';
     // A publish adds one version.
