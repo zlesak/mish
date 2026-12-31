@@ -36,7 +36,15 @@ if (typeof window !== 'undefined') setTimeout(() => void load().catch(plain), 50
 export function ErrorLayout({ kind, heading, text, alert, children, actions, error, labels }: ErrorLayoutProps) {
   const [loaded, setLoaded] = useState(card);
   useEffect(() => {
-    if (!loaded) void load().then(setLoaded, plain);
+    if (loaded) return;
+    // A page left before its card arrives takes nothing from it.
+    let left = false;
+    void load().then((arrived) => {
+      if (!left) setLoaded(arrived);
+    }, plain);
+    return () => {
+      left = true;
+    };
   }, [loaded]);
   const styles = loaded?.styles;
   const Picture = loaded?.icons[kind];

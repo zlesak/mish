@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
-import { render, screen } from '@testing-library/react';
+import { cleanup, render, screen } from '@testing-library/react';
 import { QueryClient } from '@tanstack/react-query';
-import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { configureAuth } from '@mish/auth';
 import { createI18n, type I18n } from '@mish/i18n';
 import { fakeKeycloak } from './auth';
@@ -19,6 +19,8 @@ beforeAll(async () => {
   i18n = await createI18n({ namespaces: ['shell', 'landing', 'info', 'profile', 'study', 'tour'] });
   configureAuth({ authority: 'https://app/auth/realms/mish', clientId: 'mish-spa' }, fakeKeycloak(null).environment);
 });
+
+afterEach(cleanup);
 
 describe('Root', () => {
   it('a render error anywhere in the shell leaves the catalog error page with an h1 and a way home', () => {
