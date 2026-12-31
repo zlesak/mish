@@ -717,8 +717,8 @@ Then(
     });
     const page = await deviceOf(browser, exit, user);
     await open(page, `/chapters/${exit.chapter!.id}`);
-    await expect(h1(page)).toHaveText(t('chapters:reader.error.title'));
-    await expect(page.getByText(t('chapters:reader.error.missing'))).toBeVisible();
+    await expect(h1(page)).toHaveText(t('common:unavailable.title'));
+    await expect(page.getByText(t('common:unavailable.text'))).toBeVisible();
   },
 );
 

@@ -14,8 +14,11 @@ import { useFormat, useTranslation } from '@mish/i18n';
 import type { RemoteAppProps } from '@mish/mf-config/contract';
 import { Button } from '@mish/ui/button';
 import { LazySection, lazyRetry, Notification, usePageRetryFocus } from '@mish/ui/notification';
+import { failureKind, FaultReference, StatePage } from '@mish/ui/page';
 import { Skeleton } from '@mish/ui/skeleton';
 import { StatusBadge } from '@mish/ui/status-badge';
+import { UnavailablePage } from '@mish/remote-kit/unavailable-page';
+import links from '../common/links.module.css';
 import { useProblemText } from '../common/problem';
 import { SignedIn } from '../common/SignedIn';
 import { useOperation } from '../common/useOperation';
@@ -45,7 +48,7 @@ export function ModelDetailPage(props: RemoteAppProps) {
   );
 }
 
-function Detail({ Page, NotFound, basePath, events, Waiting }: RemoteAppProps) {
+function Detail({ Page, basePath, events, Waiting }: RemoteAppProps) {
   const { t } = useTranslation('models');
   const format = useFormat();
   const viewer = useViewer();
@@ -75,7 +78,16 @@ function Detail({ Page, NotFound, basePath, events, Waiting }: RemoteAppProps) {
   // Once said to be gone, a later outage must not show the old copy again.
   useDropGone(query.queryKey, refused || gone);
 
-  if (gone) return <NotFound />;
+  if (gone)
+    return (
+      <UnavailablePage
+        Page={Page}
+        error={query.error}
+        focusHeading
+        classes={{ primary: links.primaryLink, secondary: links.quietLink }}
+        back={[{ to: hrefs.list(basePath), label: t('detail.backToList') }]}
+      />
+    );
   if (!model || refused) {
     if (!query.isError) {
       return (
@@ -91,25 +103,25 @@ function Detail({ Page, NotFound, basePath, events, Waiting }: RemoteAppProps) {
       );
     }
     return (
-      <Page title={t('detail.title')}>
-        <Notification
-          tone="danger"
-          title={t('detail.error')}
-          action={
-            refused ? undefined : (
-              <Button
-                variant="secondary"
-                id={retryFocus.retryId}
-                onPress={(event) => retryFocus.arm(event.target, query.refetch())}
-              >
-                {t('common.retry')}
-              </Button>
-            )
-          }
-        >
-          {problemText(query.error)}
-        </Notification>
-      </Page>
+      <StatePage
+        Page={Page}
+        kind={failureKind(query.error)}
+        title={t('detail.error')}
+        text={problemText(query.error)}
+        alert
+        actions={
+          refused ? undefined : (
+            <Button
+              variant="secondary"
+              id={retryFocus.retryId}
+              onPress={(event) => retryFocus.arm(event.target, query.refetch())}
+            >
+              {t('common.retry')}
+            </Button>
+          )
+        }
+        reference={<FaultReference error={query.error} />}
+      />
     );
   }
 

@@ -6,9 +6,11 @@ import { useGetQuiz, useGetQuizSummary, type ProblemFieldError, type QuickQuiz }
 import { useFormat, useTranslation } from '@mish/i18n';
 import { Button } from '@mish/ui/button';
 import { Notification, usePageRetryFocus } from '@mish/ui/notification';
+import { failureKind, FaultReference, StatePage } from '@mish/ui/page';
 import { Skeleton } from '@mish/ui/skeleton';
 import { StatusBadge } from '@mish/ui/status-badge';
 import { chapterHref } from '../common/chapter-link';
+import { UnavailablePage } from '@mish/remote-kit/unavailable-page';
 import { useProblemText } from '../common/problem';
 import type { PageProps } from '../common/props';
 import { SignedIn } from '../common/SignedIn';
@@ -63,28 +65,40 @@ function Loader(props: PageProps) {
     );
   // #638: a later read that fails keeps the loaded quiz, unless it says the quiz is not there any more.
   if (query.isError && (!query.data || gone)) {
-    // No technical details (mishappfrontend#78): one page for "not there", the problem's catalogue text otherwise.
-    const missing = isMissing(query.error);
+    // One page for "not there" (D7), the problem's catalogue text otherwise.
+    if (isMissing(query.error))
+      return (
+        <UnavailablePage
+          Page={Page}
+          error={query.error}
+          focusHeading
+          classes={{ primary: links.primaryLink, secondary: links.quietLink }}
+          back={[{ to: hrefs.list(basePath), label: t('detail.backToList') }]}
+        />
+      );
     return (
-      <Page title={t('detail.error.title')}>
-        <div className={styles.error}>
-          <p>{missing ? t('detail.error.missing') : problemText(query.error)}</p>
-          <div className={styles.errorActions}>
+      <StatePage
+        Page={Page}
+        kind={failureKind(query.error)}
+        title={t('detail.error.title')}
+        text={problemText(query.error)}
+        alert
+        actions={
+          <>
             <Link className={links.primaryLink} to={hrefs.list(basePath)}>
               {t('detail.backToList')}
             </Link>
-            {missing ? null : (
-              <Button
-                variant="secondary"
-                id={retryFocus.retryId}
-                onPress={(event) => retryFocus.arm(event.target, query.refetch())}
-              >
-                {t('common.retry')}
-              </Button>
-            )}
-          </div>
-        </div>
-      </Page>
+            <Button
+              variant="secondary"
+              id={retryFocus.retryId}
+              onPress={(event) => retryFocus.arm(event.target, query.refetch())}
+            >
+              {t('common.retry')}
+            </Button>
+          </>
+        }
+        reference={<FaultReference error={query.error} />}
+      />
     );
   }
   return <Detail key={quizId} {...props} quiz={query.data} onChanged={() => void query.refetch()} />;

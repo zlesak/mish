@@ -7,7 +7,10 @@ import type { RemoteAppProps } from '@mish/mf-config/contract';
 import { Button } from '@mish/ui/button';
 import { useCreatedForm } from '@mish/ui/leave-guard';
 import { Notification, usePageRetryFocus } from '@mish/ui/notification';
+import { failureKind, FaultReference, StatePage } from '@mish/ui/page';
 import { Skeleton } from '@mish/ui/skeleton';
+import { UnavailablePage } from '@mish/remote-kit/unavailable-page';
+import links from '../common/links.module.css';
 import { useProblemText } from '../common/problem';
 import type { PublishChoice } from '../access/publish-choice';
 import { useViewer } from '../common/viewer';
@@ -21,7 +24,7 @@ import { ChapterEditor } from './ChapterEditor';
  */
 export function ChapterEditorPage(props: RemoteAppProps) {
   const { t } = useTranslation('chapters');
-  const { Page, NotFound, basePath } = props;
+  const { Page, basePath } = props;
   const viewer = useViewer();
   const problemText = useProblemText();
   const id = useParams().chapterId;
@@ -49,29 +52,39 @@ export function ChapterEditorPage(props: RemoteAppProps) {
     return <ChapterEditor key={form.key} {...props} onCreated={form.setCreated} reload={reload} />;
   // Only without the chapter: a later read that fails never takes the form and its typed text away.
   if (!chapter && query.isError && isApiError(query.error) && [400, 403, 404, 410].includes(query.error.status))
-    return <NotFound />;
+    return (
+      <UnavailablePage
+        Page={Page}
+        error={query.error}
+        focusHeading
+        classes={{ primary: links.primaryLink, secondary: links.quietLink }}
+        back={[{ to: hrefs.list(basePath), label: t('reader.backToList') }]}
+      />
+    );
+  if (!chapter && query.isError)
+    return (
+      <StatePage
+        Page={Page}
+        kind={failureKind(query.error)}
+        title={t('editor.error')}
+        text={problemText(query.error)}
+        alert
+        actions={
+          <Button
+            variant="secondary"
+            id={retryFocus.retryId}
+            onPress={(event) => retryFocus.arm(event.target, query.refetch())}
+          >
+            {t('common.retry')}
+          </Button>
+        }
+        reference={<FaultReference error={query.error} />}
+      />
+    );
   if (!chapter)
     return (
       <Page title={t('editor.title.edit')}>
-        {query.isError ? (
-          <Notification
-            tone="danger"
-            title={t('editor.error')}
-            action={
-              <Button
-                variant="secondary"
-                id={retryFocus.retryId}
-                onPress={(event) => retryFocus.arm(event.target, query.refetch())}
-              >
-                {t('common.retry')}
-              </Button>
-            }
-          >
-            {problemText(query.error)}
-          </Notification>
-        ) : (
-          <Skeleton label={t('editor.loading')} rows={6} />
-        )}
+        <Skeleton label={t('editor.loading')} rows={6} />
       </Page>
     );
   if (!viewer.canEdit(chapter))

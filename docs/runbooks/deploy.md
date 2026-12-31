@@ -222,6 +222,20 @@ sám se nespraví a restart app nepomůže, úklid naráží na chybu v datech n
      import by založil druhou, v režimu přidání by obsah přidal podruhé. Import opakovat, jen když tam obsah není.
 3. V databázi nic ručně nepřepisovat ani nemazat: stav operace, modelu a souborů musí zůstat spolu v souladu.
 
+## Hledání chyby podle kódu
+
+Stránka chyby ukazuje pod nadpisem a textem **Kód pro správce** ve tvaru `3F9A-C21B`. Je to prvních osm znaků id
+požadavku (`X-Request-Id`), které API zapisuje do logu jako `trace.id`. Tlačítko „Kopírovat údaje“ dá uživateli do
+schránky i celé id, stav odpovědi, čas a adresu stránky. V logu app se hledá bez ohledu na velikost písmen:
+
+```bash
+infra/deploy/compose.sh logs --no-log-prefix app | grep -i '3f9ac21b-'
+```
+
+Řádek přístupu (`mish.http`) nese stav, cestu a `user.id`; ostatní řádky se stejným `trace.id` říkají, co se stalo.
+S celým id z hlášení hledejte to celé. Bez kódu jsou chyby, které do app nedošly (nedostupná brána, odmítnutí
+limitem, výpadek přihlášení, nenačtený soubor) a pád v prohlížeči: tam hledejte podle času a adresy v logu nginx.
+
 ## Seed data (D8, M2-14, M3-12, V11-11)
 
 Nový systém startuje bez dat starého systému (D8), staging-like stack proto dostane **ukázková seed data**: 3 modely

@@ -160,13 +160,13 @@ describe.each([
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: RETRY })));
   });
 
-  it('a model gone by the retry is the 404 page, with the keyboard on its h1', async () => {
+  it('a model gone by the retry is the page of content that cannot be opened, with the keyboard on its h1', async () => {
     failing = true;
     render(remote(i18n, path, queryClient()));
     const retry = await screen.findByRole('button', { name: RETRY });
     refused = 404;
     await pressFocused(retry);
-    await waitFor(() => expect(title().textContent).toBe('not found'));
+    await waitFor(() => expect(title().textContent).toBe(i18n.t('common:unavailable.title')));
     await waitFor(() => expect(document.activeElement).toBe(title()));
     expect(screen.queryByRole('button', { name: RETRY })).toBeNull();
   });

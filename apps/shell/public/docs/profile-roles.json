@@ -127,7 +127,7 @@
       "id": "p8",
       "type": "paragraph",
       "data": {
-        "text": "Roli učitele nebo správce přiděluje univerzita zařazením do skupiny v přihlašovacím systému; na profilu se role nezobrazují. Když vám stránka napíše <i>Sem nemáte přístup</i>, požádejte správce o zařazení, pak se odhlaste a znovu přihlaste."
+        "text": "Roli učitele nebo správce přiděluje univerzita zařazením do skupiny v přihlašovacím systému; na profilu se role nezobrazují. Když vám stránka napíše <i>K této stránce je potřeba jiná role</i>, požádejte správce o zařazení, pak se odhlaste a znovu přihlaste."
       }
     }
   ]

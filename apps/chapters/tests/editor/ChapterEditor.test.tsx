@@ -3459,7 +3459,7 @@ describe('a chapter deleted between its save and its publish is said to be gone'
     if (typed) await u.type(nameField(), ' dál');
     await act(async () => release());
 
-    expect(await screen.findByText('not found')).toBeTruthy();
+    expect(await screen.findByRole('heading', { level: 1, name: i18n.t('common:unavailable.title') })).toBeTruthy();
     await waitFor(() => expect(currentLocation()).toBe(`/chapters/${id}/edit`));
     expect(drafts.store!.data.size).toBe(0);
   });

@@ -89,7 +89,6 @@
     "loading": "Načítám kurz",
     "errorTitle": "Kurz není k dispozici",
     "failedTitle": "Kurz se nepodařilo načíst",
-    "missing": "Tento kurz neexistuje, nebo k němu nemáte přístup.",
     "backToList": "Zpět na kurzy",
     "edit": "Upravit kurz",
     "count": "{count, plural, =0 {Žádná kapitola} one {# kapitola} few {# kapitoly} other {# kapitol}}",

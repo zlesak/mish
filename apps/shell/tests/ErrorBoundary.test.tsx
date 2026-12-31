@@ -42,16 +42,18 @@ describe('shell error boundaries', () => {
     await vi.waitFor(() => expect(document.title).toBe(`MISH – ${i18n.t('error.title', { ns: 'shell' })}`));
   });
 
-  it('500 with the correlation id of a failed API request (Problem instance = X-Request-Id), #64', () => {
+  it('#993: 500 with the short code of a failed API request (Problem instance = X-Request-Id), #64', () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const requestId = '0000aaaa-1111-4222-8333-444455556666';
     top({ status: 500, code: 'INTERNAL_ERROR', instance: requestId });
-    expect(screen.getByText(requestId).tagName).toBe('CODE');
-    expect(screen.getByText(i18n.t('error.code', { ns: 'shell' }), { exact: false })).toBeTruthy();
+    expect(screen.getByText('0000-AAAA').tagName).toBe('CODE');
+    expect(screen.getByText(i18n.t('fault.code', { ns: 'common' }), { exact: false })).toBeTruthy();
+    expect(screen.getByRole('button', { name: i18n.t('fault.copy', { ns: 'common' }) })).toBeTruthy();
   });
 
   it.each([
-    ['a 4xx', { status: 404, instance: '0000aaaa-1111-4222-8333-444455556666' }],
+    ['an ended session', { status: 401, instance: '0000aaaa-1111-4222-8333-444455556666' }],
+    ["a gateway's answer without a request id", { status: 502 }],
     ['free text in instance', { status: 500, instance: 'jan.novak@example.invalid' }],
   ])('shows no code for %s', (_, error) => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
@@ -75,8 +77,10 @@ describe('shell error boundaries', () => {
       expect(heading.textContent).toBe(t('error.title'));
       expect(document.activeElement).toBe(heading);
       expect(screen.getByRole('alert').textContent).toContain(t('error.text'));
-      expect(screen.getByRole('alert').textContent).toContain(t('error.code'));
-      expect(screen.getByRole('button').textContent).toBe(t('error.retry'));
+      expect(screen.getByRole('alert').textContent).toContain(i18n.t('common:fault.code'));
+      expect(screen.getByRole('alert').textContent).toContain(i18n.t('common:fault.hint'));
+      expect(screen.getByRole('button', { name: t('error.retry') })).toBeTruthy();
+      expect(screen.getByRole('button', { name: i18n.t('common:fault.copy') })).toBeTruthy();
       expect(screen.getByRole('link').textContent).toBe(t('error.home'));
       expect(document.title).toBe(`MISH – ${t('error.title')}`);
       expect(screen.queryByRole('banner')).toBeNull();

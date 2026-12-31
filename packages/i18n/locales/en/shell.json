@@ -41,14 +41,15 @@
   },
   "remote": {
     "loading": "Loading…",
-    "failedTitle": "Part of the application is unavailable",
+    "failedTitle": "A part of the application did not load",
     "failed": "This part of the application could not be loaded.",
     "failedSaved": "Your changes are saved, but this part of the application could not be loaded.",
-    "partFailed": "“{part}” could not be loaded."
+    "partFailed": "“{part}” could not be loaded.",
+    "failedText": "Check your connection and try again."
   },
   "notFound": {
     "title": "We could not find this page",
-    "text": "The link is incomplete, or someone deleted or unpublished the content.",
+    "text": "The address is probably incomplete or has a typo. Check it, or continue from the home page.",
     "home": "To the home page",
     "chapters": "Chapter list"
   },
@@ -82,7 +83,6 @@
     "title": "Something went wrong on our side",
     "text": "It is not your fault. Please try again in a moment.",
     "textSaved": "Your changes are saved. The page could not be shown, and it is not your fault. Please try again in a moment.",
-    "code": "Error code for the administrator:",
     "retry": "Try again",
     "home": "To the home page"
   },
@@ -90,7 +90,7 @@
     "checking": "Checking sign-in…"
   },
   "forbidden": {
-    "title": "You do not have access here",
+    "title": "This page needs a different role",
     "text": "You are signed in as {name} ({roles}).",
     "hint": "If you teach, ask the administrator to add you to the teachers' group in the university sign-in system. Then sign out and sign in again.",
     "home": "To the home page"
@@ -129,5 +129,11 @@
   "scrollTop": "Back to top",
   "tour": {
     "failed": "The tour could not be loaded. Reload the page."
+  },
+  "offline": {
+    "title": "You are offline",
+    "text": "Check your Wi-Fi or mobile data. Once you are online, try again.",
+    "textSaved": "Your changes are saved. Check your Wi-Fi or mobile data and then try again.",
+    "still": "You are still offline."
   }
 }

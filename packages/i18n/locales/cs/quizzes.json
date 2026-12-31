@@ -97,8 +97,7 @@
     "title": "Kvíz",
     "loading": "Načítám kvíz",
     "error": {
-      "title": "Kvíz se nepodařilo načíst",
-      "missing": "Kvíz mohl být smazán, nebo je odkaz neúplný. Vraťte se do výpisu kvízů."
+      "title": "Kvíz se nepodařilo načíst"
     },
     "backToList": "Výpis kvízů",
     "about": "O kvízu",

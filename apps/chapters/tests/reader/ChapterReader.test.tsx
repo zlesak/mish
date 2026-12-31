@@ -1316,24 +1316,32 @@ describe('the models cannot be loaded', () => {
 });
 
 describe('a chapter that cannot be read', () => {
-  it.each([404, 400])('%s: "Kapitolu se nepodařilo načíst" without technical details, a way back', async (status) => {
-    chapterStatus = status;
-    open();
-    expect(await screen.findByRole('heading', { level: 1, name: t('reader.error.title') })).toBeTruthy();
-    expect(screen.getByText(t('reader.error.missing'))).toBeTruthy();
-    expect(screen.queryByText(/NOT_FOUND|404/)).toBeNull();
-    expect(screen.getByRole('link', { name: t('reader.backToList') })).toBeTruthy();
-    // A missing chapter is not asked again (no back-off before the page, DEVCR-M2-8 MINOR 5).
-    const asked = fetchSpy.mock.calls.filter(
-      ([u]) => new URL(String(u), 'https://app').pathname === '/api/chapters/c1',
-    );
-    expect(asked).toHaveLength(1);
-  });
+  it.each([404, 400])(
+    '#993 %s: the page of content that cannot be opened, with no technical details, joining by a code and a way back',
+    async (status) => {
+      chapterStatus = status;
+      open();
+      expect(await screen.findByRole('heading', { level: 1, name: i18n.t('common:unavailable.title') })).toBeTruthy();
+      expect(
+        screen.getByText(`${i18n.t('common:unavailable.text')} ${i18n.t('common:unavailable.code')}`),
+      ).toBeTruthy();
+      expect(screen.queryByText(/NOT_FOUND|404/)).toBeNull();
+      expect(screen.getByRole('link', { name: i18n.t('common:unavailable.join') }).getAttribute('href')).toBe(
+        '/courses/join',
+      );
+      expect(screen.getByRole('link', { name: t('reader.backToList') })).toBeTruthy();
+      // A missing chapter is not asked again (no back-off before the page, DEVCR-M2-8 MINOR 5).
+      const asked = fetchSpy.mock.calls.filter(
+        ([u]) => new URL(String(u), 'https://app').pathname === '/api/chapters/c1',
+      );
+      expect(asked).toHaveLength(1);
+    },
+  );
 
   it.each([404, 403])('#756 %s, opened directly: the focus is on the heading', async (status) => {
     chapterStatus = status;
     open();
-    const heading = await screen.findByRole('heading', { level: 1, name: t('reader.error.title') });
+    const heading = await screen.findByRole('heading', { level: 1, name: i18n.t('common:unavailable.title') });
     await waitFor(() => expect(document.activeElement).toBe(heading));
   });
 
@@ -1341,9 +1349,13 @@ describe('a chapter that cannot be read', () => {
     chapterStatus = 404;
     const client = testQueryClient();
     open('/chapters/c1', client);
-    const heading = await screen.findByRole('heading', { level: 1, name: t('reader.error.title') });
+    const heading = await screen.findByRole('heading', { level: 1, name: i18n.t('common:unavailable.title') });
     await waitFor(() => expect(document.activeElement).toBe(heading));
-    expect(screen.getByText(t('reader.error.missing')).closest('[data-error-view]')).not.toBeNull();
+    expect(
+      screen
+        .getByText(`${i18n.t('common:unavailable.text')} ${i18n.t('common:unavailable.code')}`)
+        .closest('[data-error-view]'),
+    ).not.toBeNull();
     screen.getByRole('link', { name: t('reader.backToList') }).focus();
     await act(async () => {
       await client.refetchQueries();
@@ -1361,19 +1373,20 @@ describe('a chapter that cannot be read', () => {
     async (status) => {
       chapterStatus = status;
       open('/chapters/c1?course=K');
-      expect(await screen.findByRole('heading', { level: 1, name: t('reader.error.title') })).toBeTruthy();
-      const text = screen.getByText(t('reader.error.inCourse'));
-      expect(screen.queryByText(t('reader.error.missing'))).toBeNull();
+      expect(await screen.findByRole('heading', { level: 1, name: i18n.t('common:unavailable.title') })).toBeTruthy();
+      const text = screen.getByText(`${i18n.t('common:unavailable.text')} ${i18n.t('common:unavailable.code')}`);
       expect(screen.queryByText(/NOT_FOUND|40\d|410/)).toBeNull();
       expect(screen.queryByRole('button', { name: t('common.retry') })).toBeNull();
       const actions = text.parentElement!;
       const links = within(actions).getAllByRole('link');
       expect(links.map((a) => [a.textContent, a.getAttribute('href')])).toEqual([
+        [i18n.t('common:unavailable.join'), '/courses/join'],
         [t('reader.course.back'), '/courses/K'],
         [t('reader.backToList'), '/chapters'],
       ]);
-      // "Zpět na kurz" is the primary link, the listing the quiet one.
+      // Joining is the primary link for a student, the ways back the quiet ones.
       expect(links[0]!.className).not.toBe(links[1]!.className);
+      expect(links[1]!.className).toBe(links[2]!.className);
       // Byte for byte the same page for every status.
       firstPage ??= actions.outerHTML;
       expect(actions.outerHTML).toBe(firstPage);
@@ -1381,7 +1394,7 @@ describe('a chapter that cannot be read', () => {
         ([u]) => new URL(String(u), 'https://app').pathname === '/api/chapters/c1',
       );
       expect(asked).toHaveLength(1);
-      await userEvent.click(links[0]!);
+      await userEvent.click(links[1]!);
       await waitFor(() => expect(currentLocation()).toBe('/courses/K'));
     },
   );
@@ -1396,7 +1409,9 @@ describe('a chapter that cannot be read', () => {
         await screen.findByRole('heading', { level: 1, name: t('reader.error.title') }, { timeout: 8000 }),
       ).toBeTruthy();
       expect(screen.getByRole('button', { name: t('common.retry') })).toBeTruthy();
-      expect(screen.queryByText(t('reader.error.inCourse'))).toBeNull();
+      expect(
+        screen.queryByText(`${i18n.t('common:unavailable.text')} ${i18n.t('common:unavailable.code')}`),
+      ).toBeNull();
       expect(screen.getByRole('link', { name: t('reader.course.back') }).getAttribute('href')).toBe('/courses/K');
     },
   );
@@ -1421,7 +1436,7 @@ describe('PV-13: a chapter that disappears while it is open', () => {
     await act(() => queryClient.invalidateQueries({ queryKey: getGetChapterQueryKey('c1') }));
     expect(await screen.findByRole('heading', { level: 1, name: t('reader.gone.title') })).toBeTruthy();
     expect(screen.getByText(t('reader.gone.text'))).toBeTruthy();
-    expect(screen.queryByText(t('reader.error.missing'))).toBeNull();
+    expect(screen.queryByRole('heading', { name: i18n.t('common:unavailable.title') })).toBeNull();
     expect(screen.queryByRole('button', { name: t('common.retry') })).toBeNull();
     await userEvent.click(screen.getByRole('link', { name: t('reader.backToList') }));
     // MemoryRouter navigates in a transition, and the listing is a React.lazy page rendered here for the first time:
@@ -1447,7 +1462,7 @@ describe('PV-13: a chapter that disappears while it is open', () => {
     chapterStatus = 403;
     await act(() => queryClient.invalidateQueries({ queryKey: getGetChapterQueryKey('c1') }));
     expect(await screen.findByRole('heading', { level: 1, name: t('reader.gone.title') })).toBeTruthy();
-    expect(screen.queryByText(t('reader.error.missing'))).toBeNull();
+    expect(screen.queryByRole('heading', { name: i18n.t('common:unavailable.title') })).toBeNull();
   });
 
   it('the reading progress answers 404 → the chapter is read again, and its 404 shows the same page', async () => {

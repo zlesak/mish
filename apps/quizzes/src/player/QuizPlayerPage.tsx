@@ -12,9 +12,10 @@ import { useCallback, useEffect, useRef, useState, type ComponentType } from 're
 import { Link, useLocation, useNavigate, useNavigationType, useParams } from 'react-router';
 import { useAuth } from '@mish/auth';
 import { useTranslation } from '@mish/i18n';
-import { Notification, LazySection, lazyRetry } from '@mish/ui/notification';
+import { LazySection, lazyRetry } from '@mish/ui/notification';
 import { useIsOpen } from '@mish/ui/leave-guard';
 import { closeToast, showToast } from '@mish/ui/toast';
+import { failureKind, FaultReference, StatePage } from '@mish/ui/page';
 import { Skeleton } from '@mish/ui/skeleton';
 import type { RemotePageProps } from '@mish/mf-config/contract';
 import {
@@ -369,28 +370,32 @@ function Player({ Page, quizId }: { Page: ComponentType<RemotePageProps>; quizId
       );
     case 'error':
       return (
-        <Page title={title}>
-          {phase.focus ? (
+        <StatePage
+          Page={Page}
+          kind={failureKind(phase.error)}
+          title={title}
+          text={
             // Focused instead of announced: the alert role would read it a second time.
-            <div id={OUTCOME_ID} tabIndex={-1}>
-              <Notification tone="danger" live="off" title={t('player.loadFailed')}>
-                {problemText(phase.error)}
-              </Notification>
-            </div>
-          ) : (
-            <Notification tone="danger" title={t('player.loadFailed')}>
-              {problemText(phase.error)}
-            </Notification>
-          )}
-          <div className={styles.actionsRow}>
-            <Link className={styles.linkButton} to=".." relative="path">
-              {t('common.backToQuiz')}
-            </Link>
-            <Link className={styles.linkButtonSecondary} to="../.." relative="path">
-              {t('common.toList')}
-            </Link>
-          </div>
-        </Page>
+            <span
+              id={phase.focus ? OUTCOME_ID : undefined}
+              tabIndex={phase.focus ? -1 : undefined}
+              role={phase.focus ? undefined : 'alert'}
+            >
+              <strong>{t('player.loadFailed')}</strong> {problemText(phase.error)}
+            </span>
+          }
+          actions={
+            <>
+              <Link className={styles.linkButton} to=".." relative="path">
+                {t('common.backToQuiz')}
+              </Link>
+              <Link className={styles.linkButtonSecondary} to="../.." relative="path">
+                {t('common.toList')}
+              </Link>
+            </>
+          }
+          reference={<FaultReference error={phase.error} />}
+        />
       );
     case 'start':
       return <StartView Page={Page} quiz={phase.quiz} used={phase.used} busy={busy} onStart={() => void start()} />;

@@ -37,11 +37,12 @@ import { Button } from '@mish/ui/button';
 import { Notification, usePageRetryFocus, LazySection, lazyRetry, LazyDialog } from '@mish/ui/notification';
 import { Select } from '@mish/ui/select';
 import { Skeleton } from '@mish/ui/skeleton';
-import { SAME_PAGE_STATE } from '@mish/ui/page';
+import { failureKind, FaultReference, SAME_PAGE_STATE, StatePage } from '@mish/ui/page';
 import { TextField } from '@mish/ui/text-field';
 import { showToast } from '@mish/ui/toast';
 import { ConflictDialog } from './common/ConflictDialog';
 import { dropCourseCopies, reloadCourse, reloadCourseLists } from './common/copies';
+import { UnavailablePage } from '@mish/remote-kit/unavailable-page';
 import { useProblemText } from './common/problem';
 import { SignedIn } from './common/SignedIn';
 import { unanswered } from './common/unanswered';
@@ -112,16 +113,29 @@ function EditorLoader(props: RemoteAppProps) {
     );
   // Once the course is read, a later read that fails never takes the form and its typed text away (#635).
   if (courseId !== undefined && (!query.data || !canManage(query.data))) {
-    const missing = query.isError ? isCourseMissing(query.error) : false;
+    if (query.isError && isCourseMissing(query.error))
+      return (
+        <UnavailablePage
+          Page={Page}
+          error={query.error}
+          focusHeading
+          classes={{ primary: links.primaryLink, secondary: links.quietLink }}
+          back={[{ to: hrefs.list(basePath), label: t('page.backToList') }]}
+        />
+      );
     return (
-      <Page title={query.isError && !missing ? t('page.failedTitle') : t('page.errorTitle')}>
-        <div className={styles.page}>
-          <p>{query.isError ? (missing ? t('page.missing') : problemText(query.error)) : t('editor.notAllowed')}</p>
-          <div className={styles.actions}>
+      <StatePage
+        Page={Page}
+        kind={query.isError ? failureKind(query.error) : 'forbidden'}
+        title={query.isError ? t('page.failedTitle') : t('page.errorTitle')}
+        text={query.isError ? problemText(query.error) : t('editor.notAllowed')}
+        alert={query.isError}
+        actions={
+          <>
             <Link className={links.primaryLink} to={hrefs.list(basePath)}>
               {t('page.backToList')}
             </Link>
-            {query.isError && !missing ? (
+            {query.isError ? (
               <Button
                 variant="secondary"
                 id={retryFocus.retryId}
@@ -130,9 +144,10 @@ function EditorLoader(props: RemoteAppProps) {
                 {t('retry')}
               </Button>
             ) : null}
-          </div>
-        </div>
-      </Page>
+          </>
+        }
+        reference={<FaultReference error={query.error} />}
+      />
     );
   }
   // #385: never keyed by the course's version: an own save must not remount the form (and the page with

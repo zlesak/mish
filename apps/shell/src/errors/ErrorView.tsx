@@ -1,20 +1,17 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import { useLocation } from 'react-router';
-import { useTranslation } from '@mish/i18n';
-import { ErrorLayout, PAGE_TITLE_ID } from '@mish/ui/page';
+import { ErrorLayout, PAGE_TITLE_ID, type PageStateKind } from '@mish/ui/page';
 import { ShellPage } from '../layout/ShellPage';
 import actions from '../layout/actions.module.css';
-import styles from './ErrorView.module.css';
 
 export interface ErrorViewProps {
+  kind: PageStateKind;
   /** The h1 and document title. */
   title: string;
-  /** HTTP-like code, a small detail under the actions (404, 403, 500); the title says what happened. */
-  code?: string;
   text: ReactNode;
   hint?: ReactNode;
-  /** Correlation id of the failed request (X-Request-Id = Problem `instance`) for the administrator. */
-  correlationId?: string | undefined;
+  /** The code of the fault (`FaultReference`), when the administrator can find it. */
+  reference?: ReactNode;
   /** Shown at a remote's mount point instead of the remote (RUM route = the mount point). */
   atMountPoint?: boolean;
   /** See ShellPage. */
@@ -37,54 +34,29 @@ function useHeadingFocus() {
   }, [key, pathname, hash]);
 }
 
-/**
- * The one template of the errors (#667): a heading, one sentence, the ways out with the main one first, and the code as
- * a small detail; inside the shell's template (one h1, header, footer, title "MISH – <title>").
- */
-export function ErrorView({ title, atMountPoint, saysSignInOutage, children, ...body }: ErrorViewProps) {
-  const { code, text, hint, correlationId } = body;
-  const { t } = useTranslation('shell');
+/** The shell's whole-page state (#667, #993): the card of @mish/ui inside the shell's template (one h1, header, footer). */
+export function ErrorView({
+  kind,
+  title,
+  text,
+  hint,
+  reference,
+  atMountPoint,
+  saysSignInOutage,
+  children,
+}: ErrorViewProps) {
   // After the page's own focus request (a child's effect runs first), so the heading has the last word.
   useHeadingFocus();
   return (
-    <ShellPage title={title} atMountPoint={atMountPoint} saysSignInOutage={saysSignInOutage}>
-      <ErrorBody code={code} text={text} hint={hint} correlationId={correlationId} codeLabel={t('error.code')}>
-        {children}
-      </ErrorBody>
-    </ShellPage>
-  );
-}
-
-/** The part below the h1; AppError (no router, no template, no catalogue) uses it too. */
-export function ErrorBody({
-  code,
-  text,
-  hint,
-  correlationId,
-  codeLabel,
-  children,
-}: Omit<ErrorViewProps, 'title' | 'atMountPoint' | 'saysSignInOutage'> & {
-  /** What stands before the correlation id. */
-  codeLabel: string;
-}) {
-  return (
-    <ErrorLayout
-      text={text}
-      actions={children}
-      detail={
-        code ? (
-          <span className={styles.code} aria-hidden="true">
-            {code}
-          </span>
-        ) : null
-      }
-    >
-      {hint ? <p className={actions.hint}>{hint}</p> : null}
-      {correlationId ? (
-        <p className={actions.hint}>
-          {codeLabel} <code className={styles.correlation}>{correlationId}</code>
-        </p>
-      ) : null}
-    </ErrorLayout>
+    <ShellPage
+      title={title}
+      atMountPoint={atMountPoint}
+      saysSignInOutage={saysSignInOutage}
+      sceneContent={(heading) => (
+        <ErrorLayout kind={kind} heading={heading} text={text} actions={children} reference={reference}>
+          {hint ? <p className={actions.hint}>{hint}</p> : null}
+        </ErrorLayout>
+      )}
+    />
   );
 }

@@ -81,7 +81,7 @@ test(
       await page.goto(path);
       await settle(page);
       await expect(page.getByRole('heading', { level: 1 }), path).toHaveText(catalogText('shell:forbidden.title'));
-      await expect(page.getByText(catalogText('errors:ROLE_REQUIRED')), path).toBeVisible();
+      await expect(page.getByText(catalogText('shell:forbidden.hint')), path).toBeVisible();
       for (const text of formParts) await expect(page.getByText(text), `${path}: ${text}`).toHaveCount(0);
     }
   },

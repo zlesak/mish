@@ -6,8 +6,11 @@ import { useTranslation } from '@mish/i18n';
 import type { RemotePageProps } from '@mish/mf-config/contract';
 import { Button } from '@mish/ui/button';
 import { useCreatedForm } from '@mish/ui/leave-guard';
-import { Notification, usePageRetryFocus } from '@mish/ui/notification';
+import { usePageRetryFocus } from '@mish/ui/notification';
+import { failureKind, FaultReference, StatePage } from '@mish/ui/page';
 import { Skeleton } from '@mish/ui/skeleton';
+import { UnavailablePage } from '@mish/remote-kit/unavailable-page';
+import links from '../common/links.module.css';
 import { useViewer } from '../common/viewer';
 import { hrefs } from '../routes';
 import { useProblemText } from '../common/problem';
@@ -57,33 +60,41 @@ export function QuizEditorPage({ Page }: PageProps) {
   if (id === undefined || (form.own && !quiz))
     return <QuizEditor key={form.key} Page={Page} basePath={basePath} onCreated={form.setCreated} reload={reload} />;
 
-  if (!quiz && status === 403) return <NotOwner Page={Page} to={hrefs.detail(basePath, quizId)} />;
+  if (!quiz && status === 403) return <NotOwner Page={Page} to={hrefs.detail(basePath, quizId)} error={query.error} />;
+  if (!quiz && [400, 404, 410].includes(status))
+    return (
+      <UnavailablePage
+        Page={Page}
+        error={query.error}
+        focusHeading
+        classes={{ primary: links.primaryLink, secondary: links.quietLink }}
+        back={[{ to: hrefs.list(basePath), label: t('load.list') }]}
+      />
+    );
+  if (!quiz && query.isError)
+    return (
+      <StatePage
+        Page={Page}
+        kind={failureKind(query.error)}
+        title={t('load.error')}
+        text={problemText(query.error)}
+        alert
+        actions={
+          <Button
+            variant="secondary"
+            id={retryFocus.retryId}
+            onPress={(event) => retryFocus.arm(event.target, query.refetch())}
+          >
+            {t('common.retry')}
+          </Button>
+        }
+        reference={<FaultReference error={query.error} />}
+      />
+    );
   if (!quiz)
     return (
       <Page title={t('edit.title')}>
-        {query.isError ? (
-          <Notification
-            tone="danger"
-            title={t('load.error')}
-            action={
-              [400, 404, 410].includes(status) ? (
-                <Link to={hrefs.list(basePath)}>{t('load.list')}</Link>
-              ) : (
-                <Button
-                  variant="secondary"
-                  id={retryFocus.retryId}
-                  onPress={(event) => retryFocus.arm(event.target, query.refetch())}
-                >
-                  {t('common.retry')}
-                </Button>
-              )
-            }
-          >
-            {problemText(query.error)}
-          </Notification>
-        ) : (
-          <Skeleton label={t('load.loading')} rows={6} />
-        )}
+        <Skeleton label={t('load.loading')} rows={6} />
       </Page>
     );
   // The API decides; this only spares the teacher the form when it will refuse (a teacher edits their own quiz only).
@@ -105,13 +116,21 @@ export function QuizEditorPage({ Page }: PageProps) {
   );
 }
 
-function NotOwner({ Page, to }: PageProps & { to: string }) {
+function NotOwner({ Page, to, error }: PageProps & { to: string; error?: unknown }) {
   const { t } = useTranslation('quiz-editor');
   return (
-    <Page title={t('edit.title')}>
-      <Notification tone="info" title={t('load.notOwner.title')}>
-        {t('load.notOwner.text')} <Link to={to}>{t('load.notOwner.back')}</Link>
-      </Notification>
-    </Page>
+    <StatePage
+      Page={Page}
+      kind="forbidden"
+      title={t('load.notOwner.title')}
+      focusHeading
+      text={t('load.notOwner.text')}
+      actions={
+        <Link className={links.primaryLink} to={to}>
+          {t('load.notOwner.back')}
+        </Link>
+      }
+      reference={<FaultReference error={error} />}
+    />
   );
 }

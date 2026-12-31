@@ -8,6 +8,7 @@ import { Link, useParams } from 'react-router';
 import { useFormat, useTranslation } from '@mish/i18n';
 import { Button } from '@mish/ui/button';
 import { Notification } from '@mish/ui/notification';
+import { failureKind, FaultReference, StatePage } from '@mish/ui/page';
 import { Skeleton } from '@mish/ui/skeleton';
 import type { RemotePageProps } from '@mish/mf-config/contract';
 import { isApiError, useDropGone } from '@mish/api-client';
@@ -97,16 +98,19 @@ export function QuizResultPage({ Page }: { Page: ComponentType<RemotePageProps> 
   // #638: a later read that fails keeps the loaded result, unless it says the result is not there any more.
   if (query.isError && (!query.data || gone)) {
     return (
-      <Page title={t('result.title')}>
-        <Notification tone="danger" title={t('result.loadFailed')}>
-          {problemText(query.error)}
-        </Notification>
-        <div className={styles.actionsRow}>
+      <StatePage
+        Page={Page}
+        kind={gone ? 'unavailable' : failureKind(query.error)}
+        title={t('result.loadFailed')}
+        text={problemText(query.error)}
+        alert
+        actions={
           <Link className={styles.linkButtonSecondary} to=".." relative="path">
             {t('common.toList')}
           </Link>
-        </div>
-      </Page>
+        }
+        reference={<FaultReference error={query.error} />}
+      />
     );
   }
 

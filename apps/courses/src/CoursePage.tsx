@@ -9,12 +9,13 @@ import type { RemoteAppProps } from '@mish/mf-config/contract';
 import { Button } from '@mish/ui/button';
 import { EmptyState } from '@mish/ui/empty-state';
 import { usePageRetryFocus } from '@mish/ui/notification';
-import { ErrorLayout, useHeadingFocusWhen } from '@mish/ui/page';
+import { failureKind, FaultReference, StatePage, useHeadingFocusWhen } from '@mish/ui/page';
 import { Skeleton } from '@mish/ui/skeleton';
 import { StatusBadge } from '@mish/ui/status-badge';
 import { chapterInCourseHref, COURSE_PROGRESS_KEY, rememberCourse } from '@mish/course-context';
 import { readingCounts, readingState, useReadingText } from '@mish/course-context/reading';
 import { ChapterTimeline, type TimelineStep } from './ChapterTimeline';
+import { UnavailablePage } from '@mish/remote-kit/unavailable-page';
 import { useProblemText } from './common/problem';
 import { SignedIn } from './common/SignedIn';
 import { hrefs } from './routes';
@@ -99,29 +100,38 @@ function Loader(props: RemoteAppProps) {
   // #638: a later read that fails keeps the loaded course, unless it says the course is not there any more.
   if (query.isError && (!query.data || gone)) {
     // A draft, a course without a chapter the student may read, or no course at all: one page (D7, CRS-006).
-    const missing = isCourseMissing(query.error);
-    return (
-      <Page title={missing ? t('page.errorTitle') : t('page.failedTitle')}>
-        <ErrorLayout
-          text={missing ? t('page.missing') : problemText(query.error)}
-          actions={
-            <>
-              <Link className={links.primaryLink} to={hrefs.list(basePath)}>
-                {t('page.backToList')}
-              </Link>
-              {missing ? null : (
-                <Button
-                  variant="secondary"
-                  id={retryFocus.retryId}
-                  onPress={(event) => retryFocus.arm(event.target, query.refetch())}
-                >
-                  {t('retry')}
-                </Button>
-              )}
-            </>
-          }
+    if (isCourseMissing(query.error))
+      return (
+        <UnavailablePage
+          Page={Page}
+          error={query.error}
+          classes={{ primary: links.primaryLink, secondary: links.quietLink }}
+          back={[{ to: hrefs.list(basePath), label: t('page.backToList') }]}
         />
-      </Page>
+      );
+    return (
+      <StatePage
+        Page={Page}
+        kind={failureKind(query.error)}
+        title={t('page.failedTitle')}
+        text={problemText(query.error)}
+        alert
+        actions={
+          <>
+            <Link className={links.primaryLink} to={hrefs.list(basePath)}>
+              {t('page.backToList')}
+            </Link>
+            <Button
+              variant="secondary"
+              id={retryFocus.retryId}
+              onPress={(event) => retryFocus.arm(event.target, query.refetch())}
+            >
+              {t('retry')}
+            </Button>
+          </>
+        }
+        reference={<FaultReference error={query.error} />}
+      />
     );
   }
   return <Overview {...props} course={query.data} />;
