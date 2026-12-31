@@ -17,7 +17,7 @@ import type {
   TextureClickAttemptQuestion,
 } from '@mish/api-client/assessment';
 import { LazySection, lazyRetry, Notification } from '@mish/ui/notification';
-import { SceneWait, useSceneBox } from './sceneStage';
+import { SceneWait, useNoModel, useSceneBox } from './sceneStage';
 import { FullscreenTimeWarning, TimeWarningContext } from './timeWarning';
 import { loadTextureScene } from './sceneCode';
 import { useViewerFailed } from './viewerFailed';
@@ -271,6 +271,7 @@ export function TextureInput({
   const sceneRef = useRef<HTMLElement>(null);
   const lettersRef = useRef<HTMLFieldSetElement>(null);
   const { gone, takesFocus, lost } = useModelGone(question.questionId, sceneRef, lettersRef);
+  useNoModel(!canDraw || gone);
   const { inQuestion, slotRef, place, full, onFullscreenChange } = useSceneBox();
   // The model may stay from one question to the next: a press on it belongs to the question it began on, so that a
   // click that ends late never answers the next one.

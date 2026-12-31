@@ -3,9 +3,9 @@
 // column, on a computer as wide as the header's row. The question puts its model into the stage or into itself (SceneStageContext). Previous / Next close
 // the text column (under it beside a model, else at the page's foot), so they come before the stage in the DOM: Tab goes
 // down the column first, then into the scene beside it.
-import { useLayoutEffect, useRef, useState, type FocusEvent, type ReactNode } from 'react';
+import { useCallback, useLayoutEffect, useRef, useState, type FocusEvent, type ReactNode } from 'react';
 import { looseSceneRule, useWideColumns } from '@mish/remote-kit/scene-layout';
-import { SceneStageContext } from './sceneStage';
+import { NoModelContext, SceneStageContext } from './sceneStage';
 import styles from './AttemptColumns.module.css';
 
 /** What gets the keyboard must not stay under a bar, the stuck scene or the foot of the page. */
@@ -63,6 +63,11 @@ export function AttemptColumns({
   const probeRef = useRef<HTMLSpanElement>(null);
   const [stage, setStage] = useState<HTMLElement | null>(null);
   const wide = useWideColumns(rootRef);
+  const [withoutModel, setWithoutModel] = useState(0);
+  const sayNoModel = useCallback(() => {
+    setWithoutModel((count) => count + 1);
+    return () => setWithoutModel((count) => count - 1);
+  }, []);
 
   // Heights the styles need: the bar's, and the stuck narrow scene's (looseSceneRule says whether it sticks). Nothing is
   // written in the report of an observer (a "ResizeObserver loop").
@@ -97,7 +102,7 @@ export function AttemptColumns({
     <div
       ref={rootRef}
       className={styles.layout}
-      data-model={model === null ? undefined : ''}
+      data-model={model === null || withoutModel > 0 ? undefined : ''}
       data-quiz-model={quizModel ? '' : undefined}
       onFocus={(event: FocusEvent<HTMLElement>) => revealFocused(event.currentTarget, event.target)}
     >
@@ -107,7 +112,9 @@ export function AttemptColumns({
       </div>
       <div className={styles.messages}>{messages}</div>
       <div className={styles.main}>
-        <SceneStageContext value={{ stage, wide }}>{children}</SceneStageContext>
+        <NoModelContext value={sayNoModel}>
+          <SceneStageContext value={{ stage, wide }}>{children}</SceneStageContext>
+        </NoModelContext>
       </div>
       <div className={styles.foot} data-foot="">
         {foot}

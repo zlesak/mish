@@ -292,6 +292,7 @@ fieldset.card {
 
 .pairs {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--mish-space-3);
 }
 

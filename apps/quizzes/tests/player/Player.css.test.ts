@@ -47,3 +47,10 @@ describe('the place of a question without a model (#983)', () => {
     expect(css).toMatch(/\.layout:not\(\[data-model\]\) \{\s*min-block-size: calc\(100dvh - /);
   });
 });
+
+describe('a long option of a matching question (#983)', () => {
+  it('does not widen the page: the column of the pairs may be narrower than its choice', () => {
+    const css = fs.readFileSync(path.join(__dirname, '../../src/player/Player.module.css'), 'utf8');
+    expect(css).toMatch(/\.pairs \{[^}]*grid-template-columns: minmax\(0, 1fr\);/);
+  });
+});
