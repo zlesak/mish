@@ -283,6 +283,26 @@ test('a name copied and pasted further down takes the typing', tags, async ({ pa
   await expect(line(page, 'Dva hrboly.')).toHaveText('Dva hrboly.');
 });
 
+test('a subchapter cut and pasted elsewhere keeps its id, and nothing stays behind', tags, async ({ page }) => {
+  const last = own.subchapters[2]!;
+  const name = (text: string) => editorBox(page).getByRole('heading', { name: text });
+  await openEditor(page, `/chapters/${own.id}/edit`);
+  await whole(page).click();
+  // Subchapter 3, the one with a model of its own: from the start of its name to the end of its text.
+  await name(last).click();
+  await page.keyboard.press('Home');
+  await line(page, 'Dva hrboly.').click({ modifiers: ['Shift'] });
+  await page.keyboard.press('Shift+End');
+  await page.keyboard.press('ControlOrMeta+x');
+  await expect(name(last)).toHaveCount(0);
+  await expect(editorBox(page).getByRole('heading')).toHaveCount(2);
+  await name(own.subchapters[0]!).click();
+  await page.keyboard.press('Home');
+  await page.keyboard.press('ControlOrMeta+v');
+  await expect(name(last)).toHaveAttribute('data-bid', 'e3');
+  await expect(editorBox(page).getByRole('heading')).toHaveCount(3);
+});
+
 test('Delete on an empty line above a name leaves the caret at its place, out of the names', tags, async ({ page }) => {
   await openEditor(page, `/chapters/${own.id}/edit`);
   await whole(page).click();

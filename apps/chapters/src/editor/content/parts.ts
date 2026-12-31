@@ -287,6 +287,53 @@ function putBeforeTitle(view: EditorView, slice: Slice): boolean {
   return true;
 }
 
+/**
+ * The whole subchapters in the selection: from the start of a name to the end of a subchapter's text (or to the start
+ * of the next name). Null for anything less, the name alone included.
+ */
+function wholeParts({ doc, selection }: EditorState): { from: number; to: number } | null {
+  const { $from, $to, empty } = selection;
+  if (empty || $from.depth !== 1 || $from.parentOffset > 0 || !isTitle($from.parent)) return null;
+  const from = $from.before();
+  let to: number;
+  if ($to.depth === 1 && $to.parentOffset === 0 && isTitle($to.parent)) to = $to.before();
+  else {
+    if ($to.parentOffset < $to.parent.content.size) return null;
+    to = $to.after(1);
+    // No more text in its last block (a list, a table), and nothing but empty lines up to the next name.
+    if ((Selection.findFrom(doc.resolve($to.after()), 1, true)?.from ?? Infinity) < to) return null;
+    for (let next = doc.nodeAt(to); next?.type.name === 'paragraph' && !next.content.size; next = doc.nodeAt(to))
+      to += next.nodeSize;
+    const next = doc.nodeAt(to);
+    if (next && !isTitle(next)) return null;
+  }
+  return to > from + $from.parent.nodeSize ? { from, to } : null;
+}
+
+/**
+ * Cut of whole subchapters takes them with their names: no empty name stays behind with the id and the model, and the
+ * pasted one, whole blocks, keeps them.
+ */
+function cutParts(view: EditorView, event: ClipboardEvent): boolean {
+  const range = wholeParts(view.state);
+  const data = event.clipboardData;
+  if (!range || !data) return false;
+  event.preventDefault();
+  const { dom, text } = view.serializeForClipboard(view.state.doc.slice(range.from, range.to));
+  data.clearData();
+  data.setData('text/html', dom.innerHTML);
+  data.setData('text/plain', text);
+  const tr = view.state.tr.delete(range.from, range.to);
+  view.dispatch(
+    tr
+      .setSelection(EndLine.at(tr.doc, Math.min(range.from, tr.doc.content.size)))
+      .setMeta(partsKey, { move: true } satisfies PartsMeta)
+      .setMeta('uiEvent', 'cut')
+      .scrollIntoView(),
+  );
+  return true;
+}
+
 /** The body of the part, or its heading's text while the caret is in the heading or there is nothing under it. */
 function selectPart(doc: PmNode, part: Part, caret: number): Selection {
   const start = bodyStart(doc, part);
@@ -323,6 +370,9 @@ interface PartsState {
 }
 
 export const partsKey = new PluginKey<PartsState>('mishParts');
+
+/** Marks the new block ids an edit needed (BlockIds): they go anywhere, like all the editor does by itself. */
+export const BLOCK_IDS_META = 'mishBlockIds';
 
 /** The blocks outside the shown part: out of sight and out of the accessibility tree, but findable by the browser. */
 function hide(doc: PmNode, part: Part): DecorationSet {
@@ -667,7 +717,8 @@ export function partsPlugin(on = false, onRefused: () => void = () => undefined)
       if (!partsKey.getState(state)?.on || !tr.docChanged) return true;
       // Undo, the lists' own moves and what the editor does by itself (ids, a picture just stored) go anywhere.
       if (isHistoryTransaction(tr) || tr.getMeta(partsKey) || tr.getMeta('appendedTransaction')) return true;
-      if (tr.getMeta('addToHistory') === false) return true;
+      // Asked before ProseMirror marks it as appended.
+      if (tr.getMeta('addToHistory') === false || tr.getMeta(BLOCK_IDS_META)) return true;
       const kept = keptOutside(state.doc, tr.doc, shownPart(state));
       if (!kept) onRefused();
       return kept;
@@ -725,6 +776,7 @@ export function partsPlugin(on = false, onRefused: () => void = () => undefined)
         return (event.key === 'ArrowDown' || event.key === 'ArrowRight') && ontoEndLine(view, event.key);
       },
       handleDOMEvents: {
+        cut: cutParts,
         // The line has no place in the DOM's selection: one left from before would be read back, into the heading.
         // Back and Forward of the browser on Windows and Linux: kept from ProseMirror, which would move the caret
         // (Right, into the name) and take the key.

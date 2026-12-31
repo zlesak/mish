@@ -82,7 +82,7 @@
             "items": []
           },
           {
-            "content": "Nadpis 1. úrovně napsaný uvnitř podkapitoly založí další a editor to oznámí; stejně tak vložený text s více nadpisy. <b>Vybrat vše</b> (Ctrl+A) vezme jen text pod nadpisem. Tabulka, obrázek nebo jiný blok vložený s kurzorem v nadpisu se zařadí pod nadpis. Podkapitoly vložené s kurzorem na začátku nadpisu se zařadí před tuto podkapitolu a zobrazí se první z nich. Co by zasáhlo do sousední části (třeba Backspace na začátku nadpisu), editor neprovede a řekne to.",
+            "content": "Nadpis 1. úrovně napsaný uvnitř podkapitoly založí další a editor to oznámí; stejně tak vložený text s více nadpisy. <b>Vybrat vše</b> (Ctrl+A) vezme jen text pod nadpisem. Tabulka, obrázek nebo jiný blok vložený s kurzorem v nadpisu se zařadí pod nadpis. Podkapitoly vložené s kurzorem na začátku nadpisu se zařadí před tuto podkapitolu a zobrazí se první z nich. Celou podkapitolu přesunete vyjmutím od začátku nadpisu po konec jejího textu a vložením na jiné místo téže kapitoly: model jde s ní. Vložíte-li ji podruhé nebo ji jen zkopírujete, nová má výchozí model. Co by zasáhlo do sousední části (třeba Backspace na začátku nadpisu), editor neprovede a řekne to.",
             "meta": {},
             "items": []
           },
