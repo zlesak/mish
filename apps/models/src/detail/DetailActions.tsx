@@ -7,7 +7,7 @@ import { Button } from '@mish/ui/button';
 import { useIsOpen } from '@mish/ui/leave-guard';
 import { showToast } from '@mish/ui/toast';
 import { LazyDialog } from '@mish/ui/notification';
-import links from '../common/links.module.css';
+import { linkButtonClass } from '@mish/ui/link-button';
 import { useProblemText } from '../common/problem';
 import { hrefs } from '../routes';
 import styles from './ModelDetail.module.css';
@@ -142,7 +142,7 @@ export function DetailActions({
 
   return (
     <div className={styles.actions}>
-      <Link className={links.quietLink} to={hrefs.edit(basePath, id)}>
+      <Link className={linkButtonClass('secondary')} to={hrefs.edit(basePath, id)}>
         {t('detail.edit')}
       </Link>
       {model.state === 'published' ? (

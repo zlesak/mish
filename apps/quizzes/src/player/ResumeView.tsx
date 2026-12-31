@@ -21,6 +21,7 @@ import {
   type Attempt,
   type AttemptSummary,
 } from '@mish/api-client/assessment';
+import { linkButtonClass } from '@mish/ui/link-button';
 import { Countdown, playerClock } from './countdown';
 import { TimeLeftText, useSecondsLeft } from './TimeLeft';
 import { loginPutOff } from './loginPutOff';
@@ -214,7 +215,7 @@ export function ResumeView({
           <Button variant="accent" isDisabled={busy} onPress={onContinue}>
             {t('player.resume.continue')}
           </Button>
-          <Link className={styles.linkButtonSecondary} to=".." relative="path">
+          <Link className={linkButtonClass('secondary')} to=".." relative="path">
             {t('common.backToQuiz')}
           </Link>
         </div>

@@ -28,9 +28,9 @@ import { unanswered } from '../common/unanswered';
 import { hrefs } from '../routes';
 import { JoinCodeSection } from './JoinCodeSection';
 import { MembersSection } from './MembersSection';
-import links from '../common/links.module.css';
 import styles from './groups.module.css';
 import { isServerFault } from '@mish/api-client';
+import { linkButtonClass } from '@mish/ui/link-button';
 
 /** A group that is not there for this teacher: unknown, deleted, or another teacher's (404, CRS-019), or malformed. */
 const isMissing = (error: unknown) => isApiError(error) && [400, 403, 404, 410].includes(error.status);
@@ -84,7 +84,7 @@ function Loader(props: RemoteAppProps) {
           Page={Page}
           error={query.error}
           focusHeading
-          classes={{ primary: links.primaryLink, secondary: links.quietLink }}
+          classes={{ primary: linkButtonClass('primary'), secondary: linkButtonClass('secondary') }}
           back={[{ to: hrefs.groups(basePath), label: t('detail.backToList') }]}
         />
       );
@@ -100,7 +100,7 @@ function Loader(props: RemoteAppProps) {
             <Button id={retryFocus.retryId} onPress={(event) => retryFocus.arm(event.target, query.refetch())}>
               {t('detail.retry')}
             </Button>
-            <Link className={links.quietLink} to={hrefs.groups(basePath)}>
+            <Link className={linkButtonClass('secondary')} to={hrefs.groups(basePath)}>
               {t('detail.backToList')}
             </Link>
           </>
@@ -365,7 +365,7 @@ function Detail({ Page, basePath, group, stale }: RemoteAppProps & { group: Grou
         <MembersSection group={group} manual={manual} onChanged={reload} />
 
         <div className={styles.footer}>
-          <Link className={links.quietLink} to={hrefs.groups(basePath)}>
+          <Link className={linkButtonClass('secondary')} to={hrefs.groups(basePath)}>
             {t('detail.backToList')}
           </Link>
           {manual ? (

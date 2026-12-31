@@ -33,13 +33,13 @@ import { Skeleton } from '@mish/ui/skeleton';
 import { StatusBadge } from '@mish/ui/status-badge';
 import { TextField } from '@mish/ui/text-field';
 import { showToast } from '@mish/ui/toast';
+import { linkButtonClass } from '@mish/ui/link-button';
 import { reloadGroupLists } from '../common/copies';
 import { useProblemText } from '../common/problem';
 import { SignedIn } from '../common/SignedIn';
 import { unanswered } from '../common/unanswered';
 import { useViewer } from '../common/viewer';
 import { hrefs } from '../routes';
-import links from '../common/links.module.css';
 import styles from './groups.module.css';
 
 const PAGE_SIZE = 20;
@@ -356,7 +356,7 @@ function Listing({ Page, basePath }: RemoteAppProps) {
           </>
         )}
         <p className={styles.back}>
-          <Link className={links.quietLink} to={hrefs.list(basePath)}>
+          <Link className={linkButtonClass('secondary')} to={hrefs.list(basePath)}>
             {t('list.back')}
           </Link>
         </p>

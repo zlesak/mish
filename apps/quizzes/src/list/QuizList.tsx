@@ -22,6 +22,7 @@ import { Notification, usePageRetryFocus, LazySection, lazyRetry } from '@mish/u
 import { Pagination } from '@mish/ui/pagination';
 import { Skeleton } from '@mish/ui/skeleton';
 import { StatusBadge } from '@mish/ui/status-badge';
+import { linkButtonClass } from '@mish/ui/link-button';
 import { useProblemText } from '../common/problem';
 import type { PageProps } from '../common/props';
 import { SignedIn } from '../common/SignedIn';
@@ -42,7 +43,6 @@ import {
   type QuizFilters,
   type Scope,
 } from './filters';
-import links from '../common/links.module.css';
 import { useChapterNames } from '../common/useChapterNames';
 import styles from './QuizList.module.css';
 
@@ -74,7 +74,7 @@ function Listing({ Page, basePath }: PageProps) {
   // Whoever sees drafts (R49: a teacher, an admin) gets the state badges and the Stav filter; a student never has a draft.
   const staff = teacher || viewer.isAdmin;
   const createLink = (
-    <Link className={links.primaryLink} to={hrefs.create(basePath)} data-tour="quizzes-create">
+    <Link className={linkButtonClass('primary')} to={hrefs.create(basePath)} data-tour="quizzes-create">
       {t('list.create')}
     </Link>
   );

@@ -7,6 +7,7 @@ import { Button } from '@mish/ui/button';
 import { StatusBadge } from '@mish/ui/status-badge';
 import type { RemotePageProps } from '@mish/mf-config/contract';
 import type { ProblemFieldError, QuickQuiz } from '@mish/api-client/quizzes';
+import { linkButtonClass } from '@mish/ui/link-button';
 import styles from './Player.module.css';
 
 export function StartView({
@@ -74,7 +75,7 @@ export function StartView({
               {t('detail.start.button')}
             </Button>
           ) : null}
-          <Link className={styles.linkButtonSecondary} to=".." relative="path">
+          <Link className={linkButtonClass('secondary')} to=".." relative="path">
             {t('quiz-player:common.backToQuiz')}
           </Link>
         </div>

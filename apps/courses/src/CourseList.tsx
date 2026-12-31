@@ -22,6 +22,7 @@ import { SAME_PAGE_STATE } from '@mish/ui/page';
 import { Pagination } from '@mish/ui/pagination';
 import { Skeleton } from '@mish/ui/skeleton';
 import { StatusBadge } from '@mish/ui/status-badge';
+import { linkButtonClass } from '@mish/ui/link-button';
 import { useProblemText } from './common/problem';
 import { SignedIn } from './common/SignedIn';
 import { useViewer } from './common/viewer';
@@ -41,7 +42,6 @@ import {
   type CourseFilters,
   type Scope,
 } from './filters';
-import links from './common/links.module.css';
 import { useCourseManager } from './manage';
 import styles from './courses.module.css';
 
@@ -176,7 +176,7 @@ function Listing({ Page, basePath }: RemoteAppProps) {
   const retryFocus = usePageRetryFocus(courses.data !== undefined, failed);
 
   const create = teacher ? (
-    <Link className={links.primaryLink} to={hrefs.create(basePath)} data-tour="courses-create">
+    <Link className={linkButtonClass('primary')} to={hrefs.create(basePath)} data-tour="courses-create">
       {t('list.create')}
     </Link>
   ) : null;
@@ -186,7 +186,7 @@ function Listing({ Page, basePath }: RemoteAppProps) {
     <span className={styles.pageActions}>
       {create}
       {manager ? (
-        <Link className={links.quietLink} to={hrefs.groups(basePath)}>
+        <Link className={linkButtonClass('secondary')} to={hrefs.groups(basePath)}>
           {t('list.groups')}
         </Link>
       ) : null}
@@ -322,7 +322,7 @@ function Listing({ Page, basePath }: RemoteAppProps) {
               action={
                 canManage(course) && course.id ? (
                   <Link
-                    className={links.quietLink}
+                    className={linkButtonClass('secondary')}
                     to={hrefs.edit(basePath, course.id)}
                     aria-label={t('list.editLabel', { name: course.name ?? '' })}
                   >

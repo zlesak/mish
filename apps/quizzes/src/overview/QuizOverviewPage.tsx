@@ -16,10 +16,10 @@ import { Skeleton } from '@mish/ui/skeleton';
 import { useViewer } from '../common/viewer';
 import { hrefs } from '../routes';
 import { useProblemText } from '../common/problem';
-import links from '../results/links.module.css';
 import styles from './Overview.module.css';
 import { UnavailablePage } from '@mish/remote-kit/unavailable-page';
 import { failureKind, StatePage } from '@mish/remote-kit/state-page';
+import { linkButtonClass } from '@mish/ui/link-button';
 
 // "Kvalita otázek" and "Studium a výsledek" (AN-5) are their own chunks: the overview's first load does not grow.
 const QuestionQuality = lazyRetry(() => import('./QuestionQuality'));
@@ -109,7 +109,7 @@ export function QuizOverviewPage({
             Page={Page}
             error={error}
             focusHeading
-            classes={{ primary: links.primaryLink, secondary: links.quietLink }}
+            classes={{ primary: linkButtonClass('primary'), secondary: linkButtonClass('secondary') }}
             back={[{ to: hrefs.list(basePath), label: t('overview.crumbQuizzes') }]}
           />
         );
@@ -219,7 +219,7 @@ function Overview({
         </div>
       </dl>
       <p>
-        <Link className={links.quietLink} to={`${hrefs.results(basePath)}?${resultsQuery(quizId, scope)}`}>
+        <Link className={linkButtonClass('secondary')} to={`${hrefs.results(basePath)}?${resultsQuery(quizId, scope)}`}>
           {t('overview.studentsLink')}
         </Link>
       </p>

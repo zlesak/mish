@@ -30,6 +30,7 @@ import { Notification, usePageRetryFocus, LazySection, lazyRetry } from '@mish/u
 import { Pagination } from '@mish/ui/pagination';
 import { Skeleton } from '@mish/ui/skeleton';
 import { StatusBadge } from '@mish/ui/status-badge';
+import { linkButtonClass } from '@mish/ui/link-button';
 import { useProblemText } from '../common/problem';
 import { SignedIn } from '../common/SignedIn';
 import { useViewer } from '../common/viewer';
@@ -48,7 +49,6 @@ import {
   type ChapterFilters,
   type Scope,
 } from './filters';
-import links from '../common/links.module.css';
 import styles from './ChapterList.module.css';
 
 // The panel's fields (date fields, the model query) load on the first open of "Filtry", never with the listing: the
@@ -83,7 +83,7 @@ function Listing({ Page, basePath }: RemoteAppProps) {
   // Groups and "Zapsat se kódem" are in the remote courses since #457.
   const createLink = (
     <span className={styles.actions}>
-      <Link className={links.primaryLink} to={hrefs.create(basePath)} data-tour="chapters-create">
+      <Link className={linkButtonClass('primary')} to={hrefs.create(basePath)} data-tour="chapters-create">
         {t('list.create')}
       </Link>
       {moodleImport ? <ImportAction basePath={basePath} /> : null}

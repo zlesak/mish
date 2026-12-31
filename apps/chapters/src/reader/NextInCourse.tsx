@@ -11,7 +11,7 @@ import {
 } from '@mish/api-client/courses';
 import { useTranslation } from '@mish/i18n';
 import { chapterInCourseHref, courseHref, forgetCourse, rememberCourse, rememberedCourse } from '@mish/course-context';
-import links from '../common/links.module.css';
+import { linkButtonClass } from '@mish/ui/link-button';
 import { COURSE_PARAM } from '../routes';
 import styles from './NextInCourse.module.css';
 
@@ -135,7 +135,7 @@ export default function NextInCourse({ chapterId }: { chapterId: string }) {
       </p>
       {next ? (
         <Link
-          className={links.primaryLink}
+          className={linkButtonClass('primary')}
           to={chapterInCourseHref(next.chapterId, courseId)}
           aria-busy={pending || undefined}
           onClick={(event) => {
@@ -148,7 +148,7 @@ export default function NextInCourse({ chapterId }: { chapterId: string }) {
       ) : (
         <>
           <p className={styles.where}>{t('reader.course.end')}</p>
-          <Link className={links.quietLink} to={courseHref(courseId)}>
+          <Link className={linkButtonClass('secondary')} to={courseHref(courseId)}>
             {t('reader.course.back')}
           </Link>
         </>

@@ -4,7 +4,7 @@ import { MAX_SEARCH_TEXT, shortenQuery } from '@mish/api-client';
 import { useListModels, useListModelsByIds } from '@mish/api-client/models';
 import { usePartialNote, useTranslation } from '@mish/i18n';
 import { LazySection, lazyRetry } from '@mish/ui/notification';
-import styles from './Editor.module.css';
+import { linkButtonClass } from '@mish/ui/link-button';
 
 // The dialog (React Aria overlay, ~40 kB gzip) loads when the teacher first opens it, never with the editor page.
 const SelectDialog = lazyRetry(() => import('@mish/ui/select-dialog').then((m) => ({ default: m.SelectDialog })));
@@ -85,7 +85,7 @@ function Picker({ selectedId, onSelect, onClose }: ModelDialogProps) {
                 title: t('picker.empty.title'),
                 description: t('picker.empty.text'),
                 action: (
-                  <a className={styles.quietLink} href={MODEL_UPLOAD_HREF}>
+                  <a className={linkButtonClass('secondary')} href={MODEL_UPLOAD_HREF}>
                     {t('picker.empty.upload')}
                   </a>
                 ),

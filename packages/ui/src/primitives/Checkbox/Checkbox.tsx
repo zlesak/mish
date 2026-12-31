@@ -17,7 +17,7 @@ export interface CheckboxProps extends Omit<
   className?: string;
 }
 
-/** Native checkbox with its label as a 44 px target. Uncontrolled (`defaultChecked`) or controlled (`checked`). */
+/** Native checkbox whose whole row is its target (44 px for touch). Uncontrolled (`defaultChecked`) or controlled (`checked`). */
 export function Checkbox({ label, description, note, onChange, className, id, ...input }: CheckboxProps) {
   const fallbackId = useId();
   const inputId = id ?? fallbackId;

@@ -9,6 +9,8 @@
   ],
   "exports": {
     "./button": "./src/entries/button.ts",
+    "./link-button": "./src/entries/link-button.ts",
+    "./view-switch": "./src/entries/view-switch.ts",
     "./text-field": "./src/entries/text-field.ts",
     "./select": "./src/entries/select.ts",
     "./dialog": "./src/entries/dialog.ts",

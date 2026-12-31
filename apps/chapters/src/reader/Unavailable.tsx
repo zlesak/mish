@@ -2,10 +2,9 @@ import { Link } from 'react-router';
 import { useTranslation } from '@mish/i18n';
 import type { RemoteAppProps } from '@mish/mf-config/contract';
 import { StatePage } from '@mish/remote-kit/state-page';
-import links from '../common/links.module.css';
 import { courseHref } from '@mish/course-context';
+import { linkButtonClass } from '@mish/ui/link-button';
 import { hrefs } from '../routes';
-import styles from './Reader.module.css';
 
 /**
  * PV-13 (#54): the chapter was readable, and a later call for it (the chapter read again, the reading progress) says
@@ -29,11 +28,14 @@ export default function Unavailable({
       actions={
         <>
           {courseId ? (
-            <Link className={styles.primaryLink} to={courseHref(courseId)}>
+            <Link className={linkButtonClass('primary')} to={courseHref(courseId)}>
               {t('reader.course.back')}
             </Link>
           ) : null}
-          <Link className={courseId ? links.quietLink : styles.primaryLink} to={hrefs.list(basePath)}>
+          <Link
+            className={courseId ? linkButtonClass('secondary') : linkButtonClass('primary')}
+            to={hrefs.list(basePath)}
+          >
             {t('reader.backToList')}
           </Link>
         </>
