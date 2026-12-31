@@ -7,7 +7,6 @@ import { useQueryClient } from '@tanstack/react-query';
 import {
   createdItem,
   isApiError,
-  isUnanswered,
   nextVersion,
   publishSaved,
   sameContent,
@@ -30,6 +29,7 @@ import {
   type QuizWithAnswers,
 } from '@mish/api-client/quizzes';
 import { useTranslation } from '@mish/i18n';
+import { toastSaved, useSaveRun, warnLeft, warnLeftSave } from '@mish/remote-kit/save';
 import { useLeaveGuard } from '@mish/ui/leave-guard';
 import { useLocalDraft } from '@mish/ui/local-draft';
 import { SAME_PAGE_STATE } from '@mish/ui/page';
@@ -81,6 +81,7 @@ export function useQuizSave(
   const saving = savingOf(state.status);
   // The latest press of a save button: an earlier one still reading the models is dropped.
   const pressRef = useRef(0);
+  const running = useSaveRun();
   // #638: after a save that failed, back to the pressed button.
   const pressedButtonRef = useRef<'draft' | 'main'>('main');
 
@@ -156,14 +157,16 @@ export function useQuizSave(
     if (!guard.isOpen()) {
       // Unknown also when the quiz was deleted meanwhile, so nothing says it is saved.
       const title = unknown ? t('publishUnknown.title') : t('publishConflict.title');
-      return showToast({ tone: 'warning', title, description: name });
+      return warnLeft(title, name);
     }
     // A new quiz's text is on the server; a stored one's is kept for the version the author may load next.
     if (editing) await localDraft.keep();
     dispatch({ type: 'conflictMet', conflict: { about: 'publish', unknown } });
   }
 
-  async function save(intent: Intent, body: typeof check.body) {
+  const save = (intent: Intent, body: typeof check.body) => running.run(() => write(intent, body));
+
+  async function write(intent: Intent, body: typeof check.body) {
     const button = intent === 'save' && !published ? 'draft' : 'main';
     pressedButtonRef.current = button;
     // Also takes back what was said about an earlier publish.
@@ -255,12 +258,8 @@ export function useQuizSave(
       }
       void invalidate(id);
       const keeps = await keepTyped(current);
-      showToast({
-        tone: 'success',
-        title: intent === 'publish' ? t('toast.published') : editing ? t('toast.saved') : t('toast.created'),
-        // #574: a save that ends after the editor was left names the quiz.
-        ...(guard.isOpen() ? null : { description: keeps ? t('left.draft', { name: body.name }) : body.name }),
-      });
+      const title = intent === 'publish' ? t('toast.published') : editing ? t('toast.saved') : t('toast.created');
+      toastSaved(title, guard.isOpen(), keeps ? t('left.draft', { name: body.name }) : body.name);
       guard.release(hrefs.detail(basePath, id));
     } catch (error) {
       dispatch({ type: 'saveEnded' });
@@ -284,20 +283,18 @@ export function useQuizSave(
         // #574: the editor was left meanwhile. The author stays where they are.
         if (!guard.isOpen()) {
           const title = gone ? t('reloadFailed.gone') : t('publishFailed.title');
-          return showToast({ tone: 'warning', title, description: body.name });
+          return warnLeft(title, body.name);
         }
         guard.release(hrefs.edit(basePath, stored.id), undefined, true);
       } else if (!guard.isOpen()) {
         // #584: nothing on screen shows the failure any more. Without an answer the quiz may be saved all the same.
-        const title = !sent
-          ? t('left.notSaved')
-          : !isApiError(error) || isUnanswered(error)
-            ? t('left.saveUnknown')
-            : error.code === 'VERSION_CONFLICT'
-              ? t('left.saveConflict')
-              : t('left.notSaved');
+        const texts = {
+          notSaved: t('left.notSaved'),
+          saveUnknown: t('left.saveUnknown'),
+          saveConflict: t('left.saveConflict'),
+        };
         const kept = await keepText();
-        showToast({ tone: 'warning', title, description: kept ? t('left.draft', { name: body.name }) : body.name });
+        warnLeftSave(error, sent, texts, kept ? t('left.draft', { name: body.name }) : body.name);
       } else if (isApiError(error) && error.code === 'VERSION_CONFLICT') {
         const kept = await keepText();
         dispatch({ type: 'conflictMet', conflict: { about: 'write', from: button, moved: !sent, kept } });
@@ -311,6 +308,7 @@ export function useQuizSave(
   }
 
   async function requestSave(intent: Intent) {
+    if (running.isRunning()) return;
     dispatch({ type: 'saveAsked' });
     form.forgetRefused();
     const press = ++pressRef.current;

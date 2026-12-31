@@ -9,6 +9,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import type { LostSave, OpenCreate } from '@mish/api-client';
 import type { Chapter, ChapterInput } from '@mish/api-client/chapters';
 import type { ChapterContent } from '@mish/content';
+import { SessionUserChangedError } from '@mish/auth';
 import { I18nextProvider, type I18n } from '@mish/i18n';
 import { draftKey, type DraftStore } from '@mish/ui/local-draft';
 import { showToast } from '@mish/ui/toast';
@@ -423,5 +424,80 @@ describe('useChapterSave', () => {
     await s.run(() => s.hook().remove());
     expect(lines()).toContain('DELETE /api/chapters/c1');
     await waitFor(async () => expect(await drafts.store!.keys()).toEqual([]));
+  });
+});
+
+describe('useChapterSave: one save at a time', () => {
+  it('a second press while the save runs sends nothing', async () => {
+    const s = save();
+    const { answer, release } = gated(saved);
+    answers['PUT /api/chapters/c1'] = answer;
+    s.rename('Kost II');
+    const first = await s.start(() => s.hook().requestSave('draft'));
+    const second = await s.start(() => s.hook().requestSave('draft'));
+    release();
+    await first.end();
+    await second.end();
+    expect(lines()).toEqual(['PUT /api/chapters/c1']);
+  });
+
+  it('the publish confirmed twice publishes once', async () => {
+    const s = save();
+    s.rename('Kost II');
+    await s.run(() => Promise.all([s.hook().publish(content), s.hook().publish(content)]));
+    expect(lines()).toEqual(['PUT /api/chapters/c1', 'POST /api/chapters/c1/publish']);
+  });
+
+  it('the next press after a failed save sends again', async () => {
+    const s = save();
+    answers['PUT /api/chapters/c1'] = () => problem(403, 'NOT_PERMITTED');
+    s.rename('Kost II');
+    await s.run(() => s.hook().requestSave('draft'));
+    delete answers['PUT /api/chapters/c1'];
+    await s.run(() => s.hook().requestSave('draft'));
+    expect(lines()).toEqual(['PUT /api/chapters/c1', 'PUT /api/chapters/c1']);
+  });
+});
+
+describe('useChapterSave: the answer comes after the editor was left', () => {
+  const another = (): never => {
+    throw new SessionUserChangedError();
+  };
+
+  it.each([
+    ['no answer', lost, 'editor.left.saveUnknown'],
+    ['a refusal', () => problem(403, 'NOT_PERMITTED'), 'editor.left.notSaved'],
+    ['a version conflict', () => problem(409, 'VERSION_CONFLICT'), 'editor.left.saveConflict'],
+    ['another person signed in', another, 'editor.left.saveUnknown'],
+  ])('%s: said, and the text is kept', async (_, outcome, key) => {
+    const s = save();
+    const { answer, release } = gated(outcome);
+    answers['PUT /api/chapters/c1'] = answer;
+    answers['GET /api/chapters/c1'] = lost;
+    await looked();
+    s.rename('Kost II');
+    const running = await s.start(() => s.hook().requestSave('draft'));
+    await waitFor(() => expect(lines()).toHaveLength(1));
+    s.view.unmount();
+    release();
+    await running.end();
+    expect(vi.mocked(showToast).mock.calls.at(-1)![0]).toMatchObject({ tone: 'warning', title: t(key) });
+    const kept = await Promise.all((await drafts.store!.keys()).map((k) => drafts.store!.get(k)));
+    expect(kept).toContainEqual(expect.objectContaining({ body: expect.objectContaining({ name: 'Kost II' }) }));
+  });
+
+  it('saved: said with the name of the chapter', async () => {
+    const s = save();
+    const { answer, release } = gated(saved);
+    answers['PUT /api/chapters/c1'] = answer;
+    s.rename('Kost II');
+    const running = await s.start(() => s.hook().requestSave('draft'));
+    await waitFor(() => expect(lines()).toHaveLength(1));
+    s.view.unmount();
+    release();
+    await running.end();
+    expect(vi.mocked(showToast).mock.calls).toEqual([
+      [{ tone: 'success', title: t('editor.toast.saved'), description: 'Kost II' }],
+    ]);
   });
 });

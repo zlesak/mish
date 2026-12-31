@@ -8,6 +8,7 @@ import { useLayoutEffect } from 'react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { LostSave, OpenCreate } from '@mish/api-client';
 import type { QuizInput, QuizWithAnswers } from '@mish/api-client/quizzes';
+import { SessionUserChangedError } from '@mish/auth';
 import { I18nextProvider, type I18n } from '@mish/i18n';
 import { draftKey, type DraftStore } from '@mish/ui/local-draft';
 import { showToast } from '@mish/ui/toast';
@@ -468,5 +469,70 @@ describe('the keyboard after a change of the questions', () => {
     expect(focused()).toBe(view.container.querySelector('[data-field="/questions/1"]'));
     await act(() => current.focus.toName());
     expect(focused()).toBe(view.getByTestId('name'));
+  });
+});
+
+describe('one save at a time', () => {
+  it('a second press while the save runs sends nothing', async () => {
+    const answer = gated(() => json({ ...stored, name: 'Poslaný', version: 4 }));
+    answers['PUT /api/quizzes/q1'] = answer.answer;
+    const { current } = editor(stored);
+    await rename(current, 'Poslaný');
+    const done = press(current, 'save');
+    await waitFor(() => expect(writes()).toHaveLength(1));
+    const again = press(current, 'save');
+    answer.release();
+    await done();
+    await again();
+    expect(writes()).toHaveLength(1);
+  });
+
+  it('the next press after a failed save sends again', async () => {
+    answers['PUT /api/quizzes/q1'] = () => problem(403, 'NOT_PERMITTED');
+    const { current } = editor(stored);
+    await rename(current, 'Jinak');
+    await run(current, 'save');
+    await run(current, 'save');
+    expect(writes()).toHaveLength(2);
+  });
+});
+
+describe('the answer comes after the editor was left', () => {
+  const lost = (): never => {
+    throw new TypeError('Failed to fetch');
+  };
+  const another = (): never => {
+    throw new SessionUserChangedError();
+  };
+  const leave = async (outcome: () => Response) => {
+    const answer = gated(outcome);
+    answers['PUT /api/quizzes/q1'] = answer.answer;
+    answers['GET /api/quizzes/q1/with-answers'] = lost;
+    const { current, view } = editor(stored);
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+    await rename(current, 'Poslaný');
+    const done = press(current, 'save');
+    await waitFor(() => expect(writes()).toHaveLength(1));
+    view.unmount();
+    answer.release();
+    await done();
+    return vi.mocked(showToast).mock.calls;
+  };
+
+  it.each([
+    ['no answer', lost, 'left.saveUnknown'],
+    ['a refusal', () => problem(403, 'NOT_PERMITTED'), 'left.notSaved'],
+    ['a version conflict', () => problem(409, 'VERSION_CONFLICT'), 'left.saveConflict'],
+    ['another person signed in', another, 'left.saveUnknown'],
+  ])('%s: said, and the text is kept', async (_, outcome, key) => {
+    const calls = await leave(outcome);
+    expect(calls.at(-1)![0]).toMatchObject({ tone: 'warning', title: t(key) });
+    const kept = await Promise.all((await drafts.store!.keys()).map((k) => drafts.store!.get(k)));
+    expect(kept).toContainEqual(expect.objectContaining({ body: expect.objectContaining({ name: 'Poslaný' }) }));
+  });
+
+  it('saved: said with the name of the quiz', async () => {
+    const calls = await leave(() => json({ ...stored, name: 'Poslaný', version: 4 }));
+    expect(calls).toEqual([[{ tone: 'success', title: t('toast.saved'), description: 'Poslaný' }]]);
   });
 });
