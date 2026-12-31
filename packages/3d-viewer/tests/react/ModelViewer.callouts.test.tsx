@@ -236,6 +236,7 @@ describe('#286 the toggle', () => {
     const { canvas } = await viewer();
     expect(canvas.getAttribute('aria-keyshortcuts')?.split(' ')).toContain('L');
     await userEvent.click(screen.getByRole('button', { name: 'Nápověda k ovládání' }));
+    await waitFor(() => expect(document.querySelector('[data-control-help]')).not.toBeNull());
     expect(document.querySelector('[data-command="callouts"]')?.textContent).toBe('L');
     await userEvent.keyboard('{Escape}');
     expect(toggle()!.getAttribute('aria-keyshortcuts')).toBe('L');
@@ -257,6 +258,7 @@ describe('#286 the toggle', () => {
     expect(toggle()).toBeNull();
     expect(canvas.getAttribute('aria-keyshortcuts')?.split(' ')).not.toContain('L');
     await userEvent.click(screen.getByRole('button', { name: 'Nápověda k ovládání' }));
+    await waitFor(() => expect(document.querySelector('[data-control-help]')).not.toBeNull());
     expect(document.querySelector('[data-control-help]')!.querySelector('[data-command="callouts"]')).toBeNull();
     await userEvent.keyboard('{Escape}');
     press(canvas, 'l');
@@ -799,6 +801,7 @@ describe('#286 quiz safety (MOD-024)', () => {
     // The key is not a key of the viewer there: not advertised, not handled.
     expect(canvas.getAttribute('aria-keyshortcuts')?.split(' ')).not.toContain('L');
     await userEvent.click(screen.getByRole('button', { name: 'Nápověda k ovládání' }));
+    await waitFor(() => expect(document.querySelector('[data-control-help]')).not.toBeNull());
     expect(document.querySelector('[data-control-help]')!.textContent).not.toMatch(/popisky/i);
     await userEvent.keyboard('{Escape}');
     const event = press(canvas, 'l');

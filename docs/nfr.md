@@ -139,6 +139,18 @@ oblast, #268) se stahuje při prvním zvýraznění oblasti a patří do řádku
 oblasti, ve čtečce kapitoly už při prvním načtení, když se podkapitola otevře na oblasti (#615). Naměřeno
 23. 12. 2026: 10,3 kB gzip; čtečka s ním celkem 564 kB JS ≤ 600, řádek scény 215,6 kB ≤ 250 (zástupná data).
 
+**Naměřeno 31. 12. 2026** (#609; vydání v Chromiu, ukázková data e2e; bez změny limitů):
+
+| Routa | Sdílený JS | Prohlížeč + `three` (≤ 250) | Celkem |
+|---|---|---|---|
+| detail modelu | 211,4 | 215,0 | 521,2 |
+| čtečka kapitoly (otevřená na scéně) | 218,8 | 225,6 | 546,9 |
+| úvod po spuštění scény | 197,9 | 215,9 | 487,1 |
+
+Sdílené `three` a TanStack Query re-exportují jen použité symboly (`apps/shell/src/shared`, hlídá
+`tools/guards/tests/shared-surface.test.ts`). Panel nápovědy „?“ u ovládání prohlížeče (popover z React Aria, 39,3 kB
+gzip) se stahuje až při najetí, fokusu, dotyku nebo stisku tlačítka, ne s první scénou.
+
 Singletony (zásada MF-01 ve [vývojových zásadách](development-guidelines.md)): `pnpm build:release` selže, když je kód
 singletonu (včetně jeho závislostí, např. React Aria pod `@mish/ui`) v souboru, který manifest dané aplikace
 neuvádí jako jeho sdílený chunk, nebo když má singleton ve vydání dvě verze. Oba mutanty z prototypu (remote bez

@@ -2,16 +2,39 @@ import {
   useCallback,
   useEffect,
   useId,
+  useReducer,
   useRef,
   useState,
+  type ComponentType,
+  type FocusEvent,
   type KeyboardEvent,
   type PointerEvent,
   type ReactNode,
   type RefObject,
 } from 'react';
-import { Popover, type PopoverProps } from 'react-aria-components';
+import type { PopoverProps } from 'react-aria-components';
 import { Button, type ButtonVariant } from '../../primitives/Button/Button';
+import { LazySection } from '../LazySection/LazySection';
+import { lazyRetry, noteFailedLoad } from '../LazySection/lazyRetry';
 import styles from './Toggletip.module.css';
+import type { ToggletipPanelProps } from './ToggletipPanel';
+
+/** The panel, once its code is here: React Aria's popover, which a page does not download for a "?" nobody uses. */
+let loadedPanel: ComponentType<ToggletipPanelProps> | undefined;
+
+/** Fetches the panel's code; the button does it ahead, on hover, focus or the first touch. */
+export const loadToggletipPanel = () =>
+  import('./ToggletipPanel').then((module) => (loadedPanel = module.ToggletipPanel));
+
+/** For a press that came before the code: it only says when the code is here. */
+const AwaitedPanel = lazyRetry(() =>
+  loadToggletipPanel().then(() => ({
+    default: function Arrived({ onArrive }: { onArrive: () => void }) {
+      useEffect(onArrive, [onArrive]);
+      return null;
+    },
+  })),
+);
 
 export interface ToggletipProps {
   /** Accessible name of the button (from the text catalogue), e.g. "Nápověda k ovládání". Constant: the state is `aria-expanded`. */
@@ -98,6 +121,28 @@ export function Toggletip({
   const [openBy, setOpenBy] = useState<OpenBy | null>(null);
   const [scrolls, setScrolls] = useState(false);
   const open = openBy !== null;
+  /** A press asked for the panel before its code was here. */
+  const [awaited, setAwaited] = useState(false);
+  /** The message said it had not arrived: what brings it then is the retry, which asks for the panel again. */
+  const failedRef = useRef(false);
+  // Renders again once the code fetched ahead is here.
+  const [, renderAgain] = useReducer((renders: number) => renders + 1, 0);
+  const Panel = loadedPanel;
+
+  const prefetch = () => {
+    if (loadedPanel) return;
+    loadToggletipPanel().then(renderAgain, (error: unknown) => {
+      // A hover or a focus stays quiet; a press shows the message.
+      noteFailedLoad(error);
+      failedRef.current = true;
+      setOpenBy((by) => (by === 'press' ? by : null));
+    });
+  };
+  const onArrive = useCallback(() => {
+    setAwaited(false);
+    if (failedRef.current) setOpenBy('press');
+    failedRef.current = false;
+  }, []);
 
   const button = () => anchorRef.current?.querySelector('button') ?? null;
   const cancelLeave = () => {
@@ -178,6 +223,7 @@ export function Toggletip({
   // Hover: a mouse or pen only (a touch has no hover; its tap is a press).
   const onPointerEnter = (event: PointerEvent) => {
     if (event.pointerType === 'touch') return;
+    prefetch();
     cancelLeave();
     setOpenBy((by) => by ?? 'hover');
   };
@@ -196,6 +242,14 @@ export function Toggletip({
     panelRef.current.focus();
   };
 
+  const onPanelBlur = (event: FocusEvent) => {
+    // The focus moved out of the panel to something else than "?" (Tab is handled above): it closes.
+    const next = event.relatedTarget as Node | null;
+    if (!next || panelRef.current?.contains(next) || anchorRef.current?.contains(next)) return;
+    cancelLeave();
+    setOpenBy(null);
+  };
+
   return (
     <span
       ref={anchorRef}
@@ -204,15 +258,20 @@ export function Toggletip({
       onPointerEnter={onPointerEnter}
       onPointerLeave={onPointerLeave}
       onKeyDown={onButtonKeyDown}
+      onPointerDownCapture={prefetch}
     >
       <Button
         variant={variant}
         {...(buttonClassName ? { className: buttonClassName } : {})}
         aria-label={label}
         aria-expanded={open}
-        aria-controls={open ? panelId : undefined}
+        aria-controls={open && Panel && !awaited ? panelId : undefined}
         aria-describedby={describedBy}
-        onPress={() => setOpenBy((by) => (by === 'press' ? null : 'press'))}
+        onPress={() => {
+          const next = openBy === 'press' ? null : 'press';
+          setOpenBy(next);
+          setAwaited((asked) => (next ? asked || !loadedPanel : false));
+        }}
         onFocus={(event) => {
           // Keyboard focus only: a mouse press focuses the button too, and its press decides. Not when the focus came
           // back from the panel (Tab out closes it).
@@ -220,7 +279,9 @@ export function Toggletip({
             quietFocusRef.current = false;
             return;
           }
-          if (event.target.matches(':focus-visible')) setOpenBy((by) => (by === null || by === 'hover' ? 'focus' : by));
+          if (!event.target.matches(':focus-visible')) return;
+          prefetch();
+          setOpenBy((by) => (by === null || by === 'hover' ? 'focus' : by));
         }}
         onBlur={(event) => {
           quietFocusRef.current = false;
@@ -232,43 +293,35 @@ export function Toggletip({
       >
         {icon}
       </Button>
-      {/* No `onOpenChange`: every way to close is the component's own (a press, Escape, a press outside, Tab or the
-          focus out, a hover leave). React Aria's non-modal popover asks to close on any scroll of an ancestor of the
-          trigger too – even the one the browser makes to bring a focused "?" into view (QA D1; WCAG 1.4.13: it stays
-          until dismissed). The panel is positioned in the document, so a page scroll carries it along with "?". Its
-          Escape is left to the document listener above (it consumes the key, so an enclosing fullscreen stays). */}
-      <Popover
-        isOpen={open}
-        isNonModal
-        isKeyboardDismissDisabled
-        triggerRef={positionRef ?? anchorRef}
-        placement={placement}
-        className={styles.panel}
-        {...(portalContainer ? { UNSTABLE_portalContainer: portalContainer } : {})}
-      >
-        <div
-          ref={attachPanel}
-          id={panelId}
-          className={styles.content}
-          data-toggletip-panel=""
-          // Scrolling: a named region the keyboard can reach. Otherwise it takes the focus only from a click into the
-          // text, so that the button's blur keeps it open.
-          role={scrolls ? 'region' : undefined}
-          aria-label={scrolls ? label : undefined}
-          tabIndex={scrolls ? 0 : -1}
-          onPointerEnter={onPointerEnter}
-          onPointerLeave={onPointerLeave}
-          onBlur={(event) => {
-            // The focus moved out of the panel to something else than "?" (Tab is handled above): it closes.
-            const next = event.relatedTarget as Node | null;
-            if (!next || panelRef.current?.contains(next) || anchorRef.current?.contains(next)) return;
-            cancelLeave();
+      {/* The first opening waits for the panel's code: the waiting state if slow, the message with a retry if it does
+          not arrive (#527). Both inside the panel's container, so they show in fullscreen too. */}
+      {awaited ? (
+        <LazySection
+          container={portalContainer}
+          onClose={() => {
+            setAwaited(false);
             setOpenBy(null);
           }}
         >
+          <AwaitedPanel onArrive={onArrive} />
+        </LazySection>
+      ) : Panel ? (
+        <Panel
+          open={open}
+          triggerRef={positionRef ?? anchorRef}
+          placement={placement}
+          portalContainer={portalContainer}
+          id={panelId}
+          label={label}
+          scrolls={scrolls}
+          contentRef={attachPanel}
+          onPointerEnter={onPointerEnter}
+          onPointerLeave={onPointerLeave}
+          onBlur={onPanelBlur}
+        >
           {children}
-        </div>
-      </Popover>
+        </Panel>
+      ) : null}
     </span>
   );
 }
