@@ -165,7 +165,7 @@ Then(
 );
 
 Then('přehled se nepodařilo načíst', async ({ page }) => {
-  await expect(page.getByText(t('quiz-results:overview.error'))).toBeVisible();
+  await expect(page.getByText(t('common:unavailable.title'))).toBeVisible();
   await expect(page.getByRole('table')).toHaveCount(0);
 });
 

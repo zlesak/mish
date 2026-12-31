@@ -18,13 +18,13 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-async function renderGuarded(user: ReturnType<typeof tokensFor> | null) {
+async function renderGuarded(user: ReturnType<typeof tokensFor> | null, role: 'teacher' | 'admin' = 'teacher') {
   const setup = await freshAuth(user);
   const { RequireRole } = await import('../../src/auth/RequireRole');
   render(
     <I18nextProvider i18n={i18n}>
       <MemoryRouter>
-        <RequireRole role="teacher">
+        <RequireRole role={role}>
           <p>teacher page</p>
         </RequireRole>
       </MemoryRouter>
@@ -40,6 +40,9 @@ describe('RequireRole (shell guard for remotes)', () => {
     const { environment } = await renderGuarded(null);
     expect(h1()).toBe(i18n.t('auth.checking', { ns: 'shell' }));
     expect(screen.queryByText('teacher page')).toBeNull();
+    // #993: no request was refused, so no code; and no bare number of an HTTP state.
+    expect(document.querySelector('code')).toBeNull();
+    expect(screen.queryByText('403')).toBeNull();
     expect(environment.navigate).not.toHaveBeenCalled();
   });
 
@@ -67,14 +70,21 @@ describe('RequireRole (shell guard for remotes)', () => {
     );
   });
 
-  it('a student: the 403 page with the ROLE_REQUIRED text, who is signed in and how to get the role (#64)', async () => {
+  it('#993: a student: the page of a missing role says who is signed in and how to get the role (#64)', async () => {
     const { client } = await renderGuarded(tokensFor('bart', ['student']));
     await act(() => client.restore());
     expect(h1()).toBe(i18n.t('forbidden.title', { ns: 'shell' }));
-    const text = `${i18n.t('ROLE_REQUIRED', { ns: 'errors' })} ${i18n.t('forbidden.text', { ns: 'shell', name: 'bart', roles: 'Student' })}`;
+    const text = i18n.t('forbidden.text', { ns: 'shell', name: 'bart', roles: 'Student' });
     expect(screen.getByText(text)).toBeTruthy();
     expect(screen.getByText(i18n.t('forbidden.hint', { ns: 'shell' }))).toBeTruthy();
     expect(screen.queryByText('teacher page')).toBeNull();
+  });
+
+  it("#993: the advice about the teacher's role is not given for another role", async () => {
+    const { client } = await renderGuarded(tokensFor('alice', ['teacher']), 'admin');
+    await act(() => client.restore());
+    expect(h1()).toBe(i18n.t('forbidden.title', { ns: 'shell' }));
+    expect(screen.queryByText(i18n.t('forbidden.hint', { ns: 'shell' }))).toBeNull();
   });
 
   it('a teacher: the page', async () => {

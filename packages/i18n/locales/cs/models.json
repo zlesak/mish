@@ -167,7 +167,8 @@
       "hide": "Skrýt informace o modelu",
       "show": "Zobrazit informace o modelu"
     },
-    "scene": "3D model"
+    "scene": "3D model",
+    "backToList": "Zpět na modely"
   },
   "conflict": {
     "title": "Model se mezitím změnil",

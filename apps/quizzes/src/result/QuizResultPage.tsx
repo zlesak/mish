@@ -7,7 +7,8 @@ import { useEffect, useRef, useState, type ComponentType } from 'react';
 import { Link, useParams } from 'react-router';
 import { useFormat, useTranslation } from '@mish/i18n';
 import { Button } from '@mish/ui/button';
-import { Notification } from '@mish/ui/notification';
+import { Notification, usePageRetryFocus } from '@mish/ui/notification';
+import { failureKind, StatePage } from '@mish/remote-kit/state-page';
 import { Skeleton } from '@mish/ui/skeleton';
 import type { RemotePageProps } from '@mish/mf-config/contract';
 import { isApiError, useDropGone } from '@mish/api-client';
@@ -17,10 +18,11 @@ import { useProblemText } from '../player/problem';
 import { gradeOf, PASS_PERCENT } from '../common/grade';
 import { chapterHref } from '../common/chapter-link';
 import { useViewer } from '../common/viewer';
-import { pressOnce, START_STATE } from '../routes';
+import { hrefs, pressOnce, START_STATE } from '../routes';
 import { AttemptColumns } from '../player/AttemptColumns';
 import { ResultItem } from './ResultItem';
 import styles from '../player/Player.module.css';
+import { UnavailablePage } from '@mish/remote-kit/unavailable-page';
 
 const isGone = (error: unknown) => isApiError(error) && [403, 404].includes(error.status);
 
@@ -55,6 +57,9 @@ function useCanRetry(quizId: string, ownByStudent: boolean): boolean {
   return quiz.state === 'published' && !mine.running && (max === null || mine.attemptsUsed < max);
 }
 
+/** "Moje výsledky", from a page the remote gives no base path to (apps/shell/src/remotes.ts). */
+const RESULTS_PATH = hrefs.results('/quizzes');
+
 export function QuizResultPage({ Page }: { Page: ComponentType<RemotePageProps> }) {
   const { resultId = '' } = useParams();
   const { t } = useTranslation('quiz-player');
@@ -78,7 +83,9 @@ export function QuizResultPage({ Page }: { Page: ComponentType<RemotePageProps> 
     document.getElementById('quiz-step')?.focus();
   }, [step]);
 
-  const gone = query.isError && isApiError(query.error) && [403, 404].includes(query.error.status);
+  // #443: after a pressed "Zkusit znovu" that brought the result, the keyboard goes to the page's h1.
+  const retryFocus = usePageRetryFocus(query.isSuccess, query.isError);
+  const gone = query.isError && isApiError(query.error) && [400, 403, 404, 410].includes(query.error.status);
   // #638: once said to be gone, a later outage must not show the old copy again.
   useDropGone(query.queryKey, gone);
 
@@ -97,17 +104,36 @@ export function QuizResultPage({ Page }: { Page: ComponentType<RemotePageProps> 
   }
   // #638: a later read that fails keeps the loaded result, unless it says the result is not there any more.
   if (query.isError && (!query.data || gone)) {
+    // Not there or not for this viewer (D7): the same words for both.
+    if (gone)
+      return (
+        <UnavailablePage
+          Page={Page}
+          error={query.error}
+          focusHeading
+          classes={{ primary: styles.linkButton, secondary: styles.linkButtonSecondary }}
+          back={[{ to: RESULTS_PATH, label: t('common.toList') }]}
+        />
+      );
     return (
-      <Page title={t('result.title')}>
-        <Notification tone="danger" title={t('result.loadFailed')}>
-          {problemText(query.error)}
-        </Notification>
-        <div className={styles.actionsRow}>
-          <Link className={styles.linkButtonSecondary} to=".." relative="path">
-            {t('common.toList')}
-          </Link>
-        </div>
-      </Page>
+      <StatePage
+        Page={Page}
+        kind={failureKind(query.error)}
+        title={t('result.loadFailed')}
+        text={problemText(query.error)}
+        alert
+        actions={
+          <>
+            <Button id={retryFocus.retryId} onPress={(event) => retryFocus.arm(event.target, query.refetch())}>
+              {t('common.retry')}
+            </Button>
+            <Link className={styles.linkButtonSecondary} to=".." relative="path">
+              {t('common.toList')}
+            </Link>
+          </>
+        }
+        error={query.error}
+      />
     );
   }
 

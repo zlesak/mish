@@ -1,6 +1,7 @@
 {
   "common": {
     "loading": "Načítám…",
+    "retry": "Zkusit znovu",
     "backToQuiz": "Zpět na kvíz",
     "toList": "Výpis kvízů",
     "close": "Zavřít"

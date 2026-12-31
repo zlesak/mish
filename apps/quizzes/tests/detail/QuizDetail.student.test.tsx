@@ -169,11 +169,11 @@ describe('quiz detail for a student (#40)', () => {
     expect(screen.getByText(new RegExp(t('detail.last.expired')))).toBeTruthy();
   });
 
-  it('a draft or a deleted quiz (404 for a student, D7) is "Kvíz se nepodařilo načíst"', async () => {
+  it('a draft or a deleted quiz (404 for a student, D7) is the page of content that cannot be opened', async () => {
     fetchSpy.mockImplementationOnce(async () => json(problem, 404));
     render(remote(i18n, '/quizzes/q1'));
-    expect(await screen.findByRole('heading', { level: 1, name: t('detail.error.title') })).toBeTruthy();
-    expect(screen.getByText(t('detail.error.missing'))).toBeTruthy();
+    expect(await screen.findByRole('heading', { level: 1, name: i18n.t('common:unavailable.title') })).toBeTruthy();
+    expect(screen.getByText(`${i18n.t('common:unavailable.text')} ${i18n.t('common:unavailable.code')}`)).toBeTruthy();
     expect(screen.getByRole('link', { name: t('detail.backToList') }).getAttribute('href')).toBe('/quizzes');
   });
 });

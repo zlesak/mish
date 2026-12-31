@@ -28,6 +28,6 @@ it('keeps the header and says so', async () => {
     </I18nextProvider>,
   );
   await act(() => setup.client.restore());
-  expect((await screen.findByRole('alert')).textContent).toBe(i18n.t('shell:remote.failed'));
+  expect((await screen.findByRole('alert')).textContent).toBe(i18n.t('shell:remote.failedText'));
   expect(screen.getByRole('contentinfo')).toBeDefined();
 });

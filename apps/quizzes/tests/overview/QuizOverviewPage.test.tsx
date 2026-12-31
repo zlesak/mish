@@ -128,9 +128,8 @@ describe('overview of a quiz', () => {
   it('another teacher (403) gets the load error without Zkusit znovu: asking again would not help', async () => {
     answer = () => problem(403, 'NOT_PERMITTED');
     render(remote(i18n, '/quizzes/q1/results'));
-    expect(await screen.findByText(t('overview.error'))).toBeTruthy();
+    expect(await screen.findByRole('heading', { level: 1, name: i18n.t('common:unavailable.title') })).toBeTruthy();
     expect(screen.queryByRole('button', { name: t('common.retry') })).toBeNull();
-    expect(screen.getByRole('heading', { level: 1, name: t('overview.title') })).toBeTruthy();
   });
 
   // The page retries an outage twice with the query's backoff (1 s, 2 s) before it says so: waits on that state, not a race.
@@ -248,7 +247,7 @@ describe('overview of a quiz', () => {
       ] as const) {
         answer = () => problem(status, code);
         render(remote(i18n, '/quizzes/q1/results?group=g1'));
-        expect(await screen.findByText(t('overview.error')), String(status)).toBeTruthy();
+        expect(await screen.findByText(i18n.t('common:unavailable.title')), String(status)).toBeTruthy();
         expect(screen.queryByText(t('results.scopeGone.title')), String(status)).toBeNull();
         // It asked once more without the filter to tell the two apart.
         expect(requests('/api/results/overview').some((u) => !u.searchParams.has('groupId'))).toBe(true);

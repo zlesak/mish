@@ -10,7 +10,7 @@ import { useFormat, useTranslation } from '@mish/i18n';
 import type { RemotePageProps } from '@mish/mf-config/contract';
 import { Button } from '@mish/ui/button';
 import { EmptyState } from '@mish/ui/empty-state';
-import { Notification, usePageRetryFocus, LazySection, lazyRetry } from '@mish/ui/notification';
+import { usePageRetryFocus, LazySection, lazyRetry } from '@mish/ui/notification';
 import { ScrollRegion } from '@mish/ui/scroll-region';
 import { Skeleton } from '@mish/ui/skeleton';
 import { useViewer } from '../common/viewer';
@@ -18,6 +18,8 @@ import { hrefs } from '../routes';
 import { useProblemText } from '../common/problem';
 import links from '../results/links.module.css';
 import styles from './Overview.module.css';
+import { UnavailablePage } from '@mish/remote-kit/unavailable-page';
+import { failureKind, StatePage } from '@mish/remote-kit/state-page';
 
 // "Kvalita otázek" and "Studium a výsledek" (AN-5) are their own chunks: the overview's first load does not grow.
 const QuestionQuality = lazyRetry(() => import('./QuestionQuality'));
@@ -36,7 +38,7 @@ function scopeParams(params: URLSearchParams): { groupId?: string; courseId?: st
 const BASE_PATH = '/quizzes';
 
 /** Whether asking again could help: a quiz that is not there or is not yours stays so. */
-const retryable = (error: unknown) => !(isApiError(error) && [400, 403, 404].includes(error.status));
+const retryable = (error: unknown) => !(isApiError(error) && [400, 403, 404, 410].includes(error.status));
 
 /**
  * `/quizzes/:quizId/results`: the teacher's overview of one quiz (#56, R49, board KvizVysledky): attempts, students,
@@ -99,6 +101,34 @@ export function QuizOverviewPage({
     const scopeRefused = refusedWithScope && unscoped.isSuccess;
     const checking = refusedWithScope && unscoped.isPending;
     const error = refusedWithScope && unscoped.isError ? unscoped.error : query.error;
+    if (query.isError && !checking && !scopeRefused) {
+      // Not there or not for this teacher (D7): the same page as everywhere.
+      if (!retryable(error))
+        return (
+          <UnavailablePage
+            Page={Page}
+            error={error}
+            focusHeading
+            classes={{ primary: links.primaryLink, secondary: links.quietLink }}
+            back={[{ to: hrefs.list(basePath), label: t('overview.crumbQuizzes') }]}
+          />
+        );
+      return (
+        <StatePage
+          Page={Page}
+          kind={failureKind(error)}
+          title={t('overview.error')}
+          text={problemText(error)}
+          alert
+          actions={
+            <Button id={retryFocus.retryId} onPress={(event) => retryFocus.arm(event.target, query.refetch())}>
+              {t('common.retry')}
+            </Button>
+          }
+          error={error}
+        />
+      );
+    }
     return (
       <Page title={t('overview.title')}>
         {scopeRefused ? (
@@ -115,24 +145,6 @@ export function QuizOverviewPage({
               }
             />
           </>
-        ) : query.isError && !checking ? (
-          <Notification
-            tone="danger"
-            title={t('overview.error')}
-            action={
-              retryable(error) ? (
-                <Button
-                  variant="secondary"
-                  id={retryFocus.retryId}
-                  onPress={(event) => retryFocus.arm(event.target, query.refetch())}
-                >
-                  {t('common.retry')}
-                </Button>
-              ) : undefined
-            }
-          >
-            {problemText(error)}
-          </Notification>
         ) : (
           <Skeleton label={t('overview.loading')} rows={4} />
         )}

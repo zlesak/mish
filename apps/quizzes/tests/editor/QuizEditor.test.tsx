@@ -1316,7 +1316,9 @@ describe('editing a stored quiz', () => {
 
   it('a quiz that does not exist: "Kvíz se nepodařilo načíst" with the way back', async () => {
     render(remote(i18n, '/quizzes/q1/edit'));
-    expect(await screen.findByText(t('load.error'))).toBeTruthy();
+    expect(await screen.findByRole('heading', { level: 1, name: i18n.t('common:unavailable.title') })).toBeTruthy();
+    // #993: a teacher is not offered joining by a code, only students are.
+    expect(screen.queryByRole('link', { name: i18n.t('common:unavailable.join') })).toBeNull();
     expect(screen.getByRole('link', { name: t('load.list') })).toBeTruthy();
   });
 });
@@ -2802,7 +2804,7 @@ describe('text typed while a save runs, and a save without an answer (#590, #565
     };
     await openStored();
     await press('bar.publish');
-    expect(await screen.findByText(t('load.error'))).toBeTruthy();
+    expect(await screen.findByRole('heading', { level: 1, name: i18n.t('common:unavailable.title') })).toBeTruthy();
     expect(screen.queryByText(t('publishFailed.title'))).toBeNull();
   });
 });

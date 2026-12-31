@@ -99,8 +99,7 @@
     "title": "Quiz",
     "loading": "Loading the quiz",
     "error": {
-      "title": "The quiz could not be loaded",
-      "missing": "The quiz may have been deleted, or the link is incomplete. Go back to the list of quizzes."
+      "title": "The quiz could not be loaded"
     },
     "backToList": "List of quizzes",
     "about": "About the quiz",

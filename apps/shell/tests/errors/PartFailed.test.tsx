@@ -78,6 +78,19 @@ describe('a lazy part of the shell that does not load', () => {
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('main')));
   });
 
+  it('#993: without a connection the page says so, and the retry does not reload', async () => {
+    const reload = reloads();
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    app();
+    expect(await screen.findByRole('heading', { level: 1, name: t('offline.title') })).toBeTruthy();
+    expect(screen.getByRole('alert').textContent).toBe(t('offline.text'));
+    fireEvent.click(screen.getByRole('button', { name: t('error.retry') }));
+    expect(reload).not.toHaveBeenCalled();
+    expect(screen.getByText(t('offline.still'))).toBeTruthy();
+    // Nothing the administrator could find: no code.
+    expect(document.querySelector('code')).toBeNull();
+  });
+
   it('#667: a part with a name says which one did not load', () => {
     render(
       <I18nextProvider i18n={i18n}>
@@ -97,7 +110,7 @@ describe('a lazy part of the shell that does not load', () => {
         </MemoryRouter>
       </I18nextProvider>,
     );
-    expect((await screen.findByRole('alert')).textContent).toBe(t('remote.failed'));
+    expect((await screen.findByRole('alert')).textContent).toBe(t('remote.failedText'));
     expect(screen.getByRole('heading', { level: 1, name: t('remote.failedTitle') })).toBeDefined();
     expect(screen.getByRole('contentinfo')).toBeDefined();
     fireEvent.click(screen.getByRole('button', { name: t('error.retry') }));
@@ -126,7 +139,7 @@ describe('a lazy part of the shell that does not load', () => {
         </MemoryRouter>
       </I18nextProvider>,
     );
-    expect((await screen.findByRole('alert')).textContent).toBe(t('remote.failed'));
+    expect((await screen.findByRole('alert')).textContent).toBe(t('remote.failedText'));
   });
 
   it('a part of a page: the message stands where it would be', async () => {

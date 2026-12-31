@@ -20,7 +20,7 @@ Požadavek: Modely
     Pokud je přihlášený uživatel "alice"
     A nahraje model z OBJ, JPG a CSV jako koncept
     Když se přihlásí uživatel "bart" a otevře ten model
-    Pak vidí stránku "shell:notFound.title"
+    Pak vidí stránku "common:unavailable.title"
     A model není ve výpisu modelů
 
   Scénář: Učitelka cizí model neupraví

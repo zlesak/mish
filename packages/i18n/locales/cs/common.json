@@ -52,5 +52,23 @@
       "text": "Server zatím nepotvrdil, že se změny uložily. Když odejdete, nemusí se uložit. Když zůstanete, uvidíte tady, jak ukládání dopadlo.",
       "leave": "Odejít"
     }
+  },
+  "fault": {
+    "code": "Kód pro správce",
+    "hint": "Když se to opakuje, pošlete správci tento kód.",
+    "copy": "Kopírovat údaje",
+    "copied": "Údaje jsou zkopírované.",
+    "copyFailed": "Zkopírovat se nepodařilo. Opište prosím kód.",
+    "report": "MISH – hlášení chyby",
+    "request": "Požadavek",
+    "answer": "Odpověď serveru",
+    "time": "Čas",
+    "address": "Stránka"
+  },
+  "unavailable": {
+    "title": "Tento obsah nemůžete otevřít",
+    "text": "Možná vám ještě není zpřístupněný, byl stažen či smazán, nebo je odkaz neúplný.",
+    "code": "Máte od vyučujícího kód? Zapište se jím.",
+    "join": "Zapsat se kódem"
   }
 }
