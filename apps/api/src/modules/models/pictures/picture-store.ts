@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { GridFSBucket, ObjectId, type ClientSession, type Db, type MongoClient } from 'mongodb';
-import { isCommitUnknown } from '@mish/service-kit';
+import { isCommitUnknown, withTransaction } from '@mish/service-kit';
 import { deleteFiles } from '../file-store';
 import type { ModelPicture } from '../model';
 import {
@@ -42,10 +42,9 @@ export async function storePicture(
   };
   await pipeline(Readable.from([picture.data]), picturesBucket(db).openUploadStreamWithId(id, doc._id));
   const uploaders = db.collection<{ _id: string; stores: number }>(PICTURE_UPLOADERS_COLLECTION);
-  const session = client.startSession();
   let inserted = false;
   try {
-    await session.withTransaction(async () => {
+    await withTransaction(client, async (session) => {
       inserted = false;
       await uploaders.updateOne({ _id: uploaderId }, { $inc: { stores: 1 } }, { upsert: true, session });
       if ((await unusedPicturesOf(db, uploaderId, session)) >= MAX_UNUSED_PICTURES_PER_UPLOADER) return;
@@ -56,8 +55,6 @@ export async function storePicture(
     // After an unknown result the record may be there: the bytes stay, the cleanup removes a file without a record.
     if (!isCommitUnknown(e)) await deletePictureFiles(db, [doc._id]);
     throw e;
-  } finally {
-    await session.endSession();
   }
   if (!inserted) await deletePictureFiles(db, [doc._id]);
   return inserted ? doc : null;
