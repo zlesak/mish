@@ -43,10 +43,12 @@ export interface AppHeaderProps {
    * text (the current module, "Menu"), `name` its accessible name (it starts with the label). `load` fetches the sheet
    * the button opens and resolves to what renders it; the header keeps it open until `close`. When it does not arrive
    * or cannot be rendered, the button opens the navigation and the actions under the header instead. `loadingLabel` is
-   * said while a slow load runs. Without `phoneMenu` they stay in the row.
+   * said while a slow load runs. Without `phoneMenu` they stay in the row. Without a `label` the menu is compact: the
+   * button is the icon alone, what of the actions has `data-phone-keep` stays in the row before it, and the button is
+   * no target of the tour.
    */
   phoneMenu?: {
-    label: string;
+    label?: string;
     name: string;
     loadingLabel: string;
     load: () => Promise<(close: () => void) => ReactNode>;
@@ -219,6 +221,7 @@ export function AppHeader({ brand, navigationLabel, navItems, skipLinkLabel, act
     return () => clearTimeout(timer);
   }, [loading]);
   const busy = loading && slow;
+  const compact = phoneMenu !== undefined && phoneMenu.label === undefined;
   // What the button stands for: the panel once that shows or nothing else can, the sheet otherwise.
   const panel = failed || open;
   // A header that grew wide (a phone turned to its side) has no button: the sheet would belong to nothing.
@@ -255,6 +258,62 @@ export function AppHeader({ brand, navigationLabel, navItems, skipLinkLabel, act
   const onClick = (event: MouseEvent) => {
     if ((event.target as Element).closest('a')) setOpen(false);
   };
+  // The tour points at the account and at the navigation: on a phone both are behind this button.
+  const menu = phoneMenu ? (
+    <span key="menu" className={styles.phoneMenu} data-tour={compact ? undefined : 'account'}>
+      <button
+        ref={buttonRef}
+        type="button"
+        className={styles.menuButton}
+        aria-haspopup={panel ? undefined : 'dialog'}
+        aria-expanded={expanded}
+        aria-controls={panel ? panelId : undefined}
+        aria-label={phoneMenu.name}
+        aria-busy={busy || undefined}
+        data-tour={compact ? undefined : 'nav'}
+        onPointerEnter={prefetch}
+        onClick={() => {
+          // Safari gives a clicked button no focus: the sheet returns it to what had it.
+          focusButton();
+          if (open) setOpen(false);
+          else if (failed) setOpen(true);
+          else openSheet();
+        }}
+      >
+        {compact ? null : <span className={styles.menuLabel}>{phoneMenu.label}</span>}
+        {busy ? <span className={styles.spinner} aria-hidden="true" /> : <Icon name="menu" />}
+      </button>
+      {/* A compact one only once pressed: a visitor's page keeps no empty status of the header. */}
+      {!compact || loading ? (
+        <span role="status" className={styles.announced}>
+          {busy ? phoneMenu.loadingLabel : null}
+        </span>
+      ) : null}
+    </span>
+  ) : null;
+  // display: contents on a wide header (no box of its own); the collapsible panel on a narrow one.
+  const rest = (
+    <div key="panel" id={panelId} className={styles.panel} data-open={open} onClick={onClick}>
+      {navItems.length > 0 ? (
+        <nav aria-label={navigationLabel} className={styles.nav} data-tour="nav">
+          <ul className={styles.navList}>
+            {navItems.map((item) => (
+              <li key={item.id}>
+                <a
+                  href={item.href}
+                  aria-current={item.isCurrent ? 'page' : undefined}
+                  className={cx(styles.navLink, item.isCurrent && styles.current)}
+                >
+                  {item.label}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </nav>
+      ) : null}
+      {actions ? <div className={styles.actions}>{actions}</div> : null}
+    </div>
+  );
   return (
     // #456: the tour's highlight of a target in the header takes a colour for the stage's (Tour.module.css).
     <header ref={headerRef} className={styles.header} data-tour-surface="stage">
@@ -267,6 +326,7 @@ export function AppHeader({ brand, navigationLabel, navItems, skipLinkLabel, act
         className={cx(
           styles.inner,
           phoneMenu && styles.collapsible,
+          compact && styles.compact,
           (phoneMenu || navItems.length === 0) && styles.bare,
         )}
         onKeyDown={onKeyDown}
@@ -283,57 +343,8 @@ export function AppHeader({ brand, navigationLabel, navItems, skipLinkLabel, act
           ) : null}
           {brand.label}
         </a>
-        {phoneMenu ? (
-          // The tour points at the account and at the navigation: on a phone both are behind this button.
-          <span className={styles.phoneMenu} data-tour="account">
-            <button
-              ref={buttonRef}
-              type="button"
-              className={styles.menuButton}
-              aria-haspopup={panel ? undefined : 'dialog'}
-              aria-expanded={expanded}
-              aria-controls={panel ? panelId : undefined}
-              aria-label={phoneMenu.name}
-              aria-busy={busy || undefined}
-              data-tour="nav"
-              onPointerEnter={prefetch}
-              onClick={() => {
-                // Safari gives a clicked button no focus: the sheet returns it to what had it.
-                focusButton();
-                if (open) setOpen(false);
-                else if (failed) setOpen(true);
-                else openSheet();
-              }}
-            >
-              <span className={styles.menuLabel}>{phoneMenu.label}</span>
-              {busy ? <span className={styles.spinner} aria-hidden="true" /> : <Icon name="menu" />}
-            </button>
-            <span role="status" className={styles.announced}>
-              {busy ? phoneMenu.loadingLabel : null}
-            </span>
-          </span>
-        ) : null}
-        {/* display: contents on a wide header (no box of its own); the collapsible panel on a narrow one. */}
-        <div id={panelId} className={styles.panel} data-open={open} onClick={onClick}>
-          {navItems.length > 0 ? (
-            <nav aria-label={navigationLabel} className={styles.nav} data-tour="nav">
-              <ul className={styles.navList}>
-                {navItems.map((item) => (
-                  <li key={item.id}>
-                    <a
-                      href={item.href}
-                      aria-current={item.isCurrent ? 'page' : undefined}
-                      className={cx(styles.navLink, item.isCurrent && styles.current)}
-                    >
-                      {item.label}
-                    </a>
-                  </li>
-                ))}
-              </ul>
-            </nav>
-          ) : null}
-          {actions ? <div className={styles.actions}>{actions}</div> : null}
-        </div>
+        {/* The order of the keyboard is the order on the screen: a compact button comes after what stays. */}
+        {compact && !open ? [rest, menu] : [menu, rest]}
       </div>
       {sheet ? (
         <SheetBoundary

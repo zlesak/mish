@@ -52,3 +52,9 @@ describe('the header at the top', () => {
     );
   });
 });
+
+it('a compact phone menu leaves in the row only what is marked to stay', () => {
+  expect(css).toMatch(
+    /\.compact \.panel:not\(\[data-open='true'\]\) \.actions > :not\(\[data-phone-keep\]\) \{ display: none; \}/,
+  );
+});

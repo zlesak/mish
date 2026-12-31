@@ -278,6 +278,23 @@
     display: none;
   }
 
+  /* A compact menu (a visitor's): what is marked stays in the row, before the button. */
+  .compact .panel:not([data-open='true']) {
+    display: contents;
+  }
+
+  .compact .panel:not([data-open='true']) .actions > :not([data-phone-keep]) {
+    display: none;
+  }
+
+  .compact .panel:not([data-open='true']) ~ .phoneMenu {
+    margin-inline-start: 0;
+  }
+
+  .compact .menuButton {
+    padding-inline: 0;
+  }
+
   /* Only when the sheet's code did not arrive: the same navigation and actions, under the header's row. */
   .collapsible .panel[data-open='true'] {
     display: flex;
@@ -298,7 +315,7 @@
     flex-direction: column;
   }
 
-  .collapsible .actions {
+  .collapsible .panel[data-open='true'] .actions {
     order: 1;
     flex-wrap: wrap;
     gap: var(--mish-space-3);

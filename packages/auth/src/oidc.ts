@@ -66,6 +66,8 @@ export interface OidcSettings {
   callbackPath: string;
   /** Hidden-frame restore and the re-login popup come back to this static page, which hands the URL to the app. */
   framePath: string;
+  /** The language Keycloak's pages are asked for; without it Keycloak goes by the browser's. */
+  language?: () => string;
 }
 
 export function createOidcPort(settings: OidcSettings): OidcPort {
@@ -121,6 +123,7 @@ export function createOidcPort(settings: OidcSettings): OidcPort {
         redirect_uri: redirectUri(mode),
         // Restore must never show Keycloak's login page in the hidden frame: no session = error login_required.
         ...(mode === 'silent' ? { prompt: 'none' } : {}),
+        ...(mode !== 'silent' && settings.language ? { ui_locales: settings.language() } : {}),
       });
       return request.url;
     },
