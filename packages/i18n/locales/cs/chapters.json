@@ -10,7 +10,8 @@
   "signIn": {
     "title": "Kapitoly jsou pro přihlášené",
     "text": "Po přihlášení uvidíte kapitoly, které můžete číst.",
-    "button": "Přihlásit se"
+    "button": "Přihlásit se",
+    "about": "Nemáte univerzitní účet? Pro koho je MISH"
   },
   "list": {
     "count": "{count, plural, =0 {Žádná kapitola} one {# kapitola} few {# kapitoly} other {# kapitol}}",

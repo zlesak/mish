@@ -1,12 +1,13 @@
 /* Scrolling in steps (#611). The native snap is for a device that is only touched: with a mouse or a trackpad it
    returns a short movement, so there the page finishes a wheel movement itself (wheelSteps.ts) and everything else
-   scrolls as the browser does. The part after the quiz is one area larger than the window, so it scrolls freely; a step
-   taller than the window is read freely inside. Not in a low window (also 400 % zoom), and not for a reader who asked
+   scrolls as the browser does. The part after the quiz is one area larger than the window, so it scrolls freely; while a
+   step is taller than its room, so does the whole page (snapHold.ts). Not in a low window (also 400 % zoom), and not for a reader who asked
    for no movement: a snap is a movement of its own. */
 @media (height >= 36rem) and (prefers-reduced-motion: no-preference) and (pointer: coarse) and (not (any-pointer: fine)) {
   /* No snapping while a notice stands above the story: the opening's stop would then lie below the top of the page, and
-     a short drag back could rest there, under the notice. Nor after it has left, until the reader drags
-     (`data-snap-held`, snapHold.ts): snapping that came back by itself would move the page. */
+     a short drag back could rest there, under the notice. Nor while a step is taller than its room, or after either has
+     passed, until the reader drags (`data-snap-held`, snapHold.ts): snapping that came back by itself would move the
+     page. */
   :root:not([data-snap-held]):has(#main-content [data-story]):not(:has([data-scene-notice])) {
     scroll-snap-type: y mandatory;
   }
@@ -32,13 +33,13 @@
 }
 
 /* A short phone: a lower band, lower still while the cookie strip takes its part of the window. */
-@media (width < 48rem) and (height >= 30rem) and (height < 40rem) {
+@media (width < 48rem) and (height >= 24rem) and (height < 40rem) {
   :root:has(#main-content [data-story]) {
     --landing-band: calc(32svh - 0.44 * var(--mish-cookie-bar-height, 0rem));
   }
 }
 
-@media (width < 48rem) and (height >= 30rem) {
+@media (width < 48rem) and (height >= 24rem) {
   :root:has(#main-content [data-story]) {
     scroll-padding-block-start: calc(
       var(--mish-header-offset, 0rem) + var(--landing-band, var(--mish-size-stage-narrow))

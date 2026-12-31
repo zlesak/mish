@@ -124,3 +124,32 @@ describe('phone menu sheet (#655)', () => {
     expect(close.mock.calls.length).toBeGreaterThanOrEqual(2);
   });
 });
+
+describe('phone menu sheet of a visitor (NAV-020)', () => {
+  it('offers the documentation, the other language and the colour mode', async () => {
+    const setup = await freshAuth(null);
+    const { PhoneMenu } = await import('../../src/layout/PhoneMenu');
+    await setup.client.restore();
+    const close = vi.fn();
+    render(
+      <I18nextProvider i18n={i18n}>
+        <MemoryRouter>
+          <PhoneMenu items={[]} close={close} />
+        </MemoryRouter>
+      </I18nextProvider>,
+    );
+    const sheet = screen.getByRole('dialog', { name: t('nav.menu') });
+    expect(within(sheet).queryByRole('navigation')).toBeNull();
+    const rest = [...sheet.querySelectorAll('a, button')].filter(
+      (el) => el.getAttribute('aria-label') !== t('session.close'),
+    );
+    expect(rest.map((el) => el.textContent)).toEqual([t('header.docs'), 'English', t('header.dark')]);
+    const language = within(sheet).getByRole('button', { name: 'English' });
+    expect(language.getAttribute('lang')).toBe('en');
+    await act(async () => fireEvent.click(language));
+    await vi.waitFor(() => expect(within(sheet).getByRole('button', { name: 'Čeština' })).toBe(language));
+    expect(close).not.toHaveBeenCalled();
+    await act(async () => void (await i18n.changeLanguage('cs')));
+    localStorage.clear();
+  });
+});

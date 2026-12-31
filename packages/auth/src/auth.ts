@@ -25,6 +25,8 @@ export interface AuthSettings {
   reloadText?: (signedOut: boolean) => string;
   /** Text of the button that finishes a sign-out whose way to Keycloak did not work. */
   signOutText?: () => string;
+  /** The language the sign-in page is asked for (`ui_locales`), read at each sign-in. */
+  language?: () => string;
 }
 
 /** Replaceable browser and protocol parts (component tests of the shell drive the whole flow without Keycloak). */

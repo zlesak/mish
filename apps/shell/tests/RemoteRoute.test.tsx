@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // #756: a remote's loading page and failed page: the focus, the reload offered when it takes long, and what the message
 // says (the part did not load, or something went wrong while it was shown).
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { lazy, Suspense, useEffect, type ComponentType } from 'react';
 import { MemoryRouter, useLocation, useNavigate, type NavigateFunction } from 'react-router';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -121,7 +121,7 @@ describe('"Rozumím" on a page that is still loading (#756)', () => {
 describe('a remote that takes long (#756)', () => {
   it('gets the shell’s waiting content for its own pages', () => {
     open(({ Page, Waiting }) => <Page title="Kurz">{Waiting ? <Waiting label="stránka" /> : null}</Page>);
-    expect(screen.getByRole('status').textContent).toBe('stránka');
+    expect(within(screen.getByRole('main')).getByRole('status').textContent).toBe('stránka');
   });
 
   it('says so and offers a reload', async () => {
@@ -129,7 +129,7 @@ describe('a remote that takes long (#756)', () => {
     open(held().remote);
     expect(screen.queryByRole('button', { name: t('error.retry') })).toBeNull();
     await act(() => vi.advanceTimersByTimeAsync(10_000));
-    expect(screen.getByRole('status').textContent).toBe(i18n.t('common:lazySlow'));
+    expect(within(screen.getByRole('main')).getByRole('status').textContent).toBe(i18n.t('common:lazySlow'));
     expect(screen.getByRole('button', { name: t('error.retry') })).toBeDefined();
   });
 });

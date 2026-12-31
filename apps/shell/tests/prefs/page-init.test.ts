@@ -70,6 +70,15 @@ describe('page-init.js', () => {
     }
   });
 
+  // The pre-rendered page is Czech: somebody who chose English must not see it give way to English.
+  it('hides the pre-rendered landing also on the landing page when English is chosen', () => {
+    document.title = 'MISH – Anatomie ve třech rozměrech';
+    localStorage.setItem(LANGUAGE_KEY, 'en');
+    run();
+    expect(root.dataset['prerender']).toBe('hidden');
+    expect(document.title).toBe('MISH');
+  });
+
   // The static <title> names the landing page; elsewhere it is only the site name until the app sets the page's.
   it('on any other path the landing title becomes the plain site name', () => {
     document.title = 'MISH – Anatomie ve třech rozměrech';
@@ -155,6 +164,13 @@ describe('page-init.js', () => {
       expect(said()).toBeNull();
     });
 
+    it('says so on the landing page too where English hides it', () => {
+      localStorage.setItem(LANGUAGE_KEY, 'en');
+      page('/');
+      startFails();
+      expect(said()).toContain('The page could not be loaded.');
+    });
+
     it('stays silent once the app has rendered', () => {
       window.history.replaceState(null, '', '/models');
       document.body.innerHTML = '<div id="root"><main>Models</main></div>';
@@ -167,7 +183,7 @@ describe('page-init.js', () => {
   it('reads nothing else (the cookie notice is decided by the app, not before the paint)', () => {
     const get = vi.spyOn(Storage.prototype, 'getItem');
     run();
-    expect(get.mock.calls.map(([key]) => key)).toEqual([THEME_KEY]);
+    expect(get.mock.calls.map(([key]) => key)).toEqual([THEME_KEY, LANGUAGE_KEY]);
     expect(get).not.toHaveBeenCalledWith(COOKIES_KEY);
   });
 

@@ -15,3 +15,11 @@ export async function chooseLanguage(i18n: I18n, language: Language): Promise<vo
   writePref(LANGUAGE_KEY, language);
   await i18n.changeLanguage(language);
 }
+
+/**
+ * The language to ask the sign-in page for: the page's, or before its texts are there the remembered one. Czech where
+ * nothing was chosen, whatever the browser asks for.
+ */
+export function signInLanguage(i18n: I18n | undefined): Language {
+  return (i18n?.language ?? storedLanguage()) === 'en' ? 'en' : 'cs';
+}
