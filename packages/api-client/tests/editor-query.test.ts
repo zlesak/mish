@@ -37,7 +37,7 @@ describe('editorQuery (#523: the object an editor holds)', () => {
     focusManager.setFocused(true);
     onlineManager.setOnline(false);
     onlineManager.setOnline(true);
-    await client.fetchQuery({ queryKey: pageKey, queryFn: async () => ({ version }) });
+    await client.query({ queryKey: pageKey, queryFn: async () => ({ version }) });
     await settled();
     expect(read).toHaveBeenCalledTimes(1);
     expect(observer.getCurrentResult().data).toEqual({ version: 1 });

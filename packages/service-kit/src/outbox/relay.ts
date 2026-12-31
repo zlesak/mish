@@ -124,11 +124,11 @@ export class OutboxRelay {
   async ensureIndexes(): Promise<void> {
     const outbox = this.db.collection<OutboxDocument>(OUTBOX_COLLECTION);
     await outbox.createIndex({ status: 1, availableAt: 1, createdAt: 1 });
-    await outbox.createIndex({ publishedAt: 1 }, { expireAfterSeconds: OUTBOX_RETENTION_S });
+    await outbox.createIndex({ publishedAt: 1 }, { expireAfterSeconds: OUTBOX_RETENTION_S }, undefined);
     await this.ensureDeadTtl();
     await this.db
       .collection<ConsumedDocument>(CONSUMED_COLLECTION)
-      .createIndex({ at: 1 }, { expireAfterSeconds: CONSUMED_RETENTION_S });
+      .createIndex({ at: 1 }, { expireAfterSeconds: CONSUMED_RETENTION_S }, undefined);
   }
 
   /**
@@ -147,6 +147,7 @@ export class OutboxRelay {
           partialFilterExpression: { status: 'dead' },
           expireAfterSeconds: this.deadRetentionS,
         },
+        undefined,
       );
     try {
       try {

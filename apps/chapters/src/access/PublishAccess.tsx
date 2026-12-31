@@ -83,8 +83,8 @@ export default function PublishAccess({
           { id: 'all-authenticated', label: t('publish.audiences.all') },
           { id: 'selected', label: t('publish.audiences.selected') },
         ]}
-        selectedKey={value.audience}
-        onSelectionChange={(key) => {
+        value={value.audience}
+        onChange={(key) => {
           if (isAudience(key)) onChange({ ...value, audience: key });
         }}
       />

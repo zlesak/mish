@@ -1,4 +1,4 @@
-import { defineConfig } from '@rsbuild/core';
+import { defineConfig, type RsbuildConfig } from '@rsbuild/core';
 import { pluginReact } from '@rsbuild/plugin-react';
 import { pluginModuleFederation } from '@module-federation/rsbuild-plugin';
 import { federationDefaults, remoteExperiments, remotePublicPath, sharedSingletons } from '@mish/mf-config';
@@ -23,7 +23,7 @@ export default defineConfig({
     }),
   ],
   // Every shared fallback and expose is one self-contained chunk (prototype finding, zlesak/mish#5).
-  performance: { chunkSplit: { strategy: 'all-in-one' } },
+  splitChunks: false,
   // Served from the same release as the shell, under /remotes/quizzes/ (MF-04). No HTML page of its own.
   output: { assetPrefix: remotePublicPath('quizzes'), distPath: { root: 'dist' } },
   tools: {
@@ -32,4 +32,4 @@ export default defineConfig({
       plugins: [new ChunkMapPlugin()],
     },
   },
-});
+} satisfies RsbuildConfig);

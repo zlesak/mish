@@ -32,7 +32,7 @@ describe('createQueryClient (#410)', () => {
     expect(defaults.mutations?.retry).toBeUndefined();
   });
 
-  // Through useQuery, which takes the client's default `retry` (fetchQuery would not retry at all).
+  // Through useQuery, which takes the client's default `retry` (QueryClient.query would not retry at all).
   it.each([
     ['a 404 fails after one request', 404, 'NOT_FOUND', 1],
     ['a 503 is asked again: 1 + 3 retries', 503, 'SERVICE_UNAVAILABLE', 4],

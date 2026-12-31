@@ -371,6 +371,7 @@ describe('#763: a saved form takes nothing more while the next page is on its wa
     // WebKit still takes the content for inert while the step is being dispatched, and ignores focus() then.
     const focus = main.focus.bind(main);
     vi.spyOn(main, 'focus').mockImplementation((options) => {
+      // eslint-disable-next-line @typescript-eslint/no-deprecated -- only it tells that the step is being dispatched
       if (window.event?.type !== 'popstate') focus(options);
     });
     await act(async () => {

@@ -6,12 +6,22 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { inRepo, repoRoot } from '../src/repo';
 
 let eslint: ESLint;
+// The type-aware rules need a file of a tsconfig: their mutants take the path of a real file, the others run without.
+let typed: ESLint;
 beforeAll(() => {
-  eslint = new ESLint({ cwd: repoRoot });
+  eslint = new ESLint({
+    cwd: repoRoot,
+    overrideConfig: {
+      files: ['**/*.{ts,tsx}'],
+      languageOptions: { parserOptions: { projectService: false } },
+      rules: { '@typescript-eslint/no-deprecated': 'off' },
+    },
+  });
+  typed = new ESLint({ cwd: repoRoot });
 });
 
-async function lint(relativePath: string, code: string): Promise<ESLint.LintResult> {
-  const [result] = await eslint.lintText(code, { filePath: inRepo(relativePath) });
+async function lint(relativePath: string, code: string, linter = eslint): Promise<ESLint.LintResult> {
+  const [result] = await linter.lintText(code, { filePath: inRepo(relativePath) });
   if (!result) throw new Error(`no lint result for ${relativePath}`);
   // A parse error would also produce an error; make sure the mutant is valid code and the rule is what fires.
   expect(result.messages.filter((m) => m.fatal)).toEqual([]);
@@ -703,6 +713,31 @@ describe('ESLint guards accept the allowed form (controls)', () => {
 });
 
 // `turbo run lint` covers the packages only.
+// #534: a deprecated API. The paths are real files of each kind of workspace; only their text is replaced.
+it.each([
+  'apps/chapters/src/reader/NextInCourse.tsx',
+  'apps/api/src/modules/users/user.ts',
+  'packages/access/src/AccessForm.tsx',
+  'tools/guards/src/repo.ts',
+  'e2e/playwright.config.ts',
+])(
+  '#534: a call of a deprecated API is reported (%s)',
+  async (file) => {
+    const code = '/** @deprecated */\nfunction old(): number {\n  return 1;\n}\nexport const value = old();\n';
+    expect(ruleIds(await lint(file, code, typed))).toContain('@typescript-eslint/no-deprecated');
+  },
+  60_000,
+);
+
+it('#534: a deprecated key of an Rsbuild config is reported', async () => {
+  const code =
+    "import { defineConfig, type RsbuildConfig } from '@rsbuild/core';\n" +
+    "export default defineConfig({ performance: { chunkSplit: { strategy: 'all-in-one' } } } satisfies RsbuildConfig);\n";
+  expect(ruleIds(await lint('apps/chapters/rsbuild.config.ts', code, typed))).toContain(
+    '@typescript-eslint/no-deprecated',
+  );
+}, 60_000);
+
 it('#883: the scripts outside the packages pass the linter', async () => {
   const results = await eslint.lintFiles([inRepo('scripts'), inRepo('perf')]);
   const problems = results.flatMap(({ filePath, messages }) => messages.map((m) => `${filePath}: ${m.message}`));

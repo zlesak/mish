@@ -165,26 +165,25 @@ function resolveWorkspaceEntry(entry, root) {
 }
 
 /**
- * Chunk splitting of the shell. Like 'all-in-one' (every shared fallback is one self-contained chunk, prototype
+ * Chunk splitting of the shell. Like `splitChunks: false` (every shared fallback is one self-contained chunk, prototype
  * finding #5), except the React Aria internals and @mish/ui's own shared code: those are split by usage across the
  * @mish/ui entries, so a route that renders Button and Dialog downloads the common React Aria code once and a route
  * that renders only Button never downloads Dialog's overlay code.
  */
-export const hostChunkSplit = Object.freeze({
-  strategy: /** @type {const} */ ('custom'),
-  splitChunks: {
-    chunks: /** @type {const} */ ('async'),
-    minSize: 10_000,
-    cacheGroups: {
-      default: /** @type {const} */ (false),
-      defaultVendors: /** @type {const} */ (false),
-      mishUi: {
-        test: /[\\/](react-aria|react-aria-components|react-stately|@react-aria|@react-stately|@react-types|@internationalized|@swc[\\/]helpers|client-only|use-sync-external-store)[\\/]|[\\/]packages[\\/]ui[\\/]src[\\/]/,
-        chunks: /** @type {const} */ ('async'),
-        minChunks: 2,
-        reuseExistingChunk: true,
-        priority: 10,
-      },
+export const hostSplitChunks = Object.freeze({
+  // None of Rsbuild's own groups.
+  preset: /** @type {const} */ ('none'),
+  chunks: /** @type {const} */ ('async'),
+  minSize: 10_000,
+  cacheGroups: {
+    default: /** @type {const} */ (false),
+    defaultVendors: /** @type {const} */ (false),
+    mishUi: {
+      test: /[\\/](react-aria|react-aria-components|react-stately|@react-aria|@react-stately|@react-types|@internationalized|@swc[\\/]helpers|client-only|use-sync-external-store)[\\/]|[\\/]packages[\\/]ui[\\/]src[\\/]/,
+      chunks: /** @type {const} */ ('async'),
+      minChunks: 2,
+      reuseExistingChunk: true,
+      priority: 10,
     },
   },
 });
