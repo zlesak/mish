@@ -1,7 +1,7 @@
 import type { ComponentType, ReactNode } from 'react';
 import type { RemotePageProps } from '@mish/mf-config/contract';
 import { Button } from '@mish/ui/button';
-import { StatePage } from '@mish/ui/page';
+import { StatePage } from './StatePage';
 import { Skeleton } from '@mish/ui/skeleton';
 import { useViewer } from './viewer';
 

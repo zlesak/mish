@@ -299,6 +299,28 @@ describe('starting and resuming (R44, R48)', () => {
     },
   );
 
+  it('#993: a load that failed is read again by "Zkusit znovu", with the keyboard on the page then', async () => {
+    let down = true;
+    vi.stubGlobal(
+      'fetch',
+      api({
+        'GET /api/attempts': () =>
+          down
+            ? problem(503, 'INTERNAL_ERROR')
+            : json({ quizId: 'quiz1', attemptsUsed: 0, maxAttempts: null, running: null }),
+        'POST /api/attempts': () => json(attempt(), 201),
+      }).api,
+    );
+    const user = userEvent.setup();
+    render(started(i18n, PATH));
+    const retry = await screen.findByRole('button', { name: t('common.retry') });
+    down = false;
+    await user.click(retry);
+    expect(await question('Která kost je nejdelší?')).toBeTruthy();
+    expect(screen.queryByText(t('player.loadFailed'))).toBeNull();
+    await waitFor(() => expect(document.activeElement).not.toBe(document.body));
+  });
+
   it('a refused start (attempts used up) says why, with the way back', async () => {
     vi.stubGlobal(
       'fetch',
@@ -309,6 +331,8 @@ describe('starting and resuming (R44, R48)', () => {
     expect(await screen.findByText(t('player.loadFailed'))).toBeTruthy();
     expect(screen.getByText(/2 pokusy/)).toBeTruthy();
     expect(screen.getByRole('link', { name: t('common.backToQuiz') }).getAttribute('href')).toBe('/quizzes/quiz1');
+    // #993: a refusal stays one however often it is asked.
+    expect(screen.queryByRole('button', { name: t('common.retry') })).toBeNull();
     // #385: on a plain load the error is announced (an alert) and takes no focus; the navigation placed it.
     expect(screen.getByText(t('player.loadFailed')).closest('[role="alert"]')).toBeTruthy();
     expect(document.activeElement).toBe(document.body);

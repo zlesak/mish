@@ -13,7 +13,7 @@ import {
 import { useTranslation } from '@mish/i18n';
 import { LeaveGuardDialog, useIsOpen, useLeaveGuard } from '@mish/ui/leave-guard';
 import type { RemoteAppProps } from '@mish/mf-config/contract';
-import { failureKind, FaultReference, StatePage } from '@mish/ui/page';
+import { failureKind, StatePage } from '@mish/remote-kit/state-page';
 import { Button } from '@mish/ui/button';
 import { Notification, usePageRetryFocus, LazyDialog } from '@mish/ui/notification';
 import { Skeleton } from '@mish/ui/skeleton';
@@ -105,7 +105,7 @@ function Loader(props: RemoteAppProps) {
             </Link>
           </>
         }
-        reference={<FaultReference error={query.error} />}
+        error={query.error}
       >
         {savedAt !== undefined && openedAt - savedAt < 5 * 60_000 ? <p>{t('detail.savedUnread')}</p> : null}
       </StatePage>

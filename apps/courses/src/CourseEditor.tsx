@@ -37,7 +37,8 @@ import { Button } from '@mish/ui/button';
 import { Notification, usePageRetryFocus, LazySection, lazyRetry, LazyDialog } from '@mish/ui/notification';
 import { Select } from '@mish/ui/select';
 import { Skeleton } from '@mish/ui/skeleton';
-import { failureKind, FaultReference, SAME_PAGE_STATE, StatePage } from '@mish/ui/page';
+import { SAME_PAGE_STATE } from '@mish/ui/page';
+import { failureKind, StatePage } from '@mish/remote-kit/state-page';
 import { TextField } from '@mish/ui/text-field';
 import { showToast } from '@mish/ui/toast';
 import { ConflictDialog } from './common/ConflictDialog';
@@ -123,30 +124,40 @@ function EditorLoader(props: RemoteAppProps) {
           back={[{ to: hrefs.list(basePath), label: t('page.backToList') }]}
         />
       );
+    // #993: a teacher reads another's course but does not edit it: the card of the chapter and the model.
+    if (!query.isError)
+      return (
+        <StatePage
+          Page={Page}
+          kind="forbidden"
+          title={t('editor.notOwner.title')}
+          focusHeading
+          text={t('editor.notOwner.text')}
+          actions={
+            <Link className={links.primaryLink} to={hrefs.detail(basePath, courseId)}>
+              {t('editor.notOwner.back')}
+            </Link>
+          }
+        />
+      );
     return (
       <StatePage
         Page={Page}
-        kind={query.isError ? failureKind(query.error) : 'forbidden'}
-        title={query.isError ? t('page.failedTitle') : t('page.errorTitle')}
-        text={query.isError ? problemText(query.error) : t('editor.notAllowed')}
-        alert={query.isError}
+        kind={failureKind(query.error)}
+        title={t('page.failedTitle')}
+        text={problemText(query.error)}
+        alert
         actions={
-          query.isError ? (
-            <>
-              <Button id={retryFocus.retryId} onPress={(event) => retryFocus.arm(event.target, query.refetch())}>
-                {t('retry')}
-              </Button>
-              <Link className={links.quietLink} to={hrefs.list(basePath)}>
-                {t('page.backToList')}
-              </Link>
-            </>
-          ) : (
-            <Link className={links.primaryLink} to={hrefs.list(basePath)}>
+          <>
+            <Button id={retryFocus.retryId} onPress={(event) => retryFocus.arm(event.target, query.refetch())}>
+              {t('retry')}
+            </Button>
+            <Link className={links.quietLink} to={hrefs.list(basePath)}>
               {t('page.backToList')}
             </Link>
-          )
+          </>
         }
-        reference={<FaultReference error={query.error} />}
+        error={query.error}
       />
     );
   }

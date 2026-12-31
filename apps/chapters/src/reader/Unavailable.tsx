@@ -1,7 +1,7 @@
 import { Link } from 'react-router';
 import { useTranslation } from '@mish/i18n';
 import type { RemoteAppProps } from '@mish/mf-config/contract';
-import { FaultReference, StatePage } from '@mish/ui/page';
+import { StatePage } from '@mish/remote-kit/state-page';
 import links from '../common/links.module.css';
 import { courseHref } from '@mish/course-context';
 import { hrefs } from '../routes';
@@ -38,7 +38,7 @@ export default function Unavailable({
           </Link>
         </>
       }
-      reference={<FaultReference error={error} />}
+      error={error}
     />
   );
 }

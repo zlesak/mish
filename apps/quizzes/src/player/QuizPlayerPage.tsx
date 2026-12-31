@@ -12,11 +12,12 @@ import { useCallback, useEffect, useRef, useState, type ComponentType } from 're
 import { Link, useLocation, useNavigate, useNavigationType, useParams } from 'react-router';
 import { useAuth } from '@mish/auth';
 import { useTranslation } from '@mish/i18n';
-import { LazySection, lazyRetry } from '@mish/ui/notification';
+import { LazySection, lazyRetry, usePageRetryFocus } from '@mish/ui/notification';
 import { useIsOpen } from '@mish/ui/leave-guard';
 import { closeToast, showToast } from '@mish/ui/toast';
-import { failureKind, FaultReference, StatePage } from '@mish/ui/page';
+import { failureKind, StatePage } from '@mish/remote-kit/state-page';
 import { Skeleton } from '@mish/ui/skeleton';
+import { Button } from '@mish/ui/button';
 import type { RemotePageProps } from '@mish/mf-config/contract';
 import {
   getQuizAttempt,
@@ -230,6 +231,22 @@ function Player({ Page, quizId }: { Page: ComponentType<RemotePageProps>; quizId
     [isOpen, navigate, store, userId],
   );
 
+  // #993: "Zkusit znovu" of a load that failed reads everything again. Safe to repeat: the reads change nothing and a
+  // start is idempotent on the server while the attempt runs (ASM-004).
+  const [loads, setLoads] = useState(0);
+  const afterRetryRef = useRef<((outcome: { isError: boolean }) => void) | null>(null);
+  const retryFocus = usePageRetryFocus(phase.kind !== 'loading' && phase.kind !== 'error', phase.kind === 'error');
+  useEffect(() => {
+    if (phase.kind === 'loading') return;
+    afterRetryRef.current?.({ isError: phase.kind === 'error' });
+    afterRetryRef.current = null;
+  }, [phase]);
+  const retry = (pressed: EventTarget) => {
+    retryFocus.arm(pressed, new Promise((resolve) => (afterRetryRef.current = resolve)));
+    setPhase({ kind: 'loading' });
+    setLoads((n) => n + 1);
+  };
+
   useEffect(() => {
     let cancelled = false;
     void (async () => {
@@ -276,7 +293,7 @@ function Player({ Page, quizId }: { Page: ComponentType<RemotePageProps>; quizId
     return () => {
       cancelled = true;
     };
-  }, [quizId, play, store, userId, resumeOnly, asked, staff, navigate]);
+  }, [quizId, play, store, userId, resumeOnly, asked, staff, navigate, loads]);
 
   const resume = async (attemptId: string) => {
     setBusy(true);
@@ -372,7 +389,7 @@ function Player({ Page, quizId }: { Page: ComponentType<RemotePageProps>; quizId
           <Skeleton label={t('player.loading')} rows={4} />
         </Page>
       );
-    case 'error':
+    case 'error': {
       // Not there or not for this student (D7): the same page as everywhere, with the way to join by a code.
       if (isApiError(phase.error) && [400, 403, 404, 410].includes(phase.error.status))
         return (
@@ -384,6 +401,9 @@ function Player({ Page, quizId }: { Page: ComponentType<RemotePageProps>; quizId
             back={[{ to: LIST_PATH, label: t('common.toList') }]}
           />
         );
+      // A refusal (an answer 4xx, but for a timeout and too many requests) stays one: nothing to try again.
+      const refused =
+        isApiError(phase.error) && phase.error.status < 500 && phase.error.status !== 408 && phase.error.status !== 429;
       return (
         <StatePage
           Page={Page}
@@ -401,7 +421,12 @@ function Player({ Page, quizId }: { Page: ComponentType<RemotePageProps>; quizId
           }
           actions={
             <>
-              <Link className={styles.linkButton} to=".." relative="path">
+              {refused ? null : (
+                <Button id={retryFocus.retryId} onPress={(event) => retry(event.target)}>
+                  {t('common.retry')}
+                </Button>
+              )}
+              <Link className={refused ? styles.linkButton : styles.linkButtonSecondary} to=".." relative="path">
                 {t('common.backToQuiz')}
               </Link>
               <Link className={styles.linkButtonSecondary} to="../.." relative="path">
@@ -409,9 +434,10 @@ function Player({ Page, quizId }: { Page: ComponentType<RemotePageProps>; quizId
               </Link>
             </>
           }
-          reference={<FaultReference error={phase.error} />}
+          error={phase.error}
         />
       );
+    }
     case 'start':
       return <StartView Page={Page} quiz={phase.quiz} used={phase.used} busy={busy} onStart={() => void start()} />;
     case 'resume':

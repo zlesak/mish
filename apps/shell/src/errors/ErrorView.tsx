@@ -1,6 +1,7 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import { useLocation } from 'react-router';
-import { ErrorLayout, PAGE_TITLE_ID, type PageStateKind } from '@mish/ui/page';
+import { PAGE_TITLE_ID, type PageStateKind } from '@mish/ui/page';
+import { ErrorLayout } from '@mish/remote-kit/error-layout';
 import { ShellPage } from '../layout/ShellPage';
 import actions from '../layout/actions.module.css';
 
@@ -10,8 +11,8 @@ export interface ErrorViewProps {
   title: string;
   text: ReactNode;
   hint?: ReactNode;
-  /** The code of the fault (`FaultReference`), when the administrator can find it. */
-  reference?: ReactNode;
+  /** The failed request, for the code of the fault. */
+  error?: unknown;
   /** Shown at a remote's mount point instead of the remote (RUM route = the mount point). */
   atMountPoint?: boolean;
   /** See ShellPage. */
@@ -40,7 +41,7 @@ export function ErrorView({
   title,
   text,
   hint,
-  reference,
+  error,
   atMountPoint,
   saysSignInOutage,
   children,
@@ -53,7 +54,7 @@ export function ErrorView({
       atMountPoint={atMountPoint}
       saysSignInOutage={saysSignInOutage}
       sceneContent={(heading) => (
-        <ErrorLayout kind={kind} heading={heading} text={text} actions={children} reference={reference}>
+        <ErrorLayout kind={kind} heading={heading} text={text} actions={children} error={error}>
           {hint ? <p className={actions.hint}>{hint}</p> : null}
         </ErrorLayout>
       )}

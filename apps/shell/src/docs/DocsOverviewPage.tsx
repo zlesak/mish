@@ -5,7 +5,8 @@ import { EmptyState } from '@mish/ui/empty-state';
 import { EntityList, EntityRow } from '@mish/ui/entity-row';
 import { TextField } from '@mish/ui/text-field';
 import { Button } from '@mish/ui/button';
-import { failureKind, MAIN_CONTENT_ID, StatePage } from '@mish/ui/page';
+import { MAIN_CONTENT_ID } from '@mish/ui/page';
+import { StatePage } from '@mish/remote-kit/state-page';
 import { Notification, useRetryFocus } from '@mish/ui/notification';
 import { docsHref } from '../paths';
 import { ShellPage } from '../layout/ShellPage';
@@ -151,7 +152,7 @@ export function DocsOverviewPage() {
     return (
       <StatePage
         Page={ShellPage}
-        kind={failureKind(undefined)}
+        kind={navigator.onLine ? 'failed' : 'offline'}
         title={t('title')}
         text={t('failed')}
         alert

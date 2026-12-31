@@ -1,6 +1,6 @@
 import { Link } from 'react-router';
 import { useTranslation } from '@mish/i18n';
-import { FaultReference, StatePage, type StatePageTemplate } from '@mish/ui/page';
+import { StatePage, type StatePageTemplate } from './StatePage';
 import { useViewer } from './viewer';
 
 /** The group is joined by its code over the list of courses (courses `routes.join`), open to every role (#234). */
@@ -51,7 +51,7 @@ export function UnavailablePage({
           ))}
         </>
       }
-      reference={<FaultReference error={error} />}
+      error={error}
     />
   );
 }

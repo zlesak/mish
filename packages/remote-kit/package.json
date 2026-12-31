@@ -7,6 +7,8 @@
   "sideEffects": false,
   "exports": {
     "./viewer": "./src/viewer.ts",
+    "./error-layout": "./src/ErrorLayout.tsx",
+    "./state-page": "./src/StatePage.tsx",
     "./unavailable-page": "./src/UnavailablePage.tsx",
     "./sign-in-gate": "./src/SignInGate.tsx",
     "./owner-change": "./src/useOwnerChange.ts",

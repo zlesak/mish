@@ -21,7 +21,8 @@ import { useTranslation } from '@mish/i18n';
 import type { RemoteAppProps } from '@mish/mf-config/contract';
 import { Button } from '@mish/ui/button';
 import { Notification, usePageRetryFocus, useRetryFocus, LazySection, lazyRetry } from '@mish/ui/notification';
-import { failureKind, FaultReference, PAGE_TITLE_ID, StatePage, useHeadingFocusWhen } from '@mish/ui/page';
+import { PAGE_TITLE_ID, useHeadingFocusWhen } from '@mish/ui/page';
+import { failureKind, StatePage } from '@mish/remote-kit/state-page';
 import { Skeleton } from '@mish/ui/skeleton';
 import { UnavailablePage } from '@mish/remote-kit/unavailable-page';
 import { useProblemText } from '../common/problem';
@@ -179,7 +180,7 @@ function Loader(props: RemoteAppProps) {
             </Link>
           </>
         }
-        reference={<FaultReference error={query.error} />}
+        error={query.error}
       />
     );
   }

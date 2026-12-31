@@ -19,7 +19,7 @@ import { useProblemText } from '../common/problem';
 import links from '../results/links.module.css';
 import styles from './Overview.module.css';
 import { UnavailablePage } from '@mish/remote-kit/unavailable-page';
-import { failureKind, FaultReference, StatePage } from '@mish/ui/page';
+import { failureKind, StatePage } from '@mish/remote-kit/state-page';
 
 // "Kvalita otázek" and "Studium a výsledek" (AN-5) are their own chunks: the overview's first load does not grow.
 const QuestionQuality = lazyRetry(() => import('./QuestionQuality'));
@@ -125,7 +125,7 @@ export function QuizOverviewPage({
               {t('common.retry')}
             </Button>
           }
-          reference={<FaultReference error={error} />}
+          error={error}
         />
       );
     }

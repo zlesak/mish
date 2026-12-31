@@ -14,7 +14,7 @@ import { useFormat, useTranslation } from '@mish/i18n';
 import type { RemoteAppProps } from '@mish/mf-config/contract';
 import { Button } from '@mish/ui/button';
 import { LazySection, lazyRetry, Notification, usePageRetryFocus } from '@mish/ui/notification';
-import { failureKind, FaultReference, StatePage } from '@mish/ui/page';
+import { failureKind, StatePage } from '@mish/remote-kit/state-page';
 import { Skeleton } from '@mish/ui/skeleton';
 import { StatusBadge } from '@mish/ui/status-badge';
 import { UnavailablePage } from '@mish/remote-kit/unavailable-page';
@@ -113,7 +113,7 @@ function Detail({ Page, basePath, events, Waiting }: RemoteAppProps) {
             {t('common.retry')}
           </Button>
         }
-        reference={<FaultReference error={query.error} />}
+        error={query.error}
       />
     );
   }

@@ -8,7 +8,7 @@ import { Link, useParams } from 'react-router';
 import { useFormat, useTranslation } from '@mish/i18n';
 import { Button } from '@mish/ui/button';
 import { Notification, usePageRetryFocus } from '@mish/ui/notification';
-import { failureKind, FaultReference, StatePage } from '@mish/ui/page';
+import { failureKind, StatePage } from '@mish/remote-kit/state-page';
 import { Skeleton } from '@mish/ui/skeleton';
 import type { RemotePageProps } from '@mish/mf-config/contract';
 import { isApiError, useDropGone } from '@mish/api-client';
@@ -131,7 +131,7 @@ export function QuizResultPage({ Page }: { Page: ComponentType<RemotePageProps> 
             </Link>
           </>
         }
-        reference={<FaultReference error={query.error} />}
+        error={query.error}
       />
     );
   }

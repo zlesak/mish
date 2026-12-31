@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
-import { ErrorLayout, FaultStrip, faultOf, MAIN_CONTENT_ID, PAGE_TITLE_ID } from '@mish/ui/page';
+import { MAIN_CONTENT_ID, PAGE_TITLE_ID } from '@mish/ui/page';
+import { ErrorLayout } from '@mish/remote-kit/error-layout';
 import { reloadForRetry } from './errors/retry';
 import actions from './layout/actions.module.css';
 import { storedLanguage } from './prefs/language';
@@ -54,7 +55,6 @@ const texts = {
 export function AppError({ error }: { error?: unknown }) {
   const text = texts[storedLanguage() === 'en' ? 'en' : 'cs'];
   const headingRef = useRef<HTMLHeadingElement>(null);
-  const fault = faultOf(error);
   useEffect(() => {
     document.title = `MISH – ${text.title}`;
     headingRef.current?.focus();
@@ -70,7 +70,8 @@ export function AppError({ error }: { error?: unknown }) {
             </h1>
           }
           text={text.text}
-          reference={fault ? <FaultStrip fault={fault} labels={text.fault} /> : null}
+          error={error}
+          labels={text.fault}
           actions={
             <>
               <button type="button" className={`${actions.button} ${actions.primary}`} onClick={reloadForRetry}>

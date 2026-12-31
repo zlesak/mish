@@ -1,18 +1,9 @@
 // @vitest-environment jsdom
-// #993: the whole-page states: one card per kind with a picture that is not read out, and the code of a fault only where
-// the administrator can find it, with what the copy button copies.
+// #993: the code of a fault, only where the administrator can find it, and what the copy button copies.
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createI18n, I18nextProvider, type I18n } from '@mish/i18n';
-import {
-  ErrorLayout,
-  failureKind,
-  faultOf,
-  FaultReference,
-  PAGE_TITLE_ID,
-  StatePage,
-  type PageStateKind,
-} from '../../../src/entries/page';
+import { faultOf, FaultReference } from '../../../src/patterns/Page/FaultReference';
 
 const ID = '3f9ac21b-7d44-4c0e-9a51-0d2b8e6f1a77';
 let i18n: I18n;
@@ -38,74 +29,6 @@ describe('faultOf', () => {
     ['a crash', new Error('x')],
   ])('%s has none', (_, error) => {
     expect(faultOf(error)).toBeUndefined();
-  });
-});
-
-describe('failureKind', () => {
-  it.each<[unknown, PageStateKind]>([
-    [{ status: 403 }, 'forbidden'],
-    [{ status: 429 }, 'busy'],
-    [{ status: 503 }, 'busy'],
-    [{ status: 500 }, 'server'],
-    [new TypeError('x'), 'failed'],
-  ])('%j', (error, kind) => {
-    expect(failureKind(error)).toBe(kind);
-  });
-
-  it('offline whatever the error', () => {
-    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
-    expect(failureKind({ status: 500 })).toBe('offline');
-  });
-});
-
-const card = (kind: PageStateKind, more = {}) =>
-  render(<ErrorLayout kind={kind} heading={<h1>Heading</h1>} text="Text" {...more} />);
-
-describe('ErrorLayout', () => {
-  it.each<PageStateKind>([
-    'not-found',
-    'unavailable',
-    'forbidden',
-    'server',
-    'part',
-    'offline',
-    'sign-in',
-    'sign-in-down',
-    'busy',
-    'failed',
-  ])('%s: a picture hidden from a screen reader, the heading, the sentence', (kind) => {
-    const { container } = card(kind);
-    expect(container.querySelector('svg')?.closest('[aria-hidden="true"]')).toBeTruthy();
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Heading');
-    expect(screen.getByText('Text')).toBeTruthy();
-    expect(screen.queryByRole('alert')).toBeNull();
-  });
-
-  it('a failure nothing moves the focus to is an alert', () => {
-    card('failed', { alert: true });
-    expect(screen.getByRole('alert').textContent).toBe('Text');
-  });
-});
-
-describe('StatePage', () => {
-  const Page = ({ title, sceneContent }: { title: string; sceneContent?: (h: React.ReactNode) => React.ReactNode }) => (
-    <main>
-      {sceneContent?.(
-        <h1 id={PAGE_TITLE_ID} tabIndex={-1}>
-          {title}
-        </h1>,
-      )}
-    </main>
-  );
-
-  it('puts the h1 of the page into the card, with the focus when asked to', () => {
-    render(<StatePage Page={Page} kind="unavailable" title="Title" text="Text" focusHeading />);
-    expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1, name: 'Title' }));
-  });
-
-  it('leaves the focus alone otherwise (a retry has its own rules)', () => {
-    render(<StatePage Page={Page} kind="failed" title="Title" text="Text" />);
-    expect(document.activeElement).toBe(document.body);
   });
 });
 

@@ -1,7 +1,8 @@
 import { Link } from 'react-router';
 import { ContentView } from '@mish/content/react';
 import { useTranslation } from '@mish/i18n';
-import { failureKind, MAIN_CONTENT_ID, StatePage } from '@mish/ui/page';
+import { MAIN_CONTENT_ID } from '@mish/ui/page';
+import { StatePage } from '@mish/remote-kit/state-page';
 import { useRetryFocus } from '@mish/ui/notification';
 import { docsHref, paths } from '../paths';
 import { ShellPage } from '../layout/ShellPage';
@@ -85,7 +86,7 @@ export function DocsGuidePage({ guideId }: { guideId: string }) {
     return (
       <StatePage
         Page={ShellPage}
-        kind={failureKind(undefined)}
+        kind={navigator.onLine ? 'failed' : 'offline'}
         title={t('title')}
         text={t('guideFailed')}
         alert

@@ -9,7 +9,8 @@ import type { RemoteAppProps } from '@mish/mf-config/contract';
 import { Button } from '@mish/ui/button';
 import { EmptyState } from '@mish/ui/empty-state';
 import { usePageRetryFocus } from '@mish/ui/notification';
-import { failureKind, FaultReference, StatePage, useHeadingFocusWhen } from '@mish/ui/page';
+import { useHeadingFocusWhen } from '@mish/ui/page';
+import { failureKind, StatePage } from '@mish/remote-kit/state-page';
 import { Skeleton } from '@mish/ui/skeleton';
 import { StatusBadge } from '@mish/ui/status-badge';
 import { chapterInCourseHref, COURSE_PROGRESS_KEY, rememberCourse } from '@mish/course-context';
@@ -126,7 +127,7 @@ function Loader(props: RemoteAppProps) {
             </Link>
           </>
         }
-        reference={<FaultReference error={query.error} />}
+        error={query.error}
       />
     );
   }

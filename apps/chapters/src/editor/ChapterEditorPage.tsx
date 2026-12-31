@@ -7,7 +7,7 @@ import type { RemoteAppProps } from '@mish/mf-config/contract';
 import { Button } from '@mish/ui/button';
 import { useCreatedForm } from '@mish/ui/leave-guard';
 import { usePageRetryFocus } from '@mish/ui/notification';
-import { failureKind, FaultReference, StatePage } from '@mish/ui/page';
+import { failureKind, StatePage } from '@mish/remote-kit/state-page';
 import { Skeleton } from '@mish/ui/skeleton';
 import { UnavailablePage } from '@mish/remote-kit/unavailable-page';
 import links from '../common/links.module.css';
@@ -74,7 +74,7 @@ export function ChapterEditorPage(props: RemoteAppProps) {
             {t('common.retry')}
           </Button>
         }
-        reference={<FaultReference error={query.error} />}
+        error={query.error}
       />
     );
   if (!chapter)

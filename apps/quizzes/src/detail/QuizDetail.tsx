@@ -6,7 +6,7 @@ import { useGetQuiz, useGetQuizSummary, type ProblemFieldError, type QuickQuiz }
 import { useFormat, useTranslation } from '@mish/i18n';
 import { Button } from '@mish/ui/button';
 import { Notification, usePageRetryFocus } from '@mish/ui/notification';
-import { failureKind, FaultReference, StatePage } from '@mish/ui/page';
+import { failureKind, StatePage } from '@mish/remote-kit/state-page';
 import { Skeleton } from '@mish/ui/skeleton';
 import { StatusBadge } from '@mish/ui/status-badge';
 import { chapterHref } from '../common/chapter-link';
@@ -93,7 +93,7 @@ function Loader(props: PageProps) {
             </Link>
           </>
         }
-        reference={<FaultReference error={query.error} />}
+        error={query.error}
       />
     );
   }

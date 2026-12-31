@@ -42,11 +42,11 @@ describe('shell error boundaries', () => {
     await vi.waitFor(() => expect(document.title).toBe(`MISH – ${i18n.t('error.title', { ns: 'shell' })}`));
   });
 
-  it('#993: 500 with the short code of a failed API request (Problem instance = X-Request-Id), #64', () => {
+  it('#993: 500 with the short code of a failed API request (Problem instance = X-Request-Id), #64', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const requestId = '0000aaaa-1111-4222-8333-444455556666';
     top({ status: 500, code: 'INTERNAL_ERROR', instance: requestId });
-    expect(screen.getByText('0000-AAAA').tagName).toBe('CODE');
+    expect((await screen.findByText('0000-AAAA')).tagName).toBe('CODE');
     expect(screen.getByText(i18n.t('fault.code', { ns: 'common' }), { exact: false })).toBeTruthy();
     expect(screen.getByRole('button', { name: i18n.t('fault.copy', { ns: 'common' }) })).toBeTruthy();
   });
@@ -55,9 +55,11 @@ describe('shell error boundaries', () => {
     ['an ended session', { status: 401, instance: '0000aaaa-1111-4222-8333-444455556666' }],
     ["a gateway's answer without a request id", { status: 502 }],
     ['free text in instance', { status: 500, instance: 'jan.novak@example.invalid' }],
-  ])('shows no code for %s', (_, error) => {
+  ])('shows no code for %s', async (_, error) => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     top(error);
+    // The card has arrived: the picture and the code of a fault come together.
+    await vi.waitFor(() => expect(document.querySelector('svg')).not.toBeNull());
     expect(screen.queryByRole('code')).toBeNull();
     expect(document.querySelector('code')).toBeNull();
   });
@@ -76,6 +78,7 @@ describe('shell error boundaries', () => {
       const heading = screen.getByRole('heading', { level: 1 });
       expect(heading.textContent).toBe(t('error.title'));
       expect(document.activeElement).toBe(heading);
+      await vi.waitFor(() => expect(document.querySelector('code')).not.toBeNull());
       expect(screen.getByRole('alert').textContent).toContain(t('error.text'));
       expect(screen.getByRole('alert').textContent).toContain(i18n.t('common:fault.code'));
       expect(screen.getByRole('alert').textContent).toContain(i18n.t('common:fault.hint'));
