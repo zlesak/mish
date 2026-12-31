@@ -457,11 +457,13 @@ a.outline:hover {
     margin-block-start: auto;
   }
 
+  .after {
+    min-block-size: var(--mish-size-target-min);
+  }
+
   /* The empty row too. */
-  .after,
   .after:empty {
     display: flex;
-    min-block-size: var(--mish-size-target-min);
   }
 
   /* The result has no answers: its button stands at the foot. */
