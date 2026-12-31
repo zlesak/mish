@@ -606,7 +606,7 @@ describe('CRS-015: members are known users only, at most 2000', () => {
     expect((await call('delete', `/api/groups/${id}/members/bart`, alice)).status).toBe(204);
     expect((await call('delete', `/api/groups/${id}/members/bart`, alice)).status).toBe(204);
     expect((await groups().findOne({ _id: id }))!.memberIds).toEqual([]);
-    expect((await call('delete', `/api/groups/${id}/members/${'x'.repeat(65)}`, alice)).status).toBe(400);
+    expect((await call('delete', `/api/groups/${id}/members/${'x'.repeat(256)}`, alice)).status).toBe(400);
   });
 
   it('CRS-008: a moodle group is changed by nobody by hand (409 GROUP_SYNCED), the admin neither', async () => {

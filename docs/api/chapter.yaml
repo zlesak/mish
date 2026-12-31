@@ -752,7 +752,7 @@ paths:
         schema:
           type: string
           minLength: 1
-          maxLength: 64
+          maxLength: 255
     put:
       tags: [chapters]
       operationId: putChapterCollaborator
@@ -1242,7 +1242,7 @@ components:
         ownerId:
           type: string
           minLength: 1
-          maxLength: 64
+          maxLength: 255
           description: Claim `sub` nového vlastníka (z `listUsers`).
         version:
           $ref: './common.yaml#/components/schemas/ExpectedVersion'
@@ -1508,7 +1508,7 @@ components:
         userId:
           type: string
           minLength: 1
-          maxLength: 64
+          maxLength: 255
           description: Povinné pro `user`.
         groupId:
           $ref: './common.yaml#/components/schemas/Id'

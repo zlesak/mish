@@ -37,15 +37,15 @@ export const listQuizzesQueryNameMax = 200;
 
 export const listQuizzesQuerySearchTextMax = 200;
 
-export const listQuizzesQueryCreatorIdOneMax = 64;
+export const listQuizzesQueryCreatorIdOneMax = 255;
 
-export const listQuizzesQueryCreatorIdTwoItemMax = 64;
+export const listQuizzesQueryCreatorIdTwoItemMax = 255;
 
 export const listQuizzesQueryCreatorIdTwoMax = 20;
 
 export const listQuizzesQueryCreatorNameMax = 200;
 
-export const listQuizzesQueryOwnerIdMax = 64;
+export const listQuizzesQueryOwnerIdMax = 255;
 
 export const listQuizzesQueryChapterIdOneMax = 64;
 
@@ -132,7 +132,7 @@ export const ListQuizzesQueryParams = zod.object({
     .string()
     .max(listQuizzesQueryOwnerIdMax)
     .optional()
-    .describe('Přesný vlastník (`sub`, nejvýš 64 znaků); UI tak skládá „Moje“ a „Moje koncepty“ (#91,'),
+    .describe('Přesný vlastník (`sub`, nejvýš 255 znaků); UI tak skládá „Moje“ a „Moje koncepty“ (#91,'),
   chapterId: zod
     .union([
       zod
@@ -4793,7 +4793,7 @@ export const ChangeQuizOwnerParams = zod.object({
     .describe('ID kvízu.'),
 });
 
-export const changeQuizOwnerBodyOwnerIdMax = 64;
+export const changeQuizOwnerBodyOwnerIdMax = 255;
 
 export const ChangeQuizOwnerBody = zod
   .object({

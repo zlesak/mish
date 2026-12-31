@@ -3,6 +3,7 @@ import { err, ok, type Result } from '../result/result';
 import type { AppError } from '../result/problem';
 import { KeysUnavailableError } from './jwks';
 import { rolesFromClaims, type Principal } from './principal';
+import { SUBJECT_MAX_LENGTH } from './subject';
 
 export interface TokenVerifierOptions {
   readonly issuer: string;
@@ -62,6 +63,7 @@ export class TokenVerifier {
         requiredClaims: ['exp', 'sub'],
       });
       if (typeof payload.sub !== 'string' || payload.sub === '') return reject('no-subject');
+      if (payload.sub.length > SUBJECT_MAX_LENGTH) return reject('claims');
       return ok({
         sub: payload.sub,
         roles: rolesFromClaims(payload),

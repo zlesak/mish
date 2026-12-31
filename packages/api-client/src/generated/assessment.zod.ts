@@ -2652,9 +2652,9 @@ export const listQuizResultsQueryChapterIdTwoItemMax = 64;
 export const listQuizResultsQueryChapterIdTwoItemRegExp = new RegExp('^[A-Za-z0-9_-]+$');
 export const listQuizResultsQueryChapterIdTwoMax = 20;
 
-export const listQuizResultsQueryUserIdOneMax = 64;
+export const listQuizResultsQueryUserIdOneMax = 255;
 
-export const listQuizResultsQueryUserIdTwoItemMax = 64;
+export const listQuizResultsQueryUserIdTwoItemMax = 255;
 
 export const listQuizResultsQueryUserIdTwoMax = 20;
 
