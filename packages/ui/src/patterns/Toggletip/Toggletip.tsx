@@ -13,10 +13,11 @@ import {
   type RefObject,
 } from 'react';
 import type { PopoverProps } from 'react-aria-components';
+// The package's entry, not the files: what a page without a "?" downloads stays split as it was.
+import { noteFailedLoad, reportFailedPart } from '@mish/ui/notification';
 import { Button, type ButtonVariant } from '../../primitives/Button/Button';
-import { LazySection } from '../LazySection/LazySection';
-import { lazyRetry, noteFailedLoad } from '../LazySection/lazyRetry';
 import styles from './Toggletip.module.css';
+import { ToggletipAwaited } from './ToggletipAwaited';
 import type { ToggletipPanelProps } from './ToggletipPanel';
 
 /** The panel, once its code is here: React Aria's popover, which a page does not download for a "?" nobody uses. */
@@ -25,16 +26,6 @@ let loadedPanel: ComponentType<ToggletipPanelProps> | undefined;
 /** Fetches the panel's code; the button does it ahead, on hover, focus or the first touch. */
 export const loadToggletipPanel = () =>
   import('./ToggletipPanel').then((module) => (loadedPanel = module.ToggletipPanel));
-
-/** For a press that came before the code: it only says when the code is here. */
-const AwaitedPanel = lazyRetry(() =>
-  loadToggletipPanel().then(() => ({
-    default: function Arrived({ onArrive }: { onArrive: () => void }) {
-      useEffect(onArrive, [onArrive]);
-      return null;
-    },
-  })),
-);
 
 export interface ToggletipProps {
   /** Accessible name of the button (from the text catalogue), e.g. "Nápověda k ovládání". Constant: the state is `aria-expanded`. */
@@ -63,8 +54,12 @@ export interface ToggletipProps {
   'aria-describedby'?: string;
 }
 
-/** How the panel came to be open: only a hover closes again on leaving, only a press stays after the pointer left. */
-type OpenBy = 'hover' | 'focus' | 'press';
+/**
+ * Whether the panel is wanted, and since what: only a hover closes again on leaving, only a press stays after the pointer
+ * left. `wait`: pressed for while its code is on the way; `failed`: that code did not arrive and the message stands for
+ * the panel. Everything that leaves sets `null`, so nothing opens later and no message comes.
+ */
+type OpenBy = 'hover' | 'focus' | 'press' | 'wait' | 'failed';
 
 /** The pointer may cross the gap between the button and the panel without the panel closing (WCAG 1.4.13). */
 const LEAVE_DELAY_MS = 200;
@@ -91,6 +86,11 @@ function rendered(el: HTMLElement): boolean {
   }
   return true;
 }
+
+/** In the waiting state or the message of this "?": rendered elsewhere, and a part of it. */
+const inMessage = (node: EventTarget | null, panelId: string) =>
+  node instanceof Element &&
+  node.closest('[data-toggletip-message]')?.getAttribute('data-toggletip-message') === panelId;
 
 /**
  * A "?" button with a small panel of text (#452). It opens on a click or tap (and stays), on hover and on keyboard focus
@@ -120,29 +120,15 @@ export function Toggletip({
   const quietFocusRef = useRef(false);
   const [openBy, setOpenBy] = useState<OpenBy | null>(null);
   const [scrolls, setScrolls] = useState(false);
-  const open = openBy !== null;
-  /** A press asked for the panel before its code was here. */
-  const [awaited, setAwaited] = useState(false);
-  /** The message said it had not arrived: what brings it then is the retry, which asks for the panel again. */
-  const failedRef = useRef(false);
+  /** Wanted: what closes the panel is listened to. */
+  const wanted = openBy !== null;
+  const open = wanted && openBy !== 'failed';
+  const awaited = openBy === 'wait' || openBy === 'failed';
+  const [retries, setRetries] = useState(0);
+  const failureRef = useRef<unknown>(undefined);
   // Renders again once the code fetched ahead is here.
   const [, renderAgain] = useReducer((renders: number) => renders + 1, 0);
   const Panel = loadedPanel;
-
-  const prefetch = () => {
-    if (loadedPanel) return;
-    loadToggletipPanel().then(renderAgain, (error: unknown) => {
-      // A hover or a focus stays quiet; a press shows the message.
-      noteFailedLoad(error);
-      failedRef.current = true;
-      setOpenBy((by) => (by === 'press' ? by : null));
-    });
-  };
-  const onArrive = useCallback(() => {
-    setAwaited(false);
-    if (failedRef.current) setOpenBy('press');
-    failedRef.current = false;
-  }, []);
 
   const button = () => anchorRef.current?.querySelector('button') ?? null;
   const cancelLeave = () => {
@@ -153,11 +139,50 @@ export function Toggletip({
   /** Closes; a focus inside the panel goes back to the button instead of being lost with the panel. */
   const close = useCallback(() => {
     cancelLeave();
-    if (panelRef.current?.contains(document.activeElement)) button()?.focus();
+    if (panelRef.current?.contains(document.activeElement) || inMessage(document.activeElement, panelId))
+      button()?.focus();
     setOpenBy(null);
-  }, []);
+  }, [panelId]);
 
   useEffect(() => cancelLeave, []);
+
+  /**
+   * Fetches the panel's code. Here: a panel still waited for opens, and the keyboard in the message that goes returns to
+   * "?". Not here: a press gets the message, a hover or a focus stays quiet. `onFailure` is for a retry.
+   */
+  const fetchPanel = (onFailure?: () => void) => {
+    if (loadedPanel) return;
+    loadToggletipPanel().then(
+      () => {
+        renderAgain();
+        if (inMessage(document.activeElement, panelId)) button()?.focus();
+        setOpenBy((by) => (by === 'wait' || by === 'failed' ? 'press' : by));
+      },
+      (error: unknown) => {
+        noteFailedLoad(error);
+        failureRef.current = error;
+        onFailure?.();
+        setOpenBy((by) => (by === 'wait' ? 'failed' : by === 'failed' || by === 'press' ? by : null));
+      },
+    );
+  };
+
+  // Counted with the page's errors once somebody is told.
+  useEffect(() => {
+    if (openBy === 'failed') reportFailedPart(failureRef.current);
+  }, [openBy]);
+
+  // The focus may be nowhere near "?" while it waits (Safari focuses no pressed button): anywhere else is leaving.
+  useEffect(() => {
+    if (!awaited) return undefined;
+    const onFocusIn = (event: globalThis.FocusEvent) => {
+      const target = event.target as Node;
+      if (anchorRef.current?.contains(target) || inMessage(target, panelId)) return;
+      close();
+    };
+    document.addEventListener('focusin', onFocusIn);
+    return () => document.removeEventListener('focusin', onFocusIn);
+  }, [awaited, close, panelId]);
 
   // Whether the text overflows the panel (React Aria caps its height to the room there is): measured when the panel
   // mounts and again whenever its size changes.
@@ -178,7 +203,7 @@ export function Toggletip({
 
   // Escape anywhere and a press outside the button and the panel close it; listened to only while it is open.
   useEffect(() => {
-    if (!open) return undefined;
+    if (!wanted) return undefined;
     const onKey = (event: globalThis.KeyboardEvent) => {
       if (event.key !== 'Escape' || event.defaultPrevented) return;
       event.preventDefault();
@@ -208,6 +233,7 @@ export function Toggletip({
     const onPointerDown = (event: Event) => {
       const target = event.target as Node | null;
       if (target && (anchorRef.current?.contains(target) || panelRef.current?.contains(target))) return;
+      if (inMessage(target, panelId)) return;
       close();
     };
     document.addEventListener('keydown', onKey);
@@ -218,12 +244,12 @@ export function Toggletip({
       window.removeEventListener('keydown', onTab, true);
       document.removeEventListener('pointerdown', onPointerDown, true);
     };
-  }, [open, close]);
+  }, [wanted, close, panelId]);
 
   // Hover: a mouse or pen only (a touch has no hover; its tap is a press).
   const onPointerEnter = (event: PointerEvent) => {
     if (event.pointerType === 'touch') return;
-    prefetch();
+    fetchPanel();
     cancelLeave();
     setOpenBy((by) => by ?? 'hover');
   };
@@ -250,7 +276,7 @@ export function Toggletip({
     setOpenBy(null);
   };
 
-  return (
+  const toggle = (
     <span
       ref={anchorRef}
       className={styles.anchor}
@@ -258,19 +284,23 @@ export function Toggletip({
       onPointerEnter={onPointerEnter}
       onPointerLeave={onPointerLeave}
       onKeyDown={onButtonKeyDown}
-      onPointerDownCapture={prefetch}
+      onPointerDownCapture={() => fetchPanel()}
     >
       <Button
         variant={variant}
         {...(buttonClassName ? { className: buttonClassName } : {})}
         aria-label={label}
         aria-expanded={open}
-        aria-controls={open && Panel && !awaited ? panelId : undefined}
+        aria-controls={open && !awaited && Panel ? panelId : undefined}
         aria-describedby={describedBy}
         onPress={() => {
-          const next = openBy === 'press' ? null : 'press';
-          setOpenBy(next);
-          setAwaited((asked) => (next ? asked || !loadedPanel : false));
+          if (openBy === 'press' || awaited) setOpenBy(null);
+          else if (loadedPanel) setOpenBy('press');
+          else {
+            setRetries(0);
+            setOpenBy('wait');
+            fetchPanel();
+          }
         }}
         onFocus={(event) => {
           // Keyboard focus only: a mouse press focuses the button too, and its press decides. Not when the focus came
@@ -280,32 +310,20 @@ export function Toggletip({
             return;
           }
           if (!event.target.matches(':focus-visible')) return;
-          prefetch();
+          fetchPanel();
           setOpenBy((by) => (by === null || by === 'hover' ? 'focus' : by));
         }}
         onBlur={(event) => {
           quietFocusRef.current = false;
           const next = event.relatedTarget as Node | null;
-          if (next && panelRef.current?.contains(next)) return;
+          if (next && (panelRef.current?.contains(next) || inMessage(next, panelId))) return;
           cancelLeave();
           setOpenBy(null);
         }}
       >
         {icon}
       </Button>
-      {/* The first opening waits for the panel's code: the waiting state if slow, the message with a retry if it does
-          not arrive (#527). Both inside the panel's container, so they show in fullscreen too. */}
-      {awaited ? (
-        <LazySection
-          container={portalContainer}
-          onClose={() => {
-            setAwaited(false);
-            setOpenBy(null);
-          }}
-        >
-          <AwaitedPanel onArrive={onArrive} />
-        </LazySection>
-      ) : Panel ? (
+      {Panel && !awaited ? (
         <Panel
           open={open}
           triggerRef={positionRef ?? anchorRef}
@@ -323,5 +341,24 @@ export function Toggletip({
         </Panel>
       ) : null}
     </span>
+  );
+
+  // The first opening waits for the panel's code (#527). Beside the anchor, not in it: what happens in the message is no
+  // hover or press of "?".
+  return (
+    <>
+      {toggle}
+      {awaited ? (
+        <ToggletipAwaited
+          owner={panelId}
+          failed={openBy === 'failed'}
+          retries={retries}
+          container={portalContainer}
+          onRetry={() => fetchPanel(() => setRetries((count) => count + 1))}
+          onClose={close}
+          back={() => button()?.focus()}
+        />
+      ) : null}
+    </>
   );
 }

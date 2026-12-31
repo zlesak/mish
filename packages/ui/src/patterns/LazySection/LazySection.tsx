@@ -43,8 +43,6 @@ export interface LazySectionProps {
   onClose?: (() => void) | undefined;
   /** Shown over the page like a dialog's, for a dialog that cannot be closed. */
   floating?: boolean;
-  /** Where a floating message and the waiting state go; default the page. A host that can go fullscreen passes its root. */
-  container?: Element | null | undefined;
   question?: LazyQuestion | undefined;
   /** What the part is, as its heading says: the message names it, so that several on one page are told apart (#667). */
   name?: string | undefined;
@@ -76,9 +74,8 @@ export function reportFailedPart(cause: unknown): void {
  * The message of a dialog, at the start of the body in React Aria's top layer: another open dialog does not make it
  * inert, however late it appears, and a click in it is not a click outside that dialog.
  */
-function overPage(message: ReactNode, container?: Element | null): ReactNode {
+function overPage(message: ReactNode): ReactNode {
   if (typeof document === 'undefined') return message;
-  if (container) return createPortal(message, container);
   let layer = document.querySelector<HTMLElement>('[data-mish-top-layer]');
   if (!layer) {
     layer = document.createElement('div');
@@ -94,7 +91,7 @@ function overPage(message: ReactNode, container?: Element | null): ReactNode {
  * Stands for a dialog on its way, said only once that takes long: until then it is neither seen nor anchored (the toasts
  * stack over what is), and the region is there to be filled, so that it is read out. Escape gives the dialog up.
  */
-function Waiting({ onClose, text, container }: { text: string } & Pick<LazySectionProps, 'onClose' | 'container'>) {
+function Waiting({ onClose, text }: { onClose?: (() => void) | undefined; text: string }) {
   const [late, setLate] = useState(false);
   useEffect(() => {
     const timer = setTimeout(() => setLate(true), 500);
@@ -114,7 +111,6 @@ function Waiting({ onClose, text, container }: { text: string } & Pick<LazySecti
     <div className={late ? `${styles.floating} ${styles.waiting}` : styles.unseen} role="status">
       {late ? text : null}
     </div>,
-    container,
   );
 }
 
@@ -243,15 +239,10 @@ class Boundary extends Component<LazySectionProps & { t: Translate }, State> {
 
   override render(): ReactNode {
     const { failure, tries, pending, refocus } = this.state;
-    const { children, fallback, onClose, question, name, container, t } = this.props;
+    const { children, fallback, onClose, question, name, t } = this.props;
     if (!failure) {
       const content = (
-        <Suspense
-          fallback={
-            fallback ??
-            (this.floats ? <Waiting onClose={onClose} container={container} text={t('lazyLoading')} /> : null)
-          }
-        >
+        <Suspense fallback={fallback ?? (this.floats ? <Waiting onClose={onClose} text={t('lazyLoading')} /> : null)}>
           {children}
         </Suspense>
       );
@@ -321,7 +312,7 @@ class Boundary extends Component<LazySectionProps & { t: Translate }, State> {
         </Notification>
       </div>
     );
-    return this.floats ? this.marked(overPage(message, container)) : message;
+    return this.floats ? this.marked(overPage(message)) : message;
   }
 }
 

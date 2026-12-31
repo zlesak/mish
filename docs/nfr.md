@@ -143,9 +143,9 @@ oblasti, ve čtečce kapitoly už při prvním načtení, když se podkapitola o
 
 | Routa | Sdílený JS | Prohlížeč + `three` (≤ 250) | Celkem |
 |---|---|---|---|
-| detail modelu | 211,4 | 215,0 | 521,2 |
-| čtečka kapitoly (otevřená na scéně) | 218,8 | 225,6 | 546,9 |
-| úvod po spuštění scény | 197,9 | 215,9 | 487,1 |
+| detail modelu | 211,8 | 215,0 | 521,6 |
+| čtečka kapitoly (otevřená na scéně) | 219,2 | 225,6 | 547,2 |
+| úvod po spuštění scény | 198,3 | 215,9 | 487,5 |
 
 Sdílené `three` a TanStack Query re-exportují jen použité symboly (`apps/shell/src/shared`, hlídá
 `tools/guards/tests/shared-surface.test.ts`). Panel nápovědy „?“ u ovládání prohlížeče (popover z React Aria, 39,3 kB

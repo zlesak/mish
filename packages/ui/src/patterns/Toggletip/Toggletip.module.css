@@ -38,3 +38,61 @@
 .content > :last-child {
   margin-block-end: 0;
 }
+
+/* The panel's code on its way or missing: over the page, as LazySection shows a dialog's. */
+.message {
+  position: fixed;
+  inset-inline: var(--mish-space-4);
+
+  /* Above the shell's cookie bar (#661) and an editor's save bar (#660). */
+  inset-block-end: calc(var(--mish-space-2) + var(--mish-cookie-bar-height, 0rem) + var(--mish-save-bar-height, 0rem));
+  margin-block-end: var(--mish-space-2);
+  anchor-name: --mish-floating;
+  z-index: var(--mish-z-toast);
+  max-width: 40rem;
+  margin-inline: auto;
+  border-radius: var(--mish-radius-md);
+  background: var(--mish-color-surface);
+}
+
+/* Out of the flow: nothing to see and no room taken. */
+.unseen {
+  position: absolute;
+}
+
+.waiting {
+  padding: var(--mish-space-3) var(--mish-space-4);
+  border: var(--mish-border-width) solid var(--mish-color-info);
+  background: var(--mish-color-info-bg);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mish-space-2);
+  max-inline-size: 100cqi;
+}
+
+.actions button {
+  min-block-size: var(--mish-size-target-min);
+  padding-block: var(--mish-space-2);
+  padding-inline: var(--mish-space-4);
+  border: var(--mish-border-width) solid var(--mish-color-border-strong);
+  border-radius: var(--mish-radius-md);
+  background: var(--mish-color-surface);
+  color: var(--mish-color-navy);
+  font-family: var(--mish-text-label-family);
+  font-size: var(--mish-text-label-size);
+  font-weight: var(--mish-text-label-weight);
+  line-height: var(--mish-text-label-line-height);
+  cursor: pointer;
+}
+
+.actions button + button {
+  border-color: transparent;
+  background: transparent;
+}
+
+.actions button:hover {
+  background: var(--mish-color-surface-tint);
+}
