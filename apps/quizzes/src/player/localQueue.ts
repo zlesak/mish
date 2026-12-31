@@ -20,7 +20,7 @@ import {
 import type { SavedAnswer, StudentAnswer } from '@mish/api-client/assessment';
 
 /** The database (deleted by signOut, @mish/auth). */
-export const QUEUE_DB: (typeof LOCAL_DATABASES)[number] = 'mish-attempts';
+export const QUEUE_DB: (typeof LOCAL_DATABASES)[0] = 'mish-attempts';
 const STORE = QUEUE_STORE;
 /** R44: the server accepts writes up to `deadline + 15 s` (apps/api assessment/time.ts TOLERANCE_MS). */
 export const TOLERANCE_MS = QUEUE_TOLERANCE_MS;
