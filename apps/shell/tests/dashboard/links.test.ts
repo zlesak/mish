@@ -51,6 +51,11 @@ describe('links of the overview into the remotes (R54)', () => {
     expect(links.course('a/b')).toBe('/courses/a%2Fb');
     expect([links.courses, links.newCourse]).toEqual(['/courses', '/courses/new']);
     expect([links.quizIssues, links.chapterIssues]).toEqual(['/quizzes?issues=1', '/chapters?issues=1']);
+    expect([links.newestChapters, links.newestQuizzes]).toEqual(['/chapters?sort=updated', '/quizzes?sort=updated']);
+    expect([links.myChapterDrafts, links.myQuizDrafts]).toEqual([
+      '/chapters?scope=mine-drafts&sort=updated',
+      '/quizzes?scope=mine-drafts&sort=updated',
+    ]);
     expect(links.model('m1')).toBe('/models/m1');
     expect(links.model('a/b')).toBe('/models/a%2Fb');
     expect([links.newChapter, links.newModel, links.newQuiz]).toEqual(['/chapters/new', '/models/new', '/quizzes/new']);

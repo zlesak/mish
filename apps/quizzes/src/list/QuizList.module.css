@@ -29,6 +29,9 @@ span.lastResult {
 @media screen and (width < 48rem) {
   span.lastResult {
     justify-content: flex-start;
+
+    /* 10rem of large text is wider than a narrow phone. */
+    min-inline-size: min(10rem, 100%);
     order: 3;
   }
 }

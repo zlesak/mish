@@ -238,8 +238,13 @@ export function StudentDashboard() {
 
   // An admin's two student blocks: not there while nothing of theirs is started (a failed one is shown, R55). Where they
   // stand is chosen once, when the blocks are shown: one that answers later goes to the end, so nothing moves.
-  const readingShown = learner || reading.status === 'error' || (reading.status === 'ready' && reading.data.length > 0);
-  const todoShown = learner || todo.status === 'error' || (todo.status === 'ready' && todo.data.running.length > 0);
+  // A block once shown stays: taking it away during its own "Zkusit znovu" would take the keyboard and the answer.
+  const [seen, setSeen] = useState({ reading: false, todo: false });
+  const readingShown =
+    learner || seen.reading || reading.status === 'error' || (reading.status === 'ready' && reading.data.length > 0);
+  const todoShown =
+    learner || seen.todo || todo.status === 'error' || (todo.status === 'ready' && todo.data.running.length > 0);
+  if (readingShown !== seen.reading || todoShown !== seen.todo) setSeen({ reading: readingShown, todo: todoShown });
   const [places, setPlaces] = useState<{ reading: boolean; todo: boolean } | null>(null);
   if (places === null && !holding) setPlaces({ reading: readingShown, todo: todoShown });
   const readingFirst = places?.reading ?? readingShown;
@@ -385,8 +390,8 @@ export function StudentDashboard() {
             </ul>
             {/* A phone shows three of them: the lists have all. */}
             <div className={`${styles.row} ${styles.phoneOnly}`}>
-              <a href={links.chapters}>{t('drafts.allChapters')}</a>
-              <a href={links.quizzes}>{t('drafts.allQuizzes')}</a>
+              <a href={links.newestChapters}>{t('drafts.allChapters')}</a>
+              <a href={links.newestQuizzes}>{t('drafts.allQuizzes')}</a>
             </div>
           </>
         )}

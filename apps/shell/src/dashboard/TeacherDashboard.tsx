@@ -312,8 +312,8 @@ export function TeacherDashboard() {
               })}
             </ul>
             <div className={styles.row}>
-              <a href={links.chapters}>{t('drafts.allChapters')}</a>
-              <a href={links.quizzes}>{t('drafts.allQuizzes')}</a>
+              <a href={links.myChapterDrafts}>{t('drafts.allChapters')}</a>
+              <a href={links.myQuizDrafts}>{t('drafts.allQuizzes')}</a>
             </div>
           </>
         )}

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { Suspense, type ComponentType } from 'react';
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -15,8 +15,9 @@ let Dashboard: ComponentType;
 const empty = () => json(page([]));
 let running: unknown[] = [];
 let read: unknown[] = [];
+let readingAnswer: (() => Response | Promise<Response>) | null = null;
 const api = fakeApi({
-  '/api/chapters/reading-progress': () => json(page(read)),
+  '/api/chapters/reading-progress': () => readingAnswer?.() ?? json(page(read)),
   '/api/attempts/mine': () => json(running),
   '/api/quizzes': empty,
   '/api/results': empty,
@@ -76,6 +77,7 @@ describe('admin overview: the student blocks only with something started', () =>
   afterEach(() => {
     running = [];
     read = [];
+    readingAnswer = null;
   });
 
   it('nothing read and no attempt running: neither block', async () => {
@@ -100,5 +102,23 @@ describe('admin overview: the student blocks only with something started', () =>
       expect(block(key)!.compareDocumentPosition(results) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     // A phone shows three rows of a block; a running attempt always.
     expect(screen.getByText('Lebka').closest('li')!.hasAttribute('data-keep')).toBe(true);
+  });
+
+  it('a failed block stays while it is tried again and after it fails again', async () => {
+    const failure = () => json({ code: 'INTERNAL_ERROR', status: 500 }, 500);
+    readingAnswer = failure;
+    await loaded();
+    const retry = within(block('reading')!).getByRole('button', { name: i18n.t('dashboard:error.retry') });
+    let answer = (_: Response) => {};
+    readingAnswer = () => new Promise<Response>((resolve) => (answer = resolve));
+    retry.focus();
+    fireEvent.click(retry);
+    await waitFor(() => expect(api.requests('/api/chapters/reading-progress')).toHaveLength(2));
+    expect(retry.isConnected).toBe(true);
+    await act(async () => answer(failure()));
+    expect(block('reading')).not.toBeNull();
+    expect(retry.isConnected).toBe(true);
+    expect(screen.getByText(i18n.t('dashboard:error.again'))).toBeTruthy();
+    expect(document.activeElement).toBe(retry);
   });
 });
