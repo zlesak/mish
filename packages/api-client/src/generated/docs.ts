@@ -996,6 +996,7 @@ export type PublishAccessAudience = (typeof PublishAccessAudience)[keyof typeof 
 export const PublishAccessAudience = {
   'all-authenticated': 'all-authenticated',
   selected: 'selected',
+  existing: 'existing',
 } as const;
 
 export type PublishTargetType = (typeof PublishTargetType)[keyof typeof PublishTargetType];
@@ -1020,8 +1021,9 @@ export interface PublishTarget {
 }
 
 /**
- * Komu publikovaná kapitola bude přístupná. `all-authenticated` = všem přihlášeným (výchozí, CRS-013);
+ * Komu publikovaná kapitola bude přístupná. `all-authenticated` = všem přihlášeným;
  * `selected` = jen `targets` (skupiny a studenti), volitelně od–do; zpřístupnění „všem přihlášeným“ nevznikne.
+ * `existing` = žádné zpřístupnění nevznikne, platí ta, která kapitola má (stejně jako bez `access`, CRS-013).
  */
 export interface PublishAccess {
   audience: PublishAccessAudience;
@@ -1045,7 +1047,7 @@ export interface PublishAccess {
 
 /**
  * Tělo `publishChapter`: očekávaná verze a volitelně komu kapitolu zpřístupnit (#248, CRS-023). Bez `access`
- * se chová jako dřív (CRS-013).
+ * žádné zpřístupnění nevznikne (CRS-013).
  */
 export interface PublishChapterInput {
   version: ExpectedVersion;

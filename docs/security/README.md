@@ -26,7 +26,7 @@ zapsaná v issues; přehled s odkazy je v [`docs/adr/README.md`](../adr/README.m
 | #113 – změnu vlastníka dělá jen `admin` | Akce `change-owner`. |
 | [D1](../adr/README.md#rozhodnutí-m0) (#111) – cizí kapitolu, model a kvíz upravuje, publikuje, maže a předává jen vlastník a správce (#45 varianta B) | `*.edit-others`, `*.publish-others`, `*.delete-others`: teacher ne, admin ano; obsah bez vlastníka jen správce. |
 | [D2](../adr/README.md#rozhodnutí-m0) (#65) – `admin` nezahrnuje `teacher` | Tvorba obsahu (`*.create`, `group.create`, import) jen `teacher`. |
-| [D5](../adr/README.md#rozhodnutí-m0) (#119) – publikování kapitoly založí zpřístupnění „všem přihlášeným“ | `chapter.publish-*` (`publishChapter`, `unpublishChapter`), CRS-013. |
+| [D5](../adr/README.md#rozhodnutí-m0) (#119), změněno v #990 – publikování kapitoly samo nikomu nic nezpřístupní; „všem přihlášeným“ jen výslovnou volbou | `chapter.publish-*` (`publishChapter`, `unpublishChapter`), CRS-013. |
 | [ADR 0005](../adr/0005-obsah-v1.md) (R27, R30, R32, R35, R36) – obsah v1 | `chapter.read-others` pro učitele `allow` (R35, Q10 u kapitol), `?version=` u `DELETE` (R36, Q8), `model.upload-file` (R30), `model.read-usage` (R27), `user.read-teachers` (R32). |
 | [ADR 0006](../adr/0006-kvizy-v1.md) (R41, R44, R47, R48, R49) – kvízy v1 | `quiz.read-questions` (otázky jen učitel a správce, R41), `quiz.read-others` pro učitele `allow` (Q10 A), Q11 A v podmínce `chapter-access`, Q16 `deny`, objekt `attempt` (vlastní pokus, cizí 404), `result.*` s `quiz-owner`, správce čte výsledky s auditem (Q4). |
 | [ADR 0007](../adr/0007-rozsireni-v11.md) (R55, R56, R58, R61–R64) – rozšíření v1.1 | `chapter.reading-progress` (jen vlastní postup, nepřístupná kapitola 404), `chapter.upload-image` a `chapter.read-image` (přístup přes kapitolu), Q14 B (`group.read-others` učitel `deny` 404), `group.join-by-code` (kód kontroluje modul), `user.read-students` (samostatná operace `searchStudents`), `attempt.list-own`, `quiz.list-issues`, `model.preview-impact`, `model.read-previous-tree` (od V11-9 u `downloadModelFile`); nové akce u obsluhovaných operací mají do implementace `operations: []` (fail closed). |
@@ -174,7 +174,7 @@ Podmínky (generováno ze stejné mapy jako tabulka):
 
 | Akce | Operace | student | teacher | admin | Změna proti starému systému |
 |---|---|---|---|---|---|
-| `chapter.read-granted` | `listChapters`, `getChapter`, `getChapterSummary`, `searchChapters` | **ano** – publikované, zpřístupněno | **ano** – publikované, zpřístupněno | **ano** – publikované, zpřístupněno | Dnes vidí každou kapitolu každý přihlášený. Publikování kapitoly samo založí zpřístupnění „všem přihlášeným“ (D5, CRS-013), takže bez dalšího nastavení je chování stejné jako dnes. |
+| `chapter.read-granted` | `listChapters`, `getChapter`, `getChapterSummary`, `searchChapters` | **ano** – publikované, zpřístupněno | **ano** – publikované, zpřístupněno | **ano** – publikované, zpřístupněno | Dnes vidí každou kapitolu každý přihlášený. Nově publikovanou kapitolu uvidí student až se zpřístupněním, které zvolí učitel (CRS-013, #990). |
 | `chapter.read-own` | `listChapters`, `getChapter`, `getChapterSummary`, `searchChapters` | ne | **ano** – vlastník | ne |  |
 | `chapter.read-others` | `listChapters`, `getChapter`, `getChapterSummary`, `searchChapters` | ne (404) | **ano** – cizí | **ano** – cizí | Nové – starý systém koncepty ani zpřístupnění nemá. |
 | `chapter.create` | `createChapter` | ne | **ano** | ne |  |

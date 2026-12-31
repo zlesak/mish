@@ -83,7 +83,9 @@ export async function ownChapterFixture(): Promise<OwnChapter> {
     });
     if (!created.ok()) throw new Error(`create own chapter: ${created.status()} ${await created.text()}`);
     const { id, version } = (await created.json()) as { id: string; version: number };
-    const published = await api.post(`/api/chapters/${id}/publish`, { data: { version } });
+    const published = await api.post(`/api/chapters/${id}/publish`, {
+      data: { version, access: { audience: 'all-authenticated' } },
+    });
     if (!published.ok()) throw new Error(`publish own chapter: ${published.status()} ${await published.text()}`);
     const after = (await published.json()) as { chapter: { version: number } };
     return {

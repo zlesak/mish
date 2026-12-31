@@ -627,7 +627,7 @@ describe('getChapterImage (FILE-026, S1)', () => {
     const published = await http()
       .post(`/api/chapters/${chapterId}/publish`)
       .set(await alice())
-      .send({ version: 1 });
+      .send({ version: 1, access: { audience: 'all-authenticated' } });
     expect(published.status, JSON.stringify(published.body)).toBe(200);
     expect((await download(id, bart)).status).toBe(200);
     const grants = (await chapters().findOne({ _id: chapterId }))!.accessGrants;

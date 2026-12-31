@@ -37,7 +37,9 @@ test.beforeAll(async () => {
   // Published, so granted to all signed-in users (lib/courses.ts); bart's reading progress on it goes with it.
   const name = `Kapitola fokusu ${run} (e2e)`;
   const created = await createChapterViaApi(alice, { name, modelId });
-  const published = await alice.post(`/api/chapters/${created.id}/publish`, { data: { version: created.version } });
+  const published = await alice.post(`/api/chapters/${created.id}/publish`, {
+    data: { version: created.version, access: { audience: 'all-authenticated' } },
+  });
   if (!published.ok()) throw new Error(`publish chapter ${created.id}: ${published.status()}`);
   chapter = { id: created.id, name };
   // "Moje kurzy" shows the first five by name: "0 0 …" sorts before the other specs' "0 Kurz …" courses.

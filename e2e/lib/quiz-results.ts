@@ -54,7 +54,9 @@ async function publishedChapter(api: APIRequestContext, name: string) {
   if (!modelId) throw new Error('no seeded model: run the warm-up project first (lib/seed.ts)');
   const created = await createChapterViaApi(api, { name, modelId });
   const published = await ok<{ version: number }>(
-    await api.post(`/api/chapters/${created.id}/publish`, { data: { version: created.version } }),
+    await api.post(`/api/chapters/${created.id}/publish`, {
+      data: { version: created.version, access: { audience: 'all-authenticated' } },
+    }),
     `publish chapter ${name}`,
   );
   return { id: created.id, version: published.version };

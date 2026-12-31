@@ -3,6 +3,7 @@
 import { expect, type Page } from '@playwright/test';
 import { createBdd } from 'playwright-bdd';
 import {
+  chooseAllSignedIn,
   changeFor,
   chooseFor,
   createOwnChapter,
@@ -161,10 +162,11 @@ When('ji v editoru publikuje přes dialog s upozorněními', async ({ page, edit
   await page.getByRole('link', { name: texts.chapters.reader.edit }).click();
   await expect(page.locator('[data-editor-ready="true"]')).toBeVisible({ timeout: 30_000 });
   await page.getByRole('button', { name: t.actions.publish }).click();
-  // A draft's publish dialog is a form (#248: who reads it; all signed-in stays chosen), with the warnings on top.
+  // A draft's publish dialog is a form (#248: who reads it), with the warnings on top.
   const dialog = page.getByRole('dialog', { name: t.publishDialog.title });
   // Subchapters 1 and 3 have no own model: a warning, not an error.
   await expect(dialog).toContainText('Distální konec');
+  await chooseAllSignedIn(page, dialog);
   await dialog.getByRole('button', { name: t.publishDialog.confirm }).click();
   // The reader may add `?subchapter=` (it resumes on the last subchapter this user read, CH-031).
   await expect(page).toHaveURL(new RegExp(`/chapters/${editing.created.at(-1)}(\\?subchapter=[^/]*)?$`));
