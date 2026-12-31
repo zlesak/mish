@@ -129,10 +129,44 @@ describe('the code of a fault', () => {
     const copied = writeText.mock.calls[0]![0];
     expect(copied).toContain('3F9A-C21B');
     expect(copied).toContain(ID);
-    expect(copied).toContain('404');
     expect(copied).toMatch(/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/);
     expect(copied).toContain('/chapters/c1');
     expect(copied).not.toContain('SECRET');
+    vi.unstubAllGlobals();
+  });
+
+  it('copies the same text for content that does not exist and content that may not be opened', async () => {
+    const writeText = vi.fn(async (_text: string) => undefined);
+    vi.stubGlobal('navigator', { clipboard: { writeText }, onLine: true });
+    vi.useFakeTimers({ toFake: ['Date'] });
+    for (const status of [403, 404]) {
+      render(
+        <I18nextProvider i18n={i18n}>
+          <FaultReference error={{ status, instance: ID }} />
+        </I18nextProvider>,
+      );
+      press();
+      await waitFor(() => expect(screen.getByRole('status').textContent).toBe(i18n.t('common:fault.copied')));
+      cleanup();
+    }
+    vi.useRealTimers();
+    const [forbidden, missing] = writeText.mock.calls.map(([text]) => text);
+    expect(forbidden).toBe(missing);
+    expect(forbidden).not.toContain(i18n.t('common:fault.answer'));
+    vi.unstubAllGlobals();
+  });
+
+  it('copies the state of a failure of the server', async () => {
+    const writeText = vi.fn(async (_text: string) => undefined);
+    vi.stubGlobal('navigator', { clipboard: { writeText }, onLine: true });
+    render(
+      <I18nextProvider i18n={i18n}>
+        <FaultReference error={{ status: 503, instance: ID }} />
+      </I18nextProvider>,
+    );
+    press();
+    await waitFor(() => expect(writeText).toHaveBeenCalled());
+    expect(writeText.mock.calls[0]![0]).toContain(`${i18n.t('common:fault.answer')}: 503`);
     vi.unstubAllGlobals();
   });
 

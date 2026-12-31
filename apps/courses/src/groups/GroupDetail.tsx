@@ -33,7 +33,7 @@ import styles from './groups.module.css';
 import { isServerFault } from '@mish/api-client';
 
 /** A group that is not there for this teacher: unknown, deleted, or another teacher's (404, CRS-019), or malformed. */
-const isMissing = (error: unknown) => isApiError(error) && [400, 403, 404].includes(error.status);
+const isMissing = (error: unknown) => isApiError(error) && [400, 403, 404, 410].includes(error.status);
 
 /** The values of the form and the version they were read with. */
 const fieldsOf = (group: Group) => ({

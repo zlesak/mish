@@ -287,6 +287,18 @@ describe('starting and resuming (R44, R48)', () => {
     await waitFor(() => expect(currentLocation()).toBe('/quizzes/results/r9'));
   });
 
+  it.each([400, 403, 404, 410])(
+    '#993: a start refused with %s is the page of content that cannot be opened, with joining by a code',
+    async (status) => {
+      vi.stubGlobal('fetch', api({ 'POST /api/attempts': () => problem(status, 'NOT_FOUND') }).api);
+      render(started(i18n, PATH));
+      const name = i18n.t('common:unavailable.title');
+      expect(await screen.findByRole('heading', { level: 1, name })).toBeTruthy();
+      expect(screen.getByRole('link', { name: i18n.t('common:unavailable.join') })).toBeTruthy();
+      expect(screen.queryByText(t('player.loadFailed'))).toBeNull();
+    },
+  );
+
   it('a refused start (attempts used up) says why, with the way back', async () => {
     vi.stubGlobal(
       'fetch',
@@ -1245,7 +1257,7 @@ describe('#616: a submission that ends after the student left', () => {
   }, 20_000);
 
   it('the numbers of the uncounted answers stay while the attempt page is opened, until a new attempt starts', async () => {
-    let start = () => problem(403, 'ATTEMPTS_EXHAUSTED');
+    let start = () => problem(422, 'ATTEMPT_LIMIT_REACHED', { params: { maxAttempts: 1 } });
     const held = gate();
     let started = false;
     const fake = server(() => held.then(() => json(result({ completion: 'expired', items: [] }), 201)), {
@@ -2476,7 +2488,7 @@ describe('offline queue (R65, #137)', () => {
     let failing = false;
     const fake = api({
       'GET /api/attempts': () => json(running(600)),
-      'GET /api/attempts/a1': () => (failing ? problem(400, 'BAD_REQUEST') : json(attempt())),
+      'GET /api/attempts/a1': () => (failing ? problem(409, 'ATTEMPT_CLOSED') : json(attempt())),
     });
     vi.stubGlobal('fetch', fake.api);
     const user = userEvent.setup({ delay: null });

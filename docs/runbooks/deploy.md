@@ -226,10 +226,14 @@ sám se nespraví a restart app nepomůže, úklid naráží na chybu v datech n
 
 Stránka chyby ukazuje pod nadpisem a textem **Kód pro správce** ve tvaru `3F9A-C21B`. Je to prvních osm znaků id
 požadavku (`X-Request-Id`), které API zapisuje do logu jako `trace.id`. Tlačítko „Kopírovat údaje“ dá uživateli do
-schránky i celé id, stav odpovědi, čas a adresu stránky. V logu app se hledá bez ohledu na velikost písmen:
+schránky i celé id, čas, adresu stránky a u chyb serveru stav odpovědi (u obsahu, který nejde otevřít, ne: stav je
+v logu).
+
+Než kód hledáte, **vypusťte z něj pomlčku** (`3F9A-C21B` je v logu začátek `3f9ac21b-…`); na velikosti písmen nezáleží:
 
 ```bash
-infra/deploy/compose.sh logs --no-log-prefix app | grep -i '3f9ac21b-'
+kod='3F9A-C21B'
+infra/deploy/compose.sh logs --no-log-prefix app | grep -i "$(printf '%s' "$kod" | tr -d '-')-"
 ```
 
 Řádek přístupu (`mish.http`) nese stav, cestu a `user.id`; ostatní řádky se stejným `trace.id` říkají, co se stalo.

@@ -970,7 +970,9 @@ describe('editing a chapter', () => {
       stored = { id: 'c1', name: 'Cizí', version: 1, ownerId: 'dana-sub', content: { blocks: [] } };
       render(remote(i18n, '/chapters/c1/edit'));
     });
-    expect(await screen.findByText(t('editor.notOwner.title'))).toBeTruthy();
+    // #993: the card of a whole-page state, its title the h1.
+    const heading = await screen.findByRole('heading', { level: 1, name: t('editor.notOwner.title') });
+    expect(heading.closest('[data-error-view="forbidden"]')).not.toBeNull();
     expect(screen.queryByRole('textbox', { name: t('editor.content.label') })).toBeNull();
   });
 

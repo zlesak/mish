@@ -192,6 +192,15 @@ beforeAll(async () => {
 }, 60_000);
 
 // #676: signing out asks every form before it drops anything.
+describe("#993: someone else's model", () => {
+  it('is the card of a whole-page state, its title the h1, with the way back to the model', async () => {
+    server = { ...server, ownerId: 'dana-sub' };
+    render(remote(i18n, '/models/m9/edit', shellQueryClient()));
+    const back = await screen.findByRole('link', { name: t('edit.backToDetail') });
+    expect(back.closest('[data-error-view="forbidden"]')).not.toBeNull();
+  });
+});
+
 describe('what signing out would lose', () => {
   const unsaved = () => !window.dispatchEvent(new Event(LEAVE_GUARD_CHECK_EVENT, { cancelable: true }));
 

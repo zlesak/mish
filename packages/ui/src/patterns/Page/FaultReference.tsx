@@ -45,12 +45,15 @@ export function FaultStrip({ fault, labels }: { fault: Fault; labels: FaultLabel
   const [time] = useState(() => new Date().toISOString());
   const [said, setSaid] = useState('');
   const copy = async () => {
+    // Content that does not exist and content this person may not open answer differently; what is copied does not
+    // (D7), the log has the state.
+    const told = ![400, 403, 404, 410].includes(fault.status);
     // Without the query and the fragment: they may hold what a person typed or a join code.
     const report = [
       labels.report,
       `${labels.code}: ${fault.code}`,
       `${labels.request}: ${fault.requestId}`,
-      `${labels.answer}: ${fault.status}`,
+      ...(told ? [`${labels.answer}: ${fault.status}`] : []),
       `${labels.time}: ${time}`,
       `${labels.address}: ${window.location.origin}${window.location.pathname}`,
     ].join('\n');

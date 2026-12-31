@@ -9,7 +9,7 @@ import type { RemoteAppProps } from '@mish/mf-config/contract';
 import { parseAreasCsv } from '@mish/model-files';
 import { Button } from '@mish/ui/button';
 import { useCreatedForm } from '@mish/ui/leave-guard';
-import { Notification, usePageRetryFocus } from '@mish/ui/notification';
+import { usePageRetryFocus } from '@mish/ui/notification';
 import { failureKind, FaultReference, StatePage } from '@mish/ui/page';
 import { Skeleton } from '@mish/ui/skeleton';
 import { UnavailablePage } from '@mish/remote-kit/unavailable-page';
@@ -71,7 +71,7 @@ export function ModelFormPage(props: RemoteAppProps) {
   // #443: after a pressed "Zkusit znovu" the keyboard goes to the page's h1, or back to the button when it fails again.
   const retryFocus = usePageRetryFocus(model !== undefined, query.isError && !model);
   // Only without the model: a later read that fails never takes the form and its typed text away.
-  if (!model && query.isError && isApiError(query.error) && [400, 404].includes(query.error.status))
+  if (!model && query.isError && isApiError(query.error) && [400, 403, 404, 410].includes(query.error.status))
     return (
       <UnavailablePage
         Page={Page}
@@ -93,15 +93,9 @@ export function ModelFormPage(props: RemoteAppProps) {
         text={problemText(query.error)}
         alert
         actions={
-          isApiError(query.error) && query.error.status === 403 ? (
-            <Link className={links.primaryLink} to={hrefs.list(basePath)}>
-              {t('detail.backToList')}
-            </Link>
-          ) : (
-            <Button id={retryFocus.retryId} onPress={(event) => retryFocus.arm(event.target, query.refetch())}>
-              {t('common.retry')}
-            </Button>
-          )
+          <Button id={retryFocus.retryId} onPress={(event) => retryFocus.arm(event.target, query.refetch())}>
+            {t('common.retry')}
+          </Button>
         }
         reference={<FaultReference error={query.error} />}
       />
@@ -114,11 +108,18 @@ export function ModelFormPage(props: RemoteAppProps) {
     );
   if (!viewer.canManage(model))
     return (
-      <Page title={t('edit.titleOf', { name: model.name ?? t('common.unnamed') })}>
-        <Notification tone="info" title={t('edit.notOwner.title', { author: model.creatorName ?? '' })}>
-          {t('edit.notOwner.text')} <Link to={hrefs.detail(basePath, modelId)}>{t('edit.backToDetail')}</Link>
-        </Notification>
-      </Page>
+      <StatePage
+        Page={Page}
+        kind="forbidden"
+        title={t('edit.notOwner.title', { author: model.creatorName ?? '' })}
+        focusHeading
+        text={t('edit.notOwner.text')}
+        actions={
+          <Link className={links.primaryLink} to={hrefs.detail(basePath, modelId)}>
+            {t('edit.backToDetail')}
+          </Link>
+        }
+      />
     );
   // A new version, and a conflict reload, start the form again from the server's data.
   return (

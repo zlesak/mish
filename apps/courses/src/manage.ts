@@ -4,7 +4,7 @@ import type { Course } from '@mish/api-client/courses';
 import { useViewer } from './common/viewer';
 
 /** A course that is not there for this user: unknown, a draft or one without a readable chapter for a student (D7). */
-export const isCourseMissing = (error: unknown) => isApiError(error) && [400, 403, 404].includes(error.status);
+export const isCourseMissing = (error: unknown) => isApiError(error) && [400, 403, 404, 410].includes(error.status);
 
 /**
  * May edit the course, its owners, access and delete it (permissions.yaml course.edit-own / manage-owners /

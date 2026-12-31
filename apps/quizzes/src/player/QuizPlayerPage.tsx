@@ -31,7 +31,7 @@ import type { Ending, LostReason } from './EndingDialog';
 import { ResumeView } from './ResumeView';
 import { pendingPresses } from './submission';
 import { StartView } from './StartView';
-import { START_STATE } from '../routes';
+import { hrefs, START_STATE } from '../routes';
 import { useViewer } from '../common/viewer';
 import { useProblemText } from './problem';
 import {
@@ -47,6 +47,8 @@ import {
   toReplay,
 } from './localQueue';
 import styles from './Player.module.css';
+import { isApiError } from '@mish/api-client';
+import { UnavailablePage } from '@mish/remote-kit/unavailable-page';
 
 type Phase =
   | { kind: 'loading' }
@@ -84,6 +86,8 @@ function focusGoesWithResume(): boolean {
 
 /** #385: the error notice shown after "Pokračovat v kvízu" takes the focus by this id (the lost card: its heading). */
 const OUTCOME_ID = 'player-outcome';
+/** The list, from a page the remote gives no base path to (apps/shell/src/remotes.ts). */
+const LIST_PATH = hrefs.list('/quizzes');
 
 // The end dialog has its own chunk (as in AttemptView): the attempt route's first load does not carry the dialog stack.
 const EndingDialog = lazyRetry(() => import('./EndingDialog'));
@@ -369,6 +373,17 @@ function Player({ Page, quizId }: { Page: ComponentType<RemotePageProps>; quizId
         </Page>
       );
     case 'error':
+      // Not there or not for this student (D7): the same page as everywhere, with the way to join by a code.
+      if (isApiError(phase.error) && [400, 403, 404, 410].includes(phase.error.status))
+        return (
+          <UnavailablePage
+            Page={Page}
+            error={phase.error}
+            focusHeading
+            classes={{ primary: styles.linkButton, secondary: styles.linkButtonSecondary }}
+            back={[{ to: LIST_PATH, label: t('common.toList') }]}
+          />
+        );
       return (
         <StatePage
           Page={Page}

@@ -36,7 +36,8 @@ const ProblemAreas = lazyRetry(() => import('./ProblemAreas')); // AN-5, for who
 const SelectionHeatmap = lazyRetry(() => import('./SelectionHeatmap')); // PV-9 (#326), likewise
 
 /** 404 and a malformed id are the same to the user: the shell's 404 page (a student's draft too, D7). */
-const isNotFound = (error: unknown) => isApiError(error) && (error.status === 404 || error.status === 400);
+/** Not there or not for this viewer (D7): one page for both. */
+const isNotFound = (error: unknown) => isApiError(error) && [400, 403, 404, 410].includes(error.status);
 
 /** `/models/:modelId`: the model with its 3D scene, textures, areas and where it is used (#23, #46, board MDetail). */
 export function ModelDetailPage(props: RemoteAppProps) {
@@ -73,10 +74,9 @@ function Detail({ Page, basePath, events, Waiting }: RemoteAppProps) {
   // #443: after a pressed "Zkusit znovu" the keyboard goes to the page's h1, or back to the button when it fails again.
   const retryFocus = usePageRetryFocus(model !== undefined, query.isError && !model);
 
-  // #638: a later read that fails keeps the loaded model, unless the viewer may not read it any more.
-  const refused = query.isError && isApiError(query.error) && query.error.status === 403;
-  // Once said to be gone, a later outage must not show the old copy again.
-  useDropGone(query.queryKey, refused || gone);
+  // #638: a later read that fails keeps the loaded model, unless the viewer may not read it any more. Once said to be
+  // gone, a later outage must not show the old copy again.
+  useDropGone(query.queryKey, gone);
 
   if (gone)
     return (
@@ -88,7 +88,7 @@ function Detail({ Page, basePath, events, Waiting }: RemoteAppProps) {
         back={[{ to: hrefs.list(basePath), label: t('detail.backToList') }]}
       />
     );
-  if (!model || refused) {
+  if (!model) {
     if (!query.isError) {
       return (
         // The scene's place from the first paint (CLS <= 0.1, nfr.md): the same layout as the loaded page.
@@ -110,15 +110,9 @@ function Detail({ Page, basePath, events, Waiting }: RemoteAppProps) {
         text={problemText(query.error)}
         alert
         actions={
-          refused ? (
-            <Link className={links.primaryLink} to={hrefs.list(basePath)}>
-              {t('detail.backToList')}
-            </Link>
-          ) : (
-            <Button id={retryFocus.retryId} onPress={(event) => retryFocus.arm(event.target, query.refetch())}>
-              {t('common.retry')}
-            </Button>
-          )
+          <Button id={retryFocus.retryId} onPress={(event) => retryFocus.arm(event.target, query.refetch())}>
+            {t('common.retry')}
+          </Button>
         }
         reference={<FaultReference error={query.error} />}
       />

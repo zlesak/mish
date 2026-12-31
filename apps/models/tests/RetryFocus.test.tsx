@@ -171,10 +171,10 @@ describe.each([
     expect(screen.queryByRole('button', { name: RETRY })).toBeNull();
   });
 
-  it('a 403 offers no retry', async () => {
+  it('#993: a 403 is the page of content that cannot be opened, with no retry', async () => {
     refused = 403;
     render(remote(i18n, path, queryClient()));
-    expect(await screen.findByText(t('detail.error'))).toBeTruthy();
+    expect(await screen.findByRole('heading', { level: 1, name: i18n.t('common:unavailable.title') })).toBeTruthy();
     expect(screen.queryByRole('button', { name: RETRY })).toBeNull();
   });
 });

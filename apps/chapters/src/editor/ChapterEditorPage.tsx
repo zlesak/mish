@@ -6,7 +6,7 @@ import { useTranslation } from '@mish/i18n';
 import type { RemoteAppProps } from '@mish/mf-config/contract';
 import { Button } from '@mish/ui/button';
 import { useCreatedForm } from '@mish/ui/leave-guard';
-import { Notification, usePageRetryFocus } from '@mish/ui/notification';
+import { usePageRetryFocus } from '@mish/ui/notification';
 import { failureKind, FaultReference, StatePage } from '@mish/ui/page';
 import { Skeleton } from '@mish/ui/skeleton';
 import { UnavailablePage } from '@mish/remote-kit/unavailable-page';
@@ -85,11 +85,18 @@ export function ChapterEditorPage(props: RemoteAppProps) {
     );
   if (!viewer.canEdit(chapter))
     return (
-      <Page title={t('editor.title.edit')}>
-        <Notification tone="info" title={t('editor.notOwner.title')}>
-          {t('editor.notOwner.text')} <Link to={hrefs.detail(basePath, chapterId)}>{t('editor.notOwner.back')}</Link>
-        </Notification>
-      </Page>
+      <StatePage
+        Page={Page}
+        kind="forbidden"
+        title={t('editor.notOwner.title')}
+        focusHeading
+        text={t('editor.notOwner.text')}
+        actions={
+          <Link className={links.primaryLink} to={hrefs.detail(basePath, chapterId)}>
+            {t('editor.notOwner.back')}
+          </Link>
+        }
+      />
     );
   // A new version (after a conflict reload or a save) starts the editor again from the server's data.
   return (
