@@ -302,6 +302,36 @@ describe('useStepScroll', () => {
       expect(y).toBe(tops().quiz);
     });
 
+    // A slow page: the window has turned again when the wait for the last turn ends, its resize not yet reported.
+    it.each([0, 100])('keeps the turn that the window reports late (%i ms after it)', (late) => {
+      story();
+      scrollTo(1900);
+      report([844, 390], 900);
+      [width, height] = [390, 844];
+      vi.advanceTimersByTime(400 + late);
+      fireEvent.resize(window);
+      // What the browser does to the position, before and after the page has had its frames.
+      scrollTo(900);
+      vi.advanceTimersByTime(100);
+      scrollTo(0);
+      vi.advanceTimersByTime(1000);
+      expect(y).toBe(tops().quiz);
+    });
+
+    it('does not take a place from a window that has turned and not said so', () => {
+      story();
+      scrollTo(1900);
+      resize([844, 390]);
+      report([844, 340]);
+      scrollTo(900);
+      [width, height] = [390, 844];
+      // The wait for the change of the height ends here, where the same position is the opening.
+      vi.advanceTimersByTime(1000);
+      fireEvent.resize(window);
+      vi.advanceTimersByTime(1000);
+      expect(y).toBe(tops().quiz);
+    });
+
     it('keeps the place also when only the end of the turn moves the page, short of it', () => {
       story();
       scrollTo(1900);

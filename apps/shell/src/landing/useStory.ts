@@ -166,6 +166,8 @@ export function useStepScroll(rootRef: RefObject<HTMLElement | null>, navigation
       if (!turning && window.innerWidth === width) {
         heightening = window.setTimeout(() => {
           heightening = 0;
+          // Turned by now, its resize still to come: nothing of this window is the reader's place.
+          if (window.innerWidth !== width) return;
           height = window.innerHeight;
           if (scrolled) held = placeNow();
           scrolled = false;
@@ -178,7 +180,11 @@ export function useStepScroll(rootRef: RefObject<HTMLElement | null>, navigation
       window.clearTimeout(turning);
       // Once the new layout stands and the browser has snapped or clamped, and again once no more resizes come.
       if (turned) frame = requestAnimationFrame(() => (frame = requestAnimationFrame(putBack)));
+      const reported = window.innerWidth;
       turning = window.setTimeout(() => {
+        // A slow page: the window has changed again and its resize is still to come. Over only with that one, or the
+        // turn would pass for a change of the height alone.
+        if (window.innerWidth !== reported) return;
         const back = turned;
         settled();
         if (back) {

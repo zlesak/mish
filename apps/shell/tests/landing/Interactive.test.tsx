@@ -259,8 +259,9 @@ describe('the interactive part', () => {
       if (name !== 'quiz.again') fireEvent.click(screen.getByRole('button', { name: 'A' }));
       into.mockClear();
       fireEvent.click(screen.getByRole('button', { name: t(name) }));
-      expect(into).toHaveBeenCalledExactlyOnceWith({ block: 'start', behavior: 'instant' });
-      expect(into.mock.contexts[0]).toBe(step);
+      expect(into.mock.calls).toEqual([[{ block: 'start', behavior: 'instant' }], [{ block: 'nearest' }]]);
+      // Then what has the keyboard comes into sight: with large text it can be below the window even so.
+      expect(into.mock.contexts).toEqual([step, document.activeElement]);
     }
     // The keyboard is on the first answer, which is read with the question.
     const first = screen.getByRole('button', { name: 'A' });
@@ -271,7 +272,7 @@ describe('the interactive part', () => {
     top = 300;
     into.mockClear();
     fireEvent.click(screen.getByRole('button', { name: t('quiz.next') }));
-    expect(into).not.toHaveBeenCalled();
+    expect(into.mock.calls).toEqual([[{ block: 'nearest' }]]);
   });
 
   it('lists the areas of the data with their colours', () => {

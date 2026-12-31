@@ -353,17 +353,15 @@ function Quiz({
     }
     const next = nextRef.current ?? firstRef.current;
     next?.focus({ preventScroll: true });
-    if (quiz.answer !== null) {
-      // Not out of the window on a small phone; no further than needed (scroll-padding keeps it off the header and stage).
-      next?.scrollIntoView?.({ block: 'nearest' });
-      return;
-    }
     // A new question or the score is read from its start: a page scrolled down to the verdict goes back to the step's
     // start, where it also snaps.
     const step = next?.closest<HTMLElement>('[data-scene]');
     const line = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0;
-    if (step && step.getBoundingClientRect().top < line - 1)
+    if (quiz.answer === null && step && step.getBoundingClientRect().top < line - 1)
       step.scrollIntoView?.({ block: 'start', behavior: 'instant' });
+    // Not out of the window on a small phone or with large text; no further than needed (scroll-padding keeps it off the
+    // header and stage).
+    next?.scrollIntoView?.({ block: 'nearest' });
   }, [quiz.answer, quiz.index]);
 
   if (!question) {
