@@ -95,6 +95,8 @@ export function Interactive({
     shownRef.current = onModel;
     placeRef.current = null;
   });
+  // Only where a larger window would help: without WebGL or a model it would not.
+  const tooSmall = low && !unavailable ? <p className={actions.muted}>{t('stage.tooSmall')}</p> : null;
   const state = { scene, chapterArea, modelArea, paint, quiz };
   // Said on the stage, seen and announced: the model is loading, or the quiz has gone on without it.
   const waits = !unavailable && !low && !live;
@@ -190,6 +192,7 @@ export function Interactive({
           <div className={styles.card} {...covers}>
             <h2 id={titles.chapter}>{onModel ? t('chapter.title') : t('chapter.titleStill')}</h2>
             <p className={actions.muted}>{onModel ? t('chapter.intro') : t('chapter.introStill')}</p>
+            {tooSmall}
             <div className={styles.reading}>
               {[
                 t('chapter.p1', {
@@ -241,6 +244,7 @@ export function Interactive({
           <div className={`${styles.card} ${styles.list}`} {...covers}>
             <h2 id={titles.model}>{t('structures.title')}</h2>
             <p className={actions.muted}>{onModel ? t('structures.intro') : t('structures.introStill')}</p>
+            {tooSmall}
             {onModel ? (
               <label className={styles.check}>
                 <input
@@ -290,7 +294,7 @@ export function Interactive({
 
       <section id="quiz" data-scene="quiz" className={styles.step} aria-labelledby={titles.quiz}>
         <div className={styles.wrap}>
-          <div className={styles.card} {...covers}>
+          <div className={`${styles.card} ${styles.quizCard}`} {...covers}>
             <h2 id={titles.quiz}>{t('quiz.title')}</h2>
             <Quiz
               quiz={quiz}
@@ -337,6 +341,7 @@ function Quiz({
   const answered = quiz.answer !== null;
   const hydrated = useHydrated();
   const scoreId = useId();
+  const questionId = useId();
   // After the visitor's own action the keyboard goes to what comes next (the pressed button is disabled or gone).
   const nextRef = useRef<HTMLButtonElement>(null);
   const firstRef = useRef<HTMLButtonElement>(null);
@@ -348,7 +353,14 @@ function Quiz({
     }
     const next = nextRef.current ?? firstRef.current;
     next?.focus({ preventScroll: true });
-    // Not out of the window on a small phone; no further than needed (scroll-padding keeps it off the header and stage).
+    // A new question or the score is read from its start: a page scrolled down to the verdict goes back to the step's
+    // start, where it also snaps.
+    const step = next?.closest<HTMLElement>('[data-scene]');
+    const line = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0;
+    if (quiz.answer === null && step && step.getBoundingClientRect().top < line - 1)
+      step.scrollIntoView?.({ block: 'start', behavior: 'instant' });
+    // Not out of the window on a small phone or with large text; no further than needed (scroll-padding keeps it off the
+    // header and stage).
     next?.scrollIntoView?.({ block: 'nearest' });
   }, [quiz.answer, quiz.index]);
 
@@ -359,7 +371,7 @@ function Quiz({
           {t('quiz.score', { score: quiz.score, total: QUIZ.length })}
         </p>
         <p role="status">{quiz.score === QUIZ.length ? t('quiz.perfect') : t('quiz.retryHint')}</p>
-        <div className={actions.row}>
+        <div className={`${actions.row} ${styles.after}`}>
           <button
             ref={nextRef}
             type="button"
@@ -381,7 +393,7 @@ function Quiz({
           ? t('quiz.progress', { current: quiz.index + 1, total: QUIZ.length })
           : t('quiz.progressNoModel', { current: quiz.index + 1, total: QUIZ.length })}
       </p>
-      <p className={styles.question}>
+      <p id={questionId} className={styles.question}>
         {onModel
           ? withElements(t('quiz.where', { name: marked(question.ask) }), (name) => (
               <i key={name} lang="la">
@@ -401,6 +413,8 @@ function Quiz({
               key={option}
               ref={index === 0 ? firstRef : undefined}
               type="button"
+              // The keyboard comes here for a new question, which is read with it.
+              aria-describedby={index === 0 ? questionId : undefined}
               disabled={answered || (onModel ? !ready : !hydrated)}
               className={`${styles.option} ${right ? styles.right : wrong ? styles.wrong : ''}`}
               aria-label={
@@ -428,6 +442,24 @@ function Quiz({
                   ? t('quiz.wrong', { name: chosen })
                   : t('quiz.notRight')}
             </strong>
+            {chosen === question.ask ? null : (
+              // What follows is about the right answer, not the chosen one.
+              <span className={styles.rightOne}>
+                {withElements(
+                  onModel
+                    ? t('quiz.rightLetter', {
+                        letter: LETTERS[question.options.indexOf(question.ask)]!,
+                        name: marked(question.ask),
+                      })
+                    : t('quiz.rightName', { name: marked(question.ask) }),
+                  (name) => (
+                    <i key={name} lang="la">
+                      {name}
+                    </i>
+                  ),
+                )}
+              </span>
+            )}
             {question.why === 'trochanterMinor'
               ? t('quiz.why.trochanterMinor')
               : question.why === 'condylusMedialis'
@@ -436,13 +468,13 @@ function Quiz({
           </p>
         )}
       </div>
-      {answered ? (
-        <div className={actions.row}>
+      <div className={`${actions.row} ${styles.after}`}>
+        {answered ? (
           <button ref={nextRef} type="button" className={`${actions.button} ${actions.primary}`} onClick={onNext}>
             {quiz.index + 1 < QUIZ.length ? t('quiz.next') : t('quiz.finish')}
           </button>
-        </div>
-      ) : null}
+        ) : null}
+      </div>
     </div>
   );
 }

@@ -21,8 +21,11 @@ function useMedia(query: string, fallback: boolean): boolean {
   );
 }
 
-/** A low narrow window (a phone in landscape, 400 % zoom): the stage does not stay, as in Interactive.module.css. */
-const LOW = '(width < 48rem) and (height < 30rem)';
+/**
+ * A narrow window too low for a stage that stays beside any text (a phone in landscape with large text, 400 % zoom): as
+ * in Interactive.module.css. A page enlarged to 200 % on a notebook still has the room, and so has its sample.
+ */
+const LOW = '(width < 48rem) and (height < 24rem)';
 
 export const useWide = () => useMedia(WIDE, true);
 export const useLow = () => useMedia(LOW, false);
@@ -163,6 +166,8 @@ export function useStepScroll(rootRef: RefObject<HTMLElement | null>, navigation
       if (!turning && window.innerWidth === width) {
         heightening = window.setTimeout(() => {
           heightening = 0;
+          // Turned by now, its resize still to come: nothing of this window is the reader's place.
+          if (window.innerWidth !== width) return;
           height = window.innerHeight;
           if (scrolled) held = placeNow();
           scrolled = false;
@@ -175,7 +180,11 @@ export function useStepScroll(rootRef: RefObject<HTMLElement | null>, navigation
       window.clearTimeout(turning);
       // Once the new layout stands and the browser has snapped or clamped, and again once no more resizes come.
       if (turned) frame = requestAnimationFrame(() => (frame = requestAnimationFrame(putBack)));
+      const reported = window.innerWidth;
       turning = window.setTimeout(() => {
+        // A slow page: the window has changed again and its resize is still to come. Over only with that one, or the
+        // turn would pass for a change of the height alone.
+        if (window.innerWidth !== reported) return;
         const back = turned;
         settled();
         if (back) {
@@ -185,7 +194,9 @@ export function useStepScroll(rootRef: RefObject<HTMLElement | null>, navigation
       }, TURN_QUIET);
     };
     const inputs = ['touchstart', 'pointerdown', 'wheel', 'keydown'] as const;
-    const target = sections.find((section) => section.id && `#${section.id}` === window.location.hash);
+    // A step, or a passage below the story that a link of another page leads to (`data-anchor`).
+    const passages = root.parentElement?.querySelectorAll<HTMLElement>('[data-anchor]') ?? [];
+    const target = [...sections, ...passages].find((part) => part.id && `#${part.id}` === window.location.hash);
     // Back to a step's address: Chromium goes to the anchor instead of restoring the position, because the page is
     // rendered only after the step through history. So the position is remembered here and put back a frame later.
     const left = positions.get(entry());

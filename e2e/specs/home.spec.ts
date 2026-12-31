@@ -52,8 +52,9 @@ test('headings: one h1 and an h2 for every section', async ({ page }) => {
     landing.teach.title,
     landing.coop.title,
     landing.end.title,
+    landing.forWhom.title,
   ]);
-  expect(await headings.evaluateAll((all) => all.map((h) => h.tagName))).toEqual(['H1', ...Array(6).fill('H2')]);
+  expect(await headings.evaluateAll((all) => all.map((h) => h.tagName))).toEqual(['H1', ...Array(6).fill('H2'), 'H3']);
 });
 
 test('without a model to click: the terms and the list are text and the quiz asks for the names', async ({ page }) => {
@@ -66,6 +67,17 @@ test('without a model to click: the terms and the list are text and the quiz ask
   await options.first().click();
   await expect(options.first()).toBeDisabled();
   await expect(page.locator('#quiz').getByRole('button', { name: landing.quiz.next })).toBeFocused();
+});
+
+// #984: a notebook's page enlarged to 200 % keeps the sample; a window with no room for it says so instead.
+test('enlarged to 200 % a term still turns the bone; with no room the page says why it cannot', async ({ page }) => {
+  await page.setViewportSize({ width: 683, height: 384 });
+  await page.goto('/');
+  await expect(page.locator('#chapter').getByRole('button').first()).toBeAttached();
+  await expect(page.locator('#model').getByRole('checkbox')).toBeAttached();
+  await page.setViewportSize({ width: 320, height: 256 });
+  await expect(page.locator('#chapter').getByRole('button')).toHaveCount(0);
+  await expect(page.getByText(landing.stage.tooSmall)).toHaveCount(2);
 });
 
 test('teacher part: the arrow keys change the tab and the picture loads', async ({ page }) => {
@@ -91,7 +103,8 @@ test('steps: an anchor opens its step; with a mouse there is no native snap, on 
   const top = () => page.locator('#quiz').evaluate((el) => el.getBoundingClientRect().top);
   await expect.poll(top).toBeLessThanOrEqual(61);
   await expect.poll(top).toBeGreaterThanOrEqual(0);
-  const context = await browser.newContext({ hasTouch: true, isMobile: true, viewport: { width: 393, height: 800 } });
+  // A tall tablet: every step fits it.
+  const context = await browser.newContext({ hasTouch: true, isMobile: true, viewport: { width: 800, height: 1280 } });
   const phone = await context.newPage();
   await phone.goto('/');
   await expect(phone.locator('[data-prerendered]')).toHaveCount(0);
@@ -106,6 +119,93 @@ test('steps: an anchor opens its step; with a mouse there is no native snap, on 
   await expect.poll(phoneSnap).toBe('y mandatory');
   await phone.setViewportSize({ width: 800, height: 390 });
   expect(await snapType(phone)).toBe('none');
+  await context.close();
+});
+
+// #984: the page scrolls down to the verdict; the next question and the score are read from their start again.
+test('quiz on a small phone: after the verdict the next question and the score stand in full view', async ({
+  browser,
+}) => {
+  const context = await browser.newContext({ hasTouch: true, viewport: { width: 375, height: 667 } });
+  const page = await context.newPage();
+  await openLiveStage(page);
+  const quiz = page.locator('#quiz');
+  await quiz.evaluate((step) => step.scrollIntoView({ behavior: 'instant' }));
+  // Below the header and the band of the model, above the cookie strip.
+  const inView = (selector: string) =>
+    quiz.locator(selector).evaluate((element) => {
+      const style = getComputedStyle(document.documentElement);
+      const { top, bottom } = element.getBoundingClientRect();
+      return top >= parseFloat(style.scrollPaddingTop) && bottom <= innerHeight - parseFloat(style.scrollPaddingBottom);
+    });
+  const answers = quiz.getByRole('group').getByRole('button');
+  for (const name of [landing.quiz.next, landing.quiz.next, landing.quiz.finish]) {
+    await answers.first().click();
+    const next = quiz.getByRole('button', { name });
+    await expect(next).toBeFocused();
+    await next.click();
+    if (name === landing.quiz.finish) break;
+    await expect(answers.first()).toBeFocused();
+    await expect.poll(() => inView('h2 + div > p:nth-of-type(2)'), 'the question').toBe(true);
+    await expect.poll(() => inView('[role="group"]'), 'its answers').toBe(true);
+  }
+  await expect.poll(() => inView('h2 + div > p:first-child'), 'the score').toBe(true);
+  await context.close();
+});
+
+// #984: on a phone the chapter and the list are taller than the room below the model, and a snapping page would take a
+// swipe on past their text; the quiz card is as tall as its content, and what follows stands right below it.
+test('steps: on a phone a tall step is read by dragging, and the quiz card is as tall as its content', async ({
+  browser,
+}) => {
+  const context = await browser.newContext({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
+  const page = await context.newPage();
+  await page.goto('/');
+  await expect(page.locator('[data-prerendered]')).toHaveCount(0);
+  // The local release server has no sign-in service: its outage notice, which stops the snapping, is taken away.
+  await page.evaluate(() => document.querySelector('[data-scene-notice]')?.removeAttribute('data-scene-notice'));
+  const room = () =>
+    page.evaluate(() => {
+      const style = getComputedStyle(document.documentElement);
+      return innerHeight - parseFloat(style.scrollPaddingTop) - parseFloat(style.scrollPaddingBottom);
+    });
+  const height = (id: string) => page.locator(`#${id}`).evaluate((step) => (step as HTMLElement).offsetHeight);
+  expect(await height('chapter')).toBeGreaterThan(await room());
+
+  // The quiz: its step ends with its card (the margin apart), the same for every question.
+  const card = () =>
+    page.locator('#quiz h2').evaluate((heading) => {
+      const box = heading.parentElement!.getBoundingClientRect();
+      const step = heading.closest('[data-scene]')!.getBoundingClientRect();
+      return { height: Math.round(box.height), below: Math.round(step.bottom - box.bottom) };
+    });
+  const answers = () => page.locator('#quiz [role="group"]').evaluate((el) => (el as HTMLElement).offsetTop);
+  const before = await card();
+  expect(before.below).toBeLessThanOrEqual(16);
+  const answersAt = await answers();
+  // A wrong answer: its verdict comes below the answers, which stay where they were.
+  await page.locator('#quiz [role="group"] button').first().click();
+  expect(await answers()).toBe(answersAt);
+  await page.getByRole('button', { name: landing.quiz.next }).click();
+  expect(await card()).toEqual(before);
+  expect(await answers()).toBe(answersAt);
+
+  // A finger that stops before it lifts, inside the chapter: the page stays where it left it.
+  await page.locator('#chapter').evaluate((step) => step.scrollIntoView({ behavior: 'instant' }));
+  const start = await restingAt(page);
+  const session = await context.newCDPSession(page);
+  const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', y?: number) =>
+    session.send('Input.dispatchTouchEvent', { type, touchPoints: y === undefined ? [] : [{ x: 8, y }] });
+  await touch('touchStart', 700);
+  for (let step = 1; step <= 10; step++) await touch('touchMove', 700 - step * 10);
+  await page.waitForTimeout(150);
+  await touch('touchMove', 600);
+  await touch('touchEnd');
+  const rest = await restingAt(page);
+  // Neither back to the top of the chapter nor on to the list; the browser spends a few pixels on telling a drag.
+  expect(rest - start).toBeGreaterThan(50);
+  expect(rest - start).toBeLessThanOrEqual(100);
+  expect(await snapType(page)).toBe('none');
   await context.close();
 });
 
@@ -994,7 +1094,8 @@ test('wide window: the headline and the lead can be selected, the wheel scrolls 
 });
 
 test('touch with the outage notice: no snapping, every drag stays where the finger left it', async ({ browser }) => {
-  const context = await browser.newContext({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
+  // A tall tablet: every step fits it, so the page snaps there.
+  const context = await browser.newContext({ hasTouch: true, isMobile: true, viewport: { width: 800, height: 1280 } });
   const page = await context.newPage();
   await page.route('**/realms/**', (route) => route.abort());
   await page.goto('/');

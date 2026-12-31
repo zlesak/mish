@@ -12,7 +12,8 @@
   "signIn": {
     "title": "Models are for signed-in users only",
     "text": "Sign in and you will come straight back here.",
-    "button": "Sign in"
+    "button": "Sign in",
+    "about": "No university account? Who MISH is for"
   },
   "state": {
     "draft": "Draft",

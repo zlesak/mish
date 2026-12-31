@@ -43,10 +43,12 @@ export interface AppHeaderProps {
    * text (the current module, "Menu"), `name` its accessible name (it starts with the label). `load` fetches the sheet
    * the button opens and resolves to what renders it; the header keeps it open until `close`. When it does not arrive
    * or cannot be rendered, the button opens the navigation and the actions under the header instead. `loadingLabel` is
-   * said while a slow load runs. Without `phoneMenu` they stay in the row.
+   * said while a slow load runs. Without `phoneMenu` they stay in the row. Without a `label` the menu is compact: the
+   * button is the icon alone, what of the actions has `data-phone-keep` stays in the row before it, and the button is
+   * no target of the tour.
    */
   phoneMenu?: {
-    label: string;
+    label?: string;
     name: string;
     loadingLabel: string;
     load: () => Promise<(close: () => void) => ReactNode>;
@@ -148,8 +150,8 @@ export function AppHeader({ brand, navigationLabel, navItems, skipLinkLabel, act
   const [open, setOpen] = useState(false);
   const [failed, setFailed] = useState(false);
   const [sheet, setSheet] = useState<((close: () => void) => ReactNode) | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [slow, setSlow] = useState(false);
+  // The load has taken long enough to be shown.
+  const [busy, setBusy] = useState(false);
   const loadingRef = useRef(false);
   // Read where the state of the last render is too old: a load on hover may fail while one on click runs.
   const failedRef = useRef(false);
@@ -183,11 +185,12 @@ export function AppHeader({ brand, navigationLabel, navItems, skipLinkLabel, act
   const openSheet = () => {
     if (!phoneMenu || loadingRef.current) return;
     loadingRef.current = true;
-    setLoading(true);
-    setSlow(false);
+    const slow = setTimeout(() => setBusy(true), SLOW_MS);
     const done = () => {
+      clearTimeout(slow);
+      clearTimeout(timer);
       loadingRef.current = false;
-      setLoading(false);
+      setBusy(false);
     };
     // A file that neither arrives nor fails: the panel opens, and what comes after that does not replace it.
     let late = false;
@@ -198,14 +201,12 @@ export function AppHeader({ brand, navigationLabel, navItems, skipLinkLabel, act
     }, GIVE_UP_MS);
     phoneMenu.load().then(
       (render) => {
-        clearTimeout(timer);
         if (late) return;
         done();
         if (failedRef.current) openPanel();
         else setSheet(() => render);
       },
       (error: unknown) => {
-        clearTimeout(timer);
         giveUp(error);
         if (late) return;
         done();
@@ -213,12 +214,6 @@ export function AppHeader({ brand, navigationLabel, navItems, skipLinkLabel, act
       },
     );
   };
-  useEffect(() => {
-    if (!loading) return undefined;
-    const timer = setTimeout(() => setSlow(true), SLOW_MS);
-    return () => clearTimeout(timer);
-  }, [loading]);
-  const busy = loading && slow;
   // What the button stands for: the panel once that shows or nothing else can, the sheet otherwise.
   const panel = failed || open;
   // A header that grew wide (a phone turned to its side) has no button: the sheet would belong to nothing.
@@ -255,6 +250,52 @@ export function AppHeader({ brand, navigationLabel, navItems, skipLinkLabel, act
   const onClick = (event: MouseEvent) => {
     if ((event.target as Element).closest('a')) setOpen(false);
   };
+  // The tour points at the account and at the navigation: on a phone both are behind this button.
+  const menu = phoneMenu && (
+    <span key="menu" className={styles.phoneMenu} data-tour={phoneMenu.label && 'account'}>
+      <button
+        ref={buttonRef}
+        type="button"
+        className={styles.menuButton}
+        aria-haspopup={panel ? undefined : 'dialog'}
+        aria-expanded={expanded}
+        aria-controls={panel ? panelId : undefined}
+        aria-label={phoneMenu.name}
+        aria-busy={busy || undefined}
+        data-tour={phoneMenu.label && 'nav'}
+        onPointerEnter={prefetch}
+        onClick={() => {
+          // Safari gives a clicked button no focus: the sheet returns it to what had it.
+          focusButton();
+          if (open || failed) setOpen(!open);
+          else openSheet();
+        }}
+      >
+        {phoneMenu.label && <span className={styles.menuLabel}>{phoneMenu.label}</span>}
+        {busy ? <span className={styles.spinner} aria-hidden="true" /> : <Icon name="menu" />}
+      </button>
+      <span role="status">{busy ? phoneMenu.loadingLabel : null}</span>
+    </span>
+  );
+  // display: contents on a wide header (no box of its own); the collapsible panel on a narrow one.
+  const rest = (
+    <div key="panel" id={panelId} className={styles.panel} data-open={open} onClick={onClick}>
+      {navItems.length > 0 ? (
+        <nav aria-label={navigationLabel} className={styles.nav} data-tour="nav">
+          <ul>
+            {navItems.map((item) => (
+              <li key={item.id}>
+                <a href={item.href} aria-current={item.isCurrent ? 'page' : undefined}>
+                  {item.label}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </nav>
+      ) : null}
+      {actions ? <div className={styles.actions}>{actions}</div> : null}
+    </div>
+  );
   return (
     // #456: the tour's highlight of a target in the header takes a colour for the stage's (Tour.module.css).
     <header ref={headerRef} className={styles.header} data-tour-surface="stage">
@@ -272,68 +313,11 @@ export function AppHeader({ brand, navigationLabel, navItems, skipLinkLabel, act
         onKeyDown={onKeyDown}
       >
         <a ref={brandRef} href={brand.href} className={styles.brand}>
-          {brand.logo ? (
-            <img
-              src={brand.logo.src}
-              width={brand.logo.width}
-              height={brand.logo.height}
-              alt=""
-              className={styles.brandLogo}
-            />
-          ) : null}
+          {brand.logo && <img {...brand.logo} alt="" />}
           {brand.label}
         </a>
-        {phoneMenu ? (
-          // The tour points at the account and at the navigation: on a phone both are behind this button.
-          <span className={styles.phoneMenu} data-tour="account">
-            <button
-              ref={buttonRef}
-              type="button"
-              className={styles.menuButton}
-              aria-haspopup={panel ? undefined : 'dialog'}
-              aria-expanded={expanded}
-              aria-controls={panel ? panelId : undefined}
-              aria-label={phoneMenu.name}
-              aria-busy={busy || undefined}
-              data-tour="nav"
-              onPointerEnter={prefetch}
-              onClick={() => {
-                // Safari gives a clicked button no focus: the sheet returns it to what had it.
-                focusButton();
-                if (open) setOpen(false);
-                else if (failed) setOpen(true);
-                else openSheet();
-              }}
-            >
-              <span className={styles.menuLabel}>{phoneMenu.label}</span>
-              {busy ? <span className={styles.spinner} aria-hidden="true" /> : <Icon name="menu" />}
-            </button>
-            <span role="status" className={styles.announced}>
-              {busy ? phoneMenu.loadingLabel : null}
-            </span>
-          </span>
-        ) : null}
-        {/* display: contents on a wide header (no box of its own); the collapsible panel on a narrow one. */}
-        <div id={panelId} className={styles.panel} data-open={open} onClick={onClick}>
-          {navItems.length > 0 ? (
-            <nav aria-label={navigationLabel} className={styles.nav} data-tour="nav">
-              <ul className={styles.navList}>
-                {navItems.map((item) => (
-                  <li key={item.id}>
-                    <a
-                      href={item.href}
-                      aria-current={item.isCurrent ? 'page' : undefined}
-                      className={cx(styles.navLink, item.isCurrent && styles.current)}
-                    >
-                      {item.label}
-                    </a>
-                  </li>
-                ))}
-              </ul>
-            </nav>
-          ) : null}
-          {actions ? <div className={styles.actions}>{actions}</div> : null}
-        </div>
+        {/* The order of the keyboard is the order on the screen: a compact button comes after what stays. */}
+        {phoneMenu && !phoneMenu.label && !open ? [rest, menu] : [menu, rest]}
       </div>
       {sheet ? (
         <SheetBoundary

@@ -11,6 +11,8 @@ export interface SignInTexts {
   title: string;
   text: string;
   button: string;
+  /** The link to the passage of the landing page that says for whom MISH is. */
+  about: string;
 }
 
 /**
@@ -41,7 +43,7 @@ export function SignInGate({
           title={texts.title}
           action={<Button onPress={() => void viewer.signIn()}>{texts.button}</Button>}
         >
-          {texts.text}
+          {texts.text} <a href="/#for-whom">{texts.about}</a>
         </Notification>
       )}
     </Page>

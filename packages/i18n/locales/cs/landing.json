@@ -12,7 +12,8 @@
   "stage": {
     "hint": "Táhněte a otáčejte",
     "loading": "Model se načítá…",
-    "late": "Model ještě není k dispozici, kvíz pokračuje s názvy."
+    "late": "Model ještě není k dispozici, kvíz pokračuje s názvy.",
+    "tooSmall": "Celá ukázka potřebuje větší okno."
   },
   "chapter": {
     "title": "Čtete a kost se natáčí s vámi",
@@ -55,7 +56,9 @@
       "condylusMedialis": "vnitřní kondyl",
       "faciesPatellaris": "styčná plocha pro čéšku"
     },
-    "notRight": "Tohle není správně"
+    "notRight": "Tohle není správně",
+    "rightLetter": "Správně je {letter}, {name}.",
+    "rightName": "Správně je {name}."
   },
   "features": {
     "label": "Kde a jak MISH funguje",
@@ -95,5 +98,12 @@
   "facultyFimAlt": "Fakulta informatiky a managementu Univerzity Hradec Králové",
   "facultyLfhkAlt": "Lékařská fakulta v Hradci Králové Univerzity Karlovy",
   "newWindow": "(otevře se v novém okně)",
-  "info": "Informace o aplikaci"
+  "info": "Informace o aplikaci",
+  "forWhom": {
+    "title": "Pro koho je MISH",
+    "who": "Pro studenty a vyučující Univerzity Hradec Králové a Univerzity Karlovy. Přihlašuje se univerzitním účtem.",
+    "without": "Bez účtu si vyzkoušíte ukázku na této stránce. S dotazem se obraťte na provozovatele uvedeného na stránce {contact}.",
+    "teachers": "Učíte a chcete tvořit obsah? Požádejte správce o zařazení do skupiny učitelů v univerzitním přihlašovacím systému a potom se znovu přihlaste.",
+    "contact": "Kontakt"
+  }
 }

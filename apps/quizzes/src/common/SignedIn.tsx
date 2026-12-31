@@ -23,6 +23,7 @@ export function SignedIn({
         title: t('signIn.title'),
         text: t('signIn.text'),
         button: t('signIn.button'),
+        about: t('signIn.about'),
       }}
     >
       {children}

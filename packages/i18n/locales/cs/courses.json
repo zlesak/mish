@@ -6,7 +6,8 @@
   "signIn": {
     "title": "Kurzy jsou pro přihlášené",
     "text": "Po přihlášení uvidíte kurzy, které můžete číst.",
-    "button": "Přihlásit se"
+    "button": "Přihlásit se",
+    "about": "Nemáte univerzitní účet? Pro koho je MISH"
   },
   "retry": "Zkusit znovu",
   "state": {
