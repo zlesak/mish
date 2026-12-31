@@ -1,4 +1,5 @@
 import { useTranslation } from '@mish/i18n';
+import { Button } from '@mish/ui/button';
 import { areaName, areaText, findArea, visibleAreas, type AreaLabels, type ViewerArea } from './areas';
 import type { ViewerSettings } from './viewerProps';
 import styles from './ModelViewer.module.css';
@@ -24,6 +25,7 @@ export function CorrectAreaNote({
   areaLabels,
   onModel = true,
   failed = false,
+  onShow,
 }: {
   areas: readonly ViewerArea[];
   correctArea: ViewerSettings['correctArea'];
@@ -32,6 +34,8 @@ export function CorrectAreaNote({
   onModel?: boolean;
   /** The highlight could not be drawn, the outline with it. */
   failed?: boolean;
+  /** Turns the camera to the correct area (#1001); absent = there is nothing else to turn it to. */
+  onShow?: () => void;
 }) {
   const { t } = useTranslation('viewer');
   const area = correctArea ? findArea(visibleAreas(areas, areaLabels), correctArea.textureId, correctArea.color) : null;
@@ -43,6 +47,14 @@ export function CorrectAreaNote({
         : onModel
           ? `${t('areas.correct', { name: text })}. ${t('areas.legendCorrect')}`
           : t('areas.correct', { name: text })}
+      {onShow && !failed ? (
+        <>
+          {' '}
+          <Button variant="secondary" onPress={onShow}>
+            {t('areas.showCorrect')}
+          </Button>
+        </>
+      ) : null}
     </p>
   ) : null;
 }

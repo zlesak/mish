@@ -174,7 +174,12 @@ export async function uploadFileViaApi(api: APIRequestContext, file: UploadFile)
  */
 export async function createModelViaApi(
   api: APIRequestContext,
-  { name, publish, pictured = false }: { name: string; publish: boolean; pictured?: boolean },
+  {
+    name,
+    publish,
+    pictured = false,
+    oriented = false,
+  }: { name: string; publish: boolean; pictured?: boolean; oriented?: boolean },
 ): Promise<string> {
   const [obj, main, areas, csv] = allModelFiles();
   // A picture for the lists (MOD-041), as the form of a browser with WebGL would draw one.
@@ -195,7 +200,16 @@ export async function createModelViaApi(
   };
   const headers = { 'Idempotency-Key': randomUUID() };
   const created = await withinUploadLimit(() =>
-    api.post('/api/models', { headers, data: { name, files, ...(picture && { picture }) } }),
+    api.post('/api/models', {
+      headers,
+      data: {
+        name,
+        files,
+        ...(picture && { picture }),
+        // #1001: only a model with an orientation has the view cube.
+        ...(oriented && { orientation: { front: '+z', up: '+y' } }),
+      },
+    }),
   );
   const processed = await settle(api, (await expectOk(created, `create model ${name}`)) as Operation);
   const modelId = processed.resource?.id;

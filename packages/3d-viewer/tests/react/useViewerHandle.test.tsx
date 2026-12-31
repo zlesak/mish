@@ -8,7 +8,7 @@ import type { ModelViewerHandle } from '../../src/react/viewerProps';
 
 const head = { textureId: 'parts', color: '#ff0000', label: 'Hlavice' };
 
-function setup(controller: Partial<ViewerController> | null = null) {
+function setup(controller: Partial<ViewerController> | null = null, highlight: typeof head | null = null) {
   const ref = createRef<ModelViewerHandle>();
   const selectArea = vi.fn();
   const pendingRef: { current: HighlightRequest | null } = { current: null };
@@ -16,7 +16,7 @@ function setup(controller: Partial<ViewerController> | null = null) {
     ({ activeModelId }) =>
       useViewerHandle(
         ref,
-        { activeModelId, areas: [head], areaLabels: 'names' },
+        { activeModelId, areas: [head], areaLabels: 'names', highlight },
         { selectArea, pendingRef },
         controller as ViewerController | null,
       ),
@@ -33,6 +33,14 @@ describe('useViewerHandle', () => {
     expect(handle().highlightArea('a', 'parts', '#123456')).toBe(false);
     expect(selectArea.mock.calls).toEqual([[head]]);
     warn.mockRestore();
+  });
+
+  it('#1001: the area already chosen brings the camera back to it; another one is left to the choice', () => {
+    const focusSelectedArea = vi.fn(() => Promise.resolve(true));
+    setup({ focusSelectedArea }).handle().highlightArea('a', 'parts', '#ff0000');
+    expect(focusSelectedArea).not.toHaveBeenCalled();
+    setup({ focusSelectedArea }, head).handle().highlightArea('a', 'parts', '#ff0000');
+    expect(focusSelectedArea).toHaveBeenCalledTimes(1);
   });
 
   it('keeps a highlight of another model until that one is active', () => {
