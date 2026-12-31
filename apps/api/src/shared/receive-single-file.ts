@@ -34,7 +34,7 @@ export interface FilePart {
 
 export interface Taken<T> {
   readonly value: T;
-  /** Removes what was stored, for an upload that was refused or cut meanwhile. */
+  /** Removes what was stored, for an upload that was refused or cut meanwhile; it logs its own failure. */
   discard(): Promise<unknown>;
 }
 
@@ -151,7 +151,7 @@ export async function receiveSingleFile<T>(
         // busboy sets it when the part reaches its `fileSize`, one byte past `maxBytes`.
         const tooLarge = (stream as Readable & { truncated?: boolean }).truncated === true;
         if (!answered && !tooLarge) return settle(ok({ value, lost: () => lost }));
-        // A failed discard is the caller's to log; it must not end up unhandled.
+        // eslint-disable-next-line mish/no-dropped-rejection -- `discard` logs its own failure, see Taken
         void discard().catch(() => undefined);
         if (tooLarge) settle(err(storageFailure(undefined, true, safeFileName(info.filename), limits.maxBytes)));
       };
