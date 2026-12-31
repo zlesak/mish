@@ -577,7 +577,9 @@ export function computeAreaFocus(input: {
   const preferred = (input.view.preferred ?? []).filter((d) => length(d) > 0).map((d) => offPole(normalize(d)));
   // Seen from about where the camera will stand.
   const eye = { centre, distance: focusDistance(modelRadius * 0.6, input.view) };
-  const chosen = chooseView(samples, model.hidden, preferred, [offPole(normal), ...viewCandidates()], eye);
+  // In a result the correct area stays well visible; the chosen one is added only where that holds.
+  const must = other ? viewSamples(tris, parts, 1, 0) : undefined;
+  const chosen = chooseView(samples, model.hidden, preferred, [offPole(normal), ...viewCandidates()], eye, must);
 
   const plan = occlusionPlan(model.triangles);
   const rays: Sample[] = [];

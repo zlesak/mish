@@ -134,3 +134,10 @@ it('#875: in a window narrow and low the model leaves room for the bar below it'
 it('#875: the list of areas ends after a whole option', () => {
   expect(row).toMatch(/\.areas > \.list \{[^}]*max-block-size: calc\(5 \* var\(--mish-size-target-min\)\);/);
 });
+
+describe('#1001 the focus rings around the view cube, on the navy stage', () => {
+  it('are the light ring of the stage, on the cube and on its two buttons', () => {
+    expect(css).toMatch(/\.cubeSpace \{[^}]*outline: var\(--mish-focus-width\) solid var\(--mish-color-on-stage\);/);
+    expect(css).toMatch(/\.cubeTool\.cubeTool:focus-visible \{\s*outline-color: var\(--mish-color-on-stage\);/);
+  });
+});

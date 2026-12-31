@@ -121,6 +121,20 @@ describe('#1001 the camera for a chosen area', () => {
     expect(dot(both, [0, 0, 1])).toBeGreaterThan(0.25);
   });
 
+  // The chosen area in several parts on the other side must not outvote the one correct part.
+  for (const count of [3, 4])
+    it(`a result with the chosen area in ${count} parts opposite: the correct one is well visible`, () => {
+      const parts: Vec3[] = [
+        [0, 0, -1],
+        [0, 0.8, -1],
+        [0, -0.8, -1],
+        [-0.6, 0, -1],
+      ];
+      const chosen = (p: Vec3) => parts.slice(0, count).some((axis) => around(axis, 0.22)(p));
+      for (const with_ of [view, PHONE])
+        expect(dot(focusOn(around([0, 0, 1], 0.5), with_, chosen).direction, [0, 0, 1])).toBeGreaterThan(0.7);
+    });
+
   it('a result with the two on opposite sides looks at the correct one', () => {
     const both = focusOn(around([0, 0, -1], 0.3), view, around([0, 0, 1], 0.3)).direction;
     expect(dot(both, [0, 0, -1])).toBeGreaterThan(0.7);

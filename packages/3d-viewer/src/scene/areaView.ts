@@ -52,8 +52,9 @@ export interface ChosenView {
 /**
  * The direction (from the model towards the camera) an area is looked at from: the first of `preferred` showing
  * enough of what the best direction shows and as many of its parts, else the best one. A direction shows the area as much as its visible
- * samples turn towards it, more when it shows every part, less when it looks from above or below. `null` when no
- * direction shows anything.
+ * samples turn towards it, more when it shows every part, less when it looks from above or below. With `must` (the
+ * correct area of a result) only directions that show it well are taken, however much of `samples` another one would
+ * show. `null` when no direction shows anything.
  */
 export function chooseView(
   samples: readonly ViewSample[],
@@ -61,10 +62,38 @@ export function chooseView(
   preferred: readonly Vec3[] = [],
   others: readonly Vec3[] = viewCandidates(),
   eye?: { centre: Vec3; distance: number },
+  must?: readonly ViewSample[],
 ): ChosenView | null {
+  const views = [...preferred, ...others];
+  let allowed: (direction: Vec3) => boolean = () => true;
+  if (must) {
+    const own = scorer(must, hidden, eye);
+    const scores = new Map(views.map((direction) => [direction, own(direction)]));
+    let top = { value: 0, parts: 0 };
+    for (const view of scores.values()) if (view.value > top.value + 1e-9) top = view;
+    allowed = (direction) => {
+      const view = scores.get(direction)!;
+      return view.value >= top.value * KEEP_SHARE && view.parts >= top.parts;
+    };
+  }
+  const score = scorer(samples, hidden, eye);
+  const kept = preferred.filter(allowed).map(score);
+  let best = { value: 0, direction: [0, 0, 1] as Vec3, seen: [] as ViewSample[], parts: 0 };
+  for (const view of [...kept, ...others.filter(allowed).map(score)]) if (view.value > best.value + 1e-9) best = view;
+  if (best.value === 0) return null;
+  const view = kept.find((k) => k.value >= best.value * KEEP_SHARE && k.parts >= best.parts) ?? best;
+  return { direction: view.direction, seen: view.seen };
+}
+
+/** How much of the area of `samples` a direction shows (see {@link chooseView}). */
+function scorer(
+  samples: readonly ViewSample[],
+  hidden: (sample: ViewSample, direction: Vec3) => boolean,
+  eye: { centre: Vec3; distance: number } | undefined,
+) {
   const partWeight = new Map<number, number>();
   for (const s of samples) if (s.part >= 0) partWeight.set(s.part, (partWeight.get(s.part) ?? 0) + s.weight);
-  const score = (direction: Vec3) => {
+  return (direction: Vec3) => {
     let shown = 0;
     const seen: ViewSample[] = [];
     const perPart = new Map<number, number>();
@@ -84,12 +113,6 @@ export function chooseView(
     const steep = Math.max(0, Math.abs(direction[1]) - STEEP) / (1 - STEEP);
     return { value: seen.length ? (shown + bonus) * (1 - STEEP_PENALTY * steep) : 0, direction, seen, parts };
   };
-  const kept = preferred.map(score);
-  let best = { value: 0, direction: [0, 0, 1] as Vec3, seen: [] as ViewSample[], parts: 0 };
-  for (const view of [...kept, ...others.map(score)]) if (view.value > best.value + 1e-9) best = view;
-  if (best.value === 0) return null;
-  const view = kept.find((k) => k.value >= best.value * KEEP_SHARE && k.parts >= best.parts) ?? best;
-  return { direction: view.direction, seen: view.seen };
 }
 
 /** Voxels along the longest side of the model. */

@@ -111,6 +111,7 @@
     "otherTexture": "Textura {n}",
     "description": "Popis pro studenty",
     "chapters": "Kapitoly s tímto modelem",
+    "allChapters": "Všechny kapitoly s tímto modelem ({count})",
     "usage": {
       "title": "Kde se model používá",
       "none": "Model zatím nepoužívá žádná kapitola ani kvíz.",

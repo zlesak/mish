@@ -111,6 +111,7 @@
     "otherTexture": "Texture {n}",
     "description": "Description for students",
     "chapters": "Chapters with this model",
+    "allChapters": "All chapters with this model ({count})",
     "usage": {
       "title": "Where the model is used",
       "none": "No chapter or quiz uses the model yet.",

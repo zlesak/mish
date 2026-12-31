@@ -581,7 +581,8 @@
 
 /* Focus may sit on a face turned away: the whole cube shows the ring, the caption names the face. */
 .viewCube:has(.cubeFace:focus-visible, .cubeCell:focus-visible) .cubeSpace {
-  outline: var(--mish-focus-width) solid var(--mish-color-focus);
+  /* Around the cube is the navy stage. */
+  outline: var(--mish-focus-width) solid var(--mish-color-on-stage);
   outline-offset: calc(-1 * var(--mish-focus-width));
 }
 
@@ -720,6 +721,11 @@
   min-block-size: var(--cube-tool);
   padding: 0;
   background: color-mix(in srgb, var(--mish-color-surface) 80%, transparent);
+}
+
+/* Their ring is on the navy stage, where the usual one is too faint. */
+.cubeTool.cubeTool:focus-visible {
+  outline-color: var(--mish-color-on-stage);
 }
 
 /* Their tooltips below them: above, the stage's top edge would clip them. */

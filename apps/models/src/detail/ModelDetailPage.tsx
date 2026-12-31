@@ -247,6 +247,12 @@ function Detail({ Page, NotFound, basePath, events, Waiting }: RemoteAppProps) {
                     </li>
                   ))}
                 </ul>
+                {chapters.data.total > chapters.data.elements.length ? (
+                  // The list of chapters filters by the model and holds only what the reader may open.
+                  <a href={`/chapters?model=${encodeURIComponent(modelId)}`}>
+                    {t('detail.allChapters', { count: chapters.data.total })}
+                  </a>
+                ) : null}
               </section>
             ) : null}
 
