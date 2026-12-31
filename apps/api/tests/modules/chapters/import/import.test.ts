@@ -488,12 +488,12 @@ describe('the parts of an import', () => {
 
   it('a second file and fields after the file are ignored', async () => {
     const late = file({}, 'second').replace('parts.zip', 'second.zip');
-    const field = '--lostboundary\r\nContent-Disposition: form-data; name="mainModelId"\r\n\r\nm-none\r\n';
+    // Not sent before the file: read, it would turn the new chapter into an import into another one.
+    const field = '--lostboundary\r\nContent-Disposition: form-data; name="targetChapterId"\r\n\r\nch-none\r\n';
     const res = await send(file({ mainModelId: 'm-pub', unknown: 'x' }) + field + late + END);
     expect(res.status).toBe(202);
-    expect((await t.db.collection(IMPORTS_COLLECTION).find().toArray()).map((d) => d['fileName'])).toEqual([
-      'parts.zip',
-    ]);
+    const stored = await t.db.collection(IMPORTS_COLLECTION).find().toArray();
+    expect(stored).toMatchObject([{ fileName: 'parts.zip', mainModelId: 'm-pub', target: null }]);
     await settle((res.body as { id: string }).id);
   });
 

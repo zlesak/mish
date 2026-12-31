@@ -1,16 +1,16 @@
 import type { Readable } from 'node:stream';
 import busboy from 'busboy';
 import type { Request } from 'express';
+import { safeFileName } from '@mish/model-files';
 import { DATABASE_RETRY_AFTER_S, err, isDatabaseUnavailable, ok, type AppError, type Result } from '@mish/service-kit';
 import { onRequestLost } from './request-lost';
 
 const MB = 1024 * 1024;
-/** Longest value and name of a text field, in bytes; a longer one counts as not sent. */
+/** Longest value of a text field, in bytes; a longer one counts as not sent. */
 const FIELD_BYTES = 128;
-const FIELD_NAME_BYTES = 32;
 
 export interface SingleFileLimits {
-  /** The file part is cut one byte past this, so the one who reads it can tell a larger file and refuse it. */
+  /** The largest file. The part is cut one byte past it, so a store that counts can tell and refuse at once. */
   readonly maxBytes: number;
   /** The whole upload, from the first byte to the answer for its file. */
   readonly maxDurationS: number;
@@ -19,7 +19,11 @@ export interface SingleFileLimits {
 }
 
 export interface FilePart {
-  /** Fails when the upload is cut; what is not read of it is discarded once `onFile` has answered. */
+  /**
+   * The file. `onFile` reads it to its end or answers with a failure: it counts the bytes and refuses a file over
+   * `maxBytes` itself (a larger one ends one byte past it). The stream fails when the upload is cut. A value taken from
+   * a file that turned out larger is discarded and the upload refused all the same.
+   */
   readonly stream: Readable;
   /** As the client sent it, or nothing. */
   readonly fileName: string | undefined;
@@ -93,7 +97,6 @@ export async function receiveSingleFile<T>(
           fields: fieldCount,
           parts: fieldCount + 1,
           fieldSize: FIELD_BYTES,
-          fieldNameSize: FIELD_NAME_BYTES,
           fileSize: limits.maxBytes + 1,
         },
       });
@@ -102,7 +105,8 @@ export async function receiveSingleFile<T>(
     }
     let answered = false;
     let fileSeen = false;
-    const fields: Partial<Record<string, string>> = {};
+    // No inherited names: a field that was not sent is absent, whatever it is called.
+    const fields = Object.create(null) as Partial<Record<string, string>>;
     // The file part being read. A cut upload must END it with an error: busboy does not end its file stream when the
     // request closes early, so whoever reads it would wait forever and what it stored would stay.
     let current: Readable | undefined;
@@ -140,13 +144,22 @@ export async function receiveSingleFile<T>(
       }
       fileSeen = true;
       current = stream;
+      // Counted where busboy hands the bytes to the stream, so whoever reads it decides when and how.
+      let size = 0;
+      const push = stream.push.bind(stream);
+      stream.push = (chunk: Buffer | null, encoding?: BufferEncoding) => {
+        size += chunk?.length ?? 0;
+        return push(chunk, encoding);
+      };
       const take = (answer: FileAnswer<T>) => {
         stream.resume();
         if (!answer.ok) return settle(answer);
         const { value, discard } = answer.value;
-        if (!answered) return settle(ok({ value, lost: () => lost }));
+        const tooLarge = size > limits.maxBytes;
+        if (!answered && !tooLarge) return settle(ok({ value, lost: () => lost }));
         // A failed discard is the caller's to log; it must not end up unhandled.
         void discard().catch(() => undefined);
+        if (tooLarge) settle(err(storageFailure(undefined, true, safeFileName(info.filename), limits.maxBytes)));
       };
       const failed = (error: unknown) => {
         stream.resume();
@@ -165,7 +178,12 @@ export async function receiveSingleFile<T>(
     bb.on('partsLimit', () => undefined);
     bb.on('error', () => cut('MULTIPART_INVALID'));
     bb.on('close', () => {
-      if (!fileSeen) settle(err(withoutFile(fields)));
+      if (fileSeen) return;
+      try {
+        settle(err(withoutFile(fields)));
+      } catch (error) {
+        if (claim()) reject(error as Error);
+      }
     });
     onRequestLost(request, () => {
       lost = true;

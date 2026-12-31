@@ -65,10 +65,54 @@ describe('receiveSingleFile', () => {
     expect(result.ok && result.value.lost()).toBe(false);
   });
 
-  it('cuts the file one byte past the limit', async () => {
-    const { request } = await send(whole(Buffer.alloc(5000, 1)));
-    const result = await receiveSingleFile(request, LIMITS, taken);
-    expect(result.ok && result.value.value.length).toBe(1001);
+  it.each([
+    [1000, 1000],
+    [1001, 1001],
+    [500_000, 1001],
+  ])(
+    'a file of %i bytes, limit 1000: %i are read; a value taken from a larger one is discarded',
+    async (size, read) => {
+      const { request } = await send(whole(Buffer.alloc(size, 1)));
+      const discarded = vi.fn(discard);
+      let length = 0;
+      const result = await receiveSingleFile(request, LIMITS, async (part) => {
+        length = (await buffer(part.stream)).length;
+        return ok({ value: length, discard: discarded });
+      });
+      expect(length).toBe(read);
+      const refused = { ok: false, error: { code: 'FILE_TOO_LARGE', params: { fileName: 'a.bin', maxMegabytes: 0 } } };
+      expect(result).toMatchObject(size > 1000 ? refused : { ok: true });
+      expect(discarded).toHaveBeenCalledTimes(size > 1000 ? 1 : 0);
+    },
+  );
+
+  it('the deadline ends with the answer: a connection still sending is not closed later', async () => {
+    // The part is complete, the rest of the declared body is still to come.
+    const { request } = await send(whole('abc').subarray(0, -4), 4000);
+    const result = await receiveSingleFile(request, { ...LIMITS, maxDurationS: 0.5 }, taken);
+    expect(result.ok).toBe(true);
+    await new Promise((resolve) => setTimeout(resolve, 700));
+    expect(request.destroyed).toBe(false);
+  });
+
+  it('a field sent after the file or never sent is absent, whatever its name', async () => {
+    const late = '\r\n--lostboundary\r\nContent-Disposition: form-data; name="late"\r\n\r\nv';
+    const { request } = await send(whole(`abc${late}`));
+    let fields!: FilePart['fields'];
+    await receiveSingleFile(request, { ...LIMITS, fieldNames: new Set(['late', 'constructor']) }, (part) => {
+      fields = part.fields;
+      return taken(part);
+    });
+    await over(request);
+    expect([fields['late'], fields['constructor']]).toEqual([undefined, undefined]);
+  });
+
+  it('what naming the missing thing throws is thrown', async () => {
+    const { request } = await send(PART_END);
+    const withoutFile = () => {
+      throw new Error('broken');
+    };
+    await expect(receiveSingleFile(request, LIMITS, taken, withoutFile)).rejects.toThrow('broken');
   });
 
   it.each([
