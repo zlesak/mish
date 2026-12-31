@@ -33,10 +33,11 @@
   }
 
   /* Its own controls are in sight where they are: focusing one must not scroll the page. While one has the focus, only
-     the header's room is kept clear (none where it has left or doesn't stay), not the row's own. `html` outweighs the
-     header's rules. */
+     what really covers is kept clear: the header (none where it has left or doesn't stay), not the row's own room, and
+     at the bottom the cookie strip and the save bar without the space kept above them. `html` outweighs those rules. */
   html:root:has(.mish-editor-toolbar :focus) {
-    scroll-padding-block-start: var(--mish-header-offset, 0);
+    scroll-padding-block: var(--mish-header-offset, 0)
+      calc(var(--mish-cookie-bar-height, 0rem) + var(--mish-save-bar-height, 0rem));
   }
 }
 

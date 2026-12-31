@@ -52,7 +52,7 @@ describe('the toolbar of a long chapter', () => {
     );
     // #917: with the margin of its own the page moved where the row stands low in the window, above the save bar.
     expect(tall).toMatch(
-      /html:root:has\(\.mish-editor-toolbar :focus\) \{\s*scroll-padding-block-start: var\(--mish-header-offset, 0\);/,
+      /html:root:has\(\.mish-editor-toolbar :focus\) \{\s*scroll-padding-block: var\(--mish-header-offset, 0\)\s+calc\(var\(--mish-cookie-bar-height, 0rem\) \+ var\(--mish-save-bar-height, 0rem\)\);/,
     );
     expect(css).not.toContain('scroll-margin');
   });

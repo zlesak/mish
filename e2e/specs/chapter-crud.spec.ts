@@ -602,6 +602,60 @@ test(
           }
         });
       }
+
+      await test.step('768 wide: larger text, the same width', async () => {
+        await page.setViewportSize({ width: 768, height: 1024 });
+        await openEditor(page, `/chapters/${id}/edit`);
+        await cell.click();
+        for (const size of ['125%', '150%', '100%']) {
+          await page.evaluate((value) => (document.documentElement.style.fontSize = value), size);
+          await settled(page);
+          await expect.poll(overflow, size).toBeLessThanOrEqual(0);
+          await expect(button(t.toolbar.more)).toBeInViewport({ ratio: 1 });
+        }
+      });
+    });
+  },
+);
+
+// #917: in a table "Další" holds more items than a phone's window is high.
+test(
+  'the last item of "Další" in a table is reached and pressed on a small phone (#917)',
+  { tag: ['@chapters', '@stack', '@cross-browser'] },
+  async ({ page }) => {
+    test.slow();
+    await withTableChapter(async (id) => {
+      const toolbar = page.getByRole('toolbar', { name: t.toolbar.label });
+      for (const [width, height] of [
+        [390, 664],
+        [320, 568],
+      ] as const) {
+        await test.step(`${width} × ${height}`, async () => {
+          await page.setViewportSize({ width, height });
+          await openEditor(page, `/chapters/${id}/edit`);
+          await editorBox(page).locator('td').first().click();
+          await settled(page);
+          await toolbar.getByRole('button', { name: t.toolbar.more, exact: true }).click();
+          const menu = page.getByRole('menu');
+          const last = menu.getByRole('menuitem').last();
+          await expect(last).toHaveText(t.toolbar.orderedList);
+          await expect(last).not.toBeInViewport({ ratio: 1 });
+          const place = await page.evaluate(() => window.scrollY);
+          // The pointer over the list; a locator's hover would scroll the page to it first.
+          const list = (await menu.boundingBox())!;
+          await page.mouse.move(list.x + list.width / 2, list.y + list.height / 2);
+          await page.mouse.wheel(0, 2000);
+          await expect(last).toBeInViewport({ ratio: 1 });
+          expect(await page.evaluate(() => window.scrollY)).toBe(place);
+          // Where it is: a locator's press would scroll to it first.
+          const box = (await last.boundingBox())!;
+          await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+          await expect(editorBox(page).locator('td ol')).toHaveCount(1);
+          // Undone for the next size: nothing is saved.
+          await page.keyboard.press('ControlOrMeta+z');
+          await expect(editorBox(page).locator('td ol')).toHaveCount(0);
+        });
+      }
     });
   },
 );
@@ -633,6 +687,22 @@ test(
           expect(await page.evaluate(() => window.scrollY)).toBe(place);
         });
       }
+
+      await test.step('390 × 844: the toolbar ends just above the save bar', async () => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        await openEditor(page, `/chapters/${id}/edit`);
+        await toolbar.evaluate((bar) => {
+          const save = getComputedStyle(document.documentElement).getPropertyValue('--mish-save-bar-height');
+          const cookie = getComputedStyle(document.documentElement).getPropertyValue('--mish-cookie-bar-height');
+          const covered = window.innerHeight - parseFloat(save || '0') - parseFloat(cookie || '0');
+          window.scrollBy(0, bar.getBoundingClientRect().bottom - covered + 2);
+        });
+        await settled(page);
+        const place = await page.evaluate(() => window.scrollY);
+        await toolbar.getByLabel(t.toolbar.blockType).focus();
+        await settled(page);
+        expect(await page.evaluate(() => window.scrollY)).toBe(place);
+      });
     });
   },
 );

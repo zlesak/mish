@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // The toolbar in a table where the row is narrow (#917). jsdom has no layout: every item of the row is 50 px wide.
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeAll, expect, it, vi } from 'vitest';
 import { I18nextProvider, type I18n } from '@mish/i18n';
@@ -14,6 +14,7 @@ beforeAll(async () => {
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 const tools: ToolbarTool[] = ['bold', 'italic'].map((id) => ({
@@ -24,11 +25,12 @@ const tools: ToolbarTool[] = ['bold', 'italic'].map((id) => ({
   onPress() {},
 }));
 
-/** A row `width` px wide: the names of its items, and a way to move the caret into a table and out. */
+/** A row `width` px wide, its items `text` px each: the names of its items, and a way to move the caret into a table and out. */
 function row(width: number) {
+  let text = 50;
   vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(width);
   vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(function (this: HTMLElement) {
-    return this.querySelectorAll('select, button').length * 50;
+    return this.querySelectorAll('select, button').length * text;
   });
   const rowAdd = vi.fn();
   const toolbar = (inTable: boolean) => {
@@ -48,6 +50,7 @@ function row(width: number) {
   const view = render(toolbar(false));
   return {
     rowAdd,
+    textSize: (px: number) => (text = px),
     enterTable: (inTable = true) => view.rerender(toolbar(inTable)),
     names: () =>
       [...screen.getByRole('toolbar').querySelectorAll('select, button')].map(
@@ -97,4 +100,27 @@ it('#917: where only the table tools do not fit, "Další" stands outside a tabl
   expect(outside).toEqual(['Typ bloku', 'bold', 'Vložit', 'Další']);
   enterTable();
   expect(names()).toEqual(outside);
+});
+
+it('#917: a change of the text size alone, seen in the words of its menus, is measured again', () => {
+  let measured = () => {};
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      constructor(callback: () => void) {
+        measured = callback;
+      }
+      observe() {}
+      disconnect() {}
+    },
+  );
+  let words = 66;
+  vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(() => words);
+  const { names, textSize } = row(200);
+  act(() => measured());
+  expect(names()).toEqual(['Typ bloku', 'bold', 'Vložit', 'Další']);
+  textSize(62);
+  words = 82;
+  act(() => measured());
+  expect(names()).toEqual(['Typ bloku', 'Vložit', 'Další']);
 });

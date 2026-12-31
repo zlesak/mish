@@ -45,6 +45,12 @@ describe('@mish/ui CSS', () => {
     expect(/\.scroll\s*\{[^}]*position: relative;/.test(region)).toBe(true);
   });
 
+  it('#917: a menu longer than the room of its popover scrolls inside it', () => {
+    const menu = readFileSync(path.join(src, 'primitives/Menu/Menu.module.css'), 'utf8');
+    expect(menu).toMatch(/\.popover \{[^}]*flex-direction: column;\s*overflow: hidden;/);
+    expect(menu).toMatch(/\.menu \{[^}]*min-block-size: 0;\s*overflow-y: auto;/);
+  });
+
   it('#253: programmatic focus targets (tabindex=-1 without a role) draw no ring; :focus-visible keeps it for controls', () => {
     const global = readFileSync(path.join(src, 'global.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
     expect(global).toMatch(/:focus-visible\s*\{\s*outline: var\(--mish-focus-width\)/);

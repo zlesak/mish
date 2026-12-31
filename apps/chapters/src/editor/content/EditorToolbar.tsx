@@ -190,7 +190,8 @@ export function EditorToolbar({ ready, tools, blockType, insertItems, tableItems
   }, []);
   // Overflow: how many icon buttons stay in the row and whether the table tools have their own button (everything, until
   // the row measures too wide).
-  const [width, setWidth] = useState(0);
+  // The row's width and height, and the width of "Vložit": a change of the text size alone shows in its words.
+  const [size, setSize] = useState('');
   const [fit, setFit] = useState(Number.POSITIVE_INFINITY);
   const shown = Math.min(fit, tools.length);
   const hasTableMenu = tableItems.some((item) => !item.hidden);
@@ -200,12 +201,14 @@ export function EditorToolbar({ ready, tools, blockType, insertItems, tableItems
     const bar = barRef.current;
     if (!bar || typeof ResizeObserver === 'undefined') return;
     const root = document.documentElement.style;
+    const words = bar.querySelector<HTMLElement>('[data-tool-wrap="insert"]')!;
     const observer = new ResizeObserver(() => {
-      setWidth(bar.clientWidth);
+      setSize(`${bar.clientWidth}x${bar.offsetHeight}x${words.offsetWidth}`);
       // The room it takes at the top while it sticks: 0 while the form is hidden (student preview).
       root.setProperty(TOOLS_HEIGHT_VAR, `${bar.offsetHeight}px`);
     });
     observer.observe(bar);
+    observer.observe(words);
     return () => {
       observer.disconnect();
       root.removeProperty(TOOLS_HEIGHT_VAR);
@@ -230,10 +233,10 @@ export function EditorToolbar({ ready, tools, blockType, insertItems, tableItems
     };
   }, []);
 
-  // A new width or a different set of items measures from the full row again; a row that is too wide loses its last
+  // A new size or a different set of items measures from the full row again; a row that is too wide loses its last
   // button into "Další". A layout effect: it runs before the paint, so nothing flickers. Layout is the external system
   // being measured, which is what an effect is for.
-  const layoutKey = `${width}|${tools.length}|${blockType.value}|${fontsReady}`;
+  const layoutKey = `${size}|${tools.length}|${blockType.value}|${fontsReady}`;
   const measuredRef = useRef('');
   useLayoutEffect(() => {
     const bar = barRef.current;
