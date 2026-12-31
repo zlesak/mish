@@ -55,7 +55,7 @@ describe('import: the encoding of a page', () => {
     ['a wrong one (UTF-8)', '<meta charset="utf-8">'],
   ])('%s: the page comes in with a warning that names it', async (_, meta) => {
     const { skipped } = await run(cp1250(page(meta)));
-    expect(skipped).toEqual([{ code: 'PAGE_ENCODING', source: 'p.html' }]);
+    expect(skipped).toMatchObject([{ code: 'PAGE_ENCODING', source: 'p.html' }]);
   });
 
   it.each(['windows-1250', 'windows-1252', 'utf-8'])(
@@ -66,7 +66,7 @@ describe('import: the encoding of a page', () => {
         Buffer.concat([Buffer.from(before!), Buffer.from([0xff]), Buffer.from(`</p>${after!}`)]),
       );
       expect(texts).toEqual([`${SENTENCE}\uFFFD`]);
-      expect(skipped).toEqual([{ code: 'PAGE_ENCODING', source: 'p.html' }]);
+      expect(skipped).toMatchObject([{ code: 'PAGE_ENCODING', source: 'p.html' }]);
     },
   );
 
@@ -79,7 +79,7 @@ describe('import: the encoding of a page', () => {
       resources: [{ id: 'r1', href: 'p.html', files: [] }],
     });
     const { skipped } = await run(cp1250(page('')), Buffer.from(xml));
-    expect(skipped).toEqual([{ code: 'PAGE_ENCODING', source: 'p.html' }]);
+    expect(skipped).toMatchObject([{ code: 'PAGE_ENCODING', source: 'p.html' }]);
   });
 
   it('the manifest follows its XML declaration', async () => {

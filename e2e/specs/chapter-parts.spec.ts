@@ -82,6 +82,42 @@ for (const { name, width, height } of SIZES) {
   });
 }
 
+test('the first letter after a switch from the list goes where the press was', tags, async ({ page }) => {
+  await openEditor(page, `/chapters/${own.id}/edit`);
+  await byPart(page).click();
+  const name = editorBox(page).locator('[data-bid="e1"]');
+  // The caret was in the text, then in the name of the other subchapter.
+  for (const [before, key, expected] of [
+    ['Tělo je prohnuté', null, `${own.subchapters[0]!}XY`],
+    [own.subchapters[1]!, 'Shift+ArrowLeft', `${own.subchapters[0]!.slice(0, -1)}XY`],
+  ] as const) {
+    await choose(page, row(2));
+    await editorBox(page).getByText(before).click();
+    await choose(page, row(1));
+    // The list focuses its row a frame after the choice; a press before that would lose the focus to it.
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+    // Right of the name's last letter.
+    const end = await name.evaluate((el) => {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      const box = range.getBoundingClientRect();
+      return { x: box.right + 20, y: box.top + box.height / 2 };
+    });
+    await page.mouse.click(end.x, end.y);
+    // The browser may put a caret of its own at the start first; the editor moves it a moment later.
+    await expect
+      .poll(() =>
+        name.evaluate((el) => (el.contains(getSelection()!.anchorNode) ? getSelection()!.anchorOffset : null)),
+      )
+      .toBe(own.subchapters[0]!.length);
+    if (key) await page.keyboard.press(key);
+    await page.keyboard.type('XY');
+    await expect(name).toHaveText(expected);
+    await page.keyboard.press('ControlOrMeta+z');
+    await expect(name).toHaveText(own.subchapters[0]!);
+  }
+});
+
 test('one undo history: undo opens the subchapter it changes', tags, async ({ page }) => {
   await openEditor(page, `/chapters/${own.id}/edit`);
   await byPart(page).click();
@@ -281,6 +317,26 @@ test('a name copied and pasted further down takes the typing', tags, async ({ pa
   await page.keyboard.type('X');
   await expect(editorBox(page).getByRole('heading', { name: `${own.subchapters[1]!}X` })).toBeVisible();
   await expect(line(page, 'Dva hrboly.')).toHaveText('Dva hrboly.');
+});
+
+test('a subchapter cut and pasted elsewhere keeps its id, and nothing stays behind', tags, async ({ page }) => {
+  const last = own.subchapters[2]!;
+  const name = (text: string) => editorBox(page).getByRole('heading', { name: text });
+  await openEditor(page, `/chapters/${own.id}/edit`);
+  await whole(page).click();
+  // Subchapter 3, the one with a model of its own: from the start of its name to the end of its text.
+  await name(last).click();
+  await page.keyboard.press('Home');
+  await line(page, 'Dva hrboly.').click({ modifiers: ['Shift'] });
+  await page.keyboard.press('Shift+End');
+  await page.keyboard.press('ControlOrMeta+x');
+  await expect(name(last)).toHaveCount(0);
+  await expect(editorBox(page).getByRole('heading')).toHaveCount(2);
+  await name(own.subchapters[0]!).click();
+  await page.keyboard.press('Home');
+  await page.keyboard.press('ControlOrMeta+v');
+  await expect(name(last)).toHaveAttribute('data-bid', 'e3');
+  await expect(editorBox(page).getByRole('heading')).toHaveCount(3);
 });
 
 test('Delete on an empty line above a name leaves the caret at its place, out of the names', tags, async ({ page }) => {

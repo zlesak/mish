@@ -898,6 +898,9 @@ export const MoodleImportSummaryMode = {
   append: 'append',
 } as const;
 
+/**
+ * Parametry textu; u stránky `title` = její název v knize, má-li ho.
+ */
 export type MoodleImportSummarySkippedItemParams = { [key: string]: unknown };
 
 export type MoodleImportSummarySkippedItem = {
@@ -909,6 +912,7 @@ export type MoodleImportSummarySkippedItem = {
   code: string;
   /** Místo v archivu (cesta souboru nebo položka manifestu). */
   source?: string;
+  /** Parametry textu; u stránky `title` = její název v knize, má-li ho. */
   params?: MoodleImportSummarySkippedItemParams;
 };
 
@@ -1706,7 +1710,12 @@ export const getImportChapterFromMoodleUrl = () => {
  * velikosti po rozbalení a poměru komprese, cesty mimo archiv, šifrované položky), převod HTML na
  * bloky v1 (ADR 0005 R33) s čištěním whitelistem, SVG očištěné a zobrazované jen přes `<img>`
  * (CH-027). Odmítnutý archiv = `failed` s `ARCHIVE_REJECTED` (`params.reason`), infikovaný
- * `MALWARE_DETECTED`. Po `succeeded` je kapitola (nová jako koncept, nebo cílová) v `resource` a souhrn
+ * `MALWARE_DETECTED`. Když se nepřevezme žádná stránka (CH-028), je `failed` s `CONTENT_INVALID`: v `errors[]`
+ * `CHAPTER_CONTENT_EMPTY` a za ním každá vynechaná část (`code` jako v `MoodleImportSummary.skipped`,
+ * `params.source` = místo v archivu, `params.title` = název
+ * stránky z knihy, má-li ho; při `replace` sem patří i kniha, z níž by přišly jen názvy prázdných stránek, a tehdy
+ * za `CHAPTER_CONTENT_EMPTY` nemusí být nic) a nic se nezapíše. Když v archivu chybí soubory všech stránek, je to
+ * `ARCHIVE_REJECTED` (`noContent`) bez výpisu. Po `succeeded` je kapitola (nová jako koncept, nebo cílová) v `resource` a souhrn
  * (`MoodleImportSummary`) v `result`. Povinný `Idempotency-Key`. Výchozí model nové kapitoly (`mainModelId`)
  * i cíl se posílají jako první části formuláře, před souborem (M2-11, rozhodnutí D1). Vypnutý příznak
  * `chapters.moodle-import` = `404`.
@@ -1796,7 +1805,12 @@ export type ImportChapterFromMoodleMutationVariables = { data: ImportChapterFrom
  * velikosti po rozbalení a poměru komprese, cesty mimo archiv, šifrované položky), převod HTML na
  * bloky v1 (ADR 0005 R33) s čištěním whitelistem, SVG očištěné a zobrazované jen přes `<img>`
  * (CH-027). Odmítnutý archiv = `failed` s `ARCHIVE_REJECTED` (`params.reason`), infikovaný
- * `MALWARE_DETECTED`. Po `succeeded` je kapitola (nová jako koncept, nebo cílová) v `resource` a souhrn
+ * `MALWARE_DETECTED`. Když se nepřevezme žádná stránka (CH-028), je `failed` s `CONTENT_INVALID`: v `errors[]`
+ * `CHAPTER_CONTENT_EMPTY` a za ním každá vynechaná část (`code` jako v `MoodleImportSummary.skipped`,
+ * `params.source` = místo v archivu, `params.title` = název
+ * stránky z knihy, má-li ho; při `replace` sem patří i kniha, z níž by přišly jen názvy prázdných stránek, a tehdy
+ * za `CHAPTER_CONTENT_EMPTY` nemusí být nic) a nic se nezapíše. Když v archivu chybí soubory všech stránek, je to
+ * `ARCHIVE_REJECTED` (`noContent`) bez výpisu. Po `succeeded` je kapitola (nová jako koncept, nebo cílová) v `resource` a souhrn
  * (`MoodleImportSummary`) v `result`. Povinný `Idempotency-Key`. Výchozí model nové kapitoly (`mainModelId`)
  * i cíl se posílají jako první části formuláře, před souborem (M2-11, rozhodnutí D1). Vypnutý příznak
  * `chapters.moodle-import` = `404`.

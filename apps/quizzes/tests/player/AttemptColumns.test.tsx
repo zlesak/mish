@@ -29,7 +29,7 @@ afterEach(() => {
 
 const show = () =>
   render(
-    <AttemptColumns bar="bar" messages={null} foot={<button type="button">next</button>} model={null}>
+    <AttemptColumns bar="bar" messages={null} foot={<button type="button">next</button>} model={null} quizModel={false}>
       <button type="button">under</button>
     </AttemptColumns>,
   );

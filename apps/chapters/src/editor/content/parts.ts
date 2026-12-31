@@ -287,6 +287,55 @@ function putBeforeTitle(view: EditorView, slice: Slice): boolean {
   return true;
 }
 
+/**
+ * The whole subchapters in the selection: from the start of a name to the end of a subchapter's text (or to the start
+ * of the next name). Null for anything less, the name alone included.
+ */
+function wholeParts({ doc, selection }: EditorState): { from: number; to: number } | null {
+  const { $from, $to, empty } = selection;
+  if (empty || $from.depth !== 1 || $from.parentOffset > 0 || !isTitle($from.parent)) return null;
+  const from = $from.before();
+  let to: number;
+  if ($to.depth === 1 && $to.parentOffset === 0 && isTitle($to.parent)) to = $to.before();
+  else {
+    // Still in the name's own block: the name alone, whatever stands under it.
+    if ($to.parentOffset < $to.parent.content.size || $to.index(0) === $from.index(0)) return null;
+    to = $to.after(1);
+    // No more text in its last block (a list, a table), and nothing but empty lines and empty captions up to the next
+    // name.
+    if ((Selection.findFrom(doc.resolve($to.after()), 1, true)?.from ?? Infinity) < to) return null;
+    const blank = (node: PmNode) => ['paragraph', 'caption'].includes(node.type.name) && !node.content.size;
+    for (let next = doc.nodeAt(to); next && blank(next); next = doc.nodeAt(to)) to += next.nodeSize;
+    const next = doc.nodeAt(to);
+    if (next && !isTitle(next)) return null;
+  }
+  return to > from + $from.parent.nodeSize ? { from, to } : null;
+}
+
+/**
+ * Cut of whole subchapters takes them with their names: no empty name stays behind with the id and the model, and the
+ * pasted one, whole blocks, keeps them.
+ */
+function cutParts(view: EditorView, event: ClipboardEvent): boolean {
+  const range = wholeParts(view.state);
+  const data = event.clipboardData;
+  if (!range || !data) return false;
+  event.preventDefault();
+  const { dom, text } = view.serializeForClipboard(view.state.doc.slice(range.from, range.to));
+  data.clearData();
+  data.setData('text/html', dom.innerHTML);
+  data.setData('text/plain', text);
+  const tr = view.state.tr.delete(range.from, range.to);
+  view.dispatch(
+    tr
+      .setSelection(EndLine.at(tr.doc, Math.min(range.from, tr.doc.content.size)))
+      .setMeta(partsKey, { move: true } satisfies PartsMeta)
+      .setMeta('uiEvent', 'cut')
+      .scrollIntoView(),
+  );
+  return true;
+}
+
 /** The body of the part, or its heading's text while the caret is in the heading or there is nothing under it. */
 function selectPart(doc: PmNode, part: Part, caret: number): Selection {
   const start = bodyStart(doc, part);
@@ -323,6 +372,9 @@ interface PartsState {
 }
 
 export const partsKey = new PluginKey<PartsState>('mishParts');
+
+/** Marks the new block ids an edit needed (BlockIds): they go anywhere, like all the editor does by itself. */
+export const BLOCK_IDS_META = 'mishBlockIds';
 
 /** The blocks outside the shown part: out of sight and out of the accessibility tree, but findable by the browser. */
 function hide(doc: PmNode, part: Part): DecorationSet {
@@ -667,7 +719,8 @@ export function partsPlugin(on = false, onRefused: () => void = () => undefined)
       if (!partsKey.getState(state)?.on || !tr.docChanged) return true;
       // Undo, the lists' own moves and what the editor does by itself (ids, a picture just stored) go anywhere.
       if (isHistoryTransaction(tr) || tr.getMeta(partsKey) || tr.getMeta('appendedTransaction')) return true;
-      if (tr.getMeta('addToHistory') === false) return true;
+      // Asked before ProseMirror marks it as appended.
+      if (tr.getMeta('addToHistory') === false || tr.getMeta(BLOCK_IDS_META)) return true;
       const kept = keptOutside(state.doc, tr.doc, shownPart(state));
       if (!kept) onRefused();
       return kept;
@@ -725,6 +778,7 @@ export function partsPlugin(on = false, onRefused: () => void = () => undefined)
         return (event.key === 'ArrowDown' || event.key === 'ArrowRight') && ontoEndLine(view, event.key);
       },
       handleDOMEvents: {
+        cut: cutParts,
         // The line has no place in the DOM's selection: one left from before would be read back, into the heading.
         // Back and Forward of the browser on Windows and Linux: kept from ProseMirror, which would move the caret
         // (Right, into the name) and take the key.
@@ -813,13 +867,17 @@ export function partsPlugin(on = false, onRefused: () => void = () => undefined)
       };
       view.dom.addEventListener('beforematch', found);
       return {
-        // The line left by something that had the focus (a toolbar button, a dialog): the browser's selection still
-        // says where the line was, which is now the name below, and would be read back from there.
+        // Without the focus ProseMirror does not move the browser's selection, and a press where the editor's own
+        // selection already is writes nothing either. One left in a block hidden now (another subchapter shown from
+        // the list) would take the typing there; one left from the line, which it cannot hold, into the name below.
         update: (_view, before) => {
-          if (!(before.selection instanceof EndLine) || view.state.selection instanceof EndLine || view.hasFocus())
-            return;
+          if (view.hasFocus()) return;
           const dom = view.dom.ownerDocument.getSelection();
-          if (dom?.anchorNode && view.dom.contains(dom.anchorNode)) dom.removeAllRanges();
+          const node = dom?.anchorNode;
+          if (!node || !view.dom.contains(node)) return;
+          const leftLine = before.selection instanceof EndLine && !(view.state.selection instanceof EndLine);
+          const element = node instanceof Element ? node : node.parentElement;
+          if (leftLine || element?.closest('[hidden]')) dom.removeAllRanges();
         },
         destroy: () => view.dom.removeEventListener('beforematch', found),
       };
