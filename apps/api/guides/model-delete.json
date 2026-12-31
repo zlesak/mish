@@ -40,6 +40,8 @@
         "file": {
           "url": "/api/docs/images/model-delete-dialog.webp"
         },
+        "width": 560,
+        "height": 388,
         "alt": "Dialog Smazat model se seznamem tří kapitol a dvou kvízů o stehenní kosti, které model používají",
         "caption": "Používaný model nejde smazat",
         "withBorder": true

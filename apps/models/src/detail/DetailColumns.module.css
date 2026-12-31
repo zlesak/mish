@@ -32,9 +32,12 @@
   overflow-wrap: anywhere;
 }
 
-.layout[data-plain] .info {
-  max-inline-size: calc(var(--mish-size-measure) + 2 * var(--mish-space-4));
-  margin-inline: auto;
+/* One column: on a computer it has the width of a page (`data-page-column`, Page.module.css of @mish/ui). */
+@media screen and (width < 64rem) {
+  .layout[data-plain] .info {
+    max-inline-size: calc(var(--mish-size-measure) + 2 * var(--mish-space-4));
+    margin-inline: auto;
+  }
 }
 
 .slot {

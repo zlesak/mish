@@ -79,6 +79,7 @@ export function DetailColumns({
     <div
       key="info"
       className={styles.info}
+      data-page-column={columns ? undefined : ''}
       onFocus={(event: FocusEvent) => {
         if (!wide) revealUnderScene(event, rootRef.current?.querySelector<HTMLElement>(`:scope > .${styles.stage}`));
       }}

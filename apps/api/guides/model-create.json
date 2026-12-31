@@ -55,6 +55,8 @@
         "file": {
           "url": "/api/docs/images/model-create-form.webp"
         },
+        "width": 1280,
+        "height": 800,
         "alt": "Formulář Nahrát model s názvem Stehenní kost, nový sken, šesti nahranými soubory stehenní kosti a panelem Kontrola",
         "caption": "Formulář s nahranými soubory",
         "withBorder": true
@@ -85,6 +87,8 @@
         "file": {
           "url": "/api/docs/images/model-create-orientation.webp"
         },
+        "width": 1150,
+        "height": 288,
         "alt": "Část Anatomická orientace s osou +Z dopředu, osou −X nahoru a tlačítkem Smazat orientaci",
         "caption": "Anatomická orientace modelu",
         "withBorder": true
@@ -126,6 +130,8 @@
         "file": {
           "url": "/api/docs/images/model-create-warning.webp"
         },
+        "width": 1152,
+        "height": 224,
         "alt": "Panel Kontrola s upozorněním, že barva oblasti tuberculum adductorium ze souboru oblastí v textuře není a oblast nepůjde zvýraznit",
         "caption": "Upozornění na barvu, která v textuře chybí",
         "withBorder": true
@@ -191,6 +197,8 @@
         "file": {
           "url": "/api/docs/images/model-create-publish.webp"
         },
+        "width": 560,
+        "height": 336,
         "alt": "Dialog Publikovat model s upozorněními? se seznamem upozornění a tlačítky Zpět k úpravám, Uložit jako koncept a Přesto publikovat",
         "caption": "Dotaz před publikováním s upozorněními",
         "withBorder": true

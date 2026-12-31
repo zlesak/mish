@@ -88,3 +88,22 @@
     margin-inline: var(--mish-space-6);
   }
 }
+
+/* The one width of a page: from the header's logo to the account button. A page without a scene gets it from `.main`; in
+   a screen with a scene, what is not the scene takes it with `data-page-column` (the panels under a model's scene, a
+   reader or a detail that has no scene to show). No page sets another one on a computer (docs/domain-rules.md, NAV-021).
+   A phone and a tablet keep the layout of each page. */
+/* stylelint-disable-next-line selector-pseudo-class-no-unknown -- CSS Modules :global, the attribute is set by the apps */
+.scene :global([data-page-column]) {
+  box-sizing: border-box;
+  inline-size: 100%;
+  max-inline-size: var(--mish-size-content-max);
+  margin-inline: auto;
+}
+
+@media screen and (width >= 64rem) {
+  /* stylelint-disable-next-line selector-pseudo-class-no-unknown -- as above */
+  .scene :global([data-page-column]) {
+    padding-inline: var(--mish-space-6);
+  }
+}

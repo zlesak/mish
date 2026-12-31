@@ -778,6 +778,7 @@ export function AttemptView({
               </>
             }
             model={current?.type === 'TEXTURE_CLICK' ? current.questionId : null}
+            quizModel={questions.some((q) => q.type === 'TEXTURE_CLICK')}
             foot={
               <div className={styles.stepButtons}>
                 <Button variant="secondary" isDisabled={step === 0} onPress={() => goTo(step - 1)}>

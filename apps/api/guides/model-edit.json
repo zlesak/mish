@@ -35,6 +35,8 @@
         "file": {
           "url": "/api/docs/images/model-edit-detail.webp"
         },
+        "width": 1280,
+        "height": 1000,
         "alt": "Detail vlastního modelu Stehenní kost (femur) s tlačítky Upravit model, Zrušit publikování a Smazat ve sloupci vedle 3D scény",
         "caption": "Detail modelu s akcemi vlastníka",
         "withBorder": true
@@ -80,6 +82,8 @@
         "file": {
           "url": "/api/docs/images/model-edit-form.webp"
         },
+        "width": 1280,
+        "height": 1000,
         "alt": "Formulář Upravit model stehenní kosti s Kontrolou bez chyb a upozornění, názvem modelu, popisem pro studenty a začátkem části Anatomická orientace",
         "caption": "Úprava modelu",
         "withBorder": true
@@ -107,6 +111,8 @@
         "file": {
           "url": "/api/docs/images/model-edit-picture.webp"
         },
+        "width": 1152,
+        "height": 538,
         "alt": "Část Obrázek modelu se stehenní kostí na světlém a na tmavém pozadí, popiskem Automatický obrázek a tlačítkem Změnit záběr",
         "caption": "Obrázek modelu",
         "withBorder": true
@@ -162,6 +168,8 @@
         "file": {
           "url": "/api/docs/images/model-edit-impact.webp"
         },
+        "width": 560,
+        "height": 488,
         "alt": "Dialog Uložit změny modelu? s kvízem Stehenní kost: procvičení, kapitolou Stehenní kost: proximální konec a odebranou oblastí caput femoris",
         "caption": "Dopady náhrady souborů",
         "withBorder": true

@@ -93,6 +93,41 @@
   }
 }
 
+/* Narrow: a short question fills the window under the header, so Previous / Next stand at its foot as under a model.
+   `dvh`: they stay there when the browser's toolbar goes away. */
+@media screen and (width < 64rem) and (height >= 20rem) {
+  .layout:not([data-model]) {
+    min-block-size: calc(100dvh - var(--mish-size-header) - var(--mish-cookie-bar-height, 0rem));
+  }
+}
+
+/* A computer: a question without a model, and Previous / Next, between the edges of the header's row (logo to account:
+   the same greatest width and side spacing, which grows at the same width of the page). */
+@media screen and (width >= 64rem) {
+  .layout:not([data-model]) {
+    --quiz-inset: var(--mish-space-4);
+  }
+
+  @container (width >= 48rem) {
+    .layout:not([data-model]) {
+      --quiz-inset: var(--mish-space-6);
+    }
+  }
+
+  .layout:not([data-model]) .main {
+    max-inline-size: var(--mish-size-content-max);
+    padding-inline: var(--quiz-inset);
+  }
+
+  .layout:not([data-model]) .foot {
+    padding-inline: var(--quiz-inset);
+  }
+
+  .layout:not([data-model]) .foot > * {
+    max-inline-size: calc(var(--mish-size-content-max) - 2 * var(--quiz-inset));
+  }
+}
+
 .stage > *,
 .main [data-scene-slot] > * {
   flex: 1;
@@ -186,6 +221,16 @@
     inset-block-start: var(--mish-header-offset, 0);
     grid-template-columns: minmax(10rem, 1fr) minmax(0, auto) auto;
     padding-inline: var(--mish-space-6);
+  }
+
+  /* The bar's content between the same edges. Not in a quiz with a model: there the bar is as wide as the model beside
+     it, at every question, so the numbers do not move from one question to the next. */
+  .layout:not([data-quiz-model]) .bar {
+    padding-inline: max(var(--quiz-inset), (100% - var(--mish-size-content-max)) / 2 + var(--quiz-inset));
+  }
+
+  .layout:not([data-quiz-model]) .bar > [role='progressbar'] {
+    margin-inline: 0;
   }
 
   .main :is(h2, legend, a, button, input, select, textarea, [tabindex]) {

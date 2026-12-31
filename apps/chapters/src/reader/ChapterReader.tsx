@@ -912,7 +912,7 @@ function Reading({
             size={size}
           />
           {/* The page has no floating "Nahoru" (the scene reaches the window's edge): the footer's link stays. */}
-          <div className={styles.after} data-footer-top="">
+          <div className={styles.after} data-footer-top="" data-page-column="">
             {chapter.id && current === steps.length - 1 ? <NextInCourse chapterId={chapter.id} /> : null}
             {chapter.id && chapter.state === 'published' ? (
               <LazySection name={t('reader.quizzes.title')}>

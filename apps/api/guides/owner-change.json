@@ -40,6 +40,8 @@
         "file": {
           "url": "/api/docs/images/owner-change-pick.webp"
         },
+        "width": 560,
+        "height": 392,
         "alt": "Dialog předání modelu Stehenní kost (femur) jinému učiteli s polem pro hledání a seznamem učitelů, vybraný doc. MUDr. Petr Svoboda, Ph.D.",
         "caption": "Výběr nového vlastníka",
         "withBorder": true
@@ -70,6 +72,8 @@
         "file": {
           "url": "/api/docs/images/owner-change-confirm.webp"
         },
+        "width": 560,
+        "height": 208,
         "alt": "Dialog Změnit vlastníka? s textem, že model bude patřit učiteli doc. MUDr. Petr Svoboda, Ph.D., a původní vlastnice ho dál uvidí, ale nebude ho moci upravovat",
         "caption": "Potvrzení změny vlastníka",
         "withBorder": true

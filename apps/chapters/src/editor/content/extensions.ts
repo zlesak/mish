@@ -12,7 +12,7 @@ import { areaRef, isAllowedImageUrl, safeHref, type AreaRef } from '@mish/conten
 /** The id of a stored chapter image (@mish/content/schema IMAGE_ID; not imported: zod stays off this chunk). */
 const IMAGE_ID = /^[0-9a-f]{24}$/;
 import { newBlockId } from './convert';
-import { Parts } from './parts';
+import { BLOCK_IDS_META, Parts } from './parts';
 import { PastedImages, type PastedImagesOptions } from './pastedImages';
 
 /** Node types that are blocks of the document (one `data-bid` each). */
@@ -57,14 +57,19 @@ export const BlockIds = Extension.create({
     return [
       new Plugin({
         key: new PluginKey('mishBlockIds'),
-        appendTransaction: (transactions, _old, state) => {
+        appendTransaction: (transactions, old, state) => {
           if (!transactions.some((tr) => tr.docChanged)) return null;
           const seen = new Set<string>();
           const tr = state.tr;
+          // A block the edit left as it was keeps its id, wherever a copy of it was put.
+          const before = new Set(old.doc.content.content);
+          const kept = new Set(
+            state.doc.content.content.flatMap((node) => (before.has(node) ? [node.attrs['bid'] as string] : [])),
+          );
           state.doc.forEach((node, offset) => {
             if (!BLOCK_TYPES.includes(node.type.name)) return;
             const bid = node.attrs['bid'] as string | null;
-            if (bid && !seen.has(bid)) {
+            if (bid && !seen.has(bid) && (before.has(node) || !kept.has(bid))) {
               seen.add(bid);
               return;
             }
@@ -72,7 +77,8 @@ export const BlockIds = Extension.create({
             seen.add(id);
             tr.setNodeAttribute(offset, 'bid', id);
           });
-          return tr.docChanged ? tr.setMeta('addToHistory', false) : null;
+          // Part of the edit's own undo step: Undo gives the blocks their ids back, and a subchapter its model.
+          return tr.docChanged ? tr.setMeta(BLOCK_IDS_META, true) : null;
         },
       }),
     ];
