@@ -33,8 +33,11 @@ export function ciTimeouts(test: TestOptions): TestOptions {
  */
 export const STUCK_LIMITS = { silenceMs: 330_000, totalMs: 540_000 };
 
-/** Where a running file stands: what of it started last, and the tests that failed so far (printed only at its end). */
-type Place = { what: string; since: number; over: boolean; failed: number; first: string[] };
+/** What was heard of a running file: the last news, the tests not ended, the failures (printed only at its end). */
+type Place = { last: string; at: number; open: Map<string, string>; failed: number; first: string[] };
+
+/** A name or a message on one line of the report. */
+const cut = (text: string): string => (text.split('\n')[0] ?? '').slice(0, 200);
 
 type StuckOptions = { silenceMs: number; totalMs: number; end: (report: string) => void };
 
@@ -97,30 +100,31 @@ export class StuckRunReporter implements Reporter {
   }
 
   onHookStart(hook?: ReportedHookContext): void {
-    if (hook) this.started(hook.entity, `${hook.name} of `);
+    if (hook) this.heard(hook.entity, `start of ${hook.name} of`);
     this.progress();
   }
 
   onHookEnd(hook?: ReportedHookContext): void {
-    // The test goes on after a hook of its own.
-    if (hook?.entity.type === 'test') this.started(hook.entity, '');
-    else if (hook) this.over(hook.entity);
+    if (hook) this.heard(hook.entity, `end of ${hook.name} of`);
     this.progress();
   }
 
   onTestCaseReady(testCase?: TestCase): void {
-    if (testCase) this.started(testCase, '');
+    if (testCase) this.heard(testCase, 'start of').open.set(testCase.id, cut(testCase.fullName));
     this.progress();
   }
 
   onTestCaseResult(testCase?: TestCase): void {
     if (testCase) {
-      const place = this.over(testCase);
+      const place = this.heard(testCase, 'result of');
+      place.open.delete(testCase.id);
       const result = testCase.result();
-      if (place && result.state === 'failed') {
+      if (result.state === 'failed') {
         place.failed += 1;
-        const why = result.errors[0]?.message.split('\n')[0]?.slice(0, 200) ?? '';
-        if (place.first.length < 5) place.first.push(`${testCase.fullName}: ${why}`);
+        // Anything can be thrown: there may be no error object, or no text in its message.
+        const message: unknown = result.errors?.[0]?.message;
+        const why = typeof message === 'string' ? cut(message) : '';
+        if (place.first.length < 5) place.first.push(`${cut(testCase.fullName)}: ${why}`);
       }
     }
     this.progress();
@@ -131,26 +135,23 @@ export class StuckRunReporter implements Reporter {
     this.progress();
   }
 
-  private started(entity: ReportedHookContext['entity'], hook: string): void {
+  private heard(entity: ReportedHookContext['entity'], news: string): Place {
     const file = (entity.type === 'module' ? entity : entity.module).relativeModuleId;
-    const what = hook + (entity.type === 'module' ? 'the file' : `"${entity.fullName}"`);
-    const { failed = 0, first = [] } = this.places.get(file) ?? {};
-    this.places.set(file, { what, since: Date.now(), over: false, failed, first });
-  }
-
-  private over(entity: ReportedHookContext['entity']): Place | undefined {
-    const place = this.places.get((entity.type === 'module' ? entity : entity.module).relativeModuleId);
-    if (place) place.over = true;
+    const place = this.places.get(file) ?? { last: '', at: 0, open: new Map(), failed: 0, first: [] };
+    this.places.set(file, place);
+    place.last = `${news} ${entity.type === 'module' ? 'the file' : `"${cut(entity.fullName)}"`}`;
+    place.at = Date.now();
     return place;
   }
 
   private where(name: string, now: number): string {
     const place = this.places.get(name);
-    if (!place) return '';
-    const seconds = Math.round((now - place.since) / 1000);
-    const state = place.over ? 'ended, nothing started since' : 'not ended';
+    if (!place) return '\n    nothing heard of its tests or hooks';
+    const open = [...place.open.values()];
     return [
-      `\n    last started ${seconds} s ago (${state}): ${place.what}`,
+      `\n    last heard of ${Math.round((now - place.at) / 1000)} s ago: ${place.last}`,
+      ...(open.length > 0 ? [`    started and not ended (${open.length}):`] : []),
+      ...open.slice(0, 5).map((test) => `      ${test}`),
       ...(place.failed > 0 ? [`    ${place.failed} tests failed so far, the first:`] : []),
       ...place.first.map((failure) => `      ${failure}`),
     ].join('\n');
