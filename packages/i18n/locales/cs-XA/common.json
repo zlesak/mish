@@ -53,6 +53,10 @@
       "leave": "⟦ÓÓďějííť⟧"
     }
   },
+  "sidePanel": {
+    "width": "⟦Šíířká pááňělůů⟧",
+    "value": "⟦{percent, number} % šíířký⟧"
+  },
   "fault": {
     "code": "⟦Kóóď přó špřáávčě⟧",
     "hint": "⟦Kďýýž šě ťóó ópáákůjěě, póšlěěťě špřáávčí ťěěňťó kóóď.⟧",

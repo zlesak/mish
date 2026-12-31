@@ -66,7 +66,9 @@
   background: var(--mish-color-stage);
 }
 
-.stage:empty {
+/* Before the model's box is there, there are no two columns and no edge between them. */
+.stage:empty,
+.layout:not(:has(.stage:not(:empty))) > [data-side-panel-edge] {
   display: none;
 }
 
@@ -242,11 +244,30 @@
 
     /* Never more than half for the text: with large text a column in rem would squeeze the scene. */
     grid-template:
-      'bar bar' auto
-      'messages stage' auto
-      'main stage' minmax(0, 1fr)
-      'foot stage' auto
-      / minmax(0, min(30rem, 50%)) minmax(0, 1fr);
+      'bar bar bar' auto
+      'messages edge stage' auto
+      'main edge stage' minmax(0, 1fr)
+      'foot edge stage' auto
+      / var(--side-panel, minmax(0, min(30rem, 50%))) 0 minmax(0, 1fr);
+  }
+
+  .layout:has(.stage:not(:empty)) > [data-side-panel-edge] {
+    grid-area: edge;
+    align-self: stretch;
+    block-size: auto;
+  }
+
+  /* #995: a folded question takes no room. What the attempt says stays in sight, over the whole width. */
+  .layout[data-folded]:has(.stage:not(:empty)) {
+    grid-template:
+      'bar bar bar' auto
+      'messages messages messages' auto
+      'main edge stage' minmax(0, 1fr)
+      / 0 0 minmax(0, 1fr);
+  }
+
+  .layout[data-folded]:has(.stage:not(:empty)) :is(.main, .foot) {
+    display: none;
   }
 
   .layout:has(.stage:not(:empty)) .bar {

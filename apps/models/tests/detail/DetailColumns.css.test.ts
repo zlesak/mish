@@ -27,7 +27,7 @@ describe('the layout of a model detail (#613)', () => {
   it('leaves the scene at least half of the window, with large text too', () => {
     // A column in rem alone would take the row: the description never gets more than half.
     expect(media(`screen and ${WIDE_QUERY}`)).toContain(
-      'grid-template-columns: minmax(0, min(30rem, 50%)) minmax(0, 1fr);',
+      'grid-template-columns: var(--side-panel, minmax(0, min(30rem, 50%))) 0 minmax(0, 1fr);',
     );
   });
 
@@ -37,8 +37,8 @@ describe('the layout of a model detail (#613)', () => {
     expect(narrow).toContain('position: sticky');
     expect(narrow).toContain('[data-loose] .stage');
     expect(narrow).toContain('scroll-margin-block-start');
-    // No rule outside these makes the scene sticky.
-    expect(css.match(/position: sticky/g)).toHaveLength(2);
+    // No rule outside these makes the scene (and, from 64rem, the panel) sticky.
+    expect(css.match(/position: sticky/g)).toHaveLength(3);
   });
 
   it('keeps a tablet’s scene tall enough for the open panel with areas, in a window that leaves room for text', () => {
@@ -62,6 +62,18 @@ describe('the layout of a model detail (#613)', () => {
     expect(low).toContain('100svh - var(--mish-header-offset, 0rem) - 6.5rem');
   });
 
+  it('#995: the panel keeps the window’s height beside the scene and scrolls on its own', () => {
+    const tall = media('screen and (width >= 64rem) and (height >= 30rem)');
+    expect(tall).toMatch(/\.info \{[^}]*block-size: var\(--mish-scene-height, 100svh\);\s*overflow: auto;/);
+    expect(tall).toMatch(/\.info > \* \{\s*flex: none;/);
+  });
+
+  it('#995: a folded panel takes no room, and the scene starts at its edge', () => {
+    const wide = media(`screen and ${WIDE_QUERY}`);
+    expect(wide).toMatch(/\[data-collapsed\]:not\(\[data-plain\]\) \{\s*grid-template-columns: 0 0 minmax\(0, 1fr\);/);
+    expect(css).not.toContain('padding-inline-start: calc(var(--mish-size-target-min)');
+  });
+
   it('hides a collapsed column on a screen only, and leaves its h1 to be read', () => {
     const wide = media(`screen and ${WIDE_QUERY}`);
     expect(wide).toContain('.layout[data-collapsed] .head > :not(h1)');
@@ -69,8 +81,8 @@ describe('the layout of a model detail (#613)', () => {
     expect(css.replace(wide, '')).not.toContain('data-collapsed');
   });
 
-  it('prints neither the scene nor the button', () => {
-    expect(media('print')).toMatch(/\.layout \.stage,\s*\.layout \.toggle \{\s*display: none;/);
+  it('prints no scene', () => {
+    expect(media('print')).toMatch(/\.layout \.stage \{\s*display: none;/);
   });
 
   it('shows the wait for the scene as the reader does: the words in the middle, the reload under them', () => {

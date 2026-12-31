@@ -73,6 +73,28 @@ for (const width of [1280, 1024]) {
   );
 }
 
+// #995: the edge between the panel and the scene gives the panel its width, which the browser keeps.
+test(
+  'the panel is widened by dragging its edge, keeps the width over a reload and gives it up on a double click',
+  { tag: ['@models', '@stack', '@cross-browser'] },
+  async ({ page }) => {
+    await open(page, 1280, 800);
+    const edge = page.getByRole('separator', { name: catalogText('common:sidePanel.width') });
+    const usual = (await box(scene(page))).x;
+    const from = await box(edge);
+    await page.mouse.move(from.x + from.width / 2, 200);
+    await page.mouse.down();
+    await page.mouse.move(from.x + from.width / 2 + 120, 200, { steps: 6 });
+    await page.mouse.up();
+    await expect.poll(async () => (await box(scene(page))).x).toBeCloseTo(usual + 120, 0);
+    await page.reload();
+    await expect.poll(async () => (await box(scene(page))).x).toBeCloseTo(usual + 120, 0);
+    await edge.dblclick({ position: { x: from.width / 2, y: 200 } });
+    await expect.poll(async () => (await box(scene(page))).x).toBe(usual);
+    await noSidewaysScroll(page);
+  },
+);
+
 // Text of 200 %: a column in rem would leave the scene a sliver; it keeps half of the window, its buttons uncovered.
 test(
   'with large text the scene keeps half of a 1024 px window',
