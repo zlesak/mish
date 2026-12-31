@@ -1,7 +1,7 @@
 import { fileURLToPath } from 'node:url';
 import swc from 'unplugin-swc';
 import { defineConfig } from 'vitest/config';
-import { ciTimeouts } from '../../vitest.ci.js';
+import { serverSuite } from '../../vitest.ci.js';
 
 // R4: Vitest for NestJS too. esbuild/oxc do not emit decorator metadata, so Nest DI (constructor injection by type)
 // would silently get `undefined`; SWC with decoratorMetadata keeps it. tests/app.test.ts proves it.
@@ -15,7 +15,7 @@ export default defineConfig({
       },
     }),
   ],
-  test: ciTimeouts({
+  test: serverSuite({
     environment: 'node',
     include: ['tests/**/*.test.ts'],
     // The operations module's integration tests need a Mongo replica set (Testcontainers, one per run).

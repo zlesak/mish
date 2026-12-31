@@ -79,6 +79,10 @@ i ve výjimkách `rest`; hlídá to `tools/ci/tests/outside-inputs.test.ts`.
 Každý job má vlastní cache Turborepa. Výsledky starší než 7 dní se z ní před během mažou, protože všechny cache
 repozitáře mají dohromady limit 10 GB; smazaný výsledek se jen spočítá znovu.
 
+`Tests (server)`: turbo tu vypisuje po řádcích (`TURBO_LOG_ORDER=stream`), ostatní části až po doběhnutí balíčku.
+Běh testů, který se 3 minuty nikam nepohne nebo trvá přes 9 minut, se ukončí sám a vypíše soubory, které začaly a
+neskončily (`Stuck test run`, `vitest.ci.ts`). Na to, co takhle vidět není, má krok vlastní limit 11 minut.
+
 ### Proč takhle (po workflow)
 
 - **E2E**: image `mish-app` a `mish-web` se staví jednou v jobu `Release images`, zkontrolují (non-root, label commitu,
