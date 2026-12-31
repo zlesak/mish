@@ -17,6 +17,7 @@ import {
   type PendingFilter,
   type Principal,
   type Result,
+  withTransaction,
 } from '@mish/service-kit';
 import { isValidId, type Answer } from '@mish/quiz-core';
 import {
@@ -174,7 +175,7 @@ export class AttemptsService implements OnModuleInit {
         learner: isLearner(principal),
       };
       try {
-        await this.inTransaction(this.mongo, async (session) => {
+        await withTransaction(this.mongo, async (session) => {
           await this.attempts().insertOne(doc, { session });
           // ASM-066, AN-014: in the transaction of the insert (a resumed attempt, 200, never gets here); before the
           // close job, so a failing enqueue takes the record back with the attempt.
@@ -416,7 +417,7 @@ export class AttemptsService implements OnModuleInit {
     if (pre === null) return null;
     // Outside the transaction: a display name for sorting results by student (#91), never a reason to fail a close.
     const userName = await this.users.displayName(pre.userId).catch(() => null);
-    return this.inTransaction(client, async (session): Promise<Closed | null> => {
+    return withTransaction(client, async (session): Promise<Closed | null> => {
       const doc: (AttemptDocument & LearnerMark) | null = await this.attempts(client).findOne(
         { _id: attemptId },
         { session },
@@ -491,15 +492,6 @@ export class AttemptsService implements OnModuleInit {
       if (opts.fence !== undefined) await opts.fence(session);
       return { result, created: true };
     });
-  }
-
-  private async inTransaction<T>(client: MongoClient, work: (session: ClientSession) => Promise<T>): Promise<T> {
-    const session = client.startSession();
-    try {
-      return await session.withTransaction(() => work(session));
-    } finally {
-      await session.endSession();
-    }
   }
 }
 

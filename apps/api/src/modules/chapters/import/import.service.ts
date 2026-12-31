@@ -34,6 +34,7 @@ import {
   type Result,
   type Role,
   type VirusScanner,
+  withTransaction,
 } from '@mish/service-kit';
 import { safeFileName } from '@mish/model-files';
 import {
@@ -400,9 +401,8 @@ export class MoodleImportService implements OnModuleInit {
       return err({ code: 'VALIDATION_FAILED', errors: [{ pointer: '/mainModelId', code: 'MODEL_NOT_FOUND' }] });
     }
 
-    const session = this.mongo.startSession();
     try {
-      const operation = await session.withTransaction(async () => {
+      const operation = await withTransaction(this.mongo, async (session) => {
         // A new chapter's id is fixed up front (a retried job cannot create a second one); a target keeps its own.
         const chapterId = file.target?.chapterId ?? new ObjectId().toHexString();
         const view = await this.operations.start(session, {
@@ -452,8 +452,6 @@ export class MoodleImportService implements OnModuleInit {
       const op = await this.operations.get(first.operationId);
       if (op === null) throw e;
       return ok({ operation: toView(op), replay: true });
-    } finally {
-      await session.endSession();
     }
   }
 

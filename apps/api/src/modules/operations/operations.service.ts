@@ -23,6 +23,7 @@ import {
   type Problem,
   type Result,
   type ScanRetry,
+  withTransaction,
 } from '@mish/service-kit';
 import {
   OPERATIONS_COLLECTION,
@@ -436,15 +437,10 @@ export class OperationsService implements OnModuleInit, OnApplicationBootstrap {
     } else {
       // Fenced (DEVCR M2): the outcome of an attempt commits only while this worker still holds the job's lease, so a
       // stale attempt (lease lost) never overwrites what the attempt that took over decides.
-      const session = job.client.startSession();
-      try {
-        modified = await session.withTransaction(async () => {
-          await job.fence(session);
-          return (await write(job.db.collection<OperationDocument>(OPERATIONS_COLLECTION), session)).modifiedCount;
-        });
-      } finally {
-        await session.endSession();
-      }
+      modified = await withTransaction(job.client, async (session) => {
+        await job.fence(session);
+        return (await write(job.db.collection<OperationDocument>(OPERATIONS_COLLECTION), session)).modifiedCount;
+      });
     }
     if (modified === 1) this.changed(id);
     return modified === 1;
