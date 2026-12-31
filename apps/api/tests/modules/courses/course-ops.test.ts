@@ -262,7 +262,7 @@ describe('the bounds of the code are the contract’s (DEVCR-PV-3 MAJOR-2)', () 
     return contract.components.schemas[name]!;
   };
 
-  it('course.yaml: name ≤ 200, description ≤ 2000, chapterIds ≤ 100, ownerIds 1…50 of ≤ 64 characters', () => {
+  it('course.yaml: name ≤ 200, description ≤ 2000, chapterIds ≤ 100, ownerIds 1…50 of ≤ 255 characters', () => {
     const input = schema('CourseInput')['properties'] as Record<string, Record<string, unknown>>;
     expect([input['name']!['maxLength'], input['description']!['maxLength'], input['chapterIds']!['maxItems']]).toEqual(
       [200, 2000, 100],
@@ -271,7 +271,7 @@ describe('the bounds of the code are the contract’s (DEVCR-PV-3 MAJOR-2)', () 
       .map((part) => part.properties?.['ownerIds'])
       .find((x) => x !== undefined)!;
     expect([update['minItems'], update['maxItems'], (update['items'] as Record<string, unknown>)['maxLength']]).toEqual(
-      [1, 50, 64],
+      [1, 50, 255],
     );
   });
 
@@ -301,7 +301,7 @@ describe('the bounds of the code are the contract’s (DEVCR-PV-3 MAJOR-2)', () 
     const longId = await c.call('put', `/api/courses/${atLimit.body.id}`, alice, {
       name: 'K',
       chapterIds: [],
-      ownerIds: ['alice', 'x'.repeat(65)],
+      ownerIds: ['alice', 'x'.repeat(256)],
       version: 1,
     });
     expect(longId.status).toBe(400);

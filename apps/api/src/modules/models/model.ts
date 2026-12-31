@@ -1,6 +1,6 @@
 import { ObjectId } from 'mongodb';
 import { z } from 'zod';
-import type { Problem } from '@mish/service-kit';
+import { SUBJECT_MAX_LENGTH, subjectSchema, type Problem } from '@mish/service-kit';
 import { queryText } from '../../shared/query-text';
 import type { AreaMapping, DerivedTexture, InputFileDesc, ModelFileNode, UploadedFileType } from '@mish/model-files';
 import { queryValues } from '../../shared/query-values';
@@ -315,7 +315,7 @@ export const impactInputSchema = z.strictObject({ files: inputFileDesc(0), areaM
 export type ImpactInput = z.infer<typeof impactInputSchema>;
 
 export const versionInputSchema = z.strictObject({ version });
-export const ownerChangeSchema = z.strictObject({ ownerId: z.string().min(1).max(64), version });
+export const ownerChangeSchema = z.strictObject({ ownerId: subjectSchema, version });
 
 export const listQuerySchema = z.object({
   page: z.coerce.number().int().min(0).max(1_000_000).default(0),
@@ -325,14 +325,14 @@ export const listQuerySchema = z.object({
   name: queryText(200).optional(),
   searchText: queryText(200).optional(),
   /** SRC-021: one author or several (repeated parameter). */
-  creatorId: queryValues(z.string().max(64)),
+  creatorId: queryValues(z.string().max(SUBJECT_MAX_LENGTH)),
   creatorName: queryText(200).optional(),
   createdFrom: z.iso.datetime({ offset: true }).optional(),
   createdTo: z.iso.datetime({ offset: true }).optional(),
   updatedFrom: z.iso.datetime({ offset: true }).optional(),
   updatedTo: z.iso.datetime({ offset: true }).optional(),
   state: z.enum(['draft', 'published']).optional(),
-  ownerId: z.string().max(64).optional(),
+  ownerId: z.string().max(SUBJECT_MAX_LENGTH).optional(),
   inUse: z.enum(['true', 'false']).optional(),
 });
 export type ListQuery = z.infer<typeof listQuerySchema>;

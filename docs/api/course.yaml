@@ -658,7 +658,7 @@ paths:
         schema:
           type: string
           minLength: 1
-          maxLength: 64
+          maxLength: 255
     delete:
       tags: [groups]
       operationId: removeGroupMember
@@ -977,7 +977,7 @@ components:
               items:
                 type: string
                 minLength: 1
-                maxLength: 64
+                maxLength: 255
             version:
               $ref: './common.yaml#/components/schemas/ExpectedVersion'
 
@@ -1123,7 +1123,7 @@ components:
           items:
             type: string
             minLength: 1
-            maxLength: 64
+            maxLength: 255
 
     JoinCodeInput:
       type: object
@@ -1218,6 +1218,8 @@ components:
           enum: [user, group]
         userId:
           type: string
+          minLength: 1
+          maxLength: 255
         groupId:
           $ref: './common.yaml#/components/schemas/Id'
       additionalProperties: false

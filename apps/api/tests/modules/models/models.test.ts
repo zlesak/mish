@@ -1384,6 +1384,33 @@ describe('publication (#46), versions (MOD-018, R36), owner (#113)', () => {
     expect(log.lines().some((l) => l['event.action'] === 'owner-changed' && l['mish.entity.id'] === id)).toBe(true);
     expect(await outbox().findOne({ type: 'ModelChanged' })).toMatchObject({ data: { ownerId: 'dana-sub' } });
   });
+
+  it('#951: a teacher with a subject of 255 characters creates, owns and saves a model; 256 is refused', async () => {
+    const sub = 't'.repeat(255);
+    const { id } = await createModel(sub);
+    owners.teachers.add(sub);
+    const hand = async (ownerId: string, version: number) =>
+      http()
+        .put(`/api/models/${id}/owner`)
+        .set(await auth('carol-sub', ['admin']))
+        .send({ ownerId, version });
+    const { version } = (await models().findOne({ _id: new ObjectId(id) }))!;
+    expect((await hand('t'.repeat(256), version)).status).toBe(400);
+    expect((await hand(sub, version)).status).toBe(200);
+    const saved = await http()
+      .put(`/api/models/${id}`)
+      .set(await auth(sub))
+      .set('Idempotency-Key', key())
+      .send({ name: 'Znovu', version: version + 1 });
+    expect(saved.status, JSON.stringify(saved.body)).toBe(202);
+    expect((await settle(saved.body.id)).state).toBe('succeeded');
+    expect(await models().findOne({ _id: new ObjectId(id) })).toMatchObject({ name: 'Znovu', ownerId: sub });
+    const list = await http()
+      .get(`/api/models?ownerId=${sub}`)
+      .set(await auth(sub));
+    expect([list.status, list.body.total]).toEqual([200, 1]);
+    owners.teachers.delete(sub);
+  });
 });
 
 describe('createModel and updateModel with a lost commit (#737)', () => {
