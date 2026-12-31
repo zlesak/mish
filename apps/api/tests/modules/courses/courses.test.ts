@@ -203,7 +203,7 @@ async function issueCode(groupId: string, validTo = at(60 * 24), validFrom: Date
 }
 const join = async (code: string, who: Who = erik) => call('post', '/api/groups/join', who, { code });
 
-/** A published chapter of alice whose only grant is to `groupId` (the automatic "all signed-in" one removed). */
+/** A published chapter of alice whose only grant is to `groupId` (the "all signed-in" one of publishing removed). */
 async function chapterOnlyFor(groupId: string, name = 'Lebka'): Promise<string> {
   const created = await call('post', '/api/chapters', alice, {
     name,

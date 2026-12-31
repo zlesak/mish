@@ -1,15 +1,21 @@
 // The chapter editor in the e2e suite (M2-10): opening it, typing into Tiptap, the model picker and the area dialog,
 // and draft chapters of the test's own, created and deleted through the API. Shared by features/kapitoly-tvorba.feature
 // (steps/tvorba.steps.ts) and specs/chapter-crud.spec.ts.
-import { expect, type APIRequestContext, type Page } from '@playwright/test';
+import { expect, type APIRequestContext, type Locator, type Page } from '@playwright/test';
 import { apiAs } from './api';
 import { readSeed, SEED_MODEL_NAME } from './seed';
 import { areaIdIn, type TextureWithAreas } from './areas';
 import { SEED_CHAPTER_MODELS } from './seed-chapter';
 import { settle } from './routes';
-import { texts } from './texts';
+import { catalogText, texts } from './texts';
 
 const t = texts.chapters.editor;
+
+/** In a draft's publish dialog: everybody signed in reads it. By default publishing adds nobody (CRS-013). */
+export async function chooseAllSignedIn(page: Page, dialog: Locator): Promise<void> {
+  await dialog.getByRole('button', { name: new RegExp(catalogText('access:publish.audience')) }).click();
+  await page.getByRole('option', { name: catalogText('access:publish.audiences.all'), exact: true }).click();
+}
 
 /** The id of a model by its exact name (the seeded ones have unique names). */
 export async function modelIdByName(api: APIRequestContext, name: string): Promise<string> {

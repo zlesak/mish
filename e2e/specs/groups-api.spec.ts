@@ -49,7 +49,11 @@ test.describe('groups through the API on the stack (V11-7)', { tag: ['@groups', 
       return alice.delete(`/api/chapters/${chapter.id}?version=${current.version}`);
     });
     expect(
-      (await alice.post(`/api/chapters/${chapter.id}/publish`, { data: { version: chapter.version } })).status(),
+      (
+        await alice.post(`/api/chapters/${chapter.id}/publish`, {
+          data: { version: chapter.version, access: { audience: 'all-authenticated' } },
+        })
+      ).status(),
     ).toBe(200);
     await grantOnlyToGroup(alice, chapter.id, group.id);
 

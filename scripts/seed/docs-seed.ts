@@ -108,7 +108,13 @@ async function publishIfDraft(api: SeedApi, kind: 'models' | 'chapters' | 'quizz
     kind === 'quizzes' ? `/api/quizzes/${id}/summary` : `/api/${kind}/${id}`,
   );
   if (item.state !== 'published')
-    await api.call('POST', `/api/${kind}/${id}/publish`, { version: item.version }, [200, 202, 204]);
+    await api.call(
+      'POST',
+      `/api/${kind}/${id}/publish`,
+      // Publishing a chapter adds nobody by itself (CRS-013): the seeded ones are for everybody signed in.
+      { version: item.version, ...(kind === 'chapters' ? { access: { audience: 'all-authenticated' } } : {}) },
+      [200, 202, 204],
+    );
 }
 
 /**
@@ -249,7 +255,7 @@ interface Grant {
   target: { type: string; groupId?: string };
 }
 
-/** After publishing (which grants "all signed-in users"), the chapter's own grant is the one to the group. */
+/** After publishing for "all signed-in users" (publishIfDraft), the chapter's own grant is the one to the group. */
 async function grantOnlyToGroup(api: SeedApi, chapterId: string, groupId: string): Promise<void> {
   const grants = await api.call<(Grant & { origin?: { type: string } })[]>(
     'GET',

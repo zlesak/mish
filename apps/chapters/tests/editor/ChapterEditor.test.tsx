@@ -5,7 +5,11 @@ import { focusManager, onlineManager } from '@tanstack/react-query';
 import { useImperativeHandle } from 'react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi, onTestFinished } from 'vitest';
 import { editorQueryKey } from '@mish/api-client';
-import { getGetChapterQueryKey, getGetChapterQueryOptions } from '@mish/api-client/chapters';
+import {
+  getGetChapterQueryKey,
+  getGetChapterQueryOptions,
+  getListChapterAccessGrantsQueryKey,
+} from '@mish/api-client/chapters';
 import { SEVERITY, type ChapterContent } from '@mish/content';
 import { SAME_PAGE_STATE } from '@mish/ui/page';
 import type { I18n } from '@mish/i18n';
@@ -159,6 +163,9 @@ let readStatus: number;
 // #574: a save (PUT) or publish of c1 answers only when the test opens this gate.
 let writeGate: Promise<void> | null;
 let grants: unknown[];
+// #990: the list of the chapter's grants answers only when the gate opens, or fails with this status.
+let grantsGate: Promise<void> | null;
+let grantsStatus: number;
 let publishCode: string;
 let publishErrors: unknown[] | undefined;
 // PV-13: the version history, the restore's answer and the quizzes linked to the chapter.
@@ -253,7 +260,10 @@ const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
         );
   if (url.pathname === '/api/chapters/c1' && method === 'DELETE')
     return deleteStatus === 204 ? json(null, 204) : problem(deleteStatus, 'NOT_PERMITTED');
-  if (url.pathname === '/api/chapters/c1/access-grants') return json(grants);
+  if (url.pathname === '/api/chapters/c1/access-grants') {
+    if (grantsGate) await grantsGate;
+    return grantsStatus === 200 ? json(grants) : problem(grantsStatus, 'NOT_PERMITTED');
+  }
   if (url.pathname === '/api/groups')
     return json({ elements: [{ id: 'g1', name: '1. ročník' }], total: 1, page: 0, size: 20 });
   if (url.pathname === '/api/users/students') return json([{ id: 'erik-sub', name: 'Erik Student', login: 'erik' }]);
@@ -304,6 +314,8 @@ beforeEach(() => {
   editor.lost = 0;
   editor.uploading = undefined;
   grants = [];
+  grantsGate = null;
+  grantsStatus = 200;
   publishCode = 'MODEL_NOT_PUBLISHED';
   publishErrors = undefined;
   restoreStatus = 200;
@@ -659,10 +671,10 @@ describe('creating a chapter (#25, #50)', () => {
     expect(sent('POST', '/api/chapters')).toHaveLength(0);
     await u.click(within(dialog).getByRole('button', { name: t('editor.publishDialog.confirm') }));
     await waitFor(() => expect(sent('POST', '/api/chapters/new1/publish')).toHaveLength(1));
-    // #248: the default choice of who reads (all signed-in, CRS-013).
+    // #248: the default choice of who reads adds nobody (CRS-013).
     expect(sent('POST', '/api/chapters/new1/publish')[0]!.body).toEqual({
       version: 1,
-      access: { audience: 'all-authenticated' },
+      access: { audience: 'existing' },
     });
     await waitFor(() => expect(currentLocation()).toBe('/chapters/new1'));
   });
@@ -709,7 +721,7 @@ describe('editing a chapter', () => {
     expect(sent('PUT', '/api/chapters/c1')[0]!.body).toMatchObject({ version: 3, subchapterModels: [] });
     expect(sent('POST', '/api/chapters/c1/publish')[0]!.body).toEqual({
       version: 4,
-      access: { audience: 'all-authenticated' },
+      access: { audience: 'existing' },
     });
   });
 
@@ -1184,7 +1196,7 @@ describe('publishing a draft: who reads it (#248)', () => {
     await waitFor(() => expect(sent('POST', '/api/chapters/c1/publish')).toHaveLength(1));
     expect(sent('POST', '/api/chapters/c1/publish')[0]!.body).toEqual({
       version: 4,
-      access: { audience: 'all-authenticated' },
+      access: { audience: 'existing' },
     });
   });
 
@@ -1266,6 +1278,135 @@ describe('publishing a draft: who reads it (#248)', () => {
     await u.click(within(picker).getByRole('button', { name: ta('picker.pick') }));
     await waitFor(() => expect(screen.queryByRole('dialog', { name: ta('groupPicker.title') })).toBeNull());
   };
+
+  const groupGrant = (over: Record<string, unknown> = {}) => ({
+    id: 'a2',
+    chapterId: 'c1',
+    target: { type: 'group', groupId: 'g2' },
+    groupName: '2. ročník',
+    validFrom: null,
+    validTo: null,
+    origin: { type: 'direct' },
+    active: true,
+    ...over,
+  });
+  const confirmButton = (dialog: HTMLElement) =>
+    within(dialog).getByRole('button', { name: t('editor.publishDialog.confirmPlain') });
+  const publishedBody = async () => {
+    await waitFor(() => expect(sent('POST', '/api/chapters/c1/publish')).toHaveLength(1));
+    return sent('POST', '/api/chapters/c1/publish')[0]!.body;
+  };
+  const readers = (who: string) => ta('publish.readers', { who });
+
+  it.each([
+    ['a group', {}],
+    ["a course's group", { origin: { type: 'course', courseId: 'k1' } }],
+  ])('#990: a draft given to %s starts from it, says who will read it and publishing adds nothing', async (_, over) => {
+    grants = [groupGrant(over)];
+    const dialog = await openDialog();
+    expect(
+      await within(dialog).findByRole('button', { name: new RegExp(ta('publish.audiences.selected')) }),
+    ).toBeTruthy();
+    expect(within(dialog).getByText(readers(ta('target.group', { name: '2. ročník' })))).toBeTruthy();
+    expect(within(dialog).queryByText(ta('publish.noneChosen'))).toBeNull();
+    await user().click(confirmButton(dialog));
+    expect(await publishedBody()).toEqual({ version: 4, access: { audience: 'existing' } });
+  });
+
+  it('#990: an access that is over counts and is said with its day', async () => {
+    grants = [groupGrant({ validTo: '2020-03-01T12:00:00.000Z', active: false })];
+    const dialog = await openDialog();
+    const said = await within(dialog).findByText(/2\. ročník/);
+    expect(said.textContent).toContain('2020');
+    // Never "will see it" for an access that does not apply.
+    expect(said.textContent).toContain(ta('publish.nobodyNow', { who: '' }).split(':')[0]);
+    await user().click(confirmButton(dialog));
+    expect(await publishedBody()).toEqual({ version: 4, access: { audience: 'existing' } });
+  });
+
+  it('#990: a group added on top is said with the existing one and is what is sent', async () => {
+    grants = [groupGrant()];
+    const dialog = await openDialog();
+    await within(dialog).findByRole('button', { name: ta('publish.addGroup') });
+    await pickGroup(dialog);
+    const both = [ta('target.group', { name: '2. ročník' }), ta('target.group', { name: '1. ročník' })].join(', ');
+    expect(within(dialog).getByText(readers(both))).toBeTruthy();
+    await user().click(confirmButton(dialog));
+    expect(await publishedBody()).toEqual({
+      version: 4,
+      access: { audience: 'selected', targets: [{ type: 'group', groupId: 'g1' }] },
+    });
+  });
+
+  it('#990: a chapter without any access is published to nobody unless the author says otherwise', async () => {
+    const dialog = await openDialog();
+    expect(await within(dialog).findByText(ta('publish.nobody'))).toBeTruthy();
+    expect(within(dialog).getByRole('button', { name: new RegExp(ta('publish.audiences.none')) })).toBeTruthy();
+    await user().click(confirmButton(dialog));
+    expect(await publishedBody()).toEqual({ version: 4, access: { audience: 'existing' } });
+    await waitFor(() =>
+      expect(showToast).toHaveBeenCalledWith(
+        expect.objectContaining({
+          title: t('editor.toast.publishedNobody'),
+          action: expect.objectContaining({ label: t('editor.toast.setAccess') }),
+        }),
+      ),
+    );
+  });
+
+  it('#990: publishing drops the dialog’s copy of the access, so the page does not show what was before', async () => {
+    const queryClient = testQueryClient();
+    const key = getListChapterAccessGrantsQueryKey('c1');
+    await openStored(
+      { subchapterModels: [], modelIds: ['femur'], content: { blocks: [p('p1', 'Text.')] } },
+      queryClient,
+    );
+    await type({ blocks: [p('p1', 'Text upravený.')] });
+    await user().click(screen.getByRole('button', { name: t('editor.actions.publish') }));
+    const dialog = await screen.findByRole('dialog', { name: t('editor.publishDialog.titlePlain') });
+    await within(dialog).findByText(ta('publish.nobody'));
+    expect(queryClient.getQueryData(key)).toEqual([]);
+    // Whatever asks next gets no answer yet: only the copy from before the publish could be shown.
+    grantsGate = new Promise<void>(() => undefined);
+    await user().click(confirmButton(dialog));
+    await waitFor(() => expect(currentLocation()).toBe('/chapters/c1'));
+    expect(queryClient.getQueryData(key)).toBeUndefined();
+  });
+
+  it('#990: "all signed-in" is a deliberate step and the dialog says that everybody will see it', async () => {
+    const u = user();
+    const dialog = await openDialog();
+    await u.click(await within(dialog).findByRole('button', { name: new RegExp(ta('publish.audience')) }));
+    await u.click(await screen.findByRole('option', { name: ta('publish.audiences.all') }));
+    expect(within(dialog).getByText(ta('publish.everybody'))).toBeTruthy();
+    await u.click(confirmButton(dialog));
+    expect(await publishedBody()).toEqual({ version: 4, access: { audience: 'all-authenticated' } });
+  });
+
+  it('#990: while the access is being read the dialog offers no confirmation', async () => {
+    let open = () => {};
+    grantsGate = new Promise<void>((resolve) => (open = resolve));
+    grants = [groupGrant()];
+    const dialog = await openDialog();
+    await within(dialog).findByText(ta('loading'));
+    expect(confirmButton(dialog)).toHaveProperty('disabled', true);
+    expect(within(dialog).queryByRole('button', { name: new RegExp(ta('publish.audience')) })).toBeNull();
+    open();
+    await waitFor(() => expect(confirmButton(dialog)).toHaveProperty('disabled', false));
+  });
+
+  it('#990: when the access cannot be read there is no confirmation, and it can be read again', async () => {
+    grantsStatus = 403;
+    grants = [groupGrant()];
+    const dialog = await openDialog();
+    expect(await within(dialog).findByText(ta('error'))).toBeTruthy();
+    expect(confirmButton(dialog)).toHaveProperty('disabled', true);
+    grantsStatus = 200;
+    await user().click(within(dialog).getByRole('button', { name: ta('retry') }));
+    await waitFor(() => expect(confirmButton(dialog)).toHaveProperty('disabled', false));
+    await user().click(confirmButton(dialog));
+    expect(await publishedBody()).toEqual({ version: 4, access: { audience: 'existing' } });
+  });
 
   it('DEVCR MAJOR-2: a refused publish (409 ACCESS_ALL_EXISTS) shows the problem’s own text and keeps the choice', async () => {
     publishStatus = 409;
@@ -2025,6 +2166,7 @@ describe('a save or publish that ends after the author left the editor (#574)', 
   ])(
     '$what: the author stays in the other editor with the typed text, and a message says what happened',
     async ({ publish, status, code, read, tone, title }) => {
+      grants = [{ id: 'a0', target: { type: 'all-authenticated' }, origin: { type: 'direct' }, active: true }];
       publishStatus = status;
       if (code) publishCode = code;
       const open = await startAndHold(publish);
@@ -2376,6 +2518,7 @@ describe('what the editor says after a publish that did not end well', () => {
   });
 
   it('#582: a publish whose answer is lost but which is stored ends as published', async () => {
+    grants = [{ id: 'a0', target: { type: 'all-authenticated' }, origin: { type: 'direct' }, active: true }];
     publishEndsWith(lost, { version: 5, state: 'published' });
     await open();
     vi.mocked(showToast).mockClear();

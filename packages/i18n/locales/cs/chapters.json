@@ -182,6 +182,10 @@
       "access": "Zpřístupnění",
       "collaborators": "Spolupracovníci",
       "reach": "Dosah kapitoly"
+    },
+    "nobody": {
+      "text": "Studenti tuto kapitolu zatím nevidí.",
+      "link": "Nastavit přístup"
     }
   },
   "editor": {
@@ -412,7 +416,9 @@
       "published": "Kapitola je publikovaná",
       "deleted": "Kapitola „{name}“ je smazaná",
       "savedEarlier": "Uloženo bez změn provedených během ukládání. Ty ještě uložené nejsou.",
-      "publishedEarlier": "Publikováno bez změn provedených během ukládání. Ty ještě uložené nejsou."
+      "publishedEarlier": "Publikováno bez změn provedených během ukládání. Ty ještě uložené nejsou.",
+      "publishedNobody": "Kapitola je publikovaná, studenti ji zatím nevidí",
+      "setAccess": "Nastavit přístup"
     },
     "toolbar": {
       "label": "Formátování",
