@@ -16,6 +16,8 @@ import {
   type ProblemFieldError,
   type Result,
   noteIdempotentWrite,
+  TransactionAbort,
+  withTransaction,
 } from '@mish/service-kit';
 import {
   areasOf,
@@ -137,15 +139,6 @@ export class ModelsService implements OnModuleInit {
       run: (ctx) => this.process(ctx),
       onFailed: (failed) => this.failProcessing(failed),
     });
-  }
-
-  private async inTransaction<T>(work: (session: ClientSession) => Promise<T>, client = this.mongo): Promise<T> {
-    const session = client.startSession();
-    try {
-      return await session.withTransaction(() => work(session));
-    } finally {
-      await session.endSession();
-    }
   }
 
   private publish(session: ClientSession, type: ModelEventType, doc: ModelDocument, version = doc.version) {
@@ -330,7 +323,7 @@ export class ModelsService implements OnModuleInit {
 
   /**
    * The uploaded picture a save names now belongs to the model (MOD-041): the caller's own and unused, else 422
-   * UPLOAD_UNKNOWN. Throws Abort, so the whole save is rolled back.
+   * UPLOAD_UNKNOWN. Throws TransactionAbort, so the whole save is rolled back.
    */
   private async takeUploadedPicture(
     session: ClientSession,
@@ -340,7 +333,7 @@ export class ModelsService implements OnModuleInit {
   ): Promise<PendingPicture> {
     const taken = await takePicture(this.mongo.db(), session, input.pictureId, owner, modelId);
     if (taken === null)
-      throw new Abort({
+      throw new TransactionAbort({
         code: 'VALIDATION_FAILED',
         errors: [{ pointer: '/picture/pictureId', code: 'UPLOAD_UNKNOWN' }],
       });
@@ -349,14 +342,18 @@ export class ModelsService implements OnModuleInit {
 
   /**
    * MOD-041: a picture saved without `files` names what it was drawn from, and that must still be the model's: the
-   * processing switches the files without a new version. With `files` the version and the tree cover it. Throws Abort.
+   * processing switches the files without a new version. With `files` the version and the tree cover it. Throws
+   * TransactionAbort.
    */
   private checkPictureSource(source: PictureSource | undefined, current: ModelDocument): void {
     if (source === undefined)
-      throw new Abort({ code: 'VALIDATION_FAILED', errors: [{ pointer: '/picture/source', code: 'REQUIRED' }] });
+      throw new TransactionAbort({
+        code: 'VALIDATION_FAILED',
+        errors: [{ pointer: '/picture/source', code: 'REQUIRED' }],
+      });
     const mainTextureFileId = current.mainTexture?.textureFileId ?? null;
     if (source.modelFileId !== current.files?.id || source.mainTextureFileId !== mainTextureFileId)
-      throw new Abort({ code: 'VERSION_CONFLICT', params: { currentVersion: current.version } });
+      throw new TransactionAbort({ code: 'VERSION_CONFLICT', params: { currentVersion: current.version } });
   }
 
   private nameError(raw: string): AppError | null {
@@ -381,9 +378,9 @@ export class ModelsService implements OnModuleInit {
     // null if unknown. No backfill of existing documents.
     const creatorName = await this.users.displayName(principal.sub);
     try {
-      const view = await this.inTransaction(async (session) => {
+      const view = await withTransaction(this.mongo, async (session) => {
         const reserved = await this.reserveUploads(input.files, principal.sub, id.toHexString(), session);
-        if (!reserved.ok) throw new Abort(reserved.error);
+        if (!reserved.ok) throw new TransactionAbort(reserved.error);
         const picture =
           input.picture === undefined
             ? undefined
@@ -432,7 +429,7 @@ export class ModelsService implements OnModuleInit {
       });
       return ok(view);
     } catch (e) {
-      if (e instanceof Abort) return err(e.error);
+      if (e instanceof TransactionAbort) return err(e.appError);
       throw e;
     }
   }
@@ -459,17 +456,19 @@ export class ModelsService implements OnModuleInit {
     // The picture a synchronous save replaces; its bytes go after the commit.
     let replaced: string | undefined;
     try {
-      const view = await this.inTransaction(async (session) => {
+      const view = await withTransaction(this.mongo, async (session) => {
         replaced = undefined;
         const current = await this.models().findOne({ _id: doc._id }, { session });
-        if (current === null) throw new Abort({ code: 'NOT_FOUND' });
+        if (current === null) throw new TransactionAbort({ code: 'NOT_FOUND' });
         if (current.version !== input.version)
-          throw new Abort({ code: 'VERSION_CONFLICT', params: { currentVersion: current.version } });
+          throw new TransactionAbort({ code: 'VERSION_CONFLICT', params: { currentVersion: current.version } });
         // A replacement waits for the running processing; a model whose processing failed may get new files.
-        if (input.files !== undefined && current.pending !== null) throw new Abort({ code: 'MODEL_PROCESSING' });
+        if (input.files !== undefined && current.pending !== null)
+          throw new TransactionAbort({ code: 'MODEL_PROCESSING' });
         // MOD-041: a picture alone is a picture of the current files, so there must be some and none on their way.
         if (input.files === undefined && input.picture !== undefined)
-          if (current.pending !== null || current.files === null) throw new Abort({ code: 'MODEL_PROCESSING' });
+          if (current.pending !== null || current.files === null)
+            throw new TransactionAbort({ code: 'MODEL_PROCESSING' });
         const set: Partial<ModelDocument> = {
           name,
           nameKey: normalizeSearchText(name),
@@ -495,7 +494,7 @@ export class ModelsService implements OnModuleInit {
           });
         } else {
           const reserved = await this.reserveUploads(input.files, principal.sub, id, session, current);
-          if (!reserved.ok) throw new Abort(reserved.error);
+          if (!reserved.ok) throw new TransactionAbort(reserved.error);
           const picture =
             input.picture === undefined
               ? undefined
@@ -524,7 +523,7 @@ export class ModelsService implements OnModuleInit {
           { session, returnDocument: 'after' },
         );
         if (updated === null)
-          throw new Abort({ code: 'VERSION_CONFLICT', params: { currentVersion: current.version } });
+          throw new TransactionAbort({ code: 'VERSION_CONFLICT', params: { currentVersion: current.version } });
         if (input.files === undefined) await this.publish(session, 'ModelChanged', updated);
         await noteIdempotentWrite(session, { id: operation.id });
         return operation;
@@ -536,7 +535,7 @@ export class ModelsService implements OnModuleInit {
         this.audit.record({ action: 'model.relink', outcome: 'success', entity: { type: 'model', id, name } });
       return ok(view);
     } catch (e) {
-      if (e instanceof Abort) return err(e.error);
+      if (e instanceof TransactionAbort) return err(e.appError);
       throw e;
     }
   }
@@ -711,7 +710,7 @@ export class ModelsService implements OnModuleInit {
     };
 
     await ctx.progress(90, 'SAVE');
-    const switched = await this.inTransaction(async (session) => {
+    const switched = await withTransaction(ctx.client, async (session) => {
       await ctx.fence(session);
       // `model` still has the picture and the view: no save changes them while files are processed (MOD-041).
       const { picture, pictureView } = switchedPicture(model, root.id, textures.mainTexture?.textureFileId);
@@ -800,7 +799,7 @@ export class ModelsService implements OnModuleInit {
       if (dropped !== undefined) await removePicture(ctx.db, session, dropped);
       await ctx.succeed(session, outcome);
       return { after, retain, releasable, dropped };
-    }, ctx.client);
+    });
     if (switched === null) {
       await this.releaseIfDeleted(ctx.db, modelId);
       throw new OperationFailedError({ code: 'NOT_FOUND' });
@@ -865,7 +864,7 @@ export class ModelsService implements OnModuleInit {
     const { modelId, mode } = failed.payload;
     const models = this.models(failed.db);
     const uploads = this.uploads(failed.db);
-    await this.inTransaction(async (session) => {
+    await withTransaction(failed.client, async (session) => {
       await failed.fence?.(session);
       await failed.record?.(session);
       const model = await models.findOne({ _id: new ObjectId(modelId) }, { session });
@@ -914,7 +913,7 @@ export class ModelsService implements OnModuleInit {
           },
           { session },
         );
-    }, failed.client);
+    });
   }
 
   // ------------------------------------------------------------------------------------- publication and owner
@@ -927,16 +926,16 @@ export class ModelsService implements OnModuleInit {
     // The guard decided on `doc`: another version, even a newer one (an owner change), is not written on it.
     if (doc.version !== version) return err(await this.conflictOrMissing(doc._id));
     try {
-      const result = await this.inTransaction(async (session) => {
+      const result = await withTransaction(this.mongo, async (session) => {
         const current = await this.models().findOne({ _id: doc._id }, { session });
-        if (current === null) throw new Abort({ code: 'NOT_FOUND' });
+        if (current === null) throw new TransactionAbort({ code: 'NOT_FOUND' });
         if (current.version !== version)
-          throw new Abort({ code: 'VERSION_CONFLICT', params: { currentVersion: current.version } });
+          throw new TransactionAbort({ code: 'VERSION_CONFLICT', params: { currentVersion: current.version } });
         if (current.state === target) return current; // idempotent, version unchanged (model.yaml publishModel)
         // Only a processed model with files can be published; one without files is "not processed yet" whatever its
         // state says (DEVCR R2-MINOR-1).
         if (target === 'published' && (current.processingState !== 'ready' || current.files === null))
-          throw new Abort({ code: 'MODEL_PROCESSING' });
+          throw new TransactionAbort({ code: 'MODEL_PROCESSING' });
         const after = await this.models().findOneAndUpdate(
           {
             _id: doc._id,
@@ -947,7 +946,8 @@ export class ModelsService implements OnModuleInit {
           { $set: { state: target, updated: new Date() }, $inc: { version: 1 } },
           { session, returnDocument: 'after' },
         );
-        if (after === null) throw new Abort({ code: 'VERSION_CONFLICT', params: { currentVersion: current.version } });
+        if (after === null)
+          throw new TransactionAbort({ code: 'VERSION_CONFLICT', params: { currentVersion: current.version } });
         await this.publish(session, target === 'published' ? 'ModelPublished' : 'ModelUnpublished', after);
         return after;
       });
@@ -958,7 +958,7 @@ export class ModelsService implements OnModuleInit {
       });
       return ok(result);
     } catch (e) {
-      if (e instanceof Abort) return err(e.error);
+      if (e instanceof TransactionAbort) return err(e.appError);
       throw e;
     }
   }
@@ -968,7 +968,7 @@ export class ModelsService implements OnModuleInit {
     if (!(await this.owners.isTeacher(ownerId)))
       return err({ code: 'VALIDATION_FAILED', errors: [{ pointer: '/ownerId', code: 'OWNER_NOT_TEACHER' }] });
     try {
-      const result = await this.inTransaction(async (session) => {
+      const result = await withTransaction(this.mongo, async (session) => {
         const after = await this.models().findOneAndUpdate(
           { _id: doc._id, version },
           { $set: { ownerId, updated: new Date() }, $inc: { version: 1 } },
@@ -976,7 +976,7 @@ export class ModelsService implements OnModuleInit {
         );
         if (after === null) {
           const current = await this.models().findOne({ _id: doc._id }, { session });
-          throw new Abort(
+          throw new TransactionAbort(
             current === null
               ? { code: 'NOT_FOUND' }
               : { code: 'VERSION_CONFLICT', params: { currentVersion: current.version } },
@@ -992,7 +992,7 @@ export class ModelsService implements OnModuleInit {
       });
       return ok(result);
     } catch (e) {
-      if (e instanceof Abort) return err(e.error);
+      if (e instanceof TransactionAbort) return err(e.appError);
       throw e;
     }
   }
@@ -1015,17 +1015,17 @@ export class ModelsService implements OnModuleInit {
     let deleted: ModelDocument;
     let pictureIds: string[] = [];
     try {
-      deleted = await this.inTransaction(async (session) => {
+      deleted = await withTransaction(this.mongo, async (session) => {
         const gone = await this.models().findOneAndDelete(
           { _id: doc._id, version: { $eq: version }, ...NOT_IN_USE },
           { session },
         );
         if (gone === null) {
           const current = await this.models().findOne({ _id: doc._id }, { session });
-          if (current === null) throw new Abort({ code: 'NOT_FOUND' });
+          if (current === null) throw new TransactionAbort({ code: 'NOT_FOUND' });
           if (current.version !== version)
-            throw new Abort({ code: 'VERSION_CONFLICT', params: { currentVersion: current.version } });
-          throw new Abort({
+            throw new TransactionAbort({ code: 'VERSION_CONFLICT', params: { currentVersion: current.version } });
+          throw new TransactionAbort({
             code: 'MODEL_IN_USE',
             // MOD-011: a chapter without a name is named by its id (the UI does that with name null).
             // MOD-010 (ADR 0006): quizzes from the same projection (QuizModelsChanged), named like chapters.
@@ -1042,7 +1042,7 @@ export class ModelsService implements OnModuleInit {
         return gone;
       });
     } catch (e) {
-      if (e instanceof Abort) return err(e.error);
+      if (e instanceof TransactionAbort) return err(e.appError);
       throw e;
     }
     const id = deleted._id.toHexString();
@@ -1129,11 +1129,3 @@ function switchedPicture(
 
 /** Files a model keeps through a failed or abandoned replacement: its current tree and its older trees (MOD-020). */
 const keptIds = (model: ModelDocument): string[] => [...model.fileIds, ...previousFileIds(model)];
-
-/** Ends a transaction with an expected failure (no retry, the Result carries it). */
-class Abort extends Error {
-  constructor(readonly error: AppError) {
-    super(error.code);
-    this.name = 'Abort';
-  }
-}

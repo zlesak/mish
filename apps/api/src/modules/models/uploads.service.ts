@@ -21,6 +21,7 @@ import {
   type Logger,
   type Result,
   type VirusScanner,
+  withTransaction,
 } from '@mish/service-kit';
 import {
   decodeText,
@@ -223,9 +224,8 @@ export class UploadsService implements OnModuleInit {
     }
 
     const now = new Date();
-    const session = this.mongo.startSession();
     try {
-      const operation = await session.withTransaction(async () => {
+      const operation = await withTransaction(this.mongo, async (session) => {
         const doc: UploadDocument = {
           _id: file.id,
           ownerId,
@@ -269,8 +269,6 @@ export class UploadsService implements OnModuleInit {
       const op = await this.operations.get(first.operationId);
       if (op === null) throw e;
       return ok({ operation: toView(op), replay: true });
-    } finally {
-      await session.endSession();
     }
   }
 
@@ -428,15 +426,10 @@ export class UploadsService implements OnModuleInit {
     ctx: OperationContext<FileCheckPayload>,
     work: (session: ClientSession) => Promise<void>,
   ): Promise<void> {
-    const session = ctx.client.startSession();
-    try {
-      await session.withTransaction(async () => {
-        await ctx.fence(session);
-        await work(session);
-      });
-    } finally {
-      await session.endSession();
-    }
+    await withTransaction(ctx.client, async (session) => {
+      await ctx.fence(session);
+      await work(session);
+    });
   }
 
   /** Checked uploads of an owner, for createModel / updateModel (ADR 0005 R30). */

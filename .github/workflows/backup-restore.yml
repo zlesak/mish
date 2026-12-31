@@ -1,5 +1,4 @@
 name: Backup and restore
-run-name: ${{ inputs.full_ci_id && format('{0} [full-ci {1}]', github.workflow, inputs.full_ci_id) || github.event.pull_request.title || github.event.head_commit.message || github.workflow }}
 
 # The backup → restore test (W15, #93): on a compose stack of its own (mongo, keycloak-db, keycloak) it seeds data,
 # runs infra/backup/backup.sh (age-encrypted to a key pair generated in the test, never stored), removes the stack
@@ -8,7 +7,7 @@ run-name: ${{ inputs.full_ci_id && format('{0} [full-ci {1}]', github.workflow, 
 # Runbook: docs/runbooks/backup-restore.md. Same script locally: infra/backup/test/backup-restore-test.sh.
 # When (variant B, docs/runbooks/ci.md): on a PR that touches the backup or the services it backs up (paths below,
 # = PR_PATHS in tools/ci/full-ci-plan.mjs), weekly (the third-party images move under the same tags), for the PR label
-# `full-ci` (full-ci.yml) and by hand. Not on main: the PR that changed these paths already ran it.
+# `full-ci` (e2e.yml through checks.yml) and by hand. Not on main: the PR that changed these paths already ran it.
 on:
   pull_request:
     paths:
@@ -19,18 +18,20 @@ on:
       - .github/workflows/backup-restore.yml
   schedule:
     - cron: '47 5 * * 1'
-  workflow_dispatch:
+  # checks.yml (the label full-ci, the night, by hand).
+  workflow_call:
     inputs:
-      full_ci_id:
-        description: Set by full-ci.yml to find this run again (run-name); leave empty by hand
-        type: string
-        default: ''
+      called:
+        type: boolean
+        default: true
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: backup-restore-${{ github.ref }}
+  # A called run belongs to its caller, whose own group decides what it cancels.
+  group: backup-restore-${{ inputs.called && github.run_id || github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:

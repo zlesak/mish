@@ -4,17 +4,33 @@
 // the PR filters in the workflows, the nightly run and the trivy decision of e2e.yml cannot drift apart unnoticed
 // (tests/full-ci-plan.test.ts compares PR_PATHS with the `paths:` of each workflow).
 //
-//   node tools/ci/full-ci-plan.mjs all     < files   # label `full-ci` or a manual run: every heavy check
-//   node tools/ci/full-ci-plan.mjs nightly < files   # files changed on main since the last nightly window
+//   node tools/ci/full-ci-plan.mjs all     < files   # a manual run of full-ci.yml: every heavy check
+//   node tools/ci/full-ci-plan.mjs nightly < files   # files changed on main since the last green night
+//   node tools/ci/full-ci-plan.mjs labelled < files  # label `full-ci`: the checks the PR's own paths do not start
+//   node tools/ci/full-ci-plan.mjs engines <<< "firefox webkit"   # the shards of these engines
 //   node tools/ci/full-ci-plan.mjs scan    < files   # files of a PR: "true" when the release images need trivy
 //   node tools/ci/full-ci-plan.mjs advise  < files   # files of a PR: "true" when the PR should get `full-ci`
 //   node tools/ci/full-ci-plan.mjs require < files   # files of a PR: "true" when it changes the CI itself (RISKY)
 //
-// all/nightly print a JSON array of { workflow, inputs } for `gh workflow run`; files come one per line on stdin.
+// all/nightly print { e2e: { browsers, scan } | null, checks: { <name>: boolean } } for full-ci.yml; files come one
+// per line on stdin.
 
 import { pathToFileURL } from 'node:url';
 
-/** @typedef {{ workflow: string, inputs?: Record<string, string> }} Run */
+/** @typedef {keyof typeof CHECKS} Check */
+/** @typedef {{ e2e: { browsers: string, scan: boolean } | null, checks: Record<Check, boolean> }} Plan */
+
+/** The heavy checks besides e2e: the inputs of checks.yml and the workflow each of them calls (tested). */
+export const CHECKS = {
+  storybook: 'storybook.yml',
+  viewer: 'viewer-storybook.yml',
+  content: 'content-storybook.yml',
+  security: 'security-scan.yml',
+  backup: 'backup-restore.yml',
+};
+
+/** Shards of the engines a PR does not run; WebKit alone took twice as long as any other part. */
+export const ENGINE_SHARDS = { firefox: 2, webkit: 3 };
 
 /**
  * Glob subset used by GitHub `paths:` filters: `**` crosses directories, `*` does not.
@@ -39,11 +55,24 @@ export function matches(glob, file) {
   return new RegExp(`^${re}$`).test(file);
 }
 
-/** @param {string[]} globs @param {string[]} files */
-export const any = (globs, files) => files.some((file) => globs.some((glob) => matches(glob, file)));
+/**
+ * Does one of the files pass the GitHub `paths:` patterns: the last pattern matching a file decides, `!` excludes.
+ * @param {string[]} globs
+ * @param {string[]} files
+ */
+export const any = (globs, files) =>
+  files.some((file) =>
+    globs.reduce(
+      (hit, glob) => (glob.startsWith('!') ? hit && !matches(glob.slice(1), file) : hit || matches(glob, file)),
+      false,
+    ),
+  );
 
-/** `paths-ignore` of e2e.yml: a PR or a night with only these files has no code to test (tested). */
-export const DOCS = ['docs/**', '**/*.md'];
+/**
+ * `paths` of e2e.yml (tested): a PR or a night with none of these has nothing to test. Documentation is not code;
+ * `docs/api` and `docs/security` are inputs of the contracts and of the authorization sweep.
+ */
+export const CODE_PATHS = ['**', '!docs/**', '!**/*.md', 'docs/api/**', 'docs/security/**'];
 const ROOT_INPUTS = ['pnpm-lock.yaml', 'pnpm-workspace.yaml', 'package.json', '.nvmrc'];
 const DESIGN_SYSTEM = ['packages/ui/**', 'packages/tokens/**', 'stylelint.config.js'];
 
@@ -135,33 +164,43 @@ export const FULL_CI_REQUIRED_PATHS = [
   'infra/backup/test/backup-restore-test.sh',
 ];
 
+/** @param {(workflow: string) => boolean} wanted */
+const checksWhere = (wanted) =>
+  /** @type {Record<Check, boolean>} */ (
+    Object.fromEntries(Object.entries(CHECKS).map(([name, workflow]) => [name, wanted(workflow)]))
+  );
+
 /**
  * @param {string} mode `all` or `nightly`
- * @param {string[]} files changed files (nightly: on main in the last 25 h)
- * @returns {Run[]}
+ * @param {string[]} files changed files (nightly: on main since the last green night)
+ * @returns {Plan}
  */
 export function plan(mode, files) {
-  if (mode === 'all') {
-    return [
-      { workflow: 'e2e.yml', inputs: { browsers: OTHER_BROWSERS, scan: 'true' } },
-      { workflow: 'storybook.yml' },
-      { workflow: 'viewer-storybook.yml' },
-      { workflow: 'content-storybook.yml' },
-      { workflow: 'security-scan.yml' },
-      { workflow: 'backup-restore.yml' },
-    ];
-  }
+  if (mode === 'all') return { e2e: { browsers: OTHER_BROWSERS, scan: true }, checks: checksWhere(() => true) };
   if (mode !== 'nightly') throw new Error(`unknown mode: ${mode}`);
-  const code = files.filter((file) => !DOCS.some((glob) => matches(glob, file)));
-  /** @type {Run[]} */
-  const runs = [];
-  // Every engine on the merged main (the PR runs tested heads); trivy ran on the PR when relevant and runs weekly.
-  if (code.length > 0) runs.push({ workflow: 'e2e.yml', inputs: { browsers: ALL_BROWSERS, scan: 'false' } });
-  for (const [workflow, globs] of Object.entries(NIGHTLY_PATHS)) {
-    if (any(globs, files)) runs.push({ workflow });
-  }
-  return runs;
+  return {
+    // Every engine on the merged main (the PR runs tested heads); trivy ran on the PR when relevant and runs weekly.
+    e2e: any(CODE_PATHS, files) ? { browsers: ALL_BROWSERS, scan: false } : null,
+    checks: checksWhere((workflow) => any(NIGHTLY_PATHS[workflow] ?? [], files)),
+  };
 }
+
+/**
+ * What the label `full-ci` adds besides e2e: every check whose PR filter does not already start it.
+ * @param {string[]} files changed files of the PR
+ */
+export const labelledChecks = (files) => checksWhere((workflow) => !any(PR_PATHS[workflow] ?? [], files));
+
+/**
+ * The matrix of engines.yml.
+ * @param {string[]} browsers
+ */
+export const engineMatrix = (browsers) =>
+  browsers.flatMap((browser) => {
+    const of = ENGINE_SHARDS[/** @type {keyof typeof ENGINE_SHARDS} */ (browser)];
+    if (!of) throw new Error(`no shards for engine: ${browser}`);
+    return Array.from({ length: of }, (_, i) => ({ browser, shard: i + 1, of }));
+  });
 
 /** @param {string[]} files */
 export const needsImageScan = (files) => any(IMAGE_SCAN_PATHS, files);
@@ -173,7 +212,7 @@ export const fullCiAdvised = (files) => any(FULL_CI_ADVISED_PATHS, files);
 export const fullCiRequired = (files) => any(FULL_CI_REQUIRED_PATHS, files);
 
 /** @param {string[]} files */
-export const onlyDocs = (files) => files.every((file) => DOCS.some((glob) => matches(glob, file)));
+export const onlyDocs = (files) => !any(CODE_PATHS, files);
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const mode = process.argv[2] ?? '';
@@ -185,7 +224,11 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     .split('\n')
     .map((line) => line.trim())
     .filter(Boolean);
-  if (mode === 'scan') {
+  if (mode === 'engines') {
+    console.log(JSON.stringify(engineMatrix(files.flatMap((line) => line.split(/\s+/)))));
+  } else if (mode === 'labelled') {
+    console.log(JSON.stringify(labelledChecks(files)));
+  } else if (mode === 'scan') {
     console.log(String(needsImageScan(files)));
   } else if (mode === 'advise') {
     console.log(String(fullCiAdvised(files)));

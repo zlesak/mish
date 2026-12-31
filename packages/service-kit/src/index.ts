@@ -11,6 +11,7 @@ export {
   type ProblemCode,
   type ProblemFieldError,
 } from './result/problem';
+export { TransactionAbort, withTransaction } from './mongo/transaction';
 export { ConfigError, configSchema, loadConfig, mongoServerSelectionTimeoutMs, type AppConfig } from './config/config';
 export { correlationId, currentContext, requestContext, type RequestContext } from './logging/context';
 export { createLogger, ECS_VERSION, type Logger, type LoggerOptions } from './logging/logger';
