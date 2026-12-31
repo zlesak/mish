@@ -183,13 +183,16 @@ const ops = () => t.db.collection<OperationDocument>(OPERATIONS_COLLECTION);
 const chapters = () => t.db.collection<ChapterDocument>(CHAPTERS_COLLECTION);
 const archives = () => t.db.collection<GridFSFile>(`${IMPORT_FILES_BUCKET}.files`);
 
-async function importZip(zip: Buffer, options: { sub?: string; idem?: string; model?: string; roles?: string[] } = {}) {
+async function importZip(
+  zip: Buffer,
+  options: { sub?: string; idem?: string; model?: string; roles?: string[]; fileName?: string } = {},
+) {
   return http()
     .post('/api/chapters/imports/moodle')
     .set(await auth(options.sub ?? 'alice', options.roles))
     .set('Idempotency-Key', options.idem ?? key())
     .field('mainModelId', options.model ?? 'm-pub')
-    .attach('file', zip, 'kniha.zip');
+    .attach('file', zip, options.fileName ?? 'kniha.zip');
 }
 
 async function settle(operationId: string, timeout = ciMs(15_000)): Promise<OperationDocument> {
@@ -493,6 +496,24 @@ describe('a dependency is down (#723)', () => {
         timeout: 5_000,
       })
       .toEqual({ percent: 5, step: 'VIRUS_SCAN_DELAYED' });
+  });
+});
+
+describe('#928: a book without titles is named after its file', () => {
+  it('keeps the accents, in one Unicode form', async () => {
+    const name = 'P\u0159\u00ed\u010dn\u00fd \u0159ez';
+    const zip = buildZip([
+      {
+        name: 'imsmanifest.xml',
+        data: manifest({ title: null, items: [{ ref: 'r1', title: '' }], resources: [{ id: 'r1', href: 'p.html' }] }),
+      },
+      { name: 'p.html', data: '<p>Text</p>' },
+    ]);
+    const res = await importZip(zip, { fileName: `${name.normalize('NFD')}.zip` });
+    expect(res.status).toBe(202);
+    const op = await settle(res.body.id);
+    expect(op.state, JSON.stringify(op.error)).toBe('succeeded');
+    expect((await chapters().findOne({ _id: op.resource!.id }))?.name).toBe(name);
   });
 });
 

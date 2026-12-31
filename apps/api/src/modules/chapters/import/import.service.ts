@@ -126,6 +126,7 @@ const isTransientStorageError = (e: unknown): boolean =>
 /** File name as the browser sent it, without a path, bounded (summary, audit). */
 const safeName = (name: string | undefined): string =>
   (name ?? '')
+    .normalize('NFC')
     .replace(/^.*[\\/]/, '')
     .replace(CONTROL, '')
     .slice(0, 255) || 'moodle.zip';
@@ -284,6 +285,8 @@ export class MoodleImportService implements OnModuleInit {
       try {
         bb = busboy({
           headers: request.headers,
+          // Browsers send the file name in UTF-8; busboy reads it as Latin-1 unless told.
+          defParamCharset: 'utf8',
           limits: { files: 1, fields: 4, parts: 5, fieldSize: 128, fieldNameSize: 32, fileSize: max + 1 },
         });
       } catch {
