@@ -237,6 +237,16 @@ describe('FILE-012 / FILE-013 upload form placement', () => {
     expect(tree?.relatedFiles?.[0]).toMatchObject({ name: 'main.jpg' });
     expect(unplaced).toEqual([{ uploadId: 'c0', fileName: 'main.csv', reason: 'CSV_FOR_MAIN_TEXTURE' }]);
   });
+  it('CSV goes to its texture also when one name has the accent apart from the letter (#924)', () => {
+    const { tree, unplaced } = assembleFileTree([
+      f('m', 'organ.glb', 'glb'),
+      f('t0', 'main.jpg', 'jpeg'),
+      f('t1', '\u00dapony.jpg', 'jpeg'),
+      f('c1', 'U\u0301pony.csv', 'csv'),
+    ]);
+    expect(tree?.relatedFiles?.[1]?.relatedFiles).toMatchObject([{ uploadId: 'c1' }]);
+    expect(unplaced).toEqual([]);
+  });
   it('a second model file is refused, not swapped in; CSV without texture is not placed', () => {
     const { tree, unplaced } = assembleFileTree([
       f('m', 'organ.glb', 'glb'),
