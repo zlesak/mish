@@ -411,8 +411,9 @@ export class ChaptersService {
 
   /**
    * publishChapter (#47): content check (errors → CONTENT_INVALID, warnings returned for the dialog), every model of the
-   * chapter published (MODEL_NOT_PUBLISHED with names), then draft → published and the grant "all signed-in users" if
-   * the chapter has none (D5, CRS-013). An already published chapter stays as it is.
+   * chapter published (MODEL_NOT_PUBLISHED with names), then draft → published. Publishing alone adds no grant
+   * (CRS-013; no `access`, or `existing`); "all signed-in" only when `access` says `all-authenticated`. An already
+   * published chapter stays as it is.
    *
    * #248, CRS-023: with `access.audience = 'selected'` the chosen groups and students get their grants instead, in the
    * same conditional update that publishes (one document write: there is no moment where the chapter is published
@@ -465,10 +466,16 @@ export class ChaptersService {
       const hasAll = before.accessGrants.some(
         (g) => g.origin.type === 'direct' && g.target.type === 'all-authenticated',
       );
-      let grants: AccessGrantDocument[];
-      if (chosen === null) {
-        grants = hasAll ? [] : [allAuthenticatedGrant(before.ownerId ?? before.creatorId)];
-      } else {
+      // Who is not named gets nothing: without a choice the chapter keeps the access it has (CRS-013).
+      let grants: AccessGrantDocument[] = [];
+      if (access?.audience === 'all-authenticated') {
+        // One that does not apply now (over, or not yet) does not open the chapter: "all" is added beside it.
+        const now = new Date();
+        const open = before.accessGrants.some(
+          (g) => g.origin.type === 'direct' && g.target.type === 'all-authenticated' && grantActive(g, now),
+        );
+        grants = open ? [] : [allAuthenticatedGrant(before.ownerId ?? before.creatorId)];
+      } else if (chosen !== null) {
         if (hasAll) throw new TransactionAbort({ code: 'ACCESS_ALL_EXISTS' });
         await this.guardGroups(session, chosen, access);
         // CRS-042: a chosen reader who already has this very grant keeps it.

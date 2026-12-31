@@ -179,6 +179,10 @@
       "access": "Access",
       "collaborators": "Collaborators",
       "reach": "Chapter reach"
+    },
+    "nobody": {
+      "text": "Students do not see this chapter yet.",
+      "link": "Set access"
     }
   },
   "editor": {
@@ -409,7 +413,9 @@
       "published": "The chapter is published",
       "deleted": "The chapter “{name}” is deleted",
       "savedEarlier": "Saved without the changes made while saving. Those are not saved yet.",
-      "publishedEarlier": "Published without the changes made while saving. Those are not saved yet."
+      "publishedEarlier": "Published without the changes made while saving. Those are not saved yet.",
+      "publishedNobody": "The chapter is published, students do not see it yet",
+      "setAccess": "Set access"
     },
     "toolbar": {
       "label": "Formatting",

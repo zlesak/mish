@@ -105,15 +105,12 @@ async function deleteChapterNow(api: APIRequestContext, id: string) {
   await deleteChapterViaApi(api, { id, version: ((await current.json()) as { version: number }).version });
 }
 
-/** A published chapter of the caller's whose only grants are the ones a course gives it (publishing grants "all"). */
+/** A published chapter of the caller's whose only grants are the ones a course gives it (publishing itself grants nothing). */
 async function chapterOnlyForCourses(api: APIRequestContext, name: string): Promise<{ id: string; name: string }> {
   const modelId = readSeed().model;
   if (!modelId) throw new Error('no seeded model: run the warm-up project first (lib/seed.ts)');
   const created = await createChapterViaApi(api, { name, modelId });
   await ok(await api.post(`/api/chapters/${created.id}/publish`, { data: { version: created.version } }), 'publish');
-  const grants = await ok<{ id: string }[]>(await api.get(`/api/chapters/${created.id}/access-grants`), 'grants');
-  for (const g of grants)
-    await ok(await api.delete(`/api/chapters/${created.id}/access-grants/${g.id}`), 'drop the grant of publishing');
   return { id: created.id, name };
 }
 
@@ -333,7 +330,9 @@ Given(
       );
       pv1.cleanups.push(() => withApi(teacher, (a) => deleteChapterNow(a, chapter.id)));
       await ok(
-        await api.post(`/api/chapters/${chapter.id}/publish`, { data: { version: chapter.version } }),
+        await api.post(`/api/chapters/${chapter.id}/publish`, {
+          data: { version: chapter.version, access: { audience: 'all-authenticated' } },
+        }),
         'publish',
       );
       pv1.areas = {
@@ -690,7 +689,12 @@ Given('učitelka {string} má publikovanou kapitolu C s navázaným kvízem', as
     const modelId = readSeed().model!;
     const created = await createChapterViaApi(api, { name: `Exit Po v1 kapitola C ${run}`, modelId });
     pv1.cleanups.push(() => withApi(teacher, (a) => deleteChapterNow(a, created.id)));
-    await ok(await api.post(`/api/chapters/${created.id}/publish`, { data: { version: created.version } }), 'publish');
+    await ok(
+      await api.post(`/api/chapters/${created.id}/publish`, {
+        data: { version: created.version, access: { audience: 'all-authenticated' } },
+      }),
+      'publish',
+    );
     const quizName = `Kvíz kapitoly C ${run}`;
     const quiz = await ok<{ id: string }>(
       await api.post('/api/quizzes', {

@@ -42,7 +42,9 @@ const test = base.extend<{ scenario: Scenario }>({
       }
       const name = `Kapitola skupin ${run} (e2e)`;
       const created = await createChapterViaApi(alice, { name, modelId });
-      const published = await alice.post(`/api/chapters/${created.id}/publish`, { data: { version: created.version } });
+      const published = await alice.post(`/api/chapters/${created.id}/publish`, {
+        data: { version: created.version, access: { audience: 'all-authenticated' } },
+      });
       if (!published.ok()) throw new Error(`publish chapter: ${published.status()} ${await published.text()}`);
       const scenario: Scenario = {
         chapter: { id: created.id, name, version: created.version },

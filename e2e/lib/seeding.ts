@@ -125,7 +125,12 @@ async function createSeedChapter(api: APIRequestContext): Promise<string> {
     }),
     'create seed chapter',
   );
-  await ok(await api.post(`/api/chapters/${created.id}/publish`, { data: { version: created.version } }), 'publish');
+  await ok(
+    await api.post(`/api/chapters/${created.id}/publish`, {
+      data: { version: created.version, access: { audience: 'all-authenticated' } },
+    }),
+    'publish',
+  );
   const { version } = await ok<{ version: number }>(await api.get(`/api/models/${draft}`), 'draft model');
   await ok(await api.post(`/api/models/${draft}/unpublish`, { data: { version } }), 'unpublish the draft model');
   return created.id;

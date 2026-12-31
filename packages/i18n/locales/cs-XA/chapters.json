@@ -179,6 +179,10 @@
       "access": "⟦Žpřííšťůpňěěňí⟧",
       "collaborators": "⟦Špóólůpřááčóvňííčí⟧",
       "reach": "⟦Ďóóšáh káápíťóólý⟧"
+    },
+    "nobody": {
+      "text": "⟦Šťůůďěňťíí ťůťóó kápííťólůů žáťíím ňěvííďí.⟧",
+      "link": "⟦Ňáášťávííť příšťůůp⟧"
     }
   },
   "editor": {
@@ -409,7 +413,9 @@
       "published": "⟦Káápíťóólá jěě půblííkóvááňá⟧",
       "deleted": "⟦Káápíťóólá „{name}“ jěě šmážááňá⟧",
       "savedEarlier": "⟦ŮŮlóžěěňó běěž žměň přóóvěďěěňýčh běěhěm ůůkláďááňí. Ťýý jěšťěě ůlóóžěňéé ňějšóóů.⟧",
-      "publishedEarlier": "⟦Půůblíkóóváňóó běž žměěň přóvěěďěňýýčh běhěěm ůklááďáňíí. Ťý jěěšťě ůůlóžěěňé ňěějšóůů.⟧"
+      "publishedEarlier": "⟦Půůblíkóóváňóó běž žměěň přóvěěďěňýýčh běhěěm ůklááďáňíí. Ťý jěěšťě ůůlóžěěňé ňěějšóůů.⟧",
+      "publishedNobody": "⟦Káápíťóólá jěě půblííkóvááňá, šťůůďěňťíí jí žááťím ňěěvíďíí⟧",
+      "setAccess": "⟦Ňáášťávííť příšťůůp⟧"
     },
     "toolbar": {
       "label": "⟦Fóóřmáťóóváňíí⟧",
