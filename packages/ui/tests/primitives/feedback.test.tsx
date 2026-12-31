@@ -78,7 +78,9 @@ describe('toasts (#66)', () => {
     act(() => void showToast({ tone: 'danger', title: 'Chyba' }));
     expect(toastQueue.visibleToasts.map((t) => t.content.title)).toEqual(['Chyba', 'Uloženo']);
     expect(SUCCESS_TIMEOUT_MS).toBe(6000);
-    act(() => vi.advanceTimersByTime(SUCCESS_TIMEOUT_MS + 1));
+    act(() => {
+      vi.advanceTimersByTime(SUCCESS_TIMEOUT_MS + 1);
+    });
     expect(toastQueue.visibleToasts.map((t) => t.content.title)).toEqual(['Chyba']);
   });
 

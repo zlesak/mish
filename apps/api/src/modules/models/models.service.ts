@@ -799,6 +799,7 @@ export class ModelsService implements OnModuleInit {
     }
     // The switch is committed: a failure from here on must not make the queue run the processing again (#262). What
     // stays released is removed by the cleanup (released uploads have expired, AS-06).
+    // eslint-disable-next-line mish/no-dropped-rejection -- the cleanup removes what stays, see above
     if (!switched.retain) await this.deleteReleased(ctx.db, switched.releasable).catch(() => undefined);
     if (switched.dropped !== undefined) await deletePictureFiles(ctx.db, [switched.dropped]);
     return outcome;

@@ -209,6 +209,7 @@ function VersionPreview(props: PreviewProps) {
     const restoredNow = async () => {
       const lost = lostRef.current;
       if (lost?.versionNumber !== versionNumber) return undefined;
+      // eslint-disable-next-line mish/no-dropped-rejection -- no answer is the 'unread' below
       const found = await getChapter(chapterId).catch(() => undefined);
       if (!found) return 'unread';
       return isStored(found, lost) ? found : undefined;

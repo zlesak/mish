@@ -145,11 +145,15 @@ describe('FilterBar applies at once (#253)', () => {
     const replaced = vi.spyOn(window.history, 'replaceState');
     for (const text of ['k', 'ko', 'kos', 'kost']) {
       fireEvent.change(input, { target: { value: text } });
-      act(() => vi.advanceTimersByTime(100));
+      act(() => {
+        vi.advanceTimersByTime(100);
+      });
     }
     expect(input.value).toBe('kost');
     expect(params().get('q')).toBeNull();
-    act(() => vi.advanceTimersByTime(300));
+    act(() => {
+      vi.advanceTimersByTime(300);
+    });
     expect(params().get('q')).toBe('kost');
     expect(pushed.mock.calls.length + replaced.mock.calls.length).toBe(1);
     expect(document.activeElement).toBe(input);
@@ -292,7 +296,9 @@ describe('useDebouncedDraft (date fields)', () => {
       fireEvent.change(input, { target: { value: v } });
     expect(input.value).toBe('2026-03-01');
     expect(commit).not.toHaveBeenCalled();
-    act(() => vi.advanceTimersByTime(400));
+    act(() => {
+      vi.advanceTimersByTime(400);
+    });
     expect(commit).toHaveBeenCalledTimes(1);
     expect(commit).toHaveBeenCalledWith('2026-03-01');
     fireEvent.click(screen.getByRole('button', { name: 'zvenku' }));

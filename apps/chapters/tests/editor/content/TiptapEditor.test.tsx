@@ -1156,7 +1156,9 @@ describe('Tiptap adapter', () => {
     mount();
     await ready();
     const u = userEvent.setup();
-    act(() => tiptap().commands.focus());
+    act(() => {
+      tiptap().commands.focus();
+    });
     await openMenu(u, t('editor.toolbar.insert'));
     const items = screen.getAllByRole('menuitem', { hidden: true }).map(menuItemName);
     expect(items).toEqual(
