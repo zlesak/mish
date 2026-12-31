@@ -35,7 +35,6 @@ const Scene = lazyRetry(() => import('./Scene'));
 const ProblemAreas = lazyRetry(() => import('./ProblemAreas')); // AN-5, for whoever manages the model
 const SelectionHeatmap = lazyRetry(() => import('./SelectionHeatmap')); // PV-9 (#326), likewise
 
-/** 404 and a malformed id are the same to the user: the shell's 404 page (a student's draft too, D7). */
 /** Not there or not for this viewer (D7): one page for both. */
 const isNotFound = (error: unknown) => isApiError(error) && [400, 403, 404, 410].includes(error.status);
 
