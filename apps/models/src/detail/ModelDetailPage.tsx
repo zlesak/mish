@@ -110,12 +110,12 @@ function Detail({ Page, basePath, events, Waiting }: RemoteAppProps) {
         text={problemText(query.error)}
         alert
         actions={
-          refused ? undefined : (
-            <Button
-              variant="secondary"
-              id={retryFocus.retryId}
-              onPress={(event) => retryFocus.arm(event.target, query.refetch())}
-            >
+          refused ? (
+            <Link className={links.primaryLink} to={hrefs.list(basePath)}>
+              {t('detail.backToList')}
+            </Link>
+          ) : (
+            <Button id={retryFocus.retryId} onPress={(event) => retryFocus.arm(event.target, query.refetch())}>
               {t('common.retry')}
             </Button>
           )

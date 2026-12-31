@@ -166,21 +166,17 @@ function Loader(props: RemoteAppProps) {
         alert
         actions={
           <>
+            <Button id={retryFocus.retryId} onPress={(event) => retryFocus.arm(event.target, query.refetch())}>
+              {t('common.retry')}
+            </Button>
             {courseId ? (
-              <Link className={styles.primaryLink} to={courseHref(courseId)}>
+              <Link className={links.quietLink} to={courseHref(courseId)}>
                 {t('reader.course.back')}
               </Link>
             ) : null}
-            <Link className={courseId ? links.quietLink : styles.primaryLink} to={hrefs.list(basePath)}>
+            <Link className={links.quietLink} to={hrefs.list(basePath)}>
               {t('reader.backToList')}
             </Link>
-            <Button
-              variant="secondary"
-              id={retryFocus.retryId}
-              onPress={(event) => retryFocus.arm(event.target, query.refetch())}
-            >
-              {t('common.retry')}
-            </Button>
           </>
         }
         reference={<FaultReference error={query.error} />}

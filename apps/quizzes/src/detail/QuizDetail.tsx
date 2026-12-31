@@ -85,16 +85,12 @@ function Loader(props: PageProps) {
         alert
         actions={
           <>
-            <Link className={links.primaryLink} to={hrefs.list(basePath)}>
-              {t('detail.backToList')}
-            </Link>
-            <Button
-              variant="secondary"
-              id={retryFocus.retryId}
-              onPress={(event) => retryFocus.arm(event.target, query.refetch())}
-            >
+            <Button id={retryFocus.retryId} onPress={(event) => retryFocus.arm(event.target, query.refetch())}>
               {t('common.retry')}
             </Button>
+            <Link className={links.quietLink} to={hrefs.list(basePath)}>
+              {t('detail.backToList')}
+            </Link>
           </>
         }
         reference={<FaultReference error={query.error} />}

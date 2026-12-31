@@ -131,20 +131,20 @@ function EditorLoader(props: RemoteAppProps) {
         text={query.isError ? problemText(query.error) : t('editor.notAllowed')}
         alert={query.isError}
         actions={
-          <>
+          query.isError ? (
+            <>
+              <Button id={retryFocus.retryId} onPress={(event) => retryFocus.arm(event.target, query.refetch())}>
+                {t('retry')}
+              </Button>
+              <Link className={links.quietLink} to={hrefs.list(basePath)}>
+                {t('page.backToList')}
+              </Link>
+            </>
+          ) : (
             <Link className={links.primaryLink} to={hrefs.list(basePath)}>
               {t('page.backToList')}
             </Link>
-            {query.isError ? (
-              <Button
-                variant="secondary"
-                id={retryFocus.retryId}
-                onPress={(event) => retryFocus.arm(event.target, query.refetch())}
-              >
-                {t('retry')}
-              </Button>
-            ) : null}
-          </>
+          )
         }
         reference={<FaultReference error={query.error} />}
       />

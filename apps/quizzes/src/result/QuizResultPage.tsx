@@ -7,7 +7,7 @@ import { useEffect, useRef, useState, type ComponentType } from 'react';
 import { Link, useParams } from 'react-router';
 import { useFormat, useTranslation } from '@mish/i18n';
 import { Button } from '@mish/ui/button';
-import { Notification } from '@mish/ui/notification';
+import { Notification, usePageRetryFocus } from '@mish/ui/notification';
 import { failureKind, FaultReference, StatePage } from '@mish/ui/page';
 import { Skeleton } from '@mish/ui/skeleton';
 import type { RemotePageProps } from '@mish/mf-config/contract';
@@ -78,6 +78,8 @@ export function QuizResultPage({ Page }: { Page: ComponentType<RemotePageProps> 
     document.getElementById('quiz-step')?.focus();
   }, [step]);
 
+  // #443: after a pressed "Zkusit znovu" that brought the result, the keyboard goes to the page's h1.
+  const retryFocus = usePageRetryFocus(query.isSuccess, query.isError);
   const gone = query.isError && isApiError(query.error) && [403, 404].includes(query.error.status);
   // #638: once said to be gone, a later outage must not show the old copy again.
   useDropGone(query.queryKey, gone);
@@ -105,9 +107,20 @@ export function QuizResultPage({ Page }: { Page: ComponentType<RemotePageProps> 
         text={problemText(query.error)}
         alert
         actions={
-          <Link className={styles.linkButtonSecondary} to=".." relative="path">
-            {t('common.toList')}
-          </Link>
+          gone ? (
+            <Link className={styles.linkButton} to=".." relative="path">
+              {t('common.toList')}
+            </Link>
+          ) : (
+            <>
+              <Button id={retryFocus.retryId} onPress={(event) => retryFocus.arm(event.target, query.refetch())}>
+                {t('common.retry')}
+              </Button>
+              <Link className={styles.linkButtonSecondary} to=".." relative="path">
+                {t('common.toList')}
+              </Link>
+            </>
+          )
         }
         reference={<FaultReference error={query.error} />}
       />

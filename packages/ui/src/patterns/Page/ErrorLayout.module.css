@@ -3,9 +3,17 @@
 .stage {
   display: grid;
   flex: 1;
-  place-content: center;
+  place-content: start center;
   grid-template-columns: minmax(0, 52rem);
   padding: var(--mish-space-6) var(--mish-space-4) var(--mish-space-12);
+}
+
+/* A computer or a tablet: in the middle of the free height, a little above it (the padding below is larger). The stage
+   grows with its content, so nothing is cut off; a low window, or one made low by zoom or large text, starts at the top. */
+@media (width >= 48rem) and (height >= 36rem) {
+  .stage {
+    align-content: center;
+  }
 }
 
 .card {

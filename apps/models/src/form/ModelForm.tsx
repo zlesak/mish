@@ -93,12 +93,12 @@ export function ModelFormPage(props: RemoteAppProps) {
         text={problemText(query.error)}
         alert
         actions={
-          isApiError(query.error) && query.error.status === 403 ? undefined : (
-            <Button
-              variant="secondary"
-              id={retryFocus.retryId}
-              onPress={(event) => retryFocus.arm(event.target, query.refetch())}
-            >
+          isApiError(query.error) && query.error.status === 403 ? (
+            <Link className={links.primaryLink} to={hrefs.list(basePath)}>
+              {t('detail.backToList')}
+            </Link>
+          ) : (
+            <Button id={retryFocus.retryId} onPress={(event) => retryFocus.arm(event.target, query.refetch())}>
               {t('common.retry')}
             </Button>
           )

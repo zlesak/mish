@@ -92,7 +92,7 @@
   "forbidden": {
     "title": "K této stránce je potřeba jiná role",
     "text": "Přihlášeni jste jako {name} ({roles}).",
-    "hint": "Pokud učíte, požádejte správce o zařazení do skupiny učitelů v univerzitním přihlašovacím systému. Po zařazení se odhlaste a znovu přihlaste.",
+    "hint": "Pokud učíte, požádejte správce o roli učitele a pak se znovu přihlaste.",
     "home": "Na úvod"
   },
   "session": {

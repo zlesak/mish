@@ -92,7 +92,7 @@
   "forbidden": {
     "title": "This page needs a different role",
     "text": "You are signed in as {name} ({roles}).",
-    "hint": "If you teach, ask the administrator to add you to the teachers' group in the university sign-in system. Then sign out and sign in again.",
+    "hint": "If you teach, ask the administrator for the teacher role and then sign in again.",
     "home": "To the home page"
   },
   "session": {

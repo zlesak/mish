@@ -70,11 +70,7 @@ export function ChapterEditorPage(props: RemoteAppProps) {
         text={problemText(query.error)}
         alert
         actions={
-          <Button
-            variant="secondary"
-            id={retryFocus.retryId}
-            onPress={(event) => retryFocus.arm(event.target, query.refetch())}
-          >
+          <Button id={retryFocus.retryId} onPress={(event) => retryFocus.arm(event.target, query.refetch())}>
             {t('common.retry')}
           </Button>
         }

@@ -60,7 +60,7 @@ export function AppError({ error }: { error?: unknown }) {
     headingRef.current?.focus();
   }, [text]);
   return (
-    <main id={MAIN_CONTENT_ID}>
+    <main id={MAIN_CONTENT_ID} className={actions.alone}>
       <div role="alert">
         <ErrorLayout
           kind="server"
