@@ -7,7 +7,6 @@ import { describe, expect, it } from 'vitest';
 import {
   ALWAYS_ON_PR,
   CONDITIONS,
-  DISPATCHED_ONLY,
   expectedChecks,
   filesFromJson,
   fullCiChecks,
@@ -42,7 +41,7 @@ const SCAN = 'Release images (mish-app, mish-web) and SBOM';
 const checks = (...files: string[]) => expectedChecks(files).checks;
 
 describe('expected checks of a PR', () => {
-  it('a docs-only PR needs only the CI checks (e2e has paths-ignore for docs)', () => {
+  it('a docs-only PR needs only the CI checks (e2e does not run for documentation)', () => {
     expect(checks('docs/runbooks/ci.md', 'README.md')).toEqual(BASE);
   });
 
@@ -80,7 +79,9 @@ describe('expected checks of a PR', () => {
   });
 
   it('a contract change adds Spectral and the permission matrix', () => {
-    expect(checks('docs/api/quiz.yaml').sort()).toEqual([...BASE, 'Spectral (OpenAPI)', 'Matrix vs. contracts'].sort());
+    expect(checks('docs/api/quiz.yaml').sort()).toEqual(
+      [...BASE, ...E2E, 'Spectral (OpenAPI)', 'Matrix vs. contracts'].sort(),
+    );
   });
 
   it('a compose change adds the backup → restore test and trivy', () => {
@@ -91,15 +92,14 @@ describe('expected checks of a PR', () => {
 
   it('never expects the full-ci jobs without the label (they are skipped)', () => {
     const result = checks('apps/api/src/main.ts', 'pnpm-lock.yaml');
-    for (const job of ['Plan full CI', 'Dispatch full CI', 'Full CI result']) expect(result).not.toContain(job);
+    for (const job of ['Plan full CI', 'Engines', 'Checks', 'Full CI result']) expect(result).not.toContain(job);
   });
 
-  it('--full-ci requires the one check full-ci.yml reports on the PR, not the dispatched jobs (they never show there)', () => {
+  it('--full-ci requires the one check that sums up what the label adds, not the single jobs', () => {
     expect(fullCiChecks()).toEqual(['Full CI result']);
     const result = expectedChecks(['apps/api/src/main.ts'], { fullCi: true }).checks;
     expect(result).toEqual([...BASE, ...E2E, 'Full CI result']);
-    for (const dispatched of ['E2E (firefox)', 'E2E (webkit)', 'Dispatch full CI'])
-      expect(result).not.toContain(dispatched);
+    for (const summed of ['E2E (webkit 1/3)', 'Engines', 'Checks']) expect(result).not.toContain(summed);
   });
 
   it('the one required e2e check stays `E2E (chromium)`, the job that needs the shards and perf (#336)', () => {
@@ -109,18 +109,24 @@ describe('expected checks of a PR', () => {
     expect(named[0]![1].needs).toEqual(expect.arrayContaining(['chromium', 'perf']));
   });
 
-  it('job names fill in every matrix variable: the engines of the run, other keys from the literal list', () => {
-    const job = { name: 'X (${{ matrix.browser }} ${{ matrix.shard }}/2)', strategy: { matrix: { shard: [1, 2] } } };
-    expect(jobNames(job, 'x', ['chromium', 'webkit'])).toEqual([
-      'X (chromium 1/2)',
-      'X (chromium 2/2)',
-      'X (webkit 1/2)',
-      'X (webkit 2/2)',
-    ]);
-    expect(jobNames({ name: 'Plain' }, 'p', ['chromium'])).toEqual(['Plain']);
-    expect(jobNames({}, 'key', ['chromium'])).toEqual(['key']);
+  it('docs/security and docs/api are code: the PR needs e2e, and Full CI result with --full-ci', () => {
+    for (const file of ['docs/security/permissions.yaml', 'docs/api/quiz.yaml']) {
+      expect(checks(file), file).toEqual(expect.arrayContaining(E2E));
+      expect(expectedChecks([file], { fullCi: true }).checks, file).toContain('Full CI result');
+    }
+  });
+
+  it('--full-ci asks nothing more of a docs-only PR: e2e.yml does not run for it', () => {
+    expect(expectedChecks(['docs/x.md'], { fullCi: true }).checks).toEqual(BASE);
+  });
+
+  it('job names fill in every matrix variable from the literal list', () => {
+    const job = { name: 'X (${{ matrix.shard }}/2)', strategy: { matrix: { shard: [1, 2] } } };
+    expect(jobNames(job, 'x')).toEqual(['X (1/2)', 'X (2/2)']);
+    expect(jobNames({ name: 'Plain' }, 'p')).toEqual(['Plain']);
+    expect(jobNames({}, 'key')).toEqual(['key']);
     expect(() =>
-      jobNames({ name: 'Y (${{ matrix.shard }})', strategy: { matrix: { shard: '${{ x }}' } } }, 'y', []),
+      jobNames({ name: 'Y (${{ matrix.shard }})', strategy: { matrix: { shard: '${{ x }}' } } }, 'y'),
     ).toThrow(/not a literal list/);
   });
 
@@ -188,13 +194,13 @@ describe('expected checks of a PR', () => {
   });
 
   it('the CLI reads files from stdin and prints JSON', () => {
-    const out = execFileSync('node', [script, '--full-ci'], { input: 'docs/x.md\n', encoding: 'utf8' });
+    const out = execFileSync('node', [script, '--full-ci'], { input: 'docs/x.md\napps/api/x.ts\n', encoding: 'utf8' });
     const parsed = JSON.parse(out) as {
       checks: string[];
       fullCiAdvised: boolean;
       fullCiRequired: boolean;
     };
-    expect(parsed.checks).toEqual([...BASE, 'Full CI result']);
+    expect(parsed.checks).toEqual([...BASE, ...E2E, 'Full CI result']);
     expect(parsed.fullCiAdvised).toBe(false);
     expect(parsed.fullCiRequired).toBe(false);
     const ci = execFileSync('node', [script], { input: '.github/workflows/ci.yml\n', encoding: 'utf8' });
@@ -211,34 +217,7 @@ describe('agreement with the workflows', () => {
         .filter(([, job]) => job.if)
         .map(([key]) => `${file}/${key}`);
     });
-    expect(conditional.sort()).toEqual([...Object.keys(CONDITIONS), ...ALWAYS_ON_PR, ...DISPATCHED_ONLY].sort());
-  });
-
-  it('e2e.yml/authz runs only when the plan sets authz, and the plan sets it only on workflow_dispatch', () => {
-    const e2e = readWorkflow('e2e.yml');
-    expect(e2e.jobs.authz?.if).toBe("needs.images.outputs.authz == 'true'");
-    const images = e2e.jobs.images as unknown as {
-      outputs: Record<string, string>;
-      steps: { id?: string; run?: string }[];
-    };
-    expect(images.outputs.authz).toBe('${{ steps.plan.outputs.authz }}');
-    const plan = images.steps.find((s) => s.id === 'plan');
-    const line = plan?.run?.split('\n').find((l) => l.trim().startsWith('authz='));
-    expect(plan?.run).toContain('echo "authz=$authz"');
-    expect(line).toBeDefined();
-    const authz = (event: string, browsers: string) =>
-      execFileSync(
-        'bash',
-        ['-c', `set -euo pipefail; EVENT="$1"; browsers="$2"; ${line!.trim()}; echo "$authz"`, '_', event, browsers],
-        {
-          encoding: 'utf8',
-        },
-      ).trim();
-    expect(authz('workflow_dispatch', '["firefox","webkit"]')).toBe('true');
-    expect(authz('workflow_dispatch', '["chromium"]')).toBe('true');
-    expect(authz('workflow_dispatch', '[]')).toBe('false');
-    expect(authz('pull_request', '["chromium"]')).toBe('false');
-    expect(authz('schedule', '[]')).toBe('false');
+    expect(conditional.sort()).toEqual([...Object.keys(CONDITIONS), ...ALWAYS_ON_PR].sort());
   });
 
   it('every job a PR can run is expected for some PR (all files changed, with full-ci)', () => {
@@ -256,10 +235,10 @@ describe('agreement with the workflows', () => {
     ).checks;
     const jobs = workflowFiles().flatMap((file) => {
       const workflow = readWorkflow(file);
-      if (!('pull_request' in workflow.on) || file === 'full-ci.yml') return [];
+      if (!('pull_request' in workflow.on)) return [];
       return Object.entries(workflow.jobs)
-        .filter(([key]) => !DISPATCHED_ONLY.includes(`${file}/${key}`))
-        .flatMap(([key, job]) => jobNames(job, key, ['chromium']));
+        .filter(([key]) => !['e2e.yml/engines', 'e2e.yml/checks'].includes(`${file}/${key}`))
+        .flatMap(([key, job]) => jobNames(job, key));
     });
     for (const job of jobs) {
       expect(all, job).toContain(job);

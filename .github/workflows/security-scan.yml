@@ -1,5 +1,4 @@
 name: Security scan
-run-name: ${{ inputs.full_ci_id && format('{0} [full-ci {1}]', github.workflow, inputs.full_ci_id) || github.event.pull_request.title || github.event.head_commit.message || github.workflow }}
 
 # Vulnerability gate (W15, #94). infra/security/trivy-gate.sh fails on every CRITICAL finding that
 # .trivyignore.yaml does not accept with a statement and an expiry (tools/ci checks the file); HIGH and lower are
@@ -9,7 +8,7 @@ run-name: ${{ inputs.full_ci_id && format('{0} [full-ci {1}]', github.workflow, 
 # Our release images (mish-app, mish-web) and their SBOM are scanned in e2e.yml (job `scan`) from the one build of
 # that run, so they are not built a second time here.
 # When (variant B, docs/runbooks/ci.md): on a PR that changes what is scanned (paths below, = PR_PATHS in
-# tools/ci/full-ci-plan.mjs), for the PR label `full-ci` (full-ci.yml), by hand, and weekly: the images do not change,
+# tools/ci/full-ci-plan.mjs), for the PR label `full-ci` (e2e.yml through checks.yml), by hand, and weekly: the images do not change,
 # the database does.
 on:
   pull_request:
@@ -22,12 +21,13 @@ on:
       - .github/workflows/security-scan.yml
   schedule:
     - cron: '17 5 * * 1'
-  workflow_dispatch:
+  # checks.yml (the label full-ci, the night, by hand).
+  workflow_call:
     inputs:
-      full_ci_id:
-        description: Set by full-ci.yml to find this run again (run-name); leave empty by hand
-        type: string
-        default: ''
+      called:
+        type: boolean
+        default: true
+  workflow_dispatch:
 
 # Read-only, and no job keeps the token on the runner (persist-credentials: false): trivy and syft get the Docker
 # socket, which is root on the runner.
@@ -35,7 +35,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: security-scan-${{ github.ref }}
+  # A called run belongs to its caller, whose own group decides what it cancels.
+  group: security-scan-${{ inputs.called && github.run_id || github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 env:

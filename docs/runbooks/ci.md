@@ -26,9 +26,9 @@ filtry ve workflow sedí s modulem, že se na `main` nic těžkého neopakuje a 
 | **CI** `Lint, typecheck, build`, `Tests (server)`, `Tests (chapters and quizzes)`, `Tests (models and courses)`, `Tests (rest)` (části vedle sebe, každá s vlastní cache Turborepa), `Lint, typecheck, test, build` (souhrn: zelený jen se všemi částmi; povinný check) | ano (affected) | | | | | ano (vše; ohřívá cache pro PR) |
 | **CI** `Secret scan (KD-05)` | ano | | | | | ano |
 | **CI** `Dependency review` | ano (`pnpm audit` blokuje, jen když PR mění závislosti) | | | | | |
-| **E2E** `Release images` (build + kontroly image, dřív `images.yml`) | ano, kromě PR jen s dokumentací | | ano | ano | ano | |
+| **E2E** `Release images` (build + kontroly image, dřív `images.yml`) | ano, kromě PR jen s dokumentací (`docs/api`, `docs/security` se počítají jako kód) | | ano | ano | ano | |
 | **E2E** `E2E (chromium 1/3)` … `E2E (chromium 3/3)` (sada chromium + chromium-bdd ve třech shardech), `E2E (perf 1/2)`, `E2E (perf 2/2)` (perf ve dvou polovinách, každá sama na vlastním stacku; k6 smoke jen po 1/2), `E2E (chromium)` (souhrn: spojený report, zelený jen se zelenými shardy a oběma polovinami perf; povinný check) | ano, kromě PR jen s dokumentací | | ano (po změně kódu; sloučený `main`) | | ručně (výchozí vstup) | |
-| **E2E** `E2E (firefox)`, `E2E (webkit)` | | | ano (po změně kódu) | | ano | |
+| **E2E** `E2E (firefox 1/2, 2/2)`, `E2E (webkit 1/3 … 3/3)`, `E2E (engine reports)` (`engines.yml`; spojené reporty `e2e-firefox` a `e2e-webkit`) | | | ano (po změně kódu) | | ano | |
 | **E2E** `E2E (authz)` (sweep matice oprávnění #365, projekt `authz` na vlastním stacku se syntetickými studenty) | | | ano (po změně kódu) | | ano | |
 | **E2E** `Release images (mish-app, mish-web) and SBOM` (trivy + SBOM našich image) | | `infra/**`, `.dockerignore`, `pnpm-lock.yaml`, `pnpm-workspace.yaml`, `.trivyignore.yaml`, `e2e.yml` | | ano | ano | |
 | **MF checks** `Release build and MF-01` | | shell, models, chapters, quizzes, courses, `packages/**`, mf-config, turbo, závislosti | | | | |
@@ -39,7 +39,8 @@ filtry ve workflow sedí s modulem, že se na `main` nic těžkého neopakuje a 
 | **Content Storybook** `Content reader axe and reflow` | | `packages/content/**` + design systém | závislosti, `.nvmrc` | | ano | |
 | **Security scan** `Dependencies (pnpm-lock.yaml)`, `Third-party images of infra/compose.yaml` | | lockfile, workspace, `infra/compose.yaml`, `infra/security/**`, `.trivyignore.yaml` | | ano | ano | |
 | **Backup and restore** `Seed → backup → down -v → restore → counts match` | | `infra/backup/**`, `infra/compose.yaml`, `infra/mongo/**`, `infra/keycloak/**` | | ano | ano | |
-| **Full CI** `Plan full CI`, `Dispatch full CI`, `Full CI result` | jen se štítkem (jinak „skipped“) | | ano | | ano | |
+| **E2E** `Full CI result` (souhrn všeho, co přidá štítek) | jen se štítkem (jinak „skipped“) | | | | ano | |
+| **Full CI** `Plan full CI` (volá `e2e.yml` a `checks.yml`) | | | ano | | ručně | |
 | **CI alert** `Issue for a red run on main` | | | po každém nočním/týdenním/ručním běhu na `main` | ano | ano (na `main`) | |
 | **Release** `Release PR and tag` (+ SBOM vydání) | | | | | | ano |
 | **Dependency audit (nightly)** `pnpm audit on main` | | | každou noc (03:17) | | | |
@@ -103,49 +104,61 @@ repozitáře mají dohromady limit 10 GB; smazaný výsledek se jen spočítá z
 ## Jak si vyžádat plné CI
 
 1. Na PR přidej štítek **`full-ci`** (`gh pr edit <číslo> --add-label full-ci`).
-2. Workflow **Full CI** (`.github/workflows/full-ci.yml`) spustí na větvi PR: e2e ve Firefoxu a WebKitu + trivy a SBOM,
-   tři Storybooky, Security scan a Backup and restore. **Běhy spuštěné přes `workflow_dispatch` se mezi kontrolami
-   PR neukážou** (GitHub je do `statusCheckRollup` ani `gh pr checks` nezapočítá, i když běží na head commitu; zjištěno
-   na PR #191). Proto job **`Full CI result`** počká na každý dispatchnutý běh (nejvýš 70 min) a v PR je jedna
-   kontrola: zelená, jen když všechny běhy skončily `success`. Job `dispatch` spouští workflow přes REST
-   (`return_run_details`) a z odpovědi si vezme **id běhu**; když id nepřijde, dispatch selže. `result` pak čte přímo
-   tyto běhy (REST `actions/runs/<id>`), takže najde i běh, který ještě čeká na runner a `gh run list` ho zatím neukazuje
-   (to dřív dávalo „no run found“, #518). Lhůta 70 min je pro doběhnutí všech běhů (nejdelší naměřený dispatch 37 min,
-   z toho až 32 min fronta na runner). Červená vypíše u každého běhu skutečný stav s odkazem: `failure`/`cancelled`/…,
-   `still queued after 70 min` (čeká na runner), `still in_progress after 70 min`, `still unknown …` (API neodpovídá,
-   s důvodem), běh z jiného dispatche nebo jiného SHA, případně `no run id from the dispatch job`.
-   **Znovu spuštění:** „Re-run failed jobs“ na Full CI spustí jen `result`; výstupy `dispatch` zůstanou, takže čeká na
-   stejné běhy a čte jejich poslední pokus (např. po ručním re-runu selhaného dispatchnutého běhu). Běh, který jen
-   čekal nebo byl pomalý, tak stačí po doběhnutí znovu vyhodnotit. „Re-run all jobs“ dispatchne vše znovu s novým
-   korelačním id.
-3. Každý další push do PR se štítkem je spustí znovu (starší běhy téže větve se zruší). Jiný štítek nic nespouští
-   a běžící plné CI nezruší (vlastní skupina concurrency). PR z forku plné CI nespustí (větev forku nejde
-   dispatchnout): správce ji pushne do repozitáře a štítek dá na ten PR.
-4. Bez PR: Actions → **Full CI** → Run workflow na zvolené větvi; nebo přímo jeden workflow (např. **E2E** se vstupem
-   `browsers`).
+2. **Jeden běh E2E na commit.** Štítek sám nic nespouští: job `Release images` si ho po buildu a kontrolách image
+   (1–4 min po otevření) přečte z API, takže štítek daný hned po otevření PR platí. **Přidáš-li ho později** (job už
+   doběhl), spusť na běhu E2E **„Re-run all jobs“** (nebo pushni commit); „Re-run failed jobs“ štítek znovu nečte.
+   Re-run běhu z doby **před #942** použije starý workflow: takový PR potřebuje nový push.
+   Chyba API job shodí, nečte se jako „bez štítku“. Se štítkem je v **tom jednom běhu** všechno, takže každý job je
+   kontrola PR pod svým jménem a image vydání se staví jen jednou:
+   - Chromium jako na každém PR, navíc trivy a SBOM;
+   - `Engines / …` (`engines.yml`): Firefox ve dvou shardech, WebKit ve třech, `E2E (authz)` a spojené reporty;
+   - `Checks / …` (`checks.yml`): tři Storybooky, Security scan a Backup and restore, **jen ty, které PR nespustil už
+     svým filtrem cest**. Co spustil filtr, je samostatná kontrola a guard ji vyžaduje jménem; v `Checks` je pak
+     „skipped“ (jsou-li takhle všechny, je přeskočený jen jeden job `Checks`);
+   - `Full CI result`: nic nespouští, jen přes `needs` sečte vše výše. Červený, když cokoli naplánovaného selhalo, bylo
+     zrušeno, přetáhlo limit nebo se nespustilo; zelený, jen když všechno naplánované skončilo `success`. Spadne-li
+     `Release images` dřív, než štítek přečte, je červený i bez štítku (neví, jestli ho PR chce).
+3. Každý další push do PR se štítkem spustí totéž a běh staršího commitu zruší. Znovu otevřený PR a re-run běžící
+   běh neruší, počkají na něj: zrušený běh nechává na commitu maticové joby pod nevyplněným jménem (`… ${{ matrix.… }}`)
+   jako červené a guard takový commit odmítne. Po ručním zrušení běhu proto pushni nový commit.
+4. PR z forku se štítkem dostane totéž co bez něj (jen Chromium); plnou sadu správce spustí z větve v repozitáři.
+5. PR jen s dokumentací E2E vůbec nespouští, ani se štítkem, takže ani `Full CI result` (`expected-checks.mjs` ho tam
+   nevyžaduje). **`docs/api/**` a `docs/security/**` dokumentace nejsou** (vstupy kontraktů a sweepu oprávnění): PR i
+   noc s nimi běží jako s kódem.
+6. Bez PR: Actions → **Full CI** → Run workflow na zvolené větvi (Firefox, WebKit, authz, trivy, Storybooky, Security
+   scan, Backup and restore); nebo přímo jeden workflow (např. **E2E** se vstupem `browsers`).
 
-Běhy spuštěné přes `full-ci` testují head větve, ne sloučení s `main`. Před sloučením RISKY PR proto větev aktualizuj
-vůči `main` (rebase nebo merge) a teprve potom čekej na zelené `full-ci`.
+**Zopakování selhané části:** „Re-run failed jobs“ na běhu spustí jen selhané joby a ty, které na ně čekají (tedy i
+`Full CI result`), nad stejnými image (artefakt `release-images` má retenci 1 den; později „Re-run all jobs“).
+
+E2E (Chromium, enginy, authz, trivy) testuje head větve. Storybooky, Security scan a Backup and restore běží jako na
+každém PR nad sloučením s `main`. Před sloučením RISKY PR proto větev aktualizuj vůči `main` (rebase nebo merge) a
+teprve potom čekej na zelené `full-ci`.
 
 ## Noční a týdenní běhy
 
-Spuštěné běhy dispečer páruje podle **korelačního id** (`full_ci_id` = `<run_id>-<attempt>` běhu Full CI): předá ho
-jako vstup každému workflow a ten ho má na konci `run-name` (`<workflow> [full-ci <id>]`). Job `result` čeká na běhy
-podle id, která vrátil dispatch, a u každého ověří workflow, korelační id v `displayTitle` (a na PR head SHA), takže
-dvě noci, ruční běh a běh po push na stejném SHA se nezaměnitelně rozliší. Nové workflow v plánu musí mít vstup
-`full_ci_id` a `run-name` (hlídá test).
+`full-ci.yml` těžké workflow **volá** (`workflow_call`): `E2E / …` a `Checks / …` jsou joby jednoho běhu Full CI a
+`Night and manual result` je červený, když kterákoli naplánovaná část neprošla. Volaný běh má vlastní skupinu concurrency podle id běhu, takže neruší běhy,
+které spustily cesty PR nebo ruční spuštění.
 
-- **Noc 02:17 UTC** (`full-ci.yml`): `git diff` mezi `main` před 25 hodinami a teď (hodina překryvu kvůli zpoždění
-  plánovače; na rozdíl od `git log --since` vidí i soubory merge commitů). Žádná změna nebo jen dokumentace = nic se
+- **Noc 02:17 UTC** (`full-ci.yml`): `git diff` mezi commitem **poslední zelené noci** a `main` (`gh run list`, job
+  `Plan full CI` má pro to `actions: read`). Červená noc tak nechá své změny v diffu, takže co bylo červené, běží
+  znovu, dokud neprojde, a issue zavře až noc, která to spustila a byla zelená. Bez zelené noci (první, nebo commit už
+  v historii není) se bere celý strom, tedy všechno noční. Žádná změna nebo jen dokumentace = nic se
   nespustí. Po změně kódu e2e v **Chromiu, Firefoxu a WebKitu** nad sloučeným `main` (bez trivy, ten běžel na PR a
   běží týdně), po změně širších vstupů příslušné Storybooky.
 - **Týdně v pondělí**: 05:17 UTC `e2e.yml` (jen image + trivy + SBOM) a `security-scan.yml`, 05:47 UTC
   `backup-restore.yml`.
 - **Každou noc 03:17 UTC** `audit-nightly.yml` (beze změny, vede issue se štítkem `security`).
-- **Červený běh na `main`** (noční z dispečera, týdenní, ruční; i selhání samotného Full CI): `ci-alert.yml` otevře
+- **Červený běh na `main`** (noční Full CI, týdenní, ruční): `ci-alert.yml` otevře
   nebo doplní issue `CI na main červené: <workflow> (<událost>)` se štítkem `ci`; další zelený běh téhož workflow a
-  události ho zavře. Důvod: běhy spuštěné přes `GITHUB_TOKEN` mají jako aktéra bota, takže GitHub o jejich selhání
-  nikomu nepošle upozornění. Oprava jde přes PR (ideálně se štítkem `full-ci`).
+  události ho zavře. O nočním běhu GitHub spolehlivě nikoho neupozorní. **Zrušený běh** (`cancelled`) je
+  červený, jen když v něm některý job selhal: job přes časový limit končí také jako `cancelled`, ale souhrnný job
+  (`Night and manual result`, `E2E (chromium)`) pak běží a selže. Ručně zrušený nebo ve frontě nahrazený běh issue
+  neotevře ani nezavře. Workflow s joby bez souhrnu (Security scan, Backup and restore, Storybooky spuštěné samostatně)
+  po překročení limitu issue neotevře, stejně jako dřív. Issue z dřívějších nočních běhů
+  `… : E2E (workflow_dispatch)` a podobná noc už nezavře (noc je teď jeden běh Full CI). Oprava jde přes PR (ideálně se
+  štítkem `full-ci`).
 
 ## Doba běhu
 
@@ -161,7 +174,9 @@ Doby jobů z posledních úspěšných běhů na GitHubu (29. 11. 2026, `gh api 
 | E2E `E2E (chromium 1/3)` / `2/3` / `3/3` (#336, odhad z dob testů běhu 49160004179, 2 workery) | ~2,5 min režie (stack, prohlížeč) + ~3,5 / ~4,8 / ~5,4 min sada |
 | E2E `E2E (perf 1/2)` / `2/2` (#336, odhad; perf-a: M2 přihlášeně, přehled, první model; perf-b: každá routa, M3) | ~2,5 min režie + warm-up ~0,3 min + ~2,8 / ~2,9 min perf (+ ~0,5 min k6 v 1/2) ≈ ~6,2 / ~5,8 min |
 | E2E `E2E (chromium)` souhrn (#336) | ~1 min (instalace, `merge-reports`) |
-| E2E `E2E (firefox)` / `E2E (webkit)` | ~250 s |
+| E2E Firefox / WebKit vcelku (do #942; tři dispatche 31. 12. 2026) | 10,3–10,5 min / 16,2–28,6 min |
+| E2E `E2E (firefox N/2)` / `E2E (webkit N/3)` (#942, **odhad**) | ~6,5 / ~7–9 min (~2,5 min režie + díl sady) |
+| E2E `E2E (authz)` (tytéž běhy) | 10,3–10,5 min |
 | E2E `E2E (authz)` (#365, odhad z lokálního běhu: ~2 957 buněk při ≤ 10 požadavcích/s ≈ 7 min, fixture ~15 s, warm-up ~20 s) | ~2,5 min režie + ~7,5 min |
 | E2E `… and SBOM` (trivy + syft, bez buildu) | ~150 s |
 | Storybook / viewer / content | 340–420 / ~105 (+ ~20 s WebKit od #319, odhad z lokálního běhu) / ~100 s |
@@ -188,11 +203,14 @@ Proč tři shardy (#336, odhad stejným modelem nad během 49160004179, 2 worker
 
 Playwright dělí shardy podle počtu testů v pořadí projektů a souborů (soubory abecedně), ne podle doby; ze
 zdokumentovaných prostředků jde měnit jen počet shardů a pořadí projektů. Pořadí souborů by znamenalo přejmenovat
-specy a i dokonale vyvážené tři shardy (~8,5 min součtu, ~4,6 min sady) by ušetřily ≤ 1 min čekání PR. Váhy shardů (interní `PWTEST_SHARD_WEIGHTS`) se nepoužívají. Se štítkem `full-ci`
-přibude druhý build image v dispečovaném běhu (~4 min) a ~5 min Firefox/WebKit souběžně; `Full CI result` je hotové
-~10–12 min po dispatchi (čeká na nejdelší běh, e2e). Minuty na standardních
-runnerech veřejného repozitáře se neúčtují; úložiště artefaktů veřejného repozitáře se také neúčtuje, přesto mají
-image (`release-images`) retenci 1 den a reporty e2e 14 dní.
+specy a i dokonale vyvážené tři shardy (~8,5 min součtu, ~4,6 min sady) by ušetřily ≤ 1 min čekání PR. Váhy shardů (interní `PWTEST_SHARD_WEIGHTS`) se nepoužívají. Úložiště artefaktů a minuty standardních runnerů veřejného repozitáře se neúčtují, přesto mají image
+(`release-images`) retenci 1 den a reporty e2e 14 dní.
+
+**Se štítkem `full-ci` (#942, odhad z naměřených dob výše, volné runnery):** image ~3,5–4,5 min, po nich souběžně
+nejdelší `E2E (authz)` ~10,5 min (WebKit ~7–9, Chromium ~8, Storybook ~7) a souhrn < 1 min, celkem **~15–16 min** od
+pushe (dřív naměřeno 26 a 37 min). **Pět takových PR naráz na 20 runnerech:** jeden PR potřebuje řádově 120
+runner-minut ve ~30 jobech, pět PR ~600, tedy ~30–40 min do posledního výsledku (hrubý odhad; dřív ~155 runner-minut na
+PR včetně čekajícího `Full CI result`). Skutečné časy zapsat po prvních bězích.
 
 ## Počet workerů na shard (zkouška 3, #336)
 
@@ -214,7 +232,7 @@ se 3 shardy ~2,6 / ~3,2 / ~3,6 min sady (bez zpomalení stacku); nejdelší job 
   `tools/ci/tests/full-ci-plan.test.ts`), takže kód z forku nedostane tajemství ani token se zápisem.
 - **Výchozí `GITHUB_TOKEN` jen pro čtení**: Settings → Actions → General → Workflow permissions → „Read repository
   contents and packages permissions“. Každý workflow si zápis žádá sám (`release.yml` contents/pull-requests,
-  `full-ci.yml` job `dispatch` actions: write, job `result` jen actions: read, `audit-nightly.yml` a `ci-alert.yml` issues). „Allow GitHub Actions to create
+  `audit-nightly.yml` a `ci-alert.yml` issues). „Allow GitHub Actions to create
   and approve pull requests“ zůstává zapnuté kvůli release-please.
 - **Secret scanning a push protection**: Settings → Code security → zapnout (u veřejných repozitářů zdarma); gitleaks
   v CI zůstává.
@@ -247,8 +265,9 @@ Proto dvě vrstvy:
    - žádná kontrola head commitu není `fail` ani `pending` (`skipping` je v pořádku; `cancel` jen tehdy, když stejně
      pojmenovaná kontrola z novějšího běhu téhož commitu prošla);
    - **RISKY PR** (a každý PR s `fullCiAdvised: true`): štítek `full-ci`, guard volaný s `--full-ci` (přidá jedinou
-     kontrolu `Full CI result`, která zastupuje E2E Firefox/WebKit, trivy + SBOM, tři Storybooky, Security scan a
-     Backup and restore – jejich vlastní joby se v PR neukážou), větev před tímto během aktualizovaná vůči `main`;
+     kontrolu `Full CI result`, která sčítá E2E Firefox/WebKit, authz, trivy + SBOM a ty Storybooky, Security scan a
+     Backup and restore, které nespustily cesty PR; u PR jen s dokumentací ji nepřidá), větev před tímto během
+     aktualizovaná vůči `main`;
      dál platí schválení člověkem.
    - **PR, který mění samotné CI** (`fullCiRequired: true`: `.github/workflows/**`, `tools/ci/**`, `tools/guards/**`,
      `renovate.json`, `.spectral.yaml`, `.trivyignore.yaml` (výjimky trivy), `commitlint.config.js`, `scripts/security/**`,
