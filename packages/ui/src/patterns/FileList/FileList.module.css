@@ -148,11 +148,12 @@
   line-height: var(--mish-text-label-line-height);
 }
 
-.compact .file {
+/* :where keeps the narrow rules below stronger (#973). */
+:where(.compact) .file {
   grid-template-columns: var(--file-type) minmax(0, 1fr) auto;
 }
 
-.compact .detail {
+:where(.compact) .detail {
   grid-column: 2 / -1;
 }
 
@@ -174,9 +175,25 @@
   }
 }
 
+/* No room for the buttons beside the text: they take a line of their own, where they are in the DOM (#973). */
+@container (width < 30rem) {
+  .file {
+    grid-template-columns: var(--file-type) minmax(0, 1fr);
+  }
+
+  .actions {
+    grid-row: auto;
+    grid-column: 2 / -1;
+  }
+
+  .actions:empty {
+    display: none;
+  }
+}
+
 @container (width < 20rem) {
   .file {
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .type {
@@ -184,6 +201,7 @@
   }
 
   .detail,
+  .actions,
   .progress,
   .error,
   .errorDetail {
