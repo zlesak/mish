@@ -649,7 +649,7 @@ describe('the edited model is read once (#523)', () => {
     });
     expect(await nameField()).toHaveProperty('value', 'Moje koule');
     // Another component reads the same model (the detail's query): its answer does not reach the form either.
-    await act(() => queryClient.fetchQuery(getGetModelQueryOptions('m9')));
+    await act(() => queryClient.query(getGetModelQueryOptions('m9')));
     expect(await nameField()).toHaveProperty('value', 'Moje koule');
     expect(screen.getByRole('textbox', { name: t('form.description') })).toHaveProperty('value', 'Můj popis');
     expect(document.body.textContent).toContain('moje.png');

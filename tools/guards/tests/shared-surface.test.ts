@@ -69,7 +69,7 @@ export function usesOf(pkg: string, source: string, addon?: string): Uses {
       const bindings = clause?.namedBindings;
       const typeOnly =
         !!clause &&
-        (clause.isTypeOnly ||
+        (clause.phaseModifier === ts.SyntaxKind.TypeKeyword ||
           (!clause.name && !!bindings && ts.isNamedImports(bindings) && bindings.elements.every((e) => e.isTypeOnly)));
       if (isShared(node.moduleSpecifier.text, typeOnly) && clause && !typeOnly) {
         if (clause.name) uses.unsupported.push('default import');

@@ -113,7 +113,7 @@ export default function NextInCourse({ chapterId }: { chapterId: string }) {
     const clickedAt = locationKey.current;
     let to = staleHref;
     try {
-      const fresh = await queryClient.fetchQuery({ ...getGetCourseQueryOptions(courseId), staleTime: 0, retry: false });
+      const fresh = await queryClient.query({ ...getGetCourseQueryOptions(courseId), staleTime: 0, retry: false });
       const freshNext = courseStep(fresh, chapterId)?.next;
       to = freshNext ? chapterInCourseHref(freshNext.chapterId, courseId) : courseHref(courseId);
       if (freshNext && mounted.current && locationKey.current === clickedAt)

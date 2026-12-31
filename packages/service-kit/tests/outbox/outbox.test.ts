@@ -478,7 +478,7 @@ describe('dead-letter retention (#317, T-AN-R10, T-B3-06)', () => {
     try {
       // Same name, another key: createIndex fails with IndexKeySpecsConflict (86), which nothing here repairs.
       await outbox().dropIndex(DEAD_TTL_INDEX);
-      await outbox().createIndex({ createdAt: 1 }, { name: DEAD_TTL_INDEX });
+      await outbox().createIndex({ createdAt: 1 }, { name: DEAD_TTL_INDEX }, undefined);
       await t.db.collection(CONSUMED_COLLECTION).dropIndexes();
       await expect(new OutboxRelay(t.client, t.db, log.logger).ensureIndexes()).resolves.toBeUndefined();
       expect(await t.db.collection(CONSUMED_COLLECTION).indexes()).toContainEqual(

@@ -49,7 +49,6 @@ const workspaces = glob('{apps,packages,tools}/*/vitest.config.{ts,mts}').map((c
  */
 async function notRunByVitest(dir: string, config: string, files: readonly string[]): Promise<string[]> {
   const vitest = await createVitest(
-    'test',
     { root: inRepo(dir), config: inRepo(config), watch: false, run: true, reporters: [] },
     { logLevel: 'silent' },
   );

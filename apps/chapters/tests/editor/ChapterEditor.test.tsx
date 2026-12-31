@@ -1788,7 +1788,7 @@ describe('the edited chapter is read once (#523)', () => {
     });
     expect(await nameField()).toHaveProperty('value', 'Stehenní kost moje');
     // Another component reads the same chapter (the reader's query): its answer does not reach the form either.
-    await act(() => queryClient.fetchQuery(getGetChapterQueryOptions('c1')));
+    await act(() => queryClient.query(getGetChapterQueryOptions('c1')));
     expect(await nameField()).toHaveProperty('value', 'Stehenní kost moje');
     // The rich-text editor was not started again, so it still holds the unsaved text.
     expect(editor.props!.initial).toBe(started);

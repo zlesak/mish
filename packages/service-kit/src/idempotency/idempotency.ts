@@ -126,7 +126,7 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 export async function ensureIdempotencyIndexes(db: Db): Promise<void> {
   await db
     .collection<IdempotencyRecord>(IDEMPOTENCY_COLLECTION)
-    .createIndex({ createdAt: 1 }, { expireAfterSeconds: IDEMPOTENCY_TTL_S });
+    .createIndex({ createdAt: 1 }, { expireAfterSeconds: IDEMPOTENCY_TTL_S }, undefined);
 }
 
 export const KIT_IDEMPOTENCY_OPTIONS = Symbol('mish.kit.idempotencyOptions');

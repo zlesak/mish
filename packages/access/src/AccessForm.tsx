@@ -249,8 +249,8 @@ export default function AccessForm({
           { id: 'group', label: t('add.kinds.group') },
           { id: 'user', label: t('add.kinds.user') },
         ]}
-        {...(kind ? { selectedKey: kind } : { selectedKey: null })}
-        onSelectionChange={(key) => {
+        value={kind}
+        onChange={(key) => {
           if (isKind(key)) setKind(key);
           setProblems({});
         }}
@@ -341,8 +341,8 @@ export default function AccessForm({
               placeholder={t('add.group.placeholder')}
               isRequired
               options={groupOptions}
-              selectedKey={groupId}
-              onSelectionChange={(key) => setGroupId(key === null ? null : String(key))}
+              value={groupId}
+              onChange={(key) => setGroupId(key === null ? null : String(key))}
               {...(problems.group ? { errorMessage: problems.group, isInvalid: true } : {})}
             />
           )}

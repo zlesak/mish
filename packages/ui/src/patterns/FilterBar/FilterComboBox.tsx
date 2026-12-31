@@ -164,8 +164,8 @@ export function FilterComboBox({
         items={ordered}
         inputValue={text}
         onInputChange={search}
-        selectedKey={null}
-        onSelectionChange={(key: Key | null) => {
+        value={null}
+        onChange={(key: Key | null) => {
           if (key === null) return;
           toggle(String(key));
           search('');

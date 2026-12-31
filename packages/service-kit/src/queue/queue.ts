@@ -118,10 +118,12 @@ export class JobQueue {
     await jobs.createIndex(
       { dedupeKey: 1 },
       { unique: true, partialFilterExpression: { dedupeKey: { $exists: true } } },
+      undefined,
     );
     await jobs.createIndex(
       { finishedAt: 1 },
       { expireAfterSeconds: SUCCEEDED_JOB_RETENTION_S, partialFilterExpression: { state: 'succeeded' } },
+      undefined,
     );
   }
 }
