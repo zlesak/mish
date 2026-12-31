@@ -87,10 +87,10 @@ describe('PublishDialog', () => {
     choice: DEFAULT_CHOICE,
     choiceProblem: null,
     refusal: null,
-    choiceBlocked: true,
+    readers: null,
     onChoiceChange: () => undefined,
     onChoiceProblem: () => undefined,
-    onBlockedChange: () => undefined,
+    onReadersChange: () => undefined,
     onPublish: () => undefined,
   };
 
@@ -100,7 +100,7 @@ describe('PublishDialog', () => {
     const confirm = await screen.findByRole('button', { name: t('editor.publishDialog.confirmPlain') });
     expect(disabled(confirm)).toBe(false);
     await user().click(confirm);
-    expect(onPublish).toHaveBeenCalledWith({ blocks: [] }, undefined);
+    expect(onPublish).toHaveBeenCalledWith({ blocks: [] });
   });
 
   it('"Zpět" and Escape close it', async () => {

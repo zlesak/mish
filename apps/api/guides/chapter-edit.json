@@ -208,7 +208,7 @@
             "items": []
           },
           {
-            "content": "Při publikování konceptu se dialog zeptá, <b>Komu kapitolu zpřístupnit</b>: <b>Všem přihlášeným (výchozí)</b>, nebo <b>Jen vybraným skupinám a studentům</b>, které přidáte tlačítky <b>Přidat skupinu</b> a <b>Přidat studenta</b> (nejvýš 50), případně jen na určité období. Zpřístupnění, která kapitola už má, zůstanou; kvízy ke kapitole uvidí stejní studenti jako kapitolu. Další zpřístupnění přidáte později v panelu <b>Zpřístupnění</b> (návod <i>Zpřístupnit kapitolu</i>).",
+            "content": "Při publikování konceptu se dialog zeptá, <b>Komu kapitolu zpřístupnit</b>: <b>Zatím nikomu</b>, <b>Všem přihlášeným</b>, nebo <b>Jen vybraným skupinám a studentům</b>, které přidáte tlačítky <b>Přidat skupinu</b> a <b>Přidat studenta</b> (nejvýš 50), případně jen na určité období. Kapitola bez zpřístupnění má předvolené <b>Zatím nikomu</b>: studenti ji neuvidí, dokud ji někomu nezpřístupníte, teď v dialogu nebo později v panelu <b>Zpřístupnění</b>; stránka kapitoly to nahoře připomíná. Aby ji viděli všichni, zvolte <b>Všem přihlášeným</b>. Má-li už nějaké (přímé nebo z kurzu, i po skončení období), vychází dialog z něj: pouhým potvrzením se nikomu dalšímu neotevře. Pod volbou stojí, kdo kapitolu po publikování uvidí; dokud se zpřístupnění načítá nebo ho nejde načíst (tlačítko <b>Zkusit znovu</b>), publikovat nejde. Zpřístupnění, která kapitola už má, zůstanou; kvízy ke kapitole uvidí stejní studenti jako kapitolu. Další zpřístupnění přidáte později v panelu <b>Zpřístupnění</b> (návod <i>Zpřístupnit kapitolu</i>).",
             "meta": {},
             "items": []
           }

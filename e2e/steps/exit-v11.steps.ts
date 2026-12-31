@@ -629,7 +629,12 @@ Given('učitelka {string} má publikovanou kapitolu pro exit skupin', async ({ b
   const name = `Exit kapitola skupin ${run} (e2e)`;
   await withApi(user, async (api) => {
     const created = await createChapterViaApi(api, { name, modelId });
-    await ok(await api.post(`/api/chapters/${created.id}/publish`, { data: { version: created.version } }), 'publish');
+    await ok(
+      await api.post(`/api/chapters/${created.id}/publish`, {
+        data: { version: created.version, access: { audience: 'all-authenticated' } },
+      }),
+      'publish',
+    );
     exit.chapter = { id: created.id, name };
   });
   exit.groupName = `Exit skupina ${run} (e2e)`;

@@ -140,7 +140,9 @@ Given(
       rovnikId,
     };
     await ok(
-      await api.post(`/api/chapters/${chapter.id}/publish`, { data: { version: chapter.version } }),
+      await api.post(`/api/chapters/${chapter.id}/publish`, {
+        data: { version: chapter.version, access: { audience: 'all-authenticated' } },
+      }),
       'publish chapter',
     );
   },

@@ -49,7 +49,9 @@ test.beforeAll(async () => {
     });
     expect(created.ok(), await created.text()).toBe(true);
     const { id, version } = (await created.json()) as { id: string; version: number };
-    const published = await api.post(`/api/chapters/${id}/publish`, { data: { version } });
+    const published = await api.post(`/api/chapters/${id}/publish`, {
+      data: { version, access: { audience: 'all-authenticated' } },
+    });
     expect(published.ok(), await published.text()).toBe(true);
     chapter = { id, version: ((await published.json()) as { chapter: { version: number } }).chapter.version };
   } finally {
@@ -628,7 +630,9 @@ test.describe('one column at 200 % zoom (683 × 450)', () => {
       });
       expect(created.ok(), await created.text()).toBe(true);
       const { id, version } = (await created.json()) as { id: string; version: number };
-      const published = await api.post(`/api/chapters/${id}/publish`, { data: { version } });
+      const published = await api.post(`/api/chapters/${id}/publish`, {
+        data: { version, access: { audience: 'all-authenticated' } },
+      });
       expect(published.ok(), await published.text()).toBe(true);
       short = { id, version: ((await published.json()) as { chapter: { version: number } }).chapter.version };
     } finally {

@@ -252,7 +252,14 @@ describe('CH-048, O3: every version records who saved it; the student never sees
     const chapter = await c.call('get', `/api/chapters/${id}`, alice);
     expect([chapter.body.creatorId, chapter.body.ownerId]).toEqual(['alice', 'alice']);
     // The student reads the published chapter: no collaborators, no right, no saver (T-B9-12).
-    expect((await c.call('post', `/api/chapters/${id}/publish`, alice, { version: 3 })).status).toBe(200);
+    expect(
+      (
+        await c.call('post', `/api/chapters/${id}/publish`, alice, {
+          version: 3,
+          access: { audience: 'all-authenticated' },
+        })
+      ).status,
+    ).toBe(200);
     const student = await c.call('get', `/api/chapters/${id}`, bart);
     expect(student.status).toBe(200);
     for (const field of ['myRight', 'collaborators', 'savedBy']) expect(student.body).not.toHaveProperty(field);

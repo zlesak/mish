@@ -17,7 +17,7 @@ import { Skeleton } from '@mish/ui/skeleton';
 import { StatusBadge } from '@mish/ui/status-badge';
 import { showToast } from '@mish/ui/toast';
 import { useProblemText } from '../common/problem';
-import { idTail, isRemovable, needsGrantWarning } from './access-grants';
+import { intervalLabel, isRemovable, needsGrantWarning, targetLabel } from './access-grants';
 import { COURSE_GROUPS_HREF } from '@mish/course-context';
 import styles from './AccessPanel.module.css';
 
@@ -73,23 +73,7 @@ export default function AccessPanel({ chapter }: { chapter: Chapter }) {
 
   const reload = () => queryClient.invalidateQueries({ queryKey: getListChapterAccessGrantsQueryKey(chapterId) });
 
-  const targetLabel = (grant: ChapterAccessGrant) => {
-    const { target } = grant;
-    if (target.type === 'all-authenticated') return t('target.all');
-    if (target.type === 'group')
-      return grant.groupName ? t('target.group', { name: grant.groupName }) : t('target.groupHidden');
-    const name = grant.userName || names.get(target.userId ?? '');
-    return name ? t('target.user', { name }) : t('target.userUnknown', { tail: idTail(target.userId ?? '') });
-  };
-
-  const intervalLabel = (grant: ChapterAccessGrant) => {
-    const from = grant.validFrom ? format.date(grant.validFrom) : null;
-    const to = grant.validTo ? format.date(grant.validTo) : null;
-    if (from && to) return t('interval.range', { from, to });
-    if (from) return t('interval.from', { from });
-    if (to) return t('interval.to', { to });
-    return t('interval.always');
-  };
+  const labelOf = (grant: ChapterAccessGrant) => targetLabel(t, grant, names.get(grant.target.userId ?? ''));
 
   const closeRemove = () => {
     // The row left the list while the dialog was open: its button cannot take the keyboard back.
@@ -177,9 +161,9 @@ export default function AccessPanel({ chapter }: { chapter: Chapter }) {
               {list.map((grant) => (
                 <li key={grant.id} className={styles.row}>
                   <div className={styles.main}>
-                    <p className={styles.target}>{targetLabel(grant)}</p>
+                    <p className={styles.target}>{labelOf(grant)}</p>
                     <p className={styles.meta}>
-                      <span>{intervalLabel(grant)}</span>
+                      <span>{intervalLabel(t, format, grant)}</span>
                       <StatusBadge
                         tone={grant.active ? 'success' : 'neutral'}
                         label={grant.active ? t('status.active') : t('status.inactive')}
@@ -190,7 +174,7 @@ export default function AccessPanel({ chapter }: { chapter: Chapter }) {
                   {isRemovable(grant) ? (
                     <Button
                       variant="secondary"
-                      aria-label={t('remove.label', { target: targetLabel(grant) })}
+                      aria-label={t('remove.label', { target: labelOf(grant) })}
                       onPress={() => setRemoving(grant)}
                     >
                       {t('remove.button')}
@@ -258,7 +242,7 @@ export default function AccessPanel({ chapter }: { chapter: Chapter }) {
           </>
         )}
       >
-        {removing ? <p>{t('remove.target', { target: targetLabel(removing) })}</p> : null}
+        {removing ? <p>{t('remove.target', { target: labelOf(removing) })}</p> : null}
         <p>{t('remove.text')}</p>
         {removeError ? <p role="alert">{removeError}</p> : null}
       </LazyDialog>

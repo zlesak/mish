@@ -206,10 +206,60 @@ describe('CRS-023: publishing with a choice of who reads (#248)', () => {
     expect([await reads(id, erik), await reads(id, bart)]).toEqual([200, 404]);
   });
 
-  it('CRS-023: no access, or audience all-authenticated → CRS-013 unchanged (one "all signed-in" grant without interval)', async () => {
+  it('CRS-023: audience existing publishes with the grants the draft has and adds none', async () => {
+    await signIn(bart, erik);
+    const groupId = await createGroup();
+    await addMembers(groupId, ['bart']);
+    const id = await draft();
+    const granted = await call('post', `/api/chapters/${id}/access-grants`, alice, {
+      target: { type: 'group', groupId },
+    });
+    expect(granted.status).toBe(201);
+    const res = await publish(id, { access: { audience: 'existing' } });
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    expect(res.body.chapter.state).toBe('published');
+    expect(await targetsOf(id)).toEqual([{ type: 'group', groupId }]);
+    expect([await reads(id, bart), await reads(id, erik)]).toEqual([200, 404]);
+  });
+
+  it('CRS-013: without access publishing adds nothing: no "all signed-in", a group keeps the only access', async () => {
+    await signIn(bart, erik);
+    const groupId = await createGroup();
+    await addMembers(groupId, ['bart']);
+    const bare = await draft('A');
+    const grouped = await draft('B');
+    await call('post', `/api/chapters/${grouped}/access-grants`, alice, { target: { type: 'group', groupId } });
+    expect((await publish(bare, {})).status).toBe(200);
+    expect((await publish(grouped, {})).status).toBe(200);
+    expect(await targetsOf(bare)).toEqual([]);
+    expect(await targetsOf(grouped)).toEqual([{ type: 'group', groupId }]);
+    expect([await reads(bare, bart), await reads(grouped, bart), await reads(grouped, erik)]).toEqual([404, 200, 404]);
+  });
+
+  it('CRS-023: "all signed-in" chosen beside one that is over really opens the chapter', async () => {
+    await signIn(erik);
+    const id = await draft();
+    await call('post', `/api/chapters/${id}/access-grants`, alice, {
+      target: { type: 'all-authenticated' },
+      validTo: '2020-01-01T00:00:00.000Z',
+    });
+    expect((await publish(id, { access: { audience: 'all-authenticated' } })).status).toBe(200);
+    expect((await stored(id)).accessGrants).toHaveLength(2);
+    expect(await reads(id, erik)).toBe(200);
+  });
+
+  it('CRS-023: an unknown audience is refused and the chapter stays a draft', async () => {
+    const id = await draft();
+    const res = await publish(id, { access: { audience: 'everybody' } });
+    expect([400, 422]).toContain(res.status);
+    expect((await stored(id)).state).toBe('draft');
+    expect(await targetsOf(id)).toEqual([]);
+  });
+
+  it('CRS-023: audience all-authenticated → (one "all signed-in" grant without interval)', async () => {
     const a = await draft('A');
     const b = await draft('B');
-    expect((await publish(a, {})).status).toBe(200);
+    expect((await publish(a, { access: { audience: 'all-authenticated' } })).status).toBe(200);
     expect((await publish(b, { access: { audience: 'all-authenticated' } })).status).toBe(200);
     for (const id of [a, b]) {
       const grants = (await stored(id)).accessGrants;
@@ -397,7 +447,7 @@ describe('CRS-023: publishing with a choice of who reads (#248)', () => {
     const groupId = await createGroup();
     const foreign = await createGroup('Cizí', dana);
     const id = await draft();
-    expect((await publish(id, {})).status).toBe(200);
+    expect((await publish(id, { access: { audience: 'all-authenticated' } })).status).toBe(200);
     const again = (targets: unknown[]) =>
       call('post', `/api/chapters/${id}/publish`, alice, { version: 2, ...selected(targets) });
     const withAll = await again([{ type: 'group', groupId }]);
