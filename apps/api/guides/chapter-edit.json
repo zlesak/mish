@@ -40,6 +40,8 @@
         "file": {
           "url": "/api/docs/images/chapter-edit-editor.webp"
         },
+        "width": 1280,
+        "height": 800,
         "alt": "Editor publikované kapitoly Stehenní kost: proximální konec: tlačítka Historie verzí, Importovat z Moodle a Smazat kapitolu, lišta u spodního okraje se stavem Publikováno a tlačítky Zrušit, Náhled pro studenty a Uložit a publikovat a Kontrola bez chyb",
         "caption": "Úprava kapitoly",
         "withBorder": true
@@ -70,6 +72,8 @@
         "file": {
           "url": "/api/docs/images/chapter-edit-preview.webp"
         },
+        "width": 1280,
+        "height": 800,
         "alt": "Náhled kapitoly pro studenty s poznámkou, že změny zatím nejsou uložené, a první podkapitolou Hlavice a krček",
         "caption": "Náhled pro studenty",
         "withBorder": true
@@ -117,6 +121,8 @@
         "file": {
           "url": "/api/docs/images/chapter-edit-image.webp"
         },
+        "width": 560,
+        "height": 446,
         "alt": "Dialog Vložit obrázek s polem Soubor obrázku, Popis pro odečítač a Popisek pod obrázkem",
         "caption": "Vložení obrázku",
         "withBorder": true
@@ -171,6 +177,8 @@
         "file": {
           "url": "/api/docs/images/chapter-edit-link.webp"
         },
+        "width": 560,
+        "height": 546,
         "alt": "Dialog Odkaz se záložkou V aplikaci, výběrem cíle Kapitola a seznamem kapitol o stehenní kosti",
         "caption": "Odkaz na kapitolu v aplikaci",
         "withBorder": true
@@ -214,6 +222,8 @@
         "file": {
           "url": "/api/docs/images/chapter-edit-publish.webp"
         },
+        "width": 560,
+        "height": 628,
         "alt": "Dialog Publikovat kapitolu s částí Komu kapitolu zpřístupnit, zvolenou možností Jen vybraným skupinám a studentům a tlačítky Přidat skupinu a Přidat studenta",
         "caption": "Komu kapitolu zpřístupnit",
         "withBorder": true
@@ -283,6 +293,8 @@
         "file": {
           "url": "/api/docs/images/chapter-edit-history.webp"
         },
+        "width": 560,
+        "height": 238,
         "alt": "Dialog Historie verzí se seznamem dřívějších verzí kapitoly, datem, autorkou uložení a tlačítkem Zobrazit",
         "caption": "Historie verzí kapitoly",
         "withBorder": true
@@ -318,6 +330,8 @@
         "file": {
           "url": "/api/docs/images/chapter-edit-restore.webp"
         },
+        "width": 560,
+        "height": 614,
         "alt": "Náhled verze 1 kapitoly v dialogu Historie verzí s tlačítky Zpět na seznam verzí a Obnovit tuto verzi",
         "caption": "Náhled a obnovení verze",
         "withBorder": true
@@ -372,6 +386,8 @@
         "file": {
           "url": "/api/docs/images/chapter-edit-import.webp"
         },
+        "width": 560,
+        "height": 552,
         "alt": "Dialog Import z Moodle do kapitoly s popisem obou možností, místem pro soubor ZIP a tlačítky Přidat na konec a Nahradit obsah",
         "caption": "Import do existující kapitoly",
         "withBorder": true

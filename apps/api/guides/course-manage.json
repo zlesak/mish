@@ -43,6 +43,8 @@
         "file": {
           "url": "/api/docs/images/course-manage-list.webp"
         },
+        "width": 1200,
+        "height": 444,
         "alt": "Výpis Kurzy učitelky s tlačítkem Nový kurz, odkazem Skupiny, přepínačem Moje kurzy a Všechny kurzy a řádkem publikovaného kurzu s odkazem Upravit",
         "caption": "Výpis kurzů",
         "withBorder": true
@@ -109,6 +111,8 @@
         "file": {
           "url": "/api/docs/images/course-manage-editor.webp"
         },
+        "width": 1280,
+        "height": 1400,
         "alt": "Editor kurzu Kosti dolní končetiny: stehenní kost s poli Název, Popis na několik řádků a Stav a očíslovanou osou tří kapitol kurzu s tlačítky Nahoru, Dolů a Odebrat",
         "caption": "Editor kurzu",
         "withBorder": true
@@ -147,6 +151,8 @@
         "file": {
           "url": "/api/docs/images/course-manage-owners.webp"
         },
+        "width": 1184,
+        "height": 348,
         "alt": "Část Vlastníci se dvěma vlastníky kurzu, tlačítky Odebrat a tlačítkem Přidat spoluvlastníka",
         "caption": "Vlastníci kurzu",
         "withBorder": true
@@ -185,6 +191,8 @@
         "file": {
           "url": "/api/docs/images/course-manage-access.webp"
         },
+        "width": 1152,
+        "height": 318,
         "alt": "Část Zpřístupnění kurzu se zpřístupněním skupině 1. ročník VL – kruh 3 bez omezení a tlačítkem Přidat zpřístupnění",
         "caption": "Zpřístupnění kurzu",
         "withBorder": true

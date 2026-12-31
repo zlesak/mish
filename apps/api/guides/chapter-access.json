@@ -60,6 +60,8 @@
         "file": {
           "url": "/api/docs/images/chapter-access-picker.webp"
         },
+        "width": 560,
+        "height": 320,
         "alt": "Dialog Vybrat skupinu s polem Hledat skupinu podle názvu a vybranou skupinou 1. ročník VL – kruh 3",
         "caption": "Výběr skupiny při publikování",
         "withBorder": true
@@ -98,6 +100,8 @@
         "file": {
           "url": "/api/docs/images/chapter-access-panel.webp"
         },
+        "width": 1152,
+        "height": 392,
         "alt": "Panel Zpřístupnění se skupinou 1. ročník VL – kruh 3 dvakrát: jako přímé zpřístupnění s tlačítkem Odebrat a jako zpřístupnění z kurzu",
         "caption": "Panel Zpřístupnění",
         "withBorder": true
@@ -133,6 +137,8 @@
         "file": {
           "url": "/api/docs/images/chapter-access-add.webp"
         },
+        "width": 1152,
+        "height": 807,
         "alt": "Formulář Přidat zpřístupnění s volbou Skupině, vybranou skupinou 1. ročník VL – kruh 3 a poli Od a Do",
         "caption": "Přidání zpřístupnění skupině",
         "withBorder": true

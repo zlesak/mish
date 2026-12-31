@@ -48,6 +48,8 @@
         "file": {
           "url": "/api/docs/images/quiz-results-list.webp"
         },
+        "width": 1280,
+        "height": 800,
         "alt": "Výpis Výsledky kvízů s pokusy studentů v kvízech o stehenní kosti, skóre a odkazy Přehled kvízu a Otevřít",
         "caption": "Výsledky studentů vašich kvízů",
         "withBorder": true
@@ -78,6 +80,8 @@
         "file": {
           "url": "/api/docs/images/quiz-results-filters.webp"
         },
+        "width": 1184,
+        "height": 318,
         "alt": "Otevřený panel Filtry výsledků s poli Kvíz, Kapitola, Student, Skupina, Kurz a Odesláno od a do",
         "caption": "Filtry výsledků",
         "withBorder": true
@@ -126,6 +130,8 @@
         "file": {
           "url": "/api/docs/images/quiz-results-overview.webp"
         },
+        "width": 1280,
+        "height": 800,
         "alt": "Přehled kvízu Stehenní kost: procvičení s výběrem skupiny a kurzu, počtem pokusů a studentů, průměrnou úspěšností a rozložením výsledků",
         "caption": "Přehled úspěšnosti kvízu",
         "withBorder": true

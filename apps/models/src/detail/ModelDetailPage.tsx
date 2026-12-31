@@ -269,7 +269,7 @@ function Detail({ Page, NotFound, basePath, events, Waiting }: RemoteAppProps) {
             ) : null}
           </DetailColumns>
           {manage ? (
-            <div className={styles.after}>
+            <div className={styles.after} data-page-column="">
               <LazySection name={t('detail.parts.problemAreas')}>
                 <ProblemAreas modelId={modelId} />
               </LazySection>

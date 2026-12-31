@@ -176,6 +176,8 @@ describe('the columns of a model detail', () => {
     webgl2(gl);
     const { container } = show(scene);
     expect(container.firstElementChild!.hasAttribute('data-plain')).toBe(true);
+    // #992: the one column takes the width of a page from the template.
+    expect(container.querySelector('[data-page-column]')).not.toBeNull();
     expect(toggle()).toBeNull();
     // Without WebGL 2 the viewer's notice and area list stand under the head, before the description.
     if (scene) {

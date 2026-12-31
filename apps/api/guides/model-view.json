@@ -40,6 +40,8 @@
         "file": {
           "url": "/api/docs/images/model-view-detail.webp"
         },
+        "width": 1280,
+        "height": 900,
         "alt": "Detail modelu Stehenní kost (femur): počet textur a oblastí, 3D scéna s kostí, otevřeným panelem Textura a oblasti s volbou textury a tlačítky ovládání",
         "caption": "Detail modelu",
         "withBorder": true
@@ -85,6 +87,8 @@
         "file": {
           "url": "/api/docs/images/model-view-area.webp"
         },
+        "width": 1280,
+        "height": 900,
         "alt": "3D scéna s texturou Výběžky a plochy a zeleně zvýrazněnou hlavicí stehenní kosti, v panelu Textura a oblasti i v řádku dole ve scéně vybraná oblast caput femoris",
         "caption": "Zvýrazněná oblast",
         "withBorder": true
@@ -130,6 +134,8 @@
         "file": {
           "url": "/api/docs/images/model-view-orientation.webp"
         },
+        "width": 1280,
+        "height": 900,
         "alt": "Detail modelu stehenní kosti s rozbalenou kostkou pohledů vpravo nahoře, na přední stěně kostky zkratka Ant",
         "caption": "Kostka pohledů s anatomickými názvy",
         "withBorder": true

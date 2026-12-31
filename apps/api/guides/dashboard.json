@@ -78,6 +78,8 @@
         "file": {
           "url": "/api/docs/images/dashboard-student.webp"
         },
+        "width": 1280,
+        "height": 800,
         "alt": "Přehled studentky s bloky Pokračovat ve čtení, Moje kurzy a Kvízy k vyplnění",
         "caption": "Přehled studenta",
         "withBorder": true
@@ -128,6 +130,8 @@
         "file": {
           "url": "/api/docs/images/dashboard-teacher.webp"
         },
+        "width": 1280,
+        "height": 800,
         "alt": "Přehled učitelky s blokem Vyžaduje pozornost nahoře (kapitola s rozbitým odkazem na oblast) a s bloky Moje koncepty a Nově odevzdané kvízy",
         "caption": "Přehled učitele",
         "withBorder": true
@@ -162,6 +166,8 @@
         "file": {
           "url": "/api/docs/images/dashboard-tour.webp"
         },
+        "width": 1280,
+        "height": 800,
         "alt": "Druhý krok prohlídky systému: čárkovaně orámovaná hlavní navigace a okno Hlavní navigace s textem Krok 2 z 8 a tlačítky Zpět, Další a Ukončit prohlídku",
         "caption": "Krok prohlídky systému",
         "withBorder": true

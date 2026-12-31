@@ -1067,6 +1067,8 @@ describe('the size of the scene (#613)', () => {
       open('/chapters/c1?subchapter=s1');
       const scene = await screen.findByTestId('scene');
       expect(scene.closest('[data-plain]')).not.toBeNull();
+      // #992: the one column takes the width of a page from the template.
+      expect(scene.closest('[data-page-column]')).not.toBeNull();
       const text = screen.getByRole('region', { name: /^Text:/ });
       expect(scene.compareDocumentPosition(text) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
       expect(screen.queryByRole('button', { name: t('reader.model.enlarge') })).toBeNull();

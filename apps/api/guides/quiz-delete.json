@@ -40,6 +40,8 @@
         "file": {
           "url": "/api/docs/images/quiz-delete-dialog.webp"
         },
+        "width": 560,
+        "height": 208,
         "alt": "Dialog Smazat kvíz s textem, že kvíz už nepůjde spustit a výsledky studentů zůstanou čitelné",
         "caption": "Smazání kvízu",
         "withBorder": true

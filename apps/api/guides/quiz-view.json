@@ -43,6 +43,8 @@
         "file": {
           "url": "/api/docs/images/quiz-view-list.webp"
         },
+        "width": 1280,
+        "height": 800,
         "alt": "Výpis kvízů s hledáním, filtry a kartami kvízů Stehenní kost: procvičení a Stehenní kost: zápočtový test",
         "caption": "Výpis kvízů",
         "withBorder": true
@@ -55,6 +57,8 @@
         "file": {
           "url": "/api/docs/images/quiz-view-chapter.webp"
         },
+        "width": 1168,
+        "height": 113,
         "alt": "Sekce Ověřte si znalosti pod textem kapitoly s kvízem Stehenní kost: procvičení, počtem otázek, časovým limitem a posledním výsledkem 36 %, 4 z 11 bodů",
         "caption": "Kvíz pod textem kapitoly",
         "withBorder": true
@@ -85,6 +89,8 @@
         "file": {
           "url": "/api/docs/images/quiz-view-detail.webp"
         },
+        "width": 1280,
+        "height": 800,
         "alt": "Detail kvízu s údaji o kvízu, tlačítkem Spustit kvíz a posledním výsledkem 4 z 11 bodů, 36 %",
         "caption": "Detail kvízu před spuštěním",
         "withBorder": true
@@ -133,6 +139,8 @@
         "file": {
           "url": "/api/docs/images/quiz-view-question.webp"
         },
+        "width": 1280,
+        "height": 800,
         "alt": "Otázka 1 z 6 s volbou jedné správné odpovědi, stavem Uloženo, odpočtem zbývajícího času a čísly otázek",
         "caption": "Jedna otázka kvízu s odpočtem a čísly otázek",
         "withBorder": true
@@ -182,6 +190,8 @@
         "file": {
           "url": "/api/docs/images/quiz-view-texture.webp"
         },
+        "width": 1280,
+        "height": 740,
         "alt": "Otázka 6 z 6 Označte na modelu hlavici stehenní kosti: celá stehenní kost ve výchozím pohledu s hlavicí v barvě a ostatními oblastmi ztlumenými, pod scénou vybrané písmeno v řadě písmen A až T a stav Uloženo",
         "caption": "Otázka na model: klik do scény nebo volba písmena",
         "withBorder": true
@@ -229,6 +239,8 @@
         "file": {
           "url": "/api/docs/images/quiz-view-offline.webp"
         },
+        "width": 1280,
+        "height": 800,
         "alt": "Otázka kvízu s hláškou Spojení se serverem se přerušilo a počtem odpovědí na odeslání",
         "caption": "Kvíz bez připojení",
         "withBorder": true
@@ -324,6 +336,8 @@
         "file": {
           "url": "/api/docs/images/quiz-view-summary.webp"
         },
+        "width": 1280,
+        "height": 800,
         "alt": "Shrnutí před odesláním s hlášením Všech 6 otázek je zodpovězeno a tlačítkem Odeslat kvíz",
         "caption": "Shrnutí před odesláním",
         "withBorder": true
@@ -359,6 +373,8 @@
         "file": {
           "url": "/api/docs/images/quiz-view-result.webp"
         },
+        "width": 1280,
+        "height": 800,
         "alt": "Výsledek kvízu se skóre 81 %, 9 z 11 bodů a 5 z 6 otázek správně, druhým pokusem, otázkou 5 k procvičení a tlačítky Zpět na kvíz a Zkusit znovu",
         "caption": "Výsledek s rozpisem po otázkách",
         "withBorder": true
