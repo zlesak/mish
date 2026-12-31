@@ -11,7 +11,7 @@ import globals from 'globals';
 
 const root = import.meta.dirname;
 // Where the type-aware rules run; a virtual file (tools/guards mutants) is in no tsconfig and must stay outside.
-const typedFiles = ['{apps,packages,tools}/*/**/*.{ts,tsx}', 'e2e/**/*.ts'];
+const typedFiles = ['{apps,packages,tools}/*/**/*.{ts,tsx,mts}', 'e2e/**/*.ts'];
 const untypedFiles = [
   '**/.storybook/{main,preview,test-runner}.{ts,tsx}',
   'e2e/fixtures/models/make-fixtures.ts',
@@ -385,7 +385,9 @@ export default tseslint.config(
   },
 
   // #534: no call of a deprecated API. The rule needs types, so it covers the files a tsconfig holds: not Storybook's own
-  // setup, the two e2e scripts above, or scripts/ and perf/ (no tsconfig of their own).
+  // setup, the two e2e scripts above, scripts/ and perf/ (no tsconfig of their own) or the root vitest*.ts (no tsconfig
+  // and no lint task). Deprecated keys of a config object are seen only where the object has a type of its own: the
+  // generic defineConfig of Rsbuild gives none, hence `satisfies RsbuildConfig` in the rsbuild configs.
   {
     files: typedFiles,
     ignores: untypedFiles,

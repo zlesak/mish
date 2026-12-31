@@ -729,6 +729,15 @@ it.each([
   60_000,
 );
 
+it('#534: a deprecated key of an Rsbuild config is reported', async () => {
+  const code =
+    "import { defineConfig, type RsbuildConfig } from '@rsbuild/core';\n" +
+    "export default defineConfig({ performance: { chunkSplit: { strategy: 'all-in-one' } } } satisfies RsbuildConfig);\n";
+  expect(ruleIds(await lint('apps/chapters/rsbuild.config.ts', code, typed))).toContain(
+    '@typescript-eslint/no-deprecated',
+  );
+}, 60_000);
+
 it('#883: the scripts outside the packages pass the linter', async () => {
   const results = await eslint.lintFiles([inRepo('scripts'), inRepo('perf')]);
   const problems = results.flatMap(({ filePath, messages }) => messages.map((m) => `${filePath}: ${m.message}`));
