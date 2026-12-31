@@ -28,10 +28,11 @@ name: E2E
 # Because of paths-ignore (= DOCS in tools/ci/full-ci-plan.mjs, tested), a docs-only PR reports no e2e checks; the
 # merge guard derives the expected checks from the changed files (tools/ci/expected-checks.mjs).
 on:
-  # `labeled`: the label `full-ci` starts the run again with everything. Another label does too (same jobs, the older
-  # run is cancelled): a run that skipped them would report skipped checks under the names of the real ones.
+  # One run per commit, no `labeled`: `gh pr create` with labels fired a run per label, and what a cancelled run leaves
+  # (matrix jobs under their unfilled names) stays red on the commit. The job `images` reads the label from the API
+  # after the build; a label added later needs "Re-run all jobs".
   pull_request:
-    types: [opened, synchronize, reopened, labeled]
+    types: [opened, synchronize, reopened]
     paths-ignore:
       - 'docs/**'
       - '**/*.md'
@@ -72,8 +73,9 @@ permissions:
 concurrency:
   # A called run belongs to its caller, whose own group decides what it cancels.
   group: e2e-${{ inputs.called && github.run_id || github.ref }}
-  # PRs and dispatched runs of a PR branch cancel their older runs; runs on main finish.
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+  # PRs and dispatched runs of a PR branch cancel their older runs; runs on main finish. A reopened PR and a re-run
+  # wait instead: they would cancel a run of the same or a newer commit.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' && github.event.action != 'reopened' && github.run_attempt == '1' }}
 
 env:
   COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
@@ -84,7 +86,12 @@ jobs:
     name: Release images
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    permissions:
+      contents: read
+      # The step `Label full-ci` alone uses it (its token is in no other step's environment).
+      pull-requests: read
     outputs:
+      full: ${{ steps.label.outputs.full }}
       version: ${{ steps.version.outputs.version }}
       chromium: ${{ steps.plan.outputs.chromium }}
       engines: ${{ steps.plan.outputs.engines }}
@@ -97,57 +104,8 @@ jobs:
           ref: ${{ env.COMMIT }}
           # The PR range decides whether the images need trivy.
           fetch-depth: 0
-      - name: Plan (engines, scan)
-        id: plan
-        env:
-          EVENT: ${{ github.event_name }}
-          CALLED: ${{ inputs.called }}
-          BASE: ${{ github.event.pull_request.base.sha }}
-          # The label on a branch of this repository; a fork PR gets the plain PR run.
-          FULL: ${{ github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'full-ci') && github.event.pull_request.head.repo.full_name == github.repository }}
-          BROWSERS: ${{ inputs.browsers }}
-          SCAN: ${{ inputs.scan }}
-        run: |
-          set -euo pipefail
-          # A called run has the event of its caller and takes its inputs.
-          [ "$CALLED" != true ] || EVENT=call
-          others='' checks=''
-          case "$EVENT" in
-            pull_request)
-              browsers='["chromium"]'
-              git diff --name-only "$BASE...$COMMIT" > "$RUNNER_TEMP/files"
-              scan="$(node tools/ci/full-ci-plan.mjs scan < "$RUNNER_TEMP/files")"
-              if [ "$FULL" = true ]; then
-                others='firefox webkit'
-                scan=true
-                checks="$(node tools/ci/full-ci-plan.mjs labelled < "$RUNNER_TEMP/files")"
-              elif [ "$(node tools/ci/full-ci-plan.mjs advise < "$RUNNER_TEMP/files")" = true ]; then
-                echo "::warning title=full-ci::This PR changes the lockfile or i18n; their Storybooks run only at night. Treat it as RISKY and add the label full-ci (docs/runbooks/ci.md)."
-              fi ;;
-            schedule)
-              browsers='[]'
-              scan=true ;;
-            *)
-              browsers="$(jq -cn --arg b "$BROWSERS" '$b | split(" ") | map(select(. != ""))')"
-              jq -e 'all(IN("chromium", "firefox", "webkit"))' <<<"$browsers" >/dev/null || { echo "unknown engine in: $BROWSERS"; exit 1; }
-              others="$(jq -r 'map(select(. != "chromium")) | join(" ")' <<<"$browsers")"
-              scan="$SCAN" ;;
-          esac
-          # chromium: the three shards, perf and the check `E2E (chromium)`; engines: the shards of the other engines;
-          # authz: the authorization sweep (#365) in Chromium with the label and whenever e2e is called or dispatched
-          # with an engine (night, by hand).
-          chromium="$(jq -r 'any(. == "chromium")' <<<"$browsers")"
-          engines="$(node tools/ci/full-ci-plan.mjs engines <<<"$others")"
-          authz=false
-          if [ "${FULL:-}" = true ]; then authz=true; fi
-          if [ "$EVENT" = call ] || [ "$EVENT" = workflow_dispatch ]; then authz="$(jq -r 'length > 0' <<<"$browsers")"; fi
-          {
-            echo "chromium=$chromium"
-            echo "engines=$engines"
-            echo "authz=$authz"
-            echo "scan=$scan"
-            echo "checks=$checks"
-          } | tee -a "$GITHUB_OUTPUT"
+          # The job's token may read pull requests; nothing after the checkout needs it in the clone.
+          persist-credentials: false
       - uses: docker/setup-buildx-action@v4
       - name: Version
         id: version
@@ -222,6 +180,72 @@ jobs:
           name: release-images
           path: ${{ runner.temp }}/mish-*.tar
           retention-days: 1
+      # Read now, not from the event: a label set just after the PR was opened counts, and "Re-run all jobs" sees one
+      # added later. On a branch of this repository only (a fork PR gets the plain PR run). Runs after a failed step too,
+      # so that `Full CI result` knows whether it is wanted; an API error fails the job instead of reading "no label".
+      - name: Label full-ci
+        id: label
+        if: ${{ !cancelled() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          names="$(gh api --paginate "repos/$GH_REPO/issues/$PR/labels" --jq '.[].name')"
+          full=false
+          if grep -qxF full-ci <<<"$names"; then full=true; fi
+          echo "full=$full" | tee -a "$GITHUB_OUTPUT"
+      - name: Plan (engines, scan)
+        id: plan
+        env:
+          EVENT: ${{ github.event_name }}
+          CALLED: ${{ inputs.called }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          FULL: ${{ steps.label.outputs.full }}
+          BROWSERS: ${{ inputs.browsers }}
+          SCAN: ${{ inputs.scan }}
+        run: |
+          set -euo pipefail
+          # A called run has the event of its caller and takes its inputs.
+          [ "$CALLED" != true ] || EVENT=call
+          others='' checks=''
+          case "$EVENT" in
+            pull_request)
+              browsers='["chromium"]'
+              git diff --name-only "$BASE...$COMMIT" > "$RUNNER_TEMP/files"
+              scan="$(node tools/ci/full-ci-plan.mjs scan < "$RUNNER_TEMP/files")"
+              if [ "$FULL" = true ]; then
+                others='firefox webkit'
+                scan=true
+                checks="$(node tools/ci/full-ci-plan.mjs labelled < "$RUNNER_TEMP/files")"
+              elif [ "$(node tools/ci/full-ci-plan.mjs advise < "$RUNNER_TEMP/files")" = true ]; then
+                echo "::warning title=full-ci::This PR changes the lockfile or i18n; their Storybooks run only at night. Treat it as RISKY and add the label full-ci (docs/runbooks/ci.md)."
+              fi ;;
+            schedule)
+              browsers='[]'
+              scan=true ;;
+            *)
+              browsers="$(jq -cn --arg b "$BROWSERS" '$b | split(" ") | map(select(. != ""))')"
+              jq -e 'all(IN("chromium", "firefox", "webkit"))' <<<"$browsers" >/dev/null || { echo "unknown engine in: $BROWSERS"; exit 1; }
+              others="$(jq -r 'map(select(. != "chromium")) | join(" ")' <<<"$browsers")"
+              scan="$SCAN" ;;
+          esac
+          # chromium: the three shards, perf and the check `E2E (chromium)`; engines: the shards of the other engines;
+          # authz: the authorization sweep (#365) in Chromium with the label and whenever e2e is called or dispatched
+          # with an engine (night, by hand).
+          chromium="$(jq -r 'any(. == "chromium")' <<<"$browsers")"
+          engines="$(node tools/ci/full-ci-plan.mjs engines <<<"$others")"
+          authz=false
+          if [ "${FULL:-}" = true ]; then authz=true; fi
+          if [ "$EVENT" = call ] || [ "$EVENT" = workflow_dispatch ]; then authz="$(jq -r 'length > 0' <<<"$browsers")"; fi
+          {
+            echo "chromium=$chromium"
+            echo "engines=$engines"
+            echo "authz=$authz"
+            echo "scan=$scan"
+            echo "checks=$checks"
+          } | tee -a "$GITHUB_OUTPUT"
 
   # The chromium suite (chromium + chromium-bdd) in three shards, each on its own runner and stack (#336; three, not
   # two: Playwright splits by test count and two shards leave the slow tests in one of them, docs/runbooks/ci.md). Each
@@ -479,13 +503,14 @@ jobs:
   # The one check the merge guard requires for the label (tools/ci/expected-checks.mjs --full-ci). It only sums up:
   # everything planned must have succeeded; a failed, cancelled, timed out or never started part makes it red.
   # A Storybook, scan or backup test that the PR's paths start is a check of its own, which the guard requires by name.
+  # `full` is empty only when `images` ended before it could read the label: red then, not skipped.
   full-result:
     name: Full CI result
     needs: [images, e2e, scan, engines, checks]
     if: >-
       ${{ !cancelled() && github.event_name == 'pull_request' &&
-      contains(github.event.pull_request.labels.*.name, 'full-ci') &&
-      github.event.pull_request.head.repo.full_name == github.repository }}
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      needs.images.outputs.full != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions: {}

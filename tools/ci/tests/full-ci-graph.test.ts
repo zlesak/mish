@@ -1,8 +1,9 @@
 // Which jobs run for each kind of run (#942), evaluated from the workflow files (workflow-sim.ts): every heavy job runs
 // exactly once, nothing that runs elsewhere is missing, and `Full CI result` follows every planned part.
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { runAll, type Scenario } from './workflow-sim';
+import { readWorkflow, runAll, type Scenario } from './workflow-sim';
 
 const root = path.resolve(import.meta.dirname, '../../..');
 const ran = (scenario: Scenario) =>
@@ -128,7 +129,44 @@ describe('night and manual run', () => {
   });
 });
 
+describe('the label is read from the API, one run per commit', () => {
+  it('no label event starts a run, and the event payload decides nothing', () => {
+    const e2e = readWorkflow(root, 'e2e.yml');
+    expect((e2e.on['pull_request'] as { types: string[] }).types).toEqual(['opened', 'synchronize', 'reopened']);
+    expect(readFileSync(path.join(root, '.github/workflows/e2e.yml'), 'utf8')).not.toContain('pull_request.labels');
+  });
+
+  it('only the step that asks has the token, after the build, and nothing keeps it in the clone', () => {
+    const images = readWorkflow(root, 'e2e.yml').jobs['images']!;
+    const steps = images.steps as { id?: string; uses?: string; with?: Record<string, unknown>; env?: object }[];
+    expect(steps.filter((step) => JSON.stringify(step).includes('github.token')).map((step) => step.id)).toEqual([
+      'label',
+    ]);
+    expect(steps.slice(-2).map((step) => step.id)).toEqual(['label', 'plan']);
+    expect(steps.find((step) => step.uses?.startsWith('actions/checkout@'))!.with?.['persist-credentials']).toBe(false);
+  });
+
+  it('an API error fails the job, it does not read as "no label"', () => {
+    const scenario: Scenario = { ...labelled, apiError: true };
+    const checks = runAll(root, scenario);
+    expect(checks.find((check) => check.name === 'Release images')?.result).toBe('failure');
+    expect(result(scenario)).toBe('success'); // it runs; what it says: full-ci-result.test.ts
+  });
+
+  it('a fork never asks', () => {
+    expect(ran({ ...labelled, fork: true, apiError: true })).toEqual(ran(code));
+  });
+});
+
 describe('Full CI result runs whatever happens to the parts', () => {
+  it('is skipped on an unlabeled PR also when the images fail after the label was read', () => {
+    expect(result({ ...code, results: { 'Release images': 'failure' } })).toBe('skipped');
+  });
+
+  it('runs when the images were cancelled before the label was read', () => {
+    expect(result({ ...labelled, results: { 'Release images': 'cancelled' } })).not.toBe('skipped');
+  });
+
   it.each(['failure', 'cancelled'] as const)('also when a part ended %s', (bad) => {
     for (const name of ['Release images', 'E2E (chromium)', 'Engines / E2E (webkit 2/3)']) {
       expect(result({ ...labelled, results: { [name]: bad } }), name).not.toBe('skipped');

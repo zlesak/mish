@@ -245,13 +245,22 @@ describe('workflows (variant B)', () => {
 
   it('the label full-ci is handled in the PR run of e2e.yml; full-ci.yml only runs at night and by hand', () => {
     expect(Object.keys(workflow('full-ci.yml').on)).toEqual(['schedule', 'workflow_dispatch']);
-    expect(workflow('e2e.yml').on.pull_request?.types).toEqual(['opened', 'synchronize', 'reopened', 'labeled']);
+    expect(workflow('e2e.yml').on.pull_request?.types).toEqual(['opened', 'synchronize', 'reopened']);
   });
 
   it('full-ci, engines and checks ask for no more than reading the repository; nothing may write actions', () => {
     const full = workflow('full-ci.yml');
     expect(full.permissions).toEqual({});
-    for (const [name, job] of Object.entries(full.jobs)) expect(job.permissions, name).toEqual({ contents: 'read' });
+    expect(Object.fromEntries(Object.entries(full.jobs).map(([name, job]) => [name, job.permissions]))).toEqual({
+      plan: { contents: 'read' },
+      e2e: { contents: 'read', 'pull-requests': 'read' },
+      checks: { contents: 'read' },
+    });
+    // Only the job that reads a PR's label asks for more, and only to read.
+    for (const [name, job] of Object.entries(workflow('e2e.yml').jobs)) {
+      if (name === 'images') expect(job.permissions).toEqual({ contents: 'read', 'pull-requests': 'read' });
+      else expect(Object.values(job.permissions ?? {}), name).not.toContain('write');
+    }
     for (const name of ['e2e.yml', 'engines.yml', 'checks.yml', ...Object.values(CHECKS)]) {
       expect(workflow(name).permissions, name).toEqual({ contents: 'read' });
     }

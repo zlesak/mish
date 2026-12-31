@@ -13,6 +13,7 @@ export type Result = 'success' | 'failure' | 'cancelled' | 'skipped';
 type Values = Record<string, unknown>;
 interface Step {
   id?: string;
+  if?: string;
   run?: string;
   env?: Values;
 }
@@ -37,7 +38,10 @@ export interface Scenario {
   event: 'pull_request' | 'schedule' | 'workflow_dispatch';
   /** Changed files: of the PR, or on main since the last night. */
   files?: string[];
+  /** The labels the API returns when the run asks. */
   labels?: string[];
+  /** The API call for the labels fails. */
+  apiError?: boolean;
   fork?: boolean;
   /** Results to report for jobs that run, by check name (default `success`). */
   results?: Record<string, Result>;
@@ -56,7 +60,6 @@ const truthy = (value: unknown) => value !== undefined && value !== null && valu
 /** One expression, without the `${{ }}`. */
 function evaluate(source: string, context: Values): unknown {
   const code = source
-    .replace(/\.labels\.\*\.name/g, '.labelNames')
     .split(/('[^']*')/)
     .map((part, i) => (i % 2 ? part : part.replace(/(?<=[\w)])\.(?=[a-zA-Z_])/g, '?.').replace(/([!=])=/g, '$1==')))
     .join('');
@@ -93,38 +96,58 @@ const fillAll = (values: Values | undefined, context: Values) =>
   Object.fromEntries(Object.entries(values ?? {}).map(([key, value]) => [key, fill(value, context)]));
 const asText = (value: unknown) => (typeof value === 'object' && value ? JSON.stringify(value) : String(value ?? ''));
 
-/** Runs the step `plan` of a job and returns what it wrote to GITHUB_OUTPUT. */
-function runPlanStep(root: string, job: Job, env: Values, context: Values, files: string[]) {
-  const step = job.steps?.find((s) => s.id === 'plan');
-  if (!step?.run) return {};
-  const dir = mkdtempSync(path.join(tmpdir(), 'sim-'));
-  try {
-    writeFileSync(path.join(dir, 'changed'), files.map((file) => `${file}\n`).join(''));
-    const out = path.join(dir, 'output');
-    writeFileSync(out, '');
-    const variables = { ...env, ...fillAll(job.env, context), ...fillAll(step.env, context) };
-    const run = spawnSync('bash', ['-c', step.run], {
-      cwd: root,
-      encoding: 'utf8',
-      env: {
-        PATH: process.env['PATH'],
-        RUNNER_TEMP: dir,
-        GITHUB_OUTPUT: out,
-        GITHUB_STEP_SUMMARY: path.join(dir, 'summary'),
-        'BASH_FUNC_git%%': `() { if [ "$1" = rev-list ]; then echo base; else cat '${dir}/changed'; fi; }`,
-        ...Object.fromEntries(Object.entries(variables).map(([key, value]) => [key, asText(value)])),
-      },
-    });
-    if (run.status !== 0) throw new Error(`plan step failed: ${run.stderr}`);
-    return Object.fromEntries(
-      readFileSync(out, 'utf8')
-        .split('\n')
-        .filter(Boolean)
-        .map((line) => [line.slice(0, line.indexOf('=')), line.slice(line.indexOf('=') + 1)]),
-    );
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
+/**
+ * Runs the steps `label` and `plan` of a job as they stand and returns their outputs, with `failed` when one of them
+ * did. After a failure (also the job's own, `failed`) only steps with a status function in their `if:` run.
+ */
+function runSteps(root: string, job: Job, env: Values, context: Values, scenario: Scenario, failed: boolean) {
+  const steps: Record<string, { outputs: Record<string, string> }> = {};
+  for (const step of job.steps ?? []) {
+    if (!step.run || (step.id !== 'label' && step.id !== 'plan')) continue;
+    const condition = String(step.if ?? 'true').replace(/^\$\{\{([\s\S]*)\}\}\s*$/, '$1');
+    const status = /(cancelled|always|failure)\(\)/.test(condition);
+    const scope = { ...context, steps };
+    if ((failed && !status) || !truthy(evaluate(condition, scope))) continue;
+    const dir = mkdtempSync(path.join(tmpdir(), 'sim-'));
+    try {
+      writeFileSync(path.join(dir, 'changed'), (scenario.files ?? []).map((file) => `${file}\n`).join(''));
+      writeFileSync(path.join(dir, 'labels'), (scenario.labels ?? []).map((label) => `${label}\n`).join(''));
+      const out = path.join(dir, 'output');
+      writeFileSync(out, '');
+      const variables = { ...env, ...fillAll(job.env, scope), ...fillAll(step.env, scope) };
+      const run = spawnSync('bash', ['-c', step.run], {
+        cwd: root,
+        encoding: 'utf8',
+        env: {
+          PATH: process.env['PATH'],
+          RUNNER_TEMP: dir,
+          GITHUB_OUTPUT: out,
+          GITHUB_STEP_SUMMARY: path.join(dir, 'summary'),
+          'BASH_FUNC_git%%': `() { if [ "$1" = rev-list ]; then echo base; else cat '${dir}/changed'; fi; }`,
+          'BASH_FUNC_gh%%': `() { ${scenario.apiError ? 'echo "HTTP 500" >&2; return 1' : `cat '${dir}/labels'`}; }`,
+          ...Object.fromEntries(Object.entries(variables).map(([key, value]) => [key, asText(value)])),
+        },
+      });
+      if (run.status !== 0) {
+        if (step.id === 'label') {
+          failed = true;
+          continue;
+        }
+        throw new Error(`plan step failed: ${run.stderr}`);
+      }
+      steps[step.id] = {
+        outputs: Object.fromEntries(
+          readFileSync(out, 'utf8')
+            .split('\n')
+            .filter(Boolean)
+            .map((line) => [line.slice(0, line.indexOf('=')), line.slice(line.indexOf('=') + 1)]),
+        ),
+      };
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   }
+  return { steps, failed };
 }
 
 export const readWorkflow = (root: string, file: string) =>
@@ -151,7 +174,7 @@ const githubContext = (scenario: Scenario): Values => ({
     scenario.event === 'pull_request'
       ? {
           pull_request: {
-            labelNames: scenario.labels ?? [],
+            number: 1,
             head: { sha: 'abc', repo: { full_name: scenario.fork ? 'f/r' : 'o/r' } },
             base: { sha: 'base' },
           },
@@ -246,18 +269,18 @@ export function simulate(
       checks.push({ name: prefix + check, result, job, matrix: values, inputs: given });
       return result;
     });
-    const result = results.find((r) => r === 'failure') ?? results.find((r) => r !== 'success') ?? 'success';
-    const stepOutputs = result === 'success' ? runPlanStep(root, job, env, context, scenario.files ?? []) : {};
-    jobs[key] = {
-      result,
-      outputs:
-        result === 'success'
-          ? fillAll(job.outputs, {
-              ...context,
-              steps: { plan: { outputs: stepOutputs }, version: { outputs: { version: 'v' } } },
-            })
-          : {},
-    };
+    let result: Result = results.find((r) => r === 'failure') ?? results.find((r) => r !== 'success') ?? 'success';
+    // A cancelled job runs no further step; a failed one runs those that ask to.
+    const ran =
+      result === 'cancelled'
+        ? { steps: {}, failed: true }
+        : runSteps(root, job, env, context, scenario, result !== 'success');
+    if (ran.failed && result === 'success') {
+      result = 'failure';
+      checks.at(-1)!.result = result;
+    }
+    const steps = { ...ran.steps, version: { outputs: { version: 'v' } } };
+    jobs[key] = { result, outputs: fillAll(job.outputs, { ...context, steps }) };
   }
   return { checks, jobs };
 }

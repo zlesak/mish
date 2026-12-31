@@ -64,6 +64,8 @@ jobs:
     if: needs.plan.outputs.e2e != 'null'
     permissions:
       contents: read
+      # e2e.yml asks for it (its job `images` reads a PR's label); GitHub refuses a call that grants less.
+      pull-requests: read
     uses: ./.github/workflows/e2e.yml
     with:
       browsers: ${{ fromJSON(needs.plan.outputs.e2e).browsers }}

@@ -104,17 +104,22 @@ repozitáře mají dohromady limit 10 GB; smazaný výsledek se jen spočítá z
 ## Jak si vyžádat plné CI
 
 1. Na PR přidej štítek **`full-ci`** (`gh pr edit <číslo> --add-label full-ci`).
-2. Přidání štítku spustí **E2E** (`e2e.yml`) znovu a v **tom jednom běhu** je všechno, takže každý job je kontrola PR
-   pod svým jménem a image vydání se staví jen jednou:
+2. **Jeden běh E2E na commit.** Štítek sám nic nespouští: job `Release images` si ho po buildu a kontrolách image
+   (1–4 min po otevření) přečte z API, takže štítek daný hned po otevření PR platí. **Přidáš-li ho později** (job už
+   doběhl), spusť na běhu E2E **„Re-run all jobs“** (nebo pushni commit); „Re-run failed jobs“ štítek znovu nečte.
+   Chyba API job shodí, nečte se jako „bez štítku“. Se štítkem je v **tom jednom běhu** všechno, takže každý job je
+   kontrola PR pod svým jménem a image vydání se staví jen jednou:
    - Chromium jako na každém PR, navíc trivy a SBOM;
    - `Engines / …` (`engines.yml`): Firefox ve dvou shardech, WebKit ve třech, `E2E (authz)` a spojené reporty;
    - `Checks / …` (`checks.yml`): tři Storybooky, Security scan a Backup and restore, **jen ty, které PR nespustil už
      svým filtrem cest**. Co spustil filtr, je samostatná kontrola a guard ji vyžaduje jménem; v `Checks` je pak
      „skipped“ (jsou-li takhle všechny, je přeskočený jen jeden job `Checks`);
    - `Full CI result`: nic nespouští, jen přes `needs` sečte vše výše. Červený, když cokoli naplánovaného selhalo, bylo
-     zrušeno, přetáhlo limit nebo se nespustilo; zelený, jen když všechno naplánované skončilo `success`.
-3. Každý další push do PR se štítkem spustí totéž a starší běh zruší. **Jiný štítek** běh E2E také spustí znovu (starší
-   zruší): GitHub neumí trigger omezit na jméno štítku a přeskočené joby by se ukázaly pod jmény těch skutečných.
+     zrušeno, přetáhlo limit nebo se nespustilo; zelený, jen když všechno naplánované skončilo `success`. Spadne-li
+     `Release images` dřív, než štítek přečte, je červený i bez štítku (neví, jestli ho PR chce).
+3. Každý další push do PR se štítkem spustí totéž a běh staršího commitu zruší. Znovu otevřený PR a re-run běžící
+   běh neruší, počkají na něj: zrušený běh nechává na commitu maticové joby pod nevyplněným jménem (`… ${{ matrix.… }}`)
+   jako červené a guard takový commit odmítne. Po ručním zrušení běhu proto pushni nový commit.
 4. PR z forku se štítkem dostane totéž co bez něj (jen Chromium); plnou sadu správce spustí z větve v repozitáři.
 5. PR jen s dokumentací E2E vůbec nespouští, takže ani `Full CI result` (`expected-checks.mjs` ho tam nevyžaduje).
    Potřebuje-li takový PR sweep oprávnění (změna `docs/security` nebo `docs/api` bez kódu), spusť Full CI ručně.
