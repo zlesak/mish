@@ -16,8 +16,8 @@ import {
   type ResourceFacts,
 } from '@mish/service-kit';
 import { actionFilter } from '../../shared/action-filter';
+import { accessGrantInputSchema, type AccessGrantInput } from '../../shared/grant-input';
 import {
-  accessGrantInputSchema,
   chapterInputSchema,
   chapterLocation,
   chapterUpdateSchema,
@@ -30,7 +30,6 @@ import {
   toQuickView,
   toView,
   versionInputSchema,
-  type AccessGrantInput,
   type AccessGrantView,
   type ChapterDocument,
   type ChapterInput,

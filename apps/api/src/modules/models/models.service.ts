@@ -38,6 +38,7 @@ import { UsersPublicApi } from '../users';
 import { OperationFailedError, OperationsService, type OperationContext, type OperationView } from '../operations';
 import { deleteFiles, readAll } from './file-store';
 import { literalRegex } from '../../shared/query-text';
+import { compileFilter } from '../../shared/compile-filter';
 import {
   LIST_PROJECTION,
   IN_USE,
@@ -162,18 +163,10 @@ export class ModelsService implements OnModuleInit {
 
   /** The list filter of the matrix (README "výpisy nevracejí 403"): published for a student, everything otherwise. */
   private accessFilter(filter: PendingFilter): Filter<ModelDocument> | null {
-    if (filter.unrestricted) return {};
-    const alternatives = filter.anyOf.map(({ when }) => {
-      const clause: Filter<ModelDocument> = {};
-      for (const condition of when) {
-        if (condition === 'published') clause.state = 'published';
-        else if (condition === 'draft') clause.state = 'draft';
-        // Fail closed: a condition this list cannot express must not be dropped.
-        else throw new Error(`listModels cannot filter by condition ${condition}`);
-      }
-      return clause;
+    return compileFilter<ModelDocument, 'published' | 'draft'>(filter, {
+      published: () => ({ state: 'published' }),
+      draft: () => ({ state: 'draft' }),
     });
-    return alternatives.length === 0 ? null : { $or: alternatives };
   }
 
   async list(query: ListQuery, filter: PendingFilter, principal: Principal) {
