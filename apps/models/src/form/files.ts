@@ -246,13 +246,20 @@ const isTexture = (entry: FileEntry) => usable(entry) && isImage(entry) && !isBa
 
 const storedMain = (entry: FileEntry) => entry.stored?.role === 'MAIN_TEXTURE';
 
+/** The entry that holds the stored main texture's place: that texture, or the file replacing it. */
+const mainHolder = (entries: readonly FileEntry[]) =>
+  entries.find((e) => storedMain(e) || (e.replaced && storedMain(e.replaced)));
+
 /**
  * The main texture before the teacher chooses: the stored main texture or the picture replacing it, else the first
- * usable image (FILE-012).
+ * usable image (FILE-012). None while that replacement did not get through (MOD-044): no other image moves up, so it
+ * brings no finding about one.
  */
-export const defaultMainKey = (entries: readonly FileEntry[]): string | null =>
-  (entries.find((e) => storedMain(e) || (e.replaced && storedMain(e.replaced))) ?? entries.find(isTexture))?.key ??
-  null;
+export const defaultMainKey = (entries: readonly FileEntry[]): string | null => {
+  const holder = mainHolder(entries);
+  if (holder) return failed(holder) ? null : holder.key;
+  return entries.find(isTexture)?.key ?? null;
+};
 
 /**
  * The main texture the tree uses: none while a GLB keeps its own texture (`additional`, every image is an other
@@ -261,7 +268,10 @@ export const defaultMainKey = (entries: readonly FileEntry[]): string | null =>
 export function mainKeyFor(entries: readonly FileEntry[], choice: string | null, mode: GlbTextureMode): string | null {
   if (mode === 'additional') return null;
   const chosen = entries.find(
-    (e) => (e.key === choice || (choice !== null && e.tookPlaceOf?.includes(choice))) && isTexture(e),
+    (e) =>
+      (e.key === choice || (choice !== null && e.tookPlaceOf?.includes(choice))) &&
+      isTexture(e) &&
+      !(e.replaced && failed(e)),
   );
   return chosen ? chosen.key : defaultMainKey(entries);
 }
@@ -454,7 +464,10 @@ export function buildTree(
   const placeholder = '\u0000main';
   const files = clean.map((e) => ({ uploadId: e.uploadId!, fileName: pairName(entries, e), fileType: e.check.type! }));
   const firstImage = files.findIndex((f) => f.fileType === 'jpeg' || f.fileType === 'png');
-  if (glbOwn && firstImage >= 0)
+  // The same while the stored main texture's replacement did not get through (MOD-044).
+  const holder = mainHolder(entries);
+  const noMain = glbOwn || (!main && !!holder && failed(holder));
+  if (noMain && firstImage >= 0)
     files.splice(firstImage, 0, { uploadId: placeholder, fileName: placeholder, fileType: 'png' });
   const { tree, unplaced } = assembleFileTree(files);
   const named = (node: InputFileDesc): InputFileDesc => ({

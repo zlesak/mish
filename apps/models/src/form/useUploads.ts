@@ -279,7 +279,8 @@ export function useUploads(
       at = entriesRef.current.findIndex((e) => e.key === old.key);
       candidate = takingOver(candidate, old);
       // The answer about a GLB's own texture holds for the corrected model file too.
-      const isModel = candidate.check.type === 'glb' || candidate.check.type === 'obj';
+      // By the name: an empty or unreadable file says no type, and the answer goes on to the next try.
+      const isModel = /\.(glb|obj)$/i.test(file.name);
       if (isModel && modeRef.current !== 'undecided') candidate = { ...candidate, answer: modeRef.current };
     }
     if (found) {

@@ -2007,6 +2007,52 @@ describe('#921 a file added under the name of a refused or failed one takes its 
     expect((await tree(user)).relatedFiles!.map((n) => n.fileSenseType)).toEqual(['OTHER_TEXTURE']);
   });
 
+  it.each([
+    ['empty', new File([], 'femur.glb')],
+    ['garbage', new File(['nic'], 'femur.glb')],
+  ])('the answer about a GLB own texture holds through an %s second try', async (_, broken) => {
+    const user = await open();
+    breakNext();
+    await user.upload(fileInput(), glb(1));
+    await screen.findByText(t('file.status.interrupted'));
+    await user.upload(fileInput(), jpg('a.jpg'));
+    await user.click(
+      within(await screen.findByRole('dialog')).getByRole('button', { name: t('conflict.glb.additional') }),
+    );
+    await user.upload(fileInput(), broken);
+    await waitFor(() => expect(names('invalid')).toEqual(['femur.glb']));
+    await user.upload(fileInput(), broken);
+    await waitFor(() => expect(names('invalid')).toEqual(['femur.glb']));
+    await user.upload(fileInput(), glb(1));
+    await allClean(2);
+    noQuestion();
+    expect((await tree(user)).relatedFiles!.map((n) => n.fileSenseType)).toEqual(['OTHER_TEXTURE']);
+  });
+
+  it('a stored main texture: its refused replacement, then a broken one, is not the main one and adds no finding', async () => {
+    const user = userEvent.setup();
+    render(remote(i18n, '/models/m9/edit'));
+    await screen.findByRole('textbox', { name: t('form.name') });
+    refuseNext();
+    await user.upload(fileInput(), jpg('Povrch.jpg'));
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: t('conflict.replace') }));
+    await screen.findByText(t('file.status.rejected'));
+    const errors = () => screen.getAllByText(t('check.error'));
+    const own = () => [rowOf('textures', 'Povrch.jpg').textContent, errors().length];
+    expect(own()).toEqual([expect.not.stringContaining(t('file.isMain')), 1]);
+    await user.upload(fileInput(), new File([], 'Povrch.jpg'));
+    await waitFor(() => expect(names('invalid')).toEqual(['Povrch.jpg']));
+    expect(rowOf('invalid', 'Povrch.jpg').textContent).not.toContain(t('file.isMain'));
+    expect(errors()).toHaveLength(1);
+    // The corrected one takes the place of the stored main texture.
+    await user.upload(fileInput(), jpg('Povrch.jpg'));
+    await allClean(1);
+    expect((mainRadio('Povrch.jpg') as HTMLInputElement).checked).toBe(true);
+    await user.upload(fileInput(), new File([], 'other.jpg'));
+    await user.click(removeButton('Povrch.jpg'));
+    expect((mainRadio('Povrch') as HTMLInputElement).checked).toBe(true);
+  });
+
   it('a refused replacement of a stored texture, corrected: still the replacement of the stored one', async () => {
     const user = userEvent.setup();
     render(remote(i18n, '/models/m9/edit'));
