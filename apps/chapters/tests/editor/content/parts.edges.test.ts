@@ -372,7 +372,7 @@ describe('a picture dragged onto a name', () => {
 });
 
 /** What the browser does with a click under the block number `index`, above the block that follows. */
-const clickUnder = (index: number, held?: () => void) => {
+const clickUnder = (index: number, held?: () => void, init?: MouseEventInit, target: Element = editor.view.dom) => {
   const { view } = editor;
   // jsdom lays nothing out: boxes of 50 in every 100, and nothing to scroll to.
   view.setProps({ handleScrollToSelection: () => true });
@@ -386,11 +386,14 @@ const clickUnder = (index: number, held?: () => void) => {
   // Where there is no line, the press is the editor's own: it finds nothing at a point here.
   const posAtCoords = view.posAtCoords.bind(view);
   view.posAtCoords = () => null;
-  view.dom.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, clientY: index * 100 + 60 }));
+  const clientY = index * 100 + 60;
+  const press = new MouseEvent('mousedown', { bubbles: true, cancelable: true, clientY, ...init });
+  target.dispatchEvent(press);
   held?.();
   document.dispatchEvent(new MouseEvent('mouseup'));
   view.nodeDOM = nodeDOM;
   view.posAtCoords = posAtCoords;
+  return press;
 };
 
 describe.each([
@@ -754,4 +757,32 @@ it('a drag begun on that line selects from it, and nothing follows the pointer a
   });
   expect(editor.state.selection.empty).toBe(false);
   expect(editor.state.selection.head).toBe(3);
+});
+
+it.each(['shiftKey', 'ctrlKey', 'metaKey', 'altKey'])('the line is given with %s held too', (key) => {
+  start([h('a', 'Alfa'), h('b', 'Beta')], false);
+  expect(clickUnder(0, undefined, { [key]: true }).defaultPrevented).toBe(true); // No caret of the browser's own.
+  expect(editor.state.selection).toBeInstanceOf(EndLine);
+});
+
+it('another button, or a press on a block itself, is left to the editor', () => {
+  start([h('a', 'Alfa'), h('b', 'Beta')], false);
+  clickUnder(0, undefined, { button: 2 });
+  clickUnder(0, undefined, {}, editor.view.dom.firstElementChild!);
+  expect(editor.state.selection).not.toBeInstanceOf(EndLine);
+});
+
+// From the line at 50,60: where the pointer goes, with which buttons, and what `posAtCoords` finds there.
+it.each([
+  ['a shake of the hand', { clientX: 5, clientY: 60, buttons: 1 }, 3],
+  ['a move along the gap', { clientX: 40, clientY: 60, buttons: 1 }, 'the line'],
+  ['a move after a release that never arrived', { clientX: 0, clientY: 0, buttons: 0 }, 3],
+] as const)('the line stays after %s', (_what, to, found) => {
+  start([h('a', 'Alfa'), h('b', 'Beta')], false);
+  clickUnder(0, () => {
+    const pos = found === 'the line' ? editor.state.selection.from : found;
+    editor.view.posAtCoords = () => ({ pos, inside: -1, affinity: 1 });
+    document.dispatchEvent(new MouseEvent('mousemove', to));
+    expect(editor.state.selection).toBeInstanceOf(EndLine);
+  });
 });

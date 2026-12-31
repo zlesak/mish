@@ -197,7 +197,7 @@ function toEndLine(view: EditorView, y: number): boolean {
   return true;
 }
 
-/** A drag begun on that line selects from it, as one begun anywhere else does. */
+/** A drag begun on that line selects from it; unlike the editor's own drag it does not scroll the window. */
 function dragFromEndLine(view: EditorView, press: MouseEvent) {
   const root = view.dom.ownerDocument;
   const from = view.state.selection.from;
@@ -209,7 +209,8 @@ function dragFromEndLine(view: EditorView, press: MouseEvent) {
     if (!(event.buttons & 1)) return stop();
     if (Math.hypot(event.clientX - press.clientX, event.clientY - press.clientY) <= TAP_PX) return;
     const to = view.posAtCoords({ left: event.clientX, top: event.clientY });
-    if (!to) return;
+    // Still in the gap: a selection from here to here would be read on into the name below.
+    if (!to || to.pos === from) return;
     const { doc } = view.state;
     view.dispatch(view.state.tr.setSelection(TextSelection.between(doc.resolve(from), doc.resolve(to.pos))));
   };
@@ -740,7 +741,6 @@ export function partsPlugin(on = false, onRefused: () => void = () => undefined)
         // subchapter that shows the next one), before any click handler.
         mousedown: (view, event) => {
           if (event.target !== view.dom || event.button !== 0) return false;
-          if (event.shiftKey || event.ctrlKey || event.metaKey || event.altKey) return false;
           if (!toEndLine(view, event.clientY)) return false;
           event.preventDefault();
           dragFromEndLine(view, event);
