@@ -225,6 +225,44 @@ describe('pnpm lint:limits', () => {
     expect(result.refused).toEqual([entry('brandNew', 480), entry('a', 470, 'src/b.ts')]);
   });
 
+  const under = (e: Entry) => ({ ...e, under: true });
+
+  it.each([
+    ['a new name in the same file', [under(entry('keep', 3))], entry('brandNew', 113)],
+    ['the same name in another file', [under(entry('keep', 3))], entry('keep', 113, 'src/b.ts')],
+    [
+      'a new name, only one metric being under its limit',
+      [under(entry('keep', 90)), complexity(entry('keep', 25))],
+      entry('brandNew', 113),
+    ],
+  ])('keeps the entry of a function still in its file from %s', (_, stayed, added) => {
+    const listed = [entry('keep', 123), complexity(entry('keep', 25))];
+    const { moved, refused } = shrink(listed, [...stayed, added]);
+    expect(moved).toEqual([]);
+    expect(refused).toEqual([added]);
+  });
+
+  it('lists nothing for the functions under their limits', () => {
+    const result = shrink([entry('a', 150)], [under(entry('a', 40)), under(entry('b', 3))]);
+    expect(result).toEqual({ next: [], moved: [], grown: [], refused: [] });
+  });
+
+  it('is told of the functions within their limits too', async () => {
+    const eslint = new ESLint({
+      cwd: repoRoot,
+      ruleFilter: ({ ruleId }) => ruleId === RULE,
+      overrideConfig: {
+        languageOptions: { parserOptions: { projectService: false } },
+        settings: { mishMeasureFunctions: true },
+      },
+    });
+    const [result] = await eslint.lintText(fn('keep', 3), { filePath: inRepo('apps/models/src/Mutant.tsx') });
+    expect(result?.messages.map((m) => JSON.parse(m.message) as unknown)).toEqual([
+      ['apps/models', 'src/Mutant.tsx', 'keep', 'lines', 3, true],
+      ['apps/models', 'src/Mutant.tsx', 'keep', 'complexity', 1, true],
+    ]);
+  });
+
   it('keeps one line per entry, sorted, and reads it back, also with CRLF', () => {
     const entries = [entry('z', 101), complexity(entry('A > .map()', 25))];
     const text = formatEntries(entries);

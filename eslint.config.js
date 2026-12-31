@@ -331,7 +331,9 @@ const functionLimits = {
           const react = /^use[A-Z0-9]\w*$/.test(own) || (/^[A-Z]\w*[a-z]/.test(own) && file.endsWith('.tsx'));
           const limit = FUNCTION_LIMITS[react ? 'react' : 'other'][metric];
           const value = data.lineCount ?? data.complexity;
-          if (value > limit) found.push({ node: fn, name, metric, value, limit });
+          // `pnpm lint:limits` needs the others too: an entry moves only when its function is not in the file any more.
+          if (value > limit || context.settings.mishMeasureFunctions)
+            found.push({ node: fn, name, metric, value, limit });
         },
       });
     const lines = run('lines', 'max-lines-per-function', {
@@ -346,10 +348,10 @@ const functionLimits = {
       'Program:exit'(program) {
         const head = (node) =>
           context.sourceCode.getFirstToken(node.parent.type === 'MethodDefinition' ? node.parent : node).loc;
-        // `pnpm lint:limits` asks for every function over a limit.
+        // `pnpm lint:limits` asks for every function and whether it is over its limit.
         if (context.settings.mishMeasureFunctions) {
-          for (const { node, name, metric, value } of found) {
-            const entry = JSON.stringify([`${workspaceKind}/${workspace}`, file, name, metric, value]);
+          for (const { node, name, metric, value, limit } of found) {
+            const entry = JSON.stringify([`${workspaceKind}/${workspace}`, file, name, metric, value, value <= limit]);
             context.report({ loc: head(node), messageId: 'measured', data: { entry } });
           }
           return;

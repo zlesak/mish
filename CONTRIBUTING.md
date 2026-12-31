@@ -18,8 +18,10 @@ Lint hlídá i velikost funkcí v `src/` (AR-06, `mish/function-limits` v `eslin
 v seznamu `function-limits.txt` balíčku není, nebo v něm je a vyrostla, rozdělte. Když se zmenší, zmizí, přejmenuje se
 nebo přesune, upravte seznam příkazem `pnpm lint:limits` v kořeni repozitáře. Ten ubírá a snižuje řádky a nikdy číslo
 nezvýší. Řádek zmizelé funkce přepíše nejvýš na jednu jinou, stejně velkou nebo menší: se stejným jménem v jiném
-souboru (přesun), nebo s jiným jménem v témže souboru (přejmenování); pozor, to druhé platí i pro novou funkci.
-Z funkcí stejného jména, z nichž některá zůstala, se nepřepisuje žádný. Přejmenování spolu s přesunem příkaz nepozná.
+souboru (přesun), nebo s jiným jménem v témže souboru (přejmenování); pozor, to platí i pro novou funkci
+vedle smazané.
+Dokud v souboru zůstává funkce toho jména (i zmenšená pod limit, třeba jen v jedné z obou měr), žádný její řádek se
+nepřepíše; platí to i pro více funkcí stejného jména. Přejmenování spolu s přesunem příkaz nepozná.
 Vyrostlé a nezapsané funkce vypíše a skončí chybou. Při konfliktu v seznamu ponechte řádky obou stran a spusťte
 tentýž příkaz.
 

@@ -1,7 +1,7 @@
 // `pnpm lint:limits` (#533): writes the smaller sizes and removes the gone functions from the workspaces'
 // function-limits.txt (mish/function-limits in eslint.config.js). It never raises a size, and adds an entry only in place
 // of a vanished one that was at least as big: the same name in another file (moved), or another name in the same file
-// (renamed). Anything else over a limit, and a listed function that grew, is printed and the command fails.
+// (renamed). A function still in its file keeps its entry to itself, also once it is within the limit. Anything else over a limit, and a listed function that grew, is printed and the command fails.
 import { existsSync, globSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { ESLint } from 'eslint';
@@ -17,6 +17,9 @@ export interface Entry {
   value: number;
 }
 
+/** A function of the tree; `under` its limit it takes no entry, but its name is still there. */
+export type Found = Entry & { under?: boolean };
+
 export const parseEntries = (workspace: string, text: string): Entry[] =>
   text.split(/\r?\n/).flatMap((line) => {
     const [, file, name, metric, value] = /^(.+?): (.+): (lines|complexity) (\d+)$/.exec(line) ?? [];
@@ -31,14 +34,14 @@ export const formatEntries = (entries: readonly Entry[]): string =>
     .join('');
 
 /** The new lists, what moved, and what they cannot hold: functions that grew and functions not to be added. */
-export function shrink(listed: readonly Entry[], found: readonly Entry[]) {
+export function shrink(listed: readonly Entry[], found: readonly Found[]) {
   const id = (e: Entry) => [e.workspace, e.file, e.name, e.metric].join('\n');
   const sameFile = (a: Entry, b: Entry) => a.workspace === b.workspace && a.file === b.file;
   const free = [...listed].sort((a, b) => b.value - a.value);
   const next: Entry[] = [];
   const grown: { from: Entry; to: Entry }[] = [];
   let unmatched: Entry[] = [];
-  for (const entry of [...found].sort((a, b) => b.value - a.value)) {
+  for (const entry of found.filter((f) => !f.under).sort((a, b) => b.value - a.value)) {
     const at = free.findIndex((old) => id(old) === id(entry));
     const [old] = at < 0 ? [] : free.splice(at, 1);
     if (!old) unmatched.push(entry);
@@ -47,7 +50,7 @@ export function shrink(listed: readonly Entry[], found: readonly Entry[]) {
       if (entry.value > old.value) grown.push({ from: old, to: entry });
     }
   }
-  // A list may hold one name twice. While the function is still there, a surplus line of it is nobody's to take.
+  // While a function of the name is still in the file, within the limit or not, a spare line of it is nobody's to take.
   const present = new Set(found.map(id));
   const vanished = free.filter((old) => !present.has(id(old)));
   const moved: { from: Entry; to: Entry }[] = [];
@@ -69,7 +72,7 @@ export function shrink(listed: readonly Entry[], found: readonly Entry[]) {
   return { next, moved, grown, refused: unmatched };
 }
 
-async function measure(): Promise<Entry[]> {
+async function measure(): Promise<Found[]> {
   const files = '{apps,packages,tools}/*/src/**/*.{ts,tsx,mts}';
   const eslint = new ESLint({
     cwd: repoRoot,
@@ -86,14 +89,15 @@ async function measure(): Promise<Entry[]> {
       // A file that cannot be parsed would look like one without functions and lose its entries.
       if (message.fatal) throw new Error(`${result.filePath}: ${message.message}`);
       if (message.ruleId !== 'mish/function-limits') return [];
-      const [workspace, file, name, metric, value] = JSON.parse(message.message) as [
+      const [workspace, file, name, metric, value, under] = JSON.parse(message.message) as [
         string,
         string,
         string,
         string,
         number,
+        boolean,
       ];
-      return [{ workspace, file, name, metric, value }];
+      return [{ workspace, file, name, metric, value, under }];
     }),
   );
 }
