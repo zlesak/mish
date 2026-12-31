@@ -47,7 +47,8 @@ import { receiveSingleFile, storageFailure } from '../../../shared/receive-singl
 import { RequestLostError } from '../../../shared/request-lost';
 import { chapterFacts } from '../access';
 import { chapterLocation, idSchema, type ChapterDocument } from '../chapter';
-import { ChaptersService, type WriteCheck } from '../chapters.service';
+import { ChaptersService } from '../chapters.service';
+import type { WriteCheck } from '../chapter-store';
 import { prepareImage, storeImage } from '../images/image-store';
 import {
   ArchiveTooLargeError,

@@ -35,6 +35,7 @@ import {
 import { CHAPTERS_COLLECTION, type ChapterDocument } from '../../../../src/modules/chapters/chapter';
 import { ChaptersModule } from '../../../../src/modules/chapters/index';
 import { ChapterTextSearch, OwnerDirectory } from '../../../../src/modules/chapters/ports';
+import { ChaptersService, type ImportWorker } from '../../../../src/modules/chapters/chapters.service';
 import { MoodleImportService } from '../../../../src/modules/chapters/import/import.service';
 import { importCleanupTask } from '../../../../src/modules/chapters/import/cleanup';
 import {
@@ -888,6 +889,58 @@ describe('an import whose commit is not answered keeps its archive (#737)', () =
       expect(await chapters().countDocuments()).toBe(1);
     } finally {
       commit.restore();
+    }
+  });
+});
+
+describe('the chapter writes of a job go through its worker', () => {
+  const input = {
+    name: 'Kniha',
+    description: null,
+    content: { blocks: [{ id: 'p', type: 'paragraph' as const, data: { text: 'Text' } }] },
+    mainModelId: 'm-pub',
+  };
+  const id = new ObjectId().toHexString();
+  const worker = (over: Partial<ImportWorker> = {}): ImportWorker => ({
+    client: t.client,
+    db: t.db,
+    fence: async () => undefined,
+    succeed: async () => undefined,
+    ...over,
+  });
+  const create = (w: ImportWorker) =>
+    app.get(ChaptersService).createImported(input, { id, ownerId: 'alice', worker: w });
+  const update = (w: ImportWorker) =>
+    app.get(ChaptersService).updateImported({ id, version: 1, actorId: 'alice', worker: w, check: () => null }, () => ({
+      ...input,
+      name: 'Kniha 2',
+    }));
+
+  it('a lost lease: neither a new chapter nor a save into one is written', async () => {
+    const lost = worker({ fence: () => Promise.reject(new Error('lease lost')) });
+    await expect(create(lost)).rejects.toThrow('lease lost');
+    expect(await chapters().countDocuments()).toBe(0);
+    expect((await create(worker())).ok).toBe(true);
+    await expect(update(lost)).rejects.toThrow('lease lost');
+    expect((await chapters().findOne({ _id: id }))?.version).toBe(1);
+  });
+
+  it('the events go to the outbox of the worker’s database, with the chapter', async () => {
+    // A database of its own, so the two outboxes can be told apart.
+    const db = t.client.db(`${t.db.databaseName}_job`);
+    try {
+      expect((await create(worker({ db }))).ok).toBe(true);
+      expect((await update(worker({ db }))).ok).toBe(true);
+      const sent = await db.collection<{ envelope: { type: string } }>(OUTBOX_COLLECTION).find().toArray();
+      expect(sent.map((e) => e.envelope.type).sort()).toEqual([
+        'ChapterCreated',
+        'ChapterModelsChanged',
+        'ChapterModelsChanged',
+        'ChapterUpdated',
+      ]);
+      expect(await t.db.collection(OUTBOX_COLLECTION).countDocuments()).toBe(0);
+    } finally {
+      await db.dropDatabase();
     }
   });
 });
