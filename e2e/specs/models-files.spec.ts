@@ -4,6 +4,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { apiAs } from '../lib/api';
 import { expectFilesClean, fileInput, fileRow, modelFiles, modelIdOf, type UploadFile } from '../lib/models';
+import { deleteModels } from '../lib/quiz-editor-fixture';
 import { modelRendered } from '../lib/scene';
 import { readSeed } from '../lib/seed';
 import { useSession } from '../lib/session';
@@ -144,6 +145,41 @@ test(
     } finally {
       answer();
       await api.dispose();
+    }
+  },
+);
+
+// MOD-044: a corrected file added under the name of a refused one takes its place.
+test(
+  'a corrected areas file of the same name replaces the refused one; the model can be saved (#921)',
+  { tag: ['@models', '@stack', '@cross-browser'] },
+  async ({ page, context }) => {
+    test.setTimeout(120_000);
+    await useSession(context, 'alice');
+    const name = `Oprava oblastí ${Date.now()}`;
+    let id: string | undefined;
+    try {
+      await page.goto('/models/new');
+      await page.getByRole('textbox', { name: t.form.name }).fill(name);
+      const csv = modelFiles.areasCsv();
+      const broken = { ...csv, buffer: Buffer.from('#ff0000;Hlavice\nRovník\n') };
+      await fileInput(page).setInputFiles([
+        modelFiles.obj(),
+        modelFiles.mainTexture(),
+        modelFiles.areasTexture(),
+        broken,
+      ]);
+      await expect(fileRow(page, csv.name)).toContainText(t.file.status.invalid);
+      await fileInput(page).setInputFiles(renamed(csv, csv.name.toUpperCase()));
+      await expectFilesClean(page, [csv.name.toUpperCase()]);
+      // By its name in any case: one row, the new one.
+      await expect(page.getByRole('button', { name: new RegExp(`${csv.name}$`, 'i') })).toHaveCount(1);
+      await expect(fileRow(page, csv.name.toUpperCase())).toContainText(t.file.tookOver);
+      await page.getByRole('button', { name: t.form.saveDraft }).click();
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText(name, { timeout: 60_000 });
+      id = modelIdOf(page);
+    } finally {
+      if (id) await deleteModels([id]);
     }
   },
 );

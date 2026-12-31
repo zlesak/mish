@@ -9,6 +9,8 @@ import {
   afterSave,
   conflictFor,
   defaultLabel,
+  failedNamesakes,
+  takingOver,
   textureOf,
   type Conflict,
   type FileEntry,
@@ -262,21 +264,32 @@ export function useUploads(
     };
     // A replacement takes its predecessor's place: the first picture is the main texture, so the order matters.
     let at = Infinity;
-    const found = conflictFor(entriesRef.current, candidate, modeRef.current);
+    // A refused or failed file of the same name gives way without a question; what else is there is asked about.
+    const spent = failedNamesakes(entriesRef.current, file.name);
+    const others = () => entriesRef.current.filter((e) => !spent.some((old) => old.key === e.key));
+    const found = conflictFor(others(), candidate, modeRef.current);
+    const choice = found ? await ask({ conflict: found, fileName: file.name }) : undefined;
+    // Keeping what is there, also by closing the question (#827): the new file is not added.
+    if (found && choice === 'keep') {
+      setSettled({ key: (found.kind === 'glb-textures' ? found.model : found.existing).key });
+      return unpick(key);
+    }
+    const old = spent[0];
+    if (old) {
+      at = entriesRef.current.findIndex((e) => e.key === old.key);
+      candidate = takingOver(candidate, old);
+      // The answer about a GLB's own texture holds for the corrected model file too.
+      const isModel = candidate.check.type === 'glb' || candidate.check.type === 'obj';
+      if (isModel && modeRef.current !== 'undecided') candidate = { ...candidate, answer: modeRef.current };
+    }
     if (found) {
-      const choice = await ask({ conflict: found, fileName: file.name });
-      // Keeping what is there, also by closing the question (#827): the new file is not added.
-      if (choice === 'keep') {
-        setSettled({ key: (found.kind === 'glb-textures' ? found.model : found.existing).key });
-        return unpick(key);
-      }
       if (found.kind === 'glb-textures') {
         const next = choice === 'additional' ? 'additional' : 'replace';
         modeRef.current = next;
         setMode(next);
       } else {
         const { existing } = found;
-        at = entriesRef.current.findIndex((e) => e.key === existing.key);
+        at = others().findIndex((e) => e.key === existing.key);
         const type = candidate.check.type;
         // A stored model takes along the mode "Odebrat" is to bring back.
         const stored = existing.stored
@@ -287,7 +300,8 @@ export function useUploads(
         const { uploadId, standsFor = [] } = existing;
         if (stored) candidate = { ...candidate, replaced: stored };
         candidate = { ...candidate, standsFor: uploadId ? [uploadId, ...standsFor] : standsFor };
-        candidate = { ...candidate, tookPlaceOf: [existing.key, ...(existing.tookPlaceOf ?? [])] };
+        const before = [existing.key, ...(existing.tookPlaceOf ?? []), ...(candidate.tookPlaceOf ?? [])];
+        candidate = { ...candidate, tookPlaceOf: before };
         if (found.kind === 'second-model')
           // The answer in force; one given earlier holds while there is nothing to ask about.
           candidate = { ...candidate, answer: modeRef.current === 'undecided' ? existing.answer : modeRef.current };
@@ -299,13 +313,14 @@ export function useUploads(
           if (texture) candidate = { ...candidate, csvOf: texture };
         }
         drop(existing.key);
-        // `drop` asks a new model file afresh; one with a texture of its own keeps the answer given before (#805).
-        const answered = candidate.answer;
-        if (answered && candidate.check.type === 'glb' && (candidate.check.embeddedTextures ?? 0) > 0) {
-          modeRef.current = answered;
-          setMode(answered);
-        }
       }
+    }
+    for (const one of spent) drop(one.key);
+    // `drop` asks a new model file afresh; one with a texture of its own keeps the answer given before (#805).
+    const answered = candidate.answer;
+    if (answered && candidate.check.type === 'glb' && (candidate.check.embeddedTextures ?? 0) > 0) {
+      modeRef.current = answered;
+      setMode(answered);
     }
     // At once too: the next file is judged against it, maybe before React has run the update.
     entriesRef.current = entriesRef.current.toSpliced(at, 0, candidate);

@@ -69,6 +69,8 @@ export interface FileEntry {
   readonly restoreMode?: GlbTextureMode;
   /** The answer about a GLB's own texture given before this model file replaced another (#805). */
   readonly answer?: GlbTextureMode;
+  /** Added under the name of a refused or failed file, whose place it took (MOD-044). */
+  readonly tookOver?: boolean;
 }
 
 /** The texture an areas file stays with whatever its own name says; undefined: it is paired by name. */
@@ -87,6 +89,31 @@ const keptWith = (entries: readonly FileEntry[], areas: FileEntry) => {
 const pairBase = (texture: FileEntry) => (texture.stored ? texture.label : defaultLabel(texture.file.name));
 
 const comparable = (name: string) => name.trim().normalize('NFC').toLowerCase();
+
+/** A file that did not get through: refused by the browser or the server, or broken off on the way. */
+const failed = ({ status }: FileEntry) => ['invalid', 'blocked', 'rejected', 'interrupted'].includes(status);
+
+/** The failed files a file named `name` takes the place of without a question (MOD-044). */
+export const failedNamesakes = (entries: readonly FileEntry[], name: string): FileEntry[] =>
+  entries.filter((e) => !e.stored && failed(e) && comparable(e.file.name) === comparable(name));
+
+/**
+ * `candidate` in the place of the failed file `old`: what was decided about that one holds for it too (the stored file
+ * it stands for, the texture of an areas file, the name for students, the answer about a GLB's own texture).
+ */
+export function takingOver(candidate: FileEntry, old: FileEntry): FileEntry {
+  const { replaced, standsFor, csvOf, answer } = old;
+  return {
+    ...candidate,
+    tookOver: true,
+    tookPlaceOf: [old.key, ...(old.tookPlaceOf ?? [])],
+    ...(replaced ? { replaced } : {}),
+    ...(standsFor ? { standsFor } : {}),
+    ...(csvOf ? { csvOf } : {}),
+    ...(answer ? { answer } : {}),
+    ...(old.label === defaultLabel(old.file.name) ? {} : { label: old.label }),
+  };
+}
 
 /** The stored tree of a model as getModel returns it (`Model.model`, model.yaml ModelFile). */
 export interface StoredFileNode {
@@ -175,7 +202,7 @@ export function afterSave(entries: readonly FileEntry[], sent: readonly FileEntr
   for (const entry of sent) {
     const place = entry.uploadId ? places.get(entry.uploadId) : undefined;
     if (!place) continue;
-    const { replaced: _replaced, standsFor: _standsFor, csvOf: _csvOf, ...kept } = entry;
+    const { replaced: _replaced, standsFor: _standsFor, csvOf: _csvOf, tookOver: _tookOver, ...kept } = entry;
     const parentKey = sent.find((e) => e.uploadId === place.parent)?.key;
     const fileName = entry.stored ? entry.stored.fileName : entry.file.name;
     saved.set(entry.uploadId!, {

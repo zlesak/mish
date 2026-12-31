@@ -7,6 +7,7 @@ import {
   conflictFor,
   defaultLabel,
   defaultMainKey,
+  failedNamesakes,
   formFindings,
   mainKeyFor,
   sameAsStored,
@@ -580,5 +581,26 @@ describe('#244 round 2: stored GLB own texture and background images keep their 
     expect(sameAsStored(buildTree(storedEntries(bgFirst2), 'undecided', 'stored-s-main').tree, bgFirst2)).toBe(true);
     // Chosen as the main texture by mistake (stale key): still a background image.
     expect(buildTree(stored, 'undecided', 'stored-s-bg').tree?.relatedFiles?.[0]?.uploadId).toBe('s-main');
+  });
+});
+
+describe('#921 the failed files a new file takes the place of', () => {
+  const file = (name: string, status: FileEntry['status'], more: Partial<FileEntry> = {}) =>
+    entry(name, 'csv', { status, ...more });
+
+  it('refused, blocked and broken off ones of that name, whatever its case and Unicode form; no other', () => {
+    const name = 'části.csv';
+    const list = [
+      file(name, 'invalid', { key: 'a' }),
+      file(name.toUpperCase().normalize('NFD'), 'rejected', { key: 'b' }),
+      file(name, 'blocked', { key: 'c' }),
+      file(name, 'interrupted', { key: 'd' }),
+      file(name, 'uploading'),
+      file(name, 'checking'),
+      file(name, 'clean'),
+      file(name, 'interrupted', { stored: { role: 'CSV_FILE' } }),
+      file('jiné.csv', 'invalid'),
+    ];
+    expect(failedNamesakes(list, name.normalize('NFD')).map((e) => e.key)).toEqual(['a', 'b', 'c', 'd']);
   });
 });

@@ -56,7 +56,7 @@
             "items": []
           },
           {
-            "content": "Uložené soubory zůstávají a měníte je po jednom. Nový soubor přetáhněte do formuláře: zařadí se do své skupiny (textura k texturám, soubor oblastí ke své textuře). Soubor stejné role nahradíte jen výslovně: když už model soubor modelu má, nebo nahráváte soubor stejného názvu, formulář se zeptá (<i>Model už má soubor…</i>, <i>Soubor … už je nahraný</i>) a nabídne <b>Nahradit</b>, nebo <b>Ponechat stávající</b>. Soubor odeberete tlačítkem <b>Odebrat</b> u něj. Kontrola proběhne stejně jako při nahrání.",
+            "content": "Uložené soubory zůstávají a měníte je po jednom. Nový soubor přetáhněte do formuláře: zařadí se do své skupiny (textura k texturám, soubor oblastí ke své textuře). Soubor stejné role nahradíte jen výslovně: když už model soubor modelu má, nebo nahráváte soubor stejného názvu, formulář se zeptá (<i>Model už má soubor…</i>, <i>Soubor … už je nahraný</i>) a nabídne <b>Nahradit</b>, nebo <b>Ponechat stávající</b>. Soubor, který neprošel (odmítnutý, zablokovaný nebo s přerušeným nahráváním), nemusíte odebírat: přidejte opravený pod stejným názvem a nahradí ho bez ptaní. Soubor odeberete tlačítkem <b>Odebrat</b> u něj. Kontrola proběhne stejně jako při nahrání.",
             "meta": {},
             "items": []
           },
