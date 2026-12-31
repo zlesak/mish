@@ -245,7 +245,7 @@ async function publish(id: string, version = 1, who = alice) {
   return http()
     .post(`/api/chapters/${id}/publish`)
     .set(await who())
-    .send({ version });
+    .send({ version, access: { audience: 'all-authenticated' } });
 }
 
 // ------------------------------------------------------------------------------------------------------ contract (ajv)
@@ -778,7 +778,7 @@ describe('publishing (#47, D5, CRS-013, CH-022)', () => {
     expect(published.find((e) => e.type === 'ChapterModelsChanged')!.data).toMatchObject({ state: 'published' });
   });
 
-  it('CRS-013: publishing creates one grant "all signed-in users"; unpublish keeps it; republish adds none', async () => {
+  it('CRS-013: publishing for all signed-in creates one grant; unpublish keeps it; republish adds none', async () => {
     const id = await createId();
     expect((await publish(id, 1)).status).toBe(200);
     expect(

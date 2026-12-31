@@ -34,6 +34,11 @@
   gap: var(--mish-space-4);
 }
 
+.sentence {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
 .muted {
   margin: 0;
   color: var(--mish-color-ink-muted);

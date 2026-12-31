@@ -1,25 +1,36 @@
 import { useEffect, useState } from 'react';
 import { useListChapterAccessGrants } from '@mish/api-client/chapters';
-import { useFullSearchNote, useTranslation } from '@mish/i18n';
+import { useFormat, useFullSearchNote, useTranslation } from '@mish/i18n';
 import { Button } from '@mish/ui/button';
 import { Chip } from '@mish/ui/chip';
 import { DateField } from '@mish/ui/date-field';
 import { Notification } from '@mish/ui/notification';
 import { Select } from '@mish/ui/select';
 import { SelectDialog } from '@mish/ui/select-dialog';
-import { useGroupSearch, useStudentSearch } from '@mish/access';
+import { Skeleton } from '@mish/ui/skeleton';
+import { intervalToUtc, useGroupSearch, useStudentSearch } from '@mish/access';
 import { useProblemText } from '../common/problem';
-import type { ChoiceProblem, Chosen, PublishChoice } from './publish-choice';
+import { intervalLabel, targetLabel } from '../reader/access-grants';
+import {
+  audienceOf,
+  hasDirectAll,
+  openToAll,
+  readersOf,
+  type ChapterReaders,
+  type ChoiceProblem,
+  type Chosen,
+} from './publish-choice';
+import type { PublishChoice } from './publish-choice';
 import styles from './PublishAccess.module.css';
 
-const isAudience = (key: unknown): key is PublishChoice['audience'] =>
-  key === 'all-authenticated' || key === 'selected';
+const isAudience = (key: unknown): key is NonNullable<PublishChoice['audience']> =>
+  key === 'none' || key === 'all-authenticated' || key === 'selected';
 
 /**
- * "Komu kapitolu zpřístupnit" in the publish dialog (#248, CRS-023): all signed-in users (default) or selected groups
- * and students, optionally from–to. The pickers are the ones of the access panel's form (group search, student search).
- * Its own chunk, loaded when the dialog opens (the editor's first load does not grow). A draft that already has grants
- * shows them: they stay; a direct "all signed-in" grant makes "selected" impossible (409 ACCESS_ALL_EXISTS) – said here
+ * "Komu kapitolu zpřístupnit" in the publish dialog (#248, CRS-023): nobody yet, all signed-in users or selected
+ * groups and students, optionally from–to. It starts from the access the chapter has and says who will read the chapter. The pickers are the ones of the access panel's form (group search, student search).
+ * Its own chunk, loaded when the dialog opens (the editor's first load does not grow). The grants a draft already has
+ * stay (they are read anew on each opening; until then nothing can be confirmed); a direct "all signed-in" grant makes "selected" impossible (409 ACCESS_ALL_EXISTS) – said here
  * before publishing, removed in the access panel (nothing is deleted silently).
  */
 export default function PublishAccess({
@@ -27,17 +38,21 @@ export default function PublishAccess({
   value,
   onChange,
   problem,
-  onBlockedChange,
+  onReadersChange,
 }: {
   /** The stored chapter (a draft being edited); none for a new chapter (it has no grants). */
   chapterId: string | undefined;
   value: PublishChoice;
   onChange: (next: PublishChoice) => void;
   problem: ChoiceProblem | null;
-  /** "Selected" is impossible now (a direct "all signed-in" grant exists, 409): the dialog does not confirm it. */
-  onBlockedChange?: (blocked: boolean) => void;
+  /**
+   * The chapter's access as just read; null while the dialog must not be confirmed: it is being read, could not be
+   * read, or "selected" is impossible (a direct "all signed-in" grant exists, 409).
+   */
+  onReadersChange: (readers: ChapterReaders | null) => void;
 }) {
   const { t } = useTranslation('access');
+  const format = useFormat();
   const fullNote = useFullSearchNote();
   const problemText = useProblemText();
   const [picking, setPicking] = useState<null | 'group' | 'student'>(null);
@@ -45,11 +60,22 @@ export default function PublishAccess({
   const [studentQuery, setStudentQuery] = useState('');
   const groupSearch = useGroupSearch(groupQuery, picking === 'group');
   const found = useStudentSearch(studentQuery, picking === 'student');
-  const existing = useListChapterAccessGrants(chapterId ?? '', { query: { enabled: Boolean(chapterId) } });
+  // Never from the cache alone: a grant added since (the access panel, a course) must be known before confirming.
+  const existing = useListChapterAccessGrants(chapterId ?? '', {
+    query: { enabled: Boolean(chapterId), refetchOnMount: 'always' },
+  });
+  const failed = Boolean(chapterId) && existing.isError;
+  const loading = Boolean(chapterId) && !failed && !existing.isFetchedAfterMount;
   const grants = existing.data ?? [];
-  const hasAll = grants.some((g) => g.origin.type === 'direct' && g.target.type === 'all-authenticated');
-  const blocked = value.audience === 'selected' && hasAll;
-  useEffect(() => onBlockedChange?.(blocked), [blocked, onBlockedChange]);
+  const readers = readersOf(grants);
+  const audience = audienceOf(value, readers);
+  const blocked = audience === 'selected' && hasDirectAll(grants);
+  const ready = !loading && !failed && !blocked;
+  const { keeps, fallback, nobody } = readers;
+  useEffect(() => {
+    onReadersChange(ready ? { keeps, fallback, nobody } : null);
+    return () => onReadersChange(null);
+  }, [ready, keeps, fallback, nobody, onReadersChange]);
 
   const add = (list: 'groups' | 'students', item: Chosen) => {
     if (value[list].some((x) => x.id === item.id)) return;
@@ -70,92 +96,139 @@ export default function PublishAccess({
     ...value.groups.map((g) => ({ list: 'groups' as const, item: g, label: t('target.group', { name: g.name }) })),
     ...value.students.map((s) => ({ list: 'students' as const, item: s, label: t('target.user', { name: s.name }) })),
   ];
+  // Who reads right after publishing, and apart from them the access that does not apply now.
+  const readersSentence = () => {
+    if (audience === 'none' && !keeps) return t('publish.nobody');
+    const spoken = (label: string, when: { validFrom?: string | null; validTo?: string | null }) =>
+      when.validFrom || when.validTo ? `${label} (${intervalLabel(t, format, when)})` : label;
+    // "All" on top of one that opens the chapter now adds nothing.
+    const addsAll = audience === 'all-authenticated' && !openToAll(grants);
+    const unlimited = grants.some((g) => g.active && g.target.type === 'all-authenticated' && !g.validTo);
+    if (addsAll || unlimited) return t('publish.everybody');
+    const days = intervalToUtc(value.from, value.to);
+    const when: { validFrom?: string | null; validTo?: string | null } = days.ok ? days : {};
+    const added = audience === 'selected' ? chosen : [];
+    const nowIso = new Date().toISOString();
+    const applies = (!when.validFrom || when.validFrom <= nowIso) && (!when.validTo || when.validTo >= nowIso);
+    const all = [
+      ...grants.map((g) => ({ text: spoken(targetLabel(t, g), g), now: Boolean(g.active) })),
+      ...added.map(({ label }) => ({ text: spoken(label, when), now: applies })),
+    ];
+    const list = (now: boolean) => [...new Set(all.filter((x) => x.now === now).map((x) => x.text))].join(', ');
+    const [who, off] = [list(true), list(false)];
+    if (!who) return off ? t('publish.nobodyNow', { who: off }) : null;
+    const said = t('publish.readers', { who });
+    return off ? `${said} ${t('publish.notNow', { who: off })}` : said;
+  };
   const problemMessage =
     problem === 'none-chosen' ? t('publish.required') : problem === 'too-many' ? t('publish.max') : null;
+
+  const sentence = readersSentence();
 
   return (
     <div className={styles.access}>
       <h3 className={styles.title}>{t('publish.title')}</h3>
-      <Select
-        label={t('publish.audience')}
-        placeholder={t('publish.audiences.all')}
-        options={[
-          { id: 'all-authenticated', label: t('publish.audiences.all') },
-          { id: 'selected', label: t('publish.audiences.selected') },
-        ]}
-        value={value.audience}
-        onChange={(key) => {
-          if (isAudience(key)) onChange({ ...value, audience: key });
-        }}
-      />
-
-      {value.audience === 'selected' ? (
+      {loading ? <Skeleton label={t('loading')} rows={2} /> : null}
+      {failed ? (
         <>
-          {hasAll ? (
-            <Notification tone="warning" title={t('publish.allExists.title')}>
-              {t('publish.allExists.text')}
-            </Notification>
-          ) : null}
+          <Notification tone="warning" title={t('error')}>
+            {problemText(existing.error)}
+          </Notification>
           <div className={styles.buttons}>
-            <Button
-              variant="secondary"
-              onPress={() => {
-                setGroupQuery('');
-                setPicking('group');
-              }}
-            >
-              {t('publish.addGroup')}
+            <Button variant="secondary" isPending={existing.isFetching} onPress={() => void existing.refetch()}>
+              {t('retry')}
             </Button>
-            <Button
-              variant="secondary"
-              onPress={() => {
-                setStudentQuery('');
-                setPicking('student');
-              }}
-            >
-              {t('publish.addStudent')}
-            </Button>
-          </div>
-          {chosen.length === 0 ? (
-            <p className={styles.muted}>{t('publish.noneChosen')}</p>
-          ) : (
-            <ul className={styles.chosen} aria-label={t('publish.chosen')}>
-              {chosen.map(({ list, item, label }) => (
-                <li key={`${list}:${item.id}`}>
-                  <Chip
-                    label={label}
-                    removeLabel={t('publish.removeChosen', { target: label })}
-                    onRemove={() => remove(list, item.id)}
-                  />
-                </li>
-              ))}
-            </ul>
-          )}
-          {problemMessage ? (
-            <p role="alert" className={styles.error}>
-              {problemMessage}
-            </p>
-          ) : null}
-          <div className={styles.dates}>
-            <DateField
-              label={t('add.from')}
-              value={value.from}
-              onChange={(from) => onChange({ ...value, from })}
-              {...(problem === 'invalid' ? { errorMessage: t('add.invalid') } : {})}
-            />
-            <DateField
-              label={t('add.to')}
-              value={value.to}
-              onChange={(to) => onChange({ ...value, to })}
-              description={t('add.intervalHelp')}
-              {...(problem === 'order' ? { errorMessage: t('add.order') } : {})}
-            />
           </div>
         </>
       ) : null}
+      {loading || failed ? null : (
+        <>
+          <Select
+            label={t('publish.audience')}
+            placeholder={t('publish.audiences.none')}
+            options={[
+              ...(fallback === 'none' ? [{ id: 'none', label: t('publish.audiences.none') }] : []),
+              { id: 'all-authenticated', label: t('publish.audiences.all') },
+              { id: 'selected', label: t('publish.audiences.selected') },
+            ]}
+            value={audience}
+            onChange={(key) => {
+              if (isAudience(key)) onChange({ ...value, audience: key });
+            }}
+          />
 
-      {grants.length > 0 ? <p className={styles.muted}>{t('publish.existing', { count: grants.length })}</p> : null}
-      <p className={styles.muted}>{t('publish.quizzes')}</p>
+          {audience === 'selected' ? (
+            <>
+              {blocked ? (
+                <Notification tone="warning" title={t('publish.allExists.title')}>
+                  {t('publish.allExists.text')}
+                </Notification>
+              ) : null}
+              <div className={styles.buttons}>
+                <Button
+                  variant="secondary"
+                  onPress={() => {
+                    setGroupQuery('');
+                    setPicking('group');
+                  }}
+                >
+                  {t('publish.addGroup')}
+                </Button>
+                <Button
+                  variant="secondary"
+                  onPress={() => {
+                    setStudentQuery('');
+                    setPicking('student');
+                  }}
+                >
+                  {t('publish.addStudent')}
+                </Button>
+              </div>
+              {chosen.length === 0 ? (
+                keeps ? null : (
+                  <p className={styles.muted}>{t('publish.noneChosen')}</p>
+                )
+              ) : (
+                <ul className={styles.chosen} aria-label={t('publish.chosen')}>
+                  {chosen.map(({ list, item, label }) => (
+                    <li key={`${list}:${item.id}`}>
+                      <Chip
+                        label={label}
+                        removeLabel={t('publish.removeChosen', { target: label })}
+                        onRemove={() => remove(list, item.id)}
+                      />
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {problemMessage ? (
+                <p role="alert" className={styles.error}>
+                  {problemMessage}
+                </p>
+              ) : null}
+              <div className={styles.dates}>
+                <DateField
+                  label={t('add.from')}
+                  value={value.from}
+                  onChange={(from) => onChange({ ...value, from })}
+                  {...(problem === 'invalid' ? { errorMessage: t('add.invalid') } : {})}
+                />
+                <DateField
+                  label={t('add.to')}
+                  value={value.to}
+                  onChange={(to) => onChange({ ...value, to })}
+                  description={t('add.intervalHelp')}
+                  {...(problem === 'order' ? { errorMessage: t('add.order') } : {})}
+                />
+              </div>
+            </>
+          ) : null}
+
+          {blocked || !sentence ? null : <p className={styles.sentence}>{sentence}</p>}
+          {grants.length > 0 ? <p className={styles.muted}>{t('publish.existing', { count: grants.length })}</p> : null}
+          <p className={styles.muted}>{t('publish.quizzes')}</p>
+        </>
+      )}
 
       {picking === 'group' ? (
         <SelectDialog

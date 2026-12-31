@@ -80,7 +80,9 @@ export interface CourseScenario {
 async function publishedChapter(api: APIRequestContext, name: string, modelId: string, blocks?: readonly unknown[]) {
   const created = await createChapterViaApi(api, { name, modelId, ...(blocks ? { blocks } : {}) });
   const published = await ok<{ version: number }>(
-    await api.post(`/api/chapters/${created.id}/publish`, { data: { version: created.version } }),
+    await api.post(`/api/chapters/${created.id}/publish`, {
+      data: { version: created.version, access: { audience: 'all-authenticated' } },
+    }),
     `publish chapter ${name}`,
   );
   return { id: created.id, name, version: published.version };

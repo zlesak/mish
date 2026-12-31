@@ -210,7 +210,7 @@ describe('listChapters?hasIssues=true (CH-039, PV-8, #233)', () => {
         await http()
           .post(`/api/chapters/${foreign}/publish`)
           .set(await dana())
-          .send({ version: 1 })
+          .send({ version: 1, access: { audience: 'all-authenticated' } })
       ).status,
     ).toBe(200);
     await removeArea('#00ff00', 2);

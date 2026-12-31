@@ -321,7 +321,9 @@ async function seedOnce(): Promise<AnalyticsSeed> {
       'create analytics chapter',
     );
     await ok(
-      await alice.post(`/api/chapters/${chapter.id}/publish`, { data: { version: chapter.version } }),
+      await alice.post(`/api/chapters/${chapter.id}/publish`, {
+        data: { version: chapter.version, access: { audience: 'all-authenticated' } },
+      }),
       'publish analytics chapter',
     );
     const quiz = await ok<{ id: string; version: number }>(
