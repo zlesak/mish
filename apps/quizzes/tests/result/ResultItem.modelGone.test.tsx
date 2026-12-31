@@ -41,6 +41,7 @@ const item = (fileId = 'f1', over: Partial<QuizResultItem> = {}) =>
     points: 0,
     maxPoints: 1,
     answer: { type: 'TEXTURE_CLICK', letter: 'A' },
+    answerAreaName: 'collum femoris',
     correctAnswer: { type: 'TEXTURE_CLICK', letter: 'C', areaName: 'caput femoris' },
     question: {
       type: 'TEXTURE_CLICK',
@@ -89,7 +90,7 @@ describe('a result about a model that is gone (#777)', () => {
         expect(screen.queryByRole('button', { name: 'scene tool' })).toBeNull();
         expect(screen.queryByText(t('result.sceneHint'))).toBeNull();
         const letter = lng === 'cs' ? 'Oblast' : 'Area';
-        expect(answers()).toEqual([`${letter} A`, `${letter} C: caput femoris`]);
+        expect(answers()).toEqual([`${letter} A: collum femoris`, `${letter} C: caput femoris`]);
       } finally {
         await i18n.changeLanguage('cs');
       }

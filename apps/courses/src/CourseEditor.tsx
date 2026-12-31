@@ -558,8 +558,8 @@ function EditorForm({
                       { id: 'draft', label: t('state.draft') },
                       { id: 'published', label: t('state.published') },
                     ]}
-                    selectedKey={state}
-                    onSelectionChange={(key) => setState(key === 'published' ? 'published' : 'draft')}
+                    value={state}
+                    onChange={(key) => setState(key === 'published' ? 'published' : 'draft')}
                   />
                 ) : (
                   <p className={styles.muted}>{t('editor.draftNote')}</p>

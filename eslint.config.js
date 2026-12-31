@@ -10,6 +10,13 @@ import reactHooks from 'eslint-plugin-react-hooks';
 import globals from 'globals';
 
 const root = import.meta.dirname;
+// Where the type-aware rules run; a virtual file (tools/guards mutants) is in no tsconfig and must stay outside.
+const typedFiles = ['{apps,packages,tools}/*/**/*.{ts,tsx,mts}', 'e2e/**/*.ts'];
+const untypedFiles = [
+  '**/.storybook/{main,preview,test-runner}.{ts,tsx}',
+  'e2e/fixtures/models/make-fixtures.ts',
+  'e2e/scripts/capture-stage-poster.ts',
+];
 const frontendFiles = ['apps/**/*.{ts,tsx}', 'packages/**/*.{ts,tsx}'];
 // Backend code (NestJS) is not React: no hook/JSX rules there.
 const backendFiles = ['apps/api/**', 'packages/service-kit/**'];
@@ -387,6 +394,24 @@ export default tseslint.config(
             },
           ],
         },
+      ],
+    },
+  },
+
+  // #534: no call of a deprecated API. The rule needs types, so it covers the files a tsconfig holds: not Storybook's own
+  // setup, the two e2e scripts above, scripts/ and perf/ (no tsconfig of their own) or the root vitest*.ts (no tsconfig
+  // and no lint task). Deprecated keys of a config object are seen only where the object has a type of its own: the
+  // generic defineConfig of Rsbuild gives none, hence `satisfies RsbuildConfig` in the rsbuild configs.
+  {
+    files: typedFiles,
+    ignores: untypedFiles,
+    languageOptions: { parserOptions: { projectService: true, tsconfigRootDir: root } },
+    rules: {
+      '@typescript-eslint/no-deprecated': [
+        'error',
+        // lib.dom deprecates one overload of createElement, and the rule then reports `document.createElement` wherever
+        // it is named without a call (vi.spyOn, bind).
+        { allow: [{ from: 'lib', name: 'createElement' }] },
       ],
     },
   },

@@ -11,30 +11,33 @@ interface Press<K> {
  * and goes on when the page is left. Never retried, and sent at once also without a connection (TanStack Query would
  * otherwise hold it and send it later on its own).
  *
- * While the write of a `key` runs, another press of it does nothing. `pending` is the key of the last one started, while
- * it runs.
+ * While the write of a `key` runs, another press of it does nothing. `pending` is the key of the last one started that
+ * still runs.
  */
 export function useAction<K extends string = 'run'>() {
-  // Known at once: `isPending` of the mutation follows a moment after the press, and after what the request changed.
+  // Known at once: a second press may come before the next render.
   const [running] = useState(() => new Set<K>());
-  const { mutateAsync, isPending, variables } = useMutation({
+  const [shown, setShown] = useState<K | null>(null);
+  const show = () => setShown([...running].at(-1) ?? null);
+  const { mutateAsync } = useMutation({
     mutationFn: async ({ key, request }: Press<K>) => {
       try {
         await request();
       } finally {
         running.delete(key);
+        show();
       }
     },
     networkMode: 'always',
     retry: false,
-    gcTime: 0,
   });
   return {
-    pending: isPending && running.has(variables.key) ? variables.key : null,
+    pending: shown,
     isRunning: () => running.size > 0,
     run: (request: () => Promise<unknown>, key: K = 'run' as K): Promise<void> => {
       if (running.has(key)) return Promise.resolve();
       running.add(key);
+      show();
       return mutateAsync({ key, request });
     },
   };

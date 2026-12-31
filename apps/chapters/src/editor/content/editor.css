@@ -7,6 +7,7 @@
 .mish-editor-frame {
   display: flex;
   flex-direction: column;
+  container: mish-editor / inline-size;
   gap: var(--mish-space-2);
 }
 
@@ -389,4 +390,156 @@
 .mish-editor-target:focus-visible {
   outline: var(--mish-focus-width) solid var(--mish-color-focus);
   outline-offset: var(--mish-focus-offset);
+}
+
+/* Editing by subchapter (CH-060, parts.ts): the choice of the two ways, the list, and the hidden blocks. */
+.mish-editor-view {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mish-space-1);
+}
+
+.mish-editor-view > button[aria-pressed='true'] {
+  background: var(--mish-color-surface-sunken);
+  border-block-end: var(--mish-border-width-strong) solid var(--mish-color-navy);
+  font-weight: var(--mish-font-weight-semibold);
+}
+
+.mish-parts {
+  display: grid;
+  gap: var(--mish-space-3);
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.mish-parts-main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mish-space-2);
+  min-inline-size: 0;
+}
+
+/* What is hidden takes no room, but stays where the browser's search finds it. */
+.mish-editor-host .ProseMirror > [hidden='until-found'] {
+  min-block-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.mish-parts-notice {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mish-space-2);
+  align-items: center;
+  color: var(--mish-color-ink-muted);
+}
+
+.mish-parts-notice:empty {
+  position: absolute;
+}
+
+.mish-parts-toggle,
+.mish-parts-item {
+  inline-size: 100%;
+  min-block-size: var(--mish-size-target-min);
+  padding: var(--mish-space-2) var(--mish-space-3);
+  border: var(--mish-border-width) solid var(--mish-color-border);
+  border-radius: var(--mish-radius-sm);
+  background: var(--mish-color-surface);
+  color: var(--mish-color-ink);
+  font-family: var(--mish-text-label-family);
+  font-size: var(--mish-text-label-size);
+  text-align: start;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.mish-parts-toggle {
+  display: flex;
+  gap: var(--mish-space-2);
+  align-items: center;
+  justify-content: space-between;
+}
+
+.mish-parts-toggle:focus-visible,
+.mish-parts-item:focus-visible {
+  outline: var(--mish-focus-width) solid var(--mish-color-focus);
+  outline-offset: var(--mish-focus-offset);
+}
+
+.mish-parts-item[aria-current] {
+  border-color: var(--mish-color-border-strong);
+  background: var(--mish-color-surface-sunken);
+  font-weight: var(--mish-font-weight-semibold);
+}
+
+.mish-parts-body {
+  display: grid;
+  gap: var(--mish-space-2);
+  margin-block-start: var(--mish-space-2);
+}
+
+.mish-parts-body[data-open='false'] {
+  display: none;
+}
+
+.mish-parts-list {
+  display: grid;
+  gap: var(--mish-space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mish-parts-actions,
+.mish-parts-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mish-space-1);
+}
+
+.mish-parts-steps {
+  justify-content: space-between;
+}
+
+/* The four steps of a subchapter in one row where the column allows. */
+.mish-parts-actions > button {
+  padding-inline: var(--mish-space-2);
+}
+
+.mish-parts-aside {
+  container-type: inline-size;
+  min-inline-size: 0;
+}
+
+/* Beside the text where there is room: the list and the model of the shown part in a column of their own. */
+@container mish-editor (width >= 52rem) {
+  .mish-parts[data-by-part] {
+    grid-template:
+      'list main' auto
+      'aside main' 1fr / minmax(0, 18rem) minmax(0, 1fr);
+    align-items: start;
+  }
+
+  .mish-parts-nav {
+    grid-area: list;
+  }
+
+  /* As tall as its text: the toolbar leaves with the text's end, never over it. */
+  .mish-parts[data-by-part] > .mish-parts-main {
+    grid-area: main;
+  }
+
+  .mish-parts-aside {
+    grid-area: aside;
+  }
+
+  .mish-parts-toggle {
+    display: none;
+  }
+
+  .mish-parts-body[data-open] {
+    display: grid;
+    margin-block-start: 0;
+  }
 }

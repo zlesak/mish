@@ -99,6 +99,7 @@ export function useLeaveGuard(dirty: boolean, navigate: LeaveNavigate, sending =
       if (!dirtyRef.current) return;
       event.preventDefault();
       // Older browsers need a value to show their question.
+      // eslint-disable-next-line @typescript-eslint/no-deprecated -- the only way those browsers ask
       event.returnValue = '';
     };
     const click = (event: MouseEvent) => {

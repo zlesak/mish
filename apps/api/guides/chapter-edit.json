@@ -26,7 +26,7 @@
             "items": []
           },
           {
-            "content": "Změňte text, modely podkapitol nebo odkazy na oblasti stejně jako při tvorbě (návod <i>Vytvořit kapitolu</i>). Když přepíšete nadpis podkapitoly, model podkapitoly jí zůstane; když nadpis smažete, Kontrola upozorní, že se přiřazení modelu odebere.",
+            "content": "Změňte text, modely podkapitol nebo odkazy na oblasti stejně jako při tvorbě (návod <i>Vytvořit kapitolu</i>). Když přepíšete nadpis podkapitoly, model podkapitoly jí zůstane; když nadpis smažete, Kontrola upozorní, že se přiřazení modelu odebere. Dlouhou kapitolu můžete upravovat i <b>Po podkapitolách</b> (návod <i>Vytvořit kapitolu</i>).",
             "meta": {},
             "items": []
           }

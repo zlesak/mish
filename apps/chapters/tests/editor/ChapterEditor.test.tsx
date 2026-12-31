@@ -38,12 +38,14 @@ const editor: {
   pending?: (() => void) | undefined;
   focused: string[];
   focusedLinks: unknown[];
+  shownBlocks: string[];
 } = {
   current: { blocks: [] },
   inserted: [],
   lost: 0,
   focused: [],
   focusedLinks: [],
+  shownBlocks: [],
 };
 // #234: the toast entry is a light stand-in that loads the queue on the first toast; the notice is judged by the call.
 vi.mock('@mish/ui/toast', async (importOriginal) => ({
@@ -71,9 +73,18 @@ vi.mock('../../src/editor/content', () => ({
         editor.focusedLinks.push(link ?? null);
       },
       lostPictures: () => editor.lost,
+      showBlock: (id: string) => {
+        editor.shownBlocks.push(id);
+        props.onPartChange(id);
+      },
       insertAreaLink: (area: unknown) => editor.inserted.push(area),
     }));
-    return <div role="textbox" aria-label={props.label} />;
+    return (
+      <>
+        <div role="textbox" aria-label={props.label} />
+        {props.byPart ? <div data-testid="beside">{props.aside}</div> : null}
+      </>
+    );
   },
 }));
 // The scene is not under test here (the reader's tests cover it).
@@ -1788,7 +1799,7 @@ describe('the edited chapter is read once (#523)', () => {
     });
     expect(await nameField()).toHaveProperty('value', 'Stehenní kost moje');
     // Another component reads the same chapter (the reader's query): its answer does not reach the form either.
-    await act(() => queryClient.fetchQuery(getGetChapterQueryOptions('c1')));
+    await act(() => queryClient.query(getGetChapterQueryOptions('c1')));
     expect(await nameField()).toHaveProperty('value', 'Stehenní kost moje');
     // The rich-text editor was not started again, so it still holds the unsaved text.
     expect(editor.props!.initial).toBe(started);
@@ -4339,5 +4350,60 @@ describe('a long check (#867)', () => {
     const codes = [...Object.keys(SEVERITY), 'CHAPTER_MAIN_MODEL_MISSING', 'DOCUMENT_TOO_LARGE'];
     const other = t('editor.check.kind', { code: 'SOMETHING_NEW' });
     for (const code of codes) expect(t('editor.check.kind', { code }), code).not.toBe(other);
+  });
+});
+
+describe('editing by subchapter (CH-060)', () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+    editor.shownBlocks = [];
+  });
+
+  const rows = () => [...document.querySelectorAll('[data-row]')].map((el) => el.getAttribute('data-row'));
+  const byPart = (value: boolean) => act(() => editor.props!.onByPartChange(value));
+  const show = (key: string) => act(() => editor.props!.onPartChange(key));
+
+  it('starts with the whole chapter and the models of all subchapters', async () => {
+    await openStored();
+    expect(editor.props!.byPart).toBe(false);
+    expect(rows()).toEqual(['main', 's1', 's2', 's3']);
+    expect(screen.queryByTestId('beside')).toBeNull();
+  });
+
+  it('puts the model and the main area of the shown subchapter beside the text, and remembers the way', async () => {
+    await openStored();
+    await byPart(true);
+    await show('s2');
+    expect(rows()).toEqual(['main', 's2']);
+    expect(within(screen.getByTestId('beside')).getByText('Holenní kost')).toBeTruthy();
+    cleanup();
+    editor.props = undefined;
+    await openStored();
+    expect(editor.props!.byPart).toBe(true);
+  });
+
+  it('opens the subchapter of a finding before its place among the models', async () => {
+    window.localStorage.setItem('mish.chapters.editorByPart', '1');
+    await openStored({ subchapterModels: [] });
+    await show('s3');
+    const assign = await screen.findAllByRole('button', { name: t('editor.check.assign') });
+    await user().click(assign[0]!);
+    expect(editor.shownBlocks).toEqual(['s1']);
+    expect(rows()).toEqual(['main', 's1']);
+  });
+
+  it('keeps the way of editing when the local draft is restored', async () => {
+    window.localStorage.setItem('mish.chapters.editorByPart', '1');
+    await openStored();
+    await user().type(screen.getByRole('textbox', { name: new RegExp(t('editor.basics.name')) }), ' 2');
+    await type(threeSubchapters('chocholík'));
+    act(() => void window.dispatchEvent(new Event('pagehide')));
+    await waitFor(() => expect(drafts.store!.data.size).toBe(1));
+    cleanup();
+    editor.props = undefined;
+    await openStored();
+    await user().click(await screen.findByRole('button', { name: t('editor.localDraft.restore') }));
+    await waitFor(() => expect(editor.props!.byPart).toBe(true));
+    expect(screen.getByTestId('beside')).toBeTruthy();
   });
 });

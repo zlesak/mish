@@ -22,17 +22,15 @@ export declare function sharedSingletons(
   /** Required: the shell is `host` (with `root`, its absolute app directory), every other app `remote`. */
   options: { role: 'host'; root: string } | { role: 'remote'; root?: string },
 ): Record<string, SharedSingleton>;
-/** Shell chunk splitting: all-in-one, except React Aria / @mish/ui code shared by several @mish/ui entries. */
-export declare const hostChunkSplit: Readonly<{
-  strategy: 'custom';
-  splitChunks: {
-    chunks: 'async';
-    minSize: number;
-    cacheGroups: Record<
-      string,
-      false | { test: RegExp; chunks: 'async'; minChunks: number; reuseExistingChunk: boolean; priority: number }
-    >;
-  };
+/** Shell chunk splitting: none, except React Aria / @mish/ui code shared by several @mish/ui entries. */
+export declare const hostSplitChunks: Readonly<{
+  preset: 'none';
+  chunks: 'async';
+  minSize: number;
+  cacheGroups: Record<
+    string,
+    false | { test: RegExp; chunks: 'async'; minChunks: number; reuseExistingChunk: boolean; priority: number }
+  >;
 }>;
 export declare const federationDefaults: Readonly<{ shareStrategy: 'loaded-first'; dts: false }>;
 export declare const hostExperiments: Readonly<{

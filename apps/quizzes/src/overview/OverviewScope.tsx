@@ -45,16 +45,16 @@ export default function OverviewScope({
           placeholder={t('results.filters.anyGroup')}
           description={groupsNote}
           options={options(t('results.filters.anyGroup'), lists.groups, value.group)}
-          selectedKey={value.group}
-          onSelectionChange={(key) => onChange({ ...value, group: key === null ? '' : String(key) })}
+          value={value.group}
+          onChange={(key) => onChange({ ...value, group: key === null ? '' : String(key) })}
         />
         <Select
           label={t('results.filters.course')}
           placeholder={t('results.filters.anyCourse')}
           description={coursesNote}
           options={options(t('results.filters.anyCourse'), lists.courses, value.course)}
-          selectedKey={value.course}
-          onSelectionChange={(key) => onChange({ ...value, course: key === null ? '' : String(key) })}
+          value={value.course}
+          onChange={(key) => onChange({ ...value, course: key === null ? '' : String(key) })}
         />
         {value.group || value.course ? (
           <Button variant="secondary" onPress={() => onChange({ group: '', course: '' })}>

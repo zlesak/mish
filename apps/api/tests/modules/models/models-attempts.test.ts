@@ -644,13 +644,15 @@ describe('PV-6: stable area ids relink quizzes and chapters (MOD-030, QZ-048, CH
       });
     expect(submitted.status, JSON.stringify(submitted.body)).toBe(201);
     expect(submitted.body).toMatchObject({ totalScore: 1, percentage: 100 });
-    // MOD-033: the result keeps the area as version 1 named it (server only, never in the student's view).
+    // MOD-033: the result keeps the area as version 1 named it (the student sees only the name of the own pick, ASM-071).
     const stored = await t.db.collection('assessment_results').findOne({ _id: submitted.body.id } as never);
     expect(stored?.items[0].textureAreas).toEqual({
       chosen: { areaId: lalok.areaId, name: 'Lalok' },
       correct: { areaId: lalok.areaId, name: 'Lalok' },
     });
-    expect(JSON.stringify(submitted.body)).not.toMatch(/textureAreas|Lalok/);
+    const { answerAreaName, ...restOfItem } = submitted.body.items[0];
+    expect(answerAreaName).toBe('Lalok');
+    expect(JSON.stringify({ ...submitted.body, items: [restOfItem] })).not.toMatch(/textureAreas|Lalok/);
 
     // Version 3: Horní lalok recoloured (same name) → relinked by name; a new attempt sees the new colour.
     const recoloured = await replaceWith(modelId, 41, '#ffffff;Horní lalok\n#00ff00;Krk\n');

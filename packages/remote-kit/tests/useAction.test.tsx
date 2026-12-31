@@ -53,6 +53,38 @@ describe('useAction', () => {
     expect(first.request).toHaveBeenCalledTimes(2);
   });
 
+  it('shows the one that still runs when a later one ends first', async () => {
+    const { result } = start();
+    const first = held();
+    const later = held();
+    let sent = Promise.resolve();
+    act(() => void result.current.run(first.request, 'a'));
+    act(() => {
+      sent = result.current.run(later.request, 'b');
+    });
+    await act(async () => {
+      later.release();
+      await sent;
+    });
+    expect(result.current.pending).toBe('a');
+    await act(async () => first.release());
+    await waitFor(() => expect(result.current.pending).toBeNull());
+  });
+
+  it('sets no timers over and over while an answer is awaited on a page that was left', async () => {
+    const { result, unmount } = start();
+    const wait = held();
+    act(() => void result.current.run(wait.request, 'a'));
+    await waitFor(() => expect(wait.request).toHaveBeenCalled());
+    unmount();
+    const timers = vi.spyOn(globalThis, 'setTimeout');
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    // This wait and at most a clean-up: a timer set again and again gives dozens.
+    expect(timers.mock.calls.length).toBeLessThan(5);
+    timers.mockRestore();
+    wait.release();
+  });
+
   it('sends at once without a connection, and never again by itself', async () => {
     onlineManager.setOnline(false);
     const { result } = start();

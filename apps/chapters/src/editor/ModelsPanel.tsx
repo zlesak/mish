@@ -41,6 +41,8 @@ export interface ModelsPanelProps {
   onRemoveArea: (key: string) => void;
   onPick: (target: { headingId: string | null; title: string | null; selectedId?: string }) => void;
   onRemove: (headingId: string) => void;
+  /** Editing by subchapter (CH-060): the row of this one only (`''` = the introduction), with the chapter's model. */
+  only?: string | undefined;
 }
 
 /** The row of a subchapter (or of the introduction, `''`), to give it the focus. */
@@ -119,9 +121,9 @@ export function ModelsPanel(props: ModelsPanelProps) {
     <section id={props.id} className={styles.panel} aria-labelledby={headingId} tabIndex={-1}>
       <div className={styles.panelHead}>
         <h2 id={headingId} className={styles.panelTitle}>
-          {t('editor.models.title')}
+          {props.only === undefined ? t('editor.models.title') : t('editor.parts.models')}
         </h2>
-        <span className={styles.muted}>{t('editor.models.subtitle')}</span>
+        {props.only === undefined ? <span className={styles.muted}>{t('editor.models.subtitle')}</span> : null}
       </div>
       {props.loadError ? (
         <Notification tone="danger" title={t('editor.models.error')}>
@@ -177,7 +179,7 @@ export function ModelsPanel(props: ModelsPanelProps) {
             </Button>
           </span>
         </li>
-        {props.intro ? (
+        {props.intro && (props.only ?? '') === '' ? (
           <li id={modelRowId(props.id, '')} className={styles.modelRow} data-row="intro" tabIndex={-1}>
             <span className={styles.rowTitle}>{t('editor.models.intro')}</span>
             <span className={styles.muted}>{t('editor.models.none')}</span>
@@ -185,6 +187,7 @@ export function ModelsPanel(props: ModelsPanelProps) {
           </li>
         ) : null}
         {rows.map((row, index) => {
+          if (props.only !== undefined && props.only !== row.id) return null;
           const own = Object.hasOwn(subchapterModels, row.id) ? subchapterModels[row.id] : undefined;
           const title = row.title || t('editor.models.untitled');
           const label = t('editor.models.row', { number: index + 1, title });

@@ -166,11 +166,10 @@ describe('grade – rules', () => {
       correct: { areaId: 'area-aabbcc', name: 'KANAREK-AREA #aabbcc' },
     });
     expect(r.items[0]!).not.toHaveProperty('textureAreas');
-    // R50: resultView never copies it; only the name of the key's area goes into the revealed key (ASM-071)
-    const json = JSON.stringify(resultView(r, { revealKey: true }));
-    expect(json).not.toMatch(/textureAreas|areaId|area-|KANAREK-AREA #112233/);
+    // R50: resultView never copies it; only names go out: of the key's area with the key, of the chosen one (ASM-071)
+    expect(JSON.stringify(resultView(r, { revealKey: true }))).not.toMatch(/textureAreas|areaId|area-/);
     expect(JSON.stringify(resultView(r, { revealKey: false }))).not.toMatch(
-      /textureAreas|KANAREK-AREA|areaId|areaName/,
+      /textureAreas|KANAREK-AREA #aabbcc|areaId|"areaName"/,
     );
   });
 
@@ -386,7 +385,12 @@ describe('resultView (R47, ASM-044)', () => {
   it('ASM-044 (R47): without revealKey the key is absent – no correctAnswer and no key text anywhere', () => {
     const v = resultView(graded, { revealKey: false });
     expect(v.items.every((i) => !('correctAnswer' in i))).toBe(true);
-    expect(JSON.stringify(v)).not.toMatch(/KANAREK|correct[A-Z]|acceptableAnswers|"key"/);
+    // ASM-071: the name of the chosen area is the answer's, not the key's, and is there without it.
+    const { answerAreaName, ...texture } = v.items[5]!;
+    expect(answerAreaName).toBe('KANAREK-AREA #aabbcc');
+    expect(JSON.stringify([...v.items.slice(0, 5), texture])).not.toMatch(
+      /KANAREK|correct[A-Z]|acceptableAnswers|"key"/,
+    );
   });
 
   it("ASM-044 (R47): with revealKey every item carries the key in the student's terms", () => {
@@ -416,6 +420,35 @@ describe('resultView (R47, ASM-044)', () => {
       { chosen: null, correct: { areaId: 'a', name: 7 } },
     ])
       expect(resultView(stored(textureAreas) as never, { revealKey: true }).items[5]!.correctAnswer).toEqual(letter);
+  });
+
+  it("ASM-071: the student's own area is named whether the key is revealed or not, and no other", () => {
+    const wrong = [{ questionId: 'q6', answer: { type: 'TEXTURE_CLICK', letter: letterOf('#112233') } }];
+    for (const revealKey of [false, true]) {
+      const items = resultView(grade(s, plan, wrong), { revealKey }).items;
+      expect(items[5]!.answerAreaName).toBe('KANAREK-AREA #112233');
+      expect(items.slice(0, 5).some((i) => 'answerAreaName' in i)).toBe(false);
+      expect(items[5]!.answer).toEqual({ type: 'TEXTURE_CLICK', letter: letterOf('#112233') });
+    }
+    expect(JSON.stringify(resultView(grade(s, plan, wrong), { revealKey: false }))).not.toContain(
+      'KANAREK-AREA #aabbcc',
+    );
+  });
+
+  it('ASM-071: no name for no answer, or without one a reader could see', () => {
+    expect(resultView(grade(s, plan, []), { revealKey: true }).items.some((i) => 'answerAreaName' in i)).toBe(false);
+    for (const textureAreas of [
+      undefined,
+      { chosen: null, correct: null },
+      { chosen: { areaId: 'a' }, correct: null },
+      { chosen: { areaId: 'a', name: ' \u200B ' }, correct: null },
+    ]) {
+      const stored = {
+        ...graded,
+        items: graded.items.map((i) => (i.questionId === 'q6' ? { ...i, textureAreas } : i)),
+      };
+      expect('answerAreaName' in resultView(stored as never, { revealKey: false }).items[5]!).toBe(false);
+    }
   });
 
   it('R47: only a literal true reveals the key', () => {

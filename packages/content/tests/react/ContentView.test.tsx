@@ -278,7 +278,8 @@ describe('VO-04: no dangerouslySetInnerHTML in the package, and the lint rule ap
     const eslint = new ESLint({ cwd: path.resolve(pkg, '../..') });
     const [result] = await eslint.lintText(
       'export function Mutant({ html }: { html: string }) {\n  return <p dangerouslySetInnerHTML={{ __html: html }} />;\n}\n',
-      { filePath: path.join(src, 'react', 'Mutant.tsx') },
+      // A real file's path: the type-aware rules (#534) refuse one that no tsconfig holds.
+      { filePath: path.join(src, 'react', 'ContentView.tsx') },
     );
     expect(result!.messages.map((m) => m.ruleId)).toContain('@eslint-react/dom-no-dangerously-set-innerhtml');
   }, 60_000);

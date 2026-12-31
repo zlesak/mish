@@ -681,6 +681,27 @@ describe('uploadModelFile + file-check (R30, R31, #44)', () => {
     expect((await uploads().findOne({ _id: new ObjectId(id) }))?.fileName).toBe('organ.glb');
   });
 
+  it('a name with accents is kept, in one Unicode form, for the upload, the model and its download (#928)', async () => {
+    const name = '\u017d\u00edly p\u0159\u00ed\u010dn\u00e9.glb';
+    const id = await cleanUpload('alice-sub', name.normalize('NFD'), FILES['organ.glb']);
+    expect((await uploads().findOne({ _id: new ObjectId(id) }))?.fileName).toBe(name);
+    const res = await http()
+      .post('/api/models')
+      .set(await auth('alice-sub'))
+      .set('Idempotency-Key', key())
+      .send({ name: 'Lebka', files: { uploadId: id, name: name.normalize('NFD'), fileSenseType: 'MODEL' } });
+    expect(res.status, JSON.stringify(res.body)).toBe(202);
+    const op = await settle(res.body.id);
+    expect(op.state, JSON.stringify(op.error)).toBe('succeeded');
+    const doc = (await models().findOne({ _id: new ObjectId(op.resource!.id) }))!;
+    expect(doc.files?.name).toBe(name);
+    const file = await http()
+      .get(`/api/models/${op.resource!.id}/files/${doc.files!.id}`)
+      .set(await auth('alice-sub'));
+    expect(file.status).toBe(200);
+    expect(file.headers['content-disposition']).toContain(`filename*=UTF-8''${encodeURIComponent(name)}`);
+  });
+
   it('missing or malformed Idempotency-Key is 400; a body that is not multipart is 400', async () => {
     const noKey = await http()
       .post('/api/models/uploads')

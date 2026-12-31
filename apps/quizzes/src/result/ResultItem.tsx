@@ -1,8 +1,8 @@
 // One question of a result (#70, R45, R47): its outcome, points, the student's answer and – only when the API sent
 // `correctAnswer` – the correct one. Everything comes from the item itself (the question snapshot of the attempt, matched
 // by `questionId`, never by its text); the page derives nothing of the key (a texture's correct area is outlined only
-// from `correctAnswer.letter`; the area's name is `correctAnswer.areaName` and is not handed to the model). Plain text
-// only (R42, S12).
+// from `correctAnswer.letter`). The area the student chose is always named (`answerAreaName`), the correct one only with
+// the key (`correctAnswer.areaName`); neither name is handed to the model (ASM-071). Plain text only (R42, S12).
 import { useCallback, useId, useRef } from 'react';
 import { useTranslation } from '@mish/i18n';
 import { isEmptyAnswer } from '@mish/quiz-core';
@@ -45,10 +45,9 @@ function useAnswerText() {
         return answer.order.length === 0
           ? t('result.nothingSelected')
           : answer.order.map((id, i) => `${i + 1}. ${textOf(q.items, id)}`).join(' · ');
-      case 'TEXTURE_CLICK':
-        return t('result.area', { letter: answer.letter });
-      case 'MATCHING':
-        return ''; // a table, below
+      case 'TEXTURE_CLICK': // with its name, below
+      case 'MATCHING': // a table, below
+        return '';
     }
   };
 }
@@ -60,17 +59,15 @@ export function ResultItem({ item, number, total }: { item: QuizResultItem; numb
   const captionId = useId();
   const q = item.question;
   const correct = item.correctAnswer;
-  // ASM-071: the correct area with its name, which the server sends only together with the key. The name is data,
-  // isolated so that a right-to-left one does not reorder the line around it.
-  const correctText =
-    correct?.type !== 'TEXTURE_CLICK' ? (
-      answerText(item, correct)
-    ) : correct.areaName ? (
+  // ASM-071: an area with its name after the letter. The name is data, isolated so that a right-to-left one does not
+  // reorder the line around it.
+  const areaText = (letter: string, name: string | undefined) =>
+    name ? (
       <>
-        {t('result.areaBeforeName', { letter: correct.letter })} <bdi>{correct.areaName}</bdi>
+        {t('result.areaBeforeName', { letter })} <bdi>{name}</bdi>
       </>
     ) : (
-      t('result.areaUnnamed', { letter: correct.letter })
+      t('result.areaUnnamed', { letter })
     );
   const outcome =
     item.outcome === 'correct'
@@ -131,12 +128,18 @@ export function ResultItem({ item, number, total }: { item: QuizResultItem; numb
       ) : (
         <dl className={styles.answerLine}>
           <dt>{t('result.answer')}</dt>
-          <dd>{answerText(item, item.answer)}</dd>
+          <dd>
+            {item.answer?.type === 'TEXTURE_CLICK'
+              ? areaText(item.answer.letter, item.answerAreaName)
+              : answerText(item, item.answer)}
+          </dd>
           {correct ? (
             <>
               <dt>{t('result.correctAnswer')}</dt>
               <dd>
-                {correctText}
+                {correct.type === 'TEXTURE_CLICK'
+                  ? areaText(correct.letter, correct.areaName)
+                  : answerText(item, correct)}
                 {correct.type === 'OPEN_TEXT' && correct.exactMatch ? ` ${t('result.exactMatch')}` : ''}
               </dd>
             </>

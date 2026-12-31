@@ -48,7 +48,7 @@ export async function buildRemote(
           experiments: remoteExperiments,
         }),
       ],
-      performance: { chunkSplit: { strategy: 'all-in-one' } },
+      splitChunks: false,
       output: { assetPrefix: `/remotes/${name}/`, distPath: { root: outDir }, cleanDistPath: true, minify: false },
       tools: { htmlPlugin: false, rspack: { plugins: [new ChunkMapPlugin()] } },
       logLevel: 'error',

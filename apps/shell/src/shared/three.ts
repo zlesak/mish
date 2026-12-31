@@ -1,11 +1,11 @@
 // What the shell provides to every app as the shared `three` singleton (MF-01). A shared module is not tree-shaken, so
 // providing the package's index would ship all of three on every route with a scene; this entry re-exports only what the
-// apps, the viewer and the three add-ons they import use. tools/guards/tests/shared-surface.test.ts keeps the list exact
+// apps, the viewer and the three add-ons they import use (without what only uncalled add-on functions read, see the
+// test). tools/guards/tests/shared-surface.test.ts keeps the list exact
 // (a symbol missing here would be `undefined` at run time).
 export {
   AmbientLight,
   AnimationClip,
-  AnimationMixer,
   Bone,
   Box3,
   BufferAttribute,
@@ -75,7 +75,6 @@ export {
   Scene,
   ShaderMaterial,
   Skeleton,
-  SkeletonHelper,
   SkinnedMesh,
   Sphere,
   Spherical,

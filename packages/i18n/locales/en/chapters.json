@@ -631,6 +631,43 @@
       "droppedItem": "{row}: {area}.",
       "undo": "Undo",
       "pending": "A main area is chosen; the areas of the model are not loaded yet"
+    },
+    "parts": {
+      "view": "Way of editing",
+      "whole": "Whole chapter",
+      "byPart": "By subchapter",
+      "list": "Subchapters",
+      "summary": "Subchapter {number} of {count}: {title}",
+      "add": "Add subchapter",
+      "addIntro": "Add introduction",
+      "up": "Up",
+      "upOf": "Move up: {row}",
+      "down": "Down",
+      "downOf": "Move down: {row}",
+      "rename": "Rename",
+      "renameOf": "Rename: {row}",
+      "remove": "Delete",
+      "removeOf": "Delete: {row}",
+      "previous": "Previous",
+      "previousOf": "Previous: {row}",
+      "next": "Next",
+      "nextOf": "Next: {row}",
+      "models": "Model of this subchapter",
+      "undo": "Undo",
+      "refused": "That would reach outside the shown part. Switch to Whole chapter.",
+      "notice": {
+        "added": "{count, plural, one {A new subchapter has started.} other {# new subchapters have started.}}",
+        "merged": "The subchapter has joined the part before it.",
+        "deleted": "Deleted: {name}",
+        "moved": "Moved: {name}",
+        "opened": "The change is elsewhere, opened: {name}"
+      },
+      "delete": {
+        "title": "Delete the subchapter?",
+        "text": "“{name}” will be deleted with all its text. You can bring it back with Undo.",
+        "confirm": "Delete subchapter",
+        "cancel": "Keep"
+      }
     }
   },
   "owner": {
