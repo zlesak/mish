@@ -347,7 +347,7 @@ export function conflictFor(
   if (candidate.check.errors.length > 0) return undefined;
   const model = modelEntry(entries);
   if (isModel(candidate) && model) return { kind: 'second-model', existing: model };
-  const name = candidate.file.name.toLowerCase();
+  const name = comparable(candidate.file.name);
   // A stored texture is known by its name for students, which may have no extension: a picture of that name too. An
   // areas file kept with a texture is also replaced by one named after the texture.
   const base = comparable(defaultLabel(name));
@@ -360,7 +360,7 @@ export function conflictFor(
     (e) => e.stored?.fileName && isTexture(e) && comparable(defaultLabel(e.stored.fileName)) === base,
   );
   const same =
-    entries.find((e) => usable(e) && e.file.name.toLowerCase() === name) ??
+    entries.find((e) => usable(e) && comparable(e.file.name) === name) ??
     (isImage(candidate) ? entries.find((e) => e.stored && isTexture(e) && comparable(e.label) === base) : undefined) ??
     (isImage(candidate) && uploadedAs.length === 1 ? uploadedAs[0] : undefined) ??
     (candidate.check.type === 'csv' ? entries.find((e) => usable(e) && paired(e)) : undefined);

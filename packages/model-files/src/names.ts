@@ -24,10 +24,13 @@ export function safeFileName(raw: string | null | undefined): string {
   return name;
 }
 
-/** Base name without the extension, lower case: how FILE-012 pairs `detail.csv` with `detail.jpg`. */
+/**
+ * Base name without the extension, lower case, NFC (a Mac may write an accent apart from its letter): how FILE-012 pairs
+ * `detail.csv` with `detail.jpg`.
+ */
 export function baseName(name: string): string {
   const dot = name.lastIndexOf('.');
-  return (dot > 0 ? name.slice(0, dot) : name).toLowerCase();
+  return (dot > 0 ? name.slice(0, dot) : name).normalize('NFC').toLowerCase();
 }
 
 /** Lower-case extension without the dot, '' when there is none. */

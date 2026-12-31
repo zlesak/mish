@@ -53,6 +53,11 @@ describe('conflicts of a dropped file (board MStavy2)', () => {
     expect(conflictFor([existing], entry('FEMUR.JPG', 'jpeg'), 'undecided')?.kind).toBe('duplicate');
   });
 
+  it('a file of the same name asks too when an accent is written apart from its letter (#924)', () => {
+    const existing = entry('\u00dapony.jpg', 'jpeg');
+    expect(conflictFor([existing], entry('u\u0301pony.jpg', 'jpeg'), 'undecided')?.kind).toBe('duplicate');
+  });
+
   it('a picture named like a stored texture (the stored name has no extension) asks too', () => {
     const stored = storedEntries(storedFemur());
     const ask = (name: string, type: UploadedFileType) => conflictFor(stored, entry(name, type), 'undecided');
