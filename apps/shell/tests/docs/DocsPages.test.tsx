@@ -22,9 +22,17 @@ vi.mock('@mish/auth', async (original) => ({
   authFetch: (url: string, init?: RequestInit) => fetch(url, init),
 }));
 vi.mock('../../src/layout/ShellPage', () => ({
-  ShellPage: ({ title, children }: { title: string; children: ReactNode }) => (
+  ShellPage: ({
+    title,
+    children,
+    sceneContent,
+  }: {
+    title: string;
+    children?: ReactNode;
+    sceneContent?: (heading: ReactNode) => ReactNode;
+  }) => (
     <main id="main-content" tabIndex={-1}>
-      <h1>{title}</h1>
+      {sceneContent ? sceneContent(<h1>{title}</h1>) : <h1>{title}</h1>}
       {children}
     </main>
   ),
@@ -706,7 +714,9 @@ describe('a guide that could not be loaded (#576)', () => {
       listFails = true;
       await page(`/help/${id}`, ['student']);
       const alert = await loadError();
-      expect(alert.textContent).toBe(`${t('guideFailed')}${retryName()}`);
+      expect(alert.textContent).toBe(t('guideFailed'));
+      // #993: the card of a whole-page state.
+      expect(alert.closest('[data-error-view]')).not.toBeNull();
       expect(apiCalls()).toEqual(['/api/docs/guides']);
       listFails = false;
       retry();

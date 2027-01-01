@@ -1,10 +1,9 @@
 import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from 'react';
 import type { UseQueryResult } from '@tanstack/react-query';
 import { useTranslation } from '@mish/i18n';
-import { Button } from '@mish/ui/button';
+import { Button, linkButtonClass } from '@mish/ui/button';
 import { Notification, useRetryFocus, type RetryOutcome } from '@mish/ui/notification';
 import { Skeleton } from '@mish/ui/skeleton';
-import actions from '../layout/actions.module.css';
 import styles from './Dashboard.module.css';
 
 /** What one block shows: its data are on the way, one of them failed (R55: that block only), or it can be drawn. */
@@ -191,15 +190,18 @@ export function Item({
   name,
   meta,
   action,
+  keep,
   children,
 }: {
   name: ReactNode;
   meta?: ReactNode;
   action?: ReactNode;
+  /** Shown on a phone also past the three rows a block has there. */
+  keep?: boolean;
   children?: ReactNode;
 }) {
   return (
-    <li className={styles.item}>
+    <li className={styles.item} data-keep={keep || undefined}>
       <span className={styles.name}>{name}</span>
       {meta ? <div className={styles.meta}>{meta}</div> : null}
       {action ? <span className={styles.act}>{action}</span> : null}
@@ -208,7 +210,7 @@ export function Item({
   );
 }
 
-/** A link that looks like a secondary button (the shell navigates with plain anchors, useLinkNavigation). */
+/** A link that looks like a button, secondary unless said (the shell navigates with plain anchors, useLinkNavigation). */
 export function ButtonLink({
   href,
   label,
@@ -222,7 +224,7 @@ export function ButtonLink({
   children: ReactNode;
 }) {
   return (
-    <a className={`${actions.button} ${actions[tone]}`} href={href} aria-label={label}>
+    <a className={linkButtonClass(tone)} href={href} aria-label={label}>
       {children}
     </a>
   );

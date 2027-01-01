@@ -48,6 +48,8 @@
         "file": {
           "url": "/api/docs/images/quiz-results-list.webp"
         },
+        "width": 1280,
+        "height": 800,
         "alt": "Výpis Výsledky kvízů s pokusy studentů v kvízech o stehenní kosti, skóre a odkazy Přehled kvízu a Otevřít",
         "caption": "Výsledky studentů vašich kvízů",
         "withBorder": true
@@ -78,9 +80,26 @@
         "file": {
           "url": "/api/docs/images/quiz-results-filters.webp"
         },
+        "width": 1184,
+        "height": 318,
         "alt": "Otevřený panel Filtry výsledků s poli Kvíz, Kapitola, Student, Skupina, Kurz a Odesláno od a do",
         "caption": "Filtry výsledků",
         "withBorder": true
+      }
+    },
+    {
+      "id": "h12",
+      "type": "header",
+      "data": {
+        "text": "Studenti jednoho kvízu",
+        "level": 2
+      }
+    },
+    {
+      "id": "p13",
+      "type": "paragraph",
+      "data": {
+        "text": "V přehledu kvízu zvolte <b>Výsledky jednotlivých studentů</b>. Tabulka má za každého studenta jeden řádek: poslední a nejlepší výsledek s hodnocením slovem (<i>Výborně</i>, <i>Dobrá práce</i>, <i>Splněno</i> nebo <i>Nesplněno</i>), počet pokusů a čas posledního odevzdání. Hledá se podle jména, řadit jde podle jména, času nebo výsledku. Kliknutím na jméno se řádek rozbalí a ukáže pokusy, které jde otevřít."
       }
     },
     {
@@ -102,7 +121,7 @@
         },
         "items": [
           {
-            "content": "Z výsledku zvolte <b>Přehled kvízu</b>, nebo v detailu kvízu <b>Výsledky studentů</b>.",
+            "content": "Z výsledku nebo ze stránky studentů zvolte <b>Přehled kvízu</b>, nebo v detailu kvízu <b>Výsledky studentů</b> a odtud <b>Výsledky jednotlivých studentů</b>.",
             "meta": {},
             "items": []
           },
@@ -126,6 +145,8 @@
         "file": {
           "url": "/api/docs/images/quiz-results-overview.webp"
         },
+        "width": 1280,
+        "height": 800,
         "alt": "Přehled kvízu Stehenní kost: procvičení s výběrem skupiny a kurzu, počtem pokusů a studentů, průměrnou úspěšností a rozložením výsledků",
         "caption": "Přehled úspěšnosti kvízu",
         "withBorder": true

@@ -1,14 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import {
-  BSON,
-  ObjectId,
-  type ClientSession,
-  type Collection,
-  type Db,
-  type Filter,
-  type MongoClient,
-  type Sort,
-} from 'mongodb';
+import { BSON, ObjectId, type ClientSession, type Collection, type Db, type MongoClient } from 'mongodb';
 import { areaExists, checkChapter, normalizeSearchText, type ChapterContent } from '@mish/content';
 import {
   decide,
@@ -21,7 +12,6 @@ import {
   ok,
   type AppError,
   type AuditLog,
-  type PendingFilter,
   type PermissionMatrix,
   type Principal,
   type Result,
@@ -30,25 +20,15 @@ import {
   withTransaction,
 } from '@mish/service-kit';
 import type { EventData, EventType } from '../../shared/events';
-import {
-  chapterFacts,
-  filterNeedsGroups,
-  grantActive,
-  readFilter,
-  type AccessCheck,
-  type ChapterAccessFields,
-} from './access';
+import { chapterFacts, grantActive, type AccessCheck, type ChapterAccessFields } from './access';
 import {
   CHAPTERS_COLLECTION,
   GROUP_GUARD_TTL_MS,
   GROUP_GUARDS_COLLECTION,
   type GroupGuardDocument,
-  CONTENT_WRITE_BSON_BUDGET,
-  LIST_PROJECTION,
   OTHER_WRITE_BSON_BUDGET,
   MAX_ACCESS_GRANTS,
   MAX_COLLABORATORS,
-  toQuickView,
   toView,
   type AccessGrantDocument,
   type AccessGrantView,
@@ -58,17 +38,13 @@ import {
   type ChapterInput,
   type CollaboratorRight,
   type ChapterView,
-  type ListQuery,
   type OwnerChange,
-  type QuickChapterView,
 } from './chapter';
 import { ModelsPublicApi } from '../models';
 import { UsersPublicApi } from '../users';
-import { ChapterTextSearch, GroupDirectory, OwnerDirectory } from './ports';
+import { GroupDirectory, OwnerDirectory } from './ports';
 import { ImagesService, type ImageActor } from './images';
-import { literalRegex } from '../../shared/query-text';
 import { parseGrantInput, parseInterval, sameGrant, type AccessGrantInput } from '../../shared/grant-input';
-import { withModelPictures } from './model-pictures';
 import { deleteReadingOfChapter } from './reading/reading';
 import { forgetGroupInCourses, reconcileChapter } from './course-grants';
 import { storeChapterIssues } from './chapter-issues';
@@ -80,7 +56,8 @@ import {
   toContentFindings,
   type PreparedChapter,
 } from './validate';
-import { blockIdsInHistory, deleteVersionsOfChapter, findVersion, recordVersion } from './versions/versions';
+import { blockIdsInHistory, deleteVersionsOfChapter, findVersion } from './versions/versions';
+import { ChapterStore, isTooLarge, type WriteCheck } from './chapter-store';
 
 /** Where a job (the Moodle import) writes: the worker's own pool and its lease fence (W7). */
 export interface ImportWorker {
@@ -90,18 +67,6 @@ export interface ImportWorker {
   /** The import's operation succeeds in the transaction that writes the chapter (#566). */
   succeed(session: ClientSession): Promise<void>;
 }
-
-/** Where a write goes: the app's pool, or a job's own pool fenced by its lease (ImportWorker). */
-interface Store {
-  readonly client: MongoClient;
-  readonly db: Db;
-  readonly collection: Collection<ChapterDocument>;
-  readonly events: DomainEventPublisher;
-  readonly fence?: (session: ClientSession) => Promise<void>;
-}
-
-/** A save into an existing chapter decided again on the chapter read in the save's transaction (PV-12, S9). */
-export type WriteCheck = (doc: ChapterDocument) => AppError | null;
 
 /**
  * The write of a collaborator change after its read (ADR 0010, CRS-037): the new list, then the chapter's inherited
@@ -123,13 +88,6 @@ export async function writeCollaborators(
 }
 
 const EVENT_VERSION = 1;
-
-/**
- * `listChapters?shareable=true` (SRC-026, ADR 0010 R101), decided by the controller from the matrix: `all` = no
- * narrowing (the admin adds any chapter), `mine` = the caller's own and shared chapters (a teacher), `none` = nothing
- * (a student).
- */
-export type Shareable = 'all' | 'mine' | 'none';
 
 /** A collaborator as the owner and the admin see them (CRS-034): `sub`, name, login and right, nothing else (S7). */
 export interface ChapterCollaboratorView {
@@ -158,7 +116,6 @@ export class ChaptersService {
     private readonly events: DomainEventPublisher,
     private readonly models: ModelsPublicApi,
     private readonly owners: OwnerDirectory,
-    private readonly search: ChapterTextSearch,
     private readonly users: UsersPublicApi,
     private readonly groups: GroupDirectory,
     private readonly images: ImagesService,
@@ -170,16 +127,21 @@ export class ChaptersService {
   }
 
   /** A job writes through the worker's own pool (bulkhead, AS-02), fenced by its lease; a request through the app's. */
-  private store(worker?: ImportWorker): Store {
+  private store(worker?: ImportWorker): ChapterStore {
     if (worker === undefined)
-      return { client: this.mongo, db: this.mongo.db(), collection: this.collection, events: this.events };
-    return {
+      return new ChapterStore({ client: this.mongo, db: this.mongo.db(), collection: this.collection });
+    return new ChapterStore({
       client: worker.client,
       db: worker.db,
       collection: worker.db.collection<ChapterDocument>(CHAPTERS_COLLECTION),
-      events: new DomainEventPublisher(worker.db),
       fence: (session) => worker.fence(session),
-    };
+      succeed: (session) => worker.succeed(session),
+    });
+  }
+
+  /** The outbox of the pool `store(worker)` writes to. */
+  private publisher(worker?: ImportWorker): DomainEventPublisher {
+    return worker ? new DomainEventPublisher(worker.db) : this.events;
   }
 
   get guards(): Collection<GroupGuardDocument> {
@@ -188,86 +150,6 @@ export class ChaptersService {
 
   get(id: string): Promise<ChapterDocument | null> {
     return this.collection.findOne({ _id: id });
-  }
-
-  // ------------------------------------------------------------------------------------------------------- reading
-
-  /**
-   * listChapters: the access filter from the matrix (CRS-001/002, R35, D7) is part of the query, so inaccessible
-   * chapters are left out of the elements *and* of `total` (#91 F34); no 403.
-   */
-  async list(
-    query: ListQuery,
-    filter: PendingFilter,
-    principal: Principal,
-    shareable: Shareable = 'all',
-  ): Promise<{ total: number; page: number; elements: QuickChapterView[] }> {
-    const empty = { total: 0, page: query.page, elements: [] };
-    if (shareable === 'none') return empty;
-    // CRS-016: the caller's groups on this request (S6), only when the access filter can depend on them.
-    const groupIds = filterNeedsGroups(filter) ? await this.groups.groupIdsOf(principal.sub) : [];
-    const access = readFilter(filter, principal, groupIds, new Date());
-    if (access === null) return empty;
-    const and: Filter<ChapterDocument>[] = [access];
-    // SRC-026 (R101): the course editor's picker – the caller's own chapters and the ones shared with her.
-    if (shareable === 'mine')
-      and.push({ $or: [{ ownerId: principal.sub }, { 'collaborators.userId': principal.sub }] });
-    // `name` and `searchText` both given = both apply (AND), neither silently wins (DEVCR-M2-5 NIT4).
-    // SRC-008: every name is matched on its stored folded key, the typed text folded the same way and then escaped.
-    const name = normalizeSearchText(query.name ?? '');
-    if (name) and.push({ nameKey: { $regex: literalRegex(name) } });
-    // SRC-007, R26: `searchText` = the name contains it (here, at once) OR the indexed text contains every word of it
-    // (the `search` projection, after its consumer ran, AS-05). The ids come without authorization; the access filter
-    // above and the other filters still apply to them.
-    const searchText = query.searchText?.trim();
-    const searchKey = normalizeSearchText(searchText ?? '');
-    if (searchText && searchKey) {
-      const ids = await this.search.matchChapterIds(searchText);
-      and.push({ $or: [{ nameKey: { $regex: literalRegex(searchKey) } }, { _id: { $in: [...ids] } }] });
-    }
-    if (query.creatorId !== undefined) and.push({ creatorId: { $in: query.creatorId } });
-    const creatorName = normalizeSearchText(query.creatorName ?? '');
-    if (creatorName) and.push({ creatorNameKey: { $regex: literalRegex(creatorName) } });
-    if (query.ownerId !== undefined) and.push({ ownerId: query.ownerId });
-    if (query.state !== undefined) and.push({ state: query.state });
-    if (query.modelId !== undefined) and.push({ modelIds: { $in: query.modelId } });
-    // CH-039 (PV-8): the stored projection; the caller's filter is then chapter.list-issues' alone (the controller).
-    if (query.hasIssues === true) and.push({ issueCount: { $gt: 0 } });
-    if (query.modelName !== undefined && normalizeSearchText(query.modelName)) {
-      const ids = await this.models.findModelIdsByName(query.modelName.trim());
-      if (ids.length === 0) return empty;
-      and.push({ modelIds: { $in: [...ids] } });
-    }
-    const range = (from?: string, to?: string) => ({
-      ...(from === undefined ? {} : { $gte: new Date(from) }),
-      ...(to === undefined ? {} : { $lte: new Date(to) }),
-    });
-    if (query.createdFrom !== undefined || query.createdTo !== undefined) {
-      and.push({ created: range(query.createdFrom, query.createdTo) });
-    }
-    if (query.updatedFrom !== undefined || query.updatedTo !== undefined) {
-      and.push({ updated: range(query.updatedFrom, query.updatedTo) });
-    }
-    const where: Filter<ChapterDocument> = and.length === 1 ? and[0]! : { $and: and };
-    const dir = query.sortDir === 'asc' ? 1 : -1;
-    const field =
-      query.sortBy === 'name' ? 'nameKey' : query.sortBy === 'creatorName' ? 'creatorNameKey' : query.sortBy;
-    const sort: Sort = { [field]: dir, _id: dir };
-    const [docs, total] = await Promise.all([
-      this.collection
-        .find(where, { projection: LIST_PROJECTION })
-        .sort(sort)
-        .skip(query.page * query.size)
-        .limit(query.size)
-        .toArray(),
-      this.collection.countDocuments(where),
-    ]);
-    const view = (d: ChapterDocument) =>
-      query.hasIssues === true
-        ? { ...toQuickView(d, principal), issueCount: d.issueCount ?? 0 }
-        : toQuickView(d, principal);
-    const elements = await withModelPictures(this.models, principal, docs.map(view));
-    return { total, page: query.page, elements };
   }
 
   // -------------------------------------------------------------------------------------------------------- writes
@@ -321,31 +203,19 @@ export class ChaptersService {
       savedBy: ownerId,
       savedAt: now,
     };
-    if (BSON.calculateObjectSize(doc) > CONTENT_WRITE_BSON_BUDGET) return err(DOCUMENT_TOO_LARGE);
-    // A job writes through the worker's own pool (bulkhead, AS-02), fenced by its lease; a request through the app's.
-    const client = worker?.client ?? this.mongo;
-    const collection = worker ? worker.db.collection<ChapterDocument>(CHAPTERS_COLLECTION) : this.collection;
-    const events = worker ? new DomainEventPublisher(worker.db) : this.events;
-    try {
-      await withTransaction(client, async (session) => {
-        if (worker) await worker.fence(session);
-        await collection.insertOne(doc, { session });
-        await noteIdempotentWrite(session, { id: id });
-        await storeChapterIssues(worker?.db ?? this.mongo.db(), this.models, session, doc); // CH-039 (PV-8)
-        // FILE-027: the images this chapter uses, in the same transaction.
-        const unlinked = await this.images.link(worker?.db ?? this.mongo.db(), session, id, images.value.imageIds);
-        if (unlinked !== null) throw new TransactionAbort(unlinked);
-        await this.emit(session, 'ChapterCreated', doc, changeData(doc), events);
-        await this.emit(session, 'ChapterModelsChanged', doc, modelsData(doc), events);
-        await worker?.succeed(session);
-      });
-    } catch (e) {
-      if (e instanceof TransactionAbort) return err(e.appError);
-      if (isTooLarge(e)) return err(DOCUMENT_TOO_LARGE);
-      throw e;
-    }
+    const store = this.store(worker);
+    const events = this.publisher(worker);
+    const inserted = await store.insert(doc, async (session) => {
+      await storeChapterIssues(store.db, this.models, session, doc); // CH-039 (PV-8)
+      // FILE-027: the images this chapter uses, in the same transaction.
+      const unlinked = await this.images.link(store.db, session, id, images.value.imageIds);
+      if (unlinked !== null) throw new TransactionAbort(unlinked);
+      await this.emit(session, 'ChapterCreated', doc, changeData(doc), events);
+      await this.emit(session, 'ChapterModelsChanged', doc, modelsData(doc), events);
+    });
+    if (!inserted.ok) return inserted;
     this.audited('create', doc);
-    return ok(doc);
+    return inserted;
   }
 
   /**
@@ -416,7 +286,7 @@ export class ChaptersService {
     compose: (current: ChapterDocument, historyIds: ReadonlySet<string>) => ChapterInput,
   ): Promise<Result<ChapterDocument, AppError>> {
     const store = this.store(target.worker);
-    const current = await store.collection.findOne({ _id: target.id });
+    const current = await store.load(target.id);
     if (current === null) return err({ code: 'NOT_FOUND' });
     const refused = target.check(current);
     if (refused !== null) return err(refused);
@@ -460,7 +330,8 @@ export class ChaptersService {
     if (!images.ok) return images;
     const content = images.value.content;
     const store = this.store(options.worker);
-    return this.write(
+    const events = this.publisher(options.worker);
+    return store.write(
       current._id,
       input.version,
       async (session, before) => {
@@ -469,23 +340,21 @@ export class ChaptersService {
           const published = await this.requirePublished(prepared.value.modelIds);
           if (!published.ok) throw new TransactionAbort(published.error);
         }
-        const after = await this.conditionalSet(
-          session,
-          before,
-          { ...stored({ ...prepared.value, content }), savedBy: actor.sub, savedAt: new Date() },
-          [],
-          store.collection,
-        );
+        const after = await store.set(session, before, {
+          ...stored({ ...prepared.value, content }),
+          savedBy: actor.sub,
+          savedAt: new Date(),
+        });
         await storeChapterIssues(store.db, this.models, session, after); // CH-039 (PV-8)
         const unlinked = await this.images.link(store.db, session, after._id, images.value.imageIds);
         if (unlinked !== null) throw new TransactionAbort(unlinked);
-        await this.emit(session, 'ChapterUpdated', after, updatedData(after), store.events);
+        await this.emit(session, 'ChapterUpdated', after, updatedData(after), events);
         if (before.name !== after.name || !sameIds(before.modelIds, after.modelIds)) {
-          await this.emit(session, 'ChapterModelsChanged', after, modelsData(after), store.events);
+          await this.emit(session, 'ChapterModelsChanged', after, modelsData(after), events);
         }
         return after;
       },
-      { history: true, worker: options.worker, check: options.check },
+      { history: true, check: options.check },
     );
   }
 
@@ -542,8 +411,9 @@ export class ChaptersService {
 
   /**
    * publishChapter (#47): content check (errors → CONTENT_INVALID, warnings returned for the dialog), every model of the
-   * chapter published (MODEL_NOT_PUBLISHED with names), then draft → published and the grant "all signed-in users" if
-   * the chapter has none (D5, CRS-013). An already published chapter stays as it is.
+   * chapter published (MODEL_NOT_PUBLISHED with names), then draft → published. Publishing alone adds no grant
+   * (CRS-013; no `access`, or `existing`); "all signed-in" only when `access` says `all-authenticated`. An already
+   * published chapter stays as it is.
    *
    * #248, CRS-023: with `access.audience = 'selected'` the chosen groups and students get their grants instead, in the
    * same conditional update that publishes (one document write: there is no moment where the chapter is published
@@ -589,16 +459,23 @@ export class ChaptersService {
 
     let changed = false;
     let added: readonly AccessGrantDocument[] = [];
-    const result = await this.write(current._id, version, async (session, before) => {
+    const store = this.store();
+    const result = await store.write(current._id, version, async (session, before) => {
       if (before.state === 'published') return before;
       changed = true;
       const hasAll = before.accessGrants.some(
         (g) => g.origin.type === 'direct' && g.target.type === 'all-authenticated',
       );
-      let grants: AccessGrantDocument[];
-      if (chosen === null) {
-        grants = hasAll ? [] : [allAuthenticatedGrant(before.ownerId ?? before.creatorId)];
-      } else {
+      // Who is not named gets nothing: without a choice the chapter keeps the access it has (CRS-013).
+      let grants: AccessGrantDocument[] = [];
+      if (access?.audience === 'all-authenticated') {
+        // One that does not apply now (over, or not yet) does not open the chapter: "all" is added beside it.
+        const now = new Date();
+        const open = before.accessGrants.some(
+          (g) => g.origin.type === 'direct' && g.target.type === 'all-authenticated' && grantActive(g, now),
+        );
+        grants = open ? [] : [allAuthenticatedGrant(before.ownerId ?? before.creatorId)];
+      } else if (chosen !== null) {
         if (hasAll) throw new TransactionAbort({ code: 'ACCESS_ALL_EXISTS' });
         await this.guardGroups(session, chosen, access);
         // CRS-042: a chosen reader who already has this very grant keeps it.
@@ -606,7 +483,7 @@ export class ChaptersService {
         added = grants;
       }
       if (before.accessGrants.length + grants.length > MAX_ACCESS_GRANTS) throw new TransactionAbort(grantLimit());
-      const after = await this.conditionalSet(session, before, { state: 'published' }, grants);
+      const after = await store.set(session, before, { state: 'published' }, grants);
       await this.emit(session, 'ChapterUpdated', after, updatedData(after));
       await this.emit(session, 'ChapterPublished', after, {
         chapterId: after._id,
@@ -699,12 +576,13 @@ export class ChaptersService {
   /** unpublishChapter: published → draft; grants stay (they apply again after publishing). */
   async unpublish(current: ChapterDocument, version: number): Promise<Result<ChapterView, AppError>> {
     // The guard decided on `current`: another version, even a newer one (an owner change), is not written on it.
-    if (current.version !== version) return err(await this.conflictOrMissing(current._id));
+    const store = this.store();
+    if (current.version !== version) return err(await store.conflictOrMissing(current._id));
     let changed = false;
-    const result = await this.write(current._id, version, async (session, before) => {
+    const result = await store.write(current._id, version, async (session, before) => {
       if (before.state === 'draft') return before;
       changed = true;
-      const after = await this.conditionalSet(session, before, { state: 'draft' });
+      const after = await store.set(session, before, { state: 'draft' });
       await this.emit(session, 'ChapterUpdated', after, updatedData(after));
       await this.emit(session, 'ChapterModelsChanged', after, modelsData(after));
       return after;
@@ -719,35 +597,26 @@ export class ChaptersService {
    * modelIds and version = last + 1 (the tombstone version, docs/events.md); quizzes detach on it in M3.
    */
   async delete(current: ChapterDocument, version: number): Promise<Result<void, AppError>> {
+    const store = this.store();
     // The guard decided on `current`: another version, even a newer one (an owner change), is not written on it.
-    if (current.version !== version) return err(await this.conflictOrMissing(current._id));
-    try {
-      const deleted = await withTransaction(this.mongo, async (session) => {
-        const doc = await this.collection.findOneAndDelete(
-          { _id: current._id, version: { $eq: version } },
-          { session },
-        );
-        if (doc === null) throw new TransactionAbort(await this.conflictOrMissing(current._id, session));
-        // FILE-027: its images are no longer used by it (the cleanup deletes them after 24 h if no other chapter does).
-        await this.images.unlinkAll(session, doc._id);
-        // R56, CH-032: the readers' progress dies with the chapter, in the same transaction (docs/events.md: no event).
-        await deleteReadingOfChapter(this.mongo.db(), doc._id, session);
-        // CH-042 (PV-13): so does its version history.
-        await deleteVersionsOfChapter(this.mongo.db(), doc._id, session);
-        await this.events.publish(session, {
-          type: 'ChapterDeleted',
-          version: EVENT_VERSION,
-          aggregate: { type: 'chapter', id: doc._id },
-          data: { chapterId: doc._id, modelIds: doc.modelIds, version: doc.version + 1 },
-        });
-        return doc;
+    if (current.version !== version) return err(await store.conflictOrMissing(current._id));
+    const deleted = await store.remove(current._id, version, async (session, doc) => {
+      // FILE-027: its images are no longer used by it (the cleanup deletes them after 24 h if no other chapter does).
+      await this.images.unlinkAll(session, doc._id);
+      // R56, CH-032: the readers' progress dies with the chapter, in the same transaction (docs/events.md: no event).
+      await deleteReadingOfChapter(this.mongo.db(), doc._id, session);
+      // CH-042 (PV-13): so does its version history.
+      await deleteVersionsOfChapter(this.mongo.db(), doc._id, session);
+      await this.events.publish(session, {
+        type: 'ChapterDeleted',
+        version: EVENT_VERSION,
+        aggregate: { type: 'chapter', id: doc._id },
+        data: { chapterId: doc._id, modelIds: doc.modelIds, version: doc.version + 1 },
       });
-      this.audited('delete', deleted);
-      return ok(undefined);
-    } catch (e) {
-      if (e instanceof TransactionAbort) return err(e.appError);
-      throw e;
-    }
+    });
+    if (!deleted.ok) return deleted;
+    this.audited('delete', deleted.value);
+    return ok(undefined);
   }
 
   /**
@@ -764,7 +633,8 @@ export class ChaptersService {
     const keep = body.keepPreviousOwnerAs === 'edit' && previous !== null && previous !== body.ownerId;
     if (keep && !(await this.owners.isTeacher(previous))) return err(keepRefused('COLLABORATOR_NOT_TEACHER'));
     let kept: { from: CollaboratorRight | null; to: CollaboratorRight } | null = null;
-    const result = await this.write(current._id, body.version, async (session, before) => {
+    const store = this.store();
+    const result = await store.write(current._id, body.version, async (session, before) => {
       kept = null;
       // The previous owner the request was decided for; at the version the client saw it cannot be anyone else.
       if (keep && before.ownerId !== previous) {
@@ -788,7 +658,7 @@ export class ChaptersService {
         }
       }
       const changed = list.length !== was.length || kept !== null;
-      const after = await this.conditionalSet(session, before, {
+      const after = await store.set(session, before, {
         ownerId: body.ownerId,
         ...(changed ? { collaborators: list } : {}),
       });
@@ -1125,79 +995,6 @@ export class ChaptersService {
     return err(error);
   }
 
-  /**
-   * One versioned write: inside a transaction, re-read the chapter, let `change` write it conditionally on the
-   * expected version and publish its events; a version mismatch aborts with 409 VERSION_CONFLICT (currentVersion), a
-   * vanished chapter with 404. `history`: a save of the content (update, restore), whose previous state goes to the
-   * version history in this same transaction (CH-042); state, owner and grant changes are not saves of the content.
-   */
-  private async write(
-    id: string,
-    expected: number,
-    change: (session: ClientSession, before: ChapterDocument) => Promise<ChapterDocument>,
-    options: { history?: boolean; worker?: ImportWorker | undefined; check?: WriteCheck | undefined } = {},
-  ): Promise<Result<ChapterDocument, AppError>> {
-    const store = this.store(options.worker);
-    try {
-      return ok(
-        await withTransaction(store.client, async (session) => {
-          if (store.fence) await store.fence(session);
-          const before = await store.collection.findOne({ _id: id }, { session });
-          if (before === null) throw new TransactionAbort({ code: 'NOT_FOUND' });
-          // PV-12 (S9): the permission first, on the chapter as this transaction reads it.
-          const refused = options.check?.(before) ?? null;
-          if (refused !== null) throw new TransactionAbort(refused);
-          if (before.version !== expected) {
-            throw new TransactionAbort({ code: 'VERSION_CONFLICT', params: { currentVersion: before.version } });
-          }
-          if (options.history) await recordVersion(store.db, session, before);
-          const after = await change(session, before);
-          await noteIdempotentWrite(session, { id: id });
-          await options.worker?.succeed(session);
-          return after;
-        }),
-      );
-    } catch (e) {
-      if (e instanceof TransactionAbort) return err(e.appError);
-      if (isTooLarge(e)) return err(DOCUMENT_TOO_LARGE);
-      throw e;
-    }
-  }
-
-  /** `$set` + version +1, conditional on the version read in this transaction (a concurrent writer conflicts). */
-  private async conditionalSet(
-    session: ClientSession,
-    before: ChapterDocument,
-    set: Partial<ChapterDocument>,
-    pushGrants: readonly AccessGrantDocument[] = [],
-    collection: Collection<ChapterDocument> = this.collection,
-  ): Promise<ChapterDocument> {
-    // DEVCR-M2-5 MINOR-2: the stored document must fit Mongo's BSON limit; check the document this write would leave.
-    const projected = { ...before, ...set, accessGrants: [...before.accessGrants, ...pushGrants] };
-    const budget = set.content === undefined ? OTHER_WRITE_BSON_BUDGET : CONTENT_WRITE_BSON_BUDGET;
-    if (BSON.calculateObjectSize(projected) > budget) throw new TransactionAbort(DOCUMENT_TOO_LARGE);
-    const after = await collection.findOneAndUpdate(
-      { _id: before._id, version: before.version },
-      {
-        $set: { ...set, updated: new Date() },
-        $inc: { version: 1 },
-        ...(pushGrants.length === 0 ? {} : { $push: { accessGrants: { $each: [...pushGrants] } } }),
-      },
-      { session, returnDocument: 'after' },
-    );
-    if (after === null) throw new TransactionAbort(await this.conflictOrMissing(before._id, undefined, collection));
-    return after;
-  }
-
-  private async conflictOrMissing(
-    id: string,
-    session?: ClientSession,
-    collection: Collection<ChapterDocument> = this.collection,
-  ): Promise<AppError> {
-    const now = await collection.findOne({ _id: id }, session === undefined ? {} : { session });
-    return now === null ? { code: 'NOT_FOUND' } : { code: 'VERSION_CONFLICT', params: { currentVersion: now.version } };
-  }
-
   private emit<K extends EventType>(
     session: ClientSession,
     type: K,
@@ -1230,11 +1027,6 @@ export class ChaptersService {
 
 // ------------------------------------------------------------------------------------------------------------ pure
 
-/** The stored chapter would exceed Mongo's document limit: reported on the content, like parseContent's budget. */
-const DOCUMENT_TOO_LARGE: AppError = {
-  code: 'CONTENT_INVALID',
-  errors: [{ pointer: '/content', code: 'CONTENT_INVALID', params: { reason: 'document-too-large' } }],
-};
 const CHAPTER_DOCUMENT_TOO_LARGE: AppError = {
   code: 'VALIDATION_FAILED',
   errors: [{ pointer: '', code: 'CHAPTER_DOCUMENT_TOO_LARGE' }],
@@ -1262,20 +1054,6 @@ const grantLimit = (): AppError => ({
   code: 'VALIDATION_FAILED',
   errors: [{ pointer: '', code: 'ACCESS_GRANT_LIMIT', params: { max: MAX_ACCESS_GRANTS } }],
 });
-
-/**
- * Mongo refused a document over 16 MiB, as probed against mongo 8.0.38 and driver 7 (chapters.test.ts): the server's
- * 10334 (BSONObjectTooLarge, insert), 17419/17420 (the document an update or upsert would leave is too large), the
- * driver's BSONError, or the RangeError ERR_OUT_OF_RANGE of the BSON serializer when the whole command is over its
- * buffer. Only consulted around chapter writes, where nothing else raises those.
- */
-export function isTooLarge(e: unknown): boolean {
-  const error = e as { code?: unknown; name?: unknown; message?: unknown } | null;
-  if (error === null || typeof error !== 'object') return false;
-  if (error.code === 10334 || error.code === 17419 || error.code === 17420) return true;
-  if (error.name === 'RangeError' && error.code === 'ERR_OUT_OF_RANGE') return true;
-  return error.name === 'BSONError' && /larger than the maximum|too large/i.test(String(error.message));
-}
 
 /** The stored fields of a prepared chapter. */
 function stored(p: PreparedChapter): {

@@ -1,19 +1,180 @@
-/* The one template of the errors (#64, #667): the sentence, more about it, the ways out, a small detail. */
-.view {
+/* The one template of the whole-page states (#64, #667, #993): a centred card, the picture beside the text, and under
+   them the code of a fault. */
+.stage {
   display: grid;
+  flex: 1;
+  place-content: start center;
+  grid-template-columns: minmax(0, 52rem);
+  padding: var(--mish-space-6) var(--mish-space-4) var(--mish-space-12);
+}
+
+/* A computer or a tablet: in the middle of the free height, a little above it (the padding below is larger). The stage
+   grows with its content, so nothing is cut off; a low window, or one made low by zoom or large text, starts at the top. */
+@media (width >= 48rem) and (height >= 36rem) {
+  .stage {
+    align-content: center;
+  }
+}
+
+.card {
+  container-type: inline-size;
+  overflow: hidden;
+  border: var(--mish-border-width) solid var(--mish-color-border);
+  border-radius: var(--mish-radius-lg);
+  background: var(--mish-color-surface);
+  box-shadow: var(--mish-shadow-raised);
+}
+
+.top {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mish-space-6);
+  align-items: center;
+  padding: var(--mish-space-8) min(var(--mish-space-4), 3vw);
+  text-align: center;
+}
+
+.picture {
+  display: grid;
+  flex: none;
+  place-items: center;
+  inline-size: min(9rem, 60%);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: var(--mish-color-surface-tint);
+  color: var(--mish-color-steel);
+}
+
+.icon {
+  inline-size: 50%;
+  block-size: 50%;
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
   gap: var(--mish-space-4);
-  justify-items: start;
-  max-inline-size: 60ch;
-  padding-block: var(--mish-space-4) var(--mish-space-12);
+  align-items: center;
+  align-self: stretch;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+  hyphens: auto;
 }
 
 .text {
   margin: 0;
+  max-inline-size: 60ch;
   color: var(--mish-color-ink-muted);
 }
 
+.text strong {
+  display: block;
+  color: var(--mish-color-ink);
+}
+
+/* The narrow card: one button under another. */
 .actions {
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
   gap: var(--mish-space-2) var(--mish-space-3);
+  align-items: stretch;
+  inline-size: min(20rem, 100%);
+}
+
+.actions > * {
+  justify-content: center;
+  text-align: center;
+}
+
+.reference {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mish-space-2) var(--mish-space-4);
+  align-items: center;
+  justify-content: center;
+  padding: var(--mish-space-3) var(--mish-space-4);
+  border-block-start: var(--mish-border-width) solid var(--mish-color-border);
+  background: var(--mish-color-surface-sunken);
+  text-align: center;
+}
+
+.fault,
+.hint,
+.said {
+  margin: 0;
+}
+
+.code {
+  font-family: var(--mish-text-mono-family);
+  font-size: var(--mish-text-h3-size);
+  white-space: nowrap;
+  user-select: all;
+}
+
+.hint,
+.said {
+  flex-basis: 100%;
+  color: var(--mish-color-ink-muted);
+  font-size: var(--mish-text-small-size);
+  line-height: var(--mish-text-small-line-height);
+}
+
+.said:empty {
+  position: absolute;
+}
+
+.copy {
+  display: inline-flex;
+  gap: var(--mish-space-2);
+  align-items: center;
+  min-block-size: var(--mish-size-control);
+  padding: var(--mish-space-2) var(--mish-space-4);
+  border: var(--mish-border-width) solid var(--mish-color-border-strong);
+  border-radius: var(--mish-radius-md);
+  background: var(--mish-color-surface);
+  color: var(--mish-color-navy);
+  font-family: var(--mish-text-label-family);
+  font-size: var(--mish-text-label-size);
+  font-weight: var(--mish-text-label-weight);
+  line-height: var(--mish-text-label-line-height);
+  cursor: pointer;
+}
+
+.copy:hover {
+  background: var(--mish-color-surface-tint);
+}
+
+.copyIcon {
+  flex: none;
+  inline-size: var(--mish-size-icon);
+  block-size: var(--mish-size-icon);
+}
+
+@container (width >= 40rem) {
+  .picture {
+    inline-size: 9rem;
+  }
+
+  .top {
+    flex-direction: row;
+    gap: var(--mish-space-8);
+    padding: var(--mish-space-8);
+    text-align: start;
+  }
+
+  .body {
+    flex: 1;
+    align-items: flex-start;
+  }
+
+  .actions {
+    flex-flow: row wrap;
+    inline-size: auto;
+  }
+
+  .reference {
+    justify-content: space-between;
+    padding-inline: var(--mish-space-8);
+    text-align: start;
+  }
 }

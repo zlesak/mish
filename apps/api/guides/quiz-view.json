@@ -43,6 +43,8 @@
         "file": {
           "url": "/api/docs/images/quiz-view-list.webp"
         },
+        "width": 1280,
+        "height": 800,
         "alt": "Výpis kvízů s hledáním, filtry a kartami kvízů Stehenní kost: procvičení a Stehenní kost: zápočtový test",
         "caption": "Výpis kvízů",
         "withBorder": true
@@ -55,6 +57,8 @@
         "file": {
           "url": "/api/docs/images/quiz-view-chapter.webp"
         },
+        "width": 1168,
+        "height": 113,
         "alt": "Sekce Ověřte si znalosti pod textem kapitoly s kvízem Stehenní kost: procvičení, počtem otázek, časovým limitem a posledním výsledkem 36 %, 4 z 11 bodů",
         "caption": "Kvíz pod textem kapitoly",
         "withBorder": true
@@ -71,7 +75,7 @@
         },
         "items": [
           {
-            "content": "Klikněte na název kvízu. Detail kvízu ukáže popis, hned pod ním tlačítko <b>Spustit kvíz</b> a dál počet otázek a bodů, časový limit, počet povolených pokusů a to, jestli po odeslání uvidíte správné odpovědi.",
+            "content": "Klikněte na název kvízu. Detail kvízu ukáže popis a pod ním v jednom řádku počet otázek a bodů, časový limit, povolené pokusy a hranici pro splnění (60 %). Následuje tlačítko <b>Spustit kvíz</b>, kapitola a to, jestli po odeslání uvidíte správné odpovědi.",
             "meta": {},
             "items": []
           }
@@ -85,6 +89,8 @@
         "file": {
           "url": "/api/docs/images/quiz-view-detail.webp"
         },
+        "width": 1280,
+        "height": 800,
         "alt": "Detail kvízu s údaji o kvízu, tlačítkem Spustit kvíz a posledním výsledkem 4 z 11 bodů, 36 %",
         "caption": "Detail kvízu před spuštěním",
         "withBorder": true
@@ -114,7 +120,7 @@
             "items": []
           },
           {
-            "content": "Otázky se zobrazují po jedné. Čísla v pruhu <b>Otázky kvízu</b> ukazují, které máte zodpovězené a které ne; kliknutím přejdete na kteroukoli, tlačítky <b>Další otázka</b> a <b>Předchozí</b> procházíte po řadě. Nahoře je jedna lišta pro všechny otázky: název kvízu s postupem „Zodpovězeno X z Y“, čísla otázek, zbývající čas a <b>Odeslat kvíz</b>. Na telefonu a tabletu jsou tlačítka <b>Předchozí</b> a <b>Další otázka</b> u spodního okraje obrazovky.",
+            "content": "Otázky se zobrazují po jedné. Čísla v pruhu <b>Otázky kvízu</b> ukazují, které máte zodpovězené a které ne; kliknutím přejdete na kteroukoli, tlačítky <b>Další otázka</b> a <b>Předchozí</b> procházíte po řadě. Nahoře je jedna lišta pro všechny otázky: název kvízu s postupem „Zodpovězeno X z Y“, čísla otázek s položkou <b>Shrnutí</b> a zbývající čas. Na telefonu je to jeden řádek s čísly, časem a stavem uložení; v nízkém okně (telefon na šířku) stojí čas a stav uložení mezi tlačítky <b>Předchozí</b> a <b>Další otázka</b> dole (tam jsou to šipky). Na telefonu a tabletu jsou tlačítka <b>Předchozí</b> a <b>Další otázka</b> u spodního okraje obrazovky.",
             "meta": {},
             "items": []
           },
@@ -133,6 +139,8 @@
         "file": {
           "url": "/api/docs/images/quiz-view-question.webp"
         },
+        "width": 1280,
+        "height": 800,
         "alt": "Otázka 1 z 6 s volbou jedné správné odpovědi, stavem Uloženo, odpočtem zbývajícího času a čísly otázek",
         "caption": "Jedna otázka kvízu s odpočtem a čísly otázek",
         "withBorder": true
@@ -158,17 +166,17 @@
             "items": []
           },
           {
-            "content": "<b>Otevřená odpověď</b>: napište odpověď do pole. Velikost písmen se většinou nerozlišuje, diakritika ano, pokud autor nepožaduje přesnou shodu.",
+            "content": "<b>Otevřená odpověď</b>: napište odpověď do pole. Nad polem může být nápověda od učitele, například v jaké jednotce nebo jakým jazykem odpovědět. Velikost písmen se většinou nerozlišuje, diakritika ano, pokud autor nepožaduje přesnou shodu.",
             "meta": {},
             "items": []
           },
           {
-            "content": "<b>Přiřazování</b>: ke každé položce vlevo vyberte v nabídce jednu položku vpravo. <b>Seřazování</b>: položky posunete tlačítky <b>Nahoru</b> a <b>Dolů</b>. Jakmile otázku opustíte (další otázka, shrnutí, odeslání), uloží se zobrazené pořadí jako vaše odpověď; otázka, kterou jste vůbec neotevřeli, zůstane nezodpovězená.",
+            "content": "<b>Přiřazování</b>: ke každé položce vlevo vyberte v nabídce jednu položku vpravo. <b>Seřazování</b>: položky posunete tlačítky <b>Nahoru</b> a <b>Dolů</b>. Zobrazené pořadí se vaší odpovědí stane až prvním posunem, nebo tlačítkem <b>Pořadí je správně</b>; jinak zůstane otázka nezodpovězená.",
             "meta": {},
             "items": []
           },
           {
-            "content": "<b>Označení na modelu</b>: kliknutím do 3D modelu vyberte oblast, kterou otázka myslí. Bez myši vyberte písmeno v části <b>Nebo vyberte oblast podle písmene</b>; oblast s tímto písmenem se v modelu zvýrazní. U každého písmene je vzorek barvy jeho oblasti. Text otázky i písmena vidíte i při zobrazení modelu na celou obrazovku; u kvízu s časovým limitem se tam nad nimi ukáže i upozornění, že zbývá poslední minuta. Na počítači stojí otázka s písmeny vlevo a model vpravo, na užší obrazovce je nahoře text otázky se zvoleným písmenem, pod ním model a pod ním písmena; dlouhý text otázky se posouvá ve svém okně. Písmena jsou jen značky a o správnosti nic neříkají. Když se model nepodaří načíst, písmena se neukážou, dokud se po tlačítku <b>Zkusit znovu</b> nezobrazí. Když prohlížeč neumí zobrazit 3D model (WebGL 2), na tuto otázku v něm odpovědět nejde; otevřete kvíz v jiném prohlížeči nebo na jiném zařízení. Když model mezitím někdo skryl, smazal nebo upravil tak, že už není dostupný, stránka místo scény a písmen napíše <i>Model teď není dostupný</i> a na otázku odpovědět nejde; dřív zvolené písmeno stránka ukáže a ostatní otázky zodpovíte jako obvykle.",
+            "content": "<b>Označení na modelu</b>: kliknutím do 3D modelu vyberte oblast, kterou otázka myslí. Bez myši vyberte písmeno v části <b>Nebo vyberte oblast podle písmene</b>; oblast s tímto písmenem se v modelu zvýrazní. U každého písmene je vzorek barvy jeho oblasti. Text otázky i písmena vidíte i při zobrazení modelu na celou obrazovku; u kvízu s časovým limitem se tam nad nimi ukáže i upozornění, že zbývá poslední minuta. Na počítači stojí otázka s písmeny vlevo a model vpravo (tažením okraje mezi nimi nebo tlačítka se šipkou změníte šířku otázky, dvojklik vrátí obvyklou; tlačítko se šipkou ve výběžku okraje <b>Skrýt otázku</b> ji sbalí a <b>Zobrazit otázku</b> vrátí), na užší obrazovce je nahoře text otázky s krátkou větou, jak odpovědět, nebo se zvoleným písmenem, pod ním model, pod ním písmena a celá nápověda; na telefonu otočeném na šířku stojí model vedle otázky; dlouhý text otázky se posouvá ve svém okně. Písmena jsou jen značky a o správnosti nic neříkají. Když se model nepodaří načíst, písmena se neukážou, dokud se po tlačítku <b>Zkusit znovu</b> nezobrazí. Když prohlížeč neumí zobrazit 3D model (WebGL 2), na tuto otázku v něm odpovědět nejde; otevřete kvíz v jiném prohlížeči nebo na jiném zařízení. Když model mezitím někdo skryl, smazal nebo upravil tak, že už není dostupný, stránka místo scény a písmen napíše <i>Model teď není dostupný</i> a na otázku odpovědět nejde; dřív zvolené písmeno stránka ukáže a ostatní otázky zodpovíte jako obvykle.",
             "meta": {},
             "items": []
           }
@@ -182,6 +190,8 @@
         "file": {
           "url": "/api/docs/images/quiz-view-texture.webp"
         },
+        "width": 1280,
+        "height": 740,
         "alt": "Otázka 6 z 6 Označte na modelu hlavici stehenní kosti: celá stehenní kost ve výchozím pohledu s hlavicí v barvě a ostatními oblastmi ztlumenými, pod scénou vybrané písmeno v řadě písmen A až T a stav Uloženo",
         "caption": "Otázka na model: klik do scény nebo volba písmena",
         "withBorder": true
@@ -229,6 +239,8 @@
         "file": {
           "url": "/api/docs/images/quiz-view-offline.webp"
         },
+        "width": 1280,
+        "height": 800,
         "alt": "Otázka kvízu s hláškou Spojení se serverem se přerušilo a počtem odpovědí na odeslání",
         "caption": "Kvíz bez připojení",
         "withBorder": true
@@ -283,7 +295,7 @@
       "id": "p19",
       "type": "paragraph",
       "data": {
-        "text": "Zbývající čas je stále vidět nad otázkami. Minutu před koncem se objeví upozornění. Po vypršení limitu se kvíz odešle sám včetně odpovědí, které jste měli rozepsané, a ukáže se výsledek s poznámkou <i>Odesláno po vypršení času</i>. Čas řídí server, takže ho nejde prodloužit zavřením okna ani přehráním hodin v počítači."
+        "text": "Zbývající čas je stále vidět: nad otázkami, na telefonu na šířku dole mezi tlačítky <b>Předchozí</b> a <b>Další</b>. Minutu před koncem se objeví upozornění. Po vypršení limitu se kvíz odešle sám včetně odpovědí, které jste měli rozepsané, a ukáže se výsledek s poznámkou <i>Odesláno po vypršení času</i>. Čas řídí server, takže ho nejde prodloužit zavřením okna ani přehráním hodin v počítači."
       }
     },
     {
@@ -305,7 +317,7 @@
         },
         "items": [
           {
-            "content": "Zvolte <b>Odeslat kvíz</b> v liště nahoře, nebo značku ✓ (<i>Shrnutí před odesláním</i>) v pruhu otázek. Shrnutí řekne, jestli jsou zodpovězené všechny otázky, nebo vypíše ty, které zbývá zodpovědět; kvíz jde odeslat i s nimi, počítají se za 0 bodů.",
+            "content": "Zvolte <b>Shrnutí</b> v pruhu otázek, nebo u poslední otázky tlačítko <b>Shrnutí</b> dole. Shrnutí řekne, jestli jsou zodpovězené všechny otázky, nebo vypíše ty, které zbývá zodpovědět; kvíz jde odeslat i s nimi, počítají se za 0 bodů.",
             "meta": {},
             "items": []
           },
@@ -324,6 +336,8 @@
         "file": {
           "url": "/api/docs/images/quiz-view-summary.webp"
         },
+        "width": 1280,
+        "height": 800,
         "alt": "Shrnutí před odesláním s hlášením Všech 6 otázek je zodpovězeno a tlačítkem Odeslat kvíz",
         "caption": "Shrnutí před odesláním",
         "withBorder": true
@@ -340,7 +354,7 @@
         },
         "items": [
           {
-            "content": "Výsledek ukáže skóre s hodnocením (od 90 % <i>Výborně</i>, od 75 % <i>Dobrá práce</i>, od 60 % <i>Splněno</i>, pod tím <i>Nesplněno</i>), počet správných odpovědí a u každé otázky vaši odpověď a jestli byla správně, špatně, nebo nezodpovězena. Správné odpovědi uvidíte jen tehdy, když to autor kvízu povolil; jinak výsledek říká, že je vyučující nezveřejnil. U otázky na model je za písmenem vaší odpovědi vždy i název oblasti, kterou jste vybrali, například <i>Oblast K: collum femoris</i>, a to i bez zveřejněných správných odpovědí; když jsou zveřejněné, uvádí správná odpověď také písmeno i název, například <i>Oblast J: caput femoris</i>. Když model otázky už není dostupný (skrytý nebo smazaný), výsledek to napíše a model neukáže; vaše i správná odpověď zůstanou slovy. Nahoře je lišta s čísly otázek (a na otázce i se skóre), tlačítka <b>Předchozí</b> a <b>Další</b> jsou pod otázkou, na telefonu a tabletu u spodního okraje. U otázky na model stojí model na počítači vedle odpovědí, na užší obrazovce pod nimi.",
+            "content": "Výsledek ukáže skóre s hodnocením (od 90 % <i>Výborně</i>, od 75 % <i>Dobrá práce</i>, od 60 % <i>Splněno</i>, pod tím <i>Nesplněno</i>), hranici pro splnění, počet správných odpovědí a u každé otázky, jestli byla správně, špatně, nebo nezodpovězena. U otázek s výběrem vidíte všechny možnosti a u té, kterou jste zvolili, je napsáno <i>Odpověď</i>; u otázky, která nevyšla, vede odkaz do kapitoly. Pod skóre čtete, co z pokusu vidí vyučující. Správné odpovědi uvidíte jen tehdy, když to autor kvízu povolil (pak výsledek také upozorní, že se vaše otevřená odpověď lišila jen diakritikou); jinak výsledek říká, že je vyučující nezveřejnil. U otázky na model je za písmenem vaší odpovědi vždy i název oblasti, kterou jste vybrali, například <i>Oblast K: collum femoris</i>, a to i bez zveřejněných správných odpovědí; když jsou zveřejněné, uvádí správná odpověď také písmeno i název, například <i>Oblast J: caput femoris</i>. Když model otázky už není dostupný (skrytý nebo smazaný), výsledek to napíše a model neukáže; vaše i správná odpověď zůstanou slovy. Nahoře je lišta s čísly otázek (a na otázce i se skóre), tlačítka <b>Předchozí</b> a <b>Další</b> jsou pod otázkou, na telefonu a tabletu u spodního okraje. U otázky na model stojí model na počítači vedle odpovědí, na užší obrazovce pod nimi.",
             "meta": {},
             "items": []
           },
@@ -359,6 +373,8 @@
         "file": {
           "url": "/api/docs/images/quiz-view-result.webp"
         },
+        "width": 1280,
+        "height": 800,
         "alt": "Výsledek kvízu se skóre 81 %, 9 z 11 bodů a 5 z 6 otázek správně, druhým pokusem, otázkou 5 k procvičení a tlačítky Zpět na kvíz a Zkusit znovu",
         "caption": "Výsledek s rozpisem po otázkách",
         "withBorder": true

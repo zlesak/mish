@@ -12,7 +12,7 @@ import { areaIdIn, type TextureWithAreas } from '../lib/areas';
 import { createPublishedCourse, deleteCourseViaApi } from '../lib/courses';
 import { signInViaApi, studentId } from '../lib/groups';
 import type { TestUser } from '../lib/keycloak';
-import { expectFilesClean, fileInput, modelFiles, removeStoredFiles, type UploadFile } from '../lib/models';
+import { expectFilesClean, fileInput, pickFiles, modelFiles, removeStoredFiles, type UploadFile } from '../lib/models';
 import { deleteModels } from '../lib/quiz-editor-fixture';
 import { pressStart, questionCard } from '../lib/quiz-player-fixture';
 import { settle } from '../lib/routes';
@@ -105,15 +105,12 @@ async function deleteChapterNow(api: APIRequestContext, id: string) {
   await deleteChapterViaApi(api, { id, version: ((await current.json()) as { version: number }).version });
 }
 
-/** A published chapter of the caller's whose only grants are the ones a course gives it (publishing grants "all"). */
+/** A published chapter of the caller's whose only grants are the ones a course gives it (publishing itself grants nothing). */
 async function chapterOnlyForCourses(api: APIRequestContext, name: string): Promise<{ id: string; name: string }> {
   const modelId = readSeed().model;
   if (!modelId) throw new Error('no seeded model: run the warm-up project first (lib/seed.ts)');
   const created = await createChapterViaApi(api, { name, modelId });
   await ok(await api.post(`/api/chapters/${created.id}/publish`, { data: { version: created.version } }), 'publish');
-  const grants = await ok<{ id: string }[]>(await api.get(`/api/chapters/${created.id}/access-grants`), 'grants');
-  for (const g of grants)
-    await ok(await api.delete(`/api/chapters/${created.id}/access-grants/${g.id}`), 'drop the grant of publishing');
   return { id: created.id, name };
 }
 
@@ -206,7 +203,7 @@ Then(
     await expect(block).toBeVisible();
     await expect(block.getByText(course.name, { exact: true })).toHaveCount(0);
     await open(page, `/courses/${course.id}`);
-    await expect(page.getByText(t('courses:page.missing'))).toBeVisible();
+    await expect(page.getByText(t('common:unavailable.text'))).toBeVisible();
   },
 );
 
@@ -333,7 +330,9 @@ Given(
       );
       pv1.cleanups.push(() => withApi(teacher, (a) => deleteChapterNow(a, chapter.id)));
       await ok(
-        await api.post(`/api/chapters/${chapter.id}/publish`, { data: { version: chapter.version } }),
+        await api.post(`/api/chapters/${chapter.id}/publish`, {
+          data: { version: chapter.version, access: { audience: 'all-authenticated' } },
+        }),
         'publish',
       );
       pv1.areas = {
@@ -384,7 +383,7 @@ async function replaceAreas(page: Page, data: NonNullable<ExitPv1['areas']>, are
     { name: 'koule-oblasti.jpg', mimeType: 'image/jpeg', buffer: texture },
     { name: 'koule-oblasti.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) },
   ];
-  await fileInput(page).setInputFiles(files);
+  await pickFiles(fileInput(page), files);
   await expectFilesClean(
     page,
     files.map((f) => f.name),
@@ -690,7 +689,12 @@ Given('učitelka {string} má publikovanou kapitolu C s navázaným kvízem', as
     const modelId = readSeed().model!;
     const created = await createChapterViaApi(api, { name: `Exit Po v1 kapitola C ${run}`, modelId });
     pv1.cleanups.push(() => withApi(teacher, (a) => deleteChapterNow(a, created.id)));
-    await ok(await api.post(`/api/chapters/${created.id}/publish`, { data: { version: created.version } }), 'publish');
+    await ok(
+      await api.post(`/api/chapters/${created.id}/publish`, {
+        data: { version: created.version, access: { audience: 'all-authenticated' } },
+      }),
+      'publish',
+    );
     const quizName = `Kvíz kapitoly C ${run}`;
     const quiz = await ok<{ id: string }>(
       await api.post('/api/quizzes', {
@@ -733,7 +737,11 @@ When('v editoru kapitoly C zvolí Smazat kapitolu', async ({ page, pv1 }) => {
   await page.getByRole('button', { name: texts.chapters.editor.actions.delete }).click();
 });
 
-const deleteDialog = (page: Page) => page.getByRole('alertdialog', { name: texts.chapters.editor.deleteDialog.title });
+// The title asks about the chapter by its name: "Smazat kapitolu „X“?".
+const deleteDialog = (page: Page) =>
+  page.getByRole('alertdialog', {
+    name: new RegExp(`^${texts.chapters.editor.deleteDialog.title.split('{name}')[0]}`),
+  });
 
 Then(
   'dialog smazání jmenuje navázaný kvíz, řekne, že se odpojí a zůstane, a že se smaže i historie',
@@ -746,7 +754,7 @@ Then(
     if (!one) throw new Error(`no "one" branch in ${d.quizzes}`);
     await expect(dialog).toContainText(one.replace('#', '1'));
     await expect(dialog.getByText(pv1.deleting!.quiz.name)).toBeVisible();
-    await expect(dialog.getByText(d.history)).toBeVisible();
+    await expect(dialog.getByText(d.goes.text)).toBeVisible();
   },
 );
 

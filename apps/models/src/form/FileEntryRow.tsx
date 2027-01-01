@@ -1,6 +1,6 @@
 // The row of one file of the form: its state in words, what is known about it, and its buttons.
 import type { ReactNode } from 'react';
-import { useTranslation } from '@mish/i18n';
+import { useTranslation, type TFunction } from '@mish/i18n';
 import { Button } from '@mish/ui/button';
 import { FileRow, type FileStatus } from '@mish/ui/file-list';
 import { useProblemText } from '../common/problem';
@@ -19,17 +19,83 @@ const statusOf: Record<FileEntry['status'], FileStatus> = {
   interrupted: 'unverified',
 };
 
-export function FileEntryRow({
+/** The state of the file in words. */
+function statusText(t: TFunction<'models'>, entry: FileEntry): string {
+  return {
+    invalid: t('file.status.invalid'),
+    uploading: t('file.status.uploading', { percent: entry.progress }),
+    checking: entry.delayed ? t('file.status.delayed') : t('file.status.checking'),
+    clean: t('file.status.clean'),
+    blocked: t('file.status.blocked'),
+    rejected: t('file.status.rejected'),
+    interrupted: t('file.status.interrupted'),
+  }[entry.status];
+}
+
+/** Why the file did not get through, and the colours the areas file has twice. */
+function useFileError(entry: FileEntry) {
+  const { t } = useTranslation('models');
+  const problemText = useProblemText();
+  const { status, file, check } = entry;
+  const reason = status === 'rejected' ? serverReason(entry.problem) : undefined;
+  const duplicates = status === 'invalid' ? duplicateColorsText(t, check.errors, file.name) : undefined;
+  if (reason) return { error: findingText(t, { code: reason, severity: 'error', fileName: file.name }), duplicates };
+  if (status === 'invalid') {
+    const all = () => check.errors.map((f) => findingText(t, { ...f, fileName: file.name })).join(' ');
+    return { error: duplicates?.message ?? all(), duplicates };
+  }
+  const uploadFailed = status === 'blocked' || status === 'rejected' || status === 'interrupted';
+  return { error: uploadFailed ? uploadFailureText(t, problemText, entry) : undefined, duplicates };
+}
+
+/** What else is known about the file, in one line. */
+function metaText(t: TFunction<'models'>, entry: FileEntry, isMain: boolean): string {
+  return [
+    entry.stored ? t('file.stored') : null,
+    entry.tookOver ? t('file.tookOver') : null,
+    isBackground(entry) ? t('file.background') : null,
+    isMain ? t('file.isMain') : null,
+    entry.check.areas !== undefined ? t('file.areas', { count: entry.check.areas }) : null,
+    ...entry.check.warnings.map((w) => findingText(t, { ...w, fileName: entry.file.name })),
+  ]
+    .filter(Boolean)
+    .join(' · ');
+}
+
+const DuplicateColors = ({ colors }: { colors: readonly string[] }) => (
+  <ul>
+    {colors.map((color) => (
+      <li key={color}>{color}</li>
+    ))}
+  </ul>
+);
+
+/** "Zkusit znovu" of a broken upload, and "Odebrat". */
+function FileRowActions({
   entry,
-  id,
   retryId,
   removeId,
-  highlighted,
-  isMain,
-  detail,
   onRetry,
   onRemove,
-}: {
+}: Pick<RowProps, 'entry' | 'retryId' | 'removeId' | 'onRetry' | 'onRemove'>) {
+  const { t } = useTranslation('models');
+  return (
+    <>
+      {entry.status === 'interrupted' ? (
+        <Button variant="secondary" id={retryId} onPress={(event) => onRetry(event.target)}>
+          {t('file.retry')}
+          <span className={styles.visuallyHidden}> {entry.file.name}</span>
+        </Button>
+      ) : null}
+      <Button variant="quiet" id={removeId} onPress={onRemove}>
+        {t('file.remove')}
+        <span className={styles.visuallyHidden}> {entry.file.name}</span>
+      </Button>
+    </>
+  );
+}
+
+interface RowProps {
   entry: FileEntry;
   id: string;
   retryId: string;
@@ -42,38 +108,14 @@ export function FileEntryRow({
   /** "Zkusit znovu", with the pressed element. */
   onRetry: (target: Element) => void;
   onRemove: () => void;
-}) {
+}
+
+export function FileEntryRow(props: RowProps) {
+  const { entry, id, highlighted, isMain, detail } = props;
   const { t } = useTranslation('models');
-  const problemText = useProblemText();
   const sizeText = useSizeText();
-  const statusLabel = {
-    invalid: t('file.status.invalid'),
-    uploading: t('file.status.uploading', { percent: entry.progress }),
-    checking: entry.delayed ? t('file.status.delayed') : t('file.status.checking'),
-    clean: t('file.status.clean'),
-    blocked: t('file.status.blocked'),
-    rejected: t('file.status.rejected'),
-    interrupted: t('file.status.interrupted'),
-  }[entry.status];
-  const reason = entry.status === 'rejected' ? serverReason(entry.problem) : undefined;
-  const duplicates =
-    entry.status === 'invalid' ? duplicateColorsText(t, entry.check.errors, entry.file.name) : undefined;
-  const error = reason
-    ? findingText(t, { code: reason, severity: 'error', fileName: entry.file.name })
-    : entry.status === 'invalid'
-      ? (duplicates?.message ??
-        entry.check.errors.map((f) => findingText(t, { ...f, fileName: entry.file.name })).join(' '))
-      : entry.status === 'blocked' || entry.status === 'rejected' || entry.status === 'interrupted'
-        ? uploadFailureText(t, problemText, entry)
-        : undefined;
-  const meta = [
-    entry.stored ? t('file.stored') : null,
-    entry.tookOver ? t('file.tookOver') : null,
-    isBackground(entry) ? t('file.background') : null,
-    isMain ? t('file.isMain') : null,
-    entry.check.areas !== undefined ? t('file.areas', { count: entry.check.areas }) : null,
-    ...entry.check.warnings.map((w) => findingText(t, { ...w, fileName: entry.file.name })),
-  ].filter(Boolean);
+  const { error, duplicates } = useFileError(entry);
+  const meta = metaText(t, entry, isMain);
   return (
     <FileRow
       id={id}
@@ -82,8 +124,8 @@ export function FileEntryRow({
       typeLabel={(entry.check.type ?? entry.file.name.split('.').pop() ?? '?').toUpperCase()}
       size={entry.stored && entry.file.size === 0 ? '' : sizeText(entry.file.size)}
       status={entry.stored ? 'ready' : statusOf[entry.status]}
-      statusLabel={entry.stored ? t('file.stored') : statusLabel}
-      {...(meta.length ? { meta: meta.join(' · ') } : {})}
+      statusLabel={entry.stored ? t('file.stored') : statusText(t, entry)}
+      {...(meta ? { meta } : {})}
       {...(entry.status === 'uploading'
         ? {
             progress: {
@@ -95,31 +137,8 @@ export function FileEntryRow({
         : {})}
       {...(detail ? { detail } : {})}
       {...(error ? { error } : {})}
-      {...(duplicates
-        ? {
-            errorDetail: (
-              <ul>
-                {duplicates.colors.map((color) => (
-                  <li key={color}>{color}</li>
-                ))}
-              </ul>
-            ),
-          }
-        : {})}
-      actions={
-        <>
-          {entry.status === 'interrupted' ? (
-            <Button variant="secondary" id={retryId} onPress={(event) => onRetry(event.target)}>
-              {t('file.retry')}
-              <span className={styles.visuallyHidden}> {entry.file.name}</span>
-            </Button>
-          ) : null}
-          <Button variant="quiet" id={removeId} onPress={onRemove}>
-            {t('file.remove')}
-            <span className={styles.visuallyHidden}> {entry.file.name}</span>
-          </Button>
-        </>
-      }
+      {...(duplicates ? { errorDetail: <DuplicateColors colors={duplicates.colors} /> } : {})}
+      actions={<FileRowActions {...props} />}
     />
   );
 }

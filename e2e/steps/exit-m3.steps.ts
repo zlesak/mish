@@ -15,6 +15,7 @@ import {
   descriptionField,
   fill,
   nameField,
+  openQuestion,
   openQuizEditor,
   pickChapter,
   pickModel,
@@ -172,6 +173,7 @@ When(
     await page.getByRole('textbox', { name: startsWith(t.basics.timeLimit) }).fill('20');
     await pickChapter(page, SEED_CHAPTER);
 
+    await openQuestion(page, 1);
     const one = card(page, 1);
     await one.getByRole('textbox', { name: t.card.text }).fill(QUESTION[0]);
     await one.getByRole('textbox', { name: fill(t.choice.option, { n: 1 }) }).fill('Hlavice');
@@ -218,7 +220,7 @@ When(
     await expect(six.getByText(SEED_MODEL)).toBeVisible();
     await chooseCorrectArea(six, 'Rovník');
 
-    await expect(page.getByText(t.check.ok)).toBeVisible();
+    await expect(page.getByRole('region', { name: t.check.title }).getByRole('status')).toContainText('Bez chyb');
     await page.getByRole('button', { name: t.bar.publish }).click();
     await expect(page).toHaveURL(/\/quizzes\/(?!new$)[^/]+$/, { timeout: 30_000 });
     exit.id = new URL(page.url()).pathname.split('/')[2]!;
@@ -306,9 +308,10 @@ When('otázku na model zodpoví jen písmenem a klávesnicí a zbylé otázky kr
       .getByRole('combobox', { name: p.player.matching.select.replace('{item}', left) })
       .selectOption({ label: right });
   await savedIn(page, matching);
-  // ASM-026 (#250): the order shown is saved when the student leaves the question (the move to question 6 below);
-  // verified at the next exit run (needs seed).
+  // ASM-026 (#1000): the order shown is an answer after "Pořadí je správně".
   await goToQuestion(page, 5);
+  await questionCard(page, 5).getByRole('button', { name: p.player.ordering.confirm, exact: true }).click();
+  await savedIn(page, questionCard(page, 5));
   // The model question by keyboard only: focus the number, Enter, then the letters with Tab/Space and arrows (#41).
   await questionNumber(page, 6).focus();
   await page.keyboard.press('Enter');
@@ -500,10 +503,13 @@ Then(
       await settle(page);
       await expect(h1(page)).toHaveText(r.results.titleTeacher);
       await expect(page.getByText(r.results.empty.title).or(page.getByText(r.results.noMatch.title))).toBeVisible();
-      await expect(page.getByText(exit.name)).toHaveCount(0);
+      // No result is listed and none is linked. The chip of her filter may name the quiz: every teacher sees every
+      // quiz (QZ-039).
+      await expect(page.getByRole('listitem').filter({ has: page.getByRole('heading', { level: 2 }) })).toHaveCount(0);
+      await expect(page.locator(`a[href*="${exit.resultId}"]`)).toHaveCount(0);
       await page.goto(`/quizzes/${exit.id}/results`);
       await settle(page);
-      await expect(page.getByText(r.overview.error)).toBeVisible();
+      await expect(page.getByText(texts.common.unavailable.title)).toBeVisible();
       await expect(page.getByRole('table')).toHaveCount(0);
     });
     const other = await apiAs(user);
@@ -549,8 +555,10 @@ When('učitelka {string} kvíz smaže', async ({ page, context, exit }, user: Te
   await settle(page);
   await expect(h1(page)).toHaveText(exit.name);
   await page.getByRole('button', { name: q.detail.teacher.delete, exact: true }).click();
-  const dialog = page.getByRole('alertdialog', { name: q.detail.teacher.deleteDialog.title });
-  await dialog.getByRole('button', { name: q.detail.teacher.delete, exact: true }).click();
+  const dialog = page.getByRole('alertdialog', {
+    name: q.detail.teacher.deleteDialog.title.replace('{name}', exit.name),
+  });
+  await dialog.getByRole('button', { name: q.detail.teacher.deleteDialog.confirm, exact: true }).click();
   await expect(dialog).toBeHidden();
   exit.deleted = true;
   const alice = await apiAs(user);
@@ -600,7 +608,7 @@ Then(
     await withPage(browser, teacher, async (page) => {
       await page.goto('/help/quiz-create');
       await settle(page);
-      await expect(h1(page)).toHaveText('Vytvořit kvíz');
+      await expect(h1(page)).toHaveText('Nový kvíz');
       await expect(page.locator('ol li').first()).toBeVisible();
       for (const picture of await page.locator('figure img').all()) {
         await picture.scrollIntoViewIfNeeded();

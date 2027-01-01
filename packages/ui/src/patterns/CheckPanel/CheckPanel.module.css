@@ -1,55 +1,47 @@
-/* Board MNahrani "Kontrola": a panel with a 2 px border in the worst severity (danger / warning), the counts line
-   in that colour, then the list with shaped icons (✗, !, ✓). */
+/* One quiet line: the name, what is left or the counts, the list on demand. Framed in danger only for what is broken. */
 .panel {
   display: grid;
-  gap: var(--mish-space-3);
-  padding: var(--mish-space-4);
+  gap: var(--mish-space-2);
+  padding: var(--mish-space-2) var(--mish-space-4);
   border: var(--mish-border-width) solid var(--mish-color-border);
   border-radius: var(--mish-radius-lg);
   background: var(--mish-color-surface);
-}
-
-.hasErrors,
-.hasWarnings {
-  padding: calc(var(--mish-space-4) - var(--mish-border-width-strong) + var(--mish-border-width));
-  border-width: var(--mish-border-width-strong);
 }
 
 .hasErrors {
   border-color: var(--mish-color-danger);
 }
 
-.hasWarnings {
-  border-color: var(--mish-color-warning);
-}
-
 .header {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--mish-space-1) var(--mish-space-3);
-  align-items: baseline;
+  gap: var(--mish-space-1) var(--mish-space-4);
+  align-items: center;
 }
 
-.title {
-  font-family: var(--mish-text-h3-family);
-  font-size: var(--mish-text-h3-size);
-  font-weight: var(--mish-text-h3-weight);
-  line-height: var(--mish-text-h3-line-height);
-}
-
-.subtitle,
-.hint {
-  color: var(--mish-color-ink-muted);
-  font-family: var(--mish-text-small-family);
-  font-size: var(--mish-text-small-size);
-  line-height: var(--mish-text-small-line-height);
-}
-
+.title,
 .summary {
   font-family: var(--mish-text-label-family);
   font-size: var(--mish-text-label-size);
   font-weight: var(--mish-text-label-weight);
   line-height: var(--mish-text-label-line-height);
+}
+
+.summary {
+  flex: 1 1 12rem;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.toggle {
+  margin-inline-start: auto;
+}
+
+.hint {
+  color: var(--mish-color-ink-muted);
+  font-family: var(--mish-text-small-family);
+  font-size: var(--mish-text-small-size);
+  line-height: var(--mish-text-small-line-height);
 }
 
 .list {
@@ -69,14 +61,16 @@
   padding-inline-start: var(--mish-space-6);
 }
 
-.toggle,
 .group {
   display: inline-flex;
   gap: var(--mish-space-2);
   align-items: center;
   max-inline-size: 100%;
   min-block-size: var(--mish-size-target-min);
+  padding: 0;
+  border: 0;
   border-radius: var(--mish-radius-md);
+  background: transparent;
   color: var(--mish-color-ink);
   font-family: var(--mish-text-label-family);
   font-size: var(--mish-text-label-size);
@@ -85,18 +79,6 @@
   text-align: start;
   overflow-wrap: anywhere;
   cursor: pointer;
-}
-
-.toggle {
-  padding-inline: var(--mish-space-3);
-  border: var(--mish-border-width) solid var(--mish-color-border-strong);
-  background: var(--mish-color-surface);
-}
-
-.group {
-  padding: 0;
-  border: 0;
-  background: transparent;
 }
 
 .chevron {
@@ -108,12 +90,8 @@
   transform: translateY(-25%) rotate(45deg);
 }
 
-[aria-expanded='true'] > .chevron {
+[aria-expanded='true'] .chevron {
   transform: translateY(25%) rotate(225deg);
-}
-
-.kinds {
-  overflow-wrap: anywhere;
 }
 
 .item {
@@ -136,6 +114,10 @@
   color: var(--mish-color-warning);
 }
 
+.info {
+  color: var(--mish-color-info);
+}
+
 .ok {
   color: var(--mish-color-success);
 }
@@ -144,8 +126,8 @@
   font-weight: var(--mish-text-body-strong-weight);
 }
 
-.linkButton {
-  display: inline;
+.textButton {
+  display: inline-block;
   padding: 0;
   border: 0;
   background: transparent;
@@ -155,4 +137,72 @@
   text-decoration: underline;
   text-underline-offset: 0.15em;
   cursor: pointer;
+}
+
+/* A word of what is left, and a link in a sentence: 24 px with a mouse, the whole line for touch. */
+.textButton,
+.link {
+  min-block-size: 1.5rem;
+}
+
+.findings {
+  display: grid;
+  gap: var(--mish-space-1);
+  margin: 0;
+  padding-inline-start: var(--mish-space-4);
+}
+
+.findings .textButton {
+  color: inherit;
+  font-weight: inherit;
+  text-align: start;
+
+  /* The bullet stays beside the first line of a sentence that wraps. */
+  vertical-align: top;
+}
+
+.panel.flat {
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+/* In a bar the counts speak for themselves: the name is read, not shown. */
+.flat .title {
+  position: absolute;
+  inline-size: var(--mish-border-width);
+  block-size: var(--mish-border-width);
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* With a list the counts and the sign are one small button: its press reaches all of it. */
+.flat .header:has(.toggle) {
+  position: relative;
+  flex-wrap: nowrap;
+  gap: var(--mish-space-2);
+  padding-inline-start: var(--mish-space-3);
+  border: var(--mish-border-width) solid var(--mish-color-border-strong);
+  border-radius: var(--mish-radius-md);
+}
+
+.hasErrors.flat .header:has(.toggle) {
+  border-color: var(--mish-color-danger);
+}
+
+.flat .summary {
+  flex-basis: 0;
+}
+
+.flat .toggle button::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+
+/* A word of what is left is pressed itself. */
+.flat .summary button {
+  position: relative;
+  z-index: var(--mish-z-header);
 }

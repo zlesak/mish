@@ -21,7 +21,7 @@ export function RequireRole({ role, children }: { role?: Role | undefined; child
   const failed = useSignInRedirect(anonymous && !down, undefined, true);
   if (state.status === 'restoring') return <AuthPending text={t('auth.checking')} />;
   if (anonymous) return down || failed ? <SignInUnavailable /> : <AuthPending text={t('signIn.redirecting')} />;
-  if (role && !hasRole(role)) return <ForbiddenPage />;
+  if (role && !hasRole(role)) return <ForbiddenPage role={role} />;
   // Same tree shape with and without the notice: the page (and the form state in it) must not remount.
   return (
     <>

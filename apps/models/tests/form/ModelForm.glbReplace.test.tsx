@@ -178,6 +178,12 @@ async function save(user: User, button = 'form.saveDraft') {
 }
 const others = ['OTHER_TEXTURE', 'OTHER_TEXTURE'];
 
+/** The findings are listed only when asked (CH-059). */
+const openList = async () => {
+  const toggle = await screen.findByRole('button', { name: t('check.list') });
+  if (toggle.getAttribute('aria-expanded') === 'false') await userEvent.click(toggle);
+};
+
 describe('#805 a replaced GLB', () => {
   it('with a texture of its own keeps "Přidat jako další texturu": no main texture, and it saves', async () => {
     const user = await newModel();
@@ -224,6 +230,7 @@ describe('#805 a replaced GLB', () => {
     await replace(user, file());
     await clean(4);
     expect(radios()).toHaveLength(2);
+    await openList();
     expect(areasOnMain()).toBeTruthy();
     expect(areasOnMain()!.textContent).toContain('jako hlavní jiný obrázek');
     await user.click(screen.getByRole<HTMLInputElement>('radio', { name: `${t('file.mainChoice')} svaly.jpg` }));
@@ -266,7 +273,7 @@ describe('#805 a replaced GLB', () => {
     await clean(2);
     await user.click(removeButton('treti.glb'));
     await user.click(await screen.findByRole('button', { name: t('file.removeModel.remove') }));
-    expect(await save(user, 'form.save')).toEqual(['MAIN_TEXTURE', 'OTHER_TEXTURE']);
+    expect(await save(user, 'form.saveDraft')).toEqual(['MAIN_TEXTURE', 'OTHER_TEXTURE']);
   });
 
   it('of a stored model keeps its own texture kept', async () => {
@@ -274,7 +281,7 @@ describe('#805 a replaced GLB', () => {
     await replace(user, glb('novy.glb'));
     await clean(2);
     expect(radios()).toEqual([]);
-    expect(await save(user, 'form.save')).toEqual(others);
+    expect(await save(user, 'form.saveDraft')).toEqual(others);
   });
 
   it.each([
@@ -295,6 +302,6 @@ describe('#805 a replaced GLB', () => {
       expect(screen.getByRole('list', { name: t('form.group.model') }).textContent).toContain('femur.glb'),
     );
     expect(radios()).toEqual([]);
-    expect(await save(user, 'form.save')).toEqual(others);
+    expect(await save(user, 'form.saveDraft')).toEqual(others);
   });
 });

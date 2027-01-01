@@ -227,7 +227,10 @@ export const ListOperationsResponse = zod
                             .string()
                             .optional()
                             .describe('Místo v archivu (cesta souboru nebo položka manifestu).'),
-                          params: zod.record(zod.string(), zod.unknown()).optional(),
+                          params: zod
+                            .record(zod.string(), zod.unknown())
+                            .optional()
+                            .describe('Parametry textu; u stránky `title` = její název v knize, má-li ho.'),
                         }),
                       )
                       .describe('Nepřevedené prvky; text skládá UI z katalogu podle `code` a `params`.'),
@@ -586,7 +589,10 @@ export const GetOperationResponse = zod
                       'Důvod, např. `UNSUPPORTED_ELEMENT`, `MISSING_HTML`, `IMAGE_TOO_LARGE`, `SVG_SANITIZED`,\n`MAIN_AREAS_DROPPED` (`params.count`, CH-041: kolik hlavních oblastí `replace` odebral).\n',
                     ),
                   source: zod.string().optional().describe('Místo v archivu (cesta souboru nebo položka manifestu).'),
-                  params: zod.record(zod.string(), zod.unknown()).optional(),
+                  params: zod
+                    .record(zod.string(), zod.unknown())
+                    .optional()
+                    .describe('Parametry textu; u stránky `title` = její název v knize, má-li ho.'),
                 }),
               )
               .describe('Nepřevedené prvky; text skládá UI z katalogu podle `code` a `params`.'),
@@ -972,7 +978,10 @@ export const CancelOperationResponse = zod
                       'Důvod, např. `UNSUPPORTED_ELEMENT`, `MISSING_HTML`, `IMAGE_TOO_LARGE`, `SVG_SANITIZED`,\n`MAIN_AREAS_DROPPED` (`params.count`, CH-041: kolik hlavních oblastí `replace` odebral).\n',
                     ),
                   source: zod.string().optional().describe('Místo v archivu (cesta souboru nebo položka manifestu).'),
-                  params: zod.record(zod.string(), zod.unknown()).optional(),
+                  params: zod
+                    .record(zod.string(), zod.unknown())
+                    .optional()
+                    .describe('Parametry textu; u stránky `title` = její název v knize, má-li ho.'),
                 }),
               )
               .describe('Nepřevedené prvky; text skládá UI z katalogu podle `code` a `params`.'),
@@ -1337,7 +1346,10 @@ export const RequestPersonalDataErasureResponse = zod
                       'Důvod, např. `UNSUPPORTED_ELEMENT`, `MISSING_HTML`, `IMAGE_TOO_LARGE`, `SVG_SANITIZED`,\n`MAIN_AREAS_DROPPED` (`params.count`, CH-041: kolik hlavních oblastí `replace` odebral).\n',
                     ),
                   source: zod.string().optional().describe('Místo v archivu (cesta souboru nebo položka manifestu).'),
-                  params: zod.record(zod.string(), zod.unknown()).optional(),
+                  params: zod
+                    .record(zod.string(), zod.unknown())
+                    .optional()
+                    .describe('Parametry textu; u stránky `title` = její název v knize, má-li ho.'),
                 }),
               )
               .describe('Nepřevedené prvky; text skládá UI z katalogu podle `code` a `params`.'),

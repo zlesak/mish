@@ -26,7 +26,7 @@ zapsaná v issues; přehled s odkazy je v [`docs/adr/README.md`](../adr/README.m
 | #113 – změnu vlastníka dělá jen `admin` | Akce `change-owner`. |
 | [D1](../adr/README.md#rozhodnutí-m0) (#111) – cizí kapitolu, model a kvíz upravuje, publikuje, maže a předává jen vlastník a správce (#45 varianta B) | `*.edit-others`, `*.publish-others`, `*.delete-others`: teacher ne, admin ano; obsah bez vlastníka jen správce. |
 | [D2](../adr/README.md#rozhodnutí-m0) (#65) – `admin` nezahrnuje `teacher` | Tvorba obsahu (`*.create`, `group.create`, import) jen `teacher`. |
-| [D5](../adr/README.md#rozhodnutí-m0) (#119) – publikování kapitoly založí zpřístupnění „všem přihlášeným“ | `chapter.publish-*` (`publishChapter`, `unpublishChapter`), CRS-013. |
+| [D5](../adr/README.md#rozhodnutí-m0) (#119), změněno v #990 – publikování kapitoly samo nikomu nic nezpřístupní; „všem přihlášeným“ jen výslovnou volbou | `chapter.publish-*` (`publishChapter`, `unpublishChapter`), CRS-013. |
 | [ADR 0005](../adr/0005-obsah-v1.md) (R27, R30, R32, R35, R36) – obsah v1 | `chapter.read-others` pro učitele `allow` (R35, Q10 u kapitol), `?version=` u `DELETE` (R36, Q8), `model.upload-file` (R30), `model.read-usage` (R27), `user.read-teachers` (R32). |
 | [ADR 0006](../adr/0006-kvizy-v1.md) (R41, R44, R47, R48, R49) – kvízy v1 | `quiz.read-questions` (otázky jen učitel a správce, R41), `quiz.read-others` pro učitele `allow` (Q10 A), Q11 A v podmínce `chapter-access`, Q16 `deny`, objekt `attempt` (vlastní pokus, cizí 404), `result.*` s `quiz-owner`, správce čte výsledky s auditem (Q4). |
 | [ADR 0007](../adr/0007-rozsireni-v11.md) (R55, R56, R58, R61–R64) – rozšíření v1.1 | `chapter.reading-progress` (jen vlastní postup, nepřístupná kapitola 404), `chapter.upload-image` a `chapter.read-image` (přístup přes kapitolu), Q14 B (`group.read-others` učitel `deny` 404), `group.join-by-code` (kód kontroluje modul), `user.read-students` (samostatná operace `searchStudents`), `attempt.list-own`, `quiz.list-issues`, `model.preview-impact`, `model.read-previous-tree` (od V11-9 u `downloadModelFile`); nové akce u obsluhovaných operací mají do implementace `operations: []` (fail closed). |
@@ -174,7 +174,7 @@ Podmínky (generováno ze stejné mapy jako tabulka):
 
 | Akce | Operace | student | teacher | admin | Změna proti starému systému |
 |---|---|---|---|---|---|
-| `chapter.read-granted` | `listChapters`, `getChapter`, `getChapterSummary`, `searchChapters` | **ano** – publikované, zpřístupněno | **ano** – publikované, zpřístupněno | **ano** – publikované, zpřístupněno | Dnes vidí každou kapitolu každý přihlášený. Publikování kapitoly samo založí zpřístupnění „všem přihlášeným“ (D5, CRS-013), takže bez dalšího nastavení je chování stejné jako dnes. |
+| `chapter.read-granted` | `listChapters`, `getChapter`, `getChapterSummary`, `searchChapters` | **ano** – publikované, zpřístupněno | **ano** – publikované, zpřístupněno | **ano** – publikované, zpřístupněno | Dnes vidí každou kapitolu každý přihlášený. Nově publikovanou kapitolu uvidí student až se zpřístupněním, které zvolí učitel (CRS-013, #990). |
 | `chapter.read-own` | `listChapters`, `getChapter`, `getChapterSummary`, `searchChapters` | ne | **ano** – vlastník | ne |  |
 | `chapter.read-others` | `listChapters`, `getChapter`, `getChapterSummary`, `searchChapters` | ne (404) | **ano** – cizí | **ano** – cizí | Nové – starý systém koncepty ani zpřístupnění nemá. |
 | `chapter.create` | `createChapter` | ne | **ano** | ne |  |
@@ -219,7 +219,7 @@ Podmínky (generováno ze stejné mapy jako tabulka):
 | `model.read-problem-areas` | `getModelProblemAreas` (AN-5) | ne | **ano** – vlastník | **ano** | Nové ve fázi 3 (ADR 0008). |
 | `model.read-selection-heatmap` | `getModelSelectionHeatmap` (PV-9) | ne | **ano** – vlastník | **ano** | Nové po v1 (#326). |
 | `quiz.read-granted` | `listQuizzes`, `getQuizSummary` | **ano** – publikované, kapitola zpřístupněna | **ano** – publikované, kapitola zpřístupněna | **ano** – publikované, kapitola zpřístupněna | Dnes vidí každý kvíz každý přihlášený. |
-| `quiz.read-own` | `listQuizzes`, `getQuizSummary` | ne | **ano** – vlastník | ne |  |
+| `quiz.read-own` | `listQuizzes`, `getQuizSummary` | ne | **ano** – vlastník | **ano** – vlastník |  |
 | `quiz.read-others` | `listQuizzes`, `getQuizSummary` | ne (404) | **ano** – cizí | **ano** – cizí | Nové – starý systém koncepty ani zpřístupnění nemá. |
 | `quiz.read-questions` | `getQuiz` | ne | **ano** | **ano** | Dnes čte otázky kvízu každý přihlášený (náhled bez klíče). |
 | `quiz.read-answer-key` | `getQuizWithAnswers` | ne | **ano** – vlastník | **ano** | Dnes stačí role create_quiz pro jakýkoli kvíz; nově vlastník s rolí teacher a správce. |
@@ -238,8 +238,8 @@ Podmínky (generováno ze stejné mapy jako tabulka):
 | `attempt.take` | `getQuizAttemptState`, `getQuizAttempt`, `saveAttemptAnswer`, `submitQuizAttempt` | **ano** – vlastní | **ano** – vlastní | **ano** – vlastní | Nové – starý systém pokus klíčuje dvojicí uživatel + kvíz a stav pokusu nevystavuje. |
 | `attempt.access-others` | `getQuizAttemptState`, `getQuizAttempt`, `saveAttemptAnswer`, `submitQuizAttempt` | ne (404) | ne (404) | ne (404) |  |
 | `attempt.list-own` | `listMyAttempts` | **ano** – vlastní | **ano** – vlastní | **ano** – vlastní | Nové ve v1.1. |
-| `result.read-own` | `listQuizResults`, `getQuizResult`, `getQuizResultSummary` | **ano** – vlastní | **ano** – vlastní | **ano** – vlastní |  |
-| `result.read-others` | `listQuizResults`, `getQuizResult`, `getQuizResultSummary` | ne | **ano** – vlastník kvízu | **ano** | Dnes vidí učitel výsledky všech kvízů (AUTH-014); nově jen kvízů, které vlastní (R49); výsledky podle kurzu v1.1 (Q12). |
+| `result.read-own` | `listQuizResults`, `listQuizResultStudents`, `getQuizResult`, `getQuizResultSummary` | **ano** – vlastní | **ano** – vlastní | **ano** – vlastní |  |
+| `result.read-others` | `listQuizResults`, `listQuizResultStudents`, `getQuizResult`, `getQuizResultSummary` | ne | **ano** – vlastník kvízu | **ano** | Dnes vidí učitel výsledky všech kvízů (AUTH-014); nově jen kvízů, které vlastní (R49); výsledky podle kurzu v1.1 (Q12). |
 | `result.read-correct-answers` | `getQuizResult` | **ano** – vlastní, kvíz ukazuje odpovědi | **ano** – vlastník kvízu | **ano** | Dnes výsledek správné odpovědi neukazuje nikomu. |
 | `result.read-overview` | `getQuizResultsOverview` | ne | **ano** – vlastník kvízu | **ano** | Nové. |
 | `result.filter-group` | – (rozhoduje modul po bráně: `listQuizResults`, `getQuizResultsOverview` s `groupId`, PV-5; `getQuizStudyImpact` filtr nemá – diferencování, ADR 0009 R87 dodatek) | ne | **ano** – vlastník skupiny | **ano** | Nové po v1 (#229). |
@@ -260,6 +260,7 @@ Podmínky (generováno ze stejné mapy jako tabulka):
 | `group.create` | `createGroup` | ne | **ano** | ne |  |
 | `group.edit` | `updateGroup`, `addGroupMembers`, `removeGroupMember`, `createGroupJoinCode`, `deleteGroupJoinCode` | ne | **ano** – vlastník skupiny, ruční skupina | **ano** – ruční skupina |  |
 | `group.delete` | `deleteGroup` | ne | **ano** – vlastník skupiny, ruční skupina | **ano** – ruční skupina |  |
+| `group.change-owner` | `changeGroupOwner` | ne | ne | **ano** – ruční skupina | Nové (#1025). |
 | `group.join-by-code` | `joinGroup` | **ano** | **ano** | **ano** |  |
 | `group.sync` | – (chybí v kontraktu) | nikdo | nikdo | nikdo |  |
 | `enrollment.read-own` | `listMyEnrollments` | **ano** – vlastní zápis | **ano** – vlastní zápis | **ano** – vlastní zápis |  |

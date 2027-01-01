@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { MAX_USER_QUERY, shortenQuery } from '@mish/api-client';
 import { useSearchTeachers } from '@mish/api-client/users';
 import { useFullSearchNote, useTranslation } from '@mish/i18n';
 import { Button } from '@mish/ui/button';
-import { isSearchable } from '@mish/access';
+import { isSearchable, useListFocus } from '@mish/access';
 import { LazySection, lazyRetry } from '@mish/ui/notification';
 import { useProblemText } from './common/problem';
 import { useDebounced } from './manage';
@@ -14,6 +14,7 @@ const SelectDialog = lazyRetry(() => import('@mish/ui/select-dialog').then((m) =
 /** The most owners a course has (CourseUpdate.ownerIds maxItems 50, CRS-031). */
 const MAX_OWNERS = 50;
 const removeId = (ownerId: string) => `course-owner-remove-${ownerId}`;
+const same = (ownerId: string) => ownerId;
 const ADD_OWNER_ID = 'course-owner-add';
 
 /**
@@ -43,17 +44,8 @@ export function OwnersSection({
   const search = useDebounced(shortenQuery(query, MAX_USER_QUERY).text);
   const found = useSearchTeachers({ q: search }, { query: { enabled: picking && isSearchable(search) } });
   const last = ownerIds.length <= 1;
-  // #385 (as ChapterOrder): the removed row took its focused "Odebrat" with it, so the keyboard moves to the row now in
-  // its place (or the one above), and to "Přidat spoluvlastníka" when that one is off (the last owner) – never <body>.
-  const removedAtRef = useRef<number | null>(null);
-  useEffect(() => {
-    const at = removedAtRef.current;
-    if (at === null) return;
-    removedAtRef.current = null;
-    const neighbour = ownerIds[Math.min(at, ownerIds.length - 1)];
-    const button = neighbour ? document.getElementById(removeId(neighbour)) : null;
-    (button && !button.hasAttribute('disabled') ? button : document.getElementById(ADD_OWNER_ID))?.focus();
-  }, [ownerIds]);
+  // A removed row takes its focused "Odebrat" with it; the neighbour's is off for the last owner (useListFocus).
+  const markRemoved = useListFocus(ownerIds, { idOf: same, buttonId: removeId, fallbackId: ADD_OWNER_ID });
   const items = (found.data ?? [])
     .filter((teacher) => !ownerIds.includes(teacher.id))
     .map((teacher) => ({
@@ -80,7 +72,7 @@ export function OwnersSection({
               isDisabled={last}
               aria-label={t('owners.remove', { name: ownerName(id) })}
               onPress={() => {
-                removedAtRef.current = ownerIds.indexOf(id);
+                markRemoved({ at: ownerIds.indexOf(id) });
                 onChange(ownerIds.filter((owner) => owner !== id));
               }}
             >
@@ -93,7 +85,7 @@ export function OwnersSection({
       <div className={styles.actions}>
         <Button
           id={ADD_OWNER_ID}
-          variant="secondary"
+          variant="quiet"
           isDisabled={ownerIds.length >= MAX_OWNERS}
           onPress={() => {
             setQuery('');

@@ -12,7 +12,7 @@ import type { TestUser } from '../lib/keycloak';
 import { readSeed } from '../lib/seed';
 import { settle } from '../lib/routes';
 import { useSession } from '../lib/session';
-import { catalogText } from '../lib/texts';
+import { catalogText, formatText } from '../lib/texts';
 
 interface Scenario {
   chapter: { id: string; name: string; version: number };
@@ -42,7 +42,9 @@ const test = base.extend<{ scenario: Scenario }>({
       }
       const name = `Kapitola skupin ${run} (e2e)`;
       const created = await createChapterViaApi(alice, { name, modelId });
-      const published = await alice.post(`/api/chapters/${created.id}/publish`, { data: { version: created.version } });
+      const published = await alice.post(`/api/chapters/${created.id}/publish`, {
+        data: { version: created.version, access: { audience: 'all-authenticated' } },
+      });
       if (!published.ok()) throw new Error(`publish chapter: ${published.status()} ${await published.text()}`);
       const scenario: Scenario = {
         chapter: { id: created.id, name, version: created.version },
@@ -110,11 +112,11 @@ When('přidá do skupiny studenta {string}', async ({ page }, login: string) => 
     .getByRole('list', { name: t('groups:detail.add.results') })
     .getByRole('listitem')
     .filter({
-      hasText: `login ${login}`,
+      hasText: formatText(t('groups:detail.members.login'), { login }),
     });
   await hit.getByRole('button', { name: /^Přidat do skupiny/ }).click();
   const members = page.getByRole('list', { name: t('groups:detail.members.list') });
-  await expect(members).toContainText(`login ${login}`);
+  await expect(members).toContainText(formatText(t('groups:detail.members.login'), { login }));
 });
 
 When(
@@ -155,8 +157,8 @@ Then('student {string} kapitolu vidí', async ({ page, context, scenario }, user
 Then('student {string} kapitolu nevidí', async ({ page, context, scenario }, user: TestUser) => {
   await switchTo(context, user);
   await open(page, `/chapters/${scenario.chapter.id}`);
-  await expect(page.getByRole('heading', { level: 1, name: t('chapters:reader.error.title') })).toBeVisible();
-  await expect(page.getByText(t('chapters:reader.error.missing'))).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: t('common:unavailable.title') })).toBeVisible();
+  await expect(page.getByText(t('common:unavailable.text'))).toBeVisible();
 });
 
 When('učitel {string} vygeneruje skupině kód pro zápis', async ({ page, context, scenario }, user: TestUser) => {

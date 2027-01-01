@@ -45,6 +45,8 @@
         "file": {
           "url": "/api/docs/images/group-join-form.webp"
         },
+        "width": 1280,
+        "height": 800,
         "alt": "Okno Zapsat se kódem s polem Kód pro zápis a tlačítkem Zapsat se",
         "caption": "Zápis do skupiny kódem",
         "withBorder": true

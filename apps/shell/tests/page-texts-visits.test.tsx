@@ -24,7 +24,13 @@ vi.mock('../../../packages/i18n/locales/en/landing.json', async (original) => {
   if (offline.landing) throw new Error('Loading chunk failed.');
   return original();
 });
-vi.mock('../src/errors/PartFailed', () => ({ PageFailed: () => <p role="alert">failed page</p> }));
+vi.mock('../src/errors/PartFailed', () => ({
+  PageFailed: ({ code }: { code?: string }) => (
+    <p role="alert">
+      failed page<code>{code}</code>
+    </p>
+  ),
+}));
 vi.mock('../src/observability/rum', () => ({ reportBoundaryError }));
 
 afterEach(cleanup);
@@ -58,6 +64,10 @@ it('offers one retry only, on the page itself, and asks again on the next visit'
   expect(screen.getAllByRole('alert')).toHaveLength(1);
   // Reported once, and nothing is asked for again while the visit goes on.
   expect(reportBoundaryError).toHaveBeenCalledOnce();
+  // #993: with the code the page shows.
+  const shown = document.querySelector('code')!.textContent;
+  expect(shown).toMatch(/^[0-9A-F]{4}-[0-9A-F]{4}$/);
+  expect(reportBoundaryError).toHaveBeenLastCalledWith(expect.any(Error), shown);
   const asked = offline.asked;
   await act(async () => first.rerender(tree(i18n, 'info')));
   await act(() => new Promise((done) => setTimeout(done, 50)));

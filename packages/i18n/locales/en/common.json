@@ -1,4 +1,7 @@
 {
+  "date": {
+    "unfinished": "The date is not complete or does not exist. Fill in day, month and year, or clear the field."
+  },
   "points": "{count, plural, one {# point} other {# points}}",
   "filterCombo": {
     "placeholder": "Search…",
@@ -52,5 +55,34 @@
       "text": "The server has not confirmed yet that your changes are saved. If you leave, they may not be. If you stay, you will see here how the save ended.",
       "leave": "Leave"
     }
+  },
+  "sidePanel": {
+    "width": "Panel width",
+    "value": "{percent, number}% of the width"
+  },
+  "fault": {
+    "code": "Code for the administrator",
+    "hint": "If it happens again, send the administrator this code.",
+    "copy": "Copy the details",
+    "copied": "The details are copied.",
+    "copyFailed": "Copying did not work. Please write the code down.",
+    "report": "MISH – fault report",
+    "request": "Request",
+    "answer": "Server answer",
+    "time": "Time",
+    "address": "Page"
+  },
+  "unavailable": {
+    "title": "You cannot open this content",
+    "text": "It may not be available to you yet, it may have been withdrawn or deleted, or the link is incomplete.",
+    "code": "Do you have a code from your teacher? Join with it.",
+    "join": "Join with a code"
+  },
+  "delete": {
+    "keep": "Keep",
+    "goes": "This is deleted:",
+    "stays": "This stays:",
+    "close": "Close",
+    "pending": "Deleting…"
   }
 }

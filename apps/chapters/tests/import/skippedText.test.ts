@@ -52,6 +52,13 @@ describe('skippedText', () => {
     expect(notConverted([{ code: 'SVG_SANITIZED' }, { code: 'MISSING_IMAGE' }])).toEqual([{ code: 'MISSING_IMAGE' }]);
   });
 
+  it('a page that did not fit is told apart from the rest being cut off', () => {
+    const t = languages['cs']!.getFixedT('cs', 'chapters');
+    const page = skippedText(t, { code: 'CONTENT_LIMIT', params: { reason: 'document' } });
+    expect(page).toBe('Stránka se nevešla do limitu velikosti kapitoly');
+    expect(skippedText(t, { code: 'CONTENT_LIMIT', params: { reason: 'blocks' } })).not.toBe(page);
+  });
+
   it('MAIN_AREAS_DROPPED does not claim that no subchapter has the same name (two may share it)', () => {
     const t = languages['cs']!.getFixedT('cs', 'chapters');
     expect(skippedText(t, { code: 'MAIN_AREAS_DROPPED', params: { count: 1 } })).not.toMatch(/stejn/);

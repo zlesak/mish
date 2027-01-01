@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { failureOutcome, isApiError, useAction } from '@mish/api-client';
+import { failureOutcome, isApiError } from '@mish/api-client';
+import { useConfirmedWrite } from '@mish/access';
 import {
   deleteChapterAccessGrant,
   getListChapterAccessGrantsQueryKey,
@@ -17,7 +18,7 @@ import { Skeleton } from '@mish/ui/skeleton';
 import { StatusBadge } from '@mish/ui/status-badge';
 import { showToast } from '@mish/ui/toast';
 import { useProblemText } from '../common/problem';
-import { idTail, isRemovable, needsGrantWarning } from './access-grants';
+import { intervalLabel, isRemovable, needsGrantWarning, targetLabel } from './access-grants';
 import { COURSE_GROUPS_HREF } from '@mish/course-context';
 import styles from './AccessPanel.module.css';
 
@@ -48,9 +49,8 @@ export default function AccessPanel({ chapter }: { chapter: Chapter }) {
   const chapterId = chapter.id ?? '';
   const grants = useListChapterAccessGrants(chapterId, { query: { enabled: chapterId !== '' } });
   const [adding, setAdding] = useState(false);
-  const [removing, setRemoving] = useState<ChapterAccessGrant | null>(null);
-  const [removeError, setRemoveError] = useState<string | null>(null);
-  const removal = useAction();
+  const removal = useConfirmedWrite<ChapterAccessGrant>();
+  const { target: removing, setTarget: setRemoving, error: removeError, setError: setRemoveError } = removal;
   // Where the keyboard goes when what had it (the closed form, the removed row) is gone: the heading, or the add button.
   const refocusRef = useRef<null | 'heading' | 'add'>(null);
   const [focusTick, setFocusTick] = useState(0);
@@ -73,65 +73,44 @@ export default function AccessPanel({ chapter }: { chapter: Chapter }) {
 
   const reload = () => queryClient.invalidateQueries({ queryKey: getListChapterAccessGrantsQueryKey(chapterId) });
 
-  const targetLabel = (grant: ChapterAccessGrant) => {
-    const { target } = grant;
-    if (target.type === 'all-authenticated') return t('target.all');
-    if (target.type === 'group')
-      return grant.groupName ? t('target.group', { name: grant.groupName }) : t('target.groupHidden');
-    const name = grant.userName || names.get(target.userId ?? '');
-    return name ? t('target.user', { name }) : t('target.userUnknown', { tail: idTail(target.userId ?? '') });
-  };
-
-  const intervalLabel = (grant: ChapterAccessGrant) => {
-    const from = grant.validFrom ? format.date(grant.validFrom) : null;
-    const to = grant.validTo ? format.date(grant.validTo) : null;
-    if (from && to) return t('interval.range', { from, to });
-    if (from) return t('interval.from', { from });
-    if (to) return t('interval.to', { to });
-    return t('interval.always');
-  };
+  const labelOf = (grant: ChapterAccessGrant) => targetLabel(t, grant, names.get(grant.target.userId ?? ''));
 
   const closeRemove = () => {
     // The row left the list while the dialog was open: its button cannot take the keyboard back.
     if (removing && (grants.isError || !grants.data?.some((g) => g.id === removing.id))) askFocus('heading');
     setRemoving(null);
-    setRemoveError(null);
+    setRemoveError('');
   };
-  const confirmRemove = async () => {
-    if (!removing) return;
-    setRemoveError(null);
-    if (!navigator.onLine) return setRemoveError(t('offline'));
-    /** `gone`: the server holds no such grant and did not say that this press removed it. */
-    const removed = async (gone = false) => {
-      showToast(gone ? { tone: 'info', title: t('remove.gone') } : { tone: 'success', title: t('remove.done') });
-      setRemoving(null);
-      setRemoveError(null);
-      await reload();
-      askFocus('heading');
-    };
-    const send = async () => {
-      try {
-        await deleteChapterAccessGrant(chapterId, removing.id);
-        await removed();
-      } catch (failure) {
+  const confirmRemove = () =>
+    removal.write(t('offline'), ({ id }) => {
+      /** `gone`: the server holds no such grant and did not say that this press removed it. */
+      const removed = async (gone: boolean) => {
+        showToast(gone ? { tone: 'info', title: t('remove.gone') } : { tone: 'success', title: t('remove.done') });
+        setRemoving(null);
+        setRemoveError('');
+        await reload();
+        askFocus('heading');
+      };
+      return {
+        send: () => deleteChapterAccessGrant(chapterId, id),
         // A 404 is also the answer to whoever may no longer see the chapter: the list tells which it is.
-        const gone = isGone(failure);
-        if (gone || failureOutcome(failure) === 'unanswered') {
+        unsure: (failure) => isGone(failure) || failureOutcome(failure) === 'unanswered',
+        holds: async () => {
           // #679: the list is read again; without the grant there, it was removed.
           // eslint-disable-next-line mish/no-dropped-rejection -- without the list the outcome is said to be unknown below
           const found = await listChapterAccessGrants(chapterId).catch(() => undefined);
-          if (found && !found.some((g) => g.id === removing.id)) return await removed(gone);
-          if (gone) return setRemoveError(problemText(failure));
+          return !!found && !found.some((g) => g.id === id);
+        },
+        done: (answer) => removed('lost' in answer && isGone(answer.lost)),
+        unknown: (failure) => {
+          if (isGone(failure)) return setRemoveError(problemText(failure));
           setRemoveError(`${t('remove.unknown')}. ${t('retrySafe')}`);
           void reload();
-        } else if (isInherited(failure)) {
-          // An inherited grant is never offered, but a stale list may still ask: the server's word wins (CRS-016…019).
-          setRemoveError(t('remove.inherited'));
-        } else setRemoveError(problemText(failure));
-      }
-    };
-    void removal.run(send);
-  };
+        },
+        // An inherited grant is never offered, but a stale list may still ask: the server's word wins (CRS-016…019).
+        refused: (failure) => setRemoveError(isInherited(failure) ? t('remove.inherited') : problemText(failure)),
+      };
+    });
 
   const list = grants.data ?? [];
   return (
@@ -177,9 +156,9 @@ export default function AccessPanel({ chapter }: { chapter: Chapter }) {
               {list.map((grant) => (
                 <li key={grant.id} className={styles.row}>
                   <div className={styles.main}>
-                    <p className={styles.target}>{targetLabel(grant)}</p>
+                    <p className={styles.target}>{labelOf(grant)}</p>
                     <p className={styles.meta}>
-                      <span>{intervalLabel(grant)}</span>
+                      <span>{intervalLabel(t, format, grant)}</span>
                       <StatusBadge
                         tone={grant.active ? 'success' : 'neutral'}
                         label={grant.active ? t('status.active') : t('status.inactive')}
@@ -189,8 +168,8 @@ export default function AccessPanel({ chapter }: { chapter: Chapter }) {
                   </div>
                   {isRemovable(grant) ? (
                     <Button
-                      variant="secondary"
-                      aria-label={t('remove.label', { target: targetLabel(grant) })}
+                      variant="quiet"
+                      aria-label={t('remove.label', { target: labelOf(grant) })}
                       onPress={() => setRemoving(grant)}
                     >
                       {t('remove.button')}
@@ -206,7 +185,7 @@ export default function AccessPanel({ chapter }: { chapter: Chapter }) {
       <div className={styles.toolbar}>
         <Button
           id="access-add"
-          variant="secondary"
+          variant="quiet"
           aria-expanded={adding}
           aria-controls="access-form"
           onPress={() => setAdding(!adding)}
@@ -248,17 +227,13 @@ export default function AccessPanel({ chapter }: { chapter: Chapter }) {
             <Button variant="secondary" onPress={closeRemove}>
               {t('remove.cancel')}
             </Button>
-            <Button
-              isPending={removal.pending !== null}
-              pendingLabel={t('remove.pending')}
-              onPress={() => void confirmRemove()}
-            >
+            <Button isPending={removal.pending} pendingLabel={t('remove.pending')} onPress={confirmRemove}>
               {t('remove.confirm')}
             </Button>
           </>
         )}
       >
-        {removing ? <p>{t('remove.target', { target: targetLabel(removing) })}</p> : null}
+        {removing ? <p>{t('remove.target', { target: labelOf(removing) })}</p> : null}
         <p>{t('remove.text')}</p>
         {removeError ? <p role="alert">{removeError}</p> : null}
       </LazyDialog>

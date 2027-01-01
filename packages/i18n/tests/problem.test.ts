@@ -15,7 +15,20 @@ describe('problem texts from the catalog (KD-02)', () => {
   it('builds the text from code + params, plurals included', async () => {
     const instance = await createI18n({ language: 'cs' });
     const problem = { code: 'MODEL_IN_USE', params: { chapters: [{ id: 'a' }, { id: 'b' }], quizzes: [{ id: 'q' }] } };
-    expect(problemMessage(instance, problem)).toBe('Model nelze smazat, protože ho používá 2 kapitoly a 1 kvíz.');
+    expect(problemMessage(instance, problem)).toBe('Model nelze smazat, protože ho používají 2 kapitoly a 1 kvíz.');
+  });
+
+  it.each([
+    [1, 0, 'cs', 'Model nelze smazat, protože ho používá 1 kapitola.'],
+    [0, 2, 'cs', 'Model nelze smazat, protože ho používají 2 kvízy.'],
+    [5, 0, 'cs', 'Model nelze smazat, protože ho používá 5 kapitol.'],
+    [2, 0, 'cs', 'Model nelze smazat, protože ho používají 2 kapitoly.'],
+    [2, 0, 'en', 'The model cannot be deleted because 2 chapters use it.'],
+    [0, 1, 'en', 'The model cannot be deleted because 1 quiz uses it.'],
+  ] as const)('leaves out a zero count (%i chapters, %i quizzes, %s)', async (chapters, quizzes, language, text) => {
+    const instance = await createI18n({ language });
+    const params = { chapters: Array(chapters).fill({ id: 'a' }), quizzes: Array(quizzes).fill({ id: 'q' }) };
+    expect(problemMessage(instance, { code: 'MODEL_IN_USE', params })).toBe(text);
   });
 
   it('never shows detail; an unknown code gets the INTERNAL_ERROR text', async () => {

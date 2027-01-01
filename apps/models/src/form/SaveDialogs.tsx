@@ -1,7 +1,7 @@
 // The questions of the form's save: publish despite warnings, leave with unsaved work, and a model someone else changed.
 import { useTranslation } from '@mish/i18n';
 import { Button } from '@mish/ui/button';
-import type { useLeaveGuard } from '@mish/ui/leave-guard';
+import { LeaveGuardDialog, type useLeaveGuard } from '@mish/ui/leave-guard';
 import { LazyDialog } from '@mish/ui/notification';
 import type { FormFinding } from './files';
 import { findingText } from './findingText';
@@ -9,14 +9,14 @@ import { findingText } from './findingText';
 export function WarningsDialog({
   open,
   warnings,
-  editing,
+  published,
   onClose,
   onSaveDraft,
   onPublish,
 }: {
   open: boolean;
   warnings: readonly FormFinding[];
-  editing: boolean;
+  published: boolean;
   onClose: () => void;
   onSaveDraft: () => void;
   onPublish: () => void;
@@ -35,7 +35,7 @@ export function WarningsDialog({
             {t('form.warningsDialog.back')}
           </Button>
           <Button variant="quiet" onPress={onSaveDraft}>
-            {editing ? t('form.save') : t('form.saveDraft')}
+            {t('form.saveDraft')}
           </Button>
           <Button onPress={onPublish}>{t('form.warningsDialog.publish')}</Button>
         </>
@@ -48,6 +48,7 @@ export function WarningsDialog({
         ))}
       </ul>
       <p>{t('form.warningsDialog.later')}</p>
+      {published ? null : <p>{t('whoSees')}</p>}
     </LazyDialog>
   );
 }
@@ -76,29 +77,16 @@ export function LeaveDialog({
         leaveLabel: t('form.leave.leave'),
       };
 
+  // The same words in the same order as in the other editors (NAV-028).
   return (
-    <LazyDialog
-      question={{
-        ...leaveQuestion,
-        stayLabel: t('form.leave.stay'),
-        onLeave: guard.leave,
-      }}
+    <LeaveGuardDialog
       isOpen={guard.pending !== null}
-      onOpenChange={(open) => !open && guard.stay()}
-      role="alertdialog"
-      title={leaveQuestion.title}
+      {...leaveQuestion}
       closeLabel={t('common.close')}
-      actions={() => (
-        <>
-          <Button variant="secondary" onPress={guard.leave}>
-            {leaveQuestion.leaveLabel}
-          </Button>
-          <Button onPress={guard.stay}>{t('form.leave.stay')}</Button>
-        </>
-      )}
-    >
-      <p>{leaveQuestion.text}</p>
-    </LazyDialog>
+      stayLabel={t('form.leave.stay')}
+      onStay={guard.stay}
+      onLeave={guard.leave}
+    />
   );
 }
 

@@ -11,6 +11,7 @@ import {
   MODEL_RENDERED_MARK,
   ThreeJSScene,
 } from '../../src/scene/ThreeJSScene';
+import type { MaskOptions } from '../../src/scene/TextureManager';
 import { SceneSetup } from '../../src/scene/SceneSetup';
 import { createStageControl } from '../../src/scene/StageControl';
 import type { SceneCallbacks } from '../../src/scene/types';
@@ -63,6 +64,8 @@ function focusAt(target: [number, number, number], extra: Partial<AreaFocus> = {
   const distance = extra.distance ?? 2;
   return {
     target,
+    look: target,
+    framing: { modelRadius: 1, depth: 0, window: 0.5, compact: 0, reach: [] },
     normal: [0, 0, 1],
     direction: [0, 0, 1],
     distance,
@@ -204,9 +207,8 @@ describe('ThreeJSScene', () => {
       currentModel.id,
       expect.any(Function),
       { Authorization: 'Bearer token-1' },
-      expect.any(Function),
-      expect.any(AbortSignal),
-      undefined, // no textures on their way
+      // No textures on their way.
+      { onProgress: expect.any(Function), signal: expect.any(AbortSignal), textures: undefined },
     );
     expect(textureManager.switchToMainTexture).not.toHaveBeenCalled();
     expect(fitCameraToModel).not.toHaveBeenCalledWith(currentModel.id);
@@ -535,15 +537,22 @@ describe('ThreeJSScene', () => {
       'mask-1',
       currentModel,
       { Authorization: 'Bearer token-1' },
-      expect.any(Function),
-      expect.any(AbortSignal),
-      // What a replacement of a shown texture needs (#805).
-      expect.any(Function),
-      expect.any(Function),
+      {
+        onProgress: expect.any(Function),
+        signal: expect.any(AbortSignal),
+        // What a replacement of a shown texture needs (#805).
+        ready: expect.any(Function),
+        sourceOf: expect.any(Function),
+      },
     );
     expect(textureManager.switchOtherTexture).toHaveBeenCalled();
     expect(textureManager.switchToMainTexture).toHaveBeenCalled();
-    expect(flyTo).toHaveBeenCalledWith(new THREE.Vector3(1, 1, 3), new THREE.Vector3(1, 1, 1), expect.any(Function));
+    expect(flyTo).toHaveBeenCalledWith(
+      new THREE.Vector3(1, 1, 3),
+      new THREE.Vector3(1, 1, 1),
+      expect.any(Function),
+      'orbit',
+    );
     expect(onAreaFocus).toHaveBeenCalledWith(
       expect.objectContaining({ modelId: 'model-1', textureId: 'mask-1', color: '#ff0000' }),
     );
@@ -561,7 +570,7 @@ describe('ThreeJSScene', () => {
       focus: Promise.resolve(focusAt([1, 1, 1])),
     });
 
-    await subject.applyMaskToMainTexture('model-1', 'mask-1', '#ff0000', 0.4, null, 'shown', true);
+    await subject.applyMaskToMainTexture('model-1', 'mask-1', '#ff0000', 0.4, { base: 'shown', keepView: true });
     await subject.areaFocusSettled();
 
     expect(flyTo).not.toHaveBeenCalled();
@@ -701,11 +710,12 @@ describe('#268 camera to the area', () => {
     await subject.applyMaskToMainTexture('model-1', 'mask-1', '#ff0000', 0.4);
     await subject.areaFocusSettled();
 
-    expect(textureManager.applyMaskToMainTexture.mock.calls[0]![7]).toEqual({
+    expect((textureManager.applyMaskToMainTexture.mock.calls[0]![4] as MaskOptions).view).toEqual({
       fovY: Math.PI / 4,
       aspect: 1.5,
       minDistance: 0.01,
       maxDistance: 100,
+      preferred: expect.any(Array),
     });
     expect(rig(subject).flying).toBe(true);
     expect(onAreaFocus).toHaveBeenCalledWith({
@@ -759,15 +769,11 @@ describe('#268 camera to the area', () => {
         focus: Promise.resolve(selected ? focusAt([0, 0, 0], { radius: 0.5 }) : null),
         correctFocus: new Promise<AreaFocus>((done) => (resolve = done)),
       });
-      const applied = made.subject.applyMaskToMainTexture(
-        'model-1',
-        'mask-1',
-        selected,
-        0.5,
-        { textureId: 'mask-1', color: '#00ff00' },
-        'shown',
+      const applied = made.subject.applyMaskToMainTexture('model-1', 'mask-1', selected, 0.5, {
+        correct: { textureId: 'mask-1', color: '#00ff00' },
+        base: 'shown',
         keepView,
-      );
+      });
       const settle = async () => {
         await applied;
         resolve(focusAt([0, 0, -1]));
@@ -783,7 +789,7 @@ describe('#268 camera to the area', () => {
       land(subject);
       expect(rig(subject).controls!.target.toArray()).toEqual([0, 0, -1]);
       expect(subject.getLastAreaFocus()).toMatchObject({ color: '#ff0000' });
-      expect(subject.focusArea('model-1', 'mask-1', '#00ff00')).toBe(false); // another colour
+      expect(subject.focusArea('model-1', 'mask-1', '#0000ff')).toBe(false); // another colour
       expect(subject.focusArea('model-2', 'mask-1', '#ff0000')).toBe(false); // another model
 
       const camera = rig(subject).camera!;
@@ -791,8 +797,8 @@ describe('#268 camera to the area', () => {
       camera.aspect = 0.5; // a narrow (portrait) canvas: further away than the focus computed before
       vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation(() => 1);
       expect(subject.focusArea('model-1', 'mask-1', '#FF0000')).toBe(true);
-      const { focusDistance } = await import('../../src/scene/areaFocus');
-      const expected = focusDistance(0.5, { fovY: Math.PI / 4, aspect: 0.5, minDistance: 0.01, maxDistance: 100 });
+      // The narrower, horizontal half field of view takes in half of the focus's window (0.5).
+      const expected = 0.25 / (Math.tan(Math.PI / 8) * 0.5);
       land(subject);
       expect(camera.position.z).toBeCloseTo(expected, 6);
     });
@@ -823,7 +829,7 @@ describe('#268 camera to the area', () => {
         correctFocus: Promise.resolve(focusAt([0, 0, 5])),
       });
       const correct = { textureId: 'mask-1', color: '#0000ff' };
-      await subject.applyMaskToMainTexture('model-1', 'mask-1', null, 0.5, correct, 'shown');
+      await subject.applyMaskToMainTexture('model-1', 'mask-1', null, 0.5, { correct, base: 'shown' });
       await subject.areaFocusSettled();
       land(subject);
       expect(rig(subject).controls!.target.toArray()).toEqual([0, 0, 5]);
@@ -854,9 +860,9 @@ describe('#268 camera to the area', () => {
       lastSelectedTextureId: 'mask-1',
       focus: Promise.resolve(focusAt([0, 0, 1])),
     });
-    await subject.applyMaskToMainTexture('model-1', 'mask-1', '#ff0000', 0.5, null, 'shown');
+    await subject.applyMaskToMainTexture('model-1', 'mask-1', '#ff0000', 0.5, { base: 'shown' });
     await subject.areaFocusSettled();
-    expect(textureManager.applyMaskToMainTexture.mock.calls[0]![6]).toBe('shown');
+    expect((textureManager.applyMaskToMainTexture.mock.calls[0]![4] as MaskOptions).base).toBe('shown');
     expect(rig(subject).flying).toBe(true);
     land(subject);
     expect(rig(subject).controls!.target.toArray()).toEqual([0, 0, 1]);
@@ -1219,7 +1225,7 @@ describe('#268 camera to the area', () => {
       focus: new Promise<AreaFocus | null>((r) => (resolve = r)),
     });
     await subject.applyMaskToMainTexture('model-1', 'mask-1', '#ff0000');
-    const signal = textureManager.applyMaskToMainTexture.mock.calls[0]![8] as AbortSignal;
+    const signal = (textureManager.applyMaskToMainTexture.mock.calls[0]![4] as MaskOptions).signal as AbortSignal;
     expect(signal).toBeInstanceOf(AbortSignal);
     const renderer = field<{ render: ReturnType<typeof vi.fn> }>(subject, 'renderer');
     const camera = rig(subject).camera!;
@@ -1242,7 +1248,7 @@ describe('#268 camera to the area', () => {
     const { subject, host, textureManager } = createSubject();
     Object.assign(host, { noAreaFocus: true });
     await subject.applyMaskToMainTexture('model-1', 'mask-1', '#ff0000');
-    expect(textureManager.applyMaskToMainTexture.mock.calls[0]![7]).toBeNull();
+    expect((textureManager.applyMaskToMainTexture.mock.calls[0]![4] as MaskOptions).view).toBeNull();
   });
 
   it('no focus (no triangle shows the area): the camera stays', async () => {

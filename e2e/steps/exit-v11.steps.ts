@@ -13,7 +13,7 @@ import { waitForQuizIssue } from '../lib/dashboard';
 import { createOwnChapter, deleteChapters, editorBox, openEditor, type OwnChapter as Draft } from '../lib/editor';
 import type { TestUser } from '../lib/keycloak';
 import { acceptLeaveQuestion, draftKeys } from '../lib/local-draft';
-import { expectFilesClean, fileInput, removeStoredFiles, renamedAreasModelFiles } from '../lib/models';
+import { expectFilesClean, fileInput, pickFiles, removeStoredFiles, renamedAreasModelFiles } from '../lib/models';
 import { makePng } from '../lib/png';
 import {
   createOwnModel,
@@ -38,7 +38,7 @@ import { settle } from '../lib/routes';
 import { modelRendered } from '../lib/scene';
 import { readSeed } from '../lib/seed';
 import { useSession } from '../lib/session';
-import { catalogText, texts } from '../lib/texts';
+import { catalogText, formatText, texts } from '../lib/texts';
 import { areaIdIn, type TextureWithAreas } from '../lib/areas';
 
 const SEED = {
@@ -205,7 +205,9 @@ Then(
     const page = await deviceOf(browser, exit, teacher);
     await open(page, `/courses/groups/${id}`);
     await expect(h1(page)).toHaveText(name);
-    await expect(page.getByRole('list', { name: t('groups:detail.members.list') })).toContainText(`login ${member}`);
+    await expect(page.getByRole('list', { name: t('groups:detail.members.list') })).toContainText(
+      formatText(t('groups:detail.members.login'), { login: member }),
+    );
   },
 );
 
@@ -534,17 +536,17 @@ Then('editor nabídne obnovení rozepsané verze a obnoví změněný název', a
   await expect(nameField(page)).toHaveValue(exit.draftName!);
 });
 
-When('zvolí Zrušit', async ({ exit }) => {
+When('zvolí Zrušit úpravy', async ({ exit }) => {
   await exit.deviceA!.getByRole('button', { name: ed.actions.cancel, exact: true }).click();
 });
 
-Then('dialog odchodu nabízí Zůstat, Odejít bez uložení a Uložit jako koncept', async ({ exit }) => {
+Then('dialog odchodu nabízí Zůstat, Odejít bez uložení a Uložit koncept', async ({ exit }) => {
   const dialog = exit.deviceA!.getByRole('alertdialog', { name: ed.leave.title });
   for (const name of [ed.leave.stay, ed.leave.leave, ed.leave.saveDraft])
     await expect(dialog.getByRole('button', { name })).toBeVisible();
 });
 
-When('zvolí Uložit jako koncept', async ({ exit }) => {
+When('zvolí Uložit koncept', async ({ exit }) => {
   const page = exit.deviceA!;
   await page
     .getByRole('alertdialog', { name: ed.leave.title })
@@ -629,7 +631,12 @@ Given('učitelka {string} má publikovanou kapitolu pro exit skupin', async ({ b
   const name = `Exit kapitola skupin ${run} (e2e)`;
   await withApi(user, async (api) => {
     const created = await createChapterViaApi(api, { name, modelId });
-    await ok(await api.post(`/api/chapters/${created.id}/publish`, { data: { version: created.version } }), 'publish');
+    await ok(
+      await api.post(`/api/chapters/${created.id}/publish`, {
+        data: { version: created.version, access: { audience: 'all-authenticated' } },
+      }),
+      'publish',
+    );
     exit.chapter = { id: created.id, name };
   });
   exit.groupName = `Exit skupina ${run} (e2e)`;
@@ -658,10 +665,12 @@ When('na stránce Skupiny založí skupinu a přidá do ní studenta {string}', 
   await page
     .getByRole('list', { name: t('groups:detail.add.results') })
     .getByRole('listitem')
-    .filter({ hasText: `login ${login}` })
+    .filter({ hasText: formatText(t('groups:detail.members.login'), { login }) })
     .getByRole('button', { name: /^Přidat do skupiny/ })
     .click();
-  await expect(page.getByRole('list', { name: t('groups:detail.members.list') })).toContainText(`login ${login}`);
+  await expect(page.getByRole('list', { name: t('groups:detail.members.list') })).toContainText(
+    formatText(t('groups:detail.members.login'), { login }),
+  );
 });
 
 async function chooseOption(page: Page, label: string, option: string) {
@@ -717,8 +726,8 @@ Then(
     });
     const page = await deviceOf(browser, exit, user);
     await open(page, `/chapters/${exit.chapter!.id}`);
-    await expect(h1(page)).toHaveText(t('chapters:reader.error.title'));
-    await expect(page.getByText(t('chapters:reader.error.missing'))).toBeVisible();
+    await expect(h1(page)).toHaveText(t('common:unavailable.title'));
+    await expect(page.getByText(t('common:unavailable.text'))).toBeVisible();
   },
 );
 
@@ -746,13 +755,15 @@ When('učitelka {string} odebere ze skupiny studenta {string}', async ({ exit },
   await page
     .getByRole('list', { name: t('groups:detail.members.list') })
     .getByRole('listitem')
-    .filter({ hasText: `login ${login}` })
+    .filter({ hasText: formatText(t('groups:detail.members.login'), { login }) })
     .getByRole('button', { name: /^Odebrat ze skupiny: / })
     .click();
   const dialog = page.getByRole('alertdialog', { name: t('groups:detail.members.removeTitle') });
   await dialog.getByRole('button', { name: t('groups:detail.members.removeConfirm') }).click();
   await expect(dialog).toBeHidden();
-  await expect(page.getByRole('list', { name: t('groups:detail.members.list') })).not.toContainText(`login ${login}`);
+  await expect(page.getByRole('list', { name: t('groups:detail.members.list') })).not.toContainText(
+    formatText(t('groups:detail.members.login'), { login }),
+  );
 });
 
 Then('student {string} exit kapitolu skupin hned dostane 404', async ({ exit }, user: TestUser) => {
@@ -851,7 +862,7 @@ When('učitelka {string} ve formuláři modelu nahradí soubory a uloží', asyn
   await removeStoredFiles(page);
   // MOD-030: the same files would pair one to one and lose nothing; a renamed areas texture is a new texture.
   const files = renamedAreasModelFiles();
-  await fileInput(page).setInputFiles(files);
+  await pickFiles(fileInput(page), files);
   await expectFilesClean(
     page,
     files.map((f) => f.name),

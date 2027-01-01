@@ -6,6 +6,7 @@ import {
   type JoinCodeIssued,
   type JoinCodeState,
 } from '@mish/api-client/courses';
+import { unfinishedDates } from '@mish/access';
 import { endOfLocalDay, startOfLocalDay, useFormat, useTranslation } from '@mish/i18n';
 import { Button } from '@mish/ui/button';
 import type * as DialogEntry from '@mish/ui/dialog';
@@ -20,6 +21,8 @@ import styles from './groups.module.css';
 // The day fields load with the section's first render of the form (`date-field` is only ever a lazy chunk, nfr.md).
 const DateField = lazyRetry(() => import('@mish/ui/date-field').then((m) => ({ default: m.DateField })));
 
+const FROM_ID = 'group-code-from';
+const TO_ID = 'group-code-to';
 const GENERATE_ID = 'group-code-generate';
 
 const DAY_MS = 86_400_000;
@@ -116,10 +119,13 @@ export function JoinCodeSection({
       next.to = t('detail.code.invalid');
     }
     if (!next.from && !next.to && validFrom && validTo && validTo <= validFrom) next.to = t('detail.code.order');
+    // A date begun and not finished reads as empty: "from now", or "no date" (#1070).
+    const half = unfinishedDates([FROM_ID, TO_ID]);
+    for (const field of half) next[field.id === FROM_ID ? 'from' : 'to'] = t('common:date.unfinished');
     setProblems(next);
     setFailure('');
     setFirstLost(false);
-    if (Object.keys(next).length > 0) return;
+    if (Object.keys(next).length > 0) return half[0]?.focus();
     // Offline before anything is sent: nothing reaches the server.
     if (!navigator.onLine) return setFailure(t('detail.code.offline'));
     setBusy(true);
@@ -230,12 +236,14 @@ export function JoinCodeSection({
         <LazySection fallback={<div role="status">…</div>}>
           <div className={styles.dates}>
             <DateField
+              id={FROM_ID}
               label={t('detail.code.from')}
               value={from}
               onChange={setFrom}
               {...(problems.from ? { errorMessage: problems.from } : {})}
             />
             <DateField
+              id={TO_ID}
               label={t('detail.code.to')}
               value={to}
               onChange={setTo}
@@ -253,7 +261,13 @@ export function JoinCodeSection({
           </p>
         ) : null}
         <div className={styles.actions}>
-          <Button id={GENERATE_ID} type="submit" isPending={busy} pendingLabel={t('detail.code.generatePending')}>
+          <Button
+            variant="secondary"
+            id={GENERATE_ID}
+            type="submit"
+            isPending={busy}
+            pendingLabel={t('detail.code.generatePending')}
+          >
             {t('detail.code.generate')}
           </Button>
         </div>
@@ -272,7 +286,9 @@ export function JoinCodeSection({
               <Button variant="secondary" onPress={closeIssued}>
                 {t('detail.code.done')}
               </Button>
-              <Button onPress={() => void copy()}>{t('detail.code.copy')}</Button>
+              <Button variant="secondary" onPress={() => void copy()}>
+                {t('detail.code.copy')}
+              </Button>
             </>
           )}
         >

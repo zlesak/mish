@@ -227,7 +227,7 @@ const fileInput = () => document.querySelector<HTMLInputElement>('input[type="fi
 const button = (key: string) => screen.findByRole('button', { name: t(key) });
 const said = (key: string) => screen.findByText(t(key), { selector: '[data-picture-state]' });
 const draft = () => button('form.saveDraft');
-const save = () => button('form.save');
+const save = () => button('form.saveDraft');
 
 async function newModel() {
   const user = userEvent.setup();
@@ -612,7 +612,7 @@ describe('a save and the picture, when something goes wrong', () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     await user.click(await save());
     await user.click(screen.getByRole('link', { name: 'Informace' }));
-    await user.click(await screen.findByRole('button', { name: t('form.leave.leave') }));
+    await user.click(await screen.findByRole('button', { name: i18n.t('common:save.leave.leave') }));
     await act(() => vi.advanceTimersByTimeAsync(6_000));
     expect(toasts()).toContain(t('form.left.notSaved'));
     expect(puts()).toHaveLength(0);
@@ -792,5 +792,35 @@ describe('a save and the picture, when something goes wrong', () => {
       expect(screen.getByRole('button', { name: t('form.picture.apply') })).toHaveProperty('disabled', false),
     );
     expect(scene.opened).toEqual([]);
+  });
+});
+
+describe('the picture keeps its place and the keyboard (#994)', () => {
+  const heading = () => screen.getByRole('heading', { name: t('form.picture.title') });
+  const row = (name: string) => screen.getByRole('button', { name }).parentElement;
+
+  it('keeps the keyboard in the section when a new texture takes the button away', async () => {
+    await edit({ pictureId: 'old', pictureView: null });
+    const change = await button('form.picture.change');
+    change.focus();
+    // Dropped on the form, not picked: the focus does not move by the teacher's hand.
+    fireEvent.change(fileInput(), { target: { files: [jpg('novy.jpg')] } });
+    fireEvent.click(await screen.findByRole('radio', { name: /novy/ }));
+    await waitFor(() => expect(document.activeElement).toBe(heading()));
+  });
+
+  it('says in the place of the picture that it is being made', async () => {
+    scene.take = () => new Promise(() => {});
+    await newModel();
+    await screen.findByText(t('form.picture.creating'), { selector: 'p:not([aria-live])' });
+    expect((await button('form.picture.change')).hasAttribute('disabled')).toBe(true);
+  });
+
+  it('puts the actions of an unreadable picture in one row with its text', async () => {
+    answers['GET /api/models/m9/pictures/old'] = problem(404, 'NOT_FOUND');
+    await edit({ pictureId: 'old', pictureView: null });
+    const title = await screen.findByText(t('form.picture.unreadable'), outside);
+    expect(row(t('common.retry'))).toBe(row(t('form.picture.change')));
+    expect(title.closest('div')!.parentElement).toBe(row(t('common.retry'))!.parentElement);
   });
 });

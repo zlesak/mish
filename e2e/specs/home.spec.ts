@@ -4,7 +4,7 @@
 // click on the bone. Layout (393 and 320 px), colour modes, axe, headings, scroll snap and the stage are measured here; LCP/CLS of
 // `/` on the reference network are in perf.spec.ts (the route list has `/`).
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Browser, type Page } from '@playwright/test';
 import { texts } from '../lib/release';
 
 const shell = texts.shell;
@@ -52,8 +52,9 @@ test('headings: one h1 and an h2 for every section', async ({ page }) => {
     landing.teach.title,
     landing.coop.title,
     landing.end.title,
+    landing.forWhom.title,
   ]);
-  expect(await headings.evaluateAll((all) => all.map((h) => h.tagName))).toEqual(['H1', ...Array(6).fill('H2')]);
+  expect(await headings.evaluateAll((all) => all.map((h) => h.tagName))).toEqual(['H1', ...Array(6).fill('H2'), 'H3']);
 });
 
 test('without a model to click: the terms and the list are text and the quiz asks for the names', async ({ page }) => {
@@ -66,6 +67,17 @@ test('without a model to click: the terms and the list are text and the quiz ask
   await options.first().click();
   await expect(options.first()).toBeDisabled();
   await expect(page.locator('#quiz').getByRole('button', { name: landing.quiz.next })).toBeFocused();
+});
+
+// #984: a notebook's page enlarged to 200 % keeps the sample; a window with no room for it says so instead.
+test('enlarged to 200 % a term still turns the bone; with no room the page says why it cannot', async ({ page }) => {
+  await page.setViewportSize({ width: 683, height: 384 });
+  await page.goto('/');
+  await expect(page.locator('#chapter').getByRole('button').first()).toBeAttached();
+  await expect(page.locator('#model').getByRole('checkbox')).toBeAttached();
+  await page.setViewportSize({ width: 320, height: 256 });
+  await expect(page.locator('#chapter').getByRole('button')).toHaveCount(0);
+  await expect(page.getByText(landing.stage.tooSmall)).toHaveCount(2);
 });
 
 test('teacher part: the arrow keys change the tab and the picture loads', async ({ page }) => {
@@ -91,7 +103,8 @@ test('steps: an anchor opens its step; with a mouse there is no native snap, on 
   const top = () => page.locator('#quiz').evaluate((el) => el.getBoundingClientRect().top);
   await expect.poll(top).toBeLessThanOrEqual(61);
   await expect.poll(top).toBeGreaterThanOrEqual(0);
-  const context = await browser.newContext({ hasTouch: true, isMobile: true, viewport: { width: 393, height: 800 } });
+  // A tall tablet: every step fits it.
+  const context = await browser.newContext({ hasTouch: true, isMobile: true, viewport: { width: 800, height: 1280 } });
   const phone = await context.newPage();
   await phone.goto('/');
   await expect(phone.locator('[data-prerendered]')).toHaveCount(0);
@@ -106,6 +119,93 @@ test('steps: an anchor opens its step; with a mouse there is no native snap, on 
   await expect.poll(phoneSnap).toBe('y mandatory');
   await phone.setViewportSize({ width: 800, height: 390 });
   expect(await snapType(phone)).toBe('none');
+  await context.close();
+});
+
+// #984: the page scrolls down to the verdict; the next question and the score are read from their start again.
+test('quiz on a small phone: after the verdict the next question and the score stand in full view', async ({
+  browser,
+}) => {
+  const context = await browser.newContext({ hasTouch: true, viewport: { width: 375, height: 667 } });
+  const page = await context.newPage();
+  await openLiveStage(page);
+  const quiz = page.locator('#quiz');
+  await quiz.evaluate((step) => step.scrollIntoView({ behavior: 'instant' }));
+  // Below the header and the band of the model, above the cookie strip.
+  const inView = (selector: string) =>
+    quiz.locator(selector).evaluate((element) => {
+      const style = getComputedStyle(document.documentElement);
+      const { top, bottom } = element.getBoundingClientRect();
+      return top >= parseFloat(style.scrollPaddingTop) && bottom <= innerHeight - parseFloat(style.scrollPaddingBottom);
+    });
+  const answers = quiz.getByRole('group').getByRole('button');
+  for (const name of [landing.quiz.next, landing.quiz.next, landing.quiz.finish]) {
+    await answers.first().click();
+    const next = quiz.getByRole('button', { name });
+    await expect(next).toBeFocused();
+    await next.click();
+    if (name === landing.quiz.finish) break;
+    await expect(answers.first()).toBeFocused();
+    await expect.poll(() => inView('h2 + div > p:nth-of-type(2)'), 'the question').toBe(true);
+    await expect.poll(() => inView('[role="group"]'), 'its answers').toBe(true);
+  }
+  await expect.poll(() => inView('h2 + div > p:first-child'), 'the score').toBe(true);
+  await context.close();
+});
+
+// #984: on a phone the chapter and the list are taller than the room below the model, and a snapping page would take a
+// swipe on past their text; the quiz card is as tall as its content, and what follows stands right below it.
+test('steps: on a phone a tall step is read by dragging, and the quiz card is as tall as its content', async ({
+  browser,
+}) => {
+  const context = await browser.newContext({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
+  const page = await context.newPage();
+  await page.goto('/');
+  await expect(page.locator('[data-prerendered]')).toHaveCount(0);
+  // The local release server has no sign-in service: its outage notice, which stops the snapping, is taken away.
+  await page.evaluate(() => document.querySelector('[data-scene-notice]')?.removeAttribute('data-scene-notice'));
+  const room = () =>
+    page.evaluate(() => {
+      const style = getComputedStyle(document.documentElement);
+      return innerHeight - parseFloat(style.scrollPaddingTop) - parseFloat(style.scrollPaddingBottom);
+    });
+  const height = (id: string) => page.locator(`#${id}`).evaluate((step) => (step as HTMLElement).offsetHeight);
+  expect(await height('chapter')).toBeGreaterThan(await room());
+
+  // The quiz: its step ends with its card (the margin apart), the same for every question.
+  const card = () =>
+    page.locator('#quiz h2').evaluate((heading) => {
+      const box = heading.parentElement!.getBoundingClientRect();
+      const step = heading.closest('[data-scene]')!.getBoundingClientRect();
+      return { height: Math.round(box.height), below: Math.round(step.bottom - box.bottom) };
+    });
+  const answers = () => page.locator('#quiz [role="group"]').evaluate((el) => (el as HTMLElement).offsetTop);
+  const before = await card();
+  expect(before.below).toBeLessThanOrEqual(16);
+  const answersAt = await answers();
+  // A wrong answer: its verdict comes below the answers, which stay where they were.
+  await page.locator('#quiz [role="group"] button').first().click();
+  expect(await answers()).toBe(answersAt);
+  await page.getByRole('button', { name: landing.quiz.next }).click();
+  expect(await card()).toEqual(before);
+  expect(await answers()).toBe(answersAt);
+
+  // A finger that stops before it lifts, inside the chapter: the page stays where it left it.
+  await page.locator('#chapter').evaluate((step) => step.scrollIntoView({ behavior: 'instant' }));
+  const start = await restingAt(page);
+  const session = await context.newCDPSession(page);
+  const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', y?: number) =>
+    session.send('Input.dispatchTouchEvent', { type, touchPoints: y === undefined ? [] : [{ x: 8, y }] });
+  await touch('touchStart', 700);
+  for (let step = 1; step <= 10; step++) await touch('touchMove', 700 - step * 10);
+  await page.waitForTimeout(150);
+  await touch('touchMove', 600);
+  await touch('touchEnd');
+  const rest = await restingAt(page);
+  // Neither back to the top of the chapter nor on to the list; the browser spends a few pixels on telling a drag.
+  expect(rest - start).toBeGreaterThan(50);
+  expect(rest - start).toBeLessThanOrEqual(100);
+  expect(await snapType(page)).toBe('none');
   await context.close();
 });
 
@@ -978,6 +1078,8 @@ test(
 test('wide window: the headline and the lead can be selected, the wheel scrolls over them', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto('/');
+  // The app's own page: the pre-rendered one goes, with what was selected on it.
+  await expect(page.locator('[data-prerendered]')).toHaveCount(0);
   for (const text of [intro(page).getByRole('heading', { level: 1 }), intro(page).getByText(landing.lead)]) {
     await text.selectText();
     const box = (await text.boundingBox())!;
@@ -990,34 +1092,41 @@ test('wide window: the headline and the lead can be selected, the wheel scrolls 
   const lead = (await intro(page).getByText(landing.lead).boundingBox())!;
   await page.mouse.move(lead.x + 20, lead.y + 10);
   await page.mouse.wheel(0, 100);
-  await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(100);
+  // That it scrolls at all; going on to the next step is the matter of the wheel notch tests above.
+  await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(0);
 });
 
-test('touch with the outage notice: no snapping, every drag stays where the finger left it', async ({ browser }) => {
-  const context = await browser.newContext({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
+/** The page on a touched tablet with the sign-in service down: its notice stands above the story. */
+async function touchedWithNotice(browser: Browser) {
+  // A tall tablet: every step fits it, so the page snaps there.
+  const context = await browser.newContext({ hasTouch: true, isMobile: true, viewport: { width: 800, height: 1280 } });
   const page = await context.newPage();
+  // The poster for the model: nothing here is about the 3D scene, and drawn in software it makes every frame long.
+  await withoutWebGL2(page);
   await page.route('**/realms/**', (route) => route.abort());
   await page.goto('/');
   await expect(page.getByText(shell.signIn.unavailableNote)).toBeVisible();
   const session = await context.newCDPSession(page);
-  // Where the page rests: at the same place for a number of frames, however slow they are.
+  // Where the page rests: at the same place for five frames and half a second. The frames give a snap its turn on a
+  // slow machine, the time on a fast one.
   const rest = () =>
     page.evaluate(
       () =>
         new Promise<number>((done) => {
           let last = scrollY;
           let same = 0;
+          let since = performance.now();
           const frame = () => {
-            same = scrollY === last ? same + 1 : 0;
-            last = scrollY;
-            if (same < 30) requestAnimationFrame(frame);
+            same += 1;
+            if (scrollY !== last) [last, same, since] = [scrollY, 0, performance.now()];
+            if (same < 5 || performance.now() - since < 500) requestAnimationFrame(frame);
             else done(Math.round(last));
           };
           requestAnimationFrame(frame);
         }),
     );
   // A finger that moves and stops before it lifts (no fling), sent as touch events like swipeUpOver: they scroll the
-  // page on the CI runner too. Upwards it starts on the model, as a reader's finger would.
+  // page on the CI runner too. Upwards it starts where the model is, as a reader's finger would.
   const drag = async (distance: number) => {
     const from = distance > 0 ? 700 : 300;
     const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', y?: number) =>
@@ -1029,10 +1138,17 @@ test('touch with the outage notice: no snapping, every drag stays where the fing
     await touch('touchEnd');
     return rest();
   };
-  // Small drags (#611): the page rests where the finger left it, so it never pulls back under the notice, and a drag
-  // up of any length that would move the page does.
-  for (const length of [60, 100, 150]) {
-    await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
+  return { context, page, rest, drag };
+}
+
+// Small drags (#611): the page rests where the finger left it, so it never pulls back under the notice, and a drag
+// up of any length that would move the page does.
+// One test for each length: all of them in one add up to the limit of a test where a frame takes long.
+for (const length of [60, 100, 150]) {
+  test(`touch with the outage notice: no snapping, a drag of ${length} stays where the finger left it`, async ({
+    browser,
+  }) => {
+    const { context, rest, drag } = await touchedWithNotice(browser);
     const down = [await rest()];
     for (let i = 0; i < 2; i++) down.push(await drag(length));
     // The browser spends the first pixels of a touch on telling a tap from a drag.
@@ -1042,7 +1158,12 @@ test('touch with the outage notice: no snapping, every drag stays where the fing
     for (let i = 0; i < 3 && up.at(-1)! > 0; i++) up.push(await drag(-length));
     expect(up[1]!, `drag of ${length} up: ${up.join(' ')}`).toBeLessThan(up[0]!);
     expect(up.at(-1), `drag of ${length} up: ${up.join(' ')}`).toBe(0);
-  }
+    await context.close();
+  });
+}
+
+test('touch after the outage notice: nothing moves, and snapping is back with the next drag', async ({ browser }) => {
+  const { context, page, rest, drag } = await touchedWithNotice(browser);
   // The notice leaves while the page rests between two steps: nothing moves it, and snapping is back with the reader's
   // next drag.
   await page.evaluate(() => scrollTo({ top: 250, behavior: 'instant' }));

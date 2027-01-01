@@ -6,6 +6,7 @@ import { EntityList, EntityRow } from '@mish/ui/entity-row';
 import { TextField } from '@mish/ui/text-field';
 import { Button } from '@mish/ui/button';
 import { MAIN_CONTENT_ID } from '@mish/ui/page';
+import { StatePage } from '@mish/remote-kit/state-page';
 import { Notification, useRetryFocus } from '@mish/ui/notification';
 import { docsHref } from '../paths';
 import { ShellPage } from '../layout/ShellPage';
@@ -65,7 +66,7 @@ export function DocsOverviewPage() {
           <LoadingStatus text={t('loading')} />
         </div>
       );
-    if (!list) return <Notification tone="danger" title={t('failed')} action={retryButton} />;
+    if (!list) return null;
     const { visible, roleFailed } = list;
     const shown = visible.filter((entry) => (!area || entry.area === area) && matchesQuery(entry, query));
     const areas = docsAreas.filter((a) => visible.some((entry) => entry.area === a));
@@ -146,6 +147,22 @@ export function DocsOverviewPage() {
       </>
     );
   })();
+
+  if (!list && entries.status !== 'loading')
+    return (
+      <StatePage
+        Page={ShellPage}
+        kind={navigator.onLine ? 'failed' : 'offline'}
+        title={t('title')}
+        text={t('failed')}
+        alert
+        actions={
+          <Button id={retryFocus.retryId} onPress={(event) => retry(event.target)}>
+            {t('error.retry', { ns: 'shell' })}
+          </Button>
+        }
+      />
+    );
 
   return (
     <ShellPage title={t('title')}>

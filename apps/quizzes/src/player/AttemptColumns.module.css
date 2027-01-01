@@ -66,7 +66,9 @@
   background: var(--mish-color-stage);
 }
 
-.stage:empty {
+/* Before the model's box is there, there are no two columns and no edge between them. */
+.stage:empty,
+.layout:not(:has(.stage:not(:empty))) > [data-side-panel-edge] {
   display: none;
 }
 
@@ -90,6 +92,41 @@
     margin-block-start: auto;
     border-block-start: var(--mish-border-width) solid var(--mish-color-border);
     background: var(--mish-color-surface);
+  }
+}
+
+/* Narrow: a short question fills the window under the header, so Previous / Next stand at its foot as under a model.
+   `dvh`: they stay there when the browser's toolbar goes away. */
+@media screen and (width < 64rem) and (height >= 20rem) {
+  .layout:not([data-model]) {
+    min-block-size: calc(100dvh - var(--mish-size-header) - var(--mish-cookie-bar-height, 0rem));
+  }
+}
+
+/* A computer: a question without a model, and Previous / Next, between the edges of the header's row (logo to account:
+   the same greatest width and side spacing, which grows at the same width of the page). */
+@media screen and (width >= 64rem) {
+  .layout:not([data-model]) {
+    --quiz-inset: var(--mish-space-4);
+  }
+
+  @container (width >= 48rem) {
+    .layout:not([data-model]) {
+      --quiz-inset: var(--mish-space-6);
+    }
+  }
+
+  .layout:not([data-model]) .main {
+    max-inline-size: var(--mish-size-content-max);
+    padding-inline: var(--quiz-inset);
+  }
+
+  .layout:not([data-model]) .foot {
+    padding-inline: var(--quiz-inset);
+  }
+
+  .layout:not([data-model]) .foot > * {
+    max-inline-size: calc(var(--mish-size-content-max) - 2 * var(--quiz-inset));
   }
 }
 
@@ -141,11 +178,6 @@
     min-block-size: 20rem;
   }
 
-  /* An opened panel of the viewer needs more room than that. */
-  .main [data-scene-slot]:has(button[aria-expanded='true']) {
-    block-size: auto;
-  }
-
   /* So do the viewer's own notes under the model (a result's): in a fixed box large text lays them over its buttons. */
   .main [data-scene-slot]:has([data-viewer-state] > p) {
     block-size: auto;
@@ -156,26 +188,43 @@
     position: relative;
     inset-block-start: auto;
   }
+
+  /* An opened panel of the viewer needs more room than that. */
+  .main [data-scene-slot]:has(button[aria-expanded='true']:not([data-toggletip] button)) {
+    block-size: auto;
+  }
 }
 
 /* A phone: the model takes what the window leaves beside the bars and the question, at least its own rows. */
 @media screen and (width < 40rem) and (height >= 30rem) {
   /* A short phone leaves a long question fewer lines, so the model stays in the window. */
   .layout[data-model] [data-prompt] {
-    max-block-size: clamp(4.5rem, 100svh - 32rem - var(--mish-cookie-bar-height, 0rem), 25svh);
+    max-block-size: clamp(3.5rem, 100svh - 32rem - var(--mish-cookie-bar-height, 0rem), 25svh);
   }
 
   .main [data-scene-slot] {
-    block-size: clamp(19.5rem, calc(100svh - 24rem - var(--mish-cookie-bar-height, 0rem)), 40rem);
+    block-size: clamp(
+      max(11rem, 14.5rem - var(--mish-cookie-bar-height, 0rem)),
+      calc(100svh - 25.5rem - var(--mish-cookie-bar-height, 0rem)),
+      40rem
+    );
   }
 
-  .main [data-scene-slot]:has(button[aria-expanded='true']) {
-    block-size: auto;
+  .main [data-scene-slot] > * > * {
+    min-block-size: 0;
   }
 
   .main [data-scene-slot]:has([data-viewer-state] > p) {
     block-size: auto;
-    min-block-size: clamp(19.5rem, calc(100svh - 24rem - var(--mish-cookie-bar-height, 0rem)), 40rem);
+    min-block-size: clamp(
+      max(11rem, 14.5rem - var(--mish-cookie-bar-height, 0rem)),
+      calc(100svh - 25.5rem - var(--mish-cookie-bar-height, 0rem)),
+      40rem
+    );
+  }
+
+  .main [data-scene-slot]:has(button[aria-expanded='true']:not([data-toggletip] button)) {
+    block-size: auto;
   }
 }
 
@@ -188,20 +237,52 @@
     padding-inline: var(--mish-space-6);
   }
 
+  /* The bar's content between the same edges. Not in a quiz with a model: there the bar is as wide as the model beside
+     it, at every question, so the numbers do not move from one question to the next. */
+  .layout:not([data-quiz-model]) .bar {
+    padding-inline: max(var(--quiz-inset), (100% - var(--mish-size-content-max)) / 2 + var(--quiz-inset));
+  }
+
+  .layout:not([data-quiz-model]) .bar > [role='progressbar'] {
+    margin-inline: 0;
+  }
+
   .main :is(h2, legend, a, button, input, select, textarea, [tabindex]) {
     scroll-margin-block-start: calc(var(--mish-header-offset, 0rem) + var(--quiz-bar, 0rem) + var(--mish-space-2));
   }
+}
 
+/* The two columns: a computer, and a phone on its side (#999). */
+@media screen and (width >= 64rem), screen and (width >= 40rem) and (height < 35rem) and (orientation: landscape) {
   .layout:has(.stage:not(:empty)) {
     display: grid;
 
     /* Never more than half for the text: with large text a column in rem would squeeze the scene. */
     grid-template:
-      'bar bar' auto
-      'messages stage' auto
-      'main stage' minmax(0, 1fr)
-      'foot stage' auto
-      / minmax(0, min(30rem, 50%)) minmax(0, 1fr);
+      'bar bar bar' auto
+      'messages edge stage' auto
+      'main edge stage' minmax(0, 1fr)
+      'foot edge stage' auto
+      / var(--side-panel, minmax(0, min(30rem, 50%))) 0 minmax(0, 1fr);
+  }
+
+  .layout:has(.stage:not(:empty)) > [data-side-panel-edge] {
+    grid-area: edge;
+    align-self: stretch;
+    block-size: auto;
+  }
+
+  /* #995: a folded question takes no room. What the attempt says stays in sight, over the whole width. */
+  .layout[data-folded]:has(.stage:not(:empty)) {
+    grid-template:
+      'bar bar bar' auto
+      'messages messages messages' auto
+      'main edge stage' minmax(0, 1fr)
+      / 0 0 minmax(0, 1fr);
+  }
+
+  .layout[data-folded]:has(.stage:not(:empty)) :is(.main, .foot) {
+    display: none;
   }
 
   .layout:has(.stage:not(:empty)) .bar {
@@ -238,6 +319,61 @@
   .stage {
     grid-area: stage;
     min-block-size: 20rem;
+  }
+}
+
+/* #999: a phone on its side: the model beside the question, as tall as the window leaves under the bars. The page scrolls
+   as a whole; only Previous / Next stay at the window's foot, as upright, with the time and the state of saving between
+   them (AttemptView): the bar above does not stick in so low a window. */
+@media screen and (width >= 40rem) and (width < 64rem) and (height < 35rem) and (orientation: landscape) {
+  .layout:has(.stage:not(:empty)) {
+    grid-template:
+      'bar bar' auto
+      'messages stage' auto
+      'main stage' minmax(0, 1fr)
+      'foot stage' auto
+      / minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .layout:has(.stage:not(:empty)) :is(.main, .foot) {
+    padding-inline: var(--mish-space-3);
+  }
+
+  /* Over the whole column, or it could not stick: a grid item sticks within its own area. */
+  .layout:has(.stage:not(:empty)) .foot {
+    grid-area: 2 / 1 / -1;
+    align-self: end;
+  }
+
+  .layout:has(.stage:not(:empty)) .main {
+    /* The foot lies over the end of the column: as much room as it is high (AttemptColumns measures it). */
+    padding-block-end: calc(var(--quiz-foot, 0rem) + var(--mish-space-2));
+  }
+
+  .stage {
+    position: relative;
+    align-self: start;
+
+    /* At least as high as the window leaves; it grows with the viewer's notes under the model, which keep its colour. */
+    min-block-size: max(15rem, calc(100svh - var(--mish-size-header) - var(--quiz-bar, 0rem)));
+  }
+
+  /* The viewer's section holds 20rem for its chunk: here the stage alone says how high it is. */
+  .stage > * > * {
+    min-block-size: 0;
+  }
+}
+
+/* #999: a phone keeps the time, the state of saving and the numbers at hand, in one row under the header. */
+@media screen and (width < 40rem) and (height >= 35rem) {
+  .layout:has([data-attempt]) .bar {
+    position: sticky;
+    z-index: var(--mish-z-header);
+    inset-block-start: var(--mish-header-offset, 0);
+  }
+
+  .layout:has([data-attempt]) .main :is(h2, legend, a, button, input, select, textarea, [tabindex]) {
+    scroll-margin-block-start: calc(var(--mish-header-offset, 0rem) + var(--quiz-bar, 0rem) + var(--mish-space-2));
   }
 }
 

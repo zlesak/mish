@@ -23,10 +23,10 @@ export function useWideLayout(
   beforeSwitch?: () => void,
   /** While something inside it is in full screen the layout stays as it is, and takes the window's once that is over. */
   holdRef?: RefObject<HTMLElement | null>,
+  /** When there are two columns, where the page's stylesheet says something else than WIDE_QUERY. */
+  media: string = WIDE_QUERY,
 ): boolean {
-  const [wide, setWide] = useState(
-    () => typeof window.matchMedia === 'function' && window.matchMedia(WIDE_QUERY).matches,
-  );
+  const [wide, setWide] = useState(() => typeof window.matchMedia === 'function' && window.matchMedia(media).matches);
 
   const beforeRef = useRef(beforeSwitch);
   useEffect(() => {
@@ -34,7 +34,7 @@ export function useWideLayout(
   });
   useEffect(() => {
     if (typeof window.matchMedia !== 'function') return undefined;
-    const query = window.matchMedia(WIDE_QUERY);
+    const query = window.matchMedia(media);
     let last = query.matches;
     const update = () => {
       // Only a real switch: a change event that leaves the layout as it was says nothing to the page.
@@ -71,7 +71,7 @@ export function useWideLayout(
       for (const event of FULLSCREEN_EVENTS) document.removeEventListener(event, ended);
       observer?.disconnect();
     };
-  }, [holdRef]);
+  }, [holdRef, media]);
 
   return wide;
 }
@@ -85,11 +85,16 @@ export function useWideColumns(
   rootRef: RefObject<HTMLElement | null>,
   /** Where the keyboard goes when what held it is not there in the other layout and nothing else took it. */
   instead?: (lost: HTMLElement) => HTMLElement | null | undefined,
+  media?: string,
 ): boolean {
   const heldRef = useRef<Element | null>(null);
-  const wide = useWideLayout(() => {
-    heldRef.current = rootRef.current?.contains(document.activeElement) ? document.activeElement : null;
-  }, rootRef);
+  const wide = useWideLayout(
+    () => {
+      heldRef.current = rootRef.current?.contains(document.activeElement) ? document.activeElement : null;
+    },
+    rootRef,
+    media,
+  );
   useLayoutEffect(() => {
     const element = heldRef.current;
     heldRef.current = null;

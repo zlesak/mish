@@ -41,7 +41,8 @@ const meta = {
   component: CheckPanel,
   args: {
     title: 'Kontrola',
-    subtitle: 'Průběžně podle nahraných souborů',
+    remaining: 'Před uložením zbývá:',
+    listLabel: 'Celý seznam',
     severityLabels,
     summary,
     items: warnings,
@@ -56,6 +57,15 @@ export const WithErrors: Story = {
   args: {
     items: [...warnings, ...errors],
     hint: 'Dokud jsou tu chyby, model nejde uložit ani publikovat. Upozornění nebrání; před publikováním se na ně ještě zeptáme.',
+  },
+};
+export const Unfilled: Story = {
+  args: {
+    items: [
+      { id: 'name', severity: 'error', text: 'Vyplňte název modelu.', todo: 'název', link: { label: 'název' } },
+      { id: 'file', severity: 'error', text: 'Chybí soubor modelu.', todo: 'soubor modelu', link: { label: 'soubor' } },
+    ],
+    hint: undefined,
   },
 };
 export const AllPassed: Story = { args: { items: [warnings[2]!], hint: undefined } };

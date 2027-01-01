@@ -8,16 +8,17 @@ import {
 } from '@mish/api-client/assessment';
 import { useFormat, useTranslation } from '@mish/i18n';
 import type { RemotePageProps } from '@mish/mf-config/contract';
-import { Button } from '@mish/ui/button';
+import { Button, linkButtonClass } from '@mish/ui/button';
 import { EmptyState } from '@mish/ui/empty-state';
-import { Notification, usePageRetryFocus, LazySection, lazyRetry } from '@mish/ui/notification';
+import { usePageRetryFocus, LazySection, lazyRetry } from '@mish/ui/notification';
 import { ScrollRegion } from '@mish/ui/scroll-region';
 import { Skeleton } from '@mish/ui/skeleton';
 import { useViewer } from '../common/viewer';
 import { hrefs } from '../routes';
 import { useProblemText } from '../common/problem';
-import links from '../results/links.module.css';
 import styles from './Overview.module.css';
+import { UnavailablePage } from '@mish/remote-kit/unavailable-page';
+import { failureKind, StatePage } from '@mish/remote-kit/state-page';
 
 // "Kvalita otázek" and "Studium a výsledek" (AN-5) are their own chunks: the overview's first load does not grow.
 const QuestionQuality = lazyRetry(() => import('./QuestionQuality'));
@@ -36,7 +37,7 @@ function scopeParams(params: URLSearchParams): { groupId?: string; courseId?: st
 const BASE_PATH = '/quizzes';
 
 /** Whether asking again could help: a quiz that is not there or is not yours stays so. */
-const retryable = (error: unknown) => !(isApiError(error) && [400, 403, 404].includes(error.status));
+const retryable = (error: unknown) => !(isApiError(error) && [400, 403, 404, 410].includes(error.status));
 
 /**
  * `/quizzes/:quizId/results`: the teacher's overview of one quiz (#56, R49, board KvizVysledky): attempts, students,
@@ -99,6 +100,34 @@ export function QuizOverviewPage({
     const scopeRefused = refusedWithScope && unscoped.isSuccess;
     const checking = refusedWithScope && unscoped.isPending;
     const error = refusedWithScope && unscoped.isError ? unscoped.error : query.error;
+    if (query.isError && !checking && !scopeRefused) {
+      // Not there or not for this teacher (D7): the same page as everywhere.
+      if (!retryable(error))
+        return (
+          <UnavailablePage
+            Page={Page}
+            error={error}
+            focusHeading
+            classes={{ primary: linkButtonClass('primary'), secondary: linkButtonClass('secondary') }}
+            back={[{ to: hrefs.list(basePath), label: t('overview.crumbQuizzes') }]}
+          />
+        );
+      return (
+        <StatePage
+          Page={Page}
+          kind={failureKind(error)}
+          title={t('overview.error')}
+          text={problemText(error)}
+          alert
+          actions={
+            <Button id={retryFocus.retryId} onPress={(event) => retryFocus.arm(event.target, query.refetch())}>
+              {t('common.retry')}
+            </Button>
+          }
+          error={error}
+        />
+      );
+    }
     return (
       <Page title={t('overview.title')}>
         {scopeRefused ? (
@@ -115,24 +144,6 @@ export function QuizOverviewPage({
               }
             />
           </>
-        ) : query.isError && !checking ? (
-          <Notification
-            tone="danger"
-            title={t('overview.error')}
-            action={
-              retryable(error) ? (
-                <Button
-                  variant="secondary"
-                  id={retryFocus.retryId}
-                  onPress={(event) => retryFocus.arm(event.target, query.refetch())}
-                >
-                  {t('common.retry')}
-                </Button>
-              ) : undefined
-            }
-          >
-            {problemText(error)}
-          </Notification>
         ) : (
           <Skeleton label={t('overview.loading')} rows={4} />
         )}
@@ -207,7 +218,10 @@ function Overview({
         </div>
       </dl>
       <p>
-        <Link className={links.quietLink} to={`${hrefs.results(basePath)}?${resultsQuery(quizId, scope)}`}>
+        <Link
+          className={linkButtonClass('secondary')}
+          to={`${hrefs.students(basePath, quizId)}${studentsQuery(scope)}`}
+        >
           {t('overview.studentsLink')}
         </Link>
       </p>
@@ -237,7 +251,11 @@ function Overview({
               {overview.distribution.map((band) => (
                 <tr key={band.fromPercent}>
                   <th scope="row">
-                    {t('overview.distribution.range', { from: band.fromPercent, to: band.toPercent })}
+                    {/* The upper bound of a band is the next one's first: said as the last whole percent in it. */}
+                    {t('overview.distribution.range', {
+                      from: band.fromPercent,
+                      to: band.toPercent === 100 ? 100 : band.toPercent - 1,
+                    })}
                   </th>
                   <td className={styles.number}>{format.number(band.count)}</td>
                   <td className={styles.bar}>
@@ -257,38 +275,56 @@ function Overview({
         </h2>
         <p className={styles.note}>{t('overview.questions.basis')}</p>
         <ScrollRegion className={styles.tableBox} aria-labelledby={questionsId}>
-          <table className={styles.table}>
+          {/* Narrow, a question is a block (CSS): the roles keep the table, the labels say the columns there. */}
+          <table className={`${styles.table} ${styles.blocks}`} role="table">
             <caption id={questionsId} className={styles.caption}>
               {t('overview.questions.caption')}
             </caption>
-            <thead>
-              <tr>
-                <th scope="col">{t('overview.questions.question')}</th>
-                <th scope="col">{t('overview.questions.type')}</th>
-                <th scope="col" className={styles.number}>
+            <thead role="rowgroup">
+              <tr role="row">
+                <th role="columnheader" scope="col">
+                  {t('overview.questions.question')}
+                </th>
+                <th role="columnheader" scope="col">
+                  {t('overview.questions.type')}
+                </th>
+                <th role="columnheader" scope="col" className={styles.number}>
                   {t('overview.questions.results')}
                 </th>
-                <th scope="col" className={styles.number}>
+                <th role="columnheader" scope="col" className={styles.number}>
                   {t('overview.questions.correct')}
                 </th>
-                <th scope="col" className={styles.number}>
+                <th role="columnheader" scope="col" className={styles.number}>
                   {t('overview.questions.unanswered')}
                 </th>
               </tr>
             </thead>
-            <tbody>
+            <tbody role="rowgroup">
               {overview.questions.map((question, index) => (
-                <tr key={question.questionId}>
-                  <th scope="row">
+                <tr role="row" key={question.questionId}>
+                  <th role="rowheader" scope="row">
                     <span className={styles.questionNumber}>{index + 1}.</span> {question.questionText}
                   </th>
-                  <td>{typeLabel(question.type, t)}</td>
-                  <td className={styles.number}>{format.number(question.resultCount)}</td>
-                  <td className={styles.number}>
+                  <td role="cell">{typeLabel(question.type, t)}</td>
+                  <td role="cell" className={styles.number}>
+                    <span className={styles.cellLabel} aria-hidden="true">
+                      {t('overview.questions.results')}
+                    </span>
+                    {format.number(question.resultCount)}
+                  </td>
+                  <td role="cell" className={styles.number}>
+                    <span className={styles.cellLabel} aria-hidden="true">
+                      {t('overview.questions.correct')}
+                    </span>
                     <span>{percent(question.correctShare * 100)}</span>{' '}
                     <meter min={0} max={1} value={question.correctShare} aria-hidden="true" tabIndex={-1} />
                   </td>
-                  <td className={styles.number}>{percent(question.unansweredShare * 100)}</td>
+                  <td role="cell" className={styles.number}>
+                    <span className={styles.cellLabel} aria-hidden="true">
+                      {t('overview.questions.unanswered')}
+                    </span>
+                    {percent(question.unansweredShare * 100)}
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -306,12 +342,12 @@ function Overview({
   );
 }
 
-/** The results listing of this quiz, narrowed like the overview (PV-5: the same group / course). */
-function resultsQuery(quizId: string, scope: { groupId?: string; courseId?: string }): string {
-  const query = new URLSearchParams({ quiz: quizId });
+/** The table of students narrowed like the overview (PV-5: the same group / course). */
+function studentsQuery(scope: { groupId?: string; courseId?: string }): string {
+  const query = new URLSearchParams();
   if (scope.groupId) query.set('group', scope.groupId);
   if (scope.courseId) query.set('course', scope.courseId);
-  return query.toString();
+  return query.size > 0 ? `?${query.toString()}` : '';
 }
 
 function typeLabel(type: QuizResultsOverviewQuestionsItem['type'], t: (key: string) => string): string {

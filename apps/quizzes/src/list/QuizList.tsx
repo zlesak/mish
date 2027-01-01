@@ -1,38 +1,29 @@
-import { browserStorage } from '@mish/auth';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { keepPreviousData } from '@tanstack/react-query';
-import { Link, useSearchParams } from 'react-router';
-import { MAX_SEARCH_TEXT, shortenQuery } from '@mish/api-client';
+import { Link } from 'react-router';
 import { useListChapters } from '@mish/api-client/chapters';
 import { useListQuizzes, type QuickQuiz } from '@mish/api-client/quizzes';
 import { useListQuizResults } from '@mish/api-client/assessment';
 import { useFormat, useTranslation } from '@mish/i18n';
-import { Button } from '@mish/ui/button';
+import { ListingBody } from '@mish/remote-kit/listing-body';
+import { filterChips, useListing, useSeenAuthors } from '@mish/remote-kit/use-listing';
+import { Button, linkButtonClass } from '@mish/ui/button';
 import { EmptyState } from '@mish/ui/empty-state';
 import { EntityList, EntityRow } from '@mish/ui/entity-row';
-import {
-  FilterBar,
-  SearchNotice,
-  useFilterState,
-  useSearchShortenedText,
-  writeFilters,
-  type FilterChip,
-} from '@mish/ui/filter-bar';
-import { Notification, usePageRetryFocus, LazySection, lazyRetry } from '@mish/ui/notification';
-import { Pagination } from '@mish/ui/pagination';
-import { Skeleton } from '@mish/ui/skeleton';
+import { FilterBar, SearchNotice } from '@mish/ui/filter-bar';
+import { LazySection, lazyRetry } from '@mish/ui/notification';
 import { StatusBadge } from '@mish/ui/status-badge';
 import { useProblemText } from '../common/problem';
 import type { PageProps } from '../common/props';
 import { SignedIn } from '../common/SignedIn';
 import { useViewer } from '../common/viewer';
 import { chapterHref } from '../common/chapter-link';
+import { gradeOf, gradeTone, PASS_PERCENT } from '../common/grade';
 import { hrefs } from '../routes';
 import {
   CHAPTER_OPTIONS,
   filterSchema,
   listParams,
-  pageOf,
   panelKeys,
   PAGE_SIZE,
   rememberScope,
@@ -42,15 +33,12 @@ import {
   type QuizFilters,
   type Scope,
 } from './filters';
-import links from '../common/links.module.css';
 import { useChapterNames } from '../common/useChapterNames';
 import styles from './QuizList.module.css';
 
 // The panel's fields (date fields, the chapter query) load on the first open of "Filtry", never with the listing: the
 // listing budget (nfr.md, M2-3) holds only without them.
 const FilterFields = lazyRetry(() => import('./FilterFields'));
-
-const storage = () => browserStorage('localStorage');
 
 /** `/quizzes`: the listing of quizzes (#26, #91, board KvizyVypis). */
 export function QuizList(props: PageProps) {
@@ -64,31 +52,21 @@ export function QuizList(props: PageProps) {
 
 function Listing({ Page, basePath }: PageProps) {
   const { t } = useTranslation('quizzes');
-  const format = useFormat();
   const viewer = useViewer();
   const problemText = useProblemText();
-  const [params, setParams] = useSearchParams();
-  const filters = useFilterState(filterSchema, [params, setParams]);
-  const { values } = filters;
   const teacher = viewer.isTeacher;
   // Whoever sees drafts (R49: a teacher, an admin) gets the state badges and the Stav filter; a student never has a draft.
   const staff = teacher || viewer.isAdmin;
+  const { filters, values, update, setScope, page, pageHref, searchNotice } = useListing(filterSchema, {
+    path: basePath,
+    // #57: a teacher's Vše / Moje / Moje koncepty is remembered on the device.
+    scope: { enabled: teacher, rememberedScope, rememberScope },
+  });
   const createLink = (
-    <Link className={links.primaryLink} to={hrefs.create(basePath)} data-tour="quizzes-create">
+    <Link className={linkButtonClass('primary')} to={hrefs.create(basePath)} data-tour="quizzes-create">
       {t('list.create')}
     </Link>
   );
-
-  // #57: a teacher's Vše / Moje / Moje koncepty is remembered on the device. Applied once to a listing opened without
-  // a scope in its URL, replacing the history entry (Back must not land on the unfiltered listing).
-  const appliedRef = useRef(false);
-  useEffect(() => {
-    if (appliedRef.current || !teacher) return;
-    appliedRef.current = true;
-    const scope = rememberedScope(storage());
-    if (scope && scope !== 'all' && !params.has('scope'))
-      setParams(writeFilters(filterSchema, { scope: scope }, params), { replace: true });
-  }, [teacher, params, setParams]);
 
   const query = useListQuizzes(
     listParams(values, { userId: viewer.user?.id, isTeacher: teacher, isAdmin: viewer.isAdmin }),
@@ -99,12 +77,7 @@ function Listing({ Page, basePath }: PageProps) {
   // The name of the chapter in the "Kapitola" chip (a shared link carries only its id): the same query as the filter
   // panel's select, so the cache is shared and the panel's first open costs nothing more.
   const chapters = useListChapters(CHAPTER_OPTIONS, { query: { enabled: values.chapter.length > 0 } });
-  const page = pageOf(values);
-  // #409: the request carries at most MAX_SEARCH_TEXT characters (listParams); the box and the link keep the whole text.
-  const searchShortened = shortenQuery(values.q, MAX_SEARCH_TEXT).shortened;
-  const shortenedText = useSearchShortenedText();
   const total = query.data?.total ?? 0;
-  const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const elements = query.data?.elements ?? [];
   // "Naposledy 86 %" on a quiz the student already wrote (board KvizyVypis): one request for the latest own result of
   // the quizzes of this page (R46; #724: whichever page it is), not one per row. A teacher's row shows the limit.
@@ -116,21 +89,8 @@ function Listing({ Page, basePath }: PageProps) {
   const lastPercent = new Map(
     (latest.data?.elements ?? []).map((result) => [result.quizId, result.percentage] as const),
   );
-  // #443: the h1 names the listing: after a pressed "Zkusit znovu" that brought the data, the keyboard goes there (one
-  // that failed again: to the new button), not to <body>.
-  const retryFocus = usePageRetryFocus(query.data !== undefined, query.isError && !query.data);
-
   // Authors seen so far (the users directory is M2-9's): the Autor select offers them, and keeps the chosen one.
-  // Collected while rendering a new page of results (React's "adjust state on a prop change" pattern).
-  const [authors, setAuthors] = useState<{ from: unknown; map: ReadonlyMap<string, string> }>(() => ({
-    from: null,
-    map: new Map(),
-  }));
-  if (query.data && authors.from !== query.data) {
-    const map = new Map(authors.map);
-    for (const quiz of elements) if (quiz.creatorId) map.set(quiz.creatorId, quiz.creatorName ?? quiz.creatorId);
-    setAuthors({ from: query.data, map });
-  }
+  const authors = useSeenAuthors(query.data, (quiz) => [quiz.creatorId, quiz.creatorName ?? quiz.creatorId]);
   const listedName = (id: string) =>
     chapters.data?.elements.find((c) => c.id === id)?.name ??
     elements.find((quiz) => quiz.chapterId === id)?.chapterName ??
@@ -138,42 +98,10 @@ function Listing({ Page, basePath }: PageProps) {
   const otherName = useChapterNames(chapters.isPending ? [] : values.chapter.filter((id) => !listedName(id)));
   const chapterName = (id: string) => listedName(id) ?? otherName(id);
 
-  const update = (patch: Partial<QuizFilters>, typing = false) => filters.update({ ...patch, page: '' }, { typing });
+  const scopeLabel = useScopeLabel();
 
-  function scopeLabel(scope: Scope) {
-    return scope === 'mine'
-      ? t('list.filters.scope.mine')
-      : scope === 'mine-drafts'
-        ? t('list.filters.scope.mineDrafts')
-        : t('list.filters.scope.all');
-  }
-  function setScope(scope: string) {
-    rememberScope(storage(), scope as Scope);
-    update({ scope: scope as Scope });
-  }
+  const chips = useChips({ values, teacher, staff, authors, chapterName, scopeLabel, update, setScope });
 
-  const chips: FilterChip[] = [];
-  const chip = (id: string, label: string, onRemove = () => update({ [id]: '' })) =>
-    chips.push({ id, label, removeLabel: t('list.filters.remove', { label }), onRemove });
-  // #253: one chip per value of a multi-value criterion; removing it keeps the other values.
-  const valueChips = (key: 'state' | 'author' | 'chapter', label: (id: string) => string) => {
-    for (const id of values[key])
-      chip(`${key}:${id}`, label(id), () => update({ [key]: values[key].filter((v) => v !== id) }));
-  };
-  if (values.q) chip('q', t('list.filters.chip.search', { text: values.q }));
-  if (teacher && values.scope !== 'all') chip('scope', scopeLabel(values.scope), () => setScope('all'));
-  if (staff)
-    valueChips('state', (id) => (id === 'draft' ? t('list.filters.chip.draft') : t('list.filters.chip.published')));
-  valueChips('author', (id) => t('list.filters.chip.author', { name: authors.map.get(id) ?? id }));
-  valueChips('chapter', (id) => t('list.filters.chip.chapter', { name: chapterName(id) ?? id }));
-  if (staff && values.from)
-    chip('from', t('list.filters.chip.from', { date: format.date(`${values.from}T12:00:00Z`) }));
-  if (staff && values.to) chip('to', t('list.filters.chip.to', { date: format.date(`${values.to}T12:00:00Z`) }));
-  // NAV-010 (PV-8): "Zobrazit všechny (N)" of the overview opens the list with ?issues=1.
-  if (staff && values.issues === '1') chip('issues', t('list.filters.chip.issues'));
-
-  const from = total === 0 ? 0 : (page - 1) * PAGE_SIZE + 1;
-  const to = Math.min(total, page * PAGE_SIZE);
   // A student's hidden teacher filters (?state, ?scope from a shared link) do not count: they are never applied.
   const filtered =
     filters.activeCount(
@@ -183,98 +111,6 @@ function Listing({ Page, basePath }: PageProps) {
           ? ['q', ...panelKeys, 'issues']
           : ['q', ...studentPanelKeys],
     ) > 0;
-  const pageHref = (n: number) => {
-    const next = writeFilters(filterSchema, { page: n > 1 ? String(n) : '' }, params).toString();
-    return next ? `?${next}` : basePath;
-  };
-
-  let body: ReactNode;
-  if (query.isError && !query.data) {
-    body = (
-      <Notification
-        tone="danger"
-        title={t('list.error')}
-        action={
-          <Button
-            variant="secondary"
-            id={retryFocus.retryId}
-            onPress={(event) => retryFocus.arm(event.target, query.refetch())}
-          >
-            {t('common.retry')}
-          </Button>
-        }
-      >
-        {problemText(query.error)}
-      </Notification>
-    );
-  } else if (query.isPending) {
-    body = <Skeleton label={t('list.loading')} rows={5} variant="row" />;
-  } else if (elements.length === 0 && total > 0) {
-    // A page past the end (an old shared link, quizzes deleted meanwhile): there are quizzes, just not here. The way
-    // back is the last page, with the same filters.
-    body = (
-      <EmptyState
-        kind="no-match"
-        title={t('list.pastEnd.title')}
-        description={t('list.pastEnd.text')}
-        action={<Link to={pageHref(pageCount)}>{t('list.pastEnd.link', { page: pageCount })}</Link>}
-      />
-    );
-  } else if (elements.length === 0) {
-    body = filtered ? (
-      <EmptyState
-        kind="no-match"
-        title={t('list.noMatch.title')}
-        description={t('list.noMatch.text')}
-        action={
-          <Button variant="secondary" onPress={() => filters.clear()}>
-            {t('list.filters.clearAll')}
-          </Button>
-        }
-      />
-    ) : (
-      // The teacher's first step (board KvizStavy "Prázdný výpis kvízů"): create a quiz.
-      <EmptyState
-        kind="no-content"
-        title={t('list.empty.title')}
-        description={teacher ? t('list.empty.teacher') : t('list.empty.student')}
-        {...(teacher ? { action: createLink } : {})}
-      />
-    );
-  } else {
-    body = (
-      <>
-        <EntityList busy={query.isFetching} data-tour="quizzes-list">
-          {elements.map((quiz) => (
-            <QuizRow
-              key={quiz.id}
-              quiz={quiz}
-              basePath={basePath}
-              staff={staff}
-              lastPercent={quiz.id ? lastPercent.get(quiz.id) : undefined}
-            />
-          ))}
-        </EntityList>
-        <div className={styles.pager}>
-          <p className={styles.range}>{t('list.range', { from, to, total })}</p>
-          {pageCount > 1 ? (
-            <Pagination
-              page={page}
-              pageCount={pageCount}
-              hrefForPage={pageHref}
-              labels={{
-                navigation: t('list.pagination.label'),
-                previous: t('list.pagination.previous'),
-                next: t('list.pagination.next'),
-                page: (n) => t('list.pagination.page', { page: n }),
-              }}
-            />
-          ) : null}
-        </div>
-      </>
-    );
-  }
-
   return (
     <Page title={t('page.title')} {...(teacher ? { actions: createLink } : {})}>
       <FilterBar
@@ -306,7 +142,7 @@ function Listing({ Page, basePath }: PageProps) {
               <FilterFields
                 values={values}
                 staff={staff}
-                authors={[...authors.map].map(([id, label]) => ({ id, label }))}
+                authors={[...authors].map(([id, label]) => ({ id, label }))}
                 chapterName={chapterName}
                 onChange={(patch) => update(patch)}
               />
@@ -329,9 +165,123 @@ function Listing({ Page, basePath }: PageProps) {
         chips={chips}
         clearAll={{ label: t('list.filters.clearAll'), onClear: () => filters.clear() }}
       />
-      <SearchNotice message={searchShortened ? shortenedText(MAX_SEARCH_TEXT) : null} />
-      {body}
+      <SearchNotice message={searchNotice} />
+      <ListingBody
+        query={query}
+        page={page}
+        pageSize={PAGE_SIZE}
+        pageHref={pageHref}
+        error={{ title: t('list.error'), retry: t('common.retry'), message: problemText }}
+        loading={{ label: t('list.loading'), rows: 5, variant: 'row' }}
+        pastEnd={{
+          title: t('list.pastEnd.title'),
+          text: t('list.pastEnd.text'),
+          link: (last) => t('list.pastEnd.link', { page: last }),
+        }}
+        empty={
+          <ListEmpty filtered={filtered} teacher={teacher} createLink={createLink} onClear={() => filters.clear()} />
+        }
+        range={(range) => t('list.range', range)}
+        pagination={{
+          navigation: t('list.pagination.label'),
+          previous: t('list.pagination.previous'),
+          next: t('list.pagination.next'),
+          page: (n) => t('list.pagination.page', { page: n }),
+        }}
+      >
+        <EntityList busy={query.isFetching} data-tour="quizzes-list">
+          {query.data?.elements?.map((quiz) => (
+            <QuizRow
+              key={quiz.id}
+              quiz={quiz}
+              basePath={basePath}
+              staff={staff}
+              lastPercent={quiz.id ? lastPercent.get(quiz.id) : undefined}
+            />
+          ))}
+        </EntityList>
+      </ListingBody>
     </Page>
+  );
+}
+
+function useScopeLabel() {
+  const { t } = useTranslation('quizzes');
+  return (scope: Scope) =>
+    scope === 'mine'
+      ? t('list.filters.scope.mine')
+      : scope === 'mine-drafts'
+        ? t('list.filters.scope.mineDrafts')
+        : t('list.filters.scope.all');
+}
+
+interface ChipSources {
+  values: QuizFilters;
+  teacher: boolean;
+  staff: boolean;
+  authors: ReadonlyMap<string, string>;
+  chapterName: (id: string) => string | undefined;
+  scopeLabel: (scope: Scope) => string;
+  update: (patch: Partial<QuizFilters>) => void;
+  setScope: (scope: string) => void;
+}
+
+function useChips({ values, teacher, staff, authors, chapterName, scopeLabel, update, setScope }: ChipSources) {
+  const { t } = useTranslation('quizzes');
+  const format = useFormat();
+  const day = (value: string) => format.date(`${value}T12:00:00Z`);
+  return filterChips<QuizFilters>(
+    [
+      values.q && { id: 'q', label: t('list.filters.chip.search', { text: values.q }) },
+      teacher &&
+        values.scope !== 'all' && { id: 'scope', label: scopeLabel(values.scope), onRemove: () => setScope('all') },
+      staff && {
+        id: 'state',
+        label: (id) => (id === 'draft' ? t('list.filters.chip.draft') : t('list.filters.chip.published')),
+      },
+      { id: 'author', label: (id) => t('list.filters.chip.author', { name: authors.get(id) ?? id }) },
+      { id: 'chapter', label: (id) => t('list.filters.chip.chapter', { name: chapterName(id) ?? id }) },
+      staff && values.from && { id: 'from', label: t('list.filters.chip.from', { date: day(values.from) }) },
+      staff && values.to && { id: 'to', label: t('list.filters.chip.to', { date: day(values.to) }) },
+      // NAV-010 (PV-8): "Zobrazit všechny (N)" of the overview opens the list with ?issues=1.
+      staff && values.issues === '1' && { id: 'issues', label: t('list.filters.chip.issues') },
+    ],
+    values,
+    { update, removeLabel: (label) => t('list.filters.remove', { label }) },
+  );
+}
+
+function ListEmpty({
+  filtered,
+  teacher,
+  createLink,
+  onClear,
+}: {
+  filtered: boolean;
+  teacher: boolean;
+  createLink: ReactNode;
+  onClear: () => void;
+}) {
+  const { t } = useTranslation('quizzes');
+  return filtered ? (
+    <EmptyState
+      kind="no-match"
+      title={t('list.noMatch.title')}
+      description={t('list.noMatch.text')}
+      action={
+        <Button variant="secondary" onPress={onClear}>
+          {t('list.filters.clearAll')}
+        </Button>
+      }
+    />
+  ) : (
+    // The teacher's first step (board KvizStavy "Prázdný výpis kvízů"): create a quiz.
+    <EmptyState
+      kind="no-content"
+      title={t('list.empty.title')}
+      description={teacher ? t('list.empty.teacher') : t('list.empty.student')}
+      {...(teacher ? { action: createLink } : {})}
+    />
   );
 }
 
@@ -369,13 +319,22 @@ function QuizRow({
         quiz.timeLimit > 0 ? (
           <StatusBadge key="time" tone="info" label={t('list.timed', { minutes: quiz.timeLimit })} />
         ) : null,
-        !staff && lastPercent !== undefined ? (
-          <StatusBadge
-            key="result"
-            tone="success"
-            label={t('list.lastResult', { percent: format.percentage(lastPercent, { wholeDown: true }) })}
-          />
-        ) : null,
+        // A student's row keeps this place whether it has a result or not: the result comes with a request of its own,
+        // after the list, and nothing under it may move then.
+        staff ? null : (
+          <span key="result" className={styles.lastResult}>
+            {lastPercent === undefined ? null : (
+              <StatusBadge
+                tone={gradeTone[gradeOf(lastPercent)]}
+                label={
+                  lastPercent >= PASS_PERCENT
+                    ? t('list.lastPassed', { percent: format.percentage(lastPercent, { wholeDown: true }) })
+                    : t('list.lastFailed', { percent: format.percentage(lastPercent, { wholeDown: true }) })
+                }
+              />
+            )}
+          </span>
+        ),
       ]}
       meta={[
         {

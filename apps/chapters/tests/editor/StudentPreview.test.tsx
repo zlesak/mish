@@ -1,21 +1,22 @@
 // @vitest-environment jsdom
-import { act, cleanup, configure, getConfig, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, configure, getConfig, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useEffect, useImperativeHandle } from 'react';
 import { MemoryRouter, useLocation } from 'react-router';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { Model } from '@mish/api-client/models';
 import type { ChapterContent } from '@mish/content';
 import { I18nextProvider, type I18n } from '@mish/i18n';
 import { fakeAuth, tokensFor } from '../auth';
 import { loadI18n, remote } from '../render';
 import type { SceneViewProps } from '../../src/reader/SceneView';
-import { StudentPreview } from '../../src/editor/StudentPreview';
+import { StudentPreview, type StudentPreviewProps } from '../../src/editor/StudentPreview';
 
 // "Náhled pro studenty ukazuje stejný DOM jako čtení" (M2-10 Done): the preview and the reader render the same
 // chapter; the text of every step must be the same markup. The scene stand-in reports the same areas to both, so area
 // links are judged alike.
 const highlightArea = vi.hoisted(() => vi.fn(() => true));
+const closed = vi.fn();
 /** The reader's own choice in the viewer's area list. */
 let chooseInViewer: (color: string) => void;
 vi.mock('../../src/reader/SceneView', () => ({
@@ -163,6 +164,7 @@ describe('Náhled pro studenty', () => {
             mainModelId="femur"
             subchapterModels={{}}
             models={models as Model[]}
+            onClose={closed}
           />
         </MemoryRouter>
       </I18nextProvider>,
@@ -184,13 +186,14 @@ describe('Náhled pro studenty', () => {
             mainModelId="femur"
             subchapterModels={{}}
             models={models as Model[]}
+            onClose={closed}
           />
         </MemoryRouter>
       </I18nextProvider>,
     );
     const visible = () => document.querySelector('section[data-step-content]:not([hidden])')!.textContent;
     expect(visible()).toContain('Úvod');
-    await userEvent.setup().click(screen.getByRole('button', { name: '3. Tělo' }));
+    await userEvent.setup().click(screen.getByRole('button', { name: '2. Tělo' }));
     expect(visible()).toContain('Citát');
   });
 
@@ -206,6 +209,7 @@ describe('Náhled pro studenty', () => {
             mainModelId="femur"
             subchapterModels={{}}
             models={models as Model[]}
+            onClose={closed}
           />
         </MemoryRouter>
       </I18nextProvider>,
@@ -241,6 +245,7 @@ describe('Náhled pro studenty', () => {
             mainModelId={null}
             subchapterModels={{}}
             models={[]}
+            onClose={closed}
           />
           <Where />
         </MemoryRouter>
@@ -277,13 +282,14 @@ describe('Náhled pro studenty: the main area (#615)', () => {
             subchapterModels={{}}
             mainAreas={{ s2: { textureId: 'mask', areaId: 'a-choch' } }}
             models={models as Model[]}
+            onClose={closed}
           />
         </MemoryRouter>
       </I18nextProvider>,
     );
     await screen.findByText('scene femur');
     expect(highlightArea).not.toHaveBeenCalled();
-    const steps = screen.getAllByRole('button').filter((b) => b.closest('nav'));
+    const steps = screen.getAllByRole('button').filter((b) => b.closest('nav ol'));
     await userEvent.setup().click(steps[2]!);
     await waitFor(() => expect(highlightArea).toHaveBeenCalledWith('femur', 'mask', '#ff0000'));
   });
@@ -299,12 +305,13 @@ describe('Náhled pro studenty: the main area (#615)', () => {
           subchapterModels={{}}
           mainAreas={{ s2: { textureId: 'mask', areaId } }}
           models={models as Model[]}
+          onClose={closed}
         />
       </MemoryRouter>
     </I18nextProvider>
   );
   const step = async (index: number) =>
-    userEvent.setup().click(screen.getAllByRole('button').filter((b) => b.closest('nav'))[index]!);
+    userEvent.setup().click(screen.getAllByRole('button').filter((b) => b.closest('nav ol'))[index]!);
 
   it('a step opened again shows what was chosen there, and only that was chosen', async () => {
     highlightArea.mockClear();
@@ -328,5 +335,126 @@ describe('Náhled pro studenty: the main area (#615)', () => {
     view.rerender(preview('a-neck'));
     await step(2);
     await waitFor(() => expect(highlightArea).toHaveBeenLastCalledWith('femur', 'mask', '#00ff00'));
+  });
+});
+
+describe('Náhled pro studenty over the whole window (#994)', () => {
+  const show = (props: Partial<StudentPreviewProps> = {}) =>
+    render(
+      <I18nextProvider i18n={i18n}>
+        <MemoryRouter initialEntries={['/chapters/c1/edit']}>
+          <StudentPreview
+            name="Stehenní kost"
+            description=""
+            content={content}
+            mainModelId={null}
+            subchapterModels={{}}
+            models={[]}
+            onClose={closed}
+            {...props}
+          />
+        </MemoryRouter>
+      </I18nextProvider>,
+    );
+  const t = (key: string) => i18n.t(`chapters:${key}`);
+  const visible = () => document.querySelector('section[data-step-content]:not([hidden])')!.textContent;
+  const button = (name: string | RegExp) => screen.getByRole('button', { name });
+  const pressEscape = async () => {
+    await userEvent.setup().keyboard('{Escape}');
+    await act(() => new Promise<void>((done) => setTimeout(done)));
+  };
+
+  it('hides the page behind it and gives it back when it goes', () => {
+    const view = show();
+    expect(view.container.style.display).toBe('none');
+    expect(screen.getByRole('main')).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Stehenní kost');
+    view.unmount();
+    expect(view.container.style.display).toBe('');
+    expect(document.querySelector('[data-preview]')).toBeNull();
+  });
+
+  it('Escape is not kept by the mark a lazy part left in the hidden page', async () => {
+    const view = show();
+    // As LazySection leaves it once a menu of the editor's toolbar was opened.
+    const left = document.createElement('span');
+    left.setAttribute('data-mish-dialog', '');
+    view.container.append(left);
+    closed.mockClear();
+    await pressEscape();
+    expect(closed).toHaveBeenCalledOnce();
+  });
+
+  it('the strip says that the changes are not saved only while there are some, and leads back', async () => {
+    show({ dirty: true });
+    const strip = screen.getByRole('region', { name: t('editor.actions.preview') });
+    expect(strip.textContent).toContain(t('editor.preview.unsaved'));
+    const back = button(t('editor.actions.backToEdit'));
+    await waitFor(() => expect(document.activeElement).toBe(back));
+    closed.mockClear();
+    await userEvent.setup().click(back);
+    expect(closed).toHaveBeenCalledOnce();
+    cleanup();
+    show();
+    expect(screen.queryByText(new RegExp(t('editor.preview.unsaved')))).toBeNull();
+  });
+
+  it('Escape closes the contents first, then the preview; a dialog keeps its Escape', async () => {
+    show();
+    closed.mockClear();
+    const contents = button(t('reader.toc.open'));
+    await userEvent.setup().click(contents);
+    await pressEscape();
+    expect(contents.getAttribute('aria-expanded')).toBe('false');
+    expect(closed).not.toHaveBeenCalled();
+    const dialog = document.body.appendChild(document.createElement('div'));
+    dialog.setAttribute('data-mish-dialog', '');
+    await pressEscape();
+    expect(closed).not.toHaveBeenCalled();
+    dialog.remove();
+    await pressEscape();
+    expect(closed).toHaveBeenCalledOnce();
+  });
+
+  it('has the reader’s contents and "Předchozí / Další", and the keyboard goes to the subchapter shown', async () => {
+    show();
+    const user = userEvent.setup();
+    await user.click(screen.getByText(i18n.t('chapters:reader.nav.next')).closest('button')!);
+    expect(visible()).toContain('chocholík');
+    await waitFor(() => expect(document.activeElement?.id).toBe('content-s1'));
+    await user.click(screen.getByText(i18n.t('chapters:reader.nav.previous')).closest('button')!);
+    expect(visible()).toContain('Úvod');
+    await user.click(button(t('reader.toc.open')));
+    await user.click(
+      within(screen.getByRole('list', { name: t('reader.toc.list') })).getByRole('button', { name: /Tělo$/ }),
+    );
+    expect(visible()).toContain('Citát');
+    // No address of its own and nothing read: no links of the steps, no count of what is read.
+    expect(document.querySelector('a[data-nav]')).toBeNull();
+    expect(document.querySelector('[data-read]')).toBeNull();
+  });
+
+  it('a link of the text to its own chapter moves within the preview', async () => {
+    const linked: ChapterContent = {
+      blocks: [
+        { id: 'p1', type: 'paragraph', data: { text: '<a href="/chapters/c1#content-h2">sem</a>' } },
+        ...content.blocks.filter((b) => b.id !== 'i1' && b.id !== 'p1'),
+      ],
+    };
+    show({ content: linked, chapterId: 'c1', basePath: '/chapters' });
+    // The editor's question about leaving listens there: it must not hear of the press.
+    const asked = vi.fn();
+    document.addEventListener('click', asked, true);
+    onTestFinished(() => document.removeEventListener('click', asked, true));
+    await userEvent.setup().click(screen.getByRole('link', { name: 'sem' }));
+    expect(visible()).toContain('Krček');
+    await waitFor(() => expect(document.activeElement?.id).toBe('content-h2'));
+    expect(asked).not.toHaveBeenCalled();
+  });
+
+  it('a model still on its way is not said to be unavailable', () => {
+    show({ mainModelId: 'femur', modelsLoading: true });
+    expect(screen.getByText(t('reader.model.loading'))).toBeTruthy();
+    expect(screen.queryByText(t('reader.model.unavailable.title'))).toBeNull();
   });
 });

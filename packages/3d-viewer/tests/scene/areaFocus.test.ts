@@ -279,9 +279,8 @@ describe('#268 area focus: distance from the area size', () => {
   it('the focus places the camera at that distance along the chosen direction', () => {
     const mesh = grid('deska', square(2, 0), 4, 4);
     const focus = computeAreaFocus({ meshes: [mesh], mask: maskOf(() => true), sampling: SAMPLING, view: VIEW })!;
-    expect(focus.distance).toBeCloseTo(focusDistance(focus.radius, VIEW), 6);
-    expect(len(sub(focus.position, focus.target))).toBeCloseTo(focus.distance, 4);
-    expect(dot(unit(sub(focus.position, focus.target)), focus.direction)).toBeCloseTo(1, 6);
+    expect(len(sub(focus.position, focus.look))).toBeCloseTo(focus.distance, 4);
+    expect(dot(unit(sub(focus.position, focus.look)), focus.direction)).toBeCloseTo(1, 6);
   });
 });
 

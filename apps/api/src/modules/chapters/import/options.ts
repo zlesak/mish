@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { IMPORT_LIMITS } from './limits';
+import { MAX_UPLOAD_DURATION_S } from '../../../shared/request-limit';
 
 /**
  * Settings of the Moodle import (KD-05: validated once). clamd is the same service as for model files (infra/compose.yaml
@@ -18,12 +19,7 @@ export const importOptionsSchema = z
       .max(IMPORT_LIMITS.archiveBytes)
       .default(IMPORT_LIMITS.archiveBytes),
     /** Longest an upload request may take, seconds (the cleanup's in-flight threshold is 6 h). */
-    MOODLE_IMPORT_MAX_DURATION_S: z.coerce
-      .number()
-      .int()
-      .min(10)
-      .max(5 * 3600)
-      .default(3600),
+    MOODLE_IMPORT_MAX_DURATION_S: z.coerce.number().int().min(10).max(MAX_UPLOAD_DURATION_S).default(3600),
     /**
      * Deadline of the conversion after VIRUS_SCAN (milliseconds): past it the import ends ARCHIVE_REJECTED tooComplex,
      * final, never retried (DEVCR-M2-11 F6). Below MOODLE_IMPORT_TIMEOUT_MS.

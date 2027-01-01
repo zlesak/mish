@@ -2,11 +2,12 @@
 // the words of the detail, a button to start and the way to the detail. Nothing is started by showing it.
 import type { ComponentType } from 'react';
 import { Link } from 'react-router';
-import { useTranslation } from '@mish/i18n';
-import { Button } from '@mish/ui/button';
+import { useFormat, useTranslation } from '@mish/i18n';
+import { Button, linkButtonClass } from '@mish/ui/button';
 import { StatusBadge } from '@mish/ui/status-badge';
 import type { RemotePageProps } from '@mish/mf-config/contract';
 import type { ProblemFieldError, QuickQuiz } from '@mish/api-client/quizzes';
+import { PASS_PERCENT } from '../common/grade';
 import styles from './Player.module.css';
 
 export function StartView({
@@ -25,6 +26,7 @@ export function StartView({
   onStart: () => void;
 }) {
   const { t } = useTranslation('quizzes');
+  const format = useFormat();
   const max = quiz.maxAttempts ?? null;
   const limitReached = max !== null && used >= max;
   const published = quiz.state === 'published';
@@ -55,6 +57,10 @@ export function StartView({
             </dd>
           </div>
           <div>
+            <dt>{t('detail.params.pass')}</dt>
+            <dd>{t('detail.params.passValue', { percent: format.percentage(PASS_PERCENT) })}</dd>
+          </div>
+          <div>
             <dt>{t('detail.params.attempts')}</dt>
             <dd>
               {max === null
@@ -70,11 +76,11 @@ export function StartView({
         ) : null}
         <div className={styles.actionsRow}>
           {startable ? (
-            <Button variant="accent" isDisabled={busy} onPress={onStart}>
+            <Button isDisabled={busy} onPress={onStart}>
               {t('detail.start.button')}
             </Button>
           ) : null}
-          <Link className={styles.linkButtonSecondary} to=".." relative="path">
+          <Link className={linkButtonClass('secondary')} to=".." relative="path">
             {t('quiz-player:common.backToQuiz')}
           </Link>
         </div>

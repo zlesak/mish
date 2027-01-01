@@ -31,7 +31,7 @@
             "items": []
           },
           {
-            "content": "Dialog vypíše kvízy navázané na kapitolu. Potvrďte <b>Smazat kapitolu</b>.",
+            "content": "Dialog se zeptá na kapitolu jménem, vypíše, co se smaže a co zůstane, i kvízy navázané na kapitolu. Potvrďte <b>Smazat kapitolu</b>, nebo zvolte <b>Ponechat</b>.",
             "meta": {},
             "items": []
           }
@@ -45,7 +45,9 @@
         "file": {
           "url": "/api/docs/images/chapter-delete-dialog.webp"
         },
-        "alt": "Dialog Smazat kapitolu s otázkou, zda kapitolu Stehenní kost: proximální konec opravdu smazat, navázaným kvízem a poznámkami o modelech a historii verzí",
+        "width": 560,
+        "height": 304,
+        "alt": "Dialog Smazat kapitolu „Stehenní kost: proximální konec“? se seznamem, co se smaže a co zůstane, navázaným kvízem a tlačítky Ponechat a Smazat kapitolu",
         "caption": "Potvrzení smazání",
         "withBorder": true
       }
@@ -54,7 +56,7 @@
       "id": "p4",
       "type": "paragraph",
       "data": {
-        "text": "Kapitola zmizí z výpisu a odkaz na ni ukáže, že kapitolu nejde načíst. Smaže se i její historie verzí. Navázané kvízy se od kapitoly odpojí, ale zůstanou v knihovně kvízů. Modely, které používala, zůstávají v knihovně modelů a jde je dál použít nebo smazat. Kapitolu, kterou jen nechcete ukazovat, nechte jako koncept."
+        "text": "Kapitola zmizí z výpisu a odkaz na ni ukáže, že kapitolu nejde načíst. Smaže se i její historie verzí. Navázané kvízy se od kapitoly odpojí, ale zůstanou v knihovně kvízů; publikované se vrátí do konceptu. Modely, které používala, zůstávají v knihovně modelů a jde je dál použít nebo smazat. Kapitolu, kterou jen nechcete ukazovat, nechte jako koncept."
       }
     }
   ]

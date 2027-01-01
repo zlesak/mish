@@ -41,7 +41,7 @@ export class SessionUserChangedError extends Error {
 /** `state` of the end-session request: Keycloak adds it to the way back once it has ended the session. */
 export const SIGNED_OUT_STATE = 'signed-out';
 /** When and who is signing out of this tab (`<ms> <userId>`), until Keycloak brings it back. */
-const SIGNED_OUT_KEY = 'mish.signed-out';
+export const SIGNED_OUT_KEY = 'mish.signed-out';
 /**
  * How long after the click a sign-out still deletes what the browser keeps when it arrives (the way back from Keycloak,
  * a tab that hears of it). A return takes seconds, on a slow network perhaps a minute; a tab frozen or a confirmation

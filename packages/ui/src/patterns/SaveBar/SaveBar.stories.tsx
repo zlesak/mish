@@ -6,18 +6,18 @@ import { SaveBar } from './SaveBar';
 
 // The bar of the quiz editor, at rest and with the reasons why it cannot save.
 const text = {
-  cancel: 'Zrušit',
+  cancel: 'Zrušit úpravy',
   status: 'Koncept',
   editing: 'Upravujete kvíz',
   dirty: '· neuložené změny',
-  draft: 'Uložit jako koncept',
-  publish: 'Uložit a publikovat',
+  draft: 'Uložit koncept',
+  publish: 'Publikovat',
   saving: 'Ukládám…',
   blocked: 'Kvíz nejde uložit',
   name: 'Vyplňte název kvízu.',
   description: 'Vyplňte popis kvízu.',
   fix: 'Opravte označené položky v kontrole a zkuste to znovu.',
-  course: 'Uložit kurz',
+  course: 'Uložit změny',
 };
 const cancel = {
   id: 'cancel',

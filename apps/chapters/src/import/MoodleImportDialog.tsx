@@ -3,7 +3,12 @@ import { useNavigate } from 'react-router';
 import { useIdempotencyKey } from '@mish/api-client/idempotency';
 import { followOperation, isApiError } from '@mish/api-client';
 import { getChapterSummary } from '@mish/api-client/chapters';
-import type { MoodleImportSummary, Operation, Problem } from '@mish/api-client/operations';
+import type {
+  MoodleImportSummary,
+  MoodleImportSummarySkippedItem,
+  Operation,
+  Problem,
+} from '@mish/api-client/operations';
 import { problemMessage, useTranslation } from '@mish/i18n';
 import { Button } from '@mish/ui/button';
 import { Dialog } from '@mish/ui/dialog';
@@ -148,6 +153,11 @@ export default function MoodleImportDialog({ onClose, onOpenEditor, onImported, 
       setFileError(t('import.file.notZip'));
       return;
     }
+    if (chosen.size === 0) {
+      setFile(null);
+      setFileError(t('import.file.empty'));
+      return;
+    }
     setFileError(null);
     setFile(chosen);
   };
@@ -206,6 +216,14 @@ export default function MoodleImportDialog({ onClose, onOpenEditor, onImported, 
             problem: { code: 'RATE_LIMITED' },
             title: t('import.failed.busyTitle'),
             text: t('import.failed.busy'),
+          });
+        } else if (isApiError(error) && error.errors?.some((e) => e.code === 'UPLOAD_TOO_SLOW')) {
+          // The server waits only so long for the whole file.
+          setPhase({
+            kind: 'failed',
+            problem: { code: 'REQUEST_INVALID' },
+            title: t('import.failed.slowTitle'),
+            text: t('import.failed.slow'),
           });
         } else if (refused) {
           setPhase({ kind: 'failed', problem: error });
@@ -303,8 +321,11 @@ export default function MoodleImportDialog({ onClose, onOpenEditor, onImported, 
     if (lost.length < errors.length) sentences.push(problemMessage(i18n, problem));
     return sentences.join(' ');
   };
-  const failedTitle =
-    phase.kind === 'failed' && target && CHAPTER_PROBLEMS.has(phase.problem.code)
+  // #978: the file is fine to read, but none of its pages could be taken over: nothing was written anywhere.
+  const nothing = phase.kind === 'failed' ? leftOutOfNothing(phase.problem) : null;
+  const failedTitle = nothing
+    ? t('import.nothing.title')
+    : phase.kind === 'failed' && target && CHAPTER_PROBLEMS.has(phase.problem.code)
       ? t('import.target.failedTitle')
       : t('import.failed.title');
 
@@ -498,11 +519,18 @@ export default function MoodleImportDialog({ onClose, onOpenEditor, onImported, 
               <Notification tone="danger" live="off" title={phase.title ?? failedTitle}>
                 <div id={outcomeTextId}>
                   <p className={styles['text']}>
-                    {target && phase.problem.code === 'VERSION_CONFLICT'
-                      ? // Not the catalogue's "make your changes again": an earlier attempt may be what changed it.
-                        t('import.target.conflict')
-                      : (phase.text ?? lostAreas(phase.problem) ?? problemMessage(i18n, phase.problem))}
+                    {nothing
+                      ? nothing.length === 0
+                        ? t('import.nothing.empty')
+                        : target
+                          ? t('import.nothing.target')
+                          : t('import.nothing.new')
+                      : target && phase.problem.code === 'VERSION_CONFLICT'
+                        ? // Not the catalogue's "make your changes again": an earlier attempt may be what changed it.
+                          t('import.target.conflict')
+                        : (phase.text ?? lostAreas(phase.problem) ?? problemMessage(i18n, phase.problem))}
                   </p>
+                  {nothing && nothing.length > 0 && <SkippedList items={nothing} />}
                   {phase.problem.code === 'ARCHIVE_REJECTED' && (
                     <p className={styles['text']}>{t('import.failed.guide')}</p>
                   )}
@@ -569,6 +597,42 @@ function ImportProgress({
   );
 }
 
+/**
+ * The parts left out, when that left nothing to import (the operation's error then carries them, one per field error);
+ * `null` for any other failure.
+ */
+function leftOutOfNothing(problem: Problem | { code: string }): MoodleImportSummarySkippedItem[] | null {
+  const errors = ('errors' in problem ? problem.errors : undefined) ?? [];
+  if (!errors.some((e) => e.code === 'CHAPTER_CONTENT_EMPTY')) return null;
+  return notConverted(
+    errors
+      .filter((e) => e.code !== 'CHAPTER_CONTENT_EMPTY')
+      .map(({ code, params }) => ({
+        code,
+        ...(typeof params?.['source'] === 'string' ? { source: params['source'] } : {}),
+        ...(params ? { params } : {}),
+      })),
+  );
+}
+
+function SkippedList({ items }: { items: readonly MoodleImportSummarySkippedItem[] }) {
+  const { t } = useTranslation('chapters');
+  return (
+    <ul className={styles['list']}>
+      {keyed(items).map(({ key, item }) => {
+        // The page's title from the book; its path in the archive only without one.
+        const title = item.params?.['title'];
+        const source = typeof title === 'string' && title ? title : item.source;
+        return (
+          <li key={key}>
+            {source ? t('import.done.source', { text: skippedText(t, item), source }) : skippedText(t, item)}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
 /** Stable keys for summary rows: code + source + the repeat count of that pair (the list never reorders). */
 function keyed<T extends { code: string; source?: string }>(items: readonly T[]) {
   const seen = new Map<string, number>();
@@ -584,17 +648,6 @@ function Summary({ summary, name }: { summary: MoodleImportSummary; name: string
   const { t } = useTranslation('chapters');
   const missing = notConverted(summary.skipped);
   const check = toCheck(summary.skipped);
-  const list = (items: typeof missing) => (
-    <ul className={styles['list']}>
-      {keyed(items).map(({ key, item }) => (
-        <li key={key}>
-          {item.source
-            ? t('import.done.source', { text: skippedText(t, item), source: item.source })
-            : skippedText(t, item)}
-        </li>
-      ))}
-    </ul>
-  );
   const counts = { subchapters: summary.subchapters, images: summary.images ?? 0 };
   const into = summary.mode === 'replace' || summary.mode === 'append' ? summary.mode : null;
   return (
@@ -615,13 +668,16 @@ function Summary({ summary, name }: { summary: MoodleImportSummary; name: string
       </Notification>
       {missing.length > 0 && (
         <Notification tone="warning" title={t('import.done.skipped', { count: missing.length })} live="off">
-          {list(missing)}
-          <p className={styles['text']}>{t('import.done.skippedHint')}</p>
+          <SkippedList items={missing} />
+          {/* Only embedded content leaves a marked block in the text. */}
+          {missing.some((item) => item.code === 'UNSUPPORTED_ELEMENT') && (
+            <p className={styles['text']}>{t('import.done.skippedHint')}</p>
+          )}
         </Notification>
       )}
       {check.length > 0 && (
         <Notification tone="warning" title={t('import.done.check', { count: check.length })} live="off">
-          {list(check)}
+          <SkippedList items={check} />
         </Notification>
       )}
       <p className={styles['hint']}>

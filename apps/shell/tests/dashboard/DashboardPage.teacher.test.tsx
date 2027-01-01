@@ -4,7 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router';
 import { onlineManager } from '@tanstack/react-query';
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { createI18n, I18nextProvider, type I18n } from '@mish/i18n';
 import { freshAuth, tokensFor } from '../auth';
 import { chapter, course, fakeApi, json, overview, page, problem, quiz, result, type Handler } from './fake-api';
@@ -50,6 +50,9 @@ beforeAll(async () => {
   await act(() => setup.client.restore());
 });
 beforeEach(() => {
+  // The notice about the data on learning (AN-070) comes before the offer of the tour: put away here.
+  localStorage.setItem('mish.data-notice.alice-sub', '1');
+  localStorage.setItem('mish.cookies-ack', '1');
   chapters = empty;
   quizzes = empty;
   results = empty;
@@ -109,12 +112,48 @@ describe('teacher overview: blocks (NAV-005)', () => {
       expect(screen.queryByRole('region', { name: t(`${key}.title`) })).toBeNull();
   });
 
+  it.each([false, true])(
+    'AN-070: the notice about the data stands under the h1 (phone: %s)',
+    async (phone) => {
+      localStorage.removeItem('mish.data-notice.alice-sub');
+      vi.stubGlobal('matchMedia', () => ({
+        matches: phone,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      }));
+      onTestFinished(() => void vi.stubGlobal('matchMedia', undefined));
+      renderDashboard();
+      // The name is read on every try: the catalogue of `study` comes with the page (no "Moje studium" here).
+      const notice = await waitFor(() => screen.getByRole('region', { name: i18n.t('study:notice.staff.title') }), {
+        timeout: 5000,
+      });
+      expect(api.requests('/api/analytics/me/data')).toHaveLength(0);
+      const h1 = screen.getByRole('heading', { level: 1 });
+      expect(h1.compareDocumentPosition(notice) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    },
+    30_000,
+  );
+
   it('#474: the tour offer opens the page, before the h1 (at 320 px the cookie bar covers the rest)', async () => {
     renderDashboard();
     const h1 = await screen.findByRole('heading', { level: 1 });
     const offer = screen.getByRole('region', { name: i18n.t('tour:offer.title') });
     expect(offer.compareDocumentPosition(h1) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.getByRole('main').firstElementChild).toBe(offer);
+  });
+
+  it('on a phone the offer is under the h1', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query === '(width < 48rem)',
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }));
+    renderDashboard();
+    const h1 = await screen.findByRole('heading', { level: 1 });
+    const offer = screen.getByRole('region', { name: i18n.t('tour:offer.title') });
+    expect(h1.compareDocumentPosition(offer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    vi.unstubAllGlobals();
+    vi.stubGlobal('fetch', api.spy);
   });
 
   it('"Moje koncepty": own drafts of chapters and quizzes, asked with the caller’s own id (never someone else’s drafts)', async () => {

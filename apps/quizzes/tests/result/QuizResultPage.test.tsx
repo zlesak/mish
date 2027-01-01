@@ -103,12 +103,16 @@ describe('result summary', () => {
     expect(await screen.findByText(t('result.expiredNote'))).toBeTruthy();
   });
 
-  it('a result that cannot be read (403, someone else’s) says so under the route title', async () => {
-    serve(() => problem(403, 'NOT_PERMITTED'));
-    render(remote(i18n, PATH));
-    expect(await screen.findByRole('heading', { level: 1, name: t('result.title') })).toBeTruthy();
-    expect(await screen.findByText(t('result.loadFailed'))).toBeTruthy();
-  });
+  it.each([400, 403, 404, 410])(
+    '#993: a result that cannot be opened (%s) is the page of content that cannot be opened, focus on its heading',
+    async (status) => {
+      serve(() => problem(status, 'NOT_PERMITTED'));
+      render(remote(i18n, PATH));
+      const heading = await screen.findByRole('heading', { level: 1, name: i18n.t('common:unavailable.title') });
+      await vi.waitFor(() => expect(document.activeElement).toBe(heading));
+      expect(screen.queryByText(t('result.loadFailed'))).toBeNull();
+    },
+  );
 });
 
 describe('result items (R45, R47)', () => {
@@ -177,7 +181,8 @@ describe('result items (R45, R47)', () => {
     expect(await screen.findByText(t('result.score'))).toBeTruthy();
     expect(screen.queryByText(t('result.hiddenTitle'))).toBeNull();
     const multi = await goToQuestion(2, 'Incorrect');
-    expect(within(multi).getByText('Femur, Fibula')).toBeTruthy();
+    const rightOnes = [...multi.querySelectorAll('li[data-right]')].map((li) => li.firstElementChild?.textContent);
+    expect(rightOnes).toEqual(['Femur', 'Fibula']);
     const open = await goToQuestion(3, 'Correct');
     expect(within(open).getByText(new RegExp('KANAREK-1'))).toBeTruthy();
     expect(within(open).getByText(new RegExp(t('result.exactMatch')))).toBeTruthy();
@@ -392,7 +397,7 @@ describe('#638: a read in the background that fails keeps the loaded result', ()
 
   it.each([403, 404])('%s: the result is not there any more', async (status) => {
     await readAgain(status);
-    expect(await screen.findByText(t('result.loadFailed'))).toBeTruthy();
+    expect(await screen.findByRole('heading', { level: 1, name: i18n.t('common:unavailable.title') })).toBeTruthy();
   });
 });
 

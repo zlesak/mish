@@ -8,11 +8,12 @@ import type { TestUser } from '../lib/keycloak';
 import {
   addQuestion,
   card,
-  choose,
   chooseCorrectArea,
   descriptionField,
   fill,
   nameField,
+  openBasics,
+  openQuestion,
   openQuizEditor,
   startsWith,
   pickModel,
@@ -31,8 +32,10 @@ import {
   type OwnQuiz,
   type StoredQuiz,
 } from '../lib/quiz-editor-fixture';
+import { expectSaved, pressStart } from '../lib/quiz-player-fixture';
 import { SEED_MODEL_NAME } from '../lib/seed';
 import { useSession } from '../lib/session';
+import { catalogText } from '../lib/texts';
 import { test as base } from './prihlaseni.steps';
 
 interface Quizzing {
@@ -131,6 +134,7 @@ When('vyplní základ kvízu', async ({ page, quizzing }) => {
 });
 
 When('vyplní první otázku s jednou správnou odpovědí', async ({ page }) => {
+  await openQuestion(page, 1);
   const q = card(page, 1);
   await q.getByRole('textbox', { name: t.card.text }).fill('Která část se kloubí s jamkou?');
   await q.getByRole('textbox', { name: fill(t.choice.option, { n: 1 }) }).fill('Hlavice');
@@ -161,6 +165,17 @@ When(
     await q.getByRole('textbox', { name: fill(t.open.answer, { n: 2 }) }).fill(second);
     // R40: exact match starts off; the quiz keeps it that way.
     await expect(q.getByRole('checkbox', { name: new RegExp(`^${t.open.exact.slice(0, 12)}`) })).not.toBeChecked();
+  },
+);
+
+When(
+  'přidá otevřenou otázku s nápovědou {string} a odpovědí {string}',
+  async ({ page }, hint: string, answer: string) => {
+    await addQuestion(page, t.questions.types.OPEN_TEXT);
+    const q = card(page, 2);
+    await q.getByRole('textbox', { name: t.card.text }).fill('Jak se latinsky jmenuje stehenní kost?');
+    await q.getByRole('textbox', { name: startsWith(t.open.placeholder) }).fill(hint);
+    await q.getByRole('textbox', { name: fill(t.open.answer, { n: 1 }) }).fill(answer);
   },
 );
 
@@ -205,7 +220,7 @@ When('přidá otázku na texturu s výchozím modelem a oblastí {string}', asyn
 });
 
 Then('Kontrola hlásí, že je kvíz vyplněný správně', async ({ page }) => {
-  await expect(page.getByText(t.check.ok)).toBeVisible();
+  await expect(page.getByRole('region', { name: t.check.title }).getByRole('status')).toContainText('Bez chyb');
 });
 
 When('uloží a publikuje kvíz', async ({ page }) => publish(page));
@@ -242,6 +257,28 @@ Then('student {string} dostane souhrn kvízu bez otázek a bez klíče', async (
 });
 
 Then(
+  'student {string} čte u otázky 2 nápovědu {string} a odpoví {string}',
+  async ({ browser, quizzing }, user: TestUser, hint: string, answer: string) => {
+    const context = await browser.newContext({ baseURL: process.env['BASE_URL'], ignoreHTTPSErrors: true });
+    try {
+      await useSession(context, user);
+      const page = await context.newPage();
+      await page.goto(`/quizzes/${quizzing.own!.id}/attempt`);
+      await pressStart(page);
+      await page.getByRole('button', { name: catalogText('quiz-player:player.nav.next') }).click();
+      const field = page.getByRole('textbox', { name: catalogText('quiz-player:player.open.label') });
+      // The teacher's hint is the field's description before and after the student types.
+      await expect(field).toHaveAccessibleDescription(startsWith(hint));
+      await field.fill(answer);
+      await expect(page.getByText(hint, { exact: true })).toBeVisible();
+      await expectSaved(page);
+    } finally {
+      await context.close();
+    }
+  },
+);
+
+Then(
   'uložený kvíz má šest otázek, klíč řazení v pořadí autora a otevřenou otázku bez rozlišení velikosti písmen',
   async ({ quizzing }) => {
     const api = await apiAs('alice');
@@ -274,14 +311,16 @@ Then(
 );
 
 Then('v první otázce je správná druhá možnost', async ({ page }) => {
+  await openQuestion(page, 1);
   const q = card(page, 1);
-  await q.getByRole('button', { name: fill(t.card.expandOf, { n: 1 }) }).click();
   await expect(q.getByRole('radio', { name: fill(t.choice.correctSingle, { n: 2 }) })).toBeChecked();
 });
 
 When('přepíše název kvízu a přidá první otázce třetí možnost', async ({ page, quizzing }) => {
   quizzing.name = quizName('Přejmenovaný');
+  await openBasics(page);
   await nameField(page).fill(quizzing.name);
+  await openQuestion(page, 1);
   const q = card(page, 1);
   await q.getByRole('button', { name: t.rows.add.option }).click();
   await q.getByRole('textbox', { name: fill(t.choice.option, { n: 3 }) }).fill('Krček');
@@ -312,6 +351,7 @@ Then('vidí, že kvíz nejde publikovat, a na server se nic neodeslalo', async (
 });
 
 When('v Kontrole zvolí první chybu', async ({ page }) => {
+  await page.getByRole('button', { name: t.check.list, exact: true }).click();
   await page.getByRole('button', { name: t.check.goTo }).first().click();
 });
 
@@ -320,6 +360,7 @@ Then('je v poli názvu kvízu kurzor', async ({ page }) => {
 });
 
 Then('Kontrola hlásí u otázky {int}, že je model koncept', async ({ page }, n: number) => {
+  await page.getByRole('button', { name: t.check.list, exact: true }).click();
   await expect(page.getByText(fill(t.findings.MODEL_NOT_PUBLISHED, { question: n })).first()).toBeVisible();
 });
 
@@ -345,9 +386,9 @@ Then(
 );
 
 When('klávesnicí přidá otevřenou otázku', async ({ page }) => {
-  await choose(page, new RegExp(t.questions.add.type), t.questions.types.OPEN_TEXT);
-  const add = page.getByRole('button', { name: t.questions.add.button });
-  await add.focus();
+  await page.getByRole('button', { name: t.questions.add.button }).focus();
+  await page.keyboard.press('Enter');
+  await page.getByRole('menuitem', { name: t.questions.types.OPEN_TEXT, exact: true }).focus();
   await page.keyboard.press('Enter');
 });
 
@@ -356,8 +397,9 @@ Then('je kurzor v hlavičce otázky {int}', async ({ page }, n: number) => {
 });
 
 When('klávesnicí odstraní otázku {int}', async ({ page }, n: number) => {
-  const remove = page.getByRole('button', { name: fill(t.card.removeOf, { n }) });
-  await remove.focus();
+  await page.getByRole('button', { name: fill(t.card.menuOf, { n }) }).focus();
+  await page.keyboard.press('Enter');
+  await page.getByRole('menuitem', { name: t.card.remove }).focus();
   await page.keyboard.press('Enter');
 });
 

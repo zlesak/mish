@@ -270,7 +270,9 @@ Given(
         }),
       );
       await ok(
-        await api.post(`/api/chapters/${chapter.id}/publish`, { data: { version: chapter.version } }),
+        await api.post(`/api/chapters/${chapter.id}/publish`, {
+          data: { version: chapter.version, access: { audience: 'all-authenticated' } },
+        }),
         'publish',
       );
       const quiz = async (reveal: boolean) => {
@@ -556,7 +558,12 @@ When('učitelka {string} otevře novou kapitolu, kterou nikdo nečetl', async ({
           );
       }),
     );
-    await ok(await api.post(`/api/chapters/${created.id}/publish`, { data: { version: created.version } }), 'publish');
+    await ok(
+      await api.post(`/api/chapters/${created.id}/publish`, {
+        data: { version: created.version, access: { audience: 'all-authenticated' } },
+      }),
+      'publish',
+    );
     return created.id;
   });
   await open(page, `/chapters/${id}`);

@@ -6,7 +6,12 @@ import { describe, expect, it } from 'vitest';
 describe('the chapter editor on a phone', () => {
   it('#727: a long name of a model or a subchapter wraps, the page itself breaks no word', () => {
     const css = fs.readFileSync(path.join(__dirname, '../../src/editor/Editor.module.css'), 'utf8');
-    expect(css).toMatch(/\.itemName \{[^}]*overflow-wrap: break-word/);
+    // The model's name stands on the shared control of a model (#994).
+    const control = fs.readFileSync(
+      path.join(__dirname, '../../../../packages/remote-kit/src/ModelControl.module.css'),
+      'utf8',
+    );
+    expect(control).toMatch(/\.text \{[^}]*overflow-wrap: anywhere/);
     expect(css).toMatch(/\.rowTitle \{[^}]*overflow-wrap: break-word/);
     expect(css).not.toMatch(/\.preview \{[^}]*overflow-wrap/);
   });
@@ -14,7 +19,9 @@ describe('the chapter editor on a phone', () => {
   it('#727: the selects of the area dialog stay inside it, the preview wraps the subchapter as the reader does', () => {
     const src = (file: string) => fs.readFileSync(path.join(__dirname, '../../src/editor', file), 'utf8');
     expect(src('Editor.module.css')).toMatch(/\.selectField \{[^}]*grid-template-columns: minmax\(0, 1fr\)/);
-    expect(src('StudentPreview.tsx')).toContain('<span className={readerStyles.current}>{step.title}</span>');
+    // The preview draws the reader's own text column (ReaderText).
+    expect(src('StudentPreview.tsx')).toContain('<ReaderText');
+    expect(src('../reader/ReaderText.tsx')).toContain('<span className={styles.current}>{step.title}</span>');
   });
 
   it('#727: a table breaks only a word longer than the editor is wide', () => {

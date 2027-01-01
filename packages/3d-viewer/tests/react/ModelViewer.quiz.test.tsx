@@ -114,7 +114,10 @@ describe('M3-6: correctArea (#40)', () => {
       }),
     );
     await waitFor(() => expect(apply).toHaveBeenCalledTimes(1));
-    expect(apply).toHaveBeenCalledWith('femur', null, null, undefined, correctArea);
+    expect(apply).toHaveBeenCalledWith('femur', null, null, undefined, {
+      correct: correctArea,
+      keepView: false,
+    });
     apply.mockRestore();
   });
 

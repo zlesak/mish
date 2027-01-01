@@ -1,11 +1,11 @@
-// The layout of a model's detail (#613): from 64rem the description beside the scene, a column that can be collapsed to
-// the left; narrower the scene on top and the description under it. The DOM order is the visual one (Tab, screen
+// The layout of a model's detail (#613): from 64rem a panel with everything about the model beside the scene, of the
+// width the person gives it and foldable to the left (SidePanelEdge); narrower the scene on top and the description under it. The DOM order is the visual one (Tab, screen
 // readers), and the two are keyed, so a change of the layout moves them and the scene is not made again. Without a
 // model to show, or without WebGL 2, one column.
 import { useLayoutEffect, useRef, useState, type FocusEvent, type ReactNode } from 'react';
 import { useTranslation } from '@mish/i18n';
 import { hasNoWebGL2, looseSceneRule, revealUnderScene, useWideColumns } from '@mish/remote-kit/scene-layout';
-import { Button } from '@mish/ui/button';
+import { SidePanelEdge } from '@mish/remote-kit/side-panel';
 import styles from './DetailColumns.module.css';
 
 export function DetailColumns({
@@ -21,9 +21,9 @@ export function DetailColumns({
 }) {
   const { t } = useTranslation('models');
   const rootRef = useRef<HTMLDivElement>(null);
-  // The collapse button is the wide layout's only: the keyboard goes from it to the heading.
+  // The edge of the panel is the wide layout's only: the keyboard goes from it to the heading.
   const wide = useWideColumns(rootRef, (lost) =>
-    lost.classList.contains(styles.toggle!) ? rootRef.current?.querySelector('h1') : null,
+    lost.closest('[data-side-panel-edge]') ? rootRef.current?.querySelector('h1') : null,
   );
   const [plain] = useState(hasNoWebGL2);
   const columns = scene !== null && !plain;
@@ -79,21 +79,11 @@ export function DetailColumns({
     <div
       key="info"
       className={styles.info}
+      data-page-column={columns ? undefined : ''}
       onFocus={(event: FocusEvent) => {
         if (!wide) revealUnderScene(event, rootRef.current?.querySelector<HTMLElement>(`:scope > .${styles.stage}`));
       }}
     >
-      {columns && wide ? (
-        <Button
-          variant="secondary"
-          className={styles.toggle}
-          aria-label={collapsed ? t('detail.info.show') : t('detail.info.hide')}
-          aria-expanded={!collapsed}
-          onPress={() => setPressed(!collapsed)}
-        >
-          <span aria-hidden="true">{collapsed ? '›' : '‹'}</span>
-        </Button>
-      ) : null}
       <div className={styles.head}>{head}</div>
       {columns ? null : stage}
       {children}
@@ -110,7 +100,25 @@ export function DetailColumns({
       {/* One flat list, so no column mounts again when the scene comes or the layout changes. */}
       {[
         <span key="probe" ref={probeRef} className={styles.textProbe} aria-hidden="true" />,
-        ...(!columns ? [info] : wide ? [info, stage] : [stage, info]),
+        ...(!columns
+          ? [info]
+          : wide
+            ? [
+                info,
+                <SidePanelEdge
+                  key="edge"
+                  folded={collapsed}
+                  onFold={setPressed}
+                  labels={{
+                    width: t('common:sidePanel.width'),
+                    value: (percent) => t('common:sidePanel.value', { percent }),
+                    fold: t('detail.info.hide'),
+                    unfold: t('detail.info.show'),
+                  }}
+                />,
+                stage,
+              ]
+            : [stage, info]),
       ]}
     </div>
   );

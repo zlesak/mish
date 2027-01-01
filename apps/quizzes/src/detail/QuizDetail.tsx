@@ -4,18 +4,20 @@ import { isApiError, useDropGone } from '@mish/api-client';
 import { useGetQuizAttemptState, useListQuizResults } from '@mish/api-client/assessment';
 import { useGetQuiz, useGetQuizSummary, type ProblemFieldError, type QuickQuiz } from '@mish/api-client/quizzes';
 import { useFormat, useTranslation } from '@mish/i18n';
-import { Button } from '@mish/ui/button';
+import { Button, linkButtonClass } from '@mish/ui/button';
 import { Notification, usePageRetryFocus } from '@mish/ui/notification';
+import { failureKind, StatePage } from '@mish/remote-kit/state-page';
 import { Skeleton } from '@mish/ui/skeleton';
 import { StatusBadge } from '@mish/ui/status-badge';
 import { chapterHref } from '../common/chapter-link';
+import { PASS_PERCENT } from '../common/grade';
+import { UnavailablePage } from '@mish/remote-kit/unavailable-page';
 import { useProblemText } from '../common/problem';
 import type { PageProps } from '../common/props';
 import { SignedIn } from '../common/SignedIn';
 import { useViewer } from '../common/viewer';
 import { hrefs, pressOnce, START_STATE } from '../routes';
 import { TeacherActions } from './TeacherActions';
-import links from '../common/links.module.css';
 import styles from './Detail.module.css';
 
 /** A quiz that is not there for this reader: unknown, a draft for a student (D7), or a malformed id. */
@@ -63,28 +65,36 @@ function Loader(props: PageProps) {
     );
   // #638: a later read that fails keeps the loaded quiz, unless it says the quiz is not there any more.
   if (query.isError && (!query.data || gone)) {
-    // No technical details (mishappfrontend#78): one page for "not there", the problem's catalogue text otherwise.
-    const missing = isMissing(query.error);
+    // One page for "not there" (D7), the problem's catalogue text otherwise.
+    if (isMissing(query.error))
+      return (
+        <UnavailablePage
+          Page={Page}
+          error={query.error}
+          focusHeading
+          classes={{ primary: linkButtonClass('primary'), secondary: linkButtonClass('secondary') }}
+          back={[{ to: hrefs.list(basePath), label: t('detail.backToList') }]}
+        />
+      );
     return (
-      <Page title={t('detail.error.title')}>
-        <div className={styles.error}>
-          <p>{missing ? t('detail.error.missing') : problemText(query.error)}</p>
-          <div className={styles.errorActions}>
-            <Link className={links.primaryLink} to={hrefs.list(basePath)}>
+      <StatePage
+        Page={Page}
+        kind={failureKind(query.error)}
+        title={t('detail.error.title')}
+        text={problemText(query.error)}
+        alert
+        actions={
+          <>
+            <Button id={retryFocus.retryId} onPress={(event) => retryFocus.arm(event.target, query.refetch())}>
+              {t('common.retry')}
+            </Button>
+            <Link className={linkButtonClass('secondary')} to={hrefs.list(basePath)}>
               {t('detail.backToList')}
             </Link>
-            {missing ? null : (
-              <Button
-                variant="secondary"
-                id={retryFocus.retryId}
-                onPress={(event) => retryFocus.arm(event.target, query.refetch())}
-              >
-                {t('common.retry')}
-              </Button>
-            )}
-          </div>
-        </div>
-      </Page>
+          </>
+        }
+        error={query.error}
+      />
     );
   }
   return <Detail key={quizId} {...props} quiz={query.data} onChanged={() => void query.refetch()} />;
@@ -126,12 +136,14 @@ function Detail({ Page, basePath, quiz, onChanged }: PageProps & { quiz: DetailQ
           <section className={styles.panel} aria-labelledby="quiz-about">
             <h2 id="quiz-about">{t('detail.about')}</h2>
             {quiz.description ? <p className={styles.description}>{quiz.description}</p> : null}
+            <Facts quiz={quiz} attempts={attempts} />
             {/* Right after the description, so that a phone shows it without scrolling past the parameters.
                 quiz.take: a teacher and an admin may try a published quiz too, like a student (#382). */}
             {waiting ? (
               // Long enough to keep the footer below the first screen of a phone, so that it does not jump either.
               <Skeleton label={t('common.loading')} rows={16} variant="text" />
-            ) : quiz.state === 'published' ? (
+            ) : null}
+            {waiting ? null : quiz.state === 'published' ? (
               <Start quiz={quiz} attempts={attempts} basePath={basePath} needsRepair={issues.length > 0} />
             ) : null}
             {waiting ? null : (
@@ -152,22 +164,6 @@ function Detail({ Page, basePath, quiz, onChanged }: PageProps & { quiz: DetailQ
                   </div>
                 ) : null}
                 <div>
-                  <dt>{t('detail.params.timeLimit')}</dt>
-                  <dd>
-                    {quiz.timeLimit > 0
-                      ? t('detail.params.timeLimitValue', { minutes: quiz.timeLimit })
-                      : t('detail.params.noLimit')}
-                  </dd>
-                </div>
-                <div>
-                  <dt>{t('detail.params.questions')}</dt>
-                  <dd>{format.number(quiz.questionCount)}</dd>
-                </div>
-                <div>
-                  <dt>{t('detail.params.points')}</dt>
-                  <dd>{format.number(quiz.maxScore)}</dd>
-                </div>
-                <div>
                   <dt>{t('detail.params.chapter')}</dt>
                   <dd>
                     {quiz.chapterId ? (
@@ -177,7 +173,6 @@ function Detail({ Page, basePath, quiz, onChanged }: PageProps & { quiz: DetailQ
                     )}
                   </dd>
                 </div>
-                <Attempts quiz={quiz} attempts={attempts} />
                 <div>
                   <dt>{t('detail.params.showCorrect')}</dt>
                   <dd>{quiz.showCorrectAnswers ? t('detail.params.yes') : t('detail.params.no')}</dd>
@@ -188,13 +183,13 @@ function Detail({ Page, basePath, quiz, onChanged }: PageProps & { quiz: DetailQ
                     <dd>{quiz.creatorName}</dd>
                   </div>
                 ) : null}
-                {quiz.created ? (
+                {staff && quiz.created ? (
                   <div>
                     <dt>{t('detail.params.created')}</dt>
                     <dd>{format.date(quiz.created)}</dd>
                   </div>
                 ) : null}
-                {quiz.updated ? (
+                {staff && quiz.updated ? (
                   <div>
                     <dt>{t('detail.params.updated')}</dt>
                     <dd>{format.date(quiz.updated)}</dd>
@@ -283,24 +278,29 @@ function Repair({ quiz, issues }: { quiz: QuickQuiz; issues: readonly ProblemFie
   );
 }
 
-/** "Počet pokusů" and, on a published quiz, how many the reader used (#40, R44; every role may take it, quiz.take). A
- * failure leaves the limit without the count (the player and the API enforce it anyway). */
-function Attempts({ quiz, attempts }: { quiz: QuickQuiz; attempts: AttemptState }) {
+/**
+ * The facts a reader needs before starting, in one line: questions, points, time, attempts and what is needed to pass.
+ * The count of used attempts is left out while one is running (the block of the start says that) on a quiz without a
+ * limit; with a limit it is said, as it takes one of them. A failure to read leaves the limit without the count (the
+ * player and the API enforce it anyway).
+ */
+function Facts({ quiz, attempts }: { quiz: QuickQuiz; attempts: AttemptState }) {
   const { t } = useTranslation('quizzes');
+  const format = useFormat();
   const max = quiz.maxAttempts ?? null;
-  const used = attempts.isFetchedAfterMount ? attempts.data?.attemptsUsed : undefined;
+  const data = attempts.isFetchedAfterMount ? attempts.data : undefined;
+  const used = data && (max !== null || (!data.running && data.attemptsUsed > 0)) ? data.attemptsUsed : null;
+  const limit = max === null ? t('detail.facts.attemptsUnlimited') : t('detail.params.attemptsMax', { max });
   return (
-    <div>
-      <dt>{t('detail.params.attempts')}</dt>
-      <dd>
-        {max === null ? t('detail.params.attemptsUnlimited') : t('detail.params.attemptsMax', { max })}
-        {used === undefined
-          ? null
-          : max === null
-            ? ` · ${t('detail.params.attemptsUsedOnly', { used })}`
-            : ` · ${t('detail.params.attemptsUsed', { used, max })}`}
-      </dd>
-    </div>
+    <ul className={styles.facts}>
+      <li>{t('detail.facts.questions', { count: quiz.questionCount })}</li>
+      <li>{t('detail.facts.points', { count: quiz.maxScore })}</li>
+      <li>{quiz.timeLimit > 0 ? t('detail.facts.time', { minutes: quiz.timeLimit }) : t('detail.facts.noTime')}</li>
+      <li>{used === null ? limit : `${limit} (${t('detail.facts.attemptsUsed', { used })})`}</li>
+      <li>
+        {t('detail.params.pass')} {t('detail.params.passValue', { percent: format.percentage(PASS_PERCENT) })}
+      </li>
+    </ul>
   );
 }
 
@@ -369,7 +369,7 @@ function Start({
   if (running)
     return (
       <div className={styles.start}>
-        <Link className={links.accentLink} to={hrefs.attempt(basePath, id)} onClick={pressOnce}>
+        <Link className={linkButtonClass('primary')} to={hrefs.attempt(basePath, id)} onClick={pressOnce}>
           {t('detail.start.resume')}
         </Link>
         <span className={styles.hint}>
@@ -383,7 +383,12 @@ function Start({
   if (needsRepair) return null;
   return (
     <div className={styles.start}>
-      <Link className={links.accentLink} to={hrefs.attempt(basePath, id)} state={START_STATE} onClick={pressOnce}>
+      <Link
+        className={linkButtonClass('primary')}
+        to={hrefs.attempt(basePath, id)}
+        state={START_STATE}
+        onClick={pressOnce}
+      >
         {t('detail.start.button')}
       </Link>
       {quiz.timeLimit > 0 ? (
@@ -420,10 +425,10 @@ function LastResult({ quizId, basePath }: { quizId: string; basePath: string }) 
             {last.completion === 'expired' ? ` · ${t('detail.last.expired')}` : null}
           </p>
           <div className={styles.start}>
-            <Link className={links.quietLink} to={hrefs.result(basePath, last.id ?? '')}>
+            <Link className={linkButtonClass('secondary')} to={hrefs.result(basePath, last.id ?? '')}>
               {t('detail.last.link')}
             </Link>
-            <Link className={links.quietLink} to={hrefs.results(basePath)}>
+            <Link className={linkButtonClass('secondary')} to={hrefs.results(basePath)}>
               {t('detail.last.all')}
             </Link>
           </div>

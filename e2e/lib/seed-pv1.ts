@@ -113,7 +113,9 @@ async function reachSeed(alice: APIRequestContext): Promise<Pv1Seed['reach']> {
       'create reach chapter',
     );
     await ok(
-      await alice.post(`/api/chapters/${created.id}/publish`, { data: { version: created.version } }),
+      await alice.post(`/api/chapters/${created.id}/publish`, {
+        data: { version: created.version, access: { audience: 'all-authenticated' } },
+      }),
       'publish reach chapter',
     );
     chapterId = created.id;

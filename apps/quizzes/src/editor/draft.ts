@@ -113,48 +113,68 @@ export function emptyDraft(): Draft {
 
 const fromItem = (i: { itemId: string; text: string }): DraftItem => ({ id: i.itemId, text: i.text });
 
+type Stored<T extends QuestionType> = Extract<QuestionWithKey, { type: T }>;
+type Drafted<T extends QuestionType> = Extract<DraftQuestion, { type: T }>;
+
+/** A stored question of each type → the form's. */
+const FROM_STORED: { readonly [T in QuestionType]: (q: Stored<T>, base: QuestionBase) => Drafted<T> } = {
+  SINGLE_CHOICE: (q, base) => ({
+    ...base,
+    type: q.type,
+    options: q.options.map(fromItem),
+    correct: q.key.correctItemId,
+  }),
+  MULTIPLE_CHOICE: (q, base) => ({
+    ...base,
+    type: q.type,
+    options: q.options.map(fromItem),
+    correct: [...q.key.correctItemIds],
+  }),
+  OPEN_TEXT: (q, base) => ({
+    ...base,
+    type: q.type,
+    placeholder: q.placeholder ?? '',
+    answers: q.key.acceptableAnswers.map((text) => ({ id: newId(), text })),
+    exactMatch: q.key.exactMatch,
+  }),
+  MATCHING: (q, base) => {
+    const right = new Map(q.rightItems.map((r) => [r.itemId, r]));
+    const matches = q.key.correctMatches;
+    const used = new Set<string>();
+    const pairs: DraftPair[] = q.leftItems.flatMap((left) => {
+      const match = Object.hasOwn(matches, left.itemId) ? right.get(matches[left.itemId]!) : undefined;
+      if (!match) return [];
+      used.add(match.itemId);
+      return [pair(fromItem(left), fromItem(match))];
+    });
+    return {
+      ...base,
+      type: q.type,
+      pairs,
+      extraRight: q.rightItems.filter((r) => !used.has(r.itemId)).map(fromItem),
+    };
+  },
+  ORDERING: (q, base) => {
+    // The editor's view is in the author's order: `items` as stored, the key is that order (R41).
+    const byId = new Map(q.items.map((i) => [i.itemId, i]));
+    const ordered = q.key.correctOrder.flatMap((id) => (byId.has(id) ? [byId.get(id)!] : []));
+    const rest = q.items.filter((i) => !q.key.correctOrder.includes(i.itemId));
+    return { ...base, type: q.type, items: [...ordered, ...rest].map(fromItem) };
+  },
+  TEXTURE_CLICK: (q, base) => ({
+    ...base,
+    type: q.type,
+    modelId: q.modelId,
+    textureId: q.textureId,
+    areaId: q.key.areaId,
+  }),
+};
+
 function fromStored(q: QuestionWithKey): DraftQuestion {
   const base = { uid: q.questionId ?? newId(), text: q.questionText, points: String(q.points) };
-  switch (q.type) {
-    case 'SINGLE_CHOICE':
-      return { ...base, type: q.type, options: q.options.map(fromItem), correct: q.key.correctItemId };
-    case 'MULTIPLE_CHOICE':
-      return { ...base, type: q.type, options: q.options.map(fromItem), correct: [...q.key.correctItemIds] };
-    case 'OPEN_TEXT':
-      return {
-        ...base,
-        type: q.type,
-        placeholder: q.placeholder ?? '',
-        answers: q.key.acceptableAnswers.map((text) => ({ id: newId(), text })),
-        exactMatch: q.key.exactMatch,
-      };
-    case 'MATCHING': {
-      const right = new Map(q.rightItems.map((r) => [r.itemId, r]));
-      const matches = q.key.correctMatches;
-      const used = new Set<string>();
-      const pairs: DraftPair[] = q.leftItems.flatMap((left) => {
-        const match = Object.hasOwn(matches, left.itemId) ? right.get(matches[left.itemId]!) : undefined;
-        if (!match) return [];
-        used.add(match.itemId);
-        return [pair(fromItem(left), fromItem(match))];
-      });
-      return {
-        ...base,
-        type: q.type,
-        pairs,
-        extraRight: q.rightItems.filter((r) => !used.has(r.itemId)).map(fromItem),
-      };
-    }
-    case 'ORDERING': {
-      // The editor's view is in the author's order: `items` as stored, the key is that order (R41).
-      const byId = new Map(q.items.map((i) => [i.itemId, i]));
-      const ordered = q.key.correctOrder.flatMap((id) => (byId.has(id) ? [byId.get(id)!] : []));
-      const rest = q.items.filter((i) => !q.key.correctOrder.includes(i.itemId));
-      return { ...base, type: q.type, items: [...ordered, ...rest].map(fromItem) };
-    }
-    case 'TEXTURE_CLICK':
-      return { ...base, type: q.type, modelId: q.modelId, textureId: q.textureId, areaId: q.key.areaId };
-  }
+  // The row of `q.type` takes exactly this `q`; the compiler cannot follow that through the lookup.
+  const convert = FROM_STORED[q.type] as (q: QuestionWithKey, base: QuestionBase) => DraftQuestion;
+  return convert(q, base);
 }
 
 /** The stored quiz (the server's answer to `getQuizWithAnswers`, `createQuiz` or `updateQuiz`) → the form's data. */
@@ -193,66 +213,63 @@ export function toInput(draft: Draft): QuizInput {
 
 const wire = (i: DraftItem) => ({ itemId: i.id, text: i.text });
 
+type WireBase = Pick<QuestionWithKey, 'questionId' | 'questionText' | 'points'>;
+
+/** A question of each type of the form → the API's. */
+const TO_WIRE: { readonly [T in QuestionType]: (q: Drafted<T>, base: WireBase) => Stored<T> } = {
+  SINGLE_CHOICE: (q, base) => ({
+    ...base,
+    type: q.type,
+    options: q.options.map(wire),
+    key: { type: 'SINGLE_CHOICE', correctItemId: q.correct as string },
+  }),
+  MULTIPLE_CHOICE: (q, base) => ({
+    ...base,
+    type: q.type,
+    options: q.options.map(wire),
+    key: {
+      type: 'MULTIPLE_CHOICE',
+      correctItemIds: q.options.map((o) => o.id).filter((id) => q.correct.includes(id)),
+    },
+  }),
+  OPEN_TEXT: (q, base) => ({
+    ...base,
+    type: q.type,
+    ...(q.placeholder.trim() === '' ? {} : { placeholder: q.placeholder }),
+    key: { type: 'OPEN_TEXT', acceptableAnswers: q.answers.map((a) => a.text), exactMatch: q.exactMatch },
+  }),
+  MATCHING: (q, base) => ({
+    ...base,
+    type: q.type,
+    leftItems: q.pairs.map((p) => wire(p.left)),
+    rightItems: [...q.pairs.map((p) => wire(p.right)), ...q.extraRight.map(wire)],
+    key: { type: 'MATCHING', correctMatches: Object.fromEntries(q.pairs.map((p) => [p.left.id, p.right.id])) },
+  }),
+  ORDERING: (q, base) => ({
+    ...base,
+    type: q.type,
+    items: q.items.map(wire),
+    key: { type: 'ORDERING', correctOrder: q.items.map((i) => i.id) },
+  }),
+  TEXTURE_CLICK: (q, base) => ({
+    ...base,
+    type: q.type,
+    modelId: q.modelId,
+    textureId: q.textureId,
+    key: { type: 'TEXTURE_CLICK', areaId: q.areaId },
+  }),
+};
+
 function questionInput(q: DraftQuestion): QuestionWithKey {
   const base = { questionId: q.uid, questionText: q.text, points: whole(q.points) };
-  switch (q.type) {
-    case 'SINGLE_CHOICE':
-      return {
-        ...base,
-        type: q.type,
-        options: q.options.map(wire),
-        key: { type: 'SINGLE_CHOICE', correctItemId: q.correct as string },
-      };
-    case 'MULTIPLE_CHOICE':
-      return {
-        ...base,
-        type: q.type,
-        options: q.options.map(wire),
-        key: {
-          type: 'MULTIPLE_CHOICE',
-          correctItemIds: q.options.map((o) => o.id).filter((id) => q.correct.includes(id)),
-        },
-      };
-    case 'OPEN_TEXT':
-      return {
-        ...base,
-        type: q.type,
-        ...(q.placeholder.trim() === '' ? {} : { placeholder: q.placeholder }),
-        key: { type: 'OPEN_TEXT', acceptableAnswers: q.answers.map((a) => a.text), exactMatch: q.exactMatch },
-      };
-    case 'MATCHING':
-      return {
-        ...base,
-        type: q.type,
-        leftItems: q.pairs.map((p) => wire(p.left)),
-        rightItems: [...q.pairs.map((p) => wire(p.right)), ...q.extraRight.map(wire)],
-        key: { type: 'MATCHING', correctMatches: Object.fromEntries(q.pairs.map((p) => [p.left.id, p.right.id])) },
-      };
-    case 'ORDERING':
-      return {
-        ...base,
-        type: q.type,
-        items: q.items.map(wire),
-        key: { type: 'ORDERING', correctOrder: q.items.map((i) => i.id) },
-      };
-    case 'TEXTURE_CLICK':
-      return {
-        ...base,
-        type: q.type,
-        modelId: q.modelId,
-        textureId: q.textureId,
-        key: { type: 'TEXTURE_CLICK', areaId: q.areaId },
-      };
-  }
+  const convert = TO_WIRE[q.type] as (q: DraftQuestion, base: WireBase) => QuestionWithKey;
+  return convert(q, base);
 }
 
 /** Item ids are numbered in document order: the server replaces the editor's temporary ones (R41). */
 function canonical(quiz: QuizInput | QuizWithAnswers): string {
   let n = 0;
-  return JSON.stringify([
-    normalizeQuiz(quiz as Parameters<typeof normalizeQuiz>[0], { makeId: () => `i${n++}` }),
-    quiz.questions.map((q) => (q.type === 'OPEN_TEXT' && q.placeholder?.trim()) || ''),
-  ]);
+  return JSON.stringify(normalizeQuiz(quiz as Parameters<typeof normalizeQuiz>[0], { makeId: () => `i${n++}` }));
 }
 
 /** Whether two bodies (or stored quizzes) hold the same quiz. */

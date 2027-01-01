@@ -45,6 +45,18 @@ describe('AppHeader phone menu (#655: a narrow header has the logo and one butto
     expect(screen.queryByRole('button')).toBeNull();
   });
 
+  it('a compact menu is an icon with a name, after what stays in the row, and no tour target', () => {
+    const { label: _label, ...menu } = phoneMenu().menu;
+    render(<AppHeader {...props} navItems={[]} phoneMenu={menu} />);
+    const button = screen.getByRole('button', { name: menu.name });
+    expect(button.textContent).toBe('');
+    expect(button.hasAttribute('data-tour')).toBe(false);
+    expect(button.parentElement!.hasAttribute('data-tour')).toBe(false);
+    const action = screen.getByRole('link', { name: 'Můj profil' });
+    // The order of the keyboard is the order on the screen.
+    expect(action.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it('the button shows the module, names what it opens, and is the tour target of the navigation and the account', () => {
     render(<AppHeader {...props} phoneMenu={phoneMenu().menu} />);
     const button = screen.getByRole('button', { name: 'Kapitoly – menu: navigace a účet' });

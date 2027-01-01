@@ -8,7 +8,7 @@
       "id": "p1",
       "type": "paragraph",
       "data": {
-        "text": "Model, kapitolu nebo kvíz upravuje jen jeho vlastník (u kapitoly i kolega, kterému ji vlastník nasdílel k úpravám). Když vlastník odejde nebo obsah přebírá kolega, správce ho předá jinému učiteli. Kurzy vlastníka nemění: kurz má spoluvlastníky, které přidávají sami vlastníci kurzu (návod <i>Vytvořit a spravovat kurz</i>)."
+        "text": "Model, kapitolu nebo kvíz upravuje jen jeho vlastník (u kapitoly i kolega, kterému ji vlastník nasdílel k úpravám) a skupinu studentů spravuje jen její vlastník. Když vlastník odejde nebo je přebírá kolega, správce je předá jinému učiteli. U kurzů se vlastník takhle nemění: kurz má spoluvlastníky, které přidávají sami vlastníci kurzu (návod <i>Vytvořit a spravovat kurz</i>)."
       }
     },
     {
@@ -21,7 +21,7 @@
         },
         "items": [
           {
-            "content": "Jako správce otevřete detail modelu, kapitolu nebo detail kvízu a zvolte <b>Změnit vlastníka</b>.",
+            "content": "Jako správce otevřete detail modelu, kapitolu, detail kvízu nebo stránku skupiny (<b>Kurzy</b>, <b>Skupiny</b>) a zvolte <b>Změnit vlastníka</b>.",
             "meta": {},
             "items": []
           },
@@ -40,6 +40,8 @@
         "file": {
           "url": "/api/docs/images/owner-change-pick.webp"
         },
+        "width": 560,
+        "height": 392,
         "alt": "Dialog předání modelu Stehenní kost (femur) jinému učiteli s polem pro hledání a seznamem učitelů, vybraný doc. MUDr. Petr Svoboda, Ph.D.",
         "caption": "Výběr nového vlastníka",
         "withBorder": true
@@ -70,6 +72,8 @@
         "file": {
           "url": "/api/docs/images/owner-change-confirm.webp"
         },
+        "width": 560,
+        "height": 208,
         "alt": "Dialog Změnit vlastníka? s textem, že model bude patřit učiteli doc. MUDr. Petr Svoboda, Ph.D., a původní vlastnice ho dál uvidí, ale nebude ho moci upravovat",
         "caption": "Potvrzení změny vlastníka",
         "withBorder": true
@@ -79,7 +83,68 @@
       "id": "p6",
       "type": "paragraph",
       "data": {
-        "text": "Nový vlastník může obsah hned upravovat. Původní vlastník ho dál vidí, ale upravit ho nemůže. Změna se zapisuje do auditního záznamu."
+        "text": "Nový vlastník může obsah hned upravovat. Původní vlastník ho dál vidí, ale upravit ho nemůže, pokud mu u kapitoly toto právo neponecháte. Změna se zapisuje do auditního záznamu."
+      }
+    },
+    {
+      "id": "p7",
+      "type": "paragraph",
+      "data": {
+        "text": "U skupiny zůstanou členové, kód pro zápis i všechno, co je skupině zpřístupněné, takže studenti nic nepoznají. Nový vlastník ji má mezi svými skupinami, i když jich má už 200; další si pak nezaloží, dokud nějakou nesmaže nebo nepředá. Původní vlastník ji už neuvidí. Kdo je vlastníkem, vidí správce ve výpisu skupin i na stránce skupiny. Skupinu z Moodlu předat nelze."
+      }
+    },
+    {
+      "id": "h8",
+      "type": "header",
+      "data": {
+        "text": "Když učitel odchází",
+        "level": 2
+      }
+    },
+    {
+      "id": "s9",
+      "type": "list",
+      "data": {
+        "style": "ordered",
+        "meta": {
+          "counterType": "numeric"
+        },
+        "items": [
+          {
+            "content": "<b>Kapitoly:</b> u každé zvolte <b>Změnit vlastníka</b> a zaškrtněte <b>Ponechat předchozímu vlastníkovi právo upravovat</b>.",
+            "meta": {},
+            "items": []
+          },
+          {
+            "content": "<b>Modely a kvízy:</b> u každé položky zvolte <b>Změnit vlastníka</b>. Nový vlastník kvízu vidí i jeho výsledky.",
+            "meta": {},
+            "items": []
+          },
+          {
+            "content": "<b>Kurzy:</b> v editoru kurzu v části <b>Vlastníci</b> přidejte nového učitele, odeberte odcházejícího a kurz uložte.",
+            "meta": {},
+            "items": []
+          },
+          {
+            "content": "<b>Skupiny:</b> na stránce skupiny zvolte <b>Změnit vlastníka</b>.",
+            "meta": {},
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "p10",
+      "type": "paragraph",
+      "data": {
+        "text": "Předávejte, dokud má odcházející učitel ještě roli učitele, jinak mu právo upravovat ponechat nejde. Žádné zpřístupnění se přitom nepřidává ani neodebírá a studenti o nic nepřijdou. Odcházející učitel ale dál smí ty kapitoly upravovat a jeho zpřístupnění kurzu neplatí pro kapitoly přidané do kurzu později, které sdílet nemůže. Když mu právo později odeberete, studenti přes jeho zpřístupnění o kapitoly přijdou."
+      }
+    },
+    {
+      "id": "p11",
+      "type": "paragraph",
+      "data": {
+        "text": "Chcete-li to uzavřít natrvalo, nejdřív nový vlastník kurzu založí v kurzu zpřístupnění se stejnými cíli a termíny. Musí platit pro všechny kapitoly: když u některého stojí <i>Platí pro 1 z 2 kapitol</i> a podobně, ať je místo něj založí správce. Teprve pak odeberte právo mezi spolupracovníky kapitol a nakonec v kurzu stará zpřístupnění, která už neplatí pro žádnou kapitolu. Zpřístupnění jednotlivému studentovi (<i>Student …</i>) bez jeho jména znovu založit nejde, u kapitol takového kurzu proto právo ponechte."
       }
     }
   ]

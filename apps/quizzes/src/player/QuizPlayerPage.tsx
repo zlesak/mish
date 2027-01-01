@@ -12,10 +12,12 @@ import { useCallback, useEffect, useRef, useState, type ComponentType } from 're
 import { Link, useLocation, useNavigate, useNavigationType, useParams } from 'react-router';
 import { useAuth } from '@mish/auth';
 import { useTranslation } from '@mish/i18n';
-import { Notification, LazySection, lazyRetry } from '@mish/ui/notification';
+import { LazySection, lazyRetry, usePageRetryFocus } from '@mish/ui/notification';
 import { useIsOpen } from '@mish/ui/leave-guard';
 import { closeToast, showToast } from '@mish/ui/toast';
+import { failureKind, StatePage } from '@mish/remote-kit/state-page';
 import { Skeleton } from '@mish/ui/skeleton';
+import { Button, linkButtonClass } from '@mish/ui/button';
 import type { RemotePageProps } from '@mish/mf-config/contract';
 import {
   getQuizAttempt,
@@ -30,7 +32,7 @@ import type { Ending, LostReason } from './EndingDialog';
 import { ResumeView } from './ResumeView';
 import { pendingPresses } from './submission';
 import { StartView } from './StartView';
-import { START_STATE } from '../routes';
+import { hrefs, START_STATE } from '../routes';
 import { useViewer } from '../common/viewer';
 import { useProblemText } from './problem';
 import {
@@ -46,6 +48,8 @@ import {
   toReplay,
 } from './localQueue';
 import styles from './Player.module.css';
+import { isApiError } from '@mish/api-client';
+import { UnavailablePage } from '@mish/remote-kit/unavailable-page';
 
 type Phase =
   | { kind: 'loading' }
@@ -83,6 +87,8 @@ function focusGoesWithResume(): boolean {
 
 /** #385: the error notice shown after "Pokračovat v kvízu" takes the focus by this id (the lost card: its heading). */
 const OUTCOME_ID = 'player-outcome';
+/** The list, from a page the remote gives no base path to (apps/shell/src/remotes.ts). */
+const LIST_PATH = hrefs.list('/quizzes');
 
 // The end dialog has its own chunk (as in AttemptView): the attempt route's first load does not carry the dialog stack.
 const EndingDialog = lazyRetry(() => import('./EndingDialog'));
@@ -225,6 +231,22 @@ function Player({ Page, quizId }: { Page: ComponentType<RemotePageProps>; quizId
     [isOpen, navigate, store, userId],
   );
 
+  // #993: "Zkusit znovu" of a load that failed reads everything again. Safe to repeat: the reads change nothing and a
+  // start is idempotent on the server while the attempt runs (ASM-004).
+  const [loads, setLoads] = useState(0);
+  const afterRetryRef = useRef<((outcome: { isError: boolean }) => void) | null>(null);
+  const retryFocus = usePageRetryFocus(phase.kind !== 'loading' && phase.kind !== 'error', phase.kind === 'error');
+  useEffect(() => {
+    if (phase.kind === 'loading') return;
+    afterRetryRef.current?.({ isError: phase.kind === 'error' });
+    afterRetryRef.current = null;
+  }, [phase]);
+  const retry = (pressed: EventTarget) => {
+    retryFocus.arm(pressed, new Promise((resolve) => (afterRetryRef.current = resolve)));
+    setPhase({ kind: 'loading' });
+    setLoads((n) => n + 1);
+  };
+
   useEffect(() => {
     let cancelled = false;
     void (async () => {
@@ -271,7 +293,7 @@ function Player({ Page, quizId }: { Page: ComponentType<RemotePageProps>; quizId
     return () => {
       cancelled = true;
     };
-  }, [quizId, play, store, userId, resumeOnly, asked, staff, navigate]);
+  }, [quizId, play, store, userId, resumeOnly, asked, staff, navigate, loads]);
 
   const resume = async (attemptId: string) => {
     setBusy(true);
@@ -367,31 +389,59 @@ function Player({ Page, quizId }: { Page: ComponentType<RemotePageProps>; quizId
           <Skeleton label={t('player.loading')} rows={4} />
         </Page>
       );
-    case 'error':
+    case 'error': {
+      // Not there or not for this student (D7): the same page as everywhere, with the way to join by a code.
+      if (isApiError(phase.error) && [400, 403, 404, 410].includes(phase.error.status))
+        return (
+          <UnavailablePage
+            Page={Page}
+            error={phase.error}
+            focusHeading
+            classes={{ primary: linkButtonClass('primary'), secondary: linkButtonClass('secondary') }}
+            back={[{ to: LIST_PATH, label: t('common.toList') }]}
+          />
+        );
+      // A refusal (an answer 4xx, but for a timeout and too many requests) stays one: nothing to try again.
+      const refused =
+        isApiError(phase.error) && phase.error.status < 500 && phase.error.status !== 408 && phase.error.status !== 429;
       return (
-        <Page title={title}>
-          {phase.focus ? (
+        <StatePage
+          Page={Page}
+          kind={failureKind(phase.error)}
+          title={title}
+          text={
             // Focused instead of announced: the alert role would read it a second time.
-            <div id={OUTCOME_ID} tabIndex={-1}>
-              <Notification tone="danger" live="off" title={t('player.loadFailed')}>
-                {problemText(phase.error)}
-              </Notification>
-            </div>
-          ) : (
-            <Notification tone="danger" title={t('player.loadFailed')}>
-              {problemText(phase.error)}
-            </Notification>
-          )}
-          <div className={styles.actionsRow}>
-            <Link className={styles.linkButton} to=".." relative="path">
-              {t('common.backToQuiz')}
-            </Link>
-            <Link className={styles.linkButtonSecondary} to="../.." relative="path">
-              {t('common.toList')}
-            </Link>
-          </div>
-        </Page>
+            <span
+              id={phase.focus ? OUTCOME_ID : undefined}
+              tabIndex={phase.focus ? -1 : undefined}
+              role={phase.focus ? undefined : 'alert'}
+            >
+              <strong>{t('player.loadFailed')}</strong> {problemText(phase.error)}
+            </span>
+          }
+          actions={
+            <>
+              {refused ? null : (
+                <Button id={retryFocus.retryId} onPress={(event) => retry(event.target)}>
+                  {t('common.retry')}
+                </Button>
+              )}
+              <Link
+                className={refused ? linkButtonClass('primary') : linkButtonClass('secondary')}
+                to=".."
+                relative="path"
+              >
+                {t('common.backToQuiz')}
+              </Link>
+              <Link className={linkButtonClass('secondary')} to="../.." relative="path">
+                {t('common.toList')}
+              </Link>
+            </>
+          }
+          error={phase.error}
+        />
       );
+    }
     case 'start':
       return <StartView Page={Page} quiz={phase.quiz} used={phase.used} busy={busy} onStart={() => void start()} />;
     case 'resume':
@@ -419,7 +469,7 @@ function Player({ Page, quizId }: { Page: ComponentType<RemotePageProps>; quizId
       return (
         <Page title={title}>
           <div className={styles.actionsRow}>
-            <Link className={styles.linkButtonSecondary} to=".." relative="path">
+            <Link className={linkButtonClass('secondary')} to=".." relative="path">
               {t('common.backToQuiz')}
             </Link>
           </div>
@@ -446,11 +496,11 @@ function Player({ Page, quizId }: { Page: ComponentType<RemotePageProps>; quizId
             </p>
             <div className={styles.actionsRow}>
               {phase.resultId ? (
-                <Link className={styles.linkButton} to={resultPath(phase.resultId)} relative="path" replace>
+                <Link className={linkButtonClass('primary')} to={resultPath(phase.resultId)} relative="path" replace>
                   {t('player.lost.show')}
                 </Link>
               ) : null}
-              <Link className={styles.linkButtonSecondary} to=".." relative="path">
+              <Link className={linkButtonClass('secondary')} to=".." relative="path">
                 {t('common.backToQuiz')}
               </Link>
             </div>

@@ -84,6 +84,8 @@ export interface GroupView {
   readonly source: GroupSource;
   readonly external: null;
   readonly ownerId: string;
+  /** Only for the admin (CRS-043); null = the owner is not a known user. */
+  readonly ownerName?: string | null;
   readonly creatorId: string;
   readonly creatorName: string | null;
   readonly created: string;
@@ -197,6 +199,9 @@ export type JoinCodeInput = z.infer<typeof joinCodeInputSchema>;
 
 /** GroupJoinInput (additionalProperties: false): 1–32 characters as typed; the shape of the code is checked later. */
 export const groupJoinSchema = z.strictObject({ code: z.string().min(1).max(32) });
+
+export const ownerChangeSchema = z.object({ ownerId: subjectSchema, version: expectedVersion });
+export type OwnerChange = z.infer<typeof ownerChangeSchema>;
 
 export const memberIdSchema = subjectSchema;
 

@@ -1,15 +1,21 @@
 // The chapter editor in the e2e suite (M2-10): opening it, typing into Tiptap, the model picker and the area dialog,
 // and draft chapters of the test's own, created and deleted through the API. Shared by features/kapitoly-tvorba.feature
 // (steps/tvorba.steps.ts) and specs/chapter-crud.spec.ts.
-import { expect, type APIRequestContext, type Page } from '@playwright/test';
+import { expect, type APIRequestContext, type Locator, type Page } from '@playwright/test';
 import { apiAs } from './api';
 import { readSeed, SEED_MODEL_NAME } from './seed';
 import { areaIdIn, type TextureWithAreas } from './areas';
 import { SEED_CHAPTER_MODELS } from './seed-chapter';
 import { settle } from './routes';
-import { texts } from './texts';
+import { catalogText, texts } from './texts';
 
 const t = texts.chapters.editor;
+
+/** In a draft's publish dialog: everybody signed in reads it. By default publishing adds nobody (CRS-013). */
+export async function chooseAllSignedIn(page: Page, dialog: Locator): Promise<void> {
+  await dialog.getByRole('button', { name: new RegExp(catalogText('access:publish.audience')) }).click();
+  await page.getByRole('option', { name: catalogText('access:publish.audiences.all'), exact: true }).click();
+}
 
 /** The id of a model by its exact name (the seeded ones have unique names). */
 export async function modelIdByName(api: APIRequestContext, name: string): Promise<string> {
@@ -121,15 +127,47 @@ export async function typeSubchapters(page: Page, subchapters: readonly { title:
   // The page hears of the text a moment after the last key. Its check then changes its height, and WebKit, which does
   // not hold the scroll position through that, moves what stands below: a press on the way there hits nothing.
   const last = subchapters.length;
-  if (last)
-    await expect(
-      page.getByRole('button', { name: chooseFor(rowLabel(last, subchapters[last - 1]!.title)) }),
-    ).toBeVisible();
+  if (last) await expect(modelControl(page, rowLabel(last, subchapters[last - 1]!.title))).toBeVisible();
 }
 
-/** Chooses a model in the picker opened by `button` (a row's Vybrat / Změnit). */
-export async function pickModel(page: Page, button: string, model: string) {
-  await page.getByRole('button', { name: button }).click();
+/**
+ * The control of a row's model (CH-061): the button "Vybrat model: …" while there is nothing else to do with it,
+ * otherwise the button that opens the menu of its actions.
+ */
+export const modelControl = (page: Page, row: string) =>
+  page.getByRole('button', {
+    name: new RegExp(
+      `^${literal(chooseFor(row))}$|${literal(t.models.optionsOf.replace('{shown}', '').replace('{row}', row))}$`,
+    ),
+  });
+
+const literal = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/**
+ * Opens a subchapter from the outline of the chapter editor: its model stands there under it (CH-060). In a narrow
+ * window the outline is a panel behind a button.
+ */
+export async function showPart(page: Page, row: string) {
+  const list = page.getByRole('navigation', { name: t.parts.list });
+  const panel = page.locator('[data-outline-toggle]');
+  await expect(panel.or(list)).toBeVisible();
+  if ((await panel.isVisible()) && !(await list.isVisible())) await panel.click();
+  await list.getByRole('button', { name: row, exact: true }).click();
+}
+
+/** Chooses the model of a row: in the picker its control opens, or the one behind "change" of its menu. */
+export async function pickModel(page: Page, row: string, model: string) {
+  // A subchapter's row is there while the subchapter is the shown one.
+  if (/^\d+\. /.test(row)) await showPart(page, row);
+  const control = modelControl(page, row);
+  const menu = (await control.getAttribute('aria-haspopup')) !== 'dialog';
+  await control.click();
+  if (menu)
+    await page
+      .getByRole('menuitem', {
+        name: new RegExp(`^(${[t.models.change, t.models.chooseOwn, t.models.choose].map(literal).join('|')})$`),
+      })
+      .click();
   const dialog = page.getByRole('dialog');
   await dialog.getByRole('searchbox', { name: t.picker.search }).fill(model.slice(0, 12));
   await dialog.getByRole('button', { name: model, exact: true }).click();
@@ -141,4 +179,3 @@ export async function pickModel(page: Page, button: string, model: string) {
 export const rowLabel = (n: number, title: string) =>
   t.models.row.replace('{number, number}', String(n)).replace('{title}', title);
 export const chooseFor = (row: string) => t.models.chooseOf.replace('{row}', row);
-export const changeFor = (row: string) => t.models.changeOf.replace('{row}', row);

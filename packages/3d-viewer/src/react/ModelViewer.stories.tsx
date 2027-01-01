@@ -37,6 +37,8 @@ const meta = {
     activeModelId: 'sample',
     modelName: 'Testovací model',
     areas,
+    // #1001: only a model with an orientation has the view cube.
+    orientation: { front: '+z', up: '+y' },
     getToken: () => 'storybook-token',
   },
 } satisfies Meta<typeof ModelViewer>;
@@ -873,7 +875,7 @@ export const ViewCube: Story = {
     await openCube(canvasElement);
     const cube = page.getByTestId('view-cube');
     const before = cube.style.getPropertyValue('--cube-turn');
-    page.getByRole('button', { name: 'Pohled z +Y' }).click();
+    viewButton(canvasElement, '+y').click();
     await waitFor(() => expect(cube.style.getPropertyValue('--cube-turn')).not.toBe(before), { timeout: 5000 });
   },
 };
@@ -883,8 +885,11 @@ export const ViewCube: Story = {
  * in the oblique default view that is the edge area of +Z and −X.
  */
 function frontFace(canvasElement: HTMLElement): string | null {
-  return canvasElement.querySelector('[data-axis][data-facing]')?.getAttribute('aria-label') ?? null;
+  return canvasElement.querySelector('[data-axis][data-facing]')?.getAttribute('data-view') ?? null;
 }
+
+const viewButton = (canvasElement: HTMLElement, id: string) =>
+  canvasElement.querySelector<HTMLButtonElement>(`button[data-view="${id}"]`)!;
 
 /** #302: the cube starts folded to its orientation icon at every width; this opens it, as a tap does. */
 async function openCube(canvasElement: HTMLElement) {
@@ -905,7 +910,7 @@ async function openCube(canvasElement: HTMLElement) {
  */
 async function expectCubeApart(canvasElement: HTMLElement) {
   const page = within(canvasElement);
-  const cube = page.getByRole('group', { name: 'Pohledy z os X, Y a Z' });
+  const cube = page.getByRole('group', { name: 'Pohledy na model' });
   const block = cube.getBoundingClientRect();
   const others = [
     page.queryByTestId('specimen-panel'),
@@ -948,7 +953,7 @@ export const ViewCubeFolded: Story = {
     await waitFor(() => expect(canvasElement.querySelector('[data-rendered-model]')).not.toBeNull(), {
       timeout: 30_000,
     });
-    const cube = page.getByRole('group', { name: 'Pohledy z os X, Y a Z' });
+    const cube = page.getByRole('group', { name: 'Pohledy na model' });
     await expect(cube).toHaveAttribute('data-open', 'false');
     await expectCubeApart(canvasElement);
     await openCube(canvasElement);
@@ -956,8 +961,8 @@ export const ViewCubeFolded: Story = {
     // The default 3/4 view: +Z is the only label shown.
     await expect(facing(canvasElement)).toEqual(['+z']);
     await expectCubeApart(canvasElement);
-    await userEvent.click(page.getByRole('button', { name: 'Pohled z +X' }));
-    await waitFor(() => expect(frontFace(canvasElement)).toBe('Pohled z +X'), { timeout: 10_000 });
+    await userEvent.click(viewButton(canvasElement, '+x'));
+    await waitFor(() => expect(frontFace(canvasElement)).toBe('+x'), { timeout: 10_000 });
     await waitFor(() => expect(facing(canvasElement)).toEqual(['+x']), { timeout: 10_000 });
     await expectCubeApart(canvasElement);
     (document.activeElement as HTMLElement | null)?.blur();
@@ -973,10 +978,10 @@ export const ViewCubeReset: Story = {
       timeout: 30_000,
     });
     await openCube(canvasElement);
-    await userEvent.click(page.getByRole('button', { name: 'Pohled z +X' }));
-    await waitFor(() => expect(frontFace(canvasElement)).toBe('Pohled z +X'), { timeout: 10_000 });
+    await userEvent.click(viewButton(canvasElement, '+x'));
+    await waitFor(() => expect(frontFace(canvasElement)).toBe('+x'), { timeout: 10_000 });
     await userEvent.click(page.getByRole('button', { name: 'Výchozí pohled' }));
-    await waitFor(() => expect(frontFace(canvasElement)).toBe('Pohled z +Z'), { timeout: 10_000 });
+    await waitFor(() => expect(frontFace(canvasElement)).toBe('+z'), { timeout: 10_000 });
     await expect(facing(canvasElement)).toEqual(['+z']);
     (document.activeElement as HTMLElement | null)?.blur();
   },
@@ -994,13 +999,13 @@ export const ViewCubeEdges: Story = {
       timeout: 30_000,
     });
     await openCube(canvasElement);
-    const cube = page.getByRole('group', { name: 'Pohledy z os X, Y a Z' });
+    const cube = page.getByRole('group', { name: 'Pohledy na model' });
     const views = [...cube.querySelectorAll<HTMLButtonElement>('button[data-view]')];
     await expect(views).toHaveLength(26);
     await expect(views.filter((b) => b.tabIndex === 0)).toHaveLength(1);
-    page.getByRole('button', { name: 'Pohled z +Z' }).focus();
+    viewButton(canvasElement, '+z').focus();
     await userEvent.keyboard('{ArrowRight}');
-    await expect(document.activeElement?.getAttribute('aria-label')).toBe('Pohled z +X +Z');
+    await expect(document.activeElement?.getAttribute('aria-label')).toBe('Zleva zepředu (sinistroanterior)');
     await userEvent.keyboard('{Enter}');
     const current = () => cube.querySelector('button[aria-current="true"]')?.getAttribute('data-view');
     await waitFor(() => expect(current()).toBe('+x+z'), { timeout: 10_000 });
@@ -1017,8 +1022,8 @@ export const ViewCubeEdges: Story = {
 };
 
 /**
- * #290: with the model's orientation (front +Z, up +Y; no host passes it before #296) the cube names the views by their
- * Latin directions beside the axis, and the face in front shows its abbreviation.
+ * #290, #1001: with the model's orientation (front +Z, up +Y) the cube names the views by their Czech and Latin
+ * directions, and the face in front shows its abbreviation.
  */
 export const ViewCubeLatin: Story = {
   tags: ['webgl-render'],
@@ -1029,8 +1034,8 @@ export const ViewCubeLatin: Story = {
       timeout: 30_000,
     });
     await openCube(canvasElement);
-    await expect(page.getByRole('button', { name: 'Pohled: Anterior, Ant (+Z)' })).toBeInTheDocument();
-    await expect(page.getByRole('button', { name: 'Pohled: Cranioanterior (+Y +Z)' })).toBeInTheDocument();
+    await expect(page.getByRole('button', { name: 'Zepředu (anterior), Ant' })).toBeInTheDocument();
+    await expect(page.getByRole('button', { name: 'Shora zepředu (cranioanterior)' })).toBeInTheDocument();
     await expect(canvasElement.querySelector<HTMLElement>('[data-axis][data-facing]')?.textContent).toBe('Ant');
     (document.activeElement as HTMLElement | null)?.blur();
   },
@@ -1048,7 +1053,7 @@ export const Phone: Story = {
     const model = (await page.findByRole('application')).getBoundingClientRect();
     const textureButton = page.getByRole('button', { name: /Textura a oblasti$/ }).getBoundingClientRect();
     await expect(textureButton.top).toBeGreaterThanOrEqual(model.bottom - 1);
-    const group = page.getByRole('group', { name: 'Pohledy z os X, Y a Z' });
+    const group = page.getByRole('group', { name: 'Pohledy na model' });
     await expect(page.getByRole('button', { name: 'Zobrazit kostku pohledů' })).toHaveAttribute(
       'aria-expanded',
       'false',
@@ -1073,7 +1078,7 @@ export const PhoneCube320: Story = {
     const model = (await page.findByRole('application')).getBoundingClientRect();
     await expectCubeApart(canvasElement);
     await openCube(canvasElement);
-    const cube = page.getByRole('group', { name: 'Pohledy z os X, Y a Z' }).getBoundingClientRect();
+    const cube = page.getByRole('group', { name: 'Pohledy na model' }).getBoundingClientRect();
     // Opened by the user, the 96 px block is a third of a 286 px model's width but an eighth of its area at most, in its
     // top right corner (the open cube is a choice; by default it is the icon).
     await expect(Math.max(cube.width, cube.height)).toBeLessThanOrEqual(97);
@@ -1146,10 +1151,10 @@ async function expectWhole(element: HTMLElement) {
  */
 async function expectCubeClear(canvasElement: HTMLElement) {
   const page = within(canvasElement);
-  const cube = page.getByRole('group', { name: 'Pohledy z os X, Y a Z' });
+  const cube = page.getByRole('group', { name: 'Pohledy na model' });
   const panel = page.getByRole('group', { name: 'Vzhled scény' });
   await expect(panel.getBoundingClientRect().top).toBeGreaterThanOrEqual(cube.getBoundingClientRect().bottom);
-  page.getByRole('button', { name: 'Pohled z −Z' }).focus();
+  viewButton(canvasElement, '-z').focus();
   const caption = cube.querySelector<HTMLElement>('[data-tooltip]')!;
   await waitFor(() => expect(caption.hidden).toBe(false));
   // The caption takes no pointer input (it lets drags through); only for this hit test.
@@ -1158,7 +1163,7 @@ async function expectCubeClear(canvasElement: HTMLElement) {
     await expectWhole(caption);
   } finally {
     caption.style.pointerEvents = '';
-    page.getByRole('button', { name: 'Pohled z −Z' }).blur();
+    viewButton(canvasElement, '-z').blur();
   }
 }
 
@@ -1212,7 +1217,7 @@ export const LowFullscreenCaption: Story = {
       await openCube(canvasElement);
       await expectCubeApart(canvasElement);
       const stage = canvasElement.querySelector('[data-tip-bounds]')!.getBoundingClientRect();
-      const cube = page.getByRole('group', { name: 'Pohledy z os X, Y a Z' });
+      const cube = page.getByRole('group', { name: 'Pohledy na model' });
       const caption = cube.querySelector<HTMLElement>('[data-tooltip]')!;
       const buttons = [
         ...canvasElement.querySelectorAll<HTMLElement>('[data-testid="camera-pad"] button'),

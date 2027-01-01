@@ -47,7 +47,8 @@ import { receiveSingleFile, storageFailure } from '../../../shared/receive-singl
 import { RequestLostError } from '../../../shared/request-lost';
 import { chapterFacts } from '../access';
 import { chapterLocation, idSchema, type ChapterDocument } from '../chapter';
-import { ChaptersService, type WriteCheck } from '../chapters.service';
+import { ChaptersService } from '../chapters.service';
+import type { WriteCheck } from '../chapter-store';
 import { prepareImage, storeImage } from '../images/image-store';
 import {
   ArchiveTooLargeError,
@@ -58,7 +59,7 @@ import {
   storeArchive,
   type ImportDocument,
 } from './import-store';
-import { importMoodleArchive, type ImportSummary } from './importer';
+import { importMoodleArchive, NothingImportedError, type ImportSummary } from './importer';
 import {
   composeImport,
   droppedMainAreas,
@@ -106,6 +107,19 @@ export function conversionFailure(
   if (state.cancelled) return null;
   // A transient storage error (the network to Mongo): not the archive's fault, the queue retries (bounded attempts).
   if (isTransientStorageError(e)) return null;
+  // #978: the error of a chapter without content, with every part left out, in all three ways of importing.
+  if (e instanceof NothingImportedError)
+    return {
+      code: 'CONTENT_INVALID',
+      errors: [
+        { pointer: '/content/blocks', code: 'CHAPTER_CONTENT_EMPTY' },
+        ...e.skipped.map(({ code, source, params }) => ({
+          pointer: '/file',
+          code,
+          params: { ...params, ...(source === undefined ? {} : { source }) },
+        })),
+      ],
+    };
   if (e instanceof ArchiveRejectedError) return { code: 'ARCHIVE_REJECTED', params: { reason: e.reason } };
   if (state.deadline) return { code: 'ARCHIVE_REJECTED', params: { reason: 'tooComplex' } };
   return { code: 'INTERNAL_ERROR' };
@@ -435,6 +449,7 @@ export class MoodleImportService implements OnModuleInit {
           return { imageId: stored._id };
         },
         signal: AbortSignal.any([ctx.signal, deadline]),
+        emptyPagesCount: doc.target?.mode !== 'replace',
       });
     } catch (e) {
       const failure = conversionFailure(e, { cancelled: ctx.signal.aborted, deadline: deadline.aborted });

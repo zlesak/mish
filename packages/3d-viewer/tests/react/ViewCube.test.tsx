@@ -38,7 +38,10 @@ function actions() {
 }
 
 /** The cube as the viewer mounts it: folded (#302). `open` (the default here) unfolds it first, as a user does. */
-async function setup(orientation?: ViewOrientation, { open = true }: { open?: boolean } = {}) {
+async function setup(
+  orientation: ViewOrientation = { front: '+z', up: '+y' },
+  { open = true }: { open?: boolean } = {},
+) {
   const { actions: a, calls } = actions();
   const ref = createRef<ViewCubeHandle>();
   await renderWithI18n(
@@ -46,7 +49,7 @@ async function setup(orientation?: ViewOrientation, { open = true }: { open?: bo
       <ViewCube actions={a} ref={ref} orientation={orientation} />
     </div>,
   );
-  const cube = await screen.findByRole('group', { name: 'Pohledy z os X, Y a Z' });
+  const cube = await screen.findByRole('group', { name: 'Pohledy na model' });
   if (open) await userEvent.setup().click(screen.getByRole('button', { name: 'Zobrazit kostku pohledů' }));
   return { actions: a, calls, ref, cube };
 }
@@ -98,11 +101,11 @@ describe('#302 folded by default at every stage width, the choice remembered', (
     const toggle = screen.getByRole('button', { name: 'Zobrazit kostku pohledů' });
     expect(toggle.getAttribute('aria-expanded')).toBe('false');
     expect(cube.getAttribute('data-open')).toBe('false');
-    expect(screen.queryByRole('button', { name: 'Pohled z +Z' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Zepředu (anterior), Ant' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Výchozí pohled' })).toBeNull();
     await user.click(toggle);
     expect(screen.getByRole('button', { name: 'Skrýt kostku pohledů' }).getAttribute('aria-expanded')).toBe('true');
-    expect(screen.getByRole('button', { name: 'Pohled z +Z' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Zepředu (anterior), Ant' })).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'Skrýt kostku pohledů' }));
     expect(cube.getAttribute('data-open')).toBe('false');
   });
@@ -161,7 +164,14 @@ describe('#287 readable face labels', () => {
     act(() => ref.current!.turn(cameraFrom(3, 0, 3)));
     expect(facing(cube)).toEqual([]);
     const names = [...cube.querySelectorAll('[data-axis]')].map((face) => face.getAttribute('aria-label'));
-    expect(names).toEqual(['Pohled z +X', 'Pohled z −X', 'Pohled z +Y', 'Pohled z −Y', 'Pohled z +Z', 'Pohled z −Z']);
+    expect(names).toEqual([
+      'Zleva (sinister), Sin',
+      'Zprava (dexter), Dex',
+      'Shora (cranialis), Cran',
+      'Zdola (caudalis), Caud',
+      'Zepředu (anterior), Ant',
+      'Zezadu (posterior), Post',
+    ]);
   });
 
   it('#287 the top label is turned level when the camera came over the top (it would read upside down)', async () => {
@@ -192,9 +202,13 @@ describe('#287 stylesheet: compact, tokens only, no arrows', () => {
     expect(css()).not.toMatch(/cubeArrow|data-arrow|data-near|--layer-arrow|--cube-arrow/);
   });
 
-  it('#287 folded, the toggle is a 2.5rem orientation icon', () => {
-    expect(rule(".viewCube[data-open='false'] .cubeToggle.cubeToggle")).toContain('min-inline-size: 2.5rem');
-    expect(rule(".viewCube[data-open='false'] .cubeToggle.cubeToggle")).toContain('min-block-size: 2.5rem');
+  it('#287, #994: folded, the toggle is an orientation icon the size of a button', () => {
+    expect(rule(".viewCube[data-open='false'] .cubeToggle.cubeToggle")).toContain(
+      'min-inline-size: var(--mish-size-control)',
+    );
+    expect(rule(".viewCube[data-open='false'] .cubeToggle.cubeToggle")).toContain(
+      'min-block-size: var(--mish-size-control)',
+    );
   });
 
   it('#287 a label not facing the camera is hidden; the shown one is turned by --label-turn', () => {
@@ -209,14 +223,14 @@ describe('#290 all 26 views', () => {
   const button = (cube: HTMLElement, id: string) => cube.querySelector<HTMLButtonElement>(`button[data-view="${id}"]`)!;
   const parts = (cube: HTMLElement, id: string) => [...cube.querySelectorAll<HTMLElement>(`[data-view="${id}"]`)];
 
-  it('#290 each of the 26 views has one real button, named by its axes; faces keep their names', async () => {
+  it('#290 each of the 26 views has one real button, named by its sides; faces keep their names', async () => {
     const { cube } = await setup();
     const buttons = [...cube.querySelectorAll<HTMLButtonElement>('button[data-view]')];
     expect(buttons).toHaveLength(26);
     const name = (id: string) => button(cube, id).getAttribute('aria-label');
-    expect(name('+z')).toBe('Pohled z +Z');
-    expect(name('+x+z')).toBe('Pohled z +X +Z');
-    expect(name('-x+y-z')).toBe('Pohled z \u2212X +Y \u2212Z');
+    expect(name('+z')).toBe('Zepředu (anterior), Ant');
+    expect(name('+x+z')).toBe('Zleva zepředu (sinistroanterior)');
+    expect(name('-x+y-z')).toBe('Shora zprava zezadu (craniodextroposterior)');
     expect(new Set(buttons.map((b) => b.getAttribute('aria-label'))).size).toBe(26);
   });
 
@@ -284,13 +298,13 @@ describe('#290 all 26 views', () => {
 
   it('#290 the caption names an edge (no key) and a face with its key', async () => {
     await setup();
-    const cube = screen.getByRole('group', { name: 'Pohledy z os X, Y a Z' });
+    const cube = screen.getByRole('group', { name: 'Pohledy na model' });
     const caption = () => cube.querySelector<HTMLElement>('[data-tooltip]')!;
     act(() => button(cube, '+x+z').focus());
     expect(caption().hidden).toBe(false);
-    expect(caption().textContent).toBe('Pohled z +X +Z');
+    expect(caption().textContent).toBe('Zleva zepředu (sinistroanterior)');
     act(() => button(cube, '+x').focus());
-    expect(caption().textContent).toBe('Pohled z +X (B)');
+    expect(caption().textContent).toBe('Zleva (sinister), Sin (B)');
   });
 });
 
@@ -346,36 +360,46 @@ describe('#290 optional orientation: Latin directions beside the axes', () => {
   const orientation: ViewOrientation = { front: '+z', up: '+y' };
   const button = (cube: HTMLElement, id: string) => cube.querySelector<HTMLButtonElement>(`button[data-view="${id}"]`)!;
 
-  it('#290 names are Latin with the axis: "Pohled: Anterior (+Z)", an edge "Cranioanterior (+Y +Z)"', async () => {
+  it('#290 names say the side and the Latin direction: "Zepředu (anterior)", an edge "Shora zepředu (cranioanterior)"', async () => {
     const { cube } = await setup(orientation);
     const name = (id: string) => button(cube, id).getAttribute('aria-label');
     // A face names the abbreviation it shows as a word of its own (WCAG 2.5.3: the visible text is part of the name).
-    expect(name('+z')).toBe('Pohled: Anterior, Ant (+Z)');
-    expect(name('-z')).toBe('Pohled: Posterior, Post (\u2212Z)');
-    expect(name('+y')).toBe('Pohled: Cranialis, Cran (+Y)');
-    expect(name('-y')).toBe('Pohled: Caudalis, Caud (\u2212Y)');
-    expect(name('+x')).toBe('Pohled: Sinister, Sin (+X)');
-    expect(name('-x')).toBe('Pohled: Dexter, Dex (\u2212X)');
-    expect(name('+y+z')).toBe('Pohled: Cranioanterior (+Y +Z)');
-    expect(name('-x-y+z')).toBe('Pohled: Caudodextroanterior (\u2212X \u2212Y +Z)');
+    expect(name('+z')).toBe('Zepředu (anterior), Ant');
+    expect(name('-z')).toBe('Zezadu (posterior), Post');
+    expect(name('+y')).toBe('Shora (cranialis), Cran');
+    expect(name('-y')).toBe('Zdola (caudalis), Caud');
+    expect(name('+x')).toBe('Zleva (sinister), Sin');
+    expect(name('-x')).toBe('Zprava (dexter), Dex');
+    expect(name('+y+z')).toBe('Shora zepředu (cranioanterior)');
+    expect(name('-x-y+z')).toBe('Zdola zprava zepředu (caudodextroanterior)');
   });
 
-  it('#290 the face on the screen shows the abbreviation of its Latin direction instead of the axis', async () => {
+  it('#290 the face on the screen shows the abbreviation of its Latin direction ', async () => {
     const { cube } = await setup(orientation);
     const faces = [...cube.querySelectorAll<HTMLElement>('[data-axis]')];
     expect(faces.map((f) => f.textContent)).toEqual(['Sin', 'Dex', 'Cran', 'Caud', 'Ant', 'Post']);
-    expect(faces.map((f) => f.getAttribute('aria-label'))).toContain('Pohled: Anterior, Ant (+Z)');
+    expect(faces.map((f) => f.getAttribute('aria-label'))).toContain('Zepředu (anterior), Ant');
+  });
+
+  it('#1001 without an orientation no view has a name: only the default view, which works', async () => {
+    const user = userEvent.setup();
+    const made = actions();
+    const { container } = await renderWithI18n(<ViewCube actions={made.actions} />);
+    expect(screen.getAllByRole('button').map((b) => b.ariaLabel)).toEqual(['Výchozí pohled']);
+    expect(container.textContent).not.toMatch(/[+−][XYZ]|Pohled z/);
+    await user.click(screen.getByRole('button', { name: 'Výchozí pohled' }));
+    expect(made.calls).toEqual(['reset']);
   });
 
   it('#290 the orientation follows the model: front −X, up +Z', async () => {
     const { cube } = await setup({ front: '-x', up: '+z' });
-    expect(button(cube, '-x').getAttribute('aria-label')).toBe('Pohled: Anterior, Ant (\u2212X)');
-    expect(button(cube, '-x+z').getAttribute('aria-label')).toBe('Pohled: Cranioanterior (\u2212X +Z)');
+    expect(button(cube, '-x').getAttribute('aria-label')).toBe('Zepředu (anterior), Ant');
+    expect(button(cube, '-x+z').getAttribute('aria-label')).toBe('Shora zepředu (cranioanterior)');
   });
 
-  it('#290 an orientation naming one axis twice is ignored: the cube shows axes as without it', async () => {
-    const { cube } = await setup({ front: '+z', up: '-z' });
-    expect(button(cube, '+z').getAttribute('aria-label')).toBe('Pohled z +Z');
+  it('#290 an orientation naming one axis twice is ignored: as without it, the default view only', async () => {
+    await renderWithI18n(<ViewCube actions={actions().actions} orientation={{ front: '+z', up: '-z' }} />);
+    expect(screen.getAllByRole('button').map((b) => b.ariaLabel)).toEqual(['Výchozí pohled']);
   });
 });
 
@@ -443,7 +467,7 @@ describe('#305 the cube without a 3D rendering context', () => {
   it('#305 a face turned away stays in the tab order and keeps its name (only hidden and out of the pointer’s reach)', async () => {
     const { cube, ref } = await setup();
     act(() => ref.current!.turn(cameraFrom(0, 0, 5)));
-    const away = within(cube).getByRole('button', { name: 'Pohled z −Z' });
+    const away = within(cube).getByRole('button', { name: 'Zezadu (posterior), Post' });
     expect(away.getAttribute('data-on')).toBe('-z');
     expect(awayOf(cube)).toContain('-z');
     expect(away.hasAttribute('disabled')).toBe(false);

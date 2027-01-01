@@ -651,7 +651,7 @@ describe('reading progress (#88, R56)', () => {
     open('/chapters/c1');
     await screen.findByText('Tělo je prohnuté.');
     expect(currentLocation()).toBe('/chapters/c1?subchapter=s2');
-    await userEvent.click(within(progress()).getByRole('button', { name: /^1\. / }));
+    await userEvent.click(within(progress()).getByRole('button', { name: t('reader.progress.intro') }));
     expect(await screen.findByText('Úvod kapitoly.')).toBeTruthy();
     expect(currentLocation()).toBe('/chapters/c1#chapter-text');
     expect(shownText().textContent).toContain('Úvod kapitoly.');
@@ -1067,6 +1067,8 @@ describe('the size of the scene (#613)', () => {
       open('/chapters/c1?subchapter=s1');
       const scene = await screen.findByTestId('scene');
       expect(scene.closest('[data-plain]')).not.toBeNull();
+      // #992: the one column takes the width of a page from the template.
+      expect(scene.closest('[data-page-column]')).not.toBeNull();
       const text = screen.getByRole('region', { name: /^Text:/ });
       expect(scene.compareDocumentPosition(text) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
       expect(screen.queryByRole('button', { name: t('reader.model.enlarge') })).toBeNull();
@@ -1316,24 +1318,32 @@ describe('the models cannot be loaded', () => {
 });
 
 describe('a chapter that cannot be read', () => {
-  it.each([404, 400])('%s: "Kapitolu se nepodařilo načíst" without technical details, a way back', async (status) => {
-    chapterStatus = status;
-    open();
-    expect(await screen.findByRole('heading', { level: 1, name: t('reader.error.title') })).toBeTruthy();
-    expect(screen.getByText(t('reader.error.missing'))).toBeTruthy();
-    expect(screen.queryByText(/NOT_FOUND|404/)).toBeNull();
-    expect(screen.getByRole('link', { name: t('reader.backToList') })).toBeTruthy();
-    // A missing chapter is not asked again (no back-off before the page, DEVCR-M2-8 MINOR 5).
-    const asked = fetchSpy.mock.calls.filter(
-      ([u]) => new URL(String(u), 'https://app').pathname === '/api/chapters/c1',
-    );
-    expect(asked).toHaveLength(1);
-  });
+  it.each([404, 400])(
+    '#993 %s: the page of content that cannot be opened, with no technical details, joining by a code and a way back',
+    async (status) => {
+      chapterStatus = status;
+      open();
+      expect(await screen.findByRole('heading', { level: 1, name: i18n.t('common:unavailable.title') })).toBeTruthy();
+      expect(
+        screen.getByText(`${i18n.t('common:unavailable.text')} ${i18n.t('common:unavailable.code')}`),
+      ).toBeTruthy();
+      expect(screen.queryByText(/NOT_FOUND|404/)).toBeNull();
+      expect(screen.getByRole('link', { name: i18n.t('common:unavailable.join') }).getAttribute('href')).toBe(
+        '/courses/join',
+      );
+      expect(screen.getByRole('link', { name: t('reader.backToList') })).toBeTruthy();
+      // A missing chapter is not asked again (no back-off before the page, DEVCR-M2-8 MINOR 5).
+      const asked = fetchSpy.mock.calls.filter(
+        ([u]) => new URL(String(u), 'https://app').pathname === '/api/chapters/c1',
+      );
+      expect(asked).toHaveLength(1);
+    },
+  );
 
   it.each([404, 403])('#756 %s, opened directly: the focus is on the heading', async (status) => {
     chapterStatus = status;
     open();
-    const heading = await screen.findByRole('heading', { level: 1, name: t('reader.error.title') });
+    const heading = await screen.findByRole('heading', { level: 1, name: i18n.t('common:unavailable.title') });
     await waitFor(() => expect(document.activeElement).toBe(heading));
   });
 
@@ -1341,9 +1351,13 @@ describe('a chapter that cannot be read', () => {
     chapterStatus = 404;
     const client = testQueryClient();
     open('/chapters/c1', client);
-    const heading = await screen.findByRole('heading', { level: 1, name: t('reader.error.title') });
+    const heading = await screen.findByRole('heading', { level: 1, name: i18n.t('common:unavailable.title') });
     await waitFor(() => expect(document.activeElement).toBe(heading));
-    expect(screen.getByText(t('reader.error.missing')).closest('[data-error-view]')).not.toBeNull();
+    expect(
+      screen
+        .getByText(`${i18n.t('common:unavailable.text')} ${i18n.t('common:unavailable.code')}`)
+        .closest('[data-error-view]'),
+    ).not.toBeNull();
     screen.getByRole('link', { name: t('reader.backToList') }).focus();
     await act(async () => {
       await client.refetchQueries();
@@ -1361,19 +1375,20 @@ describe('a chapter that cannot be read', () => {
     async (status) => {
       chapterStatus = status;
       open('/chapters/c1?course=K');
-      expect(await screen.findByRole('heading', { level: 1, name: t('reader.error.title') })).toBeTruthy();
-      const text = screen.getByText(t('reader.error.inCourse'));
-      expect(screen.queryByText(t('reader.error.missing'))).toBeNull();
+      expect(await screen.findByRole('heading', { level: 1, name: i18n.t('common:unavailable.title') })).toBeTruthy();
+      const text = screen.getByText(`${i18n.t('common:unavailable.text')} ${i18n.t('common:unavailable.code')}`);
       expect(screen.queryByText(/NOT_FOUND|40\d|410/)).toBeNull();
       expect(screen.queryByRole('button', { name: t('common.retry') })).toBeNull();
       const actions = text.parentElement!;
       const links = within(actions).getAllByRole('link');
       expect(links.map((a) => [a.textContent, a.getAttribute('href')])).toEqual([
+        [i18n.t('common:unavailable.join'), '/courses/join'],
         [t('reader.course.back'), '/courses/K'],
         [t('reader.backToList'), '/chapters'],
       ]);
-      // "Zpět na kurz" is the primary link, the listing the quiet one.
+      // Joining is the primary link for a student, the ways back the quiet ones.
       expect(links[0]!.className).not.toBe(links[1]!.className);
+      expect(links[1]!.className).toBe(links[2]!.className);
       // Byte for byte the same page for every status.
       firstPage ??= actions.outerHTML;
       expect(actions.outerHTML).toBe(firstPage);
@@ -1381,7 +1396,7 @@ describe('a chapter that cannot be read', () => {
         ([u]) => new URL(String(u), 'https://app').pathname === '/api/chapters/c1',
       );
       expect(asked).toHaveLength(1);
-      await userEvent.click(links[0]!);
+      await userEvent.click(links[1]!);
       await waitFor(() => expect(currentLocation()).toBe('/courses/K'));
     },
   );
@@ -1396,7 +1411,9 @@ describe('a chapter that cannot be read', () => {
         await screen.findByRole('heading', { level: 1, name: t('reader.error.title') }, { timeout: 8000 }),
       ).toBeTruthy();
       expect(screen.getByRole('button', { name: t('common.retry') })).toBeTruthy();
-      expect(screen.queryByText(t('reader.error.inCourse'))).toBeNull();
+      expect(
+        screen.queryByText(`${i18n.t('common:unavailable.text')} ${i18n.t('common:unavailable.code')}`),
+      ).toBeNull();
       expect(screen.getByRole('link', { name: t('reader.course.back') }).getAttribute('href')).toBe('/courses/K');
     },
   );
@@ -1421,7 +1438,7 @@ describe('PV-13: a chapter that disappears while it is open', () => {
     await act(() => queryClient.invalidateQueries({ queryKey: getGetChapterQueryKey('c1') }));
     expect(await screen.findByRole('heading', { level: 1, name: t('reader.gone.title') })).toBeTruthy();
     expect(screen.getByText(t('reader.gone.text'))).toBeTruthy();
-    expect(screen.queryByText(t('reader.error.missing'))).toBeNull();
+    expect(screen.queryByRole('heading', { name: i18n.t('common:unavailable.title') })).toBeNull();
     expect(screen.queryByRole('button', { name: t('common.retry') })).toBeNull();
     await userEvent.click(screen.getByRole('link', { name: t('reader.backToList') }));
     // MemoryRouter navigates in a transition, and the listing is a React.lazy page rendered here for the first time:
@@ -1447,7 +1464,7 @@ describe('PV-13: a chapter that disappears while it is open', () => {
     chapterStatus = 403;
     await act(() => queryClient.invalidateQueries({ queryKey: getGetChapterQueryKey('c1') }));
     expect(await screen.findByRole('heading', { level: 1, name: t('reader.gone.title') })).toBeTruthy();
-    expect(screen.queryByText(t('reader.error.missing'))).toBeNull();
+    expect(screen.queryByRole('heading', { name: i18n.t('common:unavailable.title') })).toBeNull();
   });
 
   it('the reading progress answers 404 → the chapter is read again, and its 404 shows the same page', async () => {
@@ -1628,70 +1645,23 @@ describe('Předchozí / Další at the bottom of the screen (#249)', () => {
     expect(nav().hasAttribute('data-floating')).toBe(false);
   });
 
-  it('#249: the strip behind a stuck model is measured again when the model or the window changes', async () => {
-    const callbacks = new Set<() => void>();
-    vi.stubGlobal(
-      'ResizeObserver',
-      class {
-        constructor(private callback: () => void) {}
-        observe() {
-          callbacks.add(this.callback);
-        }
-        disconnect() {
-          callbacks.delete(this.callback);
-        }
-        unobserve() {}
-      },
-    );
+  it('#999: below two columns the bar stays at the end of the subchapter; only a search floats it', async () => {
     setWide(false);
     open('/chapters/c1?subchapter=s3');
     await screen.findByText('model tibia');
-    const section = screen.getByTestId('scene').closest('section')!;
-    section.style.position = 'sticky';
-    let height = 300;
-    vi.spyOn(section, 'getBoundingClientRect').mockImplementation(() => ({ height, bottom: height }) as DOMRect);
-    const margin = () => observers.findLast((o) => o.targets.has(progressBar()))!.options!.rootMargin;
-    act(() => callbacks.forEach((callback) => callback()));
-    expect(margin()).toBe('-300px 0px 0px 0px');
-    height = 60;
-    act(() => callbacks.forEach((callback) => callback()));
-    expect(margin()).toBe('-60px 0px 0px 0px');
-    section.style.position = 'static';
-    act(() => void window.dispatchEvent(new Event('resize')));
-    expect(margin()).toBe('0px 0px 0px 0px');
-    // The header comes into sight over a scroll and moves the stuck model down, with no change of its size.
-    section.style.position = 'sticky';
-    section.style.top = '40px';
-    act(() => void window.dispatchEvent(new Event('scroll')));
-    expect(margin()).toBe('-100px 0px 0px 0px');
-    delete (globalThis as { ResizeObserver?: unknown }).ResizeObserver;
+    expect(nav().hasAttribute('data-floating')).toBe(false);
+    // Nothing is watched for it: neither the progress bar nor the model.
+    expect(observers.filter((o) => o.targets.has(progressBar()) || o.targets.has(model()))).toHaveLength(0);
   });
 
-  it('leaving the reader cancels the frame a scroll asked for', async () => {
-    setWide(false);
+  it('#249: a model on screen does not stop it beside the text (it floats in the text column)', async () => {
+    setWide(true);
     open('/chapters/c1?subchapter=s3');
     await screen.findByText('model tibia');
-    vi.stubGlobal('requestAnimationFrame', () => 41);
-    const cancel = vi.fn();
-    vi.stubGlobal('cancelAnimationFrame', cancel);
-    act(() => void window.dispatchEvent(new Event('scroll')));
-    cancel.mockClear();
-    cleanup();
-    expect(cancel).toHaveBeenCalledWith(41);
-    vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => (cb(0), 0));
-  });
-
-  it('#249: a model on screen does not stop it, in either layout (it floats in the text column)', async () => {
-    for (const wide of [false, true]) {
-      setWide(wide);
-      open('/chapters/c1?subchapter=s3');
-      await screen.findByText('model tibia');
-      seen(progressBar(), false);
-      expect(nav().hasAttribute('data-floating')).toBe(true);
-      // The model is not watched: whether it is on screen changes nothing.
-      expect(observers.filter((o) => o.targets.has(model()))).toHaveLength(0);
-      cleanup();
-    }
+    seen(progressBar(), false);
+    expect(nav().hasAttribute('data-floating')).toBe(true);
+    // The model is not watched: whether it is on screen changes nothing.
+    expect(observers.filter((o) => o.targets.has(model()))).toHaveLength(0);
   });
 
   it('#249, #247: the bar ends the text column (after the text, in its wrapper); the model is the other column', async () => {
@@ -1966,7 +1936,7 @@ describe('the reader’s small faults (#825)', () => {
   });
 
   it('Tab to what lies under the floating bar brings it above the bar', async () => {
-    await openAt(320);
+    await openAt(1440);
     const link = await within(shownText()).findByRole('button', { name: /velký chocholík/ });
     seen(progress().parentElement!, false);
     nav().style.position = 'sticky';
@@ -1986,7 +1956,7 @@ describe('the reader’s small faults (#825)', () => {
   });
 
   it('also when the bar only starts to float after the browser has scrolled to what has the keyboard', async () => {
-    await openAt(320);
+    await openAt(1440);
     const link = await within(shownText()).findByRole('button', { name: /velký chocholík/ });
     nav().style.position = 'sticky';
     const box = (top: number, bottom: number) => () => ({ top, bottom, height: bottom - top }) as DOMRect;
@@ -2046,7 +2016,7 @@ describe('the reader’s small faults (#825)', () => {
   };
 
   it('what a pointer focuses stays where it is', async () => {
-    const { link, scrolled } = await floatingBar(320);
+    const { link, scrolled } = await floatingBar(1440);
     vi.spyOn(link, 'getBoundingClientRect').mockImplementation(box(300, 420));
     const matches = link.matches.bind(link);
     link.matches = ((selector: string) => selector !== ':focus-visible' && matches(selector)) as Element['matches'];
@@ -2055,7 +2025,19 @@ describe('the reader’s small faults (#825)', () => {
   });
 
   it('what would not fit between the stuck model and the bar stays where it is', async () => {
-    const { link, scrolled } = await floatingBar(320);
+    // Below two columns the bar floats while a search is on.
+    const user = userEvent.setup();
+    await openAt(320);
+    const link = await within(shownText()).findByRole('button', { name: /velký chocholík/ });
+    await user.click(button(t('reader.toc.open')));
+    await user.type(await screen.findByRole('searchbox'), 'chocholík');
+    await user.click(await screen.findByRole('button', { name: t('reader.search.next') }));
+    await waitFor(() => expect(nav().hasAttribute('data-floating')).toBe(true));
+    nav().style.position = 'sticky';
+    vi.spyOn(nav(), 'getBoundingClientRect').mockImplementation(box(368, 552));
+    const scrolled = vi.spyOn(window, 'scrollBy').mockImplementation(() => {});
+    spies.push(scrolled);
+    act(() => nav().focus());
     const model = screen.getByRole('region', { name: /Model/ });
     model.style.position = 'sticky';
     vi.spyOn(model, 'getBoundingClientRect').mockImplementation(box(0, 200));
@@ -2075,7 +2057,7 @@ describe('the reader’s small faults (#825)', () => {
   });
 
   it('a link of the bar itself moves nothing, nor does anything while the bar rests in its place', async () => {
-    const { link, scrolled } = await floatingBar(320);
+    const { link, scrolled } = await floatingBar(1440);
     const own = within(nav()).getByRole('link', { name: /Další podkapitola/ });
     vi.spyOn(own, 'getBoundingClientRect').mockImplementation(box(377, 543));
     act(() => own.focus());
@@ -2088,7 +2070,7 @@ describe('the reader’s small faults (#825)', () => {
   it('a bar that starts to float long after the focus is not that step’s any more', async () => {
     let now = 1000;
     spies.push(vi.spyOn(performance, 'now').mockImplementation(() => now));
-    await openAt(320);
+    await openAt(1440);
     const link = await within(shownText()).findByRole('button', { name: /velký chocholík/ });
     nav().style.position = 'sticky';
     vi.spyOn(nav(), 'getBoundingClientRect').mockImplementation(box(368, 552));
@@ -2168,7 +2150,7 @@ describe('the reader’s small faults (#825)', () => {
     let height = 568;
     spies.push(vi.spyOn(window, 'innerHeight', 'get').mockImplementation(() => height));
     spies.push(vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(() => 184));
-    await openAt(320);
+    await openAt(1440);
     seen(progress().parentElement!, false);
     expect(nav().hasAttribute('data-floating')).toBe(true);
     // The bar of the cookies comes: 568 - 184 - 240 leaves 144, under a third.
@@ -2180,15 +2162,6 @@ describe('the reader’s small faults (#825)', () => {
     height = 270;
     act(() => void window.dispatchEvent(new Event('resize')));
     await waitFor(() => expect(nav().hasAttribute('data-floating')).toBe(false));
-  });
-
-  it('the bar does not float in a low window below two columns: no line of the text would be left', async () => {
-    spies.push(vi.spyOn(window, 'innerHeight', 'get').mockReturnValue(390));
-    await openAt(844);
-    seen(progress().parentElement!, false);
-    expect(nav().hasAttribute('data-floating')).toBe(false);
-    resize(1280);
-    await waitFor(() => expect(nav().hasAttribute('data-floating')).toBe(true));
   });
 
   it.each(['#%', '#%E0%A4%A'])('a broken address (%s) still shows the chapter', async (hash) => {
@@ -2477,4 +2450,17 @@ describe('#638: a chapter once said to be gone stays gone until a read succeeds'
       expect(screen.queryByRole('heading', { level: 1, name: 'Stehenní kost' })).toBeTruthy();
     },
   );
+});
+
+describe('one way of counting subchapters (#999)', () => {
+  it('names the introduction and counts the subchapters alone', async () => {
+    chapterContent = { blocks: [p('p0', 'Úvod kapitoly.'), ...chapter.content.blocks] };
+    open('/chapters/c1');
+    await screen.findByText('Úvod kapitoly.');
+    expect(within(progress()).getByRole('button', { name: t('reader.progress.intro') })).toBeTruthy();
+    expect(within(progress()).getByRole('button', { name: '1. Hlavice a krček' })).toBeTruthy();
+    expect(screen.queryByText(t('reader.progress.position', { current: 1, total: 4 }))).toBeNull();
+    await userEvent.click(within(progress()).getByRole('button', { name: '2. Tělo kosti' }));
+    expect(await screen.findByText(t('reader.progress.position', { current: 2, total: 3 }))).toBeTruthy();
+  });
 });

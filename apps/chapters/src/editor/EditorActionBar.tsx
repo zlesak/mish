@@ -21,6 +21,8 @@ export interface EditorActionBarProps {
   takesLong: boolean;
   /** What the editor says about a save that did not go through (SaveNotices). */
   notices?: ReactNode;
+  /** The quiet check (CheckPanel): in the bar, by the buttons it is about. */
+  check: ReactNode;
   subchapters: number;
   models: number;
   previewing: boolean;
@@ -38,6 +40,8 @@ export function EditorActionBar(props: EditorActionBarProps) {
   // The question about leaving saves a published chapter as `draft`: its one button waits for that too.
   const mainWaits = saving === 'publish' || (published && saving === 'draft');
   const previewLabel = previewing ? t('editor.actions.backToEdit') : t('editor.actions.preview');
+  // Not while a save is on its way (ChapterEditor closes an open one).
+  const previewWaits = !previewing && saving !== null;
   return (
     <SaveBar
       label={t('editor.actions.label')}
@@ -49,7 +53,7 @@ export function EditorActionBar(props: EditorActionBarProps) {
               label={published ? t('list.state.published') : t('list.state.draft')}
             />
           ) : null}
-          <span>{editing ? t('editor.status.editing') : t('editor.status.new')}</span>
+          <span className={styles.barState}>{editing ? t('editor.status.editing') : t('editor.status.new')}</span>
           {props.dirty ? <span className={styles.muted}>· {t('editor.status.dirty')}</span> : null}
         </>
       }
@@ -65,6 +69,7 @@ export function EditorActionBar(props: EditorActionBarProps) {
           {props.notices}
         </>
       }
+      check={props.check}
       more={[
         {
           id: 'cancel',
@@ -80,8 +85,15 @@ export function EditorActionBar(props: EditorActionBarProps) {
           id: 'preview',
           label: previewLabel,
           onAction: onTogglePreview,
+          isDisabled: previewWaits,
           control: (
-            <Button id={props.previewToggleId} variant="secondary" aria-pressed={previewing} onPress={onTogglePreview}>
+            <Button
+              id={props.previewToggleId}
+              variant="secondary"
+              aria-pressed={previewing}
+              isDisabled={previewWaits}
+              onPress={onTogglePreview}
+            >
               {previewLabel}
             </Button>
           ),

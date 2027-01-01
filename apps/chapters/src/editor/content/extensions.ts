@@ -6,13 +6,26 @@ import { Heading } from '@tiptap/extension-heading';
 import { Image } from '@tiptap/extension-image';
 import { Table, TableCell, TableHeader, TableRow } from '@tiptap/extension-table';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
-import { StarterKit } from '@tiptap/starter-kit';
+import { Blockquote } from '@tiptap/extension-blockquote';
+import { Bold } from '@tiptap/extension-bold';
+import { Code } from '@tiptap/extension-code';
+import { CodeBlock } from '@tiptap/extension-code-block';
+import { Document } from '@tiptap/extension-document';
+import { HardBreak } from '@tiptap/extension-hard-break';
+import { Italic } from '@tiptap/extension-italic';
+import { Link } from '@tiptap/extension-link';
+import { BulletList, ListItem, ListKeymap, OrderedList } from '@tiptap/extension-list';
+import { Paragraph } from '@tiptap/extension-paragraph';
+import { Strike } from '@tiptap/extension-strike';
+import { Text } from '@tiptap/extension-text';
+import { Underline } from '@tiptap/extension-underline';
+import { Dropcursor, Gapcursor, UndoRedo } from '@tiptap/extensions';
 import { areaRef, isAllowedImageUrl, safeHref, type AreaRef } from '@mish/content';
 
 /** The id of a stored chapter image (@mish/content/schema IMAGE_ID; not imported: zod stays off this chunk). */
 const IMAGE_ID = /^[0-9a-f]{24}$/;
 import { newBlockId } from './convert';
-import { Parts } from './parts';
+import { BLOCK_IDS_META, Parts } from './parts';
 import { PastedImages, type PastedImagesOptions } from './pastedImages';
 
 /** Node types that are blocks of the document (one `data-bid` each). */
@@ -57,14 +70,19 @@ export const BlockIds = Extension.create({
     return [
       new Plugin({
         key: new PluginKey('mishBlockIds'),
-        appendTransaction: (transactions, _old, state) => {
+        appendTransaction: (transactions, old, state) => {
           if (!transactions.some((tr) => tr.docChanged)) return null;
           const seen = new Set<string>();
           const tr = state.tr;
+          // A block the edit left as it was keeps its id, wherever a copy of it was put.
+          const before = new Set(old.doc.content.content);
+          const kept = new Set(
+            state.doc.content.content.flatMap((node) => (before.has(node) ? [node.attrs['bid'] as string] : [])),
+          );
           state.doc.forEach((node, offset) => {
             if (!BLOCK_TYPES.includes(node.type.name)) return;
             const bid = node.attrs['bid'] as string | null;
-            if (bid && !seen.has(bid)) {
+            if (bid && !seen.has(bid) && (before.has(node) || !kept.has(bid))) {
               seen.add(bid);
               return;
             }
@@ -72,7 +90,8 @@ export const BlockIds = Extension.create({
             seen.add(id);
             tr.setNodeAttribute(offset, 'bid', id);
           });
-          return tr.docChanged ? tr.setMeta('addToHistory', false) : null;
+          // Part of the edit's own undo step: Undo gives the blocks their ids back, and a subchapter its model.
+          return tr.docChanged ? tr.setMeta(BLOCK_IDS_META, true) : null;
         },
       }),
     ];
@@ -321,19 +340,34 @@ export function chapterExtensions({
   onPartsRefused = () => undefined,
 }: ChapterExtensionsOptions): AnyExtension[] {
   return [
-    StarterKit.configure({
-      heading: false,
-      horizontalRule: false,
-      trailingNode: false,
-      // Links only to http(s), mailto and relative URLs, the same check as the server's whitelist.
-      link: {
-        openOnClick: false,
-        autolink: false,
-        linkOnPaste: false,
-        isAllowedUri: (url) => safeHref(url) !== null,
-        HTMLAttributes: { target: null, rel: null },
-      },
+    // The starter kit's extensions one by one, in its order: the kit would bundle the horizontal rule and the
+    // trailing node as well, which a chapter does not have (nfr.md: the editor's budget).
+    Bold,
+    Blockquote,
+    BulletList,
+    Code,
+    CodeBlock,
+    Document,
+    Dropcursor,
+    Gapcursor,
+    HardBreak,
+    UndoRedo,
+    Italic,
+    ListItem,
+    ListKeymap,
+    // Links only to http(s), mailto and relative URLs, the same check as the server's whitelist.
+    Link.configure({
+      openOnClick: false,
+      autolink: false,
+      linkOnPaste: false,
+      isAllowedUri: (url) => safeHref(url) !== null,
+      HTMLAttributes: { target: null, rel: null },
     }),
+    OrderedList,
+    Paragraph,
+    Strike,
+    Text,
+    Underline,
     ChapterHeading,
     ScrollingTable.configure({ resizable: false }),
     TableRow,

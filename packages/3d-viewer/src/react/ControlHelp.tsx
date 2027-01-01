@@ -1,11 +1,15 @@
 import { useTranslation } from '@mish/i18n';
-import { SHORTCUT_LABELS, type ShortcutCommand } from '../scene/CameraActions';
-import { useMediaQuery } from './useMediaQuery';
+import { SHORTCUT_LABELS, type ShortcutCommand, type ViewPreset } from '../scene/CameraActions';
+import { CUBE_VIEWS, validOrientation, type ViewOrientation } from './cubeGeometry';
+import { NO_KEYBOARD, useMediaQuery } from './useMediaQuery';
+import { useViewNames } from './viewNames';
 import styles from './ControlHelp.module.css';
 
 export interface ControlHelpProps {
   /** Area callouts are offered (never in a quiz): only then L is a key of the viewer. */
   callouts: boolean;
+  /** The model's orientation: with it the views have names and the cube is offered (#1001). */
+  orientation?: ViewOrientation | undefined;
 }
 
 /** Keys of one row: the viewer's shortcuts (their labels come from the keymap), or the view cube's own keys. */
@@ -16,6 +20,12 @@ interface Row {
   commands?: readonly ShortcutCommand[];
   keys?: readonly string[];
 }
+
+/** Without a keyboard: no row, and no group, that has nothing but keys to say. */
+const withoutKeys = (groups: { title: string; rows: Row[] }[]) =>
+  groups
+    .map(({ title, rows }) => ({ title, rows: rows.filter((row) => row.touch || row.mouse) }))
+    .filter((group) => group.rows.length > 0);
 
 /** One key cap per key of "Shift + ↑". */
 const caps = (label: string) =>
@@ -30,14 +40,20 @@ const caps = (label: string) =>
  * The control help (#857): one line for each action – what it does, and how by touch, by mouse and by keys – in groups.
  * On a touch screen the touch comes first.
  */
-export function ControlHelp({ callouts }: ControlHelpProps) {
+export function ControlHelp({ callouts, orientation }: ControlHelpProps) {
   const { t } = useTranslation('viewer');
   const touchFirst = useMediaQuery('(pointer: coarse)');
+  const noKeyboard = useMediaQuery(NO_KEYBOARD);
 
-  const view = (axis: string, command: ShortcutCommand): Row => ({
-    action: t('controls.viewFrom', { axis }),
-    commands: [command],
-  });
+  const named = validOrientation(orientation) ? orientation : undefined;
+  const { latinName, fromName } = useViewNames(named);
+  const view = (preset: ViewPreset): Row => {
+    const side = CUBE_VIEWS.find(({ id }) => id === preset)!;
+    return {
+      action: t('controls.viewNamed', { from: fromName(side), latin: latinName(side).toLowerCase() }),
+      commands: [`view:${preset}`],
+    };
+  };
   const groups: { title: string; rows: Row[] }[] = [
     {
       title: t('help.turning'),
@@ -72,12 +88,7 @@ export function ControlHelp({ callouts }: ControlHelpProps) {
       title: t('help.views'),
       rows: [
         { action: t('controls.reset'), commands: ['reset'] },
-        view('+Z', 'view:+z'),
-        view('+X', 'view:+x'),
-        view('+Y', 'view:+y'),
-        view('−Z', 'view:-z'),
-        view('−X', 'view:-x'),
-        view('−Y', 'view:-y'),
+        ...(named ? (['+z', '+x', '+y', '-z', '-x', '-y'] as const).map(view) : []),
       ],
     },
     {
@@ -89,21 +100,25 @@ export function ControlHelp({ callouts }: ControlHelpProps) {
       ],
     },
     { title: t('controls.fullscreen'), rows: [{ action: t('help.fullscreen'), commands: ['fullscreen'] }] },
-    {
-      title: t('help.cube'),
-      rows: [
-        {
-          action: t('help.cubePick'),
-          touch: t('help.tapCube'),
-          mouse: t('help.clickCube'),
-          keys: ['Enter', t('help.space')],
-        },
-        { action: t('help.cubeEnter'), keys: ['Tab'] },
-        { action: t('help.cubeAxis', { axis: 'X' }), keys: ['←', '→'] },
-        { action: t('help.cubeAxis', { axis: 'Y' }), keys: ['↑', '↓'] },
-        { action: t('help.cubeAxis', { axis: 'Z' }), keys: ['PageUp', 'PageDown'] },
-      ],
-    },
+    ...(named
+      ? [
+          {
+            title: t('help.cube'),
+            rows: [
+              {
+                action: t('help.cubePick'),
+                touch: t('help.tapCube'),
+                mouse: t('help.clickCube'),
+                keys: ['Enter', t('help.space')],
+              },
+              { action: t('help.cubeEnter'), keys: ['Tab'] },
+              { action: t('help.cubeAxis', { axis: 'X' }), keys: ['←', '→'] },
+              { action: t('help.cubeAxis', { axis: 'Y' }), keys: ['↑', '↓'] },
+              { action: t('help.cubeAxis', { axis: 'Z' }), keys: ['PageUp', 'PageDown'] },
+            ],
+          },
+        ]
+      : []),
   ];
 
   const ways = (row: Row) => {
@@ -119,22 +134,23 @@ export function ControlHelp({ callouts }: ControlHelpProps) {
     ) : null;
     const labels = row.commands?.map((command) => ({ id: command, label: SHORTCUT_LABELS[command] }));
     const keys = labels ?? row.keys?.map((label) => ({ id: label, label }));
-    const byKeys = keys ? (
-      <span key="keys" className={styles.way}>
-        {t('help.byKeys')}{' '}
-        {keys.map(({ id, label }) => (
-          <span key={id} className={styles.combo} data-command={row.commands ? id : undefined}>
-            {caps(label)}
-          </span>
-        ))}
-      </span>
-    ) : null;
+    const byKeys =
+      keys && !noKeyboard ? (
+        <span key="keys" className={styles.way}>
+          {t('help.byKeys')}{' '}
+          {keys.map(({ id, label }) => (
+            <span key={id} className={styles.combo} data-command={row.commands ? id : undefined}>
+              {caps(label)}
+            </span>
+          ))}
+        </span>
+      ) : null;
     return touchFirst ? [touch, mouse, byKeys] : [byKeys, mouse, touch];
   };
 
   return (
     <div data-control-help="">
-      {groups.map((group) => (
+      {(noKeyboard ? withoutKeys(groups) : groups).map((group) => (
         <section key={group.title}>
           <h3 className={styles.title}>{group.title}</h3>
           <dl className={styles.list}>

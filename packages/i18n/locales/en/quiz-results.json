@@ -88,7 +88,7 @@
       "unknownStudent": "unknown student",
       "submitted": "Submitted:",
       "score": "Score:",
-      "scoreValue": "{score, number} / {max, number} points",
+      "scoreValue": "{score, number} / {max, plural, one {# point} other {# points}}",
       "attempt": "Attempt:",
       "chapter": "Chapter:",
       "noChapter": "Not tied to a chapter",
@@ -212,6 +212,46 @@
       "band": "{from, number}–{to, number} %",
       "notEnough": "Not enough data yet: the comparison appears once both groups have at least 5 students.",
       "noChapter": "The quiz has no chapter, so there is nothing to compare."
+    }
+  },
+  "students": {
+    "title": "Students",
+    "heading": "Students: {name}",
+    "loading": "Loading the students",
+    "error": "The students could not be loaded",
+    "label": "Search and sort students",
+    "search": "Search students",
+    "searchPlaceholder": "Name of the student",
+    "count": "{count, plural, =0 {No student} one {# student} other {# students}}",
+    "note": "One row for a student, students’ attempts only. No attempt replaces another.",
+    "caption": "Results of the quiz by student",
+    "student": "Student",
+    "last": "Last",
+    "best": "Best",
+    "attempts": "Attempts",
+    "submitted": "Submitted",
+    "attemptList": "Attempts of {name}",
+    "attempt": "Attempt {number, number}",
+    "more": "All attempts in the list of results",
+    "sort": {
+      "label": "Sort",
+      "userName": "By name",
+      "lastSubmitted": "Latest submitted",
+      "bestPercentage": "Best result",
+      "lastPercentage": "Last result"
+    },
+    "empty": {
+      "title": "No student yet",
+      "text": "The table fills in after a student’s first submitted attempt. You see only students of quizzes you own."
+    },
+    "noMatch": {
+      "title": "No student matches the search",
+      "text": "Try another name or clear the filters."
+    },
+    "counting": "Counting students…",
+    "noScope": {
+      "title": "{scope, select, group {Nobody of this group has an attempt} course {Nobody of this course has an attempt} other {Nobody of this group in this course has an attempt}}",
+      "text": "Choose another group or course."
     }
   }
 }

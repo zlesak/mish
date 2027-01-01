@@ -48,9 +48,9 @@ Požadavek: Exit v1.1
     Když v editoru kapitoly změní název a zavře okno bez uložení
     A editor kapitoly znovu otevře
     Pak editor nabídne obnovení rozepsané verze a obnoví změněný název
-    Když zvolí Zrušit
-    Pak dialog odchodu nabízí Zůstat, Odejít bez uložení a Uložit jako koncept
-    Když zvolí Uložit jako koncept
+    Když zvolí Zrušit úpravy
+    Pak dialog odchodu nabízí Zůstat, Odejít bez uložení a Uložit koncept
+    Když zvolí Uložit koncept
     Pak server má kapitolu se změněným názvem a v prohlížeči nezůstala rozepsaná verze
     Když do kapitoly nahraje obrázek 3200 × 1800 px s polohou GPS v metadatech a uloží
     Pak kapitola nese obrázek jako soubor 2560 × 1440 px bez metadat a bez data URL

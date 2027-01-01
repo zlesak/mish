@@ -1,6 +1,7 @@
 {
   "common": {
     "loading": "Loading…",
+    "retry": "Try again",
     "backToQuiz": "Back to the quiz",
     "toList": "Quiz list",
     "close": "Close"
@@ -45,7 +46,6 @@
       "summaryShort": "Summary",
       "previous": "Previous",
       "next": "Next question",
-      "toSummary": "To the summary",
       "position": "{n} / {total}"
     },
     "heading": "Question {n} of {total}",
@@ -92,7 +92,7 @@
     },
     "open": {
       "label": "Your answer",
-      "hint": "The answer is saved automatically after a short pause in typing."
+      "hint": "Diacritics (accents) count. The answer is saved by itself after a short pause in typing."
     },
     "matching": {
       "hint": "For each item on the left choose one option on the right.",
@@ -100,10 +100,11 @@
       "none": "Choose…"
     },
     "ordering": {
-      "hint": "Order the items with the Up and Down buttons. The order shown here is saved as your answer when you leave the question.",
+      "hint": "Order the items with the Up and Down buttons. It counts as your answer after the first move, or after the button The order is right.",
       "up": "Move up: {item}",
       "down": "Move down: {item}",
-      "moved": "{item} is now at position {position} of {total}."
+      "moved": "{item} is now at position {position} of {total}.",
+      "confirm": "The order is right"
     },
     "texture": {
       "hint": "Click the area on the model that the question means. Without a mouse, choose a letter: the area with that letter is highlighted on the model. Area names are not shown during the quiz.",
@@ -112,6 +113,7 @@
       "lettersHint": "The letters are only marks; they say nothing about the correct answer.",
       "selected": "Area {letter} selected.",
       "nothing": "Nothing selected yet.",
+      "tap": "Tap an area, or pick a letter.",
       "scene": "3D model for the question",
       "loadingScene": "Loading the model…",
       "noModelTitle": "This question cannot be answered in this browser",
@@ -167,6 +169,10 @@
       "submitUnknownText": "{name}. Open the attempt: you will either continue it or see your results.",
       "check": "Check",
       "toResults": "My results"
+    },
+    "question": {
+      "hide": "Hide the question",
+      "show": "Show the question"
     }
   },
   "result": {
@@ -193,7 +199,7 @@
       "failed": "Not passed"
     },
     "totalScore": "Total score",
-    "totalScoreValue": "{score} / {max} points",
+    "totalScoreValue": "{score} / {max} {max, plural, one {point} other {points}}",
     "correctCount": "Correct",
     "correctCountValue": "{correct} of {total} questions",
     "submittedAt": "Submitted",
@@ -230,6 +236,11 @@
     "sceneHintUnanswered": "This question has no answer. The correct area is outlined only when the teacher allowed showing correct answers.",
     "modelGoneTitle": "The model is not available now",
     "modelGoneBody": "The model may have been changed, hidden or deleted in the meantime.",
-    "scenePart": "Model of question {n, number}"
+    "scenePart": "Model of question {n, number}",
+    "passMark": "{percent} is needed to pass.",
+    "teacherSees": "The teacher who owns the quiz and an administrator see every attempt a student hands in, with its answers. No attempt replaces another.",
+    "choices": "Options",
+    "onlyDiacritics": "It differs from an accepted answer only in diacritics (accents). Diacritics count.",
+    "openChapter": "Open the chapter {name}"
   }
 }

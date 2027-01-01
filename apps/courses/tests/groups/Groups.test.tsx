@@ -148,6 +148,15 @@ const t = (key: string, options: Record<string, unknown> = {}) => i18n.t(`groups
 const calls = (method: string, path?: string) =>
   fetchSpy.mock.calls.filter(([u, init]) => (init?.method ?? 'GET') === method && (!path || String(u).includes(path)));
 
+describe('CRS-043: the owner of a group is the admin’s business', () => {
+  it('a teacher sees neither the owner nor "Změnit vlastníka"', async () => {
+    render(remote(i18n, '/courses/groups/g1'));
+    await screen.findByRole('heading', { name: t('detail.members.title') });
+    expect(screen.queryByRole('button', { name: t('detail.owner.button') })).toBeNull();
+    expect(screen.queryByText(t('detail.owner.current', { owner: t('detail.owner.unknownOwner') }))).toBeNull();
+  });
+});
+
 describe('#638: the form of a new group asks before it is left (NAV-006)', () => {
   const unload = () => {
     const event = new Event('beforeunload', { cancelable: true });
@@ -309,7 +318,7 @@ describe('the listing', () => {
       '/courses/groups/g1',
     );
     const [row] = within(list).getAllByRole('listitem');
-    expect(within(row!).getByText(t('list.meta.members')).nextSibling?.textContent).toBe('1');
+    expect(within(row!).getByText(t('list.meta.members', { count: 1 }))).toBeTruthy();
     expect(within(row!).getByText(t('list.source.manual'))).toBeTruthy();
   });
 
@@ -474,7 +483,7 @@ describe('the detail', () => {
     cleanup();
     groupStatus = 404;
     render(remote(i18n, '/courses/groups/g1'));
-    expect(await screen.findByText(t('detail.missing'))).toBeTruthy();
+    expect(await screen.findByRole('heading', { level: 1, name: i18n.t('common:unavailable.title') })).toBeTruthy();
   });
 
   it('removes a member only after the dialog, and says what they lose', async () => {
@@ -700,7 +709,7 @@ describe('the detail', () => {
     const user = userEvent.setup();
     render(remote(i18n, '/courses/groups/g1'));
     await user.click(await screen.findByRole('button', { name: t('detail.delete.button') }));
-    const dialog = await screen.findByRole('alertdialog', { name: t('detail.delete.title') });
+    const dialog = await screen.findByRole('alertdialog', { name: /^Smazat skupinu „.+“\?$/ });
     expect(calls('DELETE')).toHaveLength(0);
     await user.click(within(dialog).getByRole('button', { name: t('detail.delete.confirm') }));
     await waitFor(() => expect(calls('DELETE', '/api/groups/g1')).toHaveLength(1));
@@ -1086,7 +1095,7 @@ describe('a request that ends after the author left the page (#584)', () => {
     const user = userEvent.setup();
     render(remote(i18n, '/courses/groups/g1'));
     await user.click(await screen.findByRole('button', { name: t('detail.delete.button') }));
-    const dialog = await screen.findByRole('alertdialog', { name: t('detail.delete.title') });
+    const dialog = await screen.findByRole('alertdialog', { name: /^Smazat skupinu „.+“\?$/ });
     await user.click(within(dialog).getByRole('button', { name: t('detail.delete.confirm') }));
   };
   const G = '/api/groups/g1';
@@ -1146,7 +1155,7 @@ describe('a request that ends after the author left the page (#584)', () => {
       await screen.findByRole('heading', { level: 1, name: 'Fyziologie' });
       await act(async () => void (await goTo('/courses/groups/g1')));
       await user.click(await screen.findByRole('button', { name: t('detail.delete.button') }));
-      const dialog = await screen.findByRole('alertdialog', { name: t('detail.delete.title') });
+      const dialog = await screen.findByRole('alertdialog', { name: /^Smazat skupinu „.+“\?$/ });
       await user.click(within(dialog).getByRole('button', { name: t('detail.delete.confirm') }));
       await act(async () => void (await goTo('/courses/groups/g2')));
       vi.mocked(showToast).mockClear();
@@ -1439,7 +1448,7 @@ describe('the version a save sends belongs to the fields it sends (#604)', () =>
     expect(screen.getByText(t('detail.stale'))).toBeTruthy();
     groupStatus = 404;
     await reload();
-    expect(await screen.findByText(t('detail.missing'))).toBeTruthy();
+    expect(await screen.findByText(t('detail.missing'), { exact: false })).toBeTruthy();
   });
 
   it('a newer version with the same fields is taken, so typed text saves without a conflict', async () => {
@@ -2048,7 +2057,7 @@ describe('#638: a group action without an answer is not called a failure', () =>
     const user = await open();
     lose('DELETE');
     await user.click(screen.getByRole('button', { name: t('detail.delete.button') }));
-    const dialog = await screen.findByRole('alertdialog', { name: t('detail.delete.title') });
+    const dialog = await screen.findByRole('alertdialog', { name: /^Smazat skupinu „.+“\?$/ });
     await user.click(within(dialog).getByRole('button', { name: t('detail.delete.confirm') }));
     expect((await within(dialog).findByRole('alert')).textContent).toBe(said('left.deleteUnknown'));
   });

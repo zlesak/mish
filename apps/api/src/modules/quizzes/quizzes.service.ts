@@ -50,7 +50,6 @@ import {
   type QuickQuizView,
   type QuizDocument,
   type QuizInputShape,
-  type StoredQuestion,
 } from './quiz';
 
 const EVENT_VERSION = 1;
@@ -67,7 +66,6 @@ interface Prepared {
   readonly quiz: Quiz;
   readonly chapterName: string | null;
   readonly modelIds: string[];
-  readonly placeholders: readonly (string | undefined)[];
   /** MODEL_NOT_PUBLISHED / AREA_NOT_FOUND findings (save never fails on a draft model, R43). */
   readonly publishFindings: Finding[];
 }
@@ -445,13 +443,10 @@ export class QuizzesService {
     const models = await this.modelRefs(modelIds);
     findings.push(...checkQuizRefs(quiz, { models }, 'save'));
     if (findings.length > 0) return err(validationFailed(findings));
-    // normalizeQuiz keeps the questions' order, so the input's placeholder of question i belongs to question i.
-    const placeholders = input.questions.map((q) => (q.type === 'OPEN_TEXT' ? q.placeholder?.trim() : undefined));
     return ok({
       quiz,
       chapterName,
       modelIds,
-      placeholders,
       publishFindings: checkQuizRefs(quiz, { models }, 'publish'),
     });
   }
@@ -572,10 +567,6 @@ function stored(
   '_id' | 'state' | 'ownerId' | 'creatorId' | 'creatorName' | 'creatorNameKey' | 'created' | 'updated' | 'version'
 > {
   const q = p.quiz;
-  const questions: StoredQuestion[] = q.questions.map((question, i) => {
-    const placeholder = p.placeholders[i];
-    return question.type === 'OPEN_TEXT' && placeholder ? { ...question, placeholder } : question;
-  });
   return {
     name: q.name,
     nameKey: normalizeSearchText(q.name),
@@ -585,7 +576,7 @@ function stored(
     timeLimit: q.timeLimit,
     maxAttempts: q.maxAttempts,
     showCorrectAnswers: q.showCorrectAnswers,
-    questions,
+    questions: [...q.questions],
     modelIds: p.modelIds,
     questionCount: q.questions.length,
     maxScore: maxScore(q),

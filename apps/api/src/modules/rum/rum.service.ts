@@ -40,6 +40,7 @@ export class RumService {
             'event.kind': 'event',
             'mish.rum.source': event.source,
             'error.type': event.name,
+            ...(event.fault === undefined ? {} : { 'mish.rum.fault': event.fault }),
             ...(event.message === undefined || event.message === '' ? {} : { 'error.message': event.message }),
           },
           'rum error',

@@ -36,7 +36,7 @@ it('#875: a notice whose text scrolls in it can be reached by the keyboard again
         publishFailure={undefined}
         blocked
         picturesLost={0}
-        findings={['Kapitola nemá název.']}
+        findings={[{ id: 'n', severity: 'error', text: 'Kapitola nemá název.' }]}
         failure={null}
         publishFailedRef={{ current: null }}
         blockedRef={blockedRef}

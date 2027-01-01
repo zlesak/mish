@@ -6,6 +6,7 @@ import { useEffect, useId, useRef, type Ref } from 'react';
 import type { ModelAxis, ModelOrientation } from '@mish/api-client/models';
 import { useTranslation } from '@mish/i18n';
 import { Button } from '@mish/ui/button';
+import { Toggletip } from '@mish/ui/toggletip';
 import styles from './ModelForm.module.css';
 
 const AXES: readonly ModelAxis[] = ['+x', '-x', '+y', '-y', '+z', '-z'];
@@ -58,7 +59,7 @@ function AxisSelect({
 }) {
   const { t } = useTranslation('models');
   return (
-    <div className={styles.assign}>
+    <div className={styles.axis}>
       <label htmlFor={id} className={styles.label}>
         {which === 'front' ? t('form.orientation.front') : t('form.orientation.up')}
       </label>
@@ -99,19 +100,24 @@ export function OrientationField({ value, onChange }: OrientationFieldProps) {
     target?.focus();
   }, [isSet]);
   return (
-    <div role="group" aria-labelledby={`${id}-title`} aria-describedby={`${id}-hint`} className={styles.field}>
-      <span id={`${id}-title`} className={styles.label}>
-        {t('form.orientation.title')}
+    <div role="group" aria-labelledby={`${id}-title`} aria-describedby={`${id}-hint`} className={styles.strip}>
+      <span className={styles.stripTitle}>
+        <span id={`${id}-title`} className={styles.label}>
+          {t('form.orientation.title')}
+        </span>
+        <Toggletip label={t('form.orientation.help')} icon={<span aria-hidden="true">?</span>}>
+          {t('form.orientation.hint')}
+        </Toggletip>
+        <span id={`${id}-hint`} hidden>
+          {t('form.orientation.hint')}
+        </span>
       </span>
-      <p id={`${id}-hint`} className={styles.hint}>
-        {t('form.orientation.hint')}
-      </p>
       {value === null ? (
         <>
-          <p className={styles.hint}>{t('form.orientation.none')}</p>
+          <p className={styles.stripText}>{t('form.orientation.none')}</p>
           <div ref={setRef}>
             <Button
-              variant="secondary"
+              variant="quiet"
               onPress={() => {
                 focusNextRef.current = 'front';
                 onChange(DEFAULT_ORIENTATION);
@@ -127,7 +133,7 @@ export function OrientationField({ value, onChange }: OrientationFieldProps) {
           <AxisSelect id={`${id}-up`} which="up" value={value} onChange={onChange} />
           <div>
             <Button
-              variant="secondary"
+              variant="quiet"
               onPress={() => {
                 focusNextRef.current = 'set';
                 onChange(null);

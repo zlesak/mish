@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { ClamdScanner, type VirusScanner } from '@mish/service-kit';
+import { ChapterListing } from './chapter-listing';
 import { ChapterLoader } from './chapter.loader';
 import { ChapterCollaboratorsController } from './collaborators.controller';
 import { IMAGE_PROVIDERS, ImagesController } from './images';
@@ -53,6 +54,7 @@ import { ChapterVersionsController } from './versions/versions.controller';
   ],
   providers: [
     ChaptersService,
+    ChapterListing,
     // Moodle import (M2-11, #115): its own settings and clamd client (no reach into `models`, AR-03).
     { provide: IMPORT_OPTIONS, useFactory: (): ImportOptions => importOptionsSchema.parse(process.env) },
     {

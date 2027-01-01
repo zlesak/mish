@@ -94,7 +94,7 @@
   "picker": {
     "title": "Choose a student",
     "close": "Close",
-    "search": "Search a student by name or login",
+    "search": "Search a student by name or username",
     "list": "Students found",
     "count": "{count, plural, =0 {No students} one {# student} other {# students}}",
     "pick": "Choose",
@@ -102,7 +102,7 @@
     "hint": "Search starts at 3 characters. Someone who has never signed in must join with a group code.",
     "short": {
       "title": "Enter at least 3 characters",
-      "text": "Students cannot be browsed, search by name or login."
+      "text": "Students cannot be browsed, search by name or username."
     },
     "empty": {
       "title": "Nobody found",
@@ -126,7 +126,8 @@
     "title": "Who can read the chapter",
     "audience": "Who",
     "audiences": {
-      "all": "All signed-in users (default)",
+      "none": "Nobody yet",
+      "all": "All signed-in users",
       "selected": "Selected groups and students only"
     },
     "addGroup": "Add group",
@@ -141,6 +142,11 @@
       "text": "To publish it for selected readers only, first remove that access in the Access panel on the chapter page. Otherwise publish it for all signed-in users."
     },
     "existing": "{count, plural, one {The access the chapter already has stays.} other {The # accesses the chapter already has stay.}} You can change them in the Access panel on the chapter page.",
+    "readers": "Who will see the chapter after publishing: {who}.",
+    "nobody": "No student will see the chapter after publishing until you give somebody access: choose above now, or later in the Access panel on the chapter page.",
+    "everybody": "Everybody who is signed in will see the chapter after publishing.",
+    "nobodyNow": "No student will see the chapter yet after publishing. Access that does not apply now: {who}.",
+    "notNow": "Does not apply now: {who}.",
     "quizzes": "Quizzes of the chapter are visible to the same students as the chapter."
   },
   "collaborators": {
@@ -174,7 +180,7 @@
     "picker": {
       "title": "Add a collaborator",
       "close": "Close",
-      "search": "Teacher's name or login",
+      "search": "Teacher's name or username",
       "cancel": "Cancel",
       "pick": "Add",
       "list": "Teachers found",
@@ -182,11 +188,11 @@
       "error": "The teachers could not be loaded",
       "short": {
         "title": "Type at least 3 characters",
-        "text": "Searched by name and login."
+        "text": "Searched by name and username."
       },
       "empty": {
         "title": "No teacher matches",
-        "text": "Try another name or login."
+        "text": "Try another name or username."
       },
       "hint": "The teacher gets the right \"Share\"; you can change it to \"Edit\" in the list. Only teachers who have signed in to the application are offered."
     },

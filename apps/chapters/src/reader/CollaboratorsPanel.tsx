@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { failureOutcome, isApiError, MAX_USER_QUERY, shortenQuery, useAction } from '@mish/api-client';
+import { isApiError, MAX_USER_QUERY, shortenQuery } from '@mish/api-client';
 import {
   deleteChapterCollaborator,
   getListChapterCollaboratorsQueryKey,
@@ -11,7 +11,7 @@ import {
   type CollaboratorRight,
 } from '@mish/api-client/chapters';
 import { useSearchTeachers } from '@mish/api-client/users';
-import { isSearchable } from '@mish/access';
+import { confirmedWrite, isSearchable, useConfirmedWrite, useListFocus } from '@mish/access';
 import { useFullSearchNote, useTranslation } from '@mish/i18n';
 import { Button } from '@mish/ui/button';
 import { useDebouncedValue } from '@mish/ui/filter-combo-box';
@@ -28,6 +28,7 @@ const SelectDialog = lazyRetry(() => import('@mish/ui/select-dialog').then((m) =
 const MAX_COLLABORATORS = 50;
 const ADD_ID = 'collaborator-add';
 const removeId = (userId: string) => `collaborator-remove-${userId}`;
+const userIdOf = (c: ChapterCollaborator) => c.userId;
 const RIGHTS: readonly CollaboratorRight[] = ['share', 'edit'];
 const isRight = (key: unknown): key is CollaboratorRight => RIGHTS.includes(key as CollaboratorRight);
 
@@ -71,9 +72,8 @@ export default function CollaboratorsPanel({
   const [query, setQuery] = useState('');
   const search = useDebouncedValue(shortenQuery(query, MAX_USER_QUERY).text, 250);
   const found = useSearchTeachers({ q: search }, { query: { enabled: picking && isSearchable(search) } });
-  const [removing, setRemoving] = useState<ChapterCollaborator | null>(null);
-  const [removeError, setRemoveError] = useState('');
-  const removal = useAction();
+  const removal = useConfirmedWrite<ChapterCollaborator>();
+  const { target: removing, setTarget: setRemoving, error: removeError, setError: setRemoveError } = removal;
   // The title names what failed, or whose result is not known: adding a collaborator, or changing a right (#394).
   const [failure, setFailure] = useState<{ title: string; text: string } | null>(null);
   const failureRef = useRef<HTMLDivElement>(null);
@@ -81,17 +81,9 @@ export default function CollaboratorsPanel({
   useEffect(() => {
     if (failure) failureRef.current?.focus();
   }, [failure]);
-  // As OwnersSection and CourseAccess (#385, #437): the removed row took its "Odebrat" with it, so the keyboard moves to
-  // the row now in its place (or the one above), or to "Přidat spolupracovníka" when none is left – never <body>.
-  const removedAtRef = useRef<number | null>(null);
+  // A removed row takes its "Odebrat" with it (useListFocus); "Přidat spolupracovníka" when none is left.
   const elements = list.data?.elements ?? [];
-  useEffect(() => {
-    const at = removedAtRef.current;
-    if (at === null || !list.data) return;
-    removedAtRef.current = null;
-    const neighbour = list.data.elements[Math.min(at, list.data.elements.length - 1)];
-    document.getElementById(neighbour ? removeId(neighbour.userId) : ADD_ID)?.focus();
-  }, [list.data]);
+  const markRemoved = useListFocus(list.data?.elements, { idOf: userIdOf, buttonId: removeId, fallbackId: ADD_ID });
   // After an add the keyboard goes back to "Přidat spolupracovníka" – unless that add was the 50th and the button is now
   // off (as OwnersSection): then to the new row's "Odebrat", never <body>.
   const addedRef = useRef<string | null>(null);
@@ -138,26 +130,30 @@ export default function CollaboratorsPanel({
     // Offline before anything is sent: nothing reaches the server.
     if (!navigator.onLine) return setFailure({ title: t('collaborators.failed'), text: t('offline') });
     const added = () => showToast({ tone: 'success', title: t('collaborators.added') });
-    try {
-      const after = await putChapterCollaborator(chapterId, userId, { right: 'share' });
-      addedRef.current = userId;
-      queryClient.setQueryData(key, after);
-      added();
-    } catch (error) {
-      const refused = refusal(error);
-      const title = t('collaborators.failed');
-      if (failureOutcome(error) !== 'unanswered')
-        setFailure({ title, text: refused ? refusalText(refused) : problemText(error) });
-      else {
+    await confirmedWrite({
+      send: () => putChapterCollaborator(chapterId, userId, { right: 'share' }),
+      holds: () => {
         // Before the read, which puts the list on the page; an add that is not confirmed takes no focus later.
         addedRef.current = userId;
-        if (await confirmed((now) => now.some((c) => c.userId === userId))) added();
-        else {
-          addedRef.current = null;
-          setFailure({ title: t('collaborators.addUnknown'), text: t('retrySafe') });
+        return confirmed((now) => now.some((c) => c.userId === userId));
+      },
+      done: (answer) => {
+        if ('value' in answer) {
+          addedRef.current = userId;
+          queryClient.setQueryData(key, answer.value);
         }
-      }
-    }
+        added();
+      },
+      unknown: () => {
+        addedRef.current = null;
+        setFailure({ title: t('collaborators.addUnknown'), text: t('retrySafe') });
+      },
+      refused: (error) => {
+        const refused = refusal(error);
+        const text = refused ? refusalText(refused) : problemText(error);
+        setFailure({ title: t('collaborators.failed'), text });
+      },
+    });
   };
 
   const changeRight = async (c: ChapterCollaborator, right: CollaboratorRight) => {
@@ -165,19 +161,21 @@ export default function CollaboratorsPanel({
     setFailure(null);
     if (!navigator.onLine) return setFailure({ title: t('collaborators.changeFailed'), text: t('offline') });
     const changed = () => showToast({ tone: 'success', title: t('collaborators.rightChanged', { name: label(c) }) });
-    try {
-      const after = await putChapterCollaborator(chapterId, c.userId, { right });
-      queryClient.setQueryData(key, after);
-      changed();
-    } catch (error) {
-      const refused = refusal(error);
-      const title = t('collaborators.changeFailed');
-      if (failureOutcome(error) !== 'unanswered') {
-        setFailure({ title, text: refused ? refusalText(refused) : problemText(error) });
+    await confirmedWrite({
+      send: () => putChapterCollaborator(chapterId, c.userId, { right }),
+      holds: () => confirmed((now) => now.some((n) => n.userId === c.userId && n.right === right)),
+      done: (answer) => {
+        if ('value' in answer) queryClient.setQueryData(key, answer.value);
+        changed();
+      },
+      unknown: () => setFailure({ title: t('collaborators.changeUnknown'), text: t('retrySafe') }),
+      refused: async (error) => {
+        const refused = refusal(error);
+        const text = refused ? refusalText(refused) : problemText(error);
+        setFailure({ title: t('collaborators.changeFailed'), text });
         await queryClient.invalidateQueries({ queryKey: key });
-      } else if (await confirmed((now) => now.some((n) => n.userId === c.userId && n.right === right))) changed();
-      else setFailure({ title: t('collaborators.changeUnknown'), text: t('retrySafe') });
-    }
+      },
+    });
   };
 
   const refusalText = (refused: { code: string; max?: number }) => {
@@ -191,37 +189,31 @@ export default function CollaboratorsPanel({
     }
   };
 
-  const confirmRemove = async () => {
-    if (!removing) return;
-    setRemoveError('');
-    if (!navigator.onLine) return setRemoveError(t('offline'));
-    const at = elements.findIndex((c) => c.userId === removing.userId);
-    const removed = () => {
-      setRemoving(null);
-      showToast({ tone: 'success', title: t('collaborators.remove.done') });
-    };
-    const send = async () => {
-      try {
-        await deleteChapterCollaborator(chapterId, removing.userId);
-        removedAtRef.current = at;
-        removed();
-        await queryClient.invalidateQueries({ queryKey: key });
-        // Gone from the list before this try (a lost answer of an earlier one): no new list moves the keyboard.
-        if (at < 0) document.getElementById(ADD_ID)?.focus();
-      } catch (error) {
-        if (failureOutcome(error) !== 'unanswered') setRemoveError(problemText(error));
-        else {
-          removedAtRef.current = at;
-          if (await confirmed((now) => !now.some((c) => c.userId === removing.userId))) removed();
-          else {
-            removedAtRef.current = null;
-            setRemoveError(`${t('collaborators.remove.unknown')}. ${t('retrySafe')}`);
-          }
-        }
-      }
-    };
-    void removal.run(send);
-  };
+  const confirmRemove = () =>
+    removal.write(t('offline'), ({ userId }) => {
+      const at = elements.findIndex((c) => c.userId === userId);
+      return {
+        send: () => deleteChapterCollaborator(chapterId, userId),
+        holds: () => {
+          markRemoved({ at });
+          return confirmed((now) => !now.some((c) => c.userId === userId));
+        },
+        done: async (answer) => {
+          if ('value' in answer) markRemoved({ at });
+          setRemoving(null);
+          showToast({ tone: 'success', title: t('collaborators.remove.done') });
+          if ('lost' in answer) return;
+          await queryClient.invalidateQueries({ queryKey: key });
+          // Gone from the list before this try (a lost answer of an earlier one): no new list moves the keyboard.
+          if (at < 0) document.getElementById(ADD_ID)?.focus();
+        },
+        unknown: () => {
+          markRemoved(null);
+          setRemoveError(`${t('collaborators.remove.unknown')}. ${t('retrySafe')}`);
+        },
+        refused: (error) => setRemoveError(problemText(error)),
+      };
+    });
 
   const taken = new Set([...elements.map((c) => c.userId), ...(ownerId ? [ownerId] : [])]);
   const items = (found.data ?? [])
@@ -285,7 +277,7 @@ export default function CollaboratorsPanel({
               {readOnly ? null : (
                 <Button
                   id={removeId(c.userId)}
-                  variant="secondary"
+                  variant="quiet"
                   aria-label={t('collaborators.remove.label', { name: label(c) })}
                   onPress={() => {
                     setRemoveError('');
@@ -310,7 +302,7 @@ export default function CollaboratorsPanel({
         <div className={styles.toolbar}>
           <Button
             id={ADD_ID}
-            variant="secondary"
+            variant="quiet"
             isDisabled={elements.length >= MAX_COLLABORATORS}
             onPress={() => {
               setQuery('');
@@ -363,9 +355,9 @@ export default function CollaboratorsPanel({
               {t('collaborators.remove.cancel')}
             </Button>
             <Button
-              isPending={removal.pending !== null}
+              isPending={removal.pending}
               pendingLabel={t('collaborators.remove.pending')}
-              onPress={() => void confirmRemove()}
+              onPress={confirmRemove}
             >
               {t('collaborators.remove.confirm')}
             </Button>

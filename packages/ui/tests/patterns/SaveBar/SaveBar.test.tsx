@@ -296,7 +296,15 @@ describe('whether the bar sticks (#815)', () => {
     const height = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(row);
     const bars = (label: string, pending = false, notices?: string) => (
       <I18nextProvider i18n={i18n}>
-        <SaveBar label="Akce" notices={notices}>
+        <SaveBar
+          label="Akce"
+          notices={notices}
+          check={
+            <button type="button" aria-expanded="false">
+              Kontrola
+            </button>
+          }
+        >
           <button type="button" data-pending={pending || undefined}>
             {label}
           </button>
@@ -328,6 +336,24 @@ describe('whether the bar sticks (#815)', () => {
     row(saving);
     resize();
     expect(unstuck()).toBe(gone);
+  });
+
+  it('nor does the opened list of the check, also with a message or another window; closing it judges', () => {
+    const { row } = stand(134);
+    const box = bar().querySelector('[data-check]')!;
+    const toggle = box.querySelector('button')!;
+    toggle.setAttribute('aria-expanded', 'true');
+    row(353);
+    vi.stubGlobal('innerHeight', 760);
+    resize();
+    expect(unstuck()).toBe(false);
+    toggle.setAttribute('aria-expanded', 'false');
+    row(134);
+    expect(unstuck()).toBe(false);
+    // A row that is high with the list closed lets the bar go as before.
+    vi.stubGlobal('innerHeight', 300);
+    resize();
+    expect(unstuck()).toBe(true);
   });
 
   it('nor does what the state of the form says', () => {
@@ -467,6 +493,36 @@ describe('a bar let go, standing in the page (#815)', () => {
     await grown;
     expect(seen).toEqual([]);
     notice.remove();
+  });
+
+  // #994: after a refusal the keyboard is on the message, and the buttons under it must come with it.
+  it.each([
+    {
+      what: 'brings the buttons with a focused message where both fit the window',
+      top: 100,
+      bottom: 500,
+      more: ['UložitZrušit'],
+    },
+    {
+      what: 'leaves the start of a message in sight where the buttons do not fit with it',
+      top: 100,
+      bottom: 900,
+      more: [],
+    },
+  ])('$what', async ({ top, bottom, more }) => {
+    const { grow, seen } = await stand();
+    const notices = bar().firstElementChild!;
+    const message = notices.appendChild(document.createElement('div'));
+    message.tabIndex = -1;
+    message.textContent = 'Nejde uložit';
+    const save = button();
+    save.parentElement!.append(Object.assign(document.createElement('span'), { textContent: 'Zrušit' }));
+    message.getBoundingClientRect = () => ({ top }) as DOMRect;
+    save.parentElement!.getBoundingClientRect = () => ({ bottom }) as DOMRect;
+    document.dispatchEvent(new Event('pointerdown'));
+    message.focus();
+    await grow();
+    expect(seen.slice(1)).toEqual(['Nejde uložit', ...more]);
   });
 
   const key = (name: string, at: Element = document.body) =>
@@ -827,5 +883,16 @@ describe('a press on the bar while it would be let go (#881)', () => {
     fireEvent.pointerDown(button(), { button: 2 });
     keyboard(0);
     expect(unstuck()).toBe(false);
+  });
+});
+
+describe('SaveBar: a quiet check (CH-059)', () => {
+  it('stands in the row, between the state and the buttons, not in the messages', () => {
+    view({ status: 'Koncept', notices: <p>Zpráva</p>, check: <p>Kontrola</p> });
+    const check = screen.getByText('Kontrola');
+    const follows = (a: Node, b: Node) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(follows(screen.getByText('Koncept'), check)).toBe(true);
+    expect(follows(check, screen.getByRole('button', { name: 'Uložit' }))).toBe(true);
+    expect(screen.getByText('Zpráva').parentElement!.contains(check)).toBe(false);
   });
 });

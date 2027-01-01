@@ -1,8 +1,10 @@
 import { useAuth } from '@mish/auth';
 import { hasFailed, useTranslation } from '@mish/i18n';
+import { DataNoticeSlot } from '../dataNotice/DataNoticeSlot';
+import { useDataNoticePending } from '../dataNotice/state';
 import { ShellPage } from '../layout/ShellPage';
 import { WithTexts } from '../texts';
-import { isOffered, TourOfferSlot } from '../tour/TourOfferSlot';
+import { isOffered, TourOfferSlot, usePhone } from '../tour/TourOfferSlot';
 import { StudentDashboard } from './StudentDashboard';
 import { TeacherDashboard } from './TeacherDashboard';
 
@@ -17,10 +19,12 @@ export default function DashboardPage() {
   // The texts of "Moje studium" (a student's) and of the tour's offer come beside the overview's: both are there with
   // the page, without one more round trip or a shift.
   const study = !teacher && !hasRole('admin');
+  // The notice about the data on learning has its texts there too.
+  const notice = useDataNoticePending(user?.id);
   // One that failed before is left to the block, so that only the block waits for it.
   useTranslation([
     'dashboard',
-    ...(study && !hasFailed('study') ? ['study'] : []),
+    ...((study || notice) && !hasFailed('study') ? ['study'] : []),
     ...(user && isOffered(user) ? ['tour'] : []),
   ]);
   return (
@@ -35,13 +39,17 @@ function Overview() {
   const { hasRole } = useAuth();
   const teacher = hasRole('teacher');
   const { t } = useTranslation('shell');
+  const phone = usePhone();
   return (
     <ShellPage
       // #855: named like its menu item; the first block follows at once, a phone's first view included.
       title={t('shell:nav.dashboard')}
-      // #474: the offer opens the page, above what the cookie bar, fixed at the bottom of a 320 px screen, covers.
-      notice={<TourOfferSlot />}
+      // #474: the offer opens the page; on a phone it is one line under the heading, above what the cookie bar covers.
+      notice={phone ? undefined : <TourOfferSlot />}
     >
+      {/* AN-070: under the heading at every width. */}
+      <DataNoticeSlot />
+      {phone ? <TourOfferSlot /> : null}
       {teacher ? <TeacherDashboard /> : <StudentDashboard />}
     </ShellPage>
   );

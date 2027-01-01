@@ -34,9 +34,16 @@ vi.mock('../../src/editor/content', () => ({
       focusBlock: () => undefined,
       lostPictures: () => 0,
       showBlock: () => undefined,
+      showOutline: () => undefined,
       insertAreaLink: () => undefined,
     }));
-    return <div role="textbox" aria-label={props.label} />;
+    return (
+      <>
+        {props.head}
+        <div role="textbox" aria-label={props.label} />
+        {props.aside}
+      </>
+    );
   },
 }));
 vi.mock('../../src/reader/SceneView', () => ({ default: () => <p>scene</p> }));
@@ -227,6 +234,9 @@ async function openImport() {
   return { user, dialog };
 }
 
+/** The check no longer waits for the areas of the models. */
+const areasRead = () => waitFor(() => expect(screen.queryByText(t('editor.check.checkingAreas'))).toBeNull());
+
 describe('PV-12: Moodle import into the chapter from its editor', () => {
   it('in a chapter the editor has just created (#590): the editor starts from the imported version', async () => {
     const usual = vi.mocked(fetch).getMockImplementation()!;
@@ -251,7 +261,7 @@ describe('PV-12: Moodle import into the chapter from its editor', () => {
     const user = userEvent.setup();
     render(remote(i18n, '/chapters/new'));
     await user.click(await screen.findByRole('button', { name: t('editor.localDraft.restore') }));
-    await screen.findByText(t('editor.check.areasOk'));
+    await areasRead();
     await user.click(screen.getByRole('button', { name: t('editor.actions.saveDraft') }));
     await user.type(screen.getByRole('textbox', { name: new RegExp(t('editor.basics.name')) }), ' dál');
     await act(async () => release());
@@ -431,6 +441,65 @@ describe('PV-12: Moodle import into the chapter from its editor', () => {
     // Not the general advice to make the change again: the first import may be what changed the chapter.
     expect(alert.textContent).not.toContain(i18n.t('errors:VERSION_CONFLICT'));
     expect(alert.textContent).not.toContain(t('import.failed.guide'));
+  });
+
+  it.each(['append', 'replace'] as const)(
+    '#978: %s with nothing to take over: nothing was added, the page and why; another file can be chosen',
+    async (mode) => {
+      stream.final = {
+        ...succeeded(mode),
+        state: 'failed',
+        result: undefined,
+        error: {
+          type: '/problems/content-invalid',
+          title: 'x',
+          status: 422,
+          code: 'CONTENT_INVALID',
+          errors: [
+            { pointer: '/content/blocks', code: 'CHAPTER_CONTENT_EMPTY' },
+            { pointer: '/file', code: 'HTML_TOO_LARGE', params: { source: '1/big.html', maxMegabytes: 1 } },
+          ],
+        },
+      };
+      const { user, dialog } = await openImport();
+      const input = dialog.querySelector('input[type="file"]') as HTMLInputElement;
+      await user.upload(input, new File(['PK'], 'kniha.zip', { type: 'application/zip' }));
+      await user.click(within(dialog).getByRole('button', { name: t(`import.target.${mode}`) }));
+      const alert = await focusedOutcome(dialog, { name: t('import.nothing.title') });
+      expect(alert.textContent).toContain(t('import.nothing.target'));
+      expect(alert.textContent).toContain(
+        t('import.done.source', {
+          text: t('import.skipped.HTML_TOO_LARGE', { maxMegabytes: 1 }),
+          source: '1/big.html',
+        }),
+      );
+      expect(alert.textContent).not.toContain(i18n.t('errors:CONTENT_INVALID'));
+      await user.click(within(dialog).getByRole('button', { name: t('import.failed.again') }));
+      expect(within(dialog).getByRole('button', { name: t(`import.target.${mode}`) })).toBeTruthy();
+    },
+  );
+
+  it('#978: replace by pages without content: no empty list, a sentence that says so', async () => {
+    stream.final = {
+      ...succeeded('replace'),
+      state: 'failed',
+      result: undefined,
+      error: {
+        type: '/problems/content-invalid',
+        title: 'x',
+        status: 422,
+        code: 'CONTENT_INVALID',
+        errors: [{ pointer: '/content/blocks', code: 'CHAPTER_CONTENT_EMPTY' }],
+      },
+    };
+    const { user, dialog } = await openImport();
+    const input = dialog.querySelector('input[type="file"]') as HTMLInputElement;
+    await user.upload(input, new File(['PK'], 'kniha.zip', { type: 'application/zip' }));
+    await user.click(within(dialog).getByRole('button', { name: t('import.target.replace') }));
+    const alert = await focusedOutcome(dialog, { name: t('import.nothing.title') });
+    expect(alert.textContent).toContain(t('import.nothing.empty'));
+    expect(alert.textContent).not.toContain(t('import.nothing.target'));
+    expect(within(alert).queryByRole('list')).toBeNull();
   });
 
   it('refused for a main area lost already: names the subchapter and the model and says what to do (#615)', async () => {

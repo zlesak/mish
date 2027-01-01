@@ -9,6 +9,8 @@
   ],
   "exports": {
     "./button": "./src/entries/button.ts",
+    "./view-switch": "./src/entries/view-switch.ts",
+    "./outline-panel": "./src/entries/outline-panel.ts",
     "./text-field": "./src/entries/text-field.ts",
     "./select": "./src/entries/select.ts",
     "./dialog": "./src/entries/dialog.ts",
@@ -61,6 +63,7 @@
     "@mish/i18n": "workspace:*",
     "@mish/rum": "workspace:*",
     "@mish/tokens": "workspace:*",
+    "lucide-react": "1.77.0",
     "react-aria-components": "1.22.1"
   },
   "peerDependencies": {

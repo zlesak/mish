@@ -3,11 +3,13 @@ import { useAuth } from '@mish/auth';
 import { useTranslation, type Language } from '@mish/i18n';
 import { Skeleton } from '@mish/ui/skeleton';
 import { requestSignOut } from '../auth/signOut';
+import { dataNoticeKind, DataNoticeText, type DataNoticeKind } from '../dataNotice/DataNoticeText';
 import actions from '../layout/actions.module.css';
 import { WithContents } from '../layout/Contents';
 import { lazyOr, PartFailed } from '../errors/PartFailed';
 import { ShellPage } from '../layout/ShellPage';
 import { chooseLanguage, offeredLanguages } from '../prefs/language';
+import { infoHref } from '../paths';
 import { setThemeMode, themeModes, useThemeMode, type ThemeMode } from '../prefs/theme';
 import styles from './ProfilePage.module.css';
 
@@ -37,12 +39,27 @@ const MyStudy = lazyOr(() => import('./MyStudy'), StudyFailed);
 /** "Data o mém učení" with the objection (AN-8): its own chunk too. */
 const LearningData = lazyOr(() => import('./LearningData'), DataFailed);
 
+/** A teacher's or an admin's words of the notice at the first sign-in, to be found again (AN-070). */
+function StaffData({ kind }: { kind: DataNoticeKind }) {
+  const { t } = useTranslation('study');
+  const id = useId();
+  return (
+    <section id="learning-data" tabIndex={-1} className={styles.panel} aria-labelledby={id}>
+      <h2 id={id}>{t('study:notice.staff.title')}</h2>
+      <DataNoticeText kind={kind} />
+      <p>
+        <a href={infoHref('learning-analytics')}>{t('study:notice.more')}</a>
+      </p>
+    </section>
+  );
+}
+
 /**
  * Můj profil (#62 for v1): the name above the page (name only: neither roles nor the identity provider's account console are shown or
  * linked to), appearance and language (remembered in this browser) and sign-out, and for a student "Moje studium"
  * (AN-6) and "Data o mém učení" with the objection (AN-8). A teacher or an admin has neither: the learning records of
- * their own use are never made (AN-012), so they would only ever be empty. A student's sections have contents at the
- * side (#666).
+ * their own use are never made (AN-012), so they would only ever be empty; they get what the notice at the first
+ * sign-in said (AN-070). A student's sections have contents at the side (#666).
  */
 export function ProfilePage() {
   const { t, i18n } = useTranslation(['profile', 'study']);
@@ -79,7 +96,9 @@ export function ProfilePage() {
             <LearningData />
           </Suspense>
         </div>
-      ) : null}
+      ) : (
+        <StaffData kind={dataNoticeKind(hasRole)} />
+      )}
 
       <section id="settings" tabIndex={-1} className={styles.panel} aria-labelledby={settingsId}>
         <h2 id={settingsId}>{t('profile:settings')}</h2>

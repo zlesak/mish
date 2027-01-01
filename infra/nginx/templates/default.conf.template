@@ -125,6 +125,26 @@ limit_req_zone $attempt_write_key zone=attempt-write:32m rate=5r/s;
 # token = empty key = not counted; the app answers 401. tools/ci/tests/gateway-234.test.ts pins it (#234).
 limit_req_zone $attempt_token zone=impact:10m rate=10r/m;
 
+# --- Request id and logs (#993, #1048) -----------------------------------------------------------
+# An answer of the app names its request (X-Request-Id). One that nginx writes itself (502, 503, 504, 429, 413) gets
+# nginx's own id, so the page can show a code for it; headers-common.conf adds the header (an empty value adds none).
+map "$upstream_http_x_request_id $uri" $gateway_request_id {
+    "~^ /api(/|$)"  $request_id;
+    default         "";
+}
+# The image's `main` format plus the id the page was given, whoever made it.
+log_format mish '$remote_addr - $remote_user [$time_local] "$request" $status $body_bytes_sent '
+                '"$http_referer" "$http_user_agent" "$http_x_forwarded_for" request_id=$sent_http_x_request_id';
+
+# POST /api/rum keeps nothing about who sent it: only a report that was not taken is written, without the address,
+# the page and the browser.
+map $status $rum_failed {
+    ~^[23]   0;
+    default  1;
+}
+log_format mish_rum '[$time_local] "$request_method $uri" $status upstream=$upstream_status '
+                    'request_id=$sent_http_x_request_id';
+
 # nginx runs unprivileged (uid 101, compose.yaml, W15): no process of the container is root, so it cannot bind
 # ports below 1024 and listens on 8080/8443 inside the container; compose publishes them as HTTP_PORT/HTTPS_PORT.
 #
@@ -166,6 +186,9 @@ server {
     # nginx's own redirects (a folder of the release, /docs → /docs/) stay relative: an absolute one would name the
     # port inside the container (8443), not the published one (#723).
     absolute_redirect off;
+
+    # At server level it takes the place of nginx.conf's access_log; beside it every request would be written twice.
+    access_log /var/log/nginx/access.log mish;
 
     ssl_certificate     /etc/nginx/ssl/fullchain.pem;
     ssl_certificate_key /etc/nginx/ssl/privkey.pem;
@@ -290,6 +313,10 @@ server {
     # log stream. Its own zone per address on top of the API floor. A regex, not `= /api/rum`, so /api/rum/ and other
     # spellings cannot step around the zone (DEVCR-V4 r2-m3; the app also routes strictly, so they answer 404 there).
     location ~* ^/api/rum/?$ {
+        access_log /var/log/nginx/access.log mish_rum if=$rum_failed;
+        # nginx's error lines of one request (refused by a limit, upstream down) name the client and the Referer and
+        # cannot be reformatted; the status is in the access line above.
+        error_log /var/log/nginx/error.log crit;
         limit_req zone=api burst=500 nodelay;
         limit_req zone=rum burst=100 nodelay;
         proxy_pass $app_upstream;

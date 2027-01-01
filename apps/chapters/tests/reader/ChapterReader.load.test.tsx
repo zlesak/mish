@@ -31,7 +31,9 @@ it('keeps the chapter: the search field, the quizzes and the three panels of its
       Response.json(
         new URL(String(input), 'https://app').pathname === '/api/chapters/c1'
           ? chapter
-          : { elements: [], total: 0, page: 0 },
+          : String(input).includes('/access-grants')
+            ? []
+            : { elements: [], total: 0, page: 0 },
       ),
     ),
   );

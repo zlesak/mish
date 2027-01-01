@@ -155,6 +155,11 @@ function normalizeQuestion(q: Rec, questionId: string, opts: NormalizeOptions, p
     });
   }
   const map = (field: string, v: unknown): unknown => (isString(v) ? (remaps[field]?.get(v) ?? v) : v);
+  if (type === 'OPEN_TEXT') {
+    // A hint of nothing to see is no hint; what is written is kept as written.
+    const hint = trimmed(q['placeholder']);
+    if (isString(hint) && withoutInvisible(hint).trim() !== '') out['placeholder'] = hint;
+  }
   const key = q['key'];
   out['key'] = isRecord(key) && isQuestionType(type) ? normalizeKey(type, key, map) : key;
   if (type === 'TEXTURE_CLICK') {

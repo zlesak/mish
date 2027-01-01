@@ -21,12 +21,12 @@
         },
         "items": [
           {
-            "content": "Otevřete kapitolu a zvolte <b>Upravit kapitolu</b>. Editor ukáže stav kapitoly (koncept nebo publikováno), panel <b>Kontrola</b> a obsah. Nad nimi jsou tlačítka <b>Historie verzí</b>, <b>Importovat z Moodle</b> a <b>Smazat kapitolu</b>.",
+            "content": "Otevřete kapitolu a zvolte <b>Upravit kapitolu</b>. Editor ukáže osnovu, název, popis a text; v liště u spodního okraje je stav kapitoly (koncept nebo publikováno) a <b>Kontrola</b>. Nahoře jsou tlačítka <b>Historie verzí</b>, <b>Importovat z Moodle</b> a <b>Smazat kapitolu</b>.",
             "meta": {},
             "items": []
           },
           {
-            "content": "Změňte text, modely podkapitol nebo odkazy na oblasti stejně jako při tvorbě (návod <i>Vytvořit kapitolu</i>). Když přepíšete nadpis podkapitoly, model podkapitoly jí zůstane; když nadpis smažete, Kontrola upozorní, že se přiřazení modelu odebere. Dlouhou kapitolu můžete upravovat i <b>Po podkapitolách</b> (návod <i>Vytvořit kapitolu</i>).",
+            "content": "Změňte text, modely podkapitol nebo odkazy na oblasti stejně jako při tvorbě (návod <i>Nová kapitola</i>). Když přepíšete nadpis podkapitoly, model podkapitoly jí zůstane; když nadpis smažete, Kontrola upozorní, že se přiřazení modelu odebere. Dlouhou kapitolu můžete upravovat i <b>Po podkapitolách</b> (návod <i>Nová kapitola</i>).",
             "meta": {},
             "items": []
           }
@@ -40,7 +40,9 @@
         "file": {
           "url": "/api/docs/images/chapter-edit-editor.webp"
         },
-        "alt": "Editor publikované kapitoly Stehenní kost: proximální konec: tlačítka Historie verzí, Importovat z Moodle a Smazat kapitolu, lišta u spodního okraje se stavem Publikováno a tlačítky Zrušit, Náhled pro studenty a Uložit a publikovat a Kontrola bez chyb",
+        "width": 1280,
+        "height": 800,
+        "alt": "Editor publikované kapitoly Stehenní kost: proximální konec: tlačítka Historie verzí, Importovat z Moodle a Smazat kapitolu, vlevo model kapitoly a osnova, vpravo název, popis a text, v liště u spodního okraje Kontrola bez chyb, stav Publikováno a tlačítka Zrušit úpravy, Náhled pro studenty a Uložit změny",
         "caption": "Úprava kapitoly",
         "withBorder": true
       }
@@ -56,7 +58,7 @@
         },
         "items": [
           {
-            "content": "Tlačítko <b>Náhled pro studenty</b> ukáže kapitolu tak, jak ji uvidí studenti, ještě před uložením. Zpět se vrátíte tlačítkem <b>Zpět k úpravám</b>. Obě jsou v liště u spodního okraje; na telefonu v nabídce <b>Další akce</b>.",
+            "content": "Tlačítko <b>Náhled pro studenty</b> v liště u spodního okraje (na telefonu v nabídce <b>Další akce</b>) ukáže přes celé okno kapitolu tak, jak ji uvidí studenti, ještě před uložením: s modely, <b>Obsahem kapitoly</b> a přecházením mezi podkapitolami. Kvízy a další kapitola kurzu se v náhledu neukazují. Zpět na totéž místo v editoru se vrátíte tlačítkem <b>Zpět k úpravám</b> v pruhu nahoře, klávesou Esc nebo tlačítkem Zpět v prohlížeči.",
             "meta": {},
             "items": []
           }
@@ -70,7 +72,9 @@
         "file": {
           "url": "/api/docs/images/chapter-edit-preview.webp"
         },
-        "alt": "Náhled kapitoly pro studenty s poznámkou, že změny zatím nejsou uložené, a první podkapitolou Hlavice a krček",
+        "width": 1280,
+        "height": 800,
+        "alt": "Náhled kapitoly pro studenty přes celé okno: nahoře pruh Náhled pro studenty s tlačítkem Zpět k úpravám, vlevo text kapitoly s postupem po podkapitolách, vpravo model",
         "caption": "Náhled pro studenty",
         "withBorder": true
       }
@@ -117,6 +121,8 @@
         "file": {
           "url": "/api/docs/images/chapter-edit-image.webp"
         },
+        "width": 560,
+        "height": 446,
         "alt": "Dialog Vložit obrázek s polem Soubor obrázku, Popis pro odečítač a Popisek pod obrázkem",
         "caption": "Vložení obrázku",
         "withBorder": true
@@ -126,7 +132,7 @@
       "id": "p9",
       "type": "paragraph",
       "data": {
-        "text": "Text vložený z Wordu, Google Docs nebo webu se převede na nadpisy, odstavce, seznamy a tabulky editoru; styly a prázdné odstavce se zahodí a obrázek z cizí adresy se nevloží (vložte ho jako soubor). Obrázek nesený přímo ve vloženém obsahu se nahraje sám; když se to nepodaří, editor ho z textu odebere a řekne to. Stane-li se to, až když už ukládáte nebo publikujete, nic se neuloží a zůstanete v editoru; další stisk tlačítka uloží kapitolu bez obrázku. Obrázek studentovi ukáže jen kapitola, kterou smí číst."
+        "text": "Text vložený z Wordu, Google Docs nebo webu se převede na nadpisy, odstavce, seznamy a tabulky editoru; styly a prázdné odstavce se zahodí a obrázek z cizí adresy se nevloží (vložte ho jako soubor). Obrázek nesený přímo ve vloženém obsahu se nahraje sám; když se to nepodaří, editor ho z textu odebere a řekne to. Stane-li se to, až když už ukládáte nebo publikujete, nic se neuloží a zůstanete v editoru; další stisk tlačítka uloží kapitolu bez obrázku. Obrázek studentovi ukáže jen kapitola, kterou smí číst. Tabulka širší než editor se posouvá ve svém rámečku: při pohybu kurzoru (šipkami nebo klávesou <b>Tab</b>) se posune na buňku, ve které píšete."
       }
     },
     {
@@ -171,6 +177,8 @@
         "file": {
           "url": "/api/docs/images/chapter-edit-link.webp"
         },
+        "width": 560,
+        "height": 546,
         "alt": "Dialog Odkaz se záložkou V aplikaci, výběrem cíle Kapitola a seznamem kapitol o stehenní kosti",
         "caption": "Odkaz na kapitolu v aplikaci",
         "withBorder": true
@@ -195,12 +203,12 @@
         },
         "items": [
           {
-            "content": "Koncept uložíte tlačítkem <b>Uložit koncept</b>, publikujete tlačítkem <b>Publikovat</b>. U publikované kapitoly je tlačítko <b>Uložit a publikovat</b> a studenti uvidí změny hned po uložení. Tlačítka jsou v liště u spodního okraje.",
+            "content": "Koncept uložíte tlačítkem <b>Uložit koncept</b>, publikujete tlačítkem <b>Publikovat</b>. U publikované kapitoly je tlačítko <b>Uložit změny</b> a studenti uvidí změny hned po uložení. Tlačítka jsou v liště u spodního okraje.",
             "meta": {},
             "items": []
           },
           {
-            "content": "Při publikování konceptu se dialog zeptá, <b>Komu kapitolu zpřístupnit</b>: <b>Všem přihlášeným (výchozí)</b>, nebo <b>Jen vybraným skupinám a studentům</b>, které přidáte tlačítky <b>Přidat skupinu</b> a <b>Přidat studenta</b> (nejvýš 50), případně jen na určité období. Zpřístupnění, která kapitola už má, zůstanou; kvízy ke kapitole uvidí stejní studenti jako kapitolu. Další zpřístupnění přidáte později v panelu <b>Zpřístupnění</b> (návod <i>Zpřístupnit kapitolu</i>).",
+            "content": "Při publikování konceptu se dialog zeptá, <b>Komu kapitolu zpřístupnit</b>: <b>Zatím nikomu</b>, <b>Všem přihlášeným</b>, nebo <b>Jen vybraným skupinám a studentům</b>, které přidáte tlačítky <b>Přidat skupinu</b> a <b>Přidat studenta</b> (nejvýš 50), případně jen na určité období. Kapitola bez zpřístupnění má předvolené <b>Zatím nikomu</b>: studenti ji neuvidí, dokud ji někomu nezpřístupníte, teď v dialogu nebo později v panelu <b>Zpřístupnění</b>; stránka kapitoly to nahoře připomíná. Aby ji viděli všichni, zvolte <b>Všem přihlášeným</b>. Má-li už nějaké (přímé nebo z kurzu, i po skončení období), vychází dialog z něj: pouhým potvrzením se nikomu dalšímu neotevře. Pod volbou stojí, kdo kapitolu po publikování uvidí; dokud se zpřístupnění načítá nebo ho nejde načíst (tlačítko <b>Zkusit znovu</b>), publikovat nejde. Zpřístupnění, která kapitola už má, zůstanou; kvízy ke kapitole uvidí stejní studenti jako kapitolu. Další zpřístupnění přidáte později v panelu <b>Zpřístupnění</b> (návod <i>Zpřístupnit kapitolu</i>).",
             "meta": {},
             "items": []
           }
@@ -214,6 +222,8 @@
         "file": {
           "url": "/api/docs/images/chapter-edit-publish.webp"
         },
+        "width": 560,
+        "height": 628,
         "alt": "Dialog Publikovat kapitolu s částí Komu kapitolu zpřístupnit, zvolenou možností Jen vybraným skupinám a studentům a tlačítky Přidat skupinu a Přidat studenta",
         "caption": "Komu kapitolu zpřístupnit",
         "withBorder": true
@@ -241,7 +251,7 @@
       "id": "p17",
       "type": "paragraph",
       "data": {
-        "text": "Když kapitolu mezitím uložil někdo jiný, editor ukáže dialog <i>Kapitola se mezitím změnila</i>; vaše uložení by jeho změny přepsalo. Odchod z editoru s neuloženými změnami se zeptá: <b>Zůstat</b>, <b>Odejít bez uložení</b>, nebo <b>Uložit jako koncept</b> (u publikované kapitoly <b>Uložit změny</b>). Rozepsanou verzi si editor průběžně ukládá v tomto prohlížeči: když okno zavřete nebo spadne, po návratu nabídne <b>Obnovit rozepsanou verzi</b>. Rozepsaná verze se smaže po uložení, po odhlášení a po sedmi dnech. Když během ukládání píšete dál, zůstanete v editoru: uloženo je to, co bylo ve formuláři při stisku tlačítka, a novější změny uložíte znovu. Když chcete odejít dřív, než server potvrdí uložení, stránka se zeptá <i>Odejít během ukládání?</i>; když zůstanete, uvidíte, jak uložení dopadlo."
+        "text": "Když kapitolu mezitím uložil někdo jiný, editor ukáže dialog <i>Kapitola se mezitím změnila</i>; vaše uložení by jeho změny přepsalo. Odchod z editoru s neuloženými změnami se zeptá: <b>Zůstat</b>, <b>Odejít bez uložení</b>, nebo <b>Uložit koncept</b> (u publikované kapitoly <b>Uložit změny</b>). Rozepsanou verzi si editor průběžně ukládá v tomto prohlížeči: když okno zavřete nebo spadne, po návratu nabídne <b>Obnovit rozepsanou verzi</b>. Rozepsaná verze se smaže po uložení, po odhlášení a po sedmi dnech. Když během ukládání píšete dál, zůstanete v editoru: uloženo je to, co bylo ve formuláři při stisku tlačítka, a novější změny uložíte znovu. Když chcete odejít dřív, než server potvrdí uložení, stránka se zeptá <i>Odejít během ukládání?</i>; když zůstanete, uvidíte, jak uložení dopadlo."
       }
     },
     {
@@ -283,6 +293,8 @@
         "file": {
           "url": "/api/docs/images/chapter-edit-history.webp"
         },
+        "width": 560,
+        "height": 238,
         "alt": "Dialog Historie verzí se seznamem dřívějších verzí kapitoly, datem, autorkou uložení a tlačítkem Zobrazit",
         "caption": "Historie verzí kapitoly",
         "withBorder": true
@@ -318,6 +330,8 @@
         "file": {
           "url": "/api/docs/images/chapter-edit-restore.webp"
         },
+        "width": 560,
+        "height": 614,
         "alt": "Náhled verze 1 kapitoly v dialogu Historie verzí s tlačítky Zpět na seznam verzí a Obnovit tuto verzi",
         "caption": "Náhled a obnovení verze",
         "withBorder": true
@@ -358,7 +372,7 @@
             "items": []
           },
           {
-            "content": "Přetáhněte soubor ZIP a zvolte <b>Přidat na konec</b> (obsah kapitoly zůstane a podkapitoly z Moodle přibudou za ním), nebo <b>Nahradit obsah</b> (obsah nahradí import; podkapitoly se stejným názvem si nechají svůj model). Předchozí obsah najdete v historii verzí.",
+            "content": "Přetáhněte soubor ZIP a zvolte <b>Přidat na konec</b> (obsah kapitoly zůstane a podkapitoly z Moodle přibudou za ním), nebo <b>Nahradit obsah</b> (obsah nahradí import; podkapitoly se stejným názvem si nechají svůj model). Předchozí obsah najdete v historii verzí. Pokud se ze souboru nedá převzít žádná stránka, nic se nepřidá ani nenahradí: kapitola zůstane beze změny a dialog řekne proč (vynechané stránky a obrázky vypíše i s důvodem). Kapitolu nenahradí ani samotné názvy: nemají-li stránky knihy žádný obsah, <b>Nahradit obsah</b> nic nezmění. Do nové kapitoly a přidáním na konec se i prázdné stránky převezmou jako podkapitoly s názvem.",
             "meta": {},
             "items": []
           }
@@ -372,6 +386,8 @@
         "file": {
           "url": "/api/docs/images/chapter-edit-import.webp"
         },
+        "width": 560,
+        "height": 552,
         "alt": "Dialog Import z Moodle do kapitoly s popisem obou možností, místem pro soubor ZIP a tlačítky Přidat na konec a Nahradit obsah",
         "caption": "Import do existující kapitoly",
         "withBorder": true

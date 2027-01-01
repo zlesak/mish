@@ -1,6 +1,6 @@
 /*
  * The chapter editor's surface (Tiptap/ProseMirror, M2-10). Tiptap runs with injectCSS: false (the strict CSP allows no
- * runtime <style>), so its base rules live here, followed by the content styles of the reader (ContentView) so that what
+ * runtime \3c style>), so its base rules live here, followed by the content styles of the reader (ContentView) so that what
  * the teacher writes looks like what the student reads. Plain (global) CSS: ProseMirror's own class names are fixed;
  * everything is scoped under the editor's frame.
  */
@@ -281,6 +281,21 @@
 .mish-editor-host .ProseMirror .tableWrapper {
   overflow-x: auto;
   container-type: inline-size;
+
+  /* #1000: a shade at an edge behind which there is more (as @mish/ui ScrollRegion). */
+  background-image:
+    linear-gradient(to right, var(--mish-color-surface) 50%, transparent),
+    linear-gradient(to left, var(--mish-color-surface) 50%, transparent),
+    linear-gradient(to right, var(--mish-color-border-strong), transparent),
+    linear-gradient(to left, var(--mish-color-border-strong), transparent);
+  background-position: left, right, left, right;
+  background-size:
+    2rem 100%,
+    2rem 100%,
+    0.75rem 100%,
+    0.75rem 100%;
+  background-repeat: no-repeat;
+  background-attachment: local, local, scroll, scroll;
 }
 
 .mish-editor-host .ProseMirror table {
@@ -358,7 +373,9 @@
   gap: var(--mish-space-1);
   max-block-size: 14rem;
   margin: 0;
-  padding: 0;
+
+  /* Room for the focus ring of the buttons, which the scrolling box would cut. */
+  padding: var(--mish-space-1);
   overflow-y: auto;
   list-style: none;
 }
@@ -392,17 +409,19 @@
   outline-offset: var(--mish-focus-offset);
 }
 
-/* Editing by subchapter (CH-060, parts.ts): the choice of the two ways, the list, and the hidden blocks. */
-.mish-editor-view {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--mish-space-1);
+/* Editing by subchapter (CH-060, parts.ts): the list, and the hidden blocks. */
+
+/* A subchapter that holds what refused the last save. */
+.mish-parts-fault::after {
+  content: '\2297';
+  margin-inline-start: var(--mish-space-2);
+  color: var(--mish-color-danger);
 }
 
-.mish-editor-view > button[aria-pressed='true'] {
-  background: var(--mish-color-surface-sunken);
-  border-block-end: var(--mish-border-width-strong) solid var(--mish-color-navy);
-  font-weight: var(--mish-font-weight-semibold);
+.mish-parts-warn::after {
+  content: '\26A0\FE0E';
+  margin-inline-start: var(--mish-space-2);
+  color: var(--mish-color-warning);
 }
 
 .mish-parts {
@@ -418,12 +437,20 @@
   min-inline-size: 0;
 }
 
+/* A picture's own `display` would win over `hidden`: a hidden one is taken out (parts.ts). */
+.mish-editor-host .ProseMirror > [hidden=''] {
+  display: none;
+}
+
 /* What is hidden takes no room, but stays where the browser's search finds it. */
 .mish-editor-host .ProseMirror > [hidden='until-found'] {
   min-block-size: 0;
   margin: 0;
   padding: 0;
   border: 0;
+
+  /* A box that could scroll (a table's) would be a stop for Tab. */
+  overflow: visible;
 }
 
 .mish-parts-notice {
@@ -438,14 +465,13 @@
   position: absolute;
 }
 
-.mish-parts-toggle,
 .mish-parts-item {
   inline-size: 100%;
   min-block-size: var(--mish-size-target-min);
   padding: var(--mish-space-2) var(--mish-space-3);
-  border: var(--mish-border-width) solid var(--mish-color-border);
+  border: var(--mish-border-width) solid transparent;
   border-radius: var(--mish-radius-sm);
-  background: var(--mish-color-surface);
+  background: transparent;
   color: var(--mish-color-ink);
   font-family: var(--mish-text-label-family);
   font-size: var(--mish-text-label-size);
@@ -454,14 +480,10 @@
   cursor: pointer;
 }
 
-.mish-parts-toggle {
-  display: flex;
-  gap: var(--mish-space-2);
-  align-items: center;
-  justify-content: space-between;
+.mish-parts-item:hover {
+  background: var(--mish-color-surface-tint);
 }
 
-.mish-parts-toggle:focus-visible,
 .mish-parts-item:focus-visible {
   outline: var(--mish-focus-width) solid var(--mish-color-focus);
   outline-offset: var(--mish-focus-offset);
@@ -471,16 +493,6 @@
   border-color: var(--mish-color-border-strong);
   background: var(--mish-color-surface-sunken);
   font-weight: var(--mish-font-weight-semibold);
-}
-
-.mish-parts-body {
-  display: grid;
-  gap: var(--mish-space-2);
-  margin-block-start: var(--mish-space-2);
-}
-
-.mish-parts-body[data-open='false'] {
-  display: none;
 }
 
 .mish-parts-list {
@@ -502,44 +514,61 @@
   justify-content: space-between;
 }
 
-/* The four steps of a subchapter in one row where the column allows. */
 .mish-parts-actions > button {
   padding-inline: var(--mish-space-2);
 }
 
-.mish-parts-aside {
-  container-type: inline-size;
+/* A subchapter: its grip, its name, its picture and its menu; under them what belongs to the shown one. */
+.mish-parts-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mish-space-1);
+  align-items: center;
+}
+
+/* The introduction has neither: its name stays in the column of the others. */
+.mish-parts-row:not([data-part]) {
+  padding-inline-start: calc(var(--mish-size-control-quiet) + var(--mish-space-1));
+}
+
+.mish-parts-row > .mish-parts-item {
+  flex: 1 1 0;
   min-inline-size: 0;
 }
 
-/* Beside the text where there is room: the list and the model of the shown part in a column of their own. */
-@container mish-editor (width >= 52rem) {
-  .mish-parts[data-by-part] {
-    grid-template:
-      'list main' auto
-      'aside main' 1fr / minmax(0, 18rem) minmax(0, 1fr);
-    align-items: start;
-  }
+.mish-parts-thumb {
+  display: inline-flex;
+}
 
-  .mish-parts-nav {
-    grid-area: list;
-  }
+.mish-parts-detail,
+.mish-parts-undo {
+  flex-basis: 100%;
+  min-inline-size: 0;
+}
 
-  /* As tall as its text: the toolbar leaves with the text's end, never over it. */
-  .mish-parts[data-by-part] > .mish-parts-main {
-    grid-area: main;
-  }
+/* Under the name of its row. */
+.mish-parts-detail {
+  padding-inline-start: calc(var(--mish-size-control-quiet) + var(--mish-space-1));
+}
 
-  .mish-parts-aside {
-    grid-area: aside;
-  }
+/* Said to a screen reader; the row shows the way back. */
+.mish-parts-said {
+  position: absolute;
+  inline-size: var(--mish-border-width);
+  block-size: var(--mish-border-width);
+  overflow: hidden;
+  clip-path: inset(50%);
+}
 
-  .mish-parts-toggle {
-    display: none;
-  }
+/* Where a dragged subchapter would go, and which one it is. */
+.mish-parts-row[data-dragging] {
+  opacity: 0.5;
+}
 
-  .mish-parts-body[data-open] {
-    display: grid;
-    margin-block-start: 0;
-  }
+.mish-parts-row[data-drop='before'] {
+  box-shadow: 0 calc(-1 * var(--mish-border-width-strong)) 0 var(--mish-color-focus);
+}
+
+.mish-parts-row[data-drop='after'] {
+  box-shadow: 0 var(--mish-border-width-strong) 0 var(--mish-color-focus);
 }

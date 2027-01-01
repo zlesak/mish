@@ -23,10 +23,10 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* The last minute (#450): the danger colour, and a warning sign and a stronger border for those who do not see it. */
+/* The last minute (#450): the warning colour, and a warning sign and a stronger border for those who do not see it. */
 .timer[data-warn] {
-  border: var(--mish-border-width-strong) solid var(--mish-color-danger);
-  background: var(--mish-color-danger-bg);
+  border: var(--mish-border-width-strong) solid var(--mish-color-warning);
+  background: var(--mish-color-warning-bg);
 }
 
 .timerSign {
@@ -34,7 +34,7 @@
   block-size: 1em;
   margin-inline-end: var(--mish-space-1);
   vertical-align: -0.125em;
-  color: var(--mish-color-danger);
+  color: var(--mish-color-warning);
 }
 
 .progress {
@@ -74,17 +74,100 @@
 }
 
 .step {
+  position: relative;
   display: grid;
   place-items: center;
-  min-inline-size: var(--mish-size-target-min);
-  min-block-size: var(--mish-size-target-min);
+  min-inline-size: var(--mish-size-control);
+  min-block-size: var(--mish-size-control);
   border: var(--mish-border-width) solid var(--mish-color-border-strong);
   border-radius: var(--mish-radius-sm);
   background: var(--mish-color-surface);
   color: var(--mish-color-ink);
   font-family: var(--mish-text-label-family);
+  font-size: var(--mish-text-label-size);
   font-weight: var(--mish-font-weight-bold);
   cursor: pointer;
+}
+
+.stepNumber,
+.stepMark {
+  line-height: 1;
+}
+
+.step[data-outcome] {
+  align-content: center;
+  gap: var(--mish-space-1);
+}
+
+.choices {
+  display: grid;
+  gap: var(--mish-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.choice {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mish-space-2);
+  align-items: center;
+  padding: var(--mish-space-2) var(--mish-space-3);
+  border: var(--mish-border-width) solid var(--mish-color-border);
+  border-radius: var(--mish-radius-sm);
+  overflow-wrap: anywhere;
+}
+
+.choice > span:first-child {
+  flex: 1 1 10rem;
+}
+
+.choice[data-chosen] {
+  border: var(--mish-border-width-strong) solid var(--mish-color-navy);
+  background: var(--mish-color-surface-tint);
+}
+
+.choice[data-right] {
+  border: var(--mish-border-width-strong) solid var(--mish-color-success);
+}
+
+.cellLabel {
+  display: none;
+}
+
+/* #1000: on a phone a matching pair is a block, so that no word breaks in a narrow column. */
+@media screen and (width < 30rem) {
+  .stacked thead {
+    position: absolute;
+    clip-path: inset(50%);
+    block-size: var(--mish-border-width);
+    overflow: hidden;
+  }
+
+  .stacked,
+  .stacked tbody,
+  .stacked tr,
+  .stacked th,
+  .stacked td {
+    display: block;
+  }
+
+  .stacked tr {
+    padding-block: var(--mish-space-2);
+    border-block-start: var(--mish-border-width) solid var(--mish-color-border);
+  }
+
+  .stacked th,
+  .stacked td {
+    padding-block: var(--mish-space-1);
+    border: 0;
+  }
+
+  .cellLabel {
+    display: block;
+    color: var(--mish-color-ink-muted);
+    font-size: var(--mish-text-small-size);
+  }
 }
 
 .step[data-done] {
@@ -110,9 +193,13 @@
   color: var(--mish-color-ink-muted);
 }
 
-.step[aria-current='step'] {
-  outline: var(--mish-focus-width) solid var(--mish-color-red);
-  outline-offset: var(--mish-focus-offset);
+/* The current one stands on a bar: a shape, not a colour alone, and not a ring (that is the focus). */
+.step[aria-current='step']::after {
+  content: '';
+  position: absolute;
+  inset-block-end: calc(-1 * var(--mish-space-2));
+  inset-inline: 0;
+  border-block-end: var(--mish-space-1) solid var(--mish-color-navy);
 }
 
 .card {
@@ -124,6 +211,9 @@
   border: var(--mish-border-width) solid var(--mish-color-border);
   border-radius: var(--mish-radius-md);
   background: var(--mish-color-surface);
+
+  --scroll-cover: var(--mish-color-surface);
+
   grid-template-columns: minmax(0, 1fr);
 }
 
@@ -183,6 +273,10 @@ fieldset.card {
   background: var(--mish-color-surface-tint);
   color: var(--mish-color-ink);
   font-weight: var(--mish-font-weight-semibold);
+}
+
+.chosenTag {
+  border: var(--mish-border-width) solid var(--mish-color-navy);
 }
 
 .tag[data-tone='done'],
@@ -272,12 +366,16 @@ fieldset.card {
 .openField {
   display: grid;
   gap: var(--mish-space-1);
-  max-inline-size: var(--mish-size-measure);
 }
 
 .fieldLabel {
   font-family: var(--mish-text-label-family);
   font-weight: var(--mish-text-label-weight);
+}
+
+.teacherHint {
+  margin: 0;
+  overflow-wrap: anywhere;
 }
 
 .input {
@@ -293,6 +391,7 @@ fieldset.card {
 
 .pairs {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--mish-space-3);
 }
 
@@ -422,6 +521,21 @@ fieldset.card {
   flex: none;
 }
 
+/* #999: on a phone the letters' heading is said, not shown, and they stand closer, so they are seen with the model. */
+@media screen and (width < 40rem), screen and (width < 64rem) and (height < 35rem) {
+  .card .lettersLegend {
+    position: absolute;
+    overflow: hidden;
+    clip-path: inset(50%);
+    inline-size: var(--mish-border-width);
+    block-size: var(--mish-border-width);
+  }
+
+  .letterOptions {
+    grid-template-columns: repeat(auto-fill, minmax(var(--mish-size-target-min), 1fr));
+  }
+}
+
 .lettersLegend {
   margin-block-end: var(--mish-space-1);
   padding: 0;
@@ -462,6 +576,7 @@ fieldset.card {
 .letterOption:has(:focus-visible) {
   outline: var(--mish-focus-width) solid var(--mish-color-focus);
   outline-offset: var(--mish-focus-offset);
+  box-shadow: var(--mish-shadow-focus);
 }
 
 /* The colour of the letter's area; the letter beside it names it. Two outlines, one of which shows on any background. */
@@ -646,6 +761,61 @@ fieldset.card {
   grid-column: 2;
 }
 
+.attemptNumbers {
+  display: flex;
+  align-items: center;
+  gap: var(--mish-space-2);
+  overflow-x: visible;
+}
+
+/* The numbers scroll; room for the focus ring inside the box that does. */
+.numbersScroll {
+  position: relative;
+  flex: 0 1 auto;
+  overflow-x: auto;
+  min-inline-size: var(--mish-size-target-min);
+  margin: calc(-1 * var(--mish-space-2)) calc(-1 * var(--mish-space-1));
+  padding: var(--mish-space-2) var(--mish-space-1);
+}
+
+/* The item that leads to the summary says where: as wide as its word. */
+.summaryStep {
+  padding-inline: var(--mish-space-2);
+}
+
+.attemptNumbers .summaryStep {
+  flex: none;
+}
+
+/* #999: on a phone the bar of an attempt is one row: the numbers, and the time over the state of saving. The quiz's name
+   and the count are said, not shown (the progress line stays). */
+@media screen and (width < 40rem), screen and (width < 64rem) and (height < 35rem) {
+  .attemptName {
+    position: absolute;
+    overflow: hidden;
+    clip-path: inset(50%);
+    inline-size: var(--mish-border-width);
+    block-size: var(--mish-border-width);
+  }
+
+  .attemptName + .barNumbers {
+    order: 0;
+    padding-block: var(--mish-space-1);
+  }
+
+  .attemptActions {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    margin-inline-start: auto;
+    text-align: end;
+  }
+
+  .attemptActions > * {
+    margin: 0;
+  }
+}
+
 .barTrack {
   grid-column: 1 / -1;
   overflow: hidden;
@@ -714,24 +884,33 @@ fieldset.card {
   justify-content: flex-start;
 }
 
-.linkButton,
-.linkButtonSecondary {
-  display: inline-flex;
+/* #999: the time and the state of saving between Previous and Next of a low window: side by side, so the foot stays as
+   low as it was; where there is no room, one over the other. */
+.footState {
+  display: flex;
+  flex: 1 1 0;
+  min-inline-size: 0;
+  flex-wrap: wrap;
+  gap: 0 var(--mish-space-2);
+  justify-content: center;
   align-items: center;
-  min-block-size: var(--mish-size-target-min);
-  padding-inline: var(--mish-space-4);
-  border: var(--mish-border-width) solid var(--mish-color-navy);
-  border-radius: var(--mish-radius-sm);
-  background: var(--mish-color-navy);
-  color: var(--mish-color-on-navy);
-  font-family: var(--mish-text-label-family);
-  font-weight: var(--mish-text-label-weight);
-  text-decoration: none;
+  text-align: center;
 }
 
-.linkButtonSecondary {
-  background: var(--mish-color-surface);
-  color: var(--mish-color-navy);
+/* The time is not pressed: as low as its text, so two lines still fit in the row of the buttons. */
+.footState > [role='timer'] {
+  min-block-size: 0;
+  padding-inline: var(--mish-space-2);
+}
+
+.lowSteps {
+  flex-wrap: nowrap;
+  gap: var(--mish-space-2);
+}
+
+.lowSteps .stepArrow {
+  min-inline-size: var(--mish-size-target-min);
+  font-size: var(--mish-text-h3-size);
 }
 
 /* The place of an action that may still come: as large as the action, and nothing to see, read or press. */
@@ -822,13 +1001,30 @@ fieldset.card {
   overflow-wrap: anywhere;
 }
 
+/* A computer: the card and the answers are as wide as the page; lines of text stay short enough to read. */
+@media screen and (width >= 64rem) {
+  .prompt,
+  .text,
+  .option > span,
+  .orderText,
+  .missingText,
+  .params,
+  .answerLine dd {
+    max-inline-size: var(--mish-size-measure);
+  }
+
+  /* What stands at a row's end stays at the card's edge. */
+  .orderButtons,
+  .missingRow > .tag {
+    margin-inline-start: auto;
+  }
+}
+
 /* Focus rings last (they win over the states above). */
 .step:focus-visible,
 .iconButton:focus-visible,
 .select:focus-visible,
 .input:focus-visible,
-.linkButton:focus-visible,
-.linkButtonSecondary:focus-visible,
 .legend:focus-visible,
 .h2:focus-visible {
   outline: var(--mish-focus-width) solid var(--mish-color-focus);

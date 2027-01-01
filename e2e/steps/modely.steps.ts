@@ -41,7 +41,7 @@ const listed = (page: Page, name: string) => page.getByRole('link', { name, exac
 async function searchListing(page: Page, name: string) {
   await page.goto(`/models?q=${encodeURIComponent(name)}`);
   await expect(h1(page)).toHaveText(texts.models.page.title);
-  await expect(page.getByRole('status').filter({ hasText: /Nalez/ })).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: /^(\d+ model|Žádný model$)/ })).toBeVisible();
 }
 Then('model je ve výpisu modelů', async ({ page, model }) => {
   await searchListing(page, model.name);
@@ -129,7 +129,7 @@ Then('server jí publikování odmítne s hláškou {string}', async ({ page, mo
 // PV-14 (#296, MOD-034): the orientation in the real edit form; what the server stored is read through the API as alice.
 async function saveEdit(page: Page, name: string) {
   const saved = page.waitForResponse((r) => r.request().method() === 'PUT' && /\/api\/models\/[^/]+$/.test(r.url()));
-  await page.getByRole('button', { name: texts.models.form.save, exact: true }).click();
+  await page.getByRole('button', { name: texts.models.form.saveDraft, exact: true }).click();
   expect((await saved).status()).toBe(202);
   await expect(h1(page)).toHaveText(name, { timeout: 60_000 });
 }
@@ -179,14 +179,9 @@ async function openDetailCube(page: Page, id: string, browserName: string): Prom
   await page.getByRole('button', { name: texts.viewer.controls.cubeShow }).click();
   return true;
 }
-const namedView = (page: Page, name: string, axis: string) => {
-  const [latin, label] = name.split(', ');
-  const text = catalogText('viewer:controls.viewNamedLabel')
-    .replace('{name}', latin ?? '')
-    .replace('{label}', label ?? '')
-    .replace('{axis}', axis);
-  return page.getByRole('button', { name: text, exact: true });
-};
+/** The view `axis` ("−X") of the cube by the name it has: "Zepředu (anterior), Ant". */
+const namedView = (page: Page, name: string, axis: string) =>
+  page.locator(`button[data-view="${axis.replace('−', '-').toLowerCase()}"][aria-label="${name}"]`);
 
 Then(
   'kostka pohledů v detailu modelu pojmenuje pohled z {string} {string}',
@@ -199,9 +194,12 @@ Then(
 Then(
   'kostka pohledů v detailu modelu nepojmenuje žádný pohled {string}',
   async ({ page, model, browserName }, name: string) => {
-    if (!(await openDetailCube(page, model.id, browserName))) return;
-    // Without an orientation the faces name the axes only (the cube is open: a face "Pohled z +X" exists).
-    await expect(page.getByRole('button', { name: /^Pohled z [+−]X$/ }).first()).toBeAttached();
-    await expect(page.getByRole('button', { name: new RegExp(name.split(', ')[0]!) })).toHaveCount(0);
+    await page.goto(`/models/${model.id}`);
+    if (browserName === 'firefox') return;
+    await modelRendered(page);
+    // #1001: without an orientation there is no cube, only the way back to the default view.
+    await expect(page.getByRole('button', { name: texts.viewer.controls.reset }).first()).toBeAttached();
+    await expect(page.locator('button[data-view]')).toHaveCount(0);
+    await expect(page.getByRole('button', { name })).toHaveCount(0);
   },
 );

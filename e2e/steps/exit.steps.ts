@@ -6,7 +6,7 @@ import { expect, type Browser, type Page } from '@playwright/test';
 import { createBdd } from 'playwright-bdd';
 import { book, BOOK_TITLE } from '../fixtures/moodle/archives';
 import { apiAs } from '../lib/api';
-import { chooseFor, editorBox, openEditor, pickModel, rowLabel, typeSubchapters } from '../lib/editor';
+import { chooseAllSignedIn, editorBox, openEditor, pickModel, rowLabel, typeSubchapters } from '../lib/editor';
 import type { TestUser } from '../lib/keycloak';
 import { AREAS, uploadModel } from '../lib/models';
 import { settle } from '../lib/routes';
@@ -120,7 +120,7 @@ When(
       { title: 'Válec', text: 'Válec má dva konce a střed.' },
     ]);
     // The area dialog offers the areas of the chapter's models: the uploaded model is the main one.
-    await pickModel(page, chooseFor(t.editor.models.main), exit.model.name);
+    await pickModel(page, t.editor.models.main, exit.model.name);
     await editorBox(page).evaluate((root) => {
       const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
       for (let node = walker.nextNode(); node; node = walker.nextNode()) {
@@ -150,16 +150,17 @@ When(
 );
 
 When('druhé podkapitole vybere seed model {string}', async ({ page }, model: string) => {
-  await pickModel(page, chooseFor(rowLabel(2, 'Válec')), model);
+  await pickModel(page, rowLabel(2, 'Válec'), model);
   await expect(page.locator('[data-row]').filter({ hasText: rowLabel(2, 'Válec') })).toContainText(model);
 });
 
 When('kapitolu publikuje přes dialog s upozorněními', async ({ page, exit }) => {
   await page.getByRole('button', { name: t.editor.actions.publish, exact: true }).click();
   // Subchapter 1 has no model of its own (the main one shows): a warning, asked about before publishing.
-  // A draft's publish dialog is a form (#248: who reads it; all signed-in stays chosen), with the warnings on top.
+  // A draft's publish dialog is a form (#248: who reads it), with the warnings on top.
   const dialog = page.getByRole('dialog', { name: t.editor.publishDialog.title });
   await expect(dialog).toContainText('Střed koule');
+  await chooseAllSignedIn(page, dialog);
   await dialog.getByRole('button', { name: t.editor.publishDialog.confirm }).click();
   await expect(page).toHaveURL(/\/chapters\/(?!new$)[^/]+$/, { timeout: 30_000 });
   exit.chapter.id = new URL(page.url()).pathname.split('/')[2]!;
@@ -258,7 +259,7 @@ Then(
     }
     await withPage(browser, user, async (page) => {
       await page.goto(`/chapters/${exit.imported}`);
-      await expect(h1(page)).toHaveText(t.reader.error.title);
+      await expect(h1(page)).toHaveText(catalogText('common:unavailable.title'));
     });
   },
 );

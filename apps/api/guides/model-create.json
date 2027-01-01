@@ -41,7 +41,7 @@
             "items": []
           },
           {
-            "content": "Sledujte panel <b>Kontrola</b> nahoře. Když je všechno v pořádku, ukáže <i>Bez chyb · 0 upozornění</i> a rozpoznaný model.",
+            "content": "Sledujte panel <b>Kontrola</b> nahoře. Dokud něco chybí, píše <i>Před uložením zbývá: název, soubor modelu</i> a slova vedou do polí. Chyby a upozornění otevřete tlačítkem <b>Celý seznam</b>. Když model uložit nejde, po stisku tlačítka se nic neodešle a lišta vypíše důvody. Když je všechno v pořádku, ukáže <i>Bez chyb</i> a rozpoznaný model.",
             "meta": {},
             "items": []
           }
@@ -55,6 +55,8 @@
         "file": {
           "url": "/api/docs/images/model-create-form.webp"
         },
+        "width": 1280,
+        "height": 800,
         "alt": "Formulář Nahrát model s názvem Stehenní kost, nový sken, šesti nahranými soubory stehenní kosti a panelem Kontrola",
         "caption": "Formulář s nahranými soubory",
         "withBorder": true
@@ -71,7 +73,7 @@
         },
         "items": [
           {
-            "content": "Volitelně nastavte <b>Anatomickou orientaci</b>: zvolte <b>Nastavit orientaci</b> a vyberte, která osa modelu míří dopředu (anteriorně) a která nahoru (kraniálně). Kostka pohledů pak pojmenuje pohledy anatomicky (Anterior, Cranialis…). Když vyberete osu druhého směru, oba směry se vymění. Orientaci jde změnit i později v úpravě modelu.",
+            "content": "Volitelně nastavte v části <b>Jak model vypadá</b>, v pruhu pod náhledem, <b>Anatomickou orientaci</b>: zvolte <b>Nastavit orientaci</b> a vyberte, která osa modelu míří dopředu (anteriorně) a která nahoru (kraniálně). Kostka pohledů pak pojmenuje pohledy anatomicky (například Zepředu (anterior)); bez orientace pohledy názvy nemají a <b>Kontrola</b> to u modelu zmíní. Když vyberete osu druhého směru, oba směry se vymění. Orientaci jde změnit i později v úpravě modelu.",
             "meta": {},
             "items": []
           }
@@ -85,7 +87,9 @@
         "file": {
           "url": "/api/docs/images/model-create-orientation.webp"
         },
-        "alt": "Část Anatomická orientace s osou +Z dopředu, osou −X nahoru a tlačítkem Smazat orientaci",
+        "width": 1150,
+        "height": 288,
+        "alt": "Část Anatomická orientace s osou +Z dopředu, osou −X nahoru a tlačítkem Odebrat orientaci",
         "caption": "Anatomická orientace modelu",
         "withBorder": true
       }
@@ -126,6 +130,8 @@
         "file": {
           "url": "/api/docs/images/model-create-warning.webp"
         },
+        "width": 1152,
+        "height": 224,
         "alt": "Panel Kontrola s upozorněním, že barva oblasti tuberculum adductorium ze souboru oblastí v textuře není a oblast nepůjde zvýraznit",
         "caption": "Upozornění na barvu, která v textuře chybí",
         "withBorder": true
@@ -143,7 +149,7 @@
       "id": "p9b",
       "type": "paragraph",
       "data": {
-        "text": "Jakmile soubor modelu a hlavní textura projdou kontrolou, formulář sám vytvoří <b>Obrázek modelu</b> z výchozího pohledu. Ukazuje se ve výpisu modelů a u kapitol s tímto modelem a uloží se s modelem; vidíte ho na světlém i tmavém pozadí. Jiný záběr nastavíte tlačítkem <b>Změnit záběr</b>: natočte model (myší, tlačítky ve scéně, nebo šipkami a klávesami + a −) a zvolte <b>Použít záběr</b>. <b>Vrátit automatický obrázek</b> ho vrátí."
+        "text": "Jakmile soubor modelu a hlavní textura projdou kontrolou, formulář sám vytvoří <b>Obrázek modelu</b> z výchozího pohledu. Ukazuje se ve výpisu modelů a u kapitol s tímto modelem a uloží se s modelem; vidíte ho na světlém i tmavém pozadí vedle náhledu modelu. Jiný záběr nastavíte tlačítkem <b>Změnit záběr</b>: natočte model (myší, tlačítky ve scéně, nebo šipkami a klávesami + a −) a zvolte <b>Použít záběr</b>. <b>Vrátit automatický obrázek</b> ho vrátí."
       }
     },
     {
@@ -172,12 +178,12 @@
         },
         "items": [
           {
-            "content": "Zvolte <b>Uložit jako koncept</b>, nebo <b>Publikovat</b>. Koncept studenti nevidí, publikovaný model ano. Obě tlačítka jsou v liště u spodního okraje; na telefonu je <b>Zrušit</b> v nabídce <b>Další akce</b>. Když chcete odejít dřív, než server potvrdí uložení, stránka se zeptá <i>Odejít během ukládání?</i>; když zůstanete, uvidíte, jak uložení dopadlo.",
+            "content": "Zvolte <b>Uložit koncept</b>, nebo <b>Publikovat</b>. Koncept studenti nevidí, publikovaný model uvidí každý, kdo je přihlášený; formulář to před publikováním napíše u tlačítek. Obě tlačítka jsou v liště u spodního okraje; na telefonu je <b>Zrušit úpravy</b> v nabídce <b>Další akce</b>. Když chcete odejít dřív, než server potvrdí uložení, stránka se zeptá <i>Odejít během ukládání?</i>; když zůstanete, uvidíte, jak uložení dopadlo.",
             "meta": {},
             "items": []
           },
           {
-            "content": "Jsou-li v Kontrole upozornění, zeptá se formulář před publikováním ještě jednou a vypíše je. Zvolte <b>Přesto publikovat</b>, <b>Uložit jako koncept</b>, nebo <b>Zpět k úpravám</b>.",
+            "content": "Jsou-li v Kontrole upozornění, zeptá se formulář před publikováním ještě jednou a vypíše je. Zvolte <b>Přesto publikovat</b>, <b>Uložit koncept</b>, nebo <b>Zpět k úpravám</b>.",
             "meta": {},
             "items": []
           }
@@ -191,7 +197,9 @@
         "file": {
           "url": "/api/docs/images/model-create-publish.webp"
         },
-        "alt": "Dialog Publikovat model s upozorněními? se seznamem upozornění a tlačítky Zpět k úpravám, Uložit jako koncept a Přesto publikovat",
+        "width": 560,
+        "height": 336,
+        "alt": "Dialog Publikovat model s upozorněními? se seznamem upozornění a tlačítky Zpět k úpravám, Uložit koncept a Přesto publikovat",
         "caption": "Dotaz před publikováním s upozorněními",
         "withBorder": true
       }

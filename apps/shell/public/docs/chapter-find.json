@@ -35,6 +35,8 @@
         "file": {
           "url": "/docs/img/chapter-find-list.webp"
         },
+        "width": 1280,
+        "height": 800,
         "alt": "Výpis kapitol s polem Hledat kapitoly, řazením a kartami dvou kapitol o stehenní kosti, u každé s postupem čtení",
         "caption": "Výpis kapitol",
         "withBorder": true
@@ -65,6 +67,8 @@
         "file": {
           "url": "/docs/img/chapter-find-search.webp"
         },
+        "width": 1280,
+        "height": 800,
         "alt": "Výpis kapitol zúžený hledáním slova aspera, které je jen v textu kapitoly Stehenní kost: tělo, na tuto jednu kapitolu, nad výpisem štítek Hledá se „aspera“",
         "caption": "Hledání v názvu i textu kapitol",
         "withBorder": true
@@ -95,6 +99,8 @@
         "file": {
           "url": "/docs/img/chapter-find-filters.webp"
         },
+        "width": 1280,
+        "height": 800,
         "alt": "Výpis kapitol s otevřeným panelem Filtry s poli Autor a Obsahuje model",
         "caption": "Filtry výpisu kapitol",
         "withBorder": true
@@ -125,6 +131,8 @@
         "file": {
           "url": "/docs/img/chapter-find-reader.webp"
         },
+        "width": 1280,
+        "height": 800,
         "alt": "Otevřená kapitola Stehenní kost: proximální konec s pruhem podkapitol, textem a 3D modelem stehenní kosti",
         "caption": "Otevřená kapitola",
         "withBorder": true

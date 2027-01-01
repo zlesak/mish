@@ -1,5 +1,6 @@
 import { Component, useCallback, useEffect, useId, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { useTranslation } from '@mish/i18n';
+import { ModelControl } from '@mish/remote-kit/model-control';
 import { Button } from '@mish/ui/button';
 import { Notification, useRetryFocus, LazySection, lazyRetry } from '@mish/ui/notification';
 import { AreaChoice } from './AreaChoice';
@@ -52,6 +53,8 @@ export interface TextureBodyProps {
   onChoose: () => void;
   sceneOpen: boolean;
   onToggleScene: () => void;
+  /** Another model took the correct area away: said until one is chosen. */
+  areaCleared?: boolean;
 }
 
 /**
@@ -69,8 +72,10 @@ export function TextureBody({
   onChoose,
   sceneOpen,
   onToggleScene,
+  areaCleared,
 }: TextureBodyProps) {
   const { t } = useTranslation('quiz-editor');
+  const n = Number(pointer.split('/')[2]) + 1;
   const detail = model?.status === 'ready' ? model.model : undefined;
   const textures = detail ? textureAreas(detail) : [];
   const texture = textures.find((x) => x.textureId === q.textureId);
@@ -80,8 +85,7 @@ export function TextureBody({
   const textureError = fail('textureId');
   // A stored texture or area the model has no more is said at once, not only after a refused save: the key stays as it
   // is until the author chooses another.
-  const lost = (code: 'TEXTURE_NOT_FOUND' | 'AREA_NOT_FOUND') =>
-    findingText(t, { code, params: { question: Number(pointer.split('/')[2]) + 1 } });
+  const lost = (code: 'TEXTURE_NOT_FOUND' | 'AREA_NOT_FOUND') => findingText(t, { code, params: { question: n } });
   const area = texture?.areas.find((a) => a.areaId === q.areaId);
   const textureShownError = textureError ?? (detail && q.textureId && !texture ? lost('TEXTURE_NOT_FOUND') : undefined);
   // Of a texture that is gone, only the texture is said (as Kontrola does).
@@ -117,16 +121,29 @@ export function TextureBody({
           <div className={styles.fieldset}>
             <span className={styles.label}>{t('texture.model')}</span>
             <div className={styles.modelLine}>
-              {name ? (
-                <span className={styles.modelName}>{name}</span>
-              ) : (
-                <span className={styles.muted}>{t('texture.noModel')}</span>
-              )}
-              <Button id={changeId} variant="secondary" onPress={onChoose}>
-                {q.modelId ? t('texture.change') : t('texture.choose')}
-              </Button>
+              <div className={styles.modelSlot}>
+                <ModelControl
+                  id={changeId}
+                  label={
+                    q.modelId
+                      ? t('texture.changeOf', { name: name ?? t('common.unnamed'), n })
+                      : t('texture.chooseOf', { n })
+                  }
+                  model={
+                    q.modelId
+                      ? { id: q.modelId, name: name ?? t('common.unnamed'), pictureId: detail?.pictureId }
+                      : undefined
+                  }
+                  empty={t('texture.choose')}
+                  hint={t('texture.noModel')}
+                  invalid={!!modelError}
+                  actions={[{ label: q.modelId ? t('texture.change') : t('texture.choose'), run: onChoose }]}
+                />
+              </div>
+              {/* One press, not an item of a menu: the area is picked in the model, and the menu's code has no room
+                  beside the scene (the edit route's budget, nfr.md). */}
               {detail && texture ? (
-                <Button variant="secondary" aria-expanded={sceneOpen} onPress={onToggleScene}>
+                <Button variant="quiet" onPress={onToggleScene}>
                   {sceneOpen ? t('texture.hideScene') : t('texture.showScene')}
                 </Button>
               ) : null}
@@ -146,6 +163,10 @@ export function TextureBody({
         />
       </div>
 
+      {areaCleared && !q.areaId ? (
+        // Said once by the editor's announcements as the model is chosen, so not as a live region here.
+        <Notification tone="warning" live="off" title={t('texture.areaCleared')} />
+      ) : null}
       {model?.status === 'loading' ? (
         <p role="status" className={styles.muted}>
           {t('texture.loading')}

@@ -138,7 +138,7 @@ describe('Moje studium in the profile (AN-6)', () => {
     const model = within(tips).getByRole('link', {
       name: t('tips.linkLabel', { action: t('tips.areaAction'), name: 'Model mozku' }),
     });
-    expect(model.getAttribute('href')).toBe('/models/m1');
+    expect(model.getAttribute('href')).toMatch(/^\/models\/m1\?area=./);
     // the visible text starts the accessible name (WCAG 2.5.3)
     expect(chapter.getAttribute('aria-label')!.startsWith(chapter.textContent!)).toBe(true);
   });

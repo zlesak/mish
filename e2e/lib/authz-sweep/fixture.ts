@@ -203,7 +203,12 @@ async function ensureChapter(
     `create chapter ${label}`,
   );
   if (options.publish)
-    await ok(await api.post(`/api/chapters/${created.id}/publish`, { data: { version: created.version } }), 'publish');
+    await ok(
+      await api.post(`/api/chapters/${created.id}/publish`, {
+        data: { version: created.version, access: { audience: 'all-authenticated' } },
+      }),
+      'publish',
+    );
   if (options.onlyGroup) await grantOnlyToGroup(api, created.id, options.onlyGroup);
   return ok<ChapterApi>(await api.get(`/api/chapters/${created.id}`), `chapter ${label}`);
 }

@@ -21,10 +21,10 @@
   pointer-events: none;
 }
 
-/* Borders, not a background: a forced-colours mode keeps them. The red alone is too close to the header's blue, so
-   the bar has an edge of the header's text colour; against the page it is the red. */
+/* Borders, not a background: a forced-colours mode keeps them. Over the header the edge, in the header's text colour,
+   is what is seen; against the page the line. The grey blue of control boundaries has 3:1 against both in both themes. */
 .sign:not(:empty) {
-  border-block-start: var(--mish-space-1) solid var(--mish-color-red);
+  border-block-start: var(--mish-space-1) solid var(--mish-color-border-strong);
   border-block-end: var(--mish-focus-width) solid var(--mish-color-on-stage);
 }
 

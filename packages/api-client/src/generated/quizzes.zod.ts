@@ -22,7 +22,9 @@ import * as zod from 'zod';
  *
  * Výpis obsahuje jen kvízy, které čtenář smí vidět, ostatní vynechá i z `total` (filtr, ne `403`):
  * student publikované kvízy přístupných kapitol a publikované kvízy bez kapitoly (Q11 A), učitel všechny
- * včetně cizích konceptů (Q10 A), správce všechny (ADR 0006 R49).
+ * včetně cizích konceptů (Q10 A), správce všechny (ADR 0006 R49). Bez `hasIssues=true` jsou řádky právě ty
+ * kvízy, které čtenář otevře přes `getQuizSummary`; `hasIssues=true` z nich vybírá jen kvízy s nálezem, učiteli
+ * jen vlastní.
  * @summary Stránkovaný výpis kvízů
  */
 export const listQuizzesQueryPageDefault = 0;
@@ -633,7 +635,9 @@ export const CreateQuizBody = zod
                     .string()
                     .max(createQuizBodyQuestionsItemThreeOneTwoPlaceholderMax)
                     .default(createQuizBodyQuestionsItemThreeOneTwoPlaceholderDefault)
-                    .describe('Nápověda v poli pro odpověď.'),
+                    .describe(
+                      'Nápověda učitele k odpovědi (prostý text); student ji čte u pole odpovědi. Není součástí klíče.',
+                    ),
                 }),
               )
               .and(
@@ -1323,7 +1327,9 @@ export const CreateQuizResponse = zod
                     .string()
                     .max(createQuizResponseTwoQuestionsItemThreeOneTwoPlaceholderMax)
                     .default(createQuizResponseTwoQuestionsItemThreeOneTwoPlaceholderDefault)
-                    .describe('Nápověda v poli pro odpověď.'),
+                    .describe(
+                      'Nápověda učitele k odpovědi (prostý text); student ji čte u pole odpovědi. Není součástí klíče.',
+                    ),
                 }),
               )
               .and(
@@ -1998,7 +2004,9 @@ export const GetQuizResponse = zod
                     .string()
                     .max(getQuizResponseTwoQuestionsItemThreeTwoPlaceholderMax)
                     .default(getQuizResponseTwoQuestionsItemThreeTwoPlaceholderDefault)
-                    .describe('Nápověda v poli pro odpověď.'),
+                    .describe(
+                      'Nápověda učitele k odpovědi (prostý text); student ji čte u pole odpovědi. Není součástí klíče.',
+                    ),
                 }),
               )
               .and(
@@ -2567,7 +2575,9 @@ export const UpdateQuizBody = zod
                     .string()
                     .max(updateQuizBodyOneQuestionsItemThreeOneTwoPlaceholderMax)
                     .default(updateQuizBodyOneQuestionsItemThreeOneTwoPlaceholderDefault)
-                    .describe('Nápověda v poli pro odpověď.'),
+                    .describe(
+                      'Nápověda učitele k odpovědi (prostý text); student ji čte u pole odpovědi. Není součástí klíče.',
+                    ),
                 }),
               )
               .and(
@@ -3270,7 +3280,9 @@ export const UpdateQuizResponse = zod
                     .string()
                     .max(updateQuizResponseTwoQuestionsItemThreeOneTwoPlaceholderMax)
                     .default(updateQuizResponseTwoQuestionsItemThreeOneTwoPlaceholderDefault)
-                    .describe('Nápověda v poli pro odpověď.'),
+                    .describe(
+                      'Nápověda učitele k odpovědi (prostý text); student ji čte u pole odpovědi. Není součástí klíče.',
+                    ),
                 }),
               )
               .and(
@@ -4173,7 +4185,9 @@ export const GetQuizWithAnswersResponse = zod
                     .string()
                     .max(getQuizWithAnswersResponseTwoQuestionsItemThreeOneTwoPlaceholderMax)
                     .default(getQuizWithAnswersResponseTwoQuestionsItemThreeOneTwoPlaceholderDefault)
-                    .describe('Nápověda v poli pro odpověď.'),
+                    .describe(
+                      'Nápověda učitele k odpovědi (prostý text); student ji čte u pole odpovědi. Není součástí klíče.',
+                    ),
                 }),
               )
               .and(

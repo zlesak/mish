@@ -16,9 +16,33 @@
   overflow-wrap: break-word;
 }
 
+.section h3 {
+  overflow-wrap: break-word;
+}
+
 .section p {
   margin: 0;
   overflow-wrap: break-word;
+}
+
+/* A computer: the page is as wide as the navigation, the lines of its text are not. */
+@media screen and (width >= 64rem) {
+  /* The note is a box and reaches across the column, as cards do. */
+  .section p:not(.placeholder) {
+    max-inline-size: var(--mish-size-measure);
+  }
+}
+
+/* The technical names under what a person reads. */
+.section .names {
+  color: var(--mish-color-ink-muted);
+  font-size: var(--mish-text-small-size);
+  line-height: var(--mish-text-small-line-height);
+}
+
+.names code {
+  font-size: inherit;
+  overflow-wrap: anywhere;
 }
 
 /* What marks a text as not final (#136). */

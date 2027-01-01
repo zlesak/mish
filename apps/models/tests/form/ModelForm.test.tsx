@@ -8,6 +8,7 @@ import { focusManager, onlineManager } from '@tanstack/react-query';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi, onTestFinished } from 'vitest';
 import { getGetModelQueryKey, getGetModelQueryOptions } from '@mish/api-client/models';
 import { followOperation, uploadFile } from '@mish/api-client';
+import { getAuthClient } from '@mish/auth';
 import { problemMessage, type I18n } from '@mish/i18n';
 import { LEAVE_GUARD_CHECK_EVENT } from '@mish/ui/leave-guard';
 import { SAME_PAGE_STATE } from '@mish/ui/page';
@@ -192,6 +193,29 @@ beforeAll(async () => {
 }, 60_000);
 
 // #676: signing out asks every form before it drops anything.
+/** The findings are listed only when asked (CH-059). */
+const openList = async () => {
+  const toggle = await screen.findByRole('button', { name: t('check.list') });
+  if (toggle.getAttribute('aria-expanded') === 'false') await userEvent.click(toggle);
+};
+
+describe('the bar of an empty form', () => {
+  it('counts no files while there is none', async () => {
+    render(remote(i18n, '/models/new'));
+    const bar = await screen.findByRole('region', { name: t('form.bar') });
+    expect(bar.textContent).not.toContain(t('form.files', { count: 0, size: '' }).replace(/ · $/, ''));
+  });
+});
+
+describe("#993: someone else's model", () => {
+  it('is the card of a whole-page state, its title the h1, with the way back to the model', async () => {
+    server = { ...server, ownerId: 'dana-sub' };
+    render(remote(i18n, '/models/m9/edit', shellQueryClient()));
+    const back = await screen.findByRole('link', { name: t('edit.backToDetail') });
+    expect(back.closest('[data-error-view="forbidden"]')).not.toBeNull();
+  });
+});
+
 describe('what signing out would lose', () => {
   const unsaved = () => !window.dispatchEvent(new Event(LEAVE_GUARD_CHECK_EVENT, { cancelable: true }));
 
@@ -207,7 +231,7 @@ describe('what signing out would lose', () => {
 });
 
 describe('publishing with warnings (#46): "Publikovat model s upozorněními?"', () => {
-  it('asks first; Zpět k úpravám saves nothing; Uložit jako koncept creates without publishing', async () => {
+  it('asks first; Zpět k úpravám saves nothing; Uložit koncept creates without publishing', async () => {
     const user = await fillForm(objWithoutUv());
     await user.click(screen.getByRole('button', { name: t('form.publish') }));
     const dialog = await screen.findByRole('alertdialog', { name: t('form.warningsDialog.title') });
@@ -233,7 +257,7 @@ describe('publishing with warnings (#46): "Publikovat model s upozorněními?"',
     expect(calls('POST', '/api/models/m9/publish')).toBe(0);
   });
 
-  it('"Uložit jako koncept" of the dialog puts the keyboard on the draft button that waits (#764)', async () => {
+  it('"Uložit koncept" of the dialog puts the keyboard on the draft button that waits (#764)', async () => {
     const user = await fillForm(objWithoutUv());
     const real = api.getMockImplementation()!;
     onTestFinished(() => void api.mockImplementation(real));
@@ -485,6 +509,7 @@ describe('the colour check of areas (#43): warnings in Kontrola and before publi
       name: 'Hlavice',
       texture: 'parts1',
     });
+    await openList();
     expect(await screen.findByText(text)).toBeTruthy();
     expect(GreenMaskWorker.requests).toHaveLength(1);
     expect(GreenMaskWorker.requests[0]).toMatchObject({ width: 64, height: 64 });
@@ -509,6 +534,7 @@ describe('a colour of several areas (MOD-043)', () => {
     const advice = t('check.CSV_COLOR_DUPLICATE_ADVICE');
     const names = 'Hlavice; Krček';
     const text = t('check.CSV_COLOR_DUPLICATE', { file: 'parts1.csv', color: '#ff0000', names, advice });
+    await openList();
     expect(await screen.findByText(text)).toBeTruthy();
     await user.click(screen.getByRole('button', { name: t('form.saveDraft') }));
     expect(calls('POST', '/api/models')).toBe(0);
@@ -537,6 +563,7 @@ describe('a refused areas file (#909)', () => {
     expect(screen.queryByText(missing())).toBeNull();
     const user = userEvent.setup();
     await user.click(screen.getByRole('button', { name: new RegExp(`^${t('file.remove')}\\s*parts1\\.csv$`) }));
+    await openList();
     expect(await screen.findByText(missing())).toBeTruthy();
   });
 
@@ -589,7 +616,7 @@ describe('a failed publish after a successful create (MAJOR 4)', () => {
   });
 });
 
-describe('"Odejít ze stránky?" (board MStavy2)', () => {
+describe('"Odejít bez uložení?" (board MStavy2)', () => {
   it('a link out of a form with changes asks; Zůstat stays, Odejít leaves', async () => {
     const user = userEvent.setup();
     render(remote(i18n, '/models/new'));
@@ -612,6 +639,36 @@ describe('"Odejít ze stránky?" (board MStavy2)', () => {
     await screen.findByRole('textbox', { name: t('form.name') });
     await user.click(screen.getByRole('link', { name: 'Informace' }));
     expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+});
+
+describe('NAV-028: the words of the model form', () => {
+  const words = () =>
+    ['Uložit koncept', 'Uložit změny', 'Publikovat'].filter((name) => screen.queryByRole('button', { name }));
+  afterEach(() => window.history.replaceState(null, '', '/'));
+
+  it.each([
+    ['draft', ['Uložit koncept', 'Publikovat']],
+    ['published', ['Uložit změny']],
+  ])('editing a %s model offers %s', async (state, offered) => {
+    server = { ...model, state };
+    window.history.replaceState(null, '', '/models/m9/edit');
+    render(remote(i18n, '/models/m9/edit'));
+    await screen.findByRole('textbox', { name: t('form.name') });
+    expect(words()).toEqual(offered);
+  });
+
+  it('asks about leaving like the other editors: Zůstat first, then Odejít bez uložení', async () => {
+    const user = userEvent.setup();
+    render(remote(i18n, '/models/new'));
+    await user.type(await screen.findByRole('textbox', { name: t('form.name') }), 'Rozepsaný');
+    await user.click(screen.getByRole('link', { name: 'Informace' }));
+    const asked = await screen.findByRole('alertdialog', { name: 'Odejít bez uložení?' });
+    const buttons = within(asked)
+      .getAllByRole('button')
+      .map((button) => button.textContent)
+      .filter(Boolean);
+    expect(buttons).toEqual(['Zůstat', 'Odejít bez uložení']);
   });
 });
 
@@ -656,14 +713,14 @@ describe('the edited model is read once (#523)', () => {
 
     // Without the new file: its impact preview is not under test here.
     await user.click(screen.getByRole('button', { name: /moje\.png/ }));
-    await user.click(screen.getByRole('button', { name: t('form.save') }));
+    await user.click(screen.getByRole('button', { name: t('form.saveDraft') }));
     await screen.findByRole('alertdialog', { name: t('conflict.title') });
     expect(putVersions()).toEqual([1]);
     await user.click(screen.getByRole('button', { name: t('conflict.reload') }));
     await waitFor(async () => expect(await nameField()).toHaveProperty('value', 'Koule od Dany'));
 
     await user.type(await nameField(), ' a moje');
-    await user.click(screen.getByRole('button', { name: t('form.save') }));
+    await user.click(screen.getByRole('button', { name: t('form.saveDraft') }));
     await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/models/m9'));
     expect(putVersions()).toEqual([1, 2]);
   });
@@ -689,7 +746,7 @@ describe('the edited model is read once (#523)', () => {
       written ||= init?.method === 'PUT';
       return usual(input, init);
     });
-    await user.click(screen.getByRole('button', { name: t('form.save') }));
+    await user.click(screen.getByRole('button', { name: t('form.saveDraft') }));
     await waitFor(() => expect(api.mock.calls.some(([, init]) => init?.method === 'PUT')).toBe(true));
     await waitFor(() => expect(queryClient.getQueryData(getGetModelQueryKey('m9'))).toBeUndefined());
     expect(queryClient.getQueryData(listKey)).toBeUndefined();
@@ -700,7 +757,7 @@ describe('the edited model is read once (#523)', () => {
     render(remote(i18n, '/models/m9/edit', shellQueryClient()));
     await user.type(await nameField(), ' 2');
     server = { ...model, name: 'Koule od Dany', version: 2 };
-    await user.click(screen.getByRole('button', { name: t('form.save') }));
+    await user.click(screen.getByRole('button', { name: t('form.saveDraft') }));
     const dialog = await screen.findByRole('alertdialog', { name: t('conflict.title') });
     const usual = api.getMockImplementation()!;
     onTestFinished(() => void api.mockImplementation(usual));
@@ -727,13 +784,13 @@ describe('the edited model is read once (#523)', () => {
 
     // The form's own save makes version 3, and the next form starts from it.
     await user.type(await nameField(), '!');
-    await user.click(screen.getByRole('button', { name: t('form.save') }));
+    await user.click(screen.getByRole('button', { name: t('form.saveDraft') }));
     await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/models/m9'));
     cleanup();
     render(remote(i18n, '/models/m9/edit', queryClient));
     expect(await nameField()).toHaveProperty('value', 'Koule 2!');
     await user.type(await nameField(), '!');
-    await user.click(screen.getByRole('button', { name: t('form.save') }));
+    await user.click(screen.getByRole('button', { name: t('form.saveDraft') }));
     await waitFor(() => expect(putVersions()).toEqual([2, 3]));
   });
 });
@@ -827,7 +884,7 @@ describe('a failed publish after a saved edit (#525)', () => {
     expect(sentence()).toBeNull();
     expect(await nameField()).toHaveProperty('value', 'Nová koule 23');
 
-    await press(user, 'form.save');
+    await press(user, 'form.saveDraft');
     await waitFor(() => expect(where()).toBe('/models/m9'));
     expect(puts().map((p) => [p.version, p.name])).toEqual([
       [1, 'Nová koule'],
@@ -851,7 +908,7 @@ describe('a failed publish after a saved edit (#525)', () => {
     expect(puts()[1]).not.toHaveProperty('files');
 
     await addImage(user, 'druhy.png');
-    await press(user, 'form.save');
+    await press(user, 'form.saveDraft');
     await waitFor(() => expect(where()).toBe('/models/m9'));
     expect(puts().map((p) => p.version)).toEqual([1, 2, 3]);
     expect(puts()[2]!.files!.relatedFiles).toHaveLength(2);
@@ -965,7 +1022,7 @@ describe('a failed publish after a saved edit (#525)', () => {
 
     server = { ...server, name: 'Koule od Dany', version: 3 };
     await rename(user, 'Moje koule');
-    await press(user, 'form.save');
+    await press(user, 'form.saveDraft');
     await screen.findByRole('alertdialog', { name: t('conflict.title') });
     expect(server.name).toBe('Koule od Dany');
     await press(user, 'conflict.reload');
@@ -980,7 +1037,7 @@ describe('a failed publish after a saved edit (#525)', () => {
     await rename(user, 'Nová koule');
     await press(user, 'form.publish');
     await failureShown();
-    await press(user, 'common.cancel');
+    await press(user, 'form.discard');
     await waitFor(() => expect(where()).toBe('/models/m9'));
     cleanup();
 
@@ -988,7 +1045,7 @@ describe('a failed publish after a saved edit (#525)', () => {
     const again = await open(queryClient);
     expect(await nameField()).toHaveProperty('value', 'Koule od Dany');
     await rename(again, 'Koule 4');
-    await press(again, 'form.save');
+    await press(again, 'form.saveDraft');
     await waitFor(() => expect(where()).toBe('/models/m9'));
     expect(puts().map((p) => p.version)).toEqual([1, 3]);
   });
@@ -1019,7 +1076,7 @@ describe('a failed publish after a saved edit (#525)', () => {
       await press(user, 'form.publish');
       await failureShown();
 
-      await press(user, 'form.save');
+      await press(user, 'form.saveDraft');
       await screen.findByRole('alertdialog', { name: t('conflict.title') });
       expect(puts().map((p) => p.version)).toEqual([1, 2]);
       expect(server.name).toBe('Koule od Dany');
@@ -1056,7 +1113,7 @@ describe('a failed publish after a saved edit (#525)', () => {
       await failureShown();
 
       await addImage(user, 'druhy.png');
-      await press(user, 'form.save');
+      await press(user, 'form.saveDraft');
       const dialog = await screen.findByRole('alertdialog', { name: t('form.impact.title') });
       expect(dialog.textContent).toContain(t('form.impact.removed.area', { name: 'Hlavice', texture: 'Kůže' }));
     } finally {
@@ -1173,7 +1230,7 @@ describe('a failed publish after a saved edit (#525)', () => {
     const restore = around((_, path) => (path === '/api/models/m9/impact' ? lost() : undefined));
     try {
       await addImage(user, 'prvni.png');
-      await press(user, 'form.save');
+      await press(user, 'form.saveDraft');
       expect(await screen.findByText(t('form.saveFailed'))).toBeTruthy();
       expect(notice()).toBeNull();
     } finally {
@@ -1195,7 +1252,7 @@ describe('a failed publish after a saved edit (#525)', () => {
         : undefined,
     );
     try {
-      await press(user, 'form.save');
+      await press(user, 'form.saveDraft');
       await press(user, 'form.impact.back');
       await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
       expect(screen.queryByText(t('form.saveFailed'))).toBeNull();
@@ -1222,7 +1279,7 @@ describe('a failed publish after a saved edit (#525)', () => {
     server = { ...model, state: 'published' };
     const user = await open();
     await rename(user, 'Nová koule');
-    await press(user, 'form.publish');
+    await press(user, 'form.save');
     await waitFor(() => expect(where()).toBe('/models/m9'));
     expect(puts().map((p) => p.version)).toEqual([1]);
     expect(publishVersions()).toEqual([]);
@@ -1258,7 +1315,7 @@ describe('a failed publish after a saved edit (#525)', () => {
       const user = await open();
       await addImage(user, 'prvni.png');
       processingEnds(outcome);
-      await press(user, 'form.save');
+      await press(user, 'form.saveDraft');
       expect(await screen.findByText(failedTitle(outcome))).toBeTruthy();
       return user;
     };
@@ -1269,7 +1326,7 @@ describe('a failed publish after a saved edit (#525)', () => {
 
     it.each(outcomes)('%s: the next save goes on from the raised version, without a conflict', async (outcome) => {
       const user = await failedSave(outcome);
-      await press(user, 'form.save');
+      await press(user, 'form.saveDraft');
       await done();
       expect(conflict()).toBeNull();
       expect(puts().map((p) => p.version)).toEqual([1, 2]);
@@ -1279,7 +1336,7 @@ describe('a failed publish after a saved edit (#525)', () => {
     it.each(outcomes)('%s: a change by someone else still opens the conflict dialog', async (outcome) => {
       const user = await failedSave(outcome);
       server = { ...server, name: 'Koule od Dany', version: 3 };
-      await press(user, 'form.save');
+      await press(user, 'form.saveDraft');
       await screen.findByRole('alertdialog', { name: t('conflict.title') });
       expect(server.name).toBe('Koule od Dany');
     });
@@ -1296,11 +1353,11 @@ describe('a failed publish after a saved edit (#525)', () => {
     it('not known stays not known when the next processing fails', async () => {
       const user = await failedSave('superseded');
       processingEnds('failed');
-      await press(user, 'form.save');
+      await press(user, 'form.saveDraft');
       await waitFor(() => expect(puts()).toHaveLength(2));
       expect(await screen.findByText(failedTitle('failed'))).toBeTruthy();
       await removeImage(user);
-      await press(user, 'form.save');
+      await press(user, 'form.saveDraft');
       await done();
       expect(puts()[2]).toHaveProperty('files');
     });
@@ -1328,7 +1385,7 @@ describe('a failed publish after a saved edit (#525)', () => {
           ? Promise.resolve(json({ type: 'x', title: 'x', status: 422, code: 'VALIDATION_FAILED', errors }, 422))
           : undefined,
       );
-      await press(user, 'form.save');
+      await press(user, 'form.saveDraft');
       const text = (code: string) => screen.queryByText(problemMessage(i18n, { code }), { exact: false });
       const gone = () => screen.queryByText(t('form.fileGone.unnamed'));
       await waitFor(() => expect(running ? text('MODEL_PROCESSING') : gone()).toBeTruthy());
@@ -1342,7 +1399,7 @@ describe('a failed publish after a saved edit (#525)', () => {
     it('not known: the files are sent again, also when they look like the old ones', async () => {
       const user = await failedSave('superseded');
       await removeImage(user);
-      await press(user, 'form.save');
+      await press(user, 'form.saveDraft');
       await done();
       expect(puts().map((p) => p.version)).toEqual([1, 2]);
       expect(puts()[1]!.files!.relatedFiles).toEqual([]);
@@ -1414,12 +1471,15 @@ describe('a failed publish after a saved edit (#525)', () => {
       await press(user, 'form.publish');
       await waitFor(() => expect(publishVersions()).toEqual([2]));
       await user.type(await nameField(), ' 2');
+      // The keyboard is on "Publikovat" when the model turns out published: it stays on the button that is left.
+      document.querySelector<HTMLElement>('[data-save-button="main"]')!.focus();
       await act(async () => drop());
       await waitFor(() => expect(badge('state.published')).toBe(true));
       await waitFor(() => expect(where()).toBe('/models/m9/edit'));
       expect(await nameField()).toHaveProperty('value', 'Nová koule 2');
       expect(window.dispatchEvent(new Event(LEAVE_GUARD_CHECK_EVENT, { cancelable: true }))).toBe(false);
       expect(notice()).toBeNull();
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: t('form.save') }));
 
       await press(user, 'form.save');
       await done();
@@ -1432,7 +1492,7 @@ describe('a failed publish after a saved edit (#525)', () => {
 
     it.each([
       ['publishing again', 'form.publish'],
-      ['saving', 'form.save'],
+      ['saving', 'form.saveDraft'],
     ])('stored, the model cannot be read: the result is not known; %s goes through', async (_, button) => {
       publishAnswers = [storedButLost()];
       const user = await open();
@@ -1445,11 +1505,11 @@ describe('a failed publish after a saved edit (#525)', () => {
       expect(await nameField()).toHaveProperty('value', 'Nová koule');
       restore();
 
-      if (button === 'form.save') await rename(user, 'Koule 2');
+      if (button === 'form.saveDraft') await rename(user, 'Koule 2');
       await press(user, button);
       await done();
       expect(conflict()).toBeNull();
-      expect(puts().map((p) => p.version)).toEqual(button === 'form.save' ? [1, 3] : [1]);
+      expect(puts().map((p) => p.version)).toEqual(button === 'form.saveDraft' ? [1, 3] : [1]);
     });
 
     it('still not readable at the next try: nothing is claimed and nothing typed is lost', async () => {
@@ -1462,7 +1522,7 @@ describe('a failed publish after a saved edit (#525)', () => {
       await rename(user, 'Koule 2');
       const reads = () => calls('GET', '/api/models/m9');
       const before = reads();
-      await press(user, 'form.save');
+      await press(user, 'form.saveDraft');
       await waitFor(() => expect(reads()).toBe(before + 1));
       await unknownShown();
       expect(screen.queryByText(t('form.saveFailed'))).toBeNull();
@@ -1494,7 +1554,7 @@ describe('a failed publish after a saved edit (#525)', () => {
       restore();
       around((_, path) => (path === '/api/models/m9/impact' ? lost() : undefined));
       await addImage(user, 'prvni.png');
-      await press(user, 'form.save');
+      await press(user, 'form.saveDraft');
       await waitFor(() => expect(calls('POST', '/api/models/m9/impact')).toBe(1));
       await unknownShown();
       expect(screen.queryByText(t('form.saveFailed'))).toBeNull();
@@ -1512,52 +1572,6 @@ describe('a failed publish after a saved edit (#525)', () => {
       await failureShown();
       expect(badge('state.draft')).toBe(true);
       expect(badge('state.unknown')).toBe(false);
-    });
-
-    it('a published model, its publish stored without an answer: finishes', async () => {
-      server = { ...model, state: 'published' };
-      publishAnswers = [network];
-      const user = await open();
-      await press(user, 'form.publish');
-      await done();
-      expect(publishVersions()).toEqual([1]);
-    });
-
-    it('a published model: someone else’s save during an unanswered publish is not taken over', async () => {
-      server = { ...model, state: 'published' };
-      let drop!: () => void;
-      publishAnswers = [
-        () =>
-          new Promise<Response>((_, reject) => {
-            server = { ...server, name: 'Koule od Dany', version: 2 };
-            drop = () => reject(new TypeError('Failed to fetch'));
-          }),
-      ];
-      const user = await open();
-      await press(user, 'form.publish');
-      await waitFor(() => expect(publishVersions()).toEqual([1]));
-      await user.type(await nameField(), ' moje');
-      await act(async () => drop());
-      await screen.findByRole('alertdialog', { name: t('conflict.title') });
-      await press(user, 'conflict.back');
-      await press(user, 'form.save');
-      await screen.findByRole('alertdialog', { name: t('conflict.title') });
-      expect(server.name).toBe('Koule od Dany');
-    });
-
-    it('a published model that could not be read: someone else’s save still conflicts at the next save', async () => {
-      server = { ...model, state: 'published' };
-      publishAnswers = [network];
-      const user = await open();
-      const restore = failReads();
-      await press(user, 'form.publish');
-      expect(await screen.findByText(t('form.saveFailed'))).toBeTruthy();
-      restore();
-      server = { ...server, name: 'Koule od Dany', version: 2 };
-      await rename(user, 'Koule moje');
-      await press(user, 'form.save');
-      await screen.findByRole('alertdialog', { name: t('conflict.title') });
-      expect(server.name).toBe('Koule od Dany');
     });
 
     it('not stored, the model cannot be read: publishing again publishes it', async () => {
@@ -1613,7 +1627,7 @@ describe('a failed publish after a saved edit (#525)', () => {
       restore();
       server = { ...server, name: 'Koule od Dany', state: 'published', version: 4 };
       await rename(user, 'Moje koule');
-      await press(user, 'form.save');
+      await press(user, 'form.saveDraft');
       await screen.findByRole('alertdialog', { name: t('conflict.title') });
       expect(server.name).toBe('Koule od Dany');
     });
@@ -1809,7 +1823,7 @@ describe('a save that ends after the author left the form (#574)', () => {
     });
     const user = await openStored();
     await user.type(await nameField(), '!');
-    await press(user, 'form.save');
+    await press(user, 'form.saveDraft');
     await waitFor(() => expect(calls('PUT', '/api/models/m9')).toBe(1));
     await leaveAndFinish(user, request.open);
     expect(server.name).toBe('Koule!');
@@ -1820,7 +1834,7 @@ describe('a save that ends after the author left the form (#574)', () => {
     const user = await openStored();
     await user.type(await nameField(), '!');
     vi.mocked(showToast).mockClear();
-    await press(user, 'form.save');
+    await press(user, 'form.saveDraft');
     await waitFor(() => expect(where()).toBe('/models/m9'));
     expect(toasts()).toStrictEqual([[{ tone: 'success', title: t('form.saved') }]]);
   });
@@ -1859,17 +1873,6 @@ describe('a save that ends after the author left the form (#574)', () => {
     await waitFor(() => expect(publishes()).toBe(1));
     await leaveAndFinish(user, request.open);
     expect(toasts()).toStrictEqual(warning('form.publishFailed.title', 'Koule'));
-  });
-
-  it('publish of an unchanged published model refused: it is not called a draft', async () => {
-    server = { ...model, state: 'published' };
-    const request = held();
-    publishAnswers = [request.then(status(409, 'VERSION_CONFLICT'))];
-    const user = await openStored();
-    await press(user, 'form.publish');
-    await waitFor(() => expect(publishes()).toBe(1));
-    await leaveAndFinish(user, request.open);
-    expect(toasts()).toStrictEqual([]);
   });
 
   it('the read before the next publish gets no answer: the warning does not claim a failure', async () => {
@@ -1969,7 +1972,7 @@ describe('a save that ends after the author left the form (#574)', () => {
       const open = holding('PUT', '/api/models/m9', answer);
       const user = await openStored();
       await user.type(await nameField(), '!');
-      await press(user, 'form.save');
+      await press(user, 'form.saveDraft');
       await waitFor(() => expect(calls('PUT', '/api/models/m9')).toBe(1));
       await leaveAndFinish(user, open);
       expect(toasts()).toStrictEqual(warning(title, 'Koule!'));
@@ -2015,6 +2018,159 @@ describe('a save that ends after the author left the form (#574)', () => {
       return request.open;
     };
 
+    it('a create already done, not named: not known (#1050)', async () => {
+      const open = holding('POST', '/api/models', status(409, 'REQUEST_ALREADY_DONE'));
+      await createAndLeave(open, () => expect(calls('POST', '/api/models')).toBe(1));
+      expect(toasts()).toStrictEqual(warning('form.left.saveUnknown', 'Koule'));
+    });
+
+    it('an edit without an answer, then signed out: not known (#1050)', async () => {
+      const open = holding('PUT', '/api/models/m9', () => {
+        api.mockImplementation(status(401, 'UNAUTHENTICATED'));
+        return lost();
+      });
+      const user = await openStored();
+      await user.type(await nameField(), '!');
+      await press(user, 'form.saveDraft');
+      await waitFor(() => expect(calls('PUT', '/api/models/m9')).toBe(1));
+      await leaveAndFinish(user, open);
+      // The author closes the dialog of the ended sign-in: the waiting read gets its 401.
+      await act(async () => {
+        getAuthClient().dismissReauthentication();
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      });
+      await fakeAuth(tokensFor('alice-sub', ['student', 'teacher'], 'alice')).restore();
+      expect(toasts()).toStrictEqual(warning('form.left.saveUnknown', 'Koule!'));
+    });
+
+    it('an earlier lost edit that cannot be read before the next one: not known (#1050)', async () => {
+      api.mockImplementation((input, init) => {
+        const path = new URL(String(input), 'https://app').pathname;
+        const method = init?.method ?? 'GET';
+        if (path === '/api/models/m9' && method === 'PUT') return lost();
+        return path === '/api/models/m9' && calls('PUT', path) > 0 ? outage() : real(input, init);
+      });
+      const user = await openStored();
+      await user.type(await nameField(), '!');
+      await press(user, 'form.saveDraft');
+      await screen.findByText(t('form.left.saveUnknown'));
+      const open = holding('GET', '/api/models/m9', outage);
+      await press(user, 'form.saveDraft');
+      await leaveAndFinish(user, open);
+      expect(toasts()).toStrictEqual(warning('form.left.saveUnknown', 'Koule!'));
+      expect(calls('PUT', '/api/models/m9')).toBe(1);
+    });
+
+    const addImage = async (user: ReturnType<typeof userEvent.setup>) => {
+      await user.upload(document.querySelector<HTMLInputElement>('input[type="file"]')!, png('prvni.png'));
+      await waitFor(() =>
+        expect(screen.getByRole('button', { name: t('form.saveDraft') })).toHaveProperty('disabled', false),
+      );
+    };
+    /** The author closes the dialog of the ended sign-in, so the waiting request gets its 401; then signs in again. */
+    const giveUpSigningIn = async () => {
+      await act(async () => {
+        getAuthClient().dismissReauthentication();
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      });
+      await fakeAuth(tokensFor('alice-sub', ['student', 'teacher'], 'alice')).restore();
+    };
+    const signedOut = () => {
+      const answer = status(401, 'UNAUTHENTICATED');
+      api.mockImplementation(answer);
+      return answer();
+    };
+
+    it('an edit answered by the ended sign-in: not saved (#1050)', async () => {
+      const open = holding('PUT', '/api/models/m9', signedOut);
+      const user = await openStored();
+      await user.type(await nameField(), '!');
+      await press(user, 'form.saveDraft');
+      await waitFor(() => expect(calls('PUT', '/api/models/m9')).toBe(1));
+      await leaveAndFinish(user, open);
+      await giveUpSigningIn();
+      expect(toasts()).toStrictEqual(warning('form.left.notSaved', 'Koule!'));
+    });
+
+    it('a repeated create answered by the ended sign-in: not known (#1050)', async () => {
+      window.history.replaceState(null, '', '/models/new');
+      lostCreates = 1;
+      const user = await fillForm(objWithUv());
+      await press(user, 'form.saveDraft');
+      await screen.findByText(t('form.saveFailed'));
+      const open = holding('POST', '/api/models', signedOut);
+      await press(user, 'form.saveDraft');
+      await waitFor(() => expect(calls('POST', '/api/models')).toBe(2));
+      await act(async () => void (await goTo('/models')));
+      vi.mocked(showToast).mockClear();
+      await act(async () => open());
+      await giveUpSigningIn();
+      expect(toasts()).toStrictEqual(warning('form.left.saveUnknown', 'Koule'));
+    });
+
+    /** A PUT and every read after it are lost, until `after` answers the reads. */
+    const loseEdit = () => {
+      const state: { read: () => Promise<Response>; put: boolean } = { read: lost, put: true };
+      api.mockImplementation((input, init) => {
+        const path = new URL(String(input), 'https://app').pathname;
+        const method = init?.method ?? 'GET';
+        if (path === '/api/models/m9' && method === 'PUT' && state.put) return lost();
+        const read = path === '/api/models/m9' && method === 'GET' && calls('PUT', path) > 0;
+        return read ? state.read() : real(input, init);
+      });
+      return state;
+    };
+
+    it('an earlier lost edit, the read before the next one refused: not saved (#1050)', async () => {
+      const server = loseEdit();
+      const user = await openStored();
+      await user.type(await nameField(), '!');
+      await press(user, 'form.saveDraft');
+      await screen.findByText(t('form.left.saveUnknown'));
+      const request = held();
+      server.read = request.then(status(403, 'NOT_PERMITTED'));
+      await press(user, 'form.saveDraft');
+      await leaveAndFinish(user, request.open);
+      expect(toasts()).toStrictEqual(warning('form.left.notSaved', 'Koule!'));
+    });
+
+    it('an earlier lost edit whose files are still processed: not known (#1050)', async () => {
+      const server = loseEdit();
+      const user = await openStored();
+      await addImage(user);
+      await press(user, 'form.saveDraft');
+      await screen.findByText(t('form.left.saveUnknown'));
+      const request = held();
+      server.read = request.then(async () => json({ ...model, version: 2, processingState: 'processing' }));
+      await press(user, 'form.saveDraft');
+      await leaveAndFinish(user, request.open);
+      expect(toasts()).toStrictEqual(warning('form.left.saveUnknown', 'Koule'));
+    });
+
+    it('a lost edit and a lost publish, then a read that gets no answer: not known (#1050)', async () => {
+      const server = loseEdit();
+      const user = await openStored();
+      await user.type(await nameField(), '!');
+      await press(user, 'form.saveDraft');
+      await screen.findByText(t('form.left.saveUnknown'));
+      server.read = () => Promise.resolve(json(model));
+      await user.type(await nameField(), '{Backspace}');
+      publishAnswers = [
+        () => {
+          server.read = lost;
+          return lost();
+        },
+      ];
+      await press(user, 'form.publish');
+      await screen.findByText(t('form.publishUnknown.title'));
+      const request = held();
+      server.read = request.then(lost);
+      await user.type(await nameField(), '?');
+      await press(user, 'form.saveDraft');
+      await leaveAndFinish(user, request.open);
+      expect(toasts()).toStrictEqual(warning('form.left.saveUnknown', 'Koule?'));
+    });
+
     it.each<[Outcome, string]>([
       ['failed', 'form.left.filesFailed'],
       ['superseded', 'form.left.filesUnknown'],
@@ -2027,7 +2183,7 @@ describe('a save that ends after the author left the form (#574)', () => {
       const open = processing(outcome);
       const user = await openStored();
       await user.type(await nameField(), '!');
-      await press(user, 'form.save');
+      await press(user, 'form.saveDraft');
       await waitFor(() => expect(followOperation).toHaveBeenLastCalledWith('proc', expect.anything()));
       await leaveAndFinish(user, open);
       expect(toasts()).toStrictEqual(warning(title, 'Koule!'));
@@ -2049,12 +2205,6 @@ describe('a save that ends after the author left the form (#574)', () => {
       expect(toasts()).toStrictEqual(warning(title, 'Koule'));
     });
 
-    const addImage = async (user: ReturnType<typeof userEvent.setup>) => {
-      await user.upload(document.querySelector<HTMLInputElement>('input[type="file"]')!, png('prvni.png'));
-      await waitFor(() =>
-        expect(screen.getByRole('button', { name: t('form.save') })).toHaveProperty('disabled', false),
-      );
-    };
     const impact = () =>
       Promise.resolve(
         json({
@@ -2073,11 +2223,30 @@ describe('a save that ends after the author left the form (#574)', () => {
       const open = holding('POST', '/api/models/m9/impact', answer);
       const user = await openStored();
       await addImage(user);
-      await press(user, 'form.save');
+      await press(user, 'form.saveDraft');
       await waitFor(() => expect(calls('POST', '/api/models/m9/impact')).toBe(1));
       await leaveAndFinish(user, open);
       expect(calls('PUT', '/api/models/m9')).toBe(0);
       expect(toasts()).toStrictEqual(warning('form.left.notSaved', 'Koule'));
+    });
+
+    it('the preview of new files after a lost edit gets no answer: not known (#1050)', async () => {
+      api.mockImplementation((input, init) => {
+        const path = new URL(String(input), 'https://app').pathname;
+        const method = init?.method ?? 'GET';
+        if (path === '/api/models/m9' && method === 'PUT') return lost();
+        return path === '/api/models/m9' && calls('PUT', path) > 0 ? lost() : real(input, init);
+      });
+      const user = await openStored();
+      await user.type(await nameField(), '!');
+      await press(user, 'form.saveDraft');
+      await screen.findByText(t('form.left.saveUnknown'));
+      const open = holding('POST', '/api/models/m9/impact', lost);
+      await addImage(user);
+      await press(user, 'form.saveDraft');
+      await waitFor(() => expect(calls('POST', '/api/models/m9/impact')).toBe(1));
+      await leaveAndFinish(user, open);
+      expect(toasts()).toStrictEqual(warning('form.left.saveUnknown', 'Koule!'));
     });
 
     it('the read before a save after a lost publish gets no answer: the edit is not saved', async () => {
@@ -2101,7 +2270,7 @@ describe('a save that ends after the author left the form (#574)', () => {
       await screen.findByText(t('form.publishUnknown.title'));
       reads = 'held';
       await user.type(await nameField(), '!');
-      await press(user, 'form.save');
+      await press(user, 'form.saveDraft');
       await leaveAndFinish(user, request.open);
       expect(calls('PUT', '/api/models/m9')).toBe(0);
       expect(toasts()).toStrictEqual(warning('form.left.notSaved', 'Koule!'));
@@ -2127,7 +2296,7 @@ describe('a save over the rate limit (429 of the gateway, no problem body)', () 
     await user.clear(name);
     await user.type(name, 'Koule 2');
     api.mockImplementationOnce(async () => limited());
-    await user.click(screen.getByRole('button', { name: t('form.save') }));
+    await user.click(screen.getByRole('button', { name: t('form.saveDraft') }));
     expect(await screen.findByText(i18n.t('common:serverBusy'))).toBeTruthy();
     expect(name.value).toBe('Koule 2');
   });
@@ -2196,13 +2365,13 @@ describe('text typed while a save runs, and a save without an answer (#590, #565
     const user = await open();
     await user.type(nameField(), ' jedna');
     const answer = hold();
-    await press(user, 'form.save');
+    await press(user, 'form.saveDraft');
     await user.type(nameField(), ' dvě');
     await answer();
     await waitFor(() => expect(titles()).toEqual([t('form.savedEarlier')]));
     await waitFor(() => expect(where()).toBe('/models/m9/edit'));
     expect(nameField().value).toBe('Koule jedna dvě');
-    await press(user, 'form.save');
+    await press(user, 'form.saveDraft');
     await waitFor(() => expect(where()).toBe('/models/m9'));
     expect(puts().map((p) => p.version)).toEqual([1, 2]);
     expect(server.name).toBe('Koule jedna dvě');
@@ -2223,7 +2392,7 @@ describe('text typed while a save runs, and a save without an answer (#590, #565
       // The fake's publish changes nothing: what it holds is version 1 of the new model.
       server = { ...server, state: button === 'form.publish' ? 'published' : 'draft' };
       const version = server.version;
-      await press(user, 'form.save');
+      await press(user, button === 'form.publish' ? 'form.save' : 'form.saveDraft');
       await waitFor(() => expect(puts()).toHaveLength(1));
       expect(puts()[0]).toMatchObject({ name: 'Koule dál', version });
     },
@@ -2243,7 +2412,7 @@ describe('text typed while a save runs, and a save without an answer (#590, #565
     if (code === 'VERSION_CONFLICT') await user.keyboard('{Escape}');
     expect(screen.getByTestId('where').textContent).toBe('/models/m9/edit');
     expect(nameField().value).toBe('Koule dál');
-    await press(user, 'form.save');
+    await press(user, 'form.saveDraft');
     await waitFor(() => expect(puts()).toHaveLength(1));
     expect(puts()[0]).toMatchObject({ name: 'Koule dál', version: 1 });
   });
@@ -2252,7 +2421,7 @@ describe('text typed while a save runs, and a save without an answer (#590, #565
     const user = await open();
     await user.type(nameField(), ' moje');
     lose = how;
-    await press(user, 'form.save');
+    await press(user, 'form.saveDraft');
     return user;
   }
 
@@ -2265,7 +2434,7 @@ describe('text typed while a save runs, and a save without an answer (#590, #565
     lose = how;
     readFails = fails;
     const answer = hold();
-    const save = screen.getByRole('button', { name: t('form.save') });
+    const save = screen.getByRole('button', { name: t('form.saveDraft') });
     await user.click(save);
     await waitFor(() => expect(puts()).toHaveLength(1));
     // A browser moves the focus of a disabled button to <body>; jsdom does not.
@@ -2313,14 +2482,16 @@ describe('text typed while a save runs, and a save without an answer (#590, #565
       // The disabled button loses the focus in a browser: the dialog has nothing to give it back to. Blurred while
       // the save is held, as jsdom keeps the focus there.
       const answer = hold();
-      await press(user, 'form.save');
+      await press(user, 'form.saveDraft');
       (document.activeElement as HTMLElement).blur();
       await answer();
       const dialog = await screen.findByRole('alertdialog', { name: t('conflict.title') });
       expect(within(dialog).getByText(t('conflict.lostText'))).toBeTruthy();
       if (how === 'Escape') await user.keyboard('{Escape}');
       else await user.click(within(dialog).getByRole('button', { name: t(how) }));
-      await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: t('form.save') })));
+      await waitFor(() =>
+        expect(document.activeElement).toBe(screen.getByRole('button', { name: t('form.saveDraft') })),
+      );
     },
   );
 
@@ -2333,7 +2504,7 @@ describe('text typed while a save runs, and a save without an answer (#590, #565
   it('an edit without an answer that was not stored says so', async () => {
     const user = await loseSave('not stored');
     expect(await screen.findByText(t('form.notSaved.text'))).toBeTruthy();
-    await press(user, 'form.save');
+    await press(user, 'form.saveDraft');
     await waitFor(() => expect(where()).toBe('/models/m9'));
     expect(puts().map((p) => p.version)).toEqual([1, 1]);
   });
@@ -2355,7 +2526,7 @@ describe('text typed while a save runs, and a save without an answer (#590, #565
     expect(await screen.findByText(t('form.saveUnknown.text'))).toBeTruthy();
     expect(screen.getByText(t('form.left.saveUnknown'))).toBeTruthy();
     readFails = false;
-    await press(user, 'form.save');
+    await press(user, 'form.saveDraft');
     await waitFor(() => expect(where()).toBe('/models/m9'));
     expect(puts().map((p) => p.version)).toEqual([1, how === 'stored' ? 2 : 1]);
   });
@@ -2497,7 +2668,7 @@ describe('what is said and compared after a model save (#590, #583)', () => {
       if (init?.method === 'PUT') return versionConflict();
       return fake(input, init);
     });
-    await press(user, 'form.save');
+    await press(user, 'form.saveDraft');
     const dialog = await screen.findByRole('alertdialog', { name: t('conflict.title') });
     api.mockImplementation(async () => json({ type: 'x', title: 'x', status: 500, code: 'INTERNAL_ERROR' }, 500));
     await user.click(within(dialog).getByRole('button', { name: t('conflict.reload') }));
@@ -2522,7 +2693,7 @@ describe('what is said and compared after a model save (#590, #583)', () => {
     await user.type(nameField(), ' jedna');
     const offline = () => Promise.reject(new TypeError('Failed to fetch'));
     api.mockImplementation(offline);
-    await press(user, 'form.save');
+    await press(user, 'form.saveDraft');
     const noConnection = i18n.t('common:noConnection');
     const server500 = i18n.t('common:problem.INTERNAL_ERROR');
     // The end of this save is not known: its own text stays.
@@ -2543,7 +2714,7 @@ describe('what is said and compared after a model save (#590, #583)', () => {
     await screen.findByRole('textbox', { name: t('form.name') });
     await user.type(nameField(), ' jedna');
     api.mockImplementation(async (input, init) => (init?.method === 'PUT' ? versionConflict() : fake(input, init)));
-    await press(user, 'form.save');
+    await press(user, 'form.saveDraft');
     const dialog = await screen.findByRole('alertdialog', { name: t('conflict.title') });
     api.mockImplementation(async (input, init) => (init?.method === 'PUT' ? fake(input, init) : reload()));
     await user.click(within(dialog).getByRole('button', { name: t('conflict.reload') }));
@@ -2577,7 +2748,7 @@ describe('what is said and compared after a model save (#590, #583)', () => {
         ? json({ type: 'x', title: 'x', status: 422, code: 'VALIDATION_FAILED' }, 422)
         : fake(input, init),
     );
-    await press(user, 'form.save');
+    await press(user, 'form.saveDraft');
     expect(await screen.findByText(t('form.saveFailed'))).toBeTruthy();
     expect(screen.queryByText(t('detail.error'))).toBeNull();
     api.mockImplementation(fake);
@@ -2598,7 +2769,7 @@ describe('what is said and compared after a model save (#590, #583)', () => {
     );
     const user = userEvent.setup();
     await user.type(nameField(), ' dál');
-    await press(user, 'form.save');
+    await press(user, 'form.saveDraft');
     expect(await screen.findByText(t('form.saveFailed'))).toBeTruthy();
     expect(screen.queryByText(t('form.reloaded.title'))).toBeNull();
     api.mockImplementation(fake);
@@ -2618,7 +2789,7 @@ describe('what is said and compared after a model save (#590, #583)', () => {
     const user = await open();
     await user.type(nameField(), ' jedna');
     const answer = hold();
-    await press(user, 'form.save');
+    await press(user, 'form.saveDraft');
     await addImage(user, 'kuze.png');
     await answer();
     await waitFor(() => expect(titles()).toEqual([t('form.savedEarlier')]));
@@ -2631,7 +2802,7 @@ describe('what is said and compared after a model save (#590, #583)', () => {
     await addImage(user, 'sval.png');
     await waitFor(() => expect(screen.getAllByRole('radio', { checked: false }).length).toBeGreaterThan(0));
     const answer = hold();
-    await press(user, 'form.save');
+    await press(user, 'form.saveDraft');
     const other = screen
       .getAllByRole('radio', { checked: false })
       .find((radio) => radio.closest('li')?.textContent?.includes('sval.png'))!;
@@ -2645,7 +2816,7 @@ describe('what is said and compared after a model save (#590, #583)', () => {
     await addImage(user, 'kuze.png');
     await user.type(nameField(), ' jedna');
     const answer = hold();
-    await press(user, 'form.save');
+    await press(user, 'form.saveDraft');
     await user.type(nameField(), ' dvě');
     await answer();
     await waitFor(() => expect(titles()).toEqual([t('form.savedEarlier')]));
@@ -2662,7 +2833,7 @@ describe('what is said and compared after a model save (#590, #583)', () => {
       throw new TypeError('Failed to fetch');
     });
     await addImage(user, 'sval.png');
-    await press(user, 'form.save');
+    await press(user, 'form.saveDraft');
     expect(await screen.findByText(t('form.left.filesFailed'))).toBeTruthy();
     expect(screen.queryByRole('alertdialog')).toBeNull();
   });
@@ -2677,7 +2848,7 @@ describe('#715: leaving the model form while its save is on its way', () => {
     const user = userEvent.setup();
     render(remote(i18n, '/models/m9/edit'));
     await user.type(await screen.findByRole('textbox', { name: t('form.name') }), '!');
-    await user.click(screen.getByRole('button', { name: t('form.save') }));
+    await user.click(screen.getByRole('button', { name: t('form.saveDraft') }));
     await waitFor(() => expect(calls('PUT', '/api/models/m9')).toBe(1));
     // #764: the pressed button is not disabled, so the browser leaves the keyboard on it.
     const pressed = document.querySelector('[data-save-button="draft"]')!;
@@ -2698,7 +2869,7 @@ describe('#715: leaving the model form while its save is on its way', () => {
     const user = userEvent.setup();
     render(remote(i18n, '/models/m9/edit'));
     await user.type(await screen.findByRole('textbox', { name: t('form.name') }), '!');
-    const save = () => screen.getByRole('button', { name: t('form.save') });
+    const save = () => screen.getByRole('button', { name: t('form.saveDraft') });
     await user.click(save());
     await waitFor(() => expect(calls('PUT', '/api/models/m9')).toBeGreaterThan(0));
     // As a browser, which takes the focus from a disabled button (jsdom leaves it); then a way out as Back.
@@ -2756,5 +2927,78 @@ describe('the browser’s Back leaving the model form', () => {
     await user.click(await screen.findByRole('button', { name: t('form.leave.leave') }));
     await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/models'));
     expect(window.location.pathname).toBe('/models');
+  });
+});
+
+describe('the quiet check of the form (#994)', () => {
+  const panel = () => within(screen.getByRole('region', { name: t('check.title') }));
+
+  it('a new form says neutrally what is left; a refused save lists it by the buttons and marks the name', async () => {
+    const user = userEvent.setup();
+    render(remote(i18n, '/models/new'));
+    const name = await screen.findByRole('textbox', { name: t('form.name') });
+    const left = `${t('check.remaining')} ${t('check.todo.name')}, ${t('check.todo.file')}`;
+    expect(panel().getByRole('status').textContent).toBe(left);
+    expect(panel().queryByRole('button', { name: t('check.list') })).toBeNull();
+    expect(name.getAttribute('aria-invalid')).toBeNull();
+    await user.click(panel().getByRole('button', { name: t('check.todo.name') }));
+    expect(document.activeElement).toBe(name);
+
+    const save = screen.getByRole<HTMLButtonElement>('button', { name: t('form.saveDraft') });
+    expect(save.disabled).toBe(false);
+    await user.click(save);
+    const alert = screen.getByRole('alert');
+    expect(alert.textContent).toContain(t('form.blocked'));
+    expect(document.activeElement?.contains(alert)).toBe(true);
+    expect(within(alert).getByRole('button', { name: t('check.FORM_MODEL_MISSING') })).toBeTruthy();
+    expect(name.getAttribute('aria-invalid')).toBe('true');
+    expect(calls('POST', '/api/models')).toBe(0);
+
+    await user.click(within(alert).getByRole('button', { name: t('check.FORM_NAME_MISSING') }));
+    expect(document.activeElement).toBe(name);
+  });
+
+  /** The upload of the next file ends when the returned function is called. */
+  function heldUpload() {
+    const real = vi.mocked(uploadFile).getMockImplementation()!;
+    let end!: () => void;
+    vi.mocked(uploadFile).mockImplementationOnce(
+      (...args) => new Promise((done, failed) => (end = () => void real(...args).then(done, failed))),
+    );
+    return () => act(async () => end());
+  }
+  async function namedWithFile() {
+    const user = userEvent.setup();
+    render(remote(i18n, '/models/new'));
+    await user.type(await screen.findByRole('textbox', { name: t('form.name') }), 'n');
+    await user.upload(document.querySelector<HTMLInputElement>('input[type="file"]')!, objWithUv());
+    return user;
+  }
+
+  it('a file on its way is said neutrally, not counted as an error', async () => {
+    heldUpload();
+    await namedWithFile();
+    expect(await panel().findByText(t('check.waiting'))).toBeTruthy();
+    expect(panel().getByRole('status').textContent).not.toContain(t('form.checkSummary', { errors: 1, warnings: 0 }));
+  });
+
+  it('the refusal of a save during an upload goes away with it; the keyboard goes back to the pressed button', async () => {
+    const end = heldUpload();
+    const user = await namedWithFile();
+    const draft = screen.getByRole('button', { name: t('form.saveDraft') });
+    await user.click(draft);
+    expect(document.activeElement!.contains(screen.getByRole('alert'))).toBe(true);
+    await end();
+    await waitFor(() => expect(screen.queryByText(t('form.blocked'))).toBeNull());
+    expect(document.activeElement).toBe(draft);
+  });
+
+  it('with errors the line of the check says only the errors', () => {
+    expect(t('form.checkSummary', { errors: 2, warnings: 0 })).toBe('2 chyby brání uložení');
+  });
+
+  it('a model without a texture is said in words', () => {
+    expect(t('check.recognised', { type: 'OBJ', count: 0 })).toBe('Model rozpoznán: OBJ bez textury');
+    expect(t('check.recognised', { type: 'OBJ', count: 2 })).toBe('Model rozpoznán: OBJ s 2 texturami');
   });
 });

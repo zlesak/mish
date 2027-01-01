@@ -35,6 +35,8 @@ export interface ContentEditorHandle {
   focusBlock: (blockId: string, areaLink?: AreaLinkTarget) => void;
   /** Opens the subchapter of a block (`''` = the introduction) without taking the keyboard (CH-060). */
   showBlock: (blockId: string) => void;
+  /** Narrow windows: opens the panel of the outline, e.g. to reach what stands in it. */
+  showOutline: () => void;
   /** Wraps the current selection in an area link (`mark.texture-link`), or changes the link the caret is in. */
   insertAreaLink: (area: AreaRef) => void;
 }
@@ -60,8 +62,18 @@ export interface ContentEditorProps {
   onByPartChange: (byPart: boolean) => void;
   /** The shown subchapter's heading id (`''` = the introduction). */
   onPartChange: (key: string) => void;
-  /** What stands beside the text while editing by subchapter. */
+  /** The model of the chapter, above the outline. */
+  head?: ReactNode;
+  /** What stands in the outline under the shown part: its model. */
   aside?: ReactNode;
+  /** Subchapters with a model of their own, by heading id: its picture in the outline. */
+  thumbs?: ReadonlyMap<string, { modelId: string; pictureId?: string | null | undefined }>;
+  /** Where the outline goes: an element beside the editor, `null` until it is there; without it, above the text. */
+  sideSlot?: HTMLElement | null;
+  /** The subchapters (`''` = the introduction) that hold an error. */
+  faulty?: ReadonlySet<string>;
+  /** Those with a warning, marked more quietly. */
+  warned?: ReadonlySet<string>;
   /** The editor failed to start (the page shows "Editor se nepodařilo spustit"). */
   onError: (error: unknown) => void;
   ref?: Ref<ContentEditorHandle>;

@@ -4,27 +4,48 @@ import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from '@mish/i18n';
 import type { QuestionType } from '@mish/quiz-core';
 import { useFailureFocus } from '@mish/ui/notification';
-import { focusCandidates } from './check';
-import { focusField } from './fields';
-import { ADD_ANCHOR } from './QuestionsPanel';
+import { focusCandidates, questionOf } from './check';
+import { ADD_ANCHOR, BASICS, focusField } from './fields';
 import type { useQuizDraft } from './useQuizDraft';
 import type { useQuizSave } from './useQuizSave';
 
-type Focus = { kind: 'field'; candidates: readonly string[] } | { kind: 'move'; to: number; direction: 'up' | 'down' };
+/** What of a question, on its card or on its row of the outline, keeps the keyboard. */
+export type Control = 'title' | 'menu';
+/** Where a change was asked for: the card of the question, or its row in the outline. */
+export type Place = 'card' | 'row';
+
+type Focus =
+  | { kind: 'field'; candidates: readonly string[] }
+  | { kind: 'move'; place: Place; uid: string; control: Control }
+  /** "Vrátit zpět" where a question was deleted in the outline. */
+  | { kind: 'gone' }
+  /** Into the window, the keyboard stays. */
+  | { kind: 'scroll'; field: string };
+
+const MENU = '[data-control="menu"] button';
+const ON_CARD = { title: 'h3', menu: MENU };
+const ON_ROW = { title: '[data-outline-item]', menu: MENU };
 
 export interface EditorFocusInput {
   form: ReturnType<typeof useQuizDraft>;
   save: ReturnType<typeof useQuizSave>;
+  /** The field a link into the editor asked for (the detail's "Spojit s kapitolou"). */
+  arriveAt?: string | undefined;
   /** The form was started from the current version read again, or from a restored local draft. */
   reloaded: boolean;
   restored: boolean;
+  /** Every question is on the page, not only the chosen one. */
+  whole: boolean;
+  /** The outline stands in a panel: the way back of a deletion is beside the content, not in the outline. */
+  narrow: boolean;
 }
 
-export function useEditorFocus({ form, save, reloaded, restored }: EditorFocusInput) {
+export function useEditorFocus({ form, save, arriveAt, reloaded, restored, whole, narrow }: EditorFocusInput) {
   const { t } = useTranslation('quiz-editor');
   const { draft } = form;
   const [announcement, setAnnouncement] = useState('');
   const [focus, setFocus] = useState<Focus | null>(null);
+  const { undo } = form;
   const rootRef = useRef<HTMLDivElement>(null);
   const blockedRef = useRef<HTMLDivElement>(null);
   const publishFailedRef = useRef<HTMLDivElement>(null);
@@ -40,13 +61,18 @@ export function useEditorFocus({ form, save, reloaded, restored }: EditorFocusIn
       focusField(rootRef.current, focus.candidates);
       return;
     }
-    const section = rootRef.current.querySelector(`[data-field="/questions/${focus.to}"]`)?.closest('section');
-    const wanted = section?.querySelector<HTMLButtonElement>(`[data-card-move="${focus.direction}"]`);
-    const other = section?.querySelector<HTMLButtonElement>(
-      `[data-card-move="${focus.direction === 'up' ? 'down' : 'up'}"]`,
-    );
-    (wanted && !wanted.disabled ? wanted : other)?.focus();
-  }, [focus]);
+    // The outline of a narrow window stands in a panel, outside the editor's own element.
+    if (focus.kind === 'gone') document.querySelector<HTMLElement>('[data-outline-gone] button')?.focus();
+    else if (focus.kind === 'scroll') {
+      const target = rootRef.current.querySelector(`[data-field="${focus.field}"]`);
+      // One question at a time stands where the last one did: the page moves only when its top is out of sight.
+      if (target && (whole || target.getBoundingClientRect().top < 0)) target.scrollIntoView?.({ block: 'start' });
+    } else {
+      const attribute = focus.place === 'row' ? 'data-outline-row' : 'data-question';
+      const of = document.querySelector(`[${attribute}="${focus.uid}"]`);
+      of?.querySelector<HTMLElement>((focus.place === 'row' ? ON_ROW : ON_CARD)[focus.control])?.focus();
+    }
+  }, [focus, whole]);
 
   // #385: after a refused publish the button that had the focus was disabled: the notice saying what is left takes it
   // instead of <body>.
@@ -54,6 +80,15 @@ export function useEditorFocus({ form, save, reloaded, restored }: EditorFocusIn
   useEffect(() => {
     if (publishFailed) publishFailedRef.current?.focus();
   }, [publishFailed]);
+
+  // Only as the page opens, not for a form started again. In a task of its own, so it comes after the focus that the
+  // shell gives a new page.
+  useEffect(() => {
+    if (!arriveAt || reloaded || restored) return undefined;
+    const timer = setTimeout(() => setFocus({ kind: 'field', candidates: [arriveAt] }));
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line @eslint-react/exhaustive-deps, react-hooks/exhaustive-deps
+  }, []);
 
   // #432: "Načíst aktuální verzi" restarts the editor; the notice that the current version is loaded takes the focus
   // the dialog's button had.
@@ -101,29 +136,67 @@ export function useEditorFocus({ form, save, reloaded, restored }: EditorFocusIn
     setAnnouncement(t('announce.added', { n }));
     setFocus({ kind: 'field', candidates: [`/questions/${n - 1}`] });
   }
-  function removeQuestion(index: number) {
+  function removeQuestion(index: number, place: Place) {
     const left = draft.questions.length - 1;
     form.removeQuestion(index);
-    setAnnouncement(t('announce.removed', { n: index + 1 }));
-    setFocus({
-      kind: 'field',
-      candidates: left > 0 ? [`/questions/${Math.min(index, left - 1)}`, ADD_ANCHOR] : [ADD_ANCHOR],
-    });
+    const said = t('announce.removed', { n: index + 1 });
+    // From a card of a wide window the keyboard goes on in the content; the way back is in the outline only.
+    setAnnouncement(place === 'card' && !narrow ? `${said} ${t('announce.wayBack')}` : said);
+    // The row that was pressed is gone: its way back takes the keyboard. From the card it goes to the neighbour.
+    setFocus(
+      place === 'row'
+        ? { kind: 'gone' }
+        : {
+            kind: 'field',
+            candidates: left > 0 ? [`/questions/${Math.min(index, left - 1)}`, ADD_ANCHOR] : [ADD_ANCHOR],
+          },
+    );
   }
   function duplicateQuestion(index: number) {
     form.duplicateQuestion(index);
     setAnnouncement(t('announce.duplicated', { n: index + 2 }));
     setFocus({ kind: 'field', candidates: [`/questions/${index + 1}`] });
   }
-  function moveQuestion(from: number, to: number) {
+  const sayPlace = (to: number) => setAnnouncement(t('announce.moved', { n: to + 1, total: draft.questions.length }));
+  /** `control`: what keeps the keyboard, in the moved question. */
+  function moveQuestion(from: number, to: number, place: Place, control: Control) {
+    if (to === from || to < 0 || to >= draft.questions.length) return;
     form.moveQuestion(from, to);
-    setAnnouncement(t('announce.moved', { n: to + 1, total: draft.questions.length }));
-    setFocus({ kind: 'move', to, direction: to < from ? 'up' : 'down' });
+    sayPlace(to);
+    setFocus({ kind: 'move', place, uid: draft.questions[from]!.uid, control });
+  }
+  function undoChange(place: Place) {
+    if (!undo) return;
+    form.undoChange();
+    if (undo.kind === 'moved') {
+      sayPlace(undo.from);
+      setFocus({ kind: 'move', place, uid: undo.uid, control: 'title' });
+    } else {
+      setAnnouncement(t('announce.restored', { n: undo.index + 1 }));
+      setFocus(
+        place === 'row'
+          ? { kind: 'move', place, uid: undo.question.uid, control: 'title' }
+          : { kind: 'field', candidates: [`/questions/${undo.index}`] },
+      );
+    }
   }
 
-  /** Takes the keyboard to the field of a finding, opening its question first. */
+  /**
+   * Chooses a question (null: the name and the settings). The keyboard goes to its heading, or, with `stay`, remains
+   * where it is and only the heading comes into the window.
+   */
+  function open(uid: string | null, stay = false) {
+    form.show(uid);
+    const index = draft.questions.findIndex((q) => q.uid === uid);
+    const field = uid === null ? BASICS : `/questions/${index}`;
+    setFocus(stay ? { kind: 'scroll', field } : { kind: 'field', candidates: [field] });
+  }
+
+  /** Takes the keyboard to the field of a finding, showing its question or the settings first. */
   function showFinding(pointer: string) {
-    form.openCards([pointer]);
+    const index = questionOf(pointer);
+    if (index !== null) form.show(draft.questions[index]?.uid ?? null);
+    else if (pointer !== '/questions') form.show(null);
     setFocus({ kind: 'field', candidates: [...focusCandidates(pointer), ADD_ANCHOR] });
   }
 
@@ -140,8 +213,14 @@ export function useEditorFocus({ form, save, reloaded, restored }: EditorFocusIn
     removeQuestion,
     duplicateQuestion,
     moveQuestion,
+    undo,
+    undoChange,
+    open,
     showFinding,
     /** #443: the keyboard goes to the form's first field, not to <body>. */
-    toName: () => setFocus({ kind: 'field', candidates: ['/name'] }),
+    toName() {
+      form.show(null);
+      setFocus({ kind: 'field', candidates: ['/name'] });
+    },
   };
 }

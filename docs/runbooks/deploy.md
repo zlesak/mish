@@ -222,6 +222,34 @@ sám se nespraví a restart app nepomůže, úklid naráží na chybu v datech n
      import by založil druhou, v režimu přidání by obsah přidal podruhé. Import opakovat, jen když tam obsah není.
 3. V databázi nic ručně nepřepisovat ani nemazat: stav operace, modelu a souborů musí zůstat spolu v souladu.
 
+## Hledání chyby podle kódu
+
+Stránka chyby ukazuje pod nadpisem a textem **Kód pro správce** ve tvaru `3F9A-C21B`. Tlačítko „Kopírovat údaje“ dá
+uživateli do schránky kód, čas a adresu stránky; u odpovědi serveru nebo brány i celé id požadavku a stav (u obsahu,
+který nejde otevřít, stav ne: je v logu).
+
+**Jeden příkaz najde každý kód.** Zadejte ho tak, jak ho uživatel nadiktoval; na pomlčce a velikosti písmen nezáleží:
+
+```bash
+kod='3F9A-C21B'
+infra/deploy/compose.sh logs app nginx | grep -iE "(\"trace\.id\":\"|request_id=|\"mish\.rum\.fault\":\")${kod:0:4}-?${kod: -4}"
+```
+
+Co se našlo, říká, odkud kód je:
+
+| Řádek                    | Čí je kód                                                           | Co dál                                                                                                                                          |
+| ------------------------ | ------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| app, `trace.id`          | požadavek, na který odpovědělo API (prvních osm znaků `X-Request-Id`) | řádek `mish.http` nese stav, cestu a `user.id`; ostatní řádky se stejným `trace.id` říkají, co se stalo                                         |
+| nginx, `request_id=`     | požadavek, na který brána odpověděla sama (502, 503, 504, 429, 413)  | stav je v řádku; důvod bývá v sousedních řádcích `[error]` téhož času (`upstream`, `limiting requests`)                                         |
+| app, `mish.rum.fault`    | pád stránky nebo nenačtená část aplikace (kód vyrobil prohlížeč)     | řádek nese `error.type`, očištěný text chyby, šablonu stránky, verzi aplikace a prohlížeč; žádného uživatele                                    |
+
+Id od API je v logu brány taky (`request_id=`), takže u odpovědi app se najdou oba řádky.
+
+Kód z pádu prohlížeče se nenajde, když hlášení neodešlo: prohlížeč ztratil spojení, app
+nebo brána hlášení nepřijala (v logu nginx řádek `"POST /api/rum"` se stavem) nebo app zahodila dávku nad strop
+3 000 událostí za minutu (`rum rate cap reached`). Bez kódu jsou chyby přihlášení a odpovědi, které nedošly
+(výpadek sítě): tam hledejte podle času a adresy stránky v logu nginx.
+
 ## Seed data (D8, M2-14, M3-12, V11-11)
 
 Nový systém startuje bez dat starého systému (D8), staging-like stack proto dostane **ukázková seed data**: 3 modely
@@ -326,7 +354,8 @@ zápisu, a klient proto výsledek zápisu ověřuje čtením. `/api/health/ready
   velikost písmen (`location ~*`); app navíc směruje s rozlišením velikosti (`/api/Health/ready` → 404).
 - `POST /api/rum` (W12) má vlastní limit `zone=rum`: 20 r/s s burstem 100 na adresu (třída za jednou NAT adresou;
   objem hlídá strop událostí v app). Platí i pro `/api/rum/` a jinou velikost písmen; app směruje s rozlišením
-  velikosti i koncového lomítka (`/api/ping/` → 404).
+  velikosti i koncového lomítka (`/api/ping/` → 404). Do přístupového logu se zapisují jen nepřijaté dávky, bez
+  adresy počítače, stránky a prohlížeče, a chybové řádky nginx má tato cesta vypnuté (#1048).
 - gzip pro JS, CSS, JSON, SVG a JSON z API; nikdy pro `text/event-stream`.
 - SSE `/api/operations/{id}/events`: bez bufferu, `proxy_read_timeout 60s` (heartbeat app 15 s).
   Každé znovupřipojení SSE je nový požadavek v `limit_req zone=api` (100 r/s na adresu, burst 500), takže

@@ -17,6 +17,7 @@ export const routes = {
   edit: { path: ':quizId/edit', example: 'seed:quiz', role: 'teacher' },
   attempt: { path: ':quizId/attempt', example: 'sample-quiz' },
   overview: { path: ':quizId/results', example: 'seed:quiz', role: 'teacher' },
+  students: { path: ':quizId/results/students', example: 'seed:quiz', role: 'teacher' },
   results: { path: 'results' },
   result: { path: 'results/:resultId', example: 'sample-result' },
 } as const satisfies Record<string, RemoteRoute>;
@@ -32,6 +33,7 @@ export const hrefs = {
   edit: (basePath: string, quizId: string) => `${basePath}/${fill(routes.edit.path, { quizId })}`,
   attempt: (basePath: string, quizId: string) => `${basePath}/${fill(routes.attempt.path, { quizId })}`,
   overview: (basePath: string, quizId: string) => `${basePath}/${fill(routes.overview.path, { quizId })}`,
+  students: (basePath: string, quizId: string) => `${basePath}/${fill(routes.students.path, { quizId })}`,
   results: (basePath: string) => `${basePath}/${routes.results.path}`,
   result: (basePath: string, resultId: string) => `${basePath}/${fill(routes.result.path, { resultId })}`,
 };
@@ -41,6 +43,9 @@ export const hrefs = {
  * attempt (#714). The player removes it from the history entry at once.
  */
 export const START_STATE = { start: true } as const;
+
+/** The navigation state of "Spojit s kapitolou": the editor opens with the keyboard on the field of this finding. */
+export const JOIN_STATE = { field: '/chapterId' } as const;
 
 /**
  * For the `onClick` of a link that starts an attempt (#716): the address changes with the first press, before the next

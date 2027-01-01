@@ -70,13 +70,13 @@ describe('reader layout', () => {
     expect(WIDE_QUERY).toBe('(width >= 64rem)');
     const wide = reader.slice(reader.indexOf(`@media ${WIDE_QUERY}`));
     expect(declarations(wide, '.columns:not([data-plain])')['grid-template-columns']).toBe(
-      'minmax(min(26rem, 50%), 5fr) minmax(0, 7fr)',
+      'var(--side-panel, minmax(min(26rem, 50%), 5fr)) 0 minmax(0, 7fr)',
     );
     expect(declarations(wide, '.columns:not([data-plain]) .model')['position']).toBe('sticky');
   });
 
   it('#613: narrower, the scene sticks at the top in a window tall enough, 40 % of its height', () => {
-    const narrow = reader.slice(reader.indexOf('@media (width < 64rem) and (height >= 30rem)'));
+    const narrow = reader.slice(reader.indexOf('@media (width < 64rem) and (height >= 35rem) {\n  .columns:not'));
     const model = declarations(narrow, '.columns:not([data-plain], [data-collapsed], [data-enlarged]) .model');
     // The enlarged scene keeps the window's height (same specificity, later in the file): the 40 % are not for it.
     expect(narrow).not.toContain('.columns:not([data-plain], [data-collapsed]) .model {');
@@ -97,12 +97,12 @@ describe('reader layout', () => {
     const relative = [...reader.matchAll(/@media ([^{]+)\{[^@]*?\.model \{\s*position: relative;/g)].map((m) =>
       m[1]!.trim(),
     );
-    expect(relative).toEqual(['(width < 64rem) and (height >= 30rem)', '(width < 40rem) and (height < 30rem)']);
+    expect(relative).toEqual(['(width < 64rem) and (height >= 35rem)', '(width < 40rem) and (height < 35rem)']);
   });
 
   it('#613: narrower, the box of a notice keeps the height held for a model, the notice in its middle', () => {
     const narrow = reader.slice(reader.indexOf('/* A notice stands for the model'));
-    const tall = narrow.slice(narrow.indexOf('@media (width < 64rem) and (height >= 30rem)'));
+    const tall = narrow.slice(narrow.indexOf('@media (width < 64rem) and (height >= 35rem)'));
     const model = declarations(tall, '.columns:not([data-plain])[data-notice] .model');
     // At least that height, never exactly: at 200 % text the notice is not cut.
     expect(model['min-block-size']).toBe('var(--mish-scene-height-narrow, 40svh)');
@@ -136,15 +136,16 @@ describe('reader layout', () => {
   });
 
   it('#613: narrower, the stuck scene leaves before the bar at the end of the text reaches it', () => {
-    const narrow = reader.slice(reader.indexOf('@media (width < 64rem) and (height >= 30rem)'));
+    const narrow = reader.slice(reader.indexOf('@media (width < 64rem) and (height >= 35rem) {\n  .columns:not'));
     const stuck = '.columns:not([data-plain], [data-collapsed], [data-enlarged], [data-loose])';
     expect(declarations(narrow, `${stuck} .model`)['margin-block-end']).toBe('var(--reader-end)');
     expect(declarations(narrow, `${stuck} .textColumn`)['margin-block-start']).toBe('calc(-1 * var(--reader-end))');
     // An opened panel makes the scene tall: the bar rests in its place meanwhile.
     expect(
-      declarations(narrow, `.columns:has(.sceneBody button[aria-expanded='true']) .nextPrev[data-floating]`)[
-        'position'
-      ],
+      declarations(
+        narrow,
+        `.columns:has(.sceneBody button[aria-expanded='true']:not([data-toggletip] button)) .nextPrev[data-floating]`,
+      )['position'],
     ).toBe('static');
   });
 
@@ -180,8 +181,7 @@ describe('reader layout', () => {
 
   it('#825: on paper no controls: progress, "Obsah kapitoly", the step links and what belongs to the chapter', () => {
     const print = reader.slice(reader.lastIndexOf('@media print'));
-    const hidden =
-      '.progressBar,\n  .columns .toggle,\n  .columns .nextPrev,\n  .after,\n  .heading a,\n  .heading button';
+    const hidden = '.progressBar,\n  .columns .nextPrev,\n  .after,\n  .heading a,\n  .heading button';
     expect(declarations(print, hidden)['display']).toBe('none');
   });
 
@@ -209,15 +209,54 @@ describe('reader layout', () => {
   });
 });
 
-describe('the arrow that hides the text (#864)', () => {
-  it('takes no height, lies in a gutter of its own and is not printed', () => {
-    const arrow = declarations(reader, '.toggle');
-    expect(arrow['position']).toBe('sticky');
-    expect(arrow['block-size']).toBe('0');
-    expect(declarations(reader, '.columns:not([data-plain], [data-notice]) .textColumn')['padding-inline-end']).toBe(
-      'calc(var(--mish-size-target-min) + var(--mish-space-4))',
+describe('room for reading on a phone (#999)', () => {
+  const stuck = reader.slice(reader.indexOf('@media (width < 64rem) and (height >= 35rem) {\n  .columns:not'));
+
+  it('the smaller scene keeps the room of the whole one, so no line moves', () => {
+    const compact = declarations(
+      stuck,
+      ".columns[data-compact]:not([data-plain], [data-collapsed], [data-enlarged], [data-notice])\n    .model:not(:has(.sceneBody button[aria-expanded='true']:not([data-toggletip] button)))",
     );
-    expect(reader).toContain('  .columns .toggle,\n  .columns .nextPrev,');
+    expect(compact['block-size']).toBe('var(--reader-compact)');
+    expect(compact['margin-block-end']).toBe('calc(var(--reader-end) + var(--reader-full) - var(--reader-compact))');
+    expect(reader).toContain('--reader-compact: max(30svh, 12.5rem);');
+  });
+
+  it('nothing of the reader sticks in a window lower than 35rem (560 px)', () => {
+    for (const block of reader.split('@media').slice(1))
+      if (/position: sticky/.test(block.slice(0, block.indexOf('\n}'))) && block.startsWith(' (width < 64rem)'))
+        expect(block.slice(0, block.indexOf('{'))).toContain('(height >= 35rem)');
+  });
+
+  it('a collapsed model is brought back by a named button over the whole width: the text keeps its width', () => {
+    expect(reader).not.toContain('padding-inline-start: calc(2.75rem');
+    const handle = declarations(
+      reader.slice(reader.indexOf('@media screen and (width < 64rem) {\n  .columns[data-collapsed]')),
+      '  .handle',
+    );
+    expect(handle['grid-area']).toBe('1 / 1');
+    expect(handle['position']).toBeUndefined();
+  });
+
+  it('the bar no longer leaves by a scroll: below two columns it does not float', () => {
+    expect(reader).not.toContain('data-away');
+  });
+});
+
+describe('the edge between the text and the scene (#995)', () => {
+  it('has a column without width, and a hidden text takes no room', () => {
+    expect(reader).toContain(
+      'grid-template-columns: var(--side-panel, minmax(min(26rem, 50%), 5fr)) 0 minmax(0, 7fr);',
+    );
+    expect(reader).toContain(
+      '.columns:not([data-plain])[data-enlarged] {\n    grid-template-columns: 0 0 minmax(0, 1fr);',
+    );
+    expect(reader).not.toContain('.toggle');
+  });
+
+  it('takes no room of the scene for the handle', () => {
+    expect(reader).not.toContain('padding-inline-start: calc(var(--mish-size-target-min)');
+    expect(reader).not.toContain('padding-inline-start: var(--mish-size-target-min);');
   });
 });
 

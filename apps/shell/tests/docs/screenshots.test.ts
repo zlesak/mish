@@ -47,6 +47,17 @@ const storeDir = path.resolve(import.meta.dirname, '../../../api/guides');
 const readJson = <T>(file: string) => JSON.parse(readFileSync(path.join(publicDir, file), 'utf8')) as T;
 const readStore = <T>(file: string) => JSON.parse(readFileSync(path.join(storeDir, file), 'utf8')) as T;
 
+/** Width and height from the header of a WebP file (lossy, lossless or extended). */
+function webpSize(file: Buffer): [number, number] {
+  const kind = file.toString('ascii', 12, 16);
+  if (kind === 'VP8X') return [file.readUIntLE(24, 3) + 1, file.readUIntLE(27, 3) + 1];
+  if (kind === 'VP8L') {
+    const bits = file.readUInt32LE(21);
+    return [(bits & 0x3fff) + 1, ((bits >>> 14) & 0x3fff) + 1];
+  }
+  return [file.readUInt16LE(26) & 0x3fff, file.readUInt16LE(28) & 0x3fff];
+}
+
 describe('docs screenshots', () => {
   it('every image of a written guide is produced by a shot of the config, in the theme the guide uses', async () => {
     const { guides } = await load<Config>('screenshots.config.mjs');
@@ -67,6 +78,26 @@ describe('docs screenshots', () => {
     ];
     expect(used.length).toBeGreaterThan(0);
     expect(used.filter((file) => !produced.has(file))).toEqual([]);
+  });
+
+  // #992: a picture is shown at most at its real size, and its box is there before it loads.
+  it('every image of a written guide states the size of its file', () => {
+    const store = [
+      { dir: publicDir, entries: readJson<DocsEntry[]>('index.json'), read: readJson },
+      { dir: storeDir, entries: readStore<DocsEntry[]>('index.json'), read: readStore },
+    ];
+    const wrong = store.flatMap(({ dir, entries, read }) =>
+      entries
+        .filter((e) => e.status === 'ready')
+        .flatMap((e) => read<DocsGuide>(`${e.id}.json`).blocks)
+        .flatMap((b) => {
+          if (b.type !== 'image') return [];
+          const name = path.basename(urlOf(b.data.file));
+          const [width, height] = webpSize(readFileSync(path.join(dir, 'img', name)));
+          return b.data.width === width && b.data.height === height ? [] : [`${name}: ${width} x ${height}`];
+        }),
+    );
+    expect(wrong).toEqual([]);
   });
 
   it('every configured guide is in the manifest, and light and dark get different file names', async () => {

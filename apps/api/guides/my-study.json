@@ -5,6 +5,13 @@
   "roles": ["student"],
   "blocks": [
     {
+      "id": "p-notice",
+      "type": "paragraph",
+      "data": {
+        "text": "Po prvním přihlášení vám totéž krátce řekne upozornění na Přehledu; jeho tlačítko <b>Podat námitku</b> vás přivede sem. Student, který už námitku podal, upozornění nevidí."
+      }
+    },
+    {
       "id": "p1",
       "type": "paragraph",
       "data": {
@@ -29,7 +36,7 @@
         },
         "items": [
           {
-            "content": "<b>Co si zopakovat</b> nabídne tipy podle vašeho posledního výsledku v každém kvízu: kapitolu, kterou si zopakovat, a oblast modelu, kterou si prohlédnout. Tlačítka <b>Otevřít kapitolu</b> a <b>Otevřít model</b> vás tam zavedou. Berte je jako pomůcku, ne jako hodnocení.",
+            "content": "<b>Co si zopakovat</b> nabídne tipy podle vašeho posledního výsledku v každém kvízu: kapitolu, kterou si zopakovat, a oblast modelu, kterou si prohlédnout. Tlačítka <b>Otevřít kapitolu</b> a <b>Otevřít model</b> vás tam zavedou; model se otevře rovnou s tou oblastí vybranou. Berte je jako pomůcku, ne jako hodnocení.",
             "meta": {},
             "items": []
           },
@@ -58,6 +65,8 @@
         "file": {
           "url": "/api/docs/images/my-study-study.webp"
         },
+        "width": 557,
+        "height": 676,
         "alt": "Část Moje studium se zprávou, že ve všech kvízech je poslední výsledek aspoň 60 % a není co zopakovat, s počty rozečtených a dočtených kapitol a tabulkou výsledků: procvičení 81 %, průměr kvízu v pásmu 60 až pod 65 %",
         "caption": "Moje studium",
         "withBorder": true
@@ -89,7 +98,7 @@
         },
         "items": [
           {
-            "content": "MISH zaznamenává, jak aplikaci při učení používáte, aby učitelé mohli zlepšovat kvízy a studijní texty a abyste vy viděli, co si zopakovat. Záznamy místo jména nesou jen pseudonym. Co jste četli a prohlíželi, učitelé vidí jen v souhrnech, a ty se ukážou až od pěti studentů. Souhrny z kvízů na pět studentů nečekají a výsledky svých kvízů vidí učitelé i u jednotlivých studentů.",
+            "content": "MISH zaznamenává, jak aplikaci při učení používáte, aby učitelé mohli zlepšovat kvízy a studijní texty a abyste vy viděli, co si zopakovat. Záznamy místo jména nesou jen pseudonym. Co jste četli a prohlíželi, učitelé vidí jen v souhrnech, a ty se ukážou až od pěti studentů. Souhrny z kvízů na pět studentů nečekají a výsledky kvízů vidí i u jednotlivých studentů vyučující daného kvízu a správce.",
             "meta": {},
             "items": []
           },
@@ -108,6 +117,8 @@
         "file": {
           "url": "/api/docs/images/my-study-data.webp"
         },
+        "width": 557,
+        "height": 1162,
         "alt": "Část Data o mém učení s vysvětlením, tabulkou Co se o mně zaznamenalo podle druhu záznamu a zaškrtávacím polem Námitka proti sběru",
         "caption": "Data o mém učení",
         "withBorder": true

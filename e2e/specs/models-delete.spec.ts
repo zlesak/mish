@@ -52,7 +52,9 @@ test(
     await expect(page.getByRole('link', { name: chapterName })).toBeVisible();
 
     await page.getByRole('button', { name: texts.models.detail.delete, exact: true }).click();
-    const dialog = page.getByRole('alertdialog', { name: texts.models.detail.deleteDialog.title });
+    const dialog = page.getByRole('alertdialog', {
+      name: texts.models.detail.deleteDialog.title.replace('{name}', name),
+    });
     await expect(dialog.getByText(chapterName).first()).toBeVisible();
     const refused = page.waitForResponse(
       (r) => r.request().method() === 'DELETE' && r.url().includes(`/api/models/${modelId}`),
@@ -62,7 +64,7 @@ test(
     const refusal = dialog.getByRole('alert');
     await expect(refusal).toContainText('1 kapitola');
     await expect(refusal.getByRole('listitem')).toHaveText([chapterName]);
-    await dialog.getByRole('button', { name: texts.models.common.cancel }).click();
+    await dialog.getByRole('button', { name: texts.common.delete.keep }).click();
 
     // The chapter goes away: the model is unused and is deleted for real.
     await deleteChapterViaApi(api, chapter);
@@ -71,7 +73,7 @@ test(
     await expect(page.getByText(texts.models.detail.usage.none)).toBeVisible();
     await page.getByRole('button', { name: texts.models.detail.delete, exact: true }).click();
     await page
-      .getByRole('alertdialog', { name: texts.models.detail.deleteDialog.title })
+      .getByRole('alertdialog', { name: texts.models.detail.deleteDialog.title.replace('{name}', name) })
       .getByRole('button', { name: texts.models.detail.deleteDialog.confirm })
       .click();
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(texts.models.page.title);
@@ -80,7 +82,7 @@ test(
       texts.models.detail.deleted.replace('{name}', name),
     );
     await page.goto(`/models/${modelId}`);
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText(texts.shell.notFound.title);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(texts.common.unavailable.title);
     await api.dispose();
   },
 );
@@ -137,7 +139,9 @@ test(
 
       // Deleting a model used by a quiz is refused with 409 MODEL_IN_USE, the quiz named (MOD-010).
       await page.getByRole('button', { name: texts.models.detail.delete, exact: true }).click();
-      const dialog = page.getByRole('alertdialog', { name: texts.models.detail.deleteDialog.title });
+      const dialog = page.getByRole('alertdialog', {
+        name: texts.models.detail.deleteDialog.title.replace('{name}', name),
+      });
       await expect(dialog.getByText(quizName).first()).toBeVisible();
       const refused = page.waitForResponse(
         (r) => r.request().method() === 'DELETE' && r.url().includes(`/api/models/${modelId}`),
@@ -145,7 +149,7 @@ test(
       await dialog.getByRole('button', { name: texts.models.detail.deleteDialog.confirm }).click();
       expect((await refused).status()).toBe(409);
       await expect(dialog.getByRole('alert').getByRole('listitem').filter({ hasText: quizName })).toHaveCount(1);
-      await dialog.getByRole('button', { name: texts.models.common.cancel }).click();
+      await dialog.getByRole('button', { name: texts.common.delete.keep }).click();
 
       // Once the quiz is gone the usage is empty and the model is deleted for real.
       await deleteQuiz(api, quizId);
@@ -155,7 +159,7 @@ test(
       await expect(page.getByText(texts.models.detail.usage.none)).toBeVisible();
       await page.getByRole('button', { name: texts.models.detail.delete, exact: true }).click();
       await page
-        .getByRole('alertdialog', { name: texts.models.detail.deleteDialog.title })
+        .getByRole('alertdialog', { name: texts.models.detail.deleteDialog.title.replace('{name}', name) })
         .getByRole('button', { name: texts.models.detail.deleteDialog.confirm })
         .click();
       await expect(page.getByRole('heading', { level: 1 })).toHaveText(texts.models.page.title);

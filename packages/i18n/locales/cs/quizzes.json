@@ -10,10 +10,11 @@
   "signIn": {
     "title": "Kvízy vidí jen přihlášení uživatelé",
     "text": "Přihlaste se a vrátíte se rovnou sem.",
-    "button": "Přihlásit se"
+    "button": "Přihlásit se",
+    "about": "Nemáte univerzitní účet? Pro koho je MISH"
   },
   "list": {
-    "create": "Vytvořit kvíz",
+    "create": "Nový kvíz",
     "count": "{count, plural, =0 {Žádný kvíz} one {# kvíz} few {# kvízy} other {# kvízů}}",
     "counting": "Počítám kvízy…",
     "range": "Zobrazeno {from, number}–{to, number} z {total, number}",
@@ -38,7 +39,6 @@
       "draft": "Koncept"
     },
     "timed": "{minutes, number} min",
-    "lastResult": "Naposledy {percent}",
     "findings": "{count, plural, one {# nález ke kontrole} few {# nálezy ke kontrole} other {# nálezů ke kontrole}}",
     "meta": {
       "chapter": "Kapitola:",
@@ -91,14 +91,15 @@
         "to": "Upraveno do {date}",
         "issues": "S nálezy ke kontrole"
       }
-    }
+    },
+    "lastPassed": "Naposledy splněno, {percent}",
+    "lastFailed": "Naposledy nesplněno, {percent}"
   },
   "detail": {
     "title": "Kvíz",
     "loading": "Načítám kvíz",
     "error": {
-      "title": "Kvíz se nepodařilo načíst",
-      "missing": "Kvíz mohl být smazán, nebo je odkaz neúplný. Vraťte se do výpisu kvízů."
+      "title": "Kvíz se nepodařilo načíst"
     },
     "backToList": "Výpis kvízů",
     "about": "O kvízu",
@@ -107,8 +108,6 @@
       "timeLimit": "Časový limit",
       "timeLimitValue": "{minutes, plural, one {# minuta} few {# minuty} other {# minut}}",
       "noLimit": "Bez limitu",
-      "questions": "Otázek",
-      "points": "Bodů celkem",
       "chapter": "Kapitola",
       "noChapter": "Není vázáno na kapitolu",
       "attempts": "Počet pokusů",
@@ -121,7 +120,9 @@
       "no": "ne",
       "author": "Autor",
       "created": "Vytvořeno",
-      "updated": "Aktualizováno"
+      "updated": "Aktualizováno",
+      "pass": "Splnění",
+      "passValue": "od {percent}"
     },
     "start": {
       "button": "Spustit kvíz",
@@ -135,11 +136,11 @@
     },
     "last": {
       "title": "Poslední výsledek",
-      "score": "{score, number} / {max, number} bodů · {percent}",
+      "score": "{score, number} / {max, number} {max, plural, one {bodu} few {bodů} other {bodů}} · {percent}",
       "expired": "odesláno po vypršení času",
       "link": "Zobrazit výsledek",
       "all": "Všechny výsledky",
-      "none": "Kvíz jste zatím nepsali.",
+      "none": "Zatím nemáte odeslaný pokus.",
       "error": "Poslední výsledek se nepodařilo načíst"
     },
     "teacher": {
@@ -147,19 +148,18 @@
         "published": "Publikováno",
         "draft": "Koncept"
       },
-      "edit": "Upravit",
+      "edit": "Upravit kvíz",
       "results": "Výsledky studentů",
       "publish": "Publikovat",
       "publishing": "Publikuji…",
-      "published": "Kvíz „{name}“ je publikovaný. Studenti ho uvidí ve výpisu.",
+      "published": "Kvíz „{name}“ je publikovaný.",
       "unpublish": "Zrušit publikování",
       "unpublishing": "Ruším publikování…",
       "unpublished": "Publikování kvízu „{name}“ je zrušeno",
-      "delete": "Smazat",
+      "delete": "Smazat kvíz",
       "deleting": "Mažu…",
       "deleted": "Kvíz „{name}“ byl smazán. Výsledky studentů zůstaly zachované.",
       "close": "Zavřít",
-      "cancel": "Zrušit",
       "actionFailed": "Akci se nepodařilo provést",
       "reloaded": "Kvíz jsme načetli znovu, zkontrolujte ho a akci proveďte znovu.",
       "unpublishDialog": {
@@ -168,8 +168,16 @@
         "keep": "Ponechat publikovaný"
       },
       "deleteDialog": {
-        "title": "Smazat kvíz",
-        "text": "Opravdu chcete smazat kvíz „{name}“? Kvíz už nepůjde spustit. Výsledky studentů zůstanou čitelné."
+        "title": "Smazat kvíz „{name}“?",
+        "confirm": "Smazat kvíz",
+        "goes": {
+          "quiz": "Kvíz i s otázkami; nový pokus už nepůjde spustit"
+        },
+        "stays": {
+          "results": "Výsledky studentů",
+          "attempts": "Rozběhnuté pokusy půjde dokončit",
+          "content": "Modely a kapitola kvízu"
+        }
       },
       "modelNotPublished": {
         "title": "Kvíz nelze publikovat",
@@ -195,7 +203,16 @@
         "notDeleted": "Kvíz nebyl smazán",
         "deleteUnknown": "Nepodařilo se zjistit, jestli byl kvíz smazán"
       },
-      "checkState": "Server neodpověděl. Obnovte stránku a zkontrolujte, jestli se akce provedla."
+      "checkState": "Server neodpověděl. Obnovte stránku a zkontrolujte, jestli se akce provedla.",
+      "whoSees": {
+        "everybody": "Po publikování kvíz uvidí každý, kdo je přihlášený.",
+        "chapter": "Po publikování kvíz uvidí každý, kdo smí číst jeho kapitolu.",
+        "join": "Spojit s kapitolou"
+      },
+      "seenBy": {
+        "everybody": "Kvíz vidí každý, kdo je přihlášený.",
+        "chapter": "Kvíz vidí každý, kdo smí číst jeho kapitolu."
+      }
     },
     "owner": {
       "loading": "Načítám učitele…",
@@ -226,6 +243,14 @@
       "offline": "Jste offline, takže se nic neodeslalo. Zkuste to po připojení.",
       "earlier": "Vlastníka už změnil váš předchozí pokus: teď je to {owner}. Chcete-li určit někoho jiného, potvrďte změnu znovu.",
       "conflict": "Obsah mezitím upravil někdo jiný. Aktuální verze je načtená, potvrďte změnu znovu."
+    },
+    "facts": {
+      "questions": "{count, plural, one {# otázka} few {# otázky} other {# otázek}}",
+      "time": "{minutes, plural, one {# minuta} few {# minuty} other {# minut}}",
+      "noTime": "bez časového limitu",
+      "attemptsUnlimited": "bez omezení pokusů",
+      "attemptsUsed": "využito {used, number}",
+      "points": "{count, plural, one {# bod} few {# body} other {# bodů}}"
     }
   },
   "attempt": {

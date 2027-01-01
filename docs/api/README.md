@@ -265,7 +265,8 @@ model 6 (`uploadModelFile`, `listModelsByIds`, `publishModel`, `unpublishModel`,
 přidal 5 operací napřed jako plánované: users 1 (`searchTeachers`), chapter 3 (`listChapterVersions`, `getChapterVersion`,
 `restoreChapterVersion`), analytics 1 (`getModelSelectionHeatmap`). PV-3 obsluhuje kurzy (8 operací) a `searchTeachers`,
 PV-13 historii verzí kapitoly; zápisy (4) zůstávají `planned` s odkazem na R85. [ADR 0010](../adr/0010-spoluprace-na-kapitolach.md) (#393) přidává 3 obsluhované operace chapter
-(`listChapterCollaborators`, `putChapterCollaborator`, `deleteChapterCollaborator`).
+(`listChapterCollaborators`, `putChapterCollaborator`, `deleteChapterCollaborator`). #1025 přidává obsluhovanou operaci
+course `changeGroupOwner`.
 
 ### Schémata
 

@@ -22,6 +22,8 @@ export interface SaveBarAction {
   id: string;
   label: string;
   onAction: () => void;
+  /** Of the item in the menu; `control` says it for itself. */
+  isDisabled?: boolean;
   /** What a wide bar shows. */
   control: ReactNode;
   /**
@@ -43,6 +45,8 @@ export interface SaveBarProps {
   hint?: ReactNode;
   /** Messages about saving, above the buttons. Scrolls on its own when long. */
   notices?: ReactNode;
+  /** A quiet check (`CheckPanel flat`): in the row between the state and the buttons; its opened list stands above. */
+  check?: ReactNode;
   more?: readonly SaveBarAction[];
   /** The buttons that stay at every width, the main one last. */
   children: ReactNode;
@@ -60,6 +64,19 @@ const KEYBOARD_PX = 150;
 const ROW_SHARE = 0.4;
 /** From the end of a press until its click has surely come: a touch sends it after the release. */
 const CLICK_MS = 100;
+
+/**
+ * Brings what has the focus in a bar let go into the window; from one of its messages the buttons under it come too
+ * (#994), where the start of what has the focus stays in sight with them.
+ */
+function showFocused(bar: HTMLElement, focused: Element): void {
+  focused.scrollIntoView?.({ block: 'nearest' });
+  if (!bar.firstElementChild!.contains(focused)) return;
+  const actions = bar.lastElementChild!.lastElementChild!;
+  const covered = parseFloat(getComputedStyle(document.documentElement).scrollPaddingBottom) || 0;
+  const span = actions.getBoundingClientRect().bottom - focused.getBoundingClientRect().top;
+  if (span <= window.innerHeight - covered) actions.scrollIntoView?.({ block: 'nearest' });
+}
 
 /**
  * Keeps the root's `--mish-save-bar-height`: the room that the bar takes at the bottom of the window while it sticks
@@ -83,7 +100,8 @@ function useReservedHeight(element: HTMLDivElement | null): void {
       const covered = viewport ? window.innerHeight - viewport.height * viewport.scale : 0;
       const row = element.lastElementChild as HTMLElement;
       // A spinner and its words: judged once the save has ended, together with what it left behind (a hint, a notice).
-      if (row.querySelector('[data-pending]')) judged = '';
+      // The opened list of the check is not the row's own height: judged once it is closed.
+      if (row.querySelector('[data-pending], [data-check] [aria-expanded="true"]')) judged = '';
       else {
         // The last part of the row is the buttons: their words tell which they are. A message that comes or goes counts
         // too: the editor's own check refuses a press without a save.
@@ -120,8 +138,7 @@ function useReservedHeight(element: HTMLDivElement | null): void {
         update();
         // Let go only now: what has the focus stays in the window, as when the bar grows.
         const focused = document.activeElement;
-        if (stuck && element.hasAttribute('data-unstuck') && element.contains(focused))
-          focused!.scrollIntoView?.({ block: 'nearest' });
+        if (stuck && element.hasAttribute('data-unstuck') && element.contains(focused)) showFocused(element, focused!);
       }, CLICK_MS);
     };
     element.addEventListener(
@@ -208,7 +225,7 @@ function useUncoveredFocus(element: HTMLDivElement | null): void {
       if (element.contains(target)) {
         if (byHand || !inSight || getComputedStyle(element).position === 'sticky') return;
         element.firstElementChild!.scrollIntoView({ block: 'nearest' });
-        return target.scrollIntoView({ block: 'nearest' });
+        return showFocused(element, target);
       }
       if (!element.parentElement?.contains(target)) return;
       const bar = element.getBoundingClientRect();
@@ -331,7 +348,7 @@ function More({ actions, onFailed }: { actions: readonly SaveBarAction[]; onFail
       aria-label={label}
       noChevron
       openOnMount
-      items={actions.map(({ id, label }) => ({ id, label }))}
+      items={actions.map(({ id, label, isDisabled = false }) => ({ id, label, isDisabled }))}
       onAction={(key) => actions.find((a) => a.id === key)?.onAction()}
     >
       <span aria-hidden="true">{MORE}</span>
@@ -344,12 +361,14 @@ function More({ actions, onFailed }: { actions: readonly SaveBarAction[]; onFail
  * the last thing of that container: it sticks above the cookie strip while the container is on screen. A landmark
  * (`region`) of its own, so a screen reader reaches it from anywhere in a long form.
  */
-export function SaveBar({ label, ref, status, summary, hint, notices, more = [], children }: SaveBarProps) {
+export function SaveBar({ label, ref, status, summary, hint, notices, check, more = [], children }: SaveBarProps) {
   const [bar, setBar] = useState<HTMLDivElement | null>(null);
   const [noticeBox, setNoticeBox] = useState<HTMLDivElement | null>(null);
   useReservedHeight(bar);
   useUncoveredFocus(bar);
   const scrollable = useScrollable(noticeBox);
+  const [checkBox, setCheckBox] = useState<HTMLDivElement | null>(null);
+  const checkScrollable = useScrollable(checkBox);
   // Without the menu's code the actions stand as buttons at every width: nothing is out of reach.
   const [menuFailed, setMenuFailed] = useState(false);
   const inMenu = menuFailed ? [] : more.filter((action) => action.inMenu !== false);
@@ -371,6 +390,17 @@ export function SaveBar({ label, ref, status, summary, hint, notices, more = [],
           <div className={styles.summary}>{summary}</div>
           {hint}
         </div>
+        {check ? (
+          <div
+            ref={setCheckBox}
+            data-check=""
+            className={styles.check}
+            tabIndex={checkScrollable ? 0 : undefined}
+            onFocus={showInBox}
+          >
+            {check}
+          </div>
+        ) : null}
         {/* On a narrow bar beside the state, so the save buttons have their row to themselves. */}
         {inMenu.length > 0 ? (
           <div className={styles.narrow}>

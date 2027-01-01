@@ -1,6 +1,6 @@
 export {
   CheckPanel,
-  type CheckCollapse,
+  FindingList,
   type CheckItem,
   type CheckPanelProps,
   type CheckSeverity,

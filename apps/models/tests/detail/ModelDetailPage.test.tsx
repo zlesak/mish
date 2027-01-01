@@ -110,6 +110,18 @@ describe('model detail for its owner', () => {
     expect(screen.getByRole('button', { name: t('detail.publish') })).toBeDefined();
   });
 
+  it('a draft says beside "Publikovat" that everybody signed in will see it', async () => {
+    render(remote(i18n, '/models/m1'));
+    const button = await screen.findByRole('button', { name: t('detail.publish') });
+    expect(screen.getByText(t('whoSees')).id).toBe(button.getAttribute('aria-describedby'));
+  });
+
+  it('a published model says nothing about who will see it', async () => {
+    render(remote(i18n, '/models/m2'));
+    await screen.findByRole('button', { name: t('detail.unpublish') });
+    expect(screen.queryByText(t('whoSees'))).toBeNull();
+  });
+
   it('M3-3: the conversion warning of the last processing is shown to the owner, with the file and the reason', async () => {
     render(remote(i18n, '/models/m3'));
     expect(await screen.findByText(t('detail.conversionWarning'))).toBeTruthy();
@@ -218,12 +230,52 @@ describe('model detail for its owner', () => {
     await waitFor(() => expect(calls('POST', '/api/models/m4/unpublish')).toBe(1));
   });
 
+  it.each([
+    ['draft', '/models/m1', ['detail.publish', 'detail.edit', 'detail.owner.button', 'detail.delete']],
+    ['published', '/models/m4', ['detail.edit', 'detail.unpublish', 'detail.owner.button', 'detail.delete']],
+  ])('NAV-028: a %s model has the main action first and deleting last', async (_state, url, order) => {
+    render(remote(i18n, url));
+    const row = (await screen.findByRole('button', { name: t('detail.delete') })).parentElement!;
+    const words = order.map((key) => t(key));
+    const named = [...row.querySelectorAll('a, button')].map((el) => el.textContent ?? '');
+    expect(named).toEqual(words.filter((word) => named.includes(word)));
+    expect(named.at(-1)).toBe(t('detail.delete'));
+    expect(named[0]).toBe(words[0]);
+  });
+
+  it('a refused delete names each user of the model once', async () => {
+    const real = api.getMockImplementation()!;
+    api.mockImplementation(async (input, init) =>
+      init?.method === 'DELETE'
+        ? json(
+            {
+              type: 'x',
+              title: 'x',
+              status: 409,
+              code: 'MODEL_IN_USE',
+              params: { chapters: [{ id: 'c1', name: 'Mozek' }], quizzes: [] },
+            },
+            409,
+          )
+        : real(input, init),
+    );
+    const user = userEvent.setup();
+    render(remote(i18n, '/models/m2'));
+    await screen.findByRole('link', { name: 'Mozek' });
+    await user.click(screen.getByRole('button', { name: t('detail.delete') }));
+    const dialog = await screen.findByRole('alertdialog');
+    await user.click(within(dialog).getByRole('button', { name: t('detail.deleteDialog.confirm') }));
+    await within(dialog).findByRole('alert');
+    expect(within(dialog).getAllByText('Mozek')).toHaveLength(1);
+    expect(dialog.textContent).toContain('používá 1 kapitola.');
+  });
+
   it('M3-10: the delete dialog names the quizzes too', async () => {
     const user = userEvent.setup();
     render(remote(i18n, '/models/m4'));
     await screen.findByRole('link', { name: 'Kosti stehna' });
     await user.click(screen.getByRole('button', { name: t('detail.delete') }));
-    const dialog = await screen.findByRole('alertdialog', { name: t('detail.deleteDialog.title') });
+    const dialog = await screen.findByRole('alertdialog', { name: /^Smazat model „.+“\?$/ });
     expect(within(dialog).getByText(t('detail.deleteDialog.usedQuizzes', { count: 2 }))).toBeTruthy();
     expect(within(dialog).getByText(t('detail.usage.unnamedQuiz', { id: 'q2' }))).toBeTruthy();
   });
@@ -247,7 +299,7 @@ describe('#584: a delete that ends after the teacher left', () => {
       await act(async () => void (await goTo('/models/m1')));
       await screen.findByRole('heading', { level: 1, name: 'Koule' });
       await user.click(await screen.findByRole('button', { name: t('detail.delete') }));
-      const dialog = await screen.findByRole('alertdialog', { name: t('detail.deleteDialog.title') });
+      const dialog = await screen.findByRole('alertdialog', { name: /^Smazat model „.+“\?$/ });
       await user.click(within(dialog).getByRole('button', { name: t('detail.deleteDialog.confirm') }));
       await act(async () => void (await goTo('/models/m2')));
       await act(async () => {
@@ -289,7 +341,7 @@ describe('#616: an action that fails after the teacher left', () => {
     await screen.findByRole('heading', { level: 1, name });
     await user.click(await screen.findByRole('button', { name: t(`detail.${action}`) }));
     if (action !== 'publish') {
-      const dialog = await screen.findByRole('alertdialog', { name: t(`detail.${action}Dialog.title`) });
+      const dialog = await screen.findByRole('alertdialog', { name: t(`detail.${action}Dialog.title`, { name }) });
       await user.click(within(dialog).getByRole('button', { name: t(`detail.${action}Dialog.confirm`) }));
     }
     await act(async () => void (await goTo('/models/m4')));
@@ -340,7 +392,7 @@ describe('#616: an action that fails after the teacher left', () => {
     render(remote(i18n, `/models/${id}`));
     await user.click(await screen.findByRole('button', { name: t(`detail.${action}`) }));
     if (action !== 'publish') {
-      const dialog = await screen.findByRole('alertdialog', { name: t(`detail.${action}Dialog.title`) });
+      const dialog = await screen.findByRole('alertdialog');
       await user.click(within(dialog).getByRole('button', { name: t(`detail.${action}Dialog.confirm`) }));
     }
     const said = `${t(`detail.left.${says}`)}. ${t('detail.checkState')}`;
@@ -407,7 +459,7 @@ describe('model detail while someone else replaces the files', () => {
     try {
       // The refused stream may end a moment after its request: the first read comes within two intervals.
       await wait(20_000);
-      expect(await screen.findByText('not found')).toBeTruthy();
+      expect(await screen.findByRole('heading', { level: 1, name: i18n.t('common:unavailable.title') })).toBeTruthy();
       const after = reads();
       await wait(60_000);
       expect(reads()).toBe(after);
@@ -460,5 +512,24 @@ describe('one request per press, and a refusal is said', () => {
     await user.click(await screen.findByRole('button', { name: t('detail.delete') }));
     await screen.findByRole('alertdialog');
     await pressedTwice(inDialog(t('detail.deleteDialog.confirm')));
+  });
+});
+
+describe('the panel beside the model (#995)', () => {
+  it('holds the answers of students too, with a way to them from its top', async () => {
+    Element.prototype.scrollIntoView ??= () => {};
+    render(remote(i18n, '/models/m4'));
+    const heading = await screen.findByRole('heading', { level: 1, name: 'Femur' });
+    const links = within(screen.getByRole('navigation', { name: t('detail.jump.label') })).getAllByRole('button');
+    expect(links.map((link) => link.textContent)).toEqual([
+      t('detail.jump.areas'),
+      t('detail.jump.selections'),
+      t('detail.usage.title'),
+    ]);
+    const panel = heading.parentElement!.parentElement!;
+    for (const id of ['model-problem-areas', 'model-selections', 'model-usage-part'])
+      expect(panel.contains(document.getElementById(id))).toBe(true);
+    await userEvent.click(links[0]!);
+    expect(document.activeElement).toBe(document.getElementById('model-problem-areas'));
   });
 });

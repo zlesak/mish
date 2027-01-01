@@ -7,16 +7,18 @@ import { getGetModelQueryKey, useGetModel, type Model, type ModelOrientation } f
 import { useTranslation } from '@mish/i18n';
 import type { RemoteAppProps } from '@mish/mf-config/contract';
 import { parseAreasCsv } from '@mish/model-files';
-import { Button } from '@mish/ui/button';
+import { Button, linkButtonClass } from '@mish/ui/button';
 import { useCreatedForm } from '@mish/ui/leave-guard';
-import { Notification, usePageRetryFocus } from '@mish/ui/notification';
+import { usePageRetryFocus } from '@mish/ui/notification';
+import { failureKind, StatePage } from '@mish/remote-kit/state-page';
 import { Skeleton } from '@mish/ui/skeleton';
+import { UnavailablePage } from '@mish/remote-kit/unavailable-page';
 import { useProblemText } from '../common/problem';
 import { useViewer } from '../common/viewer';
 import { hrefs } from '../routes';
 import { useAreaColorChecks } from './areaColors';
 import { BasicsPanel } from './BasicsPanel';
-import { ModelCheck } from './ModelCheck';
+import { ModelCheck, useCheckItems } from './ModelCheck';
 import { FilesSection } from './FilesSection';
 import { fileRowId } from './fileText';
 import {
@@ -30,6 +32,7 @@ import {
 } from './files';
 import { ImpactDialog } from './ImpactDialog';
 import { ModelSaveBar } from './ModelSaveBar';
+import { OrientationField } from './OrientationField';
 import { PictureSection } from './PictureSection';
 import { PreviewSection } from './PreviewSection';
 import { LeaveDialog, VersionConflictDialog, WarningsDialog } from './SaveDialogs';
@@ -46,7 +49,7 @@ import styles from './ModelForm.module.css';
  */
 export function ModelFormPage(props: RemoteAppProps) {
   const { t } = useTranslation('models');
-  const { Page, NotFound, basePath } = props;
+  const { Page, basePath } = props;
   const viewer = useViewer();
   const problemText = useProblemText();
   const id = useParams().modelId;
@@ -68,44 +71,55 @@ export function ModelFormPage(props: RemoteAppProps) {
   // #443: after a pressed "Zkusit znovu" the keyboard goes to the page's h1, or back to the button when it fails again.
   const retryFocus = usePageRetryFocus(model !== undefined, query.isError && !model);
   // Only without the model: a later read that fails never takes the form and its typed text away.
-  if (!model && query.isError && isApiError(query.error) && [400, 404].includes(query.error.status))
-    return <NotFound />;
+  if (!model && query.isError && isApiError(query.error) && [400, 403, 404, 410].includes(query.error.status))
+    return (
+      <UnavailablePage
+        Page={Page}
+        error={query.error}
+        focusHeading
+        classes={{ primary: linkButtonClass('primary'), secondary: linkButtonClass('secondary') }}
+        back={[{ to: hrefs.list(basePath), label: t('detail.backToList') }]}
+      />
+    );
   if (form.own && model) form.release();
   if (id === undefined || (form.own && !model))
     return <ModelForm key={form.key} {...props} onCreated={form.setCreated} reload={reload} />;
+  if (!model && query.isError)
+    return (
+      <StatePage
+        Page={Page}
+        kind={failureKind(query.error)}
+        title={t('detail.error')}
+        text={problemText(query.error)}
+        alert
+        actions={
+          <Button id={retryFocus.retryId} onPress={(event) => retryFocus.arm(event.target, query.refetch())}>
+            {t('common.retry')}
+          </Button>
+        }
+        error={query.error}
+      />
+    );
   if (!model)
     return (
       <Page title={t('edit.title')}>
-        {query.isError ? (
-          <Notification
-            tone="danger"
-            title={t('detail.error')}
-            action={
-              isApiError(query.error) && query.error.status === 403 ? undefined : (
-                <Button
-                  variant="secondary"
-                  id={retryFocus.retryId}
-                  onPress={(event) => retryFocus.arm(event.target, query.refetch())}
-                >
-                  {t('common.retry')}
-                </Button>
-              )
-            }
-          >
-            {problemText(query.error)}
-          </Notification>
-        ) : (
-          <Skeleton label={t('detail.loading')} rows={4} />
-        )}
+        <Skeleton label={t('detail.loading')} rows={4} />
       </Page>
     );
   if (!viewer.canManage(model))
     return (
-      <Page title={t('edit.titleOf', { name: model.name ?? t('common.unnamed') })}>
-        <Notification tone="info" title={t('edit.notOwner.title', { author: model.creatorName ?? '' })}>
-          {t('edit.notOwner.text')} <Link to={hrefs.detail(basePath, modelId)}>{t('edit.backToDetail')}</Link>
-        </Notification>
-      </Page>
+      <StatePage
+        Page={Page}
+        kind="forbidden"
+        title={t('edit.notOwner.title', { author: model.creatorName ?? '' })}
+        focusHeading
+        text={t('edit.notOwner.text')}
+        actions={
+          <Link className={linkButtonClass('primary')} to={hrefs.detail(basePath, modelId)}>
+            {t('edit.backToDetail')}
+          </Link>
+        }
+      />
     );
   // A new version, and a conflict reload, start the form again from the server's data.
   return (
@@ -195,6 +209,8 @@ function ModelForm({
   };
 
   const barRef = useRef<HTMLDivElement>(null);
+  // How often a save was pressed while the check had errors; forgotten once there are none.
+  const [refusals, setRefusals] = useState(0);
   const { tree: built, unplaced } = buildTree(entries, mode, mainKey);
   const colorFindings = useAreaColorChecks(entries);
   const { errors, warnings, pending } = formFindings({
@@ -206,6 +222,18 @@ function ModelForm({
     mainKey,
     picked,
   });
+  if (refusals > 0 && errors.length === 0) setRefusals(0);
+  const refused = refusals > 0;
+  const items = useCheckItems({
+    errors,
+    warnings,
+    entries,
+    picked,
+    noOrientation: orientation === null,
+    refused,
+    baseId,
+    goToFile,
+  });
   const {
     state,
     picture,
@@ -215,7 +243,6 @@ function ModelForm({
     allSaved,
     publishUnknown,
     sending,
-    blocked,
     takesLong,
     guard,
     requestSave,
@@ -241,6 +268,7 @@ function ModelForm({
     unplaced,
     checks: { errors, warnings, pending },
     barRef,
+    onRefused: () => setRefusals((n) => n + 1),
     focusFile: (key) => document.getElementById(fileRowId(baseId, key))?.focus(),
   });
   const published = model?.state === 'published';
@@ -259,14 +287,7 @@ function ModelForm({
         allSaved={allSaved}
         onReload={() => void loadCurrent()}
       />
-      <ModelCheck
-        errors={errors}
-        warnings={warnings}
-        entries={entries}
-        picked={picked}
-        baseId={baseId}
-        goToFile={goToFile}
-      />
+      <ModelCheck items={items} />
 
       <BasicsPanel
         baseId={baseId}
@@ -274,8 +295,7 @@ function ModelForm({
         onName={setName}
         description={description}
         onDescription={setDescription}
-        orientation={orientation}
-        onOrientation={setOrientation}
+        nameError={refused && name.trim() === '' ? t('check.FORM_NAME_MISSING') : undefined}
       />
 
       <FilesSection
@@ -288,31 +308,39 @@ function ModelForm({
         onMainChoice={setMainChoice}
       />
 
-      <PreviewSection
-        baseId={baseId}
-        ready={built !== null && errors.length === 0 && pending === 0}
-        entries={entries}
-        mode={mode}
-        mainChoice={mainChoice}
-        model={model}
-        name={name}
-        orientation={orientation}
-      />
-
-      <PictureSection baseId={baseId} picture={picture} modelId={model?.id} name={name.trim()} />
+      {/* What the model looks like: the 3D preview with its orientation, and the picture the lists show. */}
+      <section aria-labelledby={`${baseId}-look`} className={styles.panel}>
+        <h2 id={`${baseId}-look`} className={styles.h2}>
+          {t('form.look.title')}
+        </h2>
+        <div className={styles.look}>
+          <PreviewSection
+            baseId={baseId}
+            ready={built !== null && errors.length === 0 && pending === 0}
+            entries={entries}
+            mode={mode}
+            mainChoice={mainChoice}
+            model={model}
+            name={name}
+            orientation={orientation}
+          >
+            <OrientationField value={orientation} onChange={setOrientation} />
+          </PreviewSection>
+          <PictureSection baseId={baseId} picture={picture} modelId={model?.id} name={name.trim()} />
+        </div>
+      </section>
 
       <ModelSaveBar
         ref={barRef}
         baseId={baseId}
         state={state}
-        editing={editing}
         published={published}
         publishUnknown={publishUnknown}
-        blocked={blocked}
+        sending={sending}
         takesLong={takesLong}
-        errors={errors.length}
-        warnings={warnings.length}
         pending={pending}
+        refusals={refusals}
+        findings={items.filter((item) => item.severity === 'error')}
         files={{
           count: entries.length + picked.length,
           size: [...entries, ...picked].reduce((sum, e) => sum + e.file.size, 0),
@@ -327,7 +355,7 @@ function ModelForm({
       <WarningsDialog
         open={state.askPublish}
         warnings={warnings}
-        editing={editing}
+        published={published}
         onClose={closePublishQuestion}
         onSaveDraft={saveDraftFromQuestion}
         onPublish={() => void requestSave(true)}

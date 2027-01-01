@@ -1,13 +1,13 @@
-import { useState, type ReactNode } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { failureOutcome, isApiError, useAction } from '@mish/api-client';
 import { deleteModel, publishModel, unpublishModel, type Model, type ModelUsage } from '@mish/api-client/models';
 import { useTranslation } from '@mish/i18n';
-import { Button } from '@mish/ui/button';
+import { DeleteDialog } from '@mish/remote-kit/delete-dialog';
+import { Button, linkButtonClass } from '@mish/ui/button';
 import { useIsOpen } from '@mish/ui/leave-guard';
 import { showToast } from '@mish/ui/toast';
 import { LazyDialog } from '@mish/ui/notification';
-import links from '../common/links.module.css';
 import { useProblemText } from '../common/problem';
 import { hrefs } from '../routes';
 import styles from './ModelDetail.module.css';
@@ -53,6 +53,7 @@ export function DetailActions({
   const isOpen = useIsOpen();
   const problemText = useProblemText();
   const [open, setOpen] = useState<Open>(null);
+  const whoId = useId();
   const request = useAction();
   const busy = request.pending !== null;
   /** The failed action; `unanswered`: what is said when the server may have done it all the same (#638). */
@@ -129,6 +130,7 @@ export function DetailActions({
   const quizzes = usage?.quizzes ?? [];
   const refused = usedByOf(error, 'chapters');
   const refusedQuizzes = usedByOf(error, 'quizzes');
+  const inUse = refused.length + refusedQuizzes.length > 0;
   const chapterName = (item: UsedBy) => item.name ?? t('detail.usage.unnamedChapter', { id: item.id });
   const quizName = (item: UsedBy) => item.name ?? t('detail.usage.unnamedQuiz', { id: item.id });
   const usageList = (items: readonly UsedBy[], nameOf: (item: UsedBy) => string) => (
@@ -139,60 +141,68 @@ export function DetailActions({
     </ul>
   );
 
+  const edit = (
+    <Link key="edit" className={linkButtonClass('secondary')} to={hrefs.edit(basePath, id)}>
+      {t('detail.edit')}
+    </Link>
+  );
+
   return (
     <div className={styles.actions}>
-      <Link className={links.quietLink} to={hrefs.edit(basePath, id)}>
-        {t('detail.edit')}
-      </Link>
-      {model.state === 'published' ? (
-        <Button variant="secondary" onPress={() => (setFailed(null), setOpen('unpublish'))}>
-          {t('detail.unpublish')}
-        </Button>
-      ) : (
-        <Button
-          variant="secondary"
-          isPending={busy && open === null}
-          pendingLabel={t('detail.publishing')}
-          onPress={() => void publish()}
-        >
-          {t('detail.publish')}
-        </Button>
-      )}
+      {/* NAV-028: the main action first. The shared key keeps the button, and the focus on it, over the change. */}
+      {model.state === 'published'
+        ? [
+            edit,
+            <Button key="publication" variant="quiet" onPress={() => (setFailed(null), setOpen('unpublish'))}>
+              {t('detail.unpublish')}
+            </Button>,
+          ]
+        : [
+            <Button
+              key="publication"
+              variant="secondary"
+              isPending={busy && open === null}
+              pendingLabel={t('detail.publishing')}
+              onPress={() => void publish()}
+              aria-describedby={whoId}
+            >
+              {t('detail.publish')}
+            </Button>,
+            edit,
+          ]}
+      {extra}
       <Button variant="quiet" onPress={() => (setFailed(null), setOpen('delete'))}>
         {t('detail.delete')}
       </Button>
-      {extra}
+      {model.state === 'published' ? null : (
+        <p id={whoId} className={styles.whoSees}>
+          {t('whoSees')}
+        </p>
+      )}
       {open === null && error ? (
         <p role="alert" className={styles.actionError}>
           {errorText}
         </p>
       ) : null}
 
-      <LazyDialog
+      <DeleteDialog
         isOpen={open === 'delete'}
-        onOpenChange={(isOpen) => !isOpen && setOpen(null)}
-        role="alertdialog"
-        title={t('detail.deleteDialog.title')}
-        closeLabel={t('common.close')}
-        actions={(close) => (
-          <>
-            <Button variant="secondary" onPress={close}>
-              {t('common.cancel')}
-            </Button>
-            <Button isPending={busy} pendingLabel={t('detail.deleting')} onPress={() => void remove()}>
-              {t('detail.deleteDialog.confirm')}
-            </Button>
-          </>
-        )}
+        onClose={() => setOpen(null)}
+        title={t('detail.deleteDialog.title', { name })}
+        confirmLabel={t('detail.deleteDialog.confirm')}
+        isPending={busy}
+        onConfirm={() => void remove()}
+        goes={[t('detail.deleteDialog.goes.files'), t('detail.deleteDialog.goes.results')]}
+        stays={[t('detail.deleteDialog.stays.content'), t('detail.deleteDialog.stays.results')]}
       >
-        <p>{t('detail.deleteDialog.text', { name })}</p>
-        {chapters.length > 0 ? (
+        {/* A refusal names them itself: each is named once. */}
+        {!inUse && chapters.length > 0 ? (
           <>
             <p>{t('detail.deleteDialog.used', { count: chapters.length })}</p>
             {usageList(chapters, chapterName)}
           </>
         ) : null}
-        {quizzes.length > 0 ? (
+        {!inUse && quizzes.length > 0 ? (
           <>
             <p>{t('detail.deleteDialog.usedQuizzes', { count: quizzes.length })}</p>
             {usageList(quizzes, quizName)}
@@ -205,7 +215,7 @@ export function DetailActions({
             {refusedQuizzes.length > 0 ? usageList(refusedQuizzes, quizName) : null}
           </div>
         ) : null}
-      </LazyDialog>
+      </DeleteDialog>
 
       <LazyDialog
         isOpen={open === 'unpublish'}

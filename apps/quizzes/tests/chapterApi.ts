@@ -5,6 +5,8 @@ export const json = (body: unknown, status = 200) =>
 export const CHAPTERS = Array.from({ length: 304 }, (_, i) => ({
   id: `c${i + 1}`,
   name: `Kapitola ${String(i + 1).padStart(3, '0')}`,
+  creatorName: 'Alice',
+  updated: '2026-12-12T10:00:00Z',
 }));
 
 /** `listChapters`: a part by name, and the number of all that match. */

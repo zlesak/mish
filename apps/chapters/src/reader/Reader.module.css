@@ -3,6 +3,9 @@
    narrower the scene on top and the text under it (ReaderColumns). The student preview uses the same layout. What
    belongs to the whole chapter (course, quizzes, the teacher's panels) lies below, over the page's width. */
 .columns {
+  /* How high the stuck scene is once the text is read under it (#999); `.compactProbe` says it in pixels. */
+  --reader-compact: max(30svh, 12.5rem);
+
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   align-items: start;
@@ -13,6 +16,13 @@
   position: absolute;
   inline-size: 1rem;
   block-size: 0;
+}
+
+.compactProbe {
+  position: absolute;
+  inline-size: 1rem;
+  block-size: var(--reader-compact);
+  visibility: hidden;
 }
 
 .textColumn {
@@ -39,8 +49,6 @@
   gap: var(--mish-space-6);
   box-sizing: border-box;
   inline-size: 100%;
-  max-inline-size: var(--mish-size-content-max);
-  margin-inline: auto;
   padding: var(--mish-space-6) var(--mish-space-4) var(--mish-space-12);
 }
 
@@ -62,7 +70,7 @@
   min-inline-size: 0;
 }
 
-/* Segments: a 24 px target (WCAG 2.5.8) with a thinner visible bar inside; read = steel, current = red (KNavVarianty E). */
+/* Segments: a 24 px target (WCAG 2.5.8) with a thinner visible bar inside; read = steel, current = navy and the tallest. */
 .segments {
   display: flex;
   flex-wrap: wrap;
@@ -114,8 +122,8 @@
 
 .segment[aria-current='step']::before {
   block-size: 1rem;
-  border-color: var(--mish-color-red);
-  background: var(--mish-color-red);
+  border-color: var(--mish-color-navy);
+  background: var(--mish-color-navy);
 }
 
 .position {
@@ -335,10 +343,13 @@
   overflow: auto;
 }
 
-/* Without a model, or without WebGL 2: one column, what stands for the model in it. */
-.columns[data-plain] .textColumn {
-  max-inline-size: calc(var(--mish-size-measure) + 2 * var(--mish-space-4));
-  margin-inline: auto;
+/* Without a model, or without WebGL 2: one column, what stands for the model in it. On a computer it has the width of
+   a page (`data-page-column`, Page.module.css of @mish/ui). */
+@media screen and (width < 64rem) {
+  .columns[data-plain] .textColumn {
+    max-inline-size: calc(var(--mish-size-measure) + 2 * var(--mish-space-4));
+    margin-inline: auto;
+  }
 }
 
 .columns[data-plain] .sceneBar {
@@ -367,13 +378,15 @@
   }
 }
 
-/* Narrow: the scene stays at the top while the text scrolls under it; in a low window it scrolls away with the page. It
-   is 40 % of the window high, taller where the viewer's rows need it (large text). In a window too low for the text
+/* Narrow: the scene stays at the top while the text scrolls under it; in a window lower than 35rem it scrolls away with
+   the page (#999). It is 40 % of the window high, taller where the viewer's rows need it (large text), and gets smaller
+   once the text is read under it. In a window too low for the text
    size it does not stick (ReaderColumns `data-loose`). Without WebGL 2 (`data-plain`) there is no scene to stick: what
    stands for the model scrolls with the text. */
 
-/* #858: a collapsed model slides away (useCollapseMove) and leaves the page; the handle at the left edge, directly under
-   the header, brings it back. The text makes room for it, so it lies over nothing that is read or has the focus. */
+/* #858: a collapsed model slides away (useCollapseMove) and leaves the page; "Zobrazit model" over the text's whole
+   width brings it back (#999: by its name, and the text keeps its width). It shares the text's cell, in whose whole
+   height it sticks; the text starts below it. In a window lower than 35rem it scrolls away with the page. */
 .handle {
   display: none;
 }
@@ -384,53 +397,37 @@
   }
 
   .handle {
-    position: fixed;
-    z-index: calc(var(--mish-z-header) - 1);
-    inset-block-start: var(--mish-header-offset, 0);
-    inset-inline-start: 0;
-    display: flex;
+    display: grid;
+    grid-area: 1 / 1;
+    align-self: start;
+    box-sizing: border-box;
+    padding: var(--mish-space-2) var(--mish-space-4);
+    background: var(--mish-color-surface);
   }
 
   .handle button {
-    min-inline-size: 2.75rem;
     min-block-size: 2.75rem;
-    padding: 0;
-    font-size: var(--mish-text-h3-size);
-    border-start-start-radius: 0;
-    border-end-start-radius: 0;
   }
 
-  .columns[data-collapsed] .textColumn,
-  .columns[data-collapsed] ~ .after {
-    padding-inline-start: calc(2.75rem + var(--mish-space-1));
+  .columns[data-collapsed] .textColumn {
+    grid-area: 1 / 1;
+    padding-block-start: calc(2.75rem + 2 * var(--mish-space-2) + var(--mish-space-4));
   }
 }
 
-/* The students' preview is a part of the editor's page: its handle stays within the chapter, so it lies on nothing of the
-   editor. It shares the text's cell, whose whole height it can stick in. */
-@media screen and (width < 64rem) {
-  /* stylelint-disable-next-line selector-pseudo-class-no-unknown -- CSS Modules :global, the preview's mark */
-  :global([data-preview]) .handle {
+@media screen and (width < 64rem) and (height >= 35rem) {
+  .handle {
     position: sticky;
     z-index: var(--mish-z-header);
-    grid-area: 1 / 1;
-    justify-self: start;
+    inset-block-start: var(--mish-header-offset, 0);
   }
 
-  /* stylelint-disable-next-line selector-pseudo-class-no-unknown -- CSS Modules :global, the preview's mark */
-  :global([data-preview]) .columns[data-collapsed] .textColumn {
-    grid-area: 1 / 1;
+  .columns[data-collapsed] .textColumn :is(h1, h2, h3, h4, a, button, input, [tabindex]) {
+    scroll-margin-block-start: calc(var(--mish-header-offset, 0rem) + 2.75rem + 3 * var(--mish-space-2));
   }
 }
 
-/* In a low window the header scrolls away with the page: at the top the handle would lie on it. */
-@media screen and (width < 64rem) and (height < 30rem) {
-  .handle {
-    inset-block-start: 50%;
-  }
-}
-
-@media (width < 64rem) and (height >= 30rem) {
+@media (width < 64rem) and (height >= 35rem) {
   .columns:not([data-plain], [data-collapsed], [data-enlarged]) .model {
     position: sticky;
     z-index: var(--mish-z-header);
@@ -452,10 +449,20 @@
     inset-block-start: auto;
   }
 
-  /* An opened panel of the viewer needs more room than that. */
+  /* An opened panel of the viewer needs more room than that. The "?" opens over the page, not in the scene: a scene
+     that grew for it moved the button from under the pointer, and the panel opened and closed without end. */
   .columns:not([data-plain], [data-collapsed], [data-enlarged], [data-loose])
-    .model:has(.sceneBody button[aria-expanded='true']) {
+    .model:has(.sceneBody button[aria-expanded='true']:not([data-toggletip] button)) {
     max-block-size: var(--mish-scene-height, 100svh);
+  }
+
+  /* #999: the smaller scene. The margin keeps the room of the whole one, so the text stays where it is. An opened panel
+     of the viewer needs the whole scene. */
+  .columns[data-compact]:not([data-plain], [data-collapsed], [data-enlarged], [data-notice])
+    .model:not(:has(.sceneBody button[aria-expanded='true']:not([data-toggletip] button))) {
+    block-size: var(--reader-compact);
+    min-block-size: 0;
+    margin-block-end: calc(var(--reader-end) + var(--reader-full) - var(--reader-compact));
   }
 
   /* What is scrolled to or gets the keyboard comes out from under the scene. */
@@ -477,7 +484,7 @@
 }
 
 /* Its box keeps the height held for a model on its way, so the text does not jump (CLS); larger text makes it grow. */
-@media (width < 64rem) and (height >= 30rem) {
+@media (width < 64rem) and (height >= 35rem) {
   .columns:not([data-plain])[data-notice] .model {
     min-block-size: var(--mish-scene-height-narrow, 40svh);
   }
@@ -503,7 +510,7 @@
 @media (width >= 64rem) {
   .columns:not([data-plain]) {
     /* The scene keeps a column: with large text the text column (in rem) would take the whole row (#727). */
-    grid-template-columns: minmax(min(26rem, 50%), 5fr) minmax(0, 7fr);
+    grid-template-columns: var(--side-panel, minmax(min(26rem, 50%), 5fr)) 0 minmax(0, 7fr);
   }
 
   .columns:not([data-plain]) .textColumn {
@@ -514,7 +521,7 @@
 
   .columns:not([data-plain]) .model {
     position: sticky;
-    z-index: var(--mish-z-header);
+    z-index: var(--mish-z-scene);
     inset-block-start: var(--mish-header-offset, 0);
 
     /* #661: the scene ends above the cookie bar and grows again when it is closed. */
@@ -538,50 +545,25 @@
   }
 }
 
-/* #864: from 64rem the text is hidden by the arrow of a model's detail (DetailColumns.module.css: its look, size and
-   place), at the column's edge beside the scene. It takes no height and stays in sight under the header, in a gutter of
-   the column, so it lies on no text. Hidden, a strip with the arrow stays of the column. */
+/* #864, #995: from 64rem the text is hidden by the handle on its edge (SidePanelEdge), and then takes no room. */
 @media screen and (width >= 64rem) {
-  .columns:not([data-plain], [data-notice]) .textColumn {
-    padding-inline-end: calc(var(--mish-size-target-min) + var(--mish-space-4));
+  .columns:not([data-plain]) .textColumn {
+    grid-area: 1 / 1;
   }
 
-  .toggle {
-    position: sticky;
-    z-index: var(--mish-z-header);
-    inset-block-start: calc(var(--mish-header-offset, 0rem) + var(--mish-space-4));
-    align-self: flex-end;
-    display: flex;
-    block-size: 0;
-    inline-size: var(--mish-size-target-min);
-    margin-block: calc(var(--mish-space-4) - var(--mish-space-6)) calc(-1 * var(--mish-space-4));
-    margin-inline-end: calc(var(--mish-space-2) - var(--mish-size-target-min) - var(--mish-space-4));
+  .columns:not([data-plain]) > [data-side-panel-edge] {
+    grid-area: 1 / 2;
   }
 
-  .toggle button {
-    justify-content: center;
-    block-size: var(--mish-size-target-min);
-    inline-size: var(--mish-size-target-min);
-    min-inline-size: var(--mish-size-target-min);
-    padding: 0;
+  .columns:not([data-plain]) .model {
+    grid-area: 1 / 3;
   }
 
   .columns:not([data-plain])[data-enlarged] {
-    grid-template-columns: calc(var(--mish-size-target-min) + 2 * var(--mish-space-2)) minmax(0, 1fr);
+    grid-template-columns: 0 0 minmax(0, 1fr);
   }
 
-  .columns:not([data-plain])[data-enlarged] .textColumn {
-    display: flex;
-    max-inline-size: none;
-    margin-inline: 0;
-    padding-inline: 0 var(--mish-space-2);
-  }
-
-  .columns:not([data-plain])[data-enlarged] .toggle {
-    margin-inline-end: 0;
-  }
-
-  .columns[data-enlarged] .textColumn > :not(.toggle) {
+  .columns[data-enlarged] .textColumn {
     display: none;
   }
 }
@@ -598,6 +580,7 @@
 .columns:not([data-plain]) .sceneBar :focus-visible,
 .columns:not([data-plain]) .modelTitle:focus-visible {
   outline-color: var(--mish-color-on-stage);
+  box-shadow: var(--mish-shadow-focus-stage);
 }
 
 /* #249: the same box static and floating (padding and border always there, transparent when static), so switching to
@@ -625,27 +608,6 @@
   box-shadow: var(--mish-shadow-raised);
 }
 
-/* #858: below two columns the bar is out of the way while the reader scrolls back up (useFloatingNav). Only what is
-   painted moves, so the text stays; its links stay reachable, and a focused one brings it back. */
-@media screen and (width < 64rem) {
-  .nextPrev[data-floating][data-away]:not([data-searching], :focus-within) {
-    opacity: 0;
-    pointer-events: none;
-  }
-}
-
-@media screen and (width < 64rem) and (prefers-reduced-motion: no-preference) {
-  .nextPrev[data-floating] {
-    transition:
-      opacity 0.2s,
-      translate 0.2s;
-  }
-
-  .nextPrev[data-floating][data-away]:not([data-searching], :focus-within) {
-    translate: 0 50%;
-  }
-}
-
 /* The cookie bar (#245, shell) lies at the bottom edge and publishes its height (safe area included): the buttons rest
    above it. */
 
@@ -656,7 +618,7 @@
 
 /* With a panel of the viewer opened the scene may take the window: the bar waits in its place under the text. */
 @media (width < 64rem) {
-  .columns:has(.sceneBody button[aria-expanded='true']) .nextPrev[data-floating] {
+  .columns:has(.sceneBody button[aria-expanded='true']:not([data-toggletip] button)) .nextPrev[data-floating] {
     position: static;
   }
 }
@@ -679,7 +641,15 @@
   clip-path: inset(50%);
 }
 
-.nextPrev a {
+/* A button where the subchapter has no address (the student preview): it looks as the link does. */
+.nextPrev :where(button) {
+  background: transparent;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.nextPrev [data-nav] {
   display: grid;
   align-content: center;
   gap: var(--mish-space-1);
@@ -711,30 +681,12 @@
   margin: 0;
 }
 
-.primaryLink {
-  display: inline-flex;
-  align-items: center;
-  min-block-size: var(--mish-size-target-min);
-  padding-inline: var(--mish-space-4);
-  border-radius: var(--mish-radius-md);
-  background: var(--mish-color-navy);
-  color: var(--mish-color-on-navy);
-  font-family: var(--mish-text-label-family);
-  font-weight: var(--mish-text-label-weight);
-  text-decoration: none;
-}
-
-.primaryLink:hover {
-  background: var(--mish-color-navy-strong);
-}
-
 /* Focus ring of every control of the reader (after their own rules: no-descending-specificity). */
 .segment:focus-visible,
 .tocItem:focus-visible,
 .section:focus-visible,
 .article:focus-visible,
-.primaryLink:focus-visible,
-.nextPrev a:focus-visible {
+.nextPrev [data-nav]:focus-visible {
   outline: var(--mish-focus-width) solid var(--mish-color-focus);
   outline-offset: var(--mish-focus-offset);
 }
@@ -754,7 +706,7 @@
     padding-inline: var(--mish-space-1);
   }
 
-  .nextPrev a {
+  .nextPrev [data-nav] {
     padding: var(--mish-space-2) var(--mish-space-1);
   }
 
@@ -823,7 +775,7 @@
 }
 
 /* In a low window the scene of a phone is not sticky: the button on the stage still needs it as its frame. */
-@media (width < 40rem) and (height < 30rem) {
+@media (width < 40rem) and (height < 35rem) {
   .columns:not([data-plain], [data-notice]) .model {
     position: relative;
   }
@@ -850,7 +802,6 @@
   /* Only title, text and pictures: no progress and "Obsah kapitoly", no step links, nothing of the chapter's handling
      (quizzes, the teacher's panels, "Zpět na výpis"). */
   .progressBar,
-  .columns .toggle,
   .columns .nextPrev,
   .after,
   .heading a,
@@ -860,6 +811,11 @@
 
   .columns .textColumn {
     grid-row: 1;
+  }
+
+  /* The last column: the one of the panel's edge between has no width. */
+  .columns:not([data-plain]) .model {
+    grid-column: -2;
   }
 
   .columns:not([data-plain]) .textColumn {

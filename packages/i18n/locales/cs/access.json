@@ -94,7 +94,7 @@
   "picker": {
     "title": "Vybrat studenta",
     "close": "Zavřít",
-    "search": "Hledat studenta podle jména nebo loginu",
+    "search": "Hledat studenta podle jména nebo přihlašovacího jména",
     "list": "Nalezení studenti",
     "count": "{count, plural, =0 {Žádný student} one {# student} few {# studenti} other {# studentů}}",
     "pick": "Vybrat",
@@ -102,7 +102,7 @@
     "hint": "Hledat jde od 3 znaků. Kdo se ještě nikdy nepřihlásil, se musí zapsat kódem skupiny.",
     "short": {
       "title": "Zadejte aspoň 3 znaky",
-      "text": "Studenty nelze procházet všechny, hledejte podle jména nebo loginu."
+      "text": "Studenty nelze procházet všechny, hledejte podle jména nebo přihlašovacího jména."
     },
     "empty": {
       "title": "Nikoho jsem nenašel",
@@ -126,7 +126,8 @@
     "title": "Komu kapitolu zpřístupnit",
     "audience": "Komu",
     "audiences": {
-      "all": "Všem přihlášeným (výchozí)",
+      "none": "Zatím nikomu",
+      "all": "Všem přihlášeným",
       "selected": "Jen vybraným skupinám a studentům"
     },
     "addGroup": "Přidat skupinu",
@@ -141,6 +142,11 @@
       "text": "Jen vybraným ji zpřístupníte, až toto zpřístupnění odeberete v panelu Zpřístupnění na stránce kapitoly. Jinak publikujte pro všechny přihlášené."
     },
     "existing": "{count, plural, one {Zpřístupnění, které kapitola už má, zůstane.} few {# zpřístupnění, která kapitola už má, zůstanou.} other {# zpřístupnění, která kapitola už má, zůstane.}} Změnit je můžete v panelu Zpřístupnění na stránce kapitoly.",
+    "readers": "Po publikování kapitolu uvidí: {who}.",
+    "nobody": "Po publikování kapitolu neuvidí žádný student, dokud ji někomu nezpřístupníte: teď volbou výše, nebo později v panelu Zpřístupnění na stránce kapitoly.",
+    "everybody": "Po publikování kapitolu uvidí každý, kdo je přihlášený.",
+    "nobodyNow": "Po publikování kapitolu zatím neuvidí žádný student. Zpřístupnění, která teď neplatí: {who}.",
+    "notNow": "Teď neplatí: {who}.",
     "quizzes": "Kvízy ke kapitole uvidí stejní studenti jako kapitolu."
   },
   "collaborators": {
@@ -174,7 +180,7 @@
     "picker": {
       "title": "Přidat spolupracovníka",
       "close": "Zavřít",
-      "search": "Jméno nebo login učitele",
+      "search": "Jméno nebo přihlašovací jméno učitele",
       "cancel": "Zrušit",
       "pick": "Přidat",
       "list": "Nalezení učitelé",
@@ -182,11 +188,11 @@
       "error": "Učitele se nepodařilo načíst",
       "short": {
         "title": "Napište aspoň 3 znaky",
-        "text": "Hledá se podle jména a loginu."
+        "text": "Hledá se podle jména a přihlašovacího jména."
       },
       "empty": {
         "title": "Žádný učitel neodpovídá",
-        "text": "Zkuste jiné jméno nebo login."
+        "text": "Zkuste jiné jméno nebo přihlašovací jméno."
       },
       "hint": "Učitel dostane právo „Sdílet“; v seznamu ho můžete změnit na „Upravovat“. Nabízejí se jen učitelé, kteří se už do aplikace přihlásili."
     },

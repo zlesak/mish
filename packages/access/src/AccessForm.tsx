@@ -1,59 +1,28 @@
 import { useRef, useState } from 'react';
 import { Link } from 'react-router';
-import { failureOutcome, madeId, isApiError, useAction } from '@mish/api-client';
-import { createIdempotencyKey, type IdempotencyKey } from '@mish/api-client/idempotency';
+import { isApiError, useAction } from '@mish/api-client';
 import { createChapterAccessGrant, listChapterAccessGrants, type AccessGrantInput } from '@mish/api-client/chapters';
 import { useListGroups } from '@mish/api-client/courses';
 import { failureMessage, useFullSearchNote, usePartialNote, useTranslation } from '@mish/i18n';
-import { Button } from '@mish/ui/button';
+import { Button, linkButtonClass } from '@mish/ui/button';
 import { DateField } from '@mish/ui/date-field';
 import { Notification, useRetryFocus } from '@mish/ui/notification';
 import { Select } from '@mish/ui/select';
 import { SelectDialog } from '@mish/ui/select-dialog';
 import { showToast } from '@mish/ui/toast';
+import { createGrant, grantInput, type GrantKind, type ListedGrant, type OpenGrant } from './grant';
 import { useGroupSearch } from './group-search';
-import { intervalToUtc } from './interval';
 import { useStudentSearch } from './student-search';
+import { unfinishedDates } from './unfinished-dates';
 import styles from './AccessForm.module.css';
 
 /** Groups the select holds; with more the form offers the searchable picker instead (#234). */
 const GROUP_SELECT_LIMIT = 100;
 
-type Kind = 'all' | 'group' | 'user';
-const isKind = (key: unknown): key is Kind => key === 'all' || key === 'group' || key === 'user';
+const isKind = (key: unknown): key is GrantKind => key === 'all' || key === 'group' || key === 'user';
 
 const isGroupNotFound = (error: unknown) =>
   isApiError(error) && error.status === 422 && !!error.errors?.some((e) => e.code === 'GROUP_NOT_FOUND');
-
-/** What the form needs of a listed grant of a chapter or a course. */
-type ListedGrant = Pick<AccessGrantInput, 'target' | 'validFrom' | 'validTo'> & {
-  id: string;
-  creatorId?: string | null;
-  /** A chapter's only: `course` = inherited from a course, never made by this form. */
-  origin?: { type: string };
-};
-
-/**
- * The grant asks for the same target and days as `input`, is this form's kind (not an inherited one) and, where the
- * list says who made it, was made by this person: a course grant reaches the chapters its creator may (CRS-035).
- */
-function isAsked(grant: ListedGrant, input: AccessGrantInput, userId: string | undefined): boolean {
-  const time = (value?: string | null) => (value ? Date.parse(value) : null);
-  const target = (t: AccessGrantInput['target']) => JSON.stringify([t.type, t.groupId ?? null, t.userId ?? null]);
-  return (
-    grant.origin?.type !== 'course' &&
-    (!grant.creatorId || grant.creatorId === userId) &&
-    target(grant.target) === target(input.target) &&
-    time(grant.validFrom) === time(input.validFrom) &&
-    time(grant.validTo) === time(input.validTo)
-  );
-}
-
-/** #679: a create whose outcome is not known: its key, and the grants that were there before it was first sent. */
-interface Open {
-  key: IdempotencyKey;
-  before: ReadonlySet<string> | undefined;
-}
 
 /**
  * The form of "Přidat zpřístupnění": all signed-in users, a group of the teacher (the groups the API lists for them)
@@ -98,7 +67,7 @@ export default function AccessForm({
   const fullNote = useFullSearchNote();
   // The user's text of any failure, from the catalogue; `detail` is never shown.
   const problemText = (error: unknown) => failureMessage(i18n, error);
-  const [kind, setKind] = useState<Kind | null>(null);
+  const [kind, setKind] = useState<GrantKind | null>(null);
   const [student, setStudent] = useState<{ id: string; name: string } | null>(null);
   const [groupId, setGroupId] = useState<string | null>(null);
   const [from, setFrom] = useState('');
@@ -116,7 +85,7 @@ export default function AccessForm({
   const adding = useAction();
   // #679: the creates without an answer, by what they ask for: sent again (also after the form was changed and back),
   // each keeps its key, so the server answers with the grant it made then instead of making a second one.
-  const [open] = useState(() => new Map<string, Open>());
+  const [open] = useState(() => new Map<string, OpenGrant>());
 
   const groups = useListGroups({ size: GROUP_SELECT_LIMIT }, { query: { enabled: kind === 'group' } });
   // #443: after a pressed "Zkusit znovu" that brought the groups, the keyboard goes to the control they restored – the
@@ -133,100 +102,43 @@ export default function AccessForm({
   const groupSearch = useGroupSearch(groupQuery, pickingGroup);
   const found = useStudentSearch(query, picking);
 
-  const submit = async () => {
-    const next: typeof problems = {};
-    if (kind === null) next.kind = t('add.kindPlaceholder');
-    if (kind === 'group' && !groupId) next.group = t('add.group.required');
-    if (kind === 'user' && !student) next.student = t('add.student.required');
-    const interval = intervalToUtc(from, to);
-    if (!interval.ok) {
-      if (interval.reason === 'order') next.to = t('add.order');
-      else next.from = t('add.invalid');
-    }
-    setProblems(next);
+  const submit = () => {
+    const checked = grantInput({ kind, groupId, studentId: student?.id, from, to });
+    const wrong = 'problems' in checked ? checked.problems : {};
+    const half = unfinishedDates([`${id}-from`, `${id}-to`]);
+    const unfinished = (field: string) =>
+      half.some((f) => f.id === `${id}-${field}`) ? t('common:date.unfinished') : '';
+    setProblems({
+      ...(wrong.kind ? { kind: t('add.kindPlaceholder') } : {}),
+      ...(wrong.group ? { group: t('add.group.required') } : {}),
+      ...(wrong.student ? { student: t('add.student.required') } : {}),
+      ...(wrong.to ? { to: t('add.order') } : {}),
+      ...(wrong.from ? { from: t('add.invalid') } : {}),
+      ...(unfinished('from') ? { from: unfinished('from') } : {}),
+      ...(unfinished('to') ? { to: unfinished('to') } : {}),
+    });
     setFailure(null);
-    if (Object.keys(next).length > 0 || kind === null || !interval.ok) return;
-
-    const target: AccessGrantInput['target'] =
-      kind === 'all'
-        ? { type: 'all-authenticated' }
-        : kind === 'group'
-          ? { type: 'group', groupId: groupId ?? '' }
-          : { type: 'user', userId: student?.id ?? '' };
-    const input: AccessGrantInput = {
-      target,
-      ...(interval.validFrom ? { validFrom: interval.validFrom } : {}),
-      ...(interval.validTo ? { validTo: interval.validTo } : {}),
-    };
+    if ('problems' in checked || half.length > 0) return half[0]?.focus();
     // Offline before anything is sent: nothing reaches the server.
     if (!navigator.onLine) return setFailure(t('offline'));
     const read = list ?? (() => listChapterAccessGrants(chapterId ?? ''));
     const send =
       create ?? ((body: AccessGrantInput, o: RequestInit) => createChapterAccessGrant(chapterId ?? '', body, o));
-    const request = JSON.stringify(input);
-    const held = open.get(request);
-    const attempt: Open = held ?? { key: createIdempotencyKey(), before: undefined };
-    const post = () => send(input, { headers: { 'Idempotency-Key': attempt.key.keyFor(input) } });
-    /** `id`: the entry the server answered with. One that was there before this form sent anything was not added. */
-    const added = (id?: string) => {
-      open.delete(request);
-      showToast(
-        id && attempt.before?.has(id)
-          ? { tone: 'info', title: t('add.already') }
-          : { tone: 'success', title: t('add.done') },
-      );
-      if (kind === 'user' && student) onAdded(student.id, student.name);
-      else onAdded();
-    };
-    const unknown = () => {
-      open.set(request, attempt);
-      setFailure(t('add.unknown'));
-      onUnanswered();
-    };
     const sendAll = async () => {
-      // CRS-042: the server answers a repeat like a new grant, so only the list tells them apart; the page's one may
-      // be old (another tab, another owner) or never read.
-      if (!held) {
-        const there = await read().catch(() => known);
-        attempt.before = there && new Set(there.map((g) => g.id));
-      }
-      try {
-        let repeated = !!held;
-        // #737: a repeat without a stored answer names the grant.
-        let made: { id?: string } = await post().catch((error: unknown) => {
-          const id = madeId(error);
-          if (!id) throw error;
-          repeated = true;
-          return { id };
-        });
-        // A key sent before is answered with the grant made then, also one that was removed since.
-        if (repeated) {
-          // eslint-disable-next-line mish/no-dropped-rejection -- no list is the unknown outcome below
-          const now = await read().catch(() => undefined);
-          if (!now) return unknown();
-          if (!now.some((g) => g.id === made.id)) {
-            // Removed: once more, as a new create (a new key: never a third time).
-            attempt.key.done();
-            made = await post();
-          }
-        }
-        added(made.id);
-      } catch (error) {
-        attempt.key.failed(error);
-        if (failureOutcome(error) === 'unanswered') {
-          // The list decides: the grant asked for, not there before, is the one of this create.
-          // eslint-disable-next-line mish/no-dropped-rejection -- without the list the outcome is said to be unknown below
-          const now = await read().catch(() => undefined);
-          const { before } = attempt;
-          if (before && now?.some((g) => !before.has(g.id) && isAsked(g, input, userId))) added();
-          else unknown();
-        } else if (isGroupNotFound(error)) {
-          setProblems({ group: t('add.groupGone') });
-          setGroupId(null);
-          setChosenGroup(null);
-          void groups.refetch();
-        } else setFailure(describeError?.(error) ?? problemText(error));
-      }
+      const made = await createGrant({ input: checked.input, open, send, read, known, userId });
+      if (made.result === 'added') {
+        showToast(made.already ? { tone: 'info', title: t('add.already') } : { tone: 'success', title: t('add.done') });
+        if (kind === 'user' && student) onAdded(student.id, student.name);
+        else onAdded();
+      } else if (made.result === 'unknown') {
+        setFailure(t('add.unknown'));
+        onUnanswered();
+      } else if (isGroupNotFound(made.error)) {
+        setProblems({ group: t('add.groupGone') });
+        setGroupId(null);
+        setChosenGroup(null);
+        void groups.refetch();
+      } else setFailure(describeError?.(made.error) ?? problemText(made.error));
     };
     void adding.run(sendAll);
   };
@@ -249,7 +161,7 @@ export default function AccessForm({
       noValidate
       onSubmit={(event) => {
         event.preventDefault();
-        void submit();
+        submit();
       }}
     >
       <h3 className={styles.formTitle}>{t('add.title')}</h3>
@@ -293,7 +205,7 @@ export default function AccessForm({
           ) : groupOptions.length === 0 ? (
             <p>
               {t('add.group.empty')}{' '}
-              <Link className={styles.quietLink} to={groupsHref}>
+              <Link className={linkButtonClass('secondary')} to={groupsHref}>
                 {t('add.group.create')}
               </Link>
             </p>
@@ -416,12 +328,14 @@ export default function AccessForm({
 
       <div className={styles.dates}>
         <DateField
+          id={`${id}-from`}
           label={t('add.from')}
           value={from}
           onChange={setFrom}
           {...(problems.from ? { errorMessage: problems.from } : {})}
         />
         <DateField
+          id={`${id}-to`}
           label={t('add.to')}
           value={to}
           onChange={setTo}

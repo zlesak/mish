@@ -2,7 +2,7 @@
 // PV-14 (#296, MOD-034, R94): the optional anatomical orientation of a model in the real form over a fake API (fetch),
 // and its way to the viewer's view cube (the form preview and the model detail). The viewer is a stand-in that keeps
 // the props it was given; the cube itself (Latin names from an orientation) is tested in @mish/3d-viewer.
-import { cleanup, configure, getConfig, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, configure, getConfig, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { I18n } from '@mish/i18n';
@@ -151,7 +151,7 @@ describe('PV-14 the orientation in the model form (#296)', () => {
     expect(screen.queryByRole('combobox', { name: t('form.orientation.front') })).toBeNull();
     await user.click(screen.getByRole('button', { name: t('form.orientation.set') }));
     expect([front().value, up().value]).toEqual(['+z', '+y']);
-    await user.click(screen.getByRole('button', { name: t('form.save') }));
+    await user.click(screen.getByRole('button', { name: t('form.saveDraft') }));
     await waitFor(() => expect(sent('/api/models/m1')).toHaveLength(1));
     expect(sent('/api/models/m1')[0]).toMatchObject({ orientation: { front: '+z', up: '+y' } });
     expect(sent('/api/models/m1')[0]).not.toHaveProperty('files');
@@ -163,7 +163,7 @@ describe('PV-14 the orientation in the model form (#296)', () => {
     await user.selectOptions(front(), '+y');
     expect([front().value, up().value]).toEqual(['+y', '+z']);
     await user.selectOptions(up(), '-x');
-    await user.click(screen.getByRole('button', { name: t('form.save') }));
+    await user.click(screen.getByRole('button', { name: t('form.saveDraft') }));
     await waitFor(() => expect(sent('/api/models/m2')).toHaveLength(1));
     expect(sent('/api/models/m2')[0]).toMatchObject({ orientation: { front: '+y', up: '-x' } });
   });
@@ -172,7 +172,7 @@ describe('PV-14 the orientation in the model form (#296)', () => {
     const user = await openEdit('m2');
     await user.click(screen.getByRole('button', { name: t('form.orientation.clear') }));
     expect(screen.getByText(t('form.orientation.none'))).toBeTruthy();
-    await user.click(screen.getByRole('button', { name: t('form.save') }));
+    await user.click(screen.getByRole('button', { name: t('form.saveDraft') }));
     await waitFor(() => expect(sent('/api/models/m2')).toHaveLength(1));
     expect(sent('/api/models/m2')[0]).toHaveProperty('orientation', null);
   });
@@ -197,6 +197,18 @@ describe('PV-14 the orientation in the model form (#296)', () => {
     expect(viewer.last?.['orientation']).toEqual({ front: '-x', up: '+y' });
     await user.click(screen.getByRole('button', { name: t('form.orientation.clear') }));
     await waitFor(() => expect(viewer.last).not.toHaveProperty('orientation'));
+  });
+});
+
+describe('the orientation sits by the 3D preview (#994)', () => {
+  it('is a group of the section of the looks, not of the basic data, and keeps its explanation', async () => {
+    const user = await openEdit('m1');
+    const looks = screen.getByRole('region', { name: t('form.look.title') });
+    const group = within(looks).getByRole('group', { name: t('form.orientation.title') });
+    const basics = screen.getByRole('region', { name: t('form.basics') });
+    expect(within(basics).queryByRole('group', { name: t('form.orientation.title') })).toBeNull();
+    await user.click(within(group).getByRole('button', { name: t('form.orientation.help') }));
+    await waitFor(() => expect(screen.getAllByText(t('form.orientation.hint'))).toHaveLength(2));
   });
 });
 

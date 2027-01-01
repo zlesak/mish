@@ -10,7 +10,8 @@
   "signIn": {
     "title": "Kapitoly jsou pro přihlášené",
     "text": "Po přihlášení uvidíte kapitoly, které můžete číst.",
-    "button": "Přihlásit se"
+    "button": "Přihlásit se",
+    "about": "Nemáte univerzitní účet? Pro koho je MISH"
   },
   "list": {
     "count": "{count, plural, =0 {Žádná kapitola} one {# kapitola} few {# kapitoly} other {# kapitol}}",
@@ -87,15 +88,13 @@
         "issues": "S problémy v oblastech modelu"
       }
     },
-    "create": "Vytvořit kapitolu"
+    "create": "Nová kapitola"
   },
   "reader": {
     "title": "Kapitola",
     "loading": "Načítám kapitolu",
     "error": {
-      "title": "Kapitolu se nepodařilo načíst",
-      "missing": "Mohla být smazána nebo stažena, nebo je odkaz neúplný.",
-      "inCourse": "Kapitola teď v kurzu není k dispozici. Mohla být smazána nebo odebrána z kurzu, nebo k ní nemáte přístup."
+      "title": "Kapitolu se nepodařilo načíst"
     },
     "backToList": "Zpět na výpis kapitol",
     "text": "Text: {title}",
@@ -103,7 +102,9 @@
       "label": "Podkapitoly: {current, number} z {total, number}",
       "step": "{number, number}. {title}",
       "stepRead": "{number, number}. {title} (přečteno)",
-      "position": "{current, number} / {total, number}",
+      "position": "{current, number} z {total, number}",
+      "intro": "Úvod",
+      "labelIntro": "Podkapitoly: úvod",
       "count": "Přečteno {read, number} z {total, number}"
     },
     "toc": {
@@ -118,6 +119,7 @@
       "placeholder": "např. trochanter",
       "count": "„{query}“: {count, plural, one {# výskyt} few {# výskyty} other {# výskytů}} {steps, plural, one {v # podkapitole} few {ve # podkapitolách} other {v # podkapitolách}}",
       "at": "Výskyt {index, number} z {count, number}, podkapitola {step, number}",
+      "atIntro": "Výskyt {index, number} z {count, number}, úvod",
       "none": "Pro „{query}“ nic. Hledá se ve všech podkapitolách, bez ohledu na velikost písmen a diakritiku.",
       "previous": "Předchozí výskyt",
       "next": "Další výskyt",
@@ -163,7 +165,7 @@
       "limit": "časový limit {minutes, number} min",
       "noLimit": "bez časového limitu",
       "latest": "Poslední výsledek:",
-      "score": "{percentage}, {score, number} z {max, number} bodů",
+      "score": "{percentage}, {score, number} z {max, number} {max, plural, one {bodu} few {bodů} other {bodů}}",
       "noResult": "Zatím jste kvíz nevyplnili.",
       "empty": "Ke kapitole zatím nejsou žádné kvízy.",
       "error": "Kvízy ke kapitole se nepodařilo načíst. {reason}",
@@ -181,6 +183,10 @@
       "access": "Zpřístupnění",
       "collaborators": "Spolupracovníci",
       "reach": "Dosah kapitoly"
+    },
+    "nobody": {
+      "text": "Studenti tuto kapitolu zatím nevidí.",
+      "link": "Nastavit přístup"
     }
   },
   "editor": {
@@ -203,12 +209,12 @@
     },
     "actions": {
       "label": "Akce kapitoly",
-      "cancel": "Zrušit",
+      "cancel": "Zrušit úpravy",
       "preview": "Náhled pro studenty",
       "backToEdit": "Zpět k úpravám",
       "saveDraft": "Uložit koncept",
       "publish": "Publikovat",
-      "savePublished": "Uložit a publikovat",
+      "savePublished": "Uložit změny",
       "saving": "Ukládám…",
       "delete": "Smazat kapitolu",
       "history": "Historie verzí"
@@ -231,8 +237,7 @@
     },
     "check": {
       "title": "Kontrola",
-      "subtitle": "Průběžně podle obsahu",
-      "summary": "{errors, plural, =0 {Bez chyb} one {# chyba brání uložení} few {# chyby brání uložení} other {# chyb brání uložení}} · {warnings, plural, =0 {bez upozornění} one {# upozornění} few {# upozornění} other {# upozornění}}",
+      "summary": "{errors, plural, =0 {Bez chyb} one {# chyba brání uložení} few {# chyby brání uložení} other {# chyb brání uložení}}{warnings, plural, =0 {} one { · # upozornění} few { · # upozornění} other { · # upozornění}}",
       "severity": {
         "error": "Chyba:",
         "warning": "Upozornění:",
@@ -241,10 +246,15 @@
       "hint": "Chyby (prázdný název, prázdný obsah, odkaz na neexistující oblast, hlavní oblast, která v modelu není, chybějící výchozí model) brání uložení. Upozornění ne; při publikování se na ně zeptáme.",
       "goTo": "Přejít",
       "assign": "Přiřadit",
-      "areasOk": "Všechny odkazy na oblasti míří na existující oblasti modelů.",
       "checkingAreas": "Ověřuji odkazy na oblasti…",
       "list": "Celý seznam",
-      "kind": "{code, select, CHAPTER_TITLE_EMPTY {chybějící název kapitoly} CHAPTER_CONTENT_EMPTY {prázdný obsah} AREA_LINK_MISSING {odkaz na chybějící oblast} CHAPTER_MAIN_MODEL_MISSING {chybějící výchozí model} DOCUMENT_TOO_LARGE {příliš velká kapitola} LINK_TEXT_NOT_DESCRIPTIVE {odkaz bez popisného textu} IMAGE_ALT_MISSING {chybějící popis obrázku} SUBCHAPTER_WITHOUT_MODEL {podkapitola bez modelu} SUBCHAPTER_WITHOUT_TEXT {podkapitola bez textu} SUBCHAPTER_MODEL_ORPHANED {model smazané podkapitoly} MAIN_AREA_MISSING {chybějící hlavní oblast} SUBCHAPTER_MAIN_AREA_ORPHANED {hlavní oblast smazané podkapitoly} INTERNAL_LINK_MISSING {odkaz na chybějící cíl} TABLE_HEADINGS_MISSING {tabulka bez záhlaví} TABLE_CAPTION_MISSING {tabulka bez popisku} HEADING_LEVEL_SKIPPED {přeskočená úroveň nadpisu} MOODLE_BLOCK_UNCONVERTED {nepřevedená část z Moodlu} SUBCHAPTER_HEADING_INVALID {model u nadpisu, který není podkapitola} SUBCHAPTER_HEADING_DUPLICATE {víc modelů u jedné podkapitoly} CHAPTER_TOO_MANY_MODELS {příliš mnoho modelů} MODEL_NOT_FOUND {neexistující model} IMAGE_DATA_URL {nenahraný obrázek} other {blok, který nejde uložit}}"
+      "kind": "{code, select, CHAPTER_TITLE_EMPTY {chybějící název kapitoly} CHAPTER_CONTENT_EMPTY {prázdný obsah} AREA_LINK_MISSING {odkaz na chybějící oblast} CHAPTER_MAIN_MODEL_MISSING {chybějící výchozí model} DOCUMENT_TOO_LARGE {příliš velká kapitola} LINK_TEXT_NOT_DESCRIPTIVE {odkaz bez popisného textu} IMAGE_ALT_MISSING {chybějící popis obrázku} SUBCHAPTER_WITHOUT_MODEL {podkapitola bez modelu} SUBCHAPTER_WITHOUT_TEXT {podkapitola bez textu} SUBCHAPTER_MODEL_ORPHANED {model smazané podkapitoly} MAIN_AREA_MISSING {chybějící hlavní oblast} SUBCHAPTER_MAIN_AREA_ORPHANED {hlavní oblast smazané podkapitoly} INTERNAL_LINK_MISSING {odkaz na chybějící cíl} TABLE_HEADINGS_MISSING {tabulka bez záhlaví} TABLE_CAPTION_MISSING {tabulka bez popisku} HEADING_LEVEL_SKIPPED {přeskočená úroveň nadpisu} MOODLE_BLOCK_UNCONVERTED {nepřevedená část z Moodlu} SUBCHAPTER_HEADING_INVALID {model u nadpisu, který není podkapitola} SUBCHAPTER_HEADING_DUPLICATE {víc modelů u jedné podkapitoly} CHAPTER_TOO_MANY_MODELS {příliš mnoho modelů} MODEL_NOT_FOUND {neexistující model} IMAGE_DATA_URL {nenahraný obrázek} other {blok, který nejde uložit}}",
+      "remaining": "Před uložením zbývá:",
+      "todo": {
+        "name": "název",
+        "model": "model kapitoly",
+        "text": "text"
+      }
     },
     "findings": {
       "CHAPTER_TITLE_EMPTY": "Kapitola nemá název.",
@@ -300,21 +310,21 @@
       "untitled": "Podkapitola bez názvu",
       "none": "Bez modelu, použije se výchozí",
       "mainMissing": "Výchozí model zatím není vybraný",
-      "change": "Změnit",
-      "changeOf": "Změnit model: {row}",
+      "change": "Změnit model",
       "choose": "Vybrat model",
       "chooseOf": "Vybrat model: {row}",
-      "remove": "Odebrat",
-      "removeOf": "Odebrat model: {row}",
-      "preview": "Náhled",
-      "previewOf": "Náhled modelu {name}",
+      "remove": "Vrátit model kapitoly",
+      "preview": "Prohlédnout model",
       "hidePreview": "Skrýt náhled",
       "unknown": "Model není dostupný",
       "loading": "Načítám název modelu…",
       "hint": "Vybírat jde jen publikované modely. Model se vybírá ze seznamu s hledáním.",
       "noSubchapters": "Kapitola zatím nemá podkapitoly. Podkapitolu začnete nadpisem 1. úrovně.",
       "error": "Modely kapitoly se nepodařilo načíst",
-      "intro": "Úvod kapitoly"
+      "intro": "Úvod kapitoly",
+      "faulty": "Chyba",
+      "chooseOwn": "Vybrat vlastní model",
+      "optionsOf": "{shown} – možnosti modelu: {row}"
     },
     "picker": {
       "titleMain": "Vybrat výchozí model kapitoly",
@@ -332,7 +342,12 @@
       "confirm": "Vybrat",
       "close": "Zavřít",
       "loading": "Načítám modely…",
-      "error": "Modely se nepodařilo načíst"
+      "error": "Modely se nepodařilo načíst",
+      "noMatch": {
+        "title": "Hledání neodpovídá žádný model",
+        "text": "Zkuste jiný název."
+      },
+      "draftChosen": "Dnes vybraný model „{name}“ je koncept, proto v seznamu není."
     },
     "area": {
       "title": "Propojit text s oblastí modelu",
@@ -346,9 +361,9 @@
       "close": "Zavřít"
     },
     "preview": {
-      "note": "Takto kapitolu uvidí studenti. Změny zatím nejsou uložené.",
+      "failed": "Náhled se nepodařilo zobrazit. Text v editoru zůstal.",
+      "unsaved": "změny nejsou uložené",
       "invalid": "Náhled nejde zobrazit, dokud obsah obsahuje blok, který nejde uložit.",
-      "steps": "Podkapitoly náhledu",
       "loading": "Načítám náhled"
     },
     "publishDialog": {
@@ -390,20 +405,24 @@
       "leave": "Odejít bez uložení",
       "close": "Zavřít",
       "textPublished": "Kapitola má neuložené změny. Můžete je uložit, nebo odejít, a změny se ztratí.",
-      "saveDraft": "Uložit jako koncept",
+      "saveDraft": "Uložit koncept",
       "savePublished": "Uložit změny"
     },
     "deleteDialog": {
-      "title": "Smazat kapitolu",
-      "text": "Opravdu chcete smazat kapitolu „{name}“? Smazání nejde vrátit.",
-      "models": "Modely zůstávají v knihovně modelů.",
-      "cancel": "Zrušit",
+      "title": "Smazat kapitolu „{name}“?",
       "confirm": "Smazat kapitolu",
-      "close": "Zavřít",
-      "quizzes": "{count, plural, one {Ke kapitole je navázaný # kvíz. Odpojí se, ale zůstane v knihovně kvízů.} few {Ke kapitole jsou navázané # kvízy. Odpojí se, ale zůstanou v knihovně kvízů.} other {Ke kapitole je navázaných # kvízů. Odpojí se, ale zůstanou v knihovně kvízů.}}",
+      "quizzes": "{count, plural, one {Ke kapitole je navázaný # kvíz. Odpojí se a publikovaný se vrátí do konceptu.} few {Ke kapitole jsou navázané # kvízy. Odpojí se a publikované se vrátí do konceptu.} other {Ke kapitole je navázaných # kvízů. Odpojí se a publikované se vrátí do konceptu.}}",
       "quizzesMore": "{count, plural, one {a # další} few {a # další} other {a # dalších}}",
-      "quizzesUnknown": "Navázané kvízy se nepodařilo načíst. Kvízy se smazáním kapitoly odpojí, ale zůstanou.",
-      "history": "Smaže se i historie verzí kapitoly."
+      "quizzesUnknown": "Navázané kvízy se nepodařilo načíst. Smazáním kapitoly se odpojí a publikované se vrátí do konceptu.",
+      "goes": {
+        "text": "Text kapitoly a historie jejích verzí",
+        "access": "Zpřístupnění kapitoly a postup čtení studentů",
+        "courses": "Zařazení kapitoly v kurzech"
+      },
+      "stays": {
+        "models": "Modely v knihovně modelů",
+        "results": "Kvízy a výsledky studentů"
+      }
     },
     "toast": {
       "created": "Kapitola je uložená jako koncept",
@@ -411,7 +430,9 @@
       "published": "Kapitola je publikovaná",
       "deleted": "Kapitola „{name}“ je smazaná",
       "savedEarlier": "Uloženo bez změn provedených během ukládání. Ty ještě uložené nejsou.",
-      "publishedEarlier": "Publikováno bez změn provedených během ukládání. Ty ještě uložené nejsou."
+      "publishedEarlier": "Publikováno bez změn provedených během ukládání. Ty ještě uložené nejsou.",
+      "publishedNobody": "Kapitola je publikovaná, studenti ji zatím nevidí",
+      "setAccess": "Nastavit přístup"
     },
     "toolbar": {
       "label": "Formátování",
@@ -428,7 +449,7 @@
       "code": "Kód",
       "link": "Odkaz",
       "areaLink": "Oblast modelu",
-      "areaUnlink": "Zrušit propojení",
+      "areaUnlink": "Odebrat propojení",
       "bulletList": "Odrážky",
       "orderedList": "Číslování",
       "quote": "Citace",
@@ -511,7 +532,8 @@
         "tooLarge": "Obrázek je i po zmenšení větší než 5 MB. Zmenšete ho jiným programem nebo vyberte jiný.",
         "unreadable": "Obrázek se nepodařilo přečíst. Zkuste jiný soubor.",
         "interrupted": "Nahrávání se přerušilo. Zkontrolujte připojení a zkuste to znovu.",
-        "payload": "Obrázek je větší než 5 MB. Zmenšete ho a zkuste to znovu."
+        "payload": "Obrázek je větší než 5 MB. Zmenšete ho a zkuste to znovu.",
+        "empty": "Soubor je prázdný."
       },
       "retry": "Zkusit znovu"
     },
@@ -615,15 +637,12 @@
     },
     "mainArea": {
       "value": "Hlavní oblast: {texture} – {area}",
-      "none": "Hlavní oblast není vybraná",
       "noAreas": "Model nemá oblasti, hlavní oblast nejde vybrat",
+      "noAreasMain": "Model nemá oblasti: hlavní oblast nejde vybrat v úvodu ani u podkapitol, které ho používají",
       "lost": "Hlavní oblast už v modelu není",
-      "choose": "Vybrat oblast",
-      "chooseOf": "Vybrat oblast: {row}",
-      "change": "Změnit oblast",
-      "changeOf": "Změnit oblast: {row}",
-      "remove": "Zrušit oblast",
-      "removeOf": "Zrušit oblast: {row}",
+      "choose": "Vybrat hlavní oblast",
+      "change": "Změnit hlavní oblast",
+      "remove": "Odebrat hlavní oblast",
       "title": "Hlavní oblast: {row}",
       "confirm": "Použít oblast",
       "unknown": "neznámá oblast",
@@ -640,14 +659,10 @@
       "summary": "Podkapitola {number} z {count}: {title}",
       "add": "Přidat podkapitolu",
       "addIntro": "Přidat úvod",
-      "up": "Nahoru",
-      "upOf": "Posunout nahoru: {row}",
-      "down": "Dolů",
-      "downOf": "Posunout dolů: {row}",
+      "up": "Posunout nahoru",
+      "down": "Posunout dolů",
       "rename": "Přejmenovat",
-      "renameOf": "Přejmenovat: {row}",
-      "remove": "Smazat",
-      "removeOf": "Smazat: {row}",
+      "remove": "Smazat podkapitolu",
       "previous": "Předchozí",
       "previousOf": "Předchozí: {row}",
       "next": "Další",
@@ -667,7 +682,10 @@
         "text": "Smaže se „{name}“ i se vším textem. Vrátit ji můžete tlačítkem Zpět.",
         "confirm": "Smazat podkapitolu",
         "cancel": "Ponechat"
-      }
+      },
+      "menuOf": "Možnosti: {row}",
+      "outline": "Osnova",
+      "warned": "Upozornění"
     }
   },
   "owner": {
@@ -689,7 +707,8 @@
       "text": "Kapitola „{name}“ bude patřit učiteli {owner}. Původní vlastník ji dál uvidí, ale nebude ji moci upravovat.",
       "textKeep": "Kapitola „{name}“ bude patřit učiteli {owner}. Původní vlastník ji bude dál moci upravovat jako spoluautor.",
       "button": "Změnit vlastníka",
-      "back": "Zpět"
+      "back": "Zpět",
+      "courses": "Kapitola je v kurzu. Studenti, kteří ji čtou přes zpřístupnění kurzu od dosavadního vlastníka, o ni mohou přijít. Zabráníte tomu zaškrtnutím volby „Ponechat předchozímu vlastníkovi právo upravovat“."
     },
     "keep": {
       "label": "Ponechat předchozímu vlastníkovi právo upravovat",
@@ -729,7 +748,8 @@
       "button": "Vybrat soubor ZIP",
       "chosen": "Soubor: {name}",
       "notZip": "Vyberte soubor ZIP.",
-      "needModel": "Nejdřív vyberte výchozí model."
+      "needModel": "Nejdřív vyberte výchozí model.",
+      "empty": "Soubor je prázdný."
     },
     "start": "Importovat",
     "progress": {
@@ -758,12 +778,20 @@
       "openEditor": "Otevřít v editoru",
       "source": "{text} · {source}"
     },
+    "nothing": {
+      "title": "Nic se neimportovalo",
+      "new": "Ze souboru se nedá převzít žádná stránka, proto kapitola nevznikla.",
+      "target": "Ze souboru se nedá převzít žádná stránka, proto se nic nepřidalo a kapitola zůstala beze změny.",
+      "empty": "Stránky v souboru nemají žádný obsah, proto se nic nenahradilo a kapitola zůstala beze změny."
+    },
     "failed": {
       "title": "Tento soubor neumíme importovat",
       "guide": "V Moodle zvolte u knihy Správa → Stáhnout knihu (IMS CP) a nahrajte stažený soubor ZIP.",
       "again": "Zkusit jiný soubor",
       "interruptedTitle": "Nahrávání se přerušilo",
-      "interrupted": "Spojení se během nahrávání souboru přerušilo, nic se neimportovalo. Zkuste soubor nahrát znovu.",
+      "interrupted": "Spojení se během nahrávání souboru přerušilo, nic se neimportovalo. Zkuste soubor nahrát znovu. Pokud se to opakuje, může být připojení příliš pomalé; zkuste rychlejší.",
+      "slowTitle": "Připojení je příliš pomalé",
+      "slow": "Soubor se nestihl nahrát v čase, který je na nahrání vyhrazen, nic se neimportovalo. Zkuste to znovu přes rychlejší připojení.",
       "busyTitle": "Server je teď vytížený",
       "busy": "Soubor jsme teď nepřevzali, nic se neimportovalo. Zkuste to prosím za chvíli znovu.",
       "unknownTitle": "Nepodařilo se zjistit, zda import proběhl",
@@ -792,7 +820,7 @@
       "ARCHIVE_LINK": "{count, plural, one {Odkaz uvnitř archivu nepřeveden, zůstal text} few {# odkazy uvnitř archivu nepřevedeny, zůstal text} other {# odkazů uvnitř archivu nepřevedeno, zůstal text}}",
       "IMAGE_IN_INLINE": "Obrázek v seznamu, tabulce, citaci nebo nadpisu",
       "TEXT_TRUNCATED": "Příliš dlouhý text zkrácen",
-      "CONTENT_LIMIT": "Kapitola dosáhla limitu velikosti, zbytek nepřeveden",
+      "CONTENT_LIMIT": "{reason, select, document {Stránka se nevešla do limitu velikosti kapitoly} other {Kapitola dosáhla limitu velikosti, zbytek nepřeveden}}",
       "SUBCHAPTER_LIMIT": "Kapitola knihy nad limit 500 podkapitol",
       "MORE_SKIPPED": "{count, plural, one {a ještě # další} few {a ještě # další} other {a ještě # dalších}}",
       "other": "Nepřevedená část",

@@ -592,7 +592,12 @@ export const CreateChapterResponse = zod
  * velikosti po rozbalení a poměru komprese, cesty mimo archiv, šifrované položky), převod HTML na
  * bloky v1 (ADR 0005 R33) s čištěním whitelistem, SVG očištěné a zobrazované jen přes `<img>`
  * (CH-027). Odmítnutý archiv = `failed` s `ARCHIVE_REJECTED` (`params.reason`), infikovaný
- * `MALWARE_DETECTED`. Po `succeeded` je kapitola (nová jako koncept, nebo cílová) v `resource` a souhrn
+ * `MALWARE_DETECTED`. Když se nepřevezme žádná stránka (CH-028), je `failed` s `CONTENT_INVALID`: v `errors[]`
+ * `CHAPTER_CONTENT_EMPTY` a za ním každá vynechaná část (`code` jako v `MoodleImportSummary.skipped`,
+ * `params.source` = místo v archivu, `params.title` = název
+ * stránky z knihy, má-li ho; při `replace` sem patří i kniha, z níž by přišly jen názvy prázdných stránek, a tehdy
+ * za `CHAPTER_CONTENT_EMPTY` nemusí být nic) a nic se nezapíše. Když v archivu chybí soubory všech stránek, je to
+ * `ARCHIVE_REJECTED` (`noContent`) bez výpisu. Po `succeeded` je kapitola (nová jako koncept, nebo cílová) v `resource` a souhrn
  * (`MoodleImportSummary`) v `result`. Povinný `Idempotency-Key`. Výchozí model nové kapitoly (`mainModelId`)
  * i cíl se posílají jako první části formuláře, před souborem (M2-11, rozhodnutí D1). Vypnutý příznak
  * `chapters.moodle-import` = `404`.
@@ -808,7 +813,10 @@ export const ImportChapterFromMoodleResponse = zod
                       'Důvod, např. `UNSUPPORTED_ELEMENT`, `MISSING_HTML`, `IMAGE_TOO_LARGE`, `SVG_SANITIZED`,\n`MAIN_AREAS_DROPPED` (`params.count`, CH-041: kolik hlavních oblastí `replace` odebral).\n',
                     ),
                   source: zod.string().optional().describe('Místo v archivu (cesta souboru nebo položka manifestu).'),
-                  params: zod.record(zod.string(), zod.unknown()).optional(),
+                  params: zod
+                    .record(zod.string(), zod.unknown())
+                    .optional()
+                    .describe('Parametry textu; u stránky `title` = její název v knize, má-li ho.'),
                 }),
               )
               .describe('Nepřevedené prvky; text skládá UI z katalogu podle `code` a `params`.'),
@@ -2092,12 +2100,15 @@ export const GetChapterSummaryResponse = zod
  * publikování (`422 CONTENT_INVALID`), výchozí model je povinný a všechny modely kapitoly musí být
  * publikované (`422 MODEL_NOT_PUBLISHED`, `params.models` = `{ id, name }`). Upozornění publikování
  * nebrání; odpověď je vrátí (`warnings`), aby je UI ukázalo (dialog „Publikovat s upozorněními?“
- * otevírá UI před voláním z téže čisté funkce). Přechod do `published` založí zpřístupnění „všem
- * přihlášeným“, pokud ho kapitola ještě nemá (D5, #119, CRS-013). Už publikovaná kapitola zůstane
+ * otevírá UI před voláním z téže čisté funkce). Samotné publikování **nikomu nic nezpřístupní** (CRS-013):
+ * kapitola bez zpřístupnění je publikovaná a studenti ji nevidí. Už publikovaná kapitola zůstane
  * publikovaná. Vydá `ChapterPublished` a `ChapterModelsChanged` (stav).
  *
- * **Komu (#248, CRS-023, aditivně):** volitelné `access`. Bez něj nebo s `audience: all-authenticated` platí
- * CRS-013 beze změny. `audience: selected` zpřístupní kapitolu jen vybraným skupinám a studentům
+ * **Komu (#248, CRS-023):** volitelné `access`. Bez něj nebo s `audience: existing` žádné zpřístupnění
+ * nevznikne (platí ta, která kapitola má). `audience: all-authenticated` založí zpřístupnění „všem
+ * přihlášeným“ bez intervalu, pokud kapitolu teď žádné přímé „všem“ neotevírá (skončené ani budoucí se nepočítá).
+ * **Změna chování:** dřív založilo zpřístupnění „všem“ i publikování bez `access`; klient, který posílá jen
+ * `version` a čeká, že kapitolu uvidí studenti, musí poslat `access.audience = all-authenticated`. `audience: selected` zpřístupní kapitolu jen vybraným skupinám a studentům
  * (`targets`, 1–50, volitelně `validFrom`/`validTo` pro všechny): zpřístupnění vzniknou **týmž zápisem**, který
  * kapitolu publikuje, a zpřístupnění „všem přihlášeným“ nevznikne. Skupina se ověří jako u
  * `createChapterAccessGrant` (cizí nebo neexistující → `422 VALIDATION_FAILED`, `GROUP_NOT_FOUND`, `pointer`
@@ -2105,8 +2116,8 @@ export const GetChapterSummaryResponse = zod
  * Má-li kapitola už přímé zpřístupnění „všem přihlášeným“, volba `selected` je `409 ACCESS_ALL_EXISTS` (nic se
  * nemaže potichu; odebere se v panelu Zpřístupnění), a to i u už publikované kapitoly. U už publikované kapitoly
  * bez něj je volba `selected` `409 ALREADY_PUBLISHED`: volba se nikdy potichu neignoruje, čtenáře publikované
- * kapitoly mění panel Zpřístupnění. Bez `access` nebo s `all-authenticated` zůstává opakované publikování `200`
- * beze změny. Kvízy kapitoly viditelnost dědí (`chapter-access`).
+ * kapitoly mění panel Zpřístupnění. Opakované publikování s jinou volbou zůstává `200` beze změny. Kvízy
+ * kapitoly viditelnost dědí (`chapter-access`).
  * @summary Publikovat kapitolu
  */
 export const publishChapterPathChapterIdMax = 64;
@@ -2139,7 +2150,7 @@ export const PublishChapterBody = zod
       ),
     access: zod
       .object({
-        audience: zod.enum(['all-authenticated', 'selected']),
+        audience: zod.enum(['all-authenticated', 'selected', 'existing']),
         targets: zod
           .array(
             zod
@@ -2178,11 +2189,11 @@ export const PublishChapterBody = zod
       })
       .optional()
       .describe(
-        'Komu publikovaná kapitola bude přístupná. `all-authenticated` = všem přihlášeným (výchozí, CRS-013);\n`selected` = jen `targets` (skupiny a studenti), volitelně od–do; zpřístupnění „všem přihlášeným“ nevznikne.\n',
+        'Komu publikovaná kapitola bude přístupná. `all-authenticated` = všem přihlášeným;\n`selected` = jen `targets` (skupiny a studenti), volitelně od–do; zpřístupnění „všem přihlášeným“ nevznikne.\n`existing` = žádné zpřístupnění nevznikne, platí ta, která kapitola má (stejně jako bez `access`, CRS-013).\n',
       ),
   })
   .describe(
-    'Tělo `publishChapter`: očekávaná verze a volitelně komu kapitolu zpřístupnit (#248, CRS-023). Bez `access`\nse chová jako dřív (CRS-013).\n',
+    'Tělo `publishChapter`: očekávaná verze a volitelně komu kapitolu zpřístupnit (#248, CRS-023). Bez `access`\nžádné zpřístupnění nevznikne (CRS-013).\n',
   );
 
 export const publishChapterResponseChapterOneOneIdMax = 64;

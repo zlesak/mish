@@ -1,11 +1,10 @@
 import { Link } from 'react-router';
 import { useTranslation } from '@mish/i18n';
 import type { RemoteAppProps } from '@mish/mf-config/contract';
-import { ErrorLayout } from '@mish/ui/page';
-import links from '../common/links.module.css';
+import { StatePage } from '@mish/remote-kit/state-page';
 import { courseHref } from '@mish/course-context';
+import { linkButtonClass } from '@mish/ui/button';
 import { hrefs } from '../routes';
-import styles from './Reader.module.css';
 
 /**
  * PV-13 (#54): the chapter was readable, and a later call for it (the chapter read again, the reading progress) says
@@ -17,25 +16,31 @@ export default function Unavailable({
   Page,
   basePath,
   courseId = null,
-}: Pick<RemoteAppProps, 'Page' | 'basePath'> & { courseId?: string | null }) {
+  error,
+}: Pick<RemoteAppProps, 'Page' | 'basePath'> & { courseId?: string | null; error: unknown }) {
   const { t } = useTranslation('chapters');
   return (
-    <Page title={t('reader.gone.title')}>
-      <ErrorLayout
-        text={t('reader.gone.text')}
-        actions={
-          <>
-            {courseId ? (
-              <Link className={styles.primaryLink} to={courseHref(courseId)}>
-                {t('reader.course.back')}
-              </Link>
-            ) : null}
-            <Link className={courseId ? links.quietLink : styles.primaryLink} to={hrefs.list(basePath)}>
-              {t('reader.backToList')}
+    <StatePage
+      Page={Page}
+      kind="unavailable"
+      title={t('reader.gone.title')}
+      text={t('reader.gone.text')}
+      actions={
+        <>
+          {courseId ? (
+            <Link className={linkButtonClass('primary')} to={courseHref(courseId)}>
+              {t('reader.course.back')}
             </Link>
-          </>
-        }
-      />
-    </Page>
+          ) : null}
+          <Link
+            className={courseId ? linkButtonClass('secondary') : linkButtonClass('primary')}
+            to={hrefs.list(basePath)}
+          >
+            {t('reader.backToList')}
+          </Link>
+        </>
+      }
+      error={error}
+    />
   );
 }

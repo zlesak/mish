@@ -1,5 +1,6 @@
-/* Icon actions of the header (design: Hlavička – .hicon): 44 px targets on the header (stage), icon 20 px in currentcolor. */
-.icon {
+/* Actions of the header (design: Hlavička – .hicon): 44 px targets on the header (stage), icon 20 px in currentcolor. */
+.icon,
+.text {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -13,14 +14,25 @@
   cursor: pointer;
 }
 
-.icon:hover {
+.text {
+  padding-inline: var(--mish-space-2);
+  font-family: var(--mish-text-label-family);
+  font-size: var(--mish-text-label-size);
+  font-weight: var(--mish-text-label-weight);
+  line-height: var(--mish-text-label-line-height);
+}
+
+.icon:hover,
+.text:hover {
   background: var(--mish-color-stage-strong);
   color: var(--mish-color-on-stage);
 }
 
-.icon:focus-visible {
+.icon:focus-visible,
+.text:focus-visible {
   outline: var(--mish-focus-width) solid var(--mish-color-on-stage);
   outline-offset: var(--mish-focus-offset);
+  box-shadow: var(--mish-shadow-focus-stage);
 }
 
 .glyph {

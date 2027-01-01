@@ -52,7 +52,9 @@ export async function searchScenario(api: APIRequestContext): Promise<SearchScen
     { id: 'hp2', type: 'paragraph', data: { text: `Pohyby řídí <b>${written}</b> a udržuje rovnováhu.` } },
   ]);
   const published = await ok<{ chapter: { version: number } }>(
-    await api.post(`/api/chapters/${created.id}/publish`, { data: { version: created.version } }),
+    await api.post(`/api/chapters/${created.id}/publish`, {
+      data: { version: created.version, access: { audience: 'all-authenticated' } },
+    }),
     'publish the chapter',
   );
   const draftName = `Koncept k hledání (e2e) ${run}`;

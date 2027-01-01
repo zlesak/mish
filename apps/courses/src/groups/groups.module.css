@@ -6,6 +6,20 @@
   min-inline-size: 0;
 }
 
+/* The owner, for the admin, with the button that changes it (CRS-043). */
+.owner {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mish-space-3);
+  align-items: center;
+}
+
+.ownerName {
+  margin: 0;
+  overflow-wrap: anywhere;
+  min-inline-size: 0;
+}
+
 .intro {
   margin: 0;
   max-inline-size: var(--mish-size-measure);
@@ -118,19 +132,6 @@
   display: block;
   min-inline-size: 0;
   overflow-wrap: break-word;
-}
-
-.pager {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--mish-space-3);
-  align-items: center;
-  justify-content: space-between;
-}
-
-.range {
-  margin: 0;
-  color: var(--mish-color-ink-muted);
 }
 
 .card {

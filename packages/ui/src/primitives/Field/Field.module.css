@@ -15,7 +15,6 @@
 }
 
 .required {
-  color: var(--mish-color-danger);
   margin-inline-start: var(--mish-space-1);
 }
 

@@ -79,6 +79,7 @@ describe('#714: an attempt starts only when the student asks', () => {
     const button = await startScreen();
     expect(screen.getByRole('heading', { level: 1, name: 'Kosti stehna' })).toBeTruthy();
     expect(screen.getByText(q('detail.params.timeLimitValue', { minutes: 20 }))).toBeTruthy();
+    expect(screen.getByText(q('detail.params.passValue', { percent: '60 %' }))).toBeTruthy();
     expect(screen.getByText(/Využito 1 z 2/)).toBeTruthy();
     expect(screen.getByText(q('detail.start.hint', { minutes: 20 }))).toBeTruthy();
     expect(screen.getByRole('link', { name: t('common.backToQuiz') }).getAttribute('href')).toBe(DETAIL);

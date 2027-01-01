@@ -1,0 +1,161 @@
+/* The edge between the panel and the scene (SidePanelEdge). A column without width, as high as the scene and in sight
+   with it, so the handle stands in the middle of the window.
+   The scene starts right here: the edge takes no room of it. */
+.edge {
+  position: sticky;
+  z-index: var(--mish-z-header);
+
+  /* A sticky scene is a layer lower (--mish-z-scene): WebKit does not paint by `order`. */
+  inset-block-start: var(--mish-header-offset, 0);
+  align-self: start;
+  inline-size: 0;
+  block-size: calc(var(--mish-scene-height, 100svh - var(--mish-cookie-bar-height, 0rem)));
+  max-block-size: 100%;
+}
+
+/* Wider than the line it shows, to be taken hold of. Over the scene only: the panel's scrollbar ends at the edge, and
+   the controls of the scene begin a space from it. */
+.separator {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  inline-size: var(--mish-space-2);
+  cursor: col-resize;
+  touch-action: none;
+}
+
+/* A border, not a background: it stays in forced colours. */
+.separator::before {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  border-inline-start: var(--mish-border-width) solid var(--mish-color-border);
+}
+
+/* A finger takes a wider strip. It widens over the panel's margin, not over the controls of the scene; scrollbars of
+   touch screens lie over the content and take no room. */
+@media (pointer: coarse) {
+  .separator {
+    inset-inline-start: calc(-1 * var(--mish-space-4));
+    inline-size: var(--mish-space-6);
+  }
+
+  .separator::before {
+    inset-inline-start: var(--mish-space-4);
+  }
+}
+
+.separator:hover::before,
+.edge[data-dragging] .separator::before,
+.edge:not([data-quiet]) .separator:focus-visible::before {
+  border-inline-start: var(--mish-border-width-strong) solid var(--mish-color-steel);
+}
+
+.edge:not([data-quiet]) .separator:focus-visible {
+  outline: var(--mish-focus-width) solid var(--mish-color-focus);
+  outline-offset: calc(-1 * var(--mish-focus-width));
+  box-shadow: var(--mish-shadow-focus-inset);
+}
+
+/* The handle is a bulge of the panel's edge over the scene: one piece with the panel, in its colour, its line going
+   round it. It stands at mid height, or beside where a control of the scene is (SidePanelEdge). */
+.handle {
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-start: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: var(--mish-size-target-min);
+  block-size: calc(2.5 * var(--mish-size-target-min));
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--mish-color-ink);
+  translate: 0 -50%;
+
+  /* It drags the edge: the page does not scroll with the finger. */
+  touch-action: none;
+
+  /* Only the bulge takes the pointer, not the corners of its box. */
+  pointer-events: none;
+}
+
+.bulge {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  overflow: visible;
+  fill: var(--mish-color-bg);
+  stroke: var(--mish-color-border);
+  stroke-width: var(--mish-border-width);
+}
+
+.bulge path {
+  pointer-events: visiblefill;
+  cursor: pointer;
+}
+
+.halo {
+  fill: none;
+  stroke: none;
+}
+
+.arrow {
+  position: relative;
+  pointer-events: none;
+}
+
+.handle:hover .bulge {
+  fill: var(--mish-color-surface-tint);
+}
+
+/* The ring is the bulge's own line and a second one around it; the transparent outline still shows where the focus is in forced colours. */
+.edge:not([data-quiet]) .handle:focus-visible {
+  outline: var(--mish-focus-width) solid transparent;
+  box-shadow: none;
+}
+
+.edge:not([data-quiet]) .handle:focus-visible .bulge {
+  stroke: var(--mish-color-focus);
+  stroke-width: var(--mish-focus-width);
+}
+
+/* Wider than the line over it: what shows of it is a line of the same width towards the scene. */
+.edge:not([data-quiet]) .handle:focus-visible .halo {
+  stroke: var(--mish-color-focus-halo);
+  stroke-width: calc(3 * var(--mish-focus-width));
+}
+
+/* Focused by a mouse or a finger (SidePanelEdge): no ring, the browser's included. */
+.edge[data-quiet] .separator:focus-visible,
+.edge[data-quiet] .handle:focus-visible {
+  outline-color: transparent;
+  box-shadow: none;
+}
+
+/* A drawing is not given the system colours by itself. */
+@media (forced-colors: active) {
+  /* stylelint-disable scale-unlimited/declaration-strict-value -- system colours of the forced palette */
+  .bulge {
+    fill: buttonface;
+    stroke: buttontext;
+  }
+
+  .edge:not([data-quiet]) .handle:focus-visible .bulge {
+    stroke: highlight;
+  }
+
+  .edge:not([data-quiet]) .handle:focus-visible .halo {
+    stroke: none;
+  }
+  /* stylelint-enable scale-unlimited/declaration-strict-value */
+}
+
+@media print {
+  .edge {
+    display: none;
+  }
+}

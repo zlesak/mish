@@ -1590,6 +1590,12 @@ export const ListGroupsResponse = zod
                 .string()
                 .optional()
                 .describe('Vlastník skupiny (`sub`), podle něj se rozhoduje o oprávnění (`group-owner`, D6).'),
+              ownerName: zod
+                .string()
+                .nullish()
+                .describe(
+                  'Zobrazované jméno vlastníka (z posledního přihlášení), jen pro správce, ve výpisu i detailu (CRS-043);\nostatní pole nedostanou. `null` = vlastník se ještě nepřihlásil nebo byl vymazán.\n',
+                ),
               memberIds: zod
                 .array(zod.string())
                 .max(listGroupsResponseTwoElementsItemTwoMemberIdsMax)
@@ -1747,6 +1753,12 @@ export const CreateGroupResponse = zod
         .string()
         .optional()
         .describe('Vlastník skupiny (`sub`), podle něj se rozhoduje o oprávnění (`group-owner`, D6).'),
+      ownerName: zod
+        .string()
+        .nullish()
+        .describe(
+          'Zobrazované jméno vlastníka (z posledního přihlášení), jen pro správce, ve výpisu i detailu (CRS-043);\nostatní pole nedostanou. `null` = vlastník se ještě nepřihlásil nebo byl vymazán.\n',
+        ),
       memberIds: zod
         .array(zod.string())
         .max(createGroupResponseTwoMemberIdsMax)
@@ -1880,6 +1892,12 @@ export const GetGroupResponse = zod
         .string()
         .optional()
         .describe('Vlastník skupiny (`sub`), podle něj se rozhoduje o oprávnění (`group-owner`, D6).'),
+      ownerName: zod
+        .string()
+        .nullish()
+        .describe(
+          'Zobrazované jméno vlastníka (z posledního přihlášení), jen pro správce, ve výpisu i detailu (CRS-043);\nostatní pole nedostanou. `null` = vlastník se ještě nepřihlásil nebo byl vymazán.\n',
+        ),
       memberIds: zod
         .array(zod.string())
         .max(getGroupResponseTwoMemberIdsMax)
@@ -2039,6 +2057,12 @@ export const UpdateGroupResponse = zod
         .string()
         .optional()
         .describe('Vlastník skupiny (`sub`), podle něj se rozhoduje o oprávnění (`group-owner`, D6).'),
+      ownerName: zod
+        .string()
+        .nullish()
+        .describe(
+          'Zobrazované jméno vlastníka (z posledního přihlášení), jen pro správce, ve výpisu i detailu (CRS-043);\nostatní pole nedostanou. `null` = vlastník se ještě nepřihlásil nebo byl vymazán.\n',
+        ),
       memberIds: zod
         .array(zod.string())
         .max(updateGroupResponseTwoMemberIdsMax)
@@ -2115,6 +2139,172 @@ export const DeleteGroupParams = zod.object({
 });
 
 export const DeleteGroupResponse = zod.void();
+
+/**
+ * Předání skupiny jinému učiteli (zlesak/mish#1025, CRS-043): mění jen `ownerId`; členové, kód pro zápis,
+ * zpřístupnění skupině i `creatorId` zůstávají. Jen správce (`group.change-owner`); nového vlastníka vybírá
+ * z učitelů, kteří se aspoň jednou přihlásili (`listUsers`). Limit 200 skupin (CRS-021) předání nebrání.
+ * Tentýž vlastník nic nezmění (stejná odpověď, bez auditu). `version` je očekávaná verze skupiny. Zapisuje se do
+ * auditu (`owner-changed`). Skupinu `moodle` nejde ručně měnit (`409 GROUP_SYNCED`).
+ * @summary Změnit vlastníka skupiny
+ */
+export const changeGroupOwnerPathGroupIdMax = 64;
+
+export const changeGroupOwnerPathGroupIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+
+export const ChangeGroupOwnerParams = zod.object({
+  groupId: zod
+    .string()
+    .min(1)
+    .max(changeGroupOwnerPathGroupIdMax)
+    .regex(changeGroupOwnerPathGroupIdRegExp)
+    .describe('ID skupiny.'),
+});
+
+export const changeGroupOwnerBodyOwnerIdMax = 255;
+
+export const ChangeGroupOwnerBody = zod
+  .object({
+    ownerId: zod
+      .string()
+      .min(1)
+      .max(changeGroupOwnerBodyOwnerIdMax)
+      .describe('Claim `sub` nového vlastníka (z `listUsers`).'),
+    version: zod
+      .int()
+      .min(1)
+      .describe(
+        'Hodnota `version` z naposledy načtené verze entity. Server změnu provede jen tehdy,\nkdyž se shoduje s aktuální verzí (atomicky se zápisem); jinak nic nezmění a vrátí\n`409` s kódem `VERSION_CONFLICT` a `params.currentVersion`.\n',
+      ),
+  })
+  .describe(
+    'Nový vlastník obsahu (#113, rozhodnutí D6): mění se jen `ownerId`, `creatorId` zůstává. Nový\nvlastník musí být známý uživatel s rolí `teacher` (modul `users`, ADR 0005 R32), jinak `422`\n(`VALIDATION_FAILED`, `errors[].code` `OWNER_NOT_TEACHER`). Zapisuje se do auditu (`owner-changed`).\n',
+  );
+
+export const changeGroupOwnerResponseOneIdMax = 64;
+
+export const changeGroupOwnerResponseOneIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+
+export const changeGroupOwnerResponseTwoMemberIdsMax = 2000;
+
+export const changeGroupOwnerResponseTwoMemberCountMin = 0;
+
+export const changeGroupOwnerResponseTwoMembersMax = 2000;
+
+export const ChangeGroupOwnerResponse = zod
+  .object({
+    id: zod
+      .string()
+      .min(1)
+      .max(changeGroupOwnerResponseOneIdMax)
+      .regex(changeGroupOwnerResponseOneIdRegExp)
+      .optional()
+      .describe(
+        'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+      ),
+    name: zod.string().nullish().describe('Název entity.'),
+    creatorId: zod
+      .string()
+      .nullish()
+      .describe(
+        'Historický autor (claim `sub`) pro zobrazení a audit; o oprávnění nerozhoduje – na to je `ownerId` (rozhodnutí D6,',
+      ),
+    creatorName: zod.string().nullish().describe('Uživatelské jméno autora v okamžiku vytvoření, pro zobrazení.'),
+    created: zod.iso.datetime({ offset: true }).nullish().describe('Okamžik vytvoření.'),
+    updated: zod.iso
+      .datetime({ offset: true })
+      .nullish()
+      .describe('Okamžik poslední změny. Jen pro zobrazení a řazení, k zamykání slouží `version`.'),
+    version: zod
+      .int()
+      .min(1)
+      .optional()
+      .describe(
+        'Verze entity pro optimistické zamykání (validace F18). Nová entita má `1`, každý\núspěšný zápis ji zvýší o jedna. `PUT` ji posílá zpět jako očekávanou verzi.\nVýsledek kvízu se nemění, má vždy `1`. Migrace dat není (rozhodnutí D8, #11).\n',
+      ),
+    description: zod.string().nullish().describe('Popis entity.'),
+  })
+  .describe('Společné atributy entit (`AbstractEntity`). Atributy kromě `name` a `description` nastavuje server.')
+  .and(
+    zod.object({
+      source: zod
+        .enum(['manual', 'moodle'])
+        .describe(
+          '`manual` = ručně (seznam, kód pro zápis do skupiny, v1.1); `moodle` = synchronizace z kurzu Moodlu přes LTI NRPS (#121, po v1), ručně neměnitelná.',
+        ),
+      external: zod
+        .object({
+          platformIssuer: zod.string().optional().describe('Issuer platformy LTI (Moodle).'),
+          deploymentId: zod.string().optional().describe('LTI `deployment_id`.'),
+          contextId: zod.string().optional().describe('LTI `context.id` (kurz Moodlu).'),
+          lastSyncedAt: zod.iso.datetime({ offset: true }).nullish(),
+        })
+        .nullish()
+        .describe('Jen u `moodle`. Identifikace kurzu Moodlu podle LTI 1.3.'),
+      ownerId: zod
+        .string()
+        .optional()
+        .describe('Vlastník skupiny (`sub`), podle něj se rozhoduje o oprávnění (`group-owner`, D6).'),
+      ownerName: zod
+        .string()
+        .nullish()
+        .describe(
+          'Zobrazované jméno vlastníka (z posledního přihlášení), jen pro správce, ve výpisu i detailu (CRS-043);\nostatní pole nedostanou. `null` = vlastník se ještě nepřihlásil nebo byl vymazán.\n',
+        ),
+      memberIds: zod
+        .array(zod.string())
+        .max(changeGroupOwnerResponseTwoMemberIdsMax)
+        .optional()
+        .describe('Členové (`sub`). Ve výpisu skupin se nevrací.'),
+      memberCount: zod
+        .int()
+        .min(changeGroupOwnerResponseTwoMemberCountMin)
+        .optional()
+        .describe('Počet členů (v1.1); nese ho výpis i detail.'),
+      members: zod
+        .array(
+          zod
+            .object({
+              id: zod.string().describe('Claim `sub`.'),
+              name: zod
+                .string()
+                .nullable()
+                .describe('Zobrazované jméno; `null` = záznam uživatele smazal výmaz osobních dat (#110).'),
+              login: zod
+                .string()
+                .nullable()
+                .describe(
+                  'Login (`preferred_username`); `null` = ještě nezapsaný (přihlášení před v1.1) nebo smazaný.',
+                ),
+            })
+            .describe(
+              'Student pro výběr do skupiny a seznam členů (v1.1, R61): jen `sub`, jméno a login, nic dalšího (S7).\n',
+            ),
+        )
+        .max(changeGroupOwnerResponseTwoMembersMax)
+        .optional()
+        .describe(
+          'Jen detail (v1.1, V11-7): členové se zobrazovaným jménem a loginem ze známých uživatelů, seřazení podle\njména. Člen, jehož záznam výmaz osobních dat smazal, má `name` `null`.\n',
+        ),
+      joinCode: zod
+        .union([
+          zod
+            .object({
+              validFrom: zod.iso.datetime({ offset: true }).nullable(),
+              validTo: zod.iso.datetime({ offset: true }),
+              active: zod.boolean().describe('Kód teď platí (uvnitř intervalu).'),
+              created: zod.iso.datetime({ offset: true }),
+            })
+            .describe('Stav kódu pro zápis bez kódu samotného (server drží jen hash).'),
+          zod.null(),
+        ])
+        .optional()
+        .describe(
+          'Jen detail a jen vlastník a správce (v1.1) – stav kódu pro zápis bez kódu samotného; `null` = kód nemá.',
+        ),
+    }),
+  )
+  .describe('Skupina studentů.');
 
 /**
  * **v1.1, implementuje V11-7.** Přidá uživatele podle `sub`; už přítomní se přeskočí. Přidat jde jen
@@ -2213,6 +2403,12 @@ export const AddGroupMembersResponse = zod
         .string()
         .optional()
         .describe('Vlastník skupiny (`sub`), podle něj se rozhoduje o oprávnění (`group-owner`, D6).'),
+      ownerName: zod
+        .string()
+        .nullish()
+        .describe(
+          'Zobrazované jméno vlastníka (z posledního přihlášení), jen pro správce, ve výpisu i detailu (CRS-043);\nostatní pole nedostanou. `null` = vlastník se ještě nepřihlásil nebo byl vymazán.\n',
+        ),
       memberIds: zod
         .array(zod.string())
         .max(addGroupMembersResponseTwoMemberIdsMax)

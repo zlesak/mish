@@ -8,7 +8,7 @@
       "id": "p1",
       "type": "paragraph",
       "data": {
-        "text": "Skupina sdružuje studenty, kterým chcete zpřístupnit kurzy a kapitoly najednou, třeba ročník nebo kroužek. Vidíte jen své skupiny; správce vidí všechny. Skupina sama nic nezpřístupňuje: kurz jí zpřístupníte v editoru kurzu, kapitolu v detailu kapitoly (návod <i>Zpřístupnit kapitolu</i>)."
+        "text": "Skupina sdružuje studenty, kterým chcete zpřístupnit kurzy a kapitoly najednou, třeba ročník nebo kroužek. Vidíte jen své skupiny; správce vidí všechny, u každé i vlastníka, a na stránce skupiny ji může tlačítkem <b>Změnit vlastníka</b> předat jinému učiteli. Skupina sama nic nezpřístupňuje: kurz jí zpřístupníte v editoru kurzu, kapitolu v detailu kapitoly (návod <i>Zpřístupnit kapitolu</i>)."
       }
     },
     {
@@ -21,7 +21,7 @@
         },
         "items": [
           {
-            "content": "V hlavní navigaci zvolte <b>Kurzy</b> a ve výpisu kurzů <b>Skupiny</b>. Stránka vypíše vaše skupiny s popisem a počtem členů.",
+            "content": "V hlavní navigaci zvolte <b>Kurzy</b> a ve výpisu kurzů <b>Skupiny</b>. Stránka vypíše vaše skupiny s popisem a počtem členů; zúžit je jde hledáním podle názvu a přes <b>Filtry</b> podle zdroje (<b>Ruční</b>, <b>Z Moodlu</b>).",
             "meta": {},
             "items": []
           },
@@ -40,6 +40,8 @@
         "file": {
           "url": "/api/docs/images/groups-list.webp"
         },
+        "width": 1280,
+        "height": 800,
         "alt": "Stránka Skupiny se skupinou 1. ročník VL – kruh 3, počtem členů a tlačítkem Nová skupina",
         "caption": "Vaše skupiny",
         "withBorder": true
@@ -63,7 +65,7 @@
         },
         "items": [
           {
-            "content": "V části <b>Členové</b> pod nadpisem <b>Přidat studenty</b> napište aspoň 3 znaky jména nebo loginu. Najdou se jen studenti, kteří se do MISH už aspoň jednou přihlásili, nejvýš 20 výsledků.",
+            "content": "V části <b>Členové</b> pod nadpisem <b>Přidat studenty</b> napište aspoň 3 znaky jména nebo přihlašovacího jména. Najdou se jen studenti, kteří se do MISH už aspoň jednou přihlásili, nejvýš 20 výsledků.",
             "meta": {},
             "items": []
           },
@@ -87,6 +89,8 @@
         "file": {
           "url": "/api/docs/images/groups-detail.webp"
         },
+        "width": 1280,
+        "height": 800,
         "alt": "Detail skupiny 1. ročník VL – kruh 3 s polem pro hledání studentů a seznamem 12 členů",
         "caption": "Detail skupiny",
         "withBorder": true
@@ -117,7 +121,7 @@
         },
         "items": [
           {
-            "content": "V části <b>Kód pro zápis</b> vyberte, do kdy kód platí (nejvýš rok), a zvolte <b>Vygenerovat nový kód</b>.",
+            "content": "V části <b>Kód pro zápis</b> vyberte, do kdy kód platí (nejvýš rok), a zvolte <b>Vygenerovat nový kód</b>. Nedopsané datum formulář zastaví.",
             "meta": {},
             "items": []
           },
@@ -141,6 +145,8 @@
         "file": {
           "url": "/api/docs/images/groups-code.webp"
         },
+        "width": 560,
+        "height": 322,
         "alt": "Dialog Nový kód pro zápis s vygenerovaným kódem a tlačítkem Zkopírovat kód",
         "caption": "Vygenerovaný kód pro zápis",
         "withBorder": true
@@ -150,7 +156,7 @@
       "id": "p11",
       "type": "paragraph",
       "data": {
-        "text": "Kód sám přístup ke kurzům ani kapitolám nedává, jen členství ve skupině. Po deseti chybných pokusech za hodinu musí student chvíli počkat. Smazání skupiny (<b>Smazat skupinu</b>) odebere i její zpřístupnění kurzů a kapitol."
+        "text": "Kód sám přístup ke kurzům ani kapitolám nedává, jen členství ve skupině. Po deseti chybných pokusech za hodinu musí student chvíli počkat. Smazání skupiny (<b>Smazat skupinu</b>) odebere i její zpřístupnění kurzů a kapitol; dialog se zeptá na skupinu jménem a nabídne <b>Ponechat</b>, nebo <b>Smazat skupinu</b>."
       }
     }
   ]

@@ -226,6 +226,7 @@ describe('the Moodle import from the chapter listing', () => {
       tx('skipped.other'),
     ]);
     expect(items.join(' ')).not.toMatch(/[{}]/);
+    expect(done.textContent).toContain(tx('done.skippedHint'));
     await user.click(within(done).getByRole('button', { name: tx('done.openEditor') }));
     await waitFor(() => expect(currentLocation()).toBe('/chapters/ch-new/edit'));
   });
@@ -319,6 +320,39 @@ describe('the Moodle import from the chapter listing', () => {
     expect(within(dialog).getByRole('button', { name: tx('start') })).toBeTruthy();
   });
 
+  it('#978: a new chapter with nothing to take over: no chapter, each page and why', async () => {
+    upload.answer = async () => queued();
+    stream.final = {
+      ...queued(),
+      state: 'failed',
+      error: {
+        type: '/problems/content-invalid',
+        title: 'x',
+        status: 422,
+        code: 'CONTENT_INVALID',
+        errors: [
+          { pointer: '/content/blocks', code: 'CHAPTER_CONTENT_EMPTY' },
+          { pointer: '/file', code: 'HTML_TOO_COMPLEX', params: { source: '1/a.html' } },
+          { pointer: '/file', code: 'HTML_TOO_LARGE', params: { source: '2/b.html', maxMegabytes: 1 } },
+        ],
+      },
+    };
+    const dialog = await openDialog();
+    const user = await chooseModelAndFile(dialog);
+    await user.click(within(dialog).getByRole('button', { name: tx('start') }));
+    const alert = await focusedOutcome(dialog, { name: tx('nothing.title') });
+    expect(alert.textContent).toContain(tx('nothing.new'));
+    expect(
+      within(alert)
+        .getAllByRole('listitem')
+        .map((li) => li.textContent),
+    ).toEqual([
+      tx('done.source', { text: tx('skipped.HTML_TOO_COMPLEX'), source: '1/a.html' }),
+      tx('done.source', { text: tx('skipped.HTML_TOO_LARGE', { maxMegabytes: 1 }), source: '2/b.html' }),
+    ]);
+    expect(within(dialog).getByRole('button', { name: tx('failed.again') })).toBeTruthy();
+  });
+
   it('an upload refused by the API (413) shows its catalogue text; a non-ZIP file is refused before upload', async () => {
     const { ApiError } = await import('@mish/api-client');
     upload.answer = async () => {
@@ -333,6 +367,14 @@ describe('the Moodle import from the chapter listing', () => {
     const alert = await focusedOutcome(dialog, { name: tx('failed.title') });
     expect(alert.textContent).toContain(i18n.t('errors:FILE_TOO_LARGE', { hasParams: 'no' }).slice(0, 10));
     expect(alert.textContent).not.toContain(tx('failed.guide'));
+  });
+
+  it('an empty file is said to be empty before the upload', async () => {
+    const dialog = await openDialog();
+    const user = await chooseModelAndFile(dialog);
+    const input = dialog.querySelector('input[type="file"]') as HTMLInputElement;
+    await user.upload(input, new File([], 'kniha.zip', { type: 'application/zip' }));
+    expect(within(dialog).getByRole('alert').textContent).toBe(tx('file.empty'));
   });
 
   it('a session that ended: the message is about signing in, the file stays chosen and the same button works', async () => {
@@ -434,6 +476,48 @@ describe('the Moodle import from the chapter listing', () => {
       tx('done.source', { text: tx('skipped.PAGE_ENCODING'), source: '2/index.html' }),
     );
     expect(summary.textContent).not.toContain(tx('done.skipped', { count: 1 }));
+    expect(summary.textContent).not.toContain(tx('done.skippedHint'));
+  });
+
+  it('a left-out page is named by its title from the book, by its path only without one', async () => {
+    upload.answer = async () => queued();
+    const done = succeededNew();
+    stream.final = {
+      ...done,
+      result: {
+        ...done.result,
+        skipped: [
+          { code: 'HTML_TOO_COMPLEX', source: '1/index.html', params: { title: 'Mozkovna' } },
+          { code: 'HTML_TOO_COMPLEX', source: '2/index.html' },
+        ],
+      },
+    };
+    const dialog = await openDialog();
+    const user = await chooseModelAndFile(dialog);
+    await user.click(within(dialog).getByRole('button', { name: tx('start') }));
+    const summary = await screen.findByRole('dialog', { name: tx('done.titleWarnings') });
+    expect(
+      within(summary)
+        .getAllByRole('listitem')
+        .map((li) => li.textContent),
+    ).toEqual([
+      tx('done.source', { text: tx('skipped.HTML_TOO_COMPLEX'), source: 'Mozkovna' }),
+      tx('done.source', { text: tx('skipped.HTML_TOO_COMPLEX'), source: '2/index.html' }),
+    ]);
+  });
+
+  it('left out without a marked block in the text: no word about marked blocks', async () => {
+    upload.answer = async () => queued();
+    const done = succeededNew();
+    stream.final = {
+      ...done,
+      result: { ...done.result, skipped: [{ code: 'MISSING_IMAGE', source: 'a.png' }] },
+    };
+    const dialog = await openDialog();
+    const user = await chooseModelAndFile(dialog);
+    await user.click(within(dialog).getByRole('button', { name: tx('start') }));
+    const summary = await screen.findByRole('dialog', { name: tx('done.titleWarnings') });
+    expect(within(summary).getByText(tx('done.skipped', { count: 1 }))).toBeTruthy();
     expect(summary.textContent).not.toContain(tx('done.skippedHint'));
   });
 
@@ -640,6 +724,18 @@ describe('#571: the import dialog does not hide that an import succeeded', () =>
     const { dialog } = await startAnImport();
     const notice = await focusedOutcome(dialog, { name: tx('failed.title') });
     expect(notice.textContent).not.toContain(tx('failed.unknown'));
+    expect(within(dialog).queryByRole('button', { name: tx('failed.retry') })).toBeNull();
+  });
+
+  it('a connection too slow for the upload is said so', async () => {
+    const { ApiError } = await import('@mish/api-client');
+    upload.answer = async () => {
+      const errors = [{ pointer: '/file', code: 'UPLOAD_TOO_SLOW' }];
+      throw new ApiError({ type: 'about:blank', title: 'x', status: 400, code: 'REQUEST_INVALID', errors });
+    };
+    const { dialog } = await startAnImport();
+    const notice = await focusedOutcome(dialog, { name: tx('failed.slowTitle') });
+    expect(notice.textContent).toContain(tx('failed.slow'));
     expect(within(dialog).queryByRole('button', { name: tx('failed.retry') })).toBeNull();
   });
 

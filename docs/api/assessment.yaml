@@ -433,6 +433,81 @@ paths:
         '404':
           $ref: './common.yaml#/components/responses/NotFound'
 
+  /results/students:
+    get:
+      tags: [results]
+      operationId: listQuizResultStudents
+      summary: Výsledky jednoho kvízu po studentech (#1000)
+      description: |
+        Jeden řádek na studenta: počet pokusů, poslední a nejlepší výsledek (při shodě novější). Seskupuje tytéž pokusy,
+        které volajícímu vrací `listQuizResults`: stejná oprávnění a filtr (vlastní výsledky; učitel navíc kvízů, které
+        právě vlastní; správce všechny, čtení cizích se audituje), `403` za cizí kvíz nevzniká, výpis je prázdný.
+        `userName` je jen u jiných uživatelů. Jen pokusy studentů, jako přehled kvízu (ASM-060, AN-012). Pokusy jednoho
+        studenta čte `listQuizResults` s `quizId`, `userId` a `learnersOnly=true`. `groupId` a `courseId` jako tam.
+      x-mish-roles: []
+      x-mish-permission: [result.read-own, result.read-others]
+      parameters:
+        - $ref: './common.yaml#/components/parameters/Page'
+        - $ref: './common.yaml#/components/parameters/Size'
+        - name: quizId
+          in: query
+          required: true
+          description: Kvíz.
+          schema:
+            $ref: './common.yaml#/components/schemas/Id'
+        - name: sortBy
+          in: query
+          required: false
+          description: |
+            Řazení: jméno studenta (bez ohledu na diakritiku a velikost písmen, SRC-008), čas nebo procenta posledního
+            výsledku, procenta nejlepšího. Stejné hodnoty rozhodne `userId`.
+          schema:
+            type: string
+            enum: [userName, lastSubmitted, lastPercentage, bestPercentage]
+            default: userName
+        - name: sortDir
+          in: query
+          required: false
+          description: Směr řazení.
+          schema:
+            type: string
+            enum: [asc, desc]
+            default: asc
+        - name: studentName
+          in: query
+          required: false
+          description: Část jména studenta, bez ohledu na diakritiku a velikost písmen.
+          schema:
+            type: string
+            maxLength: 200
+        - name: groupId
+          in: query
+          required: false
+          description: Jen aktuální členové skupiny, jako u `listQuizResults` (R87, ASM-067).
+          schema:
+            $ref: './common.yaml#/components/schemas/Id'
+        - name: courseId
+          in: query
+          required: false
+          description: Jen studenti kurzu, jako u `listQuizResults` (R87, ASM-067).
+          schema:
+            $ref: './common.yaml#/components/schemas/Id'
+      responses:
+        '200':
+          description: Stránka studentů.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QuizResultStudentPage'
+        '400':
+          $ref: './common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+
   /results/overview:
     get:
       tags: [results]
@@ -871,7 +946,7 @@ components:
               const: OPEN_TEXT
             placeholder:
               type: string
-              description: Nápověda v poli pro odpověď.
+              description: Nápověda učitele k odpovědi (prostý text), zobrazená u pole; chybí, když ji otázka nemá.
 
     MatchingAttemptQuestion:
       allOf:
@@ -1234,6 +1309,65 @@ components:
               type: array
               items:
                 $ref: '#/components/schemas/QuickQuizResult'
+
+    StudentAttemptResult:
+      type: object
+      description: Skóre jednoho pokusu v řádku studenta.
+      additionalProperties: false
+      required: [id, attemptNumber, completion, totalScore, maxScore, percentage, created]
+      properties:
+        id:
+          $ref: './common.yaml#/components/schemas/Id'
+        attemptNumber:
+          type: integer
+          minimum: 1
+        completion:
+          $ref: '#/components/schemas/ResultCompletion'
+        totalScore:
+          type: integer
+          minimum: 0
+        maxScore:
+          type: integer
+          minimum: 0
+        percentage:
+          type: number
+          format: double
+          minimum: 0
+          maximum: 100
+        created:
+          type: string
+          format: date-time
+
+    QuizResultStudent:
+      type: object
+      additionalProperties: false
+      required: [userId, attemptCount, last, best]
+      properties:
+        userId:
+          type: string
+          description: Student (`sub`).
+        userName:
+          type: [string, 'null']
+          description: Jako u `QuickQuizResult`; chybí u vlastního řádku.
+        attemptCount:
+          type: integer
+          minimum: 1
+        last:
+          $ref: '#/components/schemas/StudentAttemptResult'
+        best:
+          $ref: '#/components/schemas/StudentAttemptResult'
+
+    QuizResultStudentPage:
+      description: Stránka studentů s výsledky jednoho kvízu.
+      allOf:
+        - $ref: './common.yaml#/components/schemas/PageInfo'
+        - type: object
+          required: [elements]
+          properties:
+            elements:
+              type: array
+              items:
+                $ref: '#/components/schemas/QuizResultStudent'
 
     QuizResultsOverview:
       type: object

@@ -59,8 +59,18 @@ describe('quiz detail for a student (#40)', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Kosti stehna' })).toBeTruthy();
     // Plain text, never markup.
     expect(screen.getByText('<i>Popis</i> kvízu')).toBeTruthy();
-    expect(await screen.findByText(t('detail.params.timeLimitValue', { minutes: 20 }))).toBeTruthy();
-    expect(await screen.findByText(new RegExp(t('detail.params.attemptsUsed', { used: 1, max: 3 })))).toBeTruthy();
+    expect(await screen.findByText(t('detail.facts.time', { minutes: 20 }))).toBeTruthy();
+    expect(await screen.findByText(new RegExp(t('detail.facts.attemptsUsed', { used: 1 })))).toBeTruthy();
+    const facts = screen.getByText(t('detail.facts.time', { minutes: 20 })).closest('ul')!;
+    expect([...facts.querySelectorAll('li')].map((li) => li.textContent?.replaceAll('\u00a0', ' '))).toEqual([
+      t('detail.facts.questions', { count: 6 }),
+      t('detail.facts.points', { count: 15 }),
+      t('detail.facts.time', { minutes: 20 }),
+      `${t('detail.params.attemptsMax', { max: 3 })} (${t('detail.facts.attemptsUsed', { used: 1 })})`,
+      `${t('detail.params.pass')} ${t('detail.params.passValue', { percent: '60 %' })}`,
+    ]);
+    // Dates of the quiz are for staff.
+    expect(screen.queryByText(t('detail.params.created'))).toBeNull();
     const dt = screen.getByText(t('detail.params.showCorrect'));
     expect(dt.nextElementSibling?.textContent).toBe(t('detail.params.yes'));
     const start = await screen.findByRole('link', { name: t('detail.start.button') });
@@ -74,12 +84,17 @@ describe('quiz detail for a student (#40)', () => {
     expect(screen.queryByRole('link', { name: t('detail.teacher.edit') })).toBeNull();
   });
 
-  it('Spustit kvíz comes right after the description, before the parameters (#670)', async () => {
+  it('Spustit kvíz comes after the description and the facts, before the parameters (#670)', async () => {
     render(remote(i18n, '/quizzes/q1'));
     const start = await screen.findByRole('link', { name: t('detail.start.button') });
     const follows = (a: Node, b: Node) => a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING;
     expect(follows(screen.getByText('<i>Popis</i> kvízu'), start)).toBeTruthy();
-    expect(follows(start, screen.getByText(t('detail.params.timeLimit')))).toBeTruthy();
+    expect(follows(screen.getByText(t('detail.facts.time', { minutes: 20 })), start)).toBeTruthy();
+    expect(follows(start, screen.getByText(t('detail.params.showCorrect')))).toBeTruthy();
+    // #1000: the limit to pass is said before the start.
+    expect(
+      follows(screen.getByText(new RegExp(t('detail.params.passValue', { percent: '60 %' }))), start),
+    ).toBeTruthy();
   });
 
   /** Holds back `GET /api/attempts` until `answer`; `state.current` is what a later read gets. */
@@ -112,13 +127,15 @@ describe('quiz detail for a student (#40)', () => {
       render(remote(i18n, '/quizzes/q1'));
       expect(await screen.findByText('<i>Popis</i> kvízu')).toBeTruthy();
       expect(screen.getByText(t('common.loading')).getAttribute('role')).toBe('status');
-      expect(screen.queryByText(t('detail.params.timeLimit'))).toBeNull();
+      expect(screen.queryByText(t('detail.params.showCorrect'))).toBeNull();
+      // What is needed before starting is there at once.
+      expect(screen.getByText(t('detail.facts.time', { minutes: 20 }))).toBeTruthy();
       expect(screen.queryByRole('heading', { name: t('detail.last.title') })).toBeNull();
       // Nothing of any shape of the start is guessed, also not unseen.
       expect(screen.queryByText(t('detail.start.button'))).toBeNull();
       held.answer(json(state));
       expect(await screen.findByText(t(shown))).toBeTruthy();
-      expect(screen.getByText(t('detail.params.timeLimit'))).toBeTruthy();
+      expect(screen.getByText(t('detail.params.showCorrect'))).toBeTruthy();
       expect(screen.getByRole('heading', { name: t('detail.last.title') })).toBeTruthy();
     },
   );
@@ -130,13 +147,13 @@ describe('quiz detail for a student (#40)', () => {
     await screen.findByText('<i>Popis</i> kvízu');
     held.answer(json({ ...problem, status: 503, code: 'SERVICE_UNAVAILABLE' }, 503));
     expect(await screen.findByText(t('detail.attemptsState.error'))).toBeTruthy();
-    const dt = screen.getByText(t('detail.params.timeLimit'));
+    const dt = screen.getByText(t('detail.params.showCorrect'));
     // Read again and not answered: what is on the page stays as it is.
     await act(async () => {
       void client.refetchQueries();
       await new Promise((resolve) => setTimeout(resolve, 20));
     });
-    expect(screen.getByText(t('detail.params.timeLimit'))).toBe(dt);
+    expect(screen.getByText(t('detail.params.showCorrect'))).toBe(dt);
     expect(screen.getByText(t('detail.attemptsState.error'))).toBeTruthy();
   });
 
@@ -167,11 +184,11 @@ describe('quiz detail for a student (#40)', () => {
     expect(screen.getByText(new RegExp(t('detail.last.expired')))).toBeTruthy();
   });
 
-  it('a draft or a deleted quiz (404 for a student, D7) is "Kvíz se nepodařilo načíst"', async () => {
+  it('a draft or a deleted quiz (404 for a student, D7) is the page of content that cannot be opened', async () => {
     fetchSpy.mockImplementationOnce(async () => json(problem, 404));
     render(remote(i18n, '/quizzes/q1'));
-    expect(await screen.findByRole('heading', { level: 1, name: t('detail.error.title') })).toBeTruthy();
-    expect(screen.getByText(t('detail.error.missing'))).toBeTruthy();
+    expect(await screen.findByRole('heading', { level: 1, name: i18n.t('common:unavailable.title') })).toBeTruthy();
+    expect(screen.getByText(`${i18n.t('common:unavailable.text')} ${i18n.t('common:unavailable.code')}`)).toBeTruthy();
     expect(screen.getByRole('link', { name: t('detail.backToList') }).getAttribute('href')).toBe('/quizzes');
   });
 });
@@ -186,7 +203,7 @@ describe('the attempts that are slow, failing or remembered (#670)', () => {
       new URL(String(input), 'https://app').pathname === '/api/attempts' ? attemptsAnswer() : serveQuiz(input),
     );
   const hanging = () => new Promise<Response>(() => undefined);
-  const parameters = () => screen.queryByText(t('detail.params.timeLimit'));
+  const parameters = () => screen.queryByText(t('detail.params.showCorrect'));
   /** The parameters are shown, and the start is neither offered nor said to have failed: it is still loading. */
   const startStillLoading = () => {
     expect(parameters()).toBeTruthy();
@@ -202,7 +219,7 @@ describe('the attempts that are slow, failing or remembered (#670)', () => {
       defaultOptions: { ...queryDefaults, queries: { ...queryDefaults.queries, retryDelay: 60_000 } },
     });
     render(remote(i18n, '/quizzes/q1', client));
-    await screen.findByText(t('detail.params.timeLimit'));
+    await screen.findByText(t('detail.params.showCorrect'));
     startStillLoading();
     client.clear();
   });
@@ -215,7 +232,7 @@ describe('the attempts that are slow, failing or remembered (#670)', () => {
       return serveQuiz(input);
     });
     render(remote(i18n, '/quizzes/q1'));
-    await screen.findByText(t('detail.params.timeLimit'));
+    await screen.findByText(t('detail.params.showCorrect'));
     startStillLoading();
     await act(async () => onlineManager.setOnline(true));
     expect(await screen.findByRole('link', { name: t('detail.start.button') })).toBeTruthy();
@@ -227,7 +244,7 @@ describe('the attempts that are slow, failing or remembered (#670)', () => {
     await screen.findByText('<i>Popis</i> kvízu');
     await sleep(1000);
     expect(parameters()).toBeNull();
-    await screen.findByText(t('detail.params.timeLimit'), {}, { timeout: 2000 });
+    await screen.findByText(t('detail.params.showCorrect'), {}, { timeout: 2000 });
     startStillLoading();
   });
 
@@ -255,7 +272,7 @@ describe('the attempts that are slow, failing or remembered (#670)', () => {
     first.unmount();
     onlineManager.setOnline(false);
     render(remote(i18n, '/quizzes/q1', client));
-    await screen.findByText(t('detail.params.timeLimit'));
+    await screen.findByText(t('detail.params.showCorrect'));
     startStillLoading();
   });
 
@@ -313,4 +330,17 @@ describe('#638: a quiz once said to be gone stays gone until a read succeeds', (
       expect(screen.queryByRole('heading', { level: 1, name: 'Kosti stehna' })).toBeTruthy();
     },
   );
+
+  it('an unlimited quiz with a running attempt says it once, at the start', async () => {
+    const running = { quizId: 'q1', attemptsUsed: 1, running: { attemptId: 'a1', answeredCount: 4, questionCount: 6 } };
+    fetchSpy.mockImplementation(async (input) => {
+      const { pathname } = new URL(String(input), 'https://app');
+      if (pathname === '/api/quizzes/q1/summary') return json({ ...quiz, maxAttempts: null });
+      return pathname === '/api/attempts' ? json({ ...running, maxAttempts: null }) : serveQuiz(input);
+    });
+    render(remote(i18n, '/quizzes/q1'));
+    expect(await screen.findByRole('link', { name: t('detail.start.resume') })).toBeTruthy();
+    expect(screen.getByText(t('detail.facts.attemptsUnlimited'))).toBeTruthy();
+    expect(screen.queryByText(new RegExp(t('detail.facts.attemptsUsed', { used: 1 })))).toBeNull();
+  });
 });

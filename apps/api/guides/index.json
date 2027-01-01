@@ -25,7 +25,7 @@
   },
   {
     "id": "chapter-create",
-    "title": "Vytvořit kapitolu",
+    "title": "Nová kapitola",
     "area": "chapter",
     "roles": ["teacher", "admin"],
     "summary": "Nová kapitola v editoru: podkapitoly, obrázky, modely podkapitol, odkazy na oblasti a import z Moodle.",
@@ -129,10 +129,10 @@
   },
   {
     "id": "quiz-create",
-    "title": "Vytvořit kvíz",
+    "title": "Nový kvíz",
     "area": "quiz",
     "roles": ["teacher", "admin"],
-    "summary": "Základní údaje, otázky, Kontrola, uložení konceptu a publikování kvízu.",
+    "summary": "Název a nastavení, otázky, Kontrola, uložení konceptu a publikování kvízu.",
     "status": "ready"
   },
   {
@@ -172,7 +172,7 @@
     "title": "Změnit vlastníka",
     "area": "account",
     "roles": ["admin"],
-    "summary": "Jak správce předá model, kapitolu nebo kvíz jinému učiteli.",
+    "summary": "Jak správce předá model, kapitolu, kvíz nebo skupinu jinému učiteli a co udělat, když učitel odchází.",
     "status": "ready"
   }
 ]

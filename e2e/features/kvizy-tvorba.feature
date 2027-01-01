@@ -61,3 +61,10 @@ Požadavek: Tvorba kvízu
     Když v prvním okně přejmenuje kvíz a uloží koncept
     A ve druhém okně přejmenuje kvíz a uloží koncept
     Pak druhé okno ukáže dialog o změně kvízu "Kvíz se mezitím změnil"
+
+  Scénář: Nápovědu k otevřené otázce, kterou učitelka napíše, student čte u pole odpovědi (#1045)
+    Pokud učitelka "alice" otevře svůj koncept kvízu v editoru
+    Když přidá otevřenou otázku s nápovědou "Odpovězte latinsky." a odpovědí "femur"
+    A uloží a publikuje kvíz
+    Pak je učitelka na stránce kvízu
+    A student "bart" čte u otázky 2 nápovědu "Odpovězte latinsky." a odpoví "femur"

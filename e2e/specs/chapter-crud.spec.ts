@@ -8,7 +8,15 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { isEditorPackage } from '@mish/mf-config/checks';
 import { apiAs, createChapterViaApi, deleteChapterViaApi } from '../lib/api';
 import { acceptLeaveQuestion, draftKeys } from '../lib/local-draft';
-import { createOwnChapter, deleteChapters, editorBox, openEditor, rowLabel, type OwnChapter } from '../lib/editor';
+import {
+  createOwnChapter,
+  deleteChapters,
+  editorBox,
+  modelControl,
+  openEditor,
+  rowLabel,
+  type OwnChapter,
+} from '../lib/editor';
 import { catalogText } from '../lib/texts';
 import { AREAS } from '../lib/models';
 import { apps, measure, recordJs } from '../lib/release';
@@ -150,6 +158,20 @@ test(
     await page.getByRole('button', { name: t.actions.preview }).click();
     await expect(page.locator('[data-preview="students"]')).toBeVisible();
     await check('student preview');
+    // The preview has the whole window: the page behind it is neither seen nor reached; Escape gives it back.
+    await expect(editorBox(page)).toBeHidden();
+    await expect(page.getByRole('button', { name: t.actions.backToEdit })).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('[data-preview="students"]')).toHaveCount(0);
+    await expect(editorBox(page)).toBeVisible();
+    await expect(page.getByRole('button', { name: t.actions.preview })).toBeFocused();
+    // Back closes the preview and stays in the editor, without the question about leaving.
+    await page.getByRole('button', { name: t.actions.preview }).click();
+    await expect(page.locator('[data-preview="students"]')).toBeVisible();
+    await page.goBack();
+    await expect(page.locator('[data-preview="students"]')).toHaveCount(0);
+    await expect(editorBox(page)).toBeVisible();
+    await expect(page.getByRole('alertdialog')).toHaveCount(0);
     expect(problems).toEqual([]);
   },
 );
@@ -195,7 +217,7 @@ test(
 
       await openEditor(page, `/chapters/${doomed.id}/edit`);
       await page.getByRole('button', { name: t.actions.delete, exact: true }).click();
-      const dialog = page.getByRole('alertdialog', { name: t.deleteDialog.title });
+      const dialog = page.getByRole('alertdialog', { name: t.deleteDialog.title.replace('{name}', doomed.name) });
       await expect(dialog).toContainText(doomed.name);
       await dialog.getByRole('button', { name: t.deleteDialog.confirm, exact: true }).click();
       await expect(page).toHaveURL(/\/chapters$/);
@@ -237,7 +259,7 @@ test(
 );
 
 test(
-  'leaving with changes offers Uložit jako koncept, which saves and goes on (NAV-006)',
+  'leaving with changes offers Uložit koncept, which saves and goes on (NAV-006)',
   { tag: ['@chapters', '@stack'] },
   async ({ page }) => {
     await openEditor(page, `/chapters/${own.id}/edit`);
@@ -297,7 +319,8 @@ test(
     try {
       const row = rowLabel(1, chapter.subchapters[0]!);
       await openEditor(page, `/chapters/${chapter.id}/edit`);
-      await page.getByRole('button', { name: t.mainArea.chooseOf.replace('{row}', row) }).click();
+      await modelControl(page, row).click();
+      await page.getByRole('menuitem', { name: t.mainArea.choose, exact: true }).click();
       const dialog = page.getByRole('dialog', { name: t.mainArea.title.replace('{row}', row) });
       await dialog.getByRole('combobox', { name: t.area.texture, exact: true }).selectOption({ index: 1 });
       await dialog.getByRole('combobox', { name: t.area.area, exact: true }).selectOption({ label: AREAS[0] });
@@ -421,7 +444,7 @@ test(
               : `Odstavec ${n} dlouhé kapitoly.`,
         },
       })),
-      // Subchapters after the text: their rows under the editor make the page long enough to scroll past the text.
+      // Empty subchapters: the findings of the check.
       ...Array.from({ length: 12 }, (_, n) => ({ id: `s${n}`, type: 'header', data: { text: `Část ${n}`, level: 1 } })),
     ];
     const long = await createChapterViaApi(api, {
@@ -454,12 +477,16 @@ test(
         await page.setViewportSize({ width, height });
         await openEditor(page, `/chapters/${long.id}/edit`);
         await page.evaluate((size) => (document.documentElement.style.fontSize = size), text);
-        // Twelve empty subchapters: Kontrola starts as a summary (#867), so the author opens its list first. The finding
+        // Little stands under the text: room for the page to scroll past its end.
+        await page.evaluate(() => (document.body.style.paddingBlockEnd = '100vh'));
+        // Twelve empty subchapters: the author opens the list of Kontrola first (#867, #994). The finding
         // of the link is there once its target has been looked up.
         const list = page.getByRole('button', { name: t.check.list, exact: true });
         await expect(list).toHaveAttribute('aria-expanded', 'false');
         await list.click();
         await expect(toTheLink).toHaveCount(1);
+        // The bar keeps the page still for the frames after the press took its focus.
+        await settled(page);
         await paragraph(40).evaluate((node) => node.scrollIntoView({ block: 'center' }));
       };
 
@@ -586,6 +613,7 @@ test(
       for (const [width, height] of [
         [320, 700],
         [390, 844],
+        [600, 1024],
         [768, 1024],
         [1280, 800],
       ] as const) {
@@ -603,14 +631,18 @@ test(
           if (width >= 768)
             for (const name of [t.toolbar.undo, t.toolbar.redo])
               await expect(button(name)).toBeInViewport({ ratio: 1 });
-          if (width < 1280) {
+          if (width < 768) {
             // The second press is the item itself.
             await expect(button(t.toolbar.more)).toBeInViewport({ ratio: 1 });
             await button(t.toolbar.more).click();
             await expect(page.getByRole('menuitem', { name: t.toolbar.rowAdd })).toBeVisible();
             await page.keyboard.press('Escape');
           } else {
+            // From a tablet's width all of them fit: nothing waits in a menu.
             await expect(button(t.toolbar.tableTools)).toBeInViewport({ ratio: 1 });
+            await expect(button(t.toolbar.more)).toHaveCount(0);
+            for (const name of [t.toolbar.bold, t.toolbar.code, t.toolbar.orderedList])
+              await expect(button(name)).toBeInViewport({ ratio: 1 });
           }
         });
       }
@@ -623,7 +655,9 @@ test(
           await page.evaluate((value) => (document.documentElement.style.fontSize = value), size);
           await settled(page);
           await expect.poll(overflow, size).toBeLessThanOrEqual(0);
-          await expect(button(t.toolbar.more)).toBeInViewport({ ratio: 1 });
+          // Larger words fold some of them into "Další"; at the usual size the table tools have their own button.
+          const last = button(size === '100%' ? t.toolbar.tableTools : t.toolbar.more);
+          await expect(last).toBeInViewport({ ratio: 1 });
         }
       });
     });
@@ -650,7 +684,7 @@ test(
           await toolbar.getByRole('button', { name: t.toolbar.more, exact: true }).click();
           const menu = page.getByRole('menu');
           const last = menu.getByRole('menuitem').last();
-          await expect(last).toHaveText(t.parts.byPart);
+          await expect(last).toHaveText(t.toolbar.orderedList);
           await expect(last).not.toBeInViewport({ ratio: 1 });
           const place = await page.evaluate(() => window.scrollY);
           // The pointer over the list; a locator's hover would scroll the page to it first.
@@ -662,12 +696,11 @@ test(
           // Where it is: a locator's press would scroll to it first.
           const box = (await last.boundingBox())!;
           await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-          const view = page.getByRole('group', { name: t.parts.view });
-          const byPart = view.getByRole('button', { name: t.parts.byPart, exact: true });
-          await expect(byPart).toHaveAttribute('aria-pressed', 'true');
-          // Back for the next size: the choice is remembered.
-          await view.getByRole('button', { name: t.parts.whole, exact: true }).click();
-          await expect(byPart).toHaveAttribute('aria-pressed', 'false');
+          await expect(editorBox(page).locator('td ol')).toHaveCount(1);
+          // Back for the next size, which opens the chapter again.
+          await page.keyboard.press('ControlOrMeta+z');
+          await expect(editorBox(page).locator('td ol')).toHaveCount(0);
+          acceptLeaveQuestion(page);
         });
       }
     });
@@ -725,6 +758,8 @@ test(
 for (const size of [
   { width: 844, height: 390 },
   { width: 400, height: 300 },
+  // #994: a small phone, where the bar is let go when its row is high.
+  { width: 320, height: 568 },
 ]) {
   test(
     `in a low window the reason and the pressed button are in the window together (${size.width}×${size.height})`,
@@ -759,7 +794,7 @@ test(
     await openEditor(page, `/chapters/${own.id}/edit`);
     const button = page.getByRole('button', { name: t.actions.delete, exact: true });
     await button.click();
-    const dialog = page.getByRole('alertdialog', { name: t.deleteDialog.title });
+    const dialog = page.getByRole('alertdialog', { name: t.deleteDialog.title.replace('{name}', own.name) });
     await dialog.getByRole('button', { name: t.deleteDialog.confirm, exact: true }).click();
     const notice = page.getByRole('alert').filter({ hasText: catalogText('chapters:editor.left.deleteUnknown') });
     await expect(notice).toHaveCount(1);

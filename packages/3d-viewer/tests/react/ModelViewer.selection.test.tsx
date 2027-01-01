@@ -17,6 +17,7 @@ const scene = vi.hoisted(() => ({
   callbacks: null as null | (SceneCallbacks & { onAreaPicked?: (pick: AreaPick) => void }),
   syncs: [] as ViewerSelection[],
   focusCalls: 0,
+  correctCalls: 0,
   retries: [] as string[],
   retry: false,
 }));
@@ -47,6 +48,10 @@ vi.mock('../../src/scene/ViewerController', () => ({
       return Promise.resolve();
     }
     cancelLoading() {}
+    focusCorrectArea() {
+      scene.correctCalls++;
+      return Promise.resolve(true);
+    }
     focusSelectedArea() {
       scene.focusCalls++;
       return Promise.resolve(true);
@@ -59,6 +64,7 @@ beforeEach(() => {
   scene.callbacks = null;
   scene.syncs = [];
   scene.focusCalls = 0;
+  scene.correctCalls = 0;
   scene.retries = [];
   scene.retry = false;
 });
@@ -86,6 +92,7 @@ async function viewer(props: Partial<ExploreViewerProps> = {}) {
       activeModelId="femur"
       activeTextureId="parts1"
       areas={areas}
+      orientation={{ front: '+z', up: '+y' }}
       detectWebGL2={() => true}
       {...props}
     />,
@@ -166,10 +173,12 @@ describe('#615 a highlight that cannot be drawn (its worker does not load)', () 
     expect(screen.queryByText('Model se nepodařilo zobrazit')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Zkusit znovu' })).toBeNull();
     expect(screen.getByText(/Vybraná oblast: Hlavice \(není zvýrazněná, zvýraznění se nepodařilo\)/)).toBeTruthy();
+    expect(screen.getByTestId('selection-row').getAttribute('data-failed')).toBe('true');
     expect(onError).toHaveBeenCalledWith(error);
 
     await chooseArea(user, 'Krček');
     expect(screen.queryByText(/není zvýrazněná/)).toBeNull();
+    expect(screen.getByTestId('selection-row').hasAttribute('data-failed')).toBe(false);
     await chooseArea(user, 'Hlavice');
     expect(screen.queryByText(/není zvýrazněná/)).toBeNull();
   });
@@ -218,6 +227,7 @@ describe('#615 a highlight that cannot be drawn (its worker does not load)', () 
         activeModelId="femur"
         activeTextureId="parts1"
         areas={areas}
+        orientation={{ front: '+z', up: '+y' }}
         highlightedArea={null}
         correctArea={{ textureId: 'parts1', color }}
         detectWebGL2={() => true}
@@ -343,8 +353,11 @@ describe('#251 quiz: highlights on the question texture, explained', () => {
       'Vybraná oblast zůstává v barvě, ostatní oblasti jsou ztlumené.',
     );
     expect(screen.getByTestId('correct-area').textContent).toBe(
-      'Správná oblast: B. Na modelu je obtažená černobílou přerušovanou čarou a šrafovaná.',
+      'Správná oblast: B. Na modelu je obtažená černobílou přerušovanou čarou a šrafovaná. Zaměřit správnou oblast',
     );
+    // #1001: both areas can be found: the correct one is shown on request.
+    act(() => void screen.getByRole('button', { name: 'Zaměřit správnou oblast' }).click());
+    expect(scene.correctCalls).toBe(1);
   });
 
   it('other hosts keep the main-texture highlight and get no selection legend', async () => {
@@ -527,6 +540,7 @@ describe('#476 another model drops the selection of the previous model', () => {
             activeModelId="femur"
             activeTextureId={texture}
             areas={areas}
+            orientation={{ front: '+z', up: '+y' }}
             detectWebGL2={() => webgl}
           />
         </>

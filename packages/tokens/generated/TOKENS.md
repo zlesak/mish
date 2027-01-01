@@ -29,11 +29,11 @@ Zdroj: `packages/tokens/src/*.json`, generuje `pnpm --filter @mish/tokens genera
 | `--mish-color-model-image-bg-light` | `#edf1f4`                          | —           | model-image-bg of a light page in both modes: a picture of a model shown as the lists of a light page do.                                                                                               |
 | `--mish-color-model-image-bg-dark`  | `#071119`                          | —           | model-image-bg of a dark page in both modes, beside model-image-bg-light.                                                                                                                               |
 | `--mish-color-steel`                | `#43718b`                          | `#8fb0c6`   | Supplementary blue from the LFHK web: illustrations, charts, category icons. Text only from 18 px.                                                                                                      |
-| `--mish-color-red`                  | `#d22d40`                          | `#f0687a`   | LFHK accent. The one main call to action per screen, current pagination page, focus ring. Never the only carrier of an error.                                                                           |
-| `--mish-color-red-strong`           | `#a81f31`                          | `#f48a98`   | Hover and press of the accent button.                                                                                                                                                                   |
+| `--mish-color-red`                  | `#d22d40`                          | `#f0687a`   | Red of the LFHK identity, only where it is named: the delete button, the calls and the art of the landing page, the scale of a heatmap. Faults use danger.                                              |
+| `--mish-color-red-strong`           | `#a81f31`                          | `#f48a98`   | Hover and press of the delete button and of the calls of the landing page.                                                                                                                              |
 | `--mish-color-on-red`               | `#ffffff`                          | `#1a0509`   | Text on red.                                                                                                                                                                                            |
-| `--mish-color-focus`                | `#d22d40` (= color.red)            | `#f0687a`   | Focus ring (focus-width with focus-offset); at least 3:1 against bg and surface.                                                                                                                        |
-| `--mish-color-focus-on-navy`        | `#ffffff` (= color.on-navy)        | `#062033`   | Focus ring on navy surfaces: red has only about 2.5:1 there.                                                                                                                                            |
+| `--mish-color-focus`                | `#002235`                          | `#ffffff`   | Focus ring, its outer line (focus-width with focus-offset). With focus-halo inside it, one of the two has 3:1 against any ground.                                                                       |
+| `--mish-color-focus-halo`           | `#ffffff`                          | `#002235`   | Inner line of the focus ring (shadow-focus), between the control and focus. On the stage the ring is on-stage outside, stage-strong inside.                                                             |
 | `--mish-color-success`              | `#1e7a46`                          | `#5fc48a`   | Success: correct answer, saved. Always with an icon or text.                                                                                                                                            |
 | `--mish-color-success-bg`           | `#e3f2e9`                          | `#10301f`   | Background of a success notification; text on it is ink.                                                                                                                                                |
 | `--mish-color-warning`              | `#8a5a00`                          | `#e3b25a`   | Warning: one minute left in a quiz, unsaved changes.                                                                                                                                                    |
@@ -44,7 +44,7 @@ Zdroj: `packages/tokens/src/*.json`, generuje `pnpm --filter @mish/tokens genera
 | `--mish-color-on-highlight-current` | `#ffffff`                          | `#1a1200`   | Text on highlight-current; at least 4.5:1 in both modes.                                                                                                                                                |
 | `--mish-color-heat-edge`            | `#0e2433`                          | —           | Dark outer edge of a selection heatmap cell over a texture (#387); the same in both modes (the texture does not change with the mode). With heat-halo it reaches 3:1 against any opaque texture colour. |
 | `--mish-color-heat-halo`            | `#ffffff`                          | —           | Light inner line of a selection heatmap cell, drawn over heat-edge (#387); the same in both modes.                                                                                                      |
-| `--mish-color-danger`               | `#a81f31`                          | `#f48a98`   | Error: invalid field, wrong answer, irreversible delete.                                                                                                                                                |
+| `--mish-color-danger`               | `#a81f31`                          | `#f48a98`   | Error: invalid field, wrong answer, result not met, irreversible delete. Nothing else is red.                                                                                                           |
 | `--mish-color-danger-bg`            | `#fbe4e7`                          | `#3a1218`   | Background of an error notification.                                                                                                                                                                    |
 | `--mish-color-info`                 | `#003657` (= color.navy)           | `#8ec3e6`   | Information: icon and border of an information notification.                                                                                                                                            |
 | `--mish-color-info-bg`              | `#e1edf5`                          | `#102a3c`   | Background of an information notification; icon in navy.                                                                                                                                                |
@@ -88,22 +88,30 @@ Zdroj: `packages/tokens/src/*.json`, generuje `pnpm --filter @mish/tokens genera
 
 ## size
 
-| Proměnná                   | Světlý   | Tmavý | Použití                                                                                  |
-| -------------------------- | -------- | ----- | ---------------------------------------------------------------------------------------- |
-| `--mish-size-target-min`   | `44px`   | —     | Minimal height of buttons and click targets (WCAG 2.5.8 needs 24 px; 44 px for tablets). |
-| `--mish-size-header`       | `60px`   | —     | Height of the one-row header: target-min and space-2 above and below.                    |
-| `--mish-size-stage-narrow` | `40svh`  | —     | Height of the scene below 1024 px, above the text.                                       |
-| `--mish-size-icon`         | `20px`   | —     | Icon inside text and buttons.                                                            |
-| `--mish-size-measure`      | `70ch`   | —     | Maximal width of study text.                                                             |
-| `--mish-size-content-max`  | `1200px` | —     | Maximal width of listings and forms (--content-max).                                     |
-| `--mish-size-dialog-max`   | `560px`  | —     | Maximal width of a dialog.                                                               |
-| `--mish-size-toast-max`    | `420px`  | —     | Maximal width of a toast.                                                                |
+| Proměnná                    | Světlý   | Tmavý | Použití                                                                                                         |
+| --------------------------- | -------- | ----- | --------------------------------------------------------------------------------------------------------------- |
+| `--mish-size-target-min`    | `44px`   | —     | Minimal height of buttons and click targets (WCAG 2.5.8 needs 24 px; 44 px for tablets).                        |
+| `--mish-size-control`       | `40px`   | —     | Height of the main and the ordinary button and of what stands in a row with them; 44 px for touch (global.css). |
+| `--mish-size-control-quiet` | `32px`   | —     | Height of a quiet button and of an icon button; 44 px for touch (global.css).                                   |
+| `--mish-size-header`        | `60px`   | —     | Height of the one-row header: target-min and space-2 above and below.                                           |
+| `--mish-size-stage-narrow`  | `40svh`  | —     | Height of the scene below 1024 px, above the text.                                                              |
+| `--mish-size-icon`          | `20px`   | —     | Icon inside text and buttons.                                                                                   |
+| `--mish-size-measure`       | `70ch`   | —     | Maximal width of study text.                                                                                    |
+| `--mish-size-content-max`   | `1200px` | —     | Maximal width of listings and forms (--content-max).                                                            |
+| `--mish-size-dialog-max`    | `560px`  | —     | Maximal width of a dialog.                                                                                      |
+| `--mish-size-toast-max`     | `420px`  | —     | Maximal width of a toast.                                                                                       |
 
 ## shadow
 
-| Proměnná               | Světlý                                      | Tmavý                                       | Použití                                                           |
-| ---------------------- | ------------------------------------------- | ------------------------------------------- | ----------------------------------------------------------------- |
-| `--mish-shadow-raised` | `0 1px 2px #00223514, 0 4px 12px #0022350f` | `0 1px 2px #00000066, 0 4px 12px #0000004d` | Floating elements only: dialog, menu, toast, scene control panel. |
+| Proměnná                           | Světlý                                                                         | Tmavý                                       | Použití                                                                              |
+| ---------------------------------- | ------------------------------------------------------------------------------ | ------------------------------------------- | ------------------------------------------------------------------------------------ |
+| `--mish-shadow-raised`             | `0 1px 2px #00223514, 0 4px 12px #0022350f`                                    | `0 1px 2px #00000066, 0 4px 12px #0000004d` | Floating elements only: dialog, menu, toast, scene control panel.                    |
+| `--mish-shadow-focus`              | `0 0 0 var(--mish-focus-offset) var(--mish-color-focus-halo)`                  | —                                           | Inner line of the focus ring: fills the gap between a control and its outline.       |
+| `--mish-shadow-focus-inset`        | `inset 0 0 0 calc(2 * var(--mish-focus-width)) var(--mish-color-focus-halo)`   | —                                           | Inner line of a ring drawn inside a control that lies on a dark ground or a picture. |
+| `--mish-shadow-focus-stage`        | `0 0 0 var(--mish-focus-offset) var(--mish-color-stage-strong)`                | —                                           | Inner line of the focus ring on the stage, beside an outline in on-stage.            |
+| `--mish-shadow-focus-stage-inset`  | `inset 0 0 0 calc(2 * var(--mish-focus-width)) var(--mish-color-stage-strong)` | —                                           | Inner line of a ring of the stage drawn inside a control or a canvas.                |
+| `--mish-shadow-focus-raised`       | `var(--mish-shadow-focus), var(--mish-shadow-raised)`                          | —                                           | shadow-focus of a floating element, which keeps its own shadow.                      |
+| `--mish-shadow-focus-stage-raised` | `var(--mish-shadow-focus-stage), var(--mish-shadow-raised)`                    | —                                           | shadow-focus-stage of a floating element.                                            |
 
 ## motion
 
@@ -114,11 +122,12 @@ Zdroj: `packages/tokens/src/*.json`, generuje `pnpm --filter @mish/tokens genera
 
 ## z
 
-| Proměnná           | Světlý | Tmavý | Použití                                  |
-| ------------------ | ------ | ----- | ---------------------------------------- |
-| `--mish-z-header`  | `10`   | —     | Sticky header.                           |
-| `--mish-z-overlay` | `100`  | —     | Modal dialog and its backdrop, popovers. |
-| `--mish-z-toast`   | `200`  | —     | Toast region, above dialogs.             |
+| Proměnná           | Světlý | Tmavý | Použití                                                                |
+| ------------------ | ------ | ----- | ---------------------------------------------------------------------- |
+| `--mish-z-scene`   | `9`    | —     | Sticky 3D scene beside its panel: under the bars and the panel's edge. |
+| `--mish-z-header`  | `10`   | —     | Sticky header.                                                         |
+| `--mish-z-overlay` | `100`  | —     | Modal dialog and its backdrop, popovers.                               |
+| `--mish-z-toast`   | `200`  | —     | Toast region, above dialogs.                                           |
 
 ## font
 

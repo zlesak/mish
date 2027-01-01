@@ -165,6 +165,16 @@ describe('models listing for a teacher (#91)', () => {
     await vi.waitFor(() => expect(requested().searchParams.get('ownerId')).toBe('alice-sub'));
   });
 
+  it('removing the chip of the scope is remembered too (#57)', async () => {
+    localStorage.setItem('mish.models.scope', 'mine');
+    render(remote(i18n, '/models'));
+    const label = i18n.t('models:filters.scope.mine');
+    const chip = await screen.findByRole('button', { name: i18n.t('models:filters.remove', { label }) });
+    act(() => chip.click());
+    await vi.waitFor(() => expect(requested().searchParams.get('ownerId')).toBeNull());
+    expect(localStorage.getItem('mish.models.scope')).toBe('all');
+  });
+
   it('the date fields are not rendered until the Filtry panel opens (lazy, listing budget)', async () => {
     render(remote(i18n, '/models'));
     await screen.findByRole('link', { name: 'Stehenní kost' });

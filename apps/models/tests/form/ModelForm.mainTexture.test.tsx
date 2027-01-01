@@ -150,6 +150,12 @@ async function save(user: User, button = 'form.saveDraft') {
 }
 const mainOf = (nodes: Node[]) => nodes.filter((n) => n.fileSenseType === 'MAIN_TEXTURE');
 
+/** The findings are listed only when asked (CH-059). */
+const openList = async () => {
+  const toggle = await screen.findByRole('button', { name: t('check.list') });
+  if (toggle.getAttribute('aria-expanded') === 'false') await userEvent.click(toggle);
+};
+
 describe('#795 the chosen main texture follows its replacement', () => {
   it('a new model: the radio, the row and the saved tree', async () => {
     const user = await newModel();
@@ -175,7 +181,7 @@ describe('#795 the chosen main texture follows its replacement', () => {
     await replace(user, jpg('Povrch.jpg'));
     await clean(1);
     expect(checked()).toEqual([radio('Povrch.jpg')]);
-    const nodes = await save(user, 'form.save');
+    const nodes = await save(user, 'form.saveDraft');
     expect(mainOf(nodes).map((n) => [n.uploadId.startsWith('u-Povrch.jpg-'), n.replacesUploadId])).toEqual([
       [true, 's-main'],
     ]);
@@ -187,7 +193,7 @@ describe('#795 the chosen main texture follows its replacement', () => {
     await replace(user, jpg('Řez.jpg'));
     await clean(1);
     expect(checked()).toEqual([radio('Řez.jpg')]);
-    expect(mainOf(await save(user, 'form.save'))[0]!.replacesUploadId).toBe('s-rez');
+    expect(mainOf(await save(user, 'form.saveDraft'))[0]!.replacesUploadId).toBe('s-rez');
   });
 
   it('a chosen replacement taken back ("Odebrat") leaves the choice to the stored file that returns', async () => {
@@ -204,6 +210,7 @@ describe('#795 the chosen main texture follows its replacement', () => {
     await user.click(radio('Řez'));
     refuse.add('Řez.jpg');
     await replace(user, jpg('Řez.jpg'));
+    await openList();
     await screen.findAllByRole('link', { name: t('check.goToFile') });
     await user.click(removeButton('Řez.jpg'));
     expect(checked()).toEqual([radio('Řez')]);
@@ -225,6 +232,7 @@ describe('#795 the chosen main texture follows its replacement', () => {
     const user = await newModel();
     refuse.add('b.jpg');
     await replace(user, jpg('b.jpg'));
+    await openList();
     await screen.findAllByRole('link', { name: t('check.goToFile') });
     expect(checked()).toEqual([radio('b.jpg')]);
     await user.click(removeButton('b.jpg'));
@@ -244,7 +252,7 @@ describe('#795 the chosen main texture follows its replacement', () => {
     await replace(user, jpg('Povrch.jpg'));
     await clean(1);
     expect(checked()).toEqual([radio('Řez')]);
-    const nodes = await save(user, 'form.save');
+    const nodes = await save(user, 'form.saveDraft');
     expect(mainOf(nodes).map((n) => n.uploadId)).toEqual(['s-rez']);
   });
 

@@ -21,8 +21,10 @@ export function renderKeepingPlace(root: HTMLElement, render: () => void): void 
   const shown = root.querySelector(`:scope > [${PRERENDERED_ATTRIBUTE}]`);
   if (!shown) return render();
   const place = placeIn(shown);
-  // To a step the address names the application goes itself (useStory.ts).
-  const step = [...shown.querySelectorAll('[data-scene]')].some(({ id }) => `#${id}` === window.location.hash);
+  // To a step or a passage the address names the application goes itself (useStory.ts).
+  const step = [...shown.querySelectorAll('[data-scene], [data-anchor]')].some(
+    ({ id }) => `#${id}` === window.location.hash,
+  );
   const top = step ? 0 : window.scrollY;
   if (!place && !top) return render();
   // What the reader's eye is on. The application's page is not as tall (the cookie bar takes its room from the steps),

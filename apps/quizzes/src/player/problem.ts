@@ -1,3 +1,4 @@
+import { isApiError } from '@mish/api-client';
 import { problemMessage, useTranslation, type ProblemLike } from '@mish/i18n';
 
 /** An API problem: an ApiError (or anything with a `code`). */
@@ -16,3 +17,5 @@ export function useProblemText(): (error: unknown) => string {
       isProblemLike(error) ? error : { code: error instanceof TypeError ? 'SERVICE_UNAVAILABLE' : 'INTERNAL_ERROR' },
     );
 }
+
+export const isSignedOut = (error: unknown) => isApiError(error) && error.status === 401;

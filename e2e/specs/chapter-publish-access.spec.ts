@@ -61,7 +61,7 @@ test(
     await picker.getByRole('searchbox').fill(groupName.slice(0, 20));
     await picker.getByRole('button', { name: groupName }).click();
     await picker.getByRole('button', { name: catalogText('access:picker.pick') }).click();
-    await expect(dialog.getByText(t('access:target.group', { name: groupName }))).toBeVisible();
+    await expect(dialog.getByText(t('access:target.group', { name: groupName }), { exact: true })).toBeVisible();
     await dialog.getByRole('button', { name: catalogText('chapters:editor.publishDialog.confirmPlain') }).click();
     await expect(page).toHaveURL(new RegExp(`/chapters/${chapter!.id}(\\?subchapter=[^/]*)?$`), { timeout: 30_000 });
 

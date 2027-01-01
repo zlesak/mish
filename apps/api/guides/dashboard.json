@@ -26,7 +26,7 @@
             "items": []
           },
           {
-            "content": "U položky zvolte akci bloku (<b>Pokračovat</b>, <b>Otevřít</b>, <b>Upravit</b>, <b>Opravit</b>, <b>Výsledky</b>); odkaz pod blokem otevře celý výpis.",
+            "content": "U položky zvolte akci bloku (<b>Pokračovat</b>, <b>Otevřít</b>, <b>Upravit</b>, <b>Opravit</b>, <b>Výsledky</b>); odkaz pod blokem otevře celý výpis. Na telefonu klepněte kamkoli na řádek; blok ukazuje tři položky a všechny najdete přes odkaz pod ním.",
             "meta": {},
             "items": []
           }
@@ -64,7 +64,7 @@
             "items": []
           },
           {
-            "content": "<b>Poslední výsledky</b> a <b>Moje studium</b> (co si zopakovat podle posledních výsledků; celé na profilu, návod <i>Moje studium a data o mém učení</i>). Úplně dole je <b>Nově publikováno</b> (nové kapitoly a kvízy).",
+            "content": "<b>Poslední výsledky</b> a <b>Moje studium</b> (co si zopakovat podle posledních výsledků; celé na profilu, návod <i>Moje studium a data o mém učení</i>). Úplně dole je <b>Nově publikováno</b> (nové kapitoly a kvízy). Správce bez role učitele má <b>Pokračovat ve čtení</b> a <b>Kvízy k vyplnění</b>, jen když sám čte kapitolu nebo má rozepsaný kvíz.",
             "meta": {},
             "items": []
           }
@@ -78,6 +78,8 @@
         "file": {
           "url": "/api/docs/images/dashboard-student.webp"
         },
+        "width": 1280,
+        "height": 800,
         "alt": "Přehled studentky s bloky Pokračovat ve čtení, Moje kurzy a Kvízy k vyplnění",
         "caption": "Přehled studenta",
         "withBorder": true
@@ -104,7 +106,7 @@
             "items": []
           },
           {
-            "content": "<b>Moje koncepty</b>: vaše rozepsané kapitoly a kvízy s odkazem <b>Upravit</b>. Když žádný koncept nemáte, blok nabídne <b>Nahrát model</b>, <b>Vytvořit kapitolu</b> a <b>Vytvořit kvíz</b>; jinak je najdete ve výpisech Modely, Kapitoly a Kvízy.",
+            "content": "<b>Moje koncepty</b>: vaše rozepsané kapitoly a kvízy s odkazem <b>Upravit</b>. Když žádný koncept nemáte, blok nabídne <b>Nahrát model</b>, <b>Nová kapitola</b> a <b>Nový kvíz</b>; jinak je najdete ve výpisech Modely, Kapitoly a Kvízy.",
             "meta": {},
             "items": []
           },
@@ -128,6 +130,8 @@
         "file": {
           "url": "/api/docs/images/dashboard-teacher.webp"
         },
+        "width": 1280,
+        "height": 800,
         "alt": "Přehled učitelky s blokem Vyžaduje pozornost nahoře (kapitola s rozbitým odkazem na oblast) a s bloky Moje koncepty a Nově odevzdané kvízy",
         "caption": "Přehled učitele",
         "withBorder": true
@@ -149,10 +153,17 @@
       }
     },
     {
+      "id": "p-data",
+      "type": "paragraph",
+      "data": {
+        "text": "Pod nadpisem Přehledu vás po prvním přihlášení čeká krátké upozornění, co MISH ukládá o učení a kdo to vidí. Nic se jím neodsouhlasuje a můžete rovnou pracovat. Student z něj přejde tlačítkem <b>Podat námitku</b> na námitku v profilu; <b>Podrobnosti</b> otevřou celý text a <b>Skrýt</b> upozornění schová. Objeví se po pruhu o cookies a teprve po jeho skrytí přijde nabídka prohlídky. Po odkazu na námitku upozornění zůstává, dokud námitku nepodáte nebo ho neskryjete. Totéž, jen jinými slovy a podrobněji, student najde v profilu v části <b>Data o mém učení</b>; učitel a správce najdou v profilu stejný text v části <b>Údaje o studentech</b>. Skrytí si pamatuje jen tento prohlížeč, na jiném zařízení se upozornění ukáže znovu."
+      }
+    },
+    {
       "id": "p11",
       "type": "paragraph",
       "data": {
-        "text": "Po prvním přihlášení vám Přehled nabídne krátkou prohlídku (<b>Prohlédnout systém</b>, nebo <b>Teď ne</b>); sama se nikdy nespustí. Kdykoli ji spustíte znovu v nabídce účtu: <b>Prohlídka systému</b>."
+        "text": "Po prvním přihlášení vám Přehled nabídne krátkou prohlídku (<b>Prohlédnout systém</b>, nebo <b>Teď ne</b>; na telefonu je to jeden řádek pod nadpisem a <b>Teď ne</b> je křížek); sama se nikdy nespustí. Kdykoli ji spustíte znovu v nabídce účtu: <b>Prohlídka systému</b>."
       }
     },
     {
@@ -162,6 +173,8 @@
         "file": {
           "url": "/api/docs/images/dashboard-tour.webp"
         },
+        "width": 1280,
+        "height": 800,
         "alt": "Druhý krok prohlídky systému: čárkovaně orámovaná hlavní navigace a okno Hlavní navigace s textem Krok 2 z 8 a tlačítky Zpět, Další a Ukončit prohlídku",
         "caption": "Krok prohlídky systému",
         "withBorder": true

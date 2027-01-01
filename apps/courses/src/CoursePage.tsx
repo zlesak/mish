@@ -6,19 +6,20 @@ import { listChapterReadingProgress } from '@mish/api-client/chapters';
 import { useGetCourse, type Course, type CourseChapter } from '@mish/api-client/courses';
 import { useTranslation } from '@mish/i18n';
 import type { RemoteAppProps } from '@mish/mf-config/contract';
-import { Button } from '@mish/ui/button';
+import { Button, linkButtonClass } from '@mish/ui/button';
 import { EmptyState } from '@mish/ui/empty-state';
 import { usePageRetryFocus } from '@mish/ui/notification';
-import { ErrorLayout, useHeadingFocusWhen } from '@mish/ui/page';
+import { useHeadingFocusWhen } from '@mish/ui/page';
+import { failureKind, StatePage } from '@mish/remote-kit/state-page';
 import { Skeleton } from '@mish/ui/skeleton';
 import { StatusBadge } from '@mish/ui/status-badge';
 import { chapterInCourseHref, COURSE_PROGRESS_KEY, rememberCourse } from '@mish/course-context';
 import { readingCounts, readingState, useReadingText } from '@mish/course-context/reading';
 import { ChapterTimeline, type TimelineStep } from './ChapterTimeline';
+import { UnavailablePage } from '@mish/remote-kit/unavailable-page';
 import { useProblemText } from './common/problem';
 import { SignedIn } from './common/SignedIn';
 import { hrefs } from './routes';
-import links from './common/links.module.css';
 import { isCourseMissing, useCourseManager } from './manage';
 import { useViewer } from './common/viewer';
 import { reachBadge } from './order';
@@ -99,29 +100,34 @@ function Loader(props: RemoteAppProps) {
   // #638: a later read that fails keeps the loaded course, unless it says the course is not there any more.
   if (query.isError && (!query.data || gone)) {
     // A draft, a course without a chapter the student may read, or no course at all: one page (D7, CRS-006).
-    const missing = isCourseMissing(query.error);
-    return (
-      <Page title={missing ? t('page.errorTitle') : t('page.failedTitle')}>
-        <ErrorLayout
-          text={missing ? t('page.missing') : problemText(query.error)}
-          actions={
-            <>
-              <Link className={links.primaryLink} to={hrefs.list(basePath)}>
-                {t('page.backToList')}
-              </Link>
-              {missing ? null : (
-                <Button
-                  variant="secondary"
-                  id={retryFocus.retryId}
-                  onPress={(event) => retryFocus.arm(event.target, query.refetch())}
-                >
-                  {t('retry')}
-                </Button>
-              )}
-            </>
-          }
+    if (isCourseMissing(query.error))
+      return (
+        <UnavailablePage
+          Page={Page}
+          error={query.error}
+          classes={{ primary: linkButtonClass('primary'), secondary: linkButtonClass('secondary') }}
+          back={[{ to: hrefs.list(basePath), label: t('page.backToList') }]}
         />
-      </Page>
+      );
+    return (
+      <StatePage
+        Page={Page}
+        kind={failureKind(query.error)}
+        title={t('page.failedTitle')}
+        text={problemText(query.error)}
+        alert
+        actions={
+          <>
+            <Button id={retryFocus.retryId} onPress={(event) => retryFocus.arm(event.target, query.refetch())}>
+              {t('retry')}
+            </Button>
+            <Link className={linkButtonClass('secondary')} to={hrefs.list(basePath)}>
+              {t('page.backToList')}
+            </Link>
+          </>
+        }
+        error={query.error}
+      />
     );
   }
   return <Overview {...props} course={query.data} />;
@@ -200,7 +206,7 @@ function Overview({ Page, basePath, course }: RemoteAppProps & { course: Course 
       {...(canManage && courseId
         ? {
             actions: (
-              <Link className={links.quietLink} to={hrefs.edit(basePath, courseId)}>
+              <Link className={linkButtonClass('secondary')} to={hrefs.edit(basePath, courseId)}>
                 {t('page.edit')}
               </Link>
             ),
@@ -230,7 +236,7 @@ function Overview({ Page, basePath, course }: RemoteAppProps & { course: Course 
               <p className={styles.resume}>
                 {progress.loading ? null : (
                   <Link
-                    className={links.primaryLink}
+                    className={linkButtonClass('primary')}
                     to={chapterInCourseHref(target.chapterId, courseId)}
                     onClick={() => open(target.chapterId)}
                   >
@@ -240,12 +246,12 @@ function Overview({ Page, basePath, course }: RemoteAppProps & { course: Course 
                 {room?.held ? (
                   <>
                     <span
-                      className={`${links.primaryLink} ${styles.place}`}
+                      className={linkButtonClass('primary', styles.place)}
                       data-place={t('page.continue', { name: longest })}
                       aria-hidden="true"
                     />
                     <span
-                      className={`${links.primaryLink} ${styles.place}`}
+                      className={linkButtonClass('primary', styles.place)}
                       data-place={t('page.readAgain', { name: nameOf(chapters[0]!) })}
                       aria-hidden="true"
                     />
@@ -261,7 +267,7 @@ function Overview({ Page, basePath, course }: RemoteAppProps & { course: Course 
               {...(canManage && courseId
                 ? {
                     action: (
-                      <Link className={links.primaryLink} to={hrefs.edit(basePath, courseId)}>
+                      <Link className={linkButtonClass('primary')} to={hrefs.edit(basePath, courseId)}>
                         {t('page.edit')}
                       </Link>
                     ),
@@ -281,7 +287,7 @@ function Overview({ Page, basePath, course }: RemoteAppProps & { course: Course 
           )}
         </div>
         <p className={styles.back}>
-          <Link className={links.quietLink} to={hrefs.list(basePath)}>
+          <Link className={linkButtonClass('secondary')} to={hrefs.list(basePath)}>
             {t('page.backToList')}
           </Link>
         </p>

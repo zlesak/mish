@@ -10,6 +10,7 @@ import { focusManager } from '@tanstack/react-query';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getGetCourseQueryKey } from '@mish/api-client/courses';
 import { COURSE_PROGRESS_KEY } from '@mish/course-context';
+import { getAuthClient } from '@mish/auth';
 import type { I18n } from '@mish/i18n';
 import { LEAVE_GUARD_CHECK_EVENT } from '@mish/ui/leave-guard';
 import { showToast } from '@mish/ui/toast';
@@ -244,7 +245,7 @@ describe('founding a course', () => {
   it('needs a name, adds her own and a shared chapter from the picker and creates a draft in that order', async () => {
     const user = userEvent.setup();
     render(remote(i18n, '/courses/new'));
-    await user.click(await screen.findByRole('button', { name: t('editor.create') }));
+    await user.click(await screen.findByRole('button', { name: t('editor.saveDraft') }));
     expect(await screen.findByRole('link', { name: t('editor.nameRequired') })).toBeTruthy();
     expect(calls('POST', '/api/courses')).toHaveLength(0);
     await user.type(screen.getByLabelText(new RegExp(t('editor.name'))), '  Hlava  ');
@@ -270,7 +271,7 @@ describe('founding a course', () => {
         ([u]) => new URL(String(u), 'https://app').searchParams.get('shareable') === 'true',
       ),
     ).toBe(true);
-    await user.click(screen.getByRole('button', { name: t('editor.create') }));
+    await user.click(screen.getByRole('button', { name: t('editor.saveDraft') }));
     await waitFor(() => expect(calls('POST', '/api/courses')).toHaveLength(1));
     expect(sent('POST', '/api/courses')).toEqual({ name: 'Hlava', description: null, chapterIds: ['c9', 'c1'] });
     await waitFor(() => expect(currentLocation()).toBe('/courses/NEW/edit'));
@@ -285,7 +286,7 @@ describe('#524 createCourse and its Idempotency-Key', () => {
       await user.type(await screen.findByLabelText(new RegExp(t('editor.name'))), name);
     };
     const submit = async (count: number) => {
-      await user.click(await screen.findByRole('button', { name: t('editor.create') }));
+      await user.click(await screen.findByRole('button', { name: t('editor.saveDraft') }));
       await waitFor(() => expect(calls('POST', '/api/courses')).toHaveLength(count));
     };
     const keys = () => calls('POST', '/api/courses').map(([, i]) => new Headers(i?.headers).get('Idempotency-Key'));
@@ -345,7 +346,7 @@ describe('the editor: the order of the chapters (CRS-004)', () => {
     expect(
       screen.getByRole('button', { name: t('editor.chapters.up', { name: 'Mozeček' }) }).hasAttribute('disabled'),
     ).toBe(true);
-    await user.click(screen.getByRole('button', { name: t('editor.save') }));
+    await user.click(screen.getByRole('button', { name: t('editor.saveDraft') }));
     await waitFor(() => expect(calls('PUT', '/api/courses/K')).toHaveLength(1));
     const body = sent('PUT', '/api/courses/K');
     expect(body['chapterIds']).toEqual(['c1', 'c3', 'c2']);
@@ -368,7 +369,7 @@ describe('the editor: the order of the chapters (CRS-004)', () => {
     expect(live().textContent).toBe(t('editor.chapters.moved', { name: 'Mozkový kmen', position: 1, total: 3 }));
     await user.keyboard('{Alt>}{ArrowDown}{/Alt}{Alt>}{ArrowDown}{/Alt}');
     expect(await names()).toEqual(['Mozeček', 'Koncový mozek', 'Mozkový kmen']);
-    await user.click(screen.getByRole('button', { name: t('editor.save') }));
+    await user.click(screen.getByRole('button', { name: t('editor.saveDraft') }));
     await waitFor(() => expect(calls('PUT', '/api/courses/K')).toHaveLength(1));
     expect(sent('PUT', '/api/courses/K')['chapterIds']).toEqual(['c1', 'c3', 'c2']);
   });
@@ -429,13 +430,24 @@ describe('the editor: the order of the chapters (CRS-004)', () => {
 });
 
 describe('the editor: state, owners, conflicts (CRS-024, Q15)', () => {
+  it('NAV-028: the button says draft, publishing or saving a published course', async () => {
+    const user = userEvent.setup();
+    serverCourse = baseCourse();
+    render(remote(i18n, '/courses/K/edit'));
+    await screen.findByRole('button', { name: 'Uložit koncept' });
+    await user.click(screen.getByRole('button', { name: new RegExp(t('editor.state')) }));
+    await user.click(await screen.findByRole('option', { name: t('state.published') }));
+    await user.click(screen.getByRole('button', { name: 'Publikovat' }));
+    expect(await screen.findByRole('button', { name: 'Uložit změny' })).toBeTruthy();
+  });
+
   it('publishing is the state field saved with the course', async () => {
     const user = userEvent.setup();
     render(remote(i18n, '/courses/K/edit'));
     await orderList();
     await user.click(screen.getByRole('button', { name: new RegExp(t('editor.state')) }));
     await user.click(await screen.findByRole('option', { name: t('state.published') }));
-    await user.click(screen.getByRole('button', { name: t('editor.save') }));
+    await user.click(screen.getByRole('button', { name: t('editor.publish') }));
     await waitFor(() => expect(calls('PUT', '/api/courses/K')).toHaveLength(1));
     expect(sent('PUT', '/api/courses/K')['state']).toBe('published');
   });
@@ -454,7 +466,7 @@ describe('the editor: state, owners, conflicts (CRS-024, Q15)', () => {
     await user.click(within(dialog).getByRole('button', { name: t('owners.picker.pick') }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect((await screen.findByRole('list', { name: t('owners.list') })).textContent).toContain('Dana Učitelová');
-    await user.click(screen.getByRole('button', { name: t('editor.save') }));
+    await user.click(screen.getByRole('button', { name: t('editor.saveDraft') }));
     await waitFor(() => expect(calls('PUT', '/api/courses/K')).toHaveLength(1));
     expect(sent('PUT', '/api/courses/K')['ownerIds']).toEqual(['alice-sub', 'dana-sub']);
   });
@@ -499,7 +511,7 @@ describe('the editor: state, owners, conflicts (CRS-024, Q15)', () => {
       return json(serverCourse);
     };
     const reads = calls('GET', '/api/courses/K').length;
-    const saveButton = screen.getByRole('button', { name: t('editor.save') });
+    const saveButton = screen.getByRole('button', { name: t('editor.saveDraft') });
     saveButton.focus();
     await user.keyboard('{Enter}');
     await waitFor(() => expect(calls('PUT', '/api/courses/K')).toHaveLength(1));
@@ -507,8 +519,8 @@ describe('the editor: state, owners, conflicts (CRS-024, Q15)', () => {
     await waitFor(() => expect(calls('GET', '/api/courses/K').length).toBeGreaterThan(reads));
     await new Promise((resolve) => setTimeout(resolve, 100));
     expect(document.activeElement).not.toBe(document.body);
-    expect(document.activeElement).toBe(screen.getByRole('button', { name: t('editor.save') }));
-    expect(screen.getByRole('button', { name: t('editor.save') })).toBe(saveButton);
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: t('editor.saveDraft') }));
+    expect(screen.getByRole('button', { name: t('editor.saveDraft') })).toBe(saveButton);
     expect((await screen.findByRole('list', { name: t('owners.list') })).textContent).toContain('Dana Učitelová');
     await waitFor(() => expect(screen.queryByText(t('foreign.outside'))).toBeNull());
     expect(screen.getByText(t('foreign.coOwners'))).toBeTruthy();
@@ -565,12 +577,12 @@ describe('the editor: state, owners, conflicts (CRS-024, Q15)', () => {
     await user.click(await within(dialog).findByRole('button', { name: /Dana Učitelová/ }));
     await user.click(within(dialog).getByRole('button', { name: t('owners.picker.pick') }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    await user.click(screen.getByRole('button', { name: t('editor.save') }));
+    await user.click(screen.getByRole('button', { name: t('editor.saveDraft') }));
     expect((await screen.findByRole('alert')).textContent).toBe(
       t('errors.OWNER_NOT_TEACHER', { name: 'Dana Učitelová' }),
     );
     putAnswer = () => problem(400, 'REQUEST_INVALID', { errors: [{ pointer: '/ownerIds', code: 'MIN_ITEMS' }] });
-    await user.click(screen.getByRole('button', { name: t('editor.save') }));
+    await user.click(screen.getByRole('button', { name: t('editor.saveDraft') }));
     await waitFor(() => expect(screen.getByRole('alert').textContent).toBe(t('errors.LAST_OWNER')));
   });
 
@@ -581,7 +593,7 @@ describe('the editor: state, owners, conflicts (CRS-024, Q15)', () => {
     render(remote(i18n, '/courses/K/edit'));
     await orderList();
     await user.type(screen.getByLabelText(new RegExp(t('editor.name'))), ' 2');
-    await user.click(screen.getByRole('button', { name: t('editor.save') }));
+    await user.click(screen.getByRole('button', { name: t('editor.saveDraft') }));
     expect((await screen.findByRole('alert')).textContent).toBe(
       t('errors.CHAPTER_NOT_FOUND', { name: 'Mozkový kmen' }),
     );
@@ -605,7 +617,7 @@ describe('the editor: state, owners, conflicts (CRS-024, Q15)', () => {
     await orderList();
     const field = (label: string) => screen.getByLabelText(new RegExp(t(label))) as HTMLInputElement;
     await user.type(field('editor.name'), ' moje');
-    const saveButton = screen.getByRole('button', { name: t('editor.save') });
+    const saveButton = screen.getByRole('button', { name: t('editor.saveDraft') });
     saveButton.focus();
     await user.keyboard('{Enter}');
     const dialog = await screen.findByRole('alertdialog', { name: t('editor.conflict.title') });
@@ -666,7 +678,7 @@ describe('the editor: state, owners, conflicts (CRS-024, Q15)', () => {
       const field = () => screen.getByLabelText<HTMLInputElement>(new RegExp(t('editor.name')));
       await user.clear(field());
       await user.type(field(), 'Histologie');
-      await user.click(screen.getByRole('button', { name: t('editor.save') }));
+      await user.click(screen.getByRole('button', { name: t('editor.saveDraft') }));
       await waitFor(() => expect(calls('PUT', '/api/courses/K')).toHaveLength(1));
       await act(async () => void (await goTo('/courses/new')));
       await act(async () => void (await goTo('/courses/K/edit')));
@@ -677,7 +689,7 @@ describe('the editor: state, owners, conflicts (CRS-024, Q15)', () => {
         await new Promise((resolve) => setTimeout(resolve, 50));
       });
       await user.type(field(), ' 2');
-      await user.click(screen.getByRole('button', { name: t('editor.save') }));
+      await user.click(screen.getByRole('button', { name: t('editor.saveDraft') }));
       const dialog = await screen.findByRole('alertdialog', { name: t('editor.conflict.title') });
       await user.click(within(dialog).getByRole('button', { name: t('editor.conflict.reload') }));
       await waitFor(() => expect(field().value).toBe('Histologie'));
@@ -732,7 +744,7 @@ describe('the editor: state, owners, conflicts (CRS-024, Q15)', () => {
     const user = userEvent.setup();
     render(remote(i18n, '/courses/K/edit'));
     await user.click(await screen.findByRole('button', { name: t('editor.delete.button') }));
-    const dialog = await screen.findByRole('alertdialog', { name: t('editor.delete.title') });
+    const dialog = await screen.findByRole('alertdialog', { name: /^Smazat kurz „.+“\?$/ });
     expect(calls('DELETE', '/api/courses/K')).toHaveLength(0);
     await user.click(within(dialog).getByRole('button', { name: t('editor.delete.confirm') }));
     await waitFor(() => expect(calls('DELETE', '/api/courses/K')).toHaveLength(1));
@@ -742,8 +754,12 @@ describe('the editor: state, owners, conflicts (CRS-024, Q15)', () => {
   it('a course of another teacher is not offered for editing (D1; the API refuses anyway)', async () => {
     serverCourse = { ...baseCourse(), ownerIds: ['dana-sub'] };
     render(remote(i18n, '/courses/K/edit'));
-    expect(await screen.findByText(t('editor.notAllowed'))).toBeTruthy();
-    expect(screen.queryByRole('button', { name: t('editor.save') })).toBeNull();
+    // #993: the course itself opens for them, so the card of the chapter and the model, not "not available".
+    expect(await screen.findByRole('heading', { level: 1, name: t('editor.notOwner.title') })).toBeTruthy();
+    expect(screen.getByText(t('editor.notOwner.text'))).toBeTruthy();
+    expect(screen.getByRole('link', { name: t('editor.notOwner.back') }).getAttribute('href')).toBe('/courses/K');
+    expect(document.querySelector('[data-error-view="forbidden"]')).not.toBeNull();
+    expect(screen.queryByRole('button', { name: t('editor.saveDraft') })).toBeNull();
   });
 });
 
@@ -1042,7 +1058,7 @@ describe('#431 the editor names every co-owner from the course (CRS-033 owners)'
     await user.click(await within(dialog).findByRole('button', { name: /Dana Učitelová/ }));
     await user.click(within(dialog).getByRole('button', { name: t('owners.picker.pick') }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    await user.click(screen.getByRole('button', { name: t('editor.save') }));
+    await user.click(screen.getByRole('button', { name: t('editor.saveDraft') }));
     await waitFor(() => expect(calls('PUT', '/api/courses/K')).toHaveLength(1));
     expect((await screen.findByRole('list', { name: t('owners.list') })).textContent).toContain('Dana Učitelová');
     // A reload: a new page knows nothing picked before – the names come from the course alone.
@@ -1093,7 +1109,7 @@ describe('#431 the editor names every co-owner from the course (CRS-033 owners)'
     render(remote(i18n, '/courses/K/edit'));
     await orderList();
     await user.type(screen.getByLabelText(new RegExp(t('editor.name'))), ' 2');
-    await user.click(screen.getByRole('button', { name: t('editor.save') }));
+    await user.click(screen.getByRole('button', { name: t('editor.saveDraft') }));
     const dialog = await screen.findByRole('alertdialog', { name: t('editor.conflict.title') });
     await user.click(within(dialog).getByRole('button', { name: t('editor.conflict.reload') }));
     const owners = await screen.findByRole('list', { name: t('owners.list') });
@@ -1139,7 +1155,7 @@ describe('#431 the editor names every co-owner from the course (CRS-033 owners)'
     await user.click(within(dialog).getByRole('button', { name: t('owners.picker.pick') }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     const reads = calls('GET', '/api/courses/K').length;
-    await user.click(screen.getByRole('button', { name: t('editor.save') }));
+    await user.click(screen.getByRole('button', { name: t('editor.saveDraft') }));
     await waitFor(() => expect(calls('PUT', '/api/courses/K')).toHaveLength(1));
     // The save's answer was taken and the course read again (its owners name her "Dana Jinak").
     await waitFor(() => expect(calls('GET', '/api/courses/K').length).toBeGreaterThan(reads));
@@ -1255,6 +1271,14 @@ describe('#441 a successful "Zkusit znovu" of the course grants keeps the keyboa
   });
 });
 
+/** #1050: the author closes the dialog of the ended sign-in, so the waiting request gets its 401; then signs in again. */
+async function giveUpSigningIn() {
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  getAuthClient().dismissReauthentication();
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  await fakeAuth(tokensFor('alice-sub', ['student', 'teacher'], 'Alice Učitelová')).restore();
+}
+
 describe('a request that ends after the author left the page (#584)', () => {
   const lost = () => {
     throw new TypeError('Failed to fetch');
@@ -1276,7 +1300,7 @@ describe('a request that ends after the author left the page (#584)', () => {
     vi.mocked(showToast).mockClear();
     await act(async () => {
       release(answer);
-      await new Promise((resolve) => setTimeout(resolve, 50));
+      await giveUpSigningIn();
     });
     fetchSpy.mockImplementation(real);
   }
@@ -1291,19 +1315,19 @@ describe('a request that ends after the author left the page (#584)', () => {
     const user = userEvent.setup();
     render(remote(i18n, '/courses/new'));
     await user.type(await screen.findByLabelText(new RegExp(t('editor.name'))), 'Hlava');
-    await user.click(screen.getByRole('button', { name: t('editor.create') }));
+    await user.click(screen.getByRole('button', { name: t('editor.saveDraft') }));
   };
   const save = async () => {
     const user = userEvent.setup();
     render(remote(i18n, '/courses/K/edit'));
     await user.type(await screen.findByLabelText(new RegExp(t('editor.name'))), ' 2');
-    await user.click(screen.getByRole('button', { name: t('editor.save') }));
+    await user.click(screen.getByRole('button', { name: t('editor.saveDraft') }));
   };
   const remove = async () => {
     const user = userEvent.setup();
     render(remote(i18n, '/courses/K/edit'));
     await user.click(await screen.findByRole('button', { name: t('editor.delete.button') }));
-    const dialog = await screen.findByRole('alertdialog', { name: t('editor.delete.title') });
+    const dialog = await screen.findByRole('alertdialog', { name: /^Smazat kurz „.+“\?$/ });
     await user.click(within(dialog).getByRole('button', { name: t('editor.delete.confirm') }));
   };
 
@@ -1323,7 +1347,23 @@ describe('a request that ends after the author left the page (#584)', () => {
     expect(toasts()).toStrictEqual(toast('success', key, method === 'PUT' ? 'Mozek 2' : 'Mozek'));
   });
 
+  /** #1050: the save gets no answer and the check of it meets the ended sign-in. */
+  const lostThenSignedOut = () => {
+    fetchSpy.mockImplementation(async () => problem(401, 'UNAUTHENTICATED'));
+    return lost();
+  };
+
   it.each([
+    [
+      'a create already done, not named',
+      'POST',
+      '/api/courses',
+      create,
+      () => problem(409, 'REQUEST_ALREADY_DONE'),
+      'left.createUnknown',
+      'Hlava',
+    ],
+    ['a lost save, then signed out', 'PUT', '/api/courses/K', save, lostThenSignedOut, 'left.saveUnknown', 'Mozek 2'],
     ['a refused create', 'POST', '/api/courses', create, () => problem(422, 'X'), 'left.notCreated', 'Hlava'],
     ['a lost create', 'POST', '/api/courses', create, lost, 'left.createUnknown', 'Hlava'],
     ['a refused save', 'PUT', '/api/courses/K', save, () => problem(422, 'X'), 'left.notSaved', 'Mozek 2'],
@@ -1364,7 +1404,7 @@ describe('the course editor: a rate-limited save and leaving with unsaved change
     putAnswer = () => new Response(null, { status: 429 });
     const user = await openEditor();
     await user.type(name(), ' 2');
-    await user.click(screen.getByRole('button', { name: t('editor.save') }));
+    await user.click(screen.getByRole('button', { name: t('editor.saveDraft') }));
     expect(await screen.findByText(i18n.t('common:serverBusy'))).toBeTruthy();
     expect(name().value).toBe('Mozek 2');
   });
@@ -1396,7 +1436,7 @@ describe('the course editor: a rate-limited save and leaving with unsaved change
     await user.click(backToList());
     const dialog = await screen.findByRole('alertdialog', { name: t('editor.leave.title') });
     await user.click(within(dialog).getByRole('button', { name: t('editor.leave.stay') }));
-    await user.click(screen.getByRole('button', { name: t('editor.create') }));
+    await user.click(screen.getByRole('button', { name: t('editor.saveDraft') }));
     await waitFor(() => expect(currentLocation()).toBe('/courses/NEW/edit'));
   });
 
@@ -1408,7 +1448,7 @@ describe('the course editor: a rate-limited save and leaving with unsaved change
     cleanup();
     const again = await openEditor();
     await again.type(name(), ' 2 ');
-    await again.click(screen.getByRole('button', { name: t('editor.save') }));
+    await again.click(screen.getByRole('button', { name: t('editor.saveDraft') }));
     await waitFor(() => expect(name().value).toBe('Mozek 2'));
     await again.click(backToList());
     expect(leaveDialog()).toBeNull();
@@ -1424,7 +1464,7 @@ describe('the course editor: the save bar (#660)', () => {
     await orderList();
     expect(within(bar()).getByRole('link', { name: t('page.backToList') })).toBeTruthy();
     expect(within(bar()).getByRole('link', { name: t('editor.open') })).toBeTruthy();
-    const save = within(bar()).getByRole('button', { name: t('editor.save') });
+    const save = within(bar()).getByRole('button', { name: t('editor.saveDraft') });
     expect(save.closest('form')).toBeTruthy();
     expect(screen.getAllByRole('link', { name: t('page.backToList') })).toHaveLength(1);
     const remove = screen.getByRole('button', { name: t('editor.delete.button') });
@@ -1438,7 +1478,7 @@ describe('the course editor: the save bar (#660)', () => {
     render(remote(i18n, '/courses/K/edit'));
     await orderList();
     await user.type(screen.getByLabelText<HTMLInputElement>(new RegExp(t('editor.name'))), ' 2');
-    await user.click(screen.getByRole('button', { name: t('editor.save') }));
+    await user.click(screen.getByRole('button', { name: t('editor.saveDraft') }));
     expect(await within(bar()).findByText(i18n.t('common:serverBusy'))).toBeTruthy();
   });
 });
@@ -1477,7 +1517,7 @@ describe('the course editor: what counts as unsaved', () => {
     putAnswer = (body) => gate.then(() => usual(body) as Response) as unknown as Response;
     const user = await openEditor();
     await user.type(name(), ' 2');
-    await user.click(screen.getByRole('button', { name: t('editor.save') }));
+    await user.click(screen.getByRole('button', { name: t('editor.saveDraft') }));
     await user.click(backToList());
     await screen.findByRole('alertdialog', { name: i18n.t('common:save.leave.title') });
     await act(async () => answer());
@@ -1502,7 +1542,7 @@ describe('the course editor: what counts as unsaved', () => {
     await addOwner(user);
     expect(wouldAsk()).toBe(false);
     await user.type(name(), ' 2');
-    await user.click(screen.getByRole('button', { name: t('editor.save') }));
+    await user.click(screen.getByRole('button', { name: t('editor.saveDraft') }));
     await waitFor(() => expect(calls('PUT', '/api/courses/K')).toHaveLength(1));
     expect(sent('PUT', '/api/courses/K')).not.toHaveProperty('ownerIds');
   });
@@ -1514,7 +1554,7 @@ describe('the course editor: what counts as unsaved', () => {
     putAnswer = (body) => gate.then(() => usual(body) as Response) as unknown as Response;
     const user = await openEditor();
     await user.type(name(), ' 2');
-    await user.click(screen.getByRole('button', { name: t('editor.save') }));
+    await user.click(screen.getByRole('button', { name: t('editor.saveDraft') }));
     // #715: the save itself is unsaved work until the server has answered.
     expect(wouldAsk()).toBe(true);
     await user.type(name(), '3');
@@ -1551,7 +1591,7 @@ describe('the course editor: what counts as unsaved', () => {
     const user = await openEditor(client);
     await user.type(name(), ' 2');
     vi.spyOn(client, 'invalidateQueries').mockReturnValue(new Promise<void>(() => undefined));
-    await user.click(screen.getByRole('button', { name: t('editor.save') }));
+    await user.click(screen.getByRole('button', { name: t('editor.saveDraft') }));
     const dialog = await screen.findByRole('alertdialog', { name: t('editor.conflict.title') });
     expect(wouldAsk()).toBe(true);
     await user.click(within(dialog).getByRole('button', { name: t('editor.conflict.reload') }));
@@ -1563,7 +1603,7 @@ describe('the course editor: what counts as unsaved', () => {
     putAnswer = () => problem(503, 'SERVICE_UNAVAILABLE');
     const user = await openEditor();
     await user.type(name(), ' 2');
-    await user.click(screen.getByRole('button', { name: t('editor.save') }));
+    await user.click(screen.getByRole('button', { name: t('editor.saveDraft') }));
     await screen.findByRole('alert');
     expect(wouldAsk()).toBe(true);
   });
@@ -1574,7 +1614,7 @@ describe('the course editor: what counts as unsaved', () => {
     const user = userEvent.setup();
     render(remote(i18n, '/courses/new', client));
     await user.type(await screen.findByLabelText(new RegExp(t('editor.name'))), 'Hlava');
-    await user.click(screen.getByRole('button', { name: t('editor.create') }));
+    await user.click(screen.getByRole('button', { name: t('editor.saveDraft') }));
     await waitFor(() => expect(client.invalidateQueries).toHaveBeenCalled());
     expect(wouldAsk()).toBe(false);
   });
@@ -1596,7 +1636,7 @@ describe('the course editor: what is typed while the course is created', () => {
   const description = () => screen.getByLabelText<HTMLInputElement>(t('editor.description'));
   const heading = () => screen.getByRole('heading', { level: 1 }).textContent;
   const wouldAsk = () => !window.dispatchEvent(new Event(LEAVE_GUARD_CHECK_EVENT, { cancelable: true }));
-  const created = () => screen.findByRole('button', { name: t('editor.save') });
+  const created = () => screen.findByRole('button', { name: t('editor.saveDraft') });
   const go = (to: string | number) => act(async () => void (await goTo(to as string)));
   const real = fetchSpy.getMockImplementation()!;
   afterEach(() => void fetchSpy.mockImplementation(real));
@@ -1613,7 +1653,7 @@ describe('the course editor: what is typed while the course is created', () => {
     render(remote(i18n, path));
     if (path !== '/courses/new') await user.click(await screen.findByRole('link', { name: t('list.create') }));
     await user.type(await screen.findByLabelText(new RegExp(t('editor.name'))), 'Hlava');
-    await user.click(screen.getByRole('button', { name: t('editor.create') }));
+    await user.click(screen.getByRole('button', { name: t('editor.saveDraft') }));
     await waitFor(() => expect(calls('POST', '/api/courses')).toHaveLength(1));
     return { user, answer: () => act(async () => release()) };
   }
@@ -1631,7 +1671,7 @@ describe('the course editor: what is typed while the course is created', () => {
     expect(name().value).toBe('Hlava a krk');
     expect(description().value).toBe('Popis');
     expect(wouldAsk()).toBe(true);
-    await user.click(screen.getByRole('button', { name: t('editor.save') }));
+    await user.click(screen.getByRole('button', { name: t('editor.saveDraft') }));
     await waitFor(() => expect(calls('PUT', '/api/courses/NEW')).toHaveLength(1));
     expect(sent('PUT', '/api/courses/NEW')).toMatchObject({ name: 'Hlava a krk', description: 'Popis', version: 1 });
     expect(calls('POST', '/api/courses')).toHaveLength(1);
@@ -1668,13 +1708,13 @@ describe('the course editor: what is typed while the course is created', () => {
     await answer();
     await created();
     await go('/courses/new');
-    await screen.findByRole('button', { name: t('editor.create') });
+    await screen.findByRole('button', { name: t('editor.saveDraft') });
     expect(name().value).toBe('');
     expect(heading()).toBe(t('editor.createTitle'));
     await go('/courses/K/edit');
     await waitFor(() => expect(name().value).toBe('Mozek'));
     await go('/courses/new');
-    await screen.findByRole('button', { name: t('editor.create') });
+    await screen.findByRole('button', { name: t('editor.saveDraft') });
     expect(name().value).toBe('');
     await go(-1);
     await waitFor(() => expect(name().value).toBe('Mozek'));
@@ -1709,7 +1749,7 @@ describe('the course editor: a second submit and leaving while the create runs',
     const user = userEvent.setup();
     render(remote(i18n, '/courses/new'));
     await user.type(await screen.findByLabelText(new RegExp(t('editor.name'))), 'Hlava ');
-    await user.click(screen.getByRole('button', { name: t('editor.create') }));
+    await user.click(screen.getByRole('button', { name: t('editor.saveDraft') }));
     await waitFor(() => expect(calls('POST', '/api/courses')).toHaveLength(1));
     return { user, answer: () => act(async () => release()), release };
   }
@@ -1726,7 +1766,7 @@ describe('the course editor: a second submit and leaving while the create runs',
     });
     observer.observe(form, { subtree: true, childList: true, characterData: true, attributes: true });
     release();
-    await screen.findByRole('button', { name: t('editor.save') });
+    await screen.findByRole('button', { name: t('editor.saveDraft') });
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(calls('POST', '/api/courses')).toHaveLength(1);
   });
@@ -1739,7 +1779,7 @@ describe('the course editor: a second submit and leaving while the create runs',
     await user.click(within(dialog).getByRole('button', { name: t('editor.leave.stay') }));
     expect(currentLocation()).toBe('/courses/new');
     await answer();
-    await screen.findByRole('button', { name: t('editor.save') });
+    await screen.findByRole('button', { name: t('editor.saveDraft') });
     expect(name().value).toBe('Hlava a krk');
   });
 
@@ -1790,11 +1830,11 @@ describe('the course editor: a lost answer, a repeated create and the focus (#63
     loseSave();
     const user = await openEditor();
     await user.type(name(), ' 2');
-    await press(user, 'editor.save');
+    await press(user, 'editor.saveDraft');
     await waitFor(() => expect(calls('GET', '/api/courses/K').length).toBeGreaterThan(2));
     expect(screen.queryByRole('alert')).toBeNull();
     await user.type(name(), '3');
-    await press(user, 'editor.save');
+    await press(user, 'editor.saveDraft');
     await waitFor(() => expect(calls('PUT', '/api/courses/K')).toHaveLength(2));
     expect(sent('PUT', '/api/courses/K', 1)['version']).toBe(5);
     expect(screen.queryByRole('alertdialog')).toBeNull();
@@ -1804,7 +1844,7 @@ describe('the course editor: a lost answer, a repeated create and the focus (#63
     putAnswer = () => problem(500, 'INTERNAL_ERROR');
     const user = await openEditor();
     await user.type(name(), ' 2');
-    await press(user, 'editor.save');
+    await press(user, 'editor.saveDraft');
     expect((await screen.findByRole('alert')).textContent).toBe(i18n.t('common:saveServerFault'));
   });
 
@@ -1812,10 +1852,10 @@ describe('the course editor: a lost answer, a repeated create and the focus (#63
     loseSave(false);
     const user = await openEditor();
     await user.type(name(), ' 2');
-    await press(user, 'editor.save');
+    await press(user, 'editor.saveDraft');
     expect((await screen.findByRole('alert')).textContent).toBe(t('editor.saveUnknown.text'));
     await user.type(name(), '3');
-    await press(user, 'editor.save');
+    await press(user, 'editor.saveDraft');
     await waitFor(() => expect(calls('PUT', '/api/courses/K')).toHaveLength(2));
     expect(sent('PUT', '/api/courses/K', 1)).toMatchObject({ name: 'Mozek 23', version: 5 });
     expect(screen.queryByRole('alertdialog')).toBeNull();
@@ -1825,10 +1865,10 @@ describe('the course editor: a lost answer, a repeated create and the focus (#63
     loseSave(false);
     const user = await openEditor();
     await user.type(name(), ' 2');
-    await press(user, 'editor.save');
+    await press(user, 'editor.saveDraft');
     await screen.findByRole('alert');
     await user.type(name(), '{Backspace}{Backspace}');
-    await press(user, 'editor.save');
+    await press(user, 'editor.saveDraft');
     await waitFor(() => expect(calls('PUT', '/api/courses/K')).toHaveLength(2));
     expect(sent('PUT', '/api/courses/K', 1)).toMatchObject({ name: 'Mozek', version: 5 });
   });
@@ -1844,15 +1884,15 @@ describe('the course editor: a lost answer, a repeated create and the focus (#63
       screen.getByRole('button', { name: t('owners.remove', { name: t('owners.unknown', { tail: 'na-sub' }) }) }),
     );
     await user.type(name(), ' 2');
-    await press(user, 'editor.save');
+    await press(user, 'editor.saveDraft');
     expect(await screen.findByRole('alertdialog', { name: t('editor.conflict.title') })).toBeTruthy();
   });
 
   it('a save without a change sends nothing', async () => {
     const user = await openEditor();
-    await press(user, 'editor.save');
+    await press(user, 'editor.saveDraft');
     await user.type(name(), ' ');
-    await press(user, 'editor.save');
+    await press(user, 'editor.saveDraft');
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(calls('PUT', '/api/courses/K')).toHaveLength(0);
   });
@@ -1865,7 +1905,7 @@ describe('the course editor: a lost answer, a repeated create and the focus (#63
     const user = await openEditor();
     await user.click(screen.getByRole('button', { name: new RegExp(t('editor.state')) }));
     await user.click(await screen.findByRole('option', { name: t('state.published') }));
-    await press(user, 'editor.save');
+    await press(user, 'editor.publish');
     expect(window.dispatchEvent(new Event(LEAVE_GUARD_CHECK_EVENT, { cancelable: true }))).toBe(false);
     // A reload would drop the request.
     expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBe(false);
@@ -1895,10 +1935,10 @@ describe('the course editor: a lost answer, a repeated create and the focus (#63
     const user = userEvent.setup();
     render(remote(i18n, '/courses/new'));
     await user.type(await screen.findByLabelText(new RegExp(t('editor.name'))), 'Hlava');
-    await press(user, 'editor.create');
+    await press(user, 'editor.saveDraft');
     await screen.findByRole('alert');
     await user.type(name(), ' a krk');
-    await press(user, 'editor.create');
+    await press(user, 'editor.saveDraft');
     await waitFor(() => expect(currentLocation()).toBe('/courses/NEW/edit'));
     await waitFor(() => expect(calls('PUT', '/api/courses/NEW')).toHaveLength(1));
     expect(sent('POST', '/api/courses', 1)).toEqual(sent('POST', '/api/courses', 0));
@@ -1936,10 +1976,10 @@ describe('the course editor: a lost answer, a repeated create and the focus (#63
     const user = userEvent.setup();
     render(remote(i18n, '/courses/new'));
     await user.type(await screen.findByLabelText(new RegExp(t('editor.name'))), 'Hlava');
-    await press(user, 'editor.create');
+    await press(user, 'editor.saveDraft');
     await screen.findByRole('alert');
     await user.type(name(), ' a krk');
-    await press(user, 'editor.create');
+    await press(user, 'editor.saveDraft');
     await waitFor(() => expect(currentLocation()).toBe('/courses/NEW/edit'));
     await waitFor(() => expect(calls('PUT', '/api/courses/NEW')).toHaveLength(1));
     expect(sent('POST', '/api/courses', 1)).toEqual(sent('POST', '/api/courses', 0));
@@ -1963,7 +2003,7 @@ describe('the course editor: a lost answer, a repeated create and the focus (#63
     client.setQueryData(getGetCourseQueryKey('K'), baseCourse() as never);
     client.setQueryData(listKey, { elements: [] });
     await user.type(name(), ' 2');
-    await press(user, 'editor.save');
+    await press(user, 'editor.saveDraft');
     await waitFor(() => expect(client.getQueryData(getGetCourseQueryKey('K'))).toBeUndefined());
     expect(client.getQueryData(listKey)).toBeUndefined();
   });
@@ -1989,10 +2029,10 @@ describe('the course editor: a lost answer, a repeated create and the focus (#63
     const user = userEvent.setup();
     render(remote(i18n, '/courses/new'));
     await user.type(await screen.findByLabelText(new RegExp(t('editor.name'))), 'Hlava');
-    await press(user, 'editor.create');
+    await press(user, 'editor.saveDraft');
     await screen.findByRole('alert');
     await user.type(name(), ' a krk');
-    await press(user, 'editor.create');
+    await press(user, 'editor.saveDraft');
     const dialog = await screen.findByRole('alertdialog', { name: t('editor.conflict.title') });
     expect(sent('PUT', '/api/courses/NEW')['version']).toBe(1);
     expect(name().value).toBe('Hlava a krk');
@@ -2010,11 +2050,11 @@ describe('the course editor: a lost answer, a repeated create and the focus (#63
     const user = userEvent.setup();
     render(remote(i18n, '/courses/new'));
     await user.type(await screen.findByLabelText(new RegExp(t('editor.name'))), 'Hlava');
-    await press(user, 'editor.create');
+    await press(user, 'editor.saveDraft');
     const back = screen.getByRole('link', { name: t('page.backToList') });
     back.focus();
     await act(async () => answer());
-    await screen.findByRole('button', { name: t('editor.save') });
+    await screen.findByRole('button', { name: t('editor.saveDraft') });
     expect(document.activeElement).toBe(back);
     expect(screen.getByRole('link', { name: t('editor.open') })).toBeTruthy();
     // It stays in sight on a phone too: a narrow bar does not move it to the menu, where the keyboard would lose it.
@@ -2043,10 +2083,10 @@ describe('a read in the background never takes the editor and its typed text awa
     render(remote(i18n, '/courses/K/edit'));
     await orderList();
     await user.type(screen.getByLabelText(new RegExp(t('editor.name'))), ' 2');
-    await user.click(screen.getByRole('button', { name: t('editor.save') }));
+    await user.click(screen.getByRole('button', { name: t('editor.saveDraft') }));
     const dialog = await screen.findByRole('alertdialog', { name: t('editor.conflict.title') });
     await new Promise((resolve) => setTimeout(resolve, 100));
-    expect(screen.queryByText(t('page.errorTitle'))).toBeNull();
+    expect(screen.queryByText(t('editor.notOwner.title'))).toBeNull();
     // "Načíst aktuální verzi" fails too: it says so and can be pressed again.
     await user.click(within(dialog).getByRole('button', { name: t('editor.conflict.reload') }));
     expect(await within(dialog).findByRole('alert')).toBeTruthy();
@@ -2070,7 +2110,7 @@ describe('the heading after a save', () => {
     render(remote(i18n, '/courses/K/edit'));
     await orderList();
     await user.type(screen.getByLabelText(new RegExp(t('editor.name'))), ' 2');
-    await user.click(screen.getByRole('button', { name: t('editor.save') }));
+    await user.click(screen.getByRole('button', { name: t('editor.saveDraft') }));
     expect(
       await screen.findByRole('heading', { level: 1, name: t('editor.editNamed', { name: 'Mozek 2' }) }),
     ).toBeTruthy();
@@ -2117,7 +2157,7 @@ describe('#638: a delete or a removal without an answer is not called a failure'
     const user = userEvent.setup();
     render(remote(i18n, '/courses/K/edit'));
     await user.click(await screen.findByRole('button', { name: t('editor.delete.button') }));
-    const dialog = await screen.findByRole('alertdialog', { name: t('editor.delete.title') });
+    const dialog = await screen.findByRole('alertdialog', { name: /^Smazat kurz „.+“\?$/ });
     await user.click(within(dialog).getByRole('button', { name: t('editor.delete.confirm') }));
     const said = await within(dialog).findByRole('alert');
     expect(said.textContent).toBe(`${t('left.deleteUnknown')}. ${t('left.checkState')}`);
@@ -2148,7 +2188,7 @@ describe('#664 the description of a course has several lines', () => {
     expect(description().rows).toBe(4);
     expect(description().maxLength).toBe(2000);
     await user.type(description(), 'První{Enter}{Enter}Druhá');
-    await user.click(screen.getByRole('button', { name: t('editor.save') }));
+    await user.click(screen.getByRole('button', { name: t('editor.saveDraft') }));
     await waitFor(() => expect(calls('PUT', '/api/courses/K')).toHaveLength(1));
     expect(sent('PUT', '/api/courses/K')['description']).toBe('První\n\nDruhá');
   });
@@ -2180,7 +2220,7 @@ describe('#664 an empty name is a reason in the save bar', () => {
     render(remote(i18n, '/courses/K/edit'));
     await orderList();
     await user.clear(nameField());
-    await user.click(screen.getByRole('button', { name: t('editor.save') }));
+    await user.click(screen.getByRole('button', { name: t('editor.saveDraft') }));
     const alert = await within(bar()).findByRole('alert');
     expect(alert.textContent).toContain(t('left.notSaved'));
     expect(calls('PUT', '/api/courses/K')).toHaveLength(0);
@@ -2191,7 +2231,7 @@ describe('#664 an empty name is a reason in the save bar', () => {
     expect(document.activeElement).toBe(nameField());
     expect(currentLocation()).toBe('/courses/K/edit');
     // A second press says it again.
-    await user.click(screen.getByRole('button', { name: t('editor.save') }));
+    await user.click(screen.getByRole('button', { name: t('editor.saveDraft') }));
     await waitFor(() => expect(document.activeElement?.contains(within(bar()).getByRole('alert'))).toBe(true));
     await user.type(nameField(), 'Mozek');
     expect(within(bar()).queryByRole('alert')).toBeNull();
@@ -2201,7 +2241,7 @@ describe('#664 an empty name is a reason in the save bar', () => {
   it('a new course says it was not created', async () => {
     const user = userEvent.setup();
     render(remote(i18n, '/courses/new'));
-    await user.click(await screen.findByRole('button', { name: t('editor.create') }));
+    await user.click(await screen.findByRole('button', { name: t('editor.saveDraft') }));
     expect((await within(bar()).findByRole('alert')).textContent).toContain(t('left.notCreated'));
   });
 });

@@ -183,8 +183,26 @@
   color: var(--mish-color-on-stage);
 }
 
+.end .forWhom {
+  display: grid;
+  gap: var(--mish-space-3);
+  max-inline-size: 39rem;
+  margin-block-start: var(--mish-space-4);
+}
+
+.forWhom h3 {
+  font-family: var(--mish-text-h3-family);
+  font-size: var(--mish-text-h3-size);
+}
+
+/* On the dark part, and on paper the colour of the rest of it. */
+.forWhom a {
+  color: inherit;
+}
+
 .end :focus-visible {
   outline-color: var(--mish-color-on-stage);
+  box-shadow: var(--mish-shadow-focus-stage);
 }
 
 @media (width >= 56.25rem) {

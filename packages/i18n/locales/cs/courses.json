@@ -6,7 +6,8 @@
   "signIn": {
     "title": "Kurzy jsou pro přihlášené",
     "text": "Po přihlášení uvidíte kurzy, které můžete číst.",
-    "button": "Přihlásit se"
+    "button": "Přihlásit se",
+    "about": "Nemáte univerzitní účet? Pro koho je MISH"
   },
   "retry": "Zkusit znovu",
   "state": {
@@ -76,20 +77,18 @@
     "own": "Vlastníte",
     "edit": "Upravit",
     "editLabel": "Upravit kurz {name}",
-    "range": "{from}–{to} z {total}",
+    "range": "Zobrazeno {from, number}–{to, number} z {total, number}",
     "pagination": {
-      "label": "Stránky kurzů",
+      "label": "Stránkování kurzů",
       "previous": "Předchozí stránka",
       "next": "Další stránka",
-      "page": "Stránka {page}"
+      "page": "Stránka {page, number}"
     }
   },
   "page": {
     "title": "Kurz",
     "loading": "Načítám kurz",
-    "errorTitle": "Kurz není k dispozici",
     "failedTitle": "Kurz se nepodařilo načíst",
-    "missing": "Tento kurz neexistuje, nebo k němu nemáte přístup.",
     "backToList": "Zpět na kurzy",
     "edit": "Upravit kurz",
     "count": "{count, plural, =0 {Žádná kapitola} one {# kapitola} few {# kapitoly} other {# kapitol}}",
@@ -107,9 +106,8 @@
   },
   "editor": {
     "createTitle": "Nový kurz",
-    "editTitle": "Úprava kurzu",
-    "editNamed": "Úprava kurzu: {name}",
-    "notAllowed": "Tento kurz upravuje jeho vlastník nebo správce.",
+    "editTitle": "Upravit kurz",
+    "editNamed": "Upravit kurz: {name}",
     "nameRequired": "Vyplňte název kurzu.",
     "created": "Kurz je založený jako koncept",
     "saved": "Kurz je uložený",
@@ -144,19 +142,21 @@
       "removeShort": "Odebrat"
     },
     "pending": "Ukládám",
-    "save": "Uložit kurz",
-    "create": "Založit kurz",
+    "save": "Uložit změny",
     "open": "Zobrazit kurz",
     "bar": "Uložení kurzu",
     "delete": {
       "button": "Smazat kurz",
-      "title": "Smazat kurz?",
-      "text": "Kurz {name} se smaže i se svými zpřístupněními. Kapitoly zůstanou a jejich vlastní zpřístupnění také.",
-      "close": "Zavřít",
-      "cancel": "Ponechat",
-      "confirm": "Smazat",
-      "pending": "Mažu",
-      "done": "Kurz je smazaný"
+      "title": "Smazat kurz „{name}“?",
+      "confirm": "Smazat kurz",
+      "done": "Kurz je smazaný",
+      "goes": {
+        "course": "Kurz a jeho zpřístupnění, i to, které z něj zdědily kapitoly"
+      },
+      "stays": {
+        "chapters": "Kapitoly a jejich vlastní zpřístupnění",
+        "results": "Kvízy, postup čtení a výsledky studentů"
+      }
     },
     "leave": {
       "title": "Odejít bez uložení?",
@@ -176,7 +176,14 @@
     },
     "saveUnknown": {
       "text": "Server neodpověděl. Uložte znovu: editor nejdřív zjistí, co se uložilo."
-    }
+    },
+    "notOwner": {
+      "title": "Tento kurz může upravit jen jeho vlastník nebo správce",
+      "text": "Kurz si můžete otevřít.",
+      "back": "Zpět na kurz"
+    },
+    "saveDraft": "Uložit koncept",
+    "publish": "Publikovat"
   },
   "errors": {
     "LAST_OWNER": "Kurz musí mít aspoň jednoho vlastníka.",
@@ -197,18 +204,18 @@
     "add": "Přidat spoluvlastníka",
     "picker": {
       "title": "Přidat spoluvlastníka",
-      "search": "Jméno nebo login učitele",
+      "search": "Jméno nebo přihlašovací jméno učitele",
       "pick": "Přidat",
       "list": "Nalezení učitelé",
       "count": "{count, plural, =0 {Žádný učitel} one {# učitel} few {# učitelé} other {# učitelů}}",
       "error": "Učitele se nepodařilo načíst",
       "short": {
         "title": "Napište aspoň 3 znaky",
-        "text": "Hledá se podle jména a loginu."
+        "text": "Hledá se podle jména a přihlašovacího jména."
       },
       "empty": {
         "title": "Žádný učitel neodpovídá",
-        "text": "Zkuste jiné jméno nebo login."
+        "text": "Zkuste jiné jméno nebo přihlašovací jméno."
       },
       "hint": "Nabízejí se jen učitelé, kteří se už do aplikace přihlásili."
     }
@@ -240,7 +247,7 @@
     "title": "Zpřístupnění kurzu",
     "intro": "Zpřístupnění kurzu se propíše do kapitol, které vlastníte nebo které vám vlastník nasdílel, i do těch přidaných později. Ostatní kapitoly zpřístupňuje jejich vlastník.",
     "introAdmin": "Zpřístupnění kurzu, které založíte jako správce, se propíše do všech kapitol kurzu, i těch přidaných později. Zpřístupnění od vlastníků kurzu platí jen pro kapitoly, které vlastní nebo které jim vlastník nasdílel.",
-    "savedAtOnce": "Ukládá se hned, bez tlačítka „Uložit kurz“.",
+    "savedAtOnce": "Ukládá se hned, bez ukládání kurzu.",
     "loading": "Načítám zpřístupnění",
     "error": "Zpřístupnění se nepodařilo načíst",
     "list": "Zpřístupnění kurzu",

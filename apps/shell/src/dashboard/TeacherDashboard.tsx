@@ -312,8 +312,8 @@ export function TeacherDashboard() {
               })}
             </ul>
             <div className={styles.row}>
-              <a href={links.chapters}>{t('drafts.allChapters')}</a>
-              <a href={links.quizzes}>{t('drafts.allQuizzes')}</a>
+              <a href={links.myChapterDrafts}>{t('drafts.allChapters')}</a>
+              <a href={links.myQuizDrafts}>{t('drafts.allQuizzes')}</a>
             </div>
           </>
         )}
@@ -326,11 +326,17 @@ export function TeacherDashboard() {
         empty={<p>{t('submitted.empty')}</p>}
       >
         {(rows) => (
-          <ul className={styles.list}>
-            {rows.map((row, index) => (
-              <SubmittedRow key={row.quizId} {...row} withOverview={index < limits.overviews} />
-            ))}
-          </ul>
+          <>
+            <ul className={styles.list}>
+              {rows.map((row, index) => (
+                <SubmittedRow key={row.quizId} {...row} withOverview={index < limits.overviews} />
+              ))}
+            </ul>
+            {/* A phone shows three of them. */}
+            <div className={`${styles.row} ${styles.phoneOnly}`}>
+              <a href={links.myResults}>{t('results.all')}</a>
+            </div>
+          </>
         )}
       </Block>
 

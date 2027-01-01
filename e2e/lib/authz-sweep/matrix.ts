@@ -49,7 +49,7 @@ export interface SweepFixture {
     /** A published model (listModelsByIds). */
     readonly anyModel: string;
   };
-  /** The result filters (listQuizResults, getQuizResultsOverview): the quiz each identity filters, groups, courses. */
+  /** The result filters (listQuizResults, listQuizResultStudents, getQuizResultsOverview): the quiz each identity filters, groups, courses. */
   readonly filters: {
     readonly quizOf: Readonly<Record<IdentityName, QuizObject>>;
     readonly groups: readonly GroupObject[];
@@ -149,6 +149,7 @@ export const ROWS: Readonly<Record<string, Row>> = {
   saveAttemptAnswer: { kind: 'attempt', probe: 'invalid-body', pathParams: () => ({ questionId: 'q1' }) },
   submitQuizAttempt: { kind: 'attempt', probe: 'invalid-body' },
   listQuizResults: { kind: null, probe: 'read' },
+  listQuizResultStudents: { kind: null, probe: 'read', query: (_o, f) => ({ quizId: f.params.anyQuiz }) },
   getQuizResultsOverview: { kind: 'quiz', probe: 'read', objectInQuery: 'quizId' },
   getQuizResult: { kind: 'result', probe: 'read' },
   getQuizResultSummary: { kind: 'result', probe: 'read' },
@@ -269,6 +270,7 @@ export const ROWS: Readonly<Record<string, Row>> = {
   createGroupJoinCode: { kind: 'group', probe: 'invalid-body', adjust: foreignGroupHidden },
   deleteGroupJoinCode: { kind: 'group', probe: 'deny-only', adjust: foreignGroupHidden },
   joinGroup: { kind: null, probe: 'invalid-body' },
+  changeGroupOwner: { kind: 'group', probe: 'invalid-body' },
   // docs.yaml
   listDocsGuides: { kind: null, probe: 'read' },
   getDocsGuide: { kind: 'guide', probe: 'read' },

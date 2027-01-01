@@ -1,0 +1,14 @@
+.handle {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  inline-size: var(--mish-size-control-quiet);
+  min-block-size: var(--mish-size-control-quiet);
+  color: var(--mish-color-ink-muted);
+  cursor: grab;
+
+  /* A finger on the grip drags the item, it does not scroll the page. */
+  touch-action: none;
+  user-select: none;
+}

@@ -22,7 +22,7 @@ Požadavek: Vyplnění kvízu
     A stránka nemá závažné chyby přístupnosti
     A otázka 3 výsledku je "quiz-player:result.outcome.unanswered"
 
-  Scénář: Odškrtnutá odpověď a neotevřené řazení zůstanou nezodpovězené (#250)
+  Scénář: Odškrtnutá odpověď a neposunuté řazení zůstanou nezodpovězené (#250, #1000)
     Pokud učitelka "alice" publikovala kvíz se všemi typy otázek
     A student "bart" otevře vyplňování toho kvízu
     Když zodpoví otázky 1, 3 a 4
@@ -34,7 +34,7 @@ Požadavek: Vyplnění kvízu
     Když otevře otázku 5 a bez posunu přejde na další otázku
     A otázku na model zodpoví jen klávesnicí písmenem "B"
     A přejde na shrnutí
-    Pak shrnutí vypisuje k doplnění jen otázku 2
+    Pak shrnutí vypisuje k doplnění jen otázky 2 a 5
     Když kvíz opravdu odešle
     Pak vidí výsledek kvízu a hlášku "quiz-player:result.hiddenTitle"
     A otázka 2 výsledku je "quiz-player:result.outcome.unanswered"

@@ -38,6 +38,8 @@ beforeAll(async () => {
 });
 beforeEach(() => {
   window.localStorage.clear();
+  // The notice about the data on learning (AN-070) comes before the offer: put away here.
+  window.localStorage.setItem(`mish.data-notice.${TEACHER}`, '1');
   Element.prototype.scrollIntoView = () => undefined;
 });
 afterEach(() => {
@@ -187,16 +189,17 @@ describe('the guided tour in the shell (#456)', () => {
     expect(screen.getByRole('region', { name: t('tour:offer.title') })).toBeTruthy();
   });
 
-  it('on a phone the offer points at the menu button without its text, which is the current page (#655)', () => {
+  it('on a phone the offer is one line, with a cross for "Teď ne"', () => {
     vi.stubGlobal('matchMedia', (query: string) => ({
-      matches: query === '(width < 40rem)',
+      matches: query === '(width < 48rem)',
       addEventListener: () => undefined,
       removeEventListener: () => undefined,
     }));
     render(<App />);
     const offer = screen.getByRole('region', { name: t('tour:offer.title') });
-    expect(offer.textContent).toContain(t('tour:offer.textPhone'));
-    expect(t('tour:offer.textPhone')).not.toContain('„');
+    expect(offer.textContent).toBe(`${t('tour:offer.short')}${t('tour:offer.start')}×`);
+    fireEvent.click(within(offer).getByRole('button', { name: t('tour:offer.dismiss') }));
+    expect(screen.queryByRole('region', { name: t('tour:offer.title') })).toBeNull();
     vi.unstubAllGlobals();
   });
 

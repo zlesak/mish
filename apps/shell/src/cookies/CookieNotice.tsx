@@ -10,6 +10,9 @@ const seen = createStore<boolean>(() => readPref(COOKIES_KEY) === '1');
 
 const HEIGHT_VAR = '--mish-cookie-bar-height';
 
+/** Whether the strip has been put away; the notice about the data on learning waits for it (AN-070). */
+export const useCookiesSeen = (): boolean => useSyncExternalStore(seen.subscribe, seen.get, () => false);
+
 /**
  * While the bar is shown, the page reserves its height at the bottom (CSS in the module keyed on
  * `html[data-cookie-bar]`: padding-block-end and scroll-padding-block-end, so a focused element is scrolled clear of
@@ -52,6 +55,7 @@ function useReserveSpace(ref: React.RefObject<HTMLElement | null>, active: boole
  */
 export function CookieNotice() {
   const { t } = useTranslation('shell');
+  // The pre-rendered page has no strip: the build cannot know who has seen it.
   const hidden = useSyncExternalStore(seen.subscribe, seen.get, () => true);
   const ref = useRef<HTMLElement>(null);
   useReserveSpace(ref, !hidden);

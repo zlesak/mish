@@ -3,13 +3,14 @@
 import { expect, type Page } from '@playwright/test';
 import { createBdd } from 'playwright-bdd';
 import {
-  changeFor,
+  chooseAllSignedIn,
   chooseFor,
   createOwnChapter,
   deleteChapters,
   editorBox,
   openEditor,
   pickModel,
+  showPart,
   rowLabel,
   typeSubchapters,
   type OwnChapter,
@@ -126,7 +127,7 @@ When('napíše kapitolu se třemi podkapitolami', async ({ page, editing }) => {
 
 When('propojí slovo {string} s první oblastí výchozího modelu', async ({ page }, word: string) => {
   // The area dialog offers the areas of the chapter's models: the main model first.
-  await pickModel(page, chooseFor(mainRow), SEED_MODEL_NAME);
+  await pickModel(page, mainRow, SEED_MODEL_NAME);
   await selectWord(page, word);
   await page.keyboard.press('ControlOrMeta+Shift+KeyA');
   const dialog = page.getByRole('dialog', { name: t.area.title });
@@ -142,9 +143,9 @@ When(
   'vybere výchozí model {string} a pro podkapitolu {int} model {string}',
   async ({ page }, main: string, n: number, sub: string) => {
     const mainButton = page.getByRole('button', { name: chooseFor(mainRow) });
-    if (await mainButton.isVisible()) await pickModel(page, chooseFor(mainRow), modelName(main));
+    if (await mainButton.isVisible()) await pickModel(page, mainRow, modelName(main));
     await expect(page.locator('[data-row="main"]')).toContainText(modelName(main));
-    await pickModel(page, chooseFor(rowLabel(n, 'Tělo kosti')), modelName(sub));
+    await pickModel(page, rowLabel(n, 'Tělo kosti'), modelName(sub));
   },
 );
 
@@ -161,10 +162,11 @@ When('ji v editoru publikuje přes dialog s upozorněními', async ({ page, edit
   await page.getByRole('link', { name: texts.chapters.reader.edit }).click();
   await expect(page.locator('[data-editor-ready="true"]')).toBeVisible({ timeout: 30_000 });
   await page.getByRole('button', { name: t.actions.publish }).click();
-  // A draft's publish dialog is a form (#248: who reads it; all signed-in stays chosen), with the warnings on top.
+  // A draft's publish dialog is a form (#248: who reads it), with the warnings on top.
   const dialog = page.getByRole('dialog', { name: t.publishDialog.title });
   // Subchapters 1 and 3 have no own model: a warning, not an error.
   await expect(dialog).toContainText('Distální konec');
+  await chooseAllSignedIn(page, dialog);
   await dialog.getByRole('button', { name: t.publishDialog.confirm }).click();
   // The reader may add `?subchapter=` (it resumes on the last subchapter this user read, CH-031).
   await expect(page).toHaveURL(new RegExp(`/chapters/${editing.created.at(-1)}(\\?subchapter=[^/]*)?$`));
@@ -215,6 +217,7 @@ Then(
 );
 
 When('v Kontrole přejde na rozbitý odkaz {string}', async ({ page }, word: string) => {
+  await page.getByRole('button', { name: t.check.list, exact: true }).click();
   await page
     .getByRole('listitem')
     .filter({ hasText: t.findings.AREA_LINK_MISSING.replace('{text}', word) })
@@ -239,7 +242,7 @@ Then('na server se nic neodeslalo', ({ editing }) => {
 });
 
 When('změní výchozí model na {string}', async ({ page }, model: string) => {
-  await pickModel(page, changeFor(mainRow), modelName(model));
+  await pickModel(page, mainRow, modelName(model));
   await expect(page.locator('[data-row="main"]')).toContainText(modelName(model));
 });
 
@@ -251,6 +254,7 @@ When('přepíše nadpis podkapitoly {int} na {string}', async ({ page, editing }
 Then(
   'podkapitola {int} {string} má stále model {string}',
   async ({ page }, n: number, title: string, model: string) => {
+    await showPart(page, rowLabel(n, title));
     const row = page.locator('[data-row]').filter({ hasText: rowLabel(n, title) });
     await expect(row).toContainText(modelName(model));
   },
@@ -259,14 +263,15 @@ Then(
 When('smaže nadpis podkapitoly {int}', async ({ page }, n: number) => {
   await selectWord(page, 'Kolenní konec');
   await page.keyboard.press('Backspace');
-  // The empty heading joins the paragraph before it: the subchapter is gone (rows: the main model + the others).
+  // The empty heading joins the paragraph before it: the subchapter is gone (the outline lists the others).
   await page.keyboard.press('Backspace');
-  await expect(page.locator(`[data-row]`)).toHaveCount(n);
+  await expect(page.locator('.mish-parts-row[data-part]')).toHaveCount(n - 1);
 });
 
 Then('vidí upozornění, že podkapitola {string} měla model {string}', async ({ page }, title: string, model: string) => {
   const text = t.findings.SUBCHAPTER_MODEL_ORPHANED.replace('{title}', title).replace('{model}', modelName(model));
   // In the models panel and in Kontrola.
+  await page.getByRole('button', { name: t.check.list, exact: true }).click();
   await expect(page.getByText(text)).toHaveCount(2);
 });
 

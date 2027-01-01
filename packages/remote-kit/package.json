@@ -2,17 +2,33 @@
   "name": "@mish/remote-kit",
   "version": "0.0.0",
   "private": true,
-  "description": "What the remotes, and for the model picture the shell too, do alike around their data (#551): who is looking at the page, the sign-in notice of a page for signed-in users, what the listings read from their URL and remember, the workflow of the change of an owner, and what the saving of their forms has in common (#884). Texts, API calls and dialogs stay in the remotes. Bundled into each remote (never an MF shared module).",
+  "description": "What the remotes, and for the model picture the shell too, do alike around their data (#551): who is looking at the page, the sign-in notice of a page for signed-in users, what the listings read from their URL and remember and the body of their page (#1005), the workflow of the change of an owner, what the saving of their forms has in common (#884) and the storing of an item with versions (#1009). Also the one question of deleting (#1002). Texts about the items and API calls stay in the remotes. Bundled into each remote (never an MF shared module).",
   "type": "module",
-  "sideEffects": false,
+  "sideEffects": [
+    "*.css"
+  ],
   "exports": {
     "./viewer": "./src/viewer.ts",
+    "./error-layout": "./src/ErrorLayout.tsx",
+    "./state-page": "./src/StatePage.tsx",
+    "./unavailable-page": "./src/UnavailablePage.tsx",
     "./sign-in-gate": "./src/SignInGate.tsx",
     "./owner-change": "./src/useOwnerChange.ts",
+    "./owner-dialog": "./src/OwnerDialog.tsx",
     "./save": "./src/save.ts",
+    "./store-item": "./src/storeItem.ts",
     "./listing": "./src/listing.ts",
+    "./use-listing": "./src/useListing.ts",
+    "./listing-body": "./src/ListingBody.tsx",
     "./scene-layout": "./src/sceneLayout.ts",
-    "./model-picture": "./src/ModelPicture.tsx"
+    "./side-panel": "./src/SidePanelEdge.tsx",
+    "./model-picture": "./src/ModelPicture.tsx",
+    "./model-control": "./src/ModelControl.tsx",
+    "./model-thumb": "./src/ModelThumb.tsx",
+    "./more-menu": "./src/MoreMenu.tsx",
+    "./delete-dialog": "./src/DeleteDialog.tsx",
+    "./drag-order": "./src/dragOrder.ts",
+    "./drag-handle": "./src/DragHandle.tsx"
   },
   "scripts": {
     "lint": "eslint .",
@@ -22,12 +38,14 @@
   "dependencies": {
     "@mish/api-client": "workspace:*",
     "@mish/auth": "workspace:*",
+    "@mish/i18n": "workspace:*",
     "@mish/mf-config": "workspace:*",
     "@mish/ui": "workspace:*"
   },
   "peerDependencies": {
     "@tanstack/react-query": "5.108.4",
-    "react": "19.3.1"
+    "react": "19.3.1",
+    "react-router": "8.5.3"
   },
   "devDependencies": {
     "@tanstack/react-query": "5.108.4",
@@ -38,6 +56,7 @@
     "jsdom": "31.0.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
+    "react-router": "8.5.3",
     "typescript": "6.0.3"
   }
 }

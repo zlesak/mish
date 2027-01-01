@@ -10,10 +10,11 @@
   "signIn": {
     "title": "Quizzes are visible to signed-in users only",
     "text": "Sign in and you come straight back here.",
-    "button": "Sign in"
+    "button": "Sign in",
+    "about": "No university account? Who MISH is for"
   },
   "list": {
-    "create": "Create quiz",
+    "create": "New quiz",
     "count": "{count, plural, =0 {No quizzes} one {# quiz} other {# quizzes}}",
     "counting": "Counting quizzes…",
     "range": "Showing {from, number}–{to, number} of {total, number}",
@@ -29,8 +30,8 @@
       "text": "Try another search or remove some filters."
     },
     "pastEnd": {
-      "title": "This page of the listing does not exist",
-      "text": "The listing has fewer pages than the link says.",
+      "title": "This page of the list does not exist",
+      "text": "The list has fewer pages than the link says.",
       "link": "Go to page {page, number}"
     },
     "state": {
@@ -38,7 +39,6 @@
       "draft": "Draft"
     },
     "timed": "{minutes, number} min",
-    "lastResult": "Last time {percent}",
     "findings": "{count, plural, one {# finding to check} other {# findings to check}}",
     "meta": {
       "chapter": "Chapter:",
@@ -82,7 +82,7 @@
         "created": "Newest"
       },
       "chip": {
-        "search": "Searching for “{text}”",
+        "search": "Searching “{text}”",
         "draft": "Drafts only",
         "published": "Published only",
         "author": "Author: {name}",
@@ -91,14 +91,15 @@
         "to": "Updated to {date}",
         "issues": "With findings to check"
       }
-    }
+    },
+    "lastPassed": "Last passed, {percent}",
+    "lastFailed": "Last not passed, {percent}"
   },
   "detail": {
     "title": "Quiz",
     "loading": "Loading the quiz",
     "error": {
-      "title": "The quiz could not be loaded",
-      "missing": "The quiz may have been deleted, or the link is incomplete. Go back to the list of quizzes."
+      "title": "The quiz could not be loaded"
     },
     "backToList": "List of quizzes",
     "about": "About the quiz",
@@ -107,8 +108,6 @@
       "timeLimit": "Time limit",
       "timeLimitValue": "{minutes, plural, one {# minute} other {# minutes}}",
       "noLimit": "No limit",
-      "questions": "Questions",
-      "points": "Total points",
       "chapter": "Chapter",
       "noChapter": "Not linked to a chapter",
       "attempts": "Attempts",
@@ -121,7 +120,9 @@
       "no": "no",
       "author": "Author",
       "created": "Created",
-      "updated": "Updated"
+      "updated": "Updated",
+      "pass": "To pass",
+      "passValue": "at least {percent}"
     },
     "start": {
       "button": "Start the quiz",
@@ -135,11 +136,11 @@
     },
     "last": {
       "title": "Last result",
-      "score": "{score, number} / {max, number} points · {percent}",
+      "score": "{score, number} / {max, plural, one {# point} other {# points}} · {percent}",
       "expired": "submitted after time ran out",
       "link": "Show the result",
       "all": "All results",
-      "none": "You have not taken this quiz yet.",
+      "none": "You have not submitted an attempt yet.",
       "error": "The last result could not be loaded"
     },
     "teacher": {
@@ -147,19 +148,18 @@
         "published": "Published",
         "draft": "Draft"
       },
-      "edit": "Edit",
+      "edit": "Edit quiz",
       "results": "Student results",
       "publish": "Publish",
       "publishing": "Publishing…",
-      "published": "The quiz “{name}” is published. Students will see it in the list.",
+      "published": "The quiz “{name}” is published.",
       "unpublish": "Unpublish",
       "unpublishing": "Unpublishing…",
       "unpublished": "The quiz “{name}” is no longer published",
-      "delete": "Delete",
+      "delete": "Delete quiz",
       "deleting": "Deleting…",
       "deleted": "The quiz “{name}” was deleted. Student results were kept.",
       "close": "Close",
-      "cancel": "Cancel",
       "actionFailed": "The action failed",
       "reloaded": "We reloaded the quiz; check it and repeat the action.",
       "unpublishDialog": {
@@ -168,8 +168,16 @@
         "keep": "Keep published"
       },
       "deleteDialog": {
-        "title": "Delete quiz",
-        "text": "Do you really want to delete the quiz “{name}”? It can no longer be started. Student results stay readable."
+        "title": "Delete the quiz “{name}”?",
+        "confirm": "Delete quiz",
+        "goes": {
+          "quiz": "The quiz with its questions; no new attempt can be started"
+        },
+        "stays": {
+          "results": "Students' results",
+          "attempts": "Running attempts can be finished",
+          "content": "The models and the quiz's chapter"
+        }
       },
       "modelNotPublished": {
         "title": "The quiz cannot be published",
@@ -195,7 +203,16 @@
         "notDeleted": "The quiz was not deleted",
         "deleteUnknown": "We could not tell whether the quiz was deleted"
       },
-      "checkState": "The server did not answer. Reload the page and check whether the action was done."
+      "checkState": "The server did not answer. Reload the page and check whether the action was done.",
+      "whoSees": {
+        "everybody": "Everybody who is signed in will see the quiz after publishing.",
+        "chapter": "Everybody who may read its chapter will see the quiz after publishing.",
+        "join": "Join it to a chapter"
+      },
+      "seenBy": {
+        "everybody": "Everybody who is signed in sees the quiz.",
+        "chapter": "Everybody who may read its chapter sees the quiz."
+      }
     },
     "owner": {
       "loading": "Loading teachers…",
@@ -226,6 +243,14 @@
       "offline": "You are offline, so nothing was sent. Try again once you are connected.",
       "earlier": "Your earlier try already changed the owner: it is now {owner}. To choose somebody else, confirm the change again.",
       "conflict": "Someone else changed this content in the meantime. The current version is loaded, confirm the change again."
+    },
+    "facts": {
+      "questions": "{count, plural, one {# question} other {# questions}}",
+      "time": "{minutes, plural, one {# minute} other {# minutes}}",
+      "noTime": "no time limit",
+      "attemptsUnlimited": "unlimited attempts",
+      "attemptsUsed": "{used, number} used",
+      "points": "{count, plural, one {# point} other {# points}}"
     }
   },
   "attempt": {

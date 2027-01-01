@@ -44,7 +44,7 @@ export const seeders: Record<WarmUpSeedKind, Seeder> = {
       // Still published: an unpublished seed would be a 404 for bart's sweep.
       return model.name === SEED_MODEL_NAME && model.state === 'published';
     },
-    create: (api) => createModelViaApi(api, { name: SEED_MODEL_NAME, publish: true, pictured: true }),
+    create: (api) => createModelViaApi(api, { name: SEED_MODEL_NAME, publish: true, pictured: true, oriented: true }),
   },
   chapter: {
     user: 'alice',
@@ -125,7 +125,12 @@ async function createSeedChapter(api: APIRequestContext): Promise<string> {
     }),
     'create seed chapter',
   );
-  await ok(await api.post(`/api/chapters/${created.id}/publish`, { data: { version: created.version } }), 'publish');
+  await ok(
+    await api.post(`/api/chapters/${created.id}/publish`, {
+      data: { version: created.version, access: { audience: 'all-authenticated' } },
+    }),
+    'publish',
+  );
   const { version } = await ok<{ version: number }>(await api.get(`/api/models/${draft}`), 'draft model');
   await ok(await api.post(`/api/models/${draft}/unpublish`, { data: { version } }), 'unpublish the draft model');
   return created.id;

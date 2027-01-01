@@ -2,9 +2,10 @@ import { useEffect, useState } from 'react';
 import { keepPreviousData } from '@tanstack/react-query';
 import { MAX_SEARCH_TEXT, shortenQuery } from '@mish/api-client';
 import { useListModels, useListModelsByIds } from '@mish/api-client/models';
-import { usePartialNote, useTranslation } from '@mish/i18n';
+import { useFormat, usePartialNote, useTranslation } from '@mish/i18n';
+import { ModelThumb } from '@mish/remote-kit/model-thumb';
 import { LazySection, lazyRetry } from '@mish/ui/notification';
-import styles from './Editor.module.css';
+import { linkButtonClass } from '@mish/ui/button';
 
 // The dialog (React Aria overlay, ~40 kB gzip) loads when the teacher first opens it, never with the editor page.
 const SelectDialog = lazyRetry(() => import('@mish/ui/select-dialog').then((m) => ({ default: m.SelectDialog })));
@@ -36,6 +37,7 @@ export function ModelDialog(props: ModelDialogProps) {
 
 function Picker({ selectedId, onSelect, onClose }: ModelDialogProps) {
   const partialNote = usePartialNote();
+  const format = useFormat();
   const { t } = useTranslation('quiz-editor');
   const [query, setQuery] = useState('');
   const [search, setSearch] = useState('');
@@ -53,8 +55,21 @@ function Picker({ selectedId, onSelect, onClose }: ModelDialogProps) {
   const chosenId = selectedId;
   const outside = chosenId && !search && models.data && !listed.some((m) => m.id === chosenId) ? [chosenId] : [];
   const chosen = useListModelsByIds({ ids: outside }, { query: { enabled: outside.length > 0 } });
-  const items = [...(outside.length > 0 ? (chosen.data ?? []) : []), ...listed].flatMap((m) =>
-    m.id ? [{ id: m.id, label: m.name?.trim() || t('common.unnamed') }] : [],
+  // A draft chosen earlier is no choice (none can be published with it): it is only said.
+  const draft = outside.length > 0 ? chosen.data?.find((m) => m.state === 'draft') : undefined;
+  const before = outside.length > 0 ? (chosen.data ?? []).filter((m) => m !== draft) : [];
+  const items = [...before, ...listed].flatMap((m) =>
+    m.id
+      ? [
+          {
+            id: m.id,
+            label: m.name?.trim() || t('common.unnamed'),
+            picture: <ModelThumb modelId={m.id} pictureId={m.pictureId} />,
+            // Who uploaded it and when. The listing names no count of areas.
+            meta: [m.creatorName, m.created ? format.date(m.created) : ''].filter(Boolean).join(' · '),
+          },
+        ]
+      : [],
   );
   // The name of a picked model that a later search no longer lists.
   const [names] = useState(() => new Map<string, string>());
@@ -68,6 +83,7 @@ function Picker({ selectedId, onSelect, onClose }: ModelDialogProps) {
       searchLabel={t('picker.search')}
       items={items}
       {...(selectedId ? { selectedId } : {})}
+      canSelect={(id) => names.has(id)}
       onSelect={(id) => onSelect({ id, name: names.get(id) ?? '' })}
       cancelLabel={t('picker.cancel')}
       confirmLabel={t('picker.confirm')}
@@ -81,17 +97,23 @@ function Picker({ selectedId, onSelect, onClose }: ModelDialogProps) {
           ? { title: t('picker.error') }
           : models.isPending
             ? { title: t('picker.loading') }
-            : {
-                title: t('picker.empty.title'),
-                description: t('picker.empty.text'),
-                action: (
-                  <a className={styles.quietLink} href={MODEL_UPLOAD_HREF}>
-                    {t('picker.empty.upload')}
-                  </a>
-                ),
-              }
+            : search
+              ? { title: t('picker.noMatch.title'), description: t('picker.noMatch.text') }
+              : {
+                  title: t('picker.empty.title'),
+                  description: t('picker.empty.text'),
+                  action: (
+                    <a className={linkButtonClass('secondary')} href={MODEL_UPLOAD_HREF}>
+                      {t('picker.empty.upload')}
+                    </a>
+                  ),
+                }
       }
-      hint={t('picker.hint')}
+      hint={
+        draft
+          ? `${t('picker.draftChosen', { name: draft.name?.trim() || t('common.unnamed') })} ${t('picker.hint')}`
+          : t('picker.hint')
+      }
       onSearchChange={setQuery}
     />
   );

@@ -49,6 +49,8 @@ export interface MaskResult<M> extends ModelSwitchResult<M> {
   focus?: Promise<AreaFocus | null> | null;
   /** The same for the correct area of a result; absent without one or when no focus was asked for. */
   correctFocus?: Promise<AreaFocus | null>;
+  /** One view of both areas of a result (#1001). */
+  bothFocus?: Promise<AreaFocus | null>;
 }
 
 /**
@@ -152,6 +154,15 @@ export type BackgroundSpec = { type: 'color'; value: string | number };
  * area kept and the rest dimmed, so the question's texture stays on screen from the first frame, never switched.
  */
 export type HighlightBase = 'main' | 'shown';
+
+/** How a highlight is drawn, besides the area and its strength. */
+export interface HighlightOptions {
+  /** The correct area of a result, outlined besides the selected one. */
+  correct?: { textureId: string; color: string } | null;
+  base?: HighlightBase;
+  /** The same area drawn again: the camera stays where the user has it. */
+  keepView?: boolean;
+}
 
 /**
  * How an areas texture is shown (#455): `as-is` (default) – as it is, white between the areas; `over-main` – the

@@ -201,7 +201,7 @@ export type MultipleChoiceAttemptQuestion = AttemptQuestionBase & {
 
 export type OpenTextAttemptQuestion = AttemptQuestionBase & {
   type: 'OPEN_TEXT';
-  /** Nápověda v poli pro odpověď. */
+  /** Nápověda učitele k odpovědi (prostý text), zobrazená u pole; chybí, když ji otázka nemá. */
   placeholder?: string;
 };
 
@@ -702,6 +702,47 @@ export type QuickQuizResultPage = PageInfo & {
   elements: QuickQuizResult[];
 };
 
+/**
+ * Skóre jednoho pokusu v řádku studenta.
+ */
+export interface StudentAttemptResult {
+  id: Id;
+  /** @minimum 1 */
+  attemptNumber: number;
+  completion: ResultCompletion;
+  /** @minimum 0 */
+  totalScore: number;
+  /** @minimum 0 */
+  maxScore: number;
+  /**
+   * @minimum 0
+   * @maximum 100
+   */
+  percentage: number;
+  created: string;
+}
+
+export interface QuizResultStudent {
+  /** Student (`sub`). */
+  userId: string;
+  /**
+   * Jako u `QuickQuizResult`; chybí u vlastního řádku.
+   * @nullable
+   */
+  userName?: string | null;
+  /** @minimum 1 */
+  attemptCount: number;
+  last: StudentAttemptResult;
+  best: StudentAttemptResult;
+}
+
+/**
+ * Stránka studentů s výsledky jednoho kvízu.
+ */
+export type QuizResultStudentPage = PageInfo & {
+  elements: QuizResultStudent[];
+};
+
 export type QuizResultsOverviewDistributionItem = {
   /**
    * @minimum 0
@@ -1126,6 +1167,9 @@ export const MoodleImportSummaryMode = {
   append: 'append',
 } as const;
 
+/**
+ * Parametry textu; u stránky `title` = její název v knize, má-li ho.
+ */
 export type MoodleImportSummarySkippedItemParams = { [key: string]: unknown };
 
 export type MoodleImportSummarySkippedItem = {
@@ -1137,6 +1181,7 @@ export type MoodleImportSummarySkippedItem = {
   code: string;
   /** Místo v archivu (cesta souboru nebo položka manifestu). */
   source?: string;
+  /** Parametry textu; u stránky `title` = její název v knize, má-li ho. */
   params?: MoodleImportSummarySkippedItemParams;
 };
 
@@ -1518,7 +1563,7 @@ export type MultipleChoiceQuestion = QuestionBase & {
 export type OpenTextQuestion = QuestionBase & {
   type: 'OPEN_TEXT';
   /**
-   * Nápověda v poli pro odpověď.
+   * Nápověda učitele k odpovědi (prostý text); student ji čte u pole odpovědi. Není součástí klíče.
    * @maxLength 500
    */
   placeholder?: string;
@@ -1904,6 +1949,56 @@ export const ListQuizResultsSortBy = {
 export type ListQuizResultsSortDir = (typeof ListQuizResultsSortDir)[keyof typeof ListQuizResultsSortDir];
 
 export const ListQuizResultsSortDir = {
+  asc: 'asc',
+  desc: 'desc',
+} as const;
+
+export type ListQuizResultStudentsParams = {
+  /**
+   * Číslo stránky od nuly (`PageRequest.pageNumber`).
+   * @minimum 0
+   */
+  page?: number;
+  /**
+   * Počet prvků na stránce. UI nabízí 10, 20, 50 a 100.
+   * @minimum 1
+   * @maximum 100
+   */
+  size?: number;
+  /** Kvíz. */
+  quizId: Id;
+  /**
+   * Řazení: jméno studenta (bez ohledu na diakritiku a velikost písmen, SRC-008), čas nebo procenta posledního
+   * výsledku, procenta nejlepšího. Stejné hodnoty rozhodne `userId`.
+   */
+  sortBy?: ListQuizResultStudentsSortBy;
+  /** Směr řazení. */
+  sortDir?: ListQuizResultStudentsSortDir;
+  /**
+   * Část jména studenta, bez ohledu na diakritiku a velikost písmen.
+   * @maxLength 200
+   */
+  studentName?: string;
+  /** Jen aktuální členové skupiny, jako u `listQuizResults` (R87, ASM-067). */
+  groupId?: Id;
+  /** Jen studenti kurzu, jako u `listQuizResults` (R87, ASM-067). */
+  courseId?: Id;
+};
+
+export type ListQuizResultStudentsSortBy =
+  (typeof ListQuizResultStudentsSortBy)[keyof typeof ListQuizResultStudentsSortBy];
+
+export const ListQuizResultStudentsSortBy = {
+  userName: 'userName',
+  lastSubmitted: 'lastSubmitted',
+  lastPercentage: 'lastPercentage',
+  bestPercentage: 'bestPercentage',
+} as const;
+
+export type ListQuizResultStudentsSortDir =
+  (typeof ListQuizResultStudentsSortDir)[keyof typeof ListQuizResultStudentsSortDir];
+
+export const ListQuizResultStudentsSortDir = {
   asc: 'asc',
   desc: 'desc',
 } as const;
@@ -2926,6 +3021,158 @@ export function useListQuizResults<TData = Awaited<ReturnType<typeof listQuizRes
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
   const queryOptions = getListQuizResultsQueryOptions(params, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export const getListQuizResultStudentsUrl = (params: ListQuizResultStudentsParams) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value));
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/results/students?${stringifiedParams}` : `/api/results/students`;
+};
+
+/**
+ * Jeden řádek na studenta: počet pokusů, poslední a nejlepší výsledek (při shodě novější). Seskupuje tytéž pokusy,
+ * které volajícímu vrací `listQuizResults`: stejná oprávnění a filtr (vlastní výsledky; učitel navíc kvízů, které
+ * právě vlastní; správce všechny, čtení cizích se audituje), `403` za cizí kvíz nevzniká, výpis je prázdný.
+ * `userName` je jen u jiných uživatelů. Jen pokusy studentů, jako přehled kvízu (ASM-060, AN-012). Pokusy jednoho
+ * studenta čte `listQuizResults` s `quizId`, `userId` a `learnersOnly=true`. `groupId` a `courseId` jako tam.
+ * @summary Výsledky jednoho kvízu po studentech (#1000)
+ */
+export const listQuizResultStudents = async (
+  params: ListQuizResultStudentsParams,
+  options?: Parameters<typeof apiFetch>[1],
+): Promise<QuizResultStudentPage> => {
+  return apiFetch<QuizResultStudentPage>(getListQuizResultStudentsUrl(params), {
+    ...options,
+    method: 'GET',
+  });
+};
+
+export const getListQuizResultStudentsQueryKey = (params?: ListQuizResultStudentsParams) => {
+  return [`/api/results/students`, ...(params ? [params] : [])] as const;
+};
+
+export const getListQuizResultStudentsQueryOptions = <
+  TData = Awaited<ReturnType<typeof listQuizResultStudents>>,
+  TError = Problem,
+>(
+  params: ListQuizResultStudentsParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listQuizResultStudents>>, TError, TData>>;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getListQuizResultStudentsQueryKey(params);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof listQuizResultStudents>>> = ({ signal }) =>
+    listQuizResultStudents(params, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof listQuizResultStudents>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type ListQuizResultStudentsQueryResult = NonNullable<Awaited<ReturnType<typeof listQuizResultStudents>>>;
+export type ListQuizResultStudentsQueryError = Problem;
+
+/**
+ * Jeden řádek na studenta: počet pokusů, poslední a nejlepší výsledek (při shodě novější). Seskupuje tytéž pokusy,
+ * které volajícímu vrací `listQuizResults`: stejná oprávnění a filtr (vlastní výsledky; učitel navíc kvízů, které
+ * právě vlastní; správce všechny, čtení cizích se audituje), `403` za cizí kvíz nevzniká, výpis je prázdný.
+ * `userName` je jen u jiných uživatelů. Jen pokusy studentů, jako přehled kvízu (ASM-060, AN-012). Pokusy jednoho
+ * studenta čte `listQuizResults` s `quizId`, `userId` a `learnersOnly=true`. `groupId` a `courseId` jako tam.
+ * @summary Výsledky jednoho kvízu po studentech (#1000)
+ */
+export function useListQuizResultStudents<TData = Awaited<ReturnType<typeof listQuizResultStudents>>, TError = Problem>(
+  params: ListQuizResultStudentsParams,
+  options: {
+    query: Partial<UseQueryOptions<Awaited<ReturnType<typeof listQuizResultStudents>>, TError, TData>> &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listQuizResultStudents>>,
+          TError,
+          Awaited<ReturnType<typeof listQuizResultStudents>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * Jeden řádek na studenta: počet pokusů, poslední a nejlepší výsledek (při shodě novější). Seskupuje tytéž pokusy,
+ * které volajícímu vrací `listQuizResults`: stejná oprávnění a filtr (vlastní výsledky; učitel navíc kvízů, které
+ * právě vlastní; správce všechny, čtení cizích se audituje), `403` za cizí kvíz nevzniká, výpis je prázdný.
+ * `userName` je jen u jiných uživatelů. Jen pokusy studentů, jako přehled kvízu (ASM-060, AN-012). Pokusy jednoho
+ * studenta čte `listQuizResults` s `quizId`, `userId` a `learnersOnly=true`. `groupId` a `courseId` jako tam.
+ * @summary Výsledky jednoho kvízu po studentech (#1000)
+ */
+export function useListQuizResultStudents<TData = Awaited<ReturnType<typeof listQuizResultStudents>>, TError = Problem>(
+  params: ListQuizResultStudentsParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listQuizResultStudents>>, TError, TData>> &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listQuizResultStudents>>,
+          TError,
+          Awaited<ReturnType<typeof listQuizResultStudents>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * Jeden řádek na studenta: počet pokusů, poslední a nejlepší výsledek (při shodě novější). Seskupuje tytéž pokusy,
+ * které volajícímu vrací `listQuizResults`: stejná oprávnění a filtr (vlastní výsledky; učitel navíc kvízů, které
+ * právě vlastní; správce všechny, čtení cizích se audituje), `403` za cizí kvíz nevzniká, výpis je prázdný.
+ * `userName` je jen u jiných uživatelů. Jen pokusy studentů, jako přehled kvízu (ASM-060, AN-012). Pokusy jednoho
+ * studenta čte `listQuizResults` s `quizId`, `userId` a `learnersOnly=true`. `groupId` a `courseId` jako tam.
+ * @summary Výsledky jednoho kvízu po studentech (#1000)
+ */
+export function useListQuizResultStudents<TData = Awaited<ReturnType<typeof listQuizResultStudents>>, TError = Problem>(
+  params: ListQuizResultStudentsParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listQuizResultStudents>>, TError, TData>>;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * Jeden řádek na studenta: počet pokusů, poslední a nejlepší výsledek (při shodě novější). Seskupuje tytéž pokusy,
+ * které volajícímu vrací `listQuizResults`: stejná oprávnění a filtr (vlastní výsledky; učitel navíc kvízů, které
+ * právě vlastní; správce všechny, čtení cizích se audituje), `403` za cizí kvíz nevzniká, výpis je prázdný.
+ * `userName` je jen u jiných uživatelů. Jen pokusy studentů, jako přehled kvízu (ASM-060, AN-012). Pokusy jednoho
+ * studenta čte `listQuizResults` s `quizId`, `userId` a `learnersOnly=true`. `groupId` a `courseId` jako tam.
+ * @summary Výsledky jednoho kvízu po studentech (#1000)
+ */
+export function useListQuizResultStudents<TData = Awaited<ReturnType<typeof listQuizResultStudents>>, TError = Problem>(
+  params: ListQuizResultStudentsParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listQuizResultStudents>>, TError, TData>>;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getListQuizResultStudentsQueryOptions(params, options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
     queryKey: DataTag<QueryKey, TData, TError>;

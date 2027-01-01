@@ -21,7 +21,7 @@
         },
         "items": [
           {
-            "content": "Otevřete detail modelu. Vlastník vidí tlačítka <b>Upravit model</b>, <b>Publikovat</b> nebo <b>Zrušit publikování</b> a <b>Smazat</b>, seznam <b>Kde se model používá</b> (kapitoly a kvízy) a dole přes celou šířku souhrny učení studentů: <b>Problémové oblasti</b> a <b>Výběry studentů na textuře</b> (návod <i>Analytika učení pro učitele</i>).",
+            "content": "Otevřete detail modelu. Vlastník vidí tlačítka <b>Upravit model</b>, <b>Publikovat</b> nebo <b>Zrušit publikování</b> a <b>Smazat model</b>, souhrny učení studentů <b>Problémové oblasti</b> a <b>Výběry studentů na textuře</b> (návod <i>Analytika učení pro učitele</i>) a pod nimi seznam <b>Kde se model používá</b> (kapitoly a kvízy). Všechno stojí ve sloupci vedle 3D scény (na telefonu pod ní); tlačítka pod akcemi vás posunou na jednotlivé části.",
             "meta": {},
             "items": []
           }
@@ -35,7 +35,9 @@
         "file": {
           "url": "/api/docs/images/model-edit-detail.webp"
         },
-        "alt": "Detail vlastního modelu Stehenní kost (femur) s tlačítky Upravit model, Zrušit publikování a Smazat ve sloupci vedle 3D scény",
+        "width": 1280,
+        "height": 1000,
+        "alt": "Detail vlastního modelu Stehenní kost (femur) s tlačítky Upravit model, Zrušit publikování a Smazat model ve sloupci vedle 3D scény",
         "caption": "Detail modelu s akcemi vlastníka",
         "withBorder": true
       }
@@ -51,7 +53,7 @@
         },
         "items": [
           {
-            "content": "Zvolte <b>Upravit model</b>. Změňte název, <b>Popis pro studenty</b> nebo <b>Anatomickou orientaci</b>.",
+            "content": "Zvolte <b>Upravit model</b>. Změňte název, <b>Popis pro studenty</b> nebo <b>Anatomickou orientaci</b> (v části <b>Jak model vypadá</b> pod náhledem).",
             "meta": {},
             "items": []
           },
@@ -66,7 +68,7 @@
             "items": []
           },
           {
-            "content": "Zvolte <b>Uložit změny</b>, nebo <b>Publikovat</b>. Obě tlačítka jsou v liště u spodního okraje. Když model mezitím uložil někdo jiný, formulář nabídne načíst aktuální verzi, aby se jeho změny nepřepsaly. Když chcete odejít dřív, než server potvrdí uložení, stránka se zeptá <i>Odejít během ukládání?</i>; když zůstanete, uvidíte, jak uložení dopadlo.",
+            "content": "U konceptu zvolte <b>Uložit koncept</b>, nebo <b>Publikovat</b>, u publikovaného modelu <b>Uložit změny</b>. Tlačítka jsou v liště u spodního okraje. Když model mezitím uložil někdo jiný, formulář nabídne načíst aktuální verzi, aby se jeho změny nepřepsaly. Když chcete odejít dřív, než server potvrdí uložení, stránka se zeptá <i>Odejít během ukládání?</i>; když zůstanete, uvidíte, jak uložení dopadlo.",
             "meta": {},
             "items": []
           }
@@ -80,6 +82,8 @@
         "file": {
           "url": "/api/docs/images/model-edit-form.webp"
         },
+        "width": 1280,
+        "height": 1000,
         "alt": "Formulář Upravit model stehenní kosti s Kontrolou bez chyb a upozornění, názvem modelu, popisem pro studenty a začátkem části Anatomická orientace",
         "caption": "Úprava modelu",
         "withBorder": true
@@ -97,7 +101,7 @@
       "id": "p5b",
       "type": "paragraph",
       "data": {
-        "text": "V části <b>Obrázek modelu</b> změníte záběr tlačítkem <b>Změnit záběr</b> a <b>Použít záběr</b>, nebo se tlačítkem <b>Vrátit automatický obrázek</b> vrátíte k výchozímu pohledu. Změna platí až po <b>Uložit změny</b>. Model, který obrázek ještě nemá, ho dostane po volbě <b>Vytvořit obrázek</b>. Po nahrání nového souboru modelu se vrátí automatický obrázek; po změně hlavní textury zůstane váš záběr a obrázek se vytvoří znovu."
+        "text": "V části <b>Obrázek modelu</b> vedle náhledu (na telefonu pod ním) změníte záběr tlačítkem <b>Změnit záběr</b> a <b>Použít záběr</b>, nebo se tlačítkem <b>Vrátit automatický obrázek</b> vrátíte k výchozímu pohledu. Změna platí až po uložení (<b>Uložit koncept</b>, u publikovaného modelu <b>Uložit změny</b>). Model, který obrázek ještě nemá, ho dostane po volbě <b>Vytvořit obrázek</b>. Po nahrání nového souboru modelu se vrátí automatický obrázek; po změně hlavní textury zůstane váš záběr a obrázek se vytvoří znovu."
       }
     },
     {
@@ -107,6 +111,8 @@
         "file": {
           "url": "/api/docs/images/model-edit-picture.webp"
         },
+        "width": 1152,
+        "height": 538,
         "alt": "Část Obrázek modelu se stehenní kostí na světlém a na tmavém pozadí, popiskem Automatický obrázek a tlačítkem Změnit záběr",
         "caption": "Obrázek modelu",
         "withBorder": true
@@ -162,6 +168,8 @@
         "file": {
           "url": "/api/docs/images/model-edit-impact.webp"
         },
+        "width": 560,
+        "height": 488,
         "alt": "Dialog Uložit změny modelu? s kvízem Stehenní kost: procvičení, kapitolou Stehenní kost: proximální konec a odebranou oblastí caput femoris",
         "caption": "Dopady náhrady souborů",
         "withBorder": true
@@ -186,7 +194,7 @@
       "id": "p12",
       "type": "paragraph",
       "data": {
-        "text": "Koncept publikujete tlačítkem <b>Publikovat</b> v detailu. <b>Zrušit publikování</b> udělá z modelu koncept: studenti ho přestanou vidět i v kapitolách, které ho používají (dialog je vypíše), a otázky v kvízech, které ho používají, přestanou jít zodpovědět. Text kapitol zůstane čitelný."
+        "text": "Koncept publikujete tlačítkem <b>Publikovat</b> v detailu. Publikovaný model uvidí každý, kdo je přihlášený; detail konceptu to píše pod tlačítky. <b>Zrušit publikování</b> udělá z modelu koncept: studenti ho přestanou vidět i v kapitolách, které ho používají (dialog je vypíše), a otázky v kvízech, které ho používají, přestanou jít zodpovědět. Text kapitol zůstane čitelný."
       }
     }
   ]

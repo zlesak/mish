@@ -23,7 +23,7 @@
       "id": "p3",
       "type": "paragraph",
       "data": {
-        "text": "Když publikujete koncept, editor se zeptá, <b>Komu kapitolu zpřístupnit</b>: <b>Všem přihlášeným (výchozí)</b>, nebo <b>Jen vybraným skupinám a studentům</b> (návod <i>Upravit kapitolu</i>)."
+        "text": "Když publikujete koncept, editor se zeptá, <b>Komu kapitolu zpřístupnit</b>: <b>Zatím nikomu</b>, <b>Všem přihlášeným</b>, nebo <b>Jen vybraným skupinám a studentům</b>. Samo publikování nikomu nic nezpřístupní. Kapitola, která už zpřístupnění má, z něj vychází a potvrzením se nikomu dalšímu neotevře (návod <i>Upravit kapitolu</i>)."
       }
     },
     {
@@ -60,6 +60,8 @@
         "file": {
           "url": "/api/docs/images/chapter-access-picker.webp"
         },
+        "width": 560,
+        "height": 320,
         "alt": "Dialog Vybrat skupinu s polem Hledat skupinu podle názvu a vybranou skupinou 1. ročník VL – kruh 3",
         "caption": "Výběr skupiny při publikování",
         "withBorder": true
@@ -98,6 +100,8 @@
         "file": {
           "url": "/api/docs/images/chapter-access-panel.webp"
         },
+        "width": 1152,
+        "height": 392,
         "alt": "Panel Zpřístupnění se skupinou 1. ročník VL – kruh 3 dvakrát: jako přímé zpřístupnění s tlačítkem Odebrat a jako zpřístupnění z kurzu",
         "caption": "Panel Zpřístupnění",
         "withBorder": true
@@ -114,12 +118,12 @@
         },
         "items": [
           {
-            "content": "Zvolte <b>Přidat zpřístupnění</b>, v poli <b>Komu</b> vyberte <b>Skupině</b> (a v poli <b>Skupina</b> jednu ze svých skupin), <b>Jednomu studentovi</b> (hledáním podle jména nebo loginu), nebo <b>Všem přihlášeným</b>.",
+            "content": "Zvolte <b>Přidat zpřístupnění</b>, v poli <b>Komu</b> vyberte <b>Skupině</b> (a v poli <b>Skupina</b> jednu ze svých skupin), <b>Jednomu studentovi</b> (hledáním podle jména nebo přihlašovacího jména), nebo <b>Všem přihlášeným</b>.",
             "meta": {},
             "items": []
           },
           {
-            "content": "Volitelně vyplňte <b>Od</b> a <b>Do</b>: den „do“ platí celý, prázdné pole znamená bez omezení. Potvrďte <b>Zpřístupnit</b>. Totéž se podruhé nepřidá: když už kapitola přímé zpřístupnění pro stejného příjemce a stejné dny má, aplikace to oznámí a seznam se nezmění. Jiné dny přidají další řádek.",
+            "content": "Volitelně vyplňte <b>Od</b> a <b>Do</b>: den „do“ platí celý, prázdné pole znamená bez omezení, nedopsané datum formulář zastaví. Potvrďte <b>Zpřístupnit</b>. Totéž se podruhé nepřidá: když už kapitola přímé zpřístupnění pro stejného příjemce a stejné dny má, aplikace to oznámí a seznam se nezmění. Jiné dny přidají další řádek.",
             "meta": {},
             "items": []
           }
@@ -133,6 +137,8 @@
         "file": {
           "url": "/api/docs/images/chapter-access-add.webp"
         },
+        "width": 1152,
+        "height": 807,
         "alt": "Formulář Přidat zpřístupnění s volbou Skupině, vybranou skupinou 1. ročník VL – kruh 3 a poli Od a Do",
         "caption": "Přidání zpřístupnění skupině",
         "withBorder": true
@@ -175,7 +181,7 @@
       "id": "p14",
       "type": "paragraph",
       "data": {
-        "text": "Kdo kapitolu číst nesmí, ji nenajde ve výpisu ani v hledání a na její adrese uvidí, že kapitola neexistuje; stejně tak obrázky a kvízy kapitoly. Skupina jiného učitele se v panelu ukáže jen jako <i>Skupina jiného učitele</i>. Kapitolu můžete i nasdílet kolegovi v panelu <b>Spolupracovníci</b>: s právem <b>Sdílet</b> ji přidá do svých kurzů, s právem <b>Upravovat</b> ji navíc upravuje."
+        "text": "Kdo kapitolu číst nesmí, ji nenajde ve výpisu ani v hledání a na její adrese uvidí jen stránku <i>Tento obsah nemůžete otevřít</i>; stejně tak obrázky a kvízy kapitoly. Skupina jiného učitele se v panelu ukáže jen jako <i>Skupina jiného učitele</i>. Kapitolu můžete i nasdílet kolegovi v panelu <b>Spolupracovníci</b>: s právem <b>Sdílet</b> ji přidá do svých kurzů, s právem <b>Upravovat</b> ji navíc upravuje."
       }
     }
   ]

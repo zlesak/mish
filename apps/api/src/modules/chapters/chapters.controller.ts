@@ -41,7 +41,8 @@ import {
 } from './chapter';
 import { permissionCheck, readableChapterFilter, type AccessCheck } from './access';
 import { ChapterLoader } from './chapter.loader';
-import { ChaptersService, type ChapterPublication, type Shareable } from './chapters.service';
+import { ChapterListing, type Shareable } from './chapter-listing';
+import { ChaptersService, type ChapterPublication } from './chapters.service';
 
 /** Query parameters: 400 REQUEST_INVALID naming the parameter (shape after authorization, like the body). */
 function parseQuery<S extends z.ZodType>(schema: S, raw: unknown): z.output<S> {
@@ -60,6 +61,7 @@ const chapterOf = (resource: ResourceFacts) => resource.entity as ChapterDocumen
 export class ChaptersController {
   constructor(
     private readonly chapters: ChaptersService,
+    private readonly listing: ChapterListing,
     @Inject(KIT_MATRIX) private readonly matrix: PermissionMatrix,
   ) {}
 
@@ -81,7 +83,7 @@ export class ChaptersController {
       query.hasIssues === true
         ? actionFilter(this.matrix, 'chapter.list-issues', principal)
         : readableChapterFilter(this.matrix, principal);
-    return this.chapters.list(query, access, principal, query.shareable === true ? this.shareable(principal) : 'all');
+    return this.listing.list(query, access, principal, query.shareable === true ? this.shareable(principal) : 'all');
   }
 
   /**

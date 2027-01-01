@@ -249,7 +249,7 @@ export type MultipleChoiceQuestion = QuestionBase & {
 export type OpenTextQuestion = QuestionBase & {
   type: 'OPEN_TEXT';
   /**
-   * Nápověda v poli pro odpověď.
+   * Nápověda učitele k odpovědi (prostý text); student ji čte u pole odpovědi. Není součástí klíče.
    * @maxLength 500
    */
   placeholder?: string;
@@ -818,6 +818,9 @@ export const MoodleImportSummaryMode = {
   append: 'append',
 } as const;
 
+/**
+ * Parametry textu; u stránky `title` = její název v knize, má-li ho.
+ */
 export type MoodleImportSummarySkippedItemParams = { [key: string]: unknown };
 
 export type MoodleImportSummarySkippedItem = {
@@ -829,6 +832,7 @@ export type MoodleImportSummarySkippedItem = {
   code: string;
   /** Místo v archivu (cesta souboru nebo položka manifestu). */
   source?: string;
+  /** Parametry textu; u stránky `title` = její název v knize, má-li ho. */
   params?: MoodleImportSummarySkippedItemParams;
 };
 
@@ -1247,7 +1251,9 @@ export const getListQuizzesUrl = (params?: ListQuizzesParams) => {
  *
  * Výpis obsahuje jen kvízy, které čtenář smí vidět, ostatní vynechá i z `total` (filtr, ne `403`):
  * student publikované kvízy přístupných kapitol a publikované kvízy bez kapitoly (Q11 A), učitel všechny
- * včetně cizích konceptů (Q10 A), správce všechny (ADR 0006 R49).
+ * včetně cizích konceptů (Q10 A), správce všechny (ADR 0006 R49). Bez `hasIssues=true` jsou řádky právě ty
+ * kvízy, které čtenář otevře přes `getQuizSummary`; `hasIssues=true` z nich vybírá jen kvízy s nálezem, učiteli
+ * jen vlastní.
  * @summary Stránkovaný výpis kvízů
  */
 export const listQuizzes = async (
@@ -1296,7 +1302,9 @@ export type ListQuizzesQueryError = Problem;
  *
  * Výpis obsahuje jen kvízy, které čtenář smí vidět, ostatní vynechá i z `total` (filtr, ne `403`):
  * student publikované kvízy přístupných kapitol a publikované kvízy bez kapitoly (Q11 A), učitel všechny
- * včetně cizích konceptů (Q10 A), správce všechny (ADR 0006 R49).
+ * včetně cizích konceptů (Q10 A), správce všechny (ADR 0006 R49). Bez `hasIssues=true` jsou řádky právě ty
+ * kvízy, které čtenář otevře přes `getQuizSummary`; `hasIssues=true` z nich vybírá jen kvízy s nálezem, učiteli
+ * jen vlastní.
  * @summary Stránkovaný výpis kvízů
  */
 export function useListQuizzes<TData = Awaited<ReturnType<typeof listQuizzes>>, TError = Problem>(
@@ -1323,7 +1331,9 @@ export function useListQuizzes<TData = Awaited<ReturnType<typeof listQuizzes>>, 
  *
  * Výpis obsahuje jen kvízy, které čtenář smí vidět, ostatní vynechá i z `total` (filtr, ne `403`):
  * student publikované kvízy přístupných kapitol a publikované kvízy bez kapitoly (Q11 A), učitel všechny
- * včetně cizích konceptů (Q10 A), správce všechny (ADR 0006 R49).
+ * včetně cizích konceptů (Q10 A), správce všechny (ADR 0006 R49). Bez `hasIssues=true` jsou řádky právě ty
+ * kvízy, které čtenář otevře přes `getQuizSummary`; `hasIssues=true` z nich vybírá jen kvízy s nálezem, učiteli
+ * jen vlastní.
  * @summary Stránkovaný výpis kvízů
  */
 export function useListQuizzes<TData = Awaited<ReturnType<typeof listQuizzes>>, TError = Problem>(
@@ -1350,7 +1360,9 @@ export function useListQuizzes<TData = Awaited<ReturnType<typeof listQuizzes>>, 
  *
  * Výpis obsahuje jen kvízy, které čtenář smí vidět, ostatní vynechá i z `total` (filtr, ne `403`):
  * student publikované kvízy přístupných kapitol a publikované kvízy bez kapitoly (Q11 A), učitel všechny
- * včetně cizích konceptů (Q10 A), správce všechny (ADR 0006 R49).
+ * včetně cizích konceptů (Q10 A), správce všechny (ADR 0006 R49). Bez `hasIssues=true` jsou řádky právě ty
+ * kvízy, které čtenář otevře přes `getQuizSummary`; `hasIssues=true` z nich vybírá jen kvízy s nálezem, učiteli
+ * jen vlastní.
  * @summary Stránkovaný výpis kvízů
  */
 export function useListQuizzes<TData = Awaited<ReturnType<typeof listQuizzes>>, TError = Problem>(
@@ -1369,7 +1381,9 @@ export function useListQuizzes<TData = Awaited<ReturnType<typeof listQuizzes>>, 
  *
  * Výpis obsahuje jen kvízy, které čtenář smí vidět, ostatní vynechá i z `total` (filtr, ne `403`):
  * student publikované kvízy přístupných kapitol a publikované kvízy bez kapitoly (Q11 A), učitel všechny
- * včetně cizích konceptů (Q10 A), správce všechny (ADR 0006 R49).
+ * včetně cizích konceptů (Q10 A), správce všechny (ADR 0006 R49). Bez `hasIssues=true` jsou řádky právě ty
+ * kvízy, které čtenář otevře přes `getQuizSummary`; `hasIssues=true` z nich vybírá jen kvízy s nálezem, učiteli
+ * jen vlastní.
  * @summary Stránkovaný výpis kvízů
  */
 export function useListQuizzes<TData = Awaited<ReturnType<typeof listQuizzes>>, TError = Problem>(

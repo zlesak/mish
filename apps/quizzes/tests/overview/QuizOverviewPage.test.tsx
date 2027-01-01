@@ -98,7 +98,11 @@ describe('overview of a quiz', () => {
     expect(bands).toHaveLength(10);
     expect(within(bands[6]!).getByText('3')).toBeTruthy();
     expect(within(bands[6]!).getByRole('rowheader').textContent).toBe(
-      t('overview.distribution.range', { from: 60, to: 70 }),
+      t('overview.distribution.range', { from: 60, to: 69 }),
+    );
+    // #1000: bands that do not share a bound.
+    expect(within(bands[9]!).getByRole('rowheader').textContent).toBe(
+      t('overview.distribution.range', { from: 90, to: 100 }),
     );
 
     const questions = screen.getByRole('table', { name: t('overview.questions.caption') });
@@ -109,7 +113,7 @@ describe('overview of a quiz', () => {
     expect(within(second).getByText(/25\s?%/)).toBeTruthy();
     expect(within(second).getByText(/50\s?%/)).toBeTruthy();
     expect(screen.getByRole('link', { name: t('overview.studentsLink') }).getAttribute('href')).toBe(
-      '/quizzes/results?quiz=q1',
+      '/quizzes/q1/results/students',
     );
   });
 
@@ -124,9 +128,8 @@ describe('overview of a quiz', () => {
   it('another teacher (403) gets the load error without Zkusit znovu: asking again would not help', async () => {
     answer = () => problem(403, 'NOT_PERMITTED');
     render(remote(i18n, '/quizzes/q1/results'));
-    expect(await screen.findByText(t('overview.error'))).toBeTruthy();
+    expect(await screen.findByRole('heading', { level: 1, name: i18n.t('common:unavailable.title') })).toBeTruthy();
     expect(screen.queryByRole('button', { name: t('common.retry') })).toBeNull();
-    expect(screen.getByRole('heading', { level: 1, name: t('overview.title') })).toBeTruthy();
   });
 
   // The page retries an outage twice with the query's backoff (1 s, 2 s) before it says so: waits on that state, not a race.
@@ -152,7 +155,7 @@ describe('overview of a quiz', () => {
       expect([impact.has('groupId'), impact.has('courseId')]).toEqual([false, false]);
       expect(await screen.findByText(t('overview.study.wholeQuiz'))).toBeTruthy();
       expect(screen.getByRole('link', { name: t('overview.studentsLink') }).getAttribute('href')).toBe(
-        '/quizzes/results?quiz=q1&group=g1&course=k1',
+        '/quizzes/q1/results/students?group=g1&course=k1',
       );
       expect(await screen.findByText(t('overview.scope.note'))).toBeTruthy();
     });
@@ -244,7 +247,7 @@ describe('overview of a quiz', () => {
       ] as const) {
         answer = () => problem(status, code);
         render(remote(i18n, '/quizzes/q1/results?group=g1'));
-        expect(await screen.findByText(t('overview.error')), String(status)).toBeTruthy();
+        expect(await screen.findByText(i18n.t('common:unavailable.title')), String(status)).toBeTruthy();
         expect(screen.queryByText(t('results.scopeGone.title')), String(status)).toBeNull();
         // It asked once more without the filter to tell the two apart.
         expect(requests('/api/results/overview').some((u) => !u.searchParams.has('groupId'))).toBe(true);

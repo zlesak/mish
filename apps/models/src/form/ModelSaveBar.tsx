@@ -1,7 +1,8 @@
 // The save bar of the form: the state of the model, what the check found, and the buttons of a save.
-import type { Ref } from 'react';
+import { useCallback, useRef, type Ref } from 'react';
 import { useTranslation } from '@mish/i18n';
 import { Button } from '@mish/ui/button';
+import { FindingList, type CheckItem } from '@mish/ui/check-panel';
 import { Notification } from '@mish/ui/notification';
 import { SaveBar } from '@mish/ui/save-bar';
 import { StatusBadge } from '@mish/ui/status-badge';
@@ -13,14 +14,13 @@ export function ModelSaveBar({
   ref,
   baseId,
   state,
-  editing,
   published,
   publishUnknown,
-  blocked,
+  sending,
   takesLong,
-  errors,
-  warnings,
   pending,
+  refusals,
+  findings,
   files,
   onCancel,
   onSaveDraft,
@@ -29,15 +29,16 @@ export function ModelSaveBar({
   ref: Ref<HTMLDivElement>;
   baseId: string;
   state: SaveState;
-  editing: boolean;
   published: boolean;
   publishUnknown: boolean;
-  blocked: boolean;
+  /** A save or the check before it is on its way. */
+  sending: boolean;
   takesLong: boolean;
-  /** How many the check found, and how many files are still checked. */
-  errors: number;
-  warnings: number;
+  /** How many files are still checked. */
   pending: number;
+  /** The refused presses of a save, and the errors that refused them. */
+  refusals: number;
+  findings: readonly CheckItem[];
   files: { count: number; size: number };
   onCancel: () => void;
   onSaveDraft: () => void;
@@ -45,6 +46,20 @@ export function ModelSaveBar({
 }) {
   const { t } = useTranslation('models');
   const sizeText = useSizeText();
+  const pressedRef = useRef<HTMLElement>(null);
+  // Stable: a new function would take the focus again at every render.
+  const takeFocus = useCallback((node: HTMLDivElement) => {
+    node.focus();
+    // The notice goes once its reasons do: the keyboard goes back to the button that was refused.
+    return () => {
+      if (!node.contains(document.activeElement)) return;
+      const button = pressedRef.current;
+      // After the commit: a focus inside it is refused by React, and a form that was left has no button any more.
+      queueMicrotask(() => {
+        if (button?.isConnected && document.activeElement === document.body) button.focus();
+      });
+    };
+  }, []);
   const { saving, checking, impact } = state;
   const checks = (button: 'draft' | 'main') => checking === button && impact === null;
   const pendingLabel = saving ? t('form.saving') : t('form.impact.checking');
@@ -60,64 +75,83 @@ export function ModelSaveBar({
             tone={published ? 'success' : 'neutral'}
             label={published ? t('state.published') : publishUnknown ? t('state.unknown') : t('state.draft')}
           />
-          <span className={errors ? styles.barErrors : warnings ? styles.barWarnings : undefined}>
-            {t('form.checkSummary', { errors: errors, warnings: warnings })}
-          </span>
         </>
       }
       summary={
         <>
-          <span>{t('form.files', { count: files.count, size: sizeText(files.size) })}</span>
+          {files.count > 0 ? <span>{t('form.files', { count: files.count, size: sizeText(files.size) })}</span> : null}
           {pending > 0 ? <span>{t('form.checking', { count: pending })}</span> : null}
         </>
       }
       // The slow save is said here: in sight from wherever "Uložit" was pressed (#764).
       notices={
-        takesLong ? (
-          <Notification tone="warning" title={t('common:save.slow.title')}>
-            <p>{t('common:save.slow.text')}</p>
-          </Notification>
-        ) : null
+        <>
+          {takesLong ? (
+            <Notification tone="warning" title={t('common:save.slow.title')}>
+              <p>{t('common:save.slow.text')}</p>
+            </Notification>
+          ) : null}
+          {refusals > 0 ? (
+            // A new one for every refused press, so that it takes the focus again.
+            <div key={refusals} ref={takeFocus} tabIndex={-1}>
+              <Notification tone="danger" title={t('form.blocked')}>
+                <FindingList items={findings} />
+              </Notification>
+            </div>
+          ) : null}
+        </>
       }
       hint={
-        <p id={`${baseId}-blocked`} className={styles.barHint}>
-          {pending > 0 ? t('form.publishAfterCheck') : errors > 0 ? t('form.fixErrors') : ''}
+        <p id={`${baseId}-who`} className={styles.barHint}>
+          {published || refusals > 0 ? '' : t('whoSees')}
         </p>
       }
       more={[
         {
           id: 'cancel',
-          label: t('common.cancel'),
+          label: t('form.discard'),
           onAction: onCancel,
           control: (
             <Button variant="quiet" onPress={onCancel}>
-              {t('common.cancel')}
+              {t('form.discard')}
             </Button>
           ),
         },
       ]}
     >
+      {published ? null : (
+        <Button
+          key="draft"
+          variant="secondary"
+          data-save-button="draft"
+          // #764: a disabled button loses the focus to <body>; the pending one takes no press as it is.
+          isDisabled={sending && !draftWaits}
+          isPending={draftWaits}
+          pendingLabel={pendingLabel}
+          onPress={(e) => {
+            pressedRef.current = e.target as HTMLElement;
+            onSaveDraft();
+          }}
+        >
+          {t('form.saveDraft')}
+        </Button>
+      )}
+      {/* NAV-028: a published model is only saved. One node with "Publikovat", so the keyboard stays on it when the
+          model turns out published under the open form. */}
       <Button
-        variant="secondary"
-        data-save-button="draft"
-        // #764: a disabled button loses the focus to <body>; the pending one takes no press as it is.
-        isDisabled={blocked && !draftWaits}
-        isPending={draftWaits}
+        key="main"
+        data-save-button={published ? 'draft' : 'main'}
+        isDisabled={sending && !(published ? draftWaits : mainWaits)}
+        isPending={published ? draftWaits : mainWaits}
         pendingLabel={pendingLabel}
-        onPress={onSaveDraft}
-        aria-describedby={`${baseId}-blocked`}
+        onPress={(e) => {
+          pressedRef.current = e.target as HTMLElement;
+          if (published) onSaveDraft();
+          else onPublish();
+        }}
+        aria-describedby={published ? undefined : `${baseId}-who`}
       >
-        {editing ? t('form.save') : t('form.saveDraft')}
-      </Button>
-      <Button
-        data-save-button="main"
-        isDisabled={blocked && !mainWaits}
-        isPending={mainWaits}
-        pendingLabel={pendingLabel}
-        onPress={onPublish}
-        aria-describedby={`${baseId}-blocked`}
-      >
-        {t('form.publish')}
+        {published ? t('form.save') : t('form.publish')}
       </Button>
     </SaveBar>
   );

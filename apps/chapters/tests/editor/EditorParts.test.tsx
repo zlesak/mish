@@ -87,10 +87,10 @@ describe('PublishDialog', () => {
     choice: DEFAULT_CHOICE,
     choiceProblem: null,
     refusal: null,
-    choiceBlocked: true,
+    readers: null,
     onChoiceChange: () => undefined,
     onChoiceProblem: () => undefined,
-    onBlockedChange: () => undefined,
+    onReadersChange: () => undefined,
     onPublish: () => undefined,
   };
 
@@ -100,7 +100,7 @@ describe('PublishDialog', () => {
     const confirm = await screen.findByRole('button', { name: t('editor.publishDialog.confirmPlain') });
     expect(disabled(confirm)).toBe(false);
     await user().click(confirm);
-    expect(onPublish).toHaveBeenCalledWith({ blocks: [] }, undefined);
+    expect(onPublish).toHaveBeenCalledWith({ blocks: [] });
   });
 
   it('"Zpět" and Escape close it', async () => {
@@ -137,7 +137,7 @@ describe('DeleteChapterDialog', () => {
   it('says how many more quizzes there are only when the list does not name them all', async () => {
     show(<DeleteChapterDialog {...props} />);
     expect(await screen.findByText('Druhý kvíz')).toBeTruthy();
-    expect(screen.getAllByRole('listitem')).toHaveLength(2);
+    expect(screen.getByText('Druhý kvíz').closest('ul')!.children).toHaveLength(2);
     cleanup();
     quizzes.total = 5;
     show(<DeleteChapterDialog {...props} />);
@@ -165,6 +165,7 @@ describe('EditorActionBar', () => {
     dirty: false,
     saving: null,
     subchapters: 2,
+    check: null,
     models: 5,
     previewing: false,
     takesLong: false,

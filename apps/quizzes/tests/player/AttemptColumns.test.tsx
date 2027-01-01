@@ -29,10 +29,42 @@ afterEach(() => {
 
 const show = () =>
   render(
-    <AttemptColumns bar="bar" messages={null} foot={<button type="button">next</button>} model={null}>
+    <AttemptColumns bar="bar" messages={null} foot={<button type="button">next</button>} model={null} quizModel={false}>
       <button type="button">under</button>
     </AttemptColumns>,
   );
+
+describe('the panel beside the model of a question (#995)', () => {
+  const view = (model: string | null) => (
+    <AttemptColumns bar="bar" messages="notice" foot="foot" model={model} quizModel>
+      <button type="button">answer</button>
+    </AttemptColumns>
+  );
+  const wide = () =>
+    vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener: () => {}, removeEventListener: () => {} }));
+
+  it('is folded by the handle until another question is shown', () => {
+    wide();
+    const page = render(view('q1'));
+    const layout = page.container.firstElementChild!;
+    expect(screen.getByRole('separator')).toBeTruthy();
+    act(() => screen.getByRole('button', { expanded: true }).click());
+    expect(layout.hasAttribute('data-folded')).toBe(true);
+    page.rerender(view('q2'));
+    expect(layout.hasAttribute('data-folded')).toBe(false);
+    page.rerender(view('q1'));
+    expect(layout.hasAttribute('data-folded')).toBe(false);
+  });
+
+  it.each([
+    ['a question without a model', null],
+    ['one column', 'q1'],
+  ])('has no edge: %s', (_, model) => {
+    if (model === null) wide();
+    render(view(model));
+    expect(screen.queryByRole('separator')).toBeNull();
+  });
+});
 
 describe('the layout of an attempt', () => {
   it('scrolls a focused control out from under the foot that sticks', () => {

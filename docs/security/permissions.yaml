@@ -26,8 +26,8 @@
 #     D8 #11  https://github.com/zlesak/mish/issues/11#issuecomment-7230037576
 #     Obsah:
 #     D1 cizí kapitolu, model a kvíz upravuje, publikuje, maže a předává jen vlastník a správce;
-#     D2 admin nezahrnuje teacher; D5 publikování kapitoly samo založí zpřístupnění „všem
-#     přihlášeným“; D6 oprávnění používají ownerId, creatorId je historický autor;
+#     D2 admin nezahrnuje teacher; D5 (změněno v #990) publikování kapitoly samo nikomu nic
+#     nezpřístupní; D6 oprávnění používají ownerId, creatorId je historický autor;
 #     D7 koncept a kapitola/kurz bez zpřístupnění jsou pro studenta 404; D8 bez migrace dat.
 #   - ADR 0005 „Obsah v1“ (docs/adr/0005-obsah-v1.md, rozhodnutí uživatele 28. 11. 2026):
 #     R35 učitel vidí všechny kapitoly včetně konceptů (Q10 pro kapitoly, varianta A); R36 i DELETE
@@ -321,8 +321,8 @@ objects:
           Výpis a hledání vracejí jen kapitoly, které čtenář smí číst (filtr, ne 403). Detail
           kapitoly nikdy nevrací klíč odpovědí kvízů (#73).
         change: >-
-          Dnes vidí každou kapitolu každý přihlášený. Publikování kapitoly samo založí zpřístupnění
-          „všem přihlášeným“ (D5, CRS-013), takže bez dalšího nastavení je chování stejné jako dnes.
+          Dnes vidí každou kapitolu každý přihlášený. Nově publikovanou kapitolu uvidí student až se
+          zpřístupněním, které zvolí učitel (CRS-013, #990).
       read-own:
         operations: [listChapters, getChapter, getChapterSummary, searchChapters]
         basis: ['#47', '#119']
@@ -371,9 +371,9 @@ objects:
         cells:
           teacher: { effect: allow, when: [owner] }
         note: >-
-          Platí i pro zrušení publikování. Přechod do published založí zpřístupnění „všem
-          přihlášeným“, pokud ho kapitola nemá (D5); s volbou „vybraným“ (#248, CRS-023) místo něj
-          zpřístupnění zvoleným skupinám a studentům týmž zápisem. Buňky se nemění: kdo smí publikovat
+          Platí i pro zrušení publikování. Přechod do published sám nic nezpřístupní (CRS-013, #990);
+          s volbou „všem přihlášeným“ nebo „vybraným“ (#248, CRS-023) vzniknou zvolená zpřístupnění
+          týmž zápisem. Buňky se nemění: kdo smí publikovat
           (vlastník učitel, správce), smí i spravovat zpřístupnění (access-grant.manage).
       publish-others:
         operations: [publishChapter, unpublishChapter]
@@ -726,6 +726,7 @@ objects:
         basis: ['#58']
         cells:
           teacher: { effect: allow, when: [owner], note: 'koncept i publikovaný' }
+          admin:   { effect: allow, when: [owner], note: 'i bez role teacher: svůj kvíz čte celý přes getQuiz a smí ho předat (#955)' }
       read-others:
         operations: [listQuizzes, getQuizSummary]
         basis: ['#58', '#119', 'ADR 0006 R49']
@@ -882,14 +883,14 @@ objects:
     contract: docs/api/assessment.yaml
     actions:
       read-own:
-        operations: [listQuizResults, getQuizResult, getQuizResultSummary]
+        operations: [listQuizResults, listQuizResultStudents, getQuizResult, getQuizResultSummary]
         basis: [AUTH-014, AUTH-015]
         cells:
           student: { effect: allow, when: [self] }
           teacher: { effect: allow, when: [self] }
           admin:   { effect: allow, when: [self] }
       read-others:
-        operations: [listQuizResults, getQuizResult, getQuizResultSummary]
+        operations: [listQuizResults, listQuizResultStudents, getQuizResult, getQuizResultSummary]
         basis: [AUTH-014, ASM-055, '#56', 'ADR 0006 R49']
         cells:
           student: { effect: deny }
@@ -1081,6 +1082,15 @@ objects:
         cells:
           teacher: { effect: allow, when: [group-owner, group-manual] }
           admin:   { effect: allow, when: [group-manual] }
+      change-owner:
+        operations: [changeGroupOwner]
+        basis: ['#113', '#1025', CRS-043]
+        cells:
+          admin: { effect: allow, when: [group-manual] }
+        note: >-
+          Mění jen ownerId; nový vlastník je známý uživatel s rolí teacher (user.read-teachers). Členové, kód pro zápis
+          i zpřístupnění skupiny zůstávají.
+        change: Nové.
       join-by-code:
         operations: [joinGroup]
         basis: ['#120', CRS-017, CRS-018, 'ADR 0007 R62', S5]

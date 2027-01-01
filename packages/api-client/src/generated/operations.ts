@@ -152,6 +152,9 @@ export const MoodleImportSummaryMode = {
   append: 'append',
 } as const;
 
+/**
+ * Parametry textu; u stránky `title` = její název v knize, má-li ho.
+ */
 export type MoodleImportSummarySkippedItemParams = { [key: string]: unknown };
 
 export type MoodleImportSummarySkippedItem = {
@@ -163,6 +166,7 @@ export type MoodleImportSummarySkippedItem = {
   code: string;
   /** Místo v archivu (cesta souboru nebo položka manifestu). */
   source?: string;
+  /** Parametry textu; u stránky `title` = její název v knize, má-li ho. */
   params?: MoodleImportSummarySkippedItemParams;
 };
 

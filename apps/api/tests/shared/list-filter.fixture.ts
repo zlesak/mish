@@ -41,12 +41,12 @@ export async function matched(t: TestDatabase, name: string, filter: unknown): P
  * `pendingFilterFor` call of the API uses an operation that is neither here nor among its exceptions.
  */
 export const LIST_OPERATIONS = {
-  assessment: ['listQuizResults', 'listMyAttempts', 'getQuizAttemptState'],
+  assessment: ['listQuizResults', 'listQuizResultStudents', 'listMyAttempts', 'getQuizAttemptState'],
   chapters: ['getChapter', 'getChapterVersion', 'searchChapters', 'listChapters'],
   courses: ['listGroups', 'listCourses'],
   models: ['listModels', 'listModelsByIds', 'downloadModelPicture'],
   operations: ['listOperations'],
-  quizzes: ['listQuizzes'],
+  quizzes: ['listQuizzes', 'getQuizSummary'],
 } as const;
 
 /** An alternative of the real matrix that a module did not know would match nothing without a sound. */

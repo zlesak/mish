@@ -12,7 +12,6 @@ import {
   cellTransform,
   awayFaces,
   cellsOf,
-  composeLatin,
   cubeLabel,
   cubeTransform,
   currentView,
@@ -21,16 +20,16 @@ import {
   termsOf,
   turned,
   validOrientation,
-  viewText,
   type CameraTurn,
   type CubeCell,
   type CubeFace,
   type CubeView,
-  type LatinTerm,
   type ViewOrientation,
 } from './cubeGeometry';
 import { TIP_DELAY_MS } from './useHoverIntent';
+import { useViewNames } from './viewNames';
 import { IconButton, PadIcon } from './ViewerControls';
+import { NO_KEYBOARD, useMediaQuery } from './useMediaQuery';
 import styles from './ModelViewer.module.css';
 
 /** What the viewer tells the cube. */
@@ -131,6 +130,7 @@ function writeCurrent(cube: HTMLElement | null, id: string | null, last: { curre
  */
 export function ViewCube({ actions, orientation, inert, ref }: ViewCubeProps) {
   const { t } = useTranslation('viewer');
+  const noKeyboard = useMediaQuery(NO_KEYBOARD);
   const cubeRef = useRef<HTMLDivElement>(null);
   const facesRef = useRef<Partial<Record<ViewPreset, HTMLButtonElement | null>>>({});
   const buttonsRef = useRef<Record<string, HTMLButtonElement | null>>({});
@@ -153,13 +153,13 @@ export function ViewCube({ actions, orientation, inert, ref }: ViewCubeProps) {
   const pointTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
   const shown = dismissed ? null : (focused ?? pointed);
 
-  // On mount and whenever the cube comes back from collapsed: it shows the camera's current turn.
+  // On mount and whenever the cube comes back (from collapsed, with an orientation): the camera's current turn.
   useLayoutEffect(() => {
     writeTurn(cubeRef.current, turnRef.current);
     writeLabels(facesRef.current, turnRef.current);
     currentRef.current.current = null;
     writeCurrent(cubeRef.current, currentView(turnRef.current), currentRef.current);
-  }, [open]);
+  }, [open, termsOn]);
 
   useEffect(() => () => clearTimeout(pointTimerRef.current), []);
 
@@ -207,54 +207,17 @@ export function ViewCube({ actions, orientation, inert, ref }: ViewCubeProps) {
     return () => document.removeEventListener('keydown', onKey);
   }, [shown]);
 
-  // Each key written out (not built from the term): the i18n check finds the texts in use by their keys.
-  const words: Record<LatinTerm, { name: string; stem: string; abbr: string }> = {
-    anterior: {
-      name: t('cube.term.anterior.name'),
-      stem: t('cube.term.anterior.stem'),
-      abbr: t('cube.term.anterior.abbr'),
-    },
-    posterior: {
-      name: t('cube.term.posterior.name'),
-      stem: t('cube.term.posterior.stem'),
-      abbr: t('cube.term.posterior.abbr'),
-    },
-    sinister: {
-      name: t('cube.term.sinister.name'),
-      stem: t('cube.term.sinister.stem'),
-      abbr: t('cube.term.sinister.abbr'),
-    },
-    dexter: { name: t('cube.term.dexter.name'), stem: t('cube.term.dexter.stem'), abbr: t('cube.term.dexter.abbr') },
-    cranialis: {
-      name: t('cube.term.cranialis.name'),
-      stem: t('cube.term.cranialis.stem'),
-      abbr: t('cube.term.cranialis.abbr'),
-    },
-    caudalis: {
-      name: t('cube.term.caudalis.name'),
-      stem: t('cube.term.caudalis.stem'),
-      abbr: t('cube.term.caudalis.abbr'),
-    },
-  };
-  /** The Latin name of a view ("Cranioanterior"), only with an orientation. */
-  const latinName = (view: CubeView) =>
-    termsOn
-      ? composeLatin(termsOf(view.vector, termsOn), (term, form) => words[term][form === 'stem' ? 'stem' : 'name'])
-      : null;
+  const { words, latinName, fromName } = useViewNames(termsOn);
   const viewName = (view: CubeView) => {
-    const latin = latinName(view);
-    const axis = viewText(view.vector);
-    if (!latin) return t('controls.viewFrom', { axis });
+    if (!termsOn) return '';
+    const name = t('controls.viewNamed', { from: fromName(view), latin: latinName(view).toLowerCase() });
     // A face shows its abbreviation as text; the name has it as a word of its own (WCAG 2.5.3, label in name).
-    const [first] = termsOn ? termsOf(view.vector, termsOn) : [];
-    return view.kind === 'face' && first
-      ? t('controls.viewNamedLabel', { name: latin, label: words[first].abbr, axis })
-      : t('controls.viewNamed', { name: latin, axis });
+    const [first] = termsOf(view.vector, termsOn);
+    return view.kind === 'face' && first ? t('controls.viewNamedLabel', { name, label: words[first].abbr }) : name;
   };
   const viewById = (id: string) => CUBE_VIEWS.find((view) => view.id === id)!;
-  /** The text on a face: its axis, with an orientation the abbreviation of its Latin direction. */
-  const faceText = (face: CubeFace) =>
-    termsOn ? words[termsOf(viewById(face.preset).vector, termsOn)[0]!].abbr : face.text;
+  /** The text on a face: the abbreviation of its Latin direction. */
+  const faceText = (face: CubeFace) => (termsOn ? words[termsOf(viewById(face.preset).vector, termsOn)[0]!].abbr : '');
   const faceName = (preset: ViewPreset) => viewName(viewById(preset));
   /** Shows the caption of `control` while it is pointed at or holds the focus. */
   const captionOf = (control: CubeControl) => ({
@@ -308,7 +271,7 @@ export function ViewCube({ actions, orientation, inert, ref }: ViewCubeProps) {
     const target = viewById(id);
     const key = target.kind === 'face' ? SHORTCUT_LABELS[`view:${id as ViewPreset}`] : null;
     // Edges and corners have no key of their own: the name alone.
-    return key ? t('controls.shortcut', { label: faceName(id as ViewPreset), key }) : viewName(target);
+    return key && !noKeyboard ? t('controls.shortcut', { label: faceName(id as ViewPreset), key }) : viewName(target);
   };
 
   // Roving focus (#290): the arrow keys and PageUp/PageDown move between the 26 views, along the model's axes.
@@ -337,6 +300,32 @@ export function ViewCube({ actions, orientation, inert, ref }: ViewCubeProps) {
       captionOf(`view:${target.id}`).onPointerLeave();
     },
   });
+
+  // #1001: without an orientation no side of the model has a name, so only the default view is offered.
+  if (!termsOn) {
+    return (
+      <div
+        className={styles.viewCube}
+        inert={inert}
+        data-open={false}
+        data-scene-overlay=""
+        data-callout-obstacle=""
+        data-tip-anchor=""
+      >
+        <span className={styles.cubeCorner} data-corner="end">
+          <IconButton
+            variant="quiet"
+            className={`${styles.cubeTool} ${styles.cubeToggle}`}
+            label={t('controls.reset')}
+            shortcut="reset"
+            onPress={reset}
+          >
+            <PadIcon name="reset" />
+          </IconButton>
+        </span>
+      </div>
+    );
+  }
 
   return (
     <div

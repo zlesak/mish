@@ -1,6 +1,6 @@
 {
   "id": "quiz-create",
-  "title": "Vytvořit kvíz",
+  "title": "Nový kvíz",
   "area": "quiz",
   "roles": ["teacher", "admin"],
   "blocks": [
@@ -29,7 +29,7 @@
         },
         "items": [
           {
-            "content": "V <b>Kvízy</b> zvolte <b>Vytvořit kvíz</b>.",
+            "content": "V <b>Kvízy</b> zvolte <b>Nový kvíz</b>.",
             "meta": {},
             "items": []
           }
@@ -43,7 +43,9 @@
         "file": {
           "url": "/api/docs/images/quiz-create-list.webp"
         },
-        "alt": "Výpis kvízů učitele s tlačítkem Vytvořit kvíz a přepínačem Vše, Moje a Moje koncepty",
+        "width": 1200,
+        "height": 440,
+        "alt": "Výpis kvízů učitele s tlačítkem Nový kvíz a přepínačem Vše, Moje a Moje koncepty",
         "caption": "Výpis kvízů učitele",
         "withBorder": true
       }
@@ -59,22 +61,22 @@
         },
         "items": [
           {
-            "content": "V části <b>Základní údaje</b> vyplňte název a popis (student ho vidí v detailu kvízu; jen prostý text).",
+            "content": "Vlevo je <b>Osnova</b> s položkou <b>Název a nastavení</b> a s otázkami (na úzkém displeji ji otevřete tlačítkem nad obsahem). V části <b>Název a nastavení</b> vyplňte název a popis (student ho vidí v detailu kvízu; jen prostý text).",
             "meta": {},
             "items": []
           },
           {
-            "content": "<b>Časový limit</b> je v minutách, 0 znamená bez limitu. <b>Nejvyšší počet pokusů</b> nechte prázdný pro neomezený počet, jinak 1 až 20.",
+            "content": "<b>Časový limit</b> je v minutách, 0 znamená bez limitu. <b>Nejvyšší počet pokusů</b> nechte prázdný pro neomezený počet, jinak 1 až 20. Hranice pro splnění je u všech kvízů 60 % bodů; studenti ji vidí před spuštěním i ve výsledku.",
             "meta": {},
             "items": []
           },
           {
-            "content": "V <b>Spjatá kapitola</b> vyberte kapitolu, u které se má kvíz ukázat v sekci Ověřte si znalosti. Kvíz bez kapitoly vidí všichni přihlášení ve výpisu kvízů. Kvíz v kapitole, kterou student nevidí (koncept), student také nevidí.",
+            "content": "V <b>Spjatá kapitola</b> vyberte kapitolu, u které se má kvíz ukázat v sekci Ověřte si znalosti; v seznamu je u kapitoly obrázek jejího výchozího modelu, autor a datum poslední úpravy. Kvíz bez kapitoly vidí všichni přihlášení ve výpisu kvízů. Kvíz v kapitole, kterou student nevidí (koncept), student také nevidí.",
             "meta": {},
             "items": []
           },
           {
-            "content": "Zapněte <b>Ukázat studentům správné odpovědi</b> jen u kvízu na procvičování. Ve výchozím stavu je vypnuto: student uvidí svou odpověď a jestli byla správně. Student, který kvíz odevzdal, může správné odpovědi předat spolužákům, proto u zkoušení nechte volbu vypnutou.",
+            "content": "Zapněte <b>Ukázat studentům správné odpovědi</b> jen u kvízu na procvičování. Ve výchozím stavu je vypnuto (podrobnosti jsou pod <b>Co přesně studenti uvidí</b>): student uvidí svou odpověď a jestli byla správně. Student, který kvíz odevzdal, může správné odpovědi předat spolužákům, proto u zkoušení nechte volbu vypnutou.",
             "meta": {},
             "items": []
           }
@@ -88,8 +90,10 @@
         "file": {
           "url": "/api/docs/images/quiz-create-basics.webp"
         },
-        "alt": "Část Základní údaje formuláře Nový kvíz: název Kosti dolní končetiny: opakování, popis, časový limit 15 minut, prázdný nejvyšší počet pokusů, spjatá kapitola a volba Ukázat studentům správné odpovědi",
-        "caption": "Základní údaje kvízu",
+        "width": 1184,
+        "height": 666,
+        "alt": "Část Název a nastavení formuláře Nový kvíz: název Kosti dolní končetiny: opakování, popis, časový limit 15 minut, prázdný nejvyšší počet pokusů, spjatá kapitola a volba Ukázat studentům správné odpovědi",
+        "caption": "Název a nastavení kvízu",
         "withBorder": true
       }
     },
@@ -112,12 +116,12 @@
         },
         "items": [
           {
-            "content": "U první otázky vyplňte <b>Text otázky</b> a možnosti a označte správnou odpověď. Další otázku přidáte výběrem druhu v poli <b>Typ nové otázky</b> a tlačítkem <b>Přidat otázku</b>. Každá otázka má <b>Body</b>; jednotlivé druhy otázek popisuje návod <i>Upravit kvíz a druhy otázek</i>.",
+            "content": "V osnově zvolte otázku 1, vyplňte <b>Text otázky</b> a možnosti a označte správnou odpověď. Mezi otázkami přecházíte osnovou nebo tlačítky na předchozí a další pod otázkou; volba <b>Celý kvíz</b> v osnově je ukáže všechny pod sebou a <b>Po otázkách</b> zase po jedné (editor si volbu pamatuje). Další otázku přidáte tlačítkem <b>Přidat otázku</b> na konci osnovy a volbou druhu. Každá otázka má <b>Body</b>; jednotlivé druhy otázek popisuje návod <i>Upravit kvíz a druhy otázek</i>.",
             "meta": {},
             "items": []
           },
           {
-            "content": "Otázky lze posouvat, duplikovat, sbalit a odstranit tlačítky v jejich záhlaví. Všechno jde i klávesnicí; po přidání nebo odstranění otázky zůstane kurzor na ní, nebo na sousední otázce.",
+            "content": "V nabídce se třemi tečkami u otázky v osnově i v záhlaví její karty je <b>Posunout nahoru</b>, <b>Posunout dolů</b>, <b>Duplikovat</b> a <b>Smazat otázku</b>. Posunout ji jde i klávesami <b>Alt + šipka nahoru</b> nebo <b>dolů</b> v osnově nebo v záhlaví karty, nebo otázku v osnově přetáhněte myší či prstem za úchyt se šesti tečkami. Po přesunutí a smazání stojí u řádku v osnově <b>Vrátit zpět</b>. Zůstává i při dalším psaní, dokud kvíz neuložíte, nepřidáte nebo neduplikujete otázku nebo něco nepřesunete či nesmažete. Všechno jde i klávesnicí; po přidání nebo smazání otázky zůstane kurzor na ní, nebo na sousední otázce.",
             "meta": {},
             "items": []
           }
@@ -131,6 +135,8 @@
         "file": {
           "url": "/api/docs/images/quiz-create-question.webp"
         },
+        "width": 1152,
+        "height": 361,
         "alt": "Karta Otázka 1 s otázkou na nejdelší kost v těle, dvěma možnostmi a označenou správnou odpovědí Stehenní kost (femur)",
         "caption": "Otázka s jednou správnou odpovědí",
         "withBorder": true
@@ -155,12 +161,12 @@
         },
         "items": [
           {
-            "content": "Panel <b>Kontrola</b> průběžně vypisuje chyby a upozornění; tlačítko <b>Ukázat</b> přenese kurzor do pole, které je špatně. Dokud jsou v panelu chyby, kvíz nejde uložit. Při víc než pěti je panel při otevření sbalený na počty, druhy a první chybu; tlačítko <b>Celý seznam</b> ho rozbalí a zase sbalí a stejné druhy se otevírají po skupinách. Po odmítnutém uložení se seznam otevře sám. Co brání jen publikování (například model otázky, který je jen koncept), uložení konceptu nebrání.",
+            "content": "Panel <b>Kontrola</b> u nového kvízu říká, co před uložením zbývá (<i>Před uložením zbývá: název, popis, otázka 1</i>); každé slovo vede do svého pole. Co je špatně, panel spočítá hned. Seznam chyb a upozornění otevřete tlačítkem <b>Celý seznam</b>; tlačítko <b>Přejít</b> v něm přenese kurzor do pole a stejné druhy se otevírají po skupinách. Když kvíz uložit nejde, po stisku tlačítka se nic neodešle, lišta vypíše důvody a chybné otázky se v osnově označí. Co brání jen publikování (například model otázky, který je jen koncept), uložení konceptu nebrání.",
             "meta": {},
             "items": []
           },
           {
-            "content": "Zvolte <b>Uložit jako koncept</b>, nebo rovnou <b>Uložit a publikovat</b>. Obě tlačítka jsou v liště u spodního okraje; když kvíz nejde uložit, lišta vypíše proč a odkaz vede do pole, které je potřeba opravit. Publikovaný kvíz se ukáže studentům ve výpisu a u kapitoly. Kdykoli později ho v detailu zvolením <b>Zrušit publikování</b> ze studentského výpisu stáhnete; kdo ho právě píše, ho dopíše a výsledky zůstanou.",
+            "content": "Zvolte <b>Uložit koncept</b>, nebo rovnou <b>Publikovat</b>. Obě tlačítka jsou v liště u spodního okraje; u konceptu lišta napíše, kdo kvíz po publikování uvidí: kvíz bez kapitoly každý, kdo je přihlášený (tlačítko <b>Spojit s kapitolou</b> přenese na pole <b>Spjatá kapitola</b>), kvíz kapitoly ten, kdo smí kapitolu číst. Když kvíz nejde uložit, lišta vypíše proč a odkaz vede do pole, které je potřeba opravit. Publikovaný kvíz se ukáže studentům ve výpisu a u kapitoly. Kdykoli později ho v detailu zvolením <b>Zrušit publikování</b> ze studentského výpisu stáhnete; kdo ho právě píše, ho dopíše a výsledky zůstanou.",
             "meta": {},
             "items": []
           }
@@ -174,8 +180,10 @@
         "file": {
           "url": "/api/docs/images/quiz-create-check.webp"
         },
-        "alt": "Sbalený panel Kontrola prázdného kvízu: počet chyb, tlačítko Celý seznam, druhy chyb a první chyba s tlačítkem Ukázat",
-        "caption": "Kontrola ukazuje, co je ještě špatně",
+        "width": 1152,
+        "height": 256,
+        "alt": "Panel Kontrola prázdného kvízu se zavřeným seznamem a tím, co před uložením zbývá",
+        "caption": "Kontrola ukazuje, co před uložením zbývá",
         "withBorder": true
       }
     },
@@ -183,7 +191,7 @@
       "id": "p13",
       "type": "paragraph",
       "data": {
-        "text": "Rozepsaný nový kvíz si editor průběžně ukládá jen v tomto prohlížeči; mezi kvízy ho uvidíte, až ho uložíte. Při odchodu s neuloženými změnami se editor zeptá: <b>Zůstat</b>, <b>Odejít bez uložení</b>, nebo <b>Uložit jako koncept</b>. Když chcete odejít dřív, než server potvrdí uložení, stránka se zeptá <i>Odejít během ukládání?</i>; když zůstanete, uvidíte, jak uložení dopadlo."
+        "text": "Rozepsaný nový kvíz si editor průběžně ukládá jen v tomto prohlížeči; mezi kvízy ho uvidíte, až ho uložíte. Při odchodu s neuloženými změnami se editor zeptá: <b>Zůstat</b>, <b>Odejít bez uložení</b>, nebo <b>Uložit koncept</b>. Když chcete odejít dřív, než server potvrdí uložení, stránka se zeptá <i>Odejít během ukládání?</i>; když zůstanete, uvidíte, jak uložení dopadlo."
       }
     }
   ]

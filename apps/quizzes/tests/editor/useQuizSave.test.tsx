@@ -164,6 +164,8 @@ function editor(quiz?: QuizWithAnswers) {
       save,
       reloaded: false,
       restored: false,
+      whole: true,
+      narrow: false,
     });
     useLayoutEffect(() => void Object.assign(current, { form, save, focus }));
     return (
@@ -172,14 +174,11 @@ function editor(quiz?: QuizWithAnswers) {
           <input data-testid="name" />
         </div>
         {form.draft.questions.map((q, index) => (
-          <section key={q.uid}>
+          <section key={q.uid} data-question={q.uid}>
             <h3 tabIndex={-1} data-field={`/questions/${index}`} />
-            <button data-card-move="up" data-testid={`up-${index}`} disabled={index === 0} />
-            <button
-              data-card-move="down"
-              data-testid={`down-${index}`}
-              disabled={index === form.draft.questions.length - 1}
-            />
+            <span data-control="menu">
+              <button data-testid={`menu-${index}`} />
+            </span>
           </section>
         ))}
         <div tabIndex={-1} data-field="add-question" />
@@ -215,14 +214,14 @@ const run = (current: ReturnType<typeof editor>['current'], intent: 'save' | 'pu
 const focused = () => document.activeElement as HTMLElement;
 
 describe('the check before a save', () => {
-  it('sends nothing over a form with errors, opens the cards at fault and takes the keyboard to the notice', async () => {
+  it('sends nothing over a form with errors, leaves the chosen question and takes the keyboard to the notice', async () => {
     const { current, view } = editor(stored);
     await rename(current, '');
     await act(() => current.form.changeQuestion('k2', { ...current.form.draft.questions[1]!, text: '' }));
     await run(current, 'save');
     expect(writes()).toEqual([]);
     expect(current.save.state).toMatchObject({ blocked: 'save', refusals: 1 });
-    expect([...current.form.expanded]).toEqual(['k2']);
+    expect(current.form.current).toBeNull();
     expect(focused()).toBe(view.getByTestId('blocked'));
   });
 
@@ -271,7 +270,11 @@ describe('saving', () => {
     expect(writes().map((r) => r.line)).toEqual(['POST /api/quizzes', 'POST /api/quizzes/new1/publish']);
     expect(writes()[0]!.key).toBeTruthy();
     expect(writes()[1]!.body).toEqual({ version: 1 });
-    expect(vi.mocked(showToast)).toHaveBeenLastCalledWith({ tone: 'success', title: t('toast.published') });
+    expect(vi.mocked(showToast)).toHaveBeenLastCalledWith({
+      tone: 'success',
+      title: t('toast.published'),
+      description: t('toast.seenBy.everybody'),
+    });
   });
 
   it('text typed while it runs stays unsaved, over the stored version, and the author is told', async () => {
@@ -325,7 +328,6 @@ describe('saving', () => {
     await run(current, 'publish');
     expect(current.save.state).toMatchObject({ status: { is: 'publishFailed' }, blocked: 'publish', refusals: 0 });
     expect(current.form.refused).toMatchObject([{ pointer: '/questions/1/questionText', server: true }]);
-    expect([...current.form.expanded]).toEqual(['k2']);
     expect(onStay).toHaveBeenCalledWith(expect.objectContaining({ version: 4 }));
     expect(current.save.dirty).toBe(false);
     expect(focused()).toBe(view.getByTestId('publishFailed'));
@@ -443,7 +445,7 @@ describe('reading the current version', () => {
 });
 
 describe('the keyboard after a change of the questions', () => {
-  it('goes to the added question, to the neighbour of a removed one, and stays on the button that moved', async () => {
+  it('goes to the added question, to the neighbour of a removed one, and stays with the question that moved', async () => {
     const { current, view } = editor(stored);
     const heading = (n: number) => view.container.querySelector(`[data-field="/questions/${n}"]`);
     await act(() => current.focus.addQuestion('ORDERING'));
@@ -451,21 +453,20 @@ describe('the keyboard after a change of the questions', () => {
     expect(current.focus.announcement).toBe(t('announce.added', { n: 3 }));
     await act(() => current.focus.duplicateQuestion(0));
     expect(focused()).toBe(heading(1));
-    await act(() => current.focus.moveQuestion(1, 2));
-    expect(focused()).toBe(view.getByTestId('down-2'));
-    // At the end of the list its button is disabled: the other one.
-    await act(() => current.focus.moveQuestion(2, 3));
-    expect(focused()).toBe(view.getByTestId('up-3'));
-    await act(() => current.focus.removeQuestion(3));
+    await act(() => current.focus.moveQuestion(1, 2, 'card', 'menu'));
+    expect(focused()).toBe(view.getByTestId('menu-2'));
+    await act(() => current.focus.moveQuestion(2, 3, 'card', 'title'));
+    expect(focused()).toBe(heading(3));
+    await act(() => current.focus.removeQuestion(3, 'card'));
     expect(focused()).toBe(heading(2));
-    for (let i = 2; i >= 0; i--) await act(() => current.focus.removeQuestion(i));
+    for (let i = 2; i >= 0; i--) await act(() => current.focus.removeQuestion(i, 'card'));
     expect(focused().getAttribute('data-field')).toBe('add-question');
   });
 
-  it('goes to the field of a finding, its card opened, and to the name after the offer is gone', async () => {
+  it('goes to the field of a finding, its question chosen, and to the name after the offer is gone', async () => {
     const { current, view } = editor(stored);
     await act(() => current.focus.showFinding('/questions/1/key'));
-    expect([...current.form.expanded]).toEqual(['k2']);
+    expect(current.form.current).toBe('k2');
     expect(focused()).toBe(view.container.querySelector('[data-field="/questions/1"]'));
     await act(() => current.focus.toName());
     expect(focused()).toBe(view.getByTestId('name'));
@@ -529,6 +530,23 @@ describe('the answer comes after the editor was left', () => {
     expect(calls.at(-1)![0]).toMatchObject({ tone: 'warning', title: t(key) });
     const kept = await Promise.all((await drafts.store!.keys()).map((k) => drafts.store!.get(k)));
     expect(kept).toContainEqual(expect.objectContaining({ body: expect.objectContaining({ name: 'Poslaný' }) }));
+  });
+
+  it('a failure while an unsettled publish is said gets out, and no second message follows', async () => {
+    answers['POST /api/quizzes/q1/publish'] = () => problem(409, 'VERSION_CONFLICT');
+    const answer = gated(() => json({ ...stored, name: 'Poslaný', version: 4 }));
+    answers['PUT /api/quizzes/q1'] = answer.answer;
+    const { current, view } = editor(stored);
+    await rename(current, 'Poslaný');
+    const done = current.save.requestSave('publish');
+    await waitFor(() => expect(writes()).toHaveLength(1));
+    view.unmount();
+    vi.mocked(showToast).mockImplementationOnce(() => {
+      throw new Error('toast failed');
+    });
+    answer.release();
+    await expect(done).rejects.toThrow('toast failed');
+    expect(vi.mocked(showToast)).toHaveBeenCalledTimes(1);
   });
 
   it('saved: said with the name of the quiz', async () => {

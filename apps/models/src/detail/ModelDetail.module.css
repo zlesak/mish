@@ -79,6 +79,15 @@
   align-items: center;
 }
 
+/* Who will see the model once published: its own line under the buttons. */
+.whoSees {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--mish-color-ink-muted);
+  font-size: var(--mish-text-small-size);
+  line-height: var(--mish-text-small-line-height);
+}
+
 .actionError {
   flex-basis: 100%;
   margin: 0;
@@ -91,14 +100,9 @@
   font-weight: 600;
 }
 
-/* Under the two columns, over the full width: what the students' answers say (#613). */
-.after {
+/* From the top of the panel to its further parts. */
+.jumps {
   display: flex;
-  flex-direction: column;
-  gap: var(--mish-space-6);
-  box-sizing: border-box;
-  inline-size: 100%;
-  max-inline-size: var(--mish-size-content-max);
-  margin-inline: auto;
-  padding: var(--mish-space-6) var(--mish-space-4) var(--mish-space-12);
+  flex-wrap: wrap;
+  gap: var(--mish-space-2);
 }

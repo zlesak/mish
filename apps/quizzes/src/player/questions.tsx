@@ -3,9 +3,12 @@
 // the keyboard alone (#39). Texts of the quiz are plain text and rendered as text, never as HTML (R42, S12). An answer is
 // reported on every change (`onChange`, saved at once) or, for the open answer while typing, as a draft that is saved
 // after a pause and when the field is left (ASM-014).
-import { useCallback, useEffect, useId, useRef, useState, use } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, use, type ReactElement } from 'react';
 import { useParams } from 'react-router';
 import { useTranslation } from '@mish/i18n';
+import { useWideLayout } from '@mish/remote-kit/scene-layout';
+import { SMALL_BAR_QUERY } from './AttemptColumns';
+import { Button } from '@mish/ui/button';
 import type {
   AttemptQuestion,
   MatchingAttemptQuestion,
@@ -17,7 +20,7 @@ import type {
   TextureClickAttemptQuestion,
 } from '@mish/api-client/assessment';
 import { LazySection, lazyRetry, Notification } from '@mish/ui/notification';
-import { SceneWait, useSceneBox } from './sceneStage';
+import { SceneWait, useNoModel, useSceneBox } from './sceneStage';
 import { FullscreenTimeWarning, TimeWarningContext } from './timeWarning';
 import { loadTextureScene } from './sceneCode';
 import { useViewerFailed } from './viewerFailed';
@@ -120,12 +123,17 @@ export function OpenTextInput({ question, answer, onDraft, onFlush }: QuestionIn
       <label htmlFor={fieldId} className={styles.fieldLabel}>
         {t('player.open.label')}
       </label>
+      {/* The teacher's hint: text that stays while the student types, not a placeholder (#1045). */}
+      {question.placeholder ? (
+        <p id={`${fieldId}-teacher`} className={styles.teacherHint}>
+          {question.placeholder}
+        </p>
+      ) : null}
       <input
         id={fieldId}
         type="text"
         className={styles.input}
-        aria-describedby={`${fieldId}-hint`}
-        {...(question.placeholder ? { placeholder: question.placeholder } : {})}
+        aria-describedby={`${question.placeholder ? `${fieldId}-teacher ` : ''}${fieldId}-hint`}
         maxLength={OPEN_ANSWER_MAX}
         value={text}
         onChange={(event) => {
@@ -188,10 +196,10 @@ export function MatchingInput({ question, answer, onChange }: QuestionInputProps
 
 /**
  * The order an ordering question shows (R41): the order the server shuffled for this attempt until the student moves
- * something; the saved order after that (items it lacks follow in the shuffled order). Leaving a visited ordering
- * question saves exactly this (ASM-026 as rewritten by #250).
+ * something; the saved order after that (items it lacks follow in the shuffled order). It is an answer only once the
+ * student moved an item or said the order is right (ASM-026, #1000): opening and leaving the question saves nothing.
  */
-export function shownOrder(question: OrderingAttemptQuestion, answer: StudentAnswer | undefined): string[] {
+function shownOrder(question: OrderingAttemptQuestion, answer: StudentAnswer | undefined): string[] {
   const known = new Set(question.items.map((i) => i.itemId));
   const saved = answer?.type === 'ORDERING' ? answer.order.filter((id) => known.has(id)) : [];
   return [...saved, ...question.items.map((i) => i.itemId).filter((id) => !saved.includes(id))];
@@ -246,6 +254,15 @@ export function OrderingInput({ question, answer, onChange }: QuestionInputProps
           );
         })}
       </ol>
+      {/* Stays after the press, so the keyboard does not lose its place; a second press changes nothing. */}
+      <Button
+        variant="secondary"
+        onPress={() => {
+          if (answer?.type !== 'ORDERING') onChange({ type: 'ORDERING', order });
+        }}
+      >
+        {t('player.ordering.confirm')}
+      </Button>
       <p role="status" className={styles.visuallyHidden}>
         {announcement}
       </p>
@@ -271,7 +288,10 @@ export function TextureInput({
   const sceneRef = useRef<HTMLElement>(null);
   const lettersRef = useRef<HTMLFieldSetElement>(null);
   const { gone, takesFocus, lost } = useModelGone(question.questionId, sceneRef, lettersRef);
+  useNoModel(!canDraw || gone);
   const { inQuestion, slotRef, place, full, onFullscreenChange } = useSceneBox();
+  // #999: a phone, also on its side beside the model: little room, so the letters come before the long instruction.
+  const small = useWideLayout(undefined, undefined, SMALL_BAR_QUERY) || inQuestion;
   // The model may stay from one question to the next: a press on it belongs to the question it began on, so that a
   // click that ends late never answers the next one.
   const pressedRef = useRef<string>(undefined);
@@ -384,18 +404,21 @@ export function TextureInput({
   // Seen, not said: a screen reader hears the pick from the radio, and from the viewer's row after a press on the model.
   const status = (
     <p className={styles.hint}>
-      {chosen ? t('player.texture.selected', { letter: chosen }) : t('player.texture.nothing')}
+      {chosen
+        ? t('player.texture.selected', { letter: chosen })
+        : small
+          ? t('player.texture.tap')
+          : t('player.texture.nothing')}
     </p>
   );
   return (
     <>
       {announcement}
-      {/* Narrow: what is picked is said above the model, where it is seen without scrolling to the letters; how to answer
-          stands under it, so the model starts higher. */}
-      {failed ? null : inQuestion ? status : hint}
+      {/* Narrow: above the model one short line, how to answer or what is picked, seen without scrolling to the letters;
+          the whole instruction stands under them, so the model starts higher and the letters are seen with it (#999). */}
+      {failed ? null : small ? status : hint}
       {inQuestion ? <div ref={slotRef} data-scene-slot="" data-viewer-fill="" /> : null}
       {place(scene)}
-      {inQuestion && !failed ? hint : null}
       {failed ? (
         chosen ? (
           <p className={styles.hint}>{t('player.texture.answered', { letter: chosen })}</p>
@@ -403,7 +426,7 @@ export function TextureInput({
       ) : (
         <>
           {full ? null : letters}
-          {inQuestion ? null : status}
+          {small ? hint : status}
         </>
       )}
     </>
@@ -411,7 +434,7 @@ export function TextureInput({
 }
 
 /** The body of a question by its type. */
-export function QuestionInput(props: QuestionInputProps<AttemptQuestion>) {
+export function QuestionInput(props: QuestionInputProps<AttemptQuestion>): ReactElement {
   const { question } = props;
   switch (question.type) {
     case 'SINGLE_CHOICE':

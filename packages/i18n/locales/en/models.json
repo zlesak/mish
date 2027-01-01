@@ -12,7 +12,8 @@
   "signIn": {
     "title": "Models are for signed-in users only",
     "text": "Sign in and you will come straight back here.",
-    "button": "Sign in"
+    "button": "Sign in",
+    "about": "No university account? Who MISH is for"
   },
   "state": {
     "draft": "Draft",
@@ -20,18 +21,18 @@
     "unknown": "State unknown"
   },
   "filters": {
-    "label": "Search and filter models",
-    "search": "Search model names",
-    "searchPlaceholder": "Search models",
+    "label": "Model filters",
+    "search": "Search models",
+    "searchPlaceholder": "Model name",
     "scope": {
-      "label": "Show models",
+      "label": "Show",
       "all": "All",
       "mine": "Mine",
       "mineDrafts": "My drafts"
     },
     "panel": "Filters",
     "activeCount": "{count, plural, one {# active filter} other {# active filters}}",
-    "clearAll": "Clear all",
+    "clearAll": "Clear all filters",
     "remove": "Remove filter {label}",
     "state": {
       "label": "State"
@@ -52,9 +53,9 @@
       "created": "Newest"
     },
     "chip": {
-      "search": "Search: {text}",
-      "draft": "Drafts",
-      "published": "Published",
+      "search": "Searching “{text}”",
+      "draft": "Drafts only",
+      "published": "Published only",
       "author": "Author: {name}",
       "used": "Used",
       "unused": "Unused",
@@ -64,9 +65,9 @@
   },
   "list": {
     "upload": "Upload a model",
-    "count": "{count, plural, one {# model found} other {# models found}}",
-    "counting": "Searching models…",
-    "range": "Showing {from}–{to} of {total}",
+    "count": "{count, plural, =0 {No models} one {# model} other {# models}}",
+    "counting": "Counting models…",
+    "range": "Showing {from, number}–{to, number} of {total, number}",
     "loading": "Loading models",
     "error": "The models could not be loaded",
     "meta": {
@@ -80,14 +81,19 @@
       "student": "No model has been published yet."
     },
     "noMatch": {
-      "title": "Nothing found",
-      "text": "Try another phrase or clear the filters."
+      "title": "No model matches the filters",
+      "text": "Try another search or remove some filters."
     },
     "pagination": {
       "label": "Model pages",
       "previous": "Previous page",
       "next": "Next page",
-      "page": "Page {page}"
+      "page": "Page {page, number}"
+    },
+    "pastEnd": {
+      "title": "This page of the list does not exist",
+      "text": "The list has fewer pages than the link says.",
+      "link": "Go to page {page, number}"
     }
   },
   "detail": {
@@ -110,6 +116,8 @@
     "mainTexture": "Main texture",
     "otherTexture": "Texture {n}",
     "description": "Description for students",
+    "chapters": "Chapters with this model",
+    "allChapters": "All chapters with this model ({count})",
     "usage": {
       "title": "Where the model is used",
       "none": "No chapter or quiz uses the model yet.",
@@ -128,15 +136,21 @@
     "unpublish": "Unpublish",
     "unpublishing": "Unpublishing…",
     "unpublished": "The model is no longer published",
-    "delete": "Delete",
-    "deleting": "Deleting…",
+    "delete": "Delete model",
     "deleted": "Model {name} was deleted",
     "deleteDialog": {
-      "title": "Delete model",
-      "text": "Do you really want to delete model {name}? This cannot be undone.",
+      "title": "Delete the model “{name}”?",
       "used": "{count, plural, one {# chapter uses the model; until you remove it there, it cannot be deleted.} other {# chapters use the model; until you remove it there, it cannot be deleted.}}",
       "confirm": "Delete model",
-      "usedQuizzes": "{count, plural, one {# quiz uses the model; it cannot be deleted until its model question is removed.} other {# quizzes use the model; it cannot be deleted until their model questions are removed.}}"
+      "usedQuizzes": "{count, plural, one {# quiz uses the model; it cannot be deleted until its model question is removed.} other {# quizzes use the model; it cannot be deleted until their model questions are removed.}}",
+      "goes": {
+        "files": "The model with its files, textures and marked areas",
+        "results": "The 3D scene in the results of deleted quizzes that used the model"
+      },
+      "stays": {
+        "content": "Chapters and quizzes; a model in use cannot be deleted",
+        "results": "Students' results"
+      }
     },
     "unpublishDialog": {
       "title": "Unpublish model",
@@ -166,7 +180,13 @@
       "hide": "Hide model information",
       "show": "Show model information"
     },
-    "scene": "3D model"
+    "scene": "3D model",
+    "jump": {
+      "label": "Parts of the panel",
+      "areas": "Problem areas",
+      "selections": "Student selections"
+    },
+    "backToList": "Back to models"
   },
   "conflict": {
     "title": "The model has changed meanwhile",
@@ -219,11 +239,9 @@
     "files": "{count, plural, one {# file} other {# files}} · {size}",
     "sizeMb": "{size} MB",
     "sizeKb": "{size} kB",
-    "checkSummary": "{errors, plural, =0 {No errors} one {# error prevents saving} other {# errors prevent saving}} · {warnings, plural, one {# warning} other {# warnings}}",
+    "checkSummary": "{errors, plural, =0 {No errors} one {# error prevents saving} other {# errors prevent saving}}{warnings, plural, =0 {} one { · # warning} other { · # warnings}}",
     "checking": "{count, plural, one {Checking # file} other {Checking # files}}",
-    "publishAfterCheck": "Saving and publishing are possible once the file check ends.",
-    "fixErrors": "While the check shows errors, the model cannot be saved or published.",
-    "saveDraft": "Save as draft",
+    "saveDraft": "Save draft",
     "save": "Save changes",
     "publish": "Publish",
     "saving": "Saving…",
@@ -240,11 +258,12 @@
     "orientation": {
       "title": "Anatomical orientation",
       "hint": "Optional. Choose which axis of the model points to the front and which points up. The view cube then names the views anatomically (Anterior, Cranialis…). If you choose the axis of the other direction, the two directions swap.",
-      "none": "No orientation is set: the view cube shows axes only.",
+      "none": "No orientation is set: the model has the default view only, its sides have no names.",
       "set": "Set orientation",
       "front": "Axis pointing to the front (anterior)",
       "up": "Axis pointing up (cranial)",
-      "clear": "Delete orientation"
+      "clear": "Remove orientation",
+      "help": "Help with orientation"
     },
     "filesTitle": "Files",
     "drop": {
@@ -309,10 +328,10 @@
       "save": "Save anyway"
     },
     "leave": {
-      "title": "Leave the page?",
+      "title": "Leave without saving?",
       "text": "The changes of the model are not saved. They will be lost.",
       "uploading": "{count, plural, one {# file is still uploading} other {# files are still uploading}} and the changes are not saved. They will be lost.",
-      "leave": "Leave",
+      "leave": "Leave without saving",
       "stay": "Stay"
     },
     "publishConflict": {
@@ -400,7 +419,12 @@
       "quota": "You have too many unsaved model thumbnails. Unused ones are deleted within 24 hours; try again then.",
       "unreadable": "The model thumbnail could not be loaded",
       "unreadableText": "The saved thumbnail stays as it was. Try again, or set another view."
-    }
+    },
+    "blocked": "The model cannot be saved",
+    "look": {
+      "title": "How the model looks"
+    },
+    "discard": "Discard changes"
   },
   "file": {
     "status": {
@@ -413,7 +437,8 @@
       "rejected": "refused",
       "interrupted": "not verified yet"
     },
-    "interrupted": "The upload broke off. The other files stayed; upload this one again.",
+    "interrupted": "The upload broke off. The other files stayed; upload this one again. If it keeps happening, your connection may be too slow; try a faster one.",
+    "tooSlow": "Your connection is too slow: the file did not get through in the time an upload may take. The other files stayed; upload this one again over a faster connection.",
     "rateLimited": "The server is taking too many files at once right now. The other files stayed; try this one again in a moment.",
     "areas": "{count, plural, one {# area} other {# areas}}",
     "progress": "Uploading {name}",
@@ -436,16 +461,18 @@
   },
   "check": {
     "title": "Check",
-    "subtitle": "Updated as files are uploaded",
     "error": "Error:",
     "warning": "Warning:",
     "ok": "OK:",
+    "info": "Note:",
     "goToFile": "Go to the file",
     "hintErrors": "While there are errors, the model cannot be saved or published. Warnings do not prevent it; we ask about them before publishing.",
     "hintWarnings": "Warnings do not prevent saving. We ask about them before publishing.",
+    "waiting": "Files are still being uploaded or checked.",
     "recognised": "Model recognised: {type} with {count, plural, =0 {no texture} one {# texture} other {# textures}}",
     "recognisedOwn": "Model recognised: GLB. Textures of its own in the file: {own}. Added textures: {count}.",
     "recognisedStored": "Model recognised: GLB. Added textures: {count}.",
+    "noOrientation": "The model has no orientation set, so its views have no names. You can set it under the model preview.",
     "FORM_NAME_MISSING": "Fill in the model name.",
     "FORM_MODEL_MISSING": "The model file (.obj or .glb) is missing.",
     "FILE_TOO_LARGE": "{file}: the file has {sizeMb} MB, the limit is {maxMb} MB. Reduce the polygons or the texture resolution.",
@@ -485,7 +512,14 @@
     "UNPLACED_CSV_FOR_MAIN_TEXTURE": "{file}: the main texture has no areas; areas belong to the other textures. Choose another picture as the main one (you can add it), or remove the areas file.",
     "UNPLACED_SECOND_CSV": "{file}: the texture already has another areas file.",
     "UNPLACED_SECOND_MODEL": "{file}: a model has only one model file.",
-    "unknown": "{file}: the file cannot be used."
+    "unknown": "{file}: the file cannot be used.",
+    "remaining": "Left before saving:",
+    "todo": {
+      "name": "name",
+      "file": "model file"
+    },
+    "list": "Whole list",
+    "goTo": "Go to"
   },
   "owner": {
     "loading": "Loading teachers…",
@@ -514,5 +548,6 @@
     "offline": "You are offline, so nothing was sent. Try again once you are connected.",
     "earlier": "Your earlier try already changed the owner: it is now {owner}. To choose somebody else, confirm the change again.",
     "conflict": "Someone else changed this content in the meantime. The current version is loaded, confirm the change again."
-  }
+  },
+  "whoSees": "Everybody who is signed in will see the model after publishing."
 }

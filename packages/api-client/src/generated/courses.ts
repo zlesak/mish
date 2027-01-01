@@ -381,6 +381,12 @@ export type Group = EntityBase & {
   /** Vlastník skupiny (`sub`), podle něj se rozhoduje o oprávnění (`group-owner`, D6). */
   readonly ownerId?: string;
   /**
+   * Zobrazované jméno vlastníka (z posledního přihlášení), jen pro správce, ve výpisu i detailu (CRS-043);
+   * ostatní pole nedostanou. `null` = vlastník se ještě nepřihlásil nebo byl vymazán.
+   * @nullable
+   */
+  readonly ownerName?: string | null;
+  /**
    * Členové (`sub`). Ve výpisu skupin se nevrací.
    * @maxItems 2000
    */
@@ -695,6 +701,9 @@ export const MoodleImportSummaryMode = {
   append: 'append',
 } as const;
 
+/**
+ * Parametry textu; u stránky `title` = její název v knize, má-li ho.
+ */
 export type MoodleImportSummarySkippedItemParams = { [key: string]: unknown };
 
 export type MoodleImportSummarySkippedItem = {
@@ -706,6 +715,7 @@ export type MoodleImportSummarySkippedItem = {
   code: string;
   /** Místo v archivu (cesta souboru nebo položka manifestu). */
   source?: string;
+  /** Parametry textu; u stránky `title` = její název v knize, má-li ho. */
   params?: MoodleImportSummarySkippedItemParams;
 };
 
@@ -2917,6 +2927,102 @@ export const useDeleteGroup = <TError = Problem | GroupConflictResponse, TContex
   queryClient?: QueryClient,
 ): UseMutationResult<Awaited<ReturnType<typeof deleteGroup>>, TError, DeleteGroupMutationVariables, TContext> => {
   return useMutation(getDeleteGroupMutationOptions(options), queryClient);
+};
+
+export const getChangeGroupOwnerUrl = (groupId: string) => {
+  return `/api/groups/${groupId}/owner`;
+};
+
+/**
+ * Předání skupiny jinému učiteli (zlesak/mish#1025, CRS-043): mění jen `ownerId`; členové, kód pro zápis,
+ * zpřístupnění skupině i `creatorId` zůstávají. Jen správce (`group.change-owner`); nového vlastníka vybírá
+ * z učitelů, kteří se aspoň jednou přihlásili (`listUsers`). Limit 200 skupin (CRS-021) předání nebrání.
+ * Tentýž vlastník nic nezmění (stejná odpověď, bez auditu). `version` je očekávaná verze skupiny. Zapisuje se do
+ * auditu (`owner-changed`). Skupinu `moodle` nejde ručně měnit (`409 GROUP_SYNCED`).
+ * @summary Změnit vlastníka skupiny
+ */
+export const changeGroupOwner = async (
+  groupId: string,
+  ownerChange: OwnerChange,
+  options?: Parameters<typeof apiFetch>[1],
+): Promise<Group> => {
+  return apiFetch<Group>(getChangeGroupOwnerUrl(groupId), {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(ownerChange),
+  });
+};
+
+export const getChangeGroupOwnerMutationKey = () => ['changeGroupOwner'] as const;
+
+export const getChangeGroupOwnerMutationOptions = <
+  TError = Problem | GroupConflictResponse,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof changeGroupOwner>>,
+    TError,
+    ChangeGroupOwnerMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof apiFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof changeGroupOwner>>,
+  TError,
+  ChangeGroupOwnerMutationVariables,
+  TContext
+> => {
+  const mutationKey = getChangeGroupOwnerMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof changeGroupOwner>>,
+    ChangeGroupOwnerMutationVariables
+  > = (props) => {
+    const { groupId, data } = props ?? {};
+
+    return changeGroupOwner(groupId, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type ChangeGroupOwnerMutationResult = NonNullable<Awaited<ReturnType<typeof changeGroupOwner>>>;
+export type ChangeGroupOwnerMutationBody = OwnerChange;
+export type ChangeGroupOwnerMutationError = Problem | GroupConflictResponse;
+export type ChangeGroupOwnerMutationVariables = { groupId: string; data: OwnerChange };
+
+/**
+ * Předání skupiny jinému učiteli (zlesak/mish#1025, CRS-043): mění jen `ownerId`; členové, kód pro zápis,
+ * zpřístupnění skupině i `creatorId` zůstávají. Jen správce (`group.change-owner`); nového vlastníka vybírá
+ * z učitelů, kteří se aspoň jednou přihlásili (`listUsers`). Limit 200 skupin (CRS-021) předání nebrání.
+ * Tentýž vlastník nic nezmění (stejná odpověď, bez auditu). `version` je očekávaná verze skupiny. Zapisuje se do
+ * auditu (`owner-changed`). Skupinu `moodle` nejde ručně měnit (`409 GROUP_SYNCED`).
+ * @summary Změnit vlastníka skupiny
+ */
+export const useChangeGroupOwner = <TError = Problem | GroupConflictResponse, TContext = unknown>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof changeGroupOwner>>,
+      TError,
+      ChangeGroupOwnerMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof changeGroupOwner>>,
+  TError,
+  ChangeGroupOwnerMutationVariables,
+  TContext
+> => {
+  return useMutation(getChangeGroupOwnerMutationOptions(options), queryClient);
 };
 
 export const getAddGroupMembersUrl = (groupId: string) => {

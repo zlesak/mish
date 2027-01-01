@@ -14,6 +14,11 @@
   border-block-start: var(--mish-border-width) solid var(--mish-color-border-strong);
 }
 
+/* A visitor's few rows: one column where large text does not fit two. */
+.second.visitor {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+}
+
 .row {
   display: flex;
   gap: var(--mish-space-2);
@@ -41,6 +46,9 @@
 .row:focus-visible {
   outline: var(--mish-focus-width) solid var(--mish-color-focus);
   outline-offset: calc(-1 * var(--mish-focus-width));
+
+  /* The current module is filled navy: the ring needs its inner line inside. */
+  box-shadow: var(--mish-shadow-focus-inset);
 }
 
 .row[aria-pressed='true'] {

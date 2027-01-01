@@ -17,6 +17,10 @@ export function useSizeText() {
       : t('form.sizeKb', { size: format.number(Math.max(1, Math.round(bytes / 1024))) });
 }
 
+/** The server cut an upload that did not get through in the time it may take: worth another try on a faster line. */
+export const isTooSlow = (problem: unknown): boolean =>
+  isApiError(problem) && (problem.errors ?? []).some((e) => e.code === 'UPLOAD_TOO_SLOW');
+
 /** Why the upload of a file did not get through: said by its row and, the same, by the check. */
 export function uploadFailureText(
   t: ReturnType<typeof useTranslation<'models'>>['t'],
@@ -25,5 +29,6 @@ export function uploadFailureText(
 ): string {
   if (entry.status === 'interrupted' && !isApiError(entry.problem)) return t('file.interrupted');
   if (isApiError(entry.problem) && entry.problem.status === 429) return t('file.rateLimited');
+  if (isTooSlow(entry.problem)) return t('file.tooSlow');
   return problemText(entry.problem);
 }
