@@ -321,6 +321,10 @@ export interface ContentBlock {
  * R34), neznámý blok je `422 CONTENT_INVALID` s `errors[].pointer` (`/content/blocks/<i>`). Obrázky
  * jsou ve v1 data URL s limitem a povinným popisem (`alt`).
  *
+ * **Původ obrázku** (CH-069): blok `image` smí nést `data.credit = { author, source, license }`, prostý text se
+ * stejnými délkami jako `ModelOrigin` (200, 2048 a 200 znaků). Každý údaj je nepovinný; server texty ořeže,
+ * prázdné vynechá a bez jediného údaje klíč `credit` neuloží.
+ *
  * **v1.1 (implementuje V11-5, [ADR 0007](../adr/0007-rozsireni-v11.md) R58):** blok `image` nese místo
  * data URL odkaz na soubor `data.file = { imageId }` (obrázek nahraný `uploadChapterImage`), rozměry
  * `width`/`height` pro rezervaci místa (CLS) a povinný `alt` (CH-033). Každé `imageId` musí pro toho, kdo
@@ -441,7 +445,7 @@ export type ContentFindingParams = { [key: string]: unknown };
  */
 export interface ContentFinding {
   /**
-   * Např. `LINK_TEXT_NOT_DESCRIPTIVE` (CH-022), `IMAGE_ALT_MISSING`, `SUBCHAPTER_WITHOUT_MODEL`.
+   * Např. `LINK_TEXT_NOT_DESCRIPTIVE` (CH-022), `IMAGE_ALT_MISSING`, `IMAGE_CREDIT_MISSING` (jeden nález za kapitolu, `params.count`), `SUBCHAPTER_WITHOUT_MODEL`.
    * @pattern ^[A-Z][A-Z0-9_]*$
    */
   code: string;

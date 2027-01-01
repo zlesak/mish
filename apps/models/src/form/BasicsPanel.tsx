@@ -1,8 +1,7 @@
 import { useTranslation } from '@mish/i18n';
+import { OriginFields, type OriginValues } from '@mish/remote-kit/origin-fields';
 import { TextField } from '@mish/ui/text-field';
-import type { OriginValues } from './details';
 import styles from './ModelForm.module.css';
-import { OriginFields } from './OriginFields';
 
 /** "Základní údaje": the name and the description for students. */
 export function BasicsPanel({
@@ -56,7 +55,12 @@ export function BasicsPanel({
           {t('form.descriptionHint')}
         </p>
       </div>
-      <OriginFields value={origin} onChange={onOrigin} />
+      <div role="group" aria-labelledby={`${baseId}-origin`} className={styles.field}>
+        <h3 id={`${baseId}-origin`} className={styles.label}>
+          {t('form.origin.title')}
+        </h3>
+        <OriginFields value={origin} authorHint={t('form.origin.authorHint')} onChange={onOrigin} />
+      </div>
     </section>
   );
 }

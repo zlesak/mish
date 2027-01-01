@@ -4,9 +4,6 @@ import { externalHref } from '@mish/content/links';
 import { useTranslation } from '@mish/i18n';
 import styles from './OriginLine.module.css';
 
-/** The licences offered by name; anything else the teacher writes is shown as written. */
-export const LICENCES = ['CC BY 4.0', 'CC BY-SA 4.0', 'CC0 1.0', 'own-work', 'with-permission'] as const;
-
 export interface WorkOrigin {
   author?: string | null | undefined;
   source?: string | null | undefined;

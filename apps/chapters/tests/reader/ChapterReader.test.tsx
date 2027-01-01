@@ -1542,7 +1542,7 @@ describe('images by id (R58, V11-5)', () => {
     const image = (id: string, imageId: string, alt: string) => ({
       id,
       type: 'image',
-      data: { file: { imageId }, width: 40, height: 30, alt, caption: '' },
+      data: { file: { imageId }, width: 40, height: 30, alt, caption: '', credit: { author: 'Jan Novák' } },
     });
     // The reading-progress fixture (#217) serves `chapterContent`; afterEach resets it.
     chapterContent = {
@@ -1574,6 +1574,8 @@ describe('images by id (R58, V11-5)', () => {
       );
       const img = screen.getByRole('img', { name: 'Hlavice zepředu' });
       expect(img.getAttribute('width')).toBe('40');
+      // CH-069: the origin of the work stands under the picture.
+      expect(screen.getAllByText(i18n.t('common:origin.authorOf', { name: 'Jan Novák' }))).toHaveLength(2);
       // One that cannot load says so instead of leaving a hole.
       await screen.findByText(t('reader.imageFailed'));
       expect(screen.queryByRole('img', { name: 'Chybí' })).toBeNull();

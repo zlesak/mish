@@ -252,7 +252,7 @@
       "assign": "Assign",
       "checkingAreas": "Checking the area links…",
       "list": "Whole list",
-      "kind": "{code, select, CHAPTER_TITLE_EMPTY {missing chapter name} CHAPTER_CONTENT_EMPTY {empty content} AREA_LINK_MISSING {link to a missing area} CHAPTER_MAIN_MODEL_MISSING {missing default model} DOCUMENT_TOO_LARGE {chapter too large} LINK_TEXT_NOT_DESCRIPTIVE {link without descriptive text} IMAGE_ALT_MISSING {missing image description} SUBCHAPTER_WITHOUT_MODEL {subchapter without a model} SUBCHAPTER_WITHOUT_TEXT {subchapter without text} SUBCHAPTER_MODEL_ORPHANED {model of a deleted subchapter} MAIN_AREA_MISSING {missing main area} SUBCHAPTER_MAIN_AREA_ORPHANED {main area of a deleted subchapter} INTERNAL_LINK_MISSING {link to a missing target} TABLE_HEADINGS_MISSING {table without a header row} TABLE_CAPTION_MISSING {table without a caption} HEADING_LEVEL_SKIPPED {skipped heading level} MOODLE_BLOCK_UNCONVERTED {unconverted part from Moodle} SUBCHAPTER_HEADING_INVALID {model on a heading that is not a subchapter} SUBCHAPTER_HEADING_DUPLICATE {several models on one subchapter} CHAPTER_TOO_MANY_MODELS {too many models} MODEL_NOT_FOUND {model that does not exist} IMAGE_DATA_URL {image not uploaded} other {block that cannot be saved}}",
+      "kind": "{code, select, CHAPTER_TITLE_EMPTY {missing chapter name} CHAPTER_CONTENT_EMPTY {empty content} AREA_LINK_MISSING {link to a missing area} CHAPTER_MAIN_MODEL_MISSING {missing default model} DOCUMENT_TOO_LARGE {chapter too large} LINK_TEXT_NOT_DESCRIPTIVE {link without descriptive text} IMAGE_ALT_MISSING {missing image description} IMAGE_CREDIT_MISSING {missing origin of a picture} SUBCHAPTER_WITHOUT_MODEL {subchapter without a model} SUBCHAPTER_WITHOUT_TEXT {subchapter without text} SUBCHAPTER_MODEL_ORPHANED {model of a deleted subchapter} MAIN_AREA_MISSING {missing main area} SUBCHAPTER_MAIN_AREA_ORPHANED {main area of a deleted subchapter} INTERNAL_LINK_MISSING {link to a missing target} TABLE_HEADINGS_MISSING {table without a header row} TABLE_CAPTION_MISSING {table without a caption} HEADING_LEVEL_SKIPPED {skipped heading level} MOODLE_BLOCK_UNCONVERTED {unconverted part from Moodle} SUBCHAPTER_HEADING_INVALID {model on a heading that is not a subchapter} SUBCHAPTER_HEADING_DUPLICATE {several models on one subchapter} CHAPTER_TOO_MANY_MODELS {too many models} MODEL_NOT_FOUND {model that does not exist} IMAGE_DATA_URL {image not uploaded} other {block that cannot be saved}}",
       "remaining": "Left before saving:",
       "todo": {
         "name": "name",
@@ -286,7 +286,8 @@
       "INTERNAL_LINK_MISSING": "The link “{text}” points to {kind, select, model {a model that does not exist or that you cannot see} quiz {a quiz that does not exist or that you cannot see} other {a chapter that does not exist or that you cannot see}}.",
       "MAIN_AREA_MISSING": "{place, select, intro {The main area of the chapter introduction} untitled {The main area of an untitled subchapter} other {The main area of the subchapter “{title}”}} is no longer in the model. Choose another one or remove it.",
       "SUBCHAPTER_MAIN_AREA_ORPHANED": "The subchapter “{title}” had the main area “{area}”. Its heading is no longer in the content; saving removes the area.",
-      "SUBCHAPTER_MAIN_AREA_ORPHANED_UNTITLED": "A deleted subchapter had the main area “{area}”. Saving removes the area."
+      "SUBCHAPTER_MAIN_AREA_ORPHANED_UNTITLED": "A deleted subchapter had the main area “{area}”. Saving removes the area.",
+      "IMAGE_CREDIT_MISSING": "{count, plural, one {One picture has no author of the work or no licence.} other {# pictures have no author of the work or no licence.}}"
     },
     "blocked": {
       "title": "The chapter cannot be saved",
@@ -542,7 +543,8 @@
         "payload": "The image is larger than 5 MB. Shrink it and try again.",
         "empty": "The file is empty."
       },
-      "retry": "Try again"
+      "retry": "Try again",
+      "authorHint": "Who made the picture. It need not be who uploaded it."
     },
     "areaLinkNeedsSelection": "Select the text you want to link to a model area first.",
     "areaDropped": {
