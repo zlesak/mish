@@ -969,6 +969,14 @@ export function openPart(view: EditorView, part: Part) {
   view.dispatch(view.state.tr.setSelection(partStart(view.state.doc, part)).setMeta(partsKey, { move: true }));
 }
 
+/** The caret at the start of the part's text; one with none under its heading keeps it there. */
+export function openBody(view: EditorView, part: Part) {
+  const { doc, tr } = view.state;
+  // Text only: a picture or a table first in the part is not to be selected, typing would replace it.
+  const found = TextSelection.findFrom(doc.resolve(bodyStart(doc, part)), 1, true);
+  if (found && found.from < part.to) view.dispatch(tr.setSelection(found).setMeta(partsKey, { move: true }));
+}
+
 export function selectTitle(view: EditorView, part: Part) {
   const { doc, tr } = view.state;
   const title = TextSelection.create(doc, part.from + 1, bodyStart(doc, part) - 1);

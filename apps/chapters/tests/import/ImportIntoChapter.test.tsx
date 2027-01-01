@@ -34,9 +34,16 @@ vi.mock('../../src/editor/content', () => ({
       focusBlock: () => undefined,
       lostPictures: () => 0,
       showBlock: () => undefined,
+      showOutline: () => undefined,
       insertAreaLink: () => undefined,
     }));
-    return <div role="textbox" aria-label={props.label} />;
+    return (
+      <>
+        {props.head}
+        <div role="textbox" aria-label={props.label} />
+        {props.aside}
+      </>
+    );
   },
 }));
 vi.mock('../../src/reader/SceneView', () => ({ default: () => <p>scene</p> }));

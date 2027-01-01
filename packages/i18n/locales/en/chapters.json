@@ -679,7 +679,9 @@
         "confirm": "Delete subchapter",
         "cancel": "Keep"
       },
-      "menuOf": "Options: {row}"
+      "menuOf": "Options: {row}",
+      "outline": "Outline",
+      "warned": "Warning"
     }
   },
   "owner": {

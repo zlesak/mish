@@ -18,7 +18,7 @@ import type { useLocalDraft } from '@mish/ui/local-draft';
 import { SAME_PAGE_STATE } from '@mish/ui/page';
 import { showToast } from '@mish/ui/toast';
 import { hrefs } from '../routes';
-import { serverFindings, type EditorFinding } from './check';
+import { serverFindings } from './check';
 import { sameQuiz, withStoredIds, type Draft } from './draft';
 import type { Intent, SaveAction, SaveButton } from './saveState';
 import type { useQuizDraft } from './useQuizDraft';
@@ -49,9 +49,8 @@ interface Attempt {
 const typed = ({ form }: QuizWrite, { from }: Attempt) =>
   JSON.stringify(form.draftRef.current) !== JSON.stringify(from);
 
-export function refuseSave({ dispatch, form }: QuizWrite, intent: Intent, found: readonly EditorFinding[]) {
+export function refuseSave({ dispatch }: QuizWrite, intent: Intent) {
   dispatch({ type: 'saveRefused', intent });
-  form.openCards(found.map((f) => f.pointer));
 }
 
 /** The form goes on over the stored quiz; a new one takes the address of its edit page. */
@@ -135,7 +134,7 @@ async function notStored(ctx: QuizWrite, attempt: Attempt, outcome: Failed) {
     const refusedBy = serverFindings(failure.reasons, failure.code);
     form.showRefused(refusedBy);
     dispatch({ type: 'saveFailed', error });
-    refuseSave(ctx, intent, refusedBy);
+    refuseSave(ctx, intent);
   } else dispatch({ type: 'saveFailed', error });
 }
 
@@ -212,7 +211,6 @@ async function storedOnly(ctx: QuizWrite, attempt: Attempt, stored: QuizWithAnsw
   if (guard.isOpen() && !gone) {
     stay(ctx, attempt, stored);
     form.showRefused(failures);
-    form.openCards(failures.map((f) => f.pointer));
     dispatch({ type: 'publishFailed', found: failures.length > 0 });
     if (typed(ctx, attempt)) showToast({ tone: 'warning', title: t('quiz-editor:toast.savedEarlier') });
     return;

@@ -21,7 +21,11 @@ export function focusField(root: ParentNode, candidates: readonly string[]): boo
   return false;
 }
 
-/** A holder a finding can find; wraps any field. */
+/** Where the keyboard goes when no question is left to take it: the way to add one. */
+export const ADD_ANCHOR = 'add-question';
+/** The heading of the name and the settings, as a place to go to. */
+export const BASICS = 'basics';
+
 /**
  * Characters a number field takes: enough that a value over the limit stays visible and gets its message from the
  * check (a pasted "1000" points was cut to a valid "100" by maxLength 3, DEVCR-M3-8 N2), still a bound on the input.

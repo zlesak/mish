@@ -1,9 +1,7 @@
-import { useId, type KeyboardEvent, type PointerEvent } from 'react';
+import { useId, type KeyboardEvent, type ReactElement } from 'react';
 import { useTranslation } from '@mish/i18n';
-import { DragHandle } from '@mish/remote-kit/drag-handle';
 import { ALT_ARROWS, altArrow } from '@mish/remote-kit/drag-order';
 import { MoreMenu } from '@mish/remote-kit/more-menu';
-import { Button } from '@mish/ui/button';
 import { TextField } from '@mish/ui/text-field';
 import { QUIZ_LIMITS } from '@mish/quiz-core';
 import type { EditorFinding } from './check';
@@ -12,7 +10,7 @@ import { Field, NUMBER_INPUT_MAX, TextArea } from './fields';
 import { findingText, typeLabel } from './findingText';
 import { ChoiceBody, MatchingBody, OpenBody, OrderingBody } from './QuestionBodies';
 import { TextureBody } from './TextureBody';
-import type { CardControl } from './useEditorFocus';
+import type { Control } from './useEditorFocus';
 import type { LoadedModel } from './useModels';
 import styles from './Editor.module.css';
 
@@ -21,9 +19,8 @@ export interface QuestionCardProps {
   /** 0-based position. */
   index: number;
   total: number;
-  expanded: boolean;
-  /** From the check, live: true when something is wrong, false while only unfilled, absent when all is well. */
-  mark: boolean | undefined;
+  /** Something is wrong with it (a question only not filled in yet is not). */
+  faulty: boolean;
   /** Findings shown in the card after a refused save, by pointer (fields mark themselves from `messages`). */
   messages: ReadonlyMap<string, string>;
   /** Findings of the question that no single field shows. */
@@ -33,12 +30,10 @@ export interface QuestionCardProps {
   sceneOpen: boolean;
   announce: (message: string) => void;
   onChange: (question: DraftQuestion) => void;
-  onToggle: () => void;
   onRemove: () => void;
   onDuplicate: () => void;
   /** `control`: what of the header keeps the keyboard. */
-  onMove: (to: number, control: CardControl) => void;
-  onDrag: (event: PointerEvent<HTMLElement>) => void;
+  onMove: (to: number, control: Control) => void;
   /** Another model took the correct area away. */
   areaCleared: boolean;
   onChooseModel: () => void;
@@ -49,18 +44,19 @@ export interface QuestionCardProps {
 export const FIELD_POINTER = /\/(questionText|points|text|areaId|modelId|textureId)$|\/acceptableAnswers\/\d+$/;
 
 /**
- * One question (board KvizEditor, "editor-card"): header with the grip, number, type, state, expand and the menu (move,
- * duplicate, delete), body with the shared text and points and the part of the type. Alt+↑ / Alt+↓ on the header move
- * it; the body, with its fields, takes no keys.
+ * One question (board KvizEditor, "editor-card"): header with the number, type and the menu (move, duplicate, delete),
+ * body with the shared text and points and the part of the type. Alt+↑ / Alt+↓ on the header move it; the body, with its
+ * fields, takes no keys.
  */
 export function QuestionCard(props: QuestionCardProps) {
-  const { question: q, index, total, expanded, mark, messages, cardFindings } = props;
+  const { question: q, index, total, faulty, messages, cardFindings } = props;
   const { t } = useTranslation('quiz-editor');
   const cardId = useId();
   const n = index + 1;
   const pointer = `/questions/${index}`;
   const shared = { pointer, announce: props.announce, messages };
-  const body = (() => {
+  // The return type: a type without its part of the card does not compile.
+  const body = ((): ReactElement => {
     switch (q.type) {
       case 'SINGLE_CHOICE':
       case 'MULTIPLE_CHOICE':
@@ -97,36 +93,20 @@ export function QuestionCard(props: QuestionCardProps) {
     event.preventDefault();
     event.stopPropagation();
     const control = (event.target as HTMLElement).closest<HTMLElement>('[data-control]')?.dataset['control'];
-    props.onMove(index + by, (control ?? 'title') as CardControl);
+    props.onMove(index + by, (control ?? 'title') as Control);
   };
   return (
     <section
-      className={`${styles.card} ${mark && messages.size > 0 ? styles.cardInvalid : ''}`}
+      className={`${styles.card} ${faulty && messages.size > 0 ? styles.cardInvalid : ''}`}
       aria-labelledby={`${cardId}-title`}
       data-question={q.uid}
     >
       <header className={styles.cardHeader} onKeyDownCapture={onKeyDown}>
-        <DragHandle onPointerDown={props.onDrag} />
         <h3 id={`${cardId}-title`} tabIndex={-1} data-field={pointer} className={styles.cardTitle}>
           <span>{t('card.label', { n })}</span>
           <span className={styles.cardType}>{typeLabel(t, q.type)}</span>
         </h3>
         <span className={styles.spacer} />
-        {mark === false ? null : (
-          <span className={`${styles.tag} ${mark ? styles.tagBad : styles.tagOk}`}>
-            {mark ? t('card.bad') : t('card.ok')}
-          </span>
-        )}
-        <Button
-          variant="quiet"
-          aria-expanded={expanded}
-          aria-controls={`${cardId}-body`}
-          aria-label={expanded ? t('card.collapseOf', { n }) : t('card.expandOf', { n })}
-          data-control="toggle"
-          onPress={props.onToggle}
-        >
-          {expanded ? t('card.collapse') : t('card.expand')}
-        </Button>
         <MoreMenu
           label={t('card.menuOf', { n })}
           actions={[
@@ -146,44 +126,41 @@ export function QuestionCard(props: QuestionCardProps) {
             { label: t('card.remove'), run: props.onRemove },
           ]}
         />
-        {expanded ? null : <p className={styles.snippet}>{q.text.trim() || t('card.noText')}</p>}
       </header>
-      {expanded ? (
-        <div id={`${cardId}-body`} className={styles.cardBody}>
-          <div className={styles.gridText}>
-            {/* Up to 2000 characters (R42): a multi-line field, not one line (DEVCR-M3-8 N3). */}
-            <TextArea
-              pointer={`${pointer}/questionText`}
-              label={t('card.text')}
-              value={q.text}
-              rows={2}
-              maxLength={QUIZ_LIMITS.questionTextMax}
-              onChange={(text) => props.onChange({ ...q, text })}
-              {...(textError ? { errorMessage: textError } : {})}
+      <div className={styles.cardBody}>
+        <div className={styles.gridText}>
+          {/* Up to 2000 characters (R42): a multi-line field, not one line (DEVCR-M3-8 N3). */}
+          <TextArea
+            pointer={`${pointer}/questionText`}
+            label={t('card.text')}
+            value={q.text}
+            rows={2}
+            maxLength={QUIZ_LIMITS.questionTextMax}
+            onChange={(text) => props.onChange({ ...q, text })}
+            {...(textError ? { errorMessage: textError } : {})}
+          />
+          <Field pointer={`${pointer}/points`}>
+            <TextField
+              label={t('card.points')}
+              value={q.points}
+              inputMode="numeric"
+              maxLength={NUMBER_INPUT_MAX}
+              onChange={(points) => props.onChange({ ...q, points })}
+              {...(pointsError ? { isInvalid: true, errorMessage: pointsError } : {})}
             />
-            <Field pointer={`${pointer}/points`}>
-              <TextField
-                label={t('card.points')}
-                value={q.points}
-                inputMode="numeric"
-                maxLength={NUMBER_INPUT_MAX}
-                onChange={(points) => props.onChange({ ...q, points })}
-                {...(pointsError ? { isInvalid: true, errorMessage: pointsError } : {})}
-              />
-            </Field>
-          </div>
-          {body}
-          {cardFindings.length > 0 ? (
-            <ul className={styles.errors}>
-              {cardFindings.map((f) => (
-                <li key={`${f.pointer} ${f.code}`} className={styles.error}>
-                  {findingText(t, f)}
-                </li>
-              ))}
-            </ul>
-          ) : null}
+          </Field>
         </div>
-      ) : null}
+        {body}
+        {cardFindings.length > 0 ? (
+          <ul className={styles.errors}>
+            {cardFindings.map((f) => (
+              <li key={`${f.pointer} ${f.code}`} className={styles.error}>
+                {findingText(t, f)}
+              </li>
+            ))}
+          </ul>
+        ) : null}
+      </div>
     </section>
   );
 }

@@ -10,6 +10,8 @@ import { Button } from '@mish/ui/button';
 import { CheckPanel, type CheckItem } from '@mish/ui/check-panel';
 import { LocalDraftOffer } from '@mish/ui/local-draft';
 import { Notification, LazySection, lazyRetry } from '@mish/ui/notification';
+import { useNarrowOutline } from '@mish/ui/outline-panel';
+import { SidePanelEdge } from '@mish/remote-kit/side-panel';
 import { Skeleton } from '@mish/ui/skeleton';
 import { TextField } from '@mish/ui/text-field';
 import { useProblemText } from '../common/problem';
@@ -132,7 +134,10 @@ function ChapterEditorForm(props: FormProps) {
   const { Page, basePath, events, chapter, reload, reloaded, restored, onRestore, openerRef } = props;
   const { stayed, onStay, onCreated, unknownRef, lostRef, restoreRef, createRef } = props;
   const { byPart, onByPartChange } = props;
-  const [part, setPart] = useState('');
+  // The part the editor shows; `null` until it says one.
+  const [part, setPart] = useState<string | null>(null);
+  const [sideSlot, setSideSlot] = useState<HTMLDivElement | null>(null);
+  const narrow = useNarrowOutline();
   const { t } = useTranslation('chapters');
   const format = useFormat();
   const viewer = useViewer();
@@ -344,7 +349,11 @@ function ChapterEditorForm(props: FormProps) {
   /** Opens the subchapter of a finding first, when only one is shown, then focuses its place in the models. */
   const toModels = (blockId: string | undefined, id: string) => {
     setMode('edit');
-    if (byPart && blockId !== undefined) editorRef.current?.showBlock(blockId);
+    // The row of a part stands in the outline under the shown part.
+    if (blockId !== undefined) {
+      editorRef.current?.showBlock(blockId);
+      editorRef.current?.showOutline();
+    }
     // The shown part is drawn some renders after the editor was asked for it.
     const focusDrawn = (frames: number) =>
       requestAnimationFrame(() => {
@@ -414,13 +423,24 @@ function ChapterEditorForm(props: FormProps) {
     // eslint-disable-next-line react-hooks/refs -- checkItem only builds the handlers, nothing is read now
     .map(checkItem);
   const blockedFindings = [...refused, ...errors];
-  /** After a refused save: the subchapters (`''` = the introduction) that hold what refused it. */
+  /** The subchapters (`''` = the introduction) that hold an error; what is only not filled in yet is none. */
   const faulty = new Set<string>();
-  if (blocked) {
+  {
     const subchapters = buildOutline(lastGood).subchapters;
-    for (const { code, blockId } of blockedFindings)
+    for (const { code, blockId } of blocked ? blockedFindings : errors) {
+      if (!blocked && todoWord(code) !== undefined) continue;
       if (blockId) faulty.add(subchapters.find((s) => s.blockIds.includes(blockId))?.id ?? '');
       else if (code === 'MAIN_AREA_MISSING') faulty.add('');
+    }
+  }
+  /** Those with a warning; "has no model" would sit on nearly every one and stays in the list. */
+  const warned = new Set<string>();
+  {
+    const subchapters = buildOutline(lastGood).subchapters;
+    for (const { code, blockId } of warnings) {
+      if (code !== 'SUBCHAPTER_WITHOUT_MODEL' && lastGood.blocks.some((b) => b.id === blockId))
+        warned.add(subchapters.find((s) => s.blockIds.includes(blockId!))?.id ?? '');
+    }
   }
   if (!areasReady)
     items.push({ id: 'areas-checking', severity: 'ok', text: t('editor.check.checkingAreas'), keep: true });
@@ -444,10 +464,12 @@ function ChapterEditorForm(props: FormProps) {
     else void save.currentCheck().then(() => setMode('preview'));
   };
   const title = editing ? t('editor.title.edit') : t('editor.title.create');
-  // By subchapter, the model of the shown one stands beside its text (CH-060).
-  const beside = byPart && !editorFailed;
-  const modelsPanel = (
+  // The outline stands beside the text with the chapter's model and the shown part's (CH-060); without an editor the
+  // whole panel of models stands in the page.
+  const modelsPanel = (show?: 'main' | 'rows') => (
     <ModelsPanel
+      show={show}
+      only={show === 'rows' ? (part ?? undefined) : undefined}
       id={`${baseId}-${MODELS_ANCHOR}`}
       rows={rows}
       mainModelId={mainModelId}
@@ -460,7 +482,6 @@ function ChapterEditorForm(props: FormProps) {
       mainAreas={shownAreas}
       choices={catalog.choices}
       areasReady={areasReady}
-      only={beside ? part : undefined}
       intro={buildOutline(lastGood).introBlockIds.length > 0 || Object.hasOwn(mainAreas, '')}
       dropped={dropped.map(({ key, dropped }) => ({ key, row: rowName(key), area: dropped.name }))}
       undo={undo && { back: undo.back, run: () => form.undoModelChange(rows, areaName) }}
@@ -475,6 +496,16 @@ function ChapterEditorForm(props: FormProps) {
       mainMissing={blocked && !mainModelId}
     />
   );
+  const thumbs = new Map(
+    Object.entries(subModels).map(([key, modelId]) => [
+      key,
+      { modelId, pictureId: models.find((m) => m.id === modelId)?.pictureId },
+    ]),
+  );
+  // By subchapter, the name and the description stand above the introduction (or the first subchapter) only; an empty
+  // name is always in sight. Elsewhere the name is said in one line.
+  const firstPart = buildOutline(lastGood).introBlockIds.length > 0 ? '' : rows[0]?.id;
+  const basicsHidden = byPart && !editorFailed && !!part && part !== firstPart && name.trim() !== '';
 
   return (
     <Page
@@ -565,20 +596,6 @@ function ChapterEditorForm(props: FormProps) {
           />
         ) : null}
 
-        <CheckPanel
-          title={t('editor.check.title')}
-          items={items}
-          summary={(counts) => t('editor.check.summary', counts)}
-          remaining={t('editor.check.remaining')}
-          listLabel={t('editor.check.list')}
-          severityLabels={{
-            error: t('editor.check.severity.error'),
-            warning: t('editor.check.severity.warning'),
-            ok: t('editor.check.severity.ok'),
-          }}
-          hint={t('editor.check.hint')}
-        />
-
         {mode === 'preview' ? (
           check.content ? (
             <LazySection
@@ -601,76 +618,98 @@ function ChapterEditorForm(props: FormProps) {
         ) : null}
 
         {/* Hidden, not unmounted, during the preview: the editor keeps its state (undo history, caret). */}
-        <div ref={sectionsRef} hidden={mode === 'preview'} className={styles.sections}>
-          <section className={styles.panel} aria-labelledby={`${baseId}-basics`}>
-            <h2 id={`${baseId}-basics`} className={styles.panelTitle}>
-              {t('editor.basics.title')}
-            </h2>
-            <TextField
-              label={t('editor.basics.name')}
-              value={name}
-              onChange={form.typeName}
-              isRequired
-              maxLength={200}
-              {...(findings.some((f) => f.code === 'CHAPTER_TITLE_EMPTY') && blocked
-                ? { isInvalid: true, errorMessage: t('editor.findings.CHAPTER_TITLE_EMPTY') }
-                : {})}
-            />
-            <TextField
-              label={t('editor.basics.description')}
-              description={t('editor.basics.descriptionHint')}
-              value={description}
-              onChange={form.typeDescription}
-              maxLength={2000}
-            />
-          </section>
+        <div ref={sectionsRef} hidden={mode === 'preview'} className={styles.layout}>
+          {editorFailed ? null : (
+            <>
+              <div ref={setSideSlot} className={styles.side} />
+              {narrow ? null : (
+                <SidePanelEdge
+                  folded={false}
+                  labels={{
+                    width: t('common:sidePanel.width'),
+                    value: (percent) => t('common:sidePanel.value', { percent }),
+                    // Nothing folds the outline: there is no handle.
+                    fold: '',
+                    unfold: '',
+                  }}
+                />
+              )}
+            </>
+          )}
+          <div className={styles.sections}>
+            {basicsHidden ? <p className={styles.chapterName}>{name}</p> : null}
+            <section className={styles.basics} aria-labelledby={`${baseId}-basics`} hidden={basicsHidden}>
+              <h2 id={`${baseId}-basics`} className={styles.visuallyHidden}>
+                {t('editor.basics.title')}
+              </h2>
+              <TextField
+                label={t('editor.basics.name')}
+                value={name}
+                onChange={form.typeName}
+                isRequired
+                maxLength={200}
+                {...(findings.some((f) => f.code === 'CHAPTER_TITLE_EMPTY') && blocked
+                  ? { isInvalid: true, errorMessage: t('editor.findings.CHAPTER_TITLE_EMPTY') }
+                  : {})}
+              />
+              <TextField
+                label={t('editor.basics.description')}
+                description={t('editor.basics.descriptionHint')}
+                value={description}
+                onChange={form.typeDescription}
+                maxLength={2000}
+              />
+            </section>
 
-          <section className={styles.panel} aria-labelledby={`${baseId}-content`}>
-            <div className={styles.panelHead}>
-              <h2 id={`${baseId}-content`} className={styles.panelTitle}>
+            <section className={styles.sections} aria-labelledby={`${baseId}-content`}>
+              <h2 id={`${baseId}-content`} className={styles.visuallyHidden}>
                 {t('editor.content.title')}
               </h2>
-              <span className={styles.muted}>{t('editor.content.hint')}</span>
-            </div>
-            {blocked && errors.some((f) => f.code === 'CHAPTER_CONTENT_EMPTY') ? (
-              <p className={styles.lost}>{t('editor.findings.CHAPTER_CONTENT_EMPTY')}</p>
-            ) : null}
-            {editorFailed ? (
-              <Notification tone="danger" title={t('editor.content.failed.title')}>
-                {t('editor.content.failed.text')}
-              </Notification>
-            ) : (
-              // Only the editor's own load is retried: a running one would start again from the stored content (#527).
-              <LazySection
-                name={t('editor.content.title')}
-                holdsInput={() => editorRef.current !== null}
-                fallback={<Skeleton label={t('editor.content.loading')} rows={6} variant="text" />}
-              >
-                {/* R58: the editor starts once the stored images are loaded (it reads its start once). */}
-                {initialImages.ready ? (
-                  <ContentEditor
-                    ref={editorRef}
-                    initial={initialContent}
-                    imageUrls={initialImages.urls}
-                    label={t('editor.content.label')}
-                    onChange={typeContent}
-                    onPending={form.startTyping}
-                    onAreaLinkRequest={onAreaLinkRequest}
-                    onError={onEditorError}
-                    byPart={byPart}
-                    onByPartChange={onByPartChange}
-                    onPartChange={setPart}
-                    aside={modelsPanel}
-                    faulty={faulty}
-                  />
-                ) : (
-                  <Skeleton label={t('editor.content.loading')} rows={6} variant="text" />
-                )}
-              </LazySection>
-            )}
-          </section>
+              {blocked && errors.some((f) => f.code === 'CHAPTER_CONTENT_EMPTY') ? (
+                <p className={styles.lost}>{t('editor.findings.CHAPTER_CONTENT_EMPTY')}</p>
+              ) : null}
+              {editorFailed ? (
+                <Notification tone="danger" title={t('editor.content.failed.title')}>
+                  {t('editor.content.failed.text')}
+                </Notification>
+              ) : (
+                // Only the editor's own load is retried: a running one would start again from the stored content (#527).
+                <LazySection
+                  name={t('editor.content.title')}
+                  holdsInput={() => editorRef.current !== null}
+                  fallback={<Skeleton label={t('editor.content.loading')} rows={6} variant="text" />}
+                >
+                  {/* R58: the editor starts once the stored images are loaded (it reads its start once). */}
+                  {initialImages.ready ? (
+                    <ContentEditor
+                      ref={editorRef}
+                      initial={initialContent}
+                      imageUrls={initialImages.urls}
+                      label={t('editor.content.label')}
+                      onChange={typeContent}
+                      onPending={form.startTyping}
+                      onAreaLinkRequest={onAreaLinkRequest}
+                      onError={onEditorError}
+                      byPart={byPart}
+                      onByPartChange={onByPartChange}
+                      onPartChange={setPart}
+                      head={modelsPanel('main')}
+                      aside={modelsPanel('rows')}
+                      thumbs={thumbs}
+                      sideSlot={sideSlot}
+                      faulty={faulty}
+                      warned={warned}
+                    />
+                  ) : (
+                    <Skeleton label={t('editor.content.loading')} rows={6} variant="text" />
+                  )}
+                </LazySection>
+              )}
+              <p className={styles.muted}>{t('editor.content.hint')}</p>
+            </section>
 
-          {beside ? null : modelsPanel}
+            {editorFailed ? modelsPanel() : null}
+          </div>
         </div>
         <EditorActionBar
           editing={editing}
@@ -690,6 +729,22 @@ function ChapterEditorForm(props: FormProps) {
               failure={save.failure}
               publishFailedRef={publishFailedRef}
               blockedRef={blockedRef}
+            />
+          }
+          check={
+            <CheckPanel
+              flat
+              title={t('editor.check.title')}
+              items={items}
+              summary={(counts) => t('editor.check.summary', counts)}
+              remaining={t('editor.check.remaining')}
+              listLabel={t('editor.check.list')}
+              severityLabels={{
+                error: t('editor.check.severity.error'),
+                warning: t('editor.check.severity.warning'),
+                ok: t('editor.check.severity.ok'),
+              }}
+              hint={t('editor.check.hint')}
             />
           }
           subchapters={subchapterCount}

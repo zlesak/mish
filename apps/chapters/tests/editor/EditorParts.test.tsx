@@ -165,6 +165,7 @@ describe('EditorActionBar', () => {
     dirty: false,
     saving: null,
     subchapters: 2,
+    check: null,
     models: 5,
     previewing: false,
     takesLong: false,

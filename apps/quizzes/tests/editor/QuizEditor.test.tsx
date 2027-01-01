@@ -212,6 +212,7 @@ beforeEach(() => {
   modelGate = null;
   m2State = null;
   modelBare = false;
+  window.localStorage.setItem('mish.quizzes.editorWhole', '1');
   // A store of its own: an editor of an earlier test whose save ends late keeps writing to that test's store.
   drafts.renew();
   replies = {
@@ -221,6 +222,7 @@ beforeEach(() => {
 });
 // Nothing a test leaves behind (a mounted page, a focus state, a pending request of a test that timed out) reaches the next.
 afterEach(() => {
+  window.localStorage.clear();
   cleanup();
   focusManager.setFocused(undefined);
 });
@@ -232,6 +234,7 @@ beforeAll(async () => {
   configure({ asyncUtilTimeout: 30_000 });
   try {
     calls = [];
+    window.localStorage.setItem('mish.quizzes.editorWhole', '1');
     render(remote(i18n, '/quizzes/new'));
     await screen.findByRole('heading', { level: 1, name: t('create.title') });
     await user().click(screen.getByRole('button', { name: t('rows.add.option') }));
@@ -240,7 +243,6 @@ beforeAll(async () => {
     stored = storedQuiz([single]);
     render(remote(i18n, '/quizzes/q1/edit'));
     await screen.findByRole('textbox', { name: new RegExp(`^${t('basics.name')}`) });
-    await user().click(screen.getByRole('button', { name: t('card.expandOf', { n: 1 }) }));
     cleanup();
   } finally {
     configure({ asyncUtilTimeout: previous });
@@ -276,6 +278,9 @@ const LONG = 60_000;
 const PICKER_WAIT = 15_000;
 
 const field = (label: string) => screen.getByRole('textbox', { name: new RegExp(`^${label}`) });
+/** The questions of the outline, as their rows are pressed. */
+const rowItems = () => [...document.querySelectorAll<HTMLElement>('[data-outline-row] [data-outline-item]')];
+
 /** A step of a question's menu. */
 async function fromMenu(u: ReturnType<typeof user>, n: number, item: string | RegExp) {
   await u.click(screen.getByRole('button', { name: t('card.menuOf', { n }) }));
@@ -284,14 +289,10 @@ async function fromMenu(u: ReturnType<typeof user>, n: number, item: string | Re
 
 const lastQuestion = (n: number) => within(screen.getByRole('region', { name: new RegExp(t('card.label', { n })) }));
 
-/** Choose an option of a select by its label. */
-async function choose(label: string | RegExp, option: string) {
-  await user().selectOptions(screen.getByRole('combobox', { name: label }), option);
-}
-
 async function addQuestion(type: string) {
-  await choose(new RegExp(t('questions.add.type')), type);
-  await user().click(screen.getByRole('button', { name: t('questions.add.button') }));
+  const u = user();
+  await u.click(screen.getByRole('button', { name: t('questions.add.button') }));
+  await u.click(await screen.findByRole('menuitem', { name: type }));
 }
 
 /**
@@ -419,7 +420,7 @@ describe('creating a quiz (#90)', () => {
     expect(sent('POST', '/api/quizzes')).toHaveLength(0);
     // The alert takes the focus first (keyboard and screen-reader users land on what to fix).
     await waitFor(() => expect(document.activeElement?.getAttribute('tabindex')).toBe('-1'));
-    // Kontrola lists the same findings; the first one is the name and "Ukázat" takes the keyboard to its field.
+    // Kontrola lists the same findings; the first one is the name and "Přejít" takes the keyboard to its field.
     await openList();
     const links = screen.getAllByRole('button', { name: t('check.goTo') });
     await u.click(links[0]!);
@@ -596,7 +597,9 @@ describe('creating a quiz (#90)', () => {
     expect(document.activeElement?.textContent).toContain(t('card.label', { n: 2 }));
     await fromMenu(u, 2, t('card.remove'));
     expect(document.activeElement?.textContent).toContain(t('card.label', { n: 1 }));
-    expect(screen.getAllByText(t('announce.removed', { n: 2 })).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(`${t('announce.removed', { n: 2 })} ${t('announce.wayBack')}`).length).toBeGreaterThan(
+      0,
+    );
   });
 
   it('a question moves from its menu and with Alt+arrows, and keeps the keyboard', async () => {
@@ -629,12 +632,13 @@ describe('creating a quiz (#90)', () => {
     await waitFor(() => expect(texts().map((e) => e.value)).toEqual(['Druhá?', 'První?']));
     await u.click(undo());
     expect(texts().map((e) => e.value)).toEqual(['První?', 'Druhá?']);
-    expect(document.activeElement?.textContent).toContain(t('card.label', { n: 2 }));
+    // The way back stands at the row of the outline, where the keyboard stays.
+    expect(document.activeElement).toBe(rowItems()[1]);
     await fromMenu(u, 1, t('card.remove'));
     await waitFor(() => expect(texts()).toHaveLength(1));
     await u.click(undo());
     expect(texts().map((e) => e.value)).toEqual(['První?', 'Druhá?']);
-    expect(document.activeElement?.textContent).toContain(t('card.label', { n: 1 }));
+    expect(document.activeElement).toBe(rowItems()[0]);
     expect(screen.getByText(t('announce.restored', { n: 1 }))).toBeTruthy();
     expect(screen.queryByRole('button', { name: t('questions.undo') })).toBeNull();
   });
@@ -647,7 +651,7 @@ describe('creating a quiz (#90)', () => {
       if (i > 0) await addQuestion(t('questions.types.OPEN_TEXT'));
       enter(lastQuestion(i + 1).getByRole('textbox', { name: t('card.text') }), text);
     }
-    const cards = () => [...document.querySelectorAll<HTMLElement>('[data-question]')];
+    const cards = () => [...document.querySelectorAll<HTMLElement>('[data-outline-row]')];
     const boxes = () =>
       cards().forEach((card, i) => {
         card.getBoundingClientRect = () => new DOMRect(0, 100 + i * 50, 200, 40);
@@ -680,7 +684,6 @@ describe('models and publishing (R43, #46)', () => {
       ]),
     );
     const u = user();
-    await u.click(screen.getByRole('button', { name: t('card.expandOf', { n: 1 }) }));
     await u.click(await screen.findByRole('button', { name: /změnit model: otázka 1/ }));
     const dialog = await screen.findByRole('dialog', {}, { timeout: PICKER_WAIT });
     await u.click(await within(dialog).findByRole('button', { name: 'Ukázková koule' }));
@@ -780,7 +783,6 @@ describe('editing a stored quiz', () => {
     await openStored();
     const u = user();
     expect(screen.getByText(t('bar.state.draft'))).toBeTruthy();
-    await u.click(screen.getByRole('button', { name: t('card.expandOf', { n: 1 }) }));
     expect((screen.getByRole('radio', { name: t('choice.correctSingle', { n: 2 }) }) as HTMLInputElement).checked).toBe(
       true,
     );
@@ -1231,7 +1233,7 @@ describe('editing a stored quiz', () => {
     const sentence = t('findings.OPTION_TEXT_TOO_LONG', { question: 1, max: 500 });
     expect((await screen.findAllByText(sentence)).length).toBeGreaterThan(0);
     await waitFor(() => expect(document.activeElement?.getAttribute('tabindex')).toBe('-1'));
-    // The card opened by itself, and Kontrola's "Ukázat" focuses the option's own field.
+    // The card opened by itself, and Kontrola's "Přejít" focuses the option's own field.
     await openList();
     await u.click(screen.getAllByRole('button', { name: t('check.goTo') })[0]!);
     expect(document.activeElement).toBe(screen.getByRole('textbox', { name: t('choice.option', { n: 2 }) }));
@@ -1631,8 +1633,6 @@ describe('plain text (QZ-036, R42, S12)', () => {
         key: { type: 'SINGLE_CHOICE', correctItemId: `a${i}` },
       }));
       await openStored(storedQuiz(questions, { name: XSS_CORPUS[0]!.html, description: XSS_CORPUS[5]!.html }));
-      const u = user();
-      await u.click(screen.getByRole('button', { name: t('card.expandOf', { n: 6 }) }));
       const main = document.querySelector('main')!;
       expect(
         main.querySelectorAll(
@@ -1642,9 +1642,9 @@ describe('plain text (QZ-036, R42, S12)', () => {
         // The only svg of the page are the editor's own arrow icons: none carries a handler.
         0,
       );
-      // The collapsed card shows the sample as text, and the field holds it as a value.
-      expect(screen.getByText(XSS_CORPUS[1]!.html)).toBeTruthy();
-      expect((screen.getAllByRole('textbox', { name: t('card.text') })[0] as HTMLInputElement).value).toBe(
+      // The outline shows the sample as text, and the field holds it as a value.
+      expect(rowItems()[1]!.textContent).toContain(XSS_CORPUS[1]!.html);
+      expect((screen.getAllByRole('textbox', { name: t('card.text') })[5] as HTMLInputElement).value).toBe(
         XSS_CORPUS[5]!.html,
       );
       expect((field(t('basics.name')) as HTMLInputElement).value).toBe(XSS_CORPUS[0]!.html);
@@ -3430,20 +3430,21 @@ describe('the quiet check (#867, #994)', () => {
     const words = [t('check.todo.name'), t('check.todo.description'), t('check.todo.question', { n: 1 })];
     expect(remaining()).toBe(`${t('check.remaining')} ${words.join(', ')}`);
     expect(panel().queryByRole('button', { name: t('check.list') })).toBeNull();
-    expect(screen.queryByText(t('card.bad'))).toBeNull();
-    expect(screen.queryByText(t('card.ok'))).toBeNull();
+    expect(screen.queryByRole('img', { name: t('outline.fault') })).toBeNull();
+    // Each unfilled row says so in its name: the name and the settings, and the question.
+    expect(screen.getAllByRole('img', { name: t('outline.unfilled') })).toHaveLength(2);
     await user().click(panel().getByRole('button', { name: words[1] }));
     expect(document.activeElement).toBe(field(t('basics.description')));
   });
 
   it('#994: after a refused save what is missing is counted and marked, and the list stays closed', async () => {
     await openStored(storedQuiz(blank(6)));
-    expect(screen.queryByText(t('card.bad'))).toBeNull();
+    expect(screen.queryByRole('img', { name: t('outline.fault') })).toBeNull();
     enter(field(t('basics.name')), ' II');
     await user().click(screen.getByRole('button', { name: t('bar.saveDraft') }));
     const notice = await screen.findByText(t('blocked.titleSave'));
     await waitFor(() => expect(document.activeElement).toBe(noticeBox(notice)));
-    expect(screen.getAllByText(t('card.bad'))).toHaveLength(6);
+    expect(screen.getAllByRole('img', { name: t('outline.fault') })).toHaveLength(6);
     expect(panel().getByRole('status').textContent).toBe(t('check.summary', { errors: 6, warnings: 0 }));
     expect(toggle().getAttribute('aria-expanded')).toBe('false');
     await user().click(toggle());
@@ -3489,5 +3490,278 @@ describe('the quiet check (#867, #994)', () => {
     await user().click(within(notice).getByRole('button', { name: t('blocked.more', { count: 13 }) }));
     expect(toggle().getAttribute('aria-expanded')).toBe('true');
     expect(document.activeElement).toBe(toggle());
+  });
+});
+
+describe('the outline (QZ-052)', () => {
+  beforeEach(() => window.localStorage.removeItem('mish.quizzes.editorWhole'));
+
+  const second = { ...single, questionId: 'k2', questionText: 'Co je na obrázku?', points: 1 };
+  const outline = () => within(screen.getByRole('navigation', { name: t('questions.title') }));
+  const rows = () => outline().getAllByRole('listitem');
+  const row = (n: number) => within(rows()[n]!).getAllByRole('button')[0]!;
+  const texts = () => screen.queryAllByRole<HTMLTextAreaElement>('textbox', { name: t('card.text') });
+  const name = () => screen.queryByRole('textbox', { name: new RegExp(`^${t('basics.name')}`) });
+  const fromRow = async (n: number, item: string | RegExp) => {
+    const u = user();
+    await u.click(screen.getByRole('button', { name: t('outline.menuOf', { n }) }));
+    await u.click(await screen.findByRole('menuitem', { name: item }));
+  };
+  const two = () => openStored(storedQuiz([single, second]));
+
+  it('one question at a time: the name and the settings first, then the chosen one alone', async () => {
+    await two();
+    const u = user();
+    expect(rows().map((r) => r.textContent?.trim())).toEqual([
+      t('basics.title'),
+      `1 ${single.questionText}  ${t('outline.points', { points: 2 })}`,
+      `2 ${second.questionText}  ${t('outline.points', { points: 1 })}`,
+    ]);
+    expect(texts()).toHaveLength(0);
+    enter(name()!, ' II');
+
+    await u.click(row(2));
+    expect(row(2).getAttribute('aria-current')).toBe('true');
+    expect(document.activeElement).toBe(row(2));
+    expect(texts().map((e) => e.value)).toEqual([second.questionText]);
+    expect(name()).toBeNull();
+    // The name of the quiz stays in sight, and what was typed is not lost by switching.
+    expect(screen.getByText('Kosti stehna II')).toBeTruthy();
+    enter(texts()[0]!, ' Víc.');
+
+    await u.click(screen.getByRole('button', { name: t('steps.previousOf', { name: t('card.label', { n: 1 }) }) }));
+    expect(texts().map((e) => e.value)).toEqual([single.questionText]);
+    await u.click(screen.getByRole('button', { name: t('steps.previousOf', { name: t('basics.title') }) }));
+    expect((name() as HTMLInputElement).value).toBe('Kosti stehna II');
+    await u.click(row(2));
+    expect(texts()[0]!.value).toBe(`${second.questionText} Víc.`);
+  });
+
+  it('a deletion from a card of a wide window says where its way back is', async () => {
+    await two();
+    const u = user();
+    await u.click(row(2));
+    await fromMenu(u, 2, t('card.remove'));
+    await waitFor(() =>
+      expect(screen.getByText(`${t('announce.removed', { n: 2 })} ${t('announce.wayBack')}`)).toBeTruthy(),
+    );
+    expect(document.activeElement?.tagName).toBe('H3');
+  });
+
+  it('the choice of one question at a time is stored again', async () => {
+    await two();
+    const u = user();
+    await u.click(screen.getByRole('button', { name: t('outline.whole') }));
+    await u.click(screen.getByRole('button', { name: t('outline.byQuestion') }));
+    expect(window.localStorage.getItem('mish.quizzes.editorWhole')).toBe('0');
+  });
+
+  it('a finding about the name or a setting leads from a question to the settings', async () => {
+    await openStored(storedQuiz([single], { name: '' }));
+    const u = user();
+    await u.click(row(1));
+    expect(name()).toBeNull();
+    await u.click(screen.getByRole('button', { name: t('check.todo.name') }));
+    await waitFor(() => expect(document.activeElement).toBe(name()));
+  });
+
+  it('"Zahodit" leads from a question to the name', async () => {
+    await drafts.store!.put('alice-sub:quiz:q1', {
+      baseVersion: 3,
+      savedAt: Date.now() + 1000,
+      body: { ...fromQuiz(storedQuiz([single]) as never), name: 'Rozepsaný kvíz' },
+    });
+    await openStored();
+    const u = user();
+    const discard = await screen.findByRole('button', { name: t('localDraft.discard') });
+    await u.click(row(1));
+    expect(name()).toBeNull();
+    await u.click(discard);
+    await waitFor(() => expect(document.activeElement).toBe(name()));
+  });
+
+  it('where a fault and a warning meet, the row is marked with the fault', async () => {
+    await openStored(
+      storedQuiz([
+        {
+          questionId: 'k9',
+          type: 'TEXTURE_CLICK',
+          questionText: 'Kde?',
+          points: 1,
+          modelId: 'm2',
+          textureId: 't1',
+          key: { type: 'TEXTURE_CLICK', areaId: 'a-pol' },
+        },
+      ]),
+    );
+    // The model is a draft: a warning of the editor's own check. The server's refusal of the text is a fault.
+    await waitFor(() => expect(within(row(1)).getByRole('img').getAttribute('aria-label')).toBe(t('outline.warning')));
+    replies.update = () => problem(422, 'VALIDATION_FAILED', [{ pointer: '/questions/0/questionText', code: 'X' }]);
+    await user().click(screen.getByRole('button', { name: t('bar.saveDraft') }));
+    await waitFor(() => expect(within(row(1)).getByRole('img').getAttribute('aria-label')).toBe(t('outline.fault')));
+  });
+
+  it('a quiz with 100 questions takes no more', async () => {
+    const many = Array.from({ length: 100 }, (_, i) => ({ ...single, questionId: `n${i}` }));
+    await openStored(storedQuiz(many));
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: t('questions.add.button') }).disabled).toBe(true);
+  }, 30_000);
+
+  it('the page moves to the chosen part only when its top is out of sight', async () => {
+    await two();
+    const u = user();
+    const scroll = vi.fn();
+    const proto = HTMLElement.prototype;
+    const before = proto.scrollIntoView;
+    proto.scrollIntoView = scroll;
+    onTestFinished(() => void (proto.scrollIntoView = before));
+    await u.click(row(2));
+    expect(scroll).not.toHaveBeenCalled();
+    await u.click(screen.getByRole('button', { name: t('outline.whole') }));
+    await u.click(row(1));
+    await waitFor(() => expect(scroll).toHaveBeenLastCalledWith({ block: 'start' }));
+  });
+
+  it('the whole quiz shows every question, and the choice is kept in the browser', async () => {
+    await two();
+    const u = user();
+    await u.click(screen.getByRole('button', { name: t('outline.whole') }));
+    expect(texts()).toHaveLength(2);
+    expect(name()).toBeTruthy();
+    expect(window.localStorage.getItem('mish.quizzes.editorWhole')).toBe('1');
+    // The question the keyboard is in is the one the outline marks.
+    await u.click(texts()[1]!);
+    expect(row(2).getAttribute('aria-current')).toBe('true');
+    await u.click(screen.getByRole('button', { name: t('outline.byQuestion') }));
+    expect(texts().map((e) => e.value)).toEqual([second.questionText]);
+  });
+
+  it('adds, copies, moves and deletes from the outline; the way back stands at the row', async () => {
+    await two();
+    const u = user();
+    await addQuestion(t('questions.types.OPEN_TEXT'));
+    expect(rows()).toHaveLength(4);
+    expect(document.activeElement?.textContent).toContain(t('card.label', { n: 3 }));
+
+    await fromRow(1, t('card.duplicate'));
+    expect(rows()).toHaveLength(5);
+    expect(row(2).getAttribute('aria-current')).toBe('true');
+    const order = () =>
+      rows()
+        .slice(1)
+        .map((_, i) => row(i + 1).textContent?.replace(/^\d+ /, ''));
+    const before = order();
+
+    await fromRow(1, new RegExp(t('card.down')));
+    expect(order()).toEqual([before[1], before[0], before[2], before[3]]);
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: t('outline.menuOf', { n: 2 }) })),
+    );
+    await u.keyboard('{Alt>}{ArrowUp}{/Alt}');
+    expect(order()).toEqual(before);
+
+    await fromRow(3, t('card.remove'));
+    const way = within(rows()[3]!).getByRole('button', { name: t('questions.undo') });
+    expect(document.activeElement).toBe(way);
+    await u.click(way);
+    expect(order()).toEqual(before);
+    expect(document.activeElement).toBe(row(3));
+
+    await fromRow(3, t('card.remove'));
+    await u.click(row(0));
+    // Typing does not take the way back away (a deletion asks nothing), and what was typed stays.
+    enter(name()!, '!');
+    await u.click(screen.getByRole('button', { name: t('questions.undo') }));
+    expect(order()).toEqual(before);
+    await u.click(row(0));
+    expect((name() as HTMLInputElement).value).toBe('Kosti stehna!');
+    await fromRow(3, t('card.remove'));
+    await addQuestion(t('questions.types.OPEN_TEXT'));
+    expect(screen.queryByRole('button', { name: t('questions.undo') })).toBeNull();
+  });
+
+  it('a finding chooses its question, and a fault and a warning are part of the row’s name', async () => {
+    await openStored(storedQuiz([single, { ...second, questionText: '' }]));
+    const u = user();
+    await u.click(screen.getByRole('button', { name: t('check.todo.question', { n: 2 }) }));
+    expect(texts()).toHaveLength(1);
+    expect(document.activeElement).toBe(texts()[0]);
+    expect(row(2).getAttribute('aria-current')).toBe('true');
+    await u.click(screen.getByRole('button', { name: t('bar.saveDraft') }));
+    await screen.findByText(t('blocked.titleSave'));
+    expect(within(row(2)).getByRole('img', { name: t('outline.fault') })).toBeTruthy();
+    expect(within(row(1)).queryByRole('img')).toBeNull();
+  });
+
+  describe('in a narrow window', () => {
+    let narrow = true;
+    const listeners = new Set<() => void>();
+    const widen = () =>
+      act(() => {
+        narrow = false;
+        listeners.forEach((listener) => listener());
+      });
+    beforeEach(() => {
+      narrow = true;
+      listeners.clear();
+      vi.stubGlobal('matchMedia', (media: string) => ({
+        media,
+        get matches() {
+          return media === '(width < 64rem)' && narrow;
+        },
+        addEventListener: (_: string, listener: () => void) => listeners.add(listener),
+        removeEventListener: (_: string, listener: () => void) => listeners.delete(listener),
+      }));
+      onTestFinished(() => {
+        vi.unstubAllGlobals();
+        vi.stubGlobal('fetch', fetchSpy);
+      });
+    });
+    const toggle = () => document.querySelector<HTMLButtonElement>('[data-outline-toggle]')!;
+    const panel = () => screen.queryByRole('dialog', { name: t('outline.title') });
+
+    it('the panel closes with a choice, the keyboard on the heading of what was chosen', async () => {
+      await two();
+      const u = user();
+      expect(toggle().textContent).toContain(t('basics.title'));
+      await u.click(toggle());
+      await screen.findByRole('dialog', { name: t('outline.title') });
+      await u.click(row(2));
+      await waitFor(() => expect(panel()).toBeNull());
+      // A heading, not a field: a phone's keyboard does not open by itself.
+      await waitFor(() => expect(document.activeElement?.tagName).toBe('H3'));
+      expect(document.activeElement?.textContent).toContain(t('card.label', { n: 2 }));
+      // The button that opens the panel again says the totals too, where a question is chosen.
+      expect(toggle().textContent).toContain(
+        `${t('card.label', { n: 2 })} · ${t('outline.questions', { count: 2 })} · ${t('outline.points', { points: 3 })}`,
+      );
+    });
+
+    it('a deletion is taken back in the panel, or by the text once the panel is closed', async () => {
+      await two();
+      const u = user();
+      await u.click(toggle());
+      await screen.findByRole('dialog', { name: t('outline.title') });
+      await fromRow(1, t('card.remove'));
+      const way = await within(panel()!).findByRole('button', { name: t('questions.undo') });
+      await waitFor(() => expect(document.activeElement).toBe(way));
+      expect(within(panel()!).getByRole('status').textContent).toBe(t('announce.removed', { n: 1 }));
+      await u.keyboard('{Escape}');
+      await waitFor(() => expect(panel()).toBeNull());
+      await u.click(screen.getByRole('button', { name: t('questions.undo') }));
+      await u.click(toggle());
+      expect(rows()).toHaveLength(3);
+    });
+
+    it('a panel left open does not come back by itself after a wide window', async () => {
+      await two();
+      const u = user();
+      await u.click(toggle());
+      await widen();
+      expect(panel()).toBeNull();
+      narrow = true;
+      await act(() => listeners.forEach((listener) => listener()));
+      expect(panel()).toBeNull();
+    });
   });
 });

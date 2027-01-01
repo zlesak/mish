@@ -21,7 +21,7 @@
         },
         "items": [
           {
-            "content": "Otevřete kapitolu a zvolte <b>Upravit kapitolu</b>. Editor ukáže stav kapitoly (koncept nebo publikováno), panel <b>Kontrola</b> a obsah. Nad nimi jsou tlačítka <b>Historie verzí</b>, <b>Importovat z Moodle</b> a <b>Smazat kapitolu</b>.",
+            "content": "Otevřete kapitolu a zvolte <b>Upravit kapitolu</b>. Editor ukáže osnovu, název, popis a text; v liště u spodního okraje je stav kapitoly (koncept nebo publikováno) a <b>Kontrola</b>. Nahoře jsou tlačítka <b>Historie verzí</b>, <b>Importovat z Moodle</b> a <b>Smazat kapitolu</b>.",
             "meta": {},
             "items": []
           },
@@ -42,7 +42,7 @@
         },
         "width": 1280,
         "height": 800,
-        "alt": "Editor publikované kapitoly Stehenní kost: proximální konec: tlačítka Historie verzí, Importovat z Moodle a Smazat kapitolu, lišta u spodního okraje se stavem Publikováno a tlačítky Zrušit, Náhled pro studenty a Uložit a publikovat a Kontrola bez chyb",
+        "alt": "Editor publikované kapitoly Stehenní kost: proximální konec: tlačítka Historie verzí, Importovat z Moodle a Smazat kapitolu, vlevo model kapitoly a osnova, vpravo název, popis a text, v liště u spodního okraje Kontrola bez chyb, stav Publikováno a tlačítka Zrušit, Náhled pro studenty a Uložit a publikovat",
         "caption": "Úprava kapitoly",
         "withBorder": true
       }

@@ -1,11 +1,12 @@
 // The quiz editor (M3-8: #90; board KvizEditor) on the compose stack, the parts the Czech feature
 // (features/kvizy-tvorba.feature) does not cover: the first-load budgets of its route (nfr.md: shared JS ≤ 270 kB; with
 // the viewer ≤ 600 kB; the viewer and three only when the author asks for the model), no scripts after the network went
-// idle, and axe on the editor with every card open (light and dark).
+// idle, the two views of the editor with the outline beside them, and axe on the editor with every card shown and with
+// the outline's panel closed and open (light and dark).
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { checkRouteBudget } from '@mish/mf-config/checks';
 import { lateScripts } from '../lib/late-scripts';
 import { apiAs } from '../lib/api';
@@ -13,7 +14,17 @@ import { seededModels } from '../lib/editor';
 import { acceptLeaveQuestion, draftKeys } from '../lib/local-draft';
 import { measure, recordJs } from '../lib/release';
 import { settle } from '../lib/routes';
-import { fill, nameField, openQuizEditor, showScene, startsWith, t } from '../lib/quiz-editor';
+import {
+  card,
+  nameField,
+  openBasics,
+  openQuestion,
+  openQuizEditor,
+  outline,
+  showScene,
+  startsWith,
+  t,
+} from '../lib/quiz-editor';
 import { createOwnQuiz, deleteQuizzes, quizName, readStoredQuiz, type OwnQuiz } from '../lib/quiz-editor-fixture';
 import { useSession } from '../lib/session';
 import { catalogText } from '../lib/texts';
@@ -82,7 +93,7 @@ test(
   async ({ page }) => {
     const requested = recordJs(page);
     await openQuizEditor(page, `/quizzes/${own.id}/edit`, t.edit.title);
-    await page.getByRole('button', { name: fill(t.card.expandOf, { n: 2 }) }).click();
+    await openQuestion(page, 2);
     await showScene(page);
     await page.waitForFunction((mark) => performance.getEntriesByName(mark).length > 0, MODEL_RENDERED, {
       timeout: 60_000,
@@ -102,16 +113,68 @@ test(
   },
 );
 
-for (const scheme of ['light', 'dark'] as const) {
-  test(`axe finds no violation in the editor with every card open (${scheme})`, { tag: '@stack' }, async ({ page }) => {
-    await page.emulateMedia({ colorScheme: scheme });
-    await openQuizEditor(page, `/quizzes/${own.id}/edit`, t.edit.title);
-    for (const n of [1, 2]) await page.getByRole('button', { name: fill(t.card.expandOf, { n }) }).click();
-    await settle(page);
-    const results = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
-    expect(results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`)).toEqual([]);
-  });
+async function expectNoViolation(page: Page): Promise<void> {
+  await settle(page);
+  // The outline's panel fades in: its colours are read once it has.
+  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
+  const results = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
+  expect(results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`)).toEqual([]);
 }
+
+for (const scheme of ['light', 'dark'] as const) {
+  test(
+    `axe finds no violation in the editor with every card shown (${scheme})`,
+    { tag: '@stack' },
+    async ({ page }) => {
+      await page.emulateMedia({ colorScheme: scheme });
+      await openQuizEditor(page, `/quizzes/${own.id}/edit`, t.edit.title);
+      await expectNoViolation(page);
+      await page.getByRole('button', { name: t.outline.whole, exact: true }).click();
+      for (const n of [1, 2]) await expect(card(page, n)).toBeVisible();
+      await expectNoViolation(page);
+    },
+  );
+
+  test(
+    `axe finds no violation with the outline's panel closed and open (${scheme})`,
+    { tag: '@stack' },
+    async ({ page }) => {
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.emulateMedia({ colorScheme: scheme });
+      await openQuizEditor(page, `/quizzes/${own.id}/edit`, t.edit.title);
+      await expectNoViolation(page);
+      await page.locator('[data-outline-toggle]').click();
+      await expect(outline(page)).toBeVisible();
+      await expectNoViolation(page);
+    },
+  );
+}
+
+test(
+  'one question at a time or the whole quiz: the choice survives a reload, typing survives switching (QZ-052)',
+  { tag: ['@quizzes', '@stack'] },
+  async ({ page }) => {
+    acceptLeaveQuestion(page);
+    await openQuizEditor(page, `/quizzes/${own.id}/edit`, t.edit.title);
+    await expect(card(page, 1)).toHaveCount(0);
+    await openQuestion(page, 1);
+    await expect(nameField(page)).toHaveCount(0);
+    const text = card(page, 1).getByRole('textbox', { name: t.card.text });
+    const changed = `${await text.inputValue()} Přepnuto.`;
+    await text.fill(changed);
+    await openQuestion(page, 2);
+    await expect(card(page, 1)).toHaveCount(0);
+    await openBasics(page);
+    await openQuestion(page, 1);
+    await expect(text).toHaveValue(changed);
+    await page.getByRole('button', { name: t.outline.whole, exact: true }).click();
+    for (const n of [1, 2]) await expect(card(page, n)).toBeVisible();
+    await expect(nameField(page)).toBeVisible();
+    await page.reload();
+    await settle(page);
+    for (const n of [1, 2]) await expect(card(page, n)).toBeVisible({ timeout: 30_000 });
+  },
+);
 
 test(
   'a changed quiz survives a reload: the local draft is offered and restored (R57, NAV-007)',
@@ -187,7 +250,7 @@ test(
     await openQuizEditor(page, `/quizzes/${own.id}/edit`, t.edit.title);
     const webgl2 = await page.evaluate(() => !!document.createElement('canvas').getContext('webgl2'));
     test.skip(!webgl2, 'no WebGL 2 here');
-    await page.getByRole('button', { name: fill(t.card.expandOf, { n: 2 }) }).click();
+    await openQuestion(page, 2);
     await showScene(page);
     const scene = page.getByRole('region', { name: t.texture.sceneLabel });
     // The model itself: the region has the line with the hint under it too.
@@ -197,19 +260,34 @@ test(
   },
 );
 
-test(
-  'in a low window the reasons and the pressed button are in the window together (844×390)',
-  { tag: ['@quizzes', '@stack'] },
-  async ({ page }) => {
-    await page.setViewportSize({ width: 844, height: 390 });
-    await openQuizEditor(page, '/quizzes/new', t.create.title);
-    await page.getByRole('button', { name: catalogText('shell:cookies.ok') }).click();
-    const publish = page.getByRole('button', { name: t.bar.publish });
-    await publish.click();
-    const bar = page.locator('[data-mish-save-bar]');
-    // The notice takes the focus, and with it the page scrolls; only then is the window looked at.
-    await expect(bar.locator(':focus')).toContainText(t.blocked.titlePublish);
-    await expect(bar.getByText(t.blocked.titlePublish)).toBeInViewport({ ratio: 1 });
-    await expect(publish).toBeInViewport({ ratio: 1 });
-  },
-);
+// #875, #994: a low window (the bar stands in the page) and a small phone, with a finger's taller controls (the bar is
+// let go when its row is high).
+for (const size of [
+  { width: 844, height: 390, hasTouch: false },
+  { width: 320, height: 568, hasTouch: true },
+]) {
+  test.describe(() => {
+    test.use({ hasTouch: size.hasTouch });
+    test(
+      `in a low window the reasons and the pressed button are in the window together (${size.width}×${size.height})`,
+      { tag: ['@quizzes', '@stack'] },
+      async ({ page }) => {
+        await page.setViewportSize(size);
+        await openQuizEditor(page, '/quizzes/new', t.create.title);
+        await page.getByRole('button', { name: catalogText('shell:cookies.ok') }).click();
+        const publish = page.getByRole('button', { name: t.bar.publish });
+        await publish.click();
+        const bar = page.locator('[data-mish-save-bar]');
+        // The notice takes the focus, and with it the page scrolls; only then is the window looked at.
+        await expect(bar.locator(':focus')).toContainText(t.blocked.titlePublish);
+        // The bar scrolls two frames after it has grown: both are looked at once that is over.
+        await page.evaluate(async () => {
+          for (let i = 0; i < 10; i += 1) await new Promise((resolve) => requestAnimationFrame(resolve));
+        });
+        await expect(bar.getByText(t.blocked.titlePublish)).toBeInViewport({ ratio: 1 });
+        await expect(publish).toBeInViewport({ ratio: 1 });
+        await expect(page.getByRole('button', { name: t.bar.saveDraft, exact: true })).toBeInViewport({ ratio: 1 });
+      },
+    );
+  });
+}

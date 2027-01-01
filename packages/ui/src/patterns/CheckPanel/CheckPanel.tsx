@@ -51,6 +51,8 @@ export interface CheckPanelProps {
   headingLevel?: 2 | 3;
   /** Anchor, e.g. for a link from the action bar. */
   id?: string;
+  /** Without a frame of its own: inside a bar. */
+  flat?: boolean;
 }
 
 const icon: Record<CheckSeverity, IconName> = { error: 'danger', warning: 'warning', info: 'info', ok: 'success' };
@@ -148,6 +150,7 @@ export function CheckPanel({
   hint,
   headingLevel = 2,
   id,
+  flat,
 }: CheckPanelProps) {
   const headingId = useId();
   const listId = useId();
@@ -232,7 +235,7 @@ export function CheckPanel({
       aria-labelledby={headingId}
       onFocus={onFocus}
       onBlur={onBlur}
-      className={cx(styles.panel, errors ? styles.hasErrors : null)}
+      className={cx(styles.panel, errors ? styles.hasErrors : null, flat ? styles.flat : null)}
     >
       <div className={styles.header}>
         <Heading ref={headingRef} id={headingId} className={styles.title} tabIndex={-1}>
@@ -259,7 +262,7 @@ export function CheckPanel({
         {listed ? (
           <div data-stop="toggle" className={styles.toggle}>
             <Button variant="quiet" aria-expanded={open} aria-controls={listId} onPress={toggleList}>
-              {listLabel}
+              {flat ? <span className={hidden.visuallyHidden}>{listLabel}</span> : listLabel}
               <span className={styles.chevron} aria-hidden="true" />
             </Button>
           </div>

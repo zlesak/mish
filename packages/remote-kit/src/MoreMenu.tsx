@@ -22,13 +22,23 @@ const dots = (
   </svg>
 );
 
-/** `label`: the name of the button, which has no text of its own. */
-export function MoreMenu({ label, actions }: { label: string; actions: readonly MoreAction[] }) {
+export interface MoreMenuProps {
+  /** The name of the button. */
+  label: string;
+  actions: readonly MoreAction[];
+  /** The button's own words, for a menu that says what it offers; without them it is "⋯". */
+  text?: string | undefined;
+  isDisabled?: boolean | undefined;
+}
+
+export function MoreMenu({ label, actions, text, isDisabled }: MoreMenuProps) {
   const boxRef = useRef<HTMLSpanElement>(null);
   const [opened, setOpened] = useState(false);
+  const variant = text ? 'quiet' : 'icon';
   const standIn = (
     <Button
-      variant="icon"
+      variant={variant}
+      {...(isDisabled ? { isDisabled } : null)}
       aria-label={label}
       aria-haspopup="menu"
       aria-expanded={false}
@@ -38,7 +48,7 @@ export function MoreMenu({ label, actions }: { label: string; actions: readonly 
         setOpened(true);
       }}
     >
-      {dots}
+      {text ?? dots}
     </Button>
   );
   return (
@@ -46,9 +56,9 @@ export function MoreMenu({ label, actions }: { label: string; actions: readonly 
       {opened ? (
         <LazySection onClose={() => setOpened(false)} fallback={standIn}>
           <MenuButton
-            variant="icon"
+            variant={variant}
             aria-label={label}
-            noChevron
+            noChevron={!text}
             openOnMount
             items={actions.map(({ label: id, shortcut, isDisabled }) => ({
               id,
@@ -66,7 +76,7 @@ export function MoreMenu({ label, actions }: { label: string; actions: readonly 
                 }, 0);
             }}
           >
-            {dots}
+            {text ?? dots}
           </MenuButton>
         </LazySection>
       ) : (

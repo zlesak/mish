@@ -1,8 +1,9 @@
-/* Quiz editor (board KvizEditor): action bar, check panel, basics, question cards. Tokens only. */
+/* Quiz editor (board KvizEditor): outline, basics, question cards, action bar. Tokens only. */
 .editor,
 .sections,
 .questions {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--mish-space-4);
 }
 
@@ -39,20 +40,29 @@
   background: var(--mish-color-surface);
 }
 
-.panelHead {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--mish-space-2) var(--mish-space-3);
-  align-items: baseline;
-  justify-content: space-between;
-}
-
 .panelTitle {
   margin: 0;
   font-family: var(--mish-text-h3-family);
   font-size: var(--mish-text-h3-size);
   font-weight: var(--mish-text-h3-weight);
   line-height: var(--mish-text-h3-line-height);
+}
+
+.grid3 {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 2fr);
+  gap: var(--mish-space-3) var(--mish-space-4);
+  align-items: start;
+}
+
+@media (width < 48rem) {
+  .grid3 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .grid3 > :last-child {
+    grid-column: 1 / -1;
+  }
 }
 
 .grid2 {
@@ -69,6 +79,7 @@
 
 @media (width < 40rem) {
   .grid2,
+  .grid3,
   .gridText {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -180,19 +191,6 @@
   background: var(--mish-color-surface);
 }
 
-/* Where a dragged question would go, and which one it is. */
-.card[data-dragging] {
-  opacity: 0.5;
-}
-
-.card[data-drop='before'] {
-  box-shadow: 0 calc(-1 * var(--mish-border-width-strong) * 2) 0 var(--mish-color-focus);
-}
-
-.card[data-drop='after'] {
-  box-shadow: 0 calc(var(--mish-border-width-strong) * 2) 0 var(--mish-color-focus);
-}
-
 /* What was just moved or deleted, and the way back. */
 .undo {
   display: flex;
@@ -240,26 +238,6 @@
 
 .spacer {
   flex: 1;
-}
-
-.snippet {
-  flex-basis: 100%;
-  margin: 0;
-  color: var(--mish-color-ink-muted);
-  overflow-wrap: anywhere;
-}
-
-.tag {
-  font-size: var(--mish-text-small-size);
-  font-weight: var(--mish-font-weight-semibold);
-}
-
-.tagOk {
-  color: var(--mish-color-success);
-}
-
-.tagBad {
-  color: var(--mish-color-danger);
 }
 
 .cardBody {
@@ -330,21 +308,6 @@
   flex-wrap: wrap;
   gap: var(--mish-space-1);
   align-items: center;
-}
-
-.addPanel {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--mish-space-3);
-  align-items: end;
-  padding: var(--mish-space-4);
-  border: var(--mish-border-width) dashed var(--mish-color-border-strong);
-  border-radius: var(--mish-radius-md);
-  background: var(--mish-color-surface);
-}
-
-.addType {
-  flex: 1 1 16rem;
 }
 
 /* The stage is 4:3 of this box: no wider than lets it stand in the window with the fields above it (the header, the save
@@ -481,4 +444,185 @@
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
+}
+
+/* The outline beside what is written (QZ-052); on a narrow window it is a button above it. */
+.layout {
+  display: grid;
+  gap: var(--mish-space-3);
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.side,
+.layout > .sections {
+  min-inline-size: 0;
+  align-content: start;
+}
+
+@media screen and (width >= 64rem) {
+  /* Three columns: the outline, the edge that gives it its width (SidePanelEdge), the questions. */
+  .layout {
+    grid-template-columns: var(--side-panel, 20rem) 0 minmax(0, 1fr);
+    column-gap: 0;
+  }
+
+  .side {
+    padding-inline-end: var(--mish-space-3);
+  }
+
+  .layout > .sections {
+    grid-column: 3;
+    padding-inline-start: var(--mish-space-4);
+  }
+}
+
+.quizName {
+  margin: 0;
+  font-weight: var(--mish-font-weight-semibold);
+  overflow-wrap: anywhere;
+}
+
+.more > summary {
+  inline-size: fit-content;
+  min-block-size: var(--mish-size-control-quiet);
+  color: var(--mish-color-navy);
+  cursor: pointer;
+  font-size: var(--mish-text-small-size);
+}
+
+.steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mish-space-2);
+  justify-content: space-between;
+}
+
+.outlineNav {
+  min-inline-size: 0;
+}
+
+.outlineList {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--mish-space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* A question: its grip, number, text and points, the picture of its model and its menu. */
+.outlineRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mish-space-1);
+  align-items: center;
+}
+
+/* The name and the settings have no grip: they stay in the column of the others. */
+.outlineBasics {
+  padding-inline-start: calc(var(--mish-size-control-quiet) + var(--mish-space-1));
+}
+
+.outlineItem {
+  display: flex;
+  flex: 1 1 0;
+  gap: var(--mish-space-1);
+  align-items: center;
+  min-inline-size: 0;
+  min-block-size: var(--mish-size-target-min);
+  padding: var(--mish-space-1) var(--mish-space-2);
+  border: var(--mish-border-width) solid transparent;
+  border-radius: var(--mish-radius-sm);
+  background: transparent;
+  color: var(--mish-color-ink);
+  font-family: var(--mish-text-label-family);
+  font-size: var(--mish-text-label-size);
+  text-align: start;
+  cursor: pointer;
+}
+
+.outlineItem:hover {
+  background: var(--mish-color-surface-tint);
+}
+
+.outlineItem:focus-visible {
+  outline: var(--mish-focus-width) solid var(--mish-color-focus);
+  outline-offset: var(--mish-focus-offset);
+}
+
+.outlineItem[aria-current] {
+  border-color: var(--mish-color-border-strong);
+  background: var(--mish-color-surface-sunken);
+  font-weight: var(--mish-font-weight-semibold);
+}
+
+.outlineNumber {
+  flex: none;
+  min-inline-size: 2ch;
+  color: var(--mish-color-ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Two lines of the question are enough to know it. */
+.outlineText {
+  display: -webkit-box;
+  flex: 1;
+  min-inline-size: 0;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.outlinePoints {
+  flex: none;
+  color: var(--mish-color-ink-muted);
+  font-size: var(--mish-text-small-size);
+}
+
+.mark {
+  flex: none;
+}
+
+.fault::after {
+  content: '\2297';
+  color: var(--mish-color-danger);
+}
+
+.warn::after {
+  content: '\26A0\FE0E';
+  color: var(--mish-color-warning);
+}
+
+.todo::after {
+  content: '\25CC';
+  color: var(--mish-color-ink-muted);
+}
+
+.outlineThumb {
+  display: inline-flex;
+}
+
+.rowUndo {
+  flex-basis: 100%;
+}
+
+/* Where a dragged question would go, and which one it is. */
+.outlineRow[data-dragging] {
+  opacity: 0.5;
+}
+
+.outlineRow[data-drop='before'] {
+  box-shadow: 0 calc(-1 * var(--mish-border-width-strong)) 0 var(--mish-color-focus);
+}
+
+.outlineRow[data-drop='after'] {
+  box-shadow: 0 var(--mish-border-width-strong) 0 var(--mish-color-focus);
+}
+
+/* A narrow bar says the state by its badge alone. */
+@container save-bar (width < 40rem) {
+  .barState {
+    display: none;
+  }
 }
