@@ -62,12 +62,12 @@ export abstract class ModelsPublicApi {
   abstract getAreas(modelId: string): Promise<ModelAreas | null>;
 
   /**
-   * Ids of models whose name contains `q` (case- and diacritic-insensitive substring, any state), for the
-   * `listChapters?modelName=` filter. At most `limit` ids (default and maximum MODEL_NAME_SEARCH_LIMIT = 200), newest
-   * first. No authorization: the caller only filters chapters it may read by these ids, so a draft's name never leaks.
-   * A blank `q` returns [].
+   * Ids of all models whose name contains `q` (case- and diacritic-insensitive substring, any state), in no particular
+   * order, for the `listChapters?modelName=` filter. Never a part of them: a chapter of a left out model would be
+   * missing from the list and its count (#1020). No authorization: the caller only filters chapters it may read by
+   * these ids, so a draft's name never leaks. A blank `q` returns [].
    */
-  abstract findModelIdsByName(q: string, limit?: number): Promise<readonly string[]>;
+  abstract findModelIdsByName(q: string): Promise<readonly string[]>;
 
   /**
    * id → name of existing models among `ids`, any state; missing or invalid ids are left out. For
@@ -89,6 +89,3 @@ export abstract class ModelsPublicApi {
    */
   abstract getModelForQuiz(modelId: string): Promise<ModelForQuiz | null>;
 }
-
-/** Bound of `findModelIdsByName`. */
-export const MODEL_NAME_SEARCH_LIMIT = 200;

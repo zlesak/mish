@@ -1,6 +1,7 @@
 import type { QueryClient } from '@tanstack/react-query';
 import {
   getGetCourseQueryKey,
+  getListCourseAccessGrantsQueryKey,
   getGetGroupQueryKey,
   getListCoursesQueryKey,
   getListGroupsQueryKey,
@@ -8,8 +9,12 @@ import {
 
 // The cached copies of courses and groups that a write makes old. A list key without parameters covers every page.
 
+/** What a grant reaches follows the course's chapters: the grants are read again whenever those are. */
+export const reloadCourseGrants = (client: QueryClient, id: string) =>
+  client.invalidateQueries({ queryKey: getListCourseAccessGrantsQueryKey(id) });
+
 export const reloadCourse = (client: QueryClient, id: string) =>
-  client.invalidateQueries({ queryKey: getGetCourseQueryKey(id) });
+  Promise.all([client.invalidateQueries({ queryKey: getGetCourseQueryKey(id) }), reloadCourseGrants(client, id)]);
 
 export const reloadCourseLists = (client: QueryClient) =>
   client.invalidateQueries({ queryKey: getListCoursesQueryKey() });

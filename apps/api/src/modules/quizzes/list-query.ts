@@ -21,6 +21,8 @@ export function listConditions(query: ListQuery): Filter<QuizDocument>[] {
   if (query.ownerId !== undefined) and.push({ ownerId: query.ownerId });
   if (query.state !== undefined) and.push({ state: query.state });
   if (query.chapterId !== undefined) and.push({ chapterId: { $in: query.chapterId } });
+  // The same `modelIds` as the model's usage (R27): the models of the quiz's texture questions.
+  if (query.modelId !== undefined) and.push({ modelIds: { $in: query.modelId } });
   const created = dateRange(query.createdFrom, query.createdTo);
   if (created !== undefined) and.push({ created });
   const updated = dateRange(query.updatedFrom, query.updatedTo);

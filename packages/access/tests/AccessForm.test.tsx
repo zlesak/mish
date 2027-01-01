@@ -24,9 +24,12 @@ vi.mock('@mish/ui/toast', async (importOriginal) => ({
 }));
 
 const json = (body: unknown) => new Response(JSON.stringify(body), { headers: { 'Content-Type': 'application/json' } });
+/** An admin's list of groups carries their owners' names (CRS-043). */
+let ownerName: string | undefined;
 const fetchSpy = vi.fn(async (input: RequestInfo | URL) => {
   const url = new URL(String(input), 'https://app');
-  if (url.pathname === '/api/groups') return json({ total: 1, page: 0, elements: [{ id: 'g1', name: 'Kroužek' }] });
+  if (url.pathname === '/api/groups')
+    return json({ total: 1, page: 0, elements: [{ id: 'g1', name: 'Kroužek', ownerName }] });
   return json([{ id: 's1', name: 'Erik Novák', login: 'erik' }]);
 });
 
@@ -57,6 +60,7 @@ beforeAll(async () => {
   await import('@mish/ui/select-dialog');
 }, 60_000);
 beforeEach(() => {
+  ownerName = undefined;
   grants = [];
   sent.length = 0;
   vi.clearAllMocks();
@@ -360,5 +364,17 @@ describe('access that is there, lost answers and refusals', () => {
     expect(onAdded).not.toHaveBeenCalled();
     expect(onUnanswered).not.toHaveBeenCalled();
     expect(list).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('whose a group is', () => {
+  it('is said with its name where the list of groups carries the owner', async () => {
+    ownerName = 'Eva Nová';
+    const { user, kind } = form();
+    await kind('group');
+    await user.click(await screen.findByRole('button', { name: new RegExp(t('add.group.label')) }));
+    expect(
+      await screen.findByRole('option', { name: t('add.group.ownedBy', { name: 'Kroužek', owner: 'Eva Nová' }) }),
+    ).toBeTruthy();
   });
 });

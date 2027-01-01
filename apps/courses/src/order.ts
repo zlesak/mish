@@ -42,3 +42,70 @@ export function move<T>(items: readonly T[], from: number, to: number): readonly
   next.splice(target, 0, moved as T);
   return next;
 }
+
+/** What the course's saved content says about students and one of its chapters. */
+export type Seen = 'draft' | 'yes' | 'courseDraft' | 'no';
+
+/** The parts of a course grant that say whether it opens a chapter now. */
+export interface ReachingGrant {
+  unreachedChapterIds?: readonly string[] | undefined;
+  validFrom?: string | null | undefined;
+  validTo?: string | null | undefined;
+}
+
+export const opensNow = ({ validFrom, validTo }: ReachingGrant, now: number) =>
+  (!validFrom || Date.parse(validFrom) <= now) && (!validTo || now <= Date.parse(validTo));
+
+export const isOver = ({ validTo }: ReachingGrant, now: number) => !!validTo && Date.parse(validTo) < now;
+
+/**
+ * What the course's grants give students of a chapter: now, only `from` a day to come, or never. `grants` are those
+ * that give it, now or later.
+ */
+export type Gives<G> =
+  { when: 'now'; grants: G[] } | { when: 'later'; grants: G[]; from: string } | { when: 'never'; grants: G[] };
+
+/**
+ * The one answer the chapter's line and every question before a removal read. A draft is read by no student; a grant
+ * gives a chapter it reaches while it holds, and one that is over gives nothing.
+ */
+export function gives<G extends ReachingGrant>(
+  chapter: Pick<EditorChapter, 'chapterId' | 'state'>,
+  grants: readonly G[],
+  now: number,
+): Gives<G> {
+  const live =
+    chapter.state === 'draft'
+      ? []
+      : grants.filter((g) => !g.unreachedChapterIds?.includes(chapter.chapterId) && !isOver(g, now));
+  if (live.length === 0) return { when: 'never', grants: live };
+  if (live.some((g) => opensNow(g, now))) return { when: 'now', grants: live };
+  const from = live.map((g) => g.validFrom!).reduce((a, b) => (Date.parse(b) < Date.parse(a) ? b : a));
+  return { when: 'later', grants: live, from };
+}
+
+/**
+ * Whether students see a chapter, as far as the course's answers tell. The chapter's own grants are not asked for, so
+ * nothing is said about "nobody": only that the course opens it to nobody now. Null = not known (the grants are not
+ * read, or not saved yet).
+ */
+export function seenBy(
+  chapter: Pick<EditorChapter, 'chapterId' | 'state'>,
+  {
+    grants,
+    saved,
+    published,
+    now,
+  }: {
+    grants: readonly ReachingGrant[] | undefined;
+    /** The chapters the course holds on the server. */
+    saved: readonly string[];
+    published: boolean;
+    now: number;
+  },
+): Seen | null {
+  if (chapter.state === 'draft') return 'draft';
+  if (!grants || !saved.includes(chapter.chapterId)) return null;
+  if (gives(chapter, grants, now).when !== 'now') return 'no';
+  return published ? 'yes' : 'courseDraft';
+}
