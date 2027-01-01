@@ -14,7 +14,7 @@ import { useTranslation } from '@mish/i18n';
 import { LeaveGuardDialog, useIsOpen, useLeaveGuard } from '@mish/ui/leave-guard';
 import type { RemoteAppProps } from '@mish/mf-config/contract';
 import { failureKind, StatePage } from '@mish/remote-kit/state-page';
-import { Button } from '@mish/ui/button';
+import { Button, linkButtonClass } from '@mish/ui/button';
 import { Notification, usePageRetryFocus, LazyDialog } from '@mish/ui/notification';
 import { Skeleton } from '@mish/ui/skeleton';
 import { TextField } from '@mish/ui/text-field';
@@ -30,7 +30,6 @@ import { JoinCodeSection } from './JoinCodeSection';
 import { MembersSection } from './MembersSection';
 import styles from './groups.module.css';
 import { isServerFault } from '@mish/api-client';
-import { linkButtonClass } from '@mish/ui/link-button';
 
 /** A group that is not there for this teacher: unknown, deleted, or another teacher's (404, CRS-019), or malformed. */
 const isMissing = (error: unknown) => isApiError(error) && [400, 403, 404, 410].includes(error.status);

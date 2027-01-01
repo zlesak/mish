@@ -6,7 +6,7 @@ import { listChapterReadingProgress } from '@mish/api-client/chapters';
 import { useGetCourse, type Course, type CourseChapter } from '@mish/api-client/courses';
 import { useTranslation } from '@mish/i18n';
 import type { RemoteAppProps } from '@mish/mf-config/contract';
-import { Button } from '@mish/ui/button';
+import { Button, linkButtonClass } from '@mish/ui/button';
 import { EmptyState } from '@mish/ui/empty-state';
 import { usePageRetryFocus } from '@mish/ui/notification';
 import { useHeadingFocusWhen } from '@mish/ui/page';
@@ -17,7 +17,6 @@ import { chapterInCourseHref, COURSE_PROGRESS_KEY, rememberCourse } from '@mish/
 import { readingCounts, readingState, useReadingText } from '@mish/course-context/reading';
 import { ChapterTimeline, type TimelineStep } from './ChapterTimeline';
 import { UnavailablePage } from '@mish/remote-kit/unavailable-page';
-import { linkButtonClass } from '@mish/ui/link-button';
 import { useProblemText } from './common/problem';
 import { SignedIn } from './common/SignedIn';
 import { hrefs } from './routes';

@@ -6,7 +6,7 @@ import { MAX_SEARCH_TEXT, shortenQuery } from '@mish/api-client';
 import { useListCourses } from '@mish/api-client/courses';
 import { useTranslation } from '@mish/i18n';
 import type { RemoteAppProps } from '@mish/mf-config/contract';
-import { Button } from '@mish/ui/button';
+import { Button, linkButtonClass } from '@mish/ui/button';
 import { EmptyState } from '@mish/ui/empty-state';
 import { EntityList, EntityRow } from '@mish/ui/entity-row';
 import {
@@ -22,7 +22,6 @@ import { SAME_PAGE_STATE } from '@mish/ui/page';
 import { Pagination } from '@mish/ui/pagination';
 import { Skeleton } from '@mish/ui/skeleton';
 import { StatusBadge } from '@mish/ui/status-badge';
-import { linkButtonClass } from '@mish/ui/link-button';
 import { useProblemText } from './common/problem';
 import { SignedIn } from './common/SignedIn';
 import { useViewer } from './common/viewer';

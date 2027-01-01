@@ -6,7 +6,7 @@
 import { useEffect, useRef, useState, type ComponentType } from 'react';
 import { Link, useParams } from 'react-router';
 import { useFormat, useTranslation } from '@mish/i18n';
-import { Button } from '@mish/ui/button';
+import { Button, linkButtonClass } from '@mish/ui/button';
 import { Notification, usePageRetryFocus } from '@mish/ui/notification';
 import { failureKind, StatePage } from '@mish/remote-kit/state-page';
 import { Skeleton } from '@mish/ui/skeleton';
@@ -22,7 +22,6 @@ import { AttemptColumns } from '../player/AttemptColumns';
 import { ResultItem } from './ResultItem';
 import styles from '../player/Player.module.css';
 import { UnavailablePage } from '@mish/remote-kit/unavailable-page';
-import { linkButtonClass } from '@mish/ui/link-button';
 
 const isGone = (error: unknown) => isApiError(error) && [403, 404].includes(error.status);
 

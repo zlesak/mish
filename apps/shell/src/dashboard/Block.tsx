@@ -1,8 +1,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from 'react';
 import type { UseQueryResult } from '@tanstack/react-query';
 import { useTranslation } from '@mish/i18n';
-import { Button } from '@mish/ui/button';
-import { linkButtonClass } from '@mish/ui/link-button';
+import { Button, linkButtonClass } from '@mish/ui/button';
 import { Notification, useRetryFocus, type RetryOutcome } from '@mish/ui/notification';
 import { Skeleton } from '@mish/ui/skeleton';
 import styles from './Dashboard.module.css';

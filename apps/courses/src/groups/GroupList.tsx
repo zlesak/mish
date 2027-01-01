@@ -24,7 +24,7 @@ import {
 import { useFormat, useTranslation } from '@mish/i18n';
 import { LeaveGuardDialog, useIsOpen, useLeaveGuard } from '@mish/ui/leave-guard';
 import type { RemoteAppProps } from '@mish/mf-config/contract';
-import { Button } from '@mish/ui/button';
+import { Button, linkButtonClass } from '@mish/ui/button';
 import { EmptyState } from '@mish/ui/empty-state';
 import { EntityList, EntityRow } from '@mish/ui/entity-row';
 import { LazyDialog, Notification, usePageRetryFocus } from '@mish/ui/notification';
@@ -33,7 +33,6 @@ import { Skeleton } from '@mish/ui/skeleton';
 import { StatusBadge } from '@mish/ui/status-badge';
 import { TextField } from '@mish/ui/text-field';
 import { showToast } from '@mish/ui/toast';
-import { linkButtonClass } from '@mish/ui/link-button';
 import { reloadGroupLists } from '../common/copies';
 import { useProblemText } from '../common/problem';
 import { SignedIn } from '../common/SignedIn';

@@ -35,8 +35,6 @@ export const singletons = Object.freeze({
   // Design system (#19): one entry per component, so a route downloads only the components it renders. Every
   // subpath of @mish/ui `exports` is listed here (checked by tools/guards); the shell provides them all (`hostOnly`).
   '@mish/ui/button': '@mish/ui',
-  // A link that looks like a button: classes alone, no React Aria.
-  '@mish/ui/link-button': '@mish/ui',
   '@mish/ui/view-switch': '@mish/ui',
   '@mish/ui/text-field': '@mish/ui',
   '@mish/ui/select': '@mish/ui',

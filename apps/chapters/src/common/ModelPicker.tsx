@@ -4,7 +4,7 @@ import { MAX_SEARCH_TEXT, shortenQuery } from '@mish/api-client';
 import { useListModels, useListModelsByIds } from '@mish/api-client/models';
 import { usePartialNote, useTranslation } from '@mish/i18n';
 import { LazySection, lazyRetry } from '@mish/ui/notification';
-import { linkButtonClass } from '@mish/ui/link-button';
+import { linkButtonClass } from '@mish/ui/button';
 
 // The dialog (React Aria overlay, ~40 kB gzip) loads when the teacher first opens it, never with the editor page.
 const SelectDialog = lazyRetry(() => import('@mish/ui/select-dialog').then((m) => ({ default: m.SelectDialog })));

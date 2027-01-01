@@ -11,7 +11,7 @@ import {
 } from '@mish/api-client/courses';
 import { useTranslation } from '@mish/i18n';
 import { chapterInCourseHref, courseHref, forgetCourse, rememberCourse, rememberedCourse } from '@mish/course-context';
-import { linkButtonClass } from '@mish/ui/link-button';
+import { linkButtonClass } from '@mish/ui/button';
 import { COURSE_PARAM } from '../routes';
 import styles from './NextInCourse.module.css';
 

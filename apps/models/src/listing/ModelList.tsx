@@ -21,8 +21,7 @@ import { Notification, usePageRetryFocus, LazySection, lazyRetry } from '@mish/u
 import { Pagination } from '@mish/ui/pagination';
 import { Skeleton } from '@mish/ui/skeleton';
 import { StatusBadge } from '@mish/ui/status-badge';
-import { Button } from '@mish/ui/button';
-import { linkButtonClass } from '@mish/ui/link-button';
+import { Button, linkButtonClass } from '@mish/ui/button';
 import { useProblemText } from '../common/problem';
 import { SignedIn } from '../common/SignedIn';
 import { useViewer } from '../common/viewer';

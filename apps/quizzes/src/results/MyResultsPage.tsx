@@ -5,7 +5,7 @@ import { isApiError, MAX_SEARCH_TEXT, shortenQuery } from '@mish/api-client';
 import { useListQuizResults, type QuickQuizResult } from '@mish/api-client/assessment';
 import { useFormat, useTranslation } from '@mish/i18n';
 import type { RemotePageProps } from '@mish/mf-config/contract';
-import { Button } from '@mish/ui/button';
+import { Button, linkButtonClass } from '@mish/ui/button';
 import { EmptyState } from '@mish/ui/empty-state';
 import {
   FilterBar,
@@ -19,7 +19,6 @@ import { Notification, usePageRetryFocus, LazySection, lazyRetry } from '@mish/u
 import { Pagination } from '@mish/ui/pagination';
 import { Skeleton } from '@mish/ui/skeleton';
 import { StatusBadge } from '@mish/ui/status-badge';
-import { linkButtonClass } from '@mish/ui/link-button';
 import { useChapterNames, useQuizNames } from '../common/useChapterNames';
 import { useViewer, type Viewer } from '../common/viewer';
 import { hrefs } from '../routes';

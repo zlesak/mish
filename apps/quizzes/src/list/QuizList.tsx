@@ -7,7 +7,7 @@ import { useListChapters } from '@mish/api-client/chapters';
 import { useListQuizzes, type QuickQuiz } from '@mish/api-client/quizzes';
 import { useListQuizResults } from '@mish/api-client/assessment';
 import { useFormat, useTranslation } from '@mish/i18n';
-import { Button } from '@mish/ui/button';
+import { Button, linkButtonClass } from '@mish/ui/button';
 import { EmptyState } from '@mish/ui/empty-state';
 import { EntityList, EntityRow } from '@mish/ui/entity-row';
 import {
@@ -22,7 +22,6 @@ import { Notification, usePageRetryFocus, LazySection, lazyRetry } from '@mish/u
 import { Pagination } from '@mish/ui/pagination';
 import { Skeleton } from '@mish/ui/skeleton';
 import { StatusBadge } from '@mish/ui/status-badge';
-import { linkButtonClass } from '@mish/ui/link-button';
 import { useProblemText } from '../common/problem';
 import type { PageProps } from '../common/props';
 import { SignedIn } from '../common/SignedIn';

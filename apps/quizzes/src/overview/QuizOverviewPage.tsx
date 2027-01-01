@@ -8,7 +8,7 @@ import {
 } from '@mish/api-client/assessment';
 import { useFormat, useTranslation } from '@mish/i18n';
 import type { RemotePageProps } from '@mish/mf-config/contract';
-import { Button } from '@mish/ui/button';
+import { Button, linkButtonClass } from '@mish/ui/button';
 import { EmptyState } from '@mish/ui/empty-state';
 import { usePageRetryFocus, LazySection, lazyRetry } from '@mish/ui/notification';
 import { ScrollRegion } from '@mish/ui/scroll-region';
@@ -19,7 +19,6 @@ import { useProblemText } from '../common/problem';
 import styles from './Overview.module.css';
 import { UnavailablePage } from '@mish/remote-kit/unavailable-page';
 import { failureKind, StatePage } from '@mish/remote-kit/state-page';
-import { linkButtonClass } from '@mish/ui/link-button';
 
 // "Kvalita otázek" and "Studium a výsledek" (AN-5) are their own chunks: the overview's first load does not grow.
 const QuestionQuality = lazyRetry(() => import('./QuestionQuality'));

@@ -3,11 +3,10 @@
 import type { ComponentType } from 'react';
 import { Link } from 'react-router';
 import { useTranslation } from '@mish/i18n';
-import { Button } from '@mish/ui/button';
+import { Button, linkButtonClass } from '@mish/ui/button';
 import { StatusBadge } from '@mish/ui/status-badge';
 import type { RemotePageProps } from '@mish/mf-config/contract';
 import type { ProblemFieldError, QuickQuiz } from '@mish/api-client/quizzes';
-import { linkButtonClass } from '@mish/ui/link-button';
 import styles from './Player.module.css';
 
 export function StartView({

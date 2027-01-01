@@ -11,11 +11,10 @@ import {
   type QuickQuiz,
 } from '@mish/api-client/quizzes';
 import { useTranslation } from '@mish/i18n';
-import { Button } from '@mish/ui/button';
+import { Button, linkButtonClass } from '@mish/ui/button';
 import { useIsOpen } from '@mish/ui/leave-guard';
 import { showToast } from '@mish/ui/toast';
 import { LazyDialog } from '@mish/ui/notification';
-import { linkButtonClass } from '@mish/ui/link-button';
 import { hrefs, JOIN_STATE } from '../routes';
 import { useViewer } from '../common/viewer';
 import { useProblemText } from '../common/problem';

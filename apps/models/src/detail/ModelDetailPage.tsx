@@ -13,13 +13,12 @@ import {
 import { parseAreasCsv } from '@mish/model-files';
 import { useFormat, useTranslation } from '@mish/i18n';
 import type { RemoteAppProps } from '@mish/mf-config/contract';
-import { Button } from '@mish/ui/button';
+import { Button, linkButtonClass } from '@mish/ui/button';
 import { LazySection, lazyRetry, Notification, usePageRetryFocus } from '@mish/ui/notification';
 import { failureKind, StatePage } from '@mish/remote-kit/state-page';
 import { Skeleton } from '@mish/ui/skeleton';
 import { StatusBadge } from '@mish/ui/status-badge';
 import { UnavailablePage } from '@mish/remote-kit/unavailable-page';
-import { linkButtonClass } from '@mish/ui/link-button';
 import { useProblemText } from '../common/problem';
 import { SignedIn } from '../common/SignedIn';
 import { useOperation } from '../common/useOperation';

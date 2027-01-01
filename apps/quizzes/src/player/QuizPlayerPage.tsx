@@ -17,7 +17,7 @@ import { useIsOpen } from '@mish/ui/leave-guard';
 import { closeToast, showToast } from '@mish/ui/toast';
 import { failureKind, StatePage } from '@mish/remote-kit/state-page';
 import { Skeleton } from '@mish/ui/skeleton';
-import { Button } from '@mish/ui/button';
+import { Button, linkButtonClass } from '@mish/ui/button';
 import type { RemotePageProps } from '@mish/mf-config/contract';
 import {
   getQuizAttempt,
@@ -50,7 +50,6 @@ import {
 import styles from './Player.module.css';
 import { isApiError } from '@mish/api-client';
 import { UnavailablePage } from '@mish/remote-kit/unavailable-page';
-import { linkButtonClass } from '@mish/ui/link-button';
 
 type Phase =
   | { kind: 'loading' }

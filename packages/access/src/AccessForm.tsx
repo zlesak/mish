@@ -5,9 +5,8 @@ import { createIdempotencyKey, type IdempotencyKey } from '@mish/api-client/idem
 import { createChapterAccessGrant, listChapterAccessGrants, type AccessGrantInput } from '@mish/api-client/chapters';
 import { useListGroups } from '@mish/api-client/courses';
 import { failureMessage, useFullSearchNote, usePartialNote, useTranslation } from '@mish/i18n';
-import { Button } from '@mish/ui/button';
+import { Button, linkButtonClass } from '@mish/ui/button';
 import { DateField } from '@mish/ui/date-field';
-import { linkButtonClass } from '@mish/ui/link-button';
 import { Notification, useRetryFocus } from '@mish/ui/notification';
 import { Select } from '@mish/ui/select';
 import { SelectDialog } from '@mish/ui/select-dialog';

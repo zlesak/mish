@@ -1,6 +1,6 @@
 import { useListChapterAccessGrants } from '@mish/api-client/chapters';
 import { useTranslation } from '@mish/i18n';
-import { linkButtonClass } from '@mish/ui/link-button';
+import { linkButtonClass } from '@mish/ui/button';
 import { needsGrantWarning } from './access-grants';
 import styles from './Reader.module.css';
 

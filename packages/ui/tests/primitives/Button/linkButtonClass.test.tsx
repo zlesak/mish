@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { linkButtonClass } from '../../../src/entries/link-button';
+import { linkButtonClass } from '../../../src/entries/button';
 import { Button } from '../../../src/primitives/Button/Button';
 import { axeViolations } from '../../a11y';
 

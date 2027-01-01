@@ -3,7 +3,7 @@ import { useTranslation } from '@mish/i18n';
 import type { RemoteAppProps } from '@mish/mf-config/contract';
 import { StatePage } from '@mish/remote-kit/state-page';
 import { courseHref } from '@mish/course-context';
-import { linkButtonClass } from '@mish/ui/link-button';
+import { linkButtonClass } from '@mish/ui/button';
 import { hrefs } from '../routes';
 
 /**
