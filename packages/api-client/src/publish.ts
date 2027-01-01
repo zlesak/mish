@@ -28,6 +28,12 @@ export function answerWithin<T>(work: Promise<T>): Promise<T> {
   });
 }
 
+type Versioned = { version?: number; state?: string };
+
+/** Whether a publish of `version` is stored: a publish adds one, and an object already published keeps it. */
+export const publishedAt = (found: Versioned, version: number) =>
+  found.state === 'published' && (found.version === version || found.version === version + 1);
+
 /**
  * Publishes the `version` the author has just saved. After a publish without an answer the object is read again.
  * `changed`: someone else has changed it since the save. `unknown`: it could not be read. The publish's error is thrown
@@ -46,8 +52,7 @@ export async function publishSaved(
     // eslint-disable-next-line mish/no-dropped-rejection -- no answer is 'unknown' below
     const found = await answerWithin(read()).catch(() => undefined);
     if (!found) return 'unknown';
-    // A publish adds one version.
-    if (found.state === 'published' && (found.version === version || found.version === version + 1)) return 'published';
+    if (publishedAt(found, version)) return 'published';
     if (found.version !== version) return 'changed';
     // The request is still out: nothing says that it will not publish.
     if (error instanceof NoAnswerError) return 'unknown';
@@ -58,8 +63,6 @@ export async function publishSaved(
 
 const problem = (status: number, code: string) => new ApiError({ type: 'about:blank', title: code, status, code });
 const conflict = () => problem(409, 'VERSION_CONFLICT');
-
-type Versioned = { version?: number; state?: string };
 
 /** A save without an answer: what the object holds once it is stored. */
 export interface LostSave<T> {

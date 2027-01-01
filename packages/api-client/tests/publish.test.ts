@@ -4,6 +4,7 @@ import {
   createdItem,
   isUnanswered,
   nextVersion,
+  publishedAt,
   publishSaved,
   sameContent,
   sendCreate,
@@ -64,6 +65,19 @@ describe('publishSaved', () => {
       true,
       false,
     ]);
+  });
+});
+
+describe('publishedAt', () => {
+  it.each([
+    { version: 4, state: 'published', stored: true },
+    { version: 5, state: 'published', stored: true },
+    { version: 3, state: 'published', stored: false },
+    { version: 6, state: 'published', stored: false },
+    { version: 5, state: 'draft', stored: false },
+    { version: 4, state: 'draft', stored: false },
+  ])('a publish of 4, found $state at $version: $stored', ({ version, state, stored }) => {
+    expect(publishedAt({ version, state }, 4)).toBe(stored);
   });
 });
 
