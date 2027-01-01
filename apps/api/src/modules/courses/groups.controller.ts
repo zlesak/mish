@@ -22,6 +22,7 @@ import {
   joinCodeInputSchema,
   listQuerySchema,
   memberIdSchema,
+  ownerChangeSchema,
   type GroupDocument,
   type GroupInput,
   type GroupMembersInput,
@@ -29,6 +30,7 @@ import {
   type GroupView,
   type JoinCodeInput,
   type JoinCodeState,
+  type OwnerChange,
 } from './group';
 import { GroupLoader } from './group.loader';
 import { GroupsService } from './groups.service';
@@ -88,8 +90,8 @@ export class GroupsController {
 
   @Get(':groupId')
   @Operation('getGroup', { load: GroupLoader })
-  get(@LoadedResource() resource: ResourceFacts): Promise<GroupView> {
-    return this.groups.detail(groupOf(resource));
+  get(@LoadedResource() resource: ResourceFacts, @CurrentPrincipal() principal: Principal): Promise<GroupView> {
+    return this.groups.detail(groupOf(resource), principal);
   }
 
   @Put(':groupId')
@@ -97,8 +99,19 @@ export class GroupsController {
   async update(
     @LoadedResource() resource: ResourceFacts,
     @Body(new ZodBody(groupUpdateSchema)) body: GroupUpdate,
+    @CurrentPrincipal() principal: Principal,
   ): Promise<GroupView> {
-    return unwrap(await this.groups.update(groupOf(resource), body));
+    return unwrap(await this.groups.update(groupOf(resource), body, principal));
+  }
+
+  @Put(':groupId/owner')
+  @Operation('changeGroupOwner', { load: GroupLoader, audit: { action: 'owner-changed', entity: 'group' } })
+  async changeOwner(
+    @LoadedResource() resource: ResourceFacts,
+    @Body(new ZodBody(ownerChangeSchema)) body: OwnerChange,
+    @CurrentPrincipal() principal: Principal,
+  ): Promise<GroupView> {
+    return unwrap(await this.groups.changeOwner(groupOf(resource), body, principal));
   }
 
   @Delete(':groupId')
@@ -114,8 +127,9 @@ export class GroupsController {
   async addMembers(
     @LoadedResource() resource: ResourceFacts,
     @Body(new ZodBody(groupMembersSchema)) body: GroupMembersInput,
+    @CurrentPrincipal() principal: Principal,
   ): Promise<GroupView> {
-    return unwrap(await this.groups.addMembers(groupOf(resource), body.userIds));
+    return unwrap(await this.groups.addMembers(groupOf(resource), body.userIds, principal));
   }
 
   @Delete(':groupId/members/:userId')

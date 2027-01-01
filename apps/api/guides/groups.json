@@ -8,7 +8,7 @@
       "id": "p1",
       "type": "paragraph",
       "data": {
-        "text": "Skupina sdružuje studenty, kterým chcete zpřístupnit kurzy a kapitoly najednou, třeba ročník nebo kroužek. Vidíte jen své skupiny; správce vidí všechny. Skupina sama nic nezpřístupňuje: kurz jí zpřístupníte v editoru kurzu, kapitolu v detailu kapitoly (návod <i>Zpřístupnit kapitolu</i>)."
+        "text": "Skupina sdružuje studenty, kterým chcete zpřístupnit kurzy a kapitoly najednou, třeba ročník nebo kroužek. Vidíte jen své skupiny; správce vidí všechny, u každé i vlastníka, a na stránce skupiny ji může tlačítkem <b>Změnit vlastníka</b> předat jinému učiteli. Skupina sama nic nezpřístupňuje: kurz jí zpřístupníte v editoru kurzu, kapitolu v detailu kapitoly (návod <i>Zpřístupnit kapitolu</i>)."
       }
     },
     {

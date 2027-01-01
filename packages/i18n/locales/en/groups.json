@@ -6,7 +6,8 @@
     "retry": "Try again",
     "listLabel": "Groups",
     "meta": {
-      "members": "{count, plural, one {# member} other {# members}}"
+      "members": "{count, plural, one {# member} other {# members}}",
+      "owner": "Owner"
     },
     "source": {
       "manual": "Manual",
@@ -185,6 +186,37 @@
       "stay": "Stay",
       "leave": "Leave without saving",
       "close": "Close the question"
+    },
+    "owner": {
+      "current": "Owner: {owner}",
+      "unknownOwner": "Unknown user",
+      "loading": "Loading teachers…",
+      "button": "Change owner",
+      "title": "Hand over the group “{name}” to another teacher",
+      "search": "Search teachers by name",
+      "list": "Teachers",
+      "count": "{count, plural, =0 {No teacher} one {# teacher} other {# teachers}}",
+      "pick": "Choose",
+      "hint": "Teachers who have signed in at least once are offered.",
+      "empty": {
+        "title": "No teacher found",
+        "text": "A teacher has to sign in at least once to appear here."
+      },
+      "error": "The teachers could not be loaded",
+      "confirm": {
+        "title": "Change the owner?",
+        "text": "The group “{name}” will belong to the teacher {owner}. Its members, join code and access stay. The previous owner will no longer be able to manage it.",
+        "button": "Change owner",
+        "back": "Back"
+      },
+      "changing": "Changing the owner…",
+      "done": "The new owner of “{name}” is {owner}",
+      "notTeacher": "The chosen user is not a teacher who has signed in. Choose another one.",
+      "cancel": "Cancel",
+      "close": "Close",
+      "unknown": "We could not tell whether the owner was changed",
+      "earlier": "Your earlier try already changed the owner: it is now {owner}. To choose somebody else, confirm the change again.",
+      "conflict": "Someone else changed this group in the meantime. The current version is loaded, confirm the change again."
     }
   },
   "join": {

@@ -6,7 +6,8 @@
     "retry": "Zkusit znovu",
     "listLabel": "Skupiny",
     "meta": {
-      "members": "{count, plural, one {# člen} few {# členové} other {# členů}}"
+      "members": "{count, plural, one {# člen} few {# členové} other {# členů}}",
+      "owner": "Vlastník"
     },
     "source": {
       "manual": "Ruční",
@@ -185,6 +186,37 @@
       "stay": "Zůstat",
       "leave": "Odejít bez uložení",
       "close": "Zavřít dotaz"
+    },
+    "owner": {
+      "current": "Vlastník: {owner}",
+      "unknownOwner": "Neznámý uživatel",
+      "loading": "Načítám učitele…",
+      "button": "Změnit vlastníka",
+      "title": "Předat skupinu „{name}“ jinému učiteli",
+      "search": "Hledat učitele podle jména",
+      "list": "Učitelé",
+      "count": "{count, plural, =0 {Žádný učitel} one {# učitel} few {# učitelé} other {# učitelů}}",
+      "pick": "Vybrat",
+      "hint": "Nabízejí se učitelé, kteří se aspoň jednou přihlásili.",
+      "empty": {
+        "title": "Žádný učitel nenalezen",
+        "text": "Učitel se musí aspoň jednou přihlásit, aby se tu objevil."
+      },
+      "error": "Učitele se nepodařilo načíst",
+      "confirm": {
+        "title": "Změnit vlastníka?",
+        "text": "Skupina „{name}“ bude patřit učiteli {owner}. Členové, kód pro zápis i zpřístupnění zůstanou. Původní vlastník ji už nebude moci spravovat.",
+        "button": "Změnit vlastníka",
+        "back": "Zpět"
+      },
+      "changing": "Měním vlastníka…",
+      "done": "Vlastníkem „{name}“ je nově {owner}",
+      "notTeacher": "Vybraný uživatel není učitel, který se přihlásil. Vyberte jiného.",
+      "cancel": "Zrušit",
+      "close": "Zavřít",
+      "unknown": "Nepodařilo se zjistit, jestli byl vlastník změněn",
+      "earlier": "Vlastníka už změnil váš předchozí pokus: teď je to {owner}. Chcete-li určit někoho jiného, potvrďte změnu znovu.",
+      "conflict": "Skupinu mezitím upravil někdo jiný. Aktuální verze je načtená, potvrďte změnu znovu."
     }
   },
   "join": {
