@@ -7,7 +7,7 @@ import { Test } from '@nestjs/testing';
 import { Ajv2020 } from 'ajv/dist/2020.js';
 import addFormats from 'ajv-formats';
 import request from 'supertest';
-import { afterAll, beforeAll, beforeEach, describe, expect, inject, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, inject, it, vi } from 'vitest';
 import { parse } from 'yaml';
 import { loadMatrix, ServiceKitModule, type LearningStatement } from '@mish/service-kit';
 import { captureLogger, createTestIssuer, testConfig } from '@mish/service-kit/testing';
@@ -15,7 +15,8 @@ import { testDatabase, type TestDatabase } from '@mish/service-kit/testing/mongo
 import { defaultFlagValues } from '@mish/flags';
 import { configureApp, createExpress } from '../../../src/configure-app';
 import { runMigrations } from '../../../src/migrations/run-migrations';
-import { FlagsModule } from '../../../src/modules/flags';
+import { FEATURE_FLAGS, FlagsModule } from '../../../src/modules/flags';
+import type { ServerFlags } from '@mish/flags/server';
 import { objectors } from '../../../src/modules/analytics/exclusions';
 import { reachMatch } from '../../../src/modules/analytics/reach';
 import { PREFERENCES_COLLECTION, STATEMENTS_COLLECTION } from '../../../src/modules/analytics/statements';
@@ -189,7 +190,13 @@ describe('getChapterReach (AN-026, AN-027)', () => {
       .set(await who);
 
   it('AN-026/R91: 0 and 4 readers are both `learnerCount: null` ("Zatím málo dat"), 5 readers are 5; the threshold is the server\'s', async () => {
-    const insufficient = { chapterId: CHAPTER, learnerCount: null, sufficient: false, subchapters: [] };
+    const insufficient = {
+      chapterId: CHAPTER,
+      learnerCount: null,
+      sufficient: false,
+      subchapters: [],
+      readingTimeMeasured: true,
+    };
     // 0 readers: null like 1-4, so that "nobody yet" cannot be told from "somebody" in a small chapter (R91)
     let res = await reach();
     expect(res.status).toBe(200);
@@ -215,6 +222,23 @@ describe('getChapterReach (AN-026, AN-027)', () => {
     // s1: all 5 completed -> "all" would say of each of the 5 that they did (homogeneity), so null; s2 nobody -> null
     expect(res.body.subchapters.map((s: { subchapterId: string }) => s.subchapterId)).toEqual(SUBS.map((s) => s.id));
     for (const s of res.body.subchapters) expect([s.opened, s.completed, s.medianDwellMs]).toEqual([null, null, null]);
+  });
+
+  it('AN-047: with reading time off neither a median nor "opened" is claimed, older records included, and it says so', async () => {
+    const ks = learners(12);
+    await seed(ks.map((k) => opened(k)));
+    await seed(ks.slice(0, 7).map((k, i) => dwell(k, 's2', 10_000 + i * 1000)));
+    expect((await reach()).body.readingTimeMeasured).toBe(true);
+    vi.spyOn(app.get<ServerFlags>(FEATURE_FLAGS), 'isEnabled').mockImplementation(
+      async (n) => n !== 'analytics.reading-time',
+    );
+    const res = await reach();
+    expectShape('ChapterReach', res.body);
+    expect(res.body.readingTimeMeasured).toBe(false);
+    expect(res.body.subchapters.map((s: { medianDwellMs: unknown }) => s.medianDwellMs)).toEqual(SUBS.map(() => null));
+    // Without the time only a completion would tell of an opening: 12 who opened and 6 who finished must not read 6.
+    expect(res.body.subchapters.map((s: { opened: unknown }) => s.opened)).toEqual(SUBS.map(() => null));
+    vi.restoreAllMocks();
   });
 
   it('AN-026: 12 students, h2 read by 9 -> completed null (3 did not); read by 6 -> 6; opened and the median follow the same rule', async () => {
@@ -254,7 +278,13 @@ describe('getChapterReach (AN-026, AN-027)', () => {
     await seed(ks.map((k) => opened(k, 'ch-other')));
     await seed(ks.map((k) => completedSub(k, 's1', at(1000), 'ch-other')));
     const res = await reach();
-    expect(res.body).toEqual({ chapterId: CHAPTER, learnerCount: null, sufficient: false, subchapters: [] });
+    expect(res.body).toEqual({
+      chapterId: CHAPTER,
+      learnerCount: null,
+      sufficient: false,
+      subchapters: [],
+      readingTimeMeasured: true,
+    });
   });
 
   it('AN-052: a student with an objection is left out entirely (5 students, 1 objects -> not enough)', async () => {
@@ -262,7 +292,13 @@ describe('getChapterReach (AN-026, AN-027)', () => {
     await seed(ks.flatMap((k) => [opened(k), completedSub(k, 's1')]));
     await objection(ks[2]!);
     const res = await reach();
-    expect(res.body).toEqual({ chapterId: CHAPTER, learnerCount: null, sufficient: false, subchapters: [] });
+    expect(res.body).toEqual({
+      chapterId: CHAPTER,
+      learnerCount: null,
+      sufficient: false,
+      subchapters: [],
+      readingTimeMeasured: true,
+    });
     await t.db.collection(PREFERENCES_COLLECTION).updateOne({ _id: ks[2] as never }, { $set: { objection: false } });
     expect((await reach()).body.learnerCount).toBe(5);
   });

@@ -55,7 +55,10 @@ function ScopeFields({
   // All groups and courses the choice may hold (read page by page, #724), the same cache as the chips.
   const lists = useScopeLists({ admin });
   const partialNote = usePartialNote();
-  const groupsNote = partialNote('groupsOnly', lists.groupsRead);
+  const partOfGroups = partialNote('groupsOnly', lists.groupsRead);
+  // Why a colleague's group is not offered (R87): a teacher is listed her own only.
+  const groupsNote =
+    [admin ? undefined : t('results.filters.ownGroups'), partOfGroups].filter(Boolean).join(' ') || undefined;
   const coursesNote = partialNote('coursesOnly', lists.coursesRead);
   const scopeOptions = (all: string, items: readonly { id: string; name: string }[], current: string) => {
     const list = [{ id: '', label: all }, ...options(items)];

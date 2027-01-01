@@ -78,7 +78,7 @@
   "saveFailed": "The quiz could not be saved",
   "publishConflict": {
     "title": "The quiz was saved, but someone else changed it meanwhile",
-    "text": "The quiz is saved, but someone else has changed it since. Load the current version and check it."
+    "text": "{who, select, self {The quiz is saved, but you changed it in another window meanwhile. Load the current version and check it.} named {The quiz is saved, but {name} changed it meanwhile. Load the current version and check it.} other {The quiz is saved, but someone else has changed it since. Load the current version and check it.}}"
   },
   "publishFailed": {
     "title": "The quiz is saved but not published",
@@ -316,7 +316,7 @@
   "conflict": {
     "title": "The quiz changed in the meantime",
     "close": "Close the notice",
-    "text": "Someone else saved the quiz before you. Your save was not applied, so their changes are not overwritten.",
+    "text": "{who, select, self {You saved the quiz in another window first. This save was not applied, so those changes are not overwritten.} named {{name} saved the quiz before you. Your save was not applied, so their changes are not overwritten.} other {Someone else saved the quiz before you. Your save was not applied, so their changes are not overwritten.}}",
     "reloadNote": "Loading the current version takes you back to the saved quiz. You can then restore your unsaved changes.",
     "back": "Stay in the editor",
     "reload": "Load the current version",

@@ -22,6 +22,7 @@ import { Skeleton } from '@mish/ui/skeleton';
 import { showToast } from '@mish/ui/toast';
 import { useProblemText } from '../common/problem';
 import styles from './AccessPanel.module.css';
+import { CollaboratorImpact } from './CollaboratorImpact';
 
 const SelectDialog = lazyRetry(() => import('@mish/ui/select-dialog').then((m) => ({ default: m.SelectDialog })));
 
@@ -368,6 +369,7 @@ export default function CollaboratorsPanel({
         )}
       >
         {removing ? <p>{t('collaborators.remove.text', { name: label(removing) })}</p> : null}
+        {removing ? <CollaboratorImpact chapterId={chapterId} userId={removing.userId} /> : null}
         {removeError ? <p role="alert">{removeError}</p> : null}
       </LazyDialog>
     </section>

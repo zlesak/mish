@@ -70,6 +70,11 @@ export interface AppError {
   readonly params?: Readonly<Record<string, unknown>>;
   readonly detail?: string;
   readonly errors?: readonly ProblemFieldError[];
+  /**
+   * VERSION_CONFLICT: who wrote the current version and who may edit the document now (`versionProblem`). Never
+   * serialized (`toProblem`).
+   */
+  readonly savedBy?: { readonly id: string; readonly editors: readonly string[] };
 }
 
 /** RFC 9457 problem with `code` and `params` (common.yaml `Problem`). */

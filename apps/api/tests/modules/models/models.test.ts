@@ -1346,6 +1346,45 @@ describe('publication (#46), versions (MOD-018, R36), owner (#113)', () => {
     expect(await outbox().countDocuments({ type: 'ModelUnpublished' })).toBe(1);
   });
 
+  it('#1062: the conflict says who published or saved the model last', async () => {
+    const id = (await seedModel({ version: 1, state: 'draft' }))._id.toHexString();
+    const publish = async (sub: string, version: number) =>
+      http()
+        .post(`/api/models/${id}/publish`)
+        .set(await auth(sub))
+        .send({ version });
+    expect((await publish('alice-sub', 1)).status).toBe(200);
+    expect((await publish('alice-sub', 1)).body.params).toEqual({ currentVersion: 2, savedBySelf: true });
+    const admin = await http()
+      .post(`/api/models/${id}/unpublish`)
+      .set(await auth('carol-sub', ['admin']))
+      .send({ version: 1 });
+    expect(admin.body.params).toEqual({ currentVersion: 2, savedByName: 'alice-sub' });
+  });
+
+  it('#1062: an edit of the model stores who saved it', async () => {
+    const id = (await seedModel({ version: 1 }))._id.toHexString();
+    const put = async () =>
+      http()
+        .put(`/api/models/${id}`)
+        .set(await auth('alice-sub'))
+        .set('Idempotency-Key', key())
+        .send({ name: 'B', version: 1 });
+    expect((await put()).status).toBe(202);
+    expect((await put()).body.params).toEqual({ currentVersion: 2, savedBySelf: true });
+  });
+
+  it('#1062: a change of the model’s owner stores who saved it', async () => {
+    const id = (await seedModel({ version: 1 }))._id.toHexString();
+    const move = async () =>
+      http()
+        .put(`/api/models/${id}/owner`)
+        .set(await auth('carol-sub', ['admin']))
+        .send({ ownerId: 'dana-sub', version: 1 });
+    expect((await move()).status).toBe(200);
+    expect((await move()).body.params).toEqual({ currentVersion: 2, savedBySelf: true });
+  });
+
   it('MOD-018: a stale version is 409 VERSION_CONFLICT with currentVersion and changes nothing', async () => {
     const m = await seedModel({ version: 4 });
     const id = m._id.toHexString();
@@ -5399,5 +5438,63 @@ describe('an upload whose commit is not answered keeps its file (#737)', () => {
     } finally {
       commit.restore();
     }
+  });
+});
+
+describe('the origin of the work of a model (MOD-052)', () => {
+  const put = async (id: string, body: Record<string, unknown>) =>
+    http()
+      .put(`/api/models/${id}`)
+      .set(await auth('alice-sub'))
+      .set('Idempotency-Key', key())
+      .send(body);
+  const detail = async (id: string) =>
+    http()
+      .get(`/api/models/${id}`)
+      .set(await auth('alice-sub'));
+  const origin = { author: 'Jan Novák', source: 'https://example.org/skull', license: 'CC BY 4.0' };
+
+  it('createModel stores it trimmed; the detail and the listing return it in the contract shape', async () => {
+    const { id, doc } = await createModel('alice-sub', 'Lebka', {
+      origin: { author: ' Jan Novák ', source: origin.source, license: origin.license },
+    });
+    expect(doc.origin).toEqual(origin);
+    const res = await detail(id);
+    expectShape(MODEL, res.body);
+    expect(res.body.origin).toEqual(origin);
+    const page = await http()
+      .get('/api/models')
+      .set(await auth('alice-sub'));
+    expectShape(QUICK_PAGE, page.body);
+    expect(page.body.elements.find((m: { id: string }) => m.id === id)?.origin).toEqual(origin);
+  });
+
+  it('without one it is null; an update without the field keeps it, null and all-empty delete it', async () => {
+    const { id } = await createModel();
+    expect((await detail(id)).body.origin).toBeNull();
+    let version = (await detail(id)).body.version as number;
+    const save = async (body: Record<string, unknown>) => {
+      const res = await put(id, { name: 'Lebka', version, ...body });
+      expect(res.status, JSON.stringify(res.body)).toBe(202);
+      const read = (await detail(id)).body;
+      version = read.version as number;
+      return read.origin as unknown;
+    };
+    expect(await save({ origin: { author: 'Jan Novák' } })).toEqual({
+      author: 'Jan Novák',
+      source: null,
+      license: null,
+    });
+    expect(await save({})).toMatchObject({ author: 'Jan Novák' });
+    expect(await save({ origin: { author: '  ', source: '', license: null } })).toBeNull();
+    expect(await save({ origin })).toEqual(origin);
+    expect(await save({ origin: null })).toBeNull();
+  });
+
+  it('a too long or unknown field is refused', async () => {
+    const { id } = await createModel();
+    const version = (await detail(id)).body.version as number;
+    for (const bad of [{ author: 'a'.repeat(201) }, { source: 'a'.repeat(2049) }, { url: 'x' }])
+      expect((await put(id, { name: 'Lebka', version, origin: bad })).status).toBe(400);
   });
 });

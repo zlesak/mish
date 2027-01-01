@@ -118,6 +118,8 @@ describe('results listing for a teacher', () => {
       await user.click(
         await screen.findByRole('button', { name: new RegExp(t('results.filters.group')) }, { timeout: 10_000 }),
       );
+      // Why a colleague's group is not among them (R87).
+      expect(screen.getByText(t('results.filters.ownGroups'))).toBeTruthy();
       await user.click(await screen.findByRole('option', { name: '1. A' }));
       expect(currentLocation()).toContain('group=g1');
       await vi.waitFor(() =>

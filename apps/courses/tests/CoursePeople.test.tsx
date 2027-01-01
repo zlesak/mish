@@ -33,6 +33,7 @@ const grant = (id: string, over: Record<string, unknown> = {}) => ({
   unreachedChapterIds: ['c2'],
   creatorId: 'alice-sub',
   creatorName: 'Alice',
+  groupName: 'Kruh 3',
   ...over,
 });
 const baseCourse = () => ({
@@ -60,6 +61,9 @@ let put: 'ok' | 'conflict' | 'lost';
 let grantsAfterPut: ReturnType<typeof grant>[] | undefined;
 let grantsGate: Promise<void> | undefined;
 let putGate: Promise<void> | undefined;
+/** What getCourseImpact answers; 'fail' = it cannot be read. */
+let impact: Record<string, unknown> | 'fail';
+const asked: string[] = [];
 const fetchStub = async (input: RequestInfo | URL, init?: RequestInit) => {
   const url = new URL(String(input), 'https://app');
   const key = `${init?.method ?? 'GET'} ${url.pathname}`;
@@ -82,6 +86,9 @@ const fetchStub = async (input: RequestInfo | URL, init?: RequestInit) => {
       if (put === 'lost') throw new TypeError('Failed to fetch');
       return json(course);
     }
+    case 'GET /api/courses/K/impact':
+      asked.push(url.search);
+      return impact === 'fail' ? json({ status: 503, code: 'SERVICE_UNAVAILABLE' }, 503) : json(impact);
     case 'GET /api/courses':
       return json({ total: 0, page: 0, elements: [] });
     case 'GET /api/courses/K/access-grants':
@@ -114,6 +121,8 @@ beforeEach(() => {
   grants = [grant('a')];
   groups = [{ id: 'g-own', name: 'Kruh 3', memberCount: 12 }];
   puts.length = 0;
+  asked.length = 0;
+  impact = { students: 2, everyone: false, from: null, chapters: [{ chapterId: 'c1', students: 2, everyone: false }] };
   put = 'ok';
   grantsAfterPut = undefined;
   grantsGate = undefined;
@@ -148,6 +157,15 @@ describe('whether students see a chapter', () => {
     ['a grant that misses it', c, { grants: [{ unreachedChapterIds: ['c1'] }] }, 'no'],
     ['a grant that is over', c, { grants: [{ validTo: '2027-02-01T00:00:00Z' }] }, 'no'],
     ['a grant still to come', c, { grants: [{ validFrom: '2027-04-01T00:00:00Z' }] }, 'no'],
+    ['no grant of the course, but another access', { ...c, otherAccess: true }, { grants: [] }, 'other'],
+    [
+      'a draft course, but another access',
+      { ...c, otherAccess: true },
+      { grants: [holding], published: false },
+      'other',
+    ],
+    ['both', { ...c, otherAccess: true }, { grants: [holding] }, 'yes'],
+    ['a draft chapter with an access', { ...c, state: 'draft' as const, otherAccess: true }, { grants: [] }, 'draft'],
     ['grants not read', c, { grants: undefined }, null],
     ['a chapter not saved yet', c, { grants: [holding], saved: [] }, null],
   ])('%s', (_, chapterOf, over, expected) => {
@@ -159,6 +177,84 @@ describe('whether students see a chapter', () => {
     await waitFor(() => expect(rows()[0]!.textContent).toContain(t('editor.chapters.seen.yes')));
     expect(rows()[1]!.textContent).toContain(t('editor.chapters.seen.no'));
     expect(rows()[2]!.textContent).toContain(t('editor.chapters.seen.draft'));
+  });
+});
+
+describe('how many students lose access, before a removal (CRS-048)', () => {
+  const dialogOf = async (user: ReturnType<typeof userEvent.setup>, opener: HTMLElement) => {
+    await user.click(opener);
+    return screen.findByRole('alertdialog');
+  };
+  const ready = async () => {
+    const user = await open();
+    await waitFor(() => expect(rows()[0]!.textContent).toContain(t('editor.chapters.seen.yes')));
+    return user;
+  };
+
+  it('a chapter that another access keeps open is said so', async () => {
+    course = {
+      ...baseCourse(),
+      chapters: [chapter('c1', 'Mozeček', { otherAccess: true }), chapter('c2', 'Kmen', { otherAccess: true })],
+    };
+    await open();
+    await waitFor(() => expect(rows()[1]!.textContent).toContain(t('editor.chapters.seen.other')));
+  });
+
+  it('a chapter: the number of that chapter', async () => {
+    const user = await ready();
+    const dialog = await dialogOf(user, removeChapter('Mozeček'));
+    await waitFor(() => expect(dialog.textContent).toContain(t('editor.impact.students', { count: 2 })));
+    expect(asked).toEqual(['?chapterId=c1']);
+  });
+
+  it('an access that only starts later is said with its day, in one lasting status', async () => {
+    impact = { students: 2, everyone: false, from: '2027-04-01T00:00:00Z', chapters: [] };
+    const user = await ready();
+    const dialog = await dialogOf(user, removeChapter('Mozeček'));
+    const status = within(dialog).getByRole('status');
+    await waitFor(() =>
+      expect(status.textContent).toContain(
+        t('editor.impact.from', {
+          date: formatDate('2027-04-01T00:00:00Z', {
+            locale: i18n.resolvedLanguage!,
+            timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+          }),
+        }),
+      ),
+    );
+    expect(status.textContent).toContain(t('editor.impact.students', { count: 2 }));
+  });
+
+  it('nobody loses it', async () => {
+    impact = { students: 0, everyone: false, from: null, chapters: [] };
+    const user = await ready();
+    const dialog = await dialogOf(user, removeChapter('Mozeček'));
+    await waitFor(() => expect(dialog.textContent).toContain(t('editor.impact.none')));
+  });
+
+  it('the course: the students altogether and by chapter, "all signed-in" without a number', async () => {
+    impact = {
+      students: 5,
+      everyone: true,
+      chapters: [
+        { chapterId: 'c1', students: 5, everyone: false },
+        { chapterId: 'c2', students: 0, everyone: true },
+      ],
+    };
+    const user = await ready();
+    const dialog = await dialogOf(user, screen.getByRole('button', { name: t('editor.delete.button') }));
+    await waitFor(() => expect(dialog.textContent).toContain(t('editor.impact.everyone')));
+    expect(dialog.textContent).toContain(t('editor.impact.chapter', { name: 'Mozeček', count: 5 }));
+    expect(dialog.textContent).toContain(t('editor.impact.chapterEveryone', { name: 'Kmen' }));
+  });
+
+  it('a number that cannot be read is said unknown and does not hold the removal', async () => {
+    impact = 'fail';
+    const user = await ready();
+    const dialog = await dialogOf(user, removeChapter('Mozeček'));
+    await waitFor(() => expect(dialog.textContent).toContain(t('editor.impact.unknown')));
+    await user.click(within(dialog).getByRole('button', { name: t('editor.chapters.removeDialog.confirm') }));
+    await waitFor(() => expect(rows()).toHaveLength(2));
   });
 });
 
@@ -283,19 +379,21 @@ describe('the access of a course', () => {
     expect(screen.queryByText(t('access.draft'))).toBeNull();
   });
 
-  it('names another teacher’s group as such, and says before its removal that it cannot be granted again', async () => {
-    grants = [grant('a', { creatorId: 'dana-sub', creatorName: 'Dana' })];
+  it('names another teacher’s group with its owner, and says before its removal whose it is', async () => {
+    const named = { groupName: 'Kruh 7', groupOwnerName: 'Dana Nováková' };
+    grants = [grant('a', { creatorId: 'dana-sub', creatorName: 'Dana', ...named })];
     groups = [];
     const user = await open();
-    const label = t('access.giver.ofNamed', { target: t('access.target.groupHidden'), name: 'Dana' });
+    const target = t('access.target.groupOwned', { name: 'Kruh 7', owner: 'Dana Nováková' });
+    const label = t('access.giver.ofNamed', { target, name: 'Dana' });
     await user.click(await screen.findByRole('button', { name: t('access.remove.label', { target: label }) }));
     const dialog = await screen.findByRole('alertdialog', { name: t('access.remove.title') });
-    expect(dialog.textContent).toContain(t('access.remove.foreignGroup'));
+    expect(dialog.textContent).toContain(t('access.remove.foreignGroup', { owner: 'Dana Nováková' }));
     expect(dialog.textContent).toContain(t('access.remove.chapters', { names: 'Mozeček' }));
   });
 
-  it('names the owner of a group where the list of groups carries it', async () => {
-    groups = [{ id: 'g-own', name: 'Kruh 3', ownerName: 'Eva', memberCount: 1 }];
+  it('names the owner of a group where the grant carries it', async () => {
+    grants = [grant('a', { groupName: 'Kruh 3', groupOwnerName: 'Eva' })];
     await open();
     expect(await screen.findByText(t('access.target.groupOwned', { name: 'Kruh 3', owner: 'Eva' }))).toBeTruthy();
   });
@@ -375,16 +473,22 @@ describe('a question about owners while something is not known or on its way', (
 });
 
 describe('several groups of other teachers', () => {
-  it('are counted in a question, not merged into one', async () => {
+  it('are each named in a question with their owner, deleted ones counted', async () => {
     groups = [];
-    grants = ['x', 'y'].map((id) => grant(id, { target: { type: 'group', groupId: `g-${id}` } }));
+    const to = (id: string, names: Record<string, unknown>) =>
+      grant(id, { target: { type: 'group', groupId: `g-${id}` }, ...names });
+    grants = [
+      to('x', { groupName: 'Kruh 7', groupOwnerName: 'Dana' }),
+      to('y', { groupName: null }),
+      to('z', { groupName: null }),
+    ];
     const user = await open();
     await waitFor(() => expect(rows()[0]!.textContent).toContain(t('editor.chapters.seen.yes')));
     await user.click(screen.getByRole('button', { name: t('editor.delete.button') }));
     const dialog = await screen.findByRole('alertdialog');
-    expect(dialog.textContent).toContain(
-      t('editor.delete.goes.grants', { targets: t('access.target.groupsHidden', { count: 2 }) }),
-    );
+    const named = t('access.target.groupOwned', { name: 'Kruh 7', owner: 'Dana' });
+    const targets = `${named}, ${t('access.target.groupsGone', { count: 2 })}`;
+    expect(dialog.textContent).toContain(t('editor.delete.goes.grants', { targets }));
   });
 });
 
@@ -501,6 +605,7 @@ describe('the questions say what the line says', () => {
   });
 
   it('access that is over: nothing of the chapters is said lost', async () => {
+    impact = { students: 0, everyone: false, from: null, chapters: [] };
     grants = ended;
     const user = await ready();
     let dialog = await deletion(user);

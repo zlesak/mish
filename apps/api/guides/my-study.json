@@ -103,7 +103,7 @@
             "items": []
           },
           {
-            "content": "Tabulka <b>Co se o mně zaznamenalo</b> vypíše vaše záznamy podle druhu (například otevření kapitoly, doba čtení podkapitoly, prohlížení modelu), odkud pocházejí (server, nebo prohlížeč) a kolik jich je. Každý záznam se po 395 dnech od vzniku sám smaže. Podrobnosti jsou na stránce Informace.",
+            "content": "Tabulka <b>Co se o mně zaznamenalo</b> vypíše vaše záznamy podle druhu (například otevření kapitoly, doba čtení podkapitoly, prohlížení modelu), odkud pocházejí (server, nebo prohlížeč) a kolik jich je. Když provozovatel dobu čtení neměří a žádný její záznam o vás nemá, je u ní místo počtu <i>neměří se</i>. Každý záznam se po 395 dnech od vzniku sám smaže. Podrobnosti jsou na stránce Informace.",
             "meta": {},
             "items": []
           }

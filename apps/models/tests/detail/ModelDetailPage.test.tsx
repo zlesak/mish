@@ -53,7 +53,7 @@ const conflict = () =>
       title: 'x',
       status: 409,
       code: 'VERSION_CONFLICT',
-      params: { currentVersion: 4 },
+      params: { currentVersion: 4, savedByName: 'Dana' },
     },
     409,
   );
@@ -184,6 +184,7 @@ describe('model detail for its owner', () => {
     await user.click(await screen.findByRole('button', { name: t('detail.publish') }));
     const dialog = await screen.findByRole('alertdialog', { name: t('conflict.title') });
     const before = calls('GET', '/api/models/m1');
+    expect(dialog.textContent).toContain('Dana');
     await user.click(within(dialog).getByRole('button', { name: t('conflict.reload') }));
     await waitFor(() => expect(calls('GET', '/api/models/m1')).toBeGreaterThan(before));
     expect(screen.queryByRole('alertdialog')).toBeNull();

@@ -45,6 +45,14 @@ export function sameGrant(a: GrantedAccess, b: GrantedAccess): boolean {
   );
 }
 
+/** CRS-003: the grant is valid `now`: inside [validFrom, validTo], bounds included, a missing bound = unbounded. */
+export function grantActive(grant: Pick<GrantedAccess, 'validFrom' | 'validTo'>, now: Date): boolean {
+  return (
+    (grant.validFrom === null || grant.validFrom.getTime() <= now.getTime()) &&
+    (grant.validTo === null || grant.validTo.getTime() >= now.getTime())
+  );
+}
+
 /** The validity of a grant; `reversed`: both bounds are given and `validTo` is not after `validFrom`. */
 export function parseInterval(input: Pick<AccessGrantInput, 'validFrom' | 'validTo'>): {
   validFrom: Date | null;

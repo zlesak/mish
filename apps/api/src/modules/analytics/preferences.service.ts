@@ -38,11 +38,12 @@ export class MyLearningPreferences {
   ) {}
 
   async data(principal: Principal): Promise<LearningData> {
-    const [collect, client] = await Promise.all([
+    const [collect, client, readingTime] = await Promise.all([
       this.flags.isEnabled('analytics.collect'),
       this.flags.isEnabled('analytics.client'),
+      this.flags.isEnabled('analytics.reading-time'),
     ]);
-    return myLearningData(this.mongo.db(), this.learning.learnerKeyOf(principal.sub), { collect, client });
+    return myLearningData(this.mongo.db(), this.learning.learnerKeyOf(principal.sub), { collect, client, readingTime });
   }
 
   async update(principal: Principal, objection: boolean): Promise<LearningPreferences> {

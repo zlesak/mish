@@ -300,7 +300,7 @@
     "saveForbidden": "Kapitolu už upravovat nesmíte: právo upravovat vám mezitím někdo odebral, nebo kapitola změnila vlastníka. Vaše neuložené změny zůstávají v editoru.",
     "publishConflict": {
       "title": "Kapitola je uložená, ale mezitím ji změnil někdo jiný",
-      "text": "Kapitola je uložená, ale mezitím ji změnil někdo jiný. Načtěte aktuální verzi a zkontrolujte ji."
+      "text": "{who, select, self {Kapitola je uložená, ale mezitím jste ji změnili vy v jiném okně. Načtěte aktuální verzi a zkontrolujte ji.} named {Kapitola je uložená, ale mezitím ji změnil jiný uživatel: {name}. Načtěte aktuální verzi a zkontrolujte ji.} other {Kapitola je uložená, ale mezitím ji změnil někdo jiný. Načtěte aktuální verzi a zkontrolujte ji.}}"
     },
     "publishFailed": {
       "title": "Kapitola je uložená jako koncept, ale publikovat ji nešlo",
@@ -382,7 +382,7 @@
     },
     "conflict": {
       "title": "Kapitola se mezitím změnila",
-      "text": "Někdo kapitolu uložil, zatímco jste ji upravovali. Vaše uložení by jeho změny přepsalo.",
+      "text": "{who, select, self {Kapitolu jste mezitím uložili vy v jiném okně. Toto uložení by ty změny přepsalo.} named {Mezitím kapitolu uložil jiný uživatel: {name}. Vaše uložení by tyto změny přepsalo.} other {Někdo kapitolu uložil, zatímco jste ji upravovali. Vaše uložení by jeho změny přepsalo.}}",
       "reload": "Načíst aktuální verzi",
       "reloadNote": "Načtením aktuální verze se vrátíte k uložené kapitole. Své neuložené změny pak můžete obnovit.",
       "back": "Zpět k úpravám",

@@ -21,6 +21,7 @@ import type { RemoteAppProps } from '@mish/mf-config/contract';
 import { Button, linkButtonClass } from '@mish/ui/button';
 import { Notification, usePageRetryFocus, useRetryFocus, LazySection, lazyRetry } from '@mish/ui/notification';
 import { PAGE_TITLE_ID, useHeadingFocusWhen } from '@mish/ui/page';
+import { OriginLine } from '@mish/remote-kit/origin-line';
 import { failureKind, StatePage } from '@mish/remote-kit/state-page';
 import { Skeleton } from '@mish/ui/skeleton';
 import { UnavailablePage } from '@mish/remote-kit/unavailable-page';
@@ -447,6 +448,7 @@ function Reading({
   const modelHeadingRef = useRef<HTMLHeadingElement>(null);
   const modelRetryFocus = useRetryFocus(models.data !== undefined, models.isError && !models.data, modelHeadingRef);
   const modelName = models.data?.find((m) => m.id === step.modelId)?.name ?? undefined;
+  const shownOrigin = models.data?.find((m) => m.id === step.modelId)?.origin;
   // Areas of the model on screen, reported by the viewer's chunk (it parses the models' area CSV).
   const [shown, setShown] = useState<{ modelId: string; areas: readonly ViewerArea[] }>(NO_AREAS);
   const onAreas = useCallback((modelId: string, areas: readonly ViewerArea[]) => setShown({ modelId, areas }), []);
@@ -576,6 +578,8 @@ function Reading({
         }
         content={{ onNavigate: openInternalLink, areaColor, onAreaSelect, areaSelected: marks.selected }}
       />
+      {/* MOD-052: the origin of the shown model, quietly under the text. */}
+      <OriginLine subject={modelName} origin={shownOrigin} />
     </>
   );
 

@@ -9,6 +9,8 @@ export interface EditorChapter {
    * picked it, so it is hers or shared with her and her grants reach it.
    */
   grantingOwnerIds?: readonly string[];
+  /** A grant that is not this course's holds now (`CourseChapter.otherAccess`, CRS-045); undefined = not known. */
+  otherAccess?: boolean | undefined;
 }
 
 /** A chapter the viewer's course grants do not reach (ADR 0010 R100). */
@@ -44,7 +46,7 @@ export function move<T>(items: readonly T[], from: number, to: number): readonly
 }
 
 /** What the course's saved content says about students and one of its chapters. */
-export type Seen = 'draft' | 'yes' | 'courseDraft' | 'no';
+export type Seen = 'draft' | 'yes' | 'other' | 'courseDraft' | 'no';
 
 /** The parts of a course grant that say whether it opens a chapter now. */
 export interface ReachingGrant {
@@ -85,12 +87,11 @@ export function gives<G extends ReachingGrant>(
 }
 
 /**
- * Whether students see a chapter, as far as the course's answers tell. The chapter's own grants are not asked for, so
- * nothing is said about "nobody": only that the course opens it to nobody now. Null = not known (the grants are not
- * read, or not saved yet).
+ * Whether students see a chapter, as far as the course's answers tell: through this course, or by another access (the
+ * chapter's own, another course: `otherAccess`). Null = not known (the grants are not read, or not saved yet).
  */
 export function seenBy(
-  chapter: Pick<EditorChapter, 'chapterId' | 'state'>,
+  chapter: Pick<EditorChapter, 'chapterId' | 'state' | 'otherAccess'>,
   {
     grants,
     saved,
@@ -105,7 +106,10 @@ export function seenBy(
   },
 ): Seen | null {
   if (chapter.state === 'draft') return 'draft';
-  if (!grants || !saved.includes(chapter.chapterId)) return null;
-  if (gives(chapter, grants, now).when !== 'now') return 'no';
-  return published ? 'yes' : 'courseDraft';
+  if (!saved.includes(chapter.chapterId)) return null;
+  const through = grants && gives(chapter, grants, now).when === 'now';
+  if (through && published) return 'yes';
+  if (chapter.otherAccess) return 'other';
+  if (!grants) return null;
+  return through ? 'courseDraft' : 'no';
 }
