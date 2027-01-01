@@ -17,6 +17,10 @@ pnpm format:check                              # Prettier; opravit: pnpm format
 Jeden balíček: `pnpm --filter @mish/<jméno> test`. E2E a celý stack: [`e2e/README.md`](e2e/README.md) a
 [`docs/runbooks/e2e.md`](docs/runbooks/e2e.md).
 
+Pokrytí testy (bez prahu): `pnpm coverage <jméno>`, např. `pnpm coverage quiz-core`. Sestaví závislosti balíčku, pustí
+jeho testy a vypíše tabulku; podrobnosti po souborech a řádcích jsou v `coverage/<složka balíčku>/index.html`. Jak čísla
+číst, je v [`docs/runbooks/ci.md`](docs/runbooks/ci.md#pokrytí-testy).
+
 ## Commity
 
 [Conventional Commits](https://www.conventionalcommits.org/) (PR-01): `feat:`, `fix:`, `docs:`, `chore:`, … s
