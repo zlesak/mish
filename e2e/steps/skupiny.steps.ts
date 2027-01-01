@@ -12,7 +12,7 @@ import type { TestUser } from '../lib/keycloak';
 import { readSeed } from '../lib/seed';
 import { settle } from '../lib/routes';
 import { useSession } from '../lib/session';
-import { catalogText } from '../lib/texts';
+import { catalogText, formatText } from '../lib/texts';
 
 interface Scenario {
   chapter: { id: string; name: string; version: number };
@@ -112,11 +112,11 @@ When('přidá do skupiny studenta {string}', async ({ page }, login: string) => 
     .getByRole('list', { name: t('groups:detail.add.results') })
     .getByRole('listitem')
     .filter({
-      hasText: `login ${login}`,
+      hasText: formatText(t('groups:detail.members.login'), { login }),
     });
   await hit.getByRole('button', { name: /^Přidat do skupiny/ }).click();
   const members = page.getByRole('list', { name: t('groups:detail.members.list') });
-  await expect(members).toContainText(`login ${login}`);
+  await expect(members).toContainText(formatText(t('groups:detail.members.login'), { login }));
 });
 
 When(

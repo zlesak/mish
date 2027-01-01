@@ -6,7 +6,7 @@
     "retry": "Try again",
     "listLabel": "Groups",
     "meta": {
-      "members": "Members"
+      "members": "{count, plural, one {# member} other {# members}}"
     },
     "source": {
       "manual": "Manual",
@@ -110,7 +110,7 @@
       "empty": "The group has no members yet. Add them by search, or give them a join code.",
       "emptySynced": "Members come from Moodle; there are none yet.",
       "unnamed": "Deleted user",
-      "login": "login {login}",
+      "login": "username {login}",
       "remove": "Remove",
       "removeLabel": "Remove from the group: {name}",
       "removed": "The member is removed.",
@@ -124,7 +124,7 @@
     },
     "add": {
       "title": "Add students",
-      "label": "Search a student by name or login",
+      "label": "Search a student by name or username",
       "help": "Search starts at 3 characters and finds only students who have signed in at least once. Others join with the code.",
       "short": "Enter at least 3 characters.",
       "searching": "Searching",

@@ -105,9 +105,10 @@ Then('přehled nabízí prohlídku systému a ta se sama nespustila', async ({ p
       async (name) => (await offer(page).getByRole('button', { name }).boundingBox())!,
     ),
   );
-  expect(
-    Math.max(second!.x - (first!.x + first!.width), second!.y - (first!.y + first!.height)),
-  ).toBeGreaterThanOrEqual(4);
+  // Either may be the first: on a phone the cross that declines stands at the end of the line.
+  const gap = (a: NonNullable<typeof first>, b: NonNullable<typeof first>) =>
+    Math.max(b.x - (a.x + a.width), b.y - (a.y + a.height));
+  expect(Math.max(gap(first!, second!), gap(second!, first!))).toBeGreaterThanOrEqual(4);
   await expect(page.getByRole('dialog')).toHaveCount(0);
 });
 

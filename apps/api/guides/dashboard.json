@@ -26,7 +26,7 @@
             "items": []
           },
           {
-            "content": "U položky zvolte akci bloku (<b>Pokračovat</b>, <b>Otevřít</b>, <b>Upravit</b>, <b>Opravit</b>, <b>Výsledky</b>); odkaz pod blokem otevře celý výpis.",
+            "content": "U položky zvolte akci bloku (<b>Pokračovat</b>, <b>Otevřít</b>, <b>Upravit</b>, <b>Opravit</b>, <b>Výsledky</b>); odkaz pod blokem otevře celý výpis. Na telefonu klepněte kamkoli na řádek; blok ukazuje tři položky a všechny najdete přes odkaz pod ním.",
             "meta": {},
             "items": []
           }
@@ -64,7 +64,7 @@
             "items": []
           },
           {
-            "content": "<b>Poslední výsledky</b> a <b>Moje studium</b> (co si zopakovat podle posledních výsledků; celé na profilu, návod <i>Moje studium a data o mém učení</i>). Úplně dole je <b>Nově publikováno</b> (nové kapitoly a kvízy).",
+            "content": "<b>Poslední výsledky</b> a <b>Moje studium</b> (co si zopakovat podle posledních výsledků; celé na profilu, návod <i>Moje studium a data o mém učení</i>). Úplně dole je <b>Nově publikováno</b> (nové kapitoly a kvízy). Správce bez role učitele má <b>Pokračovat ve čtení</b> a <b>Kvízy k vyplnění</b>, jen když sám čte kapitolu nebo má rozepsaný kvíz.",
             "meta": {},
             "items": []
           }
@@ -156,7 +156,7 @@
       "id": "p11",
       "type": "paragraph",
       "data": {
-        "text": "Po prvním přihlášení vám Přehled nabídne krátkou prohlídku (<b>Prohlédnout systém</b>, nebo <b>Teď ne</b>); sama se nikdy nespustí. Kdykoli ji spustíte znovu v nabídce účtu: <b>Prohlídka systému</b>."
+        "text": "Po prvním přihlášení vám Přehled nabídne krátkou prohlídku (<b>Prohlédnout systém</b>, nebo <b>Teď ne</b>; na telefonu je to jeden řádek pod nadpisem a <b>Teď ne</b> je křížek); sama se nikdy nespustí. Kdykoli ji spustíte znovu v nabídce účtu: <b>Prohlídka systému</b>."
       }
     },
     {

@@ -145,14 +145,28 @@
 }
 
 /*
- * A phone (#856): the picture is as wide as the card, its height capped so the title stays in sight, and the badges are
- * the first items of the line with the details. That line is the items of `.main` itself, so their wrappers give up
- * their boxes; the order in the DOM, which a screen reader follows, stays title, badges, description, details.
+ * A phone: every row of a list is laid out the same, a small picture on the left; in a list with pictures a row without
+ * one has an icon in the same place. The badges are the first items of the line with the details. That line is the items
+ * of `.main` itself, so their wrappers give up their boxes; the order in the DOM, which a screen reader follows, stays
+ * title, badges, description, details.
  */
 @media screen and (width < 48rem) {
   .picture {
-    inline-size: 100%;
-    max-block-size: min(18rem, 50svh);
+    inline-size: 5.5rem;
+  }
+
+  .rows:has(.picture) .row:not(:has(> .picture))::before {
+    content: '';
+    flex: none;
+    inline-size: 5.5rem;
+    max-inline-size: 100%;
+    aspect-ratio: 4 / 3;
+    border-radius: var(--mish-radius-md);
+    background-color: var(--mish-color-model-image-bg);
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%236b7280' stroke-width='1.5' stroke-linejoin='round'%3E%3Cpath d='M12 3 4 7.5v9L12 21l8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9'/%3E%3C/svg%3E");
+    background-position: center;
+    background-size: 2rem;
+    background-repeat: no-repeat;
   }
 
   .main {
@@ -180,5 +194,9 @@
 
   .meta > * {
     order: 2;
+  }
+
+  .rows:has(.picture) .main {
+    flex-basis: 8rem;
   }
 }

@@ -7,6 +7,7 @@ import path from 'node:path';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 import { checkRouteBudget } from '@mish/mf-config/checks';
+import { lateScripts } from '../lib/late-scripts';
 import { apiAs } from '../lib/api';
 import { seededModels } from '../lib/editor';
 import { acceptLeaveQuestion, draftKeys } from '../lib/local-draft';
@@ -69,7 +70,7 @@ test(
     console.log(
       `quizzes_new: total ${(result.totals.total / 1000).toFixed(1)} kB = shell ${(result.totals.shell / 1000).toFixed(1)} + shared ${(result.totals.shared / 1000).toFixed(1)} + remoteEntry ${(result.totals.remoteEntry / 1000).toFixed(1)} + remote ${(result.totals.remote / 1000).toFixed(1)} + scene ${(result.totals.scene / 1000).toFixed(1)}`,
     );
-    expect.soft(requested.slice(idle), 'scripts requested after the network went idle').toEqual([]);
+    expect.soft(lateScripts(requested, idle), 'scripts requested after the network went idle').toEqual([]);
     expect.soft(result.totals.scene, 'the viewer is downloaded only when the model is asked for').toBe(0);
     expect.soft(result.violations).toEqual([]);
   },
@@ -95,7 +96,7 @@ test(
     console.log(
       `quizzes_edit: total ${(result.totals.total / 1000).toFixed(1)} kB = shell ${(result.totals.shell / 1000).toFixed(1)} + shared ${(result.totals.shared / 1000).toFixed(1)} + remoteEntry ${(result.totals.remoteEntry / 1000).toFixed(1)} + remote ${(result.totals.remote / 1000).toFixed(1)} + scene ${(result.totals.scene / 1000).toFixed(1)}`,
     );
-    expect.soft(requested.slice(idle), 'scripts requested after the network went idle').toEqual([]);
+    expect.soft(lateScripts(requested, idle), 'scripts requested after the network went idle').toEqual([]);
     expect.soft(result.totals.scene, 'the viewer is part of this route').toBeGreaterThan(0);
     expect.soft(result.violations).toEqual([]);
   },

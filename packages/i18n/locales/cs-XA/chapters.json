@@ -165,7 +165,7 @@
       "limit": "⟦čáášóvýý límííť {minutes, number} mííň⟧",
       "noLimit": "⟦běěž čášóóvéhóó límííťů⟧",
       "latest": "⟦Póóšlěďňíí výšlěěďěk:⟧",
-      "score": "⟦{percentage}, {score, number} ž {max, number} bóóďů⟧",
+      "score": "⟦{percentage}, {score, number} ž {max, number} {max,plural,one{bóóďů} few{bóóďů} other{bóóďů}}⟧",
       "noResult": "⟦Žááťím jšťěě kvíž ňěěvýplňíílí.⟧",
       "empty": "⟦Kěě kápííťólěě žáťíím ňějšóóů žááďňé kvíížý.⟧",
       "error": "⟦Kvíížý kěě kápííťólěě šě ňěěpóďáářílóó ňáčííšť. {reason}⟧",

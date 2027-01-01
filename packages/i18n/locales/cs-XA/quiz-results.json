@@ -88,7 +88,7 @@
       "unknownStudent": "⟦ňěěžňámýý šťůďěěňť⟧",
       "submitted": "⟦ÓÓďěšlááňó:⟧",
       "score": "⟦Škóóřě:⟧",
-      "scoreValue": "⟦{score, number} / {max, number} bóóďů⟧",
+      "scoreValue": "⟦{score, number} / {max, number} {max,plural,one{bóóďů} few{bóóďů} other{bóóďů}}⟧",
       "attempt": "⟦Póókůš:⟧",
       "chapter": "⟦Káápíťóólá:⟧",
       "noChapter": "⟦Ňěěňí váážáňóó ňá káápíťóólů⟧",
