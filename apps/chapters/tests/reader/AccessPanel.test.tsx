@@ -5,7 +5,7 @@ import { cleanup, render, screen, waitFor, within, fireEvent } from '@testing-li
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { QueryClientProvider } from '@tanstack/react-query';
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi, onTestFinished } from 'vitest';
 import { I18nextProvider, type I18n } from '@mish/i18n';
 import type { Chapter } from '@mish/api-client/chapters';
 import AccessPanel from '../../src/reader/AccessPanel';
@@ -202,6 +202,31 @@ describe('the list', () => {
     await screen.findByRole('list', { name: t('list') });
     expect(screen.getAllByRole('button', { name: new RegExp(`^${t('remove.button')}`) })).toHaveLength(1);
     expect(screen.getByText(t('origin.course'))).toBeTruthy();
+  });
+});
+
+describe('CH-070: links of the text the readers may not open', () => {
+  it('says them beside the access, by their texts and without naming who reads the target', async () => {
+    const usual = fetchSpy.getMockImplementation()!;
+    onTestFinished(() => void fetchSpy.mockImplementation(usual));
+    const asked: URLSearchParams[] = [];
+    fetchSpy.mockImplementation(async (input, init) => {
+      const url = new URL(String(input), 'https://app');
+      const summary = /^\/api\/chapters\/(draft|closed)\/summary$/.exec(url.pathname)?.[1];
+      if (summary) return json({ id: summary, state: summary === 'draft' ? 'draft' : 'published' });
+      if (url.pathname === '/api/chapters/link-reach') {
+        asked.push(url.searchParams);
+        return json({ restrictedChapterIds: ['closed'] });
+      }
+      return usual(input, init);
+    });
+    grants = [grant('a', { target: { type: 'group', groupId: 'g1' }, groupName: 'Anatomie' })];
+    const text = '<a href="/chapters/draft">rozepsaná</a> <a href="/chapters/closed">uzavřená</a>';
+    panel({ ...chapter, content: { blocks: [{ id: 'p1', type: 'paragraph', data: { text } }] } });
+    expect(await screen.findByText(t('links.restricted', { links: '„uzavřená“' }))).toBeTruthy();
+    expect(await screen.findByText(t('links.draft', { links: '„rozepsaná“' }))).toBeTruthy();
+    expect(asked.at(-1)!.getAll('groupId')).toEqual(['g1']);
+    expect(asked.at(-1)!.getAll('chapterId')).toEqual(['closed', 'draft']);
   });
 });
 

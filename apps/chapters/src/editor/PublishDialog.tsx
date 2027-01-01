@@ -1,10 +1,11 @@
 import { unfinishedDates } from '@mish/access';
-import type { PublishAccess as PublishAccessBody } from '@mish/api-client/chapters';
-import type { ChapterContent } from '@mish/content';
+import { useListChapterAccessGrants, type PublishAccess as PublishAccessBody } from '@mish/api-client/chapters';
+import { internalLinks, targetKey, type ChapterContent } from '@mish/content';
 import { useTranslation } from '@mish/i18n';
 import { Button } from '@mish/ui/button';
 import { LazySection, lazyRetry, LazyDialog } from '@mish/ui/notification';
 import { Skeleton } from '@mish/ui/skeleton';
+import { linkReaders, useRestrictedTargets } from '../access/link-reach';
 import {
   PUBLISH_FROM_ID,
   PUBLISH_TO_ID,
@@ -42,16 +43,62 @@ export interface PublishDialogProps {
   onPublish: (content: ChapterContent, access?: PublishAccessBody, toNobody?: boolean) => void;
 }
 
+/**
+ * The editor's warnings; for a draft, what its links mean for the readers chosen here (CH-070), not only for those the
+ * chapter already has.
+ */
+function useChosenReadersWarnings({ published, chapterId, content, warnings, choice, readers }: PublishDialogProps) {
+  const grants = useListChapterAccessGrants(chapterId ?? '', {
+    query: { enabled: !published && Boolean(chapterId) && readers !== null },
+  });
+  const restricted = useRestrictedTargets(
+    content,
+    published || !readers ? null : linkReaders(grants.data ?? [], choice),
+    chapterId,
+  );
+  if (published || !readers || !content) return warnings;
+  return [
+    ...warnings.filter((f) => f.code !== 'INTERNAL_LINK_RESTRICTED'),
+    ...internalLinks(content)
+      .filter((link) => restricted.has(targetKey(link)))
+      .map((link): EditorFinding => ({
+        severity: 'warning',
+        code: 'INTERNAL_LINK_RESTRICTED',
+        blockId: link.blockId,
+        params: { text: link.text, kind: link.kind },
+      })),
+  ];
+}
+
 /** "Publikovat": the warnings asked about, and for a draft who reads it (#248, CRS-023). */
 export function PublishDialog(props: PublishDialogProps) {
-  const { published, warnings, sentence, choice, refusal, readers } = props;
+  const { published, sentence, choice, refusal, readers } = props;
   const { t } = useTranslation('chapters');
+  const warnings = useChosenReadersWarnings(props);
   // Subchapters that show the chapter's model are named together in one warning, not each in its own.
   const withoutModel = warnings.filter((f) => f.code === 'SUBCHAPTER_WITHOUT_MODEL');
   const said = (withoutModel.length > 1 ? warnings.filter((f) => !withoutModel.includes(f)) : warnings).map((f) => ({
     key: `${f.code}-${f.blockId ?? ''}-${JSON.stringify(f.params ?? {})}`,
     text: sentence(f),
   }));
+  // CH-070: links of one kind of trouble are said together too, as a list of their texts.
+  for (const code of ['INTERNAL_LINK_DRAFT', 'INTERNAL_LINK_RESTRICTED'] as const) {
+    const same = warnings.filter((f) => f.code === code);
+    if (same.length < 2) continue;
+    const links = [
+      ...new Set(same.map((f) => t('editor.publishDialog.quoted', { title: String(f.params?.['text']) }))),
+    ];
+    const first = said.findIndex((s) => s.key.startsWith(`${code}-`));
+    const others = said.filter((s) => !s.key.startsWith(`${code}-`));
+    others.splice(first, 0, {
+      key: code,
+      text:
+        code === 'INTERNAL_LINK_DRAFT'
+          ? t('editor.publishDialog.draftLinks', { links: links.join(', ') })
+          : t('editor.publishDialog.restrictedLinks', { links: links.join(', ') }),
+    });
+    said.splice(0, said.length, ...others);
+  }
   if (withoutModel.length > 1) {
     const titles = withoutModel
       .map((f) =>

@@ -172,6 +172,7 @@ export const ROWS: Readonly<Record<string, Row>> = {
     },
   },
   listChapterReadingProgress: { kind: null, probe: 'read' },
+  getChapterLinkReach: { kind: null, probe: 'read' },
   uploadChapterImage: { kind: null, probe: 'invalid-body' },
   getChapterImage: { kind: 'image', probe: 'read' },
   getChapter: { kind: 'chapter', probe: 'read' },

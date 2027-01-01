@@ -1344,6 +1344,59 @@ export const GetChapterImageParams = zod.object({
 export const GetChapterImageResponse = zod.unknown();
 
 /**
+ * CH-070: z publikovaných kapitol v `chapterId` vrátí ty, které nemusí všichni zadaní čtenáři otevřít. Kapitola
+ * zpřístupněná všem přihlášeným stačí každému; skupina (`groupId`) je pokryta jen zpřístupněním téže skupiny,
+ * a to skupiny, kterou volající vidí (CRS-019); jednotliví studenti (`students`) a všichni přihlášení
+ * (`everybody`) jen zpřístupněním všem. Počítají se právě platná zpřístupnění. Koncepty, neexistující id a
+ * dotaz bez čtenářů se neuvedou. Odpověď neříká, kdo k cizí kapitole přístup má.
+ * @summary Které odkazované kapitoly nemusí čtenáři otevřít
+ */
+export const getChapterLinkReachQueryChapterIdItemMax = 64;
+
+export const getChapterLinkReachQueryChapterIdItemRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const getChapterLinkReachQueryChapterIdMax = 25;
+
+export const getChapterLinkReachQueryGroupIdItemMax = 64;
+
+export const getChapterLinkReachQueryGroupIdItemRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const getChapterLinkReachQueryGroupIdMax = 100;
+
+export const GetChapterLinkReachQueryParams = zod.object({
+  chapterId: zod
+    .array(
+      zod
+        .string()
+        .min(1)
+        .max(getChapterLinkReachQueryChapterIdItemMax)
+        .regex(getChapterLinkReachQueryChapterIdItemRegExp)
+        .describe(
+          'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+        ),
+    )
+    .max(getChapterLinkReachQueryChapterIdMax)
+    .optional(),
+  everybody: zod.boolean().optional(),
+  students: zod.boolean().optional(),
+  groupId: zod
+    .array(
+      zod
+        .string()
+        .min(1)
+        .max(getChapterLinkReachQueryGroupIdItemMax)
+        .regex(getChapterLinkReachQueryGroupIdItemRegExp)
+        .describe(
+          'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+        ),
+    )
+    .max(getChapterLinkReachQueryGroupIdMax)
+    .optional(),
+});
+
+export const GetChapterLinkReachResponse = zod.object({
+  restrictedChapterIds: zod.array(zod.string()),
+});
+
+/**
  * `IChapterApiClient.read(id)`: kapitola s obsahem, výchozím modelem a modely podkapitol jako id
  * (ADR 0005 R25). Modely načte UI přes `listModelsByIds`; model, který chybí nebo je koncept, UI
  * ukáže jako „Model teď není dostupný“ (#50). Kvízy kapitoly kapitola nenese (#73; v M3

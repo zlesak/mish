@@ -1,6 +1,6 @@
 // Does the target of an internal link exist? (CH-035, R59) The editor asks the API once per distinct target (the
 // summaries every teacher may read, `404` = nothing the teacher can open), keeps the answer for a minute, and gives
-// Kontrola the set of targets that are missing. A target that is still being looked up, or whose lookup failed for
+// Kontrola the sets of targets that are missing or drafts. A target that is still being looked up, or whose lookup failed for
 // another reason (network, 5xx), is not judged: no false "missing" while offline.
 import { useMemo } from 'react';
 import { useQueries } from '@tanstack/react-query';
@@ -27,20 +27,34 @@ export function distinctTargets(content: ChapterContent | null): InternalTarget[
   return [...seen.values()].slice(0, MAX_TARGET_LOOKUPS);
 }
 
-/** The `targetKey`s of the internal link targets of `content` that the API says do not exist. */
-export function useMissingTargets(content: ChapterContent | null): ReadonlySet<string> {
+/** The lookup of one target: what a teacher may read of it. Shared with the link dialog. */
+export const targetQuery = ({ kind, id }: InternalTarget) => ({
+  queryKey: ['link-target', kind, id],
+  queryFn: (): Promise<{ state?: string }> => lookup[kind](id),
+  retry: false,
+  staleTime: 60_000,
+});
+
+/**
+ * The `targetKey`s of the internal link targets of `content` that the API says do not exist (CH-035), and of those that
+ * are drafts, which students don't see (CH-070).
+ */
+export function useTargetStates(content: ChapterContent | null): {
+  missing: ReadonlySet<string>;
+  draft: ReadonlySet<string>;
+} {
   const targets = useMemo(() => distinctTargets(content), [content]);
-  const answers = useQueries({
-    queries: targets.map((target) => ({
-      queryKey: ['link-target', target.kind, target.id],
-      queryFn: () => lookup[target.kind](target.id),
-      retry: false,
-      staleTime: 60_000,
-    })),
-  });
+  const answers = useQueries({ queries: targets.map(targetQuery) });
   // A stable set while the answers do not change, so Kontrola does not recompute on every render.
   const key = answers
-    .map((a, i) => (isApiError(a.error) && a.error.status === 404 ? targetKey(targets[i]!) : ''))
+    .map((a, i) => {
+      if (isApiError(a.error) && a.error.status === 404) return `missing ${targetKey(targets[i]!)}`;
+      return a.data?.state === 'draft' ? `draft ${targetKey(targets[i]!)}` : '';
+    })
     .join('|');
-  return useMemo(() => new Set(key.split('|').filter(Boolean)), [key]);
+  return useMemo(() => {
+    const of = (state: string) =>
+      new Set(key.split('|').flatMap((e) => (e.startsWith(`${state} `) ? [e.slice(state.length + 1)] : [])));
+    return { missing: of('missing'), draft: of('draft') };
+  }, [key]);
 }

@@ -278,6 +278,24 @@ describe('checkChapter (#49)', () => {
       ]);
     });
 
+    it('CH-070: a draft target and one some readers may not open are warnings, each link with its text', () => {
+      const draftTargets = new Set([targetKey({ kind: 'model', id: 'm_2' })]);
+      const restrictedTargets = new Set([targetKey({ kind: 'chapter', id: 'ch-1' })]);
+      expect(
+        checkChapter(withLinks, ctx({ draftTargets, restrictedTargets })).filter((f) =>
+          f.code.startsWith('INTERNAL_LINK_'),
+        ),
+      ).toEqual([
+        {
+          severity: 'warning',
+          code: 'INTERNAL_LINK_RESTRICTED',
+          blockId: 'p1',
+          params: { text: 'kapitolu', kind: 'chapter' },
+        },
+        { severity: 'warning', code: 'INTERNAL_LINK_DRAFT', blockId: 'p1', params: { text: 'model', kind: 'model' } },
+      ]);
+    });
+
     it("CH-035: a target not judged (no lookup yet) and the server's check (no lookup at all) report nothing", () => {
       expect(codes(withLinks)).not.toContain('INTERNAL_LINK_MISSING');
       expect(codes(withLinks, ctx({ missingTargets: new Set() }))).not.toContain('INTERNAL_LINK_MISSING');

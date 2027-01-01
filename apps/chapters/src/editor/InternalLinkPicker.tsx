@@ -10,6 +10,7 @@ import type { InternalTarget, InternalTargetKind } from '@mish/content';
 import { usePartialNote, useTranslation } from '@mish/i18n';
 import { Select } from '@mish/ui/select';
 import { TextField } from '@mish/ui/text-field';
+import { targetQuery } from './useLinkTargets';
 
 const SEARCH_DELAY_MS = 250;
 const PAGE_SIZE = 20;
@@ -55,6 +56,8 @@ export function InternalLinkPicker({ value, chosenName, onChoose, showRequired }
     queryFn: () => findTargets(kind, search),
     placeholderData: keepPreviousData,
   });
+  // CH-070: a draft is said here too, before the link is made.
+  const chosenTarget = useQuery({ ...targetQuery(value ?? { kind, id: '' }), enabled: value !== null });
   const items = found.data?.elements ?? [];
   const partialNote = usePartialNote();
   const note = partialNote(kind === 'chapter' ? 'chapters' : kind === 'model' ? 'models' : 'quizzes', found.data);
@@ -113,7 +116,12 @@ export function InternalLinkPicker({ value, chosenName, onChoose, showRequired }
         </>
       )}
       {value ? (
-        <span role="status">{t('editor.link.app.chosen', { name: chosenName ?? value.id })}</span>
+        <>
+          <span role="status">{t('editor.link.app.chosen', { name: chosenName ?? value.id })}</span>
+          {chosenTarget.data?.state === 'draft' ? (
+            <span role="status">{t('editor.link.app.draft', { kind: value.kind })}</span>
+          ) : null}
+        </>
       ) : showRequired ? (
         <span role="alert">{t('editor.link.app.required')}</span>
       ) : null}

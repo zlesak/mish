@@ -163,7 +163,7 @@
             "items": []
           },
           {
-            "content": "Když cíl později někdo smaže, panel <b>Kontrola</b> odkaz označí, abyste ho opravili.",
+            "content": "Panel <b>Kontrola</b> upozorní, když cíl někdo smaže, když je to koncept (studenti ho neuvidí) nebo když publikovanou kapitolu nemusí moct otevřít všichni čtenáři té vaší; <b>Přejít</b> vede k odkazu. Koncept hlásí už dialog odkazu a dialog publikování odkazy vypíše také. Upozornění nic neblokují a neříkají, kdo má k cizí kapitole přístup.",
             "meta": {},
             "items": []
           }

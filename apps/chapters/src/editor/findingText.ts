@@ -66,6 +66,15 @@ export function findingText(
         kind: kind === 'model' ? 'model' : kind === 'quiz' ? 'quiz' : 'chapter',
       });
     }
+    case 'INTERNAL_LINK_DRAFT': {
+      const kind = text(finding, 'kind');
+      return t('chapters:editor.findings.INTERNAL_LINK_DRAFT', {
+        text: text(finding, 'text'),
+        kind: kind === 'model' ? 'model' : kind === 'quiz' ? 'quiz' : 'chapter',
+      });
+    }
+    case 'INTERNAL_LINK_RESTRICTED':
+      return t('chapters:editor.findings.INTERNAL_LINK_RESTRICTED', { text: text(finding, 'text') });
     case 'TABLE_HEADINGS_MISSING':
       return t('chapters:editor.findings.TABLE_HEADINGS_MISSING');
     case 'TABLE_CAPTION_MISSING':

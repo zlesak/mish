@@ -22,6 +22,8 @@ export type CheckCode =
   | 'SUBCHAPTER_MODEL_ORPHANED'
   | 'SUBCHAPTER_MAIN_AREA_ORPHANED'
   | 'INTERNAL_LINK_MISSING'
+  | 'INTERNAL_LINK_DRAFT'
+  | 'INTERNAL_LINK_RESTRICTED'
   | 'TABLE_HEADINGS_MISSING'
   | 'TABLE_CAPTION_MISSING'
   | 'HEADING_LEVEL_SKIPPED'
@@ -55,6 +57,10 @@ export interface CheckContext {
    * check leaves it out. A target missing here is simply not judged (still loading, or the lookup failed).
    */
   missingTargets?: ReadonlySet<string>;
+  /** CH-070: targets that are drafts (students don't see them); looked up like `missingTargets`. */
+  draftTargets?: ReadonlySet<string>;
+  /** CH-070: published chapters some readers of this one may not open (getChapterLinkReach). */
+  restrictedTargets?: ReadonlySet<string>;
 }
 
 export type InternalTargetKind = 'chapter' | 'model' | 'quiz';
@@ -100,6 +106,8 @@ export const SEVERITY: Readonly<Record<CheckCode, CheckSeverity>> = {
   SUBCHAPTER_MODEL_ORPHANED: 'warning',
   SUBCHAPTER_MAIN_AREA_ORPHANED: 'warning',
   INTERNAL_LINK_MISSING: 'warning',
+  INTERNAL_LINK_DRAFT: 'warning',
+  INTERNAL_LINK_RESTRICTED: 'warning',
   TABLE_HEADINGS_MISSING: 'warning',
   TABLE_CAPTION_MISSING: 'warning',
   HEADING_LEVEL_SKIPPED: 'warning',
@@ -245,10 +253,17 @@ export function checkChapter(content: ChapterContent, ctx: CheckContext): CheckF
         const { modelId, textureId, areaId } = link.area;
         add('AREA_LINK_MISSING', block.id, { text: link.text.trim(), modelId, textureId, areaId });
       }
-      if (link.kind === 'link' && ctx.missingTargets?.size) {
-        const target = parseInternalHref(link.href);
-        if (target && ctx.missingTargets.has(targetKey(target)))
-          add('INTERNAL_LINK_MISSING', block.id, { text: link.text.trim(), kind: target.kind });
+      const target = link.kind === 'link' ? parseInternalHref(link.href) : null;
+      if (target) {
+        const key = targetKey(target);
+        const code = ctx.missingTargets?.has(key)
+          ? 'INTERNAL_LINK_MISSING'
+          : ctx.draftTargets?.has(key)
+            ? 'INTERNAL_LINK_DRAFT'
+            : ctx.restrictedTargets?.has(key)
+              ? 'INTERNAL_LINK_RESTRICTED'
+              : null;
+        if (code) add(code, block.id, { text: link.text.trim(), kind: target.kind });
       }
       const key = linkKey(link.text);
       if (key !== '' && NON_DESCRIPTIVE_LINK_TEXTS.has(key) && !reportedLinkTexts.has(key)) {

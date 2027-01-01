@@ -901,6 +901,56 @@ describe('creating a chapter (#25, #50)', () => {
     expect(sent('GET', '/api/chapters/does-not-exist/summary').length).toBe(1);
   });
 
+  it('CH-070: a link to a draft and one the readers may not all open are warnings, also in the publish dialog', async () => {
+    const usual = fetchSpy.getMockImplementation()!;
+    onTestFinished(() => void fetchSpy.mockImplementation(usual));
+    const asked: string[] = [];
+    fetchSpy.mockImplementation(async (input, init) => {
+      const url = new URL(String(input), 'https://app');
+      const summary = /^\/api\/chapters\/(draft|closed|other)\/summary$/.exec(url.pathname)?.[1];
+      if (summary) return json({ id: summary, state: summary === 'draft' ? 'draft' : 'published' });
+      if (url.pathname === '/api/chapters/link-reach') {
+        asked.push(url.search);
+        // Open to the group it has now, not to everybody.
+        const closed = url.searchParams.get('everybody') === 'true' ? ['closed', 'other'] : [];
+        return json({ restrictedChapterIds: closed });
+      }
+      return usual(input, init);
+    });
+    await openNew();
+    const u = user();
+    await u.type(screen.getByRole('textbox', { name: new RegExp(t('editor.basics.name')) }), 'Kapitola');
+    await type({
+      blocks: [
+        h1('s1', 'Hlavice'),
+        p('p1', '<a href="/chapters/draft">rozepsaná</a>, <a href="/chapters/closed">uzavřená</a>'),
+        p('p2', '<a href="/chapters/other">jiná</a>'),
+      ],
+    });
+    await openList();
+    const draft = t('editor.findings.INTERNAL_LINK_DRAFT', { text: 'rozepsaná', kind: 'chapter' });
+    expect((await screen.findAllByText(draft)).length).toBeGreaterThan(0);
+    // No readers yet: nothing to compare the published ones with.
+    expect(asked).toEqual([]);
+    await pickModel(t('editor.models.main'), 'Stehenní kost');
+    // React Aria's lists need frames that come later.
+    await withRealFrames(async () => {
+      await u.click(screen.getByRole('button', { name: t('editor.actions.publish') }));
+      const dialog = await screen.findByRole('dialog', { name: t('editor.publishDialog.title') });
+      expect(within(dialog).getByText(draft)).toBeTruthy();
+      await u.click(await within(dialog).findByRole('button', { name: new RegExp(i18n.t('access:publish.audience')) }));
+      await u.click(await screen.findByRole('option', { name: i18n.t('access:publish.audiences.all') }));
+      const closed = t('editor.publishDialog.restrictedLinks', { links: '„uzavřená“, „jiná“' });
+      expect(await within(dialog).findByText(closed)).toBeTruthy();
+      // Nothing is blocked.
+      expect(
+        within(dialog).getByRole<HTMLButtonElement>('button', { name: t('editor.publishDialog.confirm') }).disabled,
+      ).toBe(false);
+      await u.click(within(dialog).getByRole('button', { name: t('editor.publishDialog.back') }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    });
+  });
+
   it('without a main model the chapter cannot be saved (CH-004)', async () => {
     await openNew();
     const u = user();

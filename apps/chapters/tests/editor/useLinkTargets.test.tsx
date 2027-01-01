@@ -5,7 +5,7 @@ import type { ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { ApiError } from '@mish/api-client';
 import type { ChapterContent } from '@mish/content';
-import { distinctTargets, MAX_TARGET_LOOKUPS, useMissingTargets } from '../../src/editor/useLinkTargets';
+import { distinctTargets, MAX_TARGET_LOOKUPS, useTargetStates } from '../../src/editor/useLinkTargets';
 
 const lookups = vi.hoisted(() => ({ chapter: vi.fn(), model: vi.fn(), quiz: vi.fn() }));
 vi.mock('@mish/api-client/chapters', () => ({ getChapterSummary: lookups.chapter }));
@@ -39,9 +39,20 @@ describe('CH-035: the lookup of internal link targets', () => {
       '/quizzes/q-1',
       'https://example.org',
     );
-    const { result } = renderHook(() => useMissingTargets(content), { wrapper });
+    const { result } = renderHook(() => useTargetStates(content).missing, { wrapper });
     expect([...result.current]).toEqual([]);
     await waitFor(() => expect([...result.current].sort()).toEqual(['chapter:gone', 'quiz:q-1']));
+  });
+
+  it('CH-070: a target that is a draft is told apart from a published and a missing one', async () => {
+    lookups.chapter.mockImplementation(async (id: string) => {
+      if (id === 'gone') throw problem(404);
+      return { id, state: id === 'draft' ? 'draft' : 'published' };
+    });
+    const content = doc('/chapters/draft', '/chapters/open', '/chapters/gone');
+    const { result } = renderHook(() => useTargetStates(content), { wrapper });
+    await waitFor(() => expect([...result.current.draft]).toEqual(['chapter:draft']));
+    await waitFor(() => expect([...result.current.missing]).toEqual(['chapter:gone']));
   });
 
   it('CH-035: each target is asked once however often it is linked, and never past the cap', () => {

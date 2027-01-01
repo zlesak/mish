@@ -1350,6 +1350,19 @@ export type UploadChapterImageBody = {
   file: Blob | File;
 };
 
+export type GetChapterLinkReachParams = {
+  /** @maxItems 25 */
+  chapterId?: Id[];
+  everybody?: boolean;
+  students?: boolean;
+  /** @maxItems 100 */
+  groupId?: Id[];
+};
+
+export type GetChapterLinkReach200 = {
+  restrictedChapterIds: string[];
+};
+
 export type DeleteChapterParams = {
   /**
    * Očekávaná verze mazané entity (ADR 0005 R36, otázka Q8 matice): smazání proběhne jen nad verzí,
@@ -2283,6 +2296,167 @@ export function useGetChapterImage<TData = Awaited<ReturnType<typeof getChapterI
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
   const queryOptions = getGetChapterImageQueryOptions(imageId, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export const getGetChapterLinkReachUrl = (params?: GetChapterLinkReachParams) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    const explodeParameters = ['chapterId', 'groupId'];
+
+    if (Array.isArray(value) && explodeParameters.includes(key)) {
+      value.forEach((v) => {
+        normalizedParams.append(key, v === null ? 'null' : String(v));
+      });
+      return;
+    }
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value));
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/chapters/link-reach?${stringifiedParams}` : `/api/chapters/link-reach`;
+};
+
+/**
+ * CH-070: z publikovaných kapitol v `chapterId` vrátí ty, které nemusí všichni zadaní čtenáři otevřít. Kapitola
+ * zpřístupněná všem přihlášeným stačí každému; skupina (`groupId`) je pokryta jen zpřístupněním téže skupiny,
+ * a to skupiny, kterou volající vidí (CRS-019); jednotliví studenti (`students`) a všichni přihlášení
+ * (`everybody`) jen zpřístupněním všem. Počítají se právě platná zpřístupnění. Koncepty, neexistující id a
+ * dotaz bez čtenářů se neuvedou. Odpověď neříká, kdo k cizí kapitole přístup má.
+ * @summary Které odkazované kapitoly nemusí čtenáři otevřít
+ */
+export const getChapterLinkReach = async (
+  params?: GetChapterLinkReachParams,
+  options?: Parameters<typeof apiFetch>[1],
+): Promise<GetChapterLinkReach200> => {
+  return apiFetch<GetChapterLinkReach200>(getGetChapterLinkReachUrl(params), {
+    ...options,
+    method: 'GET',
+  });
+};
+
+export const getGetChapterLinkReachQueryKey = (params?: GetChapterLinkReachParams) => {
+  return [`/api/chapters/link-reach`, ...(params ? [params] : [])] as const;
+};
+
+export const getGetChapterLinkReachQueryOptions = <
+  TData = Awaited<ReturnType<typeof getChapterLinkReach>>,
+  TError = Problem,
+>(
+  params?: GetChapterLinkReachParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getChapterLinkReach>>, TError, TData>>;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetChapterLinkReachQueryKey(params);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getChapterLinkReach>>> = ({ signal }) =>
+    getChapterLinkReach(params, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getChapterLinkReach>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type GetChapterLinkReachQueryResult = NonNullable<Awaited<ReturnType<typeof getChapterLinkReach>>>;
+export type GetChapterLinkReachQueryError = Problem;
+
+/**
+ * CH-070: z publikovaných kapitol v `chapterId` vrátí ty, které nemusí všichni zadaní čtenáři otevřít. Kapitola
+ * zpřístupněná všem přihlášeným stačí každému; skupina (`groupId`) je pokryta jen zpřístupněním téže skupiny,
+ * a to skupiny, kterou volající vidí (CRS-019); jednotliví studenti (`students`) a všichni přihlášení
+ * (`everybody`) jen zpřístupněním všem. Počítají se právě platná zpřístupnění. Koncepty, neexistující id a
+ * dotaz bez čtenářů se neuvedou. Odpověď neříká, kdo k cizí kapitole přístup má.
+ * @summary Které odkazované kapitoly nemusí čtenáři otevřít
+ */
+export function useGetChapterLinkReach<TData = Awaited<ReturnType<typeof getChapterLinkReach>>, TError = Problem>(
+  params: undefined | GetChapterLinkReachParams,
+  options: {
+    query: Partial<UseQueryOptions<Awaited<ReturnType<typeof getChapterLinkReach>>, TError, TData>> &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getChapterLinkReach>>,
+          TError,
+          Awaited<ReturnType<typeof getChapterLinkReach>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * CH-070: z publikovaných kapitol v `chapterId` vrátí ty, které nemusí všichni zadaní čtenáři otevřít. Kapitola
+ * zpřístupněná všem přihlášeným stačí každému; skupina (`groupId`) je pokryta jen zpřístupněním téže skupiny,
+ * a to skupiny, kterou volající vidí (CRS-019); jednotliví studenti (`students`) a všichni přihlášení
+ * (`everybody`) jen zpřístupněním všem. Počítají se právě platná zpřístupnění. Koncepty, neexistující id a
+ * dotaz bez čtenářů se neuvedou. Odpověď neříká, kdo k cizí kapitole přístup má.
+ * @summary Které odkazované kapitoly nemusí čtenáři otevřít
+ */
+export function useGetChapterLinkReach<TData = Awaited<ReturnType<typeof getChapterLinkReach>>, TError = Problem>(
+  params?: GetChapterLinkReachParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getChapterLinkReach>>, TError, TData>> &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getChapterLinkReach>>,
+          TError,
+          Awaited<ReturnType<typeof getChapterLinkReach>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * CH-070: z publikovaných kapitol v `chapterId` vrátí ty, které nemusí všichni zadaní čtenáři otevřít. Kapitola
+ * zpřístupněná všem přihlášeným stačí každému; skupina (`groupId`) je pokryta jen zpřístupněním téže skupiny,
+ * a to skupiny, kterou volající vidí (CRS-019); jednotliví studenti (`students`) a všichni přihlášení
+ * (`everybody`) jen zpřístupněním všem. Počítají se právě platná zpřístupnění. Koncepty, neexistující id a
+ * dotaz bez čtenářů se neuvedou. Odpověď neříká, kdo k cizí kapitole přístup má.
+ * @summary Které odkazované kapitoly nemusí čtenáři otevřít
+ */
+export function useGetChapterLinkReach<TData = Awaited<ReturnType<typeof getChapterLinkReach>>, TError = Problem>(
+  params?: GetChapterLinkReachParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getChapterLinkReach>>, TError, TData>>;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * CH-070: z publikovaných kapitol v `chapterId` vrátí ty, které nemusí všichni zadaní čtenáři otevřít. Kapitola
+ * zpřístupněná všem přihlášeným stačí každému; skupina (`groupId`) je pokryta jen zpřístupněním téže skupiny,
+ * a to skupiny, kterou volající vidí (CRS-019); jednotliví studenti (`students`) a všichni přihlášení
+ * (`everybody`) jen zpřístupněním všem. Počítají se právě platná zpřístupnění. Koncepty, neexistující id a
+ * dotaz bez čtenářů se neuvedou. Odpověď neříká, kdo k cizí kapitole přístup má.
+ * @summary Které odkazované kapitoly nemusí čtenáři otevřít
+ */
+export function useGetChapterLinkReach<TData = Awaited<ReturnType<typeof getChapterLinkReach>>, TError = Problem>(
+  params?: GetChapterLinkReachParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getChapterLinkReach>>, TError, TData>>;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getGetChapterLinkReachQueryOptions(params, options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
     queryKey: DataTag<QueryKey, TData, TError>;

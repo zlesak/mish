@@ -39,4 +39,25 @@ describe('#719 InternalLinkPicker', () => {
     expect(note.getAttribute('role')).toBe('status');
     expect(screen.queryByText(i18n.t('chapters:editor.link.app.count', { count: 20 }))).toBeNull();
   });
+
+  it('CH-070: a chosen target that is a draft says the students will not see it', async () => {
+    vi.mocked(fetch).mockImplementation(async (input) =>
+      Response.json(
+        String(input).includes('/summary') ? { id: 'c1', state: 'draft' } : { total: 20, page: 0, elements: chapters },
+      ),
+    );
+    render(
+      <I18nextProvider i18n={i18n}>
+        <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+          <InternalLinkPicker
+            value={{ kind: 'chapter', id: 'c1' }}
+            chosenName="Kapitola 1"
+            onChoose={() => undefined}
+            showRequired={false}
+          />
+        </QueryClientProvider>
+      </I18nextProvider>,
+    );
+    expect(await screen.findByText(i18n.t('chapters:editor.link.app.draft', { kind: 'chapter' }))).toBeTruthy();
+  });
 });

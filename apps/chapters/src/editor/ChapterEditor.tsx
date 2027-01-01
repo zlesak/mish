@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { flushSync } from 'react-dom';
 import { type LostSave, type OpenCreate } from '@mish/api-client';
-import { type Chapter, type ChapterInput } from '@mish/api-client/chapters';
+import { useListChapterAccessGrants, type Chapter, type ChapterInput } from '@mish/api-client/chapters';
 import { buildOutline, type AreaRef, type ChapterContent } from '@mish/content';
 import { useFlag } from '@mish/flags/web';
 import { useFormat, useTranslation } from '@mish/i18n';
@@ -26,7 +26,8 @@ import { findingText } from './findingText';
 import { activeAreas, areaAt, checkEditor, type EditorFinding } from './findings';
 import { ModelPicker, type PickerTarget } from '../common/ModelPicker';
 import { ModelsPanel, modelRowId } from './ModelsPanel';
-import { useMissingTargets } from './useLinkTargets';
+import { distinctTargets, useTargetStates } from './useLinkTargets';
+import { linkReaders, useRestrictedTargets } from '../access/link-reach';
 import { useChapterModels } from './useChapterModels';
 import { ConflictDialog } from './ConflictDialog';
 import { DeleteChapterDialog } from './DeleteChapterDialog';
@@ -233,8 +234,13 @@ function ChapterEditorForm(props: FormProps) {
   // The last document the schema accepted: the rows and the preview keep showing it while a block is being fixed.
   // (Adjusted while rendering, React's pattern for state derived from a changed value: no effect, no extra commit.)
   const [lastGood, setLastGood] = useState<ChapterContent>(initialContent);
-  // CH-035: the targets of the internal links of that document that do not exist (looked up once per target).
-  const missingTargets = useMissingTargets(lastGood);
+  // CH-035: the targets of the internal links of that document that do not exist (looked up once per target), CH-070
+  // the drafts and the chapters its readers may not all open; the readers are for whoever manages the access to see.
+  const { missing: missingTargets, draft: draftTargets } = useTargetStates(lastGood);
+  const grants = useListChapterAccessGrants(chapter?.id ?? '', {
+    query: { enabled: Boolean(chapter?.id) && manages && distinctTargets(lastGood).some((x) => x.kind === 'chapter') },
+  });
+  const restrictedTargets = useRestrictedTargets(lastGood, linkReaders(grants.data ?? []), chapter?.id);
 
   const check = useMemo(
     () =>
@@ -248,8 +254,22 @@ function ChapterEditorForm(props: FormProps) {
         areasReady,
         knownTitles,
         missingTargets,
+        draftTargets,
+        restrictedTargets,
       }),
-    [name, raw, mainModelId, subModels, mainAreas, catalog.index, areasReady, knownTitles, missingTargets],
+    [
+      name,
+      raw,
+      mainModelId,
+      subModels,
+      mainAreas,
+      catalog.index,
+      areasReady,
+      knownTitles,
+      missingTargets,
+      draftTargets,
+      restrictedTargets,
+    ],
   );
   if (check.content && check.content !== lastGood) setLastGood(check.content);
   const rows = useMemo(() => buildOutline(lastGood).subchapters.map((s) => ({ id: s.id, title: s.title })), [lastGood]);
@@ -285,6 +305,8 @@ function ChapterEditorForm(props: FormProps) {
         areasReady,
         knownTitles,
         missingTargets,
+        draftTargets,
+        restrictedTargets,
       }),
     areasReady,
     choice,

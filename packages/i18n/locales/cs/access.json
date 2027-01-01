@@ -214,5 +214,11 @@
     "changeUnknown": "Nepodařilo se zjistit, jestli se právo spolupracovníka změnilo"
   },
   "offline": "Jste offline, takže se nic neodeslalo. Zkuste to po připojení.",
-  "retrySafe": "Server neodpověděl. Zkuste to znovu: co už se provedlo, se neprovede podruhé."
+  "retrySafe": "Server neodpověděl. Zkuste to znovu: co už se provedlo, se neprovede podruhé.",
+  "links": {
+    "title": "Některé odkazy v textu čtenáři nemusí otevřít",
+    "draft": "Vedou na koncept, studenti ho neuvidí: {links}",
+    "restricted": "Vedou na kapitolu, kterou nemusí moct otevřít všichni čtenáři: {links}",
+    "quoted": "„{text}“"
+  }
 }
