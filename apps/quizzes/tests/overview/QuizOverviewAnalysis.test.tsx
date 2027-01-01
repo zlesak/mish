@@ -26,6 +26,10 @@ const questions = [
     questionId: 'k1',
     questionText: 'Která kost je nejdelší?',
     type: 'SINGLE_CHOICE',
+    options: [
+      { itemId: 'o-1', text: 'Holenní' },
+      { itemId: 'o-2', text: 'Stehenní' },
+    ],
     resultCount: 14,
     correctShare: 0.83,
     unansweredShare: 0.03,
@@ -69,28 +73,11 @@ const questions = [
     wrongAnswers: [{ kind: 'text', text: 'svalovina', count: 3 }],
   },
 ];
-const quiz = {
-  id: 'q1',
-  name: 'Kosti stehna',
-  questions: [
-    {
-      questionId: 'k1',
-      type: 'SINGLE_CHOICE',
-      questionText: 'Která kost je nejdelší?',
-      options: [
-        { itemId: 'o-1', text: 'Holenní' },
-        { itemId: 'o-2', text: 'Stehenní' },
-      ],
-    },
-  ],
-};
 let overview: () => unknown;
 let study: Handler;
-let quizAnswer: Handler;
 const { spy, requests } = fakeApi({
   '/api/results/overview': () => json(overview()),
   '/api/analytics/quizzes/q1/study-impact': (url) => study(url),
-  '/api/quizzes/q1': (url) => quizAnswer(url),
 });
 
 let i18n: I18n;
@@ -108,7 +95,6 @@ afterEach(() => {
 function setup(over: Record<string, unknown> = {}, qs: unknown[] = questions) {
   overview = () => ({ ...base, ...over, questions: qs });
   study = () => json({ quizId: 'q1', chapterId: 'c1', threshold: 0.8, readers: null, others: null });
-  quizAnswer = () => json(quiz);
 }
 
 describe('"Kvalita otázek"', () => {
@@ -205,11 +191,47 @@ describe('"Kvalita otázek"', () => {
     expect(screen.queryByRole('table', { name: t('overview.quality.wrong.caption', { number: 1 }) })).toBeNull();
   });
 
-  it('the quiz text is asked for only when a detail is opened', async () => {
+  it('a changed question stands once per wording, the earlier one marked, each with its own options (ASM-080)', async () => {
+    const now = { ...questions[0], wordingId: 'w2', earlierWording: false, analysedStudents: 7 };
+    const before = {
+      ...questions[0],
+      wordingId: 'w1',
+      earlierWording: true,
+      questionText: 'Která kost je nejkratší?',
+      options: [{ itemId: 'o-1', text: 'Lýtková' }],
+      analysedStudents: 4,
+      wrongAnswers: [],
+    };
+    setup({}, [now, before, { ...questions[2], wordingId: 'w3', earlierWording: false }]);
+    const user = userEvent.setup();
+    render(remote(i18n, '/quizzes/q1/results'));
+    const quality = await screen.findByRole('table', { name: t('overview.quality.caption') });
+    for (const table of [quality, screen.getByRole('table', { name: t('overview.questions.caption') })]) {
+      const old = within(table).getByRole('rowheader', { name: /nejkratší/ });
+      // The same number as the current wording, and it says that it is not that one.
+      expect(old.textContent).toContain('1.');
+      expect(old.textContent).toContain(t('overview.questions.earlier'));
+      const current = within(table).getByRole('rowheader', { name: /nejdelší/ });
+      expect(current.textContent).not.toContain(t('overview.questions.earlier'));
+      expect(within(table).getByRole('rowheader', { name: /sval/ }).textContent).toContain('2.');
+    }
+    expect(screen.getByText(t('overview.questions.changed'))).toBeTruthy();
+    // The thresholds of a wording are its own students', not the quiz's 12.
+    await user.click(
+      screen.getByRole('button', { name: t('overview.quality.expandEarlier', { number: 1, version: 1 }) }),
+    );
+    expect(await screen.findByText(t('overview.quality.wrong.tooFew', { count: 5 }))).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: t('overview.quality.expand', { number: 1 }) }));
+    expect(await screen.findByText(t('overview.quality.wrong.item', { text: 'Holenní' }))).toBeTruthy();
+    // The words of the options come with the overview: the quiz as it is now is never asked.
+    expect(requests('/api/quizzes/q1')).toHaveLength(0);
+  });
+
+  it('without a changed question nothing is said about wordings', async () => {
     setup();
     render(remote(i18n, '/quizzes/q1/results'));
     await screen.findByRole('table', { name: t('overview.quality.caption') });
-    expect(requests('/api/quizzes/q1')).toHaveLength(0);
+    expect(screen.queryByText(t('overview.questions.changed'))).toBeNull();
   });
 
   it('an open question shows the text only the API released (>= 2 students)', async () => {

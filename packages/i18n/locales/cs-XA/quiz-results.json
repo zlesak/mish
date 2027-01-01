@@ -152,7 +152,9 @@
         "MATCHING": "⟦Příířážóóváňíí⟧",
         "ORDERING": "⟦Šěěřážóóváňíí⟧",
         "TEXTURE_CLICK": "⟦ÓÓžňáčěěňí ňáá móďěělů⟧"
-      }
+      },
+      "earlier": "⟦Ďříívějšíí žňěňíí⟧",
+      "changed": "⟦Ňěěkťěřéé óťáážký šěě pó óóďěvžďááňí žměěňílýý (žňěňíí, móžňóóšťí ňěěbó špřáávňá óóďpóvěěď) ňěbóó ž kvížůů žmížěělý. Ďříívějšíí žňěňíí šťójíí žvlášť, šěě švýmíí pókůůšý áá číšlýý.⟧"
     },
     "quality": {
       "title": "⟦Kváálíťáá óťáážěk⟧",
@@ -195,7 +197,9 @@
         "unknownArea": "⟦ÓÓblášť ůůž v móďěělů ňěěňí⟧",
         "none": "⟦Žááťím ňííkďó žááďňóůů óbláášť ňěvýýbřál.⟧",
         "tooFew": "⟦Přěěhlěď výýběřůů šě ůůkážěě óď {count, number} šťůůďěňťůů.⟧"
-      }
+      },
+      "expandEarlier": "⟦Žóóbřážííť póďřóóbňóšťíí óťáážký {number, number}, ďříívějšíí žňěňíí {version, number}⟧",
+      "collapseEarlier": "⟦Škřýýť póďřóóbňóšťíí óťáážký {number, number}, ďříívějšíí žňěňíí {version, number}⟧"
     },
     "study": {
       "title": "⟦Šťůůďíůům á výýšlěďěěk⟧",

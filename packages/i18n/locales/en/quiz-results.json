@@ -152,7 +152,9 @@
         "MATCHING": "Matching",
         "ORDERING": "Ordering",
         "TEXTURE_CLICK": "Area on the model"
-      }
+      },
+      "earlier": "Earlier wording",
+      "changed": "Some questions changed after attempts were handed in (wording, options or correct answer) or left the quiz. An earlier wording stands on its own, with its own attempts and numbers."
     },
     "quality": {
       "title": "Question quality",
@@ -195,7 +197,9 @@
         "unknownArea": "The area is no longer in the model",
         "none": "Nobody has chosen an area yet.",
         "tooFew": "The overview of choices appears from {count, number} students."
-      }
+      },
+      "expandEarlier": "Show details of question {number, number}, earlier wording {version, number}",
+      "collapseEarlier": "Hide details of question {number, number}, earlier wording {version, number}"
     },
     "study": {
       "title": "Study and result",

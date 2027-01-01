@@ -152,7 +152,9 @@
         "MATCHING": "Přiřazování",
         "ORDERING": "Seřazování",
         "TEXTURE_CLICK": "Označení na modelu"
-      }
+      },
+      "earlier": "Dřívější znění",
+      "changed": "Některé otázky se po odevzdání změnily (znění, možnosti nebo správná odpověď) nebo z kvízu zmizely. Dřívější znění stojí zvlášť, se svými pokusy a čísly."
     },
     "quality": {
       "title": "Kvalita otázek",
@@ -195,7 +197,9 @@
         "unknownArea": "Oblast už v modelu není",
         "none": "Zatím nikdo žádnou oblast nevybral.",
         "tooFew": "Přehled výběrů se ukáže od {count, number} studentů."
-      }
+      },
+      "expandEarlier": "Zobrazit podrobnosti otázky {number, number}, dřívější znění {version, number}",
+      "collapseEarlier": "Skrýt podrobnosti otázky {number, number}, dřívější znění {version, number}"
     },
     "study": {
       "title": "Studium a výsledek",

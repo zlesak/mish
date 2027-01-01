@@ -16,3 +16,27 @@ export function discriminationLevel(value: number): DiscriminationLevel {
 export const DISCRIMINATION_MIN_STUDENTS = 10;
 /** Below this many students the API sends no wrong answers and no confusion matrix (AN-022, AN-023). */
 export const DETAIL_MIN_STUDENTS = 5;
+
+/**
+ * The rows of a question table (ASM-080): every wording of one question carries the question's number; `earlier` counts
+ * the wordings the quiz no longer has from 1, 0 = the current one.
+ */
+export function numbered<Q extends { questionId: string; wordingId: string; earlierWording: boolean }>(
+  questions: readonly Q[],
+): { question: Q; key: string; number: number; earlier: number }[] {
+  let number = 0;
+  let earlier = 0;
+  return questions.map((question, index) => {
+    if (question.questionId !== questions[index - 1]?.questionId) {
+      number += 1;
+      earlier = 0;
+    }
+    if (question.earlierWording) earlier += 1;
+    return {
+      question,
+      key: `${question.questionId}-${question.wordingId}`,
+      number,
+      earlier: question.earlierWording ? earlier : 0,
+    };
+  });
+}

@@ -126,7 +126,7 @@
             "items": []
           },
           {
-            "content": "Přehled ukazuje počet odevzdaných pokusů a studentů, průměrnou úspěšnost, rozložení výsledků po desetinách a <b>Úspěšnost po otázkách</b>: u každé otázky podíl správných a nezodpovězených odpovědí. Otázky s nízkou úspěšností jsou první kandidáti na přepsání zadání.",
+            "content": "Přehled ukazuje počet odevzdaných pokusů a studentů, průměrnou úspěšnost, rozložení výsledků po desetinách a <b>Úspěšnost po otázkách</b>: u každé otázky podíl správných a nezodpovězených odpovědí. Otázky s nízkou úspěšností jsou první kandidáti na přepsání zadání. Když po odevzdání změníte znění otázky, možnosti nebo správnou odpověď (nebo otázku odeberete), odpovědi zůstanou u znění, které studenti viděli: pod současným zněním stojí řádek <i>Dřívější znění</i> se svými pokusy a čísly, stejně i v části <b>Kvalita otázek</b>. Změna pořadí otázek nebo bodů řádek nedělí.",
             "meta": {},
             "items": []
           },

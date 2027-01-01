@@ -778,6 +778,11 @@ export type QuizResultsOverviewDistributionItem = {
   count: number;
 };
 
+export type QuizResultsOverviewQuestionsItemOptionsItem = {
+  itemId: ItemId;
+  text: string;
+};
+
 export type WrongAnswerKind = (typeof WrongAnswerKind)[keyof typeof WrongAnswerKind];
 
 export const WrongAnswerKind = {
@@ -821,8 +826,27 @@ export interface AreaConfusion {
 
 export type QuizResultsOverviewQuestionsItem = {
   questionId: QuestionId;
-  /** Znění ze snímku nejnovějšího výsledku, který otázku obsahuje. */
+  /**
+   * Neprůhledný klíč znění (ASM-080): stejný, když se neliší typ, text, nápověda, nabízené položky (bez
+   * ohledu na pořadí) ani správná odpověď. Body a pořadí otázek ho nemění.
+   * @maxLength 64
+   */
+  wordingId: string;
+  /**
+   * `true` = takové znění kvíz teď nemá (otázka se změnila nebo z něj byla odebrána). U smazaného kvízu je
+   * současným zněním to naposledy viděné.
+   */
+  earlierWording: boolean;
+  /** Znění, které studenti této položky viděli. */
   questionText: string;
+  /** Jen u otázek s výběrem; možnosti tohoto znění (k `itemId` ve `wrongAnswers`). */
+  options?: QuizResultsOverviewQuestionsItemOptionsItem[];
+  /**
+   * Jen u otázky s více zněními: počet prvních pokusů, nad kterými se analýza tohoto znění počítá a
+   * posuzují prahy (všechny kromě těch, které viděly jiné znění; ASM-080).
+   * @minimum 0
+   */
+  analysedStudents?: number;
   type: QuestionType;
   /**
    * Počet výsledků, které otázku obsahují, včetně nezodpovězených (`unanswered`); jmenovatel obou podílů.
@@ -938,7 +962,12 @@ export interface QuizResultsOverview {
    * @maxItems 10
    */
   distribution: QuizResultsOverviewDistributionItem[];
-  /** Úspěšnost po otázkách podle `questionId`; znění ze snímku posledního pokusu. */
+  /**
+   * Úspěšnost po otázkách. Položka = otázka (`questionId`) v jednom znění (`wordingId`, ASM-080): odpovědi se
+   * nikdy nespojí se zněním, které student neviděl. Otázky jsou v pořadí, jaké má kvíz teď (smazaný kvíz: podle
+   * posledního výsledku), za nimi otázky z kvízu už odebrané; u jedné otázky je první současné znění, pak
+   * dřívější od naposledy viděného. Současné znění, které ještě nikdo neodevzdal, položku nemá.
+   */
   questions: QuizResultsOverviewQuestionsItem[];
   /**
    * **Fáze 3, AN-4** (AN-024). Z čeho se počítají `firstCorrectShare`, `firstUnansweredShare`,
@@ -3243,7 +3272,8 @@ export const getGetQuizResultsOverviewUrl = (params: GetQuizResultsOverviewParam
 
 /**
  * Počet pokusů a studentů, průměr, rozložení po 10 % a úspěšnost po otázkách, počítané z výsledků
- * (ne analytika, ASM-060). Jen aktuální (po smazání kvízu poslední) vlastník kvízu a správce
+ * (ne analytika, ASM-060). Otázka, jejíž znění, nabídka nebo správná odpověď se po odevzdání změnily, má
+ * v `questions` položku za každé znění, které studenti viděli (ASM-080). Jen aktuální (po smazání kvízu poslední) vlastník kvízu a správce
  * (`result.read-overview`, R49); jiný učitel `403`, student `403 ROLE_REQUIRED`.
  *
  * **Jen pokusy studentů (#383, ASM-060, AN-020…AN-024):** přehled i analýza otázek počítají jen výsledky
@@ -3305,7 +3335,8 @@ export type GetQuizResultsOverviewQueryError = Problem;
 
 /**
  * Počet pokusů a studentů, průměr, rozložení po 10 % a úspěšnost po otázkách, počítané z výsledků
- * (ne analytika, ASM-060). Jen aktuální (po smazání kvízu poslední) vlastník kvízu a správce
+ * (ne analytika, ASM-060). Otázka, jejíž znění, nabídka nebo správná odpověď se po odevzdání změnily, má
+ * v `questions` položku za každé znění, které studenti viděli (ASM-080). Jen aktuální (po smazání kvízu poslední) vlastník kvízu a správce
  * (`result.read-overview`, R49); jiný učitel `403`, student `403 ROLE_REQUIRED`.
  *
  * **Jen pokusy studentů (#383, ASM-060, AN-020…AN-024):** přehled i analýza otázek počítají jen výsledky
@@ -3342,7 +3373,8 @@ export function useGetQuizResultsOverview<TData = Awaited<ReturnType<typeof getQ
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
  * Počet pokusů a studentů, průměr, rozložení po 10 % a úspěšnost po otázkách, počítané z výsledků
- * (ne analytika, ASM-060). Jen aktuální (po smazání kvízu poslední) vlastník kvízu a správce
+ * (ne analytika, ASM-060). Otázka, jejíž znění, nabídka nebo správná odpověď se po odevzdání změnily, má
+ * v `questions` položku za každé znění, které studenti viděli (ASM-080). Jen aktuální (po smazání kvízu poslední) vlastník kvízu a správce
  * (`result.read-overview`, R49); jiný učitel `403`, student `403 ROLE_REQUIRED`.
  *
  * **Jen pokusy studentů (#383, ASM-060, AN-020…AN-024):** přehled i analýza otázek počítají jen výsledky
@@ -3379,7 +3411,8 @@ export function useGetQuizResultsOverview<TData = Awaited<ReturnType<typeof getQ
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
  * Počet pokusů a studentů, průměr, rozložení po 10 % a úspěšnost po otázkách, počítané z výsledků
- * (ne analytika, ASM-060). Jen aktuální (po smazání kvízu poslední) vlastník kvízu a správce
+ * (ne analytika, ASM-060). Otázka, jejíž znění, nabídka nebo správná odpověď se po odevzdání změnily, má
+ * v `questions` položku za každé znění, které studenti viděli (ASM-080). Jen aktuální (po smazání kvízu poslední) vlastník kvízu a správce
  * (`result.read-overview`, R49); jiný učitel `403`, student `403 ROLE_REQUIRED`.
  *
  * **Jen pokusy studentů (#383, ASM-060, AN-020…AN-024):** přehled i analýza otázek počítají jen výsledky
@@ -3408,7 +3441,8 @@ export function useGetQuizResultsOverview<TData = Awaited<ReturnType<typeof getQ
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
  * Počet pokusů a studentů, průměr, rozložení po 10 % a úspěšnost po otázkách, počítané z výsledků
- * (ne analytika, ASM-060). Jen aktuální (po smazání kvízu poslední) vlastník kvízu a správce
+ * (ne analytika, ASM-060). Otázka, jejíž znění, nabídka nebo správná odpověď se po odevzdání změnily, má
+ * v `questions` položku za každé znění, které studenti viděli (ASM-080). Jen aktuální (po smazání kvízu poslední) vlastník kvízu a správce
  * (`result.read-overview`, R49); jiný učitel `403`, student `403 ROLE_REQUIRED`.
  *
  * **Jen pokusy studentů (#383, ASM-060, AN-020…AN-024):** přehled i analýza otázek počítají jen výsledky

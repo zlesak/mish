@@ -3,7 +3,7 @@
 // time), so the service can stream a cursor through it without holding every result.
 // The question analysis (AN-020…AN-025, first attempt per student) is item-analysis.ts, merged in by `withAnalysis`.
 import { passPercentOf, shownPercent } from '@mish/quiz-core';
-import type { QuestionAnalysis, WrongAnswer } from './item-analysis';
+import { analysisKey, type QuestionAnalysis, type WrongAnswer } from './item-analysis';
 
 export interface OverviewInput {
   readonly userId: string;
@@ -14,7 +14,13 @@ export interface OverviewInput {
   readonly items: readonly {
     readonly questionId: string;
     readonly outcome: 'correct' | 'incorrect' | 'unanswered';
-    readonly question: { readonly questionText: string; readonly type: string };
+    /** ASM-080: which wording the student answered (wording.ts). */
+    readonly wording?: string;
+    readonly question: {
+      readonly questionText: string;
+      readonly type: string;
+      readonly options?: readonly { readonly itemId: string; readonly text: string }[];
+    };
   }[];
 }
 
@@ -27,8 +33,11 @@ export interface QuizResultsOverview {
   readonly distribution: readonly { fromPercent: number; toPercent: number; count: number }[];
   readonly questions: readonly {
     questionId: string;
+    wordingId: string;
+    earlierWording: boolean;
     questionText: string;
     type: string;
+    options?: { itemId: string; text: string }[];
     resultCount: number;
     correctShare: number;
     unansweredShare: number;
@@ -39,6 +48,8 @@ export interface QuizResultsOverview {
     timedOutShare?: number;
     wrongAnswers?: readonly WrongAnswer[];
     areaConfusion?: readonly { chosenAreaId: string; areaName: string | null; count: number }[] | null;
+    /** Only where the question has more wordings: the first attempts this one's analysis is counted over (ASM-080). */
+    analysedStudents?: number;
   }[];
   /** Present with the analysis (AN-024): what the analysis fields are computed from. */
   readonly analysisBasis?: 'first-attempt';
@@ -58,10 +69,11 @@ export function withAnalysis(
     ...overview,
     analysisBasis: 'first-attempt',
     questions: overview.questions.map((q) => {
-      const a = analysis.get(q.questionId);
-      if (a === undefined) return q;
+      const a = analysis.get(analysisKey(q.questionId, q.wordingId));
+      if (a === undefined) return 'analysedStudents' in q ? { ...q, analysedStudents: 0 } : q;
       return {
         ...q,
+        ...('analysedStudents' in q ? { analysedStudents: a.analysedStudents } : {}),
         firstCorrectShare: a.correctShare,
         firstUnansweredShare: a.unansweredShare,
         discrimination: a.discrimination,
@@ -81,16 +93,27 @@ export function bandOf(percentage: number): number {
   return Math.min(9, Math.max(0, Math.floor(percentage / 10)));
 }
 
+interface WordingCounts {
+  results: number;
+  correct: number;
+  unanswered: number;
+  questionText: string;
+  type: string;
+  options: { itemId: string; text: string }[] | undefined;
+  at: number;
+}
+
+/** The quiz's questions now, in its order: id → the wording (wording.ts). */
+export type CurrentWordings = ReadonlyMap<string, string>;
+
 export class OverviewAccumulator {
   private count = 0;
   private sum = 0;
   private readonly students = new Set<string>();
   private readonly bands = new Array<number>(10).fill(0);
   private latest: OverviewInput | null = null;
-  private readonly perQuestion = new Map<
-    string,
-    { results: number; correct: number; unanswered: number; questionText: string; type: string; at: number }
-  >();
+  /** questionId → wording → its own numbers: an answer is never counted with a wording its student did not see. */
+  private readonly perQuestion = new Map<string, Map<string, WordingCounts>>();
 
   constructor(private readonly quizId: string) {}
 
@@ -105,31 +128,42 @@ export class OverviewAccumulator {
     for (const item of r.items) {
       if (seen.has(item.questionId)) continue;
       seen.add(item.questionId);
-      const q = this.perQuestion.get(item.questionId) ?? {
+      const wording = item.wording ?? '';
+      const wordings = this.perQuestion.get(item.questionId) ?? new Map<string, WordingCounts>();
+      const q = wordings.get(wording) ?? {
         results: 0,
         correct: 0,
         unanswered: 0,
         questionText: item.question.questionText,
         type: item.question.type,
+        options: undefined,
         at: -Infinity,
       };
       q.results += 1;
-      // The text of the newest result that has the question (questions are edited between attempts).
+      // The newest result of the wording: also when it was last seen and in which order its options were.
       if (r.created.getTime() > q.at) {
         q.questionText = item.question.questionText;
         q.type = item.question.type;
+        q.options = item.question.options?.map((o) => ({ itemId: o.itemId, text: o.text }));
         q.at = r.created.getTime();
       }
       if (item.outcome === 'correct') q.correct += 1;
       if (item.outcome === 'unanswered') q.unanswered += 1;
-      this.perQuestion.set(item.questionId, q);
+      wordings.set(wording, q);
+      this.perQuestion.set(item.questionId, wordings);
     }
   }
 
-  result(): QuizResultsOverview {
-    // Questions in the order of the latest result (what the quiz looks like now), then those only older results had.
-    const order = [...new Set((this.latest?.items ?? []).map((i) => i.questionId))];
-    for (const id of this.perQuestion.keys()) if (!order.includes(id)) order.push(id);
+  /**
+   * `current` null = the quiz was deleted: the newest wording of each question stands for it. Questions in the quiz's
+   * order (without it that of the latest result), then those only older results had; of one question the current wording
+   * first, then the earlier ones, the latest seen first (ASM-080).
+   */
+  result(current: CurrentWordings | null = null): QuizResultsOverview {
+    const latest = (this.latest?.items ?? []).map((i) => i.questionId);
+    const order = [...new Set([...(current?.keys() ?? []), ...latest, ...this.perQuestion.keys()])].filter((id) =>
+      this.perQuestion.has(id),
+    );
     return {
       quizId: this.quizId,
       quizName: this.latest?.name ?? null,
@@ -137,16 +171,22 @@ export class OverviewAccumulator {
       studentCount: this.students.size,
       averagePercentage: this.count === 0 ? null : this.sum / this.count,
       distribution: this.bands.map((count, i) => ({ fromPercent: i * 10, toPercent: (i + 1) * 10, count })),
-      questions: order.map((questionId) => {
-        const q = this.perQuestion.get(questionId)!;
-        return {
+      questions: order.flatMap((questionId) => {
+        const wordings = [...this.perQuestion.get(questionId)!].sort(([, a], [, b]) => b.at - a.at);
+        const now = current === null ? wordings[0]![0] : current.get(questionId);
+        wordings.sort(([a], [b]) => Number(b === now) - Number(a === now));
+        return wordings.map(([wordingId, q]) => ({
           questionId,
+          wordingId,
+          earlierWording: wordingId !== now,
           questionText: q.questionText,
           type: q.type,
+          ...(q.options === undefined ? {} : { options: q.options }),
           resultCount: q.results,
           correctShare: q.correct / q.results,
           unansweredShare: q.unanswered / q.results,
-        };
+          ...(wordings.length > 1 ? { analysedStudents: 0 } : {}),
+        }));
       }),
     };
   }

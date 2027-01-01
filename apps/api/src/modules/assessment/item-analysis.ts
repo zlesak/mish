@@ -44,10 +44,10 @@ export interface AnalysisKey {
 export interface AnalysisItem {
   readonly questionId: string;
   readonly outcome: 'correct' | 'incorrect' | 'unanswered';
+  /** ASM-080: which wording the student answered (wording.ts); each is analysed on its own. */
+  readonly wording?: string;
   readonly question: {
     readonly type: string;
-    /** Texture questions: which model and texture the areas belong to (what the matrix may be pooled over). */
-    readonly model?: { readonly modelId: string; readonly textureId?: string };
   };
   readonly answer: AnalysisAnswer | null;
   readonly correctAnswer: AnalysisKey;
@@ -91,10 +91,18 @@ export interface QuestionAnalysis {
   readonly wrongAnswers: readonly WrongAnswer[];
   /** Texture only: how often each area was chosen (the correct one included), by area id; null for other types. */
   readonly areaConfusion: readonly AreaChoice[] | null;
+  /** The first attempts the thresholds were judged over. */
+  readonly analysedStudents?: number;
 }
+
+/** The key the analysis of one wording of a question is held under. */
+export const analysisKey = (questionId: string, wording: string | undefined): string =>
+  wording ? `${questionId}\n${wording}` : questionId;
 
 interface CompactItem {
   readonly questionId: string;
+  /** `analysisKey` of the question and its wording. */
+  readonly key: string;
   readonly type: string;
   readonly correct: boolean;
   readonly unanswered: boolean;
@@ -102,8 +110,6 @@ interface CompactItem {
   readonly wrong: readonly string[];
   /** Texture: the chosen area (stable id, name of this attempt's version), else null. */
   readonly area: { readonly areaId: string; readonly name: string } | null;
-  /** What the detail may be pooled over: the type and, for texture, the model and texture (its area ids). */
-  readonly version: string;
 }
 export interface CompactResult {
   readonly userId: string;
@@ -126,6 +132,7 @@ function compact(item: AnalysisItem): CompactItem {
   const a = item.answer;
   const base = {
     questionId: item.questionId,
+    key: analysisKey(item.questionId, item.wording),
     type,
     correct: item.outcome === 'correct',
     unanswered: item.outcome === 'unanswered',
@@ -150,12 +157,7 @@ function compact(item: AnalysisItem): CompactItem {
     if (typeof chosen.areaId === 'string' && typeof chosen.name === 'string')
       area = { areaId: chosen.areaId, name: chosen.name };
   }
-  const m = item.question.model;
-  const texture =
-    type === 'TEXTURE_CLICK' && m !== undefined && typeof m.modelId === 'string' && typeof m.textureId === 'string'
-      ? `${m.modelId}|${m.textureId}`
-      : '|';
-  return { ...base, wrong, area, version: `${type}|${texture}` };
+  return { ...base, wrong, area };
 }
 
 /**
@@ -213,17 +215,13 @@ const byCountThenKey = (a: [string, number], b: [string, number]) =>
 const later = (r: CompactResult, cur: { at: number; user: string } | undefined) =>
   cur === undefined || r.created > cur.at || (r.created === cur.at && r.userId > cur.user);
 
-interface Newest {
-  at: number;
-  user: string;
-  type: string;
-  version: string;
-}
-
 /** What is counted of one question, before it is shaped into its analysis. */
 export interface QuestionCounts {
-  /** The type the question has now. */
+  /** The type of this wording. */
   type: string;
+  /** The first attempts this wording is analysed over, and whether they are enough for the discrimination. */
+  students?: number;
+  enough?: boolean;
   results: number;
   correct: number;
   unanswered: number;
@@ -239,18 +237,6 @@ export interface AnalysisCounts {
   /** Enough students for the discrimination (AN-020). */
   readonly enough: boolean;
   readonly questions: ReadonlyMap<string, QuestionCounts>;
-}
-
-/** The type a question has now: that of the newest first attempt that has it (questions are edited, ids stay). */
-function newestVersions(results: readonly CompactResult[]): Map<string, Newest> {
-  const newest = new Map<string, Newest>();
-  for (const r of results) {
-    for (const i of r.items) {
-      if (later(r, newest.get(i.questionId)))
-        newest.set(i.questionId, { at: r.created, user: r.userId, type: i.type, version: i.version });
-    }
-  }
-  return newest;
 }
 
 const noCounts = (type: string): QuestionCounts => ({
@@ -274,38 +260,62 @@ function countDetail(a: QuestionCounts, i: CompactItem, r: CompactResult): void 
   }
 }
 
+/**
+ * For every wording the students it is analysed over: all of them, less those who saw another wording of the question
+ * (ASM-080). With one wording that is everybody, as the thresholds of AN-020…AN-023 say.
+ */
+function populations(results: readonly CompactResult[]): (key: string, questionId: string) => readonly CompactResult[] {
+  const wordings = new Map<string, Set<string>>();
+  for (const r of results)
+    for (const i of r.items) wordings.set(i.questionId, (wordings.get(i.questionId) ?? new Set()).add(i.key));
+  return (key, questionId) =>
+    wordings.get(questionId)!.size === 1
+      ? results
+      : results.filter((r) => r.items.every((i) => i.questionId !== questionId || i.key === key));
+}
+
 /** The counting phase, over the first attempts in the collector's order: best first. */
 export function countQuestions(results: readonly CompactResult[]): AnalysisCounts {
-  const n = results.length;
-  const g = Math.max(1, Math.round(n * DISCRIMINATION_GROUP_SHARE));
-  const enough = n >= DISCRIMINATION_MIN_STUDENTS;
-  const detail = n >= MIN_DETAIL_STUDENTS;
-  const upper = new Set(enough ? results.slice(0, g) : []);
-  const lower = new Set(enough ? results.slice(n - g) : []);
+  const populationOf = populations(results);
+  const groups = (population: readonly CompactResult[]) => {
+    const n = population.length;
+    const g = Math.max(1, Math.round(n * DISCRIMINATION_GROUP_SHARE));
+    const enough = n >= DISCRIMINATION_MIN_STUDENTS;
+    return {
+      n,
+      upper: new Set(enough ? population.slice(0, g) : []),
+      lower: new Set(enough ? population.slice(n - g) : []),
+      enough,
+    };
+  };
+  const everybody = groups(results);
 
-  const newest = newestVersions(results);
   const questions = new Map<string, QuestionCounts>();
+  const held = new Map<string, ReturnType<typeof groups>>();
   for (const r of results) {
     for (const i of r.items) {
-      let a = questions.get(i.questionId);
-      if (a === undefined) {
-        a = noCounts(newest.get(i.questionId)!.type);
-        questions.set(i.questionId, a);
+      let a = questions.get(i.key);
+      let group = held.get(i.key);
+      if (a === undefined || group === undefined) {
+        const population = populationOf(i.key, i.questionId);
+        group = population === results ? everybody : groups(population);
+        a = { ...noCounts(i.type), students: group.n, enough: group.enough };
+        questions.set(i.key, a);
+        held.set(i.key, group);
       }
       a.results += 1;
       if (i.correct) a.correct += 1;
       if (i.unanswered) a.unanswered += 1;
       if (r.expired && i.unanswered) a.timedOut += 1;
-      const group = upper.has(r) ? a.up : lower.has(r) ? a.low : null;
-      if (group !== null) {
-        group.n += 1;
-        if (i.correct) group.ok += 1;
+      const half = group.upper.has(r) ? a.up : group.lower.has(r) ? a.low : null;
+      if (half !== null) {
+        half.n += 1;
+        if (i.correct) half.ok += 1;
       }
-      // An older version of the question (other type, or re-pointed to another texture: other areas): no detail.
-      if (detail && i.version === newest.get(i.questionId)!.version) countDetail(a, i, r);
+      if (group.n >= MIN_DETAIL_STUDENTS) countDetail(a, i, r);
     }
   }
-  return { enough, questions };
+  return { enough: results.length >= DISCRIMINATION_MIN_STUDENTS, questions };
 }
 
 function shapeQuestion(a: QuestionCounts, enough: boolean): QuestionAnalysis {
@@ -320,9 +330,10 @@ function shapeQuestion(a: QuestionCounts, enough: boolean): QuestionAnalysis {
   return {
     correctShare: a.correct / a.results,
     unansweredShare: a.unanswered / a.results,
-    discrimination: enough && a.up.n > 0 && a.low.n > 0 ? a.up.ok / a.up.n - a.low.ok / a.low.n : null,
+    discrimination: (a.enough ?? enough) && a.up.n > 0 && a.low.n > 0 ? a.up.ok / a.up.n - a.low.ok / a.low.n : null,
     timedOutShare: a.timedOut / a.results,
     wrongAnswers,
+    ...(a.students === undefined ? {} : { analysedStudents: a.students }),
     areaConfusion:
       type === 'TEXTURE_CLICK'
         ? [...a.areas]
@@ -335,7 +346,7 @@ function shapeQuestion(a: QuestionCounts, enough: boolean): QuestionAnalysis {
 
 /** The shaping phase: the shares and the capped lists of every counted question. */
 export function shapeAnalysis({ enough, questions }: AnalysisCounts): Map<string, QuestionAnalysis> {
-  return new Map([...questions].map(([questionId, a]) => [questionId, shapeQuestion(a, enough)]));
+  return new Map([...questions].map(([key, a]) => [key, shapeQuestion(a, enough)]));
 }
 
 export function analyseQuestions(collector: FirstAttemptCollector): Map<string, QuestionAnalysis> {
