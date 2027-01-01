@@ -50,6 +50,9 @@ const GROUP_FULL: AppError = { code: 'GROUP_FULL', params: { maxMembers: MAX_MEM
 const GROUP_LIMIT_REACHED: AppError = { code: 'GROUP_LIMIT_REACHED', params: { maxGroups: MAX_GROUPS_PER_OWNER } };
 const JOIN_CODE_INVALID: AppError = { code: 'JOIN_CODE_INVALID' };
 
+/** The most groups `listMyGroups` answers (CRS-046), far above what a student is in. */
+const MAX_MEMBERSHIPS = 100;
+
 /**
  * Groups (course.yaml `/groups/**`, ADR 0007 R60–R62). Authorization happened in the guard (matrix `group.*`, the
  * loader hides foreign groups from teachers, CRS-019); domain rules come here, after it (AUTH-021). Every write is
@@ -114,6 +117,7 @@ export class GroupsService {
     const docs = await this.collection
       .find({ memberIds: sub }, { projection: { name: 1, ownerId: 1 } })
       .sort({ nameKey: 1, _id: 1 })
+      .limit(MAX_MEMBERSHIPS)
       .toArray();
     const names = await this.users.displayNames([...new Set(docs.map((d) => d.ownerId))]);
     return docs.map((d) => ({ id: d._id, name: d.name, ownerName: names.get(d.ownerId) ?? null }));

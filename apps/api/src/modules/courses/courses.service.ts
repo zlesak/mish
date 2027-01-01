@@ -69,8 +69,8 @@ const MAX_OPENED = 100;
 
 export interface GroupOpening {
   readonly ownerName: string | null;
-  readonly chapters: readonly { readonly id: string; readonly name: string }[];
-  readonly courses: readonly { readonly id: string; readonly name: string }[];
+  readonly chapters: readonly { readonly id: string; readonly name: string }[] | null;
+  readonly courses: readonly { readonly id: string; readonly name: string }[] | null;
 }
 
 /** Both grants reach the same chapters whatever happens to them: two admins', or the same teacher's (CRS-035). */

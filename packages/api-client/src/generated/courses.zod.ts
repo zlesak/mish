@@ -2572,7 +2572,7 @@ export const DeleteGroupJoinCodeParams = zod.object({
 export const DeleteGroupJoinCodeResponse = zod.void();
 
 /**
- * Skupiny, jejichž členem je přihlášený (zlesak/mish#1057, CRS-046), podle názvu. Nese jen id, název a
+ * Skupiny, jejichž členem je přihlášený (zlesak/mish#1057, CRS-046), podle názvu, nejvýš 100. Nese jen id, název a
  * zobrazované jméno vlastníka skupiny: žádné členy, popis, kód ani cizí skupiny. Opustit skupinu člen sám
  * nemůže (odebírá ho vlastník, `removeGroupMember`).
  * @summary Skupiny, ve kterých je přihlášený členem
@@ -2580,25 +2580,28 @@ export const DeleteGroupJoinCodeResponse = zod.void();
 export const listMyGroupsResponseElementsItemIdMax = 64;
 
 export const listMyGroupsResponseElementsItemIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const listMyGroupsResponseElementsMax = 100;
 
 export const ListMyGroupsResponse = zod.object({
-  elements: zod.array(
-    zod.object({
-      id: zod
-        .string()
-        .min(1)
-        .max(listMyGroupsResponseElementsItemIdMax)
-        .regex(listMyGroupsResponseElementsItemIdRegExp)
-        .describe(
-          'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
-        ),
-      name: zod.string(),
-      ownerName: zod
-        .string()
-        .nullable()
-        .describe('Zobrazované jméno vlastníka skupiny; `null` = neznámý nebo vymazaný uživatel.'),
-    }),
-  ),
+  elements: zod
+    .array(
+      zod.object({
+        id: zod
+          .string()
+          .min(1)
+          .max(listMyGroupsResponseElementsItemIdMax)
+          .regex(listMyGroupsResponseElementsItemIdRegExp)
+          .describe(
+            'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+          ),
+        name: zod.string(),
+        ownerName: zod
+          .string()
+          .nullable()
+          .describe('Zobrazované jméno vlastníka skupiny; `null` = neznámý nebo vymazaný uživatel.'),
+      }),
+    )
+    .max(listMyGroupsResponseElementsMax),
 });
 
 /**
@@ -2673,7 +2676,10 @@ export const JoinGroupResponse = zod
         }),
       )
       .max(joinGroupResponseChaptersMax)
-      .describe('Publikované kapitoly zpřístupněné této skupině (CRS-047).'),
+      .nullable()
+      .describe(
+        'Publikované kapitoly zpřístupněné této skupině (CRS-047). `null` = po zápisu se je nepodařilo načíst (zápis\nplatí; totéž u `courses`, `ownerName` je pak také `null`).\n',
+      ),
     courses: zod
       .array(
         zod.object({
@@ -2689,6 +2695,9 @@ export const JoinGroupResponse = zod
         }),
       )
       .max(joinGroupResponseCoursesMax)
-      .describe('Publikované kurzy zpřístupněné této skupině, v nichž smí přihlášený číst aspoň jednu kapitolu.'),
+      .nullable()
+      .describe(
+        'Publikované kurzy zpřístupněné této skupině, v nichž smí přihlášený číst aspoň jednu kapitolu; `null` =\nnenačteno.\n',
+      ),
   })
   .describe('Skupina, do které se přihlášený zapsal.');

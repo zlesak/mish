@@ -500,15 +500,19 @@ export interface GroupJoinResult {
    */
   ownerName: string | null;
   /**
-   * Publikované kapitoly zpřístupněné této skupině (CRS-047).
+   * Publikované kapitoly zpřístupněné této skupině (CRS-047). `null` = po zápisu se je nepodařilo načíst (zápis
+   * platí; totéž u `courses`, `ownerName` je pak také `null`).
    * @maxItems 100
+   * @nullable
    */
-  chapters: GroupOpened[];
+  chapters: GroupOpened[] | null;
   /**
-   * Publikované kurzy zpřístupněné této skupině, v nichž smí přihlášený číst aspoň jednu kapitolu.
+   * Publikované kurzy zpřístupněné této skupině, v nichž smí přihlášený číst aspoň jednu kapitolu; `null` =
+   * nenačteno.
    * @maxItems 100
+   * @nullable
    */
-  courses: GroupOpened[];
+  courses: GroupOpened[] | null;
 }
 
 export interface GroupMembership {
@@ -522,6 +526,7 @@ export interface GroupMembership {
 }
 
 export interface GroupMembershipList {
+  /** @maxItems 100 */
   elements: GroupMembership[];
 }
 
@@ -3443,7 +3448,7 @@ export const getListMyGroupsUrl = () => {
 };
 
 /**
- * Skupiny, jejichž členem je přihlášený (zlesak/mish#1057, CRS-046), podle názvu. Nese jen id, název a
+ * Skupiny, jejichž členem je přihlášený (zlesak/mish#1057, CRS-046), podle názvu, nejvýš 100. Nese jen id, název a
  * zobrazované jméno vlastníka skupiny: žádné členy, popis, kód ani cizí skupiny. Opustit skupinu člen sám
  * nemůže (odebírá ho vlastník, `removeGroupMember`).
  * @summary Skupiny, ve kterých je přihlášený členem
@@ -3484,7 +3489,7 @@ export type ListMyGroupsQueryResult = NonNullable<Awaited<ReturnType<typeof list
 export type ListMyGroupsQueryError = Problem;
 
 /**
- * Skupiny, jejichž členem je přihlášený (zlesak/mish#1057, CRS-046), podle názvu. Nese jen id, název a
+ * Skupiny, jejichž členem je přihlášený (zlesak/mish#1057, CRS-046), podle názvu, nejvýš 100. Nese jen id, název a
  * zobrazované jméno vlastníka skupiny: žádné členy, popis, kód ani cizí skupiny. Opustit skupinu člen sám
  * nemůže (odebírá ho vlastník, `removeGroupMember`).
  * @summary Skupiny, ve kterých je přihlášený členem
@@ -3505,7 +3510,7 @@ export function useListMyGroups<TData = Awaited<ReturnType<typeof listMyGroups>>
   queryClient?: QueryClient,
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * Skupiny, jejichž členem je přihlášený (zlesak/mish#1057, CRS-046), podle názvu. Nese jen id, název a
+ * Skupiny, jejichž členem je přihlášený (zlesak/mish#1057, CRS-046), podle názvu, nejvýš 100. Nese jen id, název a
  * zobrazované jméno vlastníka skupiny: žádné členy, popis, kód ani cizí skupiny. Opustit skupinu člen sám
  * nemůže (odebírá ho vlastník, `removeGroupMember`).
  * @summary Skupiny, ve kterých je přihlášený členem
@@ -3526,7 +3531,7 @@ export function useListMyGroups<TData = Awaited<ReturnType<typeof listMyGroups>>
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * Skupiny, jejichž členem je přihlášený (zlesak/mish#1057, CRS-046), podle názvu. Nese jen id, název a
+ * Skupiny, jejichž členem je přihlášený (zlesak/mish#1057, CRS-046), podle názvu, nejvýš 100. Nese jen id, název a
  * zobrazované jméno vlastníka skupiny: žádné členy, popis, kód ani cizí skupiny. Opustit skupinu člen sám
  * nemůže (odebírá ho vlastník, `removeGroupMember`).
  * @summary Skupiny, ve kterých je přihlášený členem
@@ -3539,7 +3544,7 @@ export function useListMyGroups<TData = Awaited<ReturnType<typeof listMyGroups>>
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * Skupiny, jejichž členem je přihlášený (zlesak/mish#1057, CRS-046), podle názvu. Nese jen id, název a
+ * Skupiny, jejichž členem je přihlášený (zlesak/mish#1057, CRS-046), podle názvu, nejvýš 100. Nese jen id, název a
  * zobrazované jméno vlastníka skupiny: žádné členy, popis, kód ani cizí skupiny. Opustit skupinu člen sám
  * nemůže (odebírá ho vlastník, `removeGroupMember`).
  * @summary Skupiny, ve kterých je přihlášený členem

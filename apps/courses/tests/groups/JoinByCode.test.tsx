@@ -96,6 +96,15 @@ describe('joining with a code', () => {
     expect(screen.queryByText(t('join.nothing'))).toBeNull();
   });
 
+  it('#1057: when what it opened could not be read, says where to look and loads the courses anew', async () => {
+    listReads = 0;
+    await join({ ownerName: null, chapters: null, courses: null });
+    expect(screen.getByText(t('join.notRead'))).toBeTruthy();
+    expect(screen.queryByText(t('join.nothing'))).toBeNull();
+    expect(screen.queryByText(t('join.opened'))).toBeNull();
+    await waitFor(() => expect(listReads).toBeGreaterThan(1));
+  });
+
   it('#1057: a group that opened nothing yet is said calmly, without a list', async () => {
     await join({ ownerName: null, chapters: [], courses: [] });
     expect(screen.getByText(t('join.nothing'))).toBeTruthy();

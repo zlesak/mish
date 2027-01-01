@@ -800,7 +800,7 @@ paths:
       operationId: listMyGroups
       summary: Skupiny, ve kterých je přihlášený členem
       description: |
-        Skupiny, jejichž členem je přihlášený (zlesak/mish#1057, CRS-046), podle názvu. Nese jen id, název a
+        Skupiny, jejichž členem je přihlášený (zlesak/mish#1057, CRS-046), podle názvu, nejvýš 100. Nese jen id, název a
         zobrazované jméno vlastníka skupiny: žádné členy, popis, kód ani cizí skupiny. Opustit skupinu člen sám
         nemůže (odebírá ho vlastník, `removeGroupMember`).
       x-mish-roles: []
@@ -1282,15 +1282,19 @@ components:
           type: [string, 'null']
           description: Zobrazované jméno vlastníka skupiny; `null` = neznámý nebo vymazaný uživatel.
         chapters:
-          type: array
+          type: [array, 'null']
           maxItems: 100
-          description: Publikované kapitoly zpřístupněné této skupině (CRS-047).
+          description: |
+            Publikované kapitoly zpřístupněné této skupině (CRS-047). `null` = po zápisu se je nepodařilo načíst (zápis
+            platí; totéž u `courses`, `ownerName` je pak také `null`).
           items:
             $ref: '#/components/schemas/GroupOpened'
         courses:
-          type: array
+          type: [array, 'null']
           maxItems: 100
-          description: Publikované kurzy zpřístupněné této skupině, v nichž smí přihlášený číst aspoň jednu kapitolu.
+          description: |
+            Publikované kurzy zpřístupněné této skupině, v nichž smí přihlášený číst aspoň jednu kapitolu; `null` =
+            nenačteno.
           items:
             $ref: '#/components/schemas/GroupOpened'
 
@@ -1311,6 +1315,7 @@ components:
       properties:
         elements:
           type: array
+          maxItems: 100
           items:
             $ref: '#/components/schemas/GroupMembership'
 

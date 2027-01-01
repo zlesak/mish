@@ -140,6 +140,9 @@ const CHAPTERS = '/chapters';
 /** What the group opened to the student (CRS-047): each a link; nothing yet is said calmly. */
 function Opened({ joined, basePath }: { joined: GroupJoinResult; basePath: string }) {
   const { t } = useTranslation('groups');
+  // The join stands, but the server could not read what it opened: where to look, not "nothing".
+  if (joined.chapters === null || joined.courses === null)
+    return <p className={styles.openedLead}>{t('join.notRead')}</p>;
   const lists = [
     {
       title: t('join.chapters'),

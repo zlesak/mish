@@ -269,6 +269,7 @@
     "opened": "The group has opened for you:",
     "chapters": "Chapters",
     "courses": "Courses",
+    "notRead": "What the group opened to you could not be loaded now. Look in Courses and Chapters.",
     "nothing": "The group has not opened any chapter or course for you yet. Once your teacher shares something, you will find it in Courses and among the chapters."
   },
   "left": {
