@@ -30,6 +30,7 @@ import {
   insertPicture,
   movePartTo,
   noticeOf,
+  openBody,
   openPart,
   partAt,
   partsKey,
@@ -348,6 +349,9 @@ export function TiptapEditor({
     const above = host().getBoundingClientRect().top - covered();
     if (above < 0) window.scrollBy(0, above - 8);
   };
+
+  // A panel left open in a narrow window is not to come back by itself after a wide one (nor one asked for there).
+  if (!narrow && outlineOpen) setOutlineOpen(false);
 
   const parts = editor ? partsOf(editor.state.doc) : [];
   const current = parts.length > 0 ? shownPart(editor!.state).key : null;
@@ -722,6 +726,22 @@ export function TiptapEditor({
                   current={current ?? ''}
                   actions={{
                     open,
+                    // A phone's keyboard waits for a press in the text.
+                    write: (part) => {
+                      const { view } = editor;
+                      openBody(view, part);
+                      const done = new AbortController();
+                      view.dom.setAttribute('inputmode', 'none');
+                      const restore = () => {
+                        done.abort();
+                        view.dom.removeAttribute('inputmode');
+                      };
+                      for (const type of ['pointerdown', 'blur'])
+                        view.dom.addEventListener(type, restore, { signal: done.signal });
+                      view.focus();
+                      const hidden = view.coordsAtPos(view.state.selection.from).top - covered();
+                      if (hidden < 0) window.scrollBy(0, hidden - 8);
+                    },
                     add: () => {
                       addPart(editor.view);
                       editor.view.focus();

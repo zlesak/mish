@@ -180,6 +180,8 @@ describe('editing by subchapter', () => {
     await choose(user, '2. Beta', /^Posunout nahoru/);
     await waitFor(() => expect(screen.getByRole('status').textContent).toContain('Přesunuto: 1. Beta'));
     expect(list().getByRole('button', { name: '1. Beta' }).getAttribute('aria-current')).toBe('true');
+    // The focus comes to the moved row a frame later and would close a menu opened before it.
+    await waitFor(() => expect(document.activeElement).toBe(button('Možnosti: 1. Beta')));
     await choose(user, '1. Beta', 'Přejmenovat');
     await waitFor(() => expect(tiptap().state.selection.empty).toBe(false));
     const { from, to } = tiptap().state.selection;
@@ -398,7 +400,7 @@ describe('the outline of the chapter (CH-060)', () => {
     expect(screen.queryByRole('button', { name: 'Vrátit zpět' })).toBeNull();
   });
 
-  it('in a narrow window is a panel, which closes when a subchapter is opened', async () => {
+  it('in a narrow window is a panel, which closes when a subchapter is opened, and the caret is in its text', async () => {
     narrow();
     const user = userEvent.setup();
     const { onPartChange } = mount();
@@ -411,7 +413,49 @@ describe('the outline of the chapter (CH-060)', () => {
     await user.click(list().getByRole('button', { name: '2. Beta' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     await waitFor(() => expect(onPartChange).toHaveBeenLastCalledWith('b'));
-    await waitFor(() => expect(document.activeElement).toBe(toggle));
+    const text = tiptap().view.dom;
+    await waitFor(() => expect(document.activeElement).toBe(text));
+    // Beta has nothing under its heading: the caret stays at the end of its name.
+    expect(tiptap().state.selection.$from.parent.textContent).toBe('Beta');
+    // No phone keyboard by itself; a press in the text brings it.
+    expect(text.getAttribute('inputmode')).toBe('none');
+    fireEvent.pointerDown(text);
+    expect(text.hasAttribute('inputmode')).toBe(false);
+  });
+
+  it('a subchapter chosen in the panel takes the caret to the start of its text', async () => {
+    narrow();
+    const user = userEvent.setup();
+    mount();
+    await waitFor(() => expect(document.querySelector('[data-outline-toggle]')).not.toBeNull());
+    await user.click(document.querySelector<HTMLElement>('[data-outline-toggle]')!);
+    await screen.findByRole('dialog', { name: 'Osnova' });
+    await user.click(list().getByRole('button', { name: '1. Alfa' }));
+    await waitFor(() => expect(document.activeElement).toBe(tiptap().view.dom));
+    const { $from } = tiptap().state.selection;
+    expect([$from.parent.textContent, $from.parentOffset]).toEqual(['prvni', 0]);
+  });
+
+  it('asked for in a wide window does not open by itself when the window gets narrow', async () => {
+    let matches = false;
+    const listeners = new Set<() => void>();
+    vi.stubGlobal('matchMedia', (media: string) => ({
+      media,
+      get matches() {
+        return matches && media === '(width < 64rem)';
+      },
+      addEventListener: (_: string, listener: () => void) => listeners.add(listener),
+      removeEventListener: (_: string, listener: () => void) => listeners.delete(listener),
+    }));
+    const { ref } = mount();
+    await ready();
+    act(() => ref.current!.showOutline());
+    act(() => {
+      matches = true;
+      listeners.forEach((listener) => listener());
+    });
+    await waitFor(() => expect(document.querySelector('[data-outline-toggle]')).not.toBeNull());
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 
   it('opens the panel of a narrow window when asked', async () => {

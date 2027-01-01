@@ -85,7 +85,8 @@ function useReservedHeight(element: HTMLDivElement | null): void {
       const covered = viewport ? window.innerHeight - viewport.height * viewport.scale : 0;
       const row = element.lastElementChild as HTMLElement;
       // A spinner and its words: judged once the save has ended, together with what it left behind (a hint, a notice).
-      if (row.querySelector('[data-pending]')) judged = '';
+      // The opened list of the check is not the row's own height: judged once it is closed.
+      if (row.querySelector('[data-pending], [data-check] [aria-expanded="true"]')) judged = '';
       else {
         // The last part of the row is the buttons: their words tell which they are. A message that comes or goes counts
         // too: the editor's own check refuses a press without a save.
@@ -378,6 +379,7 @@ export function SaveBar({ label, ref, status, summary, hint, notices, check, mor
         {check ? (
           <div
             ref={setCheckBox}
+            data-check=""
             className={styles.check}
             tabIndex={checkScrollable ? 0 : undefined}
             onFocus={showInBox}

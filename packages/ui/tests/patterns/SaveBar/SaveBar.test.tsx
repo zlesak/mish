@@ -296,7 +296,15 @@ describe('whether the bar sticks (#815)', () => {
     const height = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(row);
     const bars = (label: string, pending = false, notices?: string) => (
       <I18nextProvider i18n={i18n}>
-        <SaveBar label="Akce" notices={notices}>
+        <SaveBar
+          label="Akce"
+          notices={notices}
+          check={
+            <button type="button" aria-expanded="false">
+              Kontrola
+            </button>
+          }
+        >
           <button type="button" data-pending={pending || undefined}>
             {label}
           </button>
@@ -328,6 +336,24 @@ describe('whether the bar sticks (#815)', () => {
     row(saving);
     resize();
     expect(unstuck()).toBe(gone);
+  });
+
+  it('nor does the opened list of the check, also with a message or another window; closing it judges', () => {
+    const { row } = stand(134);
+    const box = bar().querySelector('[data-check]')!;
+    const toggle = box.querySelector('button')!;
+    toggle.setAttribute('aria-expanded', 'true');
+    row(353);
+    vi.stubGlobal('innerHeight', 760);
+    resize();
+    expect(unstuck()).toBe(false);
+    toggle.setAttribute('aria-expanded', 'false');
+    row(134);
+    expect(unstuck()).toBe(false);
+    // A row that is high with the list closed lets the bar go as before.
+    vi.stubGlobal('innerHeight', 300);
+    resize();
+    expect(unstuck()).toBe(true);
   });
 
   it('nor does what the state of the form says', () => {

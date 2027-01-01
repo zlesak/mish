@@ -6,6 +6,8 @@ import { Button } from '@mish/ui/button';
 import { hasIntro, type Part } from './parts';
 
 export interface PartsActions {
+  /** The keyboard goes to the start of the part's text. */
+  write: (part: Part) => void;
   open: (part: Part) => void;
   add: () => void;
   addIntro: () => void;

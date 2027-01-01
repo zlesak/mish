@@ -142,7 +142,11 @@ export default function PartsList({
                   onClick={(event) => {
                     // WebKit does not focus a clicked button.
                     event.currentTarget.focus();
-                    leave(() => actions.open(part));
+                    leave(() => {
+                      actions.open(part);
+                      // From the panel of a narrow window the author goes on to write.
+                      if (narrow) actions.write(part);
+                    });
                     if (!narrow) keepFocus(part.key, 'item');
                   }}
                 >
