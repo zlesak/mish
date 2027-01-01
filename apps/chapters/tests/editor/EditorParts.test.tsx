@@ -173,6 +173,7 @@ describe('EditorActionBar', () => {
     onCancel: () => undefined,
     onTogglePreview: () => undefined,
     onSave: () => undefined,
+    onUnpublish: () => undefined,
   };
   const draft = () => document.querySelector<HTMLElement>('[data-opens="draft"]')!;
   const main = () => document.querySelector<HTMLElement>('[data-opens="main"]')!;

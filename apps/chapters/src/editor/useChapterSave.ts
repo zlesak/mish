@@ -16,7 +16,7 @@ import type { PublishChoice } from '../access/publish-choice';
 import { useProblemText } from '../common/problem';
 import { useViewer } from '../common/viewer';
 import type { ContentEditorHandle } from './adapter';
-import { openConflict, removeChapter, writeChapter, type ChapterWrite } from './chapterWrite';
+import { openConflict, removeChapter, savedFields, writeChapter, type ChapterWrite } from './chapterWrite';
 import type { ChapterDraftBody } from './chapterDraft';
 import type { SaveIntent } from './EditorActionBar';
 import { hasErrors, type EditorCheck, type EditorFinding } from './findings';
@@ -57,7 +57,7 @@ export interface ChapterSaveInput {
 
 export function useChapterSave(input: ChapterSaveInput) {
   const { chapter, form, check, areasReady, onAskReaders } = input;
-  const { editorRef, blockedRef, onRestore, createRef } = input;
+  const { editorRef, blockedRef, onRestore, createRef, lostRef } = input;
   const { t } = useTranslation('chapters');
   const navigate = useNavigate();
   const viewer = useViewer();
@@ -196,11 +196,24 @@ export function useChapterSave(input: ChapterSaveInput) {
     publish: (content: ChapterContent, access?: PublishAccessBody, toNobody?: boolean) =>
       save('publish', content, access, toNobody),
     remove: () => removeChapter(context()),
+    /** A request of another kind: no save goes beside it. */
+    alone: running.run,
+    /** "Zrušit publikování" got no answer and may still be done: the next write reads the chapter first. */
+    unpublishLost: () => {
+      if (!chapter) return;
+      const sent = savedFields(chapter);
+      lostRef.current = {
+        version: chapter.version ?? 1,
+        state: 'draft',
+        holds: (found) => sameContent(savedFields(found), sent),
+      };
+    },
     openConflict: (error?: unknown) => openConflict(context(), null, false, undefined, error),
     /** The `data-opens` of the button a closed conflict dialog returns to. */
     returnsTo: () => fromRef.current,
-    openedFromHistory: () => {
-      fromRef.current = 'history';
+    /** Something else than a save may meet a conflict: the `data-opens` of its button. */
+    openedFrom: (opener: string) => {
+      fromRef.current = opener;
     },
     forgetFailure: () => dispatch({ type: 'writeAsked' }),
     forgetRefusal: () => dispatch({ type: 'readersChanged' }),
