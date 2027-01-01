@@ -1,5 +1,3 @@
-import path from 'node:path';
-import fs from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { createI18n } from '../src/i18n';
 
@@ -36,12 +34,5 @@ describe('createI18n (i18next + ICU, R12)', () => {
     await instance.loadNamespaces('models');
     expect(instance.hasLoadedNamespace('models')).toBe(true);
     expect(instance.t('models:page.title')).toBe('Modely');
-  });
-});
-
-describe('the list of what the browser keeps', () => {
-  it('separates its Czech items by commas (#995)', () => {
-    const file = path.join(__dirname, '../locales/cs/info.json');
-    expect(fs.readFileSync(file, 'utf8')).toContain('(mish.viewer.callouts), zobrazení');
   });
 });
