@@ -1,5 +1,6 @@
 // The origin of a work (MOD-052): its author, source and licence as one quiet line, the same on the model's detail and
 // in the chapter reader. The author of the work is not who uploaded the file.
+import { externalHref } from '@mish/content/links';
 import { useTranslation } from '@mish/i18n';
 import styles from './OriginLine.module.css';
 
@@ -24,12 +25,9 @@ export function useLicenceName() {
 
 export function OriginLine({
   origin,
-  sourceHref,
   subject,
 }: {
   origin: WorkOrigin | null | undefined;
-  /** The source as a link, when it is a safe web address (the caller's `@mish/content` decides). */
-  sourceHref: string | null;
   /** What the line is about, where the page shows more than it (the reader: the model's name). */
   subject?: string | undefined;
 }) {
@@ -37,6 +35,8 @@ export function OriginLine({
   const licence = useLicenceName();
   const { author, source, license } = origin ?? {};
   if (!author && !source && !license) return null;
+  // A link only when the source is a safe web address; any other text is shown as text.
+  const sourceHref = source ? externalHref(source) : null;
   return (
     <p className={styles.line}>
       {subject ? <span>{subject}</span> : null}

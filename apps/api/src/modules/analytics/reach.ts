@@ -117,7 +117,9 @@ export async function chapterReach(
       return {
         subchapterId: s.id,
         title: s.title,
-        opened: shown(row?.opened ?? 0),
+        // Without the time only a completion tells that a subchapter was opened: nobody would be told apart from
+        // "not known", so nothing is said (AN-047).
+        opened: readingTimeMeasured ? shown(row?.opened ?? 0) : null,
         completed: shown(row?.completed ?? 0),
         medianDwellMs: readingTimeMeasured && times.length >= REACH_MIN_LEARNERS ? median(times) : null,
       };

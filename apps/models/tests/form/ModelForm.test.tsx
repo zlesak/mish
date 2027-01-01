@@ -263,6 +263,50 @@ describe('the origin of the work (MOD-052)', () => {
       origin: { author: 'Jan Novák', source: null, license: 'Jen pro výuku' },
     });
   });
+
+  const edited = () =>
+    api.mock.calls
+      .filter(([url, init]) => String(url).endsWith('/api/models/m9') && init?.method === 'PUT')
+      .map(([, init]) => JSON.parse(String(init!.body)) as Record<string, unknown>);
+  const openStored = async () => {
+    server = model;
+    const user = userEvent.setup();
+    render(remote(i18n, '/models/m9/edit'));
+    await screen.findByRole('textbox', { name: t('form.name') });
+    return user;
+  };
+
+  it('clearing the stored origin of an existing model sends `origin: null`', async () => {
+    const user = await openStored();
+    await user.clear(screen.getByRole('textbox', { name: t('form.origin.author') }));
+    await user.click(screen.getByRole('button', { name: new RegExp(t('form.origin.licence')) }));
+    await user.click(await screen.findByRole('option', { name: t('form.origin.none') }));
+    await user.click(screen.getByRole('button', { name: t('form.saveDraft') }));
+    await waitFor(() => expect(edited()).toHaveLength(1));
+    expect(edited()[0]).toMatchObject({ origin: null });
+  });
+
+  it('a change of the origin alone is a change and is sent', async () => {
+    const user = await openStored();
+    await user.type(screen.getByRole('textbox', { name: t('form.origin.source') }), 'Atlas');
+    await user.click(screen.getByRole('button', { name: t('form.saveDraft') }));
+    await waitFor(() => expect(edited()).toHaveLength(1));
+    expect(edited()[0]).toMatchObject({ origin: { ...origin, source: 'Atlas' } });
+  });
+
+  it('"Přejít" of the missing origin goes to the author of the work', async () => {
+    const user = userEvent.setup();
+    render(remote(i18n, '/models/new'));
+    await user.type(await screen.findByRole('textbox', { name: t('form.name') }), 'Koule');
+    await user.upload(document.querySelector<HTMLInputElement>('input[type="file"]')!, objWithUv());
+    await screen.findByText(t('file.status.clean'));
+    await openList();
+    const item = screen.getByText(t('check.ORIGIN_MISSING')).closest('li')!;
+    await user.click(within(item).getByRole('button', { name: t('check.goTo') }));
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole('textbox', { name: t('form.origin.author') })),
+    );
+  });
 });
 
 describe('publishing with warnings (#46): "Publikovat model s upozorněními?"', () => {
@@ -389,6 +433,18 @@ describe('the Idempotency-Key of createModel (#524)', () => {
     // The files are the stored ones: not sent again.
     expect(bodies('PUT', '/api/models/m9')).toEqual([
       { name: 'Koule 2', studentDescription: null, orientation: null, origin, version: 1 },
+    ]);
+  });
+
+  it('MOD-052: a stored create without an answer, then the origin cleared: the edit deletes the stored one', async () => {
+    const user = await loseCreate();
+    await user.clear(screen.getByRole('textbox', { name: t('form.origin.author') }));
+    await user.click(screen.getByRole('button', { name: new RegExp(t('form.origin.licence')) }));
+    await user.click(await screen.findByRole('option', { name: t('form.origin.none') }));
+    await save(user, 2);
+    await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/models/m9'));
+    expect(bodies('PUT', '/api/models/m9')).toEqual([
+      { name: 'Koule', studentDescription: null, orientation: null, origin: null, version: 1 },
     ]);
   });
 

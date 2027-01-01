@@ -29,7 +29,7 @@
         },
         "items": [
           {
-            "content": "Otevřete svou publikovanou kapitolu. Pod textem je panel <b>Dosah kapitoly</b>: kolik studentů kapitolu otevřelo a u každé podkapitoly kolik ji otevřelo, kolik dočetlo a medián doby čtení. Doba čtení neříká, kolik se student naučil. Provozovatel může měření doby čtení vypnout; panel pak místo mediánu napíše, že se doba čtení neměří. Dokud kapitolu neotevře aspoň 5 studentů, panel ukáže <i>Zatím málo dat</i>.",
+            "content": "Otevřete svou publikovanou kapitolu. Pod textem je panel <b>Dosah kapitoly</b>: kolik studentů kapitolu otevřelo a u každé podkapitoly kolik ji otevřelo, kolik dočetlo a medián doby čtení. Doba čtení neříká, kolik se student naučil. Provozovatel může měření doby čtení vypnout; panel pak ukazuje jen dočtení (bez sloupců otevření a mediánu doby čtení) a napíše proč. Dokud kapitolu neotevře aspoň 5 studentů, panel ukáže <i>Zatím málo dat</i>.",
             "meta": {},
             "items": []
           }

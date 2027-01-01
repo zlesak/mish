@@ -574,7 +574,7 @@ export const GetChapterReachResponse = zod.object({
   readingTimeMeasured: zod
     .boolean()
     .describe(
-      '`false` = provozovatel dobu čtení neměří (`analytics.reading-time` vypnutý, AN-047): `medianDwellMs` je\n`null` u všech podkapitol a UI to řekne místo údaje.\n',
+      '`false` = provozovatel dobu čtení neměří (`analytics.reading-time` vypnutý, AN-047): `medianDwellMs` i\n`opened` jsou `null` u všech podkapitol a UI místo nich řekne proč.\n',
     ),
   chapterId: zod
     .string()
@@ -605,7 +605,7 @@ export const GetChapterReachResponse = zod.object({
           .min(getChapterReachResponseSubchaptersItemOpenedMin)
           .nullable()
           .describe(
-            'Různí studenti, kteří podkapitolu otevřeli (doba čtení T2 nebo dočtení T1); `null`, když je\notevřelo méně než 5 nebo neotevřelo méně než 5 z `learnerCount` (AN-026).\n',
+            'Různí studenti, kteří podkapitolu otevřeli (doba čtení T2 nebo dočtení T1); `null`, když je\notevřelo méně než 5 nebo neotevřelo méně než 5 z `learnerCount` (AN-026), a vždy, když se doba čtení\n  neměří (AN-047): bez ní by šlo otevření poznat jen z dočtení.\n',
           ),
         completed: zod
           .int()

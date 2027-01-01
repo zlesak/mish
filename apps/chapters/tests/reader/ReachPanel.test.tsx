@@ -92,6 +92,11 @@ describe('ReachPanel', () => {
     panel();
     const table = await screen.findByRole('table', { name: t('reach.captionWithoutTime') });
     expect(within(table).queryByRole('columnheader', { name: t('reach.median') })).toBeNull();
+    expect(within(table).queryByRole('columnheader', { name: t('reach.opened') })).toBeNull();
+    expect(within(table).getByRole('columnheader', { name: t('reach.completed') })).toBeTruthy();
+    // Each row: the name, how many finished and the bar.
+    for (const row of within(table).getAllByRole('row').slice(1)) expect(row.children).toHaveLength(3);
+    expect(screen.getByText(t('reach.introWithoutTime'))).toBeTruthy();
     expect(screen.getByText(t('reach.timeNotMeasured'))).toBeTruthy();
   });
 

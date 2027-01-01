@@ -224,7 +224,7 @@ describe('getChapterReach (AN-026, AN-027)', () => {
     for (const s of res.body.subchapters) expect([s.opened, s.completed, s.medianDwellMs]).toEqual([null, null, null]);
   });
 
-  it('AN-047: with reading time switched off no median comes out, older records included, and it says so', async () => {
+  it('AN-047: with reading time off neither a median nor "opened" is claimed, older records included, and it says so', async () => {
     const ks = learners(12);
     await seed(ks.map((k) => opened(k)));
     await seed(ks.slice(0, 7).map((k, i) => dwell(k, 's2', 10_000 + i * 1000)));
@@ -236,6 +236,8 @@ describe('getChapterReach (AN-026, AN-027)', () => {
     expectShape('ChapterReach', res.body);
     expect(res.body.readingTimeMeasured).toBe(false);
     expect(res.body.subchapters.map((s: { medianDwellMs: unknown }) => s.medianDwellMs)).toEqual(SUBS.map(() => null));
+    // Without the time only a completion would tell of an opening: 12 who opened and 6 who finished must not read 6.
+    expect(res.body.subchapters.map((s: { opened: unknown }) => s.opened)).toEqual(SUBS.map(() => null));
     vi.restoreAllMocks();
   });
 

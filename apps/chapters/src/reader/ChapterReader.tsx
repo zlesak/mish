@@ -4,7 +4,7 @@ import { isApiError, useDropGone } from '@mish/api-client';
 import { useGetChapter, useGetChapterReadingProgress, type Chapter } from '@mish/api-client/chapters';
 import { useListModelsByIds } from '@mish/api-client/models';
 import type { ModelViewerHandle, ViewerArea } from '@mish/3d-viewer';
-import { isExternalHref, safeHref, type AreaRef } from '@mish/content';
+import type { AreaRef } from '@mish/content';
 import { useTranslation } from '@mish/i18n';
 import type { RemoteAppProps } from '@mish/mf-config/contract';
 import { Button, linkButtonClass } from '@mish/ui/button';
@@ -38,12 +38,6 @@ import styles from './Reader.module.css';
 import slot from '../SceneSlot.module.css';
 
 // "Ověřte si znalosti" (M3-10) is its own chunk, after the text: the reader's first load does not grow.
-/** The source of a model's work as a link only when it is a safe web address (MOD-052). */
-const sourceHref = (source: string | null | undefined) => {
-  const href = source ? safeHref(source) : null;
-  return href !== null && isExternalHref(href) ? href : null;
-};
-
 const QuizSection = lazyRetry(() => import('./QuizSection'));
 // "Zpřístupnění" (V11-8) is a chunk only the chapter's owner teacher and an admin download.
 const AccessPanel = lazyRetry(() => import('./AccessPanel'));
@@ -556,7 +550,7 @@ function Reading({
         content={{ onNavigate: openInternalLink, areaColor, onAreaSelect, areaSelected: marks.selected }}
       />
       {/* MOD-052: the origin of the shown model, quietly under the text. */}
-      <OriginLine subject={modelName} origin={shownOrigin} sourceHref={sourceHref(shownOrigin?.source)} />
+      <OriginLine subject={modelName} origin={shownOrigin} />
     </>
   );
 

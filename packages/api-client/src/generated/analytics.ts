@@ -396,7 +396,8 @@ export type ChapterReachSubchaptersItem = {
   title: string;
   /**
    * Různí studenti, kteří podkapitolu otevřeli (doba čtení T2 nebo dočtení T1); `null`, když je
-   * otevřelo méně než 5 nebo neotevřelo méně než 5 z `learnerCount` (AN-026).
+   * otevřelo méně než 5 nebo neotevřelo méně než 5 z `learnerCount` (AN-026), a vždy, když se doba čtení
+   *   neměří (AN-047): bez ní by šlo otevření poznat jen z dočtení.
    * @minimum 5
    * @nullable
    */
@@ -418,8 +419,8 @@ export type ChapterReachSubchaptersItem = {
 
 export interface ChapterReach {
   /**
-   * `false` = provozovatel dobu čtení neměří (`analytics.reading-time` vypnutý, AN-047): `medianDwellMs` je
-   * `null` u všech podkapitol a UI to řekne místo údaje.
+   * `false` = provozovatel dobu čtení neměří (`analytics.reading-time` vypnutý, AN-047): `medianDwellMs` i
+   * `opened` jsou `null` u všech podkapitol a UI místo nich řekne proč.
    */
   readingTimeMeasured: boolean;
   chapterId: Id;

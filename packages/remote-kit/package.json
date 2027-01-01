@@ -39,6 +39,7 @@
   "dependencies": {
     "@mish/api-client": "workspace:*",
     "@mish/auth": "workspace:*",
+    "@mish/content": "workspace:*",
     "@mish/i18n": "workspace:*",
     "@mish/mf-config": "workspace:*",
     "@mish/ui": "workspace:*"
