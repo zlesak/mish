@@ -5,3 +5,31 @@
   flex-wrap: wrap;
   gap: var(--mish-space-2);
 }
+
+/* A phone: one line. */
+.line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--mish-space-2);
+  align-items: center;
+}
+
+.line button {
+  min-block-size: var(--mish-size-target-min);
+  min-inline-size: var(--mish-size-target-min);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--mish-color-navy);
+  font: inherit;
+  cursor: pointer;
+}
+
+.start {
+  text-decoration: underline;
+}
+
+.close {
+  margin-inline-start: auto;
+  font-size: var(--mish-text-h3-size);
+}

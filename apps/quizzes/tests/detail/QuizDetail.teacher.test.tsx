@@ -127,10 +127,10 @@ describe('quiz detail for the owner teacher', () => {
     const user = userEvent.setup();
     render(remote(i18n, '/quizzes/q1'));
     const publish = await screen.findByRole('button', { name: t('detail.teacher.publish') });
-    const dt = screen.getByText(t('detail.params.timeLimit'));
+    const dt = screen.getByText(t('detail.params.showCorrect'));
     await user.click(publish);
     const unpublish = await screen.findByRole('button', { name: t('detail.teacher.unpublish') });
-    expect(screen.getByText(t('detail.params.timeLimit'))).toBe(dt);
+    expect(screen.getByText(t('detail.params.showCorrect'))).toBe(dt);
     expect(screen.getByText(t('detail.teacher.state.published'))).toBeTruthy();
     // The state of the attempts is being read: loading, not a failure.
     expect(screen.queryByText(t('detail.attemptsState.error'))).toBeNull();
@@ -138,7 +138,7 @@ describe('quiz detail for the owner teacher', () => {
     await waitFor(() => expect(document.activeElement).toBe(unpublish));
     await act(async () => answer(json(attempts)));
     expect(await screen.findByRole('link', { name: t('detail.start.button') })).toBeTruthy();
-    expect(screen.getByText(t('detail.params.timeLimit'))).toBe(dt);
+    expect(screen.getByText(t('detail.params.showCorrect'))).toBe(dt);
   });
 
   it('unpublished models block publishing: their names are listed', async () => {
@@ -399,7 +399,7 @@ describe('quiz detail: a teacher may take a published quiz too (quiz.take, #382)
     const start = await screen.findByRole('link', { name: t('detail.start.button') });
     expect(start.getAttribute('href')).toBe('/quizzes/q1/attempt');
     expect(screen.getByText(t('detail.start.hint', { minutes: 15 }))).toBeTruthy();
-    expect(screen.getByText(new RegExp(t('detail.params.attemptsUsed', { used: 1, max: 3 })))).toBeTruthy();
+    expect(screen.getByText(new RegExp(t('detail.facts.attemptsUsed', { used: 1 })))).toBeTruthy();
     expect(screen.getByRole('button', { name: t('detail.teacher.unpublish') })).toBeTruthy();
     expect(screen.getByRole('link', { name: t('detail.teacher.edit') })).toBeTruthy();
   });
@@ -410,7 +410,7 @@ describe('quiz detail: a teacher may take a published quiz too (quiz.take, #382)
     render(remote(i18n, '/quizzes/q1'));
     const start = await screen.findByRole('link', { name: t('detail.start.button') });
     expect(start.getAttribute('href')).toBe('/quizzes/q1/attempt');
-    expect(screen.getByText(new RegExp(t('detail.params.attemptsUsedOnly', { used: 0 })))).toBeTruthy();
+    expect(screen.getByText(t('detail.facts.attemptsUnlimited'))).toBeTruthy();
     expect(screen.queryByRole('link', { name: t('detail.teacher.edit') })).toBeNull();
   });
 
@@ -442,7 +442,7 @@ describe('quiz detail: a teacher may take a published quiz too (quiz.take, #382)
     await waitFor(() => expect(attemptReads()).toHaveLength(1));
     await waitFor(() => expect(screen.queryByText(t('common.loading'))).toBeNull());
     expect(screen.queryByRole('link', { name: t('detail.start.button') })).toBeNull();
-    expect(screen.getByText(new RegExp(t('detail.params.attemptsUsedOnly', { used: 0 })))).toBeTruthy();
+    expect(screen.getByText(t('detail.facts.attemptsUnlimited'))).toBeTruthy();
   });
 
   it('a quiz that needs repair still offers Pokračovat for a running attempt (the server resumes it first)', async () => {

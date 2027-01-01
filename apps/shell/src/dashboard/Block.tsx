@@ -191,15 +191,18 @@ export function Item({
   name,
   meta,
   action,
+  keep,
   children,
 }: {
   name: ReactNode;
   meta?: ReactNode;
   action?: ReactNode;
+  /** Shown on a phone also past the three rows a block has there. */
+  keep?: boolean;
   children?: ReactNode;
 }) {
   return (
-    <li className={styles.item}>
+    <li className={styles.item} data-keep={keep || undefined}>
       <span className={styles.name}>{name}</span>
       {meta ? <div className={styles.meta}>{meta}</div> : null}
       {action ? <span className={styles.act}>{action}</span> : null}

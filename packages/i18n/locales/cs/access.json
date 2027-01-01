@@ -94,7 +94,7 @@
   "picker": {
     "title": "Vybrat studenta",
     "close": "Zavřít",
-    "search": "Hledat studenta podle jména nebo loginu",
+    "search": "Hledat studenta podle jména nebo přihlašovacího jména",
     "list": "Nalezení studenti",
     "count": "{count, plural, =0 {Žádný student} one {# student} few {# studenti} other {# studentů}}",
     "pick": "Vybrat",
@@ -102,7 +102,7 @@
     "hint": "Hledat jde od 3 znaků. Kdo se ještě nikdy nepřihlásil, se musí zapsat kódem skupiny.",
     "short": {
       "title": "Zadejte aspoň 3 znaky",
-      "text": "Studenty nelze procházet všechny, hledejte podle jména nebo loginu."
+      "text": "Studenty nelze procházet všechny, hledejte podle jména nebo přihlašovacího jména."
     },
     "empty": {
       "title": "Nikoho jsem nenašel",
@@ -180,7 +180,7 @@
     "picker": {
       "title": "Přidat spolupracovníka",
       "close": "Zavřít",
-      "search": "Jméno nebo login učitele",
+      "search": "Jméno nebo přihlašovací jméno učitele",
       "cancel": "Zrušit",
       "pick": "Přidat",
       "list": "Nalezení učitelé",
@@ -188,11 +188,11 @@
       "error": "Učitele se nepodařilo načíst",
       "short": {
         "title": "Napište aspoň 3 znaky",
-        "text": "Hledá se podle jména a loginu."
+        "text": "Hledá se podle jména a přihlašovacího jména."
       },
       "empty": {
         "title": "Žádný učitel neodpovídá",
-        "text": "Zkuste jiné jméno nebo login."
+        "text": "Zkuste jiné jméno nebo přihlašovací jméno."
       },
       "hint": "Učitel dostane právo „Sdílet“; v seznamu ho můžete změnit na „Upravovat“. Nabízejí se jen učitelé, kteří se už do aplikace přihlásili."
     },

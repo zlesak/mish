@@ -45,9 +45,19 @@ describe('the card on a phone (#856)', () => {
     expect(phone).not.toMatch(/\n\.meta \{/);
   });
 
-  it('the picture is as wide as the card and never pushes the title out of sight', () => {
-    expect(phone).toMatch(/\.picture \{[^}]*inline-size: 100%;[^}]*max-block-size: min\(/);
+  it('the picture is small and stands beside the text', () => {
+    expect(phone).toMatch(/\.picture \{\s*inline-size: 5\.5rem;\s*\}/);
+    expect(phone).toMatch(/\.rows:has\(\.picture\) \.main \{\s*flex-basis: 8rem;/);
     expect(rule('.picture img')).toContain('object-fit: contain;');
+  });
+
+  it('in a list with pictures a row without one has an icon of the same size', () => {
+    const icon = rule('.rows:has(.picture) .row:not(:has(> .picture))::before');
+    expect(icon).toContain('inline-size: 5.5rem;');
+    expect(icon).toContain('aspect-ratio: 4 / 3;');
+    expect(icon).toContain('background-image: url(');
+    // Only on a phone: a wide screen has no empty place.
+    expect(css.slice(0, css.indexOf(phone))).not.toContain('::before');
   });
 
   it('the badges are the first items of the line with the details, after the title and the description', () => {

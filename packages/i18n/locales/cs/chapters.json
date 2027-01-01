@@ -162,7 +162,7 @@
       "limit": "časový limit {minutes, number} min",
       "noLimit": "bez časového limitu",
       "latest": "Poslední výsledek:",
-      "score": "{percentage}, {score, number} z {max, number} bodů",
+      "score": "{percentage}, {score, number} z {max, number} {max, plural, one {bodu} few {bodů} other {bodů}}",
       "noResult": "Zatím jste kvíz nevyplnili.",
       "empty": "Ke kapitole zatím nejsou žádné kvízy.",
       "error": "Kvízy ke kapitole se nepodařilo načíst. {reason}",

@@ -7,8 +7,8 @@ import { composeTour } from './definitions';
 import { startTour, tourRunning } from './state';
 import styles from './TourOfferSlot.module.css';
 
-/** The width under which the header has the menu button (AppHeader.module.css). */
-const PHONE = '(width < 40rem)';
+/** A phone, as the overview's own layout has it (Dashboard.module.css): the offer is one line under the heading. */
+const PHONE = '(width < 48rem)';
 
 const onPhoneChange = (listener: () => void) => {
   const query = window.matchMedia?.(PHONE);
@@ -20,19 +20,22 @@ const isPhone = () => window.matchMedia?.(PHONE).matches ?? false;
 /** Whether this user has not seen the tour of their roles: the overview then asks for its texts beside its own. */
 export const isOffered = (user: AuthUser): boolean => !isTourSeen(user.id, composeTour(user.roles).versions);
 
+/** Whether the screen is a phone's: where the offer stands. */
+export const usePhone = (): boolean => useSyncExternalStore(onPhoneChange, isPhone, () => false);
+
 /**
  * The offer of the guided tour on the overview (#456), where the first sign-in lands (R54): "Chcete si prohlédnout
  * systém?" with "Prohlédnout systém" and "Teď ne". Shown until the user starts the tour or declines it (remembered per
  * user and tour version in this browser); it never starts the tour by itself. In the flow of the page, not over it,
- * so it covers nothing; it opens the page (the notice before the h1, #474), above what the cookie bar covers on a
- * phone. Decided in the page's first render (the seen state is read synchronously; @mish/ui/tour comes with the
+ * so it covers nothing; it opens the page (the notice before the h1, #474). On a phone it is one line under the heading:
+ * "Poprvé tady?", "Prohlédnout systém" and a cross for "Teď ne", above what the cookie bar covers. Decided in the page's first render (the seen state is read synchronously; @mish/ui/tour comes with the
  * overview's chunk, its texts with the overview's): an offer inserted after the first paint would push the overview down (CLS, perf.spec).
  */
 export function TourOfferSlot() {
   const { user } = useAuth();
   const running = useSyncExternalStore(tourRunning.subscribe, tourRunning.get, () => false);
   const [declined, setDeclined] = useState(false);
-  const phone = useSyncExternalStore(onPhoneChange, isPhone, () => false);
+  const phone = usePhone();
 
   if (!user || running || declined || !isOffered(user)) return null;
   const { versions } = composeTour(user.roles);
@@ -57,11 +60,23 @@ function Offer({ phone, onStart, onDismiss }: { phone: boolean; onStart: () => v
   const { t, i18n } = useTranslation('tour');
   // Without its texts there is no offer: the bar over the page says that some did not load and loads them again.
   if (!hasCatalog(i18n, 'tour')) return null;
+  if (phone)
+    return (
+      <section className={styles.line} aria-label={t('offer.title')}>
+        <span>{t('offer.short')}</span>
+        <button type="button" className={styles.start} onClick={onStart}>
+          {t('offer.start')}
+        </button>
+        <button type="button" className={styles.close} aria-label={t('offer.dismiss')} onClick={onDismiss}>
+          <span aria-hidden="true">×</span>
+        </button>
+      </section>
+    );
   return (
     <section className={styles.offer} aria-label={t('offer.title')}>
       <TourOffer
         title={t('offer.title')}
-        text={phone ? t('offer.textPhone') : t('offer.text')}
+        text={t('offer.text')}
         startLabel={t('offer.start')}
         dismissLabel={t('offer.dismiss')}
         onStart={onStart}
