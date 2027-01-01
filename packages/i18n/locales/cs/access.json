@@ -230,6 +230,7 @@
     "title": "Některé odkazy v textu čtenáři nemusí otevřít",
     "draft": "Vedou na koncept, studenti ho neuvidí: {links}",
     "restricted": "Vedou na kapitolu, kterou nemusí moct otevřít všichni čtenáři: {links}",
-    "quoted": "„{text}“"
+    "quoted": "„{text}“",
+    "unjudged": "Ověřuje se nejvýš 25 různých cílů odkazů (kapitoly, modely a kvízy dohromady); ostatní zkontrolujte sami."
   }
 }

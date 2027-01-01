@@ -137,14 +137,29 @@ async function restricted(ids: string[], readers: string, who: Who = alice) {
 }
 
 describe('CH-070: linked chapters that some readers may not open', () => {
-  it('CH-070: a chapter open to all covers everybody; one without access, or open later or no more, covers nobody', async () => {
+  it('CH-070: a chapter open to all, now or from later, covers everybody; without access or no more, nobody', async () => {
     const open = await published(dana, everyone);
     const none = await published(dana);
     const later = await published(dana, { ...everyone, validFrom: '2099-01-01T00:00:00.000Z' });
     const over = await published(dana, { ...everyone, validTo: '2020-01-01T00:00:00.000Z' });
     const ids = [over, open, none, later];
     for (const readers of ['everybody=true', 'students=true', `groupId=${await createGroup()}`])
-      expect(await restricted(ids, readers)).toEqual([over, none, later]);
+      expect(await restricted(ids, readers)).toEqual([over, none]);
+  });
+
+  it('CH-070: two chapters prepared for the same group from a later day are silent', async () => {
+    const groupId = await createGroup();
+    const grant = { ...toGroup(groupId), validFrom: '2099-01-01T00:00:00.000Z' };
+    await published(alice, grant);
+    expect(await restricted([await published(alice, grant)], `groupId=${groupId}`)).toEqual([]);
+  });
+
+  it("CH-070: in the caller's own chapter another teacher's group covers itself, in hers nobody's", async () => {
+    const theirs = await createGroup('Cizí', dana);
+    const mine = await published(alice);
+    expect((await call('post', `/api/chapters/${mine}/access-grants`, carol, toGroup(theirs))).status).toBe(201);
+    const hers = await published(dana, toGroup(theirs));
+    expect(await restricted([mine, hers], `groupId=${theirs}`)).toEqual([hers]);
   });
 
   it('CH-070: a group covers itself only; single students and everybody need "all signed-in"', async () => {

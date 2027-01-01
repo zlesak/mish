@@ -3,7 +3,7 @@ import type { MongoClient } from 'mongodb';
 import { z } from 'zod';
 import { KIT_MONGO, type Principal } from '@mish/service-kit';
 import { queryValues } from '../../shared/query-values';
-import { grantActive } from '../../shared/grant-input';
+import { notOver } from '../../shared/access-loss';
 import { CHAPTERS_COLLECTION, idSchema, type ChapterDocument } from './chapter';
 import { GroupDirectory } from './ports';
 
@@ -27,8 +27,9 @@ export type LinkReachQuery = z.infer<typeof linkReachQuerySchema>;
 
 /**
  * CH-070: which of the linked published chapters some readers may not open. Only kinds of access are compared: a
- * chapter open to all signed-in covers everybody, a group covers itself, and only for a group the caller may see
- * (CRS-019); single students are covered by "all" alone. The answer names the chapters, never who has access to them.
+ * chapter open to all signed-in covers everybody, a group covers itself, and in another teacher's chapter only a
+ * group the caller may see (CRS-019); single students are covered by "all" alone. A grant that is not over covers,
+ * also one that starts later; dates are not compared. The answer names the chapters, never who has access to them.
  */
 @Injectable()
 export class ChapterLinkReach {
@@ -44,15 +45,18 @@ export class ChapterLinkReach {
     const docs = await this.mongo
       .db()
       .collection<ChapterDocument>(CHAPTERS_COLLECTION)
-      .find({ _id: { $in: ids }, state: 'published' }, { projection: { accessGrants: 1 } })
+      .find({ _id: { $in: ids }, state: 'published' }, { projection: { accessGrants: 1, ownerId: 1 } })
       .toArray();
     const now = new Date();
     const restricted = new Set<string>();
     for (const doc of docs) {
-      const active = doc.accessGrants.filter((g) => grantActive(g, now));
-      if (active.some((g) => g.target.type === 'all-authenticated')) continue;
+      const held = doc.accessGrants.filter((g) => notOver(g, now));
+      if (held.some((g) => g.target.type === 'all-authenticated')) continue;
+      // The owner lists the grants of her chapter with the ids of their groups, whoever the groups belong to.
+      const manages = doc.ownerId === principal.sub;
       const covered = (id: string) =>
-        visible?.has(id) === true && active.some((g) => g.target.type === 'group' && g.target.groupId === id);
+        (manages || visible?.has(id) === true) &&
+        held.some((g) => g.target.type === 'group' && g.target.groupId === id);
       if (everybody || students || !groupIds.every(covered)) restricted.add(doc._id);
     }
     return ids.filter((id) => restricted.has(id));

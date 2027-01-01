@@ -39,13 +39,13 @@ const NOBODY: LinkReaders = { everybody: false, students: false, groupIds: [] };
 
 /**
  * The `targetKey`s of the chapters linked from `content` that not all of `readers` may open. Nothing is asked without
- * links or readers; while it is not known (loading, offline) nothing is judged.
+ * links or readers; while it is not known (loading, offline) nothing is judged, and `pending` says it is being read.
  */
 export function useRestrictedTargets(
   content: ChapterContent | null,
   readers: LinkReaders | null,
   ownId: string | undefined,
-): ReadonlySet<string> {
+): { restricted: ReadonlySet<string>; pending: boolean } {
   const ids = useMemo(
     () =>
       distinctTargets(content)
@@ -61,8 +61,9 @@ export function useRestrictedTargets(
     { query: { enabled, staleTime: 60_000, retry: false } },
   );
   const key = (enabled ? (reach.data?.restrictedChapterIds ?? []) : []).join('|');
-  return useMemo(
+  const restricted = useMemo(
     () => new Set(key.split('|').flatMap((id) => (id ? [targetKey({ kind: 'chapter', id })] : []))),
     [key],
   );
+  return { restricted, pending: enabled && reach.isPending };
 }

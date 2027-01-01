@@ -19,13 +19,18 @@ const lookup = {
   quiz: getQuizSummary,
 } as const;
 
-/** The distinct internal targets of a document, in order of appearance, at most MAX_TARGET_LOOKUPS. */
-export function distinctTargets(content: ChapterContent | null): InternalTarget[] {
-  if (!content) return [];
+/** The distinct internal targets of a document of all kinds together, in order of appearance. */
+function allTargets(content: ChapterContent | null): InternalTarget[] {
   const seen = new Map<string, InternalTarget>();
-  for (const { kind, id } of internalLinks(content)) seen.set(targetKey({ kind, id }), { kind, id });
-  return [...seen.values()].slice(0, MAX_TARGET_LOOKUPS);
+  for (const { kind, id } of content ? internalLinks(content) : []) seen.set(targetKey({ kind, id }), { kind, id });
+  return [...seen.values()];
 }
+
+/** Those that are looked up, at most MAX_TARGET_LOOKUPS. */
+export const distinctTargets = (content: ChapterContent | null) => allTargets(content).slice(0, MAX_TARGET_LOOKUPS);
+
+/** CH-070: some linked targets are past the cap, which has to be said. */
+export const hasUnjudgedTargets = (content: ChapterContent | null) => allTargets(content).length > MAX_TARGET_LOOKUPS;
 
 /** The lookup of one target: what a teacher may read of it. Shared with the link dialog. */
 export const targetQuery = ({ kind, id }: InternalTarget) => ({

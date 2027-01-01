@@ -230,6 +230,7 @@
     "title": "Readers may not be able to open some links in the text",
     "draft": "They lead to a draft, students won’t see it: {links}",
     "restricted": "They lead to a chapter that some readers may not be able to open: {links}",
-    "quoted": "“{text}”"
+    "quoted": "“{text}”",
+    "unjudged": "At most 25 different link targets are checked (chapters, models and quizzes together); check the others yourself."
   }
 }

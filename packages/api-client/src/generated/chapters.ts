@@ -2358,8 +2358,9 @@ export const getGetChapterLinkReachUrl = (params?: GetChapterLinkReachParams) =>
 /**
  * CH-070: z publikovaných kapitol v `chapterId` vrátí ty, které nemusí všichni zadaní čtenáři otevřít. Kapitola
  * zpřístupněná všem přihlášeným stačí každému; skupina (`groupId`) je pokryta jen zpřístupněním téže skupiny,
- * a to skupiny, kterou volající vidí (CRS-019); jednotliví studenti (`students`) a všichni přihlášení
- * (`everybody`) jen zpřístupněním všem. Počítají se právě platná zpřístupnění. Koncepty, neexistující id a
+ * u cizí kapitoly jen skupiny, kterou volající vidí (CRS-019); jednotliví studenti (`students`) a všichni
+ * přihlášení (`everybody`) jen zpřístupněním všem. Počítá se každé neskončené zpřístupnění, i to, které teprve
+ * začne; data se neporovnávají. Koncepty, neexistující id a
  * dotaz bez čtenářů se neuvedou. Odpověď neříká, kdo k cizí kapitole přístup má.
  * @summary Které odkazované kapitoly nemusí čtenáři otevřít
  */
@@ -2407,8 +2408,9 @@ export type GetChapterLinkReachQueryError = Problem;
 /**
  * CH-070: z publikovaných kapitol v `chapterId` vrátí ty, které nemusí všichni zadaní čtenáři otevřít. Kapitola
  * zpřístupněná všem přihlášeným stačí každému; skupina (`groupId`) je pokryta jen zpřístupněním téže skupiny,
- * a to skupiny, kterou volající vidí (CRS-019); jednotliví studenti (`students`) a všichni přihlášení
- * (`everybody`) jen zpřístupněním všem. Počítají se právě platná zpřístupnění. Koncepty, neexistující id a
+ * u cizí kapitoly jen skupiny, kterou volající vidí (CRS-019); jednotliví studenti (`students`) a všichni
+ * přihlášení (`everybody`) jen zpřístupněním všem. Počítá se každé neskončené zpřístupnění, i to, které teprve
+ * začne; data se neporovnávají. Koncepty, neexistující id a
  * dotaz bez čtenářů se neuvedou. Odpověď neříká, kdo k cizí kapitole přístup má.
  * @summary Které odkazované kapitoly nemusí čtenáři otevřít
  */
@@ -2431,8 +2433,9 @@ export function useGetChapterLinkReach<TData = Awaited<ReturnType<typeof getChap
 /**
  * CH-070: z publikovaných kapitol v `chapterId` vrátí ty, které nemusí všichni zadaní čtenáři otevřít. Kapitola
  * zpřístupněná všem přihlášeným stačí každému; skupina (`groupId`) je pokryta jen zpřístupněním téže skupiny,
- * a to skupiny, kterou volající vidí (CRS-019); jednotliví studenti (`students`) a všichni přihlášení
- * (`everybody`) jen zpřístupněním všem. Počítají se právě platná zpřístupnění. Koncepty, neexistující id a
+ * u cizí kapitoly jen skupiny, kterou volající vidí (CRS-019); jednotliví studenti (`students`) a všichni
+ * přihlášení (`everybody`) jen zpřístupněním všem. Počítá se každé neskončené zpřístupnění, i to, které teprve
+ * začne; data se neporovnávají. Koncepty, neexistující id a
  * dotaz bez čtenářů se neuvedou. Odpověď neříká, kdo k cizí kapitole přístup má.
  * @summary Které odkazované kapitoly nemusí čtenáři otevřít
  */
@@ -2455,8 +2458,9 @@ export function useGetChapterLinkReach<TData = Awaited<ReturnType<typeof getChap
 /**
  * CH-070: z publikovaných kapitol v `chapterId` vrátí ty, které nemusí všichni zadaní čtenáři otevřít. Kapitola
  * zpřístupněná všem přihlášeným stačí každému; skupina (`groupId`) je pokryta jen zpřístupněním téže skupiny,
- * a to skupiny, kterou volající vidí (CRS-019); jednotliví studenti (`students`) a všichni přihlášení
- * (`everybody`) jen zpřístupněním všem. Počítají se právě platná zpřístupnění. Koncepty, neexistující id a
+ * u cizí kapitoly jen skupiny, kterou volající vidí (CRS-019); jednotliví studenti (`students`) a všichni
+ * přihlášení (`everybody`) jen zpřístupněním všem. Počítá se každé neskončené zpřístupnění, i to, které teprve
+ * začne; data se neporovnávají. Koncepty, neexistující id a
  * dotaz bez čtenářů se neuvedou. Odpověď neříká, kdo k cizí kapitole přístup má.
  * @summary Které odkazované kapitoly nemusí čtenáři otevřít
  */
@@ -2471,8 +2475,9 @@ export function useGetChapterLinkReach<TData = Awaited<ReturnType<typeof getChap
 /**
  * CH-070: z publikovaných kapitol v `chapterId` vrátí ty, které nemusí všichni zadaní čtenáři otevřít. Kapitola
  * zpřístupněná všem přihlášeným stačí každému; skupina (`groupId`) je pokryta jen zpřístupněním téže skupiny,
- * a to skupiny, kterou volající vidí (CRS-019); jednotliví studenti (`students`) a všichni přihlášení
- * (`everybody`) jen zpřístupněním všem. Počítají se právě platná zpřístupnění. Koncepty, neexistující id a
+ * u cizí kapitoly jen skupiny, kterou volající vidí (CRS-019); jednotliví studenti (`students`) a všichni
+ * přihlášení (`everybody`) jen zpřístupněním všem. Počítá se každé neskončené zpřístupnění, i to, které teprve
+ * začne; data se neporovnávají. Koncepty, neexistující id a
  * dotaz bez čtenářů se neuvedou. Odpověď neříká, kdo k cizí kapitole přístup má.
  * @summary Které odkazované kapitoly nemusí čtenáři otevřít
  */

@@ -254,7 +254,9 @@
         "name": "název",
         "model": "model kapitoly",
         "text": "text"
-      }
+      },
+      "checkingLinks": "Zjišťuje se, které odkazy čtenáři neotevřou…",
+      "linksUnjudged": "Ověřuje se nejvýš 25 různých cílů odkazů (kapitoly, modely a kvízy dohromady); ostatní zkontrolujte sami."
     },
     "findings": {
       "CHAPTER_TITLE_EMPTY": "Kapitola nemá název.",

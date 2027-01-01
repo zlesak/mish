@@ -26,7 +26,7 @@ import { findingText } from './findingText';
 import { activeAreas, areaAt, checkEditor, type EditorFinding } from './findings';
 import { ModelPicker, type PickerTarget } from '../common/ModelPicker';
 import { ModelsPanel, modelRowId } from './ModelsPanel';
-import { distinctTargets, useTargetStates } from './useLinkTargets';
+import { distinctTargets, hasUnjudgedTargets, useTargetStates } from './useLinkTargets';
 import { linkReaders, useRestrictedTargets } from '../access/link-reach';
 import { useChapterModels } from './useChapterModels';
 import { ConflictDialog } from './ConflictDialog';
@@ -240,7 +240,18 @@ function ChapterEditorForm(props: FormProps) {
   const grants = useListChapterAccessGrants(chapter?.id ?? '', {
     query: { enabled: Boolean(chapter?.id) && manages && distinctTargets(lastGood).some((x) => x.kind === 'chapter') },
   });
-  const restrictedTargets = useRestrictedTargets(lastGood, linkReaders(grants.data ?? []), chapter?.id);
+  // A draft's readers are also the ones chosen for publishing it, so Kontrola and the dialog say the same.
+  const reach = useRestrictedTargets(
+    lastGood,
+    manages ? linkReaders(grants.data ?? [], published ? undefined : choice) : null,
+    chapter?.id,
+  );
+  const restrictedTargets = reach.restricted;
+  /** CH-070: what has not been judged is said, in Kontrola and in the publish dialog. */
+  const linkNotes = [
+    ...(reach.pending || grants.isLoading ? [t('editor.check.checkingLinks')] : []),
+    ...(hasUnjudgedTargets(lastGood) ? [t('editor.check.linksUnjudged')] : []),
+  ];
 
   const check = useMemo(
     () =>
@@ -517,6 +528,7 @@ function ChapterEditorForm(props: FormProps) {
   }
   if (!areasReady)
     items.push({ id: 'areas-checking', severity: 'ok', text: t('editor.check.checkingAreas'), keep: true });
+  for (const text of linkNotes) items.push({ id: text, severity: 'info', text, keep: true });
 
   function closeConflict() {
     setOpen(null);
@@ -901,6 +913,7 @@ function ChapterEditorForm(props: FormProps) {
         chapterId={chapter?.id}
         content={check.content}
         warnings={warnings}
+        notes={linkNotes}
         sentence={sentence}
         choice={choice}
         choiceProblem={choiceProblem}

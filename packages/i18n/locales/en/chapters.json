@@ -254,7 +254,9 @@
         "name": "name",
         "model": "chapter model",
         "text": "text"
-      }
+      },
+      "checkingLinks": "Checking which links readers cannot open…",
+      "linksUnjudged": "At most 25 different link targets are checked (chapters, models and quizzes together); check the others yourself."
     },
     "findings": {
       "CHAPTER_TITLE_EMPTY": "The chapter has no name.",

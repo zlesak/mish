@@ -951,6 +951,27 @@ describe('creating a chapter (#25, #50)', () => {
     });
   });
 
+  it('CH-070: while the links are being compared, and past the cap, Kontrola and the dialog say so', async () => {
+    const usual = fetchSpy.getMockImplementation()!;
+    onTestFinished(() => void fetchSpy.mockImplementation(usual));
+    fetchSpy.mockImplementation(async (input, init) => {
+      const url = new URL(String(input), 'https://app');
+      if (url.pathname === '/api/chapters/link-reach') return new Promise<Response>(() => undefined);
+      return usual(input, init);
+    });
+    grants = [{ id: 'a', target: { type: 'group', groupId: 'g1' }, active: true, origin: { type: 'direct' } }];
+    const links = Array.from({ length: 26 }, (_, i) => `<a href="/chapters/t${i}">cíl ${i}</a>`).join(' ');
+    await openStored({ content: { blocks: [h1('s1', 'Hlavice'), p('p1', links)] }, subchapterModels: [] });
+    expect(await screen.findByText(t('editor.check.checkingLinks'))).toBeTruthy();
+    expect(screen.getByText(t('editor.check.linksUnjudged'))).toBeTruthy();
+    await user().click(screen.getByRole('button', { name: t('editor.actions.publish') }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText(t('editor.check.checkingLinks'))).toBeTruthy();
+    expect(within(dialog).getByText(t('editor.check.linksUnjudged'))).toBeTruthy();
+    await user().click(within(dialog).getByRole('button', { name: t('editor.publishDialog.back') }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
   it('without a main model the chapter cannot be saved (CH-004)', async () => {
     await openNew();
     const u = user();
@@ -5269,6 +5290,45 @@ describe('"Zrušit publikování" of a chapter', () => {
     await user().click(within(warnings).getByRole('button', { name: t('editor.publishDialog.confirm') }));
     await waitFor(() => expect(sent('PUT', '/api/chapters/c1')).toHaveLength(1));
     expect(sent('PUT', '/api/chapters/c1')[0]!.body).toMatchObject({ version: 4 });
+  });
+
+  it('a save over a lost unpublishing does not say that the chapter is published', async () => {
+    vi.mocked(showToast).mockClear();
+    unpublishStatus = 0;
+    const usual = fetchSpy.getMockImplementation()!;
+    onTestFinished(() => void fetchSpy.mockImplementation(usual));
+    // The answer to unpublishing and the read that follows it are lost; the chapter is a draft all the same.
+    let lost = false;
+    fetchSpy.mockImplementation(async (input, init) => {
+      const url = new URL(String(input), 'https://app');
+      if (url.pathname === '/api/chapters/c1/unpublish') lost = true;
+      else if (lost && url.pathname === '/api/chapters/c1' && !init?.method?.startsWith('P')) {
+        lost = false;
+        stored = { ...stored, version: 4, state: 'draft' };
+        throw new TypeError('Failed to fetch');
+      }
+      if (url.pathname === '/api/chapters/c1' && init?.method === 'PUT') {
+        await usual(input, init);
+        return json({ ...stored, version: 5 });
+      }
+      return usual(input, init);
+    });
+    await openStored({ state: 'published' });
+    await user().type(nameField(), ' II');
+    const dialog = await confirm();
+    expect((await within(dialog).findByRole('alert')).textContent).toBe(t('editor.unpublish.unknown'));
+    await user().click(
+      within(dialog)
+        .getAllByRole('button', { name: t('editor.unpublish.back') })
+        .at(-1)!,
+    );
+    await user().click(screen.getByRole('button', { name: t('editor.actions.savePublished') }));
+    const warnings = await screen.findByRole('alertdialog', { name: t('editor.publishDialog.title') });
+    await user().click(within(warnings).getByRole('button', { name: t('editor.publishDialog.confirm') }));
+    await waitFor(() =>
+      expect(showToast).toHaveBeenCalledWith(expect.objectContaining({ title: t('editor.toast.saved') })),
+    );
+    expect(showToast).not.toHaveBeenCalledWith(expect.objectContaining({ title: t('editor.toast.published') }));
   });
 
   it('after the conflict is closed, a narrow bar gives the keyboard to its menu', async () => {

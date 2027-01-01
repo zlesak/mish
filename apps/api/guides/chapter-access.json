@@ -71,7 +71,7 @@
       "id": "p5a",
       "type": "paragraph",
       "data": {
-        "text": "Odkazy v textu na jiné kapitoly zpřístupnění nepřenášejí. Dialog publikování i panel <b>Zpřístupnění</b> upozorní na odkazy, které vedou na koncept, nebo na kapitolu, kterou nemusí moct otevřít všichni vaši čtenáři. Porovnává se jen to, zda je cílová kapitola zpřístupněna všem přihlášeným, nebo týmž skupinám; u jednotlivých studentů proto upozornění přijde vždy, když cíl není otevřený všem. Nic se tím neblokuje."
+        "text": "Odkazy v textu na jiné kapitoly zpřístupnění nepřenášejí. Dialog publikování i panel <b>Zpřístupnění</b> upozorní na odkazy, které vedou na koncept, nebo na kapitolu, kterou nemusí moct otevřít všichni vaši čtenáři. Porovnává se jen to, zda je cílová kapitola zpřístupněna všem přihlášeným, nebo týmž skupinám, i když teprve od pozdějšího dne (data se neporovnávají); u jednotlivých studentů proto upozornění přijde vždy, když cíl není otevřený všem. Nic se tím neblokuje."
       }
     },
     {
