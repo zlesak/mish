@@ -14,16 +14,32 @@ pnpm format:check                              # Prettier; opravit: pnpm format
 
 `pnpm lint` si nejdřív postaví závislosti (typový lint čte jejich typy).
 
-Lint hlídá i velikost funkcí v `src/` (AR-06, `mish/function-limits` v `eslint.config.js`). Funkci nad limitem, která
-v seznamu `function-limits.txt` balíčku není, nebo v něm je a vyrostla, rozdělte. Když se zmenší, zmizí, přejmenuje se
-nebo přesune, upravte seznam příkazem `pnpm lint:limits` v kořeni repozitáře. Ten ubírá a snižuje řádky a nikdy číslo
-nezvýší. Řádek zmizelé funkce přepíše nejvýš na jednu jinou, stejně velkou nebo menší: se stejným jménem v jiném
-souboru (přesun), nebo s jiným jménem v témže souboru (přejmenování); pozor, to platí i pro novou funkci
-vedle smazané.
-Dokud v souboru zůstává funkce toho jména (i zmenšená pod limit, třeba jen v jedné z obou měr), žádný její řádek se
-nepřepíše; platí to i pro více funkcí stejného jména. Přejmenování spolu s přesunem příkaz nepozná.
-Vyrostlé a nezapsané funkce vypíše a skončí chybou. Při konfliktu v seznamu ponechte řádky obou stran a spusťte
-tentýž příkaz.
+Lint hlídá i velikost funkcí v `src/` (AR-06, `mish/function-limits` v `eslint.config.js`): komponenta nebo hook smí
+mít 150 řádků, ostatní funkce 100, složitost 20 (celý `switch` je jedna větev). Starší delší funkce jsou v seznamech
+`function-limits.txt` jednotlivých balíčků, řádek `soubor: jméno: lines|complexity číslo`. Co dělat, když lint spadne:
+
+- **Nová funkce nad limitem** nebo **zapsaná, která vyrostla**: rozdělte ji, nový kód dejte mimo ni.
+- **Zapsaná se zmenšila nebo zmizela**, **přejmenovala se** nebo **se přesunula**: `pnpm lint:limits` v kořeni
+  repozitáře a změněný seznam přidejte do commitu.
+- **Přejmenovala se a zároveň přesunula**: to příkaz nepozná. Přepište na řádku ručně soubor a jméno (řádek nového
+  balíčku patří do jeho seznamu), číslo nechte a spusťte `pnpm lint:limits`.
+- **Konflikt v seznamu**: ponechte řádky obou stran a spusťte `pnpm lint:limits`.
+
+`pnpm lint:limits` jen ubírá a snižuje řádky, nikdy číslo nezvýší a vypíše, kolik je běžných a kolik trvalých položek.
+Řádek zmizelé funkce přepíše nejvýš na jednu jinou, stejně velkou nebo menší: se stejným jménem v jiném souboru
+(přesun), nebo s jiným jménem v témže souboru (přejmenování); pozor, to platí i pro novou funkci vedle smazané. Dokud
+v souboru zůstává funkce toho jména (i zmenšená pod limit, třeba jen v jedné z obou měr), žádný její řádek se
+nepřepíše; platí to i pro více funkcí stejného jména. Vyrostlé a nezapsané funkce vypíše a skončí chybou.
+
+**Trvalá položka** má za číslem `stays: <důvod>`, například `src/a.ts: kindOf: complexity 22 stays: jeden řádek na kód`.
+Patří jen plochému `switch` nebo tabulce, kterým by rozdělení nic neobjasnilo. Píše se ručně; nesmí růst o nic víc než
+běžná a bez důvodu lint spadne. Přesun i přejmenování ji přenesou i s důvodem, zkontrolujte, že důvod stále platí.
+
+**Dva PR sloučené po sobě.** Když oba mění velikost téže funkce na různá čísla, druhý narazí na konflikt v seznamu.
+Výchozí větev může zčervenat jen ve dvou případech, kdy Git sloučí beze sporu: oba zapsali stejné nové číslo, ale
+funkce je po sloučení ještě menší (`shrunk` nebo `gone`; stačí `pnpm lint:limits`), nebo oba prodloužili nezapsanou
+funkci pod limitem a dohromady ho překročila (`over`; je třeba ji rozdělit). Opravte to hned malým PR, jinak stejnou
+chybu uvidí každý další PR, jehož CI ten balíček lintuje.
 
 Jeden balíček: `pnpm --filter @mish/<jméno> test`. E2E a celý stack: [`e2e/README.md`](e2e/README.md) a
 [`docs/runbooks/e2e.md`](docs/runbooks/e2e.md).

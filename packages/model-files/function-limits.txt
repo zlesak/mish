@@ -1,1 +1,0 @@
-src/picture.ts: JpegInspector > byte: complexity 21

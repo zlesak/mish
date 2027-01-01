@@ -1,7 +1,9 @@
 // `pnpm lint:limits` (#533): writes the smaller sizes and removes the gone functions from the workspaces'
 // function-limits.txt (mish/function-limits in eslint.config.js). It never raises a size, and adds an entry only in place
 // of a vanished one that was at least as big: the same name in another file (moved), or another name in the same file
-// (renamed). A function still in its file keeps its entry to itself, also once it is within the limit. Anything else over a limit, and a listed function that grew, is printed and the command fails.
+// (renamed). A function still in its file keeps its entry to itself, also once it is within the limit. Anything else over
+// a limit, a listed function that grew and a lasting entry without a reason are printed and the command fails. It prints
+// how many entries are ordinary and how many stay.
 import { existsSync, globSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { ESLint } from 'eslint';
@@ -15,23 +17,37 @@ export interface Entry {
   name: string;
   metric: string;
   value: number;
+  /** What the line says after its number, as written: `stays: <reason>` on a lasting entry. */
+  tail?: string;
 }
+
+const isLasting = (e: Entry): boolean => /^stays: \S/.test(e.tail ?? '');
 
 /** A function of the tree; `under` its limit it takes no entry, but its name is still there. */
 export type Found = Entry & { under?: boolean };
 
 export const parseEntries = (workspace: string, text: string): Entry[] =>
   text.split(/\r?\n/).flatMap((line) => {
-    const [, file, name, metric, value] = /^(.+?): (.+): (lines|complexity) (\d+)$/.exec(line) ?? [];
-    return file && name && metric ? [{ workspace, file, name, metric, value: Number(value) }] : [];
+    const [, file, name, metric, value, tail] =
+      /^(.+?): (.+?): (lines|complexity) (\d+)(?:\s+(.*?))?\s*$/.exec(line) ?? [];
+    if (!file || !name || !metric) return [];
+    return [{ workspace, file, name, metric, value: Number(value), ...(tail ? { tail } : {}) }];
   });
 
 export const formatEntries = (entries: readonly Entry[]): string =>
   entries
-    .map((e) => `${e.file}: ${e.name}: ${e.metric} ${e.value}`)
+    .map((e) => `${e.file}: ${e.name}: ${e.metric} ${e.value}${e.tail ? ` ${e.tail}` : ''}`)
     .sort()
     .map((line) => `${line}\n`)
     .join('');
+
+export const summary = (entries: readonly Entry[]): string => {
+  const lasting = entries.filter(isLasting).length;
+  return `${entries.length - lasting} ordinary entries, ${lasting} lasting.`;
+};
+
+// The line goes with its function, and its reason with it.
+const carried = (from: Entry, to: Entry): Entry => (from.tail ? { ...to, tail: from.tail } : to);
 
 /** The new lists, what moved, and what they cannot hold: functions that grew and functions not to be added. */
 export function shrink(listed: readonly Entry[], found: readonly Found[]) {
@@ -46,7 +62,7 @@ export function shrink(listed: readonly Entry[], found: readonly Found[]) {
     const [old] = at < 0 ? [] : free.splice(at, 1);
     if (!old) unmatched.push(entry);
     else {
-      next.push({ ...entry, value: Math.min(old.value, entry.value) });
+      next.push(carried(old, { ...entry, value: Math.min(old.value, entry.value) }));
       if (entry.value > old.value) grown.push({ from: old, to: entry });
     }
   }
@@ -62,8 +78,8 @@ export function shrink(listed: readonly Entry[], found: readonly Found[]) {
       );
       const [from] = at < 0 ? [] : vanished.splice(at, 1);
       if (!from) return true;
-      next.push(entry);
-      moved.push({ from, to: entry });
+      next.push(carried(from, entry));
+      moved.push({ from, to: carried(from, entry) });
       return false;
     });
   };
@@ -114,19 +130,27 @@ async function main(): Promise<void> {
     if (text) writeFileSync(path, text);
     else if (existsSync(path)) rmSync(path);
   }
-  const say = (e: Entry) => `${e.workspace}/${e.file}: ${e.name}: ${e.metric} ${e.value}`;
+  const say = (e: Entry) => `${e.workspace}/${e.file}: ${e.name}: ${e.metric} ${e.value}${e.tail ? ` ${e.tail}` : ''}`;
   for (const { from, to } of moved) console.log(`moved: ${say(from)} -> ${say(to)}`);
-  console.log(`${listed.length} entries before, ${next.length} now.`);
+  console.log(`${listed.length} entries before, ${next.length} now: ${summary(next)}`);
   const fail = (title: string, lines: string[]) => {
     if (!lines.length) return;
     console.error(`${title}\n${lines.map((line) => `  ${line}`).join('\n')}`);
     process.exitCode = 1;
   };
   fail(
+    'A line of function-limits.txt holds after its number either nothing or `stays: ` and the reason:',
+    next.filter((e) => e.tail && !isLasting(e)).map(say),
+  );
+  fail(
     'Grown past their listed size; move the new code out of them (AR-06):',
     grown.map(({ from, to }) => `${say(to)} (listed with ${from.value})`),
   );
-  fail('Over a limit and not listed; split them (AR-06):', refused.map(say));
+  fail(
+    'Over a limit and not listed; split them (AR-06). One that was renamed and moved at once is not recognised: change' +
+      ' the file and the name on its line by hand, keep the number and run this again.',
+    refused.map(say),
+  );
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) await main();

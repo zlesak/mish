@@ -1,2 +1,1 @@
-src/attempt/answer.ts: checkQuestionAnswer: complexity 23
-src/validate/index.ts: question: complexity 43
+src/validate/index.ts: question: complexity 38

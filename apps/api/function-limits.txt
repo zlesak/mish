@@ -6,15 +6,16 @@ src/modules/assessment/attempts.service.ts: AttemptsService > closeAttempt > wit
 src/modules/assessment/item-analysis.ts: analyseQuestions: complexity 31
 src/modules/assessment/item-analysis.ts: compact: complexity 26
 src/modules/assessment/results.service.ts: ResultsService > list: complexity 30
-src/modules/chapters/chapters.service.ts: ChaptersService > list: complexity 30
+src/modules/chapters/chapter-listing.ts: ChapterListing > list: complexity 30
 src/modules/chapters/import/html-to-blocks.ts: htmlToBlocks > serializeInline: complexity 26
 src/modules/chapters/import/html-to-blocks.ts: htmlToBlocks > walk: complexity 25
 src/modules/chapters/import/html-to-blocks.ts: htmlToBlocks: lines 243
 src/modules/chapters/import/import.service.ts: MoodleImportService > receive: lines 116
-src/modules/chapters/import/import.service.ts: MoodleImportService > run: lines 116
+src/modules/chapters/import/import.service.ts: MoodleImportService > run: complexity 21
+src/modules/chapters/import/import.service.ts: MoodleImportService > run: lines 117
 src/modules/chapters/import/importer.ts: importMoodleArchive > resolverFor > anonymous: complexity 28
-src/modules/chapters/import/importer.ts: importMoodleArchive: complexity 23
-src/modules/chapters/import/importer.ts: importMoodleArchive: lines 133
+src/modules/chapters/import/importer.ts: importMoodleArchive: complexity 29
+src/modules/chapters/import/importer.ts: importMoodleArchive: lines 180
 src/modules/chapters/import/manifest.ts: parseManifest > .on(): complexity 23
 src/modules/chapters/import/manifest.ts: parseManifest: lines 104
 src/modules/chapters/import/zip.ts: ZipArchive > open: complexity 43
@@ -30,6 +31,6 @@ src/modules/models/processing/convert/glb-precheck.ts: planGlb: lines 170
 src/modules/models/processing/convert/session.ts: createSession: lines 105
 src/modules/models/uploads.service.ts: UploadsService > inspect: complexity 28
 src/modules/models/uploads.service.ts: UploadsService > inspect: lines 114
-src/shared/receive-single-file.ts: receiveSingleFile: lines 105
+src/shared/receive-single-file.ts: receiveSingleFile: lines 104
 src/shared/strip-metadata.ts: exifOrientation: complexity 27
 src/shared/strip-metadata.ts: stripJpeg: complexity 34

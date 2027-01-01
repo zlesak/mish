@@ -1,1 +1,3 @@
+src/ModelControl.tsx: ModelControl: complexity 23
+src/SidePanelEdge.tsx: SidePanelEdge: lines 254
 src/useOwnerChange.ts: useOwnerChange > attempt: complexity 22

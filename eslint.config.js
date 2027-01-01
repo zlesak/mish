@@ -240,15 +240,17 @@ const noDroppedRejection = {
 
 // AR-06 (#533): no function grows past the limits below. `function-limits.txt` of a workspace lists the functions that
 // were longer or more complex when the limits came, one `file: name: metric value` per line: a listed function may not
-// grow, and a smaller one must be written down (`pnpm lint:limits`), so the lists only shrink. An entry has no line
-// number; a name is the chain of the enclosing functions and classes, and functions of one name are matched by size.
-// Blank lines and comments are not counted.
+// grow, and a smaller one must be written down (`pnpm lint:limits`), so the lists only shrink. A lasting entry ends with
+// `stays: <reason>` and is held to its number the same way. An entry has no line number; a name is the chain of the
+// enclosing functions and classes, and functions of one name are matched by size. Blank lines and comments are not
+// counted, and a whole `switch` is one branch (the `modified` variant).
 const FUNCTION_LIMITS = {
   // React components (PascalCase in a .tsx) and hooks (useX). JSX is long but flat, hence more lines.
   react: { lines: 150, complexity: 20 },
   other: { lines: 100, complexity: 20 },
 };
 const LIMITS_FILE = 'function-limits.txt';
+const RUN_LIMITS = 'Run `pnpm lint:limits` in the root of the repository and commit the changed list.';
 const limitsCache = new Map();
 // The list is read again when it changes, so a long-running editor sees an update.
 const readLimits = (file) => {
@@ -306,11 +308,13 @@ const functionLimits = {
       },
     ],
     messages: {
-      over: '{{name}}: {{value}} {{unit}}, the limit is {{limit}}. Split it into smaller functions (AR-06).',
-      grown: '{{name}} has grown to {{value}} {{unit}} (listed with {{listed}}). Move the new code out of it (AR-06).',
-      shrunk:
-        '{{name}} is down to {{value}} {{unit}} (listed with {{listed}}). Run `pnpm lint:limits` in the root of the repository.',
-      gone: '{{name}} is listed with {{listed}} {{unit}} and is no longer over the limit. Run `pnpm lint:limits` in the root of the repository.',
+      over: '{{name}}: {{value}} {{unit}}, the limit is {{limit}}. Split it into smaller functions (AR-06). If it is a listed function that you only renamed or moved: run `pnpm lint:limits` in the root of the repository. A flat switch or table that splitting would not make clearer may get a lasting line by hand (CONTRIBUTING.md).',
+      grown:
+        '{{name}} has grown to {{value}} {{unit}} (listed with {{listed}}). Move the new code out of it (AR-06); `pnpm lint:limits` never raises a number.',
+      shrunk: `{{name}} is down to {{value}} {{unit}} (listed with {{listed}}). ${RUN_LIMITS}`,
+      gone: `{{name}} is listed with {{listed}} {{unit}} and is no longer over the limit. ${RUN_LIMITS}`,
+      reason:
+        '{{name}}: after the number, its line in function-limits.txt holds either nothing or `stays: ` and the reason.',
       measured: '{{entry}}',
     },
   },
@@ -344,7 +348,7 @@ const functionLimits = {
     });
     return {
       ...lines,
-      ...run('complexity', 'complexity', 0),
+      ...run('complexity', 'complexity', { max: 0, variant: 'modified' }),
       'Program:exit'(program) {
         const head = (node) =>
           context.sourceCode.getFirstToken(node.parent.type === 'MethodDefinition' ? node.parent : node).loc;
@@ -359,8 +363,10 @@ const functionLimits = {
         const listed = new Map();
         const list = baseline ?? readLimits(path.join(root, workspaceKind, workspace, LIMITS_FILE));
         for (const line of list.split(/\r?\n/)) {
-          const [, inFile, name, metric, value] = /^(.+?): (.+): (lines|complexity) (\d+)$/.exec(line) ?? [];
+          const [, inFile, name, metric, value, tail] =
+            /^(.+?): (.+?): (lines|complexity) (\d+)(?:\s+(.*?))?\s*$/.exec(line) ?? [];
           if (inFile !== file) continue;
+          if (tail && !/^stays: \S/.test(tail)) context.report({ node: program, messageId: 'reason', data: { name } });
           const key = `${name}: ${metric}`;
           listed.set(
             key,

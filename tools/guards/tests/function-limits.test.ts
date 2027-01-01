@@ -3,7 +3,7 @@
 import { existsSync, globSync, readFileSync } from 'node:fs';
 import { ESLint } from 'eslint';
 import { describe, expect, it } from 'vitest';
-import { formatEntries, parseEntries, shrink, type Entry } from '../src/function-limits';
+import { formatEntries, parseEntries, shrink, summary, type Entry } from '../src/function-limits';
 import { inRepo, repoRoot } from '../src/repo';
 
 const RULE = 'mish/function-limits';
@@ -24,6 +24,9 @@ async function lint(code: string, baseline: string[] = [], file = 'src/Mutant.ts
   return messages.filter((m) => m.ruleId === RULE).map((m) => `${m.messageId}: ${m.message}`);
 }
 
+const RUN = 'Run `pnpm lint:limits` in the root of the repository and commit the changed list.';
+const ADVICE =
+  'If it is a listed function that you only renamed or moved: run `pnpm lint:limits` in the root of the repository. A flat switch or table that splitting would not make clearer may get a lasting line by hand (CONTRIBUTING.md).';
 const statements = (count: number): string => 'a += 1;\n'.repeat(count);
 /** A function of exactly `lines` lines. */
 const fn = (name: string, lines: number): string => `function ${name}(a: number) {\n${statements(lines - 2)}}\n`;
@@ -35,7 +38,7 @@ describe('a function that is not listed', () => {
   it('may have 100 lines and no more', async () => {
     expect(await lint(fn('load', 100))).toEqual([]);
     expect(await lint(fn('load', 101))).toEqual([
-      'over: load: 101 lines, the limit is 100. Split it into smaller functions (AR-06).',
+      `over: load: 101 lines, the limit is 100. Split it into smaller functions (AR-06). ${ADVICE}`,
     ]);
   });
 
@@ -62,8 +65,15 @@ describe('a function that is not listed', () => {
   it('may have a complexity of 20 and no more', async () => {
     expect(await lint(`function load(a: number) {\n${branches(20)}}\n`)).toEqual([]);
     expect(await lint(`function Panel(a: number) {\n${branches(21)}}\n`)).toEqual([
-      'over: Panel: 21 complexity, the limit is 20. Split it into smaller functions (AR-06).',
+      `over: Panel: 21 complexity, the limit is 20. Split it into smaller functions (AR-06). ${ADVICE}`,
     ]);
+  });
+
+  it('counts a whole switch as one branch', async () => {
+    const cases = Array.from({ length: 30 }, (_, i) => `case ${i}: return 'x';\n`).join('');
+    const code = `function load(a: number) {\nswitch (a) {\n${cases}}\n${branches(19)}}\n`;
+    expect(await lint(code)).toEqual([]);
+    expect(ids(await lint(code.replace('switch (a)', 'if (a) a += 1;\nswitch (a)')))).toEqual(['over']);
   });
 
   it('is not charged for blank lines and comments', async () => {
@@ -94,20 +104,18 @@ describe('a listed function', () => {
 
   it('may not grow', async () => {
     expect(await lint(fn('load', 121), baseline)).toEqual([
-      'grown: load has grown to 121 lines (listed with 120). Move the new code out of it (AR-06).',
+      'grown: load has grown to 121 lines (listed with 120). Move the new code out of it (AR-06); `pnpm lint:limits` never raises a number.',
     ]);
   });
 
   it('that shrinks must be written down', async () => {
     expect(await lint(fn('load', 119), baseline)).toEqual([
-      'shrunk: load is down to 119 lines (listed with 120). Run `pnpm lint:limits` in the root of the repository.',
+      `shrunk: load is down to 119 lines (listed with 120). ${RUN}`,
     ]);
   });
 
   it('that is within the limit or gone must leave the list', async () => {
-    const gone = [
-      'gone: load is listed with 120 lines and is no longer over the limit. Run `pnpm lint:limits` in the root of the repository.',
-    ];
+    const gone = [`gone: load is listed with 120 lines and is no longer over the limit. ${RUN}`];
     expect(await lint(fn('load', 80), baseline)).toEqual(gone);
     expect(await lint('export const a = 1;\n', baseline)).toEqual(gone);
   });
@@ -128,6 +136,23 @@ describe('a listed function', () => {
 
   it('is listed for its file only', async () => {
     expect(ids(await lint(fn('load', 120), baseline, 'src/Other.tsx'))).toEqual(['over']);
+  });
+});
+
+describe('a lasting entry', () => {
+  const lasting = `${listed('load', 120)} stays: one row per code`;
+
+  it('is a listed size with a reason', async () => {
+    expect(await lint(fn('load', 120), [lasting])).toEqual([]);
+    expect(ids(await lint(fn('load', 121), [lasting]))).toEqual(['grown']);
+    expect(ids(await lint(fn('load', 119), [lasting]))).toEqual(['shrunk']);
+    expect(ids(await lint(fn('load', 80), [lasting]))).toEqual(['gone']);
+  });
+
+  it.each(['stays', 'stays:', 'stays:   ', 'one row per code', '# why'])('fails with the tail "%s"', async (tail) => {
+    expect(await lint(fn('load', 120), [`${listed('load', 120)} ${tail}`])).toEqual([
+      'reason: load: after the number, its line in function-limits.txt holds either nothing or `stays: ` and the reason.',
+    ]);
   });
 });
 
@@ -261,6 +286,36 @@ describe('pnpm lint:limits', () => {
       ['apps/models', 'src/Mutant.tsx', 'keep', 'lines', 3, true],
       ['apps/models', 'src/Mutant.tsx', 'keep', 'complexity', 1, true],
     ]);
+  });
+
+  const stays = (e: Entry): Entry => ({ ...e, tail: 'stays: one row per code' });
+
+  it.each([
+    ['as it is', entry('a', 150)],
+    ['shrunk', entry('a', 140)],
+    ['moved', entry('a', 140, 'src/b.ts')],
+    ['renamed', entry('b', 140)],
+  ])('keeps the reason of a lasting entry %s', (_, found) => {
+    expect(shrink([stays(entry('a', 150))], [found]).next).toEqual([stays(found)]);
+  });
+
+  it('keeps the reason of a lasting function that grew, with its old number', () => {
+    expect(shrink([stays(entry('a', 150))], [entry('a', 160)]).next).toEqual([stays(entry('a', 150))]);
+  });
+
+  it('counts ordinary and lasting entries apart, also a line without a reason', () => {
+    const bad = { ...entry('c', 130), tail: 'stays:' };
+    expect(summary([entry('a', 150), stays(entry('b', 140)), bad])).toBe('2 ordinary entries, 1 lasting.');
+  });
+
+  it('keeps the tail of a line as written', () => {
+    const text = 'src/a.ts: a: lines 150 stays: a table: lines 2 to 9\nsrc/a.ts: b: lines 140 stays:\n';
+    const entries = parseEntries('apps/models', text);
+    expect(entries).toEqual([
+      { ...entry('a', 150), tail: 'stays: a table: lines 2 to 9' },
+      { ...entry('b', 140), tail: 'stays:' },
+    ]);
+    expect(formatEntries(entries)).toBe(text);
   });
 
   it('keeps one line per entry, sorted, and reads it back, also with CRLF', () => {
