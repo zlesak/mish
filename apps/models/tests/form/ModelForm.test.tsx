@@ -2851,4 +2851,9 @@ describe('the quiet check of the form (#994)', () => {
   it('with errors the line of the check says only the errors', () => {
     expect(t('form.checkSummary', { errors: 2, warnings: 0 })).toBe('2 chyby brání uložení');
   });
+
+  it('a model without a texture is said in words', () => {
+    expect(t('check.recognised', { type: 'OBJ', count: 0 })).toBe('Model rozpoznán: OBJ bez textury');
+    expect(t('check.recognised', { type: 'OBJ', count: 2 })).toBe('Model rozpoznán: OBJ s 2 texturami');
+  });
 });

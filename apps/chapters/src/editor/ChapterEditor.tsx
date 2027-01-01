@@ -345,7 +345,14 @@ function ChapterEditorForm(props: FormProps) {
   const toModels = (blockId: string | undefined, id: string) => {
     setMode('edit');
     if (byPart && blockId !== undefined) editorRef.current?.showBlock(blockId);
-    requestAnimationFrame(() => document.getElementById(id)?.focus());
+    // The shown part is drawn some renders after the editor was asked for it.
+    const focusDrawn = (frames: number) =>
+      requestAnimationFrame(() => {
+        const place = document.getElementById(id);
+        if (place) place.focus();
+        else if (frames > 0) focusDrawn(frames - 1);
+      });
+    focusDrawn(30);
   };
   /** What is only not filled in yet, in a word; after a refused save it is an error like any other. */
   const todoWord = (code: EditorFinding['code']) =>

@@ -43,6 +43,8 @@ const editor: {
   focused: string[];
   focusedLinks: unknown[];
   shownBlocks: string[];
+  /** The real editor says which part it shows a few renders after it was asked: here this many ms. */
+  showLater?: number;
 } = {
   current: { blocks: [] },
   inserted: [],
@@ -79,7 +81,8 @@ vi.mock('../../src/editor/content', () => ({
       lostPictures: () => editor.lost,
       showBlock: (id: string) => {
         editor.shownBlocks.push(id);
-        props.onPartChange(id);
+        if (editor.showLater) window.setTimeout(() => props.onPartChange(id), editor.showLater);
+        else props.onPartChange(id);
       },
       insertAreaLink: (area: unknown) => editor.inserted.push(area),
     }));
@@ -4552,9 +4555,11 @@ describe('editing by subchapter (CH-060)', () => {
     const assign = await screen.findAllByRole('button', { name: t('editor.check.assign') });
     // A frame that comes after the render, as in a browser (this file's frames run at once).
     vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => window.setTimeout(() => cb(0), 20));
+    editor.showLater = 60;
     await user().click(assign[0]!);
     expect(editor.shownBlocks).toEqual(['s1']);
-    expect(rows()).toEqual(['main', 's1']);
+    await waitFor(() => expect(rows()).toEqual(['main', 's1']));
+    editor.showLater = 0;
     // At the subchapter's row, not at the whole panel.
     await waitFor(() => expect((document.activeElement as HTMLElement).dataset['row']).toBe('s1'));
     vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => (cb(0), 0));

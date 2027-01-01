@@ -209,6 +209,30 @@ describe('the Kontrola panel (#46, mishappfrontend#75)', () => {
     expect(result.pending).toBe(2);
   });
 
+  it.each(['uploading', 'checking'] as const)(
+    'while a file is %s, nothing that depends on other files is judged',
+    (status) => {
+      const colour = { code: 'AREA_COLOR_UNNAMED', severity: 'warning' as const, fileKey: 'k1' };
+      const first = [entry('femur.obj', 'obj'), entry('povrch.jpg', 'jpeg'), entry('upony.jpg', 'jpeg')];
+      const result = formFindings({
+        ...base,
+        entries: [...first, entry('cevy.csv', 'csv'), entry('cevy.jpg', 'jpeg', { status })],
+        colorFindings: [colour],
+      });
+      expect(codes(result.errors)).toEqual([status === 'uploading' ? 'FILE_UPLOADING' : 'FILE_CHECKING']);
+      expect(result.warnings).toEqual([]);
+      // The last one done, what is really missing is said.
+      const done = formFindings({ ...base, entries: [...first, entry('cevy.csv', 'csv')] });
+      expect(codes(done.errors)).toEqual(['UNPLACED_CSV_WITHOUT_TEXTURE']);
+      expect(codes(done.warnings)).toEqual(['TEXTURE_WITHOUT_AREAS']);
+    },
+  );
+
+  it('a picked file not yet read may be the model: none is not said to be missing', () => {
+    const picked = [{ key: 'p1', file: { name: 'femur.obj' } as File }];
+    expect(codes(formFindings({ ...base, entries: [], picked }).errors)).toEqual(['FILE_CHECKING']);
+  });
+
   it('a blocked (malware), refused or interrupted file blocks saving until it is removed or retried', () => {
     const result = formFindings({
       ...base,
