@@ -39,7 +39,7 @@ const store = (over: Partial<StoreItem<Body, Item>> = {}) => {
     read: async (id) => (calls.push(['read', id]), answer('read')),
     update: async (id, sent) => (calls.push(['update', id, sent]), answer('update')),
     holds: (saved) => saved.name === body.name,
-    onOlderCreate: (found) => calls.push(['older', found]),
+    onOlderCreate: (found) => void calls.push(['older', found]),
     ...over,
   });
 };
@@ -81,7 +81,7 @@ describe('a new item', () => {
     const made = item({ version: 1, name: 'New' });
     answers = { create: [() => made], read: [() => made], update: [] };
     calls = [];
-    expect(await store()).toEqual({ stored: made });
+    expect(await store()).toEqual({ stored: made, read: made });
     expect(names()).toEqual(['create', 'read']);
     expect(calls[0]![2]).toBe(key);
     expect(memory.create.current).toBeUndefined();
@@ -189,5 +189,94 @@ describe('a stored item', () => {
   ])('%s: %s', async (_, error, known) => {
     answers.update = [fail(error)];
     expect(await over()).toMatchObject({ failure: { known }, error, sent: true });
+  });
+});
+
+// "notStored" only where nothing was sent or the server said no.
+describe('something may be stored', () => {
+  const alreadyDone = () => api(409, 'REQUEST_ALREADY_DONE');
+  const signedOut = () => api(401, 'UNAUTHENTICATED');
+  const unknown = { failure: { known: 'unknown' } };
+
+  it('a create already done that is not named', async () => {
+    answers.create = [fail(alreadyDone())];
+    expect(await store()).toMatchObject(unknown);
+  });
+
+  it('a repeated create already done that is not named', async () => {
+    await openCreate('New');
+    answers.create = [fail(alreadyDone())];
+    expect(await store()).toMatchObject(unknown);
+  });
+
+  it('a lost answer of a save, then signed out on the read', async () => {
+    answers = { create: [], read: [fail(signedOut())], update: [fail(offline())] };
+    expect(await store({ target: item() })).toMatchObject(unknown);
+  });
+
+  it('a save refused for being signed out is not stored, whatever an earlier one left open', async () => {
+    memory.lost.current = { version: 3, state: 'draft', holds: () => false };
+    answers = { create: [], read: [() => item()], update: [fail(signedOut())] };
+    expect(await store({ target: item() })).toMatchObject({ failure: { known: 'notStored' } });
+  });
+
+  it('a lost answer with the item found unchanged stays not stored', async () => {
+    answers = { create: [], read: [() => item()], update: [fail(offline())] };
+    expect(await store({ target: item() })).toMatchObject({ failure: { known: 'notStored' } });
+  });
+
+  it('a repeated create answered, then signed out on the read', async () => {
+    await openCreate('New');
+    answers = { create: [() => item()], read: [fail(signedOut())], update: [] };
+    expect(await store()).toMatchObject(unknown);
+  });
+
+  it('a repeated create refused for being signed out: the earlier one is still open', async () => {
+    await openCreate('New');
+    answers.create = [fail(signedOut())];
+    expect(await store()).toMatchObject(unknown);
+  });
+
+  it('a create already done and named, then signed out on the read', async () => {
+    const named = new ApiError({
+      type: 'about:blank',
+      title: 'done',
+      status: 409,
+      code: 'REQUEST_ALREADY_DONE',
+      params: { id: 'i1' },
+    });
+    answers = { create: [fail(named)], read: [fail(signedOut())], update: [] };
+    expect(await store()).toMatchObject(unknown);
+  });
+
+  it('a first create refused for being signed out is not stored', async () => {
+    answers.create = [fail(signedOut())];
+    expect(await store()).toMatchObject({ failure: { known: 'notStored' } });
+  });
+});
+
+describe('a repeated create', () => {
+  it('gives the item read after it', async () => {
+    await openCreate('New');
+    const made = item({ version: 1, name: 'New' });
+    const now = item({ version: 2, name: 'Changed by another' });
+    answers = { create: [() => made], read: [() => now], update: [] };
+    expect(await store()).toEqual({ stored: made, read: now });
+  });
+
+  it('with other content: the read item is handed on, and the edit waits for the caller', async () => {
+    await openCreate('First');
+    const made = item({ version: 1, name: 'First' });
+    const now = item({ version: 1, name: 'First, as read' });
+    answers = { create: [() => made], read: [() => now], update: [() => item({ version: 2 })] };
+    await store({
+      body: { name: 'Second' },
+      onOlderCreate: async (found, read) => {
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        calls.push(['older', found, read]);
+      },
+    });
+    expect(names()).toEqual(['create', 'read', 'older', 'update']);
+    expect(calls[2]).toEqual(['older', made, now]);
   });
 });

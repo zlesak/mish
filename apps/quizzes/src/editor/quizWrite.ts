@@ -155,7 +155,7 @@ async function publishUnsettled(ctx: QuizWrite, attempt: Attempt, saved: QuizWit
   dispatch({ type: 'conflictMet', conflict: { about: 'publish', unknown } });
 }
 
-/** The quiz as published; undefined when that did not settle and the editor has said so. */
+/** The quiz as published; when that did not settle, what is then to say about it. */
 async function publish(ctx: QuizWrite, attempt: Attempt, stored: QuizWithAnswers) {
   const id = stored.id ?? '';
   const version = stored.version ?? 1;
@@ -167,8 +167,7 @@ async function publish(ctx: QuizWrite, attempt: Attempt, stored: QuizWithAnswers
   if (outcome === 'published') return { ...stored, state: 'published' as const, version: version + 1 };
   if (!ctx.guard.isOpen()) await keepTyped(ctx, attempt, stored);
   else if (!ctx.props.quiz) stay(ctx, attempt, stored);
-  await publishUnsettled(ctx, attempt, stored, outcome === 'unknown');
-  return undefined;
+  return () => publishUnsettled(ctx, attempt, stored, outcome === 'unknown');
 }
 
 /** Saved (and published): the editor stays over what was typed meanwhile, or goes to the quiz's page. */
@@ -244,11 +243,14 @@ export async function writeQuiz(ctx: QuizWrite, intent: Intent, body: QuizInput)
   const outcome = await store(ctx, body);
   if (!outcome.stored) return notStored(ctx, attempt, outcome);
   const { stored } = outcome;
+  let current: QuizWithAnswers | Awaited<ReturnType<typeof publish>> = stored;
   try {
-    const current = intent === 'publish' && !published ? await publish(ctx, attempt, stored) : stored;
-    if (current) await finish(ctx, attempt, current);
+    if (intent === 'publish' && !published) current = await publish(ctx, attempt, stored);
+    if (typeof current !== 'function') await finish(ctx, attempt, current);
   } catch (error) {
     // The server's answer to a save names the quiz.
     await storedOnly(ctx, attempt, stored as QuizWithAnswers & { id: string }, error);
   }
+  // Outside the try: a failure while saying it is not one of the publish.
+  if (typeof current === 'function') await current();
 }

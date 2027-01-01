@@ -3,6 +3,7 @@
 // the address stay with the form.
 import {
   createdItem,
+  failureOutcome,
   isApiError,
   isUnanswered,
   nextVersion,
@@ -41,10 +42,10 @@ export interface StoreItem<B, T> {
   /** Whether a stored item holds what `body` sends: how a save without an answer is recognised. */
   holds: (saved: T) => boolean;
   /**
-   * An earlier create without an answer turned out to have made the item with other content. Called before the body is
-   * written over it.
+   * An earlier create without an answer turned out to have made the item with other content: `found` is what the create
+   * answered, `read` the item as it was read after that. Awaited before the body is written over it.
    */
-  onOlderCreate: (found: T) => void;
+  onOlderCreate: (found: T, read: T) => void | Promise<void>;
 }
 
 /** What is known about a save that failed. */
@@ -55,12 +56,14 @@ export type SaveFailure =
   | { known: 'refused'; code: string; reasons: NonNullable<ProblemBody['errors']> }
   /** Someone else signed in meanwhile: nothing may be told about the author's item. */
   | { known: 'otherUser' }
-  /** No answer: it may be stored all the same. */
+  /** It may be stored all the same: no answer, or nothing says what became of an earlier request. */
   | { known: 'unknown' }
+  /** Nothing was sent, or the server said no. */
   | { known: 'notStored' };
 
 export type StoreOutcome<T> =
-  | { stored: T }
+  /** `read`: the item read after a repeated create, which may hold what others changed since. */
+  | { stored: T; read?: T }
   | {
       stored?: undefined;
       failure: SaveFailure;
@@ -71,13 +74,16 @@ export type StoreOutcome<T> =
       found: T | undefined;
     };
 
-function failureOf(error: unknown, sent: boolean): SaveFailure {
+/** `open`: a request that may have stored something is still unaccounted for. */
+function failureOf(error: unknown, sent: boolean, open: boolean): SaveFailure {
   if (isApiError(error) && error.code === 'VERSION_CONFLICT') return { known: 'conflict' };
   if (isApiError(error) && error.status === 422 && error.errors?.length)
     return { known: 'refused', code: error.code, reasons: error.errors };
   // By name: the class is @mish/auth's.
   if (error instanceof Error && error.name === 'SessionUserChangedError') return { known: 'otherUser' };
-  return { known: sent && isUnanswered(error) ? 'unknown' : 'notStored' };
+  // A create that was done, but is not named.
+  const done = isApiError(error) && error.code === 'REQUEST_ALREADY_DONE';
+  return { known: open || done || (sent && isUnanswered(error)) ? 'unknown' : 'notStored' };
 }
 
 /** Stores `body` as a new item or over `target`. Never throws: a failure is an outcome. */
@@ -86,28 +92,31 @@ export async function storeItem<B, T extends VersionedItem>(item: StoreItem<B, T
   let { target } = item;
   let found: T | undefined;
   let sent = !target;
+  /** What this save's own write left to look for, once its answer is lost. */
+  let written: LostSave<T> | undefined;
   try {
     if (!target) {
       const first = await sendCreate(item.create, body, memory.create, read);
-      if (first.repeated) await createdItem(memory.create, () => read(first.created.id!));
+      const again = first.repeated ? await createdItem(memory.create, () => read(first.created.id!)) : undefined;
       memory.create.current = undefined;
-      if (sameContent(first.body, body)) return { stored: first.created };
+      if (sameContent(first.body, body)) return { stored: first.created, ...(again ? { read: again } : {}) };
       target = found = first.created;
-      item.onOlderCreate(found);
+      // Other content than was sent: the create was a repeated one, so the item was read.
+      await item.onOlderCreate(found, again!);
     }
     const { id, state, version: opened } = target;
     const again = () => read(id!);
     const version = await nextVersion(again, opened, memory.unknownPublish.current, memory.lost.current);
     sent = true;
-    const stored = await sendSave(
-      () => item.update(id!, { ...body, version }),
-      again,
-      { version, state, holds: item.holds },
-      memory.lost,
-    );
+    written = { version, state, holds: item.holds };
+    const stored = await sendSave(() => item.update(id!, { ...body, version }), again, written, memory.lost);
     memory.unknownPublish.current = undefined;
     return { stored };
   } catch (error) {
-    return { failure: failureOf(error, sent), error, sent, found };
+    // A create stays open while its end is not known. A lost write's check may end with the sign-in, which says nothing.
+    const open = target
+      ? written !== undefined && memory.lost.current === written && failureOutcome(error) === null
+      : memory.create.current !== undefined;
+    return { failure: failureOf(error, sent, open), error, sent, found };
   }
 }
