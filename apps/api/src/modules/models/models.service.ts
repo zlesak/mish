@@ -1,5 +1,4 @@
-import { randomUUID } from 'node:crypto';
-import { Inject, Injectable, Optional } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import { ObjectId, type ClientSession, type Collection, type Db, type Filter, type MongoClient } from 'mongodb';
 import {
   AuditLog,
@@ -11,7 +10,6 @@ import {
   type AppError,
   type PendingFilter,
   type Principal,
-  type ProblemFieldError,
   type Result,
   noteIdempotentWrite,
   transact,
@@ -19,24 +17,10 @@ import {
   lastSave,
   versionProblem,
 } from '@mish/service-kit';
-import {
-  areasOf,
-  checkFileTree,
-  checkMainTexture,
-  checkReplacements,
-  draftTextures,
-  relinkTextures,
-  replacedFiles,
-  uploadIdsOf,
-  type AreaMapping,
-  type InputFileDesc,
-  type RelinkReport,
-  type TextureDrafts,
-} from '@mish/model-files';
 import { normalizeSearchText } from '@mish/content';
 import { UsersPublicApi } from '../users';
 import { OperationsService, type OperationView } from '../operations';
-import { deleteFiles, readAll } from './file-store';
+import { deleteFiles } from './file-store';
 import { listSort } from '../../shared/list-query';
 import { literalRegex } from '../../shared/query-text';
 import { compileFilter } from '../../shared/compile-filter';
@@ -56,30 +40,20 @@ import {
   type PendingPicture,
   type PictureInput,
   type PictureSource,
-  type ImpactInput,
   type ModelUpdate,
   type UploadDocument,
 } from './model';
 import { modelFilter } from './list-query';
-import { MAX_IMPACT_ITEMS, quizImpacts, type QuizImpact } from './impact';
-import { distinctCsvIds, MAX_PREVIEW_CSV_FILES, readCsvs, storedTree } from './tree-files';
 import { OwnerDirectory } from './options';
 import { deletePictureFiles, removeModelPictures, removePicture, takePicture } from './pictures/picture-store';
-import { ModelChapterAreaLinks, ModelQuizQuestions, type ChapterAreaLinkLoss } from './ports';
+import { ModelImpactPreview } from './model-impact-preview';
+import { UploadReservations } from './upload-reservations';
 import type { ProcessingPayload } from './model-processor';
 
 /** Events of the module (docs/events.md "Modely"), all version 1; data carry ids and names only (T-B3-06). */
 type ModelEventType = 'ModelChanged' | 'ModelPublished' | 'ModelUnpublished' | 'ModelDeleted';
 
 const MAX_BATCH = 20;
-/** model.yaml `maxItems` of `relinked`, `removed` and `added`. */
-const MAX_RELINK_ITEMS = 1000;
-
-/** MOD-031: the 422 for `areaMapping` entries that are not "a removed area → a new area of the same texture". */
-const mappingInvalid = (errors: readonly { readonly index: number }[]): AppError => ({
-  code: 'VALIDATION_FAILED',
-  errors: errors.map((e) => ({ pointer: `/areaMapping/${e.index}`, code: 'AREA_MAPPING_INVALID' })),
-});
 
 /**
  * The `models` module's core: models as drafts or published (#46), created from checked uploads (R30), processed by the
@@ -95,10 +69,8 @@ export class ModelsService {
     private readonly operations: OperationsService,
     private readonly owners: OwnerDirectory,
     private readonly users: UsersPublicApi,
-    // Ports of `quizzes` and `chapters` (ports.ts): optional so a test may build ModelsModule alone; the preview
-    // refuses without them instead of reporting "no impact".
-    @Optional() @Inject(ModelQuizQuestions) private readonly quizQuestions?: ModelQuizQuestions,
-    @Optional() @Inject(ModelChapterAreaLinks) private readonly chapterLinks?: ModelChapterAreaLinks,
+    private readonly reservations: UploadReservations,
+    private readonly impactPreview: ModelImpactPreview,
   ) {}
 
   models(db: Db = this.mongo.db()): Collection<ModelDocument> {
@@ -169,94 +141,6 @@ export class ModelsService {
   // ------------------------------------------------------------------------------------------- create and update
 
   /**
-   * R30: the tree must name the caller's own checked, unused uploads – or, replacing files (MOD-022), files of the
-   * model's current tree, which stay. Unknown, foreign, failed or used → 422 UPLOAD_UNKNOWN; still checking → 409
-   * FILE_SCAN_PENDING. Reserves the new uploads for `modelId` in the session; kept files are the model's already.
-   */
-  private async reserveUploads(
-    tree: InputFileDesc,
-    owner: string,
-    modelId: string,
-    session: ClientSession,
-    current: ModelDocument | null = null,
-  ): Promise<Result<Map<string, UploadDocument>, AppError>> {
-    const checked = await this.checkUploads(tree, owner, session, current);
-    if (!checked.ok) return checked;
-    const usable = checked.value;
-    const fresh = [...usable.values()].filter((u) => u.modelId === null).map((u) => u._id);
-    // Reserve: a concurrent createModel with the same uploads finds them used (conditional write).
-    const reserved = await this.uploads().updateMany(
-      { _id: { $in: fresh }, ownerId: owner, modelId: null, state: 'clean' },
-      { $set: { modelId } },
-      { session },
-    );
-    if (reserved.modifiedCount !== fresh.length)
-      return err({ code: 'VALIDATION_FAILED', errors: [{ pointer: '/files', code: 'UPLOAD_UNKNOWN' }] });
-    return ok(usable);
-  }
-
-  /**
-   * R30 without reserving (reserveUploads, previewModelImpact): the tree names the caller's own checked, unused
-   * uploads in a valid structure. Unknown, foreign, failed or used → 422 UPLOAD_UNKNOWN; checking → 409.
-   *
-   * MOD-022 (#244): with `current` (updateModel, previewModelImpact) a node may also name a file of that model's
-   * current tree, whoever uploaded it (an admin edits a teacher's model): it stays. Never the converted GLB (it is
-   * derived from the model file, not a node), a file of an older tree only (MOD-020) or of another model.
-   */
-  private async checkUploads(
-    tree: InputFileDesc,
-    owner: string,
-    session?: ClientSession,
-    current: ModelDocument | null = null,
-  ): Promise<Result<Map<string, UploadDocument>, AppError>> {
-    const ids = uploadIdsOf(tree);
-    const oids = ids.map(toObjectId).filter((o): o is ObjectId => o !== null);
-    const modelId = current?._id.toHexString() ?? null;
-    const keepable = new Set(current === null ? [] : current.fileIds.filter((f) => f !== current.viewerFileId));
-    const found = await this.uploads()
-      .find(
-        modelId === null
-          ? { _id: { $in: oids }, ownerId: owner }
-          : { _id: { $in: oids }, $or: [{ ownerId: owner }, { modelId }] },
-        session === undefined ? {} : { session },
-      )
-      .toArray();
-    const kept = (u: UploadDocument) =>
-      modelId !== null &&
-      u.modelId === modelId &&
-      keepable.has(u._id.toHexString()) &&
-      (u.state === 'clean' || u.state === 'retained');
-    const usable = new Map(
-      found
-        .filter(
-          (u) =>
-            (u.ownerId === owner && u.modelId === null && (u.state === 'clean' || u.state === 'checking')) || kept(u),
-        )
-        .map((u) => [u._id.toHexString(), u]),
-    );
-    const findings = [
-      ...checkFileTree(tree, (id) => {
-        const u = usable.get(id);
-        // A file still checking has no type yet: its role is checked when it is clean (here it is 409 anyway).
-        return u === undefined ? undefined : { fileType: u.fileType ?? 'glb', fileName: u.fileName };
-      }),
-      ...checkMainTexture(tree),
-      ...checkReplacements(tree, current?.files ?? null),
-    ];
-    const errors: ProblemFieldError[] = findings.map((f) => ({
-      pointer: f.pointer ?? '/files',
-      code: f.code,
-      ...(f.params === undefined ? {} : { params: f.params }),
-    }));
-    const pending = [...usable.values()].filter((u) => u.state === 'checking');
-    if (errors.some((e) => e.code === 'UPLOAD_UNKNOWN')) return err({ code: 'VALIDATION_FAILED', errors });
-    if (pending.length > 0)
-      return err({ code: 'FILE_SCAN_PENDING', params: { fileNames: pending.map((u) => u.fileName) } });
-    if (errors.length > 0) return err({ code: 'VALIDATION_FAILED', errors });
-    return ok(usable);
-  }
-
-  /**
    * The uploaded picture a save names now belongs to the model (MOD-041): the caller's own and unused, else 422
    * UPLOAD_UNKNOWN. Throws TransactionAbort, so the whole save is rolled back.
    */
@@ -313,7 +197,7 @@ export class ModelsService {
     // null if unknown. No backfill of existing documents.
     const creatorName = await this.users.displayName(principal.sub);
     const started = await transact(this.mongo, async (session) => {
-      const reserved = await this.reserveUploads(input.files, principal.sub, id.toHexString(), session);
+      const reserved = await this.reservations.reserve(input.files, principal.sub, id.toHexString(), session);
       if (!reserved.ok) throw new TransactionAbort(reserved.error);
       const picture =
         input.picture === undefined
@@ -382,7 +266,7 @@ export class ModelsService {
     // decided now against the proposed CSVs (the same pairing model-processing applies), so a wrong one is a 422.
     const areaMapping = input.areaMapping ?? [];
     if (areaMapping.length > 0) {
-      const refused = await this.mappingError(doc, input.files, areaMapping, principal);
+      const refused = await this.impactPreview.mappingError(doc, input.files, areaMapping, principal);
       if (refused !== null) return err(refused);
     }
     // The picture a synchronous save replaces; its bytes go after the commit.
@@ -425,7 +309,7 @@ export class ModelsService {
           resource: { type: 'model', id, location: modelLocation(id) },
         });
       } else {
-        const reserved = await this.reserveUploads(input.files, principal.sub, id, session, current);
+        const reserved = await this.reservations.reserve(input.files, principal.sub, id, session, current);
         if (!reserved.ok) throw new TransactionAbort(reserved.error);
         const picture =
           input.picture === undefined
@@ -466,94 +350,6 @@ export class ModelsService {
     if (areaMapping.length > 0)
       this.audit.record({ action: 'model.relink', outcome: 'success', entity: { type: 'model', id, name } });
     return saved;
-  }
-
-  // --------------------------------------------------------------------------------------------- impact (MOD-019)
-
-  /**
-   * previewModelImpact (R63): the proposed tree is checked like updateModel checks it (the caller's own checked uploads,
-   * FILE-005; checking → 409 FILE_SCAN_PENDING) and its CSVs are read straight from the uploads, so the impact is known
-   * before anything is saved or processed. Nothing is written or reserved.
-   */
-  async previewImpact(
-    doc: ModelDocument,
-    input: ImpactInput,
-    principal: Principal,
-  ): Promise<Result<{ quizzes: QuizImpact[]; chapters: ChapterAreaLinkLoss[] } & RelinkReport, AppError>> {
-    if (this.quizQuestions === undefined || this.chapterLinks === undefined)
-      throw new Error('previewModelImpact: the quizzes or chapters port is not provided');
-    const drafts = await this.proposedTextures(doc, input.files, principal);
-    if (!drafts.ok) return drafts;
-    // MOD-030 / MOD-032: the same pairing model-processing will apply; a new area gets a placeholder id that no
-    // question or link can name, so only what has no pair is reported as lost. PV-7 (MOD-031): with the manual mapping
-    // the form will send, a mapped area keeps its id here too; an invalid entry is refused as updateModel refuses it.
-    let n = 0;
-    const areaMapping = input.areaMapping ?? [];
-    const relink = relinkTextures(doc, drafts.value, { newId: () => `preview-${++n}`, areaMapping });
-    if (relink.mappingErrors.length > 0) return err(mappingInvalid(relink.mappingErrors));
-    const after = areasOf(relink);
-    const before = areasOf(doc);
-    const modelId = doc._id.toHexString();
-    const [uses, links] = await Promise.all([
-      this.quizQuestions.textureQuestionsUsing(modelId),
-      this.chapterLinks.areaLinksLost(modelId, before, after),
-    ]);
-    const cap = <T>(list: readonly T[]) => list.slice(0, MAX_RELINK_ITEMS);
-    return ok({
-      quizzes: quizImpacts(uses, before, after),
-      chapters: links
-        .filter((l) => l.links > 0)
-        .slice(0, MAX_IMPACT_ITEMS)
-        .map((l) => ({ chapterId: l.chapterId, name: l.name, links: l.links })),
-      relinked: cap(relink.report.relinked),
-      removed: cap(relink.report.removed),
-      added: cap(relink.report.added),
-    });
-  }
-
-  /**
-   * The textures of a proposed tree before ids (previewModelImpact, updateModel with areaMapping): the tree is checked
-   * like updateModel checks it (the caller's own checked uploads, FILE-005; checking → 409 FILE_SCAN_PENDING) and its
-   * CSVs are read straight from the uploads, at most MAX_PREVIEW_CSV_FILES distinct ones (DEVCR-V11-9 MAJOR-1).
-   */
-  private async proposedTextures(
-    doc: ModelDocument,
-    files: InputFileDesc,
-    principal: Principal,
-  ): Promise<Result<TextureDrafts, AppError>> {
-    if (distinctCsvIds(files).length > MAX_PREVIEW_CSV_FILES)
-      return err({
-        code: 'VALIDATION_FAILED',
-        errors: [{ pointer: '/files', code: 'CSV_FILE_COUNT', params: { max: MAX_PREVIEW_CSV_FILES } }],
-      });
-    const checked = await this.checkUploads(files, principal.sub, undefined, doc);
-    if (!checked.ok) return checked;
-    const db = this.mongo.db();
-    const csv = await readCsvs(files, checked.value, (id) => readAll(db, new ObjectId(id)), new Set(doc.fileIds));
-    if (!csv.ok) return csv;
-    return ok(
-      draftTextures(
-        storedTree(files, checked.value),
-        (id) => csv.value.get(id) ?? null,
-        (id) => checked.value.get(id)?.fileName ?? null,
-        replacedFiles(files),
-      ),
-    );
-  }
-
-  /** MOD-031: why `areaMapping` cannot apply to the replacement with `files` (null = it can). */
-  private async mappingError(
-    doc: ModelDocument,
-    files: InputFileDesc | undefined,
-    areaMapping: readonly AreaMapping[],
-    principal: Principal,
-  ): Promise<AppError | null> {
-    if (files === undefined)
-      return { code: 'VALIDATION_FAILED', errors: [{ pointer: '/areaMapping', code: 'AREA_MAPPING_INVALID' }] };
-    const drafts = await this.proposedTextures(doc, files, principal);
-    if (!drafts.ok) return drafts.error;
-    const { mappingErrors } = relinkTextures(doc, drafts.value, { newId: randomUUID, areaMapping });
-    return mappingErrors.length === 0 ? null : mappingInvalid(mappingErrors);
   }
 
   // ------------------------------------------------------------------------------------- publication and owner
