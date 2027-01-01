@@ -1,10 +1,13 @@
 // @vitest-environment jsdom
 // Shell screens of W13 (#61 header, #62 profile, #68 cookie notice): component tests over the real components.
+import { readdirSync, readFileSync } from 'node:fs';
+import path from 'node:path';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createI18n, I18nextProvider, type I18n } from '@mish/i18n';
+import { BROWSER_STORAGE } from '../src/info/browserStorage';
 import { COOKIES_KEY, LANGUAGE_KEY, THEME_KEY } from '../src/prefs/storage';
 import { freshAuth, tokensFor } from './auth';
 
@@ -115,41 +118,37 @@ describe('information page: contents and sections (#666)', () => {
   });
 });
 
-describe('information page: what the browser keeps (#474)', () => {
-  it('the cookies section lists every key and database the app keeps in the browser, in each language', async () => {
+describe('information page: what the browser keeps (#474, #1003)', () => {
+  // The list itself is held against the sources by tools/guards/tests/browser-storage.test.ts.
+  it('the cookies section says each group of the list and shows its names, in each language', async () => {
     // The page is public: shown to a visitor (the session is never restored), its header still asks the auth client.
     await freshAuth(tokensFor('alice', ['student'], 'Alice'));
-    const { TOUR_SEEN_PREFIX } = await import('@mish/ui/tour');
-    const { LOCAL_DATABASES } = await import('@mish/auth');
     const { InfoPage } = await import('../src/info/InfoPage');
-    // Keys of other packages, written out (the remotes' filters.ts SCOPE_STORAGE_KEY, @mish/3d-viewer AreaCallouts and partsTexture,
-    // @mish/course-context): the shell does not import them.
-    const kept = [
-      THEME_KEY,
-      LANGUAGE_KEY,
-      COOKIES_KEY,
-      `${TOUR_SEEN_PREFIX}*`,
-      ...LOCAL_DATABASES,
-      'mish.models.scope',
-      'mish.chapters.scope',
-      'mish.quizzes.scope',
-      'mish.courses.scope',
-      'mish.viewer.callouts',
-      'mish.viewer.parts-texture',
-      'mish.course-context',
-      'sessionStorage',
-    ];
     for (const language of ['cs', 'en']) {
       await act(() => i18n.changeLanguage(language));
       const view = render(wrap(<InfoPage />, '/info'));
-      const cookies = screen.getByRole('region', { name: t('info.cookies') }).textContent;
-      for (const key of kept) expect(cookies, `${language}: ${key}`).toContain(key);
+      const cookies = screen.getByRole('region', { name: t('info.cookies') });
+      for (const [group, names] of Object.entries(BROWSER_STORAGE)) {
+        const title = i18n.t(`info:storage.${group}.title`);
+        const heading = within(cookies).getByRole('heading', { level: 3, name: title });
+        expect(heading.nextElementSibling?.textContent, group).toBe(i18n.t(`info:storage.${group}.text`));
+        for (const name of names) expect(cookies.textContent, `${language}: ${name}`).toContain(name);
+      }
       // The privacy section points there for what is kept in the browser.
       expect(screen.getByRole('region', { name: t('info.privacy') }).textContent, language).toContain(
         t('info.cookies'),
       );
       view.unmount();
     }
+  });
+
+  // What the guard of the sources does not read: the scripts served as written and the gateway.
+  it('the served scripts and the gateway store nothing and set no cookie', () => {
+    const read = (file: string) => readFileSync(path.resolve(import.meta.dirname, '..', file), 'utf8');
+    for (const script of readdirSync(path.resolve(import.meta.dirname, '../public')).filter((f) => f.endsWith('.js'))) {
+      expect(read(`public/${script}`), script).not.toMatch(/setItem|indexedDB|caches\.|serviceWorker|document\.cookie/);
+    }
+    expect(read('../../infra/nginx/templates/default.conf.template')).not.toMatch(/Set-Cookie|proxy_cookie|userid /i);
   });
 });
 

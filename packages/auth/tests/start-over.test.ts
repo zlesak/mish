@@ -283,3 +283,33 @@ describe('userChannel', () => {
     expect(() => userChannel(vi.fn())('u-1')).not.toThrow();
   });
 });
+
+// #1003: the shell notes the place on a page (with its address) as the document is left, and the way to the sign-out,
+// or to the next page, leaves it after the tab's storage was cleared.
+describe('what is written as the page is left stays out of the ended tab', () => {
+  const noted = () => sessionStorage.setItem('mish.place', '[["0 https://app/profile",100]]');
+
+  it.each([
+    ['a sign-out here', (end: ReturnType<typeof setup>['end']) => end(false, undefined, 'https://kc/logout')],
+    ['a sign-out in another tab', (end: ReturnType<typeof setup>['end']) => end(false, () => Promise.resolve())],
+    ['another person', (end: ReturnType<typeof setup>['end']) => end(true)],
+  ])('%s: nothing but the note of the sign-out is left', (_, ended) => {
+    vi.useFakeTimers();
+    window.addEventListener('pagehide', noted);
+    const { end } = setup();
+
+    ended(end);
+    // Written after the page ended, and read back by the page the sign-in server returns to (session.ts).
+    sessionStorage.setItem('mish.signed-out', '1 u1');
+    window.dispatchEvent(new Event('pagehide'));
+
+    expect(Object.keys(sessionStorage)).toEqual(['mish.signed-out']);
+  });
+
+  it('a page that was not ended keeps what is noted', () => {
+    window.addEventListener('pagehide', noted);
+    setup();
+    window.dispatchEvent(new Event('pagehide'));
+    expect(sessionStorage.getItem('mish.place')).not.toBeNull();
+  });
+});

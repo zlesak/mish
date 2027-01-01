@@ -12,6 +12,7 @@ import { inRepo } from '../src/repo';
 const READ_BY_GUARDS: Record<string, string> = {
   'apps/quizzes/src/editor/Editor.module.css': 'sticky-layer, tokens-defined (app CSS)',
   'packages/ui/src/primitives/Dialog/Dialog.module.css': 'sticky-layer, tokens-defined (package CSS)',
+  'apps/shell/src/info/browserStorage.ts': 'browser-storage (the list and the sources of apps and packages)',
   'apps/shell/src/tour/definitions.ts': 'tour-targets, tokens-defined, react-router-surface (app sources)',
   'packages/ui/src/primitives/Menu/Menu.tsx': 'csp-react-aria, tour-targets (package sources)',
   'packages/tokens/generated/tokens.css': 'tokens-defined (the token source)',

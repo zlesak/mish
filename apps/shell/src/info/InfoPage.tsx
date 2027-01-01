@@ -1,7 +1,9 @@
 import { useTranslation } from '@mish/i18n';
+import { Fragment } from 'react';
 import { WithContents } from '../layout/Contents';
 import { ShellPage } from '../layout/ShellPage';
 import type { InfoSection } from '../paths';
+import { BROWSER_STORAGE } from './browserStorage';
 import styles from './InfoPage.module.css';
 
 /**
@@ -24,6 +26,15 @@ export function InfoPage() {
     { id: 'help', title: t('info:docs'), text: t('info:docsText') },
     { id: 'contact', title: t('shell:info.contact'), text: t('info:contactText') },
   ];
+  // What the browser stores, a group at a time: what for and how long, with the technical names under it (#1003).
+  const stored: Record<keyof typeof BROWSER_STORAGE, [title: string, text: string]> = {
+    signIn: [t('info:storage.signIn.title'), t('info:storage.signIn.text')],
+    tab: [t('info:storage.tab.title'), t('info:storage.tab.text')],
+    settings: [t('info:storage.settings.title'), t('info:storage.settings.text')],
+    work: [t('info:storage.work.title'), t('info:storage.work.text')],
+    files: [t('info:storage.files.title'), t('info:storage.files.text')],
+    measuring: [t('info:storage.measuring.title'), t('info:storage.measuring.text')],
+  };
   return (
     <ShellPage title={t('info:title')}>
       <WithContents label={t('shell:info.contents')} items={sections}>
@@ -38,6 +49,21 @@ export function InfoPage() {
             <h2 id={`${section.id}-title`}>{section.title}</h2>
             <p className={styles.placeholder}>{t('info:placeholder')}</p>
             <p>{section.text}</p>
+            {section.id === 'cookies' &&
+              Object.entries(BROWSER_STORAGE).map(([group, names]) => {
+                const [title, text] = stored[group as keyof typeof BROWSER_STORAGE];
+                return (
+                  <Fragment key={group}>
+                    <h3>{title}</h3>
+                    <p>{text}</p>
+                    {names.length > 0 && (
+                      <p className={styles.names}>
+                        {t('info:storage.names')} <code>{names.join(', ')}</code>
+                      </p>
+                    )}
+                  </Fragment>
+                );
+              })}
           </section>
         ))}
       </WithContents>

@@ -1,6 +1,6 @@
 // A page holds its user's work in more places than can be cleared one by one (queries, forms, messages, module state,
 // running transfers), so when the person changes or signs out in another tab, the page is left for a new one.
-import type { TabListener } from './session';
+import { SIGNED_OUT_KEY, type TabListener } from './session';
 import { browserStorage } from './storage';
 
 /**
@@ -12,6 +12,20 @@ function closeStorage(): void {
   IDBFactory.prototype.open = () => {
     throw new DOMException('signed out', 'InvalidStateError');
   };
+}
+
+/**
+ * What the tab keeps for its person goes, and again as the document is left: the shell notes the place on the page then
+ * (#1003). Only the note of a sign-out stays, which the page Keycloak returns to reads. Listeners added by now, the
+ * shell's among them, are asked first.
+ */
+function clearTab(): void {
+  const clear = () => {
+    const store = browserStorage('sessionStorage');
+    for (const key of Object.keys(store ?? {})) if (key !== SIGNED_OUT_KEY) store?.removeItem(key);
+  };
+  clear();
+  window.addEventListener('pagehide', clear);
 }
 
 /** Nothing of the person stays to be seen. */
@@ -61,7 +75,7 @@ export function pageEnd(
     if (replacing) event.stopImmediatePropagation();
   });
   return (otherUser: boolean, forget?: () => Promise<void>, signOutUrl?: string): void => {
-    browserStorage('sessionStorage')?.clear();
+    clearTab();
     window.addEventListener('pageshow', (event) => {
       if (event.persisted) window.location.reload();
     });
