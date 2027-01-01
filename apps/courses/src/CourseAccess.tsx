@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { isApiError, useAction } from '@mish/api-client';
+import { isApiError } from '@mish/api-client';
+import { useConfirmedWrite, useListFocus } from '@mish/access';
 import { useFurtherPages } from '@mish/api-client/further-pages';
 import {
   createCourseAccessGrant,
@@ -31,6 +32,7 @@ const GROUP_PAGES = 10;
 
 const ADD_ID = 'course-access-add';
 const removeId = (grantId: string) => `course-access-remove-${grantId}`;
+const grantId = (grant: CourseAccessGrant) => grant.id;
 
 const grantLimit = (error: unknown) =>
   isApiError(error) && error.status === 422 && error.errors?.find((e) => e.code === 'ACCESS_GRANT_LIMIT');
@@ -71,29 +73,20 @@ export function CourseAccess({
   );
   const partialNote = usePartialNote();
   const [adding, setAdding] = useState(false);
-  const [removing, setRemoving] = useState<CourseAccessGrant | null>(null);
-  const [removeError, setRemoveError] = useState('');
-  const removal = useAction();
+  const removal = useConfirmedWrite<CourseAccessGrant>();
+  const { target: removing, setTarget: setRemoving, error: removeError, setError: setRemoveError } = removal;
   const [names, setNames] = useState<ReadonlyMap<string, string>>(() => new Map());
-  // #437 (as OwnersSection, ChapterOrder): the removed row takes the "Odebrat" the dialog would return focus to, so the
-  // keyboard moves to the row now in its place (or the one above), or to "Přidat zpřístupnění" – never <body>.
-  // React Aria's own return (a frame after the dialog closes) only acts on <body>, so it does not fight this.
-  // When the list cannot be reloaded, its error notice replaces the rows: the add button, and nothing armed for later.
-  const removedRef = useRef<{ id: string; at: number } | null>(null);
-  useEffect(() => {
-    const removed = removedRef.current;
-    if (removed && grants.isError) {
-      removedRef.current = null;
-      document.getElementById(ADD_ID)?.focus();
-      return;
-    }
-    const rows = grants.data;
-    if (!removed || !rows || rows.some((g) => g.id === removed.id)) return;
-    removedRef.current = null;
-    const neighbour = rows[Math.min(removed.at, rows.length - 1)];
-    (neighbour ? document.getElementById(removeId(neighbour.id)) : document.getElementById(ADD_ID))?.focus();
-    // `removing`: the list may have lost the row while the dialog was still open.
-  }, [grants.data, grants.isError, removing]);
+  // The removed row takes the "Odebrat" the dialog would return focus to (useListFocus). React Aria's own return (a
+  // frame after the dialog closes) only acts on <body>, so it does not fight this. When the list cannot be reloaded,
+  // its error notice replaces the rows: the add button.
+  const markRemoved = useListFocus(grants.data, {
+    idOf: grantId,
+    buttonId: removeId,
+    fallbackId: ADD_ID,
+    failed: grants.isError,
+    // The list may have lost the row while the dialog was still open.
+    also: removing,
+  });
   // #441: once a pressed "Zkusit znovu" has brought the data, the keyboard goes to the heading (after one that failed
   // again, to the new button), not to <body>; nothing moves while it is pending (useRetryFocus).
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -144,42 +137,41 @@ export function CourseAccess({
   const closeRemove = () => {
     // The row left the list while the dialog was open: its button cannot take the keyboard back.
     if (removing && (grants.isError || !grants.data?.some((g) => g.id === removing.id)))
-      removedRef.current = { id: removing.id, at: -1 };
+      markRemoved({ id: removing.id, at: -1 });
     setRemoving(null);
   };
 
-  const confirmRemove = async () => {
-    if (!removing) return;
-    setRemoveError('');
-    if (!navigator.onLine) return setRemoveError(t('left.offline'));
-    /** `gone`: the server holds no such grant and did not say that this press removed it. */
-    const removed = async (gone = false) => {
-      removedRef.current = { id: removing.id, at: (grants.data ?? []).findIndex((g) => g.id === removing.id) };
-      showToast(
-        gone ? { tone: 'info', title: t('access.remove.gone') } : { tone: 'success', title: t('access.remove.done') },
-      );
-      setRemoving(null);
-      await reload();
-    };
-    const send = async () => {
-      try {
-        await deleteCourseAccessGrant(courseId, removing.id);
-        await removed();
-      } catch (error) {
-        // A 404 is also the answer to whoever may no longer see the course: the list tells which it is.
-        const gone = isApiError(error) && error.status === 404;
-        if (!gone && !unanswered(error)) return setRemoveError(problemText(error));
-        // #679: the list is read again; without the grant there, it was removed.
-        // eslint-disable-next-line mish/no-dropped-rejection -- without the list the outcome is said to be unknown below
-        const found = await listCourseAccessGrants(courseId).catch(() => undefined);
-        if (found && !found.some((g) => g.id === removing.id)) return await removed(gone);
-        if (gone) return setRemoveError(problemText(error));
-        setRemoveError(`${t('access.remove.unknown')}. ${t('left.checkState')}`);
-        void reload();
-      }
-    };
-    void removal.run(send);
-  };
+  const confirmRemove = () =>
+    removal.write(t('left.offline'), ({ id }) => {
+      /** `gone`: the server holds no such grant and did not say that this press removed it. */
+      const removed = async (gone: boolean) => {
+        markRemoved({ id, at: (grants.data ?? []).findIndex((g) => g.id === id) });
+        showToast(
+          gone ? { tone: 'info', title: t('access.remove.gone') } : { tone: 'success', title: t('access.remove.done') },
+        );
+        setRemoving(null);
+        await reload();
+      };
+      // A 404 is also the answer to whoever may no longer see the course: the list tells which it is.
+      const isGone = (error: unknown) => isApiError(error) && error.status === 404;
+      return {
+        send: () => deleteCourseAccessGrant(courseId, id),
+        unsure: (error) => isGone(error) || unanswered(error),
+        holds: async () => {
+          // #679: the list is read again; without the grant there, it was removed.
+          // eslint-disable-next-line mish/no-dropped-rejection -- without the list the outcome is said to be unknown below
+          const found = await listCourseAccessGrants(courseId).catch(() => undefined);
+          return !!found && !found.some((g) => g.id === id);
+        },
+        done: (answer) => removed('lost' in answer && isGone(answer.lost)),
+        unknown: (error) => {
+          if (isGone(error)) return setRemoveError(problemText(error));
+          setRemoveError(`${t('access.remove.unknown')}. ${t('left.checkState')}`);
+          void reload();
+        },
+        refused: (error) => setRemoveError(problemText(error)),
+      };
+    });
 
   const list = grants.data ?? [];
   // Only when a grant's group was not found and pages were left unread.
@@ -296,11 +288,7 @@ export function CourseAccess({
             <Button variant="secondary" onPress={closeRemove}>
               {t('access.remove.cancel')}
             </Button>
-            <Button
-              isPending={removal.pending !== null}
-              pendingLabel={t('access.remove.pending')}
-              onPress={() => void confirmRemove()}
-            >
+            <Button isPending={removal.pending} pendingLabel={t('access.remove.pending')} onPress={confirmRemove}>
               {t('access.remove.confirm')}
             </Button>
           </>
