@@ -10,18 +10,16 @@ import {
   conflictFor,
   defaultLabel,
   failedNamesakes,
-  takingOver,
-  textureOf,
   type Conflict,
   type FileEntry,
   type GlbTextureMode,
 } from './files';
 import { isTooSlow } from './fileText';
+import { resolvePlacement, type ConflictAnswer } from './placement';
 
 export const UPLOAD_URL = '/api/models/uploads';
 
-/** How the teacher answered a conflict dialog. */
-export type ConflictAnswer = 'replace' | 'keep' | 'additional';
+export type { ConflictAnswer };
 
 export interface PendingConflict {
   conflict: Conflict;
@@ -264,67 +262,33 @@ export function useUploads(
       idempotencyKey: newKey(),
       label: defaultLabel(file.name),
     };
-    // A replacement takes its predecessor's place: the first picture is the main texture, so the order matters.
-    let at = Infinity;
     // A refused or failed file of the same name gives way without a question; what else is there is asked about.
     const spent = failedNamesakes(entriesRef.current, file.name);
-    const others = () => entriesRef.current.filter((e) => !spent.some((old) => old.key === e.key));
-    const found = conflictFor(others(), candidate, modeRef.current);
+    const others = entriesRef.current.filter((e) => !spent.some((old) => old.key === e.key));
+    const found = conflictFor(others, candidate, modeRef.current);
     const choice = found ? await ask({ conflict: found, fileName: file.name }) : undefined;
-    // Keeping what is there, also by closing the question (#827): the new file is not added.
-    if (found && choice === 'keep') {
-      setSettled({ key: (found.kind === 'glb-textures' ? found.model : found.existing).key });
+    const placement = resolvePlacement({
+      entries: entriesRef.current,
+      candidate,
+      spent,
+      found,
+      choice,
+      mode: modeRef.current,
+    });
+    if ('keep' in placement) {
+      setSettled({ key: placement.keep });
       return unpick(key);
     }
-    const old = spent[0];
-    if (old) {
-      at = entriesRef.current.findIndex((e) => e.key === old.key);
-      candidate = takingOver(candidate, old);
-      // The answer about a GLB's own texture holds for the corrected model file too.
-      // By the name: an empty or unreadable file says no type, and the answer goes on to the next try.
-      const isModel = /\.(glb|obj)$/i.test(file.name);
-      if (isModel && modeRef.current !== 'undecided') candidate = { ...candidate, answer: modeRef.current };
-    }
-    if (found) {
-      if (found.kind === 'glb-textures') {
-        const next = choice === 'additional' ? 'additional' : 'replace';
-        modeRef.current = next;
-        setMode(next);
-      } else {
-        const { existing } = found;
-        at = others().findIndex((e) => e.key === existing.key);
-        const type = candidate.check.type;
-        // A stored model takes along the mode "Odebrat" is to bring back.
-        const stored = existing.stored
-          ? found.kind === 'second-model'
-            ? { ...existing, restoreMode: modeRef.current }
-            : existing
-          : existing.replaced;
-        const { uploadId, standsFor = [] } = existing;
-        if (stored) candidate = { ...candidate, replaced: stored };
-        candidate = { ...candidate, standsFor: uploadId ? [uploadId, ...standsFor] : standsFor };
-        const before = [existing.key, ...(existing.tookPlaceOf ?? []), ...(candidate.tookPlaceOf ?? [])];
-        candidate = { ...candidate, tookPlaceOf: before };
-        if (found.kind === 'second-model')
-          // The answer in force; one given earlier holds while there is nothing to ask about.
-          candidate = { ...candidate, answer: modeRef.current === 'undecided' ? existing.answer : modeRef.current };
-        if (type === 'png' || type === 'jpeg') {
-          // The replacement keeps the name for students; the areas file follows it (`replaced`).
-          candidate = { ...candidate, label: existing.label };
-        } else if (type === 'csv') {
-          const texture = textureOf(existing);
-          if (texture) candidate = { ...candidate, csvOf: texture };
-        }
-        drop(existing.key);
-      }
-    }
-    for (const one of spent) drop(one.key);
-    // `drop` asks a new model file afresh; one with a texture of its own keeps the answer given before (#805).
-    const answered = candidate.answer;
-    if (answered && candidate.check.type === 'glb' && (candidate.check.embeddedTextures ?? 0) > 0) {
-      modeRef.current = answered;
-      setMode(answered);
-    }
+    const applyMode = (next: GlbTextureMode | undefined) => {
+      if (!next) return;
+      modeRef.current = next;
+      setMode(next);
+    };
+    applyMode(placement.mode);
+    for (const one of placement.removed) drop(one);
+    applyMode(placement.modeAfter);
+    const { at } = placement;
+    candidate = placement.candidate;
     // At once too: the next file is judged against it, maybe before React has run the update.
     entriesRef.current = entriesRef.current.toSpliced(at, 0, candidate);
     setEntries((all) => {
