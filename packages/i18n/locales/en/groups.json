@@ -107,8 +107,8 @@
       "required": "Enter a group name.",
       "done": "The group is saved.",
       "conflict": {
-        "title": "Someone changed the group meanwhile",
-        "text": "Someone else saved the group first. Your changes were not saved, so that theirs are not overwritten.",
+        "title": "The group has changed meanwhile",
+        "text": "{who, select, self {You saved the group in another window first. These changes were not saved, so those are not overwritten.} named {{name} saved the group first. Your changes were not saved, so that theirs are not overwritten.} other {Someone else saved the group first. Your changes were not saved, so that theirs are not overwritten.}}",
         "reloadNote": "Loading the current version discards your unsaved changes.",
         "back": "Back to editing",
         "reload": "Load the current version",
@@ -262,10 +262,15 @@
     "submit": "Join",
     "pending": "Joining",
     "done": "Joined the group {name}",
-    "doneText": "The courses your teacher granted to this group are in Courses, the chapters among the chapters.",
     "toCourses": "Go to courses",
     "another": "Join with another code",
-    "unknown": "We could not tell whether you have joined the group. The server did not answer. Send the same code again: if you have joined already, it is only confirmed. If the code is refused, ask your teacher whether you are in the group."
+    "unknown": "We could not tell whether you have joined the group. The server did not answer. Send the same code again: if you have joined already, it is only confirmed. If the code is refused, ask your teacher whether you are in the group.",
+    "teacher": "Teacher: {name}",
+    "opened": "The group has opened for you:",
+    "chapters": "Chapters",
+    "courses": "Courses",
+    "notRead": "What the group opened to you could not be loaded now. Look in Courses and Chapters.",
+    "nothing": "The group has not opened any chapter or course for you yet. Once your teacher shares something, you will find it in Courses and among the chapters."
   },
   "left": {
     "notCreated": "The group was not created",

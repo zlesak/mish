@@ -77,6 +77,22 @@ export function accessGrantFilter(
   } as Filter<ChapterDocument>;
 }
 
+/** An active grant of the chapter to this group (CRS-047), whoever asks: always ANDed with a read filter. */
+export function groupGrantFilter(groupId: string, now: Date): Filter<ChapterDocument> {
+  return {
+    accessGrants: {
+      $elemMatch: {
+        'target.type': 'group',
+        'target.groupId': groupId,
+        $and: [
+          { $or: [{ validFrom: null }, { validFrom: { $lte: now } }] },
+          { $or: [{ validTo: null }, { validTo: { $gte: now } }] },
+        ],
+      },
+    },
+  } as Filter<ChapterDocument>;
+}
+
 /** Whether a grant of the chapter can depend on group membership (else the loader need not read the groups). */
 export function hasGroupGrant(doc: Pick<ChapterDocument, 'accessGrants'>): boolean {
   return doc.accessGrants.some((g) => g.target.type === 'group');

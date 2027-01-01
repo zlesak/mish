@@ -1,7 +1,7 @@
 import { CREDIT_MAX } from '@mish/content/credit';
 import { ObjectId } from 'mongodb';
 import { z } from 'zod';
-import { SUBJECT_MAX_LENGTH, subjectSchema, type Problem } from '@mish/service-kit';
+import { SUBJECT_MAX_LENGTH, subjectSchema, type Problem, type LastSave } from '@mish/service-kit';
 import { queryText } from '../../shared/query-text';
 import type { AreaMapping, DerivedTexture, InputFileDesc, ModelFileNode, UploadedFileType } from '@mish/model-files';
 import { queryValues } from '../../shared/query-values';
@@ -61,6 +61,8 @@ export interface ModelDocument {
   created: Date;
   updated: Date;
   version: number;
+  /** Who wrote `version` (named in a save conflict); absent where nobody did. */
+  lastSave?: LastSave;
   /** The current file tree; null until the first model-processing succeeds. */
   files: ModelFileNode | null;
   /** Every stored file id of `files`, plus `viewerFileId` (FILE-019 checks a download against it). */

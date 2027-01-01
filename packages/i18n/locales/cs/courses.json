@@ -112,8 +112,8 @@
     "created": "Kurz je založený jako koncept",
     "saved": "Kurz je uložený",
     "conflict": {
-      "title": "Kurz mezitím někdo změnil",
-      "text": "Někdo jiný kurz uložil dřív než vy. Vaše uložení se neprovedlo, aby se jeho změny nepřepsaly.",
+      "title": "Kurz se mezitím změnil",
+      "text": "{who, select, self {Kurz jste mezitím uložili vy v jiném okně. Toto uložení se neprovedlo, aby se ty změny nepřepsaly.} named {Mezitím kurz uložil jiný uživatel: {name}. Vaše uložení se neprovedlo, aby se tyto změny nepřepsaly.} other {Někdo jiný kurz uložil dřív než vy. Vaše uložení se neprovedlo, aby se jeho změny nepřepsaly.}}",
       "reloadNote": "Načtením aktuální verze o své neuložené změny přijdete.",
       "back": "Zpět k úpravám",
       "reload": "Načíst aktuální verzi",
@@ -332,14 +332,13 @@
     "target": {
       "all": "Všichni přihlášení",
       "group": "Skupina {name}",
-      "groupHidden": "Skupina jiného učitele",
       "user": "Student {name}",
       "userUnknown": "Student …{tail}",
-      "groupUnnamed": "Skupina (název není k dispozici)",
       "groupOwned": "Skupina {name} (vlastní {owner})",
       "members": "{target} ({count, plural, one {# student} few {# studenti} other {# studentů}})",
-      "groupsHidden": "{count, plural, one {# skupina jiného učitele} few {# skupiny jiných učitelů} other {# skupin jiných učitelů}}",
-      "groupsUnnamed": "{count, plural, one {# skupina bez dostupného názvu} few {# skupiny bez dostupného názvu} other {# skupin bez dostupného názvu}}"
+      "groupOwnerUnknown": "Skupina {name} (vlastník není známý)",
+      "groupGone": "Smazaná skupina",
+      "groupsGone": "{count, plural, one {# smazaná skupina} few {# smazané skupiny} other {# smazaných skupin}}"
     },
     "interval": {
       "always": "Bez omezení",
@@ -361,9 +360,10 @@
       "unknown": "Nepodařilo se zjistit, jestli bylo zpřístupnění odebráno",
       "gone": "Zpřístupnění už neexistuje, seznam je znovu načtený.",
       "chapters": "Kdo je nemá zpřístupněné jinak, přijde o kapitoly {names}.",
-      "foreignGroup": "Skupina není vaše, znovu ji zpřístupnit nemůžete.",
+      "foreignGroup": "Skupinu vlastní {owner}. Není vaše, znovu ji zpřístupnit nemůžete.",
       "later": "Kapitoly {names} se mají otevřít až od {date}. Kdo je nemá zpřístupněné jinak, ten je nedostane.",
-      "over": "Zpřístupnění už skončilo, o žádnou kapitolu tím nikdo nepřijde."
+      "over": "Zpřístupnění už skončilo, o žádnou kapitolu tím nikdo nepřijde.",
+      "foreignGroupUnknown": "Skupina není vaše a její vlastník není známý. Znovu ji zpřístupnit nemůžete."
     },
     "reach": {
       "count": "Platí pro {reached} z {total, plural, one {# kapitoly} few {# kapitol} other {# kapitol}}",

@@ -233,7 +233,9 @@ export const ChapterOwnerChangeKeepPreviousOwnerAs = {
 /**
  * Hodnota `version` z naposledy načtené verze entity. Server změnu provede jen tehdy,
  * když se shoduje s aktuální verzí (atomicky se zápisem); jinak nic nezmění a vrátí
- * `409` s kódem `VERSION_CONFLICT` a `params.currentVersion`.
+ * `409` s kódem `VERSION_CONFLICT` a `params.currentVersion`. Ví-li se, kdo aktuální verzi uložil, nese
+ * odpověď i `params.savedBySelf: true` (volající sám, například v jiném okně), nebo `params.savedByName`
+ * (zobrazované jméno známého uživatele). Odpověď dostane jen ten, komu zápis oprávnění dovolilo.
  * @minimum 1
  */
 export type ExpectedVersion = number;
@@ -592,12 +594,19 @@ export type ChapterAccessGrant = AccessGrantInput & {
   /** Platí právě teď (uvnitř intervalu od–do). */
   readonly active?: boolean;
   /**
-   * Jen u cíle `group` (v1.1, V11-7): název skupiny z modulu `courses`; `null` = skupina už neexistuje
-   * (CRS-020), nebo ji volající nevidí – cizí skupina učitele, správce vidí název každé (CRS-019). Neutrální
-   * popisek ukáže UI.
+   * Jen u cíle `group` (v1.1, V11-7): název skupiny z modulu `courses`, i cizí (CRS-019: výpis čtou jen ti,
+   * kdo smějí zpřístupnění kapitoly spravovat); `null` = skupina už neexistuje (CRS-020). Neutrální popisek
+   * ukáže UI.
    * @nullable
    */
   readonly groupName?: string | null;
+  /**
+   * Jen u cíle `group`, jejíž vlastník není volající: zobrazované jméno vlastníka; `null` = není mezi
+   * známými uživateli. U vlastní a u neexistující skupiny pole chybí. Členy, kód ani popis skupiny
+   * zpřístupnění nenese a skupina se jím neotevírá (CRS-019).
+   * @nullable
+   */
+  readonly groupOwnerName?: string | null;
   /**
    * Jen u cíle `user` (zlesak/mish#234, aditivní): zobrazované jméno uživatele z modulu `users`, aby UI
    * neukazovalo jen id. Žádný další osobní údaj (login, e-mail, role). `null` = uživatel se ještě nepřihlásil

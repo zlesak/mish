@@ -1813,7 +1813,7 @@ describe('a failed publish after a saved edit (#525)', () => {
       server = { ...server, name: 'Koule od Dany', version: 2 };
       await press(user, 'form.publish');
       const dialog = await conflictDialog();
-      expect(dialog.textContent).toContain(t('conflict.text', { name: 'Koule' }));
+      expect(dialog.textContent).toContain(t('conflict.text', { name: 'Koule', who: 'other' }));
       expect(server.state).toBe('draft');
     });
 

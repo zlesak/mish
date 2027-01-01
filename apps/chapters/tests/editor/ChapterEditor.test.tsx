@@ -653,7 +653,8 @@ describe('creating a chapter (#25, #50)', () => {
       // Dana's version 2: a write over version 1 is refused. Late enough for the editor to be the chapter's by then.
       if (init?.method === 'PUT') {
         await new Promise((resolve) => setTimeout(resolve, 200));
-        return problem(409, 'VERSION_CONFLICT');
+        const params = { savedByName: 'Dana' };
+        return json({ type: 'about:blank', title: 'x', status: 409, code: 'VERSION_CONFLICT', params }, 409);
       }
       return json({ ...((await response.json()) as object), name: 'Od Dany', version: 2 });
     });
@@ -668,6 +669,7 @@ describe('creating a chapter (#25, #50)', () => {
     await user().type(name(), ' dál');
     await save();
     const dialog = await screen.findByRole('alertdialog', { name: t('editor.conflict.title') });
+    expect(within(dialog).getByText(t('editor.conflict.text', { who: 'named', name: 'Dana' }))).toBeTruthy();
     // The text is kept, and the dialog says so.
     expect(within(dialog).getByText(t('editor.conflict.reloadNote'))).toBeTruthy();
     expect(written('alice-sub:chapter:new1')).toMatchObject({ kept: true });
@@ -3016,7 +3018,7 @@ describe('what the editor says after a publish that did not end well', () => {
     await user().type(nameField(), ' moje');
     await publish();
     const dialog = await screen.findByRole('alertdialog', { name: t('editor.conflict.title') });
-    expect(dialog.textContent).toContain(t('editor.publishConflict.text'));
+    expect(dialog.textContent).toContain(t('editor.publishConflict.text', { who: 'other' }));
     expect(failedTitle()).toBeNull();
     await user().click(within(dialog).getByRole('button', { name: t('editor.conflict.reload') }));
     await waitFor(() => expect(nameField().value).toBe('Cizí'));
@@ -3041,7 +3043,7 @@ describe('what the editor says after a publish that did not end well', () => {
     updateStatus = 409;
     await user().click(screen.getByRole('button', { name: t('editor.actions.saveDraft') }));
     expect((await screen.findByRole('alertdialog', { name: t('editor.conflict.title') })).textContent).toContain(
-      t('editor.conflict.text'),
+      t('editor.conflict.text', { who: 'other' }),
     );
   });
 
@@ -3756,7 +3758,7 @@ describe('text typed while a save runs, and a save without an answer (#590, #583
     async ({ reply, notice }) => {
       publish = reply;
       await createAndType(confirmPublish);
-      expect(await screen.findByText(t(notice))).toBeTruthy();
+      expect(await screen.findByText(t(notice, { who: 'other' }))).toBeTruthy();
       if (notice === 'editor.publishConflict.text') await press('editor.conflict.back');
       expect(nameField().value).toBe('Nová dál');
       await waitFor(() => expect(currentLocation()).toBe('/chapters/new1/edit'), { timeout: 8_000 });

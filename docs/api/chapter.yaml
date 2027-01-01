@@ -1650,9 +1650,16 @@ components:
               type: [string, 'null']
               readOnly: true
               description: |
-                Jen u cíle `group` (v1.1, V11-7): název skupiny z modulu `courses`; `null` = skupina už neexistuje
-                (CRS-020), nebo ji volající nevidí – cizí skupina učitele, správce vidí název každé (CRS-019). Neutrální
-                popisek ukáže UI.
+                Jen u cíle `group` (v1.1, V11-7): název skupiny z modulu `courses`, i cizí (CRS-019: výpis čtou jen ti,
+                kdo smějí zpřístupnění kapitoly spravovat); `null` = skupina už neexistuje (CRS-020). Neutrální popisek
+                ukáže UI.
+            groupOwnerName:
+              type: [string, 'null']
+              readOnly: true
+              description: |
+                Jen u cíle `group`, jejíž vlastník není volající: zobrazované jméno vlastníka; `null` = není mezi
+                známými uživateli. U vlastní a u neexistující skupiny pole chybí. Členy, kód ani popis skupiny
+                zpřístupnění nenese a skupina se jím neotevírá (CRS-019).
             userName:
               type: [string, 'null']
               readOnly: true

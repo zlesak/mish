@@ -16,9 +16,11 @@
   "target": {
     "all": "Všichni přihlášení",
     "group": "Skupina {name}",
-    "groupHidden": "Skupina jiného učitele",
     "user": "Student {name}",
-    "userUnknown": "Student (ID …{tail})"
+    "userUnknown": "Student (ID …{tail})",
+    "groupOwned": "Skupina {name} (vlastní {owner})",
+    "groupOwnerUnknown": "Skupina {name} (vlastník není známý)",
+    "groupGone": "Smazaná skupina"
   },
   "interval": {
     "always": "Bez časového omezení",
@@ -48,7 +50,8 @@
     "gone": "Zpřístupnění už neexistuje, seznam je znovu načtený.",
     "inherited": "Toto zpřístupnění je zděděné z kurzu, odebírá se v kurzu.",
     "unknown": "Nepodařilo se zjistit, jestli bylo zpřístupnění odebráno",
-    "foreignGroup": "Skupina není vaše, znovu ji zpřístupnit nemůžete."
+    "foreignGroup": "Skupinu vlastní {owner}. Není vaše, znovu ji zpřístupnit nemůžete.",
+    "foreignGroupUnknown": "Skupina není vaše a její vlastník není známý. Znovu ji zpřístupnit nemůžete."
   },
   "add": {
     "title": "Přidat zpřístupnění",

@@ -2,15 +2,7 @@ import { useTranslation } from 'react-i18next';
 
 /** What a choice with a part of a longer list calls its items (`common:partial`). */
 export type PartialItems =
-  | 'chapters'
-  | 'models'
-  | 'quizzes'
-  | 'teachers'
-  | 'groups'
-  | 'quizzesOnly'
-  | 'groupsOnly'
-  | 'coursesOnly'
-  | 'groupNames';
+  'chapters' | 'models' | 'quizzes' | 'teachers' | 'groups' | 'quizzesOnly' | 'groupsOnly' | 'coursesOnly';
 
 /**
  * The note of a choice that holds only a part of the server's list: "50 of 304, narrow the search"; nothing when it
@@ -46,8 +38,6 @@ export function usePartialNote() {
         return t('partial.groupsOnly', values);
       case 'coursesOnly':
         return t('partial.coursesOnly', values);
-      case 'groupNames':
-        return t('partial.groupNames', values);
     }
   };
 }

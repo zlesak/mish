@@ -37,6 +37,16 @@ export abstract class CourseChapterDirectory {
     groupIdsOf: () => Promise<readonly string[]>,
   ): Promise<ReadonlySet<string>>;
   /**
+   * The published chapters with an active grant to the group that `principal` may read now (CRS-047), by name, at most
+   * `limit`. `groupIdsOf` as in `readableChapterIds`.
+   */
+  abstract openedToGroup(
+    principal: Principal,
+    groupId: string,
+    groupIdsOf: () => Promise<readonly string[]>,
+    limit: number,
+  ): Promise<readonly { readonly id: string; readonly name: string }[]>;
+  /**
    * Name, state, owner and collaborators of the existing chapters among `ids` (any state, no authorization), and with
    * `withGrants` their access grants.
    */

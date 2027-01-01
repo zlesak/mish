@@ -13,9 +13,11 @@ import {
   type Principal,
   type Result,
   noteIdempotentWrite,
+  lastSave,
   versionProblem,
   withTransaction,
 } from '@mish/service-kit';
+import type { GrantedGroup } from '../../shared/grant-group';
 import { literalRegex } from '../../shared/query-text';
 import { KEY_SPAN, type LossCount, type LossTarget } from '../../shared/access-loss';
 import { UsersPublicApi } from '../users';
@@ -50,6 +52,9 @@ const GROUP_SYNCED: AppError = { code: 'GROUP_SYNCED' };
 const GROUP_FULL: AppError = { code: 'GROUP_FULL', params: { maxMembers: MAX_MEMBERS } };
 const GROUP_LIMIT_REACHED: AppError = { code: 'GROUP_LIMIT_REACHED', params: { maxGroups: MAX_GROUPS_PER_OWNER } };
 const JOIN_CODE_INVALID: AppError = { code: 'JOIN_CODE_INVALID' };
+
+/** The most groups `listMyGroups` answers (CRS-046), far above what a student is in. */
+const MAX_MEMBERSHIPS = 100;
 
 /**
  * Groups (course.yaml `/groups/**`, ADR 0007 R60–R62). Authorization happened in the guard (matrix `group.*`, the
@@ -108,6 +113,17 @@ export class GroupsService {
     ]);
     const elements = docs.map(toListView);
     return { total, page: query.page, elements: await this.named(elements, principal) };
+  }
+
+  /** listMyGroups (CRS-046): only the caller's own memberships, each with the owner's name and nothing more. */
+  async memberships(sub: string): Promise<{ id: string; name: string; ownerName: string | null }[]> {
+    const docs = await this.collection
+      .find({ memberIds: sub }, { projection: { name: 1, ownerId: 1 } })
+      .sort({ nameKey: 1, _id: 1 })
+      .limit(MAX_MEMBERSHIPS)
+      .toArray();
+    const names = await this.users.displayNames([...new Set(docs.map((d) => d.ownerId))]);
+    return docs.map((d) => ({ id: d._id, name: d.name, ownerName: names.get(d.ownerId) ?? null }));
   }
 
   /** getGroup and the answer of every write: members with name and login (known users), the code's state. */
@@ -196,13 +212,17 @@ export class GroupsService {
     };
   }
 
-  /** id → name of existing groups among `ids`; with `ownerId` only that owner's groups (access.ts visibleTo). */
-  async names(ids: readonly string[], ownerId?: string): Promise<ReadonlyMap<string, string>> {
+  /**
+   * id → name and owner of the groups among `ids` that exist, of any owner, for the grants of a chapter or course the
+   * caller may manage (CRS-019): the caller authorized that.
+   */
+  async granted(ids: readonly string[]): Promise<ReadonlyMap<string, GrantedGroup>> {
     const unique = [...new Set(ids)];
     if (unique.length === 0) return new Map();
-    const where = ownerId === undefined ? { _id: { $in: unique } } : { _id: { $in: unique }, ownerId };
-    const docs = await this.collection.find(where, { projection: { name: 1 } }).toArray();
-    return new Map(docs.map((d) => [d._id, d.name]));
+    const docs = await this.collection
+      .find({ _id: { $in: unique } }, { projection: { name: 1, ownerId: 1 } })
+      .toArray();
+    return new Map(docs.map((d) => [d._id, { name: d.name, ownerId: d.ownerId }]));
   }
 
   // -------------------------------------------------------------------------------------------------------- writes
@@ -257,7 +277,7 @@ export class GroupsService {
     if (!fields.ok) return fields;
     const after = await this.collection.findOneAndUpdate(
       { _id: current._id, source: 'manual', version: input.version },
-      { $set: { ...fields.value, updated: this.clock() }, $inc: { version: 1 } },
+      { $set: { ...fields.value, updated: this.clock(), ...lastSave(input.version + 1) }, $inc: { version: 1 } },
       { returnDocument: 'after' },
     );
     if (after === null) return err(await this.whyNot(current._id));
@@ -285,7 +305,7 @@ export class GroupsService {
     }
     const after = await this.collection.findOneAndUpdate(
       { _id: current._id, source: 'manual', version },
-      { $set: { ownerId, updated: this.clock() }, $inc: { version: 1 } },
+      { $set: { ownerId, updated: this.clock(), ...lastSave(version + 1) }, $inc: { version: 1 } },
       { returnDocument: 'after' },
     );
     if (after === null) return err(await this.whyNot(current._id));

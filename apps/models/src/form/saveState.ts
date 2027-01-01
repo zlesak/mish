@@ -1,5 +1,6 @@
 // The state of the form's save (#553): what is on its way, how the last write ended, and what the dialogs, the notices
 // and the keyboard are told about it. Pure, so it is tested without React; useModelSave holds the workflow.
+import { type SavedBy } from '@mish/api-client';
 import type { Operation } from '@mish/api-client/operations';
 import type { PendingImpact } from './ImpactDialog';
 
@@ -31,7 +32,7 @@ export interface SaveState {
   /** The dialog of warnings before a publish is open. */
   askPublish: boolean;
   /** Someone else changed the model: `saved` = after this save's edit. */
-  conflict: { saved: boolean } | null;
+  conflict: { saved: boolean; by?: SavedBy } | null;
   impact: PendingImpact | null;
   /** A button to focus. A new object for each time, so the same button is focused again. */
   returnTo: { button: SaveButton } | null;
@@ -63,7 +64,7 @@ export type SaveAction =
   /** A publish that was said to have failed turns out to be stored. */
   | { type: 'publishStored' }
   | { type: 'publishAsked'; open: boolean }
-  | { type: 'conflictMet'; saved: boolean }
+  | { type: 'conflictMet'; saved: boolean; by?: SavedBy }
   | { type: 'conflictDismissed'; button: SaveButton }
   | { type: 'impactAsked'; impact: PendingImpact }
   | { type: 'impactDismissed'; button: SaveButton }
@@ -139,7 +140,7 @@ export function saveStateReducer(state: SaveState, action: SaveAction): SaveStat
     case 'publishAsked':
       return patch(state, { askPublish: action.open });
     case 'conflictMet':
-      return patch(state, { conflict: { saved: action.saved } });
+      return patch(state, { conflict: { saved: action.saved, ...(action.by ? { by: action.by } : {}) } });
     case 'conflictDismissed':
       return patch(state, { conflict: null, returnTo: { button: action.button } });
     case 'impactAsked':

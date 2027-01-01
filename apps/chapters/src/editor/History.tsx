@@ -43,7 +43,7 @@ export interface HistoryProps {
   /** The restore succeeded: the editor starts again from the returned chapter. */
   onRestored: (chapter: Chapter, restoredVersion: number) => void;
   /** 409: the chapter changed meanwhile (the editor's conflict dialog takes over). */
-  onConflict: () => void;
+  onConflict: (error: unknown) => void;
   /**
    * The SAVED chapter's subchapter models (the restore works on the saved chapter): the confirmation names those whose
    * heading the version lacks, since the restore drops them and the history cannot bring them back (CH-043, CH-015).
@@ -175,7 +175,7 @@ interface PreviewProps {
   onAsk: () => void;
   onCancel: () => void;
   onRestored: HistoryProps['onRestored'];
-  onConflict: () => void;
+  onConflict: (error: unknown) => void;
   state: HistoryProps['state'];
   lostRef: HistoryProps['lostRef'];
 }
@@ -236,7 +236,7 @@ function VersionPreview(props: PreviewProps) {
       }
       setRestoring(false);
       if (unknown) setFailure(t('editor.history.unknown'));
-      else if (conflicted) props.onConflict();
+      else if (conflicted) props.onConflict(error);
       else setFailure(t('editor.history.failed', { reason: problemText(error) }));
     }
   }

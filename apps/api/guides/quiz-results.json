@@ -66,7 +66,7 @@
         },
         "items": [
           {
-            "content": "Tlačítko <b>Filtry</b> otevře filtry <b>Kvíz</b>, <b>Kapitola</b>, <b>Student</b>, <b>Skupina</b>, <b>Kurz</b> a <b>Odesláno od</b> a <b>do</b>. Skupina a kurz zúží výsledky na studenty vaší skupiny nebo kurzu; nabízejí se jen vaše skupiny a kurzy.",
+            "content": "Tlačítko <b>Filtry</b> otevře filtry <b>Kvíz</b>, <b>Kapitola</b>, <b>Student</b>, <b>Skupina</b>, <b>Kurz</b> a <b>Odesláno od</b> a <b>do</b>. Skupina a kurz zúží výsledky na studenty vaší skupiny nebo kurzu; nabízejí se jen vaše skupiny a kurzy. Skupiny jiných učitelů tu chybí, protože je vidí jen oni a správce.",
             "meta": {},
             "items": []
           }
