@@ -31,9 +31,11 @@ export interface EditorActionBarProps {
   onCancel: () => void;
   onTogglePreview: () => void;
   onSave: (intent: SaveIntent) => void;
+  /** "Zrušit publikování", offered on a published chapter to whoever may publish it. */
+  onUnpublish: () => void;
 }
 
-/** The editor's bar: the chapter's state, cancel and preview, save and publish. */
+/** The editor's bar: the chapter's state, cancel and preview, save, publish and unpublish. */
 export function EditorActionBar(props: EditorActionBarProps) {
   const { editing, published, saving, previewing, onCancel, onTogglePreview, onSave } = props;
   const { t } = useTranslation('chapters');
@@ -98,6 +100,26 @@ export function EditorActionBar(props: EditorActionBarProps) {
             </Button>
           ),
         },
+        ...(published && props.manages
+          ? [
+              {
+                id: 'unpublish',
+                label: t('editor.unpublish.open'),
+                onAction: props.onUnpublish,
+                isDisabled: saving !== null,
+                control: (
+                  <Button
+                    variant="quiet"
+                    data-opens="unpublish"
+                    isDisabled={saving !== null}
+                    onPress={props.onUnpublish}
+                  >
+                    {t('editor.unpublish.open')}
+                  </Button>
+                ),
+              },
+            ]
+          : []),
       ]}
     >
       {published ? null : (
