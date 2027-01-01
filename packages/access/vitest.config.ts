@@ -1,7 +1,7 @@
 import { defineConfig } from 'vitest/config';
 import { withCiTimeouts } from '../../vitest.ci.js';
 
-// Pure helpers here; the form itself is tested where it is used (the chapter's access panel, the course's access).
+// The helpers run in node; the form and the hooks name jsdom in their files.
 export default defineConfig({
   test: withCiTimeouts({ environment: 'node', include: ['tests/**/*.test.{ts,tsx}'] }),
 });
