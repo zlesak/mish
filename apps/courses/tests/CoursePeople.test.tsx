@@ -441,12 +441,27 @@ describe('the questions say what the line says', () => {
     return screen.findByRole('alertdialog');
   };
 
+  // The chapter's own accesses are not read here: a published chapter of a published course may have readers anyway.
   it.each([
-    ['a draft chapter of a granted course', 'Kůra', undefined],
     ['a chapter the course grants to nobody', 'Kmen', undefined],
     ['a chapter whose only access is over', 'Mozeček', ended],
-  ])('%s goes at once: nobody loses it', async (_, name, list) => {
+  ])('%s of a published course is asked about all the same', async (_, name, list) => {
     if (list) grants = list;
+    const user = await ready();
+    await user.click(removeChapter(name));
+    const dialog = await screen.findByRole('alertdialog');
+    expect(dialog.textContent).toContain(t('editor.chapters.removeDialog.leaves'));
+    expect(dialog.textContent).toContain(t('editor.chapters.removeDialog.later'));
+    expect(dialog.textContent).not.toContain(t('editor.chapters.removeDialog.access'));
+    await user.click(within(dialog).getByRole('button', { name: t('editor.chapters.removeDialog.keep') }));
+    expect(rows()).toHaveLength(3);
+  });
+
+  it.each([
+    ['a draft chapter of a published course', 'published' as const, 'Kůra'],
+    ['a chapter a draft course grants to nobody', 'draft' as const, 'Kmen'],
+  ])('%s goes at once: nobody loses it', async (_, state, name) => {
+    course = { ...baseCourse(), state };
     const user = await ready();
     await user.click(removeChapter(name));
     expect(screen.queryByRole('alertdialog')).toBeNull();
@@ -459,6 +474,7 @@ describe('the questions say what the line says', () => {
     await user.click(removeChapter('Mozeček'));
     const dialog = await screen.findByRole('alertdialog');
     expect(dialog.textContent).toContain(t('editor.chapters.removeDialog.accessLater', { date: day() }));
+    expect(dialog.textContent).toContain(t('editor.chapters.removeDialog.leaves'));
     expect(dialog.textContent).not.toContain(t('editor.chapters.removeDialog.gone'));
     expect(dialog.textContent).not.toContain(t('editor.chapters.removeDialog.access'));
   });
@@ -473,6 +489,15 @@ describe('the questions say what the line says', () => {
     dialog = await grantRemoval(user);
     expect(dialog.textContent).toContain(t('access.remove.later', { date: day(), names: 'Mozeček' }));
     expect(dialog.textContent).not.toContain(t('access.remove.chapters', { names: 'Mozeček' }));
+  });
+
+  it('chapters that open on different days: the one day is said to be the earliest', async () => {
+    grants = [...toCome, grant('b', { unreachedChapterIds: ['c1'], validFrom: '2099-05-01T00:00:00Z' })];
+    const user = await open();
+    await screen.findByRole('list', { name: t('access.list') });
+    const dialog = await deletion(user);
+    await waitFor(() => expect(dialog.textContent).toContain(`nejdřív od ${day()}`));
+    expect(dialog.textContent).toContain('„Mozeček“, „Kmen“');
   });
 
   it('access that is over: nothing of the chapters is said lost', async () => {

@@ -172,15 +172,6 @@ export function TeacherActions({
           {t('detail.teacher.delete')}
         </Button>
       ) : null}
-      {/* Results stay with the quiz's owner (ASM-055): said where a colleague would look for them. Her name is the
-          author's while she still owns the quiz; the quiz carries no owner's name. */}
-      {viewer.isTeacher && !manage ? (
-        <p className={styles.whoSees}>
-          {quiz.creatorName && quiz.creatorId === quiz.ownerId
-            ? t('detail.teacher.resultsOwner.named', { name: quiz.creatorName })
-            : t('detail.teacher.resultsOwner.unnamed')}
-        </p>
-      ) : null}
       {manage && quiz.state !== 'published' ? (
         <p id={whoId} className={styles.whoSees}>
           {quiz.chapterId ? (

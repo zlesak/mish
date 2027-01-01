@@ -590,7 +590,10 @@ describe('the results of a colleague’s quiz stay with its owner', () => {
 
   it('says it without a name after a change of the owner', async () => {
     await show({ ownerId: 'eva-sub', creatorId: 'dana-sub', creatorName: 'Dana' });
-    expect(screen.getByText(t('detail.teacher.resultsOwner.unnamed'))).toBeTruthy();
+    const note = screen.getByText(t('detail.teacher.resultsOwner.unnamed'));
+    // A line of the page's body, not among the header's actions, which would narrow it to a word a line.
+    const panel = screen.getByRole('heading', { name: t('detail.about') }).closest('section')!;
+    expect(note.parentElement).toBe(panel.parentElement!.parentElement);
   });
 
   it('says nothing to the owner', async () => {

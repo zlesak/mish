@@ -155,7 +155,8 @@
         "close": "Zavřít",
         "keep": "Ponechat",
         "confirm": "Odebrat z kurzu",
-        "accessLater": "Zpřístupnění kurzu ji otevírá až od {date}. Kdo by ji od té doby četl jen díky němu, ten ji nedostane."
+        "accessLater": "Zpřístupnění kurzu ji otevírá až od {date}. Kdo by ji od té doby četl jen díky němu, ten ji nedostane.",
+        "leaves": "Z kurzu zmizí i těm, kdo ji čtou díky jinému zpřístupnění. Samotnou kapitolu číst dál mohou."
       }
     },
     "pending": "Ukládám",
@@ -172,7 +173,7 @@
         "grants": "Zpřístupnění kurzu: {targets}",
         "access": "Přístup z kurzu ke kapitolám {names}. Kdo je nemá zpřístupněné jinak, přestane je číst.",
         "accessUnknown": "Přístup ke kapitolám získaný jen z tohoto kurzu",
-        "accessLater": "Přístup ke kapitolám {names}, který měl kurz otevřít od {date}"
+        "accessLater": "Přístup ke kapitolám {names}, který měl kurz otevřít nejdřív od {date}"
       },
       "stays": {
         "chapters": "Kapitoly a jejich vlastní zpřístupnění",

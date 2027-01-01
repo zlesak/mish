@@ -406,14 +406,17 @@ function EditorForm({
     // Nobody reads a draft.
     if (!savedIds.includes(chapter.chapterId) || chapter.state === 'draft') return null;
     const later = t('editor.chapters.removeDialog.later');
-    const gone = stored?.state === 'published' ? [t('editor.chapters.removeDialog.gone')] : [];
+    const published = stored?.state === 'published';
+    const gone = published ? [t('editor.chapters.removeDialog.gone')] : [];
     if (!freshGrants) return [...gone, t('editor.chapters.removeDialog.access'), later];
     const given = gives(chapter, freshGrants, now);
-    if (given.when === 'never') return null;
+    // Students may read it by its own access, which is not read here: it leaves the course for them too.
+    const leaves = published ? [t('editor.chapters.removeDialog.leaves')] : [];
+    if (given.when === 'never') return published ? [...leaves, later] : null;
     return [
       ...(given.when === 'now'
         ? [...gone, t('editor.chapters.removeDialog.access')]
-        : [t('editor.chapters.removeDialog.accessLater', { date: format.date(given.from) })]),
+        : [...leaves, t('editor.chapters.removeDialog.accessLater', { date: format.date(given.from) })]),
       t('editor.chapters.removeDialog.targets', { targets: targetList(given.grants) }),
       later,
     ];
