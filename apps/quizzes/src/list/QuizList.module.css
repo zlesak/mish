@@ -1,16 +1,4 @@
 /* The quizzes listing (board KvizyVypis); the rows are @mish/ui/entity-row. */
-.pager {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--mish-space-3);
-  align-items: center;
-  justify-content: space-between;
-}
-
-.range {
-  margin: 0;
-  color: var(--mish-color-ink-muted);
-}
 
 /*
  * The room of "Naposledy 86 %", filled or not. It comes before the other badges, so that they stay at the end of the

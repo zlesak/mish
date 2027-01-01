@@ -70,20 +70,6 @@
   line-height: var(--mish-text-small-line-height);
 }
 
-/* "1–20 z 45" under the listing (as the chapters' listing). */
-.range {
-  margin: 0;
-  color: var(--mish-color-ink-muted);
-}
-
-.pager {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--mish-space-3);
-  align-items: center;
-  justify-content: space-between;
-}
-
 .card {
   display: grid;
   gap: var(--mish-space-4);

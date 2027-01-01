@@ -1,18 +1,18 @@
 // `/quizzes/:quizId/results/students` (#1000): one row for a student of the quiz, with the last and the best result and
 // the number of attempts; the attempts themselves after opening the row. The server groups, searches, sorts and pages
 // (`listQuizResultStudents`); who sees which attempt is its decision, the same as in the list of results.
-import { Fragment, useId, useState, type ComponentType, type ReactNode } from 'react';
+import { Fragment, useId, useState, type ComponentType } from 'react';
 import { keepPreviousData } from '@tanstack/react-query';
-import { Link, useParams, useSearchParams } from 'react-router';
+import { Link, useParams } from 'react-router';
 import { useListQuizResults, useListQuizResultStudents, type QuizResultStudent } from '@mish/api-client/assessment';
-import { MAX_SEARCH_TEXT, shortenQuery } from '@mish/api-client';
 import { useFormat, useTranslation } from '@mish/i18n';
 import type { RemotePageProps } from '@mish/mf-config/contract';
+import { ListingBody } from '@mish/remote-kit/listing-body';
+import { useListing } from '@mish/remote-kit/use-listing';
 import { Button, linkButtonClass } from '@mish/ui/button';
 import { EmptyState } from '@mish/ui/empty-state';
-import { FilterBar, SearchNotice, useFilterState, useSearchShortenedText } from '@mish/ui/filter-bar';
-import { LazySection, lazyRetry, Notification, usePageRetryFocus } from '@mish/ui/notification';
-import { Pagination } from '@mish/ui/pagination';
+import { FilterBar, SearchNotice } from '@mish/ui/filter-bar';
+import { LazySection, lazyRetry, Notification } from '@mish/ui/notification';
 import { ScrollRegion } from '@mish/ui/scroll-region';
 import { Skeleton } from '@mish/ui/skeleton';
 import { StatusBadge } from '@mish/ui/status-badge';
@@ -21,7 +21,7 @@ import { gradeOf, gradeTone, type Grade } from '../common/grade';
 import { useQuizNames } from '../common/useChapterNames';
 import { useViewer } from '../common/viewer';
 import { hrefs } from '../routes';
-import { filterSchema, pageOf, PAGE_SIZE, sorts, studentsParams, type StudentFilters } from './filters';
+import { filterSchema, PAGE_SIZE, sorts, studentsParams, type StudentFilters } from './filters';
 import styles from './Students.module.css';
 
 const OverviewScope = lazyRetry(() => import('../overview/OverviewScope'));
@@ -37,135 +37,25 @@ export function QuizStudentsPage({
 }) {
   const { t } = useTranslation('quiz-results');
   const problemText = useProblemText('quiz-results');
-  const shortenedText = useSearchShortenedText();
   const viewer = useViewer();
   const captionId = useId();
   const { quizId = '' } = useParams();
-  const [params, setParams] = useSearchParams();
-  const filters = useFilterState(filterSchema, [params, setParams]);
-  const { values } = filters;
+  const { values, update, page, pageHref, searchNotice } = useListing(filterSchema, {
+    path: hrefs.students(basePath, quizId),
+  });
   const query = useListQuizResultStudents(studentsParams(quizId, values), {
     query: { placeholderData: keepPreviousData },
   });
   const name = useQuizNames([quizId])(quizId);
-  const retryFocus = usePageRetryFocus(query.data !== undefined, query.isError && !query.data);
-  const update = (patch: Partial<StudentFilters>, typing = false) => filters.update({ ...patch, page: '' }, { typing });
 
   const total = query.data?.total ?? 0;
-  const page = pageOf(values);
-  const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
-  const rows = query.data?.elements ?? [];
   const narrowed = values.q !== '' || values.group !== '' || values.course !== '';
-  const pageHref = (n: number) => {
-    const next = new URLSearchParams(params);
-    if (n > 1) next.set('page', String(n));
-    else next.delete('page');
-    return next.size > 0 ? `?${next.toString()}` : hrefs.students(basePath, quizId);
-  };
-
   const sortLabels = {
     userName: t('students.sort.userName'),
     lastSubmitted: t('students.sort.lastSubmitted'),
     bestPercentage: t('students.sort.bestPercentage'),
     lastPercentage: t('students.sort.lastPercentage'),
   };
-
-  let body: ReactNode;
-  if (query.isError && !query.data) {
-    body = (
-      <Notification
-        tone="danger"
-        title={t('students.error')}
-        action={
-          <Button
-            variant="secondary"
-            id={retryFocus.retryId}
-            onPress={(event) => retryFocus.arm(event.target, query.refetch())}
-          >
-            {t('common.retry')}
-          </Button>
-        }
-      >
-        {problemText(query.error)}
-      </Notification>
-    );
-  } else if (query.isPending) {
-    body = <Skeleton label={t('students.loading')} rows={4} variant="row" />;
-  } else if (rows.length === 0 && total > 0) {
-    body = (
-      <EmptyState
-        kind="no-match"
-        title={t('results.pastEnd.title')}
-        description={t('results.pastEnd.text')}
-        action={<Link to={pageHref(pageCount)}>{t('results.pastEnd.link', { page: pageCount })}</Link>}
-      />
-    );
-  } else if (rows.length === 0) {
-    body = narrowed ? (
-      <EmptyState
-        kind="no-match"
-        title={t('students.noMatch.title')}
-        description={t('students.noMatch.text')}
-        action={
-          <Button variant="secondary" onPress={() => update({ q: '', group: '', course: '' })}>
-            {t('students.clear')}
-          </Button>
-        }
-      />
-    ) : (
-      <EmptyState kind="no-content" title={t('students.empty.title')} description={t('students.empty.text')} />
-    );
-  } else {
-    body = (
-      <>
-        <ScrollRegion aria-labelledby={captionId}>
-          {/* Narrow, a row is a block (CSS): the roles keep the table a table, the labels say the columns there. */}
-          <table className={styles.table} role="table" aria-busy={query.isFetching}>
-            <caption id={captionId} className={styles.visuallyHidden}>
-              {t('students.caption')}
-            </caption>
-            <thead role="rowgroup">
-              <tr role="row">
-                <th role="columnheader" scope="col">
-                  {t('students.student')}
-                </th>
-                <th role="columnheader" scope="col">
-                  {t('students.last')}
-                </th>
-                <th role="columnheader" scope="col">
-                  {t('students.best')}
-                </th>
-                <th role="columnheader" scope="col">
-                  {t('students.attempts')}
-                </th>
-                <th role="columnheader" scope="col">
-                  {t('students.submitted')}
-                </th>
-              </tr>
-            </thead>
-            <tbody role="rowgroup">
-              {rows.map((row) => (
-                <StudentRow key={row.userId} row={row} quizId={quizId} basePath={basePath} />
-              ))}
-            </tbody>
-          </table>
-        </ScrollRegion>
-        {pageCount > 1 ? (
-          <Pagination
-            page={page}
-            pageCount={pageCount}
-            hrefForPage={pageHref}
-            labels={{
-              navigation: t('results.pagination.label'),
-              previous: t('results.pagination.previous'),
-              next: t('results.pagination.next'),
-              page: (n) => t('results.pagination.page', { page: n }),
-            }}
-          />
-        ) : null}
-      </>
-    );
-  }
 
   return (
     <Page title={name ? t('students.heading', { name }) : t('students.title')}>
@@ -199,10 +89,75 @@ export function QuizStudentsPage({
         resultCount={query.data ? t('students.count', { count: total }) : t('results.counting')}
         failed={query.isError && !query.data}
       />
-      <SearchNotice
-        message={shortenQuery(values.q, MAX_SEARCH_TEXT).shortened ? shortenedText(MAX_SEARCH_TEXT) : null}
-      />
-      {body}
+      <SearchNotice message={searchNotice} />
+      <ListingBody
+        query={query}
+        page={page}
+        pageSize={PAGE_SIZE}
+        pageHref={pageHref}
+        error={{ title: t('students.error'), retry: t('common.retry'), message: problemText }}
+        loading={{ label: t('students.loading'), rows: 4, variant: 'row' }}
+        pastEnd={{
+          title: t('results.pastEnd.title'),
+          text: t('results.pastEnd.text'),
+          link: (last) => t('results.pastEnd.link', { page: last }),
+        }}
+        empty={
+          narrowed ? (
+            <EmptyState
+              kind="no-match"
+              title={t('students.noMatch.title')}
+              description={t('students.noMatch.text')}
+              action={
+                <Button variant="secondary" onPress={() => update({ q: '', group: '', course: '' })}>
+                  {t('students.clear')}
+                </Button>
+              }
+            />
+          ) : (
+            <EmptyState kind="no-content" title={t('students.empty.title')} description={t('students.empty.text')} />
+          )
+        }
+        pagination={{
+          navigation: t('results.pagination.label'),
+          previous: t('results.pagination.previous'),
+          next: t('results.pagination.next'),
+          page: (n) => t('results.pagination.page', { page: n }),
+        }}
+      >
+        <ScrollRegion aria-labelledby={captionId}>
+          {/* Narrow, a row is a block (CSS): the roles keep the table a table, the labels say the columns there. */}
+          <table className={styles.table} role="table" aria-busy={query.isFetching}>
+            <caption id={captionId} className={styles.visuallyHidden}>
+              {t('students.caption')}
+            </caption>
+            <thead role="rowgroup">
+              <tr role="row">
+                <th role="columnheader" scope="col">
+                  {t('students.student')}
+                </th>
+                <th role="columnheader" scope="col">
+                  {t('students.last')}
+                </th>
+                <th role="columnheader" scope="col">
+                  {t('students.best')}
+                </th>
+                <th role="columnheader" scope="col">
+                  {t('students.attempts')}
+                </th>
+                <th role="columnheader" scope="col">
+                  {t('students.submitted')}
+                </th>
+              </tr>
+            </thead>
+            <tbody role="rowgroup">
+              {query.data?.elements?.map((row) => (
+                <StudentRow key={row.userId} row={row} quizId={quizId} basePath={basePath} />
+              ))}
+            </tbody>
+          </table>
+        </ScrollRegion>
+      </ListingBody>
       <p className={styles.note}>{t('students.note')}</p>
     </Page>
   );
