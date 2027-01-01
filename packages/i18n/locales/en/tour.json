@@ -84,7 +84,7 @@
     },
     "adminGroups": {
       "title": "All groups",
-      "body": "You see the groups of every teacher and the courses granted to them."
+      "body": "You see the groups of all teachers, each with its owner, and you can change the owner on the group’s page."
     }
   }
 }

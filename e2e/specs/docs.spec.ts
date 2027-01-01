@@ -196,11 +196,12 @@ test(
       }
       await context.close();
     }
-    // Twenty-four written guides: chapters (4 + chapter-find), models (4), the profile and the owner change, the five
+    // Twenty-five written guides: chapters (4 + chapter-find), models (4), the profile, the owner change and the leaving
+    // of a teacher, the five
     // quiz guides of M3-13 (quiz-view, quiz-create, quiz-edit, quiz-delete, quiz-results) and the four of v1.1
     // (V11-11: dashboard, groups, group-join, chapter-access) and the four of #488 (course-view, course-manage,
     // learning-analytics, my-study).
-    expect([...opened].sort()).toHaveLength(24);
+    expect([...opened].sort()).toHaveLength(25);
     for (const id of ['quiz-view', 'quiz-create', 'quiz-edit', 'quiz-delete', 'quiz-results'])
       expect(opened).toContain(id);
     for (const id of ['dashboard', 'groups', 'group-join', 'chapter-access']) expect(opened).toContain(id);
