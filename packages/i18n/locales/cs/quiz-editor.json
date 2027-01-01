@@ -48,7 +48,7 @@
     "title": "Kontrola",
     "summary": "{errors, plural, =0 {Bez chyb} one {# chyba brání uložení} few {# chyby brání uložení} other {# chyb brání uložení}}{warnings, plural, =0 {} one { · # věc brání publikování} few { · # věci brání publikování} other { · # věcí brání publikování}}",
     "hint": "Dokud jsou tu chyby, kvíz nejde uložit. To, co brání jen publikování, nebrání uložení konceptu.",
-    "goTo": "Ukázat",
+    "goTo": "Přejít",
     "checkingModels": "Kontroluji modely otázek s označením na modelu…",
     "publishOnly": "Nejde publikovat: {text}",
     "severity": {

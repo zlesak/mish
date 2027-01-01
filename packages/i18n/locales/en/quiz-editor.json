@@ -48,7 +48,7 @@
     "title": "Check",
     "summary": "{errors, plural, =0 {No errors} one {# error prevents saving} other {# errors prevent saving}}{warnings, plural, =0 {} one { · # thing prevents publishing} other { · # things prevent publishing}}",
     "hint": "While there are errors the quiz cannot be saved. What only prevents publishing does not prevent saving a draft.",
-    "goTo": "Show",
+    "goTo": "Go to",
     "checkingModels": "Checking the models of questions with an area on the model…",
     "publishOnly": "Cannot be published: {text}",
     "severity": {

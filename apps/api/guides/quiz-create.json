@@ -161,7 +161,7 @@
         },
         "items": [
           {
-            "content": "Panel <b>Kontrola</b> u nového kvízu říká, co před uložením zbývá (<i>Před uložením zbývá: název, popis, otázka 1</i>); každé slovo vede do svého pole. Co je špatně, panel spočítá hned. Seznam chyb a upozornění otevřete tlačítkem <b>Celý seznam</b>; tlačítko <b>Ukázat</b> v něm přenese kurzor do pole a stejné druhy se otevírají po skupinách. Když kvíz uložit nejde, po stisku tlačítka se nic neodešle, lišta vypíše důvody a chybné otázky se v osnově označí. Co brání jen publikování (například model otázky, který je jen koncept), uložení konceptu nebrání.",
+            "content": "Panel <b>Kontrola</b> u nového kvízu říká, co před uložením zbývá (<i>Před uložením zbývá: název, popis, otázka 1</i>); každé slovo vede do svého pole. Co je špatně, panel spočítá hned. Seznam chyb a upozornění otevřete tlačítkem <b>Celý seznam</b>; tlačítko <b>Přejít</b> v něm přenese kurzor do pole a stejné druhy se otevírají po skupinách. Když kvíz uložit nejde, po stisku tlačítka se nic neodešle, lišta vypíše důvody a chybné otázky se v osnově označí. Co brání jen publikování (například model otázky, který je jen koncept), uložení konceptu nebrání.",
             "meta": {},
             "items": []
           },

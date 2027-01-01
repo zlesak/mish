@@ -115,6 +115,8 @@ test(
 
 async function expectNoViolation(page: Page): Promise<void> {
   await settle(page);
+  // The outline's panel fades in: its colours are read once it has.
+  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
   const results = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
   expect(results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`)).toEqual([]);
 }
@@ -258,19 +260,34 @@ test(
   },
 );
 
-test(
-  'in a low window the reasons and the pressed button are in the window together (844×390)',
-  { tag: ['@quizzes', '@stack'] },
-  async ({ page }) => {
-    await page.setViewportSize({ width: 844, height: 390 });
-    await openQuizEditor(page, '/quizzes/new', t.create.title);
-    await page.getByRole('button', { name: catalogText('shell:cookies.ok') }).click();
-    const publish = page.getByRole('button', { name: t.bar.publish });
-    await publish.click();
-    const bar = page.locator('[data-mish-save-bar]');
-    // The notice takes the focus, and with it the page scrolls; only then is the window looked at.
-    await expect(bar.locator(':focus')).toContainText(t.blocked.titlePublish);
-    await expect(bar.getByText(t.blocked.titlePublish)).toBeInViewport({ ratio: 1 });
-    await expect(publish).toBeInViewport({ ratio: 1 });
-  },
-);
+// #875, #994: a low window (the bar stands in the page) and a small phone, with a finger's taller controls (the bar is
+// let go when its row is high).
+for (const size of [
+  { width: 844, height: 390, hasTouch: false },
+  { width: 320, height: 568, hasTouch: true },
+]) {
+  test.describe(() => {
+    test.use({ hasTouch: size.hasTouch });
+    test(
+      `in a low window the reasons and the pressed button are in the window together (${size.width}×${size.height})`,
+      { tag: ['@quizzes', '@stack'] },
+      async ({ page }) => {
+        await page.setViewportSize(size);
+        await openQuizEditor(page, '/quizzes/new', t.create.title);
+        await page.getByRole('button', { name: catalogText('shell:cookies.ok') }).click();
+        const publish = page.getByRole('button', { name: t.bar.publish });
+        await publish.click();
+        const bar = page.locator('[data-mish-save-bar]');
+        // The notice takes the focus, and with it the page scrolls; only then is the window looked at.
+        await expect(bar.locator(':focus')).toContainText(t.blocked.titlePublish);
+        // The bar scrolls two frames after it has grown: both are looked at once that is over.
+        await page.evaluate(async () => {
+          for (let i = 0; i < 10; i += 1) await new Promise((resolve) => requestAnimationFrame(resolve));
+        });
+        await expect(bar.getByText(t.blocked.titlePublish)).toBeInViewport({ ratio: 1 });
+        await expect(publish).toBeInViewport({ ratio: 1 });
+        await expect(page.getByRole('button', { name: t.bar.saveDraft, exact: true })).toBeInViewport({ ratio: 1 });
+      },
+    );
+  });
+}

@@ -420,7 +420,7 @@ describe('creating a quiz (#90)', () => {
     expect(sent('POST', '/api/quizzes')).toHaveLength(0);
     // The alert takes the focus first (keyboard and screen-reader users land on what to fix).
     await waitFor(() => expect(document.activeElement?.getAttribute('tabindex')).toBe('-1'));
-    // Kontrola lists the same findings; the first one is the name and "Ukázat" takes the keyboard to its field.
+    // Kontrola lists the same findings; the first one is the name and "Přejít" takes the keyboard to its field.
     await openList();
     const links = screen.getAllByRole('button', { name: t('check.goTo') });
     await u.click(links[0]!);
@@ -1233,7 +1233,7 @@ describe('editing a stored quiz', () => {
     const sentence = t('findings.OPTION_TEXT_TOO_LONG', { question: 1, max: 500 });
     expect((await screen.findAllByText(sentence)).length).toBeGreaterThan(0);
     await waitFor(() => expect(document.activeElement?.getAttribute('tabindex')).toBe('-1'));
-    // The card opened by itself, and Kontrola's "Ukázat" focuses the option's own field.
+    // The card opened by itself, and Kontrola's "Přejít" focuses the option's own field.
     await openList();
     await u.click(screen.getAllByRole('button', { name: t('check.goTo') })[0]!);
     expect(document.activeElement).toBe(screen.getByRole('textbox', { name: t('choice.option', { n: 2 }) }));
