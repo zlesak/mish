@@ -8,11 +8,12 @@ import type { TestUser } from '../lib/keycloak';
 import {
   addQuestion,
   card,
-  choose,
   chooseCorrectArea,
   descriptionField,
   fill,
   nameField,
+  openBasics,
+  openQuestion,
   openQuizEditor,
   startsWith,
   pickModel,
@@ -131,6 +132,7 @@ When('vyplní základ kvízu', async ({ page, quizzing }) => {
 });
 
 When('vyplní první otázku s jednou správnou odpovědí', async ({ page }) => {
+  await openQuestion(page, 1);
   const q = card(page, 1);
   await q.getByRole('textbox', { name: t.card.text }).fill('Která část se kloubí s jamkou?');
   await q.getByRole('textbox', { name: fill(t.choice.option, { n: 1 }) }).fill('Hlavice');
@@ -274,14 +276,16 @@ Then(
 );
 
 Then('v první otázce je správná druhá možnost', async ({ page }) => {
+  await openQuestion(page, 1);
   const q = card(page, 1);
-  await q.getByRole('button', { name: fill(t.card.expandOf, { n: 1 }) }).click();
   await expect(q.getByRole('radio', { name: fill(t.choice.correctSingle, { n: 2 }) })).toBeChecked();
 });
 
 When('přepíše název kvízu a přidá první otázce třetí možnost', async ({ page, quizzing }) => {
   quizzing.name = quizName('Přejmenovaný');
+  await openBasics(page);
   await nameField(page).fill(quizzing.name);
+  await openQuestion(page, 1);
   const q = card(page, 1);
   await q.getByRole('button', { name: t.rows.add.option }).click();
   await q.getByRole('textbox', { name: fill(t.choice.option, { n: 3 }) }).fill('Krček');
@@ -347,9 +351,9 @@ Then(
 );
 
 When('klávesnicí přidá otevřenou otázku', async ({ page }) => {
-  await choose(page, new RegExp(t.questions.add.type), t.questions.types.OPEN_TEXT);
-  const add = page.getByRole('button', { name: t.questions.add.button });
-  await add.focus();
+  await page.getByRole('button', { name: t.questions.add.button }).focus();
+  await page.keyboard.press('Enter');
+  await page.getByRole('menuitem', { name: t.questions.types.OPEN_TEXT, exact: true }).focus();
   await page.keyboard.press('Enter');
 });
 

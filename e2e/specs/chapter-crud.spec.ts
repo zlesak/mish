@@ -744,6 +744,8 @@ test(
 for (const size of [
   { width: 844, height: 390 },
   { width: 400, height: 300 },
+  // #994: a small phone, where the bar is let go when its row is high.
+  { width: 320, height: 568 },
 ]) {
   test(
     `in a low window the reason and the pressed button are in the window together (${size.width}×${size.height})`,

@@ -29,7 +29,7 @@
         },
         "items": [
           {
-            "content": "Otevřete kvíz z výpisu <b>Kvízy</b> a zvolte <b>Upravit</b>. Editor ukáže údaje kvízu, karty otázek a panel <b>Kontrola</b>. Koncept v detailu pod tlačítky píše, kdo ho po publikování uvidí; kvíz bez kapitoly tam nabízí <b>Spojit s kapitolou</b>, které otevře editor.",
+            "content": "Otevřete kvíz z výpisu <b>Kvízy</b> a zvolte <b>Upravit</b>. Editor ukáže vlevo <b>Osnovu</b> (na úzkém displeji ji otevřete tlačítkem nad obsahem), vedle ní <b>Název a nastavení</b> nebo zvolenou otázku a v liště u spodního okraje kontrolu. Koncept v detailu pod tlačítky píše, kdo ho po publikování uvidí; kvíz bez kapitoly tam nabízí <b>Spojit s kapitolou</b>, které otevře editor.",
             "meta": {},
             "items": []
           }
@@ -59,7 +59,7 @@
         },
         "width": 1280,
         "height": 1500,
-        "alt": "Editor kvízu s nadpisem Úprava kvízu, základními údaji a kartami otázek",
+        "alt": "Editor kvízu s nadpisem Úprava kvízu, osnovou vlevo a kartou zvolené otázky",
         "caption": "Editor kvízu",
         "withBorder": true
       }
@@ -94,7 +94,7 @@
       "id": "p8",
       "type": "paragraph",
       "data": {
-        "text": "Karta otázky se rozbalí tlačítkem <b>Rozbalit</b>. Všechny druhy mají <b>Text otázky</b> a <b>Body</b>. Otázky jsou plain text, žádné formátování se nevykresluje."
+        "text": "Kartu otázky otevřete volbou otázky v osnově. Všechny druhy mají <b>Text otázky</b> a <b>Body</b>. Otázky jsou plain text, žádné formátování se nevykresluje."
       }
     },
     {
