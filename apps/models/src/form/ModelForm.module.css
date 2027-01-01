@@ -148,7 +148,6 @@
   gap: var(--mish-space-1);
 }
 
-/* MOD-052: the licence of the origin, a native select in the look of the fields beside it. */
 .assign select,
 .axis select {
   min-block-size: var(--mish-size-target-min);
@@ -162,7 +161,11 @@
 }
 
 .assign select:focus-visible,
-.axis select:focus-visible,
+.axis select:focus-visible {
+  outline: var(--mish-focus-width) solid var(--mish-color-focus);
+  outline-offset: var(--mish-focus-offset);
+}
+
 .recheck:empty {
   margin: 0;
 }

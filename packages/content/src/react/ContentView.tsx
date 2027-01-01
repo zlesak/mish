@@ -321,7 +321,8 @@ function Block({
             // The caption keeps its own look; the credit under it has the quiet one of its line.
             <figcaption>
               {hasText(block.data.caption) && <div className={styles['caption']}>{inline(block.data.caption)}</div>}
-              {renderImageCredit(block.data.credit)}
+              {/* Not a part of the text the reader searches (CH-069). */}
+              <div data-search-skip="">{renderImageCredit(block.data.credit)}</div>
             </figcaption>
           ) : (
             hasText(block.data.caption) && (

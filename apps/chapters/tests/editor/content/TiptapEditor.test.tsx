@@ -575,6 +575,28 @@ describe('Tiptap adapter', () => {
       expect((await picture())!.data).toMatchObject({ credit: { author: 'Jan', license: 'CC0 1.0' } });
     });
 
+    it('CH-069: editing the text of a picture keeps its origin', async () => {
+      const credit = { author: 'Jan', source: 'Atlas', license: 'CC0 1.0' };
+      const { ref } = mount({
+        initial: {
+          blocks: [
+            ...doc.blocks,
+            { id: 'i1', type: 'image', data: { file: { url: PNG }, alt: 'x', caption: '', credit } },
+          ],
+        },
+      });
+      await ready();
+      act(() => ref.current!.focusBlock('i1'));
+      const u = userEvent.setup();
+      await choose(u, t('editor.toolbar.insert'), t('editor.toolbar.imageEdit'));
+      const dialog = await screen.findByRole('dialog', { name: t('editor.image.editTitle') });
+      await u.type(altField(dialog), 'y');
+      await u.click(within(dialog).getByRole('button', { name: t('editor.image.save') }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      const saved = await ref.current!.save();
+      expect(saved.blocks.find((b) => b.type === 'image')!.data).toMatchObject({ alt: 'xy', credit });
+    });
+
     it('CH-033: every way an upload fails is told in words and keeps the picture out of the text', async () => {
       const { ref } = mount();
       await ready();

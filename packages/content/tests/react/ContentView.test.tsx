@@ -369,7 +369,7 @@ describe('CH-069: the origin of a picture', () => {
     );
     const under = container.querySelector('figcaption')!;
     expect(under.textContent).toBe('PopisekJan');
-    expect(under.lastElementChild!.getAttribute('data-credit')).toBe('');
+    expect(under.lastElementChild!.querySelector('[data-credit]')).not.toBeNull();
   });
 
   it('is drawn without a caption too, and a picture without it has nothing under it', () => {
