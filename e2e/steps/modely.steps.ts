@@ -41,7 +41,7 @@ const listed = (page: Page, name: string) => page.getByRole('link', { name, exac
 async function searchListing(page: Page, name: string) {
   await page.goto(`/models?q=${encodeURIComponent(name)}`);
   await expect(h1(page)).toHaveText(texts.models.page.title);
-  await expect(page.getByRole('status').filter({ hasText: /Nalez/ })).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: /^(\d+ model|Žádný model$)/ })).toBeVisible();
 }
 Then('model je ve výpisu modelů', async ({ page, model }) => {
   await searchListing(page, model.name);

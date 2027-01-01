@@ -77,12 +77,12 @@
     "own": "You own it",
     "edit": "Edit",
     "editLabel": "Edit course {name}",
-    "range": "{from}–{to} of {total}",
+    "range": "Showing {from, number}–{to, number} of {total, number}",
     "pagination": {
-      "label": "Pages of courses",
+      "label": "Course pages",
       "previous": "Previous page",
       "next": "Next page",
-      "page": "Page {page}"
+      "page": "Page {page, number}"
     }
   },
   "page": {

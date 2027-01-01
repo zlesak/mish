@@ -177,7 +177,7 @@ function Listing({ Page, basePath }: RemoteAppProps) {
           pageSize={PAGE_SIZE}
           pageHref={pageHref}
           error={{ title: t('list.error'), retry: t('retry'), message: problemText }}
-          loading={{ label: t('list.loading'), rows: 3 }}
+          loading={{ label: t('list.loading'), rows: 5, variant: 'row' }}
           pastEnd={{
             title: t('list.pastEnd.title'),
             text: t('list.pastEnd.text'),

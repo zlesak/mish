@@ -138,6 +138,11 @@ function Listing({ Page, basePath }: RemoteAppProps) {
         pageHref={pageHref}
         error={{ title: t('list.error'), retry: t('common.retry'), message: problemText }}
         loading={{ label: t('list.loading'), rows: 5, variant: 'row' }}
+        pastEnd={{
+          title: t('list.pastEnd.title'),
+          text: t('list.pastEnd.text'),
+          link: (last) => t('list.pastEnd.link', { page: last }),
+        }}
         empty={
           filtered ? (
             <EmptyState
