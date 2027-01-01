@@ -17,7 +17,7 @@ import {
   withTransaction,
 } from '@mish/service-kit';
 import { literalRegex } from '../../shared/query-text';
-import type { LossCount, LossTarget } from '../../shared/access-loss';
+import { KEY_SPAN, type LossCount, type LossTarget } from '../../shared/access-loss';
 import { UsersPublicApi } from '../users';
 import { readFilter } from './access';
 import { COURSES_COLLECTION, type CourseDocument } from './course';
@@ -141,7 +141,7 @@ export class GroupsService {
   /**
    * How many students a change takes something from (CRS-048, CRS-049), counted by the database in one aggregation: the
    * current members of the targets' groups and the targets' users, each once; a student loses a key when one of her
-   * targets loses it and none keeps it. No member is read into the application.
+   * targets loses a period of it and none keeps that period (planLoss). No member is read into the application.
    */
   async countLosing(targets: readonly LossTarget[]): Promise<LossCount> {
     if (targets.length === 0) return { students: 0, perKey: new Map() };
@@ -169,7 +169,16 @@ export class GroupsService {
           { $project: { m: '$group.memberIds', l: 1, k: 1 } },
           { $unionWith: { pipeline: [{ $documents: { $literal: users } }] } },
           { $group: { _id: '$m', l: { $push: '$l' }, k: { $push: '$k' } } },
-          { $project: { keys: { $setDifference: [union('$l'), union('$k')] } } },
+          { $project: { lost: { $setDifference: [union('$l'), union('$k')] } } },
+          {
+            $project: {
+              keys: {
+                $setUnion: [
+                  { $map: { input: '$lost', in: { $toInt: { $floor: { $divide: ['$$this', KEY_SPAN] } } } } },
+                ],
+              },
+            },
+          },
           { $match: { 'keys.0': { $exists: true } } },
           {
             $facet: {

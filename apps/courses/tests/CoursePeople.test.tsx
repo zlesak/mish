@@ -121,7 +121,7 @@ beforeEach(() => {
   groups = [{ id: 'g-own', name: 'Kruh 3', memberCount: 12 }];
   puts.length = 0;
   asked.length = 0;
-  impact = { students: 2, everyone: false, chapters: [{ chapterId: 'c1', students: 2, everyone: false }] };
+  impact = { students: 2, everyone: false, from: null, chapters: [{ chapterId: 'c1', students: 2, everyone: false }] };
   put = 'ok';
   grantsAfterPut = undefined;
   grantsGate = undefined;
@@ -206,8 +206,26 @@ describe('how many students lose access, before a removal (CRS-048)', () => {
     expect(asked).toEqual(['?chapterId=c1']);
   });
 
+  it('an access that only starts later is said with its day, in one lasting status', async () => {
+    impact = { students: 2, everyone: false, from: '2027-04-01T00:00:00Z', chapters: [] };
+    const user = await ready();
+    const dialog = await dialogOf(user, removeChapter('Mozeček'));
+    const status = within(dialog).getByRole('status');
+    await waitFor(() =>
+      expect(status.textContent).toContain(
+        t('editor.impact.from', {
+          date: formatDate('2027-04-01T00:00:00Z', {
+            locale: i18n.resolvedLanguage!,
+            timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+          }),
+        }),
+      ),
+    );
+    expect(status.textContent).toContain(t('editor.impact.students', { count: 2 }));
+  });
+
   it('nobody loses it', async () => {
-    impact = { students: 0, everyone: false, chapters: [] };
+    impact = { students: 0, everyone: false, from: null, chapters: [] };
     const user = await ready();
     const dialog = await dialogOf(user, removeChapter('Mozeček'));
     await waitFor(() => expect(dialog.textContent).toContain(t('editor.impact.none')));
@@ -578,7 +596,7 @@ describe('the questions say what the line says', () => {
   });
 
   it('access that is over: nothing of the chapters is said lost', async () => {
-    impact = { students: 0, everyone: false, chapters: [] };
+    impact = { students: 0, everyone: false, from: null, chapters: [] };
     grants = ended;
     const user = await ready();
     let dialog = await deletion(user);

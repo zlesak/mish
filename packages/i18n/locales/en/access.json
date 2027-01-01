@@ -215,9 +215,10 @@
         "none": "No course loses the chapter by this.",
         "courses": "The access of these courses stops reaching it:",
         "course": "“{name}”: {count, plural, one {# student stops reading the chapter} other {# students stop reading the chapter}}",
-        "courseNone": "“{name}”: no student loses it now",
-        "courseEveryone": "“{name}”: the course now opens it to all signed-in users, so the number of students cannot be told",
-        "total": "{count, plural, one {# student loses it in total.} other {# students lose it in total.}}"
+        "courseNone": "“{name}”: no student loses it",
+        "courseEveryone": "“{name}”: the course opens it to all signed-in users, so the number of students cannot be told",
+        "total": "{count, plural, one {# student loses it in total.} other {# students lose it in total.}}",
+        "from": "The access they lose starts on {date} at the earliest."
       }
     },
     "addUnknown": "We could not tell whether the collaborator was added",

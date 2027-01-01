@@ -22,7 +22,7 @@ import { planLoss } from '../../shared/access-loss';
 import { listSort } from '../../shared/list-query';
 import { actionFilter } from '../../shared/action-filter';
 import { filterUses } from '../../shared/compile-filter';
-import { parseGrantInput, sameGrant, type AccessGrantInput } from '../../shared/grant-input';
+import { grantActive, parseGrantInput, sameGrant, type AccessGrantInput } from '../../shared/grant-input';
 import { literalRegex } from '../../shared/query-text';
 import { UsersPublicApi } from '../users';
 import { courseReadFilter, visibleTo, type CourseWriteCheck } from './access';
@@ -176,12 +176,11 @@ export class CoursesService {
     known?: ReadonlySet<string>,
     withOwners = false,
   ): Promise<CourseView> {
-    const [readable, facts, owners, access] = await Promise.all([
+    const [readable, facts, owners] = await Promise.all([
       known ?? this.readable(principal, doc.chapterIds),
-      this.chapters.chapterFacts(doc.chapterIds),
+      // CRS-045: the chapters' grants are for the editor, so only for those who may edit the course.
+      this.chapters.chapterFacts(doc.chapterIds, withOwners),
       withOwners ? this.ownerViews(doc.ownerIds) : undefined,
-      // CRS-045: for the editor, so only for those who may edit the course.
-      withOwners ? this.chapters.chapterAccess(doc.chapterIds) : undefined,
     ]);
     const now = new Date();
     const staff = principal.roles.has('teacher') || principal.roles.has('admin');
@@ -194,11 +193,9 @@ export class CoursesService {
           name: f.name,
           state: f.state,
           accessible: true,
-          ...(access === undefined
+          ...(f.grants === undefined
             ? {}
-            : {
-                otherAccess: (access.get(id)?.grants ?? []).some((g) => g.courseId !== doc._id && grantHolds(g, now)),
-              }),
+            : { otherAccess: f.grants.some((g) => g.courseId !== doc._id && grantActive(g, now)) }),
           ...(staff ? { grantingOwnerIds: doc.ownerIds.filter((o) => reachedBy(o, f)) } : {}),
         },
       ];
@@ -214,11 +211,11 @@ export class CoursesService {
   async impact(doc: CourseDocument, chapterId?: string): Promise<Result<CourseImpactView, AppError>> {
     if (chapterId !== undefined && !doc.chapterIds.includes(chapterId)) return err({ code: 'NOT_FOUND' });
     const ids = chapterId === undefined ? doc.chapterIds : [chapterId];
-    const access = await this.chapters.chapterAccess(ids);
-    const published = ids.filter((id) => access.get(id)?.state === 'published');
+    const facts = await this.chapters.chapterFacts(ids, true);
+    const published = ids.filter((id) => facts.get(id)?.state === 'published');
     const plan = planLoss(
       published.map((id) => {
-        const { grants } = access.get(id)!;
+        const grants = facts.get(id)!.grants ?? [];
         return {
           lost: grants.filter((g) => g.courseId === doc._id),
           kept: grants.filter((g) => g.courseId !== doc._id),
@@ -230,6 +227,7 @@ export class CoursesService {
     return ok({
       students: count.students,
       everyone: plan.everyone.size > 0,
+      from: plan.from?.toISOString() ?? null,
       chapters: published.flatMap((id, key) => {
         const students = count.perKey.get(key) ?? 0;
         const everyone = plan.everyone.has(key);
@@ -623,9 +621,6 @@ export class CoursesService {
 function reachedBy(sub: string, f: CourseChapterFacts): boolean {
   return (f.ownerId !== null && f.ownerId === sub) || f.collaboratorIds.includes(sub);
 }
-
-const grantHolds = (g: { validFrom: Date | null; validTo: Date | null }, now: Date) =>
-  (g.validFrom === null || g.validFrom <= now) && (g.validTo === null || g.validTo >= now);
 
 /** CRS-039: the chapters of the course (that still exist) a grant does not reach (CRS-035); none for an admin's. */
 function unreached(

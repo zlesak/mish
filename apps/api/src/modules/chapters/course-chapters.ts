@@ -1,7 +1,7 @@
 import { Global, Inject, Injectable, Module } from '@nestjs/common';
 import type { Filter, MongoClient } from 'mongodb';
 import { KIT_MATRIX, KIT_MONGO, type PermissionMatrix, type Principal } from '@mish/service-kit';
-import { CourseChapterDirectory, type CourseChapterAccess, type CourseChapterFacts } from '../courses';
+import { CourseChapterDirectory, type CourseChapterFacts } from '../courses';
 import { filterNeedsGroups, readableChapterFilter, readFilter } from './access';
 import { CHAPTERS_COLLECTION, sharingIds, type ChapterDocument } from './chapter';
 
@@ -41,37 +41,34 @@ export class CourseChapterDirectoryImpl extends CourseChapterDirectory {
     return new Set(docs.map((d) => d._id));
   }
 
-  async chapterFacts(ids: readonly string[]): Promise<ReadonlyMap<string, CourseChapterFacts>> {
+  async chapterFacts(ids: readonly string[], withGrants = false): Promise<ReadonlyMap<string, CourseChapterFacts>> {
     const unique = [...new Set(ids)];
     if (unique.length === 0) return new Map();
     const docs = await this.collection
-      .find({ _id: { $in: unique } }, { projection: { name: 1, state: 1, ownerId: 1, collaborators: 1 } })
-      .toArray();
-    return new Map(
-      docs.map((d) => [
-        d._id,
-        { id: d._id, name: d.name, state: d.state, ownerId: d.ownerId, collaboratorIds: sharingIds(d) },
-      ]),
-    );
-  }
-
-  async chapterAccess(ids: readonly string[]): Promise<ReadonlyMap<string, CourseChapterAccess>> {
-    const unique = [...new Set(ids)];
-    if (unique.length === 0) return new Map();
-    const docs = await this.collection
-      .find({ _id: { $in: unique } }, { projection: { state: 1, accessGrants: 1 } })
+      .find(
+        { _id: { $in: unique } },
+        { projection: { name: 1, state: 1, ownerId: 1, collaborators: 1, ...(withGrants ? { accessGrants: 1 } : {}) } },
+      )
       .toArray();
     return new Map(
       docs.map((d) => [
         d._id,
         {
+          id: d._id,
+          name: d.name,
           state: d.state,
-          grants: d.accessGrants.map(({ target, validFrom, validTo, origin }) => ({
-            target,
-            validFrom,
-            validTo,
-            courseId: origin.type === 'course' ? (origin.courseId ?? null) : null,
-          })),
+          ownerId: d.ownerId,
+          collaboratorIds: sharingIds(d),
+          ...(withGrants
+            ? {
+                grants: d.accessGrants.map(({ target, validFrom, validTo, origin }) => ({
+                  target,
+                  validFrom,
+                  validTo,
+                  courseId: origin.type === 'course' ? (origin.courseId ?? null) : null,
+                })),
+              }
+            : {}),
         },
       ]),
     );

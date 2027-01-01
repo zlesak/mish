@@ -1,10 +1,11 @@
 import type { ClientSession, Db, MongoClient } from 'mongodb';
 import { err, ok, transact, TransactionAbort, type AppError, type AuditLog, type Result } from '@mish/service-kit';
-import { planLoss } from '../../shared/access-loss';
+import { covers, notOver, planLoss } from '../../shared/access-loss';
 import type { AccessCheck, ChapterAccessFields } from './access';
 import {
   CHAPTERS_COLLECTION,
   MAX_COLLABORATORS,
+  type AccessTarget,
   type ChapterCollaborator,
   type ChapterDocument,
   type CollaboratorRight,
@@ -52,6 +53,8 @@ export interface ChapterCollaboratorView {
 export interface CollaboratorImpactView {
   readonly students: number;
   readonly everyone: boolean;
+  /** When all that is taken is still to come, the earliest day it would start. */
+  readonly from: string | null;
   readonly courses: readonly {
     readonly courseId: string;
     readonly name: string;
@@ -98,16 +101,33 @@ export class ChapterCollaborators {
       if (type !== 'course' || courseId === undefined || staying.has(`${courseId}:${g.id}`)) continue;
       going.set(courseId, [...(going.get(courseId) ?? []), g]);
     }
-    const names = await this.groups.courseNames([...going.keys()]);
-    const courses = [...going.keys()].filter((id) => names.has(id));
+    const now = new Date();
+    // A course whose other grant keeps giving the same people the chapter doesn't stop reaching it.
+    const stops = (courseId: string) =>
+      going
+        .get(courseId)!
+        .some(
+          (lost) =>
+            notOver(lost, now) &&
+            !after.some(
+              (kept) =>
+                kept.origin.courseId === courseId &&
+                (kept.target.type === 'all-authenticated' || sameTarget(kept.target, lost.target)) &&
+                covers(kept, lost, now),
+            ),
+        );
+    const affected = [...going.keys()].filter(stops);
+    const names = await this.groups.courseNames(affected);
+    const courses = affected.filter((id) => names.has(id));
     const plan = planLoss(
       doc.state === 'published' ? courses.map((id) => ({ lost: going.get(id)!, kept: after })) : [],
-      new Date(),
+      now,
     );
     const count = await this.groups.countLosing(plan.targets);
     return {
       students: count.students,
       everyone: plan.everyone.size > 0,
+      from: plan.from?.toISOString() ?? null,
       courses: courses
         .map((courseId, key) => ({
           courseId,
@@ -238,6 +258,9 @@ export class ChapterCollaborators {
     return ok(after);
   }
 }
+
+const sameTarget = (a: AccessTarget, b: AccessTarget) =>
+  a.type === b.type && a.userId === b.userId && a.groupId === b.groupId;
 
 /** CRS-034: a refused collaborator, reported on the `userId` path parameter. */
 const collaboratorRefused = (code: string, params?: Record<string, unknown>): AppError => ({

@@ -145,7 +145,7 @@
         "yes": "Students of the course will see it",
         "courseDraft": "Seen in the course once it is published",
         "no": "The course grants it to nobody now",
-        "other": "Students have access to it another way than through this course"
+        "other": "It has an access that is not from this course"
       },
       "removeDialog": {
         "title": "Remove “{name}” from the course?",
@@ -212,11 +212,12 @@
     "impact": {
       "loading": "Finding out how many students lose access…",
       "unknown": "It could not be found out how many students lose access.",
-      "none": "No student loses access by this now.",
-      "students": "{count, plural, one {# student loses access by this now.} other {# students lose access by this now.}}",
-      "everyone": "The course now gives access to all signed-in users, so the number of students cannot be told.",
+      "none": "No student loses access by this.",
+      "students": "{count, plural, one {# student loses access by this.} other {# students lose access by this.}}",
+      "everyone": "The course gives access to all signed-in users, so the number of students cannot be told.",
       "chapter": "“{name}”: {count, plural, one {# student} other {# students}}",
-      "chapterEveryone": "“{name}”: everyone who reads it only through the course"
+      "chapterEveryone": "“{name}”: everyone who reads it only through the course",
+      "from": "The access they lose starts on {date} at the earliest."
     }
   },
   "errors": {

@@ -205,6 +205,11 @@ export interface CourseImpact {
   /** Některou kapitolu otevíralo jen zpřístupnění všem přihlášeným, počet studentů tedy není známý. */
   everyone: boolean;
   /**
+   * Všechen přístup, o který se přijde, teprve začne; toto je jeho nejdřívější začátek. Jinak `null`.
+   * @nullable
+   */
+  from: string | null;
+  /**
    * Kapitoly, o které někdo přijde, v pořadí kurzu.
    * @maxItems 100
    */
@@ -1786,7 +1791,8 @@ export const getGetCourseImpactUrl = (courseId: string, params?: GetCourseImpact
 
 /**
  * **CRS-048 (#1062).** Kolik studentů přijde o přístup ke kapitolám, když se kurz smaže, nebo když se z něj
- * odebere kapitola `chapterId`: kdo publikovanou kapitolu právě teď otevírá jen díky tomuto kurzu. Student
+ * odebere kapitola `chapterId`: kdo ji teď nebo později otevře díky tomuto kurzu a
+ * žádné jiné zpřístupnění mu celou tu dobu nepokryje. Student
  * skupiny i se zpřístupněním jemu samotnému se počítá jednou. Jen počty, nikdy jména. Kdo smí: jako změnu kurzu
  * (vlastník kurzu, správce); kapitola, která v kurzu není, je `404`.
  * @summary O co studenti přijdou smazáním kurzu nebo odebráním kapitoly (CRS-048)
@@ -1836,7 +1842,8 @@ export type GetCourseImpactQueryError = Problem;
 
 /**
  * **CRS-048 (#1062).** Kolik studentů přijde o přístup ke kapitolám, když se kurz smaže, nebo když se z něj
- * odebere kapitola `chapterId`: kdo publikovanou kapitolu právě teď otevírá jen díky tomuto kurzu. Student
+ * odebere kapitola `chapterId`: kdo ji teď nebo později otevře díky tomuto kurzu a
+ * žádné jiné zpřístupnění mu celou tu dobu nepokryje. Student
  * skupiny i se zpřístupněním jemu samotnému se počítá jednou. Jen počty, nikdy jména. Kdo smí: jako změnu kurzu
  * (vlastník kurzu, správce); kapitola, která v kurzu není, je `404`.
  * @summary O co studenti přijdou smazáním kurzu nebo odebráním kapitoly (CRS-048)
@@ -1860,7 +1867,8 @@ export function useGetCourseImpact<TData = Awaited<ReturnType<typeof getCourseIm
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
  * **CRS-048 (#1062).** Kolik studentů přijde o přístup ke kapitolám, když se kurz smaže, nebo když se z něj
- * odebere kapitola `chapterId`: kdo publikovanou kapitolu právě teď otevírá jen díky tomuto kurzu. Student
+ * odebere kapitola `chapterId`: kdo ji teď nebo později otevře díky tomuto kurzu a
+ * žádné jiné zpřístupnění mu celou tu dobu nepokryje. Student
  * skupiny i se zpřístupněním jemu samotnému se počítá jednou. Jen počty, nikdy jména. Kdo smí: jako změnu kurzu
  * (vlastník kurzu, správce); kapitola, která v kurzu není, je `404`.
  * @summary O co studenti přijdou smazáním kurzu nebo odebráním kapitoly (CRS-048)
@@ -1884,7 +1892,8 @@ export function useGetCourseImpact<TData = Awaited<ReturnType<typeof getCourseIm
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
  * **CRS-048 (#1062).** Kolik studentů přijde o přístup ke kapitolám, když se kurz smaže, nebo když se z něj
- * odebere kapitola `chapterId`: kdo publikovanou kapitolu právě teď otevírá jen díky tomuto kurzu. Student
+ * odebere kapitola `chapterId`: kdo ji teď nebo později otevře díky tomuto kurzu a
+ * žádné jiné zpřístupnění mu celou tu dobu nepokryje. Student
  * skupiny i se zpřístupněním jemu samotnému se počítá jednou. Jen počty, nikdy jména. Kdo smí: jako změnu kurzu
  * (vlastník kurzu, správce); kapitola, která v kurzu není, je `404`.
  * @summary O co studenti přijdou smazáním kurzu nebo odebráním kapitoly (CRS-048)
@@ -1900,7 +1909,8 @@ export function useGetCourseImpact<TData = Awaited<ReturnType<typeof getCourseIm
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
  * **CRS-048 (#1062).** Kolik studentů přijde o přístup ke kapitolám, když se kurz smaže, nebo když se z něj
- * odebere kapitola `chapterId`: kdo publikovanou kapitolu právě teď otevírá jen díky tomuto kurzu. Student
+ * odebere kapitola `chapterId`: kdo ji teď nebo později otevře díky tomuto kurzu a
+ * žádné jiné zpřístupnění mu celou tu dobu nepokryje. Student
  * skupiny i se zpřístupněním jemu samotnému se počítá jednou. Jen počty, nikdy jména. Kdo smí: jako změnu kurzu
  * (vlastník kurzu, správce); kapitola, která v kurzu není, je `404`.
  * @summary O co studenti přijdou smazáním kurzu nebo odebráním kapitoly (CRS-048)

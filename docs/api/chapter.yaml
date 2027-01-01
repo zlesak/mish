@@ -845,7 +845,7 @@ paths:
       summary: O co kurzy a studenti přijdou odebráním spolupracovníka (CRS-049)
       description: |
         **CRS-049 (#1062).** Které kurzy na kapitolu přestanou dosahovat, když se učitel odebere ze spolupracovníků,
-        a kolik studentů tím publikovanou kapitolu přestane číst. Jen počty studentů, nikdy jména. Učitel, který
+        a kolik studentů tím o publikovanou kapitolu přijde, teď nebo od pozdějšího začátku (CRS-048). Jen počty studentů, nikdy jména. Učitel, který
         spolupracovníkem není, dostane prázdnou odpověď. Kdo smí: jako `deleteChapterCollaborator`.
       x-mish-roles: [teacher, admin]
       x-mish-permission: [chapter.manage-collaborators]
@@ -1287,7 +1287,7 @@ components:
       type: object
       additionalProperties: false
       description: Co vezme odebrání spolupracovníka (CRS-049).
-      required: [students, everyone, courses]
+      required: [students, everyone, from, courses]
       properties:
         students:
           type: integer
@@ -1296,6 +1296,10 @@ components:
         everyone:
           type: boolean
           description: Některý kurz ji otevíral všem přihlášeným, počet studentů tedy není známý.
+        from:
+          type: [string, 'null']
+          format: date-time
+          description: Všechen přístup, o který se přijde, teprve začne; toto je jeho nejdřívější začátek. Jinak `null`.
         courses:
           type: array
           description: Kurzy, jejichž zpřístupnění na kapitolu přestane dosahovat, podle názvu.

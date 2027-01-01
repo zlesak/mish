@@ -145,7 +145,7 @@
         "yes": "Studenti z kurzu ji uvidí",
         "courseDraft": "V kurzu ji uvidí po jeho publikování",
         "no": "Kurz ji teď nikomu nezpřístupňuje",
-        "other": "Studentům je zpřístupněná jinak než tímto kurzem"
+        "other": "Má jiné zpřístupnění než z tohoto kurzu"
       },
       "removeDialog": {
         "title": "Odebrat „{name}“ z kurzu?",
@@ -212,11 +212,12 @@
     "impact": {
       "loading": "Zjišťuji, kolik studentů o přístup přijde…",
       "unknown": "Kolik studentů o přístup přijde, se nepodařilo zjistit.",
-      "none": "Teď tím o přístup nepřijde žádný student.",
-      "students": "{count, plural, one {Teď tím o přístup přijde # student.} few {Teď tím o přístup přijdou # studenti.} other {Teď tím o přístup přijde # studentů.}}",
-      "everyone": "Přístup z kurzu mají teď všichni přihlášení, počet studentů proto nejde říct.",
+      "none": "Tím o přístup nepřijde žádný student.",
+      "students": "{count, plural, one {Tím o přístup přijde # student.} few {Tím o přístup přijdou # studenti.} other {Tím o přístup přijde # studentů.}}",
+      "everyone": "Kurz dává přístup všem přihlášeným, počet studentů proto nejde říct.",
       "chapter": "„{name}“: {count, plural, one {# student} few {# studenti} other {# studentů}}",
-      "chapterEveryone": "„{name}“: všichni, kdo ji čtou jen díky kurzu"
+      "chapterEveryone": "„{name}“: všichni, kdo ji čtou jen díky kurzu",
+      "from": "Přístup, o který přijdou, začíná nejdřív {date}."
     }
   },
   "errors": {

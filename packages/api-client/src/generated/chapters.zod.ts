@@ -3061,7 +3061,7 @@ export const DeleteChapterCollaboratorResponse = zod.void();
 
 /**
  * **CRS-049 (#1062).** Které kurzy na kapitolu přestanou dosahovat, když se učitel odebere ze spolupracovníků,
- * a kolik studentů tím publikovanou kapitolu přestane číst. Jen počty studentů, nikdy jména. Učitel, který
+ * a kolik studentů tím o publikovanou kapitolu přijde, teď nebo od pozdějšího začátku (CRS-048). Jen počty studentů, nikdy jména. Učitel, který
  * spolupracovníkem není, dostane prázdnou odpověď. Kdo smí: jako `deleteChapterCollaborator`.
  * @summary O co kurzy a studenti přijdou odebráním spolupracovníka (CRS-049)
  */
@@ -3094,6 +3094,10 @@ export const GetChapterCollaboratorImpactResponse = zod
       .min(getChapterCollaboratorImpactResponseStudentsMin)
       .describe('Studenti, kteří kapitolu přestanou číst, každý jednou.'),
     everyone: zod.boolean().describe('Některý kurz ji otevíral všem přihlášeným, počet studentů tedy není známý.'),
+    from: zod.iso
+      .datetime({ offset: true })
+      .nullable()
+      .describe('Všechen přístup, o který se přijde, teprve začne; toto je jeho nejdřívější začátek. Jinak `null`.'),
     courses: zod
       .array(
         zod.object({

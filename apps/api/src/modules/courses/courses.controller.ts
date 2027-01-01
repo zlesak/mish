@@ -22,6 +22,7 @@ import {
   courseLocation,
   courseUpdateSchema,
   idSchema,
+  impactChapterSchema,
   type CourseGrantView,
   type CourseImpactView,
   type CourseInput,
@@ -121,7 +122,7 @@ export class CoursesController {
     @LoadedResource() resource: ResourceFacts,
     @Query('chapterId') rawChapterId: unknown,
   ): Promise<CourseImpactView> {
-    const chapterId = idSchema.optional().safeParse(rawChapterId);
+    const chapterId = impactChapterSchema.safeParse(rawChapterId);
     if (!chapterId.success) {
       throw new ProblemException({ code: 'REQUEST_INVALID', errors: [{ parameter: 'chapterId', code: 'PATTERN' }] });
     }

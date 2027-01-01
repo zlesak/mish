@@ -37,6 +37,7 @@ const impact = async (course: string, who: Who, chapterId?: string) => {
   return res.body as {
     students: number;
     everyone: boolean;
+    from: string | null;
     chapters: { chapterId: string; students: number; everyone: boolean }[];
   };
 };
@@ -46,8 +47,13 @@ const collaboratorImpact = async (chapter: string, userId: string, who: Who) => 
   expectShape('chapter.yaml#/components/schemas/CollaboratorImpact', res.body);
   return res.body;
 };
-const grantChapter = async (chapter: string, who: Who, target: Record<string, unknown>) => {
-  const res = await c.call('post', `/api/chapters/${chapter}/access-grants`, who, { target });
+const grantChapter = async (
+  chapter: string,
+  who: Who,
+  target: Record<string, unknown>,
+  interval: Record<string, string> = {},
+) => {
+  const res = await c.call('post', `/api/chapters/${chapter}/access-grants`, who, { target, ...interval });
   expect(res.status, JSON.stringify(res.body)).toBe(201);
 };
 
@@ -72,6 +78,7 @@ describe('CRS-048: what deleting a course or removing a chapter takes from stude
     expect(all).toEqual({
       students: 3,
       everyone: false,
+      from: null,
       chapters: [
         { chapterId: a, students: 2, everyone: false },
         { chapterId: b, students: 2, everyone: false },
@@ -80,10 +87,11 @@ describe('CRS-048: what deleting a course or removing a chapter takes from stude
     expect(await impact(course, alice, b)).toEqual({
       students: 2,
       everyone: false,
+      from: null,
       chapters: [{ chapterId: b, students: 2, everyone: false }],
     });
     // A draft is read by no student.
-    expect(await impact(course, carol, draft)).toEqual({ students: 0, everyone: false, chapters: [] });
+    expect(await impact(course, carol, draft)).toEqual({ students: 0, everyone: false, from: null, chapters: [] });
   });
 
   it('"all signed-in": from the course the number is unknown; on the chapter itself nobody loses it', async () => {
@@ -97,6 +105,7 @@ describe('CRS-048: what deleting a course or removing a chapter takes from stude
     expect(await impact(course, alice)).toEqual({
       students: 0,
       everyone: true,
+      from: null,
       chapters: [{ chapterId: a, students: 0, everyone: true }],
     });
   });
@@ -110,6 +119,60 @@ describe('CRS-048: what deleting a course or removing a chapter takes from stude
     expect((await c.call('get', `/api/courses/nic/impact`, alice)).status).toBe(404);
     expect((await c.call('get', `/api/courses/${course}/impact?chapterId=nic`, alice)).status).toBe(404);
     expect((await c.call('get', `/api/courses/${course}/impact?chapterId=a.b`, alice)).status).toBe(400);
+  });
+});
+
+const day = (offset: number) => new Date(Date.now() + offset * 86_400_000).toISOString();
+const courseGrantFor = async (courseId: string, who: Who, userId: string, interval: Record<string, string>) => {
+  const target = { type: 'user', userId };
+  const res = await c.call('post', `/api/courses/${courseId}/access-grants`, who, { target, ...interval });
+  expect(res.status, JSON.stringify(res.body)).toBe(201);
+};
+
+describe('CRS-048: when the lost and the kept access hold', () => {
+  const setup = async (courseTime: Record<string, string>, own?: Record<string, string>) => {
+    await c.signIn(bart);
+    const a = await c.chapter(alice, 'A');
+    const course = await c.course(alice, 'K', [a]);
+    await courseGrantFor(course, alice, 'bart', courseTime);
+    if (own) await grantChapter(a, alice, { type: 'user', userId: 'bart' }, own);
+    await c.deliver();
+    return impact(course, alice);
+  };
+
+  it('an access that stays but ends sooner than the lost one keeps nothing', async () => {
+    expect((await setup({ validTo: day(90) }, { validTo: day(1) })).students).toBe(1);
+  });
+
+  it('an access without an end is not covered by one that ends', async () => {
+    expect((await setup({}, { validTo: day(90) })).students).toBe(1);
+  });
+
+  it('an access that stays but starts later than the lost one keeps nothing', async () => {
+    expect((await setup({}, { validFrom: day(7) })).students).toBe(1);
+  });
+
+  it('an access covering the whole rest of the lost one keeps it', async () => {
+    expect((await setup({ validFrom: day(-9), validTo: day(30) }, { validTo: day(30) })).students).toBe(0);
+  });
+
+  it('a lost access still to come is counted, with the day it starts', async () => {
+    const from = day(3);
+    expect(await setup({ validFrom: from })).toMatchObject({ students: 1, from });
+  });
+
+  it('a lost access that is over takes nothing', async () => {
+    expect((await setup({ validFrom: day(-9), validTo: day(-1) })).students).toBe(0);
+  });
+
+  it('a student in two groups of the course counts once', async () => {
+    await c.signIn(bart);
+    const a = await c.chapter(alice, 'A');
+    const course = await c.course(alice, 'K', [a]);
+    for (const groupId of [await c.group(alice, ['bart']), await c.group(alice, ['bart'])])
+      await c.grant(course, alice, { type: 'group', groupId });
+    await c.deliver();
+    expect(await impact(course, alice)).toMatchObject({ students: 1, chapters: [{ students: 1 }] });
   });
 });
 
@@ -130,13 +193,43 @@ describe('CRS-049: what removing a collaborator of a chapter takes from courses 
     expect(await collaboratorImpact(a, 'dana', alice)).toEqual({
       students: 2,
       everyone: false,
+      from: null,
       courses: [{ courseId: danas, name: 'Danin kurz', students: 2, everyone: false }],
     });
     // Nobody to take away: not a collaborator.
-    expect(await collaboratorImpact(a, 'fay', carol)).toEqual({ students: 0, everyone: false, courses: [] });
+    expect(await collaboratorImpact(a, 'fay', carol)).toEqual({
+      students: 0,
+      everyone: false,
+      from: null,
+      courses: [],
+    });
     // The answer is what the removal then does.
     await c.unshare(a, alice, 'dana');
     expect([await c.reads(bart, a), await c.reads(erik, a), await c.reads(fay, a)]).toEqual([404, 404, 200]);
+  });
+
+  it('a draft chapter: the course is named, no student loses it', async () => {
+    await c.signIn(bart, dana);
+    const a = await c.chapter(alice, 'Koncept', 'draft');
+    await c.share(a, alice, 'dana');
+    const danas = await c.course(dana, 'Danin kurz', [a]);
+    await c.grant(danas, dana, { type: 'user', userId: 'bart' });
+    await c.deliver();
+    expect(await collaboratorImpact(a, 'dana', alice)).toMatchObject({
+      students: 0,
+      courses: [{ courseId: danas, students: 0 }],
+    });
+  });
+
+  it('a course whose other access keeps giving the same people the chapter is not named', async () => {
+    await c.signIn(bart, dana);
+    const a = await c.chapter(alice, 'A');
+    await c.share(a, alice, 'dana');
+    const danas = await c.course(dana, 'Danin kurz', [a]);
+    await c.grant(danas, dana, { type: 'user', userId: 'bart' });
+    await c.grant(danas, carol, { type: 'user', userId: 'bart' });
+    await c.deliver();
+    expect(await collaboratorImpact(a, 'dana', alice)).toMatchObject({ students: 0, courses: [] });
   });
 
   it('only the owner and the admin: the collaborator and a student 403', async () => {
