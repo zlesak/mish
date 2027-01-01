@@ -6,15 +6,7 @@ import { expect, type Browser, type Page } from '@playwright/test';
 import { createBdd } from 'playwright-bdd';
 import { book, BOOK_TITLE } from '../fixtures/moodle/archives';
 import { apiAs } from '../lib/api';
-import {
-  chooseAllSignedIn,
-  chooseFor,
-  editorBox,
-  openEditor,
-  pickModel,
-  rowLabel,
-  typeSubchapters,
-} from '../lib/editor';
+import { chooseAllSignedIn, editorBox, openEditor, pickModel, rowLabel, typeSubchapters } from '../lib/editor';
 import type { TestUser } from '../lib/keycloak';
 import { AREAS, uploadModel } from '../lib/models';
 import { settle } from '../lib/routes';
@@ -128,7 +120,7 @@ When(
       { title: 'Válec', text: 'Válec má dva konce a střed.' },
     ]);
     // The area dialog offers the areas of the chapter's models: the uploaded model is the main one.
-    await pickModel(page, chooseFor(t.editor.models.main), exit.model.name);
+    await pickModel(page, t.editor.models.main, exit.model.name);
     await editorBox(page).evaluate((root) => {
       const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
       for (let node = walker.nextNode(); node; node = walker.nextNode()) {
@@ -158,7 +150,7 @@ When(
 );
 
 When('druhé podkapitole vybere seed model {string}', async ({ page }, model: string) => {
-  await pickModel(page, chooseFor(rowLabel(2, 'Válec')), model);
+  await pickModel(page, rowLabel(2, 'Válec'), model);
   await expect(page.locator('[data-row]').filter({ hasText: rowLabel(2, 'Válec') })).toContainText(model);
 });
 

@@ -102,3 +102,30 @@ describe('ModelDialog without a part to tell of', () => {
     expect(screen.queryByText(i18n.t('quiz-editor:picker.empty.title'))).toBeNull();
   });
 });
+
+describe('#994 the models offered', () => {
+  it('each stands with who uploaded it and when', async () => {
+    fetchSpy.mockImplementation(
+      async () =>
+        new Response(
+          JSON.stringify({
+            total: 1,
+            page: 0,
+            elements: [{ id: 'm1', name: 'Femur', creatorName: 'Alice', created: '2026-12-12T10:00:00Z' }],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        ),
+    );
+    render(
+      <I18nextProvider i18n={i18n}>
+        <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+          <ModelDialog isOpen onSelect={() => undefined} onClose={() => undefined} />
+        </QueryClientProvider>
+      </I18nextProvider>,
+    );
+    const item = await screen.findByRole('button', { name: 'Femur' });
+    const described = document.getElementById(item.getAttribute('aria-describedby') ?? '')?.textContent;
+    expect(described).toContain('Alice');
+    expect(described).toContain('2026');
+  });
+});

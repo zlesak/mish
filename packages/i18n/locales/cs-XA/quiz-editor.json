@@ -238,7 +238,9 @@
     "hideScene": "⟦Škřýýť móďěěl⟧",
     "sceneLabel": "⟦3Ď móóďěl přóó výběěř špřávňéé óbláášťí⟧",
     "sceneLoading": "⟦Ňááčíťáám 3Ď přóhlíížěč⟧",
-    "sceneFailed": "⟦3Ď přóóhlížěěč šě ňěěpóďáářílóó žóbřáážíť. ÓÓblášť výýběřťěě žě šěěžňámůů.⟧"
+    "sceneFailed": "⟦3Ď přóóhlížěěč šě ňěěpóďáářílóó žóbřáážíť. ÓÓblášť výýběřťěě žě šěěžňámůů.⟧",
+    "changeOf": "⟦{name} – žměěňíť móóďěl: óóťážkáá {n}⟧",
+    "chooseOf": "⟦Výýbřáť móóďěl: óóťážkáá {n}⟧"
   },
   "picker": {
     "title": "⟦Výýbřáť móóďěl přóó óťáážků⟧",

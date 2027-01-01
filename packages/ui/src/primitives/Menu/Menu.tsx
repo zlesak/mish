@@ -43,6 +43,9 @@ export interface MenuButtonProps {
    * loads only when the user presses a stand-in trigger (the shell's account menu, nfr.md 225 kB condition).
    */
   openOnMount?: boolean;
+  /** Of the trigger, for a caller that looks it up or whose trigger is more than a word (#994). */
+  id?: string;
+  className?: string;
 }
 
 /** Menu button over React Aria `MenuTrigger` + `Menu` (arrow keys, typeahead, Escape, focus return). */
@@ -56,6 +59,8 @@ export function MenuButton({
   onNavy,
   defaultOpen,
   openOnMount,
+  id,
+  className,
   ...aria
 }: MenuButtonProps) {
   const disabledKeys = items.filter((i) => i.isDisabled).map((i) => i.id);
@@ -73,8 +78,9 @@ export function MenuButton({
     <MenuTrigger isOpen={isOpen} onOpenChange={setIsOpen}>
       <AriaButton
         ref={triggerRef}
+        id={id}
         aria-label={aria['aria-label']}
-        className={cx(buttonStyles.button, buttonStyles[variant], onNavy && styles.onNavy)}
+        className={cx(buttonStyles.button, buttonStyles[variant], onNavy && styles.onNavy, className)}
       >
         {children}
         {noChevron ? null : <span className={styles.chevron} aria-hidden="true" />}

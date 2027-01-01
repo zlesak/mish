@@ -80,3 +80,8 @@ export function watchQuizWrites(page: Page): string[] {
   });
   return writes;
 }
+
+/** "Ukázat model" of the first open question that has it (CH-061). */
+export async function showScene(page: Page): Promise<void> {
+  await page.getByRole('button', { name: t.texture.showScene, exact: true }).first().click();
+}

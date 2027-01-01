@@ -1,8 +1,9 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { queryDefaults } from '@mish/api-client';
-import { cleanup, render, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ModelPicture } from '../src/ModelPicture';
+import { ModelThumb } from '../src/ModelThumb';
 
 // Through the real client: the bytes of the answer must arrive as a Blob, the only thing an object URL is made of.
 vi.mock('@mish/auth', async (importOriginal) => ({
@@ -115,5 +116,30 @@ describe('ModelPicture', () => {
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(images(view.container)[0]!.hasAttribute('src')).toBe(false);
     expect(view.container.textContent).toBe('');
+  });
+});
+
+// #994: the small picture of the editors.
+describe('ModelThumb', () => {
+  const show = () =>
+    render(
+      <QueryClientProvider client={client()}>
+        <ModelThumb modelId="m1" pictureId="p1" />
+      </QueryClientProvider>,
+    );
+
+  it('has the neutral sign where the picture cannot be had', async () => {
+    fetchPicture.mockImplementation(async () => new Response(null, { status: 404 }));
+    const view = show();
+    await waitFor(() => expect(view.container.querySelector('svg')).not.toBeNull());
+    expect(images(view.container)).toHaveLength(0);
+  });
+
+  it('and where what came is no picture', async () => {
+    const view = show();
+    await waitFor(() => expect(images(view.container)[0]!.getAttribute('src')).toBe('blob:1'));
+    fireEvent.error(images(view.container)[0]!);
+    expect(view.container.querySelector('svg')).not.toBeNull();
+    expect(images(view.container)).toHaveLength(0);
   });
 });

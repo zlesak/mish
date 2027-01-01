@@ -52,6 +52,33 @@
   overflow-wrap: anywhere;
 }
 
+.pictured {
+  flex-wrap: nowrap;
+  align-items: center;
+}
+
+.picture {
+  flex: none;
+
+  /* With large text on a phone the name keeps most of the width. */
+  inline-size: min(3.5rem, 15vw);
+}
+
+.text {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--mish-space-2);
+  min-inline-size: 0;
+}
+
+.meta {
+  flex-basis: 100%;
+  color: var(--mish-color-ink-muted);
+  font-family: var(--mish-text-small-family);
+  font-size: var(--mish-text-small-size);
+  line-height: var(--mish-text-small-line-height);
+}
+
 .secondary {
   color: var(--mish-color-ink-muted);
   font-family: var(--mish-font-family-serif);
