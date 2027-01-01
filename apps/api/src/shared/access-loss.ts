@@ -101,3 +101,7 @@ export interface LossCount {
   readonly students: number;
   readonly perKey: ReadonlyMap<number, number>;
 }
+
+/** `from` as it is answered: a day only where somebody loses something, not when other accesses cover all of it. */
+export const lossFrom = (plan: LossPlan, students: number): string | null =>
+  students > 0 || plan.everyone.size > 0 ? (plan.from?.toISOString() ?? null) : null;

@@ -161,6 +161,10 @@ describe('CRS-048: when the lost and the kept access hold', () => {
     expect(await setup({ validFrom: from })).toMatchObject({ students: 1, from });
   });
 
+  it('a lost access still to come that is covered takes nothing and has no day', async () => {
+    expect(await setup({ validFrom: day(3) }, {})).toMatchObject({ students: 0, from: null });
+  });
+
   it('a lost access that is over takes nothing', async () => {
     expect((await setup({ validFrom: day(-9), validTo: day(-1) })).students).toBe(0);
   });

@@ -18,7 +18,7 @@ import {
   TransactionAbort,
   versionProblem,
 } from '@mish/service-kit';
-import { planLoss } from '../../shared/access-loss';
+import { lossFrom, planLoss } from '../../shared/access-loss';
 import { listSort } from '../../shared/list-query';
 import { actionFilter } from '../../shared/action-filter';
 import { filterUses } from '../../shared/compile-filter';
@@ -227,7 +227,7 @@ export class CoursesService {
     return ok({
       students: count.students,
       everyone: plan.everyone.size > 0,
-      from: plan.from?.toISOString() ?? null,
+      from: lossFrom(plan, count.students),
       chapters: published.flatMap((id, key) => {
         const students = count.perKey.get(key) ?? 0;
         const everyone = plan.everyone.has(key);
