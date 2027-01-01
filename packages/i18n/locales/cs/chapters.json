@@ -703,7 +703,8 @@
       "text": "Kapitola „{name}“ bude patřit učiteli {owner}. Původní vlastník ji dál uvidí, ale nebude ji moci upravovat.",
       "textKeep": "Kapitola „{name}“ bude patřit učiteli {owner}. Původní vlastník ji bude dál moci upravovat jako spoluautor.",
       "button": "Změnit vlastníka",
-      "back": "Zpět"
+      "back": "Zpět",
+      "courses": "Kapitola je v kurzu. Studenti, kteří ji čtou přes zpřístupnění kurzu od dosavadního vlastníka, o ni mohou přijít. Zabráníte tomu zaškrtnutím volby „Ponechat předchozímu vlastníkovi právo upravovat“."
     },
     "keep": {
       "label": "Ponechat předchozímu vlastníkovi právo upravovat",

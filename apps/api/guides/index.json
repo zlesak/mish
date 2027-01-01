@@ -172,7 +172,7 @@
     "title": "Změnit vlastníka",
     "area": "account",
     "roles": ["admin"],
-    "summary": "Jak správce předá model, kapitolu nebo kvíz jinému učiteli.",
+    "summary": "Jak správce předá model, kapitolu, kvíz nebo skupinu jinému učiteli a co udělat, když učitel odchází.",
     "status": "ready"
   }
 ]

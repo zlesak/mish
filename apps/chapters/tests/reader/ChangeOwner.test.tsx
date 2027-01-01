@@ -48,6 +48,8 @@ let usersRefused = false;
 /** The list of teachers says 102; its second page fails. */
 let morePagesFail = false;
 let keepRefused: string | null = null;
+/** How many courses hold the chapter. */
+let courses = 0;
 const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
   const url = new URL(String(input), 'https://app');
   const key = `${init?.method ?? 'GET'} ${url.pathname}`;
@@ -70,6 +72,7 @@ const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       return json(stored);
     }
   }
+  if (key === 'GET /api/courses') return json({ total: courses, page: 0, elements: [] });
   if (key === 'GET /api/chapters/c1') return json(chapter);
   if (key === 'GET /api/users' && morePagesFail)
     return url.searchParams.get('page') === null
@@ -235,6 +238,29 @@ describe('ADR 0010 O5 (#394): keep the previous owner as a co-author', () => {
     } finally {
       keepRefused = null;
     }
+  });
+});
+
+describe('CRS-043: a chapter that is in a course', () => {
+  afterEach(() => {
+    courses = 0;
+  });
+
+  it('the confirmation says that students may lose it, but not when the previous owner keeps the right', async () => {
+    courses = 1;
+    const user = userEvent.setup();
+    const confirm = await pickDana(user);
+    expect(await within(confirm).findByText(t('owner.confirm.courses'))).toBeTruthy();
+    await user.click(within(confirm).getByRole('checkbox', { name: t('owner.keep.label') }));
+    expect(within(confirm).queryByText(t('owner.confirm.courses'))).toBeNull();
+  });
+
+  it('a chapter in no course has no such sentence', async () => {
+    fetchSpy.mockClear();
+    const confirm = await pickDana(userEvent.setup());
+    await waitFor(() => expect(fetchSpy.mock.calls.some(([u]) => String(u).includes('/api/courses?'))).toBe(true));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+    expect(within(confirm).queryByText(t('owner.confirm.courses'))).toBeNull();
   });
 });
 

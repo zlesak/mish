@@ -148,6 +148,15 @@ const t = (key: string, options: Record<string, unknown> = {}) => i18n.t(`groups
 const calls = (method: string, path?: string) =>
   fetchSpy.mock.calls.filter(([u, init]) => (init?.method ?? 'GET') === method && (!path || String(u).includes(path)));
 
+describe('CRS-043: the owner of a group is the admin’s business', () => {
+  it('a teacher sees neither the owner nor "Změnit vlastníka"', async () => {
+    render(remote(i18n, '/courses/groups/g1'));
+    await screen.findByRole('heading', { name: t('detail.members.title') });
+    expect(screen.queryByRole('button', { name: t('detail.owner.button') })).toBeNull();
+    expect(screen.queryByText(t('detail.owner.current', { owner: t('detail.owner.unknownOwner') }))).toBeNull();
+  });
+});
+
 describe('#638: the form of a new group asks before it is left (NAV-006)', () => {
   const unload = () => {
     const event = new Event('beforeunload', { cancelable: true });

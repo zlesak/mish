@@ -611,6 +611,47 @@ paths:
         '409':
           $ref: '#/components/responses/GroupConflict'
 
+  /groups/{groupId}/owner:
+    parameters:
+      - $ref: '#/components/parameters/GroupId'
+    put:
+      tags: [groups]
+      operationId: changeGroupOwner
+      summary: Změnit vlastníka skupiny
+      description: |
+        Předání skupiny jinému učiteli (zlesak/mish#1025, CRS-043): mění jen `ownerId`; členové, kód pro zápis,
+        zpřístupnění skupině i `creatorId` zůstávají. Jen správce (`group.change-owner`); nového vlastníka vybírá
+        z učitelů, kteří se aspoň jednou přihlásili (`listUsers`). Limit 200 skupin (CRS-021) předání nebrání.
+        Tentýž vlastník nic nezmění (stejná odpověď, bez auditu). `version` je očekávaná verze skupiny. Zapisuje se do
+        auditu (`owner-changed`). Skupinu `moodle` nejde ručně měnit (`409 GROUP_SYNCED`).
+      x-mish-roles: [admin]
+      x-mish-permission: [group.change-owner]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: './common.yaml#/components/schemas/OwnerChange'
+      responses:
+        '200':
+          description: Vlastník změněn.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Group'
+        '400':
+          $ref: './common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/GroupConflict'
+        '422':
+          $ref: './common.yaml#/components/responses/UnprocessableEntity'
+
   /groups/{groupId}/members:
     parameters:
       - $ref: '#/components/parameters/GroupId'
@@ -1066,6 +1107,12 @@ components:
               type: string
               readOnly: true
               description: Vlastník skupiny (`sub`), podle něj se rozhoduje o oprávnění (`group-owner`, D6).
+            ownerName:
+              type: [string, 'null']
+              readOnly: true
+              description: |
+                Zobrazované jméno vlastníka (z posledního přihlášení), jen pro správce, ve výpisu i detailu (CRS-043);
+                ostatní pole nedostanou. `null` = vlastník se ještě nepřihlásil nebo byl vymazán.
             memberIds:
               type: array
               maxItems: 2000

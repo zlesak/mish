@@ -270,6 +270,7 @@ export const ROWS: Readonly<Record<string, Row>> = {
   createGroupJoinCode: { kind: 'group', probe: 'invalid-body', adjust: foreignGroupHidden },
   deleteGroupJoinCode: { kind: 'group', probe: 'deny-only', adjust: foreignGroupHidden },
   joinGroup: { kind: null, probe: 'invalid-body' },
+  changeGroupOwner: { kind: 'group', probe: 'invalid-body' },
   // docs.yaml
   listDocsGuides: { kind: null, probe: 'read' },
   getDocsGuide: { kind: 'guide', probe: 'read' },
