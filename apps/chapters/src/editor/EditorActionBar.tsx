@@ -84,7 +84,14 @@ export function EditorActionBar(props: EditorActionBarProps) {
           label: previewLabel,
           onAction: onTogglePreview,
           control: (
-            <Button id={props.previewToggleId} variant="secondary" aria-pressed={previewing} onPress={onTogglePreview}>
+            <Button
+              id={props.previewToggleId}
+              variant="secondary"
+              aria-pressed={previewing}
+              // Not while a save is on its way (ChapterEditor).
+              isDisabled={!previewing && saving !== null}
+              onPress={onTogglePreview}
+            >
               {previewLabel}
             </Button>
           ),

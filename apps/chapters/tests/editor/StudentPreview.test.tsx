@@ -374,6 +374,17 @@ describe('Náhled pro studenty over the whole window (#994)', () => {
     expect(document.querySelector('[data-preview]')).toBeNull();
   });
 
+  it('Escape is not kept by the mark a lazy part left in the hidden page', async () => {
+    const view = show();
+    // As LazySection leaves it once a menu of the editor's toolbar was opened.
+    const left = document.createElement('span');
+    left.setAttribute('data-mish-dialog', '');
+    view.container.append(left);
+    closed.mockClear();
+    await pressEscape();
+    expect(closed).toHaveBeenCalledOnce();
+  });
+
   it('the strip says that the changes are not saved only while there are some, and leads back', async () => {
     show({ dirty: true });
     const strip = screen.getByRole('region', { name: t('editor.actions.preview') });

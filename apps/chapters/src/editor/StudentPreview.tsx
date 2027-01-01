@@ -44,6 +44,8 @@ const NO_AREAS = { modelId: '', areas: [] as readonly ViewerArea[] };
 
 /** What keeps Escape to itself while it is there: a dialog, the viewer's full screen. */
 const KEEPS_ESCAPE = '[data-mish-dialog], [data-fullscreen]';
+/** Marks the part of the page the preview stands for: what is left in it (a lazy menu's mark) keeps no key. */
+const BEHIND = 'data-behind-preview';
 
 /**
  * Takes the window for the preview: a box in <body> instead of the part of the page that holds the anchor, which is
@@ -58,11 +60,13 @@ function useWholeWindow(): [(anchor: HTMLElement) => () => void, HTMLElement | n
     const display = behind.style.display;
     const host = document.createElement('div');
     behind.style.display = 'none';
+    behind.setAttribute(BEHIND, '');
     document.body.append(host);
     window.scrollTo(0, 0);
     setBox(host);
     return () => {
       behind.style.display = display;
+      behind.removeAttribute(BEHIND);
       host.remove();
     };
   }, []);
@@ -193,7 +197,7 @@ function Preview({
     let timer: ReturnType<typeof setTimeout> | undefined;
     const escape = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || event.repeat || event.isComposing) return;
-      if (document.querySelector(KEEPS_ESCAPE)) return;
+      if ([...document.querySelectorAll(KEEPS_ESCAPE)].some((keeper) => !keeper.closest(`[${BEHIND}]`))) return;
       timer = setTimeout(() => {
         if (!event.defaultPrevented) closeNowRef.current();
       });

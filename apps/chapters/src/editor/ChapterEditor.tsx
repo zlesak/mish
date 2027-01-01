@@ -39,6 +39,7 @@ import { DEFAULT_CHOICE, type ChapterReaders, type ChoiceProblem, type PublishCh
 import type { LostRestore } from './History';
 import { DeleteFailure, SaveNotices } from './SaveNotices';
 import { useChapterSave } from './useChapterSave';
+import { PreviewBoundary } from './PreviewBoundary';
 import { usePreviewEntry, markOf } from './usePreviewEntry';
 import { useReplacedChapter } from './useReplacedChapter';
 import { droppedAreas, undoPlan, type ChapterDraftBody } from './chapterDraft';
@@ -503,9 +504,14 @@ function ChapterEditorForm(props: FormProps) {
   const cancel = () => guard.go(chapter?.id ? hrefs.detail(basePath, chapter.id) : hrefs.list(basePath));
   /** The preview is being got ready: a second press does not add a second entry. */
   const openingRef = useRef(false);
+  // A save on its way (the press that started it waited for a picture): the preview gives way. A new chapter takes its
+  // address in this history entry, and what a save says stands on the editor's page.
+  useEffect(() => {
+    if (preview.open && save.sending) preview.close();
+  }, [preview, save.sending]);
   const togglePreview = () => {
     if (mode === 'preview') return preview.close();
-    if (openingRef.current) return;
+    if (openingRef.current || save.sending) return;
     openingRef.current = true;
     // Read before anything of the page is hidden: closing the preview leads back here.
     placeRef.current = placeNow();
@@ -650,25 +656,27 @@ function ChapterEditorForm(props: FormProps) {
 
         {mode === 'preview' ? (
           check.content ? (
-            <LazySection
-              name={t('editor.actions.preview')}
-              fallback={<Skeleton label={t('editor.preview.loading')} rows={6} variant="text" />}
-            >
-              <StudentPreview
-                name={name}
-                description={description}
-                content={check.content}
-                mainModelId={mainModelId}
-                subchapterModels={subModels}
-                mainAreas={shownAreas}
-                models={models}
-                modelsLoading={!areasReady && !modelsError}
-                chapterId={chapter?.id}
-                basePath={basePath}
-                dirty={dirty}
-                onClose={preview.close}
-              />
-            </LazySection>
+            <PreviewBoundary fallback={<Notification tone="danger" title={t('editor.preview.failed')} />}>
+              <LazySection
+                name={t('editor.actions.preview')}
+                fallback={<Skeleton label={t('editor.preview.loading')} rows={6} variant="text" />}
+              >
+                <StudentPreview
+                  name={name}
+                  description={description}
+                  content={check.content}
+                  mainModelId={mainModelId}
+                  subchapterModels={subModels}
+                  mainAreas={shownAreas}
+                  models={models}
+                  modelsLoading={!areasReady && !modelsError}
+                  chapterId={chapter?.id}
+                  basePath={basePath}
+                  dirty={dirty}
+                  onClose={preview.close}
+                />
+              </LazySection>
+            </PreviewBoundary>
           ) : (
             <Notification tone="warning" title={t('editor.preview.invalid')} />
           )

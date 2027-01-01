@@ -361,6 +361,7 @@
       "close": "Close"
     },
     "preview": {
+      "failed": "The preview could not be shown. The text in the editor is kept.",
       "unsaved": "the changes are not saved",
       "invalid": "The preview cannot be shown while the content has a block that cannot be saved.",
       "loading": "Loading the preview"

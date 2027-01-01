@@ -361,6 +361,7 @@
       "close": "Zavřít"
     },
     "preview": {
+      "failed": "Náhled se nepodařilo zobrazit. Text v editoru zůstal.",
       "unsaved": "změny nejsou uložené",
       "invalid": "Náhled nejde zobrazit, dokud obsah obsahuje blok, který nejde uložit.",
       "loading": "Načítám náhled"

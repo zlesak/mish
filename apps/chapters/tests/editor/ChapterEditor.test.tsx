@@ -39,6 +39,7 @@ const editor: {
   /** Pictures that could not be stored so far, and a wait of `save()` for one on its way. */
   lost: number;
   uploading?: Promise<void> | undefined;
+  previewThrows?: boolean;
   pending?: (() => void) | undefined;
   focused: string[];
   focusedLinks: unknown[];
@@ -60,6 +61,16 @@ vi.mock('@mish/ui/toast', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@mish/ui/toast')>()),
   showToast: vi.fn(),
 }));
+
+vi.mock('../../src/editor/StudentPreview', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../../src/editor/StudentPreview')>();
+  return {
+    StudentPreview: (props: Parameters<typeof real.StudentPreview>[0]) => {
+      if (editor.previewThrows) throw new Error('the preview does not draw');
+      return <real.StudentPreview {...props} />;
+    },
+  };
+});
 
 vi.mock('../../src/editor/content', () => ({
   ContentEditor: function FakeEditor(props: ContentEditorProps) {
@@ -961,20 +972,94 @@ describe('editing a chapter', () => {
     expect(screen.queryByRole('alertdialog')).toBeNull();
     expect(window.location.pathname).toBe('/chapters/c1/edit');
     expect(document.activeElement).toBe(toggle);
+    // Forward opens it from where the author is by then, and closing leads back there.
+    const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
+    const scrollY = vi.spyOn(window, 'scrollY', 'get').mockReturnValue(777);
+    onTestFinished(() => (scrollTo.mockRestore(), scrollY.mockRestore()));
     await browserStep(1);
     await waitFor(() => expect(preview()).not.toBeNull());
     expect(screen.queryByRole('alertdialog')).toBeNull();
+    scrollY.mockReturnValue(0);
+    scrollTo.mockClear();
+    await browserStep(-1);
+    await waitFor(() => expect(scrollTo).toHaveBeenLastCalledWith(0, 777));
+    await browserStep(1);
+    await waitFor(() => expect(preview()).not.toBeNull());
     // Two presses of the button are one step back: the editor stays.
     const back = screen.getByRole('button', { name: t('editor.actions.backToEdit') });
+    // jsdom takes two steps asked for at once to the same entry, a browser may not: they are counted.
+    const go = vi.spyOn(window.history, 'go');
+    onTestFinished(() => go.mockRestore());
     await act(async () => {
       fireEvent.click(back);
       fireEvent.click(back);
       await new Promise((resolve) => setTimeout(resolve, 50));
     });
     await waitFor(() => expect(preview()).toBeNull());
+    expect(go).toHaveBeenCalledExactlyOnceWith(-1);
     expect(window.history.state).toMatchObject({ key: 'in-app', idx: 1 });
     await browserStep(-1);
     expect(await screen.findByRole('alertdialog', { name: t('editor.leave.title') })).toBeTruthy();
+  });
+
+  it('#994: an error of the preview stays in it: the editor and its text are there, the bar leads back', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined); // React logs what a boundary caught.
+    editor.previewThrows = true;
+    onTestFinished(() => void (editor.previewThrows = false));
+    await openStored({ mainModelId: null, modelIds: [], subchapterModels: [] });
+    const name = () => screen.getByRole('textbox', { name: new RegExp(t('editor.basics.name')) });
+    await user().type(name(), ' II');
+    await user().click(screen.getByRole('button', { name: t('editor.actions.preview') }));
+    expect(await screen.findByText(t('editor.preview.failed'))).toBeTruthy();
+    await user().click(screen.getByRole('button', { name: t('editor.actions.backToEdit') }));
+    await waitFor(() => expect(screen.queryByText(t('editor.preview.failed'))).toBeNull());
+    expect((name() as HTMLInputElement).value).toBe('Stehenní kost II');
+  });
+
+  it('#994: no preview while a save is on its way; what the save then says is on the page', async () => {
+    let reject!: (error: Error) => void;
+    writeGate = new Promise<void>((_, refuse) => (reject = refuse));
+    await openStored({ mainModelId: 'femur', subchapterModels: [] });
+    await user().click(screen.getByRole('button', { name: t('editor.actions.saveDraft') }));
+    const toggle = screen.getByRole('button', { name: t('editor.actions.preview') }) as HTMLButtonElement;
+    await waitFor(() => expect(toggle.disabled).toBe(true));
+    await user().click(toggle);
+    expect(document.querySelector('[data-preview="students"]')).toBeNull();
+    await act(async () => {
+      reject(new TypeError('offline'));
+    });
+    expect(await screen.findByText(t('editor.saveFailed'))).toBeTruthy();
+    expect(toggle.disabled).toBe(false);
+  });
+
+  it('#994: a save that starts while the preview is being got ready closes it', async () => {
+    writeGate = new Promise<void>(() => undefined);
+    await openStored({ mainModelId: 'femur', subchapterModels: [] });
+    let uploaded!: () => void;
+    editor.uploading = new Promise<void>((resolve) => (uploaded = resolve));
+    await user().click(screen.getByRole('button', { name: t('editor.actions.preview') }));
+    await user().click(screen.getByRole('button', { name: t('editor.actions.saveDraft') }));
+    await act(async () => {
+      uploaded();
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    });
+    expect(calls.some((c) => c.method === 'PUT')).toBe(true);
+    await waitFor(() => expect(document.querySelector('[data-preview="students"]')).toBeNull());
+  });
+
+  it('#994: the preview is not opened for an editor left while it was being got ready', async () => {
+    await openStored({ mainModelId: null, modelIds: [], subchapterModels: [] });
+    let uploaded!: () => void;
+    editor.uploading = new Promise<void>((resolve) => (uploaded = resolve));
+    await user().click(screen.getByRole('button', { name: t('editor.actions.preview') }));
+    await act(async () => {
+      await goTo('/chapters');
+    });
+    await act(async () => {
+      uploaded();
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+    expect(currentLocation()).toBe('/chapters');
   });
 
   it('#994: an entry left by the preview of an earlier form (a reload) is stepped back from', async () => {
