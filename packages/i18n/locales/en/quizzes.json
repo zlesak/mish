@@ -39,7 +39,6 @@
       "draft": "Draft"
     },
     "timed": "{minutes, number} min",
-    "lastResult": "Last time {percent}",
     "findings": "{count, plural, one {# finding to check} other {# findings to check}}",
     "meta": {
       "chapter": "Chapter:",
@@ -92,7 +91,9 @@
         "to": "Updated to {date}",
         "issues": "With findings to check"
       }
-    }
+    },
+    "lastPassed": "Last passed, {percent}",
+    "lastFailed": "Last not passed, {percent}"
   },
   "detail": {
     "title": "Quiz",

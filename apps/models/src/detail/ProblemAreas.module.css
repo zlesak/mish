@@ -6,6 +6,9 @@
   border: var(--mish-border-width) solid var(--mish-color-border);
   border-radius: var(--mish-radius-md);
   background: var(--mish-color-surface);
+
+  --scroll-cover: var(--mish-color-surface);
+
   min-inline-size: 0;
 
   /* The panel of the detail may be narrow: what stands here follows its own width. */

@@ -39,7 +39,6 @@
       "draft": "Koncept"
     },
     "timed": "{minutes, number} min",
-    "lastResult": "Naposledy {percent}",
     "findings": "{count, plural, one {# nález ke kontrole} few {# nálezy ke kontrole} other {# nálezů ke kontrole}}",
     "meta": {
       "chapter": "Kapitola:",
@@ -92,7 +91,9 @@
         "to": "Upraveno do {date}",
         "issues": "S nálezy ke kontrole"
       }
-    }
+    },
+    "lastPassed": "Naposledy splněno, {percent}",
+    "lastFailed": "Naposledy nesplněno, {percent}"
   },
   "detail": {
     "title": "Kvíz",

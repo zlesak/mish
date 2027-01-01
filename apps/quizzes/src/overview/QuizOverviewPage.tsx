@@ -219,7 +219,7 @@ function Overview({
         </div>
       </dl>
       <p>
-        <Link className={links.quietLink} to={`${hrefs.results(basePath)}?${resultsQuery(quizId, scope)}`}>
+        <Link className={links.quietLink} to={`${hrefs.students(basePath, quizId)}${studentsQuery(scope)}`}>
           {t('overview.studentsLink')}
         </Link>
       </p>
@@ -249,7 +249,11 @@ function Overview({
               {overview.distribution.map((band) => (
                 <tr key={band.fromPercent}>
                   <th scope="row">
-                    {t('overview.distribution.range', { from: band.fromPercent, to: band.toPercent })}
+                    {/* The upper bound of a band is the next one's first: said as the last whole percent in it. */}
+                    {t('overview.distribution.range', {
+                      from: band.fromPercent,
+                      to: band.toPercent === 100 ? 100 : band.toPercent - 1,
+                    })}
                   </th>
                   <td className={styles.number}>{format.number(band.count)}</td>
                   <td className={styles.bar}>
@@ -269,38 +273,56 @@ function Overview({
         </h2>
         <p className={styles.note}>{t('overview.questions.basis')}</p>
         <ScrollRegion className={styles.tableBox} aria-labelledby={questionsId}>
-          <table className={styles.table}>
+          {/* Narrow, a question is a block (CSS): the roles keep the table, the labels say the columns there. */}
+          <table className={`${styles.table} ${styles.blocks}`} role="table">
             <caption id={questionsId} className={styles.caption}>
               {t('overview.questions.caption')}
             </caption>
-            <thead>
-              <tr>
-                <th scope="col">{t('overview.questions.question')}</th>
-                <th scope="col">{t('overview.questions.type')}</th>
-                <th scope="col" className={styles.number}>
+            <thead role="rowgroup">
+              <tr role="row">
+                <th role="columnheader" scope="col">
+                  {t('overview.questions.question')}
+                </th>
+                <th role="columnheader" scope="col">
+                  {t('overview.questions.type')}
+                </th>
+                <th role="columnheader" scope="col" className={styles.number}>
                   {t('overview.questions.results')}
                 </th>
-                <th scope="col" className={styles.number}>
+                <th role="columnheader" scope="col" className={styles.number}>
                   {t('overview.questions.correct')}
                 </th>
-                <th scope="col" className={styles.number}>
+                <th role="columnheader" scope="col" className={styles.number}>
                   {t('overview.questions.unanswered')}
                 </th>
               </tr>
             </thead>
-            <tbody>
+            <tbody role="rowgroup">
               {overview.questions.map((question, index) => (
-                <tr key={question.questionId}>
-                  <th scope="row">
+                <tr role="row" key={question.questionId}>
+                  <th role="rowheader" scope="row">
                     <span className={styles.questionNumber}>{index + 1}.</span> {question.questionText}
                   </th>
-                  <td>{typeLabel(question.type, t)}</td>
-                  <td className={styles.number}>{format.number(question.resultCount)}</td>
-                  <td className={styles.number}>
+                  <td role="cell">{typeLabel(question.type, t)}</td>
+                  <td role="cell" className={styles.number}>
+                    <span className={styles.cellLabel} aria-hidden="true">
+                      {t('overview.questions.results')}
+                    </span>
+                    {format.number(question.resultCount)}
+                  </td>
+                  <td role="cell" className={styles.number}>
+                    <span className={styles.cellLabel} aria-hidden="true">
+                      {t('overview.questions.correct')}
+                    </span>
                     <span>{percent(question.correctShare * 100)}</span>{' '}
                     <meter min={0} max={1} value={question.correctShare} aria-hidden="true" tabIndex={-1} />
                   </td>
-                  <td className={styles.number}>{percent(question.unansweredShare * 100)}</td>
+                  <td role="cell" className={styles.number}>
+                    <span className={styles.cellLabel} aria-hidden="true">
+                      {t('overview.questions.unanswered')}
+                    </span>
+                    {percent(question.unansweredShare * 100)}
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -318,12 +340,12 @@ function Overview({
   );
 }
 
-/** The results listing of this quiz, narrowed like the overview (PV-5: the same group / course). */
-function resultsQuery(quizId: string, scope: { groupId?: string; courseId?: string }): string {
-  const query = new URLSearchParams({ quiz: quizId });
+/** The table of students narrowed like the overview (PV-5: the same group / course). */
+function studentsQuery(scope: { groupId?: string; courseId?: string }): string {
+  const query = new URLSearchParams();
   if (scope.groupId) query.set('group', scope.groupId);
   if (scope.courseId) query.set('course', scope.courseId);
-  return query.toString();
+  return query.size > 0 ? `?${query.toString()}` : '';
 }
 
 function typeLabel(type: QuizResultsOverviewQuestionsItem['type'], t: (key: string) => string): string {

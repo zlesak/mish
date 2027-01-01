@@ -1,0 +1,149 @@
+/* The table of a quiz's students (#1000); on a narrow page a row is a block. */
+.table {
+  inline-size: 100%;
+  border-collapse: collapse;
+}
+
+.table th,
+.table td {
+  padding: var(--mish-space-2) var(--mish-space-3);
+  border-block-end: var(--mish-border-width) solid var(--mish-color-border);
+  text-align: start;
+  vertical-align: top;
+}
+
+.table thead th {
+  color: var(--mish-color-ink-muted);
+  font-size: var(--mish-text-small-size);
+  font-weight: 600;
+}
+
+.toggle {
+  display: flex;
+  gap: var(--mish-space-2);
+  align-items: center;
+  min-block-size: var(--mish-size-target-min);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--mish-color-navy);
+  font: inherit;
+  font-weight: var(--mish-font-weight-semibold);
+  text-align: start;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.chevron::before {
+  content: '▸';
+}
+
+.toggle[aria-expanded='true'] .chevron::before {
+  content: '▾';
+}
+
+.toggle:focus-visible {
+  outline: var(--mish-focus-width) solid var(--mish-color-focus);
+  outline-offset: var(--mish-focus-offset);
+}
+
+.score {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--mish-space-2);
+  align-items: center;
+}
+
+.detail {
+  background: var(--mish-color-surface-tint);
+}
+
+.attempts {
+  display: grid;
+  gap: var(--mish-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.attempts li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mish-space-1) var(--mish-space-4);
+  align-items: center;
+  min-block-size: var(--mish-size-target-min);
+}
+
+.attempts a {
+  color: var(--mish-color-navy);
+}
+
+.cellLabel {
+  display: none;
+}
+
+.note {
+  margin: 0;
+  max-inline-size: var(--mish-size-measure);
+  color: var(--mish-color-ink-muted);
+  font-size: var(--mish-text-small-size);
+  line-height: var(--mish-text-small-line-height);
+}
+
+.visuallyHidden {
+  position: absolute;
+  inline-size: var(--mish-border-width);
+  block-size: var(--mish-border-width);
+  margin: calc(-1 * var(--mish-border-width));
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media screen and (width < 40rem) {
+  .table thead {
+    position: absolute;
+    inline-size: var(--mish-border-width);
+    block-size: var(--mish-border-width);
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .table,
+  .table caption,
+  .table tbody,
+  .table tr,
+  .table th,
+  .table td {
+    display: block;
+  }
+
+  .table tr {
+    padding-block: var(--mish-space-2);
+    border-block-end: var(--mish-border-width) solid var(--mish-color-border);
+  }
+
+  .table th,
+  .table td {
+    padding: var(--mish-space-1) 0;
+    border: 0;
+  }
+
+  .table td:not(.detail) {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--mish-space-2);
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .table td.detail {
+    padding: var(--mish-space-2);
+  }
+
+  .cellLabel {
+    display: inline;
+    color: var(--mish-color-ink-muted);
+    font-size: var(--mish-text-small-size);
+  }
+}

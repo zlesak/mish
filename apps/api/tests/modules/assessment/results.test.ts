@@ -1271,6 +1271,7 @@ const OPS = [
   'saveAttemptAnswer',
   'submitQuizAttempt',
   'listQuizResults',
+  'listQuizResultStudents',
   'getQuizResult',
   'getQuizResultSummary',
   'getQuizResultsOverview',
@@ -1370,6 +1371,8 @@ async function callCase(c: CellCase) {
         .send({ answers: [] });
     case 'listQuizResults':
       return h.http().get('/api/results').set(headers);
+    case 'listQuizResultStudents':
+      return h.http().get('/api/results/students?quizId=quiz-1').set(headers);
     case 'getQuizResult':
       return h.http().get('/api/results/res-1').set(headers);
     case 'getQuizResultSummary':
@@ -1387,6 +1390,12 @@ describe('assessment: every matrix cell over HTTP (generated)', () => {
     if (c.operationId === 'listQuizResults') {
       expect(res.status).toBe(200);
       expect(ids(res.body).includes('res-1')).toBe(c.expected.allowed);
+      return;
+    }
+    if (c.operationId === 'listQuizResultStudents') {
+      // #1000: the same filter as listQuizResults; the seeded result is a student's (`learner`).
+      expect(res.status).toBe(200);
+      expect((res.body as { total: number }).total === 1).toBe(c.expected.allowed);
       return;
     }
     if (c.operationId === 'listMyAttempts') {

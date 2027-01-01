@@ -66,7 +66,7 @@
             "items": []
           },
           {
-            "content": "<b>Časový limit</b> je v minutách, 0 znamená bez limitu. <b>Nejvyšší počet pokusů</b> nechte prázdný pro neomezený počet, jinak 1 až 20.",
+            "content": "<b>Časový limit</b> je v minutách, 0 znamená bez limitu. <b>Nejvyšší počet pokusů</b> nechte prázdný pro neomezený počet, jinak 1 až 20. Hranice pro splnění je u všech kvízů 60 % bodů; studenti ji vidí před spuštěním i ve výsledku.",
             "meta": {},
             "items": []
           },

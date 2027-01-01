@@ -20,6 +20,10 @@ const QuizOverviewPage = lazy(() =>
   import('./overview/QuizOverviewPage').then((m) => ({ default: m.QuizOverviewPage })),
 );
 
+const QuizStudentsPage = lazy(() =>
+  import('./students/QuizStudentsPage').then((m) => ({ default: m.QuizStudentsPage })),
+);
+
 type ListedTitle = 'page' | 'attempt' | 'results' | 'result' | 'detail';
 
 /**
@@ -92,6 +96,14 @@ export default function QuizzesApp(props: RemoteAppProps) {
           element={
             <OverviewGuard {...props}>
               {listedPage(<QuizOverviewPage Page={Page} basePath={props.basePath} />)}
+            </OverviewGuard>
+          }
+        />
+        <Route
+          path={routes.students.path}
+          element={
+            <OverviewGuard {...props}>
+              {listedPage(<QuizStudentsPage Page={Page} basePath={props.basePath} />)}
             </OverviewGuard>
           }
         />

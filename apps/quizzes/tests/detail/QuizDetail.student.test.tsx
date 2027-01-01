@@ -91,6 +91,10 @@ describe('quiz detail for a student (#40)', () => {
     expect(follows(screen.getByText('<i>Popis</i> kvízu'), start)).toBeTruthy();
     expect(follows(screen.getByText(t('detail.facts.time', { minutes: 20 })), start)).toBeTruthy();
     expect(follows(start, screen.getByText(t('detail.params.showCorrect')))).toBeTruthy();
+    // #1000: the limit to pass is said before the start.
+    expect(
+      follows(screen.getByText(new RegExp(t('detail.params.passValue', { percent: '60 %' }))), start),
+    ).toBeTruthy();
   });
 
   /** Holds back `GET /api/attempts` until `answer`; `state.current` is what a later read gets. */

@@ -15,4 +15,4 @@ export function gradeOf(percentage: number): Grade {
 }
 
 /** Status badge tone of a grade: never the colour alone, the badge carries the word too (WCAG 1.4.1). */
-export const gradeTone = { excellent: 'success', good: 'success', passed: 'warning', failed: 'danger' } as const;
+export const gradeTone = { excellent: 'success', good: 'success', passed: 'success', failed: 'danger' } as const;
