@@ -2,13 +2,7 @@
 export { ModelsModule } from './models.module';
 export { ModelAreaNames } from './area-names';
 export { ModelOwnerSource } from './owner-source';
-export {
-  MODEL_NAME_SEARCH_LIMIT,
-  ModelsPublicApi,
-  type ModelAreas,
-  type ModelForQuiz,
-  type PublishedModelRef,
-} from './public-api';
+export { ModelsPublicApi, type ModelAreas, type ModelForQuiz, type PublishedModelRef } from './public-api';
 export {
   AttemptSnapshotFiles,
   ModelChapterAreaLinks,

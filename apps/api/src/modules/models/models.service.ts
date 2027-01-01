@@ -747,13 +747,11 @@ export class ModelsService {
       .map((d) => ({ id: d._id.toHexString(), name: d.name, version: d.version }));
   }
 
-  async findIdsByName(q: string, limit: number): Promise<string[]> {
+  async findIdsByName(q: string): Promise<string[]> {
     const key = normalizeSearchText(q);
     if (key === '') return [];
     const docs = await this.models()
       .find({ nameKey: { $regex: literalRegex(key) } }, { projection: { _id: 1 } })
-      .sort({ created: -1, _id: -1 })
-      .limit(limit)
       .toArray();
     return docs.map((d) => d._id.toHexString());
   }

@@ -248,7 +248,8 @@
       "unknown": "Nepodařilo se zjistit, jestli byl vlastník změněn",
       "earlier": "Vlastníka už změnil váš předchozí pokus: teď je to {owner}. Chcete-li určit někoho jiného, potvrďte změnu znovu.",
       "conflict": "Skupinu mezitím upravil někdo jiný. Aktuální verze je načtená, potvrďte změnu znovu."
-    }
+    },
+    "progress": "Kdo prošel kurz, se tu neukazuje. Postup čtení vidí jen student sám."
   },
   "join": {
     "title": "Zapsat se kódem",

@@ -20,6 +20,7 @@ import { showToast } from '@mish/ui/toast';
 import { useProblemText } from '../common/problem';
 import { intervalLabel, isRemovable, needsGrantWarning, targetLabel } from './access-grants';
 import { COURSE_GROUPS_HREF } from '@mish/course-context';
+import { useViewer } from '../common/viewer';
 import styles from './AccessPanel.module.css';
 
 // The form (selects, the student picker, the date fields) loads when "Přidat zpřístupnění" is first opened: the panel
@@ -59,6 +60,7 @@ export default function AccessPanel({ chapter }: { chapter: Chapter }) {
     setFocusTick((tick) => tick + 1);
   };
   const { user } = useAuth();
+  const { isAdmin } = useViewer();
   const headingRef = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     if (refocusRef.current)
@@ -235,6 +237,10 @@ export default function AccessPanel({ chapter }: { chapter: Chapter }) {
       >
         {removing ? <p>{t('remove.target', { target: labelOf(removing) })}</p> : null}
         <p>{t('remove.text')}</p>
+        {/* A teacher is told no name of another's group (CRS-019), and cannot grant to it again. */}
+        {removing?.target.type === 'group' && !removing.groupName && !isAdmin ? (
+          <p>{t('remove.foreignGroup')}</p>
+        ) : null}
         {removeError ? <p role="alert">{removeError}</p> : null}
       </LazyDialog>
     </section>

@@ -71,7 +71,6 @@ import {
 } from '../../../src/modules/models/options';
 import {
   AttemptSnapshotFiles,
-  MODEL_NAME_SEARCH_LIMIT,
   ModelChapterAreaLinks,
   ModelQuizQuestions,
   ModelsModule,
@@ -1848,7 +1847,7 @@ describe('public API for chapters (index.ts, AR-03)', () => {
     expect(await names.getAreaNames('x/y', detail.id)).toBeNull();
   });
 
-  it('findModelIdsByName: case- and diacritic-insensitive substring, any state, bounded', async () => {
+  it('findModelIdsByName: case- and diacritic-insensitive substring, any state, all of them', async () => {
     const api = app.get(ModelsPublicApi);
     const lebka = await seedModel({ name: 'Lebka příčná' });
     await seedModel({ name: 'Femur', state: 'published' });
@@ -1857,16 +1856,15 @@ describe('public API for chapters (index.ts, AR-03)', () => {
     expect(await api.findModelIdsByName('  ')).toEqual([]);
     expect(await api.findModelIdsByName('(')).toEqual([]);
     await models().insertMany(
-      Array.from({ length: MODEL_NAME_SEARCH_LIMIT + 5 }, (_, i) => ({
+      Array.from({ length: 205 }, (_, i) => ({
         ...lebka,
         _id: new ObjectId(),
         name: `Kost ${i}`,
         nameKey: `kost ${i}`,
       })),
     );
-    expect(await api.findModelIdsByName('kost')).toHaveLength(MODEL_NAME_SEARCH_LIMIT);
-    expect(await api.findModelIdsByName('kost', 3)).toHaveLength(3);
-    expect(await api.findModelIdsByName('kost', 10_000)).toHaveLength(MODEL_NAME_SEARCH_LIMIT);
+    // #1020: a bound here would silently leave chapters out of `listChapters?modelName=`.
+    expect(new Set(await api.findModelIdsByName('kost')).size).toBe(205);
   });
 
   it('getModelNames: existing models in any state; missing and invalid ids left out', async () => {

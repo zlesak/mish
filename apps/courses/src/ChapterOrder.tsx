@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { useTranslation } from '@mish/i18n';
 import { Button } from '@mish/ui/button';
+import { LazyDialog } from '@mish/ui/notification';
 import { StatusBadge } from '@mish/ui/status-badge';
 import { ChapterTimeline, type TimelineStep } from './ChapterTimeline';
-import { move, reachBadge, type EditorChapter } from './order';
+import { move, reachBadge, type EditorChapter, type Seen } from './order';
 import styles from './courses.module.css';
 
 const moveId = (chapterId: string, direction: 'up' | 'down') => `course-move-${direction}-${chapterId}`;
@@ -60,11 +61,17 @@ export function ChapterOrder({
   items,
   viewerId,
   reachesAll = false,
+  seen,
+  removalWarning,
   onChange,
 }: {
   items: readonly EditorChapter[];
   viewerId?: string | undefined;
   reachesAll?: boolean;
+  /** Whether students see the chapter; null = not known. */
+  seen?: (chapter: EditorChapter) => Seen | null;
+  /** What removing the chapter takes from students, said before it; null = nothing, so it goes at once. */
+  removalWarning?: (chapter: EditorChapter) => readonly string[] | null;
   onChange: (items: readonly EditorChapter[]) => void;
 }) {
   const { t } = useTranslation('courses');
@@ -78,6 +85,8 @@ export function ChapterOrder({
   const removedAtRef = useRef<number | null>(null);
   /** The pointer of the last press on a row: the one a drag starts with. */
   const pointerRef = useRef(1);
+  /** The chapter asked about, with what is said of it. */
+  const [asked, setAsked] = useState<{ chapterId: string; name: string; lines: readonly string[] } | null>(null);
 
   useEffect(() => {
     const at = removedAtRef.current;
@@ -120,6 +129,13 @@ export function ChapterOrder({
     setAnnouncement(t('editor.chapters.removed', { name: chapter.name }));
   };
 
+  const askRemove = (index: number) => {
+    const chapter = items[index]!;
+    const lines = removalWarning?.(chapter);
+    if (!lines) return remove(index);
+    setAsked({ chapterId: chapter.chapterId, name: chapter.name, lines });
+  };
+
   const onKeyDown = (event: KeyboardEvent<HTMLLIElement>, index: number) => {
     if (!event.altKey || (event.key !== 'ArrowUp' && event.key !== 'ArrowDown')) return;
     event.preventDefault();
@@ -127,14 +143,23 @@ export function ChapterOrder({
     moveTo(index, up ? index - 1 : index + 1, up ? 'up' : 'down');
   };
 
+  const seenText: Record<Seen, string> = {
+    draft: t('editor.chapters.seen.draft'),
+    yes: t('editor.chapters.seen.yes'),
+    courseDraft: t('editor.chapters.seen.courseDraft'),
+    no: t('editor.chapters.seen.no'),
+  };
+
   const steps: TimelineStep[] = items.map((chapter, index) => {
     const reach = reachBadge(chapter.grantingOwnerIds, viewerId, reachesAll);
+    const students = seen ? seen(chapter) : chapter.state === 'draft' ? 'draft' : null;
     return {
       id: chapter.chapterId,
       name: chapter.name,
       badges: (
         <>
-          {chapter.state === 'draft' ? <StatusBadge tone="neutral" label={t('state.draft')} /> : null}
+          {/* A line of text, not a badge: it wraps on a narrow screen. */}
+          {students ? <p className={styles.meta}>{seenText[students]}</p> : null}
           {reach ? (
             <StatusBadge tone="info" label={reach === 'coOwners' ? t('foreign.coOwners') : t('foreign.outside')} />
           ) : null}
@@ -164,7 +189,7 @@ export function ChapterOrder({
             variant="quiet"
             id={removeId(chapter.chapterId)}
             aria-label={t('editor.chapters.remove', { name: chapter.name })}
-            onPress={() => remove(index)}
+            onPress={() => askRemove(index)}
           >
             {t('editor.chapters.removeShort')}
           </Button>
@@ -220,6 +245,34 @@ export function ChapterOrder({
           <ChapterTimeline label={t('editor.chapters.list')} steps={steps} />
         </>
       )}
+      <LazyDialog
+        isOpen={asked !== null}
+        onOpenChange={(open) => !open && setAsked(null)}
+        role="alertdialog"
+        title={t('editor.chapters.removeDialog.title', { name: asked?.name ?? '' })}
+        closeLabel={t('editor.chapters.removeDialog.close')}
+        actions={() => (
+          <>
+            <Button variant="secondary" autoFocus onPress={() => setAsked(null)}>
+              {t('editor.chapters.removeDialog.keep')}
+            </Button>
+            <Button
+              variant="danger"
+              onPress={() => {
+                const index = items.findIndex((c) => c.chapterId === asked?.chapterId);
+                setAsked(null);
+                if (index >= 0) remove(index);
+              }}
+            >
+              {t('editor.chapters.removeDialog.confirm')}
+            </Button>
+          </>
+        )}
+      >
+        {asked?.lines.map((line) => (
+          <p key={line}>{line}</p>
+        ))}
+      </LazyDialog>
       <p id="course-order-live" role="status" aria-live="polite" className={styles.live}>
         {announcement}
       </p>

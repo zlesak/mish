@@ -164,6 +164,25 @@ afterEach(() => {
   localStorage.clear();
 });
 
+/** Adds Dana as a co-owner: the form, the picker, and "Přidat", which stores her at once. */
+const addDana = async (user: ReturnType<typeof userEvent.setup>) => {
+  await pickDana(user);
+  await user.click(screen.getByRole('button', { name: t('owners.submit') }));
+};
+const pickDana = async (user: ReturnType<typeof userEvent.setup>) => {
+  await user.click(await screen.findByRole('button', { name: t('owners.add') }));
+  await user.click(screen.getByRole('button', { name: t('owners.choose') }));
+  const dialog = await screen.findByRole('dialog', { name: t('owners.picker.title') });
+  await user.type(within(dialog).getByRole('searchbox'), 'dan');
+  await user.click(await within(dialog).findByRole('button', { name: /Dana Učitelová/ }));
+  await user.click(within(dialog).getByRole('button', { name: t('owners.picker.pick') }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+};
+/** Confirms the question of removing an owner. */
+const confirmOwnerRemoval = async (user: ReturnType<typeof userEvent.setup>) => {
+  const dialog = await screen.findByRole('alertdialog', { name: t('owners.confirm.title') });
+  await user.click(within(dialog).getByRole('button', { name: t('owners.confirm.remove') }));
+};
 const live = () => document.getElementById('course-order-live')!;
 const orderList = () => screen.findByRole('list', { name: t('editor.chapters.list') });
 const names = async () =>
@@ -407,7 +426,7 @@ describe('the editor: the order of the chapters (CRS-004)', () => {
     render(remote(i18n, '/courses/K/edit'));
     const rows = within(await orderList()).getAllByRole('listitem');
     expect(within(rows[1]!).getByText(t('foreign.outside'))).toBeTruthy();
-    expect(within(rows[2]!).getByText(t('state.draft'))).toBeTruthy();
+    expect(within(rows[2]!).getByText(t('editor.chapters.seen.draft'))).toBeTruthy();
     await user.click(screen.getByRole('button', { name: t('editor.chapters.remove', { name: 'Mozkový kmen' }) }));
     expect(await names()).toEqual(['Mozeček', 'Koncový mozek']);
     expect(live().textContent).toBe(t('editor.chapters.removed', { name: 'Mozkový kmen' }));
@@ -452,22 +471,16 @@ describe('the editor: state, owners, conflicts (CRS-024, Q15)', () => {
     expect(sent('PUT', '/api/courses/K')['state']).toBe('published');
   });
 
-  it('the last owner cannot be removed; a co-owner is found from 3 characters and saved with the course', async () => {
+  it('the last owner cannot be removed; a co-owner is found from 3 characters and stored at once', async () => {
     const user = userEvent.setup();
     render(remote(i18n, '/courses/K/edit'));
     const owners = await screen.findByRole('list', { name: t('owners.list') });
     expect(owners.textContent).toContain(t('owners.you', { name: 'Alice Učitelová' }));
     const removeAlice = screen.getByRole('button', { name: t('owners.remove', { name: 'Alice Učitelová' }) });
     expect(removeAlice.hasAttribute('disabled')).toBe(true);
-    await user.click(screen.getByRole('button', { name: t('owners.add') }));
-    const dialog = await screen.findByRole('dialog', { name: t('owners.picker.title') });
-    await user.type(within(dialog).getByRole('searchbox'), 'dan');
-    await user.click(await within(dialog).findByRole('button', { name: /Dana Učitelová/ }));
-    await user.click(within(dialog).getByRole('button', { name: t('owners.picker.pick') }));
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    expect((await screen.findByRole('list', { name: t('owners.list') })).textContent).toContain('Dana Učitelová');
-    await user.click(screen.getByRole('button', { name: t('editor.saveDraft') }));
+    await addDana(user);
     await waitFor(() => expect(calls('PUT', '/api/courses/K')).toHaveLength(1));
+    expect((await screen.findByRole('list', { name: t('owners.list') })).textContent).toContain('Dana Učitelová');
     expect(sent('PUT', '/api/courses/K')['ownerIds']).toEqual(['alice-sub', 'dana-sub']);
   });
 
@@ -480,10 +493,12 @@ describe('the editor: state, owners, conflicts (CRS-024, Q15)', () => {
     expect(removes()).toHaveLength(3);
     // Dana (the middle row): the focus moves to the row that takes her place (Eva's).
     await user.click(removes()[1]!);
+    await confirmOwnerRemoval(user);
     await waitFor(() => expect(removes()).toHaveLength(2));
     await waitFor(() => expect(document.activeElement).toBe(removes()[1]));
     // Eva (the last row): the one above is Alice's, off as the last owner, so "Přidat spoluvlastníka" takes it.
     await user.click(removes()[1]!);
+    await confirmOwnerRemoval(user);
     await waitFor(() => expect(removes()).toHaveLength(1));
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: t('owners.add') })));
   });
@@ -492,12 +507,6 @@ describe('the editor: state, owners, conflicts (CRS-024, Q15)', () => {
     const user = userEvent.setup();
     render(remote(i18n, '/courses/K/edit'));
     await orderList();
-    await user.click(screen.getByRole('button', { name: t('owners.add') }));
-    const dialog = await screen.findByRole('dialog', { name: t('owners.picker.title') });
-    await user.type(within(dialog).getByRole('searchbox'), 'dan');
-    await user.click(await within(dialog).findByRole('button', { name: /Dana Učitelová/ }));
-    await user.click(within(dialog).getByRole('button', { name: t('owners.picker.pick') }));
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     // Dana's chapter: once she is an owner her grants reach it, alice's still not (R100; the server's answer says so).
     putAnswer = (body) => {
       serverCourse = {
@@ -510,11 +519,14 @@ describe('the editor: state, owners, conflicts (CRS-024, Q15)', () => {
       };
       return json(serverCourse);
     };
+    await addDana(user);
+    await waitFor(() => expect(calls('PUT', '/api/courses/K')).toHaveLength(1));
+    await user.type(screen.getByLabelText(new RegExp(t('editor.name'))), ' 1');
     const reads = calls('GET', '/api/courses/K').length;
     const saveButton = screen.getByRole('button', { name: t('editor.saveDraft') });
     saveButton.focus();
     await user.keyboard('{Enter}');
-    await waitFor(() => expect(calls('PUT', '/api/courses/K')).toHaveLength(1));
+    await waitFor(() => expect(calls('PUT', '/api/courses/K')).toHaveLength(2));
     // The course is read again after the save (the listings and this course): the form stays, so does the focus.
     await waitFor(() => expect(calls('GET', '/api/courses/K').length).toBeGreaterThan(reads));
     await new Promise((resolve) => setTimeout(resolve, 100));
@@ -527,13 +539,13 @@ describe('the editor: state, owners, conflicts (CRS-024, Q15)', () => {
     // A save without a change sends nothing (#635); the next one expects the version the server gave the first one.
     await user.keyboard('{Enter}');
     await new Promise((resolve) => setTimeout(resolve, 50));
-    expect(calls('PUT', '/api/courses/K')).toHaveLength(1);
+    expect(calls('PUT', '/api/courses/K')).toHaveLength(2);
     await user.type(screen.getByLabelText(new RegExp(t('editor.name'))), ' 2');
     saveButton.focus();
     await user.keyboard('{Enter}');
-    await waitFor(() => expect(calls('PUT', '/api/courses/K')).toHaveLength(2));
-    expect(sent('PUT', '/api/courses/K', 1)['version']).toBe(5);
-    expect(sent('PUT', '/api/courses/K', 1)['ownerIds']).toBeUndefined();
+    await waitFor(() => expect(calls('PUT', '/api/courses/K')).toHaveLength(3));
+    expect(sent('PUT', '/api/courses/K', 2)['version']).toBe(6);
+    expect(sent('PUT', '/api/courses/K', 2)['ownerIds']).toBeUndefined();
   });
 
   it('#415 a pasted co-owner search over 100 asks once for its whole words up to 100, silently', async () => {
@@ -542,6 +554,7 @@ describe('the editor: state, owners, conflicts (CRS-024, Q15)', () => {
     const nineWords = Array.from({ length: 9 }, () => 'abcdefghi').join(' ');
     render(remote(i18n, '/courses/K/edit'));
     await user.click(await screen.findByRole('button', { name: t('owners.add') }));
+    await user.click(screen.getByRole('button', { name: t('owners.choose') }));
     const dialog = await screen.findByRole('dialog', { name: t('owners.picker.title') });
     const box = within(dialog).getByRole<HTMLInputElement>('searchbox');
     await user.click(box);
@@ -559,6 +572,7 @@ describe('the editor: state, owners, conflicts (CRS-024, Q15)', () => {
     teachersFail = true;
     render(remote(i18n, '/courses/K/edit'));
     await user.click(await screen.findByRole('button', { name: t('owners.add') }));
+    await user.click(screen.getByRole('button', { name: t('owners.choose') }));
     const dialog = await screen.findByRole('dialog', { name: t('owners.picker.title') });
     await user.type(within(dialog).getByRole('searchbox'), 'dan');
     expect(await within(dialog).findByText(t('owners.picker.error'))).toBeTruthy();
@@ -566,24 +580,23 @@ describe('the editor: state, owners, conflicts (CRS-024, Q15)', () => {
     expect(within(dialog).queryByText(t('picker.error'))).toBeNull();
   });
 
-  it('422 OWNER_NOT_TEACHER and 400 at /ownerIds are said in words', async () => {
+  it('422 OWNER_NOT_TEACHER and 400 at /ownerIds are said in words, where the owners are changed', async () => {
     const user = userEvent.setup();
+    serverCourse = { ...baseCourse(), ownerIds: ['alice-sub', 'eva-sub'] };
     putAnswer = () =>
-      problem(422, 'VALIDATION_FAILED', { errors: [{ pointer: '/ownerIds/1', code: 'OWNER_NOT_TEACHER' }] });
+      problem(422, 'VALIDATION_FAILED', { errors: [{ pointer: '/ownerIds/2', code: 'OWNER_NOT_TEACHER' }] });
     render(remote(i18n, '/courses/K/edit'));
-    await user.click(await screen.findByRole('button', { name: t('owners.add') }));
-    const dialog = await screen.findByRole('dialog', { name: t('owners.picker.title') });
-    await user.type(within(dialog).getByRole('searchbox'), 'dan');
-    await user.click(await within(dialog).findByRole('button', { name: /Dana Učitelová/ }));
-    await user.click(within(dialog).getByRole('button', { name: t('owners.picker.pick') }));
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    await user.click(screen.getByRole('button', { name: t('editor.saveDraft') }));
+    await addDana(user);
     expect((await screen.findByRole('alert')).textContent).toBe(
       t('errors.OWNER_NOT_TEACHER', { name: 'Dana Učitelová' }),
     );
     putAnswer = () => problem(400, 'REQUEST_INVALID', { errors: [{ pointer: '/ownerIds', code: 'MIN_ITEMS' }] });
-    await user.click(screen.getByRole('button', { name: t('editor.saveDraft') }));
-    await waitFor(() => expect(screen.getByRole('alert').textContent).toBe(t('errors.LAST_OWNER')));
+    await user.click(screen.getByRole('button', { name: t('owners.add') }));
+    const eva = t('owners.unknown', { tail: 'va-sub' });
+    await user.click(screen.getByRole('button', { name: t('owners.remove', { name: eva }) }));
+    await confirmOwnerRemoval(user);
+    const dialog = screen.getByRole('alertdialog', { name: t('owners.confirm.title') });
+    await waitFor(() => expect(within(dialog).getByRole('alert').textContent).toBe(t('errors.LAST_OWNER')));
   });
 
   it('422 CHAPTER_NOT_FOUND names the chapter', async () => {
@@ -1037,7 +1050,7 @@ describe('#431 the editor names every co-owner from the course (CRS-033 owners)'
     expect(screen.getByRole('button', { name: t('owners.remove', { name: 'Eva Spoluvlastnice' }) })).toBeTruthy();
   });
 
-  it('a picked co-owner stays named across the save; after a reload her name comes from the course alone', async () => {
+  it('a picked co-owner stays named once added; after a reload her name comes from the course alone', async () => {
     const user = userEvent.setup();
     putAnswer = (body) => {
       const ownerIds = (body['ownerIds'] as string[] | undefined) ?? (serverCourse['ownerIds'] as string[]);
@@ -1052,13 +1065,7 @@ describe('#431 the editor names every co-owner from the course (CRS-033 owners)'
     };
     render(remote(i18n, '/courses/K/edit'));
     await orderList();
-    await user.click(screen.getByRole('button', { name: t('owners.add') }));
-    const dialog = await screen.findByRole('dialog', { name: t('owners.picker.title') });
-    await user.type(within(dialog).getByRole('searchbox'), 'dan');
-    await user.click(await within(dialog).findByRole('button', { name: /Dana Učitelová/ }));
-    await user.click(within(dialog).getByRole('button', { name: t('owners.picker.pick') }));
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    await user.click(screen.getByRole('button', { name: t('editor.saveDraft') }));
+    await addDana(user);
     await waitFor(() => expect(calls('PUT', '/api/courses/K')).toHaveLength(1));
     expect((await screen.findByRole('list', { name: t('owners.list') })).textContent).toContain('Dana Učitelová');
     // A reload: a new page knows nothing picked before – the names come from the course alone.
@@ -1081,19 +1088,14 @@ describe('#431 the editor names every co-owner from the course (CRS-033 owners)'
     expect(owners.textContent).toContain('Alice Učitelová');
   });
 
-  it('a co-owner picked on this page is named before the save (the picker overlay over the course’s names)', async () => {
+  it('a co-owner picked on this page is named before she is added (the picker overlay over the course’s names)', async () => {
     const user = userEvent.setup();
     serverCourse = { ...baseCourse(), owners: named(['alice-sub'], NAMES) };
     render(remote(i18n, '/courses/K/edit'));
     await orderList();
-    await user.click(screen.getByRole('button', { name: t('owners.add') }));
-    const dialog = await screen.findByRole('dialog', { name: t('owners.picker.title') });
-    await user.type(within(dialog).getByRole('searchbox'), 'dan');
-    await user.click(await within(dialog).findByRole('button', { name: /Dana Učitelová/ }));
-    await user.click(within(dialog).getByRole('button', { name: t('owners.picker.pick') }));
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    // Not saved yet: the course does not name her, the picker does.
-    expect((await screen.findByRole('list', { name: t('owners.list') })).textContent).toContain('Dana Učitelová');
+    await pickDana(user);
+    // Not stored yet: the course does not name her, the picker does.
+    expect(screen.getByText(t('owners.chosen', { name: 'Dana Učitelová' }))).toBeTruthy();
   });
   it('a save refused as a conflict: the re-read names a co-owner the other editor added (never picked here)', async () => {
     const user = userEvent.setup();
@@ -1148,14 +1150,8 @@ describe('#431 the editor names every co-owner from the course (CRS-033 owners)'
     };
     render(remote(i18n, '/courses/K/edit'));
     await orderList();
-    await user.click(screen.getByRole('button', { name: t('owners.add') }));
-    const dialog = await screen.findByRole('dialog', { name: t('owners.picker.title') });
-    await user.type(within(dialog).getByRole('searchbox'), 'dan');
-    await user.click(await within(dialog).findByRole('button', { name: /Dana Učitelová/ }));
-    await user.click(within(dialog).getByRole('button', { name: t('owners.picker.pick') }));
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     const reads = calls('GET', '/api/courses/K').length;
-    await user.click(screen.getByRole('button', { name: t('editor.saveDraft') }));
+    await addDana(user);
     await waitFor(() => expect(calls('PUT', '/api/courses/K')).toHaveLength(1));
     // The save's answer was taken and the course read again (its owners name her "Dana Jinak").
     await waitFor(() => expect(calls('GET', '/api/courses/K').length).toBeGreaterThan(reads));
@@ -1495,15 +1491,6 @@ describe('the course editor: what counts as unsaved', () => {
   const leaveDialog = () => screen.queryByRole('alertdialog', { name: t('editor.leave.title') });
   /** What a closed tab or the shell's tour would be told (the delete dialog covers the links). */
   const wouldAsk = () => !window.dispatchEvent(new Event(LEAVE_GUARD_CHECK_EVENT, { cancelable: true }));
-  const addOwner = async (user: ReturnType<typeof userEvent.setup>) => {
-    await user.click(screen.getByRole('button', { name: t('owners.add') }));
-    const dialog = await screen.findByRole('dialog', { name: t('owners.picker.title') });
-    await user.type(within(dialog).getByRole('searchbox'), 'dan');
-    await user.click(await within(dialog).findByRole('button', { name: /Dana Učitelová/ }));
-    await user.click(within(dialog).getByRole('button', { name: t('owners.picker.pick') }));
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-  };
-
   it('a changed description', async () => {
     const user = await openEditor();
     await user.type(screen.getByLabelText(t('editor.description')), 'Popis');
@@ -1532,19 +1519,25 @@ describe('the course editor: what counts as unsaved', () => {
     expect(wouldAsk()).toBe(true);
   });
 
-  it('a changed set of owners, not their order', async () => {
+  it('owners are stored at once and never count as unsaved; typed text stays unsaved', async () => {
     serverCourse = { ...baseCourse(), ownerIds: ['dana-sub', 'alice-sub'] };
     const user = await openEditor();
+    await user.type(name(), ' 2');
     await user.click(
       screen.getByRole('button', { name: t('owners.remove', { name: t('owners.unknown', { tail: 'na-sub' }) }) }),
     );
-    expect(wouldAsk()).toBe(true);
-    await addOwner(user);
-    expect(wouldAsk()).toBe(false);
-    await user.type(name(), ' 2');
-    await user.click(screen.getByRole('button', { name: t('editor.saveDraft') }));
+    await confirmOwnerRemoval(user);
     await waitFor(() => expect(calls('PUT', '/api/courses/K')).toHaveLength(1));
-    expect(sent('PUT', '/api/courses/K')).not.toHaveProperty('ownerIds');
+    // Over the saved content, not over what is typed.
+    expect(sent('PUT', '/api/courses/K')).toMatchObject({ name: 'Mozek', ownerIds: ['alice-sub'], version: 4 });
+    await waitFor(() => expect(screen.getByText(t('editor.dirty'))).toBeTruthy());
+    expect(name().value).toBe('Mozek 2');
+    await user.click(screen.getByRole('button', { name: t('editor.saveDraft') }));
+    await waitFor(() => expect(calls('PUT', '/api/courses/K')).toHaveLength(2));
+    expect(sent('PUT', '/api/courses/K', 1)).toMatchObject({ name: 'Mozek 2', version: 5 });
+    expect(sent('PUT', '/api/courses/K', 1)).not.toHaveProperty('ownerIds');
+    await waitFor(() => expect(screen.queryByText(t('editor.dirty'))).toBeNull());
+    expect(wouldAsk()).toBe(false);
   });
 
   it('asks while a save runs; what was typed meanwhile stays and is unsaved afterwards', async () => {
@@ -1873,16 +1866,19 @@ describe('the course editor: a lost answer, a repeated create and the focus (#63
     expect(sent('PUT', '/api/courses/K', 1)).toMatchObject({ name: 'Mozek', version: 5 });
   });
 
-  it('a lost answer and other owners on the server than were sent: a conflict, not saved', async () => {
+  it('a lost answer and other owners on the server than before: a conflict, not saved', async () => {
     serverCourse = { ...baseCourse(), ownerIds: ['dana-sub', 'alice-sub'] };
     putAnswer = (body) => {
-      serverCourse = { ...serverCourse, name: body['name'], version: Number(serverCourse['version']) + 1 };
+      // Another owner's change came first: her removal, and the name is the same by chance.
+      serverCourse = {
+        ...serverCourse,
+        name: body['name'],
+        ownerIds: ['alice-sub'],
+        version: Number(serverCourse['version']) + 1,
+      };
       throw new TypeError('Failed to fetch');
     };
     const user = await openEditor();
-    await user.click(
-      screen.getByRole('button', { name: t('owners.remove', { name: t('owners.unknown', { tail: 'na-sub' }) }) }),
-    );
     await user.type(name(), ' 2');
     await press(user, 'editor.saveDraft');
     expect(await screen.findByRole('alertdialog', { name: t('editor.conflict.title') })).toBeTruthy();
@@ -2259,10 +2255,11 @@ describe('#664 what stands around the save bar', () => {
     expect(follows(access, remove)).toBe(true);
     expect(access.textContent).toContain(t('access.savedAtOnce'));
     expect(access.textContent).toContain(t('access.delay'));
-    // The owners are saved with the course: they are in the form, above the bar.
+    // The owners are stored at once too: outside the form, below the bar, said once for both.
     const owners = screen.getByRole('region', { name: t('owners.title') });
-    expect(owners.closest('form')).not.toBeNull();
-    expect(follows(owners, bar)).toBe(true);
+    expect(owners.closest('form')).toBeNull();
+    expect(follows(bar, owners)).toBe(true);
+    expect(screen.getByText(t('people.stored'))).toBeTruthy();
     expect(screen.getByRole('heading', { level: 2, name: t('editor.chapters.title', { count: 3 }) })).toBeTruthy();
   });
 
