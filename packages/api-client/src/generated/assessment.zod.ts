@@ -60,6 +60,8 @@ export const startQuizAttemptResponseOneTwoAnsweredCountMin = 0;
 export const startQuizAttemptResponseOneTwoResultIdOneMax = 64;
 
 export const startQuizAttemptResponseOneTwoResultIdOneRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const startQuizAttemptResponseOneTwoPassPercentMax = 100;
+
 export const startQuizAttemptResponseTwoTimeLimitMin = 0;
 
 export const startQuizAttemptResponseTwoQuestionsItemOneOneQuestionIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
@@ -198,6 +200,14 @@ export const StartQuizAttemptResponse = zod
         ])
         .optional()
         .describe('Výsledek uzavřeného pokusu; `null`, dokud pokus běží.'),
+      passPercent: zod
+        .int()
+        .min(1)
+        .max(startQuizAttemptResponseOneTwoPassPercentMax)
+        .optional()
+        .describe(
+          'Hranice splnění platná při zahájení pokusu (ASM-075); pozdější změna kvízu ji nemění. Server ji\nposílá vždy; bez hodnoty platí 60.\n',
+        ),
     }),
   )
   .describe('Pokus bez zadání (dialog pokračování).')
@@ -680,6 +690,7 @@ export const getQuizAttemptStateResponseRunningOneTwoAnsweredCountMin = 0;
 export const getQuizAttemptStateResponseRunningOneTwoResultIdOneMax = 64;
 
 export const getQuizAttemptStateResponseRunningOneTwoResultIdOneRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const getQuizAttemptStateResponseRunningOneTwoPassPercentMax = 100;
 
 export const GetQuizAttemptStateResponse = zod
   .object({
@@ -761,6 +772,14 @@ export const GetQuizAttemptStateResponse = zod
               ])
               .optional()
               .describe('Výsledek uzavřeného pokusu; `null`, dokud pokus běží.'),
+            passPercent: zod
+              .int()
+              .min(1)
+              .max(getQuizAttemptStateResponseRunningOneTwoPassPercentMax)
+              .optional()
+              .describe(
+                'Hranice splnění platná při zahájení pokusu (ASM-075); pozdější změna kvízu ji nemění. Server ji\nposílá vždy; bez hodnoty platí 60.\n',
+              ),
           }),
         )
         .describe('Pokus bez zadání (dialog pokračování).'),
@@ -807,6 +826,7 @@ export const listMyAttemptsResponseOneTwoAnsweredCountMin = 0;
 export const listMyAttemptsResponseOneTwoResultIdOneMax = 64;
 
 export const listMyAttemptsResponseOneTwoResultIdOneRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const listMyAttemptsResponseOneTwoPassPercentMax = 100;
 
 export const ListMyAttemptsResponseItem = zod
   .object({
@@ -866,6 +886,14 @@ export const ListMyAttemptsResponseItem = zod
         ])
         .optional()
         .describe('Výsledek uzavřeného pokusu; `null`, dokud pokus běží.'),
+      passPercent: zod
+        .int()
+        .min(1)
+        .max(listMyAttemptsResponseOneTwoPassPercentMax)
+        .optional()
+        .describe(
+          'Hranice splnění platná při zahájení pokusu (ASM-075); pozdější změna kvízu ji nemění. Server ji\nposílá vždy; bez hodnoty platí 60.\n',
+        ),
     }),
   )
   .describe('Pokus bez zadání (dialog pokračování).')
@@ -910,6 +938,8 @@ export const getQuizAttemptResponseOneTwoAnsweredCountMin = 0;
 export const getQuizAttemptResponseOneTwoResultIdOneMax = 64;
 
 export const getQuizAttemptResponseOneTwoResultIdOneRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const getQuizAttemptResponseOneTwoPassPercentMax = 100;
+
 export const getQuizAttemptResponseTwoTimeLimitMin = 0;
 
 export const getQuizAttemptResponseTwoQuestionsItemOneOneQuestionIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
@@ -1040,6 +1070,14 @@ export const GetQuizAttemptResponse = zod
         ])
         .optional()
         .describe('Výsledek uzavřeného pokusu; `null`, dokud pokus běží.'),
+      passPercent: zod
+        .int()
+        .min(1)
+        .max(getQuizAttemptResponseOneTwoPassPercentMax)
+        .optional()
+        .describe(
+          'Hranice splnění platná při zahájení pokusu (ASM-075); pozdější změna kvízu ji nemění. Server ji\nposílá vždy; bez hodnoty platí 60.\n',
+        ),
     }),
   )
   .describe('Pokus bez zadání (dialog pokračování).')
@@ -1899,6 +1937,8 @@ export const submitQuizAttemptResponseOneTwoTotalScoreMin = 0;
 export const submitQuizAttemptResponseOneTwoPercentageMin = 0;
 export const submitQuizAttemptResponseOneTwoPercentageMax = 100;
 
+export const submitQuizAttemptResponseOneTwoPassPercentMax = 100;
+
 export const submitQuizAttemptResponseTwoItemsItemQuestionIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 export const submitQuizAttemptResponseTwoItemsItemPointsMin = 0;
 
@@ -2069,6 +2109,14 @@ export const SubmitQuizAttemptResponse = zod
         .min(submitQuizAttemptResponseOneTwoPercentageMin)
         .max(submitQuizAttemptResponseOneTwoPercentageMax)
         .describe('`totalScore / maxScore * 100` bez zaokrouhlení; 0 při `maxScore` 0 (ASM-040).'),
+      passPercent: zod
+        .int()
+        .min(1)
+        .max(submitQuizAttemptResponseOneTwoPassPercentMax)
+        .optional()
+        .describe(
+          'Hranice splnění ze zahájení pokusu (ASM-075). Splněno je, když `totalScore * 100 >= passPercent *\nmaxScore`. Server ji posílá vždy; bez hodnoty platí 60.\n',
+        ),
     }),
   )
   .describe('Skóre jednoho pokusu. `name` je název kvízu v okamžiku spuštění pokusu (snímek, ASM-042).')
@@ -2833,6 +2881,8 @@ export const listQuizResultsResponseTwoElementsItemTwoTotalScoreMin = 0;
 export const listQuizResultsResponseTwoElementsItemTwoPercentageMin = 0;
 export const listQuizResultsResponseTwoElementsItemTwoPercentageMax = 100;
 
+export const listQuizResultsResponseTwoElementsItemTwoPassPercentMax = 100;
+
 export const ListQuizResultsResponse = zod
   .object({
     total: zod.int().min(listQuizResultsResponseOneTotalMin).describe('Celkový počet záznamů odpovídajících filtru.'),
@@ -2921,6 +2971,14 @@ export const ListQuizResultsResponse = zod
                 .min(listQuizResultsResponseTwoElementsItemTwoPercentageMin)
                 .max(listQuizResultsResponseTwoElementsItemTwoPercentageMax)
                 .describe('`totalScore / maxScore * 100` bez zaokrouhlení; 0 při `maxScore` 0 (ASM-040).'),
+              passPercent: zod
+                .int()
+                .min(1)
+                .max(listQuizResultsResponseTwoElementsItemTwoPassPercentMax)
+                .optional()
+                .describe(
+                  'Hranice splnění ze zahájení pokusu (ASM-075). Splněno je, když `totalScore * 100 >= passPercent *\nmaxScore`. Server ji posílá vždy; bez hodnoty platí 60.\n',
+                ),
             }),
           )
           .describe('Skóre jednoho pokusu. `name` je název kvízu v okamžiku spuštění pokusu (snímek, ASM-042).'),
@@ -3018,6 +3076,8 @@ export const listQuizResultStudentsResponseTwoElementsItemLastMaxScoreMin = 0;
 export const listQuizResultStudentsResponseTwoElementsItemLastPercentageMin = 0;
 export const listQuizResultStudentsResponseTwoElementsItemLastPercentageMax = 100;
 
+export const listQuizResultStudentsResponseTwoElementsItemLastPassPercentMax = 100;
+
 export const listQuizResultStudentsResponseTwoElementsItemBestIdMax = 64;
 
 export const listQuizResultStudentsResponseTwoElementsItemBestIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
@@ -3028,6 +3088,8 @@ export const listQuizResultStudentsResponseTwoElementsItemBestMaxScoreMin = 0;
 
 export const listQuizResultStudentsResponseTwoElementsItemBestPercentageMin = 0;
 export const listQuizResultStudentsResponseTwoElementsItemBestPercentageMax = 100;
+
+export const listQuizResultStudentsResponseTwoElementsItemBestPassPercentMax = 100;
 
 export const ListQuizResultStudentsResponse = zod
   .object({
@@ -3068,6 +3130,12 @@ export const ListQuizResultStudentsResponse = zod
                 .min(listQuizResultStudentsResponseTwoElementsItemLastPercentageMin)
                 .max(listQuizResultStudentsResponseTwoElementsItemLastPercentageMax),
               created: zod.iso.datetime({ offset: true }),
+              passPercent: zod
+                .int()
+                .min(1)
+                .max(listQuizResultStudentsResponseTwoElementsItemLastPassPercentMax)
+                .optional()
+                .describe('Hranice splnění ze zahájení pokusu (ASM-075); bez hodnoty platí 60.'),
             })
             .describe('Skóre jednoho pokusu v řádku studenta.'),
           best: zod
@@ -3093,6 +3161,12 @@ export const ListQuizResultStudentsResponse = zod
                 .min(listQuizResultStudentsResponseTwoElementsItemBestPercentageMin)
                 .max(listQuizResultStudentsResponseTwoElementsItemBestPercentageMax),
               created: zod.iso.datetime({ offset: true }),
+              passPercent: zod
+                .int()
+                .min(1)
+                .max(listQuizResultStudentsResponseTwoElementsItemBestPassPercentMax)
+                .optional()
+                .describe('Hranice splnění ze zahájení pokusu (ASM-075); bez hodnoty platí 60.'),
             })
             .describe('Skóre jednoho pokusu v řádku studenta.'),
         }),
@@ -3425,6 +3499,8 @@ export const getQuizResultResponseOneTwoTotalScoreMin = 0;
 export const getQuizResultResponseOneTwoPercentageMin = 0;
 export const getQuizResultResponseOneTwoPercentageMax = 100;
 
+export const getQuizResultResponseOneTwoPassPercentMax = 100;
+
 export const getQuizResultResponseTwoItemsItemQuestionIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 export const getQuizResultResponseTwoItemsItemPointsMin = 0;
 
@@ -3589,6 +3665,14 @@ export const GetQuizResultResponse = zod
         .min(getQuizResultResponseOneTwoPercentageMin)
         .max(getQuizResultResponseOneTwoPercentageMax)
         .describe('`totalScore / maxScore * 100` bez zaokrouhlení; 0 při `maxScore` 0 (ASM-040).'),
+      passPercent: zod
+        .int()
+        .min(1)
+        .max(getQuizResultResponseOneTwoPassPercentMax)
+        .optional()
+        .describe(
+          'Hranice splnění ze zahájení pokusu (ASM-075). Splněno je, když `totalScore * 100 >= passPercent *\nmaxScore`. Server ji posílá vždy; bez hodnoty platí 60.\n',
+        ),
     }),
   )
   .describe('Skóre jednoho pokusu. `name` je název kvízu v okamžiku spuštění pokusu (snímek, ASM-042).')
@@ -4178,6 +4262,8 @@ export const getQuizResultSummaryResponseTwoTotalScoreMin = 0;
 export const getQuizResultSummaryResponseTwoPercentageMin = 0;
 export const getQuizResultSummaryResponseTwoPercentageMax = 100;
 
+export const getQuizResultSummaryResponseTwoPassPercentMax = 100;
+
 export const GetQuizResultSummaryResponse = zod
   .object({
     id: zod
@@ -4250,6 +4336,14 @@ export const GetQuizResultSummaryResponse = zod
         .min(getQuizResultSummaryResponseTwoPercentageMin)
         .max(getQuizResultSummaryResponseTwoPercentageMax)
         .describe('`totalScore / maxScore * 100` bez zaokrouhlení; 0 při `maxScore` 0 (ASM-040).'),
+      passPercent: zod
+        .int()
+        .min(1)
+        .max(getQuizResultSummaryResponseTwoPassPercentMax)
+        .optional()
+        .describe(
+          'Hranice splnění ze zahájení pokusu (ASM-075). Splněno je, když `totalScore * 100 >= passPercent *\nmaxScore`. Server ji posílá vždy; bez hodnoty platí 60.\n',
+        ),
     }),
   )
   .describe('Skóre jednoho pokusu. `name` je název kvízu v okamžiku spuštění pokusu (snímek, ASM-042).');

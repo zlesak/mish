@@ -4,6 +4,7 @@ import { Link } from 'react-router';
 import { isApiError } from '@mish/api-client';
 import { useListQuizResults, type QuickQuizResult } from '@mish/api-client/assessment';
 import { useFormat, useTranslation } from '@mish/i18n';
+import { gradeOf, passPercentOf, type Grade } from '@mish/quiz-core';
 import type { RemotePageProps } from '@mish/mf-config/contract';
 import { ListingBody } from '@mish/remote-kit/listing-body';
 import { filterChips, useListing, useSeenAuthors } from '@mish/remote-kit/use-listing';
@@ -15,7 +16,7 @@ import { StatusBadge } from '@mish/ui/status-badge';
 import { useChapterNames, useQuizNames } from '../common/useChapterNames';
 import { useViewer, type Viewer } from '../common/viewer';
 import { hrefs } from '../routes';
-import { gradeOf, gradeTone, type Grade } from '../common/grade';
+import { gradeTone } from '../common/grade';
 import { chapterHref } from '../common/chapter-link';
 import {
   filterSchema,
@@ -320,14 +321,15 @@ function ResultRow({
 }) {
   const { t } = useTranslation('quiz-results');
   const format = useFormat();
-  const grade = gradeOf(result.percentage);
+  const passPercent = passPercentOf(result.passPercent);
+  const grade = gradeOf(result, passPercent);
   // The name is the quiz's name at the time of the attempt (snapshot, ASM-042); plain text, never markup.
   const name = result.name ?? t('results.unnamed');
   const open = hrefs.result(basePath, result.id ?? '');
   return (
     <li className={styles.row}>
       <div className={`${styles.score} ${styles[grade]}`} aria-hidden="true">
-        {format.percentage(result.percentage, { wholeDown: true })}
+        {format.percentage(result.percentage, { score: { passPercent } })}
       </div>
       <div className={styles.main}>
         <h2 className={styles.title}>

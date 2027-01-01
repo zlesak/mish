@@ -509,6 +509,13 @@ components:
               description: |
                 „Po odeslání ukázat studentům správné odpovědi“ (R47, ASM-053); výchozí vypnuto. Rozhoduje hodnota
                 v okamžiku zobrazení výsledku.
+            passPercent:
+              type: integer
+              format: int32
+              minimum: 1
+              maximum: 100
+              description: |
+                Kolik procent bodů je potřeba ke splnění (ASM-075). Server ho posílá vždy; bez hodnoty platí 60.
             questionCount:
               type: integer
               minimum: 0
@@ -614,6 +621,14 @@ components:
         showCorrectAnswers:
           type: boolean
           description: Po odeslání ukázat studentům správné odpovědi (R47); editor předvyplní `false`.
+        passPercent:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 100
+          description: |
+            Hranice splnění v procentech bodů, celé číslo (ASM-075; mimo rozsah `422 VALIDATION_FAILED`,
+            `pointer /passPercent`). Bez hodnoty dostane nový kvíz 60 a upravovaný si nechá svou.
         questions:
           type: array
           minItems: 1

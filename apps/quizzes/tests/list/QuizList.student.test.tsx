@@ -26,7 +26,11 @@ const json = (body: unknown) =>
 const answer = async (input: RequestInfo | URL) => {
   const path = new URL(String(input), 'https://app').pathname;
   if (path === '/api/results')
-    return json({ total: 1, page: 0, elements: [{ quizId: 'q1', percentage: 86.4, id: 'r1' }] });
+    return json({
+      total: 1,
+      page: 0,
+      elements: [{ quizId: 'q1', percentage: 86.4, totalScore: 108, maxScore: 125, id: 'r1' }],
+    });
   return json({ total: 1, page: 0, elements: [quiz] });
 };
 const fetchSpy = vi.fn(answer);

@@ -12,6 +12,7 @@ import {
   type ModelCheckRef,
   type Quiz,
   type QuizInput,
+  passPercentOf,
 } from '@mish/quiz-core';
 import {
   DomainEventPublisher,
@@ -576,6 +577,7 @@ function stored(
     timeLimit: q.timeLimit,
     maxAttempts: q.maxAttempts,
     showCorrectAnswers: q.showCorrectAnswers,
+    passPercent: passPercentOf(q.passPercent),
     questions: [...q.questions],
     modelIds: p.modelIds,
     questionCount: q.questions.length,

@@ -1930,3 +1930,36 @@ describe('the plain list is what getQuizSummary answers (#955)', () => {
     expect(await list(ROLE_SETS['admin and teacher'])).toEqual(sorted(all));
   });
 });
+
+describe('the pass limit of a quiz (#1021, ASM-075)', () => {
+  const put = async (id: string, over: Record<string, unknown>) =>
+    http()
+      .put(`/api/quizzes/${id}`)
+      .set(await alice())
+      .send(input(over));
+
+  it('is 60 for a new quiz without it, is kept by an update without it, and is 60 for a stored quiz without it', async () => {
+    const created = await create();
+    expect(created.status, JSON.stringify(created.body)).toBe(201);
+    expect(created.body.passPercent).toBe(60);
+    const set = await put(created.body.id, { passPercent: 80, version: 1 });
+    expect(set.body.passPercent, JSON.stringify(set.body)).toBe(80);
+    const kept = await put(created.body.id, { version: 2 });
+    expect(kept.body.passPercent).toBe(80);
+    await quizzes().updateOne({ _id: created.body.id }, { $unset: { passPercent: '' } });
+    const read = await http()
+      .get(`/api/quizzes/${created.body.id}/with-answers`)
+      .set(await alice());
+    expect(read.body.passPercent).toBe(60);
+  });
+
+  it('refuses anything but a whole number from 1 to 100, pointing at the field', async () => {
+    for (const passPercent of [0, 101, 59.5]) {
+      const res = await create({ passPercent });
+      expect(res.status).toBe(422);
+      expect(res.body.errors).toEqual([
+        expect.objectContaining({ pointer: '/passPercent', code: 'QUIZ_PASS_PERCENT_INVALID' }),
+      ]);
+    }
+  });
+});

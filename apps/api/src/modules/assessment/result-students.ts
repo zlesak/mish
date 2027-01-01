@@ -6,6 +6,7 @@ import type { Filter, MongoClient } from 'mongodb';
 import { z } from 'zod';
 import { KIT_AUDIT, KIT_MONGO, type AuditLog, type PendingFilter, type Principal } from '@mish/service-kit';
 import { normalizeSearchText } from '@mish/content';
+import { passPercentOf } from '@mish/quiz-core';
 import { literalRegex, queryText } from '../../shared/query-text';
 import { UsersPublicApi } from '../users';
 import { resultReadFilter } from './access';
@@ -44,6 +45,7 @@ interface Attempt {
   totalScore: number;
   maxScore: number;
   percentage: number;
+  passPercent?: number;
   created: Date;
 }
 
@@ -63,6 +65,7 @@ const attemptOf = (id: string, a: Omit<Attempt, '_id'>) => ({
   maxScore: a.maxScore,
   percentage: a.percentage,
   created: a.created.toISOString(),
+  passPercent: passPercentOf(a.passPercent),
 });
 
 @Injectable()
@@ -116,6 +119,7 @@ export class ResultStudentsService {
                 completion: '$completion',
                 totalScore: '$totalScore',
                 maxScore: '$maxScore',
+                passPercent: '$passPercent',
               },
             },
           },

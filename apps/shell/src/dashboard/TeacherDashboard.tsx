@@ -48,13 +48,13 @@ function SubmittedRow({
         { label: labels.count, value: String(data.attemptCount) },
         data.averagePercentage === null
           ? null
-          : { label: labels.average, value: format.percentage(data.averagePercentage, { wholeDown: true }) },
+          : { label: labels.average, value: format.percentage(data.averagePercentage, { score: {} }) },
         worst
           ? {
               label: labels.worst,
               value: t('submitted.stats.worstValue', {
                 number: worst.index + 1,
-                percentage: format.percentage(worst.share * 100, { wholeDown: true }),
+                percentage: format.percentage(worst.share * 100, { maximumFractionDigits: 0 }),
               }),
             }
           : null,

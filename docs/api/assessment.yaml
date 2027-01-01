@@ -724,6 +724,13 @@ components:
                 - $ref: './common.yaml#/components/schemas/Id'
                 - type: 'null'
               description: Výsledek uzavřeného pokusu; `null`, dokud pokus běží.
+            passPercent:
+              type: integer
+              minimum: 1
+              maximum: 100
+              description: |
+                Hranice splnění platná při zahájení pokusu (ASM-075); pozdější změna kvízu ji nemění. Server ji
+                posílá vždy; bez hodnoty platí 60.
 
     MyAttempt:
       description: Vlastní pokus pro přehled (v1.1, ASM-065) – souhrn s názvem kvízu ze snímku pokusu.
@@ -1209,6 +1216,13 @@ components:
               minimum: 0
               maximum: 100
               description: '`totalScore / maxScore * 100` bez zaokrouhlení; 0 při `maxScore` 0 (ASM-040).'
+            passPercent:
+              type: integer
+              minimum: 1
+              maximum: 100
+              description: |
+                Hranice splnění ze zahájení pokusu (ASM-075). Splněno je, když `totalScore * 100 >= passPercent *
+                maxScore`. Server ji posílá vždy; bez hodnoty platí 60.
 
     QuizResult:
       description: Výsledek s rozpisem po otázkách v pořadí pokusu (ASM-038, R45).
@@ -1337,6 +1351,11 @@ components:
         created:
           type: string
           format: date-time
+        passPercent:
+          type: integer
+          minimum: 1
+          maximum: 100
+          description: Hranice splnění ze zahájení pokusu (ASM-075); bez hodnoty platí 60.
 
     QuizResultStudent:
       type: object

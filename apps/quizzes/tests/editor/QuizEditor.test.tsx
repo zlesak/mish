@@ -150,6 +150,7 @@ const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
   if (path === '/api/quizzes/new1/with-answers' && gone) return problem(404, 'NOT_FOUND');
   if (path === '/api/quizzes/new1/with-answers' && readStatus) return problem(readStatus, 'INTERNAL_ERROR');
   if (path === '/api/quizzes/new1/with-answers') return json(stored ?? createdQuiz('new1', {}));
+  if (path === '/api/results') return json({ elements: [], page: 0, size: 1, total: resultCount });
   if (path === '/api/quizzes/q1' && method === 'PUT') return replies.update();
   if (path === '/api/quizzes/new1' && method === 'PUT') return replies.update();
   if (path === '/api/quizzes/q1/publish') return replies.publish();
@@ -160,6 +161,9 @@ const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       : problem(404, 'NOT_FOUND');
   return problem(404, 'NOT_FOUND');
 });
+
+/** How many results the quiz q1 has. */
+let resultCount = 0;
 
 /** The state the model m2 has meanwhile got elsewhere (#580). */
 let m2State: string | null = null;
@@ -219,6 +223,7 @@ beforeEach(() => {
   modelGate = null;
   m2State = null;
   modelBare = false;
+  resultCount = 0;
   window.localStorage.setItem('mish.quizzes.editorWhole', '1');
   // A store of its own: an editor of an earlier test whose save ends late keeps writing to that test's store.
   drafts.renew();
@@ -452,14 +457,51 @@ describe('creating a quiz (#90)', () => {
     expect(currentLocation()).toBe(before);
   });
 
+  it('#1021: the pass limit starts at 60, says its points, is checked as 1–100 and is sent', async () => {
+    await openNew();
+    const u = user();
+    const limit = field(t('basics.passPercent')) as HTMLInputElement;
+    expect(limit.value).toBe('60');
+    const points = field(t('card.points'));
+    fireEvent.change(points, { target: { value: '10' } });
+    const hint = (percent: string, needed: number) => t('basics.passPoints', { percent, points: needed, max: 10 });
+    expect(screen.getByText(hint('60 %', 6))).toBeTruthy();
+    fireEvent.change(limit, { target: { value: '75' } });
+    expect(screen.getByText(hint('75 %', 8))).toBeTruthy();
+    for (const bad of ['0', '101', '59.5', '']) {
+      fireEvent.change(limit, { target: { value: bad } });
+      await u.click(screen.getByRole('button', { name: t('bar.saveDraft') }));
+      const message = t('findings.QUIZ_PASS_PERCENT_INVALID', { min: 1, max: 100 });
+      await waitFor(() => expect(limit.getAttribute('aria-invalid')).toBe('true'));
+      const described = limit.getAttribute('aria-describedby')!.split(' ');
+      expect(described.some((id) => document.getElementById(id)?.textContent?.includes(message))).toBe(true);
+    }
+    expect(sent('POST', '/api/quizzes')).toHaveLength(0);
+    // Nothing is asked about attempts of a quiz that does not exist yet.
+    expect(sent('GET', '/api/results')).toHaveLength(0);
+  });
+
+  it('#1021: changing the limit of a quiz with attempts says that they keep theirs', async () => {
+    stored = storedQuiz([single], { passPercent: 80 });
+    resultCount = 3;
+    render(remote(i18n, '/quizzes/q1/edit'));
+    await screen.findByRole('textbox', { name: new RegExp(`^${t('basics.name')}`) });
+    const limit = field(t('basics.passPercent')) as HTMLInputElement;
+    expect(limit.value).toBe('80');
+    expect(screen.queryByText(t('basics.passAttempts'))).toBeNull();
+    fireEvent.change(limit, { target: { value: '90' } });
+    expect(await screen.findByText(t('basics.passAttempts'))).toBeTruthy();
+    await user().click(screen.getByRole('button', { name: t('bar.saveDraft') }));
+    await waitFor(() => expect(sent('PUT', '/api/quizzes/q1')).toHaveLength(1));
+    expect(sent('PUT', '/api/quizzes/q1')[0]!.body).toMatchObject({ passPercent: 90 });
+  });
+
   it('M3-12 (DEVCR-M3-8 N2, N3): a number over the limit stays visible and is flagged, not cut to a valid one; the question text is multi-line', async () => {
     await openNew();
     const u = user();
     const points = field(t('card.points')) as HTMLInputElement;
     // maxLength 3 used to cut a pasted "1000" to a valid "100" without a word; the field now keeps all four digits.
     expect(Number(points.getAttribute('maxlength'))).toBeGreaterThanOrEqual(4);
-    // #1000: the editor says the limit to pass.
-    expect(screen.getByText(t('basics.passNote', { percent: '60 %' }))).toBeTruthy();
     for (const label of [t('basics.timeLimit'), t('basics.maxAttempts')]) {
       const input = screen.getByRole('textbox', {
         name: new RegExp(`^${label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`),

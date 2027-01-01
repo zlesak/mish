@@ -23,21 +23,34 @@ export function formatNumber(
 
 /**
  * A percentage as the API sends it (0–100, `percentage: 33.333…`) → `33,33 %` in cs, `33.33%` in en (I18N-007).
- * Rounded to at most `maximumFractionDigits` (default 2). `wholeDown`: whole percent rounded DOWN, for a score next to
- * its verbal grade (ASM-045: 89.6 % is "good", so it must not read "90 %"; DEVCR-M3-9 NIT-8, DEVCR-M3-12 NIT-6) –
- * the one rule for every page that shows a quiz result; a small epsilon keeps float noise (28.999999999999996 = 29
- * points of 100) at the whole number.
+ * Rounded to at most `maximumFractionDigits` (default 2). `score`: a quiz score as a whole percent (ASM-076), the one
+ * rule for every page that shows one: rounded as people expect (2 of 3 → 67 %), but never up to a threshold it did not
+ * reach – the limit of the result (`passPercent`), the bands 75 and 90, or 100 – so the number never contradicts the
+ * word beside it.
  */
 export function formatPercentage(
   percentage: number,
   { locale }: Pick<FormatContext, 'locale'>,
-  { maximumFractionDigits = 2, wholeDown = false }: { maximumFractionDigits?: number; wholeDown?: boolean } = {},
+  { maximumFractionDigits = 2, score }: PercentageOptions = {},
 ) {
-  const value = wholeDown ? Math.floor(percentage + 1e-9) : percentage;
+  const value = score === undefined ? percentage : wholeScore(percentage, score.passPercent);
   return new Intl.NumberFormat(locale, {
     style: 'percent',
-    maximumFractionDigits: wholeDown ? 0 : maximumFractionDigits,
+    maximumFractionDigits: score === undefined ? maximumFractionDigits : 0,
   }).format(value / 100);
+}
+
+export interface PercentageOptions {
+  maximumFractionDigits?: number;
+  score?: { passPercent?: number | undefined };
+}
+
+/** The epsilon keeps float noise (57.99999999999999 is 58) on its number; real scores differ by 0.01 % or more. */
+function wholeScore(percentage: number, passPercent: number | undefined): number {
+  const exact = percentage + 1e-9;
+  const rounded = Math.round(exact);
+  const thresholds = [75, 90, 100, ...(passPercent === undefined ? [] : [passPercent])];
+  return thresholds.some((t) => exact < t && rounded >= t) ? Math.floor(exact) : rounded;
 }
 
 const zoned = /(Z|[+-]\d{2}:\d{2})$/i;
@@ -75,8 +88,7 @@ export function formattersFor(context: FormatContext) {
   return {
     ...context,
     number: (value: number, options?: Intl.NumberFormatOptions) => formatNumber(value, context, options),
-    percentage: (percentage: number, options?: { maximumFractionDigits?: number; wholeDown?: boolean }) =>
-      formatPercentage(percentage, context, options),
+    percentage: (percentage: number, options?: PercentageOptions) => formatPercentage(percentage, context, options),
     date: (instant: Date | string) => formatDate(instant, context),
     dateTime: (instant: Date | string) => formatDateTime(instant, context),
   };

@@ -6,7 +6,7 @@
 import { isValidId, MAX_FINDINGS, QUIZ_LIMITS as L } from '../limits/index.js';
 import { foldAnswer, normalizeQuiz, type NormalizeOptions } from '../normalize/index.js';
 import { codePointsOver, isInt, isRecord, isString } from '../shared/text.js';
-import { isQuestionType, type Finding, type Quiz, type QuizInput } from '../types/index.js';
+import { isQuestionType, type Finding, type QuestionType, type Quiz, type QuizInput } from '../types/index.js';
 
 type Rec = Record<string, unknown>;
 type Push = (pointer: string, code: string, params?: Record<string, string | number>) => void;
@@ -52,6 +52,73 @@ function idList(push: Push, v: unknown, pointer: string, known: readonly string[
   return true;
 }
 
+type Check = (push: Push, q: Rec, key: Rec, base: string) => void;
+
+/** The checks of a question of each type: its own fields and its key. A type without its checks does not compile. */
+const CHECKS: Readonly<Record<QuestionType, Check>> = {
+  SINGLE_CHOICE: (push, q, k, base) => {
+    const ids = items(push, q['options'], `${base}/options`);
+    // QZ-013
+    if (ids && !(isString(k['correctItemId']) && ids.includes(k['correctItemId'])))
+      push(`${base}/key/correctItemId`, k['correctItemId'] == null ? 'KEY_ITEM_MISSING' : 'KEY_ITEM_UNKNOWN');
+  },
+  MULTIPLE_CHOICE: (push, q, k, base) => {
+    const ids = items(push, q['options'], `${base}/options`);
+    const v = k['correctItemIds'];
+    const p = `${base}/key/correctItemIds`;
+    // QZ-014
+    if (ids && idList(push, v, p, ids) && v.length === 0) push(p, 'KEY_ITEMS_EMPTY');
+  },
+  ORDERING: (push, q, k, base) => {
+    const ids = items(push, q['items'], `${base}/items`);
+    const v = k['correctOrder'];
+    const p = `${base}/key/correctOrder`;
+    // QZ-016 (R41: the key is the itemIds in the correct order, a full permutation)
+    if (ids && idList(push, v, p, ids) && v.length !== ids.length) push(p, 'ORDER_INCOMPLETE');
+  },
+  MATCHING: (push, q, k, base) => {
+    const left = items(push, q['leftItems'], `${base}/leftItems`);
+    const right = items(push, q['rightItems'], `${base}/rightItems`);
+    if (left && right) matches(push, k['correctMatches'], `${base}/key/correctMatches`, left, right);
+  },
+  OPEN_TEXT: (push, _q, k, base) => {
+    const a = k['acceptableAnswers'];
+    const ap = `${base}/key/acceptableAnswers`;
+    // QZ-022 (after the tidy of normalizeQuiz at least one remains), R42
+    if (!Array.isArray(a) || a.length === 0) push(ap, 'OPEN_ANSWERS_EMPTY');
+    else if (a.length > L.acceptableAnswersMax) push(ap, 'OPEN_ANSWERS_TOO_MANY', { max: L.acceptableAnswersMax });
+    else a.forEach((s: unknown, j) => text(push, s, `${ap}/${j}`, 'OPEN_ANSWER', L.acceptableAnswerMax));
+    // R40: required boolean, no implicit meaning
+    if (typeof k['exactMatch'] !== 'boolean') push(`${base}/key/exactMatch`, 'OPEN_EXACT_MATCH_MISSING');
+  },
+  TEXTURE_CLICK: (push, q, k, base) => {
+    // QZ-024 (R43): model, texture and area are required; whether they exist is checkQuizRefs
+    for (const f of ['modelId', 'textureId'] as const)
+      if (!isString(q[f]) || q[f] === '' || codePointsOver(q[f], 64)) push(`${base}/${f}`, 'TEXTURE_REF_MISSING');
+    // QZ-048: the key names the area by its stable id; whether the texture has it is checkQuizRefs
+    const a = k['areaId'];
+    if (!isString(a) || a === '') push(`${base}/key/areaId`, 'TEXTURE_AREA_MISSING');
+    else if (!isValidId(a)) push(`${base}/key/areaId`, 'AREA_ID_INVALID');
+  },
+};
+
+/** The pairs of a matching question whose two lists are usable. */
+function matches(push: Push, m: unknown, mp: string, left: readonly string[], right: readonly string[]): void {
+  if (!isRecord(m)) return push(mp, 'KEY_INVALID');
+  const entries = Object.entries(m);
+  // QZ-020
+  if (entries.length === 0) return push(mp, 'MATCHING_EMPTY');
+  const usedRight = new Set<string>();
+  for (const [l, r] of entries) {
+    if (!left.includes(l) || !isString(r) || !right.includes(r)) return push(mp, 'KEY_ITEM_UNKNOWN');
+    // QZ-019
+    if (usedRight.has(r)) return push(mp, 'MATCHING_RIGHT_TWICE');
+    usedRight.add(r);
+  }
+  // QZ-018: every left item exactly once (keys are unique, all known; so count decides)
+  if (entries.length !== left.length) push(mp, 'MATCHING_LEFT_NOT_ONCE');
+}
+
 function question(q: unknown, i: number, push0: Push): void {
   const base = `/questions/${i}`;
   const push: Push = (pointer, code, params) => push0(pointer, code, { question: i + 1, ...params });
@@ -67,80 +134,9 @@ function question(q: unknown, i: number, push0: Push): void {
   if (!isInt(q['points'], L.pointsMin, L.pointsMax))
     push(`${base}/points`, 'QUESTION_POINTS_INVALID', { min: L.pointsMin, max: L.pointsMax });
   const key = q['key'];
-  const kp = `${base}/key`;
   // QZ-006 (R41: the key is the question's own property, no pairing by position)
-  if (!isRecord(key)) return push(kp, 'QUESTION_KEY_MISSING');
-  const k = key as Rec;
-
-  switch (type) {
-    case 'SINGLE_CHOICE': {
-      const ids = items(push, q['options'], `${base}/options`);
-      // QZ-013
-      if (ids && !(isString(k['correctItemId']) && ids.includes(k['correctItemId'])))
-        push(`${kp}/correctItemId`, k['correctItemId'] == null ? 'KEY_ITEM_MISSING' : 'KEY_ITEM_UNKNOWN');
-      return;
-    }
-    case 'MULTIPLE_CHOICE': {
-      const ids = items(push, q['options'], `${base}/options`);
-      const v = k['correctItemIds'];
-      // QZ-014
-      if (ids && idList(push, v, `${kp}/correctItemIds`, ids) && v.length === 0)
-        push(`${kp}/correctItemIds`, 'KEY_ITEMS_EMPTY');
-      return;
-    }
-    case 'ORDERING': {
-      const ids = items(push, q['items'], `${base}/items`);
-      const v = k['correctOrder'];
-      // QZ-016 (R41: the key is the itemIds in the correct order, a full permutation)
-      if (ids && idList(push, v, `${kp}/correctOrder`, ids) && v.length !== ids.length)
-        push(`${kp}/correctOrder`, 'ORDER_INCOMPLETE');
-      return;
-    }
-    case 'MATCHING': {
-      const left = items(push, q['leftItems'], `${base}/leftItems`);
-      const right = items(push, q['rightItems'], `${base}/rightItems`);
-      const m = k['correctMatches'];
-      const mp = `${kp}/correctMatches`;
-      if (!left || !right) return;
-      if (!isRecord(m)) return push(mp, 'KEY_INVALID');
-      const entries = Object.entries(m);
-      // QZ-020
-      if (entries.length === 0) return push(mp, 'MATCHING_EMPTY');
-      const usedRight = new Set<string>();
-      for (const [l, r] of entries) {
-        if (!left.includes(l) || !isString(r) || !right.includes(r)) return push(mp, 'KEY_ITEM_UNKNOWN');
-        // QZ-019
-        if (usedRight.has(r)) return push(mp, 'MATCHING_RIGHT_TWICE');
-        usedRight.add(r);
-      }
-      // QZ-018: every left item exactly once (keys are unique, all known; so count decides)
-      if (entries.length !== left.length) push(mp, 'MATCHING_LEFT_NOT_ONCE');
-      return;
-    }
-    case 'OPEN_TEXT': {
-      const a = k['acceptableAnswers'];
-      const ap = `${kp}/acceptableAnswers`;
-      // QZ-022 (after the tidy of normalizeQuiz at least one remains), R42
-      if (!Array.isArray(a) || a.length === 0) push(ap, 'OPEN_ANSWERS_EMPTY');
-      else if (a.length > L.acceptableAnswersMax) push(ap, 'OPEN_ANSWERS_TOO_MANY', { max: L.acceptableAnswersMax });
-      else a.forEach((s: unknown, j) => text(push, s, `${ap}/${j}`, 'OPEN_ANSWER', L.acceptableAnswerMax));
-      // R40: required boolean, no implicit meaning
-      if (typeof k['exactMatch'] !== 'boolean') push(`${kp}/exactMatch`, 'OPEN_EXACT_MATCH_MISSING');
-      return;
-    }
-    case 'TEXTURE_CLICK': {
-      // QZ-024 (R43): model, texture and area are required; whether they exist is checkQuizRefs
-      for (const f of ['modelId', 'textureId'] as const)
-        if (!isString(q[f]) || q[f] === '' || codePointsOver(q[f], 64)) push(`${base}/${f}`, 'TEXTURE_REF_MISSING');
-      // QZ-048: the key names the area by its stable id; whether the texture has it is checkQuizRefs
-      const a = k['areaId'];
-      if (!isString(a) || a === '') push(`${kp}/areaId`, 'TEXTURE_AREA_MISSING');
-      else if (!isValidId(a)) push(`${kp}/areaId`, 'AREA_ID_INVALID');
-      return;
-    }
-  }
-  // Every case returns: a type without its checks does not compile.
-  return type satisfies never;
+  if (!isRecord(key)) return push(`${base}/key`, 'QUESTION_KEY_MISSING');
+  CHECKS[type](push, q, key, base);
 }
 
 /**
@@ -176,6 +172,9 @@ export function validateQuiz(quiz: unknown): Finding[] {
   if (ma !== null && !isInt(ma, L.maxAttemptsMin, L.maxAttemptsMax))
     push('/maxAttempts', 'QUIZ_MAX_ATTEMPTS_INVALID', { min: L.maxAttemptsMin, max: L.maxAttemptsMax });
   if (typeof quiz['showCorrectAnswers'] !== 'boolean') push('/showCorrectAnswers', 'QUIZ_SETTING_INVALID');
+  const pass = quiz['passPercent'];
+  if (pass !== undefined && !isInt(pass, L.passPercentMin, L.passPercentMax))
+    push('/passPercent', 'QUIZ_PASS_PERCENT_INVALID', { min: L.passPercentMin, max: L.passPercentMax });
   const ch = quiz['chapterId'];
   if (ch !== null && (!isString(ch) || ch === '' || codePointsOver(ch, 64))) push('/chapterId', 'QUIZ_CHAPTER_INVALID');
   const qs = quiz['questions'];

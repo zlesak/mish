@@ -12,8 +12,8 @@ const attempt = (id: string, percentage: number, attemptNumber: number) => ({
   id,
   attemptNumber,
   completion: 'submitted',
-  totalScore: 9,
-  maxScore: 15,
+  totalScore: percentage,
+  maxScore: 100,
   percentage,
   created: '2026-11-26T21:01:00Z',
 });

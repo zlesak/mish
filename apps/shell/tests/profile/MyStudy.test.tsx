@@ -158,7 +158,7 @@ describe('Moje studium in the profile (AN-6)', () => {
     const weak = within(await section()).getByRole('region', { name: t('weak.title') });
     expect(await within(weak).findByText('Kvíz o mozku')).toBeTruthy();
     expect(
-      within(weak).getByText((text) => plain(text) === plain(t('weak.result', { percentage: '45 %' }))),
+      within(weak).getByText((text) => plain(text) === plain(t('weak.result', { percentage: '46 %' }))),
     ).toBeTruthy();
     expect(within(weak).queryByText(/Oblasti k procvičení/)).toBeNull();
     expect(
@@ -166,7 +166,7 @@ describe('Moje studium in the profile (AN-6)', () => {
         .getByRole('link', { name: /Kvíz o mozku/ })
         .getAttribute('href'),
     ).toBe('/quizzes/q1');
-    expect(within(weak).getByText(t('weak.intro', { threshold: '60 %' }))).toBeTruthy();
+    expect(within(weak).getByText(t('weak.intro'))).toBeTruthy();
   });
 
   it('a weak spot with areas lists them with their model', async () => {
@@ -266,7 +266,7 @@ describe('Moje studium in the profile (AN-6)', () => {
     cleanup();
     body = () => json(studySummary({ quizAverages: [{ quizId: 'q1', quizName: 'Kvíz', own: 88, cohort: null }] }));
     await renderProfile();
-    expect(await within(await section()).findByText(t('tips.emptyGood', { threshold: '60 %' }))).toBeTruthy();
+    expect(await within(await section()).findByText(t('tips.emptyGood'))).toBeTruthy();
     cleanup();
     body = () =>
       json(

@@ -4,13 +4,13 @@ import { isApiError, useDropGone } from '@mish/api-client';
 import { useGetQuizAttemptState, useListQuizResults } from '@mish/api-client/assessment';
 import { useGetQuiz, useGetQuizSummary, type ProblemFieldError, type QuickQuiz } from '@mish/api-client/quizzes';
 import { useFormat, useTranslation } from '@mish/i18n';
+import { passPercentOf } from '@mish/quiz-core';
 import { Button, linkButtonClass } from '@mish/ui/button';
 import { Notification, usePageRetryFocus } from '@mish/ui/notification';
 import { failureKind, StatePage } from '@mish/remote-kit/state-page';
 import { Skeleton } from '@mish/ui/skeleton';
 import { StatusBadge } from '@mish/ui/status-badge';
 import { chapterHref } from '../common/chapter-link';
-import { PASS_PERCENT } from '../common/grade';
 import { UnavailablePage } from '@mish/remote-kit/unavailable-page';
 import { useProblemText } from '../common/problem';
 import type { PageProps } from '../common/props';
@@ -307,7 +307,8 @@ function Facts({ quiz, attempts }: { quiz: QuickQuiz; attempts: AttemptState }) 
       <li>{quiz.timeLimit > 0 ? t('detail.facts.time', { minutes: quiz.timeLimit }) : t('detail.facts.noTime')}</li>
       <li>{used === null ? limit : `${limit} (${t('detail.facts.attemptsUsed', { used })})`}</li>
       <li>
-        {t('detail.params.pass')} {t('detail.params.passValue', { percent: format.percentage(PASS_PERCENT) })}
+        {t('detail.params.pass')}{' '}
+        {t('detail.params.passValue', { percent: format.percentage(passPercentOf(quiz.passPercent)) })}
       </li>
     </ul>
   );
@@ -426,7 +427,7 @@ function LastResult({ quizId, basePath }: { quizId: string; basePath: string }) 
             {t('detail.last.score', {
               score: last.totalScore,
               max: last.maxScore,
-              percent: format.percentage(last.percentage, { wholeDown: true }),
+              percent: format.percentage(last.percentage, { score: { passPercent: passPercentOf(last.passPercent) } }),
             })}
           </p>
           <p className={styles.muted}>
