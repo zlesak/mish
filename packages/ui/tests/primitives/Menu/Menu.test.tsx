@@ -4,6 +4,17 @@ import { describe, expect, it } from 'vitest';
 import { MenuButton } from '../../../src/primitives/Menu/Menu';
 
 describe('MenuButton', () => {
+  it('#994: the keys of an item stand beside it and are not part of its name', async () => {
+    render(
+      <MenuButton items={[{ id: 'up', label: 'Posunout nahoru', shortcut: 'Alt ↑' }]} openOnMount>
+        Akce
+      </MenuButton>,
+    );
+    const item = await screen.findByRole('menuitem', { name: 'Posunout nahoru' });
+    expect(item.textContent).toContain('Alt ↑');
+    expect(item.getAttribute('aria-describedby')).toBeTruthy();
+  });
+
   it('#994: the trigger takes an id and a class, for a caller whose trigger is more than a word', () => {
     render(
       <MenuButton items={[]} id="t" className="tile">

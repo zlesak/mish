@@ -142,7 +142,8 @@
       "ORDERING": "Ordering",
       "TEXTURE_CLICK": "Area on the model"
     },
-    "empty": "The quiz has no questions yet. Add the first one."
+    "empty": "The quiz has no questions yet. Add the first one.",
+    "undo": "Undo"
   },
   "card": {
     "label": "Question {n, number}",
@@ -150,17 +151,16 @@
     "bad": "Not filled in correctly",
     "expand": "Expand",
     "collapse": "Collapse",
-    "remove": "Remove",
+    "remove": "Delete question",
     "duplicate": "Duplicate",
-    "up": "Move question {n, number} up",
-    "down": "Move question {n, number} down",
+    "up": "Move up",
+    "down": "Move down",
     "expandOf": "Expand question {n, number}",
     "collapseOf": "Collapse question {n, number}",
-    "removeOf": "Remove question {n, number}",
-    "duplicateOf": "Duplicate question {n, number}",
     "noText": "(no text)",
     "text": "Question text",
-    "points": "Points"
+    "points": "Points",
+    "menuOf": "Question {n, number} options"
   },
   "rows": {
     "up": {
@@ -240,7 +240,8 @@
     "sceneLoading": "Loading the 3D viewer",
     "sceneFailed": "The 3D viewer could not be shown. Choose the area from the list.",
     "changeOf": "{name} – change model: question {n}",
-    "chooseOf": "Choose model: question {n}"
+    "chooseOf": "Choose model: question {n}",
+    "areaCleared": "Another model: the correct area was cleared. Choose it again."
   },
   "picker": {
     "title": "Choose a model for the question",
@@ -257,7 +258,12 @@
       "upload": "Upload a model"
     },
     "loading": "Loading models…",
-    "error": "The models could not be loaded"
+    "error": "The models could not be loaded",
+    "noMatch": {
+      "title": "No model matches the search",
+      "text": "Try another name."
+    },
+    "draftChosen": "The model chosen now, “{name}”, is a draft, so it is not in the list."
   },
   "findings": {
     "UNKNOWN": "The quiz breaks a rule the editor does not know. Check the marked place.",
@@ -338,12 +344,13 @@
   },
   "announce": {
     "added": "Question {n, number} added.",
-    "removed": "Question {n, number} removed.",
+    "removed": "Question {n, number} deleted.",
     "moved": "Question moved to position {n, number} of {total, number}.",
     "duplicated": "Question duplicated as question {n, number}.",
     "rowAdded": "Row added.",
     "rowRemoved": "Row removed.",
-    "rowMoved": "Row moved to position {n, number} of {total, number}."
+    "rowMoved": "Row moved to position {n, number} of {total, number}.",
+    "restored": "Question {n, number} is back."
   },
   "left": {
     "notSaved": "The quiz was not saved",

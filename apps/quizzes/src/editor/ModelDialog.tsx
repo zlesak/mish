@@ -55,7 +55,10 @@ function Picker({ selectedId, onSelect, onClose }: ModelDialogProps) {
   const chosenId = selectedId;
   const outside = chosenId && !search && models.data && !listed.some((m) => m.id === chosenId) ? [chosenId] : [];
   const chosen = useListModelsByIds({ ids: outside }, { query: { enabled: outside.length > 0 } });
-  const items = [...(outside.length > 0 ? (chosen.data ?? []) : []), ...listed].flatMap((m) =>
+  // A draft chosen earlier is no choice (none can be published with it): it is only said.
+  const draft = outside.length > 0 ? chosen.data?.find((m) => m.state === 'draft') : undefined;
+  const before = outside.length > 0 ? (chosen.data ?? []).filter((m) => m !== draft) : [];
+  const items = [...before, ...listed].flatMap((m) =>
     m.id
       ? [
           {
@@ -80,6 +83,7 @@ function Picker({ selectedId, onSelect, onClose }: ModelDialogProps) {
       searchLabel={t('picker.search')}
       items={items}
       {...(selectedId ? { selectedId } : {})}
+      canSelect={(id) => names.has(id)}
       onSelect={(id) => onSelect({ id, name: names.get(id) ?? '' })}
       cancelLabel={t('picker.cancel')}
       confirmLabel={t('picker.confirm')}
@@ -93,17 +97,23 @@ function Picker({ selectedId, onSelect, onClose }: ModelDialogProps) {
           ? { title: t('picker.error') }
           : models.isPending
             ? { title: t('picker.loading') }
-            : {
-                title: t('picker.empty.title'),
-                description: t('picker.empty.text'),
-                action: (
-                  <a className={linkButtonClass('secondary')} href={MODEL_UPLOAD_HREF}>
-                    {t('picker.empty.upload')}
-                  </a>
-                ),
-              }
+            : search
+              ? { title: t('picker.noMatch.title'), description: t('picker.noMatch.text') }
+              : {
+                  title: t('picker.empty.title'),
+                  description: t('picker.empty.text'),
+                  action: (
+                    <a className={linkButtonClass('secondary')} href={MODEL_UPLOAD_HREF}>
+                      {t('picker.empty.upload')}
+                    </a>
+                  ),
+                }
       }
-      hint={t('picker.hint')}
+      hint={
+        draft
+          ? `${t('picker.draftChosen', { name: draft.name?.trim() || t('common.unnamed') })} ${t('picker.hint')}`
+          : t('picker.hint')
+      }
       onSearchChange={setQuery}
     />
   );

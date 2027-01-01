@@ -276,6 +276,12 @@ const LONG = 60_000;
 const PICKER_WAIT = 15_000;
 
 const field = (label: string) => screen.getByRole('textbox', { name: new RegExp(`^${label}`) });
+/** A step of a question's menu. */
+async function fromMenu(u: ReturnType<typeof user>, n: number, item: string | RegExp) {
+  await u.click(screen.getByRole('button', { name: t('card.menuOf', { n }) }));
+  await u.click(await screen.findByRole('menuitem', { name: item }));
+}
+
 const lastQuestion = (n: number) => within(screen.getByRole('region', { name: new RegExp(t('card.label', { n })) }));
 
 /** Choose an option of a select by its label. */
@@ -588,33 +594,107 @@ describe('creating a quiz (#90)', () => {
     const u = user();
     await addQuestion(t('questions.types.OPEN_TEXT'));
     expect(document.activeElement?.textContent).toContain(t('card.label', { n: 2 }));
-    await u.click(screen.getByRole('button', { name: t('card.removeOf', { n: 2 }) }));
+    await fromMenu(u, 2, t('card.remove'));
     expect(document.activeElement?.textContent).toContain(t('card.label', { n: 1 }));
-    expect(screen.getByText(t('announce.removed', { n: 2 }))).toBeTruthy();
+    expect(screen.getAllByText(t('announce.removed', { n: 2 })).length).toBeGreaterThan(0);
   });
 
-  it('a question moves up and down with buttons and the focus stays on the moving button', async () => {
+  it('a question moves from its menu and with Alt+arrows, and keeps the keyboard', async () => {
     await openNew();
     const u = user();
     await addQuestion(t('questions.types.OPEN_TEXT'));
-    await u.click(screen.getByRole('button', { name: t('card.up', { n: 2 }) }));
-    // The question that moved is now first: its "up" is disabled, the focus is on its "down".
-    expect(document.activeElement).toBe(screen.getByRole('button', { name: t('card.down', { n: 1 }) }));
-    expect(
-      within(screen.getByRole('region', { name: new RegExp(t('card.label', { n: 1 })) })).getByText(
-        t('questions.types.OPEN_TEXT'),
-      ),
-    ).toBeTruthy();
+    const card = (n: number) => screen.getByRole('region', { name: new RegExp(t('card.label', { n })) });
+    const menu = (n: number) => screen.getByRole('button', { name: t('card.menuOf', { n }) });
+    await fromMenu(u, 2, new RegExp(t('card.up')));
+    await waitFor(() => expect(document.activeElement).toBe(menu(1)));
+    expect(within(card(1)).getByText(t('questions.types.OPEN_TEXT'))).toBeTruthy();
+    await u.keyboard('{Alt>}{ArrowDown}{/Alt}');
+    expect(within(card(2)).getByText(t('questions.types.OPEN_TEXT'))).toBeTruthy();
+    expect(document.activeElement).toBe(menu(2));
+    // From a field the keys move nothing.
+    await u.click(within(card(2)).getByRole('textbox', { name: t('card.text') }));
+    await u.keyboard('{Alt>}{ArrowUp}{/Alt}');
+    expect(within(card(2)).getByText(t('questions.types.OPEN_TEXT'))).toBeTruthy();
+  });
+
+  it('a move and a deletion can be taken back, the question with what it held', async () => {
+    await openNew();
+    const u = user();
+    enter(lastQuestion(1).getByRole('textbox', { name: t('card.text') }), 'První?');
+    await addQuestion(t('questions.types.OPEN_TEXT'));
+    enter(lastQuestion(2).getByRole('textbox', { name: t('card.text') }), 'Druhá?');
+    const texts = () => screen.queryAllByRole<HTMLTextAreaElement>('textbox', { name: t('card.text') });
+    const undo = () => screen.getByRole('button', { name: t('questions.undo') });
+    await fromMenu(u, 2, new RegExp(t('card.up')));
+    await waitFor(() => expect(texts().map((e) => e.value)).toEqual(['Druhá?', 'První?']));
+    await u.click(undo());
+    expect(texts().map((e) => e.value)).toEqual(['První?', 'Druhá?']);
+    expect(document.activeElement?.textContent).toContain(t('card.label', { n: 2 }));
+    await fromMenu(u, 1, t('card.remove'));
+    await waitFor(() => expect(texts()).toHaveLength(1));
+    await u.click(undo());
+    expect(texts().map((e) => e.value)).toEqual(['První?', 'Druhá?']);
+    expect(document.activeElement?.textContent).toContain(t('card.label', { n: 1 }));
+    expect(screen.getByText(t('announce.restored', { n: 1 }))).toBeTruthy();
+    expect(screen.queryByRole('button', { name: t('questions.undo') })).toBeNull();
+  });
+
+  it('a dragged question is the one dropped, whatever becomes of the places meanwhile', async () => {
+    await openNew();
+    const u = user();
+    const texts = () => screen.queryAllByRole<HTMLTextAreaElement>('textbox', { name: t('card.text') });
+    for (const [i, text] of ['První?', 'Druhá?', 'Třetí?'].entries()) {
+      if (i > 0) await addQuestion(t('questions.types.OPEN_TEXT'));
+      enter(lastQuestion(i + 1).getByRole('textbox', { name: t('card.text') }), text);
+    }
+    const cards = () => [...document.querySelectorAll<HTMLElement>('[data-question]')];
+    const boxes = () =>
+      cards().forEach((card, i) => {
+        card.getBoundingClientRect = () => new DOMRect(0, 100 + i * 50, 200, 40);
+      });
+    boxes();
+    const grip = cards()[1]!.querySelector('[data-drag-handle]')!;
+    fireEvent.pointerDown(grip, { button: 0, pointerId: 7, clientY: 170 });
+    fireEvent.pointerMove(window, { pointerId: 7, buttons: 1, clientY: 400 });
+    await fromMenu(u, 1, t('card.remove'));
+    await waitFor(() => expect(texts()).toHaveLength(2));
+    boxes();
+    fireEvent.pointerUp(window, { pointerId: 7 });
+    await waitFor(() => expect(texts().map((e) => e.value)).toEqual(['Třetí?', 'Druhá?']));
   });
 });
 
 describe('models and publishing (R43, #46)', () => {
+  it('#994: another model clears the correct area and says so', async () => {
+    await openStored(
+      storedQuiz([
+        {
+          questionId: 'k9',
+          type: 'TEXTURE_CLICK',
+          questionText: 'Kde?',
+          points: 1,
+          modelId: 'm2',
+          textureId: 't1',
+          key: { type: 'TEXTURE_CLICK', areaId: 'a-pol' },
+        },
+      ]),
+    );
+    const u = user();
+    await u.click(screen.getByRole('button', { name: t('card.expandOf', { n: 1 }) }));
+    await u.click(await screen.findByRole('button', { name: /změnit model: otázka 1/ }));
+    const dialog = await screen.findByRole('dialog', {}, { timeout: PICKER_WAIT });
+    await u.click(await within(dialog).findByRole('button', { name: 'Ukázková koule' }));
+    await u.click(within(dialog).getByRole('button', { name: t('picker.confirm') }));
+    // On the card, and once for a screen reader.
+    await waitFor(() => expect(screen.getAllByText(t('texture.areaCleared'))).toHaveLength(2));
+  });
+
   async function textureQuiz() {
     await openNew();
     const u = user();
     enter(field(t('basics.name')), 'Textura');
     enter(field(t('basics.description')), 'Popis');
-    await u.click(screen.getByRole('button', { name: t('card.removeOf', { n: 1 }) }));
+    await fromMenu(u, 1, t('card.remove'));
     await addQuestion(t('questions.types.TEXTURE_CLICK'));
     const q = lastQuestion(1);
     enter(q.getByRole('textbox', { name: t('card.text') }), 'Označte rovník.');

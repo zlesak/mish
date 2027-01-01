@@ -342,7 +342,12 @@
       "confirm": "Vybrat",
       "close": "Zavřít",
       "loading": "Načítám modely…",
-      "error": "Modely se nepodařilo načíst"
+      "error": "Modely se nepodařilo načíst",
+      "noMatch": {
+        "title": "Hledání neodpovídá žádný model",
+        "text": "Zkuste jiný název."
+      },
+      "draftChosen": "Dnes vybraný model „{name}“ je koncept, proto v seznamu není."
     },
     "area": {
       "title": "Propojit text s oblastí modelu",
@@ -650,14 +655,10 @@
       "summary": "Podkapitola {number} z {count}: {title}",
       "add": "Přidat podkapitolu",
       "addIntro": "Přidat úvod",
-      "up": "Nahoru",
-      "upOf": "Posunout nahoru: {row}",
-      "down": "Dolů",
-      "downOf": "Posunout dolů: {row}",
+      "up": "Posunout nahoru",
+      "down": "Posunout dolů",
       "rename": "Přejmenovat",
-      "renameOf": "Přejmenovat: {row}",
-      "remove": "Smazat",
-      "removeOf": "Smazat: {row}",
+      "remove": "Smazat podkapitolu",
       "previous": "Předchozí",
       "previousOf": "Předchozí: {row}",
       "next": "Další",
@@ -677,7 +678,8 @@
         "text": "Smaže se „{name}“ i se vším textem. Vrátit ji můžete tlačítkem Zpět.",
         "confirm": "Smazat podkapitolu",
         "cancel": "Ponechat"
-      }
+      },
+      "menuOf": "Možnosti: {row}"
     }
   },
   "owner": {

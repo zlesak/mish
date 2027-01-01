@@ -25,7 +25,10 @@
   /* The window's room is the popover's height (React Aria); the list scrolls inside it. */
   display: flex;
   flex-direction: column;
-  min-inline-size: 12rem;
+
+  /* Never wider than the window: with large text 12rem is more than a narrow phone has (#994). */
+  min-inline-size: min(12rem, 100vw - 2 * var(--mish-space-3));
+  max-inline-size: calc(100vw - 2 * var(--mish-space-3));
   border: var(--mish-border-width) solid var(--mish-color-border-strong);
   border-radius: var(--mish-radius-md);
   background: var(--mish-color-surface);
@@ -66,6 +69,15 @@
   color: var(--mish-color-ink);
   text-decoration: none;
   cursor: pointer;
+}
+
+.shortcut {
+  margin-inline-start: auto;
+  padding-inline-start: var(--mish-space-4);
+  color: var(--mish-color-ink-muted);
+  font-family: inherit;
+  font-size: var(--mish-text-small-size);
+  white-space: nowrap;
 }
 
 .item[data-focused],

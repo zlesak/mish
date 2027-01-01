@@ -95,7 +95,9 @@ vi.mock('../../src/editor/content', () => ({
   },
 }));
 // The scene is not under test here (the reader's tests cover it).
-vi.mock('../../src/reader/SceneView', () => ({ default: () => <p>scene</p> }));
+vi.mock('../../src/reader/SceneView', () => ({
+  default: ({ activeModelId }: { activeModelId: string }) => <p data-model={activeModelId}>scene</p>,
+}));
 
 // The browser's IndexedDB does not exist in jsdom: the hook gets a memory store, the same interface (R57).
 const drafts = vi.hoisted(() => ({
@@ -473,6 +475,23 @@ async function pickModel(row: string, modelName: string) {
 }
 
 const panelRow = (id: string) => document.querySelector<HTMLElement>(`[data-row="${id}"]`)!;
+
+describe('the model preview beside the models (#994)', () => {
+  const row = () => t('editor.models.row', { number: 2, title: 'Tělo kosti' });
+  const previewed = () => screen.queryByText('scene')?.getAttribute('data-model') ?? null;
+
+  it('shows the model the row has after another one is chosen, and closes when the row has none', async () => {
+    await openStored({ mainModelId: null });
+    await areasRead();
+    await modelAction(row(), t('editor.models.preview'));
+    await waitFor(() => expect(previewed()).toBe('tibia'));
+    await pickModel(row(), 'Stehenní kost');
+    await waitFor(() => expect(previewed()).toBe('femur'));
+    await modelAction(row(), t('editor.models.remove'));
+    expect(previewed()).toBeNull();
+    expect(screen.queryByText(t('reader.model.loading'))).toBeNull();
+  });
+});
 
 describe('creating a chapter (#25, #50)', () => {
   it('name, main model, a model for subchapter 2, an area link; saved as a draft with one Idempotency-Key', async () => {
