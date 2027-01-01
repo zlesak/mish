@@ -437,7 +437,10 @@ for (const [width, height] of [
       test.use({ viewport: { width, height }, colorScheme: scheme });
       const button = (page: Page, key: string) => page.getByRole('button', { name: catalogText(`chapters:${key}`) });
 
-      /** The paragraph at 65 % of the window and how far off that line it is now. */
+      /**
+       * The paragraph at 65 % of the window and how far off its marked place it is now. Where that height falls between
+       * two paragraphs, the place is the next one's top, a little below it (as `takePlace` of the reader has it).
+       */
       const markLine = (page: Page) =>
         page.evaluate(() => {
           const y = window.innerHeight * 0.65;
@@ -445,13 +448,13 @@ for (const [width, height] of [
             (p) => p.getClientRects().length > 0 && p.getBoundingClientRect().bottom > y,
           )!;
           const at = line.getBoundingClientRect();
-          Object.assign(window, { line, share: Math.max(0, (y - at.top) / at.height) });
+          Object.assign(window, { line, share: Math.max(0, (y - at.top) / at.height), mark: Math.max(y, at.top) });
         });
       const lineOff = (page: Page) =>
         page.evaluate(() => {
-          const { line, share } = window as unknown as { line: Element; share: number };
+          const { line, share, mark } = window as unknown as { line: Element; share: number; mark: number };
           const at = line.getBoundingClientRect();
-          return Math.abs(at.top + share * at.height - window.innerHeight * 0.65);
+          return Math.abs(at.top + share * at.height - mark);
         });
 
       test(
