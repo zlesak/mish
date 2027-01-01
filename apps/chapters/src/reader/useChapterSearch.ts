@@ -111,17 +111,21 @@ export interface ChapterSearch {
  * PV-11 (#53), #1058: the chapters listing opens the reader with `?q=`; that query is searched once when the chapter is
  * on screen. Its first occurrence in the current step, else the first one anywhere (its step is then shown), becomes
  * the active one. A query the text does not have (found by the name only) starts no search. What the reader types
- * afterwards wins; the parameter stays in the URL (a reload searches it again).
+ * afterwards wins. `fromAddress` is false on an arrival whose address named a place (a reload, Back, a link to a
+ * `?subchapter=` or a fragment): it is searched the same, but the reader is not moved until they ask for an occurrence.
  */
 export function useChapterSearch(
   root: RefObject<Element | null>,
   currentStep: number,
   onReveal: (step: number) => void,
   renderKey: unknown,
+  fromAddress = true,
 ): ChapterSearch {
   const [query, setQuery] = useState('');
   const [occurrences, setOccurrences] = useState<readonly { step: number }[]>([]);
   const [active, setActive] = useState<number | null>(null);
+  // #1058: the occurrence made active by an arrival that named a place; it moves the reader only once asked for.
+  const [quiet, setQuiet] = useState(false);
   // DEVCR-PV-11 NIT-B: word by word only for the query of `?q=`; what the reader types is one phrase.
   const [mode, setMode] = useState<SearchMode>('phrase');
 
@@ -131,6 +135,7 @@ export function useChapterSearch(
       setMode('phrase');
       setOccurrences(root.current ? occurrencesIn(root.current, value).map(({ step }) => ({ step })) : []);
       setActive(null);
+      setQuiet(false);
     },
     [root],
   );
@@ -147,8 +152,10 @@ export function useChapterSearch(
     setQuery(found.length > 0 ? fromUrl : '');
     setMode('words');
     setOccurrences(found);
-    setActive(found.length > 0 ? Math.max(here, 0) : null);
-  }, [root, fromUrl, currentStep]);
+    const first = fromAddress && found.length > 0 ? 0 : null;
+    setActive(here >= 0 ? here : first);
+    setQuiet(!fromAddress);
+  }, [root, fromUrl, currentStep, fromAddress]);
 
   const activeStep = active === null ? undefined : occurrences[active]?.step;
 
@@ -170,7 +177,7 @@ export function useChapterSearch(
 
   // Show the step of the active occurrence, then bring the occurrence into view.
   useEffect(() => {
-    if (active === null || activeStep === undefined || !root.current) return;
+    if (quiet || active === null || activeStep === undefined || !root.current) return;
     if (activeStep !== currentStep) {
       onReveal(activeStep);
       return;
@@ -178,7 +185,7 @@ export function useChapterSearch(
     const range = occurrencesIn(root.current, query, mode)[active]?.range;
     if (range) revealInText(range);
     // renderKey is left out on purpose: a re-render of the same step must not scroll the reader back.
-  }, [root, query, mode, active, activeStep, currentStep, onReveal]);
+  }, [root, query, mode, quiet, active, activeStep, currentStep, onReveal]);
 
   const perStep = useMemo(() => {
     const counts = new Map<number, number>();
@@ -194,9 +201,11 @@ export function useChapterSearch(
     active,
     perStep,
     next: () => {
+      setQuiet(false);
       if (count > 0) setActive((a) => (a === null ? 0 : (a + 1) % count));
     },
     previous: () => {
+      setQuiet(false);
       if (count > 0) setActive((a) => (a === null ? count - 1 : (a - 1 + count) % count));
     },
   };

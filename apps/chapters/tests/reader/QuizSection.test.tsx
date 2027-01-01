@@ -57,6 +57,8 @@ let attemptsStatus = 200;
 let readsGate: Promise<void> | null = null;
 /** An attempt the read of the running ones closes (its time was over): its result is there only after that read. */
 let closesOnRead = false;
+/** When set, only the read of the running attempts waits for it. */
+let attemptsGate: Promise<void> | null = null;
 let closed = false;
 let resultPercentage = 60;
 let resultLimit: number | undefined;
@@ -72,6 +74,7 @@ const fetchSpy = vi.fn(async (input: RequestInfo | URL) => {
       : json({ type: 'about:blank', title: 'Down', status: quizzesStatus, code: 'SERVICE_UNAVAILABLE' }, quizzesStatus);
   if (url.pathname === '/api/attempts/mine') {
     if (readsGate) await readsGate;
+    if (attemptsGate) await attemptsGate;
     if (closesOnRead) {
       // The close takes a moment: a read of the results made beside this one does not see it.
       await new Promise((resolve) => setTimeout(resolve, 30));
@@ -129,6 +132,7 @@ afterEach(() => {
   results = null;
   attemptsStatus = 200;
   readsGate = null;
+  attemptsGate = null;
   closesOnRead = false;
   closed = false;
 });
@@ -279,6 +283,26 @@ describe('#1058 what is said of the reader’s attempts is what was read now', (
     open();
     expect(await screen.findByRole('link', { name: /60\s?%/ })).toBeTruthy();
     expect(startedText()).toBeNull();
+  });
+
+  it('a slow second read of the attempts beside a quick one of the results: nothing is claimed meanwhile', async () => {
+    quizzes = [quiz('q1', 'Kosti stehna')];
+    results = [];
+    const client = keeping();
+    const { unmount } = render(remote(i18n, '/chapters/c1', client));
+    await screen.findByText(t('reader.quizzes.noResult'));
+    unmount();
+    running = [{ attemptId: 'a1', quizId: 'q1' }];
+    let open: () => void = () => undefined;
+    attemptsGate = new Promise((resolve) => (open = resolve));
+    const again = render(remote(i18n, '/chapters/c1', client));
+    await screen.findByRole('link', { name: 'Kosti stehna' });
+    // Long enough for a read of the results that did not wait.
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(noResult()).toBeNull();
+    expect(again.container.querySelector('li [data-pending]')).not.toBeNull();
+    open();
+    expect(await screen.findByText(t('reader.quizzes.running'))).toBeTruthy();
   });
 
   it('attempts that cannot be read: "not filled in" is not claimed, the way to the quiz stays', async () => {
