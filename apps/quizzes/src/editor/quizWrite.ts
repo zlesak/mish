@@ -10,7 +10,7 @@ import {
   type QuizInput,
   type QuizWithAnswers,
 } from '@mish/api-client/quizzes';
-import type { useTranslation } from '@mish/i18n';
+import type { TFunction } from '@mish/i18n';
 import { toastSaved, warnLeft, warnLeftSave } from '@mish/remote-kit/save';
 import { storeItem, type StoreOutcome } from '@mish/remote-kit/store-item';
 import type { useLeaveGuard } from '@mish/ui/leave-guard';
@@ -122,12 +122,12 @@ async function notStored(ctx: QuizWrite, attempt: Attempt, outcome: Failed) {
   if (!guard.isOpen()) {
     // #584: nothing on screen shows the failure any more. Without an answer the quiz may be saved all the same.
     const texts = {
-      notSaved: t('left.notSaved'),
-      saveUnknown: t('left.saveUnknown'),
-      saveConflict: t('left.saveConflict'),
+      notSaved: t('quiz-editor:left.notSaved'),
+      saveUnknown: t('quiz-editor:left.saveUnknown'),
+      saveConflict: t('quiz-editor:left.saveConflict'),
     };
     const kept = await keepText();
-    warnLeftSave(error, sent, texts, kept ? t('left.draft', { name: body.name }) : body.name);
+    warnLeftSave(error, sent, texts, kept ? t('quiz-editor:left.draft', { name: body.name }) : body.name);
   } else if (failure.known === 'conflict') {
     const kept = await keepText();
     dispatch({ type: 'conflictMet', conflict: { about: 'write', from: button, moved: !sent, kept } });
@@ -147,7 +147,7 @@ async function publishUnsettled(ctx: QuizWrite, attempt: Attempt, saved: QuizWit
   if (unknown) props.unknownRef.current = saved.version ?? 1;
   if (!guard.isOpen()) {
     // Unknown also when the quiz was deleted meanwhile, so nothing says it is saved.
-    const title = unknown ? t('publishUnknown.title') : t('publishConflict.title');
+    const title = unknown ? t('quiz-editor:publishUnknown.title') : t('quiz-editor:publishConflict.title');
     return warnLeft(title, attempt.body.name);
   }
   // A new quiz's text is on the server; a stored one's is kept for the version the author may load next.
@@ -177,17 +177,22 @@ async function finish(ctx: QuizWrite, attempt: Attempt, current: QuizWithAnswers
   const { intent, body } = attempt;
   const id = current.id ?? '';
   // Who sees the quiz published just now, as the detail says it after its "Publikovat".
-  const seenBy = body.chapterId ? t('toast.seenBy.chapter') : t('toast.seenBy.everybody');
+  const seenBy = body.chapterId ? t('quiz-editor:toast.seenBy.chapter') : t('quiz-editor:toast.seenBy.everybody');
   if (typed(ctx, attempt) && guard.isOpen()) {
     stay(ctx, attempt, current);
-    const title = intent === 'publish' ? t('toast.publishedEarlier') : t('toast.savedEarlier');
+    const title = intent === 'publish' ? t('quiz-editor:toast.publishedEarlier') : t('quiz-editor:toast.savedEarlier');
     return showToast({ tone: 'warning', title, ...(intent === 'publish' ? { description: seenBy } : null) });
   }
   void ctx.invalidate(id);
   const keeps = await keepTyped(ctx, attempt, current);
-  const title = intent === 'publish' ? t('toast.published') : props.quiz ? t('toast.saved') : t('toast.created');
+  const title =
+    intent === 'publish'
+      ? t('quiz-editor:toast.published')
+      : props.quiz
+        ? t('quiz-editor:toast.saved')
+        : t('quiz-editor:toast.created');
   // For an author who has left, the message also names the quiz.
-  const which = keeps ? t('left.draft', { name: body.name }) : body.name;
+  const which = keeps ? t('quiz-editor:left.draft', { name: body.name }) : body.name;
   if (intent === 'publish') {
     const description = guard.isOpen() ? seenBy : `${which} · ${seenBy}`;
     showToast({ tone: 'success', title, description });
@@ -210,7 +215,7 @@ async function storedOnly(ctx: QuizWrite, attempt: Attempt, stored: QuizWithAnsw
     form.showRefused(failures);
     form.openCards(failures.map((f) => f.pointer));
     dispatch({ type: 'publishFailed', found: failures.length > 0 });
-    if (typed(ctx, attempt)) showToast({ tone: 'warning', title: t('toast.savedEarlier') });
+    if (typed(ctx, attempt)) showToast({ tone: 'warning', title: t('quiz-editor:toast.savedEarlier') });
     return;
   }
   void ctx.invalidate(stored.id);
@@ -218,7 +223,7 @@ async function storedOnly(ctx: QuizWrite, attempt: Attempt, stored: QuizWithAnsw
   else await keepTyped(ctx, attempt, stored);
   // #574: the editor was left meanwhile. The author stays where they are.
   if (!guard.isOpen()) {
-    const title = gone ? t('reloadFailed.gone') : t('publishFailed.title');
+    const title = gone ? t('quiz-editor:reloadFailed.gone') : t('quiz-editor:publishFailed.title');
     return warnLeft(title, attempt.body.name);
   }
   guard.release(hrefs.edit(props.basePath, stored.id), undefined, true);
