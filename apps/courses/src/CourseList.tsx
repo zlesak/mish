@@ -89,7 +89,7 @@ function Listing({ Page, basePath }: RemoteAppProps) {
   const courses = useListCourses(listParams(values, viewer), { query: { placeholderData: keepPreviousData } });
   const title = manager ? t('list.title') : t('list.mine');
   const total = courses.data?.total ?? 0;
-  const empty = courses.data !== undefined && !courses.data.elements?.length;
+  const empty = courses.data !== undefined && !courses.data?.elements?.length;
   const { joining, listingRef, openJoin, closeJoin } = useJoinDialog(basePath, empty);
   const create = teacher ? (
     <Link className={linkButtonClass('primary')} to={hrefs.create(basePath)} data-tour="courses-create">
