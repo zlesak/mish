@@ -30,6 +30,8 @@ export function packageOf(modulePath: string | undefined): string | undefined {
   // @mish/content/links is not shared either: the few lines of the safe-link rule go with whoever asks, so that a page
   // showing one link doesn't load the whole content chunk.
   if (/(?:^|\/)packages\/content\/(?:dist|src)\/links\./.test(path)) return '@mish/content/links';
+  // The same for @mish/content/credit: the licences and lengths of a work's origin, used by the forms too.
+  if (/(?:^|\/)packages\/content\/(?:dist|src)\/credit\./.test(path)) return '@mish/content/credit';
   const workspace = /(?:^|\/)packages\/([a-z0-9-]+)\//.exec(path);
   return workspace ? `@mish/${workspace[1]}` : undefined;
 }

@@ -8,7 +8,7 @@
       "id": "p1",
       "type": "paragraph",
       "data": {
-        "text": "Kapitola je výklad rozdělený do podkapitol. Vedle textu je 3D model, který k podkapitole patří; na užší obrazovce a na telefonu je model nahoře a text roluje pod ním."
+        "text": "Kapitola je výklad rozdělený do podkapitol. Vedle textu je 3D model, který k podkapitole patří; na užší obrazovce a na telefonu je model nahoře a text roluje pod ním. Pod obrázkem v textu může být malým písmem uvedený autor díla, zdroj a licence; zdroj s webovou adresou se otevírá jako odkaz."
       }
     },
     {

@@ -1,8 +1,9 @@
 // The two dialogs of the toolbar that carry the heavy parts (React Aria tabs, select and progress): loaded on the first
 // press, never with the editor's first load (nfr.md: shared JavaScript of the editor route stays within its row).
 import { useEffect, useId, useRef, useState } from 'react';
-import { internalHref, parseInternalHref, plainText, safeHref } from '@mish/content';
+import { internalHref, parseInternalHref, plainText, safeHref, tidyCredit, type WorkCredit } from '@mish/content';
 import { useTranslation } from '@mish/i18n';
+import { OriginFields, type OriginValues } from '@mish/remote-kit/origin-fields';
 import { Button } from '@mish/ui/button';
 import { Progress } from '@mish/ui/progress';
 import { Tab, TabList, TabPanel, Tabs } from '@mish/ui/tabs';
@@ -106,6 +107,15 @@ export interface StoredPicture {
   url: string;
 }
 
+/** What the picture dialog confirms. */
+export interface ConfirmedPicture {
+  /** The newly uploaded picture; null when an inserted one was edited. */
+  stored: StoredPicture | null;
+  alt: string;
+  caption: string;
+  credit: WorkCredit | undefined;
+}
+
 type Upload =
   | { state: 'idle' }
   | { state: 'working'; name: string; percent: number }
@@ -124,11 +134,11 @@ export function ImageDialog({
   onClose,
   onConfirm,
 }: {
-  current: { alt: string; caption: string } | null;
+  current: { alt: string; caption: string; credit?: WorkCredit | undefined } | null;
   file: File | undefined;
   failureText: (failure: ImageFailure) => string;
   onClose: () => void;
-  onConfirm: (image: { stored: StoredPicture | null; alt: string; caption: string }) => void;
+  onConfirm: (image: ConfirmedPicture) => void;
 }) {
   const { t } = useTranslation('chapters');
   const fileId = useId();
@@ -139,6 +149,13 @@ export function ImageDialog({
   // The caption is edited as plain text (its inline formatting, if any, is not editable here).
   const [caption, setCaption] = useState(() => plainText(current?.caption ?? ''));
   const [touched, setTouched] = useState(false);
+  const [credit, setCredit] = useState<OriginValues>(() => ({
+    author: current?.credit?.author ?? '',
+    source: current?.credit?.source ?? '',
+    license: current?.credit?.license ?? '',
+  }));
+  // Closed unless the picture has an origin already.
+  const [creditOpen] = useState(() => current?.credit !== undefined);
   const controllerRef = useRef<AbortController | null>(null);
   const [lastFile, setLastFile] = useState<File | undefined>(initialFile);
   // #443: "Zkusit znovu" gives way to the progress while the file uploads again (it may take a while), so a press from
@@ -215,7 +232,7 @@ export function ImageDialog({
               if (!ready) return;
               const stored = current ? null : upload.state === 'done' ? upload.stored : null;
               if (urlRef.current) urlRef.current.consumed = true;
-              onConfirm({ stored, alt: alt.trim(), caption: escapeText(caption.trim()) });
+              onConfirm({ stored, alt: alt.trim(), caption: escapeText(caption.trim()), credit: tidyCredit(credit) });
               close();
             }}
           >
@@ -283,6 +300,12 @@ export function ImageDialog({
           {...(touched && altMissing ? { isInvalid: true, errorMessage: t('editor.image.altMissing') } : {})}
         />
         <TextField label={t('editor.image.caption')} value={caption} onChange={setCaption} />
+        <details open={creditOpen}>
+          <summary>{t('common:origin.title')}</summary>
+          <div className="mish-editor-dialog">
+            <OriginFields value={credit} authorHint={t('editor.image.authorHint')} onChange={setCredit} />
+          </div>
+        </details>
       </div>
     </LazyDialog>
   );

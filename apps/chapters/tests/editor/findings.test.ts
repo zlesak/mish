@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { loadI18n } from '../render';
+import { findingText } from '../../src/editor/findingText';
 import type { ChapterContent } from '@mish/content';
 import {
   checkEditor,
@@ -226,5 +228,19 @@ describe('main areas taken away by a change of model (CH-050)', () => {
     const gone = { textureId: 'mask', areaId: 'a-gone', dropped: { modelId: 'x', own: false, at: 1, name: 'A' } };
     expect(mainAreasToSave({ blocks: [h1('s1', 'A')] }, { s1: gone })).toEqual([]);
     expect(codes(input({ mainAreas: { s1: gone } }))).not.toContain('error:MAIN_AREA_MISSING:s1');
+  });
+});
+
+describe('the words of the warning about pictures without an origin (CH-069)', () => {
+  it('say how many there are', async () => {
+    const i18n = await loadI18n();
+    const t = i18n.getFixedT(null, 'chapters');
+    const words = findingText(
+      t,
+      { severity: 'warning', code: 'IMAGE_CREDIT_MISSING', params: { count: 7 } },
+      () => '',
+      () => '',
+    );
+    expect(words).toContain('7');
   });
 });

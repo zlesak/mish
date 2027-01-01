@@ -231,6 +231,8 @@ export const ChapterImage = Image.extend({
         renderHTML: (attrs: Record<string, unknown>) => ({ 'data-caption': attrs['caption'] ?? '' }),
       },
       imageId: htmlAttr('imageId', 'data-image-id'),
+      // CH-069: the origin of the work as JSON; on the node, so undo, copying and moving keep it.
+      credit: htmlAttr('credit', 'data-credit'),
     };
   },
   // DEVCR-M2-10 MINOR 2: only an image kept in the document (a checked data URL, R33) is parsed; a pasted image from

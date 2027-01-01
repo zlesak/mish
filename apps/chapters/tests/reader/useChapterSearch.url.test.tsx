@@ -123,3 +123,13 @@ describe('useChapterSearch takes ?q= from the URL (PV-11)', () => {
     await waitFor(() => expect(result.current.occurrences).toEqual([{ step: 0 }, { step: 0 }]));
   });
 });
+
+describe('the origin of a picture and the search (CH-069)', () => {
+  it('is not searched, and does not stick to the caption', () => {
+    const root = document.createElement('div');
+    root.innerHTML =
+      '<div data-step-content="0"><div><figure><figcaption><div>Lebka</div><div data-search-skip=""><p>Autor díla: Lebka</p></div></figcaption></figure></div></div>';
+    expect(occurrencesIn(root, 'lebka')).toHaveLength(1);
+    expect(occurrencesIn(root, 'lebkaautor')).toHaveLength(0);
+  });
+});

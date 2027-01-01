@@ -17,6 +17,7 @@ export type CheckCode =
   // warnings: publishing asks first
   | 'LINK_TEXT_NOT_DESCRIPTIVE'
   | 'IMAGE_ALT_MISSING'
+  | 'IMAGE_CREDIT_MISSING'
   | 'SUBCHAPTER_WITHOUT_MODEL'
   | 'SUBCHAPTER_WITHOUT_TEXT'
   | 'SUBCHAPTER_MODEL_ORPHANED'
@@ -95,6 +96,7 @@ export const SEVERITY: Readonly<Record<CheckCode, CheckSeverity>> = {
   MAIN_AREA_MISSING: 'error',
   LINK_TEXT_NOT_DESCRIPTIVE: 'warning',
   IMAGE_ALT_MISSING: 'warning',
+  IMAGE_CREDIT_MISSING: 'warning',
   SUBCHAPTER_WITHOUT_MODEL: 'warning',
   SUBCHAPTER_WITHOUT_TEXT: 'warning',
   SUBCHAPTER_MODEL_ORPHANED: 'warning',
@@ -236,6 +238,10 @@ export function checkChapter(content: ChapterContent, ctx: CheckContext): CheckF
   // CH-003: at least one block with non-empty text (an image counts by its caption or alt).
   if (!content.blocks.some(hasText)) add('CHAPTER_CONTENT_EMPTY');
 
+  // CH-069: one finding for all pictures without an author or a licence, said once, leading to the first of them.
+  const uncredited = content.blocks.filter(
+    (b) => b.type === 'image' && !(b.data.credit?.author && b.data.credit.license),
+  );
   const reportedLinkTexts = new Set<string>();
   let previousLevel = 0;
   for (const block of content.blocks) {
@@ -259,6 +265,7 @@ export function checkChapter(content: ChapterContent, ctx: CheckContext): CheckF
     switch (block.type) {
       case 'image':
         if (block.data.alt.trim() === '') add('IMAGE_ALT_MISSING', block.id);
+        if (block === uncredited[0]) add('IMAGE_CREDIT_MISSING', block.id, { count: uncredited.length });
         break;
       case 'table':
         if (!block.data.withHeadings) add('TABLE_HEADINGS_MISSING', block.id);

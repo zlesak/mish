@@ -5,6 +5,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { ImageByIdProps } from '@mish/content/react';
 import { useTranslation } from '@mish/i18n';
+import { OriginLine } from '@mish/remote-kit/origin-line';
+import type { WorkCredit } from '@mish/content';
 import { loadImageBlob } from './imageQueue';
 
 /** How far below the screen an image starts loading: about one screen of scrolling ahead. */
@@ -78,3 +80,5 @@ export function ChapterImageById({ imageId, className, width, height, alt }: Ima
 export const renderChapterImage = (props: ImageByIdProps): ReactNode => (
   <ChapterImageById key={props.imageId} {...props} />
 );
+/** For ContentView's `renderImageCredit` (CH-069). */
+export const renderImageCredit = (credit: WorkCredit): ReactNode => <OriginLine origin={credit} />;

@@ -89,6 +89,13 @@
     "source": "Source",
     "licenceOf": "Licence: {name}",
     "ownWork": "own work",
-    "withPermission": "used with permission"
+    "withPermission": "used with permission",
+    "author": "Author of the work",
+    "sourceHint": "The title of the work or a web address.",
+    "licence": "Licence",
+    "none": "Not said",
+    "other": "Other",
+    "otherText": "The licence in your words",
+    "title": "Origin of the work"
   }
 }
