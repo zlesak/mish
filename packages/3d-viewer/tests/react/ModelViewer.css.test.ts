@@ -151,9 +151,15 @@ describe('#1001 the focus rings around the view cube, on the navy stage', () => 
 
 describe('the row of the selection in the small scene (#999)', () => {
   it('is one line with an ellipsis; a whole scene and an opened panel show the whole name', () => {
-    const css = fs.readFileSync(path.join(__dirname, '../../src/react/SpecimenPanel.module.css'), 'utf8');
-    const small = ":global([data-compact] > section:not(:has(button[aria-expanded='true'])))";
-    expect(css).toContain(`${small} .row {\n  flex-wrap: nowrap;`);
+    // As one line, however the formatter breaks the long selector.
+    const css = fs
+      .readFileSync(path.join(__dirname, '../../src/react/SpecimenPanel.module.css'), 'utf8')
+      .replace(/\s+/g, ' ')
+      .replace(/:global\( /g, ':global(')
+      .replace(/ \) \./g, ') .');
+    const small =
+      ":global([data-compact] > section:not(:has([data-viewer-fill] button[aria-expanded='true']:not([data-toggletip] button))))";
+    expect(css).toContain(`${small} .row { flex-wrap: nowrap;`);
     const text = css.slice(css.indexOf(`${small} .rowText {`));
     expect(text).toMatch(/^[^}]*overflow: hidden;\s*text-overflow: ellipsis;\s*white-space: nowrap;/);
   });

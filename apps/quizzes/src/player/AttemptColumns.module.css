@@ -338,7 +338,8 @@
   }
 
   .layout:has(.stage:not(:empty)) .main {
-    padding-block-end: calc(2 * var(--mish-size-target-min));
+    /* The foot lies over the end of the column: as much room as it is high (AttemptColumns measures it). */
+    padding-block-end: calc(var(--quiz-foot, 0rem) + var(--mish-space-2));
   }
 
   .stage {

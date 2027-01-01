@@ -306,11 +306,17 @@
 /* #999: in the small scene of a reader the row is one line, so the model stays in sight; the whole name is still read,
    and shown when the scene is whole. */
 /* stylelint-disable selector-pseudo-class-no-unknown -- CSS Modules :global, the mark of the host */
-:global([data-compact] > section:not(:has(button[aria-expanded='true']))) .row {
+:global(
+    [data-compact] > section:not(:has([data-viewer-fill] button[aria-expanded='true']:not([data-toggletip] button)))
+  )
+  .row {
   flex-wrap: nowrap;
 }
 
-:global([data-compact] > section:not(:has(button[aria-expanded='true']))) .rowText {
+:global(
+    [data-compact] > section:not(:has([data-viewer-fill] button[aria-expanded='true']:not([data-toggletip] button)))
+  )
+  .rowText {
   flex: 1 1 0;
   max-inline-size: none;
   overflow: hidden;
@@ -318,7 +324,11 @@
   white-space: nowrap;
 }
 
-:global([data-compact] > section:not(:has(button[aria-expanded='true']))) .rowText > span {
+:global(
+    [data-compact] > section:not(:has([data-viewer-fill] button[aria-expanded='true']:not([data-toggletip] button)))
+  )
+  .rowText
+  > span {
   display: inline;
 }
 /* stylelint-enable selector-pseudo-class-no-unknown */

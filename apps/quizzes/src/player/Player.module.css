@@ -856,11 +856,28 @@ fieldset.card {
 .footState {
   display: flex;
   flex: 1 1 0;
+  min-inline-size: 0;
   flex-wrap: wrap;
   gap: 0 var(--mish-space-2);
   justify-content: center;
   align-items: center;
   text-align: center;
+}
+
+/* The time is not pressed: as low as its text, so two lines still fit in the row of the buttons. */
+.footState > [role='timer'] {
+  min-block-size: 0;
+  padding-inline: var(--mish-space-2);
+}
+
+.lowSteps {
+  flex-wrap: nowrap;
+  gap: var(--mish-space-2);
+}
+
+.lowSteps .stepArrow {
+  min-inline-size: var(--mish-size-target-min);
+  font-size: var(--mish-text-h3-size);
 }
 
 /* The place of an action that may still come: as large as the action, and nothing to see, read or press. */

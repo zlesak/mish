@@ -101,12 +101,14 @@ export function AttemptColumns({
     const root = rootRef.current;
     if (!root) return undefined;
     const slot = root.querySelector<HTMLElement>('[data-scene-slot]');
+    const foot = root.querySelector<HTMLElement>('[data-foot]');
     const isLoose = looseSceneRule();
     let frame = 0;
     const measure = () => {
       const loose = isLoose();
       root.toggleAttribute('data-loose', loose);
       root.style.setProperty('--quiz-bar', `${barRef.current?.getBoundingClientRect().height ?? 0}px`);
+      root.style.setProperty('--quiz-foot', `${foot?.getBoundingClientRect().height ?? 0}px`);
       root.style.setProperty('--quiz-scene', `${loose || !slot ? 0 : slot.getBoundingClientRect().height}px`);
     };
     measure();
@@ -115,7 +117,7 @@ export function AttemptColumns({
       frame = requestAnimationFrame(measure);
     };
     const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(later);
-    for (const element of [slot, barRef.current, probeRef.current]) if (element) observer?.observe(element);
+    for (const element of [slot, foot, barRef.current, probeRef.current]) if (element) observer?.observe(element);
     window.addEventListener('resize', measure);
     return () => {
       cancelAnimationFrame(frame);

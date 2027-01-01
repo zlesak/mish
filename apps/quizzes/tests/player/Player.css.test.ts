@@ -89,3 +89,11 @@ describe('an attempt on a phone on its side (#999)', () => {
         expect(block.slice(0, block.indexOf('{')).trim()).toBe('screen and (width >= 64rem)');
   });
 });
+
+describe('the foot of a phone on its side (#999)', () => {
+  const columns = fs.readFileSync(path.join(__dirname, '../../src/player/AttemptColumns.module.css'), 'utf8');
+
+  it('the room under the text follows the height of the foot, not a number', () => {
+    expect(columns).toContain('padding-block-end: calc(var(--quiz-foot, 0rem) + var(--mish-space-2));');
+  });
+});

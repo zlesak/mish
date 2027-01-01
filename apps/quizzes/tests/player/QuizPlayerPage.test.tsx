@@ -1973,6 +1973,9 @@ describe('summary and submission (ASM-024, ASM-025, ASM-022)', () => {
     const foot = document.querySelector<HTMLElement>('[data-foot]')!;
     expect(within(foot).getByRole('timer')).toBeTruthy();
     expect(screen.getAllByRole('timer')).toHaveLength(1);
+    // One row: Previous / Next are arrows with their names, so the time fits between them.
+    expect(within(foot).getByRole('button', { name: t('player.nav.previous') }).textContent).toBe('‹');
+    expect(within(foot).getByRole('button', { name: t('player.nav.next') }).textContent).toBe('›');
     await user.click(within(q1).getByRole('radio', { name: 'Femur' }));
     expect(await within(foot).findByText(t('player.save.saved'))).toBeTruthy();
     expect(within(q1).queryByText(t('player.save.saved'))).toBeNull();

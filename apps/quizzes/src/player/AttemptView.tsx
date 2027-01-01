@@ -758,9 +758,15 @@ export function AttemptView({
             model={current?.type === 'TEXTURE_CLICK' ? current.questionId : null}
             quizModel={questions.some((q) => q.type === 'TEXTURE_CLICK')}
             foot={
-              <div className={styles.stepButtons}>
-                <Button variant="secondary" isDisabled={step === 0} onPress={() => goTo(step - 1)}>
-                  {t('player.nav.previous')}
+              <div className={lowWindow ? `${styles.stepButtons} ${styles.lowSteps}` : styles.stepButtons}>
+                {/* #999: in a low window arrows with their names, so the time fits between them in one row. */}
+                <Button
+                  variant="secondary"
+                  isDisabled={step === 0}
+                  onPress={() => goTo(step - 1)}
+                  {...(lowWindow ? { 'aria-label': t('player.nav.previous'), className: styles.stepArrow } : {})}
+                >
+                  {lowWindow ? '‹' : t('player.nav.previous')}
                 </Button>
                 {lowWindow ? (
                   <div className={styles.footState}>
@@ -790,8 +796,13 @@ export function AttemptView({
                           : t('player.submit.button')}
                   </Button>
                 ) : (
-                  <Button onPress={() => goTo(step + 1)}>
-                    {step === total - 1 ? t('player.nav.summaryShort') : t('player.nav.next')}
+                  <Button
+                    onPress={() => goTo(step + 1)}
+                    {...(lowWindow && step < total - 1
+                      ? { 'aria-label': t('player.nav.next'), className: styles.stepArrow }
+                      : {})}
+                  >
+                    {step === total - 1 ? t('player.nav.summaryShort') : lowWindow ? '›' : t('player.nav.next')}
                   </Button>
                 )}
               </div>
