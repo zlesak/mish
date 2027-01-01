@@ -266,7 +266,7 @@
       "id": "p19",
       "type": "paragraph",
       "data": {
-        "text": "Každé uložení kapitoly vytvoří verzi. Drží se posledních 20 uložení, nejdéle 180 dní. Historii vidí vlastník, správce a spolupracovník s právem Upravovat."
+        "text": "Každé uložení kapitoly vytvoří verzi. Drží se posledních 20 uložení, nejdéle 180 dní. Čísla verzí mohou přeskakovat: rostou i při změnách, které do historie nepatří, například při publikování nebo změně vlastníka. Historii vidí vlastník, správce a spolupracovník s právem Upravovat."
       }
     },
     {

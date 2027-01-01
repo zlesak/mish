@@ -40,8 +40,8 @@ h4 {
 h1 {
   font-family: var(--mish-text-h1-family);
 
-  /* Text enlarged on a phone: a long word ("Dokumentace") stays whole. */
-  font-size: min(var(--mish-text-h1-size), 12.5vw);
+  /* Text enlarged on a phone: a long word ("Dokumentace") stays whole, inside the page's side padding too (#1056). */
+  font-size: min(var(--mish-text-h1-size), 11vw);
   font-weight: var(--mish-text-h1-weight);
   line-height: var(--mish-text-h1-line-height);
   letter-spacing: var(--mish-text-h1-letter-spacing);

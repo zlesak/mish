@@ -589,6 +589,26 @@ describe('reading progress (#88, R56)', () => {
     }
   });
 
+  it('CH-068: a link in the text to a heading of another subchapter (#content-…) moves there from ?subchapter', async () => {
+    const block = chapter.content.blocks.find((b) => b.id === 'p1')!;
+    const { data } = block;
+    block.data = { text: '<a href="#content-s3">na konec</a>' };
+    try {
+      live = true;
+      render(browserRemote(i18n, '/chapters/c1?subchapter=s1'));
+      const address = () => window.location.search + window.location.hash;
+      await userEvent.click(await screen.findByRole('link', { name: 'na konec' }));
+      await waitFor(() => expect(address()).toBe('?subchapter=s3#content-s3'));
+      expect(shownText().textContent).toContain('Distální konec');
+      // The address was replaced, so Back goes where the reader came from.
+      await act(async () => window.history.back());
+      await waitFor(() => expect(address()).toBe('?subchapter=s1'));
+      expect(shownText().textContent).toContain('Hlavice a krček');
+    } finally {
+      block.data = data;
+    }
+  });
+
   it('CH-031: resuming never takes the page away: an h1 is on screen at every DOM change from the first render to the text (no layout shift)', async () => {
     stored = { lastSubchapterId: 's3', readSubchapterIds: [] };
     const gaps: string[] = [];

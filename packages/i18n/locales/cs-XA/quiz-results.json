@@ -126,6 +126,7 @@
       "students": "⟦Šťůůďěňťůů⟧",
       "average": "⟦Přůůměřňáá úšpěěšňóšť⟧"
     },
+    "fewStudents": "⟦Čííšlá výýčhážěějí jěěň ž {count,plural,one{póókůšůů jěďňóóhó šťůůďěňťáá} few{póókůšůů # šťůůďěňťůů} other{póókůšůů # šťůůďěňťůů}}, móóhóůů ťěďýý výpóóvíďááť ó kóóňkřéťňíím člóvěěků.⟧",
     "studentsLink": "⟦Výýšlěďkýý jěďňóóťlívýýčh šťůďěěňťů⟧",
     "distribution": {
       "title": "⟦Řóóžlóžěěňí výýšlěďkůů⟧",

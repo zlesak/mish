@@ -126,6 +126,7 @@
       "students": "Studentů",
       "average": "Průměrná úspěšnost"
     },
+    "fewStudents": "Čísla vycházejí jen z {count, plural, one {pokusů jednoho studenta} few {pokusů # studentů} other {pokusů # studentů}}, mohou tedy vypovídat o konkrétním člověku.",
     "studentsLink": "Výsledky jednotlivých studentů",
     "distribution": {
       "title": "Rozložení výsledků",

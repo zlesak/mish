@@ -1,0 +1,93 @@
+{
+  "id": "teacher-leaving",
+  "title": "Odchod učitele",
+  "area": "account",
+  "roles": ["teacher", "admin"],
+  "blocks": [
+    {
+      "id": "p1",
+      "type": "paragraph",
+      "data": {
+        "text": "Když učitel odchází, je potřeba předat, co má po něm fungovat dál. Vlastníka modelu, kapitoly, kvízu a skupiny mění jen správce. Učitel si sám může přibrat kolegu ke kapitole nebo ke kurzu a smazat, co už nemá zůstat."
+      }
+    },
+    {
+      "id": "h2",
+      "type": "header",
+      "data": {
+        "text": "Co udělá učitel před odchodem",
+        "level": 2
+      }
+    },
+    {
+      "id": "s3",
+      "type": "list",
+      "data": {
+        "style": "ordered",
+        "meta": {
+          "counterType": "numeric"
+        },
+        "items": [
+          {
+            "content": "Kapitoly: v detailu své kapitoly v panelu <b>Spolupracovníci</b> přidejte kolegu s právem <b>Upravovat</b>. Vlastníkem zůstáváte, dokud ho správce nezmění.",
+            "meta": {},
+            "items": []
+          },
+          {
+            "content": "Kurzy: v editoru kurzu v části <b>Vlastníci</b> zvolte <b>Přidat spoluvlastníka</b>. Spoluvlastník kurz upravuje a zpřístupňuje, vaše kapitoly tím ale sdílené nemá.",
+            "meta": {},
+            "items": []
+          },
+          {
+            "content": "Modely, kvízy a skupiny: spolupracovníky nemají. Napište správci, komu je má předat.",
+            "meta": {},
+            "items": []
+          },
+          {
+            "content": "Co už nemá zůstat, smažte: kapitolu v editoru (<b>Smazat kapitolu</b>), kvíz a model z jejich detailu, kurz v editoru kurzu a skupinu na její stránce. Smazání nejde vrátit a studenti o smazané přijdou. Model, který nějaká kapitola nebo kvíz používá, smazat nejde.",
+            "meta": {},
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "h4",
+      "type": "header",
+      "data": {
+        "text": "Co udělá správce",
+        "level": 2
+      }
+    },
+    {
+      "id": "s5",
+      "type": "list",
+      "data": {
+        "style": "ordered",
+        "meta": {
+          "counterType": "numeric",
+          "start": 5
+        },
+        "items": [
+          {
+            "content": "U každého modelu, kapitoly, kvízu a skupiny, které mají zůstat, zvolte <b>Změnit vlastníka</b> a vyberte nového učitele. Nabízejí se učitelé, kteří se do MISH aspoň jednou přihlásili.",
+            "meta": {},
+            "items": []
+          },
+          {
+            "content": "U kurzů se vlastník takhle nemění: v editoru kurzu v části <b>Vlastníci</b> přidejte nového učitele, odeberte odcházejícího a kurz uložte.",
+            "meta": {},
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "p6",
+      "type": "paragraph",
+      "data": {
+        "text": "Předávejte, dokud má odcházející učitel ještě roli učitele. Výsledky kvízu po předání vidí nový vlastník. Co se přitom stane se sdílením a zpřístupněním, popisují návody <i>Změnit vlastníka</i> (pro správce) a <i>Vytvořit a spravovat kurz</i>."
+      }
+    }
+  ]
+}

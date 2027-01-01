@@ -73,6 +73,20 @@ afterEach(() => {
 });
 
 describe('overview of a quiz', () => {
+  it('ASM-078: says that numbers of one or few students may speak of a particular person', async () => {
+    answer = () => json({ ...overview, studentCount: 1 });
+    render(remote(i18n, '/quizzes/q1/results'));
+    expect(await screen.findByText(t('overview.fewStudents', { count: 1 }))).toBeTruthy();
+    expect(t('overview.fewStudents', { count: 1 })).toContain('studenta');
+  });
+
+  it('ASM-078: says nothing of the kind from five students on', async () => {
+    answer = () => json({ ...overview, studentCount: 5 });
+    render(remote(i18n, '/quizzes/q1/results'));
+    await screen.findByRole('heading', { level: 1, name: t('overview.heading', { name: 'Kosti stehna' }) });
+    expect(screen.queryByText(t('overview.fewStudents', { count: 5 }))).toBeNull();
+  });
+
   it('shows attempts, students and the average, the distribution and the success of every question as tables', async () => {
     render(remote(i18n, '/quizzes/q1/results'));
     expect(

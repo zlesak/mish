@@ -570,7 +570,7 @@
       "loading": "Loading the history",
       "error": "The history could not be loaded. {reason}",
       "empty": "The chapter has no earlier version yet. A version is made by every save.",
-      "note": "The last 20 saves are kept, for at most 180 days.",
+      "note": "The last 20 saves are kept, for at most 180 days. Version numbers may skip: they also grow with changes that do not belong here, such as publishing or a change of owner.",
       "list": "Earlier versions",
       "item": "Version {version} · {when} · Saved by: {who}",
       "unknownAuthor": "unknown author",

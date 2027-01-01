@@ -126,6 +126,7 @@
       "students": "Students",
       "average": "Average score"
     },
+    "fewStudents": "These numbers come from the attempts of only {count, plural, one {one student} other {# students}}, so they may say something about a particular person.",
     "studentsLink": "Results of individual students",
     "distribution": {
       "title": "Distribution of results",

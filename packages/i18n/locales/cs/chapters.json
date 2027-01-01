@@ -570,7 +570,7 @@
       "loading": "Načítám historii",
       "error": "Historii se nepodařilo načíst. {reason}",
       "empty": "Kapitola zatím nemá žádnou dřívější verzi. Verze vznikne při každém uložení.",
-      "note": "Drží se posledních 20 uložení, nejdéle 180 dní.",
+      "note": "Drží se posledních 20 uložení, nejdéle 180 dní. Čísla verzí mohou přeskakovat: rostou i při změnách, které sem nepatří, například při publikování nebo změně vlastníka.",
       "list": "Dřívější verze",
       "item": "Verze {version} · {when} · Uložil(a): {who}",
       "unknownAuthor": "neznámý autor",

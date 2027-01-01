@@ -26,7 +26,7 @@ import styles from './Docs.module.css';
  * the role list: its previous/next and related links, which depend on that list, are added below when it answers.
  */
 export function DocsGuidePage({ guideId }: { guideId: string }) {
-  const { t } = useTranslation('docs');
+  const { t, i18n } = useTranslation('docs');
   const { user } = useAuth();
   const entries = useVisibleEntries();
   const unsafeId = !/^[a-z][a-z0-9-]*$/.test(guideId);
@@ -117,6 +117,8 @@ export function DocsGuidePage({ guideId }: { guideId: string }) {
           <span>{areaLabel(t, guide.data.area)}</span>
           <span className={styles.role}>{audience(guide.data.roles, t)}</span>
         </p>
+        {/* #1056: the guides are written in Czech whatever the language of the application. */}
+        {i18n.language === 'en' ? <p className={styles.intro}>{t('czechOnly')}</p> : null}
         {isPublic ? (
           <ContentView content={{ blocks: guide.data.blocks }} isImageAllowed={isDocsImage} className={styles.guide} />
         ) : images.status === 'ready' ? (

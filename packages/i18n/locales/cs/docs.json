@@ -4,6 +4,7 @@
   "loading": "Načítám návody…",
   "failed": "Návody se nepodařilo načíst.",
   "guideFailed": "Návod se nepodařilo načíst.",
+  "czechOnly": "Tento návod je jen v češtině.",
   "imageFailed": "Obrázek se nepodařilo načíst: {alt}",
   "roleFailed": "Návody pro vaši roli se nepodařilo načíst, ukazujeme jen návody pro všechny.",
   "roleRetryFailed": "Ani teď se je nepodařilo načíst.",
