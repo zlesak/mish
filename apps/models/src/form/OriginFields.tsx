@@ -2,7 +2,6 @@
 import { useId, useState } from 'react';
 import { useTranslation } from '@mish/i18n';
 import { LICENCES, useLicenceName } from '@mish/remote-kit/origin-line';
-import { Select } from '@mish/ui/select';
 import { TextField } from '@mish/ui/text-field';
 import styles from './ModelForm.module.css';
 import type { OriginValues } from './details';
@@ -15,6 +14,7 @@ export function OriginFields({ value, onChange }: { value: OriginValues; onChang
   const { t } = useTranslation('models');
   const licence = useLicenceName();
   const titleId = useId();
+  const licenceId = useId();
   // "Jiná" is chosen before its text is typed.
   const [own, setOwn] = useState(() => value.license !== '' && !listed(value.license));
   const chosen = own ? OTHER : value.license === '' ? NONE : value.license;
@@ -37,22 +37,29 @@ export function OriginFields({ value, onChange }: { value: OriginValues; onChang
         onChange={(source) => onChange({ ...value, source })}
         maxLength={2048}
       />
-      <div data-origin="licence">
-        <Select
-          label={t('form.origin.licence')}
-          placeholder={t('form.origin.none')}
-          options={[
-            { id: NONE, label: t('form.origin.none') },
-            ...LICENCES.map((id) => ({ id, label: licence(id) })),
-            { id: OTHER, label: t('form.origin.other') },
-          ]}
+      {/* A native select like the orientation's: @mish/ui/select would add its popover and listbox, 50 kB, to the
+          form's first load (nfr.md shared row). */}
+      <div data-origin="licence" className={styles.licence}>
+        <label htmlFor={licenceId} className={styles.label}>
+          {t('form.origin.licence')}
+        </label>
+        <select
+          id={licenceId}
           value={chosen}
-          onChange={(key) => {
-            const id = String(key);
+          onChange={(event) => {
+            const id = event.currentTarget.value;
             setOwn(id === OTHER);
             onChange({ ...value, license: id === NONE || id === OTHER ? '' : id });
           }}
-        />
+        >
+          <option value={NONE}>{t('form.origin.none')}</option>
+          {LICENCES.map((id) => (
+            <option key={id} value={id}>
+              {licence(id)}
+            </option>
+          ))}
+          <option value={OTHER}>{t('form.origin.other')}</option>
+        </select>
       </div>
       {own ? (
         <div data-origin="other">

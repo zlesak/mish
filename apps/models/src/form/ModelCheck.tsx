@@ -39,7 +39,7 @@ function checkItems(input: CheckItemsInput): CheckItem[] {
   // The text of "Jiná" licence is there only once chosen; else the licence is the list itself.
   const originField = (field: unknown) =>
     field === 'licence'
-      ? toPanel('basics', '[data-origin="other"] input', '[data-origin="licence"] button')
+      ? toPanel('basics', '[data-origin="other"] input', '[data-origin="licence"] select')
       : toPanel('basics', '[role="group"] input');
   const unfilled: Record<string, { word: string; onPress: () => void }> = {
     FORM_NAME_MISSING: { word: t('check.todo.name'), onPress: toPanel('basics', 'input') },
