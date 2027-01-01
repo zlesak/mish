@@ -136,5 +136,12 @@
     "text": "Check your Wi-Fi or mobile data. Once you are online, try again.",
     "textSaved": "Your changes are saved. Check your Wi-Fi or mobile data and then try again.",
     "still": "You are still offline."
+  },
+  "outsideLink": {
+    "title": "Open a page outside MISH?",
+    "text": "The page at this address is not a part of MISH.",
+    "open": "Open in a new window",
+    "stay": "Stay in MISH",
+    "failed": "The question before opening the link did not load. Check your connection and try again."
   }
 }

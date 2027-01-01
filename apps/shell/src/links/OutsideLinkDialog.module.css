@@ -1,0 +1,36 @@
+/* The look of the whole-page states (ErrorLayout): the picture in a tinted circle above the sentence. */
+.picture {
+  display: grid;
+  place-items: center;
+  inline-size: 6rem;
+  aspect-ratio: 1;
+  margin-inline: auto;
+  border-radius: 50%;
+  background: var(--mish-color-surface-tint);
+  color: var(--mish-color-steel);
+}
+
+.icon {
+  inline-size: 50%;
+  block-size: 50%;
+}
+
+.text {
+  text-align: center;
+}
+
+.address {
+  margin: 0;
+  padding: var(--mish-space-3);
+  border: var(--mish-border-width) solid var(--mish-color-border);
+  border-radius: var(--mish-radius-md);
+  background: var(--mish-color-surface-sunken);
+  color: var(--mish-color-ink-muted);
+  font-family: var(--mish-text-mono-family);
+  overflow-wrap: anywhere;
+}
+
+.address strong {
+  color: var(--mish-color-ink);
+  font-weight: 700;
+}

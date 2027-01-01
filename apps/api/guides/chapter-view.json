@@ -104,6 +104,13 @@
       }
     },
     {
+      "id": "p9",
+      "type": "paragraph",
+      "data": {
+        "text": "Odkaz na stránku mimo MISH se nejdřív zeptá a ukáže celou adresu. <b>Otevřít v novém okně</b> stránku otevře, <b>Zůstat v MISH</b> vás vrátí ke čtení."
+      }
+    },
+    {
       "id": "p7",
       "type": "paragraph",
       "data": {
