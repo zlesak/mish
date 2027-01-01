@@ -5,7 +5,8 @@ import type { QueryClient } from '@tanstack/react-query';
 import { isApiError, isServerFault, sameContent, type LostSave, type OpenCreate } from '@mish/api-client';
 import { createGroup, getGroup, updateGroup, type Group, type GroupInput } from '@mish/api-client/courses';
 import type { TFunction } from '@mish/i18n';
-import { storeItem } from '@mish/remote-kit/store-item';
+import { warnLeftStore } from '@mish/remote-kit/save';
+import { storeItem, type StoreOutcome } from '@mish/remote-kit/store-item';
 import type { useLeaveGuard } from '@mish/ui/leave-guard';
 import { showToast } from '@mish/ui/toast';
 import { reloadGroupLists } from '../common/copies';
@@ -71,22 +72,33 @@ function createFailure({ t, problemText }: GroupCreate, error: unknown, founded:
   return founded ? t('groups:detail.edit.saveUnknown.text') : t('groups:list.createLost.text');
 }
 
-/** The title of the warning about a failure after the list was left. */
-function leftTitle({ t }: GroupCreate, error: unknown, founded: boolean) {
-  const code = isApiError(error) ? error.code : '';
-  if (!founded) return unanswered(error) ? t('groups:left.createUnknown') : t('groups:left.notCreated');
-  return code === 'SAVE_UNKNOWN' || (code !== 'NOT_SAVED' && unanswered(error))
-    ? t('groups:left.saveUnknown')
-    : t('groups:left.notSaved');
+type Failed = Extract<StoreOutcome<Group>, { sent: boolean }>;
+
+/** The warning about a failure after the list was left. */
+function warnListLeft({ t }: GroupCreate, outcome: Failed, name: string) {
+  const texts = outcome.found
+    ? {
+        notSaved: t('groups:left.notSaved'),
+        saveUnknown: t('groups:left.saveUnknown'),
+        saveConflict: t('groups:left.saveConflict'),
+      }
+    : {
+        notSaved: t('groups:left.notCreated'),
+        saveUnknown: t('groups:left.createUnknown'),
+        saveConflict: t('groups:left.notCreated'),
+      };
+  warnLeftStore(outcome, texts, name);
 }
 
-/** `founded`: the repeated create answered and the group was read; only its edit failed. */
-function createFailed(ctx: GroupCreate, error: unknown, founded: boolean, name: string) {
+/** `outcome.found`: the repeated create answered and the group was read; only its edit failed. */
+function createFailed(ctx: GroupCreate, outcome: Failed, name: string) {
+  const { error } = outcome;
+  const founded = outcome.found !== undefined;
   // Deleted meanwhile: what is known of its versions is not of the next group.
   if (isApiError(error) && error.code === 'CREATE_STALE') ctx.lostRef.current = undefined;
   // The group exists, under the text of the create: the list is to show it.
   if (founded) void reloadGroupLists(ctx.queryClient);
-  if (!ctx.isOpen()) showToast({ tone: 'warning', title: leftTitle(ctx, error, founded), description: name });
+  if (!ctx.isOpen()) warnListLeft(ctx, outcome, name);
   ctx.setFailure(createFailure(ctx, error, founded));
 }
 
@@ -112,10 +124,10 @@ export async function writeNewGroup(ctx: GroupCreate, input: GroupInput) {
     },
   });
   if (outcome.stored) return createDone(ctx, (outcome.read ?? outcome.stored).id ?? '', input.name, false);
-  const { failure, error, found } = outcome;
+  const { failure, found } = outcome;
   // The group was changed after it was made: this form cannot show that version, the group's page can.
   if (found && failure.known === 'conflict') return createDone(ctx, found.id ?? '', input.name, true);
-  createFailed(ctx, error, found !== undefined, input.name);
+  createFailed(ctx, outcome, input.name);
 }
 
 /** What one save on the group's page works with. */
@@ -125,10 +137,12 @@ export interface GroupSave {
   version: number;
   input: { name: string; description: string | null };
   lostRef: RefObject<LostSave<Group> | undefined>;
+  /** Told what is known of a save that failed, before its error is thrown. */
+  onFailed: (outcome: Failed) => void;
 }
 
 /** Stores the typed text of the group's page. Throws what the save failed with. */
-export async function writeGroup({ group, version, input, lostRef }: GroupSave): Promise<Group> {
+export async function writeGroup({ group, version, input, lostRef, onFailed }: GroupSave): Promise<Group> {
   const outcome = await storeItem<GroupInput, Group>({
     ...requests,
     body: input,
@@ -138,6 +152,9 @@ export async function writeGroup({ group, version, input, lostRef }: GroupSave):
     // Nothing is created here.
     onOlderCreate: () => undefined,
   });
-  if (!outcome.stored) throw outcome.error;
+  if (!outcome.stored) {
+    onFailed(outcome);
+    throw outcome.error;
+  }
   return outcome.stored;
 }

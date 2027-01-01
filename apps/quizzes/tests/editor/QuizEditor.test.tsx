@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { getAuthClient } from '@mish/auth';
 import { focusManager, QueryClient, QueryObserver } from '@tanstack/react-query';
 import { act, cleanup, configure, fireEvent, getConfig, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
@@ -142,6 +143,7 @@ const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     return json(createdQuiz('new1', body as Record<string, unknown>), 201);
   if (path === '/api/quizzes/new1/publish') return replies.publish();
   if (path === '/api/quizzes/new1/with-answers' && gone) return problem(404, 'NOT_FOUND');
+  if (path === '/api/quizzes/new1/with-answers' && readStatus) return problem(readStatus, 'INTERNAL_ERROR');
   if (path === '/api/quizzes/new1/with-answers') return json(stored ?? createdQuiz('new1', {}));
   if (path === '/api/quizzes/q1' && method === 'PUT') return replies.update();
   if (path === '/api/quizzes/new1' && method === 'PUT') return replies.update();
@@ -2069,6 +2071,14 @@ describe('a save or publish that ends after the author left the editor (#574)', 
   );
 });
 
+/** #1050: the author closes the dialog of the ended sign-in, so the waiting request gets its 401; then signs in again. */
+async function giveUpSigningIn() {
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  getAuthClient().dismissReauthentication();
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  await fakeAuth(tokensFor('alice-sub', ['student', 'teacher'], 'Alice')).restore();
+}
+
 describe('a save that fails after the author left the editor (#584)', () => {
   const lost = (): Response => {
     throw new TypeError('Failed to fetch');
@@ -2105,11 +2115,17 @@ describe('a save that fails after the author left the editor (#584)', () => {
       reply: () => ((readStatus = 500), lost()),
       title: 'left.saveUnknown',
     },
+    {
+      what: 'without an answer, then signed out (#1050)',
+      reply: () => ((readStatus = 401), lost()),
+      title: 'left.saveUnknown',
+    },
   ])(
     'a save $what: a warning names the quiz, and its draft is offered again',
     async ({ reply, title }) => {
       const open = await saveAndLeave(reply);
       await open();
+      await act(giveUpSigningIn);
       await waitFor(() =>
         expect(vi.mocked(showToast).mock.calls).toStrictEqual([
           [{ tone: 'warning', title: t(title), description: t('left.draft', { name: 'Kosti stehna nově' }) }],
@@ -3349,6 +3365,100 @@ describe('a create without an answer: the next save finds out what happened (#64
     expect(await screen.findByText(t('notSaved.text'))).toBeTruthy();
     await waitFor(() => expect(currentLocation()).toBe('/quizzes/new1/edit'));
     expect(nameField().value).toBe('Nový dál');
+  });
+
+  /** #1050: the edit answers after the form has moved to the found quiz. */
+  it('the text saved over the found quiz leaves no draft of it behind (#1050)', async () => {
+    await fillAndSave();
+    enter(nameField(), ' dál');
+    const update = replies.update;
+    replies.update = () =>
+      new Promise<Response>((resolve) => setTimeout(() => resolve(update()), 200)) as unknown as Response;
+    await save();
+    await waitFor(() => expect(currentLocation()).toBe('/quizzes/new1'));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect([...drafts.store!.data.keys()]).toEqual([]);
+  });
+
+  it.each([
+    ['the save works', 'bar.saveDraft', (): void => undefined, 2],
+    ['the publish works', 'bar.publish', (): void => undefined, 3],
+    ['the publish is refused', 'bar.publish', () => (replies.publish = () => problem(422, 'X')), 2],
+    ['the publish meets a change', 'bar.publish', () => (replies.publish = () => problem(409, 'VERSION_CONFLICT')), 2],
+  ] as const)(
+    'typed over the found quiz, left, then %s: the typed text is kept (#1050)',
+    async (_, button, how, version) => {
+      await fillAndSave();
+      enter(nameField(), ' dál');
+      how();
+      const update = replies.update;
+      let release!: () => void;
+      const held = new Promise<void>((resolve) => (release = resolve));
+      replies.update = () => held.then(update) as unknown as Response;
+      await user().click(screen.getByRole('button', { name: t(button) }));
+      await waitFor(() => expect(currentLocation()).toBe('/quizzes/new1/edit'));
+      await waitFor(() => expect(puts()).toHaveLength(1));
+      enter(nameField(), ' a víc');
+      await act(async () => void (await goTo('/models')));
+      await act(async () => {
+        release();
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      });
+      expect(drafts.store!.data.get('alice-sub:quiz:new1')).toMatchObject({
+        baseVersion: version,
+        body: { name: 'Nový dál a víc' },
+        kept: true,
+      });
+    },
+  );
+
+  /** #1050: the save is left while its create is on the way; `how` answers it then. */
+  async function leftDuring(count: number, how: () => void, save_: () => unknown) {
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method !== 'POST') return fetchSpy(input, init);
+      await held;
+      return fetchSpy(input, init);
+    });
+    await save_();
+    await act(async () => void (await goTo('/models')));
+    vi.mocked(showToast).mockClear();
+    how();
+    await act(async () => {
+      release();
+      await giveUpSigningIn();
+    });
+    await waitFor(() => expect(posts()).toHaveLength(count));
+    vi.stubGlobal('fetch', fetchSpy);
+  }
+  const refusedCreate = (status: number, code: string) => (): void => {
+    replies.create = (): Response => problem(status, code);
+  };
+
+  it.each([
+    ['a create already done, not named', refusedCreate(409, 'REQUEST_ALREADY_DONE'), false],
+    ['a repeated create refused for being signed out', refusedCreate(401, 'UNAUTHENTICATED'), true],
+    [
+      'a repeated create, then signed out on the read',
+      (): void => {
+        readStatus = 401;
+      },
+      true,
+    ],
+  ] as const)('left, %s: not known (#1050)', async (_, how, repeated) => {
+    if (repeated) await fillAndSave();
+    else {
+      await openNew();
+      enter(nameField(), 'Nový');
+      enter(field(t('basics.description')), 'Popis');
+      enter(screen.getByRole('textbox', { name: t('card.text') }), 'Kolik?');
+      enter(screen.getByRole('textbox', { name: t('choice.option', { n: 1 }) }), 'A');
+      enter(screen.getByRole('textbox', { name: t('choice.option', { n: 2 }) }), 'B');
+      await user().click(screen.getByRole('radio', { name: t('choice.correctSingle', { n: 1 }) }));
+    }
+    await leftDuring(repeated ? 2 : 1, how, save);
+    expect(vi.mocked(showToast).mock.calls.map(([toast]) => toast.title)).toEqual([t('left.saveUnknown')]);
   });
 
   async function reopen() {

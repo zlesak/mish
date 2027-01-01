@@ -1,6 +1,7 @@
 // The steps of one save of a model's form, joined: the picture, what an earlier save left unknown, the create or the
 // edit, its processing, the publish and what a failure leaves. No hooks: the page's part is `SavePage` (savePage.ts).
-import { createdItem, isApiError, sameContent } from '@mish/api-client';
+import { createdItem, isApiError, sameContent, failureOutcome, type LostSave } from '@mish/api-client';
+import { failureOf } from '@mish/remote-kit/store-item';
 import type { AreaMapping, Model } from '@mish/api-client/models';
 import type { Operation } from '@mish/api-client/operations';
 import type { detailsOf } from './details';
@@ -50,6 +51,8 @@ interface Attempt extends Reached {
   keepStored: (() => void) | undefined;
   /** #563: after a publish without an answer the model turned out to be changed by someone else. */
   changedByOthers: boolean;
+  /** The save without an answer that this one found. */
+  lostBefore: LostSave<Model> | undefined;
 }
 
 interface Save {
@@ -123,15 +126,19 @@ async function takePicture({ press, page, at }: Save) {
 }
 
 /** The model could not be read before the write: nothing was sent. */
-function notLookedUp({ press, page, at }: Save, error: unknown) {
+function notLookedUp({ press, memory, page, at }: Save, error: unknown) {
   const { unanswered, dirtyForm } = press;
   // So this is not "could not be saved": the result of the publish is still not known.
   page.dispatch({ type: 'saveStopped' });
-  if (!unanswered) return page.sayNotSaved(error);
+  // An earlier save without an answer that could not be read stays unaccounted for (as in `storeItem`).
+  const processing = isApiError(error) && error.code === 'MODEL_PROCESSING';
+  const unread = memory.lostRef.current !== undefined && (processing || failureOutcome(error) !== 'refused');
+  const told = { failure: failureOf(error, false, unread), sent: false };
+  if (!unanswered) return page.isOpen() ? page.sayNotSaved(error) : page.toasts.warnNotSaved(told);
   page.dispatch({ type: 'publishUnanswered', version: unanswered.version, known: false });
   page.dispatch({ type: 'publishFailed', failure: { error } });
   if (page.isOpen()) return;
-  if (dirtyForm) page.toasts.toastLeft(page.leftTexts.notSaved);
+  if (dirtyForm) page.toasts.warnNotSaved(told);
   else if (at.publish) page.toasts.warnPublishLeft(undefined); // the read failed: nothing refused
 }
 
@@ -333,7 +340,11 @@ async function failed(save: Save, error: unknown) {
     const news = leftNews(at, before, error);
     // Nothing else is said or shown either.
     if (news === 'nothing') return;
-    tellLeft(news, { error, sent: at.sent }, page.toasts, page.leftTexts);
+    // A create stays open while its end is not known; so does a write lost just now whose check met the ended sign-in.
+    const open = at.stored
+      ? memory.lostRef.current !== at.lostBefore && failureOutcome(error) === null
+      : memory.createRef.current !== undefined;
+    tellLeft(news, { error, sent: at.sent, failure: failureOf(error, at.sent, open) }, page.toasts, page.leftTexts);
   }
   const changed = at.changedByOthers || (isApiError(error) && error.code === 'VERSION_CONFLICT');
   if (created !== null) return createdOnly(save, created, changed, error);
@@ -364,6 +375,7 @@ export async function writeModel(
     created: null,
     keepStored: undefined,
     changedByOthers: false,
+    lostBefore: memory.lostRef.current,
   };
   const save: Save = { press, memory, page, at };
   // No wait where there is nothing to wait for: the request of a plain save leaves with the press.

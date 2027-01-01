@@ -216,7 +216,9 @@ export function useModelSave(input: ModelSaveInput) {
       overtaken,
       save,
       fileGone,
-      sayLeftNotSaved: () => shared.toasts.toastLeft(t('form.left.notSaved')),
+      // An earlier save without an answer stays unaccounted for.
+      sayLeftNotSaved: () =>
+        shared.toasts.toastLeft(lostRef.current ? t('form.left.saveUnknown') : t('form.left.notSaved')),
     });
   }
 

@@ -226,6 +226,21 @@ describe('something may be stored', () => {
     expect(await store({ target: item() })).toMatchObject(unknown);
   });
 
+  it.each([
+    ['no answer', offline()],
+    ['the ended sign-in', signedOut()],
+  ])('an earlier lost save whose check before the write meets %s (#1050)', async (_, error) => {
+    memory.lost.current = { version: 3, state: 'draft', holds: () => false };
+    answers = { create: [], read: [fail(error)], update: [] };
+    expect(await store({ target: item() })).toMatchObject({ ...unknown, sent: false });
+  });
+
+  it('an earlier lost save whose item the server no longer has: not stored (#1050)', async () => {
+    memory.lost.current = { version: 3, state: 'draft', holds: () => false };
+    answers = { create: [], read: [fail(api(404, 'NOT_FOUND'))], update: [] };
+    expect(await store({ target: item() })).toMatchObject({ failure: { known: 'notStored' } });
+  });
+
   it('a save refused for being signed out is not stored, whatever an earlier one left open', async () => {
     memory.lost.current = { version: 3, state: 'draft', holds: () => false };
     answers = { create: [], read: [() => item()], update: [fail(signedOut())] };
