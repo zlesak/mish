@@ -39,21 +39,21 @@ beforeAll(async () => {
 afterEach(cleanup);
 
 describe.each([
-  [
-    'cs',
-    'Odebrat zpřístupnění: Všichni přihlášení',
-    'Zpřístupňuje Dana Učitelka',
-    'Zpřístupňuje učitel …0a1b2c',
-    'od správce',
-  ],
-  [
-    'en',
-    'Remove grant: All signed-in users',
-    'Given by Dana Učitelka',
-    'Given by teacher …0a1b2c',
-    'from an administrator',
-  ],
-])('CRS-044: who gave a course’s access, %s', (language, own, dana, gone, admin) => {
+  {
+    language: 'cs',
+    own: 'Odebrat zpřístupnění: Všichni přihlášení',
+    dana: 'Zpřístupňuje Dana Učitelka',
+    gone: 'Zpřístupňuje učitel …0a1b2c',
+    inLabel: ['zpřístupňuje Dana Učitelka', 'zpřístupňuje učitel …0a1b2c', 'od správce'],
+  },
+  {
+    language: 'en',
+    own: 'Remove grant: All signed-in users',
+    dana: 'Given by Dana Učitelka',
+    gone: 'Given by teacher …0a1b2c',
+    inLabel: ['given by Dana Učitelka', 'given by teacher …0a1b2c', 'from an administrator'],
+  },
+])('CRS-044: who gave a course’s access, $language', ({ language, own, dana, gone, inLabel }) => {
   it('names the giver of another’s row and button, and nothing on one’s own', async () => {
     await i18n.changeLanguage(language);
     const user = userEvent.setup();
@@ -68,7 +68,7 @@ describe.each([
     );
     const list = await screen.findByRole('list', { name: i18n.t('courses:access.list') });
     const rows = within(list).getAllByRole('listitem');
-    const buttons = [own, `${own}, ${dana}`, `${own}, ${gone}`, `${own}, ${admin}`];
+    const buttons = [own, ...inLabel.map((giver) => `${own}, ${giver}`)];
     rows.forEach((row, at) => expect(within(row).getByRole('button', { name: buttons[at] })).toBeTruthy());
     expect(rows[0]!.textContent).not.toContain('Alice');
     expect(rows[0]!.textContent).not.toContain(i18n.t('courses:access.giver.named', { name: '' }).trim());
@@ -78,6 +78,6 @@ describe.each([
 
     await user.click(within(rows[1]!).getByRole('button', { name: buttons[1] }));
     const dialog = await screen.findByRole('alertdialog');
-    expect(dialog.textContent).toContain(dana);
+    expect(dialog.textContent).toContain(`, ${inLabel[0]}`);
   });
 });

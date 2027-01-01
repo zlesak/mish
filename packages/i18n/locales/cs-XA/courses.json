@@ -255,8 +255,9 @@
     "giver": {
       "named": "⟦Žpřííšťůpňůůjě {name}⟧",
       "unknown": "⟦Žpřííšťůpňůůjě ůůčíťěěl …{tail}⟧",
-      "admin": "⟦óóď špřávčěě⟧",
-      "of": "⟦{target}, {giver}⟧"
+      "ofNamed": "⟦{target}, žpřííšťůpňůůjě {name}⟧",
+      "ofUnknown": "⟦{target}, žpřííšťůpňůůjě ůůčíťěěl …{tail}⟧",
+      "ofAdmin": "⟦{target}, óóď špřávčěě⟧"
     },
     "add": "⟦Přííďáť žpřííšťůpňěěňí⟧",
     "delay": "⟦Žměěňá šěě v kápííťólááčh přójěěví ďóó ňěkóólíkáá šěkůůňď.⟧",

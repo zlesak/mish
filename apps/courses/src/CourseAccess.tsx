@@ -120,17 +120,26 @@ export function CourseAccess({
   };
 
   // CRS-044: who gave the access, whenever it isn't the person looking; an admin is not named.
-  const otherGiver = (grant: CourseAccessGrant) => {
-    if (!grant.creatorId || grant.creatorId === user?.id) return '';
-    if (grant.createdByAdmin) return t('access.giver.admin');
+  const byOther = (grant: CourseAccessGrant) => !!grant.creatorId && grant.creatorId !== user?.id;
+  const giverValues = (grant: CourseAccessGrant) => ({
+    name: grant.creatorName ?? '',
+    tail: (grant.creatorId ?? '').slice(-6),
+  });
+  // The row's own line; an admin's grant already says so (`access.byAdmin`).
+  const giverLine = (grant: CourseAccessGrant) => {
+    if (!byOther(grant) || grant.createdByAdmin) return '';
     return grant.creatorName
-      ? t('access.giver.named', { name: grant.creatorName })
-      : t('access.giver.unknown', { tail: grant.creatorId.slice(-6) });
+      ? t('access.giver.named', giverValues(grant))
+      : t('access.giver.unknown', giverValues(grant));
   };
-  // What tells a grant from the others: its target and, when someone else gave it, the giver.
+  // What tells a grant from the others: its target and, when someone else gave it, the giver, inside one sentence.
   const grantLabel = (grant: CourseAccessGrant) => {
-    const giver = otherGiver(grant);
-    return giver ? t('access.giver.of', { target: targetLabel(grant), giver }) : targetLabel(grant);
+    const target = targetLabel(grant);
+    if (!byOther(grant)) return target;
+    if (grant.createdByAdmin) return t('access.giver.ofAdmin', { target });
+    return grant.creatorName
+      ? t('access.giver.ofNamed', { target, ...giverValues(grant) })
+      : t('access.giver.ofUnknown', { target, ...giverValues(grant) });
   };
 
   // CRS-039: "Platí pro N z M kapitol" when the grant misses some of the course's chapters (an admin's never does).
@@ -234,7 +243,7 @@ export function CourseAccess({
                 <p className={styles.meta}>
                   <span>{intervalLabel(grant)}</span>
                   {grant.createdByAdmin ? <span>{t('access.byAdmin')}</span> : null}
-                  {!grant.createdByAdmin && otherGiver(grant) ? <span>{otherGiver(grant)}</span> : null}
+                  {giverLine(grant) ? <span>{giverLine(grant)}</span> : null}
                   {reachLabel(grant) ? <span>{reachLabel(grant)}</span> : null}
                 </p>
                 {unreachedNames(grant) ? (

@@ -403,8 +403,15 @@ describe('CRS-044: a course grant names who gave it to those who manage the cour
     });
     expect(put.status, JSON.stringify(put.body)).toBe(200);
     const everyone = { type: 'all-authenticated' };
-    for (const who of [alice, dana, carol]) await c.grant(course, who, everyone);
-    return { course, url: `/api/courses/${course}/access-grants` };
+    const url = `/api/courses/${course}/access-grants`;
+    const answered: (string | null)[] = [];
+    for (const who of [alice, dana, carol]) {
+      const res = await c.call('post', url, who, { target: everyone });
+      expect(res.status, JSON.stringify(res.body)).toBe(201);
+      expectShape('course.yaml#/components/schemas/CourseAccessGrant', res.body);
+      answered.push((res.body as { creatorName: string | null }).creatorName);
+    }
+    return { course, url, answered };
   }
   const names = async (url: string, who: Who) => {
     const res = await c.call('get', url, who);
@@ -414,7 +421,9 @@ describe('CRS-044: a course grant names who gave it to those who manage the cour
   };
 
   it('an owner and an admin read the teachers’ names; an admin’s grant has none; one read of the names per list', async () => {
-    const { url } = await twoOwners();
+    const { url, answered } = await twoOwners();
+    // createCourseAccessGrant answers with the name as the list does.
+    expect(answered).toEqual(['Alice Nováková', 'Dana Učitelka', null]);
     const read = vi.spyOn(h.app.get(UsersPublicApi, { strict: false }), 'displayNames');
     const expected = [
       ['alice', 'Alice Nováková'],

@@ -255,8 +255,9 @@
     "giver": {
       "named": "Given by {name}",
       "unknown": "Given by teacher …{tail}",
-      "admin": "from an administrator",
-      "of": "{target}, {giver}"
+      "ofNamed": "{target}, given by {name}",
+      "ofUnknown": "{target}, given by teacher …{tail}",
+      "ofAdmin": "{target}, from an administrator"
     },
     "add": "Add a grant",
     "delay": "A change reaches the chapters within a few seconds.",
