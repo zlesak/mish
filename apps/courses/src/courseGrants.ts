@@ -77,8 +77,11 @@ export function useCourseGrants(courseId: string | undefined, names: ReadonlyMap
     return [...labels].join(', ');
   };
 
-  /** The grants while they match the course: not on their way again, not failed. What they reach is said from these. */
-  const fresh = grants.isFetching || grants.isError ? undefined : grants.data;
+  /**
+   * The grants while they match the course: not on their way again (nor waiting for the connection to be), not failed.
+   * What they reach is said from these.
+   */
+  const fresh = grants.fetchStatus !== 'idle' || grants.isError ? undefined : grants.data;
 
   return { grants, fresh, targetList, knownGroups, groupsRead, targetLabel, isForeignGroup };
 }

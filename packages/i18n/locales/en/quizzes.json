@@ -214,8 +214,8 @@
         "chapter": "Everybody who may read its chapter sees the quiz."
       },
       "resultsOwner": {
-        "named": "Only the quiz’s owner ({name}) sees students’ results.",
-        "unnamed": "Only the quiz’s owner sees students’ results."
+        "named": "Only the quiz’s owner ({name}) and administrators see students’ results.",
+        "unnamed": "Only the quiz’s owner and administrators see students’ results."
       }
     },
     "owner": {

@@ -202,7 +202,7 @@
       "button": "Odebrat",
       "label": "Odebrat spolupracovníka {name}",
       "title": "Odebrat spolupracovníka?",
-      "text": "{name} kapitolu už nebude moci přidávat do svých kurzů a jeho zpřístupnění kurzů pro ni hned přestanou platit. Studenti, kteří ji četli jen díky nim, ji přestanou vidět. V jeho kurzech kapitola zůstane.",
+      "text": "{name} už tuto kapitolu nebude moci přidávat do svých kurzů a dosavadní zpřístupnění z těchto kurzů pro ni hned přestanou platit. Studenti, kteří ji četli jen díky nim, ji přestanou vidět. V kurzech, kde už je, kapitola zůstane.",
       "close": "Zavřít",
       "cancel": "Ponechat",
       "confirm": "Odebrat",

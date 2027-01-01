@@ -19,6 +19,7 @@ import { showToast } from '@mish/ui/toast';
 import { useProblemText } from './common/problem';
 import { unanswered } from './common/unanswered';
 import { useCourseGrants } from './courseGrants';
+import { gives, isOver } from './order';
 import styles from './courses.module.css';
 
 // The same form as a chapter's "Přidat zpřístupnění" (@mish/access, its own chunk, loaded when first opened).
@@ -61,6 +62,7 @@ export function CourseAccess({
   const { isAdmin, user } = useViewer();
   const partialNote = usePartialNote();
   const [adding, setAdding] = useState(false);
+  const [now] = useState(() => Date.now());
   const removal = useConfirmedWrite<CourseAccessGrant>();
   const { target: removing, setTarget: setRemoving, error: removeError, setError: setRemoveError } = removal;
   const [names, setNames] = useState<ReadonlyMap<string, string>>(() => new Map());
@@ -121,9 +123,9 @@ export function CourseAccess({
   // CRS-039: "Platí pro N z M kapitol" when the grant misses some of the course's chapters (an admin's never does).
   // Nothing is said of the reach while the grants are being read again: the old answer is of other chapters.
   const split = (grant: CourseAccessGrant) => {
-    const now = fresh?.find((g) => g.id === grant.id);
-    if (!now) return { reached: [], unreached: [] };
-    const ids = new Set(now.unreachedChapterIds ?? []);
+    const current = fresh?.find((g) => g.id === grant.id);
+    if (!current) return { reached: [], unreached: [] };
+    const ids = new Set(current.unreachedChapterIds ?? []);
     return {
       reached: chapters.filter((c) => !ids.has(c.chapterId)),
       unreached: chapters.filter((c) => ids.has(c.chapterId)),
@@ -136,8 +138,18 @@ export function CourseAccess({
   };
   const nameList = (list: readonly CourseChapter[]) => list.map((c) => c.name.trim() || t('common.unnamed')).join(', ');
   const unreachedNames = (grant: CourseAccessGrant) => nameList(split(grant).unreached);
-  /** The saved chapters the grant reaches: what its removal may take from its target. */
-  const reachedNames = (grant: CourseAccessGrant) => nameList(split(grant).reached);
+  /** What removing the grant takes from its target, of the saved chapters. */
+  const removalLines = (grant: CourseAccessGrant) => {
+    const current = fresh?.find((g) => g.id === grant.id);
+    if (!current) return [];
+    if (isOver(current, now)) return [t('access.remove.over')];
+    const given = chapters.map((c) => ({ chapter: c, ...gives(c, [current], now) }));
+    const names = (when: 'now' | 'later') => nameList(given.filter((g) => g.when === when).map((g) => g.chapter));
+    const lines = names('now') ? [t('access.remove.chapters', { names: names('now') })] : [];
+    if (names('later'))
+      lines.push(t('access.remove.later', { date: format.date(current.validFrom!), names: names('later') }));
+    return lines;
+  };
 
   const closeRemove = () => {
     // The row left the list while the dialog was open: its button cannot take the keyboard back.
@@ -304,9 +316,7 @@ export function CourseAccess({
       >
         {removing ? <p>{t('access.remove.target', { target: grantLabel(removing) })}</p> : null}
         <p>{t('access.remove.text')}</p>
-        {removing && reachedNames(removing) ? (
-          <p>{t('access.remove.chapters', { names: reachedNames(removing) })}</p>
-        ) : null}
+        {removing ? removalLines(removing).map((line) => <p key={line}>{line}</p>) : null}
         {removing && isForeignGroup(removing) ? <p>{t('access.remove.foreignGroup')}</p> : null}
         {removeError ? <p role="alert">{removeError}</p> : null}
       </LazyDialog>

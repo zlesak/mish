@@ -23,7 +23,7 @@ import {
   type Course,
   type CourseInput,
 } from '@mish/api-client/courses';
-import { usePartialNote, useTranslation } from '@mish/i18n';
+import { usePartialNote, useFormat, useTranslation } from '@mish/i18n';
 import { confirmedWrite } from '@mish/access';
 import { DeleteDialog } from '@mish/remote-kit/delete-dialog';
 import { LeaveGuardDialog, useIsOpen, useLeaveGuard } from '@mish/ui/leave-guard';
@@ -49,7 +49,7 @@ import { hrefs } from './routes';
 import { ADD_CHAPTER_ID, ChapterOrder } from './ChapterOrder';
 import { CourseAccess } from './CourseAccess';
 import { isCourseMissing, useCourseManager, useDebounced } from './manage';
-import { seenBy, MAX_COURSE_CHAPTERS, type EditorChapter } from './order';
+import { gives, seenBy, MAX_COURSE_CHAPTERS, type EditorChapter } from './order';
 import { OwnersSection, type StoredOwners } from './OwnersSection';
 import styles from './courses.module.css';
 
@@ -296,6 +296,7 @@ function EditorForm({
   const [storingOwners, setStoringOwners] = useState(false);
   const { grants, fresh: freshGrants, targetList } = useCourseGrants(course?.id);
   const [now] = useState(() => Date.now());
+  const format = useFormat();
   const ownerName = (id: string) => names.get(id) ?? serverNames.get(id) ?? t('owners.unknown', { tail: id.slice(-6) });
   // ADR 0010 R100 (CRS-035): the grant an admin makes reaches every chapter of the course, so for an admin no chapter
   // is marked; a teacher's grants reach the chapters she owns or has a right to.
@@ -400,36 +401,40 @@ function EditorForm({
   const seen = (chapter: EditorChapter) =>
     seenBy(chapter, { grants: freshGrants, saved: savedIds, published: stored?.state === 'published', now });
 
-  /** Chapters that a grant of the course reaches, by name. */
-  const opened = (stored?.chapters ?? []).filter((c) =>
-    freshGrants?.some((g) => !g.unreachedChapterIds?.includes(c.chapterId)),
-  );
-
-  /** What removing a chapter takes from students once the course is saved; null = it is only a change of the form. */
+  /** What removing a chapter takes from students once the course is saved; null = nothing, it is a change of the form. */
   const removalWarning = (chapter: EditorChapter): string[] | null => {
-    if (!savedIds.includes(chapter.chapterId)) return null;
-    const reaching = freshGrants?.filter((g) => !g.unreachedChapterIds?.includes(chapter.chapterId));
-    const known = reaching !== undefined;
-    // A draft course shows nobody anything; without a grant that reaches the chapter, nobody loses it either.
-    const shown = stored?.state === 'published';
-    if (known && reaching.length === 0 && !shown) return null;
+    // Nobody reads a draft.
+    if (!savedIds.includes(chapter.chapterId) || chapter.state === 'draft') return null;
+    const later = t('editor.chapters.removeDialog.later');
+    const gone = stored?.state === 'published' ? [t('editor.chapters.removeDialog.gone')] : [];
+    if (!freshGrants) return [...gone, t('editor.chapters.removeDialog.access'), later];
+    const given = gives(chapter, freshGrants, now);
+    if (given.when === 'never') return null;
     return [
-      ...(shown ? [t('editor.chapters.removeDialog.gone')] : []),
-      ...(!known || reaching.length > 0 ? [t('editor.chapters.removeDialog.access')] : []),
-      ...(known && reaching.length > 0
-        ? [t('editor.chapters.removeDialog.targets', { targets: targetList(reaching) })]
-        : []),
-      t('editor.chapters.removeDialog.later'),
+      ...(given.when === 'now'
+        ? [...gone, t('editor.chapters.removeDialog.access')]
+        : [t('editor.chapters.removeDialog.accessLater', { date: format.date(given.from) })]),
+      t('editor.chapters.removeDialog.targets', { targets: targetList(given.grants) }),
+      later,
     ];
   };
 
   const deleteGoes = () => {
-    const known = freshGrants !== undefined;
-    const names = opened.map((c) => `„${c.name.trim() || t('common.unnamed')}“`).join(', ');
+    const course = t('editor.delete.goes.course');
+    if (!freshGrants) return [course, t('editor.delete.goes.accessUnknown')];
+    const given = (stored?.chapters ?? []).map((c) => ({
+      name: `„${c.name.trim() || t('common.unnamed')}“`,
+      ...gives(c, freshGrants, now),
+    }));
+    const current = given.filter((c) => c.when === 'now');
+    const later = given.flatMap((c) => (c.when === 'later' ? [c] : []));
+    const names = (of: readonly { name: string }[]) => of.map((c) => c.name).join(', ');
+    const from = later.map((c) => c.from).sort((a, b) => Date.parse(a) - Date.parse(b))[0];
     return [
-      t('editor.delete.goes.course'),
-      ...(freshGrants?.length ? [t('editor.delete.goes.grants', { targets: targetList(freshGrants) })] : []),
-      ...(known ? (names ? [t('editor.delete.goes.access', { names })] : []) : [t('editor.delete.goes.accessUnknown')]),
+      course,
+      ...(freshGrants.length ? [t('editor.delete.goes.grants', { targets: targetList(freshGrants) })] : []),
+      ...(current.length ? [t('editor.delete.goes.access', { names: names(current) })] : []),
+      ...(from ? [t('editor.delete.goes.accessLater', { date: format.date(from), names: names(later) })] : []),
     ];
   };
 

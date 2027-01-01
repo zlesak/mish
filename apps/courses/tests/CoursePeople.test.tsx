@@ -3,10 +3,11 @@
 // removal, whose a group is, leaving a course, and a draft course that is granted.
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { onlineManager } from '@tanstack/react-query';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { I18n } from '@mish/i18n';
+import { formatDate, type I18n } from '@mish/i18n';
 import { showToast } from '@mish/ui/toast';
-import { seenBy } from '../src/order';
+import { gives, seenBy } from '../src/order';
 import { fakeAuth, tokensFor } from './auth';
 import { currentLocation, loadI18n, remote } from './render';
 
@@ -201,7 +202,7 @@ describe('before a removal it is said who loses what', () => {
     await waitFor(() => expect(rows()[0]!.textContent).toContain(t('editor.chapters.seen.yes')));
     const dialog = await deleteDialog(user);
     expect(dialog.textContent).toContain(t('editor.delete.goes.grants', { targets: groupLabel() }));
-    expect(dialog.textContent).toContain(t('editor.delete.goes.access', { names: '„Mozeček“, „Kůra“' }));
+    expect(dialog.textContent).toContain(t('editor.delete.goes.access', { names: '„Mozeček“' }));
     expect(dialog.textContent).toContain(t('editor.delete.forGood'));
   });
 
@@ -290,7 +291,7 @@ describe('the access of a course', () => {
     await user.click(await screen.findByRole('button', { name: t('access.remove.label', { target: label }) }));
     const dialog = await screen.findByRole('alertdialog', { name: t('access.remove.title') });
     expect(dialog.textContent).toContain(t('access.remove.foreignGroup'));
-    expect(dialog.textContent).toContain(t('access.remove.chapters', { names: 'Mozeček, Kůra' }));
+    expect(dialog.textContent).toContain(t('access.remove.chapters', { names: 'Mozeček' }));
   });
 
   it('names the owner of a group where the list of groups carries it', async () => {
@@ -384,5 +385,127 @@ describe('several groups of other teachers', () => {
     expect(dialog.textContent).toContain(
       t('editor.delete.goes.grants', { targets: t('access.target.groupsHidden', { count: 2 }) }),
     );
+  });
+});
+
+// What the course's grants give students of one chapter: the line of the chapter and every question read this.
+describe('what a chapter gives the students', () => {
+  const published = { chapterId: 'c1', state: 'published' as const };
+  const draft = { chapterId: 'c1', state: 'draft' as const };
+  const now = Date.parse('2027-03-01T12:00:00Z');
+  const holds = {};
+  const over = { validTo: '2027-02-01T00:00:00Z' };
+  const later = { validFrom: '2027-04-01T00:00:00Z' };
+  const latest = { validFrom: '2027-05-01T00:00:00Z' };
+  const misses = { unreachedChapterIds: ['c1'] };
+
+  it.each([
+    ['a holding grant', published, [holds], 'now', [holds], undefined],
+    ['holding, over and to come', published, [over, later, holds], 'now', [later, holds], undefined],
+    [
+      'only grants to come: from the first',
+      published,
+      [latest, over, later],
+      'later',
+      [latest, later],
+      later.validFrom,
+    ],
+    ['only a grant that is over', published, [over], 'never', [], undefined],
+    ['a grant that misses it', published, [misses], 'never', [], undefined],
+    ['no grant', published, [], 'never', [], undefined],
+    ['a draft chapter', draft, [holds, later], 'never', [], undefined],
+  ])('%s', (_, chapterOf, list, when, reaching, from) => {
+    expect(gives(chapterOf, list, now)).toEqual({ when, grants: reaching, ...(from ? { from } : {}) });
+  });
+});
+
+describe('the questions say what the line says', () => {
+  const FROM = '2099-04-01T00:00:00Z';
+  const day = () =>
+    formatDate(FROM, { locale: i18n.resolvedLanguage!, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone });
+  const toCome = [grant('a', { validFrom: FROM })];
+  const ended = [grant('a', { validTo: '2000-01-01T00:00:00Z' })];
+  const ready = async () => {
+    const user = await open();
+    await waitFor(() => expect(rows()[1]!.textContent).toContain(t('editor.chapters.seen.no')));
+    await screen.findByRole('list', { name: t('access.list') });
+    return user;
+  };
+  const deletion = async (user: ReturnType<typeof userEvent.setup>) => {
+    await user.click(screen.getByRole('button', { name: t('editor.delete.button') }));
+    return screen.findByRole('alertdialog');
+  };
+  const grantRemoval = async (user: ReturnType<typeof userEvent.setup>) => {
+    const list = screen.getByRole('list', { name: t('access.list') });
+    await user.click(within(list).getByRole('button'));
+    return screen.findByRole('alertdialog');
+  };
+
+  it.each([
+    ['a draft chapter of a granted course', 'Kůra', undefined],
+    ['a chapter the course grants to nobody', 'Kmen', undefined],
+    ['a chapter whose only access is over', 'Mozeček', ended],
+  ])('%s goes at once: nobody loses it', async (_, name, list) => {
+    if (list) grants = list;
+    const user = await ready();
+    await user.click(removeChapter(name));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(rows()).toHaveLength(2);
+  });
+
+  it('access still to come: the chapter’s removal says from which day it would be lost', async () => {
+    grants = toCome;
+    const user = await ready();
+    await user.click(removeChapter('Mozeček'));
+    const dialog = await screen.findByRole('alertdialog');
+    expect(dialog.textContent).toContain(t('editor.chapters.removeDialog.accessLater', { date: day() }));
+    expect(dialog.textContent).not.toContain(t('editor.chapters.removeDialog.gone'));
+    expect(dialog.textContent).not.toContain(t('editor.chapters.removeDialog.access'));
+  });
+
+  it('access still to come: deleting the course and removing the access say the day', async () => {
+    grants = toCome;
+    const user = await ready();
+    let dialog = await deletion(user);
+    expect(dialog.textContent).toContain(t('editor.delete.goes.accessLater', { date: day(), names: '„Mozeček“' }));
+    expect(dialog.textContent).not.toContain(t('editor.delete.goes.access', { names: '„Mozeček“' }));
+    await user.keyboard('{Escape}');
+    dialog = await grantRemoval(user);
+    expect(dialog.textContent).toContain(t('access.remove.later', { date: day(), names: 'Mozeček' }));
+    expect(dialog.textContent).not.toContain(t('access.remove.chapters', { names: 'Mozeček' }));
+  });
+
+  it('access that is over: nothing of the chapters is said lost', async () => {
+    grants = ended;
+    const user = await ready();
+    let dialog = await deletion(user);
+    expect(dialog.textContent).not.toContain('„Mozeček“');
+    await user.keyboard('{Escape}');
+    dialog = await grantRemoval(user);
+    expect(dialog.textContent).toContain(t('access.remove.over'));
+    expect(dialog.textContent).not.toContain('Mozeček');
+  });
+
+  it('offline, a read that waits for the connection says nothing of the new chapters', async () => {
+    const user = await ready();
+    await user.click(screen.getByRole('button', { name: t('editor.chapters.add') }));
+    const picker = await screen.findByRole('dialog', { name: t('picker.title') });
+    await user.click(await within(picker).findByRole('button', { name: /Nová/ }));
+    await user.click(within(picker).getByRole('button', { name: t('picker.pick') }));
+    await waitFor(() => expect(rows()).toHaveLength(4));
+    let answer!: () => void;
+    putGate = new Promise<void>((resolve) => (answer = resolve));
+    try {
+      await user.click(screen.getByRole('button', { name: t('editor.save') }));
+      await waitFor(() => expect(puts).toHaveLength(1));
+      onlineManager.setOnline(false);
+      answer();
+      await waitFor(() => expect(rows()[3]!.textContent).toContain('Nová'));
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      expect(rows()[3]!.textContent).not.toContain(t('editor.chapters.seen.yes'));
+      expect(rows()[0]!.textContent).not.toContain(t('editor.chapters.seen.yes'));
+    } finally {
+      onlineManager.setOnline(true);
+    }
   });
 });

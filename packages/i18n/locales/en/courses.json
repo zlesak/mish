@@ -15,8 +15,8 @@
     "published": "Published"
   },
   "foreign": {
-    "coOwners": "Your grants miss it",
-    "outside": "Owners’ grants miss it",
+    "coOwners": "You cannot grant it",
+    "outside": "Owners cannot grant it",
     "help": "A course grant applies to the chapters its author owns or has shared. An administrator's applies to all.",
     "helpAdmin": "Your administrator grant applies to every chapter. Owners' grants apply only to chapters they own or have shared."
   },
@@ -154,7 +154,8 @@
         "later": "It takes effect when you save the course.",
         "close": "Close",
         "keep": "Keep",
-        "confirm": "Remove from the course"
+        "confirm": "Remove from the course",
+        "accessLater": "The course's grants open it only from {date}. Whoever would then read it only through them will not get it."
       }
     },
     "pending": "Saving",
@@ -170,7 +171,8 @@
         "course": "The course and its access, also what its chapters inherited from it",
         "grants": "Course grants: {targets}",
         "access": "Access from the course to the chapters {names}. Whoever has no other grant stops reading them.",
-        "accessUnknown": "Access to chapters gained only from this course"
+        "accessUnknown": "Access to chapters gained only from this course",
+        "accessLater": "Access to the chapters {names}, which the course was to open from {date}"
       },
       "stays": {
         "chapters": "The chapters and their own access",
@@ -347,7 +349,9 @@
       "unknown": "We could not tell whether the access was removed",
       "gone": "This access no longer exists, the list has been reloaded.",
       "chapters": "Whoever has no other grant loses the chapters {names}.",
-      "foreignGroup": "The group is not yours; you cannot grant it again."
+      "foreignGroup": "The group is not yours; you cannot grant it again.",
+      "later": "The chapters {names} are to open only from {date}. Whoever has no other grant will not get them.",
+      "over": "This grant is already over; nobody loses a chapter."
     },
     "reach": {
       "count": "Applies to {reached} of {total, plural, one {# chapter} other {# chapters}}",

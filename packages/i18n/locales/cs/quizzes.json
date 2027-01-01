@@ -214,8 +214,8 @@
         "chapter": "Kvíz vidí každý, kdo smí číst jeho kapitolu."
       },
       "resultsOwner": {
-        "named": "Výsledky studentů vidí jen vlastník kvízu ({name}).",
-        "unnamed": "Výsledky studentů vidí jen vlastník kvízu."
+        "named": "Výsledky studentů vidí jen vlastník kvízu ({name}) a správce.",
+        "unnamed": "Výsledky studentů vidí jen vlastník kvízu a správce."
       }
     },
     "owner": {

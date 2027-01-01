@@ -15,8 +15,8 @@
     "published": "Publikováno"
   },
   "foreign": {
-    "coOwners": "Vaše zpřístupnění neplatí",
-    "outside": "Zpřístupnění vlastníků neplatí",
+    "coOwners": "Nemůžete ji zpřístupnit",
+    "outside": "Vlastníci ji nemohou zpřístupnit",
     "help": "Zpřístupnění kurzu platí pro kapitoly, které jeho autor vlastní nebo má nasdílené. Správcovo platí pro všechny.",
     "helpAdmin": "Vaše správcovské zpřístupnění platí pro všechny kapitoly. Zpřístupnění vlastníků jen pro jejich vlastní a nasdílené."
   },
@@ -154,7 +154,8 @@
         "later": "Projeví se po uložení kurzu.",
         "close": "Zavřít",
         "keep": "Ponechat",
-        "confirm": "Odebrat z kurzu"
+        "confirm": "Odebrat z kurzu",
+        "accessLater": "Zpřístupnění kurzu ji otevírá až od {date}. Kdo by ji od té doby četl jen díky němu, ten ji nedostane."
       }
     },
     "pending": "Ukládám",
@@ -170,7 +171,8 @@
         "course": "Kurz a jeho zpřístupnění, i to, které z něj zdědily kapitoly",
         "grants": "Zpřístupnění kurzu: {targets}",
         "access": "Přístup z kurzu ke kapitolám {names}. Kdo je nemá zpřístupněné jinak, přestane je číst.",
-        "accessUnknown": "Přístup ke kapitolám získaný jen z tohoto kurzu"
+        "accessUnknown": "Přístup ke kapitolám získaný jen z tohoto kurzu",
+        "accessLater": "Přístup ke kapitolám {names}, který měl kurz otevřít od {date}"
       },
       "stays": {
         "chapters": "Kapitoly a jejich vlastní zpřístupnění",
@@ -347,7 +349,9 @@
       "unknown": "Nepodařilo se zjistit, jestli bylo zpřístupnění odebráno",
       "gone": "Zpřístupnění už neexistuje, seznam je znovu načtený.",
       "chapters": "Kdo je nemá zpřístupněné jinak, přijde o kapitoly {names}.",
-      "foreignGroup": "Skupina není vaše, znovu ji zpřístupnit nemůžete."
+      "foreignGroup": "Skupina není vaše, znovu ji zpřístupnit nemůžete.",
+      "later": "Kapitoly {names} se mají otevřít až od {date}. Kdo je nemá zpřístupněné jinak, ten je nedostane.",
+      "over": "Zpřístupnění už skončilo, o žádnou kapitolu tím nikdo nepřijde."
     },
     "reach": {
       "count": "Platí pro {reached} z {total, plural, one {# kapitoly} few {# kapitol} other {# kapitol}}",

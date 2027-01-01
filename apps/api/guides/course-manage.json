@@ -92,7 +92,7 @@
             "items": []
           },
           {
-            "content": "Kapitoly stojí pod sebou na očíslované ose, stejně jako na stránce kurzu. Jejich pořadí změníte přetažením, tlačítky <b>Nahoru</b> a <b>Dolů</b>, nebo klávesami Alt+šipka nahoru a Alt+šipka dolů. <b>Odebrat</b> kapitolu z kurzu jen vyjme, nesmaže ji. U každé kapitoly stojí, zda ji studenti uvidí: <i>Studenti ji neuvidí: je to koncept</i>, <i>Studenti z kurzu ji uvidí</i>, <i>V kurzu ji uvidí po jeho publikování</i>, nebo <i>Kurz ji teď nikomu nezpřístupňuje</i> (vlastní zpřístupnění kapitoly tím není dotčeno). Před odebráním kapitoly, o kterou by studenti přišli, se aplikace zeptá a řekne, komu je kurz zpřístupněný; změna se projeví po uložení kurzu.",
+            "content": "Kapitoly stojí pod sebou na očíslované ose, stejně jako na stránce kurzu. Jejich pořadí změníte přetažením, tlačítky <b>Nahoru</b> a <b>Dolů</b>, nebo klávesami Alt+šipka nahoru a Alt+šipka dolů. <b>Odebrat</b> kapitolu z kurzu jen vyjme, nesmaže ji. U každé kapitoly stojí, zda ji studenti uvidí: <i>Studenti ji neuvidí: je to koncept</i>, <i>Studenti z kurzu ji uvidí</i>, <i>V kurzu ji uvidí po jeho publikování</i>, nebo <i>Kurz ji teď nikomu nezpřístupňuje</i> (vlastní zpřístupnění kapitoly tím není dotčeno). Před odebráním kapitoly, o kterou by studenti přišli (teď, nebo po začátku zpřístupnění, který otázka uvede), se aplikace zeptá a řekne, komu je kurz zpřístupněný; změna se projeví po uložení kurzu.",
             "meta": {},
             "items": []
           },
