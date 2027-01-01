@@ -329,6 +329,8 @@ function Resume({
     if (decided) onDecided(chapter.id);
   }, [decided, onDecided, chapter.id]);
   const anchored = params.has(SUBCHAPTER_PARAM);
+  // #1058: as the visit arrived, before the resume below or the search itself write a subchapter into the address.
+  const [arrivedWithoutPlace] = useState(() => !anchored && !hash);
   // #825: an address may name a section and no subchapter: the one that has it is opened.
   const named = anchored ? null : stepWithSection(steps, hash);
   // Not refetched here: the Loader's observer asks when the visit starts (a cached answer is stale, so it refetches).
@@ -371,7 +373,7 @@ function Resume({
         />
       </Page>
     );
-  return <Reading {...props} />;
+  return <Reading {...props} searchFromAddress={arrivedWithoutPlace} />;
 }
 
 function Reading({
@@ -381,7 +383,8 @@ function Reading({
   chapter,
   onChanged,
   onGone,
-}: RemoteAppProps & { chapter: Chapter; onChanged: () => void; onGone: () => void }) {
+  searchFromAddress,
+}: RemoteAppProps & { chapter: Chapter; onChanged: () => void; onGone: () => void; searchFromAddress: boolean }) {
   const { t } = useTranslation('chapters');
   const tocId = useId();
   const problemText = useProblemText();
@@ -558,6 +561,7 @@ function Reading({
         current={current}
         goTo={goTo}
         reveal={reveal}
+        searchFromAddress={searchFromAddress}
         areas={areas}
         articleRef={articleRef}
         inline={inline}

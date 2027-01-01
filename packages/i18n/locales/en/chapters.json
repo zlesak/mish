@@ -170,7 +170,10 @@
       "empty": "This chapter has no quizzes yet.",
       "error": "The quizzes of this chapter could not be loaded. {reason}",
       "all": "Show all {count, plural, one {# quiz} other {# quizzes}} of the chapter",
-      "ahead": "{count, plural, one {A quiz follows this chapter.} other {# quizzes follow this chapter.}}"
+      "ahead": "{count, plural, one {A quiz follows this chapter.} other {# quizzes follow this chapter.}}",
+      "running": "You have started this quiz.",
+      "resume": "Continue the quiz",
+      "teacherSees": "The teacher who owns the quiz and an administrator see every attempt a student hands in, with its answers. No attempt replaces another."
     },
     "imageFailed": "The image could not be loaded.",
     "gone": {

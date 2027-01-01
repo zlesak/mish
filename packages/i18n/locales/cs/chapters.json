@@ -170,7 +170,10 @@
       "empty": "Ke kapitole zatím nejsou žádné kvízy.",
       "error": "Kvízy ke kapitole se nepodařilo načíst. {reason}",
       "all": "Zobrazit {count, plural, one {# kvíz} few {všechny # kvízy} other {všech # kvízů}} kapitoly",
-      "ahead": "{count, plural, one {Po kapitole následuje kvíz.} few {Po kapitole následují # kvízy.} other {Po kapitole následuje # kvízů.}}"
+      "ahead": "{count, plural, one {Po kapitole následuje kvíz.} few {Po kapitole následují # kvízy.} other {Po kapitole následuje # kvízů.}}",
+      "running": "Kvíz máte rozepsaný.",
+      "resume": "Pokračovat v kvízu",
+      "teacherSees": "Odevzdané pokusy studenta i s odpověďmi vidí vyučující, kterému kvíz patří, a správce. Žádný pokus nenahrazuje jiný."
     },
     "imageFailed": "Obrázek se nepodařilo načíst.",
     "gone": {

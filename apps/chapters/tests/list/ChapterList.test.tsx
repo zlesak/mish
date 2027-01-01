@@ -97,6 +97,12 @@ describe('chapters listing for a teacher (#91)', () => {
     ]);
   });
 
+  it('#1058: a chapter opened from a search takes the searched word with it', async () => {
+    render(remote(i18n, `/chapters?q=${encodeURIComponent('krček femuru')}`));
+    const link = await screen.findByRole('link', { name: 'Stehenní kost' });
+    expect(link.getAttribute('href')).toBe(`/chapters/c1?q=${encodeURIComponent('krček femuru')}`);
+  });
+
   it('SRC-021 (#253): two authors and two models from a link are repeated parameters, one chip each', async () => {
     const user = userEvent.setup();
     render(remote(i18n, '/chapters?author=alice-sub&author=dana-sub&model=m1&model=m2'));
