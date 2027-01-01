@@ -27,7 +27,8 @@ export interface ListingBodyProps {
   empty: ReactNode;
   /** Shown in place of everything else, e.g. for a filter that can no longer be used. */
   instead?: ReactNode;
-  range: (range: { from: number; to: number; total: number }) => string;
+  /** The line "1–20 z 45" under the rows; without it only the page links are there. */
+  range?: (range: { from: number; to: number; total: number }) => string;
   pagination: PaginationLabels;
   /** The list of the rows. */
   children: ReactNode;
@@ -61,7 +62,7 @@ export function ListingBody(props: ListingBodyProps) {
       </Notification>
     );
   if (query.isPending) return <Skeleton {...props.loading} />;
-  if (!query.data?.elements.length) {
+  if (!query.data?.elements?.length) {
     // A page past the end (an old shared link, items deleted meanwhile): the way back is the last page, same filters.
     if (pastEnd && total > 0)
       return (
@@ -74,16 +75,22 @@ export function ListingBody(props: ListingBodyProps) {
       );
     return props.empty;
   }
+  const links =
+    pageCount > 1 ? (
+      <Pagination page={page} pageCount={pageCount} hrefForPage={pageHref} labels={props.pagination} />
+    ) : null;
   const from = total === 0 ? 0 : (page - 1) * pageSize + 1;
   return (
     <>
       {props.children}
-      <div className={styles.pager}>
-        <p className={styles.range}>{props.range({ from, to: Math.min(total, page * pageSize), total })}</p>
-        {pageCount > 1 ? (
-          <Pagination page={page} pageCount={pageCount} hrefForPage={pageHref} labels={props.pagination} />
-        ) : null}
-      </div>
+      {props.range ? (
+        <div className={styles.pager}>
+          <p className={styles.range}>{props.range({ from, to: Math.min(total, page * pageSize), total })}</p>
+          {links}
+        </div>
+      ) : (
+        links
+      )}
     </>
   );
 }

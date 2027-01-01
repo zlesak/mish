@@ -90,6 +90,7 @@ describe('useSeenAuthors', () => {
     expect(seen.size).toBe(0);
     view.rerender(<Probe answer={{ elements: [{ id: 'a', name: 'Alice' }, { id: 'n' }, { name: 'x' }] }} />);
     view.rerender(<Probe answer={{ elements: [{ id: 'b', name: 'Bart' }] }} />);
+    view.rerender(<Probe answer={{} as { elements: Item[] }} />);
     expect([...seen]).toEqual([
       ['a', 'Alice'],
       ['b', 'Bart'],

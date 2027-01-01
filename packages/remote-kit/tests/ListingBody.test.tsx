@@ -82,6 +82,18 @@ describe('ListingBody', () => {
     expect(screen.queryByText('Past the end')).toBeNull();
   });
 
+  it('an answer without a list (a page of a proxy with 200) is empty, not a crash', () => {
+    const data = {} as { total: number; elements: number[] };
+    render(body({ query: { ...answer(0, 0), data } }));
+    expect(screen.getByText('Nothing here')).toBeTruthy();
+  });
+
+  it('without `range` there are only the page links', () => {
+    const view = render(body({ range: undefined }));
+    expect(screen.getByRole('navigation', { name: 'Pages' })).toBeTruthy();
+    expect(view.container.querySelector('p')).toBeNull();
+  });
+
   it('a retry that brings the data puts the keyboard on the page title', async () => {
     const refetch = vi.fn(() => Promise.resolve({ isError: false }));
     const view = render(body({ query: failed(refetch) }));

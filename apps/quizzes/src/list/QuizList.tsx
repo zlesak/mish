@@ -190,7 +190,7 @@ function Listing({ Page, basePath }: PageProps) {
         }}
       >
         <EntityList busy={query.isFetching} data-tour="quizzes-list">
-          {query.data?.elements.map((quiz) => (
+          {query.data?.elements?.map((quiz) => (
             <QuizRow
               key={quiz.id}
               quiz={quiz}

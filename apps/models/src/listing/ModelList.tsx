@@ -174,7 +174,7 @@ function Listing({ Page, basePath }: RemoteAppProps) {
         }}
       >
         <EntityList busy={query.isFetching} data-tour="models-list">
-          {query.data?.elements.map((model) => (
+          {query.data?.elements?.map((model) => (
             <ModelRow key={model.id} model={model} basePath={basePath} teacher={teacher} />
           ))}
         </EntityList>

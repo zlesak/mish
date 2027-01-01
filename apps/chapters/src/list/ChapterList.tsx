@@ -204,7 +204,7 @@ function Listing({ Page, basePath }: RemoteAppProps) {
         }}
       >
         <EntityList busy={query.isFetching} data-tour="chapters-list">
-          {query.data?.elements.map((chapter) => (
+          {query.data?.elements?.map((chapter) => (
             <ChapterRow
               key={chapter.id}
               chapter={chapter}

@@ -77,7 +77,8 @@ export function useSeenAuthors<E>(
   }));
   if (answer && seen.from !== answer) {
     const names = new Map(seen.names);
-    for (const element of answer.elements) {
+    // An answer without a list (e.g. a page of a proxy with 200) adds no name, here and in ListingBody shows empty.
+    for (const element of answer.elements ?? []) {
       const [id, name] = nameOf(element);
       if (id && name != null) names.set(id, name);
     }
@@ -90,7 +91,7 @@ export function useSeenAuthors<E>(
  * One criterion as chips. A string `label` is one chip, removed by emptying the field (or by `onRemove`); a function is
  * one chip per value of a multi-value criterion (#253), and removing it keeps the other values.
  */
-export interface ChipDefinition<F> {
+interface ChipDefinition<F> {
   id: keyof F & string;
   label: string | ((value: string) => string);
   onRemove?: () => void;
