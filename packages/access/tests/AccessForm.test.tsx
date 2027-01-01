@@ -53,6 +53,7 @@ beforeAll(async () => {
   vi.stubEnv('TZ', 'Europe/Prague');
   vi.stubGlobal('fetch', fetchSpy);
   i18n = await createI18n({ namespaces: ['access'] });
+  await i18n.changeLanguage('cs');
   await import('@mish/ui/select-dialog');
 }, 60_000);
 beforeEach(() => {
@@ -215,6 +216,43 @@ describe('what is not sent', () => {
     await f.send();
     expect(await alertText()).toBe(t('offline'));
     expect(list).not.toHaveBeenCalled();
+  });
+});
+
+describe('a date begun and not finished', () => {
+  // jsdom keeps no half typed date; like a browser it leaves the value empty, and only `validity` tells.
+  const half = (which: 'from' | 'to') => {
+    const field = screen.getByLabelText<HTMLInputElement>(t(`add.${which}`));
+    Object.defineProperty(field, 'validity', { configurable: true, get: () => ({ badInput: true }) });
+    return field;
+  };
+
+  it.each(['from', 'to'] as const)(
+    'in "%s": nothing is sent, the field says so and takes the keyboard',
+    async (day) => {
+      const f = form();
+      await f.kind('all');
+      const field = half(day);
+      await f.send();
+      const message = i18n.t('common:date.unfinished');
+      expect(await alertText()).toBe(message);
+      expect(document.activeElement).toBe(field);
+      expect(field.getAttribute('aria-invalid')).toBe('true');
+      expect(field.getAttribute('aria-describedby')).toContain(`f-${day}-error`);
+      expect(list).not.toHaveBeenCalled();
+      expect(create).not.toHaveBeenCalled();
+    },
+  );
+
+  it('emptied again, the field means no limit', async () => {
+    const f = form();
+    await f.kind('all');
+    const field = half('to');
+    await f.send();
+    Reflect.deleteProperty(field, 'validity');
+    await f.send();
+    await added();
+    expect(sent.map((s) => s.input)).toEqual([{ target: { type: 'all-authenticated' } }]);
   });
 });
 

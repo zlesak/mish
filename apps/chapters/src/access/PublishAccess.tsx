@@ -15,6 +15,8 @@ import {
   audienceOf,
   hasDirectAll,
   openToAll,
+  PUBLISH_FROM_ID,
+  PUBLISH_TO_ID,
   readersOf,
   type ChapterReaders,
   type ChoiceProblem,
@@ -124,6 +126,10 @@ export default function PublishAccess({
     problem === 'none-chosen' ? t('publish.required') : problem === 'too-many' ? t('publish.max') : null;
 
   const sentence = readersSentence();
+  const unfinished = (field: 'from' | 'to') =>
+    problem === `unfinished-${field}` || problem === 'unfinished-both' ? t('common:date.unfinished') : null;
+  const fromError = unfinished('from') ?? (problem === 'invalid' ? t('add.invalid') : null);
+  const toError = unfinished('to') ?? (problem === 'order' ? t('add.order') : null);
 
   return (
     <div className={styles.access}>
@@ -208,17 +214,19 @@ export default function PublishAccess({
               ) : null}
               <div className={styles.dates}>
                 <DateField
+                  id={PUBLISH_FROM_ID}
                   label={t('add.from')}
                   value={value.from}
                   onChange={(from) => onChange({ ...value, from })}
-                  {...(problem === 'invalid' ? { errorMessage: t('add.invalid') } : {})}
+                  {...(fromError ? { errorMessage: fromError } : {})}
                 />
                 <DateField
+                  id={PUBLISH_TO_ID}
                   label={t('add.to')}
                   value={value.to}
                   onChange={(to) => onChange({ ...value, to })}
                   description={t('add.intervalHelp')}
-                  {...(problem === 'order' ? { errorMessage: t('add.order') } : {})}
+                  {...(toError ? { errorMessage: toError } : {})}
                 />
               </div>
             </>

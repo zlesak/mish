@@ -1,4 +1,7 @@
 {
+  "date": {
+    "unfinished": "Datum není celé nebo neexistuje. Doplňte den, měsíc i rok, nebo pole vymažte."
+  },
   "points": "{count, plural, one {# bod} few {# body} other {# bodů}}",
   "filterCombo": {
     "placeholder": "Hledat…",

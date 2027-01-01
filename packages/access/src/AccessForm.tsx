@@ -13,6 +13,7 @@ import { showToast } from '@mish/ui/toast';
 import { createGrant, grantInput, type GrantKind, type ListedGrant, type OpenGrant } from './grant';
 import { useGroupSearch } from './group-search';
 import { useStudentSearch } from './student-search';
+import { unfinishedDates } from './unfinished-dates';
 import styles from './AccessForm.module.css';
 
 /** Groups the select holds; with more the form offers the searchable picker instead (#234). */
@@ -104,15 +105,20 @@ export default function AccessForm({
   const submit = () => {
     const checked = grantInput({ kind, groupId, studentId: student?.id, from, to });
     const wrong = 'problems' in checked ? checked.problems : {};
+    const half = unfinishedDates([`${id}-from`, `${id}-to`]);
+    const unfinished = (field: string) =>
+      half.some((f) => f.id === `${id}-${field}`) ? t('common:date.unfinished') : '';
     setProblems({
       ...(wrong.kind ? { kind: t('add.kindPlaceholder') } : {}),
       ...(wrong.group ? { group: t('add.group.required') } : {}),
       ...(wrong.student ? { student: t('add.student.required') } : {}),
       ...(wrong.to ? { to: t('add.order') } : {}),
       ...(wrong.from ? { from: t('add.invalid') } : {}),
+      ...(unfinished('from') ? { from: unfinished('from') } : {}),
+      ...(unfinished('to') ? { to: unfinished('to') } : {}),
     });
     setFailure(null);
-    if ('problems' in checked) return;
+    if ('problems' in checked || half.length > 0) return half[0]?.focus();
     // Offline before anything is sent: nothing reaches the server.
     if (!navigator.onLine) return setFailure(t('offline'));
     const read = list ?? (() => listChapterAccessGrants(chapterId ?? ''));
@@ -322,12 +328,14 @@ export default function AccessForm({
 
       <div className={styles.dates}>
         <DateField
+          id={`${id}-from`}
           label={t('add.from')}
           value={from}
           onChange={setFrom}
           {...(problems.from ? { errorMessage: problems.from } : {})}
         />
         <DateField
+          id={`${id}-to`}
           label={t('add.to')}
           value={to}
           onChange={setTo}

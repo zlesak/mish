@@ -10,3 +10,4 @@ export { GROUP_PICKER_SIZE, useGroupSearch } from './group-search';
 export { intervalToUtc, type IntervalResult } from './interval';
 export { useListFocus, type Removed } from './list-focus';
 export { isSearchable, MIN_STUDENT_QUERY, studentQueryLength, useStudentSearch } from './student-search';
+export { unfinishedDates } from './unfinished-dates';
