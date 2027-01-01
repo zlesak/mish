@@ -2,6 +2,8 @@ import { Module } from '@nestjs/common';
 import { ClamdScanner, type VirusScanner } from '@mish/service-kit';
 import { OperationsModule } from '../operations';
 import { ModelsCleanup, PreviousTreesCleanup } from './cleanup';
+import { ModelFileAccess } from './model-file-access';
+import { ModelImpactPreview } from './model-impact-preview';
 import { ModelLoader } from './model.loader';
 import { ModelsController } from './models.controller';
 import { ModelProcessor } from './model-processor';
@@ -13,6 +15,7 @@ import { ModelOwnerSource, ModelOwnerSourceImpl } from './owner-source';
 import { ModelsPublicApi } from './public-api';
 import { ModelsPublicApiImpl } from './public-api.impl';
 import { PicturesService } from './pictures/pictures.service';
+import { UploadReservations } from './upload-reservations';
 import { UploadsService } from './uploads.service';
 import { UsersModule, UsersPublicApi } from '../users';
 import { UsageConsumer } from './usage.consumer';
@@ -40,6 +43,9 @@ import { UsageConsumer } from './usage.consumer';
       useFactory: (users: UsersPublicApi): OwnerDirectory => ({ isTeacher: (sub) => users.isTeacher(sub) }),
     },
     ModelsService,
+    UploadReservations,
+    ModelImpactPreview,
+    ModelFileAccess,
     ModelProcessor,
     ModelConversion,
     UploadsService,
