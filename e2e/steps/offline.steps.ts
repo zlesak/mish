@@ -122,16 +122,25 @@ When('spojení se obnoví', async ({ context }) => {
   await context.setOffline(false);
 });
 
+/**
+ * The browser holds that many answers. It writes them beside the screen, so a window closed in the same instant as the
+ * last click could leave without it; a student reads the leaving question first.
+ */
+const keptInBrowser = (page: Page, count: number) =>
+  expect.poll(async () => (await localQueue(page)).flatMap((rec) => rec.questionIds).length).toBe(count);
+
 When('bez spojení zodpoví otázky 2 a 4', async ({ page }) => {
   for (const n of [2, 4] as const) {
     await answer(page, n);
     await expect(questionCard(page, QUESTION[n - 1]!).getByText(p.save.retrying, { exact: true })).toBeVisible();
   }
+  await keptInBrowser(page, 2);
 });
 
 When('bez spojení zodpoví otázku 2', async ({ page }) => {
   await answer(page, 2);
   await expect(questionCard(page, QUESTION[1]).getByText(p.save.retrying, { exact: true })).toBeVisible();
+  await keptInBrowser(page, 1);
 });
 
 Then('vidí hlášku o výpadku spojení se {int} odpověďmi na odeslání', async ({ page }, count: number) => {
