@@ -25,7 +25,10 @@ export const STEP_CONTENT_ATTR = 'data-step-content';
 function textPieces(block: Element): Text[] {
   const walker = block.ownerDocument.createTreeWalker(block, NodeFilter.SHOW_TEXT);
   const nodes: Text[] = [];
-  for (let node = walker.nextNode(); node; node = walker.nextNode()) nodes.push(node as Text);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    // The origin under a picture is not a part of the text (CH-069).
+    if (!node.parentElement?.closest('[data-search-skip]')) nodes.push(node as Text);
+  }
   return nodes;
 }
 

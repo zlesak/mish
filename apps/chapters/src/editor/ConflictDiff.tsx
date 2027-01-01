@@ -1,8 +1,8 @@
-import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { getChapter } from '@mish/api-client/chapters';
 import type { ChapterContent } from '@mish/content';
 import { useTranslation } from '@mish/i18n';
+import { useLicenceName } from '@mish/remote-kit/origin-line';
 import { Skeleton } from '@mish/ui/skeleton';
 import { useProblemText } from '../common/problem';
 import { diffBySubchapter, type DiffLine } from './diff';
@@ -23,6 +23,7 @@ export interface ConflictDiffProps {
 export default function ConflictDiff({ chapterId, mine }: ConflictDiffProps) {
   const { t } = useTranslation('chapters');
   const problemText = useProblemText();
+  const licence = useLicenceName();
   const saved = useQuery({
     queryKey: ['chapters', 'conflict-diff', chapterId],
     queryFn: ({ signal }) => getChapter(chapterId, { signal }),
@@ -31,7 +32,14 @@ export default function ConflictDiff({ chapterId, mine }: ConflictDiffProps) {
     retry: false,
   });
   const theirs = saved.data?.content as ChapterContent | undefined;
-  const diffs = useMemo(() => (theirs ? diffBySubchapter(mine, theirs) : []), [mine, theirs]);
+  // CH-069: the origin of a picture is compared as the lines the reader shows.
+  const diffs = !theirs
+    ? []
+    : diffBySubchapter(mine, theirs, ({ author, source, license }) => [
+        ...(author ? [t('common:origin.authorOf', { name: author })] : []),
+        ...(source ? [`${t('common:origin.source')}: ${source}`] : []),
+        ...(license ? [t('common:origin.licenceOf', { name: licence(license) })] : []),
+      ]);
 
   if (saved.isPending) return <Skeleton label={t('editor.conflict.diff.loading')} rows={3} variant="text" />;
   if (saved.isError) return <p role="alert">{t('editor.conflict.diff.error', { reason: problemText(saved.error) })}</p>;

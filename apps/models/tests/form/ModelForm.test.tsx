@@ -178,10 +178,10 @@ async function fillForm(file: File) {
   return user;
 }
 
-const licenceSelect = () => screen.getByRole('combobox', { name: t('form.origin.licence') });
+const licenceSelect = () => screen.getByRole('combobox', { name: i18n.t('common:origin.licence') });
 
 async function fillOrigin(user: ReturnType<typeof userEvent.setup>) {
-  await user.type(screen.getByRole('textbox', { name: t('form.origin.author') }), origin.author);
+  await user.type(screen.getByRole('textbox', { name: i18n.t('common:origin.author') }), origin.author);
   await user.selectOptions(licenceSelect(), origin.license);
 }
 
@@ -252,9 +252,9 @@ describe('the origin of the work (MOD-052)', () => {
     const asked = await screen.findByRole('alertdialog', { name: t('form.warningsDialog.title') });
     expect(within(asked).getByText(t('check.ORIGIN_MISSING'))).toBeTruthy();
     await user.click(within(asked).getByRole('button', { name: t('form.warningsDialog.back') }));
-    await user.type(screen.getByRole('textbox', { name: t('form.origin.author') }), ' Jan Novák ');
-    await user.selectOptions(licenceSelect(), t('form.origin.other'));
-    await user.type(screen.getByRole('textbox', { name: t('form.origin.otherText') }), 'Jen pro výuku');
+    await user.type(screen.getByRole('textbox', { name: i18n.t('common:origin.author') }), ' Jan Novák ');
+    await user.selectOptions(licenceSelect(), i18n.t('common:origin.other'));
+    await user.type(screen.getByRole('textbox', { name: i18n.t('common:origin.otherText') }), 'Jen pro výuku');
     await user.click(screen.getByRole('button', { name: t('form.saveDraft') }));
     const sent = () =>
       api.mock.calls.filter(([url, init]) => String(url).endsWith('/api/models') && init?.method === 'POST');
@@ -278,8 +278,8 @@ describe('the origin of the work (MOD-052)', () => {
 
   it('clearing the stored origin of an existing model sends `origin: null`', async () => {
     const user = await openStored();
-    await user.clear(screen.getByRole('textbox', { name: t('form.origin.author') }));
-    await user.selectOptions(licenceSelect(), t('form.origin.none'));
+    await user.clear(screen.getByRole('textbox', { name: i18n.t('common:origin.author') }));
+    await user.selectOptions(licenceSelect(), i18n.t('common:origin.none'));
     await user.click(screen.getByRole('button', { name: t('form.saveDraft') }));
     await waitFor(() => expect(edited()).toHaveLength(1));
     expect(edited()[0]).toMatchObject({ origin: null });
@@ -287,7 +287,7 @@ describe('the origin of the work (MOD-052)', () => {
 
   it('a change of the origin alone is a change and is sent', async () => {
     const user = await openStored();
-    await user.type(screen.getByRole('textbox', { name: t('form.origin.source') }), 'Atlas');
+    await user.type(screen.getByRole('textbox', { name: i18n.t('common:origin.source') }), 'Atlas');
     await user.click(screen.getByRole('button', { name: t('form.saveDraft') }));
     await waitFor(() => expect(edited()).toHaveLength(1));
     expect(edited()[0]).toMatchObject({ origin: { ...origin, source: 'Atlas' } });
@@ -298,14 +298,14 @@ describe('the origin of the work (MOD-052)', () => {
       'both: to the author of the work',
       '',
       false,
-      () => screen.getByRole('textbox', { name: t('form.origin.author') }),
+      () => screen.getByRole('textbox', { name: i18n.t('common:origin.author') }),
     ],
     ['only the licence: to the licence', 'Jan Novák', false, licenceSelect],
     [
       'only the text of another licence: to that text',
       'Jan Novák',
       true,
-      () => screen.getByRole('textbox', { name: t('form.origin.otherText') }),
+      () => screen.getByRole('textbox', { name: i18n.t('common:origin.otherText') }),
     ],
   ])('"Přejít" of the missing origin goes to what is missing, %s', async (_name, author, other, field) => {
     const user = userEvent.setup();
@@ -313,9 +313,9 @@ describe('the origin of the work (MOD-052)', () => {
     await user.type(await screen.findByRole('textbox', { name: t('form.name') }), 'Koule');
     await user.upload(document.querySelector<HTMLInputElement>('input[type="file"]')!, objWithUv());
     await screen.findByText(t('file.status.clean'));
-    if (author) await user.type(screen.getByRole('textbox', { name: t('form.origin.author') }), author);
+    if (author) await user.type(screen.getByRole('textbox', { name: i18n.t('common:origin.author') }), author);
     if (other) {
-      await user.selectOptions(licenceSelect(), t('form.origin.other'));
+      await user.selectOptions(licenceSelect(), i18n.t('common:origin.other'));
     }
     await openList();
     const item = screen.getByText(t('check.ORIGIN_MISSING')).closest('li')!;
@@ -464,8 +464,8 @@ describe('the Idempotency-Key of createModel (#524)', () => {
 
   it('MOD-052: a stored create without an answer, then the origin cleared: the edit deletes the stored one', async () => {
     const user = await loseCreate();
-    await user.clear(screen.getByRole('textbox', { name: t('form.origin.author') }));
-    await user.selectOptions(licenceSelect(), t('form.origin.none'));
+    await user.clear(screen.getByRole('textbox', { name: i18n.t('common:origin.author') }));
+    await user.selectOptions(licenceSelect(), i18n.t('common:origin.none'));
     await save(user, 2);
     await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/models/m9'));
     expect(bodies('PUT', '/api/models/m9')).toEqual([

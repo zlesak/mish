@@ -34,6 +34,8 @@ export function findingText(
       return t('chapters:editor.findings.LINK_TEXT_NOT_DESCRIPTIVE', { text: text(finding, 'text') });
     case 'IMAGE_ALT_MISSING':
       return t('chapters:editor.findings.IMAGE_ALT_MISSING');
+    case 'IMAGE_CREDIT_MISSING':
+      return t('chapters:editor.findings.IMAGE_CREDIT_MISSING', { count: Number(finding.params?.['count'] ?? 1) });
     case 'SUBCHAPTER_WITHOUT_MODEL':
       return t('chapters:editor.findings.SUBCHAPTER_WITHOUT_MODEL', { title: text(finding, 'title') });
     case 'SUBCHAPTER_WITHOUT_TEXT':

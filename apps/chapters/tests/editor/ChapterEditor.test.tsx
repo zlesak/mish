@@ -212,6 +212,9 @@ let batchGate: Promise<void> | null;
 let batchStatus: number;
 // #867: the lookups of internal link targets answer only when the test opens this gate.
 let summaryGate: Promise<void> | null;
+/** Any address the renderer allows. */
+const PICTURE =
+  'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
 const savedVersion2 = {
   version: 2,
   name: 'Stehenní kost (dřív)',
@@ -2283,11 +2286,47 @@ describe('PV-13: version history, restore, the conflict’s differences and the 
     expect(await screen.findByRole('alertdialog', { name: t('editor.conflict.title') })).toBeTruthy();
   });
 
+  it('CH-069: the preview of a version shows the origin of its pictures', async () => {
+    const before = savedVersion2.content;
+    savedVersion2.content = {
+      blocks: [
+        {
+          id: 'i1',
+          type: 'image',
+          data: { file: { url: PICTURE }, alt: 'Lebka', caption: '', credit: { author: 'Jan Novák' } },
+        } as never,
+      ],
+    };
+    try {
+      await openStored();
+      await user().click(screen.getByRole('button', { name: t('editor.actions.history') }));
+      const dialog = await screen.findByRole('dialog', { name: t('editor.history.title') });
+      await user().click(
+        await within(dialog).findByRole('button', { name: new RegExp(`^${t('editor.history.show')}`) }),
+      );
+      const preview = await within(dialog).findByRole('region', { name: /Stehenní kost \(dřív\)/ });
+      expect(preview.textContent).toContain(i18n.t('common:origin.authorOf', { name: 'Jan Novák' }));
+    } finally {
+      savedVersion2.content = before;
+    }
+  });
+
   it('Zobrazit rozdíly: my unsaved text against the version saved meanwhile, per subchapter, without a library', async () => {
     await openStored();
     updateStatus = 409;
     const mine = threeSubchapters();
     mine.blocks[3] = p('p2', 'Tělo je rovné.');
+    // CH-069: a picture only mine has, with its origin.
+    mine.blocks.splice(4, 0, {
+      id: 'i9',
+      type: 'image',
+      data: {
+        file: { imageId: 'a'.repeat(24) },
+        alt: 'Řez',
+        caption: '',
+        credit: { author: 'Jan', source: 'Atlas', license: 'own-work' },
+      },
+    });
     await type(mine);
     await user().click(screen.getByRole('button', { name: t('editor.actions.saveDraft') }));
     const dialog = await screen.findByRole('alertdialog', { name: t('editor.conflict.title') });
@@ -2301,6 +2340,16 @@ describe('PV-13: version history, restore, the conflict’s differences and the 
     expect(within(diff).queryByRole('heading', { name: 'Hlavice' })).toBeNull();
     expect(diff.querySelector('del')?.textContent).toContain('Tělo je rovné.');
     expect(diff.querySelector('ins')?.textContent).toContain('Tělo je prohnuté.');
+    const lines = [...diff.querySelectorAll('del')].map((line) => line.textContent ?? '');
+    for (const line of [
+      i18n.t('common:origin.authorOf', { name: 'Jan' }),
+      `${i18n.t('common:origin.source')}: Atlas`,
+      i18n.t('common:origin.licenceOf', { name: i18n.t('common:origin.ownWork') }),
+    ])
+      expect(
+        lines.some((text) => text.endsWith(line)),
+        line,
+      ).toBe(true);
     // the saved version was read once more, but the editor kept the unsaved text (it was not restarted with it)
     expect(sent('GET', '/api/chapters/c1').length).toBe(reads + 1);
     expect(screen.getByText(`· ${t('editor.status.dirty')}`)).toBeTruthy();
