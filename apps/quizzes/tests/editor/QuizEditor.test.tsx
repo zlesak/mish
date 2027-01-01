@@ -779,6 +779,22 @@ describe('models and publishing (R43, #46)', () => {
 });
 
 describe('editing a stored quiz', () => {
+  it('#1045: a hint that holds an accepted answer is said in Kontrola without opening the list, and leads there', async () => {
+    const open = {
+      questionId: 'k2',
+      type: 'OPEN_TEXT',
+      questionText: 'Kost?',
+      points: 1,
+      placeholder: 'např. femur',
+      key: { type: 'OPEN_TEXT', acceptableAnswers: ['femur'], exactMatch: false },
+    };
+    await openStored(storedQuiz([open]));
+    expect(screen.getByText(t('check.hintHasAnswer', { n: 1 }))).toBeTruthy();
+    expect(screen.getByText(t('check.summary', { errors: 0, warnings: 0 }))).toBeTruthy();
+    await user().click(screen.getByRole('button', { name: t('check.goTo') }));
+    await waitFor(() => expect(document.activeElement).toBe(field(t('open.placeholder'))));
+  });
+
   it('QZ-033: the quiz comes with its key, saving sends the version and the stored ids, and goes to the quiz', async () => {
     await openStored();
     const u = user();

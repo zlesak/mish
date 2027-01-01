@@ -123,12 +123,17 @@ export function OpenTextInput({ question, answer, onDraft, onFlush }: QuestionIn
       <label htmlFor={fieldId} className={styles.fieldLabel}>
         {t('player.open.label')}
       </label>
+      {/* The teacher's hint: text that stays while the student types, not a placeholder (#1045). */}
+      {question.placeholder ? (
+        <p id={`${fieldId}-teacher`} className={styles.teacherHint}>
+          {question.placeholder}
+        </p>
+      ) : null}
       <input
         id={fieldId}
         type="text"
         className={styles.input}
-        aria-describedby={`${fieldId}-hint`}
-        {...(question.placeholder ? { placeholder: question.placeholder } : {})}
+        aria-describedby={`${question.placeholder ? `${fieldId}-teacher ` : ''}${fieldId}-hint`}
         maxLength={OPEN_ANSWER_MAX}
         value={text}
         onChange={(event) => {
