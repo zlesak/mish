@@ -290,3 +290,97 @@ describe('uploadFile: a transfer that stands still (#715)', () => {
     expect(outcome).toHaveBeenCalledWith('UploadInterruptedError');
   });
 });
+
+describe('uploadFile: the server got no content of a file that has some', () => {
+  const empty = (code = 'FILE_TYPE_MISMATCH'): Script => ({
+    status: 422,
+    body: { type: '/problems/x', title: 'x', status: 422, code, errors: [{ pointer: '/file', code: 'FILE_EMPTY' }] },
+  });
+  const done: Script = { status: 202, body: operation };
+  const denied: Script = { status: 401, body: { code: 'UNAUTHENTICATED', status: 401 } };
+  const failure = async (work: Promise<unknown>) => {
+    const error = await work.then(
+      () => null,
+      (e: unknown) => e,
+    );
+    return isApiError(error) ? [error.code, error.errors?.[0]?.code] : (error as Error | null)?.name;
+  };
+
+  it.each(['FILE_TYPE_MISMATCH', 'IMAGE_INVALID'])('sends it once more by itself (%s)', async (code) => {
+    FakeXhr.script = [empty(code), done];
+    const s = session();
+    await expect(uploadFile({ ...request, fields: { mainModelId: 'm-1' } }, s)).resolves.toEqual(operation);
+    const [first, second] = FakeXhr.sent;
+    expect(FakeXhr.sent).toHaveLength(2);
+    expect(second!.body).not.toBe(first!.body);
+    expect([...second!.body.keys()]).toEqual(['mainModelId', 'file']);
+    expect(second!.headers['Idempotency-Key']).toBe('k-1');
+  });
+
+  it('refuses an empty file at once', async () => {
+    FakeXhr.script = [empty(), done];
+    const result = await failure(uploadFile({ ...request, file: new Blob([]) }, session()));
+    expect(result).toEqual(['FILE_TYPE_MISMATCH', 'FILE_EMPTY']);
+    expect(FakeXhr.sent).toHaveLength(1);
+  });
+
+  it('never sends a third time: the second refusal is the answer', async () => {
+    FakeXhr.script = [empty(), empty(), done];
+    const result = await failure(uploadFile(request, session()));
+    expect(result).toEqual(['FILE_TYPE_MISMATCH', 'FILE_EMPTY']);
+    expect(FakeXhr.sent).toHaveLength(2);
+  });
+
+  it('another refusal is not sent again', async () => {
+    FakeXhr.script = [
+      { status: 422, body: { code: 'FILE_TYPE_MISMATCH', status: 422, errors: [{ code: 'FILE_CORRUPTED' }] } },
+      done,
+    ];
+    await failure(uploadFile(request, session()));
+    expect(FakeXhr.sent).toHaveLength(1);
+  });
+
+  it('cancelling during the second try ends it', async () => {
+    FakeXhr.script = [empty(), 'hang'];
+    const controller = new AbortController();
+    const result = failure(uploadFile({ ...request, signal: controller.signal }, session()));
+    await vi.waitFor(() => expect(FakeXhr.sent).toHaveLength(2));
+    controller.abort();
+    await expect(result).resolves.toBe('AbortError');
+  });
+
+  it('progress does not start over in the second try', async () => {
+    FakeXhr.script = [empty(), done];
+    const progress: number[] = [];
+    await uploadFile({ ...request, onProgress: (sent) => progress.push(sent) }, session());
+    expect(progress).toEqual([50, 100]);
+  });
+
+  it('the upload limit in the second try reaches the caller as 429', async () => {
+    FakeXhr.script = [empty(), { status: 429 }];
+    const result = await failure(uploadFile(request, session()));
+    expect(result).toEqual(['INTERNAL_ERROR', undefined]);
+    expect(FakeXhr.sent).toHaveLength(2);
+  });
+
+  it('a token refused in the second try is renewed', async () => {
+    FakeXhr.script = [empty(), denied, done];
+    const s = session();
+    await expect(uploadFile(request, s)).resolves.toEqual(operation);
+    expect(s.refresh).toHaveBeenCalledOnce();
+    expect(FakeXhr.sent.map((r) => r.headers['Authorization'])).toEqual([
+      'Bearer token-1',
+      'Bearer token-1',
+      'Bearer token-2',
+    ]);
+  });
+
+  it('an ended session before the second try is waited for', async () => {
+    FakeXhr.script = [empty(), done];
+    const tokens = ['token-1', null, 'token-3'];
+    const s = session({ getToken: vi.fn(async () => tokens.shift() ?? null) });
+    await expect(uploadFile(request, s)).resolves.toEqual(operation);
+    expect(s.waitForSession).toHaveBeenCalledOnce();
+    expect(FakeXhr.sent[1]!.headers['Authorization']).toBe('Bearer token-3');
+  });
+});
