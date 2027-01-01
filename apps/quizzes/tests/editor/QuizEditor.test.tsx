@@ -672,11 +672,16 @@ describe('models and publishing (R43, #46)', () => {
       await u.click(within(dialog).getByRole('button', { name: t('picker.confirm') }));
       await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
       // One texture with areas: taken at once. The scene (stand-in) is shown on request and a click on it picks the area.
-      // The scene opened by itself with the model (the model's menu now offers to hide it).
-      await u.click(screen.getByRole('button', { name: t('texture.optionsOf', { name: 'Ukázková koule', n: 1 }) }));
-      expect(await screen.findByRole('menuitem', { name: t('texture.hideScene') })).toBeTruthy();
-      await u.keyboard('{Escape}');
-      await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+      // The scene opened by itself with the model. One press hides it and one shows it again (#994): no menu, whose
+      // code the edit route with its scene has no room for; the model's control opens the picker at once.
+      const control = screen.getByRole('button', { name: t('texture.changeOf', { name: 'Ukázková koule', n: 1 }) });
+      expect(control.getAttribute('aria-haspopup')).toBe('dialog');
+      await u.click(screen.getByRole('button', { name: t('texture.hideScene') }));
+      expect(screen.queryByRole('button', { name: 'scene-click-green' })).toBeNull();
+      const show = screen.getByRole('button', { name: t('texture.showScene') });
+      expect(document.activeElement).toBe(show);
+      await u.click(show);
+      expect(screen.queryByRole('menu')).toBeNull();
       await u.click(await screen.findByRole('button', { name: 'scene-click-green' }));
       expect(screen.getByRole('option', { name: 'Rovník' }).getAttribute('aria-selected')).toBe('true');
       // PV-7 (QZ-048): the scene picks by colour, but the saved key names the area by its stable id, never the colour.
@@ -1790,7 +1795,7 @@ describe('#443 "Zkusit znovu" of the model of a texture question', () => {
 
   /** The control of a question's model, which offers the change (#994). */
   const modelControl = () =>
-    screen.getByRole('button', { name: new RegExp(`${t('texture.optionsOf', { name: '', n: 1 })}$`) });
+    screen.getByRole('button', { name: new RegExp(`${t('texture.changeOf', { name: '', n: 1 })}$`) });
 
   it('a retry that answers "not there" (no retry button any more) puts the keyboard on the model\'s "Změnit"', async () => {
     const retry = await failedModel();

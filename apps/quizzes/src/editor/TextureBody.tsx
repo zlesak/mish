@@ -117,33 +117,34 @@ export function TextureBody({
         <Field pointer={`${pointer}/modelId`}>
           <div className={styles.fieldset}>
             <span className={styles.label}>{t('texture.model')}</span>
-            <ModelControl
-              id={changeId}
-              label={
-                q.modelId
-                  ? t('texture.optionsOf', { name: name ?? t('common.unnamed'), n })
-                  : t('texture.chooseOf', { n })
-              }
-              model={
-                q.modelId
-                  ? { id: q.modelId, name: name ?? t('common.unnamed'), pictureId: detail?.pictureId }
-                  : undefined
-              }
-              empty={t('texture.choose')}
-              hint={t('texture.noModel')}
-              invalid={!!modelError}
-              actions={[
-                { label: q.modelId ? t('texture.change') : t('texture.choose'), run: onChoose },
-                ...(detail && texture
-                  ? [
-                      {
-                        label: sceneOpen ? t('texture.hideScene') : t('texture.showScene'),
-                        run: onToggleScene,
-                      },
-                    ]
-                  : []),
-              ]}
-            />
+            <div className={styles.modelLine}>
+              <div className={styles.modelSlot}>
+                <ModelControl
+                  id={changeId}
+                  label={
+                    q.modelId
+                      ? t('texture.changeOf', { name: name ?? t('common.unnamed'), n })
+                      : t('texture.chooseOf', { n })
+                  }
+                  model={
+                    q.modelId
+                      ? { id: q.modelId, name: name ?? t('common.unnamed'), pictureId: detail?.pictureId }
+                      : undefined
+                  }
+                  empty={t('texture.choose')}
+                  hint={t('texture.noModel')}
+                  invalid={!!modelError}
+                  actions={[{ label: q.modelId ? t('texture.change') : t('texture.choose'), run: onChoose }]}
+                />
+              </div>
+              {/* One press, not an item of a menu: the area is picked in the model, and the menu's code has no room
+                  beside the scene (the edit route's budget, nfr.md). */}
+              {detail && texture ? (
+                <Button variant="quiet" onPress={onToggleScene}>
+                  {sceneOpen ? t('texture.hideScene') : t('texture.showScene')}
+                </Button>
+              ) : null}
+            </div>
             {modelError ? <p className={styles.error}>{modelError}</p> : null}
           </div>
         </Field>

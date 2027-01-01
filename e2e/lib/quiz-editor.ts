@@ -81,12 +81,7 @@ export function watchQuizWrites(page: Page): string[] {
   return writes;
 }
 
-/** "Ukázat model" in the menu of a question's model (CH-061). */
+/** "Ukázat model" of the first open question that has it (CH-061). */
 export async function showScene(page: Page): Promise<void> {
-  const options = t.texture.optionsOf.replace('{name}', '').replace('{n}', '\\d+');
-  await page
-    .getByRole('button', { name: new RegExp(`${options}$`) })
-    .first()
-    .click();
-  await page.getByRole('menuitem', { name: t.texture.showScene, exact: true }).click();
+  await page.getByRole('button', { name: t.texture.showScene, exact: true }).first().click();
 }

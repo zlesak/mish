@@ -65,6 +65,17 @@ describe('ModelControl', () => {
     expect(focused).toBe(screen.getByRole('button', { name: 'Femur – možnosti modelu' }));
   });
 
+  it('with a model and one action alone: a press runs it, with no menu', () => {
+    const run = vi.fn();
+    render(control({ label: 'Femur – změnit model', model, empty: '', actions: [{ label: 'Změnit model', run }] }));
+    const button = screen.getByRole('button', { name: 'Femur – změnit model' });
+    expect(button.getAttribute('aria-haspopup')).toBe('dialog');
+    fireEvent.click(button);
+    expect(run).toHaveBeenCalledOnce();
+    expect(document.activeElement).toBe(button);
+    expect(screen.queryByRole('menu')).toBeNull();
+  });
+
   it('a model without a picture has the neutral sign in its place', () => {
     const { container } = render(control({ label: 'x', model: { id: 'm1', name: 'Femur' }, empty: '', actions: [] }));
     expect(container.querySelector('img')).toBeNull();

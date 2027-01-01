@@ -27,7 +27,7 @@ export interface ModelControlProps {
   empty: string;
   /** A line under `empty`. */
   hint?: string | undefined;
-  /** Without a model and with one action alone, a press runs it; otherwise it opens a menu of them. */
+  /** With one action a press runs it; with more it opens a menu of them. */
   actions: readonly ModelControlAction[];
   /** The missing model is what refused a save. */
   invalid?: boolean | undefined;
@@ -37,8 +37,8 @@ export function ModelControl({ id, label, model, empty, hint, actions, invalid }
   const hintId = useId();
   const boxRef = useRef<HTMLDivElement>(null);
   const [opened, setOpened] = useState(false);
-  const menu = model !== undefined || actions.length > 1;
-  // The menu left with the model: the next one is pressed for anew. (Adjusted while rendering.)
+  const menu = actions.length > 1;
+  // The menu left with its actions: the next one is pressed for anew. (Adjusted while rendering.)
   if (opened && !menu) setOpened(false);
 
   const focusTrigger = () => boxRef.current?.querySelector('button')?.focus();
