@@ -4,10 +4,10 @@ import { dropDanglingAnnouncements } from '../../internal/announcer';
 import { cx } from '../../internal/cx';
 import styles from './Button.module.css';
 
-export type ButtonVariant = 'primary' | 'accent' | 'secondary' | 'quiet' | 'icon';
+export type ButtonVariant = 'primary' | 'danger' | 'secondary' | 'quiet' | 'icon';
 
 export interface ButtonProps extends Omit<AriaButtonProps, 'className' | 'style' | 'children'> {
-  /** primary = navy (default), accent = red (one main call to action per screen), secondary = outlined, quiet = text, icon = quiet square with an icon alone (needs `aria-label`). */
+  /** primary = navy (default), danger = red (deleting, nothing else), secondary = outlined, quiet = text, icon = quiet square with an icon alone (needs `aria-label`). */
   variant?: ButtonVariant;
   children: ReactNode;
   /** Accessible name of the progress indicator shown while `isPending` (from the text catalogue). */

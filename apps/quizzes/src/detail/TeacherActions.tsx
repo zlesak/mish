@@ -206,7 +206,7 @@ export function TeacherActions({
             <Button variant="secondary" onPress={close}>
               {t('detail.teacher.cancel')}
             </Button>
-            <Button variant="accent" onPress={() => void remove()}>
+            <Button variant="danger" onPress={() => void remove()}>
               {t('detail.teacher.delete')}
             </Button>
           </>

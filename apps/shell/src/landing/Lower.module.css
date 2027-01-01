@@ -202,6 +202,7 @@
 
 .end :focus-visible {
   outline-color: var(--mish-color-on-stage);
+  box-shadow: var(--mish-shadow-focus-stage);
 }
 
 @media (width >= 56.25rem) {

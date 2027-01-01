@@ -84,7 +84,7 @@ function SubmitButton({ sending, ended, failed, missing, onSubmit }: SubmitProps
     return missing > 0 ? t('player.submit.confirm') : t('player.submit.button');
   };
   return (
-    <Button id="quiz-submit" variant="accent" isDisabled={sending || ended} onPress={onSubmit}>
+    <Button id="quiz-submit" isDisabled={sending || ended} onPress={onSubmit}>
       {label()}
     </Button>
   );

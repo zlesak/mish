@@ -147,7 +147,7 @@
     },
     "red": {
       "$value": "#d22d40",
-      "$description": "LFHK accent. The one main call to action per screen, current pagination page, focus ring. Never the only carrier of an error.",
+      "$description": "Red of the LFHK identity, only where it is named: the delete button, the calls and the art of the landing page, the scale of a heatmap. Faults use danger.",
       "$extensions": {
         "mish": {
           "dark": "#f0687a"
@@ -156,7 +156,7 @@
     },
     "red-strong": {
       "$value": "#a81f31",
-      "$description": "Hover and press of the accent button.",
+      "$description": "Hover and press of the delete button and of the calls of the landing page.",
       "$extensions": {
         "mish": {
           "dark": "#f48a98"
@@ -173,12 +173,22 @@
       }
     },
     "focus": {
-      "$value": "{color.red}",
-      "$description": "Focus ring (focus-width with focus-offset); at least 3:1 against bg and surface."
+      "$value": "#002235",
+      "$description": "Focus ring, its outer line (focus-width with focus-offset). With focus-halo inside it, one of the two has 3:1 against any ground.",
+      "$extensions": {
+        "mish": {
+          "dark": "#ffffff"
+        }
+      }
     },
-    "focus-on-navy": {
-      "$value": "{color.on-navy}",
-      "$description": "Focus ring on navy surfaces: red has only about 2.5:1 there."
+    "focus-halo": {
+      "$value": "#ffffff",
+      "$description": "Inner line of the focus ring (shadow-focus), between the control and focus. On the stage the ring is on-stage outside, stage-strong inside.",
+      "$extensions": {
+        "mish": {
+          "dark": "#002235"
+        }
+      }
     },
     "success": {
       "$value": "#1e7a46",
@@ -257,7 +267,7 @@
     },
     "danger": {
       "$value": "#a81f31",
-      "$description": "Error: invalid field, wrong answer, irreversible delete.",
+      "$description": "Error: invalid field, wrong answer, result not met, irreversible delete. Nothing else is red.",
       "$extensions": {
         "mish": {
           "dark": "#f48a98"

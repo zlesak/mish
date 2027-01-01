@@ -61,15 +61,15 @@
     },
     {
       "fg": "focus",
-      "bg": ["bg", "surface", "surface-tint"],
+      "bg": ["bg", "surface", "surface-tint", "surface-sunken", "info-bg"],
       "kind": "non-text",
-      "why": "focus ring"
+      "why": "outer line of the focus ring on the page; every other ground: tests/focus.test.ts"
     },
     {
-      "fg": "focus-on-navy",
-      "bg": ["navy"],
+      "fg": "focus-halo",
+      "bg": ["focus"],
       "kind": "non-text",
-      "why": "focus ring on navy"
+      "why": "the two lines of the focus ring"
     },
     {
       "fg": "on-stage",

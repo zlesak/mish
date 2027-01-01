@@ -269,6 +269,7 @@
 .strip button[data-focus-visible],
 .strip select:focus-visible {
   outline-color: var(--mish-color-on-stage);
+  box-shadow: var(--mish-shadow-focus-stage);
 }
 
 .axis {

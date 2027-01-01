@@ -211,7 +211,7 @@ export function ResumeView({
           ) : null}
         </div>
         <div className={styles.actionsRow}>
-          <Button variant="accent" isDisabled={busy} onPress={onContinue}>
+          <Button isDisabled={busy} onPress={onContinue}>
             {t('player.resume.continue')}
           </Button>
           <Link className={linkButtonClass('secondary')} to=".." relative="path">

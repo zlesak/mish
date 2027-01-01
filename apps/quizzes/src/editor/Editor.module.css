@@ -112,7 +112,6 @@
 
 /* The mark of a required field, as @mish/ui's. */
 .required {
-  color: var(--mish-color-danger);
   margin-inline-start: var(--mish-space-1);
 }
 

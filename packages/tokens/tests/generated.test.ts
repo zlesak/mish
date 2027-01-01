@@ -29,7 +29,7 @@ describe('FE-09 generated tokens match the definition', () => {
 
   it('emits dark values and keeps references as var()', async () => {
     const css = await readFile(path.join(generated, 'tokens.css'), 'utf8');
-    expect(css).toContain('--mish-color-focus: var(--mish-color-red);');
+    expect(css).toContain('--mish-color-info: var(--mish-color-navy);');
     expect(css).toMatch(/:root\[data-theme='dark'\] \{[^}]*--mish-color-ink: #e9eff3;/);
     expect(css).toMatch(/@media screen and \(prefers-color-scheme: dark\) \{\s*:root:not\(\[data-theme='light'\]\)/);
   });

@@ -369,7 +369,7 @@ function Start({
   if (running)
     return (
       <div className={styles.start}>
-        <Link className={linkButtonClass('accent')} to={hrefs.attempt(basePath, id)} onClick={pressOnce}>
+        <Link className={linkButtonClass('primary')} to={hrefs.attempt(basePath, id)} onClick={pressOnce}>
           {t('detail.start.resume')}
         </Link>
         <span className={styles.hint}>
@@ -384,7 +384,7 @@ function Start({
   return (
     <div className={styles.start}>
       <Link
-        className={linkButtonClass('accent')}
+        className={linkButtonClass('primary')}
         to={hrefs.attempt(basePath, id)}
         state={START_STATE}
         onClick={pressOnce}

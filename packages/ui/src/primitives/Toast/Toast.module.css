@@ -32,6 +32,7 @@
 .region:focus-visible {
   /* stylelint-disable-next-line declaration-property-value-disallowed-list -- FE-05: the toasts carry the frame */
   outline: none;
+  box-shadow: none;
 }
 
 /* Above the message of a dialog that did not load (LazySection), never over its buttons while there is room. */
@@ -75,6 +76,7 @@
 .toast[data-focus-visible] {
   outline: var(--mish-focus-width) solid var(--mish-color-focus);
   outline-offset: var(--mish-focus-offset);
+  box-shadow: var(--mish-shadow-focus-raised);
 }
 
 .icon {
@@ -180,4 +182,5 @@
 .region[data-focus-visible] .toast {
   outline: var(--mish-focus-width) solid var(--mish-color-focus);
   outline-offset: var(--mish-focus-offset);
+  box-shadow: var(--mish-shadow-focus-raised);
 }

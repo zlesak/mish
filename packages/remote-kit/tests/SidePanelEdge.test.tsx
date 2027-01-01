@@ -160,6 +160,13 @@ describe('the edge of the panel', () => {
     expect(separator()).toBeTruthy();
   });
 
+  it('draws the bulge of the handle twice, the lower one for the second line of its focus (#1002)', () => {
+    render(<Layout />);
+    const lines = screen.getByRole('button').querySelector('svg')!.querySelectorAll('path');
+    expect(lines).toHaveLength(2);
+    expect(lines[0]!.getAttribute('d')).toBe(lines[1]!.getAttribute('d'));
+  });
+
   it('has no handle where there is nothing to fold', () => {
     render(<Layout fold={false} />);
     expect(screen.queryByRole('button')).toBeNull();
