@@ -168,6 +168,14 @@
     "status": "ready"
   },
   {
+    "id": "teacher-leaving",
+    "title": "Odchod učitele",
+    "area": "account",
+    "roles": ["teacher", "admin"],
+    "summary": "Co předat, než učitel odejde: kapitoly, kurzy, modely, kvízy a skupiny, co udělá učitel sám a co správce.",
+    "status": "ready"
+  },
+  {
     "id": "owner-change",
     "title": "Změnit vlastníka",
     "area": "account",

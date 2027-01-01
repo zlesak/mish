@@ -26,6 +26,9 @@ const StudyImpact = lazyRetry(() => import('./StudyImpact'));
 // PV-5: Skupina / Kurz (select and the two lists) in a chunk of their own as well.
 const OverviewScope = lazyRetry(() => import('./OverviewScope'));
 
+/** ASM-078: below this many students the numbers of the overview may speak of a particular person. */
+const FEW_STUDENTS = 5;
+
 /** The group / course of the overview from the URL (`?group=`, `?course=`, PV-5): the API's groupId / courseId. */
 function scopeParams(params: URLSearchParams): { groupId?: string; courseId?: string } {
   const groupId = params.get('group') ?? '';
@@ -203,6 +206,9 @@ function Overview({
   const peak = Math.max(1, ...overview.distribution.map((band) => band.count));
   return (
     <div className={styles.overview}>
+      {overview.studentCount < FEW_STUDENTS ? (
+        <p className={styles.note}>{t('overview.fewStudents', { count: overview.studentCount })}</p>
+      ) : null}
       <dl className={styles.summary}>
         <div className={styles.stat}>
           <dt>{t('overview.summary.attempts')}</dt>

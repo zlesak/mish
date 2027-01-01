@@ -1390,6 +1390,8 @@ const CHAPTER_OPS = [
   'deleteChapterCollaborator',
   // CRS-049 (#1062): asked before a removal, by those who may remove.
   'getChapterCollaboratorImpact',
+  // CH-070 (#1060): asked about linked chapters by teachers and the admin.
+  'getChapterLinkReach',
 ];
 /** Covered by images/images.test.ts (V11-5, R58). */
 const IMAGE_OPS = new Set(['uploadChapterImage', 'getChapterImage']);
@@ -1593,6 +1595,8 @@ async function callCase(c: CellCase) {
         return http().delete(`${base}/collaborators/dana`).set(headers);
       case 'getChapterCollaboratorImpact':
         return http().get(`${base}/collaborators/dana/impact`).set(headers);
+      case 'getChapterLinkReach':
+        return http().get('/api/chapters/link-reach?chapterId=ch-1&everybody=true').set(headers);
       default:
         throw new Error(`no call for ${c.operationId}`);
     }
@@ -1748,6 +1752,7 @@ describe('chapters: every matrix cell over HTTP (generated)', () => {
       http().delete('/api/chapters/ch-1?version=1'),
       http().post('/api/chapters/ch-1/publish').send({ version: 1 }),
       http().get('/api/chapters/ch-1/access-grants'),
+      http().get('/api/chapters/link-reach?chapterId=ch-1&everybody=true'),
       http().get('/api/chapters/ch-1/versions'),
       http().get('/api/chapters/ch-1/versions/1'),
       http().post('/api/chapters/ch-1/versions/1/restore?version=1'),

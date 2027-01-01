@@ -422,9 +422,11 @@ function Reading({
   // Name and description are plain text (DEVCR-M2-5 note): rendered as text, never as markup.
   const name = chapter.name?.trim() || t('common.unnamed');
   const steps = useSteps(chapter);
-  // #847: a link in the text may name a section of another subchapter and no `?subchapter=`.
-  const named = params.has(SUBCHAPTER_PARAM) ? null : stepWithSection(steps, hash);
-  const current = stepIndexOf(steps, params.get(SUBCHAPTER_PARAM) ?? named);
+  // #847, CH-068: a link in the text may name a section of another subchapter, with no `?subchapter=` or, as a bare
+  // `#content-…` does, beside the one of the subchapter on screen. The section decides.
+  const named = stepWithSection(steps, hash);
+  const elsewhere = named !== params.get(SUBCHAPTER_PARAM) ? named : null;
+  const current = stepIndexOf(steps, named ?? params.get(SUBCHAPTER_PARAM));
   const step = steps[current]!;
   const articleRef = useRef<HTMLDivElement>(null);
   const viewerRef = useRef<ModelViewerHandle>(null);
@@ -436,8 +438,8 @@ function Reading({
   const openInternalLink = useCallback((href: string) => void navigate(href), [navigate]);
   // Written into the address, which the next fragment link (the skip link) keeps.
   useEffect(() => {
-    if (named) void navigate({ search: `?${withStep(params, named)}`, hash }, { replace: true });
-  }, [named, params, hash, navigate]);
+    if (elsewhere) void navigate({ search: `?${withStep(params, elsewhere)}`, hash }, { replace: true });
+  }, [elsewhere, params, hash, navigate]);
   /**
    * Shows step `index`: the subchapter goes into the URL (`?subchapter=`, reload keeps it). With a `target` (the
    * step's heading, `stepTarget`) the URL also names the element to move to, and the shell's focus after navigation

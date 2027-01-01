@@ -44,6 +44,7 @@ beforeAll(async () => {
       groupIdsOf,
       grantableGroup: async () => null,
       grantedGroups: async () => new Map(),
+      visibleGroupIds: async () => new Set(),
       countLosing: async () => ({ students: 0, perKey: new Map() }),
       courseNames: async () => new Map(),
     },

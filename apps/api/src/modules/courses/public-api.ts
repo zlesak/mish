@@ -27,6 +27,11 @@ export abstract class CoursesPublicApi {
    */
   abstract grantedGroups(ids: readonly string[]): Promise<ReadonlyMap<string, GrantedGroup>>;
   /**
+   * Those of `ids` that exist and `principal` owns (an admin: every one that exists), the rule of `grantableGroup` for
+   * many groups in one read: a foreign group is left out like a missing one (CRS-019).
+   */
+  abstract visibleGroupIds(principal: Principal, ids: readonly string[]): Promise<ReadonlySet<string>>;
+  /**
    * The current members of a group `viewer` may see (own group; an admin any), for the result filter by group (PV-5,
    * R87, CRS-016); null = no such group or another teacher's (Q14 B: the caller answers 404).
    */
@@ -104,5 +109,10 @@ export class CoursesPublicApiImpl extends CoursesPublicApi {
 
   grantedGroups(ids: readonly string[]): Promise<ReadonlyMap<string, GrantedGroup>> {
     return this.groups.granted(ids);
+  }
+
+  async visibleGroupIds(principal: Principal, ids: readonly string[]): Promise<ReadonlySet<string>> {
+    const found = await this.groups.granted(ids);
+    return new Set([...found].filter(([, group]) => visibleTo(group, principal)).map(([id]) => id));
   }
 }

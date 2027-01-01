@@ -906,6 +906,77 @@ describe('creating a chapter (#25, #50)', () => {
     expect(sent('GET', '/api/chapters/does-not-exist/summary').length).toBe(1);
   });
 
+  it('CH-070: a link to a draft and one the readers may not all open are warnings, also in the publish dialog', async () => {
+    const usual = fetchSpy.getMockImplementation()!;
+    onTestFinished(() => void fetchSpy.mockImplementation(usual));
+    const asked: string[] = [];
+    fetchSpy.mockImplementation(async (input, init) => {
+      const url = new URL(String(input), 'https://app');
+      const summary = /^\/api\/chapters\/(draft|closed|other)\/summary$/.exec(url.pathname)?.[1];
+      if (summary) return json({ id: summary, state: summary === 'draft' ? 'draft' : 'published' });
+      if (url.pathname === '/api/chapters/link-reach') {
+        asked.push(url.search);
+        // Open to the group it has now, not to everybody.
+        const closed = url.searchParams.get('everybody') === 'true' ? ['closed', 'other'] : [];
+        return json({ restrictedChapterIds: closed });
+      }
+      return usual(input, init);
+    });
+    await openNew();
+    const u = user();
+    await u.type(screen.getByRole('textbox', { name: new RegExp(t('editor.basics.name')) }), 'Kapitola');
+    await type({
+      blocks: [
+        h1('s1', 'Hlavice'),
+        p('p1', '<a href="/chapters/draft">rozepsaná</a>, <a href="/chapters/closed">uzavřená</a>'),
+        p('p2', '<a href="/chapters/other">jiná</a>'),
+      ],
+    });
+    await openList();
+    const draft = t('editor.findings.INTERNAL_LINK_DRAFT', { text: 'rozepsaná', kind: 'chapter' });
+    expect((await screen.findAllByText(draft)).length).toBeGreaterThan(0);
+    // No readers yet: nothing to compare the published ones with.
+    expect(asked).toEqual([]);
+    await pickModel(t('editor.models.main'), 'Stehenní kost');
+    // React Aria's lists need frames that come later.
+    await withRealFrames(async () => {
+      await u.click(screen.getByRole('button', { name: t('editor.actions.publish') }));
+      const dialog = await screen.findByRole('dialog', { name: t('editor.publishDialog.title') });
+      expect(within(dialog).getByText(draft)).toBeTruthy();
+      await u.click(await within(dialog).findByRole('button', { name: new RegExp(i18n.t('access:publish.audience')) }));
+      await u.click(await screen.findByRole('option', { name: i18n.t('access:publish.audiences.all') }));
+      const closed = t('editor.publishDialog.restrictedLinks', { links: '„uzavřená“, „jiná“' });
+      expect(await within(dialog).findByText(closed)).toBeTruthy();
+      // Nothing is blocked.
+      expect(
+        within(dialog).getByRole<HTMLButtonElement>('button', { name: t('editor.publishDialog.confirm') }).disabled,
+      ).toBe(false);
+      await u.click(within(dialog).getByRole('button', { name: t('editor.publishDialog.back') }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    });
+  });
+
+  it('CH-070: while the links are being compared, and past the cap, Kontrola and the dialog say so', async () => {
+    const usual = fetchSpy.getMockImplementation()!;
+    onTestFinished(() => void fetchSpy.mockImplementation(usual));
+    fetchSpy.mockImplementation(async (input, init) => {
+      const url = new URL(String(input), 'https://app');
+      if (url.pathname === '/api/chapters/link-reach') return new Promise<Response>(() => undefined);
+      return usual(input, init);
+    });
+    grants = [{ id: 'a', target: { type: 'group', groupId: 'g1' }, active: true, origin: { type: 'direct' } }];
+    const links = Array.from({ length: 26 }, (_, i) => `<a href="/chapters/t${i}">cíl ${i}</a>`).join(' ');
+    await openStored({ content: { blocks: [h1('s1', 'Hlavice'), p('p1', links)] }, subchapterModels: [] });
+    expect(await screen.findByText(t('editor.check.checkingLinks'))).toBeTruthy();
+    expect(screen.getByText(t('editor.check.linksUnjudged'))).toBeTruthy();
+    await user().click(screen.getByRole('button', { name: t('editor.actions.publish') }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText(t('editor.check.checkingLinks'))).toBeTruthy();
+    expect(within(dialog).getByText(t('editor.check.linksUnjudged'))).toBeTruthy();
+    await user().click(within(dialog).getByRole('button', { name: t('editor.publishDialog.back') }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
   it('without a main model the chapter cannot be saved (CH-004)', async () => {
     await openNew();
     const u = user();
@@ -5270,6 +5341,45 @@ describe('"Zrušit publikování" of a chapter', () => {
     await user().click(within(warnings).getByRole('button', { name: t('editor.publishDialog.confirm') }));
     await waitFor(() => expect(sent('PUT', '/api/chapters/c1')).toHaveLength(1));
     expect(sent('PUT', '/api/chapters/c1')[0]!.body).toMatchObject({ version: 4 });
+  });
+
+  it('a save over a lost unpublishing does not say that the chapter is published', async () => {
+    vi.mocked(showToast).mockClear();
+    unpublishStatus = 0;
+    const usual = fetchSpy.getMockImplementation()!;
+    onTestFinished(() => void fetchSpy.mockImplementation(usual));
+    // The answer to unpublishing and the read that follows it are lost; the chapter is a draft all the same.
+    let lost = false;
+    fetchSpy.mockImplementation(async (input, init) => {
+      const url = new URL(String(input), 'https://app');
+      if (url.pathname === '/api/chapters/c1/unpublish') lost = true;
+      else if (lost && url.pathname === '/api/chapters/c1' && !init?.method?.startsWith('P')) {
+        lost = false;
+        stored = { ...stored, version: 4, state: 'draft' };
+        throw new TypeError('Failed to fetch');
+      }
+      if (url.pathname === '/api/chapters/c1' && init?.method === 'PUT') {
+        await usual(input, init);
+        return json({ ...stored, version: 5 });
+      }
+      return usual(input, init);
+    });
+    await openStored({ state: 'published' });
+    await user().type(nameField(), ' II');
+    const dialog = await confirm();
+    expect((await within(dialog).findByRole('alert')).textContent).toBe(t('editor.unpublish.unknown'));
+    await user().click(
+      within(dialog)
+        .getAllByRole('button', { name: t('editor.unpublish.back') })
+        .at(-1)!,
+    );
+    await user().click(screen.getByRole('button', { name: t('editor.actions.savePublished') }));
+    const warnings = await screen.findByRole('alertdialog', { name: t('editor.publishDialog.title') });
+    await user().click(within(warnings).getByRole('button', { name: t('editor.publishDialog.confirm') }));
+    await waitFor(() =>
+      expect(showToast).toHaveBeenCalledWith(expect.objectContaining({ title: t('editor.toast.saved') })),
+    );
+    expect(showToast).not.toHaveBeenCalledWith(expect.objectContaining({ title: t('editor.toast.published') }));
   });
 
   it('after the conflict is closed, a narrow bar gives the keyboard to its menu', async () => {

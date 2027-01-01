@@ -29,7 +29,7 @@
         },
         "items": [
           {
-            "content": "V nabídce <b>Účet</b> zvolte <b>Moje výsledky</b>. U učitele se stránka jmenuje <b>Výsledky kvízů</b> a vypisuje odevzdané pokusy studentů vašich kvízů; hledat jde i podle názvu kvízu nebo jména studenta.",
+            "content": "V nabídce <b>Účet</b> zvolte <b>Moje výsledky</b>. U učitele a správce se stránka jmenuje <b>Výsledky kvízů</b> a vypisuje odevzdané pokusy: učiteli pokusy v jeho kvízech, správci ve všech. Hledá se podle názvu kvízu, ne podle jména studenta; podle jména se hledá v tabulce <i>Studenti jednoho kvízu</i> (níže).",
             "meta": {},
             "items": []
           },
@@ -66,7 +66,7 @@
         },
         "items": [
           {
-            "content": "Tlačítko <b>Filtry</b> otevře filtry <b>Kvíz</b>, <b>Kapitola</b>, <b>Student</b>, <b>Skupina</b>, <b>Kurz</b> a <b>Odesláno od</b> a <b>do</b>. Skupina a kurz zúží výsledky na studenty vaší skupiny nebo kurzu; nabízejí se jen vaše skupiny a kurzy. Skupiny jiných učitelů tu chybí, protože je vidí jen oni a správce.",
+            "content": "Tlačítko <b>Filtry</b> otevře filtry <b>Kvíz</b>, <b>Kapitola</b>, <b>Student</b>, <b>Skupina</b>, <b>Kurz</b> a <b>Odesláno od</b> a <b>do</b>. Skupina a kurz zúží výsledky na studenty vaší skupiny nebo kurzu; učiteli se nabízejí jen jeho skupiny a kurzy, správci všechny. Skupiny jiných učitelů učitel nevidí; vidí je jen oni a správce.",
             "meta": {},
             "items": []
           }
@@ -131,7 +131,7 @@
             "items": []
           },
           {
-            "content": "Nahoře v polích <b>Skupina</b> a <b>Kurz</b> vyberete skupinu nebo kurz: počty i analýza otázek se pak počítají jen ze studentů vybrané skupiny nebo kurzu. U malé skupiny proto uvidíte <i>Zatím málo dat</i>.",
+            "content": "Nahoře v polích <b>Skupina</b> a <b>Kurz</b> vyberete skupinu nebo kurz: počty i analýza otázek se pak počítají jen ze studentů vybrané skupiny nebo kurzu. U malé skupiny proto uvidíte <i>Zatím málo dat</i>. Když čísla vycházejí z méně než 5 studentů, přehled upozorní, že mohou vypovídat o konkrétním člověku.",
             "meta": {},
             "items": []
           }
