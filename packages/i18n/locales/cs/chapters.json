@@ -378,7 +378,9 @@
       "close": "Zavřít",
       "titlePlain": "Publikovat kapitolu",
       "confirmPlain": "Publikovat",
-      "warnings": "{count, plural, one {Kontrola našla # upozornění.} few {Kontrola našla # upozornění.} other {Kontrola našla # upozornění.}}"
+      "warnings": "{count, plural, one {Kontrola našla # upozornění.} few {Kontrola našla # upozornění.} other {Kontrola našla # upozornění.}}",
+      "withoutModel": "Tyto podkapitoly nemají přiřazený model a zobrazí se u nich výchozí model kapitoly: {titles}.",
+      "quoted": "„{title}“"
     },
     "conflict": {
       "title": "Kapitola se mezitím změnila",
@@ -472,7 +474,8 @@
       "insert": "Vložit",
       "more": "Další",
       "tableTools": "Úpravy tabulky",
-      "on": "zapnuto"
+      "on": "zapnuto",
+      "areaLinkNeedsText": "Oblast modelu – nejdřív označte text"
     },
     "caption": {
       "table": "Popisek tabulky",
@@ -690,6 +693,18 @@
       "menuOf": "Možnosti: {row}",
       "outline": "Osnova",
       "warned": "Upozornění"
+    },
+    "unpublish": {
+      "open": "Zrušit publikování",
+      "title": "Zrušit publikování kapitoly?",
+      "text": "Studenti přestanou vidět kapitolu „{name}“ i kvízy k ní. Zpřístupnění zůstanou a po novém publikování platí znovu.",
+      "unsaved": "Neuložené změny zůstanou v editoru; uložíte je tlačítkem Uložit koncept.",
+      "back": "Zpět",
+      "confirm": "Zrušit publikování",
+      "pending": "Ruším publikování…",
+      "done": "Publikování kapitoly je zrušeno",
+      "failed": "Publikování kapitoly se nepodařilo zrušit",
+      "unknown": "Nepodařilo se zjistit, jestli bylo publikování kapitoly zrušeno"
     }
   },
   "owner": {

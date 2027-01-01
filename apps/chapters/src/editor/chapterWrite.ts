@@ -70,7 +70,7 @@ interface Attempt {
 }
 
 /** What a save sends and a stored chapter holds of it. */
-const savedFields = (c: Chapter) => ({
+export const savedFields = (c: Chapter) => ({
   name: c.name,
   description: c.description ?? null,
   content: c.content,
