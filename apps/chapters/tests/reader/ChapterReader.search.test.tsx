@@ -2,9 +2,9 @@
 // #1058: the word searched in the list of chapters is gone to only on an arrival whose address names no place. An
 // address with a subchapter or a fragment (a reload, Back from a quiz, a link to a place) is searched again, and the
 // reader stays where it says.
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { I18n } from '@mish/i18n';
 import { fakeAuth, tokensFor } from '../auth';
 import { currentLocation, loadI18n, remote } from '../render';
@@ -26,7 +26,7 @@ const chapter = {
       header('s1', 'Hlavice'),
       paragraph('p1', 'Nic zvláštního.'),
       header('s2', 'Krček'),
-      paragraph('p2', 'Tady je chocholík.'),
+      paragraph('p2', 'Tady je chocholík. <a href="/chapters/c1?subchapter=s3">dál</a>'),
       header('s3', 'Tělo'),
       paragraph('p3', 'Konec.'),
     ],
@@ -58,7 +58,53 @@ afterEach(() => {
 
 const pause = () => new Promise((resolve) => setTimeout(resolve, 50));
 
+/** The three ways of the reader's own to another subchapter. */
+const leave = {
+  'a segment of the progress': () => userEvent.click(screen.getByRole('button', { name: /Tělo/ })),
+  'Obsah kapitoly': async () => {
+    await userEvent.click(screen.getByRole('button', { name: t('reader.toc.open') }));
+    const list = await screen.findByRole('list', { name: t('reader.toc.list') });
+    await userEvent.click(within(list).getByRole('button', { name: /Tělo/ }));
+  },
+  'a link in the text': () => userEvent.click(screen.getByRole('link', { name: 'dál' })),
+};
+const press = (key: 'next' | 'previous') =>
+  userEvent.click(screen.getByRole('button', { name: t(`reader.search.${key}`) }));
+const movedTimes = async (times: number) => vi.waitFor(() => expect(reveal).toHaveBeenCalledTimes(times));
+
 describe('#1058 the searched word and the place the address names', () => {
+  it.each(Object.entries(leave))(
+    'after the jump and after "next" the reader leaves by %s and stays',
+    async (_way, go) => {
+      // The word also where the reader goes: "Obsah kapitoly" lists only what the search found.
+      const end = chapter.content.blocks.at(-1)!;
+      chapter.content.blocks[chapter.content.blocks.length - 1] = paragraph('p3', 'Konec u chocholíku.');
+      onTestFinished(() => void (chapter.content.blocks[chapter.content.blocks.length - 1] = end));
+      render(remote(i18n, '/chapters/c1?q=chocholik'));
+      await shown('Krček');
+      await movedTimes(1);
+      const leaveAndStay = async (times: number) => {
+        await go();
+        await shown('Tělo');
+        await pause();
+        expect(currentLocation()).toContain('subchapter=s3');
+        expect(reveal).toHaveBeenCalledTimes(times);
+      };
+      await leaveAndStay(1);
+      await press('next');
+      await movedTimes(2);
+      await press('next');
+      await shown('Krček');
+      await movedTimes(3);
+      await leaveAndStay(3);
+      await press('previous');
+      await movedTimes(4);
+      await press('previous');
+      await shown('Krček');
+      await movedTimes(5);
+    },
+  );
+
   it('from the list: to the match, with the bar', async () => {
     render(remote(i18n, '/chapters/c1?q=chocholik'));
     await shown('Krček');
@@ -84,7 +130,10 @@ describe('#1058 the searched word and the place the address names', () => {
     // "Next" goes to the match, also when it is the only one.
     await userEvent.click(screen.getByRole('button', { name: t('reader.search.next') }));
     await shown('Krček');
-    await vi.waitFor(() => expect(reveal).toHaveBeenCalled());
+    await movedTimes(1);
+    // The same one asked for again.
+    await press('next');
+    await movedTimes(2);
   });
 
   it('a reload on a subchapter without the word stays there; the search is kept', async () => {
