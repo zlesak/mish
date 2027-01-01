@@ -251,7 +251,8 @@
       "set": "Set orientation",
       "front": "Axis pointing to the front (anterior)",
       "up": "Axis pointing up (cranial)",
-      "clear": "Delete orientation"
+      "clear": "Delete orientation",
+      "help": "Help with orientation"
     },
     "filesTitle": "Files",
     "drop": {
@@ -408,7 +409,10 @@
       "unreadable": "The model thumbnail could not be loaded",
       "unreadableText": "The saved thumbnail stays as it was. Try again, or set another view."
     },
-    "blocked": "The model cannot be saved"
+    "blocked": "The model cannot be saved",
+    "look": {
+      "title": "How the model looks"
+    }
   },
   "file": {
     "status": {
@@ -456,7 +460,7 @@
     "recognised": "Model recognised: {type} with {count, plural, =0 {no texture} one {# texture} other {# textures}}",
     "recognisedOwn": "Model recognised: GLB. Textures of its own in the file: {own}. Added textures: {count}.",
     "recognisedStored": "Model recognised: GLB. Added textures: {count}.",
-    "noOrientation": "The model has no orientation set, so its views have no names. You can set it in the basic details.",
+    "noOrientation": "The model has no orientation set, so its views have no names. You can set it under the model preview.",
     "FORM_NAME_MISSING": "Fill in the model name.",
     "FORM_MODEL_MISSING": "The model file (.obj or .glb) is missing.",
     "FILE_TOO_LARGE": "{file}: the file has {sizeMb} MB, the limit is {maxMb} MB. Reduce the polygons or the texture resolution.",

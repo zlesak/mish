@@ -73,7 +73,7 @@
         },
         "items": [
           {
-            "content": "Volitelně nastavte <b>Anatomickou orientaci</b>: zvolte <b>Nastavit orientaci</b> a vyberte, která osa modelu míří dopředu (anteriorně) a která nahoru (kraniálně). Kostka pohledů pak pojmenuje pohledy anatomicky (například Zepředu (anterior)); bez orientace pohledy názvy nemají a <b>Kontrola</b> to u modelu zmíní. Když vyberete osu druhého směru, oba směry se vymění. Orientaci jde změnit i později v úpravě modelu.",
+            "content": "Volitelně nastavte v části <b>Jak model vypadá</b>, v pruhu pod náhledem, <b>Anatomickou orientaci</b>: zvolte <b>Nastavit orientaci</b> a vyberte, která osa modelu míří dopředu (anteriorně) a která nahoru (kraniálně). Kostka pohledů pak pojmenuje pohledy anatomicky (například Zepředu (anterior)); bez orientace pohledy názvy nemají a <b>Kontrola</b> to u modelu zmíní. Když vyberete osu druhého směru, oba směry se vymění. Orientaci jde změnit i později v úpravě modelu.",
             "meta": {},
             "items": []
           }
@@ -149,7 +149,7 @@
       "id": "p9b",
       "type": "paragraph",
       "data": {
-        "text": "Jakmile soubor modelu a hlavní textura projdou kontrolou, formulář sám vytvoří <b>Obrázek modelu</b> z výchozího pohledu. Ukazuje se ve výpisu modelů a u kapitol s tímto modelem a uloží se s modelem; vidíte ho na světlém i tmavém pozadí. Jiný záběr nastavíte tlačítkem <b>Změnit záběr</b>: natočte model (myší, tlačítky ve scéně, nebo šipkami a klávesami + a −) a zvolte <b>Použít záběr</b>. <b>Vrátit automatický obrázek</b> ho vrátí."
+        "text": "Jakmile soubor modelu a hlavní textura projdou kontrolou, formulář sám vytvoří <b>Obrázek modelu</b> z výchozího pohledu. Ukazuje se ve výpisu modelů a u kapitol s tímto modelem a uloží se s modelem; vidíte ho na světlém i tmavém pozadí vedle náhledu modelu. Jiný záběr nastavíte tlačítkem <b>Změnit záběr</b>: natočte model (myší, tlačítky ve scéně, nebo šipkami a klávesami + a −) a zvolte <b>Použít záběr</b>. <b>Vrátit automatický obrázek</b> ho vrátí."
       }
     },
     {
