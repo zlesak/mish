@@ -511,7 +511,7 @@ function ChapterEditorForm(props: FormProps) {
   }, [preview, save.sending]);
   const togglePreview = () => {
     if (mode === 'preview') return preview.close();
-    if (openingRef.current || save.sending) return;
+    if (openingRef.current) return;
     openingRef.current = true;
     // Read before anything of the page is hidden: closing the preview leads back here.
     placeRef.current = placeNow();

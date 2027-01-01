@@ -1016,6 +1016,34 @@ describe('editing a chapter', () => {
     expect((name() as HTMLInputElement).value).toBe('Stehenní kost II');
   });
 
+  it('#994: two presses before the page is drawn anew make one entry, and closing always gets out', async () => {
+    window.history.replaceState({ idx: 0, key: 'list' }, '', '/chapters');
+    await openStored({ mainModelId: null, modelIds: [], subchapterModels: [] }, testQueryClient(), () =>
+      render(browserRemote(i18n, '/chapters/c1/edit')),
+    );
+    const entries = window.history.length;
+    const toggle = screen.getByRole('button', { name: t('editor.actions.preview') });
+    const preview = () => document.querySelector('[data-preview="students"]');
+    // Inside one `act` nothing is drawn in between, as with a double click.
+    await act(async () => {
+      fireEvent.click(toggle);
+      await new Promise((resolve) => setTimeout(resolve));
+      fireEvent.click(toggle);
+      await new Promise((resolve) => setTimeout(resolve));
+    });
+    await waitFor(() => expect(preview()).not.toBeNull());
+    expect(window.history.length).toBe(entries + 1);
+    // An entry of the preview twice, however it came: closing goes back over both.
+    await act(async () => {
+      const state = window.history.state as { idx: number };
+      window.history.pushState({ ...state, idx: state.idx + 1, key: 'twice' }, '');
+      window.dispatchEvent(new PopStateEvent('popstate', { state: window.history.state }));
+    });
+    await user().click(screen.getByRole('button', { name: t('editor.actions.backToEdit') }));
+    await waitFor(() => expect(preview()).toBeNull());
+    expect(window.history.state).toMatchObject({ key: 'in-app', idx: 1 });
+  });
+
   it('#994: no preview while a save is on its way; what the save then says is on the page', async () => {
     let reject!: (error: Error) => void;
     writeGate = new Promise<void>((_, refuse) => (reject = refuse));
@@ -1024,6 +1052,11 @@ describe('editing a chapter', () => {
     const toggle = screen.getByRole('button', { name: t('editor.actions.preview') }) as HTMLButtonElement;
     await waitFor(() => expect(toggle.disabled).toBe(true));
     await user().click(toggle);
+    // The narrow bar's menu says it as well.
+    await user().click(screen.getByRole('button', { name: i18n.t('common:saveBar.more') }));
+    const item = await screen.findByRole('menuitem', { name: t('editor.actions.preview') });
+    expect(item.getAttribute('aria-disabled')).toBe('true');
+    await user().keyboard('{Escape}');
     expect(document.querySelector('[data-preview="students"]')).toBeNull();
     await act(async () => {
       reject(new TypeError('offline'));

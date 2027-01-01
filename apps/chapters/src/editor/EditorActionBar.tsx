@@ -40,6 +40,8 @@ export function EditorActionBar(props: EditorActionBarProps) {
   // The question about leaving saves a published chapter as `draft`: its one button waits for that too.
   const mainWaits = saving === 'publish' || (published && saving === 'draft');
   const previewLabel = previewing ? t('editor.actions.backToEdit') : t('editor.actions.preview');
+  // Not while a save is on its way (ChapterEditor closes an open one).
+  const previewWaits = !previewing && saving !== null;
   return (
     <SaveBar
       label={t('editor.actions.label')}
@@ -83,13 +85,13 @@ export function EditorActionBar(props: EditorActionBarProps) {
           id: 'preview',
           label: previewLabel,
           onAction: onTogglePreview,
+          isDisabled: previewWaits,
           control: (
             <Button
               id={props.previewToggleId}
               variant="secondary"
               aria-pressed={previewing}
-              // Not while a save is on its way (ChapterEditor).
-              isDisabled={!previewing && saving !== null}
+              isDisabled={previewWaits}
               onPress={onTogglePreview}
             >
               {previewLabel}

@@ -22,6 +22,8 @@ export interface SaveBarAction {
   id: string;
   label: string;
   onAction: () => void;
+  /** Of the item in the menu; `control` says it for itself. */
+  isDisabled?: boolean;
   /** What a wide bar shows. */
   control: ReactNode;
   /**
@@ -346,7 +348,7 @@ function More({ actions, onFailed }: { actions: readonly SaveBarAction[]; onFail
       aria-label={label}
       noChevron
       openOnMount
-      items={actions.map(({ id, label }) => ({ id, label }))}
+      items={actions.map(({ id, label, isDisabled = false }) => ({ id, label, isDisabled }))}
       onAction={(key) => actions.find((a) => a.id === key)?.onAction()}
     >
       <span aria-hidden="true">{MORE}</span>
