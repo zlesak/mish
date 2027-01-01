@@ -959,6 +959,12 @@ const partStart = (doc: PmNode, part: Part) =>
 /** One undo step of its own that goes where it says. */
 const listStep = (tr: Transaction) => closeHistory(tr).setMeta(partsKey, { move: true } satisfies PartsMeta);
 
+/** A move or a deletion is a step of the history by itself: what is typed right after it does not join it. */
+function dispatchAlone(view: EditorView, tr: Transaction) {
+  view.dispatch(listStep(tr));
+  view.dispatch(closeHistory(view.state.tr));
+}
+
 export function openPart(view: EditorView, part: Part) {
   view.dispatch(view.state.tr.setSelection(partStart(view.state.doc, part)).setMeta(partsKey, { move: true }));
 }
@@ -999,7 +1005,7 @@ export function movePartTo(view: EditorView, key: string, to: number) {
   const tr = state.tr.delete(part.from, part.to).insert(at, content);
   // The shown subchapter stays shown; another one is moved without being opened.
   if (shownPart(state).key === key) tr.setSelection(partStart(tr.doc, { ...part, from: at, to: at + content.size }));
-  view.dispatch(listStep(tr));
+  dispatchAlone(view, tr);
 }
 
 /** One step up or down. */
@@ -1020,7 +1026,7 @@ export function deletePart(view: EditorView, key: string) {
   const next = left[Math.max(index - 1, 0)] ?? left[0];
   // Of the shown subchapter only: one deleted from the list leaves the shown one open.
   if (next && shownPart(state).key === key) tr.setSelection(partStart(tr.doc, next));
-  view.dispatch(listStep(tr));
+  dispatchAlone(view, tr);
 }
 
 /** What a change did to the subchapters, for the editor to say. */

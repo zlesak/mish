@@ -745,8 +745,12 @@ export function TiptapEditor({
                 variant="quiet"
                 onPress={() => {
                   run((c) => c.undo());
-                  // The move back says the place too; the button is gone with it, as after a deletion taken back.
-                  if (notice.kind === 'moved') setNotice({ kind: 'moved', key: notice.key });
+                  if (notice.kind !== 'moved') return;
+                  // Undo brings back the view from before the move, which may be of another subchapter: the moved one
+                  // is opened, and its place said. The button is gone, as after a deletion taken back.
+                  const part = partsOf(editor!.state.doc).find((p) => p.key === notice.key);
+                  if (part) openPart(editor!.view, part);
+                  setNotice({ kind: 'moved', key: notice.key });
                 }}
               >
                 {t('editor.parts.undo')}

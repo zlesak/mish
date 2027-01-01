@@ -102,8 +102,9 @@ test('a subchapter is moved from its menu, by Alt with an arrow and by its grip'
   await expect(line(page, 'Hlavice nese')).toBeVisible();
   // The grip of the last one, dropped above the first.
   const grips = list(page).locator('[data-drag-handle]');
-  const to = (await grips.first().boundingBox())!;
   await grips.last().hover();
+  // Measured after the hover, which may scroll the page.
+  const to = (await grips.first().boundingBox())!;
   await page.mouse.down();
   await page.mouse.move(to.x + to.width / 2, to.y, { steps: 5 });
   await page.mouse.up();

@@ -229,6 +229,48 @@ describe('editing by subchapter', () => {
     expect(shown()).toEqual(['Alfa', 'prvni']);
   });
 
+  it('what is typed right after a move or a deletion is a step of its own', async () => {
+    const user = userEvent.setup();
+    mount();
+    await ready();
+    await user.click(list().getByRole('button', { name: '1. Alfa' }));
+    await waitFor(() => expect(document.activeElement).toBe(list().getByRole('button', { name: '1. Alfa' })));
+    const type = () =>
+      act(() => {
+        tiptap().commands.insertContent('x');
+      });
+    const undo = () =>
+      act(() => {
+        tiptap().commands.undo();
+      });
+    await user.keyboard('{Alt>}{ArrowDown}{/Alt}');
+    const moved = shown();
+    type();
+    expect(shown()).not.toEqual(moved);
+    undo();
+    expect(shown()).toEqual(moved);
+    expect(names()).toEqual(['1. Beta', '2. Alfa']);
+    await choose(user, '1. Beta', 'Smazat podkapitolu');
+    await waitFor(() => expect(names()).toEqual(['1. Alfa']));
+    type();
+    undo();
+    expect(shown()).toEqual(moved);
+    expect(names()).toEqual(['1. Alfa']);
+  });
+
+  it('a move taken back opens the subchapter the words name', async () => {
+    const user = userEvent.setup();
+    mount();
+    await ready();
+    await user.click(list().getByRole('button', { name: '1. Alfa' }));
+    await choose(user, '2. Beta', /^Posunout nahoru/);
+    await waitFor(() => expect(names()).toEqual(['1. Beta', '2. Alfa']));
+    expect(shown()).toEqual(['Alfa', 'prvni']);
+    await user.click(button('Vrátit zpět'));
+    expect(screen.getByRole('status').textContent).toBe('Přesunuto: 2. Beta');
+    expect(shown()).toEqual(['Beta']);
+  });
+
   it('is dragged by its grip to another place; Escape leaves it where it was', async () => {
     mount();
     await ready();
