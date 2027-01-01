@@ -97,3 +97,20 @@ describe('the foot of a phone on its side (#999)', () => {
     expect(columns).toContain('padding-block-end: calc(var(--quiz-foot, 0rem) + var(--mish-space-2));');
   });
 });
+
+describe('the phone foot, the cookie strip and the way to the summary (#999)', () => {
+  const read = (file: string) => fs.readFileSync(path.join(__dirname, '../../src/player', file), 'utf8');
+
+  it('with the cookie strip on a phone or in a low window the foot does not lie over the answers', () => {
+    const css = read('AttemptColumns.module.css');
+    const rule = css.slice(css.indexOf('/* While the cookie strip'));
+    expect(rule).toMatch(/\(width < 64rem\) and \(height < 45rem\)/);
+    expect(rule).toMatch(/html\[style\*='--mish-cookie-bar-height'\][^{]*\.foot \{\s*position: static;/);
+  });
+
+  it('only the numbers scroll, the way to the summary stays in sight', () => {
+    expect(read('Player.module.css')).toMatch(/\.numbersScroll \{[^}]*overflow-x: auto;/);
+    const view = read('AttemptView.tsx');
+    expect(view.indexOf('styles.summaryStep')).toBeGreaterThan(view.indexOf('</ol>'));
+  });
+});

@@ -749,9 +749,30 @@ fieldset.card {
   grid-column: 2;
 }
 
+.attemptNumbers {
+  display: flex;
+  align-items: center;
+  gap: var(--mish-space-2);
+  overflow-x: visible;
+}
+
+/* The numbers scroll; room for the focus ring inside the box that does. */
+.numbersScroll {
+  position: relative;
+  flex: 0 1 auto;
+  overflow-x: auto;
+  min-inline-size: var(--mish-size-target-min);
+  margin: calc(-1 * var(--mish-space-1));
+  padding: var(--mish-space-1);
+}
+
 /* The item that leads to the summary says where: as wide as its word. */
 .summaryStep {
   padding-inline: var(--mish-space-2);
+}
+
+.attemptNumbers .summaryStep {
+  flex: none;
 }
 
 /* #999: on a phone the bar of an attempt is one row: the numbers, and the time over the state of saving. The quiz's name

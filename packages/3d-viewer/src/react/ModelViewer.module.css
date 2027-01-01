@@ -1003,6 +1003,13 @@
   /* stylelint-enable selector-pseudo-class-no-unknown */
 }
 
+/* #999: a quiz's box for the model is on the stage colour in any window, so are the viewer's notes in it. */
+/* stylelint-disable selector-pseudo-class-no-unknown -- CSS Modules :global, the mark of the host */
+:global(:is([data-stage], [data-scene-slot])) .viewer > :is(.hint, .correctNote) {
+  color: var(--mish-color-on-stage);
+}
+/* stylelint-enable selector-pseudo-class-no-unknown */
+
 /* A low window below two columns (a phone turned to landscape): at its own 4:3 the stage was higher than the window and
    the text under it out of sight. It is as high as leaves room for the header, a bar above it and the start of the text;
    the page is scrolled over that text. Under 13rem the buttons of its rail would lie over each other. A host may give it

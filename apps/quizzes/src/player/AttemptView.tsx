@@ -126,7 +126,7 @@ export function AttemptView({
     document.getElementById('quiz-step')?.focus();
   }, [step]);
   // The numbers stand in one row: the one on screen is brought into it.
-  const numbersRef = useRef<HTMLElement>(null);
+  const numbersRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const row = numbersRef.current;
     const current = row?.querySelector<HTMLElement>('[aria-current]');
@@ -701,41 +701,42 @@ export function AttemptView({
                   {heading}
                   <span className={styles.progressText}>{t('player.progress', { answered, total })}</span>
                 </div>
-                <nav ref={numbersRef} aria-label={t('player.nav.label')} className={styles.barNumbers}>
-                  <ol className={styles.steps}>
-                    {questions.map((q, index) => {
-                      const done = counts(q.questionId);
-                      return (
-                        <li key={q.questionId}>
-                          <button
-                            type="button"
-                            className={styles.step}
-                            data-done={done || undefined}
-                            aria-current={index === step ? 'step' : undefined}
-                            aria-label={
-                              done
-                                ? t('player.nav.questionAnswered', { n: q.number })
-                                : t('player.nav.questionUnanswered', { n: q.number })
-                            }
-                            onClick={() => goTo(index)}
-                          >
-                            {q.number}
-                          </button>
-                        </li>
-                      );
-                    })}
-                    <li>
-                      <button
-                        type="button"
-                        className={`${styles.step} ${styles.summaryStep}`}
-                        aria-current={onSummary ? 'step' : undefined}
-                        aria-label={t('player.nav.summary')}
-                        onClick={() => goTo(total)}
-                      >
-                        {t('player.nav.summaryShort')}
-                      </button>
-                    </li>
-                  </ol>
+                <nav aria-label={t('player.nav.label')} className={`${styles.barNumbers} ${styles.attemptNumbers}`}>
+                  <div ref={numbersRef} className={styles.numbersScroll}>
+                    <ol className={styles.steps}>
+                      {questions.map((q, index) => {
+                        const done = counts(q.questionId);
+                        return (
+                          <li key={q.questionId}>
+                            <button
+                              type="button"
+                              className={styles.step}
+                              data-done={done || undefined}
+                              aria-current={index === step ? 'step' : undefined}
+                              aria-label={
+                                done
+                                  ? t('player.nav.questionAnswered', { n: q.number })
+                                  : t('player.nav.questionUnanswered', { n: q.number })
+                              }
+                              onClick={() => goTo(index)}
+                            >
+                              {q.number}
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ol>
+                  </div>
+                  {/* Outside what scrolls: the way to the summary is always in sight (#999). */}
+                  <button
+                    type="button"
+                    className={`${styles.step} ${styles.summaryStep}`}
+                    aria-current={onSummary ? 'step' : undefined}
+                    aria-label={t('player.nav.summary')}
+                    onClick={() => goTo(total)}
+                  >
+                    {t('player.nav.summaryShort')}
+                  </button>
                 </nav>
 
                 <div className={`${styles.barActions} ${styles.attemptActions}`}>

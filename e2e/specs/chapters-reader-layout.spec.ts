@@ -183,7 +183,9 @@ for (const scheme of ['light', 'dark'] as const)
         const [prev, next] = [await box(links.nth(0)), await box(links.nth(1))];
         expect(Math.abs(prev.y - next.y)).toBeLessThan(1); // #255: same row, same height
         expect(Math.abs(prev.height - next.height)).toBeLessThan(1);
-        expect((await box(nav(page))).y).toBeGreaterThanOrEqual(scene.y + scene.height);
+        // At the page's end the scene has left with the text (measured there anew): the bar never lies on it.
+        const left = await box(model(page));
+        expect((await box(nav(page))).y).toBeGreaterThanOrEqual(left.y + left.height);
       },
     );
   });

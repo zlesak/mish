@@ -434,6 +434,7 @@ function ViewerScene(
                   color={highlight?.color}
                   textureName={rowTexture}
                   note={rowNote}
+                  failed={!!notDrawn}
                   onFocusArea={canFocusArea && highlight && !toolsOff ? () => void focusArea() : undefined}
                   onClear={
                     props.areaList !== 'hidden' && !toolsOff

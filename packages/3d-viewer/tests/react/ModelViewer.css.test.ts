@@ -164,3 +164,22 @@ describe('the row of the selection in the small scene (#999)', () => {
     expect(text).toMatch(/^[^}]*overflow: hidden;\s*text-overflow: ellipsis;\s*white-space: nowrap;/);
   });
 });
+
+describe('the viewer’s notes in a quiz’s box for the model (#999)', () => {
+  it('are in the stage’s ink in a low window too', () => {
+    const css = fs.readFileSync(path.join(__dirname, '../../src/react/ModelViewer.module.css'), 'utf8');
+    expect(css).toMatch(
+      /\n:global\(:is\(\[data-stage\], \[data-scene-slot\]\)\) \.viewer > :is\(\.hint, \.correctNote\) \{\s*color: var\(--mish-color-on-stage\);/,
+    );
+  });
+});
+
+describe('the row of the selection of a question on a phone (#999)', () => {
+  it('is a small chip whose words are still read; a failure is shown', () => {
+    const css = fs.readFileSync(path.join(__dirname, '../../src/react/SpecimenPanel.module.css'), 'utf8');
+    expect(css).toMatch(
+      /\[data-scene-slot\]\) \.row:not\(\[data-failed\], :has\(\.rowNote\)\) \.rowText \{[^}]*clip-path: inset\(50%\);/,
+    );
+    expect(css).not.toMatch(/\.rowText \{[^}]*display: none/);
+  });
+});

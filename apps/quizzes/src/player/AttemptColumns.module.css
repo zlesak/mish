@@ -203,7 +203,11 @@
   }
 
   .main [data-scene-slot] {
-    block-size: clamp(14.5rem, calc(100svh - 25.5rem - var(--mish-cookie-bar-height, 0rem)), 40rem);
+    block-size: clamp(
+      max(11rem, 14.5rem - var(--mish-cookie-bar-height, 0rem)),
+      calc(100svh - 25.5rem - var(--mish-cookie-bar-height, 0rem)),
+      40rem
+    );
   }
 
   .main [data-scene-slot] > * > * {
@@ -216,7 +220,11 @@
 
   .main [data-scene-slot]:has([data-viewer-state] > p) {
     block-size: auto;
-    min-block-size: clamp(14.5rem, calc(100svh - 25.5rem - var(--mish-cookie-bar-height, 0rem)), 40rem);
+    min-block-size: clamp(
+      max(11rem, 14.5rem - var(--mish-cookie-bar-height, 0rem)),
+      calc(100svh - 25.5rem - var(--mish-cookie-bar-height, 0rem)),
+      40rem
+    );
   }
 }
 
@@ -405,6 +413,15 @@
   .main [data-scene-slot] {
     inline-size: min(100%, 26rem);
     margin-inline: auto;
+  }
+}
+
+/* While the cookie strip takes its part of a phone or a low window, the foot flows under the text: stuck above the strip
+   it would lie over the letters (#999). The page's style says when the strip is there (the shell sets its height). */
+@media screen and (width < 64rem) and (height < 45rem) {
+  /* stylelint-disable-next-line selector-pseudo-class-no-unknown -- CSS Modules :global, the shell's cookie strip */
+  :global(html[style*='--mish-cookie-bar-height']) .layout[data-model] .foot {
+    position: static;
   }
 }
 
