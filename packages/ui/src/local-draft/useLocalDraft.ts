@@ -381,6 +381,23 @@ export function useLocalDraft<T>(options: UseLocalDraftOptions<T>): LocalDraft {
     };
   }, []);
 
+  // A save that moved the text to its new item (#1050) may end with the `keep` or `clear` of a render before the move.
+  const latestKey = () => (storedRef.current.sub === sub && storedRef.current.key) || key;
+  /** The last `keep` of a saved text failed: the moved record may be all there is of it, so `clear` leaves it. */
+  const unkeptRef = useRef(false);
+
+  /** Removes the moved record if this editor wrote it; one of another tab stays. */
+  const removeMoved = async (at: string) => {
+    try {
+      await store?.change([at], ([record]) =>
+        record && writtenRef.current.has(record.savedAt) ? [[at, undefined]] : [],
+      );
+      await removeParked(at);
+    } catch (error) {
+      logDraftFailure('delete', error);
+    }
+  };
+
   /** Another editor's text, which this one must not write over. */
   const isForeign = (held: DraftRecord) => !writtenRef.current.has(held.savedAt) && !same(held.body, bodyRef.current);
 
@@ -488,16 +505,17 @@ export function useLocalDraft<T>(options: UseLocalDraftOptions<T>): LocalDraft {
       if (timerRef.current !== undefined) clearTimeout(timerRef.current);
       timerRef.current = undefined;
       if (!key) return;
-      // A save that moved the text to its new item (#1050) may end with the `clear` of a render before the move.
-      const now = storedRef.current;
-      for (const of of new Set([key, now.sub === sub ? now.key! : key])) {
-        void remove(of, leftAtRef.current);
-        void removeParked(of, offered);
-      }
+      void remove(key, leftAtRef.current);
+      void removeParked(key, offered);
+      const moved = latestKey()!;
+      if (moved !== key && !unkeptRef.current) void removeMoved(moved);
     },
     keep: async (saved) => {
       const { dirty: unsaved, now } = latestRef.current;
-      if (!store || !key || closedRef.current || !unsaved) return false;
+      // An open editor goes on as its render has it; one that was left has its text where the latest one put it.
+      const own = leftAtRef.current === undefined ? key : latestKey();
+      if (saved) unkeptRef.current = true;
+      if (!store || !key || !own || closedRef.current || !unsaved) return false;
       try {
         const left = leftAtRef.current !== undefined;
         if (!saved && !left) {
@@ -506,14 +524,14 @@ export function useLocalDraft<T>(options: UseLocalDraftOptions<T>): LocalDraft {
           clearTimeout(timerRef.current);
           return write(true);
         }
-        const to = saved ? draftKey(latestRef.current.sub, latestRef.current.kind, saved.id) : key;
-        const aside = parkedKey(key, wroteRef.current);
+        const to = saved ? draftKey(latestRef.current.sub, latestRef.current.kind, saved.id) : own;
+        const aside = parkedKey(own, wroteRef.current);
         let stored: { from: string; at: string; record: DraftRecord } | undefined;
-        await store.change([key, aside, to], ([held, parked, there]) => {
+        await store.change([own, aside, to], ([held, parked, there]) => {
           // Where the text of this editor is: under its key, or set aside by an editor opened since.
           const mine =
             held && same(held.body, bodyRef.current)
-              ? { at: key, record: held }
+              ? { at: own, record: held }
               : parked && same(parked.body, bodyRef.current)
                 ? { at: aside, record: parked }
                 : undefined;
@@ -533,7 +551,7 @@ export function useLocalDraft<T>(options: UseLocalDraftOptions<T>): LocalDraft {
           } as const;
           // In place of a set-aside copy of this entity; under its key unless another editor's text is there.
           const at =
-            mine && mine.at !== key && to === key
+            mine && mine.at !== own && to === own
               ? mine.at
               : there && isForeign(there) && !same(there.body, record.body)
                 ? parkedKey(to, savedAt)
@@ -548,6 +566,7 @@ export function useLocalDraft<T>(options: UseLocalDraftOptions<T>): LocalDraft {
           ];
         });
         if (!stored) return false;
+        unkeptRef.current = false;
         // A "new" editor opened meanwhile offers the old text: saving it there would create it twice.
         const { from, at, record } = stored;
         if (from !== at) for (const told of changed) told(from);

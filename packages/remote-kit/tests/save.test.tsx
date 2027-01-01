@@ -2,15 +2,12 @@
 // The shared parts of a form's save (#884): one at a time, and what is said after the form was left.
 import { renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { ApiError } from '@mish/api-client';
 import { showToast } from '@mish/ui/toast';
-import { toastSaved, useSaveRun, warnLeftSave, warnLeftStore } from '../src/save';
+import { toastSaved, useSaveRun, warnLeftStore } from '../src/save';
 import type { SaveFailure } from '../src/storeItem';
 
 vi.mock('@mish/ui/toast', () => ({ showToast: vi.fn() }));
 beforeEach(() => void vi.mocked(showToast).mockClear());
-
-const refusal = (status: number, code: string) => new ApiError({ type: 'x', title: code, status, code });
 
 describe('useSaveRun', () => {
   it('does nothing for a press while a save runs, and takes the next one after it, a failed one too', async () => {
@@ -31,19 +28,6 @@ describe('useSaveRun', () => {
 });
 
 describe('the message of a save after its form was left', () => {
-  const texts = { notSaved: 'not saved', saveUnknown: 'unknown', saveConflict: 'conflict' };
-
-  it.each([
-    ['a refusal', refusal(403, 'NOT_PERMITTED'), true, 'not saved'],
-    ['a version conflict', refusal(409, 'VERSION_CONFLICT'), true, 'conflict'],
-    ['no answer', new TypeError('Failed to fetch'), true, 'unknown'],
-    ['a server error', refusal(500, 'INTERNAL_ERROR'), true, 'unknown'],
-    ['a failure before anything was sent', new TypeError('Failed to fetch'), false, 'not saved'],
-  ])('%s', (_, error, sent, title) => {
-    warnLeftSave(error, sent, texts, 'Kost');
-    expect(showToast).toHaveBeenCalledWith({ tone: 'warning', title, description: 'Kost' });
-  });
-
   it('a success names what was saved only once the form is gone', () => {
     toastSaved('Saved', true, 'Kost');
     toastSaved('Saved', false, 'Kost');

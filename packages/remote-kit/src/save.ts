@@ -1,7 +1,6 @@
 // What the saving of chapters, models and quizzes does alike (#884): one save of a form at a time, and the messages of a
 // save that ends after the form was left. The workflows, their texts and what is kept in the browser stay with the forms.
 import { useState } from 'react';
-import { isApiError, isUnanswered } from '@mish/api-client';
 import { showToast } from '@mish/ui/toast';
 import type { SaveFailure } from './storeItem';
 
@@ -37,20 +36,8 @@ export interface LeftSaveTexts {
   saveConflict: string;
 }
 
-/** The warning of a save that failed after its form was left; `sent` = the write itself left the browser. */
-export function warnLeftSave(error: unknown, sent: boolean, texts: LeftSaveTexts, description: string) {
-  const title = !sent
-    ? texts.notSaved
-    : isUnanswered(error)
-      ? texts.saveUnknown
-      : isApiError(error) && error.code === 'VERSION_CONFLICT'
-        ? texts.saveConflict
-        : texts.notSaved;
-  warnLeft(title, description);
-}
-
 /**
- * The warning of a failed `storeItem` after its form was left. It says no more than `failure` knows: "not saved" only
+ * The warning of a save that failed after its form was left (`storeItem`'s outcome, or a form's own `failureOf`). It says no more than `failure` knows: "not saved" only
  * when nothing was sent or the server said no.
  */
 export function warnLeftStore(

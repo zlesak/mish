@@ -8,6 +8,7 @@ import { focusManager, onlineManager } from '@tanstack/react-query';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi, onTestFinished } from 'vitest';
 import { getGetModelQueryKey, getGetModelQueryOptions } from '@mish/api-client/models';
 import { followOperation, uploadFile } from '@mish/api-client';
+import { getAuthClient } from '@mish/auth';
 import { problemMessage, type I18n } from '@mish/i18n';
 import { LEAVE_GUARD_CHECK_EVENT } from '@mish/ui/leave-guard';
 import { SAME_PAGE_STATE } from '@mish/ui/page';
@@ -2041,6 +2042,49 @@ describe('a save that ends after the author left the form (#574)', () => {
       return request.open;
     };
 
+    it('a create already done, not named: not known (#1050)', async () => {
+      const open = holding('POST', '/api/models', status(409, 'REQUEST_ALREADY_DONE'));
+      await createAndLeave(open, () => expect(calls('POST', '/api/models')).toBe(1));
+      expect(toasts()).toStrictEqual(warning('form.left.saveUnknown', 'Koule'));
+    });
+
+    it('an edit without an answer, then signed out: not known (#1050)', async () => {
+      const open = holding('PUT', '/api/models/m9', () => {
+        api.mockImplementation(status(401, 'UNAUTHENTICATED'));
+        return lost();
+      });
+      const user = await openStored();
+      await user.type(await nameField(), '!');
+      await press(user, 'form.save');
+      await waitFor(() => expect(calls('PUT', '/api/models/m9')).toBe(1));
+      await leaveAndFinish(user, open);
+      // The author closes the dialog of the ended sign-in: the waiting read gets its 401.
+      await act(async () => {
+        getAuthClient().dismissReauthentication();
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      });
+      await fakeAuth(tokensFor('alice-sub', ['student', 'teacher'], 'alice')).restore();
+      expect(toasts()).toStrictEqual(warning('form.left.saveUnknown', 'Koule!'));
+    });
+
+    it('an earlier lost edit that cannot be read before the next one: not known (#1050)', async () => {
+      api.mockImplementation((input, init) => {
+        const path = new URL(String(input), 'https://app').pathname;
+        const method = init?.method ?? 'GET';
+        if (path === '/api/models/m9' && method === 'PUT') return lost();
+        return path === '/api/models/m9' && calls('PUT', path) > 0 ? outage() : real(input, init);
+      });
+      const user = await openStored();
+      await user.type(await nameField(), '!');
+      await press(user, 'form.save');
+      await screen.findByText(t('form.left.saveUnknown'));
+      const open = holding('GET', '/api/models/m9', outage);
+      await press(user, 'form.save');
+      await leaveAndFinish(user, open);
+      expect(toasts()).toStrictEqual(warning('form.left.saveUnknown', 'Koule!'));
+      expect(calls('PUT', '/api/models/m9')).toBe(1);
+    });
+
     it.each<[Outcome, string]>([
       ['failed', 'form.left.filesFailed'],
       ['superseded', 'form.left.filesUnknown'],
@@ -2104,6 +2148,25 @@ describe('a save that ends after the author left the form (#574)', () => {
       await leaveAndFinish(user, open);
       expect(calls('PUT', '/api/models/m9')).toBe(0);
       expect(toasts()).toStrictEqual(warning('form.left.notSaved', 'Koule'));
+    });
+
+    it('the preview of new files after a lost edit gets no answer: not known (#1050)', async () => {
+      api.mockImplementation((input, init) => {
+        const path = new URL(String(input), 'https://app').pathname;
+        const method = init?.method ?? 'GET';
+        if (path === '/api/models/m9' && method === 'PUT') return lost();
+        return path === '/api/models/m9' && calls('PUT', path) > 0 ? lost() : real(input, init);
+      });
+      const user = await openStored();
+      await user.type(await nameField(), '!');
+      await press(user, 'form.save');
+      await screen.findByText(t('form.left.saveUnknown'));
+      const open = holding('POST', '/api/models/m9/impact', lost);
+      await addImage(user);
+      await press(user, 'form.save');
+      await waitFor(() => expect(calls('POST', '/api/models/m9/impact')).toBe(1));
+      await leaveAndFinish(user, open);
+      expect(toasts()).toStrictEqual(warning('form.left.saveUnknown', 'Koule!'));
     });
 
     it('the read before a save after a lost publish gets no answer: the edit is not saved', async () => {

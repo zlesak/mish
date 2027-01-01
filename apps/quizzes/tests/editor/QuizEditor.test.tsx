@@ -3364,6 +3364,38 @@ describe('a create without an answer: the next save finds out what happened (#64
     expect([...drafts.store!.data.keys()]).toEqual([]);
   });
 
+  it.each([
+    ['the save works', 'bar.saveDraft', (): void => undefined, 2],
+    ['the publish works', 'bar.publish', (): void => undefined, 3],
+    ['the publish is refused', 'bar.publish', () => (replies.publish = () => problem(422, 'X')), 2],
+    ['the publish meets a change', 'bar.publish', () => (replies.publish = () => problem(409, 'VERSION_CONFLICT')), 2],
+  ] as const)(
+    'typed over the found quiz, left, then %s: the typed text is kept (#1050)',
+    async (_, button, how, version) => {
+      await fillAndSave();
+      enter(nameField(), ' dál');
+      how();
+      const update = replies.update;
+      let release!: () => void;
+      const held = new Promise<void>((resolve) => (release = resolve));
+      replies.update = () => held.then(update) as unknown as Response;
+      await user().click(screen.getByRole('button', { name: t(button) }));
+      await waitFor(() => expect(currentLocation()).toBe('/quizzes/new1/edit'));
+      await waitFor(() => expect(puts()).toHaveLength(1));
+      enter(nameField(), ' a víc');
+      await act(async () => void (await goTo('/models')));
+      await act(async () => {
+        release();
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      });
+      expect(drafts.store!.data.get('alice-sub:quiz:new1')).toMatchObject({
+        baseVersion: version,
+        body: { name: 'Nový dál a víc' },
+        kept: true,
+      });
+    },
+  );
+
   /** #1050: the save is left while its create is on the way; `how` answers it then. */
   async function leftDuring(count: number, how: () => void, save_: () => unknown) {
     let release!: () => void;

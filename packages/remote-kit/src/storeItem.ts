@@ -85,8 +85,8 @@ export type StoreOutcome<T> =
       found: T | undefined;
     };
 
-/** `open`: a request that may have stored something is still unaccounted for. */
-function failureOf(error: unknown, sent: boolean, open: boolean): SaveFailure {
+/** `open`: a request that may have stored something is still unaccounted for. Also for a form with requests of its own. */
+export function failureOf(error: unknown, sent: boolean, open: boolean): SaveFailure {
   if (isApiError(error) && error.code === 'VERSION_CONFLICT') return { known: 'conflict' };
   if (isApiError(error) && error.status === 422 && error.errors?.length)
     return { known: 'refused', code: error.code, reasons: error.errors };

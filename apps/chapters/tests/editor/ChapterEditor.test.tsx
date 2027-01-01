@@ -760,6 +760,61 @@ describe('creating a chapter (#25, #50)', () => {
     expect([...drafts.store!.data.keys()]).toEqual([]);
   }, 30_000);
 
+  it.each([
+    ['the save works', false, 200, 'VALIDATION_FAILED', 2],
+    ['the publish works', true, 200, 'VALIDATION_FAILED', 3],
+    ['the publish is refused', true, 422, 'VALIDATION_FAILED', 2],
+    ['the publish meets a change', true, 409, 'VERSION_CONFLICT', 2],
+  ] as const)(
+    'typed over the found chapter, left, then %s: the typed text is kept (#1050)',
+    async (_, publish, status, code, version) => {
+      lostCreates = 1;
+      publishStatus = status;
+      publishCode = code;
+      const usual = fetchSpy.getMockImplementation()!;
+      onTestFinished(() => void fetchSpy.mockImplementation(usual));
+      let release!: () => void;
+      const held = new Promise<void>((resolve) => (release = resolve));
+      fetchSpy.mockImplementation(async (input, init) => {
+        const response = await usual(input, init);
+        if (init?.method === 'PUT') await held;
+        return response;
+      });
+      const name = () => screen.getByRole('textbox', { name: new RegExp(t('editor.basics.name')) });
+      const press = async () => {
+        await user().click(
+          screen.getByRole('button', { name: t(publish ? 'editor.actions.publish' : 'editor.actions.saveDraft') }),
+        );
+        if (!publish) return;
+        const dialog = await screen.findByRole('dialog', { name: t('editor.publishDialog.title') });
+        await within(dialog).findByText(i18n.t('access:publish.quizzes'));
+        await user().click(within(dialog).getByRole('button', { name: t('editor.publishDialog.confirm') }));
+      };
+      await openNew();
+      await user().type(name(), 'Femur');
+      await type(threeSubchapters());
+      await pickModel(t('editor.models.main'), 'Stehenní kost');
+      await user().click(screen.getByRole('button', { name: t('editor.actions.saveDraft') }));
+      await screen.findByRole('alert');
+      await user().type(name(), ' dál');
+      await press();
+      await waitFor(() => expect(sent('PUT', '/api/chapters/new1')).toHaveLength(1));
+      await waitFor(() => expect(currentLocation()).toBe('/chapters/new1/edit'));
+      await user().type(name(), ' a víc');
+      await act(async () => void (await goTo('/chapters')));
+      await act(async () => {
+        release();
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      });
+      expect(drafts.store!.data.get('alice-sub:chapter:new1')).toMatchObject({
+        baseVersion: version,
+        body: { name: 'Femur dál a víc' },
+        kept: true,
+      });
+    },
+    30_000,
+  );
+
   it('empty name, empty content and a link to a missing area block saving: nothing is sent (mishappfrontend#79)', async () => {
     await openNew();
     const u = user();

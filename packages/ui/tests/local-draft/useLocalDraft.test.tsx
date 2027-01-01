@@ -88,6 +88,43 @@ describe('useLocalDraft', () => {
     await waitFor(() => expect([...store.data.keys()]).toEqual([]));
   });
 
+  it('#1050: clear() of an earlier render leaves the record of another person’s key', async () => {
+    const store = createMemoryStore();
+    const props = { store, current: { text: 'a' }, dirty: true };
+    const { rerender } = render(<Harness {...props} />);
+    const pressed = api;
+    rerender(<Harness {...props} sub="u2" />);
+    await act(() => vi.advanceTimersByTimeAsync(5000));
+    await act(async () => pressed.clear());
+    expect(store.data.has('u2:chapter:new')).toBe(true);
+  });
+
+  it('#1050: clear() of an earlier render leaves a record another tab wrote for the item', async () => {
+    const store = createMemoryStore();
+    const props = { store, current: { text: 'a' }, dirty: false, offerEnabled: false };
+    const { rerender } = render(<Harness {...props} />);
+    const pressed = api;
+    rerender(<Harness {...props} id="c1" server={{ version: 1, updated: null }} />);
+    await store.put('u1:chapter:c1', { baseVersion: 1, savedAt: NOW + 1, body: { text: 'other tab' } });
+    await act(async () => pressed.clear());
+    expect(store.data.get('u1:chapter:c1')?.body).toEqual({ text: 'other tab' });
+  });
+
+  it('#1050: a saved text that could not be kept leaves the moved record to clear()', async () => {
+    const store = createMemoryStore();
+    const { rerender, unmount } = render(<Harness store={store} current={{ text: 'a' }} dirty offerEnabled={false} />);
+    const pressed = api;
+    const moved = { id: 'c1', server: { version: 1, updated: null }, offerEnabled: false };
+    rerender(<Harness store={store} current={{ text: 'ab' }} dirty {...moved} />);
+    await act(async () => {});
+    unmount();
+    await act(async () => {});
+    vi.spyOn(store, 'change').mockRejectedValueOnce(new Error('QuotaExceededError'));
+    await act(async () => expect(await pressed.keep({ id: 'c1', version: 2 })).toBe(false));
+    await act(async () => pressed.clear());
+    expect(store.data.get('u1:chapter:c1')?.body).toEqual({ text: 'ab' });
+  });
+
   it('NAV-007: writes nothing without a user id', async () => {
     const store = createMemoryStore();
     render(<Harness store={store} current={{ text: 'a' }} dirty sub={undefined} />);
