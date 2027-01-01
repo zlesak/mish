@@ -63,7 +63,7 @@
             "items": []
           },
           {
-            "content": "Pod ním je seznam <b>Oblasti modelu</b>: oblast v něm vyberte, nebo nejdřív napište část názvu; ve scéně se zvýrazní. Dole ve scéně se ukáže řádek s barvou a názvem vybrané oblasti; tlačítky v něm na oblast pohled zaměříte a křížkem výběr zrušíte. Oblast jde vybrat i kliknutím přímo do modelu. Kamera se natočí tak, aby bylo oblast vidět jako část modelu (když je dobře vidět z výchozího nebo současného pohledu, ten zůstane); volbou stejné oblasti znovu se k ní vrátíte. Když zobrazená textura pojmenované oblasti nemá, panel to napíše. Panel zavře klávesa Escape; panel i řádek fungují i na celé obrazovce. Na telefonu se seznam po výběru zavře, aby byl vidět model.",
+            "content": "Pod ním je seznam <b>Oblasti modelu</b>: oblast v něm vyberte, nebo nejdřív napište část názvu; ve scéně se zvýrazní. Dole ve scéně se ukáže řádek s barvou a názvem vybrané oblasti; tlačítky v něm na oblast pohled zaměříte a křížkem výběr zrušíte. Oblast jde vybrat i kliknutím přímo do modelu. Kamera se natočí tak, aby bylo oblast vidět jako část modelu (když je dobře vidět z výchozího nebo současného pohledu, ten zůstane); volbou stejné oblasti znovu se k ní vrátíte. Vede-li odkaz na oblast, kterou model už nemá, stránka to napíše a model otevře bez vybrané oblasti. Když zobrazená textura pojmenované oblasti nemá, panel to napíše. Panel zavře klávesa Escape; panel i řádek fungují i na celé obrazovce. Na telefonu se seznam po výběru zavře, aby byl vidět model.",
             "meta": {},
             "items": []
           },

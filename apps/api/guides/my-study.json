@@ -36,7 +36,7 @@
         },
         "items": [
           {
-            "content": "<b>Co si zopakovat</b> nabídne tipy podle vašeho posledního výsledku v každém kvízu: kapitolu, kterou si zopakovat, a oblast modelu, kterou si prohlédnout. Tlačítka <b>Otevřít kapitolu</b> a <b>Otevřít model</b> vás tam zavedou; model se otevře rovnou s tou oblastí vybranou. Berte je jako pomůcku, ne jako hodnocení.",
+            "content": "<b>Co si zopakovat</b> nabídne tipy podle vašeho posledního výsledku v každém kvízu: kapitolu, kterou si zopakovat, a oblast modelu, kterou si prohlédnout. Tlačítka <b>Otevřít kapitolu</b> a <b>Otevřít model</b> vás tam zavedou; model se otevře rovnou s tou oblastí vybranou; když ji model mezitím ztratil, stránka to napíše. Berte je jako pomůcku, ne jako hodnocení.",
             "meta": {},
             "items": []
           },

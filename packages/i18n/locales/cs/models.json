@@ -188,7 +188,8 @@
       "areas": "Problémové oblasti",
       "selections": "Výběry studentů"
     },
-    "backToList": "Zpět na modely"
+    "backToList": "Zpět na modely",
+    "areaGone": "Oblast „{area}“ tento model nemá. Model je otevřený bez vybrané oblasti."
   },
   "conflict": {
     "title": "Model se mezitím změnil",

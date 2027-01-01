@@ -188,7 +188,8 @@
       "areas": "Problem areas",
       "selections": "Student selections"
     },
-    "backToList": "Back to models"
+    "backToList": "Back to models",
+    "areaGone": "This model has no area “{area}”. It is open with no area chosen."
   },
   "conflict": {
     "title": "The model has changed meanwhile",
