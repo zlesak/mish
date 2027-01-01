@@ -2847,4 +2847,8 @@ describe('the quiet check of the form (#994)', () => {
     await waitFor(() => expect(screen.queryByText(t('form.blocked'))).toBeNull());
     expect(document.activeElement).toBe(draft);
   });
+
+  it('with errors the line of the check says only the errors', () => {
+    expect(t('form.checkSummary', { errors: 2, warnings: 0 })).toBe('2 chyby brání uložení');
+  });
 });

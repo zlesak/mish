@@ -46,6 +46,14 @@ export interface QuizEditorProps {
   reloaded?: boolean;
 }
 
+/** Opens the list of the check and takes the keyboard to its button. */
+function showWholeList(panelId: string) {
+  const toggle = document.getElementById(panelId)?.querySelector<HTMLButtonElement>('[data-stop="toggle"] button');
+  if (toggle?.getAttribute('aria-expanded') === 'false') toggle.click();
+  toggle?.focus();
+  toggle?.scrollIntoView?.({ block: 'start' });
+}
+
 /**
  * The quiz editor (#90, board KvizEditor): basics, the six question types, Kontrola from quiz-core, saving as a draft or
  * publishing, version conflicts (QZ-033) and leaving with unsaved changes. The rules are quiz-core's (`check.ts`); the
@@ -99,6 +107,7 @@ function QuizEditorForm(props: FormProps) {
   const editing = quiz !== undefined;
   const published = quiz?.state === 'published';
   const whoId = useId();
+  const checkId = useId();
   const arriveAt = (useLocation().state as Partial<typeof JOIN_STATE> | null)?.field;
 
   const form = useQuizDraft({ quiz, restored });
@@ -171,7 +180,8 @@ function QuizEditorForm(props: FormProps) {
   if (!check.modelsReady)
     items.push({
       id: 'models-checking',
-      severity: 'ok',
+      // Nothing was passed: neutral, also for a reader.
+      severity: 'info',
       text: check.modelsUnknown ? t('check.modelsUnknown') : t('check.checkingModels'),
       keep: true,
     });
@@ -297,6 +307,7 @@ function QuizEditorForm(props: FormProps) {
         ) : null}
 
         <CheckPanel
+          id={checkId}
           title={t('check.title')}
           items={items}
           summary={(counts) => t('check.summary', counts)}
@@ -306,6 +317,7 @@ function QuizEditorForm(props: FormProps) {
             error: t('check.severity.error'),
             warning: t('check.severity.warning'),
             ok: t('check.severity.ok'),
+            info: t('check.severity.info'),
           }}
           hint={t('check.hint')}
         />
@@ -365,6 +377,7 @@ function QuizEditorForm(props: FormProps) {
                     findings={blockedFindings}
                     otherwise={blockedFindings.length > 0 ? '' : errorText(saveError)}
                     onShow={focus.showFinding}
+                    onShowAll={() => showWholeList(checkId)}
                   />
                 ) : null}
               </>

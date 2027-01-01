@@ -46,7 +46,7 @@
   },
   "check": {
     "title": "⟦Kóóňťřóláá⟧",
-    "summary": "⟦{errors,plural,one{# čhýýbá břááňí ůůlóžěěňí} few{# čhýýbý břááňí ůůlóžěěňí} other{# čhýýb břáňíí ůlóóžěňíí} =0{Běěž čhýb}} · {warnings,plural,one{# věěč břáňíí půblííkóvááňí} few{# věěčí břááňí půůblíkóóváňíí} other{# věěčí břááňí půůblíkóóváňíí} =0{půůblíkóóváť jďěě}}⟧",
+    "summary": "⟦{errors,plural,one{# čhýýbá břááňí ůůlóžěěňí} few{# čhýýbý břááňí ůůlóžěěňí} other{# čhýýb břáňíí ůlóóžěňíí} =0{Běěž čhýb}}{warnings,plural,one{ · # věěč břáňíí půblííkóvááňí} few{ · # věěčí břááňí půůblíkóóváňíí} other{ · # věěčí břááňí půůblíkóóváňíí} =0{}}⟧",
     "hint": "⟦Ďóókůď jšóóů ťůů čhýbýý, kvíž ňěějďě ůůlóžííť. Ťó, čóó břáňíí jěň půůblíkóóváňíí, ňěbřááňí ůůlóžěěňí kóóňčěpťůů.⟧",
     "goTo": "⟦ŮŮkážááť⟧",
     "checkingModels": "⟦Kóóňťřólůůjí móóďělýý óťáážěk š óóžňáčěěňím ňáá móďěělů…⟧",
@@ -54,7 +54,8 @@
     "severity": {
       "error": "⟦Čhýýbá:⟧",
       "warning": "⟦ŮŮpóžóóřňěňíí:⟧",
-      "ok": "⟦V póóřáďkůů:⟧"
+      "ok": "⟦V póóřáďkůů:⟧",
+      "info": "⟦ÍÍňfóřmááčě:⟧"
     },
     "modelsUnknown": "⟦Móóďělýý óťáážěk š óóžňáčěěňím ňáá móďěělů šěě žáťíím ňěpóóďářííló óóvěřííť, óvěěří jěě šěřvěěř pří ůůlóžěěňí.⟧",
     "list": "⟦Čěělý šěěžňám⟧",
@@ -70,7 +71,8 @@
   "blocked": {
     "titleSave": "⟦Kvííž ňějďěě ůlóóžíť⟧",
     "titlePublish": "⟦Kvííž ňějďěě půblííkóvááť⟧",
-    "text": "⟦ÓÓpřávťěě óžňááčěňéé pólóóžký áá žkůšťěě ťó žňóóvů.⟧"
+    "text": "⟦ÓÓpřávťěě óžňááčěňéé pólóóžký áá žkůšťěě ťó žňóóvů.⟧",
+    "more": "⟦áá {count,plural,one{# ďáálší} few{# ďáálší} other{# ďáálšíčh}}⟧"
   },
   "saveFailed": "⟦Kvííž šě ňěěpóďáářílóó ůlóóžíť⟧",
   "publishConflict": {

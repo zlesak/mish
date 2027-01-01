@@ -363,10 +363,15 @@ function ChapterEditorForm(props: FormProps) {
   // Ids of the listed findings: the same one keeps its id while others before it come and go.
   const seen = new Map<string, number>();
   const checkItem = (f: EditorFinding): CheckItem => {
+    const panel = `${baseId}-${MODELS_ANCHOR}`;
+    const row = () => modelRowId(panel, f.blockId ?? '');
     const modelLink =
       f.code === 'SUBCHAPTER_WITHOUT_MODEL' || f.code === 'CHAPTER_MAIN_MODEL_MISSING'
-        ? // eslint-disable-next-line react-hooks/refs -- the editor is reached on press, not during render
-          { label: t('editor.check.assign'), onPress: () => toModels(f.blockId, `${baseId}-${MODELS_ANCHOR}`) }
+        ? {
+            label: t('editor.check.assign'),
+            // eslint-disable-next-line react-hooks/refs -- the editor is reached on press, not during render
+            onPress: () => toModels(f.blockId, f.code === 'SUBCHAPTER_WITHOUT_MODEL' ? row() : panel),
+          }
         : undefined;
     const blockLink = f.blockId
       ? // eslint-disable-next-line react-hooks/refs -- the editor is reached on press, not during render
@@ -377,7 +382,7 @@ function ChapterEditorForm(props: FormProps) {
       f.code === 'MAIN_AREA_MISSING'
         ? {
             label: t('editor.check.goTo'),
-            onPress: () => toModels(f.blockId ?? '', modelRowId(`${baseId}-${MODELS_ANCHOR}`, f.blockId ?? '')),
+            onPress: () => toModels(f.blockId ?? '', row()),
           }
         : undefined;
     const field =

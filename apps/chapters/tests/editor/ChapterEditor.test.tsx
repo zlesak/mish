@@ -4550,9 +4550,18 @@ describe('editing by subchapter (CH-060)', () => {
     await show('s3');
     await openList();
     const assign = await screen.findAllByRole('button', { name: t('editor.check.assign') });
+    // A frame that comes after the render, as in a browser (this file's frames run at once).
+    vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => window.setTimeout(() => cb(0), 20));
     await user().click(assign[0]!);
     expect(editor.shownBlocks).toEqual(['s1']);
     expect(rows()).toEqual(['main', 's1']);
+    // At the subchapter's row, not at the whole panel.
+    await waitFor(() => expect((document.activeElement as HTMLElement).dataset['row']).toBe('s1'));
+    vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => (cb(0), 0));
+  });
+
+  it('with errors the line of the check says only the errors', () => {
+    expect(t('editor.check.summary', { errors: 2, warnings: 0 })).toBe('2 chyby brání uložení');
   });
 
   it('keeps the way of editing when the local draft is restored', async () => {

@@ -228,7 +228,7 @@
     "files": "⟦{count,plural,one{# šóóůbóóř} few{# šóóůbóóřý} other{# šóóůbóóřů}} · {size}⟧",
     "sizeMb": "⟦{size} MB⟧",
     "sizeKb": "⟦{size} kB⟧",
-    "checkSummary": "⟦{errors,plural,one{# čhýýbá břááňí ůůlóžěěňí} few{# čhýýbý břááňí ůůlóžěěňí} other{# čhýýb břáňíí ůlóóžěňíí} =0{Běěž čhýb}} · {warnings,plural,one{# ůůpóžóóřňěňíí} few{# ůůpóžóóřňěňíí} other{# ůůpóžóóřňěňíí}}⟧",
+    "checkSummary": "⟦{errors,plural,one{# čhýýbá břááňí ůůlóžěěňí} few{# čhýýbý břááňí ůůlóžěěňí} other{# čhýýb břáňíí ůlóóžěňíí} =0{Běěž čhýb}}{warnings,plural,one{ · # ůůpóžóóřňěňíí} few{ · # ůůpóžóóřňěňíí} other{ · # ůůpóžóóřňěňíí} =0{}}⟧",
     "checking": "⟦{count,plural,one{Kóóňťřólůůjí # šóóůbóóř} few{Kóóňťřólůůjí # šóóůbóóřý} other{Kóóňťřólůůjí # šóóůbóóřů}}⟧",
     "saveDraft": "⟦ŮŮlóžííť jákóó kóňčěěpť⟧",
     "save": "⟦ŮŮlóžííť žměňýý⟧",

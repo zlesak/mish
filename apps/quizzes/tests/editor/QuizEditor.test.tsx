@@ -2062,6 +2062,17 @@ describe('what the editor says after a publish that did not end well', () => {
   const saveDraft = () => user().click(screen.getByRole('button', { name: t('bar.saveDraft') }));
   const name = () => (field(t('basics.name')) as HTMLInputElement).value;
 
+  it('a publish the server refuses is said as preventing only the publishing; the draft can be saved', async () => {
+    publishEndsWith(refused);
+    await openStored();
+    await publish();
+    expect(await screen.findByText(t('publishFailed.title'))).toBeTruthy();
+    const check = within(screen.getByRole('region', { name: t('check.title') }));
+    expect(check.getByRole('status').textContent).toBe(t('check.summary', { errors: 0, warnings: 1 }));
+    await saveDraft();
+    await waitFor(() => expect(sent('PUT', '/api/quizzes/q1')).toHaveLength(2));
+  });
+
   it(
     '#575: the notice and findings of a refused publish do not come back over a changed version',
     async () => {
@@ -3355,5 +3366,36 @@ describe('the quiet check (#867, #994)', () => {
       storedQuiz([...blank(6), { ...question, textureId: 'x', key: { type: 'TEXTURE_CLICK', areaColor: '#ff0000' } }]),
     );
     await waitFor(() => expect(panel().getByText(t('check.modelsUnknown'))).toBeTruthy());
+    // Not a passed check: a reader does not hear "V pořádku" before it.
+    const line = panel().getByText(t('check.modelsUnknown')).closest('li')!;
+    expect(line.textContent).toContain(t('check.severity.info'));
+    expect(line.textContent).not.toContain(t('check.severity.ok'));
+  });
+
+  it('with errors the line says only the errors', () => {
+    expect(t('check.summary', { errors: 2, warnings: 0 })).toBe('2 chyby brání uložení');
+    expect(t('check.summary', { errors: 0, warnings: 0 })).toBe('Bez chyb');
+    expect(t('check.summary', { errors: 1, warnings: 1 })).toBe('1 chyba brání uložení · 1 věc brání publikování');
+  });
+
+  it('the summary of a refused save says each sentence once and leads to the rest in the whole list', async () => {
+    const options = [
+      { itemId: 'a', text: '' },
+      { itemId: 'b', text: '' },
+    ];
+    await openStored(storedQuiz(blank(6).map((q) => ({ ...q, options: options.map((o) => ({ ...o })) }))));
+    enter(field(t('basics.name')), ' II');
+    await user().click(screen.getByRole('button', { name: t('bar.saveDraft') }));
+    const notice = noticeBox(await screen.findByText(t('blocked.titleSave')));
+    const said = within(notice)
+      .getAllByRole('listitem')
+      .map((li) => li.textContent);
+    expect(new Set(said).size).toBe(said.length);
+    expect(said).toHaveLength(6);
+    expect(said.at(-1)).toBe(t('blocked.more', { count: 13 }));
+    expect(toggle().getAttribute('aria-expanded')).toBe('false');
+    await user().click(within(notice).getByRole('button', { name: t('blocked.more', { count: 13 }) }));
+    expect(toggle().getAttribute('aria-expanded')).toBe('true');
+    expect(document.activeElement).toBe(toggle());
   });
 });

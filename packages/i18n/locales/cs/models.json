@@ -228,7 +228,7 @@
     "files": "{count, plural, one {# soubor} few {# soubory} other {# souborů}} · {size}",
     "sizeMb": "{size} MB",
     "sizeKb": "{size} kB",
-    "checkSummary": "{errors, plural, =0 {Bez chyb} one {# chyba brání uložení} few {# chyby brání uložení} other {# chyb brání uložení}} · {warnings, plural, one {# upozornění} few {# upozornění} other {# upozornění}}",
+    "checkSummary": "{errors, plural, =0 {Bez chyb} one {# chyba brání uložení} few {# chyby brání uložení} other {# chyb brání uložení}}{warnings, plural, =0 {} one { · # upozornění} few { · # upozornění} other { · # upozornění}}",
     "checking": "{count, plural, one {Kontroluji # soubor} few {Kontroluji # soubory} other {Kontroluji # souborů}}",
     "saveDraft": "Uložit jako koncept",
     "save": "Uložit změny",

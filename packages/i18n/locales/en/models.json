@@ -228,7 +228,7 @@
     "files": "{count, plural, one {# file} other {# files}} · {size}",
     "sizeMb": "{size} MB",
     "sizeKb": "{size} kB",
-    "checkSummary": "{errors, plural, =0 {No errors} one {# error prevents saving} other {# errors prevent saving}} · {warnings, plural, one {# warning} other {# warnings}}",
+    "checkSummary": "{errors, plural, =0 {No errors} one {# error prevents saving} other {# errors prevent saving}}{warnings, plural, =0 {} one { · # warning} other { · # warnings}}",
     "checking": "{count, plural, one {Checking # file} other {Checking # files}}",
     "saveDraft": "Save as draft",
     "save": "Save changes",

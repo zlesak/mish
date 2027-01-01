@@ -102,6 +102,8 @@ export function blocking(findings: readonly EditorFinding[], intent: 'save' | 'p
 export function serverFindings(
   errors: readonly { pointer?: string; code: string; params?: Record<string, unknown> }[],
   fallbackCode: string,
+  /** `publish`: the quiz is stored and only its publication was refused. */
+  blocks: Blocks = 'save',
 ): EditorFinding[] {
   return errors
     .filter((e) => typeof e.pointer === 'string')
@@ -111,7 +113,7 @@ export function serverFindings(
         if (typeof v === 'string' || typeof v === 'number') params[k] = v;
       const q = /^\/questions\/(\d+)/.exec(e.pointer!)?.[1];
       if (q !== undefined && params['question'] === undefined) params['question'] = Number(q) + 1;
-      return { pointer: e.pointer!, code: e.code || fallbackCode, params, blocks: 'save' as const, server: true };
+      return { pointer: e.pointer!, code: e.code || fallbackCode, params, blocks, server: true };
     });
 }
 

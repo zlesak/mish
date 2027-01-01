@@ -234,7 +234,7 @@
     },
     "check": {
       "title": "Kontrola",
-      "summary": "{errors, plural, =0 {Bez chyb} one {# chyba brání uložení} few {# chyby brání uložení} other {# chyb brání uložení}} · {warnings, plural, =0 {bez upozornění} one {# upozornění} few {# upozornění} other {# upozornění}}",
+      "summary": "{errors, plural, =0 {Bez chyb} one {# chyba brání uložení} few {# chyby brání uložení} other {# chyb brání uložení}}{warnings, plural, =0 {} one { · # upozornění} few { · # upozornění} other { · # upozornění}}",
       "severity": {
         "error": "Chyba:",
         "warning": "Upozornění:",

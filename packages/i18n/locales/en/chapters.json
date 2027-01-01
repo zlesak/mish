@@ -234,7 +234,7 @@
     },
     "check": {
       "title": "Check",
-      "summary": "{errors, plural, =0 {No errors} one {# error blocks saving} other {# errors block saving}} · {warnings, plural, =0 {no warnings} one {# warning} other {# warnings}}",
+      "summary": "{errors, plural, =0 {No errors} one {# error blocks saving} other {# errors block saving}}{warnings, plural, =0 {} one { · # warning} other { · # warnings}}",
       "severity": {
         "error": "Error:",
         "warning": "Warning:",

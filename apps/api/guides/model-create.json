@@ -41,7 +41,7 @@
             "items": []
           },
           {
-            "content": "Sledujte panel <b>Kontrola</b> nahoře. Dokud něco chybí, píše <i>Před uložením zbývá: název, soubor modelu</i> a slova vedou do polí. Chyby a upozornění otevřete tlačítkem <b>Celý seznam</b>. Když model uložit nejde, po stisku tlačítka se nic neodešle a lišta vypíše důvody. Když je všechno v pořádku, ukáže <i>Bez chyb · 0 upozornění</i> a rozpoznaný model.",
+            "content": "Sledujte panel <b>Kontrola</b> nahoře. Dokud něco chybí, píše <i>Před uložením zbývá: název, soubor modelu</i> a slova vedou do polí. Chyby a upozornění otevřete tlačítkem <b>Celý seznam</b>. Když model uložit nejde, po stisku tlačítka se nic neodešle a lišta vypíše důvody. Když je všechno v pořádku, ukáže <i>Bez chyb</i> a rozpoznaný model.",
             "meta": {},
             "items": []
           }

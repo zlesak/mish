@@ -46,7 +46,7 @@
   },
   "check": {
     "title": "Check",
-    "summary": "{errors, plural, =0 {No errors} one {# error prevents saving} other {# errors prevent saving}} · {warnings, plural, =0 {can be published} one {# thing prevents publishing} other {# things prevent publishing}}",
+    "summary": "{errors, plural, =0 {No errors} one {# error prevents saving} other {# errors prevent saving}}{warnings, plural, =0 {} one { · # thing prevents publishing} other { · # things prevent publishing}}",
     "hint": "While there are errors the quiz cannot be saved. What only prevents publishing does not prevent saving a draft.",
     "goTo": "Show",
     "checkingModels": "Checking the models of questions with an area on the model…",
@@ -54,7 +54,8 @@
     "severity": {
       "error": "Error:",
       "warning": "Warning:",
-      "ok": "OK:"
+      "ok": "OK:",
+      "info": "Information:"
     },
     "modelsUnknown": "The models of questions with an area on the model could not be checked yet; the server checks them on save.",
     "list": "Whole list",
@@ -70,7 +71,8 @@
   "blocked": {
     "titleSave": "The quiz cannot be saved",
     "titlePublish": "The quiz cannot be published",
-    "text": "Fix the marked items and try again."
+    "text": "Fix the marked items and try again.",
+    "more": "and {count} more"
   },
   "saveFailed": "The quiz could not be saved",
   "publishConflict": {

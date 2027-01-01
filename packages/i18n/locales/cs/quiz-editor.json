@@ -46,7 +46,7 @@
   },
   "check": {
     "title": "Kontrola",
-    "summary": "{errors, plural, =0 {Bez chyb} one {# chyba brání uložení} few {# chyby brání uložení} other {# chyb brání uložení}} · {warnings, plural, =0 {publikovat jde} one {# věc brání publikování} few {# věci brání publikování} other {# věcí brání publikování}}",
+    "summary": "{errors, plural, =0 {Bez chyb} one {# chyba brání uložení} few {# chyby brání uložení} other {# chyb brání uložení}}{warnings, plural, =0 {} one { · # věc brání publikování} few { · # věci brání publikování} other { · # věcí brání publikování}}",
     "hint": "Dokud jsou tu chyby, kvíz nejde uložit. To, co brání jen publikování, nebrání uložení konceptu.",
     "goTo": "Ukázat",
     "checkingModels": "Kontroluji modely otázek s označením na modelu…",
@@ -54,7 +54,8 @@
     "severity": {
       "error": "Chyba:",
       "warning": "Upozornění:",
-      "ok": "V pořádku:"
+      "ok": "V pořádku:",
+      "info": "Informace:"
     },
     "modelsUnknown": "Modely otázek s označením na modelu se zatím nepodařilo ověřit, ověří je server při uložení.",
     "list": "Celý seznam",
@@ -70,7 +71,8 @@
   "blocked": {
     "titleSave": "Kvíz nejde uložit",
     "titlePublish": "Kvíz nejde publikovat",
-    "text": "Opravte označené položky a zkuste to znovu."
+    "text": "Opravte označené položky a zkuste to znovu.",
+    "more": "a {count, plural, one {# další} few {# další} other {# dalších}}"
   },
   "saveFailed": "Kvíz se nepodařilo uložit",
   "publishConflict": {
