@@ -192,6 +192,9 @@ const inputOf = ({ press, at }: Save) => ({
 async function send(save: Save): Promise<Operation | null> {
   const { press, memory, page, at } = save;
   const { picture, dirtyFields, entries } = press;
+  // The stored model may have an origin the form didn't know of when the press read it (a create or a save without an
+  // answer): cleared in the form, it is deleted there too (MOD-052).
+  if (at.stored?.origin && !press.details.origin) press.details = { ...press.details, origin: null };
   const input = inputOf(save);
   // The version of the author's content (#564): a created model starts at 1, updateModel adds exactly one and the
   // processing none. Publishing it meets VERSION_CONFLICT after any other change.

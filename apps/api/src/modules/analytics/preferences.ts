@@ -55,7 +55,7 @@ export interface LearningPreferences {
 }
 
 export interface LearningData {
-  collection: { collect: boolean; client: boolean };
+  collection: { collect: boolean; client: boolean; readingTime: boolean };
   objection: LearningPreferences;
   retentionDays: number;
   oldestRecord: Date | null;
