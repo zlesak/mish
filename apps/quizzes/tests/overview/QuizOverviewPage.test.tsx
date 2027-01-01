@@ -73,6 +73,24 @@ afterEach(() => {
 });
 
 describe('overview of a quiz', () => {
+  it.each([1, 4])(
+    'ASM-078: says above the numbers that those of %i student(s) may speak of a particular person',
+    async (studentCount) => {
+      answer = () => json({ ...overview, studentCount });
+      render(remote(i18n, '/quizzes/q1/results'));
+      const note = await screen.findByText(t('overview.fewStudents', { count: studentCount }));
+      const numbers = screen.getByText(t('overview.summary.average'));
+      expect(note.compareDocumentPosition(numbers) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    },
+  );
+
+  it('ASM-078: says nothing of the kind from five students on', async () => {
+    answer = () => json({ ...overview, studentCount: 5 });
+    render(remote(i18n, '/quizzes/q1/results'));
+    await screen.findByRole('heading', { level: 1, name: t('overview.heading', { name: 'Kosti stehna' }) });
+    expect(screen.queryByText(t('overview.fewStudents', { count: 5 }))).toBeNull();
+  });
+
   it('shows attempts, students and the average, the distribution and the success of every question as tables', async () => {
     render(remote(i18n, '/quizzes/q1/results'));
     expect(

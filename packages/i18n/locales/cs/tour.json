@@ -84,7 +84,7 @@
     },
     "adminGroups": {
       "title": "Všechny skupiny",
-      "body": "Vidíte skupiny všech učitelů a kurzy, kterým jsou zpřístupněné."
+      "body": "Vidíte skupiny všech učitelů, u každé i vlastníka, a na stránce skupiny ho můžete změnit."
     }
   }
 }
