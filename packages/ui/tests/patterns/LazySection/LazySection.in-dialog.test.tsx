@@ -1,5 +1,5 @@
 // #642: the message of a lazy dialog opened from another dialog stays usable over that dialog, which stays open.
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
@@ -35,6 +35,16 @@ function Import({ onOuter }: { onOuter: (open: boolean) => void }) {
   );
 }
 
+/**
+ * Presses "Choose a model" and returns the message that comes. In `act`, so React is done with it: until the effects of
+ * that commit have run, what stood in while the code loaded still takes Escape, and `findByRole` can be here first.
+ */
+async function askForModel(user: ReturnType<typeof userEvent.setup>) {
+  await act(() => user.click(screen.getByRole('button', { name: 'Choose a model' })));
+  // By role: what the dialog makes inert or hidden is not found.
+  return screen.findByRole('alert');
+}
+
 async function open() {
   vi.spyOn(console, 'error').mockImplementation(() => undefined); // React logs every caught error.
   const onOuter = vi.fn();
@@ -44,9 +54,7 @@ async function open() {
     </I18nextProvider>,
   );
   const user = userEvent.setup();
-  await user.click(screen.getByRole('button', { name: 'Choose a model' }));
-  // By role: what the dialog makes inert or hidden is not found.
-  const message = await screen.findByRole('alert');
+  const message = await askForModel(user);
   return { user, message, onOuter };
 }
 
@@ -125,8 +133,7 @@ describe('Escape with the message open and the keyboard in something else', () =
         <Page />
       </I18nextProvider>,
     );
-    await userEvent.setup().click(screen.getByRole('button', { name: 'Choose a model' }));
-    const message = await screen.findByRole('alert');
+    const message = await askForModel(userEvent.setup());
     const box = document.createElement('div');
     box.innerHTML = html;
     document.body.append(box);
@@ -161,8 +168,7 @@ describe('Tab at an end of the message', () => {
       </I18nextProvider>,
     );
     const opener = screen.getByRole('button', { name: 'Choose a model' });
-    await userEvent.setup().click(opener);
-    const message = await screen.findByRole('alert');
+    const message = await askForModel(userEvent.setup());
     const target = within(message).getByRole('button', { name: i18n.t(`common:lazyFailed.${button}`) });
     target.focus();
     if (gone) opener.setAttribute('disabled', '');

@@ -394,6 +394,27 @@ for (const [width, height] of [
   );
 }
 
+// The reader's stuck scene is smaller once the text is read under it. "?" does not make it whole again: the button
+// would move from under the pointer, which closes the panel, which brings the button back, without end.
+test(
+  'the "?" of the reader\'s smaller scene stays under the pointer and opens',
+  { tag: ['@models', '@stack'] },
+  async ({ page, context }) => {
+    await page.setViewportSize({ width: 768, height: 600 });
+    await useSession(context, 'alice');
+    await page.goto(`/chapters/${readSeed().chapter}`);
+    await expectTexturedModel(page);
+    await page.evaluate(() => window.scrollBy(0, 250));
+    await expect(page.locator('[data-compact]')).toHaveCount(1);
+    const help = page.getByRole('button', { name: texts.viewer.controls.help });
+    const before = (await help.boundingBox())!;
+    await help.click();
+    await expect(page.locator('[data-toggletip-panel]')).toBeVisible();
+    expect(await help.boundingBox()).toEqual(before);
+    await expect(help).toHaveAttribute('aria-expanded', 'true');
+  },
+);
+
 // #452 QA D2: on the narrowest phones the folded camera bar (the toggle, fullscreen, "?") fits the stage, and focusing
 // any of its buttons never scrolls the stage (`overflow: hidden`) sideways.
 for (const width of [320, 360]) {
