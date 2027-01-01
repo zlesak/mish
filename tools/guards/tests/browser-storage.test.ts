@@ -25,6 +25,8 @@ interface Use {
   kind: Kind;
   name: string;
   at: string;
+  /** The call whose key cannot be read; `name` is then empty. */
+  unreadable?: string;
 }
 
 /**
@@ -69,21 +71,51 @@ const everyNode = (source: ts.SourceFile): ts.Node[] => {
 };
 
 /** The constants another file can import. */
-const topLevel = (source: ts.SourceFile): ts.Node[] =>
+const exported = (source: ts.SourceFile): ts.Node[] =>
   source.statements.flatMap((statement) =>
-    ts.isVariableStatement(statement) ? [...statement.declarationList.declarations] : [],
+    ts.isVariableStatement(statement) && statement.modifiers?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword)
+      ? [...statement.declarationList.declarations]
+      : [],
   );
 
+/** The exported names of all files; one that two files declare differently stands for nothing. */
+function exportsOf(sources: readonly ts.SourceFile[]): Map<string, ts.Expression> {
+  const found = new Map<string, ts.Expression>();
+  const differing = new Set<string>();
+  for (const source of sources) {
+    for (const [name, value] of declarations(exported(source))) {
+      const other = found.get(name);
+      if (other && other.getText() !== value.getText()) differing.add(name);
+      found.set(name, value);
+    }
+  }
+  for (const name of differing) found.delete(name);
+  return found;
+}
+
+/** What a file knows by name: its own declarations, and what it imports under the name it gives it. */
+function namesIn(source: ts.SourceFile, shared: Map<string, ts.Expression>): Map<string, ts.Expression> {
+  const known = new Map<string, ts.Expression>();
+  walk(source, (node) => {
+    if (!ts.isImportSpecifier(node)) return;
+    const original = (node.propertyName ?? node.name).text;
+    for (const [from, to] of [
+      [original, node.name.text],
+      [`${original}()`, `${node.name.text}()`],
+    ] as const) {
+      const value = shared.get(from);
+      if (value) known.set(to, value);
+    }
+  });
+  for (const [name, value] of declarations(everyNode(source))) known.set(name, value);
+  return known;
+}
+
 /** The key an expression stands for (`*` for a part known only at run time), or undefined where it cannot be read. */
-function nameOf(
-  node: ts.Expression,
-  local: Map<string, ts.Expression>,
-  shared: Map<string, ts.Expression>,
-  depth = 0,
-): string | undefined {
+function nameOf(node: ts.Expression, known: Map<string, ts.Expression>, depth = 0): string | undefined {
   if (depth > 5) return undefined;
-  const next = (other: ts.Expression) => nameOf(other, local, shared, depth + 1);
-  const declared = (name: string) => local.get(name) ?? shared.get(name);
+  const next = (other: ts.Expression) => nameOf(other, known, depth + 1);
+  const declared = (name: string) => known.get(name);
   if (ts.isStringLiteralLike(node)) return node.text;
   if (ts.isAsExpression(node) || ts.isSatisfiesExpression(node)) return next(node.expression);
   if (ts.isTemplateExpression(node)) {
@@ -114,16 +146,21 @@ function nameOf(
 /** Everything the sources (path → text) store or send by themselves. */
 function uses(sources: Record<string, string>): Use[] {
   const parsed = Object.entries(sources).map(([file, text]) => ({ file, source: parse(file, text) }));
-  const shared = declarations(parsed.flatMap(({ source }) => topLevel(source)));
+  const shared = exportsOf(parsed.map(({ source }) => source));
   const found: Use[] = [];
   for (const { file, source } of parsed) {
-    const local = declarations(everyNode(source));
+    const local = namesIn(source, shared);
     const add = (node: ts.Node, kind: Kind, call: string, key: ts.Expression | undefined) => {
       const indirect = INDIRECT[`${file} ${call}(${key?.getText() ?? ''})`];
       if (indirect === null) return;
       const line = source.getLineAndCharacterOfPosition(node.getStart()).line + 1;
-      const name = indirect ?? (key && nameOf(key, local, shared)) ?? `unreadable: ${call}(${key?.getText() ?? ''})`;
-      found.push({ kind, name, at: `${file}:${line}` });
+      const name = indirect ?? (key && nameOf(key, local));
+      const at = `${file}:${line}`;
+      found.push(
+        name === undefined
+          ? { kind, name: '', at, unreadable: `${call}(${key?.getText() ?? ''})` }
+          : { kind, name, at },
+      );
     };
     /** `localStorage` or `sessionStorage`, by the receiver or what it was declared as. */
     const webStorage = (receiver: ts.Expression): Kind => {
@@ -155,7 +192,11 @@ function uses(sources: Record<string, string>): Use[] {
       const method = callee.name.text;
       const on = callee.expression.getText();
       if (method === 'setItem') add(node, webStorage(callee.expression), 'setItem', first);
-      if (method === 'open' && /(idb|indexeddb|factory)\)?$/i.test(on)) add(node, 'IndexedDB', 'open', first);
+      // `const db = indexedDB; db.open(…)` is read by what `db` was declared as.
+      const alias = ts.isIdentifier(callee.expression) ? local.get(callee.expression.text)?.getText() : undefined;
+      if (method === 'open' && [on, alias ?? ''].some((text) => /(idb|indexeddb|factory)\)?$/i.test(text))) {
+        add(node, 'IndexedDB', 'open', first);
+      }
       if (method === 'open' && /\bcaches$/.test(on)) add(node, 'CacheStorage', 'caches.open', first);
       if (method === 'register' && /serviceWorker$/.test(on)) add(node, 'serviceWorker', 'register', first);
       if (method === 'set' && /\bcookieStore$/.test(on)) add(node, 'cookie', 'cookieStore.set', first);
@@ -167,7 +208,14 @@ function uses(sources: Record<string, string>): Use[] {
 
 /** What differs between the sources and the list, as sentences that say what to do. */
 function differences(found: readonly Use[], list: Record<string, readonly string[]>): string[] {
-  const missing = found.flatMap(({ kind, name, at }) => {
+  const missing = found.flatMap(({ kind, name, at, unreadable }) => {
+    if (unreadable !== undefined) {
+      return [
+        `${at} stores in ${kind} under a key that cannot be read here, ${unreadable}: write the key as a string or
+ a template that starts with one, or as a const of this file, or as an exported const that this file imports (of one
+ value across the sources). A function that takes the key belongs in CALLS of this test.`,
+      ];
+    }
     const group = GROUP_OF[kind];
     if (group && list[group]?.includes(name)) return [];
     const where = group ? `the group "${group}" of ${LIST}` : `a new group of ${LIST}`;
@@ -214,7 +262,14 @@ describe('#1003: the list of what the browser stores', () => {
     ['a property of the store', "window.localStorage['mish.new'] = '1';", 'localStorage'],
     ['a wrapper of the repository', "writePref('mish.new', '1');", '"mish.new"'],
     ['a remembered scope', "scopeMemory('x', 'mish.x.scope', []);", '"mish.x.scope"'],
-    ['a key that cannot be read', 'localStorage.setItem(pick(), 1);', 'unreadable: setItem(pick())'],
+    ['a key that cannot be read', 'localStorage.setItem(pick(), 1);', 'write the key as a string'],
+    [
+      'a key imported under another name',
+      "import { DRAFT_DB as KEY } from 'x'; localStorage.setItem(KEY, '1');",
+      '"mish-drafts"',
+    ],
+    ['a name nothing declares or imports', "localStorage.setItem(THEME_KEY, '1');", 'setItem(THEME_KEY)'],
+    ['IndexedDB under another name', "const db = indexedDB; db.open('mish-new');", 'IndexedDB "mish-new"'],
     ['IndexedDB', "indexedDB.open('mish-new', 1);", 'IndexedDB "mish-new"'],
     ['Cache Storage', "void caches.open('v1');", 'CacheStorage "v1"'],
     ['a service worker', "void navigator.serviceWorker.register('/sw.js');", 'serviceWorker "/sw.js"'],

@@ -10,7 +10,7 @@
     "names": "Technické názvy:",
     "signIn": {
       "title": "Přihlášení",
-      "text": "Aby šlo zůstat přihlášený, ukládá přihlašovací systém univerzity do prohlížeče cookies. Přihlášení ukončí odhlášení. Se zavřenou aplikací vyprší po 30 minutách, jinak nejpozději po 10 hodinách. Aplikace sama žádné cookies nenastavuje a heslo ani přístupové klíče v prohlížeči neukládá."
+      "text": "Aby šlo zůstat přihlášený, ukládá přihlašovací systém univerzity do prohlížeče cookies. Přihlášení ukončí odhlášení. Se zavřenou aplikací vyprší po 30 minutách, jinak nejpozději po 10 hodinách. Aplikace sama žádné cookies nenastavuje a heslo ani přístupové klíče v prohlížeči neukládá. Některé z cookies vzniknou už při otevření aplikace bez přihlášení a po odhlášení; samy nikoho nepřihlásí. Stránka účtu v přihlašovacím systému si při přihlašování ukládá i krátký technický záznam; když přihlášení nedokončíte, v prohlížeči zůstane."
     },
     "tab": {
       "title": "Dokud máte otevřenou kartu",
@@ -30,7 +30,7 @@
     },
     "measuring": {
       "title": "Měření rychlosti a chyb",
-      "text": "Prohlížeč sám, i bez přihlášení, posílá na server aplikace, jak rychle se stránka načetla a reagovala, a když se něco pokazí, druh a text chyby; z textu se aplikace snaží odstranit e-maily, adresy a identifikátory. K tomu typ stránky (ne její adresu), verzi aplikace a název a hlavní verzi prohlížeče. Jméno ani účet v záznamu nejsou a v prohlížeči se kvůli tomu nic neukládá. IP adresu server vidí jako u každého požadavku, do záznamu o měření ji ale aplikace nezapisuje. Záznamy končí v provozních lozích serveru; doba uchování: [DOPLNÍ PROVOZOVATEL]."
+      "text": "Prohlížeč sám, i bez přihlášení, posílá na server aplikace, jak rychle se stránka načetla a reagovala, a když se něco pokazí, druh a text chyby. K tomu typ stránky (ne její adresu), verzi aplikace a název a hlavní verzi prohlížeče. Jméno ani účet aplikace k záznamu nepřidává. Z textu chyby e-maily, adresy a identifikátory odstraňuje, ale jen částečně, takže v něm něco z toho může zůstat. V prohlížeči se kvůli tomu nic neukládá. Server navíc jako u každého požadavku zapisuje do provozního záznamu adresu vašeho počítače (IP), stránku, ze které požadavek přišel, a prohlížeč. Doba uchování těchto záznamů: [DOPLNÍ PROVOZOVATEL]."
     }
   },
   "licencesText": "3D modely a studijní texty: © jejich autoři a Lékařská fakulta v Hradci Králové UK, [LICENCE]. Aplikace používá open-source knihovny podle jejich licencí: [SEZNAM].",

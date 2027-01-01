@@ -10,7 +10,7 @@
     "names": "Technical names:",
     "signIn": {
       "title": "Sign-in",
-      "text": "So that you can stay signed in, the university sign-in system stores cookies in the browser. Signing out ends the sign-in. With the application closed it expires after 30 minutes, otherwise after 10 hours at the latest. The application itself sets no cookies and keeps neither your password nor access keys in the browser."
+      "text": "So that you can stay signed in, the university sign-in system stores cookies in the browser. Signing out ends the sign-in. With the application closed it expires after 30 minutes, otherwise after 10 hours at the latest. The application itself sets no cookies and keeps neither your password nor access keys in the browser. Some of the cookies appear as soon as the application is opened without sign-in, and after sign-out; by themselves they sign nobody in. The account page of the sign-in system also stores a short technical entry while signing in; if you do not finish signing in, it stays in the browser."
     },
     "tab": {
       "title": "While the tab is open",
@@ -30,7 +30,7 @@
     },
     "measuring": {
       "title": "Measuring speed and faults",
-      "text": "By itself, also without sign-in, the browser sends to the application's server how fast a page loaded and responded and, when something goes wrong, the kind and text of the error; the application tries to remove e-mails, addresses and identifiers from the text. With it go the type of page (not its address), the version of the application and the name and major version of the browser. The record holds no name or account, and nothing is stored in the browser for it. The server sees the IP address as with every request, but the application does not write it into the measuring record. The records end up in the server's operating logs; how long they are kept: [TO BE COMPLETED BY THE OPERATOR]."
+      "text": "By itself, also without sign-in, the browser sends to the application's server how fast a page loaded and responded and, when something goes wrong, the kind and text of the error. With it go the type of page (not its address), the version of the application and the name and major version of the browser. The application adds no name or account to the record. It removes e-mails, addresses and identifiers from the error text, but only partly, so some of them may remain in it. Nothing is stored in the browser for this. As with every request, the server also writes into its operating log your computer's address (IP), the page the request came from and the browser. How long these records are kept: [TO BE COMPLETED BY THE OPERATOR]."
     }
   },
   "licencesText": "3D models and study texts: © their authors and the Faculty of Medicine in Hradec Králové, Charles University, [LICENCE]. The application uses open-source libraries under their licences: [LIST].",

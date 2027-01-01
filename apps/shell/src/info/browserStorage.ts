@@ -5,7 +5,10 @@
  * and into the text of its group; one that is gone leaves both. `*` stands for the rest of a name.
  */
 export const BROWSER_STORAGE = {
-  /** Cookies of the sign-in server (Keycloak) on this site, path /auth; the application itself sets none. */
+  /**
+   * The sign-in server's (Keycloak) on this site: its cookies, path /auth, and the entry its account page keeps in
+   * localStorage while it signs in. The application itself sets no cookie.
+   */
   signIn: [
     'AUTH_SESSION_ID',
     'KC_AUTH_SESSION_HASH',
@@ -13,6 +16,7 @@ export const BROWSER_STORAGE = {
     'KEYCLOAK_IDENTITY',
     'KEYCLOAK_SESSION',
     'KEYCLOAK_LOCALE',
+    'kc-callback-*',
   ],
   /** sessionStorage. */
   tab: ['mish.place', 'mish.course-context', 'mish.signed-out', 'mish.probe', 'oidc.*'],
