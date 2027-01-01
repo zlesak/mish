@@ -3787,8 +3787,12 @@ describe('the outline (QZ-052)', () => {
     expect(order()).toEqual(before);
 
     await fromRow(3, t('card.remove'));
-    const way = within(rows()[3]!).getByRole('button', { name: t('questions.undo') });
-    expect(document.activeElement).toBe(way);
+    // The menu runs its action in a task of its own, so the focus follows the row a moment later.
+    const way = await waitFor(() => {
+      const button = within(rows()[3]!).getByRole('button', { name: t('questions.undo') });
+      expect(document.activeElement).toBe(button);
+      return button;
+    });
     await u.click(way);
     expect(order()).toEqual(before);
     expect(document.activeElement).toBe(row(3));

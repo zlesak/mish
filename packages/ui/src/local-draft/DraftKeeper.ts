@@ -192,7 +192,7 @@ export class DraftKeeper<T> {
 
   /** Before a save is sent (#715): the text it sends is stored at once, not at the next due write. */
   writeNow(owner: DraftOwner, body: unknown) {
-    if (!this.inputs.dirty) return;
+    if (!this.inputs?.dirty) return;
     this.body = body;
     this.edit++;
     void this.write(owner.key);

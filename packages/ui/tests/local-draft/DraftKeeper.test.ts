@@ -138,6 +138,50 @@ describe('DraftKeeper', () => {
     expect(store.data.size).toBe(0);
   });
 
+  it('writes nothing after a save, also when a new server version or the item’s id arrives', async () => {
+    const store = createMemoryStore();
+    const a = editor(store);
+    await a.open();
+    await a.type('a');
+    a.keeper.clear(a.owner(), false);
+    await a.render({ id: 'c1', server: { version: 1, updated: null } });
+    await a.render({ server: { version: 2, updated: null } });
+    await due();
+    expect(store.data.size).toBe(0);
+  });
+
+  it('does not write over a record it could not set aside', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const store = createMemoryStore();
+    await store.put('u1:quiz:new', { baseVersion: null, savedAt: 500, body: { text: 'older' } });
+    // Read and decided, then refused: no room for the write.
+    store.change = async (keys, decide) => {
+      decide(keys.map((key) => store.data.get(key)));
+      throw new Error('quota');
+    };
+    const a = editor(store);
+    await a.open();
+    await a.type('typed');
+    await due();
+    a.keeper.leaving();
+    expect(texts(store)).toEqual([['u1:quiz:new', 'older']]);
+  });
+
+  it('sets a record written since it was read aside under its own time', async () => {
+    const store = createMemoryStore();
+    const key = 'u1:quiz:new';
+    await store.put(key, { baseVersion: null, savedAt: 500, body: { text: 'read' } });
+    const get = store.get;
+    // Another window writes right after this one has looked.
+    store.get = async (at) => {
+      const found = await get(at);
+      await store.put(key, { baseVersion: null, savedAt: 600, body: { text: 'written since' } });
+      return found;
+    };
+    await editor(store).open();
+    expect(texts(store)).toEqual([[`${key}~600`, 'written since']]);
+  });
+
   it('without a storage it does nothing and shows nothing', async () => {
     const onShow = vi.fn();
     const keeper = new DraftKeeper<Body>({ store: undefined, onShow });
