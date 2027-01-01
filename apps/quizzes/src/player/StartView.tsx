@@ -76,7 +76,7 @@ export function StartView({
         ) : null}
         <div className={styles.actionsRow}>
           {startable ? (
-            <Button variant="accent" isDisabled={busy} onPress={onStart}>
+            <Button isDisabled={busy} onPress={onStart}>
               {t('detail.start.button')}
             </Button>
           ) : null}

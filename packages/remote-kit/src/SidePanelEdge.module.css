@@ -55,6 +55,7 @@
 .edge:not([data-quiet]) .separator:focus-visible {
   outline: var(--mish-focus-width) solid var(--mish-color-focus);
   outline-offset: calc(-1 * var(--mish-focus-width));
+  box-shadow: var(--mish-shadow-focus-inset);
 }
 
 /* The handle is a bulge of the panel's edge over the scene: one piece with the panel, in its colour, its line going
@@ -109,6 +110,7 @@
 /* The ring is the bulge's own line; the transparent outline still shows where the focus is in forced colours. */
 .edge:not([data-quiet]) .handle:focus-visible {
   outline: var(--mish-focus-width) solid transparent;
+  box-shadow: none;
 }
 
 .edge:not([data-quiet]) .handle:focus-visible .bulge {
@@ -120,6 +122,7 @@
 .edge[data-quiet] .separator:focus-visible,
 .edge[data-quiet] .handle:focus-visible {
   outline-color: transparent;
+  box-shadow: none;
 }
 
 /* A drawing is not given the system colours by itself. */

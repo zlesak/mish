@@ -7,7 +7,7 @@ import { axeViolations } from '../../a11y';
 const classes = (element: Element) => element.className.split(' ').sort();
 
 describe('linkButtonClass (#994)', () => {
-  it.each(['primary', 'accent', 'secondary', 'quiet'] as const)('a %s link wears what the button wears', (variant) => {
+  it.each(['primary', 'danger', 'secondary', 'quiet'] as const)('a %s link wears what the button wears', (variant) => {
     render(
       <>
         <Button variant={variant}>Uložit</Button>

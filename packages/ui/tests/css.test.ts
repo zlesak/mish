@@ -55,7 +55,7 @@ describe('@mish/ui CSS', () => {
     const global = readFileSync(path.join(src, 'global.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
     expect(global).toMatch(/:focus-visible\s*\{\s*outline: var\(--mish-focus-width\)/);
     const rule =
-      /:where\(([^)]*)\)\[tabindex='-1'\]:not\(\[role\]\):focus-visible\s*\{\s*outline-color: transparent;\s*\}/.exec(
+      /:where\(([^)]*)\)\[tabindex='-1'\]:not\(\[role\]\):focus-visible\s*\{\s*outline-color: transparent;\s*box-shadow: none;\s*\}/.exec(
         global,
       );
     expect(rule?.[1]?.split(',').map((s) => s.trim())).toEqual(expect.arrayContaining(['main', 'section', 'h2']));

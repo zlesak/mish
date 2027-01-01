@@ -48,13 +48,24 @@ a.item:focus-visible {
 }
 
 .current {
-  background: var(--mish-color-red);
-  color: var(--mish-color-on-red);
+  background: var(--mish-color-navy);
+  color: var(--mish-color-on-navy);
   cursor: default;
 }
 
 .current[data-hovered] {
-  background: var(--mish-color-red);
+  background: var(--mish-color-navy);
+}
+
+/* Forced colours take the fill away: the current page is still the filled one. */
+@media (forced-colors: active) {
+  /* stylelint-disable scale-unlimited/declaration-strict-value -- system colours of the forced palette */
+  .current {
+    forced-color-adjust: none;
+    background: highlight;
+    color: highlighttext;
+  }
+  /* stylelint-enable scale-unlimited/declaration-strict-value */
 }
 
 .gap {

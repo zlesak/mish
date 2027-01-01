@@ -76,9 +76,13 @@ a:where(:hover) {
   color: var(--mish-color-navy-strong);
 }
 
+/* The ring has two lines, so that it is seen on every ground: the outline, and inside it the shadow, which forced
+   colours drop (the outline stays, in a system colour). A ring of its own on the stage swaps both colours; one drawn
+   inside its control on a dark ground or a picture takes --mish-shadow-focus-inset. */
 :focus-visible {
   outline: var(--mish-focus-width) solid var(--mish-color-focus);
   outline-offset: var(--mish-focus-offset);
+  box-shadow: var(--mish-shadow-focus);
 }
 
 /* #253: a programmatic focus target (tabindex=-1: <main> after a navigation and the skip link, a section a link points
@@ -90,6 +94,7 @@ a:where(:hover) {
    (which paints outlines in a system colour) still shows where the focus went. */
 :where(main, section, article, div, h1, h2, h3, h4, legend, p)[tabindex='-1']:not([role]):focus-visible {
   outline-color: transparent;
+  box-shadow: none;
 }
 
 img,

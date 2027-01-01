@@ -25,7 +25,7 @@ describe('scale of buttons (#994)', () => {
 
   it('a link gets no underline and the same hover as a button', () => {
     expect(rule(button, '.button')).toContain('text-decoration: none;');
-    for (const variant of ['primary', 'accent', 'secondary', 'quiet'])
+    for (const variant of ['primary', 'danger', 'secondary', 'quiet'])
       expect(button).toContain(`.${variant}:where(a):hover,`);
   });
 
@@ -34,7 +34,7 @@ describe('scale of buttons (#994)', () => {
   });
 
   it('a filled button stays readable on paper', () => {
-    expect(button).toMatch(/@media print \{\s*\.primary,\s*\.accent \{/);
+    expect(button).toMatch(/@media print \{\s*\.primary,\s*\.danger \{/);
   });
 
   it('the whole row of a checkbox is its label', () => {
