@@ -81,7 +81,7 @@ async function typeAfter(page: Page, text: string, added: string) {
 }
 
 for (const { name, width, height } of SIZES) {
-  test(`switches with unsaved text and walks the subchapters (${name})`, tags, async ({ page }) => {
+  test(`switches with unsaved text and walks the subchapters (${name})`, tags, async ({ page, browserName }) => {
     await page.setViewportSize({ width, height });
     await openEditor(page, `/chapters/${own.id}/edit`);
     await typeAfter(page, 'Tělo je prohnuté', ' Nepsáno.');
@@ -137,7 +137,10 @@ for (const { name, width, height } of SIZES) {
       .toBeLessThanOrEqual(0);
     // axe looks at the page's end, where the bar covers nothing.
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-    await accessible(page);
+    // Firefox's page process crashes while axe reads this one state, the narrow window with the panel closed (the same
+    // steps without axe do not crash it). Leaving single rules or parts of the page out does not help; the other
+    // engines check this state, and Firefox checks the wide window and the open panel.
+    if (browserName !== 'firefox' || width >= 1024) await accessible(page);
     // The panel of a narrow window hides the page behind it: looked at apart. A wide window has no panel.
     if (await page.locator('[data-outline-toggle]').isVisible()) {
       await outline(page);
