@@ -3,6 +3,7 @@ import { useAuth, type AuthUser } from '@mish/auth';
 import { hasCatalog, useTranslation } from '@mish/i18n';
 import { MAIN_CONTENT_ID } from '@mish/ui/page';
 import { isTourSeen, markTourSeen, TourOffer } from '@mish/ui/tour';
+import { useDataNoticePending } from '../dataNotice/state';
 import { composeTour } from './definitions';
 import { startTour, tourRunning } from './state';
 import styles from './TourOfferSlot.module.css';
@@ -36,8 +37,10 @@ export function TourOfferSlot() {
   const running = useSyncExternalStore(tourRunning.subscribe, tourRunning.get, () => false);
   const [declined, setDeclined] = useState(false);
   const phone = usePhone();
+  // One thing at a time: the notice about the data on learning comes first (AN-070).
+  const noticeFirst = useDataNoticePending(user?.id);
 
-  if (!user || running || declined || !isOffered(user)) return null;
+  if (!user || running || declined || noticeFirst || !isOffered(user)) return null;
   const { versions } = composeTour(user.roles);
   return (
     <Offer

@@ -46,6 +46,8 @@ const api = fakeApi({
 });
 
 beforeAll(async () => {
+  // The notice about the data on learning (AN-070) comes before the offer of the tour: put away here.
+  localStorage.setItem('mish.data-notice.bart-sub', '1');
   const setup = await freshAuth(tokensFor('bart-sub', ['student'], 'Bart'));
   vi.stubGlobal('fetch', api.spy);
   ({ default: Dashboard } = await import('../../src/dashboard/DashboardPage'));

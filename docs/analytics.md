@@ -143,6 +143,8 @@ nesbírá.
 
 ## Práva studenta
 
+- **Informace při prvním přihlášení:** krátké upozornění na Přehledu řekne, co se o učení ukládá, kdo to vidí a že
+  student může podat námitku, s odkazem na ni (AN-070); nežádá souhlas a nic neblokuje.
 - **Informace a přístup (čl. 13–15):** v profilu „Data o mém učení“ vidí kategorie a počty svých záznamů, retenci
   a stav sběru (AN-8); odstavec na stránce Informace (text schvaluje #136).
 - **Námitka (čl. 21):** přepínačem v profilu („Data o mém učení“). Od té chvíle se z jeho prohlížeče nic neposílá a
