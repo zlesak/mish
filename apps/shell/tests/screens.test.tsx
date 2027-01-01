@@ -176,7 +176,10 @@ describe('profile (#62 for v1)', () => {
   it('#666: the name stands above the page without a heading "Účet"; a teacher has no contents', async () => {
     await renderProfile(['student', 'teacher']);
     expect(screen.getByRole('term').textContent).toBe(t('profile:name'));
-    expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual([t('profile:settings')]);
+    expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual([
+      t('study:notice.staff.title'),
+      t('profile:settings'),
+    ]);
     expect(screen.queryByRole('navigation', { name: t('info.contents') })).toBeNull();
   });
 
@@ -230,5 +233,25 @@ describe('profile (#62 for v1)', () => {
     });
     expect(localStorage.getItem(LANGUAGE_KEY)).toBe('en');
     expect(await screen.findByRole('heading', { level: 1, name: 'My profile' })).toBeTruthy();
+  });
+});
+
+describe('information page: the accessibility statement (#1003)', () => {
+  it('names the act, the directive, the standard and who hears complaints, and claims no conformity', async () => {
+    await freshAuth(tokensFor('alice', ['student'], 'Alice'));
+    const { InfoPage } = await import('../src/info/InfoPage');
+    for (const language of ['cs', 'en']) {
+      await act(() => i18n.changeLanguage(language));
+      const view = render(wrap(<InfoPage />, '/info'));
+      const text = screen.getByRole('region', { name: t('info.accessibility') }).textContent;
+      for (const named of ['99/2019', '2016/2102', 'EN 301 549', 'pristupnost@dia.gov.cz'])
+        expect(text, `${language}: ${named}`).toContain(named);
+      // 515/2020 Sb. is the decree on published information (Act 106/1999 Sb.), not on accessibility.
+      expect(text, language).not.toContain('515/2020');
+      for (const key of ['accessibilityText', 'accessibilityStatus', 'accessibilityComplaint'])
+        expect(text, `${language}: ${key}`).toContain(i18n.t(`info:${key}`));
+      view.unmount();
+    }
+    await act(() => i18n.changeLanguage('cs'));
   });
 });

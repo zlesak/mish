@@ -4,7 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router';
 import { onlineManager } from '@tanstack/react-query';
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { createI18n, I18nextProvider, type I18n } from '@mish/i18n';
 import { freshAuth, tokensFor } from '../auth';
 import { chapter, course, fakeApi, json, overview, page, problem, quiz, result, type Handler } from './fake-api';
@@ -50,6 +50,9 @@ beforeAll(async () => {
   await act(() => setup.client.restore());
 });
 beforeEach(() => {
+  // The notice about the data on learning (AN-070) comes before the offer of the tour: put away here.
+  localStorage.setItem('mish.data-notice.alice-sub', '1');
+  localStorage.setItem('mish.cookies-ack', '1');
   chapters = empty;
   quizzes = empty;
   results = empty;
@@ -108,6 +111,29 @@ describe('teacher overview: blocks (NAV-005)', () => {
     for (const key of ['reading', 'todo', 'results', 'news'])
       expect(screen.queryByRole('region', { name: t(`${key}.title`) })).toBeNull();
   });
+
+  it.each([false, true])(
+    'AN-070: the notice about the data stands under the h1 (phone: %s)',
+    async (phone) => {
+      localStorage.removeItem('mish.data-notice.alice-sub');
+      vi.stubGlobal('matchMedia', () => ({
+        matches: phone,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      }));
+      onTestFinished(() => void vi.stubGlobal('matchMedia', undefined));
+      await i18n.loadNamespaces('study');
+      renderDashboard();
+      const notice = await screen.findByRole(
+        'region',
+        { name: i18n.t('study:notice.staff.title') },
+        { timeout: 10_000 },
+      );
+      const h1 = screen.getByRole('heading', { level: 1 });
+      expect(h1.compareDocumentPosition(notice) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    },
+    30_000,
+  );
 
   it('#474: the tour offer opens the page, before the h1 (at 320 px the cookie bar covers the rest)', async () => {
     renderDashboard();

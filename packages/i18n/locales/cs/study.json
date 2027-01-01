@@ -51,5 +51,22 @@
     "counts": "Rozečtené kapitoly: {inProgress} · dočtené kapitoly: {completed}",
     "empty": "Až začnete číst nebo dokončíte první kvíz, objeví se tu přehled a tipy, co si zopakovat.",
     "more": "Celé Moje studium"
+  },
+  "notice": {
+    "student": {
+      "title": "Vaše údaje o učení",
+      "results": "Výsledky kvízů se ukládají s vaším jménem. Vidíte je vy, vyučující daného kvízu a správce.",
+      "analytics": "Analytika učení může pod pseudonymem zaznamenávat čtení, kvízy a práci s modely; vyučující z ní vidí jen souhrny.",
+      "objection": "Proti analytice můžete podat námitku."
+    },
+    "staff": {
+      "title": "Údaje o studentech",
+      "teacher": "U svých kvízů vidíte výsledky studentů se jmény. Z analytiky učení vidíte u svého obsahu jen souhrny.",
+      "admin": "Vidíte výsledky všech kvízů se jmény a všechny souhrny analytiky učení. Můžete stáhnout data pro výzkum pod pseudonymy.",
+      "own": "Vaši vlastní práci analytika učení nezaznamenává."
+    },
+    "objectionLink": "Podat námitku",
+    "more": "Podrobnosti",
+    "dismiss": "Skrýt"
   }
 }

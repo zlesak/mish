@@ -5,6 +5,13 @@
   "roles": ["student"],
   "blocks": [
     {
+      "id": "p-notice",
+      "type": "paragraph",
+      "data": {
+        "text": "Po prvním přihlášení vám totéž krátce řekne upozornění na Přehledu; jeho tlačítko <b>Podat námitku</b> vás přivede sem. Student, který už námitku podal, upozornění nevidí."
+      }
+    },
+    {
       "id": "p1",
       "type": "paragraph",
       "data": {

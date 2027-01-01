@@ -13,8 +13,13 @@ import styles from './InfoPage.module.css';
  */
 export function InfoPage() {
   const { t } = useTranslation('info');
-  const sections: { id: InfoSection; title: string; text: string }[] = [
-    { id: 'accessibility', title: t('shell:info.accessibility'), text: t('info:accessibilityText') },
+  const sections: { id: InfoSection; title: string; text: string; more?: string[] }[] = [
+    {
+      id: 'accessibility',
+      title: t('shell:info.accessibility'),
+      text: t('info:accessibilityText'),
+      more: [t('info:accessibilityStatus'), t('info:accessibilityComplaint')],
+    },
     { id: 'privacy', title: t('shell:info.privacy'), text: t('info:privacyText') },
     // AN-8 (ADR 0008 R74): learning analytics, linked from the profile's "Data o mém učení"; final text #136 (M4).
     // "13 měsíců" in the text is ANALYTICS_RAW_RETENTION_DAYS (395, apps/api analytics/statements.ts) written out: the
@@ -49,6 +54,9 @@ export function InfoPage() {
             <h2 id={`${section.id}-title`}>{section.title}</h2>
             <p className={styles.placeholder}>{t('info:placeholder')}</p>
             <p>{section.text}</p>
+            {section.more?.map((paragraph) => (
+              <p key={paragraph}>{paragraph}</p>
+            ))}
             {section.id === 'cookies' &&
               Object.entries(BROWSER_STORAGE).map(([group, names]) => {
                 const [title, text] = stored[group as keyof typeof BROWSER_STORAGE];

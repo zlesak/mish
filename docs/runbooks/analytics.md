@@ -22,6 +22,11 @@ modulu: `restore.sh --module analytics` (kolekce i bucket `analytics_exports`). 
 
 ## Zapnutí sběru po schválení pověřencem
 
+Upozornění při prvním přihlášení (AN-070) se zobrazuje i s vypnutým sběrem a jeho věty jsou psané tak, aby platily
+v obou stavech. Kdo ho skryl, po zapnutí sběru ho znovu neuvidí; jestli mu to říct jinak, rozhodne provozovatel s
+pověřencem. Prohlášení o přístupnosti (`/info#accessibility`) má místa pro provozovatele: rozsah zákona č. 99/2019 Sb.
+pro aplikaci, stav souladu a jeho posouzení, data a kontakt (#136).
+
 Sběr smí běžet u skutečných studentů až po schválení pověřencem (#110, #33) a s textem pro studenty (#136). Do té doby
 je v produkci `FEATURE_FLAGS` **bez** obou příznaků ([feature-flags.md](../feature-flags.md), ADR 0008 R74). E2E stacky
 mají oba zapnuté (`e2e/scripts/stack.sh` je dopíše do env souboru stacku). Šablona `infra/staging.env.example` je
