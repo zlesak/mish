@@ -358,11 +358,4 @@ export class UploadsService implements OnModuleInit {
       await work(session);
     });
   }
-
-  /** Checked uploads of an owner, for createModel / updateModel (ADR 0005 R30). */
-  findForOwner(ids: readonly ObjectId[], session?: ClientSession): Promise<UploadDocument[]> {
-    return this.uploads()
-      .find({ _id: { $in: [...ids] } }, session === undefined ? {} : { session })
-      .toArray();
-  }
 }
