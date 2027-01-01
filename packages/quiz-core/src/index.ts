@@ -4,6 +4,16 @@
 export * from './types/index.js';
 export { QUIZ_LIMITS, ID_PATTERN, RESERVED_IDS, isValidId, MAX_FINDINGS } from './limits/index.js';
 export { normalizeQuiz, tidyAcceptableAnswers, foldAnswer, type NormalizeOptions } from './normalize/index.js';
+export {
+  gradeOf,
+  isPassed,
+  passPercentOf,
+  passPoints,
+  shownPercent,
+  PASS_PERCENT_DEFAULT,
+  type Grade,
+  type Score,
+} from './pass/index.js';
 export { isEmptyAnswer } from './answer/empty.js';
 export { withoutInvisible } from './shared/text.js';
 export { newQuestion } from './normalize/new-question.js';

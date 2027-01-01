@@ -28,7 +28,12 @@ export function CoursesBlock({ query, teacher }: { query: UseQueryResult<CourseP
             <ButtonLink href={links.newCourse}>{t('courses.create')}</ButtonLink>
           </>
         ) : (
-          <p>{t('courses.empty')}</p>
+          <>
+            <p>{t('courses.empty')}</p>
+            {/* #1057: joining by a code is the one step a student can take. */}
+            <p>{t('courses.emptyJoin')}</p>
+            <ButtonLink href={links.joinCourse}>{t('courses.join')}</ButtonLink>
+          </>
         )
       }
     >

@@ -14,6 +14,12 @@ const MAX_QUIZZES = 20;
 /** The API's largest page: a latest result of any quiz of the chapter may be newer than those of the ones shown. */
 const MAX_RESULTS = 100;
 
+/** The id of the section's heading, where "a quiz follows" leads. */
+const HEADING_ID = 'chapter-quizzes';
+/** The published quizzes of the chapter: a teacher's own list would also hold drafts (D7), which are no study material. */
+const quizzesOf = (chapterId: string) =>
+  ({ chapterId, state: 'published', sortBy: 'name', sortDir: 'asc', page: 0, size: MAX_QUIZZES }) as const;
+
 /**
  * "Ověřte si znalosti" under the text of a chapter (#48, #84, R46): the published quizzes of the chapter, each with the
  * reader's latest result when there is one. The quizzes are composed here from the quizzes API (R25: a chapter carries
@@ -24,15 +30,7 @@ export default function QuizSection({ chapterId }: { chapterId: string }) {
   const { t } = useTranslation('chapters');
   const format = useFormat();
   const problemText = useProblemText();
-  // Only published quizzes: a teacher's own list would also hold drafts (D7), which are no study material.
-  const quizzes = useListQuizzes({
-    chapterId,
-    state: 'published',
-    sortBy: 'name',
-    sortDir: 'asc',
-    page: 0,
-    size: MAX_QUIZZES,
-  });
+  const quizzes = useListQuizzes(quizzesOf(chapterId));
   const elements = quizzes.data?.elements ?? [];
   const partialNote = usePartialNote();
   const note = partialNote('quizzesOnly', quizzes.data);
@@ -55,8 +53,8 @@ export default function QuizSection({ chapterId }: { chapterId: string }) {
 
   if (failed)
     return (
-      <section className={styles.section} aria-labelledby="chapter-quizzes">
-        <h2 id="chapter-quizzes" ref={headingRef} tabIndex={-1} className={styles.title}>
+      <section className={styles.section} aria-labelledby={HEADING_ID}>
+        <h2 id={HEADING_ID} ref={headingRef} tabIndex={-1} className={styles.title}>
           {t('reader.quizzes.title')}
         </h2>
         <p role="alert">{t('reader.quizzes.error', { reason: problemText(quizzes.error) })}</p>
@@ -77,8 +75,8 @@ export default function QuizSection({ chapterId }: { chapterId: string }) {
   if (elements.length === 0 && !retried) return null;
   if (elements.length === 0)
     return (
-      <section className={styles.section} aria-labelledby="chapter-quizzes">
-        <h2 id="chapter-quizzes" ref={headingRef} tabIndex={-1} className={styles.title}>
+      <section className={styles.section} aria-labelledby={HEADING_ID}>
+        <h2 id={HEADING_ID} ref={headingRef} tabIndex={-1} className={styles.title}>
           {t('reader.quizzes.title')}
         </h2>
         {quizzes.isPending ? <p role="status">{t('common.loading')}</p> : <p>{t('reader.quizzes.empty')}</p>}
@@ -86,8 +84,8 @@ export default function QuizSection({ chapterId }: { chapterId: string }) {
     );
 
   return (
-    <section className={styles.section} aria-labelledby="chapter-quizzes">
-      <h2 id="chapter-quizzes" ref={headingRef} tabIndex={-1} className={styles.title}>
+    <section className={styles.section} aria-labelledby={HEADING_ID}>
+      <h2 id={HEADING_ID} ref={headingRef} tabIndex={-1} className={styles.title}>
         {t('reader.quizzes.title')}
       </h2>
       <ul className={styles.list}>
@@ -112,7 +110,9 @@ export default function QuizSection({ chapterId }: { chapterId: string }) {
                   {t('reader.quizzes.latest')}{' '}
                   <a href={`${QUIZZES}/results/${encodeURIComponent(result.id)}`}>
                     {t('reader.quizzes.score', {
-                      percentage: format.percentage(result.percentage, { wholeDown: true }),
+                      percentage: format.percentage(result.percentage, {
+                        score: { passPercent: result.passPercent ?? 60 },
+                      }),
                       score: result.totalScore,
                       max: result.maxScore,
                     })}
@@ -138,5 +138,31 @@ export default function QuizSection({ chapterId }: { chapterId: string }) {
         </p>
       ) : null}
     </section>
+  );
+}
+
+/**
+ * #1057: under the text of the last subchapter, that quizzes follow – their section lies below the model's column, under
+ * the edge of a computer's window. The same request as the section's (one call); nothing without a quiz.
+ */
+export function QuizAhead({ chapterId }: { chapterId: string }) {
+  const { t } = useTranslation('chapters');
+  const quizzes = useListQuizzes(quizzesOf(chapterId));
+  const count = quizzes.data?.total ?? 0;
+  if (!quizzes.data?.elements?.length) return null;
+  return (
+    <p className={styles.ahead}>
+      <span>{t('reader.quizzes.ahead', { count })}</span>{' '}
+      <Button
+        variant="quiet"
+        onPress={() => {
+          const heading = document.getElementById(HEADING_ID);
+          heading?.scrollIntoView?.({ block: 'start' });
+          heading?.focus({ preventScroll: true });
+        }}
+      >
+        {t('reader.quizzes.title')}
+      </Button>
+    </p>
   );
 }

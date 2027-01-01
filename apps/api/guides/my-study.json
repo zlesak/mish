@@ -15,7 +15,7 @@
       "id": "p1",
       "type": "paragraph",
       "data": {
-        "text": "Na svém profilu (nabídka <b>Účet</b> → <b>Můj profil</b>) najdete přehled <b>Moje studium</b>, který vidíte jen vy, a část <b>Data o mém učení</b> o tom, co se o vás zaznamenává."
+        "text": "Na svém profilu (nabídka <b>Účet</b> → <b>Můj profil</b>) najdete přehled <b>Moje studium</b>, který vidíte jen vy, část <b>Moje skupiny</b> se skupinami, ve kterých jste, a jejich vyučujícími (ze skupiny vás může odebrat jen vyučující) a část <b>Data o mém učení</b> o tom, co se o vás zaznamenává."
       }
     },
     {
@@ -41,7 +41,7 @@
             "items": []
           },
           {
-            "content": "<b>Kvízy, ke kterým se vyplatí vrátit</b> vypíše kvízy s posledním výsledkem pod 60 % a oblasti k procvičení. Počítá se vždy poslední výsledek, takže další pokus to může změnit.",
+            "content": "<b>Kvízy, ke kterým se vyplatí vrátit</b> vypíše kvízy s posledním výsledkem pod jejich hranicí splnění a oblasti k procvičení. Počítá se vždy poslední výsledek, takže další pokus to může změnit.",
             "meta": {},
             "items": []
           },
@@ -67,7 +67,7 @@
         },
         "width": 557,
         "height": 676,
-        "alt": "Část Moje studium se zprávou, že ve všech kvízech je poslední výsledek aspoň 60 % a není co zopakovat, s počty rozečtených a dočtených kapitol a tabulkou výsledků: procvičení 81 %, průměr kvízu v pásmu 60 až pod 65 %",
+        "alt": "Část Moje studium se zprávou, že ve všech kvízech je poslední výsledek splněný a není co zopakovat, s počty rozečtených a dočtených kapitol a tabulkou výsledků: procvičení 81 %, průměr kvízu v pásmu 60 až pod 65 %",
         "caption": "Moje studium",
         "withBorder": true
       }

@@ -1,4 +1,15 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 import { isApiError, useDropGone } from '@mish/api-client';
 import { useGetChapter, useGetChapterReadingProgress, type Chapter } from '@mish/api-client/chapters';
@@ -38,6 +49,13 @@ import slot from '../SceneSlot.module.css';
 
 // "Ověřte si znalosti" (M3-10) is its own chunk, after the text: the reader's first load does not grow.
 const QuizSection = lazyRetry(() => import('./QuizSection'));
+// The line that says quizzes follow comes in the same chunk and says nothing when it does not: the section does.
+const QuizAhead = lazy(() =>
+  import('./QuizSection').then(
+    (m) => ({ default: m.QuizAhead }),
+    () => ({ default: () => null }),
+  ),
+);
 // "Zpřístupnění" (V11-8) is a chunk only the chapter's owner teacher and an admin download.
 const AccessPanel = lazyRetry(() => import('./AccessPanel'));
 const ReachPanel = lazyRetry(() => import('./ReachPanel')); // AN-5, same audience
@@ -541,6 +559,13 @@ function Reading({
         areas={areas}
         articleRef={articleRef}
         inline={inline}
+        after={
+          chapter.id && chapter.state === 'published' && current === steps.length - 1 ? (
+            <Suspense>
+              <QuizAhead chapterId={chapter.id} />
+            </Suspense>
+          ) : null
+        }
         progress={reading}
         stepHref={(index) =>
           `${hrefs.detail(basePath, chapter.id ?? '', steps[index]!.id)}#${stepTarget(steps[index]!)}`

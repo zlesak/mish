@@ -40,6 +40,8 @@ export interface ReaderTextProps {
   articleRef: RefObject<HTMLDivElement | null>;
   /** What stands for the model when there is one column (ReaderColumns). */
   inline: ReactNode;
+  /** Said under the subchapter's text, above "Předchozí / Další". */
+  after?: ReactNode;
   /** The address of a step, where it has one. */
   stepHref?: (index: number) => string;
   /** What this reader has read; none for who only looks at the chapter. */
@@ -53,7 +55,7 @@ export interface ReaderTextProps {
 }
 
 export function ReaderText(props: ReaderTextProps) {
-  const { steps, current, goTo, reveal, areas, articleRef, inline, stepHref, progress, content } = props;
+  const { steps, current, goTo, reveal, areas, articleRef, inline, after, stepHref, progress, content } = props;
   const { t } = useTranslation('chapters');
   const tocId = useId();
   const step = steps[current]!;
@@ -393,6 +395,8 @@ export function ReaderText(props: ReaderTextProps) {
           </Fragment>
         ))}
       </div>
+
+      {after}
 
       {nextPrev}
     </>

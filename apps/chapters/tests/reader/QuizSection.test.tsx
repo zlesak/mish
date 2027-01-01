@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, configure, getConfig, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { I18n } from '@mish/i18n';
 import { fakeAuth, tokensFor } from '../auth';
 import { loadI18n, remote } from '../render';
@@ -14,7 +14,7 @@ const chapter = {
   name: 'Stehenní kost',
   version: 3,
   state: 'published',
-  content: { blocks: [{ id: 's1', type: 'header', data: { text: 'Hlavice', level: 1 } }] },
+  content: { blocks: [{ id: 's1', type: 'header', data: { text: 'Hlavice', level: 1 } }] as Record<string, unknown>[] },
 };
 const quiz = (id: string, name: string, timeLimit = 0) => ({
   id,
@@ -42,6 +42,7 @@ let quizzesStatus = 200;
 /** When set, the results request waits for this promise (results still loading). */
 let resultsGate: Promise<void> | null = null;
 let resultPercentage = 60;
+let resultLimit: number | undefined;
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 const fetchSpy = vi.fn(async (input: RequestInfo | URL) => {
@@ -54,7 +55,12 @@ const fetchSpy = vi.fn(async (input: RequestInfo | URL) => {
       : json({ type: 'about:blank', title: 'Down', status: quizzesStatus, code: 'SERVICE_UNAVAILABLE' }, quizzesStatus);
   if (url.pathname === '/api/results') {
     if (resultsGate) await resultsGate;
-    return json({ elements: [{ ...result, percentage: resultPercentage }], total: 1, page: 0, size: 20 });
+    return json({
+      elements: [{ ...result, percentage: resultPercentage, passPercent: resultLimit }],
+      total: 1,
+      page: 0,
+      size: 20,
+    });
   }
   return json({ type: 'about:blank', title: 'Not found', status: 404, code: 'NOT_FOUND' }, 404);
 });
@@ -147,6 +153,16 @@ describe('Ověřte si znalosti', () => {
     expect(await screen.findByRole('link', { name: /^89\s?%/ })).toBeTruthy();
   });
 
+  it('#1021: the latest result is never rounded up to the limit of its attempt (79.6 % of 80 → 79 %)', async () => {
+    resultPercentage = 79.6;
+    resultLimit = 80;
+    quizzes = [quiz('q1', 'Kosti stehna')];
+    render(remote(i18n, '/chapters/c1'));
+    expect(await screen.findByRole('link', { name: /^79\s?%/ })).toBeTruthy();
+    resultLimit = undefined;
+    resultPercentage = 60;
+  });
+
   it('a chapter without quizzes has no section, and nobody asks for results', async () => {
     render(remote(i18n, '/chapters/c1'));
     await screen.findByRole('heading', { level: 1, name: 'Stehenní kost' });
@@ -166,6 +182,33 @@ describe('Ověřte si znalosti', () => {
     quizzes = [quiz('q1', 'Kosti stehna')];
     await userEvent.click(retry);
     expect(await screen.findByRole('link', { name: 'Kosti stehna' })).toBeTruthy();
+  });
+});
+
+describe('#1057 at the end of the chapter it is said that a quiz follows', () => {
+  it('on the last subchapter: a line under the text with a button that takes the keyboard to the quizzes', async () => {
+    quizzes = [quiz('q1', 'Kosti stehna')];
+    const user = userEvent.setup();
+    render(remote(i18n, '/chapters/c1?subchapter=s1'));
+    const hint = await screen.findByText(t('reader.quizzes.ahead', { count: 1 }));
+    const heading = await screen.findByRole('heading', { level: 2, name: t('reader.quizzes.title') });
+    await user.click(within(hint.parentElement!).getByRole('button', { name: t('reader.quizzes.title') }));
+    expect(document.activeElement).toBe(heading);
+  });
+
+  it('not before the last subchapter, and not without a quiz', async () => {
+    quizzes = [quiz('q1', 'Kosti stehna')];
+    // An introduction before the one subchapter, so the start is not the end.
+    chapter.content.blocks.unshift({ id: 'p0', type: 'paragraph', data: { text: 'Úvodem.' } });
+    onTestFinished(() => void chapter.content.blocks.shift());
+    render(remote(i18n, '/chapters/c1'));
+    await screen.findByRole('link', { name: 'Kosti stehna' });
+    expect(screen.queryByText(t('reader.quizzes.ahead', { count: 1 }))).toBeNull();
+    cleanup();
+    quizzes = [];
+    render(remote(i18n, '/chapters/c1?subchapter=s1'));
+    await waitFor(() => expect(requests('/api/quizzes').length).toBeGreaterThan(1));
+    expect(screen.queryByText(t('reader.quizzes.ahead', { count: 1 }))).toBeNull();
   });
 });
 

@@ -59,9 +59,11 @@ describe('R60–R62 groups and the join code (V11-7)', () => {
     expect(CreateGroupBody.safeParse({ name: 'G', description: 'x'.repeat(2001) }).success).toBe(false);
   });
 
-  it('joining takes only a code and returns only the group id and name', () => {
+  it('joining takes only a code and returns the group, its owner and what it opened, no members or code', () => {
     expect(Object.keys(JoinGroupBody.shape)).toEqual(['code']);
-    expect(Object.keys(JoinGroupResponse.shape)).toEqual(['groupId', 'name']);
+    expect(Object.keys(JoinGroupResponse.shape)).toEqual(['groupId', 'name', 'ownerName', 'chapters', 'courses']);
+    const opened = JoinGroupResponse.shape.chapters.unwrap().element;
+    expect(Object.keys(opened.shape)).toEqual(['id', 'name']);
   });
 });
 

@@ -216,7 +216,7 @@ function Listing({ Page, basePath }: RemoteAppProps) {
       </div>
       {joining ? (
         <LazySection floating onClose={closeJoin}>
-          <JoinDialog onClose={closeJoin} />
+          <JoinDialog basePath={basePath} onClose={closeJoin} />
         </LazySection>
       ) : null}
     </Page>

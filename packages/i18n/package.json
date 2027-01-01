@@ -16,6 +16,7 @@
     "generate:pseudo": "node scripts/generate-pseudo.ts"
   },
   "dependencies": {
+    "@mish/quiz-core": "workspace:*",
     "i18next": "27.2.9",
     "i18next-icu": "2.7.1",
     "intl-messageformat": "12.2.1",

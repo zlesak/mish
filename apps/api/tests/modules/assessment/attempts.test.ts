@@ -341,6 +341,7 @@ describe('own running attempts (ASM-065, R55, #63)', () => {
         'attemptId',
         'deadline',
         'number',
+        'passPercent',
         'questionCount',
         'quizId',
         'quizName',

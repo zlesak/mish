@@ -3,7 +3,7 @@
 // snapshot and the result document carries it as `correctAnswer` of each item, and neither may ever be spread into a
 // response (S1, AUTH-025). The only way the key leaves the server is resultView with revealKey (R47).
 import { z } from 'zod';
-import { isEmptyAnswer, type Answer } from '@mish/quiz-core';
+import { isEmptyAnswer, passPercentOf, type Answer } from '@mish/quiz-core';
 import type { AttemptPlan, AttemptSnapshot, StudentQuestion } from '@mish/quiz-core/attempt';
 import { resultView, type GradedItem } from '@mish/quiz-core/grading';
 import { remainingSeconds } from './time';
@@ -37,6 +37,8 @@ export interface AttemptDocument {
   timeLimit: number;
   maxAttempts: number | null;
   showCorrectAnswers: boolean;
+  /** #1021: the quiz's limit at the start; missing = 60 (`passPercentOf`). */
+  passPercent?: number;
   quizName: string;
   chapterId: string | null;
   chapterName: string | null;
@@ -71,6 +73,8 @@ export interface ResultDocument {
   maxScore: number;
   totalScore: number;
   percentage: number;
+  /** #1021: the attempt's limit; missing = 60 (`passPercentOf`). */
+  passPercent?: number;
   /** R47 for a deleted quiz: the setting at the start of the attempt. */
   showCorrectAnswers: boolean;
   /** Graded items; `correctAnswer` inside is the key – serialized only through resultView with revealKey. */
@@ -208,6 +212,7 @@ export function toSummary(doc: AttemptDocument, now: Date) {
       (q) => Object.hasOwn(doc.answers, q.questionId) && !isEmptyAnswer(doc.answers[q.questionId]!.answer),
     ).length,
     resultId: doc.resultId,
+    passPercent: passPercentOf(doc.passPercent),
   };
 }
 
@@ -275,6 +280,7 @@ export function toQuickResult(doc: ResultDocument, userName: string | null | und
     maxScore: doc.maxScore,
     totalScore: doc.totalScore,
     percentage: doc.percentage,
+    passPercent: passPercentOf(doc.passPercent),
   };
 }
 

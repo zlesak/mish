@@ -9,11 +9,12 @@
 // (`onAttempt`), which names the answers that were not counted (ASM-063).
 import { useEffect, useLayoutEffect, useRef, useState, type ComponentType } from 'react';
 import { Link } from 'react-router';
-import { useTranslation } from '@mish/i18n';
+import { useFormat, useTranslation } from '@mish/i18n';
 import { Button, linkButtonClass } from '@mish/ui/button';
 import type { RemotePageProps } from '@mish/mf-config/contract';
 import { isApiError } from '@mish/api-client';
 import { getAuthClient } from '@mish/auth';
+import { passPercentOf } from '@mish/quiz-core';
 import {
   getQuizAttempt,
   getQuizAttemptState,
@@ -59,6 +60,7 @@ export function ResumeView({
   onAttempt,
 }: ResumeViewProps) {
   const { t } = useTranslation('quiz-player');
+  const format = useFormat();
   const [running, setRunning] = useState(initial);
   const [countdown] = useState(() => new Countdown(initial, playerClock.now()));
   const [delivery, setDelivery] = useState<Delivery>({ waiting: 0, sent: 0 });
@@ -195,6 +197,9 @@ export function ResumeView({
         </h2>
         <p className={styles.text}>
           {t('player.resume.text', { answered: running.answeredCount, total: running.questionCount })}
+        </p>
+        <p className={styles.text}>
+          {t('result.passMark', { percent: format.percentage(passPercentOf(running.passPercent)) })}
         </p>
         {left !== null && !timeUp ? (
           <p className={styles.text}>

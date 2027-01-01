@@ -46,7 +46,14 @@ describe('Moje výsledky of a student', () => {
             chapterName: null,
             chapterId: null,
           }),
-          result({ id: 'r3', percentage: 41, totalScore: 6, completion: 'expired' }),
+          result({
+            id: 'r3',
+            percentage: 79.6,
+            totalScore: 199,
+            maxScore: 250,
+            passPercent: 80,
+            completion: 'expired',
+          }),
         ]),
       );
     render(remote(i18n, '/quizzes/results'));
@@ -59,6 +66,7 @@ describe('Moje výsledky of a student', () => {
     expect(within(second!).getByText(t('results.grade.excellent'))).toBeTruthy();
     expect(within(second!).getByText(t('results.meta.noChapter'))).toBeTruthy();
     expect(within(third!).getByText(t('results.grade.failed'))).toBeTruthy();
+    expect(within(third!).getByText(/^79\s?%$/)).toBeTruthy();
     expect(within(third!).getByText(t('results.meta.expired'))).toBeTruthy();
     expect(screen.queryByText(t('results.meta.student'))).toBeNull();
     // The row opens the result on its own address (M3-9's page).

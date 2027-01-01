@@ -243,6 +243,8 @@ export const getMyLearningSummaryResponseWeakSpotsItemQuizIdRegExp = new RegExp(
 export const getMyLearningSummaryResponseWeakSpotsItemPercentageMin = 0;
 export const getMyLearningSummaryResponseWeakSpotsItemPercentageMax = 100;
 
+export const getMyLearningSummaryResponseWeakSpotsItemPassPercentMax = 100;
+
 export const getMyLearningSummaryResponseWeakSpotsItemChapterIdMax = 64;
 
 export const getMyLearningSummaryResponseWeakSpotsItemChapterIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
@@ -272,6 +274,8 @@ export const getMyLearningSummaryResponseQuizAveragesItemQuizIdMax = 64;
 export const getMyLearningSummaryResponseQuizAveragesItemQuizIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
 export const getMyLearningSummaryResponseQuizAveragesItemOwnMin = 0;
 export const getMyLearningSummaryResponseQuizAveragesItemOwnMax = 100;
+
+export const getMyLearningSummaryResponseQuizAveragesItemPassPercentMax = 100;
 
 export const getMyLearningSummaryResponseQuizAveragesItemCohortOneMin = 0;
 export const getMyLearningSummaryResponseQuizAveragesItemCohortOneMax = 95;
@@ -310,6 +314,12 @@ export const GetMyLearningSummaryResponse = zod
               .number()
               .min(getMyLearningSummaryResponseWeakSpotsItemPercentageMin)
               .max(getMyLearningSummaryResponseWeakSpotsItemPercentageMax),
+            passPercent: zod
+              .int()
+              .min(1)
+              .max(getMyLearningSummaryResponseWeakSpotsItemPassPercentMax)
+              .optional()
+              .describe('Hranice splnění pokusu, podle které je výsledek posouzen (ASM-075); bez hodnoty platí 60.'),
             chapterId: zod
               .string()
               .min(1)
@@ -350,7 +360,7 @@ export const GetMyLearningSummaryResponse = zod
           ),
       )
       .max(getMyLearningSummaryResponseWeakSpotsMax)
-      .describe('Kvízy, jejichž poslední výsledek je pod 60 % (AN-031), od nejnižšího.'),
+      .describe('Kvízy, jejichž poslední výsledek nesplnil hranici svého pokusu (AN-031, ASM-075), od nejnižšího.'),
     recommendations: zod
       .array(
         zod
@@ -431,6 +441,12 @@ export const GetMyLearningSummaryResponse = zod
             .number()
             .min(getMyLearningSummaryResponseQuizAveragesItemOwnMin)
             .max(getMyLearningSummaryResponseQuizAveragesItemOwnMax),
+          passPercent: zod
+            .int()
+            .min(1)
+            .max(getMyLearningSummaryResponseQuizAveragesItemPassPercentMax)
+            .optional()
+            .describe('Hranice splnění posledního výsledku (ASM-075), pro jeho zaokrouhlení; bez hodnoty platí 60.'),
           cohort: zod
             .union([
               zod

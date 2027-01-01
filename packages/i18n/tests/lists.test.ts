@@ -56,6 +56,8 @@ const NOT_LISTS: readonly string[] = [
   'chapters/src/reader/ReaderText.tsx',
   // The search of students to add to a group.
   'courses/src/groups/MembersSection.tsx',
+  // The own groups in the profile: a few rows, all at once, without search, sorting or pages.
+  'shell/src/profile/MyGroups.tsx',
 ];
 
 /** A part of a list, shared or built by hand. */

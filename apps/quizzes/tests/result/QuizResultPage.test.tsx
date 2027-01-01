@@ -80,7 +80,7 @@ describe('result summary', () => {
 
   it('ASM-007: showing a result neither starts nor reads an attempt; 89.6 % reads "89 %" next to "good" (NIT-8)', async () => {
     const fake = fakeApi({
-      'GET /api/results/r1': () => json(result({ percentage: 89.6, totalScore: 9, maxScore: 10 })),
+      'GET /api/results/r1': () => json(result({ percentage: 89.6, totalScore: 448, maxScore: 500 })),
     });
     vi.stubGlobal('fetch', fake.api);
     render(remote(i18n, PATH));

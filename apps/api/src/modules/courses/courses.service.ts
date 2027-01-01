@@ -64,6 +64,15 @@ export interface CourseStudentScope {
   readonly userIds: readonly string[];
 }
 
+/** GroupJoinResult's `chapters` and `courses` maxItems (course.yaml). */
+const MAX_OPENED = 100;
+
+export interface GroupOpening {
+  readonly ownerName: string | null;
+  readonly chapters: readonly { readonly id: string; readonly name: string }[] | null;
+  readonly courses: readonly { readonly id: string; readonly name: string }[] | null;
+}
+
 /** Both grants reach the same chapters whatever happens to them: two admins', or the same teacher's (CRS-035). */
 const sameReach = (a: CourseGrantDocument, b: CourseGrantDocument): boolean =>
   a.createdByAdmin === b.createdByAdmin && (a.createdByAdmin || a.creatorId === b.creatorId);
@@ -101,6 +110,51 @@ export class CoursesService {
   }
 
   // ------------------------------------------------------------------------------------------------------- reading
+
+  /**
+   * joinGroup's answer besides the group itself (CRS-047): its owner's name and what the group opened to the caller –
+   * only what they may read now. Courses are those granted to the group with at least one readable chapter.
+   */
+  async groupOpening(principal: Principal, groupId: string): Promise<GroupOpening> {
+    const group = await this.groups.get(groupId);
+    const now = new Date();
+    const courses = await this.collection
+      .find(
+        {
+          state: 'published',
+          accessGrants: {
+            $elemMatch: {
+              'target.type': 'group',
+              'target.groupId': groupId,
+              $and: [
+                { $or: [{ validFrom: null }, { validFrom: { $lte: now } }] },
+                { $or: [{ validTo: null }, { validTo: { $gte: now } }] },
+              ],
+            },
+          },
+        } as Filter<CourseDocument>,
+        { projection: { name: 1, chapterIds: 1 } },
+      )
+      .sort({ nameKey: 1, _id: 1 })
+      .toArray();
+    const readable = await this.readable(
+      principal,
+      courses.flatMap((c) => c.chapterIds),
+    );
+    return {
+      ownerName: group === null ? null : await this.users.displayName(group.ownerId),
+      chapters: await this.chapters.openedToGroup(
+        principal,
+        groupId,
+        () => this.groups.groupIdsOf(principal.sub),
+        MAX_OPENED,
+      ),
+      courses: courses
+        .filter((c) => c.chapterIds.some((id) => readable.has(id)))
+        .slice(0, MAX_OPENED)
+        .map((c) => ({ id: c._id, name: c.name })),
+    };
+  }
 
   /**
    * listCourses (CRS-025, CRS-030): the matrix filter (a student: published courses with a readable chapter; a teacher
