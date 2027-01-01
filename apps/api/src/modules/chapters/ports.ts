@@ -1,6 +1,7 @@
 // Ports of the `chapters` module: DI tokens (abstract classes) that other modules implement, so `chapters` depends on
 // an interface it owns and never imports those modules' internals (AR-03, AR-06).
 import type { Principal } from '@mish/service-kit';
+import type { LossCount, LossTarget } from '../../shared/access-loss';
 
 // ---------------------------------------------------------------------------------------------------- users (R32)
 
@@ -51,4 +52,8 @@ export abstract class GroupDirectory {
   abstract grantableGroup(principal: Principal, groupId: string): Promise<{ id: string; name: string } | null>;
   /** id → name of the groups among `ids` the caller may see (`groupName` of a grant); deleted and foreign ones left out. */
   abstract groupNames(principal: Principal, ids: readonly string[]): Promise<ReadonlyMap<string, string>>;
+  /** How many students the targets of a change are, each once (CRS-049). */
+  abstract countLosing(targets: readonly LossTarget[]): Promise<LossCount>;
+  /** id → name of the courses among `ids` (CRS-049; only for a teacher or an admin). */
+  abstract courseNames(ids: readonly string[]): Promise<ReadonlyMap<string, string>>;
 }

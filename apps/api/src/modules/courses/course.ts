@@ -88,6 +88,21 @@ export interface CourseChapterView {
    * it). Only for a teacher and an admin.
    */
   readonly grantingOwnerIds?: readonly string[];
+  /**
+   * CRS-045: whether a grant of the chapter that is not this course's holds now (its own one or another course's). Only
+   * for the course owners and the admin.
+   */
+  readonly otherAccess?: boolean;
+}
+
+/** CRS-048: the students who lose something by the change, each once; `everyone` = the number is not known. */
+export interface CourseImpactView {
+  readonly students: number;
+  readonly everyone: boolean;
+  /** When all that is taken is still to come, the earliest day it would start. */
+  readonly from: string | null;
+  /** The chapters somebody loses, in course order. */
+  readonly chapters: readonly { readonly chapterId: string; readonly students: number; readonly everyone: boolean }[];
 }
 
 /** A course owner with the display name, for those who manage the owners (CRS-033, #431); null = unknown or erased. */
@@ -180,6 +195,8 @@ export const courseNameKey = (name: string): string => nameKey(name);
 // ---------------------------------------------------------------------------------------------------------- inputs
 
 export { idSchema };
+/** getCourseImpact `chapterId`: a chapter of the course; without it all of them. */
+export const impactChapterSchema = idSchema.optional();
 const expectedVersion = z.number().int().min(1).max(Number.MAX_SAFE_INTEGER);
 const unique = (ids: readonly string[]) => new Set(ids).size === ids.length;
 

@@ -1388,6 +1388,8 @@ const CHAPTER_OPS = [
   'listChapterCollaborators',
   'putChapterCollaborator',
   'deleteChapterCollaborator',
+  // CRS-049 (#1062): asked before a removal, by those who may remove.
+  'getChapterCollaboratorImpact',
 ];
 /** Covered by images/images.test.ts (V11-5, R58). */
 const IMAGE_OPS = new Set(['uploadChapterImage', 'getChapterImage']);
@@ -1589,6 +1591,8 @@ async function callCase(c: CellCase) {
         return http().put(`${base}/collaborators/dana`).set(headers).send({ right: 'share' });
       case 'deleteChapterCollaborator':
         return http().delete(`${base}/collaborators/dana`).set(headers);
+      case 'getChapterCollaboratorImpact':
+        return http().get(`${base}/collaborators/dana/impact`).set(headers);
       default:
         throw new Error(`no call for ${c.operationId}`);
     }

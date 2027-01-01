@@ -10,8 +10,8 @@ import {
   type Principal,
   type Result,
 } from '@mish/service-kit';
-import { parseGrantInput, sameGrant, type AccessGrantInput } from '../../shared/grant-input';
-import { grantActive, type AccessCheck } from './access';
+import { parseGrantInput, grantActive, sameGrant, type AccessGrantInput } from '../../shared/grant-input';
+import type { AccessCheck } from './access';
 import {
   MAX_ACCESS_GRANTS,
   OTHER_WRITE_BSON_BUDGET,

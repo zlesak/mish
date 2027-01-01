@@ -13,7 +13,7 @@ import {
 } from '@mish/service-kit';
 import { parseInterval } from '../../shared/grant-input';
 import type { ModelsPublicApi } from '../models';
-import { grantActive } from './access';
+import { grantActive } from '../../shared/grant-input';
 import {
   MAX_ACCESS_GRANTS,
   toView,
