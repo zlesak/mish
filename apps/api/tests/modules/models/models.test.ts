@@ -59,7 +59,7 @@ import {
   type UploadDocument,
   type UsageDocument,
 } from '../../../src/modules/models/model';
-import { contentDisposition } from '../../../src/modules/models/models.controller';
+import { contentDisposition } from '../../../src/modules/models/model-file-access';
 import { ModelProcessor } from '../../../src/modules/models/model-processor';
 import { ModelsService } from '../../../src/modules/models/models.service';
 import { ModelConversion } from '../../../src/modules/models/processing/convert/conversion';
