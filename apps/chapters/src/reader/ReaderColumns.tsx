@@ -15,6 +15,7 @@ import {
 } from 'react';
 import { hasNoWebGL2, looseSceneRule, revealUnderScene, useWideColumns } from '@mish/remote-kit/scene-layout';
 import { useTranslation } from '@mish/i18n';
+import { SidePanelEdge } from '@mish/remote-kit/side-panel';
 import { Button } from '@mish/ui/button';
 import { WIDE_QUERY } from './useFloatingNav';
 import { keepPlace, takePlace, useCollapseMove, type CollapseMove, type Place } from './useCollapseMove';
@@ -367,6 +368,29 @@ export function ReaderColumns({
     </span>
   );
 
+  // #995: the wide layout's edge between the text and the scene: the width of the text and its folding (#864). From it
+  // the keyboard goes where it goes from a button of the scene's bar. A notice stands for no model: nothing to fold.
+  const edge =
+    columns && wide ? (
+      <SidePanelEdge
+        key="edge"
+        folded={!notice && size.enlarged}
+        onFold={notice ? undefined : toggleEnlarged}
+        labels={{
+          width: t('common:sidePanel.width'),
+          value: (percent) => t('common:sidePanel.value', { percent }),
+          fold: t('reader.chapterText.hide'),
+          unfold: t('reader.chapterText.show'),
+        }}
+        onFocus={(event) => {
+          heldRef.current = event.target;
+        }}
+        onBlur={(event) => {
+          if (event.target.getClientRects().length) heldRef.current = null;
+        }}
+      />
+    ) : null;
+
   const textColumn = (
     <div
       key="text"
@@ -379,28 +403,6 @@ export function ReaderColumns({
         clearOfBar(event.target);
       }}
     >
-      {/* #864: the arrow of a model's detail (models DetailColumns), here sticky: the text is hidden from any line. */}
-      {columns && !notice && wide ? (
-        // The wide layout's only: from it the keyboard goes where it goes from a button of the scene's bar.
-        <span
-          className={styles.toggle}
-          onFocus={(event) => {
-            heldRef.current = event.target;
-          }}
-          onBlur={(event) => {
-            if (event.target.getClientRects().length) heldRef.current = null;
-          }}
-        >
-          <Button
-            variant="secondary"
-            aria-label={size.enlarged ? t('reader.chapterText.show') : t('reader.chapterText.hide')}
-            aria-expanded={!size.enlarged}
-            onPress={toggleEnlarged}
-          >
-            <span aria-hidden="true">{size.enlarged ? '›' : '‹'}</span>
-          </Button>
-        </span>
-      ) : null}
       {text(columns ? null : sceneColumn)}
     </div>
   );
@@ -418,7 +420,7 @@ export function ReaderColumns({
       {[
         <span key="probe" ref={probeRef} className={styles.textProbe} aria-hidden="true" />,
         ...(collapsed ? [handle] : []),
-        ...(!columns ? [textColumn] : wide ? [textColumn, sceneColumn] : [sceneColumn, textColumn]),
+        ...(!columns ? [textColumn] : wide ? [textColumn, edge, sceneColumn] : [sceneColumn, textColumn]),
       ]}
     </div>
   );

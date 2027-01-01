@@ -23,6 +23,7 @@ import { useChapterNames, useQuizNames } from '../common/useChapterNames';
 import { useViewer, type Viewer } from '../common/viewer';
 import { hrefs } from '../routes';
 import { gradeOf, gradeTone, type Grade } from '../common/grade';
+import { chapterHref } from '../common/chapter-link';
 import {
   filterSchema,
   listParams,
@@ -374,7 +375,13 @@ function ResultRow({
           </div>
           <div>
             <dt>{t('results.meta.chapter')}</dt>
-            <dd>{result.chapterName ?? t('results.meta.noChapter')}</dd>
+            <dd>
+              {result.chapterId && result.chapterName ? (
+                <Link to={chapterHref(result.chapterId)}>{result.chapterName}</Link>
+              ) : (
+                (result.chapterName ?? t('results.meta.noChapter'))
+              )}
+            </dd>
           </div>
           {result.completion === 'expired' ? (
             <div>

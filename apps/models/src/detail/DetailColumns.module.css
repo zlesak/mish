@@ -107,21 +107,6 @@
   color: var(--mish-color-on-stage);
 }
 
-.toggle {
-  position: absolute;
-  inset-block-start: var(--mish-space-4);
-  inset-inline-end: var(--mish-space-2);
-  justify-content: center;
-  inline-size: var(--mish-size-target-min);
-  min-inline-size: var(--mish-size-target-min);
-  padding: 0;
-}
-
-/* The first row of the column keeps clear of the button. */
-.toggle + .head > :first-child {
-  padding-inline-end: var(--mish-space-8);
-}
-
 /* A low window below two columns (a phone turned): the viewer's stage is lower than the window, and an opened list of
    areas, under the choice of the texture, may make it higher. With large text 34rem would be over two windows high. */
 @media screen and (width >= 40rem) and (width < 64rem) and (height < 30rem) {
@@ -225,26 +210,36 @@
   .layout:not([data-plain]) {
     display: grid;
 
-    /* Never more than half for the description: with large text a column in rem would squeeze the scene. */
-    grid-template-columns: minmax(0, min(30rem, 50%)) minmax(0, 1fr);
+    /* The panel, its edge (SidePanelEdge) and the scene. Usually never more than half for the panel: with large text a
+       column in rem would squeeze the scene. */
+    grid-template-columns: var(--side-panel, minmax(0, min(30rem, 50%))) 0 minmax(0, 1fr);
     align-items: start;
   }
 
   .layout:not([data-plain]) .info {
+    grid-area: 1 / 1;
     padding-inline: var(--mish-space-6);
   }
 
-  /* Collapsed: a strip with the button to bring the column back; its h1 is still read. */
-  .layout[data-collapsed]:not([data-plain]) {
-    grid-template-columns: calc(var(--mish-size-target-min) + 2 * var(--mish-space-2)) minmax(0, 1fr);
+  .layout:not([data-plain]) > [data-side-panel-edge] {
+    grid-area: 1 / 2;
   }
 
+  .layout:not([data-plain]) .stage {
+    grid-area: 1 / 3;
+  }
+
+  .layout[data-collapsed]:not([data-plain]) {
+    grid-template-columns: 0 0 minmax(0, 1fr);
+  }
+
+  /* Folded: the panel takes no room; its h1 is still read. */
   .layout[data-collapsed]:not([data-plain]) .info {
-    min-block-size: calc(var(--mish-size-target-min) + 2 * var(--mish-space-4));
+    overflow: hidden;
     padding: 0;
   }
 
-  .layout[data-collapsed] .info > :not(.toggle, .head),
+  .layout[data-collapsed] .info > :not(.head),
   .layout[data-collapsed] .head > :not(h1) {
     display: none;
   }
@@ -258,23 +253,34 @@
   }
 }
 
-/* Wide: the scene keeps the window's height while the description scrolls; in a low window it has the viewer's own
-   height and scrolls with the page. */
+/* Wide: the panel and the scene each keep the window's height, and the panel scrolls on its own; in a low window they
+   scroll with the page. */
 @media screen and (width >= 64rem) and (height >= 30rem) {
   .layout:not([data-plain]) .stage {
     position: sticky;
-    z-index: var(--mish-z-header);
+    z-index: var(--mish-z-scene);
     inset-block-start: var(--mish-header-offset, 0);
 
     /* #661: the scene ends above the cookie bar and grows again when it is closed. */
     block-size: var(--mish-scene-height, 100svh);
   }
+
+  .layout:not([data-plain]) .info {
+    position: sticky;
+    z-index: var(--mish-z-header);
+    inset-block-start: var(--mish-header-offset, 0);
+    block-size: var(--mish-scene-height, 100svh);
+    overflow: auto;
+  }
+
+  .info > * {
+    flex: none;
+  }
 }
 
 /* On paper a picture of the model is not to be had: the name and the description stay, without the scene. */
 @media print {
-  .layout .stage,
-  .layout .toggle {
+  .layout .stage {
     display: none;
   }
 }

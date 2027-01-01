@@ -21,7 +21,7 @@
         },
         "items": [
           {
-            "content": "Otevřete detail modelu. Vlastník vidí tlačítka <b>Upravit model</b>, <b>Publikovat</b> nebo <b>Zrušit publikování</b> a <b>Smazat</b>, seznam <b>Kde se model používá</b> (kapitoly a kvízy) a dole přes celou šířku souhrny učení studentů: <b>Problémové oblasti</b> a <b>Výběry studentů na textuře</b> (návod <i>Analytika učení pro učitele</i>).",
+            "content": "Otevřete detail modelu. Vlastník vidí tlačítka <b>Upravit model</b>, <b>Publikovat</b> nebo <b>Zrušit publikování</b> a <b>Smazat</b>, souhrny učení studentů <b>Problémové oblasti</b> a <b>Výběry studentů na textuře</b> (návod <i>Analytika učení pro učitele</i>) a pod nimi seznam <b>Kde se model používá</b> (kapitoly a kvízy). Všechno stojí ve sloupci vedle 3D scény (na telefonu pod ní); tlačítka pod akcemi vás posunou na jednotlivé části.",
             "meta": {},
             "items": []
           }

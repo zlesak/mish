@@ -1,9 +1,10 @@
 import { useId } from 'react';
 import { QUIZ_LIMITS } from '@mish/quiz-core';
-import { useTranslation } from '@mish/i18n';
+import { useFormat, useTranslation } from '@mish/i18n';
 import { Checkbox } from '@mish/ui/checkbox';
 import { Notification } from '@mish/ui/notification';
 import { TextField } from '@mish/ui/text-field';
+import { PASS_PERCENT } from '../common/grade';
 import type { Draft } from './draft';
 import { ChapterField, type ChapterChoice } from './ChapterField';
 import { Field, NUMBER_INPUT_MAX, TextArea } from './fields';
@@ -24,6 +25,7 @@ export interface BasicsPanelProps {
 export function BasicsPanel(props: BasicsPanelProps) {
   const { draft, onChange, messages, chapter, onChapter, chaptersFailed } = props;
   const { t } = useTranslation('quiz-editor');
+  const format = useFormat();
   const id = useId();
   const error = (pointer: string) => {
     const message = messages.get(pointer);
@@ -57,6 +59,7 @@ export function BasicsPanel(props: BasicsPanelProps) {
         errorMessage={messages.get('/description')}
         onChange={(description) => onChange({ description })}
       />
+      <p className={styles.hint}>{t('basics.passNote', { percent: format.percentage(PASS_PERCENT) })}</p>
       <div className={styles.grid2}>
         <Field pointer="/timeLimit">
           <TextField

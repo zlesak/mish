@@ -170,6 +170,11 @@
       "show": "Zobrazit informace o modelu"
     },
     "scene": "3D model",
+    "jump": {
+      "label": "Části panelu",
+      "areas": "Problémové oblasti",
+      "selections": "Výběry studentů"
+    },
     "backToList": "Zpět na modely"
   },
   "conflict": {

@@ -474,3 +474,22 @@ describe('one request per press, and a refusal is said', () => {
     await pressedTwice(inDialog(t('detail.deleteDialog.confirm')));
   });
 });
+
+describe('the panel beside the model (#995)', () => {
+  it('holds the answers of students too, with a way to them from its top', async () => {
+    Element.prototype.scrollIntoView ??= () => {};
+    render(remote(i18n, '/models/m4'));
+    const heading = await screen.findByRole('heading', { level: 1, name: 'Femur' });
+    const links = within(screen.getByRole('navigation', { name: t('detail.jump.label') })).getAllByRole('button');
+    expect(links.map((link) => link.textContent)).toEqual([
+      t('detail.jump.areas'),
+      t('detail.jump.selections'),
+      t('detail.usage.title'),
+    ]);
+    const panel = heading.parentElement!.parentElement!;
+    for (const id of ['model-problem-areas', 'model-selections', 'model-usage-part'])
+      expect(panel.contains(document.getElementById(id))).toBe(true);
+    await userEvent.click(links[0]!);
+    expect(document.activeElement).toBe(document.getElementById('model-problem-areas'));
+  });
+});
