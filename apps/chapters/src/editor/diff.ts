@@ -1,7 +1,10 @@
 // PV-13 (#54): "Zobrazit rozdíly" in the conflict dialog. A plain line diff of the chapter's text, per subchapter
 // (the introduction, then each level-1 heading's unit), without a library: the texts are short (one subchapter), so
 // the longest common subsequence table is cheap; a pair too large for it is shown as all removed, then all added.
-import { blockTexts, buildOutline, type ChapterContent } from '@mish/content';
+import { blockTexts, buildOutline, type ChapterContent, type ContentBlock, type WorkCredit } from '@mish/content';
+
+/** The lines of a picture's origin (CH-069): their words are the caller's. */
+export type CreditLines = (credit: WorkCredit) => readonly string[];
 
 export interface DiffLine {
   readonly kind: 'same' | 'added' | 'removed';
@@ -64,10 +67,14 @@ interface Unit {
 }
 
 /** The introduction and the subchapters of a document, each as its text lines (one per block text). */
-function units(content: ChapterContent): Unit[] {
+function units(content: ChapterContent, creditLines: CreditLines): Unit[] {
   const outline = buildOutline(content);
   const byId = new Map(content.blocks.map((b) => [b.id, b]));
-  const lines = (ids: readonly string[]) => ids.flatMap((id) => blockTexts(byId.get(id)).map((t) => t.trim()));
+  const texts = (block: ContentBlock | undefined) => [
+    ...blockTexts(block),
+    ...(block?.type === 'image' && block.data.credit ? creditLines(block.data.credit) : []),
+  ];
+  const lines = (ids: readonly string[]) => ids.flatMap((id) => texts(byId.get(id)).map((t) => t.trim()));
   return [
     { id: null, title: null, lines: lines(outline.introBlockIds) },
     ...outline.subchapters.map((s) => ({ id: s.id, title: s.title, lines: lines(s.blockIds) })),
@@ -78,9 +85,13 @@ function units(content: ChapterContent): Unit[] {
  * `mine` (the editor's unsaved text) against `theirs` (the version saved meanwhile): the subchapters whose text
  * differs, matched by heading block id (stable across renames), in the saved version's order, then those only mine.
  */
-export function diffBySubchapter(mine: ChapterContent, theirs: ChapterContent): SubchapterDiff[] {
-  const own = units(mine);
-  const saved = units(theirs);
+export function diffBySubchapter(
+  mine: ChapterContent,
+  theirs: ChapterContent,
+  creditLines: CreditLines = (credit) => Object.values(credit),
+): SubchapterDiff[] {
+  const own = units(mine, creditLines);
+  const saved = units(theirs, creditLines);
   const ownById = new Map(own.map((u) => [u.id, u]));
   const savedIds = new Set(saved.map((u) => u.id));
   const pairs = [

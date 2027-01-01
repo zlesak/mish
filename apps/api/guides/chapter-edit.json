@@ -102,7 +102,12 @@
             "items": []
           },
           {
-            "content": "Vyplňte <b>Popis pro odečítač</b> a případně <b>Popisek pod obrázkem</b> a zvolte <b>Vložit</b>.",
+            "content": "Vyplňte <b>Popis pro odečítač</b> a případně <b>Popisek pod obrázkem</b>. Pod <b>Původ díla</b> můžete doplnit <b>Autor díla</b> (kdo obrázek vytvořil, ne kdo ho nahrál), <b>Zdroj</b> a <b>Licence</b>. Studenti je uvidí jedním řádkem pod popiskem; zdroj, který je webovou adresou, jako odkaz. Zvolte <b>Vložit</b>.",
+            "meta": {},
+            "items": []
+          },
+          {
+            "content": "Údaje změníte tlačítkem <b>Obrázek</b> u vybraného obrázku. Chybí-li některému obrázku autor díla nebo licence, <b>Kontrola</b> na to jednou upozorní a vede na první z nich. Publikovat můžete i tak.",
             "meta": {},
             "items": []
           },

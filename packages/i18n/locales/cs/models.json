@@ -429,14 +429,7 @@
     "discard": "Zrušit úpravy",
     "origin": {
       "title": "Původ díla",
-      "author": "Autor díla",
-      "authorHint": "Kdo model vytvořil. Nemusí to být ten, kdo ho nahrál.",
-      "source": "Zdroj",
-      "sourceHint": "Název díla nebo webová adresa.",
-      "licence": "Licence",
-      "none": "Neuvedena",
-      "other": "Jiná",
-      "otherText": "Vlastní znění licence"
+      "authorHint": "Kdo model vytvořil. Nemusí to být ten, kdo ho nahrál."
     }
   },
   "file": {

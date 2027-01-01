@@ -555,6 +555,26 @@ describe('Tiptap adapter', () => {
       expect(JSON.stringify(saved)).not.toContain('data:image');
     });
 
+    it('CH-069: the origin of the picture is written in its dialog, closed by default, and undone in one step', async () => {
+      store.storeImage.mockResolvedValue(stored());
+      const { ref } = mount();
+      await ready();
+      act(() => ref.current!.focusBlock('p1'));
+      const u = userEvent.setup();
+      const dialog = await openImageDialog(u);
+      await u.upload(within(dialog).getByLabelText(t('editor.image.file')), png());
+      const more = within(dialog).getByText(i18n.t('common:origin.title'));
+      expect(more.closest('details')!.open).toBe(false);
+      await u.click(more);
+      await u.type(within(dialog).getByRole('textbox', { name: i18n.t('common:origin.author') }), ' Jan ');
+      await u.selectOptions(within(dialog).getByRole('combobox', { name: i18n.t('common:origin.licence') }), 'CC0 1.0');
+      await u.type(altField(dialog), 'x');
+      await u.click(insertButton(dialog));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      const picture = async () => (await ref.current!.save()).blocks.find((b) => b.type === 'image');
+      expect((await picture())!.data).toMatchObject({ credit: { author: 'Jan', license: 'CC0 1.0' } });
+    });
+
     it('CH-033: every way an upload fails is told in words and keeps the picture out of the text', async () => {
       const { ref } = mount();
       await ready();

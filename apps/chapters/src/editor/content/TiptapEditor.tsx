@@ -14,11 +14,11 @@ import { bottomInset } from '@mish/ui/save-bar';
 import { showToast, SUCCESS_TIMEOUT_MS } from '@mish/ui/toast';
 import { useProblemText } from '../../common/problem';
 import type { AreaLinkTarget, ContentEditorProps } from '../adapter';
-import { fromEditorHtml } from './convert';
+import { creditOf, fromEditorHtml } from './convert';
 import { createChapterEditor } from './createEditor';
 import { EditorToolbar, type ToolbarMenuItem, type ToolbarTool } from './EditorToolbar';
 import { canLinkArea, currentArea } from './extensions';
-import type { StoredPicture } from './Dialogs';
+import type { ConfirmedPicture } from './Dialogs';
 import { storeImage, type ImageFailure } from './images';
 import {
   addIntro,
@@ -651,7 +651,11 @@ export function TiptapEditor({
   };
   const imageCurrent =
     selectedImage && dialog?.kind === 'image' && dialog.editing
-      ? { alt: String(selectedImage.attrs['alt'] ?? ''), caption: String(selectedImage.attrs['caption'] ?? '') }
+      ? {
+          alt: String(selectedImage.attrs['alt'] ?? ''),
+          caption: String(selectedImage.attrs['caption'] ?? ''),
+          credit: creditOf(selectedImage.attrs['credit']),
+        }
       : null;
   // With nothing selected a link to a chosen target brings its name as the text (a link needs text to be a link).
   const setLink = (href: string, text?: string) =>
@@ -661,11 +665,12 @@ export function TiptapEditor({
         : c.extendMarkRange('link').setLink({ href }),
     );
   const removeLink = () => run((c) => c.extendMarkRange('link').unsetLink());
-  const putImage = ({ stored, alt, caption }: { stored: StoredPicture | null; alt: string; caption: string }) => {
+  const putImage = ({ stored, alt, caption, credit }: ConfirmedPicture) => {
+    const attrs = { alt, caption, credit: credit ? JSON.stringify(credit) : null };
     if (stored) objectUrlsRef.current.push(stored.url);
     return stored
-      ? run((c) => insertPicture(c, editor!.state, { src: stored.url, imageId: stored.image.imageId, alt, caption }))
-      : run((c) => c.updateAttributes('image', { alt, caption }));
+      ? run((c) => insertPicture(c, editor!.state, { src: stored.url, imageId: stored.image.imageId, ...attrs }))
+      : run((c) => c.updateAttributes('image', attrs));
   };
 
   return (

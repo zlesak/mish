@@ -10,6 +10,7 @@ import type {
   ListBlock,
   ListCounterType,
   ListItem,
+  WorkCredit,
 } from '@mish/content';
 import { createElement, Fragment, useMemo, type MouseEvent, type ReactNode } from 'react';
 import { readableBlocks } from './coerce.js';
@@ -54,6 +55,11 @@ export interface ContentViewProps {
    * (`width`/`height` against layout shift). Without it an image by id is skipped, as one that cannot load.
    */
   renderImage?: (props: ImageByIdProps) => ReactNode;
+  /**
+   * Draws the origin of a picture's work under its caption (CH-069). Its texts are the caller's, as the renderer has
+   * no catalogue; without it nothing is shown.
+   */
+  renderImageCredit?: (credit: WorkCredit) => ReactNode;
   /**
    * Called instead of the browser's navigation when the reader opens a link inside the application (a relative
    * address such as `/chapters/ch-1`, R59, CH-035): the host routes it without a page load. Modified clicks (new tab,
@@ -188,6 +194,7 @@ function Block({
   idPrefix,
   isImageAllowed,
   renderImage,
+  renderImageCredit,
 }: {
   block: ContentBlock;
   options: InlineOptions;
@@ -195,6 +202,7 @@ function Block({
   idPrefix: string;
   isImageAllowed: (url: string) => boolean;
   renderImage: ContentViewProps['renderImage'];
+  renderImageCredit: ContentViewProps['renderImageCredit'];
 }) {
   const inline = (html: string) => <InlineContent html={html} {...options} />;
   switch (block.type) {
@@ -309,8 +317,16 @@ function Block({
       return (
         <figure className={styles['figure']}>
           {picture}
-          {hasText(block.data.caption) && (
-            <figcaption className={styles['caption']}>{inline(block.data.caption)}</figcaption>
+          {block.data.credit && renderImageCredit ? (
+            // The caption keeps its own look; the credit under it has the quiet one of its line.
+            <figcaption>
+              {hasText(block.data.caption) && <div className={styles['caption']}>{inline(block.data.caption)}</div>}
+              {renderImageCredit(block.data.credit)}
+            </figcaption>
+          ) : (
+            hasText(block.data.caption) && (
+              <figcaption className={styles['caption']}>{inline(block.data.caption)}</figcaption>
+            )
           )}
         </figure>
       );
@@ -333,6 +349,7 @@ export function ContentView({
   idPrefix = 'content-',
   isImageAllowed = isAllowedImageUrl,
   renderImage,
+  renderImageCredit,
   onNavigate,
   className,
 }: ContentViewProps) {
@@ -348,6 +365,7 @@ export function ContentView({
           idPrefix={idPrefix}
           isImageAllowed={isImageAllowed}
           renderImage={renderImage}
+          renderImageCredit={renderImageCredit}
         />
       ))}
     </div>

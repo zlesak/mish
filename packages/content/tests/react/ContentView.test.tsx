@@ -349,3 +349,36 @@ describe('review round 2', () => {
     expect(() => render(<ContentView content={{ blocks: 'x' } as unknown as ChapterContent} />)).not.toThrow();
   });
 });
+
+describe('CH-069: the origin of a picture', () => {
+  const picture = (caption: string, credit?: object): ChapterContent =>
+    ({
+      blocks: [
+        {
+          id: 'i',
+          type: 'image',
+          data: { file: { url: PNG_1PX }, alt: 'Lebka', caption, ...(credit ? { credit } : {}) },
+        },
+      ],
+    }) as ChapterContent;
+  const renderImageCredit = (credit: { author?: string | undefined }) => <p data-credit="">{credit.author}</p>;
+
+  it('is drawn by the caller under the caption', () => {
+    const { container } = render(
+      <ContentView content={picture('Popisek', { author: ' Jan ' })} renderImageCredit={renderImageCredit} />,
+    );
+    const under = container.querySelector('figcaption')!;
+    expect(under.textContent).toBe('PopisekJan');
+    expect(under.lastElementChild!.getAttribute('data-credit')).toBe('');
+  });
+
+  it('is drawn without a caption too, and a picture without it has nothing under it', () => {
+    const { container } = render(
+      <ContentView content={picture('', { author: 'Jan' })} renderImageCredit={renderImageCredit} />,
+    );
+    expect(container.querySelector('figcaption')!.textContent).toBe('Jan');
+    cleanup();
+    const plain = render(<ContentView content={picture('')} renderImageCredit={renderImageCredit} />);
+    expect(plain.container.querySelector('figcaption')).toBeNull();
+  });
+});

@@ -248,7 +248,7 @@
       "assign": "Přiřadit",
       "checkingAreas": "Ověřuji odkazy na oblasti…",
       "list": "Celý seznam",
-      "kind": "{code, select, CHAPTER_TITLE_EMPTY {chybějící název kapitoly} CHAPTER_CONTENT_EMPTY {prázdný obsah} AREA_LINK_MISSING {odkaz na chybějící oblast} CHAPTER_MAIN_MODEL_MISSING {chybějící výchozí model} DOCUMENT_TOO_LARGE {příliš velká kapitola} LINK_TEXT_NOT_DESCRIPTIVE {odkaz bez popisného textu} IMAGE_ALT_MISSING {chybějící popis obrázku} SUBCHAPTER_WITHOUT_MODEL {podkapitola bez modelu} SUBCHAPTER_WITHOUT_TEXT {podkapitola bez textu} SUBCHAPTER_MODEL_ORPHANED {model smazané podkapitoly} MAIN_AREA_MISSING {chybějící hlavní oblast} SUBCHAPTER_MAIN_AREA_ORPHANED {hlavní oblast smazané podkapitoly} INTERNAL_LINK_MISSING {odkaz na chybějící cíl} TABLE_HEADINGS_MISSING {tabulka bez záhlaví} TABLE_CAPTION_MISSING {tabulka bez popisku} HEADING_LEVEL_SKIPPED {přeskočená úroveň nadpisu} MOODLE_BLOCK_UNCONVERTED {nepřevedená část z Moodlu} SUBCHAPTER_HEADING_INVALID {model u nadpisu, který není podkapitola} SUBCHAPTER_HEADING_DUPLICATE {víc modelů u jedné podkapitoly} CHAPTER_TOO_MANY_MODELS {příliš mnoho modelů} MODEL_NOT_FOUND {neexistující model} IMAGE_DATA_URL {nenahraný obrázek} other {blok, který nejde uložit}}",
+      "kind": "{code, select, CHAPTER_TITLE_EMPTY {chybějící název kapitoly} CHAPTER_CONTENT_EMPTY {prázdný obsah} AREA_LINK_MISSING {odkaz na chybějící oblast} CHAPTER_MAIN_MODEL_MISSING {chybějící výchozí model} DOCUMENT_TOO_LARGE {příliš velká kapitola} LINK_TEXT_NOT_DESCRIPTIVE {odkaz bez popisného textu} IMAGE_ALT_MISSING {chybějící popis obrázku} IMAGE_CREDIT_MISSING {chybějící původ obrázku} SUBCHAPTER_WITHOUT_MODEL {podkapitola bez modelu} SUBCHAPTER_WITHOUT_TEXT {podkapitola bez textu} SUBCHAPTER_MODEL_ORPHANED {model smazané podkapitoly} MAIN_AREA_MISSING {chybějící hlavní oblast} SUBCHAPTER_MAIN_AREA_ORPHANED {hlavní oblast smazané podkapitoly} INTERNAL_LINK_MISSING {odkaz na chybějící cíl} TABLE_HEADINGS_MISSING {tabulka bez záhlaví} TABLE_CAPTION_MISSING {tabulka bez popisku} HEADING_LEVEL_SKIPPED {přeskočená úroveň nadpisu} MOODLE_BLOCK_UNCONVERTED {nepřevedená část z Moodlu} SUBCHAPTER_HEADING_INVALID {model u nadpisu, který není podkapitola} SUBCHAPTER_HEADING_DUPLICATE {víc modelů u jedné podkapitoly} CHAPTER_TOO_MANY_MODELS {příliš mnoho modelů} MODEL_NOT_FOUND {neexistující model} IMAGE_DATA_URL {nenahraný obrázek} other {blok, který nejde uložit}}",
       "remaining": "Před uložením zbývá:",
       "todo": {
         "name": "název",
@@ -282,7 +282,8 @@
       "INTERNAL_LINK_MISSING": "Odkaz „{text}“ vede {kind, select, model {na model, který neexistuje nebo ho nevidíte} quiz {na kvíz, který neexistuje nebo ho nevidíte} other {na kapitolu, která neexistuje nebo ji nevidíte}}.",
       "MAIN_AREA_MISSING": "{place, select, intro {Hlavní oblast úvodu kapitoly} untitled {Hlavní oblast podkapitoly bez názvu} other {Hlavní oblast podkapitoly „{title}“}} už v modelu není. Vyberte jinou, nebo ji zrušte.",
       "SUBCHAPTER_MAIN_AREA_ORPHANED": "Podkapitola „{title}“ měla hlavní oblast „{area}“. Její nadpis už v obsahu není, při uložení se oblast odebere.",
-      "SUBCHAPTER_MAIN_AREA_ORPHANED_UNTITLED": "Smazaná podkapitola měla hlavní oblast „{area}“. Při uložení se oblast odebere."
+      "SUBCHAPTER_MAIN_AREA_ORPHANED_UNTITLED": "Smazaná podkapitola měla hlavní oblast „{area}“. Při uložení se oblast odebere.",
+      "IMAGE_CREDIT_MISSING": "{count, plural, one {U jednoho obrázku chybí autor díla nebo licence.} few {U # obrázků chybí autor díla nebo licence.} other {U # obrázků chybí autor díla nebo licence.}}"
     },
     "blocked": {
       "title": "Kapitolu nejde uložit",
@@ -535,7 +536,8 @@
         "payload": "Obrázek je větší než 5 MB. Zmenšete ho a zkuste to znovu.",
         "empty": "Soubor je prázdný."
       },
-      "retry": "Zkusit znovu"
+      "retry": "Zkusit znovu",
+      "authorHint": "Kdo obrázek vytvořil. Nemusí to být ten, kdo ho nahrál."
     },
     "areaLinkNeedsSelection": "Nejdřív označte text, který chcete propojit s oblastí modelu.",
     "areaDropped": {

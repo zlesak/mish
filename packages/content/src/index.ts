@@ -1,6 +1,7 @@
 // Public API of @mish/content (without zod and React): types, the inline-HTML whitelist, search text, outline and the
 // chapter check. The schema is @mish/content/schema, the renderer @mish/content/react.
 export type * from './types.js';
+export { CREDIT_MAX, LICENCES, tidyCredit, type WorkCredit } from './credit.js';
 export {
   inlineText,
   MAX_INLINE_DEPTH,

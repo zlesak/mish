@@ -1,0 +1,28 @@
+.label {
+  font-family: var(--mish-text-label-family);
+  font-size: var(--mish-text-label-size);
+  font-weight: var(--mish-text-label-weight);
+  line-height: var(--mish-text-label-line-height);
+}
+
+.licence {
+  display: grid;
+  gap: var(--mish-space-1);
+}
+
+.licence select {
+  inline-size: 100%;
+  min-block-size: var(--mish-size-target-min);
+  padding-block: var(--mish-space-2);
+  padding-inline: var(--mish-space-3);
+  border: var(--mish-border-width) solid var(--mish-color-border-strong);
+  border-radius: var(--mish-radius-md);
+  background: var(--mish-color-surface);
+  color: var(--mish-color-ink);
+  font: inherit;
+}
+
+.licence select:focus-visible {
+  outline: var(--mish-focus-width) solid var(--mish-color-focus);
+  outline-offset: var(--mish-focus-offset);
+}

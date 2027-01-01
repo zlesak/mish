@@ -283,3 +283,33 @@ describe('image block by id (CH-033)', () => {
     expect(storedDocumentBytes(doc)).toBe(Buffer.byteLength(JSON.stringify(doc)));
   });
 });
+
+describe('CH-069: the origin of a picture', () => {
+  const picture = (credit: unknown) => ({
+    blocks: [{ id: 'i1', type: 'image', data: { file: { imageId: 'a'.repeat(24) }, alt: 'x', caption: '', credit } }],
+  });
+  const kept = (credit: unknown) => {
+    const parsed = parseContent(picture(credit));
+    if (!parsed.ok) throw new Error(parsed.errors[0]!.params.reason);
+    return parsed.content.blocks[0]!.data as { credit?: unknown };
+  };
+
+  it('is trimmed, without empty values, and gone when nothing is said', () => {
+    expect(kept({ author: ' Jan ', source: '  ', license: 'CC0 1.0', other: 1 }).credit).toEqual({
+      author: 'Jan',
+      license: 'CC0 1.0',
+    });
+    expect('credit' in kept({ author: ' ', source: null })).toBe(false);
+    expect('credit' in kept(null)).toBe(false);
+    expect('credit' in kept(undefined)).toBe(false);
+  });
+
+  it.each([
+    ['author', 200],
+    ['source', 2048],
+    ['license', 200],
+  ])('%s takes at most %i characters', (key, max) => {
+    expect(parseContent(picture({ [key]: 'a'.repeat(max) })).ok).toBe(true);
+    expect(parseContent(picture({ [key]: 'a'.repeat(max + 1) })).ok).toBe(false);
+  });
+});

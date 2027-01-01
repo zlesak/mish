@@ -6,7 +6,15 @@
 // is canonical. Unknown keys are dropped; an unknown block type is an error (CONTENT_INVALID with its JSON pointer).
 import * as z from 'zod/mini';
 // The core by its package name (as in the reader): one shared copy of the whitelist on a route that loads both.
-import { checkImageDataUrl, sanitizeInline, type ChapterContent, type ListItem } from '@mish/content';
+import {
+  checkImageDataUrl,
+  CREDIT_MAX,
+  sanitizeInline,
+  tidyCredit,
+  type ChapterContent,
+  type ImageBlock,
+  type ListItem,
+} from '@mish/content';
 // The SVG whitelist lives only here (server and editor), not in the reader's core (DEVCR-M2-11 F7).
 import { checkSvgDataUrl } from '../sanitize/svg.js';
 
@@ -100,6 +108,18 @@ const imageFile = z.pipe(
 );
 const dimension = z.optional(z.int().check(z.gte(1), z.lte(MAX_IMAGE_DIMENSION)));
 
+const creditText = (max: number) => z.optional(z.nullable(text(max)));
+/** CH-069: the origin of a picture's work, by the same rules as a model's (MOD-052). */
+const credit = z.optional(
+  z.nullable(
+    z.object({
+      author: creditText(CREDIT_MAX.author),
+      source: creditText(CREDIT_MAX.source),
+      license: creditText(CREDIT_MAX.license),
+    }),
+  ),
+);
+
 const block = z.discriminatedUnion('type', [
   z.object({ id: blockId, type: z.literal('paragraph'), data: z.object({ text: inline }) }),
   z.object({
@@ -141,17 +161,25 @@ const block = z.discriminatedUnion('type', [
   z.object({
     id: blockId,
     type: z.literal('image'),
-    data: z.object({
-      file: imageFile,
-      /** Filled by the server from the stored image (reserving space, CLS); a client's value is replaced. */
-      width: dimension,
-      height: dimension,
-      alt: text(CONTENT_LIMITS.alt),
-      caption: inline,
-      withBorder: z.optional(z.boolean()),
-      withBackground: z.optional(z.boolean()),
-      stretched: z.optional(z.boolean()),
-    }),
+    data: z.pipe(
+      z.object({
+        file: imageFile,
+        /** Filled by the server from the stored image (reserving space, CLS); a client's value is replaced. */
+        width: dimension,
+        height: dimension,
+        alt: text(CONTENT_LIMITS.alt),
+        caption: inline,
+        credit,
+        withBorder: z.optional(z.boolean()),
+        withBackground: z.optional(z.boolean()),
+        stretched: z.optional(z.boolean()),
+      }),
+      // Nothing said = no key at all (a stored `undefined` would become null).
+      z.transform(({ credit: said, ...data }) => {
+        const tidy = tidyCredit(said);
+        return (tidy ? { ...data, credit: tidy } : data) as ImageBlock['data'];
+      }),
+    ),
   }),
   z.object({
     id: blockId,

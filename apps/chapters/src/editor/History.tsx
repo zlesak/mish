@@ -15,7 +15,7 @@ import { useIsOpen } from '@mish/ui/leave-guard';
 import { Notification } from '@mish/ui/notification';
 import { Skeleton } from '@mish/ui/skeleton';
 import { showToast } from '@mish/ui/toast';
-import { renderChapterImage } from '../common/ChapterImageById';
+import { renderChapterImage, renderImageCredit } from '../common/ChapterImageById';
 import { useProblemText } from '../common/problem';
 import styles from './Editor.module.css';
 
@@ -266,6 +266,7 @@ function VersionPreview(props: PreviewProps) {
             <ContentView
               content={version.data.content as ChapterContent}
               renderImage={renderChapterImage}
+              renderImageCredit={renderImageCredit}
               topHeadingLevel={3}
             />
           </section>

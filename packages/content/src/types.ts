@@ -1,6 +1,7 @@
 // Chapter content (#25, R33): an Editor.js document restricted to the v1 plugins. These types are what
 // `parseContent` (@mish/content/schema) returns, so every inline-HTML field here is already sanitized; a test keeps the
 // zod schema and these types equal.
+import type { WorkCredit } from './credit.js';
 
 /** Inline HTML after the whitelist (`sanitizeInline`): only b, i, u, s, code, br, a[href], mark.texture-link. */
 export type InlineHtml = string;
@@ -87,6 +88,8 @@ export interface ImageBlock {
     height?: number;
     alt: string;
     caption: InlineHtml;
+    /** The origin of the work (CH-069): plain text, absent when nothing is said. */
+    credit?: WorkCredit;
     withBorder?: boolean;
     withBackground?: boolean;
     stretched?: boolean;
