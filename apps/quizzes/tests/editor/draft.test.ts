@@ -205,3 +205,17 @@ describe('an unfinished draft (QZ-070)', () => {
     expect(open).toMatchObject({ answers: [{ text: '' }] });
   });
 });
+
+describe('a stored matching draft without a pair (QZ-070)', () => {
+  it('keeps every item over reopening and saving', () => {
+    const question: QuestionWithKey = {
+      ...base(1),
+      type: 'MATCHING',
+      leftItems: [],
+      rightItems: [item('r1', 'R1'), item('r2', 'R2')],
+      key: { type: 'MATCHING', correctMatches: {} },
+    };
+    const [sent] = toInput(fromQuiz(stored([question]))).questions;
+    expect(sent).toMatchObject({ leftItems: [], rightItems: [{ itemId: 'r1' }, { itemId: 'r2' }] });
+  });
+});

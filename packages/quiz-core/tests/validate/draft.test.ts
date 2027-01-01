@@ -104,3 +104,19 @@ describe('QZ-070: an unfinished draft', () => {
     expect(checkQuizRefs(result.quiz, { models }, 'publish').map((f) => f.code)).toEqual(['MODEL_NOT_PUBLISHED']);
   });
 });
+
+describe('QZ-070: a matching question is never stored with items the editor would not show', () => {
+  const matching = (leftItems: ReturnType<typeof item>[], rightItems: ReturnType<typeof item>[]): QuizInput => ({
+    ...unfinished(),
+    questions: [{ type: 'MATCHING', questionText: 'Q', points: 1, leftItems, rightItems, key: { correctMatches: {} } }],
+  });
+
+  it('refuses left items that no pair holds, in a draft too', () => {
+    const result = draft(matching([item('a'), item('b')], [item('c'), item('d')]));
+    expect(result.ok ? [] : result.findings.map((f) => f.code)).toEqual(['MATCHING_EMPTY']);
+  });
+
+  it('accepts right items alone', () => {
+    expect(draft(matching([], [item('c'), item('d')])).ok).toBe(true);
+  });
+});

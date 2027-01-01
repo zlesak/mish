@@ -119,7 +119,8 @@ function matches(push: Push, m: unknown, mp: string, left: readonly string[], ri
   if (!isRecord(m)) return push(mp, 'KEY_INVALID');
   const entries = Object.entries(m);
   // QZ-020
-  if (entries.length === 0) return push(mp, 'MATCHING_EMPTY', undefined, true);
+  // A draft may have no pair only while it has no left item: the editor shows left items in pairs (QZ-070).
+  if (entries.length === 0) return push(mp, 'MATCHING_EMPTY', undefined, left.length === 0);
   const usedRight = new Set<string>();
   for (const [l, r] of entries) {
     if (!left.includes(l) || !isString(r) || !right.includes(r)) return push(mp, 'KEY_ITEM_UNKNOWN');

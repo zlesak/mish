@@ -356,7 +356,7 @@
         "title": "Hledání neodpovídá žádný model",
         "text": "Zkuste jiný název."
       },
-      "draftChosen": "Dnes vybraný model „{name}“ je koncept, proto v seznamu není."
+      "draftChosen": "Dnes vybraný model „{name}“ je koncept a v seznamu není."
     },
     "area": {
       "title": "Propojit text s oblastí modelu",
