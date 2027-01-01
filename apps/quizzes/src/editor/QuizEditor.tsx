@@ -443,6 +443,9 @@ function QuizEditorForm(props: FormProps) {
           const uid = picking;
           setPicking(null);
           if (!uid) return;
+          const held = form.draft.questions.find((q) => q.uid === uid);
+          if (held?.type === 'TEXTURE_CLICK' && held.areaId && held.modelId !== model.id)
+            focus.announce(t('texture.areaCleared'));
           form.chooseModel(uid, model);
         }}
       />

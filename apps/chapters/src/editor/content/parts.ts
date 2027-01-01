@@ -986,21 +986,29 @@ export function addIntro(view: EditorView) {
   view.dispatch(listStep(tr.setSelection(TextSelection.create(tr.doc, 1))));
 }
 
-/** Swaps a subchapter with the one above or below it; the introduction stays first. */
-export function movePart(view: EditorView, key: string, by: -1 | 1) {
+/** Puts a subchapter at another place among the subchapters; the introduction stays first. */
+export function movePartTo(view: EditorView, key: string, to: number) {
   const { state } = view;
   const titled = partsOf(state.doc).filter((part) => part.key !== '');
   const index = titled.findIndex((part) => part.key === key);
   const part = titled[index];
-  const other = titled[index + by];
-  if (!part || !other) return;
+  const other = titled[to];
+  if (!part || !other || to === index) return;
   const content = state.doc.slice(part.from, part.to).content;
-  const at = by < 0 ? other.from : part.from + (other.to - other.from);
+  const at = to < index ? other.from : other.to - (part.to - part.from);
   const tr = state.tr.delete(part.from, part.to).insert(at, content);
-  view.dispatch(listStep(tr.setSelection(partStart(tr.doc, { ...part, from: at, to: at + content.size }))));
+  // The shown subchapter stays shown; another one is moved without being opened.
+  if (shownPart(state).key === key) tr.setSelection(partStart(tr.doc, { ...part, from: at, to: at + content.size }));
+  view.dispatch(listStep(tr));
 }
 
-/** Deletes a subchapter with everything in it and shows the one before (or the one that took its place). */
+/** One step up or down. */
+export function movePart(view: EditorView, key: string, by: -1 | 1) {
+  const titled = partsOf(view.state.doc).filter((part) => part.key !== '');
+  movePartTo(view, key, titled.findIndex((part) => part.key === key) + by);
+}
+
+/** Deletes a subchapter with everything in it; the shown one gives way to the one before (or what took its place). */
 export function deletePart(view: EditorView, key: string) {
   const { state } = view;
   const parts = partsOf(state.doc);
@@ -1010,7 +1018,8 @@ export function deletePart(view: EditorView, key: string) {
   const tr = state.tr.delete(part.from, part.to);
   const left = partsOf(tr.doc);
   const next = left[Math.max(index - 1, 0)] ?? left[0];
-  if (next) tr.setSelection(partStart(tr.doc, next));
+  // Of the shown subchapter only: one deleted from the list leaves the shown one open.
+  if (next && shownPart(state).key === key) tr.setSelection(partStart(tr.doc, next));
   view.dispatch(listStep(tr));
 }
 

@@ -60,7 +60,10 @@ function PickerDialog({ target, onSelect, onClose }: ModelPickerProps & { target
   const chosenId = target.selectedId;
   const outside = chosenId && !search && models.data && !listed.some((m) => m.id === chosenId) ? [chosenId] : [];
   const chosen = useListModelsByIds({ ids: outside }, { query: { enabled: outside.length > 0 } });
-  const items = [...(outside.length > 0 ? (chosen.data ?? []) : []), ...listed].flatMap((m) =>
+  // A draft chosen earlier is no choice (none can be published with it): it is only said.
+  const draft = outside.length > 0 ? chosen.data?.find((m) => m.state === 'draft') : undefined;
+  const before = outside.length > 0 ? (chosen.data ?? []).filter((m) => m !== draft) : [];
+  const items = [...before, ...listed].flatMap((m) =>
     m.id
       ? [
           {
@@ -89,6 +92,7 @@ function PickerDialog({ target, onSelect, onClose }: ModelPickerProps & { target
       searchLabel={t('editor.picker.search')}
       items={items}
       {...(target.selectedId ? { selectedId: target.selectedId } : {})}
+      canSelect={(id) => names.has(id)}
       onSelect={(id) => onSelect({ id, name: names.get(id) ?? '' })}
       cancelLabel={t('editor.picker.cancel')}
       confirmLabel={t('editor.picker.confirm')}
@@ -106,17 +110,23 @@ function PickerDialog({ target, onSelect, onClose }: ModelPickerProps & { target
           ? { title: t('editor.picker.error') }
           : models.isPending
             ? { title: t('editor.picker.loading') }
-            : {
-                title: t('editor.picker.empty.title'),
-                description: t('editor.picker.empty.text'),
-                action: (
-                  <a className={linkButtonClass('secondary')} href={MODEL_UPLOAD_HREF}>
-                    {t('editor.picker.empty.upload')}
-                  </a>
-                ),
-              }
+            : search
+              ? { title: t('editor.picker.noMatch.title'), description: t('editor.picker.noMatch.text') }
+              : {
+                  title: t('editor.picker.empty.title'),
+                  description: t('editor.picker.empty.text'),
+                  action: (
+                    <a className={linkButtonClass('secondary')} href={MODEL_UPLOAD_HREF}>
+                      {t('editor.picker.empty.upload')}
+                    </a>
+                  ),
+                }
       }
-      hint={t('editor.picker.hint')}
+      hint={
+        draft
+          ? `${t('editor.picker.draftChosen', { name: draft.name?.trim() || t('common.unnamed') })} ${t('editor.picker.hint')}`
+          : t('editor.picker.hint')
+      }
       onSearchChange={setQuery}
     />
   );

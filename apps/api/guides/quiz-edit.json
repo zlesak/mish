@@ -125,7 +125,7 @@
             "items": []
           },
           {
-            "content": "<b>Označení na modelu</b>: tlačítkem <b>Vybrat model</b> vyberte publikovaný model a pak jeho texturu s oblastmi. Vybraný model stojí u otázky jako jedno tlačítko s obrázkem a názvem; stiskem otevřete výběr a model změníte. Vedle něj, na úzkém displeji pod ním, je tlačítko <b>Ukázat model</b> nebo <b>Skrýt model</b> (3D scéna). Správnou oblast vyberte v seznamu vedle 3D scény (jde v něm hledat) nebo kliknutím do modelu. Scéna ukazuje stejnou texturu jako studentovi. Studenti ale během pokusu názvy oblastí neuvidí, jen písmena; ve výsledku se jim ukáže název oblasti, kterou sami vybrali. Když už vybraná oblast v modelu není, editor to u otázky řekne, dokud nevyberete jinou.",
+            "content": "<b>Označení na modelu</b>: tlačítkem <b>Vybrat model</b> vyberte publikovaný model a pak jeho texturu s oblastmi. Vybraný model stojí u otázky jako jedno tlačítko s obrázkem a názvem; stiskem otevřete výběr a model změníte; vyberete-li jiný, správná oblast se zruší, editor to řekne a vyberete ji znovu. Vedle něj, na úzkém displeji pod ním, je tlačítko <b>Ukázat model</b> nebo <b>Skrýt model</b> (3D scéna). Správnou oblast vyberte v seznamu vedle 3D scény (jde v něm hledat) nebo kliknutím do modelu. Scéna ukazuje stejnou texturu jako studentovi. Studenti ale během pokusu názvy oblastí neuvidí, jen písmena; ve výsledku se jim ukáže název oblasti, kterou sami vybrali. Když už vybraná oblast v modelu není, editor to u otázky řekne, dokud nevyberete jinou.",
             "meta": {},
             "items": []
           }

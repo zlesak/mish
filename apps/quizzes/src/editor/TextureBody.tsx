@@ -53,6 +53,8 @@ export interface TextureBodyProps {
   onChoose: () => void;
   sceneOpen: boolean;
   onToggleScene: () => void;
+  /** Another model took the correct area away: said until one is chosen. */
+  areaCleared?: boolean;
 }
 
 /**
@@ -70,6 +72,7 @@ export function TextureBody({
   onChoose,
   sceneOpen,
   onToggleScene,
+  areaCleared,
 }: TextureBodyProps) {
   const { t } = useTranslation('quiz-editor');
   const n = Number(pointer.split('/')[2]) + 1;
@@ -160,6 +163,10 @@ export function TextureBody({
         />
       </div>
 
+      {areaCleared && !q.areaId ? (
+        // Said once by the editor's announcements as the model is chosen, so not as a live region here.
+        <Notification tone="warning" live="off" title={t('texture.areaCleared')} />
+      ) : null}
       {model?.status === 'loading' ? (
         <p role="status" className={styles.muted}>
           {t('texture.loading')}

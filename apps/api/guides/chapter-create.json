@@ -79,7 +79,7 @@
         "style": "unordered",
         "items": [
           {
-            "content": "<b>Přidat podkapitolu</b> založí novou za zobrazenou. U vybrané podkapitoly jsou tlačítka <b>Nahoru</b>, <b>Dolů</b>, <b>Přejmenovat</b> a <b>Smazat</b>; před smazáním podkapitoly s textem se editor zeptá a <b>Zpět</b> ji vrátí.",
+            "content": "<b>Přidat podkapitolu</b> založí novou za zobrazenou. U každé podkapitoly v seznamu je tlačítko s třemi tečkami s nabídkou <b>Přejmenovat</b>, <b>Posunout nahoru</b>, <b>Posunout dolů</b> a <b>Smazat podkapitolu</b>. Posunout ji jde i klávesami <b>Alt + šipka nahoru</b> nebo <b>dolů</b> na podkapitole v seznamu, nebo ji přetáhněte myší či prstem za úchyt se šesti tečkami vedle názvu; <b>Vrátit zpět</b> přesun vezme zpět. Podkapitola se přesune se svým textem i modelem. Před smazáním podkapitoly s textem se editor zeptá a <b>Vrátit zpět</b> ji obnoví.",
             "meta": {},
             "items": []
           },

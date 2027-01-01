@@ -28,7 +28,7 @@ import {
   hasContent,
   insertBlock,
   insertPicture,
-  movePart,
+  movePartTo,
   noticeOf,
   openPart,
   partAt,
@@ -42,10 +42,12 @@ import {
   type Part,
   type PartsNotice,
 } from './parts';
-import { PartsList, PartsSteps, usePartNames } from './PartsNav';
+import { PartsSteps, usePartNames } from './PartsNav';
 import { picturesStored, type PastedImagesStorage } from './pastedImages';
 import './editor.css';
 
+// The list of subchapters, shown only by subchapter (PartsList.tsx).
+const PartsList = lazyRetry(() => import('./PartsList'));
 // The dialogs with the heavy parts (tabs, select, progress) load on the first press (nfr.md editor route).
 const LinkDialog = lazyRetry(() => import('./Dialogs').then((m) => ({ default: m.LinkDialog })));
 const ImageDialog = lazyRetry(() => import('./Dialogs').then((m) => ({ default: m.ImageDialog })));
@@ -113,7 +115,10 @@ export function TiptapEditor({
   // What the last change did to the subchapters (CH-060); a deletion can be taken back from the notice while the
   // document is still the one it left.
   const [notice, setNotice] = useState<
-    Exclude<PartsNotice, null> | { kind: 'deleted'; name: string; doc: unknown } | { kind: 'moved'; key: string } | null
+    | Exclude<PartsNotice, null>
+    | { kind: 'deleted'; name: string; doc: unknown }
+    | { kind: 'moved'; key: string; doc?: unknown }
+    | null
   >(null);
   const [deleting, setDeleting] = useState<{ part: Part; name: string } | null>(null);
   const byPartRef = useRef(byPart);
@@ -363,7 +368,8 @@ export function TiptapEditor({
     });
     return () => cancelAnimationFrame(frame);
   }, [deletedNotice]);
-  const { name: partName, title: partTitle } = usePartNames(parts);
+  const partNames = usePartNames(parts);
+  const { name: partName, title: partTitle } = partNames;
   const open = (part: Part) => {
     openPart(editor!.view, part);
     showTop();
@@ -686,36 +692,39 @@ export function TiptapEditor({
       />
       <div className="mish-parts" data-by-part={byPart || undefined}>
         {byPart && editor ? (
-          <PartsList
-            faulty={faulty}
-            parts={parts}
-            current={current ?? ''}
-            actions={{
-              open,
-              add: () => {
-                addPart(editor.view);
-                editor.view.focus();
-                showTop();
-              },
-              addIntro: () => {
-                addIntro(editor.view);
-                editor.view.focus();
-              },
-              rename: (part) => {
-                selectTitle(editor.view, part);
-                editor.view.focus();
-                showTop();
-              },
-              move: (part, by) => {
-                movePart(editor.view, part.key, by);
-                setNotice({ kind: 'moved', key: part.key });
-              },
-              remove: (part) => {
-                if (hasContent(editor.state.doc, part)) setDeleting({ part, name: partName(part) });
-                else remove(part, partName(part));
-              },
-            }}
-          />
+          <LazySection name={t('editor.parts.list')} fallback={<nav className="mish-parts-nav" />}>
+            <PartsList
+              faulty={faulty}
+              parts={parts}
+              names={partNames}
+              current={current ?? ''}
+              actions={{
+                open,
+                add: () => {
+                  addPart(editor.view);
+                  editor.view.focus();
+                  showTop();
+                },
+                addIntro: () => {
+                  addIntro(editor.view);
+                  editor.view.focus();
+                },
+                rename: (part) => {
+                  selectTitle(editor.view, part);
+                  editor.view.focus();
+                  showTop();
+                },
+                move: (part, to) => {
+                  movePartTo(editor.view, part.key, to);
+                  setNotice({ kind: 'moved', key: part.key, doc: editor.state.doc });
+                },
+                remove: (part) => {
+                  if (hasContent(editor.state.doc, part)) setDeleting({ part, name: partName(part) });
+                  else remove(part, partName(part));
+                },
+              }}
+            />
+          </LazySection>
         ) : null}
         <div className="mish-parts-main">
           <EditorToolbar
@@ -731,8 +740,15 @@ export function TiptapEditor({
           />
           <div ref={noticeRef} className="mish-parts-notice" role="status">
             {noticeText()}
-            {notice?.kind === 'deleted' && byPart && editor?.state.doc === notice.doc ? (
-              <Button variant="quiet" onPress={() => run((c) => c.undo())}>
+            {(notice?.kind === 'deleted' || notice?.kind === 'moved') && byPart && editor?.state.doc === notice.doc ? (
+              <Button
+                variant="quiet"
+                onPress={() => {
+                  run((c) => c.undo());
+                  // The move back says the place too; the button is gone with it, as after a deletion taken back.
+                  if (notice.kind === 'moved') setNotice({ kind: 'moved', key: notice.key });
+                }}
+              >
                 {t('editor.parts.undo')}
               </Button>
             ) : null}

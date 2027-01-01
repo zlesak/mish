@@ -142,7 +142,8 @@
       "ORDERING": "⟦Šěěřážóóváňíí⟧",
       "TEXTURE_CLICK": "⟦ÓÓžňáčěěňí ňáá móďěělů⟧"
     },
-    "empty": "⟦Kvííž žáťíím ňěmáá žáďňóóů óóťážkůů. Příďěějťě přvňíí.⟧"
+    "empty": "⟦Kvííž žáťíím ňěmáá žáďňóóů óóťážkůů. Příďěějťě přvňíí.⟧",
+    "undo": "⟦Vřááťíť žpěěť⟧"
   },
   "card": {
     "label": "⟦ÓÓťážkáá {n, number}⟧",
@@ -150,17 +151,16 @@
     "bad": "⟦Ňěěňí špřáávňě výýplňěňáá⟧",
     "expand": "⟦Řóóžbálííť⟧",
     "collapse": "⟦Šbáálíť⟧",
-    "remove": "⟦ÓÓďšťřáňííť⟧",
+    "remove": "⟦Šmáážáť óóťážkůů⟧",
     "duplicate": "⟦Ďůůplíkóóváť⟧",
-    "up": "⟦Póóšůňóóůť óóťážkůů {n, number} ňááhóřůů⟧",
-    "down": "⟦Póóšůňóóůť óóťážkůů {n, number} ďóólů⟧",
+    "up": "⟦Póóšůňóóůť ňááhóřůů⟧",
+    "down": "⟦Póóšůňóóůť ďóólů⟧",
     "expandOf": "⟦Řóóžbálííť óťáážků {n, number}⟧",
     "collapseOf": "⟦Šbáálíť óóťážkůů {n, number}⟧",
-    "removeOf": "⟦ÓÓďšťřáňííť óťáážků {n, number}⟧",
-    "duplicateOf": "⟦Ďůůplíkóóváť óóťážkůů {n, number}⟧",
     "noText": "⟦(běěž žňěňíí)⟧",
     "text": "⟦Ťěěxť óťáážký⟧",
-    "points": "⟦Bóóďý⟧"
+    "points": "⟦Bóóďý⟧",
+    "menuOf": "⟦Móóžňóšťíí óťáážký {n, number}⟧"
   },
   "rows": {
     "up": {
@@ -240,7 +240,8 @@
     "sceneLoading": "⟦Ňááčíťáám 3Ď přóhlíížěč⟧",
     "sceneFailed": "⟦3Ď přóóhlížěěč šě ňěěpóďáářílóó žóbřáážíť. ÓÓblášť výýběřťěě žě šěěžňámůů.⟧",
     "changeOf": "⟦{name} – žměěňíť móóďěl: óóťážkáá {n}⟧",
-    "chooseOf": "⟦Výýbřáť móóďěl: óóťážkáá {n}⟧"
+    "chooseOf": "⟦Výýbřáť móóďěl: óóťážkáá {n}⟧",
+    "areaCleared": "⟦Jííňý móóďěl: špřáávňá óóblášť jěě žřůšěěňá. Výýběřťěě jí žňóóvů.⟧"
   },
   "picker": {
     "title": "⟦Výýbřáť móóďěl přóó óťáážků⟧",
@@ -257,7 +258,12 @@
       "upload": "⟦Ňááhřáť móóďěl⟧"
     },
     "loading": "⟦Ňááčíťáám móďěělý…⟧",
-    "error": "⟦Móóďělýý šě ňěěpóďáářílóó ňáčííšť⟧"
+    "error": "⟦Móóďělýý šě ňěěpóďáářílóó ňáčííšť⟧",
+    "noMatch": {
+      "title": "⟦Hlěěďáňíí ňěóóďpóvííďá žááďňý móóďěl⟧",
+      "text": "⟦Žkůůšťě jííňý ňáážěv.⟧"
+    },
+    "draftChosen": "⟦Ďňěěš výbřááňý móóďěl „{name}“ jěě kóňčěěpť, přóťóó v šěžňáámů ňěěňí.⟧"
   },
   "findings": {
     "UNKNOWN": "⟦Kvííž póřůůšůjěě přávííďló, kťěěřé ěěďíťóóř ňěžňáá. Žkóňťřóólůjťěě óžňááčěňéé míšťóó.⟧",
@@ -338,12 +344,13 @@
   },
   "announce": {
     "added": "⟦ÓÓťážkáá {n, number} přííďáňáá.⟧",
-    "removed": "⟦ÓÓťážkáá {n, number} óóďšťřáňěěňá.⟧",
+    "removed": "⟦ÓÓťážkáá {n, number} šmáážáňáá.⟧",
     "moved": "⟦ÓÓťážkáá přěšůůňůťáá ňá póóžíčíí {n, number} ž {total, number}.⟧",
     "duplicated": "⟦ÓÓťážkáá žďůplííkóvááňá jáákó óóťážkáá {n, number}.⟧",
     "rowAdded": "⟦Řááďěk přííďáň.⟧",
     "rowRemoved": "⟦Řááďěk óóďšťřáňěěň.⟧",
-    "rowMoved": "⟦Řááďěk přěěšůňůůť ňá póóžíčíí {n, number} ž {total, number}.⟧"
+    "rowMoved": "⟦Řááďěk přěěšůňůůť ňá póóžíčíí {n, number} ž {total, number}.⟧",
+    "restored": "⟦ÓÓťážkáá {n, number} jěě žpěť.⟧"
   },
   "left": {
     "notSaved": "⟦Kvííž ňěbýýl ůlóóžěň⟧",

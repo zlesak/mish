@@ -31,6 +31,8 @@ export function useQuizDraft({ quiz, restored }: QuizDraftInput) {
     changeQuestion: (uid: string, question: DraftQuestion) => dispatch({ type: 'questionChanged', uid, question }),
     addQuestion: (type: QuestionType) => dispatch({ type: 'questionAdded', question: createQuestion(type) }),
     removeQuestion: (index: number) => dispatch({ type: 'questionRemoved', index }),
+    restoreQuestion: (index: number, question: DraftQuestion) =>
+      dispatch({ type: 'questionRestored', index, question }),
     duplicateQuestion(index: number) {
       dispatch({ type: 'questionDuplicated', index, copy: duplicate(draft.questions[index]!) });
     },

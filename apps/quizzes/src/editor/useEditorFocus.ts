@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from '@mish/i18n';
 import type { QuestionType } from '@mish/quiz-core';
+import type { DraftQuestion } from './draft';
 import { useFailureFocus } from '@mish/ui/notification';
 import { focusCandidates } from './check';
 import { focusField } from './fields';
@@ -10,7 +11,15 @@ import { ADD_ANCHOR } from './QuestionsPanel';
 import type { useQuizDraft } from './useQuizDraft';
 import type { useQuizSave } from './useQuizSave';
 
-type Focus = { kind: 'field'; candidates: readonly string[] } | { kind: 'move'; to: number; direction: 'up' | 'down' };
+/** The controls of a question's header that a move can start from, and so keep the keyboard. */
+export type CardControl = 'title' | 'toggle' | 'menu';
+
+type Focus = { kind: 'field'; candidates: readonly string[] } | { kind: 'move'; uid: string; control: CardControl };
+
+/** The last move or removal, which "Vrátit zpět" takes back. `stored`: the form as it was saved then. */
+export type Undo = { stored: object } & (
+  { kind: 'moved'; uid: string; from: number } | { kind: 'removed'; question: DraftQuestion; index: number }
+);
 
 export interface EditorFocusInput {
   form: ReturnType<typeof useQuizDraft>;
@@ -27,6 +36,9 @@ export function useEditorFocus({ form, save, arriveAt, reloaded, restored }: Edi
   const { draft } = form;
   const [announcement, setAnnouncement] = useState('');
   const [focus, setFocus] = useState<Focus | null>(null);
+  const [lastChange, setLastChange] = useState<Undo | null>(null);
+  // A save that stays gives the questions the server's ids: what was before it is not put back.
+  const undo = lastChange?.stored === form.initial ? lastChange : null;
   const rootRef = useRef<HTMLDivElement>(null);
   const blockedRef = useRef<HTMLDivElement>(null);
   const publishFailedRef = useRef<HTMLDivElement>(null);
@@ -42,12 +54,9 @@ export function useEditorFocus({ form, save, arriveAt, reloaded, restored }: Edi
       focusField(rootRef.current, focus.candidates);
       return;
     }
-    const section = rootRef.current.querySelector(`[data-field="/questions/${focus.to}"]`)?.closest('section');
-    const wanted = section?.querySelector<HTMLButtonElement>(`[data-card-move="${focus.direction}"]`);
-    const other = section?.querySelector<HTMLButtonElement>(
-      `[data-card-move="${focus.direction === 'up' ? 'down' : 'up'}"]`,
-    );
-    (wanted && !wanted.disabled ? wanted : other)?.focus();
+    const card = rootRef.current.querySelector(`[data-question="${focus.uid}"]`);
+    const selector = { title: 'h3', toggle: '[data-control="toggle"]', menu: '[data-control="menu"] button' };
+    card?.querySelector<HTMLElement>(selector[focus.control])?.focus();
   }, [focus]);
 
   // #385: after a refused publish the button that had the focus was disabled: the notice saying what is left takes it
@@ -107,6 +116,7 @@ export function useEditorFocus({ form, save, arriveAt, reloaded, restored }: Edi
   }, [refusals]);
 
   function addQuestion(type: QuestionType) {
+    setLastChange(null);
     form.addQuestion(type);
     const n = draft.questions.length + 1;
     setAnnouncement(t('announce.added', { n }));
@@ -114,6 +124,7 @@ export function useEditorFocus({ form, save, arriveAt, reloaded, restored }: Edi
   }
   function removeQuestion(index: number) {
     const left = draft.questions.length - 1;
+    setLastChange({ kind: 'removed', question: draft.questions[index]!, index, stored: form.initial });
     form.removeQuestion(index);
     setAnnouncement(t('announce.removed', { n: index + 1 }));
     setFocus({
@@ -122,14 +133,36 @@ export function useEditorFocus({ form, save, arriveAt, reloaded, restored }: Edi
     });
   }
   function duplicateQuestion(index: number) {
+    setLastChange(null);
     form.duplicateQuestion(index);
     setAnnouncement(t('announce.duplicated', { n: index + 2 }));
     setFocus({ kind: 'field', candidates: [`/questions/${index + 1}`] });
   }
-  function moveQuestion(from: number, to: number) {
+  function moveTo(from: number, to: number) {
     form.moveQuestion(from, to);
     setAnnouncement(t('announce.moved', { n: to + 1, total: draft.questions.length }));
-    setFocus({ kind: 'move', to, direction: to < from ? 'up' : 'down' });
+  }
+  /** `control`: what keeps the keyboard, in the moved question. */
+  function moveQuestion(from: number, to: number, control: CardControl) {
+    if (to === from || to < 0 || to >= draft.questions.length) return;
+    const { uid } = draft.questions[from]!;
+    setLastChange({ kind: 'moved', uid, from, stored: form.initial });
+    moveTo(from, to);
+    setFocus({ kind: 'move', uid, control });
+  }
+  function undoChange() {
+    if (!undo) return;
+    setLastChange(null);
+    if (undo.kind === 'moved') {
+      const at = draft.questions.findIndex((q) => q.uid === undo.uid);
+      if (at < 0) return;
+      moveTo(at, undo.from);
+      setFocus({ kind: 'move', uid: undo.uid, control: 'title' });
+    } else {
+      form.restoreQuestion(undo.index, undo.question);
+      setAnnouncement(t('announce.restored', { n: undo.index + 1 }));
+      setFocus({ kind: 'field', candidates: [`/questions/${undo.index}`] });
+    }
   }
 
   /** Takes the keyboard to the field of a finding, opening its question first. */
@@ -151,6 +184,8 @@ export function useEditorFocus({ form, save, arriveAt, reloaded, restored }: Edi
     removeQuestion,
     duplicateQuestion,
     moveQuestion,
+    undo,
+    undoChange,
     showFinding,
     /** #443: the keyboard goes to the form's first field, not to <body>. */
     toName: () => setFocus({ kind: 'field', candidates: ['/name'] }),

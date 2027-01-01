@@ -1,5 +1,6 @@
-import { useId, useState } from 'react';
+import { Fragment, useId, useRef, useState } from 'react';
 import { useTranslation } from '@mish/i18n';
+import { startDrag } from '@mish/remote-kit/drag-order';
 import { QUESTION_TYPES, QUIZ_LIMITS, type QuestionType } from '@mish/quiz-core';
 import { Button } from '@mish/ui/button';
 import { questionOf, type EditorFinding } from './check';
@@ -19,7 +20,7 @@ export interface QuestionsPanelProps {
   /** The changes that are announced and move the keyboard. */
   actions: Pick<
     ReturnType<typeof useEditorFocus>,
-    'announce' | 'addQuestion' | 'removeQuestion' | 'duplicateQuestion' | 'moveQuestion'
+    'announce' | 'addQuestion' | 'removeQuestion' | 'duplicateQuestion' | 'moveQuestion' | 'undo' | 'undoChange'
   >;
   points: number;
   /** The questions Kontrola says something about, by position: true for wrong, false for only not filled in yet. */
@@ -43,8 +44,27 @@ export function QuestionsPanel(props: QuestionsPanelProps) {
   const cardFindings = (index: number) =>
     shown.filter((f) => questionOf(f.pointer) === index && !FIELD_POINTER.test(f.pointer));
   const questionsError = messages.get('/questions');
+  const listRef = useRef<HTMLElement>(null);
+  const cards = () => Array.from(listRef.current?.querySelectorAll<HTMLElement>('[data-question]') ?? []);
+  const { undo } = actions;
+  // Where the question was taken from, or where the moved one is now.
+  const undoAt = !undo
+    ? -1
+    : undo.kind === 'removed'
+      ? Math.min(undo.index, total)
+      : questions.findIndex((q) => q.uid === undo.uid);
+  const undoNotice = (
+    <p className={styles.undo}>
+      {undo?.kind === 'removed'
+        ? t('announce.removed', { n: undo.index + 1 })
+        : t('announce.moved', { n: undoAt + 1, total })}{' '}
+      <Button variant="quiet" onPress={actions.undoChange}>
+        {t('questions.undo')}
+      </Button>
+    </p>
+  );
   return (
-    <section className={styles.questions} aria-labelledby={titleId}>
+    <section ref={listRef} className={styles.questions} aria-labelledby={titleId}>
       <div className={styles.panelHead}>
         <h2 id={titleId} className={styles.panelTitle}>
           {t('questions.title')}
@@ -54,28 +74,33 @@ export function QuestionsPanel(props: QuestionsPanelProps) {
       {questionsError ? <p className={styles.error}>{questionsError}</p> : null}
       {total === 0 ? <p className={styles.muted}>{t('questions.empty')}</p> : null}
       {questions.map((question, index) => (
-        <QuestionCard
-          key={question.uid}
-          question={question}
-          index={index}
-          total={total}
-          expanded={expanded.has(question.uid)}
-          mark={marks.get(index)}
-          messages={messages}
-          cardFindings={cardFindings(index)}
-          model={question.type === 'TEXTURE_CLICK' ? models.get(question.modelId) : undefined}
-          pickedName={question.type === 'TEXTURE_CLICK' ? pickedNames[question.modelId] : undefined}
-          sceneOpen={scenes.includes(question.uid)}
-          announce={actions.announce}
-          onChange={(next) => form.changeQuestion(question.uid, next)}
-          onToggle={() => form.toggleCard(question.uid)}
-          onRemove={() => actions.removeQuestion(index)}
-          onDuplicate={() => actions.duplicateQuestion(index)}
-          onMove={(to) => actions.moveQuestion(index, to)}
-          onChooseModel={() => props.onChooseModel(question.uid)}
-          onToggleScene={() => form.toggleScene(question.uid)}
-        />
+        <Fragment key={question.uid}>
+          {index === undoAt ? undoNotice : null}
+          <QuestionCard
+            question={question}
+            index={index}
+            total={total}
+            expanded={expanded.has(question.uid)}
+            mark={marks.get(index)}
+            messages={messages}
+            cardFindings={cardFindings(index)}
+            model={question.type === 'TEXTURE_CLICK' ? models.get(question.modelId) : undefined}
+            pickedName={question.type === 'TEXTURE_CLICK' ? pickedNames[question.modelId] : undefined}
+            sceneOpen={scenes.includes(question.uid)}
+            announce={actions.announce}
+            onChange={(next) => form.changeQuestion(question.uid, next)}
+            onToggle={() => form.toggleCard(question.uid)}
+            onRemove={() => actions.removeQuestion(index)}
+            onDuplicate={() => actions.duplicateQuestion(index)}
+            areaCleared={form.cleared.includes(question.uid)}
+            onMove={(to, control) => actions.moveQuestion(index, to, control)}
+            onDrag={(event) => startDrag(event, cards, index, (to) => actions.moveQuestion(index, to, 'title'))}
+            onChooseModel={() => props.onChooseModel(question.uid)}
+            onToggleScene={() => form.toggleScene(question.uid)}
+          />
+        </Fragment>
       ))}
+      {undoAt === total ? undoNotice : null}
       <Field pointer={ADD_ANCHOR}>
         <div className={styles.addPanel}>
           <div className={styles.addType}>

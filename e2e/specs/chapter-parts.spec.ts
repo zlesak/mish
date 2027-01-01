@@ -37,7 +37,7 @@ const step = (page: Page, key: 'previousOf' | 'nextOf', row: string) =>
 const row = (n: number) => `${n}. ${own.subchapters[n - 1]!}`;
 /** The list is folded on a narrow screen. */
 async function choose(page: Page, name: string) {
-  const toggle = list(page).locator('[aria-expanded]');
+  const toggle = list(page).locator('.mish-parts-toggle');
   if (await toggle.isVisible()) await toggle.click();
   await list(page).getByRole('button', { name, exact: true }).click();
 }
@@ -81,6 +81,35 @@ for (const { name, width, height } of SIZES) {
     expect(violations).toEqual([]);
   });
 }
+
+test('a subchapter is moved from its menu, by Alt with an arrow and by its grip', tags, async ({ page }) => {
+  await openEditor(page, `/chapters/${own.id}/edit`);
+  await byPart(page).click();
+  await choose(page, row(1));
+  const names = list(page).locator('.mish-parts-item');
+  const [first, second, third] = own.subchapters;
+  const order = (...titles: string[]) => titles.map((title, i) => `${i + 1}. ${title}`);
+  const menu = (name: string) =>
+    list(page).getByRole('button', { name: t.parts.menuOf.replace('{row}', name), exact: true });
+  await menu(row(1)).click();
+  await page.getByRole('menuitem', { name: new RegExp(`^${t.parts.down}`) }).click();
+  await expect(names).toHaveText(order(second!, first!, third!));
+  // The keyboard stays with the moved subchapter.
+  await expect(menu(`2. ${first!}`)).toBeFocused();
+  await page.keyboard.press('Alt+ArrowDown');
+  await expect(names).toHaveText(order(second!, third!, first!));
+  await expect(line(page, 'Hlavice nese')).toBeVisible();
+  // The grip of the last one, dropped above the first.
+  const grips = list(page).locator('[data-drag-handle]');
+  const to = (await grips.first().boundingBox())!;
+  await grips.last().hover();
+  await page.mouse.down();
+  await page.mouse.move(to.x + to.width / 2, to.y, { steps: 5 });
+  await page.mouse.up();
+  await expect(names).toHaveText(order(first!, second!, third!));
+  await page.getByRole('button', { name: t.parts.undo, exact: true }).click();
+  await expect(names).toHaveText(order(second!, third!, first!));
+});
 
 test('the first letter after a switch from the list goes where the press was', tags, async ({ page }) => {
   await openEditor(page, `/chapters/${own.id}/edit`);

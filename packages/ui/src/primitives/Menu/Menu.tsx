@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   Button as AriaButton,
+  Keyboard,
   Menu as AriaMenu,
   MenuItem,
   MenuTrigger,
   Popover,
+  Text,
   type Key,
 } from 'react-aria-components';
 import { cx } from '../../internal/cx';
@@ -17,6 +19,8 @@ export interface MenuAction {
   /** Navigation item: rendered as a link. */
   href?: string;
   isDisabled?: boolean;
+  /** The keys that do the same without the menu ("Alt ↑"), shown beside the label. */
+  shortcut?: string;
 }
 
 export interface MenuButtonProps {
@@ -31,7 +35,7 @@ export interface MenuButtonProps {
    * document hears of it: without this the browser loads the page anew (#762).
    */
   onNavigate?: (href: string) => void;
-  variant?: 'secondary' | 'quiet';
+  variant?: 'secondary' | 'quiet' | 'icon';
   /** A trigger whose content already says that it opens a menu ("⋯"). */
   noChevron?: boolean;
   /** Trigger on a navy surface (app header). */
@@ -107,7 +111,14 @@ export function MenuButton({
                 onNavigate(item.href);
               }}
             >
-              {item.label}
+              {item.shortcut ? (
+                <>
+                  <Text slot="label">{item.label}</Text>
+                  <Keyboard className={styles.shortcut}>{item.shortcut}</Keyboard>
+                </>
+              ) : (
+                item.label
+              )}
             </MenuItem>
           )}
         </AriaMenu>

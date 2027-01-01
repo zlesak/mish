@@ -22,7 +22,10 @@
     "./side-panel": "./src/SidePanelEdge.tsx",
     "./model-picture": "./src/ModelPicture.tsx",
     "./model-control": "./src/ModelControl.tsx",
-    "./model-thumb": "./src/ModelThumb.tsx"
+    "./model-thumb": "./src/ModelThumb.tsx",
+    "./more-menu": "./src/MoreMenu.tsx",
+    "./drag-order": "./src/dragOrder.ts",
+    "./drag-handle": "./src/DragHandle.tsx"
   },
   "scripts": {
     "lint": "eslint .",

@@ -342,7 +342,12 @@
       "confirm": "Choose",
       "close": "Close",
       "loading": "Loading models…",
-      "error": "The models could not be loaded"
+      "error": "The models could not be loaded",
+      "noMatch": {
+        "title": "No model matches the search",
+        "text": "Try another name."
+      },
+      "draftChosen": "The model chosen now, “{name}”, is a draft, so it is not in the list."
     },
     "area": {
       "title": "Link text to an area of a model",
@@ -650,14 +655,10 @@
       "summary": "Subchapter {number} of {count}: {title}",
       "add": "Add subchapter",
       "addIntro": "Add introduction",
-      "up": "Up",
-      "upOf": "Move up: {row}",
-      "down": "Down",
-      "downOf": "Move down: {row}",
+      "up": "Move up",
+      "down": "Move down",
       "rename": "Rename",
-      "renameOf": "Rename: {row}",
-      "remove": "Delete",
-      "removeOf": "Delete: {row}",
+      "remove": "Delete subchapter",
       "previous": "Previous",
       "previousOf": "Previous: {row}",
       "next": "Next",
@@ -677,7 +678,8 @@
         "text": "“{name}” will be deleted with all its text. You can bring it back with Undo.",
         "confirm": "Delete subchapter",
         "cancel": "Keep"
-      }
+      },
+      "menuOf": "Options: {row}"
     }
   },
   "owner": {
