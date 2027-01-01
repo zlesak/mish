@@ -978,6 +978,21 @@ describe('createModel + model-processing (R30, MOD-001..007, FILE-001..005, FILE
     expect((await send(u.m)).body.errors[0].code).toBe('UPLOAD_UNKNOWN');
   });
 
+  it('a createModel refused in its transaction is not audited as created', async () => {
+    const before = log.lines().length;
+    const res = await http()
+      .post('/api/models')
+      .set(await auth('alice-sub'))
+      .set('Idempotency-Key', key())
+      .send({ name: 'X', files: { uploadId: new ObjectId().toHexString(), fileSenseType: 'MODEL' } });
+    expect([res.status, res.body.errors?.[0]?.code]).toEqual([422, 'UPLOAD_UNKNOWN']);
+    const audited = log
+      .lines()
+      .slice(before)
+      .filter((l) => l['event.dataset'] === 'mish.audit');
+    expect(audited.filter((l) => l['event.action'] === 'create')).toEqual([]);
+  });
+
   it('FILE-002 / FILE-004 / FILE-005 / FILE-013 over HTTP', async () => {
     const m = await cleanUpload('alice-sub', 'organ.glb');
     const tex = await cleanUpload('alice-sub', 'detail.jpg');
@@ -2680,6 +2695,7 @@ describe('MINOR-4: guards without a test (DEVCR P8, K2, K10, K5)', () => {
       processingState: 'processing',
     });
     const other = await cleanUpload('alice-sub', 'o.glb', glb(100));
+    const before = log.lines().length;
     const res = await http()
       .put(`/api/models/${doc._id.toHexString()}`)
       .set(await auth('alice-sub'))
@@ -2687,6 +2703,11 @@ describe('MINOR-4: guards without a test (DEVCR P8, K2, K10, K5)', () => {
       .send({ name: 'L', version: 1, files: { uploadId: other, fileSenseType: 'MODEL' } });
     expect(res.status).toBe(409);
     expect(res.body.code).toBe('MODEL_PROCESSING');
+    const audited = log
+      .lines()
+      .slice(before)
+      .filter((l) => l['event.dataset'] === 'mish.audit');
+    expect(audited.filter((l) => l['event.action'] === 'update')).toEqual([]);
   });
 
   it('K5: a file-check attempt that lost its lease does not mark the upload clean', async () => {
