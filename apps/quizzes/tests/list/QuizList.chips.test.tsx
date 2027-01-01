@@ -42,7 +42,10 @@ describe('quizzes listing: chips and states', () => {
     };
     await press(t('filters.chip.draft'));
     await vi.waitFor(() => expect(search().has('state')).toBe(false));
-    await press(t('filters.chip.owner', { name: 'u1' }));
+    // Neither owner's name is known here: the two chips read alike, the first is the first owner's.
+    const owner = t('filters.chip.ownerUnnamed');
+    const [first] = await screen.findAllByRole('button', { name: t('filters.remove', { label: owner }) });
+    act(() => first!.click());
     await vi.waitFor(() => expect(search().getAll('owner')).toEqual(['u2']));
     const day = (value: string) => new Intl.DateTimeFormat('cs').format(new Date(`${value}T12:00:00Z`));
     await press(t('filters.chip.from', { date: day('2026-11-01') }));
@@ -51,11 +54,19 @@ describe('quizzes listing: chips and states', () => {
     await vi.waitFor(() => expect(search().has('to')).toBe(false));
     // While an owner is chosen there is no "Moje" chip (#1003); without one the remembered scope applies again.
     expect(screen.queryByRole('button', { name: t('filters.remove', { label: t('filters.scope.mine') }) })).toBeNull();
-    await press(t('filters.chip.owner', { name: 'u2' }));
+    await press(owner);
     await vi.waitFor(() => expect(search().has('owner')).toBe(false));
     await press(t('filters.scope.mine'));
     await vi.waitFor(() => expect(search().has('scope')).toBe(false));
     expect(localStorage.getItem('mish.quizzes.scope')).toBe('all');
+  });
+
+  it('#1003: an owner chip without a known name says so, not the id, and is removed as usual', async () => {
+    render(remote(i18n, '/quizzes?owner=zzz-sub'));
+    const chip = await remove(t('filters.chip.ownerUnnamed'));
+    expect(document.body.textContent).not.toContain('zzz-sub');
+    act(() => chip.click());
+    await vi.waitFor(() => expect(search().has('owner')).toBe(false));
   });
 
   it('nothing matching offers to clear the filters; a page past the end leads to the last one', async () => {

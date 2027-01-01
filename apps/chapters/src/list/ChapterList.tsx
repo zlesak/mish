@@ -266,7 +266,13 @@ function useChips({ values, teacher, staff, owners, modelName, scopeLabel, updat
         id: 'state',
         label: (id) => (id === 'draft' ? t('list.filters.chip.draft') : t('list.filters.chip.published')),
       },
-      { id: 'owner', label: (id) => t('list.filters.chip.owner', { name: owners.get(id) ?? id }) },
+      {
+        id: 'owner',
+        label: (id) => {
+          const name = owners.get(id);
+          return name === undefined ? t('list.filters.chip.ownerUnnamed') : t('list.filters.chip.owner', { name });
+        },
+      },
       { id: 'model', label: (id) => t('list.filters.chip.model', { name: modelName(id) ?? id }) },
       teacher && values.from && { id: 'from', label: t('list.filters.chip.from', { date: day(values.from) }) },
       teacher && values.to && { id: 'to', label: t('list.filters.chip.to', { date: day(values.to) }) },
@@ -413,10 +419,20 @@ function ChapterRow({
         ) : null,
       ]}
       description={
-        progress ? (
+        progress || right !== false ? (
           <>
             {chapter.description}
-            <ProgressLine progress={progress} />
+            {progress ? <ProgressLine progress={progress} /> : null}
+            {right === false ? null : (
+              // Not among the `meta`: a value without a label would stand behind an empty one there.
+              <span className={styles.right}>
+                {right === 'edit'
+                  ? t('list.meta.right.edit')
+                  : right === 'share'
+                    ? t('list.meta.right.share')
+                    : t('list.meta.right.read')}
+              </span>
+            )}
           </>
         ) : (
           chapter.description
@@ -426,16 +442,6 @@ function ChapterRow({
         { label: t('list.meta.models'), value: format.number(chapter.modelIds?.length ?? 0) },
         owner ? { label: t('list.meta.owner'), value: owner } : null,
         chapter.updated ? { label: t('list.meta.updated'), value: format.date(chapter.updated) } : null,
-        right === false
-          ? null
-          : {
-              value:
-                right === 'edit'
-                  ? t('list.meta.right.edit')
-                  : right === 'share'
-                    ? t('list.meta.right.share')
-                    : t('list.meta.right.read'),
-            },
       ]}
     />
   );

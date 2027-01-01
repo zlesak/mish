@@ -187,4 +187,14 @@ describe('the other answers with an owner', () => {
     expect(detail).toMatchObject({ ownerId: 'alice', creatorName: 'Alice Nováková' });
     expect(detail).not.toHaveProperty('ownerName');
   });
+
+  it('a failed read of the names still gives a student no creator', async () => {
+    await c.signIn(alice, bart);
+    const id = await c.chapter(alice, 'A', 'all');
+    const spy = vi.spyOn(h.app.get(UsersPublicApi), 'displayNames').mockRejectedValue(new Error('down'));
+    const detail = await get(`/api/chapters/${id}`, bart);
+    spy.mockRestore();
+    expect(detail).toMatchObject({ ownerId: 'alice', creatorId: null, creatorName: null });
+    expect(detail).not.toHaveProperty('ownerName');
+  });
 });

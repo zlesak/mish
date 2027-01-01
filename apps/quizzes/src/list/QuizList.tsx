@@ -241,7 +241,13 @@ function useChips({ values, teacher, staff, owners, chapterName, scopeLabel, upd
         id: 'state',
         label: (id) => (id === 'draft' ? t('list.filters.chip.draft') : t('list.filters.chip.published')),
       },
-      { id: 'owner', label: (id) => t('list.filters.chip.owner', { name: owners.get(id) ?? id }) },
+      {
+        id: 'owner',
+        label: (id) => {
+          const name = owners.get(id);
+          return name === undefined ? t('list.filters.chip.ownerUnnamed') : t('list.filters.chip.owner', { name });
+        },
+      },
       { id: 'chapter', label: (id) => t('list.filters.chip.chapter', { name: chapterName(id) ?? id }) },
       staff && values.from && { id: 'from', label: t('list.filters.chip.from', { date: day(values.from) }) },
       staff && values.to && { id: 'to', label: t('list.filters.chip.to', { date: day(values.to) }) },

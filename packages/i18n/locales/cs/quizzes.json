@@ -87,6 +87,7 @@
         "draft": "Jen koncepty",
         "published": "Jen publikované",
         "owner": "Vlastník: {name}",
+        "ownerUnnamed": "Vlastník: jméno není k dispozici",
         "chapter": "Kapitola: {name}",
         "from": "Upraveno od {date}",
         "to": "Upraveno do {date}",

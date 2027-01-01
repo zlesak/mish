@@ -87,6 +87,7 @@
         "draft": "Drafts only",
         "published": "Published only",
         "owner": "Owner: {name}",
+        "ownerUnnamed": "Owner: name not available",
         "chapter": "Chapter: {name}",
         "from": "Updated from {date}",
         "to": "Updated to {date}",

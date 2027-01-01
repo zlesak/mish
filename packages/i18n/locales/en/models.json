@@ -57,6 +57,7 @@
       "draft": "Drafts only",
       "published": "Published only",
       "owner": "Owner: {name}",
+      "ownerUnnamed": "Owner: name not available",
       "used": "Used",
       "unused": "Unused",
       "from": "Updated from {date}",

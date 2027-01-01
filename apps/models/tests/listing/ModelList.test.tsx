@@ -93,6 +93,15 @@ describe('models listing for a teacher (#91)', () => {
     }
   });
 
+  it('#1003: an owner chip without a known name says so, not the id, and is removed as usual', async () => {
+    render(remote(i18n, '/models?owner=zzz-sub'));
+    const label = i18n.t('models:filters.chip.ownerUnnamed');
+    const chip = await screen.findByRole('button', { name: i18n.t('models:filters.remove', { label }) });
+    expect(document.body.textContent).not.toContain('zzz-sub');
+    chip.click();
+    await waitFor(() => expect(requested().searchParams.getAll('ownerId')).toEqual([]));
+  });
+
   it('rows with state, the count right away, no Upravit in a row', async () => {
     render(remote(i18n, '/models'));
     expect(await screen.findByRole('link', { name: 'Stehenní kost' })).toBeTruthy();

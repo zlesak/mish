@@ -229,7 +229,13 @@ function useChips({ values, teacher, owners, scopeLabel, update, setScope }: Chi
         id: 'state',
         label: (id) => (id === 'draft' ? t('filters.chip.draft') : t('filters.chip.published')),
       },
-      { id: 'owner', label: (id) => t('filters.chip.owner', { name: owners.get(id) ?? id }) },
+      {
+        id: 'owner',
+        label: (id) => {
+          const name = owners.get(id);
+          return name === undefined ? t('filters.chip.ownerUnnamed') : t('filters.chip.owner', { name });
+        },
+      },
       teacher &&
         values.usage && {
           id: 'usage',

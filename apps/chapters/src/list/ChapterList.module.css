@@ -9,6 +9,10 @@
 }
 
 /* A student's own progress under a row's description (#669); `.spoken` names it for a screen reader only. */
+.right {
+  display: block;
+}
+
 .progress {
   display: flex;
   gap: var(--mish-space-2);

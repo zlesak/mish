@@ -193,6 +193,25 @@ describe('chapters listing for a teacher (#91)', () => {
     expect(rows()[0]!.textContent).not.toContain(ownerName);
   });
 
+  it('#1003: an owner chip without a known name says so, not the id, and is removed as usual', async () => {
+    render(remote(i18n, '/chapters?owner=zzz-sub'));
+    const label = i18n.t('chapters:list.filters.chip.ownerUnnamed');
+    const remove = await screen.findByRole('button', { name: i18n.t('chapters:list.filters.remove', { label }) });
+    expect(document.body.textContent).not.toContain('zzz-sub');
+    await userEvent.setup().click(remove);
+    await vi.waitFor(() => expect(requested().searchParams.getAll('ownerId')).toEqual([]));
+  });
+
+  it('#1003: the note about rights on a row stands without an empty label', async () => {
+    fetchSpy.mockImplementationOnce(async () =>
+      json({ ...page, total: 1, elements: [{ ...page.elements[1], myRight: 'read' }] }),
+    );
+    render(remote(i18n, '/chapters'));
+    await vi.waitFor(() => expect(rows()).toHaveLength(1));
+    expect(rows()[0]!.textContent).toContain(i18n.t('chapters:list.meta.right.read'));
+    expect([...rows()[0]!.querySelectorAll('dt')].filter((dt) => !dt.textContent)).toEqual([]);
+  });
+
   it('a remembered Moje applies to a listing opened without a scope in its URL', async () => {
     localStorage.setItem('mish.chapters.scope', 'mine');
     render(remote(i18n, '/chapters'));
