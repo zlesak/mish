@@ -9,8 +9,11 @@ import {
   MIN_DETAIL_STUDENTS,
   MIN_TEXT_STUDENTS,
   analyseQuestions,
+  countQuestions,
+  shapeAnalysis,
   type AnalysisInput,
   type AnalysisItem,
+  type QuestionCounts,
 } from '../../../src/modules/assessment/item-analysis';
 
 type Items = readonly AnalysisItem[];
@@ -488,5 +491,83 @@ describe('edited questions: detail only from the newest version (R75, DEVCR MINO
     ];
     const a = analyseRaw(rs).get('q1')!;
     expect(a.areaConfusion).toEqual([cell('#0f0', 2), cell('#00f', 1)]);
+  });
+});
+
+describe('the phases of the analysis', () => {
+  const first = (rs: readonly AnalysisInput[]) => {
+    const c = new FirstAttemptCollector();
+    for (const r of rs) c.add(r);
+    return c.sorted();
+  };
+  const class_ = (size: number, item: (i: number) => AnalysisItem) =>
+    Array.from({ length: size }, (_, i) => result(`u${i}`, 100 - i, [item(i)]));
+
+  it.each([
+    ['nobody', 0, false, undefined],
+    ['too few for detail', MIN_DETAIL_STUDENTS - 1, false, 0],
+    ['detail, no discrimination yet', MIN_DETAIL_STUDENTS, false, MIN_DETAIL_STUDENTS],
+    ['enough to discriminate', DISCRIMINATION_MIN_STUDENTS, true, DISCRIMINATION_MIN_STUDENTS],
+  ])('counts: %s', (_name, size, enough, wrong) => {
+    const counts = countQuestions(first(class_(size, () => single('incorrect', 'x'))));
+    const q = counts.questions.get('q1');
+    expect(counts.enough).toBe(enough);
+    expect(q?.results).toBe(size === 0 ? undefined : size);
+    expect(q && (q.wrong.get('x') ?? 0)).toBe(wrong);
+    expect(q && q.up.n + q.low.n > 0).toBe(q && enough);
+  });
+
+  const counted: QuestionCounts = {
+    type: 'SINGLE_CHOICE',
+    results: 4,
+    correct: 1,
+    unanswered: 2,
+    timedOut: 1,
+    up: { n: 2, ok: 2 },
+    low: { n: 2, ok: 1 },
+    wrong: new Map([
+      ['b', 1],
+      ['a', 1],
+    ]),
+    areas: new Map(),
+  };
+  const shaped = {
+    correctShare: 0.25,
+    unansweredShare: 0.5,
+    discrimination: 0.5,
+    timedOutShare: 0.25,
+    wrongAnswers: [
+      { kind: 'item', itemId: 'a', count: 1 },
+      { kind: 'item', itemId: 'b', count: 1 },
+    ],
+    areaConfusion: null,
+  };
+  it.each([
+    ['shares and wrong options', counted, true, shaped],
+    ['no discrimination for a small class', counted, false, { ...shaped, discrimination: null }],
+    ['a text one student wrote is dropped', { ...counted, type: 'OPEN_TEXT' }, true, { ...shaped, wrongAnswers: [] }],
+    [
+      'areas by count',
+      {
+        ...counted,
+        type: 'TEXTURE_CLICK',
+        wrong: new Map(),
+        areas: new Map([
+          ['a1', { count: 1, name: 'A', at: 1, user: 'u' }],
+          ['a2', { count: 3, name: 'B', at: 1, user: 'u' }],
+        ]),
+      },
+      true,
+      {
+        ...shaped,
+        wrongAnswers: [],
+        areaConfusion: [
+          { chosenAreaId: 'a2', areaName: 'B', count: 3 },
+          { chosenAreaId: 'a1', areaName: 'A', count: 1 },
+        ],
+      },
+    ],
+  ])('shapes: %s', (_name, counts, enough, expected) => {
+    expect(shapeAnalysis({ enough, questions: new Map([['q1', counts]]) }).get('q1')).toEqual(expected);
   });
 });

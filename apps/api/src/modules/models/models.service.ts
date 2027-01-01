@@ -36,12 +36,11 @@ import { normalizeSearchText } from '@mish/content';
 import { UsersPublicApi } from '../users';
 import { OperationsService, type OperationView } from '../operations';
 import { deleteFiles, readAll } from './file-store';
-import { dateRange, listSort } from '../../shared/list-query';
+import { listSort } from '../../shared/list-query';
 import { literalRegex } from '../../shared/query-text';
 import { compileFilter } from '../../shared/compile-filter';
 import {
   LIST_PROJECTION,
-  IN_USE,
   isPerpendicular,
   MODELS_COLLECTION,
   NOT_IN_USE,
@@ -60,6 +59,7 @@ import {
   type ModelUpdate,
   type UploadDocument,
 } from './model';
+import { modelFilter } from './list-query';
 import { MAX_IMPACT_ITEMS, quizImpacts, type QuizImpact } from './impact';
 import { distinctCsvIds, MAX_PREVIEW_CSV_FILES, readCsvs, storedTree } from './tree-files';
 import { OwnerDirectory } from './options';
@@ -138,26 +138,8 @@ export class ModelsService {
   async list(query: ListQuery, filter: PendingFilter, principal: Principal) {
     const access = this.accessFilter(filter);
     if (access === null) return { total: 0, page: query.page, elements: [] as ModelDocument[] };
-    const where: Filter<ModelDocument>[] = [access];
-    for (const text of [query.name, query.searchText]) {
-      const key = normalizeSearchText(text ?? '');
-      if (key) where.push({ nameKey: { $regex: literalRegex(key) } });
-    }
-    if (query.state !== undefined) where.push({ state: query.state });
-    if (query.creatorId !== undefined) where.push({ creatorId: { $in: query.creatorId } });
-    // model.yaml: a case- and accent-insensitive part of the author's name (`creatorNameKey`), literal like the
-    // chapters filter (DEVCR-M2-9 MINOR-3).
-    const creatorName = normalizeSearchText(query.creatorName ?? '');
-    if (creatorName) where.push({ creatorNameKey: { $regex: literalRegex(creatorName) } });
-    if (query.ownerId !== undefined) where.push({ ownerId: query.ownerId });
-    const created = dateRange(query.createdFrom, query.createdTo);
-    if (created !== undefined) where.push({ created });
-    const updated = dateRange(query.updatedFrom, query.updatedTo);
-    if (updated !== undefined) where.push({ updated });
-    // Filter Použití: teachers and admins only (model.read-usage); a student's parameter is ignored (model.yaml).
-    if (query.inUse !== undefined && (principal.roles.has('teacher') || principal.roles.has('admin')))
-      where.push(query.inUse === 'true' ? IN_USE : NOT_IN_USE);
-    const all: Filter<ModelDocument> = { $and: where };
+    const seesUsage = principal.roles.has('teacher') || principal.roles.has('admin');
+    const all = modelFilter(query, access, seesUsage);
     const [elements, total] = await Promise.all([
       this.models()
         .find(all, { projection: LIST_PROJECTION })
