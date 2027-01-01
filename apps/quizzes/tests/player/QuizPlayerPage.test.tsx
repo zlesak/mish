@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { sameContent } from '@mish/api-client';
 import type { I18n } from '@mish/i18n';
+import { getAuthClient } from '@mish/auth';
 import { SIGN_OUT_CHECK_EVENT, type SignOutCheck } from '@mish/ui/leave-guard';
 import { showToast, type ToastContent } from '@mish/ui/toast';
 import { Submission } from '../../src/player/submission';
@@ -3253,6 +3254,46 @@ describe('one attempt in two windows (#716)', () => {
     await release();
     expect(submitCalls(fake)).toHaveLength(1);
     expect(screen.queryByText(t('player.stale.text'))).toBeNull();
+  });
+
+  it('the time ends while the server is asked: the read that comes back later leaves the hand-in alone', async () => {
+    const clock = vi.spyOn(playerClock, 'now').mockReturnValue(1_000_000);
+    const read = later(() => elsewhere(2));
+    const { fake, user } = await answeredThenElsewhere(2, {
+      'GET /api/attempts/a1': read.response,
+      'POST /api/attempts/a1/submit': neverAnswers,
+    });
+    await user.click(screen.getByRole('button', { name: t('player.nav.summary') }));
+    await user.click(await screen.findByRole('button', { name: t('player.submit.confirm') }));
+    clock.mockReturnValue(1_000_000 + 901_000);
+    await waitFor(() => expect(submitCalls(fake)).toHaveLength(1), { timeout: 2000 });
+    await act(async () => void (await read.release()));
+    expect(screen.queryByText(t('player.stale.title'))).toBeNull();
+    expect(screen.getByRole('button', { name: t('player.submit.sending') })).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: t('player.nav.questionAnswered', { n: 1 }) }));
+    expect((screen.getByRole('radio', { name: 'Femur' }) as HTMLInputElement).checked).toBe(true);
+  });
+
+  it('left while the server is asked and signing in put off: it is said that the quiz was not handed in', async () => {
+    const client = getAuthClient();
+    auth.port.refresh.mockRejectedValueOnce(
+      Object.assign(new Error('invalid_grant'), { name: 'ErrorResponse', error: 'invalid_grant' }),
+    );
+    try {
+      const { fake, user } = await answeredThenElsewhere(2, {
+        'GET /api/attempts/a1': () => problem(401, 'UNAUTHENTICATED'),
+      });
+      await user.click(screen.getByRole('button', { name: t('player.nav.summary') }));
+      await user.click(await screen.findByRole('button', { name: t('player.submit.confirm') }));
+      await waitFor(() => expect(client.getState().status).toBe('expired'));
+      await act(async () => void (await goTo('/quizzes/results')));
+      await act(async () => client.dismissReauthentication());
+      await waitFor(() => expect(titles()).toContain(t('player.left.notSubmitted')));
+      expect(submitCalls(fake)).toHaveLength(0);
+    } finally {
+      // The client is the file's: the next test is signed in again.
+      await act(async () => void (await client.reauthenticate()));
+    }
   });
 
   it('asked about signing out while the server is asked: handed in without waiting', async () => {
