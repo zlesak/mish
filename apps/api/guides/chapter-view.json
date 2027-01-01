@@ -31,7 +31,7 @@
             "items": []
           },
           {
-            "content": "Tlačítko <b>Obsah kapitoly</b> otevře seznam podkapitol a pole <b>Hledat v kapitole</b>. Hledá se ve všech podkapitolách bez ohledu na velikost písmen a diakritiku a u každé podkapitoly vidíte počet výskytů. Tlačítko <b>Další výskyt</b> nebo klávesa Enter seznam zavře a dole zůstane lišta hledání, kterou ukončíte tlačítkem <b>Ukončit hledání</b>. Seznam zavře také <b>Zavřít obsah</b> nebo klávesa Esc.",
+            "content": "Tlačítko <b>Obsah kapitoly</b> otevře seznam podkapitol a pole <b>Hledat v kapitole</b>. Hledá se ve všech podkapitolách bez ohledu na velikost písmen a diakritiku a u každé podkapitoly vidíte počet výskytů. Tlačítko <b>Další výskyt</b> nebo klávesa Enter seznam zavře a dole zůstane lišta hledání, kterou ukončíte tlačítkem <b>Ukončit hledání</b>. Seznam zavře také <b>Zavřít obsah</b> nebo klávesa Esc. Když kapitolu otevřete z výpisu, ve kterém jste hledali, hledané slovo se v textu rovnou zvýrazní.",
             "meta": {},
             "items": []
           }
@@ -107,7 +107,7 @@
       "id": "p7",
       "type": "paragraph",
       "data": {
-        "text": "Kapitolu otevřenou z kurzu doplní na konci poslední podkapitoly navigace kurzu: „Kapitola X z Y v kurzu“, odkaz <b>Další kapitola</b> na následující kapitolu kurzu, nebo v poslední kapitole <b>Zpět na kurz</b>. Pod textem je sekce <b>Ověřte si znalosti</b> s kvízy ke kapitole a vaším posledním výsledkem; na počítači vás na ni na konci poslední podkapitoly upozorní řádek <i>Po kapitole následuje kvíz</i> s tlačítkem, které k ní přejde. Vlastník kapitoly vidí pod ní navíc panely <b>Zpřístupnění</b>, <b>Spolupracovníci</b> a <b>Dosah kapitoly</b> (návody <i>Zpřístupnit kapitolu</i> a <i>Analytika učení pro učitele</i>)."
+        "text": "Kapitolu otevřenou z kurzu doplní na konci poslední podkapitoly navigace kurzu: „Kapitola X z Y v kurzu“, odkaz <b>Další kapitola</b> na následující kapitolu kurzu, nebo v poslední kapitole <b>Zpět na kurz</b>. Pod textem je sekce <b>Ověřte si znalosti</b> s kvízy ke kapitole a vaším posledním výsledkem; u rozepsaného kvízu vede odkaz <b>Pokračovat v kvízu</b> zpět k pokusu a studentovi sekce říká, co z pokusů vidí vyučující; na počítači vás na ni na konci poslední podkapitoly upozorní řádek <i>Po kapitole následuje kvíz</i> s tlačítkem, které k ní přejde. Vlastník kapitoly vidí pod ní navíc panely <b>Zpřístupnění</b>, <b>Spolupracovníci</b> a <b>Dosah kapitoly</b> (návody <i>Zpřístupnit kapitolu</i> a <i>Analytika učení pro učitele</i>)."
       }
     },
     {

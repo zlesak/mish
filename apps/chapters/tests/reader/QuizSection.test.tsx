@@ -5,6 +5,13 @@ import { afterEach, beforeAll, describe, expect, it, onTestFinished, vi } from '
 import type { I18n } from '@mish/i18n';
 import { fakeAuth, tokensFor } from '../auth';
 import { loadI18n, remote } from '../render';
+import csChapters from '../../../../packages/i18n/locales/cs/chapters.json';
+import csPlayer from '../../../../packages/i18n/locales/cs/quiz-player.json';
+import enChapters from '../../../../packages/i18n/locales/en/chapters.json';
+import enPlayer from '../../../../packages/i18n/locales/en/quiz-player.json';
+
+const cs = { chapters: csChapters, player: csPlayer };
+const en = { chapters: enChapters, player: enPlayer };
 
 // "Ověřte si znalosti" under the text of a chapter (M3-10, #48, #84, R46) over a fake API. The viewer is a stand-in.
 vi.mock('../../src/reader/SceneView', () => ({ default: () => null }));
@@ -41,6 +48,9 @@ let quizzesTotal: number | null = null;
 let quizzesStatus = 200;
 /** When set, the results request waits for this promise (results still loading). */
 let resultsGate: Promise<void> | null = null;
+/** The reader's running attempts. */
+let running: unknown[] = [];
+let results: unknown[] | null = null;
 let resultPercentage = 60;
 let resultLimit: number | undefined;
 const json = (body: unknown, status = 200) =>
@@ -53,10 +63,11 @@ const fetchSpy = vi.fn(async (input: RequestInfo | URL) => {
     return quizzesStatus === 200
       ? json({ elements: quizzes, total: quizzesTotal ?? quizzes.length, page: 0, size: 20 })
       : json({ type: 'about:blank', title: 'Down', status: quizzesStatus, code: 'SERVICE_UNAVAILABLE' }, quizzesStatus);
+  if (url.pathname === '/api/attempts/mine') return json(running);
   if (url.pathname === '/api/results') {
     if (resultsGate) await resultsGate;
     return json({
-      elements: [{ ...result, percentage: resultPercentage, passPercent: resultLimit }],
+      elements: results ?? [{ ...result, percentage: resultPercentage, passPercent: resultLimit }],
       total: 1,
       page: 0,
       size: 20,
@@ -95,6 +106,8 @@ afterEach(() => {
   quizzesTotal = null;
   resultsGate = null;
   resultPercentage = 60;
+  running = [];
+  results = null;
 });
 
 describe('Ověřte si znalosti', () => {
@@ -182,6 +195,30 @@ describe('Ověřte si znalosti', () => {
     quizzes = [quiz('q1', 'Kosti stehna')];
     await userEvent.click(retry);
     expect(await screen.findByRole('link', { name: 'Kosti stehna' })).toBeTruthy();
+  });
+});
+
+describe('#1058 beside the quiz', () => {
+  it('a started quiz is said to be started, with the way back to it, never "not filled in"', async () => {
+    quizzes = [quiz('q1', 'Kosti stehna'), quiz('q2', 'Pánev')];
+    results = [];
+    running = [{ attemptId: 'a2', quizId: 'q2', quizName: 'Pánev', answeredCount: 1, questionCount: 8 }];
+    render(remote(i18n, '/chapters/c1'));
+    const back = await screen.findByRole('link', { name: t('reader.quizzes.resume') });
+    expect(back.getAttribute('href')).toBe('/quizzes/q2/attempt');
+    expect(back.closest('li')!.textContent).toContain('Pánev');
+    expect(back.closest('li')!.textContent).toContain(t('reader.quizzes.running'));
+    expect(back.closest('li')!.textContent).not.toContain(t('reader.quizzes.noResult'));
+    expect(screen.getAllByText(t('reader.quizzes.noResult'))).toHaveLength(1);
+  });
+
+  it('a student reads what the teacher sees, in the words of the result', async () => {
+    quizzes = [quiz('q1', 'Kosti stehna')];
+    render(remote(i18n, '/chapters/c1'));
+    expect(await screen.findByText(t('reader.quizzes.teacherSees'))).toBeTruthy();
+    for (const language of [cs, en]) {
+      expect(language.chapters.reader.quizzes.teacherSees).toBe(language.player.result.teacherSees);
+    }
   });
 });
 

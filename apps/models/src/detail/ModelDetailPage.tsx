@@ -143,6 +143,13 @@ function Detail({ Page, basePath, events, Waiting }: RemoteAppProps) {
     0,
   );
   const processingFailed = processing?.state === 'failed';
+  // #1058: a link may name an area the model has no more (a newer version, a removed texture).
+  const areaGone =
+    !!areaName &&
+    !(model.otherTextures ?? []).some(
+      (texture) =>
+        texture.textureFileId && parseAreasCsv(texture.csvContent ?? '').areas.some((area) => area.name === areaName),
+    );
 
   const actions =
     manage || viewer.isAdmin ? (
@@ -190,6 +197,8 @@ function Detail({ Page, basePath, events, Waiting }: RemoteAppProps) {
               </p>
 
               {actions}
+
+              {areaGone ? <Notification tone="info" title={t('detail.areaGone', { area: areaName })} /> : null}
 
               {processingId ? (
                 processingFailed ? (

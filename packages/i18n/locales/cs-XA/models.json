@@ -188,7 +188,8 @@
       "areas": "⟦Přóóblémóóvé óóblášťíí⟧",
       "selections": "⟦Výýběřýý šťůďěěňťů⟧"
     },
-    "backToList": "⟦Žpěěť ňá móóďělýý⟧"
+    "backToList": "⟦Žpěěť ňá móóďělýý⟧",
+    "areaGone": "⟦ÓÓblášť „{area}“ ťěěňťó móóďěl ňěěmá. Móóďěl jěě óťěěvřěňýý běž výýbřáňéé óbláášťí.⟧"
   },
   "conflict": {
     "title": "⟦Móóďěl šěě měžííťím žměěňíl⟧",

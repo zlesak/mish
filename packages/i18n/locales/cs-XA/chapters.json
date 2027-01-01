@@ -170,7 +170,10 @@
       "empty": "⟦Kěě kápííťólěě žáťíím ňějšóóů žááďňé kvíížý.⟧",
       "error": "⟦Kvíížý kěě kápííťólěě šě ňěěpóďáářílóó ňáčííšť. {reason}⟧",
       "all": "⟦Žóóbřážííť {count,plural,one{# kvííž} few{všěěčhňý # kvíížý} other{všěěčh # kvíížů}} káápíťóólý⟧",
-      "ahead": "⟦{count,plural,one{Póó kápííťólěě ňášlěěďůjěě kvíž.} few{Póó kápííťólěě ňášlěěďůjíí # kvíížý.} other{Póó kápííťólěě ňášlěěďůjěě # kvíížů.}}⟧"
+      "ahead": "⟦{count,plural,one{Póó kápííťólěě ňášlěěďůjěě kvíž.} few{Póó kápííťólěě ňášlěěďůjíí # kvíížý.} other{Póó kápííťólěě ňášlěěďůjěě # kvíížů.}}⟧",
+      "running": "⟦Kvííž máťěě řóžěěpšáňýý.⟧",
+      "resume": "⟦Póókřáčóóváť v kvíížů⟧",
+      "teacherSees": "⟦ÓÓďěvžďááňé póókůšýý šťůďěěňťá íí š óďpóóvěďmíí víďíí výůůčůjííčí, kťěěřémůů kvíž pááťří, áá špřávčěě. Žáďňýý pókůůš ňěňááhřážůůjě jííňý.⟧"
     },
     "imageFailed": "⟦ÓÓbřážěěk šě ňěěpóďáářílóó ňáčííšť.⟧",
     "gone": {

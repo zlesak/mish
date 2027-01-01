@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState, type ComponentType } from 'react';
 import { Link, useParams } from 'react-router';
 import { isApiError, useDropGone } from '@mish/api-client';
 import { useGetQuizAttemptState, useListQuizResults } from '@mish/api-client/assessment';
@@ -19,6 +19,11 @@ import { useViewer } from '../common/viewer';
 import { hrefs, pressOnce, START_STATE } from '../routes';
 import { TeacherActions } from './TeacherActions';
 import styles from './Detail.module.css';
+
+// A chunk that does not load leaves the page without the time; "Pokračovat" says it in the player.
+const RunningTime = lazy<ComponentType<{ remainingSeconds: number }>>(() =>
+  import('./RunningTime').catch(() => ({ default: () => null })),
+);
 
 /** A quiz that is not there for this reader: unknown, a draft for a student (D7), or a malformed id. */
 const isMissing = (error: unknown) => isApiError(error) && [400, 403, 404, 410].includes(error.status);
@@ -388,6 +393,12 @@ function Start({
         <span className={styles.hint}>
           {t('detail.start.resumeInfo', { answered: running.answeredCount, total: running.questionCount })}
         </span>
+        {typeof running.remainingSeconds === 'number' ? (
+          // Its line is kept while it loads, so nothing below moves (#670).
+          <Suspense fallback={<span className={styles.hint}>{'\u00a0'}</span>}>
+            <RunningTime key={running.attemptId} remainingSeconds={running.remainingSeconds} />
+          </Suspense>
+        ) : null}
       </div>
     );
   const max = quiz.maxAttempts ?? null;

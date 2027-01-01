@@ -1,10 +1,11 @@
-import { useListQuizResults } from '@mish/api-client/assessment';
+import { useListMyAttempts, useListQuizResults } from '@mish/api-client/assessment';
 import { useListQuizzes } from '@mish/api-client/quizzes';
 import { useFormat, usePartialNote, useTranslation } from '@mish/i18n';
 import { useRef, useState } from 'react';
 import { Button } from '@mish/ui/button';
 import { useRetryFocus } from '@mish/ui/notification';
 import { useProblemText } from '../common/problem';
+import { useViewer } from '../common/viewer';
 import styles from './QuizSection.module.css';
 
 /** The quizzes remote's base path (apps/shell/src/remotes.ts); the chapters remote links to it by path, as to models. */
@@ -13,6 +14,8 @@ const QUIZZES = '/quizzes';
 const MAX_QUIZZES = 20;
 /** The API's largest page: a latest result of any quiz of the chapter may be newer than those of the ones shown. */
 const MAX_RESULTS = 100;
+/** The API's most running attempts in one read. */
+const MAX_RUNNING = 20;
 
 /** The id of the section's heading, where "a quiz follows" leads. */
 const HEADING_ID = 'chapter-quizzes';
@@ -42,6 +45,14 @@ export default function QuizSection({ chapterId }: { chapterId: string }) {
     { query: { enabled: elements.length > 0 } },
   );
   const latest = new Map((results.data?.elements ?? []).map((result) => [result.quizId, result]));
+  // #1058: a started quiz is not "not filled in". Read again with every visit: it may be handed in meanwhile.
+  const attempts = useListMyAttempts(
+    { state: 'in-progress', size: MAX_RUNNING },
+    { query: { enabled: elements.length > 0, refetchOnMount: 'always' } },
+  );
+  const running = new Set((Array.isArray(attempts.data) ? attempts.data : []).map((attempt) => attempt.quizId));
+  const viewer = useViewer();
+  const student = !viewer.isTeacher && !viewer.isAdmin;
   // #441: once a pressed "Zkusit znovu" has brought the quizzes, the keyboard goes to the heading (after one that failed
   // again, to the new button), not to <body>; nothing moves while it is pending (useRetryFocus). After a retry the
   // section stays, so the heading is there through the pending read and when the chapter turns out to have no quizzes
@@ -105,6 +116,12 @@ export default function QuizSection({ chapterId }: { chapterId: string }) {
                     : t('reader.quizzes.noLimit')}
                 </span>
               </div>
+              {running.has(id) ? (
+                <p className={styles.result}>
+                  {t('reader.quizzes.running')}{' '}
+                  <a href={`${QUIZZES}/${encodeURIComponent(id)}/attempt`}>{t('reader.quizzes.resume')}</a>
+                </p>
+              ) : null}
               {result?.id ? (
                 <p className={styles.result}>
                   {t('reader.quizzes.latest')}{' '}
@@ -119,11 +136,11 @@ export default function QuizSection({ chapterId }: { chapterId: string }) {
                   </a>
                   {result.created ? <span className={styles.meta}> · {format.date(result.created)}</span> : null}
                 </p>
-              ) : results.isSuccess ? (
+              ) : results.isSuccess && !attempts.isPending && !running.has(id) ? (
                 <p className={styles.result}>
                   <span className={styles.meta}>{t('reader.quizzes.noResult')}</span>
                 </p>
-              ) : results.isError ? null : (
+              ) : results.isError || running.has(id) ? null : (
                 // The result line keeps its place while the results load, so nothing below jumps when they arrive
                 // (DEVCR-M3-10 NIT-2; the perf spec measures CLS on the seed chapter, which has quizzes).
                 <p className={`${styles.result} ${styles.pending}`} aria-hidden="true" data-pending="" />
@@ -137,6 +154,8 @@ export default function QuizSection({ chapterId }: { chapterId: string }) {
           {note} <a href={allHref}>{t('reader.quizzes.all', { count: quizzes.data?.total ?? 0 })}</a>
         </p>
       ) : null}
+      {/* #1058: the words of the result (quiz-player:result.teacherSees). */}
+      {student ? <p className={styles.meta}>{t('reader.quizzes.teacherSees')}</p> : null}
     </section>
   );
 }

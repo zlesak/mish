@@ -46,8 +46,8 @@ test(
     await expect(page.getByText(catalogText('chapters:list.state.published'))).toHaveCount(0);
     await rows(page).getByRole('link', { name: reading.published.name, exact: true }).click();
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(reading.published.name);
-    // The reader may add `?subchapter=` (it resumes on the last subchapter this user read, CH-031).
-    await expect(page).toHaveURL(new RegExp(`/chapters/${reading.published.id}(\\?subchapter=[^/]*)?$`));
+    // The searched word goes with the reader (#1058); it may add `subchapter=` (it resumes where this user read, CH-031).
+    await expect(page).toHaveURL(new RegExp(`/chapters/${reading.published.id}\\?(.*&)?q=`));
   },
 );
 
