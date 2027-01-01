@@ -13,6 +13,7 @@ export {
   madeId,
   isStored,
   nextVersion,
+  publishedAt,
   publishSaved,
   sameContent,
   sendCreate,

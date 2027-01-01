@@ -1,5 +1,5 @@
 // What the form's save asks the server, and how the answers are read. No state of the form is changed here.
-import { answerWithin, ApiError, failureOutcome } from '@mish/api-client';
+import { answerWithin, ApiError, failureOutcome, publishedAt } from '@mish/api-client';
 import { getModel, publishModel, type Model } from '@mish/api-client/models';
 import { sameStoredFiles, toStoredTree, type ApiFileNode, type FileEntry } from './files';
 
@@ -11,10 +11,6 @@ export interface Unsettled {
   sent: readonly FileEntry[];
   tree: ApiFileNode;
 }
-
-/** Published by a publish of `version` (which adds one), or already published at that version. */
-export const publishedAt = (model: Model, version: number) =>
-  model.state === 'published' && (model.version === version || model.version === version + 1);
 
 /** The refusal the server would give, met before anything is sent. */
 const refused = (code: 'MODEL_PROCESSING' | 'VERSION_CONFLICT') =>
