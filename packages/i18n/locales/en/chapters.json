@@ -417,7 +417,7 @@
       "goes": {
         "text": "The chapter's text and its version history",
         "access": "The access to the chapter and the students' reading progress",
-        "courses": "Students no longer see it in the courses that hold it"
+        "courses": "The chapter's place in courses"
       },
       "stays": {
         "models": "The models in the model library",

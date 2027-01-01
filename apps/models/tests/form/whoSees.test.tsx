@@ -25,7 +25,6 @@ const bar = (over: { published?: boolean; refusals?: number } = {}) =>
         ref={null}
         baseId="f"
         state={startSaveState(false)}
-        editing={false}
         published={over.published ?? false}
         publishUnknown={false}
         sending={false}
@@ -46,7 +45,6 @@ const dialog = (published: boolean) =>
       <WarningsDialog
         open
         warnings={[]}
-        editing={published}
         published={published}
         onClose={nothing}
         onSaveDraft={nothing}

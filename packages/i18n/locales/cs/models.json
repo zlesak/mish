@@ -323,10 +323,10 @@
       "save": "Uložit i tak"
     },
     "leave": {
-      "title": "Odejít ze stránky?",
+      "title": "Odejít bez uložení?",
       "text": "Změny modelu nejsou uložené. Po odchodu se ztratí.",
       "uploading": "{count, plural, one {Nahrávání # souboru ještě běží} few {Nahrávání # souborů ještě běží} other {Nahrávání # souborů ještě běží}} a změny modelu nejsou uložené. Po odchodu se ztratí.",
-      "leave": "Odejít",
+      "leave": "Odejít bez uložení",
       "stay": "Zůstat"
     },
     "publishConflict": {

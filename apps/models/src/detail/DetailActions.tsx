@@ -130,6 +130,7 @@ export function DetailActions({
   const quizzes = usage?.quizzes ?? [];
   const refused = usedByOf(error, 'chapters');
   const refusedQuizzes = usedByOf(error, 'quizzes');
+  const inUse = refused.length + refusedQuizzes.length > 0;
   const chapterName = (item: UsedBy) => item.name ?? t('detail.usage.unnamedChapter', { id: item.id });
   const quizName = (item: UsedBy) => item.name ?? t('detail.usage.unnamedQuiz', { id: item.id });
   const usageList = (items: readonly UsedBy[], nameOf: (item: UsedBy) => string) => (
@@ -194,13 +195,14 @@ export function DetailActions({
         goes={[t('detail.deleteDialog.goes.files'), t('detail.deleteDialog.goes.results')]}
         stays={[t('detail.deleteDialog.stays.content'), t('detail.deleteDialog.stays.results')]}
       >
-        {chapters.length > 0 ? (
+        {/* A refusal names them itself: each is named once. */}
+        {!inUse && chapters.length > 0 ? (
           <>
             <p>{t('detail.deleteDialog.used', { count: chapters.length })}</p>
             {usageList(chapters, chapterName)}
           </>
         ) : null}
-        {quizzes.length > 0 ? (
+        {!inUse && quizzes.length > 0 ? (
           <>
             <p>{t('detail.deleteDialog.usedQuizzes', { count: quizzes.length })}</p>
             {usageList(quizzes, quizName)}

@@ -313,7 +313,15 @@ describe('MOD-019 impact dialog in the model form', () => {
   });
 
   it('#732: a publish that waited for a file asks about the warning the file brought', async () => {
+    // Only a draft is published (NAV-028).
+    const real = api.getMockImplementation()!;
+    api.mockImplementation(async (input, init) =>
+      (init?.method ?? 'GET') === 'GET' && String(input).endsWith('/api/models/m9')
+        ? json({ ...model, state: 'draft' })
+        : real(input, init),
+    );
     await pickDuring('form.publish', jpg(9000));
+    api.mockImplementation(real);
     await screen.findByRole('alertdialog', { name: t('form.warningsDialog.title') });
     expect(calls('PUT', '/api/models/m9')).toHaveLength(0);
   });

@@ -273,7 +273,7 @@ describe('#805 a replaced GLB', () => {
     await clean(2);
     await user.click(removeButton('treti.glb'));
     await user.click(await screen.findByRole('button', { name: t('file.removeModel.remove') }));
-    expect(await save(user, 'form.save')).toEqual(['MAIN_TEXTURE', 'OTHER_TEXTURE']);
+    expect(await save(user, 'form.saveDraft')).toEqual(['MAIN_TEXTURE', 'OTHER_TEXTURE']);
   });
 
   it('of a stored model keeps its own texture kept', async () => {
@@ -281,7 +281,7 @@ describe('#805 a replaced GLB', () => {
     await replace(user, glb('novy.glb'));
     await clean(2);
     expect(radios()).toEqual([]);
-    expect(await save(user, 'form.save')).toEqual(others);
+    expect(await save(user, 'form.saveDraft')).toEqual(others);
   });
 
   it.each([
@@ -302,6 +302,6 @@ describe('#805 a replaced GLB', () => {
       expect(screen.getByRole('list', { name: t('form.group.model') }).textContent).toContain('femur.glb'),
     );
     expect(radios()).toEqual([]);
-    expect(await save(user, 'form.save')).toEqual(others);
+    expect(await save(user, 'form.saveDraft')).toEqual(others);
   });
 });

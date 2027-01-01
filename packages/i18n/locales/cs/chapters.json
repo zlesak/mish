@@ -417,7 +417,7 @@
       "goes": {
         "text": "Text kapitoly a historie jejích verzí",
         "access": "Zpřístupnění kapitoly a postup čtení studentů",
-        "courses": "Z kurzů s touto kapitolou ji studenti přestanou vidět"
+        "courses": "Zařazení kapitoly v kurzech"
       },
       "stays": {
         "models": "Modely v knihovně modelů",

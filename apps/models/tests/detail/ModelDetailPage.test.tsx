@@ -243,6 +243,33 @@ describe('model detail for its owner', () => {
     expect(named[0]).toBe(words[0]);
   });
 
+  it('a refused delete names each user of the model once', async () => {
+    const real = api.getMockImplementation()!;
+    api.mockImplementation(async (input, init) =>
+      init?.method === 'DELETE'
+        ? json(
+            {
+              type: 'x',
+              title: 'x',
+              status: 409,
+              code: 'MODEL_IN_USE',
+              params: { chapters: [{ id: 'c1', name: 'Mozek' }], quizzes: [] },
+            },
+            409,
+          )
+        : real(input, init),
+    );
+    const user = userEvent.setup();
+    render(remote(i18n, '/models/m2'));
+    await screen.findByRole('link', { name: 'Mozek' });
+    await user.click(screen.getByRole('button', { name: t('detail.delete') }));
+    const dialog = await screen.findByRole('alertdialog');
+    await user.click(within(dialog).getByRole('button', { name: t('detail.deleteDialog.confirm') }));
+    await within(dialog).findByRole('alert');
+    expect(within(dialog).getAllByText('Mozek')).toHaveLength(1);
+    expect(dialog.textContent).toContain('používá 1 kapitola.');
+  });
+
   it('M3-10: the delete dialog names the quizzes too', async () => {
     const user = userEvent.setup();
     render(remote(i18n, '/models/m4'));

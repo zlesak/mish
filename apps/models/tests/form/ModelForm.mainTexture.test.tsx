@@ -181,7 +181,7 @@ describe('#795 the chosen main texture follows its replacement', () => {
     await replace(user, jpg('Povrch.jpg'));
     await clean(1);
     expect(checked()).toEqual([radio('Povrch.jpg')]);
-    const nodes = await save(user, 'form.save');
+    const nodes = await save(user, 'form.saveDraft');
     expect(mainOf(nodes).map((n) => [n.uploadId.startsWith('u-Povrch.jpg-'), n.replacesUploadId])).toEqual([
       [true, 's-main'],
     ]);
@@ -193,7 +193,7 @@ describe('#795 the chosen main texture follows its replacement', () => {
     await replace(user, jpg('Řez.jpg'));
     await clean(1);
     expect(checked()).toEqual([radio('Řez.jpg')]);
-    expect(mainOf(await save(user, 'form.save'))[0]!.replacesUploadId).toBe('s-rez');
+    expect(mainOf(await save(user, 'form.saveDraft'))[0]!.replacesUploadId).toBe('s-rez');
   });
 
   it('a chosen replacement taken back ("Odebrat") leaves the choice to the stored file that returns', async () => {
@@ -252,7 +252,7 @@ describe('#795 the chosen main texture follows its replacement', () => {
     await replace(user, jpg('Povrch.jpg'));
     await clean(1);
     expect(checked()).toEqual([radio('Řez')]);
-    const nodes = await save(user, 'form.save');
+    const nodes = await save(user, 'form.saveDraft');
     expect(mainOf(nodes).map((n) => n.uploadId)).toEqual(['s-rez']);
   });
 

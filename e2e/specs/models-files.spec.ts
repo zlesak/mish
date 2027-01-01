@@ -85,7 +85,7 @@ test(
       const added = renamed(modelFiles.areasTexture(), 'koule-casti3.jpg');
       await pickFiles(fileInput(page), [added]);
       await expectFilesClean(page, [added.name]);
-      await page.getByRole('button', { name: t.form.save, exact: true }).click();
+      await page.getByRole('button', { name: t.form.saveDraft, exact: true }).click();
       await expect(page.getByRole('heading', { level: 1 })).toHaveText(name, { timeout: 90_000 });
       expect(uploads).toHaveLength(1);
       await expect

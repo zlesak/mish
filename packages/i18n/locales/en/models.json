@@ -323,10 +323,10 @@
       "save": "Save anyway"
     },
     "leave": {
-      "title": "Leave the page?",
+      "title": "Leave without saving?",
       "text": "The changes of the model are not saved. They will be lost.",
       "uploading": "{count, plural, one {# file is still uploading} other {# files are still uploading}} and the changes are not saved. They will be lost.",
-      "leave": "Leave",
+      "leave": "Leave without saving",
       "stay": "Stay"
     },
     "publishConflict": {

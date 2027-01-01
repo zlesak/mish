@@ -68,7 +68,7 @@
             "items": []
           },
           {
-            "content": "Zvolte <b>Uložit změny</b>, nebo <b>Publikovat</b>. Obě tlačítka jsou v liště u spodního okraje. Když model mezitím uložil někdo jiný, formulář nabídne načíst aktuální verzi, aby se jeho změny nepřepsaly. Když chcete odejít dřív, než server potvrdí uložení, stránka se zeptá <i>Odejít během ukládání?</i>; když zůstanete, uvidíte, jak uložení dopadlo.",
+            "content": "U konceptu zvolte <b>Uložit koncept</b>, nebo <b>Publikovat</b>, u publikovaného modelu <b>Uložit změny</b>. Tlačítka jsou v liště u spodního okraje. Když model mezitím uložil někdo jiný, formulář nabídne načíst aktuální verzi, aby se jeho změny nepřepsaly. Když chcete odejít dřív, než server potvrdí uložení, stránka se zeptá <i>Odejít během ukládání?</i>; když zůstanete, uvidíte, jak uložení dopadlo.",
             "meta": {},
             "items": []
           }
@@ -101,7 +101,7 @@
       "id": "p5b",
       "type": "paragraph",
       "data": {
-        "text": "V části <b>Obrázek modelu</b> vedle náhledu (na telefonu pod ním) změníte záběr tlačítkem <b>Změnit záběr</b> a <b>Použít záběr</b>, nebo se tlačítkem <b>Vrátit automatický obrázek</b> vrátíte k výchozímu pohledu. Změna platí až po <b>Uložit změny</b>. Model, který obrázek ještě nemá, ho dostane po volbě <b>Vytvořit obrázek</b>. Po nahrání nového souboru modelu se vrátí automatický obrázek; po změně hlavní textury zůstane váš záběr a obrázek se vytvoří znovu."
+        "text": "V části <b>Obrázek modelu</b> vedle náhledu (na telefonu pod ním) změníte záběr tlačítkem <b>Změnit záběr</b> a <b>Použít záběr</b>, nebo se tlačítkem <b>Vrátit automatický obrázek</b> vrátíte k výchozímu pohledu. Změna platí až po uložení (<b>Uložit koncept</b>, u publikovaného modelu <b>Uložit změny</b>). Model, který obrázek ještě nemá, ho dostane po volbě <b>Vytvořit obrázek</b>. Po nahrání nového souboru modelu se vrátí automatický obrázek; po změně hlavní textury zůstane váš záběr a obrázek se vytvoří znovu."
       }
     },
     {
