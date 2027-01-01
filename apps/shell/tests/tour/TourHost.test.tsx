@@ -38,6 +38,8 @@ beforeAll(async () => {
 });
 beforeEach(() => {
   window.localStorage.clear();
+  // The notice about the data on learning (AN-070) comes before the offer: put away here.
+  window.localStorage.setItem(`mish.data-notice.${TEACHER}`, '1');
   Element.prototype.scrollIntoView = () => undefined;
 });
 afterEach(() => {

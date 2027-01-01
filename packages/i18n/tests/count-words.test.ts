@@ -17,6 +17,6 @@ describe('words around numbers', () => {
       i18n.t('quiz-editor:check.summary', { errors: 0, warnings: 0 }),
       i18n.t('groups:detail.members.login', { login: 'jana' }),
     ];
-    expect(texts.map((text) => text.replaceAll(' ', ' '))).toEqual(expected);
+    expect(texts.map((text) => text.replaceAll('\u00a0', ' '))).toEqual(expected);
   });
 });

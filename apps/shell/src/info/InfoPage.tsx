@@ -6,6 +6,18 @@ import type { InfoSection } from '../paths';
 import { BROWSER_STORAGE } from './browserStorage';
 import styles from './InfoPage.module.css';
 
+/** The supervisory authority's own page on accessibility (NAV-025). */
+const AUTHORITY_PAGE =
+  'https://www.dia.gov.cz/cs/nase-cinnosti/na-cem-pracujeme/pristupnost-internetovych-stranek-a-mobilnich-aplikaci';
+
+interface Section {
+  id: InfoSection;
+  title: string;
+  text: string;
+  more?: string[];
+  link?: { href: string; label: string };
+}
+
 /**
  * Informace o aplikaci (#39): the target of the mandatory footer links and of the documentation icon, public without
  * sign-in. The texts are placeholders with the required structure; the operator writes and approves the final ones
@@ -13,8 +25,14 @@ import styles from './InfoPage.module.css';
  */
 export function InfoPage() {
   const { t } = useTranslation('info');
-  const sections: { id: InfoSection; title: string; text: string }[] = [
-    { id: 'accessibility', title: t('shell:info.accessibility'), text: t('info:accessibilityText') },
+  const sections: Section[] = [
+    {
+      id: 'accessibility',
+      title: t('shell:info.accessibility'),
+      text: t('info:accessibilityText'),
+      more: [t('info:accessibilityStatus'), t('info:accessibilityComplaint')],
+      link: { href: AUTHORITY_PAGE, label: t('info:accessibilityAuthorityPage') },
+    },
     { id: 'privacy', title: t('shell:info.privacy'), text: t('info:privacyText') },
     // AN-8 (ADR 0008 R74): learning analytics, linked from the profile's "Data o mém učení"; final text #136 (M4).
     // "13 měsíců" in the text is ANALYTICS_RAW_RETENTION_DAYS (395, apps/api analytics/statements.ts) written out: the
@@ -49,6 +67,14 @@ export function InfoPage() {
             <h2 id={`${section.id}-title`}>{section.title}</h2>
             <p className={styles.placeholder}>{t('info:placeholder')}</p>
             <p>{section.text}</p>
+            {section.more?.map((paragraph) => (
+              <p key={paragraph}>{paragraph}</p>
+            ))}
+            {section.link && (
+              <p>
+                <a href={section.link.href}>{section.link.label}</a>
+              </p>
+            )}
             {section.id === 'cookies' &&
               Object.entries(BROWSER_STORAGE).map(([group, names]) => {
                 const [title, text] = stored[group as keyof typeof BROWSER_STORAGE];

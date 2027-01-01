@@ -8,6 +8,13 @@ const config: StorybookConfig = {
   addons: ['@storybook/addon-a11y'],
   core: { disableTelemetry: true },
   typescript: { reactDocgen: false },
+  // The builder's HTML minifier has no safe version and is not installed (pnpm-workspace.yaml).
+  rsbuildFinal: (rsbuild) => ({
+    ...rsbuild,
+    plugins: rsbuild.plugins?.filter(
+      (plugin) => !(plugin && 'name' in plugin && plugin.name === 'plugin-html-minifier-terser'),
+    ),
+  }),
 };
 
 export default config;

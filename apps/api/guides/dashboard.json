@@ -153,6 +153,13 @@
       }
     },
     {
+      "id": "p-data",
+      "type": "paragraph",
+      "data": {
+        "text": "Pod nadpisem Přehledu vás po prvním přihlášení čeká krátké upozornění, co MISH ukládá o učení a kdo to vidí. Nic se jím neodsouhlasuje a můžete rovnou pracovat. Student z něj přejde tlačítkem <b>Podat námitku</b> na námitku v profilu; <b>Podrobnosti</b> otevřou celý text a <b>Skrýt</b> upozornění schová. Objeví se po pruhu o cookies a teprve po jeho skrytí přijde nabídka prohlídky. Po odkazu na námitku upozornění zůstává, dokud námitku nepodáte nebo ho neskryjete. Totéž, jen jinými slovy a podrobněji, student najde v profilu v části <b>Data o mém učení</b>; učitel a správce najdou v profilu stejný text v části <b>Údaje o studentech</b>. Skrytí si pamatuje jen tento prohlížeč, na jiném zařízení se upozornění ukáže znovu."
+      }
+    },
+    {
       "id": "p11",
       "type": "paragraph",
       "data": {
