@@ -35,6 +35,8 @@ const { api, calls } = fakeApi({
   'GET /api/operations/op1': (() => new Promise<Response>(() => undefined)) as unknown as () => Response,
   // The server lists only the chapters the reader may open.
   'GET /api/chapters': () => json({ elements: [{ id: 'c1', name: 'Kyčel' }], total: 1 }),
+  // Likewise the quizzes: only those the reader may open.
+  'GET /api/quizzes': () => json({ elements: [{ id: 'q1', name: 'Pánevní kosti' }], total: 1, page: 0 }),
   'GET /api/models/m2/usage': () => json({ type: 'x', title: 'x', status: 403, code: 'NOT_PERMITTED' }, 403),
 });
 
@@ -79,6 +81,44 @@ describe('model detail for a student', () => {
     render(remote(i18n, '/models/m2'));
     const all = await screen.findByRole('link', { name: i18n.t('models:detail.allChapters', { count: 23 }) });
     expect(all.getAttribute('href')).toBe('/chapters?model=m2');
+  });
+
+  it('#1020: links the quizzes with the model beside the chapters', async () => {
+    render(remote(i18n, '/models/m2'));
+    const link = await screen.findByRole('link', { name: 'Pánevní kosti' });
+    expect(link.getAttribute('href')).toBe('/quizzes/q1');
+    expect(screen.getByRole('heading', { name: i18n.t('models:detail.quizzes') })).toBeTruthy();
+    const listed = api.mock.calls.map(([url]) => String(url)).filter((url) => url.includes('/api/quizzes'));
+    expect(listed[0]).toContain('modelId=m2');
+    expect(listed[0]).toContain('size=100');
+  });
+
+  it.each([
+    ['none', () => json({ elements: [], total: 0, page: 0 })],
+    ['a failed read', () => json({ type: 'x', title: 'x', status: 503, code: 'X' }, 503)],
+  ])('#1020: %s: no part for the quizzes', async (_case, answer) => {
+    const usual = api.getMockImplementation()!;
+    onTestFinished(() => void api.mockImplementation(usual));
+    api.mockImplementation(async (input, init) =>
+      String(input).includes('/api/quizzes') ? answer() : usual(input, init),
+    );
+    const client = shellQueryClient();
+    render(remote(i18n, '/models/m2', client));
+    await screen.findByRole('link', { name: 'Kyčel' });
+    await vi.waitFor(() => expect(client.isFetching()).toBe(0));
+    expect(screen.queryByRole('heading', { name: i18n.t('models:detail.quizzes') })).toBeNull();
+  });
+
+  it('#1020: more quizzes than one read holds: says how many are shown', async () => {
+    const usual = api.getMockImplementation()!;
+    onTestFinished(() => void api.mockImplementation(usual));
+    api.mockImplementation(async (input, init) =>
+      String(input).includes('/api/quizzes')
+        ? json({ elements: [{ id: 'q1', name: 'Pánevní kosti' }], total: 130, page: 0 })
+        : usual(input, init),
+    );
+    render(remote(i18n, '/models/m2'));
+    expect(await screen.findByText(i18n.t('models:detail.quizzesShown', { shown: 1, count: 130 }))).toBeTruthy();
   });
 
   it('#657: while the files are processed it only says so, nothing about publishing', async () => {

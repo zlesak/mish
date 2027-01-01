@@ -1251,7 +1251,10 @@ export type ListChaptersParams = {
    * (`modelId=a&modelId=b`): kapitoly s kterýmkoli z nich, nejvýš 20 (SRC-021, zlesak/mish#253).
    */
   modelId?: IdFilter;
-  /** Část názvu modelu, který kapitola musí obsahovat. Nejvýš 200 znaků (#414). */
+  /**
+   * Část názvu modelu, který kapitola musí obsahovat. Nejvýš 200 znaků (#414). Platí všechny odpovídající
+   * modely, ať je jich kolik chce: výpis i `total` jsou úplné.
+   */
   modelName?: QueryText;
   /**
    * **Po v1, PV-8** ([ADR 0009](../adr/0009-po-v1.md) R88, CH-039, akce `chapter.list-issues`). `true` = jen

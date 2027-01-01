@@ -339,6 +339,8 @@ export const listQuerySchema = z.object({
   ownerId: z.string().max(SUBJECT_MAX_LENGTH).optional(),
   /** SRC-021: quizzes of any of the chapters. */
   chapterId: queryValues(idSchema),
+  /** #1020: quizzes with a texture question on any of the models. */
+  modelId: queryValues(idSchema),
   /** QZ-047: only `true` filters; `false` is the plain list. Anything else is a 400 naming the parameter. */
   hasIssues: z
     .enum(['true', 'false'])

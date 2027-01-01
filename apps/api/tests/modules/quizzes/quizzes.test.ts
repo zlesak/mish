@@ -641,6 +641,51 @@ describe('read access: detail and list agree (D7, QZ-039, QZ-040, QZ-042, R49)',
     expect((await get('/api/quizzes?state=draft', bart)).body).toMatchObject({ total: 0, elements: [] });
   });
 
+  it('#1020: modelId lists the quizzes with a question on the model, by the same rules of who sees which', async () => {
+    models.set('m-other', { name: 'Pánev', published: true, areas: modelAreas({ t1: [AREA] }) });
+    const quizWith = async (name: string, over: Record<string, unknown> = {}, published = true) => {
+      const q = await createQuiz({ name, questions: [texture()], ...over });
+      if (published) expect((await publish(q.id, 1)).status).toBe(200);
+      return q.id;
+    };
+    await quizWith('A bez kapitoly');
+    await quizWith('B v kapitole', { chapterId: 'ch-1' });
+    await quizWith('C skrytá kapitola', { chapterId: 'ch-hidden' });
+    await quizWith('D koncept', {}, false);
+    await quizWith('E jiný model', { questions: [texture('m-other')] });
+    await quizWith('F bez modelu', { questions: [single()] });
+    const names = (res: request.Response) => (res.body.elements as { name: string }[]).map((e) => e.name);
+
+    const seen = await get('/api/quizzes?modelId=m-pub', bart);
+    expect(seen.status).toBe(200);
+    expectShape(S('QuickQuizPage'), seen.body);
+    expect(names(seen)).toEqual(['A bez kapitoly', 'B v kapitole']);
+    expect(seen.body.total).toBe(2);
+    const second = await get('/api/quizzes?modelId=m-pub&size=1&page=1', bart);
+    expect(second.body).toMatchObject({ total: 2, page: 1 });
+    expect(names(second)).toEqual(['B v kapitole']);
+    expect((await get('/api/quizzes?modelId=m-pub&size=1&page=2', bart)).body).toMatchObject({
+      total: 2,
+      elements: [],
+    });
+    for (const query of ['modelId=m-pub&state=draft', 'modelId=m-pub&chapterId=ch-hidden', 'modelId=m-none'])
+      expect((await get(`/api/quizzes?${query}`, bart)).body, query).toMatchObject({ total: 0, elements: [] });
+    expect((await get('/api/quizzes?modelId=m-pub&hasIssues=true', bart)).body).toMatchObject({ total: 0 });
+
+    expect((await get('/api/quizzes?modelId=m-pub&modelId=m-other', bart)).body.total).toBe(3);
+    expect(names(await get('/api/quizzes?modelId=m-pub', dana))).toEqual([
+      'A bez kapitoly',
+      'B v kapitole',
+      'C skrytá kapitola',
+      'D koncept',
+    ]);
+    const tooMany = Array.from({ length: 21 }, (_, i) => `modelId=m${i}`).join('&');
+    const refused = await get(`/api/quizzes?${tooMany}`, bart);
+    expect(refused.status).toBe(400);
+    expectShape(PROBLEM, refused.body);
+    models.delete('m-other');
+  });
+
   it('QZ-039: every teacher sees all quizzes incl. foreign drafts; only the owner (and admin) edits', async () => {
     const q = await createQuiz({ name: 'Alicin koncept' });
     const list = await get('/api/quizzes', dana);

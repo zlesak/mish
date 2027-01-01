@@ -1156,6 +1156,12 @@ export type ListQuizzesParams = {
    */
   chapterId?: IdFilter;
   /**
+   * Jen kvízy s otázkou na daný model (přesná shoda id; stejné použití, jaké ukazuje `getModelUsage`). Kvíz
+   * kapitoly, která model obsahuje, ale sám na něj otázku nemá, mezi ně nepatří. Více modelů opakovaným
+   * parametrem, nejvýš 20 (SRC-021). Filtr jen zužuje: kdo který kvíz vidí, se nemění, ani v `total`.
+   */
+  modelId?: IdFilter;
+  /**
    * **v1.1** ([ADR 0007](../adr/0007-rozsireni-v11.md) R55, QZ-047; přehled učitele „Vyžaduje
    * pozornost“). `true` = jen kvízy, které mají aspoň jeden nález v `issues` (stejný výpočet jako
    * `getQuiz.issues`, R43) **a** které volající vlastní (správce všechny): akce `quiz.list-issues`.
@@ -1237,7 +1243,7 @@ export const getListQuizzesUrl = (params?: ListQuizzesParams) => {
   const normalizedParams = new URLSearchParams();
 
   Object.entries(params || {}).forEach(([key, value]) => {
-    const explodeParameters = ['creatorId', 'chapterId'];
+    const explodeParameters = ['creatorId', 'chapterId', 'modelId'];
 
     if (Array.isArray(value) && explodeParameters.includes(key)) {
       value.forEach((v) => {
