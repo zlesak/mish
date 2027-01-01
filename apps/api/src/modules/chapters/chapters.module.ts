@@ -94,6 +94,7 @@ import { ChapterVersionsController } from './versions/versions.controller';
         groupIdsOf: (sub) => courses.groupIdsOf(sub),
         grantableGroup: (principal, groupId) => courses.grantableGroup(principal, groupId),
         grantedGroups: (ids) => courses.grantedGroups(ids),
+        visibleGroupIds: (principal, ids) => courses.visibleGroupIds(principal, ids),
         countLosing: (targets) => courses.countLosing(targets),
         courseNames: (ids) => courses.courseNames(ids),
       }),

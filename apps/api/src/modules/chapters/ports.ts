@@ -53,6 +53,8 @@ export abstract class GroupDirectory {
   abstract grantableGroup(principal: Principal, groupId: string): Promise<{ id: string; name: string } | null>;
   /** id → name and owner of the groups among `ids` that exist, for the grants of a chapter the caller manages. */
   abstract grantedGroups(ids: readonly string[]): Promise<ReadonlyMap<string, GrantedGroup>>;
+  /** Those of `ids` the caller owns (an admin: all that exist), for comparing readers (CH-070, CRS-019). */
+  abstract visibleGroupIds(principal: Principal, ids: readonly string[]): Promise<ReadonlySet<string>>;
   /** How many students the targets of a change are, each once (CRS-049). */
   abstract countLosing(targets: readonly LossTarget[]): Promise<LossCount>;
   /** id → name of the courses among `ids` (CRS-049; only for a teacher or an admin). */

@@ -41,7 +41,7 @@ export class ChapterLinkReach {
   async restricted(query: LinkReachQuery, principal: Principal): Promise<string[]> {
     const { chapterId: ids = [], everybody, students, groupId: groupIds = [] } = query;
     if (ids.length === 0 || (!everybody && !students && groupIds.length === 0)) return [];
-    const visible = groupIds.length === 0 ? null : await this.groups.groupNames(principal, groupIds);
+    const visible = groupIds.length === 0 ? null : await this.groups.visibleGroupIds(principal, groupIds);
     const docs = await this.mongo
       .db()
       .collection<ChapterDocument>(CHAPTERS_COLLECTION)

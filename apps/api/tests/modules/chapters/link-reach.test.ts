@@ -177,6 +177,8 @@ describe('CH-070: linked chapters that some readers may not open', () => {
     const id = await published(dana, toGroup(theirs));
     const without = await published(dana);
     expect(await restricted([id, without], `groupId=${theirs}`)).toEqual([id, without]);
+    // The same answer as for a group that does not exist.
+    expect(await restricted([id, without], 'groupId=0123456789abcdef01234567')).toEqual([id, without]);
     expect(await restricted([id, without], `groupId=${theirs}`, carol)).toEqual([without]);
   });
 
