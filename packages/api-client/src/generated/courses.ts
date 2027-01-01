@@ -300,6 +300,14 @@ export type CourseAccessGrant = AccessGrantInput & {
   courseId: Id;
   readonly creatorId?: string;
   /**
+   * Zobrazované jméno toho, kdo zpřístupnění dal (z jeho posledního přihlášení), aby šlo rozlišit stejná
+   * zpřístupnění od různých učitelů (CRS-044). `null` = zpřístupnění správce (`createdByAdmin`), nebo učitel
+   * není mezi známými uživateli (vymazán, #110). Dostanou ho jen ti, kdo smějí zpřístupnění kurzu spravovat
+   * (`course.grant-access`: vlastník kurzu a správce).
+   * @nullable
+   */
+  readonly creatorName: string | null;
+  /**
    * Zpřístupnění založil správce, proto se rozepíše na všechny kapitoly kurzu; jinak jen na kapitoly,
    * které zakladatel vlastní nebo na nich má právo `share`/`edit` ([ADR 0010](../adr/0010-spoluprace-na-kapitolach.md) R100, CRS-035).
    */

@@ -3,6 +3,8 @@ import userEvent from '@testing-library/user-event';
 import { StrictMode, useLayoutEffect } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PAGE_TITLE_ID } from '../../src/patterns/Page/ids';
+import { windowKey } from '../../src/local-draft/decisions';
+import { PAGE } from '../../src/local-draft/DraftKeeper';
 import { LocalDraftOffer } from '../../src/local-draft/LocalDraftOffer';
 import { createMemoryStore, MAX_DRAFT_AGE_MS, type DraftStore } from '../../src/local-draft/store';
 import { useLocalDraft } from '../../src/local-draft/useLocalDraft';
@@ -10,6 +12,10 @@ import { useLocalDraft } from '../../src/local-draft/useLocalDraft';
 type Body = { text: string };
 const START: Body = { text: '' };
 const NOW = 1_000_000;
+/** Where this page writes; a record under the item's key itself is the earlier version's, or another window's. */
+const [NEW, C1, C9, OTHERS_NEW] = ['u1:chapter:new', 'u1:chapter:c1', 'u1:chapter:c9', 'u2:chapter:new'].map((key) =>
+  windowKey(key, PAGE),
+) as [string, string, string, string];
 
 interface Props {
   store: DraftStore;
@@ -67,7 +73,7 @@ describe('useLocalDraft', () => {
     expect(put).not.toHaveBeenCalled();
     await act(() => vi.advanceTimersByTimeAsync(5000));
     expect(put).toHaveBeenCalledTimes(1);
-    expect(store.data.get('u1:chapter:new')).toEqual({ baseVersion: null, savedAt: NOW, body: { text: 'ab' } });
+    expect(store.data.get(NEW)).toEqual({ baseVersion: null, savedAt: NOW, body: { text: 'ab' } });
   });
 
   it('NAV-007: writes nothing while the editor is clean', async () => {
@@ -83,7 +89,7 @@ describe('useLocalDraft', () => {
     const { rerender } = render(<Harness store={store} current={{ text: 'a' }} dirty />);
     const pressed = api;
     rerender(<Harness store={store} id="c1" server={{ version: 1, updated: null }} current={{ text: 'a' }} dirty />);
-    await waitFor(() => expect(store.data.has('u1:chapter:c1')).toBe(true));
+    await waitFor(() => expect(store.data.has(C1)).toBe(true));
     act(() => pressed.clear());
     await waitFor(() => expect([...store.data.keys()]).toEqual([]));
   });
@@ -96,7 +102,7 @@ describe('useLocalDraft', () => {
     rerender(<Harness {...props} sub="u2" />);
     await act(() => vi.advanceTimersByTimeAsync(5000));
     await act(async () => pressed.clear());
-    expect(store.data.has('u2:chapter:new')).toBe(true);
+    expect(store.data.has(OTHERS_NEW)).toBe(true);
   });
 
   it('#1050: clear() of an earlier render leaves a record another tab wrote for the item', async () => {
@@ -122,7 +128,7 @@ describe('useLocalDraft', () => {
     vi.spyOn(store, 'change').mockRejectedValueOnce(new Error('QuotaExceededError'));
     await act(async () => expect(await pressed.keep({ id: 'c1', version: 2 })).toBe(false));
     await act(async () => pressed.clear());
-    expect(store.data.get('u1:chapter:c1')?.body).toEqual({ text: 'ab' });
+    expect(store.data.get(C1)?.body).toEqual({ text: 'ab' });
   });
 
   it('#1050: keep of a saved text finds the copy a newer editor set aside and replaces it there', async () => {
@@ -150,7 +156,7 @@ describe('useLocalDraft', () => {
 
   it('NAV-007: clear() deletes the record and nothing is written after it', async () => {
     const store = createMemoryStore();
-    await store.put('u1:chapter:new', { baseVersion: null, savedAt: NOW, body: { text: 'old' } });
+    await store.put(NEW, { baseVersion: null, savedAt: NOW, body: { text: 'old' } });
     const { rerender } = render(<Harness store={store} current={START} dirty={false} />);
     rerender(<Harness store={store} current={{ text: 'a' }} dirty />);
     act(() => api.clear());
@@ -164,17 +170,17 @@ describe('useLocalDraft', () => {
     const { unmount } = render(<Harness store={store} current={START} dirty={false} />);
     const left = api;
     unmount();
-    await store.put('u1:chapter:new', record(NOW + 5000));
+    await store.put(NEW, record(NOW + 5000));
     await act(async () => left.clear());
-    expect(store.data.has('u1:chapter:new')).toBe(true);
-    await store.put('u1:chapter:new', record(NOW));
+    expect(store.data.has(NEW)).toBe(true);
+    await store.put(NEW, record(NOW));
     await act(async () => left.clear());
     expect(store.data.size).toBe(0);
   });
 
   it('#574: an editor mounted twice by StrictMode is open: clear() deletes whatever is stored', async () => {
     const store = createMemoryStore();
-    await store.put('u1:chapter:new', { baseVersion: null, savedAt: NOW + 5000, body: { text: 'x' } });
+    await store.put(NEW, { baseVersion: null, savedAt: NOW + 5000, body: { text: 'x' } });
     render(
       <StrictMode>
         <Harness store={store} current={START} dirty={false} />
@@ -190,9 +196,9 @@ describe('useLocalDraft', () => {
     const view = render(<Harness store={store} id="c1" server={server} current={{ text: 'a' }} dirty />);
     const left = api;
     view.unmount();
-    store.data.set('u1:chapter:c1', { baseVersion: 2, savedAt: 1, body: { text: 'a' } });
+    store.data.set(C1, { baseVersion: 2, savedAt: 1, body: { text: 'a' } });
     expect(await left.keep()).toBe(true);
-    expect(store.data.get('u1:chapter:c1')).toEqual({ baseVersion: 2, savedAt: NOW, body: { text: 'a' }, kept: true });
+    expect(store.data.get(C1)).toEqual({ baseVersion: 2, savedAt: NOW, body: { text: 'a' }, kept: true });
   });
 
   it('keep() of an open editor writes its text at once, with the version it started from', async () => {
@@ -201,7 +207,7 @@ describe('useLocalDraft', () => {
     await act(async () => {});
     expect(store.data.size).toBe(0);
     expect(await api.keep()).toBe(true);
-    expect(store.data.get('u1:chapter:c1')).toEqual({ baseVersion: 3, savedAt: NOW, body: { text: 'a' }, kept: true });
+    expect(store.data.get(C1)).toEqual({ baseVersion: 3, savedAt: NOW, body: { text: 'a' }, kept: true });
   });
 
   it('a kept text is offered although the server says it changed later, until the next write replaces it', async () => {
@@ -220,7 +226,7 @@ describe('useLocalDraft', () => {
     // Restored: the form holds the text and writes it as usual, so it is no longer kept for ever.
     next.rerender(<Harness store={store} id="c1" server={later} current={{ text: 'a' }} dirty />);
     await act(() => vi.advanceTimersByTimeAsync(5000));
-    expect(store.data.get('u1:chapter:c1')).toEqual({ baseVersion: 9, savedAt: NOW, body: { text: 'a' } });
+    expect(store.data.get(C1)).toEqual({ baseVersion: 9, savedAt: NOW, body: { text: 'a' } });
     next.unmount();
     render(<Harness store={store} id="c1" server={{ ...later, version: 10 }} current={START} dirty={false} />);
     await act(() => vi.advanceTimersByTimeAsync(100));
@@ -238,7 +244,7 @@ describe('useLocalDraft', () => {
     expect(await api.keep()).toBe(false);
     put.mockRestore();
     view.unmount();
-    store.data.set('u1:chapter:new', { baseVersion: null, savedAt: NOW, body: { text: 'offered' } });
+    store.data.set(NEW, { baseVersion: null, savedAt: NOW, body: { text: 'offered' } });
     render(<Harness store={store} current={{ text: 'moje' }} dirty />);
     await screen.findByRole('button', { name: 'Obnovit' });
     expect(await api.keep()).toBe(true);
@@ -253,7 +259,7 @@ describe('useLocalDraft', () => {
     const left = api;
     view.unmount();
     expect(await left.keep()).toBe(true);
-    expect(store.data.get('u1:chapter:new')?.body).toEqual({ text: 'ab' });
+    expect(store.data.get(NEW)?.body).toEqual({ text: 'ab' });
   });
 
   it.each([
@@ -285,7 +291,7 @@ describe('useLocalDraft', () => {
     expect(screen.queryByRole('button', { name: 'Obnovit' })).toBeNull();
     second.rerender(<Harness store={store} current={{ text: 'moje' }} dirty />);
     await act(() => vi.advanceTimersByTimeAsync(5000));
-    expect(store.data.get('u1:chapter:new')?.body).toEqual({ text: 'moje' });
+    expect(store.data.get(NEW)?.body).toEqual({ text: 'moje' });
   });
 
   it('#584: text typed while an offer was open is stored once the offer is withdrawn or discarded', async () => {
@@ -334,7 +340,7 @@ describe('useLocalDraft', () => {
 
   it('#584: a deleted record of another entity leaves the offer', async () => {
     const store = createMemoryStore();
-    store.data.set('u1:chapter:new', { baseVersion: null, savedAt: NOW, body: { text: 'a' } });
+    store.data.set(NEW, { baseVersion: null, savedAt: NOW, body: { text: 'a' } });
     render(<Harness store={store} current={START} dirty={false} />);
     await screen.findByRole('button', { name: 'Obnovit' });
     const other = render(<Harness store={store} id="c2" current={{ text: 'b' }} dirty />);
@@ -347,10 +353,10 @@ describe('useLocalDraft', () => {
     const store = createMemoryStore();
     const view = render(<Harness store={store} current={{ text: 'a' }} dirty />);
     await act(async () => {});
-    store.data.set('u1:chapter:new', { baseVersion: null, savedAt: NOW + 1, body: { text: 'newer' } });
+    store.data.set(NEW, { baseVersion: null, savedAt: NOW + 1, body: { text: 'newer' } });
     expect(await api.keep()).toBe(false);
-    expect(store.data.get('u1:chapter:new')?.body).toEqual({ text: 'newer' });
-    store.data.set('u1:chapter:new', { baseVersion: null, savedAt: NOW, body: { text: 'a' } });
+    expect(store.data.get(NEW)?.body).toEqual({ text: 'newer' });
+    store.data.set(NEW, { baseVersion: null, savedAt: NOW, body: { text: 'a' } });
     view.rerender(<Harness store={store} current={{ text: 'a' }} dirty={false} />);
     expect(await api.keep()).toBe(false);
     view.rerender(<Harness store={store} current={{ text: 'a' }} dirty />);
@@ -435,7 +441,7 @@ describe('useLocalDraft', () => {
     await act(() => vi.advanceTimersByTimeAsync(100));
     rerender(<Harness store={store} current={{ text: 'a' }} dirty />);
     await act(() => vi.advanceTimersByTimeAsync(5000));
-    expect(store.data.get('u1:chapter:new')?.body).toEqual({ text: 'a' });
+    expect(store.data.get(NEW)?.body).toEqual({ text: 'a' });
     rerender(<Harness store={store} current={START} dirty={false} />);
     await act(() => vi.advanceTimersByTimeAsync(10));
     expect(store.data.size).toBe(0);
@@ -486,7 +492,7 @@ describe('useLocalDraft', () => {
     rerender(<Harness store={store} current={{ text: 'a' }} dirty />);
     unmount();
     await act(() => vi.advanceTimersByTimeAsync(10));
-    expect(store.data.get('u1:chapter:new')?.body).toEqual({ text: 'a' });
+    expect(store.data.get(NEW)?.body).toEqual({ text: 'a' });
   });
 
   it('NAV-007: after clear() unmounting writes nothing', async () => {
@@ -508,7 +514,7 @@ describe('useLocalDraft', () => {
     await act(() => vi.advanceTimersByTimeAsync(6000));
     unmount();
     await act(() => vi.advanceTimersByTimeAsync(10));
-    expect(store.data.get('u1:chapter:new')?.body).toEqual({ text: 'nové' });
+    expect(store.data.get(NEW)?.body).toEqual({ text: 'nové' });
     expect(store.data.get(`u1:chapter:new~${NOW}`)?.body).toEqual({ text: 'rozepsáno' });
   });
 });
@@ -544,7 +550,7 @@ describe('useLocalDraft: typing while an older text is offered (#732)', () => {
     render(<Harness store={store} current={START} dirty={false} onRestore={(b) => restored.push(b)} />);
     await press('Obnovit');
     expect(restored).toEqual([{ text: 'older' }]);
-    expect(store.data.get('u1:chapter:new')?.body).toEqual({ text: 'older' });
+    expect(store.data.get(NEW)?.body).toEqual({ text: 'older' });
     expect(store.data.size).toBe(1);
   });
 
@@ -597,9 +603,7 @@ describe('useLocalDraft around a save (#590, #631)', () => {
     const { rerender } = render(<Harness {...props} current={START} dirty={false} server={server(1)} />);
     await screen.findByRole('button', { name: 'Obnovit' });
     rerender(<Harness {...props} current={{ text: 'typed' }} dirty server={server(2)} />);
-    await waitFor(() =>
-      expect(store.data.get('u1:chapter:c1')).toMatchObject({ baseVersion: 2, body: { text: 'typed' } }),
-    );
+    await waitFor(() => expect(store.data.get(C1)).toMatchObject({ baseVersion: 2, body: { text: 'typed' } }));
     // Not answered yet, so still on offer; it replaces what was saved since, and says so.
     expect(screen.getByRole('button', { name: 'Obnovit' })).toBeTruthy();
     expect(screen.getByText('Mezitím se změnila')).toBeTruthy();
@@ -610,16 +614,16 @@ describe('useLocalDraft around a save (#590, #631)', () => {
     const { rerender } = render(<Harness store={store} current={{ text: 'a' }} dirty />);
     await act(() => vi.advanceTimersByTimeAsync(5000));
     rerender(<Harness store={store} current={{ text: 'ab' }} dirty id="c9" server={server(1)} />);
-    await waitFor(() => expect(store.data.get('u1:chapter:c9')?.body).toEqual({ text: 'ab' }));
-    expect(store.data.has('u1:chapter:new')).toBe(false);
+    await waitFor(() => expect(store.data.get(C9)?.body).toEqual({ text: 'ab' }));
+    expect(store.data.has(NEW)).toBe(false);
   });
 
   it('keep() of an open editor leaves a newer text of another tab', async () => {
     const store = createMemoryStore();
     render(<Harness store={store} current={{ text: 'mine' }} dirty offerEnabled={false} />);
-    await act(async () => void (await store.put('u1:chapter:new', record('other tab', NOW + 1000))));
+    await act(async () => void (await store.put(NEW, record('other tab', NOW + 1000))));
     await act(async () => expect(await api.keep()).toBe(false));
-    expect(store.data.get('u1:chapter:new')?.body).toEqual({ text: 'other tab' });
+    expect(store.data.get(NEW)?.body).toEqual({ text: 'other tab' });
   });
 });
 
@@ -631,7 +635,7 @@ describe('useLocalDraft: a text that belongs to a saved version (#590)', () => {
     rerender(<Harness store={store} current={{ text: 'a' }} dirty sub={undefined} />);
     rerender(<Harness store={store} current={{ text: 'a' }} dirty sub="u2" />);
     await act(() => vi.advanceTimersByTimeAsync(0));
-    expect(store.data.has('u1:chapter:new')).toBe(true);
+    expect(store.data.has(NEW)).toBe(true);
   });
 
   it('keep(saved) of an editor that was left moves its text under the saved entity', async () => {
@@ -642,9 +646,7 @@ describe('useLocalDraft: a text that belongs to a saved version (#590)', () => {
     unmount();
     const target = { id: 'c9', version: 1, body: { text: 'typed, ids' } };
     await act(async () => expect(await left.keep(target)).toBe(true));
-    expect([...store.data]).toEqual([
-      ['u1:chapter:c9', { baseVersion: 1, savedAt: NOW, body: { text: 'typed, ids' }, kept: true }],
-    ]);
+    expect([...store.data]).toEqual([[C9, { baseVersion: 1, savedAt: NOW, body: { text: 'typed, ids' }, kept: true }]]);
   });
 
   it('keep(saved) does not bring back a record that was discarded', async () => {
@@ -653,7 +655,7 @@ describe('useLocalDraft: a text that belongs to a saved version (#590)', () => {
     await act(() => vi.advanceTimersByTimeAsync(5000));
     const left = api;
     unmount();
-    await store.delete('u1:chapter:new');
+    await store.delete(NEW);
     await act(async () => expect(await left.keep({ id: 'c9', version: 1, body: {} })).toBe(false));
     expect(store.data.size).toBe(0);
   });
@@ -836,18 +838,18 @@ describe('useLocalDraft: offers, late saves and other tabs (#732)', () => {
   ] as const)('a late save that %s marks what was typed since, so it is offered later', async (_, end) => {
     const { store, saveEnds, type, left } = await leftDuringSave();
     await type('typed in B');
-    const before = store.data.get('u1:chapter:c1')!;
+    const before = store.data.get(C1)!;
     if (end === 'keep') await saveEnds();
     else await act(async () => left.clear());
     // The server is newer than this record now, and at another version.
-    expect(store.data.get('u1:chapter:c1')).toEqual({ ...before, kept: true });
+    expect(store.data.get(C1)).toEqual({ ...before, kept: true });
   });
 
   it('a late save leaves a newer record of the same text as it is', async () => {
     const { store, type, left } = await leftDuringSave();
     await type('sent, typed on');
     await act(async () => left.clear());
-    expect(store.data.get('u1:chapter:c1')).not.toHaveProperty('kept');
+    expect(store.data.get(C1)).not.toHaveProperty('kept');
   });
 
   it('"Obnovit" sets aside what another tab wrote meanwhile', async () => {
@@ -855,7 +857,7 @@ describe('useLocalDraft: offers, late saves and other tabs (#732)', () => {
     await store.put('u1:chapter:new', record('older'));
     render(<Harness store={store} current={START} dirty={false} now={clock()} />);
     await screen.findByRole('button', { name: 'Obnovit' });
-    await store.put('u1:chapter:new', record('other tab', NOW + 100));
+    await store.put(NEW, record('other tab', NOW + 100));
     await press('Obnovit');
     await act(async () => {});
     expect(texts(store)).toEqual(['older', 'other tab']);
@@ -953,7 +955,7 @@ describe('useLocalDraft: offers, late saves and other tabs (#732)', () => {
 
   it('after "Obnovit" failed, the record that could not be set aside is still not written over', async () => {
     const memory = createMemoryStore();
-    await memory.put('u1:chapter:new', record('older'));
+    await memory.put(NEW, record('older'));
     const store: typeof memory = { ...memory, change: (keys, fn) => full(memory, keys, fn) };
     vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const view = render(<Harness store={store} current={START} dirty={false} />);
@@ -1014,7 +1016,7 @@ describe('useLocalDraft: offers, late saves and other tabs (#732)', () => {
     await act(async () => {});
     const left = api;
     a.unmount();
-    await store.put('u1:chapter:c9', record('typed under c9', NOW + 100));
+    await store.put(C9, record('typed under c9', NOW + 100));
     await act(async () => expect(await left.keep({ id: 'c9', version: 1 })).toBe(true));
     expect(texts(store)).toEqual(['sent, typed on', 'typed under c9']);
   });
@@ -1117,7 +1119,7 @@ it('keep(saved) of a save sent before the new item got its id keeps the text of 
   );
   await act(async () => {});
   await act(async () => expect(await sending.keep({ id: 'c9', version: 1 })).toBe(true));
-  expect(store.data.get('u1:chapter:c9')).toEqual({ baseVersion: 1, savedAt: NOW, body: { text: 'ab' }, kept: true });
+  expect(store.data.get(C9)).toEqual({ baseVersion: 1, savedAt: NOW, body: { text: 'ab' }, kept: true });
 });
 
 it('a write made for a saved version leaves no earlier timer to write after the editor was left', async () => {

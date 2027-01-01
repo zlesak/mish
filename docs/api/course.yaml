@@ -1044,7 +1044,7 @@ components:
       allOf:
         - $ref: './common.yaml#/components/schemas/AccessGrantInput'
         - type: object
-          required: [id, courseId, unreachedChapterIds]
+          required: [id, courseId, unreachedChapterIds, creatorName]
           properties:
             id:
               $ref: './common.yaml#/components/schemas/Id'
@@ -1053,6 +1053,14 @@ components:
             creatorId:
               type: string
               readOnly: true
+            creatorName:
+              type: [string, 'null']
+              readOnly: true
+              description: |
+                Zobrazované jméno toho, kdo zpřístupnění dal (z jeho posledního přihlášení), aby šlo rozlišit stejná
+                zpřístupnění od různých učitelů (CRS-044). `null` = zpřístupnění správce (`createdByAdmin`), nebo učitel
+                není mezi známými uživateli (vymazán, #110). Dostanou ho jen ti, kdo smějí zpřístupnění kurzu spravovat
+                (`course.grant-access`: vlastník kurzu a správce).
             createdByAdmin:
               type: boolean
               readOnly: true

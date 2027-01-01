@@ -256,6 +256,13 @@
       "text": "⟦Káápíťóólý čťóóů ťíí, kómůů jě žpřííšťůpňíílý šáámý káápíťóólý.⟧"
     },
     "byAdmin": "⟦Žáálóžííl špřávčěě: pláťíí přó všěěčhňý káápíťóólý kůůřžů⟧",
+    "giver": {
+      "named": "⟦Žpřííšťůpňůůjě {name}⟧",
+      "unknown": "⟦Žpřííšťůpňůůjě ůůčíťěěl …{tail}⟧",
+      "ofNamed": "⟦{target}, žpřííšťůpňůůjě {name}⟧",
+      "ofUnknown": "⟦{target}, žpřííšťůpňůůjě ůůčíťěěl …{tail}⟧",
+      "ofAdmin": "⟦{target}, óóď špřávčěě⟧"
+    },
     "add": "⟦Přííďáť žpřííšťůpňěěňí⟧",
     "delay": "⟦Žměěňá šěě v kápííťólááčh přójěěví ďóó ňěkóólíkáá šěkůůňď.⟧",
     "target": {

@@ -256,6 +256,13 @@
       "text": "Kapitoly čtou ti, komu je zpřístupnily samy kapitoly."
     },
     "byAdmin": "Založil správce: platí pro všechny kapitoly kurzu",
+    "giver": {
+      "named": "Zpřístupňuje {name}",
+      "unknown": "Zpřístupňuje učitel …{tail}",
+      "ofNamed": "{target}, zpřístupňuje {name}",
+      "ofUnknown": "{target}, zpřístupňuje učitel …{tail}",
+      "ofAdmin": "{target}, od správce"
+    },
     "add": "Přidat zpřístupnění",
     "delay": "Změna se v kapitolách projeví do několika sekund.",
     "target": {

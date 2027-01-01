@@ -204,10 +204,22 @@ export class CoursesService {
     return ownerIds.map((id) => ({ id, name: names.get(id) ?? null }));
   }
 
-  /** listCourseAccessGrants: each grant with the course's chapters it does not reach (CRS-039). */
+  /**
+   * listCourseAccessGrants: each grant with the course's chapters it does not reach (CRS-039) and the name of the
+   * teacher who gave it (CRS-044).
+   */
   async listGrants(doc: CourseDocument): Promise<CourseGrantView[]> {
-    const facts = await this.chapters.chapterFacts(doc.chapterIds);
-    return doc.accessGrants.map((g) => toGrantView(doc._id, g, unreached(g, doc.chapterIds, facts)));
+    const [facts, names] = await Promise.all([
+      this.chapters.chapterFacts(doc.chapterIds),
+      this.giverNames(doc.accessGrants),
+    ]);
+    return doc.accessGrants.map((g) => toGrantView(doc._id, g, unreached(g, doc.chapterIds, facts), names));
+  }
+
+  /** CRS-044: the display names of the teachers among the grants' creators, in one read; an admin is not named. */
+  private async giverNames(grants: readonly CourseGrantDocument[]): Promise<ReadonlyMap<string, string>> {
+    const ids = grants.filter((g) => !g.createdByAdmin).map((g) => g.creatorId);
+    return ids.length === 0 ? new Map() : this.users.displayNames(ids);
   }
 
   // -------------------------------------------------------------------------------------------------------- writes
@@ -439,7 +451,8 @@ export class CoursesService {
       });
     }
     const facts = await this.chapters.chapterFacts(after.chapterIds);
-    return ok(toGrantView(after._id, stored, unreached(stored, after.chapterIds, facts)));
+    const names = await this.giverNames([stored]);
+    return ok(toGrantView(after._id, stored, unreached(stored, after.chapterIds, facts), names));
   }
 
   /** deleteCourseAccessGrant (CRS-028): the grant and every grant inherited from it go (CourseAccessRevoked). */

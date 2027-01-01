@@ -127,7 +127,7 @@ async function typed({ editorRef }: ChapterWrite, { mark }: Attempt) {
  */
 async function keepTyped(ctx: ChapterWrite, attempt: Attempt, id: string, version: number) {
   const kept = (await typed(ctx, attempt)) && (await ctx.localDraft.keep({ id, version }));
-  if (!kept) ctx.localDraft.clear();
+  if (!kept) ctx.localDraft.clear({ saved: true });
   return kept;
 }
 

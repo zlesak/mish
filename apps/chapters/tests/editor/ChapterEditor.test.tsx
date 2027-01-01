@@ -73,6 +73,11 @@ vi.mock('../../src/editor/StudentPreview', async (importOriginal) => {
   };
 });
 
+/** The copy this page wrote for an item: under a key of its own (#1080). */
+const written = (key: string) => [...drafts.store!.data].find(([at]) => at.startsWith(`${key}~@`))?.[1];
+/** The items copies are kept for, without the part that says which page wrote them. */
+const items = () => [...drafts.store!.data.keys()].map((at) => at.replace(/~@[^~]*$/, ''));
+
 vi.mock('../../src/editor/content', () => ({
   ContentEditor: function FakeEditor(props: ContentEditorProps) {
     editor.props = props;
@@ -632,7 +637,7 @@ describe('creating a chapter (#25, #50)', () => {
     expect(sent('PUT', '/api/chapters/new1').map((c) => c.body)).toEqual([
       expect.objectContaining({ name: 'Femur dál', version: 1 }),
     ]);
-    await waitFor(() => expect([...drafts.store!.data.keys()]).toEqual([]));
+    await waitFor(() => expect(items()).toEqual([]));
   }, 30_000);
 
   it('a create without an answer, changed by someone else since: a conflict over version 1, the text stays (#646)', async () => {
@@ -662,14 +667,14 @@ describe('creating a chapter (#25, #50)', () => {
     const dialog = await screen.findByRole('alertdialog', { name: t('editor.conflict.title') });
     // The text is kept, and the dialog says so.
     expect(within(dialog).getByText(t('editor.conflict.reloadNote'))).toBeTruthy();
-    expect(drafts.store!.data.get('alice-sub:chapter:new1')).toMatchObject({ kept: true });
+    expect(written('alice-sub:chapter:new1')).toMatchObject({ kept: true });
     expect(sent('PUT', '/api/chapters/new1').map((c) => c.body)).toEqual([expect.objectContaining({ version: 1 })]);
     expect(screen.getByRole('textbox', { name: new RegExp(t('editor.basics.name')), hidden: true })).toHaveProperty(
       'value',
       'Femur dál',
     );
     // Under the chapter's own key: under "new" it would be offered there and create the chapter again.
-    await waitFor(() => expect([...drafts.store!.data.keys()]).toEqual(['alice-sub:chapter:new1']));
+    await waitFor(() => expect(items()).toEqual(['alice-sub:chapter:new1']));
   }, 30_000);
 
   it('left while the repeat runs: the text is kept for the found chapter, not for "new" (#646)', async () => {
@@ -703,7 +708,7 @@ describe('creating a chapter (#25, #50)', () => {
     release();
     await waitFor(() => expect(sent('PUT', '/api/chapters/new1')).toHaveLength(1));
     // Under "new" it would be offered there, and saving it would create the chapter again.
-    await waitFor(() => expect([...drafts.store!.data.keys()]).toEqual(['alice-sub:chapter:new1']));
+    await waitFor(() => expect(items()).toEqual(['alice-sub:chapter:new1']));
   }, 30_000);
 
   it.each([
@@ -768,7 +773,7 @@ describe('creating a chapter (#25, #50)', () => {
     await save();
     await waitFor(() => expect(currentLocation()).toBe('/chapters/new1'));
     await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
-    expect([...drafts.store!.data.keys()]).toEqual([]);
+    expect(items()).toEqual([]);
   }, 30_000);
 
   it.each([
@@ -817,7 +822,7 @@ describe('creating a chapter (#25, #50)', () => {
         release();
         await new Promise((resolve) => setTimeout(resolve, 100));
       });
-      expect(drafts.store!.data.get('alice-sub:chapter:new1')).toMatchObject({
+      expect(written('alice-sub:chapter:new1')).toMatchObject({
         baseVersion: version,
         body: { name: 'Femur dál a víc' },
         kept: true,
@@ -1308,7 +1313,7 @@ describe('editing a chapter', () => {
     expect(currentLocation()).toBe('/chapters/c1/edit');
     // The text is in the browser although the five seconds have not passed.
     await waitFor(async () =>
-      expect(((await drafts.store!.get('alice-sub:chapter:c1'))?.body as { name: string }).name).toContain(' II'),
+      expect((written('alice-sub:chapter:c1')?.body as { name: string }).name).toContain(' II'),
     );
     await act(async () => release());
     await waitFor(() => expect(currentLocation()).toBe('/chapters/c1'));
@@ -1362,7 +1367,7 @@ describe('editing a chapter', () => {
     await user().click(within(dialog).getByRole('button', { name: i18n.t('common:save.leave.leave') }));
     await waitFor(() => expect(currentLocation()).toBe('/chapters/c1'));
     await fail();
-    const record = await drafts.store!.get('alice-sub:chapter:c1');
+    const record = written('alice-sub:chapter:c1');
     expect((record?.body as { name: string } | undefined)?.name).toContain(' II');
   });
 
@@ -2513,8 +2518,8 @@ describe('a save or publish that ends after the author left the editor (#574)', 
     let open!: () => void;
     writeGate = new Promise<void>((resolve) => (open = resolve));
     await openStored({ subchapterModels: [], modelIds: ['femur'], content: { blocks: [p('p1', 'Text.')] } });
-    // A record the next editor's purge leaves alone: only the end of the save takes it away.
-    await drafts.store!.put('alice-sub:chapter:c1', { baseVersion: 3, savedAt: Date.now(), body: {} });
+    // Unsaved text, so that the save stores a copy of this editor: only the end of the save takes it away.
+    await user().type(screen.getByRole('textbox', { name: new RegExp(t('editor.basics.description')) }), 'x');
     // The models' names are read: a save before that is refused as not checked yet.
     await areasRead();
     await user().click(
@@ -2587,7 +2592,7 @@ describe('a save or publish that ends after the author left the editor (#574)', 
       expect(currentLocation()).toBe('/chapters/new');
       expect(nameField().value).toBe('Jiná');
       expect(screen.queryByRole('alertdialog')).toBeNull();
-      await waitFor(() => expect(drafts.store!.data.has('alice-sub:chapter:c1')).toBe(false));
+      await waitFor(() => expect(items().includes('alice-sub:chapter:c1')).toBe(false));
     },
   );
 
@@ -2659,7 +2664,7 @@ async function giveUpSigningIn() {
 
 describe('a save that fails after the author left the editor (#584)', () => {
   const nameField = () => screen.getByRole<HTMLInputElement>('textbox', { name: new RegExp(t('editor.basics.name')) });
-  const record = () => drafts.store!.data.get('alice-sub:chapter:c1')?.body as { name: string } | undefined;
+  const record = () => written('alice-sub:chapter:c1')?.body as { name: string } | undefined;
   const fake = fetchSpy.getMockImplementation()!;
   afterEach(() => void fetchSpy.mockImplementation(fake));
 
@@ -2714,7 +2719,7 @@ describe('a save that fails after the author left the editor (#584)', () => {
     await act(async () => void window.dispatchEvent(new Event('pagehide')));
     expect(record()?.name).toBe('Stehenní kost jinak');
     await open();
-    await waitFor(() => expect(drafts.store!.data.get('alice-sub:chapter:c1')).toMatchObject({ kept: true }));
+    await waitFor(() => expect(written('alice-sub:chapter:c1')).toMatchObject({ kept: true }));
   });
 
   it.each([
@@ -3566,6 +3571,31 @@ describe('text typed while a save runs, and a save without an answer (#590, #583
     await openStored(plain);
     await areasRead();
   };
+  it.each([
+    ['a stored chapter', 'alice-sub:chapter:c1~@other'],
+    ['a stored chapter, copied by the earlier version', 'alice-sub:chapter:c1'],
+    ['a new chapter', 'alice-sub:chapter:new~@other'],
+  ])('#1080: a save of %s keeps the copy another window holds', async (what, at) => {
+    if (what === 'a new chapter') {
+      await openNew();
+      await user().type(nameField(), 'Nová');
+      await type({ blocks: [p('p1', 'Text.')] });
+      await pickModel(t('editor.models.main'), 'Stehenní kost');
+      await areasRead();
+    } else {
+      await open();
+      await user().type(nameField(), ' dál');
+    }
+    const other = { baseVersion: what === 'a new chapter' ? null : 3, savedAt: Date.now(), body: { name: 'Druhé' } };
+    await drafts.store!.put(at, other);
+    await press('editor.actions.saveDraft');
+    await waitFor(() => expect(currentLocation()).toMatch(/\/chapters\/(c1|new1)$/));
+    // Where it is: under its own address, or already set aside to be offered by an editor opened on the saved item.
+    await waitFor(() =>
+      expect([...drafts.store!.data.values()]).toEqual([expect.objectContaining({ body: other.body, kept: true })]),
+    );
+  });
+
   const hold = () => {
     let release!: () => void;
     gate = new Promise((resolve) => (release = resolve));
@@ -3662,8 +3692,8 @@ describe('text typed while a save runs, and a save without an answer (#590, #583
     await createAndType(() => press('editor.actions.saveDraft'));
     await waitFor(() => expect(toasts()).toEqual([t('editor.toast.savedEarlier')]));
     await waitFor(() => expect(currentLocation()).toBe('/chapters/new1/edit'));
-    await waitFor(() => expect(drafts.store!.data.has('alice-sub:chapter:new1')).toBe(true));
-    expect(drafts.store!.data.has('alice-sub:chapter:new')).toBe(false);
+    await waitFor(() => expect(items().includes('alice-sub:chapter:new1')).toBe(true));
+    expect(items().includes('alice-sub:chapter:new')).toBe(false);
     await press('editor.actions.saveDraft');
     await waitFor(() => expect(puts('new1')[0]).toMatchObject({ name: 'Nová dál', version: 1 }));
   });
@@ -3957,8 +3987,8 @@ describe('a chapter left while its save runs, and what is said after a save (#59
     await user().type(nameField(), ' dál');
     await to('/chapters');
     await answer();
-    await waitFor(() => expect([...drafts.store!.data.keys()]).toEqual(['alice-sub:chapter:new1']));
-    expect(drafts.store!.data.get('alice-sub:chapter:new1')).toMatchObject({
+    await waitFor(() => expect(items()).toEqual(['alice-sub:chapter:new1']));
+    expect(written('alice-sub:chapter:new1')).toMatchObject({
       baseVersion: 1,
       body: { name: 'Nová dál' },
     });

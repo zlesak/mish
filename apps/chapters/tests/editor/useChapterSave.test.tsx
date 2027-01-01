@@ -11,7 +11,7 @@ import type { Chapter, ChapterInput } from '@mish/api-client/chapters';
 import type { ChapterContent } from '@mish/content';
 import { SessionUserChangedError } from '@mish/auth';
 import { I18nextProvider, type I18n } from '@mish/i18n';
-import { draftKey, type DraftStore } from '@mish/ui/local-draft';
+import { draftKey, type DraftRecord, type DraftStore } from '@mish/ui/local-draft';
 import { showToast } from '@mish/ui/toast';
 import { DEFAULT_CHOICE } from '../../src/access/publish-choice';
 import type { EditorCheck, EditorFinding } from '../../src/editor/findings';
@@ -32,6 +32,12 @@ vi.mock('@mish/ui/local-draft', async (importOriginal) => {
   drafts.renew();
   return { ...actual, useLocalDraft: (o: object) => actual.useLocalDraft({ ...o, store: drafts.store! } as never) };
 });
+
+/** The copy this page wrote for an item: under a key of its own (#1080). */
+const written = (key: string) =>
+  [...(drafts.store as DraftStore & { data: Map<string, DraftRecord> }).data].find(([at]) =>
+    at.startsWith(`${key}~@`),
+  )?.[1];
 
 const content: ChapterContent = { blocks: [{ id: 'p1', type: 'paragraph', data: { text: 'Text.' } }] };
 const stored: Chapter = {
@@ -393,7 +399,7 @@ describe('useChapterSave', () => {
     s.rename('Kost II');
     const newer: ChapterContent = { blocks: [{ id: 'p1', type: 'paragraph', data: { text: 'Novější text.' } }] };
     const running = await s.start(() => s.hook().publish(newer));
-    const copy = await drafts.store!.get(draftKey('alice-sub', 'chapter', 'c1'));
+    const copy = written(draftKey('alice-sub', 'chapter', 'c1'));
     expect(copy?.body).toMatchObject({ content: newer });
     release();
     await running.end();
@@ -406,7 +412,7 @@ describe('useChapterSave', () => {
     await looked();
     const running = await s.start(() => s.hook().requestSave('draft'));
     await waitFor(() => expect(lines()).toEqual(['POST /api/chapters']));
-    const copy = await drafts.store!.get(draftKey('alice-sub', 'chapter'));
+    const copy = written(draftKey('alice-sub', 'chapter'));
     expect(copy).toMatchObject({ kept: true, create: { key: requests[0]!.key } });
     release();
     await running.end();
@@ -547,7 +553,7 @@ describe('useChapterSave: a create without an answer, repeated', () => {
     s.rename('Femur 2');
     await s.run(() => s.hook().requestSave('draft'));
     expect(s.hook().state.conflict).toEqual({ about: 'write', moved: false, kept: true });
-    const copy = await drafts.store!.get(draftKey('alice-sub', 'chapter', 'c1'));
+    const copy = written(draftKey('alice-sub', 'chapter', 'c1'));
     expect(copy).toMatchObject({ baseVersion: 1, body: { name: 'Femur 2' } });
   });
 
