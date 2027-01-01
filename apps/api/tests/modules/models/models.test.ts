@@ -4738,12 +4738,24 @@ describe(
       release();
       Object.assign(registration('operation:model-processing'), saved);
       vi.restoreAllMocks();
-      await app.get(QueueWorker).idle();
+      // Bounded: an attempt that never ends fails its test here, not after the hook's whole limit.
+      await expect
+        .poll(() => (app.get(QueueWorker) as unknown as { active: Set<unknown> }).active.size, {
+          timeout: ciMs(10_000),
+        })
+        .toBe(0);
     });
 
     const jobs = () => t.db.collection<{ state: string; attempts: number; kind: string }>(JOBS_COLLECTION);
     const processingJob = () => jobs().findOne({ kind: 'operation:model-processing', state: { $ne: 'succeeded' } });
     const sweep = () => app.get(JobQueue).enqueue({ kind: 'operations.failed-cleanup', payload: {} });
+    /** A conversion that ends only with its attempt; on a slow machine the limit can be over before it starts. */
+    const hangUntilAborted = ({ signal }: { signal: AbortSignal }) =>
+      new Promise<never>((_, reject) => {
+        const stop = () => reject(signal.reason as Error);
+        if (signal.aborted) stop();
+        else signal.addEventListener('abort', stop, { once: true });
+      });
     const conversion = () => vi.spyOn(app.get(ModelConversion), 'convert');
     const converted = { viewerFileId: null, warning: null };
 
@@ -4773,10 +4785,7 @@ describe(
     it('a timeout on the last attempt: failed with the timeout as the reason, the model accepts new files', async () => {
       const { id, doc } = await createModel();
       registration('operation:model-processing').timeoutMs = 150;
-      conversion().mockImplementation(
-        (ctx) =>
-          new Promise((_, reject) => ctx.signal.addEventListener('abort', () => reject(ctx.signal.reason as Error))),
-      );
+      conversion().mockImplementation(hangUntilAborted);
       const { res, file } = await replace(id, doc.version);
       expect(res.status).toBe(202);
       const op = await settle(res.body.id);
@@ -5083,10 +5092,7 @@ describe(
       it('a timeout, then a lost job: the last failure is told', async () => {
         const { id, doc } = await createModel();
         registration('operation:model-processing').timeoutMs = 150;
-        conversion().mockImplementation(
-          (ctx) =>
-            new Promise((_, reject) => ctx.signal.addEventListener('abort', () => reject(ctx.signal.reason as Error))),
-        );
+        conversion().mockImplementation(hangUntilAborted);
         const timedOut = await replace(id, doc.version);
         await settle(timedOut.res.body.id);
         expect((await read(id)).replacementError).toMatchObject({ code: 'OPERATION_TIMED_OUT' });
