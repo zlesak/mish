@@ -89,7 +89,10 @@ function Listing({ Page, basePath }: PageProps) {
   );
   const lastResults = new Map((latest.data?.elements ?? []).map((result) => [result.quizId, result] as const));
   // Owners seen so far: the Vlastník select offers them, and keeps the chosen one.
-  const owners = useSeenAuthors(query.data, (quiz) => [quiz.ownerId, quiz.ownerName ?? t('list.meta.unknownOwner')]);
+  const owners = useSeenAuthors(query.data, (quiz) => [
+    quiz.ownerId,
+    quiz.ownerName === null ? t('list.meta.unknownOwner') : quiz.ownerName,
+  ]);
   const listedName = (id: string) =>
     chapters.data?.elements.find((c) => c.id === id)?.name ??
     elements.find((quiz) => quiz.chapterId === id)?.chapterName ??
@@ -314,7 +317,11 @@ function QuizRow({
   // Name and description are the teacher's plain text (R42): rendered as text, never as markup.
   const name = quiz.name?.trim() || t('common.unnamed');
   const id = quiz.id ?? '';
-  const owner = quiz.ownerName ?? (staff && quiz.ownerId ? t('list.meta.unknownOwner') : null);
+  // Left out (unlike null): the names could not be read, so none is shown.
+  const owner =
+    quiz.ownerName === undefined
+      ? null
+      : (quiz.ownerName ?? (staff && quiz.ownerId ? t('list.meta.unknownOwner') : null));
   return (
     <EntityRow
       title={<Link to={hrefs.detail(basePath, id)}>{name}</Link>}

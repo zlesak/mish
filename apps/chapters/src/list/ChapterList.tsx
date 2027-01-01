@@ -92,7 +92,7 @@ function Listing({ Page, basePath }: RemoteAppProps) {
   // Owners seen so far: the Vlastník select offers them, and keeps the chosen one.
   const owners = useSeenAuthors(query.data, (chapter) => [
     chapter.ownerId,
-    chapter.ownerName ?? t('list.meta.unknownOwner'),
+    chapter.ownerName === null ? t('list.meta.unknownOwner') : chapter.ownerName,
   ]);
   const scopeLabel = useScopeLabel();
 
@@ -379,7 +379,11 @@ function ChapterRow({
   const format = useFormat();
   // Name and description are the teacher's plain text (DEVCR-M2-5 note): rendered as text, never as markup.
   const name = chapter.name ?? t('common.unnamed');
-  const owner = chapter.ownerName ?? (staff && chapter.ownerId ? t('list.meta.unknownOwner') : null);
+  // Left out (unlike null): the names could not be read, so none is shown.
+  const owner =
+    chapter.ownerName === undefined
+      ? null
+      : (chapter.ownerName ?? (staff && chapter.ownerId ? t('list.meta.unknownOwner') : null));
   const right = explain && chapter.myRight !== 'owner' && chapter.myRight !== undefined ? chapter.myRight : false;
   return (
     <EntityRow

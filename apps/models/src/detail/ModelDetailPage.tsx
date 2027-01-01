@@ -184,7 +184,7 @@ function Detail({ Page, basePath, events, Waiting }: RemoteAppProps) {
                   />
                 ) : null}
                 <span>{t('detail.summary', { textures, areas })}</span>
-                {model.ownerName || (seesUsage && model.ownerId) ? (
+                {model.ownerName || (seesUsage && model.ownerId && model.ownerName === null) ? (
                   <span className={styles.person}>
                     {t('detail.owner', { name: model.ownerName ?? t('list.meta.unknownOwner') })}
                   </span>

@@ -59,7 +59,10 @@ function Listing({ Page, basePath }: RemoteAppProps) {
   });
   const total = query.data?.total ?? 0;
   // Owners seen so far: the Vlastník select offers them, and keeps the chosen one.
-  const owners = useSeenAuthors(query.data, (model) => [model.ownerId, model.ownerName ?? t('list.meta.unknownOwner')]);
+  const owners = useSeenAuthors(query.data, (model) => [
+    model.ownerId,
+    model.ownerName === null ? t('list.meta.unknownOwner') : model.ownerName,
+  ]);
   const scopeLabel = useScopeLabel();
 
   const chips = useChips({ values, teacher, owners, scopeLabel, update, setScope });
@@ -256,7 +259,11 @@ function ModelRow({
   const textures = (model.mainTexture ? 1 : 0) + (model.otherTextures?.length ?? 0);
   const name = model.name ?? t('common.unnamed');
   const id = model.id ?? '';
-  const owner = model.ownerName ?? (staff && model.ownerId ? t('list.meta.unknownOwner') : null);
+  // Left out (unlike null): the names could not be read, so none is shown.
+  const owner =
+    model.ownerName === undefined
+      ? null
+      : (model.ownerName ?? (staff && model.ownerId ? t('list.meta.unknownOwner') : null));
   return (
     <EntityRow
       picture={model.pictureId ? <ModelPicture modelId={id} pictureId={model.pictureId} /> : undefined}

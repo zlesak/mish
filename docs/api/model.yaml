@@ -46,7 +46,8 @@ paths:
           required: false
           description: |
             Pole pro řazení. Model se řadí podle názvu, data vytvoření, data změny a jména autora (`creatorName`,
-            bez ohledu na velikost písmen a diakritiku); ostatní pole společného parametru model nemá.
+            bez ohledu na velikost písmen a diakritiku; podle něj řadí jen učitel a správce, student dostane
+            `403 ROLE_REQUIRED`); ostatní pole společného parametru model nemá.
           schema:
             type: string
             enum: [name, created, updated, creatorName]
@@ -60,7 +61,7 @@ paths:
           required: false
           description: >-
             Část jména autora, bez ohledu na velikost písmen a diakritiku (`novakova` najde `Nováková`). Nejvýš 200
-            znaků (#414).
+            znaků (#414). Jen učitel a správce, student dostane `403 ROLE_REQUIRED`.
           schema:
             $ref: './common.yaml#/components/schemas/QueryText'
         - $ref: './common.yaml#/components/parameters/CreatedFrom'
@@ -91,6 +92,8 @@ paths:
           $ref: './common.yaml#/components/responses/BadRequest'
         '401':
           $ref: './common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
     post:
       tags: [models]
       operationId: createModel

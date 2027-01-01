@@ -67,8 +67,8 @@ export interface EntityBase {
    */
   readonly creatorId?: string | null;
   /**
-   * Uživatelské jméno toho, kdo obsah založil, v okamžiku vytvoření, pro zobrazení. U kapitol, modelů a kvízů
-   * ho dostane jen učitel a správce; ostatní mají `null` a jméno současného vlastníka v `ownerName`.
+   * Uživatelské jméno toho, kdo obsah založil, v okamžiku vytvoření, pro zobrazení. Dostane ho jen učitel
+   * a správce; student dostane jen jméno vlastníka (`ownerName`, kurz žádné) a tady `null`.
    * @nullable
    */
   readonly creatorName?: string | null;
@@ -1248,6 +1248,7 @@ export type ListChaptersParams = {
   /**
    * Pole pro řazení (whitelist `ListingQueries.SORTABLE_FIELDS` bez polí výsledků). `name` a `creatorName` se řadí
    * bez ohledu na diakritiku a velikost písmen (SRC-008); stejné klíče rozhodne id, takže pořadí drží i mezi stránkami.
+   * Podle zakladatele (`creatorId`, `creatorName`) smí řadit jen učitel a správce, student dostane `403 ROLE_REQUIRED`.
    */
   sortBy?: ListChaptersSortBy;
   /** Směr řazení. */
@@ -1264,10 +1265,13 @@ export type ListChaptersParams = {
   searchText?: QueryText;
   /**
    * Přesná identita autora (`sub`); více autorů opakovaným parametrem `creatorId=a&creatorId=b` (NEBO, nejvýš 20,
-   * SRC-021, zlesak/mish#253).
+   * SRC-021, zlesak/mish#253). Jen učitel a správce, student dostane `403 ROLE_REQUIRED`.
    */
   creatorId?: SubFilter;
-  /** Část jména autora, porovnává se jako `name` (SRC-008). Nejvýš 200 znaků (#414). */
+  /**
+   * Část jména autora, porovnává se jako `name` (SRC-008). Nejvýš 200 znaků (#414). Jen učitel a správce, student
+   * dostane `403 ROLE_REQUIRED`.
+   */
   creatorName?: QueryText;
   /**
    * Spodní mez okamžiku vytvoření (včetně), okamžik v UTC. UI posílá UTC hranice lokálního dne uživatele

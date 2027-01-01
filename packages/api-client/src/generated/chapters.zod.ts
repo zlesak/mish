@@ -78,7 +78,7 @@ export const ListChaptersQueryParams = zod.object({
     .enum(['name', 'created', 'updated', 'description', 'creatorId', 'creatorName'])
     .default(listChaptersQuerySortByDefault)
     .describe(
-      'Pole pro řazení (whitelist `ListingQueries.SORTABLE_FIELDS` bez polí výsledků). `name` a `creatorName` se řadí\nbez ohledu na diakritiku a velikost písmen (SRC-008); stejné klíče rozhodne id, takže pořadí drží i mezi stránkami.\n',
+      'Pole pro řazení (whitelist `ListingQueries.SORTABLE_FIELDS` bez polí výsledků). `name` a `creatorName` se řadí\nbez ohledu na diakritiku a velikost písmen (SRC-008); stejné klíče rozhodne id, takže pořadí drží i mezi stránkami.\nPodle zakladatele (`creatorId`, `creatorName`) smí řadit jen učitel a správce, student dostane `403 ROLE_REQUIRED`.\n',
     ),
   sortDir: zod.enum(['asc', 'desc']).default(listChaptersQuerySortDirDefault).describe('Směr řazení.'),
   name: zod
@@ -102,13 +102,15 @@ export const ListChaptersQueryParams = zod.object({
     ])
     .optional()
     .describe(
-      'Přesná identita autora (`sub`); více autorů opakovaným parametrem `creatorId=a&creatorId=b` (NEBO, nejvýš 20,\nSRC-021, zlesak/mish#253).\n',
+      'Přesná identita autora (`sub`); více autorů opakovaným parametrem `creatorId=a&creatorId=b` (NEBO, nejvýš 20,\nSRC-021, zlesak/mish#253). Jen učitel a správce, student dostane `403 ROLE_REQUIRED`.\n',
     ),
   creatorName: zod
     .string()
     .max(listChaptersQueryCreatorNameMax)
     .optional()
-    .describe('Část jména autora, porovnává se jako `name` (SRC-008). Nejvýš 200 znaků (#414).'),
+    .describe(
+      'Část jména autora, porovnává se jako `name` (SRC-008). Nejvýš 200 znaků (#414). Jen učitel a správce, student\ndostane `403 ROLE_REQUIRED`.\n',
+    ),
   createdFrom: zod.iso
     .datetime({ offset: true })
     .optional()
@@ -238,7 +240,7 @@ export const ListChaptersResponse = zod
               .string()
               .nullish()
               .describe(
-                'Uživatelské jméno toho, kdo obsah založil, v okamžiku vytvoření, pro zobrazení. U kapitol, modelů a kvízů\nho dostane jen učitel a správce; ostatní mají `null` a jméno současného vlastníka v `ownerName`.\n',
+                'Uživatelské jméno toho, kdo obsah založil, v okamžiku vytvoření, pro zobrazení. Dostane ho jen učitel\na správce; student dostane jen jméno vlastníka (`ownerName`, kurz žádné) a tady `null`.\n',
               ),
             created: zod.iso.datetime({ offset: true }).nullish().describe('Okamžik vytvoření.'),
             updated: zod.iso
@@ -519,7 +521,7 @@ export const CreateChapterResponse = zod
       .string()
       .nullish()
       .describe(
-        'Uživatelské jméno toho, kdo obsah založil, v okamžiku vytvoření, pro zobrazení. U kapitol, modelů a kvízů\nho dostane jen učitel a správce; ostatní mají `null` a jméno současného vlastníka v `ownerName`.\n',
+        'Uživatelské jméno toho, kdo obsah založil, v okamžiku vytvoření, pro zobrazení. Dostane ho jen učitel\na správce; student dostane jen jméno vlastníka (`ownerName`, kurz žádné) a tady `null`.\n',
       ),
     created: zod.iso.datetime({ offset: true }).nullish().describe('Okamžik vytvoření.'),
     updated: zod.iso
@@ -1157,7 +1159,7 @@ export const ListChapterReadingProgressResponse = zod
                   .string()
                   .nullish()
                   .describe(
-                    'Uživatelské jméno toho, kdo obsah založil, v okamžiku vytvoření, pro zobrazení. U kapitol, modelů a kvízů\nho dostane jen učitel a správce; ostatní mají `null` a jméno současného vlastníka v `ownerName`.\n',
+                    'Uživatelské jméno toho, kdo obsah založil, v okamžiku vytvoření, pro zobrazení. Dostane ho jen učitel\na správce; student dostane jen jméno vlastníka (`ownerName`, kurz žádné) a tady `null`.\n',
                   ),
                 created: zod.iso.datetime({ offset: true }).nullish().describe('Okamžik vytvoření.'),
                 updated: zod.iso
@@ -1444,7 +1446,7 @@ export const GetChapterResponse = zod
       .string()
       .nullish()
       .describe(
-        'Uživatelské jméno toho, kdo obsah založil, v okamžiku vytvoření, pro zobrazení. U kapitol, modelů a kvízů\nho dostane jen učitel a správce; ostatní mají `null` a jméno současného vlastníka v `ownerName`.\n',
+        'Uživatelské jméno toho, kdo obsah založil, v okamžiku vytvoření, pro zobrazení. Dostane ho jen učitel\na správce; student dostane jen jméno vlastníka (`ownerName`, kurz žádné) a tady `null`.\n',
       ),
     created: zod.iso.datetime({ offset: true }).nullish().describe('Okamžik vytvoření.'),
     updated: zod.iso
@@ -1829,7 +1831,7 @@ export const UpdateChapterResponse = zod
       .string()
       .nullish()
       .describe(
-        'Uživatelské jméno toho, kdo obsah založil, v okamžiku vytvoření, pro zobrazení. U kapitol, modelů a kvízů\nho dostane jen učitel a správce; ostatní mají `null` a jméno současného vlastníka v `ownerName`.\n',
+        'Uživatelské jméno toho, kdo obsah založil, v okamžiku vytvoření, pro zobrazení. Dostane ho jen učitel\na správce; student dostane jen jméno vlastníka (`ownerName`, kurz žádné) a tady `null`.\n',
       ),
     created: zod.iso.datetime({ offset: true }).nullish().describe('Okamžik vytvoření.'),
     updated: zod.iso
@@ -2080,7 +2082,7 @@ export const GetChapterSummaryResponse = zod
       .string()
       .nullish()
       .describe(
-        'Uživatelské jméno toho, kdo obsah založil, v okamžiku vytvoření, pro zobrazení. U kapitol, modelů a kvízů\nho dostane jen učitel a správce; ostatní mají `null` a jméno současného vlastníka v `ownerName`.\n',
+        'Uživatelské jméno toho, kdo obsah založil, v okamžiku vytvoření, pro zobrazení. Dostane ho jen učitel\na správce; student dostane jen jméno vlastníka (`ownerName`, kurz žádné) a tady `null`.\n',
       ),
     created: zod.iso.datetime({ offset: true }).nullish().describe('Okamžik vytvoření.'),
     updated: zod.iso
@@ -2317,7 +2319,7 @@ export const PublishChapterResponse = zod
           .string()
           .nullish()
           .describe(
-            'Uživatelské jméno toho, kdo obsah založil, v okamžiku vytvoření, pro zobrazení. U kapitol, modelů a kvízů\nho dostane jen učitel a správce; ostatní mají `null` a jméno současného vlastníka v `ownerName`.\n',
+            'Uživatelské jméno toho, kdo obsah založil, v okamžiku vytvoření, pro zobrazení. Dostane ho jen učitel\na správce; student dostane jen jméno vlastníka (`ownerName`, kurz žádné) a tady `null`.\n',
           ),
         created: zod.iso.datetime({ offset: true }).nullish().describe('Okamžik vytvoření.'),
         updated: zod.iso
@@ -2581,7 +2583,7 @@ export const UnpublishChapterResponse = zod
       .string()
       .nullish()
       .describe(
-        'Uživatelské jméno toho, kdo obsah založil, v okamžiku vytvoření, pro zobrazení. U kapitol, modelů a kvízů\nho dostane jen učitel a správce; ostatní mají `null` a jméno současného vlastníka v `ownerName`.\n',
+        'Uživatelské jméno toho, kdo obsah založil, v okamžiku vytvoření, pro zobrazení. Dostane ho jen učitel\na správce; student dostane jen jméno vlastníka (`ownerName`, kurz žádné) a tady `null`.\n',
       ),
     created: zod.iso.datetime({ offset: true }).nullish().describe('Okamžik vytvoření.'),
     updated: zod.iso
@@ -2848,7 +2850,7 @@ export const ChangeChapterOwnerResponse = zod
       .string()
       .nullish()
       .describe(
-        'Uživatelské jméno toho, kdo obsah založil, v okamžiku vytvoření, pro zobrazení. U kapitol, modelů a kvízů\nho dostane jen učitel a správce; ostatní mají `null` a jméno současného vlastníka v `ownerName`.\n',
+        'Uživatelské jméno toho, kdo obsah založil, v okamžiku vytvoření, pro zobrazení. Dostane ho jen učitel\na správce; student dostane jen jméno vlastníka (`ownerName`, kurz žádné) a tady `null`.\n',
       ),
     created: zod.iso.datetime({ offset: true }).nullish().describe('Okamžik vytvoření.'),
     updated: zod.iso
@@ -3485,7 +3487,7 @@ export const RestoreChapterVersionResponse = zod
       .string()
       .nullish()
       .describe(
-        'Uživatelské jméno toho, kdo obsah založil, v okamžiku vytvoření, pro zobrazení. U kapitol, modelů a kvízů\nho dostane jen učitel a správce; ostatní mají `null` a jméno současného vlastníka v `ownerName`.\n',
+        'Uživatelské jméno toho, kdo obsah založil, v okamžiku vytvoření, pro zobrazení. Dostane ho jen učitel\na správce; student dostane jen jméno vlastníka (`ownerName`, kurz žádné) a tady `null`.\n',
       ),
     created: zod.iso.datetime({ offset: true }).nullish().describe('Okamžik vytvoření.'),
     updated: zod.iso

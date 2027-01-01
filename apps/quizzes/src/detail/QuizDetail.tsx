@@ -186,7 +186,7 @@ function Detail({ Page, basePath, quiz, onChanged }: PageProps & { quiz: DetailQ
                   <dt>{t('detail.params.showCorrect')}</dt>
                   <dd>{quiz.showCorrectAnswers ? t('detail.params.yes') : t('detail.params.no')}</dd>
                 </div>
-                {staff && quiz.ownerId ? (
+                {staff && quiz.ownerId && quiz.ownerName !== undefined ? (
                   <div>
                     <dt>{t('detail.params.owner')}</dt>
                     <dd>{quiz.ownerName ?? t('detail.params.unknownOwner')}</dd>

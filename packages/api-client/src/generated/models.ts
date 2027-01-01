@@ -212,8 +212,8 @@ export interface EntityBase {
    */
   readonly creatorId?: string | null;
   /**
-   * Uživatelské jméno toho, kdo obsah založil, v okamžiku vytvoření, pro zobrazení. U kapitol, modelů a kvízů
-   * ho dostane jen učitel a správce; ostatní mají `null` a jméno současného vlastníka v `ownerName`.
+   * Uživatelské jméno toho, kdo obsah založil, v okamžiku vytvoření, pro zobrazení. Dostane ho jen učitel
+   * a správce; student dostane jen jméno vlastníka (`ownerName`, kurz žádné) a tady `null`.
    * @nullable
    */
   readonly creatorName?: string | null;
@@ -1251,7 +1251,8 @@ export type ListModelsParams = {
   size?: number;
   /**
    * Pole pro řazení. Model se řadí podle názvu, data vytvoření, data změny a jména autora (`creatorName`,
-   * bez ohledu na velikost písmen a diakritiku); ostatní pole společného parametru model nemá.
+   * bez ohledu na velikost písmen a diakritiku; podle něj řadí jen učitel a správce, student dostane
+   * `403 ROLE_REQUIRED`); ostatní pole společného parametru model nemá.
    */
   sortBy?: ListModelsSortBy;
   /** Směr řazení. */
@@ -1268,10 +1269,10 @@ export type ListModelsParams = {
   searchText?: QueryText;
   /**
    * Přesná identita autora (`sub`); více autorů opakovaným parametrem `creatorId=a&creatorId=b` (NEBO, nejvýš 20,
-   * SRC-021, zlesak/mish#253).
+   * SRC-021, zlesak/mish#253). Jen učitel a správce, student dostane `403 ROLE_REQUIRED`.
    */
   creatorId?: SubFilter;
-  /** Část jména autora, bez ohledu na velikost písmen a diakritiku (`novakova` najde `Nováková`). Nejvýš 200 znaků (#414). */
+  /** Část jména autora, bez ohledu na velikost písmen a diakritiku (`novakova` najde `Nováková`). Nejvýš 200 znaků (#414). Jen učitel a správce, student dostane `403 ROLE_REQUIRED`. */
   creatorName?: QueryText;
   /**
    * Spodní mez okamžiku vytvoření (včetně), okamžik v UTC. UI posílá UTC hranice lokálního dne uživatele

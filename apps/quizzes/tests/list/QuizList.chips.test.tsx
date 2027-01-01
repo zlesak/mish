@@ -49,6 +49,10 @@ describe('quizzes listing: chips and states', () => {
     await vi.waitFor(() => expect(search().has('from')).toBe(false));
     await press(t('filters.chip.to', { date: day('2026-11-30') }));
     await vi.waitFor(() => expect(search().has('to')).toBe(false));
+    // While an owner is chosen there is no "Moje" chip (#1003); without one the remembered scope applies again.
+    expect(screen.queryByRole('button', { name: t('filters.remove', { label: t('filters.scope.mine') }) })).toBeNull();
+    await press(t('filters.chip.owner', { name: 'u2' }));
+    await vi.waitFor(() => expect(search().has('owner')).toBe(false));
     await press(t('filters.scope.mine'));
     await vi.waitFor(() => expect(search().has('scope')).toBe(false));
     expect(localStorage.getItem('mish.quizzes.scope')).toBe('all');

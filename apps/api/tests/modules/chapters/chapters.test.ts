@@ -2141,12 +2141,10 @@ describe('DEVCR MINOR-4 and NITs', () => {
       '?state=draft',
       '?modelId=m-pub',
       '?modelName=Leb',
-      '?sortBy=creatorName&sortDir=desc',
       '?sortBy=updated',
       '?page=1&size=1',
       '?page=99&size=100',
       '?ownerId=alice',
-      '?creatorId=alice',
       '?createdFrom=2000-01-01T00:00:00Z&createdTo=2100-01-01T00:00:00%2B02:00',
       '?name=D',
       '?searchText=draft',
@@ -2159,6 +2157,16 @@ describe('DEVCR MINOR-4 and NITs', () => {
       expect(res.body.total, q).toBe(['?state=draft', '?name=D', '?searchText=draft'].includes(q) ? 0 : 1);
       for (const e of res.body.elements as { id: string }[]) expect(e.id, q).toBe(pub);
     }
+    // A listing by creator is staff's only (CH-071).
+    for (const q of ['?sortBy=creatorName&sortDir=desc', '?creatorId=alice', '?creatorName=a'])
+      expect(
+        (
+          await http()
+            .get(`/api/chapters${q}`)
+            .set(await bart())
+        ).status,
+        q,
+      ).toBe(403);
     const bartP: Principal = { sub: 'bart', roles: new Set(['student']) };
     const api = app.get(ChaptersPublicApi);
     expect(await api.filterReadable(bartP, [draft, pub, onlyDana, expired, future, group, 'nope', pub])).toEqual([pub]);

@@ -381,7 +381,10 @@ function Resume({
 function Whose({ chapter, viewer }: { chapter: Chapter; viewer: ReturnType<typeof useViewer> }) {
   const { t } = useTranslation('chapters');
   if (!viewer.isTeacher && !viewer.isAdmin) return null;
-  const name = chapter.ownerName ?? (chapter.ownerId ? t('list.meta.unknownOwner') : null);
+  const name =
+    chapter.ownerName === undefined
+      ? null
+      : (chapter.ownerName ?? (chapter.ownerId ? t('list.meta.unknownOwner') : null));
   if (!name) return null;
   const foreign = !viewer.isAdmin && chapter.myRight !== 'owner' && chapter.myRight !== undefined;
   const creator = chapter.creatorId === chapter.ownerId ? null : chapter.creatorName;

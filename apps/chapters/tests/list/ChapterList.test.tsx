@@ -161,6 +161,32 @@ describe('chapters listing for a teacher (#91)', () => {
     await vi.waitFor(() => expect(requested().searchParams.get('hasIssues')).toBeNull());
   });
 
+  it('#1003: a chosen owner is not "Moje": the switch says all, and choosing Moje drops the owner', async () => {
+    localStorage.setItem('mish.chapters.scope', 'mine');
+    render(remote(i18n, '/chapters?scope=mine&owner=dana-sub'));
+    const user = userEvent.setup();
+    const button = (scope: 'all' | 'mine') =>
+      screen.getByRole('button', { name: new RegExp(`^${i18n.t(`chapters:list.filters.scope.${scope}`)}$`) });
+    await vi.waitFor(() => expect(requested().searchParams.getAll('ownerId')).toEqual(['dana-sub']));
+    await screen.findAllByRole('link', { name: /./ });
+    expect(button('all').getAttribute('aria-pressed') ?? button('all').getAttribute('aria-checked')).toBe('true');
+    // Only the switch is called "Moje": no chip claims it.
+    const chipName = i18n.t('chapters:list.filters.remove', { label: i18n.t('chapters:list.filters.scope.mine') });
+    expect(screen.queryByRole('button', { name: chipName })).toBeNull();
+    await user.click(button('mine'));
+    await vi.waitFor(() => expect(requested().searchParams.getAll('ownerId')).toEqual(['alice-sub']));
+  });
+
+  it('#1003: an owner whose name was left out is not called unknown', async () => {
+    const [first] = page.elements;
+    const { ownerName, ...unnamed } = first!;
+    fetchSpy.mockImplementationOnce(async () => json({ ...page, total: 1, elements: [unnamed] }));
+    render(remote(i18n, '/chapters'));
+    await vi.waitFor(() => expect(rows()).toHaveLength(1));
+    expect(rows()[0]!.textContent).not.toContain(i18n.t('chapters:list.meta.unknownOwner'));
+    expect(rows()[0]!.textContent).not.toContain(ownerName);
+  });
+
   it('a remembered Moje applies to a listing opened without a scope in its URL', async () => {
     localStorage.setItem('mish.chapters.scope', 'mine');
     render(remote(i18n, '/chapters'));

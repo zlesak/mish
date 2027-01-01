@@ -224,6 +224,7 @@
     "titleOf": "Edit model {name}",
     "notOwner": {
       "title": "{owner} owns this model",
+      "unnamed": "Somebody else owns this model",
       "text": "Only its owner or an administrator can edit it."
     },
     "backToDetail": "Back to the model"

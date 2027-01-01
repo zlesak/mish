@@ -1,7 +1,8 @@
 import 'reflect-metadata';
-import { afterAll, beforeAll, beforeEach, describe, expect, inject, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, inject, it, vi } from 'vitest';
 import { captureLogger, createTestIssuer, testConfig } from '@mish/service-kit/testing';
 import { testDatabase } from '@mish/service-kit/testing/mongo';
+import { UsersPublicApi } from '../../../src/modules/users';
 import { client, COLLECTIONS, expectShape, startHarness, type Harness, type Who } from './courses.fixture';
 
 // Owner and creator of chapters and courses (#1003): who owns is named, a student gets one name only, and a handover
@@ -108,7 +109,82 @@ describe('courses: the owners’ names', () => {
     const list = await get<{ elements: Record<string, unknown>[] }>('/api/courses', dana);
     expect(list.elements[0]).toMatchObject({ ownerNames: ['Dana Učitelka'], creatorName: 'Alice Nováková' });
     const student = await get(`/api/courses/${id}`, bart);
+    expect(student).toMatchObject({ creatorId: null, creatorName: null });
     expect(student).not.toHaveProperty('ownerNames');
-    expect(JSON.stringify(student)).not.toContain('Dana');
+    expect(JSON.stringify(student)).not.toMatch(/Dana|Alice/);
+    expectShape('course.yaml#/components/schemas/Course', student);
+    const listed = await get<{ elements: Record<string, unknown>[] }>('/api/courses', bart);
+    expect(listed.elements[0]).toMatchObject({ creatorId: null, creatorName: null });
+  });
+
+  it('a handover together with another change moves `updated`', async () => {
+    await c.signIn(alice, dana);
+    const id = await c.course(alice, 'K', [await c.chapter(alice, 'A', 'all')]);
+    const before = await get<{ version: number; updated: string; chapterIds: string[] }>(`/api/courses/${id}`, alice);
+    const res = await c.call('put', `/api/courses/${id}`, carol, {
+      name: 'Jiný název',
+      chapterIds: before.chapterIds,
+      ownerIds: ['dana'],
+      version: before.version,
+    });
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    expect((res.body as { updated: string }).updated > before.updated).toBe(true);
+  });
+});
+
+describe('the other answers with an owner', () => {
+  it('a publish names the owner of the chapter it returns', async () => {
+    await c.signIn(alice);
+    const id = await c.chapter(alice, 'A', 'draft');
+    const res = await c.call('post', `/api/chapters/${id}/publish`, alice, { version: 1 });
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    expect((res.body as { chapter: unknown }).chapter).toMatchObject({ ownerName: 'Alice Nováková' });
+  });
+
+  it('a student’s reading progress names the owner only', async () => {
+    await c.signIn(alice, dana, bart);
+    // A subchapter to have read: the fixture's chapters have no heading.
+    const created = await c.call('post', '/api/chapters', alice, {
+      name: 'A',
+      description: null,
+      content: { blocks: [{ id: 'h1', type: 'header', data: { text: 'Část', level: 1 } }] },
+      mainModelId: 'm-1',
+      subchapterModels: [],
+    });
+    const id = (created.body as { id: string }).id;
+    const publish = { version: 1, access: { audience: 'all-authenticated' } };
+    expect((await c.call('post', `/api/chapters/${id}/publish`, alice, publish)).status).toBe(200);
+    await handOver(id);
+    const put = await c.call('put', `/api/chapters/${id}/reading-progress`, bart, { read: true, subchapterId: 'h1' });
+    expect(put.status, JSON.stringify(put.body)).toBe(200);
+    const list = await get<{ elements: { chapter: unknown }[] }>(
+      `/api/chapters/reading-progress?chapterId=${id}`,
+      bart,
+    );
+    expect(list.elements[0]!.chapter).toMatchObject({ ownerName: 'Dana Učitelka', creatorName: null, creatorId: null });
+    expect(JSON.stringify(list)).not.toContain('Alice');
+  });
+
+  it('refuses a student the listing by creator, which staff keep', async () => {
+    await c.signIn(alice, bart);
+    await c.chapter(alice, 'A', 'all');
+    for (const list of ['chapters', 'courses'])
+      for (const query of ['creatorId=alice', 'creatorName=Alice', 'sortBy=creatorName', 'sortBy=creatorId']) {
+        if (list === 'courses' && !query.startsWith('sortBy')) continue;
+        const refused = await c.call('get', `/api/${list}?${query}`, bart);
+        expect([list, query, refused.status]).toEqual([list, query, 403]);
+        expect(refused.body).toMatchObject({ code: 'ROLE_REQUIRED', params: { roles: ['teacher', 'admin'] } });
+        await get(`/api/${list}?${query}`, alice);
+      }
+  });
+
+  it('a failed read of the names leaves them out, not the answer', async () => {
+    await c.signIn(alice, dana);
+    const id = await c.chapter(alice, 'A');
+    const spy = vi.spyOn(h.app.get(UsersPublicApi), 'displayNames').mockRejectedValue(new Error('down'));
+    const detail = await get(`/api/chapters/${id}`, dana);
+    spy.mockRestore();
+    expect(detail).toMatchObject({ ownerId: 'alice', creatorName: 'Alice Nováková' });
+    expect(detail).not.toHaveProperty('ownerName');
   });
 });

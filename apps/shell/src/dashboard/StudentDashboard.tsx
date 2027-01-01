@@ -184,7 +184,7 @@ export function StudentDashboard() {
   const learner = !hasRole('admin');
   // Whose an item is is said to staff only (an admin reads this overview too): a student is told no name here.
   const owner = (e: { ownerId?: string | null; ownerName?: string | null }) =>
-    learner ? null : (e.ownerName ?? (e.ownerId ? t('news.unknownOwner') : null));
+    learner || e.ownerName === undefined ? null : (e.ownerName ?? (e.ownerId ? t('news.unknownOwner') : null));
   const q = useStudentData(learner);
   const myStudy = useMyStudy(learner);
 

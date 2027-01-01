@@ -224,6 +224,7 @@
     "titleOf": "Upravit model {name}",
     "notOwner": {
       "title": "Vlastníkem modelu je {owner}",
+      "unnamed": "Tento model patří jinému uživateli",
       "text": "Upravit ho může jen jeho vlastník nebo správce."
     },
     "backToDetail": "Zpět na detail modelu"

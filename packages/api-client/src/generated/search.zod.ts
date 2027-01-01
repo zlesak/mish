@@ -446,7 +446,7 @@ export const SearchChaptersResponseItem = zod
       .string()
       .nullish()
       .describe(
-        'Uživatelské jméno toho, kdo obsah založil, v okamžiku vytvoření, pro zobrazení. U kapitol, modelů a kvízů\nho dostane jen učitel a správce; ostatní mají `null` a jméno současného vlastníka v `ownerName`.\n',
+        'Uživatelské jméno toho, kdo obsah založil, v okamžiku vytvoření, pro zobrazení. Dostane ho jen učitel\na správce; student dostane jen jméno vlastníka (`ownerName`, kurz žádné) a tady `null`.\n',
       ),
     created: zod.iso.datetime({ offset: true }).nullish().describe('Okamžik vytvoření.'),
     updated: zod.iso
