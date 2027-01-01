@@ -44,5 +44,20 @@
       "unknown": "Nepodařilo se zjistit, jestli se změna uložila. Zkuste to prosím znovu.",
       "offline": "Jste offline, takže se nic neodeslalo. Zkuste to po připojení."
     }
+  },
+  "groups": {
+    "title": "Moje skupiny",
+    "loading": "Načítám moje skupiny",
+    "error": {
+      "title": "Skupiny se nepodařilo načíst",
+      "text": "Zbytek profilu funguje. Zkuste to prosím znovu.",
+      "retry": "Zkusit znovu"
+    },
+    "list": "Skupiny, ve kterých jste",
+    "teacher": "Vyučující: {name}",
+    "unknownTeacher": "Vyučující není uveden",
+    "empty": "Zatím nejste v žádné skupině. Máte od vyučujícího kód? Zapište se jím.",
+    "leave": "Ze skupiny se sami odhlásit nemůžete. Chcete-li ji opustit, požádejte jejího vyučujícího.",
+    "join": "Zapsat se kódem"
   }
 }

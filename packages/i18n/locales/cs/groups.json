@@ -262,10 +262,15 @@
     "submit": "Zapsat se",
     "pending": "Zapisuji",
     "done": "Zapsáno do skupiny {name}",
-    "doneText": "Kurzy, které vyučující této skupině zpřístupnil, najdete v Kurzech, kapitoly mezi kapitolami.",
     "toCourses": "Přejít na kurzy",
     "another": "Zapsat se dalším kódem",
-    "unknown": "Nepodařilo se zjistit, jestli jste do skupiny zapsáni. Server neodpověděl. Odešlete stejný kód znovu: pokud zápis už proběhl, jen se potvrdí. Kdyby aplikace kód odmítla, ověřte u vyučujícího, jestli ve skupině jste."
+    "unknown": "Nepodařilo se zjistit, jestli jste do skupiny zapsáni. Server neodpověděl. Odešlete stejný kód znovu: pokud zápis už proběhl, jen se potvrdí. Kdyby aplikace kód odmítla, ověřte u vyučujícího, jestli ve skupině jste.",
+    "teacher": "Vyučující: {name}",
+    "opened": "Skupina vám otevřela:",
+    "chapters": "Kapitoly",
+    "courses": "Kurzy",
+    "notRead": "Co vám skupina otevřela, se teď nepodařilo načíst. Podívejte se do Kurzů a Kapitol.",
+    "nothing": "Skupina vám zatím žádnou kapitolu ani kurz neotevřela. Jakmile vyučující něco zpřístupní, najdete to v Kurzech a mezi kapitolami."
   },
   "left": {
     "notCreated": "Skupina nebyla založena",

@@ -169,7 +169,8 @@
       "noResult": "You have not taken this quiz yet.",
       "empty": "This chapter has no quizzes yet.",
       "error": "The quizzes of this chapter could not be loaded. {reason}",
-      "all": "Show all {count, plural, one {# quiz} other {# quizzes}} of the chapter"
+      "all": "Show all {count, plural, one {# quiz} other {# quizzes}} of the chapter",
+      "ahead": "{count, plural, one {A quiz follows this chapter.} other {# quizzes follow this chapter.}}"
     },
     "imageFailed": "The image could not be loaded.",
     "gone": {

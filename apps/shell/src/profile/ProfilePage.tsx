@@ -34,6 +34,13 @@ function DataFailed() {
   return <FailedSection title={t('profile:data.title')} />;
 }
 
+function GroupsFailed() {
+  const { t } = useTranslation('profile');
+  return <FailedSection title={t('profile:groups.title')} />;
+}
+
+/** "Moje skupiny" (#1057): its own chunk, so the profile loads without the API client of courses. */
+const MyGroups = lazyOr(() => import('./MyGroups'), GroupsFailed);
 /** "Moje studium" (AN-6) is its own chunk: the profile loads without the API client of analytics. */
 const MyStudy = lazyOr(() => import('./MyStudy'), StudyFailed);
 /** "Data o mém učení" with the objection (AN-8): its own chunk too. */
@@ -80,6 +87,20 @@ export function ProfilePage() {
             }
           >
             <MyStudy />
+          </Suspense>
+        </div>
+      ) : null}
+
+      {learner ? (
+        <div id="groups" className={styles.anchor} tabIndex={-1}>
+          <Suspense
+            fallback={
+              <div data-profile-waiting>
+                <Skeleton label={t('profile:groups.loading')} rows={2} />
+              </div>
+            }
+          >
+            <MyGroups />
           </Suspense>
         </div>
       ) : null}
@@ -142,6 +163,7 @@ export function ProfilePage() {
             narrow="hidden"
             items={[
               { id: 'study', title: t('study:title') },
+              { id: 'groups', title: t('profile:groups.title') },
               { id: 'learning-data', title: t('profile:data.title') },
               { id: 'settings', title: t('profile:settings') },
             ]}

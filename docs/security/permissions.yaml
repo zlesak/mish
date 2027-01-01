@@ -1093,6 +1093,16 @@ objects:
           Mění jen ownerId; nový vlastník je známý uživatel s rolí teacher (user.read-teachers). Členové, kód pro zápis
           i zpřístupnění skupiny zůstávají.
         change: Nové.
+      read-membership:
+        operations: [listMyGroups]
+        basis: ['#1057', CRS-046]
+        cells:
+          student: { effect: allow }
+          teacher: { effect: allow }
+          admin:   { effect: allow }
+        note: >-
+          Jen skupiny, jejichž je volající členem (dotaz modulu podle `sub`): id, název a jméno vlastníka.
+        change: Nové.
       join-by-code:
         operations: [joinGroup]
         basis: ['#120', CRS-017, CRS-018, 'ADR 0007 R62', S5]

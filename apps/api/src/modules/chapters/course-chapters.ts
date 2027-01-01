@@ -2,7 +2,7 @@ import { Global, Inject, Injectable, Module } from '@nestjs/common';
 import type { Filter, MongoClient } from 'mongodb';
 import { KIT_MATRIX, KIT_MONGO, type PermissionMatrix, type Principal } from '@mish/service-kit';
 import { CourseChapterDirectory, type CourseChapterFacts } from '../courses';
-import { filterNeedsGroups, readableChapterFilter, readFilter } from './access';
+import { filterNeedsGroups, groupGrantFilter, readableChapterFilter, readFilter } from './access';
 import { CHAPTERS_COLLECTION, sharingIds, type ChapterDocument } from './chapter';
 
 /**
@@ -39,6 +39,27 @@ export class CourseChapterDirectoryImpl extends CourseChapterDirectory {
     const where: Filter<ChapterDocument> = { $and: [access, { _id: { $in: unique } }] };
     const docs = await this.collection.find(where, { projection: { _id: 1 } }).toArray();
     return new Set(docs.map((d) => d._id));
+  }
+
+  async openedToGroup(
+    principal: Principal,
+    groupId: string,
+    groupIdsOf: () => Promise<readonly string[]>,
+    limit: number,
+  ): Promise<readonly { id: string; name: string }[]> {
+    const filter = readableChapterFilter(this.matrix, principal);
+    const groupIds = filterNeedsGroups(filter) ? await groupIdsOf() : [];
+    const now = new Date();
+    const access = readFilter(filter, principal, groupIds, now);
+    if (access === null) return [];
+    const where: Filter<ChapterDocument> = { $and: [access, { state: 'published' }, groupGrantFilter(groupId, now)] };
+    const docs = await this.collection
+      .find(where, { projection: { name: 1 } })
+      .sort({ name: 1, _id: 1 })
+      .collation({ locale: 'cs' })
+      .limit(limit)
+      .toArray();
+    return docs.map((d) => ({ id: d._id, name: d.name }));
   }
 
   async chapterFacts(ids: readonly string[], withGrants = false): Promise<ReadonlyMap<string, CourseChapterFacts>> {
