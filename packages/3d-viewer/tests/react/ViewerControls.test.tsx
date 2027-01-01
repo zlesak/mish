@@ -718,8 +718,10 @@ describe('#452 toggles show their state, the control help sits behind "?"', () =
     expect(css).toMatch(
       /\.toggle\[aria-pressed='true'\]\[data-hovered\],\s*\.toggle\[aria-pressed='true'\]\[data-pressed\] \{[^}]*background: var\(--mish-color-navy-strong\);/,
     );
-    const forced = css.slice(css.indexOf('@media (forced-colors: active)'));
-    expect(css).toContain('@media (forced-colors: active)');
+    // The block of the controls; the scene's own ring has one too.
+    const forced = css
+      .split('@media (forced-colors: active)')
+      .find((part) => part.includes('forced-color-adjust: none'))!;
     const pressed = block(".toggle[aria-pressed='true']", forced);
     expect(pressed).toContain('forced-color-adjust: none');
     expect(pressed).toMatch(/background: highlight;/);
