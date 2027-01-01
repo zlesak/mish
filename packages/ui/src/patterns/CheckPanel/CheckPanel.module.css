@@ -157,3 +157,49 @@
   font-weight: inherit;
   text-align: start;
 }
+
+.panel.flat {
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+/* In a bar the counts speak for themselves: the name is read, not shown. */
+.flat .title {
+  position: absolute;
+  inline-size: var(--mish-border-width);
+  block-size: var(--mish-border-width);
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* With a list the counts and the sign are one small button: its press reaches all of it. */
+.flat .header:has(.toggle) {
+  position: relative;
+  flex-wrap: nowrap;
+  gap: var(--mish-space-2);
+  padding-inline-start: var(--mish-space-3);
+  border: var(--mish-border-width) solid var(--mish-color-border-strong);
+  border-radius: var(--mish-radius-md);
+}
+
+.hasErrors.flat .header:has(.toggle) {
+  border-color: var(--mish-color-danger);
+}
+
+.flat .summary {
+  flex-basis: 0;
+}
+
+.flat .toggle button::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+
+/* A word of what is left is pressed itself. */
+.flat .summary button {
+  position: relative;
+  z-index: var(--mish-z-header);
+}

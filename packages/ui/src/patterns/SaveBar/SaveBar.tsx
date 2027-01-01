@@ -43,6 +43,8 @@ export interface SaveBarProps {
   hint?: ReactNode;
   /** Messages about saving, above the buttons. Scrolls on its own when long. */
   notices?: ReactNode;
+  /** A quiet check (`CheckPanel flat`): in the row between the state and the buttons; its opened list stands above. */
+  check?: ReactNode;
   more?: readonly SaveBarAction[];
   /** The buttons that stay at every width, the main one last. */
   children: ReactNode;
@@ -344,12 +346,14 @@ function More({ actions, onFailed }: { actions: readonly SaveBarAction[]; onFail
  * the last thing of that container: it sticks above the cookie strip while the container is on screen. A landmark
  * (`region`) of its own, so a screen reader reaches it from anywhere in a long form.
  */
-export function SaveBar({ label, ref, status, summary, hint, notices, more = [], children }: SaveBarProps) {
+export function SaveBar({ label, ref, status, summary, hint, notices, check, more = [], children }: SaveBarProps) {
   const [bar, setBar] = useState<HTMLDivElement | null>(null);
   const [noticeBox, setNoticeBox] = useState<HTMLDivElement | null>(null);
   useReservedHeight(bar);
   useUncoveredFocus(bar);
   const scrollable = useScrollable(noticeBox);
+  const [checkBox, setCheckBox] = useState<HTMLDivElement | null>(null);
+  const checkScrollable = useScrollable(checkBox);
   // Without the menu's code the actions stand as buttons at every width: nothing is out of reach.
   const [menuFailed, setMenuFailed] = useState(false);
   const inMenu = menuFailed ? [] : more.filter((action) => action.inMenu !== false);
@@ -371,6 +375,16 @@ export function SaveBar({ label, ref, status, summary, hint, notices, more = [],
           <div className={styles.summary}>{summary}</div>
           {hint}
         </div>
+        {check ? (
+          <div
+            ref={setCheckBox}
+            className={styles.check}
+            tabIndex={checkScrollable ? 0 : undefined}
+            onFocus={showInBox}
+          >
+            {check}
+          </div>
+        ) : null}
         {/* On a narrow bar beside the state, so the save buttons have their row to themselves. */}
         {inMenu.length > 0 ? (
           <div className={styles.narrow}>

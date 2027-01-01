@@ -2,7 +2,7 @@
 // place, the list and Previous/Next, undo across subchapters, a finding, a version conflict and a restored local draft,
 // on a desktop and on a phone. Every test has a chapter of its own and deletes it.
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { apiAs } from '../lib/api';
 import { createOwnChapter, deleteChapters, editorBox, openEditor, type OwnChapter } from '../lib/editor';
 import { acceptLeaveQuestion, draftKeys } from '../lib/local-draft';
@@ -27,7 +27,7 @@ test.afterEach(async () => {
 });
 
 const whole = (page: Page) => page.getByRole('button', { name: t.parts.whole, exact: true });
-/** The choice above the text (the toolbar has one of the same name). */
+/** The choice in the outline. */
 const byPart = (page: Page) =>
   page.getByRole('group', { name: t.parts.view }).getByRole('button', { name: t.parts.byPart, exact: true });
 const list = (page: Page) => page.getByRole('navigation', { name: t.parts.list });
@@ -35,12 +35,28 @@ const line = (page: Page, text: string) => editorBox(page).getByText(text);
 const step = (page: Page, key: 'previousOf' | 'nextOf', row: string) =>
   page.getByRole('button', { name: t.parts[key].replace('{row}', row), exact: true });
 const row = (n: number) => `${n}. ${own.subchapters[n - 1]!}`;
-/** The list is folded on a narrow screen; its code loads when it is first shown. */
-async function choose(page: Page, name: string) {
+/** In a narrow window the outline is a panel: opened where it is not in sight. */
+async function outline(page: Page) {
+  const toggle = page.locator('[data-outline-toggle]');
+  await expect(toggle.or(list(page))).toBeVisible();
+  if ((await toggle.isVisible()) && !(await list(page).isVisible())) await toggle.click();
   await expect(list(page)).toBeVisible();
-  const toggle = list(page).locator('.mish-parts-toggle');
-  if (await toggle.isVisible()) await toggle.click();
+}
+/** Closes the panel of a narrow window, if it is open. */
+async function closeOutline(page: Page) {
+  const panel = page.getByRole('dialog', { name: t.parts.outline });
+  if (await panel.isVisible()) await page.keyboard.press('Escape');
+  await expect(panel).toBeHidden();
+}
+/** The list's code loads when it is first shown. */
+async function choose(page: Page, name: string) {
+  await outline(page);
   await list(page).getByRole('button', { name, exact: true }).click();
+}
+/** Switches the way of editing in the outline; the panel of a narrow window closes by it. */
+async function switchTo(page: Page, choice: Locator) {
+  await outline(page);
+  await choice.click();
 }
 /** Types at the end of the line with `text`. */
 async function typeAfter(page: Page, text: string, added: string) {
@@ -54,12 +70,14 @@ for (const { name, width, height } of SIZES) {
     await page.setViewportSize({ width, height });
     await openEditor(page, `/chapters/${own.id}/edit`);
     await typeAfter(page, 'Tělo je prohnuté', ' Nepsáno.');
-    await byPart(page).click();
+    await switchTo(page, byPart(page));
     await expect(line(page, 'Tělo je prohnuté. Nepsáno.')).toBeVisible();
     await expect(line(page, 'Dva hrboly.')).toBeHidden();
     // The model of the shown subchapter stands with it, the others do not.
+    await outline(page);
     await expect(page.locator('[data-row="e2"]')).toBeVisible();
     await expect(page.locator('[data-row="e1"]')).toHaveCount(0);
+    await closeOutline(page);
 
     await step(page, 'nextOf', row(3)).click();
     await expect(line(page, 'Dva hrboly.')).toBeVisible();
@@ -67,15 +85,15 @@ for (const { name, width, height } of SIZES) {
     await expect(line(page, 'Hlavice nese')).toBeVisible();
     await expect(line(page, 'Dva hrboly.')).toBeHidden();
 
-    await whole(page).click();
+    await switchTo(page, whole(page));
     await expect(line(page, 'Tělo je prohnuté. Nepsáno.')).toBeVisible();
     await expect(line(page, 'Dva hrboly.')).toBeVisible();
     // The way of editing is kept for the next visit.
-    await byPart(page).click();
+    await switchTo(page, byPart(page));
     acceptLeaveQuestion(page);
     await openEditor(page, `/chapters/${own.id}/edit`);
+    await outline(page);
     await expect(byPart(page)).toHaveAttribute('aria-pressed', 'true');
-    await expect(list(page)).toBeVisible();
     const sideways = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     expect(sideways).toBeLessThanOrEqual(0);
     const { violations } = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();

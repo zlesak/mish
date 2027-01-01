@@ -1,0 +1,68 @@
+/* The outline of an editor: a column from 64rem, a button that opens a panel below. */
+.outline,
+.panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--mish-space-3);
+  align-content: start;
+  min-inline-size: 0;
+}
+
+.title {
+  font-family: var(--mish-text-h3-family);
+  font-size: var(--mish-text-h3-size);
+  font-weight: var(--mish-text-h3-weight);
+  line-height: var(--mish-text-h3-line-height);
+}
+
+.toggle {
+  display: flex;
+  gap: var(--mish-space-2);
+  align-items: center;
+  min-block-size: var(--mish-size-target-min);
+  padding: var(--mish-space-2) var(--mish-space-3);
+  border: var(--mish-border-width) solid var(--mish-color-border-strong);
+  border-radius: var(--mish-radius-md);
+  background: var(--mish-color-surface);
+  color: var(--mish-color-navy);
+  font-family: var(--mish-text-label-family);
+  font-size: var(--mish-text-label-size);
+  font-weight: var(--mish-text-label-weight);
+  line-height: var(--mish-text-label-line-height);
+  text-align: start;
+  cursor: pointer;
+}
+
+.toggle:focus-visible {
+  outline: var(--mish-focus-width) solid var(--mish-color-focus);
+  outline-offset: var(--mish-focus-offset);
+}
+
+/* Three lines of a list. */
+.sign {
+  flex: none;
+  inline-size: 1em;
+  block-size: 0.75em;
+  border-block: var(--mish-border-width-strong) solid currentcolor;
+  background-image: linear-gradient(currentcolor, currentcolor);
+  background-position: center;
+  background-size: 100% var(--mish-border-width-strong);
+  background-repeat: no-repeat;
+}
+
+.summary {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Beside the text it stays in sight and scrolls on its own; in a low window it stands in the page. */
+@media screen and (width >= 64rem) and (height >= 35rem) {
+  .outline {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: var(--mish-z-header);
+    max-block-size: calc(100svh - var(--mish-cookie-bar-height, 0rem) - var(--mish-save-bar-height, 0rem));
+    padding: var(--mish-space-1);
+    overflow: auto;
+  }
+}

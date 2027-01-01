@@ -659,7 +659,7 @@ test(
           await toolbar.getByRole('button', { name: t.toolbar.more, exact: true }).click();
           const menu = page.getByRole('menu');
           const last = menu.getByRole('menuitem').last();
-          await expect(last).toHaveText(t.parts.byPart);
+          await expect(last).toHaveText(t.toolbar.tableDelete);
           await expect(last).not.toBeInViewport({ ratio: 1 });
           const place = await page.evaluate(() => window.scrollY);
           // The pointer over the list; a locator's hover would scroll the page to it first.
@@ -671,12 +671,11 @@ test(
           // Where it is: a locator's press would scroll to it first.
           const box = (await last.boundingBox())!;
           await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-          const view = page.getByRole('group', { name: t.parts.view });
-          const byPart = view.getByRole('button', { name: t.parts.byPart, exact: true });
-          await expect(byPart).toHaveAttribute('aria-pressed', 'true');
-          // Back for the next size: the choice is remembered.
-          await view.getByRole('button', { name: t.parts.whole, exact: true }).click();
-          await expect(byPart).toHaveAttribute('aria-pressed', 'false');
+          await expect(editorBox(page).locator('td')).toHaveCount(0);
+          // Back for the next size, which opens the chapter again.
+          await page.keyboard.press('ControlOrMeta+z');
+          await expect(editorBox(page).locator('td').first()).toBeVisible();
+          acceptLeaveQuestion(page);
         });
       }
     });

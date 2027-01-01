@@ -829,3 +829,14 @@ describe('a press on the bar while it would be let go (#881)', () => {
     expect(unstuck()).toBe(false);
   });
 });
+
+describe('SaveBar: a quiet check (CH-059)', () => {
+  it('stands in the row, between the state and the buttons, not in the messages', () => {
+    view({ status: 'Koncept', notices: <p>Zpráva</p>, check: <p>Kontrola</p> });
+    const check = screen.getByText('Kontrola');
+    const follows = (a: Node, b: Node) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(follows(screen.getByText('Koncept'), check)).toBe(true);
+    expect(follows(check, screen.getByRole('button', { name: 'Uložit' }))).toBe(true);
+    expect(screen.getByText('Zpráva').parentElement!.contains(check)).toBe(false);
+  });
+});
