@@ -50,4 +50,5 @@
 .outcome:focus-visible,
 .body:focus-visible {
   outline-color: transparent;
+  box-shadow: none;
 }

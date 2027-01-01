@@ -1,12 +1,16 @@
 // #994: one control for the model a chapter or a question holds.
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { ModelControl, type ModelControlProps } from '../src/ModelControl';
 
 vi.mock('../src/ModelPicture', () => ({
   ModelPicture: ({ pictureId }: { pictureId: string }) => <img alt="" data-picture={pictureId} />,
 }));
+// The menu loads with the first press; a busy machine needs longer for it than a query waits.
+beforeAll(async () => {
+  await import('@mish/ui/menu');
+}, 30_000);
 afterEach(cleanup);
 
 const client = new QueryClient();

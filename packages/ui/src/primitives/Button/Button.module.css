@@ -58,14 +58,14 @@
   background: var(--mish-color-navy-strong);
 }
 
-.accent {
+.danger {
   background: var(--mish-color-red);
   color: var(--mish-color-on-red);
 }
 
-.accent:where(a):hover,
-.accent[data-hovered],
-.accent[data-pressed] {
+.danger:where(a):hover,
+.danger[data-hovered],
+.danger[data-pressed] {
   background: var(--mish-color-red-strong);
 }
 
@@ -109,7 +109,7 @@
 /* Paper carries no background: a filled button keeps its name readable and gets an edge. */
 @media print {
   .primary,
-  .accent {
+  .danger {
     border-color: currentcolor;
     background: transparent;
     color: inherit;

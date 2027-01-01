@@ -32,6 +32,7 @@
 .text:focus-visible {
   outline: var(--mish-focus-width) solid var(--mish-color-on-stage);
   outline-offset: var(--mish-focus-offset);
+  box-shadow: var(--mish-shadow-focus-stage);
 }
 
 .glyph {

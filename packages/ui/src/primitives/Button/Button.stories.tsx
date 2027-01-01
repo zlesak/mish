@@ -13,7 +13,7 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const Primary: Story = {};
-export const Accent: Story = { args: { variant: 'accent', children: 'Spustit kvíz' } };
+export const Danger: Story = { args: { variant: 'danger', children: 'Smazat' } };
 export const Secondary: Story = { args: { variant: 'secondary', children: 'Zrušit' } };
 export const Quiet: Story = { args: { variant: 'quiet', children: 'Zobrazit více' } };
 export const Disabled: Story = { args: { isDisabled: true } };
@@ -70,7 +70,7 @@ export const Links: Story = {
       <a className={linkButtonClass('primary')} href="#nova">
         {text.newChapter}
       </a>
-      <a className={linkButtonClass('accent')} href="#kviz">
+      <a className={linkButtonClass('primary')} href="#kviz">
         {text.startQuiz}
       </a>
       <a className={linkButtonClass('secondary')} href="#upravit">

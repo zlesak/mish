@@ -27,8 +27,8 @@
   --mish-color-red: #d22d40;
   --mish-color-red-strong: #a81f31;
   --mish-color-on-red: #ffffff;
-  --mish-color-focus: var(--mish-color-red);
-  --mish-color-focus-on-navy: var(--mish-color-on-navy);
+  --mish-color-focus: #002235;
+  --mish-color-focus-halo: #ffffff;
   --mish-color-success: #1e7a46;
   --mish-color-success-bg: #e3f2e9;
   --mish-color-warning: #8a5a00;
@@ -71,6 +71,12 @@
   --mish-size-dialog-max: 560px;
   --mish-size-toast-max: 420px;
   --mish-shadow-raised: 0 1px 2px #00223514, 0 4px 12px #0022350f;
+  --mish-shadow-focus: 0 0 0 var(--mish-focus-offset) var(--mish-color-focus-halo);
+  --mish-shadow-focus-inset: inset 0 0 0 calc(2 * var(--mish-focus-width)) var(--mish-color-focus-halo);
+  --mish-shadow-focus-stage: 0 0 0 var(--mish-focus-offset) var(--mish-color-stage-strong);
+  --mish-shadow-focus-stage-inset: inset 0 0 0 calc(2 * var(--mish-focus-width)) var(--mish-color-stage-strong);
+  --mish-shadow-focus-raised: var(--mish-shadow-focus), var(--mish-shadow-raised);
+  --mish-shadow-focus-stage-raised: var(--mish-shadow-focus-stage), var(--mish-shadow-raised);
   --mish-motion-duration-fast: 150ms;
   --mish-motion-duration-slow: 1.5s;
   --mish-z-scene: 9;
@@ -166,6 +172,8 @@
     --mish-color-red: #f0687a;
     --mish-color-red-strong: #f48a98;
     --mish-color-on-red: #1a0509;
+    --mish-color-focus: #ffffff;
+    --mish-color-focus-halo: #002235;
     --mish-color-success: #5fc48a;
     --mish-color-success-bg: #10301f;
     --mish-color-warning: #e3b25a;
@@ -199,6 +207,8 @@
     --mish-color-red: #f0687a;
     --mish-color-red-strong: #f48a98;
     --mish-color-on-red: #1a0509;
+    --mish-color-focus: #ffffff;
+    --mish-color-focus-halo: #002235;
     --mish-color-success: #5fc48a;
     --mish-color-success-bg: #10301f;
     --mish-color-warning: #e3b25a;

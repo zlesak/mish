@@ -55,6 +55,7 @@
 .edge:not([data-quiet]) .separator:focus-visible {
   outline: var(--mish-focus-width) solid var(--mish-color-focus);
   outline-offset: calc(-1 * var(--mish-focus-width));
+  box-shadow: var(--mish-shadow-focus-inset);
 }
 
 /* The handle is a bulge of the panel's edge over the scene: one piece with the panel, in its colour, its line going
@@ -97,6 +98,11 @@
   cursor: pointer;
 }
 
+.halo {
+  fill: none;
+  stroke: none;
+}
+
 .arrow {
   position: relative;
   pointer-events: none;
@@ -106,9 +112,10 @@
   fill: var(--mish-color-surface-tint);
 }
 
-/* The ring is the bulge's own line; the transparent outline still shows where the focus is in forced colours. */
+/* The ring is the bulge's own line and a second one around it; the transparent outline still shows where the focus is in forced colours. */
 .edge:not([data-quiet]) .handle:focus-visible {
   outline: var(--mish-focus-width) solid transparent;
+  box-shadow: none;
 }
 
 .edge:not([data-quiet]) .handle:focus-visible .bulge {
@@ -116,10 +123,17 @@
   stroke-width: var(--mish-focus-width);
 }
 
+/* Wider than the line over it: what shows of it is a line of the same width towards the scene. */
+.edge:not([data-quiet]) .handle:focus-visible .halo {
+  stroke: var(--mish-color-focus-halo);
+  stroke-width: calc(3 * var(--mish-focus-width));
+}
+
 /* Focused by a mouse or a finger (SidePanelEdge): no ring, the browser's included. */
 .edge[data-quiet] .separator:focus-visible,
 .edge[data-quiet] .handle:focus-visible {
   outline-color: transparent;
+  box-shadow: none;
 }
 
 /* A drawing is not given the system colours by itself. */
@@ -132,6 +146,10 @@
 
   .edge:not([data-quiet]) .handle:focus-visible .bulge {
     stroke: highlight;
+  }
+
+  .edge:not([data-quiet]) .handle:focus-visible .halo {
+    stroke: none;
   }
   /* stylelint-enable scale-unlimited/declaration-strict-value */
 }

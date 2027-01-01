@@ -23,7 +23,7 @@ const meta = {
           <Button variant="secondary" onPress={close}>
             {cancelLabel}
           </Button>
-          <Button variant={role === 'alertdialog' ? 'accent' : 'primary'} onPress={close}>
+          <Button variant={role === 'alertdialog' ? 'danger' : 'primary'} onPress={close}>
             {confirmLabel}
           </Button>
         </>

@@ -260,6 +260,7 @@
 
   .grid .act a:focus-visible {
     outline-color: transparent;
+    box-shadow: none;
   }
 
   .grid .act a:focus-visible::after {

@@ -70,7 +70,7 @@
   min-inline-size: 0;
 }
 
-/* Segments: a 24 px target (WCAG 2.5.8) with a thinner visible bar inside; read = steel, current = red (KNavVarianty E). */
+/* Segments: a 24 px target (WCAG 2.5.8) with a thinner visible bar inside; read = steel, current = navy and the tallest. */
 .segments {
   display: flex;
   flex-wrap: wrap;
@@ -122,8 +122,8 @@
 
 .segment[aria-current='step']::before {
   block-size: 1rem;
-  border-color: var(--mish-color-red);
-  background: var(--mish-color-red);
+  border-color: var(--mish-color-navy);
+  background: var(--mish-color-navy);
 }
 
 .position {
@@ -579,6 +579,7 @@
 .columns:not([data-plain]) .sceneBar :focus-visible,
 .columns:not([data-plain]) .modelTitle:focus-visible {
   outline-color: var(--mish-color-on-stage);
+  box-shadow: var(--mish-shadow-focus-stage);
 }
 
 /* #249: the same box static and floating (padding and border always there, transparent when static), so switching to

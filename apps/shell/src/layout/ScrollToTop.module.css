@@ -26,6 +26,10 @@
     cursor: pointer;
   }
 
+  .button:focus-visible {
+    box-shadow: var(--mish-shadow-focus-raised);
+  }
+
   .button:hover {
     background: var(--mish-color-navy-strong);
   }

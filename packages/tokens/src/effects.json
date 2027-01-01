@@ -4,6 +4,30 @@
       "$value": "0 1px 2px #00223514, 0 4px 12px #0022350f",
       "$description": "Floating elements only: dialog, menu, toast, scene control panel.",
       "$extensions": { "mish": { "dark": "0 1px 2px #00000066, 0 4px 12px #0000004d" } }
+    },
+    "focus": {
+      "$value": "0 0 0 var(--mish-focus-offset) var(--mish-color-focus-halo)",
+      "$description": "Inner line of the focus ring: fills the gap between a control and its outline."
+    },
+    "focus-inset": {
+      "$value": "inset 0 0 0 calc(2 * var(--mish-focus-width)) var(--mish-color-focus-halo)",
+      "$description": "Inner line of a ring drawn inside a control that lies on a dark ground or a picture."
+    },
+    "focus-stage": {
+      "$value": "0 0 0 var(--mish-focus-offset) var(--mish-color-stage-strong)",
+      "$description": "Inner line of the focus ring on the stage, beside an outline in on-stage."
+    },
+    "focus-stage-inset": {
+      "$value": "inset 0 0 0 calc(2 * var(--mish-focus-width)) var(--mish-color-stage-strong)",
+      "$description": "Inner line of a ring of the stage drawn inside a control or a canvas."
+    },
+    "focus-raised": {
+      "$value": "var(--mish-shadow-focus), var(--mish-shadow-raised)",
+      "$description": "shadow-focus of a floating element, which keeps its own shadow."
+    },
+    "focus-stage-raised": {
+      "$value": "var(--mish-shadow-focus-stage), var(--mish-shadow-raised)",
+      "$description": "shadow-focus-stage of a floating element."
     }
   },
   "motion": {
