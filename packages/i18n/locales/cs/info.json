@@ -30,7 +30,7 @@
     },
     "measuring": {
       "title": "Měření rychlosti a chyb",
-      "text": "Prohlížeč sám, i bez přihlášení, posílá na server aplikace, jak rychle se stránka načetla a reagovala, a když se něco pokazí, druh a text chyby. K tomu typ stránky (ne její adresu), verzi aplikace a název a hlavní verzi prohlížeče. Jméno ani účet aplikace k záznamu nepřidává. Z textu chyby e-maily, adresy a identifikátory odstraňuje, ale jen částečně, takže v něm něco z toho může zůstat. V prohlížeči se kvůli tomu nic neukládá. Server navíc jako u každého požadavku zapisuje do provozního záznamu adresu vašeho počítače (IP), stránku, ze které požadavek přišel, a prohlížeč. Doba uchování těchto záznamů: [DOPLNÍ PROVOZOVATEL]."
+      "text": "Prohlížeč sám, i bez přihlášení, posílá na server aplikace, jak rychle se stránka načetla a reagovala, a když se něco pokazí, druh a text chyby. V tomto záznamu je dál typ stránky, verze aplikace a název a hlavní verze prohlížeče, adresa stránky v něm není. Jméno ani účet aplikace k záznamu nepřidává. Z textu chyby e-maily, adresy a identifikátory odstraňuje, ale jen částečně, takže v něm něco z toho může zůstat. V prohlížeči se kvůli tomu nic neukládá. Server navíc jako u každého požadavku zapisuje do provozního záznamu adresu vašeho počítače (IP), stránku, ze které požadavek přišel, a prohlížeč. Doba uchování těchto záznamů: [DOPLNÍ PROVOZOVATEL]."
     }
   },
   "licencesText": "3D modely a studijní texty: © jejich autoři a Lékařská fakulta v Hradci Králové UK, [LICENCE]. Aplikace používá open-source knihovny podle jejich licencí: [SEZNAM].",
