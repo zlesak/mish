@@ -278,14 +278,18 @@ describe('a result of somebody else (ASM-070)', () => {
 
 describe('the same texts for both readers (ASM-045, ASM-070)', () => {
   it.each([
-    [59, 'failed', 'Nesplněno'],
-    [60, 'passed', 'Splněno'],
-  ])('%i %% reads "%s"', async (percentage, grade, text) => {
+    [59, 60, 'failed', 'Nesplněno'],
+    [60, 60, 'passed', 'Splněno'],
+    // #1021: the limit of the attempt; below it always failed, above it the bands stay.
+    [82, 80, 'good', 'Dobrá práce!'],
+    [92, 95, 'failed', 'Nesplněno'],
+  ])('%i %% of a limit %i reads "%s"', async (percentage, passPercent, grade, text) => {
     signIn(['student']);
-    serve({ result: result({ percentage }) });
+    serve({ result: result({ percentage, passPercent, totalScore: percentage, maxScore: 100 }) });
     render(remote(i18n, PATH));
     expect(await screen.findByText(t(`result.grade.${grade}`))).toBeTruthy();
     expect(t(`result.grade.${grade}`)).toBe(text);
+    expect(screen.getByText(t('result.passMark', { percent: `${passPercent} %` }))).toBeTruthy();
   });
 
   it.each([

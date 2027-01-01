@@ -40,12 +40,26 @@ describe('dates in the user zone (I18N-006)', () => {
     expect(() => toInstant('not a dateZ')).toThrow(/ISO 8601/);
   });
 
-  it('wholeDown: a whole percent rounded down (a quiz score next to its grade), float noise kept whole', () => {
+  it('score: a whole percent rounded as people expect (2 of 3 is 67), float noise aside', () => {
     const f = formattersFor({ locale: 'en', timeZone: prague });
-    expect(f.percentage(89.6, { wholeDown: true })).toBe('89%');
-    expect(f.percentage(90, { wholeDown: true })).toBe('90%');
-    expect(f.percentage(0.29 * 100, { wholeDown: true })).toBe('29%');
-    expect(f.percentage(89.6, { maximumFractionDigits: 0 })).toBe('90%');
+    expect(f.percentage((2 / 3) * 100, { score: {} })).toBe('67%');
+    expect(f.percentage((1 / 3) * 100, { score: {} })).toBe('33%');
+    expect(f.percentage(0.29 * 100, { score: {} })).toBe('29%');
+    expect(f.percentage((57 / 200) * 100, { score: {} })).toBe('29%');
+  });
+
+  it('score: never rounded up to the limit, to a band or to 100 % it did not reach (ASM-045)', () => {
+    const f = formattersFor({ locale: 'en', timeZone: prague });
+    const shown = (percentage: number, passPercent?: number) => f.percentage(percentage, { score: { passPercent } });
+    expect(shown(59.6, 60)).toBe('59%');
+    expect(shown(59.6, 70)).toBe('60%');
+    expect(shown(66.6, 67)).toBe('66%');
+    expect(shown(74.6)).toBe('74%');
+    expect(shown(89.5)).toBe('89%');
+    expect(shown(99.9, 100)).toBe('99%');
+    // On the threshold exactly, also where the float is a hair below it (29 of 50 is 57.99999999999999).
+    expect(shown((29 / 50) * 100, 58)).toBe('58%');
+    expect(shown(60, 60)).toBe('60%');
   });
 
   it('formattersFor binds locale and zone', () => {

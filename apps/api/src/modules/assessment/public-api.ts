@@ -1,6 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { MongoClient } from 'mongodb';
 import { KIT_MONGO, type Principal } from '@mish/service-kit';
+import { isPassed, passPercentOf } from '@mish/quiz-core';
 import { ATTEMPTS_COLLECTION, RESULTS_COLLECTION, type AttemptDocument, type ResultDocument } from './attempt';
 import { ASSESSMENT_CLOCK, TOLERANCE_MS, type Clock } from './time';
 import { ResultsService } from './results.service';
@@ -50,6 +51,20 @@ export abstract class AssessmentPublicApi {
     principal: Principal,
     picks: readonly { readonly quizId: string; readonly attempt: number }[],
   ): Promise<ReadonlyMap<string, readonly TextureQuestionRef[]>>;
+
+  /**
+   * AN-031, ASM-075: whether the caller's OWN results of the given attempts passed, each by the limit its attempt
+   * started with, and that limit, keyed by quiz. An attempt without a result gives no entry. At most REVEALED_PICKS_LIMIT picks.
+   */
+  abstract passedResults(
+    principal: Principal,
+    picks: readonly { readonly quizId: string; readonly attempt: number }[],
+  ): Promise<ReadonlyMap<string, ResultVerdict>>;
+}
+
+export interface ResultVerdict {
+  readonly passed: boolean;
+  readonly passPercent: number;
 }
 
 /** A texture question of a result: where in which model the student was asked to find an area (no colour, no name). */
@@ -115,15 +130,15 @@ export class AssessmentPublicApiImpl extends AssessmentPublicApi {
     return { ownerId: await this.results.ownerOf(quizId) };
   }
 
-  async revealedTextureQuestions(
+  /** The caller's own results of the picked attempts; never anyone else's (`userId` is the principal's). */
+  private async ownResults(
     principal: Principal,
     picks: readonly { readonly quizId: string; readonly attempt: number }[],
-  ): Promise<ReadonlyMap<string, readonly TextureQuestionRef[]>> {
-    const revealed = new Map<string, readonly TextureQuestionRef[]>();
-    if (picks.length === 0) return revealed;
+  ): Promise<ResultDocument[]> {
+    if (picks.length === 0) return [];
     if (picks.length > REVEALED_PICKS_LIMIT)
-      throw new Error(`revealedTextureQuestions takes at most ${REVEALED_PICKS_LIMIT} picks`);
-    const docs = await this.mongo
+      throw new Error(`a read of own results takes at most ${REVEALED_PICKS_LIMIT} picks`);
+    return this.mongo
       .db()
       .collection<ResultDocument>(RESULTS_COLLECTION)
       .find({
@@ -131,7 +146,24 @@ export class AssessmentPublicApiImpl extends AssessmentPublicApi {
         $or: picks.map((p) => ({ quizId: { $eq: p.quizId }, attemptNumber: { $eq: p.attempt } })),
       })
       .toArray();
-    for (const doc of docs) {
+  }
+
+  async passedResults(
+    principal: Principal,
+    picks: readonly { readonly quizId: string; readonly attempt: number }[],
+  ): Promise<ReadonlyMap<string, ResultVerdict>> {
+    const docs = await this.ownResults(principal, picks);
+    return new Map(
+      docs.map((d) => [d.quizId, { passed: isPassed(d, d.passPercent), passPercent: passPercentOf(d.passPercent) }]),
+    );
+  }
+
+  async revealedTextureQuestions(
+    principal: Principal,
+    picks: readonly { readonly quizId: string; readonly attempt: number }[],
+  ): Promise<ReadonlyMap<string, readonly TextureQuestionRef[]>> {
+    const revealed = new Map<string, readonly TextureQuestionRef[]>();
+    for (const doc of await this.ownResults(principal, picks)) {
       if (!this.results.reveals(principal, await this.results.factsOf(doc, principal, true))) continue;
       const questions = doc.items.flatMap((item) =>
         item.question.type === 'TEXTURE_CLICK'

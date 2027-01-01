@@ -122,7 +122,8 @@
       "created": "⟦Výýťvóřěěňó⟧",
       "updated": "⟦ÁÁkťůáálížóóváňóó⟧",
       "pass": "⟦Šplňěěňí⟧",
-      "passValue": "⟦óóď {percent}⟧"
+      "passValue": "⟦óóď {percent}⟧",
+      "passNext": "⟦(ňóóvé póókůšýý óď {percent})⟧"
     },
     "start": {
       "button": "⟦Špůůšťíť kvííž⟧",

@@ -19,7 +19,7 @@ import {
   type Result,
   withTransaction,
 } from '@mish/service-kit';
-import { isValidId, type Answer } from '@mish/quiz-core';
+import { isValidId, passPercentOf, type Answer } from '@mish/quiz-core';
 import {
   checkAnswer,
   createAttemptPlan,
@@ -162,6 +162,7 @@ export class AttemptsService implements OnModuleInit {
         timeLimit: quiz.quiz.timeLimit,
         maxAttempts: max,
         showCorrectAnswers: quiz.quiz.showCorrectAnswers,
+        passPercent: passPercentOf(quiz.quiz.passPercent),
         quizName: quiz.name,
         chapterId: quiz.chapterId,
         chapterName: quiz.chapterName,
@@ -465,6 +466,7 @@ export class AttemptsService implements OnModuleInit {
         totalScore: graded.totalScore,
         percentage: graded.percentage,
         showCorrectAnswers: doc.showCorrectAnswers,
+        passPercent: passPercentOf(doc.passPercent),
         items: [...graded.items],
         created: now,
         // #383: the start's AN-012 decision, the same one that sends (or not) its learning records.

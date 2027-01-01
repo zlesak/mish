@@ -95,6 +95,16 @@ describe('overview (ASM-060, pure)', () => {
     expect(none).toMatchObject({ attemptCount: 0, studentCount: 0, averagePercentage: null, questions: [] });
   });
 
+  it('ASM-060: a result counts in the band of the number it shows: 59.6 % with the limit 50 reads 60 %', () => {
+    const acc = new OverviewAccumulator('quiz-1');
+    acc.add({ ...r('bart', 59.6, '2026-03-01T10:00:00Z', ['correct']), passPercent: 50 }); // shown 60 %
+    acc.add(r('bert', 59.6, '2026-03-01T10:00:00Z', ['correct'])); // failed of 60: shown 59 %
+    expect(acc.result().distribution.filter((b) => b.count > 0)).toEqual([
+      { fromPercent: 50, toPercent: 60, count: 1 },
+      { fromPercent: 60, toPercent: 70, count: 1 },
+    ]);
+  });
+
   it('ASM-060: bands – the upper bound belongs to the next band, 100 stays in the last', () => {
     expect([0, 9.99, 10, 39.9, 40, 89.99, 90, 99.9, 100].map(bandOf)).toEqual([0, 0, 1, 3, 4, 8, 9, 9, 9]);
   });

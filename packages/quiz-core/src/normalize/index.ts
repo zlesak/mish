@@ -181,6 +181,8 @@ export function normalizeQuiz(input: QuizInput, opts: NormalizeOptions): Normali
   const usedQ = new Set<string>();
   // One lookup per question (a hostile body may hold many questions; validation reports the count later).
   const previous = new Map((opts.previous?.questions ?? []).map((p) => [p.questionId, p]));
+  // Without one: what the quiz already has, so an update that does not say it changes nothing.
+  const passPercent = i['passPercent'] ?? opts.previous?.passPercent;
   const out: NormalizedQuiz = {
     name: trimmed(i['name']),
     description: trimmed(i['description'] ?? ''),
@@ -200,6 +202,7 @@ export function normalizeQuiz(input: QuizInput, opts: NormalizeOptions): Normali
           return normalizeQuestion(q, id, opts, previous.get(id));
         })
       : questions,
+    ...(passPercent === undefined ? {} : { passPercent }),
   };
   return out;
 }

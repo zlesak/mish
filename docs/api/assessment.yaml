@@ -439,7 +439,8 @@ paths:
       operationId: listQuizResultStudents
       summary: Výsledky jednoho kvízu po studentech (#1000)
       description: |
-        Jeden řádek na studenta: počet pokusů, poslední a nejlepší výsledek (při shodě novější). Seskupuje tytéž pokusy,
+        Jeden řádek na studenta: počet pokusů, poslední a nejlepší výsledek (splněný podle
+        hranice svého pokusu před nesplněným, pak vyšší procenta, pak novější). Seskupuje tytéž pokusy,
         které volajícímu vrací `listQuizResults`: stejná oprávnění a filtr (vlastní výsledky; učitel navíc kvízů, které
         právě vlastní; správce všechny, čtení cizích se audituje), `403` za cizí kvíz nevzniká, výpis je prázdný.
         `userName` je jen u jiných uživatelů. Jen pokusy studentů, jako přehled kvízu (ASM-060, AN-012). Pokusy jednoho
@@ -460,7 +461,7 @@ paths:
           required: false
           description: |
             Řazení: jméno studenta (bez ohledu na diakritiku a velikost písmen, SRC-008), čas nebo procenta posledního
-            výsledku, procenta nejlepšího. Stejné hodnoty rozhodne `userId`.
+            výsledku, nejlepší výsledek (splněný před nesplněným, pak procenta). Stejné hodnoty rozhodne `userId`.
           schema:
             type: string
             enum: [userName, lastSubmitted, lastPercentage, bestPercentage]
@@ -724,6 +725,13 @@ components:
                 - $ref: './common.yaml#/components/schemas/Id'
                 - type: 'null'
               description: Výsledek uzavřeného pokusu; `null`, dokud pokus běží.
+            passPercent:
+              type: integer
+              minimum: 1
+              maximum: 100
+              description: |
+                Hranice splnění platná při zahájení pokusu (ASM-075); pozdější změna kvízu ji nemění. Server ji
+                posílá vždy; bez hodnoty platí 60.
 
     MyAttempt:
       description: Vlastní pokus pro přehled (v1.1, ASM-065) – souhrn s názvem kvízu ze snímku pokusu.
@@ -1209,6 +1217,13 @@ components:
               minimum: 0
               maximum: 100
               description: '`totalScore / maxScore * 100` bez zaokrouhlení; 0 při `maxScore` 0 (ASM-040).'
+            passPercent:
+              type: integer
+              minimum: 1
+              maximum: 100
+              description: |
+                Hranice splnění ze zahájení pokusu (ASM-075). Splněno je, když `totalScore * 100 >= passPercent *
+                maxScore`. Server ji posílá vždy; bez hodnoty platí 60.
 
     QuizResult:
       description: Výsledek s rozpisem po otázkách v pořadí pokusu (ASM-038, R45).
@@ -1337,6 +1352,11 @@ components:
         created:
           type: string
           format: date-time
+        passPercent:
+          type: integer
+          minimum: 1
+          maximum: 100
+          description: Hranice splnění ze zahájení pokusu (ASM-075); bez hodnoty platí 60.
 
     QuizResultStudent:
       type: object

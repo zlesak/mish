@@ -5,6 +5,7 @@
 // names the student only on somebody else's result (ASM-070); the name stays out of the page's title.
 import { useEffect, useRef, useState, type ComponentType } from 'react';
 import { Link, useParams } from 'react-router';
+import { gradeOf, passPercentOf } from '@mish/quiz-core';
 import { useFormat, useTranslation } from '@mish/i18n';
 import { Button, linkButtonClass } from '@mish/ui/button';
 import { Notification, usePageRetryFocus } from '@mish/ui/notification';
@@ -15,7 +16,6 @@ import { isApiError, useDropGone } from '@mish/api-client';
 import { useGetQuizAttemptState, useGetQuizResult } from '@mish/api-client/assessment';
 import { useGetQuizSummary } from '@mish/api-client/quizzes';
 import { useProblemText } from '../player/problem';
-import { gradeOf, PASS_PERCENT } from '../common/grade';
 import { chapterHref } from '../common/chapter-link';
 import { useViewer } from '../common/viewer';
 import { hrefs, pressOnce, START_STATE } from '../routes';
@@ -142,7 +142,8 @@ export function QuizResultPage({ Page }: { Page: ComponentType<RemotePageProps> 
   const total = items.length;
   const correctCount = items.filter((i) => i.outcome === 'correct').length;
   const toPractice = items.map((item, index) => ({ item, index })).filter(({ item }) => item.outcome !== 'correct');
-  const grade = gradeOf(result.percentage);
+  const passPercent = passPercentOf(result.passPercent);
+  const grade = gradeOf(result, passPercent);
   const gradeText =
     grade === 'excellent'
       ? t('result.grade.excellent')
@@ -217,7 +218,7 @@ export function QuizResultPage({ Page }: { Page: ComponentType<RemotePageProps> 
               {item ? (
                 <div className={styles.barActions}>
                   <p className={styles.barScore}>
-                    <strong>{format.percentage(result.percentage, { wholeDown: true })}</strong>{' '}
+                    <strong>{format.percentage(result.percentage, { score: { passPercent } })}</strong>{' '}
                     <span>{t('result.totalScoreValue', { score: result.totalScore, max: result.maxScore })}</span>
                   </p>
                 </div>
@@ -247,10 +248,12 @@ export function QuizResultPage({ Page }: { Page: ComponentType<RemotePageProps> 
                 {t('result.score')}
               </h2>
               <div className={styles.score}>
-                <span className={styles.scoreBig}>{format.percentage(result.percentage, { wholeDown: true })}</span>
+                <span className={styles.scoreBig}>
+                  {format.percentage(result.percentage, { score: { passPercent } })}
+                </span>
                 <span className={styles.prompt}>{gradeText}</span>
                 <span className={styles.muted}>
-                  {t('result.passMark', { percent: format.percentage(PASS_PERCENT) })}
+                  {t('result.passMark', { percent: format.percentage(passPercent) })}
                 </span>
                 <dl className={styles.params}>
                   <div>

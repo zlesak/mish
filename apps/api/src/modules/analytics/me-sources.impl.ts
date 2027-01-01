@@ -42,6 +42,10 @@ export class StudentAnalyticsSourcesImpl extends StudentAnalyticsSources {
     return this.assessment.revealedTextureQuestions(principal, picks);
   }
 
+  override passedResults(principal: Principal, picks: readonly { quizId: string; attempt: number }[]) {
+    return this.assessment.passedResults(principal, picks);
+  }
+
   override areaNames(modelId: string, textureId: string) {
     return this.areaNamesPort.getAreaNames(modelId, textureId);
   }

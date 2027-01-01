@@ -3,7 +3,8 @@ import { keepPreviousData } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import { useListChapters } from '@mish/api-client/chapters';
 import { useListQuizzes, type QuickQuiz } from '@mish/api-client/quizzes';
-import { useListQuizResults } from '@mish/api-client/assessment';
+import { useListQuizResults, type QuickQuizResult } from '@mish/api-client/assessment';
+import { gradeOf, isPassed, passPercentOf } from '@mish/quiz-core';
 import { useFormat, useTranslation } from '@mish/i18n';
 import { ListingBody } from '@mish/remote-kit/listing-body';
 import { filterChips, useListing, useSeenAuthors } from '@mish/remote-kit/use-listing';
@@ -18,7 +19,7 @@ import type { PageProps } from '../common/props';
 import { SignedIn } from '../common/SignedIn';
 import { useViewer } from '../common/viewer';
 import { chapterHref } from '../common/chapter-link';
-import { gradeOf, gradeTone, PASS_PERCENT } from '../common/grade';
+import { gradeTone } from '../common/grade';
 import { hrefs } from '../routes';
 import {
   CHAPTER_OPTIONS,
@@ -86,9 +87,7 @@ function Listing({ Page, basePath }: PageProps) {
     { latestPerQuiz: true, size: PAGE_SIZE, quizId: shownIds },
     { query: { enabled: !staff && shownIds.length > 0, staleTime: 30_000, placeholderData: keepPreviousData } },
   );
-  const lastPercent = new Map(
-    (latest.data?.elements ?? []).map((result) => [result.quizId, result.percentage] as const),
-  );
+  const lastResults = new Map((latest.data?.elements ?? []).map((result) => [result.quizId, result] as const));
   // Authors seen so far (the users directory is M2-9's): the Autor select offers them, and keeps the chosen one.
   const authors = useSeenAuthors(query.data, (quiz) => [quiz.creatorId, quiz.creatorName ?? quiz.creatorId]);
   const listedName = (id: string) =>
@@ -196,7 +195,7 @@ function Listing({ Page, basePath }: PageProps) {
               quiz={quiz}
               basePath={basePath}
               staff={staff}
-              lastPercent={quiz.id ? lastPercent.get(quiz.id) : undefined}
+              last={quiz.id ? lastResults.get(quiz.id) : undefined}
             />
           ))}
         </EntityList>
@@ -285,16 +284,30 @@ function ListEmpty({
   );
 }
 
+/** The student's latest result of a quiz, judged by the limit of its attempt. */
+function LastBadge({ result }: { result: QuickQuizResult }) {
+  const { t } = useTranslation('quizzes');
+  const format = useFormat();
+  const passPercent = passPercentOf(result.passPercent);
+  const percent = format.percentage(result.percentage, { score: { passPercent } });
+  return (
+    <StatusBadge
+      tone={gradeTone[gradeOf(result, passPercent)]}
+      label={isPassed(result, passPercent) ? t('list.lastPassed', { percent }) : t('list.lastFailed', { percent })}
+    />
+  );
+}
+
 function QuizRow({
   quiz,
   basePath,
   staff,
-  lastPercent,
+  last,
 }: {
   quiz: QuickQuiz;
   basePath: string;
   staff: boolean;
-  lastPercent: number | undefined;
+  last: QuickQuizResult | undefined;
 }) {
   const { t } = useTranslation('quizzes');
   const format = useFormat();
@@ -323,16 +336,7 @@ function QuizRow({
         // after the list, and nothing under it may move then.
         staff ? null : (
           <span key="result" className={styles.lastResult}>
-            {lastPercent === undefined ? null : (
-              <StatusBadge
-                tone={gradeTone[gradeOf(lastPercent)]}
-                label={
-                  lastPercent >= PASS_PERCENT
-                    ? t('list.lastPassed', { percent: format.percentage(lastPercent, { wholeDown: true }) })
-                    : t('list.lastFailed', { percent: format.percentage(lastPercent, { wholeDown: true }) })
-                }
-              />
-            )}
+            {last === undefined ? null : <LastBadge result={last} />}
           </span>
         ),
       ]}

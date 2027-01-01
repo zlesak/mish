@@ -1191,6 +1191,9 @@ importers:
 
   packages/i18n:
     dependencies:
+      '@mish/quiz-core':
+        specifier: workspace:*
+        version: link:../quiz-core
       i18next:
         specifier: 27.2.9
         version: 27.2.9(typescript@6.0.3)

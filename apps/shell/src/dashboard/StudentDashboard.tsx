@@ -321,7 +321,7 @@ export function StudentDashboard() {
               {items.map((r) => {
                 const name = t('results.label', {
                   name: r.name ?? '',
-                  percentage: format.percentage(r.percentage, { wholeDown: true }),
+                  percentage: format.percentage(r.percentage, { score: { passPercent: r.passPercent ?? 60 } }),
                 });
                 return (
                   <Item

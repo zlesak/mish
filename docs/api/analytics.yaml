@@ -648,7 +648,7 @@ components:
         weakSpots:
           type: array
           maxItems: 20
-          description: Kvízy, jejichž poslední výsledek je pod 60 % (AN-031), od nejnižšího.
+          description: Kvízy, jejichž poslední výsledek nesplnil hranici svého pokusu (AN-031, ASM-075), od nejnižšího.
           items:
             $ref: '#/components/schemas/WeakSpot'
         recommendations:
@@ -677,6 +677,11 @@ components:
           type: string
         percentage:
           $ref: '#/components/schemas/Percentage'
+        passPercent:
+          type: integer
+          minimum: 1
+          maximum: 100
+          description: Hranice splnění pokusu, podle které je výsledek posouzen (ASM-075); bez hodnoty platí 60.
         chapterId:
           $ref: './common.yaml#/components/schemas/Id'
         chapterName:
@@ -774,6 +779,11 @@ components:
           type: string
         own:
           $ref: '#/components/schemas/Percentage'
+        passPercent:
+          type: integer
+          minimum: 1
+          maximum: 100
+          description: Hranice splnění posledního výsledku (ASM-075), pro jeho zaokrouhlení; bez hodnoty platí 60.
         cohort:
           description: |
             Průměr posledních výsledků všech studentů kvízu jako pásmo po 5 bodech (vedle vlastního přesného výsledku
