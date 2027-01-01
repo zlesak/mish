@@ -55,6 +55,13 @@ describe('CH-035: the lookup of internal link targets', () => {
     await waitFor(() => expect([...result.current.missing]).toEqual(['chapter:gone']));
   });
 
+  it('CH-070: a draft chapter linking to itself is not told that students will not see the link', async () => {
+    lookups.chapter.mockImplementation(async (id: string) => ({ id, state: 'draft' }));
+    const content = doc('/chapters/own', '/chapters/other');
+    const { result } = renderHook(() => useTargetStates(content, 'own'), { wrapper });
+    await waitFor(() => expect([...result.current.draft]).toEqual(['chapter:other']));
+  });
+
   it('CH-035: each target is asked once however often it is linked, and never past the cap', () => {
     const many = Array.from({ length: MAX_TARGET_LOOKUPS + 10 }, (_, i) => `/chapters/c${i}`);
     expect(distinctTargets(doc('/chapters/a', '/chapters/a', '/models/a'))).toEqual([

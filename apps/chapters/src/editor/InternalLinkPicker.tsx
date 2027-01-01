@@ -2,6 +2,7 @@
 // link becomes a plain relative address (`/chapters/{id}` …), the one the reader opens without a page load and Kontrola
 // checks for existence. The lists are the ones the pages show (a search by name on the server, 20 at a time).
 import { useEffect, useId, useState } from 'react';
+import { useParams } from 'react-router';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { listChapters } from '@mish/api-client/chapters';
 import { listModels } from '@mish/api-client/models';
@@ -58,6 +59,9 @@ export function InternalLinkPicker({ value, chosenName, onChoose, showRequired }
   });
   // CH-070: a draft is said here too, before the link is made.
   const chosenTarget = useQuery({ ...targetQuery(value ?? { kind, id: '' }), enabled: value !== null });
+  // The chapter being edited: its link to itself is not a link to a draft its readers would not see.
+  const ownId = useParams()['chapterId'];
+  const toItself = value?.kind === 'chapter' && value.id === ownId;
   const items = found.data?.elements ?? [];
   const partialNote = usePartialNote();
   const note = partialNote(kind === 'chapter' ? 'chapters' : kind === 'model' ? 'models' : 'quizzes', found.data);
@@ -118,7 +122,7 @@ export function InternalLinkPicker({ value, chosenName, onChoose, showRequired }
       {value ? (
         <>
           <span role="status">{t('editor.link.app.chosen', { name: chosenName ?? value.id })}</span>
-          {chosenTarget.data?.state === 'draft' ? (
+          {chosenTarget.data?.state === 'draft' && !toItself ? (
             <span role="status">{t('editor.link.app.draft', { kind: value.kind })}</span>
           ) : null}
         </>

@@ -42,9 +42,12 @@ export const targetQuery = ({ kind, id }: InternalTarget) => ({
 
 /**
  * The `targetKey`s of the internal link targets of `content` that the API says do not exist (CH-035), and of those that
- * are drafts, which students don't see (CH-070).
+ * are drafts, which students don't see (CH-070). A link of the chapter `ownId` to itself is no draft to its readers.
  */
-export function useTargetStates(content: ChapterContent | null): {
+export function useTargetStates(
+  content: ChapterContent | null,
+  ownId?: string,
+): {
   missing: ReadonlySet<string>;
   draft: ReadonlySet<string>;
 } {
@@ -60,6 +63,8 @@ export function useTargetStates(content: ChapterContent | null): {
   return useMemo(() => {
     const of = (state: string) =>
       new Set(key.split('|').flatMap((e) => (e.startsWith(`${state} `) ? [e.slice(state.length + 1)] : [])));
-    return { missing: of('missing'), draft: of('draft') };
-  }, [key]);
+    const draft = of('draft');
+    if (ownId) draft.delete(targetKey({ kind: 'chapter', id: ownId }));
+    return { missing: of('missing'), draft };
+  }, [key, ownId]);
 }

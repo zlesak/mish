@@ -10,7 +10,7 @@ export function LinkReachNote({ chapter, grants }: { chapter: Chapter; grants: r
   const { t } = useTranslation('access');
   // The stored content of a chapter passed the schema on save.
   const content = (chapter.content ?? null) as ChapterContent | null;
-  const { draft } = useTargetStates(content);
+  const { draft } = useTargetStates(content, chapter.id);
   const { restricted } = useRestrictedTargets(content, linkReaders(grants), chapter.id);
   const links = content ? internalLinks(content) : [];
   const named = (keys: ReadonlySet<string>) =>
@@ -21,7 +21,11 @@ export function LinkReachNote({ chapter, grants }: { chapter: Chapter; grants: r
   const unjudged = hasUnjudgedTargets(content);
   if (!drafts && !closed && !unjudged) return null;
   return (
-    <Notification tone="warning" title={t('links.title')}>
+    // With nothing found, only the cap is said: it is not known that any link is closed to anybody.
+    <Notification
+      tone={drafts || closed ? 'warning' : 'info'}
+      title={drafts || closed ? t('links.title') : t('links.uncheckedTitle')}
+    >
       {drafts ? <p>{t('links.draft', { links: drafts })}</p> : null}
       {closed ? <p>{t('links.restricted', { links: closed })}</p> : null}
       {unjudged ? <p>{t('links.unjudged')}</p> : null}

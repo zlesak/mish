@@ -236,7 +236,7 @@ function ChapterEditorForm(props: FormProps) {
   const [lastGood, setLastGood] = useState<ChapterContent>(initialContent);
   // CH-035: the targets of the internal links of that document that do not exist (looked up once per target), CH-070
   // the drafts and the chapters its readers may not all open; the readers are for whoever manages the access to see.
-  const { missing: missingTargets, draft: draftTargets } = useTargetStates(lastGood);
+  const { missing: missingTargets, draft: draftTargets } = useTargetStates(lastGood, chapter?.id);
   const grants = useListChapterAccessGrants(chapter?.id ?? '', {
     query: { enabled: Boolean(chapter?.id) && manages && distinctTargets(lastGood).some((x) => x.kind === 'chapter') },
   });

@@ -230,6 +230,30 @@ describe('CH-070: links of the text the readers may not open', () => {
   });
 });
 
+describe('CH-070: links past the cap, and a link of the chapter to itself', () => {
+  it('only says under a neutral title that not every link is checked; the own chapter is no draft link', async () => {
+    const usual = fetchSpy.getMockImplementation()!;
+    onTestFinished(() => void fetchSpy.mockImplementation(usual));
+    fetchSpy.mockImplementation(async (input, init) => {
+      const url = new URL(String(input), 'https://app');
+      const summary = /^\/api\/chapters\/([^/]+)\/summary$/.exec(url.pathname)?.[1];
+      if (summary) return json({ id: summary, state: summary === 'c1' ? 'draft' : 'published' });
+      return usual(input, init);
+    });
+    const text = ['c1', ...Array.from({ length: 25 }, (_, i) => `t${i}`)]
+      .map((id) => `<a href="/chapters/${id}">${id}</a>`)
+      .join(' ');
+    panel({ ...chapter, content: { blocks: [{ id: 'p1', type: 'paragraph', data: { text } }] } });
+    expect(await screen.findByText(t('links.uncheckedTitle'))).toBeTruthy();
+    await waitFor(() =>
+      expect(fetchSpy.mock.calls.filter(([input]) => String(input).includes('/summary'))).not.toHaveLength(0),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(screen.queryByText(t('links.title'))).toBeNull();
+    expect(screen.queryByText(t('links.draft', { links: '„c1“' }))).toBeNull();
+  });
+});
+
 describe('removing', () => {
   it('asks with the warning first, and sends the DELETE only after the confirmation', async () => {
     grants = [grant('a'), grant('b', { target: { type: 'group', groupId: 'g1' }, groupName: 'Kroužek' })];
