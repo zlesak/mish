@@ -323,7 +323,7 @@
       "hidePreview": "Hide preview",
       "unknown": "Model not available",
       "loading": "Loading the model name…",
-      "hint": "Only published models can be chosen. A model is chosen from a searchable list.",
+      "hint": "Models are chosen from a searchable list. A chapter can be published only with published models.",
       "noSubchapters": "The chapter has no subchapters yet. A level-1 heading starts one.",
       "error": "The chapter's models could not be loaded",
       "intro": "Chapter introduction",

@@ -51,6 +51,7 @@ import {
   toQuickView,
   type ChapterGuardDocument,
   type ListQuery,
+  type PublicationState,
   type QuickQuizView,
   type QuizDocument,
   type QuizInputShape,
@@ -212,7 +213,7 @@ export class QuizzesService {
    * + QuizModelsChanged (always on create, docs/events.md).
    */
   async create(input: QuizInputShape, principal: Principal): Promise<Result<QuizDocument, AppError>> {
-    const prepared = await this.prepare(input, null);
+    const prepared = await this.prepare(input, null, 'draft');
     if (!prepared.ok) return prepared;
     const refused = await this.publicationError(prepared.value.quiz, prepared.value.publishFindings, false);
     if (refused !== null) return err(refused);
@@ -245,7 +246,8 @@ export class QuizzesService {
 
   /**
    * updateQuiz: QZ-028 (author, owner, created unchanged), itemIds kept only from the stored version of the same
-   * question (R41, QZ-037); a published quiz stays published and is checked as on publishing (QZ-034).
+   * question (R41, QZ-037); a published quiz stays published and is checked as on publishing (QZ-034), a draft may be
+   * unfinished (QZ-070).
    */
   async update(
     current: QuizDocument,
@@ -255,7 +257,8 @@ export class QuizzesService {
     if (current.version !== input.version) {
       return err(versionProblem(current));
     }
-    const prepared = await this.prepare(input, toCoreQuiz(current));
+    // The state cannot differ at the write: every change of it raises the version, which the write compares.
+    const prepared = await this.prepare(input, toCoreQuiz(current), current.state);
     if (!prepared.ok) return prepared;
     const p = prepared.value;
     const result = await this.write(current._id, input.version, async (session, before) => {
@@ -431,11 +434,17 @@ export class QuizzesService {
   /**
    * normalizeQuiz + validateQuiz (quiz-core, ids from makeItemId), the chapter (QZ-004: exists, its name is stored)
    * and the references of texture questions (QZ-024: model and texture exist) – all as 422 VALIDATION_FAILED with
-   * pointers (QZ-011). The model publication and area findings are returned for the caller to order (R43).
+   * pointers (QZ-011). The model publication and area findings are returned for the caller to order (R43). A draft
+   * leaves out what is only unfinished (QZ-070); publishing judges all of it (checkQuizForPublish).
    */
-  private async prepare(input: QuizInputShape, previous: Quiz | null): Promise<Result<Prepared, AppError>> {
+  private async prepare(
+    input: QuizInputShape,
+    previous: Quiz | null,
+    state: PublicationState,
+  ): Promise<Result<Prepared, AppError>> {
     const { version: _version, ...body } = input as QuizInputShape & { version?: number };
-    const parsed = parseQuiz(body as unknown as QuizInput, { makeId: makeItemId, previous });
+    const draft = state === 'draft';
+    const parsed = parseQuiz(body as unknown as QuizInput, { makeId: makeItemId, previous, draft });
     if (!parsed.ok) return err(validationFailed(parsed.findings));
     const quiz = parsed.quiz;
     const findings: Finding[] = [];

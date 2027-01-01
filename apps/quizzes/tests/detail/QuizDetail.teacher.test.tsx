@@ -572,6 +572,39 @@ describe('one request per press, and a refusal is said', () => {
     await screen.findByRole('alertdialog');
     await pressedTwice(inDialog(t('detail.teacher.delete')));
   });
+
+  it('QZ-071: a refused publish of an unfinished draft lists what is missing, each leading to its field', async () => {
+    quiz = { ...base };
+    reply = (key) =>
+      key === 'POST /api/quizzes/q1/publish'
+        ? json(
+            {
+              type: 'x',
+              title: 'x',
+              status: 422,
+              code: 'VALIDATION_FAILED',
+              errors: [
+                { pointer: '/description', code: 'QUIZ_DESCRIPTION_EMPTY' },
+                { pointer: '/questions/1/questionText', code: 'QUESTION_TEXT_EMPTY', params: { question: 2 } },
+              ],
+            },
+            422,
+          )
+        : undefined;
+    const user = userEvent.setup();
+    render(remote(i18n, '/quizzes/q1'));
+    await user.click(await screen.findByRole('button', { name: t('detail.teacher.publish') }));
+    const description = await screen.findByRole('link', {
+      name: i18n.t('quiz-editor:findings.QUIZ_DESCRIPTION_EMPTY'),
+    });
+    expect(description.getAttribute('href')).toBe('/quizzes/q1/edit');
+    const question = screen.getByRole('link', {
+      name: i18n.t('quiz-editor:findings.QUESTION_TEXT_EMPTY', { question: 2 }),
+    });
+    await user.click(question);
+    expect(currentLocation()).toBe('/quizzes/q1/edit');
+    expect(currentState()).toEqual({ field: '/questions/1/questionText' });
+  });
 });
 
 describe('the results of a colleague’s quiz stay with its owner', () => {

@@ -208,7 +208,7 @@
         },
         "items": [
           {
-            "content": "Koncept uložíte tlačítkem <b>Uložit koncept</b>, publikujete tlačítkem <b>Publikovat</b>. U publikované kapitoly je tlačítko <b>Uložit změny</b> a studenti uvidí změny hned po uložení. Tlačítka jsou v liště u spodního okraje. Publikovanou kapitolu tam vlastník a správce vrátí do konceptu tlačítkem <b>Zrušit publikování</b> (na telefonu v nabídce <b>Další akce</b>): studenti přestanou vidět kapitolu i kvízy k ní, zpřístupnění zůstanou a po novém publikování platí znovu. Neuložené změny zůstanou v editoru.",
+            "content": "Koncept uložíte tlačítkem <b>Uložit koncept</b>, publikujete tlačítkem <b>Publikovat</b>. Koncept jde uložit i s vaším modelem, který zatím publikovaný není. Publikovat ho ale nejde: kapitola zůstane uložená jako koncept a lišta tyto modely vyjmenuje; název modelu vede na jeho stránku, kde ho publikujete. U publikované kapitoly je tlačítko <b>Uložit změny</b> a studenti uvidí změny hned po uložení. Tlačítka jsou v liště u spodního okraje. Publikovanou kapitolu tam vlastník a správce vrátí do konceptu tlačítkem <b>Zrušit publikování</b> (na telefonu v nabídce <b>Další akce</b>): studenti přestanou vidět kapitolu i kvízy k ní, zpřístupnění zůstanou a po novém publikování platí znovu. Neuložené změny zůstanou v editoru.",
             "meta": {},
             "items": []
           },

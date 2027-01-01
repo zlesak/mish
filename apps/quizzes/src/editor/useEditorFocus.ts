@@ -85,7 +85,8 @@ export function useEditorFocus({ form, save, arriveAt, reloaded, restored, whole
   // shell gives a new page.
   useEffect(() => {
     if (!arriveAt || reloaded || restored) return undefined;
-    const timer = setTimeout(() => setFocus({ kind: 'field', candidates: [arriveAt] }));
+    // As a finding of the Kontrola leads: its question is shown, one question at a time too.
+    const timer = setTimeout(() => showFinding(arriveAt));
     return () => clearTimeout(timer);
     // eslint-disable-next-line @eslint-react/exhaustive-deps, react-hooks/exhaustive-deps
   }, []);

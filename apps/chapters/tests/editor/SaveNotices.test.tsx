@@ -3,6 +3,7 @@ import { act, cleanup, render, screen } from '@testing-library/react';
 import { afterEach, beforeAll, expect, it, vi } from 'vitest';
 import type { I18n } from '@mish/i18n';
 import { I18nextProvider } from '@mish/i18n';
+import { MemoryRouter } from 'react-router';
 import { SaveNotices } from '../../src/editor/SaveNotices';
 import { loadI18n } from '../render';
 
@@ -50,4 +51,33 @@ it('#875: a notice whose text scrolls in it can be reached by the keyboard again
   act(() => reports.forEach((report) => report()));
   expect(box.tabIndex).toBe(0);
   expect(screen.getByRole('alert')).toBeTruthy();
+});
+
+it('CH-075: a publish refused for unpublished models names each one and leads to it', () => {
+  render(
+    <I18nextProvider i18n={i18n}>
+      <MemoryRouter>
+        <SaveNotices
+          editing
+          publishFailure={{
+            problem: 'Model není publikovaný.',
+            models: [
+              { id: 'm1', name: 'Lebka' },
+              { id: 'm2', name: null },
+            ],
+          }}
+          blocked={false}
+          picturesLost={0}
+          findings={[]}
+          failure={null}
+          publishFailedRef={{ current: null }}
+          blockedRef={{ current: null }}
+        />
+      </MemoryRouter>
+    </I18nextProvider>,
+  );
+  expect(screen.getByRole('link', { name: 'Lebka' }).getAttribute('href')).toBe('/models/m1');
+  expect(screen.getByRole('link', { name: i18n.t('chapters:editor.models.unknown') }).getAttribute('href')).toBe(
+    '/models/m2',
+  );
 });

@@ -34,6 +34,7 @@ import type { useLocalDraft } from '@mish/ui/local-draft';
 import { SAME_PAGE_STATE } from '@mish/ui/page';
 import { showToast } from '@mish/ui/toast';
 import { hrefs } from '../routes';
+import type { PublishFailure } from '../access/publish-choice';
 import { dropCopies, invalidateCopies } from './chapterCopies';
 import type { ChapterDraftBody } from './chapterDraft';
 import type { SaveIntent } from './EditorActionBar';
@@ -249,6 +250,12 @@ const publishRefusalText = ({ t, problemText }: ChapterWrite, error: unknown): s
     ? t('access:add.groupGone')
     : problemText(error);
 
+/** The models a refused publish names (MODEL_NOT_PUBLISHED). */
+const unpublishedModels = (error: unknown): PublishFailure['models'] =>
+  isApiError(error) && error.code === 'MODEL_NOT_PUBLISHED'
+    ? (error.params?.['models'] as PublishFailure['models'])
+    : undefined;
+
 /**
  * Stored, only publishing failed (or was refused): the editor goes on from the stored version and says what is left
  * (a second save from the old one would hit VERSION_CONFLICT or a duplicate).
@@ -261,7 +268,7 @@ async function storedOnly(ctx: ChapterWrite, attempt: Attempt, id: string, store
   const late = await typed(ctx, attempt);
   if (guard.isOpen() && !gone) {
     stay(ctx, attempt, stored);
-    dispatch({ type: 'publishFailed', problem: publishRefusalText(ctx, error) });
+    dispatch({ type: 'publishFailed', problem: publishRefusalText(ctx, error), models: unpublishedModels(error) });
     if (late) showToast({ tone: 'warning', title: t('chapters:editor.toast.savedEarlier') });
     return;
   }

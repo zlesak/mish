@@ -115,5 +115,7 @@ export function publishAccess(
  * silently back to "all signed-in"). Carried in the navigation state to the edit page.
  */
 export interface PublishFailure {
+  /** The unpublished models the server refused the publish for (MODEL_NOT_PUBLISHED, CH-075). */
+  readonly models?: readonly { readonly id: string; readonly name?: string | null }[] | undefined;
   readonly problem: string | null;
 }

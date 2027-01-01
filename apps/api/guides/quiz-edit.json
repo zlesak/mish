@@ -75,7 +75,7 @@
         },
         "items": [
           {
-            "content": "Změňte, co potřebujete, a uložte tlačítkem <b>Uložit změny</b> (u konceptu <b>Uložit koncept</b>) v liště u spodního okraje. Jestli kvíz mezitím někdo uložil, editor to řekne dialogem, se jménem toho, kdo to byl, a nic nepřepíše: zůstanete v editoru, nebo si načtete aktuální verzi.",
+            "content": "Změňte, co potřebujete, a uložte tlačítkem <b>Uložit změny</b> (u konceptu <b>Uložit koncept</b>) v liště u spodního okraje. Koncept jde uložit i s nedokončenými otázkami; publikovaný kvíz do nedokončeného stavu uložit nejde. Jestli kvíz mezitím někdo uložil, editor to řekne dialogem, se jménem toho, kdo to byl, a nic nepřepíše: zůstanete v editoru, nebo si načtete aktuální verzi.",
             "meta": {},
             "items": []
           }

@@ -264,6 +264,18 @@ describe('useChapterSave', () => {
     expect(s.hook().state.refusal).toBeNull();
   });
 
+  it('CH-075: a publish refused for unpublished models keeps which ones they are', async () => {
+    const s = save();
+    const models = [{ id: 'm1', name: 'Lebka' }];
+    answers['POST /api/chapters/c1/publish'] = () =>
+      new Response(JSON.stringify({ status: 422, code: 'MODEL_NOT_PUBLISHED', title: 'x', params: { models } }), {
+        status: 422,
+        headers: { 'Content-Type': 'application/problem+json' },
+      });
+    await s.run(() => s.hook().publish(content));
+    expect(s.hook().state.publishFailure?.models).toEqual(models);
+  });
+
   it('a blocked save stays beside a failed delete, until a check passes', async () => {
     const s = save();
     findings = [{ severity: 'error', code: 'CHAPTER_TITLE_EMPTY' } as EditorFinding];

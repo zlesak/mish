@@ -547,10 +547,10 @@ describe('creating a chapter (#25, #50)', () => {
     await u.type(screen.getByRole('textbox', { name: new RegExp(t('editor.basics.name')) }), 'Stehenní kost');
     await type(threeSubchapters());
     await pickModel(t('editor.models.main'), 'Stehenní kost');
-    // The picker asked the server for published models only (a draft cannot go into a chapter).
-    const listed = sent('GET', '/api/models');
+    // A chapter not published is offered published models and the teacher's own drafts (CH-075), no one else's.
+    const listed = sent('GET', '/api/models').map((c) => c.url.searchParams);
     expect(listed.length).toBeGreaterThan(0);
-    expect(listed.every((c) => c.url.searchParams.get('state') === 'published')).toBe(true);
+    expect(listed.every((q) => q.get('state') === 'published' || q.get('ownerId') === 'alice-sub')).toBe(true);
     await pickModel(t('editor.models.row', { number: 2, title: 'Tělo kosti' }), 'Holenní kost');
     expect(within(panelRow('s2')).getByText('Holenní kost')).toBeTruthy();
 
