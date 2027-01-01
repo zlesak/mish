@@ -47,9 +47,9 @@ h1 {
   letter-spacing: var(--mish-text-h1-letter-spacing);
 }
 
+/* No larger than h1, nor h3 than h2, where the text is enlarged. */
 h2 {
   font-family: var(--mish-text-h2-family);
-  /* No larger than h1, nor h3 than h2, where the text is enlarged. */
   font-size: min(var(--mish-text-h2-size), 11vw);
   font-weight: var(--mish-text-h2-weight);
   line-height: var(--mish-text-h2-line-height);
