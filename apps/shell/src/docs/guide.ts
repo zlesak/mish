@@ -85,11 +85,27 @@ const MAX_ENDING = 3;
  * A word of the query is in the text as typed, or as another form of it: its stem starts a word of the text that is not
  * much longer („skupinu“ finds „skupiny“ and „skupinách“, not „skupování“).
  */
-function hasWord(haystack: string, words: readonly string[], word: string): boolean {
+export function hasWord(haystack: string, words: readonly string[], word: string): boolean {
   if (haystack.includes(word)) return true;
   const stem = word.replace(ENDING, '');
   if (stem === word || stem.length < MIN_STEM) return false;
   return words.some((other) => other.startsWith(stem) && other.length <= stem.length + MAX_ENDING);
+}
+
+/** A searched word this long may also differ at its very end in more than an ending („spolupráce“, „spolupracovníci“). */
+const LONG_WORD = 7;
+/** What of a long word is compared at least, and how much of its end is left out at most. */
+const LOOSE_STEM = 6;
+const LOOSE_END = 2;
+/** From this length a letter more is left out („studentovi“, „studenta“). */
+const VERY_LONG_WORD = 9;
+
+/** How a word of the query is in the text: `close` (as `hasWord`), `loose` (a long word without its end) or not. */
+export function matchWord(haystack: string, words: readonly string[], word: string): 'close' | 'loose' | null {
+  if (hasWord(haystack, words, word)) return 'close';
+  if (word.length < LONG_WORD) return null;
+  const stem = word.slice(0, Math.max(LOOSE_STEM, word.length - LOOSE_END - (word.length >= VERY_LONG_WORD ? 1 : 0)));
+  return words.some((other) => other.startsWith(stem)) ? 'loose' : null;
 }
 
 export function matchesQuery(entry: Pick<DocsEntry, 'title' | 'summary'>, query: string): boolean {
@@ -98,7 +114,7 @@ export function matchesQuery(entry: Pick<DocsEntry, 'title' | 'summary'>, query:
   return fold(query)
     .split(/\s+/)
     .filter(Boolean)
-    .every((word) => hasWord(haystack, words, word));
+    .every((word) => matchWord(haystack, words, word) !== null);
 }
 
 /** Previous and next guide in the manifest order among the ones the user sees; related = explicit, else same area. */

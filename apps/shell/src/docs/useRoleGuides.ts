@@ -30,16 +30,20 @@ export function useRoleEntries(): Retryable<DocsEntry[]> {
   return user ? result : { status: 'ready', data: [], retry: result.retry };
 }
 
+/** The request for one role guide, for the signed-in user. */
+export function roleGuideQuery(id: string | null, user: ReturnType<typeof useAuth>['user']) {
+  return {
+    queryKey: [...getGetDocsGuideQueryKey(id ?? ''), user?.id, user?.roles],
+    queryFn: async ({ signal }: { signal: AbortSignal }) => (await getDocsGuide(id!, { signal })) as DocsGuide,
+    ...onOpen,
+  };
+}
+
 /** One role guide; 404 (another role, unknown, planned) is "missing", as DOC-007 says. `null` = not a role guide. */
 export function useRoleGuide(id: string | null): Retryable<DocsGuide> {
   const { user } = useAuth();
   const enabled = !!user && !!id;
-  const query = useQuery({
-    queryKey: [...getGetDocsGuideQueryKey(id ?? ''), user?.id, user?.roles],
-    queryFn: async ({ signal }) => (await getDocsGuide(id!, { signal })) as DocsGuide,
-    enabled,
-    ...onOpen,
-  });
+  const query = useQuery({ ...roleGuideQuery(id, user), enabled });
   const result = loaded(query);
   return enabled ? result : { status: 'missing', retry: result.retry };
 }
