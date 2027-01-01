@@ -1471,12 +1471,15 @@ describe('a failed publish after a saved edit (#525)', () => {
       await press(user, 'form.publish');
       await waitFor(() => expect(publishVersions()).toEqual([2]));
       await user.type(await nameField(), ' 2');
+      // The keyboard is on "Publikovat" when the model turns out published: it stays on the button that is left.
+      document.querySelector<HTMLElement>('[data-save-button="main"]')!.focus();
       await act(async () => drop());
       await waitFor(() => expect(badge('state.published')).toBe(true));
       await waitFor(() => expect(where()).toBe('/models/m9/edit'));
       expect(await nameField()).toHaveProperty('value', 'Nová koule 2');
       expect(window.dispatchEvent(new Event(LEAVE_GUARD_CHECK_EVENT, { cancelable: true }))).toBe(false);
       expect(notice()).toBeNull();
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: t('form.save') }));
 
       await press(user, 'form.save');
       await done();
