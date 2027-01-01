@@ -29,11 +29,12 @@ overrides:
   # GHSA-2xrw-5p2q-h55j (time and memory on a crafted document): build and test tools ask for 3.x and 4.x.
   'js-yaml@<3.15.3': '>=3.15.3 <4'
   'js-yaml@>=4.0.0 <4.3.3': '>=4.3.3 <5'
-  # GHSA-3924-r96c-gp9w (and GHSA-g3hv-75wg-m249, GHSA-c859-jr93-m5j4, both fixed only in 11.x): eslint and
-  # typescript-estree lock 11.0.9, @stryker-mutator/core and test-exclude ask for 10.x. Same named exports.
-  'minimatch@>=7.0.0 <11.0.10': '>=11.0.10 <12'
-  # GHSA-3g3m-2fjr-6pw4, GHSA-qxr8-q827-836c: jest 30.5.2 (latest) pins ^13, test-exclude 7 ^10. Same API, CJS kept.
-  'glob@>=9.0.0 <14.0.6': '>=14.0.9 <15'
+  # GHSA-p9q2-3w37-w9wr, GHSA-2mvf-44v5-7m6v, GHSA-49wm-jrhm-7jr8 and earlier: eslint and typescript-estree ask for
+  # ^11, @stryker-mutator/core and test-exclude for ^10. Same named exports.
+  'minimatch@>=7.0.0 <11.0.25': '>=11.0.25 <12'
+  # GHSA-w4g8-mp59-hhc3, GHSA-ph72-6qx5-m2gq and earlier: jest 30.5.2 (latest) pins ^13, test-exclude 7 ^10, Style
+  # Dictionary's @bundled-es-modules/glob ^13. Same API, CJS kept. glob 7 (nyc) is outside the affected versions.
+  'glob@>=9.0.0 <15.0.14': '>=15.0.14 <16'
   # GHSA-6pq8-jhm2-2vcw and earlier: typed-rest-client 2.3.x (Stryker) pins qs 6.15.1 exactly.
   'typed-rest-client>qs': '6.17.1'
   # GHSA-w5hq-g745-h8pq: @storybook/test-runner, jest-junit 16 and nyc's istanbul-lib-processinfo ask for ^8; 11.x
@@ -43,11 +44,9 @@ overrides:
   # take the ESM-only domutils 4. diffable-html serves jest's HTML snapshots; we have none, so it is removed and every
   # test-runner-jest.config.js sets `snapshotSerializers: []`. Adding snapshot tests needs another serializer.
   'jest-serializer-html>diffable-html': '-'
-# Accepted advisories without a fixed version (`pnpm audit`, nightly and in PRs); drop each once a fix is out.
-auditConfig:
-  ignoreGhsas:
-    # html-minifier-terser 7 and 8 (latest), Storybook's builder: it minifies only the page of our own Storybook at build
-    # time. No text of a user and no template engine is involved, and nothing of it is in the release.
-    # Reviewed 2026-12-30.
-    - GHSA-8hjf-fpv2-qp3w
-    - GHSA-fqqw-8w82-9whr
+  # GHSA-8hjf-fpv2-qp3w and others in html-minifier-terser, no fixed version: only Storybook's builder reached it, to
+  # minify the page of our own Storybook. Every .storybook/main.ts drops that plugin in `rsbuildFinal`, so the minifier
+  # is never imported; without that line `storybook build` fails on the missing module. webpack's minimizer only names
+  # it as an optional peer for HTML minifying, which no build here asks of it.
+  'rsbuild-plugin-html-minifier-terser>html-minifier-terser': '-'
+  'minimizer-webpack-plugin>html-minifier-terser': '-'

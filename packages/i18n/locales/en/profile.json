@@ -10,7 +10,7 @@
   "signOut": "Sign out",
   "data": {
     "title": "My learning data",
-    "lead": "So that teachers can improve quizzes and study texts and you can see what to revise, MISH records how you use it for learning. The records carry a pseudonym instead of your name. What you read and viewed reaches teachers only in summaries, and those appear only from five students. Summaries of quizzes do not wait for five students, and teachers see the results of their own quizzes for each student.",
+    "lead": "So that teachers can improve quizzes and study texts and you can see what to revise, MISH records how you use it for learning. The records carry a pseudonym instead of your name. What you read and viewed reaches teachers only in summaries, and those appear only from five students. Summaries of quizzes do not wait for five students, and quiz results are seen for each student by the teacher of the quiz and by administrators.",
     "infoLink": "Details about learning analytics on the About page",
     "loading": "Loading my learning data",
     "error": {

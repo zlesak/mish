@@ -51,5 +51,22 @@
     "counts": "Chapters in progress: {inProgress} · chapters finished: {completed}",
     "empty": "Once you start reading or finish your first quiz, an overview and tips on what to review will show up here.",
     "more": "All of My studies"
+  },
+  "notice": {
+    "student": {
+      "title": "Your learning data",
+      "results": "Quiz results are stored with your name. You, the teacher of the quiz and administrators see them.",
+      "analytics": "Learning analytics may record reading, quizzes and work with models under a pseudonym. Teachers see only summaries of it; an administrator can release the records without names for research.",
+      "objection": "You can object to the analytics."
+    },
+    "staff": {
+      "title": "Data about students",
+      "teacher": "For your quizzes you see students’ results with their names. From learning analytics you see only summaries for your content.",
+      "admin": "You see the results of all quizzes with names and all summaries of learning analytics. Data for research can be downloaded only under pseudonyms.",
+      "own": "Learning analytics does not record your own work."
+    },
+    "objectionLink": "Object",
+    "more": "Details",
+    "dismiss": "Hide"
   }
 }

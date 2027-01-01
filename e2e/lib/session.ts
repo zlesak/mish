@@ -5,6 +5,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import type { BrowserContext, Locator, Page } from '@playwright/test';
 import { expect } from '@playwright/test';
+import { putDataNoticeAway } from './data-notice';
 import { signIn, type TestUser } from './keycloak';
 import { settle } from './routes';
 
@@ -64,8 +65,16 @@ export const accountItem = (menu: Locator, name: string): Locator =>
     .or(menu.getByRole('link', { name }))
     .or(menu.getByRole('button', { name, exact: true }));
 
-/** Adds the warm-up session of `user` to the context (call before the first page of the test). */
-export async function useSession(context: BrowserContext, user: TestUser): Promise<void> {
+/**
+ * Adds the warm-up session of `user` to the context (call before the first page of the test). `dataNotice` leaves the
+ * notice of the first sign-in on the overview (data-notice.ts).
+ */
+export async function useSession(
+  context: BrowserContext,
+  user: TestUser,
+  { dataNotice = false }: { dataNotice?: boolean } = {},
+): Promise<void> {
+  if (!dataNotice) await putDataNoticeAway(context);
   const file = stateFile(user, context.browser()!.browserType().name());
   if (!existsSync(file)) throw new Error(`no warm-up session for ${user} (${file}); run the warm-up project first`);
   const { cookies } = JSON.parse(readFileSync(file, 'utf8')) as {

@@ -35,6 +35,7 @@ export const BROWSER_STORAGE = {
     'mish.chapters.editorByPart',
     'mish.quizzes.editorWhole',
     'mish.tour-seen.*',
+    'mish.data-notice.*',
   ],
   /** IndexedDB; the sign-out deletes them (@mish/auth LOCAL_DATABASES). */
   work: ['mish-attempts', 'mish-drafts'],

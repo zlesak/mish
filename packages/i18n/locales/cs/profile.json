@@ -10,7 +10,7 @@
   "signOut": "Odhlásit se",
   "data": {
     "title": "Data o mém učení",
-    "lead": "Aby učitelé mohli zlepšovat kvízy a studijní texty a abyste vy viděli, co si zopakovat, zaznamenává MISH, jak aplikaci při učení používáte. Záznamy místo jména nesou jen pseudonym. Co jste četli a prohlíželi, učitelé vidí jen v souhrnech, a ty se ukážou až od pěti studentů. Souhrny z kvízů na pět studentů nečekají a výsledky svých kvízů vidí učitelé i u jednotlivých studentů.",
+    "lead": "Aby učitelé mohli zlepšovat kvízy a studijní texty a abyste vy viděli, co si zopakovat, zaznamenává MISH, jak aplikaci při učení používáte. Záznamy místo jména nesou jen pseudonym. Co jste četli a prohlíželi, učitelé vidí jen v souhrnech, a ty se ukážou až od pěti studentů. Souhrny z kvízů na pět studentů nečekají a výsledky kvízů vidí i u jednotlivých studentů vyučující daného kvízu a správce.",
     "infoLink": "Podrobnosti o analytice učení na stránce Informace",
     "loading": "Načítám data o mém učení",
     "error": {
