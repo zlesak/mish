@@ -778,6 +778,18 @@ export type QuizResultsOverviewDistributionItem = {
   count: number;
 };
 
+export type QuizResultsOverviewQuestionsItemChangedItem =
+  (typeof QuizResultsOverviewQuestionsItemChangedItem)[keyof typeof QuizResultsOverviewQuestionsItemChangedItem];
+
+export const QuizResultsOverviewQuestionsItemChangedItem = {
+  TYPE: 'TYPE',
+  QUESTION_TEXT: 'QUESTION_TEXT',
+  HINT: 'HINT',
+  OPTIONS: 'OPTIONS',
+  MODEL: 'MODEL',
+  CORRECT_ANSWER: 'CORRECT_ANSWER',
+} as const;
+
 export type QuizResultsOverviewQuestionsItemOptionsItem = {
   itemId: ItemId;
   text: string;
@@ -826,6 +838,17 @@ export interface AreaConfusion {
 
 export type QuizResultsOverviewQuestionsItem = {
   questionId: QuestionId;
+  /**
+   * Pořadí otázky v kvízu, jak je teď; otázky z kvízu odebrané mají čísla za poslední jeho otázkou. U
+   * smazaného kvízu pořadí v tomto seznamu.
+   * @minimum 1
+   */
+  number: number;
+  /**
+   * Jen u dřívějšího znění otázky, kterou kvíz dál má (u smazaného kvízu proti naposledy viděnému): v čem se
+   * liší od současného (ASM-080). U jiného typu otázky jen `TYPE` a případně `QUESTION_TEXT`.
+   */
+  changed?: QuizResultsOverviewQuestionsItemChangedItem[];
   /**
    * Neprůhledný klíč znění (ASM-080): stejný, když se neliší typ, text, nápověda, nabízené položky (u výběru
    * i jejich pořadí) ani správná odpověď. Body a pořadí otázek ho nemění.

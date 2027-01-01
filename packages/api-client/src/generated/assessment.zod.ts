@@ -3256,6 +3256,7 @@ export const getQuizResultsOverviewResponseDistributionItemCountMin = 0;
 export const getQuizResultsOverviewResponseDistributionMax = 10;
 
 export const getQuizResultsOverviewResponseQuestionsItemQuestionIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
+
 export const getQuizResultsOverviewResponseQuestionsItemWordingIdMax = 64;
 
 export const getQuizResultsOverviewResponseQuestionsItemOptionsItemItemIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
@@ -3341,6 +3342,18 @@ export const GetQuizResultsOverviewResponse = zod
             .string()
             .regex(getQuizResultsOverviewResponseQuestionsItemQuestionIdRegExp)
             .describe('Id otázky (QZ-025 až QZ-027); chybějící nebo neplatné server doplní, existující zachová.'),
+          number: zod
+            .int()
+            .min(1)
+            .describe(
+              'Pořadí otázky v kvízu, jak je teď; otázky z kvízu odebrané mají čísla za poslední jeho otázkou. U\nsmazaného kvízu pořadí v tomto seznamu.\n',
+            ),
+          changed: zod
+            .array(zod.enum(['TYPE', 'QUESTION_TEXT', 'HINT', 'OPTIONS', 'MODEL', 'CORRECT_ANSWER']))
+            .optional()
+            .describe(
+              'Jen u dřívějšího znění otázky, kterou kvíz dál má (u smazaného kvízu proti naposledy viděnému): v čem se\nliší od současného (ASM-080). U jiného typu otázky jen `TYPE` a případně `QUESTION_TEXT`.\n',
+            ),
           wordingId: zod
             .string()
             .max(getQuizResultsOverviewResponseQuestionsItemWordingIdMax)

@@ -88,6 +88,39 @@ describe('overview after a question was changed (#1059, ASM-080)', () => {
     expect(of(o, 'q2')[0]).not.toHaveProperty('options');
   });
 
+  it.each<[string, Record<string, unknown>, string[]]>([
+    ['the text', { questionText: 'Nejkratší kost?' }, ['QUESTION_TEXT']],
+    ['the options', { options: items('Stehenní', 'Holenní', 'Loketní') }, ['OPTIONS']],
+    ['their order', { options: [...single.options].reverse() }, ['OPTIONS']],
+    ['the right answer', { key: { correctItemId: 'o2' } }, ['CORRECT_ANSWER']],
+    [
+      'the text and the answer',
+      { questionText: 'Jiná?', key: { correctItemId: 'o2' } },
+      ['QUESTION_TEXT', 'CORRECT_ANSWER'],
+    ],
+  ])('an earlier wording says what differs from the current one: %s', async (_what, over, differs) => {
+    const o = await overviewOf(changed(over), [result('a', before, 'o1')]);
+    expect(of(o, 'q1')[0]!.changed).toEqual(differs);
+  });
+
+  it('without a quiz the newest wording is compared with; a current and a removed one say nothing', async () => {
+    const after = changed({ key: { correctItemId: 'o2' } });
+    const deleted = await overviewOf(null, [result('a', before, 'o1'), result('b', after, 'o1')]);
+    expect(of(deleted, 'q1').map((q) => q.changed)).toEqual([undefined, ['CORRECT_ANSWER']]);
+    const removed = await overviewOf(quizOf(other), [result('a', before, 'o1')]);
+    expect(of(removed, 'q1')[0]).not.toHaveProperty('changed');
+  });
+
+  it('a row carries the number of the question in the quiz now, a removed one comes after the last', async () => {
+    const added = { ...other, questionId: 'q9' };
+    const o = await overviewOf(quizOf(added, other), [result('a', before, 'o1')]);
+    // q9 has no answers yet: no row, but q2 is the quiz's second question all the same.
+    expect(o.questions.map((q) => [q.questionId, q.number])).toEqual([
+      ['q2', 2],
+      ['q1', 3],
+    ]);
+  });
+
   it('a change nobody handed in yet leaves only the earlier wording, never the new text with the old answers', async () => {
     const o = await overviewOf(changed({ questionText: 'Nejkratší kost?' }), [result('a', before, 'o1')]);
     expect(of(o, 'q1')).toMatchObject([{ earlierWording: true, questionText: 'Nejdelší kost?', correctShare: 1 }]);
@@ -193,7 +226,7 @@ describe('wording of a question: the snapshot and the quiz now (ASM-080)', () =>
     if (!snap.ok) throw new Error(JSON.stringify(snap.findings));
     let seed = 0.9;
     const plan = createAttemptPlan(snap.snapshot, () => (seed = (seed * 7.3) % 1));
-    return wordingOfResult(grade(snap.snapshot, plan, []).items[0]!);
+    return wordingOfResult(grade(snap.snapshot, plan, []).items[0]!).id;
   }
 
   it.each<[string, Question]>([
@@ -203,7 +236,7 @@ describe('wording of a question: the snapshot and the quiz now (ASM-080)', () =>
     ['matching', matching],
     ['texture', texture],
   ])('%s: unchanged, both are the same', (_type, q) => {
-    expect(seen(q)).toBe(wordingOfQuestion(q));
+    expect(seen(q)).toBe(wordingOfQuestion(q).id);
   });
 
   it.each<[string, Question, Question]>([
@@ -214,16 +247,16 @@ describe('wording of a question: the snapshot and the quiz now (ASM-080)', () =>
     ['the correct area', texture, { ...texture, key: { areaId: 'a2' } }],
     ['the texture', texture, { ...texture, textureId: 't2' }],
   ])('a change of %s is another wording on both sides', (_what, was, is) => {
-    expect(wordingOfQuestion(is)).not.toBe(wordingOfQuestion(was));
+    expect(wordingOfQuestion(is).id).not.toBe(wordingOfQuestion(was).id);
     expect(seen(is)).not.toBe(seen(was));
-    expect(seen(is)).toBe(wordingOfQuestion(is));
+    expect(seen(is)).toBe(wordingOfQuestion(is).id);
   });
 
   it.each<[string, Question, Question]>([
     ['ordering items', ordering, { ...ordering, items: [...ordering.items].reverse() }],
     ['the matching right column', matching, { ...matching, rightItems: [...matching.rightItems].reverse() }],
   ])('the author order of %s, which the attempt shuffles, changes nothing', (_what, was, is) => {
-    expect(wordingOfQuestion(is)).toBe(wordingOfQuestion(was));
-    expect(seen(is)).toBe(wordingOfQuestion(was));
+    expect(wordingOfQuestion(is).id).toBe(wordingOfQuestion(was).id);
+    expect(seen(is)).toBe(wordingOfQuestion(was).id);
   });
 });

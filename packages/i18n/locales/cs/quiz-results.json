@@ -155,7 +155,16 @@
       },
       "earlier": "Dřívější znění",
       "changed": "Některé otázky se po odevzdání změnily (znění, možnosti nebo správná odpověď) nebo z kvízu zmizely. Dřívější znění stojí zvlášť, se svými pokusy a čísly.",
-      "earlierNumbered": "Dřívější znění {version, number}"
+      "earlierNumbered": "Dřívější znění {version, number}",
+      "changedParts": "změněno: {parts}",
+      "part": {
+        "TYPE": "typ otázky",
+        "QUESTION_TEXT": "znění",
+        "HINT": "nápověda",
+        "OPTIONS": "možnosti",
+        "MODEL": "model nebo textura",
+        "CORRECT_ANSWER": "správná odpověď"
+      }
     },
     "quality": {
       "title": "Kvalita otázek",

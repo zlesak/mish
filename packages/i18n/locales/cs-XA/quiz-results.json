@@ -155,7 +155,16 @@
       },
       "earlier": "⟦Ďříívějšíí žňěňíí⟧",
       "changed": "⟦Ňěěkťěřéé óťáážký šěě pó óóďěvžďááňí žměěňílýý (žňěňíí, móžňóóšťí ňěěbó špřáávňá óóďpóvěěď) ňěbóó ž kvížůů žmížěělý. Ďříívějšíí žňěňíí šťójíí žvlášť, šěě švýmíí pókůůšý áá číšlýý.⟧",
-      "earlierNumbered": "⟦Ďříívějšíí žňěňíí {version, number}⟧"
+      "earlierNumbered": "⟦Ďříívějšíí žňěňíí {version, number}⟧",
+      "changedParts": "⟦žměěňěňóó: {parts}⟧",
+      "part": {
+        "TYPE": "⟦ťýýp óťáážký⟧",
+        "QUESTION_TEXT": "⟦žňěěňí⟧",
+        "HINT": "⟦ňáápóvěěďá⟧",
+        "OPTIONS": "⟦móóžňóšťíí⟧",
+        "MODEL": "⟦móóďěl ňěěbó ťěěxťůřáá⟧",
+        "CORRECT_ANSWER": "⟦špřáávňá óóďpóvěěď⟧"
+      }
     },
     "quality": {
       "title": "⟦Kváálíťáá óťáážěk⟧",

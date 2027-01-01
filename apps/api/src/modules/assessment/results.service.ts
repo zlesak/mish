@@ -283,7 +283,13 @@ export class ResultsService {
       },
     });
     for await (const r of cursor) {
-      const seen = { ...r, items: r.items.map((i) => ({ ...i, wording: wordingOfResult(i) })) };
+      const seen = {
+        ...r,
+        items: r.items.map((i) => {
+          const { id, parts } = wordingOfResult(i);
+          return { ...i, wording: id, parts };
+        }),
+      };
       acc.add(seen as unknown as OverviewInput);
       first.add(seen as unknown as AnalysisInput);
     }

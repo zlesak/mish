@@ -126,7 +126,7 @@
             "items": []
           },
           {
-            "content": "Přehled ukazuje počet odevzdaných pokusů a studentů, průměrnou úspěšnost, rozložení výsledků po desetinách a <b>Úspěšnost po otázkách</b>: u každé otázky podíl správných a nezodpovězených odpovědí. Otázky s nízkou úspěšností jsou první kandidáti na přepsání zadání. Když po odevzdání změníte znění otázky, možnosti nebo správnou odpověď (nebo otázku odeberete), odpovědi zůstanou u znění, které studenti viděli: pod současným zněním stojí řádek <i>Dřívější znění</i> se svými pokusy a čísly, stejně i v části <b>Kvalita otázek</b>. Dělí je i přehození možností u otázky s výběrem, protože studentům se nemíchají. Změna pořadí otázek nebo bodů řádek nedělí. Je-li dřívějších znění víc, jsou očíslovaná.",
+            "content": "Přehled ukazuje počet odevzdaných pokusů a studentů, průměrnou úspěšnost, rozložení výsledků po desetinách a <b>Úspěšnost po otázkách</b>: u každé otázky podíl správných a nezodpovězených odpovědí. Otázky s nízkou úspěšností jsou první kandidáti na přepsání zadání. Když po odevzdání změníte znění otázky, možnosti nebo správnou odpověď (nebo otázku odeberete), odpovědi zůstanou u znění, které studenti viděli: pod současným zněním stojí řádek <i>Dřívější znění</i> se svými pokusy a čísly, stejně i v části <b>Kvalita otázek</b>. Dělí je i přehození možností u otázky s výběrem, protože studentům se nemíchají. Změna pořadí otázek nebo bodů řádek nedělí. Je-li dřívějších znění víc, jsou očíslovaná. U dřívějšího znění stojí, co se od současného liší (například <i>změněno: správná odpověď, možnosti</i>). <b>Nejhorší otázka</b> na úvodní stránce se vybírá jen ze současných znění.",
             "meta": {},
             "items": []
           },

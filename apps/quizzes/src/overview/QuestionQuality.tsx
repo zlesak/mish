@@ -2,6 +2,7 @@ import { Fragment, useId, useState } from 'react';
 import type { QuizResultsOverview, QuizResultsOverviewQuestionsItem } from '@mish/api-client/assessment';
 import { useFormat, useTranslation } from '@mish/i18n';
 import { ScrollRegion } from '@mish/ui/scroll-region';
+import { EarlierMark } from './EarlierMark';
 import { DETAIL_MIN_STUDENTS, DISCRIMINATION_MIN_STUDENTS, discriminationLevel, numbered } from './quality';
 import styles from './Overview.module.css';
 
@@ -69,8 +70,14 @@ export default function QuestionQuality({ overview }: { overview: QuizResultsOve
             </tr>
           </thead>
           <tbody role="rowgroup">
-            {numbered(overview.questions).map(({ question, key, number, earlier, version }, index) => {
-              const isOpen = open.has(key);
+            {numbered(overview.questions).map(({ question, key, earlier, version }, index) => {
+              const { number } = question;
+              // Nothing to open where nobody met the wording in a first attempt, or the type has no detail.
+              const detailed =
+                question.firstCorrectShare !== undefined &&
+                question.type !== 'MATCHING' &&
+                question.type !== 'ORDERING';
+              const isOpen = detailed && open.has(key);
               const panelId = `quality-detail-${index}`;
               const analysed = question.analysedStudents ?? students;
               // One name of an earlier wording for the row, its button and the captions of its details.
@@ -84,7 +91,7 @@ export default function QuestionQuality({ overview }: { overview: QuizResultsOve
                   <tr role="row">
                     <th role="rowheader" scope="row">
                       <span className={styles.questionNumber}>{number}.</span> {question.questionText}
-                      {wording ? <span className={styles.earlier}> {wording}</span> : null}
+                      {wording ? <EarlierMark name={wording} changed={question.changed} /> : null}
                     </th>
                     <td role="cell" className={styles.number}>
                       <span className={styles.cellLabel} aria-hidden="true">
@@ -125,24 +132,26 @@ export default function QuestionQuality({ overview }: { overview: QuizResultsOve
                       {share(question.timedOutShare)}
                     </td>
                     <td role="cell">
-                      <button
-                        type="button"
-                        className={styles.toggle}
-                        aria-expanded={isOpen}
-                        aria-controls={isOpen ? panelId : undefined}
-                        aria-label={
-                          wording
-                            ? isOpen
-                              ? t('overview.quality.collapseEarlier', { number, wording })
-                              : t('overview.quality.expandEarlier', { number, wording })
-                            : isOpen
-                              ? t('overview.quality.collapse', { number })
-                              : t('overview.quality.expand', { number })
-                        }
-                        onClick={() => toggle(key)}
-                      >
-                        {t('overview.quality.details')}
-                      </button>
+                      {detailed ? (
+                        <button
+                          type="button"
+                          className={styles.toggle}
+                          aria-expanded={isOpen}
+                          aria-controls={isOpen ? panelId : undefined}
+                          aria-label={
+                            wording
+                              ? isOpen
+                                ? t('overview.quality.collapseEarlier', { number, wording })
+                                : t('overview.quality.expandEarlier', { number, wording })
+                              : isOpen
+                                ? t('overview.quality.collapse', { number })
+                                : t('overview.quality.expand', { number })
+                          }
+                          onClick={() => toggle(key)}
+                        >
+                          {t('overview.quality.details')}
+                        </button>
+                      ) : null}
                     </td>
                   </tr>
                   {isOpen ? (

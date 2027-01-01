@@ -3,6 +3,7 @@
 // time), so the service can stream a cursor through it without holding every result.
 // The question analysis (AN-020…AN-025, first attempt per student) is item-analysis.ts, merged in by `withAnalysis`.
 import { passPercentOf, shownPercent } from '@mish/quiz-core';
+import { differences, type Wording, type WordingPart } from './wording';
 import { analysisKey, type QuestionAnalysis, type WrongAnswer } from './item-analysis';
 
 export interface OverviewInput {
@@ -16,6 +17,7 @@ export interface OverviewInput {
     readonly outcome: 'correct' | 'incorrect' | 'unanswered';
     /** ASM-080: which wording the student answered (wording.ts). */
     readonly wording?: string;
+    readonly parts?: Wording['parts'];
     readonly question: {
       readonly questionText: string;
       readonly type: string;
@@ -33,8 +35,10 @@ export interface QuizResultsOverview {
   readonly distribution: readonly { fromPercent: number; toPercent: number; count: number }[];
   readonly questions: readonly {
     questionId: string;
+    number: number;
     wordingId: string;
     earlierWording: boolean;
+    changed?: WordingPart[];
     questionText: string;
     type: string;
     options?: { itemId: string; text: string }[];
@@ -100,11 +104,12 @@ interface WordingCounts {
   questionText: string;
   type: string;
   options: { itemId: string; text: string }[] | undefined;
+  parts: Wording['parts'] | undefined;
   at: number;
 }
 
 /** The quiz's questions now, in its order: id → the wording (wording.ts). */
-export type CurrentWordings = ReadonlyMap<string, string>;
+export type CurrentWordings = ReadonlyMap<string, Wording>;
 
 export class OverviewAccumulator {
   private count = 0;
@@ -137,6 +142,7 @@ export class OverviewAccumulator {
         questionText: item.question.questionText,
         type: item.question.type,
         options: undefined,
+        parts: item.parts,
         at: -Infinity,
       };
       q.results += 1;
@@ -164,6 +170,8 @@ export class OverviewAccumulator {
     const order = [...new Set([...(current?.keys() ?? []), ...latest, ...this.perQuestion.keys()])].filter((id) =>
       this.perQuestion.has(id),
     );
+    // A question's number in the quiz now; those it no longer has follow its last one.
+    const numbers = new Map([...new Set([...(current?.keys() ?? []), ...order])].map((id, i) => [id, i + 1] as const));
     return {
       quizId: this.quizId,
       quizName: this.latest?.name ?? null,
@@ -173,12 +181,20 @@ export class OverviewAccumulator {
       distribution: this.bands.map((count, i) => ({ fromPercent: i * 10, toPercent: (i + 1) * 10, count })),
       questions: order.flatMap((questionId) => {
         const wordings = [...this.perQuestion.get(questionId)!].sort(([, a], [, b]) => b.at - a.at);
-        const now = current === null ? wordings[0]![0] : current.get(questionId);
+        const newest = wordings[0]!;
+        const inNow = current?.get(questionId);
+        const now = current === null ? newest[0] : inNow?.id;
+        // What an earlier wording is compared with: the quiz's question, without the quiz the newest wording.
+        const parts = current === null ? newest[1].parts : inNow?.parts;
         wordings.sort(([a], [b]) => Number(b === now) - Number(a === now));
         return wordings.map(([wordingId, q]) => ({
           questionId,
+          number: numbers.get(questionId)!,
           wordingId,
           earlierWording: wordingId !== now,
+          ...(wordingId !== now && parts && q.parts
+            ? { changed: differences({ id: wordingId, parts: q.parts }, { id: now!, parts }) }
+            : {}),
           questionText: q.questionText,
           type: q.type,
           ...(q.options === undefined ? {} : { options: q.options }),

@@ -24,6 +24,7 @@ const base = {
 const questions = [
   {
     questionId: 'k1',
+    number: 1,
     questionText: 'Která kost je nejdelší?',
     type: 'SINGLE_CHOICE',
     options: [
@@ -44,6 +45,7 @@ const questions = [
   },
   {
     questionId: 'k2',
+    number: 2,
     questionText: 'Označte hlavici',
     type: 'TEXTURE_CLICK',
     resultCount: 12,
@@ -61,6 +63,7 @@ const questions = [
   },
   {
     questionId: 'k3',
+    number: 3,
     questionText: 'Popište sval',
     type: 'OPEN_TEXT',
     resultCount: 12,
@@ -199,10 +202,11 @@ describe('"Kvalita otázek"', () => {
       earlierWording: true,
       questionText: 'Která kost je nejkratší?',
       options: [{ itemId: 'o-1', text: 'Lýtková' }],
+      changed: ['CORRECT_ANSWER', 'OPTIONS'],
       analysedStudents: 4,
       wrongAnswers: [],
     };
-    setup({}, [now, before, { ...questions[2], wordingId: 'w3', earlierWording: false }]);
+    setup({}, [now, before, { ...questions[2], number: 2, wordingId: 'w3', earlierWording: false }]);
     const user = userEvent.setup();
     render(remote(i18n, '/quizzes/q1/results'));
     const quality = await screen.findByRole('table', { name: t('overview.quality.caption') });
@@ -211,6 +215,11 @@ describe('"Kvalita otázek"', () => {
       // The same number as the current wording, and it says that it is not that one.
       expect(old.textContent).toContain('1.');
       expect(old.textContent).toContain(t('overview.questions.earlier'));
+      expect(old.textContent).toContain(
+        t('overview.questions.changedParts', {
+          parts: `${t('overview.questions.part.CORRECT_ANSWER')}, ${t('overview.questions.part.OPTIONS')}`,
+        }),
+      );
       const current = within(table).getByRole('rowheader', { name: /nejdelší/ });
       expect(current.textContent).not.toContain(t('overview.questions.earlier'));
       expect(within(table).getByRole('rowheader', { name: /sval/ }).textContent).toContain('2.');
@@ -261,6 +270,17 @@ describe('"Kvalita otázek"', () => {
     expect(screen.getAllByRole('button', { expanded: true })).toHaveLength(1);
     expect(errors.mock.calls.filter((c) => String(c[0]).includes('same key'))).toEqual([]);
     errors.mockRestore();
+  });
+
+  it('offers no details where there would be nothing in them: no first attempt, or a type without any', async () => {
+    const { firstCorrectShare: _share, wrongAnswers: _wrong, ...unseen } = questions[0]!;
+    const matching = { ...questions[2], number: 2, type: 'MATCHING', wrongAnswers: [] };
+    setup({}, [unseen, matching, { ...questions[1], number: 3 }]);
+    render(remote(i18n, '/quizzes/q1/results'));
+    await screen.findByRole('table', { name: t('overview.quality.caption') });
+    expect(screen.queryByRole('button', { name: t('overview.quality.expand', { number: 1 }) })).toBeNull();
+    expect(screen.queryByRole('button', { name: t('overview.quality.expand', { number: 2 }) })).toBeNull();
+    expect(screen.getByRole('button', { name: t('overview.quality.expand', { number: 3 }) })).toBeTruthy();
   });
 
   it('without a changed question nothing is said about wordings', async () => {

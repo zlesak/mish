@@ -166,8 +166,14 @@ function compact(item: AnalysisItem): CompactItem {
  */
 export class FirstAttemptCollector {
   private readonly first = new Map<string, CompactResult>();
+  /** questionId → the keys of its wordings in any result, repeated attempts too: whether it is split (ASM-080). */
+  readonly wordings = new Map<string, Set<string>>();
 
   add(r: AnalysisInput): void {
+    for (const i of r.items) {
+      const keys = this.wordings.get(i.questionId) ?? new Set<string>();
+      this.wordings.set(i.questionId, keys.add(analysisKey(i.questionId, i.wording)));
+    }
     const created = r.created.getTime();
     const held = this.first.get(r.userId);
     if (
@@ -262,19 +268,23 @@ function countDetail(a: QuestionCounts, i: CompactItem, r: CompactResult): void 
 
 /**
  * For every wording the students it is analysed over (ASM-080): a question with one wording keeps everybody, as the
- * thresholds of AN-020…AN-023 say; a split one counts only the first attempts that contained this very wording.
+ * thresholds of AN-020…AN-023 say; a split one (`wordings`, of all results) counts only the first attempts that
+ * contained this very wording.
  */
-function populations(results: readonly CompactResult[]): (key: string, questionId: string) => readonly CompactResult[] {
-  const wordings = new Map<string, Set<string>>();
-  for (const r of results)
-    for (const i of r.items) wordings.set(i.questionId, (wordings.get(i.questionId) ?? new Set()).add(i.key));
+function populations(
+  results: readonly CompactResult[],
+  wordings: ReadonlyMap<string, ReadonlySet<string>>,
+): (key: string, questionId: string) => readonly CompactResult[] {
   return (key, questionId) =>
-    wordings.get(questionId)!.size === 1 ? results : results.filter((r) => r.items.some((i) => i.key === key));
+    (wordings.get(questionId)?.size ?? 0) > 1 ? results.filter((r) => r.items.some((i) => i.key === key)) : results;
 }
 
 /** The counting phase, over the first attempts in the collector's order: best first. */
-export function countQuestions(results: readonly CompactResult[]): AnalysisCounts {
-  const populationOf = populations(results);
+export function countQuestions(
+  results: readonly CompactResult[],
+  wordings: ReadonlyMap<string, ReadonlySet<string>> = new Map(),
+): AnalysisCounts {
+  const populationOf = populations(results, wordings);
   const groups = (population: readonly CompactResult[]) => {
     const n = population.length;
     const g = Math.max(1, Math.round(n * DISCRIMINATION_GROUP_SHARE));
@@ -348,5 +358,5 @@ export function shapeAnalysis({ enough, questions }: AnalysisCounts): Map<string
 }
 
 export function analyseQuestions(collector: FirstAttemptCollector): Map<string, QuestionAnalysis> {
-  return shapeAnalysis(countQuestions(collector.sorted()));
+  return shapeAnalysis(countQuestions(collector.sorted(), collector.wordings));
 }

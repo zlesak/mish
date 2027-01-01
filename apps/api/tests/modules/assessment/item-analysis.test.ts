@@ -509,6 +509,23 @@ describe('thresholds of a split question count only the first attempts with that
   });
 });
 
+describe('a question is split by any result, also a repeated one (ASM-080)', () => {
+  it('10 without the question, 1 first attempt with it who repeats with the new wording: the old row has 1', () => {
+    const old = { ...single('incorrect', 'w1'), wording: 'a' };
+    const rs = [
+      ...Array.from({ length: 10 }, (_, i) => result(`without${i}`, 100 - i, [])),
+      result('u', 50, [old], { created: 10 }),
+      result('u', 60, [{ ...single('incorrect', 'w1'), wording: 'b' }], { created: 20, attemptNumber: 2 }),
+    ];
+    for (const order of [rs, [...rs].reverse()])
+      expect(analyseRaw(order).get(analysisKey('q1', 'a'))).toMatchObject({
+        analysedStudents: 1,
+        discrimination: null,
+        wrongAnswers: [],
+      });
+  });
+});
+
 describe('the phases of the analysis', () => {
   const first = (rs: readonly AnalysisInput[]) => {
     const c = new FirstAttemptCollector();

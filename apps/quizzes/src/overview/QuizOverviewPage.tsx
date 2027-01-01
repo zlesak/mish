@@ -16,6 +16,7 @@ import { Skeleton } from '@mish/ui/skeleton';
 import { useViewer } from '../common/viewer';
 import { hrefs } from '../routes';
 import { useProblemText } from '../common/problem';
+import { EarlierMark } from './EarlierMark';
 import { numbered } from './quality';
 import styles from './Overview.module.css';
 import { UnavailablePage } from '@mish/remote-kit/unavailable-page';
@@ -306,17 +307,19 @@ function Overview({
               </tr>
             </thead>
             <tbody role="rowgroup">
-              {numbered(overview.questions).map(({ question, key, number, earlier, version }) => (
+              {numbered(overview.questions).map(({ question, key, earlier, version }) => (
                 <tr role="row" key={key}>
                   <th role="rowheader" scope="row">
-                    <span className={styles.questionNumber}>{number}.</span> {question.questionText}
+                    <span className={styles.questionNumber}>{question.number}.</span> {question.questionText}
                     {earlier ? (
-                      <span className={styles.earlier}>
-                        {' '}
-                        {version
-                          ? t('overview.questions.earlierNumbered', { version })
-                          : t('overview.questions.earlier')}
-                      </span>
+                      <EarlierMark
+                        name={
+                          version
+                            ? t('overview.questions.earlierNumbered', { version })
+                            : t('overview.questions.earlier')
+                        }
+                        changed={question.changed}
+                      />
                     ) : null}
                   </th>
                   <td role="cell">{typeLabel(question.type, t)}</td>

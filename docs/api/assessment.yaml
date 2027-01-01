@@ -1442,10 +1442,32 @@ components:
           items:
             type: object
             required:
-              [questionId, wordingId, earlierWording, questionText, type, resultCount, correctShare, unansweredShare]
+              - questionId
+              - number
+              - wordingId
+              - earlierWording
+              - questionText
+              - type
+              - resultCount
+              - correctShare
+              - unansweredShare
             properties:
               questionId:
                 $ref: './quiz.yaml#/components/schemas/QuestionId'
+              number:
+                type: integer
+                minimum: 1
+                description: |
+                  Pořadí otázky v kvízu, jak je teď; otázky z kvízu odebrané mají čísla za poslední jeho otázkou. U
+                  smazaného kvízu pořadí v tomto seznamu.
+              changed:
+                type: array
+                description: |
+                  Jen u dřívějšího znění otázky, kterou kvíz dál má (u smazaného kvízu proti naposledy viděnému): v čem se
+                  liší od současného (ASM-080). U jiného typu otázky jen `TYPE` a případně `QUESTION_TEXT`.
+                items:
+                  type: string
+                  enum: [TYPE, QUESTION_TEXT, HINT, OPTIONS, MODEL, CORRECT_ANSWER]
               wordingId:
                 type: string
                 maxLength: 64

@@ -17,55 +17,93 @@ const pairs = (map: Readonly<Record<string, string>> | undefined) =>
 const accepted = (list: readonly string[] | undefined, exact: boolean) =>
   sorted([...new Set((list ?? []).map((s) => foldAnswer(s, exact)))]);
 
-const idOf = (parts: readonly unknown[]) =>
-  createHash('sha256').update(JSON.stringify(parts)).digest('base64url').slice(0, 16);
+/** What a wording is made of, in the order a difference is said. */
+const PARTS = ['TYPE', 'QUESTION_TEXT', 'HINT', 'OPTIONS', 'MODEL', 'CORRECT_ANSWER'] as const;
+export type WordingPart = (typeof PARTS)[number];
+
+export interface Wording {
+  readonly id: string;
+  readonly parts: Readonly<Record<WordingPart, string>>;
+}
+
+function wording(
+  q: { readonly type: string; readonly questionText: string },
+  of: { hint?: string | undefined; options?: unknown; model?: unknown; answer: unknown },
+): Wording {
+  const parts = {
+    TYPE: q.type,
+    QUESTION_TEXT: q.questionText,
+    HINT: of.hint ?? '',
+    OPTIONS: JSON.stringify(of.options ?? null),
+    MODEL: JSON.stringify(of.model ?? null),
+    CORRECT_ANSWER: JSON.stringify(of.answer ?? null),
+  };
+  const id = createHash('sha256')
+    .update(JSON.stringify(PARTS.map((p) => parts[p])))
+    .digest('base64url')
+    .slice(0, 16);
+  return { id, parts };
+}
+
+/** What differs between two wordings of a question; of another type nothing but the text is comparable. */
+export function differences(was: Wording, is: Wording): WordingPart[] {
+  const compared: readonly WordingPart[] = was.parts.TYPE === is.parts.TYPE ? PARTS : ['TYPE', 'QUESTION_TEXT'];
+  return compared.filter((p) => was.parts[p] !== is.parts[p]);
+}
 
 /** Of a stored result item: the question as the student saw it and the key it was graded by. */
 export function wordingOfResult(item: {
   readonly question: StudentQuestion;
   readonly correctAnswer: CorrectAnswer;
   readonly textureAreas?: GradedItem['textureAreas'];
-}): string {
+}): Wording {
   const q = item.question;
   const key = item.correctAnswer;
-  const head = [q.type, q.questionText];
   switch (q.type) {
     case 'SINGLE_CHOICE':
-      return idOf([...head, inOrder(q.options), key.type === 'SINGLE_CHOICE' ? key.itemId : null]);
+      return wording(q, { options: inOrder(q.options), answer: key.type === 'SINGLE_CHOICE' ? key.itemId : null });
     case 'MULTIPLE_CHOICE':
-      return idOf([...head, inOrder(q.options), sorted(key.type === 'MULTIPLE_CHOICE' ? key.itemIds : [])]);
+      return wording(q, {
+        options: inOrder(q.options),
+        answer: sorted(key.type === 'MULTIPLE_CHOICE' ? key.itemIds : []),
+      });
     case 'OPEN_TEXT': {
       const k = key.type === 'OPEN_TEXT' ? key : undefined;
       const exact = k?.exactMatch === true;
-      return idOf([...head, q.placeholder ?? '', exact, accepted(k?.acceptableAnswers, exact)]);
+      return wording(q, { hint: q.placeholder, answer: [exact, accepted(k?.acceptableAnswers, exact)] });
     }
     case 'ORDERING':
-      return idOf([...head, byId(q.items), key.type === 'ORDERING' ? key.order : []]);
+      return wording(q, { options: byId(q.items), answer: key.type === 'ORDERING' ? key.order : [] });
     case 'MATCHING':
-      return idOf([...head, byId(q.leftItems), byId(q.rightItems), pairs(key.type === 'MATCHING' ? key.matches : {})]);
+      return wording(q, {
+        options: [byId(q.leftItems), byId(q.rightItems)],
+        answer: pairs(key.type === 'MATCHING' ? key.matches : {}),
+      });
     // The attempt letters the areas anew each time: the key is the area's stable id.
     case 'TEXTURE_CLICK':
-      return idOf([...head, q.model?.modelId, q.model?.textureId, item.textureAreas?.correct?.areaId ?? null]);
+      return wording(q, {
+        model: [q.model?.modelId, q.model?.textureId],
+        answer: item.textureAreas?.correct?.areaId ?? null,
+      });
   }
 }
 
 /** The same of the quiz's question now; a draft may hold an unfinished one, which matches nothing a student saw. */
-export function wordingOfQuestion(q: Question): string {
-  const head = [q.type, q.questionText];
+export function wordingOfQuestion(q: Question): Wording {
   switch (q.type) {
     case 'SINGLE_CHOICE':
-      return idOf([...head, inOrder(q.options), q.key?.correctItemId]);
+      return wording(q, { options: inOrder(q.options), answer: q.key?.correctItemId });
     case 'MULTIPLE_CHOICE':
-      return idOf([...head, inOrder(q.options), sorted(q.key?.correctItemIds)]);
+      return wording(q, { options: inOrder(q.options), answer: sorted(q.key?.correctItemIds) });
     case 'OPEN_TEXT': {
       const exact = q.key?.exactMatch === true;
-      return idOf([...head, q.placeholder ?? '', exact, accepted(q.key?.acceptableAnswers, exact)]);
+      return wording(q, { hint: q.placeholder, answer: [exact, accepted(q.key?.acceptableAnswers, exact)] });
     }
     case 'ORDERING':
-      return idOf([...head, byId(q.items), q.key?.correctOrder ?? []]);
+      return wording(q, { options: byId(q.items), answer: q.key?.correctOrder ?? [] });
     case 'MATCHING':
-      return idOf([...head, byId(q.leftItems), byId(q.rightItems), pairs(q.key?.correctMatches)]);
+      return wording(q, { options: [byId(q.leftItems), byId(q.rightItems)], answer: pairs(q.key?.correctMatches) });
     case 'TEXTURE_CLICK':
-      return idOf([...head, q.modelId, q.textureId, q.key?.areaId ?? null]);
+      return wording(q, { model: [q.modelId, q.textureId], answer: q.key?.areaId ?? null });
   }
 }
