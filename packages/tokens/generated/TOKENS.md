@@ -88,16 +88,18 @@ Zdroj: `packages/tokens/src/*.json`, generuje `pnpm --filter @mish/tokens genera
 
 ## size
 
-| Proměnná                   | Světlý   | Tmavý | Použití                                                                                  |
-| -------------------------- | -------- | ----- | ---------------------------------------------------------------------------------------- |
-| `--mish-size-target-min`   | `44px`   | —     | Minimal height of buttons and click targets (WCAG 2.5.8 needs 24 px; 44 px for tablets). |
-| `--mish-size-header`       | `60px`   | —     | Height of the one-row header: target-min and space-2 above and below.                    |
-| `--mish-size-stage-narrow` | `40svh`  | —     | Height of the scene below 1024 px, above the text.                                       |
-| `--mish-size-icon`         | `20px`   | —     | Icon inside text and buttons.                                                            |
-| `--mish-size-measure`      | `70ch`   | —     | Maximal width of study text.                                                             |
-| `--mish-size-content-max`  | `1200px` | —     | Maximal width of listings and forms (--content-max).                                     |
-| `--mish-size-dialog-max`   | `560px`  | —     | Maximal width of a dialog.                                                               |
-| `--mish-size-toast-max`    | `420px`  | —     | Maximal width of a toast.                                                                |
+| Proměnná                    | Světlý   | Tmavý | Použití                                                                                                         |
+| --------------------------- | -------- | ----- | --------------------------------------------------------------------------------------------------------------- |
+| `--mish-size-target-min`    | `44px`   | —     | Minimal height of buttons and click targets (WCAG 2.5.8 needs 24 px; 44 px for tablets).                        |
+| `--mish-size-control`       | `40px`   | —     | Height of the main and the ordinary button and of what stands in a row with them; 44 px for touch (global.css). |
+| `--mish-size-control-quiet` | `32px`   | —     | Height of a quiet button and of an icon button; 44 px for touch (global.css).                                   |
+| `--mish-size-header`        | `60px`   | —     | Height of the one-row header: target-min and space-2 above and below.                                           |
+| `--mish-size-stage-narrow`  | `40svh`  | —     | Height of the scene below 1024 px, above the text.                                                              |
+| `--mish-size-icon`          | `20px`   | —     | Icon inside text and buttons.                                                                                   |
+| `--mish-size-measure`       | `70ch`   | —     | Maximal width of study text.                                                                                    |
+| `--mish-size-content-max`   | `1200px` | —     | Maximal width of listings and forms (--content-max).                                                            |
+| `--mish-size-dialog-max`    | `560px`  | —     | Maximal width of a dialog.                                                                                      |
+| `--mish-size-toast-max`     | `420px`  | —     | Maximal width of a toast.                                                                                       |
 
 ## shadow
 

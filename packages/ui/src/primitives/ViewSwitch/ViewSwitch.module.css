@@ -1,0 +1,55 @@
+/* One whole: a tinted track, the chosen view raised in it. 32 px high with a mouse, each option 44 px for touch. */
+.switch {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--mish-border-width-strong);
+  padding: var(--mish-border-width-strong);
+  border-radius: var(--mish-radius-md);
+  background: var(--mish-color-surface-tint);
+}
+
+.option {
+  min-block-size: calc(var(--mish-size-control-quiet) - 2 * var(--mish-border-width-strong));
+  min-inline-size: calc(var(--mish-size-control-quiet) - 2 * var(--mish-border-width-strong));
+  padding-block: 0;
+  padding-inline: calc(var(--mish-space-3) - var(--mish-border-width-strong));
+  border: var(--mish-border-width-strong) solid transparent;
+  border-radius: var(--mish-radius-sm);
+  background: transparent;
+  color: var(--mish-color-ink);
+  font-family: var(--mish-text-label-family);
+  font-size: var(--mish-text-label-size);
+  font-weight: var(--mish-text-label-weight);
+  line-height: var(--mish-text-label-line-height);
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.option:hover {
+  background: var(--mish-color-surface);
+}
+
+.option[aria-pressed='true'] {
+  border-color: var(--mish-color-navy);
+  background: var(--mish-color-surface);
+  color: var(--mish-color-navy);
+}
+
+@media (any-pointer: coarse) {
+  .option {
+    min-block-size: var(--mish-size-target-min);
+    min-inline-size: var(--mish-size-target-min);
+  }
+}
+
+/* Forced colours draw every border, also the transparent ones: the chosen view takes the selection colours. */
+@media (forced-colors: active) {
+  /* stylelint-disable scale-unlimited/declaration-strict-value */
+  .option[aria-pressed='true'] {
+    forced-color-adjust: none;
+    border-color: highlight;
+    background: highlight;
+    color: highlighttext;
+  }
+  /* stylelint-enable scale-unlimited/declaration-strict-value */
+}

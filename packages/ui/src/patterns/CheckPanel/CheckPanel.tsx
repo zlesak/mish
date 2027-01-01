@@ -223,7 +223,7 @@ export function CheckPanel({
                 {item.link.label}
               </a>
             ) : (
-              <button type="button" onClick={item.link.onPress} className={styles.linkButton}>
+              <button type="button" onClick={item.link.onPress} className={styles.textButton}>
                 {item.link.label}
               </button>
             )}

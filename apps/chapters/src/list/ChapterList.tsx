@@ -15,7 +15,7 @@ import {
 import { useFormat, useTranslation } from '@mish/i18n';
 import type { RemoteAppProps } from '@mish/mf-config/contract';
 import { ModelPicture } from '@mish/remote-kit/model-picture';
-import { Button } from '@mish/ui/button';
+import { Button, linkButtonClass } from '@mish/ui/button';
 import { EmptyState } from '@mish/ui/empty-state';
 import { EntityList, EntityRow } from '@mish/ui/entity-row';
 import {
@@ -48,7 +48,6 @@ import {
   type ChapterFilters,
   type Scope,
 } from './filters';
-import links from '../common/links.module.css';
 import styles from './ChapterList.module.css';
 
 // The panel's fields (date fields, the model query) load on the first open of "Filtry", never with the listing: the
@@ -83,7 +82,7 @@ function Listing({ Page, basePath }: RemoteAppProps) {
   // Groups and "Zapsat se kódem" are in the remote courses since #457.
   const createLink = (
     <span className={styles.actions}>
-      <Link className={links.primaryLink} to={hrefs.create(basePath)} data-tour="chapters-create">
+      <Link className={linkButtonClass('primary')} to={hrefs.create(basePath)} data-tour="chapters-create">
         {t('list.create')}
       </Link>
       {moodleImport ? <ImportAction basePath={basePath} /> : null}

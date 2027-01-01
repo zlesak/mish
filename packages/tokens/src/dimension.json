@@ -33,6 +33,14 @@
       "$value": "44px",
       "$description": "Minimal height of buttons and click targets (WCAG 2.5.8 needs 24 px; 44 px for tablets)."
     },
+    "control": {
+      "$value": "40px",
+      "$description": "Height of the main and the ordinary button and of what stands in a row with them; 44 px for touch (global.css)."
+    },
+    "control-quiet": {
+      "$value": "32px",
+      "$description": "Height of a quiet button and of an icon button; 44 px for touch (global.css)."
+    },
     "header": {
       "$value": "60px",
       "$description": "Height of the one-row header: target-min and space-2 above and below."

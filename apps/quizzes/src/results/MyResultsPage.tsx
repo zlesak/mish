@@ -5,7 +5,7 @@ import { isApiError, MAX_SEARCH_TEXT, shortenQuery } from '@mish/api-client';
 import { useListQuizResults, type QuickQuizResult } from '@mish/api-client/assessment';
 import { useFormat, useTranslation } from '@mish/i18n';
 import type { RemotePageProps } from '@mish/mf-config/contract';
-import { Button } from '@mish/ui/button';
+import { Button, linkButtonClass } from '@mish/ui/button';
 import { EmptyState } from '@mish/ui/empty-state';
 import {
   FilterBar,
@@ -36,7 +36,6 @@ import {
 } from './filters';
 import { useScopeLists, type ScopeItem } from './scopeLists';
 import { useProblemText } from '../common/problem';
-import links from './links.module.css';
 import styles from './Results.module.css';
 
 // The panel's fields (date fields, the quiz and chapter queries) load on the first open of "Filtry", never with the
@@ -392,11 +391,11 @@ function ResultRow({
       </div>
       <div className={styles.actions}>
         {teacher && result.quizId && overviewReachable(result, viewer) ? (
-          <Link className={links.quietLink} to={hrefs.overview(basePath, result.quizId)}>
+          <Link className={linkButtonClass('secondary')} to={hrefs.overview(basePath, result.quizId)}>
             {t('results.overviewLink')}
           </Link>
         ) : null}
-        <Link className={links.quietLink} to={open}>
+        <Link className={linkButtonClass('secondary')} to={open}>
           {t('results.open')}
         </Link>
       </div>

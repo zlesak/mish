@@ -4,13 +4,12 @@ import { editorQuery, editorQueryKey, isApiError } from '@mish/api-client';
 import { getGetChapterQueryKey, useGetChapter } from '@mish/api-client/chapters';
 import { useTranslation } from '@mish/i18n';
 import type { RemoteAppProps } from '@mish/mf-config/contract';
-import { Button } from '@mish/ui/button';
+import { Button, linkButtonClass } from '@mish/ui/button';
 import { useCreatedForm } from '@mish/ui/leave-guard';
 import { usePageRetryFocus } from '@mish/ui/notification';
 import { failureKind, StatePage } from '@mish/remote-kit/state-page';
 import { Skeleton } from '@mish/ui/skeleton';
 import { UnavailablePage } from '@mish/remote-kit/unavailable-page';
-import links from '../common/links.module.css';
 import { useProblemText } from '../common/problem';
 import type { PublishChoice } from '../access/publish-choice';
 import { useViewer } from '../common/viewer';
@@ -57,7 +56,7 @@ export function ChapterEditorPage(props: RemoteAppProps) {
         Page={Page}
         error={query.error}
         focusHeading
-        classes={{ primary: links.primaryLink, secondary: links.quietLink }}
+        classes={{ primary: linkButtonClass('primary'), secondary: linkButtonClass('secondary') }}
         back={[{ to: hrefs.list(basePath), label: t('reader.backToList') }]}
       />
     );
@@ -92,7 +91,7 @@ export function ChapterEditorPage(props: RemoteAppProps) {
         focusHeading
         text={t('editor.notOwner.text')}
         actions={
-          <Link className={links.primaryLink} to={hrefs.detail(basePath, chapterId)}>
+          <Link className={linkButtonClass('primary')} to={hrefs.detail(basePath, chapterId)}>
             {t('editor.notOwner.back')}
           </Link>
         }

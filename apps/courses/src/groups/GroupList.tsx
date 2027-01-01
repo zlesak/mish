@@ -24,7 +24,7 @@ import {
 import { useTranslation } from '@mish/i18n';
 import { LeaveGuardDialog, useIsOpen, useLeaveGuard } from '@mish/ui/leave-guard';
 import type { RemoteAppProps } from '@mish/mf-config/contract';
-import { Button } from '@mish/ui/button';
+import { Button, linkButtonClass } from '@mish/ui/button';
 import { EmptyState } from '@mish/ui/empty-state';
 import { EntityList, EntityRow } from '@mish/ui/entity-row';
 import { LazyDialog, Notification, usePageRetryFocus } from '@mish/ui/notification';
@@ -39,7 +39,6 @@ import { SignedIn } from '../common/SignedIn';
 import { unanswered } from '../common/unanswered';
 import { useViewer } from '../common/viewer';
 import { hrefs } from '../routes';
-import links from '../common/links.module.css';
 import styles from './groups.module.css';
 
 const PAGE_SIZE = 20;
@@ -355,7 +354,7 @@ function Listing({ Page, basePath }: RemoteAppProps) {
           </>
         )}
         <p className={styles.back}>
-          <Link className={links.quietLink} to={hrefs.list(basePath)}>
+          <Link className={linkButtonClass('secondary')} to={hrefs.list(basePath)}>
             {t('list.back')}
           </Link>
         </p>
