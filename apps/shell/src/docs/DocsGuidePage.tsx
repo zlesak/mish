@@ -1,4 +1,5 @@
-import { Link } from 'react-router';
+import { useEffect } from 'react';
+import { Link, useLocation } from 'react-router';
 import { ContentView } from '@mish/content/react';
 import { useTranslation } from '@mish/i18n';
 import { MAIN_CONTENT_ID } from '@mish/ui/page';
@@ -70,6 +71,18 @@ export function DocsGuidePage({ guideId }: { guideId: string }) {
       fallbackToTarget: true,
     },
   );
+
+  // A link to a section (a hit of the search): the heading is there only once the guide is, after the navigation had
+  // already put the keyboard on the page.
+  const { hash } = useLocation();
+  const shown = !loading && !notFound && !failed;
+  useEffect(() => {
+    const heading = shown && hash ? document.getElementById(hash.slice(1)) : null;
+    if (!heading) return;
+    heading.setAttribute('tabindex', '-1');
+    heading.focus({ preventScroll: true });
+    heading.scrollIntoView({ block: 'start' });
+  }, [shown, hash]);
 
   if (loading)
     return (

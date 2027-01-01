@@ -38,6 +38,8 @@ export interface ReaderTextProps {
   /** The areas of the model on screen: the text is drawn again with them. */
   areas: readonly ViewerArea[];
   articleRef: RefObject<HTMLDivElement | null>;
+  /** The arrival named no place: the word of `?q=` is searched and gone to (#1058). */
+  searchFromAddress?: boolean;
   /** What stands for the model when there is one column (ReaderColumns). */
   inline: ReactNode;
   /** Said under the subchapter's text, above "Předchozí / Další". */
@@ -69,7 +71,7 @@ export function ReaderText(props: ReaderTextProps) {
   const tocPanelRef = useRef<HTMLDivElement>(null);
   const [tocOpen, setTocOpen] = useState(false);
   // The text re-renders with the step and the areas (area links): the search takes its ranges from it again.
-  const found = useChapterSearch(articleRef, current, reveal, areas);
+  const found = useChapterSearch(articleRef, current, reveal, areas, props.searchFromAddress);
   const search = found.query;
 
   const number = subchapterNumber(steps, current);

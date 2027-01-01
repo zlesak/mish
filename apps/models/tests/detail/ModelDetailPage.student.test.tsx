@@ -121,6 +121,31 @@ describe('model detail for a student', () => {
     expect(await screen.findByText(i18n.t('models:detail.quizzesShown', { shown: 1, count: 130 }))).toBeTruthy();
   });
 
+  it('#1058: a link to an area the model no longer has: the model opens and says so', async () => {
+    const usual = api.getMockImplementation()!;
+    onTestFinished(() => void api.mockImplementation(usual));
+    api.mockImplementation(async (input, init) =>
+      new URL(String(input), 'https://app').pathname === '/api/models/m2'
+        ? json({
+            id: 'm2',
+            name: 'Pánev',
+            state: 'published',
+            processingState: 'ready',
+            version: 1,
+            model: { id: 'file' },
+            otherTextures: [{ id: 't1', textureFileId: 'f1', csvContent: '#ff0000;Caput' }],
+          })
+        : usual(input, init),
+    );
+    render(remote(i18n, '/models/m2?area=Collum'));
+    const gone = i18n.t('models:detail.areaGone', { area: 'Collum' });
+    expect((await screen.findByText(gone, { exact: false })).textContent).toContain('Collum');
+    cleanup();
+    render(remote(i18n, '/models/m2?area=Caput'));
+    await screen.findByRole('heading', { level: 1, name: 'Pánev' });
+    expect(screen.queryByText(i18n.t('models:detail.areaGone', { area: 'Caput' }), { exact: false })).toBeNull();
+  });
+
   it('#657: while the files are processed it only says so, nothing about publishing', async () => {
     render(remote(i18n, '/models/m6'));
     expect(await screen.findByText(i18n.t('models:detail.processingTextReader'))).toBeTruthy();

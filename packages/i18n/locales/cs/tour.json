@@ -18,7 +18,8 @@
   "steps": {
     "welcome": {
       "title": "Vítejte v MISH",
-      "body": "V několika krocích vám ukážeme, kde co najdete. Nic se přitom nemění; prohlídku ukončíte tlačítkem Ukončit nebo klávesou Esc."
+      "body": "V několika krocích vám ukážeme, kde co najdete. Nic se přitom nemění; prohlídku ukončíte tlačítkem Ukončit nebo klávesou Esc.",
+      "bodyTouch": "V několika krocích vám ukážeme, kde co najdete. Nic se přitom nemění; prohlídku ukončíte tlačítkem Ukončit prohlídku."
     },
     "nav": {
       "title": "Hlavní navigace",
@@ -66,7 +67,8 @@
     },
     "model3d": {
       "title": "3D model",
-      "body": "V kapitole nebo u modelu jím otáčíte tažením myši nebo šipkami. Popisky ukážou oblasti, kliknutím oblast vyberete."
+      "body": "V kapitole nebo u modelu jím otáčíte tažením myši nebo šipkami. Popisky ukážou oblasti, kliknutím oblast vyberete.",
+      "bodyTouch": "V kapitole nebo u modelu jím otáčíte tažením prstu, dvěma prsty ho posouváte a přibližujete. Popisky ukážou oblasti, klepnutím oblast vyberete."
     },
     "quizStart": {
       "title": "Kvíz",

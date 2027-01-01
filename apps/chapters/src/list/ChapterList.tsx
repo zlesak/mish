@@ -25,7 +25,7 @@ import { useProblemText } from '../common/problem';
 import { SignedIn } from '../common/SignedIn';
 import { useViewer } from '../common/viewer';
 import { ImportAction, useMoodleImport } from '../import/ImportAction';
-import { hrefs } from '../routes';
+import { hrefs, SEARCH_PARAM } from '../routes';
 import {
   filterSchema,
   listParams,
@@ -214,6 +214,7 @@ function Listing({ Page, basePath }: RemoteAppProps) {
               // Whose it is and what one may do with it: said to a teacher; the admin may do everything.
               explain={teacher && !viewer.isAdmin}
               progress={progressOf(chapter.id ?? '')}
+              searched={values.q}
             />
           ))}
         </EntityList>
@@ -367,6 +368,7 @@ function ChapterRow({
   staff,
   explain,
   progress,
+  searched,
 }: {
   chapter: QuickChapter;
   basePath: string;
@@ -374,6 +376,7 @@ function ChapterRow({
   staff: boolean;
   explain: boolean;
   progress: RowProgress | null;
+  searched: string;
 }) {
   const { t } = useTranslation('chapters');
   const format = useFormat();
@@ -392,7 +395,14 @@ function ChapterRow({
           <ModelPicture modelId={chapter.mainModelId} pictureId={chapter.mainModelPictureId} />
         ) : undefined
       }
-      title={<Link to={hrefs.detail(basePath, chapter.id ?? '')}>{name}</Link>}
+      // #1058: the reader searches the word of the list again (`?q=`, PV-11).
+      title={
+        <Link
+          to={`${hrefs.detail(basePath, chapter.id ?? '')}${searched ? `?${SEARCH_PARAM}=${encodeURIComponent(searched)}` : ''}`}
+        >
+          {name}
+        </Link>
+      }
       badges={[
         teacher ? (
           <StatusBadge
