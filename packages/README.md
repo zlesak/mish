@@ -104,8 +104,9 @@ Sdílené knihovny monorepa.
   modul MF).
 - `remote-kit/` (`@mish/remote-kit`, #551): co remoty kolem svých dat dělají stejně: kdo se dívá
   (`./viewer`: `useViewer`, `managesOwned`), stránka jen pro přihlášené (`./sign-in-gate`: `SignInGate`), stav a
-  stránka z URL výpisu a zapamatovaná volba Moje / Vše (`./listing`) a postup změny vlastníka (`./owner-change`:
-  `useOwnerChange`, ztracená odpověď, přečtení stavu, konflikt). Texty, filtry, volání API a dialogy zůstávají v
+  stránka z URL výpisu a zapamatovaná volba Moje / Vše (`./listing`), tělo stránek se seznamem (`./use-listing`:
+  `useListing`, `useSeenAuthors`, `filterChips`; `./listing-body`: `ListingBody`) a postup změny vlastníka (`./owner-change`:
+  `useOwnerChange`, ztracená odpověď, přečtení stavu, konflikt). Texty, filtry, volání API, řádky seznamu a dialogy zůstávají v
   remotech. Přibalí si ho každý remote, který ho použije (není sdílený modul MF).
 
 ## Konvence
