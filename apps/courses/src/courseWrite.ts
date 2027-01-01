@@ -12,12 +12,12 @@ import {
   type CourseInput,
 } from '@mish/api-client/courses';
 import type { TFunction } from '@mish/i18n';
-import { storeItem } from '@mish/remote-kit/store-item';
+import { warnLeftStore } from '@mish/remote-kit/save';
+import { storeItem, type StoreOutcome } from '@mish/remote-kit/store-item';
 import type { useLeaveGuard } from '@mish/ui/leave-guard';
 import { SAME_PAGE_STATE } from '@mish/ui/page';
 import { showToast } from '@mish/ui/toast';
 import { dropCourseCopies, reloadCourse, reloadCourseLists } from './common/copies';
-import { unanswered } from './common/unanswered';
 import type { EditorChapter } from './order';
 import { hrefs } from './routes';
 
@@ -130,21 +130,26 @@ async function saved(ctx: CourseWrite, course: Course, { id, over, title, name }
   await reloadCourse(ctx.queryClient, id);
 }
 
+type Failed = Extract<StoreOutcome<Course>, { sent: boolean }>;
+
 /** Nothing was stored, or it is not known. `target`: the course the text was to be stored over, if there is one. */
-function failed(ctx: CourseWrite, error: unknown, target: Course | null, name: string) {
+function failed(ctx: CourseWrite, outcome: Failed, target: Course | null, name: string) {
   const { t } = ctx;
+  const { error } = outcome;
   const conflicted = isApiError(error) && error.code === 'VERSION_CONFLICT';
   if (!ctx.isOpen()) {
-    const title = target?.id
-      ? unanswered(error)
-        ? t('courses:left.saveUnknown')
-        : conflicted
-          ? t('courses:left.saveConflict')
-          : t('courses:left.notSaved')
-      : unanswered(error)
-        ? t('courses:left.createUnknown')
-        : t('courses:left.notCreated');
-    showToast({ tone: 'warning', title, description: name });
+    const texts = target?.id
+      ? {
+          notSaved: t('courses:left.notSaved'),
+          saveUnknown: t('courses:left.saveUnknown'),
+          saveConflict: t('courses:left.saveConflict'),
+        }
+      : {
+          notSaved: t('courses:left.notCreated'),
+          saveUnknown: t('courses:left.createUnknown'),
+          saveConflict: t('courses:left.notCreated'),
+        };
+    warnLeftStore(outcome, texts, name);
   } else if (conflicted && target?.id) {
     // The typed text stays; the dialog offers the other editor's course.
     ctx.setConflict(true);
@@ -188,7 +193,7 @@ export async function writeCourse(ctx: CourseWrite, input: CourseInput) {
     },
   });
   const target = course ?? older ?? null;
-  if (!outcome.stored) return failed(ctx, outcome.error, target, input.name);
+  if (!outcome.stored) return failed(ctx, outcome, target, input.name);
   // A repeated create: the course as read holds what others changed since.
   if (!target) return created(ctx, outcome.read ?? outcome.stored, input.name);
   const title = older ? ctx.t('courses:editor.created') : ctx.t('courses:editor.saved');

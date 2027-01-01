@@ -110,7 +110,7 @@
             "items": []
           },
           {
-            "content": "<b>Otevřená odpověď</b>: zadejte jednu či více uznávaných odpovědí. Pokud zapnete <b>Přesná shoda</b>, rozlišuje se velikost písmen; diakritika rozhoduje vždy.",
+            "content": "<b>Otevřená odpověď</b>: zadejte jednu či více uznávaných odpovědí. Pokud zapnete <b>Přesná shoda</b>, rozlišuje se velikost písmen; diakritika rozhoduje vždy. Do pole <b>Nápověda studentovi k odpovědi</b> můžete napsat třeba jednotku nebo jazyk odpovědi (nepovinné); student ji čte nad polem pro odpověď, proto do ní nepište správnou odpověď. Když nápověda některou uznávanou odpověď obsahuje, <b>Kontrola</b> na to upozorní; uložení ani publikování to nebrání.",
             "meta": {},
             "items": []
           },

@@ -7,6 +7,7 @@ import { useTranslation } from '@mish/i18n';
 import { DeleteDialog } from '@mish/remote-kit/delete-dialog';
 import { LeaveGuardDialog, useIsOpen, useLeaveGuard } from '@mish/ui/leave-guard';
 import type { RemoteAppProps } from '@mish/mf-config/contract';
+import { warnLeftStore } from '@mish/remote-kit/save';
 import { failureKind, StatePage } from '@mish/remote-kit/state-page';
 import { Button, linkButtonClass } from '@mish/ui/button';
 import { Notification, usePageRetryFocus } from '@mish/ui/notification';
@@ -216,7 +217,16 @@ function Detail({ Page, basePath, group, stale }: RemoteAppProps & { group: Grou
     try {
       const input = { name: trimmed, description: description.trim() || null };
       const opened = covered ? newer.version : base.version;
-      const stored = await writeGroup({ group, version: opened, input, lostRef });
+      const warnLeft = (failed: Parameters<typeof warnLeftStore>[0]) => {
+        if (isOpen()) return;
+        const texts = {
+          notSaved: t('left.notSaved'),
+          saveUnknown: t('left.saveUnknown'),
+          saveConflict: t('left.saveConflict'),
+        };
+        warnLeftStore(failed, texts, trimmed);
+      };
+      const stored = await writeGroup({ group, version: opened, input, lostRef, onFailed: warnLeft });
       const saved = fieldsOf(stored);
       // The heading takes the answer: it must not show the old name while the group is read again.
       queryClient.setQueryData<Group>(getGetGroupQueryKey(groupId), (old) =>
@@ -231,14 +241,9 @@ function Detail({ Page, basePath, group, stale }: RemoteAppProps & { group: Grou
       showToast({ tone: 'success', title: t('detail.edit.done'), ...(isOpen() ? null : { description: trimmed }) });
       await reload();
     } catch (error) {
-      if (!isOpen()) {
-        const title = unanswered(error)
-          ? t('left.saveUnknown')
-          : isApiError(error) && error.code === 'VERSION_CONFLICT'
-            ? t('left.saveConflict')
-            : t('left.notSaved');
-        showToast({ tone: 'warning', title, description: trimmed });
-      } else if (isApiError(error) && error.code === 'VERSION_CONFLICT') {
+      // A page that was left has had its warning.
+      if (!isOpen()) return;
+      if (isApiError(error) && error.code === 'VERSION_CONFLICT') {
         // As the editors of quizzes, chapters and models: the typed text stays until the author asks for the stored one.
         setConflict(true);
         // Not awaited: the save is over, and leaving asks again at once.

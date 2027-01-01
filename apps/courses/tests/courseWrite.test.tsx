@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 // Storing a course (#1009): a create without an answer, repeated, and the course the server then holds.
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { getAuthClient } from '@mish/auth';
 import type { I18n } from '@mish/i18n';
 import { showToast } from '@mish/ui/toast';
 import { fakeAuth, tokensFor } from './auth';
@@ -153,6 +154,47 @@ describe('a create without an answer, repeated', () => {
         description: 'Hlava a krk',
       }),
     );
+  });
+});
+
+/** #1050: the author closes the dialog of the ended sign-in, so the waiting request gets its 401; then signs in again. */
+async function giveUpSigningIn() {
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  getAuthClient().dismissReauthentication();
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  await fakeAuth(tokensFor('alice-sub', ['student', 'teacher'], 'alice')).restore();
+}
+
+describe('left while the repeated create is on the way (#1050)', () => {
+  const signedOut = () => json({ type: 'x', title: 'x', status: 401, code: 'UNAUTHENTICATED' }, 401);
+  it.each(['POST', 'GET'])('signed out on its %s: not known', async (method) => {
+    const { again } = await lostCreate();
+    const usual = fetchSpy.getMockImplementation()!;
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    fetchSpy.mockImplementation(async (input, init) => {
+      const path = new URL(String(input), 'https://app').pathname;
+      const now = init?.method ?? 'GET';
+      if (now === 'POST') await held;
+      return now === method && path.startsWith('/api/courses') ? signedOut() : usual(input, init);
+    });
+    try {
+      await again();
+      await act(async () => void (await goTo('/courses')));
+      await waitFor(() => expect(currentLocation()).toBe('/courses'));
+      vi.mocked(showToast).mockClear();
+      await act(async () => {
+        release();
+        await giveUpSigningIn();
+      });
+      await waitFor(() =>
+        expect(vi.mocked(showToast).mock.calls).toEqual([
+          [{ tone: 'warning', title: t('left.createUnknown'), description: 'Hlava' }],
+        ]),
+      );
+    } finally {
+      fetchSpy.mockImplementation(usual);
+    }
   });
 });
 

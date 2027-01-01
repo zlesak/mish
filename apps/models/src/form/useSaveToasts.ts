@@ -1,6 +1,6 @@
 import { isApiError, isUnanswered } from '@mish/api-client';
 import { useTranslation } from '@mish/i18n';
-import { toastSaved, warnLeft, warnLeftSave } from '@mish/remote-kit/save';
+import { toastSaved, warnLeft, warnLeftStore } from '@mish/remote-kit/save';
 
 /** The messages of a save that no notice of the form can carry: it succeeded, or the form was left meanwhile. */
 export function useSaveToasts(name: string, isOpen: () => boolean) {
@@ -11,11 +11,9 @@ export function useSaveToasts(name: string, isOpen: () => boolean) {
 
   return {
     toastLeft,
-    /** `sent` = the write itself left the browser. */
-    warnNotSaved: (error: unknown, sent: boolean) =>
-      warnLeftSave(
-        error,
-        sent,
+    warnNotSaved: (failed: Parameters<typeof warnLeftStore>[0]) =>
+      warnLeftStore(
+        failed,
         {
           notSaved: t('form.left.notSaved'),
           saveUnknown: t('form.left.saveUnknown'),

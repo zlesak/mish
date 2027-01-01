@@ -373,6 +373,11 @@ fieldset.card {
   font-weight: var(--mish-text-label-weight);
 }
 
+.teacherHint {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
 .input {
   min-inline-size: 0;
   min-block-size: var(--mish-size-target-min);

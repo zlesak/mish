@@ -635,7 +635,9 @@ export const CreateQuizBody = zod
                     .string()
                     .max(createQuizBodyQuestionsItemThreeOneTwoPlaceholderMax)
                     .default(createQuizBodyQuestionsItemThreeOneTwoPlaceholderDefault)
-                    .describe('Nápověda v poli pro odpověď.'),
+                    .describe(
+                      'Nápověda učitele k odpovědi (prostý text); student ji čte u pole odpovědi. Není součástí klíče.',
+                    ),
                 }),
               )
               .and(
@@ -1325,7 +1327,9 @@ export const CreateQuizResponse = zod
                     .string()
                     .max(createQuizResponseTwoQuestionsItemThreeOneTwoPlaceholderMax)
                     .default(createQuizResponseTwoQuestionsItemThreeOneTwoPlaceholderDefault)
-                    .describe('Nápověda v poli pro odpověď.'),
+                    .describe(
+                      'Nápověda učitele k odpovědi (prostý text); student ji čte u pole odpovědi. Není součástí klíče.',
+                    ),
                 }),
               )
               .and(
@@ -2000,7 +2004,9 @@ export const GetQuizResponse = zod
                     .string()
                     .max(getQuizResponseTwoQuestionsItemThreeTwoPlaceholderMax)
                     .default(getQuizResponseTwoQuestionsItemThreeTwoPlaceholderDefault)
-                    .describe('Nápověda v poli pro odpověď.'),
+                    .describe(
+                      'Nápověda učitele k odpovědi (prostý text); student ji čte u pole odpovědi. Není součástí klíče.',
+                    ),
                 }),
               )
               .and(
@@ -2569,7 +2575,9 @@ export const UpdateQuizBody = zod
                     .string()
                     .max(updateQuizBodyOneQuestionsItemThreeOneTwoPlaceholderMax)
                     .default(updateQuizBodyOneQuestionsItemThreeOneTwoPlaceholderDefault)
-                    .describe('Nápověda v poli pro odpověď.'),
+                    .describe(
+                      'Nápověda učitele k odpovědi (prostý text); student ji čte u pole odpovědi. Není součástí klíče.',
+                    ),
                 }),
               )
               .and(
@@ -3272,7 +3280,9 @@ export const UpdateQuizResponse = zod
                     .string()
                     .max(updateQuizResponseTwoQuestionsItemThreeOneTwoPlaceholderMax)
                     .default(updateQuizResponseTwoQuestionsItemThreeOneTwoPlaceholderDefault)
-                    .describe('Nápověda v poli pro odpověď.'),
+                    .describe(
+                      'Nápověda učitele k odpovědi (prostý text); student ji čte u pole odpovědi. Není součástí klíče.',
+                    ),
                 }),
               )
               .and(
@@ -4175,7 +4185,9 @@ export const GetQuizWithAnswersResponse = zod
                     .string()
                     .max(getQuizWithAnswersResponseTwoQuestionsItemThreeOneTwoPlaceholderMax)
                     .default(getQuizWithAnswersResponseTwoQuestionsItemThreeOneTwoPlaceholderDefault)
-                    .describe('Nápověda v poli pro odpověď.'),
+                    .describe(
+                      'Nápověda učitele k odpovědi (prostý text); student ji čte u pole odpovědi. Není součástí klíče.',
+                    ),
                 }),
               )
               .and(

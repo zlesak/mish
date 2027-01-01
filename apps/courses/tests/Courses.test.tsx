@@ -10,6 +10,7 @@ import { focusManager } from '@tanstack/react-query';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getGetCourseQueryKey } from '@mish/api-client/courses';
 import { COURSE_PROGRESS_KEY } from '@mish/course-context';
+import { getAuthClient } from '@mish/auth';
 import type { I18n } from '@mish/i18n';
 import { LEAVE_GUARD_CHECK_EVENT } from '@mish/ui/leave-guard';
 import { showToast } from '@mish/ui/toast';
@@ -1270,6 +1271,14 @@ describe('#441 a successful "Zkusit znovu" of the course grants keeps the keyboa
   });
 });
 
+/** #1050: the author closes the dialog of the ended sign-in, so the waiting request gets its 401; then signs in again. */
+async function giveUpSigningIn() {
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  getAuthClient().dismissReauthentication();
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  await fakeAuth(tokensFor('alice-sub', ['student', 'teacher'], 'Alice Učitelová')).restore();
+}
+
 describe('a request that ends after the author left the page (#584)', () => {
   const lost = () => {
     throw new TypeError('Failed to fetch');
@@ -1291,7 +1300,7 @@ describe('a request that ends after the author left the page (#584)', () => {
     vi.mocked(showToast).mockClear();
     await act(async () => {
       release(answer);
-      await new Promise((resolve) => setTimeout(resolve, 50));
+      await giveUpSigningIn();
     });
     fetchSpy.mockImplementation(real);
   }
@@ -1338,7 +1347,23 @@ describe('a request that ends after the author left the page (#584)', () => {
     expect(toasts()).toStrictEqual(toast('success', key, method === 'PUT' ? 'Mozek 2' : 'Mozek'));
   });
 
+  /** #1050: the save gets no answer and the check of it meets the ended sign-in. */
+  const lostThenSignedOut = () => {
+    fetchSpy.mockImplementation(async () => problem(401, 'UNAUTHENTICATED'));
+    return lost();
+  };
+
   it.each([
+    [
+      'a create already done, not named',
+      'POST',
+      '/api/courses',
+      create,
+      () => problem(409, 'REQUEST_ALREADY_DONE'),
+      'left.createUnknown',
+      'Hlava',
+    ],
+    ['a lost save, then signed out', 'PUT', '/api/courses/K', save, lostThenSignedOut, 'left.saveUnknown', 'Mozek 2'],
     ['a refused create', 'POST', '/api/courses', create, () => problem(422, 'X'), 'left.notCreated', 'Hlava'],
     ['a lost create', 'POST', '/api/courses', create, lost, 'left.createUnknown', 'Hlava'],
     ['a refused save', 'PUT', '/api/courses/K', save, () => problem(422, 'X'), 'left.notSaved', 'Mozek 2'],

@@ -6,8 +6,7 @@ import { queryValues } from '../../shared/query-values';
 
 /**
  * The quiz resource (docs/api/quiz.yaml, ADR 0006 R40–R43, R49). The stored questions are the normalized and valid
- * `@mish/quiz-core` questions WITH the answer key (`key`), plus the contract's `placeholder` of an open question,
- * which quiz-core does not model (main 30. 11.). Collections carry the module prefix (AR-02).
+ * `@mish/quiz-core` questions WITH the answer key (`key`). Collections carry the module prefix (AR-02).
  *
  * Key safety (S1, S2, S11): only `toWithAnswersView` serializes the key and the author order; `toQuizView` builds the
  * key-free questions by whitelist and orders ordering items and the matching right column by itemId (QZ-045);
@@ -23,9 +22,6 @@ export const CHAPTER_GUARDS_COLLECTION = 'quizzes_chapters';
 
 export type PublicationState = 'draft' | 'published';
 
-/** A stored question: quiz-core's, an open question may carry its placeholder (≤ 500, plain text). */
-export type StoredQuestion = Question & { readonly placeholder?: string };
-
 export interface QuizDocument {
   _id: string;
   name: string;
@@ -38,7 +34,7 @@ export interface QuizDocument {
   timeLimit: number;
   maxAttempts: number | null;
   showCorrectAnswers: boolean;
-  questions: StoredQuestion[];
+  questions: Question[];
   /** Derived (quizModelIds): models of the texture questions, distinct, in question order. */
   modelIds: string[];
   questionCount: number;
@@ -94,14 +90,8 @@ export function toCoreQuiz(doc: QuizDocument): Quiz {
     timeLimit: doc.timeLimit,
     maxAttempts: doc.maxAttempts,
     showCorrectAnswers: doc.showCorrectAnswers,
-    questions: doc.questions.map(stripPlaceholder),
+    questions: doc.questions,
   };
-}
-
-function stripPlaceholder(q: StoredQuestion): Question {
-  if (q.type !== 'OPEN_TEXT' || q.placeholder === undefined) return q;
-  const { placeholder: _placeholder, ...rest } = q;
-  return rest;
 }
 
 // ------------------------------------------------------------------------------------------------------------- views
@@ -159,7 +149,7 @@ const byItemId = (list: readonly Item[]): Item[] =>
   copyItems(list).sort((a, b) => (a.itemId < b.itemId ? -1 : a.itemId > b.itemId ? 1 : 0));
 
 /** `Question` of quiz.yaml (getQuiz): no key, ordering items and the matching right column sorted by itemId. */
-export function questionWithoutKey(q: StoredQuestion): Record<string, unknown> {
+export function questionWithoutKey(q: Question): Record<string, unknown> {
   const base = { questionId: q.questionId, type: q.type, questionText: q.questionText, points: q.points };
   switch (q.type) {
     case 'SINGLE_CHOICE':
@@ -178,7 +168,7 @@ export function questionWithoutKey(q: StoredQuestion): Record<string, unknown> {
 }
 
 /** `QuestionWithKey` of quiz.yaml (owner and admin): author order and the key with its `type`. */
-export function questionWithKey(q: StoredQuestion): Record<string, unknown> {
+export function questionWithKey(q: Question): Record<string, unknown> {
   const base = { questionId: q.questionId, type: q.type, questionText: q.questionText, points: q.points };
   switch (q.type) {
     case 'SINGLE_CHOICE':

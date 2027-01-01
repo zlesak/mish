@@ -51,6 +51,7 @@
     "goTo": "Go to",
     "checkingModels": "Checking the models of questions with an area on the model…",
     "publishOnly": "Cannot be published: {text}",
+    "hintHasAnswer": "Question {n, number}: the hint to the student contains an accepted answer.",
     "severity": {
       "error": "Error:",
       "warning": "Warning:",
@@ -190,8 +191,8 @@
     "correctMultiple": "Correct option {n, number}"
   },
   "open": {
-    "placeholder": "Hint in the field (placeholder)",
-    "placeholderHint": "Optional. The student sees it in the empty field.",
+    "placeholder": "Hint to the student for the answer",
+    "placeholderHint": "Optional. The student reads it above the answer field, for example which unit or language to answer in. Do not write the correct answer in it.",
     "answers": "Accepted answers",
     "answer": "Accepted answer {n, number}",
     "exact": "Exact match (distinguish upper and lower case)",
