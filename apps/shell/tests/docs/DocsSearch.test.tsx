@@ -220,6 +220,16 @@ describe('search in the text of the guides', () => {
     await waitFor(() => expect(where()).toBe('/help'));
   });
 
+  it('keeps the caret while typing in the middle of the query', async () => {
+    const field = (await page(null, '/help?q=skupiny')) as HTMLInputElement;
+    field.focus();
+    field.setSelectionRange(3, 3);
+    fireEvent.input(field, { target: { value: 'skuXpiny', selectionStart: 4, selectionEnd: 4 } });
+    await waitFor(() => expect(where()).toBe('/help?q=skuXpiny'));
+    expect(field.value).toBe('skuXpiny');
+    expect(field.selectionStart).toBe(4);
+  });
+
   it('takes the search from a shared address, cut when overlong, and empties it with a link to the page', async () => {
     await page(null, `/help?q=${'a'.repeat(5000)}&area=nonsense`);
     expect(value()).toHaveLength(200);

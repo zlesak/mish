@@ -3,7 +3,6 @@ import { Link, useSearchParams } from 'react-router';
 import { useTranslation } from '@mish/i18n';
 import { EmptyState } from '@mish/ui/empty-state';
 import { EntityList, EntityRow } from '@mish/ui/entity-row';
-import { useDebouncedDraft } from '@mish/ui/filter-bar';
 import { TextField } from '@mish/ui/text-field';
 import { Button } from '@mish/ui/button';
 import { MAIN_CONTENT_ID } from '@mish/ui/page';
@@ -14,6 +13,7 @@ import { ShellPage } from '../layout/ShellPage';
 import { LoadingStatus } from '../layout/PageLoading';
 import { docsAreas, normalizeRole, type DocsArea, type DocsEntry } from './guide';
 import { MAX_QUERY_LENGTH, queryWords, searchGuides } from './search';
+import { useAddressDraft } from './useAddressDraft';
 import { useGuideTexts } from './useGuideTexts';
 import { useVisibleEntries } from './useVisibleEntries';
 import styles from './Docs.module.css';
@@ -48,11 +48,8 @@ function useSearchAddress() {
       },
       { replace: true },
     );
-  // The field keeps its own text and caret: the address follows it in a transition.
-  const [query, type] = useDebouncedDraft(
-    (params.get('q') ?? '').slice(0, MAX_QUERY_LENGTH),
-    (value) => write('q', value),
-    0,
+  const [query, type] = useAddressDraft((params.get('q') ?? '').slice(0, MAX_QUERY_LENGTH), (value) =>
+    write('q', value),
   );
   return {
     query,
