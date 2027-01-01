@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type RefObject } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { flushSync } from 'react-dom';
 import { type LostSave, type OpenCreate } from '@mish/api-client';
 import { type Chapter, type ChapterInput } from '@mish/api-client/chapters';
@@ -331,20 +331,35 @@ function ChapterEditorForm(props: FormProps) {
       ? { text, area: { modelId, textureId, areaId } }
       : undefined;
   };
+  const focusPreviewToggle = useCallback(() => {
+    const toggle = document.getElementById(`${baseId}-preview-toggle`);
+    toggle?.focus();
+    // A narrow bar keeps the preview toggle in its menu: the menu's button takes the keyboard instead (#660).
+    if (toggle && document.activeElement !== toggle)
+      // Its `aria-haspopup` is "menu" until the menu's code is there and "true" after.
+      document.querySelector<HTMLElement>('[data-mish-save-bar] [aria-haspopup]')?.focus();
+  }, [baseId]);
+
+  /** Where the author was when the student preview was opened. */
+  const placeRef = useRef<{ x: number; y: number; focus: Element | null }>(undefined);
+  useLayoutEffect(() => {
+    const place = placeRef.current;
+    if (mode !== 'edit' || !place) return;
+    placeRef.current = undefined;
+    window.scrollTo(place.x, place.y);
+    if (place.focus instanceof HTMLElement && place.focus.isConnected && place.focus !== document.body)
+      place.focus.focus({ preventScroll: true });
+    else focusPreviewToggle();
+  }, [mode, focusPreviewToggle]);
+
   // #443: "Zahodit" unmounts the offer with the focused button; the keyboard goes on in the name field (the first input of
   // the form), or, while the student preview hides the form, on the preview toggle ("Zpět k úpravám").
   const sectionsRef = useRef<HTMLDivElement>(null);
   const discardLocalDraft = () => {
     localDraft.discard();
     const sections = sectionsRef.current;
-    const to =
-      sections && !sections.hidden
-        ? sections.querySelector('input')
-        : document.getElementById(`${baseId}-preview-toggle`);
-    to?.focus();
-    // A narrow bar keeps the preview toggle in its menu: the menu's button takes the keyboard instead (#660).
-    if (to && document.activeElement !== to)
-      document.querySelector<HTMLElement>('[data-mish-save-bar] [aria-haspopup="menu"]')?.focus();
+    if (sections && !sections.hidden) sections.querySelector('input')?.focus();
+    else focusPreviewToggle();
   };
   /** Opens the subchapter of a finding first, when only one is shown, then focuses its place in the models. */
   const toModels = (blockId: string | undefined, id: string) => {
@@ -460,8 +475,10 @@ function ChapterEditorForm(props: FormProps) {
   const subchapterCount = rows.length;
   const cancel = () => guard.go(chapter?.id ? hrefs.detail(basePath, chapter.id) : hrefs.list(basePath));
   const togglePreview = () => {
-    if (mode === 'preview') setMode('edit');
-    else void save.currentCheck().then(() => setMode('preview'));
+    if (mode === 'preview') return setMode('edit');
+    // Read before anything of the page is hidden: closing the preview leads back here.
+    placeRef.current = { x: window.scrollX, y: window.scrollY, focus: document.activeElement };
+    void save.currentCheck().then(() => setMode('preview'));
   };
   const title = editing ? t('editor.title.edit') : t('editor.title.create');
   // The outline stands beside the text with the chapter's model and the shown part's (CH-060); without an editor the
@@ -610,6 +627,11 @@ function ChapterEditorForm(props: FormProps) {
                 subchapterModels={subModels}
                 mainAreas={shownAreas}
                 models={models}
+                modelsLoading={!areasReady && !modelsError}
+                chapterId={chapter?.id}
+                basePath={basePath}
+                dirty={dirty}
+                onClose={() => setMode('edit')}
               />
             </LazySection>
           ) : (

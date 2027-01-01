@@ -58,7 +58,7 @@
         },
         "items": [
           {
-            "content": "Tlačítko <b>Náhled pro studenty</b> ukáže kapitolu tak, jak ji uvidí studenti, ještě před uložením. Zpět se vrátíte tlačítkem <b>Zpět k úpravám</b>. Obě jsou v liště u spodního okraje; na telefonu v nabídce <b>Další akce</b>.",
+            "content": "Tlačítko <b>Náhled pro studenty</b> v liště u spodního okraje (na telefonu v nabídce <b>Další akce</b>) ukáže přes celé okno kapitolu tak, jak ji uvidí studenti, ještě před uložením: s modely, <b>Obsahem kapitoly</b> a přecházením mezi podkapitolami. Kvízy a další kapitola kurzu se v náhledu neukazují. Zpět na totéž místo v editoru se vrátíte tlačítkem <b>Zpět k úpravám</b> v pruhu nahoře nebo klávesou Esc.",
             "meta": {},
             "items": []
           }
@@ -74,7 +74,7 @@
         },
         "width": 1280,
         "height": 800,
-        "alt": "Náhled kapitoly pro studenty s poznámkou, že změny zatím nejsou uložené, a první podkapitolou Hlavice a krček",
+        "alt": "Náhled kapitoly pro studenty přes celé okno: nahoře pruh Náhled pro studenty s tlačítkem Zpět k úpravám, vlevo text kapitoly s postupem po podkapitolách, vpravo model",
         "caption": "Náhled pro studenty",
         "withBorder": true
       }

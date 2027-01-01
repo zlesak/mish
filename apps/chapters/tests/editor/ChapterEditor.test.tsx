@@ -908,10 +908,38 @@ describe('editing a chapter', () => {
   it('#234: "Náhled pro studenty" loads the preview on first use and shows the unsaved text the way a student gets it', async () => {
     await openStored({ mainModelId: null, modelIds: [], subchapterModels: [] });
     await user().click(screen.getByRole('button', { name: t('editor.actions.preview') }));
-    expect(await screen.findByText(t('editor.preview.note'))).toBeTruthy();
-    expect(await screen.findByRole('navigation', { name: t('editor.preview.steps') })).toBeTruthy();
-    await user().click(screen.getByRole('button', { name: t('editor.actions.backToEdit') }));
-    await waitFor(() => expect(screen.queryByText(t('editor.preview.note'))).toBeNull());
+    const strip = await screen.findByRole('region', { name: t('editor.actions.preview') });
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Stehenní kost');
+    expect(screen.getByRole('button', { name: t('reader.toc.open') })).toBeTruthy();
+    await user().click(within(strip).getByRole('button', { name: t('editor.actions.backToEdit') }));
+    await waitFor(() => expect(screen.queryByRole('region', { name: t('editor.actions.preview') })).toBeNull());
+  });
+
+  it('#994: the preview takes the window; closing it leads back to the same place and saves nothing', async () => {
+    await openStored({ mainModelId: null, modelIds: [], subchapterModels: [] });
+    const page = document.querySelector('[data-remote="chapters"]')!.closest<HTMLElement>('body > *')!;
+    const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
+    const scrollY = vi.spyOn(window, 'scrollY', 'get').mockReturnValue(420);
+    onTestFinished(() => (scrollTo.mockRestore(), scrollY.mockRestore()));
+    const toggle = screen.getByRole('button', { name: t('editor.actions.preview') });
+    await user().click(toggle);
+    const back = await screen.findByRole('button', { name: t('editor.actions.backToEdit') });
+    await waitFor(() => expect(document.activeElement).toBe(back));
+    // Nothing of the page is drawn, read or reached behind it.
+    expect(page.style.display).toBe('none');
+    expect(screen.queryByRole('textbox')).toBeNull();
+    expect(screen.getByRole('main').closest('[data-preview="students"]')).not.toBeNull();
+    scrollTo.mockClear();
+    await user().keyboard('{Escape}');
+    await waitFor(() => expect(document.querySelector('[data-preview="students"]')).toBeNull());
+    expect(page.style.display).toBe('');
+    expect(scrollTo).toHaveBeenLastCalledWith(0, 420);
+    expect(document.activeElement).toBe(toggle);
+    // Neither a save nor a student's reading, and the form is as unchanged as before.
+    expect(calls.filter((c) => c.method !== 'GET')).toEqual([]);
+    expect(calls.filter((c) => c.url.pathname.includes('reading-progress'))).toEqual([]);
+    expect(screen.queryByText(`· ${t('editor.status.dirty')}`)).toBeNull();
+    expect(drafts.store!.data.size).toBe(0);
   });
 
   it('a stale version gets "Kapitola se mezitím změnila"; loading the current version reads it again (CH-023)', async () => {
@@ -1220,12 +1248,14 @@ describe('leaving and the local draft (#67, R57, NAV-006, NAV-007)', () => {
     await waitFor(() => expect(document.activeElement).toBe(nameField()));
   });
 
-  it('#443: Zahodit during the student preview (name field hidden) goes on to "Zpět k úpravám"', async () => {
+  it('#443: Zahodit under a preview that cannot be shown (name field hidden) goes on to "Zpět k úpravám"', async () => {
     await seed(draftBody('Rozepsaná'));
     await openStored();
     await screen.findByRole('button', { name: t('editor.localDraft.discard') });
+    editor.current = { blocks: [{ id: 'x', type: 'unknown', data: {} }] } as unknown as ChapterContent;
     await user().click(screen.getByRole('button', { name: t('editor.actions.preview') }));
-    const back = await screen.findByRole('button', { name: t('editor.actions.backToEdit') });
+    expect(await screen.findByText(t('editor.preview.invalid'))).toBeTruthy();
+    const back = screen.getByRole('button', { name: t('editor.actions.backToEdit') });
     await user().click(screen.getByRole('button', { name: t('editor.localDraft.discard') }));
     await waitFor(() => expect(screen.queryByRole('button', { name: t('editor.localDraft.discard') })).toBeNull());
     await waitFor(() => expect(document.activeElement).toBe(back));
