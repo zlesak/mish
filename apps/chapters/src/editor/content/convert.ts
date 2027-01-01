@@ -8,6 +8,8 @@ import {
   type ContentBlock,
   type ListItem,
   type ListCounterType,
+  tidyCredit,
+  type WorkCredit,
 } from '@mish/content';
 
 export const escapeText = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -85,6 +87,7 @@ export function toEditorHtml(content: ChapterContent, imageUrls: ReadonlyMap<str
             'data-image-id': 'imageId' in file ? file.imageId : undefined,
             alt: block.data.alt,
             'data-caption': block.data.caption,
+            'data-credit': block.data.credit ? json(block.data.credit) : undefined,
             'data-meta': hasMeta ? json(meta) : undefined,
           })}>`;
         }
@@ -93,6 +96,16 @@ export function toEditorHtml(content: ChapterContent, imageUrls: ReadonlyMap<str
       }
     })
     .join('');
+}
+
+/** The origin of a picture as its node holds it (CH-069): JSON, or nothing. */
+export function creditOf(attr: unknown): WorkCredit | undefined {
+  if (typeof attr !== 'string' || attr === '') return undefined;
+  try {
+    return tidyCredit(JSON.parse(attr));
+  } catch {
+    return undefined;
+  }
 }
 
 const inline = (el: Element | null | undefined) => (el ? sanitizeInline(el.innerHTML) : '');
@@ -194,6 +207,7 @@ export function fromEditorHtml(html: string): ChapterContent {
       };
     } else if (tag === 'IMG') {
       const imageMeta = meta<{ withBorder?: boolean; withBackground?: boolean; stretched?: boolean }>(el) ?? {};
+      const credit = creditOf(el.getAttribute('data-credit'));
       draft = {
         type: 'image',
         data: {
@@ -203,6 +217,7 @@ export function fromEditorHtml(html: string): ChapterContent {
             : { url: el.getAttribute('src') ?? '' },
           alt: el.getAttribute('alt') ?? '',
           caption: sanitizeInline(el.getAttribute('data-caption') ?? ''),
+          ...(credit ? { credit } : {}),
           ...imageMeta,
         },
       };

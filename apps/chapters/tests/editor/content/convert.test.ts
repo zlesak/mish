@@ -304,3 +304,19 @@ describe('the caret stays below what sticks at the top of the window (#865)', ()
     editor.destroy();
   });
 });
+
+describe('the origin of a picture (CH-069)', () => {
+  it('travels through the editor as it is, and a picture without it gets none', () => {
+    const picture = (id: string, credit?: object) => ({
+      id,
+      type: 'image' as const,
+      data: { file: { url: PNG }, alt: 'x', caption: '', ...(credit ? { credit } : {}) },
+    });
+    const input: ChapterContent = {
+      blocks: [picture('a', { author: 'Jan <"&>', source: 'https://example.org', license: 'CC0 1.0' }), picture('b')],
+    };
+    const output = roundTrip(input);
+    expect(output.blocks[0]!.data).toMatchObject({ credit: { author: 'Jan <"&>', license: 'CC0 1.0' } });
+    expect('credit' in output.blocks[1]!.data).toBe(false);
+  });
+});

@@ -1,13 +1,7 @@
 // What a save sends about the model besides its files, and how that is compared with what the server holds.
 import type { Model, ModelInput, ModelOrientation, ModelPictureInput } from '@mish/api-client/models';
+import type { OriginValues } from '@mish/remote-kit/origin-fields';
 import { sameOrientation } from './OrientationField';
-
-/** The origin of the work (MOD-052) as typed: '' = not said. */
-export interface OriginValues {
-  author: string;
-  source: string;
-  license: string;
-}
 
 export const originValues = (origin: Model['origin']): OriginValues => ({
   author: origin?.author ?? '',

@@ -175,6 +175,22 @@
   gap: var(--mish-space-2);
 }
 
+.mish-editor-dialog summary {
+  display: flex;
+  align-items: center;
+  gap: var(--mish-space-2);
+  min-block-size: var(--mish-size-target-min);
+  cursor: pointer;
+}
+
+.mish-editor-dialog summary::before {
+  content: '▸' / '';
+}
+
+.mish-editor-dialog details[open] > summary::before {
+  content: '▾' / '';
+}
+
 /* ProseMirror's required rules (what injectCSS would add). */
 .mish-editor-host .ProseMirror {
   position: relative;

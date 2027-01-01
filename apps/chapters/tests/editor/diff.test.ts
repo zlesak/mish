@@ -88,3 +88,20 @@ describe('diffBySubchapter (the conflict dialog: my text vs the saved version, p
     expect(diffBySubchapter(same, same)).toEqual([]);
   });
 });
+
+describe('diffBySubchapter and the origin of a picture (CH-069)', () => {
+  const picture = (author: string) => ({
+    id: 'i1',
+    type: 'image' as const,
+    data: { file: { imageId: 'a'.repeat(24) }, alt: 'Lebka', caption: '', credit: { author } },
+  });
+
+  it('a change of the origin alone is a difference', () => {
+    const [changed] = diffBySubchapter(doc(picture('Jan')), doc(picture('Eva')), (credit) => [`A: ${credit.author}`]);
+    expect(changed!.lines).toEqual([
+      { kind: 'same', text: 'Lebka' },
+      { kind: 'removed', text: 'A: Jan' },
+      { kind: 'added', text: 'A: Eva' },
+    ]);
+  });
+});
