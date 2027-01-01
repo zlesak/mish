@@ -2,16 +2,11 @@ import { useEffect, useRef, useState } from 'react';
 import { keepPreviousData, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from 'react-router';
 import {
-  createdItem,
   editorQuery,
   editorQueryKey,
   isApiError,
   MAX_SEARCH_TEXT,
-  nextVersion,
-  sameContent,
-  sendCreate,
   isServerFault,
-  sendSave,
   shortenQuery,
   type LostSave,
   type OpenCreate,
@@ -20,11 +15,9 @@ import {
 } from '@mish/api-client';
 import { useListChapters } from '@mish/api-client/chapters';
 import {
-  createCourse,
   deleteCourse,
   getCourse,
   getGetCourseQueryKey,
-  updateCourse,
   useGetCourse,
   type Course,
   type CourseInput,
@@ -37,12 +30,12 @@ import { Button, linkButtonClass } from '@mish/ui/button';
 import { Notification, usePageRetryFocus, LazySection, lazyRetry, LazyDialog } from '@mish/ui/notification';
 import { Select } from '@mish/ui/select';
 import { Skeleton } from '@mish/ui/skeleton';
-import { SAME_PAGE_STATE } from '@mish/ui/page';
 import { failureKind, StatePage } from '@mish/remote-kit/state-page';
 import { TextField } from '@mish/ui/text-field';
 import { showToast } from '@mish/ui/toast';
 import { ConflictDialog } from './common/ConflictDialog';
 import { dropCourseCopies, reloadCourse, reloadCourseLists } from './common/copies';
+import { courseNames, sameIds, sameOwners, toItems, writeCourse } from './courseWrite';
 import { UnavailablePage } from '@mish/remote-kit/unavailable-page';
 import { useProblemText } from './common/problem';
 import { SignedIn } from './common/SignedIn';
@@ -172,31 +165,6 @@ function EditorLoader(props: RemoteAppProps) {
     />
   );
 }
-
-/**
- * Names the course gives (#431): its owners' (`owners`, CRS-033, only for those who manage them) over the creator's.
- * An owner without a name (never signed in, erased) is left out, so the editor shows the neutral label for her.
- */
-const courseNames = (course: Course | null): ReadonlyMap<string, string> => {
-  const known = new Map<string, string>();
-  if (course?.creatorId && course.creatorName) known.set(course.creatorId, course.creatorName);
-  for (const owner of course?.owners ?? []) if (owner.name) known.set(owner.id, owner.name);
-  return known;
-};
-
-const toItems = (course: Course | null): EditorChapter[] =>
-  (course?.chapters ?? []).map((c) => ({
-    chapterId: c.chapterId,
-    name: c.name,
-    state: c.state,
-    ...(c.grantingOwnerIds === undefined ? {} : { grantingOwnerIds: c.grantingOwnerIds }),
-  }));
-
-const sameIds = (a: readonly string[], b: readonly string[]) =>
-  a.length === b.length && a.every((id, i) => id === b[i]);
-/** The owners are a set: their order says nothing (the API compares them so too). */
-const sameOwners = (a: readonly string[], b: readonly string[]) =>
-  a.length === b.length && a.every((id) => b.includes(id));
 
 /** What a save sends, or what the server holds: the fields are unsaved when they differ from it. */
 interface Values {
@@ -362,7 +330,7 @@ function EditorForm({
   const done = (title: string, course: string) =>
     showToast({ tone: 'success', title, ...(isOpen() ? null : { description: course }) });
 
-  const dropCopies = (id = course?.id) => dropCourseCopies(queryClient, id);
+  const dropCopies = () => dropCourseCopies(queryClient, course?.id);
 
   const save = async () => {
     if (savingRef.current) return;
@@ -388,99 +356,34 @@ function EditorForm({
     // Whatever the save ends with (stored, a conflict, no answer), the other pages' copies are old.
     dropCopies();
     setSent({ name: trimmed, description: description.trim(), state, chapterIds: input.chapterIds, ownerIds });
-    // What the text is stored over; a new course has none until its create is known.
-    let target = course;
     try {
-      // The course an earlier create without an answer turned out to have made, with other content (#646).
-      let found: Course | undefined;
-      if (!target?.id) {
-        const first = await sendCreate(
-          (body, key) => createCourse(body, { headers: { 'Idempotency-Key': key } }),
-          input,
-          createRef,
-          getCourse,
-        );
-        const id = first.created.id ?? '';
-        const current = first.repeated ? await createdItem(createRef, () => getCourse(id)) : first.created;
-        createRef.current = undefined;
-        // Over the version the create made: a later change by someone else is a conflict.
-        const made = { ...current, version: first.created.version ?? 1 };
-        const same = sameContent(first.body, input);
-        if (same) {
-          done(t('editor.created'), trimmed);
-          setSending(false);
-          guard.saved();
-        }
-        await reloadCourseLists(queryClient);
-        if (isOpen()) {
-          if (same) take(current, 1, true);
-          else {
-            setStored(made);
-            setVersion(made.version);
-            setOwnerIds(made.ownerIds);
-            setServerNames(courseNames(made));
-          }
-          onCreated(same ? current : made);
-          // The shell leaves the focus and the scroll where the author has them (they may be typing).
-          guard.replace(hrefs.edit(basePath, id), SAME_PAGE_STATE);
-        }
-        if (same) return;
-        target = found = made;
-      }
-      const id = target.id!;
-      const read = () => getCourse(id);
-      const owners = found ? found.ownerIds : ownerIds;
-      const ownersChanged = !found && !sameOwners(ownerIds, stored?.ownerIds ?? []);
-      const over = await nextVersion(read, found ? found.version : version, undefined, lostRef.current);
-      const saved = await sendSave(
-        () => updateCourse(id, { ...input, state, ...(ownersChanged ? { ownerIds: [...owners] } : {}), version: over }),
-        read,
+      await writeCourse(
         {
-          version: over,
+          basePath,
+          course,
+          stored,
+          version,
           state,
-          holds: (held) =>
-            held.name === input.name &&
-            (held.description ?? null) === input.description &&
-            sameIds(
-              toItems(held).map((c) => c.chapterId),
-              input.chapterIds,
-            ) &&
-            sameOwners(held.ownerIds, owners),
+          ownerIds,
+          createRef,
+          lostRef,
+          guard,
+          isOpen,
+          queryClient,
+          t,
+          take,
+          onCreated,
+          setStored,
+          setVersion,
+          setOwnerIds,
+          setServerNames,
+          setSending,
+          setConflict,
+          setFailures,
+          explain: (error) => saveErrors(error, chapters, ownerIds, ownerName),
         },
-        lostRef,
+        input,
       );
-      // The fields take the server's state (e.g. which chapters the new owners own) in place: the focus stays put.
-      take(saved, over + 1, true);
-      setSending(false);
-      guard.saved();
-      // The heading takes the answer: it must not show the old name while the course is read again.
-      queryClient.setQueryData<Course>(editorQueryKey(getGetCourseQueryKey(id)), (old) =>
-        old ? { ...old, name: saved.name } : old,
-      );
-      done(found ? t('editor.created') : t('editor.saved'), trimmed);
-      // The listings and this course (its title and the groups its chapters are granted to).
-      dropCopies(id);
-      await reloadCourseLists(queryClient);
-      await reloadCourse(queryClient, id);
-    } catch (error) {
-      if (!isOpen()) {
-        const conflicted = isApiError(error) && error.code === 'VERSION_CONFLICT';
-        const title = target?.id
-          ? unanswered(error)
-            ? t('left.saveUnknown')
-            : conflicted
-              ? t('left.saveConflict')
-              : t('left.notSaved')
-          : unanswered(error)
-            ? t('left.createUnknown')
-            : t('left.notCreated');
-        showToast({ tone: 'warning', title, description: trimmed });
-      } else if (isApiError(error) && error.code === 'VERSION_CONFLICT' && target?.id) {
-        // The typed text stays; the dialog offers the other editor's course.
-        setConflict(true);
-        // The page's heading and the access panel follow the server; the fields do not. Not awaited: the save is over.
-        void reloadCourse(queryClient, target.id);
-      } else setFailures(saveErrors(error, chapters, ownerIds, ownerName));
     } finally {
       savingRef.current = false;
       setSending(false);
