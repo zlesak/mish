@@ -14,8 +14,9 @@ import {
   type ProblemFieldError,
   type Result,
   noteIdempotentWrite,
+  transact,
   TransactionAbort,
-  withTransaction,
+  versionProblem,
 } from '@mish/service-kit';
 import {
   areasOf,
@@ -35,6 +36,7 @@ import { normalizeSearchText } from '@mish/content';
 import { UsersPublicApi } from '../users';
 import { OperationsService, type OperationView } from '../operations';
 import { deleteFiles, readAll } from './file-store';
+import { dateRange, listSort } from '../../shared/list-query';
 import { literalRegex } from '../../shared/query-text';
 import { compileFilter } from '../../shared/compile-filter';
 import {
@@ -148,25 +150,18 @@ export class ModelsService {
     const creatorName = normalizeSearchText(query.creatorName ?? '');
     if (creatorName) where.push({ creatorNameKey: { $regex: literalRegex(creatorName) } });
     if (query.ownerId !== undefined) where.push({ ownerId: query.ownerId });
-    const range = (from?: string, to?: string) => ({
-      ...(from === undefined ? {} : { $gte: new Date(from) }),
-      ...(to === undefined ? {} : { $lte: new Date(to) }),
-    });
-    if (query.createdFrom !== undefined || query.createdTo !== undefined)
-      where.push({ created: range(query.createdFrom, query.createdTo) });
-    if (query.updatedFrom !== undefined || query.updatedTo !== undefined)
-      where.push({ updated: range(query.updatedFrom, query.updatedTo) });
+    const created = dateRange(query.createdFrom, query.createdTo);
+    if (created !== undefined) where.push({ created });
+    const updated = dateRange(query.updatedFrom, query.updatedTo);
+    if (updated !== undefined) where.push({ updated });
     // Filter Použití: teachers and admins only (model.read-usage); a student's parameter is ignored (model.yaml).
     if (query.inUse !== undefined && (principal.roles.has('teacher') || principal.roles.has('admin')))
       where.push(query.inUse === 'true' ? IN_USE : NOT_IN_USE);
     const all: Filter<ModelDocument> = { $and: where };
-    const sortField =
-      query.sortBy === 'name' ? 'nameKey' : query.sortBy === 'creatorName' ? 'creatorNameKey' : query.sortBy;
-    const dir = query.sortDir === 'asc' ? 1 : -1;
     const [elements, total] = await Promise.all([
       this.models()
         .find(all, { projection: LIST_PROJECTION })
-        .sort({ [sortField]: dir, _id: dir })
+        .sort(listSort(query))
         .skip(query.page * query.size)
         .limit(query.size)
         .toArray(),
@@ -310,7 +305,7 @@ export class ModelsService {
       });
     const mainTextureFileId = current.mainTexture?.textureFileId ?? null;
     if (source.modelFileId !== current.files?.id || source.mainTextureFileId !== mainTextureFileId)
-      throw new TransactionAbort({ code: 'VERSION_CONFLICT', params: { currentVersion: current.version } });
+      throw new TransactionAbort(versionProblem(current));
   }
 
   private nameError(raw: string): AppError | null {
@@ -334,62 +329,58 @@ export class ModelsService {
     // R32: the creator's display name from the known users (recorded by the users interceptor before this handler);
     // null if unknown. No backfill of existing documents.
     const creatorName = await this.users.displayName(principal.sub);
-    try {
-      const view = await withTransaction(this.mongo, async (session) => {
-        const reserved = await this.reserveUploads(input.files, principal.sub, id.toHexString(), session);
-        if (!reserved.ok) throw new TransactionAbort(reserved.error);
-        const picture =
-          input.picture === undefined
-            ? undefined
-            : await this.takeUploadedPicture(session, input.picture, principal.sub, id.toHexString());
-        const operation = await this.operations.start(session, {
-          kind: 'model-processing',
-          initiatorId: principal.sub,
-          input: { modelId: id.toHexString(), mode: 'create' } satisfies ProcessingPayload,
-          resource: { type: 'model', id: id.toHexString(), location: modelLocation(id.toHexString()) },
-        });
-        const doc: ModelDocument = {
-          _id: id,
-          name,
-          nameKey: normalizeSearchText(name),
-          description: input.description ?? null,
-          studentDescription: input.studentDescription ?? null,
-          state: 'draft',
-          processingState: 'processing',
-          processingOperationId: operation.id,
-          creatorId: principal.sub,
-          creatorName,
-          creatorNameKey: normalizeSearchText(creatorName ?? ''),
-          ownerId: principal.sub,
-          created: now,
-          updated: now,
-          version: 1,
-          files: null,
-          fileIds: [],
-          mainTexture: null,
-          otherTextures: [],
-          hasTextures: false,
-          orientation: input.orientation ?? null,
-          origin: input.origin ?? null,
-          picture: null,
-          pictureView: null,
-          pending: { files: input.files, operationId: operation.id, ...(picture === undefined ? {} : { picture }) },
-          usage: { chapters: [], quizzes: [] },
-        };
-        await this.models().insertOne(doc, { session });
-        await noteIdempotentWrite(session, { id: operation.id });
-        return operation;
+    const started = await transact(this.mongo, async (session) => {
+      const reserved = await this.reserveUploads(input.files, principal.sub, id.toHexString(), session);
+      if (!reserved.ok) throw new TransactionAbort(reserved.error);
+      const picture =
+        input.picture === undefined
+          ? undefined
+          : await this.takeUploadedPicture(session, input.picture, principal.sub, id.toHexString());
+      const operation = await this.operations.start(session, {
+        kind: 'model-processing',
+        initiatorId: principal.sub,
+        input: { modelId: id.toHexString(), mode: 'create' } satisfies ProcessingPayload,
+        resource: { type: 'model', id: id.toHexString(), location: modelLocation(id.toHexString()) },
       });
-      this.audit.record({
-        action: 'create',
-        outcome: 'success',
-        entity: { type: 'model', id: id.toHexString(), name },
-      });
-      return ok(view);
-    } catch (e) {
-      if (e instanceof TransactionAbort) return err(e.appError);
-      throw e;
-    }
+      const doc: ModelDocument = {
+        _id: id,
+        name,
+        nameKey: normalizeSearchText(name),
+        description: input.description ?? null,
+        studentDescription: input.studentDescription ?? null,
+        state: 'draft',
+        processingState: 'processing',
+        processingOperationId: operation.id,
+        creatorId: principal.sub,
+        creatorName,
+        creatorNameKey: normalizeSearchText(creatorName ?? ''),
+        ownerId: principal.sub,
+        created: now,
+        updated: now,
+        version: 1,
+        files: null,
+        fileIds: [],
+        mainTexture: null,
+        otherTextures: [],
+        hasTextures: false,
+        orientation: input.orientation ?? null,
+        origin: input.origin ?? null,
+        picture: null,
+        pictureView: null,
+        pending: { files: input.files, operationId: operation.id, ...(picture === undefined ? {} : { picture }) },
+        usage: { chapters: [], quizzes: [] },
+      };
+      await this.models().insertOne(doc, { session });
+      await noteIdempotentWrite(session, { id: operation.id });
+      return operation;
+    });
+    if (!started.ok) return started;
+    this.audit.record({
+      action: 'create',
+      outcome: 'success',
+      entity: { type: 'model', id: id.toHexString(), name },
+    });
+    return started;
   }
 
   /**
@@ -413,90 +404,84 @@ export class ModelsService {
     }
     // The picture a synchronous save replaces; its bytes go after the commit.
     let replaced: string | undefined;
-    try {
-      const view = await withTransaction(this.mongo, async (session) => {
-        replaced = undefined;
-        const current = await this.models().findOne({ _id: doc._id }, { session });
-        if (current === null) throw new TransactionAbort({ code: 'NOT_FOUND' });
-        if (current.version !== input.version)
-          throw new TransactionAbort({ code: 'VERSION_CONFLICT', params: { currentVersion: current.version } });
-        // A replacement waits for the running processing; a model whose processing failed may get new files.
-        if (input.files !== undefined && current.pending !== null)
+    const saved = await transact(this.mongo, async (session) => {
+      replaced = undefined;
+      const current = await this.models().findOne({ _id: doc._id }, { session });
+      if (current === null) throw new TransactionAbort({ code: 'NOT_FOUND' });
+      if (current.version !== input.version) throw new TransactionAbort(versionProblem(current));
+      // A replacement waits for the running processing; a model whose processing failed may get new files.
+      if (input.files !== undefined && current.pending !== null)
+        throw new TransactionAbort({ code: 'MODEL_PROCESSING' });
+      // MOD-041: a picture alone is a picture of the current files, so there must be some and none on their way.
+      if (input.files === undefined && input.picture !== undefined)
+        if (current.pending !== null || current.files === null)
           throw new TransactionAbort({ code: 'MODEL_PROCESSING' });
-        // MOD-041: a picture alone is a picture of the current files, so there must be some and none on their way.
-        if (input.files === undefined && input.picture !== undefined)
-          if (current.pending !== null || current.files === null)
-            throw new TransactionAbort({ code: 'MODEL_PROCESSING' });
-        const set: Partial<ModelDocument> = {
-          name,
-          nameKey: normalizeSearchText(name),
-          description: input.description ?? null,
-          studentDescription: input.studentDescription ?? null,
-          // MOD-034: absent = unchanged, null = deleted.
-          ...(input.orientation === undefined ? {} : { orientation: input.orientation }),
-          ...(input.origin === undefined ? {} : { origin: input.origin }),
-          updated: new Date(),
-        };
-        let operation: OperationView;
-        if (input.files === undefined) {
-          if (input.picture !== undefined) {
-            this.checkPictureSource(input.picture.source, current);
-            const { view, ...picture } = await this.takeUploadedPicture(session, input.picture, principal.sub, id);
-            Object.assign(set, { picture, pictureView: view });
-            replaced = current.picture?.id;
-            if (replaced !== undefined) await removePicture(this.mongo.db(), session, replaced);
-          }
-          operation = await this.operations.startFinished(session, {
-            kind: 'model-processing',
-            initiatorId: principal.sub,
-            resource: { type: 'model', id, location: modelLocation(id) },
-          });
-        } else {
-          const reserved = await this.reserveUploads(input.files, principal.sub, id, session, current);
-          if (!reserved.ok) throw new TransactionAbort(reserved.error);
-          const picture =
-            input.picture === undefined
-              ? undefined
-              : await this.takeUploadedPicture(session, input.picture, principal.sub, id);
-          operation = await this.operations.start(session, {
-            kind: 'model-processing',
-            initiatorId: principal.sub,
-            input: { modelId: id, mode: 'replace' } satisfies ProcessingPayload,
-            resource: { type: 'model', id, location: modelLocation(id) },
-          });
-          Object.assign(set, {
-            processingState: 'processing',
-            processingOperationId: operation.id,
-            pending: {
-              files: input.files,
-              operationId: operation.id,
-              initiatorId: principal.sub,
-              ...(areaMapping.length > 0 ? { areaMapping } : {}),
-              ...(picture === undefined ? {} : { picture }),
-            },
-          });
+      const set: Partial<ModelDocument> = {
+        name,
+        nameKey: normalizeSearchText(name),
+        description: input.description ?? null,
+        studentDescription: input.studentDescription ?? null,
+        // MOD-034: absent = unchanged, null = deleted.
+        ...(input.orientation === undefined ? {} : { orientation: input.orientation }),
+        ...(input.origin === undefined ? {} : { origin: input.origin }),
+        updated: new Date(),
+      };
+      let operation: OperationView;
+      if (input.files === undefined) {
+        if (input.picture !== undefined) {
+          this.checkPictureSource(input.picture.source, current);
+          const { view, ...picture } = await this.takeUploadedPicture(session, input.picture, principal.sub, id);
+          Object.assign(set, { picture, pictureView: view });
+          replaced = current.picture?.id;
+          if (replaced !== undefined) await removePicture(this.mongo.db(), session, replaced);
         }
-        const updated = await this.models().findOneAndUpdate(
-          { _id: doc._id, version: input.version },
-          { $set: set, $inc: { version: 1 } },
-          { session, returnDocument: 'after' },
-        );
-        if (updated === null)
-          throw new TransactionAbort({ code: 'VERSION_CONFLICT', params: { currentVersion: current.version } });
-        if (input.files === undefined) await this.publish(session, 'ModelChanged', updated);
-        await noteIdempotentWrite(session, { id: operation.id });
-        return operation;
-      });
-      if (replaced !== undefined) await deletePictureFiles(this.mongo.db(), [replaced]);
-      this.audit.record({ action: 'update', outcome: 'success', entity: { type: 'model', id, name } });
-      // AUD-011: the manual relink of removed areas (no content: the model only).
-      if (areaMapping.length > 0)
-        this.audit.record({ action: 'model.relink', outcome: 'success', entity: { type: 'model', id, name } });
-      return ok(view);
-    } catch (e) {
-      if (e instanceof TransactionAbort) return err(e.appError);
-      throw e;
-    }
+        operation = await this.operations.startFinished(session, {
+          kind: 'model-processing',
+          initiatorId: principal.sub,
+          resource: { type: 'model', id, location: modelLocation(id) },
+        });
+      } else {
+        const reserved = await this.reserveUploads(input.files, principal.sub, id, session, current);
+        if (!reserved.ok) throw new TransactionAbort(reserved.error);
+        const picture =
+          input.picture === undefined
+            ? undefined
+            : await this.takeUploadedPicture(session, input.picture, principal.sub, id);
+        operation = await this.operations.start(session, {
+          kind: 'model-processing',
+          initiatorId: principal.sub,
+          input: { modelId: id, mode: 'replace' } satisfies ProcessingPayload,
+          resource: { type: 'model', id, location: modelLocation(id) },
+        });
+        Object.assign(set, {
+          processingState: 'processing',
+          processingOperationId: operation.id,
+          pending: {
+            files: input.files,
+            operationId: operation.id,
+            initiatorId: principal.sub,
+            ...(areaMapping.length > 0 ? { areaMapping } : {}),
+            ...(picture === undefined ? {} : { picture }),
+          },
+        });
+      }
+      const updated = await this.models().findOneAndUpdate(
+        { _id: doc._id, version: input.version },
+        { $set: set, $inc: { version: 1 } },
+        { session, returnDocument: 'after' },
+      );
+      if (updated === null) throw new TransactionAbort(versionProblem(current));
+      if (input.files === undefined) await this.publish(session, 'ModelChanged', updated);
+      await noteIdempotentWrite(session, { id: operation.id });
+      return operation;
+    });
+    if (!saved.ok) return saved;
+    if (replaced !== undefined) await deletePictureFiles(this.mongo.db(), [replaced]);
+    this.audit.record({ action: 'update', outcome: 'success', entity: { type: 'model', id, name } });
+    // AUD-011: the manual relink of removed areas (no content: the model only).
+    if (areaMapping.length > 0)
+      this.audit.record({ action: 'model.relink', outcome: 'success', entity: { type: 'model', id, name } });
+    return saved;
   }
 
   // --------------------------------------------------------------------------------------------- impact (MOD-019)
@@ -596,81 +581,67 @@ export class ModelsService {
   ): Promise<Result<ModelDocument, AppError>> {
     // The guard decided on `doc`: another version, even a newer one (an owner change), is not written on it.
     if (doc.version !== version) return err(await this.conflictOrMissing(doc._id));
-    try {
-      const result = await withTransaction(this.mongo, async (session) => {
-        const current = await this.models().findOne({ _id: doc._id }, { session });
-        if (current === null) throw new TransactionAbort({ code: 'NOT_FOUND' });
-        if (current.version !== version)
-          throw new TransactionAbort({ code: 'VERSION_CONFLICT', params: { currentVersion: current.version } });
-        if (current.state === target) return current; // idempotent, version unchanged (model.yaml publishModel)
-        // Only a processed model with files can be published; one without files is "not processed yet" whatever its
-        // state says (DEVCR R2-MINOR-1).
-        if (target === 'published' && (current.processingState !== 'ready' || current.files === null))
-          throw new TransactionAbort({ code: 'MODEL_PROCESSING' });
-        const after = await this.models().findOneAndUpdate(
-          {
-            _id: doc._id,
-            version,
-            state: current.state,
-            ...(target === 'published' ? { processingState: 'ready', files: { $ne: null } } : {}),
-          },
-          { $set: { state: target, updated: new Date() }, $inc: { version: 1 } },
-          { session, returnDocument: 'after' },
-        );
-        if (after === null)
-          throw new TransactionAbort({ code: 'VERSION_CONFLICT', params: { currentVersion: current.version } });
-        await this.publish(session, target === 'published' ? 'ModelPublished' : 'ModelUnpublished', after);
-        return after;
-      });
-      this.audit.record({
-        action: target === 'published' ? 'publish' : 'unpublish',
-        outcome: 'success',
-        entity: { type: 'model', id: result._id.toHexString(), name: result.name },
-      });
-      return ok(result);
-    } catch (e) {
-      if (e instanceof TransactionAbort) return err(e.appError);
-      throw e;
-    }
+    const result = await transact(this.mongo, async (session) => {
+      const current = await this.models().findOne({ _id: doc._id }, { session });
+      if (current === null) throw new TransactionAbort({ code: 'NOT_FOUND' });
+      if (current.version !== version) throw new TransactionAbort(versionProblem(current));
+      if (current.state === target) return current; // idempotent, version unchanged (model.yaml publishModel)
+      // Only a processed model with files can be published; one without files is "not processed yet" whatever its
+      // state says (DEVCR R2-MINOR-1).
+      if (target === 'published' && (current.processingState !== 'ready' || current.files === null))
+        throw new TransactionAbort({ code: 'MODEL_PROCESSING' });
+      const after = await this.models().findOneAndUpdate(
+        {
+          _id: doc._id,
+          version,
+          state: current.state,
+          ...(target === 'published' ? { processingState: 'ready', files: { $ne: null } } : {}),
+        },
+        { $set: { state: target, updated: new Date() }, $inc: { version: 1 } },
+        { session, returnDocument: 'after' },
+      );
+      if (after === null) throw new TransactionAbort(versionProblem(current));
+      await this.publish(session, target === 'published' ? 'ModelPublished' : 'ModelUnpublished', after);
+      return after;
+    });
+    if (!result.ok) return result;
+    this.audit.record({
+      action: target === 'published' ? 'publish' : 'unpublish',
+      outcome: 'success',
+      entity: { type: 'model', id: result.value._id.toHexString(), name: result.value.name },
+    });
+    return result;
   }
 
   /** #113, D6: only ownerId changes; the new owner must be a known teacher (R32, OwnerDirectory). */
   async changeOwner(doc: ModelDocument, ownerId: string, version: number): Promise<Result<ModelDocument, AppError>> {
     if (!(await this.owners.isTeacher(ownerId)))
       return err({ code: 'VALIDATION_FAILED', errors: [{ pointer: '/ownerId', code: 'OWNER_NOT_TEACHER' }] });
-    try {
-      const result = await withTransaction(this.mongo, async (session) => {
-        const after = await this.models().findOneAndUpdate(
-          { _id: doc._id, version },
-          { $set: { ownerId, updated: new Date() }, $inc: { version: 1 } },
-          { session, returnDocument: 'after' },
-        );
-        if (after === null) {
-          const current = await this.models().findOne({ _id: doc._id }, { session });
-          throw new TransactionAbort(
-            current === null
-              ? { code: 'NOT_FOUND' }
-              : { code: 'VERSION_CONFLICT', params: { currentVersion: current.version } },
-          );
-        }
-        await this.publish(session, 'ModelChanged', after);
-        return after;
-      });
-      this.audit.record({
-        action: 'owner-changed',
-        outcome: 'success',
-        entity: { type: 'model', id: result._id.toHexString(), name: result.name },
-      });
-      return ok(result);
-    } catch (e) {
-      if (e instanceof TransactionAbort) return err(e.appError);
-      throw e;
-    }
+    const result = await transact(this.mongo, async (session) => {
+      const after = await this.models().findOneAndUpdate(
+        { _id: doc._id, version },
+        { $set: { ownerId, updated: new Date() }, $inc: { version: 1 } },
+        { session, returnDocument: 'after' },
+      );
+      if (after === null) {
+        const current = await this.models().findOne({ _id: doc._id }, { session });
+        throw new TransactionAbort(versionProblem(current));
+      }
+      await this.publish(session, 'ModelChanged', after);
+      return after;
+    });
+    if (!result.ok) return result;
+    this.audit.record({
+      action: 'owner-changed',
+      outcome: 'success',
+      entity: { type: 'model', id: result.value._id.toHexString(), name: result.value.name },
+    });
+    return result;
   }
 
   private async conflictOrMissing(id: ObjectId): Promise<AppError> {
     const now = await this.models().findOne({ _id: id }, { projection: { version: 1 } });
-    return now === null ? { code: 'NOT_FOUND' } : { code: 'VERSION_CONFLICT', params: { currentVersion: now.version } };
+    return versionProblem(now);
   }
 
   // ------------------------------------------------------------------------------------------------------- delete
@@ -683,39 +654,34 @@ export class ModelsService {
   async delete(doc: ModelDocument, version: number): Promise<Result<void, AppError>> {
     // The guard decided on `doc`: another version, even a newer one (an owner change), is not deleted on it.
     if (doc.version !== version) return err(await this.conflictOrMissing(doc._id));
-    let deleted: ModelDocument;
     let pictureIds: string[] = [];
-    try {
-      deleted = await withTransaction(this.mongo, async (session) => {
-        const gone = await this.models().findOneAndDelete(
-          { _id: doc._id, version: { $eq: version }, ...NOT_IN_USE },
-          { session },
-        );
-        if (gone === null) {
-          const current = await this.models().findOne({ _id: doc._id }, { session });
-          if (current === null) throw new TransactionAbort({ code: 'NOT_FOUND' });
-          if (current.version !== version)
-            throw new TransactionAbort({ code: 'VERSION_CONFLICT', params: { currentVersion: current.version } });
-          throw new TransactionAbort({
-            code: 'MODEL_IN_USE',
-            // MOD-011: a chapter without a name is named by its id (the UI does that with name null).
-            // MOD-010 (ADR 0006): quizzes from the same projection (QuizModelsChanged), named like chapters.
-            params: {
-              chapters: current.usage.chapters.map((c) => ({ id: c.id, name: c.name })),
-              quizzes: (current.usage.quizzes ?? []).map((q) => ({ id: q.id, name: q.name })),
-            },
-          });
-        }
-        pictureIds = await removeModelPictures(this.mongo.db(), session, gone._id.toHexString());
-        await this.publish(session, 'ModelDeleted', gone, gone.version + 1);
-        // The files stay referenced by their uploads until deleted below; a crash here leaves uploads of a missing
-        // model, which the cleanup removes (AS-06).
-        return gone;
-      });
-    } catch (e) {
-      if (e instanceof TransactionAbort) return err(e.appError);
-      throw e;
-    }
+    const removed = await transact(this.mongo, async (session) => {
+      const gone = await this.models().findOneAndDelete(
+        { _id: doc._id, version: { $eq: version }, ...NOT_IN_USE },
+        { session },
+      );
+      if (gone === null) {
+        const current = await this.models().findOne({ _id: doc._id }, { session });
+        if (current === null) throw new TransactionAbort({ code: 'NOT_FOUND' });
+        if (current.version !== version) throw new TransactionAbort(versionProblem(current));
+        throw new TransactionAbort({
+          code: 'MODEL_IN_USE',
+          // MOD-011: a chapter without a name is named by its id (the UI does that with name null).
+          // MOD-010 (ADR 0006): quizzes from the same projection (QuizModelsChanged), named like chapters.
+          params: {
+            chapters: current.usage.chapters.map((c) => ({ id: c.id, name: c.name })),
+            quizzes: (current.usage.quizzes ?? []).map((q) => ({ id: q.id, name: q.name })),
+          },
+        });
+      }
+      pictureIds = await removeModelPictures(this.mongo.db(), session, gone._id.toHexString());
+      await this.publish(session, 'ModelDeleted', gone, gone.version + 1);
+      // The files stay referenced by their uploads until deleted below; a crash here leaves uploads of a missing
+      // model, which the cleanup removes (AS-06).
+      return gone;
+    });
+    if (!removed.ok) return removed;
+    const deleted = removed.value;
     const id = deleted._id.toHexString();
     this.audit.record({ action: 'delete', outcome: 'success', entity: { type: 'model', id, name: deleted.name } });
     // The model's files and any upload reserved for it (a pending replacement, NIT 2).

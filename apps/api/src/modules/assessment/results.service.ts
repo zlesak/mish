@@ -15,6 +15,7 @@ import {
 } from '@mish/service-kit';
 import { normalizeSearchText } from '@mish/content';
 import { UsersPublicApi } from '../users';
+import { dateRange, listSort } from '../../shared/list-query';
 import { literalRegex, queryText } from '../../shared/query-text';
 import { resultFacts, resultReadFilter } from './access';
 import {
@@ -187,19 +188,10 @@ export class ResultsService {
     if (query.learnersOnly) and.push({ learner: true });
     const name = normalizeSearchText(query.name ?? '');
     if (name) and.push({ nameKey: { $regex: literalRegex(name) } });
-    if (query.createdFrom !== undefined || query.createdTo !== undefined) {
-      and.push({
-        created: {
-          ...(query.createdFrom === undefined ? {} : { $gte: new Date(query.createdFrom) }),
-          ...(query.createdTo === undefined ? {} : { $lte: new Date(query.createdTo) }),
-        },
-      });
-    }
+    const created = dateRange(query.createdFrom, query.createdTo);
+    if (created !== undefined) and.push({ created });
     const where: Filter<ResultDocument> = and.length === 1 ? and[0]! : { $and: and };
-    const dir = query.sortDir === 'asc' ? 1 : -1;
-    // SRC-008: the two names are ordered by their folded keys.
-    const field = query.sortBy === 'name' ? 'nameKey' : query.sortBy === 'userName' ? 'userNameKey' : query.sortBy;
-    const sort: Sort & Record<string, 1 | -1> = { [field]: dir, _id: dir };
+    const sort: Sort & Record<string, 1 | -1> = listSort(query);
 
     let docs: ResultDocument[];
     let total: number;
