@@ -3,7 +3,7 @@ import { useTranslation } from '@mish/i18n';
 import { Button } from '@mish/ui/button';
 import { move, without } from './draft';
 import { rowActionLabel, rowAddLabel, type RowAction, type RowKind } from './findingText';
-import { ArrowDown, ArrowUp } from './icons';
+import { ArrowDown, ArrowUp, Cross } from './icons';
 import styles from './Editor.module.css';
 
 export interface RowListProps<T extends { id: string }> {
@@ -89,7 +89,7 @@ export function RowList<T extends { id: string }>({
               {movable ? (
                 <>
                   <Button
-                    variant="quiet"
+                    variant="icon"
                     data-move="up"
                     aria-label={label(UP, index + 1)}
                     isDisabled={index === 0}
@@ -98,7 +98,7 @@ export function RowList<T extends { id: string }>({
                     <ArrowUp />
                   </Button>
                   <Button
-                    variant="quiet"
+                    variant="icon"
                     data-move="down"
                     aria-label={label(DOWN, index + 1)}
                     isDisabled={index === items.length - 1}
@@ -109,7 +109,7 @@ export function RowList<T extends { id: string }>({
                 </>
               ) : null}
               <Button
-                variant="quiet"
+                variant="icon"
                 aria-label={label(REMOVE, index + 1)}
                 isDisabled={items.length <= min}
                 onPress={() => {
@@ -118,7 +118,7 @@ export function RowList<T extends { id: string }>({
                   announce(t('announce.rowRemoved'));
                 }}
               >
-                {t('card.remove')}
+                <Cross />
               </Button>
             </div>
           </li>

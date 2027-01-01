@@ -275,7 +275,8 @@ export function useQuizSave(
         // findings at the questions; a second save from the old one would meet VERSION_CONFLICT or a duplicate quiz.
         // Deleted since the save: the edit page reads it and says so.
         const gone = isApiError(error) && error.status === 404;
-        const failures = isApiError(error) && error.errors?.length ? serverFindings(error.errors, error.code) : [];
+        const failures =
+          isApiError(error) && error.errors?.length ? serverFindings(error.errors, error.code, 'publish') : [];
         if (guard.isOpen() && !gone) {
           stay(stored, body, from);
           form.showRefused(failures);

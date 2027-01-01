@@ -228,10 +228,8 @@
     "files": "{count, plural, one {# soubor} few {# soubory} other {# souborů}} · {size}",
     "sizeMb": "{size} MB",
     "sizeKb": "{size} kB",
-    "checkSummary": "{errors, plural, =0 {Bez chyb} one {# chyba brání uložení} few {# chyby brání uložení} other {# chyb brání uložení}} · {warnings, plural, one {# upozornění} few {# upozornění} other {# upozornění}}",
+    "checkSummary": "{errors, plural, =0 {Bez chyb} one {# chyba brání uložení} few {# chyby brání uložení} other {# chyb brání uložení}}{warnings, plural, =0 {} one { · # upozornění} few { · # upozornění} other { · # upozornění}}",
     "checking": "{count, plural, one {Kontroluji # soubor} few {Kontroluji # soubory} other {Kontroluji # souborů}}",
-    "publishAfterCheck": "Uložit a publikovat půjde po dokončení kontroly souborů.",
-    "fixErrors": "Dokud jsou v kontrole chyby, model nejde uložit ani publikovat.",
     "saveDraft": "Uložit jako koncept",
     "save": "Uložit změny",
     "publish": "Publikovat",
@@ -409,7 +407,8 @@
       "quota": "Máte příliš mnoho neuložených obrázků modelů. Nevyužité se do 24 hodin smažou, zkuste to pak znovu.",
       "unreadable": "Obrázek modelu se nepodařilo načíst",
       "unreadableText": "Uložený obrázek zůstává, jak byl. Zkuste to znovu, nebo nastavte jiný záběr."
-    }
+    },
+    "blocked": "Model nejde uložit"
   },
   "file": {
     "status": {
@@ -446,7 +445,6 @@
   },
   "check": {
     "title": "Kontrola",
-    "subtitle": "Průběžně podle nahraných souborů",
     "error": "Chyba:",
     "warning": "Upozornění:",
     "ok": "V pořádku:",
@@ -454,7 +452,8 @@
     "goToFile": "Přejít na soubor",
     "hintErrors": "Dokud jsou tu chyby, model nejde uložit ani publikovat. Upozornění nebrání; před publikováním se na ně ještě zeptáme.",
     "hintWarnings": "Upozornění nebrání uložení. Při publikování se na ně ještě zeptáme.",
-    "recognised": "Model rozpoznán: {type} s {count, plural, =0 {žádnou texturou} one {# texturou} few {# texturami} other {# texturami}}",
+    "waiting": "Soubory se ještě nahrávají nebo kontrolují.",
+    "recognised": "Model rozpoznán: {type} {count, plural, =0 {bez textury} one {s # texturou} few {s # texturami} other {s # texturami}}",
     "recognisedOwn": "Model rozpoznán: GLB. Vlastní textury v souboru: {own}. Přidané textury: {count}.",
     "recognisedStored": "Model rozpoznán: GLB. Přidané textury: {count}.",
     "noOrientation": "Model nemá nastavenou orientaci, pohledy na něj proto nemají názvy. Nastavíte ji v Základních údajích.",
@@ -497,7 +496,14 @@
     "UNPLACED_CSV_FOR_MAIN_TEXTURE": "{file}: hlavní textura oblasti nemá; oblasti patří k dalším texturám. Zvolte jako hlavní jiný obrázek (můžete ho přidat), nebo soubor oblastí odeberte.",
     "UNPLACED_SECOND_CSV": "{file}: textura už má jiný soubor oblastí.",
     "UNPLACED_SECOND_MODEL": "{file}: model může mít jen jeden soubor modelu.",
-    "unknown": "{file}: soubor nejde použít."
+    "unknown": "{file}: soubor nejde použít.",
+    "remaining": "Před uložením zbývá:",
+    "todo": {
+      "name": "název",
+      "file": "soubor modelu"
+    },
+    "list": "Celý seznam",
+    "goTo": "Přejít"
   },
   "owner": {
     "loading": "Načítám učitele…",

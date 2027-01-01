@@ -316,6 +316,9 @@ afterEach(() => {
   undo = undefined;
 });
 
+/** The findings are listed only when asked (CH-059). */
+const openList = async () => user().click(await screen.findByRole('button', { name: t('check.list') }));
+
 describe('creating a quiz (#90)', () => {
   it('#651: marks the description as required, as the name, for a screen reader too', async () => {
     await openNew();
@@ -411,6 +414,7 @@ describe('creating a quiz (#90)', () => {
     // The alert takes the focus first (keyboard and screen-reader users land on what to fix).
     await waitFor(() => expect(document.activeElement?.getAttribute('tabindex')).toBe('-1'));
     // Kontrola lists the same findings; the first one is the name and "Ukázat" takes the keyboard to its field.
+    await openList();
     const links = screen.getAllByRole('button', { name: t('check.goTo') });
     await u.click(links[0]!);
     expect(document.activeElement).toBe(field(t('basics.name')));
@@ -523,7 +527,7 @@ describe('creating a quiz (#90)', () => {
       expect(sent('GET', '/api/models').every((c) => c.url.searchParams.get('state') === 'published')).toBe(true);
       await user().click(await lastQuestion(6).findByRole('option', { name: 'Rovník' }));
 
-      expect(screen.getByText(t('check.ok'))).toBeTruthy();
+      expect(screen.getByText(t('check.summary', { errors: 0, warnings: 0 }))).toBeTruthy();
       await u.click(screen.getByRole('button', { name: t('bar.saveDraft') }));
       await waitFor(() => expect(sent('POST', '/api/quizzes')).toHaveLength(1));
       const { questions } = sent('POST', '/api/quizzes')[0]!.body as {
@@ -638,6 +642,7 @@ describe('models and publishing (R43, #46)', () => {
       render(remote(i18n, '/quizzes/q1/edit'));
       await screen.findByRole('textbox', { name: new RegExp(`^${t('basics.name')}`) });
       const u = user();
+      await openList();
       await waitFor(() =>
         expect(
           screen.getAllByText(new RegExp(t('findings.MODEL_NOT_PUBLISHED', { question: 1 }).slice(0, 30))).length,
@@ -806,6 +811,7 @@ describe('editing a stored quiz', () => {
     };
     await openStored(storedQuiz([question]));
     const u = user();
+    await openList();
     await waitFor(() =>
       expect(
         screen.getAllByText(new RegExp(t('findings.MODEL_NOT_PUBLISHED', { question: 1 }).slice(0, 30))).length,
@@ -1138,6 +1144,7 @@ describe('editing a stored quiz', () => {
     expect((await screen.findAllByText(sentence)).length).toBeGreaterThan(0);
     await waitFor(() => expect(document.activeElement?.getAttribute('tabindex')).toBe('-1'));
     // The card opened by itself, and Kontrola's "Ukázat" focuses the option's own field.
+    await openList();
     await u.click(screen.getAllByRole('button', { name: t('check.goTo') })[0]!);
     expect(document.activeElement).toBe(screen.getByRole('textbox', { name: t('choice.option', { n: 2 }) }));
   });
@@ -1614,6 +1621,7 @@ describe('leaving and the local draft (#67, R57, NAV-006, NAV-007)', () => {
     await user().click(await screen.findByRole('button', { name: t('localDraft.restore') }));
     const chapter = await screen.findByRole('button', { name: new RegExp(`^${t('basics.chapter')}`) });
     await waitFor(() => expect(chapter.textContent).toBe(t('basics.chapterGone')));
+    await openList();
     await waitFor(() => expect(document.body.textContent).toContain(t('findings.CHAPTER_NOT_FOUND')));
     expect(screen.queryByText('deleted-chapter')).toBeNull();
   });
@@ -2054,6 +2062,17 @@ describe('what the editor says after a publish that did not end well', () => {
   const saveDraft = () => user().click(screen.getByRole('button', { name: t('bar.saveDraft') }));
   const name = () => (field(t('basics.name')) as HTMLInputElement).value;
 
+  it('a publish the server refuses is said as preventing only the publishing; the draft can be saved', async () => {
+    publishEndsWith(refused);
+    await openStored();
+    await publish();
+    expect(await screen.findByText(t('publishFailed.title'))).toBeTruthy();
+    const check = within(screen.getByRole('region', { name: t('check.title') }));
+    expect(check.getByRole('status').textContent).toBe(t('check.summary', { errors: 0, warnings: 1 }));
+    await saveDraft();
+    await waitFor(() => expect(sent('PUT', '/api/quizzes/q1')).toHaveLength(2));
+  });
+
   it(
     '#575: the notice and findings of a refused publish do not come back over a changed version',
     async () => {
@@ -2093,6 +2112,7 @@ describe('what the editor says after a publish that did not end well', () => {
         ]),
       );
       const finding = new RegExp(t('findings.MODEL_NOT_PUBLISHED', { question: 1 }).slice(0, 30));
+      await openList();
       await waitFor(() => expect(screen.getAllByText(finding).length).toBeGreaterThan(0));
       await publish();
       expect(await screen.findByText(t('blocked.titlePublish'))).toBeTruthy();
@@ -2414,6 +2434,7 @@ describe('what the editor says after a publish that did not end well', () => {
     async () => {
       await openStored(storedQuiz([textureQuestion]));
       const finding = new RegExp(t('findings.MODEL_NOT_PUBLISHED', { question: 1 }).slice(0, 30));
+      await openList();
       await waitFor(() => expect(screen.getAllByText(finding).length).toBeGreaterThan(0));
       let release!: () => void;
       modelGate = new Promise<void>((resolve) => (release = resolve));
@@ -2471,6 +2492,7 @@ describe('what the editor says after a publish that did not end well', () => {
       await screen.findByRole('textbox', { name: new RegExp(`^${t('basics.name')}`) });
       const unsubscribe = new QueryObserver(queryClient, getGetModelQueryOptions('m2')).subscribe(() => {});
       const finding = new RegExp(t('findings.MODEL_NOT_PUBLISHED', { question: 1 }).slice(0, 30));
+      await openList();
       await waitFor(() => expect(screen.getAllByText(finding).length).toBeGreaterThan(0));
       let release!: () => void;
       modelGate = new Promise<void>((resolve) => (release = resolve));
@@ -3303,55 +3325,39 @@ describe('the browser’s Back leaving the quiz editor (NAV-006)', () => {
   });
 });
 
-describe('a long check (#867)', () => {
+describe('the quiet check (#867, #994)', () => {
   const panel = () => within(screen.getByRole('region', { name: t('check.title') }));
   const toggle = () => panel().getByRole('button', { name: t('check.list') });
   const blank = (n: number) =>
     Array.from({ length: n }, (_, i) => ({ ...single, questionId: `b${i}`, questionText: '' }));
 
-  it('starts closed to the counts, the kinds and the first error; a refused save opens it', async () => {
+  const remaining = () => panel().getByText(new RegExp(`^${t('check.remaining')}`)).textContent;
+
+  it('#994: a new quiz says neutrally what is left, each word leading to its field; nothing is marked wrong', async () => {
+    await openNew();
+    const words = [t('check.todo.name'), t('check.todo.description'), t('check.todo.question', { n: 1 })];
+    expect(remaining()).toBe(`${t('check.remaining')} ${words.join(', ')}`);
+    expect(panel().queryByRole('button', { name: t('check.list') })).toBeNull();
+    expect(screen.queryByText(t('card.bad'))).toBeNull();
+    expect(screen.queryByText(t('card.ok'))).toBeNull();
+    await user().click(panel().getByRole('button', { name: words[1] }));
+    expect(document.activeElement).toBe(field(t('basics.description')));
+  });
+
+  it('#994: after a refused save what is missing is counted and marked, and the list stays closed', async () => {
     await openStored(storedQuiz(blank(6)));
-    expect(toggle().getAttribute('aria-expanded')).toBe('false');
-    expect(panel().getByText('chybějící text otázky 6×')).toBeTruthy();
-    expect(panel().getAllByRole('listitem')).toHaveLength(1);
+    expect(screen.queryByText(t('card.bad'))).toBeNull();
     enter(field(t('basics.name')), ' II');
     await user().click(screen.getByRole('button', { name: t('bar.saveDraft') }));
     const notice = await screen.findByText(t('blocked.titleSave'));
     await waitFor(() => expect(document.activeElement).toBe(noticeBox(notice)));
-    expect(toggle().getAttribute('aria-expanded')).toBe('true');
-    // The one group of errors is open with the list: each of the six leads to its field.
+    expect(screen.getAllByText(t('card.bad'))).toHaveLength(6);
+    expect(panel().getByRole('status').textContent).toBe(t('check.summary', { errors: 6, warnings: 0 }));
+    expect(toggle().getAttribute('aria-expanded')).toBe('false');
+    await user().click(toggle());
+    await user().click(panel().getByRole('button', { name: /chybějící text otázky 6×/ }));
     expect(panel().getAllByRole('button', { name: t('check.goTo') })).toHaveLength(6);
   });
-
-  const refusedPublish = () =>
-    problem(
-      422,
-      'VALIDATION_FAILED',
-      Array.from({ length: 6 }, (_, i) => ({ pointer: `/questions/${i}/modelId`, code: 'MODEL_NOT_PUBLISHED' })),
-    );
-
-  it('a publish refused after the quiz was saved opens a list the author had closed, and its groups', async () => {
-    replies.publish = refusedPublish;
-    await openStored(storedQuiz(blank(6)));
-    // The author looks at the list, closes it and fills in what its first error names, one after another.
-    await user().click(toggle());
-    await user().click(toggle());
-    for (let i = 0; i < 6; i++) {
-      await user().click(panel().getByRole('button', { name: t('check.goTo') }));
-      enter(document.activeElement as HTMLElement, 'Otázka?');
-    }
-    // Nothing is left: no button, and the choice is kept.
-    expect(panel().queryByRole('button', { name: t('check.list') })).toBeNull();
-    await user().click(screen.getByRole('button', { name: t('bar.publish') }));
-    const notice = await screen.findByText(t('publishFailed.title'));
-    await waitFor(() => expect(toggle().getAttribute('aria-expanded')).toBe('true'));
-    expect(
-      panel()
-        .getByRole('button', { name: /nepublikovaný model 6×/ })
-        .getAttribute('aria-expanded'),
-    ).toBe('true');
-    expect(document.activeElement).toBe(noticeBox(notice));
-  }, 30_000);
 
   it('a check of models that could not be finished is said also while the list is closed', async () => {
     modelStatus = 500;
@@ -3360,12 +3366,36 @@ describe('a long check (#867)', () => {
       storedQuiz([...blank(6), { ...question, textureId: 'x', key: { type: 'TEXTURE_CLICK', areaColor: '#ff0000' } }]),
     );
     await waitFor(() => expect(panel().getByText(t('check.modelsUnknown'))).toBeTruthy());
-    expect(toggle().getAttribute('aria-expanded')).toBe('false');
+    // Not a passed check: a reader does not hear "V pořádku" before it.
+    const line = panel().getByText(t('check.modelsUnknown')).closest('li')!;
+    expect(line.textContent).toContain(t('check.severity.info'));
+    expect(line.textContent).not.toContain(t('check.severity.ok'));
   });
 
-  it('with few findings lists them as before', async () => {
-    await openStored(storedQuiz(blank(2)));
-    expect(panel().queryByRole('button', { name: t('check.list') })).toBeNull();
-    expect(panel().getAllByRole('listitem')).toHaveLength(2);
+  it('with errors the line says only the errors', () => {
+    expect(t('check.summary', { errors: 2, warnings: 0 })).toBe('2 chyby brání uložení');
+    expect(t('check.summary', { errors: 0, warnings: 0 })).toBe('Bez chyb');
+    expect(t('check.summary', { errors: 1, warnings: 1 })).toBe('1 chyba brání uložení · 1 věc brání publikování');
+  });
+
+  it('the summary of a refused save says each sentence once and leads to the rest in the whole list', async () => {
+    const options = [
+      { itemId: 'a', text: '' },
+      { itemId: 'b', text: '' },
+    ];
+    await openStored(storedQuiz(blank(6).map((q) => ({ ...q, options: options.map((o) => ({ ...o })) }))));
+    enter(field(t('basics.name')), ' II');
+    await user().click(screen.getByRole('button', { name: t('bar.saveDraft') }));
+    const notice = noticeBox(await screen.findByText(t('blocked.titleSave')));
+    const said = within(notice)
+      .getAllByRole('listitem')
+      .map((li) => li.textContent);
+    expect(new Set(said).size).toBe(said.length);
+    expect(said).toHaveLength(6);
+    expect(said.at(-1)).toBe(t('blocked.more', { count: 13 }));
+    expect(toggle().getAttribute('aria-expanded')).toBe('false');
+    await user().click(within(notice).getByRole('button', { name: t('blocked.more', { count: 13 }) }));
+    expect(toggle().getAttribute('aria-expanded')).toBe('true');
+    expect(document.activeElement).toBe(toggle());
   });
 });

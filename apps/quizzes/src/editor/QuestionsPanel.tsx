@@ -22,8 +22,8 @@ export interface QuestionsPanelProps {
     'announce' | 'addQuestion' | 'removeQuestion' | 'duplicateQuestion' | 'moveQuestion'
   >;
   points: number;
-  /** The questions Kontrola finds something wrong with, by position. */
-  bad: ReadonlySet<number>;
+  /** The questions Kontrola says something about, by position: true for wrong, false for only not filled in yet. */
+  marks: ReadonlyMap<number, boolean>;
   /** Findings shown after a refused save: all of them, and their texts by pointer. */
   shown: readonly EditorFinding[];
   messages: ReadonlyMap<string, string>;
@@ -33,7 +33,7 @@ export interface QuestionsPanelProps {
 
 /** The questions of the quiz: a card for each, and the way to add one. */
 export function QuestionsPanel(props: QuestionsPanelProps) {
-  const { form, actions, bad, shown, messages, models } = props;
+  const { form, actions, marks, shown, messages, models } = props;
   const { questions } = form.draft;
   const { expanded, scenes, pickedNames } = form;
   const { t } = useTranslation('quiz-editor');
@@ -60,7 +60,7 @@ export function QuestionsPanel(props: QuestionsPanelProps) {
           index={index}
           total={total}
           expanded={expanded.has(question.uid)}
-          bad={bad.has(index)}
+          mark={marks.get(index)}
           messages={messages}
           cardFindings={cardFindings(index)}
           model={question.type === 'TEXTURE_CLICK' ? models.get(question.modelId) : undefined}
@@ -87,7 +87,11 @@ export function QuestionsPanel(props: QuestionsPanelProps) {
               onChange={(id) => setNewType(id as QuestionType)}
             />
           </div>
-          <Button isDisabled={total >= QUIZ_LIMITS.questionsMax} onPress={() => actions.addQuestion(newType)}>
+          <Button
+            variant="secondary"
+            isDisabled={total >= QUIZ_LIMITS.questionsMax}
+            onPress={() => actions.addQuestion(newType)}
+          >
             {t('questions.add.button')}
           </Button>
         </div>

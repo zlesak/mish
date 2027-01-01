@@ -189,6 +189,7 @@ test(
     await box.click();
     await toEnd(page);
     await pasteHtml(page, '<p>Viz <a href="/chapters/ffffffffffffffffffffffff">zmizelou kapitolu</a>.</p>');
+    await page.getByRole('button', { name: t.check.list, exact: true }).click();
     await expect(page.getByText(/„zmizelou kapitolu“ vede na kapitolu, která neexistuje/).first()).toBeVisible({
       timeout: 15_000,
     });

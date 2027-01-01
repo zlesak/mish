@@ -111,7 +111,7 @@ export function OrientationField({ value, onChange }: OrientationFieldProps) {
           <p className={styles.hint}>{t('form.orientation.none')}</p>
           <div ref={setRef}>
             <Button
-              variant="secondary"
+              variant="quiet"
               onPress={() => {
                 focusNextRef.current = 'front';
                 onChange(DEFAULT_ORIENTATION);
@@ -127,7 +127,7 @@ export function OrientationField({ value, onChange }: OrientationFieldProps) {
           <AxisSelect id={`${id}-up`} which="up" value={value} onChange={onChange} />
           <div>
             <Button
-              variant="secondary"
+              variant="quiet"
               onPress={() => {
                 focusNextRef.current = 'set';
                 onChange(null);

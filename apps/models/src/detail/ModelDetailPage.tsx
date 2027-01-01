@@ -333,14 +333,14 @@ function Jumps({ usage }: { usage: boolean }) {
   };
   return (
     <nav aria-label={t('detail.jump.label')} className={styles.jumps}>
-      <Button variant="secondary" onPress={() => go(AREAS_ID)}>
+      <Button variant="quiet" onPress={() => go(AREAS_ID)}>
         {t('detail.jump.areas')}
       </Button>
-      <Button variant="secondary" onPress={() => go(SELECTIONS_ID)}>
+      <Button variant="quiet" onPress={() => go(SELECTIONS_ID)}>
         {t('detail.jump.selections')}
       </Button>
       {usage ? (
-        <Button variant="secondary" onPress={() => go(USAGE_ID)}>
+        <Button variant="quiet" onPress={() => go(USAGE_ID)}>
           {t('detail.usage.title')}
         </Button>
       ) : null}

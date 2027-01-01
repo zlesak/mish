@@ -17,7 +17,7 @@ import { BasicsPanel } from './BasicsPanel';
 import { BlockedNotice } from './BlockedNotice';
 import { blocking, questionOf, type EditorFinding } from './check';
 import { totalPoints, type Draft } from './draft';
-import { findingText } from './findingText';
+import { findingText, todoWord } from './findingText';
 import { ModelDialog } from './ModelDialog';
 import { QuestionsPanel } from './QuestionsPanel';
 import type { ReloadResult } from './saveState';
@@ -44,6 +44,14 @@ export interface QuizEditorProps {
   reload: () => Promise<ReloadResult>;
   /** Started from the version that `reload` read: "Načtena aktuální verze" says so and takes the focus (#432). */
   reloaded?: boolean;
+}
+
+/** Opens the list of the check and takes the keyboard to its button. */
+function showWholeList(panelId: string) {
+  const toggle = document.getElementById(panelId)?.querySelector<HTMLButtonElement>('[data-stop="toggle"] button');
+  if (toggle?.getAttribute('aria-expanded') === 'false') toggle.click();
+  toggle?.focus();
+  toggle?.scrollIntoView?.({ block: 'start' });
 }
 
 /**
@@ -99,6 +107,7 @@ function QuizEditorForm(props: FormProps) {
   const editing = quiz !== undefined;
   const published = quiz?.state === 'published';
   const whoId = useId();
+  const checkId = useId();
   const arriveAt = (useLocation().state as Partial<typeof JOIN_STATE> | null)?.field;
 
   const form = useQuizDraft({ quiz, restored });
@@ -120,9 +129,12 @@ function QuizEditorForm(props: FormProps) {
 
   // ---- what the form shows ----
   const findings = useMemo<EditorFinding[]>(() => [...refused, ...check.findings], [refused, check.findings]);
-  const errorsNow = findings.filter((f) => f.blocks === 'save' || published);
-  const warningsNow = findings.filter((f) => !(f.blocks === 'save' || published));
-  const badQuestions = useMemo(() => new Set(findings.flatMap((f) => questionOf(f.pointer) ?? [])), [findings]);
+  // A question's mark: true for what is wrong (after a refused save everything is), false while only unfilled.
+  const marks = new Map<number, boolean>();
+  for (const f of findings) {
+    const q = questionOf(f.pointer);
+    if (q !== null) marks.set(q, marks.get(q) === true || blocked !== null || todoWord(t, f) === undefined);
+  }
   const shown = useMemo(() => (blocked ? findings : []), [blocked, findings]);
   const messages = useMemo(() => {
     const map = new Map<string, string>();
@@ -158,21 +170,21 @@ function QuizEditorForm(props: FormProps) {
   const points = totalPoints(draft);
 
   const items: CheckItem[] = findings.map((f, index) => ({
+    todo: blocked ? undefined : todoWord(t, f),
     id: `${f.blocks}-${f.code}-${f.pointer}-${findings.slice(0, index).filter((o) => o.code === f.code && o.pointer === f.pointer).length}`,
     kind: t('check.kind', { code: f.code }),
     severity: f.blocks === 'save' || published ? 'error' : 'warning',
-    blocks: blockedFindings.includes(f),
     text: sentence(f),
     link: { label: t('check.goTo'), onPress: () => focus.showFinding(f.pointer) },
   }));
   if (!check.modelsReady)
     items.push({
       id: 'models-checking',
-      severity: 'ok',
+      // Nothing was passed: neutral, also for a reader.
+      severity: 'info',
       text: check.modelsUnknown ? t('check.modelsUnknown') : t('check.checkingModels'),
       keep: true,
     });
-  else if (findings.length === 0) items.push({ id: 'all-ok', severity: 'ok', text: t('check.ok') });
 
   const title = editing ? t('edit.title') : t('create.title');
   const publishLabel = published ? t('bar.savePublished') : t('bar.publish');
@@ -295,21 +307,19 @@ function QuizEditorForm(props: FormProps) {
         ) : null}
 
         <CheckPanel
+          id={checkId}
           title={t('check.title')}
-          subtitle={t('check.subtitle')}
           items={items}
           summary={(counts) => t('check.summary', counts)}
+          remaining={t('check.remaining')}
+          listLabel={t('check.list')}
           severityLabels={{
             error: t('check.severity.error'),
             warning: t('check.severity.warning'),
             ok: t('check.severity.ok'),
+            info: t('check.severity.info'),
           }}
           hint={t('check.hint')}
-          collapse={{
-            label: t('check.list'),
-            ready: check.modelsReady || check.modelsUnknown,
-            refusals: save.state.refusals + save.state.publishRefusals,
-          }}
         />
 
         <div className={styles.sections}>
@@ -329,7 +339,7 @@ function QuizEditorForm(props: FormProps) {
             form={form}
             actions={focus}
             points={points}
-            bad={badQuestions}
+            marks={marks}
             shown={shown}
             messages={messages}
             models={data.models}
@@ -350,16 +360,7 @@ function QuizEditorForm(props: FormProps) {
               {dirty ? <span className={styles.muted}>{`· ${t('bar.dirty')}`}</span> : null}
             </>
           }
-          summary={
-            <>
-              <span>{t('bar.summary', { questions: total, points })}</span>
-              {errorsNow.length > 0 ? (
-                <span className={styles.danger}>
-                  {t('check.summary', { errors: errorsNow.length, warnings: warningsNow.length })}
-                </span>
-              ) : null}
-            </>
-          }
+          summary={t('bar.summary', { questions: total, points })}
           notices={
             // The slow save is said here: in sight from wherever "Uložit" was pressed (#764).
             takesLong || (blocked && (blockedFindings.length > 0 || refusal)) ? (
@@ -376,6 +377,7 @@ function QuizEditorForm(props: FormProps) {
                     findings={blockedFindings}
                     otherwise={blockedFindings.length > 0 ? '' : errorText(saveError)}
                     onShow={focus.showFinding}
+                    onShowAll={() => showWholeList(checkId)}
                   />
                 ) : null}
               </>

@@ -454,7 +454,7 @@ test(
         await page.setViewportSize({ width, height });
         await openEditor(page, `/chapters/${long.id}/edit`);
         await page.evaluate((size) => (document.documentElement.style.fontSize = size), text);
-        // Twelve empty subchapters: Kontrola starts as a summary (#867), so the author opens its list first. The finding
+        // Twelve empty subchapters: the author opens the list of Kontrola first (#867, #994). The finding
         // of the link is there once its target has been looked up.
         const list = page.getByRole('button', { name: t.check.list, exact: true });
         await expect(list).toHaveAttribute('aria-expanded', 'false');

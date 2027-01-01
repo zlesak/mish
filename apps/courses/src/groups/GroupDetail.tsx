@@ -337,6 +337,7 @@ function Detail({ Page, basePath, group, stale }: RemoteAppProps & { group: Grou
                 ) : null}
                 <div className={styles.actions}>
                   <Button
+                    variant="secondary"
                     type="submit"
                     isPending={busy && !deleting && !conflict}
                     pendingLabel={t('detail.edit.pending')}
@@ -369,7 +370,7 @@ function Detail({ Page, basePath, group, stale }: RemoteAppProps & { group: Grou
           </Link>
           {manual ? (
             <Button
-              variant="secondary"
+              variant="quiet"
               onPress={() => {
                 setDeleteError('');
                 setDeleting(true);

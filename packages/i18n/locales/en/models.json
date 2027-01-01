@@ -228,10 +228,8 @@
     "files": "{count, plural, one {# file} other {# files}} · {size}",
     "sizeMb": "{size} MB",
     "sizeKb": "{size} kB",
-    "checkSummary": "{errors, plural, =0 {No errors} one {# error prevents saving} other {# errors prevent saving}} · {warnings, plural, one {# warning} other {# warnings}}",
+    "checkSummary": "{errors, plural, =0 {No errors} one {# error prevents saving} other {# errors prevent saving}}{warnings, plural, =0 {} one { · # warning} other { · # warnings}}",
     "checking": "{count, plural, one {Checking # file} other {Checking # files}}",
-    "publishAfterCheck": "Saving and publishing are possible once the file check ends.",
-    "fixErrors": "While the check shows errors, the model cannot be saved or published.",
     "saveDraft": "Save as draft",
     "save": "Save changes",
     "publish": "Publish",
@@ -409,7 +407,8 @@
       "quota": "You have too many unsaved model thumbnails. Unused ones are deleted within 24 hours; try again then.",
       "unreadable": "The model thumbnail could not be loaded",
       "unreadableText": "The saved thumbnail stays as it was. Try again, or set another view."
-    }
+    },
+    "blocked": "The model cannot be saved"
   },
   "file": {
     "status": {
@@ -446,7 +445,6 @@
   },
   "check": {
     "title": "Check",
-    "subtitle": "Updated as files are uploaded",
     "error": "Error:",
     "warning": "Warning:",
     "ok": "OK:",
@@ -454,6 +452,7 @@
     "goToFile": "Go to the file",
     "hintErrors": "While there are errors, the model cannot be saved or published. Warnings do not prevent it; we ask about them before publishing.",
     "hintWarnings": "Warnings do not prevent saving. We ask about them before publishing.",
+    "waiting": "Files are still being uploaded or checked.",
     "recognised": "Model recognised: {type} with {count, plural, =0 {no texture} one {# texture} other {# textures}}",
     "recognisedOwn": "Model recognised: GLB. Textures of its own in the file: {own}. Added textures: {count}.",
     "recognisedStored": "Model recognised: GLB. Added textures: {count}.",
@@ -497,7 +496,14 @@
     "UNPLACED_CSV_FOR_MAIN_TEXTURE": "{file}: the main texture has no areas; areas belong to the other textures. Choose another picture as the main one (you can add it), or remove the areas file.",
     "UNPLACED_SECOND_CSV": "{file}: the texture already has another areas file.",
     "UNPLACED_SECOND_MODEL": "{file}: a model has only one model file.",
-    "unknown": "{file}: the file cannot be used."
+    "unknown": "{file}: the file cannot be used.",
+    "remaining": "Left before saving:",
+    "todo": {
+      "name": "name",
+      "file": "model file"
+    },
+    "list": "Whole list",
+    "goTo": "Go to"
   },
   "owner": {
     "loading": "Loading teachers…",

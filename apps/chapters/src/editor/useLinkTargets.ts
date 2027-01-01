@@ -2,7 +2,7 @@
 // summaries every teacher may read, `404` = nothing the teacher can open), keeps the answer for a minute, and gives
 // Kontrola the set of targets that are missing. A target that is still being looked up, or whose lookup failed for
 // another reason (network, 5xx), is not judged: no false "missing" while offline.
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { useQueries } from '@tanstack/react-query';
 import { isApiError } from '@mish/api-client';
 import { getChapterSummary } from '@mish/api-client/chapters';
@@ -27,14 +27,8 @@ export function distinctTargets(content: ChapterContent | null): InternalTarget[
   return [...seen.values()].slice(0, MAX_TARGET_LOOKUPS);
 }
 
-/** A lookup still unanswered after this long (a request that hangs, offline) is no longer waited for. */
-export const LOOKUP_WAIT_MS = 10_000;
-
-/**
- * `missing`: the `targetKey`s of the internal link targets of `content` that the API says do not exist. `pending`: some
- * are still being looked up; never again after {@link LOOKUP_WAIT_MS} from the start.
- */
-export function useMissingTargets(content: ChapterContent | null): { missing: ReadonlySet<string>; pending: boolean } {
+/** The `targetKey`s of the internal link targets of `content` that the API says do not exist. */
+export function useMissingTargets(content: ChapterContent | null): ReadonlySet<string> {
   const targets = useMemo(() => distinctTargets(content), [content]);
   const answers = useQueries({
     queries: targets.map((target) => ({
@@ -48,12 +42,5 @@ export function useMissingTargets(content: ChapterContent | null): { missing: Re
   const key = answers
     .map((a, i) => (isApiError(a.error) && a.error.status === 404 ? targetKey(targets[i]!) : ''))
     .join('|');
-  const missing = useMemo(() => new Set(key.split('|').filter(Boolean)), [key]);
-  const [waitedEnough, setWaitedEnough] = useState(false);
-  useEffect(() => {
-    const timer = setTimeout(() => setWaitedEnough(true), LOOKUP_WAIT_MS);
-    return () => clearTimeout(timer);
-  }, []);
-  // A failed lookup is answered: `isPending` is only "no answer yet".
-  return { missing, pending: !waitedEnough && answers.some((a) => a.isPending) };
+  return useMemo(() => new Set(key.split('|').filter(Boolean)), [key]);
 }
