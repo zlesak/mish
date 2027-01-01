@@ -1,5 +1,5 @@
 // A write of the chapter from its own editor that is not a save of the form: a Moodle import into it, a version
-// restored. The editor then starts again from the new version.
+// restored (the editor then starts again from the new version), or its publication taken back.
 import type { RefObject } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { editorQueryKey } from '@mish/api-client';
@@ -15,6 +15,8 @@ export interface ReplacedChapterInput {
   localDraft: { clear: (options: { offered: boolean }) => void };
   /** A save has left this form open: its page reads nothing by itself. */
   stayed: boolean;
+  /** The editor goes on over a new version of the chapter, its unsaved changes kept. */
+  onStay: (saved: Chapter) => void;
   reload: () => Promise<boolean>;
   openerRef: RefObject<string | undefined> | undefined;
   /** Closes the history. */
@@ -22,7 +24,7 @@ export interface ReplacedChapterInput {
 }
 
 export function useReplacedChapter(input: ReplacedChapterInput) {
-  const { events, guard, localDraft, stayed, reload, openerRef, close } = input;
+  const { events, guard, localDraft, stayed, onStay, reload, openerRef, close } = input;
   const { t } = useTranslation('chapters');
   const queryClient = useQueryClient();
 
@@ -76,5 +78,12 @@ export function useReplacedChapter(input: ReplacedChapterInput) {
     showToast({ tone: 'success', title, ...(note ? { description: note } : null) });
   }
 
-  return { onImported, onVersionRestored };
+  /** The chapter is a draft again: only its state and version changed, so the form stays as it is. */
+  function onUnpublished(next: Chapter) {
+    void invalidateCopies(queryClient, next.id!, true);
+    events.emit('content:changed', { kind: 'chapter', id: next.id! });
+    onStay(next);
+  }
+
+  return { onImported, onVersionRestored, onUnpublished };
 }

@@ -48,14 +48,17 @@ function AreaForm({
         (c) => c.modelId === current.modelId && c.textureId === current.textureId && c.areaId === current.areaId,
       )
     : undefined;
-  const [modelId, setModelId] = useState(known?.modelId ?? (oneModel ? (choices[0]?.modelId ?? '') : ''));
-  const [textureId, setTextureId] = useState(known?.textureId ?? '');
+  const [pickedModel, setPickedModel] = useState(known?.modelId ?? '');
+  const [pickedTexture, setPickedTexture] = useState(known?.textureId ?? '');
   const [areaId, setAreaId] = useState(known?.areaId ?? '');
   const models = unique(choices, (c) => c.modelId);
+  // The only one there is, is chosen (derived: the choices may come after the dialog).
+  const modelId = pickedModel || (oneModel || models.length === 1 ? (models[0]?.modelId ?? '') : '');
   const textures = unique(
     choices.filter((c) => c.modelId === modelId),
     (c) => c.textureId,
   );
+  const textureId = pickedTexture || (textures.length === 1 ? textures[0]!.textureId : '');
   const areas = choices.filter((c) => c.modelId === modelId && c.textureId === textureId);
   const chosen = areas.find((c) => c.areaId === areaId);
 
@@ -92,11 +95,11 @@ function AreaForm({
               {t('editor.area.model')}
               <select
                 id={`${id}-model`}
-                autoFocus
+                autoFocus={!modelId}
                 value={modelId}
                 onChange={(event) => {
-                  setModelId(event.currentTarget.value);
-                  setTextureId('');
+                  setPickedModel(event.currentTarget.value);
+                  setPickedTexture('');
                   setAreaId('');
                 }}
               >
@@ -113,11 +116,11 @@ function AreaForm({
             {t('editor.area.texture')}
             <select
               id={`${id}-texture`}
-              autoFocus={oneModel !== undefined}
+              autoFocus={modelId !== '' && !textureId}
               value={textureId}
               disabled={!modelId}
               onChange={(event) => {
-                setTextureId(event.currentTarget.value);
+                setPickedTexture(event.currentTarget.value);
                 setAreaId('');
               }}
             >
@@ -133,6 +136,7 @@ function AreaForm({
             {t('editor.area.area')}
             <select
               id={`${id}-area`}
+              autoFocus={textureId !== ''}
               value={areaId}
               disabled={!textureId}
               onChange={(event) => setAreaId(event.currentTarget.value)}

@@ -199,8 +199,9 @@ export function useChapterSave(input: ChapterSaveInput) {
     openConflict: () => openConflict(context()),
     /** The `data-opens` of the button a closed conflict dialog returns to. */
     returnsTo: () => fromRef.current,
-    openedFromHistory: () => {
-      fromRef.current = 'history';
+    /** Something else than a save may meet a conflict: the `data-opens` of its button. */
+    openedFrom: (opener: string) => {
+      fromRef.current = opener;
     },
     forgetFailure: () => dispatch({ type: 'writeAsked' }),
     forgetRefusal: () => dispatch({ type: 'readersChanged' }),

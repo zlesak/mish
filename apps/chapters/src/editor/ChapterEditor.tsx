@@ -52,12 +52,14 @@ import styles from './Editor.module.css';
 const StudentPreview = lazyRetry(() =>
   import('./StudentPreview').then((module) => ({ default: module.StudentPreview })),
 );
+// "Zrušit publikování" loads when it is asked for: a new chapter never needs it.
+const UnpublishChapterDialog = lazyRetry(() => import('./UnpublishChapterDialog'));
 const MODELS_ANCHOR = 'modely-podkapitol';
 
 /** The scroll and the focus of the page now. */
 const placeNow = () => ({ x: window.scrollX, y: window.scrollY, focus: document.activeElement });
 
-type Open = null | 'publish' | 'conflict' | 'delete' | 'history' | 'import';
+type Open = null | 'publish' | 'unpublish' | 'conflict' | 'delete' | 'history' | 'import';
 
 export interface ChapterEditorProps extends RemoteAppProps {
   /** The chapter to edit; absent on /chapters/new. */
@@ -303,8 +305,9 @@ function ChapterEditorForm(props: FormProps) {
   useEffect(() => {
     if (publishFailure) publishFailedRef.current?.focus();
   }, [publishFailure]);
-  const { onImported, onVersionRestored } = useReplacedChapter({
+  const { onImported, onVersionRestored, onUnpublished } = useReplacedChapter({
     events,
+    onStay,
     guard,
     localDraft,
     stayed,
@@ -575,7 +578,7 @@ function ChapterEditorForm(props: FormProps) {
               variant="quiet"
               data-opens="history"
               onPress={() => {
-                save.openedFromHistory();
+                save.openedFrom('history');
                 setOpen('history');
               }}
             >
@@ -818,6 +821,11 @@ function ChapterEditorForm(props: FormProps) {
           previewToggleId={`${baseId}-preview-toggle`}
           onCancel={cancel}
           onTogglePreview={togglePreview}
+          onUnpublish={() => {
+            save.forgetFailure();
+            save.openedFrom('unpublish');
+            setOpen('unpublish');
+          }}
           onSave={(intent) => void requestSave(intent)}
         />
       </div>
@@ -878,6 +886,23 @@ function ChapterEditorForm(props: FormProps) {
         onReadersChange={setReaders}
         onPublish={(content, access, toNobody) => void save.publish(content, access, toNobody)}
       />
+
+      {open === 'unpublish' && chapter ? (
+        <LazySection onClose={() => setOpen(null)} fallback={null}>
+          <UnpublishChapterDialog
+            chapter={chapter}
+            dirty={dirty}
+            onClose={() => setOpen(null)}
+            onUnpublished={(next) => {
+              setOpen(null);
+              onUnpublished({ ...next, myRight: chapter.myRight });
+              // The pressed button is gone with the publication: "Uložit koncept" stands there now.
+              setReturnFocus({ to: 'draft' });
+            }}
+            onConflict={() => void save.openConflict()}
+          />
+        </LazySection>
+      ) : null}
 
       <ConflictDialog
         isOpen={open === 'conflict'}

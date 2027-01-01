@@ -184,6 +184,7 @@ let createStatus: number;
 let lostCreates: number;
 let deleteStatus: number;
 let publishStatus: number;
+let unpublishStatus: number;
 // #582: the status a read of c1 answers with instead of the chapter.
 let readStatus: number;
 // #574: a save (PUT) or publish of c1 answers only when the test opens this gate.
@@ -244,6 +245,12 @@ const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     return json({ ...(body as object), id: 'new1', version: 1, state: 'draft', ownerId: 'alice-sub' }, 201);
   if (writeGate && url.pathname.startsWith('/api/chapters/c1') && (method === 'PUT' || method === 'POST'))
     await writeGate;
+  if (url.pathname === '/api/chapters/c1/unpublish') {
+    if (unpublishStatus !== 200)
+      return problem(unpublishStatus, unpublishStatus === 409 ? 'VERSION_CONFLICT' : 'NOT_PERMITTED');
+    stored = { ...stored, version: 4, state: 'draft' };
+    return json(stored);
+  }
   if (url.pathname === '/api/chapters/c1/publish' && publishStatus === 0) throw new TypeError('Failed to fetch');
   if (url.pathname === '/api/chapters/c1/publish')
     return publishStatus === 200
@@ -312,6 +319,9 @@ const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
 let i18n: I18n;
 const t = (key: string, options: Record<string, unknown> = {}) => i18n.t(`chapters:${key}`, options);
 const user = () => userEvent.setup();
+/** The one warning about the three subchapters of `threeSubchapters` without a model of their own. */
+const withoutModel = () =>
+  t('editor.publishDialog.withoutModel', { titles: '„Hlavice“, „Tělo kosti“, „Distální konec“' });
 const sent = (method: string, path: string) => calls.filter((c) => c.method === method && c.url.pathname === path);
 
 beforeAll(async () => {
@@ -335,6 +345,7 @@ beforeEach(() => {
   lostCreates = 0;
   deleteStatus = 204;
   publishStatus = 200;
+  unpublishStatus = 200;
   readStatus = 0;
   writeGate = null;
   editor.lost = 0;
@@ -896,9 +907,7 @@ describe('creating a chapter (#25, #50)', () => {
     await pickModel(t('editor.models.main'), 'Stehenní kost');
     await u.click(screen.getByRole('button', { name: t('editor.actions.publish') }));
     const dialog = await screen.findByRole('dialog', { name: t('editor.publishDialog.title') });
-    expect(
-      within(dialog).getByText(t('editor.findings.SUBCHAPTER_WITHOUT_MODEL', { title: 'Tělo kosti' })),
-    ).toBeTruthy();
+    expect(within(dialog).getByText(withoutModel())).toBeTruthy();
     expect(sent('POST', '/api/chapters')).toHaveLength(0);
     await u.click(within(dialog).getByRole('button', { name: t('editor.publishDialog.confirm') }));
     await waitFor(() => expect(sent('POST', '/api/chapters/new1/publish')).toHaveLength(1));
@@ -926,13 +935,22 @@ describe('creating a chapter (#25, #50)', () => {
         .map((id) => document.getElementById(id)?.textContent)
         .join(' ');
     await waitFor(() => expect(read()).toContain(t('editor.publishDialog.warnings', { count })));
-    expect(read()).toContain(t('editor.findings.SUBCHAPTER_WITHOUT_MODEL', { title: 'Tělo kosti' }));
+    expect(read()).toContain(withoutModel());
     expect(read()).not.toContain(i18n.t('access:publish.title'));
     expect(read()).not.toContain(i18n.t('access:publish.quizzes'));
   });
 });
 
 describe('editing a chapter', () => {
+  it('says the default-model warning once, with all its subchapters, before publishing', async () => {
+    await openStored({ state: 'published', subchapterModels: [] });
+    await user().click(screen.getByRole('button', { name: t('editor.actions.savePublished') }));
+    const dialog = await screen.findByRole('alertdialog', { name: t('editor.publishDialog.title') });
+    const said = within(dialog).getByText(withoutModel());
+    expect(said.closest('ul')!.children).toHaveLength(1);
+    expect(within(dialog).getByText(t('editor.publishDialog.warnings', { count: 1 }))).toBeTruthy();
+  });
+
   it('renaming a heading keeps its model; deleting it warns before saving drops the model (#50)', async () => {
     await openStored();
     await waitFor(() => expect(within(panelRow('s2')).getByText('Holenní kost')).toBeTruthy());
@@ -1406,6 +1424,11 @@ describe('editing a chapter', () => {
     act(() => editor.props!.onAreaLinkRequest(null));
     const dialog = await screen.findByRole('dialog', { name: t('editor.area.title') });
     const u = user();
+    // The only model with areas and its only texture are chosen already: the area is what is left.
+    const model = within(dialog).getByLabelText<HTMLSelectElement>(t('editor.area.model'));
+    await waitFor(() => expect(model.value).toBe('femur'));
+    expect(within(dialog).getByLabelText<HTMLSelectElement>(t('editor.area.texture')).value).toBe('mask');
+    expect(document.activeElement).toBe(within(dialog).getByLabelText(t('editor.area.area')));
     await u.selectOptions(within(dialog).getByLabelText(t('editor.area.model')), 'femur');
     await u.selectOptions(within(dialog).getByLabelText(t('editor.area.texture')), 'mask');
     await u.selectOptions(within(dialog).getByLabelText(t('editor.area.area')), 'a-choch');
@@ -5076,5 +5099,56 @@ describe('the chapter editor with the outline (CH-060)', () => {
     editor.outlineShown = 0;
     await user().click((await screen.findAllByRole('button', { name: t('editor.check.assign') }))[0]!);
     expect(editor.outlineShown).toBe(1);
+  });
+});
+
+describe('"Zrušit publikování" of a chapter', () => {
+  const button = () => screen.queryByRole('button', { name: t('editor.unpublish.open') });
+  const nameField = () => screen.getByRole<HTMLInputElement>('textbox', { name: new RegExp(t('editor.basics.name')) });
+  async function confirm() {
+    await user().click(button()!);
+    const dialog = await screen.findByRole('alertdialog', { name: t('editor.unpublish.title') });
+    await user().click(within(dialog).getByRole('button', { name: t('editor.unpublish.confirm') }));
+    return dialog;
+  }
+
+  it('stands in the bar of a published chapter only, for whoever may publish it', async () => {
+    await openStored();
+    expect(button()).toBeNull();
+    cleanup();
+    await openStored({ state: 'published', ownerId: 'dana-sub', myRight: 'edit' });
+    expect(button()).toBeNull();
+  });
+
+  it('asks, makes the chapter a draft and keeps what is not saved yet', async () => {
+    await openStored({ state: 'published' });
+    await user().type(nameField(), ' II');
+    await confirm();
+    await waitFor(() => expect(sent('POST', '/api/chapters/c1/unpublish')).toHaveLength(1));
+    expect(sent('POST', '/api/chapters/c1/unpublish')[0]!.body).toEqual({ version: 3 });
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    expect(button()).toBeNull();
+    expect(nameField().value).toBe('Stehenní kost II');
+    const draft = await screen.findByRole('button', { name: t('editor.actions.saveDraft') });
+    await waitFor(() => expect(document.activeElement).toBe(draft));
+    // The next save is over the version the unpublishing made.
+    await user().click(draft);
+    await waitFor(() => expect(sent('PUT', '/api/chapters/c1')).toHaveLength(1));
+    expect(sent('PUT', '/api/chapters/c1')[0]!.body).toMatchObject({ version: 4 });
+  });
+
+  it('a refusal stays in the dialog, and the chapter stays published', async () => {
+    unpublishStatus = 403;
+    await openStored({ state: 'published' });
+    const dialog = await confirm();
+    expect(await within(dialog).findByRole('alert')).toBeTruthy();
+    expect(button()).not.toBeNull();
+  });
+
+  it('a chapter changed meanwhile opens the conflict', async () => {
+    unpublishStatus = 409;
+    await openStored({ state: 'published' });
+    await confirm();
+    expect(await screen.findByRole('alertdialog', { name: t('editor.conflict.title') })).toBeTruthy();
   });
 });
