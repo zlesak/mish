@@ -241,7 +241,7 @@ describe('editing by subchapter', () => {
     const drag = (y: number, end: () => void) => {
       boxes();
       fireEvent.pointerDown(grips()[0]!, { button: 0, pointerId: 1, clientY: 120 });
-      fireEvent.pointerMove(window, { pointerId: 1, clientY: y });
+      fireEvent.pointerMove(window, { pointerId: 1, buttons: 1, clientY: y });
       end();
     };
     act(() => drag(400, () => fireEvent.keyDown(window, { key: 'Escape' })));

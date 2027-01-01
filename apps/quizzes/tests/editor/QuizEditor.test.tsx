@@ -638,6 +638,30 @@ describe('creating a quiz (#90)', () => {
     expect(screen.getByText(t('announce.restored', { n: 1 }))).toBeTruthy();
     expect(screen.queryByRole('button', { name: t('questions.undo') })).toBeNull();
   });
+
+  it('a dragged question is the one dropped, whatever becomes of the places meanwhile', async () => {
+    await openNew();
+    const u = user();
+    const texts = () => screen.queryAllByRole<HTMLTextAreaElement>('textbox', { name: t('card.text') });
+    for (const [i, text] of ['První?', 'Druhá?', 'Třetí?'].entries()) {
+      if (i > 0) await addQuestion(t('questions.types.OPEN_TEXT'));
+      enter(lastQuestion(i + 1).getByRole('textbox', { name: t('card.text') }), text);
+    }
+    const cards = () => [...document.querySelectorAll<HTMLElement>('[data-question]')];
+    const boxes = () =>
+      cards().forEach((card, i) => {
+        card.getBoundingClientRect = () => new DOMRect(0, 100 + i * 50, 200, 40);
+      });
+    boxes();
+    const grip = cards()[1]!.querySelector('[data-drag-handle]')!;
+    fireEvent.pointerDown(grip, { button: 0, pointerId: 7, clientY: 170 });
+    fireEvent.pointerMove(window, { pointerId: 7, buttons: 1, clientY: 400 });
+    await fromMenu(u, 1, t('card.remove'));
+    await waitFor(() => expect(texts()).toHaveLength(2));
+    boxes();
+    fireEvent.pointerUp(window, { pointerId: 7 });
+    await waitFor(() => expect(texts().map((e) => e.value)).toEqual(['Třetí?', 'Druhá?']));
+  });
 });
 
 describe('models and publishing (R43, #46)', () => {

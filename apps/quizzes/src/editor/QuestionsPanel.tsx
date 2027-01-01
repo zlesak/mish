@@ -1,4 +1,4 @@
-import { Fragment, useId, useRef, useState } from 'react';
+import { Fragment, useId, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from '@mish/i18n';
 import { startDrag } from '@mish/remote-kit/drag-order';
 import { QUESTION_TYPES, QUIZ_LIMITS, type QuestionType } from '@mish/quiz-core';
@@ -46,6 +46,16 @@ export function QuestionsPanel(props: QuestionsPanelProps) {
   const questionsError = messages.get('/questions');
   const listRef = useRef<HTMLElement>(null);
   const cards = () => Array.from(listRef.current?.querySelectorAll<HTMLElement>('[data-question]') ?? []);
+  // A drag outlasts the render it started in: at the release the question is found again by its id.
+  const latestRef = useRef({ questions, actions });
+  useLayoutEffect(() => {
+    latestRef.current = { questions, actions };
+  });
+  const dropQuestion = (uid: string, to: number) => {
+    const now = latestRef.current;
+    const from = now.questions.findIndex((q) => q.uid === uid);
+    if (from >= 0) now.actions.moveQuestion(from, to, 'title');
+  };
   const { undo } = actions;
   // Where the question was taken from, or where the moved one is now.
   const undoAt = !undo
@@ -94,7 +104,7 @@ export function QuestionsPanel(props: QuestionsPanelProps) {
             onDuplicate={() => actions.duplicateQuestion(index)}
             areaCleared={form.cleared.includes(question.uid)}
             onMove={(to, control) => actions.moveQuestion(index, to, control)}
-            onDrag={(event) => startDrag(event, cards, index, (to) => actions.moveQuestion(index, to, 'title'))}
+            onDrag={(event) => startDrag(event, cards, index, (to) => dropQuestion(question.uid, to))}
             onChooseModel={() => props.onChooseModel(question.uid)}
             onToggleScene={() => form.toggleScene(question.uid)}
           />
