@@ -1228,7 +1228,8 @@ export const StartQuizTrialResponse = zod
  * bylo ukázáno (`presentation`: pořadí položek a písmena oblastí); server z ní přijme jen rozmístění, které
  * odpovídá otázkám. Změněný kvíz nebo model → `409 VERSION_CONFLICT` (ASM-092). Vlastník a správce dostanou
  * vyhodnocení se správnými odpověďmi vždy, jiný učitel jen u kvízu s `showCorrectAnswers`; jinak `403` bez
- * ohledu na obsah odpovědí (ASM-091, `scored` u zkoušky to říká předem).
+ * ohledu na obsah odpovědí (ASM-091, `scored` u zkoušky to říká předem). Tělo smí mít 1 MiB (celá zkouška
+ * jde najednou), jen pro učitele a správce.
  * @summary Vyhodnocení zkoušky (nic se neukládá)
  */
 export const scoreQuizTrialBodyQuizIdMax = 64;
@@ -1239,11 +1240,7 @@ export const scoreQuizTrialBodyPresentationItemOrderItemMax = 64;
 
 export const scoreQuizTrialBodyPresentationItemOrderMax = 100;
 
-export const scoreQuizTrialBodyPresentationItemLettersItemLetterMax = 3;
-
-export const scoreQuizTrialBodyPresentationItemLettersItemColorMax = 7;
-
-export const scoreQuizTrialBodyPresentationItemLettersMax = 18278;
+export const scoreQuizTrialBodyPresentationItemColorsMax = 127946;
 
 export const scoreQuizTrialBodyPresentationMax = 100;
 
@@ -1284,16 +1281,11 @@ export const ScoreQuizTrialBody = zod.object({
             .max(scoreQuizTrialBodyPresentationItemOrderMax)
             .optional()
             .describe('Seřazování a přiřazování – pořadí ukázaných položek.'),
-          letters: zod
-            .array(
-              zod.object({
-                letter: zod.string().max(scoreQuizTrialBodyPresentationItemLettersItemLetterMax),
-                color: zod.string().max(scoreQuizTrialBodyPresentationItemLettersItemColorMax),
-              }),
-            )
-            .max(scoreQuizTrialBodyPresentationItemLettersMax)
+          colors: zod
+            .string()
+            .max(scoreQuizTrialBodyPresentationItemColorsMax)
             .optional()
-            .describe('Otázka na texturu – ukázaná písmena s barvou.'),
+            .describe('Otázka na texturu – barvy ukázaných písmen v pořadí od A, bez oddělovače (`#rrggbb#rrggbb…`).'),
         })
         .describe('Jak byla otázka ukázána.'),
     )

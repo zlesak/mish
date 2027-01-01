@@ -232,13 +232,6 @@ export interface QuizTrial {
   leftOut: number[];
 }
 
-export type QuizTrialShownLettersItem = {
-  /** @maxLength 3 */
-  letter: string;
-  /** @maxLength 7 */
-  color: string;
-};
-
 /**
  * Jak byla otázka ukázána.
  */
@@ -251,10 +244,10 @@ export interface QuizTrialShown {
    */
   order?: string[];
   /**
-   * Otázka na texturu – ukázaná písmena s barvou.
-   * @maxItems 18278
+   * Otázka na texturu – barvy ukázaných písmen v pořadí od A, bez oddělovače (`#rrggbb#rrggbb…`).
+   * @maxLength 127946
    */
-  letters?: QuizTrialShownLettersItem[];
+  colors?: string;
 }
 
 export type SingleChoiceAnswerType = (typeof SingleChoiceAnswerType)[keyof typeof SingleChoiceAnswerType];
@@ -2558,7 +2551,8 @@ export const getScoreQuizTrialUrl = () => {
  * bylo ukázáno (`presentation`: pořadí položek a písmena oblastí); server z ní přijme jen rozmístění, které
  * odpovídá otázkám. Změněný kvíz nebo model → `409 VERSION_CONFLICT` (ASM-092). Vlastník a správce dostanou
  * vyhodnocení se správnými odpověďmi vždy, jiný učitel jen u kvízu s `showCorrectAnswers`; jinak `403` bez
- * ohledu na obsah odpovědí (ASM-091, `scored` u zkoušky to říká předem).
+ * ohledu na obsah odpovědí (ASM-091, `scored` u zkoušky to říká předem). Tělo smí mít 1 MiB (celá zkouška
+ * jde najednou), jen pro učitele a správce.
  * @summary Vyhodnocení zkoušky (nic se neukládá)
  */
 export const scoreQuizTrial = async (
@@ -2617,7 +2611,8 @@ export type ScoreQuizTrialMutationVariables = { data: QuizTrialScore };
  * bylo ukázáno (`presentation`: pořadí položek a písmena oblastí); server z ní přijme jen rozmístění, které
  * odpovídá otázkám. Změněný kvíz nebo model → `409 VERSION_CONFLICT` (ASM-092). Vlastník a správce dostanou
  * vyhodnocení se správnými odpověďmi vždy, jiný učitel jen u kvízu s `showCorrectAnswers`; jinak `403` bez
- * ohledu na obsah odpovědí (ASM-091, `scored` u zkoušky to říká předem).
+ * ohledu na obsah odpovědí (ASM-091, `scored` u zkoušky to říká předem). Tělo smí mít 1 MiB (celá zkouška
+ * jde najednou), jen pro učitele a správce.
  * @summary Vyhodnocení zkoušky (nic se neukládá)
  */
 export const useScoreQuizTrial = <TError = Problem, TContext = unknown>(

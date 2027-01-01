@@ -251,7 +251,7 @@
     "empty": "There is nothing to try yet: no question of the quiz is complete.",
     "changed": "The quiz has changed meanwhile, the trial cannot be scored. Start again.",
     "leftOutTitle": "The trial is not complete",
-    "leftOut": "{count, plural, one {Question {numbers} is not complete or its model is missing, the trial left it out.} other {Questions {numbers} are not complete or their model is missing, the trial left them out.}}",
+    "leftOut": "{count, plural, one {The trial left out question No. {numbers} of the quiz: it is not complete or its model is missing. The questions of the trial are numbered from 1 without it.} other {The trial left out questions No. {numbers} of the quiz: they are not complete or their model is missing. The questions of the trial are numbered from 1 without them.}}",
     "hiddenFromStudents": "Students are not shown the correct answers of this quiz."
   }
 }

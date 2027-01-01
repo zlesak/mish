@@ -8,6 +8,8 @@ import { z } from 'zod';
 import {
   checkAnswer,
   createAttemptPlan,
+  letterName,
+  MAX_AREAS,
   snapshotForAttempt,
   toStudentQuestions,
   type AttemptPlan,
@@ -26,9 +28,10 @@ export const trialStartSchema = z.object({ quizId: idSchema });
 const shownSchema = z.object({
   questionId: z.string().max(64),
   order: z.array(z.string().max(64)).max(100).optional(),
-  letters: z
-    .array(z.object({ letter: z.string().max(3), color: z.string().max(7) }))
-    .max(18_278)
+  /** The colours of the letters, A first, one after another: short, so the largest trial fits the body limit. */
+  colors: z
+    .string()
+    .max(7 * MAX_AREAS)
     .optional(),
 });
 export const trialScoreSchema = z.object({
@@ -73,10 +76,6 @@ export function startTrial(quiz: QuizForAttempt, rng: Rng, reveal: boolean) {
   };
 }
 
-type Lettering = readonly { readonly letter: string; readonly color: string }[];
-const sameLetters = (a: Lettering, b: Lettering) =>
-  a.length === b.length && a.every((l, i) => l.letter === b[i]!.letter && l.color === b[i]!.color);
-
 /** The plan the page was shown, if it still fits the questions; `null` = the quiz or a model changed (ASM-092). */
 function shownPlan(snapshot: AttemptSnapshot, shown: TrialScore['presentation']): AttemptPlan | null {
   if (shown.length !== snapshot.questions.length) return null;
@@ -89,11 +88,12 @@ function shownPlan(snapshot: AttemptSnapshot, shown: TrialScore['presentation'])
       continue;
     }
     const areaOf = new Map(q.areas.map((area) => [area.color, area.areaId]));
-    const letters = (entry.letters ?? []).map((l) => ({ ...l, areaId: areaOf.get(l.color) ?? '' }));
+    const colors = entry.colors?.match(/#[^#]*/g) ?? [];
+    const letters = colors.map((color, i) => ({ letter: letterName(i), color, areaId: areaOf.get(color) ?? '' }));
     const plan = { questionId: q.questionId, letters };
     // A lettering that does not cover the areas is replaced by another one: then it is not what the page showed.
     const [kept] = toStudentQuestions({ ...snapshot, questions: [q] }, { questions: [plan] });
-    if (kept?.type !== 'TEXTURE_CLICK' || !sameLetters(kept.letters, letters)) return null;
+    if (kept?.type !== 'TEXTURE_CLICK' || kept.letters.map((l) => l.color).join('') !== entry.colors) return null;
     plans.push(plan);
   }
   return { questions: plans };

@@ -4,6 +4,7 @@ import { ApiError, isApiError } from '@mish/api-client';
 import { createIdempotencyKey } from '@mish/api-client/idempotency';
 import {
   scoreQuizTrial,
+  startQuizTrial,
   type Attempt,
   type QuizResult,
   type QuizTrial,
@@ -83,13 +84,21 @@ export function createTrial(
             questionId: q.questionId,
             ...('items' in q ? { order: q.items.map((i) => i.itemId) } : {}),
             ...('rightItems' in q ? { order: q.rightItems.map((i) => i.itemId) } : {}),
-            ...('letters' in q ? { letters: q.letters.map(({ letter, color }) => ({ letter, color })) } : {}),
+            ...('letters' in q ? { colors: q.letters.map((l) => l.color).join('') } : {}),
           })),
           answers: [...final].map(([questionId, answer]) => ({ questionId, answer })) as Parameters<
             typeof scoreQuizTrial
           >[0]['answers'],
         });
       } catch (error) {
+        // ASM-091: the quiz may have stopped showing its answers meanwhile; a new start says whether that is why.
+        if (isApiError(error) && error.status === 403) {
+          // eslint-disable-next-line mish/no-dropped-rejection -- the refusal of the score is shown instead
+          const now = await startQuizTrial({ quizId: trial.quizId }).catch(() => undefined);
+          if (now?.scored !== false) throw error;
+          events.onUnscored();
+          throw end('NOT_PERMITTED');
+        }
         if (!isApiError(error) || error.status !== 409) throw error;
         events.onChanged();
         throw end('VERSION_CONFLICT');

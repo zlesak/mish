@@ -1420,11 +1420,11 @@ async function callCase(c: CellCase) {
         .post('/api/attempts/trials')
         .set(await h.auth('root', ['admin']))
         .send({ quizId: 'quiz-1' });
-      type Shown = { questionId: string; items?: { itemId: string }[]; letters?: unknown[] };
+      type Shown = { questionId: string; items?: { itemId: string }[]; letters?: { color: string }[] };
       const presentation = (seen.body as { questions: Shown[] }).questions.map((q) => ({
         questionId: q.questionId,
         ...(q.items ? { order: q.items.map((i) => i.itemId) } : {}),
-        ...(q.letters ? { letters: q.letters } : {}),
+        ...(q.letters ? { colors: q.letters.map((l) => l.color).join('') } : {}),
       }));
       return h
         .http()

@@ -133,6 +133,8 @@ describe('a trial of a quiz', () => {
     expect(body.quizVersion).toBe(3);
     expect(body.answers).toEqual([{ questionId: 'q1', answer: { type: 'SINGLE_CHOICE', itemId: 'a2' } }]);
     expect(body.presentation).toContainEqual({ questionId: 'q4', order: ['r2', 'r1'] });
+    expect(body.presentation).toContainEqual({ questionId: 'q5', order: ['o3', 'o1', 'o2'] });
+    expect(body.presentation).toContainEqual({ questionId: 'q6', colors: '#00ff00#0000ff#ff0000' });
     expect(await store.list()).toEqual([]);
     expect(Object.keys(localStorage)).toEqual([]);
     expect(Object.keys(sessionStorage)).toEqual([]);
@@ -168,6 +170,22 @@ describe('a trial of a quiz', () => {
     expect(screen.getByText(t('trial.mark'))).toBeTruthy();
     expect(screen.queryByRole('heading', { name: t('result.score') })).toBeNull();
     expect(fake.callsTo('POST', '/api/attempts/trials/score')).toHaveLength(0);
+  });
+
+  it('the right answers hidden during the trial: ends without an evaluation', async () => {
+    let scored = true;
+    api({
+      'POST /api/attempts/trials': () => json(trial({ scored })),
+      'POST /api/attempts/trials/score': () => {
+        scored = false;
+        return problem(403, 'NOT_PERMITTED');
+      },
+    });
+    render(remote(i18n, PATH));
+    await handIn();
+    expect(await screen.findByRole('button', { name: t('trial.again') })).toBeTruthy();
+    expect(screen.getByText(t('trial.unscored'))).toBeTruthy();
+    expect(screen.queryByText(t('player.submit.confirm'))).toBeNull();
   });
 
   it('a quiz changed meanwhile: says so and starts anew', async () => {

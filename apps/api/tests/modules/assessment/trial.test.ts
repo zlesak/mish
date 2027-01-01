@@ -62,7 +62,7 @@ const shown = (t: Trial) =>
     return {
       questionId: q.questionId,
       ...(list ? { order: list.map((i) => i.itemId) } : {}),
-      ...(q.letters ? { letters: q.letters } : {}),
+      ...(q.letters ? { colors: q.letters.map((l) => l.color).join('') } : {}),
     };
   });
 
@@ -248,9 +248,17 @@ describe('ASM-092: a quiz changed during the trial', () => {
   it('nor when the areas of its model changed', async () => {
     const t = (await start()).body as Trial;
     const presentation = shown(t).map((p) =>
-      p.letters ? { ...p, letters: p.letters.map((l) => ({ ...l, color: '#123456' })) } : p,
+      p.colors ? { ...p, colors: p.colors.replace(/#[0-9a-f]{6}/i, '#123456') } : p,
     );
     expect((await score(t, [], owner, { presentation })).status).toBe(409);
+  });
+
+  it('the same question answered twice is 422', async () => {
+    const t = (await start()).body as Trial;
+    const answer = { questionId: 'q1', answer: { type: 'SINGLE_CHOICE', itemId: 'o1-2' } };
+    const res = await score(t, [answer, answer]);
+    expect(res.status, JSON.stringify(res.body)).toBe(422);
+    expect(res.body.errors).toEqual([{ pointer: '/answers/1', code: 'QUESTION_DUPLICATE' }]);
   });
 
   it('a hostile answer is 422, as for an attempt', async () => {
@@ -258,6 +266,32 @@ describe('ASM-092: a quiz changed during the trial', () => {
     const res = await score(t, [{ questionId: 'q1', answer: { type: 'SINGLE_CHOICE', itemId: 'nope' } }]);
     expect(res.status).toBe(422);
     expect(res.body.code).toBe('ANSWER_INVALID');
+  });
+});
+
+describe('the largest trial', () => {
+  /** 100 open questions, each answered with the longest text of two-byte letters. */
+  const large = async (who: Who) => {
+    const open = fullQuiz().questions[2]!;
+    const questions = Array.from({ length: 100 }, (_, i) => ({ ...open, questionId: `q${i}` }));
+    h.quizzes.put('quiz-1', { quiz: fullQuiz({ questions }) });
+    const t = (await start()).body as Trial;
+    const text = 'ř'.repeat(1000);
+    return score(
+      t,
+      t.questions.map((q) => ({ questionId: q.questionId, answer: { type: 'OPEN_TEXT', text } })),
+      who,
+    );
+  };
+
+  it('is scored, whatever the size of the other bodies is limited to', async () => {
+    const res = await large(owner);
+    expect(res.status, JSON.stringify(res.body).slice(0, 300)).toBe(200);
+    expect(res.body.items).toHaveLength(100);
+  });
+
+  it('is refused to a student as any other score', async () => {
+    expect((await large(student)).status).toBe(403);
   });
 });
 

@@ -101,7 +101,7 @@
       "id": "ptrialwho",
       "type": "paragraph",
       "data": {
-        "text": "Svůj kvíz (správce kterýkoli) můžete vyzkoušet jako koncept i po publikování, vždy v uloženém stavu; neuložené změny v editoru se do zkoušky nedostanou. Nedopsané otázky zkouška vynechá a napíše, které to jsou. Cizí kvíz můžete vyzkoušet, jen když je publikovaný. Pokud neukazuje studentům správné odpovědi, zkouška končí bez vyhodnocení a stránka to řekne hned na začátku."
+        "text": "Svůj kvíz (správce kterýkoli) můžete vyzkoušet jako koncept i po publikování, vždy v uloženém stavu; neuložené změny v editoru se do zkoušky nedostanou. Nedopsané otázky zkouška vynechá a napíše, které to jsou, s čísly, jaká mají v kvízu; otázky ve zkoušce čísluje bez nich. Cizí kvíz můžete vyzkoušet, jen když je publikovaný. Pokud neukazuje studentům správné odpovědi, zkouška končí bez vyhodnocení a stránka to řekne hned na začátku."
       }
     },
     {

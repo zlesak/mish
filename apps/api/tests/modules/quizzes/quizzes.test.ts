@@ -1730,7 +1730,9 @@ describe('quizzes: every matrix cell over HTTP (generated)', () => {
     expect([...ids].sort()).toEqual([...QUIZ_OPS].sort());
   });
 
-  it('covers every cell of quiz.* except quiz.take (startQuizAttempt is assessment’s route, M3-5)', () => {
+  // quiz.take, quiz.try-own and quiz.try-others are routes of assessment; their cells, every role, are generated in
+  // assessment/results.test.ts.
+  it('covers every cell of quiz.* except those served by assessment (M3-5)', () => {
     const covered = new Set(cases.map((c) => `${c.action}/${c.role}`));
     // Actions not served yet (ADR 0007 „Kontrakty dopředu“): no operations (contractGap) or only operations marked
     // x-mish-status: planned in the contract; the implementing item adds their routes and cases here. Every contract
@@ -1752,9 +1754,10 @@ describe('quizzes: every matrix cell over HTTP (generated)', () => {
           );
         }),
     );
+    const assessment = new Set(['quiz.take', 'quiz.try-own', 'quiz.try-others']);
     const served = (a: string) => (matrix.actions.get(a)?.operations ?? []).some((op) => !planned.has(op));
     const actions = [...matrix.actions.keys()].filter(
-      (a) => a.startsWith('quiz.') && a !== 'quiz.take' && a !== 'quiz.read-study-impact' && served(a),
+      (a) => a.startsWith('quiz.') && !assessment.has(a) && a !== 'quiz.read-study-impact' && served(a),
     );
     // quiz.read-study-impact is served by analytics.yaml (AN-5); its generated cells are in analytics/teacher.test.ts.
     expect(actions.length).toBeGreaterThan(10);

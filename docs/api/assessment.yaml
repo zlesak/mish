@@ -156,7 +156,8 @@ paths:
         bylo ukázáno (`presentation`: pořadí položek a písmena oblastí); server z ní přijme jen rozmístění, které
         odpovídá otázkám. Změněný kvíz nebo model → `409 VERSION_CONFLICT` (ASM-092). Vlastník a správce dostanou
         vyhodnocení se správnými odpověďmi vždy, jiný učitel jen u kvízu s `showCorrectAnswers`; jinak `403` bez
-        ohledu na obsah odpovědí (ASM-091, `scored` u zkoušky to říká předem).
+        ohledu na obsah odpovědí (ASM-091, `scored` u zkoušky to říká předem). Tělo smí mít 1 MiB (celá zkouška
+        jde najednou), jen pro učitele a správce.
       x-mish-roles: [teacher, admin]
       x-mish-permission: [quiz.try-own, quiz.try-others]
       requestBody:
@@ -800,20 +801,10 @@ components:
           items:
             type: string
             maxLength: 64
-        letters:
-          type: array
-          description: Otázka na texturu – ukázaná písmena s barvou.
-          maxItems: 18278
-          items:
-            type: object
-            required: [letter, color]
-            properties:
-              letter:
-                type: string
-                maxLength: 3
-              color:
-                type: string
-                maxLength: 7
+        colors:
+          type: string
+          description: Otázka na texturu – barvy ukázaných písmen v pořadí od A, bez oddělovače (`#rrggbb#rrggbb…`).
+          maxLength: 127946
 
     QuizTrialScore:
       type: object
