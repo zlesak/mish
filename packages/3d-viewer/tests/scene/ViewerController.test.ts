@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { ThreeJSScene } from '../../src/scene/ThreeJSScene';
+import type { HighlightOptions } from '../../src/scene/types';
 import { ViewerController } from '../../src/scene/ViewerController';
 
 // Ported from the old three-javascript.test.ts (3 tests): the window.* bridge with a per-element queue became
@@ -38,6 +39,10 @@ function sceneMock() {
   };
 }
 type SceneMock = ReturnType<typeof sceneMock>;
+
+/** The options of the first highlight asked of the scene. */
+const options = (highlight: SceneMock['applyMaskToMainTexture']) =>
+  (highlight.mock.calls[0] as unknown as [string, string, string, number, HighlightOptions?])[4];
 
 function controllerWithMocks() {
   const instances: SceneMock[] = [];
@@ -375,7 +380,7 @@ describe('ViewerController.sync (React props → operations)', () => {
     controller.sync([own], { activeModelId: 'm1', highlight: { textureId: 't1', color: '#ff0000' } });
     await controller.idle();
 
-    expect(scene.applyMaskToMainTexture).toHaveBeenCalledWith('m1', 't1', '#ff0000', 0.5, null, 'shown');
+    expect(scene.applyMaskToMainTexture).toHaveBeenCalledWith('m1', 't1', '#ff0000', 0.5, { base: 'shown' });
   });
 
   it('a model without a main texture: a switch of look keeps the chosen area drawn', async () => {
@@ -391,7 +396,9 @@ describe('ViewerController.sync (React props → operations)', () => {
 
     expect(scene.applyMaskToMainTexture).toHaveBeenCalledTimes(3);
     // The two redraws leave the camera where the user has it.
-    const keep = scene.applyMaskToMainTexture.mock.calls.map((call) => (call as unknown[])[6] ?? false);
+    const keep = scene.applyMaskToMainTexture.mock.calls.map(
+      (call) => (call as unknown as [unknown, unknown, unknown, unknown, HighlightOptions?])[4]?.keepView ?? false,
+    );
     expect(keep).toEqual([false, true, true]);
     expect(scene.switchOtherTexture).not.toHaveBeenCalled();
     expect(scene.switchToMainTexture).not.toHaveBeenCalled();
@@ -464,8 +471,10 @@ describe('ViewerController.sync (React props → operations)', () => {
     controller.sync([model], { activeModelId: 'm1', textureId: 't1' });
     await controller.idle();
 
-    expect(scene.applyMaskToMainTexture).toHaveBeenNthCalledWith(1, 'm1', null, null, 0.5, correctArea);
-    expect(scene.applyMaskToMainTexture).toHaveBeenNthCalledWith(2, 'm1', 't1', '#ff0000', 0.5, correctArea);
+    expect(scene.applyMaskToMainTexture).toHaveBeenNthCalledWith(1, 'm1', null, null, 0.5, { correct: correctArea });
+    expect(scene.applyMaskToMainTexture).toHaveBeenNthCalledWith(2, 'm1', 't1', '#ff0000', 0.5, {
+      correct: correctArea,
+    });
     expect(scene.applyMaskToMainTexture).toHaveBeenCalledTimes(2);
     // Both gone: back to the plain texture instead of a stale outline.
     expect(scene.switchOtherTexture).toHaveBeenLastCalledWith('m1', 't1');
@@ -493,18 +502,16 @@ describe('ViewerController.sync (React props → operations)', () => {
     controller.setMaskOpacity(0.8, { modelId: 'm1', textureId: 't1', color: '#ff0000' });
     await controller.idle();
 
-    expect(scene.applyMaskToMainTexture).toHaveBeenNthCalledWith(1, 'm1', 't1', '#ff0000', 0.5, null, 'shown');
-    expect(scene.applyMaskToMainTexture).toHaveBeenNthCalledWith(2, 'm1', 't1', '#ff0000', 0.5, correctArea, 'shown');
-    expect(scene.applyMaskToMainTexture).toHaveBeenNthCalledWith(
-      3,
-      'm1',
-      't1',
-      '#ff0000',
-      0.8,
-      correctArea,
-      'shown',
-      true,
-    );
+    expect(scene.applyMaskToMainTexture).toHaveBeenNthCalledWith(1, 'm1', 't1', '#ff0000', 0.5, { base: 'shown' });
+    expect(scene.applyMaskToMainTexture).toHaveBeenNthCalledWith(2, 'm1', 't1', '#ff0000', 0.5, {
+      correct: correctArea,
+      base: 'shown',
+    });
+    expect(scene.applyMaskToMainTexture).toHaveBeenNthCalledWith(3, 'm1', 't1', '#ff0000', 0.8, {
+      correct: correctArea,
+      base: 'shown',
+      keepView: true,
+    });
   });
 
   it('#476: never asks for a highlight or correct area whose texture is not on the active model', async () => {
@@ -862,7 +869,9 @@ describe('switching away from a model whose download hangs', () => {
     scene.applyMaskToMainTexture.mockRejectedValueOnce(new Error('worker'));
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
 
-    await controller.applyMaskToMainTexture('a', null, null, undefined, { textureId: 'ta', color: '#00ff00' });
+    await controller.applyMaskToMainTexture('a', null, null, undefined, {
+      correct: { textureId: 'ta', color: '#00ff00' },
+    });
 
     expect(onError).toHaveBeenCalledWith(expect.any(Error), expect.objectContaining({ highlight: '::ta:#00ff00' }));
   });
@@ -1021,7 +1030,7 @@ it.each([
 
   expect(scene.applyMaskToMainTexture).toHaveBeenCalledTimes(1);
   // The same area from a new file: the camera stays where the user has it.
-  expect((scene.applyMaskToMainTexture.mock.calls[0] as unknown[])[6]).toBe(true);
+  expect(options(scene.applyMaskToMainTexture)?.keepView).toBe(true);
 });
 
 it.each([
@@ -1045,7 +1054,7 @@ it.each([
   await controller.idle();
 
   expect(scene.applyMaskToMainTexture).toHaveBeenCalledTimes(1);
-  expect((scene.applyMaskToMainTexture.mock.calls[0] as unknown[])[6]).toBeUndefined();
+  expect(options(scene.applyMaskToMainTexture)?.keepView).toBeUndefined();
 });
 
 describe('ViewerController.sync: a texture whose load failed (#808)', () => {
@@ -1086,5 +1095,82 @@ describe('ViewerController.sync: a texture whose load failed (#808)', () => {
     expect(calls()).toBe(2);
     await choose(failed);
     expect(calls()).toBe(2);
+  });
+});
+
+describe('#1010 which areas are drawn again', () => {
+  const red = { textureId: 't1', color: '#ff0000' };
+  const green = { textureId: 't1', color: '#00ff00' };
+  const blue = { textureId: 't1', color: '#0000ff' };
+  const result = (highlight: typeof red | null) => ({ activeModelId: 'm1', highlight, correctArea: green });
+
+  async function opened() {
+    const { controller, instances } = controllerWithMocks();
+    await controller.init(document.createElement('canvas'));
+    const scene = instances[0]!;
+    const sync = async (...args: Parameters<ViewerController['sync']>) => {
+      controller.sync(...args);
+      await controller.idle();
+    };
+    return { scene, sync };
+  }
+
+  it('a correct area is drawn again when only the highlight changes, also when it goes', async () => {
+    const { scene, sync } = await opened();
+    const models = [{ id: 'm1', url: '/m1', mainTextureUrl: '/main', textures: [{ id: 't1', url: '/t1' }] }];
+    await sync(models, result(red));
+    scene.applyMaskToMainTexture.mockClear();
+    scene.switchToMainTexture.mockClear();
+
+    await sync(models, result(blue));
+    await sync(models, result(null));
+
+    expect(scene.applyMaskToMainTexture.mock.calls).toEqual([
+      ['m1', 't1', '#0000ff', 0.5, { correct: green }],
+      ['m1', null, null, 0.5, { correct: green }],
+    ]);
+    expect(scene.switchToMainTexture).not.toHaveBeenCalled();
+  });
+
+  it('a new file of a texture no area uses draws and switches nothing, and the old file stays until then', async () => {
+    const { scene, sync } = await opened();
+    const models = (url: string) => [
+      {
+        id: 'm1',
+        url: '/m1',
+        mainTextureUrl: '/main',
+        textures: [
+          { id: 't1', url: '/t1' },
+          { id: 't2', url },
+        ],
+      },
+    ];
+    await sync(models('/t2'), result(red));
+    scene.applyMaskToMainTexture.mockClear();
+    scene.addOtherTexture.mockClear();
+
+    await sync(models('/t2b'), result(red));
+
+    expect(scene.addOtherTexture).toHaveBeenCalledExactlyOnceWith('/t2b', 't2', 'm1', expect.any(AbortSignal));
+    expect(scene.removeOtherTexture).not.toHaveBeenCalled();
+    expect(scene.applyMaskToMainTexture).not.toHaveBeenCalled();
+    expect(scene.switchToMainTexture).not.toHaveBeenCalled();
+    expect(scene.switchOtherTexture).not.toHaveBeenCalled();
+  });
+
+  it('a new file of the texture of an area that a chosen texture has taken off the screen draws nothing', async () => {
+    const { controller, instances } = controllerWithMocks();
+    await controller.init(document.createElement('canvas'));
+    const scene = instances[0]!;
+    const models = (url: string) => [{ id: 'm1', url: '/m1', mainTextureUrl: '/main', textures: [{ id: 't1', url }] }];
+    controller.sync(models('/t1'), result(red));
+    await controller.switchToMainTexture('m1');
+    scene.applyMaskToMainTexture.mockClear();
+
+    controller.sync(models('/t1b'), result(red));
+    await controller.idle();
+
+    expect(scene.addOtherTexture).toHaveBeenLastCalledWith('/t1b', 't1', 'm1', expect.any(AbortSignal));
+    expect(scene.applyMaskToMainTexture).not.toHaveBeenCalled();
   });
 });

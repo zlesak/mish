@@ -96,8 +96,8 @@ describe('a model with its texture inside the file', () => {
     expect(await offeredAreaNames(user)).toEqual(['Hlavice', 'Krček']);
     await chooseArea(user, 'Krček');
     await waitFor(() => expect(applied).toHaveBeenCalled());
-    const [, textureId, color, , , , base] = applied.mock.calls.at(-1)!;
-    expect([textureId, color, base]).toEqual(['more', '#00ff00', 'shown']);
+    const [, textureId, color, , options] = applied.mock.calls.at(-1)!;
+    expect([textureId, color, options?.base]).toEqual(['more', '#00ff00', 'shown']);
   });
 
   it('in its original look a click on the model may pick an area of any areas texture', async () => {

@@ -155,6 +155,15 @@ export type BackgroundSpec = { type: 'color'; value: string | number };
  */
 export type HighlightBase = 'main' | 'shown';
 
+/** How a highlight is drawn, besides the area and its strength. */
+export interface HighlightOptions {
+  /** The correct area of a result, outlined besides the selected one. */
+  correct?: { textureId: string; color: string } | null;
+  base?: HighlightBase;
+  /** The same area drawn again: the camera stays where the user has it. */
+  keepView?: boolean;
+}
+
 /**
  * How an areas texture is shown (#455): `as-is` (default) – as it is, white between the areas; `over-main` – the
  * empty surface between the areas lets the main texture show through, so the coloured areas sit on the real surface.

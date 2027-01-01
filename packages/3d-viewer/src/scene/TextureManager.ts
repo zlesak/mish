@@ -12,6 +12,29 @@ import type { AuthHeaders, HighlightBase, MaskResult, ModelSwitchResult, Progres
 
 type SizedImage = CanvasImageSource & { width: number; height: number };
 
+export interface AddTextureOptions {
+  onProgress?: ProgressCallback;
+  signal?: AbortSignal;
+  /** Readies what a new file in the place of the shown one needs (#805); the old one is shown meanwhile. */
+  ready?: (texture: THREE.Texture) => Promise<void> | undefined;
+  sourceOf?: (map: THREE.Texture) => THREE.Texture | undefined;
+}
+
+export interface MaskOptions {
+  opacity?: number;
+  correct?: { textureId: string; color: string } | null;
+  base?: HighlightBase;
+  view?: FocusView | null;
+  signal?: AbortSignal | undefined;
+}
+
+interface MaskSource {
+  textureId: string;
+  maskColor: string | null;
+  mainImage: SizedImage;
+  maskImage: SizedImage;
+}
+
 /** How long one area highlight may take in the worker (a 4096² texture takes well under a second). */
 export const MASK_TIMEOUT_MS = 15_000;
 
@@ -144,11 +167,7 @@ export class TextureManager {
     textureId: string,
     model: Model,
     auth: AuthHeaders,
-    onProgress?: ProgressCallback,
-    signal?: AbortSignal,
-    /** Readies what a new file in the place of the shown one needs (#805); the old one is shown meanwhile. */
-    ready?: (texture: THREE.Texture) => Promise<void> | undefined,
-    sourceOf?: (map: THREE.Texture) => THREE.Texture | undefined,
+    { onProgress, signal, ready, sourceOf }: AddTextureOptions = {},
   ): Promise<void> {
     const held = model.getOtherTexture(textureId);
     // This file is here: asked again when a newer one was given up before it arrived.
@@ -214,12 +233,9 @@ export class TextureManager {
     textureId: string,
     maskColor: string | null,
     renderFn: () => void,
-    opacity = 0.5,
-    correct: { textureId: string; color: string } | null = null,
-    base: HighlightBase = 'main',
-    view: FocusView | null = null,
-    signal?: AbortSignal,
+    options: MaskOptions = {},
   ): Promise<MaskResult<Model> | null> {
+    const { base = 'main', signal } = options;
     this.cancelPendingFocus();
     if (base === 'main' && !model.loadedMainTexture) return null;
 
@@ -235,6 +251,56 @@ export class TextureManager {
     const mainImage = base === 'shown' ? maskImage : (model.loadedMainTexture!.image as SizedImage | null);
     if (!mainImage || !maskImage) return { model, lastSelectedTextureId: textureId };
 
+    const { resultCanvas, ctx, mainImageData, request, correctRequest } = this.maskRequest(
+      model,
+      { textureId, maskColor, mainImage, maskImage },
+      options,
+    );
+
+    signal?.throwIfAborted();
+    const worker = this.startWorker();
+    const inbox = workerInbox(worker);
+    let focus: ReturnType<TextureManager['receiveFocus']> | null = null;
+    const cancel = () => inbox.cancel();
+    signal?.addEventListener('abort', cancel);
+    try {
+      inbox.post(request, [request.mainData, request.maskData, ...(correctRequest ? [correctRequest.maskData] : [])]);
+      const highlight = await inbox.next(this.maskTimeoutMs);
+      if ('error' in highlight) {
+        console.error('Worker error message:', highlight.error);
+        throw new Error(highlight.error);
+      }
+      if (!('mainData' in highlight)) throw new Error('Mask worker answered without the highlight');
+
+      mainImageData.data.set(new Uint8ClampedArray(highlight.mainData));
+      ctx.putImageData(mainImageData, 0, 0);
+      const resultTexture = new THREE.CanvasTexture(resultCanvas);
+      // Without a main texture the model keeps its shape under the area (#879).
+      resultTexture.userData['painted'] = base === 'shown' && !model.loadedMainTexture;
+      resultTexture.colorSpace = THREE.SRGBColorSpace;
+      model.applyTexture(resultTexture);
+      renderFn();
+
+      // #268: the focus comes second, so the highlight is on screen while it is computed; the worker lives on until it
+      // answers, times out or is cancelled.
+      if (request.focus) focus = this.receiveFocus(inbox, worker, signal);
+    } finally {
+      signal?.removeEventListener('abort', cancel);
+      if (!focus) {
+        inbox.close();
+        worker.terminate();
+      }
+    }
+
+    return { model, lastSelectedTextureId: textureId, ...focusesOf(focus, !!correctRequest) };
+  }
+
+  /** The canvas the highlight is drawn on (the picture under it already there) and what the worker gets. */
+  private maskRequest(
+    model: Model,
+    { textureId, maskColor, mainImage, maskImage }: MaskSource,
+    { opacity = 0.5, correct = null, base = 'main', view = null }: MaskOptions,
+  ) {
     const { width, height } = mainImage;
     const resultCanvas = document.createElement('canvas');
     resultCanvas.width = width;
@@ -275,52 +341,7 @@ export class TextureManager {
     const meshes = view && (maskColor !== null || correctRequest) ? this.focusMeshes(model) : [];
     if (view && meshes.length) request.focus = { meshes, sampling: model.uvSampling(), view };
 
-    signal?.throwIfAborted();
-    const worker = this.startWorker();
-    const inbox = workerInbox(worker);
-    let focus: ReturnType<TextureManager['receiveFocus']> | null = null;
-    const cancel = () => inbox.cancel();
-    signal?.addEventListener('abort', cancel);
-    try {
-      inbox.post(request, [request.mainData, request.maskData, ...(correctRequest ? [correctRequest.maskData] : [])]);
-      const highlight = await inbox.next(this.maskTimeoutMs);
-      if ('error' in highlight) {
-        console.error('Worker error message:', highlight.error);
-        throw new Error(highlight.error);
-      }
-      if (!('mainData' in highlight)) throw new Error('Mask worker answered without the highlight');
-
-      mainImageData.data.set(new Uint8ClampedArray(highlight.mainData));
-      ctx.putImageData(mainImageData, 0, 0);
-      const resultTexture = new THREE.CanvasTexture(resultCanvas);
-      // Without a main texture the model keeps its shape under the area (#879).
-      resultTexture.userData['painted'] = base === 'shown' && !model.loadedMainTexture;
-      resultTexture.colorSpace = THREE.SRGBColorSpace;
-      model.applyTexture(resultTexture);
-      renderFn();
-
-      // #268: the focus comes second, so the highlight is on screen while it is computed; the worker lives on until it
-      // answers, times out or is cancelled.
-      if (request.focus) focus = this.receiveFocus(inbox, worker, signal);
-    } finally {
-      signal?.removeEventListener('abort', cancel);
-      if (!focus) {
-        inbox.close();
-        worker.terminate();
-      }
-    }
-
-    return {
-      model,
-      lastSelectedTextureId: textureId,
-      focus: focus && focus.then((found) => found.focus),
-      ...(focus && correctRequest
-        ? {
-            correctFocus: focus.then((found) => found.correctFocus ?? null),
-            bothFocus: focus.then((found) => found.bothFocus ?? null),
-          }
-        : {}),
-    };
+    return { resultCanvas, ctx, mainImageData, request, correctRequest };
   }
 
   /**
@@ -538,6 +559,22 @@ function readGeometry(geometry: THREE.BufferGeometry): Omit<FocusMesh, 'name' | 
   }
   const index = geometry.index ? Uint32Array.from(geometry.index.array as ArrayLike<number>) : null;
   return { positions, index, uvs };
+}
+
+/** The focus of the highlight and, beside a correct area, that area's and the one of both. */
+function focusesOf(
+  focus: Promise<{ focus: AreaFocus | null; correctFocus?: AreaFocus | null; bothFocus?: AreaFocus | null }> | null,
+  withCorrect: boolean,
+) {
+  return {
+    focus: focus && focus.then((found) => found.focus),
+    ...(focus && withCorrect
+      ? {
+          correctFocus: focus.then((found) => found.correctFocus ?? null),
+          bothFocus: focus.then((found) => found.bothFocus ?? null),
+        }
+      : {}),
+  };
 }
 
 type WorkerAnswer = MaskResponse | FocusResponse | AnchorsResponse;
