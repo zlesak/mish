@@ -211,7 +211,7 @@ const SAVED = { id: 'c1', server: { version: 2, updated: 1_000_000 } };
 async function save(window: ReturnType<typeof editor>, text: string) {
   window.keeper.writeNow(window.owner(), { text });
   await vi.advanceTimersByTimeAsync(0);
-  window.keeper.clear(window.owner(), false);
+  window.keeper.clear(window.owner(), false, true);
   await vi.advanceTimersByTimeAsync(0);
 }
 
@@ -341,6 +341,21 @@ describe('DraftKeeper: two windows over one item (#1080)', () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(bodies(store)).toEqual(['B']);
     expect(store.data.get('u1:quiz:c1~@b')).not.toHaveProperty('kept');
+  });
+
+  it('leaving without saving after a save that did not work keeps the other’s equal copy', async () => {
+    const store = createMemoryStore();
+    const { a, b } = await two(store);
+    await b.type('same');
+    await due();
+    await a.type('same');
+    await due();
+    // Sent, refused; then the person leaves.
+    a.keeper.writeNow(a.owner(), { text: 'same' });
+    await vi.advanceTimersByTimeAsync(0);
+    a.keeper.clear(a.owner(), false);
+    await vi.advanceTimersByTimeAsync(0);
+    expect([...store.data.keys()]).toEqual(['u1:quiz:c1~@b']);
   });
 
   it('a confirmed replacement of the content, and an item that is gone, remove every copy', async () => {

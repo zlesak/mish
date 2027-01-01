@@ -582,16 +582,17 @@ export class DraftKeeper<T> {
     void this.remove(offered.at);
   }
 
-  /** After a successful save; see `LocalDraft.clear`. */
-  clear(owner: DraftOwner, offered: boolean) {
+  /** After a save, or when the person gives their text up; see `LocalDraft.clear`. */
+  clear(owner: DraftOwner, offered: boolean, saved = false) {
     this.writing = 'closed';
     this.cancelDue();
     const { key } = owner;
     if (!key) return;
     void this.remove(this.slot(key), this.leftAt);
     void this.removeParked(key);
-    // Without a save (the person leaves unsaved work) only this window's own goes.
-    void (offered ? this.removeAll(key) : this.settle(key, true));
+    // Without a save that worked (the person leaves unsaved work) only this window's own goes.
+    if (offered) void this.removeAll(key);
+    else if (saved) void this.settle(key, true);
     const moved = this.latestKey(owner)!;
     if (moved !== key && !this.unkept) void this.removeMoved(moved);
   }
