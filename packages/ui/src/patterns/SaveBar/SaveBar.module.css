@@ -70,6 +70,28 @@
   overflow-wrap: anywhere;
 }
 
+/* The check shares the row while it fits; with its list open it takes a row of its own above. */
+.check {
+  flex: 1 1 14rem;
+  min-inline-size: 0;
+  max-block-size: 30svh;
+  overflow: auto;
+}
+
+.check:has([aria-expanded='true']) {
+  flex-basis: 100%;
+  order: -1;
+}
+
+.check:focus-visible {
+  outline: var(--mish-focus-width) solid var(--mish-color-focus);
+  outline-offset: calc(-1 * var(--mish-focus-width));
+}
+
+.row:has(.check) > .info {
+  flex-basis: 10rem;
+}
+
 .status {
   display: flex;
   flex-wrap: wrap;
@@ -123,6 +145,16 @@
     padding-inline: var(--mish-space-2);
   }
 
+  /* A phone: a line of its own above the state. */
+  .check {
+    flex-basis: 100%;
+    order: -1;
+  }
+
+  .row:has(.check) > .info {
+    flex-basis: 0;
+  }
+
   .summary,
   .wide {
     display: none;
@@ -169,7 +201,8 @@
     position: static;
   }
 
-  .notices {
+  .notices,
+  .check {
     max-block-size: none;
   }
 }
@@ -180,7 +213,8 @@
     box-shadow: none;
   }
 
-  .notices {
+  .notices,
+  .check {
     max-block-size: none;
   }
 }

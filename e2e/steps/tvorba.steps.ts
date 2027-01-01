@@ -10,6 +10,7 @@ import {
   editorBox,
   openEditor,
   pickModel,
+  showPart,
   rowLabel,
   typeSubchapters,
   type OwnChapter,
@@ -253,6 +254,7 @@ When('přepíše nadpis podkapitoly {int} na {string}', async ({ page, editing }
 Then(
   'podkapitola {int} {string} má stále model {string}',
   async ({ page }, n: number, title: string, model: string) => {
+    await showPart(page, rowLabel(n, title));
     const row = page.locator('[data-row]').filter({ hasText: rowLabel(n, title) });
     await expect(row).toContainText(modelName(model));
   },
@@ -261,9 +263,9 @@ Then(
 When('smaže nadpis podkapitoly {int}', async ({ page }, n: number) => {
   await selectWord(page, 'Kolenní konec');
   await page.keyboard.press('Backspace');
-  // The empty heading joins the paragraph before it: the subchapter is gone (rows: the main model + the others).
+  // The empty heading joins the paragraph before it: the subchapter is gone (the outline lists the others).
   await page.keyboard.press('Backspace');
-  await expect(page.locator(`[data-row]`)).toHaveCount(n);
+  await expect(page.locator('.mish-parts-row[data-part]')).toHaveCount(n - 1);
 });
 
 Then('vidí upozornění, že podkapitola {string} měla model {string}', async ({ page }, title: string, model: string) => {

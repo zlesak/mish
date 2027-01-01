@@ -43,6 +43,8 @@ export interface SaveBarProps {
   hint?: ReactNode;
   /** Messages about saving, above the buttons. Scrolls on its own when long. */
   notices?: ReactNode;
+  /** A quiet check (`CheckPanel flat`): in the row between the state and the buttons; its opened list stands above. */
+  check?: ReactNode;
   more?: readonly SaveBarAction[];
   /** The buttons that stay at every width, the main one last. */
   children: ReactNode;
@@ -83,7 +85,8 @@ function useReservedHeight(element: HTMLDivElement | null): void {
       const covered = viewport ? window.innerHeight - viewport.height * viewport.scale : 0;
       const row = element.lastElementChild as HTMLElement;
       // A spinner and its words: judged once the save has ended, together with what it left behind (a hint, a notice).
-      if (row.querySelector('[data-pending]')) judged = '';
+      // The opened list of the check is not the row's own height: judged once it is closed.
+      if (row.querySelector('[data-pending], [data-check] [aria-expanded="true"]')) judged = '';
       else {
         // The last part of the row is the buttons: their words tell which they are. A message that comes or goes counts
         // too: the editor's own check refuses a press without a save.
@@ -344,12 +347,14 @@ function More({ actions, onFailed }: { actions: readonly SaveBarAction[]; onFail
  * the last thing of that container: it sticks above the cookie strip while the container is on screen. A landmark
  * (`region`) of its own, so a screen reader reaches it from anywhere in a long form.
  */
-export function SaveBar({ label, ref, status, summary, hint, notices, more = [], children }: SaveBarProps) {
+export function SaveBar({ label, ref, status, summary, hint, notices, check, more = [], children }: SaveBarProps) {
   const [bar, setBar] = useState<HTMLDivElement | null>(null);
   const [noticeBox, setNoticeBox] = useState<HTMLDivElement | null>(null);
   useReservedHeight(bar);
   useUncoveredFocus(bar);
   const scrollable = useScrollable(noticeBox);
+  const [checkBox, setCheckBox] = useState<HTMLDivElement | null>(null);
+  const checkScrollable = useScrollable(checkBox);
   // Without the menu's code the actions stand as buttons at every width: nothing is out of reach.
   const [menuFailed, setMenuFailed] = useState(false);
   const inMenu = menuFailed ? [] : more.filter((action) => action.inMenu !== false);
@@ -371,6 +376,17 @@ export function SaveBar({ label, ref, status, summary, hint, notices, more = [],
           <div className={styles.summary}>{summary}</div>
           {hint}
         </div>
+        {check ? (
+          <div
+            ref={setCheckBox}
+            data-check=""
+            className={styles.check}
+            tabIndex={checkScrollable ? 0 : undefined}
+            onFocus={showInBox}
+          >
+            {check}
+          </div>
+        ) : null}
         {/* On a narrow bar beside the state, so the save buttons have their row to themselves. */}
         {inMenu.length > 0 ? (
           <div className={styles.narrow}>

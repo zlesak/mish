@@ -2,7 +2,7 @@
 // place, the list and Previous/Next, undo across subchapters, a finding, a version conflict and a restored local draft,
 // on a desktop and on a phone. Every test has a chapter of its own and deletes it.
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { apiAs } from '../lib/api';
 import { createOwnChapter, deleteChapters, editorBox, openEditor, type OwnChapter } from '../lib/editor';
 import { acceptLeaveQuestion, draftKeys } from '../lib/local-draft';
@@ -27,7 +27,7 @@ test.afterEach(async () => {
 });
 
 const whole = (page: Page) => page.getByRole('button', { name: t.parts.whole, exact: true });
-/** The choice above the text (the toolbar has one of the same name). */
+/** The choice in the outline. */
 const byPart = (page: Page) =>
   page.getByRole('group', { name: t.parts.view }).getByRole('button', { name: t.parts.byPart, exact: true });
 const list = (page: Page) => page.getByRole('navigation', { name: t.parts.list });
@@ -35,12 +35,43 @@ const line = (page: Page, text: string) => editorBox(page).getByText(text);
 const step = (page: Page, key: 'previousOf' | 'nextOf', row: string) =>
   page.getByRole('button', { name: t.parts[key].replace('{row}', row), exact: true });
 const row = (n: number) => `${n}. ${own.subchapters[n - 1]!}`;
-/** The list is folded on a narrow screen; its code loads when it is first shown. */
-async function choose(page: Page, name: string) {
+/** In a narrow window the outline is a panel: opened where it is not in sight. */
+async function outline(page: Page) {
+  const toggle = page.locator('[data-outline-toggle]');
+  await expect(toggle.or(list(page))).toBeVisible();
+  if ((await toggle.isVisible()) && !(await list(page).isVisible())) await toggle.click();
   await expect(list(page)).toBeVisible();
-  const toggle = list(page).locator('.mish-parts-toggle');
-  if (await toggle.isVisible()) await toggle.click();
-  await list(page).getByRole('button', { name, exact: true }).click();
+}
+/** Closes the panel of a narrow window, if it is open. */
+async function closeOutline(page: Page) {
+  const panel = page.getByRole('dialog', { name: t.parts.outline });
+  if (await panel.isVisible()) await page.keyboard.press('Escape');
+  await expect(panel).toBeHidden();
+}
+/** A press in the panel of a narrow window closes it: what comes next must not find it on its way out. */
+const panelGone = (page: Page) => expect(page.getByRole('dialog', { name: t.parts.outline })).toBeHidden();
+/** A subchapter's button in the list: its name, followed by the mark it may carry for a moment or for good. */
+const listed = (page: Page, name: string) => {
+  const marks = [t.parts.warned, t.models.faulty].join('|');
+  const exact = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return list(page).getByRole('button', { name: new RegExp(`^${exact}( ?(${marks}))?$`) });
+};
+/** The list's code loads when it is first shown. */
+async function choose(page: Page, name: string) {
+  await outline(page);
+  await listed(page, name).click();
+  await panelGone(page);
+}
+/** Switches the way of editing in the outline; the panel of a narrow window closes by it. */
+async function switchTo(page: Page, choice: Locator) {
+  await outline(page);
+  await choice.click();
+  await panelGone(page);
+}
+/** axe finds nothing on the page as it is. */
+async function accessible(page: Page) {
+  const { violations } = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
+  expect(violations).toEqual([]);
 }
 /** Types at the end of the line with `text`. */
 async function typeAfter(page: Page, text: string, added: string) {
@@ -50,16 +81,29 @@ async function typeAfter(page: Page, text: string, added: string) {
 }
 
 for (const { name, width, height } of SIZES) {
-  test(`switches with unsaved text and walks the subchapters (${name})`, tags, async ({ page }) => {
+  test(`switches with unsaved text and walks the subchapters (${name})`, tags, async ({ page, browserName }) => {
     await page.setViewportSize({ width, height });
     await openEditor(page, `/chapters/${own.id}/edit`);
     await typeAfter(page, 'Tělo je prohnuté', ' Nepsáno.');
-    await byPart(page).click();
-    await expect(line(page, 'Tělo je prohnuté. Nepsáno.')).toBeVisible();
+    // The switch keeps what is in sight, so on a phone the line with the caret has to be on the screen at that moment:
+    // the button is brought up above it and pressed where it stands (a locator's click may scroll the page first).
+    if (width < 1024) {
+      const toggle = page.locator('[data-outline-toggle]');
+      await toggle.evaluate((el) => window.scrollBy(0, el.getBoundingClientRect().top - 120));
+      await expect(line(page, 'Tělo je prohnuté. Nepsáno.')).toBeInViewport();
+      const box = (await toggle.boundingBox())!;
+      await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+      await byPart(page).click();
+      await panelGone(page);
+    } else await switchTo(page, byPart(page));
+    // First what holds only once the view is switched.
     await expect(line(page, 'Dva hrboly.')).toBeHidden();
+    await expect(line(page, 'Tělo je prohnuté. Nepsáno.')).toBeVisible();
     // The model of the shown subchapter stands with it, the others do not.
+    await outline(page);
     await expect(page.locator('[data-row="e2"]')).toBeVisible();
     await expect(page.locator('[data-row="e1"]')).toHaveCount(0);
+    await closeOutline(page);
 
     await step(page, 'nextOf', row(3)).click();
     await expect(line(page, 'Dva hrboly.')).toBeVisible();
@@ -67,19 +111,43 @@ for (const { name, width, height } of SIZES) {
     await expect(line(page, 'Hlavice nese')).toBeVisible();
     await expect(line(page, 'Dva hrboly.')).toBeHidden();
 
-    await whole(page).click();
+    await switchTo(page, whole(page));
     await expect(line(page, 'Tělo je prohnuté. Nepsáno.')).toBeVisible();
     await expect(line(page, 'Dva hrboly.')).toBeVisible();
     // The way of editing is kept for the next visit.
-    await byPart(page).click();
+    await switchTo(page, byPart(page));
+    // The panel of a narrow window closes first, then the choice is made and stored.
+    await expect.poll(() => page.evaluate(() => localStorage.getItem('mish.chapters.editorByPart'))).toBe('1');
     acceptLeaveQuestion(page);
     await openEditor(page, `/chapters/${own.id}/edit`);
+    await outline(page);
     await expect(byPart(page)).toHaveAttribute('aria-pressed', 'true');
-    await expect(list(page)).toBeVisible();
     const sideways = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     expect(sideways).toBeLessThanOrEqual(0);
-    const { violations } = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
-    expect(violations).toEqual([]);
+    // The last control under the text comes out from under the save bar when the keyboard reaches it.
+    await closeOutline(page);
+    const next = step(page, 'nextOf', row(2));
+    await next.focus();
+    await expect
+      .poll(async () => {
+        const bar = (await page.locator('[data-mish-save-bar]').boundingBox())!;
+        const button = (await next.boundingBox())!;
+        return button.y + button.height - bar.y;
+      })
+      .toBeLessThanOrEqual(0);
+    // axe looks at the page's end, where the bar covers nothing.
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    // Firefox's page process crashes while axe reads this one state, the narrow window with the panel closed (the same
+    // steps without axe do not crash it). Leaving single rules or parts of the page out does not help; the other
+    // engines check this state, and Firefox checks the wide window and the open panel.
+    if (browserName !== 'firefox' || width >= 1024) await accessible(page);
+    // The panel of a narrow window hides the page behind it: looked at apart. A wide window has no panel.
+    if (await page.locator('[data-outline-toggle]').isVisible()) {
+      await outline(page);
+      // It fades in: its colours are looked at once it is there.
+      await page.evaluate(() => Promise.allSettled(document.getAnimations().map((animation) => animation.finished)));
+      await accessible(page);
+    }
   });
 }
 
@@ -396,7 +464,7 @@ test('Delete on an empty line above a name leaves the caret at its place, out of
 
 /** A table ends the second subchapter: pasted over its text, and the line that came with it removed. */
 async function tableEndsSecond(page: Page) {
-  await byPart(page).click();
+  await switchTo(page, byPart(page));
   await choose(page, row(2));
   await line(page, 'Tělo je prohnuté').click();
   await page.keyboard.press('ControlOrMeta+a');
@@ -513,7 +581,7 @@ test.describe('by touch', () => {
     await openEditor(page, `/chapters/${own.id}/edit`);
     await tableEndsSecond(page);
     for (const view of [byPart, whole]) {
-      await view(page).click();
+      await switchTo(page, view(page));
       const [x, y] = await underTable(page);
       await page.touchscreen.tap(x, y);
       await expect(endLine(page)).toHaveCount(1);

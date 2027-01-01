@@ -21,6 +21,8 @@ export interface EditorActionBarProps {
   takesLong: boolean;
   /** What the editor says about a save that did not go through (SaveNotices). */
   notices?: ReactNode;
+  /** The quiet check (CheckPanel): in the bar, by the buttons it is about. */
+  check: ReactNode;
   subchapters: number;
   models: number;
   previewing: boolean;
@@ -49,7 +51,7 @@ export function EditorActionBar(props: EditorActionBarProps) {
               label={published ? t('list.state.published') : t('list.state.draft')}
             />
           ) : null}
-          <span>{editing ? t('editor.status.editing') : t('editor.status.new')}</span>
+          <span className={styles.barState}>{editing ? t('editor.status.editing') : t('editor.status.new')}</span>
           {props.dirty ? <span className={styles.muted}>· {t('editor.status.dirty')}</span> : null}
         </>
       }
@@ -65,6 +67,7 @@ export function EditorActionBar(props: EditorActionBarProps) {
           {props.notices}
         </>
       }
+      check={props.check}
       more={[
         {
           id: 'cancel',
