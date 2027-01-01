@@ -1,6 +1,8 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { MongoClient } from 'mongodb';
+import type { ServerFlags } from '@mish/flags/server';
 import { KIT_MONGO } from '@mish/service-kit';
+import { FEATURE_FLAGS } from '../flags';
 import { modelProblemAreas, type ModelProblemAreas } from './areas';
 import { objectors } from './exclusions';
 import { chapterReach, type ChapterReach } from './reach';
@@ -17,10 +19,12 @@ export class TeacherAnalytics {
   constructor(
     @Inject(KIT_MONGO) private readonly mongo: MongoClient,
     private readonly sources: TeacherAnalyticsSources,
+    @Inject(FEATURE_FLAGS) private readonly flags: ServerFlags,
   ) {}
 
   async chapterReach(chapterId: string, outline: readonly { id: string; title: string }[]): Promise<ChapterReach> {
-    return chapterReach(this.mongo.db(), chapterId, outline, await objectors(this.mongo.db()));
+    const measured = await this.flags.isEnabled('analytics.reading-time');
+    return chapterReach(this.mongo.db(), chapterId, outline, await objectors(this.mongo.db()), measured);
   }
 
   async modelProblemAreas(modelId: string, ownerId: string | null): Promise<ModelProblemAreas> {

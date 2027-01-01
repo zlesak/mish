@@ -37,7 +37,7 @@
     "state": {
       "label": "State"
     },
-    "author": "Author",
+    "author": "Uploaded by",
     "usage": {
       "label": "Usage",
       "any": "All models",
@@ -56,7 +56,7 @@
       "search": "Searching “{text}”",
       "draft": "Drafts only",
       "published": "Published only",
-      "author": "Author: {name}",
+      "author": "Uploaded by: {name}",
       "used": "Used",
       "unused": "Unused",
       "from": "Updated from {date}",
@@ -72,7 +72,7 @@
     "error": "The models could not be loaded",
     "meta": {
       "textures": "Textures:",
-      "author": "Author:",
+      "author": "Uploaded by:",
       "updated": "Updated:"
     },
     "empty": {
@@ -102,7 +102,7 @@
     "error": "The model could not be loaded",
     "breadcrumb": "Breadcrumbs",
     "summary": "{textures, plural, one {# texture} other {# textures}} · {areas, plural, one {# named area} other {# named areas}}",
-    "author": "by {name}",
+    "author": "uploaded by {name}",
     "updated": "updated {date}",
     "processing": "The model is being processed",
     "processingText": "We are processing the model files (areas and textures). It can be published once processing ends.",
@@ -287,7 +287,7 @@
     },
     "warningsDialog": {
       "title": "Publish the model with warnings?",
-      "text": "{count, plural, one {The model can be published, but students will run into # warning.} other {The model can be published, but students will run into # warnings.}}",
+      "text": "{count, plural, one {The model can be published, but there is # warning.} other {The model can be published, but there are # warnings.}}",
       "later": "You can fix the warnings later by editing the model.",
       "back": "Back to editing",
       "publish": "Publish anyway"
@@ -426,7 +426,18 @@
     "look": {
       "title": "How the model looks"
     },
-    "discard": "Discard changes"
+    "discard": "Discard changes",
+    "origin": {
+      "title": "Origin of the work",
+      "author": "Author of the work",
+      "authorHint": "Who made the model. It need not be who uploaded it.",
+      "source": "Source",
+      "sourceHint": "The title of the work or a web address.",
+      "licence": "Licence",
+      "none": "Not said",
+      "other": "Other",
+      "otherText": "The licence in your words"
+    }
   },
   "file": {
     "status": {
@@ -521,7 +532,8 @@
       "file": "model file"
     },
     "list": "Whole list",
-    "goTo": "Go to"
+    "goTo": "Go to",
+    "ORIGIN_MISSING": "The author of the work or the licence is not given."
   },
   "owner": {
     "loading": "Loading teachers…",

@@ -117,6 +117,7 @@ let models: {
   name: string;
   model: { id: string };
   otherTextures?: { id: string; areas: { areaId: string; color: string; name: string }[] }[];
+  origin?: { author: string | null; source: string | null; license: string | null };
 }[];
 let chapterStatus = 200;
 let batchStatus = 200;
@@ -359,6 +360,24 @@ describe('reading a chapter', () => {
     expect(batch[0]!.searchParams.getAll('ids')).toEqual(['femur', 'tibia']);
     // Subchapters are the level-1 headings; the level-2 heading is not a step.
     expect(within(progress()).getAllByRole('button')).toHaveLength(3);
+  });
+
+  it('MOD-052: the origin of the shown model is a quiet line with its name; a model without one has none', async () => {
+    let release!: () => void;
+    batchGate = new Promise<void>((done) => (release = done));
+    open();
+    models = models.map((m) =>
+      m.id === 'femur'
+        ? { ...m, origin: { author: 'Jan Novák', source: 'https://example.org/femur', license: 'CC BY 4.0' } }
+        : m,
+    );
+    release();
+    await screen.findByText('model femur');
+    const link = await screen.findByRole('link', { name: 'https://example.org/femur' });
+    expect(link.closest('p')!.textContent).toContain(models.find((m) => m.id === 'femur')!.name);
+    expect(link.closest('p')!.textContent).toContain('Jan Novák');
+    await userEvent.click(within(progress()).getByRole('button', { name: '3. Distální konec' }));
+    expect(screen.queryByRole('link', { name: 'https://example.org/femur' })).toBeNull();
   });
 
   it('the progress bar moves to subchapter 3: URL ?subchapter, its text, its model (CH-020)', async () => {

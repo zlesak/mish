@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import type { Principal } from '@mish/service-kit';
+import type { LossCount, LossTarget } from '../../shared/access-loss';
 import { visibleTo } from './access';
 import { CoursesService, type CourseStudentScope } from './courses.service';
 import { GroupsService } from './groups.service';
@@ -42,6 +43,13 @@ export abstract class CoursesPublicApi {
    */
   abstract groupOwnerOf(groupId: string): Promise<string | null>;
   /**
+   * How many students the targets of a change are (CRS-048, CRS-049): group members and users, each once. Counts only,
+   * of any group, so no authorization of its own (the caller authorized its operation).
+   */
+  abstract countLosing(targets: readonly LossTarget[]): Promise<LossCount>;
+  /** id → name of the courses among `ids`, for a teacher or an admin, who see every course (CRS-025). */
+  abstract courseNames(ids: readonly string[]): Promise<ReadonlyMap<string, string>>;
+  /**
    * The owners of a course: the fact `course-owner` of `result.filter-course` (PV-5, R87 narrowed 13. 12.). null = no
    * such course. No authorization (the caller decides).
    */
@@ -73,6 +81,16 @@ export class CoursesPublicApiImpl extends CoursesPublicApi {
   async courseOwnersOf(courseId: string): Promise<readonly string[] | null> {
     const doc = await this.courses.collection.findOne({ _id: { $eq: courseId } }, { projection: { ownerIds: 1 } });
     return doc === null ? null : [...doc.ownerIds];
+  }
+
+  countLosing(targets: readonly LossTarget[]): Promise<LossCount> {
+    return this.groups.countLosing(targets);
+  }
+
+  async courseNames(ids: readonly string[]): Promise<ReadonlyMap<string, string>> {
+    if (ids.length === 0) return new Map();
+    const docs = await this.courses.collection.find({ _id: { $in: [...ids] } }, { projection: { name: 1 } }).toArray();
+    return new Map(docs.map((d) => [d._id, d.name]));
   }
 
   groupIdsOf(sub: string): Promise<readonly string[]> {

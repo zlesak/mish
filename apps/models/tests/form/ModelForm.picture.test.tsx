@@ -95,6 +95,8 @@ const json = (body: unknown, status = 200) =>
 const problem = (status: number, code: string, errors?: unknown[]) => () =>
   json({ type: 'x', title: code, status, code, ...(errors ? { errors } : {}) }, status);
 const stored = {
+  // MOD-052: with the origin said, publishing asks only about the warnings a test is about.
+  origin: { author: 'Jan Novák', source: null, license: 'CC0 1.0' },
   id: 'm9',
   name: 'Femur',
   state: 'draft',
@@ -574,6 +576,8 @@ describe('a save and the picture, when something goes wrong', () => {
     const user = await newModel();
     await said('form.picture.automatic');
     await user.click(await button('form.publish'));
+    // MOD-052: no origin said for this new model, so publishing asks first.
+    await user.click(await button('form.warningsDialog.publish'));
     await waitFor(() => expect(toasts()).toContain(t('form.picture.notSaved.title')), { timeout: 10_000 });
   });
 

@@ -53,7 +53,7 @@
         },
         "items": [
           {
-            "content": "Zvolte <b>Upravit model</b>. Změňte název, <b>Popis pro studenty</b> nebo <b>Anatomickou orientaci</b> (v části <b>Jak model vypadá</b> pod náhledem).",
+            "content": "Zvolte <b>Upravit model</b>. Změňte název, <b>Popis pro studenty</b>, <b>Původ díla</b> (autor díla, zdroj, licence) nebo <b>Anatomickou orientaci</b> (v části <b>Jak model vypadá</b> pod náhledem).",
             "meta": {},
             "items": []
           },

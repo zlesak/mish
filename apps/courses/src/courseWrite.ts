@@ -38,6 +38,7 @@ export const toItems = (course: Course | null): EditorChapter[] =>
     name: c.name,
     state: c.state,
     ...(c.grantingOwnerIds === undefined ? {} : { grantingOwnerIds: c.grantingOwnerIds }),
+    ...(c.otherAccess === undefined ? {} : { otherAccess: c.otherAccess }),
   }));
 
 export const sameIds = (a: readonly string[], b: readonly string[]) =>

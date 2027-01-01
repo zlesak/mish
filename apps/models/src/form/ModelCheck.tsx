@@ -26,9 +26,21 @@ interface CheckItemsInput {
 
 function checkItems(input: CheckItemsInput): CheckItem[] {
   const { t, problemText, errors, warnings, entries, picked, noOrientation, refused, baseId, goToFile } = input;
-  /** The first field or button of a panel of the form, by the id of its heading. */
-  const toPanel = (panel: string, what: string) => () =>
-    document.getElementById(`${baseId}-${panel}`)?.closest('section')?.querySelector<HTMLElement>(what)?.focus();
+  /** The first field or button of a panel of the form, by the id of its heading; of more selectors the first found. */
+  const toPanel =
+    (panel: string, ...what: string[]) =>
+    () => {
+      const section = document.getElementById(`${baseId}-${panel}`)?.closest('section');
+      what
+        .map((selector) => section?.querySelector<HTMLElement>(selector))
+        .find(Boolean)
+        ?.focus();
+    };
+  // The text of "Jiná" licence is there only once chosen; else the licence is the list itself.
+  const originField = (field: unknown) =>
+    field === 'licence'
+      ? toPanel('basics', '[data-origin="other"] input', '[data-origin="licence"] select')
+      : toPanel('basics', '[role="group"] input');
   const unfilled: Record<string, { word: string; onPress: () => void }> = {
     FORM_NAME_MISSING: { word: t('check.todo.name'), onPress: toPanel('basics', 'input') },
     FORM_MODEL_MISSING: { word: t('check.todo.file'), onPress: toPanel('files', 'button') },
@@ -61,7 +73,9 @@ function checkItems(input: CheckItemsInput): CheckItem[] {
           }
         : field
           ? { link: { label: t('check.goTo'), onPress: field.onPress } }
-          : {}),
+          : finding.code === 'ORIGIN_MISSING'
+            ? { link: { label: t('check.goTo'), onPress: originField(finding.params?.['field']) } }
+            : {}),
     };
   }
 

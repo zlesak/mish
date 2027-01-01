@@ -208,7 +208,18 @@
       "confirm": "Odebrat",
       "pending": "Odebírám",
       "done": "Spolupracovník je odebraný",
-      "unknown": "Nepodařilo se zjistit, jestli byl spolupracovník odebrán"
+      "unknown": "Nepodařilo se zjistit, jestli byl spolupracovník odebrán",
+      "impact": {
+        "loading": "Zjišťuji, které kurzy o kapitolu přijdou…",
+        "unknown": "Které kurzy a kolik studentů o kapitolu přijdou, se nepodařilo zjistit.",
+        "none": "Žádný kurz tím o kapitolu nepřijde.",
+        "courses": "Přestanou na ni dosahovat zpřístupnění těchto kurzů:",
+        "course": "„{name}“: {count, plural, one {kapitolu přestane číst # student} few {kapitolu přestanou číst # studenti} other {kapitolu přestane číst # studentů}}",
+        "courseNone": "„{name}“: žádný student o ni nepřijde",
+        "courseEveryone": "„{name}“: kurz ji otevírá všem přihlášeným, počet studentů proto nejde říct",
+        "total": "{count, plural, one {Celkem o ni přijde # student.} few {Celkem o ni přijdou # studenti.} other {Celkem o ni přijde # studentů.}}",
+        "from": "Přístup, o který přijdou, začíná nejdřív {date}."
+      }
     },
     "addUnknown": "Nepodařilo se zjistit, jestli byl spolupracovník přidán",
     "changeUnknown": "Nepodařilo se zjistit, jestli se právo spolupracovníka změnilo"

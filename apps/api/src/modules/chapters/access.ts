@@ -9,6 +9,7 @@ import {
   type ResourceFacts,
 } from '@mish/service-kit';
 import { compileFilter, filterUses } from '../../shared/compile-filter';
+import { grantActive } from '../../shared/grant-input';
 import type { AccessGrantDocument, ChapterDocument } from './chapter';
 
 /**
@@ -23,14 +24,6 @@ import type { AccessGrantDocument, ChapterDocument } from './chapter';
  * whose groups were not read (`[]`) gets no group grant (fail closed). Callers read them only when the answer can
  * depend on them (`filterNeedsGroups`: a list filtered by `access-grant`; `hasGroupGrant`: a chapter with a group grant).
  */
-
-/** CRS-003: inside [validFrom, validTo], bounds included, a missing bound = unbounded. */
-export function grantActive(grant: Pick<AccessGrantDocument, 'validFrom' | 'validTo'>, now: Date): boolean {
-  return (
-    (grant.validFrom === null || grant.validFrom.getTime() <= now.getTime()) &&
-    (grant.validTo === null || grant.validTo.getTime() >= now.getTime())
-  );
-}
 
 /**
  * CRS-002, CRS-016: the grant is for the caller personally, for a group the caller is a member of now (`groupIds`), or

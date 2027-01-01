@@ -43,7 +43,7 @@ e-mail, login, `sub`, IP adresu, `User-Agent`, id pokusu ani id výsledku a nikd
 | T1 | `subchapter-completed` | student poprvé dočetl podkapitolu | server |
 | T1 | `quiz-attempted` | student začal pokus o kvíz (pořadí pokusu) | server |
 | T1 | `quiz-completed` | pokus skončil: odevzdán nebo uzavřen po termínu, skóre, doba, u každé otázky správně/špatně/bez odpovědi a odpověď v uzavřeném tvaru (id zvolené možnosti, pořadí, dvojice, barva oblasti; **text otevřené odpovědi ne**), čas poslední odpovědi | server |
-| T2 | `subchapter-dwell` | jak dlouho byla podkapitola viditelná (nejvýš 30 min na záznam) | prohlížeč |
+| T2 | `subchapter-dwell` | jak dlouho byla podkapitola viditelná (nejvýš 30 min na záznam); provozovatel ji může vypnout příznakem `analytics.reading-time` (AN-047) | prohlížeč |
 | T2 | `model-view` | jak dlouho student prohlížel model a kolikrát otáčel, přibližoval a přepnul texturu (jen počty) | prohlížeč |
 | T2 | `area-select` | kam na textuře modelu klikl (souřadnice zaokrouhlená na 1/256 textury) v detailu modelu nebo v kvízu | prohlížeč |
 
