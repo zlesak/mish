@@ -4,6 +4,7 @@
 
 /* Twice the class: it goes over the button look of the menu's trigger, in whatever order the styles arrive. */
 .control.control {
+  position: relative;
   display: flex;
   gap: min(var(--mish-space-3), 3vw);
   justify-content: flex-start;
@@ -37,6 +38,15 @@
 .control.invalid {
   border-width: var(--mish-border-width-strong);
   border-color: var(--mish-color-danger);
+}
+
+.label {
+  position: absolute;
+  inline-size: var(--mish-border-width);
+  block-size: var(--mish-border-width);
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 .thumb {
