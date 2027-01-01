@@ -199,7 +199,8 @@ function toEndLine(view: EditorView, y: number): boolean {
 
 /**
  * After a press for the browser's menu on that line: some browsers select the word nearest to it, in the name below,
- * even with the press's default prevented. Nothing new is selected until the next press or key.
+ * even with the press's default prevented. Nothing new is selected until the next press or key, or until what this
+ * returns is called.
  */
 function selectNothing(root: Document) {
   const refuse = (event: Event) => event.preventDefault();
@@ -210,6 +211,7 @@ function selectNothing(root: Document) {
   };
   root.addEventListener('selectstart', refuse, true);
   for (const type of next) root.addEventListener(type, stop, true);
+  return stop;
 }
 
 /** A drag begun on that line selects from it; unlike the editor's own drag it does not scroll the window. */
@@ -711,6 +713,8 @@ const TAP_PX = 10;
 export function partsPlugin(on = false, onRefused: () => void = () => undefined) {
   // Where and when one finger went down: a tap, not a scroll. ProseMirror takes no mouse events just after a touch.
   let touched: { x: number; y: number; at: number } | null = null;
+  // Ends what a press for the browser's menu began (selectNothing).
+  let allowSelect = () => {};
   return new Plugin<PartsState>({
     key: partsKey,
     state: {
@@ -815,7 +819,7 @@ export function partsPlugin(on = false, onRefused: () => void = () => undefined)
           if (event.target !== view.dom || (event.button !== 0 && !menu)) return false;
           if (!toEndLine(view, event.clientY)) return false;
           event.preventDefault();
-          if (menu) selectNothing(view.dom.ownerDocument);
+          if (menu) allowSelect = selectNothing(view.dom.ownerDocument);
           else dragFromEndLine(view, event);
           return true;
         },
@@ -896,7 +900,11 @@ export function partsPlugin(on = false, onRefused: () => void = () => undefined)
           const element = node instanceof Element ? node : node.parentElement;
           if (leftLine || element?.closest('[hidden]')) dom.removeAllRanges();
         },
-        destroy: () => view.dom.removeEventListener('beforematch', found),
+        destroy: () => {
+          // The listeners are on the document, which outlives the editor.
+          allowSelect();
+          view.dom.removeEventListener('beforematch', found);
+        },
       };
     },
   });

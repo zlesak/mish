@@ -777,10 +777,20 @@ it.each([
   expect(clickUnder(0, undefined, init).defaultPrevented).toBe(true);
   expect(editor.state.selection).toBeInstanceOf(EndLine);
   expect(maySelect()).toBe(false);
-  // The next press selects as usual.
-  document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
-  expect(maySelect()).toBe(true);
   vi.restoreAllMocks();
+});
+
+it.each([
+  ['the next press', () => document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))],
+  ['a key', () => document.body.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true }))],
+  ['a touch', () => document.body.dispatchEvent(new Event('touchstart', { bubbles: true }))],
+  ['the end of the editor', () => editor.destroy()],
+])('after a press for the menu the browser selects as usual from %s', (_what, release) => {
+  start([h('a', 'Alfa'), h('b', 'Beta')], false);
+  clickUnder(0, undefined, { button: 2 });
+  expect(maySelect()).toBe(false);
+  release();
+  expect(maySelect()).toBe(true);
 });
 
 it('another button, or a press on a block itself, is left to the editor', () => {
