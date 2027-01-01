@@ -43,7 +43,7 @@ test.describe('groups through the API on the stack (V11-7)', { tag: ['@groups', 
       },
     });
     expect(created.status(), await created.text()).toBe(201);
-    const chapter = (await created.json()) as { id: string; version: number };
+    const chapter = (await created.json()) as { id: string; name: string; version: number };
     cleanup.push(async () => {
       const current = (await (await alice.get(`/api/chapters/${chapter.id}`)).json()) as { version: number };
       return alice.delete(`/api/chapters/${chapter.id}?version=${current.version}`);
@@ -75,7 +75,14 @@ test.describe('groups through the API on the stack (V11-7)', { tag: ['@groups', 
     const typed = `${code.slice(0, 4).toLowerCase()}-${code.slice(4).toLowerCase()}`;
     const joined = await erik.post('/api/groups/join', { data: { code: typed } });
     expect(joined.status(), await joined.text()).toBe(200);
-    expect(await joined.json()).toEqual({ groupId: group.id, name: group.name });
+    // What the group opened and whose it is (CRS-047), nothing about its members or code.
+    expect(await joined.json()).toEqual({
+      groupId: group.id,
+      name: group.name,
+      ownerName: expect.any(String),
+      chapters: [{ id: chapter.id, name: chapter.name }],
+      courses: [],
+    });
     expect((await erik.get(`/api/chapters/${chapter.id}`)).status()).toBe(200);
     expect(await listed(erik)).toBe(true);
     const detail = (await (await alice.get(`/api/groups/${group.id}`)).json()) as {
