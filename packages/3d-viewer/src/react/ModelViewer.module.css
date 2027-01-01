@@ -172,6 +172,7 @@
 }
 
 .canvasHost {
+  position: relative;
   min-inline-size: 0;
   min-block-size: 0;
 }
@@ -186,7 +187,25 @@
 
 .canvas:focus-visible {
   outline: var(--mish-focus-width) solid var(--mish-color-on-stage);
-  outline-offset: calc(-1 * var(--mish-focus-width));
+  outline-offset: calc(-2 * var(--mish-focus-width));
+  box-shadow: none;
+}
+
+/* The other line of the ring, around the outline: a shadow of the canvas itself would lie under what it draws, and
+   the scene's background is the viewer's choice. */
+.canvasHost:has(> .canvas:focus-visible)::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border: var(--mish-focus-width) solid var(--mish-color-stage-strong);
+  pointer-events: none;
+}
+
+/* The outline alone is enough there: the system's colour is seen on every ground. */
+@media (forced-colors: active) {
+  .canvasHost:has(> .canvas:focus-visible)::after {
+    border: none;
+  }
 }
 
 .hint,
@@ -584,6 +603,7 @@
   /* Around the cube is the navy stage. */
   outline: var(--mish-focus-width) solid var(--mish-color-on-stage);
   outline-offset: calc(-1 * var(--mish-focus-width));
+  box-shadow: var(--mish-shadow-focus-stage-inset);
 }
 
 /* #305: no `transform-style: preserve-3d`, no `backface-visibility`. Every part (face, edge or corner area) carries the
@@ -668,6 +688,7 @@
 .cubeCell:focus-visible {
   outline: var(--mish-focus-width) solid var(--mish-color-focus);
   outline-offset: calc(-1 * var(--mish-focus-width));
+  box-shadow: var(--mish-shadow-focus-inset);
 }
 
 /* Touch (#290): the edge and corner areas are too small for a finger (WCAG 2.5.8), so they take no touch: only the
@@ -683,6 +704,7 @@
 .cubeFace:focus-visible {
   outline: var(--mish-focus-width) solid var(--mish-color-focus);
   outline-offset: calc(-1 * var(--mish-focus-width));
+  box-shadow: var(--mish-shadow-focus-inset);
 }
 
 /* The face's text (#287): turned in the face's plane so it reads level on the screen (--label-turn, written by
@@ -723,9 +745,10 @@
   background: color-mix(in srgb, var(--mish-color-surface) 80%, transparent);
 }
 
-/* Their ring is on the navy stage, where the usual one is too faint. */
+/* Their ring is on the navy stage: the stage's colours. */
 .cubeTool.cubeTool:focus-visible {
   outline-color: var(--mish-color-on-stage);
+  box-shadow: var(--mish-shadow-focus-stage-raised);
 }
 
 /* Their tooltips below them: above, the stage's top edge would clip them. */
@@ -750,6 +773,10 @@
   min-block-size: var(--mish-size-control);
   border-radius: var(--mish-radius-md);
   box-shadow: var(--mish-shadow-raised);
+}
+
+.viewCube[data-open='false'] .cubeToggle.cubeToggle:focus-visible {
+  box-shadow: var(--mish-shadow-focus-stage-raised);
 }
 
 /* Below the cube, right-aligned with it, so it stays inside the stage (which clips). */

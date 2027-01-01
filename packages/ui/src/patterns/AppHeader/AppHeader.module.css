@@ -20,6 +20,7 @@
 
 .skipLink:focus-visible {
   outline-color: var(--mish-color-on-stage);
+  box-shadow: var(--mish-shadow-focus-stage);
 }
 
 /* A fixed box is printed on every page, over the content of the one before (#710). */
@@ -119,6 +120,7 @@
 .brand:focus-visible,
 .nav a:focus-visible {
   outline-color: var(--mish-color-on-stage);
+  box-shadow: var(--mish-shadow-focus-stage);
 }
 
 .actions {
@@ -224,7 +226,7 @@
   /* One ring, not a ring around the border (#255): the border steps aside while the outline shows. */
   border-color: transparent;
   outline-color: var(--mish-color-on-stage);
-  outline-offset: 0;
+  box-shadow: var(--mish-shadow-focus-stage);
 }
 
 .menuLabel {

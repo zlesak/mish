@@ -166,7 +166,7 @@
             "items": []
           },
           {
-            "content": "<b>Otevřená odpověď</b>: napište odpověď do pole. Velikost písmen se většinou nerozlišuje, diakritika ano, pokud autor nepožaduje přesnou shodu.",
+            "content": "<b>Otevřená odpověď</b>: napište odpověď do pole. Nad polem může být nápověda od učitele, například v jaké jednotce nebo jakým jazykem odpovědět. Velikost písmen se většinou nerozlišuje, diakritika ano, pokud autor nepožaduje přesnou shodu.",
             "meta": {},
             "items": []
           },

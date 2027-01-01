@@ -55,7 +55,7 @@ const meta = {
       siteName={t.siteName}
       header={<AppHeader {...t.header} />}
       footer={<AppFooter {...t.footer} />}
-      headerActions={<Button variant="accent">{t.newChapter}</Button>}
+      headerActions={<Button>{t.newChapter}</Button>}
     >
       <div className={styles.toolbar}>
         <TextField label={t.search} placeholder={t.searchPlaceholder} type="search" />

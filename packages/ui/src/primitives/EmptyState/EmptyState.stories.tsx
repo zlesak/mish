@@ -16,9 +16,7 @@ type Story = StoryObj<typeof meta>;
 
 export const NoContent: Story = {
   args: { actionLabel: 'Nahrát model' },
-  render: ({ actionLabel, ...args }) => (
-    <EmptyState {...args} action={<Button variant="accent">{actionLabel}</Button>} />
-  ),
+  render: ({ actionLabel, ...args }) => <EmptyState {...args} action={<Button>{actionLabel}</Button>} />,
 };
 export const NoMatch: Story = {
   args: { kind: 'no-match', title: 'Filtrům nic neodpovídá', description: 'Zkuste zrušit některý filtr.' },

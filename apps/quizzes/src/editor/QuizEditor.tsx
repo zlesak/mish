@@ -17,7 +17,7 @@ import { useProblemText } from '../common/problem';
 import { hrefs, JOIN_STATE } from '../routes';
 import { BasicsPanel } from './BasicsPanel';
 import { BlockedNotice } from './BlockedNotice';
-import { blocking, questionOf, type EditorFinding } from './check';
+import { blocking, hintsWithAnswer, questionOf, type EditorFinding } from './check';
 import { totalPoints, type Draft } from './draft';
 import { findingText, todoWord } from './findingText';
 import { ModelDialog } from './ModelDialog';
@@ -198,6 +198,15 @@ function QuizEditorForm(props: FormProps) {
     text: sentence(f),
     link: { label: t('check.goTo'), onPress: () => focus.showFinding(f.pointer) },
   }));
+  // Seen without opening the list, counted nowhere: it stops neither saving nor publishing.
+  for (const i of hintsWithAnswer(draft))
+    items.push({
+      id: `hint-answer-${draft.questions[i]!.uid}`,
+      severity: 'info',
+      keep: true,
+      text: t('check.hintHasAnswer', { n: i + 1 }),
+      link: { label: t('check.goTo'), onPress: () => focus.showFinding(`/questions/${i}/placeholder`) },
+    });
   if (!check.modelsReady)
     items.push({
       id: 'models-checking',

@@ -89,6 +89,7 @@ a.outline:hover {
 
 .copy :focus-visible {
   outline-color: var(--mish-color-on-stage);
+  box-shadow: var(--mish-shadow-focus-stage);
 }
 
 .plate {

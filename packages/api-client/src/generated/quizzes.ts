@@ -249,7 +249,7 @@ export type MultipleChoiceQuestion = QuestionBase & {
 export type OpenTextQuestion = QuestionBase & {
   type: 'OPEN_TEXT';
   /**
-   * Nápověda v poli pro odpověď.
+   * Nápověda učitele k odpovědi (prostý text); student ji čte u pole odpovědi. Není součástí klíče.
    * @maxLength 500
    */
   placeholder?: string;

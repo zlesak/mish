@@ -269,10 +269,7 @@ function questionInput(q: DraftQuestion): QuestionWithKey {
 /** Item ids are numbered in document order: the server replaces the editor's temporary ones (R41). */
 function canonical(quiz: QuizInput | QuizWithAnswers): string {
   let n = 0;
-  return JSON.stringify([
-    normalizeQuiz(quiz as Parameters<typeof normalizeQuiz>[0], { makeId: () => `i${n++}` }),
-    quiz.questions.map((q) => (q.type === 'OPEN_TEXT' && q.placeholder?.trim()) || ''),
-  ]);
+  return JSON.stringify(normalizeQuiz(quiz as Parameters<typeof normalizeQuiz>[0], { makeId: () => `i${n++}` }));
 }
 
 /** Whether two bodies (or stored quizzes) hold the same quiz. */

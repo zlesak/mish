@@ -373,7 +373,9 @@
   gap: var(--mish-space-1);
   max-block-size: 14rem;
   margin: 0;
-  padding: 0;
+
+  /* Room for the focus ring of the buttons, which the scrolling box would cut. */
+  padding: var(--mish-space-1);
   overflow-y: auto;
   list-style: none;
 }

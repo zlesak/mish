@@ -19,7 +19,7 @@ import {
 } from '@mish/api-client/chapters';
 import type { ChapterContent } from '@mish/content';
 import type { TFunction } from '@mish/i18n';
-import { toastSaved, warnLeft, warnLeftSave } from '@mish/remote-kit/save';
+import { toastSaved, warnLeft, warnLeftStore } from '@mish/remote-kit/save';
 import { storeItem, type StoreOutcome } from '@mish/remote-kit/store-item';
 import type { useLeaveGuard } from '@mish/ui/leave-guard';
 import type { useLocalDraft } from '@mish/ui/local-draft';
@@ -176,7 +176,7 @@ async function notStored(ctx: ChapterWrite, { body, content }: Attempt, outcome:
       saveConflict: t('chapters:editor.left.saveConflict'),
     };
     const kept = await keepText();
-    warnLeftSave(error, sent, texts, kept ? t('chapters:editor.left.draft', { name: body.name }) : body.name);
+    warnLeftStore(outcome, texts, kept ? t('chapters:editor.left.draft', { name: body.name }) : body.name);
   } else if (failure.known === 'conflict') await openConflict(ctx, null, !sent, older ? keepText : undefined);
   else if (failure.known === 'refused') {
     setRefused(serverFindings(failure.reasons, content, body.mainAreas));
@@ -304,7 +304,8 @@ async function afterStore(
     showToast({ tone: 'warning', title });
     return undefined;
   }
-  finish(ctx, attempt, id, await keepTyped(ctx, attempt, id, version));
+  // #1050: what was typed is over the version this save's publish made, not the one it stored.
+  finish(ctx, attempt, id, await keepTyped(ctx, attempt, id, current.version ?? 1));
   return undefined;
 }
 

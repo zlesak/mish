@@ -1,4 +1,5 @@
 // What is known after a save that failed, and what a form that was left says about it (#584). Pure but for the messages.
+import type { warnLeftStore } from '@mish/remote-kit/save';
 import { isPictureNotSaved } from './pictureSave';
 import type { useSaveToasts } from './useSaveToasts';
 
@@ -44,12 +45,12 @@ export function leftNews(reached: Reached, before: Before, error: unknown): Left
 /** Says `news` in a message. */
 export function tellLeft(
   news: LeftNews,
-  { error, sent }: { error: unknown; sent: boolean },
+  { error, ...failed }: Parameters<typeof warnLeftStore>[0] & { error: unknown },
   toasts: ReturnType<typeof useSaveToasts>,
   texts: Record<'filesFailed' | 'filesUnknown' | 'notSaved' | 'saveUnknown', string>,
 ) {
   if (news === 'nothing') return;
   if (news === 'publish') toasts.warnPublishLeft(error);
-  else if (news === 'error') toasts.warnNotSaved(error, sent);
+  else if (news === 'error') toasts.warnNotSaved(failed);
   else toasts.toastLeft(texts[news]);
 }

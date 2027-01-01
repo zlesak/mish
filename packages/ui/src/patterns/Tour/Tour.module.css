@@ -8,13 +8,15 @@
 :global([data-tour-active]) {
   outline: calc(2 * var(--mish-focus-width)) dashed var(--mish-color-focus);
   outline-offset: var(--mish-focus-offset);
+  box-shadow: var(--mish-shadow-focus);
 }
 
-/* On the header in the stage's colour (the main navigation, the account menu) the red focus colour has only ~2.5:1: the
-   header's own focus colour keeps the highlight at 3:1 (WCAG 1.4.11), as the header's focus ring does. */
+/* On the header in the stage's colour (the main navigation, the account menu) the highlight takes the colours of the
+   header's focus ring. */
 /* stylelint-disable-next-line selector-pseudo-class-no-unknown -- CSS Modules :global, the app header (AppHeader) */
 :global([data-tour-surface='stage'] [data-tour-active]) {
   outline-color: var(--mish-color-on-stage);
+  box-shadow: var(--mish-shadow-focus-stage);
 }
 
 .bubble {
