@@ -37,7 +37,7 @@ import { failureKind, StatePage } from '@mish/remote-kit/state-page';
 import { TextField } from '@mish/ui/text-field';
 import { showToast } from '@mish/ui/toast';
 import { ConflictDialog } from './common/ConflictDialog';
-import { dropCourseCopies, reloadCourse, reloadCourseLists } from './common/copies';
+import { dropCourseCopies, reloadCourse, reloadCourseGrants, reloadCourseLists } from './common/copies';
 import { courseNames, sameIds, sameOwners, toItems, writeCourse } from './courseWrite';
 import { UnavailablePage } from '@mish/remote-kit/unavailable-page';
 import { useProblemText } from './common/problem';
@@ -294,7 +294,7 @@ function EditorForm({
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState('');
   const [storingOwners, setStoringOwners] = useState(false);
-  const { grants, targetWithCount } = useCourseGrants(course?.id);
+  const { grants, fresh: freshGrants, targetList } = useCourseGrants(course?.id);
   const [now] = useState(() => Date.now());
   const ownerName = (id: string) => names.get(id) ?? serverNames.get(id) ?? t('owners.unknown', { tail: id.slice(-6) });
   // ADR 0010 R100 (CRS-035): the grant an admin makes reaches every chapter of the course, so for an admin no chapter
@@ -398,19 +398,18 @@ function EditorForm({
 
   const savedIds = stored?.chapterIds ?? [];
   const seen = (chapter: EditorChapter) =>
-    seenBy(chapter, { grants: grants.data, saved: savedIds, published: stored?.state === 'published', now });
+    seenBy(chapter, { grants: freshGrants, saved: savedIds, published: stored?.state === 'published', now });
 
   /** Chapters that a grant of the course reaches, by name. */
   const opened = (stored?.chapters ?? []).filter((c) =>
-    grants.data?.some((g) => !g.unreachedChapterIds?.includes(c.chapterId)),
+    freshGrants?.some((g) => !g.unreachedChapterIds?.includes(c.chapterId)),
   );
-  const targets = (of: NonNullable<typeof grants.data>) => [...new Set(of.map(targetWithCount))].join(', ');
 
   /** What removing a chapter takes from students once the course is saved; null = it is only a change of the form. */
   const removalWarning = (chapter: EditorChapter): string[] | null => {
     if (!savedIds.includes(chapter.chapterId)) return null;
-    const reaching = grants.data?.filter((g) => !g.unreachedChapterIds?.includes(chapter.chapterId));
-    const known = reaching !== undefined && !grants.isError;
+    const reaching = freshGrants?.filter((g) => !g.unreachedChapterIds?.includes(chapter.chapterId));
+    const known = reaching !== undefined;
     // A draft course shows nobody anything; without a grant that reaches the chapter, nobody loses it either.
     const shown = stored?.state === 'published';
     if (known && reaching.length === 0 && !shown) return null;
@@ -418,18 +417,18 @@ function EditorForm({
       ...(shown ? [t('editor.chapters.removeDialog.gone')] : []),
       ...(!known || reaching.length > 0 ? [t('editor.chapters.removeDialog.access')] : []),
       ...(known && reaching.length > 0
-        ? [t('editor.chapters.removeDialog.targets', { targets: targets(reaching) })]
+        ? [t('editor.chapters.removeDialog.targets', { targets: targetList(reaching) })]
         : []),
       t('editor.chapters.removeDialog.later'),
     ];
   };
 
   const deleteGoes = () => {
-    const known = grants.data !== undefined && !grants.isError;
+    const known = freshGrants !== undefined;
     const names = opened.map((c) => `„${c.name.trim() || t('common.unnamed')}“`).join(', ');
     return [
       t('editor.delete.goes.course'),
-      ...(known && grants.data!.length > 0 ? [t('editor.delete.goes.grants', { targets: targets(grants.data!) })] : []),
+      ...(freshGrants?.length ? [t('editor.delete.goes.grants', { targets: targetList(freshGrants) })] : []),
       ...(known ? (names ? [t('editor.delete.goes.access', { names })] : []) : [t('editor.delete.goes.accessUnknown')]),
     ];
   };
@@ -445,6 +444,8 @@ function EditorForm({
       (now: T) =>
         keepTyped && now !== sent ? now : next;
     setStored(fresh);
+    // Its chapters may differ from those the grants were read for.
+    if (fresh.id) void reloadCourseGrants(queryClient, fresh.id);
     setName(unlessTyped(name, fresh.name ?? ''));
     setDescription(unlessTyped(description, fresh.description ?? ''));
     setState(unlessTyped(state, fresh.state));
@@ -710,7 +711,7 @@ function EditorForm({
               viewerId={viewer.user?.id ?? ''}
               viewerAdmin={viewer.isAdmin}
               unsaved={unsaved}
-              ownGrants={!!grants.data?.some((g) => g.creatorId === viewer.user?.id)}
+              ownGrants={grants.isError ? undefined : grants.data?.some((g) => g.creatorId === viewer.user?.id)}
               disabled={busy || storingOwners}
               store={storeOwners}
               onNamed={(id, label) => setNames((current) => new Map(current).set(id, label))}

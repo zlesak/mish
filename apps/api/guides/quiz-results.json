@@ -8,7 +8,7 @@
       "id": "p1",
       "type": "paragraph",
       "data": {
-        "text": "Učitel vidí výsledky studentů u kvízů, které vlastní; správce vidí výsledky všech kvízů (čtení cizích výsledků se zaznamenává). Jiný učitel výsledky cizího kvízu nevidí."
+        "text": "Učitel vidí výsledky studentů u kvízů, které vlastní; správce vidí výsledky všech kvízů (čtení cizích výsledků se zaznamenává). Jiný učitel výsledky cizího kvízu nevidí, ani jako spoluvlastník kurzu, ve kterém kvíz je; v detailu kvízu mu to aplikace řekne."
       }
     },
     {

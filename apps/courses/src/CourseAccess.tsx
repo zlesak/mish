@@ -64,7 +64,7 @@ export function CourseAccess({
   const removal = useConfirmedWrite<CourseAccessGrant>();
   const { target: removing, setTarget: setRemoving, error: removeError, setError: setRemoveError } = removal;
   const [names, setNames] = useState<ReadonlyMap<string, string>>(() => new Map());
-  const { grants, knownGroups, groupsRead, targetLabel, isForeignGroup } = useCourseGrants(courseId, names);
+  const { grants, fresh, knownGroups, groupsRead, targetLabel, isForeignGroup } = useCourseGrants(courseId, names);
   // The removed row takes the "Odebrat" the dialog would return focus to (useListFocus). React Aria's own return (a
   // frame after the dialog closes) only acts on <body>, so it does not fight this. When the list cannot be reloaded,
   // its error notice replaces the rows: the add button.
@@ -119,22 +119,25 @@ export function CourseAccess({
   };
 
   // CRS-039: "Platí pro N z M kapitol" when the grant misses some of the course's chapters (an admin's never does).
-  const unreached = (grant: CourseAccessGrant) => {
-    const ids = new Set(grant.unreachedChapterIds ?? []);
-    return chapters.filter((c) => ids.has(c.chapterId));
+  // Nothing is said of the reach while the grants are being read again: the old answer is of other chapters.
+  const split = (grant: CourseAccessGrant) => {
+    const now = fresh?.find((g) => g.id === grant.id);
+    if (!now) return { reached: [], unreached: [] };
+    const ids = new Set(now.unreachedChapterIds ?? []);
+    return {
+      reached: chapters.filter((c) => !ids.has(c.chapterId)),
+      unreached: chapters.filter((c) => ids.has(c.chapterId)),
+    };
   };
   const reachLabel = (grant: CourseAccessGrant) => {
-    const missed = unreached(grant).length;
-    if (chapters.length === 0 || missed === 0) return '';
-    return t('access.reach.count', { reached: chapters.length - missed, total: chapters.length });
+    const { reached, unreached } = split(grant);
+    if (unreached.length === 0) return '';
+    return t('access.reach.count', { reached: reached.length, total: chapters.length });
   };
   const nameList = (list: readonly CourseChapter[]) => list.map((c) => c.name.trim() || t('common.unnamed')).join(', ');
-  const unreachedNames = (grant: CourseAccessGrant) => nameList(unreached(grant));
+  const unreachedNames = (grant: CourseAccessGrant) => nameList(split(grant).unreached);
   /** The saved chapters the grant reaches: what its removal may take from its target. */
-  const reachedNames = (grant: CourseAccessGrant) => {
-    const ids = new Set(grant.unreachedChapterIds ?? []);
-    return nameList(chapters.filter((c) => !ids.has(c.chapterId)));
-  };
+  const reachedNames = (grant: CourseAccessGrant) => nameList(split(grant).reached);
 
   const closeRemove = () => {
     // The row left the list while the dialog was open: its button cannot take the keyboard back.

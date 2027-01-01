@@ -263,7 +263,8 @@
       "keep": "Keep",
       "leave": "Leave the course",
       "remove": "Remove",
-      "pending": "Removing"
+      "pending": "Removing",
+      "ownGrantsIfAny": "If you granted the course to anyone, that stays in force and you will not be able to remove it."
     },
     "left": "You left the course",
     "leftText": "“{name}” is still among all courses."
@@ -322,7 +323,9 @@
       "userUnknown": "Student …{tail}",
       "groupUnnamed": "Group (name not available)",
       "groupOwned": "Group {name} (owned by {owner})",
-      "members": "{target} ({count, plural, one {# student} other {# students}})"
+      "members": "{target} ({count, plural, one {# student} other {# students}})",
+      "groupsHidden": "{count, plural, one {# group of another teacher} other {# groups of other teachers}}",
+      "groupsUnnamed": "{count, plural, one {# group without a name} other {# groups without a name}}"
     },
     "interval": {
       "always": "No limit",

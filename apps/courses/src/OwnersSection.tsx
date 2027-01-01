@@ -45,8 +45,8 @@ export function OwnersSection({
   viewerAdmin: boolean;
   /** The course's content has changes the bar has not saved. */
   unsaved: boolean;
-  /** The viewer made a grant of this course: it stays when she leaves. */
-  ownGrants: boolean;
+  /** The viewer made a grant of this course (it stays when she leaves); undefined = not known. */
+  ownGrants: boolean | undefined;
   disabled: boolean;
   store: (ownerIds: readonly string[]) => Promise<StoredOwners>;
   onNamed: (id: string, name: string) => void;
@@ -94,6 +94,11 @@ export function OwnersSection({
     if (!result.ok) return;
     showToast({ tone: 'success', title: t('owners.added') });
     document.getElementById(ADD_OWNER_ID)?.focus();
+  };
+
+  // Not while the removal is on its way: its refusal is read in this dialog.
+  const closeRemoval = () => {
+    if (removal.pending === null) setRemoving(null);
   };
 
   const remove = async (id: string) => {
@@ -228,13 +233,13 @@ export function OwnersSection({
       ) : null}
       <LazyDialog
         isOpen={removing !== null}
-        onOpenChange={(open) => !open && setRemoving(null)}
+        onOpenChange={(open) => !open && closeRemoval()}
         role="alertdialog"
         title={self ? t('owners.confirm.titleSelf') : t('owners.confirm.title')}
         closeLabel={t('owners.confirm.close')}
         actions={() => (
           <>
-            <Button variant="secondary" autoFocus onPress={() => setRemoving(null)}>
+            <Button variant="secondary" autoFocus onPress={closeRemoval}>
               {t('owners.confirm.keep')}
             </Button>
             <Button
@@ -258,7 +263,9 @@ export function OwnersSection({
                 : t('owners.confirm.other', { name: ownerName(removing) })}
             </p>
             <p>{t('owners.confirm.keeps')}</p>
-            {self && !viewerAdmin && ownGrants ? <p>{t('owners.confirm.ownGrants')}</p> : null}
+            {self && !viewerAdmin && ownGrants !== false ? (
+              <p>{ownGrants ? t('owners.confirm.ownGrants') : t('owners.confirm.ownGrantsIfAny')}</p>
+            ) : null}
             {self && !viewerAdmin && unsaved ? <p>{t('owners.confirm.unsaved')}</p> : null}
           </>
         ) : null}

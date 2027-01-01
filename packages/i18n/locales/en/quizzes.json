@@ -212,6 +212,10 @@
       "seenBy": {
         "everybody": "Everybody who is signed in sees the quiz.",
         "chapter": "Everybody who may read its chapter sees the quiz."
+      },
+      "resultsOwner": {
+        "named": "Only the quiz’s owner ({name}) sees students’ results.",
+        "unnamed": "Only the quiz’s owner sees students’ results."
       }
     },
     "owner": {

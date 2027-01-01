@@ -212,6 +212,10 @@
       "seenBy": {
         "everybody": "⟦Kvííž víďíí kážďýý, kďó jěě příhláášěňýý.⟧",
         "chapter": "⟦Kvííž víďíí kážďýý, kďó šmíí číšť jěěhó káápíťóólů.⟧"
+      },
+      "resultsOwner": {
+        "named": "⟦Výýšlěďkýý šťůďěěňťů vííďí jěěň vlášťňíík kvížůů ({name}).⟧",
+        "unnamed": "⟦Výýšlěďkýý šťůďěěňťů vííďí jěěň vlášťňíík kvížůů.⟧"
       }
     },
     "owner": {

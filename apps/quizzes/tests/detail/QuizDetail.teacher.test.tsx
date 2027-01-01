@@ -573,3 +573,28 @@ describe('one request per press, and a refusal is said', () => {
     await pressedTwice(inDialog(t('detail.teacher.delete')));
   });
 });
+
+describe('the results of a colleague’s quiz stay with its owner', () => {
+  const show = async (patch: Record<string, unknown>) => {
+    quiz = { ...base, state: 'published', ...patch };
+    reply = () => undefined;
+    render(remote(i18n, '/quizzes/q1'));
+    await screen.findByRole('heading', { level: 1, name: 'Kosti stehna' });
+  };
+  const anyNote = () => screen.queryByText(/Výsledky studentů vidí jen|Only the quiz’s owner/);
+
+  it('says so with the owner’s name where the quiz carries it (the author who still owns it)', async () => {
+    await show({ ownerId: 'dana-sub', creatorId: 'dana-sub', creatorName: 'Dana' });
+    expect(screen.getByText(t('detail.teacher.resultsOwner.named', { name: 'Dana' }))).toBeTruthy();
+  });
+
+  it('says it without a name after a change of the owner', async () => {
+    await show({ ownerId: 'eva-sub', creatorId: 'dana-sub', creatorName: 'Dana' });
+    expect(screen.getByText(t('detail.teacher.resultsOwner.unnamed'))).toBeTruthy();
+  });
+
+  it('says nothing to the owner', async () => {
+    await show({});
+    expect(anyNote()).toBeNull();
+  });
+});

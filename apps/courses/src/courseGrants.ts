@@ -58,5 +58,27 @@ export function useCourseGrants(courseId: string | undefined, names: ReadonlyMap
     return count === undefined ? targetLabel(grant) : t('access.target.members', { target: targetLabel(grant), count });
   };
 
-  return { grants, knownGroups, groupsRead, targetLabel, targetWithCount, isForeignGroup };
+  /** The targets of `of` for a question. Groups without a name are counted: they would read as one. */
+  const targetList = (of: readonly CourseAccessGrant[]) => {
+    const unnamed = new Map<string, Set<string | undefined>>();
+    const labels = new Set<string>();
+    for (const grant of of) {
+      if (grant.target.type === 'group' && !groupOf(grant)?.name) {
+        const label = targetLabel(grant);
+        unnamed.set(label, (unnamed.get(label) ?? new Set()).add(grant.target.groupId));
+      } else labels.add(targetWithCount(grant));
+    }
+    for (const [label, ids] of unnamed) {
+      if (ids.size === 1) labels.add(label);
+      else if (label === t('access.target.groupHidden'))
+        labels.add(t('access.target.groupsHidden', { count: ids.size }));
+      else labels.add(t('access.target.groupsUnnamed', { count: ids.size }));
+    }
+    return [...labels].join(', ');
+  };
+
+  /** The grants while they match the course: not on their way again, not failed. What they reach is said from these. */
+  const fresh = grants.isFetching || grants.isError ? undefined : grants.data;
+
+  return { grants, fresh, targetList, knownGroups, groupsRead, targetLabel, isForeignGroup };
 }

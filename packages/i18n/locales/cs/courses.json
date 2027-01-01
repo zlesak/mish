@@ -263,7 +263,8 @@
       "keep": "Ponechat",
       "leave": "Odejít z kurzu",
       "remove": "Odebrat",
-      "pending": "Odebírám"
+      "pending": "Odebírám",
+      "ownGrantsIfAny": "Pokud jste kurz zpřístupnili, zpřístupnění bude platit dál a už ho neodeberete."
     },
     "left": "Odešli jste z kurzu",
     "leftText": "„{name}“ najdete dál mezi všemi kurzy."
@@ -322,7 +323,9 @@
       "userUnknown": "Student …{tail}",
       "groupUnnamed": "Skupina (název není k dispozici)",
       "groupOwned": "Skupina {name} (vlastní {owner})",
-      "members": "{target} ({count, plural, one {# student} few {# studenti} other {# studentů}})"
+      "members": "{target} ({count, plural, one {# student} few {# studenti} other {# studentů}})",
+      "groupsHidden": "{count, plural, one {# skupina jiného učitele} few {# skupiny jiných učitelů} other {# skupin jiných učitelů}}",
+      "groupsUnnamed": "{count, plural, one {# skupina bez dostupného názvu} few {# skupiny bez dostupného názvu} other {# skupin bez dostupného názvu}}"
     },
     "interval": {
       "always": "Bez omezení",

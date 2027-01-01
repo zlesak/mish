@@ -55,6 +55,10 @@ let groups: Record<string, unknown>[];
 const puts: Record<string, unknown>[] = [];
 /** How the next write of the course ends: answered, refused by a newer version, or stored without an answer. */
 let put: 'ok' | 'conflict' | 'lost';
+/** What a write of the course makes of the grants, and what holds their next read. */
+let grantsAfterPut: ReturnType<typeof grant>[] | undefined;
+let grantsGate: Promise<void> | undefined;
+let putGate: Promise<void> | undefined;
 const fetchStub = async (input: RequestInfo | URL, init?: RequestInit) => {
   const url = new URL(String(input), 'https://app');
   const key = `${init?.method ?? 'GET'} ${url.pathname}`;
@@ -62,8 +66,16 @@ const fetchStub = async (input: RequestInfo | URL, init?: RequestInit) => {
     case 'GET /api/courses/K':
       return json(course);
     case 'PUT /api/courses/K': {
-      const body = JSON.parse(String(init!.body)) as { ownerIds?: string[] };
+      const body = JSON.parse(String(init!.body)) as { ownerIds?: string[]; chapterIds?: string[] };
       puts.push(body);
+      await putGate;
+      if (grantsAfterPut) grants = grantsAfterPut;
+      if (body.chapterIds)
+        course = {
+          ...course,
+          chapterIds: body.chapterIds,
+          chapters: body.chapterIds.map((id) => course.chapters.find((c) => c.chapterId === id) ?? chapter(id, 'Nová')),
+        };
       if (put === 'conflict') return json({ status: 409, code: 'VERSION_CONFLICT' }, 409);
       course = { ...course, ownerIds: body.ownerIds ?? course.ownerIds, version: course.version + 1 };
       if (put === 'lost') throw new TypeError('Failed to fetch');
@@ -72,11 +84,16 @@ const fetchStub = async (input: RequestInfo | URL, init?: RequestInit) => {
     case 'GET /api/courses':
       return json({ total: 0, page: 0, elements: [] });
     case 'GET /api/courses/K/access-grants':
+      await grantsGate;
       return grants === 'fail' ? json({ status: 503, code: 'SERVICE_UNAVAILABLE' }, 503) : json(grants);
     case 'GET /api/groups':
       return json({ total: groups.length, page: 0, elements: groups });
     case 'GET /api/chapters':
-      return json({ total: 0, page: 0, elements: [] });
+      return json({
+        total: 1,
+        page: 0,
+        elements: [{ id: 'c9', name: 'Nová', state: 'published', ownerId: 'alice-sub', myRight: 'owner' }],
+      });
     default:
       return json({ status: 404, code: 'NOT_FOUND' }, 404);
   }
@@ -97,6 +114,9 @@ beforeEach(() => {
   groups = [{ id: 'g-own', name: 'Kruh 3', memberCount: 12 }];
   puts.length = 0;
   put = 'ok';
+  grantsAfterPut = undefined;
+  grantsGate = undefined;
+  putGate = undefined;
 });
 afterEach(() => {
   cleanup();
@@ -291,5 +311,78 @@ describe('choosing a chapter', () => {
     await user.click(screen.getByRole('button', { name: t('editor.chapters.add') }));
     const dialog = await screen.findByRole('dialog', { name: t('picker.title') });
     expect(within(dialog).getByText(t('picker.hintShared'))).toBeTruthy();
+  });
+});
+
+describe('the grants are read again once the chapters of the course change', () => {
+  const addAndSave = async (user: ReturnType<typeof userEvent.setup>) => {
+    await user.click(screen.getByRole('button', { name: t('editor.chapters.add') }));
+    const dialog = await screen.findByRole('dialog', { name: t('picker.title') });
+    await user.click(await within(dialog).findByRole('button', { name: /Nová/ }));
+    await user.click(within(dialog).getByRole('button', { name: t('picker.pick') }));
+    await waitFor(() => expect(rows()).toHaveLength(4));
+    await user.click(screen.getByRole('button', { name: t('editor.save') }));
+  };
+
+  it('a saved chapter the only grant does not reach is said so, and nothing is said of it before that read', async () => {
+    const user = await open();
+    await waitFor(() => expect(rows()[0]!.textContent).toContain(t('editor.chapters.seen.yes')));
+    let answer!: () => void;
+    grantsGate = new Promise<void>((resolve) => (answer = resolve));
+    grantsAfterPut = [grant('a', { unreachedChapterIds: ['c2', 'c9'] })];
+    await addAndSave(user);
+    await waitFor(() => expect(showToast).toHaveBeenCalled());
+    expect(rows()[3]!.textContent).not.toContain(t('editor.chapters.seen.yes'));
+    expect(rows()[3]!.textContent).not.toContain(t('editor.chapters.seen.no'));
+    // The grants' own list says nothing of the reach from the old answer either.
+    expect(screen.queryByText(t('access.reach.count', { reached: 3, total: 4 }))).toBeNull();
+    answer();
+    await waitFor(() => expect(rows()[3]!.textContent).toContain(t('editor.chapters.seen.no')));
+    expect(screen.getByText(t('access.reach.count', { reached: 2, total: 4 }))).toBeTruthy();
+  });
+});
+
+describe('a question about owners while something is not known or on its way', () => {
+  const ask = async (user: ReturnType<typeof userEvent.setup>, name: string) => {
+    const list = screen.getByRole('list', { name: t('owners.list') });
+    await user.click(within(list).getByRole('button', { name: t('owners.remove', { name }) }));
+    return screen.findByRole('alertdialog');
+  };
+
+  it('leaving with the grants not read says the warning on one’s own grants conditionally', async () => {
+    grants = 'fail';
+    const user = await open();
+    await screen.findByText(t('access.error'));
+    const dialog = await ask(user, 'Alice');
+    expect(dialog.textContent).toContain(t('owners.confirm.ownGrantsIfAny'));
+    expect(dialog.textContent).not.toContain(t('owners.confirm.ownGrants'));
+  });
+
+  it('stays until the answer: "Ponechat" and Escape do not close it, and a refusal is read in it', async () => {
+    put = 'conflict';
+    let answer!: () => void;
+    putGate = new Promise<void>((resolve) => (answer = resolve));
+    const user = await open();
+    const dialog = await ask(user, 'Dana');
+    await user.click(within(dialog).getByRole('button', { name: t('owners.confirm.remove') }));
+    await user.click(within(dialog).getByRole('button', { name: t('owners.confirm.keep') }));
+    await user.keyboard('{Escape}');
+    expect(screen.getByRole('alertdialog', { name: t('owners.confirm.title') })).toBeTruthy();
+    answer();
+    expect(await screen.findByRole('alertdialog', { name: t('editor.conflict.title') })).toBeTruthy();
+  });
+});
+
+describe('several groups of other teachers', () => {
+  it('are counted in a question, not merged into one', async () => {
+    groups = [];
+    grants = ['x', 'y'].map((id) => grant(id, { target: { type: 'group', groupId: `g-${id}` } }));
+    const user = await open();
+    await waitFor(() => expect(rows()[0]!.textContent).toContain(t('editor.chapters.seen.yes')));
+    await user.click(screen.getByRole('button', { name: t('editor.delete.button') }));
+    const dialog = await screen.findByRole('alertdialog');
+    expect(dialog.textContent).toContain(
+      t('editor.delete.goes.grants', { targets: t('access.target.groupsHidden', { count: 2 }) }),
+    );
   });
 });

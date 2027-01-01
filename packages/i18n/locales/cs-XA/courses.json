@@ -263,7 +263,8 @@
       "keep": "⟦Póóňěčhááť⟧",
       "leave": "⟦ÓÓďějííť ž kůřžůů⟧",
       "remove": "⟦ÓÓďěbřááť⟧",
-      "pending": "⟦ÓÓďěbíířám⟧"
+      "pending": "⟦ÓÓďěbíířám⟧",
+      "ownGrantsIfAny": "⟦Póókůď jšťěě kůřž žpřííšťůpňíílí, žpřííšťůpňěěňí bůůďě plááťíť ďáál á ůůž hó ňěěóďěěběřěěťě.⟧"
     },
     "left": "⟦ÓÓďěšlíí jšťě ž kůůřžů⟧",
     "leftText": "⟦„{name}“ ňáájďěťěě ďál měěží všěěmí kůůřžý.⟧"
@@ -322,7 +323,9 @@
       "userUnknown": "⟦Šťůůďěňť …{tail}⟧",
       "groupUnnamed": "⟦Škůůpíňáá (ňážěěv ňěňíí k ďíšpóóžíčíí)⟧",
       "groupOwned": "⟦Škůůpíňáá {name} (vláášťňí {owner})⟧",
-      "members": "⟦{target} ({count,plural,one{# šťůůďěňť} few{# šťůůďěňťíí} other{# šťůůďěňťůů}})⟧"
+      "members": "⟦{target} ({count,plural,one{# šťůůďěňť} few{# šťůůďěňťíí} other{# šťůůďěňťůů}})⟧",
+      "groupsHidden": "⟦{count,plural,one{# škůůpíňáá jíňééhó ůůčíťěělě} few{# škůůpíňýý jíňýýčh ůčííťělůů} other{# škůůpíň jííňýčh ůůčíťěělů}}⟧",
+      "groupsUnnamed": "⟦{count,plural,one{# škůůpíňáá běž ďóóšťůpňééhó ňáážvů} few{# škůůpíňýý běž ďóóšťůpňééhó ňáážvů} other{# škůůpíň běěž ďóšťůůpňéhóó ňážvůů}}⟧"
     },
     "interval": {
       "always": "⟦Běěž óměěžěňíí⟧",
