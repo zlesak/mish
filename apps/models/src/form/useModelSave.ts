@@ -6,7 +6,7 @@
 // with an operation, not with the item. A create stays open until its operation ends, a failed earlier one is followed
 // by a new create in the same press, an unknown publish that turns out stored is taken over where storeItem meets a
 // conflict, and the picture may write twice. The requests underneath are the shared ones (@mish/api-client).
-import { useEffect, useReducer, useRef, useState, type Dispatch, type RefObject } from 'react';
+import { useCallback, useEffect, useReducer, useRef, useState, type Dispatch, type RefObject } from 'react';
 import { useNavigate } from 'react-router';
 import { answerWithin, type LostSave, type OpenCreate, useTakesLong } from '@mish/api-client';
 import { previewModelImpact, type AreaMapping, type Model, type ModelInput } from '@mish/api-client/models';
@@ -65,12 +65,18 @@ function useSaveMemory() {
 /** The button a save was started with gets the focus back (WCAG 2.4.3). */
 function usePressedButton(returnTo: SaveState['returnTo'], barRef: RefObject<HTMLDivElement | null>) {
   const pressedButtonRef = useRef<SaveButton>('main');
-  const pressedButton = () =>
-    barRef.current?.querySelector<HTMLElement>(`[data-save-button="${pressedButtonRef.current}"]`);
+  // A model published meanwhile has no "Publikovat": the button left takes its place.
+  const find = useCallback(
+    (button: SaveButton) =>
+      barRef.current?.querySelector<HTMLElement>(`[data-save-button="${button}"]`) ??
+      barRef.current?.querySelector<HTMLElement>('[data-save-button="draft"]'),
+    [barRef],
+  );
+  const pressedButton = () => find(pressedButtonRef.current);
   useEffect(() => {
     const button = returnTo?.button;
-    if (button) barRef.current?.querySelector<HTMLElement>(`[data-save-button="${button}"]`)?.focus();
-  }, [returnTo, barRef]);
+    if (button) find(button)?.focus();
+  }, [returnTo, find]);
   return { pressedButtonRef, pressedButton };
 }
 
@@ -124,7 +130,7 @@ function useSaveAnswers({ dispatch, button, reload, ...waiting }: Answering) {
     /** "Zůstat", the close button or Escape: back to the button whose save met the conflict (#590, #638). */
     dismissConflict: () => dispatch({ type: 'conflictDismissed', button: button.current }),
     closePublishQuestion: () => dispatch({ type: 'publishAsked', open: false }),
-    /** "Uložit jako koncept" of the dialog of warnings. */
+    /** "Uložit koncept" of the dialog of warnings. */
     saveDraftFromQuestion() {
       void requestSave(false);
       // #764: the dialog would give the focus back to "Publikovat", which the save disables.

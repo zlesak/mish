@@ -106,7 +106,7 @@ describe('a dialog of the editor that does not load (#527)', () => {
     await user.click(retry());
     const dialog = await screen.findByRole('alertdialog');
     expect(screen.queryByText(t('common:lazyFailed.title'))).toBeNull();
-    await user.click(within(dialog).getByRole('button', { name: t('chapters:editor.deleteDialog.cancel') }));
+    await user.click(within(dialog).getByRole('button', { name: t('common:delete.keep') }));
     await waitFor(() => expect(document.activeElement).toBe(opener));
     expect(screen.getByDisplayValue('Stehenní kost dlouhá')).toBeDefined();
   });

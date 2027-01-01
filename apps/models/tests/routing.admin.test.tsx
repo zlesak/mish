@@ -39,7 +39,7 @@ describe('admin without the teacher role (D2)', () => {
     // The guard of the role they have: its notice with a sign-in stands there after an expired session, as a teacher's.
     expect(document.querySelector('[data-require-role="admin"]')).not.toBeNull();
     await user.type(name, ' a míč');
-    await user.click(screen.getByRole('button', { name: t('form.save') }));
+    await user.click(screen.getByRole('button', { name: t('form.saveDraft') }));
     await waitFor(() => expect(calls('PUT', '/api/models/m9')).toBe(1));
   });
 

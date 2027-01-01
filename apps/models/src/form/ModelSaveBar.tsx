@@ -14,7 +14,6 @@ export function ModelSaveBar({
   ref,
   baseId,
   state,
-  editing,
   published,
   publishUnknown,
   sending,
@@ -30,7 +29,6 @@ export function ModelSaveBar({
   ref: Ref<HTMLDivElement>;
   baseId: string;
   state: SaveState;
-  editing: boolean;
   published: boolean;
   publishUnknown: boolean;
   /** A save or the check before it is on its way. */
@@ -111,42 +109,49 @@ export function ModelSaveBar({
       more={[
         {
           id: 'cancel',
-          label: t('common.cancel'),
+          label: t('form.discard'),
           onAction: onCancel,
           control: (
             <Button variant="quiet" onPress={onCancel}>
-              {t('common.cancel')}
+              {t('form.discard')}
             </Button>
           ),
         },
       ]}
     >
+      {published ? null : (
+        <Button
+          key="draft"
+          variant="secondary"
+          data-save-button="draft"
+          // #764: a disabled button loses the focus to <body>; the pending one takes no press as it is.
+          isDisabled={sending && !draftWaits}
+          isPending={draftWaits}
+          pendingLabel={pendingLabel}
+          onPress={(e) => {
+            pressedRef.current = e.target as HTMLElement;
+            onSaveDraft();
+          }}
+        >
+          {t('form.saveDraft')}
+        </Button>
+      )}
+      {/* NAV-028: a published model is only saved. One node with "Publikovat", so the keyboard stays on it when the
+          model turns out published under the open form. */}
       <Button
-        variant="secondary"
-        data-save-button="draft"
-        // #764: a disabled button loses the focus to <body>; the pending one takes no press as it is.
-        isDisabled={sending && !draftWaits}
-        isPending={draftWaits}
+        key="main"
+        data-save-button={published ? 'draft' : 'main'}
+        isDisabled={sending && !(published ? draftWaits : mainWaits)}
+        isPending={published ? draftWaits : mainWaits}
         pendingLabel={pendingLabel}
         onPress={(e) => {
           pressedRef.current = e.target as HTMLElement;
-          onSaveDraft();
+          if (published) onSaveDraft();
+          else onPublish();
         }}
+        aria-describedby={published ? undefined : `${baseId}-who`}
       >
-        {editing ? t('form.save') : t('form.saveDraft')}
-      </Button>
-      <Button
-        data-save-button="main"
-        isDisabled={sending && !mainWaits}
-        isPending={mainWaits}
-        pendingLabel={pendingLabel}
-        onPress={(e) => {
-          pressedRef.current = e.target as HTMLElement;
-          onPublish();
-        }}
-        aria-describedby={`${baseId}-who`}
-      >
-        {t('form.publish')}
+        {published ? t('form.save') : t('form.publish')}
       </Button>
     </SaveBar>
   );

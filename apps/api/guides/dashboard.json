@@ -106,7 +106,7 @@
             "items": []
           },
           {
-            "content": "<b>Moje koncepty</b>: vaše rozepsané kapitoly a kvízy s odkazem <b>Upravit</b>. Když žádný koncept nemáte, blok nabídne <b>Nahrát model</b>, <b>Vytvořit kapitolu</b> a <b>Vytvořit kvíz</b>; jinak je najdete ve výpisech Modely, Kapitoly a Kvízy.",
+            "content": "<b>Moje koncepty</b>: vaše rozepsané kapitoly a kvízy s odkazem <b>Upravit</b>. Když žádný koncept nemáte, blok nabídne <b>Nahrát model</b>, <b>Nová kapitola</b> a <b>Nový kvíz</b>; jinak je najdete ve výpisech Modely, Kapitoly a Kvízy.",
             "meta": {},
             "items": []
           },

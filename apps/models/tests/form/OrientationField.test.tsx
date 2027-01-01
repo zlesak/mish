@@ -151,7 +151,7 @@ describe('PV-14 the orientation in the model form (#296)', () => {
     expect(screen.queryByRole('combobox', { name: t('form.orientation.front') })).toBeNull();
     await user.click(screen.getByRole('button', { name: t('form.orientation.set') }));
     expect([front().value, up().value]).toEqual(['+z', '+y']);
-    await user.click(screen.getByRole('button', { name: t('form.save') }));
+    await user.click(screen.getByRole('button', { name: t('form.saveDraft') }));
     await waitFor(() => expect(sent('/api/models/m1')).toHaveLength(1));
     expect(sent('/api/models/m1')[0]).toMatchObject({ orientation: { front: '+z', up: '+y' } });
     expect(sent('/api/models/m1')[0]).not.toHaveProperty('files');
@@ -163,7 +163,7 @@ describe('PV-14 the orientation in the model form (#296)', () => {
     await user.selectOptions(front(), '+y');
     expect([front().value, up().value]).toEqual(['+y', '+z']);
     await user.selectOptions(up(), '-x');
-    await user.click(screen.getByRole('button', { name: t('form.save') }));
+    await user.click(screen.getByRole('button', { name: t('form.saveDraft') }));
     await waitFor(() => expect(sent('/api/models/m2')).toHaveLength(1));
     expect(sent('/api/models/m2')[0]).toMatchObject({ orientation: { front: '+y', up: '-x' } });
   });
@@ -172,7 +172,7 @@ describe('PV-14 the orientation in the model form (#296)', () => {
     const user = await openEdit('m2');
     await user.click(screen.getByRole('button', { name: t('form.orientation.clear') }));
     expect(screen.getByText(t('form.orientation.none'))).toBeTruthy();
-    await user.click(screen.getByRole('button', { name: t('form.save') }));
+    await user.click(screen.getByRole('button', { name: t('form.saveDraft') }));
     await waitFor(() => expect(sent('/api/models/m2')).toHaveLength(1));
     expect(sent('/api/models/m2')[0]).toHaveProperty('orientation', null);
   });

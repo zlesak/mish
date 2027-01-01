@@ -405,8 +405,8 @@ Then('hlavní navigace má pořadí Přehled, Modely, Kapitoly, Kvízy, Kurzy', 
 const changeCourse = (page: Page) =>
   page.getByRole('textbox', { name: t('courses:editor.description') }).fill(`Popis ${Date.now()}`);
 
-// #385: an own save keeps the form (and the page) mounted, so the keyboard stays on "Uložit kurz", not on <body>.
-/** Enter on the focused "Uložit kurz": resolves once its PUT answered and the course was read again after it. */
+// #385: an own save keeps the form (and the page) mounted, so the keyboard stays on "Uložit změny", not on <body>.
+/** Enter on the focused "Uložit změny": resolves once its PUT answered and the course was read again after it. */
 async function saveByEnter(page: Page, courseId: string) {
   const path = `/api/courses/${courseId}`;
   const answered = page.waitForResponse((r) => r.request().method() === 'PUT' && new URL(r.url()).pathname === path);
@@ -430,7 +430,7 @@ When(
   },
 );
 
-Then('se kurz uloží a fokus zůstane na Uložit kurz', async ({ page, courses }) => {
+Then('se kurz uloží a fokus zůstane na Uložit změny', async ({ page, courses }) => {
   const { course } = data(courses);
   const toasts = page.getByRole('region', { name: t('shell:toast.region') });
   await expect(toasts.getByRole('alertdialog', { name: t('courses:editor.saved') })).toBeVisible();

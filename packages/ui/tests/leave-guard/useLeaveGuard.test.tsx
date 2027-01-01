@@ -29,7 +29,7 @@ function Page({ dirty }: { dirty: boolean }) {
         closeLabel="Zavřít"
         stayLabel="Zůstat"
         leaveLabel="Odejít bez uložení"
-        saveLabel="Uložit jako koncept"
+        saveLabel="Uložit koncept"
         onStay={guardNow.stay}
         onLeave={guardNow.leave}
         onSave={() => void guardNow.saveThenLeave(async () => guardNow.release('/chapters/c1'))}
@@ -244,7 +244,7 @@ describe('useLeaveGuard', () => {
     expect(fireEvent.click(screen.getByText('Kapitoly'))).toBe(false);
     expect(await screen.findByRole('button', { name: 'Zůstat' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Odejít bez uložení' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Uložit jako koncept' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Uložit koncept' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Zůstat' }));
     expect(navigate).not.toHaveBeenCalled();
   });
@@ -257,11 +257,11 @@ describe('useLeaveGuard', () => {
     expect(navigate).toHaveBeenCalledWith('/chapters', undefined);
   });
 
-  it('NAV-006: Uložit jako koncept saves, then goes where the user was heading, not to the entity', async () => {
+  it('NAV-006: Uložit koncept saves, then goes where the user was heading, not to the entity', async () => {
     navigate.mockReset();
     render(<Page dirty />);
     fireEvent.click(screen.getByText('Kapitoly'));
-    fireEvent.click(await screen.findByRole('button', { name: 'Uložit jako koncept' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Uložit koncept' }));
     await act(async () => {});
     expect(navigate).toHaveBeenCalledWith('/chapters', { state: { savedAt: expect.any(Number) } });
   });

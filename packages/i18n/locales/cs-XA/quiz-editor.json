@@ -7,7 +7,7 @@
     "title": "⟦Ňóóvý kvííž⟧"
   },
   "edit": {
-    "title": "⟦ÚÚpřáváá kvížůů⟧"
+    "title": "⟦ŮŮpřávííť kvíž⟧"
   },
   "load": {
     "error": "⟦Kvííž šě ňěěpóďáářílóó ňáčííšť⟧",
@@ -29,9 +29,9 @@
       "published": "⟦Půůblíkóóváňóó⟧",
       "draft": "⟦Kóóňčěpť⟧"
     },
-    "cancel": "⟦Žřůůšíť⟧",
-    "saveDraft": "⟦ŮŮlóžííť jákóó kóňčěěpť⟧",
-    "publish": "⟦ŮŮlóžííť á půůblíkóóváť⟧",
+    "cancel": "⟦Žřůůšíť úúpřávýý⟧",
+    "saveDraft": "⟦ŮŮlóžííť kóňčěěpť⟧",
+    "publish": "⟦Půůblíkóóváť⟧",
     "savePublished": "⟦ŮŮlóžííť žměňýý⟧",
     "saving": "⟦ŮŮkláďáám…⟧",
     "whoSees": {
@@ -171,10 +171,10 @@
       "pair": "⟦Póóšůňóóůť ďvóójíčíí {n, number} ďóólů⟧"
     },
     "remove": {
-      "option": "⟦ÓÓďšťřáňííť móžňóóšť {n, number}⟧",
-      "item": "⟦ÓÓďšťřáňííť pólóóžků {n, number}⟧",
-      "answer": "⟦ÓÓďšťřáňííť óďpóóvěď {n, number}⟧",
-      "pair": "⟦ÓÓďšťřáňííť ďvójííčí {n, number}⟧"
+      "option": "⟦ÓÓďěbřááť móžňóóšť {n, number}⟧",
+      "item": "⟦ÓÓďěbřááť pólóóžků {n, number}⟧",
+      "answer": "⟦ÓÓďěbřááť óďpóóvěď {n, number}⟧",
+      "pair": "⟦ÓÓďěbřááť ďvójííčí {n, number}⟧"
     },
     "add": {
       "option": "⟦+ Přííďáť móóžňóšť⟧",
@@ -326,7 +326,7 @@
     "textPublished": "⟦Kvííž má ňěěůlóóžěňéé žměňýý. Můžěěťě jěě ůlóóžíť, ňěěbó óóďějííť, á žměěňý šěě žťřáťíí.⟧",
     "stay": "⟦Žůůšťáť⟧",
     "leave": "⟦ÓÓďějííť běž ůůlóžěěňí⟧",
-    "saveDraft": "⟦ŮŮlóžííť jákóó kóňčěěpť⟧",
+    "saveDraft": "⟦ŮŮlóžííť kóňčěěpť⟧",
     "savePublished": "⟦ŮŮlóžííť žměňýý⟧"
   },
   "localDraft": {

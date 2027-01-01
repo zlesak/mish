@@ -7,7 +7,7 @@
     "title": "Nový kvíz"
   },
   "edit": {
-    "title": "Úprava kvízu"
+    "title": "Upravit kvíz"
   },
   "load": {
     "error": "Kvíz se nepodařilo načíst",
@@ -29,9 +29,9 @@
       "published": "Publikováno",
       "draft": "Koncept"
     },
-    "cancel": "Zrušit",
-    "saveDraft": "Uložit jako koncept",
-    "publish": "Uložit a publikovat",
+    "cancel": "Zrušit úpravy",
+    "saveDraft": "Uložit koncept",
+    "publish": "Publikovat",
     "savePublished": "Uložit změny",
     "saving": "Ukládám…",
     "whoSees": {
@@ -171,10 +171,10 @@
       "pair": "Posunout dvojici {n, number} dolů"
     },
     "remove": {
-      "option": "Odstranit možnost {n, number}",
-      "item": "Odstranit položku {n, number}",
-      "answer": "Odstranit odpověď {n, number}",
-      "pair": "Odstranit dvojici {n, number}"
+      "option": "Odebrat možnost {n, number}",
+      "item": "Odebrat položku {n, number}",
+      "answer": "Odebrat odpověď {n, number}",
+      "pair": "Odebrat dvojici {n, number}"
     },
     "add": {
       "option": "+ Přidat možnost",
@@ -326,7 +326,7 @@
     "textPublished": "Kvíz má neuložené změny. Můžete je uložit, nebo odejít, a změny se ztratí.",
     "stay": "Zůstat",
     "leave": "Odejít bez uložení",
-    "saveDraft": "Uložit jako koncept",
+    "saveDraft": "Uložit koncept",
     "savePublished": "Uložit změny"
   },
   "localDraft": {

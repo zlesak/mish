@@ -21,12 +21,12 @@
         },
         "items": [
           {
-            "content": "Otevřete detail modelu a zvolte <b>Smazat</b>.",
+            "content": "Otevřete detail modelu a zvolte <b>Smazat model</b>.",
             "meta": {},
             "items": []
           },
           {
-            "content": "Dialog se zeptá, jestli model opravdu chcete smazat. Používají-li model kapitoly nebo kvízy s otázkou na model, vypíše je a smazat ho nejde.",
+            "content": "Dialog se zeptá na model jménem a vypíše, co se smaže a co zůstane; <b>Ponechat</b> nic nesmaže. Používají-li model kapitoly nebo kvízy s otázkou na model, vypíše je a smazat ho nejde.",
             "meta": {},
             "items": []
           }
@@ -42,7 +42,7 @@
         },
         "width": 560,
         "height": 388,
-        "alt": "Dialog Smazat model se seznamem tří kapitol a dvou kvízů o stehenní kosti, které model používají",
+        "alt": "Dialog Smazat model se jménem modelu, seznamem, co se smaže a co zůstane, a seznamem tří kapitol a dvou kvízů o stehenní kosti, které model používají",
         "caption": "Používaný model nejde smazat",
         "withBorder": true
       }

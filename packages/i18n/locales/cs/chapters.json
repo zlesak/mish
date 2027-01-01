@@ -88,7 +88,7 @@
         "issues": "S problémy v oblastech modelu"
       }
     },
-    "create": "Vytvořit kapitolu"
+    "create": "Nová kapitola"
   },
   "reader": {
     "title": "Kapitola",
@@ -209,12 +209,12 @@
     },
     "actions": {
       "label": "Akce kapitoly",
-      "cancel": "Zrušit",
+      "cancel": "Zrušit úpravy",
       "preview": "Náhled pro studenty",
       "backToEdit": "Zpět k úpravám",
       "saveDraft": "Uložit koncept",
       "publish": "Publikovat",
-      "savePublished": "Uložit a publikovat",
+      "savePublished": "Uložit změny",
       "saving": "Ukládám…",
       "delete": "Smazat kapitolu",
       "history": "Historie verzí"
@@ -405,20 +405,24 @@
       "leave": "Odejít bez uložení",
       "close": "Zavřít",
       "textPublished": "Kapitola má neuložené změny. Můžete je uložit, nebo odejít, a změny se ztratí.",
-      "saveDraft": "Uložit jako koncept",
+      "saveDraft": "Uložit koncept",
       "savePublished": "Uložit změny"
     },
     "deleteDialog": {
-      "title": "Smazat kapitolu",
-      "text": "Opravdu chcete smazat kapitolu „{name}“? Smazání nejde vrátit.",
-      "models": "Modely zůstávají v knihovně modelů.",
-      "cancel": "Zrušit",
+      "title": "Smazat kapitolu „{name}“?",
       "confirm": "Smazat kapitolu",
-      "close": "Zavřít",
-      "quizzes": "{count, plural, one {Ke kapitole je navázaný # kvíz. Odpojí se, ale zůstane v knihovně kvízů.} few {Ke kapitole jsou navázané # kvízy. Odpojí se, ale zůstanou v knihovně kvízů.} other {Ke kapitole je navázaných # kvízů. Odpojí se, ale zůstanou v knihovně kvízů.}}",
+      "quizzes": "{count, plural, one {Ke kapitole je navázaný # kvíz. Odpojí se a publikovaný se vrátí do konceptu.} few {Ke kapitole jsou navázané # kvízy. Odpojí se a publikované se vrátí do konceptu.} other {Ke kapitole je navázaných # kvízů. Odpojí se a publikované se vrátí do konceptu.}}",
       "quizzesMore": "{count, plural, one {a # další} few {a # další} other {a # dalších}}",
-      "quizzesUnknown": "Navázané kvízy se nepodařilo načíst. Kvízy se smazáním kapitoly odpojí, ale zůstanou.",
-      "history": "Smaže se i historie verzí kapitoly."
+      "quizzesUnknown": "Navázané kvízy se nepodařilo načíst. Smazáním kapitoly se odpojí a publikované se vrátí do konceptu.",
+      "goes": {
+        "text": "Text kapitoly a historie jejích verzí",
+        "access": "Zpřístupnění kapitoly a postup čtení studentů",
+        "courses": "Zařazení kapitoly v kurzech"
+      },
+      "stays": {
+        "models": "Modely v knihovně modelů",
+        "results": "Kvízy a výsledky studentů"
+      }
     },
     "toast": {
       "created": "Kapitola je uložená jako koncept",
@@ -445,7 +449,7 @@
       "code": "Kód",
       "link": "Odkaz",
       "areaLink": "Oblast modelu",
-      "areaUnlink": "Zrušit propojení",
+      "areaUnlink": "Odebrat propojení",
       "bulletList": "Odrážky",
       "orderedList": "Číslování",
       "quote": "Citace",
@@ -638,7 +642,7 @@
       "lost": "Hlavní oblast už v modelu není",
       "choose": "Vybrat hlavní oblast",
       "change": "Změnit hlavní oblast",
-      "remove": "Zrušit hlavní oblast",
+      "remove": "Odebrat hlavní oblast",
       "title": "Hlavní oblast: {row}",
       "confirm": "Použít oblast",
       "unknown": "neznámá oblast",

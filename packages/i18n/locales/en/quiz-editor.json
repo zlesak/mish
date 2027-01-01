@@ -29,9 +29,9 @@
       "published": "Published",
       "draft": "Draft"
     },
-    "cancel": "Cancel",
-    "saveDraft": "Save as draft",
-    "publish": "Save and publish",
+    "cancel": "Discard changes",
+    "saveDraft": "Save draft",
+    "publish": "Publish",
     "savePublished": "Save changes",
     "saving": "Saving…",
     "whoSees": {
@@ -326,7 +326,7 @@
     "textPublished": "The quiz has unsaved changes. You can save them, or leave and lose the changes.",
     "stay": "Stay",
     "leave": "Leave without saving",
-    "saveDraft": "Save as draft",
+    "saveDraft": "Save draft",
     "savePublished": "Save changes"
   },
   "localDraft": {

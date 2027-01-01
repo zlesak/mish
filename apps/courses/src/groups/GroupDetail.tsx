@@ -4,12 +4,13 @@ import { Link, useNavigate, useParams, useLocation } from 'react-router';
 import { isApiError, type LostSave, useTakesLong, useAction } from '@mish/api-client';
 import { deleteGroup, getGetGroupQueryKey, getGroup, useGetGroup, type Group } from '@mish/api-client/courses';
 import { useTranslation } from '@mish/i18n';
+import { DeleteDialog } from '@mish/remote-kit/delete-dialog';
 import { LeaveGuardDialog, useIsOpen, useLeaveGuard } from '@mish/ui/leave-guard';
 import type { RemoteAppProps } from '@mish/mf-config/contract';
 import { warnLeftStore } from '@mish/remote-kit/save';
 import { failureKind, StatePage } from '@mish/remote-kit/state-page';
 import { Button, linkButtonClass } from '@mish/ui/button';
-import { Notification, usePageRetryFocus, LazyDialog } from '@mish/ui/notification';
+import { Notification, usePageRetryFocus } from '@mish/ui/notification';
 import { Skeleton } from '@mish/ui/skeleton';
 import { TextField } from '@mish/ui/text-field';
 import { showToast } from '@mish/ui/toast';
@@ -408,30 +409,18 @@ function Detail({ Page, basePath, group, stale }: RemoteAppProps & { group: Grou
         }}
       />
 
-      <LazyDialog
+      <DeleteDialog
         isOpen={deleting}
-        onOpenChange={(open) => !open && setDeleting(false)}
-        role="alertdialog"
-        title={t('detail.delete.title')}
-        closeLabel={t('detail.delete.close')}
-        actions={() => (
-          <>
-            <Button variant="secondary" onPress={() => setDeleting(false)}>
-              {t('detail.delete.cancel')}
-            </Button>
-            <Button
-              isPending={busy && deleting}
-              pendingLabel={t('detail.delete.pending')}
-              onPress={() => void removal.run(remove)}
-            >
-              {t('detail.delete.confirm')}
-            </Button>
-          </>
-        )}
+        onClose={() => setDeleting(false)}
+        title={t('detail.delete.title', { name: group.name ?? '' })}
+        confirmLabel={t('detail.delete.confirm')}
+        isPending={busy && deleting}
+        onConfirm={() => void removal.run(remove)}
+        goes={[t('detail.delete.goes.group'), t('detail.delete.goes.access')]}
+        stays={[t('detail.delete.stays.content'), t('detail.delete.stays.results')]}
       >
-        <p>{t('detail.delete.text', { name: group.name ?? '' })}</p>
         {deleteError ? <p role="alert">{deleteError}</p> : null}
-      </LazyDialog>
+      </DeleteDialog>
 
       <LeaveGuardDialog
         isOpen={guard.pending !== null}

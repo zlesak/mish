@@ -1,6 +1,6 @@
 {
   "id": "chapter-create",
-  "title": "Vytvořit kapitolu",
+  "title": "Nová kapitola",
   "area": "chapter",
   "roles": ["teacher", "admin"],
   "blocks": [
@@ -21,7 +21,7 @@
         },
         "items": [
           {
-            "content": "Ve výpisu kapitol zvolte <b>Vytvořit kapitolu</b>.",
+            "content": "Ve výpisu kapitol zvolte <b>Nová kapitola</b>.",
             "meta": {},
             "items": []
           },
@@ -145,7 +145,7 @@
       "id": "p6a",
       "type": "paragraph",
       "data": {
-        "text": "U každé podkapitoly i u úvodu kapitoly můžete v nabídce jejího modelu volbou <b>Vybrat hlavní oblast</b> zvolit <b>hlavní oblast</b> modelu, který se tam ukáže; po výběru se na ni model v náhledu pro studenty natočí. Když model změníte, oblast starého modelu se odebere a <b>Vrátit zpět</b> vrátí obojí. Když oblast z modelu zmizí, Kontrola to ohlásí a před uložením vyberte jinou (<b>Změnit hlavní oblast</b>), nebo ji zrušte (<b>Zrušit hlavní oblast</b>)."
+        "text": "U každé podkapitoly i u úvodu kapitoly můžete v nabídce jejího modelu volbou <b>Vybrat hlavní oblast</b> zvolit <b>hlavní oblast</b> modelu, který se tam ukáže; po výběru se na ni model v náhledu pro studenty natočí. Když model změníte, oblast starého modelu se odebere a <b>Vrátit zpět</b> vrátí obojí. Když oblast z modelu zmizí, Kontrola to ohlásí a před uložením vyberte jinou (<b>Změnit hlavní oblast</b>), nebo ji odeberte (<b>Odebrat hlavní oblast</b>)."
       }
     },
     {

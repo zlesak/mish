@@ -75,7 +75,7 @@
       "title": "Název a popis",
       "name": "Název skupiny",
       "description": "Popis (nepovinný)",
-      "submit": "Uložit",
+      "submit": "Uložit změny",
       "pending": "Ukládám",
       "required": "Zadejte název skupiny.",
       "done": "Skupina je uložená.",
@@ -96,13 +96,17 @@
     },
     "delete": {
       "button": "Smazat skupinu",
-      "title": "Smazat skupinu?",
-      "text": "Skupina {name} se smaže spolu s kódem pro zápis. Studenti, kteří měli přístup ke kurzům a kapitolám jen přes tuto skupinu, je přestanou vidět. Výsledky zůstanou.",
+      "title": "Smazat skupinu „{name}“?",
       "confirm": "Smazat skupinu",
-      "cancel": "Ponechat",
-      "close": "Zavřít",
-      "pending": "Mažu",
-      "done": "Skupina je smazaná."
+      "done": "Skupina je smazaná.",
+      "goes": {
+        "group": "Skupina se seznamem členů a kódem pro zápis",
+        "access": "Přístup ke kurzům a kapitolám tam, kde ho studenti měli jen přes skupinu"
+      },
+      "stays": {
+        "content": "Kurzy a kapitoly",
+        "results": "Účty a výsledky studentů"
+      }
     },
     "members": {
       "title": "Členové",

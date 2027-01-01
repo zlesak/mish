@@ -131,15 +131,21 @@
     "unpublish": "Zrušit publikování",
     "unpublishing": "Ruším publikování…",
     "unpublished": "Publikování modelu je zrušené",
-    "delete": "Smazat",
-    "deleting": "Mažu…",
+    "delete": "Smazat model",
     "deleted": "Model {name} byl smazán",
     "deleteDialog": {
-      "title": "Smazat model",
-      "text": "Opravdu chcete smazat model {name}? Smazání nejde vrátit.",
+      "title": "Smazat model „{name}“?",
       "used": "{count, plural, one {Model používá # kapitola, dokud ho z ní neodeberete, smazat ho nejde.} few {Model používají # kapitoly, dokud ho z nich neodeberete, smazat ho nejde.} other {Model používá # kapitol, dokud ho z nich neodeberete, smazat ho nejde.}}",
       "confirm": "Smazat model",
-      "usedQuizzes": "{count, plural, one {Model používá # kvíz, dokud z něj otázku na model neodeberete, smazat ho nejde.} few {Model používají # kvízy, dokud z nich otázky na model neodeberete, smazat ho nejde.} other {Model používá # kvízů, dokud z nich otázky na model neodeberete, smazat ho nejde.}}"
+      "usedQuizzes": "{count, plural, one {Model používá # kvíz, dokud z něj otázku na model neodeberete, smazat ho nejde.} few {Model používají # kvízy, dokud z nich otázky na model neodeberete, smazat ho nejde.} other {Model používá # kvízů, dokud z nich otázky na model neodeberete, smazat ho nejde.}}",
+      "goes": {
+        "files": "Model se soubory, texturami a vyznačenými oblastmi",
+        "results": "3D scéna ve výsledcích smazaných kvízů, které model používaly"
+      },
+      "stays": {
+        "content": "Kapitoly a kvízy; používaný model smazat nejde",
+        "results": "Výsledky studentů"
+      }
     },
     "unpublishDialog": {
       "title": "Zrušit publikování modelu",
@@ -230,7 +236,7 @@
     "sizeKb": "{size} kB",
     "checkSummary": "{errors, plural, =0 {Bez chyb} one {# chyba brání uložení} few {# chyby brání uložení} other {# chyb brání uložení}}{warnings, plural, =0 {} one { · # upozornění} few { · # upozornění} other { · # upozornění}}",
     "checking": "{count, plural, one {Kontroluji # soubor} few {Kontroluji # soubory} other {Kontroluji # souborů}}",
-    "saveDraft": "Uložit jako koncept",
+    "saveDraft": "Uložit koncept",
     "save": "Uložit změny",
     "publish": "Publikovat",
     "saving": "Ukládám…",
@@ -251,7 +257,7 @@
       "set": "Nastavit orientaci",
       "front": "Dopředu (anteriorně) míří osa",
       "up": "Nahoru (kraniálně) míří osa",
-      "clear": "Smazat orientaci",
+      "clear": "Odebrat orientaci",
       "help": "Nápověda k orientaci"
     },
     "filesTitle": "Soubory",
@@ -317,10 +323,10 @@
       "save": "Uložit i tak"
     },
     "leave": {
-      "title": "Odejít ze stránky?",
+      "title": "Odejít bez uložení?",
       "text": "Změny modelu nejsou uložené. Po odchodu se ztratí.",
       "uploading": "{count, plural, one {Nahrávání # souboru ještě běží} few {Nahrávání # souborů ještě běží} other {Nahrávání # souborů ještě běží}} a změny modelu nejsou uložené. Po odchodu se ztratí.",
-      "leave": "Odejít",
+      "leave": "Odejít bez uložení",
       "stay": "Zůstat"
     },
     "publishConflict": {
@@ -412,7 +418,8 @@
     "blocked": "Model nejde uložit",
     "look": {
       "title": "Jak model vypadá"
-    }
+    },
+    "discard": "Zrušit úpravy"
   },
   "file": {
     "status": {

@@ -84,6 +84,25 @@ describe('quiz detail for the owner teacher', () => {
     expect(screen.queryByText(t('common.loading'))).toBeNull();
   });
 
+  it.each([
+    ['draft', ['detail.teacher.publish', 'detail.teacher.results', 'detail.teacher.edit', 'detail.teacher.delete']],
+    [
+      'published',
+      ['detail.teacher.results', 'detail.teacher.edit', 'detail.teacher.unpublish', 'detail.teacher.delete'],
+    ],
+  ])('NAV-028: the actions of a %s quiz end with deleting', async (state, order) => {
+    quiz = { ...base, state };
+    reply = () => undefined;
+    render(remote(i18n, '/quizzes/q1'));
+    const remove = await screen.findByRole('button', { name: t('detail.teacher.delete') });
+    const words = order.map((key) => t(key));
+    const named = [...remove.parentElement!.querySelectorAll(':scope > a, :scope > button')].map(
+      (el) => el.textContent ?? '',
+    );
+    expect(named.filter((name) => words.includes(name))).toEqual(words);
+    expect(named.at(-1)).toBe(words.at(-1));
+  });
+
   it('Publikovat sends the version seen and reloads', async () => {
     quiz = { ...base };
     reply = (key) => {
@@ -247,7 +266,7 @@ describe('quiz detail for the owner teacher', () => {
     const user = userEvent.setup();
     render(remote(i18n, '/quizzes/q1'));
     await user.click(await screen.findByRole('button', { name: t('detail.teacher.delete') }));
-    const dialog = await screen.findByRole('alertdialog', { name: t('detail.teacher.deleteDialog.title') });
+    const dialog = await screen.findByRole('alertdialog', { name: /^Smazat kvíz „.+“\?$/ });
     await user.click(within(dialog).getByRole('button', { name: t('detail.teacher.delete') }));
     await waitFor(() => expect(currentLocation()).toBe('/quizzes'));
     expect(writes()).toEqual(['DELETE /api/quizzes/q1?version=4 ']);
@@ -269,7 +288,7 @@ describe('quiz detail for the owner teacher', () => {
     await act(async () => void (await goTo('/quizzes/q1')));
     await screen.findByRole('heading', { level: 1, name: 'Kosti stehna' });
     await user.click(await screen.findByRole('button', { name: t('detail.teacher.delete') }));
-    const dialog = await screen.findByRole('alertdialog', { name: t('detail.teacher.deleteDialog.title') });
+    const dialog = await screen.findByRole('alertdialog', { name: /^Smazat kvíz „.+“\?$/ });
     await user.click(within(dialog).getByRole('button', { name: t('detail.teacher.delete') }));
     await waitFor(() => expect(writes()).toHaveLength(1));
     await act(async () => void (await goTo('/quizzes/q2')));

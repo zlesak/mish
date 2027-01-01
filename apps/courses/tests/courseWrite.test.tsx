@@ -72,9 +72,9 @@ async function lostCreate() {
   const user = userEvent.setup();
   render(remote(i18n, '/courses/new'));
   await user.type(await screen.findByLabelText(new RegExp(t('editor.name'))), 'Hlava');
-  await user.click(screen.getByRole('button', { name: t('editor.create') }));
+  await user.click(screen.getByRole('button', { name: t('editor.saveDraft') }));
   await screen.findByRole('alert');
-  const again = () => user.click(screen.getByRole('button', { name: t('editor.create') }));
+  const again = () => user.click(screen.getByRole('button', { name: t('editor.saveDraft') }));
   return { user, again };
 }
 
@@ -107,7 +107,7 @@ describe('a create without an answer, repeated', () => {
     await waitFor(() => expect(currentLocation()).toBe('/courses/NEW/edit'));
     await screen.findByRole('alert');
     refuse = undefined;
-    await user.click(screen.getByRole('button', { name: t('editor.save') }));
+    await user.click(screen.getByRole('button', { name: t('editor.saveDraft') }));
     expect(await screen.findByRole('alertdialog', { name: t('editor.conflict.title') })).toBeTruthy();
     expect(puts.map((put) => put['version'])).toEqual([1, 1]);
     expect(stored!['name']).toBe('Jinde');
@@ -209,7 +209,7 @@ describe('a save that changes the state, without an answer', () => {
       stored = { ...stored, ...puts.at(-1), version: 2 };
       throw new TypeError('Failed to fetch');
     };
-    await user.click(screen.getByRole('button', { name: t('editor.save') }));
+    await user.click(screen.getByRole('button', { name: t('editor.publish') }));
     await waitFor(() => expect(showToast).toHaveBeenCalledWith({ tone: 'success', title: t('editor.saved') }));
     expect(screen.queryByRole('alert')).toBeNull();
   });

@@ -5,7 +5,7 @@
   "NOT_PERMITTED": "You are not allowed to do this.",
   "NOT_FOUND": "The content does not exist or you do not have access to it.",
   "VERSION_CONFLICT": "Someone else changed this content in the meantime. Load the current version and make your changes again.",
-  "MODEL_IN_USE": "{hasParams, select, no {The model cannot be deleted because chapters or quizzes use it.} other {The model cannot be deleted because {chaptersCount, plural, one {# chapter} other {# chapters}} and {quizzesCount, plural, one {# quiz} other {# quizzes}} use it.}}",
+  "MODEL_IN_USE": "{hasParams, select, no {The model cannot be deleted because chapters or quizzes use it.} other {The model cannot be deleted because {chaptersCount, plural, =0 {{quizzesCount, plural, one {# quiz uses} other {# quizzes use}}} one {# chapter {quizzesCount, plural, =0 {uses} one {and # quiz use} other {and # quizzes use}}} other {# chapters {quizzesCount, plural, =0 {use} one {and # quiz use} other {and # quizzes use}}}} it.}}",
   "VALIDATION_FAILED": "Some fields are not filled in correctly. Fix the highlighted fields.",
   "ATTEMPT_CLOSED": "The quiz attempt is already closed; the answer was not saved. You can find the result in your results.",
   "ATTEMPT_LIMIT_REACHED": "{hasParams, select, no {You cannot take this quiz again; you have used all attempts.} other {You cannot take this quiz again; you have used {maxAttempts, plural, one {# attempt} other {# attempts}}.}}",

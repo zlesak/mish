@@ -362,7 +362,7 @@ describe('creating a quiz (#90)', () => {
     expect(save.getAttribute('aria-describedby')).toBe(said.id);
   });
 
-  it('says beside "Uložit a publikovat" who will see the quiz; the offered step focuses the chapter field', async () => {
+  it('says beside "Publikovat" who will see the quiz; the offered step focuses the chapter field', async () => {
     await openNew();
     const button = screen.getByRole('button', { name: t('bar.publish') });
     const said = document.getElementById(button.getAttribute('aria-describedby')!)!;
@@ -1192,7 +1192,7 @@ describe('editing a stored quiz', () => {
     }
   });
 
-  it('#438: "Zůstat v editoru" gives the focus back to "Uložit jako koncept", whose save met the conflict', async () => {
+  it('#438: "Zůstat v editoru" gives the focus back to "Uložit koncept", whose save met the conflict', async () => {
     undo = focusFixup();
     replies.update = () => problem(409, 'VERSION_CONFLICT');
     await openStored();
@@ -1680,7 +1680,7 @@ describe('leaving and the local draft (#67, R57, NAV-006, NAV-007)', () => {
       ...record,
     });
 
-  it('NAV-006: Zůstat, Odejít bez uložení and Uložit jako koncept; the last saves, then goes on', async () => {
+  it('NAV-006: Zůstat, Odejít bez uložení and Uložit koncept; the last saves, then goes on', async () => {
     await openStored();
     const u = user();
     enter(field(t('basics.name')), '!');
@@ -2554,7 +2554,7 @@ describe('what the editor says after a publish that did not end well', () => {
   );
 
   it(
-    'm4: "Uložit jako koncept" of the leave dialog during the read of the models saves once, without the publish',
+    'm4: "Uložit koncept" of the leave dialog during the read of the models saves once, without the publish',
     async () => {
       await openStored(storedQuiz([textureQuestion]));
       const finding = new RegExp(t('findings.MODEL_NOT_PUBLISHED', { question: 1 }).slice(0, 30));
@@ -3787,8 +3787,12 @@ describe('the outline (QZ-052)', () => {
     expect(order()).toEqual(before);
 
     await fromRow(3, t('card.remove'));
-    const way = within(rows()[3]!).getByRole('button', { name: t('questions.undo') });
-    expect(document.activeElement).toBe(way);
+    // The menu runs its action in a task of its own, so the focus follows the row a moment later.
+    const way = await waitFor(() => {
+      const button = within(rows()[3]!).getByRole('button', { name: t('questions.undo') });
+      expect(document.activeElement).toBe(button);
+      return button;
+    });
     await u.click(way);
     expect(order()).toEqual(before);
     expect(document.activeElement).toBe(row(3));

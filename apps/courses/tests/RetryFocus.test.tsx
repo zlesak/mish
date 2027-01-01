@@ -95,7 +95,7 @@ const hold = (path: string) => {
 
 const places = [
   { name: 'the course page', url: '/courses/K', api: '/api/courses/K', loaded: () => 'Mozek' },
-  { name: 'the course editor', url: '/courses/K/edit', api: '/api/courses/K', loaded: () => 'Úprava kurzu: Mozek' },
+  { name: 'the course editor', url: '/courses/K/edit', api: '/api/courses/K', loaded: () => 'Upravit kurz: Mozek' },
   { name: 'the listing', url: '/courses', api: '/api/courses', loaded: () => t('list.title') },
 ];
 
