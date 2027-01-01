@@ -195,7 +195,20 @@ describe('offline queue of answers (R65)', () => {
     expect([...store.records.keys()]).toEqual(['bart:a1:t1']);
   });
 
-  it('writes in order, coalesced: the latest state wins and an empty one deletes the record', async () => {
+  // A page may be left at any moment: a write that waits for the one before it is never made then.
+  it('a write starts at once, also while the one before it is still running', async () => {
+    const put = vi.fn<(r: QueueRecord) => Promise<void>>(() => new Promise<void>(() => undefined));
+    const queue = new AttemptQueue(
+      { ...memoryStore(), put },
+      { userId: 'bart', attemptId: 'a1', tabId: 't1', quizId: 'q', deadline: null, skewMs: 0 },
+    );
+    queue.write({ q2: { answer: single('a'), seq: 1 } });
+    queue.write({ q2: { answer: single('a'), seq: 1 }, q4: { answer: single('b'), seq: 1 } });
+    // Nothing is awaited: both writes were asked of the store by the time `write` returned.
+    expect(put.mock.calls.map(([r]) => Object.keys(r.entries))).toEqual([['q2'], ['q2', 'q4']]);
+  });
+
+  it('writes in order: the latest state wins and an empty one deletes the record', async () => {
     const store = memoryStore();
     const put = vi.spyOn(store, 'put');
     const queue = new AttemptQueue(store, {
@@ -210,7 +223,7 @@ describe('offline queue of answers (R65)', () => {
     queue.write({ q1: { answer: single('b'), seq: 2 } });
     queue.write({ q1: { answer: single('c'), seq: 3 } });
     await queue.idle();
-    expect(put).toHaveBeenCalledTimes(1);
+    expect(put).toHaveBeenCalledTimes(3);
     expect(store.records.get('bart:a1:t1')?.entries).toEqual({ q1: { answer: single('c'), seq: 3 } });
     queue.write({});
     await queue.idle();
