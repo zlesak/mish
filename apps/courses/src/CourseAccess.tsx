@@ -119,6 +119,20 @@ export function CourseAccess({
     return t('access.interval.always');
   };
 
+  // CRS-044: who gave the access, whenever it isn't the person looking; an admin is not named.
+  const otherGiver = (grant: CourseAccessGrant) => {
+    if (!grant.creatorId || grant.creatorId === user?.id) return '';
+    if (grant.createdByAdmin) return t('access.giver.admin');
+    return grant.creatorName
+      ? t('access.giver.named', { name: grant.creatorName })
+      : t('access.giver.unknown', { tail: grant.creatorId.slice(-6) });
+  };
+  // What tells a grant from the others: its target and, when someone else gave it, the giver.
+  const grantLabel = (grant: CourseAccessGrant) => {
+    const giver = otherGiver(grant);
+    return giver ? t('access.giver.of', { target: targetLabel(grant), giver }) : targetLabel(grant);
+  };
+
   // CRS-039: "Platí pro N z M kapitol" when the grant misses some of the course's chapters (an admin's never does).
   const unreached = (grant: CourseAccessGrant) => {
     const ids = new Set(grant.unreachedChapterIds ?? []);
@@ -220,6 +234,7 @@ export function CourseAccess({
                 <p className={styles.meta}>
                   <span>{intervalLabel(grant)}</span>
                   {grant.createdByAdmin ? <span>{t('access.byAdmin')}</span> : null}
+                  {!grant.createdByAdmin && otherGiver(grant) ? <span>{otherGiver(grant)}</span> : null}
                   {reachLabel(grant) ? <span>{reachLabel(grant)}</span> : null}
                 </p>
                 {unreachedNames(grant) ? (
@@ -229,7 +244,7 @@ export function CourseAccess({
               <Button
                 id={removeId(grant.id)}
                 variant="quiet"
-                aria-label={t('access.remove.label', { target: targetLabel(grant) })}
+                aria-label={t('access.remove.label', { target: grantLabel(grant) })}
                 onPress={() => {
                   setRemoveError('');
                   setRemoving(grant);
@@ -294,7 +309,7 @@ export function CourseAccess({
           </>
         )}
       >
-        {removing ? <p>{t('access.remove.target', { target: targetLabel(removing) })}</p> : null}
+        {removing ? <p>{t('access.remove.target', { target: grantLabel(removing) })}</p> : null}
         <p>{t('access.remove.text')}</p>
         {removeError ? <p role="alert">{removeError}</p> : null}
       </LazyDialog>

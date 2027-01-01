@@ -980,6 +980,12 @@ export const ListCourseAccessGrantsResponseItem = zod
           'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
         ),
       creatorId: zod.string().optional(),
+      creatorName: zod
+        .string()
+        .nullable()
+        .describe(
+          'Zobrazované jméno toho, kdo zpřístupnění dal (z jeho posledního přihlášení), aby šlo rozlišit stejná\nzpřístupnění od různých učitelů (CRS-044). `null` = zpřístupnění správce (`createdByAdmin`), nebo učitel\nnení mezi známými uživateli (vymazán, #110). Dostanou ho jen ti, kdo smějí zpřístupnění kurzu spravovat\n(`course.grant-access`: vlastník kurzu a správce).\n',
+        ),
       createdByAdmin: zod
         .boolean()
         .optional()
@@ -1158,6 +1164,12 @@ export const CreateCourseAccessGrantResponse = zod
           'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
         ),
       creatorId: zod.string().optional(),
+      creatorName: zod
+        .string()
+        .nullable()
+        .describe(
+          'Zobrazované jméno toho, kdo zpřístupnění dal (z jeho posledního přihlášení), aby šlo rozlišit stejná\nzpřístupnění od různých učitelů (CRS-044). `null` = zpřístupnění správce (`createdByAdmin`), nebo učitel\nnení mezi známými uživateli (vymazán, #110). Dostanou ho jen ti, kdo smějí zpřístupnění kurzu spravovat\n(`course.grant-access`: vlastník kurzu a správce).\n',
+        ),
       createdByAdmin: zod
         .boolean()
         .optional()

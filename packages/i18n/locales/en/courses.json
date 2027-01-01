@@ -252,6 +252,12 @@
       "text": "The chapters are read by those the chapters themselves are granted to."
     },
     "byAdmin": "Made by an administrator: applies to every chapter of the course",
+    "giver": {
+      "named": "Given by {name}",
+      "unknown": "Given by teacher …{tail}",
+      "admin": "from an administrator",
+      "of": "{target}, {giver}"
+    },
     "add": "Add a grant",
     "delay": "A change reaches the chapters within a few seconds.",
     "target": {
