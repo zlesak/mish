@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { failureOutcome, isApiError, useAction } from '@mish/api-client';
+import { failureOutcome, isApiError } from '@mish/api-client';
+import { useConfirmedWrite } from '@mish/access';
 import {
   deleteChapterAccessGrant,
   getListChapterAccessGrantsQueryKey,
@@ -48,9 +49,8 @@ export default function AccessPanel({ chapter }: { chapter: Chapter }) {
   const chapterId = chapter.id ?? '';
   const grants = useListChapterAccessGrants(chapterId, { query: { enabled: chapterId !== '' } });
   const [adding, setAdding] = useState(false);
-  const [removing, setRemoving] = useState<ChapterAccessGrant | null>(null);
-  const [removeError, setRemoveError] = useState<string | null>(null);
-  const removal = useAction();
+  const removal = useConfirmedWrite<ChapterAccessGrant>();
+  const { target: removing, setTarget: setRemoving, error: removeError, setError: setRemoveError } = removal;
   // Where the keyboard goes when what had it (the closed form, the removed row) is gone: the heading, or the add button.
   const refocusRef = useRef<null | 'heading' | 'add'>(null);
   const [focusTick, setFocusTick] = useState(0);
@@ -79,43 +79,38 @@ export default function AccessPanel({ chapter }: { chapter: Chapter }) {
     // The row left the list while the dialog was open: its button cannot take the keyboard back.
     if (removing && (grants.isError || !grants.data?.some((g) => g.id === removing.id))) askFocus('heading');
     setRemoving(null);
-    setRemoveError(null);
+    setRemoveError('');
   };
-  const confirmRemove = async () => {
-    if (!removing) return;
-    setRemoveError(null);
-    if (!navigator.onLine) return setRemoveError(t('offline'));
-    /** `gone`: the server holds no such grant and did not say that this press removed it. */
-    const removed = async (gone = false) => {
-      showToast(gone ? { tone: 'info', title: t('remove.gone') } : { tone: 'success', title: t('remove.done') });
-      setRemoving(null);
-      setRemoveError(null);
-      await reload();
-      askFocus('heading');
-    };
-    const send = async () => {
-      try {
-        await deleteChapterAccessGrant(chapterId, removing.id);
-        await removed();
-      } catch (failure) {
+  const confirmRemove = () =>
+    removal.write(t('offline'), ({ id }) => {
+      /** `gone`: the server holds no such grant and did not say that this press removed it. */
+      const removed = async (gone: boolean) => {
+        showToast(gone ? { tone: 'info', title: t('remove.gone') } : { tone: 'success', title: t('remove.done') });
+        setRemoving(null);
+        setRemoveError('');
+        await reload();
+        askFocus('heading');
+      };
+      return {
+        send: () => deleteChapterAccessGrant(chapterId, id),
         // A 404 is also the answer to whoever may no longer see the chapter: the list tells which it is.
-        const gone = isGone(failure);
-        if (gone || failureOutcome(failure) === 'unanswered') {
+        unsure: (failure) => isGone(failure) || failureOutcome(failure) === 'unanswered',
+        holds: async () => {
           // #679: the list is read again; without the grant there, it was removed.
           // eslint-disable-next-line mish/no-dropped-rejection -- without the list the outcome is said to be unknown below
           const found = await listChapterAccessGrants(chapterId).catch(() => undefined);
-          if (found && !found.some((g) => g.id === removing.id)) return await removed(gone);
-          if (gone) return setRemoveError(problemText(failure));
+          return !!found && !found.some((g) => g.id === id);
+        },
+        done: (answer) => removed('lost' in answer && isGone(answer.lost)),
+        unknown: (failure) => {
+          if (isGone(failure)) return setRemoveError(problemText(failure));
           setRemoveError(`${t('remove.unknown')}. ${t('retrySafe')}`);
           void reload();
-        } else if (isInherited(failure)) {
-          // An inherited grant is never offered, but a stale list may still ask: the server's word wins (CRS-016…019).
-          setRemoveError(t('remove.inherited'));
-        } else setRemoveError(problemText(failure));
-      }
-    };
-    void removal.run(send);
-  };
+        },
+        // An inherited grant is never offered, but a stale list may still ask: the server's word wins (CRS-016…019).
+        refused: (failure) => setRemoveError(isInherited(failure) ? t('remove.inherited') : problemText(failure)),
+      };
+    });
 
   const list = grants.data ?? [];
   return (
@@ -232,11 +227,7 @@ export default function AccessPanel({ chapter }: { chapter: Chapter }) {
             <Button variant="secondary" onPress={closeRemove}>
               {t('remove.cancel')}
             </Button>
-            <Button
-              isPending={removal.pending !== null}
-              pendingLabel={t('remove.pending')}
-              onPress={() => void confirmRemove()}
-            >
+            <Button isPending={removal.pending} pendingLabel={t('remove.pending')} onPress={confirmRemove}>
               {t('remove.confirm')}
             </Button>
           </>
