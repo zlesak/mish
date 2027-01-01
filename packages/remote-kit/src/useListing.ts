@@ -17,7 +17,7 @@ import { pageOf, type scopeMemory } from './listing';
 const storage = () => browserStorage('localStorage');
 
 /** `enabled`: this viewer has the scope switch; the rest is the listing's `scopeMemory`. */
-export type ScopeChoice<V extends string> = { enabled: boolean } & ReturnType<typeof scopeMemory<V>>;
+type ScopeChoice<V extends string> = { enabled: boolean } & ReturnType<typeof scopeMemory<V>>;
 
 /**
  * The URL state of a listing. `path` is the address of its first page without a filter. Every change through `update`

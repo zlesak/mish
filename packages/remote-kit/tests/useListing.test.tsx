@@ -57,6 +57,13 @@ describe('useListing', () => {
     expect(memory.rememberedScope(localStorage)).toBe('all');
   });
 
+  it('a remembered default leaves the address as it is, without a new entry', () => {
+    memory.rememberScope(localStorage, 'all');
+    const result = listing('/things');
+    expect(result.current.search).toBe('');
+    expect(result.current.navigation).toBe('POP');
+  });
+
   it('leaves a scope of the URL and a viewer without the switch alone', () => {
     memory.rememberScope(localStorage, 'mine');
     expect(listing('/things?scope=all').current.search).toBe('?scope=all');

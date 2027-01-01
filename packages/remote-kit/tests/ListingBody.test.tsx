@@ -75,6 +75,13 @@ describe('ListingBody', () => {
     expect(screen.getByText('Nothing here')).toBeTruthy();
   });
 
+  it('no items at all is empty, not past the end', () => {
+    const pastEnd = { title: 'Past the end', text: 'Not here', link: (n: number) => `Go to ${n}` };
+    render(body({ query: answer(0, 0), pastEnd }));
+    expect(screen.getByText('Nothing here')).toBeTruthy();
+    expect(screen.queryByText('Past the end')).toBeNull();
+  });
+
   it('a retry that brings the data puts the keyboard on the page title', async () => {
     const refetch = vi.fn(() => Promise.resolve({ isError: false }));
     const view = render(body({ query: failed(refetch) }));
