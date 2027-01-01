@@ -29,6 +29,7 @@ function copyQuestion(
       return {
         ...base,
         type: q.type,
+        ...(q.placeholder ? { placeholder: q.placeholder } : {}),
         key: { acceptableAnswers: [...q.key.acceptableAnswers], exactMatch: q.key.exactMatch },
       };
     case 'ORDERING':

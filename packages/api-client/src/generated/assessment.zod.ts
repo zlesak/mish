@@ -326,7 +326,12 @@ export const StartQuizAttemptResponse = zod
                 .and(
                   zod.object({
                     type: zod.literal('OPEN_TEXT'),
-                    placeholder: zod.string().optional().describe('Nápověda v poli pro odpověď.'),
+                    placeholder: zod
+                      .string()
+                      .optional()
+                      .describe(
+                        'Nápověda učitele k odpovědi (prostý text), zobrazená u pole; chybí, když ji otázka nemá.',
+                      ),
                   }),
                 )
                 .and(
@@ -1163,7 +1168,12 @@ export const GetQuizAttemptResponse = zod
                 .and(
                   zod.object({
                     type: zod.literal('OPEN_TEXT'),
-                    placeholder: zod.string().optional().describe('Nápověda v poli pro odpověď.'),
+                    placeholder: zod
+                      .string()
+                      .optional()
+                      .describe(
+                        'Nápověda učitele k odpovědi (prostý text), zobrazená u pole; chybí, když ji otázka nemá.',
+                      ),
                   }),
                 )
                 .and(
@@ -2200,7 +2210,12 @@ export const SubmitQuizAttemptResponse = zod
                   .and(
                     zod.object({
                       type: zod.literal('OPEN_TEXT'),
-                      placeholder: zod.string().optional().describe('Nápověda v poli pro odpověď.'),
+                      placeholder: zod
+                        .string()
+                        .optional()
+                        .describe(
+                          'Nápověda učitele k odpovědi (prostý text), zobrazená u pole; chybí, když ji otázka nemá.',
+                        ),
                     }),
                   )
                   .and(
@@ -3715,7 +3730,12 @@ export const GetQuizResultResponse = zod
                   .and(
                     zod.object({
                       type: zod.literal('OPEN_TEXT'),
-                      placeholder: zod.string().optional().describe('Nápověda v poli pro odpověď.'),
+                      placeholder: zod
+                        .string()
+                        .optional()
+                        .describe(
+                          'Nápověda učitele k odpovědi (prostý text), zobrazená u pole; chybí, když ji otázka nemá.',
+                        ),
                     }),
                   )
                   .and(

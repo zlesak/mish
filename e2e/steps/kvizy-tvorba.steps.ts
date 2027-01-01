@@ -32,8 +32,10 @@ import {
   type OwnQuiz,
   type StoredQuiz,
 } from '../lib/quiz-editor-fixture';
+import { expectSaved, pressStart } from '../lib/quiz-player-fixture';
 import { SEED_MODEL_NAME } from '../lib/seed';
 import { useSession } from '../lib/session';
+import { catalogText } from '../lib/texts';
 import { test as base } from './prihlaseni.steps';
 
 interface Quizzing {
@@ -166,6 +168,17 @@ When(
   },
 );
 
+When(
+  'přidá otevřenou otázku s nápovědou {string} a odpovědí {string}',
+  async ({ page }, hint: string, answer: string) => {
+    await addQuestion(page, t.questions.types.OPEN_TEXT);
+    const q = card(page, 2);
+    await q.getByRole('textbox', { name: t.card.text }).fill('Jak se latinsky jmenuje stehenní kost?');
+    await q.getByRole('textbox', { name: startsWith(t.open.placeholder) }).fill(hint);
+    await q.getByRole('textbox', { name: fill(t.open.answer, { n: 1 }) }).fill(answer);
+  },
+);
+
 When('přidá přiřazovací otázku se dvěma dvojicemi', async ({ page }) => {
   await addQuestion(page, t.questions.types.MATCHING);
   const q = card(page, 4);
@@ -242,6 +255,28 @@ Then('student {string} dostane souhrn kvízu bez otázek a bez klíče', async (
     await api.dispose();
   }
 });
+
+Then(
+  'student {string} čte u otázky 2 nápovědu {string} a odpoví {string}',
+  async ({ browser, quizzing }, user: TestUser, hint: string, answer: string) => {
+    const context = await browser.newContext({ baseURL: process.env['BASE_URL'], ignoreHTTPSErrors: true });
+    try {
+      await useSession(context, user);
+      const page = await context.newPage();
+      await page.goto(`/quizzes/${quizzing.own!.id}/attempt`);
+      await pressStart(page);
+      await page.getByRole('button', { name: catalogText('quiz-player:player.nav.next') }).click();
+      const field = page.getByRole('textbox', { name: catalogText('quiz-player:player.open.label') });
+      // The teacher's hint is the field's description before and after the student types.
+      await expect(field).toHaveAccessibleDescription(startsWith(hint));
+      await field.fill(answer);
+      await expect(page.getByText(hint, { exact: true })).toBeVisible();
+      await expectSaved(page);
+    } finally {
+      await context.close();
+    }
+  },
+);
 
 Then(
   'uložený kvíz má šest otázek, klíč řazení v pořadí autora a otevřenou otázku bez rozlišení velikosti písmen',

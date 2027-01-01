@@ -51,6 +51,7 @@
     "goTo": "Přejít",
     "checkingModels": "Kontroluji modely otázek s označením na modelu…",
     "publishOnly": "Nejde publikovat: {text}",
+    "hintHasAnswer": "Otázka {n, number}: nápověda studentovi obsahuje přijatelnou odpověď.",
     "severity": {
       "error": "Chyba:",
       "warning": "Upozornění:",
@@ -190,8 +191,8 @@
     "correctMultiple": "Správná možnost {n, number}"
   },
   "open": {
-    "placeholder": "Nápověda v poli (placeholder)",
-    "placeholderHint": "Nepovinné. Student ji vidí v prázdném poli.",
+    "placeholder": "Nápověda studentovi k odpovědi",
+    "placeholderHint": "Nepovinné. Student ji čte nad polem pro odpověď, například v jakých jednotkách nebo jakým jazykem odpovědět. Nepište do ní správnou odpověď.",
     "answers": "Přijatelné odpovědi",
     "answer": "Přijatelná odpověď {n, number}",
     "exact": "Přesná shoda (rozlišovat velká a malá písmena)",

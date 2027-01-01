@@ -716,7 +716,7 @@ components:
               type: string
               maxLength: 500
               default: ''
-              description: Nápověda v poli pro odpověď.
+              description: Nápověda učitele k odpovědi (prostý text); student ji čte u pole odpovědi. Není součástí klíče.
 
     MatchingQuestion:
       description: |

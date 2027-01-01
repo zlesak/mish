@@ -6,6 +6,7 @@
 import {
   checkQuizForPublish,
   checkQuizRefs,
+  hintHasAnswer,
   normalizeQuiz,
   validateQuiz,
   type Finding,
@@ -116,6 +117,14 @@ export function serverFindings(
       return { pointer: e.pointer!, code: e.code || fallbackCode, params, blocks, server: true };
     });
 }
+
+/** Questions (0-based) whose hint, which the student reads, holds an accepted answer. A note: it blocks nothing. */
+export const hintsWithAnswer = (draft: Draft): number[] =>
+  draft.questions.flatMap((q, i) => {
+    if (q.type !== 'OPEN_TEXT') return [];
+    const answers = q.answers.map((a) => a.text);
+    return hintHasAnswer(q.placeholder, answers) ? [i] : [];
+  });
 
 /** The question a pointer is in (0-based), or null for the quiz itself. */
 export function questionOf(pointer: string): number | null {

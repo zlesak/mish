@@ -51,6 +51,7 @@
     "goTo": "⟦Přěějíť⟧",
     "checkingModels": "⟦Kóóňťřólůůjí móóďělýý óťáážěk š óóžňáčěěňím ňáá móďěělů…⟧",
     "publishOnly": "⟦Ňěějďě půůblíkóóváť: {text}⟧",
+    "hintHasAnswer": "⟦ÓÓťážkáá {n, number}: ňáápóvěěďá šťůůďěňťóóví óóbšáhůůjě přííjáťěělňóůů óďpóóvěď.⟧",
     "severity": {
       "error": "⟦Čhýýbá:⟧",
       "warning": "⟦ŮŮpóžóóřňěňíí:⟧",
@@ -190,8 +191,8 @@
     "correctMultiple": "⟦Špřáávňá móóžňóšť {n, number}⟧"
   },
   "open": {
-    "placeholder": "⟦Ňáápóvěěďá v póólí (plááčěhóólďěř)⟧",
-    "placeholderHint": "⟦Ňěěpóvííňňé. Šťůůďěňť jíí víďíí v přážďňéém pólíí.⟧",
+    "placeholder": "⟦Ňáápóvěěďá šťůůďěňťóóví k óóďpóvěěďí⟧",
+    "placeholderHint": "⟦Ňěěpóvííňňé. Šťůůďěňť jíí čťě ňááď pólěěm přó óóďpóvěěď, ňápřííkláď v jáákýčh jěěďňóťkááčh ňěbóó jákýým jážýýkěm óóďpóvěěďěť. Ňěěpíšťěě ďó ňíí špřávňóóů óóďpóvěěď.⟧",
     "answers": "⟦Přííjáťěělňé óóďpóvěěďí⟧",
     "answer": "⟦Přííjáťěělňá óóďpóvěěď {n, number}⟧",
     "exact": "⟦Přěěšňá šhóóďá (řóóžlíšóóváť věělká áá máláá píšměěňá)⟧",

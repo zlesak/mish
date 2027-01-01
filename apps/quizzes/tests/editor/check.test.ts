@@ -4,6 +4,7 @@ import {
   blocking,
   checkDraft,
   focusCandidates,
+  hintsWithAnswer,
   questionOf,
   serverFindings,
   type ModelStatus,
@@ -198,5 +199,20 @@ describe('pointers', () => {
       },
       { pointer: '/name', code: 'QUIZ_NAME_TOO_LONG', params: { max: 200 }, blocks: 'save', server: true },
     ]);
+  });
+});
+
+describe('a hint that holds an accepted answer (#1045)', () => {
+  const open = (placeholder: string): DraftQuestion => {
+    const q = createQuestion('OPEN_TEXT');
+    if (q.type !== 'OPEN_TEXT') throw new Error('type');
+    return { ...q, text: 'Kost?', placeholder, answers: [{ ...q.answers[0]!, text: 'Femur' }] };
+  };
+
+  it('names the question and blocks nothing', () => {
+    const base = valid();
+    const draft = { ...base, questions: [...base.questions, open('např. femur'), open('latinsky'), open('')] };
+    expect(hintsWithAnswer(draft)).toEqual([1]);
+    expect(run(draft).findings).toEqual([]);
   });
 });
