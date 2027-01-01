@@ -39,6 +39,11 @@ vi.mock('@mish/ui/local-draft', async (importOriginal) => {
   return { ...actual, useLocalDraft: (o: object) => actual.useLocalDraft({ ...o, store: drafts.store! } as never) };
 });
 
+/** The copy this page wrote for an item: under a key of its own (#1080). */
+const written = (key: string) => [...drafts.store!.data].find(([at]) => at.startsWith(`${key}~@`))?.[1];
+/** The items copies are kept for, without the part that says which page wrote them. */
+const items = () => [...drafts.store!.data.keys()].map((at) => at.replace(/~@[^~]*$/, ''));
+
 // #234: the toast entry is a light stand-in that loads the queue on the first toast; the notice is judged by the call.
 vi.mock('@mish/ui/toast', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@mish/ui/toast')>()),
@@ -1345,7 +1350,7 @@ describe('editing a stored quiz', () => {
     let reject!: (error: Error) => void;
     const gate = new Promise<Response>((_, refuse) => (reject = refuse));
     replies.update = () => gate as unknown as Response;
-    const record = () => drafts.store!.data.get('alice-sub:quiz:q1')?.body as { name: string } | undefined;
+    const record = () => written('alice-sub:quiz:q1')?.body as { name: string } | undefined;
     await openStored();
     const u = user();
     enter(field(t('basics.name')), '!');
@@ -1365,7 +1370,7 @@ describe('editing a stored quiz', () => {
     const gate = new Promise<void>((resolve) => (release = resolve));
     const usual = replies.update;
     replies.update = () => gate.then(() => usual()) as unknown as Response;
-    const record = () => drafts.store!.data.get('alice-sub:quiz:q1');
+    const record = () => written('alice-sub:quiz:q1');
     await openStored();
     const u = user();
     enter(field(t('basics.name')), '!');
@@ -2001,7 +2006,7 @@ describe('a save or publish that ends after the author left the editor (#574)', 
       expect(screen.queryByRole('alertdialog')).toBeNull();
       // Neither the copy with the answers (#558) nor the local draft of the saved quiz stays behind.
       expect(queryClient.getQueryData(['/api/quizzes/q1/with-answers'])).toBeUndefined();
-      await waitFor(() => expect(drafts.store!.data.has('alice-sub:quiz:q1')).toBe(false));
+      await waitFor(() => expect(items().includes('alice-sub:quiz:q1')).toBe(false));
       // Back returns to where the author came from: the history entry was not overwritten.
       await act(async () => void (await goTo(-1)));
       expect(currentLocation()).toBe('/quizzes/q1/edit');
@@ -2083,7 +2088,7 @@ describe('a save that fails after the author left the editor (#584)', () => {
   const lost = (): Response => {
     throw new TypeError('Failed to fetch');
   };
-  const record = () => drafts.store!.data.get('alice-sub:quiz:q1')?.body as { name: string } | undefined;
+  const record = () => written('alice-sub:quiz:q1')?.body as { name: string } | undefined;
 
   async function saveAndLeave(reply: () => Response) {
     let release!: () => void;
@@ -2772,6 +2777,23 @@ describe('text typed while a save runs, and a save without an answer (#590, #565
     await user().click(screen.getByRole('radio', { name: t('choice.correctSingle', { n: 1 }) }));
   }
 
+  it.each([
+    ['a stored quiz', 'alice-sub:quiz:q1~@other'],
+    ['a stored quiz, copied by the earlier version', 'alice-sub:quiz:q1'],
+    ['a new quiz', 'alice-sub:quiz:new~@other'],
+  ])('#1080: a save of %s keeps the copy another window holds', async (what, at) => {
+    await (what === 'a new quiz' ? fillNew() : openStored());
+    if (what !== 'a new quiz') enter(nameField(), ' jedna');
+    const other = { baseVersion: what === 'a new quiz' ? null : 3, savedAt: Date.now(), body: { name: 'Druhé okno' } };
+    await drafts.store!.put(at, other);
+    await press('bar.saveDraft');
+    await waitFor(() => expect(currentLocation()).toMatch(/\/quizzes\/(q1|new1)$/));
+    // Where it is: under its own address, or already set aside to be offered by an editor opened on the saved item.
+    await waitFor(() =>
+      expect([...drafts.store!.data.values()]).toEqual([expect.objectContaining({ body: other.body, kept: true })]),
+    );
+  });
+
   it.each(['bar.saveDraft', 'bar.publish'])(
     'typed during "%s" of a stored quiz: it stays, the next save goes over the saved version',
     async (button) => {
@@ -2789,7 +2811,7 @@ describe('text typed while a save runs, and a save without an answer (#590, #565
       expect(screen.getByText(`· ${t('bar.dirty')}`)).toBeTruthy();
       expect(currentLocation()).toBe('/quizzes/q1/edit');
       // Later changes are kept locally against the saved version.
-      await waitFor(() => expect(drafts.store!.data.get('alice-sub:quiz:q1')?.baseVersion).toBeGreaterThan(3));
+      await waitFor(() => expect(written('alice-sub:quiz:q1')?.baseVersion).toBeGreaterThan(3));
       const published = button === 'bar.publish';
       stored = { ...stored, state: published ? 'published' : 'draft', version: published ? 5 : 4 };
       await press(published ? 'bar.savePublished' : 'bar.saveDraft');
@@ -2808,8 +2830,8 @@ describe('text typed while a save runs, and a save without an answer (#590, #565
     await waitFor(() => expect(toasts()).toEqual([t('toast.savedEarlier')]));
     await waitFor(() => expect(currentLocation()).toBe('/quizzes/new1/edit'));
     expect(nameField().value).toBe('Nový dál');
-    await waitFor(() => expect(drafts.store!.data.has('alice-sub:quiz:new1')).toBe(true));
-    expect(drafts.store!.data.has('alice-sub:quiz:new')).toBe(false);
+    await waitFor(() => expect(items().includes('alice-sub:quiz:new1')).toBe(true));
+    expect(items().includes('alice-sub:quiz:new')).toBe(false);
     expect(screen.queryByRole('button', { name: t('localDraft.restore') })).toBeNull();
     await press('bar.saveDraft');
     await waitFor(() => expect(puts('new1')).toHaveLength(1));
@@ -2850,7 +2872,7 @@ describe('text typed while a save runs, and a save without an answer (#590, #565
         description: t('left.draft', { name: 'Kosti stehna' }),
       }),
     );
-    expect(drafts.store!.data.get('alice-sub:quiz:q1')?.body).toMatchObject({ name: 'Kosti stehna dál' });
+    expect(written('alice-sub:quiz:q1')?.body).toMatchObject({ name: 'Kosti stehna dál' });
   });
 
   async function loseSave(lose: 'stored' | 'not stored' | 'changed' | 'failed') {
@@ -3053,7 +3075,7 @@ describe('a quiz left while its save runs (#590)', () => {
 
   const nameField = () => field(t('basics.name')) as HTMLInputElement;
   const offer = () => screen.queryByRole('button', { name: t('localDraft.restore') });
-  const keys = () => [...drafts.store!.data.keys()];
+  const keys = () => items();
   const to = (path: string) => act(async () => void (await goTo(path)));
 
   async function fill() {
@@ -3093,7 +3115,7 @@ describe('a quiz left while its save runs (#590)', () => {
     await fill();
     await saveAndLeave(button);
     await waitFor(() => expect(keys()).toEqual(['alice-sub:quiz:new1']));
-    expect(drafts.store!.data.get('alice-sub:quiz:new1')).toMatchObject({ baseVersion: 1, body: { name: 'Nový dál' } });
+    expect(written('alice-sub:quiz:new1')).toMatchObject({ baseVersion: 1, body: { name: 'Nový dál' } });
     await to('/quizzes/new');
     await screen.findByRole('heading', { level: 1, name: t('create.title') });
     expect(offer()).toBeNull();
@@ -3132,7 +3154,7 @@ describe('a quiz left while its save runs (#590)', () => {
   it('a stored quiz: the text is offered over the saved version, without "it changed meanwhile"', async () => {
     await openStored();
     await saveAndLeave('bar.saveDraft');
-    await waitFor(() => expect(drafts.store!.data.get('alice-sub:quiz:q1')).toMatchObject({ baseVersion: 4 }));
+    await waitFor(() => expect(written('alice-sub:quiz:q1')).toMatchObject({ baseVersion: 4 }));
     await to('/quizzes/q1/edit');
     await screen.findByRole('button', { name: t('localDraft.restore') });
     expect(screen.queryByText(t('localDraft.outdated'))).toBeNull();
@@ -3300,7 +3322,7 @@ describe('a create without an answer: the next save finds out what happened (#64
     const dialog = await screen.findByRole('alertdialog', { name: t('conflict.title') });
     // The text is kept, and the dialog says so.
     expect(within(dialog).getByText(t('conflict.reloadNote'))).toBeTruthy();
-    expect(drafts.store!.data.get('alice-sub:quiz:new1')).toMatchObject({ kept: true });
+    expect(written('alice-sub:quiz:new1')).toMatchObject({ kept: true });
     await user().click(screen.getByRole('button', { name: t('conflict.back') }));
     expect(nameField().value).toBe('Nový dál');
     await waitFor(() => expect(currentLocation()).toBe('/quizzes/new1/edit'));
@@ -3349,7 +3371,7 @@ describe('a create without an answer: the next save finds out what happened (#64
       release();
       await waitFor(() => expect(puts()).toHaveLength(1));
       // Under "new" it would be offered there, and saving it would create the quiz again.
-      await waitFor(() => expect([...drafts.store!.data.keys()]).toEqual(['alice-sub:quiz:new1']));
+      await waitFor(() => expect(items()).toEqual(['alice-sub:quiz:new1']));
     } finally {
       vi.stubGlobal('fetch', fetchSpy);
     }
@@ -3377,7 +3399,7 @@ describe('a create without an answer: the next save finds out what happened (#64
     await save();
     await waitFor(() => expect(currentLocation()).toBe('/quizzes/new1'));
     await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
-    expect([...drafts.store!.data.keys()]).toEqual([]);
+    expect(items()).toEqual([]);
   });
 
   it.each([
@@ -3404,7 +3426,7 @@ describe('a create without an answer: the next save finds out what happened (#64
         release();
         await new Promise((resolve) => setTimeout(resolve, 100));
       });
-      expect(drafts.store!.data.get('alice-sub:quiz:new1')).toMatchObject({
+      expect(written('alice-sub:quiz:new1')).toMatchObject({
         baseVersion: version,
         body: { name: 'Nový dál a víc' },
         kept: true,

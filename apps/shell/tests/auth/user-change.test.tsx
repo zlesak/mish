@@ -60,6 +60,10 @@ function editorWith(useAuth: typeof import('@mish/auth').useAuth, store: DraftSt
   };
 }
 
+/** The items copies are kept for; what follows in a key says which page wrote it (#1080). */
+const items = (store: ReturnType<typeof createMemoryStore>) =>
+  [...store.data.keys()].map((at) => at.replace(/~@[^~]*$/, ''));
+
 async function setup() {
   vi.spyOn(console, 'warn').mockImplementation(() => undefined);
   const page = await freshAuth(tokensFor('alice', ['teacher']));
@@ -94,8 +98,8 @@ describe('another person signs in', () => {
     await vi.waitFor(() => expect(environment.replace).toHaveBeenCalledWith(paths.dashboard));
     expect(document.body.style.display).toBe('none');
     expect(asksToStay()).toBe(false);
-    await vi.waitFor(() => expect([...store.data.keys()]).toEqual(['alice:chapter:c1']));
-    expect(store.data.get('alice:chapter:c1')?.body).toBe('Rozepsaný odstavec');
+    await vi.waitFor(() => expect(items(store)).toEqual(['alice:chapter:c1']));
+    expect([...store.data.values()][0]?.body).toBe('Rozepsaný odstavec');
   });
 
   it('#715: a tab that was hidden, then another person: the text stays with its author', async () => {
@@ -107,8 +111,8 @@ describe('another person signs in', () => {
     otherTab.postMessage('bart');
     await vi.waitFor(() => expect(environment.replace).toHaveBeenCalledWith(paths.dashboard));
     otherTab.close();
-    await vi.waitFor(() => expect(store.data.get('alice:chapter:c1')?.body).toBe('Rozepsaný odstavec'));
-    expect([...store.data.keys()]).toEqual(['alice:chapter:c1']);
+    await vi.waitFor(() => expect([...store.data.values()][0]?.body).toBe('Rozepsaný odstavec'));
+    expect(items(store)).toEqual(['alice:chapter:c1']);
   });
 
   it('#715: asked to stay while the session is expired, then another person: the last text is stored', async () => {
@@ -120,8 +124,8 @@ describe('another person signs in', () => {
     fireEvent.change(screen.getByLabelText('Text', { selector: 'textarea' }), { target: { value: 'Po otázce' } });
     await act(async () => fireEvent.click(screen.getByRole('button', { name: shell('session.signInAgain') })));
     await vi.waitFor(() => expect(environment.replace).toHaveBeenCalledWith(paths.dashboard));
-    await vi.waitFor(() => expect(store.data.get('alice:chapter:c1')?.body).toBe('Po otázce'));
-    expect([...store.data.keys()]).toEqual(['alice:chapter:c1']);
+    await vi.waitFor(() => expect([...store.data.values()][0]?.body).toBe('Po otázce'));
+    expect(items(store)).toEqual(['alice:chapter:c1']);
   });
 
   it('in another tab: this one is left too', async () => {
@@ -130,7 +134,7 @@ describe('another person signs in', () => {
     otherTab.postMessage('bart');
     await vi.waitFor(() => expect(environment.replace).toHaveBeenCalledWith(paths.dashboard));
     otherTab.close();
-    expect([...store.data.keys()]).toEqual(['alice:chapter:c1']);
+    expect(items(store)).toEqual(['alice:chapter:c1']);
   });
 
   it('signing out in this tab: what the tab kept for the person goes', async () => {

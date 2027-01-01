@@ -1,14 +1,16 @@
 import { act, cleanup, render } from '@testing-library/react';
 import { useLayoutEffect } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { windowKey } from '../../src/local-draft/decisions';
+import { PAGE } from '../../src/local-draft/DraftKeeper';
 import { createMemoryStore, type DraftRecord, type DraftStore } from '../../src/local-draft/store';
 import { useLocalDraft, type LocalDraft } from '../../src/local-draft/useLocalDraft';
 
-// Two editors of one item over one storage, a write that has not ended yet, and a storage that is full or forbidden.
+// Two editors of one item in one page over one storage (two windows are in DraftKeeper.test.ts), a write that has not ended yet, and a storage that is full or forbidden.
 
 type Body = { text: string };
 const START: Body = { text: '' };
-const KEY = 'u1:chapter:c1';
+const KEY = windowKey('u1:chapter:c1', PAGE);
 
 interface Props {
   store: DraftStore;
@@ -75,7 +77,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe('two windows over one item', () => {
+describe('two editors of one item in one page', () => {
   it('the second offers what the first wrote, and the first goes on writing beside it', async () => {
     const store = createMemoryStore();
     const first = await open(store);

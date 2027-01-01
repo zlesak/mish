@@ -25,11 +25,12 @@ export interface LocalDraft {
   restore: () => void;
   discard: () => void;
   /**
-   * After a successful save: deletes the record and stops writing for the rest of this editor's life. A save that ends
+   * After a successful save (`saved`), or when the author gives their text up: deletes the record and stops writing for the rest of this editor's life. A save that ends
    * after the editor was left keeps a record written since then: it is a newer editor's (#574). A text on offer stays,
-   * unless `offered`: the person confirmed that unsaved changes go, or the entity is gone.
+   * unless `offered`: the person confirmed that unsaved changes go, or the entity is gone. Only with `saved` do equal
+   * copies of other windows go too.
    */
-  clear: (options?: { offered?: boolean }) => void;
+  clear: (options?: { offered?: boolean; saved?: boolean }) => void;
   /**
    * Before a message that the author's text stays, also when the server's copy changed meanwhile. An open editor (a
    * conflict) writes its text now. One that was left after a failed save (#584) stamps its record anew; a record deleted
@@ -94,7 +95,7 @@ export function useLocalDraft<T>(options: UseLocalDraftOptions<T>): LocalDraft {
     writeNow: (body) => keeper.writeNow(owner, body),
     restore: () => keeper.restore(owner, offered),
     discard: () => keeper.discard(owner, offered),
-    clear: ({ offered: all = false } = {}) => keeper.clear(owner, all),
+    clear: ({ offered: all = false, saved = false } = {}) => keeper.clear(owner, all, saved),
     keep: (saved) => keeper.keep(owner, saved),
   };
 }
