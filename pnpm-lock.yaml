@@ -1304,6 +1304,9 @@ importers:
       '@mish/auth':
         specifier: workspace:*
         version: link:../auth
+      '@mish/content':
+        specifier: workspace:*
+        version: link:../content
       '@mish/i18n':
         specifier: workspace:*
         version: link:../i18n

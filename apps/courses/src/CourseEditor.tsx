@@ -48,6 +48,7 @@ import { useCourseGrants } from './courseGrants';
 import { hrefs } from './routes';
 import { ADD_CHAPTER_ID, ChapterOrder } from './ChapterOrder';
 import { CourseAccess } from './CourseAccess';
+import { CourseImpact } from './CourseImpact';
 import { isCourseMissing, useCourseManager, useDebounced } from './manage';
 import { gives, seenBy, MAX_COURSE_CHAPTERS, type EditorChapter } from './order';
 import { OwnersSection, type StoredOwners } from './OwnersSection';
@@ -642,6 +643,9 @@ function EditorForm({
                 reachesAll={reachesAll}
                 seen={seen}
                 removalWarning={removalWarning}
+                removalImpact={(chapterId) =>
+                  course?.id ? <CourseImpact courseId={course.id} chapterId={chapterId} /> : null
+                }
                 onChange={setChapters}
               />
               <div className={styles.actions}>
@@ -794,6 +798,7 @@ function EditorForm({
         goes={deleteGoes()}
         stays={[t('editor.delete.stays.chapters'), t('editor.delete.stays.results')]}
       >
+        {deleting && course?.id ? <CourseImpact courseId={course.id} chapters={stored?.chapters ?? []} /> : null}
         <p>{t('editor.delete.forGood')}</p>
         {deleteError ? <p role="alert">{deleteError}</p> : null}
       </DeleteDialog>

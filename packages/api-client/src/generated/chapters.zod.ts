@@ -3113,6 +3113,65 @@ export const DeleteChapterCollaboratorParams = zod.object({
 export const DeleteChapterCollaboratorResponse = zod.void();
 
 /**
+ * **CRS-049 (#1062).** Které kurzy na kapitolu přestanou dosahovat, když se učitel odebere ze spolupracovníků,
+ * a kolik studentů tím o publikovanou kapitolu přijde, teď nebo od pozdějšího začátku (CRS-048). Jen počty studentů, nikdy jména. Učitel, který
+ * spolupracovníkem není, dostane prázdnou odpověď. Kdo smí: jako `deleteChapterCollaborator`.
+ * @summary O co kurzy a studenti přijdou odebráním spolupracovníka (CRS-049)
+ */
+export const getChapterCollaboratorImpactPathChapterIdMax = 64;
+
+export const getChapterCollaboratorImpactPathChapterIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const getChapterCollaboratorImpactPathUserIdMax = 255;
+
+export const GetChapterCollaboratorImpactParams = zod.object({
+  chapterId: zod
+    .string()
+    .min(1)
+    .max(getChapterCollaboratorImpactPathChapterIdMax)
+    .regex(getChapterCollaboratorImpactPathChapterIdRegExp)
+    .describe('ID kapitoly.'),
+  userId: zod.string().min(1).max(getChapterCollaboratorImpactPathUserIdMax).describe('Claim `sub` spolupracovníka.'),
+});
+
+export const getChapterCollaboratorImpactResponseStudentsMin = 0;
+
+export const getChapterCollaboratorImpactResponseCoursesItemCourseIdMax = 64;
+
+export const getChapterCollaboratorImpactResponseCoursesItemCourseIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const getChapterCollaboratorImpactResponseCoursesItemStudentsMin = 0;
+
+export const GetChapterCollaboratorImpactResponse = zod
+  .object({
+    students: zod
+      .int()
+      .min(getChapterCollaboratorImpactResponseStudentsMin)
+      .describe('Studenti, kteří kapitolu přestanou číst, každý jednou.'),
+    everyone: zod.boolean().describe('Některý kurz ji otevíral všem přihlášeným, počet studentů tedy není známý.'),
+    from: zod.iso
+      .datetime({ offset: true })
+      .nullable()
+      .describe('Všechen přístup, o který se přijde, teprve začne; toto je jeho nejdřívější začátek. Jinak `null`.'),
+    courses: zod
+      .array(
+        zod.object({
+          courseId: zod
+            .string()
+            .min(1)
+            .max(getChapterCollaboratorImpactResponseCoursesItemCourseIdMax)
+            .regex(getChapterCollaboratorImpactResponseCoursesItemCourseIdRegExp)
+            .describe(
+              'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+            ),
+          name: zod.string(),
+          students: zod.int().min(getChapterCollaboratorImpactResponseCoursesItemStudentsMin),
+          everyone: zod.boolean(),
+        }),
+      )
+      .describe('Kurzy, jejichž zpřístupnění na kapitolu přestane dosahovat, podle názvu.'),
+  })
+  .describe('Co vezme odebrání spolupracovníka (CRS-049).');
+
+/**
  * **Po v1, implementuje PV-13** ([ADR 0009](../adr/0009-po-v1.md) R92, CH-042, CH-044). Předchozí uložení
  * kapitoly, nejnovější první: nejvýš posledních 20, nejdéle 180 dní (starší zmizí samy). Každá verze nese číslo
  * `version`, které kapitola měla po tom uložení, kdo a kdy ji uložil a název. Vlastník a správce

@@ -148,6 +148,24 @@
   gap: var(--mish-space-1);
 }
 
+/* MOD-052: the licence of the origin, a native select in the look of the fields beside it. */
+.licence {
+  display: grid;
+  gap: var(--mish-space-1);
+}
+
+.licence select {
+  inline-size: 100%;
+  min-block-size: var(--mish-size-target-min);
+  padding-block: var(--mish-space-2);
+  padding-inline: var(--mish-space-3);
+  border: var(--mish-border-width) solid var(--mish-color-border-strong);
+  border-radius: var(--mish-radius-md);
+  background: var(--mish-color-surface);
+  color: var(--mish-color-ink);
+  font: inherit;
+}
+
 .assign select,
 .axis select {
   min-block-size: var(--mish-size-target-min);
@@ -161,7 +179,8 @@
 }
 
 .assign select:focus-visible,
-.axis select:focus-visible {
+.axis select:focus-visible,
+.licence select:focus-visible {
   outline: var(--mish-focus-width) solid var(--mish-color-focus);
   outline-offset: var(--mish-focus-offset);
 }

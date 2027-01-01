@@ -236,6 +236,44 @@ paths:
         '404':
           $ref: './common.yaml#/components/responses/NotFound'
 
+  /courses/{courseId}/impact:
+    parameters:
+      - $ref: '#/components/parameters/CourseId'
+    get:
+      tags: [courses]
+      operationId: getCourseImpact
+      summary: O co studenti přijdou smazáním kurzu nebo odebráním kapitoly (CRS-048)
+      description: |
+        **CRS-048 (#1062).** Kolik studentů přijde o přístup ke kapitolám, když se kurz smaže, nebo když se z něj
+        odebere kapitola `chapterId`: kdo ji teď nebo později otevře díky tomuto kurzu a
+        žádné jiné zpřístupnění mu celou tu dobu nepokryje. Student
+        skupiny i se zpřístupněním jemu samotnému se počítá jednou. Jen počty, nikdy jména. Kdo smí: jako změnu kurzu
+        (vlastník kurzu, správce); kapitola, která v kurzu není, je `404`.
+      x-mish-roles: [teacher, admin]
+      x-mish-permission: [course.edit-own, course.edit-others]
+      parameters:
+        - name: chapterId
+          in: query
+          required: false
+          description: Jen tato kapitola kurzu; bez ní všechny.
+          schema:
+            $ref: './common.yaml#/components/schemas/Id'
+      responses:
+        '200':
+          description: Počty studentů, kteří o něco přijdou.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CourseImpact'
+        '400':
+          $ref: './common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+
   /courses/{courseId}/access-grants:
     parameters:
       - $ref: '#/components/parameters/CourseId'
@@ -982,6 +1020,45 @@ components:
             právo `share`/`edit`, takže jejich zpřístupnění kurzu na ni dosáhnou (CRS-035). Prázdné = na kapitolu
             dosáhne jen zpřístupnění správce, UI „Mimo zpřístupnění kurzu“; bez přihlášeného učitele „Jen zpřístupnění
             spoluvlastníků“. Jen pro učitele a správce; student pole nedostane.
+        otherAccess:
+          type: boolean
+          description: |
+            CRS-045 (#1062). Právě teď platí zpřístupnění kapitoly, které není z tohoto kurzu (vlastní zpřístupnění
+            kapitoly nebo jiný kurz). Jen pro vlastníky kurzu a správce.
+
+    CourseImpact:
+      type: object
+      additionalProperties: false
+      description: Kolik studentů změnou o něco přijde (CRS-048).
+      required: [students, everyone, from, chapters]
+      properties:
+        students:
+          type: integer
+          minimum: 0
+          description: Studenti, kteří přijdou aspoň o jednu kapitolu, každý jednou.
+        everyone:
+          type: boolean
+          description: Některou kapitolu otevíralo jen zpřístupnění všem přihlášeným, počet studentů tedy není známý.
+        from:
+          type: [string, 'null']
+          format: date-time
+          description: Všechen přístup, o který se přijde, teprve začne; toto je jeho nejdřívější začátek. Jinak `null`.
+        chapters:
+          type: array
+          maxItems: 100
+          description: Kapitoly, o které někdo přijde, v pořadí kurzu.
+          items:
+            type: object
+            additionalProperties: false
+            required: [chapterId, students, everyone]
+            properties:
+              chapterId:
+                $ref: './common.yaml#/components/schemas/Id'
+              students:
+                type: integer
+                minimum: 0
+              everyone:
+                type: boolean
 
     CourseInput:
       type: object

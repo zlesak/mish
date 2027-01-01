@@ -29,6 +29,7 @@ describe('packageOf', () => {
     expect(packageOf('/r/packages/content/dist/sanitize/svg.js')).toBe('@mish/content/schema');
     expect(packageOf('/r/packages/content/dist/sanitize/svg-limits.js')).toBe('@mish/content');
     expect(packageOf('/r/packages/content/dist/index.js')).toBe('@mish/content');
+    expect(packageOf('/r/packages/content/dist/links.js')).toBe('@mish/content/links');
     expect(packageOf('/r/packages/content/dist/react/ContentView.js')).toBe('@mish/content');
   });
 

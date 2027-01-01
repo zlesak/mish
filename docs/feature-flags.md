@@ -18,6 +18,7 @@ tato tabulka ho opisuje a mění se ve stejném PR.
 | `chapters.moodle-import` | zapnuto | ano | Vypínač importu z Moodlu: vypnuto = `POST /api/chapters/imports/moodle` vrací 404 a remote kapitol skryje „Importovat z Moodle“. | #115 | Import poběží jedno vydání na stagingu se skutečnými exporty z Moodlu bez incidentu s archivem (výstup M2 + 1 vydání). |
 | `analytics.collect` | vypnuto | ne | Sběr učebních událostí na serveru (T1) a příjem z prohlížeče ([ADR 0008](adr/0008-analytika-uceni.md) R74): vypnuto = producenti v `chapters` a `assessment` nic nevydají a `POST /api/learning-events` vrací 404. V produkci vypnuto do schválení pověřencem (#110); na stagingu a v e2e zapnuto. Přidává AN-2. | #33 | Pověřenec schválí sběr (#110, #33) a sběr poběží jeden semestr bez incidentu. |
 | `analytics.client` | vypnuto | ano | Sběrač učebních událostí v prohlížeči (T2, `@mish/learning`, ADR 0008 R74, R78): vypnuto = remoty sběrač nenačtou a nic neposílají (učitel a administrátor ho nenačtou nikdy, AN-012). Sběrač přidává AN-7; serverový příjem hlídá `analytics.collect`. V produkci vypnuto do schválení pověřencem; na stagingu a v e2e zapnuto. | #33 | Pověřenec schválí sběr z prohlížeče (#110, #33) a sběr poběží jeden semestr bez incidentu. |
+| `analytics.reading-time` | zapnuto | ano | Nastavení provozovatele (AN-047): vypnuto = doba čtení podkapitoly (`subchapter-dwell`) se neměří, prohlížeč ji neposílá, server ji neukládá a přehledy píší, že se neměří. Jiných záznamů se netýká. | #1003 | Neodstraňuje se (trvalé nastavení). |
 
 ## Jak to funguje
 

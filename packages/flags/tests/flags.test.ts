@@ -19,6 +19,7 @@ describe('typed flag list and FEATURE_FLAGS (R22, KD-05)', () => {
       'chapters.moodle-import': true,
       'analytics.collect': false,
       'analytics.client': false,
+      'analytics.reading-time': true,
     };
     expect(parseFlagConfig(undefined)).toEqual(defaults);
     expect(parseFlagConfig('')).toEqual(defaults);
@@ -31,6 +32,7 @@ describe('typed flag list and FEATURE_FLAGS (R22, KD-05)', () => {
       'chapters.moodle-import': true,
       'analytics.collect': false,
       'analytics.client': false,
+      'analytics.reading-time': true,
     });
     expect(parseFlagConfig('{"models.conversion":false}')).toEqual({
       rum: true,
@@ -38,6 +40,7 @@ describe('typed flag list and FEATURE_FLAGS (R22, KD-05)', () => {
       'chapters.moodle-import': true,
       'analytics.collect': false,
       'analytics.client': false,
+      'analytics.reading-time': true,
     });
     expect(parseFlagConfig('{"chapters.moodle-import":false}')).toEqual({
       rum: true,
@@ -45,10 +48,13 @@ describe('typed flag list and FEATURE_FLAGS (R22, KD-05)', () => {
       'chapters.moodle-import': false,
       'analytics.collect': false,
       'analytics.client': false,
+      'analytics.reading-time': true,
     });
     expect(parseFlagConfig('{"analytics.collect":true}')['analytics.collect']).toBe(true);
     // ADR 0008 R74: the browser collector is off by default (production until the DPO approves), on by configuration.
     expect(parseFlagConfig('{"analytics.client":true}')['analytics.client']).toBe(true);
+    // AN-047: reading time is measured unless the operator switches it off.
+    expect(parseFlagConfig('{"analytics.reading-time":false}')['analytics.reading-time']).toBe(false);
   });
 
   it('AN-007: analytics.collect is off by default (production until the DPO approves) and never sent to the web', () => {
@@ -75,11 +81,13 @@ describe('typed flag list and FEATURE_FLAGS (R22, KD-05)', () => {
         'chapters.moodle-import': true,
         'analytics.collect': true,
         'analytics.client': true,
+        'analytics.reading-time': true,
       }),
     ).toEqual({
       rum: false,
       'chapters.moodle-import': true,
       'analytics.client': true,
+      'analytics.reading-time': true,
     });
     expect(Object.keys(webFlagValues(parseFlagConfig(undefined)))).toEqual(
       Object.entries(FLAGS)

@@ -208,7 +208,18 @@
       "confirm": "Remove",
       "pending": "Removing",
       "done": "The collaborator is removed",
-      "unknown": "We could not tell whether the collaborator was removed"
+      "unknown": "We could not tell whether the collaborator was removed",
+      "impact": {
+        "loading": "Finding out which courses lose the chapter…",
+        "unknown": "It could not be found out which courses and how many students lose the chapter.",
+        "none": "No course loses the chapter by this.",
+        "courses": "The access of these courses stops reaching it:",
+        "course": "“{name}”: {count, plural, one {# student stops reading the chapter} other {# students stop reading the chapter}}",
+        "courseNone": "“{name}”: no student loses it",
+        "courseEveryone": "“{name}”: the course opens it to all signed-in users, so the number of students cannot be told",
+        "total": "{count, plural, one {# student loses it in total.} other {# students lose it in total.}}",
+        "from": "The access they lose starts on {date} at the earliest."
+      }
     },
     "addUnknown": "We could not tell whether the collaborator was added",
     "changeUnknown": "We could not tell whether the collaborator’s right was changed"

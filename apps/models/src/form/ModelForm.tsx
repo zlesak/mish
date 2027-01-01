@@ -18,6 +18,7 @@ import { useViewer } from '../common/viewer';
 import { hrefs } from '../routes';
 import { useAreaColorChecks } from './areaColors';
 import { BasicsPanel } from './BasicsPanel';
+import { originValues } from './details';
 import { ModelCheck, useCheckItems } from './ModelCheck';
 import { FilesSection } from './FilesSection';
 import { fileRowId } from './fileText';
@@ -176,6 +177,7 @@ function ModelForm({
   const [name, setName] = useState(opened?.name ?? '');
   const [description, setDescription] = useState(opened?.studentDescription ?? '');
   const [orientation, setOrientation] = useState<ModelOrientation | null>(opened?.orientation ?? null); // PV-14
+  const [origin, setOrigin] = useState(() => originValues(opened?.origin));
   // #244: the edited model's files are entries from the start, in their groups, like uploads.
   const initial = useMemo(() => storedEntries(opened?.model, storedAreas(opened), storedNames(opened)), [opened]);
   const uploads = useUploads(undefined, initial, storedMode(opened?.model));
@@ -221,6 +223,7 @@ function ModelForm({
     colorFindings,
     mainKey,
     picked,
+    origin,
   });
   if (refusals > 0 && errors.length === 0) setRefusals(0);
   const refused = refusals > 0;
@@ -262,7 +265,7 @@ function ModelForm({
     events,
     onCreated,
     reload,
-    fields: { name, description, orientation, mainChoice },
+    fields: { name, description, orientation, origin, mainChoice },
     uploads,
     built,
     unplaced,
@@ -295,6 +298,8 @@ function ModelForm({
         onName={setName}
         description={description}
         onDescription={setDescription}
+        origin={origin}
+        onOrigin={setOrigin}
         nameError={refused && name.trim() === '' ? t('check.FORM_NAME_MISSING') : undefined}
       />
 

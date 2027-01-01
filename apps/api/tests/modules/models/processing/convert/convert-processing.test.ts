@@ -76,6 +76,7 @@ const flags: Pick<ServerFlags, 'isEnabled' | 'webValues'> = {
     rum: flagValues.rum,
     'chapters.moodle-import': flagValues['chapters.moodle-import'],
     'analytics.client': flagValues['analytics.client'],
+    'analytics.reading-time': flagValues['analytics.reading-time'],
   }),
 };
 

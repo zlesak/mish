@@ -558,7 +558,7 @@ objects:
           (T-B7-15).
         change: Nové po Po v1 (ADR 0010, krok 2, #394).
       manage-collaborators:
-        operations: [listChapterCollaborators, putChapterCollaborator, deleteChapterCollaborator]
+        operations: [listChapterCollaborators, putChapterCollaborator, deleteChapterCollaborator, getChapterCollaboratorImpact]
         basis: [CRS-034, CRS-037, AUD-012, 'ADR 0010 R103', D1]
         cells:
           teacher: { effect: allow, when: [owner], note: 'jen vlastník; spolupracovník i jiný učitel 403 (R103, T-B9-10)' }
@@ -1003,7 +1003,7 @@ objects:
           teacher: { effect: allow, note: 'zakladatel je prvním vlastníkem' }
           admin:   { effect: deny, note: 'D2: admin nezahrnuje teacher' }
       edit-own:
-        operations: [updateCourse]
+        operations: [updateCourse, getCourseImpact]
         basis: ['#119', '#53']
         cells:
           teacher: { effect: allow, when: [course-owner] }
@@ -1014,7 +1014,7 @@ objects:
           nekontrolují. Je to pravidlo modulu, ne podmínka buňky (buňka je nad kurzem). Správce
           (edit-others) přidá jakoukoli kapitolu.
       edit-others:
-        operations: [updateCourse]
+        operations: [updateCourse, getCourseImpact]
         basis: ['#119', '#111']
         cells:
           teacher: { effect: deny }

@@ -22,7 +22,9 @@ import {
   courseLocation,
   courseUpdateSchema,
   idSchema,
+  impactChapterSchema,
   type CourseGrantView,
+  type CourseImpactView,
   type CourseInput,
   type CourseUpdate,
   type CourseView,
@@ -108,6 +110,23 @@ export class CoursesController {
   async delete(@LoadedResource() resource: ResourceFacts, @CurrentPrincipal() principal: Principal): Promise<void> {
     const check = coursePermissionCheck(this.matrix, 'course.delete', principal);
     unwrap(await this.courses.delete(loaded(resource).course, check));
+  }
+
+  /**
+   * CRS-048: asked before deleting the course or removing a chapter, so by those who may do that (`course.edit-*`,
+   * the same callers as `course.delete`).
+   */
+  @Get(':courseId/impact')
+  @Operation('getCourseImpact', { load: CourseLoader, actions: ['course.edit-own', 'course.edit-others'] })
+  async impact(
+    @LoadedResource() resource: ResourceFacts,
+    @Query('chapterId') rawChapterId: unknown,
+  ): Promise<CourseImpactView> {
+    const chapterId = impactChapterSchema.safeParse(rawChapterId);
+    if (!chapterId.success) {
+      throw new ProblemException({ code: 'REQUEST_INVALID', errors: [{ parameter: 'chapterId', code: 'PATTERN' }] });
+    }
+    return unwrap(await this.courses.impact(loaded(resource).course, chapterId.data));
   }
 
   @Get(':courseId/access-grants')

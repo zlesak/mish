@@ -29,12 +29,20 @@ const dana: Collaborator = { userId: 'dana-sub', name: 'Dana Učitelová', login
 const eva: Collaborator = { userId: 'eva-sub', name: 'Eva Třetí', login: 'eva', right: 'share' };
 
 let collaborators: Collaborator[];
+/** What getChapterCollaboratorImpact answers; 'fail' = it cannot be read. */
+let impact: Record<string, unknown> | 'fail' | 'never';
 let putAnswer: (userId: string, body: Record<string, unknown>) => Response;
 const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
   const url = new URL(String(input), 'https://app');
   const method = init?.method ?? 'GET';
   const key = `${method} ${url.pathname}`;
   if (key === 'GET /api/chapters/c1/collaborators') return json({ elements: collaborators });
+  if (key === 'GET /api/chapters/c1/collaborators/dana-sub/impact')
+    return impact === 'never'
+      ? new Promise<Response>(() => undefined)
+      : impact === 'fail'
+        ? problem(503, 'SERVICE_UNAVAILABLE')
+        : json(impact);
   const put = /^PUT \/api\/chapters\/c1\/collaborators\/(.+)$/.exec(key);
   if (put) return putAnswer(put[1]!, JSON.parse(String(init?.body)) as Record<string, unknown>);
   const del = /^DELETE \/api\/chapters\/c1\/collaborators\/(.+)$/.exec(key);
@@ -62,6 +70,7 @@ beforeAll(async () => {
 }, 60_000);
 beforeEach(() => {
   collaborators = [dana];
+  impact = { students: 0, everyone: false, from: null, courses: [] };
   putAnswer = (userId) => {
     const known = [eva, dana].find((c) => c.userId === userId);
     collaborators = [...collaborators, known ?? { ...dana, userId, name: null, login: null }];
@@ -291,5 +300,57 @@ describe('removing a collaborator takes their course grants from the chapter', (
     expect(dialog.textContent).toContain(t('collaborators.remove.text', { name: 'Dana Učitelová' }));
     await user.click(within(dialog).getByRole('button', { name: t('collaborators.remove.confirm') }));
     await waitFor(() => expect(client.getQueryState(key)?.isInvalidated).toBe(true));
+  });
+});
+
+describe('before a collaborator is removed: which courses lose the chapter (CRS-049)', () => {
+  const dialog = async () => {
+    const user = userEvent.setup();
+    panel();
+    await user.click(
+      await screen.findByRole('button', { name: t('collaborators.remove.label', { name: 'Dana Učitelová' }) }),
+    );
+    return { user, dialog: await screen.findByRole('alertdialog') };
+  };
+  const says = (box: HTMLElement, text: string) => waitFor(() => expect(box.textContent).toContain(text));
+
+  it('names each course with its students, and the students altogether', async () => {
+    impact = {
+      students: 3,
+      everyone: true,
+      courses: [
+        { courseId: 'k1', name: 'Mozek', students: 2, everyone: false },
+        { courseId: 'k2', name: 'Srdce', students: 0, everyone: false },
+        { courseId: 'k3', name: 'Plíce', students: 0, everyone: true },
+      ],
+    };
+    const { dialog: box } = await dialog();
+    await says(box, t('collaborators.remove.impact.course', { name: 'Mozek', count: 2 }));
+    expect(box.textContent).toContain(t('collaborators.remove.impact.courseNone', { name: 'Srdce' }));
+    expect(box.textContent).toContain(t('collaborators.remove.impact.courseEveryone', { name: 'Plíce' }));
+    // With a course open to all signed-in no total is claimed.
+    expect(box.textContent).not.toContain(t('collaborators.remove.impact.total', { count: 3 }));
+  });
+
+  it('says that no course loses it', async () => {
+    const { dialog: box } = await dialog();
+    await says(box, t('collaborators.remove.impact.none'));
+  });
+
+  it('the removal does not wait for the number', async () => {
+    impact = 'never';
+    const { user, dialog: box } = await dialog();
+    await says(box, t('collaborators.remove.impact.loading'));
+    await user.click(within(box).getByRole('button', { name: t('collaborators.remove.confirm') }));
+    await waitFor(() => expect(calls('DELETE')).toHaveLength(1));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+  });
+
+  it('an unread answer is said and does not hold the removal', async () => {
+    impact = 'fail';
+    const { user, dialog: box } = await dialog();
+    await says(box, t('collaborators.remove.impact.unknown'));
+    await user.click(within(box).getByRole('button', { name: t('collaborators.remove.confirm') }));
+    await waitFor(() => expect(calls('DELETE')).toHaveLength(1));
   });
 });
