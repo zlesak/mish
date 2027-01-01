@@ -203,8 +203,12 @@ describe('#287 stylesheet: compact, tokens only, no arrows', () => {
   });
 
   it('#287, #994: folded, the toggle is an orientation icon the size of a button', () => {
-    expect(rule(".viewCube[data-open='false'] .cubeToggle.cubeToggle")).toContain('min-inline-size: var(--mish-size-control)');
-    expect(rule(".viewCube[data-open='false'] .cubeToggle.cubeToggle")).toContain('min-block-size: var(--mish-size-control)');
+    expect(rule(".viewCube[data-open='false'] .cubeToggle.cubeToggle")).toContain(
+      'min-inline-size: var(--mish-size-control)',
+    );
+    expect(rule(".viewCube[data-open='false'] .cubeToggle.cubeToggle")).toContain(
+      'min-block-size: var(--mish-size-control)',
+    );
   });
 
   it('#287 a label not facing the camera is hidden; the shown one is turned by --label-turn', () => {
