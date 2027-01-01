@@ -2,6 +2,7 @@ import type { Db } from 'mongodb';
 import { PASS_PERCENT_DEFAULT } from '@mish/quiz-core';
 import type { Principal } from '@mish/service-kit';
 import type { StudentAnalyticsSources } from './me-sources';
+import { missedAreas, recommend, type MissedArea } from './recommendations';
 import { STATEMENTS_COLLECTION } from './statements';
 import { percentBand } from './study-impact';
 
@@ -10,13 +11,7 @@ export const COHORT_MIN_STUDENTS = 5;
 /** The contract's bounds (`LearningSummary`): quizzes looked at, weak spots, recommendations, areas per weak spot. */
 export const MAX_QUIZZES = 50;
 export const MAX_WEAK_SPOTS = 20;
-export const MAX_RECOMMENDATIONS = 20;
 export const MAX_AREAS = 10;
-/** Model-area recommendations per weak spot: the chapter is the first advice, areas are a few examples, not a list. */
-const AREA_RECOMMENDATIONS_PER_QUIZ = 2;
-
-/** common.yaml `Id`: a texture question's key token is the stable id of its area (ADR 0009 R88). */
-const AREA_ID = /^[A-Za-z0-9_-]{1,64}$/;
 
 export interface LearningArea {
   modelId: string;
@@ -181,18 +176,11 @@ export async function myLearningSummary(
     weak.flatMap((w) => (w.r.attempt === null ? [] : [{ quizId: w.r._id, attempt: w.r.attempt }])),
   );
 
-  // The areas the student missed on texture questions (by stable id), then named through the model's current areas:
-  // only for revealed results.
-  const missed = new Map<string, { modelId: string; textureId: string; areaId: string }[]>();
+  // The areas the student missed on texture questions, then named through the model's current areas: only for revealed
+  // results.
+  const missed = new Map<string, MissedArea[]>();
   for (const w of weak) {
-    const questions = new Map((revealed.get(w.r._id) ?? []).map((q) => [q.questionId, q] as const));
-    const list: { modelId: string; textureId: string; areaId: string }[] = [];
-    for (const item of w.r.q ?? []) {
-      const q = questions.get(item.id);
-      const areaId = item.key?.[0];
-      if (q === undefined || item.o === 'correct' || areaId === undefined || !AREA_ID.test(areaId)) continue;
-      list.push({ modelId: q.modelId, textureId: q.textureId, areaId });
-    }
+    const list = missedAreas(w.r.q ?? [], revealed.get(w.r._id) ?? []);
     if (list.length > 0) missed.set(w.r._id, list);
   }
   const namesCache = new Map<string, ReadonlyMap<string, string> | null>();
@@ -220,15 +208,6 @@ export async function myLearningSummary(
   };
 
   const weakSpots: WeakSpot[] = [];
-  const recommendations: LearningRecommendation[] = [];
-  // One tip per chapter and per area of a model (#316): `weak` is lowest first, so the first weak quiz that brings a
-  // chapter or an area is its weakest one; that quiz decides the tip's place and is the `quizId` it carries. Later weak
-  // quizzes keep their weak spot (chapter, areas), but do not repeat the tip and so leave the slot to the next one.
-  // An area has no stable id in the summary (`LearningArea`), so it is told apart by model and name, as in `areasOf`.
-  // The per-quiz cap counts after that: a quiz's areas that already have a tip are left out first, then the next
-  // AREA_RECOMMENDATIONS_PER_QUIZ are taken, so a later quiz still gives its own new areas.
-  const tipped = new Set<string>();
-  const tippedAreas = new Set<string>();
   for (const w of weak) {
     const quiz = quizzes.get(w.r._id)!;
     const chapterName = quiz.chapterId === null ? undefined : readable.get(quiz.chapterId);
@@ -241,20 +220,11 @@ export async function myLearningSummary(
       ...(quiz.chapterId !== null && chapterName !== undefined ? { chapterId: quiz.chapterId, chapterName } : {}),
       ...(areas.length > 0 ? { areas } : {}),
     });
-    if (quiz.chapterId !== null && chapterName !== undefined && !tipped.has(quiz.chapterId)) {
-      tipped.add(quiz.chapterId);
-      recommendations.push({ kind: 'chapter', quizId: w.r._id, chapterId: quiz.chapterId, chapterName });
-    }
-    const areaId = (a: LearningArea) => `${a.modelId}\u0000${a.areaName}`;
-    for (const area of areas.filter((a) => !tippedAreas.has(areaId(a))).slice(0, AREA_RECOMMENDATIONS_PER_QUIZ)) {
-      tippedAreas.add(areaId(area));
-      recommendations.push({ kind: 'model-area', quizId: w.r._id, area });
-    }
   }
   return {
     chapters: { inProgress: chapters.inProgress, completed: chapters.completed },
     weakSpots,
-    recommendations: recommendations.slice(0, MAX_RECOMMENDATIONS),
+    recommendations: recommend(weakSpots),
     quizAverages,
   };
 }

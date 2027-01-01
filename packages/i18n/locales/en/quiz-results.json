@@ -74,7 +74,8 @@
         "percentage": "Best score",
         "name": "By quiz",
         "userName": "By student"
-      }
+      },
+      "ownGroups": "Only your own groups are here. Groups of other teachers are seen by them and the administrator."
     },
     "grade": {
       "excellent": "Excellent",

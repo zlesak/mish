@@ -883,13 +883,16 @@ describe('editing a stored quiz', () => {
   });
 
   it('QZ-033: a version conflict (409) asks, and "Načíst aktuální verzi" starts again from the server\'s quiz', async () => {
-    replies.update = () => problem(409, 'VERSION_CONFLICT');
+    const params = { savedByName: 'Dana' };
+    replies.update = () =>
+      json({ type: 'about:blank', title: 'x', status: 409, code: 'VERSION_CONFLICT', params }, 409);
     replies.reload = () => storedQuiz([single], { name: 'Přejmenoval někdo jiný', version: 4 });
     await openStored();
     const u = user();
     enter(field(t('basics.name')), ' moje');
     await u.click(screen.getByRole('button', { name: t('bar.saveDraft') }));
     const dialog = await screen.findByRole('alertdialog', { name: t('conflict.title') });
+    expect(within(dialog).getByText(t('conflict.text', { who: 'named', name: 'Dana' }))).toBeTruthy();
     await u.click(within(dialog).getByRole('button', { name: t('conflict.reload') }));
     await waitFor(() => expect((field(t('basics.name')) as HTMLInputElement).value).toBe('Přejmenoval někdo jiný'));
     expect(sent('GET', '/api/quizzes/q1/with-answers')).toHaveLength(2);
@@ -2336,7 +2339,7 @@ describe('what the editor says after a publish that did not end well', () => {
       enter(field(t('basics.name')), ' moje');
       await publish();
       const dialog = await screen.findByRole('alertdialog', { name: t('conflict.title') });
-      expect(dialog.textContent).toContain(t('publishConflict.text'));
+      expect(dialog.textContent).toContain(t('publishConflict.text', { who: 'other' }));
       expect(screen.queryByText(t('publishFailed.title'))).toBeNull();
       await user().click(within(dialog).getByRole('button', { name: t('conflict.reload') }));
       await waitFor(() => expect(name()).toBe('Cizí'));
@@ -2365,7 +2368,7 @@ describe('what the editor says after a publish that did not end well', () => {
       replies.update = () => problem(409, 'VERSION_CONFLICT');
       await saveDraft();
       expect((await screen.findByRole('alertdialog', { name: t('conflict.title') })).textContent).toContain(
-        t('conflict.text'),
+        t('conflict.text', { who: 'other' }),
       );
     },
     LONG,
@@ -2886,7 +2889,7 @@ describe('text typed while a save runs, and a save without an answer (#590, #565
     await waitFor(() => expect(sent('POST', '/api/quizzes')).toHaveLength(1));
     enter(nameField(), ' dál');
     await answer();
-    expect(await screen.findByText(t(notice))).toBeTruthy();
+    expect(await screen.findByText(t(notice, { who: 'other' }))).toBeTruthy();
     if (notice === 'publishConflict.text') await press('conflict.back');
     expect(nameField().value).toBe('Nový dál');
     await waitFor(() => expect(currentLocation()).toBe('/quizzes/new1/edit'));

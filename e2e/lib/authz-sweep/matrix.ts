@@ -185,6 +185,12 @@ export const ROWS: Readonly<Record<string, Row>> = {
   // ADR 0010 (#393): the owner and the admin manage the collaborators (chapter.manage-collaborators). PUT is sent with
   // `{}` (no right: 400 before the teacher check); DELETE of someone who is not a collaborator changes nothing (204).
   listChapterCollaborators: { kind: 'chapter', probe: 'read' },
+  // CRS-049 (#1062): asked of someone who is no collaborator, it answers with nothing to lose.
+  getChapterCollaboratorImpact: {
+    kind: 'chapter',
+    probe: 'read',
+    pathParams: () => ({ userId: NONEXISTENT_CHILD }),
+  },
   putChapterCollaborator: {
     kind: 'chapter',
     probe: 'invalid-body',
@@ -229,6 +235,7 @@ export const ROWS: Readonly<Record<string, Row>> = {
   getCourse: { kind: 'course', probe: 'read' },
   updateCourse: { kind: 'course', probe: 'invalid-body' },
   deleteCourse: { kind: 'course', probe: 'deny-only' },
+  getCourseImpact: { kind: 'course', probe: 'read' },
   listCourseAccessGrants: { kind: 'course', probe: 'read' },
   createCourseAccessGrant: { kind: 'course', probe: 'invalid-body' },
   deleteCourseAccessGrant: {

@@ -216,7 +216,7 @@ describe('AN-051: getMyLearningData – own records by category, oldest record, 
     expect(res.body.oldestRecord).toBe(at(0).toISOString());
     expect(res.body.retentionDays).toBe(ANALYTICS_RAW_RETENTION_DAYS);
     expect(res.body.objection).toEqual({ objection: false, since: null });
-    expect(res.body.collection).toEqual({ collect: true, client: true });
+    expect(res.body.collection).toEqual({ collect: true, client: true, readingTime: true });
   });
 
   it('AN-051: each kind of record lands in its own category (verb and object type), the oldest of all is reported', async () => {
@@ -249,9 +249,9 @@ describe('AN-051: getMyLearningData – own records by category, oldest record, 
     expect(res.status).toBe(200);
     expect(res.body.oldestRecord).toBeNull();
     expect(res.body.categories.every((c: { count: number }) => c.count === 0)).toBe(true);
-    expect(res.body.collection).toEqual({ collect: false, client: false });
+    expect(res.body.collection).toEqual({ collect: false, client: false, readingTime: true });
     flags.collect = true;
-    expect((await data()).body.collection).toEqual({ collect: true, client: false });
+    expect((await data()).body.collection).toEqual({ collect: true, client: false, readingTime: true });
   });
 
   it('AN-051: anonymous is 401; the route is not behind analytics.collect (transparency also when nothing is collected)', async () => {
@@ -385,7 +385,13 @@ describe('AN-052: the objection raised over HTTP leaves the whole student out of
     for (const sub of ['bart-sub', 'p1', 'p2', 'p3', 'p4']) await record(sub, 'chapter-opened', at(-60_000));
     expect((await reach()).body).toMatchObject({ learnerCount: 5, sufficient: true });
     await put({ objection: true });
-    expect((await reach()).body).toEqual({ chapterId: CH, learnerCount: null, sufficient: false, subchapters: [] });
+    expect((await reach()).body).toEqual({
+      chapterId: CH,
+      learnerCount: null,
+      sufficient: false,
+      subchapters: [],
+      readingTimeMeasured: true,
+    });
     await put({ objection: false });
     expect((await reach()).body).toMatchObject({ learnerCount: 5, sufficient: true });
   });

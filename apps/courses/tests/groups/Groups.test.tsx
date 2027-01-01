@@ -661,13 +661,17 @@ describe('the detail', () => {
       // The other editor saved first: the server now has their name and version 4.
       serverName = 'Název od kolegy';
       serverVersion = 4;
-      return problem(409, 'VERSION_CONFLICT');
+      return json(
+        { type: 'about:blank', title: 'x', status: 409, code: 'VERSION_CONFLICT', params: { savedByName: 'Dana' } },
+        409,
+      );
     };
     const user = userEvent.setup();
     render(remote(i18n, '/courses/groups/g1'));
     const field = await screen.findByLabelText(new RegExp(t('detail.edit.name')));
     await user.click(screen.getByRole('button', { name: t('detail.edit.submit') }));
     const dialog = await screen.findByRole('alertdialog', { name: t('detail.edit.conflict.title') });
+    expect(within(dialog).getByText(t('detail.edit.conflict.text', { who: 'named', name: 'Dana' }))).toBeTruthy();
     await user.click(within(dialog).getByRole('button', { name: t('detail.edit.conflict.back') }));
     expect(JSON.parse(String(calls('PUT')[0]![1]?.body))).toMatchObject({ name: 'Anatomie 1. ročník', version: 3 });
     await waitFor(() => expect((field as HTMLInputElement).value).toBe('Název od kolegy'));

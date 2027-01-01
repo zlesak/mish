@@ -107,8 +107,8 @@
       "required": "Enter a group name.",
       "done": "The group is saved.",
       "conflict": {
-        "title": "Someone changed the group meanwhile",
-        "text": "Someone else saved the group first. Your changes were not saved, so that theirs are not overwritten.",
+        "title": "The group has changed meanwhile",
+        "text": "{who, select, self {You saved the group in another window first. These changes were not saved, so those are not overwritten.} named {{name} saved the group first. Your changes were not saved, so that theirs are not overwritten.} other {Someone else saved the group first. Your changes were not saved, so that theirs are not overwritten.}}",
         "reloadNote": "Loading the current version discards your unsaved changes.",
         "back": "Back to editing",
         "reload": "Load the current version",

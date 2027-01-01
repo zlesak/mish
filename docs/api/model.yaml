@@ -948,6 +948,29 @@ components:
           type: string
           description: Název oblasti z CSV.
 
+    ModelOrigin:
+      type: object
+      additionalProperties: false
+      description: |
+        Původ díla (MOD-052): kdo dílo vytvořil, odkud je a za jakých podmínek se smí použít. Není to údaj o tom, kdo
+        soubory nahrál (`creatorName`). Všechno je volitelné; prázdný text server uloží jako `null` a původ bez
+        jediného údaje jako `origin: null`.
+      properties:
+        author:
+          type: [string, 'null']
+          maxLength: 200
+          description: Autor díla.
+        source:
+          type: [string, 'null']
+          maxLength: 2048
+          description: Zdroj, text nebo adresa; jako odkaz UI ukáže jen bezpečnou adresu `http(s)`.
+        license:
+          type: [string, 'null']
+          maxLength: 200
+          description: |
+            Licence. UI nabízí `CC BY 4.0`, `CC BY-SA 4.0`, `CC0 1.0`, `own-work` (vlastní dílo), `with-permission`
+            (použito se svolením) nebo vlastní text.
+
     ModelOrientation:
       type: object
       additionalProperties: false
@@ -1040,6 +1063,11 @@ components:
               description: |
                 Model má aspoň jednu texturu (MOD-005). Typ modelu se pozná ze souborů (#46); dřívější volba
                 `isAdvanced` („pokročilé nahrání“) zanikla.
+            origin:
+              oneOf:
+                - $ref: '#/components/schemas/ModelOrigin'
+                - type: 'null'
+              description: Původ díla (MOD-052); `null` = neuvedený.
             orientation:
               oneOf:
                 - $ref: '#/components/schemas/ModelOrientation'
@@ -1277,6 +1305,11 @@ components:
           $ref: '#/components/schemas/InputFileDesc'
         picture:
           $ref: '#/components/schemas/ModelPictureInput'
+        origin:
+          oneOf:
+            - $ref: '#/components/schemas/ModelOrigin'
+            - type: 'null'
+          description: Nepovinný původ díla (MOD-052); chybí = `null`.
         orientation:
           oneOf:
             - $ref: '#/components/schemas/ModelOrientation'
@@ -1309,6 +1342,11 @@ components:
           $ref: '#/components/schemas/InputFileDesc'
         picture:
           $ref: '#/components/schemas/ModelPictureUpdate'
+        origin:
+          oneOf:
+            - $ref: '#/components/schemas/ModelOrigin'
+            - type: 'null'
+          description: Původ díla (MOD-052). Chybí = beze změny, `null` = smazat. Uloží se hned, i s `files`.
         orientation:
           oneOf:
             - $ref: '#/components/schemas/ModelOrientation'

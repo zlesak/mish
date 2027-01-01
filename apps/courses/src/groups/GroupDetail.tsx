@@ -1,7 +1,7 @@
 import { useRef, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams, useLocation } from 'react-router';
-import { isApiError, type LostSave, useTakesLong, useAction } from '@mish/api-client';
+import { isApiError, type LostSave, useTakesLong, useAction, savedBy } from '@mish/api-client';
 import { deleteGroup, getGetGroupQueryKey, getGroup, useGetGroup, type Group } from '@mish/api-client/courses';
 import { useTranslation } from '@mish/i18n';
 import { DeleteDialog } from '@mish/remote-kit/delete-dialog';
@@ -158,6 +158,7 @@ function Detail({ Page, basePath, group, stale }: RemoteAppProps & { group: Grou
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState('');
   const [conflict, setConflict] = useState(false);
+  const [conflictBy, setConflictBy] = useState(() => savedBy(undefined));
   /** #665: a new join code is asked for or on screen; it is shown only once. */
   const [codeAtStake, setCodeAtStake] = useState(false);
   const dropCodeRef = useRef<() => void>(null);
@@ -245,6 +246,7 @@ function Detail({ Page, basePath, group, stale }: RemoteAppProps & { group: Grou
       if (!isOpen()) return;
       if (isApiError(error) && error.code === 'VERSION_CONFLICT') {
         // As the editors of quizzes, chapters and models: the typed text stays until the author asks for the stored one.
+        setConflictBy(savedBy(error));
         setConflict(true);
         // Not awaited: the save is over, and leaving asks again at once.
         void reload();
@@ -401,7 +403,7 @@ function Detail({ Page, basePath, group, stale }: RemoteAppProps & { group: Grou
         }}
         texts={{
           title: t('detail.edit.conflict.title'),
-          text: t('detail.edit.conflict.text'),
+          text: t('detail.edit.conflict.text', { ...conflictBy }),
           note: t('detail.edit.conflict.reloadNote'),
           back: t('detail.edit.conflict.back'),
           reload: t('detail.edit.conflict.reload'),

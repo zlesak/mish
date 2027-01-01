@@ -572,6 +572,8 @@ describe('CH-040 at the start: who, which chapter, which version (nothing is sto
     expect(op.state).toBe('succeeded');
     const after = (await chapters().findOne({ _id: before._id }))!;
     expect(after).toMatchObject({ ownerId: 'alice', version: 2, savedBy: 'adam' });
+    // Who saved this version, for the conflict of a later save over it (#1062).
+    expect(after.lastSave).toEqual({ by: 'adam', version: 2 });
 
     const fresh = await http()
       .post('/api/chapters/imports/moodle')

@@ -12,7 +12,7 @@ export {
   type ProblemFieldError,
 } from './result/problem';
 export { transact, TransactionAbort, withTransaction } from './mongo/transaction';
-export { versionProblem } from './mongo/version';
+export { lastSave, versionProblem, type LastSave, type VersionedDocument } from './mongo/version';
 export { ConfigError, configSchema, loadConfig, mongoServerSelectionTimeoutMs, type AppConfig } from './config/config';
 export { correlationId, currentContext, requestContext, type RequestContext } from './logging/context';
 export { createLogger, ECS_VERSION, type Logger, type LoggerOptions } from './logging/logger';
@@ -94,6 +94,7 @@ export {
 } from './health/health';
 export {
   CurrentPrincipal,
+  kitState,
   currentOperation,
   ListFilter,
   LoadedResource,

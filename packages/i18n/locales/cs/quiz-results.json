@@ -74,7 +74,8 @@
         "percentage": "Nejlepší skóre",
         "name": "Podle kvízu",
         "userName": "Podle studenta"
-      }
+      },
+      "ownGroups": "Jsou tu jen vaše skupiny. Skupiny jiných učitelů vidí jen oni a správce."
     },
     "grade": {
       "excellent": "Výborně",

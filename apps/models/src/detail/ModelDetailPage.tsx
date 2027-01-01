@@ -16,6 +16,7 @@ import { useFormat, useTranslation } from '@mish/i18n';
 import type { RemoteAppProps } from '@mish/mf-config/contract';
 import { Button, linkButtonClass } from '@mish/ui/button';
 import { LazySection, lazyRetry, Notification, usePageRetryFocus } from '@mish/ui/notification';
+import { OriginLine } from '@mish/remote-kit/origin-line';
 import { failureKind, StatePage } from '@mish/remote-kit/state-page';
 import { Skeleton } from '@mish/ui/skeleton';
 import { StatusBadge } from '@mish/ui/status-badge';
@@ -195,6 +196,7 @@ function Detail({ Page, basePath, events, Waiting }: RemoteAppProps) {
                 ) : null}
                 {model.updated ? <span>{t('detail.updated', { date: format.date(model.updated) })}</span> : null}
               </p>
+              <OriginLine origin={model.origin} />
 
               {actions}
 

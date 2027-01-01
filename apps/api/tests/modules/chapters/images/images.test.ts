@@ -109,7 +109,9 @@ const members = new Map<string, string[]>();
 const fakeGroups: GroupDirectory = {
   groupIdsOf: async (sub) => members.get(sub) ?? [],
   grantableGroup: async () => null,
-  groupNames: async () => new Map(),
+  grantedGroups: async () => new Map(),
+  countLosing: async () => ({ students: 0, perKey: new Map() }),
+  courseNames: async () => new Map(),
 };
 
 @Global()

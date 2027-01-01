@@ -18,13 +18,14 @@
       "text": "Zbytek profilu funguje. Zkuste to prosím znovu.",
       "retry": "Zkusit znovu"
     },
-    "collection": "{state, select, off {Sběr je teď vypnutý: nic nového se o vašem učení nezaznamenává.} objection {Máte podanou námitku: váš prohlížeč nic neposílá a do souhrnů o používání aplikace se nezapočítáte. Výsledků kvízů se to netýká, jen vás vynechá z průměru kvízu a ze Studia a výsledku.} server {Zaznamenává se jen to, co při vašich akcích vidí server (otevření kapitol, pokusy o kvízy). Váš prohlížeč nic neposílá.} other {Zaznamenává se to, co při vašich akcích vidí server, a údaje, které posílá váš prohlížeč (doba čtení, prohlížení modelů).}}",
+    "collection": "{state, select, off {Sběr je teď vypnutý: nic nového se o vašem učení nezaznamenává.} objection {Máte podanou námitku: váš prohlížeč nic neposílá a do souhrnů o používání aplikace se nezapočítáte. Výsledků kvízů se to netýká, jen vás vynechá z průměru kvízu a ze Studia a výsledku.} server {Zaznamenává se jen to, co při vašich akcích vidí server (otevření kapitol, pokusy o kvízy). Váš prohlížeč nic neposílá.} other {Zaznamenává se to, co při vašich akcích vidí server, a údaje, které posílá váš prohlížeč (doba čtení, prohlížení modelů).} noReadingTime {Zaznamenává se to, co při vašich akcích vidí server, a z prohlížeče prohlížení modelů. Dobu čtení tato instalace neměří.}}",
     "records": {
       "title": "Co se o mně zaznamenalo",
       "caption": "Moje záznamy podle druhu",
       "kind": "Druh záznamu",
       "source": "Odkud",
       "count": "Počet",
+      "notMeasured": "neměří se",
       "none": "Zatím o vás není žádný záznam.",
       "oldest": "Nejstarší záznam je z {date}.",
       "retention": "Každý záznam se {days, plural, one {po # dni} few {po # dnech} other {po # dnech}} od vzniku sám smaže."

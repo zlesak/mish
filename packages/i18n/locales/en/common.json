@@ -39,7 +39,6 @@
     "quizzesOnly": "Showing {shown, number} of {total, plural, one {# quiz} other {# quizzes}}.",
     "groupsOnly": "Showing {shown, number} of {total, plural, one {# group} other {# groups}}.",
     "coursesOnly": "Showing {shown, number} of {total, plural, one {# course} other {# courses}}.",
-    "groupNames": "Names are loaded for {shown, number} of {total, plural, one {# group} other {# groups}}.",
     "people": "A search gives at most {max, number} names. If you don't see the person, narrow it."
   },
   "saveBar": {
@@ -84,5 +83,12 @@
     "stays": "This stays:",
     "close": "Close",
     "pending": "Deleting…"
+  },
+  "origin": {
+    "authorOf": "Author of the work: {name}",
+    "source": "Source",
+    "licenceOf": "Licence: {name}",
+    "ownWork": "own work",
+    "withPermission": "used with permission"
   }
 }

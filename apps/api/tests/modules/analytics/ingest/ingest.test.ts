@@ -29,7 +29,7 @@ let t: TestDatabase;
 let app: INestApplication;
 let issuer: TestIssuer;
 const log = captureLogger();
-const flags = { collect: true };
+const flags = { collect: true, readingTime: true };
 let clock = 1_000_000;
 const limits: { -readonly [K in keyof LearningLimits]: LearningLimits[K] } = {
   perUser: 120,
@@ -62,7 +62,12 @@ beforeAll(async () => {
   })
     .overrideProvider(FEATURE_FLAGS)
     .useValue({
-      isEnabled: async (name: FlagName) => (name === 'analytics.collect' ? flags.collect : defaultFlagValues()[name]),
+      isEnabled: async (name: FlagName) =>
+        name === 'analytics.collect'
+          ? flags.collect
+          : name === 'analytics.reading-time'
+            ? flags.readingTime
+            : defaultFlagValues()[name],
       webValues: () => ({}) as never,
       client: undefined as never,
     } satisfies ServerFlags)
@@ -131,6 +136,7 @@ afterAll(async () => {
 });
 beforeEach(async () => {
   flags.collect = true;
+  flags.readingTime = true;
   clock += 10 * 60_000; // a fresh limit window for every test
   limits.perUser = 120;
   limits.perProcess = 6_000;
@@ -448,6 +454,12 @@ describe('AN-045 and the stored shape (R71, AN-001, AN-002)', () => {
     expect(byKind['model']).toEqual({ durationMs: 1_800_000, rot: 10_000, zoom: 10_000, tex: 7 });
     expect(byKind['model-area0.125']).toEqual({ uv: [0.125, 0] });
     expect(byKind['model-area1']).toEqual({ uv: [1, 1] });
+  });
+
+  it('AN-047: with reading time switched off a dwell is not stored, the rest of the batch is', async () => {
+    flags.readingTime = false;
+    expect((await send([dwell(), view(), pick()])).status).toBe(202);
+    expect((await statements().find().toArray()).map((s) => s.o.t).sort()).toEqual(['model', 'model-area']);
   });
 
   it('R71: the pseudonym of the token, server time, src client and the batch release; no sub, no client time, a UUID id', async () => {

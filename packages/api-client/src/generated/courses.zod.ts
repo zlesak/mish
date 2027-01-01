@@ -245,6 +245,12 @@ export const ListCoursesResponse = zod
                         .describe(
                           '[ADR 0010](../adr/0010-spoluprace-na-kapitolach.md) R100, CRS-038 (#393). Vlastníci kurzu, kteří kapitolu vlastní nebo na ní mají\nprávo `share`/`edit`, takže jejich zpřístupnění kurzu na ni dosáhnou (CRS-035). Prázdné = na kapitolu\ndosáhne jen zpřístupnění správce, UI „Mimo zpřístupnění kurzu“; bez přihlášeného učitele „Jen zpřístupnění\nspoluvlastníků“. Jen pro učitele a správce; student pole nedostane.\n',
                         ),
+                      otherAccess: zod
+                        .boolean()
+                        .optional()
+                        .describe(
+                          'CRS-045 (#1062). Právě teď platí zpřístupnění kapitoly, které není z tohoto kurzu (vlastní zpřístupnění\nkapitoly nebo jiný kurz). Jen pro vlastníky kurzu a správce.\n',
+                        ),
                     })
                     .describe('Kapitola v kurzu, jak ji vidí přihlášený (ADR 0009 R86).'),
                 )
@@ -456,6 +462,12 @@ export const CreateCourseResponse = zod
                 .describe(
                   '[ADR 0010](../adr/0010-spoluprace-na-kapitolach.md) R100, CRS-038 (#393). Vlastníci kurzu, kteří kapitolu vlastní nebo na ní mají\nprávo `share`/`edit`, takže jejich zpřístupnění kurzu na ni dosáhnou (CRS-035). Prázdné = na kapitolu\ndosáhne jen zpřístupnění správce, UI „Mimo zpřístupnění kurzu“; bez přihlášeného učitele „Jen zpřístupnění\nspoluvlastníků“. Jen pro učitele a správce; student pole nedostane.\n',
                 ),
+              otherAccess: zod
+                .boolean()
+                .optional()
+                .describe(
+                  'CRS-045 (#1062). Právě teď platí zpřístupnění kapitoly, které není z tohoto kurzu (vlastní zpřístupnění\nkapitoly nebo jiný kurz). Jen pro vlastníky kurzu a správce.\n',
+                ),
             })
             .describe('Kapitola v kurzu, jak ji vidí přihlášený (ADR 0009 R86).'),
         )
@@ -615,6 +627,12 @@ export const GetCourseResponse = zod
                 .describe(
                   '[ADR 0010](../adr/0010-spoluprace-na-kapitolach.md) R100, CRS-038 (#393). Vlastníci kurzu, kteří kapitolu vlastní nebo na ní mají\nprávo `share`/`edit`, takže jejich zpřístupnění kurzu na ni dosáhnou (CRS-035). Prázdné = na kapitolu\ndosáhne jen zpřístupnění správce, UI „Mimo zpřístupnění kurzu“; bez přihlášeného učitele „Jen zpřístupnění\nspoluvlastníků“. Jen pro učitele a správce; student pole nedostane.\n',
                 ),
+              otherAccess: zod
+                .boolean()
+                .optional()
+                .describe(
+                  'CRS-045 (#1062). Právě teď platí zpřístupnění kapitoly, které není z tohoto kurzu (vlastní zpřístupnění\nkapitoly nebo jiný kurz). Jen pro vlastníky kurzu a správce.\n',
+                ),
             })
             .describe('Kapitola v kurzu, jak ji vidí přihlášený (ADR 0009 R86).'),
         )
@@ -730,7 +748,7 @@ export const UpdateCourseBody = zod
         .int()
         .min(1)
         .describe(
-          'Hodnota `version` z naposledy načtené verze entity. Server změnu provede jen tehdy,\nkdyž se shoduje s aktuální verzí (atomicky se zápisem); jinak nic nezmění a vrátí\n`409` s kódem `VERSION_CONFLICT` a `params.currentVersion`.\n',
+          'Hodnota `version` z naposledy načtené verze entity. Server změnu provede jen tehdy,\nkdyž se shoduje s aktuální verzí (atomicky se zápisem); jinak nic nezmění a vrátí\n`409` s kódem `VERSION_CONFLICT` a `params.currentVersion`. Ví-li se, kdo aktuální verzi uložil, nese\nodpověď i `params.savedBySelf: true` (volající sám, například v jiném okně), nebo `params.savedByName`\n(zobrazované jméno známého uživatele). Odpověď dostane jen ten, komu zápis oprávnění dovolilo.\n',
         ),
     }),
   )
@@ -846,6 +864,12 @@ export const UpdateCourseResponse = zod
                 .describe(
                   '[ADR 0010](../adr/0010-spoluprace-na-kapitolach.md) R100, CRS-038 (#393). Vlastníci kurzu, kteří kapitolu vlastní nebo na ní mají\nprávo `share`/`edit`, takže jejich zpřístupnění kurzu na ni dosáhnou (CRS-035). Prázdné = na kapitolu\ndosáhne jen zpřístupnění správce, UI „Mimo zpřístupnění kurzu“; bez přihlášeného učitele „Jen zpřístupnění\nspoluvlastníků“. Jen pro učitele a správce; student pole nedostane.\n',
                 ),
+              otherAccess: zod
+                .boolean()
+                .optional()
+                .describe(
+                  'CRS-045 (#1062). Právě teď platí zpřístupnění kapitoly, které není z tohoto kurzu (vlastní zpřístupnění\nkapitoly nebo jiný kurz). Jen pro vlastníky kurzu a správce.\n',
+                ),
             })
             .describe('Kapitola v kurzu, jak ji vidí přihlášený (ADR 0009 R86).'),
         )
@@ -896,6 +920,83 @@ export const DeleteCourseParams = zod.object({
 });
 
 export const DeleteCourseResponse = zod.void();
+
+/**
+ * **CRS-048 (#1062).** Kolik studentů přijde o přístup ke kapitolám, když se kurz smaže, nebo když se z něj
+ * odebere kapitola `chapterId`: kdo ji teď nebo později otevře díky tomuto kurzu a
+ * žádné jiné zpřístupnění mu celou tu dobu nepokryje. Student
+ * skupiny i se zpřístupněním jemu samotnému se počítá jednou. Jen počty, nikdy jména. Kdo smí: jako změnu kurzu
+ * (vlastník kurzu, správce); kapitola, která v kurzu není, je `404`.
+ * @summary O co studenti přijdou smazáním kurzu nebo odebráním kapitoly (CRS-048)
+ */
+export const getCourseImpactPathCourseIdMax = 64;
+
+export const getCourseImpactPathCourseIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+
+export const GetCourseImpactParams = zod.object({
+  courseId: zod
+    .string()
+    .min(1)
+    .max(getCourseImpactPathCourseIdMax)
+    .regex(getCourseImpactPathCourseIdRegExp)
+    .describe('ID kurzu.'),
+});
+
+export const getCourseImpactQueryChapterIdMax = 64;
+
+export const getCourseImpactQueryChapterIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+
+export const GetCourseImpactQueryParams = zod.object({
+  chapterId: zod
+    .string()
+    .min(1)
+    .max(getCourseImpactQueryChapterIdMax)
+    .regex(getCourseImpactQueryChapterIdRegExp)
+    .optional()
+    .describe('Jen tato kapitola kurzu; bez ní všechny.'),
+});
+
+export const getCourseImpactResponseStudentsMin = 0;
+
+export const getCourseImpactResponseChaptersItemChapterIdMax = 64;
+
+export const getCourseImpactResponseChaptersItemChapterIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const getCourseImpactResponseChaptersItemStudentsMin = 0;
+
+export const getCourseImpactResponseChaptersMax = 100;
+
+export const GetCourseImpactResponse = zod
+  .object({
+    students: zod
+      .int()
+      .min(getCourseImpactResponseStudentsMin)
+      .describe('Studenti, kteří přijdou aspoň o jednu kapitolu, každý jednou.'),
+    everyone: zod
+      .boolean()
+      .describe('Některou kapitolu otevíralo jen zpřístupnění všem přihlášeným, počet studentů tedy není známý.'),
+    from: zod.iso
+      .datetime({ offset: true })
+      .nullable()
+      .describe('Všechen přístup, o který se přijde, teprve začne; toto je jeho nejdřívější začátek. Jinak `null`.'),
+    chapters: zod
+      .array(
+        zod.object({
+          chapterId: zod
+            .string()
+            .min(1)
+            .max(getCourseImpactResponseChaptersItemChapterIdMax)
+            .regex(getCourseImpactResponseChaptersItemChapterIdRegExp)
+            .describe(
+              'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+            ),
+          students: zod.int().min(getCourseImpactResponseChaptersItemStudentsMin),
+          everyone: zod.boolean(),
+        }),
+      )
+      .max(getCourseImpactResponseChaptersMax)
+      .describe('Kapitoly, o které někdo přijde, v pořadí kurzu.'),
+  })
+  .describe('Kolik studentů změnou o něco přijde (CRS-048).');
 
 /**
  * Hromadná zpřístupnění kurzu. Každé se rozepisuje na zděděná zpřístupnění kapitol. **Implementuje PV-3.**
@@ -991,6 +1092,24 @@ export const ListCourseAccessGrantsResponseItem = zod
         .optional()
         .describe(
           'Zpřístupnění založil správce, proto se rozepíše na všechny kapitoly kurzu; jinak jen na kapitoly,\nkteré zakladatel vlastní nebo na nich má právo `share`/`edit` ([ADR 0010](../adr/0010-spoluprace-na-kapitolach.md) R100, CRS-035).\n',
+        ),
+      groupName: zod
+        .string()
+        .nullish()
+        .describe(
+          'Jen u cíle `group`: název skupiny, i cizí (CRS-019); `null` = skupina už neexistuje. Výpis čtou jen ti,\nkdo smějí zpřístupnění kurzu spravovat.\n',
+        ),
+      groupOwnerName: zod
+        .string()
+        .nullish()
+        .describe(
+          'Jen u cíle `group`, jejíž vlastník není volající: zobrazované jméno vlastníka; `null` = není mezi\nznámými uživateli. U vlastní a u neexistující skupiny pole chybí. Členy, kód ani popis skupiny\nzpřístupnění nenese a skupina se jím neotevírá (CRS-019).\n',
+        ),
+      userName: zod
+        .string()
+        .nullish()
+        .describe(
+          'Jen u cíle `user`: zobrazované jméno uživatele (CRS-022); `null` = ještě se nepřihlásil nebo byl\nvymazán (#110). Žádný další osobní údaj.\n',
         ),
       unreachedChapterIds: zod
         .array(
@@ -1175,6 +1294,24 @@ export const CreateCourseAccessGrantResponse = zod
         .optional()
         .describe(
           'Zpřístupnění založil správce, proto se rozepíše na všechny kapitoly kurzu; jinak jen na kapitoly,\nkteré zakladatel vlastní nebo na nich má právo `share`/`edit` ([ADR 0010](../adr/0010-spoluprace-na-kapitolach.md) R100, CRS-035).\n',
+        ),
+      groupName: zod
+        .string()
+        .nullish()
+        .describe(
+          'Jen u cíle `group`: název skupiny, i cizí (CRS-019); `null` = skupina už neexistuje. Výpis čtou jen ti,\nkdo smějí zpřístupnění kurzu spravovat.\n',
+        ),
+      groupOwnerName: zod
+        .string()
+        .nullish()
+        .describe(
+          'Jen u cíle `group`, jejíž vlastník není volající: zobrazované jméno vlastníka; `null` = není mezi\nznámými uživateli. U vlastní a u neexistující skupiny pole chybí. Členy, kód ani popis skupiny\nzpřístupnění nenese a skupina se jím neotevírá (CRS-019).\n',
+        ),
+      userName: zod
+        .string()
+        .nullish()
+        .describe(
+          'Jen u cíle `user`: zobrazované jméno uživatele (CRS-022); `null` = ještě se nepřihlásil nebo byl\nvymazán (#110). Žádný další osobní údaj.\n',
         ),
       unreachedChapterIds: zod
         .array(
@@ -1999,7 +2136,7 @@ export const UpdateGroupBody = zod
         .int()
         .min(1)
         .describe(
-          'Hodnota `version` z naposledy načtené verze entity. Server změnu provede jen tehdy,\nkdyž se shoduje s aktuální verzí (atomicky se zápisem); jinak nic nezmění a vrátí\n`409` s kódem `VERSION_CONFLICT` a `params.currentVersion`.\n',
+          'Hodnota `version` z naposledy načtené verze entity. Server změnu provede jen tehdy,\nkdyž se shoduje s aktuální verzí (atomicky se zápisem); jinak nic nezmění a vrátí\n`409` s kódem `VERSION_CONFLICT` a `params.currentVersion`. Ví-li se, kdo aktuální verzi uložil, nese\nodpověď i `params.savedBySelf: true` (volající sám, například v jiném okně), nebo `params.savedByName`\n(zobrazované jméno známého uživatele). Odpověď dostane jen ten, komu zápis oprávnění dovolilo.\n',
         ),
     }),
   )
@@ -2186,7 +2323,7 @@ export const ChangeGroupOwnerBody = zod
       .int()
       .min(1)
       .describe(
-        'Hodnota `version` z naposledy načtené verze entity. Server změnu provede jen tehdy,\nkdyž se shoduje s aktuální verzí (atomicky se zápisem); jinak nic nezmění a vrátí\n`409` s kódem `VERSION_CONFLICT` a `params.currentVersion`.\n',
+        'Hodnota `version` z naposledy načtené verze entity. Server změnu provede jen tehdy,\nkdyž se shoduje s aktuální verzí (atomicky se zápisem); jinak nic nezmění a vrátí\n`409` s kódem `VERSION_CONFLICT` a `params.currentVersion`. Ví-li se, kdo aktuální verzi uložil, nese\nodpověď i `params.savedBySelf: true` (volající sám, například v jiném okně), nebo `params.savedByName`\n(zobrazované jméno známého uživatele). Odpověď dostane jen ten, komu zápis oprávnění dovolilo.\n',
       ),
   })
   .describe(
