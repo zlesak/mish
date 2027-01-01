@@ -647,7 +647,12 @@ export function formFindings({
   // MOD-052: publishing asks when the author of the work or the licence is not said; a source is not always there.
   // An empty form is not warned about yet.
   if (origin && modelEntry(live) && (origin.author.trim() === '' || origin.license.trim() === ''))
-    warnings.push({ code: 'ORIGIN_MISSING', severity: 'warning' });
+    warnings.push({
+      code: 'ORIGIN_MISSING',
+      severity: 'warning',
+      // Which field "Přejít" goes to: the author first when both are missing.
+      params: { field: origin.author.trim() === '' ? 'author' : 'licence' },
+    });
   return { errors, warnings, pending };
 }
 

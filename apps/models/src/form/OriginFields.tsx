@@ -37,28 +37,32 @@ export function OriginFields({ value, onChange }: { value: OriginValues; onChang
         onChange={(source) => onChange({ ...value, source })}
         maxLength={2048}
       />
-      <Select
-        label={t('form.origin.licence')}
-        placeholder={t('form.origin.none')}
-        options={[
-          { id: NONE, label: t('form.origin.none') },
-          ...LICENCES.map((id) => ({ id, label: licence(id) })),
-          { id: OTHER, label: t('form.origin.other') },
-        ]}
-        value={chosen}
-        onChange={(key) => {
-          const id = String(key);
-          setOwn(id === OTHER);
-          onChange({ ...value, license: id === NONE || id === OTHER ? '' : id });
-        }}
-      />
-      {own ? (
-        <TextField
-          label={t('form.origin.otherText')}
-          value={value.license}
-          onChange={(license) => onChange({ ...value, license })}
-          maxLength={200}
+      <div data-origin="licence">
+        <Select
+          label={t('form.origin.licence')}
+          placeholder={t('form.origin.none')}
+          options={[
+            { id: NONE, label: t('form.origin.none') },
+            ...LICENCES.map((id) => ({ id, label: licence(id) })),
+            { id: OTHER, label: t('form.origin.other') },
+          ]}
+          value={chosen}
+          onChange={(key) => {
+            const id = String(key);
+            setOwn(id === OTHER);
+            onChange({ ...value, license: id === NONE || id === OTHER ? '' : id });
+          }}
         />
+      </div>
+      {own ? (
+        <div data-origin="other">
+          <TextField
+            label={t('form.origin.otherText')}
+            value={value.license}
+            onChange={(license) => onChange({ ...value, license })}
+            maxLength={200}
+          />
+        </div>
       ) : null}
     </div>
   );

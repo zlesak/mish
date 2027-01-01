@@ -294,18 +294,51 @@ describe('the origin of the work (MOD-052)', () => {
     expect(edited()[0]).toMatchObject({ origin: { ...origin, source: 'Atlas' } });
   });
 
-  it('"Přejít" of the missing origin goes to the author of the work', async () => {
+  it.each([
+    [
+      'both: to the author of the work',
+      '',
+      false,
+      () => screen.getByRole('textbox', { name: t('form.origin.author') }),
+    ],
+    [
+      'only the licence: to the licence',
+      'Jan Novák',
+      false,
+      () => screen.getByRole('button', { name: new RegExp(t('form.origin.licence')) }),
+    ],
+    [
+      'only the text of another licence: to that text',
+      'Jan Novák',
+      true,
+      () => screen.getByRole('textbox', { name: t('form.origin.otherText') }),
+    ],
+  ])('"Přejít" of the missing origin goes to what is missing, %s', async (_name, author, other, field) => {
     const user = userEvent.setup();
     render(remote(i18n, '/models/new'));
     await user.type(await screen.findByRole('textbox', { name: t('form.name') }), 'Koule');
     await user.upload(document.querySelector<HTMLInputElement>('input[type="file"]')!, objWithUv());
     await screen.findByText(t('file.status.clean'));
+    if (author) await user.type(screen.getByRole('textbox', { name: t('form.origin.author') }), author);
+    if (other) {
+      await user.click(screen.getByRole('button', { name: new RegExp(t('form.origin.licence')) }));
+      await user.click(await screen.findByRole('option', { name: t('form.origin.other') }));
+    }
     await openList();
     const item = screen.getByText(t('check.ORIGIN_MISSING')).closest('li')!;
     await user.click(within(item).getByRole('button', { name: t('check.goTo') }));
-    await waitFor(() =>
-      expect(document.activeElement).toBe(screen.getByRole('textbox', { name: t('form.origin.author') })),
-    );
+    await waitFor(() => expect(document.activeElement).toBe(field()));
+  });
+
+  it('the question before publishing says nothing about students: they do not meet a missing origin', async () => {
+    const user = userEvent.setup();
+    render(remote(i18n, '/models/new'));
+    await user.type(await screen.findByRole('textbox', { name: t('form.name') }), 'Koule');
+    await user.upload(document.querySelector<HTMLInputElement>('input[type="file"]')!, objWithUv());
+    await screen.findByText(t('file.status.clean'));
+    await user.click(screen.getByRole('button', { name: t('form.publish') }));
+    const asked = await screen.findByRole('alertdialog', { name: t('form.warningsDialog.title') });
+    expect(asked.textContent).toContain('Model jde publikovat, ale má 1 upozornění.');
   });
 });
 
@@ -322,7 +355,7 @@ describe('publishing with warnings (#46): "Publikovat model s upozorněními?"',
       .join(' ');
     expect(read).toContain(t('form.warningsDialog.text', { count: 1 }));
     expect(read).toContain(t('check.OBJ_WITHOUT_TEXTURE_COORDS', { file: 'koule.obj' }));
-    expect(read).toContain('na 1 upozornění.');
+    expect(read).toContain('má 1 upozornění.');
     await user.click(screen.getByRole('button', { name: t('form.warningsDialog.back') }));
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
     expect(calls('POST', '/api/models')).toBe(0);
