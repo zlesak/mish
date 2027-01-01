@@ -1,5 +1,6 @@
 // Numbers, percentages and dates only through Intl (ADR 0004 R11, I18N-006, I18N-007): locale = UI language of
 // @mish/i18n, time zone = the browser's. The API sends numbers as numbers and instants as UTC ISO 8601.
+import { shownPercent } from '@mish/quiz-core/pass';
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -23,17 +24,15 @@ export function formatNumber(
 
 /**
  * A percentage as the API sends it (0–100, `percentage: 33.333…`) → `33,33 %` in cs, `33.33%` in en (I18N-007).
- * Rounded to at most `maximumFractionDigits` (default 2). `score`: a quiz score as a whole percent (ASM-076), the one
- * rule for every page that shows one: rounded as people expect (2 of 3 → 67 %), but never up to a threshold it did not
- * reach – the limit of the result (`passPercent`), the bands 75 and 90, or 100 – so the number never contradicts the
- * word beside it.
+ * Rounded to at most `maximumFractionDigits` (default 2). `score`: a quiz score as the whole percent of
+ * {@link shownPercent} (ASM-045), with the limit of the result (`passPercent`).
  */
 export function formatPercentage(
   percentage: number,
   { locale }: Pick<FormatContext, 'locale'>,
   { maximumFractionDigits = 2, score }: PercentageOptions = {},
 ) {
-  const value = score === undefined ? percentage : wholeScore(percentage, score.passPercent);
+  const value = score === undefined ? percentage : shownPercent(percentage, score.passPercent);
   return new Intl.NumberFormat(locale, {
     style: 'percent',
     maximumFractionDigits: score === undefined ? maximumFractionDigits : 0,
@@ -43,14 +42,6 @@ export function formatPercentage(
 export interface PercentageOptions {
   maximumFractionDigits?: number;
   score?: { passPercent?: number | undefined };
-}
-
-/** The epsilon keeps float noise (57.99999999999999 is 58) on its number; real scores differ by 0.01 % or more. */
-function wholeScore(percentage: number, passPercent: number | undefined): number {
-  const exact = percentage + 1e-9;
-  const rounded = Math.round(exact);
-  const thresholds = [75, 90, 100, ...(passPercent === undefined ? [] : [passPercent])];
-  return thresholds.some((t) => exact < t && rounded >= t) ? Math.floor(exact) : rounded;
 }
 
 const zoned = /(Z|[+-]\d{2}:\d{2})$/i;

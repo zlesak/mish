@@ -21,6 +21,10 @@
       "types": "./dist/grading/index.d.ts",
       "default": "./dist/grading/index.js"
     },
+    "./pass": {
+      "types": "./dist/pass/index.d.ts",
+      "default": "./dist/pass/index.js"
+    },
     "./package.json": "./package.json"
   },
   "scripts": {

@@ -9,6 +9,7 @@ export {
   isPassed,
   passPercentOf,
   passPoints,
+  shownPercent,
   PASS_PERCENT_DEFAULT,
   type Grade,
   type Score,

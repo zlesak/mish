@@ -132,7 +132,7 @@
     "passPercent": "Hranice splnění v %",
     "passPercentHint": "Celé číslo od 1 do 100: kolik procent bodů je potřeba ke splnění.",
     "passPoints": "{percent} = aspoň {points, number} z {max, plural, one {# bodu} few {# bodů} many {# bodu} other {# bodů}}",
-    "passAttempts": "Kvíz už má pokusy. Nová hranice platí pro pokusy zahájené po uložení; dřívější si nechají tu, se kterou začaly."
+    "passAttempts": "Nová hranice platí jen pro pokusy zahájené po uložení. Dříve zahájené, i ty rozepsané, si nechají tu, se kterou začaly."
   },
   "questions": {
     "title": "Otázky",

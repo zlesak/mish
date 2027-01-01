@@ -788,6 +788,14 @@ describe('overview (ASM-060, #56)', () => {
     expect((await get('/api/results/overview', carol)).status).toBe(400);
   });
 
+  it('ASM-060: the limit of the stored result decides the band of the number it shows', async () => {
+    await ownerEvent('quiz-1', 'alice', 1);
+    await takeQuiz('quiz-1', bart, 1);
+    await results().updateMany({}, { $set: { percentage: 59.6, passPercent: 50 } });
+    const o = (await get('/api/results/overview?quizId=quiz-1', alice)).body;
+    expect(o.distribution[6]).toMatchObject({ fromPercent: 60, count: 1 });
+  });
+
   it("ASM-060 (#383): only students count – the owner's, an admin's and a student-teacher's trial attempts are left out", async () => {
     await ownerEvent('quiz-1', 'alice', 1);
     await takeQuiz('quiz-1', bart, 6);

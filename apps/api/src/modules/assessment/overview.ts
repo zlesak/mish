@@ -2,12 +2,14 @@
 // reads only `learner: true`, a staff trial never gets here), not analytics. Pure and incremental (one result at a
 // time), so the service can stream a cursor through it without holding every result.
 // The question analysis (AN-020…AN-025, first attempt per student) is item-analysis.ts, merged in by `withAnalysis`.
+import { passPercentOf, shownPercent } from '@mish/quiz-core';
 import type { QuestionAnalysis, WrongAnswer } from './item-analysis';
 
 export interface OverviewInput {
   readonly userId: string;
   readonly name: string | null;
   readonly percentage: number;
+  readonly passPercent?: number;
   readonly created: Date;
   readonly items: readonly {
     readonly questionId: string;
@@ -96,7 +98,8 @@ export class OverviewAccumulator {
     this.count += 1;
     this.sum += r.percentage;
     this.students.add(r.userId);
-    this.bands[bandOf(r.percentage)]! += 1;
+    // The band of the number the result shows (ASM-045), so the two never disagree.
+    this.bands[bandOf(shownPercent(r.percentage, passPercentOf(r.passPercent)))]! += 1;
     if (this.latest === null || r.created.getTime() > this.latest.created.getTime()) this.latest = r;
     const seen = new Set<string>();
     for (const item of r.items) {

@@ -177,7 +177,8 @@ describe('Moje studium in the profile (AN-6)', () => {
             {
               quizId: 'q1',
               quizName: 'Kvíz o mozku',
-              percentage: 30,
+              percentage: 79.6,
+              passPercent: 80,
               areas: [
                 { modelId: 'm1', modelName: 'Model mozku', areaName: 'Lalok čelní' },
                 { modelId: 'm1', modelName: 'Model mozku', areaName: 'Mozeček' },
@@ -195,6 +196,7 @@ describe('Moje studium in the profile (AN-6)', () => {
       ].join(', '),
     });
     expect(await within(weak).findByText(new RegExp(areas.replaceAll('(', '\\(').replaceAll(')', '\\)')))).toBeTruthy();
+    expect(plain(weak.textContent)).toContain(plain(t('weak.result', { percentage: '79 %' })));
   });
 
   it('results: a table with a caption; the average only as a 5-point band, "Zatím málo dat" below 5 students; never a rank', async () => {
@@ -202,7 +204,7 @@ describe('Moje studium in the profile (AN-6)', () => {
       json(
         studySummary({
           quizAverages: [
-            { quizId: 'q1', quizName: 'Kvíz o mozku', own: 72.4, cohort: 70 },
+            { quizId: 'q1', quizName: 'Kvíz o mozku', own: 79.6, passPercent: 80, cohort: 70 },
             { quizId: 'q2', quizName: 'Kvíz o srdci', own: 90, cohort: null },
           ],
         }),
@@ -218,7 +220,7 @@ describe('Moje studium in the profile (AN-6)', () => {
         .map((c) => plain(c.lastElementChild!.textContent)),
     );
     expect(cells).toEqual([
-      ['72 %', plain(t('results.band', { from: 70, to: 75 }))],
+      ['79 %', plain(t('results.band', { from: 70, to: 75 }))],
       ['90 %', t('results.fewData')],
     ]);
     expect(within(table).getByRole('rowheader', { name: 'Kvíz o mozku' })).toBeTruthy();

@@ -1,5 +1,4 @@
 import { useId } from 'react';
-import { useListQuizResults } from '@mish/api-client/assessment';
 import { passPoints, QUIZ_LIMITS } from '@mish/quiz-core';
 import { useFormat, useTranslation } from '@mish/i18n';
 import { Checkbox } from '@mish/ui/checkbox';
@@ -19,19 +18,8 @@ export interface BasicsPanelProps {
   chapter: ChapterChoice | null;
   onChapter: (chapter: ChapterChoice | null) => void;
   chaptersFailed: boolean;
-  /** The stored quiz and its limit; absent while a new one is written. */
-  stored?: { id: string; passPercent: string } | undefined;
-}
-
-/** Said when the limit of a quiz with attempts is changed: what was already started keeps its own (ASM-075). */
-function AttemptsNote({ quizId }: { quizId: string }) {
-  const { t } = useTranslation('quiz-editor');
-  const results = useListQuizResults({ quizId: [quizId], size: 1 });
-  return (
-    <p className={styles.hint} role="status">
-      {results.data && results.data.total > 0 ? t('basics.passAttempts') : null}
-    </p>
-  );
+  /** The limit of the stored quiz; absent while a new one is written. */
+  stored?: { passPercent: string } | undefined;
 }
 
 /** "Název a nastavení" (board KvizEditor): name, description, time limit, attempts, chapter and the answers (R47). */
@@ -119,7 +107,12 @@ export function BasicsPanel(props: BasicsPanelProps) {
             {...passError}
           />
         </Field>
-        {stored && draft.passPercent !== stored.passPercent ? <AttemptsNote quizId={stored.id} /> : null}
+        {/* The page cannot know of attempts still being written, so the note is said with every change (ASM-075). */}
+        {stored ? (
+          <p className={styles.hint} role="status">
+            {draft.passPercent !== stored.passPercent ? t('basics.passAttempts') : null}
+          </p>
+        ) : null}
       </div>
       <fieldset className={styles.fieldset}>
         <legend className={styles.legend}>{t('basics.show.legend')}</legend>

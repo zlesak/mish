@@ -52,6 +52,13 @@ describe('gradeOf', () => {
     expect(gradeOf(score(30, 100), 20)).toBe('passed');
   });
 
+  it('takes each band from its exact bound', () => {
+    expect(gradeOf(score(9000, 10_000), 60)).toBe('excellent');
+    expect(gradeOf(score(8999, 10_000), 60)).toBe('good');
+    expect(gradeOf(score(7500, 10_000), 60)).toBe('good');
+    expect(gradeOf(score(7499, 10_000), 60)).toBe('passed');
+  });
+
   it('is failed below the limit, however high', () => {
     expect(gradeOf(score(92, 100), 95)).toBe('failed');
     expect(gradeOf(score(99, 100), 100)).toBe('failed');

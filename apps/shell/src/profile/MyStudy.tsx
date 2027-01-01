@@ -24,7 +24,6 @@ import styles from './MyStudy.module.css';
  * threshold is stated as a fact about the latest result and every list has a friendly empty state.
  */
 
-/** The server's weak-spot threshold (AN-031), named in the texts only; the API decides who is below it. */
 /** Tips shown in the compact block of the overview. */
 const COMPACT_TIPS = 3;
 

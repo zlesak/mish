@@ -132,7 +132,7 @@
     "passPercent": "⟦Hřááňíčěě šplňěňíí v %⟧",
     "passPercentHint": "⟦Čěělé čííšló óóď 1 ďó 100: kóólík přóóčěňť bóóďů jěě póťřěěbá kěě šplňěňíí.⟧",
     "passPoints": "⟦{percent} = áášpóň {points, number} ž {max,plural,one{# bóóďů} few{# bóóďů} many{# bóóďů} other{# bóóďů}}⟧",
-    "passAttempts": "⟦Kvííž ůž máá pókůůšý. Ňóóvá hřááňíčěě pláťíí přó póókůšýý žáháájěňéé pó ůůlóžěěňí; ďříívějšíí ší ňěěčhájíí ťů, šěě kťěřóóů žááčálýý.⟧"
+    "passAttempts": "⟦Ňóóvá hřááňíčěě pláťíí jěň přóó pókůůšý žááhájěěňé póó ůlóóžěňíí. Ďřívěě žáháájěňéé, í ťýý řóžěěpšáňéé, ší ňěěčhájíí ťů, šěě kťěřóóů žááčálýý.⟧"
   },
   "questions": {
     "title": "⟦ÓÓťážkýý⟧",

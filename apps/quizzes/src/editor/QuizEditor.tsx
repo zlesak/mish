@@ -384,7 +384,7 @@ function QuizEditorForm(props: FormProps) {
                     form.changeBasics({ chapterId: chapter?.id ?? null });
                   }}
                   chaptersFailed={data.chaptersFailed}
-                  stored={quiz?.id ? { id: quiz.id, passPercent: form.initial.passPercent } : undefined}
+                  stored={quiz?.id ? { passPercent: form.initial.passPercent } : undefined}
                 />
               </div>
             ) : (

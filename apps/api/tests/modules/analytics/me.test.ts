@@ -260,7 +260,7 @@ describe("AN-030: Moje studium is the caller's own, the pseudonym comes from the
 
 // ---------------------------------------------------------------------------------------------------- AN-031
 describe('AN-031: a weak spot is a quiz whose LAST result is below 60 %', () => {
-  it('AN-031: 55 % is a weak spot, 60 % is not, and a value that rounds to 60 % is not either; lowest first', async () => {
+  it('AN-031: 55 % is a weak spot, 60 % is not, and a value just below 60 % is one too; lowest first', async () => {
     for (const [id, score] of [
       ['a', 0.55],
       ['b', 0.6],
@@ -276,9 +276,18 @@ describe('AN-031: a weak spot is a quiz whose LAST result is below 60 %', () => 
       ['d', 20],
       ['a', 55],
       ['e', 59],
+      ['c', expect.closeTo(59.999, 9)],
     ]);
     // every quiz with a result has its line (own result), weak or not
     expect(res.body.quizAverages.map((q: { quizId: string }) => q.quizId).sort()).toEqual(['a', 'b', 'c', 'd', 'e']);
+  });
+
+  it('ASM-045: the number is sent unrounded, so it is rounded once: 86 of 103 points is 83 %, never 84 %', async () => {
+    sources.quizzesNow.set('a', { name: 'Kvíz a', chapterId: null });
+    await completed('bart', 'a', 86 / 103);
+    const { own } = (await summary()).body.quizAverages[0] as { own: number };
+    expect(own).toBeCloseTo((86 / 103) * 100, 9);
+    expect(Math.round(own)).toBe(83);
   });
 
   it('ASM-075: the limit of the attempt decides, and a failed result never reads as the limit', async () => {
@@ -294,7 +303,7 @@ describe('AN-031: a weak spot is a quiz whose LAST result is below 60 %', () => 
     }
     const res = await summary();
     expect(res.body.weakSpots.map((w: { quizId: string; percentage: number }) => [w.quizId, w.percentage])).toEqual([
-      ['d', 59.99],
+      ['d', expect.closeTo((5999 / 9999) * 100, 9)],
       ['b', 92],
     ]);
     expect(res.body.weakSpots[1].passPercent).toBe(95);

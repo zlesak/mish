@@ -58,10 +58,8 @@ interface LastResult {
   q: { id: string; o: string; key?: string[] }[] | null;
 }
 
-/** The percentage of a result to two decimals, so the rule (AN-031) and the number shown agree. */
-const percentOf = (score: number): number => Math.round(score * 10_000) / 100;
-/** That of a result known as failed: cut, not rounded, so 59.996 % never reads as the 60 % it did not reach. */
-const failedPercentOf = (score: number): number => Math.floor(score * 10_000 + 1e-6) / 100;
+/** The percentage of a result, float noise aside unrounded, so the page rounds it once (ASM-045). */
+const percentOf = (score: number): number => Math.round(score * 1e11) / 1e9;
 
 /**
  * The student's own last result of every quiz they finished, newest first (at most MAX_QUIZZES). `k` is the pseudonym the
@@ -152,8 +150,6 @@ export async function myLearningSummary(
     existing.flatMap((r) => (r.attempt === null ? [] : [{ quizId: r._id, attempt: r.attempt }])),
   );
   const passPercent = (r: LastResult) => verdicts.get(r._id)?.passPercent ?? PASS_PERCENT_DEFAULT;
-  const shownPercent = (r: LastResult) =>
-    (verdicts.get(r._id)?.passed === false ? failedPercentOf : percentOf)(r.score);
 
   const cohort = await cohorts(
     db,
@@ -165,14 +161,14 @@ export async function myLearningSummary(
     return {
       quizId: r._id,
       quizName: quizzes.get(r._id)!.name,
-      own: shownPercent(r),
+      own: percentOf(r.score),
       passPercent: passPercent(r),
       cohort: c !== undefined && c.n >= COHORT_MIN_STUDENTS ? percentBand(c.mean * 100) : null,
     };
   });
 
   const weak = existing
-    .map((r) => ({ r, percentage: shownPercent(r) }))
+    .map((r) => ({ r, percentage: percentOf(r.score) }))
     .filter((w) => !(verdicts.get(w.r._id)?.passed ?? w.percentage >= PASS_PERCENT_DEFAULT))
     .sort((a, b) => a.percentage - b.percentage || (a.r._id < b.r._id ? -1 : 1))
     .slice(0, MAX_WEAK_SPOTS);

@@ -132,7 +132,7 @@
     "passPercent": "Pass limit in %",
     "passPercentHint": "A whole number from 1 to 100: the per cent of the points needed to pass.",
     "passPoints": "{percent} = at least {points, number} of {max, plural, one {# point} other {# points}}",
-    "passAttempts": "This quiz already has attempts. The new limit applies to attempts started after saving; earlier ones keep the limit they started with."
+    "passAttempts": "The new limit applies only to attempts started after saving. Earlier ones, including unfinished ones, keep the limit they started with."
   },
   "questions": {
     "title": "Questions",

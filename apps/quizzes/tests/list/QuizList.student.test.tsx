@@ -60,6 +60,21 @@ describe('quizzes listing for a student', () => {
     ]);
   });
 
+  it('#1021: the last result is judged by the limit of its attempt', async () => {
+    fetchSpy.mockImplementation(async (input: RequestInfo | URL) =>
+      new URL(String(input), 'https://app').pathname === '/api/results'
+        ? json({
+            total: 1,
+            page: 0,
+            elements: [{ quizId: 'q1', percentage: 79.6, totalScore: 199, maxScore: 250, passPercent: 80, id: 'r1' }],
+          })
+        : answer(input),
+    );
+    render(remote(i18n, '/quizzes'));
+    expect(await screen.findByText(/Naposledy nesplněno, 79\s?%/)).toBeTruthy();
+    fetchSpy.mockImplementation(answer);
+  });
+
   it('has no scope switch, no create button, no state badge, and shows the last result', async () => {
     render(remote(i18n, '/quizzes?scope=mine&state=draft'));
     const link = await screen.findByRole('link', { name: 'Kosti stehna' });

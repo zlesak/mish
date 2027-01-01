@@ -150,7 +150,6 @@ const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
   if (path === '/api/quizzes/new1/with-answers' && gone) return problem(404, 'NOT_FOUND');
   if (path === '/api/quizzes/new1/with-answers' && readStatus) return problem(readStatus, 'INTERNAL_ERROR');
   if (path === '/api/quizzes/new1/with-answers') return json(stored ?? createdQuiz('new1', {}));
-  if (path === '/api/results') return json({ elements: [], page: 0, size: 1, total: resultCount });
   if (path === '/api/quizzes/q1' && method === 'PUT') return replies.update();
   if (path === '/api/quizzes/new1' && method === 'PUT') return replies.update();
   if (path === '/api/quizzes/q1/publish') return replies.publish();
@@ -161,9 +160,6 @@ const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       : problem(404, 'NOT_FOUND');
   return problem(404, 'NOT_FOUND');
 });
-
-/** How many results the quiz q1 has. */
-let resultCount = 0;
 
 /** The state the model m2 has meanwhile got elsewhere (#580). */
 let m2State: string | null = null;
@@ -223,7 +219,6 @@ beforeEach(() => {
   modelGate = null;
   m2State = null;
   modelBare = false;
-  resultCount = 0;
   window.localStorage.setItem('mish.quizzes.editorWhole', '1');
   // A store of its own: an editor of an earlier test whose save ends late keeps writing to that test's store.
   drafts.renew();
@@ -477,13 +472,12 @@ describe('creating a quiz (#90)', () => {
       expect(described.some((id) => document.getElementById(id)?.textContent?.includes(message))).toBe(true);
     }
     expect(sent('POST', '/api/quizzes')).toHaveLength(0);
-    // Nothing is asked about attempts of a quiz that does not exist yet.
-    expect(sent('GET', '/api/results')).toHaveLength(0);
+    // A quiz that does not exist yet has no attempts to speak of.
+    expect(screen.queryByText(t('basics.passAttempts'))).toBeNull();
   });
 
-  it('#1021: changing the limit of a quiz with attempts says that they keep theirs', async () => {
+  it('#1021: changing the limit of a stored quiz says that started attempts keep theirs, results or none', async () => {
     stored = storedQuiz([single], { passPercent: 80 });
-    resultCount = 3;
     render(remote(i18n, '/quizzes/q1/edit'));
     await screen.findByRole('textbox', { name: new RegExp(`^${t('basics.name')}`) });
     const limit = field(t('basics.passPercent')) as HTMLInputElement;
