@@ -174,9 +174,8 @@ for (const scheme of ['light', 'dark'] as const)
         await page.evaluate(() => window.scrollTo(0, 1500));
         await expect(nav(page)).not.toHaveAttribute('data-floating', '');
         // The model is kept on screen above the text: smaller than at its top, once the text is read under it (#999).
-        const scene = await box(model(page));
-        expect(scene.y).toBeGreaterThanOrEqual(0);
-        expect(scene.height).toBeLessThanOrEqual(640 * 0.45);
+        await expect.poll(async () => (await box(model(page))).height).toBeLessThanOrEqual(640 * 0.45);
+        expect((await box(model(page))).y).toBeGreaterThanOrEqual(0);
         await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
         const links = nav(page).getByRole('link');
         await expect(links).toHaveCount(2);
