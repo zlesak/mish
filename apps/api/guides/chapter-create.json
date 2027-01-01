@@ -167,12 +167,12 @@
         },
         "items": [
           {
-            "content": "Označte v textu slovo, které má oblast ukázat, a zvolte v liště <b>Vložit → Oblast modelu</b> (nebo Ctrl+Shift+A).",
+            "content": "Označte v textu slovo, které má oblast ukázat, a zvolte v liště <b>Vložit → Oblast modelu</b> (nebo Ctrl+Shift+A). Bez označeného textu je položka šedá a píše, že ho máte nejdřív označit.",
             "meta": {},
             "items": []
           },
           {
-            "content": "V dialogu vyberte model, texturu a oblast a potvrďte <b>Propojit</b>. V editoru je slovo tečkovaně orámované, studentům se ukáže s barevným čtverečkem oblasti; po kliknutí se oblast v modelu zvýrazní.",
+            "content": "V dialogu vyberte model, texturu a oblast (jediný model nebo jediná textura jsou už vybrané) a potvrďte <b>Propojit</b>. V editoru je slovo tečkovaně orámované, studentům se ukáže s barevným čtverečkem oblasti; po kliknutí se oblast v modelu zvýrazní.",
             "meta": {},
             "items": []
           }

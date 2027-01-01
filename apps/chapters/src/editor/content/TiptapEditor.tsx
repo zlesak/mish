@@ -284,7 +284,9 @@ export function TiptapEditor({
         const link = areaLink && !atom ? findAreaLink(editor, pos, areaLink) : null;
         // To another subchapter if need be (CH-060).
         const chain = editor.chain().focus().setMeta(partsKey, { move: true });
-        (atom ? chain.setNodeSelection(pos) : chain.setTextSelection(link ?? pos + 1)).scrollIntoView().run();
+        // A table or a list starts with no line of its own: the caret goes to its first one, so a command works there.
+        const start = () => Selection.near(editor.state.doc.resolve(pos + 1)).from;
+        (atom ? chain.setNodeSelection(pos) : chain.setTextSelection(link ?? start())).scrollIntoView().run();
       },
       showBlock: (blockId) => {
         if (!editor) return;
@@ -585,7 +587,8 @@ export function TiptapEditor({
     },
     {
       id: 'areaLink',
-      label: t('editor.toolbar.areaLink'),
+      // Greyed out, it says why.
+      label: editor && canLinkArea(editor) ? t('editor.toolbar.areaLink') : t('editor.toolbar.areaLinkNeedsText'),
       // extensions.ts binds Mod-Shift-a; the menu shows it (DEVCR-M3-14 NIT 2: it was on the old button only).
       shortcut: 'Mod+Shift+A',
       pressed: areaActive,

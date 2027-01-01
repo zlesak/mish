@@ -376,7 +376,9 @@
       "close": "Close",
       "titlePlain": "Publish the chapter",
       "confirmPlain": "Publish",
-      "warnings": "{count, plural, one {The check found # warning.} other {The check found # warnings.}}"
+      "warnings": "{count, plural, one {The check found # warning.} other {The check found # warnings.}}",
+      "withoutModel": "These subchapters have no model of their own and will show the chapter’s default model: {titles}.",
+      "quoted": "“{title}”"
     },
     "conflict": {
       "title": "The chapter has changed meanwhile",
@@ -470,7 +472,8 @@
       "insert": "Insert",
       "more": "More",
       "tableTools": "Table tools",
-      "on": "on"
+      "on": "on",
+      "areaLinkNeedsText": "Model area – select text first"
     },
     "caption": {
       "table": "Table caption",
@@ -689,6 +692,18 @@
       "menuOf": "Options: {row}",
       "outline": "Outline",
       "warned": "Warning"
+    },
+    "unpublish": {
+      "open": "Unpublish",
+      "title": "Unpublish the chapter?",
+      "text": "Students will no longer see the chapter “{name}” or its quizzes. Access stays and applies again once you publish it.",
+      "unsaved": "Unsaved changes stay in the editor; save them with Save draft.",
+      "back": "Back",
+      "confirm": "Unpublish",
+      "pending": "Unpublishing…",
+      "done": "The chapter is no longer published",
+      "failed": "The chapter could not be unpublished",
+      "unknown": "We could not find out whether the chapter was unpublished"
     }
   },
   "owner": {

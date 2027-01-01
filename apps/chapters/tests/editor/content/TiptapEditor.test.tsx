@@ -1204,13 +1204,13 @@ describe('Tiptap adapter', () => {
     await openMenu(u, t('editor.toolbar.insert'));
     const items = screen.getAllByRole('menuitem', { hidden: true }).map(menuItemName);
     expect(items).toEqual(
-      ['table', 'image', 'codeBlock', 'quote', 'areaLink'].map((name) => t(`editor.toolbar.${name}`)),
+      ['table', 'image', 'codeBlock', 'quote', 'areaLinkNeedsText'].map((name) => t(`editor.toolbar.${name}`)),
     );
     // The area link's shortcut (bound in extensions.ts) is part of its label and name (M3-14 NIT 2), so the visible
     // text and the accessible name stay one text (axe label-content-name-mismatch).
     const areaLink = screen.getByRole('menuitem', {
       hidden: true,
-      name: `${t('editor.toolbar.areaLink')} (Ctrl+Shift+A)`,
+      name: `${t('editor.toolbar.areaLinkNeedsText')} (Ctrl+Shift+A)`,
     });
     // The area link needs a selection.
     expect(areaLink.getAttribute('aria-disabled')).toBe('true');
@@ -1387,5 +1387,57 @@ describe('#756: a change not reported yet', () => {
     expect(onChange).not.toHaveBeenCalled();
     act(() => void window.dispatchEvent(new Event('beforeunload', { cancelable: true })));
     expect(onChange).toHaveBeenCalledOnce();
+  });
+});
+
+describe('the place a finding leads to, and what cannot be used', () => {
+  const cell = (type: 'tableHeader' | 'tableCell') => ({ type, content: [{ type: 'paragraph' }] });
+  /** A table without a row of headings, after a line of text. */
+  const table: ChapterContent = {
+    blocks: [
+      { id: 'p1', type: 'paragraph', data: { text: 'Text.' } },
+      {
+        id: 't1',
+        type: 'table',
+        data: {
+          withHeadings: false,
+          content: [
+            ['a', 'b'],
+            ['c', 'd'],
+          ],
+        },
+      },
+    ],
+  };
+
+  it('"Přejít" at a table puts the caret in its first cell, so "Řádek záhlaví" works', async () => {
+    const { ref } = mount({ initial: table });
+    await ready();
+    act(() => ref.current!.focusBlock('t1'));
+    const { $from } = tiptap().state.selection;
+    expect($from.parent.isTextblock).toBe(true);
+    expect($from.node(-1).type.name).toBe(cell('tableCell').type);
+    await frames();
+    expect(document.activeElement).toBe(tiptap().view.dom);
+    await choose(userEvent.setup(), t('editor.toolbar.tableTools'), t('editor.toolbar.headerRow'));
+    expect((await ref.current!.save()).blocks[1]).toMatchObject({ data: { withHeadings: true } });
+  });
+
+  it('"Oblast modelu" says why it cannot be used, and drops the reason once text is selected', async () => {
+    mount();
+    await ready();
+    const u = userEvent.setup();
+    await openMenu(u, t('editor.toolbar.insert'));
+    const grey = screen.getByRole('menuitem', {
+      hidden: true,
+      name: `${t('editor.toolbar.areaLinkNeedsText')} (Ctrl+Shift+A)`,
+    });
+    expect(grey.getAttribute('aria-disabled')).toBe('true');
+    await closeMenu(u);
+    select('chocholík');
+    await openMenu(u, t('editor.toolbar.insert'));
+    expect(
+      screen.getByRole('menuitem', { hidden: true, name: `${t('editor.toolbar.areaLink')} (Ctrl+Shift+A)` }),
+    ).toBeTruthy();
   });
 });

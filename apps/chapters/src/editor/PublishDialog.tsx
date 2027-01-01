@@ -46,6 +46,20 @@ export interface PublishDialogProps {
 export function PublishDialog(props: PublishDialogProps) {
   const { published, warnings, sentence, choice, refusal, readers } = props;
   const { t } = useTranslation('chapters');
+  // Subchapters that show the chapter's model are named together in one warning, not each in its own.
+  const withoutModel = warnings.filter((f) => f.code === 'SUBCHAPTER_WITHOUT_MODEL');
+  const said = (withoutModel.length > 1 ? warnings.filter((f) => !withoutModel.includes(f)) : warnings).map((f) => ({
+    key: `${f.code}-${f.blockId ?? ''}-${JSON.stringify(f.params ?? {})}`,
+    text: sentence(f),
+  }));
+  if (withoutModel.length > 1) {
+    const titles = withoutModel
+      .map((f) =>
+        t('editor.publishDialog.quoted', { title: String(f.params?.['title'] || t('editor.models.untitled')) }),
+      )
+      .join(', ');
+    said.unshift({ key: 'SUBCHAPTER_WITHOUT_MODEL', text: t('editor.publishDialog.withoutModel', { titles }) });
+  }
   return (
     <LazyDialog
       isOpen={props.isOpen}
@@ -99,11 +113,12 @@ export function PublishDialog(props: PublishDialogProps) {
       )}
     >
       {/* The count is said even where the list is too long to be read with it (#681). */}
+      {/* As many as the check panel counts: each subchapter, though the sentence about them is said once. */}
       {warnings.length > 0 ? <p>{t('editor.publishDialog.warnings', { count: warnings.length })}</p> : null}
       {warnings.length > 0 ? (
         <ul className={styles.dialogList}>
-          {warnings.map((f) => (
-            <li key={`${f.code}-${f.blockId ?? ''}-${JSON.stringify(f.params ?? {})}`}>{sentence(f)}</li>
+          {said.map(({ key, text }) => (
+            <li key={key}>{text}</li>
           ))}
         </ul>
       ) : null}
