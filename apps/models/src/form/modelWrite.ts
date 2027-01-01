@@ -131,7 +131,8 @@ function notLookedUp({ press, memory, page, at }: Save, error: unknown) {
   // So this is not "could not be saved": the result of the publish is still not known.
   page.dispatch({ type: 'saveStopped' });
   // An earlier save without an answer that could not be read stays unaccounted for (as in `storeItem`).
-  const unread = memory.lostRef.current !== undefined && failureOutcome(error) !== 'refused';
+  const processing = isApiError(error) && error.code === 'MODEL_PROCESSING';
+  const unread = memory.lostRef.current !== undefined && (processing || failureOutcome(error) !== 'refused');
   const told = { failure: failureOf(error, false, unread), sent: false };
   if (!unanswered) return page.isOpen() ? page.sayNotSaved(error) : page.toasts.warnNotSaved(told);
   page.dispatch({ type: 'publishUnanswered', version: unanswered.version, known: false });

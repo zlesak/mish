@@ -125,6 +125,22 @@ describe('useLocalDraft', () => {
     expect(store.data.get('u1:chapter:c1')?.body).toEqual({ text: 'ab' });
   });
 
+  it('#1050: keep of a saved text finds the copy a newer editor set aside and replaces it there', async () => {
+    const store = createMemoryStore();
+    const moved = { store, id: 'c1', server: { version: 1, updated: null }, offerEnabled: false };
+    const { rerender, unmount } = render(<Harness store={store} current={{ text: 'a' }} dirty offerEnabled={false} />);
+    const pressed = api;
+    rerender(<Harness {...moved} current={{ text: 'ab' }} dirty />);
+    await act(async () => {});
+    unmount();
+    await act(async () => {});
+    render(<Harness {...moved} offerEnabled current={START} dirty={false} />);
+    await waitFor(() => expect([...store.data.keys()]).toEqual([`u1:chapter:c1~${NOW}`]));
+    await act(async () => expect(await pressed.keep({ id: 'c1', version: 2 })).toBe(true));
+    expect([...store.data.keys()]).toEqual([`u1:chapter:c1~${NOW}`]);
+    expect(store.data.get(`u1:chapter:c1~${NOW}`)).toMatchObject({ baseVersion: 2, body: { text: 'ab' } });
+  });
+
   it('NAV-007: writes nothing without a user id', async () => {
     const store = createMemoryStore();
     render(<Harness store={store} current={{ text: 'a' }} dirty sub={undefined} />);

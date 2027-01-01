@@ -383,7 +383,7 @@ export function useLocalDraft<T>(options: UseLocalDraftOptions<T>): LocalDraft {
 
   // A save that moved the text to its new item (#1050) may end with the `keep` or `clear` of a render before the move.
   const latestKey = () => (storedRef.current.sub === sub && storedRef.current.key) || key;
-  /** The last `keep` of a saved text failed: the moved record may be all there is of it, so `clear` leaves it. */
+  /** A `keep` of a saved text failed: the moved record may be all there is of it, so `clear` leaves it. */
   const unkeptRef = useRef(false);
 
   /** Removes the moved record if this editor wrote it; one of another tab stays. */
@@ -514,7 +514,6 @@ export function useLocalDraft<T>(options: UseLocalDraftOptions<T>): LocalDraft {
       const { dirty: unsaved, now } = latestRef.current;
       // An open editor goes on as its render has it; one that was left has its text where the latest one put it.
       const own = leftAtRef.current === undefined ? key : latestKey();
-      if (saved) unkeptRef.current = true;
       if (!store || !key || !own || closedRef.current || !unsaved) return false;
       try {
         const left = leftAtRef.current !== undefined;
@@ -566,13 +565,13 @@ export function useLocalDraft<T>(options: UseLocalDraftOptions<T>): LocalDraft {
           ];
         });
         if (!stored) return false;
-        unkeptRef.current = false;
         // A "new" editor opened meanwhile offers the old text: saving it there would create it twice.
         const { from, at, record } = stored;
         if (from !== at) for (const told of changed) told(from);
         else for (const told of changed) told(at, record);
         return true;
       } catch (error) {
+        if (saved) unkeptRef.current = true;
         logDraftFailure('write', error);
         return false;
       }
