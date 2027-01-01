@@ -273,6 +273,7 @@ export class ResultsService {
         userId: 1,
         name: 1,
         percentage: 1,
+        passPercent: 1,
         created: 1,
         attemptNumber: 1,
         completion: 1,

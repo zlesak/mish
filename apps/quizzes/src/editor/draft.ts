@@ -3,7 +3,15 @@
 // quiz are not here: `check.ts` asks `@mish/quiz-core` (validateQuiz, checkQuizForPublish), so the editor holds no
 // copy of them. This file only keeps the data in a shape a form can edit: numbers as the text typed in the field, a
 // matching question as rows of pairs, an ordering question as its items in the author's (correct) order.
-import { maxScore, newQuestion, normalizeQuiz, type QuestionInput, type QuestionType } from '@mish/quiz-core';
+import {
+  maxScore,
+  newQuestion,
+  normalizeQuiz,
+  PASS_PERCENT_DEFAULT,
+  passPercentOf,
+  type QuestionInput,
+  type QuestionType,
+} from '@mish/quiz-core';
 import type { QuestionWithKey, QuizInput, QuizWithAnswers } from '@mish/api-client/quizzes';
 
 /** An option, an ordering item, a matching side or an accepted answer; `id` is the `itemId` (a temporary one when new). */
@@ -52,6 +60,8 @@ export interface Draft {
   /** As typed; empty = unlimited (R44). */
   maxAttempts: string;
   showCorrectAnswers: boolean;
+  /** Per cent as typed, 1–100. */
+  passPercent: string;
   questions: DraftQuestion[];
 }
 
@@ -107,6 +117,7 @@ export function emptyDraft(): Draft {
     timeLimit: '0',
     maxAttempts: '',
     showCorrectAnswers: false,
+    passPercent: String(PASS_PERCENT_DEFAULT),
     questions: [createQuestion('SINGLE_CHOICE')],
   };
 }
@@ -186,6 +197,7 @@ export function fromQuiz(quiz: QuizWithAnswers): Draft {
     timeLimit: String(quiz.timeLimit),
     maxAttempts: quiz.maxAttempts == null ? '' : String(quiz.maxAttempts),
     showCorrectAnswers: quiz.showCorrectAnswers,
+    passPercent: String(passPercentOf(quiz.passPercent)),
     questions: quiz.questions.map(fromStored),
   };
 }
@@ -207,6 +219,8 @@ export function toInput(draft: Draft): QuizInput {
     timeLimit: whole(draft.timeLimit),
     maxAttempts: maxAttempts === '' ? null : whole(maxAttempts),
     showCorrectAnswers: draft.showCorrectAnswers,
+    // A copy kept in the browser before the field existed has none.
+    passPercent: whole(draft.passPercent ?? String(PASS_PERCENT_DEFAULT)),
     questions: draft.questions.map(questionInput),
   };
 }

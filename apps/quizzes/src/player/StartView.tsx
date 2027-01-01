@@ -7,7 +7,7 @@ import { Button, linkButtonClass } from '@mish/ui/button';
 import { StatusBadge } from '@mish/ui/status-badge';
 import type { RemotePageProps } from '@mish/mf-config/contract';
 import type { ProblemFieldError, QuickQuiz } from '@mish/api-client/quizzes';
-import { PASS_PERCENT } from '../common/grade';
+import { passPercentOf } from '@mish/quiz-core';
 import styles from './Player.module.css';
 
 export function StartView({
@@ -58,7 +58,7 @@ export function StartView({
           </div>
           <div>
             <dt>{t('detail.params.pass')}</dt>
-            <dd>{t('detail.params.passValue', { percent: format.percentage(PASS_PERCENT) })}</dd>
+            <dd>{t('detail.params.passValue', { percent: format.percentage(passPercentOf(quiz.passPercent)) })}</dd>
           </div>
           <div>
             <dt>{t('detail.params.attempts')}</dt>

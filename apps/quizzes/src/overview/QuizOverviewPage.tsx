@@ -214,7 +214,9 @@ function Overview({
         </div>
         <div className={styles.stat}>
           <dt>{t('overview.summary.average')}</dt>
-          <dd>{overview.averagePercentage === null ? '–' : percent(overview.averagePercentage)}</dd>
+          <dd>
+            {overview.averagePercentage === null ? '–' : format.percentage(overview.averagePercentage, { score: {} })}
+          </dd>
         </div>
       </dl>
       <p>

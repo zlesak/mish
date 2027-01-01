@@ -112,7 +112,9 @@ export default function QuizSection({ chapterId }: { chapterId: string }) {
                   {t('reader.quizzes.latest')}{' '}
                   <a href={`${QUIZZES}/results/${encodeURIComponent(result.id)}`}>
                     {t('reader.quizzes.score', {
-                      percentage: format.percentage(result.percentage, { wholeDown: true }),
+                      percentage: format.percentage(result.percentage, {
+                        score: { passPercent: result.passPercent ?? 60 },
+                      }),
                       score: result.totalScore,
                       max: result.maxScore,
                     })}

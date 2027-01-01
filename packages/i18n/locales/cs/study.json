@@ -23,12 +23,12 @@
     "areaAction": "Otevřít model",
     "linkLabel": "{action}: {name}",
     "emptyNone": "Až dokončíte první kvíz, objeví se tu tipy, co si případně zopakovat.",
-    "emptyGood": "Ve všech kvízech jste naposledy dosáhli aspoň {threshold}. Teď tu není nic, co by bylo potřeba zopakovat.",
+    "emptyGood": "Ve všech kvízech jste naposledy dosáhli hranice splnění. Teď tu není nic, co by bylo potřeba zopakovat.",
     "emptyNoTip": "Konkrétní tip zatím nemáme, ale níže vidíte kvízy, ke kterým se vyplatí vrátit."
   },
   "weak": {
     "title": "Kvízy, ke kterým se vyplatí vrátit",
-    "intro": "Poslední výsledek v těchto kvízech byl pod {threshold}. Počítá se vždy ten poslední, takže další pokus to může změnit.",
+    "intro": "Poslední výsledek v těchto kvízech nedosáhl hranice splnění. Počítá se vždy ten poslední, takže další pokus to může změnit.",
     "result": "Poslední výsledek: {percentage}",
     "areas": "Oblasti k procvičení: {areas}",
     "area": "{area} (model {model})",

@@ -99,7 +99,7 @@
       "id": "p13",
       "type": "paragraph",
       "data": {
-        "text": "V přehledu kvízu zvolte <b>Výsledky jednotlivých studentů</b>. Tabulka má za každého studenta jeden řádek: poslední a nejlepší výsledek s hodnocením slovem (<i>Výborně</i>, <i>Dobrá práce</i>, <i>Splněno</i> nebo <i>Nesplněno</i>), počet pokusů a čas posledního odevzdání. Hledá se podle jména, řadit jde podle jména, času nebo výsledku. Kliknutím na jméno se řádek rozbalí a ukáže pokusy, které jde otevřít."
+        "text": "V přehledu kvízu zvolte <b>Výsledky jednotlivých studentů</b>. Tabulka má za každého studenta jeden řádek: poslední a nejlepší výsledek s hodnocením slovem (<i>Výborně</i>, <i>Dobrá práce</i>, <i>Splněno</i> nebo <i>Nesplněno</i>), počet pokusů a čas posledního odevzdání. Nejlepší je splněný pokus před nesplněným, potom ten s vyššími procenty. Hledá se podle jména, řadit jde podle jména, času nebo výsledku. Kliknutím na jméno se řádek rozbalí a ukáže pokusy, které jde otevřít."
       }
     },
     {

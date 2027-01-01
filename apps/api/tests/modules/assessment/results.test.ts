@@ -524,6 +524,25 @@ describe('the erasure port (#110, R49, DEVCR-M3-5 NIT-3)', () => {
 
 // ----------------------------------------------------------------------------------- AN-032: areas only where R47 shows
 
+describe('AssessmentPublicApi.passedResults (ASM-075): an own result judged by the limit of its attempt', () => {
+  it('passes on the limit, fails above the quiz it was changed to, and says nothing of another user', async () => {
+    const api = () => h.app.get(AssessmentPublicApi, { strict: false });
+    const principal = (sub: string) => ({ sub, roles: new Set(['student' as const]) });
+    await takeQuiz('quiz-1');
+    const pick = [{ quizId: 'quiz-1', attempt: 1 }];
+    const stored = (await results().findOne({ quizId: 'quiz-1' }))!;
+    expect(stored.passPercent).toBe(60);
+    expect([...(await api().passedResults(principal('bart'), pick))]).toEqual([
+      ['quiz-1', { passed: true, passPercent: 60 }],
+    ]);
+    await results().updateOne({ _id: stored._id }, { $set: { totalScore: 92, maxScore: 100, passPercent: 95 } });
+    expect([...(await api().passedResults(principal('bart'), pick))]).toEqual([
+      ['quiz-1', { passed: false, passPercent: 95 }],
+    ]);
+    expect([...(await api().passedResults(principal('bert'), pick))]).toEqual([]);
+  });
+});
+
 describe('AssessmentPublicApi.revealedTextureQuestions (AN-032, S8): the texture questions of an own result, only where it may show the key', () => {
   const api = () => h.app.get(AssessmentPublicApi, { strict: false });
   const principal = (sub: string) => ({ sub, roles: new Set(['student' as const]) });
@@ -767,6 +786,14 @@ describe('overview (ASM-060, #56)', () => {
     expect((await get('/api/results/overview?quizId=quiz-1', carol)).status).toBe(200);
     expect((await get('/api/results/overview?quizId=nobody-knows', carol)).status).toBe(404);
     expect((await get('/api/results/overview', carol)).status).toBe(400);
+  });
+
+  it('ASM-060: the limit of the stored result decides the band of the number it shows', async () => {
+    await ownerEvent('quiz-1', 'alice', 1);
+    await takeQuiz('quiz-1', bart, 1);
+    await results().updateMany({}, { $set: { percentage: 59.6, passPercent: 50 } });
+    const o = (await get('/api/results/overview?quizId=quiz-1', alice)).body;
+    expect(o.distribution[6]).toMatchObject({ fromPercent: 60, count: 1 });
   });
 
   it("ASM-060 (#383): only students count – the owner's, an admin's and a student-teacher's trial attempts are left out", async () => {

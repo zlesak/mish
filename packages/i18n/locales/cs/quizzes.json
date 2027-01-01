@@ -122,7 +122,8 @@
       "created": "Vytvořeno",
       "updated": "Aktualizováno",
       "pass": "Splnění",
-      "passValue": "od {percent}"
+      "passValue": "od {percent}",
+      "passNext": "(nové pokusy od {percent})"
     },
     "start": {
       "button": "Spustit kvíz",
