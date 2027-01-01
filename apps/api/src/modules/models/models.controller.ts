@@ -1,15 +1,10 @@
 import { Body, Controller, Delete, Get, HttpCode, Inject, Post, Put, Query, Req, Res } from '@nestjs/common';
 import type { Request, Response } from 'express';
-import { ObjectId } from 'mongodb';
 import { z } from 'zod';
 import {
-  AuditLog,
-  conditionHolds,
   CurrentPrincipal,
   IDEMPOTENT_REPLAY_HEADER,
-  KIT_AUDIT,
   KIT_CONFIG,
-  KIT_MONGO,
   ListFilter,
   LoadedResource,
   Operation,
@@ -21,10 +16,7 @@ import {
   type Principal,
   type ResourceFacts,
 } from '@mish/service-kit';
-import type { MongoClient } from 'mongodb';
 import { operationLocation, type OperationView } from '../operations';
-import { sendDownload } from '../../shared/send-download';
-import { fileInfo, openDownload } from './file-store';
 import {
   idSchema,
   impactInputSchema,
@@ -32,16 +24,16 @@ import {
   modelInputSchema,
   modelUpdateSchema,
   ownerChangeSchema,
-  previousFileIds,
   toModelView,
   toQuickModelView,
-  UPLOADS_COLLECTION,
   versionInputSchema,
   type ImpactInput,
   type ModelDocument,
   type ModelInput,
   type ModelUpdate,
 } from './model';
+import { ModelFileAccess } from './model-file-access';
+import { ModelImpactPreview } from './model-impact-preview';
 import { ModelLoader } from './model.loader';
 import { ModelsService } from './models.service';
 import { PicturesService } from './pictures/pictures.service';
@@ -56,22 +48,6 @@ const invalid = (issues: readonly z.core.$ZodIssue[]) =>
 export const idsSchema = z.array(idSchema).min(1).max(20);
 export const deleteQuerySchema = z.object({ version: z.coerce.number().int().min(1) });
 
-/** FILE-016/017/018: `attachment`, an ASCII fallback without quotes and the exact name in `filename*` (RFC 5987). */
-export function contentDisposition(name: string | null): string {
-  if (name === null || name === '') return 'attachment';
-  const ascii = name.replace(/[^\x20-\x7e]/g, '_').replace(/["\\]/g, '_');
-  const encoded = encodeURIComponent(name).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
-  return `attachment; filename="${ascii}"; filename*=UTF-8''${encoded}`;
-}
-
-const CONTENT_TYPES: Readonly<Record<string, string>> = {
-  glb: 'model/gltf-binary',
-  obj: 'model/obj',
-  jpeg: 'image/jpeg',
-  png: 'image/png',
-  csv: 'text/csv; charset=utf-8',
-};
-
 /** docs/api/model.yaml. Static paths (`uploads`, `pictures`, `batch`) are declared before `:modelId` (Nest matches in order). */
 @Controller('models')
 export class ModelsController {
@@ -79,8 +55,8 @@ export class ModelsController {
     private readonly models: ModelsService,
     private readonly uploads: UploadsService,
     private readonly pictures: PicturesService,
-    @Inject(KIT_MONGO) private readonly mongo: MongoClient,
-    @Inject(KIT_AUDIT) private readonly audit: AuditLog,
+    private readonly files: ModelFileAccess,
+    private readonly impactPreview: ModelImpactPreview,
     @Inject(KIT_CONFIG) private readonly config: AppConfig,
   ) {}
 
@@ -257,7 +233,7 @@ export class ModelsController {
     @Body(new ZodBody(impactInputSchema)) body: ImpactInput,
     @CurrentPrincipal() principal: Principal,
   ) {
-    return unwrap(await this.models.previewImpact(resource.entity as ModelDocument, body, principal));
+    return unwrap(await this.impactPreview.preview(resource.entity as ModelDocument, body, principal));
   }
 
   /**
@@ -271,30 +247,7 @@ export class ModelsController {
     @Req() req: Request,
     @Res() res: Response,
   ): Promise<void> {
-    const doc = resource.entity as ModelDocument;
-    const id = doc._id.toHexString();
-    const pictureId = idSchema.safeParse(req.params['pictureId']);
-    if (!pictureId.success)
-      throw new ProblemException({ code: 'REQUEST_INVALID', errors: [{ parameter: 'pictureId', code: 'PATTERN' }] });
-    const picture = doc.picture?.id === pictureId.data ? await this.pictures.get(pictureId.data, id) : null;
-    if (picture === null) {
-      this.audit.record({
-        action: 'download',
-        outcome: 'denied',
-        entity: { type: 'model', id, name: doc.name },
-        reason: 'NOT_FOUND',
-        permissions: ['model.read-published', 'model.read-draft'],
-      });
-      throw new ProblemException({ code: 'NOT_FOUND' });
-    }
-    res.status(200);
-    res.setHeader('Content-Type', picture.contentType);
-    res.setHeader('Content-Length', String(picture.bytes));
-    res.setHeader('Content-Disposition', 'inline');
-    res.setHeader('X-Content-Type-Options', 'nosniff');
-    res.setHeader('ETag', `"${picture.sha256}"`);
-    res.setHeader('Cache-Control', 'private, max-age=31536000, immutable');
-    sendDownload(this.pictures.openDownload(picture._id), res);
+    await this.files.picture(resource, req.params['pictureId'], res);
   }
 
   /**
@@ -315,51 +268,6 @@ export class ModelsController {
     @Req() req: Request,
     @Res() res: Response,
   ): Promise<void> {
-    const doc = resource.entity as ModelDocument;
-    const fileId = idSchema.safeParse(req.params['fileId']);
-    // FILE-014: refused before the store is touched.
-    if (!fileId.success)
-      throw new ProblemException({ code: 'REQUEST_INVALID', errors: [{ parameter: 'fileId', code: 'PATTERN' }] });
-    const current = doc.fileIds.includes(fileId.data);
-    const older = !current && previousFileIds(doc).includes(fileId.data);
-    const olderAllowed =
-      older &&
-      (principal.roles.has('teacher') ||
-        principal.roles.has('admin') ||
-        conditionHolds('attempt-snapshot', principal, resource));
-    const allowed = current || olderAllowed;
-    const info = allowed ? await fileInfo(this.mongo.db(), new ObjectId(fileId.data)) : null;
-    if (info === null) {
-      this.audit.record({
-        action: 'download',
-        outcome: 'denied',
-        entity: { type: 'model', id: doc._id.toHexString(), name: doc.name },
-        reason: allowed ? 'NOT_FOUND' : older ? 'FILE_NOT_IN_SNAPSHOT' : 'FILE_NOT_IN_MODEL',
-        permissions: ['model.read-published', 'model.read-draft', 'model.read-previous-tree'],
-      });
-      throw new ProblemException({ code: 'NOT_FOUND' });
-    }
-    const node = current
-      ? findNode(doc.files, fileId.data)
-      : (doc.previousTrees ?? []).map((t) => findNode(t.files, fileId.data)).find((n) => n !== undefined);
-    const meta = (info.metadata ?? {}) as { sha256?: string };
-    const upload = await this.mongo
-      .db()
-      .collection(UPLOADS_COLLECTION)
-      .findOne<{ fileType?: string; sha256?: string }>({ _id: info._id });
-    const sha = meta.sha256 ?? upload?.sha256;
-    res.status(200);
-    res.setHeader('Content-Type', CONTENT_TYPES[upload?.fileType ?? ''] ?? 'application/octet-stream');
-    res.setHeader('Content-Length', String(info.length));
-    res.setHeader('Content-Disposition', contentDisposition(node?.name ?? null));
-    if (sha !== undefined) res.setHeader('ETag', `"${sha}"`);
-    res.setHeader('Cache-Control', 'private, max-age=31536000, immutable');
-    sendDownload(openDownload(this.mongo.db(), info._id as ObjectId), res);
+    await this.files.file(resource, principal, req.params['fileId'], res);
   }
-}
-
-function findNode(tree: ModelDocument['files'], id: string): { name: string | null } | undefined {
-  const walk = (n: NonNullable<ModelDocument['files']>): { name: string | null } | undefined =>
-    n.id === id ? n : n.relatedFiles.map(walk).find((x) => x !== undefined);
-  return tree === null ? undefined : walk(tree);
 }
