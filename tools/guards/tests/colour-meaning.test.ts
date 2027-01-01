@@ -3,6 +3,8 @@
 // two colours from @mish/tokens, which the global style sheet and the rings of their own complete with the inner line.
 import { globSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { contrastRatio } from '../../../packages/tokens/src/wcag';
+import { tokenValues } from '../../../packages/tokens/generated/tokens';
 import { inRepo } from '../src/repo';
 
 const RED =
@@ -80,4 +82,104 @@ describe('the focus ring has two lines', () => {
     );
     expect(half).toEqual([]);
   });
+});
+
+type Token = keyof (typeof tokenValues)['light'];
+const modes = ['light', 'dark'] as const;
+const colour = (mode: (typeof modes)[number], name: string) => String(tokenValues[mode][`color-${name}` as Token]);
+const ruleOf = (file: string, selector: string) =>
+  rules(read(file)).find((rule) => rule.selector.replaceAll(/\s+/g, ' ') === selector)?.body ?? '';
+/** The colour token a declaration of the rule uses. */
+const used = (body: string, property: string) =>
+  new RegExp(`(?<![-\\w])${property}:[^;]*var\\(--mish-color-([a-z-]+)\\)`).exec(body)?.[1] ?? '';
+
+/**
+ * Rings the inner line of the global style does not reach (drawn by a box around the focused control, for an active
+ * option, or by an element with a shadow of its own), left with one line: the app's own surfaces under each.
+ */
+const ONE_LINE: Record<string, readonly string[]> = {
+  'packages/3d-viewer/src/react/SpecimenPanel.module.css: .option[data-active]': ['surface', 'surface-tint', 'info-bg'],
+  'packages/3d-viewer/src/react/SpecimenPanel.module.css: .textureOption:has(:focus-visible)': [
+    'surface',
+    'surface-tint',
+    'info-bg',
+  ],
+  'packages/3d-viewer/src/react/SpecimenPanel.module.css: .row:focus-visible': ['surface'],
+  'apps/quizzes/src/editor/Editor.module.css: .areaOption[data-active]': ['surface', 'surface-tint', 'info-bg'],
+  'apps/shell/src/dashboard/Dashboard.module.css: .grid .act a:focus-visible::after': ['surface', 'surface-sunken'],
+  'apps/shell/src/profile/ProfilePage.module.css: .segment:has(input:focus-visible)': ['bg', 'surface'],
+};
+
+describe('a ring of one line stands on a ground that is given', () => {
+  it('every ring the global inner line does not reach has its own, or is listed with its grounds', () => {
+    const bare = sources
+      .filter((file) => file.endsWith('.css'))
+      .flatMap((file) =>
+        rules(read(file))
+          .filter(
+            ({ selector, body }) =>
+              /(:has\(.*focus|focus-visible[^,]*::|\[data-active\])/.test(selector) &&
+              /outline:[^;]*--mish-color-/.test(body) &&
+              !/box-shadow:[^;]*--mish-shadow-focus/.test(body),
+          )
+          .map(({ selector }) => `${file}: ${selector.replaceAll(/\s+/g, ' ')}`),
+      )
+      .filter((place) => !(place in ONE_LINE));
+    expect(bare).toEqual([]);
+  });
+
+  it.each(Object.entries(ONE_LINE))('%s has 3:1 on what is under it', (place, grounds) => {
+    const [file, selector] = place.split(': ') as [string, string];
+    expect(ruleOf(file, selector)).toContain('--mish-color-focus');
+    for (const mode of modes)
+      for (const ground of grounds)
+        expect(contrastRatio(colour(mode, 'focus'), colour(mode, ground)), `${mode} ${ground}`).toBeGreaterThanOrEqual(
+          3,
+        );
+  });
+});
+
+it('the handle of a side panel, half over the scene, has two lines', () => {
+  const file = 'packages/remote-kit/src/SidePanelEdge.module.css';
+  const line = used(ruleOf(file, '.edge:not([data-quiet]) .handle:focus-visible .bulge'), 'stroke');
+  const around = used(ruleOf(file, '.edge:not([data-quiet]) .handle:focus-visible .halo'), 'stroke');
+  for (const mode of modes) {
+    // Inside, the line on the bulge's fill; towards the scene, one of the two; and the two beside each other.
+    expect(contrastRatio(colour(mode, line), colour(mode, 'bg'))).toBeGreaterThanOrEqual(3);
+    expect(
+      Math.max(...[line, around].map((name) => contrastRatio(colour(mode, name), colour(mode, 'stage')))),
+    ).toBeGreaterThanOrEqual(3);
+    expect(contrastRatio(colour(mode, line), colour(mode, around))).toBeGreaterThanOrEqual(3);
+  }
+});
+
+it('the bar of a slow step is seen on the header and on the page', () => {
+  const body = ruleOf('apps/shell/src/layout/SlowStep.module.css', '.sign:not(:empty)');
+  const line = used(body, 'border-block-start');
+  const edge = used(body, 'border-block-end');
+  for (const mode of modes)
+    for (const [one, other] of [
+      [edge, 'stage'],
+      [line, 'bg'],
+      [line, edge],
+    ] as const)
+      expect(
+        contrastRatio(colour(mode, one), colour(mode, other)),
+        `${mode}: ${one} on ${other}`,
+      ).toBeGreaterThanOrEqual(3);
+});
+
+/** Boxes of bars and lists that scroll, so cut at their edge, and hold controls whose ring lies outside them. */
+const SCROLLING: Record<string, readonly string[]> = {
+  'packages/ui/src/patterns/SaveBar/SaveBar.module.css': ['.notices', '.check'],
+  'apps/chapters/src/editor/content/editor.css': ['.mish-editor-toolbar', '.mish-editor-targets'],
+  'apps/quizzes/src/player/Player.module.css': ['.barNumbers', '.numbersScroll', '.fullScroll'],
+};
+
+it.each(Object.entries(SCROLLING))('%s leaves room for the focus ring where it cuts', (file, selectors) => {
+  for (const selector of selectors) {
+    // The first rule of the selector is its base one.
+    expect(ruleOf(file, selector), selector).toMatch(/overflow[-a-z]*:/);
+    expect(ruleOf(file, selector), selector).toMatch(/padding(-block)?: var\(--mish-space-\d+\)/);
+  }
 });

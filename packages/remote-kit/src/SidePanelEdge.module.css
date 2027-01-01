@@ -98,6 +98,11 @@
   cursor: pointer;
 }
 
+.halo {
+  fill: none;
+  stroke: none;
+}
+
 .arrow {
   position: relative;
   pointer-events: none;
@@ -107,7 +112,7 @@
   fill: var(--mish-color-surface-tint);
 }
 
-/* The ring is the bulge's own line; the transparent outline still shows where the focus is in forced colours. */
+/* The ring is the bulge's own line and a second one around it; the transparent outline still shows where the focus is in forced colours. */
 .edge:not([data-quiet]) .handle:focus-visible {
   outline: var(--mish-focus-width) solid transparent;
   box-shadow: none;
@@ -116,6 +121,12 @@
 .edge:not([data-quiet]) .handle:focus-visible .bulge {
   stroke: var(--mish-color-focus);
   stroke-width: var(--mish-focus-width);
+}
+
+/* Wider than the line over it: what shows of it is a line of the same width towards the scene. */
+.edge:not([data-quiet]) .handle:focus-visible .halo {
+  stroke: var(--mish-color-focus-halo);
+  stroke-width: calc(3 * var(--mish-focus-width));
 }
 
 /* Focused by a mouse or a finger (SidePanelEdge): no ring, the browser's included. */
@@ -135,6 +146,10 @@
 
   .edge:not([data-quiet]) .handle:focus-visible .bulge {
     stroke: highlight;
+  }
+
+  .edge:not([data-quiet]) .handle:focus-visible .halo {
+    stroke: none;
   }
   /* stylelint-enable scale-unlimited/declaration-strict-value */
 }

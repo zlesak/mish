@@ -23,6 +23,8 @@ const CONTROLS = '[data-callout-obstacle], [data-panel-content], h2';
 const CLEAR_PX = 4;
 /** The share of the handle's height, from its middle, that bulges as far as the controls begin; its ends run flat. */
 const BULGE_SHARE = 0.37;
+/** The outline of the handle's bulge, in its view box. */
+const BULGE = 'M0 0C0 22 44 25 44 55S0 88 0 110';
 
 /**
  * Where the middle of the handle goes, from the top of an edge `height` high: its middle, or the nearest place where the
@@ -361,7 +363,9 @@ export function SidePanelEdge({ labels, folded, onFold, onFocus, onBlur }: SideP
           }}
         >
           <svg aria-hidden="true" className={styles.bulge} viewBox="0 0 44 110" preserveAspectRatio="none">
-            <path d="M0 0C0 22 44 25 44 55S0 88 0 110" vectorEffect="non-scaling-stroke" />
+            {/* The focus ring's line towards the scene: the fill of the bulge over it hides its inner half. */}
+            <path className={styles.halo} d={BULGE} vectorEffect="non-scaling-stroke" />
+            <path d={BULGE} vectorEffect="non-scaling-stroke" />
           </svg>
           <svg aria-hidden="true" className={styles.arrow} viewBox="0 0 16 16" width="16" height="16">
             <path d={folded ? 'M6 3l5 5-5 5' : 'M10 3L5 8l5 5'} fill="none" stroke="currentColor" strokeWidth="2" />
