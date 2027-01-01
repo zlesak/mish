@@ -4,7 +4,8 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { I18n } from '@mish/i18n';
 import { fakeAuth, tokensFor } from '../auth';
-import { loadI18n, remote } from '../render';
+import { loadI18n, remote, testQueryClient } from '../render';
+import { QueryClient } from '@tanstack/react-query';
 import csChapters from '../../../../packages/i18n/locales/cs/chapters.json';
 import csPlayer from '../../../../packages/i18n/locales/cs/quiz-player.json';
 import enChapters from '../../../../packages/i18n/locales/en/chapters.json';
@@ -51,6 +52,12 @@ let resultsGate: Promise<void> | null = null;
 /** The reader's running attempts. */
 let running: unknown[] = [];
 let results: unknown[] | null = null;
+let attemptsStatus = 200;
+/** When set, every read of the attempts and results waits for it. */
+let readsGate: Promise<void> | null = null;
+/** An attempt the read of the running ones closes (its time was over): its result is there only after that read. */
+let closesOnRead = false;
+let closed = false;
 let resultPercentage = 60;
 let resultLimit: number | undefined;
 const json = (body: unknown, status = 200) =>
@@ -63,9 +70,21 @@ const fetchSpy = vi.fn(async (input: RequestInfo | URL) => {
     return quizzesStatus === 200
       ? json({ elements: quizzes, total: quizzesTotal ?? quizzes.length, page: 0, size: 20 })
       : json({ type: 'about:blank', title: 'Down', status: quizzesStatus, code: 'SERVICE_UNAVAILABLE' }, quizzesStatus);
-  if (url.pathname === '/api/attempts/mine') return json(running);
+  if (url.pathname === '/api/attempts/mine') {
+    if (readsGate) await readsGate;
+    if (closesOnRead) {
+      // The close takes a moment: a read of the results made beside this one does not see it.
+      await new Promise((resolve) => setTimeout(resolve, 30));
+      closed = true;
+    }
+    return attemptsStatus === 200
+      ? json(running)
+      : json({ type: 'about:blank', title: 'Down', status: 503, code: 'SERVICE_UNAVAILABLE' }, attemptsStatus);
+  }
   if (url.pathname === '/api/results') {
     if (resultsGate) await resultsGate;
+    if (readsGate) await readsGate;
+    if (closesOnRead && !closed) return json({ elements: [], total: 0, page: 0, size: 20 });
     return json({
       elements: results ?? [{ ...result, percentage: resultPercentage, passPercent: resultLimit }],
       total: 1,
@@ -108,6 +127,10 @@ afterEach(() => {
   resultPercentage = 60;
   running = [];
   results = null;
+  attemptsStatus = 200;
+  readsGate = null;
+  closesOnRead = false;
+  closed = false;
 });
 
 describe('Ověřte si znalosti', () => {
@@ -219,6 +242,62 @@ describe('#1058 beside the quiz', () => {
     for (const language of [cs, en]) {
       expect(language.chapters.reader.quizzes.teacherSees).toBe(language.player.result.teacherSees);
     }
+  });
+});
+
+describe('#1058 what is said of the reader’s attempts is what was read now', () => {
+  const noResult = () => screen.queryByText(t('reader.quizzes.noResult'));
+  const startedText = () => screen.queryByText(t('reader.quizzes.running'));
+  /** A cache that would serve what it holds for ever: only an explicit new read changes it. */
+  const keeping = () => new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
+
+  it('back on the chapter after a start: nothing from the last visit is claimed while it is read again', async () => {
+    quizzes = [quiz('q1', 'Kosti stehna')];
+    results = [];
+    const client = keeping();
+    const { unmount } = render(remote(i18n, '/chapters/c1', client));
+    await screen.findByText(t('reader.quizzes.noResult'));
+    unmount();
+    running = [{ attemptId: 'a1', quizId: 'q1' }];
+    let open: () => void = () => undefined;
+    readsGate = new Promise((resolve) => (open = resolve));
+    const again = render(remote(i18n, '/chapters/c1', client));
+    await screen.findByRole('link', { name: 'Kosti stehna' });
+    expect(noResult()).toBeNull();
+    expect(again.container.querySelector('li [data-pending]')).not.toBeNull();
+    open();
+    expect(await screen.findByText(t('reader.quizzes.running'))).toBeTruthy();
+    expect(noResult()).toBeNull();
+    again.unmount();
+    // Handed in: the started line of the last visit is not shown again.
+    running = [];
+    results = [result];
+    readsGate = new Promise((resolve) => (open = resolve));
+    render(remote(i18n, '/chapters/c1', client));
+    await screen.findByRole('link', { name: 'Kosti stehna' });
+    expect(startedText()).toBeNull();
+    open();
+    expect(await screen.findByRole('link', { name: /60\s?%/ })).toBeTruthy();
+    expect(startedText()).toBeNull();
+  });
+
+  it('attempts that cannot be read: "not filled in" is not claimed, the way to the quiz stays', async () => {
+    quizzes = [quiz('q1', 'Kosti stehna')];
+    results = [];
+    attemptsStatus = 503;
+    const { container } = render(remote(i18n, '/chapters/c1', testQueryClient()));
+    await vi.waitFor(() => expect(requests('/api/results')).toHaveLength(1));
+    await vi.waitFor(() => expect(container.querySelector('li [data-pending]')).toBeNull());
+    expect(noResult()).toBeNull();
+    expect(screen.getByRole('link', { name: 'Kosti stehna' }).getAttribute('href')).toBe('/quizzes/q1');
+  });
+
+  it('an attempt closed by the read of the running ones shows as its result, not as "not filled in"', async () => {
+    quizzes = [quiz('q1', 'Kosti stehna')];
+    closesOnRead = true;
+    render(remote(i18n, '/chapters/c1'));
+    expect(await screen.findByRole('link', { name: /60\s?%/ })).toBeTruthy();
+    expect(noResult()).toBeNull();
   });
 });
 

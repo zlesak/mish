@@ -108,9 +108,10 @@ export interface ChapterSearch {
  * the text nodes a stored Range pointed at (DEVCR-M2-8 MINOR 1). The order of occurrences does not change with that,
  * because the text does not.
  *
- * PV-11 (#53): a search snippet of the chapters listing opens the reader with `?q=`; that query is searched once
- * when the chapter is on screen, and its first occurrence in the current step (the snippet's subchapter) becomes the
- * active one. What the reader types afterwards wins; the parameter stays in the URL (a reload searches it again).
+ * PV-11 (#53), #1058: the chapters listing opens the reader with `?q=`; that query is searched once when the chapter is
+ * on screen. Its first occurrence in the current step, else the first one anywhere (its step is then shown), becomes
+ * the active one. A query the text does not have (found by the name only) starts no search. What the reader types
+ * afterwards wins; the parameter stays in the URL (a reload searches it again).
  */
 export function useChapterSearch(
   root: RefObject<Element | null>,
@@ -141,11 +142,12 @@ export function useChapterSearch(
     if (appliedUrlRef.current || !searchQuery(fromUrl) || !root.current) return;
     appliedUrlRef.current = true;
     const found = occurrencesIn(root.current, fromUrl, 'words').map(({ step }) => ({ step }));
-    const first = found.findIndex((o) => o.step === currentStep);
-    setQuery(fromUrl);
+    const here = found.findIndex((o) => o.step === currentStep);
+    // A word the text does not have (found by the name only) leaves the reader as it is.
+    setQuery(found.length > 0 ? fromUrl : '');
     setMode('words');
     setOccurrences(found);
-    setActive(first >= 0 ? first : null);
+    setActive(found.length > 0 ? Math.max(here, 0) : null);
   }, [root, fromUrl, currentStep]);
 
   const activeStep = active === null ? undefined : occurrences[active]?.step;

@@ -39,18 +39,25 @@ export default function QuizSection({ chapterId }: { chapterId: string }) {
   const note = partialNote('quizzesOnly', quizzes.data);
   // The listing's own filter; the scope in the address keeps a teacher's remembered "Moje" out (#57).
   const allHref = `${QUIZZES}?chapter=${encodeURIComponent(chapterId)}&scope=all&state=published`;
-  // One request for the latest result of every quiz of the chapter (R46 `latestPerQuiz`), not one per quiz.
-  const results = useListQuizResults(
-    { chapterId, latestPerQuiz: true, page: 0, size: MAX_RESULTS },
-    { query: { enabled: elements.length > 0 } },
-  );
-  const latest = new Map((results.data?.elements ?? []).map((result) => [result.quizId, result]));
-  // #1058: a started quiz is not "not filled in". Read again with every visit: it may be handed in meanwhile.
+  // #1058: a started quiz is not "not filled in". What is said of the reader's attempts was read in this visit: the
+  // cache of the last one may be before a start or a hand-in.
   const attempts = useListMyAttempts(
     { state: 'in-progress', size: MAX_RUNNING },
     { query: { enabled: elements.length > 0, refetchOnMount: 'always' } },
   );
-  const running = new Set((Array.isArray(attempts.data) ? attempts.data : []).map((attempt) => attempt.quizId));
+  const attemptsDone = attempts.isFetchedAfterMount || attempts.isPaused;
+  // One request for the latest result of every quiz of the chapter (R46 `latestPerQuiz`), not one per quiz. Read after
+  // the running attempts: that read closes one whose time is over, and its result is there only then.
+  const results = useListQuizResults(
+    { chapterId, latestPerQuiz: true, page: 0, size: MAX_RESULTS },
+    { query: { enabled: elements.length > 0 && attemptsDone, staleTime: 0, refetchOnMount: 'always' } },
+  );
+  const read = attemptsDone && (results.isFetchedAfterMount || results.isPaused);
+  const latest = new Map((results.data?.elements ?? []).map((result) => [result.quizId, result]));
+  const startedKnown = attempts.isSuccess;
+  const running = new Set(
+    startedKnown && Array.isArray(attempts.data) ? attempts.data.map((attempt) => attempt.quizId) : [],
+  );
   const viewer = useViewer();
   const student = !viewer.isTeacher && !viewer.isAdmin;
   // #441: once a pressed "Zkusit znovu" has brought the quizzes, the keyboard goes to the heading (after one that failed
@@ -116,34 +123,38 @@ export default function QuizSection({ chapterId }: { chapterId: string }) {
                     : t('reader.quizzes.noLimit')}
                 </span>
               </div>
-              {running.has(id) ? (
-                <p className={styles.result}>
-                  {t('reader.quizzes.running')}{' '}
-                  <a href={`${QUIZZES}/${encodeURIComponent(id)}/attempt`}>{t('reader.quizzes.resume')}</a>
-                </p>
-              ) : null}
-              {result?.id ? (
-                <p className={styles.result}>
-                  {t('reader.quizzes.latest')}{' '}
-                  <a href={`${QUIZZES}/results/${encodeURIComponent(result.id)}`}>
-                    {t('reader.quizzes.score', {
-                      percentage: format.percentage(result.percentage, {
-                        score: { passPercent: result.passPercent ?? 60 },
-                      }),
-                      score: result.totalScore,
-                      max: result.maxScore,
-                    })}
-                  </a>
-                  {result.created ? <span className={styles.meta}> · {format.date(result.created)}</span> : null}
-                </p>
-              ) : results.isSuccess && !attempts.isPending && !running.has(id) ? (
-                <p className={styles.result}>
-                  <span className={styles.meta}>{t('reader.quizzes.noResult')}</span>
-                </p>
-              ) : results.isError || running.has(id) ? null : (
-                // The result line keeps its place while the results load, so nothing below jumps when they arrive
-                // (DEVCR-M3-10 NIT-2; the perf spec measures CLS on the seed chapter, which has quizzes).
+              {!read ? (
+                // The line keeps its place while the reads run, so nothing below jumps when they arrive (DEVCR-M3-10
+                // NIT-2; the perf spec measures CLS on the seed chapter, which has quizzes).
                 <p className={`${styles.result} ${styles.pending}`} aria-hidden="true" data-pending="" />
+              ) : (
+                <>
+                  {running.has(id) ? (
+                    <p className={styles.result}>
+                      {t('reader.quizzes.running')}{' '}
+                      <a href={`${QUIZZES}/${encodeURIComponent(id)}/attempt`}>{t('reader.quizzes.resume')}</a>
+                    </p>
+                  ) : null}
+                  {result?.id ? (
+                    <p className={styles.result}>
+                      {t('reader.quizzes.latest')}{' '}
+                      <a href={`${QUIZZES}/results/${encodeURIComponent(result.id)}`}>
+                        {t('reader.quizzes.score', {
+                          percentage: format.percentage(result.percentage, {
+                            score: { passPercent: result.passPercent ?? 60 },
+                          }),
+                          score: result.totalScore,
+                          max: result.maxScore,
+                        })}
+                      </a>
+                      {result.created ? <span className={styles.meta}> · {format.date(result.created)}</span> : null}
+                    </p>
+                  ) : startedKnown && results.isSuccess && !running.has(id) ? (
+                    <p className={styles.result}>
+                      <span className={styles.meta}>{t('reader.quizzes.noResult')}</span>
+                    </p>
+                  ) : null}
+                </>
               )}
             </li>
           );

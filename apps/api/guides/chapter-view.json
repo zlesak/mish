@@ -31,7 +31,7 @@
             "items": []
           },
           {
-            "content": "Tlačítko <b>Obsah kapitoly</b> otevře seznam podkapitol a pole <b>Hledat v kapitole</b>. Hledá se ve všech podkapitolách bez ohledu na velikost písmen a diakritiku a u každé podkapitoly vidíte počet výskytů. Tlačítko <b>Další výskyt</b> nebo klávesa Enter seznam zavře a dole zůstane lišta hledání, kterou ukončíte tlačítkem <b>Ukončit hledání</b>. Seznam zavře také <b>Zavřít obsah</b> nebo klávesa Esc. Když kapitolu otevřete z výpisu, ve kterém jste hledali, hledané slovo se v textu rovnou zvýrazní.",
+            "content": "Tlačítko <b>Obsah kapitoly</b> otevře seznam podkapitol a pole <b>Hledat v kapitole</b>. Hledá se ve všech podkapitolách bez ohledu na velikost písmen a diakritiku a u každé podkapitoly vidíte počet výskytů. Tlačítko <b>Další výskyt</b> nebo klávesa Enter seznam zavře a dole zůstane lišta hledání, kterou ukončíte tlačítkem <b>Ukončit hledání</b>. Seznam zavře také <b>Zavřít obsah</b> nebo klávesa Esc. Když kapitolu otevřete z výpisu, ve kterém jste hledali, a text hledané slovo obsahuje, otevře se na jeho výskytu s lištou hledání dole.",
             "meta": {},
             "items": []
           }

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState, type ComponentType } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState, type ComponentType } from 'react';
 import { Link, useParams } from 'react-router';
 import { isApiError, useDropGone } from '@mish/api-client';
 import { useGetQuizAttemptState, useListQuizResults } from '@mish/api-client/assessment';
@@ -16,12 +16,13 @@ import { useProblemText } from '../common/problem';
 import type { PageProps } from '../common/props';
 import { SignedIn } from '../common/SignedIn';
 import { useViewer } from '../common/viewer';
+import { playerClock } from '../player/countdown';
 import { hrefs, pressOnce, START_STATE } from '../routes';
 import { TeacherActions } from './TeacherActions';
 import styles from './Detail.module.css';
 
 // A chunk that does not load leaves the page without the time; "Pokračovat" says it in the player.
-const RunningTime = lazy<ComponentType<{ remainingSeconds: number }>>(() =>
+const RunningTime = lazy<ComponentType<{ remainingSeconds: number; answeredAt: number }>>(() =>
   import('./RunningTime').catch(() => ({ default: () => null })),
 );
 
@@ -378,6 +379,8 @@ function Start({
 }) {
   const { t } = useTranslation('quizzes');
   const id = quiz.id ?? '';
+  // #1058: when the answer shown here arrived, which the time left counts from.
+  const answeredAt = useMemo(() => (attempts.dataUpdatedAt ? playerClock.now() : 0), [attempts.dataUpdatedAt]);
   // No answer of this visit yet (slow, offline, being tried again, or just published).
   if (!attempts.isFetchedAfterMount) return <Skeleton label={t('common.loading')} rows={1} variant="text" />;
   // Also while a failed read of this visit is tried again: there is nothing to say but that it has failed.
@@ -396,7 +399,7 @@ function Start({
         {typeof running.remainingSeconds === 'number' ? (
           // Its line is kept while it loads, so nothing below moves (#670).
           <Suspense fallback={<span className={styles.hint}>{'\u00a0'}</span>}>
-            <RunningTime key={running.attemptId} remainingSeconds={running.remainingSeconds} />
+            <RunningTime key={running.attemptId} remainingSeconds={running.remainingSeconds} answeredAt={answeredAt} />
           </Suspense>
         ) : null}
       </div>
