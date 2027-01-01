@@ -16,6 +16,8 @@ export interface QuizDraftState {
   pickedNames: Readonly<Record<string, string>>;
   /** The server's findings about what was sent; the next change of the draft takes them back. */
   refused: readonly EditorFinding[];
+  /** The questions whose correct area another model took away: said until one is chosen again. */
+  cleared: readonly string[];
 }
 
 export type QuizDraftAction =
@@ -23,6 +25,8 @@ export type QuizDraftAction =
   | { type: 'questionChanged'; uid: string; question: DraftQuestion }
   | { type: 'questionAdded'; question: DraftQuestion }
   | { type: 'questionRemoved'; index: number }
+  /** A removed question put back where it was. */
+  | { type: 'questionRestored'; index: number; question: DraftQuestion }
   /** `copy` goes right after the question at `index`. */
   | { type: 'questionDuplicated'; index: number; copy: DraftQuestion }
   | { type: 'questionMoved'; from: number; to: number }
@@ -43,7 +47,15 @@ export function startDraft({ quiz, restored }: { quiz?: QuizWithAnswers | undefi
   const draft = restored ?? initial;
   // A stored quiz opens with its cards closed; a new or restored one with every card open.
   const open = !quiz || restored ? draft.questions.map((q) => q.uid) : [];
-  const state: QuizDraftState = { initial, draft, expanded: new Set(open), scenes: [], pickedNames: {}, refused: [] };
+  const state: QuizDraftState = {
+    initial,
+    draft,
+    expanded: new Set(open),
+    scenes: [],
+    pickedNames: {},
+    refused: [],
+    cleared: [],
+  };
   return state;
 }
 
@@ -71,6 +83,10 @@ export function quizDraftReducer(state: QuizDraftState, action: QuizDraftAction)
       };
     case 'questionRemoved':
       return changed(state, { questions: without(questions, action.index) });
+    case 'questionRestored':
+      return changed(state, {
+        questions: [...questions.slice(0, action.index), action.question, ...questions.slice(action.index)],
+      });
     case 'questionDuplicated': {
       const after = action.index + 1;
       return {
@@ -82,6 +98,9 @@ export function quizDraftReducer(state: QuizDraftState, action: QuizDraftAction)
       return changed(state, { questions: move(questions, action.from, action.to) });
     case 'modelChosen': {
       const { uid, model } = action;
+      const held = questions.find((q) => q.uid === uid);
+      // The model it already has: nothing changes, the correct area stays.
+      if (held?.type !== 'TEXTURE_CLICK' || held.modelId === model.id) return state;
       const next = changed(state, {
         questions: questions.map((q) =>
           q.uid === uid && q.type === 'TEXTURE_CLICK' ? { ...q, modelId: model.id, textureId: '', areaId: '' } : q,
@@ -91,6 +110,7 @@ export function quizDraftReducer(state: QuizDraftState, action: QuizDraftAction)
         ...next,
         pickedNames: { ...state.pickedNames, [model.id]: model.name },
         scenes: state.scenes.includes(uid) ? state.scenes : latestScenes(state.scenes, uid),
+        cleared: held.areaId && !state.cleared.includes(uid) ? [...state.cleared, uid] : state.cleared,
       };
     }
     case 'cardToggled': {

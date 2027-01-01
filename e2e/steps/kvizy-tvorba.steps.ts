@@ -358,8 +358,9 @@ Then('je kurzor v hlavičce otázky {int}', async ({ page }, n: number) => {
 });
 
 When('klávesnicí odstraní otázku {int}', async ({ page }, n: number) => {
-  const remove = page.getByRole('button', { name: fill(t.card.removeOf, { n }) });
-  await remove.focus();
+  await page.getByRole('button', { name: fill(t.card.menuOf, { n }) }).focus();
+  await page.keyboard.press('Enter');
+  await page.getByRole('menuitem', { name: t.card.remove }).focus();
   await page.keyboard.press('Enter');
 });
 

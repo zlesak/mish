@@ -10,6 +10,9 @@ import type { AreaChoice } from './adapter';
 import { areaAt, type MainAreas } from './findings';
 import styles from './Editor.module.css';
 
+/** The key of the chapter's own row, beside `''` and the subchapter ids. */
+const MAIN_ROW = 'main';
+
 export interface SubchapterRow {
   /** Block id of the level-1 heading (the stable subchapter id, #50). */
   id: string;
@@ -61,18 +64,32 @@ export function ModelsPanel(props: ModelsPanelProps) {
   const { t } = useTranslation('chapters');
   const headingId = useId();
   const viewerRef = useRef<ModelViewerHandle>(null);
-  const [previewId, setPreviewId] = useState<string | null>(null);
+  // The row whose model is previewed (`MAIN_ROW`, `''` for the introduction, or a subchapter): the preview shows the
+  // model the row has now, and closes when it has none.
+  const [previewRow, setPreviewRow] = useState<string | null>(null);
   const onAreas = useCallback(() => undefined, []);
   const { rows, mainModelId, subchapterModels, nameOf } = props;
 
   const fault = (key: string) =>
     props.faulty?.has(key) ? <span className={styles.lost}>{t('editor.models.faulty')}</span> : null;
 
+  const modelOfRow = (key: string): string | null => {
+    if (key === MAIN_ROW || key === '') return mainModelId;
+    if (!rows.some((row) => row.id === key)) return null;
+    return Object.hasOwn(subchapterModels, key) ? subchapterModels[key]! : mainModelId;
+  };
+  const previewId = previewRow === null ? null : modelOfRow(previewRow);
+  // A model just chosen may not be read yet: that is not "not available".
+  const previewRead = props.areasReady || props.models.some((m) => m.id === previewId);
+
   /** "Prohlédnout model": the viewer under the rows, and away again. */
-  const previewAction = (id: string): ModelControlAction => ({
-    label: previewId === id ? t('editor.models.hidePreview') : t('editor.models.preview'),
-    run: () => setPreviewId((current) => (current === id ? null : id)),
-  });
+  const previewAction = (key: string): ModelControlAction => {
+    const shown = previewId !== null && previewId === modelOfRow(key);
+    return {
+      label: shown ? t('editor.models.hidePreview') : t('editor.models.preview'),
+      run: () => setPreviewRow(shown ? null : key),
+    };
+  };
 
   /** The model is read and has no area to offer. */
   const withoutAreas = (modelId: string | null) =>
@@ -141,7 +158,7 @@ export function ModelsPanel(props: ModelsPanelProps) {
   const introRow = () => {
     const name = t('editor.models.intro');
     const area = mainArea('', name, mainModelId, false);
-    const actions = [...area.actions, ...(mainModelId ? [previewAction(mainModelId)] : [])];
+    const actions = [...area.actions, ...(mainModelId ? [previewAction('')] : [])];
     return (
       <li id={modelRowId(props.id, '')} className={styles.modelRow} data-row="intro" tabIndex={-1}>
         <span className={styles.rowTitle}>
@@ -212,7 +229,7 @@ export function ModelsPanel(props: ModelsPanelProps) {
                 run: () =>
                   props.onPick({ headingId: null, title: null, ...(mainModelId ? { selectedId: mainModelId } : {}) }),
               },
-              ...(mainModelId ? [previewAction(mainModelId)] : []),
+              ...(mainModelId ? [previewAction(MAIN_ROW)] : []),
             ],
             props.mainMissing,
           )}
@@ -240,7 +257,7 @@ export function ModelsPanel(props: ModelsPanelProps) {
             },
             ...(own ? [{ label: t('editor.models.remove'), run: () => props.onRemove(row.id) }] : []),
             ...area.actions,
-            ...(shown ? [previewAction(shown)] : []),
+            ...(shown ? [previewAction(row.id)] : []),
           ];
           return (
             <li
@@ -261,9 +278,13 @@ export function ModelsPanel(props: ModelsPanelProps) {
       </ul>
       {rows.length === 0 ? <p className={styles.muted}>{t('editor.models.noSubchapters')}</p> : null}
       <p className={styles.hint}>{t('editor.models.hint')}</p>
-      {previewId ? (
+      {previewId && previewRead ? (
         // The same viewer as the reader, loaded only when a preview is asked for (the editor route's 600 kB row).
         <Scene models={props.models} activeModelId={previewId} viewerRef={viewerRef} onAreas={onAreas} />
+      ) : previewId ? (
+        <p role="status" className={styles.muted}>
+          {t('reader.model.loading')}
+        </p>
       ) : null}
     </section>
   );

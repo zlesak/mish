@@ -121,7 +121,7 @@
             "items": []
           },
           {
-            "content": "Otázky lze posouvat, duplikovat, sbalit a odstranit tlačítky v jejich záhlaví. Všechno jde i klávesnicí; po přidání nebo odstranění otázky zůstane kurzor na ní, nebo na sousední otázce.",
+            "content": "V záhlaví otázky ji sbalíte nebo rozbalíte; v nabídce se třemi tečkami je <b>Posunout nahoru</b>, <b>Posunout dolů</b>, <b>Duplikovat</b> a <b>Smazat otázku</b>. Posunout ji jde i klávesami <b>Alt + šipka nahoru</b> nebo <b>dolů</b> v záhlaví, nebo ji přetáhněte myší či prstem za úchyt se šesti tečkami. Po přesunutí a smazání nabídne editor <b>Vrátit zpět</b>. Všechno jde i klávesnicí; po přidání nebo smazání otázky zůstane kurzor na ní, nebo na sousední otázce.",
             "meta": {},
             "items": []
           }

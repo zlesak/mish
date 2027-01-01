@@ -142,7 +142,8 @@
       "ORDERING": "Seřazování",
       "TEXTURE_CLICK": "Označení na modelu"
     },
-    "empty": "Kvíz zatím nemá žádnou otázku. Přidejte první."
+    "empty": "Kvíz zatím nemá žádnou otázku. Přidejte první.",
+    "undo": "Vrátit zpět"
   },
   "card": {
     "label": "Otázka {n, number}",
@@ -150,17 +151,16 @@
     "bad": "Není správně vyplněna",
     "expand": "Rozbalit",
     "collapse": "Sbalit",
-    "remove": "Odstranit",
+    "remove": "Smazat otázku",
     "duplicate": "Duplikovat",
-    "up": "Posunout otázku {n, number} nahoru",
-    "down": "Posunout otázku {n, number} dolů",
+    "up": "Posunout nahoru",
+    "down": "Posunout dolů",
     "expandOf": "Rozbalit otázku {n, number}",
     "collapseOf": "Sbalit otázku {n, number}",
-    "removeOf": "Odstranit otázku {n, number}",
-    "duplicateOf": "Duplikovat otázku {n, number}",
     "noText": "(bez znění)",
     "text": "Text otázky",
-    "points": "Body"
+    "points": "Body",
+    "menuOf": "Možnosti otázky {n, number}"
   },
   "rows": {
     "up": {
@@ -240,7 +240,8 @@
     "sceneLoading": "Načítám 3D prohlížeč",
     "sceneFailed": "3D prohlížeč se nepodařilo zobrazit. Oblast vyberte ze seznamu.",
     "changeOf": "{name} – změnit model: otázka {n}",
-    "chooseOf": "Vybrat model: otázka {n}"
+    "chooseOf": "Vybrat model: otázka {n}",
+    "areaCleared": "Jiný model: správná oblast je zrušená. Vyberte ji znovu."
   },
   "picker": {
     "title": "Vybrat model pro otázku",
@@ -257,7 +258,12 @@
       "upload": "Nahrát model"
     },
     "loading": "Načítám modely…",
-    "error": "Modely se nepodařilo načíst"
+    "error": "Modely se nepodařilo načíst",
+    "noMatch": {
+      "title": "Hledání neodpovídá žádný model",
+      "text": "Zkuste jiný název."
+    },
+    "draftChosen": "Dnes vybraný model „{name}“ je koncept, proto v seznamu není."
   },
   "findings": {
     "UNKNOWN": "Kvíz porušuje pravidlo, které editor nezná. Zkontrolujte označené místo.",
@@ -338,12 +344,13 @@
   },
   "announce": {
     "added": "Otázka {n, number} přidána.",
-    "removed": "Otázka {n, number} odstraněna.",
+    "removed": "Otázka {n, number} smazána.",
     "moved": "Otázka přesunuta na pozici {n, number} z {total, number}.",
     "duplicated": "Otázka zduplikována jako otázka {n, number}.",
     "rowAdded": "Řádek přidán.",
     "rowRemoved": "Řádek odstraněn.",
-    "rowMoved": "Řádek přesunut na pozici {n, number} z {total, number}."
+    "rowMoved": "Řádek přesunut na pozici {n, number} z {total, number}.",
+    "restored": "Otázka {n, number} je zpět."
   },
   "left": {
     "notSaved": "Kvíz nebyl uložen",

@@ -172,14 +172,12 @@ function editor(quiz?: QuizWithAnswers) {
           <input data-testid="name" />
         </div>
         {form.draft.questions.map((q, index) => (
-          <section key={q.uid}>
+          <section key={q.uid} data-question={q.uid}>
             <h3 tabIndex={-1} data-field={`/questions/${index}`} />
-            <button data-card-move="up" data-testid={`up-${index}`} disabled={index === 0} />
-            <button
-              data-card-move="down"
-              data-testid={`down-${index}`}
-              disabled={index === form.draft.questions.length - 1}
-            />
+            <button data-control="toggle" data-testid={`toggle-${index}`} />
+            <span data-control="menu">
+              <button data-testid={`menu-${index}`} />
+            </span>
           </section>
         ))}
         <div tabIndex={-1} data-field="add-question" />
@@ -447,7 +445,7 @@ describe('reading the current version', () => {
 });
 
 describe('the keyboard after a change of the questions', () => {
-  it('goes to the added question, to the neighbour of a removed one, and stays on the button that moved', async () => {
+  it('goes to the added question, to the neighbour of a removed one, and stays with the question that moved', async () => {
     const { current, view } = editor(stored);
     const heading = (n: number) => view.container.querySelector(`[data-field="/questions/${n}"]`);
     await act(() => current.focus.addQuestion('ORDERING'));
@@ -455,11 +453,10 @@ describe('the keyboard after a change of the questions', () => {
     expect(current.focus.announcement).toBe(t('announce.added', { n: 3 }));
     await act(() => current.focus.duplicateQuestion(0));
     expect(focused()).toBe(heading(1));
-    await act(() => current.focus.moveQuestion(1, 2));
-    expect(focused()).toBe(view.getByTestId('down-2'));
-    // At the end of the list its button is disabled: the other one.
-    await act(() => current.focus.moveQuestion(2, 3));
-    expect(focused()).toBe(view.getByTestId('up-3'));
+    await act(() => current.focus.moveQuestion(1, 2, 'menu'));
+    expect(focused()).toBe(view.getByTestId('menu-2'));
+    await act(() => current.focus.moveQuestion(2, 3, 'toggle'));
+    expect(focused()).toBe(view.getByTestId('toggle-3'));
     await act(() => current.focus.removeQuestion(3));
     expect(focused()).toBe(heading(2));
     for (let i = 2; i >= 0; i--) await act(() => current.focus.removeQuestion(i));

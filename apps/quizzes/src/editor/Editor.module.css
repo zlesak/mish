@@ -180,6 +180,29 @@
   background: var(--mish-color-surface);
 }
 
+/* Where a dragged question would go, and which one it is. */
+.card[data-dragging] {
+  opacity: 0.5;
+}
+
+.card[data-drop='before'] {
+  box-shadow: 0 calc(-1 * var(--mish-border-width-strong) * 2) 0 var(--mish-color-focus);
+}
+
+.card[data-drop='after'] {
+  box-shadow: 0 calc(var(--mish-border-width-strong) * 2) 0 var(--mish-color-focus);
+}
+
+/* What was just moved or deleted, and the way back. */
+.undo {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mish-space-2);
+  align-items: center;
+  margin: 0;
+  color: var(--mish-color-ink-muted);
+}
+
 .cardInvalid {
   border-color: var(--mish-color-danger);
   border-width: var(--mish-border-width-strong);
