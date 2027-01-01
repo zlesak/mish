@@ -14,6 +14,7 @@
     "./unavailable-page": "./src/UnavailablePage.tsx",
     "./sign-in-gate": "./src/SignInGate.tsx",
     "./owner-change": "./src/useOwnerChange.ts",
+    "./owner-dialog": "./src/OwnerDialog.tsx",
     "./save": "./src/save.ts",
     "./store-item": "./src/storeItem.ts",
     "./listing": "./src/listing.ts",

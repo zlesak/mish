@@ -53,7 +53,7 @@ export interface OwnerChangeOptions<T extends Owned, X> {
 
 /**
  * The workflow of "Změnit vlastníka" (#113): pick a teacher, confirm, send; a lost answer is read back and a conflict
- * is said, so that a next press goes over what there is (#679). The dialogs and their texts are the remote's.
+ * is said, so that a next press goes over what there is (#679). The dialogs are `OwnerDialog`, their texts the remote's.
  */
 export function useOwnerChange<T extends Owned, X = null>({
   object,
