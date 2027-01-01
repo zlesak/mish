@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { type ReactNode } from 'react';
 import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router';
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { configureAuth, getAuthClient } from '@mish/auth';
 import { createI18n, I18nextProvider, type I18n } from '@mish/i18n';
 import { LEAVE_GUARD_CHECK_EVENT, useLeaveGuard } from '@mish/ui/leave-guard';
@@ -164,6 +164,19 @@ describe('the guided tour in the shell (#456)', () => {
     await waitFor(() =>
       expect(document.querySelector('[data-tour-active]')?.closest('main')?.getAttribute('data-page')).toBe('/models'),
     );
+  });
+
+  it('#1058: on a device with nothing but touch, the steps say it for touch', async () => {
+    onTestFinished(() => void vi.unstubAllGlobals());
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query === '(hover: none) and (pointer: coarse)',
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }));
+    render(<App />);
+    act(() => startTour());
+    const dialog = await screen.findByRole('dialog', { name: step('welcome') });
+    expect(dialog.textContent).toContain(t('tour:steps.welcome.bodyTouch'));
   });
 
   it('the "Zkusit" link of a step opens the real form and ends the tour', async () => {

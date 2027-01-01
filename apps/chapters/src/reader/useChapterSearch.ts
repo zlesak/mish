@@ -25,7 +25,10 @@ export const STEP_CONTENT_ATTR = 'data-step-content';
 function textPieces(block: Element): Text[] {
   const walker = block.ownerDocument.createTreeWalker(block, NodeFilter.SHOW_TEXT);
   const nodes: Text[] = [];
-  for (let node = walker.nextNode(); node; node = walker.nextNode()) nodes.push(node as Text);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    // The origin under a picture is not a part of the text (CH-069).
+    if (!node.parentElement?.closest('[data-search-skip]')) nodes.push(node as Text);
+  }
   return nodes;
 }
 
@@ -108,19 +111,26 @@ export interface ChapterSearch {
  * the text nodes a stored Range pointed at (DEVCR-M2-8 MINOR 1). The order of occurrences does not change with that,
  * because the text does not.
  *
- * PV-11 (#53): a search snippet of the chapters listing opens the reader with `?q=`; that query is searched once
- * when the chapter is on screen, and its first occurrence in the current step (the snippet's subchapter) becomes the
- * active one. What the reader types afterwards wins; the parameter stays in the URL (a reload searches it again).
+ * PV-11 (#53), #1058: the chapters listing opens the reader with `?q=`; that query is searched once when the chapter is
+ * on screen. Its first occurrence in the current step, else the first one anywhere (its step is then shown), becomes
+ * the active one. A query the text does not have (found by the name only) starts no search. What the reader types
+ * afterwards wins. `fromAddress` is false on an arrival whose address named a place (a reload, Back, a link to a
+ * `?subchapter=` or a fragment): it is searched the same, but the reader is not moved until they ask for an occurrence.
  */
 export function useChapterSearch(
   root: RefObject<Element | null>,
   currentStep: number,
   onReveal: (step: number) => void,
   renderKey: unknown,
+  fromAddress = true,
 ): ChapterSearch {
   const [query, setQuery] = useState('');
   const [occurrences, setOccurrences] = useState<readonly { step: number }[]>([]);
   const [active, setActive] = useState<number | null>(null);
+  // #1058: the reader is moved only to an occurrence newly asked for (an arrival without a place, next, previous): one
+  // request, used up once shown, so that they may leave it afterwards. A new object each time, also for the same one.
+  const [request, setRequest] = useState<object | null>(null);
+  const shownRef = useRef<object | null>(null);
   // DEVCR-PV-11 NIT-B: word by word only for the query of `?q=`; what the reader types is one phrase.
   const [mode, setMode] = useState<SearchMode>('phrase');
 
@@ -141,12 +151,15 @@ export function useChapterSearch(
     if (appliedUrlRef.current || !searchQuery(fromUrl) || !root.current) return;
     appliedUrlRef.current = true;
     const found = occurrencesIn(root.current, fromUrl, 'words').map(({ step }) => ({ step }));
-    const first = found.findIndex((o) => o.step === currentStep);
-    setQuery(fromUrl);
+    const here = found.findIndex((o) => o.step === currentStep);
+    // A word the text does not have (found by the name only) leaves the reader as it is.
+    setQuery(found.length > 0 ? fromUrl : '');
     setMode('words');
     setOccurrences(found);
-    setActive(first >= 0 ? first : null);
-  }, [root, fromUrl, currentStep]);
+    const first = fromAddress && found.length > 0 ? 0 : null;
+    setActive(here >= 0 ? here : first);
+    setRequest(fromAddress ? {} : null);
+  }, [root, fromUrl, currentStep, fromAddress]);
 
   const activeStep = active === null ? undefined : occurrences[active]?.step;
 
@@ -166,17 +179,19 @@ export function useChapterSearch(
     };
   }, [root, query, mode, occurrences, active, currentStep, renderKey]);
 
-  // Show the step of the active occurrence, then bring the occurrence into view.
+  // Show the step of the occurrence asked for, then bring it into view.
   useEffect(() => {
+    if (request === null || shownRef.current === request) return;
     if (active === null || activeStep === undefined || !root.current) return;
     if (activeStep !== currentStep) {
       onReveal(activeStep);
       return;
     }
     const range = occurrencesIn(root.current, query, mode)[active]?.range;
+    shownRef.current = request;
     if (range) revealInText(range);
     // renderKey is left out on purpose: a re-render of the same step must not scroll the reader back.
-  }, [root, query, mode, active, activeStep, currentStep, onReveal]);
+  }, [root, query, mode, request, active, activeStep, currentStep, onReveal]);
 
   const perStep = useMemo(() => {
     const counts = new Map<number, number>();
@@ -192,9 +207,11 @@ export function useChapterSearch(
     active,
     perStep,
     next: () => {
+      setRequest({});
       if (count > 0) setActive((a) => (a === null ? 0 : (a + 1) % count));
     },
     previous: () => {
+      setRequest({});
       if (count > 0) setActive((a) => (a === null ? count - 1 : (a - 1 + count) % count));
     },
   };

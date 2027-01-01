@@ -188,7 +188,8 @@
       "areas": "Problémové oblasti",
       "selections": "Výběry studentů"
     },
-    "backToList": "Zpět na modely"
+    "backToList": "Zpět na modely",
+    "areaGone": "Oblast „{area}“ tento model nemá. Model je otevřený bez vybrané oblasti."
   },
   "conflict": {
     "title": "Model se mezitím změnil",
@@ -429,14 +430,7 @@
     "discard": "Zrušit úpravy",
     "origin": {
       "title": "Původ díla",
-      "author": "Autor díla",
-      "authorHint": "Kdo model vytvořil. Nemusí to být ten, kdo ho nahrál.",
-      "source": "Zdroj",
-      "sourceHint": "Název díla nebo webová adresa.",
-      "licence": "Licence",
-      "none": "Neuvedena",
-      "other": "Jiná",
-      "otherText": "Vlastní znění licence"
+      "authorHint": "Kdo model vytvořil. Nemusí to být ten, kdo ho nahrál."
     }
   },
   "file": {

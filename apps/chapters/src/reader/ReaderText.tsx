@@ -9,7 +9,7 @@ import { useTranslation } from '@mish/i18n';
 import type { ViewerArea } from '@mish/3d-viewer';
 import { Button } from '@mish/ui/button';
 import { LazySection, lazyRetry } from '@mish/ui/notification';
-import { renderChapterImage } from '../common/ChapterImageById';
+import { renderChapterImage, renderImageCredit } from '../common/ChapterImageById';
 import { searchQuery } from './search';
 import { subchapterCount, subchapterNumber, type ReadingStep } from './steps';
 import { STEP_CONTENT_ATTR, useChapterSearch } from './useChapterSearch';
@@ -38,6 +38,8 @@ export interface ReaderTextProps {
   /** The areas of the model on screen: the text is drawn again with them. */
   areas: readonly ViewerArea[];
   articleRef: RefObject<HTMLDivElement | null>;
+  /** The arrival named no place: the word of `?q=` is searched and gone to (#1058). */
+  searchFromAddress?: boolean;
   /** What stands for the model when there is one column (ReaderColumns). */
   inline: ReactNode;
   /** Said under the subchapter's text, above "Předchozí / Další". */
@@ -69,7 +71,7 @@ export function ReaderText(props: ReaderTextProps) {
   const tocPanelRef = useRef<HTMLDivElement>(null);
   const [tocOpen, setTocOpen] = useState(false);
   // The text re-renders with the step and the areas (area links): the search takes its ranges from it again.
-  const found = useChapterSearch(articleRef, current, reveal, areas);
+  const found = useChapterSearch(articleRef, current, reveal, areas, props.searchFromAddress);
   const search = found.query;
 
   const number = subchapterNumber(steps, current);
@@ -382,7 +384,12 @@ export function ReaderText(props: ReaderTextProps) {
         {steps.map((s, index) => (
           <Fragment key={s.id ?? 'intro'}>
             <section hidden={index !== current} {...{ [STEP_CONTENT_ATTR]: index }}>
-              <ContentView content={{ blocks: s.blocks }} renderImage={renderChapterImage} {...content} />
+              <ContentView
+                content={{ blocks: s.blocks }}
+                renderImage={renderChapterImage}
+                renderImageCredit={renderImageCredit}
+                {...content}
+              />
             </section>
             {/* The end of the subchapter: seen = read (CH-030). Next to the step's section, not in it, so the
                 student preview (same section DOM as the reader) and the search never meet it. */}

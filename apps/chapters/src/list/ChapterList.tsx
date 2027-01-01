@@ -25,7 +25,7 @@ import { useProblemText } from '../common/problem';
 import { SignedIn } from '../common/SignedIn';
 import { useViewer } from '../common/viewer';
 import { ImportAction, useMoodleImport } from '../import/ImportAction';
-import { hrefs } from '../routes';
+import { hrefs, SEARCH_PARAM } from '../routes';
 import {
   filterSchema,
   listParams,
@@ -211,6 +211,7 @@ function Listing({ Page, basePath }: RemoteAppProps) {
               basePath={basePath}
               teacher={teacher}
               progress={progressOf(chapter.id ?? '')}
+              searched={values.q}
             />
           ))}
         </EntityList>
@@ -362,11 +363,13 @@ function ChapterRow({
   basePath,
   teacher,
   progress,
+  searched,
 }: {
   chapter: QuickChapter;
   basePath: string;
   teacher: boolean;
   progress: RowProgress | null;
+  searched: string;
 }) {
   const { t } = useTranslation('chapters');
   const format = useFormat();
@@ -379,7 +382,14 @@ function ChapterRow({
           <ModelPicture modelId={chapter.mainModelId} pictureId={chapter.mainModelPictureId} />
         ) : undefined
       }
-      title={<Link to={hrefs.detail(basePath, chapter.id ?? '')}>{name}</Link>}
+      // #1058: the reader searches the word of the list again (`?q=`, PV-11).
+      title={
+        <Link
+          to={`${hrefs.detail(basePath, chapter.id ?? '')}${searched ? `?${SEARCH_PARAM}=${encodeURIComponent(searched)}` : ''}`}
+        >
+          {name}
+        </Link>
+      }
       badges={[
         teacher ? (
           <StatusBadge

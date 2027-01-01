@@ -188,7 +188,8 @@
       "areas": "Problem areas",
       "selections": "Student selections"
     },
-    "backToList": "Back to models"
+    "backToList": "Back to models",
+    "areaGone": "This model has no area “{area}”. It is open with no area chosen."
   },
   "conflict": {
     "title": "The model has changed meanwhile",
@@ -429,14 +430,7 @@
     "discard": "Discard changes",
     "origin": {
       "title": "Origin of the work",
-      "author": "Author of the work",
-      "authorHint": "Who made the model. It need not be who uploaded it.",
-      "source": "Source",
-      "sourceHint": "The title of the work or a web address.",
-      "licence": "Licence",
-      "none": "Not said",
-      "other": "Other",
-      "otherText": "The licence in your words"
+      "authorHint": "Who made the model. It need not be who uploaded it."
     }
   },
   "file": {

@@ -1,3 +1,4 @@
+import { CREDIT_MAX } from '@mish/content/credit';
 import { ObjectId } from 'mongodb';
 import { z } from 'zod';
 import { SUBJECT_MAX_LENGTH, subjectSchema, type Problem, type LastSave } from '@mish/service-kit';
@@ -287,7 +288,11 @@ const originText = (max: number) =>
     .nullish()
     .transform((value) => value?.trim() || null);
 const origin = z
-  .strictObject({ author: originText(200), source: originText(2048), license: originText(200) })
+  .strictObject({
+    author: originText(CREDIT_MAX.author),
+    source: originText(CREDIT_MAX.source),
+    license: originText(CREDIT_MAX.license),
+  })
   .transform((o) => (o.author || o.source || o.license ? o : null))
   .nullable()
   .optional();

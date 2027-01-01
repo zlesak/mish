@@ -169,6 +169,22 @@ describe('quiz detail for a student (#40)', () => {
     expect(screen.queryByRole('link', { name: t('detail.start.button') })).toBeNull();
   });
 
+  it('#1058: a running attempt with a limit shows the time left; without a limit none', async () => {
+    const running = { attemptId: 'a1', answeredCount: 4, questionCount: 6 };
+    attempts = { quizId: 'q1', attemptsUsed: 1, running: { ...running, remainingSeconds: 247 } };
+    render(remote(i18n, '/quizzes/q1'));
+    await screen.findByRole('link', { name: t('detail.start.resume') });
+    const left = i18n.t('quiz-player:player.resume.time', { time: '4:07' });
+    expect(await screen.findByText(left)).toBeTruthy();
+    cleanup();
+    attempts = { quizId: 'q1', attemptsUsed: 1, running: { ...running, remainingSeconds: null } };
+    render(remote(i18n, '/quizzes/q1'));
+    await screen.findByRole('link', { name: t('detail.start.resume') });
+    expect(
+      screen.queryByText(new RegExp(i18n.t('quiz-player:player.resume.time', { time: '' }).slice(0, 10))),
+    ).toBeNull();
+  });
+
   it('#1021: while an attempt goes on, says its limit, and that new attempts have another', async () => {
     attempts = {
       quizId: 'q1',
