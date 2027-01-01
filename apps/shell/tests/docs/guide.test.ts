@@ -89,10 +89,20 @@ describe('search and neighbours', () => {
 
   it('#1057: another form of a Czech word finds the guide („skupinu“ finds „skupiny“)', () => {
     const e = { title: 'Zapsat se do skupiny kódem', summary: 'Kód od vyučujícího, kapitoly a kvízy.' };
-    for (const query of ['skupinu', 'skupina', 'skupinách', 'skupinou', 'kapitolu', 'kvíz', 'kódu skupinu', 'vyučujícím'])
+    for (const query of [
+      'skupinu',
+      'skupina',
+      'skupinách',
+      'skupinou',
+      'kapitolu',
+      'kvíz',
+      'kódu skupinu',
+      'vyučujícím',
+    ])
       expect(matchesQuery(e, query), query).toBe(true);
     // Another word with a similar start stays unfound.
-    for (const query of ['skupování', 'kapitán', 'kódovací', 'model']) expect(matchesQuery(e, query), query).toBe(false);
+    for (const query of ['skupování', 'kapitán', 'kódovací', 'model'])
+      expect(matchesQuery(e, query), query).toBe(false);
   });
 
   it('previous / next follow the order the user sees; related defaults to the same area', () => {

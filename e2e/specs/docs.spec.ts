@@ -23,8 +23,9 @@ test(
     await expect(cards(page).filter({ hasText: 'Jak najít kapitolu' })).toHaveCount(1);
 
     const search = page.getByRole('searchbox', { name: catalogText('docs:search.label') });
+    // Other guides say these words in their text; the one with them in its title comes first (#1060).
     await search.fill('najit KAPITOLU');
-    await expect(cards(page)).toHaveCount(1);
+    await expect(cards(page).first()).toHaveText('Jak najít kapitolu');
     await search.fill('zzzzz');
     await expect(page.getByRole('heading', { level: 2, name: catalogText('docs:noMatch.title') })).toBeVisible();
     await search.fill('');

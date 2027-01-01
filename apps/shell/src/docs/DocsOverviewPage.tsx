@@ -1,5 +1,5 @@
-import { useId, useState } from 'react';
-import { Link } from 'react-router';
+import { useEffect, useId, useState } from 'react';
+import { Link, useSearchParams } from 'react-router';
 import { useTranslation } from '@mish/i18n';
 import { EmptyState } from '@mish/ui/empty-state';
 import { EntityList, EntityRow } from '@mish/ui/entity-row';
@@ -11,19 +11,63 @@ import { Notification, useRetryFocus } from '@mish/ui/notification';
 import { docsHref } from '../paths';
 import { ShellPage } from '../layout/ShellPage';
 import { LoadingStatus } from '../layout/PageLoading';
-import { docsAreas, matchesQuery, normalizeRole, type DocsArea } from './guide';
+import { docsAreas, normalizeRole, type DocsArea, type DocsEntry } from './guide';
+import { MAX_QUERY_LENGTH, queryWords, searchGuides } from './search';
+import { useAddressDraft } from './useAddressDraft';
+import { useGuideTexts } from './useGuideTexts';
 import { useVisibleEntries } from './useVisibleEntries';
 import styles from './Docs.module.css';
 
+const NONE: DocsEntry[] = [];
+/** How long the typing rests before the number of hits is said. */
+const ANNOUNCE_AFTER_MS = 500;
+
+/** `value`, while `delayed` only after neither it nor what is `typed` has changed for a while. */
+function useSettled(value: string, typed: string, delayed: boolean): string {
+  const [settled, setSettled] = useState(value);
+  useEffect(() => {
+    const timer = setTimeout(() => setSettled(value), delayed ? ANNOUNCE_AFTER_MS : 0);
+    return () => clearTimeout(timer);
+  }, [value, typed, delayed]);
+  return delayed ? settled : value;
+}
+
+/**
+ * The search and the area in the address (`?q=…&area=…`), each change in place of the history entry, so a reload, a
+ * shared link and Back from an opened guide find them again.
+ */
+function useSearchAddress() {
+  const [params, setParams] = useSearchParams();
+  const write = (name: string, value: string) =>
+    setParams(
+      (current) => {
+        const next = new URLSearchParams(current);
+        if (value) next.set(name, value);
+        else next.delete(name);
+        return next;
+      },
+      { replace: true },
+    );
+  const [query, type] = useAddressDraft((params.get('q') ?? '').slice(0, MAX_QUERY_LENGTH), (value) =>
+    write('q', value),
+  );
+  return {
+    query,
+    setQuery: (value: string) => type(value.slice(0, MAX_QUERY_LENGTH)),
+    area: docsAreas.find((a) => a === params.get('area')) ?? null,
+    setArea: (area: DocsArea | null) => write('area', area ?? ''),
+  };
+}
+
 /**
  * `/help`: the guides the user may read as rows under their areas (#666), with search and an area filter (#60): buttons,
- * on a narrow window a select. A list that did not load has a retry. While only the role list is asked again, the public guides stay with the notice and its busy button.
+ * on a narrow window a select. While something is searched (#1060) the rows are the hits, best first, in titles,
+ * headings and texts; the texts are loaded only then. A list that did not load has a retry. While only the role list is asked again, the public guides stay with the notice and its busy button.
  */
 export function DocsOverviewPage() {
   const { t } = useTranslation('docs');
   const entries = useVisibleEntries();
-  const [query, setQuery] = useState('');
-  const [area, setArea] = useState<DocsArea | null>(null);
+  const { query, setQuery, area, setArea } = useSearchAddress();
   const headingId = useId();
   // A retry pressed in the role notice: the list it was pressed in stays on the screen until the answer.
   const [roleRetried, setRoleRetried] = useState(false);
@@ -55,6 +99,17 @@ export function DocsOverviewPage() {
   );
   const list =
     entries.status === 'ready' ? entries.data : busy ? { visible: entries.publicEntries, roleFailed: true } : undefined;
+  const words = queryWords(query);
+  const searching = words.length > 0;
+  const { texts, pending, failed } = useGuideTexts(list?.visible ?? NONE, searching);
+  const hits = searching ? searchGuides(list?.visible ?? NONE, texts, words) : [];
+  const shown = (searching ? hits.map((hit) => hit.entry) : (list?.visible ?? NONE)).filter(
+    (entry) => !area || entry.area === area,
+  );
+  const partial = !!hits[0] && hits[0].found < words.length;
+  const number = { count: shown.length };
+  const total = partial && shown.length ? t('partial', number) : t('count', number);
+  const counted = useSettled(pending ? t('searchingTexts') : total, query, searching);
   // A changed text makes the notice speak again; without one a second failure would pass in silence.
   const retryState = busy ? t('loading') : roleRetried && roleFailed ? t('roleRetryFailed') : null;
 
@@ -68,7 +123,6 @@ export function DocsOverviewPage() {
       );
     if (!list) return null;
     const { visible, roleFailed } = list;
-    const shown = visible.filter((entry) => (!area || entry.area === area) && matchesQuery(entry, query));
     const areas = docsAreas.filter((a) => visible.some((entry) => entry.area === a));
     return (
       <>
@@ -113,15 +167,52 @@ export function DocsOverviewPage() {
             ))}
           </div>
         </div>
-        <p role="status" className={styles.count}>
-          {t('count', { count: shown.length })}
-        </p>
-        {shown.length === 0 ? (
+        {/* One box for both, so the empty region takes no room of its own in the column. */}
+        <div>
+          <p role="status" className={styles.count}>
+            {counted}
+          </p>
+          {/* There before the note is, and unchanged from letter to letter: the note is said once. */}
+          <div role="status">
+            {failed > 0 ? <p className={styles.count}>{t('textsFailed', { count: failed })}</p> : null}
+          </div>
+        </div>
+        {shown.length === 0 && pending ? null : shown.length === 0 ? (
           <EmptyState
             kind={visible.length === 0 ? 'no-content' : 'no-match'}
             title={visible.length === 0 ? t('empty.title') : t('noMatch.title')}
             description={visible.length === 0 ? t('empty.text') : t('noMatch.text')}
           />
+        ) : searching ? (
+          <section className={styles.group} aria-labelledby={`${headingId}-hits`}>
+            <h2 id={`${headingId}-hits`}>{t('results')}</h2>
+            <EntityList>
+              {hits
+                .filter((hit) => shown.includes(hit.entry))
+                .map(({ entry, sectionId, heading, snippet }) => (
+                  <EntityRow
+                    key={entry.id}
+                    titleLevel={3}
+                    title={
+                      <Link to={sectionId ? `${docsHref(entry.id)}#content-${sectionId}` : docsHref(entry.id)}>
+                        {entry.title}
+                      </Link>
+                    }
+                    description={
+                      snippet ? (
+                        <>
+                          {heading ? <b className={styles.section}>{heading}</b> : null}
+                          {snippet}
+                        </>
+                      ) : (
+                        entry.summary
+                      )
+                    }
+                    meta={[{ value: areaLabel(t, entry.area) }, { value: audience(entry.roles, t) }]}
+                  />
+                ))}
+            </EntityList>
+          </section>
         ) : (
           areas
             .filter((a) => shown.some((entry) => entry.area === a))

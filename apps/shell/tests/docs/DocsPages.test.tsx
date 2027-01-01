@@ -287,7 +287,7 @@ describe('overview', () => {
     const search = await screen.findByRole('searchbox', { name: t('search.label') });
     fireEvent.change(search, { target: { value: 'NAJIT' } });
     await waitFor(() => expect(cards()).toEqual(['Jak najít kapitolu']));
-    expect(screen.getByText(t('count', { count: 1 }))).toBeTruthy();
+    expect(await screen.findByText(t('count', { count: 1 }))).toBeTruthy();
     fireEvent.change(search, { target: { value: 'xyz' } });
     await screen.findByRole('heading', { level: 2, name: t('noMatch.title') });
   });
