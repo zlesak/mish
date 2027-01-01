@@ -114,8 +114,15 @@ describe('createCourse and updateCourse (CRS-004, CRS-024, CRS-031)', () => {
       version: 1,
     });
     expect(res.body.chapters).toEqual([
-      { chapterId: b, name: 'B', state: 'draft', accessible: true, grantingOwnerIds: ['alice'] },
-      { chapterId: a, name: 'A', state: 'published', accessible: true, grantingOwnerIds: ['alice'] },
+      { chapterId: b, name: 'B', state: 'draft', accessible: true, grantingOwnerIds: ['alice'], otherAccess: false },
+      {
+        chapterId: a,
+        name: 'A',
+        state: 'published',
+        accessible: true,
+        grantingOwnerIds: ['alice'],
+        otherAccess: false,
+      },
     ]);
     expect(res.body.chapters.filter((c: object) => 'mainModelPictureId' in c)).toEqual([]);
     expectShape('course.yaml#/components/schemas/Course', res.body);
@@ -790,6 +797,7 @@ const COURSE_OPS = [
   'listCourseAccessGrants',
   'createCourseAccessGrant',
   'deleteCourseAccessGrant',
+  'getCourseImpact',
 ];
 const cases = COURSE_OPS.flatMap((op) => cellCases(matrix, op));
 const FIXED_COURSE = '0000000000000000000000c1';
@@ -857,6 +865,8 @@ async function callCase(cs: CellCase) {
         return c.call('post', `${base}/access-grants`, who, { target: { type: 'all-authenticated' } });
       case 'deleteCourseAccessGrant':
         return c.call('delete', `${base}/access-grants/${FIXED_GRANT}`, who);
+      case 'getCourseImpact':
+        return c.call('get', `${base}/impact`, who);
       default:
         throw new Error(`no call for ${cs.operationId}`);
     }
@@ -914,6 +924,7 @@ describe('courses: every matrix cell over HTTP (generated)', () => {
       ['post', '/api/courses'],
       ['get', `/api/courses/${FIXED_COURSE}`],
       ['get', `/api/courses/${FIXED_COURSE}/access-grants`],
+      ['get', `/api/courses/${FIXED_COURSE}/impact`],
     ] as const) {
       expect((await c.http()[method](url)).status).toBe(401);
     }
@@ -967,6 +978,7 @@ describe('courses: persona table on alice’s published course with her chapter 
       name: 'deleteCourseAccessGrant',
       run: async (w, k, g) => (await c.call('delete', `/api/courses/${k}/access-grants/${g}`, w)).status,
     },
+    { name: 'getCourseImpact', run: async (w, k) => (await c.call('get', `/api/courses/${k}/impact`, w)).status },
     { name: 'deleteCourse', run: async (w, k) => (await c.call('delete', `/api/courses/${k}`, w)).status },
   ];
   // bart has no access to the chapter (no grant): the course is hidden from him (D7).
@@ -978,6 +990,7 @@ describe('courses: persona table on alice’s published course with her chapter 
       listCourseAccessGrants: 403,
       createCourseAccessGrant: 403,
       deleteCourseAccessGrant: 403,
+      getCourseImpact: 403,
       deleteCourse: 403,
     },
     alice: {
@@ -987,6 +1000,7 @@ describe('courses: persona table on alice’s published course with her chapter 
       listCourseAccessGrants: 200,
       createCourseAccessGrant: 201,
       deleteCourseAccessGrant: 204,
+      getCourseImpact: 200,
       deleteCourse: 204,
     },
     dana: {
@@ -996,6 +1010,7 @@ describe('courses: persona table on alice’s published course with her chapter 
       listCourseAccessGrants: 403,
       createCourseAccessGrant: 403,
       deleteCourseAccessGrant: 403,
+      getCourseImpact: 403,
       deleteCourse: 403,
     },
     carol: {
@@ -1005,6 +1020,7 @@ describe('courses: persona table on alice’s published course with her chapter 
       listCourseAccessGrants: 200,
       createCourseAccessGrant: 201,
       deleteCourseAccessGrant: 204,
+      getCourseImpact: 200,
       deleteCourse: 204,
     },
   };

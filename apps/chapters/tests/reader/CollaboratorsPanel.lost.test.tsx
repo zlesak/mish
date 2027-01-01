@@ -24,6 +24,7 @@ const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
   const method = init?.method ?? 'GET';
   if (mode === 'offline') throw new TypeError('Failed to fetch');
   if (url.pathname === '/api/users/teachers') return json([{ id: 'eva-sub', name: eva.name, login: 'eva' }]);
+  if (url.pathname.endsWith('/impact')) return json({ students: 0, everyone: false, from: null, courses: [] });
   if (method === 'GET') return json({ elements: collaborators });
   if (mode === 'refused') return problem(403, 'NOT_PERMITTED');
   if (mode === 'outage') return problem(503, 'SERVICE_UNAVAILABLE');

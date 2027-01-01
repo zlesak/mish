@@ -92,7 +92,7 @@
             "items": []
           },
           {
-            "content": "Kapitoly stojí pod sebou na očíslované ose, stejně jako na stránce kurzu. Jejich pořadí změníte přetažením, tlačítky <b>Nahoru</b> a <b>Dolů</b>, nebo klávesami Alt+šipka nahoru a Alt+šipka dolů. <b>Odebrat</b> kapitolu z kurzu jen vyjme, nesmaže ji. U každé kapitoly stojí, zda ji studenti uvidí: <i>Studenti ji neuvidí: je to koncept</i>, <i>Studenti z kurzu ji uvidí</i>, <i>V kurzu ji uvidí po jeho publikování</i>, nebo <i>Kurz ji teď nikomu nezpřístupňuje</i> (vlastní zpřístupnění kapitoly tím není dotčeno). Před odebráním publikované kapitoly z publikovaného kurzu (studenti ji mohou číst i díky jejímu vlastnímu zpřístupnění), a u konceptu kurzu před odebráním kapitoly, kterou kurz zpřístupňuje, se aplikace zeptá a řekne, komu je kurz zpřístupněný; změna se projeví po uložení kurzu.",
+            "content": "Kapitoly stojí pod sebou na očíslované ose, stejně jako na stránce kurzu. Jejich pořadí změníte přetažením, tlačítky <b>Nahoru</b> a <b>Dolů</b>, nebo klávesami Alt+šipka nahoru a Alt+šipka dolů. <b>Odebrat</b> kapitolu z kurzu jen vyjme, nesmaže ji. U každé kapitoly stojí, zda ji studenti uvidí: <i>Studenti ji neuvidí: je to koncept</i>, <i>Studenti z kurzu ji uvidí</i>, <i>V kurzu ji uvidí po jeho publikování</i>, <i>Má jiné zpřístupnění než z tohoto kurzu</i> (vlastní zpřístupnění kapitoly nebo z jiného kurzu), nebo <i>Kurz ji teď nikomu nezpřístupňuje</i>. Před odebráním publikované kapitoly z publikovaného kurzu (studenti ji mohou číst i díky jejímu vlastnímu zpřístupnění), a u konceptu kurzu před odebráním kapitoly, kterou kurz zpřístupňuje, se aplikace zeptá a řekne, komu je kurz zpřístupněný a kolik studentů tím o kapitolu přijde, i o přístup, který teprve začne (pak řekne od kdy); změna se projeví po uložení kurzu. Komu jiné zpřístupnění pokrývá celou tu dobu, o ni nepřijde a do počtu se nezapočítá. Nejde-li počet zjistit, okno to řekne a odebrat jde i tak.",
             "meta": {},
             "items": []
           },
@@ -209,7 +209,7 @@
       "id": "p16",
       "type": "paragraph",
       "data": {
-        "text": "Kurz smažete tlačítkem <b>Smazat kurz</b> na konci stránky editoru. Dialog se zeptá na kurz jménem a vypíše, komu je zpřístupněný a ke kterým kapitolám studenti přijdou o přístup z kurzu, pokud je nemají zpřístupněné jinak. Kapitoly, kvízy a výsledky zůstanou. Smazání nejde vzít zpět. Potvrďte <b>Smazat kurz</b>, nebo zvolte <b>Ponechat</b>."
+        "text": "Kurz smažete tlačítkem <b>Smazat kurz</b> na konci stránky editoru. Dialog se zeptá na kurz jménem a vypíše, komu je zpřístupněný a ke kterým kapitolám studenti přijdou o přístup z kurzu, pokud je nemají zpřístupněné jinak. Řekne i, kolik studentů tím o přístup přijde, teď nebo od pozdějšího dne, celkem a po kapitolách (student se počítá jednou, jména se neuvádějí; u zpřístupnění všem přihlášeným počet říct nejde). Kapitoly, kvízy a výsledky zůstanou. Smazání nejde vzít zpět. Potvrďte <b>Smazat kurz</b>, nebo zvolte <b>Ponechat</b>."
       }
     }
   ]
