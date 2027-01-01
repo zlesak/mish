@@ -1,22 +1,10 @@
-import {
-  Fragment,
-  useCallback,
-  useEffect,
-  useId,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  type ReactNode,
-} from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 import { isApiError, useDropGone } from '@mish/api-client';
 import { useGetChapter, useGetChapterReadingProgress, type Chapter } from '@mish/api-client/chapters';
 import { useListModelsByIds } from '@mish/api-client/models';
 import type { ModelViewerHandle, ViewerArea } from '@mish/3d-viewer';
 import type { AreaRef } from '@mish/content';
-import { ContentView } from '@mish/content/react';
-import { renderChapterImage } from '../common/ChapterImageById';
 import { useTranslation } from '@mish/i18n';
 import type { RemoteAppProps } from '@mish/mf-config/contract';
 import { Button, linkButtonClass } from '@mish/ui/button';
@@ -36,11 +24,9 @@ import { NoReaderNote } from './NoReaderNote';
 import NextInCourse from './NextInCourse';
 import { ReaderColumns, useSceneSize } from './ReaderColumns';
 import { Scene } from './Scene';
-import { searchQuery } from './search';
-import { readingSteps, resumeStepId, stepIndexOf, subchapterCount, subchapterNumber, type ReadingStep } from './steps';
-import { STEP_CONTENT_ATTR, useChapterSearch } from './useChapterSearch';
-import { STEP_END_ATTR, useReadingProgress } from './useReadingProgress';
-import { useFloatingNav, useWideLayout } from './useFloatingNav';
+import { readingSteps, resumeStepId, stepIndexOf, stepWithSection, type ReadingStep } from './steps';
+import { useReadingProgress } from './useReadingProgress';
+import { ReaderText, stepTarget, TEXT_ID } from './ReaderText';
 import { useLearning } from './useLearning';
 import { useStepArea } from './useStepArea';
 import { useAreaMarks } from './useAreaMarks';
@@ -50,17 +36,6 @@ import Unavailable from './Unavailable';
 import styles from './Reader.module.css';
 import slot from '../SceneSlot.module.css';
 
-/** Id of the subchapter text: the focus target after moving to the introduction (URL fragment). */
-const TEXT_ID = 'chapter-text';
-
-/**
- * #249: where the keyboard and screen reader land after moving to a step: its heading (ContentView's `content-` ids),
- * the text for the introduction (it has no heading of its own). The shell scrolls to it only when it is off screen.
- */
-const stepTarget = (step: ReadingStep): string => (step.id ? `content-${step.id}` : TEXT_ID);
-
-// The search field of "Obsah kapitoly" (React Aria text field) loads when the panel first opens.
-const TextField = lazyRetry(() => import('@mish/ui/text-field').then((m) => ({ default: m.TextField })));
 // "Ověřte si znalosti" (M3-10) is its own chunk, after the text: the reader's first load does not grow.
 const QuizSection = lazyRetry(() => import('./QuizSection'));
 // "Zpřístupnění" (V11-8) is a chunk only the chapter's owner teacher and an admin download.
@@ -302,11 +277,6 @@ function useSteps(chapter: Chapter): ReadingStep[] {
   );
 }
 
-/** The subchapter whose heading or section the fragment names. */
-const stepWithSection = (steps: readonly ReadingStep[], hash: string): string | null =>
-  steps.find((step) => [step.id, ...step.sections.map((s) => s.id)].some((id) => id && hash === `#content-${id}`))
-    ?.id ?? null;
-
 /**
  * CH-031 (#88): a chapter opened without `?subchapter=` opens on the last subchapter of the reader's progress, if the
  * content still has it. Decided once per visit, *before* the first block is drawn (replace, no flash, no layout
@@ -408,16 +378,7 @@ function Reading({
   const step = steps[current]!;
   const articleRef = useRef<HTMLDivElement>(null);
   const viewerRef = useRef<ModelViewerHandle>(null);
-  const progressRef = useRef<HTMLDivElement>(null);
-  const navRef = useRef<HTMLElement>(null);
-  // #249: "Předchozí / Další" stays at the bottom of the screen once the progress bar is scrolled away.
-  const wide = useWideLayout();
-  const stepKey = `${step.id ?? 'intro'}:${step.modelId ?? ''}`;
-  const floating = useFloatingNav(progressRef, stepKey, wide, navRef);
   const size = useSceneSize(step.id);
-  const tocButtonRef = useRef<HTMLDivElement>(null);
-  const tocPanelRef = useRef<HTMLDivElement>(null);
-  const [tocOpen, setTocOpen] = useState(false);
   useLearning(chapter.id ?? '', step.id); // T2 reading time of the subchapter on screen (AN-7, analytics.client)
 
   const navigate = useNavigate();
@@ -483,10 +444,6 @@ function Reading({
     onGone,
   });
   const marks = useAreaMarks(models.data, step.modelId, areas, onViewerSelect);
-  // The text re-renders with the step and the areas (area links): the search takes its ranges from it again.
-  const found = useChapterSearch(articleRef, current, reveal, areas);
-  const search = found.query;
-
   // CH-037: the link names the area by id; its colour comes from the served model's areas.
   const areaColor = useCallback(
     (area: AreaRef) => shownAreaColor(models.data, { modelId: step.modelId, areas }, area),
@@ -501,142 +458,6 @@ function Reading({
       viewerRef.current?.highlightArea(area.modelId, area.textureId, color);
     },
     [models.data, size],
-  );
-
-  const number = subchapterNumber(steps, current);
-  const subchapters = subchapterCount(steps);
-
-  const query = searchQuery(search);
-  const total = found.occurrences.length;
-  const matchedSteps = found.perStep.size;
-  const listed = steps
-    .map((s, index) => ({ s, index }))
-    .filter(({ s, index }) => !query || found.perStep.has(index) || searchQuery(s.title).includes(query));
-
-  const closeToc = () => {
-    setTocOpen(false);
-    tocButtonRef.current?.querySelector('button')?.focus({ preventScroll: true });
-  };
-  // The panel lies over the page: it closes as soon as the keyboard is anywhere else, so what has the focus is never
-  // under it, and Escape closes it wherever the focus is.
-  useEffect(() => {
-    const panel = tocPanelRef.current;
-    if (!tocOpen || !panel) return undefined;
-    panel.focus({ preventScroll: true });
-    // WebKit focuses the target of the URL's fragment again when a lazy chunk has loaded (the search field's, at the
-    // first opening). The keyboard cannot get there by itself (not a tab stop, under the panel): it goes back.
-    const leave = (event: FocusEvent) => {
-      const { target } = event;
-      if (!(target instanceof Element) || panel.contains(target)) return;
-      if (target.id && window.location.hash === `#${target.id}`) panel.focus({ preventScroll: true });
-      else setTocOpen(false);
-    };
-    const escape = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || event.defaultPrevented) return;
-      setTocOpen(false);
-      tocButtonRef.current?.querySelector('button')?.focus({ preventScroll: true });
-    };
-    document.addEventListener('focusin', leave);
-    document.addEventListener('keydown', escape);
-    return () => {
-      document.removeEventListener('focusin', leave);
-      document.removeEventListener('keydown', escape);
-    };
-  }, [tocOpen]);
-  // Moving to an occurrence closes the panel, which lies over the text; the bar below the text goes on from there.
-  const toSearchBarRef = useRef(false);
-  const goToOccurrence = (move: () => void) => {
-    move();
-    toSearchBarRef.current = true;
-    setTocOpen(false);
-  };
-  const searching = !tocOpen && found.active !== null && total > 0;
-  useEffect(() => {
-    if (!toSearchBarRef.current || !searching) return;
-    toSearchBarRef.current = false;
-    navRef.current?.querySelector<HTMLButtonElement>('[data-search-next] button')?.focus({ preventScroll: true });
-  }, [searching]);
-  const foundIn = found.active === null ? null : subchapterNumber(steps, found.occurrences[found.active]?.step ?? 0);
-  const searchAt =
-    found.active === null
-      ? ''
-      : foundIn === null
-        ? t('reader.search.atIntro', { index: found.active + 1, count: total })
-        : t('reader.search.at', { index: found.active + 1, count: total, step: foundIn });
-  const endSearch = () => {
-    found.setQuery('');
-    articleRef.current?.focus({ preventScroll: true });
-  };
-
-  const stepLabel = (s: ReadingStep, index: number) => {
-    if (s.id === null) return s.title;
-    const values = { number: subchapterNumber(steps, index)!, title: s.title };
-    return reading.read.has(s.id) ? t('reader.progress.stepRead', values) : t('reader.progress.step', values);
-  };
-
-  const nextPrev = (
-    <nav
-      ref={navRef}
-      className={styles.nextPrev}
-      data-floating={floating || searching ? '' : undefined}
-      data-searching={searching ? '' : undefined}
-      aria-label={t('reader.nav.label')}
-    >
-      {/* Always there, so that what it says is heard. */}
-      <p role="status" className={styles.searchAt}>
-        {searching ? searchAt : ''}
-      </p>
-      {searching ? (
-        <div className={styles.searchButtons}>
-          <Button variant="quiet" onPress={found.previous}>
-            {t('reader.search.previous')}
-          </Button>
-          <span data-search-next="">
-            <Button variant="quiet" onPress={found.next}>
-              {t('reader.search.next')}
-            </Button>
-          </span>
-          <Button variant="quiet" onPress={endSearch}>
-            {t('reader.search.end')}
-          </Button>
-        </div>
-      ) : (
-        <>
-          {current > 0 ? (
-            <Link
-              className={styles.prev}
-              data-nav="prev"
-              to={`${hrefs.detail(basePath, chapter.id ?? '', steps[current - 1]!.id)}#${stepTarget(steps[current - 1]!)}`}
-            >
-              <small>
-                <span className={styles.navLong}>{t('reader.nav.previous')}</span>
-                <span className={styles.navShort} aria-hidden="true">
-                  {t('reader.nav.previousShort')}
-                </span>
-              </small>
-              <b>{steps[current - 1]!.title}</b>
-            </Link>
-          ) : (
-            <span />
-          )}
-          {current < steps.length - 1 ? (
-            <Link
-              className={styles.next}
-              data-nav="next"
-              to={`${hrefs.detail(basePath, chapter.id ?? '', steps[current + 1]!.id)}#${stepTarget(steps[current + 1]!)}`}
-            >
-              <small>
-                <span className={styles.navLong}>{t('reader.nav.next')}</span>
-                <span className={styles.navShort} aria-hidden="true">
-                  {t('reader.nav.nextShort')}
-                </span>
-              </small>
-              <b>{steps[current + 1]!.title}</b>
-            </Link>
-          ) : null}
-        </>
-      )}
-    </nav>
   );
 
   const unavailable = !models.isPending && !!models.data && !models.data.some((m) => m.id === step.modelId);
@@ -712,199 +533,20 @@ function Reading({
         <NoReaderNote chapterId={chapter.id} />
       ) : null}
 
-      <div ref={progressRef} className={styles.progressBar}>
-        {steps.length > 1 ? (
-          <nav
-            className={styles.progress}
-            aria-label={
-              number === null
-                ? t('reader.progress.labelIntro')
-                : t('reader.progress.label', { current: number, total: subchapters })
-            }
-          >
-            <ol className={styles.segments}>
-              {steps.map((s, index) => (
-                <li key={s.id ?? 'intro'}>
-                  <button
-                    type="button"
-                    className={styles.segment}
-                    aria-current={index === current ? 'step' : undefined}
-                    data-read={s.id !== null && reading.read.has(s.id) ? '' : undefined}
-                    aria-label={stepLabel(s, index)}
-                    title={stepLabel(s, index)}
-                    // #249: the page stays where it is (the heading under the bar is on screen); focus goes to it.
-                    onClick={() => goTo(index, { target: stepTarget(s) })}
-                  />
-                </li>
-              ))}
-            </ol>
-          </nav>
-        ) : null}
-        <div ref={tocButtonRef}>
-          <Button
-            variant="secondary"
-            className={styles.tocToggle}
-            aria-expanded={tocOpen}
-            aria-controls={tocId}
-            onPress={() => setTocOpen((open) => !open)}
-          >
-            {t('reader.toc.open')}
-          </Button>
-        </div>
-        <p className={styles.position}>
-          <span className={styles.current}>{step.title}</span>
-          {number === null ? null : (
-            <span>{t('reader.progress.position', { current: number, total: subchapters })}</span>
-          )}
-          {reading.total > 0 ? (
-            <span>{t('reader.progress.count', { read: reading.readCount, total: reading.total })}</span>
-          ) : null}
-        </p>
-
-        {/* A panel over the text column (the whole screen on a phone); it closes when the keyboard leaves it. */}
-        <div
-          id={tocId}
-          ref={tocPanelRef}
-          className={styles.toc}
-          hidden={!tocOpen}
-          role="region"
-          aria-labelledby={`${tocId}-title`}
-          tabIndex={-1}
-        >
-          <div className={styles.tocMain}>
-            <div className={styles.tocHead}>
-              <h2 id={`${tocId}-title`} className={styles.modelTitle}>
-                {t('reader.toc.list')}
-              </h2>
-              <Button variant="quiet" onPress={() => closeToc()}>
-                {t('reader.toc.close')}
-              </Button>
-            </div>
-            <div
-              onKeyDown={(event) => {
-                // Only the search field's Enter: what stands for a field that did not load has buttons of its own.
-                if (event.key === 'Enter' && event.target instanceof HTMLInputElement) {
-                  event.preventDefault();
-                  if (total > 0) goToOccurrence(event.shiftKey ? found.previous : found.next);
-                }
-              }}
-            >
-              {/* Loaded on the first opening of the panel: the closed panel costs the reader nothing (budget). */}
-              {tocOpen ? (
-                <LazySection name={t('reader.search.label')} fallback={<div className={styles.fieldSlot} />}>
-                  <TextField
-                    type="search"
-                    label={t('reader.search.label')}
-                    placeholder={t('reader.search.placeholder')}
-                    value={search}
-                    onChange={found.setQuery}
-                  />
-                </LazySection>
-              ) : null}
-            </div>
-            <div className={styles.searchStatus}>
-              <p role="status">
-                {!tocOpen || !query
-                  ? ''
-                  : total === 0
-                    ? t('reader.search.none', { query: search.trim() })
-                    : found.active === null
-                      ? t('reader.search.count', { query: search.trim(), count: total, steps: matchedSteps })
-                      : searchAt}
-              </p>
-              {total > 0 ? (
-                <div className={styles.searchButtons}>
-                  <Button variant="quiet" onPress={() => goToOccurrence(found.previous)}>
-                    {t('reader.search.previous')}
-                  </Button>
-                  <Button variant="quiet" onPress={() => goToOccurrence(found.next)}>
-                    {t('reader.search.next')}
-                  </Button>
-                </div>
-              ) : null}
-            </div>
-            <ol className={styles.tocList} aria-label={t('reader.toc.list')}>
-              {listed.map(({ s, index }) => {
-                const hits = found.perStep.get(index) ?? 0;
-                return (
-                  <li key={s.id ?? 'intro'}>
-                    <button
-                      type="button"
-                      className={styles.tocItem}
-                      aria-current={index === current ? 'step' : undefined}
-                      onClick={() => {
-                        setTocOpen(false);
-                        goTo(index, { target: stepTarget(s) });
-                      }}
-                    >
-                      <span className={styles.tocNumber}>{subchapterNumber(steps, index)}</span>
-                      <span className={styles.tocTitle}>{s.title}</span>
-                      {hits > 0 ? <span className={styles.hits}>{t('reader.toc.hits', { count: hits })}</span> : null}
-                    </button>
-                    {s.sections.length > 0 ? (
-                      <ul className={styles.sections}>
-                        {s.sections.map((section) => (
-                          <li key={section.id}>
-                            <a
-                              className={styles.section}
-                              href={`#content-${section.id}`}
-                              onClick={(event) => {
-                                event.preventDefault();
-                                setTocOpen(false);
-                                goTo(index, { target: `content-${section.id}` });
-                              }}
-                            >
-                              {section.title}
-                            </a>
-                          </li>
-                        ))}
-                      </ul>
-                    ) : null}
-                  </li>
-                );
-              })}
-            </ol>
-            {query && listed.length === 0 ? <p className={styles.muted}>{t('reader.toc.noMatch')}</p> : null}
-          </div>
-        </div>
-      </div>
-
-      {inline}
-
-      {/* Every step is rendered (search counts in all of them), only the current one is shown. */}
-      <div
-        id={TEXT_ID}
-        ref={articleRef}
-        className={styles.article}
-        tabIndex={-1}
-        aria-label={t('reader.text', { title: step.title })}
-        role="region"
-      >
-        {steps.map((s, index) => (
-          <Fragment key={s.id ?? 'intro'}>
-            <section hidden={index !== current} {...{ [STEP_CONTENT_ATTR]: index }}>
-              <ContentView
-                content={{ blocks: s.blocks }}
-                renderImage={renderChapterImage}
-                onNavigate={openInternalLink}
-                areaColor={areaColor}
-                onAreaSelect={onAreaSelect}
-                areaSelected={marks.selected}
-              />
-            </section>
-            {/* The end of the subchapter: seen = read (CH-030). Next to the step's section, not in it, so the
-                student preview (same section DOM as the reader) and the search never meet it. */}
-            <div
-              aria-hidden="true"
-              hidden={index !== current}
-              className={styles.stepEnd}
-              {...{ [STEP_END_ATTR]: index }}
-            />
-          </Fragment>
-        ))}
-      </div>
-
-      {nextPrev}
+      <ReaderText
+        steps={steps}
+        current={current}
+        goTo={goTo}
+        reveal={reveal}
+        areas={areas}
+        articleRef={articleRef}
+        inline={inline}
+        progress={reading}
+        stepHref={(index) =>
+          `${hrefs.detail(basePath, chapter.id ?? '', steps[index]!.id)}#${stepTarget(steps[index]!)}`
+        }
+        content={{ onNavigate: openInternalLink, areaColor, onAreaSelect, areaSelected: marks.selected }}
+      />
     </>
   );
 
