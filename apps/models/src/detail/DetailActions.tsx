@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router';
 import { failureOutcome, isApiError, useAction } from '@mish/api-client';
 import { deleteModel, publishModel, unpublishModel, type Model, type ModelUsage } from '@mish/api-client/models';
 import { useTranslation } from '@mish/i18n';
+import { DeleteDialog } from '@mish/remote-kit/delete-dialog';
 import { Button, linkButtonClass } from '@mish/ui/button';
 import { useIsOpen } from '@mish/ui/leave-guard';
 import { showToast } from '@mish/ui/toast';
@@ -139,30 +140,39 @@ export function DetailActions({
     </ul>
   );
 
+  const edit = (
+    <Link key="edit" className={linkButtonClass('secondary')} to={hrefs.edit(basePath, id)}>
+      {t('detail.edit')}
+    </Link>
+  );
+
   return (
     <div className={styles.actions}>
-      <Link className={linkButtonClass('secondary')} to={hrefs.edit(basePath, id)}>
-        {t('detail.edit')}
-      </Link>
-      {model.state === 'published' ? (
-        <Button variant="quiet" onPress={() => (setFailed(null), setOpen('unpublish'))}>
-          {t('detail.unpublish')}
-        </Button>
-      ) : (
-        <Button
-          variant="secondary"
-          isPending={busy && open === null}
-          pendingLabel={t('detail.publishing')}
-          onPress={() => void publish()}
-          aria-describedby={whoId}
-        >
-          {t('detail.publish')}
-        </Button>
-      )}
+      {/* NAV-028: the main action first. The shared key keeps the button, and the focus on it, over the change. */}
+      {model.state === 'published'
+        ? [
+            edit,
+            <Button key="publication" variant="quiet" onPress={() => (setFailed(null), setOpen('unpublish'))}>
+              {t('detail.unpublish')}
+            </Button>,
+          ]
+        : [
+            <Button
+              key="publication"
+              variant="secondary"
+              isPending={busy && open === null}
+              pendingLabel={t('detail.publishing')}
+              onPress={() => void publish()}
+              aria-describedby={whoId}
+            >
+              {t('detail.publish')}
+            </Button>,
+            edit,
+          ]}
+      {extra}
       <Button variant="quiet" onPress={() => (setFailed(null), setOpen('delete'))}>
         {t('detail.delete')}
       </Button>
-      {extra}
       {model.state === 'published' ? null : (
         <p id={whoId} className={styles.whoSees}>
           {t('whoSees')}
@@ -174,24 +184,16 @@ export function DetailActions({
         </p>
       ) : null}
 
-      <LazyDialog
+      <DeleteDialog
         isOpen={open === 'delete'}
-        onOpenChange={(isOpen) => !isOpen && setOpen(null)}
-        role="alertdialog"
-        title={t('detail.deleteDialog.title')}
-        closeLabel={t('common.close')}
-        actions={(close) => (
-          <>
-            <Button variant="secondary" onPress={close}>
-              {t('common.cancel')}
-            </Button>
-            <Button isPending={busy} pendingLabel={t('detail.deleting')} onPress={() => void remove()}>
-              {t('detail.deleteDialog.confirm')}
-            </Button>
-          </>
-        )}
+        onClose={() => setOpen(null)}
+        title={t('detail.deleteDialog.title', { name })}
+        confirmLabel={t('detail.deleteDialog.confirm')}
+        isPending={busy}
+        onConfirm={() => void remove()}
+        goes={[t('detail.deleteDialog.goes.files'), t('detail.deleteDialog.goes.results')]}
+        stays={[t('detail.deleteDialog.stays.content'), t('detail.deleteDialog.stays.results')]}
       >
-        <p>{t('detail.deleteDialog.text', { name })}</p>
         {chapters.length > 0 ? (
           <>
             <p>{t('detail.deleteDialog.used', { count: chapters.length })}</p>
@@ -211,7 +213,7 @@ export function DetailActions({
             {refusedQuizzes.length > 0 ? usageList(refusedQuizzes, quizName) : null}
           </div>
         ) : null}
-      </LazyDialog>
+      </DeleteDialog>
 
       <LazyDialog
         isOpen={open === 'unpublish'}

@@ -231,7 +231,7 @@ When('učitelka {string} kapitolu v editoru přejmenuje a uloží', async ({ pag
   sharing.renamed = `${chapter.name} – upravila Dana`;
   const name = page.getByRole('textbox', { name: t('chapters:editor.basics.name') });
   await name.fill(sharing.renamed);
-  // "Uložit a publikovat" on a published chapter only saves it: it stays published (O1), nothing is published anew.
+  // "Uložit změny" on a published chapter only saves it: it stays published (O1), nothing is published anew.
   await page.getByRole('button', { name: t('chapters:editor.actions.savePublished'), exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/chapters/${chapter.id}$`));
   await expect(page.getByRole('heading', { level: 1, name: sharing.renamed })).toBeVisible();
@@ -261,9 +261,9 @@ Then(
 
 Then('učitelka {string} kapitolu nesmí publikovat ani smazat', async ({ page, sharing }, _teacher: string) => {
   const chapter = chapterOf(sharing);
-  // O1 in the UI: the co-author's editor of this published chapter has "Uložit a publikovat" (it saves the content and
+  // O1 in the UI: the co-author's editor of this published chapter has "Uložit změny" (it saves the content and
   // the chapter stays published) and "Historie verzí", but neither "Smazat kapitolu" nor a plain "Publikovat" (names
-  // matched exactly: "Publikovat" is a substring of "Uložit a publikovat"). The API refuses unpublish and delete.
+  // matched exactly: "Publikovat" is a substring of "Uložit změny"). The API refuses unpublish and delete.
   const button = (key: string) => page.getByRole('button', { name: t(`chapters:${key}`), exact: true });
   await expect(button('editor.actions.savePublished')).toBeVisible();
   await expect(button('editor.actions.history')).toBeVisible();

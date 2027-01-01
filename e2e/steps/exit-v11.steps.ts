@@ -536,17 +536,17 @@ Then('editor nabídne obnovení rozepsané verze a obnoví změněný název', a
   await expect(nameField(page)).toHaveValue(exit.draftName!);
 });
 
-When('zvolí Zrušit', async ({ exit }) => {
+When('zvolí Zrušit úpravy', async ({ exit }) => {
   await exit.deviceA!.getByRole('button', { name: ed.actions.cancel, exact: true }).click();
 });
 
-Then('dialog odchodu nabízí Zůstat, Odejít bez uložení a Uložit jako koncept', async ({ exit }) => {
+Then('dialog odchodu nabízí Zůstat, Odejít bez uložení a Uložit koncept', async ({ exit }) => {
   const dialog = exit.deviceA!.getByRole('alertdialog', { name: ed.leave.title });
   for (const name of [ed.leave.stay, ed.leave.leave, ed.leave.saveDraft])
     await expect(dialog.getByRole('button', { name })).toBeVisible();
 });
 
-When('zvolí Uložit jako koncept', async ({ exit }) => {
+When('zvolí Uložit koncept', async ({ exit }) => {
   const page = exit.deviceA!;
   await page
     .getByRole('alertdialog', { name: ed.leave.title })

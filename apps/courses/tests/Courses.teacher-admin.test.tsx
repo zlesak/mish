@@ -40,10 +40,10 @@ describe('a teacher who is also an admin', () => {
     render(remote(i18n, '/courses/new'));
     const name = await screen.findByLabelText<HTMLInputElement>(new RegExp(t('editor.name')));
     await user.type(name, 'Hlava');
-    await user.click(screen.getByRole('button', { name: t('editor.create') }));
+    await user.click(screen.getByRole('button', { name: t('editor.saveDraft') }));
     await user.type(name, ' 2');
     await act(async () => release());
-    await screen.findByRole('button', { name: t('editor.save') });
+    await screen.findByRole('button', { name: t('editor.saveDraft') });
     await waitFor(() => expect(currentLocation()).toBe('/courses/NEW/edit'));
     expect(screen.getByLabelText(new RegExp(t('editor.name')))).toBe(name);
     expect(name.value).toBe('Hlava 2');

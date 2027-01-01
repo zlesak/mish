@@ -1006,7 +1006,7 @@ describe('a failed publish after a saved edit (#525)', () => {
     await rename(user, 'Nová koule');
     await press(user, 'form.publish');
     await failureShown();
-    await press(user, 'common.cancel');
+    await press(user, 'form.discard');
     await waitFor(() => expect(where()).toBe('/models/m9'));
     cleanup();
 

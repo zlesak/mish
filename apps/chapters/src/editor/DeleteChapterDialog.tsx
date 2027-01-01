@@ -1,8 +1,7 @@
 import type { Chapter } from '@mish/api-client/chapters';
 import { useListQuizzes, type QuickQuizPage } from '@mish/api-client/quizzes';
 import { useTranslation } from '@mish/i18n';
-import { Button } from '@mish/ui/button';
-import { LazyDialog } from '@mish/ui/notification';
+import { DeleteDialog } from '@mish/remote-kit/delete-dialog';
 import styles from './Editor.module.css';
 
 /** The delete dialog names at most this many linked quizzes, then "a N dalších". */
@@ -26,28 +25,22 @@ export function DeleteChapterDialog({ isOpen, onClose, chapter, isPending, onCon
     { query: { enabled: isOpen && Boolean(chapter?.id) } },
   );
   return (
-    <LazyDialog
+    <DeleteDialog
       isOpen={isOpen}
-      onOpenChange={(next) => !next && onClose()}
-      role="alertdialog"
-      title={t('editor.deleteDialog.title')}
-      closeLabel={t('editor.deleteDialog.close')}
-      actions={(close) => (
-        <>
-          <Button variant="secondary" onPress={close}>
-            {t('editor.deleteDialog.cancel')}
-          </Button>
-          <Button isPending={isPending} pendingLabel={t('editor.actions.saving')} onPress={onConfirm}>
-            {t('editor.deleteDialog.confirm')}
-          </Button>
-        </>
-      )}
+      onClose={onClose}
+      title={t('editor.deleteDialog.title', { name: chapter?.name ?? '' })}
+      confirmLabel={t('editor.deleteDialog.confirm')}
+      isPending={isPending}
+      onConfirm={onConfirm}
+      goes={[
+        t('editor.deleteDialog.goes.text'),
+        t('editor.deleteDialog.goes.access'),
+        t('editor.deleteDialog.goes.courses'),
+      ]}
+      stays={[t('editor.deleteDialog.stays.models'), t('editor.deleteDialog.stays.results')]}
     >
-      <p>{t('editor.deleteDialog.text', { name: chapter?.name ?? '' })}</p>
-      <p>{t('editor.deleteDialog.models')}</p>
       <LinkedQuizzes page={linkedQuizzes.data} failed={linkedQuizzes.isError} />
-      <p>{t('editor.deleteDialog.history')}</p>
-    </LazyDialog>
+    </DeleteDialog>
   );
 }
 

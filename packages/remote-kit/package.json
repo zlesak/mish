@@ -2,7 +2,7 @@
   "name": "@mish/remote-kit",
   "version": "0.0.0",
   "private": true,
-  "description": "What the remotes, and for the model picture the shell too, do alike around their data (#551): who is looking at the page, the sign-in notice of a page for signed-in users, what the listings read from their URL and remember and the body of their page (#1005), the workflow of the change of an owner, what the saving of their forms has in common (#884) and the storing of an item with versions (#1009). Texts, API calls and dialogs stay in the remotes. Bundled into each remote (never an MF shared module).",
+  "description": "What the remotes, and for the model picture the shell too, do alike around their data (#551): who is looking at the page, the sign-in notice of a page for signed-in users, what the listings read from their URL and remember and the body of their page (#1005), the workflow of the change of an owner, what the saving of their forms has in common (#884) and the storing of an item with versions (#1009). Also the one question of deleting (#1002). Texts about the items and API calls stay in the remotes. Bundled into each remote (never an MF shared module).",
   "type": "module",
   "sideEffects": [
     "*.css"
@@ -25,6 +25,7 @@
     "./model-control": "./src/ModelControl.tsx",
     "./model-thumb": "./src/ModelThumb.tsx",
     "./more-menu": "./src/MoreMenu.tsx",
+    "./delete-dialog": "./src/DeleteDialog.tsx",
     "./drag-order": "./src/dragOrder.ts",
     "./drag-handle": "./src/DragHandle.tsx"
   },

@@ -74,5 +74,12 @@
     "text": "It may not be available to you yet, it may have been withdrawn or deleted, or the link is incomplete.",
     "code": "Do you have a code from your teacher? Join with it.",
     "join": "Join with a code"
+  },
+  "delete": {
+    "keep": "Keep",
+    "goes": "This is deleted:",
+    "stays": "This stays:",
+    "close": "Close",
+    "pending": "Deleting…"
   }
 }

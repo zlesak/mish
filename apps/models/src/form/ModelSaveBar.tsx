@@ -111,11 +111,11 @@ export function ModelSaveBar({
       more={[
         {
           id: 'cancel',
-          label: t('common.cancel'),
+          label: t('form.discard'),
           onAction: onCancel,
           control: (
             <Button variant="quiet" onPress={onCancel}>
-              {t('common.cancel')}
+              {t('form.discard')}
             </Button>
           ),
         },

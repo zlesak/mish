@@ -21,4 +21,4 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const TwoChoices: Story = {};
-export const WithSave: Story = { args: { saveLabel: 'Uložit jako koncept', onSave: () => undefined } };
+export const WithSave: Story = { args: { saveLabel: 'Uložit koncept', onSave: () => undefined } };

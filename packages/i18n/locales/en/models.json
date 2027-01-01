@@ -131,15 +131,21 @@
     "unpublish": "Unpublish",
     "unpublishing": "Unpublishing…",
     "unpublished": "The model is no longer published",
-    "delete": "Delete",
-    "deleting": "Deleting…",
+    "delete": "Delete model",
     "deleted": "Model {name} was deleted",
     "deleteDialog": {
-      "title": "Delete model",
-      "text": "Do you really want to delete model {name}? This cannot be undone.",
+      "title": "Delete the model “{name}”?",
       "used": "{count, plural, one {# chapter uses the model; until you remove it there, it cannot be deleted.} other {# chapters use the model; until you remove it there, it cannot be deleted.}}",
       "confirm": "Delete model",
-      "usedQuizzes": "{count, plural, one {# quiz uses the model; it cannot be deleted until its model question is removed.} other {# quizzes use the model; it cannot be deleted until their model questions are removed.}}"
+      "usedQuizzes": "{count, plural, one {# quiz uses the model; it cannot be deleted until its model question is removed.} other {# quizzes use the model; it cannot be deleted until their model questions are removed.}}",
+      "goes": {
+        "files": "The model with its files, textures and marked areas",
+        "results": "The 3D scene in the results of deleted quizzes that used the model"
+      },
+      "stays": {
+        "content": "Chapters and quizzes; a model in use cannot be deleted",
+        "results": "Students' results"
+      }
     },
     "unpublishDialog": {
       "title": "Unpublish model",
@@ -230,7 +236,7 @@
     "sizeKb": "{size} kB",
     "checkSummary": "{errors, plural, =0 {No errors} one {# error prevents saving} other {# errors prevent saving}}{warnings, plural, =0 {} one { · # warning} other { · # warnings}}",
     "checking": "{count, plural, one {Checking # file} other {Checking # files}}",
-    "saveDraft": "Save as draft",
+    "saveDraft": "Save draft",
     "save": "Save changes",
     "publish": "Publish",
     "saving": "Saving…",
@@ -251,7 +257,7 @@
       "set": "Set orientation",
       "front": "Axis pointing to the front (anterior)",
       "up": "Axis pointing up (cranial)",
-      "clear": "Delete orientation",
+      "clear": "Remove orientation",
       "help": "Help with orientation"
     },
     "filesTitle": "Files",
@@ -412,7 +418,8 @@
     "blocked": "The model cannot be saved",
     "look": {
       "title": "How the model looks"
-    }
+    },
+    "discard": "Discard changes"
   },
   "file": {
     "status": {

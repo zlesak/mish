@@ -21,12 +21,12 @@
         },
         "items": [
           {
-            "content": "Otevřete detail kvízu a zvolte <b>Smazat</b>.",
+            "content": "Otevřete detail kvízu a zvolte <b>Smazat kvíz</b>.",
             "meta": {},
             "items": []
           },
           {
-            "content": "Dialog se zeptá, jestli kvíz opravdu chcete smazat. Potvrďte tlačítkem <b>Smazat</b>.",
+            "content": "Dialog se zeptá na kvíz jménem a vypíše, co se smaže a co zůstane. Potvrďte tlačítkem <b>Smazat kvíz</b>, nebo zvolte <b>Ponechat</b>.",
             "meta": {},
             "items": []
           }
@@ -42,7 +42,7 @@
         },
         "width": 560,
         "height": 208,
-        "alt": "Dialog Smazat kvíz s textem, že kvíz už nepůjde spustit a výsledky studentů zůstanou čitelné",
+        "alt": "Dialog Smazat kvíz se jménem kvízu, seznamem, co se smaže a co zůstane, a tlačítky Ponechat a Smazat kvíz",
         "caption": "Smazání kvízu",
         "withBorder": true
       }

@@ -217,7 +217,7 @@ test(
 
       await openEditor(page, `/chapters/${doomed.id}/edit`);
       await page.getByRole('button', { name: t.actions.delete, exact: true }).click();
-      const dialog = page.getByRole('alertdialog', { name: t.deleteDialog.title });
+      const dialog = page.getByRole('alertdialog', { name: t.deleteDialog.title.replace('{name}', doomed.name) });
       await expect(dialog).toContainText(doomed.name);
       await dialog.getByRole('button', { name: t.deleteDialog.confirm, exact: true }).click();
       await expect(page).toHaveURL(/\/chapters$/);
@@ -259,7 +259,7 @@ test(
 );
 
 test(
-  'leaving with changes offers Uložit jako koncept, which saves and goes on (NAV-006)',
+  'leaving with changes offers Uložit koncept, which saves and goes on (NAV-006)',
   { tag: ['@chapters', '@stack'] },
   async ({ page }) => {
     await openEditor(page, `/chapters/${own.id}/edit`);
@@ -794,7 +794,7 @@ test(
     await openEditor(page, `/chapters/${own.id}/edit`);
     const button = page.getByRole('button', { name: t.actions.delete, exact: true });
     await button.click();
-    const dialog = page.getByRole('alertdialog', { name: t.deleteDialog.title });
+    const dialog = page.getByRole('alertdialog', { name: t.deleteDialog.title.replace('{name}', own.name) });
     await dialog.getByRole('button', { name: t.deleteDialog.confirm, exact: true }).click();
     const notice = page.getByRole('alert').filter({ hasText: catalogText('chapters:editor.left.deleteUnknown') });
     await expect(notice).toHaveCount(1);

@@ -21,7 +21,7 @@
         },
         "items": [
           {
-            "content": "Otevřete detail modelu. Vlastník vidí tlačítka <b>Upravit model</b>, <b>Publikovat</b> nebo <b>Zrušit publikování</b> a <b>Smazat</b>, souhrny učení studentů <b>Problémové oblasti</b> a <b>Výběry studentů na textuře</b> (návod <i>Analytika učení pro učitele</i>) a pod nimi seznam <b>Kde se model používá</b> (kapitoly a kvízy). Všechno stojí ve sloupci vedle 3D scény (na telefonu pod ní); tlačítka pod akcemi vás posunou na jednotlivé části.",
+            "content": "Otevřete detail modelu. Vlastník vidí tlačítka <b>Upravit model</b>, <b>Publikovat</b> nebo <b>Zrušit publikování</b> a <b>Smazat model</b>, souhrny učení studentů <b>Problémové oblasti</b> a <b>Výběry studentů na textuře</b> (návod <i>Analytika učení pro učitele</i>) a pod nimi seznam <b>Kde se model používá</b> (kapitoly a kvízy). Všechno stojí ve sloupci vedle 3D scény (na telefonu pod ní); tlačítka pod akcemi vás posunou na jednotlivé části.",
             "meta": {},
             "items": []
           }
@@ -37,7 +37,7 @@
         },
         "width": 1280,
         "height": 1000,
-        "alt": "Detail vlastního modelu Stehenní kost (femur) s tlačítky Upravit model, Zrušit publikování a Smazat ve sloupci vedle 3D scény",
+        "alt": "Detail vlastního modelu Stehenní kost (femur) s tlačítky Upravit model, Zrušit publikování a Smazat model ve sloupci vedle 3D scény",
         "caption": "Detail modelu s akcemi vlastníka",
         "withBorder": true
       }
