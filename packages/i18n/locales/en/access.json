@@ -228,5 +228,13 @@
     "changeUnknown": "We could not tell whether the collaborator’s right was changed"
   },
   "offline": "You are offline, so nothing was sent. Try again once you are connected.",
-  "retrySafe": "The server did not answer. Try again: what has been done already is not done twice."
+  "retrySafe": "The server did not answer. Try again: what has been done already is not done twice.",
+  "links": {
+    "title": "Readers may not be able to open some links in the text",
+    "draft": "They lead to a draft, students won’t see it: {links}",
+    "restricted": "They lead to a chapter that some readers may not be able to open: {links}",
+    "quoted": "“{text}”",
+    "unjudged": "At most 25 different link targets are checked (chapters, models and quizzes together); check the others yourself.",
+    "uncheckedTitle": "Not every link in the text is checked"
+  }
 }

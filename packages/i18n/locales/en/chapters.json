@@ -252,13 +252,15 @@
       "assign": "Assign",
       "checkingAreas": "Checking the area links…",
       "list": "Whole list",
-      "kind": "{code, select, CHAPTER_TITLE_EMPTY {missing chapter name} CHAPTER_CONTENT_EMPTY {empty content} AREA_LINK_MISSING {link to a missing area} CHAPTER_MAIN_MODEL_MISSING {missing default model} DOCUMENT_TOO_LARGE {chapter too large} LINK_TEXT_NOT_DESCRIPTIVE {link without descriptive text} IMAGE_ALT_MISSING {missing image description} IMAGE_CREDIT_MISSING {missing origin of a picture} SUBCHAPTER_WITHOUT_MODEL {subchapter without a model} SUBCHAPTER_WITHOUT_TEXT {subchapter without text} SUBCHAPTER_MODEL_ORPHANED {model of a deleted subchapter} MAIN_AREA_MISSING {missing main area} SUBCHAPTER_MAIN_AREA_ORPHANED {main area of a deleted subchapter} INTERNAL_LINK_MISSING {link to a missing target} TABLE_HEADINGS_MISSING {table without a header row} TABLE_CAPTION_MISSING {table without a caption} HEADING_LEVEL_SKIPPED {skipped heading level} MOODLE_BLOCK_UNCONVERTED {unconverted part from Moodle} SUBCHAPTER_HEADING_INVALID {model on a heading that is not a subchapter} SUBCHAPTER_HEADING_DUPLICATE {several models on one subchapter} CHAPTER_TOO_MANY_MODELS {too many models} MODEL_NOT_FOUND {model that does not exist} IMAGE_DATA_URL {image not uploaded} other {block that cannot be saved}}",
+      "kind": "{code, select, CHAPTER_TITLE_EMPTY {missing chapter name} CHAPTER_CONTENT_EMPTY {empty content} AREA_LINK_MISSING {link to a missing area} CHAPTER_MAIN_MODEL_MISSING {missing default model} DOCUMENT_TOO_LARGE {chapter too large} LINK_TEXT_NOT_DESCRIPTIVE {link without descriptive text} IMAGE_ALT_MISSING {missing image description} SUBCHAPTER_WITHOUT_MODEL {subchapter without a model} SUBCHAPTER_WITHOUT_TEXT {subchapter without text} SUBCHAPTER_MODEL_ORPHANED {model of a deleted subchapter} MAIN_AREA_MISSING {missing main area} SUBCHAPTER_MAIN_AREA_ORPHANED {main area of a deleted subchapter} INTERNAL_LINK_MISSING {link to a missing target} INTERNAL_LINK_DRAFT {link to a draft} INTERNAL_LINK_RESTRICTED {link not everybody may open} TABLE_HEADINGS_MISSING {table without a header row} TABLE_CAPTION_MISSING {table without a caption} HEADING_LEVEL_SKIPPED {skipped heading level} MOODLE_BLOCK_UNCONVERTED {unconverted part from Moodle} SUBCHAPTER_HEADING_INVALID {model on a heading that is not a subchapter} SUBCHAPTER_HEADING_DUPLICATE {several models on one subchapter} CHAPTER_TOO_MANY_MODELS {too many models} MODEL_NOT_FOUND {model that does not exist} IMAGE_DATA_URL {image not uploaded} IMAGE_CREDIT_MISSING {missing origin of a picture} other {block that cannot be saved}}",
       "remaining": "Left before saving:",
       "todo": {
         "name": "name",
         "model": "chapter model",
         "text": "text"
-      }
+      },
+      "checkingLinks": "Checking which links readers cannot open…",
+      "linksUnjudged": "At most 25 different link targets are checked (chapters, models and quizzes together); check the others yourself."
     },
     "findings": {
       "CHAPTER_TITLE_EMPTY": "The chapter has no name.",
@@ -284,6 +286,8 @@
       "CONTENT_INVALID": "This block cannot be saved. Change it or delete it.",
       "IMAGE_DATA_URL": "The image is not uploaded, it is only embedded as data in the text. Upload it again with the Image button.",
       "INTERNAL_LINK_MISSING": "The link “{text}” points to {kind, select, model {a model that does not exist or that you cannot see} quiz {a quiz that does not exist or that you cannot see} other {a chapter that does not exist or that you cannot see}}.",
+      "INTERNAL_LINK_DRAFT": "{kind, select, model {The link “{text}” leads to a draft model: students won’t see it.} quiz {The link “{text}” leads to a draft quiz: students won’t see it.} other {The link “{text}” leads to a draft chapter: students won’t see it.}}",
+      "INTERNAL_LINK_RESTRICTED": "The link “{text}” leads to a chapter that some readers may not be able to open.",
       "MAIN_AREA_MISSING": "{place, select, intro {The main area of the chapter introduction} untitled {The main area of an untitled subchapter} other {The main area of the subchapter “{title}”}} is no longer in the model. Choose another one or remove it.",
       "SUBCHAPTER_MAIN_AREA_ORPHANED": "The subchapter “{title}” had the main area “{area}”. Its heading is no longer in the content; saving removes the area.",
       "SUBCHAPTER_MAIN_AREA_ORPHANED_UNTITLED": "A deleted subchapter had the main area “{area}”. Saving removes the area.",
@@ -381,7 +385,9 @@
       "confirmPlain": "Publish",
       "warnings": "{count, plural, one {The check found # warning.} other {The check found # warnings.}}",
       "withoutModel": "These subchapters have no model of their own and will show the chapter’s default model: {titles}.",
-      "quoted": "“{title}”"
+      "quoted": "“{title}”",
+      "draftLinks": "The links {links} lead to drafts: students won’t see them.",
+      "restrictedLinks": "The links {links} lead to chapters that some readers may not be able to open."
     },
     "conflict": {
       "title": "The chapter has changed meanwhile",
@@ -514,7 +520,8 @@
         "empty": "Nothing here. Try another name.",
         "chosen": "Chosen: {name}",
         "required": "Choose the link target.",
-        "failed": "The list could not be loaded. Try again."
+        "failed": "The list could not be loaded. Try again.",
+        "draft": "{kind, select, model {This model is a draft: students won’t see it.} quiz {This quiz is a draft: students won’t see it.} other {This chapter is a draft: students won’t see it.}}"
       }
     },
     "image": {
