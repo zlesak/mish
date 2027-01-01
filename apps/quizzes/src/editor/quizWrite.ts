@@ -30,7 +30,7 @@ export interface QuizWrite {
   form: ReturnType<typeof useQuizDraft>;
   guard: ReturnType<typeof useLeaveGuard>;
   localDraft: ReturnType<typeof useLocalDraft>;
-  t: ReturnType<typeof useTranslation<'quiz-editor'>>['t'];
+  t: TFunction<'quiz-editor'>;
   dispatch: Dispatch<SaveAction>;
   invalidate: (id: string, keep?: boolean) => Promise<unknown>;
   pressedButtonRef: RefObject<SaveButton>;
