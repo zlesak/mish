@@ -47,6 +47,11 @@ export interface ModelsPanelProps {
   onRemove: (headingId: string) => void;
   /** Editing by subchapter (CH-060): the row of this one only (`''` = the introduction), with the chapter's model. */
   only?: string | undefined;
+  /**
+   * In the outline: `main` is the chapter's model with what is said about the models, `rows` the shown part's own. Both
+   * without a frame; without it the whole panel.
+   */
+  show?: 'main' | 'rows' | undefined;
   /** After a refused save: the rows that hold what refused it, and whether the chapter's model is missing. */
   faulty?: ReadonlySet<string> | undefined;
   mainMissing?: boolean;
@@ -174,25 +179,36 @@ export function ModelsPanel(props: ModelsPanelProps) {
     );
   };
 
+  const main = props.show !== 'rows';
+  const parts = props.show !== 'main';
+  const oneShown = props.show === 'rows' || (!props.show && props.only !== undefined);
+  // A part without an introduction of its own: nothing to show under it.
+  if (!main && props.only === '' && !props.intro && rows.length > 0) return null;
+
   return (
-    <section id={props.id} className={styles.panel} aria-labelledby={headingId} tabIndex={-1}>
-      <div className={styles.panelHead}>
+    <section
+      id={main ? props.id : `${props.id}-shown`}
+      className={props.show ? `${styles.plain} ${styles[props.show]}` : styles.panel}
+      aria-labelledby={headingId}
+      tabIndex={-1}
+    >
+      <div className={props.show ? styles.visuallyHidden : styles.panelHead}>
         <h2 id={headingId} className={styles.panelTitle}>
-          {props.only === undefined ? t('editor.models.title') : t('editor.parts.models')}
+          {oneShown ? t('editor.parts.models') : t('editor.models.title')}
         </h2>
-        {props.only === undefined ? <span className={styles.muted}>{t('editor.models.subtitle')}</span> : null}
+        {props.show || oneShown ? null : <span className={styles.muted}>{t('editor.models.subtitle')}</span>}
       </div>
-      {props.loadError ? (
+      {!main ? null : props.loadError ? (
         <Notification tone="danger" title={t('editor.models.error')}>
           {props.loadError}
         </Notification>
       ) : null}
-      {props.orphans.length > 0 ? (
+      {main && props.orphans.length > 0 ? (
         <Notification tone="warning" title={props.orphans[0]!} live="polite">
           {props.orphans.length > 1 ? props.orphans.slice(1).join(' ') : null}
         </Notification>
       ) : null}
-      {props.dropped.length > 0 ? (
+      {main && props.dropped.length > 0 ? (
         <Notification
           tone="warning"
           title={t('editor.mainArea.dropped', { count: props.dropped.length })}
@@ -217,29 +233,31 @@ export function ModelsPanel(props: ModelsPanelProps) {
         </Notification>
       ) : null}
       <ul className={styles.modelRows}>
-        <li className={styles.modelRow} data-row="main">
-          <span className={styles.rowTitle}>{t('editor.models.main')}</span>
-          {control(
-            t('editor.models.main'),
-            mainModelId ?? undefined,
-            t('editor.models.mainMissing'),
-            [
-              {
-                label: mainModelId ? t('editor.models.change') : t('editor.models.choose'),
-                run: () =>
-                  props.onPick({ headingId: null, title: null, ...(mainModelId ? { selectedId: mainModelId } : {}) }),
-              },
-              ...(mainModelId ? [previewAction(MAIN_ROW)] : []),
-            ],
-            props.mainMissing,
-          )}
-          {withoutAreas(mainModelId) &&
-          (props.intro || rows.some((row) => !Object.hasOwn(subchapterModels, row.id))) ? (
-            <span className={`${styles.mainArea} ${styles.muted}`}>{t('editor.mainArea.noAreasMain')}</span>
-          ) : null}
-        </li>
-        {props.intro && (props.only ?? '') === '' ? introRow() : null}
-        {rows.map((row, index) => {
+        {main ? (
+          <li className={styles.modelRow} data-row="main">
+            <span className={styles.rowTitle}>{t('editor.models.main')}</span>
+            {control(
+              t('editor.models.main'),
+              mainModelId ?? undefined,
+              t('editor.models.mainMissing'),
+              [
+                {
+                  label: mainModelId ? t('editor.models.change') : t('editor.models.choose'),
+                  run: () =>
+                    props.onPick({ headingId: null, title: null, ...(mainModelId ? { selectedId: mainModelId } : {}) }),
+                },
+                ...(mainModelId ? [previewAction(MAIN_ROW)] : []),
+              ],
+              props.mainMissing,
+            )}
+            {withoutAreas(mainModelId) &&
+            (props.intro || rows.some((row) => !Object.hasOwn(subchapterModels, row.id))) ? (
+              <span className={`${styles.mainArea} ${styles.muted}`}>{t('editor.mainArea.noAreasMain')}</span>
+            ) : null}
+          </li>
+        ) : null}
+        {parts && props.intro && (props.only ?? '') === '' ? introRow() : null}
+        {(parts ? rows : []).map((row, index) => {
           if (props.only !== undefined && props.only !== row.id) return null;
           const own = Object.hasOwn(subchapterModels, row.id) ? subchapterModels[row.id] : undefined;
           const shown = own ?? mainModelId;
@@ -276,8 +294,8 @@ export function ModelsPanel(props: ModelsPanelProps) {
           );
         })}
       </ul>
-      {rows.length === 0 ? <p className={styles.muted}>{t('editor.models.noSubchapters')}</p> : null}
-      <p className={styles.hint}>{t('editor.models.hint')}</p>
+      {parts && rows.length === 0 ? <p className={styles.muted}>{t('editor.models.noSubchapters')}</p> : null}
+      {props.show ? null : <p className={styles.hint}>{t('editor.models.hint')}</p>}
       {previewId && previewRead ? (
         // The same viewer as the reader, loaded only when a preview is asked for (the editor route's 600 kB row).
         <Scene models={props.models} activeModelId={previewId} viewerRef={viewerRef} onAreas={onAreas} />

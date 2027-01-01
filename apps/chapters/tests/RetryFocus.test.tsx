@@ -23,6 +23,7 @@ vi.mock('../src/editor/content', () => ({
       focusBlock: () => undefined,
       lostPictures: () => 0,
       showBlock: () => undefined,
+      showOutline: () => undefined,
       insertAreaLink: () => undefined,
     }));
     return <div role="textbox" aria-label={props.label} />;

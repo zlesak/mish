@@ -98,6 +98,18 @@ describe('a new item', () => {
     expect(calls[3]).toEqual(['update', 'i1', { name: 'Second', version: 1 }]);
   });
 
+  it('made earlier: the item the caller returns is the one written over, with its version and state', async () => {
+    await openCreate('First');
+    const made = item({ version: 1, name: 'First' });
+    const over = item({ version: 1, state: 'published', name: 'Theirs' });
+    const saved = item({ version: 2, state: 'published', name: 'Second' });
+    // The edit's answer is lost: the item is recognised as stored in the returned item's state.
+    answers = { create: [() => made], read: [() => over, () => saved], update: [fail(offline())] };
+    const outcome = await store({ body: { name: 'Second' }, onOlderCreate: () => over });
+    expect(outcome).toEqual({ stored: saved });
+    expect(calls).toContainEqual(['update', 'i1', { name: 'Second', version: 1 }]);
+  });
+
   it('made earlier, its edit failing: the item is known to exist', async () => {
     await openCreate('First');
     const made = item({ version: 1, name: 'First' });

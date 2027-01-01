@@ -48,7 +48,7 @@
     "title": "Kontrola",
     "summary": "{errors, plural, =0 {Bez chyb} one {# chyba brání uložení} few {# chyby brání uložení} other {# chyb brání uložení}}{warnings, plural, =0 {} one { · # věc brání publikování} few { · # věci brání publikování} other { · # věcí brání publikování}}",
     "hint": "Dokud jsou tu chyby, kvíz nejde uložit. To, co brání jen publikování, nebrání uložení konceptu.",
-    "goTo": "Ukázat",
+    "goTo": "Přejít",
     "checkingModels": "Kontroluji modely otázek s označením na modelu…",
     "publishOnly": "Nejde publikovat: {text}",
     "severity": {
@@ -108,7 +108,7 @@
     }
   },
   "basics": {
-    "title": "Základní údaje",
+    "title": "Název a nastavení",
     "name": "Název kvízu",
     "description": "Popis",
     "descriptionHint": "Student ho vidí v detailu kvízu. Prostý text.",
@@ -124,14 +124,15 @@
     "show": {
       "legend": "Po odeslání kvízu",
       "label": "Ukázat studentům správné odpovědi",
-      "hint": "Výchozí je vypnuto: student uvidí jen svou odpověď a jestli byla správně. Zapněte, pokud kvíz slouží k procvičování, ne ke zkoušení. Student, který kvíz odevzdal, může správné odpovědi předat spolužákům. Název oblasti, kterou student u otázky na modelu sám vybral, uvidí vždy, název správné oblasti jen se správnými odpověďmi."
+      "hint": "Výchozí je vypnuto: student uvidí jen svou odpověď a jestli byla správně. Student, který kvíz odevzdal, může správné odpovědi předat spolužákům. Název oblasti, kterou student u otázky na modelu sám vybral, uvidí vždy, název správné oblasti jen se správnými odpověďmi.",
+      "short": "Vhodné k procvičování, ne ke zkoušení.",
+      "more": "Co přesně studenti uvidí"
     },
     "passNote": "Kvíz je splněný od {percent} bodů. Hranice je u všech kvízů stejná."
   },
   "questions": {
     "title": "Otázky",
     "add": {
-      "type": "Typ nové otázky",
       "button": "Přidat otázku"
     },
     "types": {
@@ -147,17 +148,10 @@
   },
   "card": {
     "label": "Otázka {n, number}",
-    "ok": "V pořádku",
-    "bad": "Není správně vyplněna",
-    "expand": "Rozbalit",
-    "collapse": "Sbalit",
     "remove": "Smazat otázku",
     "duplicate": "Duplikovat",
     "up": "Posunout nahoru",
     "down": "Posunout dolů",
-    "expandOf": "Rozbalit otázku {n, number}",
-    "collapseOf": "Sbalit otázku {n, number}",
-    "noText": "(bez znění)",
     "text": "Text otázky",
     "points": "Body",
     "menuOf": "Možnosti otázky {n, number}"
@@ -343,6 +337,7 @@
     "discard": "Zahodit"
   },
   "announce": {
+    "wayBack": "Vrátit zpět je v osnově.",
     "added": "Otázka {n, number} přidána.",
     "removed": "Otázka {n, number} smazána.",
     "moved": "Otázka přesunuta na pozici {n, number} z {total, number}.",
@@ -388,5 +383,22 @@
       "title": "Žádná kapitola neodpovídá",
       "text": "Zkuste jiný název."
     }
+  },
+  "outline": {
+    "title": "Osnova",
+    "view": "Způsob úprav",
+    "whole": "Celý kvíz",
+    "byQuestion": "Po otázkách",
+    "noText": "Bez znění",
+    "points": "{points} b.",
+    "questions": "{count, plural, =0 {Žádná otázka} one {# otázka} few {# otázky} other {# otázek}}",
+    "menuOf": "Možnosti v osnově: otázka {n, number}",
+    "fault": "Chyba",
+    "warning": "Upozornění",
+    "unfilled": "Zbývá doplnit"
+  },
+  "steps": {
+    "previousOf": "Předchozí: {name}",
+    "nextOf": "Další: {name}"
   }
 }

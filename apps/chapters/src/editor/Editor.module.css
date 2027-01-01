@@ -7,8 +7,58 @@
   grid-template-columns: minmax(0, 1fr);
 }
 
-.sections[hidden] {
+.sections[hidden],
+.basics[hidden],
+.layout[hidden] {
   display: none;
+}
+
+/* The outline beside what is written (CH-060); on a narrow window it is a button above it. */
+.layout,
+.basics {
+  display: grid;
+  gap: var(--mish-space-3);
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.side,
+.layout > .sections {
+  min-inline-size: 0;
+}
+
+/* A short text beside a long outline stays at the top. */
+.layout > .sections {
+  align-content: start;
+}
+
+/* A narrow bar says the state by its badge alone. */
+@container save-bar (width < 40rem) {
+  .barState {
+    display: none;
+  }
+}
+
+.chapterName {
+  margin: 0;
+  font-weight: var(--mish-font-weight-semibold);
+  overflow-wrap: anywhere;
+}
+
+@media screen and (width >= 64rem) {
+  /* Three columns: the outline, the edge that gives it its width (SidePanelEdge), the text. */
+  .layout {
+    grid-template-columns: var(--side-panel, 20rem) 0 minmax(0, 1fr);
+    column-gap: 0;
+  }
+
+  .side {
+    padding-inline-end: var(--mish-space-3);
+  }
+
+  .layout > .sections {
+    grid-column: 3;
+    padding-inline-start: var(--mish-space-4);
+  }
 }
 
 .actionButtons {
@@ -259,4 +309,31 @@
   clip-path: inset(50%);
   white-space: nowrap;
   border: 0;
+}
+
+/* The models in the outline: no frames, one under another. */
+.plain {
+  display: grid;
+  gap: var(--mish-space-2);
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.plain .modelRow,
+.plain .modelRowEmpty {
+  grid-template-columns: minmax(0, 1fr);
+  padding: 0;
+  border: 0;
+}
+
+.plain .mainArea {
+  grid-column: 1;
+}
+
+.rows .rowTitle {
+  position: absolute;
+  inline-size: var(--mish-border-width);
+  block-size: var(--mish-border-width);
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }

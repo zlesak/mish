@@ -75,6 +75,8 @@ export const singletons = Object.freeze({
   '@mish/ui/local-draft': '@mish/ui',
   // The bar with "Uložit" of the four editors (#660); its menu's code comes with the first press.
   '@mish/ui/save-bar': '@mish/ui',
+  // The outline of an editor: a column beside the text, a panel in a narrow window (CH-060).
+  '@mish/ui/outline-panel': '@mish/ui',
   // The guided tour (#456): the shell only, loaded on the overview (the offer) or when the tour starts.
   '@mish/ui/tour': '@mish/ui',
   // React Aria's locale (#491): the shell's root wraps the page in it, so it loads with the shell's first render.

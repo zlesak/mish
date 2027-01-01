@@ -33,6 +33,7 @@ export const BROWSER_STORAGE = {
     'mish.viewer.parts-texture',
     'mish.panel.width',
     'mish.chapters.editorByPart',
+    'mish.quizzes.editorWhole',
     'mish.tour-seen.*',
   ],
   /** IndexedDB; the sign-out deletes them (@mish/auth LOCAL_DATABASES). */

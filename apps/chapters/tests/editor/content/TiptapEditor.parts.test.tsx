@@ -15,6 +15,8 @@ vi.mock('@mish/ui/toast', async (original) => ({ ...(await original<object>()), 
 
 const { TiptapEditor } = await import('../../../src/editor/content/TiptapEditor');
 await import('../../../src/editor/content/Dialogs');
+// The menu of a row loads on its first press; transforming it then could outlast the wait for its items.
+await import('@mish/ui/menu');
 
 let i18n: I18n;
 beforeAll(async () => {
@@ -26,7 +28,10 @@ beforeAll(async () => {
   document.elementFromPoint = () => null;
   window.scrollBy = () => undefined;
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  marked = {};
+});
 
 const doc: ChapterContent = {
   blocks: [
@@ -59,6 +64,9 @@ function mount(start = true) {
         }}
         onPartChange={onPartChange}
         aside={<p>vedle</p>}
+        head={<p>model kapitoly</p>}
+        thumbs={new Map([['b', { modelId: 'femur' }]])}
+        {...marked}
       />
     );
   }
@@ -71,6 +79,8 @@ function mount(start = true) {
 }
 
 let startsByPart = false;
+/** The marks of the list, for the test that looks at them: they are part of a row's name. */
+let marked: { faulty?: Set<string>; warned?: Set<string> } = {};
 const ready = async () => {
   await waitFor(() => expect(document.querySelector('[data-editor-ready="true"]')).not.toBeNull());
   // The list is a chunk of its own, loaded when it is first shown.
@@ -101,16 +111,17 @@ describe('editing by subchapter', () => {
     expect(screen.getByText('vedle')).toBeDefined();
   });
 
-  it('switches between the two ways from the choice and from the toolbar, keeping the document', async () => {
+  it('switches between the two ways from the choice in the outline, keeping the document', async () => {
     const user = userEvent.setup();
     const { onByPartChange } = mount(false);
     await ready();
-    expect(screen.queryByRole('navigation', { name: 'Podkapitoly' })).toBeNull();
-    expect(screen.queryByText('vedle')).toBeNull();
+    // The outline stands in both ways of editing, with what belongs to the part the caret is in.
+    expect(await screen.findByRole('navigation', { name: 'Podkapitoly' })).toBeDefined();
+    expect(screen.getByText('vedle')).toBeDefined();
     act(() => {
       tiptap().commands.insertContentAt(tiptap().state.doc.content.size - 1, ' dal');
     });
-    await user.click(screen.getAllByRole('button', { name: 'Po podkapitolách' })[0]!);
+    await user.click(button('Po podkapitolách'));
     expect(onByPartChange).toHaveBeenLastCalledWith(true);
     // The caret was in Beta: it is the one shown.
     act(() => {
@@ -169,6 +180,8 @@ describe('editing by subchapter', () => {
     await choose(user, '2. Beta', /^Posunout nahoru/);
     await waitFor(() => expect(screen.getByRole('status').textContent).toContain('Přesunuto: 1. Beta'));
     expect(list().getByRole('button', { name: '1. Beta' }).getAttribute('aria-current')).toBe('true');
+    // The focus comes to the moved row a frame later and would close a menu opened before it.
+    await waitFor(() => expect(document.activeElement).toBe(button('Možnosti: 1. Beta')));
     await choose(user, '1. Beta', 'Přejmenovat');
     await waitFor(() => expect(tiptap().state.selection.empty).toBe(false));
     const { from, to } = tiptap().state.selection;
@@ -336,5 +349,185 @@ describe('editing by subchapter', () => {
     await user.click(await screen.findByRole('menuitem', { hidden: true, name: /^Tabulka/ }));
     const texts = tiptap().state.doc.content.content.map((node) => node.type.name);
     expect(texts.slice(1, 4)).toEqual(['heading', 'table', 'caption']);
+  });
+});
+
+describe('the outline of the chapter (CH-060)', () => {
+  const row = (key: string) => document.querySelector<HTMLElement>(`.mish-parts-row[data-key="${key}"]`)!;
+  const narrow = () =>
+    vi.stubGlobal('matchMedia', (media: string) => ({
+      media,
+      matches: media === '(width < 64rem)',
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }));
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('in the whole chapter lists the subchapters, with their pictures and what belongs to the caret', async () => {
+    const user = userEvent.setup();
+    mount(false);
+    await ready();
+    await screen.findByRole('navigation', { name: 'Podkapitoly' });
+    expect(screen.getByRole('heading', { level: 2, name: 'Osnova' })).toBeDefined();
+    expect(screen.getByText('model kapitoly')).toBeDefined();
+    expect(row('b').querySelector('.mish-parts-thumb')).not.toBeNull();
+    expect(row('a').querySelector('.mish-parts-thumb')).toBeNull();
+    await user.click(list().getByRole('button', { name: '2. Beta' }));
+    expect(within(row('b')).getByText('vedle')).toBeDefined();
+    expect(shown()).toHaveLength(4);
+  });
+
+  it('marks what is broken, or else what has a warning, in words too', async () => {
+    marked = { faulty: new Set(['a']), warned: new Set(['a', 'b']) };
+    mount(false);
+    await ready();
+    await screen.findByRole('navigation', { name: 'Podkapitoly' });
+    const marks = (key: string) =>
+      within(row(key))
+        .queryAllByRole('img')
+        .map((el) => el.getAttribute('aria-label'));
+    expect(marks('a')).toEqual(['Chyba']);
+    expect(marks('b')).toEqual(['Upozornění']);
+  });
+
+  it.each([
+    ['by subchapter', true],
+    ['in the whole chapter', false],
+  ])('takes a deletion back at the place of the deleted row, and a move at the moved one (%s)', async (_, start) => {
+    const user = userEvent.setup();
+    mount(start);
+    await ready();
+    await screen.findByRole('navigation', { name: 'Podkapitoly' });
+    const inList = () => [...document.querySelectorAll('.mish-parts-list > li')];
+    await choose(user, '1. Alfa', 'Smazat podkapitolu');
+    const dialog = await screen.findByRole('dialog', { name: 'Smazat podkapitolu?' });
+    await user.click(within(dialog).getByRole('button', { name: 'Smazat podkapitolu' }));
+    // After the introduction, where Alfa was; the only way back, with the keyboard on it.
+    const back = button('Vrátit zpět');
+    expect(inList().findIndex((li) => li.contains(back))).toBe(1);
+    await waitFor(() => expect(document.activeElement).toBe(back));
+    expect(screen.getAllByRole('status').some((el) => el.textContent?.includes('Smazáno: 1. Alfa'))).toBe(true);
+    await user.click(back);
+    expect(list().getByRole('button', { name: '1. Alfa' })).toBeDefined();
+    expect(screen.queryByRole('button', { name: 'Vrátit zpět' })).toBeNull();
+
+    await choose(user, '2. Beta', /^Posunout nahoru/);
+    expect(await within(row('b')).findByRole('button', { name: 'Vrátit zpět' })).toBeDefined();
+  });
+
+  it.each([
+    ['by subchapter', true],
+    ['in the whole chapter', false],
+  ])('stops saying a deletion or a move with the first change of the text (%s)', async (_, start) => {
+    const user = userEvent.setup();
+    mount(start);
+    await ready();
+    await screen.findByRole('navigation', { name: 'Podkapitoly' });
+    const said = () =>
+      screen
+        .queryAllByRole('status')
+        .map((el) => el.textContent)
+        .join(' ');
+    const type = () =>
+      act(() => {
+        tiptap().commands.insertContent('x');
+      });
+    await choose(user, '2. Beta', 'Smazat podkapitolu');
+    expect(said()).toContain('Smazáno: 2. Beta');
+    // Brought back by the keyboard, not by the offer.
+    act(() => {
+      tiptap().commands.undo();
+    });
+    expect(said()).not.toContain('Smazáno');
+    expect(screen.queryByRole('button', { name: 'Vrátit zpět' })).toBeNull();
+
+    await choose(user, '2. Beta', /^Posunout nahoru/);
+    expect(said()).toContain('Přesunuto: 1. Beta');
+    type();
+    expect(said()).not.toContain('Přesunuto');
+    expect(screen.queryByRole('button', { name: 'Vrátit zpět' })).toBeNull();
+
+    // The typing went into the name of the moved one.
+    await choose(user, /^Možnosti: 1\. /, /^Posunout dolů/);
+    await user.click(button('Vrátit zpět'));
+    expect(said()).toMatch(/Přesunuto: 1\. /);
+    type();
+    expect(said()).not.toContain('Přesunuto');
+  });
+
+  it('takes a move back at the moved row', async () => {
+    const user = userEvent.setup();
+    mount();
+    await ready();
+    await choose(user, '2. Beta', /Posunout nahoru/);
+    await user.click(await within(row('b')).findByRole('button', { name: 'Vrátit zpět' }));
+    expect(list().getByRole('button', { name: '2. Beta' })).toBeDefined();
+    expect(screen.queryByRole('button', { name: 'Vrátit zpět' })).toBeNull();
+  });
+
+  it('in a narrow window is a panel, which closes when a subchapter is opened, and the caret is in its text', async () => {
+    narrow();
+    const user = userEvent.setup();
+    const { onPartChange } = mount();
+    await waitFor(() => expect(document.querySelector('[data-outline-toggle]')).not.toBeNull());
+    const toggle = document.querySelector<HTMLElement>('[data-outline-toggle]')!;
+    expect(screen.queryByRole('navigation', { name: 'Podkapitoly' })).toBeNull();
+    expect(screen.getByText('model kapitoly')).toBeDefined();
+    await user.click(toggle);
+    await screen.findByRole('dialog', { name: 'Osnova' });
+    await user.click(list().getByRole('button', { name: '2. Beta' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitFor(() => expect(onPartChange).toHaveBeenLastCalledWith('b'));
+    const text = tiptap().view.dom;
+    await waitFor(() => expect(document.activeElement).toBe(text));
+    // Beta has nothing under its heading: the caret stays at the end of its name.
+    expect(tiptap().state.selection.$from.parent.textContent).toBe('Beta');
+    // No phone keyboard by itself; a press in the text brings it.
+    expect(text.getAttribute('inputmode')).toBe('none');
+    fireEvent.pointerDown(text);
+    expect(text.hasAttribute('inputmode')).toBe(false);
+  });
+
+  it('a subchapter chosen in the panel takes the caret to the start of its text', async () => {
+    narrow();
+    const user = userEvent.setup();
+    mount();
+    await waitFor(() => expect(document.querySelector('[data-outline-toggle]')).not.toBeNull());
+    await user.click(document.querySelector<HTMLElement>('[data-outline-toggle]')!);
+    await screen.findByRole('dialog', { name: 'Osnova' });
+    await user.click(list().getByRole('button', { name: '1. Alfa' }));
+    await waitFor(() => expect(document.activeElement).toBe(tiptap().view.dom));
+    const { $from } = tiptap().state.selection;
+    expect([$from.parent.textContent, $from.parentOffset]).toEqual(['prvni', 0]);
+  });
+
+  it('asked for in a wide window does not open by itself when the window gets narrow', async () => {
+    let matches = false;
+    const listeners = new Set<() => void>();
+    vi.stubGlobal('matchMedia', (media: string) => ({
+      media,
+      get matches() {
+        return matches && media === '(width < 64rem)';
+      },
+      addEventListener: (_: string, listener: () => void) => listeners.add(listener),
+      removeEventListener: (_: string, listener: () => void) => listeners.delete(listener),
+    }));
+    const { ref } = mount();
+    await ready();
+    act(() => ref.current!.showOutline());
+    act(() => {
+      matches = true;
+      listeners.forEach((listener) => listener());
+    });
+    await waitFor(() => expect(document.querySelector('[data-outline-toggle]')).not.toBeNull());
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('opens the panel of a narrow window when asked', async () => {
+    narrow();
+    const { ref } = mount();
+    await waitFor(() => expect(document.querySelector('[data-outline-toggle]')).not.toBeNull());
+    act(() => ref.current!.showOutline());
+    expect(await screen.findByRole('dialog', { name: 'Osnova' })).toBeDefined();
   });
 });

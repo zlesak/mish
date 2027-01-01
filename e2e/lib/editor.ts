@@ -143,8 +143,22 @@ export const modelControl = (page: Page, row: string) =>
 
 const literal = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
+/**
+ * Opens a subchapter from the outline of the chapter editor: its model stands there under it (CH-060). In a narrow
+ * window the outline is a panel behind a button.
+ */
+export async function showPart(page: Page, row: string) {
+  const list = page.getByRole('navigation', { name: t.parts.list });
+  const panel = page.locator('[data-outline-toggle]');
+  await expect(panel.or(list)).toBeVisible();
+  if ((await panel.isVisible()) && !(await list.isVisible())) await panel.click();
+  await list.getByRole('button', { name: row, exact: true }).click();
+}
+
 /** Chooses the model of a row: in the picker its control opens, or the one behind "change" of its menu. */
 export async function pickModel(page: Page, row: string, model: string) {
+  // A subchapter's row is there while the subchapter is the shown one.
+  if (/^\d+\. /.test(row)) await showPart(page, row);
   const control = modelControl(page, row);
   const menu = (await control.getAttribute('aria-haspopup')) !== 'dialog';
   await control.click();

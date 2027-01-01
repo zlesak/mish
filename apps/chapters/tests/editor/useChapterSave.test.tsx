@@ -501,3 +501,89 @@ describe('useChapterSave: the answer comes after the editor was left', () => {
     ]);
   });
 });
+
+describe('useChapterSave: a create without an answer, repeated', () => {
+  /** "Femur" is sent and not answered; the repeat then answers with the chapter it made. */
+  async function openCreate() {
+    const s = save({ isNew: true });
+    answers['POST /api/chapters'] = lost;
+    await s.run(() => s.hook().requestSave('draft'));
+    const made = { ...requests.at(-1)!.body, id: 'c1', version: 1, state: 'draft' };
+    answers['POST /api/chapters'] = () => json(made, 201);
+    server = made as unknown as Chapter;
+    requests = [];
+    vi.mocked(showToast).mockClear();
+    return s;
+  }
+
+  it('unchanged: the answer of the create is the saved chapter, whatever was read after it', async () => {
+    const s = await openCreate();
+    server = { ...server, name: 'Cizí', version: 2 };
+    await s.run(() => s.hook().requestSave('draft'));
+    expect(lines()).toEqual(['POST /api/chapters', 'GET /api/chapters/c1']);
+    expect(titles()).toEqual([t('editor.toast.created')]);
+  });
+
+  it('with newer text: written over what was read, at the version the create made', async () => {
+    const s = await openCreate();
+    server = { ...server, state: 'published' };
+    // The answer of the edit is lost: stored in the state the chapter was read in, it is recognised.
+    answers['PUT /api/chapters/c1'] = () => {
+      server = { ...server, ...requests.at(-1)!.body, version: 2 } as Chapter;
+      return lost();
+    };
+    s.rename('Femur 2');
+    await s.run(() => s.hook().requestSave('draft'));
+    expect(requests.find((r) => r.line === 'PUT /api/chapters/c1')!.body['version']).toBe(1);
+    expect(s.hook().failure).toBeNull();
+    expect(titles()).toEqual([t('editor.toast.created')]);
+  });
+
+  it('with newer text over someone else’s change: a conflict, the text kept over the create’s version', async () => {
+    const s = await openCreate();
+    server = { ...server, version: 2 };
+    answers['PUT /api/chapters/c1'] = () => problem(409, 'VERSION_CONFLICT');
+    await looked();
+    s.rename('Femur 2');
+    await s.run(() => s.hook().requestSave('draft'));
+    expect(s.hook().state.conflict).toEqual({ about: 'write', moved: false, kept: true });
+    const copy = await drafts.store!.get(draftKey('alice-sub', 'chapter', 'c1'));
+    expect(copy).toMatchObject({ baseVersion: 1, body: { name: 'Femur 2' } });
+  });
+
+  it('the editor left meanwhile: the text is still stored, and nobody is moved', async () => {
+    const s = await openCreate();
+    const { answer, release } = gated(answers['POST /api/chapters']!);
+    answers['POST /api/chapters'] = answer;
+    s.rename('Femur 2');
+    onCreated.mockClear();
+    const running = await s.start(() => s.hook().requestSave('draft'));
+    await waitFor(() => expect(lines()).toHaveLength(1));
+    s.view.unmount();
+    release();
+    await running.end();
+    expect(lines()).toContain('PUT /api/chapters/c1');
+    expect(onCreated).not.toHaveBeenCalled();
+    expect(titles()).toEqual([t('editor.toast.created')]);
+  });
+});
+
+describe('useChapterSave: left while only the read before the write runs', () => {
+  it('a read that fails: not saved, as nothing was sent', async () => {
+    const s = save();
+    answers['POST /api/chapters/c1/publish'] = lost;
+    answers['GET /api/chapters/c1'] = lost;
+    await s.run(() => s.hook().publish(content));
+    const { answer, release } = gated(lost);
+    answers['GET /api/chapters/c1'] = answer;
+    requests = [];
+    vi.mocked(showToast).mockClear();
+    const running = await s.start(() => s.hook().requestSave('draft'));
+    await waitFor(() => expect(lines()).toEqual(['GET /api/chapters/c1']));
+    s.view.unmount();
+    release();
+    await running.end();
+    expect(lines()).toEqual(['GET /api/chapters/c1']);
+    expect(titles()).toEqual([t('editor.left.notSaved')]);
+  });
+});

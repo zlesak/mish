@@ -43,6 +43,7 @@ const editor: {
   focused: string[];
   focusedLinks: unknown[];
   shownBlocks: string[];
+  outlineShown: number;
   /** The real editor says which part it shows a few renders after it was asked: here this many ms. */
   showLater?: number;
 } = {
@@ -52,6 +53,7 @@ const editor: {
   focused: [],
   focusedLinks: [],
   shownBlocks: [],
+  outlineShown: 0,
 };
 // #234: the toast entry is a light stand-in that loads the queue on the first toast; the notice is judged by the call.
 vi.mock('@mish/ui/toast', async (importOriginal) => ({
@@ -84,12 +86,14 @@ vi.mock('../../src/editor/content', () => ({
         if (editor.showLater) window.setTimeout(() => props.onPartChange(id), editor.showLater);
         else props.onPartChange(id);
       },
+      showOutline: () => editor.outlineShown++,
       insertAreaLink: (area: unknown) => editor.inserted.push(area),
     }));
     return (
       <>
         <div role="textbox" aria-label={props.label} />
-        {props.byPart ? <div data-testid="beside">{props.aside}</div> : null}
+        {props.head}
+        <div data-testid="beside">{props.aside}</div>
       </>
     );
   },
@@ -4551,10 +4555,9 @@ describe('the quiet check (#994, CH-059)', () => {
     expect(panel().getByRole('status').textContent).toBe(t('editor.check.summary', { errors: 3, warnings: 0 }));
   });
 
-  it('marks the subchapter that holds what refused the save', async () => {
+  it('marks at once the subchapter that holds something broken', async () => {
     await long([h1('s1', 'Hlavice'), lost]);
-    expect(screen.queryByRole('img', { name: t('editor.models.faulty') })).toBeNull();
-    expect(within(panelRow('s1')).queryByText(t('editor.models.faulty'))).toBeNull();
+    await waitFor(() => expect(within(panelRow('s1')).getByText(t('editor.models.faulty'))).toBeTruthy());
     await save();
     expect(await screen.findByText(t('editor.blocked.title'))).toBeTruthy();
     expect(within(panelRow('s1')).getByText(t('editor.models.faulty'))).toBeTruthy();
@@ -4597,11 +4600,12 @@ describe('editing by subchapter (CH-060)', () => {
   const byPart = (value: boolean) => act(() => editor.props!.onByPartChange(value));
   const show = (key: string) => act(() => editor.props!.onPartChange(key));
 
-  it('starts with the whole chapter and the models of all subchapters', async () => {
+  it('starts with the whole chapter, with the model of the part the editor shows', async () => {
     await openStored();
     expect(editor.props!.byPart).toBe(false);
     expect(rows()).toEqual(['main', 's1', 's2', 's3']);
-    expect(screen.queryByTestId('beside')).toBeNull();
+    await show('s2');
+    expect(rows()).toEqual(['main', 's2']);
   });
 
   it('puts the model and the main area of the shown subchapter beside the text, and remembers the way', async () => {
@@ -4651,5 +4655,45 @@ describe('editing by subchapter (CH-060)', () => {
     await user().click(await screen.findByRole('button', { name: t('editor.localDraft.restore') }));
     await waitFor(() => expect(editor.props!.byPart).toBe(true));
     expect(screen.getByTestId('beside')).toBeTruthy();
+  });
+});
+
+describe('the chapter editor with the outline (CH-060)', () => {
+  beforeEach(() => window.localStorage.clear());
+  const name = () => screen.getByRole('textbox', { name: new RegExp(t('editor.basics.name')), hidden: true });
+
+  it('has the check in the bar by the saving buttons', async () => {
+    await openStored();
+    const bar = screen.getByRole('region', { name: t('editor.actions.label') });
+    expect(within(bar).getByRole('region', { name: t('editor.check.title') })).toBeTruthy();
+  });
+
+  it('keeps the name above the first part only, and says it in a line elsewhere', async () => {
+    window.localStorage.setItem('mish.chapters.editorByPart', '1');
+    await openStored();
+    await act(() => editor.props!.onPartChange('s1'));
+    expect(name().closest('[hidden]')).toBeNull();
+    await act(() => editor.props!.onPartChange('s2'));
+    expect(name().closest('[hidden]')).not.toBeNull();
+    expect(screen.getByText((name() as HTMLInputElement).value, { selector: 'p' })).toBeTruthy();
+    // An empty name is to be filled in from anywhere.
+    fireEvent.change(name(), { target: { value: '' } });
+    expect(name().closest('[hidden]')).toBeNull();
+  });
+
+  it('marks a warning at its subchapter, but not a missing model', async () => {
+    const head = (id: string, text: string) => ({ id, type: 'header', data: { text, level: 1 } });
+    const content = { blocks: [head('s1', 'Prázdná'), head('s2', 'Tělo'), p('p2', 'Text.')] };
+    await openStored({ content, subchapterModels: [] });
+    // s1 has no text; neither has a model of its own, which alone marks nothing.
+    await waitFor(() => expect([...editor.props!.warned!]).toEqual(['s1']));
+  });
+
+  it('opens the outline for a finding of a subchapter’s model', async () => {
+    await openStored({ subchapterModels: [] });
+    await openList();
+    editor.outlineShown = 0;
+    await user().click((await screen.findAllByRole('button', { name: t('editor.check.assign') }))[0]!);
+    expect(editor.outlineShown).toBe(1);
   });
 });
