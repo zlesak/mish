@@ -83,6 +83,7 @@ describe('PublishDialog', () => {
     chapterId: 'c1',
     content: { blocks: [] },
     warnings: [],
+    notes: [],
     sentence: () => '',
     choice: DEFAULT_CHOICE,
     choiceProblem: null,

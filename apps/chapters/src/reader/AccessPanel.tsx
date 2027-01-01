@@ -21,6 +21,7 @@ import { useProblemText } from '../common/problem';
 import { intervalLabel, isRemovable, needsGrantWarning, targetLabel } from './access-grants';
 import { COURSE_GROUPS_HREF } from '@mish/course-context';
 import { useViewer } from '../common/viewer';
+import { LinkReachNote } from './LinkReachNote';
 import styles from './AccessPanel.module.css';
 
 // The form (selects, the student picker, the date fields) loads when "Přidat zpřístupnění" is first opened: the panel
@@ -149,6 +150,7 @@ export default function AccessPanel({ chapter }: { chapter: Chapter }) {
               {t('warning.text')}
             </Notification>
           ) : null}
+          <LinkReachNote chapter={chapter} grants={list} />
           {list.length === 0 ? (
             <p>
               <strong>{t('empty.title')}.</strong> {t('empty.text')}

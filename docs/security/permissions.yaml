@@ -404,6 +404,15 @@ objects:
           se stane spoluautorem ve stejném zápisu (audit chapter.collaborators). Zděděná zpřístupnění se přepočítají
           podle nového vlastníka a spolupracovníků (CRS-035).
         change: Nové – starý systém změnu vlastníka nemá.
+      check-links:
+        operations: [getChapterLinkReach]
+        basis: [CH-070, '#1060']
+        cells:
+          teacher: { effect: allow }
+          admin:   { effect: allow }
+        note: >-
+          Odpověď jen řekne, které z uvedených publikovaných kapitol nemusí zadaní čtenáři otevřít. Neříká, kdo k nim
+          má přístup; cizí skupina se nepočítá (CRS-019).
       import-moodle:
         operations: [importChapterFromMoodle]
         basis: ['#52', '#117']

@@ -28,6 +28,7 @@ function Dialog({ days = {} }: { days?: { from?: string; to?: string } }) {
       chapterId={undefined}
       content={{ blocks: [] } as never}
       warnings={[]}
+      notes={[]}
       sentence={() => ''}
       choice={{ ...DEFAULT_CHOICE, audience: 'selected', groups: [{ id: 'g1', name: 'Kroužek' }], ...days }}
       choiceProblem={problem}
