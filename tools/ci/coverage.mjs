@@ -4,9 +4,10 @@
 // docs/runbooks/ci.md). Runs the tests of each app and package with V8 coverage over all of its `src/` and writes
 // coverage/<package>/ (HTML and coverage-summary.json) and one table, also into the run's summary.
 //
-//   pnpm coverage [package ...] [--maxWorkers=<n>]     # no package: all of them
+//   pnpm coverage [package ...] [--maxWorkers=<n>] [--deadline=<minutes>]     # no package: all of them
 //
-// The exit code is 1 when tests fail. A report that cannot be made after passing tests only warns: it says nothing
+// The run ends by itself after the deadline, so that the table and the artifact are there; what it did not reach is
+// `not run`. The exit code is 1 when tests fail or a package did not run. A report that cannot be made after passing tests only warns: it says nothing
 // about the application.
 import { spawnSync } from 'node:child_process';
 import {
@@ -33,8 +34,15 @@ export const SOURCES = {
   exclude: ['**/*.d.ts', '**/*.stories.{ts,tsx}', '**/generated/**', 'src/test/**', 'src/testing/**'],
 };
 
+/**
+ * For the whole run, build included. Below the job's limit in coverage.yml (tested): a job over that limit is only
+ * `cancelled`, which opens no issue, and leaves neither table nor artifact.
+ */
+export const DEADLINE_MINUTES = 50;
+export const PACKAGE_MS = 25 * 60_000;
+
 /** @typedef {{ name: string, dir: string }} Workspace */
-/** @typedef {'passed' | 'failed' | 'no report'} Outcome */
+/** @typedef {'passed' | 'failed' | 'no report' | 'not run'} Outcome */
 /** @typedef {{ total: number, covered: number, pct: number | string }} Metric */
 /** @typedef {Record<(typeof METRICS)[number], Metric>} Total */
 /** @typedef {{ outcome: Outcome, files?: number, untouched?: number, total?: Total }} Run */
@@ -104,9 +112,10 @@ export function table(rows) {
  * @param {string} dir
  * @param {string} reports
  * @param {string[]} [options] `--maxWorkers=<n>`
+ * @param {number} [limit] milliseconds
  * @returns {Run}
  */
-export function runPackage(dir, reports, options = []) {
+export function runPackage(dir, reports, options = [], limit = PACKAGE_MS) {
   rmSync(reports, { recursive: true, force: true });
   const scratch = mkdtempSync(path.join(tmpdir(), 'mish-coverage-run-'));
   const status = path.join(scratch, 'status.json');
@@ -118,7 +127,8 @@ export function runPackage(dir, reports, options = []) {
       cwd: dir,
       env,
       stdio: 'inherit',
-      timeout: 25 * 60_000,
+      timeout: limit,
+      killSignal: 'SIGKILL',
     });
     const tests = existsSync(status)
       ? /** @type {{ tests: string }} */ (JSON.parse(readFileSync(status, 'utf8'))).tests
@@ -128,6 +138,26 @@ export function runPackage(dir, reports, options = []) {
   } finally {
     rmSync(scratch, { recursive: true, force: true });
   }
+}
+
+/**
+ * One package after another until the deadline.
+ * @param {Workspace[]} chosen
+ * @param {{
+ *   deadline: number,
+ *   run: (entry: Workspace, limit: number) => Run,
+ *   add: (row: Run & { name: string }) => void,
+ *   now?: () => number,
+ * }} how `add` gets each row as soon as it is known
+ */
+export function measureAll(chosen, { deadline, run, add, now = Date.now }) {
+  return chosen.map((entry) => {
+    const left = deadline - now();
+    /** @type {Run & { name: string }} */
+    const row = { name: entry.name, ...(left > 0 ? run(entry, Math.min(PACKAGE_MS, left)) : { outcome: 'not run' }) };
+    add(row);
+    return row;
+  });
 }
 
 /** @param {string} file */
@@ -181,33 +211,46 @@ async function runHere(reports, status, options) {
 
 /** @param {string[]} args */
 function main(args) {
-  const options = args.filter((arg) => arg.startsWith('--maxWorkers='));
+  const start = Date.now();
+  const flags = args.filter((arg) => arg.startsWith('--'));
+  const options = flags.filter((arg) => arg.startsWith('--maxWorkers='));
+  const minutes = Number(flags.find((arg) => arg.startsWith('--deadline='))?.split('=')[1] ?? DEADLINE_MINUTES);
+  const deadline = start + minutes * 60_000;
   const chosen = select(
     workspaces(ROOT),
-    args.filter((arg) => arg !== '--' && !options.includes(arg)),
+    args.filter((arg) => !flags.includes(arg)),
   );
   // The tests import the built packages they depend on.
   const build = spawnSync('pnpm', ['turbo', 'run', 'build', ...chosen.map(({ name }) => `--filter=${name}^...`)], {
     cwd: ROOT,
     stdio: 'inherit',
+    timeout: minutes * 60_000,
   });
   if (build.status !== 0) process.exit(1);
 
-  const rows = chosen.map(({ name, dir }) => {
-    console.log(`\n=== coverage: ${name}`);
-    const reports = path.join(ROOT, 'coverage', path.basename(dir));
-    const row = { name, ...runPackage(path.join(ROOT, dir), reports, options) };
-    // `::error` and `::warning` become annotations of the run on GitHub.
-    if (row.outcome === 'failed') console.log(`::error title=${name}::The tests failed or did not end.`);
-    if (row.outcome === 'no report') console.log(`::warning title=${name}::Tests passed, no coverage report was made.`);
-    return row;
+  // Written row by row: what is measured stays in the run's summary even if this process does not end.
+  const summary = process.env['GITHUB_STEP_SUMMARY'];
+  const write = (/** @type {string} */ text) => summary && appendFileSync(summary, `${text}\n`);
+  write(`### Test coverage (no threshold)\n\n${table([])}`);
+
+  const rows = measureAll(chosen, {
+    deadline,
+    run: ({ name, dir }, limit) => {
+      console.log(`\n=== coverage: ${name}`);
+      return runPackage(path.join(ROOT, dir), path.join(ROOT, 'coverage', path.basename(dir)), options, limit);
+    },
+    add: (row) => {
+      write(table([row]).split('\n')[2] ?? '');
+      // `::error` and `::warning` become annotations of the run on GitHub.
+      const { name, outcome: result } = row;
+      if (result === 'failed') console.log(`::error title=${name}::The tests failed or did not end.`);
+      if (result === 'not run') console.log(`::error title=${name}::Not run: the deadline of the run passed.`);
+      if (result === 'no report') console.log(`::warning title=${name}::Tests passed, no coverage report was made.`);
+    },
   });
 
-  const text = `### Test coverage (no threshold)\n\n${table(rows)}\n`;
-  console.log(`\n${text}\nDetails: coverage/<package>/index.html`);
-  const summary = process.env['GITHUB_STEP_SUMMARY'];
-  if (summary) appendFileSync(summary, text);
-  process.exitCode = rows.some((row) => row.outcome === 'failed') ? 1 : 0;
+  console.log(`\n${table(rows)}\n\nDetails: coverage/<package>/index.html`);
+  process.exitCode = rows.some((row) => row.outcome === 'failed' || row.outcome === 'not run') ? 1 : 0;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

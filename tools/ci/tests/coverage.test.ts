@@ -14,7 +14,16 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { serverSuite, STUCK_LIMITS, StuckRunReporter } from '../../../vitest.ci';
-import { outcome, runPackage, select, table, workspaces } from '../coverage.mjs';
+import {
+  DEADLINE_MINUTES,
+  measureAll,
+  outcome,
+  PACKAGE_MS,
+  runPackage,
+  select,
+  table,
+  workspaces,
+} from '../coverage.mjs';
 import { readWorkflow } from './workflow-sim';
 
 const root = path.resolve(import.meta.dirname, '../../..');
@@ -63,6 +72,44 @@ describe('when a run is red', () => {
   });
 });
 
+describe('the deadline of the whole run', () => {
+  const chosen = ['a', 'b', 'c'].map((name) => ({ name, dir: `packages/${name}` }));
+
+  function measure(deadline: number, takes: number) {
+    let clock = 0;
+    const limits: number[] = [];
+    const added: string[] = [];
+    const rows = measureAll(chosen, {
+      deadline,
+      now: () => clock,
+      run: (_entry, limit) => {
+        limits.push(limit);
+        clock += Math.min(takes, limit);
+        return { outcome: 'passed' };
+      },
+      add: (row) => added.push(`${row.name}: ${row.outcome} at ${clock}`),
+    });
+    return { rows, limits, added };
+  }
+
+  it('a package gets its own limit or what is left; those not reached are in the table as not run', () => {
+    const { rows, limits, added } = measure(PACKAGE_MS + 1000, PACKAGE_MS);
+    expect(limits).toEqual([PACKAGE_MS, 1000]);
+    expect(rows.map((row) => row.outcome)).toEqual(['passed', 'passed', 'not run']);
+    // Each row is handed on as soon as it is known.
+    expect(added).toEqual([
+      `a: passed at ${PACKAGE_MS}`,
+      `b: passed at ${PACKAGE_MS + 1000}`,
+      `c: not run at ${PACKAGE_MS + 1000}`,
+    ]);
+    expect(table(rows)).toContain('| c | – | – | – | – | – | – | not run |');
+  });
+
+  it('a run that gets nowhere near it runs everything', () => {
+    expect(measure(10 * PACKAGE_MS, 5).rows.map((row) => row.outcome)).toEqual(['passed', 'passed', 'passed']);
+  });
+});
+
 describe('coverage.yml', () => {
   const workflow = readWorkflow(root, 'coverage.yml');
   const steps = Object.values(workflow.jobs).flatMap((job) => job.steps) as {
@@ -74,6 +121,12 @@ describe('coverage.yml', () => {
   it('runs at night and by hand only, reading the repository', () => {
     expect(Object.keys(workflow.on)).toEqual(['schedule', 'workflow_dispatch']);
     expect((workflow as unknown as { permissions: unknown }).permissions).toEqual({ contents: 'read' });
+  });
+
+  it('ends by itself with time left for the table and the upload, before GitHub cancels it', () => {
+    // A cancelled run of a single job opens no issue (ci-alert.yml).
+    const limit = (Object.values(workflow.jobs)[0] as unknown as { 'timeout-minutes': number })['timeout-minutes'];
+    expect(DEADLINE_MINUTES).toBeLessThanOrEqual(limit - 8);
   });
 
   it('keeps the details for two weeks, and a failed upload is not a red run', () => {
@@ -129,6 +182,11 @@ it('used', () => {
   it('a failing test is red, with its numbers', () => {
     const { dir, reports } = fixture('expect(used()).toBe(2);');
     expect(runPackage(dir, reports)).toMatchObject({ outcome: 'failed', files: 2 });
+  });
+
+  it('a run cut at its time limit is red', () => {
+    const { dir, reports } = fixture('expect(used()).toBe(1);');
+    expect(runPackage(dir, reports, [], 1)).toMatchObject({ outcome: 'failed' });
   });
 
   it('a report that cannot be written is not a failed test', () => {

@@ -269,7 +269,10 @@ druhém) s měřením V8. Nástroje (`tools/`) a sada `e2e/` se neměří. **Ž�
 - **Jak číst**: balíček měří jen vlastní `src/`. Kód pokrytý jen testy jiného balíčku nebo e2e se jeví jako
   nepokrytý. `Lines` a `Statements` říkají, co se provedlo, ne co je ověřené; `Branches` ukazuje neprošlé větve
   (v HTML zvýrazněné).
-- **Červený běh** znamená spadlé nebo nedoběhlé testy (`ci-alert.yml` otevře issue jako u ostatních nočních běhů).
+- **Lhůta celého běhu** je 50 minut včetně sestavení (`--deadline=<minuty>`), jeden balíček dostane nejvýše 25 minut
+  nebo to, co zbývá. Na co nedojde, je v tabulce `not run` a běh je červený. Job má limit 60 minut, takže na tabulku a
+  artefakt zbývá čas; job zrušený limitem by issue neotevřel.
+- **Červený běh** znamená spadlé, nedoběhlé nebo nespuštěné testy (`ci-alert.yml` otevře issue jako u ostatních nočních běhů).
   Nejde-li po zelených testech sestavit report, běh zůstane zelený s varováním a v tabulce je `no report`.
   Měření testy zpomaluje; zaseknutý běh serverových testů se proto ukončí až po dvojnásobku obvyklé meze.
 
