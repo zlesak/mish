@@ -108,7 +108,7 @@
     }
   },
   "basics": {
-    "title": "Basic details",
+    "title": "Name and settings",
     "name": "Quiz name",
     "description": "Description",
     "descriptionHint": "Students see it on the quiz page. Plain text.",
@@ -124,14 +124,15 @@
     "show": {
       "legend": "After the quiz is submitted",
       "label": "Show students the correct answers",
-      "hint": "Off by default: the student sees only their own answer and whether it was right. Turn it on when the quiz is for practice, not for an exam. A student who has submitted can pass the correct answers on to classmates. In questions on the model, the student always sees the name of the area they picked, the correct area’s name only with the correct answers."
+      "hint": "Off by default: the student sees only their own answer and whether it was right. A student who has submitted can pass the correct answers on to classmates. In questions on the model, the student always sees the name of the area they picked, the correct area’s name only with the correct answers.",
+      "short": "For practice, not for an exam.",
+      "more": "What exactly students see"
     },
     "passNote": "A quiz is passed with at least {percent} of the points. The limit is the same for every quiz."
   },
   "questions": {
     "title": "Questions",
     "add": {
-      "type": "Type of the new question",
       "button": "Add question"
     },
     "types": {
@@ -147,17 +148,10 @@
   },
   "card": {
     "label": "Question {n, number}",
-    "ok": "OK",
-    "bad": "Not filled in correctly",
-    "expand": "Expand",
-    "collapse": "Collapse",
     "remove": "Delete question",
     "duplicate": "Duplicate",
     "up": "Move up",
     "down": "Move down",
-    "expandOf": "Expand question {n, number}",
-    "collapseOf": "Collapse question {n, number}",
-    "noText": "(no text)",
     "text": "Question text",
     "points": "Points",
     "menuOf": "Question {n, number} options"
@@ -388,5 +382,22 @@
       "title": "No chapter matches",
       "text": "Try another name."
     }
+  },
+  "outline": {
+    "title": "Outline",
+    "view": "Way of editing",
+    "whole": "Whole quiz",
+    "byQuestion": "Question by question",
+    "noText": "No text",
+    "points": "{points} pt",
+    "questions": "{count, plural, =0 {No questions} one {# question} other {# questions}}",
+    "menuOf": "Outline options: question {n, number}",
+    "fault": "Error",
+    "warning": "Warning",
+    "unfilled": "Left to fill in"
+  },
+  "steps": {
+    "previousOf": "Previous: {name}",
+    "nextOf": "Next: {name}"
   }
 }

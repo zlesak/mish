@@ -36,17 +36,14 @@ const refusal: EditorFinding = { pointer: '/name', code: 'X', params: {}, blocks
 const start = () => startDraft({ quiz: stored });
 const after = (...actions: QuizDraftAction[]) => actions.reduce(quizDraftReducer, start());
 const uids = (state: QuizDraftState) => state.draft.questions.map((q) => q.uid);
-const open = (state: QuizDraftState) => [...state.expanded];
 const texture = () => ({ ...createQuestion('TEXTURE_CLICK'), uid: 't1' });
 
 describe('the start of the form', () => {
-  it('opens a new quiz with every card open, a stored one with every card closed, a restored one open', () => {
-    const empty = startDraft({});
-    expect(open(empty)).toEqual(uids(empty));
-    expect(open(start())).toEqual([]);
+  it('opens at the name and the settings, with nothing to take back', () => {
+    expect([startDraft({}).current, start().current, start().undo]).toEqual([null, null, null]);
     const restored = { ...start().draft, name: 'Rozepsaný' };
     const state = startDraft({ quiz: stored, restored });
-    expect(open(state)).toEqual(['k1', 'k2']);
+    expect(state.current).toBeNull();
     expect(state.draft).toBe(restored);
     // What is stored stays the quiz's, so the restored edits count as unsaved.
     expect(state.initial.name).toBe('Kosti');
@@ -54,18 +51,18 @@ describe('the start of the form', () => {
 });
 
 describe('the questions', () => {
-  it('adds a question at the end, open', () => {
+  it('adds a question at the end, chosen', () => {
     const question = createQuestion('OPEN_TEXT');
     const state = after({ type: 'questionAdded', question });
     expect(uids(state)).toEqual(['k1', 'k2', question.uid]);
-    expect(open(state)).toEqual([question.uid]);
+    expect(state.current).toBe(question.uid);
   });
 
-  it('puts a copy right after its question, open', () => {
+  it('puts a copy right after its question, chosen', () => {
     const copy = duplicate(start().draft.questions[0]!);
     const state = after({ type: 'questionDuplicated', index: 0, copy });
     expect(uids(state)).toEqual(['k1', copy.uid, 'k2']);
-    expect(open(state)).toEqual([copy.uid]);
+    expect(state.current).toBe(copy.uid);
   });
 
   it('removes, moves and replaces a question', () => {
@@ -93,8 +90,7 @@ describe('the questions', () => {
     for (const change of changes)
       expect(after(held, { type: 'serverRefused', findings: [refusal] }, change).refused, change.type).toEqual([]);
     const kept: QuizDraftAction[] = [
-      { type: 'cardToggled', uid: 'k1' },
-      { type: 'cardsOpened', uids: ['k1'] },
+      { type: 'shown', uid: 'k1' },
       { type: 'sceneToggled', uid: 'k1' },
     ];
     for (const action of kept)
@@ -102,16 +98,35 @@ describe('the questions', () => {
   });
 });
 
-describe('the cards and the 3D scenes', () => {
-  it('toggles a card, and opens cards without closing the others', () => {
-    expect(open(after({ type: 'cardToggled', uid: 'k1' }))).toEqual(['k1']);
-    expect(open(after({ type: 'cardToggled', uid: 'k1' }, { type: 'cardToggled', uid: 'k1' }))).toEqual([]);
-    expect(open(after({ type: 'cardToggled', uid: 'k2' }, { type: 'cardsOpened', uids: ['k1', 'k2'] }))).toEqual([
-      'k2',
-      'k1',
-    ]);
+describe('the chosen question and the way back (QZ-052)', () => {
+  it('an added or copied question is chosen; of a removed chosen one its neighbour is', () => {
+    const added = after({ type: 'questionAdded', question: texture() });
+    expect(added.current).toBe('t1');
+    expect(quizDraftReducer(added, { type: 'questionRemoved', index: 2 }).current).toBe('k2');
+    const copy = { ...texture(), uid: 'c1' };
+    expect(after({ type: 'questionDuplicated', index: 0, copy }).current).toBe('c1');
+    const first = after({ type: 'shown', uid: 'k1' }, { type: 'questionRemoved', index: 0 });
+    expect(first.current).toBe('k2');
+    expect(quizDraftReducer(first, { type: 'questionRemoved', index: 0 }).current).toBeNull();
+    // Another one than the chosen leaves the choice.
+    expect(after({ type: 'shown', uid: 'k1' }, { type: 'questionRemoved', index: 1 }).current).toBe('k1');
+    expect(after({ type: 'shown', uid: 'k1' }, { type: 'questionMoved', from: 0, to: 1 }).current).toBe('k1');
   });
 
+  it('takes back a move or a deletion until the next change of the draft', () => {
+    const moved = after({ type: 'questionMoved', from: 0, to: 1 });
+    expect(uids(quizDraftReducer(moved, { type: 'undone' }))).toEqual(['k1', 'k2']);
+    expect(quizDraftReducer(moved, { type: 'basicsChanged', changes: { name: 'Jiný' } }).undo).toBeNull();
+    const removed = after({ type: 'questionRemoved', index: 0 });
+    const back = quizDraftReducer(removed, { type: 'undone' });
+    expect([uids(back), back.current, back.undo]).toEqual([['k1', 'k2'], 'k1', null]);
+    // Choosing another question is no change.
+    expect(quizDraftReducer(removed, { type: 'shown', uid: 'k2' }).undo).toBe(removed.undo);
+    expect(quizDraftReducer(removed, { type: 'questionAdded', question: texture() }).undo).toBeNull();
+  });
+});
+
+describe('the 3D scenes', () => {
   it('keeps the two scenes opened last', () => {
     const toggle = (uid: string): QuizDraftAction => ({ type: 'sceneToggled', uid });
     expect(after(toggle('a'), toggle('b'), toggle('c')).scenes).toEqual(['b', 'c']);
@@ -178,11 +193,5 @@ describe('another model for a texture question', () => {
     const state = choose(withArea(), 'm2');
     expect(state.draft.questions[2]).toMatchObject({ modelId: 'm2', textureId: '', areaId: '' });
     expect(state.cleared).toEqual(['t1']);
-  });
-
-  it('a removed question goes back to its place', () => {
-    const question = start().draft.questions[0]!;
-    const state = after({ type: 'questionRemoved', index: 0 }, { type: 'questionRestored', index: 0, question });
-    expect(uids(state)).toEqual(['k1', 'k2']);
   });
 });

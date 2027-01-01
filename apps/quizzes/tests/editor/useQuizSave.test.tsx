@@ -164,6 +164,7 @@ function editor(quiz?: QuizWithAnswers) {
       save,
       reloaded: false,
       restored: false,
+      whole: true,
     });
     useLayoutEffect(() => void Object.assign(current, { form, save, focus }));
     return (
@@ -174,7 +175,6 @@ function editor(quiz?: QuizWithAnswers) {
         {form.draft.questions.map((q, index) => (
           <section key={q.uid} data-question={q.uid}>
             <h3 tabIndex={-1} data-field={`/questions/${index}`} />
-            <button data-control="toggle" data-testid={`toggle-${index}`} />
             <span data-control="menu">
               <button data-testid={`menu-${index}`} />
             </span>
@@ -213,14 +213,14 @@ const run = (current: ReturnType<typeof editor>['current'], intent: 'save' | 'pu
 const focused = () => document.activeElement as HTMLElement;
 
 describe('the check before a save', () => {
-  it('sends nothing over a form with errors, opens the cards at fault and takes the keyboard to the notice', async () => {
+  it('sends nothing over a form with errors, leaves the chosen question and takes the keyboard to the notice', async () => {
     const { current, view } = editor(stored);
     await rename(current, '');
     await act(() => current.form.changeQuestion('k2', { ...current.form.draft.questions[1]!, text: '' }));
     await run(current, 'save');
     expect(writes()).toEqual([]);
     expect(current.save.state).toMatchObject({ blocked: 'save', refusals: 1 });
-    expect([...current.form.expanded]).toEqual(['k2']);
+    expect(current.form.current).toBeNull();
     expect(focused()).toBe(view.getByTestId('blocked'));
   });
 
@@ -327,7 +327,6 @@ describe('saving', () => {
     await run(current, 'publish');
     expect(current.save.state).toMatchObject({ status: { is: 'publishFailed' }, blocked: 'publish', refusals: 0 });
     expect(current.form.refused).toMatchObject([{ pointer: '/questions/1/questionText', server: true }]);
-    expect([...current.form.expanded]).toEqual(['k2']);
     expect(onStay).toHaveBeenCalledWith(expect.objectContaining({ version: 4 }));
     expect(current.save.dirty).toBe(false);
     expect(focused()).toBe(view.getByTestId('publishFailed'));
@@ -453,20 +452,20 @@ describe('the keyboard after a change of the questions', () => {
     expect(current.focus.announcement).toBe(t('announce.added', { n: 3 }));
     await act(() => current.focus.duplicateQuestion(0));
     expect(focused()).toBe(heading(1));
-    await act(() => current.focus.moveQuestion(1, 2, 'menu'));
+    await act(() => current.focus.moveQuestion(1, 2, 'card', 'menu'));
     expect(focused()).toBe(view.getByTestId('menu-2'));
-    await act(() => current.focus.moveQuestion(2, 3, 'toggle'));
-    expect(focused()).toBe(view.getByTestId('toggle-3'));
-    await act(() => current.focus.removeQuestion(3));
+    await act(() => current.focus.moveQuestion(2, 3, 'card', 'title'));
+    expect(focused()).toBe(heading(3));
+    await act(() => current.focus.removeQuestion(3, 'card'));
     expect(focused()).toBe(heading(2));
-    for (let i = 2; i >= 0; i--) await act(() => current.focus.removeQuestion(i));
+    for (let i = 2; i >= 0; i--) await act(() => current.focus.removeQuestion(i, 'card'));
     expect(focused().getAttribute('data-field')).toBe('add-question');
   });
 
-  it('goes to the field of a finding, its card opened, and to the name after the offer is gone', async () => {
+  it('goes to the field of a finding, its question chosen, and to the name after the offer is gone', async () => {
     const { current, view } = editor(stored);
     await act(() => current.focus.showFinding('/questions/1/key'));
-    expect([...current.form.expanded]).toEqual(['k2']);
+    expect(current.form.current).toBe('k2');
     expect(focused()).toBe(view.container.querySelector('[data-field="/questions/1"]'));
     await act(() => current.focus.toName());
     expect(focused()).toBe(view.getByTestId('name'));

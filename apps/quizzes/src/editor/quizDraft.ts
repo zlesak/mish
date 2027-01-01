@@ -1,5 +1,5 @@
-// The state of the editor's form (#553): the draft, and what of the view follows its questions (open cards, open 3D
-// scenes, names of picked models). Pure; the ids of a new or copied question are made by the caller (useQuizDraft).
+// The state of the editor's form (#553): the draft, and what of the view follows its questions (the chosen one, the way
+// back from a move or a deletion, open 3D scenes, names of picked models). Pure; the ids of a new or copied question are made by the caller (useQuizDraft).
 import type { QuizInput, QuizWithAnswers } from '@mish/api-client/quizzes';
 import type { EditorFinding } from './check';
 import { emptyDraft, fromQuiz, move, without, withStoredIds, type Draft, type DraftQuestion } from './draft';
@@ -7,11 +7,17 @@ import { emptyDraft, fromQuiz, move, without, withStoredIds, type Draft, type Dr
 /** Most 3D scenes alive at once: each is a WebGL context, and a browser gives a page only a handful. */
 const MAX_SCENES = 2;
 
+/** The last move or deletion, which "Vrátit zpět" takes back until the next change of the draft. */
+export type Undo =
+  { kind: 'moved'; uid: string; from: number } | { kind: 'removed'; question: DraftQuestion; index: number };
+
 export interface QuizDraftState {
   /** What is stored, or the empty form of a new quiz. */
   initial: Draft;
   draft: Draft;
-  expanded: ReadonlySet<string>;
+  /** The question chosen in the outline; null: the name and the settings. */
+  current: string | null;
+  undo: Undo | null;
   scenes: readonly string[];
   pickedNames: Readonly<Record<string, string>>;
   /** The server's findings about what was sent; the next change of the draft takes them back. */
@@ -25,14 +31,13 @@ export type QuizDraftAction =
   | { type: 'questionChanged'; uid: string; question: DraftQuestion }
   | { type: 'questionAdded'; question: DraftQuestion }
   | { type: 'questionRemoved'; index: number }
-  /** A removed question put back where it was. */
-  | { type: 'questionRestored'; index: number; question: DraftQuestion }
+  /** The last move or deletion taken back. */
+  | { type: 'undone' }
   /** `copy` goes right after the question at `index`. */
   | { type: 'questionDuplicated'; index: number; copy: DraftQuestion }
   | { type: 'questionMoved'; from: number; to: number }
   | { type: 'modelChosen'; uid: string; model: { id: string; name: string } }
-  | { type: 'cardToggled'; uid: string }
-  | { type: 'cardsOpened'; uids: readonly string[] }
+  | { type: 'shown'; uid: string | null }
   | { type: 'sceneToggled'; uid: string }
   | { type: 'saveAsked' }
   | { type: 'serverRefused'; findings: readonly EditorFinding[] }
@@ -45,12 +50,11 @@ export type QuizDraftAction =
 export function startDraft({ quiz, restored }: { quiz?: QuizWithAnswers | undefined; restored?: Draft | undefined }) {
   const initial = quiz ? fromQuiz(quiz) : emptyDraft();
   const draft = restored ?? initial;
-  // A stored quiz opens with its cards closed; a new or restored one with every card open.
-  const open = !quiz || restored ? draft.questions.map((q) => q.uid) : [];
   const state: QuizDraftState = {
     initial,
     draft,
-    expanded: new Set(open),
+    current: null,
+    undo: null,
     scenes: [],
     pickedNames: {},
     refused: [],
@@ -59,7 +63,6 @@ export function startDraft({ quiz, restored }: { quiz?: QuizWithAnswers | undefi
   return state;
 }
 
-const openedToo = (expanded: ReadonlySet<string>, uids: readonly string[]) => new Set([...expanded, ...uids]);
 const latestScenes = (scenes: readonly string[], uid: string) => [...scenes, uid].slice(-MAX_SCENES);
 
 /** The draft after a change of it, which takes the server's findings back. */
@@ -67,6 +70,7 @@ const changed = (state: QuizDraftState, changes: Partial<Draft>): QuizDraftState
   ...state,
   draft: { ...state.draft, ...changes },
   refused: [],
+  undo: null,
 });
 
 export function quizDraftReducer(state: QuizDraftState, action: QuizDraftAction): QuizDraftState {
@@ -77,25 +81,42 @@ export function quizDraftReducer(state: QuizDraftState, action: QuizDraftAction)
     case 'questionChanged':
       return changed(state, { questions: questions.map((q) => (q.uid === action.uid ? action.question : q)) });
     case 'questionAdded':
+      return { ...changed(state, { questions: [...questions, action.question] }), current: action.question.uid };
+    case 'questionRemoved': {
+      const left = without(questions, action.index);
+      const question = questions[action.index]!;
       return {
-        ...changed(state, { questions: [...questions, action.question] }),
-        expanded: openedToo(state.expanded, [action.question.uid]),
+        ...changed(state, { questions: left }),
+        // The neighbour of the deleted one is chosen in its place.
+        current:
+          state.current === question.uid ? (left[Math.min(action.index, left.length - 1)]?.uid ?? null) : state.current,
+        undo: { kind: 'removed', question, index: action.index },
       };
-    case 'questionRemoved':
-      return changed(state, { questions: without(questions, action.index) });
-    case 'questionRestored':
-      return changed(state, {
-        questions: [...questions.slice(0, action.index), action.question, ...questions.slice(action.index)],
-      });
+    }
     case 'questionDuplicated': {
       const after = action.index + 1;
       return {
         ...changed(state, { questions: [...questions.slice(0, after), action.copy, ...questions.slice(after)] }),
-        expanded: openedToo(state.expanded, [action.copy.uid]),
+        current: action.copy.uid,
       };
     }
-    case 'questionMoved':
-      return changed(state, { questions: move(questions, action.from, action.to) });
+    case 'questionMoved': {
+      const { from, to } = action;
+      return {
+        ...changed(state, { questions: move(questions, from, to) }),
+        undo: { kind: 'moved', uid: questions[from]!.uid, from },
+      };
+    }
+    case 'undone': {
+      const { undo } = state;
+      if (!undo) return state;
+      if (undo.kind === 'moved') {
+        const at = questions.findIndex((q) => q.uid === undo.uid);
+        return changed(state, { questions: move(questions, at, undo.from) });
+      }
+      const back = [...questions.slice(0, undo.index), undo.question, ...questions.slice(undo.index)];
+      return { ...changed(state, { questions: back }), current: undo.question.uid };
+    }
     case 'modelChosen': {
       const { uid, model } = action;
       const held = questions.find((q) => q.uid === uid);
@@ -113,13 +134,8 @@ export function quizDraftReducer(state: QuizDraftState, action: QuizDraftAction)
         cleared: held.areaId && !state.cleared.includes(uid) ? [...state.cleared, uid] : state.cleared,
       };
     }
-    case 'cardToggled': {
-      const expanded = new Set(state.expanded);
-      if (!expanded.delete(action.uid)) expanded.add(action.uid);
-      return { ...state, expanded };
-    }
-    case 'cardsOpened':
-      return action.uids.length === 0 ? state : { ...state, expanded: openedToo(state.expanded, action.uids) };
+    case 'shown':
+      return state.current === action.uid ? state : { ...state, current: action.uid };
     case 'sceneToggled': {
       const { uid } = action;
       const scenes = state.scenes.includes(uid)
@@ -137,6 +153,8 @@ export function quizDraftReducer(state: QuizDraftState, action: QuizDraftAction)
         ...state,
         initial: withStoredIds(action.from, action.sent, action.saved),
         draft: withStoredIds(state.draft, action.sent, action.saved),
+        // What was before the save is not put back: it holds the ids of before.
+        undo: null,
       };
     case 'olderCreateFound':
       return { ...state, initial: fromQuiz(action.quiz) };

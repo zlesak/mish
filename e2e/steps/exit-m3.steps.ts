@@ -15,6 +15,7 @@ import {
   descriptionField,
   fill,
   nameField,
+  openQuestion,
   openQuizEditor,
   pickChapter,
   pickModel,
@@ -172,6 +173,7 @@ When(
     await page.getByRole('textbox', { name: startsWith(t.basics.timeLimit) }).fill('20');
     await pickChapter(page, SEED_CHAPTER);
 
+    await openQuestion(page, 1);
     const one = card(page, 1);
     await one.getByRole('textbox', { name: t.card.text }).fill(QUESTION[0]);
     await one.getByRole('textbox', { name: fill(t.choice.option, { n: 1 }) }).fill('Hlavice');
