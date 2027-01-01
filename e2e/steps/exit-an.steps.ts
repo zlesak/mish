@@ -159,7 +159,13 @@ Then('dosah kapitoly analytiky je nad prahem 5 studentů a nese jen počty', asy
   );
   expect(reach.sufficient).toBe(true);
   expect(reach.learnerCount).toBeGreaterThanOrEqual(READERS.length + OTHERS.length);
-  expect(Object.keys(reach).sort()).toEqual(['chapterId', 'learnerCount', 'subchapters', 'sufficient']);
+  expect(Object.keys(reach).sort()).toEqual([
+    'chapterId',
+    'learnerCount',
+    'readingTimeMeasured',
+    'subchapters',
+    'sufficient',
+  ]);
   const first = reach.subchapters.find((s) => s.subchapterId === ANALYTICS_SEED.subchapterIds[0])!;
   // At least 5 did and 5 did not: the counts show (AN-026), the median reading time of the readers too.
   expect(first.completed).toBeGreaterThanOrEqual(5);

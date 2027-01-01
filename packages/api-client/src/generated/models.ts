@@ -133,6 +133,33 @@ export type Texture = QuickTexture & {
 };
 
 /**
+ * Původ díla (MOD-052): kdo dílo vytvořil, odkud je a za jakých podmínek se smí použít. Není to údaj o tom, kdo
+ * soubory nahrál (`creatorName`). Všechno je volitelné; prázdný text server uloží jako `null` a původ bez
+ * jediného údaje jako `origin: null`.
+ */
+export interface ModelOrigin {
+  /**
+   * Autor díla.
+   * @maxLength 200
+   * @nullable
+   */
+  author?: string | null;
+  /**
+   * Zdroj, text nebo adresa; jako odkaz UI ukáže jen bezpečnou adresu `http(s)`.
+   * @maxLength 2048
+   * @nullable
+   */
+  source?: string | null;
+  /**
+   * Licence. UI nabízí `CC BY 4.0`, `CC BY-SA 4.0`, `CC0 1.0`, `own-work` (vlastní dílo), `with-permission`
+   * (použito se svolením) nebo vlastní text.
+   * @maxLength 200
+   * @nullable
+   */
+  license?: string | null;
+}
+
+/**
  * Osa souřadnic modelu se směrem.
  */
 export type ModelAxis = (typeof ModelAxis)[keyof typeof ModelAxis];
@@ -334,6 +361,8 @@ export type ModelBase = EntityBase & {
    * `isAdvanced` („pokročilé nahrání“) zanikla.
    */
   readonly hasTextures?: boolean;
+  /** Původ díla (MOD-052); `null` = neuvedený. */
+  origin?: ModelOrigin | null;
   /**
    * Po v1 (R94, MOD-034, PV-14). Anatomická orientace pro kostku pohledů ve vieweru; `null` = neurčená
    * (kostka ukáže jen osy).
@@ -639,6 +668,8 @@ export interface ModelInput {
   studentDescription?: string | null;
   files: InputFileDesc;
   picture?: ModelPictureInput;
+  /** Nepovinný původ díla (MOD-052); chybí = `null`. */
+  origin?: ModelOrigin | null;
   /**
    * Po v1 (R94, MOD-034). Nepovinná orientace nového modelu; chybí = `null`. Osy, které nejsou kolmé, →
    * `422 VALIDATION_FAILED` (`ORIENTATION_NOT_PERPENDICULAR`, `pointer` `/orientation/up`).
@@ -694,6 +725,8 @@ export interface ModelUpdate {
   studentDescription?: string | null;
   files?: InputFileDesc;
   picture?: ModelPictureUpdate;
+  /** Původ díla (MOD-052). Chybí = beze změny, `null` = smazat. Uloží se hned, i s `files`. */
+  origin?: ModelOrigin | null;
   /**
    * Po v1 (R94, MOD-034). Chybí = beze změny, `null` = orientaci smazat. Uloží se hned, i s `files` (jako
    * název), ne až po zpracování nových souborů. Změna orientace zvýší verzi modelu jako každá úprava, takže

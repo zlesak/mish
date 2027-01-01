@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { useFlag } from '@mish/flags/web';
 import { useLearningCollector } from '@mish/learning';
 
 /** AN-045: a record holds at most 30 minutes; a shorter stay than this is a click through, not reading. */
@@ -10,12 +11,14 @@ export const MIN_DWELL_MS = 1_000;
  * a time, so the subchapter is on screen from the moment it becomes the current step until another one does or the
  * reader is left. Only visible time counts (the collector's timer pauses while the tab is hidden); when the page is
  * hidden the time so far is handed over before the batch goes, and counting goes on from 0 after it comes back. The
- * introduction (no subchapter id) is not recorded. Nothing at all with `analytics.client` off or for a teacher.
+ * introduction (no subchapter id) is not recorded. Nothing at all with `analytics.client` off, with
+ * `analytics.reading-time` off (AN-047) or for a teacher.
  */
 export function useLearning(chapterId: string, subchapterId: string | null): void {
   const collector = useLearningCollector();
+  const measured = useFlag('analytics.reading-time');
   useEffect(() => {
-    if (collector === null || chapterId === '' || subchapterId === null) return;
+    if (!measured || collector === null || chapterId === '' || subchapterId === null) return;
     const timer = collector.timer();
     const emit = (): void => {
       const durationMs = Math.min(timer.take(), MAX_DWELL_MS);
@@ -27,5 +30,5 @@ export function useLearning(chapterId: string, subchapterId: string | null): voi
       emit();
       timer.stop();
     };
-  }, [collector, chapterId, subchapterId]);
+  }, [measured, collector, chapterId, subchapterId]);
 }

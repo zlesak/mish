@@ -83,5 +83,12 @@
     "stays": "This stays:",
     "close": "Close",
     "pending": "Deleting…"
+  },
+  "origin": {
+    "authorOf": "Author of the work: {name}",
+    "source": "Source",
+    "licenceOf": "Licence: {name}",
+    "ownWork": "own work",
+    "withPermission": "used with permission"
   }
 }
