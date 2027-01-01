@@ -32,6 +32,7 @@ import {
 } from './files';
 import { ImpactDialog } from './ImpactDialog';
 import { ModelSaveBar } from './ModelSaveBar';
+import { OrientationField } from './OrientationField';
 import { PictureSection } from './PictureSection';
 import { PreviewSection } from './PreviewSection';
 import { LeaveDialog, VersionConflictDialog, WarningsDialog } from './SaveDialogs';
@@ -294,8 +295,6 @@ function ModelForm({
         onName={setName}
         description={description}
         onDescription={setDescription}
-        orientation={orientation}
-        onOrientation={setOrientation}
         nameError={refused && name.trim() === '' ? t('check.FORM_NAME_MISSING') : undefined}
       />
 
@@ -309,18 +308,27 @@ function ModelForm({
         onMainChoice={setMainChoice}
       />
 
-      <PreviewSection
-        baseId={baseId}
-        ready={built !== null && errors.length === 0 && pending === 0}
-        entries={entries}
-        mode={mode}
-        mainChoice={mainChoice}
-        model={model}
-        name={name}
-        orientation={orientation}
-      />
-
-      <PictureSection baseId={baseId} picture={picture} modelId={model?.id} name={name.trim()} />
+      {/* What the model looks like: the 3D preview with its orientation, and the picture the lists show. */}
+      <section aria-labelledby={`${baseId}-look`} className={styles.panel}>
+        <h2 id={`${baseId}-look`} className={styles.h2}>
+          {t('form.look.title')}
+        </h2>
+        <div className={styles.look}>
+          <PreviewSection
+            baseId={baseId}
+            ready={built !== null && errors.length === 0 && pending === 0}
+            entries={entries}
+            mode={mode}
+            mainChoice={mainChoice}
+            model={model}
+            name={name}
+            orientation={orientation}
+          >
+            <OrientationField value={orientation} onChange={setOrientation} />
+          </PreviewSection>
+          <PictureSection baseId={baseId} picture={picture} modelId={model?.id} name={name.trim()} />
+        </div>
+      </section>
 
       <ModelSaveBar
         ref={barRef}
