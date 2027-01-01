@@ -42,13 +42,22 @@ describe('chapters listing: chips and states', () => {
     };
     await press(t('filters.chip.draft'));
     await vi.waitFor(() => expect(search().has('state')).toBe(false));
-    await press(t('filters.chip.owner', { name: 'u1' }));
+    // No item here names either owner: both chips read alike, the first is u1.
+    const unnamed = screen.getAllByRole('button', {
+      name: t('filters.remove', { label: t('filters.chip.ownerUnnamed') }),
+    });
+    expect(unnamed).toHaveLength(2);
+    act(() => unnamed[0]!.click());
     await vi.waitFor(() => expect(search().getAll('owner')).toEqual(['u2']));
     const day = (value: string) => new Intl.DateTimeFormat('cs').format(new Date(`${value}T12:00:00Z`));
     await press(t('filters.chip.from', { date: day('2026-11-01') }));
     await vi.waitFor(() => expect(search().has('from')).toBe(false));
     await press(t('filters.chip.to', { date: day('2026-11-30') }));
     await vi.waitFor(() => expect(search().has('to')).toBe(false));
+    // A chosen owner goes before "Moje" (CH-071): its chip is back once the last owner is removed.
+    expect(screen.queryByRole('button', { name: t('filters.remove', { label: t('filters.scope.mine') }) })).toBeNull();
+    await press(t('filters.chip.ownerUnnamed'));
+    await vi.waitFor(() => expect(search().has('owner')).toBe(false));
     await press(t('filters.scope.mine'));
     await vi.waitFor(() => expect(search().has('scope')).toBe(false));
     expect(localStorage.getItem('mish.chapters.scope')).toBe('all');
