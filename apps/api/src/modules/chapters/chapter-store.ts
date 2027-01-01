@@ -2,9 +2,9 @@ import { BSON, type ClientSession, type Collection, type Db, type MongoClient } 
 import {
   err,
   noteIdempotentWrite,
-  ok,
+  transact,
   TransactionAbort,
-  withTransaction,
+  versionProblem,
   type AppError,
   type Result,
 } from '@mish/service-kit';
@@ -80,7 +80,7 @@ export class ChapterStore {
       const refused = options.check?.(before) ?? null;
       if (refused !== null) throw new TransactionAbort(refused);
       if (before.version !== expected) {
-        throw new TransactionAbort({ code: 'VERSION_CONFLICT', params: { currentVersion: before.version } });
+        throw new TransactionAbort(versionProblem(before));
       }
       if (options.history) await recordVersion(this.pool.db, session, before);
       const after = await change(session, before);
@@ -120,26 +120,19 @@ export class ChapterStore {
     version: number,
     alongside: (session: ClientSession, removed: ChapterDocument) => Promise<void>,
   ): Promise<Result<ChapterDocument, AppError>> {
-    try {
-      return ok(
-        await withTransaction(this.pool.client, async (session) => {
-          await this.pool.fence?.(session);
-          const doc = await this.pool.collection.findOneAndDelete({ _id: id, version: { $eq: version } }, { session });
-          if (doc === null) throw new TransactionAbort(await this.conflictOrMissing(id, session));
-          await alongside(session, doc);
-          return doc;
-        }),
-      );
-    } catch (e) {
-      if (e instanceof TransactionAbort) return err(e.appError);
-      throw e;
-    }
+    return transact(this.pool.client, async (session) => {
+      await this.pool.fence?.(session);
+      const doc = await this.pool.collection.findOneAndDelete({ _id: id, version: { $eq: version } }, { session });
+      if (doc === null) throw new TransactionAbort(await this.conflictOrMissing(id, session));
+      await alongside(session, doc);
+      return doc;
+    });
   }
 
   /** Why a conditional write found no chapter. */
   async conflictOrMissing(id: string, session?: ClientSession): Promise<AppError> {
     const now = await this.pool.collection.findOne({ _id: id }, session === undefined ? {} : { session });
-    return now === null ? { code: 'NOT_FOUND' } : { code: 'VERSION_CONFLICT', params: { currentVersion: now.version } };
+    return versionProblem(now);
   }
 
   /** The fenced transaction of a write of the document: an abort is its error, a too large document CONTENT_INVALID. */
@@ -147,14 +140,11 @@ export class ChapterStore {
     work: (session: ClientSession) => Promise<ChapterDocument>,
   ): Promise<Result<ChapterDocument, AppError>> {
     try {
-      return ok(
-        await withTransaction(this.pool.client, async (session) => {
-          await this.pool.fence?.(session);
-          return work(session);
-        }),
-      );
+      return await transact(this.pool.client, async (session) => {
+        await this.pool.fence?.(session);
+        return work(session);
+      });
     } catch (e) {
-      if (e instanceof TransactionAbort) return err(e.appError);
       if (isTooLarge(e)) return err(DOCUMENT_TOO_LARGE);
       throw e;
     }
