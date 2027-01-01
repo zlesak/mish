@@ -849,7 +849,6 @@ components:
         totalScore:
           type: integer
           minimum: 0
-          x-mish-answer-key: false
         maxScore:
           type: integer
           minimum: 0
