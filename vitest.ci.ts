@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { configDefaults, type ViteUserConfig } from 'vitest/config';
-import type { Reporter, TestModule, TestSpecification, Vitest } from 'vitest/node';
+import type { ReportedHookContext, Reporter, TestCase, TestModule, TestSpecification, Vitest } from 'vitest/node';
 
 type TestOptions = NonNullable<ViteUserConfig['test']>;
 
@@ -33,6 +33,12 @@ export function ciTimeouts(test: TestOptions): TestOptions {
  */
 export const STUCK_LIMITS = { silenceMs: 330_000, totalMs: 540_000 };
 
+/** What was heard of a running file: the last news, the tests not ended, the failures (printed only at its end). */
+type Place = { last: string; at: number; open: Map<string, string>; failed: number; first: string[] };
+
+/** A name or a message on one line of the report. */
+const cut = (text: string): string => (text.split('\n')[0] ?? '').slice(0, 200);
+
 type StuckOptions = { silenceMs: number; totalMs: number; end: (report: string) => void };
 
 /**
@@ -42,6 +48,7 @@ type StuckOptions = { silenceMs: number; totalMs: number; end: (report: string) 
  */
 export class StuckRunReporter implements Reporter {
   private readonly running = new Map<string, number>();
+  private readonly places = new Map<string, Place>();
   private total = 0;
   private ended = 0;
   private lastProgress = 0;
@@ -92,19 +99,34 @@ export class StuckRunReporter implements Reporter {
     this.progress();
   }
 
-  onHookStart(): void {
+  onHookStart(hook?: ReportedHookContext): void {
+    if (hook) this.heard(hook.entity, `start of ${hook.name} of`);
     this.progress();
   }
 
-  onHookEnd(): void {
+  onHookEnd(hook?: ReportedHookContext): void {
+    if (hook) this.heard(hook.entity, `end of ${hook.name} of`);
     this.progress();
   }
 
-  onTestCaseReady(): void {
+  onTestCaseReady(testCase?: TestCase): void {
+    if (testCase) this.heard(testCase, 'start of').open.set(testCase.id, cut(testCase.fullName));
     this.progress();
   }
 
-  onTestCaseResult(): void {
+  onTestCaseResult(testCase?: TestCase): void {
+    if (testCase) {
+      const place = this.heard(testCase, 'result of');
+      place.open.delete(testCase.id);
+      const result = testCase.result();
+      if (result.state === 'failed') {
+        place.failed += 1;
+        // Anything can be thrown: there may be no error object, or no text in its message.
+        const message: unknown = result.errors?.[0]?.message;
+        const why = typeof message === 'string' ? cut(message) : '';
+        if (place.first.length < 5) place.first.push(`${cut(testCase.fullName)}: ${why}`);
+      }
+    }
     this.progress();
   }
 
@@ -113,12 +135,36 @@ export class StuckRunReporter implements Reporter {
     this.progress();
   }
 
+  private heard(entity: ReportedHookContext['entity'], news: string): Place {
+    const file = (entity.type === 'module' ? entity : entity.module).relativeModuleId;
+    const place = this.places.get(file) ?? { last: '', at: 0, open: new Map(), failed: 0, first: [] };
+    this.places.set(file, place);
+    place.last = `${news} ${entity.type === 'module' ? 'the file' : `"${cut(entity.fullName)}"`}`;
+    place.at = Date.now();
+    return place;
+  }
+
+  private where(name: string, now: number): string {
+    const place = this.places.get(name);
+    if (!place) return '\n    nothing heard of its tests or hooks';
+    const open = [...place.open.values()];
+    return [
+      `\n    last heard of ${Math.round((now - place.at) / 1000)} s ago: ${place.last}`,
+      ...(open.length > 0 ? [`    started and not ended (${open.length}):`] : []),
+      ...open.slice(0, 5).map((test) => `      ${test}`),
+      ...(place.failed > 0 ? [`    ${place.failed} tests failed so far, the first:`] : []),
+      ...place.first.map((failure) => `      ${failure}`),
+    ].join('\n');
+  }
+
   private progress(): void {
     this.lastProgress = Date.now();
   }
 
   private report(reason: string, now: number): string {
-    const files = [...this.running].map(([name, since]) => `  ${name} (for ${Math.round((now - since) / 1000)} s)`);
+    const files = [...this.running].map(
+      ([name, since]) => `  ${name} (for ${Math.round((now - since) / 1000)} s)${this.where(name, now)}`,
+    );
     return [
       '',
       `Stuck test run in ${this.suite}: ${reason}. Ending it.`,

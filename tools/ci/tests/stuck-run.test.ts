@@ -5,7 +5,7 @@ import { spawnSync } from 'node:child_process';
 import { globSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import type { TestModule, TestSpecification, Vitest } from 'vitest/node';
+import type { TestCase, TestModule, TestSpecification, Vitest } from 'vitest/node';
 import { parse } from 'yaml';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { STUCK_LIMITS, StuckRunReporter } from '../../../vitest.ci.js';
@@ -41,6 +41,36 @@ describe('StuckRunReporter', () => {
     expect(report).toContain('tests/hangs.test.ts');
     expect(report).not.toContain('tests/done.test.ts');
     expect(report).toContain('1 of 3 files did not start');
+  });
+
+  it('says what was last heard of a file, which tests have not ended and why the first ones failed', () => {
+    const { stuck, end } = reporter();
+    const testModule = { type: 'module', relativeModuleId: 'tests/hangs.test.ts' };
+    const testCase = (id: string, fullName: string, errors?: unknown[]) =>
+      ({
+        type: 'test',
+        id,
+        fullName,
+        module: testModule,
+        result: () => (errors ? { state: 'failed', errors } : { state: 'passed' }),
+      }) as unknown as TestCase;
+    stuck.onTestModuleQueued(testModule as TestModule);
+    stuck.onTestModuleQueued(file('tests/silent.test.ts'));
+    const long = testCase('1', 'n'.repeat(300));
+    stuck.onTestCaseReady(long);
+    // Anything can be thrown, also something that is no error.
+    for (const [id, errors] of [undefined, [null], [{}], [{ message: 5 }]].entries()) {
+      const failing = testCase(`f${id}`, `throws ${id}`, errors ?? []);
+      stuck.onTestCaseReady(failing);
+      stuck.onTestCaseResult(failing);
+    }
+    vi.advanceTimersByTime(11_000);
+    const report = end.mock.calls[0]?.[0];
+    expect(report).toContain('last heard of 10 s ago: result of "throws 3"');
+    expect(report).toContain(`started and not ended (1):\n      ${'n'.repeat(200)}\n`);
+    expect(report).toContain('4 tests failed so far');
+    expect(report).toContain('throws 1: \n');
+    expect(report).toContain('tests/silent.test.ts (for 10 s)\n    nothing heard of its tests or hooks');
   });
 
   it('lets a run go on as long as tests keep finishing, but not past the total limit', () => {
