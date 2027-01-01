@@ -50,9 +50,10 @@ export interface StoreItem<B, T> {
   asRead?: boolean;
   /**
    * An earlier create without an answer turned out to have made the item with other content: `found` is what the create
-   * answered, `read` the item as it was read after that. Awaited before the body is written over it.
+   * answered, `read` the item as it was read after that. Awaited before the body is written over it: over the item it
+   * returns, else over `found`.
    */
-  onOlderCreate: (found: T, read: T) => void | Promise<void>;
+  onOlderCreate: (found: T, read: T) => T | void | Promise<T | void>;
 }
 
 /** What is known about a save that failed. */
@@ -111,9 +112,9 @@ export async function storeItem<B, T extends VersionedItem>(item: StoreItem<B, T
       memory.create.current = undefined;
       const done = item.asRead && again ? item.holds(again) : sameContent(first.body, body);
       if (done) return { stored: first.created, ...(again ? { read: again } : {}) };
-      target = found = first.created;
+      found = first.created;
       // Other content than was sent: the create was a repeated one, so the item was read.
-      await item.onOlderCreate(found, again!);
+      target = (await item.onOlderCreate(found, again!)) || found;
     }
     const { id, state, version: opened } = target;
     const again = () => read(id!);
