@@ -318,15 +318,17 @@ async function afterStore(
     }
     current = { ...stored, state: 'published', version: version + 1 };
   }
+  // A save over an unpublishing whose answer was lost: the stored chapter is a draft, and nothing is said published.
+  const done: Attempt = current.state === 'draft' ? { ...attempt, intent: 'draft' } : attempt;
   if ((await typed(ctx, attempt)) && guard.isOpen()) {
     stay(ctx, attempt, current);
     const title =
-      intent === 'publish' ? t('chapters:editor.toast.publishedEarlier') : t('chapters:editor.toast.savedEarlier');
+      done.intent === 'publish' ? t('chapters:editor.toast.publishedEarlier') : t('chapters:editor.toast.savedEarlier');
     showToast({ tone: 'warning', title });
     return undefined;
   }
   // #1050: what was typed is over the version this save's publish made, not the one it stored.
-  finish(ctx, attempt, id, await keepTyped(ctx, attempt, id, current.version ?? 1));
+  finish(ctx, done, id, await keepTyped(ctx, attempt, id, current.version ?? 1));
   return undefined;
 }
 
