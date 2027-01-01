@@ -923,7 +923,9 @@ describe('editing a chapter', () => {
     onTestFinished(() => (scrollTo.mockRestore(), scrollY.mockRestore()));
     const toggle = screen.getByRole('button', { name: t('editor.actions.preview') });
     await user().click(toggle);
-    const back = await screen.findByRole('button', { name: t('editor.actions.backToEdit') });
+    // The bar's own button is "Zpět k úpravám" at once; the preview's is there when its code is.
+    await waitFor(() => expect(document.querySelector('[data-preview="students"]')).not.toBeNull());
+    const back = screen.getByRole('button', { name: t('editor.actions.backToEdit') });
     await waitFor(() => expect(document.activeElement).toBe(back));
     // Nothing of the page is drawn, read or reached behind it.
     expect(page.style.display).toBe('none');
@@ -940,6 +942,50 @@ describe('editing a chapter', () => {
     expect(calls.filter((c) => c.url.pathname.includes('reading-progress'))).toEqual([]);
     expect(screen.queryByText(`· ${t('editor.status.dirty')}`)).toBeNull();
     expect(drafts.store!.data.size).toBe(0);
+  });
+
+  it('#994: Back closes the preview without a question, Forward opens it again, the next Back asks as before', async () => {
+    window.history.replaceState({ idx: 0, key: 'list' }, '', '/chapters');
+    await openStored({ mainModelId: null, modelIds: [], subchapterModels: [] }, testQueryClient(), () =>
+      render(browserRemote(i18n, '/chapters/c1/edit')),
+    );
+    await user().type(screen.getByRole('textbox', { name: new RegExp(t('editor.basics.name')) }), ' II');
+    const entries = window.history.length;
+    const toggle = screen.getByRole('button', { name: t('editor.actions.preview') });
+    const preview = () => document.querySelector('[data-preview="students"]');
+    await user().click(toggle);
+    await waitFor(() => expect(preview()).not.toBeNull());
+    expect(window.history.length).toBe(entries + 1);
+    await browserStep(-1);
+    await waitFor(() => expect(preview()).toBeNull());
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(window.location.pathname).toBe('/chapters/c1/edit');
+    expect(document.activeElement).toBe(toggle);
+    await browserStep(1);
+    await waitFor(() => expect(preview()).not.toBeNull());
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    // Two presses of the button are one step back: the editor stays.
+    const back = screen.getByRole('button', { name: t('editor.actions.backToEdit') });
+    await act(async () => {
+      fireEvent.click(back);
+      fireEvent.click(back);
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+    await waitFor(() => expect(preview()).toBeNull());
+    expect(window.history.state).toMatchObject({ key: 'in-app', idx: 1 });
+    await browserStep(-1);
+    expect(await screen.findByRole('alertdialog', { name: t('editor.leave.title') })).toBeTruthy();
+  });
+
+  it('#994: an entry left by the preview of an earlier form (a reload) is stepped back from', async () => {
+    await openStored();
+    await act(async () => {
+      await goTo('/chapters/c1/edit?again', { state: { studentPreview: 'gone' } });
+    });
+    await waitFor(() => expect(currentLocation()).toBe('/chapters/c1/edit'));
+    expect(document.querySelector('[data-preview="students"]')).toBeNull();
+    // Back from there leaves the editor at once: no entry of the preview is left behind the editor's.
+    expect(screen.getByRole('textbox', { name: new RegExp(t('editor.basics.name')) })).toBeTruthy();
   });
 
   it('a stale version gets "Kapitola se mezitím změnila"; loading the current version reads it again (CH-023)', async () => {

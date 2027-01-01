@@ -165,6 +165,13 @@ test(
     await expect(page.locator('[data-preview="students"]')).toHaveCount(0);
     await expect(editorBox(page)).toBeVisible();
     await expect(page.getByRole('button', { name: t.actions.preview })).toBeFocused();
+    // Back closes the preview and stays in the editor, without the question about leaving.
+    await page.getByRole('button', { name: t.actions.preview }).click();
+    await expect(page.locator('[data-preview="students"]')).toBeVisible();
+    await page.goBack();
+    await expect(page.locator('[data-preview="students"]')).toHaveCount(0);
+    await expect(editorBox(page)).toBeVisible();
+    await expect(page.getByRole('alertdialog')).toHaveCount(0);
     expect(problems).toEqual([]);
   },
 );

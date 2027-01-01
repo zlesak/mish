@@ -11,6 +11,7 @@ import { CheckPanel, type CheckItem } from '@mish/ui/check-panel';
 import { LocalDraftOffer } from '@mish/ui/local-draft';
 import { Notification, LazySection, lazyRetry } from '@mish/ui/notification';
 import { useNarrowOutline } from '@mish/ui/outline-panel';
+import { HISTORY_STEP_EVENT } from '@mish/ui/page';
 import { SidePanelEdge } from '@mish/remote-kit/side-panel';
 import { Skeleton } from '@mish/ui/skeleton';
 import { TextField } from '@mish/ui/text-field';
@@ -38,6 +39,7 @@ import { DEFAULT_CHOICE, type ChapterReaders, type ChoiceProblem, type PublishCh
 import type { LostRestore } from './History';
 import { DeleteFailure, SaveNotices } from './SaveNotices';
 import { useChapterSave } from './useChapterSave';
+import { usePreviewEntry, markOf } from './usePreviewEntry';
 import { useReplacedChapter } from './useReplacedChapter';
 import { droppedAreas, undoPlan, type ChapterDraftBody } from './chapterDraft';
 import { useChapterDraft } from './useChapterDraft';
@@ -50,6 +52,9 @@ const StudentPreview = lazyRetry(() =>
   import('./StudentPreview').then((module) => ({ default: module.StudentPreview })),
 );
 const MODELS_ANCHOR = 'modely-podkapitol';
+
+/** The scroll and the focus of the page now. */
+const placeNow = () => ({ x: window.scrollX, y: window.scrollY, focus: document.activeElement });
 
 type Open = null | 'publish' | 'conflict' | 'delete' | 'history' | 'import';
 
@@ -159,7 +164,8 @@ function ChapterEditorForm(props: FormProps) {
   const initialImages = useChapterImages(initialContent);
   const shownAreas = useMemo(() => activeAreas(mainAreas), [mainAreas]);
   const [areaPick, setAreaPick] = useState<{ key: string; row: string; modelId: string }>();
-  const [mode, setMode] = useState<'edit' | 'preview'>('edit');
+  const preview = usePreviewEntry();
+  const mode = preview.open ? 'preview' : 'edit';
   const [open, setOpen] = useState<Open>(null);
   // #248, CRS-023: who a draft is published for, chosen in the publish dialog (it starts from the chapter's access).
   // A refused publish starts from the refused choice, never silently from "all signed-in" (DEVCR MAJOR-2).
@@ -317,8 +323,7 @@ function ChapterEditorForm(props: FormProps) {
   const onEditorError = useCallback(() => setEditorFailed(true), []);
 
   const goToBlock = (blockId: string, areaLink?: AreaLinkTarget) => {
-    setMode('edit');
-    editorRef.current?.focusBlock(blockId, areaLink);
+    afterPreview(() => editorRef.current?.focusBlock(blockId, areaLink));
   };
   /** A broken area link's finding selects that link, so the area link shortcut can fix it (#390, CH-039). */
   const brokenLinkOf = (f: EditorFinding): AreaLinkTarget | undefined => {
@@ -341,15 +346,37 @@ function ChapterEditorForm(props: FormProps) {
   }, [baseId]);
 
   /** Where the author was when the student preview was opened. */
-  const placeRef = useRef<{ x: number; y: number; focus: Element | null }>(undefined);
+  const placeRef = useRef<ReturnType<typeof placeNow>>(undefined);
+  /** What was asked for under the preview (a finding's "Přejít"): done once it has closed, instead of going back. */
+  const afterRef = useRef<() => void>(undefined);
+  function afterPreview(run: () => void) {
+    if (mode === 'edit') return run();
+    afterRef.current = run;
+    preview.close();
+  }
+  // Forward opens the preview again: the place is the one of that moment, read before the page is drawn anew.
+  const { token } = preview;
+  useEffect(() => {
+    const again = () => {
+      if (markOf(window.history.state?.usr) === token) placeRef.current = placeNow();
+    };
+    // Before the router hears of the step: React draws the preview within the `popstate` itself.
+    window.addEventListener(HISTORY_STEP_EVENT, again);
+    return () => window.removeEventListener(HISTORY_STEP_EVENT, again);
+  }, [token]);
   useLayoutEffect(() => {
     const place = placeRef.current;
+    const after = afterRef.current;
     if (mode !== 'edit' || !place) return;
-    placeRef.current = undefined;
-    window.scrollTo(place.x, place.y);
-    if (place.focus instanceof HTMLElement && place.focus.isConnected && place.focus !== document.body)
-      place.focus.focus({ preventScroll: true });
-    else focusPreviewToggle();
+    placeRef.current = afterRef.current = undefined;
+    if (after) return after();
+    // A frame later: after the shell's own move of the focus for the step back.
+    requestAnimationFrame(() => {
+      window.scrollTo(place.x, place.y);
+      if (place.focus instanceof HTMLElement && place.focus.isConnected && place.focus !== document.body)
+        place.focus.focus({ preventScroll: true });
+      else focusPreviewToggle();
+    });
   }, [mode, focusPreviewToggle]);
 
   // #443: "Zahodit" unmounts the offer with the focused button; the keyboard goes on in the name field (the first input of
@@ -363,7 +390,9 @@ function ChapterEditorForm(props: FormProps) {
   };
   /** Opens the subchapter of a finding first, when only one is shown, then focuses its place in the models. */
   const toModels = (blockId: string | undefined, id: string) => {
-    setMode('edit');
+    afterPreview(() => showModels(blockId, id));
+  };
+  const showModels = (blockId: string | undefined, id: string) => {
     // The row of a part stands in the outline under the shown part.
     if (blockId !== undefined) {
       editorRef.current?.showBlock(blockId);
@@ -387,10 +416,8 @@ function ChapterEditorForm(props: FormProps) {
         : code === 'CHAPTER_CONTENT_EMPTY'
           ? t('editor.check.todo.text')
           : undefined;
-  const toField = (selector: string) => () => {
-    setMode('edit');
-    requestAnimationFrame(() => sectionsRef.current?.querySelector<HTMLElement>(selector)?.focus());
-  };
+  const toField = (selector: string) => () =>
+    afterPreview(() => requestAnimationFrame(() => sectionsRef.current?.querySelector<HTMLElement>(selector)?.focus()));
   // Ids of the listed findings: the same one keeps its id while others before it come and go.
   const seen = new Map<string, number>();
   const checkItem = (f: EditorFinding): CheckItem => {
@@ -474,11 +501,19 @@ function ChapterEditorForm(props: FormProps) {
 
   const subchapterCount = rows.length;
   const cancel = () => guard.go(chapter?.id ? hrefs.detail(basePath, chapter.id) : hrefs.list(basePath));
+  /** The preview is being got ready: a second press does not add a second entry. */
+  const openingRef = useRef(false);
   const togglePreview = () => {
-    if (mode === 'preview') return setMode('edit');
+    if (mode === 'preview') return preview.close();
+    if (openingRef.current) return;
+    openingRef.current = true;
     // Read before anything of the page is hidden: closing the preview leads back here.
-    placeRef.current = { x: window.scrollX, y: window.scrollY, focus: document.activeElement };
-    void save.currentCheck().then(() => setMode('preview'));
+    placeRef.current = placeNow();
+    void save
+      .currentCheck()
+      // Not for an editor left meanwhile.
+      .then(() => sectionsRef.current && preview.show())
+      .finally(() => (openingRef.current = false));
   };
   const title = editing ? t('editor.title.edit') : t('editor.title.create');
   // The outline stands beside the text with the chapter's model and the shown part's (CH-060); without an editor the
@@ -631,7 +666,7 @@ function ChapterEditorForm(props: FormProps) {
                 chapterId={chapter?.id}
                 basePath={basePath}
                 dirty={dirty}
-                onClose={() => setMode('edit')}
+                onClose={preview.close}
               />
             </LazySection>
           ) : (

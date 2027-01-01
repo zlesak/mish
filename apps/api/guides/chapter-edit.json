@@ -58,7 +58,7 @@
         },
         "items": [
           {
-            "content": "Tlačítko <b>Náhled pro studenty</b> v liště u spodního okraje (na telefonu v nabídce <b>Další akce</b>) ukáže přes celé okno kapitolu tak, jak ji uvidí studenti, ještě před uložením: s modely, <b>Obsahem kapitoly</b> a přecházením mezi podkapitolami. Kvízy a další kapitola kurzu se v náhledu neukazují. Zpět na totéž místo v editoru se vrátíte tlačítkem <b>Zpět k úpravám</b> v pruhu nahoře nebo klávesou Esc.",
+            "content": "Tlačítko <b>Náhled pro studenty</b> v liště u spodního okraje (na telefonu v nabídce <b>Další akce</b>) ukáže přes celé okno kapitolu tak, jak ji uvidí studenti, ještě před uložením: s modely, <b>Obsahem kapitoly</b> a přecházením mezi podkapitolami. Kvízy a další kapitola kurzu se v náhledu neukazují. Zpět na totéž místo v editoru se vrátíte tlačítkem <b>Zpět k úpravám</b> v pruhu nahoře, klávesou Esc nebo tlačítkem Zpět v prohlížeči.",
             "meta": {},
             "items": []
           }
