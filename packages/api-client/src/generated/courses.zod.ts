@@ -748,7 +748,7 @@ export const UpdateCourseBody = zod
         .int()
         .min(1)
         .describe(
-          'Hodnota `version` z naposledy načtené verze entity. Server změnu provede jen tehdy,\nkdyž se shoduje s aktuální verzí (atomicky se zápisem); jinak nic nezmění a vrátí\n`409` s kódem `VERSION_CONFLICT` a `params.currentVersion`.\n',
+          'Hodnota `version` z naposledy načtené verze entity. Server změnu provede jen tehdy,\nkdyž se shoduje s aktuální verzí (atomicky se zápisem); jinak nic nezmění a vrátí\n`409` s kódem `VERSION_CONFLICT` a `params.currentVersion`. Ví-li se, kdo aktuální verzi uložil, nese\nodpověď i `params.savedBySelf: true` (volající sám, například v jiném okně), nebo `params.savedByName`\n(zobrazované jméno známého uživatele). Odpověď dostane jen ten, komu zápis oprávnění dovolilo.\n',
         ),
     }),
   )
@@ -1093,6 +1093,24 @@ export const ListCourseAccessGrantsResponseItem = zod
         .describe(
           'Zpřístupnění založil správce, proto se rozepíše na všechny kapitoly kurzu; jinak jen na kapitoly,\nkteré zakladatel vlastní nebo na nich má právo `share`/`edit` ([ADR 0010](../adr/0010-spoluprace-na-kapitolach.md) R100, CRS-035).\n',
         ),
+      groupName: zod
+        .string()
+        .nullish()
+        .describe(
+          'Jen u cíle `group`: název skupiny, i cizí (CRS-019); `null` = skupina už neexistuje. Výpis čtou jen ti,\nkdo smějí zpřístupnění kurzu spravovat.\n',
+        ),
+      groupOwnerName: zod
+        .string()
+        .nullish()
+        .describe(
+          'Jen u cíle `group`, jejíž vlastník není volající: zobrazované jméno vlastníka; `null` = není mezi\nznámými uživateli. U vlastní a u neexistující skupiny pole chybí. Členy, kód ani popis skupiny\nzpřístupnění nenese a skupina se jím neotevírá (CRS-019).\n',
+        ),
+      userName: zod
+        .string()
+        .nullish()
+        .describe(
+          'Jen u cíle `user`: zobrazované jméno uživatele (CRS-022); `null` = ještě se nepřihlásil nebo byl\nvymazán (#110). Žádný další osobní údaj.\n',
+        ),
       unreachedChapterIds: zod
         .array(
           zod
@@ -1276,6 +1294,24 @@ export const CreateCourseAccessGrantResponse = zod
         .optional()
         .describe(
           'Zpřístupnění založil správce, proto se rozepíše na všechny kapitoly kurzu; jinak jen na kapitoly,\nkteré zakladatel vlastní nebo na nich má právo `share`/`edit` ([ADR 0010](../adr/0010-spoluprace-na-kapitolach.md) R100, CRS-035).\n',
+        ),
+      groupName: zod
+        .string()
+        .nullish()
+        .describe(
+          'Jen u cíle `group`: název skupiny, i cizí (CRS-019); `null` = skupina už neexistuje. Výpis čtou jen ti,\nkdo smějí zpřístupnění kurzu spravovat.\n',
+        ),
+      groupOwnerName: zod
+        .string()
+        .nullish()
+        .describe(
+          'Jen u cíle `group`, jejíž vlastník není volající: zobrazované jméno vlastníka; `null` = není mezi\nznámými uživateli. U vlastní a u neexistující skupiny pole chybí. Členy, kód ani popis skupiny\nzpřístupnění nenese a skupina se jím neotevírá (CRS-019).\n',
+        ),
+      userName: zod
+        .string()
+        .nullish()
+        .describe(
+          'Jen u cíle `user`: zobrazované jméno uživatele (CRS-022); `null` = ještě se nepřihlásil nebo byl\nvymazán (#110). Žádný další osobní údaj.\n',
         ),
       unreachedChapterIds: zod
         .array(
@@ -2100,7 +2136,7 @@ export const UpdateGroupBody = zod
         .int()
         .min(1)
         .describe(
-          'Hodnota `version` z naposledy načtené verze entity. Server změnu provede jen tehdy,\nkdyž se shoduje s aktuální verzí (atomicky se zápisem); jinak nic nezmění a vrátí\n`409` s kódem `VERSION_CONFLICT` a `params.currentVersion`.\n',
+          'Hodnota `version` z naposledy načtené verze entity. Server změnu provede jen tehdy,\nkdyž se shoduje s aktuální verzí (atomicky se zápisem); jinak nic nezmění a vrátí\n`409` s kódem `VERSION_CONFLICT` a `params.currentVersion`. Ví-li se, kdo aktuální verzi uložil, nese\nodpověď i `params.savedBySelf: true` (volající sám, například v jiném okně), nebo `params.savedByName`\n(zobrazované jméno známého uživatele). Odpověď dostane jen ten, komu zápis oprávnění dovolilo.\n',
         ),
     }),
   )
@@ -2287,7 +2323,7 @@ export const ChangeGroupOwnerBody = zod
       .int()
       .min(1)
       .describe(
-        'Hodnota `version` z naposledy načtené verze entity. Server změnu provede jen tehdy,\nkdyž se shoduje s aktuální verzí (atomicky se zápisem); jinak nic nezmění a vrátí\n`409` s kódem `VERSION_CONFLICT` a `params.currentVersion`.\n',
+        'Hodnota `version` z naposledy načtené verze entity. Server změnu provede jen tehdy,\nkdyž se shoduje s aktuální verzí (atomicky se zápisem); jinak nic nezmění a vrátí\n`409` s kódem `VERSION_CONFLICT` a `params.currentVersion`. Ví-li se, kdo aktuální verzi uložil, nese\nodpověď i `params.savedBySelf: true` (volající sám, například v jiném okně), nebo `params.savedByName`\n(zobrazované jméno známého uživatele). Odpověď dostane jen ten, komu zápis oprávnění dovolilo.\n',
       ),
   })
   .describe(
@@ -2673,6 +2709,39 @@ export const DeleteGroupJoinCodeParams = zod.object({
 export const DeleteGroupJoinCodeResponse = zod.void();
 
 /**
+ * Skupiny, jejichž členem je přihlášený (zlesak/mish#1057, CRS-046), podle názvu, nejvýš 100. Nese jen id, název a
+ * zobrazované jméno vlastníka skupiny: žádné členy, popis, kód ani cizí skupiny. Opustit skupinu člen sám
+ * nemůže (odebírá ho vlastník, `removeGroupMember`).
+ * @summary Skupiny, ve kterých je přihlášený členem
+ */
+export const listMyGroupsResponseElementsItemIdMax = 64;
+
+export const listMyGroupsResponseElementsItemIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const listMyGroupsResponseElementsMax = 100;
+
+export const ListMyGroupsResponse = zod.object({
+  elements: zod
+    .array(
+      zod.object({
+        id: zod
+          .string()
+          .min(1)
+          .max(listMyGroupsResponseElementsItemIdMax)
+          .regex(listMyGroupsResponseElementsItemIdRegExp)
+          .describe(
+            'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+          ),
+        name: zod.string(),
+        ownerName: zod
+          .string()
+          .nullable()
+          .describe('Zobrazované jméno vlastníka skupiny; `null` = neznámý nebo vymazaný uživatel.'),
+      }),
+    )
+    .max(listMyGroupsResponseElementsMax),
+});
+
+/**
  * **v1.1, implementuje V11-7** ([ADR 0007](../adr/0007-rozsireni-v11.md) R62, CRS-017, CRS-018). Přihlášený
  * (student, ale i učitel a správce) se kódem zapíše do skupiny jako člen; už zapsaný dostane znovu `200`
  * (idempotentní). Neexistující, vypnutý, prošlý nebo ještě neplatný kód je vždy stejné `422
@@ -2680,8 +2749,10 @@ export const DeleteGroupJoinCodeResponse = zod.void();
  * počítají na uživatele: po 10 neúspěšných za posledních 60 minut je každý další pokus `429 TOO_MANY_ATTEMPTS`
  * s `Retry-After` až do uplynutí hodiny od nejstaršího z nich, i se správným kódem (CRS-018, S5). Úspěch i
  * neúspěch se zapíše do auditu `group.join` bez kódu. Zápis přístup ke kapitole sám nedává, jen členství
- * ve skupině, kterou učitel zpřístupnil (CRS-016). Skupina `moodle` kód nemá. Odpověď nese jen id a název
- * skupiny.
+ * ve skupině, kterou učitel zpřístupnil (CRS-016). Skupina `moodle` kód nemá. Odpověď nese id a název
+ * skupiny, jméno jejího vlastníka a to, co skupina přihlášenému otevřela (zlesak/mish#1057, CRS-047):
+ * publikované kapitoly s platným zpřístupněním té skupině a publikované kurzy s platným zpřístupněním té
+ * skupině, v nichž smí číst aspoň jednu kapitolu; od každého nejvýš 100, podle názvu.
  *
  * **Plná skupina:** platný kód skupiny, která už má 2000 členů, je `422 GROUP_FULL` (`params.maxMembers`);
  * nepočítá se do limitu neúspěšných pokusů (kód byl správný) a nikoho nepřidá (CRS-015).
@@ -2702,6 +2773,15 @@ export const JoinGroupBody = zod.object({
 export const joinGroupResponseGroupIdMax = 64;
 
 export const joinGroupResponseGroupIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const joinGroupResponseChaptersItemIdMax = 64;
+
+export const joinGroupResponseChaptersItemIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const joinGroupResponseChaptersMax = 100;
+
+export const joinGroupResponseCoursesItemIdMax = 64;
+
+export const joinGroupResponseCoursesItemIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const joinGroupResponseCoursesMax = 100;
 
 export const JoinGroupResponse = zod
   .object({
@@ -2714,5 +2794,47 @@ export const JoinGroupResponse = zod
         'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
       ),
     name: zod.string(),
+    ownerName: zod
+      .string()
+      .nullable()
+      .describe('Zobrazované jméno vlastníka skupiny; `null` = neznámý nebo vymazaný uživatel.'),
+    chapters: zod
+      .array(
+        zod.object({
+          id: zod
+            .string()
+            .min(1)
+            .max(joinGroupResponseChaptersItemIdMax)
+            .regex(joinGroupResponseChaptersItemIdRegExp)
+            .describe(
+              'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+            ),
+          name: zod.string(),
+        }),
+      )
+      .max(joinGroupResponseChaptersMax)
+      .nullable()
+      .describe(
+        'Publikované kapitoly zpřístupněné této skupině (CRS-047). `null` = po zápisu se je nepodařilo načíst (zápis\nplatí; totéž u `courses`, `ownerName` je pak také `null`).\n',
+      ),
+    courses: zod
+      .array(
+        zod.object({
+          id: zod
+            .string()
+            .min(1)
+            .max(joinGroupResponseCoursesItemIdMax)
+            .regex(joinGroupResponseCoursesItemIdRegExp)
+            .describe(
+              'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+            ),
+          name: zod.string(),
+        }),
+      )
+      .max(joinGroupResponseCoursesMax)
+      .nullable()
+      .describe(
+        'Publikované kurzy zpřístupněné této skupině, v nichž smí přihlášený číst aspoň jednu kapitolu; `null` =\nnenačteno.\n',
+      ),
   })
   .describe('Skupina, do které se přihlášený zapsal.');

@@ -1,6 +1,14 @@
 // The steps of one save of a model's form, joined: the picture, what an earlier save left unknown, the create or the
 // edit, its processing, the publish and what a failure leaves. No hooks: the page's part is `SavePage` (savePage.ts).
-import { createdItem, isApiError, sameContent, failureOutcome, type LostSave } from '@mish/api-client';
+import {
+  createdItem,
+  isApiError,
+  sameContent,
+  failureOutcome,
+  type LostSave,
+  savedBy,
+  type SavedBy,
+} from '@mish/api-client';
 import { failureOf } from '@mish/remote-kit/store-item';
 import type { AreaMapping, Model } from '@mish/api-client/models';
 import type { Operation } from '@mish/api-client/operations';
@@ -301,6 +309,12 @@ async function write(save: Save) {
   return processed(save, first, open !== undefined);
 }
 
+/** Who saved, where the refusal says it. */
+function known(error: unknown): { by?: SavedBy } {
+  const by = savedBy(error);
+  return by.who === 'other' ? {} : { by };
+}
+
 /** The model this save created is there (a draft holding the uploads), only publishing it failed. */
 function createdOnly(save: Save, created: string, changed: boolean, error: unknown) {
   const { page } = save;
@@ -310,7 +324,7 @@ function createdOnly(save: Save, created: string, changed: boolean, error: unkno
   const late = page.typed();
   stay(save, asSent(save, created, false), late || changed);
   if (late) page.savedEarlier(false);
-  if (changed) return page.dispatch({ type: 'conflictMet', saved: true });
+  if (changed) return page.dispatch({ type: 'conflictMet', saved: true, ...known(error) });
   page.dispatch({ type: 'publishFailed', failure: { error, edited: true } });
   page.readPublishTarget(created, 1);
 }
@@ -320,7 +334,7 @@ async function notCreated({ page, at }: Save, changed: boolean, error: unknown) 
   const { accepted, saved, stored } = at;
   if (accepted || saved) page.changed(stored!.id!);
   if (page.isOpen()) at.keepStored?.();
-  if (changed) page.dispatch({ type: 'conflictMet', saved: accepted });
+  if (changed) page.dispatch({ type: 'conflictMet', saved: accepted, ...known(error) });
   else if (saved) {
     page.dispatch({ type: 'publishFailed', failure: { error, edited: accepted } });
     if (accepted && page.isOpen()) page.readPublishTarget(stored!.id!, stored!.version!);

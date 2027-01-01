@@ -174,7 +174,7 @@ describe('createCourse and updateCourse (CRS-004, CRS-024, CRS-031)', () => {
     expect([stale.status, stale.body.code, stale.body.params]).toEqual([
       409,
       'VERSION_CONFLICT',
-      { currentVersion: 2 },
+      { currentVersion: 2, savedBySelf: true },
     ]);
   });
 

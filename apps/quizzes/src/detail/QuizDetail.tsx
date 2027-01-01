@@ -24,7 +24,7 @@ import styles from './Detail.module.css';
 const isMissing = (error: unknown) => isApiError(error) && [400, 403, 404, 410].includes(error.status);
 
 /** The quiz as the detail uses it: a student gets the summary, a teacher or admin the quiz with its findings (`issues`). */
-type DetailQuiz = QuickQuiz & { issues?: readonly ProblemFieldError[] };
+type DetailQuiz = QuickQuiz & { issues?: readonly ProblemFieldError[]; ownerName?: string | null };
 
 /** `/quizzes/:quizId`: the quiz before it is started, and its management for the owner (#26, #58, boards KvizDetail). */
 export function QuizDetail(props: PageProps) {
@@ -132,12 +132,12 @@ function Detail({ Page, basePath, quiz, onChanged }: PageProps & { quiz: DetailQ
       <div className={styles.detail}>
         {actionError ? <ActionError {...actionError} problemText={problemText} /> : null}
         {staff && issues.length > 0 ? <Repair quiz={quiz} issues={issues} /> : null}
-        {/* Results stay with the quiz's owner (ASM-055): said where a colleague would look for them. The owner's name
-            is the author's while she still owns the quiz; the quiz carries no owner's name. */}
+        {/* Results stay with the quiz's owner (ASM-055): said where a colleague would look for them, with whose it is
+            (`ownerName`, which only a colleague is told). */}
         {viewer.isTeacher && !viewer.canManage(quiz) ? (
           <p className={styles.muted}>
-            {quiz.creatorName && quiz.creatorId === quiz.ownerId
-              ? t('detail.teacher.resultsOwner.named', { name: quiz.creatorName })
+            {quiz.ownerName
+              ? t('detail.teacher.resultsOwner.named', { name: quiz.ownerName })
               : t('detail.teacher.resultsOwner.unnamed')}
           </p>
         ) : null}

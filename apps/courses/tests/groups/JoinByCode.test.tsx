@@ -74,6 +74,43 @@ describe('joining with a code', () => {
     });
   });
 
+  const join = async (body: Record<string, unknown>) => {
+    answer = () => json({ groupId: 'g1', name: 'Anatomie 1. ročník', ...body });
+    const user = userEvent.setup();
+    render(remote(i18n, '/courses/join'));
+    await user.type(await screen.findByLabelText(new RegExp(t('join.label'))), 'ABCD2345');
+    await user.click(screen.getByRole('button', { name: t('join.submit') }));
+    await screen.findByText(t('join.done', { name: 'Anatomie 1. ročník' }));
+  };
+
+  it('#1057: says whose group it is and links the chapters and courses it opened', async () => {
+    await join({
+      ownerName: 'Alice Nováková',
+      chapters: [{ id: 'c1', name: 'Lebka' }],
+      courses: [{ id: 'k1', name: 'Anatomie' }],
+    });
+    expect(screen.getByText(t('join.teacher', { name: 'Alice Nováková' }))).toBeTruthy();
+    expect(screen.getByText(t('join.opened'))).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Lebka' }).getAttribute('href')).toBe('/chapters/c1');
+    expect(screen.getByRole('link', { name: 'Anatomie' }).getAttribute('href')).toBe('/courses/k1');
+    expect(screen.queryByText(t('join.nothing'))).toBeNull();
+  });
+
+  it('#1057: when what it opened could not be read, says where to look and loads the courses anew', async () => {
+    listReads = 0;
+    await join({ ownerName: null, chapters: null, courses: null });
+    expect(screen.getByText(t('join.notRead'))).toBeTruthy();
+    expect(screen.queryByText(t('join.nothing'))).toBeNull();
+    expect(screen.queryByText(t('join.opened'))).toBeNull();
+    await waitFor(() => expect(listReads).toBeGreaterThan(1));
+  });
+
+  it('#1057: a group that opened nothing yet is said calmly, without a list', async () => {
+    await join({ ownerName: null, chapters: [], courses: [] });
+    expect(screen.getByText(t('join.nothing'))).toBeTruthy();
+    expect(screen.queryByText(t('join.opened'))).toBeNull();
+  });
+
   it('a wrong code gets the one text that tells nothing about the group, and the field keeps the code', async () => {
     answer = () => json({ type: 'about:blank', title: 'x', status: 422, code: 'JOIN_CODE_INVALID' }, 422);
     const user = userEvent.setup();

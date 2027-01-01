@@ -169,7 +169,8 @@
       "noResult": "You have not taken this quiz yet.",
       "empty": "This chapter has no quizzes yet.",
       "error": "The quizzes of this chapter could not be loaded. {reason}",
-      "all": "Show all {count, plural, one {# quiz} other {# quizzes}} of the chapter"
+      "all": "Show all {count, plural, one {# quiz} other {# quizzes}} of the chapter",
+      "ahead": "{count, plural, one {A quiz follows this chapter.} other {# quizzes follow this chapter.}}"
     },
     "imageFailed": "The image could not be loaded.",
     "gone": {
@@ -296,7 +297,7 @@
     "saveForbidden": "You may no longer edit this chapter: the right to edit was taken away from you meanwhile, or the chapter changed owners. Your unsaved changes stay in the editor.",
     "publishConflict": {
       "title": "The chapter was saved, but someone else changed it meanwhile",
-      "text": "The chapter is saved, but someone else has changed it since. Load the current version and check it."
+      "text": "{who, select, self {The chapter is saved, but you changed it in another window meanwhile. Load the current version and check it.} named {The chapter is saved, but {name} changed it meanwhile. Load the current version and check it.} other {The chapter is saved, but someone else has changed it since. Load the current version and check it.}}"
     },
     "publishFailed": {
       "title": "The chapter is saved as a draft, but it could not be published",
@@ -378,7 +379,7 @@
     },
     "conflict": {
       "title": "The chapter has changed meanwhile",
-      "text": "Someone saved the chapter while you were editing it. Saving would overwrite their changes.",
+      "text": "{who, select, self {You saved the chapter in another window while editing it here. Saving would overwrite those changes.} named {{name} saved the chapter while you were editing it. Saving would overwrite their changes.} other {Someone saved the chapter while you were editing it. Saving would overwrite their changes.}}",
       "reload": "Load the current version",
       "reloadNote": "Loading the current version takes you back to the saved chapter. You can then restore your unsaved changes.",
       "back": "Back to editing",

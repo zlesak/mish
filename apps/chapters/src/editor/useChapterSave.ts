@@ -196,7 +196,7 @@ export function useChapterSave(input: ChapterSaveInput) {
     publish: (content: ChapterContent, access?: PublishAccessBody, toNobody?: boolean) =>
       save('publish', content, access, toNobody),
     remove: () => removeChapter(context()),
-    openConflict: () => openConflict(context()),
+    openConflict: (error?: unknown) => openConflict(context(), null, false, undefined, error),
     /** The `data-opens` of the button a closed conflict dialog returns to. */
     returnsTo: () => fromRef.current,
     openedFromHistory: () => {

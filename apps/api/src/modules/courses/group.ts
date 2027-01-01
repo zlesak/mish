@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { subjectSchema } from '@mish/service-kit';
+import { subjectSchema, type LastSave } from '@mish/service-kit';
 import { normalizeSearchText } from '@mish/content';
 import { queryText } from '../../shared/query-text';
 
@@ -55,6 +55,8 @@ export interface GroupDocument {
   updated: Date;
   /** Optimistic lock of name and description (updateGroup). Members and the code do not change it (an open form). */
   version: number;
+  /** Who wrote `version` (named in a save conflict); absent where nobody did. */
+  lastSave?: LastSave;
   /** `sub` of the members, ≤ MAX_MEMBERS, each once. Indexed: CoursesPublicApi.groupIdsOf reads it per request. */
   memberIds: string[];
   joinCode: JoinCodeDocument | null;
