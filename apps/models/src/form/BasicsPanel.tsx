@@ -1,18 +1,14 @@
-import type { ModelOrientation } from '@mish/api-client/models';
 import { useTranslation } from '@mish/i18n';
 import { TextField } from '@mish/ui/text-field';
-import { OrientationField } from './OrientationField';
 import styles from './ModelForm.module.css';
 
-/** "Základní údaje": the name, the description for students and the orientation. */
+/** "Základní údaje": the name and the description for students. */
 export function BasicsPanel({
   baseId,
   name,
   onName,
   description,
   onDescription,
-  orientation,
-  onOrientation,
   nameError,
 }: {
   baseId: string;
@@ -20,8 +16,6 @@ export function BasicsPanel({
   onName: (name: string) => void;
   description: string;
   onDescription: (description: string) => void;
-  orientation: ModelOrientation | null;
-  onOrientation: (orientation: ModelOrientation | null) => void;
   /** After a refused save. */
   nameError?: string | undefined;
 }) {
@@ -56,7 +50,6 @@ export function BasicsPanel({
           {t('form.descriptionHint')}
         </p>
       </div>
-      <OrientationField value={orientation} onChange={onOrientation} />
     </section>
   );
 }

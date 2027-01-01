@@ -251,7 +251,8 @@
       "set": "Nastavit orientaci",
       "front": "Dopředu (anteriorně) míří osa",
       "up": "Nahoru (kraniálně) míří osa",
-      "clear": "Smazat orientaci"
+      "clear": "Smazat orientaci",
+      "help": "Nápověda k orientaci"
     },
     "filesTitle": "Soubory",
     "drop": {
@@ -408,7 +409,10 @@
       "unreadable": "Obrázek modelu se nepodařilo načíst",
       "unreadableText": "Uložený obrázek zůstává, jak byl. Zkuste to znovu, nebo nastavte jiný záběr."
     },
-    "blocked": "Model nejde uložit"
+    "blocked": "Model nejde uložit",
+    "look": {
+      "title": "Jak model vypadá"
+    }
   },
   "file": {
     "status": {
@@ -456,7 +460,7 @@
     "recognised": "Model rozpoznán: {type} {count, plural, =0 {bez textury} one {s # texturou} few {s # texturami} other {s # texturami}}",
     "recognisedOwn": "Model rozpoznán: GLB. Vlastní textury v souboru: {own}. Přidané textury: {count}.",
     "recognisedStored": "Model rozpoznán: GLB. Přidané textury: {count}.",
-    "noOrientation": "Model nemá nastavenou orientaci, pohledy na něj proto nemají názvy. Nastavíte ji v Základních údajích.",
+    "noOrientation": "Model nemá nastavenou orientaci, pohledy na něj proto nemají názvy. Nastavíte ji pod náhledem modelu.",
     "FORM_NAME_MISSING": "Vyplňte název modelu.",
     "FORM_MODEL_MISSING": "Chybí soubor modelu (.obj nebo .glb).",
     "FILE_TOO_LARGE": "{file}: soubor má {sizeMb} MB, limit je {maxMb} MB. Zmenšete počet polygonů nebo rozlišení textur.",
