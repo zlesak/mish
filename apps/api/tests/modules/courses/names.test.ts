@@ -1,7 +1,8 @@
 import 'reflect-metadata';
-import { afterAll, beforeAll, beforeEach, describe, expect, inject, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, inject, it, vi } from 'vitest';
 import { captureLogger, createTestIssuer, testConfig } from '@mish/service-kit/testing';
 import { testDatabase } from '@mish/service-kit/testing/mongo';
+import { UsersPublicApi } from '../../../src/modules/users';
 import { client, COLLECTIONS, expectShape, startHarness, type Harness, type Who } from './courses.fixture';
 
 // Whose things are (issue #1062): who manages a course or a chapter reads the name and owner of another's group and
@@ -152,6 +153,21 @@ describe('a save conflict names who saved last', () => {
     // A write that stored nobody (the field is of an older version).
     await h.t.db.collection<{ _id: string }>('courses_courses').updateOne({ _id: id }, { $inc: { version: 1 } });
     expect((await put(alice, 2)).body.params).toEqual({ currentVersion: 4 });
+  });
+
+  it('a name that cannot be read: the same 409 without it, never a 5xx', async () => {
+    await c.signIn(alice, dana);
+    const id = await c.group(alice, []);
+    const put = (who: Who, version: number) =>
+      c.call('put', `/api/groups/${id}`, who, { name: 'Jiná', description: null, version });
+    expect((await put(carol, 1)).status).toBe(200);
+    const read = vi.spyOn(h.app.get(UsersPublicApi), 'displayNames').mockRejectedValue(new Error('users unread'));
+    try {
+      const res = await put(alice, 1);
+      expect([res.status, res.body.code, res.body.params]).toEqual([409, 'VERSION_CONFLICT', { currentVersion: 2 }]);
+    } finally {
+      read.mockRestore();
+    }
   });
 
   it('a group: the admin who handed it over or renamed it', async () => {

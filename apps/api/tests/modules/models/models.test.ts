@@ -1362,6 +1362,29 @@ describe('publication (#46), versions (MOD-018, R36), owner (#113)', () => {
     expect(admin.body.params).toEqual({ currentVersion: 2, savedByName: 'alice-sub' });
   });
 
+  it('#1062: an edit of the model stores who saved it', async () => {
+    const id = (await seedModel({ version: 1 }))._id.toHexString();
+    const put = async () =>
+      http()
+        .put(`/api/models/${id}`)
+        .set(await auth('alice-sub'))
+        .set('Idempotency-Key', key())
+        .send({ name: 'B', version: 1 });
+    expect((await put()).status).toBe(202);
+    expect((await put()).body.params).toEqual({ currentVersion: 2, savedBySelf: true });
+  });
+
+  it('#1062: a change of the model’s owner stores who saved it', async () => {
+    const id = (await seedModel({ version: 1 }))._id.toHexString();
+    const move = async () =>
+      http()
+        .put(`/api/models/${id}/owner`)
+        .set(await auth('carol-sub', ['admin']))
+        .send({ ownerId: 'dana-sub', version: 1 });
+    expect((await move()).status).toBe(200);
+    expect((await move()).body.params).toEqual({ currentVersion: 2, savedBySelf: true });
+  });
+
   it('MOD-018: a stale version is 409 VERSION_CONFLICT with currentVersion and changes nothing', async () => {
     const m = await seedModel({ version: 4 });
     const id = m._id.toHexString();
