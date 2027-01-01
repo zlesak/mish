@@ -120,7 +120,7 @@
             "items": []
           },
           {
-            "content": "Podkapitole, která má ukázat jiný model, ho vyberte tlačítkem <b>Vybrat model</b>. Nabízejí se jen publikované modely, s hledáním podle názvu. Podkapitola bez vlastního modelu ukáže výchozí.",
+            "content": "Každý řádek panelu má jedno tlačítko s obrázkem a názvem přiřazeného modelu; stiskem otevřete nabídku: <b>Změnit model</b>, <b>Prohlédnout model</b> a u podkapitoly s vlastním modelem <b>Vrátit model kapitoly</b>. Podkapitole, která má ukázat jiný model, zvolte v nabídce <b>Vybrat vlastní model</b>; dokud kapitola výchozí model nemá, je to rovnou tlačítko <b>Vybrat model</b>. Nabízejí se jen publikované modely, s obrázkem, jménem toho, kdo model nahrál, a datem, a s hledáním podle názvu. Podkapitola bez vlastního modelu ukáže výchozí.",
             "meta": {},
             "items": []
           }
@@ -145,7 +145,7 @@
       "id": "p6a",
       "type": "paragraph",
       "data": {
-        "text": "U každé podkapitoly i u úvodu kapitoly můžete tlačítkem <b>Vybrat oblast</b> zvolit <b>hlavní oblast</b> modelu, který se tam ukáže; po výběru se na ni model v náhledu pro studenty natočí. Když model změníte, oblast starého modelu se odebere a <b>Vrátit zpět</b> vrátí obojí. Když oblast z modelu zmizí, Kontrola to ohlásí a před uložením vyberte jinou, nebo ji zrušte."
+        "text": "U každé podkapitoly i u úvodu kapitoly můžete v nabídce řádku volbou <b>Vybrat hlavní oblast</b> zvolit <b>hlavní oblast</b> modelu, který se tam ukáže; po výběru se na ni model v náhledu pro studenty natočí. Když model změníte, oblast starého modelu se odebere a <b>Vrátit zpět</b> vrátí obojí. Když oblast z modelu zmizí, Kontrola to ohlásí a před uložením vyberte jinou (<b>Změnit hlavní oblast</b>), nebo ji zrušte (<b>Zrušit hlavní oblast</b>)."
       }
     },
     {

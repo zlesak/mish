@@ -1,5 +1,6 @@
 import { Component, useCallback, useEffect, useId, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { useTranslation } from '@mish/i18n';
+import { ModelControl } from '@mish/remote-kit/model-control';
 import { Button } from '@mish/ui/button';
 import { Notification, useRetryFocus, LazySection, lazyRetry } from '@mish/ui/notification';
 import { AreaChoice } from './AreaChoice';
@@ -116,21 +117,29 @@ export function TextureBody({
         <Field pointer={`${pointer}/modelId`}>
           <div className={styles.fieldset}>
             <span className={styles.label}>{t('texture.model')}</span>
-            <div className={styles.modelLine}>
-              {name ? (
-                <span className={styles.modelName}>{name}</span>
-              ) : (
-                <span className={styles.muted}>{t('texture.noModel')}</span>
-              )}
-              <Button id={changeId} variant={q.modelId ? 'quiet' : 'secondary'} onPress={onChoose}>
-                {q.modelId ? t('texture.change') : t('texture.choose')}
-              </Button>
-              {detail && texture ? (
-                <Button variant="quiet" aria-expanded={sceneOpen} onPress={onToggleScene}>
-                  {sceneOpen ? t('texture.hideScene') : t('texture.showScene')}
-                </Button>
-              ) : null}
-            </div>
+            <ModelControl
+              id={changeId}
+              label={q.modelId ? t('texture.optionsOf', { name: name ?? t('common.unnamed') }) : t('texture.choose')}
+              model={
+                q.modelId
+                  ? { id: q.modelId, name: name ?? t('common.unnamed'), pictureId: detail?.pictureId }
+                  : undefined
+              }
+              empty={t('texture.choose')}
+              hint={t('texture.noModel')}
+              invalid={!!modelError}
+              actions={[
+                { label: q.modelId ? t('texture.change') : t('texture.choose'), run: onChoose },
+                ...(detail && texture
+                  ? [
+                      {
+                        label: sceneOpen ? t('texture.hideScene') : t('texture.showScene'),
+                        run: onToggleScene,
+                      },
+                    ]
+                  : []),
+              ]}
+            />
             {modelError ? <p className={styles.error}>{modelError}</p> : null}
           </div>
         </Field>

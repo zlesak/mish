@@ -127,15 +127,33 @@ export async function typeSubchapters(page: Page, subchapters: readonly { title:
   // The page hears of the text a moment after the last key. Its check then changes its height, and WebKit, which does
   // not hold the scroll position through that, moves what stands below: a press on the way there hits nothing.
   const last = subchapters.length;
-  if (last)
-    await expect(
-      page.getByRole('button', { name: chooseFor(rowLabel(last, subchapters[last - 1]!.title)) }),
-    ).toBeVisible();
+  if (last) await expect(modelControl(page, rowLabel(last, subchapters[last - 1]!.title))).toBeVisible();
 }
 
-/** Chooses a model in the picker opened by `button` (a row's Vybrat / Změnit). */
-export async function pickModel(page: Page, button: string, model: string) {
-  await page.getByRole('button', { name: button }).click();
+/**
+ * The control of a row's model (CH-061): the button "Vybrat model: …" while there is nothing else to do with it,
+ * otherwise the button that opens the menu of its actions.
+ */
+export const modelControl = (page: Page, row: string) =>
+  page.getByRole('button', {
+    name: new RegExp(
+      `^${literal(chooseFor(row))}$|${literal(t.models.optionsOf.replace('{shown}', '').replace('{row}', row))}$`,
+    ),
+  });
+
+const literal = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/** Chooses the model of a row: in the picker its control opens, or the one behind "change" of its menu. */
+export async function pickModel(page: Page, row: string, model: string) {
+  const control = modelControl(page, row);
+  const menu = (await control.getAttribute('aria-haspopup')) !== 'dialog';
+  await control.click();
+  if (menu)
+    await page
+      .getByRole('menuitem', {
+        name: new RegExp(`^(${[t.models.change, t.models.chooseOwn, t.models.choose].map(literal).join('|')})$`),
+      })
+      .click();
   const dialog = page.getByRole('dialog');
   await dialog.getByRole('searchbox', { name: t.picker.search }).fill(model.slice(0, 12));
   await dialog.getByRole('button', { name: model, exact: true }).click();
@@ -147,4 +165,3 @@ export async function pickModel(page: Page, button: string, model: string) {
 export const rowLabel = (n: number, title: string) =>
   t.models.row.replace('{number, number}', String(n)).replace('{title}', title);
 export const chooseFor = (row: string) => t.models.chooseOf.replace('{row}', row);
-export const changeFor = (row: string) => t.models.changeOf.replace('{row}', row);

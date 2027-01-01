@@ -421,13 +421,6 @@
   background: var(--mish-color-surface-tint);
 }
 
-.modelLine {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--mish-space-2) var(--mish-space-3);
-  align-items: center;
-}
-
 .modelName {
   font-weight: var(--mish-text-body-strong-weight);
   overflow-wrap: anywhere;

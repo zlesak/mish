@@ -238,7 +238,8 @@
     "hideScene": "⟦Škřýýť móďěěl⟧",
     "sceneLabel": "⟦3Ď móóďěl přóó výběěř špřávňéé óbláášťí⟧",
     "sceneLoading": "⟦Ňááčíťáám 3Ď přóhlíížěč⟧",
-    "sceneFailed": "⟦3Ď přóóhlížěěč šě ňěěpóďáářílóó žóbřáážíť. ÓÓblášť výýběřťěě žě šěěžňámůů.⟧"
+    "sceneFailed": "⟦3Ď přóóhlížěěč šě ňěěpóďáářílóó žóbřáážíť. ÓÓblášť výýběřťěě žě šěěžňámůů.⟧",
+    "optionsOf": "⟦{name} – móóžňóšťíí móďěělů⟧"
   },
   "picker": {
     "title": "⟦Výýbřáť móóďěl přóó óťáážků⟧",

@@ -8,7 +8,15 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { isEditorPackage } from '@mish/mf-config/checks';
 import { apiAs, createChapterViaApi, deleteChapterViaApi } from '../lib/api';
 import { acceptLeaveQuestion, draftKeys } from '../lib/local-draft';
-import { createOwnChapter, deleteChapters, editorBox, openEditor, rowLabel, type OwnChapter } from '../lib/editor';
+import {
+  createOwnChapter,
+  deleteChapters,
+  editorBox,
+  modelControl,
+  openEditor,
+  rowLabel,
+  type OwnChapter,
+} from '../lib/editor';
 import { catalogText } from '../lib/texts';
 import { AREAS } from '../lib/models';
 import { apps, measure, recordJs } from '../lib/release';
@@ -297,7 +305,8 @@ test(
     try {
       const row = rowLabel(1, chapter.subchapters[0]!);
       await openEditor(page, `/chapters/${chapter.id}/edit`);
-      await page.getByRole('button', { name: t.mainArea.chooseOf.replace('{row}', row) }).click();
+      await modelControl(page, row).click();
+      await page.getByRole('menuitem', { name: t.mainArea.choose, exact: true }).click();
       const dialog = page.getByRole('dialog', { name: t.mainArea.title.replace('{row}', row) });
       await dialog.getByRole('combobox', { name: t.area.texture, exact: true }).selectOption({ index: 1 });
       await dialog.getByRole('combobox', { name: t.area.area, exact: true }).selectOption({ label: AREAS[0] });

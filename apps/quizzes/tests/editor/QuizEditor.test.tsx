@@ -672,8 +672,11 @@ describe('models and publishing (R43, #46)', () => {
       await u.click(within(dialog).getByRole('button', { name: t('picker.confirm') }));
       await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
       // One texture with areas: taken at once. The scene (stand-in) is shown on request and a click on it picks the area.
-      // The scene opened by itself with the model (the button now offers to hide it).
-      expect(screen.getByRole('button', { name: t('texture.hideScene') })).toBeTruthy();
+      // The scene opened by itself with the model (the model's menu now offers to hide it).
+      await u.click(screen.getByRole('button', { name: t('texture.optionsOf', { name: 'Ukázková koule' }) }));
+      expect(await screen.findByRole('menuitem', { name: t('texture.hideScene') })).toBeTruthy();
+      await u.keyboard('{Escape}');
+      await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
       await u.click(await screen.findByRole('button', { name: 'scene-click-green' }));
       expect(screen.getByRole('option', { name: 'Rovník' }).getAttribute('aria-selected')).toBe('true');
       // PV-7 (QZ-048): the scene picks by colour, but the saved key names the area by its stable id, never the colour.
@@ -1785,6 +1788,10 @@ describe('#443 "Zkusit znovu" of the model of a texture question', () => {
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: t('common.retry') })));
   });
 
+  /** The control of a question's model, which offers the change (#994). */
+  const modelControl = () =>
+    screen.getByRole('button', { name: new RegExp(`${t('texture.optionsOf', { name: '' })}$`) });
+
   it('a retry that answers "not there" (no retry button any more) puts the keyboard on the model\'s "Změnit"', async () => {
     const retry = await failedModel();
     modelStatus = 404;
@@ -1793,7 +1800,7 @@ describe('#443 "Zkusit znovu" of the model of a texture question', () => {
     expect(await screen.findByText(t('texture.loading'))).toBeTruthy();
     release();
     expect(await screen.findByText(t('texture.missing'))).toBeTruthy();
-    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: t('texture.change') })));
+    await waitFor(() => expect(document.activeElement).toBe(modelControl()));
   });
 
   it('a successful retry of a model without textures with areas (the select stays disabled) goes to "Změnit"', async () => {
@@ -1805,7 +1812,7 @@ describe('#443 "Zkusit znovu" of the model of a texture question', () => {
     expect(await screen.findByText(t('texture.loading'))).toBeTruthy();
     release();
     expect(await screen.findByText(t('texture.noAreas'))).toBeTruthy();
-    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: t('texture.change') })));
+    await waitFor(() => expect(document.activeElement).toBe(modelControl()));
   });
 });
 
