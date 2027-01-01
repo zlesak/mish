@@ -2,6 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import type { Collection, Filter, MongoClient, Sort } from 'mongodb';
 import { normalizeSearchText } from '@mish/content';
 import { KIT_MONGO, type PendingFilter, type Principal } from '@mish/service-kit';
+import { dateRange, listSort } from '../../shared/list-query';
 import { literalRegex } from '../../shared/query-text';
 import { ModelsPublicApi } from '../models';
 import { filterNeedsGroups, readFilter } from './access';
@@ -83,21 +84,12 @@ export class ChapterListing {
       if (ids.length === 0) return empty;
       and.push({ modelIds: { $in: [...ids] } });
     }
-    const range = (from?: string, to?: string) => ({
-      ...(from === undefined ? {} : { $gte: new Date(from) }),
-      ...(to === undefined ? {} : { $lte: new Date(to) }),
-    });
-    if (query.createdFrom !== undefined || query.createdTo !== undefined) {
-      and.push({ created: range(query.createdFrom, query.createdTo) });
-    }
-    if (query.updatedFrom !== undefined || query.updatedTo !== undefined) {
-      and.push({ updated: range(query.updatedFrom, query.updatedTo) });
-    }
+    const created = dateRange(query.createdFrom, query.createdTo);
+    if (created !== undefined) and.push({ created });
+    const updated = dateRange(query.updatedFrom, query.updatedTo);
+    if (updated !== undefined) and.push({ updated });
     const where: Filter<ChapterDocument> = and.length === 1 ? and[0]! : { $and: and };
-    const dir = query.sortDir === 'asc' ? 1 : -1;
-    const field =
-      query.sortBy === 'name' ? 'nameKey' : query.sortBy === 'creatorName' ? 'creatorNameKey' : query.sortBy;
-    const sort: Sort = { [field]: dir, _id: dir };
+    const sort: Sort = listSort(query);
     const [docs, total] = await Promise.all([
       this.collection
         .find(where, { projection: LIST_PROJECTION })

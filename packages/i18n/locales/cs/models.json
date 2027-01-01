@@ -118,6 +118,8 @@
     "description": "Popis pro studenty",
     "chapters": "Kapitoly s tímto modelem",
     "allChapters": "Všechny kapitoly s tímto modelem ({count})",
+    "quizzes": "Kvízy s tímto modelem",
+    "quizzesShown": "Zobrazeno prvních {shown} kvízů z {count}.",
     "usage": {
       "title": "Kde se model používá",
       "none": "Model zatím nepoužívá žádná kapitola ani kvíz.",

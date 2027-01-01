@@ -13,6 +13,7 @@ import {
   type Principal,
   type Result,
   noteIdempotentWrite,
+  versionProblem,
   withTransaction,
 } from '@mish/service-kit';
 import { literalRegex } from '../../shared/query-text';
@@ -447,9 +448,8 @@ export class GroupsService {
   /** Why a conditional write on a manual group matched nothing: gone (404), synced (409) or another version (409). */
   private async whyNot(id: string): Promise<AppError> {
     const now = await this.get(id);
-    if (now === null) return { code: 'NOT_FOUND' };
-    if (now.source !== 'manual') return GROUP_SYNCED;
-    return { code: 'VERSION_CONFLICT', params: { currentVersion: now.version } };
+    if (now !== null && now.source !== 'manual') return GROUP_SYNCED;
+    return versionProblem(now);
   }
 
   private audited(action: string, doc: GroupDocument): void {

@@ -3,7 +3,8 @@ import type { Filter } from 'mongodb';
 import { decide, KIT_MATRIX, type PermissionMatrix, type Principal } from '@mish/service-kit';
 import { actionFilter } from '../../shared/action-filter';
 import { readFilter } from './access';
-import { listConditions, listSort } from './list-query';
+import { listConditions } from './list-query';
+import { listSort } from '../../shared/list-query';
 import { LIST_PROJECTION, toQuickView, type ListQuery, type QuickQuizView, type QuizDocument } from './quiz';
 import { QuizzesService } from './quizzes.service';
 

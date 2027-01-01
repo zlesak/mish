@@ -30,6 +30,7 @@ import {
   type Result,
   type Role,
   type VirusScanner,
+  versionProblem,
   withTransaction,
 } from '@mish/service-kit';
 import { safeFileName } from '@mish/model-files';
@@ -217,7 +218,7 @@ export class MoodleImportService implements OnModuleInit {
       doc.version !== target.version &&
       (await this.imports().countDocuments({ ownerId: principal.sub, key }, { limit: 1 })) === 0
     )
-      return err({ code: 'VERSION_CONFLICT', params: { currentVersion: doc.version } });
+      return err(versionProblem(doc));
     return ok(undefined);
   }
 

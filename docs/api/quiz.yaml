@@ -69,6 +69,17 @@ paths:
           explode: true
           schema:
             $ref: './common.yaml#/components/schemas/IdFilter'
+        - name: modelId
+          in: query
+          required: false
+          description: |
+            Jen kvízy s otázkou na daný model (přesná shoda id; stejné použití, jaké ukazuje `getModelUsage`). Kvíz
+            kapitoly, která model obsahuje, ale sám na něj otázku nemá, mezi ně nepatří. Více modelů opakovaným
+            parametrem, nejvýš 20 (SRC-021). Filtr jen zužuje: kdo který kvíz vidí, se nemění, ani v `total`.
+          style: form
+          explode: true
+          schema:
+            $ref: './common.yaml#/components/schemas/IdFilter'
         - name: hasIssues
           in: query
           required: false

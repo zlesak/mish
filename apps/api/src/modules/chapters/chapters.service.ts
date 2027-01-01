@@ -16,8 +16,9 @@ import {
   type Principal,
   type Result,
   noteIdempotentWrite,
+  transact,
   TransactionAbort,
-  withTransaction,
+  versionProblem,
 } from '@mish/service-kit';
 import type { EventData, EventType } from '../../shared/events';
 import { chapterFacts, grantActive, type AccessCheck, type ChapterAccessFields } from './access';
@@ -291,7 +292,7 @@ export class ChaptersService {
     const refused = target.check(current);
     if (refused !== null) return err(refused);
     if (current.version !== target.version) {
-      return err({ code: 'VERSION_CONFLICT', params: { currentVersion: current.version } });
+      return err(versionProblem(current));
     }
     const result = await this.save(
       current,
@@ -375,7 +376,7 @@ export class ChaptersService {
     // DEVCR NIT-1: description, models and grants below come from `current` (read before the transaction); a restore over
     // any other version is refused here already, so they are never older than the version the transaction checks.
     if (current.version !== expected) {
-      return err({ code: 'VERSION_CONFLICT', params: { currentVersion: current.version } });
+      return err(versionProblem(current));
     }
     const old = await findVersion(this.mongo.db(), current._id, versionNumber);
     if (old === null) return err({ code: 'NOT_FOUND' });
@@ -431,7 +432,7 @@ export class ChaptersService {
     // chapter changed in between (even to the version the client sends) is never published unchecked (DEVCR-M2-5
     // MINOR-1).
     if (current.version !== version) {
-      return err({ code: 'VERSION_CONFLICT', params: { currentVersion: current.version } });
+      return err(versionProblem(current));
     }
     const { areas, missing } = await loadAreas(this.models, current.modelIds);
     const findings = checkChapter(current.content, {
@@ -638,7 +639,7 @@ export class ChaptersService {
       kept = null;
       // The previous owner the request was decided for; at the version the client saw it cannot be anyone else.
       if (keep && before.ownerId !== previous) {
-        throw new TransactionAbort({ code: 'VERSION_CONFLICT', params: { currentVersion: before.version } });
+        throw new TransactionAbort(versionProblem(before));
       }
       const was = before.collaborators ?? [];
       let list = was.filter((c) => c.userId !== body.ownerId);
@@ -764,24 +765,21 @@ export class ChaptersService {
     next: (before: ChapterAccessFields) => ChapterCollaborator[] | null,
   ): Promise<Result<ChapterAccessFields, AppError>> {
     let change: { from: CollaboratorRight | null; to: CollaboratorRight | null } | null = null;
-    let after: ChapterAccessFields;
-    try {
-      after = await withTransaction(this.mongo, async (session) => {
-        change = null;
-        const before = await this.requireAllowed(id, check, session);
-        const list = next(before);
-        if (list === null) return before;
-        const written = await writeCollaborators(this.mongo.db(), id, list, session);
-        if (written === null) throw new TransactionAbort({ code: 'NOT_FOUND' });
-        change = {
-          from: (before.collaborators ?? []).find((c) => c.userId === userId)?.right ?? null,
-          to: list.find((c) => c.userId === userId)?.right ?? null,
-        };
-        return written;
-      });
-    } catch (e) {
-      if (!(e instanceof TransactionAbort)) throw e;
-      if (e.appError.code === 'NOT_PERMITTED') {
+    const result = await transact(this.mongo, async (session): Promise<ChapterAccessFields> => {
+      change = null;
+      const before = await this.requireAllowed(id, check, session);
+      const list = next(before);
+      if (list === null) return before;
+      const written = await writeCollaborators(this.mongo.db(), id, list, session);
+      if (written === null) throw new TransactionAbort({ code: 'NOT_FOUND' });
+      change = {
+        from: (before.collaborators ?? []).find((c) => c.userId === userId)?.right ?? null,
+        to: list.find((c) => c.userId === userId)?.right ?? null,
+      };
+      return written;
+    });
+    if (!result.ok) {
+      if (result.error.code === 'NOT_PERMITTED') {
         this.audit.record({
           action: 'chapter.collaborators',
           outcome: 'denied',
@@ -790,8 +788,9 @@ export class ChaptersService {
           entity: { type: 'chapter', id, name },
         });
       }
-      return err(e.appError);
+      return result;
     }
+    const after = result.value;
     const done = change as { from: CollaboratorRight | null; to: CollaboratorRight | null } | null;
     if (done !== null) {
       this.audit.record({
@@ -858,9 +857,9 @@ export class ChaptersService {
     if (!directGrant(doc, grant) && BSON.calculateObjectSize(grown) > OTHER_WRITE_BSON_BUDGET) {
       return err(CHAPTER_DOCUMENT_TOO_LARGE);
     }
-    let stored: AccessGrantDocument | null;
+    let written: Result<AccessGrantDocument | null, AppError>;
     try {
-      stored = await withTransaction(this.mongo, async (session) => {
+      written = await transact(this.mongo, async (session) => {
         const before = await this.requireAllowed(doc._id, check, session);
         if (group !== null) {
           const guard = await this.guards.findOneAndUpdate(
@@ -891,10 +890,11 @@ export class ChaptersService {
         return grant;
       });
     } catch (e) {
-      if (e instanceof TransactionAbort) return this.grantRefused('create', doc, e.appError);
       if (isTooLarge(e)) return err(CHAPTER_DOCUMENT_TOO_LARGE);
       throw e;
     }
+    if (!written.ok) return this.grantRefused('create', doc, written.error);
+    const stored = written.value;
     if (stored === null) return err(grantLimit());
     if (stored.id === grant.id) {
       this.audit.record({ action: 'create', outcome: 'success', entity: { type: 'access-grant', id: grant.id } });
@@ -930,24 +930,20 @@ export class ChaptersService {
    * `check` as in createGrant, on the chapter the removal's transaction reads.
    */
   async deleteGrant(doc: ChapterDocument, grantId: string, check: AccessCheck): Promise<Result<void, AppError>> {
-    try {
-      await withTransaction(this.mongo, async (session) => {
-        const before = await this.requireAllowed(doc._id, check, session);
-        const grant = before.accessGrants.find((g) => g.id === grantId);
-        if (grant === undefined) throw new TransactionAbort({ code: 'NOT_FOUND' });
-        if (grant.origin.type === 'course') {
-          throw new TransactionAbort({ code: 'GRANT_INHERITED', params: { courseId: grant.origin.courseId ?? null } });
-        }
-        await this.collection.updateOne(
-          { _id: doc._id },
-          { $pull: { accessGrants: { id: grantId, 'origin.type': 'direct' } as never } },
-          { session },
-        );
-      });
-    } catch (e) {
-      if (e instanceof TransactionAbort) return this.grantRefused('delete', doc, e.appError);
-      throw e;
-    }
+    const removed = await transact(this.mongo, async (session) => {
+      const before = await this.requireAllowed(doc._id, check, session);
+      const grant = before.accessGrants.find((g) => g.id === grantId);
+      if (grant === undefined) throw new TransactionAbort({ code: 'NOT_FOUND' });
+      if (grant.origin.type === 'course') {
+        throw new TransactionAbort({ code: 'GRANT_INHERITED', params: { courseId: grant.origin.courseId ?? null } });
+      }
+      await this.collection.updateOne(
+        { _id: doc._id },
+        { $pull: { accessGrants: { id: grantId, 'origin.type': 'direct' } as never } },
+        { session },
+      );
+    });
+    if (!removed.ok) return this.grantRefused('delete', doc, removed.error);
     this.audit.record({ action: 'delete', outcome: 'success', entity: { type: 'access-grant', id: grantId } });
     return ok(undefined);
   }

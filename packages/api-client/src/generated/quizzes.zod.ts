@@ -57,6 +57,14 @@ export const listQuizzesQueryChapterIdTwoItemMax = 64;
 export const listQuizzesQueryChapterIdTwoItemRegExp = new RegExp('^[A-Za-z0-9_-]+$');
 export const listQuizzesQueryChapterIdTwoMax = 20;
 
+export const listQuizzesQueryModelIdOneMax = 64;
+
+export const listQuizzesQueryModelIdOneRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const listQuizzesQueryModelIdTwoItemMax = 64;
+
+export const listQuizzesQueryModelIdTwoItemRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const listQuizzesQueryModelIdTwoMax = 20;
+
 export const ListQuizzesQueryParams = zod.object({
   page: zod
     .int()
@@ -161,6 +169,33 @@ export const ListQuizzesQueryParams = zod.object({
     .optional()
     .describe(
       'Jen kvízy dané kapitoly (přesná shoda id, ADR 0006 R46). Více kapitol opakovaným parametrem\n(`chapterId=a&chapterId=b`): kvízy kterékoli z nich, nejvýš 20 (SRC-021, zlesak/mish#253).\n',
+    ),
+  modelId: zod
+    .union([
+      zod
+        .string()
+        .min(1)
+        .max(listQuizzesQueryModelIdOneMax)
+        .regex(listQuizzesQueryModelIdOneRegExp)
+        .describe(
+          'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+        ),
+      zod
+        .array(
+          zod
+            .string()
+            .min(1)
+            .max(listQuizzesQueryModelIdTwoItemMax)
+            .regex(listQuizzesQueryModelIdTwoItemRegExp)
+            .describe(
+              'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+            ),
+        )
+        .max(listQuizzesQueryModelIdTwoMax),
+    ])
+    .optional()
+    .describe(
+      'Jen kvízy s otázkou na daný model (přesná shoda id; stejné použití, jaké ukazuje `getModelUsage`). Kvíz\nkapitoly, která model obsahuje, ale sám na něj otázku nemá, mezi ně nepatří. Více modelů opakovaným\nparametrem, nejvýš 20 (SRC-021). Filtr jen zužuje: kdo který kvíz vidí, se nemění, ani v `total`.\n',
     ),
   hasIssues: zod
     .boolean()
