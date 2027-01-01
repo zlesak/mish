@@ -2,12 +2,11 @@ import type { ClientSession, Collection, Db } from 'mongodb';
 import {
   CHAPTERS_COLLECTION,
   GROUP_GUARD_TTL_MS,
-  GROUP_GUARDS_COLLECTION,
   type AccessGrantDocument,
   type AccessTarget,
   type ChapterDocument,
-  type GroupGuardDocument,
 } from './chapter';
+import { GroupGuards } from './group-guards';
 
 /**
  * Grants inherited from courses (ADR 0003 rule 5, ADR 0009 R85, R86, ADR 0010 R100; CRS-005, CRS-027…029, CRS-035,
@@ -158,20 +157,12 @@ function takeLayout(
  */
 async function groupDeleted(db: Db, grant: ProjectedCourseGrant, session: ClientSession): Promise<boolean> {
   if (grant.target.type !== 'group' || grant.target.groupId === undefined) return false;
-  const guard = await db
-    .collection<GroupGuardDocument>(GROUP_GUARDS_COLLECTION)
-    .findOneAndUpdate(
-      { _id: grant.target.groupId },
-      { $set: { expiresAt: new Date(Date.now() + GROUP_GUARD_TTL_MS) }, $setOnInsert: { deletedAtVersion: null } },
-      { upsert: true, returnDocument: 'after', session },
-    );
-  return guard !== null && guard.deletedAtVersion !== null;
+  return new GroupGuards(db).hold(grant.target.groupId, session);
 }
 
 /**
- * groupDeleted for many grants at once (reconcileChapter): every distinct group's guard is written in one bulk write
- * (the same upsert, so a concurrent GroupDeleted still conflicts with this transaction), then read in one query. Two
- * round trips whatever the number of grants and courses, instead of one per grant (a chapter holds at most 500 grants).
+ * groupDeleted for many grants at once (reconcileChapter): two round trips whatever the number of grants and courses,
+ * instead of one per grant (a chapter holds at most 500 grants).
  */
 async function deletedGroups(
   db: Db,
@@ -181,23 +172,7 @@ async function deletedGroups(
   const ids = [
     ...new Set(grants.flatMap((g) => (g.target.type === 'group' && g.target.groupId ? [g.target.groupId] : []))),
   ];
-  if (ids.length === 0) return new Set();
-  const guards = db.collection<GroupGuardDocument>(GROUP_GUARDS_COLLECTION);
-  const expiresAt = new Date(Date.now() + GROUP_GUARD_TTL_MS);
-  await guards.bulkWrite(
-    ids.map((id) => ({
-      updateOne: {
-        filter: { _id: id },
-        update: { $set: { expiresAt }, $setOnInsert: { deletedAtVersion: null } },
-        upsert: true,
-      },
-    })),
-    { session, ordered: false },
-  );
-  const deleted = await guards
-    .find({ _id: { $in: ids }, deletedAtVersion: { $ne: null } }, { projection: { _id: 1 }, session })
-    .toArray();
-  return new Set(deleted.map((g) => g._id));
+  return new GroupGuards(db).holdAll(ids, session);
 }
 
 /** GroupDeleted (CRS-020): the group's grants leave every course projection too, so no later event brings them back. */
