@@ -121,7 +121,7 @@
         },
         "items": [
           {
-            "content": "V části <b>Kód pro zápis</b> vyberte, do kdy kód platí (nejvýš rok), a zvolte <b>Vygenerovat nový kód</b>.",
+            "content": "V části <b>Kód pro zápis</b> vyberte, do kdy kód platí (nejvýš rok), a zvolte <b>Vygenerovat nový kód</b>. Nedopsané datum formulář zastaví.",
             "meta": {},
             "items": []
           },

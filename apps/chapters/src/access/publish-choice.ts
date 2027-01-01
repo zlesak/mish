@@ -71,7 +71,12 @@ export function readersOf(grants: readonly ChapterAccessGrant[]): ChapterReaders
   return { keeps: true, fallback, nobody: !grants.some((g) => g.active) };
 }
 
-export type ChoiceProblem = 'none-chosen' | 'too-many' | 'order' | 'invalid';
+export type ChoiceProblem =
+  'none-chosen' | 'too-many' | 'order' | 'invalid' | 'unfinished-from' | 'unfinished-to' | 'unfinished-both';
+
+/** The ids of the date fields of "selected": a date begun in one of them stops the publish (#1070). */
+export const PUBLISH_FROM_ID = 'publish-access-from';
+export const PUBLISH_TO_ID = 'publish-access-to';
 
 /** The request's `access`, or what is wrong with the choice (shown in the dialog; nothing is sent). */
 export function publishAccess(
