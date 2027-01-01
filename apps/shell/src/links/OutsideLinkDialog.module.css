@@ -20,6 +20,7 @@
 }
 
 .text {
+  margin-block: var(--mish-space-4) var(--mish-space-3);
   text-align: center;
 }
 
