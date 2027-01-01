@@ -17,6 +17,11 @@ import { reportBoundaryError } from '../src/observability/rum';
 import { fakeKeycloak } from './auth';
 
 vi.mock('../src/observability/rum', () => ({ reportBoundaryError: vi.fn() }));
+const flags = vi.hoisted(() => ({ rum: true }));
+vi.mock('@mish/flags/web', async (importOriginal) => {
+  const original = await importOriginal<typeof import('@mish/flags/web')>();
+  return { ...original, flagValue: (name: Parameters<typeof original.flagValue>[0]) => name !== 'rum' || flags.rum };
+});
 // Read from storage every time: the cookie bar is there again in the next test.
 vi.mock('../src/prefs/storage', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../src/prefs/storage')>()),
@@ -212,5 +217,35 @@ describe('a remote that failed, left by Back', () => {
     expect(heading().textContent).toBe('Kurz');
     // The keyboard goes to the page, as after any step (NAV-017).
     expect(document.activeElement).toBe(screen.getByRole('main'));
+  });
+});
+
+describe('#993: the code of a fault at a remote', () => {
+  const crashed: ComponentType<RemoteAppProps> = () => {
+    throw new TypeError('x is undefined');
+  };
+  const absent = () => lazyRemote(() => Promise.reject(new Error('chunk')));
+
+  it.each([
+    ['a crashed remote', () => crashed],
+    ['a remote that did not load', absent],
+  ])('%s: the page shows the code that was reported', async (_, remote) => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    open(remote());
+    await vi.waitFor(() => expect(document.querySelector('code')).not.toBeNull(), { timeout: 5000 });
+    expect(reportBoundaryError).toHaveBeenLastCalledWith(
+      expect.any(Error),
+      document.querySelector('code')!.textContent,
+    );
+  });
+
+  it('with the rum flag off there is no report to find, and no code', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    flags.rum = false;
+    open(crashed);
+    await vi.waitFor(() => expect(document.querySelector('svg')).not.toBeNull(), { timeout: 5000 });
+    expect(document.querySelector('code')).toBeNull();
+    expect(reportBoundaryError).toHaveBeenLastCalledWith(expect.any(Error), undefined);
+    flags.rum = true;
   });
 });

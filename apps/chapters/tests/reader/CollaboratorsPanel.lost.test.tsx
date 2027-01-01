@@ -203,6 +203,24 @@ describe.each(['cs', 'en'])('#679: the collaborators of a chapter, %s', (languag
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(document.activeElement).not.toBe(screen.getByRole('button', { name: t('collaborators.add') }));
   });
+  it('removing: an unconfirmed removal leaves no claim on the keyboard for a later change of the list', async () => {
+    collaborators = [dana, eva];
+    const dialog = await remove(() => (mode = 'outage'));
+    await within(dialog).findByRole('alert');
+    const user = userEvent.setup();
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    mode = 'ok';
+    const select = screen.getByRole('button', {
+      name: new RegExp(t('collaborators.right.label', { name: eva.name })),
+    });
+    await user.click(select);
+    await user.click(await screen.findByRole('option', { name: t('collaborators.right.option.edit') }));
+    await waitFor(() => expect(select.textContent).toContain(t('collaborators.right.option.edit')));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(document.activeElement).toBe(select);
+  });
+
   it('offline sends no change', async () => {
     fetchSpy.mockClear();
     await change(goOffline);

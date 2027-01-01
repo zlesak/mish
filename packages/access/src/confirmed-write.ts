@@ -4,7 +4,10 @@ import { failureOutcome, useAction } from '@mish/api-client';
 
 export interface ConfirmedWrite<T> {
   send: () => Promise<T>;
-  /** After `unsure`: reads anew; true when what was asked for stands. */
+  /**
+   * After `unsure`: reads anew; true when what was asked for stands. It may also mark the focus and keep the list it
+   * read, both before `done` or `unknown` run.
+   */
   holds: () => Promise<boolean>;
   /** Failures after which the write may have been done; default: no usable answer. */
   unsure?: (error: unknown) => boolean;

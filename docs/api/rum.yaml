@@ -46,7 +46,8 @@ info:
     (verze vydání, šablona routy, třída chyby jako identifikátor, jinak `Other`); jediný volný text, text
     chyby, se před zápisem očistí (e-mail i s diakritikou a `%40`, URL, cesta, telefon, ID, token →
     zástupný znak) a zkrátí. Prohlížeč (rodina a hlavní verze) odvodí app
-    z `User-Agent`; samotný `User-Agent` ani IP se nezapisují.
+    z `User-Agent`; samotný `User-Agent` ani IP se nezapisují. Ani brána tyto požadavky do přístupového
+    logu s adresou a `Referer` nezapisuje (jen nepřijaté, bez nich; zlesak/mish#1048).
   contact:
     name: MISH
     url: https://github.com/zlesak/mish
@@ -180,3 +181,9 @@ components:
           description: |
             Text chyby; app ho očistí (e-mail, URL, cesta i Windows, IPv4, telefon, ID, token, dvojice
             `token=`/`access_token=`/`code=`/…) a zkrátí na 200 znaků. Čištění je best effort.
+        fault:
+          type: string
+          pattern: '^[0-9A-F]{4}-[0-9A-F]{4}$'
+          description: |
+            Náhodný kód, který stránka ukázala u pádu nebo nenačtené části, když chyba nemá id požadavku
+            (zlesak/mish#993). Zapíše se jako `mish.rum.fault`; jiný tvar odmítne celou dávku. Nepovinné.

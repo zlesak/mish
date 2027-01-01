@@ -1,10 +1,18 @@
+import { unfinishedDates } from '@mish/access';
 import type { PublishAccess as PublishAccessBody } from '@mish/api-client/chapters';
 import type { ChapterContent } from '@mish/content';
 import { useTranslation } from '@mish/i18n';
 import { Button } from '@mish/ui/button';
 import { LazySection, lazyRetry, LazyDialog } from '@mish/ui/notification';
 import { Skeleton } from '@mish/ui/skeleton';
-import { publishAccess, type ChapterReaders, type ChoiceProblem, type PublishChoice } from '../access/publish-choice';
+import {
+  PUBLISH_FROM_ID,
+  PUBLISH_TO_ID,
+  publishAccess,
+  type ChapterReaders,
+  type ChoiceProblem,
+  type PublishChoice,
+} from '../access/publish-choice';
 import type { EditorFinding } from './findings';
 import styles from './Editor.module.css';
 
@@ -61,6 +69,17 @@ export function PublishDialog(props: PublishDialogProps) {
               // without `access`.
               if (published) return props.onPublish(props.content);
               if (!readers) return;
+              const half = unfinishedDates([PUBLISH_FROM_ID, PUBLISH_TO_ID]);
+              if (half[0]) {
+                half[0].focus();
+                return props.onChoiceProblem(
+                  half.length > 1
+                    ? 'unfinished-both'
+                    : half[0].id === PUBLISH_FROM_ID
+                      ? 'unfinished-from'
+                      : 'unfinished-to',
+                );
+              }
               const chosen = publishAccess(choice, readers);
               if (!chosen.ok) return props.onChoiceProblem(chosen.problem);
               const { access } = chosen;
