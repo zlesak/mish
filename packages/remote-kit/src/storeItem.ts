@@ -69,7 +69,10 @@ export type SaveFailure =
   | { known: 'notStored' };
 
 export type StoreOutcome<T> =
-  /** `read`: the item read after a repeated create, which may hold what others changed since. */
+  /**
+   * `read`: the item read after a repeated create, which may hold what others changed since. With `asRead` it is the one
+   * to take: `stored` is then what the create answered and may lack the body.
+   */
   | { stored: T; read?: T }
   | {
       stored?: undefined;
