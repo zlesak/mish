@@ -4,12 +4,13 @@ import { isApiError, useDropGone } from '@mish/api-client';
 import { useGetChapter, useGetChapterReadingProgress, type Chapter } from '@mish/api-client/chapters';
 import { useListModelsByIds } from '@mish/api-client/models';
 import type { ModelViewerHandle, ViewerArea } from '@mish/3d-viewer';
-import type { AreaRef } from '@mish/content';
+import { isExternalHref, safeHref, type AreaRef } from '@mish/content';
 import { useTranslation } from '@mish/i18n';
 import type { RemoteAppProps } from '@mish/mf-config/contract';
 import { Button, linkButtonClass } from '@mish/ui/button';
 import { Notification, usePageRetryFocus, useRetryFocus, LazySection, lazyRetry } from '@mish/ui/notification';
 import { PAGE_TITLE_ID, useHeadingFocusWhen } from '@mish/ui/page';
+import { OriginLine } from '@mish/remote-kit/origin-line';
 import { failureKind, StatePage } from '@mish/remote-kit/state-page';
 import { Skeleton } from '@mish/ui/skeleton';
 import { UnavailablePage } from '@mish/remote-kit/unavailable-page';
@@ -37,6 +38,12 @@ import styles from './Reader.module.css';
 import slot from '../SceneSlot.module.css';
 
 // "Ověřte si znalosti" (M3-10) is its own chunk, after the text: the reader's first load does not grow.
+/** The source of a model's work as a link only when it is a safe web address (MOD-052). */
+const sourceHref = (source: string | null | undefined) => {
+  const href = source ? safeHref(source) : null;
+  return href !== null && isExternalHref(href) ? href : null;
+};
+
 const QuizSection = lazyRetry(() => import('./QuizSection'));
 // "Zpřístupnění" (V11-8) is a chunk only the chapter's owner teacher and an admin download.
 const AccessPanel = lazyRetry(() => import('./AccessPanel'));
@@ -426,6 +433,7 @@ function Reading({
   const modelHeadingRef = useRef<HTMLHeadingElement>(null);
   const modelRetryFocus = useRetryFocus(models.data !== undefined, models.isError && !models.data, modelHeadingRef);
   const modelName = models.data?.find((m) => m.id === step.modelId)?.name ?? undefined;
+  const shownOrigin = models.data?.find((m) => m.id === step.modelId)?.origin;
   // Areas of the model on screen, reported by the viewer's chunk (it parses the models' area CSV).
   const [shown, setShown] = useState<{ modelId: string; areas: readonly ViewerArea[] }>(NO_AREAS);
   const onAreas = useCallback((modelId: string, areas: readonly ViewerArea[]) => setShown({ modelId, areas }), []);
@@ -547,6 +555,8 @@ function Reading({
         }
         content={{ onNavigate: openInternalLink, areaColor, onAreaSelect, areaSelected: marks.selected }}
       />
+      {/* MOD-052: the origin of the shown model, quietly under the text. */}
+      <OriginLine subject={modelName} origin={shownOrigin} sourceHref={sourceHref(shownOrigin?.source)} />
     </>
   );
 

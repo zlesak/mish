@@ -50,7 +50,8 @@ import * as zod from 'zod';
  * nebo přihlášený s rolí `teacher` či `admin` (AN-012: záznamy jen studentů) → `202` a nic se nezapíše;
  * objekt, který volající nesmí číst (kapitola, podkapitola mimo osnovu, nepublikovaný cizí model, kvíz bez
  * běžícího pokusu volajícího), se zahodí a jen započte (AN-044). Hodnoty server ořízne (AN-045): doba na
- * 30 min, počty gest na 10 000, UV na násobky 1/256. Čas záznamu je čas přijetí serverem, ne čas klienta.
+ * 30 min, počty gest na 10 000, UV na násobky 1/256. Při vypnutém
+ * `analytics.reading-time` server události `subchapter-dwell` zahodí (AN-047); ostatní z dávky zapíše. Čas záznamu je čas přijetí serverem, ne čas klienta.
  * Log příjmu nese jen počty, nikdy pseudonym ani obsah události (S9).
  * @summary Přijmout dávku učebních událostí z prohlížeče (T2)
  */
@@ -473,8 +474,11 @@ export const GetMyLearningDataResponse = zod
       .object({
         collect: zod.boolean(),
         client: zod.boolean(),
+        readingTime: zod.boolean().describe('`false` = provozovatel dobu čtení podkapitoly neměří (AN-047).'),
       })
-      .describe('Stav příznaků `analytics.collect` (T1 a příjem) a `analytics.client` (sběrač T2).'),
+      .describe(
+        'Stav příznaků `analytics.collect` (T1 a příjem), `analytics.client` (sběrač T2) a `analytics.reading-time` (doba čtení).',
+      ),
     objection: zod.object({
       objection: zod.boolean(),
       since: zod.iso.datetime({ offset: true }).nullable().describe('Od kdy námitka platí; `null` bez námitky.'),
@@ -567,6 +571,11 @@ export const getChapterReachResponseSubchaptersItemMedianDwellMsMin = 0;
 export const getChapterReachResponseSubchaptersMax = 500;
 
 export const GetChapterReachResponse = zod.object({
+  readingTimeMeasured: zod
+    .boolean()
+    .describe(
+      '`false` = provozovatel dobu čtení neměří (`analytics.reading-time` vypnutý, AN-047): `medianDwellMs` je\n`null` u všech podkapitol a UI to řekne místo údaje.\n',
+    ),
   chapterId: zod
     .string()
     .min(1)

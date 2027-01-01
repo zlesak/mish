@@ -10,10 +10,12 @@
       "text": "Dosah se ukáže, až kapitolu otevře aspoň 5 studentů, aby nešlo poznat jednotlivce."
     },
     "caption": "Dosah podkapitol: kolik studentů je otevřelo a dočetlo a medián doby čtení",
+    "captionWithoutTime": "Dosah podkapitol: kolik studentů je otevřelo a dočetlo",
     "subchapter": "Podkapitola",
     "opened": "Otevřelo",
     "completed": "Dočetlo",
     "median": "Medián doby čtení",
+    "timeNotMeasured": "Dobu čtení tato instalace neměří.",
     "chart": "Graf dočtení",
     "hidden": "–",
     "hiddenText": "Skryto, málo studentů v jedné ze skupin",

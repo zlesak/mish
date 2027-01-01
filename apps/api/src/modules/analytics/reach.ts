@@ -21,6 +21,8 @@ export interface ChapterReach {
   learnerCount: number | null;
   sufficient: boolean;
   subchapters: SubchapterReach[];
+  /** AN-047: false = the operator does not measure reading time; no median comes out. */
+  readingTimeMeasured: boolean;
 }
 
 /**
@@ -65,6 +67,7 @@ export async function chapterReach(
   chapterId: string,
   outline: readonly { id: string; title: string }[],
   excluded: readonly string[],
+  readingTimeMeasured = true,
 ): Promise<ChapterReach> {
   const statements = db.collection(STATEMENTS_COLLECTION);
   const branches = reachMatch(chapterId, excluded);
@@ -74,7 +77,8 @@ export async function chapterReach(
   const learnerCount = counted?.n ?? 0;
   // R91: no exact count below the threshold, not even 0 - in a small chapter "nobody yet" against "1-4" would tell, with
   // other channels, that someone has started reading.
-  if (learnerCount < REACH_MIN_LEARNERS) return { chapterId, learnerCount: null, sufficient: false, subchapters: [] };
+  if (learnerCount < REACH_MIN_LEARNERS)
+    return { chapterId, learnerCount: null, sufficient: false, subchapters: [], readingTimeMeasured };
 
   const rows = await statements
     .aggregate<SubRow>([
@@ -106,6 +110,7 @@ export async function chapterReach(
     chapterId,
     learnerCount,
     sufficient: true,
+    readingTimeMeasured,
     subchapters: outline.map((s) => {
       const row = bySub.get(s.id);
       const times = (row?.dwell ?? []).filter((d): d is number => d !== null);
@@ -114,7 +119,7 @@ export async function chapterReach(
         title: s.title,
         opened: shown(row?.opened ?? 0),
         completed: shown(row?.completed ?? 0),
-        medianDwellMs: times.length >= REACH_MIN_LEARNERS ? median(times) : null,
+        medianDwellMs: readingTimeMeasured && times.length >= REACH_MIN_LEARNERS ? median(times) : null,
       };
     }),
   };

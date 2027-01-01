@@ -37,7 +37,7 @@
     "state": {
       "label": "Stav"
     },
-    "author": "Autor",
+    "author": "Kdo nahrál",
     "usage": {
       "label": "Použití",
       "any": "Všechny modely",
@@ -56,7 +56,7 @@
       "search": "Hledá se „{text}“",
       "draft": "Jen koncepty",
       "published": "Jen publikované",
-      "author": "Autor: {name}",
+      "author": "Nahrál(a): {name}",
       "used": "Používané",
       "unused": "Nepoužívané",
       "from": "Upraveno od {date}",
@@ -72,7 +72,7 @@
     "error": "Modely se nepodařilo načíst",
     "meta": {
       "textures": "Textury:",
-      "author": "Autor:",
+      "author": "Nahrál(a):",
       "updated": "Upraveno:"
     },
     "empty": {
@@ -102,7 +102,7 @@
     "error": "Model se nepodařilo načíst",
     "breadcrumb": "Drobečková navigace",
     "summary": "{textures, plural, one {# textura} few {# textury} other {# textur}} · {areas, plural, one {# pojmenovaná oblast} few {# pojmenované oblasti} other {# pojmenovaných oblastí}}",
-    "author": "autor {name}",
+    "author": "nahrál(a) {name}",
     "updated": "upraveno {date}",
     "processing": "Model se zpracovává",
     "processingText": "Zpracováváme soubory modelu (oblasti a textury). Publikovat půjde, až zpracování skončí.",
@@ -424,7 +424,18 @@
     "look": {
       "title": "Jak model vypadá"
     },
-    "discard": "Zrušit úpravy"
+    "discard": "Zrušit úpravy",
+    "origin": {
+      "title": "Původ díla",
+      "author": "Autor díla",
+      "authorHint": "Kdo model vytvořil. Nemusí to být ten, kdo ho nahrál.",
+      "source": "Zdroj",
+      "sourceHint": "Název díla nebo webová adresa.",
+      "licence": "Licence",
+      "none": "Neuvedena",
+      "other": "Jiná",
+      "otherText": "Vlastní znění licence"
+    }
   },
   "file": {
     "status": {
@@ -519,7 +530,8 @@
       "file": "soubor modelu"
     },
     "list": "Celý seznam",
-    "goTo": "Přejít"
+    "goTo": "Přejít",
+    "ORIGIN_MISSING": "Není uvedený autor díla nebo licence."
   },
   "owner": {
     "loading": "Načítám učitele…",

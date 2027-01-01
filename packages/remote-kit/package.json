@@ -22,6 +22,7 @@
     "./listing-body": "./src/ListingBody.tsx",
     "./scene-layout": "./src/sceneLayout.ts",
     "./side-panel": "./src/SidePanelEdge.tsx",
+    "./origin-line": "./src/OriginLine.tsx",
     "./model-picture": "./src/ModelPicture.tsx",
     "./model-control": "./src/ModelControl.tsx",
     "./model-thumb": "./src/ModelThumb.tsx",

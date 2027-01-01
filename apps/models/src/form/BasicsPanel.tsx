@@ -1,6 +1,8 @@
 import { useTranslation } from '@mish/i18n';
 import { TextField } from '@mish/ui/text-field';
+import type { OriginValues } from './details';
 import styles from './ModelForm.module.css';
+import { OriginFields } from './OriginFields';
 
 /** "Základní údaje": the name and the description for students. */
 export function BasicsPanel({
@@ -9,6 +11,8 @@ export function BasicsPanel({
   onName,
   description,
   onDescription,
+  origin,
+  onOrigin,
   nameError,
 }: {
   baseId: string;
@@ -16,6 +20,8 @@ export function BasicsPanel({
   onName: (name: string) => void;
   description: string;
   onDescription: (description: string) => void;
+  origin: OriginValues;
+  onOrigin: (origin: OriginValues) => void;
   /** After a refused save. */
   nameError?: string | undefined;
 }) {
@@ -50,6 +56,7 @@ export function BasicsPanel({
           {t('form.descriptionHint')}
         </p>
       </div>
+      <OriginFields value={origin} onChange={onOrigin} />
     </section>
   );
 }

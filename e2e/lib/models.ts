@@ -133,6 +133,12 @@ export async function uploadModel(
     page,
     files.map((f) => f.name),
   );
+  if (publish) {
+    // MOD-052: with the author of the work and the licence said, publishing does not ask about them.
+    await page.getByRole('textbox', { name: texts.models.form.origin.author }).fill('E2E');
+    await page.getByRole('button', { name: new RegExp(texts.models.form.origin.licence) }).click();
+    await page.getByRole('option', { name: 'CC0 1.0' }).click();
+  }
   await page.getByRole('button', { name: publish ? texts.models.form.publish : texts.models.form.saveDraft }).click();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(name, { timeout: 60_000 });
   return modelIdOf(page);

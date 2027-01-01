@@ -61,7 +61,9 @@ function checkItems(input: CheckItemsInput): CheckItem[] {
           }
         : field
           ? { link: { label: t('check.goTo'), onPress: field.onPress } }
-          : {}),
+          : finding.code === 'ORIGIN_MISSING'
+            ? { link: { label: t('check.goTo'), onPress: toPanel('basics', '[role="group"] input') } }
+            : {}),
     };
   }
 

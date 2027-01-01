@@ -72,6 +72,8 @@ export function findingText(t: TFunction<'models'>, finding: FormFinding): strin
       return t('models:check.AREA_COLOR_MISSING_NEAREST', p);
     case 'AREA_COLOR_UNNAMED':
       return t('models:check.AREA_COLOR_UNNAMED', p);
+    case 'ORIGIN_MISSING':
+      return t('models:check.ORIGIN_MISSING');
     case 'TEXTURE_WITHOUT_AREAS':
       return t('models:check.TEXTURE_WITHOUT_AREAS', p);
     case 'FILE_UPLOADING':

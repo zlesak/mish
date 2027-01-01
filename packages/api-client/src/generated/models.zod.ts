@@ -152,6 +152,12 @@ export const listModelsResponseTwoElementsItemOneTwoModelSizeMin = 0;
 export const listModelsResponseTwoElementsItemOneTwoViewerFileIdOneMax = 64;
 
 export const listModelsResponseTwoElementsItemOneTwoViewerFileIdOneRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const listModelsResponseTwoElementsItemOneTwoOriginOneAuthorMax = 200;
+
+export const listModelsResponseTwoElementsItemOneTwoOriginOneSourceMax = 2048;
+
+export const listModelsResponseTwoElementsItemOneTwoOriginOneLicenseMax = 200;
+
 export const listModelsResponseTwoElementsItemOneTwoPictureIdOneMax = 64;
 
 export const listModelsResponseTwoElementsItemOneTwoPictureIdOneRegExp = new RegExp('^[A-Za-z0-9_-]+$');
@@ -348,6 +354,35 @@ export const ListModelsResponse = zod
                 .describe(
                   'Model má aspoň jednu texturu (MOD-005). Typ modelu se pozná ze souborů (#46); dřívější volba\n`isAdvanced` („pokročilé nahrání“) zanikla.\n',
                 ),
+              origin: zod
+                .union([
+                  zod
+                    .object({
+                      author: zod
+                        .string()
+                        .max(listModelsResponseTwoElementsItemOneTwoOriginOneAuthorMax)
+                        .nullish()
+                        .describe('Autor díla.'),
+                      source: zod
+                        .string()
+                        .max(listModelsResponseTwoElementsItemOneTwoOriginOneSourceMax)
+                        .nullish()
+                        .describe('Zdroj, text nebo adresa; jako odkaz UI ukáže jen bezpečnou adresu `http(s)`.'),
+                      license: zod
+                        .string()
+                        .max(listModelsResponseTwoElementsItemOneTwoOriginOneLicenseMax)
+                        .nullish()
+                        .describe(
+                          'Licence. UI nabízí `CC BY 4.0`, `CC BY-SA 4.0`, `CC0 1.0`, `own-work` (vlastní dílo), `with-permission`\n(použito se svolením) nebo vlastní text.\n',
+                        ),
+                    })
+                    .describe(
+                      'Původ díla (MOD-052): kdo dílo vytvořil, odkud je a za jakých podmínek se smí použít. Není to údaj o tom, kdo\nsoubory nahrál (`creatorName`). Všechno je volitelné; prázdný text server uloží jako `null` a původ bez\njediného údaje jako `origin: null`.\n',
+                    ),
+                  zod.null(),
+                ])
+                .optional()
+                .describe('Původ díla (MOD-052); `null` = neuvedený.'),
               orientation: zod
                 .union([
                   zod
@@ -563,6 +598,12 @@ export const createModelBodyPictureViewOneTargetItemMax = 1000000000;
 export const createModelBodyPictureViewOneTargetMin = 3;
 export const createModelBodyPictureViewOneTargetMax = 3;
 
+export const createModelBodyOriginOneAuthorMax = 200;
+
+export const createModelBodyOriginOneSourceMax = 2048;
+
+export const createModelBodyOriginOneLicenseMax = 200;
+
 export const CreateModelBody = zod
   .object({
     name: zod
@@ -656,6 +697,31 @@ export const CreateModelBody = zod
       .describe(
         'Nahraný obrázek, který má model dostat, a jeho záběr (MOD-041). Chybí = obrázek se nemění (až na náhradu\nsouboru modelu nebo hlavní textury).\n',
       ),
+    origin: zod
+      .union([
+        zod
+          .object({
+            author: zod.string().max(createModelBodyOriginOneAuthorMax).nullish().describe('Autor díla.'),
+            source: zod
+              .string()
+              .max(createModelBodyOriginOneSourceMax)
+              .nullish()
+              .describe('Zdroj, text nebo adresa; jako odkaz UI ukáže jen bezpečnou adresu `http(s)`.'),
+            license: zod
+              .string()
+              .max(createModelBodyOriginOneLicenseMax)
+              .nullish()
+              .describe(
+                'Licence. UI nabízí `CC BY 4.0`, `CC BY-SA 4.0`, `CC0 1.0`, `own-work` (vlastní dílo), `with-permission`\n(použito se svolením) nebo vlastní text.\n',
+              ),
+          })
+          .describe(
+            'Původ díla (MOD-052): kdo dílo vytvořil, odkud je a za jakých podmínek se smí použít. Není to údaj o tom, kdo\nsoubory nahrál (`creatorName`). Všechno je volitelné; prázdný text server uloží jako `null` a původ bez\njediného údaje jako `origin: null`.\n',
+          ),
+        zod.null(),
+      ])
+      .optional()
+      .describe('Nepovinný původ díla (MOD-052); chybí = `null`.'),
     orientation: zod
       .union([
         zod
@@ -1499,6 +1565,12 @@ export const listModelsByIdsResponseOneTwoModelSizeMin = 0;
 export const listModelsByIdsResponseOneTwoViewerFileIdOneMax = 64;
 
 export const listModelsByIdsResponseOneTwoViewerFileIdOneRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const listModelsByIdsResponseOneTwoOriginOneAuthorMax = 200;
+
+export const listModelsByIdsResponseOneTwoOriginOneSourceMax = 2048;
+
+export const listModelsByIdsResponseOneTwoOriginOneLicenseMax = 200;
+
 export const listModelsByIdsResponseOneTwoPictureIdOneMax = 64;
 
 export const listModelsByIdsResponseOneTwoPictureIdOneRegExp = new RegExp('^[A-Za-z0-9_-]+$');
@@ -1691,6 +1763,35 @@ export const ListModelsByIdsResponseItem = zod
         .describe(
           'Model má aspoň jednu texturu (MOD-005). Typ modelu se pozná ze souborů (#46); dřívější volba\n`isAdvanced` („pokročilé nahrání“) zanikla.\n',
         ),
+      origin: zod
+        .union([
+          zod
+            .object({
+              author: zod
+                .string()
+                .max(listModelsByIdsResponseOneTwoOriginOneAuthorMax)
+                .nullish()
+                .describe('Autor díla.'),
+              source: zod
+                .string()
+                .max(listModelsByIdsResponseOneTwoOriginOneSourceMax)
+                .nullish()
+                .describe('Zdroj, text nebo adresa; jako odkaz UI ukáže jen bezpečnou adresu `http(s)`.'),
+              license: zod
+                .string()
+                .max(listModelsByIdsResponseOneTwoOriginOneLicenseMax)
+                .nullish()
+                .describe(
+                  'Licence. UI nabízí `CC BY 4.0`, `CC BY-SA 4.0`, `CC0 1.0`, `own-work` (vlastní dílo), `with-permission`\n(použito se svolením) nebo vlastní text.\n',
+                ),
+            })
+            .describe(
+              'Původ díla (MOD-052): kdo dílo vytvořil, odkud je a za jakých podmínek se smí použít. Není to údaj o tom, kdo\nsoubory nahrál (`creatorName`). Všechno je volitelné; prázdný text server uloží jako `null` a původ bez\njediného údaje jako `origin: null`.\n',
+            ),
+          zod.null(),
+        ])
+        .optional()
+        .describe('Původ díla (MOD-052); `null` = neuvedený.'),
       orientation: zod
         .union([
           zod
@@ -2071,6 +2172,12 @@ export const getModelResponseOneTwoModelSizeMin = 0;
 export const getModelResponseOneTwoViewerFileIdOneMax = 64;
 
 export const getModelResponseOneTwoViewerFileIdOneRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const getModelResponseOneTwoOriginOneAuthorMax = 200;
+
+export const getModelResponseOneTwoOriginOneSourceMax = 2048;
+
+export const getModelResponseOneTwoOriginOneLicenseMax = 200;
+
 export const getModelResponseOneTwoPictureIdOneMax = 64;
 
 export const getModelResponseOneTwoPictureIdOneRegExp = new RegExp('^[A-Za-z0-9_-]+$');
@@ -2263,6 +2370,31 @@ export const GetModelResponse = zod
         .describe(
           'Model má aspoň jednu texturu (MOD-005). Typ modelu se pozná ze souborů (#46); dřívější volba\n`isAdvanced` („pokročilé nahrání“) zanikla.\n',
         ),
+      origin: zod
+        .union([
+          zod
+            .object({
+              author: zod.string().max(getModelResponseOneTwoOriginOneAuthorMax).nullish().describe('Autor díla.'),
+              source: zod
+                .string()
+                .max(getModelResponseOneTwoOriginOneSourceMax)
+                .nullish()
+                .describe('Zdroj, text nebo adresa; jako odkaz UI ukáže jen bezpečnou adresu `http(s)`.'),
+              license: zod
+                .string()
+                .max(getModelResponseOneTwoOriginOneLicenseMax)
+                .nullish()
+                .describe(
+                  'Licence. UI nabízí `CC BY 4.0`, `CC BY-SA 4.0`, `CC0 1.0`, `own-work` (vlastní dílo), `with-permission`\n(použito se svolením) nebo vlastní text.\n',
+                ),
+            })
+            .describe(
+              'Původ díla (MOD-052): kdo dílo vytvořil, odkud je a za jakých podmínek se smí použít. Není to údaj o tom, kdo\nsoubory nahrál (`creatorName`). Všechno je volitelné; prázdný text server uloží jako `null` a původ bez\njediného údaje jako `origin: null`.\n',
+            ),
+          zod.null(),
+        ])
+        .optional()
+        .describe('Původ díla (MOD-052); `null` = neuvedený.'),
       orientation: zod
         .union([
           zod
@@ -2707,6 +2839,12 @@ export const updateModelBodyPictureSourceModelFileIdRegExp = new RegExp('^[A-Za-
 export const updateModelBodyPictureSourceMainTextureFileIdOneMax = 64;
 
 export const updateModelBodyPictureSourceMainTextureFileIdOneRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const updateModelBodyOriginOneAuthorMax = 200;
+
+export const updateModelBodyOriginOneSourceMax = 2048;
+
+export const updateModelBodyOriginOneLicenseMax = 200;
+
 export const updateModelBodyAreaMappingItemFromAreaIdMax = 64;
 
 export const updateModelBodyAreaMappingItemFromAreaIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
@@ -2827,6 +2965,31 @@ export const UpdateModelBody = zod
       .describe(
         '`ModelPictureInput` u úpravy modelu (MOD-041). Bez `files` je `source` povinný: zpracování souborů nemění\nverzi modelu, takže jen ze `source` server pozná, že obrázek je z aktuálních souborů (`model.id` a\n`mainTexture.textureFileId` přečteného modelu). S `files` se nepoužije: obrázek patří k jejich stromu.\n',
       ),
+    origin: zod
+      .union([
+        zod
+          .object({
+            author: zod.string().max(updateModelBodyOriginOneAuthorMax).nullish().describe('Autor díla.'),
+            source: zod
+              .string()
+              .max(updateModelBodyOriginOneSourceMax)
+              .nullish()
+              .describe('Zdroj, text nebo adresa; jako odkaz UI ukáže jen bezpečnou adresu `http(s)`.'),
+            license: zod
+              .string()
+              .max(updateModelBodyOriginOneLicenseMax)
+              .nullish()
+              .describe(
+                'Licence. UI nabízí `CC BY 4.0`, `CC BY-SA 4.0`, `CC0 1.0`, `own-work` (vlastní dílo), `with-permission`\n(použito se svolením) nebo vlastní text.\n',
+              ),
+          })
+          .describe(
+            'Původ díla (MOD-052): kdo dílo vytvořil, odkud je a za jakých podmínek se smí použít. Není to údaj o tom, kdo\nsoubory nahrál (`creatorName`). Všechno je volitelné; prázdný text server uloží jako `null` a původ bez\njediného údaje jako `origin: null`.\n',
+          ),
+        zod.null(),
+      ])
+      .optional()
+      .describe('Původ díla (MOD-052). Chybí = beze změny, `null` = smazat. Uloží se hned, i s `files`.'),
     orientation: zod
       .union([
         zod
@@ -3283,6 +3446,12 @@ export const getModelSummaryResponseOneTwoModelSizeMin = 0;
 export const getModelSummaryResponseOneTwoViewerFileIdOneMax = 64;
 
 export const getModelSummaryResponseOneTwoViewerFileIdOneRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const getModelSummaryResponseOneTwoOriginOneAuthorMax = 200;
+
+export const getModelSummaryResponseOneTwoOriginOneSourceMax = 2048;
+
+export const getModelSummaryResponseOneTwoOriginOneLicenseMax = 200;
+
 export const getModelSummaryResponseOneTwoPictureIdOneMax = 64;
 
 export const getModelSummaryResponseOneTwoPictureIdOneRegExp = new RegExp('^[A-Za-z0-9_-]+$');
@@ -3463,6 +3632,35 @@ export const GetModelSummaryResponse = zod
         .describe(
           'Model má aspoň jednu texturu (MOD-005). Typ modelu se pozná ze souborů (#46); dřívější volba\n`isAdvanced` („pokročilé nahrání“) zanikla.\n',
         ),
+      origin: zod
+        .union([
+          zod
+            .object({
+              author: zod
+                .string()
+                .max(getModelSummaryResponseOneTwoOriginOneAuthorMax)
+                .nullish()
+                .describe('Autor díla.'),
+              source: zod
+                .string()
+                .max(getModelSummaryResponseOneTwoOriginOneSourceMax)
+                .nullish()
+                .describe('Zdroj, text nebo adresa; jako odkaz UI ukáže jen bezpečnou adresu `http(s)`.'),
+              license: zod
+                .string()
+                .max(getModelSummaryResponseOneTwoOriginOneLicenseMax)
+                .nullish()
+                .describe(
+                  'Licence. UI nabízí `CC BY 4.0`, `CC BY-SA 4.0`, `CC0 1.0`, `own-work` (vlastní dílo), `with-permission`\n(použito se svolením) nebo vlastní text.\n',
+                ),
+            })
+            .describe(
+              'Původ díla (MOD-052): kdo dílo vytvořil, odkud je a za jakých podmínek se smí použít. Není to údaj o tom, kdo\nsoubory nahrál (`creatorName`). Všechno je volitelné; prázdný text server uloží jako `null` a původ bez\njediného údaje jako `origin: null`.\n',
+            ),
+          zod.null(),
+        ])
+        .optional()
+        .describe('Původ díla (MOD-052); `null` = neuvedený.'),
       orientation: zod
         .union([
           zod
@@ -3657,6 +3855,12 @@ export const publishModelResponseOneTwoModelSizeMin = 0;
 export const publishModelResponseOneTwoViewerFileIdOneMax = 64;
 
 export const publishModelResponseOneTwoViewerFileIdOneRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const publishModelResponseOneTwoOriginOneAuthorMax = 200;
+
+export const publishModelResponseOneTwoOriginOneSourceMax = 2048;
+
+export const publishModelResponseOneTwoOriginOneLicenseMax = 200;
+
 export const publishModelResponseOneTwoPictureIdOneMax = 64;
 
 export const publishModelResponseOneTwoPictureIdOneRegExp = new RegExp('^[A-Za-z0-9_-]+$');
@@ -3849,6 +4053,31 @@ export const PublishModelResponse = zod
         .describe(
           'Model má aspoň jednu texturu (MOD-005). Typ modelu se pozná ze souborů (#46); dřívější volba\n`isAdvanced` („pokročilé nahrání“) zanikla.\n',
         ),
+      origin: zod
+        .union([
+          zod
+            .object({
+              author: zod.string().max(publishModelResponseOneTwoOriginOneAuthorMax).nullish().describe('Autor díla.'),
+              source: zod
+                .string()
+                .max(publishModelResponseOneTwoOriginOneSourceMax)
+                .nullish()
+                .describe('Zdroj, text nebo adresa; jako odkaz UI ukáže jen bezpečnou adresu `http(s)`.'),
+              license: zod
+                .string()
+                .max(publishModelResponseOneTwoOriginOneLicenseMax)
+                .nullish()
+                .describe(
+                  'Licence. UI nabízí `CC BY 4.0`, `CC BY-SA 4.0`, `CC0 1.0`, `own-work` (vlastní dílo), `with-permission`\n(použito se svolením) nebo vlastní text.\n',
+                ),
+            })
+            .describe(
+              'Původ díla (MOD-052): kdo dílo vytvořil, odkud je a za jakých podmínek se smí použít. Není to údaj o tom, kdo\nsoubory nahrál (`creatorName`). Všechno je volitelné; prázdný text server uloží jako `null` a původ bez\njediného údaje jako `origin: null`.\n',
+            ),
+          zod.null(),
+        ])
+        .optional()
+        .describe('Původ díla (MOD-052); `null` = neuvedený.'),
       orientation: zod
         .union([
           zod
@@ -4245,6 +4474,12 @@ export const unpublishModelResponseOneTwoModelSizeMin = 0;
 export const unpublishModelResponseOneTwoViewerFileIdOneMax = 64;
 
 export const unpublishModelResponseOneTwoViewerFileIdOneRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const unpublishModelResponseOneTwoOriginOneAuthorMax = 200;
+
+export const unpublishModelResponseOneTwoOriginOneSourceMax = 2048;
+
+export const unpublishModelResponseOneTwoOriginOneLicenseMax = 200;
+
 export const unpublishModelResponseOneTwoPictureIdOneMax = 64;
 
 export const unpublishModelResponseOneTwoPictureIdOneRegExp = new RegExp('^[A-Za-z0-9_-]+$');
@@ -4437,6 +4672,35 @@ export const UnpublishModelResponse = zod
         .describe(
           'Model má aspoň jednu texturu (MOD-005). Typ modelu se pozná ze souborů (#46); dřívější volba\n`isAdvanced` („pokročilé nahrání“) zanikla.\n',
         ),
+      origin: zod
+        .union([
+          zod
+            .object({
+              author: zod
+                .string()
+                .max(unpublishModelResponseOneTwoOriginOneAuthorMax)
+                .nullish()
+                .describe('Autor díla.'),
+              source: zod
+                .string()
+                .max(unpublishModelResponseOneTwoOriginOneSourceMax)
+                .nullish()
+                .describe('Zdroj, text nebo adresa; jako odkaz UI ukáže jen bezpečnou adresu `http(s)`.'),
+              license: zod
+                .string()
+                .max(unpublishModelResponseOneTwoOriginOneLicenseMax)
+                .nullish()
+                .describe(
+                  'Licence. UI nabízí `CC BY 4.0`, `CC BY-SA 4.0`, `CC0 1.0`, `own-work` (vlastní dílo), `with-permission`\n(použito se svolením) nebo vlastní text.\n',
+                ),
+            })
+            .describe(
+              'Původ díla (MOD-052): kdo dílo vytvořil, odkud je a za jakých podmínek se smí použít. Není to údaj o tom, kdo\nsoubory nahrál (`creatorName`). Všechno je volitelné; prázdný text server uloží jako `null` a původ bez\njediného údaje jako `origin: null`.\n',
+            ),
+          zod.null(),
+        ])
+        .optional()
+        .describe('Původ díla (MOD-052); `null` = neuvedený.'),
       orientation: zod
         .union([
           zod
@@ -4842,6 +5106,12 @@ export const changeModelOwnerResponseOneTwoModelSizeMin = 0;
 export const changeModelOwnerResponseOneTwoViewerFileIdOneMax = 64;
 
 export const changeModelOwnerResponseOneTwoViewerFileIdOneRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const changeModelOwnerResponseOneTwoOriginOneAuthorMax = 200;
+
+export const changeModelOwnerResponseOneTwoOriginOneSourceMax = 2048;
+
+export const changeModelOwnerResponseOneTwoOriginOneLicenseMax = 200;
+
 export const changeModelOwnerResponseOneTwoPictureIdOneMax = 64;
 
 export const changeModelOwnerResponseOneTwoPictureIdOneRegExp = new RegExp('^[A-Za-z0-9_-]+$');
@@ -5034,6 +5304,35 @@ export const ChangeModelOwnerResponse = zod
         .describe(
           'Model má aspoň jednu texturu (MOD-005). Typ modelu se pozná ze souborů (#46); dřívější volba\n`isAdvanced` („pokročilé nahrání“) zanikla.\n',
         ),
+      origin: zod
+        .union([
+          zod
+            .object({
+              author: zod
+                .string()
+                .max(changeModelOwnerResponseOneTwoOriginOneAuthorMax)
+                .nullish()
+                .describe('Autor díla.'),
+              source: zod
+                .string()
+                .max(changeModelOwnerResponseOneTwoOriginOneSourceMax)
+                .nullish()
+                .describe('Zdroj, text nebo adresa; jako odkaz UI ukáže jen bezpečnou adresu `http(s)`.'),
+              license: zod
+                .string()
+                .max(changeModelOwnerResponseOneTwoOriginOneLicenseMax)
+                .nullish()
+                .describe(
+                  'Licence. UI nabízí `CC BY 4.0`, `CC BY-SA 4.0`, `CC0 1.0`, `own-work` (vlastní dílo), `with-permission`\n(použito se svolením) nebo vlastní text.\n',
+                ),
+            })
+            .describe(
+              'Původ díla (MOD-052): kdo dílo vytvořil, odkud je a za jakých podmínek se smí použít. Není to údaj o tom, kdo\nsoubory nahrál (`creatorName`). Všechno je volitelné; prázdný text server uloží jako `null` a původ bez\njediného údaje jako `origin: null`.\n',
+            ),
+          zod.null(),
+        ])
+        .optional()
+        .describe('Původ díla (MOD-052); `null` = neuvedený.'),
       orientation: zod
         .union([
           zod

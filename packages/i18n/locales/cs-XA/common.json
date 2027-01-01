@@ -84,5 +84,12 @@
     "stays": "⟦Žůůšťáňěě:⟧",
     "close": "⟦Žáávříť⟧",
     "pending": "⟦Máážů…⟧"
+  },
+  "origin": {
+    "authorOf": "⟦ÁÁůťóóř ďíláá: {name}⟧",
+    "source": "⟦Žďřóój⟧",
+    "licenceOf": "⟦Lííčěňčěě: {name}⟧",
+    "ownWork": "⟦vláášťňí ďííló⟧",
+    "withPermission": "⟦póóůžííťó šěě švólěěňím⟧"
   }
 }

@@ -48,6 +48,7 @@ const sufficient = {
   chapterId: 'c1',
   learnerCount: 12,
   sufficient: true,
+  readingTimeMeasured: true,
   subchapters: [
     { subchapterId: 's1', title: 'Úvod', opened: 7, completed: 6, medianDwellMs: 95_000 },
     { subchapterId: 's2', title: 'Kostra', opened: null, completed: null, medianDwellMs: 42_000 },
@@ -81,6 +82,19 @@ describe('ReachPanel', () => {
     expect(second.querySelector('meter')).toBeNull();
   });
 
+  it('AN-047: reading time that is not measured is said so, with no column and no zero', async () => {
+    answer = () =>
+      json({
+        ...sufficient,
+        readingTimeMeasured: false,
+        subchapters: sufficient.subchapters.map((s) => ({ ...s, medianDwellMs: null })),
+      });
+    panel();
+    const table = await screen.findByRole('table', { name: t('reach.captionWithoutTime') });
+    expect(within(table).queryByRole('columnheader', { name: t('reach.median') })).toBeNull();
+    expect(screen.getByText(t('reach.timeNotMeasured'))).toBeTruthy();
+  });
+
   it('every bar has its number in the table: the chart adds nothing the table does not say', async () => {
     answer = () => json(sufficient);
     panel();
@@ -103,7 +117,8 @@ describe('ReachPanel', () => {
   });
 
   it('below 5 students (R91: `learnerCount: null`, also for nobody) only "Zatím málo dat", no number and no table', async () => {
-    answer = () => json({ chapterId: 'c1', learnerCount: null, sufficient: false, subchapters: [] });
+    answer = () =>
+      json({ chapterId: 'c1', learnerCount: null, sufficient: false, subchapters: [], readingTimeMeasured: true });
     const { container } = panel();
     expect(await screen.findByText(t('reach.insufficient.title'))).toBeTruthy();
     // the server sends no count below 5 (0 included); the page must not make one up, not even "nobody opened it"

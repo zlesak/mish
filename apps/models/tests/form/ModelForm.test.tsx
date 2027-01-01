@@ -50,7 +50,10 @@ const json = (body: unknown, status = 200) =>
     status,
     headers: { 'Content-Type': status >= 400 ? 'application/problem+json' : 'application/json' },
   });
+/** MOD-052: with the origin said, publishing asks only about the warnings a test is about. */
+const origin = { author: 'Jan Novák', source: null, license: 'CC0 1.0' };
 const model = {
+  origin,
   id: 'm9',
   name: 'Koule',
   state: 'draft',
@@ -171,7 +174,14 @@ async function fillForm(file: File) {
   await user.type(await screen.findByRole('textbox', { name: t('form.name') }), 'Koule');
   await user.upload(document.querySelector<HTMLInputElement>('input[type="file"]')!, file);
   await screen.findByText(t('file.status.clean'));
+  await fillOrigin(user);
   return user;
+}
+
+async function fillOrigin(user: ReturnType<typeof userEvent.setup>) {
+  await user.type(screen.getByRole('textbox', { name: t('form.origin.author') }), origin.author);
+  await user.click(screen.getByRole('button', { name: new RegExp(t('form.origin.licence')) }));
+  await user.click(await screen.findByRole('option', { name: origin.license }));
 }
 
 // The first render and the first open dialogs (React Aria, jsdom) are cold code: hundreds of ms on a fast machine,
@@ -227,6 +237,31 @@ describe('what signing out would lose', () => {
     expect(unsaved()).toBe(false);
     await user.upload(document.querySelector<HTMLInputElement>('input[type="file"]')!, objWithUv());
     expect(unsaved()).toBe(true);
+  });
+});
+
+describe('the origin of the work (MOD-052)', () => {
+  it('a model saved as typed carries it; without author or licence publishing asks, saving a draft does not', async () => {
+    const user = userEvent.setup();
+    render(remote(i18n, '/models/new'));
+    await user.type(await screen.findByRole('textbox', { name: t('form.name') }), 'Koule');
+    await user.upload(document.querySelector<HTMLInputElement>('input[type="file"]')!, objWithUv());
+    await screen.findByText(t('file.status.clean'));
+    await user.click(screen.getByRole('button', { name: t('form.publish') }));
+    const asked = await screen.findByRole('alertdialog', { name: t('form.warningsDialog.title') });
+    expect(within(asked).getByText(t('check.ORIGIN_MISSING'))).toBeTruthy();
+    await user.click(within(asked).getByRole('button', { name: t('form.warningsDialog.back') }));
+    await user.type(screen.getByRole('textbox', { name: t('form.origin.author') }), ' Jan Novák ');
+    await user.click(screen.getByRole('button', { name: new RegExp(t('form.origin.licence')) }));
+    await user.click(await screen.findByRole('option', { name: t('form.origin.other') }));
+    await user.type(screen.getByRole('textbox', { name: t('form.origin.otherText') }), 'Jen pro výuku');
+    await user.click(screen.getByRole('button', { name: t('form.saveDraft') }));
+    const sent = () =>
+      api.mock.calls.filter(([url, init]) => String(url).endsWith('/api/models') && init?.method === 'POST');
+    await waitFor(() => expect(sent()).toHaveLength(1));
+    expect(JSON.parse(String(sent()[0]![1]!.body))).toMatchObject({
+      origin: { author: 'Jan Novák', source: null, license: 'Jen pro výuku' },
+    });
   });
 });
 
@@ -353,7 +388,7 @@ describe('the Idempotency-Key of createModel (#524)', () => {
     expect(bodies('POST', '/api/models')[1]).toEqual(bodies('POST', '/api/models')[0]);
     // The files are the stored ones: not sent again.
     expect(bodies('PUT', '/api/models/m9')).toEqual([
-      { name: 'Koule 2', studentDescription: null, orientation: null, version: 1 },
+      { name: 'Koule 2', studentDescription: null, orientation: null, origin, version: 1 },
     ]);
   });
 
@@ -366,7 +401,7 @@ describe('the Idempotency-Key of createModel (#524)', () => {
     expect(calls('POST', '/api/models')).toBe(2);
     expect(calls('GET', '/api/operations/proc')).toBe(1);
     expect(bodies('PUT', '/api/models/m9')).toEqual([
-      { name: 'Koule 2', studentDescription: null, orientation: null, version: 1 },
+      { name: 'Koule 2', studentDescription: null, orientation: null, origin, version: 1 },
     ]);
   });
 

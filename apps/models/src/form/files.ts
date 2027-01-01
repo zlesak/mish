@@ -567,6 +567,8 @@ export interface FormState {
   readonly mainKey?: string | null;
   /** Warnings of the #43 colour check (texture mask against its areas CSV), computed in a worker. */
   readonly colorFindings?: readonly FormFinding[];
+  /** The origin of the work as typed (MOD-052); absent = not judged. */
+  readonly origin?: { readonly author: string; readonly license: string };
   /** Picked files whose check in the browser has not ended. */
   readonly picked?: readonly { readonly key: string; readonly file: PickedFile }[];
 }
@@ -583,6 +585,7 @@ export function formFindings({
   colorFindings = [],
   mainKey = null,
   picked = [],
+  origin,
 }: FormState): {
   errors: FormFinding[];
   warnings: FormFinding[];
@@ -641,6 +644,10 @@ export function formFindings({
         });
     }
   warnings.push(...colorFindings);
+  // MOD-052: publishing asks when the author of the work or the licence is not said; a source is not always there.
+  // An empty form is not warned about yet.
+  if (origin && modelEntry(live) && (origin.author.trim() === '' || origin.license.trim() === ''))
+    warnings.push({ code: 'ORIGIN_MISSING', severity: 'warning' });
   return { errors, warnings, pending };
 }
 

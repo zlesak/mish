@@ -10,11 +10,13 @@ import {
   type Model,
   type ModelUsage,
 } from '@mish/api-client/models';
+import { isExternalHref, safeHref } from '@mish/content';
 import { parseAreasCsv } from '@mish/model-files';
 import { useFormat, useTranslation } from '@mish/i18n';
 import type { RemoteAppProps } from '@mish/mf-config/contract';
 import { Button, linkButtonClass } from '@mish/ui/button';
 import { LazySection, lazyRetry, Notification, usePageRetryFocus } from '@mish/ui/notification';
+import { OriginLine } from '@mish/remote-kit/origin-line';
 import { failureKind, StatePage } from '@mish/remote-kit/state-page';
 import { Skeleton } from '@mish/ui/skeleton';
 import { StatusBadge } from '@mish/ui/status-badge';
@@ -38,6 +40,12 @@ const SelectionHeatmap = lazyRetry(() => import('./SelectionHeatmap')); // PV-9 
 const AREAS_ID = 'model-problem-areas';
 const SELECTIONS_ID = 'model-selections';
 const USAGE_ID = 'model-usage-part';
+
+/** The source as a link only when it is a safe web address; any other text is shown as text. */
+const sourceHref = (source: string | null | undefined) => {
+  const href = source ? safeHref(source) : null;
+  return href !== null && isExternalHref(href) ? href : null;
+};
 
 /** Not there or not for this viewer (D7): one page for both. */
 const isNotFound = (error: unknown) => isApiError(error) && [400, 403, 404, 410].includes(error.status);
@@ -181,6 +189,7 @@ function Detail({ Page, basePath, events, Waiting }: RemoteAppProps) {
                 ) : null}
                 {model.updated ? <span>{t('detail.updated', { date: format.date(model.updated) })}</span> : null}
               </p>
+              <OriginLine origin={model.origin} sourceHref={sourceHref(model.origin?.source)} />
 
               {actions}
 

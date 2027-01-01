@@ -10,10 +10,12 @@
       "text": "The reach appears once at least 5 students have opened the chapter, so that no individual can be recognised."
     },
     "caption": "Reach of the subchapters: how many students opened and finished them and the median reading time",
+    "captionWithoutTime": "Reach of the subchapters: how many students opened and finished them",
     "subchapter": "Subchapter",
     "opened": "Opened",
     "completed": "Finished",
     "median": "Median reading time",
+    "timeNotMeasured": "This installation does not measure reading time.",
     "chart": "Finished chart",
     "hidden": "–",
     "hiddenText": "Hidden, too few students in one of the groups",

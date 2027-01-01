@@ -84,5 +84,12 @@
     "stays": "Zůstane:",
     "close": "Zavřít",
     "pending": "Mažu…"
+  },
+  "origin": {
+    "authorOf": "Autor díla: {name}",
+    "source": "Zdroj",
+    "licenceOf": "Licence: {name}",
+    "ownWork": "vlastní dílo",
+    "withPermission": "použito se svolením"
   }
 }
