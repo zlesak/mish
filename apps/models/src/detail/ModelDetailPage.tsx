@@ -10,6 +10,7 @@ import {
   type Model,
   type ModelUsage,
 } from '@mish/api-client/models';
+import { useListQuizzes } from '@mish/api-client/quizzes';
 import { parseAreasCsv } from '@mish/model-files';
 import { useFormat, useTranslation } from '@mish/i18n';
 import type { RemoteAppProps } from '@mish/mf-config/contract';
@@ -69,6 +70,12 @@ function Detail({ Page, basePath, events, Waiting }: RemoteAppProps) {
   // #1001: a reader without the usage is shown the chapters with this model; the list holds only those they may open.
   const chapters = useListChapters(
     { modelId: [modelId], size: 20, sortBy: 'name', sortDir: 'asc' },
+    { query: { enabled: !!model && !seesUsage } },
+  );
+  // #1020: and the quizzes with a question on it, likewise only those they may open. The list of quizzes has no
+  // filter by a model to link to, so the most one read holds is asked for at once.
+  const quizzes = useListQuizzes(
+    { modelId: [modelId], size: 100, sortBy: 'name', sortDir: 'asc' },
     { query: { enabled: !!model && !seesUsage } },
   );
   // A model deleted meanwhile stays in `data` beside the error.
@@ -274,6 +281,25 @@ function Detail({ Page, basePath, events, Waiting }: RemoteAppProps) {
                 <a href={`/chapters?model=${encodeURIComponent(modelId)}`}>
                   {t('detail.allChapters', { count: chapters.data.total })}
                 </a>
+              ) : null}
+            </section>
+          ) : null}
+          {!seesUsage && quizzes.data?.elements.length ? (
+            <section aria-labelledby="model-quizzes" className={styles.section}>
+              <h2 id="model-quizzes" className={styles.h2}>
+                {t('detail.quizzes')}
+              </h2>
+              <ul className={styles.usage}>
+                {quizzes.data.elements.map((quiz) => (
+                  <li key={quiz.id}>
+                    <a href={`/quizzes/${encodeURIComponent(quiz.id ?? '')}`}>{quiz.name}</a>
+                  </li>
+                ))}
+              </ul>
+              {quizzes.data.total > quizzes.data.elements.length ? (
+                <p className={styles.hint}>
+                  {t('detail.quizzesShown', { shown: quizzes.data.elements.length, count: quizzes.data.total })}
+                </p>
               ) : null}
             </section>
           ) : null}
