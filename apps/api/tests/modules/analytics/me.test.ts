@@ -72,6 +72,13 @@ class FakeSources extends StudentAnalyticsSources {
       picks.flatMap((p) => (this.revealed.has(p.quizId) ? [[p.quizId, this.revealed.get(p.quizId)!] as const] : [])),
     );
   }
+  /** quizId → the verdict of the last result; a quiz without one is judged as stored without a limit. */
+  passed = new Map<string, { passed: boolean; passPercent: number }>();
+  async passedResults(_p: Principal, picks: readonly { quizId: string; attempt: number }[]) {
+    return new Map(
+      picks.flatMap((p) => (this.passed.has(p.quizId) ? [[p.quizId, this.passed.get(p.quizId)!] as const] : [])),
+    );
+  }
   async areaNames(modelId: string, textureId: string) {
     return this.names.get(`${modelId}/${textureId}`) ?? null;
   }
@@ -121,6 +128,7 @@ beforeEach(async () => {
   sources.quizzesNow = new Map([['qz1', { name: 'Kvíz o mozku', chapterId: 'ch1' }]]);
   sources.readable = new Map([['ch1', 'Mozek']]);
   sources.revealed = new Map();
+  sources.passed = new Map();
   sources.names = new Map([
     [
       'm1/t1',
@@ -252,7 +260,7 @@ describe("AN-030: Moje studium is the caller's own, the pseudonym comes from the
 
 // ---------------------------------------------------------------------------------------------------- AN-031
 describe('AN-031: a weak spot is a quiz whose LAST result is below 60 %', () => {
-  it('AN-031: 55 % is a weak spot, 60 % is not, and a value that rounds to 60 % is not either; lowest first', async () => {
+  it('AN-031: 55 % is a weak spot, 60 % is not, and a value just below 60 % is one too; lowest first', async () => {
     for (const [id, score] of [
       ['a', 0.55],
       ['b', 0.6],
@@ -268,9 +276,37 @@ describe('AN-031: a weak spot is a quiz whose LAST result is below 60 %', () => 
       ['d', 20],
       ['a', 55],
       ['e', 59],
+      ['c', expect.closeTo(59.999, 9)],
     ]);
     // every quiz with a result has its line (own result), weak or not
     expect(res.body.quizAverages.map((q: { quizId: string }) => q.quizId).sort()).toEqual(['a', 'b', 'c', 'd', 'e']);
+  });
+
+  it('ASM-045: the number is sent unrounded, so it is rounded once: 86 of 103 points is 83 %, never 84 %', async () => {
+    sources.quizzesNow.set('a', { name: 'Kvíz a', chapterId: null });
+    await completed('bart', 'a', 86 / 103);
+    const { own } = (await summary()).body.quizAverages[0] as { own: number };
+    expect(own).toBeCloseTo((86 / 103) * 100, 9);
+    expect(Math.round(own)).toBe(83);
+  });
+
+  it('ASM-075: the limit of the attempt decides, and a failed result never reads as the limit', async () => {
+    for (const [id, score, passPercent, passed] of [
+      ['a', 0.82, 80, true],
+      ['b', 0.92, 95, false],
+      ['c', 0.3, 20, true],
+      ['d', 5999 / 9999, 60, false],
+    ] as const) {
+      sources.quizzesNow.set(id, { name: `Kvíz ${id}`, chapterId: null });
+      sources.passed.set(id, { passed, passPercent });
+      await completed('bart', id, score);
+    }
+    const res = await summary();
+    expect(res.body.weakSpots.map((w: { quizId: string; percentage: number }) => [w.quizId, w.percentage])).toEqual([
+      ['d', expect.closeTo((5999 / 9999) * 100, 9)],
+      ['b', 92],
+    ]);
+    expect(res.body.weakSpots[1].passPercent).toBe(95);
   });
 
   it('AN-031: only the last result counts: weak then good is not weak, good then weak is', async () => {
@@ -300,6 +336,7 @@ describe('AN-031: a weak spot is a quiz whose LAST result is below 60 %', () => 
     await completed('bart', 'qz1', 0.4);
     const open = (await summary()).body;
     expect(open.weakSpots[0]).toEqual({
+      passPercent: 60,
       quizId: 'qz1',
       quizName: 'Kvíz o mozku',
       percentage: 40,
@@ -309,7 +346,7 @@ describe('AN-031: a weak spot is a quiz whose LAST result is below 60 %', () => 
     expect(open.recommendations).toEqual([{ kind: 'chapter', quizId: 'qz1', chapterId: 'ch1', chapterName: 'Mozek' }]);
     sources.readable = new Map();
     const hidden = (await summary()).body;
-    expect(hidden.weakSpots[0]).toEqual({ quizId: 'qz1', quizName: 'Kvíz o mozku', percentage: 40 });
+    expect(hidden.weakSpots[0]).toEqual({ quizId: 'qz1', quizName: 'Kvíz o mozku', percentage: 40, passPercent: 60 });
     expect(hidden.recommendations).toEqual([]);
     expect(JSON.stringify(hidden)).not.toContain('Mozek"');
     sources.quizzesNow.set('qz1', { name: 'Kvíz o mozku', chapterId: null });
@@ -528,7 +565,9 @@ describe('AN-033 (S3): the average of a quiz only from 5 students, as a band, ne
     await completed('bart', 'qz1', 0.7);
     await cohort(3, 'qz1', [0.8]);
     let res = (await summary()).body;
-    expect(res.quizAverages).toEqual([{ quizId: 'qz1', quizName: 'Kvíz o mozku', own: 70, cohort: null }]);
+    expect(res.quizAverages).toEqual([
+      { quizId: 'qz1', quizName: 'Kvíz o mozku', own: 70, passPercent: 60, cohort: null },
+    ]);
     await cohort(1, 'qz1', [0.8], 10);
     res = (await summary()).body;
     expect(res.quizAverages[0].cohort).toBe(75);
@@ -577,7 +616,7 @@ describe('AN-033 (S3): the average of a quiz only from 5 students, as a band, ne
     await completed('bart', 'qz1', 0.4);
     await cohort(8, 'qz1', [0.5, 0.9]);
     const res = (await summary()).body;
-    expect(Object.keys(res.quizAverages[0]).sort()).toEqual(['cohort', 'own', 'quizId', 'quizName']);
+    expect(Object.keys(res.quizAverages[0]).sort()).toEqual(['cohort', 'own', 'passPercent', 'quizId', 'quizName']);
     expect(JSON.stringify(res)).not.toMatch(/rank|percentile|peer-/i);
     expectShape('LearningSummary', res);
   });

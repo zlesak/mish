@@ -99,6 +99,13 @@ export type AttemptSummary = AttemptTiming & {
   answeredCount: number;
   /** Výsledek uzavřeného pokusu; `null`, dokud pokus běží. */
   resultId?: Id | null;
+  /**
+   * Hranice splnění platná při zahájení pokusu (ASM-075); pozdější změna kvízu ji nemění. Server ji
+   * posílá vždy; bez hodnoty platí 60.
+   * @minimum 1
+   * @maximum 100
+   */
+  passPercent?: number;
 };
 
 /**
@@ -572,6 +579,13 @@ export type QuickQuizResult = EntityBase & {
    * @maximum 100
    */
   percentage: number;
+  /**
+   * Hranice splnění ze zahájení pokusu (ASM-075). Splněno je, když `totalScore * 100 >= passPercent *
+   * maxScore`. Server ji posílá vždy; bez hodnoty platí 60.
+   * @minimum 1
+   * @maximum 100
+   */
+  passPercent?: number;
 };
 
 /**
@@ -720,6 +734,12 @@ export interface StudentAttemptResult {
    */
   percentage: number;
   created: string;
+  /**
+   * Hranice splnění ze zahájení pokusu (ASM-075); bez hodnoty platí 60.
+   * @minimum 1
+   * @maximum 100
+   */
+  passPercent?: number;
 }
 
 export interface QuizResultStudent {
@@ -1502,6 +1522,12 @@ export type QuickQuiz = EntityBase & {
    */
   showCorrectAnswers: boolean;
   /**
+   * Kolik procent bodů je potřeba ke splnění (ASM-075). Server ho posílá vždy; bez hodnoty platí 60.
+   * @minimum 1
+   * @maximum 100
+   */
+  passPercent?: number;
+  /**
    * Počet otázek.
    * @minimum 0
    */
@@ -1837,6 +1863,13 @@ export interface QuizInput {
   /** Po odeslání ukázat studentům správné odpovědi (R47); editor předvyplní `false`. */
   showCorrectAnswers: boolean;
   /**
+   * Hranice splnění v procentech bodů, celé číslo (ASM-075; mimo rozsah `422 VALIDATION_FAILED`,
+   * `pointer /passPercent`). Bez hodnoty dostane nový kvíz 60 a upravovaný si nechá svou.
+   * @minimum 1
+   * @maximum 100
+   */
+  passPercent?: number;
+  /**
    * @minItems 1
    * @maxItems 100
    */
@@ -1977,7 +2010,7 @@ export type ListQuizResultStudentsParams = {
   quizId: Id;
   /**
    * Řazení: jméno studenta (bez ohledu na diakritiku a velikost písmen, SRC-008), čas nebo procenta posledního
-   * výsledku, procenta nejlepšího. Stejné hodnoty rozhodne `userId`.
+   * výsledku, nejlepší výsledek (splněný před nesplněným, pak procenta). Stejné hodnoty rozhodne `userId`.
    */
   sortBy?: ListQuizResultStudentsSortBy;
   /** Směr řazení. */
@@ -3052,7 +3085,8 @@ export const getListQuizResultStudentsUrl = (params: ListQuizResultStudentsParam
 };
 
 /**
- * Jeden řádek na studenta: počet pokusů, poslední a nejlepší výsledek (při shodě novější). Seskupuje tytéž pokusy,
+ * Jeden řádek na studenta: počet pokusů, poslední a nejlepší výsledek (splněný podle
+ * hranice svého pokusu před nesplněným, pak vyšší procenta, pak novější). Seskupuje tytéž pokusy,
  * které volajícímu vrací `listQuizResults`: stejná oprávnění a filtr (vlastní výsledky; učitel navíc kvízů, které
  * právě vlastní; správce všechny, čtení cizích se audituje), `403` za cizí kvíz nevzniká, výpis je prázdný.
  * `userName` je jen u jiných uživatelů. Jen pokusy studentů, jako přehled kvízu (ASM-060, AN-012). Pokusy jednoho
@@ -3101,7 +3135,8 @@ export type ListQuizResultStudentsQueryResult = NonNullable<Awaited<ReturnType<t
 export type ListQuizResultStudentsQueryError = Problem;
 
 /**
- * Jeden řádek na studenta: počet pokusů, poslední a nejlepší výsledek (při shodě novější). Seskupuje tytéž pokusy,
+ * Jeden řádek na studenta: počet pokusů, poslední a nejlepší výsledek (splněný podle
+ * hranice svého pokusu před nesplněným, pak vyšší procenta, pak novější). Seskupuje tytéž pokusy,
  * které volajícímu vrací `listQuizResults`: stejná oprávnění a filtr (vlastní výsledky; učitel navíc kvízů, které
  * právě vlastní; správce všechny, čtení cizích se audituje), `403` za cizí kvíz nevzniká, výpis je prázdný.
  * `userName` je jen u jiných uživatelů. Jen pokusy studentů, jako přehled kvízu (ASM-060, AN-012). Pokusy jednoho
@@ -3125,7 +3160,8 @@ export function useListQuizResultStudents<TData = Awaited<ReturnType<typeof list
   queryClient?: QueryClient,
 ): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * Jeden řádek na studenta: počet pokusů, poslední a nejlepší výsledek (při shodě novější). Seskupuje tytéž pokusy,
+ * Jeden řádek na studenta: počet pokusů, poslední a nejlepší výsledek (splněný podle
+ * hranice svého pokusu před nesplněným, pak vyšší procenta, pak novější). Seskupuje tytéž pokusy,
  * které volajícímu vrací `listQuizResults`: stejná oprávnění a filtr (vlastní výsledky; učitel navíc kvízů, které
  * právě vlastní; správce všechny, čtení cizích se audituje), `403` za cizí kvíz nevzniká, výpis je prázdný.
  * `userName` je jen u jiných uživatelů. Jen pokusy studentů, jako přehled kvízu (ASM-060, AN-012). Pokusy jednoho
@@ -3149,7 +3185,8 @@ export function useListQuizResultStudents<TData = Awaited<ReturnType<typeof list
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * Jeden řádek na studenta: počet pokusů, poslední a nejlepší výsledek (při shodě novější). Seskupuje tytéž pokusy,
+ * Jeden řádek na studenta: počet pokusů, poslední a nejlepší výsledek (splněný podle
+ * hranice svého pokusu před nesplněným, pak vyšší procenta, pak novější). Seskupuje tytéž pokusy,
  * které volajícímu vrací `listQuizResults`: stejná oprávnění a filtr (vlastní výsledky; učitel navíc kvízů, které
  * právě vlastní; správce všechny, čtení cizích se audituje), `403` za cizí kvíz nevzniká, výpis je prázdný.
  * `userName` je jen u jiných uživatelů. Jen pokusy studentů, jako přehled kvízu (ASM-060, AN-012). Pokusy jednoho
@@ -3165,7 +3202,8 @@ export function useListQuizResultStudents<TData = Awaited<ReturnType<typeof list
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 /**
- * Jeden řádek na studenta: počet pokusů, poslední a nejlepší výsledek (při shodě novější). Seskupuje tytéž pokusy,
+ * Jeden řádek na studenta: počet pokusů, poslední a nejlepší výsledek (splněný podle
+ * hranice svého pokusu před nesplněným, pak vyšší procenta, pak novější). Seskupuje tytéž pokusy,
  * které volajícímu vrací `listQuizResults`: stejná oprávnění a filtr (vlastní výsledky; učitel navíc kvízů, které
  * právě vlastní; správce všechny, čtení cizích se audituje), `403` za cizí kvíz nevzniká, výpis je prázdný.
  * `userName` je jen u jiných uživatelů. Jen pokusy studentů, jako přehled kvízu (ASM-060, AN-012). Pokusy jednoho

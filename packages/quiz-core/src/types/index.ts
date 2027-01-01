@@ -82,6 +82,8 @@ export interface Quiz {
   /** `null` = unlimited (R44). */
   readonly maxAttempts: number | null;
   readonly showCorrectAnswers: boolean;
+  /** Per cent of the points needed to pass, 1–100 (#1021); a quiz stored without it has `passPercentOf`'s 60. */
+  readonly passPercent?: number;
   readonly questions: readonly Question[];
 }
 
@@ -106,6 +108,7 @@ export interface QuizInput {
   readonly timeLimit?: number | null;
   readonly maxAttempts?: number | null;
   readonly showCorrectAnswers?: boolean;
+  readonly passPercent?: number;
   readonly questions: readonly QuestionInput[];
 }
 

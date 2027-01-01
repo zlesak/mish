@@ -39,6 +39,12 @@ const uids = (state: QuizDraftState) => state.draft.questions.map((q) => q.uid);
 const texture = () => ({ ...createQuestion('TEXTURE_CLICK'), uid: 't1' });
 
 describe('the start of the form', () => {
+  it('#1021: a restored copy without a pass limit takes the stored one', () => {
+    const { passPercent: _, ...old } = start().draft;
+    const restored = old as QuizDraftState['draft'];
+    expect(startDraft({ quiz: { ...stored, passPercent: 80 }, restored }).draft.passPercent).toBe('80');
+  });
+
   it('opens at the name and the settings, with nothing to take back', () => {
     expect([startDraft({}).current, start().current, start().undo]).toEqual([null, null, null]);
     const restored = { ...start().draft, name: 'Rozepsaný' };

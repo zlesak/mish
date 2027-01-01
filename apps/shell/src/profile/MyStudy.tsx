@@ -24,8 +24,6 @@ import styles from './MyStudy.module.css';
  * threshold is stated as a fact about the latest result and every list has a friendly empty state.
  */
 
-/** The server's weak-spot threshold (AN-031), named in the texts only; the API decides who is below it. */
-const WEAK_BELOW_PERCENT = 60;
 /** Tips shown in the compact block of the overview. */
 const COMPACT_TIPS = 3;
 
@@ -124,7 +122,9 @@ function WeakSpotItem({ spot }: { spot: WeakSpot }) {
     <Item
       name={spot.quizName}
       meta={[
-        t('weak.result', { percentage: format.percentage(spot.percentage, { wholeDown: true }) }),
+        t('weak.result', {
+          percentage: format.percentage(spot.percentage, { score: { passPercent: spot.passPercent ?? 60 } }),
+        }),
         areas && areas.length > 0 ? t('weak.areas', { areas: areas.join(', ') }) : null,
       ]
         .filter(Boolean)
@@ -142,7 +142,6 @@ function WeakSpotItem({ spot }: { spot: WeakSpot }) {
 export function StudyFull({ summary }: { summary: LearningSummary }) {
   const { t } = useTranslation('study');
   const format = useFormat();
-  const threshold = format.percentage(WEAK_BELOW_PERCENT);
   const readingId = useId();
   const tipsId = useId();
   const weakId = useId();
@@ -154,7 +153,7 @@ export function StudyFull({ summary }: { summary: LearningSummary }) {
     quizAverages.length === 0
       ? t('tips.emptyNone')
       : weakSpots.length === 0
-        ? t('tips.emptyGood', { threshold })
+        ? t('tips.emptyGood')
         : t('tips.emptyNoTip');
   return (
     <div className={styles.sections}>
@@ -179,7 +178,7 @@ export function StudyFull({ summary }: { summary: LearningSummary }) {
           <h3 id={weakId} className={styles.heading}>
             {t('weak.title')}
           </h3>
-          <p className={styles.hint}>{t('weak.intro', { threshold })}</p>
+          <p className={styles.hint}>{t('weak.intro')}</p>
           <ul className={dashboard.list}>
             {weakSpots.map((spot) => (
               <WeakSpotItem key={spot.quizId} spot={spot} />
@@ -251,7 +250,7 @@ export function StudyFull({ summary }: { summary: LearningSummary }) {
                         <span aria-hidden="true" className={styles.cellLabel}>
                           {t('results.own')}
                         </span>
-                        <span>{format.percentage(row.own, { wholeDown: true })}</span>
+                        <span>{format.percentage(row.own, { score: { passPercent: row.passPercent ?? 60 } })}</span>
                       </td>
                       <td role="cell" className={styles.number}>
                         <span aria-hidden="true" className={styles.cellLabel}>

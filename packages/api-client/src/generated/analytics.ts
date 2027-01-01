@@ -220,6 +220,12 @@ export interface WeakSpot {
   quizId: Id;
   quizName: string;
   percentage: Percentage;
+  /**
+   * Hranice splnění pokusu, podle které je výsledek posouzen (ASM-075); bez hodnoty platí 60.
+   * @minimum 1
+   * @maximum 100
+   */
+  passPercent?: number;
   chapterId?: Id;
   chapterName?: string;
   /**
@@ -285,6 +291,12 @@ export interface QuizAverage {
   quizName: string;
   own: Percentage;
   /**
+   * Hranice splnění posledního výsledku (ASM-075), pro jeho zaokrouhlení; bez hodnoty platí 60.
+   * @minimum 1
+   * @maximum 100
+   */
+  passPercent?: number;
+  /**
    * Průměr posledních výsledků všech studentů kvízu jako pásmo po 5 bodech (vedle vlastního přesného výsledku
    * se nevrací přesně); `null` při méně než 5 studentech (AN-033).
    */
@@ -298,7 +310,7 @@ export interface LearningSummary {
   /** Počty kapitol z postupu čtení (jen kapitoly, které student teď smí číst). */
   chapters: LearningSummaryChapters;
   /**
-   * Kvízy, jejichž poslední výsledek je pod 60 % (AN-031), od nejnižšího.
+   * Kvízy, jejichž poslední výsledek nesplnil hranici svého pokusu (AN-031, ASM-075), od nejnižšího.
    * @maxItems 20
    */
   weakSpots: WeakSpot[];

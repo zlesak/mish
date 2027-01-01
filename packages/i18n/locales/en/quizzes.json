@@ -122,7 +122,8 @@
       "created": "Created",
       "updated": "Updated",
       "pass": "To pass",
-      "passValue": "at least {percent}"
+      "passValue": "at least {percent}",
+      "passNext": "(new attempts at least {percent})"
     },
     "start": {
       "button": "Start the quiz",

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { SUBJECT_MAX_LENGTH, subjectSchema, type LastSave } from '@mish/service-kit';
-import type { Finding, Item, Question, Quiz } from '@mish/quiz-core';
+import { passPercentOf, type Finding, type Item, type Question, type Quiz } from '@mish/quiz-core';
 import { queryText } from '../../shared/query-text';
 import { queryValues } from '../../shared/query-values';
 
@@ -34,6 +34,8 @@ export interface QuizDocument {
   timeLimit: number;
   maxAttempts: number | null;
   showCorrectAnswers: boolean;
+  /** #1021: missing on a quiz stored without it = 60 (`passPercentOf`). */
+  passPercent?: number;
   questions: Question[];
   /** Derived (quizModelIds): models of the texture questions, distinct, in question order. */
   modelIds: string[];
@@ -92,6 +94,7 @@ export function toCoreQuiz(doc: QuizDocument): Quiz {
     timeLimit: doc.timeLimit,
     maxAttempts: doc.maxAttempts,
     showCorrectAnswers: doc.showCorrectAnswers,
+    passPercent: passPercentOf(doc.passPercent),
     questions: doc.questions,
   };
 }
@@ -114,6 +117,7 @@ export interface QuickQuizView {
   readonly timeLimit: number;
   readonly maxAttempts: number | null;
   readonly showCorrectAnswers: boolean;
+  readonly passPercent: number;
   readonly questionCount: number;
   readonly maxScore: number;
   readonly hasTextureQuestion: boolean;
@@ -139,6 +143,7 @@ export function toQuickView(doc: Omit<QuizDocument, 'questions'>): QuickQuizView
     timeLimit: doc.timeLimit,
     maxAttempts: doc.maxAttempts,
     showCorrectAnswers: doc.showCorrectAnswers,
+    passPercent: passPercentOf(doc.passPercent),
     questionCount: doc.questionCount,
     maxScore: doc.maxScore,
     hasTextureQuestion: doc.hasTextureQuestion,
@@ -303,6 +308,7 @@ export const quizInputSchema = z.object({
   timeLimit: z.number(),
   maxAttempts: z.number().nullable(),
   showCorrectAnswers: z.boolean(),
+  passPercent: z.number().optional(),
   questions: z.array(questionInput),
 });
 export type QuizInputShape = z.infer<typeof quizInputSchema>;

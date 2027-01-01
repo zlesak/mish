@@ -1,11 +1,10 @@
 import type { Db } from 'mongodb';
+import { PASS_PERCENT_DEFAULT } from '@mish/quiz-core';
 import type { Principal } from '@mish/service-kit';
 import type { StudentAnalyticsSources } from './me-sources';
 import { STATEMENTS_COLLECTION } from './statements';
 import { percentBand } from './study-impact';
 
-/** AN-031: a quiz is a weak spot when the student's LAST result of it is below this percentage. */
-export const WEAK_BELOW_PERCENT = 60;
 /** AN-033: the average of a quiz is shown only when at least this many students have a result of it. */
 export const COHORT_MIN_STUDENTS = 5;
 /** The contract's bounds (`LearningSummary`): quizzes looked at, weak spots, recommendations, areas per weak spot. */
@@ -28,6 +27,8 @@ export interface WeakSpot {
   quizId: string;
   quizName: string;
   percentage: number;
+  /** The limit the result was judged by (ASM-075). */
+  passPercent: number;
   chapterId?: string;
   chapterName?: string;
   areas?: LearningArea[];
@@ -39,6 +40,8 @@ export interface QuizAverage {
   quizId: string;
   quizName: string;
   own: number;
+  /** The limit of that result (ASM-075), for the rounding of `own`. */
+  passPercent: number;
   cohort: number | null;
 }
 export interface LearningSummary {
@@ -55,8 +58,8 @@ interface LastResult {
   q: { id: string; o: string; key?: string[] }[] | null;
 }
 
-/** The percentage of a result to two decimals, so the rule (AN-031) and the number shown agree. */
-const percentOf = (score: number): number => Math.round(score * 10_000) / 100;
+/** The percentage of a result, float noise aside unrounded, so the page rounds it once (ASM-045). */
+const percentOf = (score: number): number => Math.round(score * 1e11) / 1e9;
 
 /**
  * The student's own last result of every quiz they finished, newest first (at most MAX_QUIZZES). `k` is the pseudonym the
@@ -121,7 +124,7 @@ async function cohorts(
  * "Moje studium" (AN-6, R76): the caller's own summary. `k` is the caller's pseudonym (from their token, AN-030): the only
  * records read for the student are theirs. Rules, all of them pure choices over what the sources and the statements
  * say, no model (R76):
- *  - AN-031 weak spot = the last result of a quiz is below 60 %, lowest first; a chapter is recommended once, for its
+ *  - AN-031 weak spot = the last result of a quiz did not pass its attempt's limit (ASM-075), lowest first; a chapter is recommended once, for its
  *    weakest quiz, and so is an area of a model (#316);
  *  - AN-032 an area is named, and a "view area Y in model Z" recommendation made, ONLY for a result the caller may see
  *    the correct answers of (the sources decide that with the rule of the result itself, R47); otherwise only the
@@ -141,6 +144,13 @@ export async function myLearningSummary(
   const quizzes = await sources.quizzes(results.map((r) => r._id));
   const existing = results.filter((r) => quizzes.has(r._id));
 
+  // Each result is judged by the limit of its own attempt; one without a stored result as stored without a limit.
+  const verdicts = await sources.passedResults(
+    principal,
+    existing.flatMap((r) => (r.attempt === null ? [] : [{ quizId: r._id, attempt: r.attempt }])),
+  );
+  const passPercent = (r: LastResult) => verdicts.get(r._id)?.passPercent ?? PASS_PERCENT_DEFAULT;
+
   const cohort = await cohorts(
     db,
     existing.map((r) => r._id),
@@ -152,13 +162,14 @@ export async function myLearningSummary(
       quizId: r._id,
       quizName: quizzes.get(r._id)!.name,
       own: percentOf(r.score),
+      passPercent: passPercent(r),
       cohort: c !== undefined && c.n >= COHORT_MIN_STUDENTS ? percentBand(c.mean * 100) : null,
     };
   });
 
   const weak = existing
     .map((r) => ({ r, percentage: percentOf(r.score) }))
-    .filter((w) => w.percentage < WEAK_BELOW_PERCENT)
+    .filter((w) => !(verdicts.get(w.r._id)?.passed ?? w.percentage >= PASS_PERCENT_DEFAULT))
     .sort((a, b) => a.percentage - b.percentage || (a.r._id < b.r._id ? -1 : 1))
     .slice(0, MAX_WEAK_SPOTS);
 
@@ -226,6 +237,7 @@ export async function myLearningSummary(
       quizId: w.r._id,
       quizName: quiz.name,
       percentage: w.percentage,
+      passPercent: passPercent(w.r),
       ...(quiz.chapterId !== null && chapterName !== undefined ? { chapterId: quiz.chapterId, chapterName } : {}),
       ...(areas.length > 0 ? { areas } : {}),
     });
