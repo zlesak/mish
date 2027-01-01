@@ -42,7 +42,8 @@ import {
 import { permissionCheck, readableChapterFilter, type AccessCheck } from './access';
 import { ChapterLoader } from './chapter.loader';
 import { ChapterListing, type Shareable } from './chapter-listing';
-import { ChaptersService, type ChapterPublication } from './chapters.service';
+import type { ChapterPublication } from './chapter-publishing';
+import { ChaptersService } from './chapters.service';
 
 /** Query parameters: 400 REQUEST_INVALID naming the parameter (shape after authorization, like the body). */
 function parseQuery<S extends z.ZodType>(schema: S, raw: unknown): z.output<S> {

@@ -14,7 +14,8 @@ import {
 import { permissionCheck, type AccessCheck } from './access';
 import { collaboratorIdSchema, collaboratorInputSchema, type ChapterDocument, type CollaboratorInput } from './chapter';
 import { ChapterLoader } from './chapter.loader';
-import { ChaptersService, type ChapterCollaboratorView } from './chapters.service';
+import type { ChapterCollaboratorView } from './chapter-collaborators';
+import { ChaptersService } from './chapters.service';
 
 /** The permission of the collaborator writes, decided again in the write's transaction (T-B9-10). */
 export function collaboratorCheck(matrix: PermissionMatrix, principal: Principal): AccessCheck {
