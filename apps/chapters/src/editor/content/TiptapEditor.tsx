@@ -123,7 +123,8 @@ export function TiptapEditor({
     | Exclude<PartsNotice, null>
     // `at`: how many subchapters stood before it, where the way back is shown.
     | { kind: 'deleted'; name: string; at: number; doc: unknown }
-    | { kind: 'moved'; key: string; doc?: unknown }
+    // `back`: a move just taken back; its place is said and there is nothing to take back.
+    | { kind: 'moved'; key: string; doc: unknown; back?: boolean }
     | null
   >(null);
   const [deleting, setDeleting] = useState<{ part: Part; name: string } | null>(null);
@@ -403,6 +404,8 @@ export function TiptapEditor({
   const noticeText = () => {
     // By subchapter, what is not in sight is said; a move and a deletion are said in both ways of editing.
     if (!notice || (!byPart && notice.kind !== 'moved' && notice.kind !== 'deleted')) return null;
+    // A move or a deletion is said, as it is offered back, while the text is as it left it.
+    if ((notice.kind === 'moved' || notice.kind === 'deleted') && editor?.state.doc !== notice.doc) return null;
     if (notice.kind === 'added') return t('editor.parts.notice.added', { count: notice.count });
     if (notice.kind === 'merged') return t('editor.parts.notice.merged');
     if (notice.kind === 'deleted') return t('editor.parts.notice.deleted', { name: notice.name });
@@ -417,7 +420,7 @@ export function TiptapEditor({
   const run = (command: (chain: ReturnType<Editor['chain']>) => ReturnType<Editor['chain']>) =>
     editor ? command(editor.chain().focus()).run() : false;
   const takeBack =
-    (notice?.kind === 'deleted' || notice?.kind === 'moved') && editor?.state.doc === notice.doc
+    (notice?.kind === 'deleted' || (notice?.kind === 'moved' && !notice.back)) && editor?.state.doc === notice.doc
       ? () => {
           run((c) => c.undo());
           if (notice.kind !== 'moved') return;
@@ -425,7 +428,7 @@ export function TiptapEditor({
           // opened, and its place said. The button is gone, as after a deletion taken back.
           const part = partsOf(editor!.state.doc).find((p) => p.key === notice.key);
           if (part) openPart(editor!.view, part);
-          setNotice({ kind: 'moved', key: notice.key });
+          setNotice({ kind: 'moved', key: notice.key, doc: editor!.state.doc, back: true });
         }
       : undefined;
   // A move or a deletion is taken back at its row in the outline, unless that is a panel that is closed.

@@ -415,6 +415,46 @@ describe('the outline of the chapter (CH-060)', () => {
     expect(await within(row('b')).findByRole('button', { name: 'Vrátit zpět' })).toBeDefined();
   });
 
+  it.each([
+    ['by subchapter', true],
+    ['in the whole chapter', false],
+  ])('stops saying a deletion or a move with the first change of the text (%s)', async (_, start) => {
+    const user = userEvent.setup();
+    mount(start);
+    await ready();
+    await screen.findByRole('navigation', { name: 'Podkapitoly' });
+    const said = () =>
+      screen
+        .queryAllByRole('status')
+        .map((el) => el.textContent)
+        .join(' ');
+    const type = () =>
+      act(() => {
+        tiptap().commands.insertContent('x');
+      });
+    await choose(user, '2. Beta', 'Smazat podkapitolu');
+    expect(said()).toContain('Smazáno: 2. Beta');
+    // Brought back by the keyboard, not by the offer.
+    act(() => {
+      tiptap().commands.undo();
+    });
+    expect(said()).not.toContain('Smazáno');
+    expect(screen.queryByRole('button', { name: 'Vrátit zpět' })).toBeNull();
+
+    await choose(user, '2. Beta', /^Posunout nahoru/);
+    expect(said()).toContain('Přesunuto: 1. Beta');
+    type();
+    expect(said()).not.toContain('Přesunuto');
+    expect(screen.queryByRole('button', { name: 'Vrátit zpět' })).toBeNull();
+
+    // The typing went into the name of the moved one.
+    await choose(user, /^Možnosti: 1\. /, /^Posunout dolů/);
+    await user.click(button('Vrátit zpět'));
+    expect(said()).toMatch(/Přesunuto: 1\. /);
+    type();
+    expect(said()).not.toContain('Přesunuto');
+  });
+
   it('takes a move back at the moved row', async () => {
     const user = userEvent.setup();
     mount();

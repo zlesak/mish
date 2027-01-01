@@ -62,6 +62,11 @@ async function switchTo(page: Page, choice: Locator) {
   await choice.click();
   await panelGone(page);
 }
+/** axe finds nothing on the page as it is. */
+async function accessible(page: Page) {
+  const { violations } = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
+  expect(violations).toEqual([]);
+}
 /** Types at the end of the line with `text`. */
 async function typeAfter(page: Page, text: string, added: string) {
   await line(page, text).click();
@@ -115,11 +120,14 @@ for (const { name, width, height } of SIZES) {
       .toBeLessThanOrEqual(0);
     // axe looks at the page's end, where the bar covers nothing.
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-    await outline(page);
-    // The panel of a narrow window fades in: its colours are looked at once it is there.
-    await page.evaluate(() => Promise.allSettled(document.getAnimations().map((animation) => animation.finished)));
-    const { violations } = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
-    expect(violations).toEqual([]);
+    await accessible(page);
+    // The panel of a narrow window hides the page behind it: looked at apart. A wide window has no panel.
+    if (await page.locator('[data-outline-toggle]').isVisible()) {
+      await outline(page);
+      // It fades in: its colours are looked at once it is there.
+      await page.evaluate(() => Promise.allSettled(document.getAnimations().map((animation) => animation.finished)));
+      await accessible(page);
+    }
   });
 }
 
