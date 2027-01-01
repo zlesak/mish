@@ -16,7 +16,7 @@ import { createMaskWorker, TextureManager } from './TextureManager';
 import type {
   AuthHeaders,
   BackgroundSpec,
-  HighlightBase,
+  HighlightOptions,
   ModelSwitchResult,
   PartsTextureMode,
   ProgressCallback,
@@ -384,7 +384,11 @@ export class ThreeJSScene {
       // The frame comes after the switch below has taken the old model out, while the next one downloads.
       this.requestFrame();
       const result = await this.withSignal(signal, (linked) =>
-        this.modelManager.showModelById(modelId, (m) => this.placeModel(m), auth, this.progress, linked, textures),
+        this.modelManager.showModelById(modelId, (m) => this.placeModel(m), auth, {
+          onProgress: this.progress,
+          signal: linked,
+          textures,
+        }),
       );
       this.callbacks.onProgress?.(100, 'done');
       this.showTexture(result.lastSelectedTextureId);
@@ -450,16 +454,12 @@ export class ThreeJSScene {
         const replacing = model.hasOtherTexture(textureId);
         const auth = await this.getAuthHeaders();
         await this.withSignal(signal, (linked) =>
-          this.textureManager.addOtherTexture(
-            textureUrl,
-            textureId,
-            model,
-            auth,
-            this.textureProgress,
-            linked,
-            (next) => this.partsBlend?.prepare(next, textureId, linked),
-            (map) => this.partsBlend?.sourceOf(map),
-          ),
+          this.textureManager.addOtherTexture(textureUrl, textureId, model, auth, {
+            onProgress: this.textureProgress,
+            signal: linked,
+            ready: (next) => this.partsBlend?.prepare(next, textureId, linked),
+            sourceOf: (map) => this.partsBlend?.sourceOf(map),
+          }),
         );
         // The blend takes the new file's coverage, and the frame shows it (#805).
         if (replacing) {
@@ -536,9 +536,7 @@ export class ThreeJSScene {
     textureId: string | null,
     maskColor: string | null,
     opacity = 0.5,
-    correct: { textureId: string; color: string } | null = null,
-    base: HighlightBase = 'main',
-    keepView = false,
+    { correct = null, base = 'main', keepView = false }: HighlightOptions = {},
   ): Promise<void> {
     if (!this.holds(modelId)) return;
 
@@ -560,11 +558,13 @@ export class ThreeJSScene {
           selected ? textureId : (correct?.textureId ?? ''),
           selected ? maskColor : null,
           () => this.render(),
-          opacity,
-          correct,
-          base,
-          selected || correct ? this.areaFocus.view() : null,
-          this.abort.signal,
+          {
+            opacity,
+            correct,
+            base,
+            view: selected || correct ? this.areaFocus.view() : null,
+            signal: this.abort.signal,
+          },
         );
       } finally {
         // Nothing drawn over a new main texture: the old one does not stay on screen (#805).

@@ -339,7 +339,15 @@ describe('ModelManager: cancelled while the OBJ reader downloads (#808)', () => 
     internals(manager).modelSourceCache.set('model-1', source('/models/model.obj'));
     const stop = new AbortController();
     const progress = vi.fn();
-    const shown = manager.showModelById('model-1', () => undefined, {}, progress, stop.signal);
+    const shown = manager.showModelById(
+      'model-1',
+      () => undefined,
+      {},
+      {
+        onProgress: progress,
+        signal: stop.signal,
+      },
+    );
     await vi.waitFor(() => expect(progress).toHaveBeenCalledWith(50, 'parsing-model'));
 
     stop.abort();
