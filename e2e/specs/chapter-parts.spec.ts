@@ -260,6 +260,15 @@ test('a block added at either edge stays in the shown subchapter, under its head
   await expect(line(page, 'Dva hrboly.')).toBeHidden();
 });
 
+/** The shown second subchapter emptied by the editor's own "select all", its empty line taken away too. */
+async function emptySecond(page: Page) {
+  await line(page, 'Tělo je prohnuté').click();
+  await page.keyboard.press('ControlOrMeta+a');
+  await page.keyboard.press('Backspace');
+  await page.keyboard.press('Backspace');
+  await expect(editorBox(page).locator('[data-bid="e2"] + [data-bid="e3"]')).toHaveCount(1);
+}
+
 /** Pastes HTML at the caret (Firefox hands over an empty clipboard when it comes in the event's options). */
 const paste = (page: Page, html: string) =>
   page.evaluate((content) => {
@@ -362,12 +371,8 @@ test('a click under the name of an empty subchapter gives its line', tags, async
   // what it selects right after another click differs between browsers and systems.
   await byPart(page).click();
   await choose(page, row(2));
-  await line(page, 'Tělo je prohnuté').click();
-  await page.keyboard.press('ControlOrMeta+a');
-  await page.keyboard.press('Backspace');
-  await page.keyboard.press('Backspace');
+  await emptySecond(page);
   const name = editorBox(page).locator('[data-bid="e2"]');
-  await expect(editorBox(page).locator('[data-bid="e2"] + [data-bid="e3"]')).toHaveCount(1);
   for (const view of [whole, byPart]) {
     await view(page).click();
     if (view === byPart) await choose(page, row(2));
@@ -405,6 +410,56 @@ test('a click under the name of an empty subchapter gives its line', tags, async
   await page.keyboard.type('dvakrát');
   await expect(name).toHaveText(own.subchapters[1]!);
   await expect(nextName(page)).toHaveText(own.subchapters[2]!);
+});
+
+test('a press for the menu under an empty subchapter selects nothing of the next name', tags, async ({ page }) => {
+  await openEditor(page, `/chapters/${own.id}/edit`);
+  await byPart(page).click();
+  await choose(page, row(2));
+  await emptySecond(page);
+  const name = editorBox(page).locator('[data-bid="e2"]');
+  for (const view of [whole, byPart]) {
+    await view(page).click();
+    if (view === byPart) await choose(page, row(2));
+    // Ctrl+click opens the menu on a Mac; elsewhere it is a click, as Shift+click is everywhere.
+    for (const press of [{ button: 'right' }, { modifiers: ['Control'] }, { modifiers: ['Shift'] }] as const) {
+      await name.click();
+      await name.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+      const box = (await name.boundingBox())!;
+      const [x, y] = [box.x + 40, box.y + box.height + 4];
+      if ('button' in press) await page.mouse.click(x, y, press);
+      else {
+        await page.keyboard.down(press.modifiers[0]);
+        await page.mouse.click(x, y);
+        await page.keyboard.up(press.modifiers[0]);
+      }
+      await page.keyboard.press('Escape');
+      await page.keyboard.type('řádek');
+      await expect(line(page, 'řádek')).toHaveText('řádek');
+      await expect(nextName(page)).toHaveText(own.subchapters[2]!);
+      await page.keyboard.press('ControlOrMeta+z');
+      await expect(line(page, 'řádek')).toHaveCount(0);
+    }
+  }
+});
+
+test('a subchapter without text moves as a whole when its name is cut', tags, async ({ page }) => {
+  await openEditor(page, `/chapters/${own.id}/edit`);
+  await byPart(page).click();
+  await choose(page, row(2));
+  await emptySecond(page);
+  await whole(page).click();
+  const name = (text: string) => editorBox(page).getByRole('heading', { name: text });
+  await name(own.subchapters[1]!).click();
+  await page.keyboard.press('Home');
+  await page.keyboard.press('Shift+End');
+  await page.keyboard.press('ControlOrMeta+x');
+  await expect(editorBox(page).getByRole('heading')).toHaveCount(2);
+  await name(own.subchapters[0]!).click();
+  await page.keyboard.press('Home');
+  await page.keyboard.press('ControlOrMeta+v');
+  await expect(name(own.subchapters[1]!)).toHaveAttribute('data-bid', 'e2');
+  await expect(editorBox(page).getByRole('heading')).toHaveCount(3);
 });
 
 test('a name copied and pasted further down takes the typing', tags, async ({ page }) => {
