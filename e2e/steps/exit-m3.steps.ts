@@ -555,8 +555,10 @@ When('učitelka {string} kvíz smaže', async ({ page, context, exit }, user: Te
   await settle(page);
   await expect(h1(page)).toHaveText(exit.name);
   await page.getByRole('button', { name: q.detail.teacher.delete, exact: true }).click();
-  const dialog = page.getByRole('alertdialog', { name: q.detail.teacher.deleteDialog.title });
-  await dialog.getByRole('button', { name: q.detail.teacher.delete, exact: true }).click();
+  const dialog = page.getByRole('alertdialog', {
+    name: q.detail.teacher.deleteDialog.title.replace('{name}', exit.name),
+  });
+  await dialog.getByRole('button', { name: q.detail.teacher.deleteDialog.confirm, exact: true }).click();
   await expect(dialog).toBeHidden();
   exit.deleted = true;
   const alice = await apiAs(user);
@@ -606,7 +608,7 @@ Then(
     await withPage(browser, teacher, async (page) => {
       await page.goto('/help/quiz-create');
       await settle(page);
-      await expect(h1(page)).toHaveText('Vytvořit kvíz');
+      await expect(h1(page)).toHaveText('Nový kvíz');
       await expect(page.locator('ol li').first()).toBeVisible();
       for (const picture of await page.locator('figure img').all()) {
         await picture.scrollIntoViewIfNeeded();

@@ -737,7 +737,11 @@ When('v editoru kapitoly C zvolí Smazat kapitolu', async ({ page, pv1 }) => {
   await page.getByRole('button', { name: texts.chapters.editor.actions.delete }).click();
 });
 
-const deleteDialog = (page: Page) => page.getByRole('alertdialog', { name: texts.chapters.editor.deleteDialog.title });
+// The title asks about the chapter by its name: "Smazat kapitolu „X“?".
+const deleteDialog = (page: Page) =>
+  page.getByRole('alertdialog', {
+    name: new RegExp(`^${texts.chapters.editor.deleteDialog.title.split('{name}')[0]}`),
+  });
 
 Then(
   'dialog smazání jmenuje navázaný kvíz, řekne, že se odpojí a zůstane, a že se smaže i historie',
@@ -750,7 +754,7 @@ Then(
     if (!one) throw new Error(`no "one" branch in ${d.quizzes}`);
     await expect(dialog).toContainText(one.replace('#', '1'));
     await expect(dialog.getByText(pv1.deleting!.quiz.name)).toBeVisible();
-    await expect(dialog.getByText(d.history)).toBeVisible();
+    await expect(dialog.getByText(d.goes.text)).toBeVisible();
   },
 );
 

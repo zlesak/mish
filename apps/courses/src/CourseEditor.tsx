@@ -23,11 +23,12 @@ import {
   type CourseInput,
 } from '@mish/api-client/courses';
 import { usePartialNote, useTranslation } from '@mish/i18n';
+import { DeleteDialog } from '@mish/remote-kit/delete-dialog';
 import { LeaveGuardDialog, useIsOpen, useLeaveGuard } from '@mish/ui/leave-guard';
 import { SaveBar } from '@mish/ui/save-bar';
 import type { RemoteAppProps } from '@mish/mf-config/contract';
 import { Button, linkButtonClass } from '@mish/ui/button';
-import { Notification, usePageRetryFocus, LazySection, lazyRetry, LazyDialog } from '@mish/ui/notification';
+import { Notification, usePageRetryFocus, LazySection, lazyRetry } from '@mish/ui/notification';
 import { Select } from '@mish/ui/select';
 import { Skeleton } from '@mish/ui/skeleton';
 import { failureKind, StatePage } from '@mish/remote-kit/state-page';
@@ -182,6 +183,13 @@ const valuesOf = (course: Course | null): Values => ({
   chapterIds: toItems(course).map((c) => c.chapterId),
   ownerIds: course?.ownerIds ?? [],
 });
+
+/** What the save button does, said by the stored state and the chosen one (NAV-028). */
+function SaveWords({ stored, chosen }: { stored: Values['state'] | undefined; chosen: Values['state'] }) {
+  const { t } = useTranslation('courses');
+  if (stored === 'published') return t('editor.save');
+  return chosen === 'published' ? t('editor.publish') : t('editor.saveDraft');
+}
 
 /** A failed save as the user's sentences: field errors (422 `errors[]`, 400 on `/ownerIds`), lost answers. */
 function useSaveErrors() {
@@ -570,7 +578,7 @@ function EditorForm({
             more={[{ ...backAction, inMenu: !backStays }, ...(course?.id ? [openAction(course.id)] : [])]}
           >
             <Button type="submit" isPending={busy && !deleting} pendingLabel={t('editor.pending')}>
-              {editing ? t('editor.save') : t('editor.create')}
+              <SaveWords stored={stored?.state} chosen={state} />
             </Button>
           </SaveBar>
         </form>
@@ -634,30 +642,18 @@ function EditorForm({
         }}
       />
 
-      <LazyDialog
+      <DeleteDialog
         isOpen={deleting}
-        onOpenChange={(open) => !open && setDeleting(false)}
-        role="alertdialog"
-        title={t('editor.delete.title')}
-        closeLabel={t('editor.delete.close')}
-        actions={() => (
-          <>
-            <Button variant="secondary" onPress={() => setDeleting(false)}>
-              {t('editor.delete.cancel')}
-            </Button>
-            <Button
-              isPending={busy && deleting}
-              pendingLabel={t('editor.delete.pending')}
-              onPress={() => void removal.run(remove)}
-            >
-              {t('editor.delete.confirm')}
-            </Button>
-          </>
-        )}
+        onClose={() => setDeleting(false)}
+        title={t('editor.delete.title', { name: course?.name ?? '' })}
+        confirmLabel={t('editor.delete.confirm')}
+        isPending={busy && deleting}
+        onConfirm={() => void removal.run(remove)}
+        goes={[t('editor.delete.goes.course')]}
+        stays={[t('editor.delete.stays.chapters'), t('editor.delete.stays.results')]}
       >
-        <p>{t('editor.delete.text', { name: course?.name ?? '' })}</p>
         {deleteError ? <p role="alert">{deleteError}</p> : null}
-      </LazyDialog>
+      </DeleteDialog>
 
       <LeaveGuardDialog
         isOpen={guard.pending !== null}

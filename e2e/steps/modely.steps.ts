@@ -129,7 +129,7 @@ Then('server jí publikování odmítne s hláškou {string}', async ({ page, mo
 // PV-14 (#296, MOD-034): the orientation in the real edit form; what the server stored is read through the API as alice.
 async function saveEdit(page: Page, name: string) {
   const saved = page.waitForResponse((r) => r.request().method() === 'PUT' && /\/api\/models\/[^/]+$/.test(r.url()));
-  await page.getByRole('button', { name: texts.models.form.save, exact: true }).click();
+  await page.getByRole('button', { name: texts.models.form.saveDraft, exact: true }).click();
   expect((await saved).status()).toBe(202);
   await expect(h1(page)).toHaveText(name, { timeout: 60_000 });
 }

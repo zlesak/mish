@@ -21,4 +21,4 @@ Požadavek: Exit M2
     Pak vznikne koncept importované kapitoly, který student "bart" nevidí
     Když správkyně "carol" předá kapitolu učitelce "dana"
     Pak učitelka "dana" kapitolu může upravit a učitelka "alice" už ne
-    A dokumentace ukáže návod "Vytvořit kapitolu" učitelce "alice" a studentovi "bart" ne
+    A dokumentace ukáže návod "Nová kapitola" učitelce "alice" a studentovi "bart" ne

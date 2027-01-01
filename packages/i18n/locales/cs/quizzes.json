@@ -14,7 +14,7 @@
     "about": "Nemáte univerzitní účet? Pro koho je MISH"
   },
   "list": {
-    "create": "Vytvořit kvíz",
+    "create": "Nový kvíz",
     "count": "{count, plural, =0 {Žádný kvíz} one {# kvíz} few {# kvízy} other {# kvízů}}",
     "counting": "Počítám kvízy…",
     "range": "Zobrazeno {from, number}–{to, number} z {total, number}",
@@ -148,7 +148,7 @@
         "published": "Publikováno",
         "draft": "Koncept"
       },
-      "edit": "Upravit",
+      "edit": "Upravit kvíz",
       "results": "Výsledky studentů",
       "publish": "Publikovat",
       "publishing": "Publikuji…",
@@ -156,11 +156,10 @@
       "unpublish": "Zrušit publikování",
       "unpublishing": "Ruším publikování…",
       "unpublished": "Publikování kvízu „{name}“ je zrušeno",
-      "delete": "Smazat",
+      "delete": "Smazat kvíz",
       "deleting": "Mažu…",
       "deleted": "Kvíz „{name}“ byl smazán. Výsledky studentů zůstaly zachované.",
       "close": "Zavřít",
-      "cancel": "Zrušit",
       "actionFailed": "Akci se nepodařilo provést",
       "reloaded": "Kvíz jsme načetli znovu, zkontrolujte ho a akci proveďte znovu.",
       "unpublishDialog": {
@@ -169,8 +168,16 @@
         "keep": "Ponechat publikovaný"
       },
       "deleteDialog": {
-        "title": "Smazat kvíz",
-        "text": "Opravdu chcete smazat kvíz „{name}“? Kvíz už nepůjde spustit. Výsledky studentů zůstanou čitelné."
+        "title": "Smazat kvíz „{name}“?",
+        "confirm": "Smazat kvíz",
+        "goes": {
+          "quiz": "Kvíz i s otázkami; nový pokus už nepůjde spustit"
+        },
+        "stays": {
+          "results": "Výsledky studentů",
+          "attempts": "Rozběhnuté pokusy půjde dokončit",
+          "content": "Modely a kapitola kvízu"
+        }
       },
       "modelNotPublished": {
         "title": "Kvíz nelze publikovat",

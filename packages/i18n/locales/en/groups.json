@@ -75,7 +75,7 @@
       "title": "Name and description",
       "name": "Group name",
       "description": "Description (optional)",
-      "submit": "Save",
+      "submit": "Save changes",
       "pending": "Saving",
       "required": "Enter a group name.",
       "done": "The group is saved.",
@@ -96,13 +96,17 @@
     },
     "delete": {
       "button": "Delete group",
-      "title": "Delete the group?",
-      "text": "The group {name} is deleted together with its join code. Students who had access to courses and chapters only through this group will no longer see them. Results stay.",
+      "title": "Delete the group “{name}”?",
       "confirm": "Delete group",
-      "cancel": "Keep it",
-      "close": "Close",
-      "pending": "Deleting",
-      "done": "The group is deleted."
+      "done": "The group is deleted.",
+      "goes": {
+        "group": "The group with its list of members and its join code",
+        "access": "Access to courses and chapters where students had it only through the group"
+      },
+      "stays": {
+        "content": "Courses and chapters",
+        "results": "Students' accounts and results"
+      }
     },
     "members": {
       "title": "Members",

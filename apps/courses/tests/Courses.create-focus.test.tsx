@@ -71,7 +71,7 @@ async function open() {
 }
 const created = async () => {
   await act(async () => release());
-  await screen.findByRole('button', { name: t('editor.save') });
+  await screen.findByRole('button', { name: t('editor.saveDraft') });
   await waitFor(() => expect(window.location.pathname).toBe('/courses/NEW/edit'));
 };
 

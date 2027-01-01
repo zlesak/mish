@@ -227,7 +227,7 @@ const fileInput = () => document.querySelector<HTMLInputElement>('input[type="fi
 const button = (key: string) => screen.findByRole('button', { name: t(key) });
 const said = (key: string) => screen.findByText(t(key), { selector: '[data-picture-state]' });
 const draft = () => button('form.saveDraft');
-const save = () => button('form.save');
+const save = () => button('form.saveDraft');
 
 async function newModel() {
   const user = userEvent.setup();
@@ -612,7 +612,7 @@ describe('a save and the picture, when something goes wrong', () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     await user.click(await save());
     await user.click(screen.getByRole('link', { name: 'Informace' }));
-    await user.click(await screen.findByRole('button', { name: t('form.leave.leave') }));
+    await user.click(await screen.findByRole('button', { name: i18n.t('common:save.leave.leave') }));
     await act(() => vi.advanceTimersByTimeAsync(6_000));
     expect(toasts()).toContain(t('form.left.notSaved'));
     expect(puts()).toHaveLength(0);

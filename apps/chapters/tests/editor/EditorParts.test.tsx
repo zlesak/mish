@@ -137,7 +137,7 @@ describe('DeleteChapterDialog', () => {
   it('says how many more quizzes there are only when the list does not name them all', async () => {
     show(<DeleteChapterDialog {...props} />);
     expect(await screen.findByText('Druhý kvíz')).toBeTruthy();
-    expect(screen.getAllByRole('listitem')).toHaveLength(2);
+    expect(screen.getByText('Druhý kvíz').closest('ul')!.children).toHaveLength(2);
     cleanup();
     quizzes.total = 5;
     show(<DeleteChapterDialog {...props} />);

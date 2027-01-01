@@ -334,7 +334,7 @@ describe('#244 editing keeps the stored files', () => {
     const name = screen.getByRole('textbox', { name: t('form.name') });
     await user.clear(name);
     await user.type(name, 'Femur 2');
-    await user.click(screen.getByRole('button', { name: t('form.save') }));
+    await user.click(screen.getByRole('button', { name: t('form.saveDraft') }));
     await waitFor(() => expect(sent('PUT', '/api/models/m9')).toHaveLength(1));
     expect(sent('PUT', '/api/models/m9')[0]!.body).not.toHaveProperty('files');
     expect(sent('POST', '/api/models/m9/impact')).toHaveLength(0);
@@ -344,7 +344,7 @@ describe('#244 editing keeps the stored files', () => {
     const again = await openEdit();
     await again.upload(fileInput(), jpg('femur.1001-parts2.jpg'));
     await allClean(1);
-    await again.click(screen.getByRole('button', { name: t('form.save') }));
+    await again.click(screen.getByRole('button', { name: t('form.saveDraft') }));
     await waitFor(() => expect(sent('PUT', '/api/models/m9')).toHaveLength(1));
     const files = (
       sent('PUT', '/api/models/m9')[0]!.body as {
@@ -358,7 +358,7 @@ describe('#244 editing keeps the stored files', () => {
     expect((sent('POST', '/api/models/m9/impact')[0]!.body as { files: unknown }).files).toEqual(files);
   });
 
-  it.each(['form.save', 'form.publish'])(
+  it.each(['form.saveDraft', 'form.publish'])(
     'once the impact of "%s" is known, its button says that it saves (#764)',
     async (name) => {
       const user = await openEdit();
@@ -410,7 +410,7 @@ describe('#244 editing keeps the stored files', () => {
       screen.getAllByText(t('check.UNPLACED_CSV_FOR_MAIN_TEXTURE', { file: 'femur.1001-parts1.csv' }), { exact: false })
         .length,
     ).toBeGreaterThan(0);
-    await user.click(screen.getByRole('button', { name: t('form.save') }));
+    await user.click(screen.getByRole('button', { name: t('form.saveDraft') }));
     expect(screen.getByRole('alert').textContent).toContain(t('form.blocked'));
     expect(sent('PUT', '/api/models/m9')).toHaveLength(0);
   });
@@ -423,7 +423,7 @@ describe('#244 editing keeps the stored files', () => {
     });
     await user.click(within(dialog).getByRole('button', { name: t('conflict.replace') }));
     await allClean(1);
-    await user.click(screen.getByRole('button', { name: t('form.save') }));
+    await user.click(screen.getByRole('button', { name: t('form.saveDraft') }));
     await waitFor(() => expect(sent('PUT', '/api/models/m9')).toHaveLength(1));
     const tree = (sent('PUT', '/api/models/m9')[0]!.body as { files: { relatedFiles: Node[] } }).files;
     expect(tree.relatedFiles.map((n) => [n.name, n.fileSenseType, n.relatedFiles?.map((c) => c.uploadId)])).toEqual([
@@ -439,7 +439,7 @@ describe('#244 editing keeps the stored files', () => {
     await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: t('conflict.replace') }));
     await allClean(1);
     expect((mainRadio('Povrch.jpg') as HTMLInputElement).checked).toBe(true);
-    await user.click(screen.getByRole('button', { name: t('form.save') }));
+    await user.click(screen.getByRole('button', { name: t('form.saveDraft') }));
     await waitFor(() => expect(sent('PUT', '/api/models/m9')).toHaveLength(1));
     const tree = (sent('PUT', '/api/models/m9')[0]!.body as { files: { relatedFiles: Node[] } }).files;
     expect(tree.relatedFiles[0]).toMatchObject({ name: 'Povrch', fileSenseType: 'MAIN_TEXTURE' });
@@ -458,7 +458,7 @@ describe('#244 editing keeps the stored files', () => {
     return user;
   }
   async function savedAreas(user: ReturnType<typeof userEvent.setup>) {
-    await user.click(screen.getByRole('button', { name: t('form.save') }));
+    await user.click(screen.getByRole('button', { name: t('form.saveDraft') }));
     await waitFor(() => expect(sent('PUT', '/api/models/m9')).toHaveLength(1));
     const tree = (sent('PUT', '/api/models/m9')[0]!.body as { files: { relatedFiles: Node[] } }).files;
     expect(tree.relatedFiles).toHaveLength(2);
@@ -507,7 +507,7 @@ describe('#244 editing keeps the stored files', () => {
       expect(screen.getByRole('list', { name: t('form.group.textures') }).textContent).toContain('femur.1001-parts1');
       const name = screen.getByRole('textbox', { name: t('form.name') });
       await user.type(name, ' 2');
-      await user.click(screen.getByRole('button', { name: t('form.save') }));
+      await user.click(screen.getByRole('button', { name: t('form.saveDraft') }));
       await waitFor(() => expect(sent('PUT', '/api/models/m9')).toHaveLength(1));
       // The stored tree again: nothing about the files is sent.
       expect(sent('PUT', '/api/models/m9')[0]!.body).not.toHaveProperty('files');
@@ -522,7 +522,7 @@ describe('#244 editing keeps the stored files', () => {
     await allClean(1);
     await user.click(removeButton('femur.1001-parts1.jpg'));
     await user.type(screen.getByRole('textbox', { name: t('form.name') }), ' 2');
-    await user.click(screen.getByRole('button', { name: t('form.save') }));
+    await user.click(screen.getByRole('button', { name: t('form.saveDraft') }));
     await waitFor(() => expect(sent('PUT', '/api/models/m9')).toHaveLength(1));
     expect(sent('PUT', '/api/models/m9')[0]!.body).not.toHaveProperty('files');
   });
@@ -548,7 +548,7 @@ describe('#244 editing keeps the stored files', () => {
     ['Úpony', ['s-parts1', ['s-csv1']]],
   ];
   async function savedTextures(user: ReturnType<typeof userEvent.setup>) {
-    await user.click(screen.getByRole('button', { name: t('form.save') }));
+    await user.click(screen.getByRole('button', { name: t('form.saveDraft') }));
     await waitFor(() => expect(sent('PUT', '/api/models/m9')).toHaveLength(1));
     const tree = (sent('PUT', '/api/models/m9')[0]!.body as { files: { relatedFiles: Node[] } }).files;
     return tree.relatedFiles.map((n) => [n.name, [n.uploadId, n.relatedFiles?.map((c) => c.uploadId)]]);
@@ -597,7 +597,7 @@ describe('#244 editing keeps the stored files', () => {
       await blocked(1);
       await user.click(removeButton('jiny.obj'));
       await user.type(name, ' 2');
-      await user.click(screen.getByRole('button', { name: t('form.save') }));
+      await user.click(screen.getByRole('button', { name: t('form.saveDraft') }));
       await waitFor(() => expect(sent('PUT', `/api/models/${id}`)).toHaveLength(1));
       // Also a GLB that keeps its own texture: the stored tree again, nothing about the files is sent.
       expect(sent('PUT', `/api/models/${id}`)[0]!.body).not.toHaveProperty('files');
@@ -653,7 +653,7 @@ describe('#244 editing keeps the stored files', () => {
     const [first, second] = screen.getAllByRole('radio') as HTMLInputElement[];
     expect(first!.checked).toBe(true);
     await user.click(second!);
-    await user.click(screen.getByRole('button', { name: t('form.save') }));
+    await user.click(screen.getByRole('button', { name: t('form.saveDraft') }));
     await waitFor(() => expect(sent('PUT', '/api/models/m8')).toHaveLength(1));
     const tree = (
       sent('PUT', '/api/models/m8')[0]!.body as {
@@ -698,7 +698,7 @@ describe('#244 editing keeps the stored files', () => {
     expect(screen.getAllByRole('radio').length).toBeGreaterThan(1);
     // The first texture (with areas) cannot be the main one: the teacher picks one without a CSV.
     await user.click(screen.getAllByRole('radio')[1]!);
-    await user.click(screen.getByRole('button', { name: t('form.save') }));
+    await user.click(screen.getByRole('button', { name: t('form.saveDraft') }));
     await waitFor(() => expect(sent('PUT', '/api/models/m8')).toHaveLength(1));
     const tree = (sent('PUT', '/api/models/m8')[0]!.body as { files: { relatedFiles: { fileSenseType: string }[] } })
       .files;
@@ -720,7 +720,7 @@ describe('#244 editing keeps the stored files', () => {
     expect(screen.queryByRole('textbox', { name: t('file.textureName', { name: 'pozadi.jpg' }) })).toBeNull();
     await user.clear(name);
     await user.type(name, 'Femur GLB');
-    await user.click(screen.getByRole('button', { name: t('form.save') }));
+    await user.click(screen.getByRole('button', { name: t('form.saveDraft') }));
     await waitFor(() => expect(sent('PUT', '/api/models/m8')).toHaveLength(1));
     expect(sent('PUT', '/api/models/m8')[0]!.body).not.toHaveProperty('files');
     expect(sent('POST', '/api/models/m8/impact')).toHaveLength(0);
@@ -746,7 +746,7 @@ describe('a stored picture replaced in the form names it (replacesUploadId)', ()
     await allClean(1);
   }
   const save = async (user: ReturnType<typeof userEvent.setup>) => {
-    await user.click(screen.getByRole('button', { name: t('form.save') }));
+    await user.click(screen.getByRole('button', { name: t('form.saveDraft') }));
     await waitFor(() => expect(sent('PUT', '/api/models/m9')).toHaveLength(1));
     return sent('PUT', '/api/models/m9')[0]!.body;
   };
@@ -785,7 +785,7 @@ describe('a stored picture replaced in the form names it (replacesUploadId)', ()
       operation: { id: 'chk', kind: 'file-check', state: 'succeeded', created: 'x', result: { uploadId: 'u-second' } },
     } as never);
     await replaceBy(user, 'oblasti.jpg');
-    await user.click(screen.getByRole('button', { name: t('form.save') }));
+    await user.click(screen.getByRole('button', { name: t('form.saveDraft') }));
     await waitFor(() => expect(sent('PUT', '/api/models/m9')).toHaveLength(2));
     const second = replacing(sent('PUT', '/api/models/m9')[1]!.body);
     expect(second).toEqual([['u-second', 'u-oblasti.jpg']]);
@@ -819,7 +819,7 @@ describe('after a save the form stays on: what it holds as stored is what the se
     ...((node.relatedFiles ?? []) as (typeof node)[]).flatMap(uploadIds),
   ];
   const lastSent = async (user: ReturnType<typeof userEvent.setup>) => {
-    await user.click(screen.getByRole('button', { name: t('form.save') }));
+    await user.click(screen.getByRole('button', { name: t('form.saveDraft') }));
     await waitFor(() => expect(sent('PUT', '/api/models/m9')).toHaveLength(2));
     return uploadIds((sent('PUT', '/api/models/m9')[1]!.body as { files: { uploadId: string } }).files as never);
   };
@@ -920,7 +920,7 @@ describe('a save that leaves the form open, or ends unknown', () => {
   const toasted = (title: string) =>
     waitFor(() => expect(vi.mocked(showToast).mock.calls.map(([toast]) => toast.title)).toContain(title));
   const pressSave = (user: ReturnType<typeof userEvent.setup>) =>
-    user.click(screen.getByRole('button', { name: t('form.save') }));
+    user.click(screen.getByRole('button', { name: t('form.saveDraft') }));
   const puts = () => sent('PUT', '/api/models/m9');
 
   /** A save without an answer whose model cannot be read either. */
@@ -1221,7 +1221,7 @@ describe('a file the save names is not the model’s any more', () => {
     return user;
   }
   const press = (user: ReturnType<typeof userEvent.setup>) =>
-    user.click(screen.getByRole('button', { name: t('form.save') }));
+    user.click(screen.getByRole('button', { name: t('form.saveDraft') }));
   const conflictShown = () => screen.findByRole('alertdialog', { name: t('conflict.title') });
 
   it.each([
@@ -1592,7 +1592,7 @@ describe('a picked file that is still being checked (#732)', () => {
     await user.upload(fileInput(), picked.file);
     return { user, ...picked };
   }
-  const save = () => screen.getByRole('button', { name: t('form.save') }) as HTMLButtonElement;
+  const save = () => screen.getByRole('button', { name: t('form.saveDraft') }) as HTMLButtonElement;
   const reloadAsks = () => !window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
 
   it('is in the list at once; saving and leaving treat it as an upload under way', async () => {
@@ -2099,7 +2099,7 @@ describe('#921 a file added under the name of a refused or failed one takes its 
     await user.upload(fileInput(), jpg('femur.1001-parts1.jpg'));
     await allClean(1);
     noQuestion();
-    await user.click(screen.getByRole('button', { name: t('form.save') }));
+    await user.click(screen.getByRole('button', { name: t('form.saveDraft') }));
     await waitFor(() => expect(sent('PUT', '/api/models/m9')).toHaveLength(1));
     const files = (sent('PUT', '/api/models/m9')[0]!.body as { files: { relatedFiles: object[] } }).files;
     expect(files.relatedFiles[1]).toMatchObject({

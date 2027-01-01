@@ -1,6 +1,6 @@
 {
   "id": "quiz-create",
-  "title": "Vytvořit kvíz",
+  "title": "Nový kvíz",
   "area": "quiz",
   "roles": ["teacher", "admin"],
   "blocks": [
@@ -29,7 +29,7 @@
         },
         "items": [
           {
-            "content": "V <b>Kvízy</b> zvolte <b>Vytvořit kvíz</b>.",
+            "content": "V <b>Kvízy</b> zvolte <b>Nový kvíz</b>.",
             "meta": {},
             "items": []
           }
@@ -45,7 +45,7 @@
         },
         "width": 1200,
         "height": 440,
-        "alt": "Výpis kvízů učitele s tlačítkem Vytvořit kvíz a přepínačem Vše, Moje a Moje koncepty",
+        "alt": "Výpis kvízů učitele s tlačítkem Nový kvíz a přepínačem Vše, Moje a Moje koncepty",
         "caption": "Výpis kvízů učitele",
         "withBorder": true
       }
@@ -166,7 +166,7 @@
             "items": []
           },
           {
-            "content": "Zvolte <b>Uložit jako koncept</b>, nebo rovnou <b>Uložit a publikovat</b>. Obě tlačítka jsou v liště u spodního okraje; u konceptu lišta napíše, kdo kvíz po publikování uvidí: kvíz bez kapitoly každý, kdo je přihlášený (tlačítko <b>Spojit s kapitolou</b> přenese na pole <b>Spjatá kapitola</b>), kvíz kapitoly ten, kdo smí kapitolu číst. Když kvíz nejde uložit, lišta vypíše proč a odkaz vede do pole, které je potřeba opravit. Publikovaný kvíz se ukáže studentům ve výpisu a u kapitoly. Kdykoli později ho v detailu zvolením <b>Zrušit publikování</b> ze studentského výpisu stáhnete; kdo ho právě píše, ho dopíše a výsledky zůstanou.",
+            "content": "Zvolte <b>Uložit koncept</b>, nebo rovnou <b>Publikovat</b>. Obě tlačítka jsou v liště u spodního okraje; u konceptu lišta napíše, kdo kvíz po publikování uvidí: kvíz bez kapitoly každý, kdo je přihlášený (tlačítko <b>Spojit s kapitolou</b> přenese na pole <b>Spjatá kapitola</b>), kvíz kapitoly ten, kdo smí kapitolu číst. Když kvíz nejde uložit, lišta vypíše proč a odkaz vede do pole, které je potřeba opravit. Publikovaný kvíz se ukáže studentům ve výpisu a u kapitoly. Kdykoli později ho v detailu zvolením <b>Zrušit publikování</b> ze studentského výpisu stáhnete; kdo ho právě píše, ho dopíše a výsledky zůstanou.",
             "meta": {},
             "items": []
           }
@@ -191,7 +191,7 @@
       "id": "p13",
       "type": "paragraph",
       "data": {
-        "text": "Rozepsaný nový kvíz si editor průběžně ukládá jen v tomto prohlížeči; mezi kvízy ho uvidíte, až ho uložíte. Při odchodu s neuloženými změnami se editor zeptá: <b>Zůstat</b>, <b>Odejít bez uložení</b>, nebo <b>Uložit jako koncept</b>. Když chcete odejít dřív, než server potvrdí uložení, stránka se zeptá <i>Odejít během ukládání?</i>; když zůstanete, uvidíte, jak uložení dopadlo."
+        "text": "Rozepsaný nový kvíz si editor průběžně ukládá jen v tomto prohlížeči; mezi kvízy ho uvidíte, až ho uložíte. Při odchodu s neuloženými změnami se editor zeptá: <b>Zůstat</b>, <b>Odejít bez uložení</b>, nebo <b>Uložit koncept</b>. Když chcete odejít dřív, než server potvrdí uložení, stránka se zeptá <i>Odejít během ukládání?</i>; když zůstanete, uvidíte, jak uložení dopadlo."
       }
     }
   ]

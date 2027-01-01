@@ -76,7 +76,7 @@ export function useLeaveGuard(dirty: boolean, navigate: LeaveNavigate, sending =
   const sendingRef = useRef(sending);
   /** Left on purpose (after a save or "Odejít"): a render before the page unmounts must not arm the guard again. */
   const releasedRef = useRef(false);
-  /** Where "Uložit jako koncept" takes the user once the save has worked (instead of the entity's page). */
+  /** Where "Uložit koncept" takes the user once the save has worked (instead of the entity's page). */
   const afterSaveRef = useRef<string | number | null>(null);
   /** The latest "save and leave": an earlier one that ends meanwhile must not forget its destination (#881). */
   const savingLeaveRef = useRef(0);
@@ -191,7 +191,7 @@ export function useLeaveGuard(dirty: boolean, navigate: LeaveNavigate, sending =
     /** The form goes on under another address (a new entity's edit page). */
     replace: (to: string, state?: unknown) => go(to, { replace: true, state }),
     /**
-     * "Uložit jako koncept": closes the dialog, runs the save (which ends in `release`), and takes the user where they
+     * "Uložit koncept": closes the dialog, runs the save (which ends in `release`), and takes the user where they
      * wanted to go. When the save does not work the user stays and the destination is forgotten.
      */
     saveThenLeave: async (save: () => Promise<unknown>) => {

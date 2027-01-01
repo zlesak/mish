@@ -334,7 +334,6 @@ function ModelForm({
         ref={barRef}
         baseId={baseId}
         state={state}
-        editing={editing}
         published={published}
         publishUnknown={publishUnknown}
         sending={sending}
@@ -356,7 +355,6 @@ function ModelForm({
       <WarningsDialog
         open={state.askPublish}
         warnings={warnings}
-        editing={editing}
         published={published}
         onClose={closePublishQuestion}
         onSaveDraft={saveDraftFromQuestion}

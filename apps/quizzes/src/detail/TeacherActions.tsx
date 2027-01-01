@@ -11,6 +11,7 @@ import {
   type QuickQuiz,
 } from '@mish/api-client/quizzes';
 import { useTranslation } from '@mish/i18n';
+import { DeleteDialog } from '@mish/remote-kit/delete-dialog';
 import { Button, linkButtonClass } from '@mish/ui/button';
 import { useIsOpen } from '@mish/ui/leave-guard';
 import { showToast } from '@mish/ui/toast';
@@ -124,27 +125,13 @@ export function TeacherActions({
 
   return (
     <>
+      {/* NAV-028: the main action first, deleting last, also behind the change of the owner. */}
       {manage ? (
         <>
-          {viewer.isTeacher ? (
-            <Link className={linkButtonClass('secondary')} to={hrefs.overview(basePath, id)}>
-              {t('detail.teacher.results')}
-            </Link>
-          ) : null}
-          <Link className={linkButtonClass('secondary')} to={hrefs.edit(basePath, id)}>
-            {t('detail.teacher.edit')}
-          </Link>
-          {quiz.state === 'published' ? (
+          {/* Publishing and its opposite share a key: the button, and the focus on it, survive the change (#670). */}
+          {quiz.state === 'published' ? null : (
             <Button
-              variant="quiet"
-              isPending={busy === 'unpublish'}
-              pendingLabel={t('detail.teacher.unpublishing')}
-              onPress={() => setDialog('unpublish')}
-            >
-              {t('detail.teacher.unpublish')}
-            </Button>
-          ) : (
-            <Button
+              key="publication"
               isPending={busy === 'publish'}
               pendingLabel={t('detail.teacher.publishing')}
               onPress={() => void publish()}
@@ -153,17 +140,38 @@ export function TeacherActions({
               {t('detail.teacher.publish')}
             </Button>
           )}
-          <Button
-            variant="quiet"
-            isPending={busy === 'delete'}
-            pendingLabel={t('detail.teacher.deleting')}
-            onPress={() => setDialog('delete')}
-          >
-            {t('detail.teacher.delete')}
-          </Button>
+          {viewer.isTeacher ? (
+            <Link key="results" className={linkButtonClass('secondary')} to={hrefs.overview(basePath, id)}>
+              {t('detail.teacher.results')}
+            </Link>
+          ) : null}
+          <Link key="edit" className={linkButtonClass('secondary')} to={hrefs.edit(basePath, id)}>
+            {t('detail.teacher.edit')}
+          </Link>
+          {quiz.state === 'published' ? (
+            <Button
+              key="publication"
+              variant="quiet"
+              isPending={busy === 'unpublish'}
+              pendingLabel={t('detail.teacher.unpublishing')}
+              onPress={() => setDialog('unpublish')}
+            >
+              {t('detail.teacher.unpublish')}
+            </Button>
+          ) : null}
         </>
       ) : null}
       {viewer.isAdmin ? <ChangeOwner quiz={quiz} isAdmin={viewer.isAdmin} onChanged={onChanged} /> : null}
+      {manage ? (
+        <Button
+          variant="quiet"
+          isPending={busy === 'delete'}
+          pendingLabel={t('detail.teacher.deleting')}
+          onPress={() => setDialog('delete')}
+        >
+          {t('detail.teacher.delete')}
+        </Button>
+      ) : null}
       {manage && quiz.state !== 'published' ? (
         <p id={whoId} className={styles.whoSees}>
           {quiz.chapterId ? (
@@ -195,25 +203,20 @@ export function TeacherActions({
       >
         <p>{t('detail.teacher.unpublishDialog.text', { name })}</p>
       </LazyDialog>
-      <LazyDialog
+      <DeleteDialog
         isOpen={dialog === 'delete'}
-        onOpenChange={(open) => !open && setDialog(null)}
-        role="alertdialog"
-        title={t('detail.teacher.deleteDialog.title')}
-        closeLabel={t('detail.teacher.close')}
-        actions={(close) => (
-          <>
-            <Button variant="secondary" onPress={close}>
-              {t('detail.teacher.cancel')}
-            </Button>
-            <Button variant="danger" onPress={() => void remove()}>
-              {t('detail.teacher.delete')}
-            </Button>
-          </>
-        )}
-      >
-        <p>{t('detail.teacher.deleteDialog.text', { name })}</p>
-      </LazyDialog>
+        onClose={() => setDialog(null)}
+        title={t('detail.teacher.deleteDialog.title', { name })}
+        confirmLabel={t('detail.teacher.deleteDialog.confirm')}
+        isPending={busy === 'delete'}
+        onConfirm={() => void remove()}
+        goes={[t('detail.teacher.deleteDialog.goes.quiz')]}
+        stays={[
+          t('detail.teacher.deleteDialog.stays.results'),
+          t('detail.teacher.deleteDialog.stays.attempts'),
+          t('detail.teacher.deleteDialog.stays.content'),
+        ]}
+      />
     </>
   );
 }
