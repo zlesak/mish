@@ -371,6 +371,7 @@ function Detail({ Page, basePath, group, stale }: RemoteAppProps & { group: Grou
         ) : null}
 
         <MembersSection group={group} manual={manual} onChanged={reload} />
+        <p className={styles.muted}>{t('detail.progress')}</p>
 
         <div className={styles.footer}>
           <Link className={linkButtonClass('secondary')} to={hrefs.groups(basePath)}>

@@ -144,7 +144,7 @@ describe('the names of groups in the access of a course (#724)', () => {
     grants = [to('g150')];
     panel();
     expect(await screen.findByText(/Názvy jsou načtené u 100 z 200 skupin\./)).toBeTruthy();
-    expect(screen.getByText(c('access.target.groupHidden'))).toBeTruthy();
+    expect(screen.getByText(c('access.target.groupUnnamed'))).toBeTruthy();
   });
 
   it('say so when a group is beyond the pages read', async () => {
@@ -152,7 +152,7 @@ describe('the names of groups in the access of a course (#724)', () => {
     grants = [to('g1100')];
     panel();
     expect(await screen.findByText(/Názvy jsou načtené u 1\s000 z 1\s200 skupin\./)).toBeTruthy();
-    expect(screen.getByText(c('access.target.groupHidden'))).toBeTruthy();
+    expect(screen.getByText(c('access.target.groupUnnamed'))).toBeTruthy();
   });
 });
 

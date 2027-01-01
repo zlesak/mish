@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { isApiError, MAX_USER_QUERY, shortenQuery } from '@mish/api-client';
 import {
   deleteChapterCollaborator,
+  getListChapterAccessGrantsQueryKey,
   getListChapterCollaboratorsQueryKey,
   listChapterCollaborators,
   putChapterCollaborator,
@@ -202,6 +203,8 @@ export default function CollaboratorsPanel({
           if ('value' in answer) markRemoved({ at });
           setRemoving(null);
           showToast({ tone: 'success', title: t('collaborators.remove.done') });
+          // Their course grants stop applying at once: "Zpřístupnění" beside this panel must not go on showing them.
+          void queryClient.invalidateQueries({ queryKey: getListChapterAccessGrantsQueryKey(chapterId) });
           if ('lost' in answer) return;
           await queryClient.invalidateQueries({ queryKey: key });
           // Gone from the list before this try (a lost answer of an earlier one): no new list moves the keyboard.

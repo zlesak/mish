@@ -258,23 +258,6 @@
   grid-template-columns: minmax(0, 1fr);
 }
 
-.ownerList {
-  display: grid;
-  gap: var(--mish-space-2);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  grid-template-columns: minmax(0, 1fr);
-}
-
-.ownerRow {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--mish-space-3);
-  align-items: center;
-  justify-content: space-between;
-}
-
 .ownerName {
   min-inline-size: 0;
   overflow-wrap: break-word;

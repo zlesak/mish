@@ -7,6 +7,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { getListChapterAccessGrantsQueryKey } from '@mish/api-client/chapters';
 import { I18nextProvider, type I18n } from '@mish/i18n';
 import CollaboratorsPanel from '../../src/reader/CollaboratorsPanel';
 import { loadI18n, testQueryClient } from '../render';
@@ -72,10 +73,10 @@ afterEach(() => cleanup());
 const t = (key: string, options: Record<string, unknown> = {}) => i18n.t(`access:${key}`, options);
 const calls = (method: string) => fetchSpy.mock.calls.filter(([, init]) => (init?.method ?? 'GET') === method);
 
-function panel(readOnly = false) {
+function panel(readOnly = false, client = testQueryClient()) {
   return render(
     <I18nextProvider i18n={i18n}>
-      <QueryClientProvider client={testQueryClient()}>
+      <QueryClientProvider client={client}>
         <MemoryRouter>
           <CollaboratorsPanel chapterId="c1" ownerId="alice-sub" readOnly={readOnly} />
         </MemoryRouter>
@@ -273,5 +274,22 @@ describe('one request per press, and a refusal is said', () => {
     await writes.refuse();
     expect(await screen.findByText(i18n.t('errors:NOT_PERMITTED'))).toBeTruthy();
     expect(writes.sent).toHaveLength(1);
+  });
+});
+
+describe('removing a collaborator takes their course grants from the chapter', () => {
+  it('says that students lose it, and the grants beside the panel are read again', async () => {
+    const user = userEvent.setup();
+    const client = testQueryClient();
+    const key = getListChapterAccessGrantsQueryKey('c1');
+    client.setQueryData(key, []);
+    panel(false, client);
+    await user.click(
+      await screen.findByRole('button', { name: t('collaborators.remove.label', { name: 'Dana Učitelová' }) }),
+    );
+    const dialog = await screen.findByRole('alertdialog', { name: t('collaborators.remove.title') });
+    expect(dialog.textContent).toContain(t('collaborators.remove.text', { name: 'Dana Učitelová' }));
+    await user.click(within(dialog).getByRole('button', { name: t('collaborators.remove.confirm') }));
+    await waitFor(() => expect(client.getQueryState(key)?.isInvalidated).toBe(true));
   });
 });

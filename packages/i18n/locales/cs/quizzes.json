@@ -212,6 +212,10 @@
       "seenBy": {
         "everybody": "Kvíz vidí každý, kdo je přihlášený.",
         "chapter": "Kvíz vidí každý, kdo smí číst jeho kapitolu."
+      },
+      "resultsOwner": {
+        "named": "Výsledky studentů vidí jen vlastník kvízu ({name}) a správce.",
+        "unnamed": "Výsledky studentů vidí jen vlastník kvízu a správce."
       }
     },
     "owner": {
