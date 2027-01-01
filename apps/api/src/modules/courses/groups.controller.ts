@@ -1,14 +1,16 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, Post, Put, Query, Res } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Inject, Param, Post, Put, Query, Res } from '@nestjs/common';
 import type { Response } from 'express';
 import type { z } from 'zod';
 import {
   CurrentPrincipal,
+  KIT_LOGGER,
   ListFilter,
   LoadedResource,
   Operation,
   ProblemException,
   unwrap,
   ZodBody,
+  type Logger,
   type PendingFilter,
   type Principal,
   type ResourceFacts,
@@ -32,6 +34,7 @@ import {
   type JoinCodeState,
   type OwnerChange,
 } from './group';
+import { CoursesService, type GroupOpening } from './courses.service';
 import { GroupLoader } from './group.loader';
 import { GroupsService } from './groups.service';
 
@@ -53,7 +56,11 @@ const groupOf = (resource: ResourceFacts) => resource.entity as GroupDocument;
  */
 @Controller('groups')
 export class GroupsController {
-  constructor(private readonly groups: GroupsService) {}
+  constructor(
+    private readonly groups: GroupsService,
+    private readonly courses: CoursesService,
+    @Inject(KIT_LOGGER) private readonly logger: Logger,
+  ) {}
 
   @Get()
   @Operation('listGroups', { filter: true })
@@ -77,6 +84,15 @@ export class GroupsController {
     return group;
   }
 
+  /** CRS-046; a static path before `:groupId`, as `join`. */
+  @Get('memberships')
+  @Operation('listMyGroups')
+  async memberships(
+    @CurrentPrincipal() principal: Principal,
+  ): Promise<{ elements: { id: string; name: string; ownerName: string | null }[] }> {
+    return { elements: await this.groups.memberships(principal.sub) };
+  }
+
   /** Static path before `:groupId` (Express matches in order; `join` is not an id the loader would accept anyway). */
   @Post('join')
   @HttpCode(200)
@@ -84,8 +100,22 @@ export class GroupsController {
   async join(
     @Body(new ZodBody(groupJoinSchema)) body: { code: string },
     @CurrentPrincipal() principal: Principal,
-  ): Promise<{ groupId: string; name: string }> {
-    return unwrap(await this.groups.join(principal, body.code));
+  ): Promise<{ groupId: string; name: string } & GroupOpening> {
+    const joined = unwrap(await this.groups.join(principal, body.code));
+    return { ...joined, ...(await this.opening(principal, joined.groupId)) };
+  }
+
+  /** The join is done by now: a failed read of what it opened is logged and answered as not read, never as an error. */
+  private async opening(principal: Principal, groupId: string): Promise<GroupOpening> {
+    try {
+      return await this.courses.groupOpening(principal, groupId);
+    } catch (error) {
+      this.logger.error(
+        { 'event.dataset': 'mish.courses', 'event.action': 'group-opening-failed', error },
+        'joined a group, but what it opened could not be read',
+      );
+      return { ownerName: null, chapters: null, courses: null };
+    }
   }
 
   @Get(':groupId')

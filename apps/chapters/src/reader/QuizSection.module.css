@@ -59,3 +59,19 @@
   min-block-size: 1lh;
   min-inline-size: 12ch;
 }
+
+/* #1057: "a quiz follows" under the chapter's text, on a computer, where the section below is under the window's edge. */
+.ahead {
+  display: none;
+  margin: 0;
+  color: var(--mish-color-ink-muted);
+}
+
+@media screen and (width >= 64rem) {
+  .ahead {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--mish-space-2);
+  }
+}

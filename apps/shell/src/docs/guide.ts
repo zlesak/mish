@@ -74,10 +74,31 @@ export const fold = (text: string) =>
     .replace(/[\p{M}\u00AD\u200B-\u200F\u202A-\u202E\u2060-\u2064\u2066-\u2069\uFEFF]+/gu, '')
     .toLowerCase();
 
+/** Endings of Czech nouns and adjectives (folded): what changes from one form of a word to another. */
+const ENDING = /(?:ami|emi|ymi|imi|ach|ech|ich|ych|eho|emu|ou|am|em|um|ym|im|[aeiouy])$/;
+/** A word shorter than this, or a stem, says too little to be cut. */
+const MIN_STEM = 3;
+/** The longest ending a found word may carry after the stem. */
+const MAX_ENDING = 3;
+
+/**
+ * A word of the query is in the text as typed, or as another form of it: its stem starts a word of the text that is not
+ * much longer („skupinu“ finds „skupiny“ and „skupinách“, not „skupování“).
+ */
+function hasWord(haystack: string, words: readonly string[], word: string): boolean {
+  if (haystack.includes(word)) return true;
+  const stem = word.replace(ENDING, '');
+  if (stem === word || stem.length < MIN_STEM) return false;
+  return words.some((other) => other.startsWith(stem) && other.length <= stem.length + MAX_ENDING);
+}
+
 export function matchesQuery(entry: Pick<DocsEntry, 'title' | 'summary'>, query: string): boolean {
-  const words = fold(query).split(/\s+/).filter(Boolean);
   const haystack = fold(`${entry.title} ${entry.summary}`);
-  return words.every((word) => haystack.includes(word));
+  const words = haystack.split(/[^\p{L}\p{N}]+/u);
+  return fold(query)
+    .split(/\s+/)
+    .filter(Boolean)
+    .every((word) => hasWord(haystack, words, word));
 }
 
 /** Previous and next guide in the manifest order among the ones the user sees; related = explicit, else same area. */

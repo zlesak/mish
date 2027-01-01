@@ -99,7 +99,9 @@
     "published": "Published",
     "draft": "Draft",
     "open": "Open",
-    "all": "All courses ({count})"
+    "all": "All courses ({count})",
+    "emptyJoin": "Do you have a code from your teacher? Join the group with it.",
+    "join": "Join with a code"
   },
   "study": {
     "title": "My studies"

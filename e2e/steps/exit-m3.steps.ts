@@ -292,6 +292,9 @@ When(
       page.getByText(p.player.resume.text.replace('{answered}', '2').replace('{total}', '6'), { exact: true }),
     ).toBeVisible();
     await page.getByRole('button', { name: p.player.resume.continue }).click();
+    // It continues at the first question without an answer (#1057).
+    await expect(questionCard(page, 3)).toBeVisible();
+    await goToQuestion(page, 1);
     await expect(questionCard(page, 1).getByRole('radio', { name: 'Chocholík' })).toBeChecked();
     await expect(page.getByRole('timer')).toHaveText(/Zbývá (19:[0-5]\d|20:00)(?![:\d])/);
   },

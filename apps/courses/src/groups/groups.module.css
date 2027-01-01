@@ -296,3 +296,29 @@
 .unseen {
   visibility: hidden;
 }
+
+/* What the group opened, in the dialog after joining (#1057). */
+.openedLead {
+  margin: var(--mish-space-4) 0 var(--mish-space-2);
+}
+
+.openedTitle {
+  margin: 0;
+  font-size: var(--mish-text-body-size);
+  font-weight: var(--mish-font-weight-semibold);
+}
+
+.opened {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.opened a {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--mish-size-target-min);
+  color: var(--mish-color-navy);
+  overflow-wrap: anywhere;
+}
