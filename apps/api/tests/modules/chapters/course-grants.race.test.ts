@@ -7,7 +7,7 @@ import {
   reconcileChapter,
   type CourseEvent,
 } from '../../../src/modules/chapters/course-grants';
-import { writeCollaborators } from '../../../src/modules/chapters/chapters.service';
+import { writeCollaborators } from '../../../src/modules/chapters/chapter-collaborators';
 
 // S1 by a deterministic interleaving (DEVCR-PV-3 MAJOR-1, MINOR-1): changeChapterOwner(X dana → alice, an owner of the
 // granted course C) ‖ a course event the consumer applies meanwhile. changeChapterOwner reads X first (its snapshot),
