@@ -50,10 +50,16 @@ async function closeOutline(page: Page) {
 }
 /** A press in the panel of a narrow window closes it: what comes next must not find it on its way out. */
 const panelGone = (page: Page) => expect(page.getByRole('dialog', { name: t.parts.outline })).toBeHidden();
+/** A subchapter's button in the list: its name, followed by the mark it may carry for a moment or for good. */
+const listed = (page: Page, name: string) => {
+  const marks = [t.parts.warned, t.models.faulty].join('|');
+  const exact = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return list(page).getByRole('button', { name: new RegExp(`^${exact}( ?(${marks}))?$`) });
+};
 /** The list's code loads when it is first shown. */
 async function choose(page: Page, name: string) {
   await outline(page);
-  await list(page).getByRole('button', { name, exact: true }).click();
+  await listed(page, name).click();
   await panelGone(page);
 }
 /** Switches the way of editing in the outline; the panel of a narrow window closes by it. */
@@ -79,9 +85,20 @@ for (const { name, width, height } of SIZES) {
     await page.setViewportSize({ width, height });
     await openEditor(page, `/chapters/${own.id}/edit`);
     await typeAfter(page, 'Tělo je prohnuté', ' Nepsáno.');
-    await switchTo(page, byPart(page));
-    await expect(line(page, 'Tělo je prohnuté. Nepsáno.')).toBeVisible();
+    // The switch keeps what is in sight, so on a phone the line with the caret has to be on the screen at that moment:
+    // the button is brought up above it and pressed where it stands (a locator's click may scroll the page first).
+    if (width < 1024) {
+      const toggle = page.locator('[data-outline-toggle]');
+      await toggle.evaluate((el) => window.scrollBy(0, el.getBoundingClientRect().top - 120));
+      await expect(line(page, 'Tělo je prohnuté. Nepsáno.')).toBeInViewport();
+      const box = (await toggle.boundingBox())!;
+      await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+      await byPart(page).click();
+      await panelGone(page);
+    } else await switchTo(page, byPart(page));
+    // First what holds only once the view is switched.
     await expect(line(page, 'Dva hrboly.')).toBeHidden();
+    await expect(line(page, 'Tělo je prohnuté. Nepsáno.')).toBeVisible();
     // The model of the shown subchapter stands with it, the others do not.
     await outline(page);
     await expect(page.locator('[data-row="e2"]')).toBeVisible();
