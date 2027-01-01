@@ -1,4 +1,7 @@
 {
+  "date": {
+    "unfinished": "The date is not complete or does not exist. Fill in day, month and year, or clear the field."
+  },
   "points": "{count, plural, one {# point} other {# points}}",
   "filterCombo": {
     "placeholder": "Search…",

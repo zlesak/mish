@@ -1,4 +1,12 @@
-import { errorType, isRelease, isRouteTemplate, MAX_ROUTE_LENGTH, RUM_REMOTES, scrubMessage } from '@mish/rum/privacy';
+import {
+  errorType,
+  FAULT_CODE,
+  isRelease,
+  isRouteTemplate,
+  MAX_ROUTE_LENGTH,
+  RUM_REMOTES,
+  scrubMessage,
+} from '@mish/rum/privacy';
 import { z } from 'zod';
 import { RUM_MAX_EVENTS } from './options';
 
@@ -21,6 +29,8 @@ const error = z.strictObject({
   // Closed format (F4): a plain identifier or `Other`; the sent text never reaches the log.
   name: z.string().max(100).transform(errorType),
   message: z.string().max(500).transform(scrubMessage).optional(),
+  // #993: the code the page showed; a browser that does not send one is taken as before.
+  fault: z.string().regex(FAULT_CODE).optional(),
 });
 
 export const rumBatchSchema = z.strictObject({

@@ -198,3 +198,32 @@ describe('POST /api/rum (public, R23, T-B1-06)', () => {
     expect(rumLines()).toEqual([]);
   });
 });
+
+describe('#993: the code of a fault in a report', () => {
+  const report = (fault?: unknown) =>
+    batch({
+      events: [{ type: 'error', source: 'boundary', name: 'TypeError', ...(fault === undefined ? {} : { fault }) }],
+    });
+
+  it('is written as mish.rum.fault', async () => {
+    const { http, rumLines } = await start();
+    expect((await http().post('/api/rum').send(report('3F9A-C21B'))).status).toBe(204);
+    expect(rumLines()).toEqual([expect.objectContaining({ 'mish.rum.fault': '3F9A-C21B' })]);
+  });
+
+  it('a report without one is taken as before', async () => {
+    const { http, rumLines } = await start();
+    expect((await http().post('/api/rum').send(report())).status).toBe(204);
+    expect(rumLines()).toHaveLength(1);
+    expect(rumLines()[0]).not.toHaveProperty('mish.rum.fault');
+  });
+
+  it.each(['3f9a-c21b', '3F9AC21B', '3F9A-C21B x', 'jan.novak@example.invalid', '', 12345678, null])(
+    'any other form (%j) refuses the batch and writes nothing',
+    async (fault) => {
+      const { http, rumLines } = await start();
+      expect((await http().post('/api/rum').send(report(fault))).status).toBe(400);
+      expect(rumLines()).toEqual([]);
+    },
+  );
+});
