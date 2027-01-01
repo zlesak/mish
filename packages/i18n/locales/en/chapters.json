@@ -41,7 +41,13 @@
     },
     "meta": {
       "models": "Models:",
-      "author": "Author:",
+      "owner": "Owner:",
+      "unknownOwner": "unknown user",
+      "right": {
+        "read": "read only, ask the owner to edit it or use it in a course",
+        "share": "you may add it to a course, ask the owner for changes",
+        "edit": "you may edit it as a co-author"
+      },
       "updated": "Updated:"
     },
     "pagination": {
@@ -67,7 +73,7 @@
       "state": {
         "label": "State"
       },
-      "author": "Author",
+      "owner": "Owner",
       "model": "Contains model",
       "updatedFrom": "Updated from",
       "updatedTo": "Updated to",
@@ -81,7 +87,7 @@
         "search": "Searching “{text}”",
         "draft": "Drafts only",
         "published": "Published only",
-        "author": "Author: {name}",
+        "owner": "Owner: {name}",
         "model": "Contains model: {name}",
         "from": "Updated from {date}",
         "to": "Updated to {date}",
@@ -177,8 +183,13 @@
       "title": "The chapter is no longer available",
       "text": "Someone deleted the chapter meanwhile, or your access to it ended. The other chapters are in the list."
     },
-    "shared": "The chapter's owner shares it with you: you may add it to your courses.",
-    "sharedBy": "{name} shares this chapter with you: you may add it to your courses.",
+    "owner": "Owner: {name}",
+    "creator": "Created by: {name}",
+    "foreign": {
+      "read": "{name} owns this chapter: you may only read it; ask the owner to edit it or to add it to your course.",
+      "share": "{name} owns this chapter: you may read it and add it to your courses, not edit it; ask the owner for changes.",
+      "edit": "{name} owns this chapter: as a co-author you may edit it and add it to your courses."
+    },
     "parts": {
       "scene": "3D model",
       "access": "Access",

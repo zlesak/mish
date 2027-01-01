@@ -33,24 +33,21 @@ describe('listChapters query from the URL (#91)', () => {
 
   it('Moje koncepty = my drafts; Moje = mine in any state', () => {
     expect(listParams(values('scope=mine-drafts&state=published'), teacher)).toMatchObject({
-      ownerId: 'alice-sub',
+      ownerId: ['alice-sub'],
       state: 'draft',
     });
     const mine = listParams(values('scope=mine'), teacher);
-    expect(mine.ownerId).toBe('alice-sub');
+    expect(mine.ownerId).toEqual(['alice-sub']);
     expect(mine).not.toHaveProperty('state');
+    // A chosen owner says whose instead of "Moje".
+    expect(listParams(values('scope=mine&owner=dana-sub'), teacher).ownerId).toEqual(['dana-sub']);
   });
 
   it("a student's request never carries scope, state or dates (D7, #253 compact), but authors and models", () => {
-    const params = listParams(
-      values('scope=mine&state=draft&author=alice-sub&model=m1&from=2026-11-01'),
-      student,
-      'UTC',
-    );
-    expect(params).not.toHaveProperty('ownerId');
+    const params = listParams(values('scope=mine&state=draft&owner=dana-sub&model=m1&from=2026-11-01'), student, 'UTC');
     expect(params).not.toHaveProperty('state');
     expect(params).not.toHaveProperty('updatedFrom');
-    expect(params).toMatchObject({ creatorId: ['alice-sub'], modelId: ['m1'] });
+    expect(params).toMatchObject({ ownerId: ['dana-sub'], modelId: ['m1'] });
   });
 
   it('NAV-010 (PV-8): ?issues=1 is hasIssues=true for a teacher or an admin; a student never sends it', () => {
@@ -64,8 +61,8 @@ describe('listChapters query from the URL (#91)', () => {
   });
 
   it('SRC-021 (#253): several authors and models are repeated parameters; Stav with both ticks is no filter', () => {
-    const params = listParams(values('author=a&author=d&model=m1&model=m2&state=draft'), teacher);
-    expect(params).toMatchObject({ creatorId: ['a', 'd'], modelId: ['m1', 'm2'], state: 'draft' });
+    const params = listParams(values('owner=a&owner=d&model=m1&model=m2&state=draft'), teacher);
+    expect(params).toMatchObject({ ownerId: ['a', 'd'], modelId: ['m1', 'm2'], state: 'draft' });
     expect(listParams(values('state=draft&state=published'), teacher)).not.toHaveProperty('state');
     expect(listParams(values('state=bogus'), teacher)).not.toHaveProperty('state');
   });

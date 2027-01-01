@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Put, Query } from '@nestjs/common';
+import { Body, Controller, Get, Put, Query, UseInterceptors } from '@nestjs/common';
 import {
   CurrentPrincipal,
   ListFilter,
@@ -21,6 +21,7 @@ import {
   type ReadingProgressView,
   type ReadingUpdate,
 } from './reading';
+import { OwnerNamesInterceptor } from '../../users';
 
 /** The only condition of the list's pending filter this module can apply (the rest of the access is `listChapters`'). */
 const LIST_CONDITION = 'chapter-readable';
@@ -29,6 +30,7 @@ const LIST_CONDITION = 'chapter-readable';
  * docs/api/chapter.yaml tag `reading` (#88, R56). The own-progress routes only: no route takes a user id (CH-032).
  * Registered before ChaptersController, whose `GET /chapters/:chapterId` would otherwise take `reading-progress` as an id.
  */
+@UseInterceptors(OwnerNamesInterceptor)
 @Controller('chapters')
 export class ReadingController {
   constructor(private readonly reading: ReadingService) {}

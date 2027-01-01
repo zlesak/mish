@@ -83,7 +83,7 @@
       "id": "p6",
       "type": "paragraph",
       "data": {
-        "text": "Nový vlastník může obsah hned upravovat. Původní vlastník ho dál vidí, ale upravit ho nemůže, pokud mu u kapitoly toto právo neponecháte. Změna se zapisuje do auditního záznamu."
+        "text": "Nový vlastník může obsah hned upravovat. Původní vlastník ho dál vidí, ale upravit ho nemůže, pokud mu u kapitoly toto právo neponecháte. Změna se zapisuje do auditního záznamu. Samotná změna vlastníka nemění datum <b>Upraveno</b>; kdo obsah založil, zůstává uvedený jako <b>Založil(a)</b>."
       }
     },
     {

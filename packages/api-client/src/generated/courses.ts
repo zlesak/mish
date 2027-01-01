@@ -70,7 +70,8 @@ export interface EntityBase {
    */
   readonly creatorId?: string | null;
   /**
-   * Uživatelské jméno autora v okamžiku vytvoření, pro zobrazení.
+   * Uživatelské jméno toho, kdo obsah založil, v okamžiku vytvoření, pro zobrazení. U kapitol, modelů a kvízů
+   * ho dostane jen učitel a správce; ostatní mají `null` a jméno současného vlastníka v `ownerName`.
    * @nullable
    */
   readonly creatorName?: string | null;
@@ -163,6 +164,12 @@ export type Course = EntityBase & {
    * @minItems 1
    */
   ownerIds: string[];
+  /**
+   * Zobrazovaná jména vlastníků ve stejném pořadí jako `ownerIds`; `null` = není mezi známými uživateli.
+   * Jen pro učitele a správce; studentovi pole chybí.
+   * @maxItems 50
+   */
+  readonly ownerNames?: readonly (string | null)[];
   state: PublicationState;
   /**
    * Kapitoly kurzu v pořadí kurzu. Kapitola může být ve více kurzech, nekopíruje se. Student dostane jen kapitoly, ke kterým má přístup.

@@ -19,6 +19,7 @@ const page = {
       ownerId: 'alice-sub',
       creatorId: 'alice-sub',
       creatorName: 'alice',
+      ownerName: 'alice',
       updated: '2026-11-26T10:00:00Z',
       modelIds: ['m1', 'm2'],
     },
@@ -29,6 +30,7 @@ const page = {
       ownerId: 'dana-sub',
       creatorId: 'dana-sub',
       creatorName: 'dana',
+      ownerName: 'dana',
       updated: '2026-11-24T10:00:00Z',
       modelIds: ['m1'],
     },
@@ -99,17 +101,17 @@ describe('chapters listing for a teacher (#91)', () => {
 
   it('SRC-021 (#253): two authors and two models from a link are repeated parameters, one chip each', async () => {
     const user = userEvent.setup();
-    render(remote(i18n, '/chapters?author=alice-sub&author=dana-sub&model=m1&model=m2'));
+    render(remote(i18n, '/chapters?owner=alice-sub&owner=dana-sub&model=m1&model=m2'));
     await screen.findByRole('link', { name: 'Stehenní kost' });
     const list = requested().searchParams;
-    expect(list.getAll('creatorId')).toEqual(['alice-sub', 'dana-sub']);
+    expect(list.getAll('ownerId')).toEqual(['alice-sub', 'dana-sub']);
     expect(list.getAll('modelId')).toEqual(['m1', 'm2']);
     const chip = (name: string) =>
       screen.getByRole('button', { name: i18n.t('chapters:list.filters.remove', { label: name }) });
     await screen.findByText(i18n.t('chapters:list.filters.chip.model', { name: 'Femur' }));
-    chip(i18n.t('chapters:list.filters.chip.author', { name: 'alice' }));
-    await user.click(chip(i18n.t('chapters:list.filters.chip.author', { name: 'dana' })));
-    await vi.waitFor(() => expect(requested().searchParams.getAll('creatorId')).toEqual(['alice-sub']));
+    chip(i18n.t('chapters:list.filters.chip.owner', { name: 'alice' }));
+    await user.click(chip(i18n.t('chapters:list.filters.chip.owner', { name: 'dana' })));
+    await vi.waitFor(() => expect(requested().searchParams.getAll('ownerId')).toEqual(['alice-sub']));
     expect(requested().searchParams.getAll('modelId')).toEqual(['m1', 'm2']);
   });
 
@@ -121,13 +123,13 @@ describe('chapters listing for a teacher (#91)', () => {
     // #283: Autor is a combobox with search; the pick applies at once and the focus stays in the box.
     const author = await screen.findByRole(
       'combobox',
-      { name: i18n.t('chapters:list.filters.author') },
+      { name: i18n.t('chapters:list.filters.owner') },
       { timeout: 10_000 },
     );
     expect(screen.queryByRole('button', { name: /^Zobrazit \d/ })).toBeNull();
     await user.click(author);
     await user.click(await screen.findByRole('option', { name: 'dana' }));
-    await vi.waitFor(() => expect(requested().searchParams.getAll('creatorId')).toEqual(['dana-sub']));
+    await vi.waitFor(() => expect(requested().searchParams.getAll('ownerId')).toEqual(['dana-sub']));
     expect(document.activeElement).toBe(author);
   });
 

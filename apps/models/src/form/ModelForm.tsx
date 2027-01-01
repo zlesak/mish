@@ -112,7 +112,7 @@ export function ModelFormPage(props: RemoteAppProps) {
       <StatePage
         Page={Page}
         kind="forbidden"
-        title={t('edit.notOwner.title', { author: model.creatorName ?? '' })}
+        title={t('edit.notOwner.title', { owner: model.ownerName ?? t('list.meta.unknownOwner') })}
         focusHeading
         text={t('edit.notOwner.text')}
         actions={

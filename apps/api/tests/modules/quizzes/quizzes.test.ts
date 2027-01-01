@@ -702,18 +702,28 @@ describe('read access: detail and list agree (D7, QZ-039, QZ-040, QZ-042, R49)',
     expect(admin.status, JSON.stringify(admin.body)).toBe(200);
   });
 
-  it('#1062: another teacher reads whose quiz it is; its owner, the admin and a summary carry no ownerName', async () => {
+  it('QZ-054: a student is told the owner’s name only, without the creator’s', async () => {
+    await get('/api/quizzes', alice);
+    const q = await createQuiz();
+    await publish(q.id, 1);
+    await quizzes().updateOne({ _id: q.id }, { $set: { creatorName: 'Kdo Založil' } });
+    const res = await get(`/api/quizzes/${q.id}/summary`, bart);
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ creatorName: null, ownerId: 'alice' });
+    expect(res.body).toHaveProperty('ownerName');
+    expect(JSON.stringify(res.body)).not.toContain('Kdo Založil');
+  });
+
+  it('#1062, #1003: every reader of a quiz is told whose it is, its owner and the admin too', async () => {
     await get('/api/quizzes', alice);
     const q = await createQuiz();
     const ownerName = async (who: Who) => (await get(`/api/quizzes/${q.id}`, who)).body.ownerName as unknown;
     const theirs = await get(`/api/quizzes/${q.id}`, dana);
     expectShape(S('Quiz'), theirs.body);
-    const own = await get(`/api/quizzes/${q.id}`, alice);
-    expect(Object.keys(theirs.body).sort()).toEqual([...Object.keys(own.body), 'ownerName'].sort());
     expect([await ownerName(dana), await ownerName(alice), await ownerName(carol)]).toEqual([
       'alice',
-      undefined,
-      undefined,
+      'alice',
+      'alice',
     ]);
     expect((await get(`/api/quizzes/${q.id}`, bart)).status).toBe(403);
     await quizzes().updateOne({ _id: q.id }, { $set: { ownerId: 'nikdo' } });
@@ -946,7 +956,7 @@ describe('versions, delete and owner (QZ-033, QZ-041, QZ-030, QZ-044)', () => {
       .set(await carol())
       .send({ ownerId: 'dana', version: 1 });
     expect(res.status).toBe(200);
-    expect(res.body).toMatchObject({ ownerId: 'dana', creatorId: 'alice', version: 2 });
+    expect(res.body).toMatchObject({ ownerId: 'dana', creatorId: 'alice', version: 2, updated: q.updated });
     expect((await eventsOf(q.id)).at(-1)).toMatchObject({ type: 'QuizChanged', data: { ownerId: 'dana', version: 2 } });
     expect(
       log

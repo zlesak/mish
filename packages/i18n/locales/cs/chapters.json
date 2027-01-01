@@ -41,7 +41,13 @@
     },
     "meta": {
       "models": "Modely:",
-      "author": "Autor:",
+      "owner": "Vlastník:",
+      "unknownOwner": "neznámý uživatel",
+      "right": {
+        "read": "jen ke čtení, o úpravy a použití v kurzu požádejte vlastníka",
+        "share": "smíte ji přidat do kurzu, o úpravy požádejte vlastníka",
+        "edit": "jako spoluautor ji smíte upravovat"
+      },
       "updated": "Upraveno:"
     },
     "pagination": {
@@ -67,7 +73,7 @@
       "state": {
         "label": "Stav"
       },
-      "author": "Autor",
+      "owner": "Vlastník",
       "model": "Obsahuje model",
       "updatedFrom": "Upraveno od",
       "updatedTo": "Upraveno do",
@@ -81,7 +87,7 @@
         "search": "Hledá se „{text}“",
         "draft": "Jen koncepty",
         "published": "Jen publikované",
-        "author": "Autor: {name}",
+        "owner": "Vlastník: {name}",
         "model": "Obsahuje model: {name}",
         "from": "Upraveno od {date}",
         "to": "Upraveno do {date}",
@@ -177,8 +183,13 @@
       "title": "Kapitola už není dostupná",
       "text": "Kapitolu mezitím někdo smazal nebo vám k ní skončil přístup. Ostatní kapitoly najdete ve výpisu."
     },
-    "shared": "Tuto kapitolu s vámi sdílí její vlastník: smíte ji přidat do svých kurzů.",
-    "sharedBy": "Tuto kapitolu s vámi sdílí {name}: smíte ji přidat do svých kurzů.",
+    "owner": "Vlastník: {name}",
+    "creator": "Založil(a): {name}",
+    "foreign": {
+      "read": "Vlastníkem je {name}: kapitolu smíte jen číst; o úpravy nebo o přidání do svého kurzu požádejte vlastníka.",
+      "share": "Vlastníkem je {name}: kapitolu smíte číst a přidat do svých kurzů, ne upravit; o úpravy požádejte vlastníka.",
+      "edit": "Vlastníkem je {name}: jako spoluautor smíte kapitolu upravovat a přidat do svých kurzů."
+    },
     "parts": {
       "scene": "3D model",
       "access": "Zpřístupnění",

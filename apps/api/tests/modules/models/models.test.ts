@@ -1314,6 +1314,20 @@ describe('MOD-013 / MOD-014 / D7 reading', () => {
 // ---------------------------------------------------------------------------------------- publication and versions
 
 describe('publication (#46), versions (MOD-018, R36), owner (#113)', () => {
+  it('MOD-054: a student is told the owner’s name only, without the creator’s', async () => {
+    await http()
+      .get('/api/models')
+      .set(await auth('alice-sub'));
+    const m = await seedModel({ state: 'published', ownerId: 'alice-sub', creatorName: 'Kdo Založil' });
+    const res = await http()
+      .get(`/api/models/${m._id.toHexString()}`)
+      .set(await auth('bart', ['student']));
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ ownerId: 'alice-sub', creatorName: null });
+    expect(res.body).toHaveProperty('ownerName');
+    expect(JSON.stringify(res.body)).not.toContain('Kdo Založil');
+  });
+
   it('a model still processing cannot be published (409 MODEL_PROCESSING); ready → published, ModelPublished, idempotent', async () => {
     const processing = await seedModel({ processingState: 'processing', files: null, fileIds: [] });
     const res = await http()
@@ -1485,6 +1499,7 @@ describe('publication (#46), versions (MOD-018, R36), owner (#113)', () => {
     const ok = await http().put(`/api/models/${id}/owner`).set(admin).send({ ownerId: 'dana-sub', version: 1 });
     expect(ok.status).toBe(200);
     expect(ok.body).toMatchObject({ ownerId: 'dana-sub', creatorId: 'alice-sub', version: 2 });
+    expect(ok.body.updated).toBe(m.updated.toISOString());
     expect(log.lines().some((l) => l['event.action'] === 'owner-changed' && l['mish.entity.id'] === id)).toBe(true);
     expect(await outbox().findOne({ type: 'ModelChanged' })).toMatchObject({ data: { ownerId: 'dana-sub' } });
   });

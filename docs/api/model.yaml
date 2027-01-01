@@ -1006,6 +1006,12 @@ components:
         - type: object
           required: [state, processingState]
           properties:
+            ownerName:
+              type: [string, 'null']
+              readOnly: true
+              description: |
+                Zobrazované jméno současného vlastníka (`ownerId`); `null` = bez vlastníka nebo není mezi známými
+                uživateli.
             ownerId:
               type: [string, 'null']
               readOnly: true

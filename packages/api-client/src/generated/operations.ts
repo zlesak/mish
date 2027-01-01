@@ -520,7 +520,8 @@ export interface EntityBase {
    */
   readonly creatorId?: string | null;
   /**
-   * Uživatelské jméno autora v okamžiku vytvoření, pro zobrazení.
+   * Uživatelské jméno toho, kdo obsah založil, v okamžiku vytvoření, pro zobrazení. U kapitol, modelů a kvízů
+   * ho dostane jen učitel a správce; ostatní mají `null` a jméno současného vlastníka v `ownerName`.
    * @nullable
    */
   readonly creatorName?: string | null;

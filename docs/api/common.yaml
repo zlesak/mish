@@ -89,7 +89,9 @@ components:
           readOnly: true
         creatorName:
           type: [string, 'null']
-          description: Uživatelské jméno autora v okamžiku vytvoření, pro zobrazení.
+          description: |
+            Uživatelské jméno toho, kdo obsah založil, v okamžiku vytvoření, pro zobrazení. U kapitol, modelů a kvízů
+            ho dostane jen učitel a správce; ostatní mají `null` a jméno současného vlastníka v `ownerName`.
           readOnly: true
         created:
           type: [string, 'null']
@@ -743,10 +745,13 @@ components:
       name: ownerId
       in: query
       required: false
-      description: Přesný vlastník (`sub`, nejvýš 255 znaků); UI tak skládá „Moje“ a „Moje koncepty“ (#91, #57).
+      description: |
+        Současný vlastník (`sub`); UI tak skládá „Moje“, „Moje koncepty“ a filtr Vlastník (#91, #57). Více vlastníků
+        opakovaným parametrem `ownerId=a&ownerId=b` (NEBO, nejvýš 20, SRC-021).
+      style: form
+      explode: true
       schema:
-        type: string
-        maxLength: 255
+        $ref: '#/components/schemas/SubFilter'
     DeleteVersion:
       name: version
       in: query

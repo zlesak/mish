@@ -45,7 +45,8 @@
       "noChapter": "Not linked to a chapter",
       "questions": "Questions:",
       "points": "Points:",
-      "author": "Author:",
+      "owner": "Owner:",
+      "unknownOwner": "unknown user",
       "updated": "Updated:"
     },
     "pagination": {
@@ -71,7 +72,7 @@
       "state": {
         "label": "State"
       },
-      "author": "Author",
+      "owner": "Owner",
       "chapter": "Chapter",
       "updatedFrom": "Updated from",
       "updatedTo": "Updated to",
@@ -85,7 +86,7 @@
         "search": "Searching “{text}”",
         "draft": "Drafts only",
         "published": "Published only",
-        "author": "Author: {name}",
+        "owner": "Owner: {name}",
         "chapter": "Chapter: {name}",
         "from": "Updated from {date}",
         "to": "Updated to {date}",
@@ -118,7 +119,9 @@
       "showCorrect": "Correct answers after submitting",
       "yes": "yes",
       "no": "no",
-      "author": "Author",
+      "owner": "Owner",
+      "creator": "Created by",
+      "unknownOwner": "unknown user",
       "created": "Created",
       "updated": "Updated",
       "pass": "To pass",

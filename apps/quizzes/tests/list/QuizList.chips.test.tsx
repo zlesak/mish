@@ -34,7 +34,7 @@ afterEach(() => {
 describe('quizzes listing: chips and states', () => {
   it('each chip removes its own criterion; the removed scope is remembered (#57)', async () => {
     localStorage.setItem('mish.quizzes.scope', 'mine');
-    render(remote(i18n, '/quizzes?state=draft&author=u1&author=u2&from=2026-11-01&to=2026-11-30'));
+    render(remote(i18n, '/quizzes?state=draft&owner=u1&owner=u2&from=2026-11-01&to=2026-11-30'));
     await vi.waitFor(() => expect(search().get('scope')).toBe('mine'));
     const press = async (label: string) => {
       const chip = await remove(label);
@@ -42,8 +42,8 @@ describe('quizzes listing: chips and states', () => {
     };
     await press(t('filters.chip.draft'));
     await vi.waitFor(() => expect(search().has('state')).toBe(false));
-    await press(t('filters.chip.author', { name: 'u1' }));
-    await vi.waitFor(() => expect(search().getAll('author')).toEqual(['u2']));
+    await press(t('filters.chip.owner', { name: 'u1' }));
+    await vi.waitFor(() => expect(search().getAll('owner')).toEqual(['u2']));
     const day = (value: string) => new Intl.DateTimeFormat('cs').format(new Date(`${value}T12:00:00Z`));
     await press(t('filters.chip.from', { date: day('2026-11-01') }));
     await vi.waitFor(() => expect(search().has('from')).toBe(false));

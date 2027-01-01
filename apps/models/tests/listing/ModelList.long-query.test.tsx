@@ -24,6 +24,7 @@ const model = {
   ownerId: 'alice-sub',
   creatorId: 'alice-sub',
   creatorName: 'alice',
+  ownerName: 'alice',
   updated: '2026-11-26T10:00:00Z',
   otherTextures: [],
 };

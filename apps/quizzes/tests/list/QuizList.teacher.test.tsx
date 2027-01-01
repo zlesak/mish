@@ -15,6 +15,7 @@ const quiz = (over: Record<string, unknown>) => ({
   ownerId: 'alice-sub',
   creatorId: 'alice-sub',
   creatorName: 'alice',
+  ownerName: 'alice',
   chapterId: 'c1',
   chapterName: 'Dolní končetina',
   timeLimit: 20,

@@ -89,10 +89,10 @@ function Listing({ Page, basePath }: RemoteAppProps) {
   const elements = query.data?.elements ?? [];
   // CH-054: the progress is the student's own reading; a teacher or an admin sees the list without it.
   const progressOf = useRowProgress(elements, !staff);
-  // Authors seen so far (the users directory is M2-9's): the Autor select offers them, and keeps the chosen one.
-  const authors = useSeenAuthors(query.data, (chapter) => [
-    chapter.creatorId,
-    chapter.creatorName ?? chapter.creatorId,
+  // Owners seen so far: the Vlastník select offers them, and keeps the chosen one.
+  const owners = useSeenAuthors(query.data, (chapter) => [
+    chapter.ownerId,
+    chapter.ownerName ?? t('list.meta.unknownOwner'),
   ]);
   const scopeLabel = useScopeLabel();
 
@@ -100,7 +100,7 @@ function Listing({ Page, basePath }: RemoteAppProps) {
     values,
     teacher,
     staff,
-    authors,
+    owners,
     modelName,
     scopeLabel,
     update,
@@ -149,7 +149,7 @@ function Listing({ Page, basePath }: RemoteAppProps) {
               <FilterFields
                 values={values}
                 teacher={teacher}
-                authors={[...authors].map(([id, label]) => ({ id, label }))}
+                owners={[...owners].map(([id, label]) => ({ id, label }))}
                 modelName={modelName}
                 onChange={(patch) => update(patch)}
               />
@@ -210,6 +210,9 @@ function Listing({ Page, basePath }: RemoteAppProps) {
               chapter={chapter}
               basePath={basePath}
               teacher={teacher}
+              staff={staff}
+              // Whose it is and what one may do with it: said to a teacher; the admin may do everything.
+              explain={teacher && !viewer.isAdmin}
               progress={progressOf(chapter.id ?? '')}
             />
           ))}
@@ -242,14 +245,14 @@ interface ChipSources {
   values: ChapterFilters;
   teacher: boolean;
   staff: boolean;
-  authors: ReadonlyMap<string, string>;
+  owners: ReadonlyMap<string, string>;
   modelName: (id: string) => string | undefined;
   scopeLabel: (scope: Scope) => string;
   update: (patch: Partial<ChapterFilters>) => void;
   setScope: (scope: string) => void;
 }
 
-function useChips({ values, teacher, staff, authors, modelName, scopeLabel, update, setScope }: ChipSources) {
+function useChips({ values, teacher, staff, owners, modelName, scopeLabel, update, setScope }: ChipSources) {
   const { t } = useTranslation('chapters');
   const format = useFormat();
   const day = (value: string) => format.date(`${value}T12:00:00Z`);
@@ -262,7 +265,7 @@ function useChips({ values, teacher, staff, authors, modelName, scopeLabel, upda
         id: 'state',
         label: (id) => (id === 'draft' ? t('list.filters.chip.draft') : t('list.filters.chip.published')),
       },
-      { id: 'author', label: (id) => t('list.filters.chip.author', { name: authors.get(id) ?? id }) },
+      { id: 'owner', label: (id) => t('list.filters.chip.owner', { name: owners.get(id) ?? id }) },
       { id: 'model', label: (id) => t('list.filters.chip.model', { name: modelName(id) ?? id }) },
       teacher && values.from && { id: 'from', label: t('list.filters.chip.from', { date: day(values.from) }) },
       teacher && values.to && { id: 'to', label: t('list.filters.chip.to', { date: day(values.to) }) },
@@ -361,17 +364,23 @@ function ChapterRow({
   chapter,
   basePath,
   teacher,
+  staff,
+  explain,
   progress,
 }: {
   chapter: QuickChapter;
   basePath: string;
   teacher: boolean;
+  staff: boolean;
+  explain: boolean;
   progress: RowProgress | null;
 }) {
   const { t } = useTranslation('chapters');
   const format = useFormat();
   // Name and description are the teacher's plain text (DEVCR-M2-5 note): rendered as text, never as markup.
   const name = chapter.name ?? t('common.unnamed');
+  const owner = chapter.ownerName ?? (staff && chapter.ownerId ? t('list.meta.unknownOwner') : null);
+  const right = explain && chapter.myRight !== 'owner' && chapter.myRight !== undefined ? chapter.myRight : false;
   return (
     <EntityRow
       picture={
@@ -401,8 +410,18 @@ function ChapterRow({
       }
       meta={[
         { label: t('list.meta.models'), value: format.number(chapter.modelIds?.length ?? 0) },
-        chapter.creatorName ? { label: t('list.meta.author'), value: chapter.creatorName } : null,
+        owner ? { label: t('list.meta.owner'), value: owner } : null,
         chapter.updated ? { label: t('list.meta.updated'), value: format.date(chapter.updated) } : null,
+        right === false
+          ? null
+          : {
+              value:
+                right === 'edit'
+                  ? t('list.meta.right.edit')
+                  : right === 'share'
+                    ? t('list.meta.right.share')
+                    : t('list.meta.right.read'),
+            },
       ]}
     />
   );

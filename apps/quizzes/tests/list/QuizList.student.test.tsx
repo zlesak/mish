@@ -20,6 +20,7 @@ const quiz = {
   hasTextureQuestion: false,
   creatorId: 'alice-sub',
   creatorName: 'Alice Nováková',
+  ownerName: 'Alice Nováková',
 };
 const json = (body: unknown) =>
   new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
@@ -118,7 +119,7 @@ describe('quizzes listing for a student', () => {
     // #283: Autor is a combobox; its list offers the authors of the rows.
     const author = await screen.findByRole(
       'combobox',
-      { name: i18n.t('quizzes:list.filters.author') },
+      { name: i18n.t('quizzes:list.filters.owner') },
       { timeout: 10_000 },
     );
     await user.click(author);

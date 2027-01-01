@@ -212,7 +212,8 @@ export interface EntityBase {
    */
   readonly creatorId?: string | null;
   /**
-   * Uživatelské jméno autora v okamžiku vytvoření, pro zobrazení.
+   * Uživatelské jméno toho, kdo obsah založil, v okamžiku vytvoření, pro zobrazení. U kapitol, modelů a kvízů
+   * ho dostane jen učitel a správce; ostatní mají `null` a jméno současného vlastníka v `ownerName`.
    * @nullable
    */
   readonly creatorName?: string | null;
@@ -316,6 +317,12 @@ export interface ModelPictureView {
  * Pole společná výpisu i detailu modelu.
  */
 export type ModelBase = EntityBase & {
+  /**
+   * Zobrazované jméno současného vlastníka (`ownerId`); `null` = bez vlastníka nebo není mezi známými
+   * uživateli.
+   * @nullable
+   */
+  readonly ownerName?: string | null;
   /**
    * Vlastník (`sub`), podle něj se rozhoduje o oprávnění (rozhodnutí D6, #113). Nový obsah má
    * `ownerId = creatorId`; změna vlastníka (`changeModelOwner`) mění jen `ownerId`. `null` = bez
@@ -1286,10 +1293,10 @@ export type ListModelsParams = {
    */
   state?: PublicationState;
   /**
-   * Přesný vlastník (`sub`, nejvýš 255 znaků); UI tak skládá „Moje“ a „Moje koncepty“ (#91,
-   * @maxLength 255
+   * Současný vlastník (`sub`); UI tak skládá „Moje“, „Moje koncepty“ a filtr Vlastník (#91, #57). Více vlastníků
+   * opakovaným parametrem `ownerId=a&ownerId=b` (NEBO, nejvýš 20, SRC-021).
    */
-  ownerId?: string;
+  ownerId?: SubFilter;
   /**
    * Filtr Použití (#91): `true` = jen modely, které používá aspoň jedna kapitola (od M3 i kvíz), `false` =
    * jen nepoužívané. Čte projekci použití (ADR 0005 R27), proto platí AS-05: model, který kapitola začala
@@ -1377,7 +1384,7 @@ export const getListModelsUrl = (params?: ListModelsParams) => {
   const normalizedParams = new URLSearchParams();
 
   Object.entries(params || {}).forEach(([key, value]) => {
-    const explodeParameters = ['creatorId'];
+    const explodeParameters = ['creatorId', 'ownerId'];
 
     if (Array.isArray(value) && explodeParameters.includes(key)) {
       value.forEach((v) => {

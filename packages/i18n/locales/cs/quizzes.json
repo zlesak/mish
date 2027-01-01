@@ -45,7 +45,8 @@
       "noChapter": "Není vázáno na kapitolu",
       "questions": "Otázek:",
       "points": "Bodů:",
-      "author": "Autor:",
+      "owner": "Vlastník:",
+      "unknownOwner": "neznámý uživatel",
       "updated": "Upraveno:"
     },
     "pagination": {
@@ -71,7 +72,7 @@
       "state": {
         "label": "Stav"
       },
-      "author": "Autor",
+      "owner": "Vlastník",
       "chapter": "Kapitola",
       "updatedFrom": "Upraveno od",
       "updatedTo": "Upraveno do",
@@ -85,7 +86,7 @@
         "search": "Hledá se „{text}“",
         "draft": "Jen koncepty",
         "published": "Jen publikované",
-        "author": "Autor: {name}",
+        "owner": "Vlastník: {name}",
         "chapter": "Kapitola: {name}",
         "from": "Upraveno od {date}",
         "to": "Upraveno do {date}",
@@ -118,7 +119,9 @@
       "showCorrect": "Správné odpovědi po odeslání",
       "yes": "ano",
       "no": "ne",
-      "author": "Autor",
+      "owner": "Vlastník",
+      "creator": "Založil(a)",
+      "unknownOwner": "neznámý uživatel",
       "created": "Vytvořeno",
       "updated": "Aktualizováno",
       "pass": "Splnění",

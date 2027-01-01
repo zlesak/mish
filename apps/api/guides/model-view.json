@@ -8,7 +8,7 @@
       "id": "p1",
       "type": "paragraph",
       "data": {
-        "text": "Model je 3D sken preparátu s texturami. Pojmenované oblasti modelu si můžete zvýraznit. Pod názvem modelu je uvedený autor díla, zdroj a licence, pokud je vyučující vyplnil (u kapitoly pod textem); <b>Nahrál(a)</b> je ten, kdo model do aplikace vložil."
+        "text": "Model je 3D sken preparátu s texturami. Pojmenované oblasti modelu si můžete zvýraznit. Pod názvem modelu je uvedený autor díla, zdroj a licence, pokud je vyučující vyplnil (u kapitoly pod textem); <b>Vlastník</b> je ten, kdo model v aplikaci spravuje; liší-li se, je uvedeno i <b>Založil(a)</b>, tedy kdo ho do aplikace vložil."
       }
     },
     {

@@ -104,6 +104,7 @@ const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
           ownerId: 'dana-sub',
           creatorId: 'dana-sub',
           creatorName: 'Dana Učitelová',
+          ownerName: 'Dana Učitelová',
           myRight: 'share',
         },
       ].filter((c) => c.name.includes(name));

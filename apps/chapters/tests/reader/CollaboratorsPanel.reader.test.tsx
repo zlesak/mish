@@ -15,6 +15,7 @@ const base = {
   state: 'published',
   creatorId: 'dana-sub',
   creatorName: 'Dana Učitelová',
+  ownerName: 'Dana Učitelová',
   modelIds: [],
   content: { blocks: [{ id: 'p1', type: 'paragraph', data: { text: 'Text.' } }] },
 };
@@ -40,21 +41,24 @@ afterEach(() => {
   cleanup();
   fetchSpy.mockClear();
 });
+const foreign = (right: string) => i18n.t(`chapters:reader.foreign.${right}`, { name: 'Dana Učitelová' });
 const collaborators = (key: string) => i18n.t(`access:collaborators.${key}`);
 const asked = () => fetchSpy.mock.calls.map(([u]) => new URL(String(u), 'https://app').pathname);
 
 describe('the reader and the collaborators of a chapter', () => {
-  it('the owner gets the panel', async () => {
-    chapter = { ...base, ownerId: 'alice-sub', myRight: 'owner' };
+  it('the owner gets the panel, and reads who owns the chapter and who made it (CH-071)', async () => {
+    chapter = { ...base, ownerId: 'alice-sub', ownerName: 'Alice', myRight: 'owner' };
     render(remote(i18n, '/chapters/c1'));
+    const line = `${i18n.t('chapters:reader.owner', { name: 'Alice' })} · ${i18n.t('chapters:reader.creator', { name: 'Dana Učitelová' })}`;
+    expect(await screen.findByText(line)).toBeTruthy();
     expect(await screen.findByRole('heading', { name: collaborators('title') })).toBeTruthy();
     expect(await screen.findByText(collaborators('empty'))).toBeTruthy();
   });
 
-  it('a collaborator gets the line "sdílí", no panel and no request for the list', async () => {
+  it('a collaborator gets the line what she may do, no panel and no request for the list', async () => {
     chapter = { ...base, ownerId: 'dana-sub', myRight: 'share' };
     render(remote(i18n, '/chapters/c1'));
-    expect(await screen.findByText(i18n.t('chapters:reader.sharedBy', { name: 'Dana Učitelová' }))).toBeTruthy();
+    expect(await screen.findByText(foreign('share'))).toBeTruthy();
     expect(screen.queryByRole('heading', { name: collaborators('title') })).toBeNull();
     expect(asked()).not.toContain('/api/chapters/c1/collaborators');
     // `share` is no right to edit (R106): no Upravit.
@@ -65,19 +69,17 @@ describe('the reader and the collaborators of a chapter', () => {
     chapter = { ...base, ownerId: 'dana-sub', myRight: 'edit' };
     render(remote(i18n, '/chapters/c1'));
     expect(await screen.findByText(collaborators('readOnly'))).toBeTruthy();
-    expect(screen.getByText(i18n.t('chapters:reader.sharedBy', { name: 'Dana Učitelová' }))).toBeTruthy();
+    expect(screen.getByText(foreign('edit'))).toBeTruthy();
     expect(screen.getByRole('link', { name: i18n.t('chapters:reader.edit') })).toBeTruthy();
     expect(screen.queryByRole('button', { name: collaborators('add') })).toBeNull();
     expect(asked()).not.toContain('/api/chapters/c1/access-grants');
     expect(asked()).not.toContain('/api/chapters/c1/reach');
   });
 
-  it('another teacher gets neither', async () => {
+  it('another teacher reads whose it is and that she asks the owner, and gets no panel', async () => {
     chapter = { ...base, ownerId: 'dana-sub', myRight: null };
     render(remote(i18n, '/chapters/c1'));
-    expect(await screen.findByRole('heading', { name: 'Stehenní kost' })).toBeTruthy();
-    expect(screen.queryByText(i18n.t('chapters:reader.sharedBy', { name: 'Dana Učitelová' }))).toBeNull();
-    expect(screen.queryByText(i18n.t('chapters:reader.shared'))).toBeNull();
+    expect(await screen.findByText(foreign('read'))).toBeTruthy();
     expect(screen.queryByRole('heading', { name: collaborators('title') })).toBeNull();
   });
 });

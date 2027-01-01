@@ -182,6 +182,9 @@ export function StudentDashboard() {
   const format = useFormat();
   const { hasRole } = useAuth();
   const learner = !hasRole('admin');
+  // Whose an item is is said to staff only (an admin reads this overview too): a student is told no name here.
+  const owner = (e: { ownerId?: string | null; ownerName?: string | null }) =>
+    learner ? null : (e.ownerName ?? (e.ownerId ? t('news.unknownOwner') : null));
   const q = useStudentData(learner);
   const myStudy = useMyStudy(learner);
 
@@ -215,12 +218,14 @@ export function StudentDashboard() {
         id: c.id ?? '',
         name: c.name ?? '',
         updated: c.updated,
+        owner: owner(c),
       })),
       ...(q.quizzes.data?.elements ?? []).map((z) => ({
         kind: 'quiz' as const,
         id: z.id ?? '',
         name: z.name ?? '',
         updated: z.updated,
+        owner: owner(z),
       })),
     ]
       .sort((a, b) => time(b.updated) - time(a.updated))
@@ -375,7 +380,12 @@ export function StudentDashboard() {
                   <Item
                     key={`${item.kind}-${item.id}`}
                     name={name}
-                    meta={item.updated ? t('news.updated', { when: format.date(item.updated) }) : undefined}
+                    meta={[
+                      item.owner ? t('news.owner', { name: item.owner }) : null,
+                      item.updated ? t('news.updated', { when: format.date(item.updated) }) : null,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
                     action={
                       <ButtonLink
                         href={item.kind === 'chapter' ? links.chapter(item.id) : links.quiz(item.id)}

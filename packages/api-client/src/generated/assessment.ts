@@ -515,7 +515,8 @@ export interface EntityBase {
    */
   readonly creatorId?: string | null;
   /**
-   * Uživatelské jméno autora v okamžiku vytvoření, pro zobrazení.
+   * Uživatelské jméno toho, kdo obsah založil, v okamžiku vytvoření, pro zobrazení. U kapitol, modelů a kvízů
+   * ho dostane jen učitel a správce; ostatní mají `null` a jméno současného vlastníka v `ownerName`.
    * @nullable
    */
   readonly creatorName?: string | null;
@@ -1486,6 +1487,12 @@ export type QuickQuiz = EntityBase & {
    */
   readonly issueCount?: number;
   /**
+   * Zobrazované jméno současného vlastníka (`ownerId`); `null` = bez vlastníka nebo není mezi známými
+   * uživateli.
+   * @nullable
+   */
+  readonly ownerName?: string | null;
+  /**
    * Vlastník (`sub`), podle něj se rozhoduje o oprávnění (D6, #113). Nový kvíz má
    * `ownerId = creatorId`; `changeQuizOwner` mění jen `ownerId`. `null` = bez vlastníka, mění jen
    * správce (AUTH-009).
@@ -1664,12 +1671,6 @@ export type QuizIssues = readonly ProblemFieldError[];
  * přiřazení jsou seřazené podle `itemId`, ne v autorském pořadí (QZ-045).
  */
 export type Quiz = QuickQuiz & {
-  /**
-   * Zobrazované jméno vlastníka pro učitele, který kvíz spravovat nesmí (výsledky zůstávají vlastníkovi,
-   * ASM-055); `null` = bez vlastníka nebo není mezi známými uživateli. Vlastníkovi a správci pole chybí.
-   * @nullable
-   */
-  readonly ownerName?: string | null;
   questions: Question[];
   issues: QuizIssues;
 };
