@@ -2,7 +2,8 @@
   "scene": {
     "label": "Interaktivní 3D scéna",
     "labelWithName": "Interaktivní 3D scéna: {name}",
-    "hint": "Šipky otáčejí modelem. Všechno ovládání popisuje Nápověda k ovládání."
+    "hint": "Šipky otáčejí modelem. Všechno ovládání popisuje Nápověda k ovládání.",
+    "hintTouch": "Model otočíte tažením prstu. Všechno ovládání popisuje Nápověda k ovládání."
   },
   "controls": {
     "group": "Ovládání modelu",

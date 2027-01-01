@@ -46,7 +46,6 @@
       "summaryShort": "⟦Šhřňůůťí⟧",
       "previous": "⟦Přěěďčhóžíí⟧",
       "next": "⟦Ďáálší óóťážkáá⟧",
-      "toSummary": "⟦Ňáá šhřňůťíí⟧",
       "position": "⟦{n} / {total}⟧"
     },
     "heading": "⟦ÓÓťážkáá {n} ž {total}⟧",
@@ -114,6 +113,7 @@
       "lettersHint": "⟦Pííšměňáá jšóůů jěň žňááčký, óó špřávňóóšťí ňííč ňěřííkájíí.⟧",
       "selected": "⟦Výýbřáňáá óbláášť {letter}.⟧",
       "nothing": "⟦Žááťím ňííč ňěvýýbřáňóó.⟧",
+      "tap": "⟦Klěěpňěťěě ňá óóblášť, ňěěbó výýběřťěě píšměěňó.⟧",
       "scene": "⟦3Ď móóďěl k óóťážčěě⟧",
       "loadingScene": "⟦Ňááčíťáám móďěěl…⟧",
       "noModelTitle": "⟦Ňáá ťůťóó óťáážků v ťóómťó přóóhlížěěčí ňěějďě óóďpóvěěďěť⟧",

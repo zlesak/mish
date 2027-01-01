@@ -27,12 +27,12 @@ const course = (id: string, name: string, over: Record<string, unknown> = {}) =>
 });
 
 /** What the next GET /api/courses answers. */
-let answer: (url: URL) => { total: number; elements: unknown[] };
+let answer: (url: URL) => { total: number; elements: unknown[] } | null;
 const fetchSpy = vi.fn(async (input: RequestInfo | URL) => {
   const url = new URL(String(input), 'https://app');
   if (url.pathname === '/api/courses') {
-    const { total, elements } = answer(url);
-    return json({ total, page: Number(url.searchParams.get('page') ?? 0), elements });
+    const body = answer(url);
+    return json(body && { ...body, page: Number(url.searchParams.get('page') ?? 0) });
   }
   return json({ type: 'about:blank', title: 'nf', status: 404, code: 'NOT_FOUND' }, 404);
 });
@@ -98,6 +98,12 @@ describe('the course listing of a student (#449, CRS-030)', () => {
     cleanup();
     render(remote(i18n, '/courses?q=nic'));
     expect(await screen.findByText(t('list.noMatch.title'))).toBeTruthy();
+  });
+
+  it('an answer without a body of its own shows the empty list', async () => {
+    answer = () => null;
+    render(remote(i18n, '/courses'));
+    expect(await screen.findByText(t('list.empty.studentTitle'))).toBeTruthy();
   });
 
   // #457 (R62): a student joins a group here; no management link (it would lead to the 403 page).

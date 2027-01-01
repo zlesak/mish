@@ -25,7 +25,7 @@ import type { ButtonProps } from '@mish/ui/button';
 import { useTranslation } from '@mish/i18n';
 import { BelowBar } from './BelowBar';
 import { useHoverIntent } from './useHoverIntent';
-import { NARROW, useMediaQuery } from './useMediaQuery';
+import { NARROW, useMediaQuery, NO_KEYBOARD } from './useMediaQuery';
 import { Button } from '@mish/ui/button';
 import { Toggletip } from '@mish/ui/toggletip';
 import { ARIA_SHORTCUTS, SHORTCUT_LABELS, type CameraActions, type ShortcutCommand } from '../scene/CameraActions';
@@ -137,7 +137,8 @@ export function IconButton({
   // #452: a toggle (aria-pressed) wears the shared pressed style, so its state shows without a screen reader.
   const toggleClass = props['aria-pressed'] === undefined ? undefined : styles.toggle;
   const { t } = useTranslation('viewer');
-  const tip = shortcut ? t('controls.shortcut', { label, key: SHORTCUT_LABELS[shortcut] }) : label;
+  const noKeyboard = useMediaQuery(NO_KEYBOARD);
+  const tip = shortcut && !noKeyboard ? t('controls.shortcut', { label, key: SHORTCUT_LABELS[shortcut] }) : label;
   const { hovered, handlers: hoverHandlers } = useHoverIntent();
   const [focused, setFocused] = useState(false);
   const [dismissed, setDismissed] = useState(false);

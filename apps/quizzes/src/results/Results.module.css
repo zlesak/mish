@@ -131,19 +131,6 @@
   align-items: center;
 }
 
-.pager {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--mish-space-3);
-  align-items: center;
-  justify-content: space-between;
-}
-
-.range {
-  margin: 0;
-  color: var(--mish-color-ink-muted);
-}
-
 .note {
   margin: 0;
   max-inline-size: var(--mish-size-measure);

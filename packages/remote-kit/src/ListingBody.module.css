@@ -1,4 +1,4 @@
-/* The models listing (board MVypis); the rows are @mish/ui/entity-row. */
+/* The range "1–20 z 45" and the page links under a list. */
 .pager {
   display: flex;
   flex-wrap: wrap;

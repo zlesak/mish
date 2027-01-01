@@ -13,6 +13,8 @@ export interface SelectionRowProps {
   textureName?: string | undefined;
   /** A click on a colour that is no area, or why the selection is not drawn. */
   note?: string | null;
+  /** The chosen area is not drawn: `text` says so, and a style that keeps the row small still shows it. */
+  failed?: boolean;
   /** "Zaměřit oblast"; absent = nothing to fly to. */
   onFocusArea?: (() => void) | undefined;
   /** "Zrušit výběr oblasti"; absent = the selection cannot be cleared here (a quiz). */
@@ -32,6 +34,7 @@ export function SelectionRow({
   color,
   textureName,
   note,
+  failed,
   onFocusArea,
   onClear,
   onFocusLost,
@@ -59,6 +62,7 @@ export function SelectionRow({
       data-testid="selection-row"
       data-selection-row=""
       data-empty={empty || undefined}
+      data-failed={failed || undefined}
       data-callout-obstacle={empty ? undefined : ''}
       tabIndex={-1}
       // It takes the focus on a phone: named, so that is not read as a nameless block (its text is the live region).

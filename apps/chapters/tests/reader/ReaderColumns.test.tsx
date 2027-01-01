@@ -75,3 +75,51 @@ describe('the columns of a chapter in full screen', () => {
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'full screen' }));
   });
 });
+
+describe('the smaller scene once the text is read under it (#999)', () => {
+  /** The stuck scene 316 px high at the window's top, 200 px small; `top` is where the columns are. */
+  function read(isWide: boolean) {
+    wide = isWide;
+    let top = 0;
+    const height = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(200);
+    const rect = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockImplementation(() => ({ top, height: 316, bottom: top + 316 }) as DOMRect);
+    const style = document.createElement('style');
+    style.textContent = 'section { position: sticky; top: 0px; }';
+    document.head.append(style);
+    render(<Page full={false} />);
+    const columns = screen.getByRole('region').parentElement!;
+    const scroll = (to: number) => {
+      top = -to;
+      act(() => void window.dispatchEvent(new Event('scroll')));
+    };
+    const done = () => {
+      style.remove();
+      height.mockRestore();
+    };
+    return { columns, scroll, rect, done };
+  }
+
+  it('gets small after its lower part has been scrolled under, and whole again on the way back', () => {
+    const { columns, scroll, done } = read(false);
+    expect(columns.hasAttribute('data-compact')).toBe(false);
+    scroll(115);
+    expect(columns.hasAttribute('data-compact')).toBe(false);
+    scroll(116);
+    expect(columns.hasAttribute('data-compact')).toBe(true);
+    expect(columns.style.getPropertyValue('--reader-scene')).toBe('200px');
+    scroll(0);
+    expect(columns.hasAttribute('data-compact')).toBe(false);
+    done();
+  });
+
+  it('on a computer a scroll reads nothing of the layout', () => {
+    const { columns, scroll, rect, done } = read(true);
+    rect.mockClear();
+    scroll(600);
+    expect(rect).not.toHaveBeenCalled();
+    expect(columns.hasAttribute('data-compact')).toBe(false);
+    done();
+  });
+});

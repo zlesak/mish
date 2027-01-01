@@ -2,7 +2,7 @@
 // loses or gains the scene above the text then, and the text gets narrower or wider: the line the reader was reading
 // stays where it was on the screen. The scene is only hidden, never made again.
 import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react';
-import { PLACE_KEPT, WIDE_QUERY } from './useFloatingNav';
+import { WIDE_QUERY } from './useFloatingNav';
 import type { SceneSize } from './ReaderColumns';
 
 /** `by`: the control of the text that asked for the change (a term); WebKit does not focus what is tapped. */
@@ -147,7 +147,6 @@ export function useCollapseMove({
       if (showScene(model, place)) leftRef.current = { place, y: window.scrollY };
       if (!still()) model.animate?.([{ translate: AWAY }, { translate: '0 0' }], SLIDE);
     }
-    window.dispatchEvent(new Event(PLACE_KEPT));
     if (!pressed) return;
     const holder = collapsed ? handleRef.current : barRef.current;
     holder?.querySelector<HTMLElement>('button[aria-expanded]')?.focus({ preventScroll: true });

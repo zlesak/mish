@@ -102,7 +102,9 @@
       "label": "Podkapitoly: {current, number} z {total, number}",
       "step": "{number, number}. {title}",
       "stepRead": "{number, number}. {title} (přečteno)",
-      "position": "{current, number} / {total, number}",
+      "position": "{current, number} z {total, number}",
+      "intro": "Úvod",
+      "labelIntro": "Podkapitoly: úvod",
       "count": "Přečteno {read, number} z {total, number}"
     },
     "toc": {
@@ -117,6 +119,7 @@
       "placeholder": "např. trochanter",
       "count": "„{query}“: {count, plural, one {# výskyt} few {# výskyty} other {# výskytů}} {steps, plural, one {v # podkapitole} few {ve # podkapitolách} other {v # podkapitolách}}",
       "at": "Výskyt {index, number} z {count, number}, podkapitola {step, number}",
+      "atIntro": "Výskyt {index, number} z {count, number}, úvod",
       "none": "Pro „{query}“ nic. Hledá se ve všech podkapitolách, bez ohledu na velikost písmen a diakritiku.",
       "previous": "Předchozí výskyt",
       "next": "Další výskyt",

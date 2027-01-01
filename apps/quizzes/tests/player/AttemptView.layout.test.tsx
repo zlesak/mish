@@ -447,3 +447,21 @@ describe('a question on a model in the layout with a stage (#613)', () => {
     expect(radios()).toHaveLength(0);
   });
 });
+
+describe('a phone on its side (#999)', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('beside the model the letters come before the long instruction, so they are seen without scrolling', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query.includes('(height < 35rem)'),
+      media: query,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+    render(<Page n={1} wide />);
+    await drawn();
+    const hint = screen.getByText(t('player.texture.hint'));
+    expect(screen.getByText(t('player.texture.tap'))).toBeTruthy();
+    expect(radios()[0]!.compareDocumentPosition(hint) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
+  });
+});
