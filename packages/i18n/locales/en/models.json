@@ -21,18 +21,18 @@
     "unknown": "State unknown"
   },
   "filters": {
-    "label": "Search and filter models",
-    "search": "Search model names",
-    "searchPlaceholder": "Search models",
+    "label": "Model filters",
+    "search": "Search models",
+    "searchPlaceholder": "Model name",
     "scope": {
-      "label": "Show models",
+      "label": "Show",
       "all": "All",
       "mine": "Mine",
       "mineDrafts": "My drafts"
     },
     "panel": "Filters",
     "activeCount": "{count, plural, one {# active filter} other {# active filters}}",
-    "clearAll": "Clear all",
+    "clearAll": "Clear all filters",
     "remove": "Remove filter {label}",
     "state": {
       "label": "State"
@@ -53,9 +53,9 @@
       "created": "Newest"
     },
     "chip": {
-      "search": "Search: {text}",
-      "draft": "Drafts",
-      "published": "Published",
+      "search": "Searching “{text}”",
+      "draft": "Drafts only",
+      "published": "Published only",
       "author": "Author: {name}",
       "used": "Used",
       "unused": "Unused",
@@ -65,9 +65,9 @@
   },
   "list": {
     "upload": "Upload a model",
-    "count": "{count, plural, one {# model found} other {# models found}}",
-    "counting": "Searching models…",
-    "range": "Showing {from}–{to} of {total}",
+    "count": "{count, plural, =0 {No models} one {# model} other {# models}}",
+    "counting": "Counting models…",
+    "range": "Showing {from, number}–{to, number} of {total, number}",
     "loading": "Loading models",
     "error": "The models could not be loaded",
     "meta": {
@@ -81,14 +81,19 @@
       "student": "No model has been published yet."
     },
     "noMatch": {
-      "title": "Nothing found",
-      "text": "Try another phrase or clear the filters."
+      "title": "No model matches the filters",
+      "text": "Try another search or remove some filters."
     },
     "pagination": {
       "label": "Model pages",
       "previous": "Previous page",
       "next": "Next page",
-      "page": "Page {page}"
+      "page": "Page {page, number}"
+    },
+    "pastEnd": {
+      "title": "This page of the list does not exist",
+      "text": "The list has fewer pages than the link says.",
+      "link": "Go to page {page, number}"
     }
   },
   "detail": {

@@ -220,7 +220,7 @@
     "loading": "Loading the students",
     "error": "The students could not be loaded",
     "label": "Search and sort students",
-    "search": "Search a student",
+    "search": "Search students",
     "searchPlaceholder": "Name of the student",
     "count": "{count, plural, =0 {No student} one {# student} other {# students}}",
     "note": "One row for a student, students’ attempts only. No attempt replaces another.",
@@ -246,8 +246,8 @@
     },
     "noMatch": {
       "title": "No student matches the search",
-      "text": "Try another name or clear the search."
+      "text": "Try another name or clear the filters."
     },
-    "clear": "Clear the search"
+    "counting": "Counting students…"
   }
 }

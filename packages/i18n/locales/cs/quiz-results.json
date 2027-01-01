@@ -220,7 +220,7 @@
     "loading": "Načítám studenty",
     "error": "Studenty se nepodařilo načíst",
     "label": "Hledání a řazení studentů",
-    "search": "Hledat studenta",
+    "search": "Hledat studenty",
     "searchPlaceholder": "Jméno studenta",
     "count": "{count, plural, =0 {Žádný student} one {# student} few {# studenti} other {# studentů}}",
     "note": "Jeden řádek na studenta, jen pokusy studentů. Žádný pokus nenahrazuje jiný.",
@@ -246,8 +246,8 @@
     },
     "noMatch": {
       "title": "Žádný student neodpovídá hledání",
-      "text": "Zkuste jiné jméno nebo hledání zrušte."
+      "text": "Zkuste jiné jméno nebo zrušte filtry."
     },
-    "clear": "Zrušit hledání"
+    "counting": "Počítám studenty…"
   }
 }

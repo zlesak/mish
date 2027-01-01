@@ -32,9 +32,9 @@
     "range": "⟦Žóóbřážěěňó {from, number}–{to, number} ž {total, number}⟧",
     "pagination": {
       "label": "⟦Šťřááňkóvááňí škůůpíň⟧",
-      "previous": "⟦Přěěďčhóžíí⟧",
-      "next": "⟦Ďáálší⟧",
-      "page": "⟦Šťřááňá {page, number}⟧"
+      "previous": "⟦Přěěďčhóžíí šťřáňkáá⟧",
+      "next": "⟦Ďáálší šťřááňká⟧",
+      "page": "⟦Šťřááňká {page, number}⟧"
     },
     "back": "⟦Žpěěť ňá kůůřžý⟧",
     "createUnknown": {
@@ -59,6 +59,32 @@
     },
     "createLost": {
       "text": "⟦Ňěěpóďáářílóó šě žjííšťíť, jěěšťlí býýlá škůůpíňáá žálóóžěňáá. Šěřvěěř ňěóóďpóvěěďěl. ÓÓďěšlěěťě fóóřmůláář žňóvůů: pókůůď ůž vžňííklá, ďřůůhá šěě ňěžáálóžíí.⟧"
+    },
+    "filters": {
+      "label": "⟦Fíílťřý škůůpíň⟧",
+      "search": "⟦Hlěěďáť škůůpíňýý⟧",
+      "searchPlaceholder": "⟦Ňáážěv škůůpíňýý⟧",
+      "panel": "⟦Fíílťřý⟧",
+      "activeCount": "⟦{count,plural,one{# áákťívňíí fílťř} few{# áákťívňíí fílťřýý} other{# áákťívňííčh fílťřůů}}⟧",
+      "clearAll": "⟦Žřůůšíť všěěčhňý fíílťřý⟧",
+      "remove": "⟦ÓÓďěbřááť fílťř {label}⟧",
+      "source": "⟦Žďřóój⟧",
+      "anySource": "⟦Všěěčhňý žďřóójě⟧",
+      "chip": {
+        "search": "⟦Hlěěďá šěě „{text}“⟧",
+        "source": "⟦Žďřóój: {source}⟧"
+      }
+    },
+    "count": "⟦{count,plural,one{# škůůpíňáá} few{# škůůpíňýý} other{# škůůpíň} =0{Žááďňá škůůpíňáá}}⟧",
+    "counting": "⟦Póóčíťáám škůpííňý…⟧",
+    "noMatch": {
+      "title": "⟦Žááďňá škůůpíňáá ňěóóďpóvííďá fíílťřům⟧",
+      "text": "⟦Žkůůšťě jííňé hlěěďáňíí ňěbóó žřůšťěě ňěkťěěřé fíílťřý.⟧"
+    },
+    "pastEnd": {
+      "title": "⟦Ťááťó šťřááňká výýpíšůů ňěěěxíšťůůjě⟧",
+      "text": "⟦Výýpíš máá méňěě šťřáňěěk, ňěž řííká óóďkáž.⟧",
+      "link": "⟦Přěějíť ňáá šťřáňkůů {page, number}⟧"
     }
   },
   "detail": {

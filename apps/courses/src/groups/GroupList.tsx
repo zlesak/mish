@@ -4,14 +4,15 @@ import { Link, useNavigate } from 'react-router';
 import { useTakesLong, type LostSave, type OpenCreate } from '@mish/api-client';
 import { useListGroups, type Group, type GroupInput } from '@mish/api-client/courses';
 import { useTranslation } from '@mish/i18n';
+import { ListingBody } from '@mish/remote-kit/listing-body';
+import { filterChips, useListing } from '@mish/remote-kit/use-listing';
 import { LeaveGuardDialog, useIsOpen, useLeaveGuard } from '@mish/ui/leave-guard';
 import type { RemoteAppProps } from '@mish/mf-config/contract';
 import { Button, linkButtonClass } from '@mish/ui/button';
 import { EmptyState } from '@mish/ui/empty-state';
 import { EntityList, EntityRow } from '@mish/ui/entity-row';
-import { LazyDialog, Notification, usePageRetryFocus } from '@mish/ui/notification';
-import { Pagination } from '@mish/ui/pagination';
-import { Skeleton } from '@mish/ui/skeleton';
+import { FilterBar, FilterSelect, SearchNotice } from '@mish/ui/filter-bar';
+import { LazyDialog, Notification } from '@mish/ui/notification';
 import { StatusBadge } from '@mish/ui/status-badge';
 import { TextField } from '@mish/ui/text-field';
 import { reloadGroupLists } from '../common/copies';
@@ -19,10 +20,9 @@ import { useProblemText } from '../common/problem';
 import { SignedIn } from '../common/SignedIn';
 import { useViewer } from '../common/viewer';
 import { hrefs } from '../routes';
+import { filterSchema, listParams, panelKeys, PAGE_SIZE, type GroupFilters } from './filters';
 import { writeNewGroup } from './groupWrite';
 import styles from './groups.module.css';
-
-const PAGE_SIZE = 20;
 
 /** `/courses/groups`: the teacher's groups (the admin sees all, Q14 B); the base of "Zpřístupnění" (V11-8, #120). */
 export function GroupListPage(props: RemoteAppProps) {
@@ -41,11 +41,10 @@ function Listing({ Page, basePath }: RemoteAppProps) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const isOpen = useIsOpen();
-  const [page, setPage] = useState(1);
-  const groups = useListGroups({ page: page - 1, size: PAGE_SIZE }, { query: { placeholderData: keepPreviousData } });
-  // #443: the h1 names the listing: after a pressed "Zkusit znovu" that brought the groups, the keyboard goes there (one
-  // that failed again: to the new button), not to <body>.
-  const retryFocus = usePageRetryFocus(groups.data !== undefined, groups.isError && !groups.data);
+  const { filters, values, update, page, pageHref, searchNotice } = useListing(filterSchema, {
+    path: hrefs.groups(basePath),
+  });
+  const groups = useListGroups(listParams(values), { query: { placeholderData: keepPreviousData } });
   const [creating, setCreating] = useState(false);
   /** The submit button stands among the dialog's buttons, outside its form. */
   const formId = useId();
@@ -179,81 +178,119 @@ function Listing({ Page, basePath }: RemoteAppProps) {
   ) : null;
 
   const total = groups.data?.total ?? 0;
-  const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
-  const from = (page - 1) * PAGE_SIZE + 1;
-  const to = Math.min(total, page * PAGE_SIZE);
+  const filtered = filters.activeCount(['q', ...panelKeys]) > 0;
+  const sourceLabel = (source: 'manual' | 'moodle') =>
+    source === 'moodle' ? t('list.source.moodle') : t('list.source.manual');
+  const chips = filterChips<GroupFilters>(
+    [
+      values.q && { id: 'q', label: t('list.filters.chip.search', { text: values.q }) },
+      values.source && { id: 'source', label: t('list.filters.chip.source', { source: sourceLabel(values.source) }) },
+    ],
+    values,
+    { update, removeLabel: (label) => t('list.filters.remove', { label }) },
+  );
 
   return (
     <Page title={t('list.title')} {...(openCreate ? { actions: openCreate } : {})}>
       <div className={styles.page}>
-        {groups.isPending ? (
-          <Skeleton label={t('list.loading')} rows={3} />
-        ) : groups.isError && !groups.data ? (
-          <Notification
-            tone="danger"
-            title={t('list.error')}
-            action={
-              <Button
-                variant="secondary"
-                id={retryFocus.retryId}
-                onPress={(event) => retryFocus.arm(event.target, groups.refetch())}
-              >
-                {t('list.retry')}
-              </Button>
-            }
-          >
-            {problemText(groups.error)}
-          </Notification>
-        ) : groups.data.elements.length === 0 ? (
-          <EmptyState
-            title={t('list.empty.title')}
-            description={t('list.empty.text')}
-            {...(canCreate
-              ? { action: <Button onPress={() => setCreating(true)}>{t('list.create.open')}</Button> }
-              : {})}
-          />
-        ) : (
-          <>
-            <EntityList aria-label={t('list.listLabel')}>
-              {groups.data.elements.map((group) => (
-                <EntityRow
-                  key={group.id}
-                  title={<Link to={hrefs.group(basePath, group.id ?? '')}>{group.name}</Link>}
-                  badges={[
-                    <StatusBadge
-                      key="source"
-                      tone={group.source === 'moodle' ? 'info' : 'neutral'}
-                      label={group.source === 'moodle' ? t('list.source.moodle') : t('list.source.manual')}
-                    />,
-                  ]}
-                  description={group.description}
-                  meta={[
-                    { value: t('list.meta.members', { count: group.memberCount ?? 0 }) },
-                    ...(viewer.isAdmin
-                      ? [{ label: t('list.meta.owner'), value: group.ownerName ?? t('detail.owner.unknownOwner') }]
-                      : []),
-                  ]}
-                />
-              ))}
-            </EntityList>
-            <div className={styles.pager}>
-              <p className={styles.range}>{t('list.range', { from, to, total })}</p>
-              {pageCount > 1 ? (
-                <Pagination
-                  page={page}
-                  pageCount={pageCount}
-                  onPageChange={setPage}
-                  labels={{
-                    navigation: t('list.pagination.label'),
-                    previous: t('list.pagination.previous'),
-                    next: t('list.pagination.next'),
-                    page: (n) => t('list.pagination.page', { page: n }),
-                  }}
-                />
-              ) : null}
-            </div>
-          </>
-        )}
+        <FilterBar
+          label={t('list.filters.label')}
+          search={{
+            label: t('list.filters.search'),
+            placeholder: t('list.filters.searchPlaceholder'),
+            value: values.q,
+            // One request per pause in typing, not per letter (as the other listings).
+            debounceMs: 300,
+            onChange: (value) => update({ q: value }, true),
+          }}
+          panel={{
+            buttonLabel: t('list.filters.panel'),
+            activeCount: filters.activeCount(panelKeys),
+            activeCountLabel: (count) => t('list.filters.activeCount', { count }),
+            children: (
+              <FilterSelect
+                label={t('list.filters.source')}
+                value={values.source}
+                onChange={(id) => update({ source: id as GroupFilters['source'] })}
+                options={[
+                  { id: '', label: t('list.filters.anySource') },
+                  { id: 'manual', label: sourceLabel('manual') },
+                  { id: 'moodle', label: sourceLabel('moodle') },
+                ]}
+              />
+            ),
+          }}
+          resultCount={groups.data ? t('list.count', { count: total }) : t('list.counting')}
+          failed={groups.isError && !groups.data}
+          chips={chips}
+          clearAll={{ label: t('list.filters.clearAll'), onClear: () => filters.clear() }}
+        />
+        <SearchNotice message={searchNotice} />
+        <ListingBody
+          query={groups}
+          page={page}
+          pageSize={PAGE_SIZE}
+          pageHref={pageHref}
+          error={{ title: t('list.error'), retry: t('list.retry'), message: problemText }}
+          loading={{ label: t('list.loading'), rows: 5, variant: 'row' }}
+          pastEnd={{
+            title: t('list.pastEnd.title'),
+            text: t('list.pastEnd.text'),
+            link: (last) => t('list.pastEnd.link', { page: last }),
+          }}
+          empty={
+            filtered ? (
+              <EmptyState
+                kind="no-match"
+                title={t('list.noMatch.title')}
+                description={t('list.noMatch.text')}
+                action={
+                  <Button variant="secondary" onPress={() => filters.clear()}>
+                    {t('list.filters.clearAll')}
+                  </Button>
+                }
+              />
+            ) : (
+              <EmptyState
+                title={t('list.empty.title')}
+                description={t('list.empty.text')}
+                {...(canCreate
+                  ? { action: <Button onPress={() => setCreating(true)}>{t('list.create.open')}</Button> }
+                  : {})}
+              />
+            )
+          }
+          range={(range) => t('list.range', range)}
+          pagination={{
+            navigation: t('list.pagination.label'),
+            previous: t('list.pagination.previous'),
+            next: t('list.pagination.next'),
+            page: (n) => t('list.pagination.page', { page: n }),
+          }}
+        >
+          <EntityList aria-label={t('list.listLabel')} busy={groups.isFetching}>
+            {groups.data?.elements?.map((group) => (
+              <EntityRow
+                key={group.id}
+                title={<Link to={hrefs.group(basePath, group.id ?? '')}>{group.name}</Link>}
+                badges={[
+                  <StatusBadge
+                    key="source"
+                    tone={group.source === 'moodle' ? 'info' : 'neutral'}
+                    label={sourceLabel(group.source === 'moodle' ? 'moodle' : 'manual')}
+                  />,
+                ]}
+                description={group.description}
+                meta={[
+                  { value: t('list.meta.members', { count: group.memberCount ?? 0 }) },
+                  ...(viewer.isAdmin
+                    ? [{ label: t('list.meta.owner'), value: group.ownerName ?? t('detail.owner.unknownOwner') }]
+                    : []),
+                ]}
+              />
+            ))}
+          </EntityList>
+        </ListingBody>
         <p className={styles.back}>
           <Link className={linkButtonClass('secondary')} to={hrefs.list(basePath)}>
             {t('list.back')}

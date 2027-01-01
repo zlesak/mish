@@ -21,18 +21,18 @@
     "unknown": "⟦Ňěěžňámýý šťáv⟧"
   },
   "filters": {
-    "label": "⟦Hlěěďáť áá fílťřóóváť móóďělýý⟧",
-    "search": "⟦Hlěěďáť v ňáážvěčh móóďělůů⟧",
-    "searchPlaceholder": "⟦Hlěěďáť móóďěl⟧",
+    "label": "⟦Fíílťřý móóďělůů⟧",
+    "search": "⟦Hlěěďáť móóďělýý⟧",
+    "searchPlaceholder": "⟦Ňáážěv móóďělůů⟧",
     "scope": {
-      "label": "⟦Žóóbřážííť móďěělý⟧",
+      "label": "⟦Žóóbřážííť⟧",
       "all": "⟦Všěě⟧",
       "mine": "⟦Móójě⟧",
       "mineDrafts": "⟦Móójě kóóňčěpťýý⟧"
     },
     "panel": "⟦Fíílťřý⟧",
     "activeCount": "⟦{count,plural,one{# áákťívňíí fílťř} few{# áákťívňíí fílťřýý} other{# áákťívňííčh fílťřůů}}⟧",
-    "clearAll": "⟦Žřůůšíť všěě⟧",
+    "clearAll": "⟦Žřůůšíť všěěčhňý fíílťřý⟧",
     "remove": "⟦ÓÓďěbřááť fílťř {label}⟧",
     "state": {
       "label": "⟦Šťááv⟧"
@@ -53,9 +53,9 @@
       "created": "⟦Ňěějňóvěější⟧"
     },
     "chip": {
-      "search": "⟦Hlěěďáňíí: {text}⟧",
-      "draft": "⟦Kóóňčěpťýý⟧",
-      "published": "⟦Půůblíkóóváňéé⟧",
+      "search": "⟦Hlěěďá šěě „{text}“⟧",
+      "draft": "⟦Jěěň kóňčěěpťý⟧",
+      "published": "⟦Jěěň půblííkóvááňé⟧",
       "author": "⟦ÁÁůťóóř: {name}⟧",
       "used": "⟦Póóůžííváňéé⟧",
       "unused": "⟦Ňěěpóůůžívááňé⟧",
@@ -65,9 +65,9 @@
   },
   "list": {
     "upload": "⟦Ňááhřáť móóďěl⟧",
-    "count": "⟦{count,plural,one{Ňáálěžěěň # móóďěl} few{Ňáálěžěěňý # móóďělýý} other{Ňáálěžěěňó # móóďělůů}}⟧",
-    "counting": "⟦Hlěěďám móóďělýý…⟧",
-    "range": "⟦Žóóbřážěěňó {from}–{to} ž {total}⟧",
+    "count": "⟦{count,plural,one{# móóďěl} few{# móóďělýý} other{# móóďělůů} =0{Žááďňý móóďěl}}⟧",
+    "counting": "⟦Póóčíťáám móďěělý…⟧",
+    "range": "⟦Žóóbřážěěňó {from, number}–{to, number} ž {total, number}⟧",
     "loading": "⟦Ňááčíťáám móďěělý⟧",
     "error": "⟦Móóďělýý šě ňěěpóďáářílóó ňáčííšť⟧",
     "meta": {
@@ -81,14 +81,19 @@
       "student": "⟦Výýůčůůjíčíí žáťíím žáďňýý móďěěl ňěpůůblíkóóválíí.⟧"
     },
     "noMatch": {
-      "title": "⟦Hlěěďáňíí ňíč ňěěňášlóó⟧",
-      "text": "⟦Žkůůšťě jííňý výýřáž ňěěbó žřůůšťě fíílťřý.⟧"
+      "title": "⟦Žááďňý móóďěl ňěěóďpóóvíďáá fílťřůům⟧",
+      "text": "⟦Žkůůšťě jííňé hlěěďáňíí ňěbóó žřůšťěě ňěkťěěřé fíílťřý.⟧"
     },
     "pagination": {
       "label": "⟦Šťřááňkóvááňí móóďělůů⟧",
       "previous": "⟦Přěěďčhóžíí šťřáňkáá⟧",
       "next": "⟦Ďáálší šťřááňká⟧",
-      "page": "⟦Šťřááňká {page}⟧"
+      "page": "⟦Šťřááňká {page, number}⟧"
+    },
+    "pastEnd": {
+      "title": "⟦Ťááťó šťřááňká výýpíšůů ňěěěxíšťůůjě⟧",
+      "text": "⟦Výýpíš máá méňěě šťřáňěěk, ňěž řííká óóďkáž.⟧",
+      "link": "⟦Přěějíť ňáá šťřáňkůů {page, number}⟧"
     }
   },
   "detail": {

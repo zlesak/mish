@@ -82,7 +82,7 @@
         "created": "Newest"
       },
       "chip": {
-        "search": "Searching for “{text}”",
+        "search": "Searching “{text}”",
         "draft": "Drafts only",
         "published": "Published only",
         "author": "Author: {name}",
