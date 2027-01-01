@@ -77,12 +77,12 @@
     "own": "Vlastníte",
     "edit": "Upravit",
     "editLabel": "Upravit kurz {name}",
-    "range": "{from}–{to} z {total}",
+    "range": "Zobrazeno {from, number}–{to, number} z {total, number}",
     "pagination": {
-      "label": "Stránky kurzů",
+      "label": "Stránkování kurzů",
       "previous": "Předchozí stránka",
       "next": "Další stránka",
-      "page": "Stránka {page}"
+      "page": "Stránka {page, number}"
     }
   },
   "page": {

@@ -13,6 +13,42 @@ export const same: Equals = (a, b) => JSON.stringify(a) === JSON.stringify(b);
  */
 export const parkedKey = (key: string, savedAt: number) => `${key}~${savedAt}`;
 
+/**
+ * Where one window (a page load: a reloaded or duplicated tab is another one) writes, so that no other window writes
+ * over it (#1080).
+ */
+export const windowKey = (key: string, page: string) => `${key}~@${page}`;
+
+/** Under `windowKey` of any window, or under the item's key itself, where the version before wrote. */
+export const isWritten = (key: string, at: string) => at === key || at.startsWith(`${key}~@`);
+
+export const isParked = (key: string, at: string) => at.startsWith(`${key}~`) && !isWritten(key, at);
+
+export interface SpareInput {
+  at: string;
+  record: DraftRecord | undefined;
+  /** The copy is where a window writes; a set-aside one is offered anyway. */
+  written: boolean;
+  /** What a save has sent, and the server's copy it was sent over. */
+  sent: { body: unknown; server: { version: number; updated: number | null } | undefined };
+  /** The save has worked. */
+  saved: boolean;
+  equals: Equals;
+}
+
+/**
+ * What a save does to a copy that is not this window's (#1080): one that holds the saved text goes; any other stays, and
+ * one that was to be offered still is after the server's copy changes.
+ */
+export function planSpare({ at, record, written, sent, saved, equals }: SpareInput): DraftWrite[] {
+  if (!record) return [];
+  if (saved && equals(record.body, sent.body)) return [[at, undefined]];
+  if (!written || record.kept) return [];
+  const { server } = sent;
+  const offered = shouldOffer({ record, ...(server ? { server } : {}), sameAsStart: false });
+  return offered ? [keptAt(at, record)] : [];
+}
+
 /** A record on offer. */
 export interface Offered {
   /** Where the record is now. */
@@ -28,9 +64,11 @@ export const keptAt = (key: string, record: DraftRecord): DraftWrite => [key, { 
 
 export interface SetAsideInput {
   key: string;
+  /** Where the record is. */
+  from: string;
   /** The time the record is set aside under. */
   time: number;
-  /** The record under the entity's key, and what is parked at `time`. */
+  /** The record at `from`, and what is parked at `time`. */
   record: DraftRecord | undefined;
   there: DraftRecord | undefined;
   /** What the server has now. */
@@ -47,21 +85,21 @@ export interface SetAside {
   held?: Offered;
 }
 
-/** Whether the record under the entity's key is set aside to be offered, deleted or left alone. */
-export function planSetAside({ key, time, record, there, server, start, equals }: SetAsideInput): SetAside {
+/** Whether a written record is set aside to be offered, deleted or left alone. */
+export function planSetAside({ key, from, time, record, there, server, start, equals }: SetAsideInput): SetAside {
   if (!record) return { writes: [] };
   const sameAsStart = equals(record.body, start);
   // The server already holds this text; left here, it would be offered as unsaved after a later change.
-  if (sameAsStart) return { writes: [[key, undefined]] };
+  if (sameAsStart) return { writes: [[from, undefined]] };
   if (!shouldOffer({ record, ...(server ? { server } : {}), sameAsStart })) return { writes: [] };
   const occupied = there !== undefined && !equals(there.body, record.body);
   // Also when written since it was read: the parked key of that time is yet to be read.
   if (occupied || record.savedAt > time) return { writes: [], again: occupied ? time + 1 : record.savedAt };
   return {
-    held: { at: key, record },
+    held: { at: from, record },
     writes: [
       [parkedKey(key, time), { ...record, savedAt: time, kept: true }],
-      [key, undefined],
+      [from, undefined],
     ],
   };
 }
@@ -114,6 +152,8 @@ export function textReplaced(input: RestoreInput): SetAsideText {
 
 export interface RestoreWriteInput {
   key: string;
+  /** Where this window writes. */
+  slot: string;
   offered: Offered;
   next: Offered | undefined;
   time: number;
@@ -121,13 +161,13 @@ export interface RestoreWriteInput {
   other: DraftRecord | undefined;
 }
 
-/** The offered text takes the entity's key. */
-export function restoreWrites({ key, offered, next, time, other }: RestoreWriteInput): DraftWrite[] {
+/** The offered text becomes what this window writes. */
+export function restoreWrites({ key, slot, offered, next, time, other }: RestoreWriteInput): DraftWrite[] {
   return [
     [offered.at, undefined],
     ...(other ? [keptAt(parkedKey(key, other.savedAt), other)] : []),
     ...(next ? [[next.at, next.record] satisfies DraftWrite] : []),
-    [key, { ...offered.record, savedAt: time }],
+    [slot, { ...offered.record, savedAt: time }],
   ];
 }
 
@@ -140,10 +180,12 @@ export interface SavedAs {
 }
 
 export interface KeepInput {
-  /** The editor's key, the parked key of its last write, and the key of the saved entity. */
+  /** Where the editor writes, the parked key of its last write, and where it writes for the saved entity. */
   own: string;
   aside: string;
   to: string;
+  /** The saved entity's key. */
+  base: string;
   /** The records under those three keys. */
   records: (DraftRecord | undefined)[];
   /** The editor's text. */
@@ -161,7 +203,7 @@ export interface Kept {
   stored?: { from: string; at: string; record: DraftRecord };
 }
 
-/** Where the text of this editor is: under its key, or set aside by an editor opened since. */
+/** Where the text of this editor is: where it writes, or set aside by an editor opened since. */
 function findOwn({ own, aside, records, body }: KeepInput): Offered | undefined {
   const [held, parked] = records;
   if (held && same(held.body, body)) return { at: own, record: held };
@@ -183,7 +225,7 @@ export function planKeep(input: KeepInput): Kept {
 }
 
 function planSaved(input: KeepInput, saved: SavedAs, found: { mine: Offered | undefined; savedAt: number }): Kept {
-  const { own, to, records, body, isForeign } = input;
+  const { own, to, base, records, body, isForeign } = input;
   const { mine, savedAt } = found;
   const there = records[2];
   const record: DraftRecord = { baseVersion: saved.version, savedAt, body: saved.body ?? body, kept: true };
@@ -192,7 +234,7 @@ function planSaved(input: KeepInput, saved: SavedAs, found: { mine: Offered | un
     mine && mine.at !== own && to === own
       ? mine.at
       : there && isForeign(there) && !same(there.body, record.body)
-        ? parkedKey(to, savedAt)
+        ? parkedKey(base, savedAt)
         : to;
   // Another editor's text stays under the entity's key.
   const other = at !== to && there && !same(there.body, record.body) && !same(there.body, body);

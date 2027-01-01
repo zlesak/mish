@@ -21,18 +21,18 @@
     "unknown": "Neznámý stav"
   },
   "filters": {
-    "label": "Hledat a filtrovat modely",
-    "search": "Hledat v názvech modelů",
-    "searchPlaceholder": "Hledat model",
+    "label": "Filtry modelů",
+    "search": "Hledat modely",
+    "searchPlaceholder": "Název modelu",
     "scope": {
-      "label": "Zobrazit modely",
+      "label": "Zobrazit",
       "all": "Vše",
       "mine": "Moje",
       "mineDrafts": "Moje koncepty"
     },
     "panel": "Filtry",
     "activeCount": "{count, plural, one {# aktivní filtr} few {# aktivní filtry} other {# aktivních filtrů}}",
-    "clearAll": "Zrušit vše",
+    "clearAll": "Zrušit všechny filtry",
     "remove": "Odebrat filtr {label}",
     "state": {
       "label": "Stav"
@@ -53,9 +53,9 @@
       "created": "Nejnovější"
     },
     "chip": {
-      "search": "Hledání: {text}",
-      "draft": "Koncepty",
-      "published": "Publikované",
+      "search": "Hledá se „{text}“",
+      "draft": "Jen koncepty",
+      "published": "Jen publikované",
       "author": "Autor: {name}",
       "used": "Používané",
       "unused": "Nepoužívané",
@@ -65,9 +65,9 @@
   },
   "list": {
     "upload": "Nahrát model",
-    "count": "{count, plural, one {Nalezen # model} few {Nalezeny # modely} other {Nalezeno # modelů}}",
-    "counting": "Hledám modely…",
-    "range": "Zobrazeno {from}–{to} z {total}",
+    "count": "{count, plural, =0 {Žádný model} one {# model} few {# modely} other {# modelů}}",
+    "counting": "Počítám modely…",
+    "range": "Zobrazeno {from, number}–{to, number} z {total, number}",
     "loading": "Načítám modely",
     "error": "Modely se nepodařilo načíst",
     "meta": {
@@ -81,14 +81,19 @@
       "student": "Vyučující zatím žádný model nepublikovali."
     },
     "noMatch": {
-      "title": "Hledání nic nenašlo",
-      "text": "Zkuste jiný výraz nebo zrušte filtry."
+      "title": "Žádný model neodpovídá filtrům",
+      "text": "Zkuste jiné hledání nebo zrušte některé filtry."
     },
     "pagination": {
       "label": "Stránkování modelů",
       "previous": "Předchozí stránka",
       "next": "Další stránka",
-      "page": "Stránka {page}"
+      "page": "Stránka {page, number}"
+    },
+    "pastEnd": {
+      "title": "Tato stránka výpisu neexistuje",
+      "text": "Výpis má méně stránek, než říká odkaz.",
+      "link": "Přejít na stránku {page, number}"
     }
   },
   "detail": {

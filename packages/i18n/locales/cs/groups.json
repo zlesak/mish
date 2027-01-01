@@ -15,7 +15,8 @@
     },
     "empty": {
       "title": "Zatím nemáte žádnou skupinu",
-      "text": "Založte skupinu, přidejte do ní studenty nebo jim dejte kód pro zápis a pak jí zpřístupněte kurz nebo kapitolu."
+      "text": "Založte skupinu, přidejte do ní studenty nebo jim dejte kód pro zápis a pak jí zpřístupněte kurz nebo kapitolu.",
+      "textReadOnly": "Skupiny zakládají vyučující. Zatím žádnou nezaložili."
     },
     "create": {
       "open": "Nová skupina",
@@ -32,9 +33,9 @@
     "range": "Zobrazeno {from, number}–{to, number} z {total, number}",
     "pagination": {
       "label": "Stránkování skupin",
-      "previous": "Předchozí",
-      "next": "Další",
-      "page": "Strana {page, number}"
+      "previous": "Předchozí stránka",
+      "next": "Další stránka",
+      "page": "Stránka {page, number}"
     },
     "back": "Zpět na kurzy",
     "createUnknown": {
@@ -59,6 +60,32 @@
     },
     "createLost": {
       "text": "Nepodařilo se zjistit, jestli byla skupina založena. Server neodpověděl. Odešlete formulář znovu: pokud už vznikla, druhá se nezaloží."
+    },
+    "filters": {
+      "label": "Filtry skupin",
+      "search": "Hledat skupiny",
+      "searchPlaceholder": "Název skupiny",
+      "panel": "Filtry",
+      "activeCount": "{count, plural, one {# aktivní filtr} few {# aktivní filtry} other {# aktivních filtrů}}",
+      "clearAll": "Zrušit všechny filtry",
+      "remove": "Odebrat filtr {label}",
+      "source": "Zdroj",
+      "anySource": "Všechny zdroje",
+      "chip": {
+        "search": "Hledá se „{text}“",
+        "source": "Zdroj: {source}"
+      }
+    },
+    "count": "{count, plural, =0 {Žádná skupina} one {# skupina} few {# skupiny} other {# skupin}}",
+    "counting": "Počítám skupiny…",
+    "noMatch": {
+      "title": "Žádná skupina neodpovídá filtrům",
+      "text": "Zkuste jiné hledání nebo zrušte některé filtry."
+    },
+    "pastEnd": {
+      "title": "Tato stránka výpisu neexistuje",
+      "text": "Výpis má méně stránek, než říká odkaz.",
+      "link": "Přejít na stránku {page, number}"
     }
   },
   "detail": {

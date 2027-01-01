@@ -81,7 +81,7 @@ async function keepTyped(ctx: QuizWrite, attempt: Attempt, saved: QuizWithAnswer
   const version = saved.version!;
   const text = withStoredIds(form.draftRef.current, attempt.body, saved);
   const kept = typed(ctx, attempt) && (await localDraft.keep({ id: saved.id!, version, body: text }));
-  if (!kept) localDraft.clear();
+  if (!kept) localDraft.clear({ saved: true });
   return kept;
 }
 

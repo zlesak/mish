@@ -187,14 +187,13 @@ export async function loadForQuiz(
 }
 
 /**
- * The record of one running attempt. Writes are serialized and coalesced (the latest state wins, a write never
- * overtakes a later one); after `clear` nothing is written again. Storage errors are swallowed: the queue is a backup,
- * the page works without it (quota, private mode).
+ * The record of one running attempt. Writes reach the store in the order they were made (the latest state wins); after
+ * `clear` nothing is written again. Storage errors are swallowed: the queue is a backup, the page works without it
+ * (quota, private mode).
  */
 export class AttemptQueue {
   private chain: Promise<void> = Promise.resolve();
   private latest: QueuedAnswers | null = null;
-  private queued = false;
   private closed = false;
   private failed = false;
   readonly key: string;
@@ -219,34 +218,36 @@ export class AttemptQueue {
     if (Number.isFinite(server)) this.base.skewMs = server - this.now();
   }
 
-  /** The answers the server has not confirmed; none = the record is deleted. */
+  /**
+   * The answers the server has not confirmed; none = the record is deleted. Each write is asked of the store at once,
+   * never after the one before it: the page may be left at any moment, and a write not yet asked for is then lost. The
+   * store keeps the order of the requests, so the latest state wins.
+   */
   write(entries: QueuedAnswers): void {
     if (this.closed) return;
     this.latest = entries;
-    if (this.queued) return;
-    this.queued = true;
-    this.chain = this.chain.then(async () => {
-      this.queued = false;
-      const entriesNow = this.latest ?? {};
-      if (this.closed) return;
-      const ids = Object.keys(entriesNow).slice(0, MAX_ENTRIES);
-      try {
-        if (ids.length === 0) await this.store.delete(this.key);
-        else {
-          await this.store.put({
-            ...this.base,
-            key: this.key,
-            updatedAt: this.now(),
-            entries: Object.fromEntries(ids.map((id) => [id, entriesNow[id]!])),
-          });
-        }
-      } catch (error) {
-        // A backup only (see the class comment): the page goes on. Only the error's name is logged, never the record
-        // (the student's answers).
-        this.failed = true;
-        console.warn('[quizzes] offline queue: write failed', describeError(error));
+    const saved = this.save(entries);
+    this.chain = Promise.all([this.chain, saved]).then(() => undefined);
+  }
+
+  private async save(entries: QueuedAnswers): Promise<void> {
+    const ids = Object.keys(entries).slice(0, MAX_ENTRIES);
+    try {
+      if (ids.length === 0) await this.store.delete(this.key);
+      else {
+        await this.store.put({
+          ...this.base,
+          key: this.key,
+          updatedAt: this.now(),
+          entries: Object.fromEntries(ids.map((id) => [id, entries[id]!])),
+        });
       }
-    });
+    } catch (error) {
+      // A backup only (see the class comment): the page goes on. Only the error's name is logged, never the record
+      // (the student's answers).
+      this.failed = true;
+      console.warn('[quizzes] offline queue: write failed', describeError(error));
+    }
   }
 
   /**

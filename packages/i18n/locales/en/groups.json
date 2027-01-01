@@ -15,7 +15,8 @@
     },
     "empty": {
       "title": "You have no group yet",
-      "text": "Create a group, add students or give them a join code, then grant a course or a chapter to the group."
+      "text": "Create a group, add students or give them a join code, then grant a course or a chapter to the group.",
+      "textReadOnly": "Teachers create groups. There is none yet."
     },
     "create": {
       "open": "New group",
@@ -32,8 +33,8 @@
     "range": "Showing {from, number}–{to, number} of {total, number}",
     "pagination": {
       "label": "Group pages",
-      "previous": "Previous",
-      "next": "Next",
+      "previous": "Previous page",
+      "next": "Next page",
       "page": "Page {page, number}"
     },
     "back": "Back to courses",
@@ -59,6 +60,32 @@
     },
     "createLost": {
       "text": "We could not tell whether the group was created. The server did not answer. Send the form again: if it has been created already, no second one is founded."
+    },
+    "filters": {
+      "label": "Group filters",
+      "search": "Search groups",
+      "searchPlaceholder": "Group name",
+      "panel": "Filters",
+      "activeCount": "{count, plural, one {# active filter} other {# active filters}}",
+      "clearAll": "Clear all filters",
+      "remove": "Remove filter {label}",
+      "source": "Source",
+      "anySource": "Any source",
+      "chip": {
+        "search": "Searching “{text}”",
+        "source": "Source: {source}"
+      }
+    },
+    "count": "{count, plural, =0 {No groups} one {# group} other {# groups}}",
+    "counting": "Counting groups…",
+    "noMatch": {
+      "title": "No group matches the filters",
+      "text": "Try another search or remove some filters."
+    },
+    "pastEnd": {
+      "title": "This page of the list does not exist",
+      "text": "The list has fewer pages than the link says.",
+      "link": "Go to page {page, number}"
     }
   },
   "detail": {

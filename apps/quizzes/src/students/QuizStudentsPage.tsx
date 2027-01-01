@@ -8,7 +8,7 @@ import { useListQuizResults, useListQuizResultStudents, type QuizResultStudent }
 import { useFormat, useTranslation } from '@mish/i18n';
 import type { RemotePageProps } from '@mish/mf-config/contract';
 import { ListingBody } from '@mish/remote-kit/listing-body';
-import { useListing } from '@mish/remote-kit/use-listing';
+import { filterChips, useListing } from '@mish/remote-kit/use-listing';
 import { Button, linkButtonClass } from '@mish/ui/button';
 import { EmptyState } from '@mish/ui/empty-state';
 import { FilterBar, SearchNotice } from '@mish/ui/filter-bar';
@@ -40,7 +40,7 @@ export function QuizStudentsPage({
   const viewer = useViewer();
   const captionId = useId();
   const { quizId = '' } = useParams();
-  const { values, update, page, pageHref, searchNotice } = useListing(filterSchema, {
+  const { filters, values, update, page, pageHref, searchNotice } = useListing(filterSchema, {
     path: hrefs.students(basePath, quizId),
   });
   const query = useListQuizResultStudents(studentsParams(quizId, values), {
@@ -49,13 +49,20 @@ export function QuizStudentsPage({
   const name = useQuizNames([quizId])(quizId);
 
   const total = query.data?.total ?? 0;
-  const narrowed = values.q !== '' || values.group !== '' || values.course !== '';
+  // The group or course of the table without a search: nothing is filtered, there is just no attempt of theirs.
+  const scope = values.group && values.course ? 'both' : values.group ? 'group' : values.course ? 'course' : null;
   const sortLabels = {
     userName: t('students.sort.userName'),
     lastSubmitted: t('students.sort.lastSubmitted'),
     bestPercentage: t('students.sort.bestPercentage'),
     lastPercentage: t('students.sort.lastPercentage'),
   };
+
+  const chips = filterChips<StudentFilters>(
+    [values.q && { id: 'q', label: t('results.filters.chip.search', { text: values.q }) }],
+    values,
+    { update, removeLabel: (label) => t('results.filters.remove', { label }) },
+  );
 
   return (
     <Page title={name ? t('students.heading', { name }) : t('students.title')}>
@@ -86,8 +93,10 @@ export function QuizStudentsPage({
           value: values.sort,
           onChange: (id) => update({ sort: id as StudentFilters['sort'] }),
         }}
-        resultCount={query.data ? t('students.count', { count: total }) : t('results.counting')}
+        resultCount={query.data ? t('students.count', { count: total }) : t('students.counting')}
         failed={query.isError && !query.data}
+        chips={chips}
+        clearAll={{ label: t('results.filters.clearAll'), onClear: () => filters.clear() }}
       />
       <SearchNotice message={searchNotice} />
       <ListingBody
@@ -103,21 +112,28 @@ export function QuizStudentsPage({
           link: (last) => t('results.pastEnd.link', { page: last }),
         }}
         empty={
-          narrowed ? (
+          values.q ? (
             <EmptyState
               kind="no-match"
               title={t('students.noMatch.title')}
               description={t('students.noMatch.text')}
               action={
-                <Button variant="secondary" onPress={() => update({ q: '', group: '', course: '' })}>
-                  {t('students.clear')}
+                <Button variant="secondary" onPress={() => filters.clear()}>
+                  {t('results.filters.clearAll')}
                 </Button>
               }
+            />
+          ) : scope ? (
+            <EmptyState
+              kind="no-match"
+              title={t('students.noScope.title', { scope })}
+              description={t('students.noScope.text')}
             />
           ) : (
             <EmptyState kind="no-content" title={t('students.empty.title')} description={t('students.empty.text')} />
           )
         }
+        range={(range) => t('results.range', range)}
         pagination={{
           navigation: t('results.pagination.label'),
           previous: t('results.pagination.previous'),

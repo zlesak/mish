@@ -77,12 +77,12 @@
     "own": "⟦Vláášťňíťěě⟧",
     "edit": "⟦ŮŮpřávííť⟧",
     "editLabel": "⟦ŮŮpřávííť kůřž {name}⟧",
-    "range": "⟦{from}–{to} ž {total}⟧",
+    "range": "⟦Žóóbřážěěňó {from, number}–{to, number} ž {total, number}⟧",
     "pagination": {
-      "label": "⟦Šťřááňký kůůřžů⟧",
+      "label": "⟦Šťřááňkóvááňí kůůřžů⟧",
       "previous": "⟦Přěěďčhóžíí šťřáňkáá⟧",
       "next": "⟦Ďáálší šťřááňká⟧",
-      "page": "⟦Šťřááňká {page}⟧"
+      "page": "⟦Šťřááňká {page, number}⟧"
     }
   },
   "page": {
