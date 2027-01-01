@@ -18,7 +18,7 @@ beforeAll(async () => {
 afterEach(cleanup);
 
 const onPublish = vi.fn();
-function Dialog() {
+function Dialog({ days = {} }: { days?: { from?: string; to?: string } }) {
   const [problem, setProblem] = useState<ChoiceProblem | null>(null);
   return (
     <PublishDialog
@@ -29,7 +29,7 @@ function Dialog() {
       content={{ blocks: [] } as never}
       warnings={[]}
       sentence={() => ''}
-      choice={{ ...DEFAULT_CHOICE, audience: 'selected', groups: [{ id: 'g1', name: 'Kroužek' }] }}
+      choice={{ ...DEFAULT_CHOICE, audience: 'selected', groups: [{ id: 'g1', name: 'Kroužek' }], ...days }}
       choiceProblem={problem}
       refusal={null}
       readers={NO_READERS}
@@ -60,6 +60,22 @@ describe.each(['cs', 'en'])('a date begun and not finished, %s', (language) => {
     expect((await screen.findByRole('alert')).textContent).toBe(i18n.t('common:date.unfinished'));
     expect(document.activeElement).toBe(field);
     expect(field.getAttribute('aria-invalid')).toBe('true');
+    expect(onPublish).not.toHaveBeenCalled();
+  });
+
+  // Chromium takes a year typed halfway as a whole date ("202" is the year 0202).
+  it.each(['from', 'to'])('a year not typed to the end in "%s" is the same', async (day) => {
+    render(
+      <I18nextProvider i18n={i18n}>
+        <QueryClientProvider client={testQueryClient()}>
+          <Dialog days={{ [day]: '0202-03-05' }} />
+        </QueryClientProvider>
+      </I18nextProvider>,
+    );
+    const field = await screen.findByLabelText(i18n.t(`access:add.${day}`));
+    await userEvent.click(screen.getByRole('button', { name: i18n.t('chapters:editor.publishDialog.confirmPlain') }));
+    expect((await screen.findByRole('alert')).textContent).toBe(i18n.t('common:date.unfinished'));
+    expect(document.activeElement).toBe(field);
     expect(onPublish).not.toHaveBeenCalled();
   });
 });

@@ -244,6 +244,18 @@ describe('a date begun and not finished', () => {
     },
   );
 
+  // Chromium takes a year typed halfway as a whole date: "202" is the year 0202, and `validity` says nothing.
+  it.each(['from', 'to'] as const)('a year not typed to the end in "%s" is the same', async (day) => {
+    const f = form();
+    await f.kind('all');
+    await f.day(day, '0202-03-05');
+    await f.send();
+    expect(await alertText()).toBe(i18n.t('common:date.unfinished'));
+    expect(document.activeElement).toBe(screen.getByLabelText(t(`add.${day}`)));
+    expect(list).not.toHaveBeenCalled();
+    expect(create).not.toHaveBeenCalled();
+  });
+
   it('emptied again, the field means no limit', async () => {
     const f = form();
     await f.kind('all');
