@@ -76,6 +76,7 @@ afterEach(() => {
   Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
   Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1024 });
   vi.unstubAllGlobals();
+  vi.useRealTimers();
   // #482: no follow of an ended tour reaches into the next test.
   stopReturnFocus();
 });
@@ -595,13 +596,17 @@ describe('Tour (#456)', () => {
     });
 
     it('Tab moves within the bubble and may leave it (non-modal); the tour stays open', async () => {
-      const user = userEvent.setup();
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
       const onEnd = vi.fn();
       render(<Harness onEnd={onEnd} />);
       await start(user);
       await user.click(screen.getByRole('button', { name: 'Další' }));
       await heading('Navigace');
       await waitFor(() => expect(document.activeElement).toBe(dialog()));
+      // React Aria focuses a dialog again 500 ms after it appears (for VoiceOver on iOS), also when the focus is on the
+      // page's body, which is where the last Tab below goes: let that happen first.
+      await act(() => vi.advanceTimersByTimeAsync(500));
       await user.tab();
       expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Zpět' }));
       await user.tab();
