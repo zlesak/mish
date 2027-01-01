@@ -218,7 +218,10 @@ function Overview({
         </div>
       </dl>
       <p>
-        <Link className={linkButtonClass('secondary')} to={`${hrefs.students(basePath, quizId)}${studentsQuery(scope)}`}>
+        <Link
+          className={linkButtonClass('secondary')}
+          to={`${hrefs.students(basePath, quizId)}${studentsQuery(scope)}`}
+        >
           {t('overview.studentsLink')}
         </Link>
       </p>
