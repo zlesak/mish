@@ -178,11 +178,6 @@
     min-block-size: 20rem;
   }
 
-  /* An opened panel of the viewer needs more room than that. */
-  .main [data-scene-slot]:has(button[aria-expanded='true']) {
-    block-size: auto;
-  }
-
   /* So do the viewer's own notes under the model (a result's): in a fixed box large text lays them over its buttons. */
   .main [data-scene-slot]:has([data-viewer-state] > p) {
     block-size: auto;
@@ -192,6 +187,11 @@
   .layout[data-loose] .main [data-scene-slot] {
     position: relative;
     inset-block-start: auto;
+  }
+
+  /* An opened panel of the viewer needs more room than that. */
+  .main [data-scene-slot]:has(button[aria-expanded='true']:not([data-toggletip] button)) {
+    block-size: auto;
   }
 }
 
@@ -214,10 +214,6 @@
     min-block-size: 0;
   }
 
-  .main [data-scene-slot]:has(button[aria-expanded='true']) {
-    block-size: auto;
-  }
-
   .main [data-scene-slot]:has([data-viewer-state] > p) {
     block-size: auto;
     min-block-size: clamp(
@@ -225,6 +221,10 @@
       calc(100svh - 25.5rem - var(--mish-cookie-bar-height, 0rem)),
       40rem
     );
+  }
+
+  .main [data-scene-slot]:has(button[aria-expanded='true']:not([data-toggletip] button)) {
+    block-size: auto;
   }
 }
 

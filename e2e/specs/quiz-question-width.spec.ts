@@ -1,9 +1,10 @@
-// #983: a question without a model. On a computer it and Previous / Next stand between the edges of the header's row,
+// #983: a question without a model (the last test: one on a model, #873). On a computer it and Previous / Next stand between the edges of the header's row,
 // from the logo to the account button; on a phone a short one fills the window, with Previous / Next at its foot.
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { apiAs } from '../lib/api';
 import { attemptPath, createQuizViaApi, pressStart, type QuizFixture } from '../lib/quiz-player-fixture';
 import { deleteQuiz } from '../lib/quiz-results';
+import { modelRendered } from '../lib/scene';
 import { useSession } from '../lib/session';
 import { texts } from '../lib/texts';
 
@@ -59,4 +60,23 @@ test('on a phone the bar with Previous / Next stands at the foot of the window',
       }),
     )
     .toBe(0);
+});
+
+// The model of a phone is as tall as the window leaves. "?" does not make it grow: the button would move from under the
+// pointer, which closes the panel, which brings the button back, without end.
+test('on a short phone the "?" of a question on a model stays under the pointer', async ({ page, context }) => {
+  await useSession(context, 'bart');
+  await page.setViewportSize({ width: 390, height: 700 });
+  await open(page);
+  await page
+    .getByRole('navigation', { name: p.nav.label })
+    .getByRole('button', { name: /^Otázka 6,/ })
+    .click();
+  await modelRendered(page);
+  const help = page.getByRole('button', { name: texts.viewer.controls.help });
+  const before = await box(help);
+  await help.click();
+  await expect(page.locator('[data-toggletip-panel]')).toBeVisible();
+  expect(await box(help)).toEqual(before);
+  await expect(help).toHaveAttribute('aria-expanded', 'true');
 });

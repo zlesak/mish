@@ -449,16 +449,17 @@
     inset-block-start: auto;
   }
 
-  /* An opened panel of the viewer needs more room than that. */
+  /* An opened panel of the viewer needs more room than that. The "?" opens over the page, not in the scene: a scene
+     that grew for it moved the button from under the pointer, and the panel opened and closed without end. */
   .columns:not([data-plain], [data-collapsed], [data-enlarged], [data-loose])
-    .model:has(.sceneBody button[aria-expanded='true']) {
+    .model:has(.sceneBody button[aria-expanded='true']:not([data-toggletip] button)) {
     max-block-size: var(--mish-scene-height, 100svh);
   }
 
   /* #999: the smaller scene. The margin keeps the room of the whole one, so the text stays where it is. An opened panel
      of the viewer needs the whole scene. */
   .columns[data-compact]:not([data-plain], [data-collapsed], [data-enlarged], [data-notice])
-    .model:not(:has(.sceneBody button[aria-expanded='true'])) {
+    .model:not(:has(.sceneBody button[aria-expanded='true']:not([data-toggletip] button))) {
     block-size: var(--reader-compact);
     min-block-size: 0;
     margin-block-end: calc(var(--reader-end) + var(--reader-full) - var(--reader-compact));
@@ -617,7 +618,7 @@
 
 /* With a panel of the viewer opened the scene may take the window: the bar waits in its place under the text. */
 @media (width < 64rem) {
-  .columns:has(.sceneBody button[aria-expanded='true']) .nextPrev[data-floating] {
+  .columns:has(.sceneBody button[aria-expanded='true']:not([data-toggletip] button)) .nextPrev[data-floating] {
     position: static;
   }
 }
