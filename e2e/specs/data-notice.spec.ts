@@ -29,7 +29,10 @@ test(
     await expect(page).toHaveURL(/\/profile#learning-data$/);
     await expect(page.getByRole('checkbox', { name: catalogText('profile:data.objection.label') })).toBeVisible();
 
+    // Looking is not objecting: the notice is there until it is put away.
     await page.goto('/dashboard');
+    await expect(offer).toBeHidden();
+    await notice.getByRole('button', { name: catalogText('study:notice.dismiss') }).click();
     await expect(offer).toBeVisible();
     await expect(notice).toBeHidden();
   },

@@ -246,6 +246,12 @@ describe('information page: the accessibility statement (#1003)', () => {
       const text = screen.getByRole('region', { name: t('info.accessibility') }).textContent;
       for (const named of ['99/2019', '2016/2102', 'EN 301 549', 'pristupnost@dia.gov.cz'])
         expect(text, `${language}: ${named}`).toContain(named);
+      const region = screen.getByRole('region', { name: t('info.accessibility') });
+      expect(
+        within(region)
+          .getByRole('link', { name: i18n.t('info:accessibilityAuthorityPage') })
+          .getAttribute('href'),
+      ).toContain('https://www.dia.gov.cz/');
       // 515/2020 Sb. is the decree on published information (Act 106/1999 Sb.), not on accessibility.
       expect(text, language).not.toContain('515/2020');
       for (const key of ['accessibilityText', 'accessibilityStatus', 'accessibilityComplaint'])

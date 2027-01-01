@@ -13,11 +13,13 @@ let Slot: ComponentType;
 let TourOffer: ComponentType;
 const t = (key: string) => i18n.t(`study:notice.${key}`);
 let objection = false;
-const fetchSpy = vi.fn(async (input: RequestInfo | URL) =>
-  new URL(String(input), 'https://app').pathname === '/api/analytics/me/data'
-    ? json({ objection: { objection, since: null } })
-    : problem(404),
-);
+/** Set by a test that holds the server's answer back. */
+let held: Promise<void> | undefined;
+const fetchSpy = vi.fn(async (input: RequestInfo | URL) => {
+  if (new URL(String(input), 'https://app').pathname !== '/api/analytics/me/data') return problem(404);
+  await held;
+  return json({ objection: { objection, since: null } });
+});
 let client: Awaited<ReturnType<typeof freshAuth>>['client'];
 
 /** A fresh page (its modules remember what was put away) of the same student. */
@@ -38,6 +40,7 @@ beforeEach(async () => {
   vi.stubGlobal('fetch', fetchSpy);
   await freshPage();
   objection = false;
+  held = undefined;
 });
 afterEach(() => {
   cleanup();
@@ -59,24 +62,34 @@ const view = () =>
   );
 const notice = () => screen.queryByRole('region', { name: t('student.title') });
 const offer = () => screen.queryByRole('region', { name: i18n.t('tour:offer.title') });
+const shown = () => screen.findByRole('region', { name: t('student.title') }, { timeout: 5000 });
+const hold = () => {
+  let answer = () => {};
+  held = new Promise<void>((done) => (answer = done));
+  return () => act(async () => answer());
+};
 
 describe('putting the notice about the data away (AN-070)', () => {
-  it('"Skrýt" remembers it for this user in this browser, gives the focus to the page and lets the tour be offered', () => {
+  it('"Skrýt" remembers it for this user in this browser, gives the focus to the page and lets the tour be offered', async () => {
     view();
-    fireEvent.click(within(notice()!).getByRole('button', { name: t('dismiss') }));
+    fireEvent.click(within(await shown()).getByRole('button', { name: t('dismiss') }));
     expect(notice()).toBeNull();
     expect(localStorage.getItem('mish.data-notice.bart-sub')).toBe('1');
     expect(document.activeElement?.id).toBe('main-content');
     expect(offer()).not.toBeNull();
   });
 
-  it('following the way to the objection puts it away too', () => {
-    view();
-    const link = within(notice()!).getByRole('link', { name: t('objectionLink') });
-    link.addEventListener('click', (event) => event.preventDefault());
-    fireEvent.click(link);
-    expect(localStorage.getItem('mish.data-notice.bart-sub')).toBe('1');
-  });
+  it.each([{}, { ctrlKey: true }, { metaKey: true }])(
+    'following the way to the objection leaves it there (%o): the link is not removed under the click',
+    async (keys) => {
+      view();
+      const link = within(await shown()).getByRole('link', { name: t('objectionLink') });
+      link.addEventListener('click', (event) => event.preventDefault());
+      fireEvent.click(link, keys);
+      expect(link.isConnected).toBe(true);
+      expect(localStorage.getItem('mish.data-notice.bart-sub')).toBeNull();
+    },
+  );
 
   it('is gone on the next page, without a request', async () => {
     localStorage.setItem('mish.data-notice.bart-sub', '1');
@@ -86,11 +99,32 @@ describe('putting the notice about the data away (AN-070)', () => {
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
-  it('who has already objected is not offered it again', async () => {
+  it('who has already objected never sees it, also not while the answer is on its way', async () => {
     objection = true;
+    const answer = hold();
     view();
-    await waitFor(() => expect(notice()).toBeNull());
-    expect(localStorage.getItem('mish.data-notice.bart-sub')).toBe('1');
+    await waitFor(() => expect(fetchSpy).toHaveBeenCalled());
+    expect(notice()).toBeNull();
+    await answer();
+    await waitFor(() => expect(localStorage.getItem('mish.data-notice.bart-sub')).toBe('1'));
+    expect(notice()).toBeNull();
     expect(offer()).not.toBeNull();
   });
+
+  it('a slow answer does not hold it back; a late objection does not take it from under the keyboard', async () => {
+    objection = true;
+    const answer = hold();
+    view();
+    const region = await shown();
+    const link = within(region).getByRole('link', { name: t('more') });
+    act(() => link.focus());
+    await answer();
+    await act(() => new Promise((done) => setTimeout(done, 50)));
+    expect(document.activeElement).toBe(link);
+    expect(notice()).not.toBeNull();
+    // The keyboard leaves: now it goes.
+    act(() => link.blur());
+    expect(notice()).toBeNull();
+    expect(localStorage.getItem('mish.data-notice.bart-sub')).toBe('1');
+  }, 15_000);
 });

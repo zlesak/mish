@@ -56,13 +56,13 @@
     "student": {
       "title": "Vaše údaje o učení",
       "results": "Výsledky kvízů se ukládají s vaším jménem. Vidíte je vy, vyučující daného kvízu a správce.",
-      "analytics": "Analytika učení může pod pseudonymem zaznamenávat čtení, kvízy a práci s modely; vyučující z ní vidí jen souhrny.",
+      "analytics": "Analytika učení může pod pseudonymem zaznamenávat čtení, kvízy a práci s modely. Vyučující z ní vidí jen souhrny; správce může záznamy bez jmen vydat pro výzkum.",
       "objection": "Proti analytice můžete podat námitku."
     },
     "staff": {
       "title": "Údaje o studentech",
       "teacher": "U svých kvízů vidíte výsledky studentů se jmény. Z analytiky učení vidíte u svého obsahu jen souhrny.",
-      "admin": "Vidíte výsledky všech kvízů se jmény a všechny souhrny analytiky učení. Můžete stáhnout data pro výzkum pod pseudonymy.",
+      "admin": "Vidíte výsledky všech kvízů se jmény a všechny souhrny analytiky učení. Data pro výzkum jdou stáhnout jen pod pseudonymy.",
       "own": "Vaši vlastní práci analytika učení nezaznamenává."
     },
     "objectionLink": "Podat námitku",

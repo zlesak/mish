@@ -122,13 +122,12 @@ describe('teacher overview: blocks (NAV-005)', () => {
         removeEventListener: () => {},
       }));
       onTestFinished(() => void vi.stubGlobal('matchMedia', undefined));
-      await i18n.loadNamespaces('study');
       renderDashboard();
-      const notice = await screen.findByRole(
-        'region',
-        { name: i18n.t('study:notice.staff.title') },
-        { timeout: 10_000 },
-      );
+      // The name is read on every try: the catalogue of `study` comes with the page (no "Moje studium" here).
+      const notice = await waitFor(() => screen.getByRole('region', { name: i18n.t('study:notice.staff.title') }), {
+        timeout: 5000,
+      });
+      expect(api.requests('/api/analytics/me/data')).toHaveLength(0);
       const h1 = screen.getByRole('heading', { level: 1 });
       expect(h1.compareDocumentPosition(notice) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     },

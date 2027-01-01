@@ -62,7 +62,7 @@ const offer = () => screen.queryByRole('region', { name: i18n.t('tour:offer.titl
 
 // The order of these tests matters for the ones that put the notice away: the module remembers it for the page.
 describe('the notice about the data on learning (AN-070)', () => {
-  it('waits for the cookie strip, and the offer of the tour waits for it', () => {
+  it('waits for the cookie strip, and the offer of the tour waits for it', async () => {
     localStorage.removeItem('mish.cookies-ack');
     view();
     expect(notice()).toBeNull();
@@ -70,12 +70,13 @@ describe('the notice about the data on learning (AN-070)', () => {
     expect(fetchSpy).not.toHaveBeenCalled();
     // The strip put away, the notice comes; the offer of the tour still waits.
     fireEvent.click(screen.getByRole('button', { name: i18n.t('shell:cookies.ok') }));
-    expect(notice()).not.toBeNull();
+    await waitFor(() => expect(notice()).not.toBeNull());
     expect(offer()).toBeNull();
   });
 
   it('says what is recorded, who sees it and how to object, and leads to both', async () => {
     const shown = view();
+    await waitFor(() => expect(notice()).not.toBeNull());
     const region = within(notice()!);
     for (const part of ['results', 'analytics', 'objection'])
       expect(region.getByText(t(`student.${part}`))).toBeTruthy();
@@ -94,12 +95,12 @@ describe('the notice about the data on learning (AN-070)', () => {
   it('stays when the state of the objection cannot be read', async () => {
     answer = () => problem(500);
     view();
-    await waitFor(() => expect(fetchSpy).toHaveBeenCalled());
-    expect(notice()).not.toBeNull();
+    await waitFor(() => expect(notice()).not.toBeNull());
   });
 
-  it('is not shown while the tour runs', () => {
+  it('is not shown while the tour runs', async () => {
     view();
+    await waitFor(() => expect(notice()).not.toBeNull());
     act(() => startTour());
     expect(notice()).toBeNull();
   });
