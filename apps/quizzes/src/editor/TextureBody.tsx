@@ -122,11 +122,11 @@ export function TextureBody({
               ) : (
                 <span className={styles.muted}>{t('texture.noModel')}</span>
               )}
-              <Button id={changeId} variant="secondary" onPress={onChoose}>
+              <Button id={changeId} variant={q.modelId ? 'quiet' : 'secondary'} onPress={onChoose}>
                 {q.modelId ? t('texture.change') : t('texture.choose')}
               </Button>
               {detail && texture ? (
-                <Button variant="secondary" aria-expanded={sceneOpen} onPress={onToggleScene}>
+                <Button variant="quiet" aria-expanded={sceneOpen} onPress={onToggleScene}>
                   {sceneOpen ? t('texture.hideScene') : t('texture.showScene')}
                 </Button>
               ) : null}

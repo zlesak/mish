@@ -234,7 +234,6 @@
     },
     "check": {
       "title": "⟦Kóóňťřóláá⟧",
-      "subtitle": "⟦Přůůběžňěě póďlěě óbšááhů⟧",
       "summary": "⟦{errors,plural,one{# čhýýbá břááňí ůůlóžěěňí} few{# čhýýbý břááňí ůůlóžěěňí} other{# čhýýb břáňíí ůlóóžěňíí} =0{Běěž čhýb}} · {warnings,plural,one{# ůůpóžóóřňěňíí} few{# ůůpóžóóřňěňíí} other{# ůůpóžóóřňěňíí} =0{běěž ůpóóžóřňěěňí}}⟧",
       "severity": {
         "error": "⟦Čhýýbá:⟧",
@@ -244,10 +243,15 @@
       "hint": "⟦Čhýýbý (přáážďňý ňáážěv, přáážďňý óóbšáh, óóďkáž ňáá ňěěěxíšťůůjíčíí óbláášť, hlávňíí óbláášť, kťěřáá v móďěělů ňěěňí, čhýýbějííčí výýčhóžíí móďěěl) břáňíí ůlóóžěňíí. Ůpóóžóřňěěňí ňěě; pří půůblíkóóváňíí šě ňáá ňě žěěpťáměě.⟧",
       "goTo": "⟦Přěějíť⟧",
       "assign": "⟦Příířáďííť⟧",
-      "areasOk": "⟦Všěěčhňý óóďkážýý ňá óóblášťíí míříí ňá ěěxíšťůůjíčíí óbláášťí móóďělůů.⟧",
       "checkingAreas": "⟦ÓÓvěřůůjí óóďkážýý ňá óóblášťíí…⟧",
       "list": "⟦Čěělý šěěžňám⟧",
-      "kind": "⟦{code,select,AREA_LINK_MISSING{óóďkáž ňáá čhýběějíčíí óbláášť} CHAPTER_CONTENT_EMPTY{přáážďňý óóbšáh} CHAPTER_MAIN_MODEL_MISSING{čhýýbějííčí výýčhóžíí móďěěl} CHAPTER_TITLE_EMPTY{čhýýbějííčí ňáážěv káápíťóólý} CHAPTER_TOO_MANY_MODELS{příílíš mňóóhó móóďělůů} DOCUMENT_TOO_LARGE{příílíš věělká káápíťóólá} HEADING_LEVEL_SKIPPED{přěěškóčěěňá úúřóvěěň ňáďpííšů} IMAGE_ALT_MISSING{čhýýbějííčí póópíš óóbřážkůů} IMAGE_DATA_URL{ňěěňáhřááňý óóbřážěěk} INTERNAL_LINK_MISSING{óóďkáž ňáá čhýběějíčíí číl} LINK_TEXT_NOT_DESCRIPTIVE{óóďkáž běěž pópííšňéhóó ťěxťůů} MAIN_AREA_MISSING{čhýýbějííčí hláávňí óóblášť} MODEL_NOT_FOUND{ňěěěxííšťůjííčí móóďěl} MOODLE_BLOCK_UNCONVERTED{ňěěpřěvěěďěňáá čášť ž Móóóďlůů} SUBCHAPTER_HEADING_DUPLICATE{vííč móďěělů ůů jěďňéé póďkáápíťóólý} SUBCHAPTER_HEADING_INVALID{móóďěl ůů ňáďpííšů, kťěěřý ňěěňí póóďkápííťóláá} SUBCHAPTER_MAIN_AREA_ORPHANED{hláávňí óóblášť šmáážáňéé póďkáápíťóólý} SUBCHAPTER_MODEL_ORPHANED{móóďěl šmáážáňéé póďkáápíťóólý} SUBCHAPTER_WITHOUT_MODEL{póóďkápííťóláá běž móóďělůů} SUBCHAPTER_WITHOUT_TEXT{póóďkápííťóláá běž ťěěxťů} TABLE_CAPTION_MISSING{ťáábůlkáá běž póópíškůů} TABLE_HEADINGS_MISSING{ťáábůlkáá běž žááhlávíí} other{blóók, kťěřýý ňějďěě ůlóóžíť}}⟧"
+      "kind": "⟦{code,select,AREA_LINK_MISSING{óóďkáž ňáá čhýběějíčíí óbláášť} CHAPTER_CONTENT_EMPTY{přáážďňý óóbšáh} CHAPTER_MAIN_MODEL_MISSING{čhýýbějííčí výýčhóžíí móďěěl} CHAPTER_TITLE_EMPTY{čhýýbějííčí ňáážěv káápíťóólý} CHAPTER_TOO_MANY_MODELS{příílíš mňóóhó móóďělůů} DOCUMENT_TOO_LARGE{příílíš věělká káápíťóólá} HEADING_LEVEL_SKIPPED{přěěškóčěěňá úúřóvěěň ňáďpííšů} IMAGE_ALT_MISSING{čhýýbějííčí póópíš óóbřážkůů} IMAGE_DATA_URL{ňěěňáhřááňý óóbřážěěk} INTERNAL_LINK_MISSING{óóďkáž ňáá čhýběějíčíí číl} LINK_TEXT_NOT_DESCRIPTIVE{óóďkáž běěž pópííšňéhóó ťěxťůů} MAIN_AREA_MISSING{čhýýbějííčí hláávňí óóblášť} MODEL_NOT_FOUND{ňěěěxííšťůjííčí móóďěl} MOODLE_BLOCK_UNCONVERTED{ňěěpřěvěěďěňáá čášť ž Móóóďlůů} SUBCHAPTER_HEADING_DUPLICATE{vííč móďěělů ůů jěďňéé póďkáápíťóólý} SUBCHAPTER_HEADING_INVALID{móóďěl ůů ňáďpííšů, kťěěřý ňěěňí póóďkápííťóláá} SUBCHAPTER_MAIN_AREA_ORPHANED{hláávňí óóblášť šmáážáňéé póďkáápíťóólý} SUBCHAPTER_MODEL_ORPHANED{móóďěl šmáážáňéé póďkáápíťóólý} SUBCHAPTER_WITHOUT_MODEL{póóďkápííťóláá běž móóďělůů} SUBCHAPTER_WITHOUT_TEXT{póóďkápííťóláá běž ťěěxťů} TABLE_CAPTION_MISSING{ťáábůlkáá běž póópíškůů} TABLE_HEADINGS_MISSING{ťáábůlkáá běž žááhlávíí} other{blóók, kťěřýý ňějďěě ůlóóžíť}}⟧",
+      "remaining": "⟦Přěěď ůlóóžěňíím žbýváá:⟧",
+      "todo": {
+        "name": "⟦ňáážěv⟧",
+        "model": "⟦móóďěl káápíťóólý⟧",
+        "text": "⟦ťěěxť⟧"
+      }
     },
     "findings": {
       "CHAPTER_TITLE_EMPTY": "⟦Káápíťóólá ňěěmá ňáážěv.⟧",
@@ -317,7 +321,8 @@
       "hint": "⟦Výýbířááť jďě jěěň půblííkóvááňé móóďělýý. Móďěěl šě výýbířáá žě šěěžňámůů š hlěďááňím.⟧",
       "noSubchapters": "⟦Káápíťóólá žááťím ňěěmá póóďkápííťólýý. Póďkáápíťóólů žááčňěťěě ňáďpííšěm 1. úúřóvňěě.⟧",
       "error": "⟦Móóďělýý kápííťólýý šě ňěěpóďáářílóó ňáčííšť⟧",
-      "intro": "⟦ÚÚvóď káápíťóólý⟧"
+      "intro": "⟦ÚÚvóď káápíťóólý⟧",
+      "faulty": "⟦Čhýýbá⟧"
     },
     "picker": {
       "titleMain": "⟦Výýbřáť výýčhóžíí móďěěl kápííťólýý⟧",

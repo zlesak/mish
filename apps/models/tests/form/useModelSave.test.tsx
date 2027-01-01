@@ -153,6 +153,7 @@ function form(opened?: Model, added: FileEntry[] = []) {
         checks,
         barRef,
         focusFile,
+        onRefused: () => undefined,
       });
       return { save, uploads, setName, where: useLocation().pathname };
     },
@@ -376,7 +377,6 @@ describe('useModelSave: a press after a processing whose end is not known', () =
     const read = gated(() => json(server));
     answers['GET /api/models/m9'] = read.answer;
     const end = await f.press();
-    expect(f.now().save.blocked).toBe(true);
     expect(f.now().save.sending).toBe(true);
     read.release();
     await end();

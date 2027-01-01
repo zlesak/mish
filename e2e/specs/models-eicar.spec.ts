@@ -41,8 +41,9 @@ test(
     await expect(row).toContainText(texts.models.file.status.blocked, { timeout: 60_000 });
     const message = texts.errors.MALWARE_DETECTED.match(/other \{(.+)\}\}$/)![1]!.replace('{fileName}', infected.name);
     await expect(row.getByRole('alert')).toHaveText(message);
-    await expect(page.getByRole('button', { name: texts.models.form.publish })).toBeDisabled();
-    await expect(page.getByRole('button', { name: texts.models.form.saveDraft })).toBeDisabled();
+    // Pressing says why it cannot be saved; nothing is sent.
+    await page.getByRole('button', { name: texts.models.form.saveDraft }).click();
+    await expect(page.getByRole('alert').filter({ hasText: texts.models.form.blocked })).toBeVisible();
 
     // Deleted (R31): the infected upload can no longer be used for a model – the server no longer knows it.
     expect(infectedUploadId).toMatch(/^[0-9a-f]{24}$/);

@@ -100,6 +100,8 @@ export interface ModelSaveInput {
   /** The save bar: its buttons get the focus back. */
   barRef: RefObject<HTMLDivElement | null>;
   focusFile: (key: string) => void;
+  /** A save was pressed while the check has errors: nothing is sent, the form says what is wrong. */
+  onRefused: () => void;
 }
 
 export function useModelSave(input: ModelSaveInput) {
@@ -236,6 +238,7 @@ export function useModelSave(input: ModelSaveInput) {
 
   async function requestSave(publish: boolean) {
     if (running.isRunning()) return;
+    if (errors.length > 0) return input.onRefused();
     pressedButtonRef.current = publish ? 'main' : 'draft';
     dispatch({ type: 'pressed' });
     if (editing && unsettledRef.current.length > 0 && (await settle(publish))) return;
@@ -717,7 +720,9 @@ export function useModelSave(input: ModelSaveInput) {
   }
 
   const tryPublish = () =>
-    warnings.length > 0 ? dispatch({ type: 'publishAsked', open: true }) : void requestSave(true);
+    errors.length === 0 && warnings.length > 0
+      ? dispatch({ type: 'publishAsked', open: true })
+      : void requestSave(true);
 
   // The render after the take-over: the press goes on with the form as it is now.
   useEffect(() => {
@@ -743,7 +748,6 @@ export function useModelSave(input: ModelSaveInput) {
     allSaved,
     publishUnknown,
     sending,
-    blocked,
     takesLong,
     guard,
     requestSave,

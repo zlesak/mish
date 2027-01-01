@@ -248,7 +248,7 @@ export function PictureSection({
         ) : picture.processing || !picture.drawable ? null : (
           <div ref={actionsRef} className={styles.pictureActions}>
             <Button
-              variant="secondary"
+              variant="quiet"
               isDisabled={making}
               onPress={() => {
                 setFailedOver(undefined);

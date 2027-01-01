@@ -30,11 +30,6 @@
   outline-offset: var(--mish-focus-offset);
 }
 
-.danger {
-  color: var(--mish-color-danger);
-  font-weight: var(--mish-font-weight-semibold);
-}
-
 .panel {
   display: grid;
   gap: var(--mish-space-3);

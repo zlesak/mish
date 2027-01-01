@@ -18,7 +18,7 @@ import { useViewer } from '../common/viewer';
 import { hrefs } from '../routes';
 import { useAreaColorChecks } from './areaColors';
 import { BasicsPanel } from './BasicsPanel';
-import { ModelCheck } from './ModelCheck';
+import { ModelCheck, useCheckItems } from './ModelCheck';
 import { FilesSection } from './FilesSection';
 import { fileRowId } from './fileText';
 import {
@@ -208,6 +208,8 @@ function ModelForm({
   };
 
   const barRef = useRef<HTMLDivElement>(null);
+  // How often a save was pressed while the check had errors; forgotten once there are none.
+  const [refusals, setRefusals] = useState(0);
   const { tree: built, unplaced } = buildTree(entries, mode, mainKey);
   const colorFindings = useAreaColorChecks(entries);
   const { errors, warnings, pending } = formFindings({
@@ -219,6 +221,18 @@ function ModelForm({
     mainKey,
     picked,
   });
+  if (refusals > 0 && errors.length === 0) setRefusals(0);
+  const refused = refusals > 0;
+  const items = useCheckItems({
+    errors,
+    warnings,
+    entries,
+    picked,
+    noOrientation: orientation === null,
+    refused,
+    baseId,
+    goToFile,
+  });
   const {
     state,
     picture,
@@ -228,7 +242,6 @@ function ModelForm({
     allSaved,
     publishUnknown,
     sending,
-    blocked,
     takesLong,
     guard,
     requestSave,
@@ -254,6 +267,7 @@ function ModelForm({
     unplaced,
     checks: { errors, warnings, pending },
     barRef,
+    onRefused: () => setRefusals((n) => n + 1),
     focusFile: (key) => document.getElementById(fileRowId(baseId, key))?.focus(),
   });
   const published = model?.state === 'published';
@@ -272,15 +286,7 @@ function ModelForm({
         allSaved={allSaved}
         onReload={() => void loadCurrent()}
       />
-      <ModelCheck
-        errors={errors}
-        warnings={warnings}
-        entries={entries}
-        picked={picked}
-        noOrientation={orientation === null}
-        baseId={baseId}
-        goToFile={goToFile}
-      />
+      <ModelCheck items={items} errors={errors.length > 0} />
 
       <BasicsPanel
         baseId={baseId}
@@ -290,6 +296,7 @@ function ModelForm({
         onDescription={setDescription}
         orientation={orientation}
         onOrientation={setOrientation}
+        nameError={refused && name.trim() === '' ? t('check.FORM_NAME_MISSING') : undefined}
       />
 
       <FilesSection
@@ -322,11 +329,11 @@ function ModelForm({
         editing={editing}
         published={published}
         publishUnknown={publishUnknown}
-        blocked={blocked}
+        sending={sending}
         takesLong={takesLong}
-        errors={errors.length}
-        warnings={warnings.length}
         pending={pending}
+        refusals={refusals}
+        findings={items.filter((item) => item.severity === 'error')}
         files={{
           count: entries.length + picked.length,
           size: [...entries, ...picked].reduce((sum, e) => sum + e.file.size, 0),

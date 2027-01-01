@@ -49,3 +49,35 @@ describe('scale of buttons (#994)', () => {
     expect(bar).toMatch(/\.sortSelect,\s*\.select \{[^}]*min-block-size: var\(--mish-size-target-min\);/);
   });
 });
+
+describe('buttons outside Button on the same scale (#994)', () => {
+  const size = 'min-block-size: var(--mish-size-control);';
+  const repo = (file: string) => read(path.join('../../..', file));
+
+  it('the question squares of an attempt and of a result, with the letters of a button', () => {
+    const step = rule(repo('apps/quizzes/src/player/Player.module.css'), '.step');
+    expect(step).toContain(size);
+    expect(step).toContain('min-inline-size: var(--mish-size-control);');
+    expect(step).toContain('font-size: var(--mish-text-label-size);');
+  });
+
+  it('the file chooser and the copying of fault details', () => {
+    expect(rule(read('patterns/DropZone/DropZone.module.css'), '.button')).toContain(size);
+    expect(rule(read('patterns/Page/ErrorLayout.module.css'), '.copy')).toContain(size);
+  });
+
+  it('the panel of textures keeps the height of a button, the folded view cube is one', () => {
+    expect(repo('packages/3d-viewer/src/react/SpecimenPanel.module.css')).not.toMatch(
+      /\.toggle\.toggle \{[^}]*min-block-size/,
+    );
+    expect(repo('packages/3d-viewer/src/react/ModelViewer.module.css')).toMatch(
+      /\.cubeToggle\.cubeToggle \{\s*min-inline-size: var\(--mish-size-control\);\s*min-block-size: var\(--mish-size-control\);/,
+    );
+  });
+
+  it('"Filtry" is quiet', () => {
+    const button = rule(read('patterns/FilterBar/FilterBar.module.css'), '.panelButton');
+    expect(button).toContain('min-block-size: var(--mish-size-control-quiet);');
+    expect(button).toContain('background: transparent;');
+  });
+});

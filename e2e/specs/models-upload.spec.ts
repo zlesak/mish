@@ -1,10 +1,13 @@
 // Many files at once (DEVCR-M2-7 MAJOR 1, R30): one OBJ and seven textures dropped together in one tab. The server
 // follows at most 5 operation streams per user; the form follows a few file checks over SSE and polls the rest, so
 // every row ends "bez virů" and none is reported interrupted.
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { allModelFiles, expectFilesClean, fileInput, pickFiles, modelFiles } from '../lib/models';
 import { useSession } from '../lib/session';
 import { texts } from '../lib/texts';
+
+/** The findings of the form are listed only when asked (CH-059); this one has at least the note about orientation. */
+const openCheck = (page: Page) => page.getByRole('button', { name: texts.models.check.list, exact: true }).click();
 
 test(
   '1 OBJ + 7 JPG dropped at once in one tab: every file ends clean, none interrupted',
@@ -45,6 +48,7 @@ test(
     );
     const colourWarning = page.getByText(/v textuře koule-oblasti není|v CSV nemá název|po kompresi JPG nerozliší/);
     await expect(page.getByText(texts.models.check.title)).toBeVisible();
+    await openCheck(page);
     await expect(colourWarning).toHaveCount(0);
 
     // The same texture with a CSV that names a colour the texture does not have (a fresh tab: the first form has
@@ -54,6 +58,7 @@ test(
     const csv = modelFiles.areasCsv();
     csv.buffer = Buffer.concat([csv.buffer, Buffer.from('#ff00ff;Navíc\n')]);
     await pickFiles(fileInput(second), [modelFiles.obj(), modelFiles.mainTexture(), modelFiles.areasTexture(), csv]);
+    await openCheck(second);
     await expect(second.getByText(/#ff00ff \(Navíc\) v textuře koule-oblasti není/).first()).toBeVisible({
       timeout: 30_000,
     });
@@ -65,6 +70,7 @@ test(
     const twice = modelFiles.areasCsv();
     twice.buffer = Buffer.concat([twice.buffer, Buffer.from('#FF0000;Navíc\n')]);
     await pickFiles(fileInput(third), [modelFiles.obj(), modelFiles.mainTexture(), modelFiles.areasTexture(), twice]);
+    await openCheck(third);
     await expect(third.getByText(/barvu #ff0000 má víc oblastí: Severní pól; Navíc/).first()).toBeVisible({
       timeout: 30_000,
     });

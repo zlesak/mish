@@ -1,6 +1,6 @@
 import type { TFunction } from '@mish/i18n';
 import type { QuestionType } from '@mish/quiz-core';
-import type { EditorFinding } from './check';
+import { questionOf, type EditorFinding } from './check';
 
 // check:i18n reads literal keys only (a computed key cannot be checked for missing or unused texts), so every text the
 // editor picks by a code or a kind is written out here, once.
@@ -106,6 +106,34 @@ export function findingText(t: TFunction<'quiz-editor'>, finding: Pick<EditorFin
   }
 }
 
+/**
+ * What a finding is about when it is only not filled in yet, in a word for the line of what is left; undefined for what
+ * is broken.
+ */
+export function todoWord(
+  t: TFunction<'quiz-editor'>,
+  { code, pointer }: Pick<EditorFinding, 'code' | 'pointer'>,
+): string | undefined {
+  if (code === 'QUIZ_NAME_EMPTY') return t('quiz-editor:check.todo.name');
+  if (code === 'QUIZ_DESCRIPTION_EMPTY') return t('quiz-editor:check.todo.description');
+  if (code === 'QUIZ_NO_QUESTIONS') return t('quiz-editor:check.todo.questions');
+  const q = questionOf(pointer);
+  return q !== null && UNFILLED.has(code) ? t('quiz-editor:check.todo.question', { n: q + 1 }) : undefined;
+}
+
+const UNFILLED: ReadonlySet<string> = new Set([
+  'QUESTION_TEXT_EMPTY',
+  'QUESTION_KEY_MISSING',
+  'KEY_ITEM_MISSING',
+  'KEY_ITEMS_EMPTY',
+  'OPTION_TEXT_EMPTY',
+  'MATCHING_EMPTY',
+  'OPEN_ANSWERS_EMPTY',
+  'OPEN_ANSWER_EMPTY',
+  'TEXTURE_REF_MISSING',
+  'TEXTURE_AREA_MISSING',
+]);
+
 /** Codes this module has a text for (the test compares them with quiz-core's). */
 export const FINDING_CODES: readonly string[] = [
   'QUIZ_INVALID',
@@ -127,6 +155,7 @@ export const FINDING_CODES: readonly string[] = [
   'QUESTION_TEXT_TOO_LONG',
   'QUESTION_POINTS_INVALID',
   'QUESTION_KEY_MISSING',
+  'KEY_ITEM_MISSING',
   'QUESTION_TOO_FEW_OPTIONS',
   'QUESTION_TOO_MANY_OPTIONS',
   'ITEM_INVALID',

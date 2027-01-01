@@ -44,6 +44,7 @@ test(
 
     // The first image is the main one; its CSV is an error with a link that focuses and marks the file's row.
     await expect(mainRadio(page, 'koule-casti1.jpg')).toBeChecked();
+    await page.getByRole('button', { name: t.check.list, exact: true }).click();
     await page.getByRole('link', { name: t.check.goToFile }).first().click();
     const row = fileRow(page, 'koule-casti1.csv');
     await expect(row).toBeFocused();

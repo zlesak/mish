@@ -236,7 +236,7 @@ export function CourseAccess({
               </div>
               <Button
                 id={removeId(grant.id)}
-                variant="secondary"
+                variant="quiet"
                 aria-label={t('access.remove.label', { target: targetLabel(grant) })}
                 onPress={() => {
                   setRemoveError('');
@@ -253,7 +253,7 @@ export function CourseAccess({
       <div className={styles.actions}>
         <Button
           id={ADD_ID}
-          variant="secondary"
+          variant="quiet"
           aria-expanded={adding}
           aria-controls="course-access-form"
           onPress={() => setAdding(!adding)}

@@ -213,7 +213,7 @@ function ChapterEditorForm(props: FormProps) {
   // (Adjusted while rendering, React's pattern for state derived from a changed value: no effect, no extra commit.)
   const [lastGood, setLastGood] = useState<ChapterContent>(initialContent);
   // CH-035: the targets of the internal links of that document that do not exist (looked up once per target).
-  const { missing: missingTargets, pending: targetsPending } = useMissingTargets(lastGood);
+  const missingTargets = useMissingTargets(lastGood);
 
   const check = useMemo(
     () =>
@@ -347,6 +347,19 @@ function ChapterEditorForm(props: FormProps) {
     if (byPart && blockId !== undefined) editorRef.current?.showBlock(blockId);
     requestAnimationFrame(() => document.getElementById(id)?.focus());
   };
+  /** What is only not filled in yet, in a word; after a refused save it is an error like any other. */
+  const todoWord = (code: EditorFinding['code']) =>
+    code === 'CHAPTER_TITLE_EMPTY'
+      ? t('editor.check.todo.name')
+      : code === 'CHAPTER_MAIN_MODEL_MISSING'
+        ? t('editor.check.todo.model')
+        : code === 'CHAPTER_CONTENT_EMPTY'
+          ? t('editor.check.todo.text')
+          : undefined;
+  const toField = (selector: string) => () => {
+    setMode('edit');
+    requestAnimationFrame(() => sectionsRef.current?.querySelector<HTMLElement>(selector)?.focus());
+  };
   // Ids of the listed findings: the same one keeps its id while others before it come and go.
   const seen = new Map<string, number>();
   const checkItem = (f: EditorFinding): CheckItem => {
@@ -367,7 +380,10 @@ function ChapterEditorForm(props: FormProps) {
             onPress: () => toModels(f.blockId ?? '', modelRowId(`${baseId}-${MODELS_ANCHOR}`, f.blockId ?? '')),
           }
         : undefined;
-    const link = modelLink ?? areaLink ?? blockLink;
+    const field =
+      f.code === 'CHAPTER_TITLE_EMPTY' ? 'input' : f.code === 'CHAPTER_CONTENT_EMPTY' ? '[contenteditable]' : undefined;
+    const fieldLink = field ? { label: t('editor.check.goTo'), onPress: toField(field) } : undefined;
+    const link = modelLink ?? areaLink ?? blockLink ?? fieldLink;
     const of = `${f.severity}-${f.code}-${f.blockId ?? ''}`;
     const nth = seen.get(of) ?? 0;
     seen.set(of, nth + 1);
@@ -376,13 +392,24 @@ function ChapterEditorForm(props: FormProps) {
       severity: f.severity,
       text: sentence(f),
       kind: t('editor.check.kind', { code: f.code }),
+      todo: blocked ? undefined : todoWord(f.code),
       ...(link ? { link } : {}),
     };
   };
-  // eslint-disable-next-line react-hooks/refs -- as above: checkItem only builds the handler
-  const items: CheckItem[] = [...refused, ...findings].map(checkItem);
-  if (areasReady && !findings.some((f) => f.code === 'AREA_LINK_MISSING' || f.code === 'MAIN_AREA_MISSING'))
-    items.push({ id: 'areas-ok', severity: 'ok', text: t('editor.check.areasOk') });
+  const items: CheckItem[] = [...refused, ...findings]
+    // The name first: it is the first field, and the line of what is left goes as the form does.
+    .sort((a, b) => Number(b.code === 'CHAPTER_TITLE_EMPTY') - Number(a.code === 'CHAPTER_TITLE_EMPTY'))
+    // eslint-disable-next-line react-hooks/refs -- checkItem only builds the handlers, nothing is read now
+    .map(checkItem);
+  const blockedFindings = [...refused, ...errors];
+  /** After a refused save: the subchapters (`''` = the introduction) that hold what refused it. */
+  const faulty = new Set<string>();
+  if (blocked) {
+    const subchapters = buildOutline(lastGood).subchapters;
+    for (const { code, blockId } of blockedFindings)
+      if (blockId) faulty.add(subchapters.find((s) => s.blockIds.includes(blockId))?.id ?? '');
+      else if (code === 'MAIN_AREA_MISSING') faulty.add('');
+  }
   if (!areasReady)
     items.push({ id: 'areas-checking', severity: 'ok', text: t('editor.check.checkingAreas'), keep: true });
 
@@ -398,7 +425,6 @@ function ChapterEditorForm(props: FormProps) {
     setReloadFailed(loaded ? undefined : {});
   }
 
-  const blockedFindings = [...refused, ...errors];
   const subchapterCount = rows.length;
   const cancel = () => guard.go(chapter?.id ? hrefs.detail(basePath, chapter.id) : hrefs.list(basePath));
   const togglePreview = () => {
@@ -433,6 +459,8 @@ function ChapterEditorForm(props: FormProps) {
         setPicker({ headingId, subchapterTitle: rowTitle, ...(selectedId ? { selectedId } : {}) })
       }
       onRemove={(headingId) => form.removeSubchapterModel(headingId, areaName)}
+      faulty={faulty}
+      mainMissing={blocked && !mainModelId}
     />
   );
 
@@ -527,20 +555,16 @@ function ChapterEditorForm(props: FormProps) {
 
         <CheckPanel
           title={t('editor.check.title')}
-          subtitle={t('editor.check.subtitle')}
           items={items}
           summary={(counts) => t('editor.check.summary', counts)}
+          remaining={t('editor.check.remaining')}
+          listLabel={t('editor.check.list')}
           severityLabels={{
             error: t('editor.check.severity.error'),
             warning: t('editor.check.severity.warning'),
             ok: t('editor.check.severity.ok'),
           }}
           hint={t('editor.check.hint')}
-          collapse={{
-            label: t('editor.check.list'),
-            ready: (areasReady || Boolean(modelsError)) && !targetsPending,
-            refusals: save.state.refusals,
-          }}
         />
 
         {mode === 'preview' ? (
@@ -596,6 +620,9 @@ function ChapterEditorForm(props: FormProps) {
               </h2>
               <span className={styles.muted}>{t('editor.content.hint')}</span>
             </div>
+            {blocked && errors.some((f) => f.code === 'CHAPTER_CONTENT_EMPTY') ? (
+              <p className={styles.lost}>{t('editor.findings.CHAPTER_CONTENT_EMPTY')}</p>
+            ) : null}
             {editorFailed ? (
               <Notification tone="danger" title={t('editor.content.failed.title')}>
                 {t('editor.content.failed.text')}
@@ -622,6 +649,7 @@ function ChapterEditorForm(props: FormProps) {
                     onByPartChange={onByPartChange}
                     onPartChange={setPart}
                     aside={modelsPanel}
+                    faulty={faulty}
                   />
                 ) : (
                   <Skeleton label={t('editor.content.loading')} rows={6} variant="text" />
@@ -645,7 +673,8 @@ function ChapterEditorForm(props: FormProps) {
               publishFailure={publishFailure}
               blocked={blocked}
               picturesLost={picturesLost}
-              findings={blockedFindings.map(sentence)}
+              // eslint-disable-next-line react-hooks/refs -- as above
+              findings={blockedFindings.map(checkItem)}
               failure={save.failure}
               publishFailedRef={publishFailedRef}
               blockedRef={blockedRef}

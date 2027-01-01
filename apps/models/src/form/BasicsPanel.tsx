@@ -13,6 +13,7 @@ export function BasicsPanel({
   onDescription,
   orientation,
   onOrientation,
+  nameError,
 }: {
   baseId: string;
   name: string;
@@ -21,6 +22,8 @@ export function BasicsPanel({
   onDescription: (description: string) => void;
   orientation: ModelOrientation | null;
   onOrientation: (orientation: ModelOrientation | null) => void;
+  /** After a refused save. */
+  nameError?: string | undefined;
 }) {
   const { t } = useTranslation('models');
   return (
@@ -28,7 +31,14 @@ export function BasicsPanel({
       <h2 id={`${baseId}-basics`} className={styles.h2}>
         {t('form.basics')}
       </h2>
-      <TextField label={t('form.name')} value={name} onChange={onName} isRequired maxLength={200} />
+      <TextField
+        label={t('form.name')}
+        value={name}
+        onChange={onName}
+        isRequired
+        maxLength={200}
+        {...(nameError ? { isInvalid: true, errorMessage: nameError } : {})}
+      />
       <div className={styles.field}>
         <label htmlFor={`${baseId}-description`} className={styles.label}>
           {t('form.description')}

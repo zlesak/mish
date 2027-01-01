@@ -136,7 +136,7 @@ export function TeacherActions({
           </Link>
           {quiz.state === 'published' ? (
             <Button
-              variant="secondary"
+              variant="quiet"
               isPending={busy === 'unpublish'}
               pendingLabel={t('detail.teacher.unpublishing')}
               onPress={() => setDialog('unpublish')}
@@ -154,7 +154,7 @@ export function TeacherActions({
             </Button>
           )}
           <Button
-            variant="secondary"
+            variant="quiet"
             isPending={busy === 'delete'}
             pendingLabel={t('detail.teacher.deleting')}
             onPress={() => setDialog('delete')}

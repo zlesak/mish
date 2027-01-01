@@ -217,6 +217,7 @@ Then(
 );
 
 When('v Kontrole přejde na rozbitý odkaz {string}', async ({ page }, word: string) => {
+  await page.getByRole('button', { name: t.check.list, exact: true }).click();
   await page
     .getByRole('listitem')
     .filter({ hasText: t.findings.AREA_LINK_MISSING.replace('{text}', word) })
@@ -269,6 +270,7 @@ When('smaže nadpis podkapitoly {int}', async ({ page }, n: number) => {
 Then('vidí upozornění, že podkapitola {string} měla model {string}', async ({ page }, title: string, model: string) => {
   const text = t.findings.SUBCHAPTER_MODEL_ORPHANED.replace('{title}', title).replace('{model}', modelName(model));
   // In the models panel and in Kontrola.
+  await page.getByRole('button', { name: t.check.list, exact: true }).click();
   await expect(page.getByText(text)).toHaveCount(2);
 });
 

@@ -1,5 +1,5 @@
-// The "Kontrola" panel of the chapter editor with a long list (#867): it starts as a summary, a press shows the whole
-// list in groups by kind and a refused save opens it too.
+// The "Kontrola" panel of the chapter editor with a long list (#867, #994): closed until asked, groups by kind, and a
+// refused save said by the buttons.
 import { expect, test } from '@playwright/test';
 import { apiAs } from '../lib/api';
 import { deleteChapters, openEditor, seededModels } from '../lib/editor';
@@ -41,7 +41,7 @@ test.beforeEach(async ({ context }) => {
 });
 
 test(
-  'a long check starts as a summary; a press shows it in groups, a refused save opens it',
+  'the list of the check opens only when asked, a long one in groups; a refused save lists the errors by the buttons',
   { tag: ['@chapters', '@stack', '@cross-browser'] },
   async ({ page }) => {
     await openEditor(page, `/chapters/${id}/edit`);
@@ -49,7 +49,6 @@ test(
     const toggle = panel.getByRole('button', { name: t.check.list });
     const goTo = panel.getByRole('button', { name: t.check.assign });
     await expect(toggle).toHaveAttribute('aria-expanded', 'false');
-    await expect(panel.getByText('podkapitola bez modelu 6×', { exact: true })).toBeVisible();
     await expect(goTo).toHaveCount(0);
 
     await toggle.click();
@@ -60,10 +59,12 @@ test(
     await toggle.click();
     await expect(goTo).toHaveCount(0);
 
-    // Without a name the save is refused: the list opens and the first error is in it.
-    await page.getByRole('textbox', { name: new RegExp(`^${t.basics.name}`) }).fill('');
+    // Without a name the save is refused: the bar says why and leads to the field, the list stays closed.
+    const name = page.getByRole('textbox', { name: new RegExp(`^${t.basics.name}`) });
+    await name.fill('');
     await page.getByRole('button', { name: t.actions.saveDraft }).click();
-    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
-    await expect(panel.getByRole('listitem').filter({ hasText: t.findings.CHAPTER_TITLE_EMPTY })).toBeVisible();
+    await page.getByRole('alert').getByRole('button', { name: t.findings.CHAPTER_TITLE_EMPTY }).click();
+    await expect(name).toBeFocused();
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
   },
 );

@@ -204,7 +204,7 @@
         },
         "items": [
           {
-            "content": "Hotovou kapitolu uložte tlačítkem <b>Uložit koncept</b>. Je v liště u spodního okraje. Když kapitolu uložit nejde, lišta nad tlačítky řekne proč. Panel <b>Kontrola</b> předem ukáže chyby, které brání uložení (prázdný název nebo obsah, odkaz na oblast, která v modelu není, chybějící výchozí model), a upozornění. Je-li jich víc než pět, panel je při otevření sbalený: ukáže počty, druhy a první chybu. Tlačítko <b>Celý seznam</b> ho rozbalí a zase sbalí; stejné druhy jsou v něm ve skupinách, které se otevírají zvlášť. Když uložení odmítne chyba, seznam se otevře sám. Publikování popisuje návod <i>Upravit kapitolu</i>. Když chcete odejít dřív, než server potvrdí uložení, stránka se zeptá <i>Odejít během ukládání?</i>; když zůstanete, uvidíte, jak uložení dopadlo.",
+            "content": "Hotovou kapitolu uložte tlačítkem <b>Uložit koncept</b>. Je v liště u spodního okraje. Panel <b>Kontrola</b> u nové kapitoly říká, co před uložením zbývá (<i>Před uložením zbývá: název, model kapitoly, text</i>); každé slovo vede do svého pole. Co je špatně (například odkaz na oblast, která v modelu není), panel spočítá hned. Seznam chyb a upozornění otevřete tlačítkem <b>Celý seznam</b>; stejné druhy jsou v něm ve skupinách. Když kapitolu uložit nejde, nic se neodešle: lišta nad tlačítky vypíše důvody s odkazy na jejich místa a označí se pole i podkapitola, kterých se týkají. Publikování popisuje návod <i>Upravit kapitolu</i>. Když chcete odejít dřív, než server potvrdí uložení, stránka se zeptá <i>Odejít během ukládání?</i>; když zůstanete, uvidíte, jak uložení dopadlo.",
             "meta": {},
             "items": []
           }

@@ -17,13 +17,22 @@ interface CheckItemsInput {
   picked: readonly PickedEntry[];
   /** The form's model has no orientation set. */
   noOrientation: boolean;
+  /** A save was pressed and refused: what is missing is an error like any other. */
+  refused: boolean;
   baseId: string;
   /** "Přejít na soubor". */
   goToFile: (key: string) => void;
 }
 
 function checkItems(input: CheckItemsInput): CheckItem[] {
-  const { t, problemText, errors, warnings, entries, picked, noOrientation, baseId, goToFile } = input;
+  const { t, problemText, errors, warnings, entries, picked, noOrientation, refused, baseId, goToFile } = input;
+  /** The first field or button of a panel of the form, by the id of its heading. */
+  const toPanel = (panel: string, what: string) => () =>
+    document.getElementById(`${baseId}-${panel}`)?.closest('section')?.querySelector<HTMLElement>(what)?.focus();
+  const unfilled: Record<string, { word: string; onPress: () => void }> = {
+    FORM_NAME_MISSING: { word: t('check.todo.name'), onPress: toPanel('basics', 'input') },
+    FORM_MODEL_MISSING: { word: t('check.todo.file'), onPress: toPanel('files', 'button') },
+  };
 
   function checkText(finding: FormFinding): string {
     const entry = finding.code === 'FILE_INTERRUPTED' ? entries.find((e) => e.key === finding.fileKey) : undefined;
@@ -34,8 +43,10 @@ function checkItems(input: CheckItemsInput): CheckItem[] {
   }
 
   function checkItem(finding: FormFinding, severity: 'error' | 'warning', index: number): CheckItem {
+    const field = unfilled[finding.code];
     return {
       id: `${severity}-${index}-${finding.code}-${finding.fileKey ?? ''}`,
+      todo: refused ? undefined : field?.word,
       severity,
       text: checkText(finding),
       ...(finding.fileKey && [...entries, ...picked].some((e) => e.key === finding.fileKey)
@@ -46,7 +57,9 @@ function checkItems(input: CheckItemsInput): CheckItem[] {
               onPress: () => goToFile(finding.fileKey!),
             },
           }
-        : {}),
+        : field
+          ? { link: { label: t('check.goTo'), onPress: field.onPress } }
+          : {}),
     };
   }
 
@@ -63,6 +76,7 @@ function checkItems(input: CheckItemsInput): CheckItem[] {
     items.push({
       id: 'recognised',
       severity: 'ok',
+      keep: true,
       // A GLB may carry textures of its own; of a stored one the form does not know how many.
       text:
         model.stored && model.check.type === 'glb'
@@ -77,22 +91,29 @@ function checkItems(input: CheckItemsInput): CheckItem[] {
   return items;
 }
 
-export function ModelCheck(props: Omit<CheckItemsInput, 't' | 'problemText'>) {
+/** What the check says of the form: for its panel and for the summary of a refused save. */
+export function useCheckItems(props: Omit<CheckItemsInput, 't' | 'problemText'>) {
   const { t } = useTranslation('models');
   const problemText = useProblemText();
+  return checkItems({ ...props, t, problemText });
+}
+
+export function ModelCheck({ items, errors }: { items: CheckItem[]; errors: boolean }) {
+  const { t } = useTranslation('models');
   return (
     <CheckPanel
       title={t('check.title')}
-      subtitle={t('check.subtitle')}
-      items={checkItems({ ...props, t, problemText })}
+      items={items}
       summary={({ errors: e, warnings: w }) => t('form.checkSummary', { errors: e, warnings: w })}
+      remaining={t('check.remaining')}
+      listLabel={t('check.list')}
       severityLabels={{
         error: t('check.error'),
         warning: t('check.warning'),
         info: t('check.info'),
         ok: t('check.ok'),
       }}
-      hint={props.errors.length > 0 ? t('check.hintErrors') : t('check.hintWarnings')}
+      hint={errors ? t('check.hintErrors') : t('check.hintWarnings')}
     />
   );
 }

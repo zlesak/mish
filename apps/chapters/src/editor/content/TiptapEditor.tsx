@@ -8,6 +8,7 @@ import { NodeSelection, Selection } from '@tiptap/pm/state';
 import type { ChapterContent } from '@mish/content';
 import { useTranslation } from '@mish/i18n';
 import { Button } from '@mish/ui/button';
+import { ViewSwitch } from '@mish/ui/view-switch';
 import { Notification, LazySection, lazyRetry } from '@mish/ui/notification';
 import { bottomInset } from '@mish/ui/save-bar';
 import { showToast, SUCCESS_TIMEOUT_MS } from '@mish/ui/toast';
@@ -71,6 +72,7 @@ export function TiptapEditor({
   onByPartChange,
   onPartChange,
   aside,
+  faulty,
   ref,
 }: ContentEditorProps) {
   const { t } = useTranslation('chapters');
@@ -673,22 +675,19 @@ export function TiptapEditor({
           {[...new Set(imageFailures.map((f) => failureText(f)))].join(' ')}
         </Notification>
       ) : null}
-      <div className="mish-editor-view" role="group" aria-label={t('editor.parts.view')}>
-        {[false, true].map((value) => (
-          <Button
-            key={String(value)}
-            variant="secondary"
-            aria-pressed={byPart === value}
-            isDisabled={!editor}
-            onPress={() => switchView(value)}
-          >
-            {value ? t('editor.parts.byPart') : t('editor.parts.whole')}
-          </Button>
-        ))}
-      </div>
+      <ViewSwitch
+        label={t('editor.parts.view')}
+        value={String(byPart)}
+        options={[false, true].map((value) => ({
+          id: String(value),
+          label: value ? t('editor.parts.byPart') : t('editor.parts.whole'),
+        }))}
+        onChange={(value) => switchView(value === 'true')}
+      />
       <div className="mish-parts" data-by-part={byPart || undefined}>
         {byPart && editor ? (
           <PartsList
+            faulty={faulty}
             parts={parts}
             current={current ?? ''}
             actions={{

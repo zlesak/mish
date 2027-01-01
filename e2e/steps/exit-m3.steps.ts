@@ -218,7 +218,7 @@ When(
     await expect(six.getByText(SEED_MODEL)).toBeVisible();
     await chooseCorrectArea(six, 'Rovník');
 
-    await expect(page.getByText(t.check.ok)).toBeVisible();
+    await expect(page.getByRole('region', { name: t.check.title }).getByRole('status')).toContainText('Bez chyb');
     await page.getByRole('button', { name: t.bar.publish }).click();
     await expect(page).toHaveURL(/\/quizzes\/(?!new$)[^/]+$/, { timeout: 30_000 });
     exit.id = new URL(page.url()).pathname.split('/')[2]!;

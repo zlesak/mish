@@ -19,8 +19,8 @@ export interface QuestionCardProps {
   index: number;
   total: number;
   expanded: boolean;
-  /** Anything at all is wrong with the question (live, from the check). */
-  bad: boolean;
+  /** From the check, live: true when something is wrong, false while only unfilled, absent when all is well. */
+  mark: boolean | undefined;
   /** Findings shown in the card after a refused save, by pointer (fields mark themselves from `messages`). */
   messages: ReadonlyMap<string, string>;
   /** Findings of the question that no single field shows. */
@@ -47,7 +47,7 @@ export const FIELD_POINTER = /\/(questionText|points|text|areaId|modelId|texture
  * type.
  */
 export function QuestionCard(props: QuestionCardProps) {
-  const { question: q, index, total, expanded, bad, messages, cardFindings } = props;
+  const { question: q, index, total, expanded, mark, messages, cardFindings } = props;
   const { t } = useTranslation('quiz-editor');
   const cardId = useId();
   const n = index + 1;
@@ -83,7 +83,7 @@ export function QuestionCard(props: QuestionCardProps) {
   const pointsError = messages.get(`${pointer}/points`);
   return (
     <section
-      className={`${styles.card} ${bad && messages.size > 0 ? styles.cardInvalid : ''}`}
+      className={`${styles.card} ${mark && messages.size > 0 ? styles.cardInvalid : ''}`}
       aria-labelledby={`${cardId}-title`}
     >
       <header className={styles.cardHeader}>
@@ -92,11 +92,13 @@ export function QuestionCard(props: QuestionCardProps) {
           <span className={styles.cardType}>{typeLabel(t, q.type)}</span>
         </h3>
         <span className={styles.spacer} />
-        <span className={`${styles.tag} ${bad ? styles.tagBad : styles.tagOk}`}>
-          {bad ? t('card.bad') : t('card.ok')}
-        </span>
+        {mark === false ? null : (
+          <span className={`${styles.tag} ${mark ? styles.tagBad : styles.tagOk}`}>
+            {mark ? t('card.bad') : t('card.ok')}
+          </span>
+        )}
         <Button
-          variant="quiet"
+          variant="icon"
           aria-label={t('card.up', { n })}
           isDisabled={index === 0}
           data-card-move="up"
@@ -105,7 +107,7 @@ export function QuestionCard(props: QuestionCardProps) {
           <ArrowUp />
         </Button>
         <Button
-          variant="quiet"
+          variant="icon"
           aria-label={t('card.down', { n })}
           isDisabled={index === total - 1}
           data-card-move="down"

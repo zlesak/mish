@@ -66,17 +66,21 @@
   display: inline-flex;
   gap: var(--mish-space-2);
   align-items: center;
-  min-block-size: var(--mish-size-control);
+  min-block-size: var(--mish-size-control-quiet);
   padding-inline: calc(var(--mish-space-3) + var(--mish-border-width));
-  border: var(--mish-border-width) solid var(--mish-color-border-strong);
+  border: var(--mish-border-width) solid transparent;
   border-radius: var(--mish-radius-md);
-  background: var(--mish-color-surface);
-  color: var(--mish-color-ink);
+  background: transparent;
+  color: var(--mish-color-navy);
   font-family: var(--mish-text-label-family);
   font-size: var(--mish-text-label-size);
   font-weight: var(--mish-text-label-weight);
   line-height: var(--mish-text-label-line-height);
   cursor: pointer;
+}
+
+.panelButton:hover {
+  background: var(--mish-color-surface-tint);
 }
 
 .panelButton[aria-expanded='true'] {

@@ -145,7 +145,7 @@ export function DetailActions({
         {t('detail.edit')}
       </Link>
       {model.state === 'published' ? (
-        <Button variant="secondary" onPress={() => (setFailed(null), setOpen('unpublish'))}>
+        <Button variant="quiet" onPress={() => (setFailed(null), setOpen('unpublish'))}>
           {t('detail.unpublish')}
         </Button>
       ) : (

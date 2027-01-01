@@ -227,6 +227,9 @@ async function openImport() {
   return { user, dialog };
 }
 
+/** The check no longer waits for the areas of the models. */
+const areasRead = () => waitFor(() => expect(screen.queryByText(t('editor.check.checkingAreas'))).toBeNull());
+
 describe('PV-12: Moodle import into the chapter from its editor', () => {
   it('in a chapter the editor has just created (#590): the editor starts from the imported version', async () => {
     const usual = vi.mocked(fetch).getMockImplementation()!;
@@ -251,7 +254,7 @@ describe('PV-12: Moodle import into the chapter from its editor', () => {
     const user = userEvent.setup();
     render(remote(i18n, '/chapters/new'));
     await user.click(await screen.findByRole('button', { name: t('editor.localDraft.restore') }));
-    await screen.findByText(t('editor.check.areasOk'));
+    await areasRead();
     await user.click(screen.getByRole('button', { name: t('editor.actions.saveDraft') }));
     await user.type(screen.getByRole('textbox', { name: new RegExp(t('editor.basics.name')) }), ' dál');
     await act(async () => release());

@@ -93,7 +93,7 @@ export function OwnersSection({
       <div className={styles.actions}>
         <Button
           id={ADD_OWNER_ID}
-          variant="secondary"
+          variant="quiet"
           isDisabled={ownerIds.length >= MAX_OWNERS}
           onPress={() => {
             setQuery('');

@@ -285,7 +285,7 @@ export default function CollaboratorsPanel({
               {readOnly ? null : (
                 <Button
                   id={removeId(c.userId)}
-                  variant="secondary"
+                  variant="quiet"
                   aria-label={t('collaborators.remove.label', { name: label(c) })}
                   onPress={() => {
                     setRemoveError('');
@@ -310,7 +310,7 @@ export default function CollaboratorsPanel({
         <div className={styles.toolbar}>
           <Button
             id={ADD_ID}
-            variant="secondary"
+            variant="quiet"
             isDisabled={elements.length >= MAX_COLLABORATORS}
             onPress={() => {
               setQuery('');

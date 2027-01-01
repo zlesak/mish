@@ -541,7 +541,7 @@ for (const [width, colorScheme] of [
       expect(canvas.width).toBeGreaterThan(width - 80);
       expect(canvas.height).toBeGreaterThanOrEqual(canvas.width - 1);
       expect(controls.y).toBeGreaterThanOrEqual(canvas.y + canvas.height - 1); // below, not over the model
-      // #287: the view cube starts folded to its orientation icon (about 2.5rem) over the model's top right corner –
+      // #287: the view cube starts folded to its orientation icon (a button's size, 44 px for touch) over the model's top right corner –
       // and a tap opens it. #668: the buttons of the panel are below the model.
       const cube = page.getByRole('group', { name: texts.viewer.controls.viewCube });
       const cubeToggle = cube.getByRole('button', { name: texts.viewer.controls.cubeShow });
@@ -551,7 +551,7 @@ for (const [width, colorScheme] of [
       const icon = (await cube.boundingBox())!;
       const textureButton = (await page.locator('[data-panel-toggle="panel"] button').boundingBox())!;
       expect(textureButton.y).toBeGreaterThanOrEqual(canvas.y + canvas.height - 1);
-      expect(Math.max(icon.width, icon.height)).toBeLessThanOrEqual(41);
+      expect(Math.max(icon.width, icon.height)).toBeLessThanOrEqual(45);
       expect(icon.y).toBeGreaterThanOrEqual(canvas.y - 1);
       expect(icon.x + icon.width).toBeLessThanOrEqual(canvas.x + canvas.width + 1);
       await cubeToggle.click();

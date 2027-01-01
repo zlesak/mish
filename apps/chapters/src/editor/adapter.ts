@@ -62,6 +62,8 @@ export interface ContentEditorProps {
   onPartChange: (key: string) => void;
   /** What stands beside the text while editing by subchapter. */
   aside?: ReactNode;
+  /** After a refused save: the subchapters (`''` = the introduction) that hold what refused it. */
+  faulty?: ReadonlySet<string>;
   /** The editor failed to start (the page shows "Editor se nepodařilo spustit"). */
   onError: (error: unknown) => void;
   ref?: Ref<ContentEditorHandle>;

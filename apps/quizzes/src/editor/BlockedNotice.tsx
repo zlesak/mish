@@ -1,5 +1,6 @@
 import type { RefObject } from 'react';
 import { useTranslation } from '@mish/i18n';
+import { FindingList } from '@mish/ui/check-panel';
 import { Notification } from '@mish/ui/notification';
 import type { EditorFinding } from './check';
 import { findingText } from './findingText';
@@ -23,23 +24,22 @@ export function BlockedNotice({ noticeRef, intent, findings, otherwise, onShow }
       <Notification tone="danger" title={intent === 'publish' ? t('blocked.titlePublish') : t('blocked.titleSave')}>
         {findings.length > 0 ? (
           <>
-            <ul className={styles.dialogList}>
-              {findings.slice(0, 5).map((f) => (
-                <li key={`${f.pointer}-${f.code}-${findingText(t, f)}`}>
-                  {/* A link for where it leads: to the field, without an address of its own. */}
-                  <a
-                    className={styles.findingLink}
-                    href={`#${f.pointer}`}
-                    onClick={(event) => {
-                      event.preventDefault();
-                      onShow(f.pointer);
-                    }}
-                  >
-                    {findingText(t, f)}
-                  </a>
-                </li>
-              ))}
-            </ul>
+            <FindingList
+              items={findings.slice(0, 5).map((f) => ({
+                id: `${f.pointer}-${f.code}-${findingText(t, f)}`,
+                severity: 'error',
+                text: findingText(t, f),
+                // A link for where it leads: to the field, without an address of its own.
+                link: {
+                  label: '',
+                  href: `#${f.pointer}`,
+                  onPress: (event) => {
+                    event?.preventDefault();
+                    onShow(f.pointer);
+                  },
+                },
+              }))}
+            />
             {t('blocked.text')}
           </>
         ) : (

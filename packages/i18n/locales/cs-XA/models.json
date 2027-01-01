@@ -230,8 +230,6 @@
     "sizeKb": "⟦{size} kB⟧",
     "checkSummary": "⟦{errors,plural,one{# čhýýbá břááňí ůůlóžěěňí} few{# čhýýbý břááňí ůůlóžěěňí} other{# čhýýb břáňíí ůlóóžěňíí} =0{Běěž čhýb}} · {warnings,plural,one{# ůůpóžóóřňěňíí} few{# ůůpóžóóřňěňíí} other{# ůůpóžóóřňěňíí}}⟧",
     "checking": "⟦{count,plural,one{Kóóňťřólůůjí # šóóůbóóř} few{Kóóňťřólůůjí # šóóůbóóřý} other{Kóóňťřólůůjí # šóóůbóóřů}}⟧",
-    "publishAfterCheck": "⟦ŮŮlóžííť á půůblíkóóváť půůjďě póó ďókóóňčěňíí kóňťřóólý šóóůbóóřů.⟧",
-    "fixErrors": "⟦Ďóókůď jšóóů v kóóňťřólěě čhýbýý, móďěěl ňějďěě ůlóóžíť ááňí půůblíkóóváť.⟧",
     "saveDraft": "⟦ŮŮlóžííť jákóó kóňčěěpť⟧",
     "save": "⟦ŮŮlóžííť žměňýý⟧",
     "publish": "⟦Půůblíkóóváť⟧",
@@ -409,7 +407,8 @@
       "quota": "⟦Mááťě příílíš mňóóhó ňěěůlóóžěňýýčh óbřáážků móóďělůů. Ňěvýýůžííťé šěě ďó 24 hóóďíň šmáážóůů, žkůšťěě ťó páák žňóvůů.⟧",
       "unreadable": "⟦ÓÓbřážěěk móďěělů šěě ňěpóóďářííló ňááčíšť⟧",
       "unreadableText": "⟦ŮŮlóžěěňý óóbřážěěk žůšťáává, jáák býl. Žkůůšťě ťóó žňóvůů, ňěbóó ňášťáávťě jííňý žááběř.⟧"
-    }
+    },
+    "blocked": "⟦Móóďěl ňěějďě ůůlóžííť⟧"
   },
   "file": {
     "status": {
@@ -446,7 +445,6 @@
   },
   "check": {
     "title": "⟦Kóóňťřóláá⟧",
-    "subtitle": "⟦Přůůběžňěě póďlěě ňáhřááňýčh šóóůbóóřů⟧",
     "error": "⟦Čhýýbá:⟧",
     "warning": "⟦ŮŮpóžóóřňěňíí:⟧",
     "ok": "⟦V póóřáďkůů:⟧",
@@ -497,7 +495,14 @@
     "UNPLACED_CSV_FOR_MAIN_TEXTURE": "⟦{file}: hláávňí ťěěxťůřáá óbláášťí ňěěmá; óóblášťíí páťříí k ďálšíím ťěxťůůřám. Žvóólťě jáákó hláávňí jííňý óóbřážěěk (můžěěťě hóó příďááť), ňěbóó šóůůbóř óóblášťíí óďěěběřťěě.⟧",
     "UNPLACED_SECOND_CSV": "⟦{file}: ťěěxťůřáá ůž máá jíňýý šóůůbóř óóblášťíí.⟧",
     "UNPLACED_SECOND_MODEL": "⟦{file}: móóďěl můůžě mííť jěň jěěďěň šóóůbóóř móďěělů.⟧",
-    "unknown": "⟦{file}: šóóůbóóř ňějďěě póůůžíť.⟧"
+    "unknown": "⟦{file}: šóóůbóóř ňějďěě póůůžíť.⟧",
+    "remaining": "⟦Přěěď ůlóóžěňíím žbýváá:⟧",
+    "todo": {
+      "name": "⟦ňáážěv⟧",
+      "file": "⟦šóóůbóóř móďěělů⟧"
+    },
+    "list": "⟦Čěělý šěěžňám⟧",
+    "goTo": "⟦Přěějíť⟧"
   },
   "owner": {
     "loading": "⟦Ňááčíťáám ůčííťělěě…⟧",

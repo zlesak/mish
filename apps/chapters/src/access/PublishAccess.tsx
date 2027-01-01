@@ -166,7 +166,7 @@ export default function PublishAccess({
               ) : null}
               <div className={styles.buttons}>
                 <Button
-                  variant="secondary"
+                  variant="quiet"
                   onPress={() => {
                     setGroupQuery('');
                     setPicking('group');
@@ -175,7 +175,7 @@ export default function PublishAccess({
                   {t('publish.addGroup')}
                 </Button>
                 <Button
-                  variant="secondary"
+                  variant="quiet"
                   onPress={() => {
                     setStudentQuery('');
                     setPicking('student');
