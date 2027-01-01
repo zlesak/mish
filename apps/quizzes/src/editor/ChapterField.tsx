@@ -2,7 +2,8 @@ import { useEffect, useId, useState } from 'react';
 import { keepPreviousData } from '@tanstack/react-query';
 import { MAX_SEARCH_TEXT, shortenQuery } from '@mish/api-client';
 import { useListChapters } from '@mish/api-client/chapters';
-import { usePartialNote, useTranslation } from '@mish/i18n';
+import { useFormat, usePartialNote, useTranslation } from '@mish/i18n';
+import { ModelThumb } from '@mish/remote-kit/model-thumb';
 import { LazySection, lazyRetry } from '@mish/ui/notification';
 import { Field } from './fields';
 import styles from './Editor.module.css';
@@ -77,6 +78,7 @@ export function ChapterField({ chapter, errorMessage, onChange }: ChapterFieldPr
 function Picker({ chapter, onChange, onClose }: Omit<ChapterFieldProps, 'errorMessage'> & { onClose: () => void }) {
   const { t } = useTranslation('quiz-editor');
   const partialNote = usePartialNote();
+  const format = useFormat();
   const [query, setQuery] = useState('');
   const [search, setSearch] = useState('');
   useEffect(() => {
@@ -88,7 +90,19 @@ function Picker({ chapter, onChange, onClose }: Omit<ChapterFieldProps, 'errorMe
     { size: 50, sortBy: 'name', sortDir: 'asc', ...(search ? { name: search } : {}) },
     { query: { placeholderData: keepPreviousData } },
   );
-  const listed = (found.data?.elements ?? []).flatMap((c) => (c.id ? [{ id: c.id, label: c.name ?? c.id }] : []));
+  const listed = (found.data?.elements ?? []).flatMap((c) =>
+    c.id
+      ? [
+          {
+            id: c.id,
+            label: c.name ?? c.id,
+            // The picture of its main model (CH-055), who wrote it and when it was last changed.
+            picture: <ModelThumb modelId={c.mainModelId ?? ''} pictureId={c.mainModelPictureId} />,
+            meta: [c.creatorName, c.updated ? format.date(c.updated) : ''].filter(Boolean).join(' · '),
+          },
+        ]
+      : [],
+  );
   // Without a search: "Bez kapitoly" first, and the linked chapter also when the part shown does not hold it. Both
   // stay when the list does not arrive: the quiz can always be unlinked.
   const added =

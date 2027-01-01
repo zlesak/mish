@@ -228,10 +228,8 @@
     "files": "⟦{count,plural,one{# šóóůbóóř} few{# šóóůbóóřý} other{# šóóůbóóřů}} · {size}⟧",
     "sizeMb": "⟦{size} MB⟧",
     "sizeKb": "⟦{size} kB⟧",
-    "checkSummary": "⟦{errors,plural,one{# čhýýbá břááňí ůůlóžěěňí} few{# čhýýbý břááňí ůůlóžěěňí} other{# čhýýb břáňíí ůlóóžěňíí} =0{Běěž čhýb}} · {warnings,plural,one{# ůůpóžóóřňěňíí} few{# ůůpóžóóřňěňíí} other{# ůůpóžóóřňěňíí}}⟧",
+    "checkSummary": "⟦{errors,plural,one{# čhýýbá břááňí ůůlóžěěňí} few{# čhýýbý břááňí ůůlóžěěňí} other{# čhýýb břáňíí ůlóóžěňíí} =0{Běěž čhýb}}{warnings,plural,one{ · # ůůpóžóóřňěňíí} few{ · # ůůpóžóóřňěňíí} other{ · # ůůpóžóóřňěňíí} =0{}}⟧",
     "checking": "⟦{count,plural,one{Kóóňťřólůůjí # šóóůbóóř} few{Kóóňťřólůůjí # šóóůbóóřý} other{Kóóňťřólůůjí # šóóůbóóřů}}⟧",
-    "publishAfterCheck": "⟦ŮŮlóžííť á půůblíkóóváť půůjďě póó ďókóóňčěňíí kóňťřóólý šóóůbóóřů.⟧",
-    "fixErrors": "⟦Ďóókůď jšóóů v kóóňťřólěě čhýbýý, móďěěl ňějďěě ůlóóžíť ááňí půůblíkóóváť.⟧",
     "saveDraft": "⟦ŮŮlóžííť jákóó kóňčěěpť⟧",
     "save": "⟦ŮŮlóžííť žměňýý⟧",
     "publish": "⟦Půůblíkóóváť⟧",
@@ -253,7 +251,8 @@
       "set": "⟦Ňáášťávííť óřííěňťááčí⟧",
       "front": "⟦Ďóópřěďůů (áňťěěříóóřňě) mííří óóšá⟧",
       "up": "⟦Ňááhóřůů (křáňííálňěě) míříí óšáá⟧",
-      "clear": "⟦Šmáážáť óóříěěňťáčíí⟧"
+      "clear": "⟦Šmáážáť óóříěěňťáčíí⟧",
+      "help": "⟦Ňáápóvěěďá k óóříěěňťáčíí⟧"
     },
     "filesTitle": "⟦Šóóůbóóřý⟧",
     "drop": {
@@ -409,6 +408,10 @@
       "quota": "⟦Mááťě příílíš mňóóhó ňěěůlóóžěňýýčh óbřáážků móóďělůů. Ňěvýýůžííťé šěě ďó 24 hóóďíň šmáážóůů, žkůšťěě ťó páák žňóvůů.⟧",
       "unreadable": "⟦ÓÓbřážěěk móďěělů šěě ňěpóóďářííló ňááčíšť⟧",
       "unreadableText": "⟦ŮŮlóžěěňý óóbřážěěk žůšťáává, jáák býl. Žkůůšťě ťóó žňóvůů, ňěbóó ňášťáávťě jííňý žááběř.⟧"
+    },
+    "blocked": "⟦Móóďěl ňěějďě ůůlóžííť⟧",
+    "look": {
+      "title": "⟦Jáák móďěěl výpááďá⟧"
     }
   },
   "file": {
@@ -446,7 +449,6 @@
   },
   "check": {
     "title": "⟦Kóóňťřóláá⟧",
-    "subtitle": "⟦Přůůběžňěě póďlěě ňáhřááňýčh šóóůbóóřů⟧",
     "error": "⟦Čhýýbá:⟧",
     "warning": "⟦ŮŮpóžóóřňěňíí:⟧",
     "ok": "⟦V póóřáďkůů:⟧",
@@ -454,10 +456,11 @@
     "goToFile": "⟦Přěějíť ňáá šóůůbóř⟧",
     "hintErrors": "⟦Ďóókůď jšóóů ťůů čhýbýý, móďěěl ňějďěě ůlóóžíť ááňí půůblíkóóváť. ŮŮpóžóóřňěňíí ňěbřááňí; přěěď půblííkóvááňím šěě ňá ňěě jěšťěě žěpťáámě.⟧",
     "hintWarnings": "⟦ŮŮpóžóóřňěňíí ňěbřááňí ůůlóžěěňí. Příí půblííkóvááňí šěě ňá ňěě jěšťěě žěpťáámě.⟧",
-    "recognised": "⟦Móóďěl řóóžpóžňááň: {type} š {count,plural,one{# ťěěxťůřóóů} few{# ťěěxťůřáámí} other{# ťěěxťůřáámí} =0{žááďňóůů ťěxťůůřóůů}}⟧",
+    "waiting": "⟦Šóóůbóóřý šěě jěšťěě ňáhřáávájíí ňěbóó kóňťřóólůjíí.⟧",
+    "recognised": "⟦Móóďěl řóóžpóžňááň: {type} {count,plural,one{š # ťěěxťůřóóů} few{š # ťěěxťůřáámí} other{š # ťěěxťůřáámí} =0{běěž ťěxťůůřý}}⟧",
     "recognisedOwn": "⟦Móóďěl řóóžpóžňááň: GLB. Vlášťňíí ťěxťůůřý v šóóůbóóřů: {own}. Přííďáňéé ťěxťůůřý: {count}.⟧",
     "recognisedStored": "⟦Móóďěl řóóžpóžňááň: GLB. Příďááňé ťěěxťůřýý: {count}.⟧",
-    "noOrientation": "⟦Móóďěl ňěěmá ňáášťávěěňóůů óřííěňťááčí, póóhlěďýý ňá ňěěj přóťóó ňěmáájí ňáážvý. Ňáášťávííťě jíí v Žáklááďňíčh úúďájííčh.⟧",
+    "noOrientation": "⟦Móóďěl ňěěmá ňáášťávěěňóůů óřííěňťááčí, póóhlěďýý ňá ňěěj přóťóó ňěmáájí ňáážvý. Ňáášťávííťě jíí póď ňááhlěďěěm móďěělů.⟧",
     "FORM_NAME_MISSING": "⟦Výýplňťě ňáážěv móóďělůů.⟧",
     "FORM_MODEL_MISSING": "⟦Čhýýbí šóóůbóóř móďěělů (.óóbj ňěbóó .glb).⟧",
     "FILE_TOO_LARGE": "⟦{file}: šóóůbóóř má {sizeMb} MB, líímíť jěě {maxMb} MB. Žměěňšěťěě póčěěť pólýýgóňůů ňěbóó řóžlííšěňíí ťěxťůůř.⟧",
@@ -497,7 +500,14 @@
     "UNPLACED_CSV_FOR_MAIN_TEXTURE": "⟦{file}: hláávňí ťěěxťůřáá óbláášťí ňěěmá; óóblášťíí páťříí k ďálšíím ťěxťůůřám. Žvóólťě jáákó hláávňí jííňý óóbřážěěk (můžěěťě hóó příďááť), ňěbóó šóůůbóř óóblášťíí óďěěběřťěě.⟧",
     "UNPLACED_SECOND_CSV": "⟦{file}: ťěěxťůřáá ůž máá jíňýý šóůůbóř óóblášťíí.⟧",
     "UNPLACED_SECOND_MODEL": "⟦{file}: móóďěl můůžě mííť jěň jěěďěň šóóůbóóř móďěělů.⟧",
-    "unknown": "⟦{file}: šóóůbóóř ňějďěě póůůžíť.⟧"
+    "unknown": "⟦{file}: šóóůbóóř ňějďěě póůůžíť.⟧",
+    "remaining": "⟦Přěěď ůlóóžěňíím žbýváá:⟧",
+    "todo": {
+      "name": "⟦ňáážěv⟧",
+      "file": "⟦šóóůbóóř móďěělů⟧"
+    },
+    "list": "⟦Čěělý šěěžňám⟧",
+    "goTo": "⟦Přěějíť⟧"
   },
   "owner": {
     "loading": "⟦Ňááčíťáám ůčííťělěě…⟧",

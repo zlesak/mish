@@ -76,13 +76,14 @@
 .step {
   display: grid;
   place-items: center;
-  min-inline-size: var(--mish-size-target-min);
-  min-block-size: var(--mish-size-target-min);
+  min-inline-size: var(--mish-size-control);
+  min-block-size: var(--mish-size-control);
   border: var(--mish-border-width) solid var(--mish-color-border-strong);
   border-radius: var(--mish-radius-sm);
   background: var(--mish-color-surface);
   color: var(--mish-color-ink);
   font-family: var(--mish-text-label-family);
+  font-size: var(--mish-text-label-size);
   font-weight: var(--mish-font-weight-bold);
   cursor: pointer;
 }
@@ -510,6 +511,21 @@ fieldset.card {
   flex: none;
 }
 
+/* #999: on a phone the letters' heading is said, not shown, and they stand closer, so they are seen with the model. */
+@media screen and (width < 40rem), screen and (width < 64rem) and (height < 35rem) {
+  .card .lettersLegend {
+    position: absolute;
+    overflow: hidden;
+    clip-path: inset(50%);
+    inline-size: var(--mish-border-width);
+    block-size: var(--mish-border-width);
+  }
+
+  .letterOptions {
+    grid-template-columns: repeat(auto-fill, minmax(var(--mish-size-target-min), 1fr));
+  }
+}
+
 .lettersLegend {
   margin-block-end: var(--mish-space-1);
   padding: 0;
@@ -734,6 +750,61 @@ fieldset.card {
   grid-column: 2;
 }
 
+.attemptNumbers {
+  display: flex;
+  align-items: center;
+  gap: var(--mish-space-2);
+  overflow-x: visible;
+}
+
+/* The numbers scroll; room for the focus ring inside the box that does. */
+.numbersScroll {
+  position: relative;
+  flex: 0 1 auto;
+  overflow-x: auto;
+  min-inline-size: var(--mish-size-target-min);
+  margin: calc(-1 * var(--mish-space-1));
+  padding: var(--mish-space-1);
+}
+
+/* The item that leads to the summary says where: as wide as its word. */
+.summaryStep {
+  padding-inline: var(--mish-space-2);
+}
+
+.attemptNumbers .summaryStep {
+  flex: none;
+}
+
+/* #999: on a phone the bar of an attempt is one row: the numbers, and the time over the state of saving. The quiz's name
+   and the count are said, not shown (the progress line stays). */
+@media screen and (width < 40rem), screen and (width < 64rem) and (height < 35rem) {
+  .attemptName {
+    position: absolute;
+    overflow: hidden;
+    clip-path: inset(50%);
+    inline-size: var(--mish-border-width);
+    block-size: var(--mish-border-width);
+  }
+
+  .attemptName + .barNumbers {
+    order: 0;
+    padding-block: var(--mish-space-1);
+  }
+
+  .attemptActions {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    margin-inline-start: auto;
+    text-align: end;
+  }
+
+  .attemptActions > * {
+    margin: 0;
+  }
+}
+
 .barTrack {
   grid-column: 1 / -1;
   overflow: hidden;
@@ -802,24 +873,33 @@ fieldset.card {
   justify-content: flex-start;
 }
 
-.linkButton,
-.linkButtonSecondary {
-  display: inline-flex;
+/* #999: the time and the state of saving between Previous and Next of a low window: side by side, so the foot stays as
+   low as it was; where there is no room, one over the other. */
+.footState {
+  display: flex;
+  flex: 1 1 0;
+  min-inline-size: 0;
+  flex-wrap: wrap;
+  gap: 0 var(--mish-space-2);
+  justify-content: center;
   align-items: center;
-  min-block-size: var(--mish-size-target-min);
-  padding-inline: var(--mish-space-4);
-  border: var(--mish-border-width) solid var(--mish-color-navy);
-  border-radius: var(--mish-radius-sm);
-  background: var(--mish-color-navy);
-  color: var(--mish-color-on-navy);
-  font-family: var(--mish-text-label-family);
-  font-weight: var(--mish-text-label-weight);
-  text-decoration: none;
+  text-align: center;
 }
 
-.linkButtonSecondary {
-  background: var(--mish-color-surface);
-  color: var(--mish-color-navy);
+/* The time is not pressed: as low as its text, so two lines still fit in the row of the buttons. */
+.footState > [role='timer'] {
+  min-block-size: 0;
+  padding-inline: var(--mish-space-2);
+}
+
+.lowSteps {
+  flex-wrap: nowrap;
+  gap: var(--mish-space-2);
+}
+
+.lowSteps .stepArrow {
+  min-inline-size: var(--mish-size-target-min);
+  font-size: var(--mish-text-h3-size);
 }
 
 /* The place of an action that may still come: as large as the action, and nothing to see, read or press. */
@@ -934,8 +1014,6 @@ fieldset.card {
 .iconButton:focus-visible,
 .select:focus-visible,
 .input:focus-visible,
-.linkButton:focus-visible,
-.linkButtonSecondary:focus-visible,
 .legend:focus-visible,
 .h2:focus-visible {
   outline: var(--mish-focus-width) solid var(--mish-color-focus);

@@ -1,20 +1,13 @@
 import { useRef, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams, useLocation } from 'react-router';
-import { isApiError, nextVersion, sendSave, type LostSave, useTakesLong, useAction } from '@mish/api-client';
-import {
-  deleteGroup,
-  getGetGroupQueryKey,
-  getGroup,
-  updateGroup,
-  useGetGroup,
-  type Group,
-} from '@mish/api-client/courses';
+import { isApiError, type LostSave, useTakesLong, useAction } from '@mish/api-client';
+import { deleteGroup, getGetGroupQueryKey, getGroup, useGetGroup, type Group } from '@mish/api-client/courses';
 import { useTranslation } from '@mish/i18n';
 import { LeaveGuardDialog, useIsOpen, useLeaveGuard } from '@mish/ui/leave-guard';
 import type { RemoteAppProps } from '@mish/mf-config/contract';
 import { failureKind, StatePage } from '@mish/remote-kit/state-page';
-import { Button } from '@mish/ui/button';
+import { Button, linkButtonClass } from '@mish/ui/button';
 import { Notification, usePageRetryFocus, LazyDialog } from '@mish/ui/notification';
 import { Skeleton } from '@mish/ui/skeleton';
 import { TextField } from '@mish/ui/text-field';
@@ -28,9 +21,9 @@ import { unanswered } from '../common/unanswered';
 import { useViewer } from '../common/viewer';
 import { hrefs } from '../routes';
 import { ChangeOwner } from './ChangeOwner';
+import { writeGroup } from './groupWrite';
 import { JoinCodeSection } from './JoinCodeSection';
 import { MembersSection } from './MembersSection';
-import links from '../common/links.module.css';
 import styles from './groups.module.css';
 import { isServerFault } from '@mish/api-client';
 
@@ -86,7 +79,7 @@ function Loader(props: RemoteAppProps) {
           Page={Page}
           error={query.error}
           focusHeading
-          classes={{ primary: links.primaryLink, secondary: links.quietLink }}
+          classes={{ primary: linkButtonClass('primary'), secondary: linkButtonClass('secondary') }}
           back={[{ to: hrefs.groups(basePath), label: t('detail.backToList') }]}
         />
       );
@@ -102,7 +95,7 @@ function Loader(props: RemoteAppProps) {
             <Button id={retryFocus.retryId} onPress={(event) => retryFocus.arm(event.target, query.refetch())}>
               {t('detail.retry')}
             </Button>
-            <Link className={links.quietLink} to={hrefs.groups(basePath)}>
+            <Link className={linkButtonClass('secondary')} to={hrefs.groups(basePath)}>
               {t('detail.backToList')}
             </Link>
           </>
@@ -221,19 +214,8 @@ function Detail({ Page, basePath, group, stale }: RemoteAppProps & { group: Grou
     dropGroupLists(queryClient);
     try {
       const input = { name: trimmed, description: description.trim() || null };
-      const read = () => getGroup(groupId);
       const opened = covered ? newer.version : base.version;
-      const version = await nextVersion(read, opened, undefined, lostRef.current);
-      const stored = await sendSave(
-        () => updateGroup(groupId, { ...input, version }),
-        read,
-        {
-          version,
-          state: undefined,
-          holds: (found) => found.name === trimmed && (found.description ?? null) === input.description,
-        },
-        lostRef,
-      );
+      const stored = await writeGroup({ group, version: opened, input, lostRef });
       const saved = fieldsOf(stored);
       // The heading takes the answer: it must not show the old name while the group is read again.
       queryClient.setQueryData<Group>(getGetGroupQueryKey(groupId), (old) =>
@@ -357,6 +339,7 @@ function Detail({ Page, basePath, group, stale }: RemoteAppProps & { group: Grou
                 ) : null}
                 <div className={styles.actions}>
                   <Button
+                    variant="secondary"
                     type="submit"
                     isPending={busy && !deleting && !conflict}
                     pendingLabel={t('detail.edit.pending')}
@@ -384,12 +367,12 @@ function Detail({ Page, basePath, group, stale }: RemoteAppProps & { group: Grou
         <MembersSection group={group} manual={manual} onChanged={reload} />
 
         <div className={styles.footer}>
-          <Link className={links.quietLink} to={hrefs.groups(basePath)}>
+          <Link className={linkButtonClass('secondary')} to={hrefs.groups(basePath)}>
             {t('detail.backToList')}
           </Link>
           {manual ? (
             <Button
-              variant="secondary"
+              variant="quiet"
               onPress={() => {
                 setDeleteError('');
                 setDeleting(true);

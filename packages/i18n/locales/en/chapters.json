@@ -102,7 +102,9 @@
       "label": "Subchapters: {current, number} of {total, number}",
       "step": "{number, number}. {title}",
       "stepRead": "{number, number}. {title} (read)",
-      "position": "{current, number} / {total, number}",
+      "position": "{current, number} of {total, number}",
+      "intro": "Introduction",
+      "labelIntro": "Subchapters: introduction",
       "count": "Read {read, number} of {total, number}"
     },
     "toc": {
@@ -117,6 +119,7 @@
       "placeholder": "e.g. trochanter",
       "count": "“{query}”: {count, plural, one {# match} other {# matches}} {steps, plural, one {in # subchapter} other {in # subchapters}}",
       "at": "Match {index, number} of {count, number}, subchapter {step, number}",
+      "atIntro": "Match {index, number} of {count, number}, introduction",
       "none": "Nothing for “{query}”. All subchapters are searched, ignoring case and diacritics.",
       "previous": "Previous match",
       "next": "Next match",
@@ -234,8 +237,7 @@
     },
     "check": {
       "title": "Check",
-      "subtitle": "Updated as you write",
-      "summary": "{errors, plural, =0 {No errors} one {# error blocks saving} other {# errors block saving}} · {warnings, plural, =0 {no warnings} one {# warning} other {# warnings}}",
+      "summary": "{errors, plural, =0 {No errors} one {# error blocks saving} other {# errors block saving}}{warnings, plural, =0 {} one { · # warning} other { · # warnings}}",
       "severity": {
         "error": "Error:",
         "warning": "Warning:",
@@ -244,10 +246,15 @@
       "hint": "Errors (empty name, empty content, a link to an area that does not exist, a main area that is not in the model, no main model) block saving. Warnings do not; we ask about them when you publish.",
       "goTo": "Go to",
       "assign": "Assign",
-      "areasOk": "All area links point to existing areas of the models.",
       "checkingAreas": "Checking the area links…",
       "list": "Whole list",
-      "kind": "{code, select, CHAPTER_TITLE_EMPTY {missing chapter name} CHAPTER_CONTENT_EMPTY {empty content} AREA_LINK_MISSING {link to a missing area} CHAPTER_MAIN_MODEL_MISSING {missing default model} DOCUMENT_TOO_LARGE {chapter too large} LINK_TEXT_NOT_DESCRIPTIVE {link without descriptive text} IMAGE_ALT_MISSING {missing image description} SUBCHAPTER_WITHOUT_MODEL {subchapter without a model} SUBCHAPTER_WITHOUT_TEXT {subchapter without text} SUBCHAPTER_MODEL_ORPHANED {model of a deleted subchapter} MAIN_AREA_MISSING {missing main area} SUBCHAPTER_MAIN_AREA_ORPHANED {main area of a deleted subchapter} INTERNAL_LINK_MISSING {link to a missing target} TABLE_HEADINGS_MISSING {table without a header row} TABLE_CAPTION_MISSING {table without a caption} HEADING_LEVEL_SKIPPED {skipped heading level} MOODLE_BLOCK_UNCONVERTED {unconverted part from Moodle} SUBCHAPTER_HEADING_INVALID {model on a heading that is not a subchapter} SUBCHAPTER_HEADING_DUPLICATE {several models on one subchapter} CHAPTER_TOO_MANY_MODELS {too many models} MODEL_NOT_FOUND {model that does not exist} IMAGE_DATA_URL {image not uploaded} other {block that cannot be saved}}"
+      "kind": "{code, select, CHAPTER_TITLE_EMPTY {missing chapter name} CHAPTER_CONTENT_EMPTY {empty content} AREA_LINK_MISSING {link to a missing area} CHAPTER_MAIN_MODEL_MISSING {missing default model} DOCUMENT_TOO_LARGE {chapter too large} LINK_TEXT_NOT_DESCRIPTIVE {link without descriptive text} IMAGE_ALT_MISSING {missing image description} SUBCHAPTER_WITHOUT_MODEL {subchapter without a model} SUBCHAPTER_WITHOUT_TEXT {subchapter without text} SUBCHAPTER_MODEL_ORPHANED {model of a deleted subchapter} MAIN_AREA_MISSING {missing main area} SUBCHAPTER_MAIN_AREA_ORPHANED {main area of a deleted subchapter} INTERNAL_LINK_MISSING {link to a missing target} TABLE_HEADINGS_MISSING {table without a header row} TABLE_CAPTION_MISSING {table without a caption} HEADING_LEVEL_SKIPPED {skipped heading level} MOODLE_BLOCK_UNCONVERTED {unconverted part from Moodle} SUBCHAPTER_HEADING_INVALID {model on a heading that is not a subchapter} SUBCHAPTER_HEADING_DUPLICATE {several models on one subchapter} CHAPTER_TOO_MANY_MODELS {too many models} MODEL_NOT_FOUND {model that does not exist} IMAGE_DATA_URL {image not uploaded} other {block that cannot be saved}}",
+      "remaining": "Left before saving:",
+      "todo": {
+        "name": "name",
+        "model": "chapter model",
+        "text": "text"
+      }
     },
     "findings": {
       "CHAPTER_TITLE_EMPTY": "The chapter has no name.",
@@ -303,21 +310,21 @@
       "untitled": "Untitled subchapter",
       "none": "No model, the main one is used",
       "mainMissing": "No main model chosen yet",
-      "change": "Change",
-      "changeOf": "Change the model: {row}",
+      "change": "Change model",
       "choose": "Choose a model",
       "chooseOf": "Choose a model: {row}",
-      "remove": "Remove",
-      "removeOf": "Remove the model: {row}",
-      "preview": "Preview",
-      "previewOf": "Preview of the model {name}",
+      "remove": "Use the chapter’s model",
+      "preview": "Look at the model",
       "hidePreview": "Hide preview",
       "unknown": "Model not available",
       "loading": "Loading the model name…",
       "hint": "Only published models can be chosen. A model is chosen from a searchable list.",
       "noSubchapters": "The chapter has no subchapters yet. A level-1 heading starts one.",
       "error": "The chapter's models could not be loaded",
-      "intro": "Chapter introduction"
+      "intro": "Chapter introduction",
+      "faulty": "Error",
+      "chooseOwn": "Choose its own model",
+      "optionsOf": "{shown} – model options: {row}"
     },
     "picker": {
       "titleMain": "Choose the chapter's main model",
@@ -335,7 +342,12 @@
       "confirm": "Choose",
       "close": "Close",
       "loading": "Loading models…",
-      "error": "The models could not be loaded"
+      "error": "The models could not be loaded",
+      "noMatch": {
+        "title": "No model matches the search",
+        "text": "Try another name."
+      },
+      "draftChosen": "The model chosen now, “{name}”, is a draft, so it is not in the list."
     },
     "area": {
       "title": "Link text to an area of a model",
@@ -621,15 +633,12 @@
     },
     "mainArea": {
       "value": "Main area: {texture} – {area}",
-      "none": "No main area chosen",
       "noAreas": "The model has no areas, so there is no main area to choose",
+      "noAreasMain": "The model has no areas: a main area cannot be chosen for the introduction or the subchapters that use it",
       "lost": "The main area is no longer in the model",
-      "choose": "Choose area",
-      "chooseOf": "Choose area: {row}",
-      "change": "Change area",
-      "changeOf": "Change area: {row}",
-      "remove": "Remove area",
-      "removeOf": "Remove area: {row}",
+      "choose": "Choose main area",
+      "change": "Change main area",
+      "remove": "Remove main area",
       "title": "Main area: {row}",
       "confirm": "Use area",
       "unknown": "unknown area",
@@ -646,14 +655,10 @@
       "summary": "Subchapter {number} of {count}: {title}",
       "add": "Add subchapter",
       "addIntro": "Add introduction",
-      "up": "Up",
-      "upOf": "Move up: {row}",
-      "down": "Down",
-      "downOf": "Move down: {row}",
+      "up": "Move up",
+      "down": "Move down",
       "rename": "Rename",
-      "renameOf": "Rename: {row}",
-      "remove": "Delete",
-      "removeOf": "Delete: {row}",
+      "remove": "Delete subchapter",
       "previous": "Previous",
       "previousOf": "Previous: {row}",
       "next": "Next",
@@ -673,7 +678,8 @@
         "text": "“{name}” will be deleted with all its text. You can bring it back with Undo.",
         "confirm": "Delete subchapter",
         "cancel": "Keep"
-      }
+      },
+      "menuOf": "Options: {row}"
     }
   },
   "owner": {

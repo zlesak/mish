@@ -62,7 +62,7 @@ export function ChangeOwner({
 
   return (
     <>
-      <Button variant="secondary" data-opens="owner" onPress={flow.open}>
+      <Button variant="quiet" data-opens="owner" onPress={flow.open}>
         {t('detail.owner.button')}
       </Button>
       {step === 'pick' ? (

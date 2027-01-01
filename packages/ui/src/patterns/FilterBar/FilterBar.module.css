@@ -38,7 +38,7 @@
 
 .searchInput {
   inline-size: 100%;
-  min-block-size: var(--mish-size-target-min);
+  min-block-size: var(--mish-size-control);
   padding-block: 0;
   padding-inline: calc(var(--mish-space-3) + var(--mish-size-icon) + var(--mish-space-2)) var(--mish-space-3);
   border: var(--mish-border-width) solid var(--mish-color-border-strong);
@@ -51,40 +51,6 @@
 .searchInput::placeholder {
   color: var(--mish-color-ink-muted);
   opacity: 1;
-}
-
-.segment {
-  display: inline-flex;
-  flex-wrap: wrap;
-  gap: var(--mish-space-1);
-  padding: var(--mish-space-1);
-  border-radius: var(--mish-radius-md);
-  background: var(--mish-color-surface-tint);
-}
-
-.segmentButton {
-  min-block-size: var(--mish-size-target-min);
-  padding-block: 0;
-  padding-inline: calc(var(--mish-space-3) - var(--mish-border-width-strong));
-  border: var(--mish-border-width-strong) solid transparent;
-  border-radius: var(--mish-radius-sm);
-  background: transparent;
-  color: var(--mish-color-ink);
-  font-family: var(--mish-text-label-family);
-  font-size: var(--mish-text-label-size);
-  font-weight: var(--mish-text-label-weight);
-  line-height: var(--mish-text-label-line-height);
-  cursor: pointer;
-}
-
-.segmentButton:hover {
-  background: var(--mish-color-surface);
-}
-
-.segmentButton[aria-pressed='true'] {
-  border-color: var(--mish-color-navy);
-  background: var(--mish-color-surface);
-  color: var(--mish-color-navy);
 }
 
 .end {
@@ -100,17 +66,21 @@
   display: inline-flex;
   gap: var(--mish-space-2);
   align-items: center;
-  min-block-size: var(--mish-size-target-min);
+  min-block-size: var(--mish-size-control-quiet);
   padding-inline: calc(var(--mish-space-3) + var(--mish-border-width));
-  border: var(--mish-border-width) solid var(--mish-color-border-strong);
+  border: var(--mish-border-width) solid transparent;
   border-radius: var(--mish-radius-md);
-  background: var(--mish-color-surface);
-  color: var(--mish-color-ink);
+  background: transparent;
+  color: var(--mish-color-navy);
   font-family: var(--mish-text-label-family);
   font-size: var(--mish-text-label-size);
   font-weight: var(--mish-text-label-weight);
   line-height: var(--mish-text-label-line-height);
   cursor: pointer;
+}
+
+.panelButton:hover {
+  background: var(--mish-color-surface-tint);
 }
 
 .panelButton[aria-expanded='true'] {
@@ -164,6 +134,11 @@
   font-weight: var(--mish-text-label-weight);
 }
 
+/* In the row it stands beside buttons; in the panel of a narrow bar it is a field like the others. */
+.row .sortSelect {
+  min-block-size: var(--mish-size-control);
+}
+
 .panel {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -198,7 +173,7 @@
 
 .quiet,
 .primary {
-  min-block-size: var(--mish-size-target-min);
+  min-block-size: var(--mish-size-control);
   padding-inline: var(--mish-space-4);
   border: var(--mish-border-width) solid transparent;
   border-radius: var(--mish-radius-md);
@@ -210,6 +185,7 @@
 }
 
 .quiet {
+  min-block-size: var(--mish-size-control-quiet);
   background: transparent;
   color: var(--mish-color-navy);
 }
@@ -248,7 +224,7 @@
 .multiList {
   display: flex;
   flex-direction: column;
-  max-block-size: calc(var(--mish-size-target-min) * 5.5);
+  max-block-size: calc(var(--mish-size-control) * 5.5);
   margin: 0;
   padding: 0 var(--mish-space-2);
   overflow-y: auto;
@@ -262,7 +238,7 @@
   display: flex;
   gap: var(--mish-space-2);
   align-items: center;
-  min-block-size: var(--mish-size-target-min);
+  min-block-size: var(--mish-size-control);
   cursor: pointer;
 }
 
@@ -296,7 +272,7 @@
 }
 
 .clearAll {
-  min-block-size: var(--mish-size-target-min);
+  min-block-size: var(--mish-size-control-quiet);
   padding-inline: var(--mish-space-2);
   border: 0;
   background: transparent;
@@ -337,7 +313,7 @@
     display: flex;
   }
 
-  .segmentButton {
+  .segment > button {
     flex: 1 1 auto;
   }
 

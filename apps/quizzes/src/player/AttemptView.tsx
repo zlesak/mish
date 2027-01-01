@@ -5,34 +5,40 @@
 // R65 (#137): answers not confirmed yet are also kept in the local queue (IndexedDB, localQueue.ts) and come back after
 // a reload; `online` sends them (and a waiting submission) at once. The server's time rules are unchanged: what it
 // did not take before `deadline + 15 s` is named in the end dialog as not counted (ASM-063).
-import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState, type ComponentType } from 'react';
-import { useTranslation } from '@mish/i18n';
-import { ApiError, isApiError } from '@mish/api-client';
-import { useAuth } from '@mish/auth';
-import { Button } from '@mish/ui/button';
-import { SIGN_OUT_CHECK_EVENT, useIsOpen, type SignOutCheck } from '@mish/ui/leave-guard';
-import { Notification, LazySection, lazyRetry } from '@mish/ui/notification';
-import type { RemotePageProps } from '@mish/mf-config/contract';
 import {
-  getQuizAttempt,
-  saveAttemptAnswer,
-  type Attempt,
-  type AttemptQuestion,
-  type StudentAnswer,
-} from '@mish/api-client/assessment';
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useReducer,
+  useRef,
+  useState,
+  type ComponentType,
+  type Ref,
+} from 'react';
+import { useTranslation } from '@mish/i18n';
+import { ApiError } from '@mish/api-client';
+import { useAuth } from '@mish/auth';
+import { useWideLayout } from '@mish/remote-kit/scene-layout';
+import { SIGN_OUT_CHECK_EVENT, useIsOpen, type SignOutCheck } from '@mish/ui/leave-guard';
+import { LazySection, lazyRetry } from '@mish/ui/notification';
+import type { RemotePageProps } from '@mish/mf-config/contract';
+import { getQuizAttempt, saveAttemptAnswer, type Attempt } from '@mish/api-client/assessment';
+import type { AttemptQuestion as Question } from '@mish/api-client/assessment';
 import { AUTO_SUBMIT_AT_SECONDS, Countdown, playerClock } from './countdown';
 import { pendingPresses, leftPages, Submission, type SubmissionPage, type SubmissionState } from './submission';
-import { QuizTimer } from './TimeLeft';
-import { useProblemText } from './problem';
-import { QuestionInput } from './questions';
-import { AnswerSaver, type SaveStatus } from './saves';
+import { isSignedOut } from './problem';
+import { AnswerSaver } from './saves';
 import { isExpired, notCounted, type AttemptQueue, type QueuedAnswers } from './localQueue';
-import { useTypeLabel } from './labels';
 import { TimeWarningContext, useTimeWarning } from './timeWarning';
 import { loginPutOff } from './loginPutOff';
 import type { Ending, LostReason } from './EndingDialog';
-import { AttemptColumns } from './AttemptColumns';
-import { reachScrolled } from './sceneStage';
+import { AttemptColumns, LOW_QUERY, SMALL_BAR_QUERY } from './AttemptColumns';
+import { AttemptBar } from './AttemptBar';
+import { AttemptNotices } from './AttemptNotices';
+import { AttemptQuestion } from './AttemptQuestion';
+import { StepButtons } from './AttemptFoot';
+import { AttemptSummary } from './AttemptSummary';
+import { saveText, type Stale } from './noticeTexts';
 import styles from './Player.module.css';
 
 /** How often the warning and the automatic submission are checked (~1 s); the timer ticks on its own (#450). */
@@ -41,10 +47,6 @@ const TICK_MS = 1000;
 const RESYNC_MIN_MS = 5000;
 /** The longest a press of "Odevzdat" waits for the server's stored answers before it hands in (#716). */
 const READ_BEFORE_HAND_IN_MS = 3000;
-/** A notice that takes the focus is read by that: not announced as well. */
-const FOCUSED = { live: 'off' } as const;
-/** The summary's number in the row of questions (a symbol, its accessible name comes from the catalogue). */
-const SUMMARY_MARK = '✓';
 
 /** What to say about a submission whose page is gone; `withdraw` takes back what was said. */
 export type LeftSubmission =
@@ -81,23 +83,70 @@ const EndingDialog = lazyRetry(() => import('./EndingDialog'));
 /** A closed attempt's state as the reason its missing answers are missing (EndingDialog). */
 export const reasonOf = (state: Attempt['state']): LostReason => (state === 'submitted' ? 'elsewhere' : 'time');
 
-/** Matching answered in part ("Rozpracováno 2 ze 3"): pairs chosen of left items. */
-function partial(question: AttemptQuestion, answer: StudentAnswer | undefined): { done: number; total: number } | null {
-  if (question.type !== 'MATCHING' || answer?.type !== 'MATCHING') return null;
-  const done = Object.keys(answer.matches).length;
-  const total = question.leftItems.length;
-  return done > 0 && done < total ? { done, total } : null;
-}
-
-type Stale = false | 'loaded' | 'gaveWay' | 'held' | 'replaced';
-
 /** The notice after a read no press asked for; a stronger one already shown stays. */
 const afterRead = (shown: Stale, gaveWay: boolean): Stale => {
   if (!gaveWay) return shown || 'loaded';
   return shown === 'held' || shown === 'replaced' ? 'replaced' : 'gaveWay';
 };
 
-const isSignedOut = (error: unknown) => isApiError(error) && error.status === 401;
+/** The numbers of the questions in the bar, and the way to the summary. */
+function StepNumbers({
+  questions,
+  step,
+  isDone,
+  rowRef,
+  onGo,
+}: {
+  questions: readonly Question[];
+  /** The step on screen; `questions.length` is the summary. */
+  step: number;
+  isDone: (questionId: string) => boolean;
+  /** The row that scrolls. */
+  rowRef: Ref<HTMLDivElement>;
+  onGo: (index: number) => void;
+}) {
+  const { t } = useTranslation('quiz-player');
+  const total = questions.length;
+  return (
+    <nav aria-label={t('player.nav.label')} className={`${styles.barNumbers} ${styles.attemptNumbers}`}>
+      <div ref={rowRef} className={styles.numbersScroll}>
+        <ol className={styles.steps}>
+          {questions.map((q, index) => {
+            const done = isDone(q.questionId);
+            return (
+              <li key={q.questionId}>
+                <button
+                  type="button"
+                  className={styles.step}
+                  data-done={done || undefined}
+                  aria-current={index === step ? 'step' : undefined}
+                  aria-label={
+                    done
+                      ? t('player.nav.questionAnswered', { n: q.number })
+                      : t('player.nav.questionUnanswered', { n: q.number })
+                  }
+                  onClick={() => onGo(index)}
+                >
+                  {q.number}
+                </button>
+              </li>
+            );
+          })}
+        </ol>
+      </div>
+      {/* Outside what scrolls: the way to the summary is always in sight (#999). */}
+      <button
+        type="button"
+        className={`${styles.step} ${styles.summaryStep}`}
+        aria-current={step >= total ? 'step' : undefined}
+        aria-label={t('player.nav.summary')}
+        onClick={() => onGo(total)}
+      >
+        {t('player.nav.summaryShort')}
+      </button>
+    </nav>
+  );
+}
 
 export function AttemptView({
   Page,
@@ -109,11 +158,11 @@ export function AttemptView({
   focusStep = false,
 }: AttemptViewProps) {
   const { t } = useTranslation('quiz-player');
-  const problemText = useProblemText();
-  const typeLabel = useTypeLabel();
   const [attempt, setAttempt] = useState(initial);
   const [, rerender] = useReducer((n: number) => n + 1, 0);
   const [step, setStep] = useState(0);
+  const smallBar = useWideLayout(undefined, undefined, SMALL_BAR_QUERY);
+  const lowWindow = useWideLayout(undefined, undefined, LOW_QUERY);
   /** The step on screen, for the handlers outside render (the automatic submission leaves it too). */
   const stepRef = useRef(0);
   // After a move to another step the new question's legend takes the focus: reading continues there, not at the top.
@@ -125,17 +174,14 @@ export function AttemptView({
     document.getElementById('quiz-step')?.focus();
   }, [step]);
   // The numbers stand in one row: the one on screen is brought into it.
-  const numbersRef = useRef<HTMLElement>(null);
+  const numbersRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const row = numbersRef.current;
     const current = row?.querySelector<HTMLElement>('[aria-current]');
     if (row && current) row.scrollLeft = current.offsetLeft - (row.clientWidth - current.offsetWidth) / 2;
   }, [step]);
   const { came: warned, raise: warn, onFullscreen } = useTimeWarning();
-  /**
-   * Answers of another window are shown (#716). 'gaveWay': a change not sent from here is gone with them; 'held' and
-   * 'replaced' (the same two, after a press): the quiz waits to be handed in.
-   */
+  /** Answers of another window are shown (#716, `Stale`). */
   const [stale, setStale] = useState<Stale>(false);
   /** The notice changed without a press while the focus was elsewhere: a change of a held one is read out. */
   const [spoken, setSpoken] = useState(false);
@@ -644,33 +690,7 @@ export function AttemptView({
   const counts = (questionId: string) => saver.isAnswered(questionId) && !saver.isRefused(questionId);
   const answered = questions.filter((q) => counts(q.questionId)).length;
   const missing = questions.filter((q) => !counts(q.questionId));
-  const onSummary = step >= total;
-  const current = onSummary ? null : questions[step]!;
-
-  const stateTag = (q: AttemptQuestion) => {
-    if (!saver.isAnswered(q.questionId)) return { text: t('player.state.unanswered'), tone: 'none' as const };
-    if (saver.isRefused(q.questionId)) return { text: t('player.state.refused'), tone: 'todo' as const };
-    const p = partial(q, saver.answer(q.questionId));
-    return p
-      ? { text: t('player.state.partial', p), tone: 'todo' as const }
-      : { text: t('player.state.answered'), tone: 'done' as const };
-  };
-  const saveText = (status: SaveStatus | null) => {
-    switch (status) {
-      case 'saving':
-        return t('player.save.saving');
-      case 'saved':
-        return t('player.save.saved');
-      case 'draft':
-        return t('player.save.draft');
-      case 'retrying':
-        return t('player.save.retrying');
-      case 'failed':
-        return t('player.save.failed');
-      default:
-        return '';
-    }
-  };
+  const current = step >= total ? null : questions[step]!;
 
   const warningUp = warned !== null && !(sending && putOff);
   const timeWarning = countdown.hasLimit ? { up: warningUp, speak: warned === 'full', onFullscreen } : null;
@@ -681,6 +701,14 @@ export function AttemptView({
     setStep(index);
   };
 
+  // #999: the save state, by the time in the small bar of a phone, else under the question. One copy, so it is said once.
+  const saveState = current ? (
+    <p key={current.questionId} className={styles.saveState} aria-live="polite">
+      {saveText(t, saver.status(current.questionId))}
+    </p>
+  ) : null;
+  const disabled = sending || !!ending;
+
   return (
     <Page
       title={attempt.quizName}
@@ -688,264 +716,63 @@ export function AttemptView({
         <TimeWarningContext value={timeWarning}>
           <AttemptColumns
             bar={
-              <>
-                <div className={styles.barName}>
-                  {heading}
-                  <span className={styles.progressText}>{t('player.progress', { answered, total })}</span>
-                </div>
-                <nav ref={numbersRef} aria-label={t('player.nav.label')} className={styles.barNumbers}>
-                  <ol className={styles.steps}>
-                    {questions.map((q, index) => {
-                      const done = counts(q.questionId);
-                      return (
-                        <li key={q.questionId}>
-                          <button
-                            type="button"
-                            className={styles.step}
-                            data-done={done || undefined}
-                            aria-current={index === step ? 'step' : undefined}
-                            aria-label={
-                              done
-                                ? t('player.nav.questionAnswered', { n: q.number })
-                                : t('player.nav.questionUnanswered', { n: q.number })
-                            }
-                            onClick={() => goTo(index)}
-                          >
-                            {q.number}
-                          </button>
-                        </li>
-                      );
-                    })}
-                    <li>
-                      <button
-                        type="button"
-                        className={styles.step}
-                        aria-current={onSummary ? 'step' : undefined}
-                        aria-label={t('player.nav.summary')}
-                        onClick={() => goTo(total)}
-                      >
-                        {SUMMARY_MARK}
-                      </button>
-                    </li>
-                  </ol>
-                </nav>
-
-                <div className={styles.barActions}>
-                  <QuizTimer countdown={countdown} />
-                  {!onSummary ? (
-                    <Button variant="accent" onPress={() => goTo(total)}>
-                      {t('player.submit.button')}
-                    </Button>
-                  ) : null}
-                </div>
-                <div
-                  className={styles.barTrack}
-                  role="progressbar"
-                  aria-label={t('player.progressLabel')}
-                  aria-valuemin={0}
-                  aria-valuemax={total}
-                  aria-valuenow={answered}
-                  aria-valuetext={t('player.progress', { answered, total })}
-                >
-                  <div className={styles.fill} style={{ inlineSize: `${Math.round((answered / total) * 100)}%` }} />
-                </div>
-              </>
+              <AttemptBar
+                heading={heading}
+                answered={answered}
+                total={total}
+                countdown={countdown}
+                lowWindow={lowWindow}
+                saveState={smallBar && !lowWindow ? saveState : null}
+              >
+                <StepNumbers questions={questions} step={step} isDone={counts} rowRef={numbersRef} onGo={goTo} />
+              </AttemptBar>
             }
             model={current?.type === 'TEXTURE_CLICK' ? current.questionId : null}
             quizModel={questions.some((q) => q.type === 'TEXTURE_CLICK')}
             foot={
-              <div className={styles.stepButtons}>
-                <Button variant="secondary" isDisabled={step === 0} onPress={() => goTo(step - 1)}>
-                  {t('player.nav.previous')}
-                </Button>
-                <span className={styles.muted}>
-                  {onSummary ? t('player.nav.summaryShort') : t('player.nav.position', { n: step + 1, total })}
-                </span>
-                {/* A key: React Aria keeps the id a button was mounted with, and this place held "Next". */}
-                {onSummary ? (
-                  <Button
-                    key="submit"
-                    id="quiz-submit"
-                    variant="accent"
-                    isDisabled={sending || !!ending}
-                    onPress={() => void handIn()}
-                  >
-                    {sending
-                      ? t('player.submit.sending')
-                      : submitError
-                        ? t('player.submit.again')
-                        : missing.length > 0
-                          ? t('player.submit.confirm')
-                          : t('player.submit.button')}
-                  </Button>
-                ) : (
-                  <Button onPress={() => goTo(step + 1)}>
-                    {step === total - 1 ? t('player.nav.toSummary') : t('player.nav.next')}
-                  </Button>
-                )}
-              </div>
+              <StepButtons
+                step={step}
+                total={total}
+                lowWindow={lowWindow}
+                countdown={countdown}
+                saveState={saveState}
+                onGo={goTo}
+                sending={sending}
+                ended={!!ending}
+                failed={!!submitError}
+                missing={missing.length}
+                onSubmit={() => void handIn()}
+              />
             }
             messages={
-              <>
-                {warningUp ? (
-                  // Said here only when it came up outside full screen (#876).
-                  <Notification
-                    tone="warning"
-                    title={t('player.timer.warningTitle')}
-                    {...(warned === 'page' ? null : { live: 'off' as const })}
-                  >
-                    {t('player.timer.warningText')}
-                  </Notification>
-                ) : null}
-                {/* While the hand-in waits for the sign-in, its own notice says it. */}
-                {saver.offline && !(sending && putOff && submitError) ? (
-                  // polite, not an alert: the banner comes back with every retry and must not interrupt reading (DEVCR-M3-9 NIT-5)
-                  <Notification
-                    tone="warning"
-                    live="polite"
-                    title={putOff ? t('player.signedOut.title') : t('player.offline.title')}
-                  >
-                    {putOff
-                      ? queue?.healthy
-                        ? t('player.signedOut.kept')
-                        : t('player.signedOut.text')
-                      : queue?.healthy
-                        ? t('player.offline.kept')
-                        : t('player.offline.text')}{' '}
-                    {putOff && countdown.hasLimit && !sending ? `${t('player.signedOut.late')} ` : null}
-                    {t('player.offline.pending', { count: saver.pendingCount })}
-                  </Notification>
-                ) : null}
-                {/* There before its text, so it is read out: a notice drawn anew is not. */}
-                <p role="status" className={styles.visuallyHidden}>
-                  {spoken && stale === 'replaced' ? t('player.stale.replaced') : ''}
-                </p>
-                {stale ? (
-                  // A held press takes the focus to the notice, which is then not announced too. A key: a new one is a new notice.
-                  <div key={stale} id="quiz-stale" tabIndex={-1}>
-                    <Notification
-                      tone="info"
-                      title={t('player.stale.title')}
-                      {...(stale === 'held' || stale === 'replaced' ? FOCUSED : null)}
-                    >
-                      {stale === 'loaded'
-                        ? t('player.stale.text')
-                        : stale === 'gaveWay'
-                          ? t('player.stale.gaveWay')
-                          : stale === 'held'
-                            ? t('player.stale.held')
-                            : t('player.stale.replaced')}
-                    </Notification>
-                  </div>
-                ) : null}
-                {refused ? (
-                  <Notification tone="warning" title={t('player.save.failed')}>
-                    {refused.writeLimit ? t('player.writeLimit') : t('player.refused', { n: refused.number })}
-                  </Notification>
-                ) : null}
-
-                {submitError ? (
-                  <Notification
-                    tone="danger"
-                    title={
-                      unsure
-                        ? t('player.left.submitUnknown')
-                        : sending && putOff
-                          ? t('player.signedOut.title')
-                          : !sending && isSignedOut(submitError)
-                            ? t('player.submit.signedOutTitle')
-                            : t('player.submit.failedTitle')
-                    }
-                    action={
-                      sending ? undefined : (
-                        <Button id="quiz-submit-again" variant="secondary" onPress={() => void handIn()}>
-                          {t('player.submit.again')}
-                        </Button>
-                      )
-                    }
-                  >
-                    {sending
-                      ? putOff
-                        ? `${t('player.signedOut.submit')}${countdown.hasLimit ? ` ${t('player.signedOut.late')}` : ''}`
-                        : t('player.submit.retrying')
-                      : !unsure && isSignedOut(submitError)
-                        ? signedIn
-                          ? t('player.submit.signedInAgainText')
-                          : t('player.submit.signedOutText')
-                        : `${unsure ? t('player.submit.unknownText') : t('player.submit.failedText')}${
-                            // Signed in again, the session did not end any more.
-                            signedIn && isSignedOut(submitError) ? '' : ` ${problemText(submitError)}`
-                          }`}
-                  </Notification>
-                ) : null}
-              </>
+              <AttemptNotices
+                warning={{ up: warningUp, speak: warned === 'page' }}
+                offline={saver.offline ? { kept: !!queue?.healthy, pending: saver.pendingCount } : null}
+                stale={stale}
+                spoken={spoken}
+                refused={refused}
+                error={submitError}
+                unsure={unsure}
+                sending={sending}
+                putOff={putOff}
+                signedIn={signedIn}
+                timed={timed}
+                onSubmitAgain={() => void handIn()}
+              />
             }
           >
             {current ? (
               // By the model for a question on one: its scene stays for the next question on the same model.
-              <fieldset
-                data-question=""
-                className={styles.card}
-                disabled={sending || !!ending}
+              <AttemptQuestion
                 key={current.type === 'TEXTURE_CLICK' ? `model ${current.model.fileId}` : current.questionId}
-              >
-                <legend data-head="" id="quiz-step" tabIndex={-1} className={styles.legend}>
-                  <span className={styles.meta}>
-                    <span>{t('player.heading', { n: current.number, total })}</span>
-                    <span>{typeLabel(current.type)}</span>
-                    <span>{t('points', { count: current.points })}</span>
-                    <span className={styles.spacer} />
-                    <span className={styles.tag} data-tone={stateTag(current).tone}>
-                      {stateTag(current).text}
-                    </span>
-                  </span>
-                  <span key={current.questionId} ref={reachScrolled} className={styles.prompt} data-prompt="">
-                    {current.questionText}
-                  </span>
-                </legend>
-                {current.type === 'SINGLE_CHOICE' ? <p className={styles.hint}>{t('player.single.hint')}</p> : null}
-                {current.type === 'MULTIPLE_CHOICE' ? <p className={styles.hint}>{t('player.multiple.hint')}</p> : null}
-                {current.type === 'MATCHING' ? <p className={styles.hint}>{t('player.matching.hint')}</p> : null}
-                {current.type === 'ORDERING' ? <p className={styles.hint}>{t('player.ordering.hint')}</p> : null}
-                <QuestionInput
-                  question={current}
-                  answer={saver.answer(current.questionId)}
-                  onChange={(answer) => saver.set(current.questionId, answer)}
-                  onDraft={(answer) => saver.draft(current.questionId, answer)}
-                  onFlush={() => saver.flush(current.questionId)}
-                  disabled={sending || !!ending}
-                />
-                <p key={current.questionId} className={styles.saveState} aria-live="polite">
-                  {saveText(saver.status(current.questionId))}
-                </p>
-              </fieldset>
+                question={current}
+                total={total}
+                saver={saver}
+                disabled={disabled}
+                saveState={smallBar || lowWindow ? null : saveState}
+              />
             ) : (
-              <section
-                className={styles.card}
-                data-tone={missing.length > 0 ? 'warning' : 'success'}
-                aria-labelledby="quiz-step"
-              >
-                <h2 id="quiz-step" tabIndex={-1} className={styles.h2}>
-                  {missing.length > 0
-                    ? t('player.summary.missingTitle', { count: missing.length })
-                    : t('player.summary.doneTitle', { count: total })}
-                </h2>
-                <p className={styles.text}>
-                  {missing.length > 0 ? t('player.summary.missingText') : t('player.summary.doneText')}
-                </p>
-                {missing.length > 0 ? (
-                  <ul className={styles.missing}>
-                    {missing.map((q) => (
-                      <li key={q.questionId} className={styles.missingRow}>
-                        <Button variant="secondary" onPress={() => goTo(questions.indexOf(q))}>
-                          {t('player.summary.goTo', { n: q.number })}
-                        </Button>
-                        <span className={styles.missingText}>{q.questionText}</span>
-                      </li>
-                    ))}
-                  </ul>
-                ) : null}
-              </section>
+              <AttemptSummary questions={questions} missing={missing} onGo={goTo} />
             )}
           </AttemptColumns>
           {ending ? (

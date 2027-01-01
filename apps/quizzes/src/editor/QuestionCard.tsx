@@ -1,5 +1,8 @@
-import { useId } from 'react';
+import { useId, type KeyboardEvent, type PointerEvent } from 'react';
 import { useTranslation } from '@mish/i18n';
+import { DragHandle } from '@mish/remote-kit/drag-handle';
+import { ALT_ARROWS, altArrow } from '@mish/remote-kit/drag-order';
+import { MoreMenu } from '@mish/remote-kit/more-menu';
 import { Button } from '@mish/ui/button';
 import { TextField } from '@mish/ui/text-field';
 import { QUIZ_LIMITS } from '@mish/quiz-core';
@@ -7,9 +10,9 @@ import type { EditorFinding } from './check';
 import type { DraftQuestion } from './draft';
 import { Field, NUMBER_INPUT_MAX, TextArea } from './fields';
 import { findingText, typeLabel } from './findingText';
-import { ArrowDown, ArrowUp } from './icons';
 import { ChoiceBody, MatchingBody, OpenBody, OrderingBody } from './QuestionBodies';
 import { TextureBody } from './TextureBody';
+import type { CardControl } from './useEditorFocus';
 import type { LoadedModel } from './useModels';
 import styles from './Editor.module.css';
 
@@ -19,8 +22,8 @@ export interface QuestionCardProps {
   index: number;
   total: number;
   expanded: boolean;
-  /** Anything at all is wrong with the question (live, from the check). */
-  bad: boolean;
+  /** From the check, live: true when something is wrong, false while only unfilled, absent when all is well. */
+  mark: boolean | undefined;
   /** Findings shown in the card after a refused save, by pointer (fields mark themselves from `messages`). */
   messages: ReadonlyMap<string, string>;
   /** Findings of the question that no single field shows. */
@@ -33,7 +36,11 @@ export interface QuestionCardProps {
   onToggle: () => void;
   onRemove: () => void;
   onDuplicate: () => void;
-  onMove: (to: number) => void;
+  /** `control`: what of the header keeps the keyboard. */
+  onMove: (to: number, control: CardControl) => void;
+  onDrag: (event: PointerEvent<HTMLElement>) => void;
+  /** Another model took the correct area away. */
+  areaCleared: boolean;
   onChooseModel: () => void;
   onToggleScene: () => void;
 }
@@ -42,12 +49,12 @@ export interface QuestionCardProps {
 export const FIELD_POINTER = /\/(questionText|points|text|areaId|modelId|textureId)$|\/acceptableAnswers\/\d+$/;
 
 /**
- * One question (board KvizEditor, "editor-card"): header with number, type, state and the buttons (move, duplicate,
- * expand, remove – all real buttons, there is no dragging), body with the shared text and points and the part of the
- * type.
+ * One question (board KvizEditor, "editor-card"): header with the grip, number, type, state, expand and the menu (move,
+ * duplicate, delete), body with the shared text and points and the part of the type. Alt+↑ / Alt+↓ on the header move
+ * it; the body, with its fields, takes no keys.
  */
 export function QuestionCard(props: QuestionCardProps) {
-  const { question: q, index, total, expanded, bad, messages, cardFindings } = props;
+  const { question: q, index, total, expanded, mark, messages, cardFindings } = props;
   const { t } = useTranslation('quiz-editor');
   const cardId = useId();
   const n = index + 1;
@@ -75,59 +82,70 @@ export function QuestionCard(props: QuestionCardProps) {
             onChoose={props.onChooseModel}
             sceneOpen={props.sceneOpen}
             onToggleScene={props.onToggleScene}
+            areaCleared={props.areaCleared}
           />
         );
     }
   })();
   const textError = messages.get(`${pointer}/questionText`);
   const pointsError = messages.get(`${pointer}/points`);
+  const onKeyDown = (event: KeyboardEvent) => {
+    const by = altArrow(event);
+    // Not from the open menu, whose keys reach here through React but not through the page.
+    if (!by || !event.currentTarget.contains(event.target as Node)) return;
+    // Before the menu's button, which opens on an arrow down.
+    event.preventDefault();
+    event.stopPropagation();
+    const control = (event.target as HTMLElement).closest<HTMLElement>('[data-control]')?.dataset['control'];
+    props.onMove(index + by, (control ?? 'title') as CardControl);
+  };
   return (
     <section
-      className={`${styles.card} ${bad && messages.size > 0 ? styles.cardInvalid : ''}`}
+      className={`${styles.card} ${mark && messages.size > 0 ? styles.cardInvalid : ''}`}
       aria-labelledby={`${cardId}-title`}
+      data-question={q.uid}
     >
-      <header className={styles.cardHeader}>
+      <header className={styles.cardHeader} onKeyDownCapture={onKeyDown}>
+        <DragHandle onPointerDown={props.onDrag} />
         <h3 id={`${cardId}-title`} tabIndex={-1} data-field={pointer} className={styles.cardTitle}>
           <span>{t('card.label', { n })}</span>
           <span className={styles.cardType}>{typeLabel(t, q.type)}</span>
         </h3>
         <span className={styles.spacer} />
-        <span className={`${styles.tag} ${bad ? styles.tagBad : styles.tagOk}`}>
-          {bad ? t('card.bad') : t('card.ok')}
-        </span>
-        <Button
-          variant="quiet"
-          aria-label={t('card.up', { n })}
-          isDisabled={index === 0}
-          data-card-move="up"
-          onPress={() => props.onMove(index - 1)}
-        >
-          <ArrowUp />
-        </Button>
-        <Button
-          variant="quiet"
-          aria-label={t('card.down', { n })}
-          isDisabled={index === total - 1}
-          data-card-move="down"
-          onPress={() => props.onMove(index + 1)}
-        >
-          <ArrowDown />
-        </Button>
-        <Button variant="quiet" aria-label={t('card.duplicateOf', { n })} onPress={props.onDuplicate}>
-          {t('card.duplicate')}
-        </Button>
+        {mark === false ? null : (
+          <span className={`${styles.tag} ${mark ? styles.tagBad : styles.tagOk}`}>
+            {mark ? t('card.bad') : t('card.ok')}
+          </span>
+        )}
         <Button
           variant="quiet"
           aria-expanded={expanded}
           aria-controls={`${cardId}-body`}
           aria-label={expanded ? t('card.collapseOf', { n }) : t('card.expandOf', { n })}
+          data-control="toggle"
           onPress={props.onToggle}
         >
           {expanded ? t('card.collapse') : t('card.expand')}
         </Button>
-        <Button variant="quiet" aria-label={t('card.removeOf', { n })} onPress={props.onRemove}>
-          {t('card.remove')}
-        </Button>
+        <MoreMenu
+          label={t('card.menuOf', { n })}
+          actions={[
+            {
+              label: t('card.up'),
+              shortcut: ALT_ARROWS.up,
+              isDisabled: index === 0,
+              run: () => props.onMove(index - 1, 'menu'),
+            },
+            {
+              label: t('card.down'),
+              shortcut: ALT_ARROWS.down,
+              isDisabled: index === total - 1,
+              run: () => props.onMove(index + 1, 'menu'),
+            },
+            { label: t('card.duplicate'), run: props.onDuplicate },
+            { label: t('card.remove'), run: props.onRemove },
+          ]}
+        />
         {expanded ? null : <p className={styles.snippet}>{q.text.trim() || t('card.noText')}</p>}
       </header>
       {expanded ? (

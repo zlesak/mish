@@ -407,17 +407,13 @@
   outline-offset: var(--mish-focus-offset);
 }
 
-/* Editing by subchapter (CH-060, parts.ts): the choice of the two ways, the list, and the hidden blocks. */
-.mish-editor-view {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--mish-space-1);
-}
+/* Editing by subchapter (CH-060, parts.ts): the list, and the hidden blocks. */
 
-.mish-editor-view > button[aria-pressed='true'] {
-  background: var(--mish-color-surface-sunken);
-  border-block-end: var(--mish-border-width-strong) solid var(--mish-color-navy);
-  font-weight: var(--mish-font-weight-semibold);
+/* A subchapter that holds what refused the last save. */
+.mish-parts-fault::after {
+  content: '\2297';
+  margin-inline-start: var(--mish-space-2);
+  color: var(--mish-color-danger);
 }
 
 .mish-parts {
@@ -525,9 +521,38 @@
   justify-content: space-between;
 }
 
-/* The four steps of a subchapter in one row where the column allows. */
 .mish-parts-actions > button {
   padding-inline: var(--mish-space-2);
+}
+
+/* A subchapter: its grip, its name and its menu; the introduction has only the name. */
+.mish-parts-row {
+  display: flex;
+  gap: var(--mish-space-1);
+  align-items: center;
+}
+
+/* The introduction has neither: its name stays in the column of the others. */
+.mish-parts-row:not([data-part]) {
+  padding-inline: calc(var(--mish-size-control-quiet) + var(--mish-space-1));
+}
+
+.mish-parts-row > .mish-parts-item {
+  flex: 1;
+  min-inline-size: 0;
+}
+
+/* Where a dragged subchapter would go, and which one it is. */
+.mish-parts-row[data-dragging] {
+  opacity: 0.5;
+}
+
+.mish-parts-row[data-drop='before'] {
+  box-shadow: 0 calc(-1 * var(--mish-border-width-strong)) 0 var(--mish-color-focus);
+}
+
+.mish-parts-row[data-drop='after'] {
+  box-shadow: 0 var(--mish-border-width-strong) 0 var(--mish-color-focus);
 }
 
 .mish-parts-aside {

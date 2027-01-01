@@ -30,11 +30,6 @@
   outline-offset: var(--mish-focus-offset);
 }
 
-.danger {
-  color: var(--mish-color-danger);
-  font-weight: var(--mish-font-weight-semibold);
-}
-
 .panel {
   display: grid;
   gap: var(--mish-space-3);
@@ -183,6 +178,29 @@
   border: var(--mish-border-width) solid var(--mish-color-border);
   border-radius: var(--mish-radius-md);
   background: var(--mish-color-surface);
+}
+
+/* Where a dragged question would go, and which one it is. */
+.card[data-dragging] {
+  opacity: 0.5;
+}
+
+.card[data-drop='before'] {
+  box-shadow: 0 calc(-1 * var(--mish-border-width-strong) * 2) 0 var(--mish-color-focus);
+}
+
+.card[data-drop='after'] {
+  box-shadow: 0 calc(var(--mish-border-width-strong) * 2) 0 var(--mish-color-focus);
+}
+
+/* What was just moved or deleted, and the way back. */
+.undo {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mish-space-2);
+  align-items: center;
+  margin: 0;
+  color: var(--mish-color-ink-muted);
 }
 
 .cardInvalid {
@@ -433,6 +451,13 @@
   align-items: center;
 }
 
+/* The control of the model; the button of the scene goes under it where the row is too narrow. */
+.modelSlot {
+  flex: 1 1 14rem;
+  min-inline-size: 0;
+  max-inline-size: 24rem;
+}
+
 .modelName {
   font-weight: var(--mish-text-body-strong-weight);
   overflow-wrap: anywhere;
@@ -447,34 +472,6 @@
     /* Scrolled to with the focus, the buttons come with it. */
     scroll-margin-block-end: 6rem;
   }
-}
-
-/* A reason in the bar why saving is blocked: a link to the field it names. */
-.findingLink {
-  color: inherit;
-}
-
-.dialogList {
-  margin: 0 0 var(--mish-space-3);
-  padding-inline-start: var(--mish-space-4);
-}
-
-.quietLink {
-  display: inline-flex;
-  align-items: center;
-  min-block-size: var(--mish-size-target-min);
-  padding-inline: var(--mish-space-4);
-  border: var(--mish-border-width) solid var(--mish-color-border-strong);
-  border-radius: var(--mish-radius-md);
-  color: var(--mish-color-navy);
-  font-family: var(--mish-text-label-family);
-  font-weight: var(--mish-text-label-weight);
-  text-decoration: none;
-}
-
-.quietLink:focus-visible {
-  outline: var(--mish-focus-width) solid var(--mish-color-focus);
-  outline-offset: var(--mish-focus-offset);
 }
 
 .visuallyHidden {

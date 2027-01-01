@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState, type ReactNode, type RefObject } from 'react';
 import { isApiError, isServerFault } from '@mish/api-client';
 import { useTranslation } from '@mish/i18n';
+import { FindingList, type CheckItem } from '@mish/ui/check-panel';
 import { Notification } from '@mish/ui/notification';
 import { revealNotice } from '@mish/ui/save-bar';
 import type { PublishFailure } from '../access/publish-choice';
@@ -82,8 +83,8 @@ export interface SaveNoticesProps {
   blocked: boolean;
   /** Pictures a press lost, so it sent nothing. */
   picturesLost: number;
-  /** The sentences of what blocks the save. */
-  findings: readonly string[];
+  /** What blocks the save, each with its way to the place. */
+  findings: readonly CheckItem[];
   failure: SaveFailure | null;
   publishFailedRef: RefObject<HTMLDivElement | null>;
   blockedRef: RefObject<HTMLDivElement | null>;
@@ -126,7 +127,7 @@ export function SaveNotices(props: SaveNoticesProps) {
       {blocked && (findings.length > 0 || (saveError && !failedDelete)) ? (
         <FocusedNotice boxRef={blockedRef}>
           <Notification tone="danger" title={t('editor.blocked.title')}>
-            {findings.length > 0 ? findings.join(' ') : t('editor.blocked.text')}
+            {findings.length > 0 ? <FindingList items={findings} /> : t('editor.blocked.text')}
           </Notification>
         </FocusedNotice>
       ) : null}

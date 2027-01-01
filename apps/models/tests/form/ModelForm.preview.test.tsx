@@ -167,6 +167,12 @@ async function openPreview() {
   return { user, chosen, before: urls() };
 }
 
+/** The findings are listed only when asked (CH-059). */
+const openList = async () => {
+  const toggle = await screen.findByRole('button', { name: t('check.list') });
+  if (toggle.getAttribute('aria-expanded') === 'false') await userEvent.click(toggle);
+};
+
 describe('#795 the preview stays', () => {
   it('while another file is uploaded and checked, then takes it', async () => {
     const { user, chosen, before } = await openPreview();
@@ -198,6 +204,7 @@ describe('#795 the preview stays', () => {
     const { user, before } = await openPreview();
     await user.upload(fileInput(), csv('sama.csv'));
     await clean(5);
+    await openList();
     expect(screen.getAllByRole('link', { name: t('check.goToFile') }).length).toBeGreaterThan(0);
     await user.clear(screen.getByRole('textbox', { name: t('form.name') }));
     expect(screen.getByTestId('viewer')).toBeTruthy();

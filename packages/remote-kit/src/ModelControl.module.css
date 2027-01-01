@@ -1,0 +1,126 @@
+.box {
+  min-inline-size: 0;
+}
+
+/* Twice the class: it goes over the button look of the menu's trigger, in whatever order the styles arrive. */
+.control.control {
+  position: relative;
+  display: flex;
+  gap: min(var(--mish-space-3), 3vw);
+  justify-content: flex-start;
+  align-items: center;
+  inline-size: 100%;
+  max-inline-size: 24rem;
+  min-block-size: var(--mish-size-target-min);
+  padding: var(--mish-space-1) var(--mish-space-3) var(--mish-space-1) var(--mish-space-1);
+  border: var(--mish-border-width) solid var(--mish-color-border);
+  border-radius: var(--mish-radius-md);
+  background: var(--mish-color-surface);
+  color: var(--mish-color-ink);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.control.control:hover {
+  background: var(--mish-color-surface-tint);
+}
+
+.control.control:focus-visible {
+  outline: var(--mish-focus-width) solid var(--mish-color-focus);
+  outline-offset: var(--mish-focus-offset);
+}
+
+.control.empty {
+  border-color: var(--mish-color-border-strong);
+}
+
+.control.invalid {
+  border-width: var(--mish-border-width-strong);
+  border-color: var(--mish-color-danger);
+}
+
+.label {
+  position: absolute;
+  inline-size: var(--mish-border-width);
+  block-size: var(--mish-border-width);
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.thumb {
+  display: grid;
+  place-items: center;
+  flex: none;
+
+  /* With large text on a phone the name keeps most of the width. */
+  inline-size: min(3.5rem, 15vw);
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+  border-radius: var(--mish-radius-sm);
+  background: var(--mish-color-model-image-bg);
+  color: var(--mish-color-ink-muted);
+}
+
+.thumb img {
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: contain;
+}
+
+.sign {
+  display: grid;
+  place-items: center;
+  flex: none;
+  inline-size: min(var(--mish-size-control), 12vw);
+  color: var(--mish-color-ink-muted);
+}
+
+.thumb svg,
+.sign svg {
+  inline-size: 1.5rem;
+  block-size: 1.5rem;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}
+
+.text {
+  display: grid;
+  flex: 1;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.name {
+  font-weight: var(--mish-text-body-strong-weight);
+}
+
+.empty .name,
+.hint {
+  color: var(--mish-color-ink-muted);
+}
+
+.empty .name {
+  font-weight: inherit;
+}
+
+.hint {
+  font-size: var(--mish-text-small-size);
+  line-height: var(--mish-text-small-line-height);
+}
+
+.invalid .hint {
+  color: var(--mish-color-danger);
+}
+
+.chevron {
+  flex: none;
+  inline-size: 0.5em;
+  block-size: 0.5em;
+  border-block-end: var(--mish-border-width-strong) solid currentcolor;
+  border-inline-end: var(--mish-border-width-strong) solid currentcolor;
+  transform: translateY(-25%) rotate(45deg);
+}

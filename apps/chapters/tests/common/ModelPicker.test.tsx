@@ -135,3 +135,73 @@ describe('ModelPicker without a part to tell of', () => {
     expect(screen.queryByText(i18n.t('chapters:editor.picker.empty.title'))).toBeNull();
   });
 });
+
+describe('#994 a search and a draft chosen before', () => {
+  const show = (selectedId?: string) =>
+    render(
+      <I18nextProvider i18n={i18n}>
+        <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+          <ModelPicker
+            target={{ subchapterTitle: null, ...(selectedId ? { selectedId } : {}) }}
+            onSelect={() => undefined}
+            onClose={() => undefined}
+          />
+        </QueryClientProvider>
+      </I18nextProvider>,
+    );
+  const json = (body: unknown) =>
+    new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
+
+  it('a search without a hit says that nothing matches it, not that there is no model', async () => {
+    const user = userEvent.setup();
+    fetchSpy.mockImplementation(async (input: RequestInfo | URL) =>
+      new URL(String(input), 'https://app').searchParams.get('name')
+        ? json({ total: 0, page: 0, elements: [] })
+        : json({ total: 1, page: 0, elements: [{ id: 'm1', name: 'Femur' }] }),
+    );
+    show();
+    await user.type(await screen.findByRole('searchbox'), 'xyz');
+    await screen.findByText(i18n.t('chapters:editor.picker.noMatch.title'));
+    expect(screen.queryByText(i18n.t('chapters:editor.picker.empty.title'))).toBeNull();
+  });
+
+  it('a draft chosen before is not offered, only said', async () => {
+    fetchSpy.mockImplementation(async (input: RequestInfo | URL) =>
+      new URL(String(input), 'https://app').pathname === '/api/models/batch'
+        ? json([{ id: 'm9', name: 'Lebka', state: 'draft' }])
+        : json({ total: 1, page: 0, elements: [{ id: 'm1', name: 'Femur', state: 'published' }] }),
+    );
+    show('m9');
+    await screen.findByText(new RegExp(i18n.t('chapters:editor.picker.draftChosen', { name: 'Lebka' })));
+    expect(screen.queryByRole('button', { name: 'Lebka' })).toBeNull();
+    const confirm = screen.getByRole('button', { name: i18n.t('chapters:editor.picker.confirm') });
+    expect(confirm.hasAttribute('disabled') || confirm.getAttribute('aria-disabled') === 'true').toBe(true);
+  });
+});
+
+describe('#994 the models offered', () => {
+  it('each stands with who uploaded it and when', async () => {
+    fetchSpy.mockImplementation(
+      async () =>
+        new Response(
+          JSON.stringify({
+            total: 1,
+            page: 0,
+            elements: [{ id: 'm1', name: 'Femur', creatorName: 'Alice', created: '2026-12-12T10:00:00Z' }],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        ),
+    );
+    render(
+      <I18nextProvider i18n={i18n}>
+        <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+          <ModelPicker target={{ subchapterTitle: null }} onSelect={() => undefined} onClose={() => undefined} />
+        </QueryClientProvider>
+      </I18nextProvider>,
+    );
+    const item = await screen.findByRole('button', { name: 'Femur' });
+    const described = document.getElementById(item.getAttribute('aria-describedby') ?? '')?.textContent;
+    expect(described).toContain('Alice');
+    expect(described).toContain('2026');
+  });
+});

@@ -18,7 +18,7 @@ beforeAll(async () => {
 afterEach(cleanup);
 
 const nothing = () => undefined;
-const bar = (over: { published?: boolean; errors?: number } = {}) =>
+const bar = (over: { published?: boolean; refusals?: number } = {}) =>
   render(
     <I18nextProvider i18n={i18n}>
       <ModelSaveBar
@@ -28,11 +28,11 @@ const bar = (over: { published?: boolean; errors?: number } = {}) =>
         editing={false}
         published={over.published ?? false}
         publishUnknown={false}
-        blocked={false}
+        sending={false}
         takesLong={false}
-        errors={over.errors ?? 0}
-        warnings={0}
         pending={0}
+        refusals={over.refusals ?? 0}
+        findings={[]}
         files={{ count: 1, size: 10 }}
         onCancel={nothing}
         onSaveDraft={nothing}
@@ -63,11 +63,11 @@ describe('who will see a published model', () => {
     expect(button.getAttribute('aria-describedby')).toContain(said.id);
   });
 
-  it('is left out for a published model and while something blocks publishing', () => {
+  it('is left out for a published model and after a refused press', () => {
     bar({ published: true });
     expect(screen.queryByText(t('whoSees'))).toBeNull();
     cleanup();
-    bar({ errors: 1 });
+    bar({ refusals: 1 });
     expect(screen.queryByText(t('whoSees'))).toBeNull();
   });
 

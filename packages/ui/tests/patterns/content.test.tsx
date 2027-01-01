@@ -350,12 +350,14 @@ describe('FileGroup', () => {
 
 describe('CheckPanel', () => {
   const labels = { error: 'Chyba:', warning: 'Upozornění:', ok: 'V pořádku:' };
-  it('lists errors first, says the severity in words and counts in a live region', () => {
+  it('lists errors first, says the severity in words and counts in a live region', async () => {
     render(
       <CheckPanel
         title="Kontrola"
         severityLabels={labels}
         summary={({ errors, warnings }) => `${errors} chyby · ${warnings} upozornění`}
+        remaining="Zbývá:"
+        listLabel="Seznam"
         items={[
           { id: 'ok', severity: 'ok', text: 'Model rozpoznán' },
           { id: 'w', severity: 'warning', text: 'Chybí CSV.', link: { label: 'Přidat CSV', href: '#g3' } },
@@ -365,6 +367,7 @@ describe('CheckPanel', () => {
     );
     const panel = screen.getByRole('region', { name: 'Kontrola' });
     expect(within(panel).getByRole('status').textContent).toBe('1 chyby · 1 upozornění');
+    await userEvent.click(within(panel).getByRole('button', { name: 'Seznam' }));
     expect(
       within(panel)
         .getAllByRole('listitem')

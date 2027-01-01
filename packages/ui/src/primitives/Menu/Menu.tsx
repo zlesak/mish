@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   Button as AriaButton,
+  Keyboard,
   Menu as AriaMenu,
   MenuItem,
   MenuTrigger,
   Popover,
+  Text,
   type Key,
 } from 'react-aria-components';
 import { cx } from '../../internal/cx';
@@ -17,6 +19,8 @@ export interface MenuAction {
   /** Navigation item: rendered as a link. */
   href?: string;
   isDisabled?: boolean;
+  /** The keys that do the same without the menu ("Alt ↑"), shown beside the label. */
+  shortcut?: string;
 }
 
 export interface MenuButtonProps {
@@ -31,7 +35,7 @@ export interface MenuButtonProps {
    * document hears of it: without this the browser loads the page anew (#762).
    */
   onNavigate?: (href: string) => void;
-  variant?: 'secondary' | 'quiet';
+  variant?: 'secondary' | 'quiet' | 'icon';
   /** A trigger whose content already says that it opens a menu ("⋯"). */
   noChevron?: boolean;
   /** Trigger on a navy surface (app header). */
@@ -43,6 +47,9 @@ export interface MenuButtonProps {
    * loads only when the user presses a stand-in trigger (the shell's account menu, nfr.md 225 kB condition).
    */
   openOnMount?: boolean;
+  /** Of the trigger, for a caller that looks it up or whose trigger is more than a word (#994). */
+  id?: string;
+  className?: string;
 }
 
 /** Menu button over React Aria `MenuTrigger` + `Menu` (arrow keys, typeahead, Escape, focus return). */
@@ -56,6 +63,8 @@ export function MenuButton({
   onNavy,
   defaultOpen,
   openOnMount,
+  id,
+  className,
   ...aria
 }: MenuButtonProps) {
   const disabledKeys = items.filter((i) => i.isDisabled).map((i) => i.id);
@@ -73,8 +82,9 @@ export function MenuButton({
     <MenuTrigger isOpen={isOpen} onOpenChange={setIsOpen}>
       <AriaButton
         ref={triggerRef}
+        id={id}
         aria-label={aria['aria-label']}
-        className={cx(buttonStyles.button, buttonStyles[variant], onNavy && styles.onNavy)}
+        className={cx(buttonStyles.button, buttonStyles[variant], onNavy && styles.onNavy, className)}
       >
         {children}
         {noChevron ? null : <span className={styles.chevron} aria-hidden="true" />}
@@ -101,7 +111,14 @@ export function MenuButton({
                 onNavigate(item.href);
               }}
             >
-              {item.label}
+              {item.shortcut ? (
+                <>
+                  <Text slot="label">{item.label}</Text>
+                  <Keyboard className={styles.shortcut}>{item.shortcut}</Keyboard>
+                </>
+              ) : (
+                item.label
+              )}
             </MenuItem>
           )}
         </AriaMenu>

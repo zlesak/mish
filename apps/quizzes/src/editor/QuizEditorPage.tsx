@@ -4,13 +4,12 @@ import { editorQuery, isApiError } from '@mish/api-client';
 import { getGetQuizWithAnswersQueryKey, useGetQuizWithAnswers } from '@mish/api-client/quizzes';
 import { useTranslation } from '@mish/i18n';
 import type { RemotePageProps } from '@mish/mf-config/contract';
-import { Button } from '@mish/ui/button';
+import { Button, linkButtonClass } from '@mish/ui/button';
 import { useCreatedForm } from '@mish/ui/leave-guard';
 import { usePageRetryFocus } from '@mish/ui/notification';
 import { failureKind, StatePage } from '@mish/remote-kit/state-page';
 import { Skeleton } from '@mish/ui/skeleton';
 import { UnavailablePage } from '@mish/remote-kit/unavailable-page';
-import links from '../common/links.module.css';
 import { useViewer } from '../common/viewer';
 import { hrefs } from '../routes';
 import { useProblemText } from '../common/problem';
@@ -67,7 +66,7 @@ export function QuizEditorPage({ Page }: PageProps) {
         Page={Page}
         error={query.error}
         focusHeading
-        classes={{ primary: links.primaryLink, secondary: links.quietLink }}
+        classes={{ primary: linkButtonClass('primary'), secondary: linkButtonClass('secondary') }}
         back={[{ to: hrefs.list(basePath), label: t('load.list') }]}
       />
     );
@@ -122,7 +121,7 @@ function NotOwner({ Page, to, error }: PageProps & { to: string; error?: unknown
       focusHeading
       text={t('load.notOwner.text')}
       actions={
-        <Link className={links.primaryLink} to={to}>
+        <Link className={linkButtonClass('primary')} to={to}>
           {t('load.notOwner.back')}
         </Link>
       }

@@ -3,11 +3,10 @@ import { Link, useNavigate } from 'react-router';
 import { failureOutcome, isApiError, useAction } from '@mish/api-client';
 import { deleteModel, publishModel, unpublishModel, type Model, type ModelUsage } from '@mish/api-client/models';
 import { useTranslation } from '@mish/i18n';
-import { Button } from '@mish/ui/button';
+import { Button, linkButtonClass } from '@mish/ui/button';
 import { useIsOpen } from '@mish/ui/leave-guard';
 import { showToast } from '@mish/ui/toast';
 import { LazyDialog } from '@mish/ui/notification';
-import links from '../common/links.module.css';
 import { useProblemText } from '../common/problem';
 import { hrefs } from '../routes';
 import styles from './ModelDetail.module.css';
@@ -142,11 +141,11 @@ export function DetailActions({
 
   return (
     <div className={styles.actions}>
-      <Link className={links.quietLink} to={hrefs.edit(basePath, id)}>
+      <Link className={linkButtonClass('secondary')} to={hrefs.edit(basePath, id)}>
         {t('detail.edit')}
       </Link>
       {model.state === 'published' ? (
-        <Button variant="secondary" onPress={() => (setFailed(null), setOpen('unpublish'))}>
+        <Button variant="quiet" onPress={() => (setFailed(null), setOpen('unpublish'))}>
           {t('detail.unpublish')}
         </Button>
       ) : (

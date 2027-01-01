@@ -37,22 +37,3 @@
   color: var(--mish-color-danger);
   font-weight: 600;
 }
-
-/* "Založit skupinu": a link styled as the quiet button, as the remotes' links.module.css. */
-.quietLink {
-  display: inline-flex;
-  align-items: center;
-  min-block-size: var(--mish-size-target-min);
-  padding-inline: var(--mish-space-4);
-  border: var(--mish-border-width) solid var(--mish-color-border-strong);
-  border-radius: var(--mish-radius-md);
-  color: var(--mish-color-navy);
-  font-family: var(--mish-text-label-family);
-  font-weight: var(--mish-text-label-weight);
-  text-decoration: none;
-}
-
-.quietLink:focus-visible {
-  outline: var(--mish-focus-width) solid var(--mish-color-focus);
-  outline-offset: var(--mish-focus-offset);
-}

@@ -1,26 +1,17 @@
-import { browserStorage } from '@mish/auth';
 import { useEffect, useRef, type ReactNode } from 'react';
 import { keepPreviousData } from '@tanstack/react-query';
-import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
-import { MAX_SEARCH_TEXT, shortenQuery } from '@mish/api-client';
-import { useListCourses } from '@mish/api-client/courses';
+import { Link, useLocation, useNavigate } from 'react-router';
+import { useListCourses, type Course } from '@mish/api-client/courses';
 import { useTranslation } from '@mish/i18n';
 import type { RemoteAppProps } from '@mish/mf-config/contract';
-import { Button } from '@mish/ui/button';
+import { ListingBody } from '@mish/remote-kit/listing-body';
+import { filterChips, useListing } from '@mish/remote-kit/use-listing';
+import { Button, linkButtonClass } from '@mish/ui/button';
 import { EmptyState } from '@mish/ui/empty-state';
 import { EntityList, EntityRow } from '@mish/ui/entity-row';
-import {
-  FilterBar,
-  SearchNotice,
-  useFilterState,
-  useSearchShortenedText,
-  writeFilters,
-  type FilterChip,
-} from '@mish/ui/filter-bar';
-import { Notification, usePageRetryFocus, LazySection, lazyRetry } from '@mish/ui/notification';
+import { FilterBar, SearchNotice } from '@mish/ui/filter-bar';
+import { LazySection, lazyRetry } from '@mish/ui/notification';
 import { SAME_PAGE_STATE } from '@mish/ui/page';
-import { Pagination } from '@mish/ui/pagination';
-import { Skeleton } from '@mish/ui/skeleton';
 import { StatusBadge } from '@mish/ui/status-badge';
 import { useProblemText } from './common/problem';
 import { SignedIn } from './common/SignedIn';
@@ -32,7 +23,6 @@ import {
   hasScope,
   isStaff,
   listParams,
-  pageOf,
   panelKeys,
   PAGE_SIZE,
   rememberScope,
@@ -41,7 +31,6 @@ import {
   type CourseFilters,
   type Scope,
 } from './filters';
-import links from './common/links.module.css';
 import { useCourseManager } from './manage';
 import styles from './courses.module.css';
 
@@ -50,8 +39,6 @@ const FilterFields = lazyRetry(() => import('./FilterFields'));
 
 // "Zapsat se kódem" loads when it is first opened, never with the listing.
 const JoinDialog = lazyRetry(() => import('./groups/JoinByCode'));
-
-const storage = () => browserStorage('localStorage');
 
 /**
  * A description in the list: its line breaks are kept, its empty lines left out, which would otherwise take the two
@@ -89,94 +76,23 @@ function Listing({ Page, basePath }: RemoteAppProps) {
   const problemText = useProblemText();
   const viewer = useViewer();
   const canManage = useCourseManager();
-  const [params, setParams] = useSearchParams();
-  const location = useLocation();
-  const { search } = location;
-  const pressed = (location.state as JoinEntry)?.join === true;
-  const filters = useFilterState(filterSchema, [params, setParams]);
-  const { values } = filters;
   const teacher = viewer.isTeacher;
-  const navigate = useNavigate();
-  const atJoin = useAtJoin(basePath);
-  const joining = pressed || atJoin;
   const manager = isStaff(viewer);
   const scoped = hasScope(viewer);
 
-  // As the chapters' #57: a teacher's Moje kurzy / Všechny kurzy is remembered on the device. Applied once to a listing
-  // opened without a scope in its URL, replacing the history entry (Back must not land on the other scope).
-  const appliedRef = useRef(false);
-  useEffect(() => {
-    if (appliedRef.current || !scoped) return;
-    appliedRef.current = true;
-    const scope = rememberedScope(storage());
-    if (scope && scope !== DEFAULT_SCOPE && !params.has('scope'))
-      setParams(writeFilters(filterSchema, { scope }, params), { replace: true });
-  }, [scoped, params, setParams]);
+  const { filters, values, update, setScope, page, pageHref, searchNotice } = useListing(filterSchema, {
+    path: basePath,
+    // As the chapters' #57: a teacher's Moje kurzy / Všechny kurzy is remembered on the device.
+    scope: { enabled: scoped, rememberedScope, rememberScope },
+  });
 
   const courses = useListCourses(listParams(values, viewer), { query: { placeholderData: keepPreviousData } });
   const title = manager ? t('list.title') : t('list.mine');
-  const page = pageOf(values);
-  // #391: the request carries at most MAX_SEARCH_TEXT characters (listParams); the box keeps the whole text.
-  const searchShortened = shortenQuery(values.q, MAX_SEARCH_TEXT).shortened;
-  const shortenedText = useSearchShortenedText();
   const total = courses.data?.total ?? 0;
-  const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
-  const elements = courses.data?.elements ?? [];
-  const failed = courses.isError && !courses.data;
-  const empty = courses.data !== undefined && elements.length === 0;
-  /**
-   * Where the keyboard goes once the dialog is closed, when what opened it cannot take it back: the address has no
-   * button ('title'), nor has a page read again with the dialog open; the empty list's button goes with the empty list
-   * once a joined group brought a course ('empty').
-   */
-  const refocusJoinRef = useRef<'title' | 'empty' | null>(pressed ? 'title' : null);
-  useEffect(() => {
-    const to = refocusJoinRef.current;
-    if (joining || !to || (to === 'empty' && empty)) return;
-    refocusJoinRef.current = null;
-    const timer = setTimeout(() => {
-      // From the empty list only a keyboard that was dropped: the person may have gone elsewhere meanwhile.
-      if (to === 'empty' && document.activeElement !== document.body) return;
-      document.querySelector<HTMLElement>('[data-tour="courses-join"]')?.focus();
-    }, 50);
-    return () => clearTimeout(timer);
-  }, [joining, empty]);
-  // One entry per opened dialog and one step back per closed one: a press again before the page has moved does nothing.
-  const openingRef = useRef(false);
-  const leftRef = useRef(false);
-  useEffect(() => {
-    openingRef.current = false;
-    leftRef.current = false;
-  }, [location.key]);
-  const listingRef = useRef<HTMLDivElement>(null);
-  const openJoin = () => {
-    if (openingRef.current || pressed) return;
-    openingRef.current = true;
-    // A search still waiting for its pause belongs to the list's entry, not to the dialog's: it is sent first, as by
-    // Enter in its box.
-    listingRef.current?.querySelector('form')?.requestSubmit();
-    setTimeout(
-      () =>
-        void navigate(
-          { pathname: basePath, search: window.location.search },
-          { state: { ...SAME_PAGE_STATE, join: true } },
-        ),
-    );
-  };
-  const closeJoin = () => {
-    if (leftRef.current) return;
-    leftRef.current = true;
-    if (!atJoin) return void navigate(-1);
-    refocusJoinRef.current = 'title';
-    // In place of the entry of /courses/join: Back does not stop at the list twice.
-    void navigate({ pathname: basePath, search }, { replace: true, state: SAME_PAGE_STATE });
-  };
-  // #443: the h1 names the listing: after a pressed "Zkusit znovu" that brought the courses, the keyboard goes there (one
-  // that failed again: to the new button), not to <body>.
-  const retryFocus = usePageRetryFocus(courses.data !== undefined, failed);
-
+  const empty = courses.data !== undefined && !courses.data?.elements?.length;
+  const { joining, listingRef, openJoin, closeJoin } = useJoinDialog(basePath, empty);
   const create = teacher ? (
-    <Link className={links.primaryLink} to={hrefs.create(basePath)} data-tour="courses-create">
+    <Link className={linkButtonClass('primary')} to={hrefs.create(basePath)} data-tour="courses-create">
       {t('list.create')}
     </Link>
   ) : null;
@@ -186,173 +102,20 @@ function Listing({ Page, basePath }: RemoteAppProps) {
     <span className={styles.pageActions}>
       {create}
       {manager ? (
-        <Link className={links.quietLink} to={hrefs.groups(basePath)}>
+        <Link className={linkButtonClass('secondary')} to={hrefs.groups(basePath)}>
           {t('list.groups')}
         </Link>
       ) : null}
-      <Button
-        variant="secondary"
-        onPress={() => {
-          refocusJoinRef.current = null;
-          openJoin();
-        }}
-        data-tour="courses-join"
-      >
+      <Button variant="secondary" onPress={() => openJoin(null)} data-tour="courses-join">
         {t('list.joinByCode')}
       </Button>
     </span>
   );
 
-  const update = (patch: Partial<CourseFilters>, typing = false) => filters.update({ ...patch, page: '' }, { typing });
-  const scopeLabel = (scope: Scope) => (scope === 'all' ? t('list.filters.scope.all') : t('list.filters.scope.mine'));
-  function setScope(scope: string) {
-    rememberScope(storage(), scope as Scope);
-    update({ scope: scope as Scope });
-  }
-
-  const chips: FilterChip[] = [];
-  const chip = (id: string, label: string, onRemove: () => void) =>
-    chips.push({ id, label, removeLabel: t('list.filters.remove', { label }), onRemove });
-  if (values.q) chip('q', t('list.filters.chip.search', { text: values.q }), () => update({ q: '' }));
-  if (scoped && values.scope !== DEFAULT_SCOPE) chip('scope', scopeLabel(values.scope), () => setScope(DEFAULT_SCOPE));
-  if (manager)
-    for (const id of values.state)
-      chip(`state:${id}`, id === 'draft' ? t('list.filters.chip.draft') : t('list.filters.chip.published'), () =>
-        update({ state: values.state.filter((v) => v !== id) }),
-      );
-
-  const from = total === 0 ? 0 : (page - 1) * PAGE_SIZE + 1;
-  const to = Math.min(total, page * PAGE_SIZE);
+  const scopeLabel = useScopeLabel();
+  const chips = useChips({ values, scoped, manager, scopeLabel, update, setScope });
   // Only what narrows counts: "Všechny kurzy" widens, and a student's Stav from a shared link is never applied.
   const filtered = filters.activeCount(manager ? ['q', ...panelKeys] : ['q']) > 0;
-  const pageHref = (n: number) => {
-    const next = writeFilters(filterSchema, { page: n > 1 ? String(n) : '' }, params).toString();
-    return next ? `?${next}` : basePath;
-  };
-
-  let body: ReactNode;
-  if (failed) {
-    body = (
-      <Notification
-        tone="danger"
-        title={t('list.error')}
-        action={
-          <Button
-            variant="secondary"
-            id={retryFocus.retryId}
-            onPress={(event) => retryFocus.arm(event.target, courses.refetch())}
-          >
-            {t('retry')}
-          </Button>
-        }
-      >
-        {problemText(courses.error)}
-      </Notification>
-    );
-  } else if (courses.isPending) {
-    body = <Skeleton label={t('list.loading')} rows={3} />;
-  } else if (elements.length === 0 && total > 0) {
-    // A page past the end (an old shared link, courses deleted meanwhile): the way back is the last page, same filters.
-    body = (
-      <EmptyState
-        kind="no-match"
-        title={t('list.pastEnd.title')}
-        description={t('list.pastEnd.text')}
-        action={<Link to={pageHref(pageCount)}>{t('list.pastEnd.link', { page: pageCount })}</Link>}
-      />
-    );
-  } else if (elements.length === 0) {
-    body = filtered ? (
-      <EmptyState
-        kind="no-match"
-        title={t('list.noMatch.title')}
-        description={t('list.noMatch.text')}
-        action={
-          <Button variant="secondary" onPress={() => filters.clear()}>
-            {t('list.filters.clearAll')}
-          </Button>
-        }
-      />
-    ) : (
-      <EmptyState
-        title={manager ? t('list.empty.teacherTitle') : t('list.empty.studentTitle')}
-        description={manager ? t('list.empty.teacherText') : t('list.empty.studentText')}
-        // Joining by a code is the one step a student can take (#663).
-        action={
-          manager ? (
-            create
-          ) : (
-            <Button
-              onPress={() => {
-                refocusJoinRef.current = 'empty';
-                openJoin();
-              }}
-            >
-              {t('list.joinByCode')}
-            </Button>
-          )
-        }
-      />
-    );
-  } else {
-    body = (
-      <>
-        <EntityList aria-label={title} busy={courses.isFetching}>
-          {elements.map((course) => (
-            <EntityRow
-              key={course.id}
-              title={<Link to={hrefs.detail(basePath, course.id ?? '')}>{course.name || t('common.unnamed')}</Link>}
-              badges={[
-                manager ? (
-                  <StatusBadge
-                    key="state"
-                    tone={course.state === 'published' ? 'success' : 'neutral'}
-                    label={course.state === 'published' ? t('state.published') : t('state.draft')}
-                  />
-                ) : null,
-              ]}
-              description={
-                course.description ? <span className={styles.lines}>{shortened(course.description)}</span> : null
-              }
-              clampDescription
-              meta={[
-                { value: t('list.chapters', { count: course.chapterIds.length }) },
-                manager && viewer.user && course.ownerIds.includes(viewer.user.id) ? { value: t('list.own') } : null,
-              ]}
-              action={
-                canManage(course) && course.id ? (
-                  <Link
-                    className={links.quietLink}
-                    to={hrefs.edit(basePath, course.id)}
-                    aria-label={t('list.editLabel', { name: course.name ?? '' })}
-                  >
-                    {t('list.edit')}
-                  </Link>
-                ) : null
-              }
-            />
-          ))}
-        </EntityList>
-        <div className={styles.pager}>
-          <p className={styles.range}>{t('list.range', { from, to, total })}</p>
-          {pageCount > 1 ? (
-            <Pagination
-              page={page}
-              pageCount={pageCount}
-              hrefForPage={pageHref}
-              labels={{
-                navigation: t('list.pagination.label'),
-                previous: t('list.pagination.previous'),
-                next: t('list.pagination.next'),
-                page: (n) => t('list.pagination.page', { page: n }),
-              }}
-            />
-          ) : null}
-        </div>
-      </>
-    );
-  }
-
   return (
     <Page title={title} actions={pageActions}>
       <div ref={listingRef} className={styles.page}>
@@ -402,13 +165,54 @@ function Listing({ Page, basePath }: RemoteAppProps) {
           }}
           resultCount={courses.data ? t('list.count', { count: total }) : t('list.counting')}
           // #425: after a failure the error below speaks, not "counting" next to it.
-          failed={failed}
+          failed={courses.isError && !courses.data}
           chips={chips}
           clearAll={{ label: t('list.filters.clearAll'), onClear: () => filters.clear() }}
         />
         {/* #391: a polite live region, present from the start, so a screen reader hears the notice when it appears. */}
-        <SearchNotice message={searchShortened ? shortenedText(MAX_SEARCH_TEXT) : null} />
-        {body}
+        <SearchNotice message={searchNotice} />
+        <ListingBody
+          query={courses}
+          page={page}
+          pageSize={PAGE_SIZE}
+          pageHref={pageHref}
+          error={{ title: t('list.error'), retry: t('retry'), message: problemText }}
+          loading={{ label: t('list.loading'), rows: 3 }}
+          pastEnd={{
+            title: t('list.pastEnd.title'),
+            text: t('list.pastEnd.text'),
+            link: (last) => t('list.pastEnd.link', { page: last }),
+          }}
+          empty={
+            <ListEmpty
+              filtered={filtered}
+              manager={manager}
+              create={create}
+              onClear={() => filters.clear()}
+              onJoin={() => openJoin('empty')}
+            />
+          }
+          range={(range) => t('list.range', range)}
+          pagination={{
+            navigation: t('list.pagination.label'),
+            previous: t('list.pagination.previous'),
+            next: t('list.pagination.next'),
+            page: (n) => t('list.pagination.page', { page: n }),
+          }}
+        >
+          <EntityList aria-label={title} busy={courses.isFetching}>
+            {courses.data?.elements?.map((course) => (
+              <CourseRow
+                key={course.id}
+                course={course}
+                basePath={basePath}
+                manager={manager}
+                own={manager && !!viewer.user && course.ownerIds.includes(viewer.user.id)}
+                editable={canManage(course)}
+              />
+            ))}
+          </EntityList>
+        </ListingBody>
       </div>
       {joining ? (
         <LazySection floating onClose={closeJoin}>
@@ -416,5 +220,182 @@ function Listing({ Page, basePath }: RemoteAppProps) {
         </LazySection>
       ) : null}
     </Page>
+  );
+}
+
+/**
+ * The dialog "Zapsat se kódem" over the list: open by the button's history entry or by the address `/courses/join`.
+ * `empty`: the list is read and has no course.
+ */
+function useJoinDialog(basePath: string, empty: boolean) {
+  const location = useLocation();
+  const { search } = location;
+  const pressed = (location.state as JoinEntry)?.join === true;
+  const navigate = useNavigate();
+  const atJoin = useAtJoin(basePath);
+  const joining = pressed || atJoin;
+  /**
+   * Where the keyboard goes once the dialog is closed, when what opened it cannot take it back: the address has no
+   * button ('title'), nor has a page read again with the dialog open; the empty list's button goes with the empty list
+   * once a joined group brought a course ('empty').
+   */
+  const refocusJoinRef = useRef<'title' | 'empty' | null>(pressed ? 'title' : null);
+  useEffect(() => {
+    const to = refocusJoinRef.current;
+    if (joining || !to || (to === 'empty' && empty)) return;
+    refocusJoinRef.current = null;
+    const timer = setTimeout(() => {
+      // From the empty list only a keyboard that was dropped: the person may have gone elsewhere meanwhile.
+      if (to === 'empty' && document.activeElement !== document.body) return;
+      document.querySelector<HTMLElement>('[data-tour="courses-join"]')?.focus();
+    }, 50);
+    return () => clearTimeout(timer);
+  }, [joining, empty]);
+  // One entry per opened dialog and one step back per closed one: a press again before the page has moved does nothing.
+  const openingRef = useRef(false);
+  const leftRef = useRef(false);
+  useEffect(() => {
+    openingRef.current = false;
+    leftRef.current = false;
+  }, [location.key]);
+  const listingRef = useRef<HTMLDivElement>(null);
+  /** `refocus`: where the keyboard goes once the dialog is closed (see above). */
+  const openJoin = (refocus: 'empty' | null) => {
+    refocusJoinRef.current = refocus;
+    if (openingRef.current || pressed) return;
+    openingRef.current = true;
+    // A search still waiting for its pause belongs to the list's entry, not to the dialog's: it is sent first, as by
+    // Enter in its box.
+    listingRef.current?.querySelector('form')?.requestSubmit();
+    setTimeout(
+      () =>
+        void navigate(
+          { pathname: basePath, search: window.location.search },
+          { state: { ...SAME_PAGE_STATE, join: true } },
+        ),
+    );
+  };
+  const closeJoin = () => {
+    if (leftRef.current) return;
+    leftRef.current = true;
+    if (!atJoin) return void navigate(-1);
+    refocusJoinRef.current = 'title';
+    // In place of the entry of /courses/join: Back does not stop at the list twice.
+    void navigate({ pathname: basePath, search }, { replace: true, state: SAME_PAGE_STATE });
+  };
+  return { joining, listingRef, openJoin, closeJoin };
+}
+
+function useScopeLabel() {
+  const { t } = useTranslation('courses');
+  return (scope: Scope) => (scope === 'all' ? t('list.filters.scope.all') : t('list.filters.scope.mine'));
+}
+
+interface ChipSources {
+  values: CourseFilters;
+  scoped: boolean;
+  manager: boolean;
+  scopeLabel: (scope: Scope) => string;
+  update: (patch: Partial<CourseFilters>) => void;
+  setScope: (scope: string) => void;
+}
+
+function useChips({ values, scoped, manager, scopeLabel, update, setScope }: ChipSources) {
+  const { t } = useTranslation('courses');
+  return filterChips<CourseFilters>(
+    [
+      values.q && { id: 'q', label: t('list.filters.chip.search', { text: values.q }) },
+      scoped &&
+        values.scope !== DEFAULT_SCOPE && {
+          id: 'scope',
+          label: scopeLabel(values.scope),
+          onRemove: () => setScope(DEFAULT_SCOPE),
+        },
+      manager && {
+        id: 'state',
+        label: (id) => (id === 'draft' ? t('list.filters.chip.draft') : t('list.filters.chip.published')),
+      },
+    ],
+    values,
+    { update, removeLabel: (label) => t('list.filters.remove', { label }) },
+  );
+}
+
+function ListEmpty({
+  filtered,
+  manager,
+  create,
+  onClear,
+  onJoin,
+}: {
+  filtered: boolean;
+  manager: boolean;
+  create: ReactNode;
+  onClear: () => void;
+  onJoin: () => void;
+}) {
+  const { t } = useTranslation('courses');
+  return filtered ? (
+    <EmptyState
+      kind="no-match"
+      title={t('list.noMatch.title')}
+      description={t('list.noMatch.text')}
+      action={
+        <Button variant="secondary" onPress={onClear}>
+          {t('list.filters.clearAll')}
+        </Button>
+      }
+    />
+  ) : (
+    <EmptyState
+      title={manager ? t('list.empty.teacherTitle') : t('list.empty.studentTitle')}
+      description={manager ? t('list.empty.teacherText') : t('list.empty.studentText')}
+      // Joining by a code is the one step a student can take (#663).
+      action={manager ? create : <Button onPress={onJoin}>{t('list.joinByCode')}</Button>}
+    />
+  );
+}
+
+function CourseRow({
+  course,
+  basePath,
+  manager,
+  own,
+  editable,
+}: {
+  course: Course;
+  basePath: string;
+  manager: boolean;
+  own: boolean;
+  editable: boolean;
+}) {
+  const { t } = useTranslation('courses');
+  return (
+    <EntityRow
+      title={<Link to={hrefs.detail(basePath, course.id ?? '')}>{course.name || t('common.unnamed')}</Link>}
+      badges={[
+        manager ? (
+          <StatusBadge
+            key="state"
+            tone={course.state === 'published' ? 'success' : 'neutral'}
+            label={course.state === 'published' ? t('state.published') : t('state.draft')}
+          />
+        ) : null,
+      ]}
+      description={course.description ? <span className={styles.lines}>{shortened(course.description)}</span> : null}
+      clampDescription
+      meta={[{ value: t('list.chapters', { count: course.chapterIds.length }) }, own ? { value: t('list.own') } : null]}
+      action={
+        editable && course.id ? (
+          <Link
+            className={linkButtonClass('secondary')}
+            to={hrefs.edit(basePath, course.id)}
+            aria-label={t('list.editLabel', { name: course.name ?? '' })}
+          >
+            {t('list.edit')}
+          </Link>
+        ) : null
+      }
+    />
   );
 }

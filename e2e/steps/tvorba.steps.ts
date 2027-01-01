@@ -4,7 +4,6 @@ import { expect, type Page } from '@playwright/test';
 import { createBdd } from 'playwright-bdd';
 import {
   chooseAllSignedIn,
-  changeFor,
   chooseFor,
   createOwnChapter,
   deleteChapters,
@@ -127,7 +126,7 @@ When('napíše kapitolu se třemi podkapitolami', async ({ page, editing }) => {
 
 When('propojí slovo {string} s první oblastí výchozího modelu', async ({ page }, word: string) => {
   // The area dialog offers the areas of the chapter's models: the main model first.
-  await pickModel(page, chooseFor(mainRow), SEED_MODEL_NAME);
+  await pickModel(page, mainRow, SEED_MODEL_NAME);
   await selectWord(page, word);
   await page.keyboard.press('ControlOrMeta+Shift+KeyA');
   const dialog = page.getByRole('dialog', { name: t.area.title });
@@ -143,9 +142,9 @@ When(
   'vybere výchozí model {string} a pro podkapitolu {int} model {string}',
   async ({ page }, main: string, n: number, sub: string) => {
     const mainButton = page.getByRole('button', { name: chooseFor(mainRow) });
-    if (await mainButton.isVisible()) await pickModel(page, chooseFor(mainRow), modelName(main));
+    if (await mainButton.isVisible()) await pickModel(page, mainRow, modelName(main));
     await expect(page.locator('[data-row="main"]')).toContainText(modelName(main));
-    await pickModel(page, chooseFor(rowLabel(n, 'Tělo kosti')), modelName(sub));
+    await pickModel(page, rowLabel(n, 'Tělo kosti'), modelName(sub));
   },
 );
 
@@ -217,6 +216,7 @@ Then(
 );
 
 When('v Kontrole přejde na rozbitý odkaz {string}', async ({ page }, word: string) => {
+  await page.getByRole('button', { name: t.check.list, exact: true }).click();
   await page
     .getByRole('listitem')
     .filter({ hasText: t.findings.AREA_LINK_MISSING.replace('{text}', word) })
@@ -241,7 +241,7 @@ Then('na server se nic neodeslalo', ({ editing }) => {
 });
 
 When('změní výchozí model na {string}', async ({ page }, model: string) => {
-  await pickModel(page, changeFor(mainRow), modelName(model));
+  await pickModel(page, mainRow, modelName(model));
   await expect(page.locator('[data-row="main"]')).toContainText(modelName(model));
 });
 
@@ -269,6 +269,7 @@ When('smaže nadpis podkapitoly {int}', async ({ page }, n: number) => {
 Then('vidí upozornění, že podkapitola {string} měla model {string}', async ({ page }, title: string, model: string) => {
   const text = t.findings.SUBCHAPTER_MODEL_ORPHANED.replace('{title}', title).replace('{model}', modelName(model));
   // In the models panel and in Kontrola.
+  await page.getByRole('button', { name: t.check.list, exact: true }).click();
   await expect(page.getByText(text)).toHaveCount(2);
 });
 

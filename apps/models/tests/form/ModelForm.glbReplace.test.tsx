@@ -178,6 +178,12 @@ async function save(user: User, button = 'form.saveDraft') {
 }
 const others = ['OTHER_TEXTURE', 'OTHER_TEXTURE'];
 
+/** The findings are listed only when asked (CH-059). */
+const openList = async () => {
+  const toggle = await screen.findByRole('button', { name: t('check.list') });
+  if (toggle.getAttribute('aria-expanded') === 'false') await userEvent.click(toggle);
+};
+
 describe('#805 a replaced GLB', () => {
   it('with a texture of its own keeps "Přidat jako další texturu": no main texture, and it saves', async () => {
     const user = await newModel();
@@ -224,6 +230,7 @@ describe('#805 a replaced GLB', () => {
     await replace(user, file());
     await clean(4);
     expect(radios()).toHaveLength(2);
+    await openList();
     expect(areasOnMain()).toBeTruthy();
     expect(areasOnMain()!.textContent).toContain('jako hlavní jiný obrázek');
     await user.click(screen.getByRole<HTMLInputElement>('radio', { name: `${t('file.mainChoice')} svaly.jpg` }));

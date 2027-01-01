@@ -163,3 +163,13 @@ describe('#719 the chapter of a quiz', () => {
     expect(dialog.queryByText(part(50, 51))).toBeNull();
   });
 });
+
+describe('#994 the chapters offered', () => {
+  it('each stands with its author and the day of its last change', async () => {
+    const { dialog } = await open();
+    const item = await option(dialog, 'Kapitola 001');
+    const described = document.getElementById(item.getAttribute('aria-describedby') ?? '')?.textContent;
+    expect(described).toContain('Alice');
+    expect(described).toContain('2026');
+  });
+});

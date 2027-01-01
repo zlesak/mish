@@ -205,7 +205,7 @@ When('přidá otázku na texturu s výchozím modelem a oblastí {string}', asyn
 });
 
 Then('Kontrola hlásí, že je kvíz vyplněný správně', async ({ page }) => {
-  await expect(page.getByText(t.check.ok)).toBeVisible();
+  await expect(page.getByRole('region', { name: t.check.title }).getByRole('status')).toContainText('Bez chyb');
 });
 
 When('uloží a publikuje kvíz', async ({ page }) => publish(page));
@@ -312,6 +312,7 @@ Then('vidí, že kvíz nejde publikovat, a na server se nic neodeslalo', async (
 });
 
 When('v Kontrole zvolí první chybu', async ({ page }) => {
+  await page.getByRole('button', { name: t.check.list, exact: true }).click();
   await page.getByRole('button', { name: t.check.goTo }).first().click();
 });
 
@@ -320,6 +321,7 @@ Then('je v poli názvu kvízu kurzor', async ({ page }) => {
 });
 
 Then('Kontrola hlásí u otázky {int}, že je model koncept', async ({ page }, n: number) => {
+  await page.getByRole('button', { name: t.check.list, exact: true }).click();
   await expect(page.getByText(fill(t.findings.MODEL_NOT_PUBLISHED, { question: n })).first()).toBeVisible();
 });
 
@@ -356,8 +358,9 @@ Then('je kurzor v hlavičce otázky {int}', async ({ page }, n: number) => {
 });
 
 When('klávesnicí odstraní otázku {int}', async ({ page }, n: number) => {
-  const remove = page.getByRole('button', { name: fill(t.card.removeOf, { n }) });
-  await remove.focus();
+  await page.getByRole('button', { name: fill(t.card.menuOf, { n }) }).focus();
+  await page.keyboard.press('Enter');
+  await page.getByRole('menuitem', { name: t.card.remove }).focus();
   await page.keyboard.press('Enter');
 });
 

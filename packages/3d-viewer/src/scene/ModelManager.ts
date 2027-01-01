@@ -19,6 +19,13 @@ export interface ModelSource {
   isGltf: boolean;
 }
 
+export interface ShowOptions {
+  onProgress?: ProgressCallback;
+  signal?: AbortSignal;
+  /** The model's textures still downloading beside its file: it is parsed after they settle. */
+  textures?: Promise<unknown>;
+}
+
 type ObjParser = { parse(text: string): THREE.Group };
 type GltfParser = {
   setMeshoptDecoder?(decoder: MeshoptDecoderModule): unknown;
@@ -159,9 +166,7 @@ export class ModelManager {
     modelId: string,
     centerCameraFn: (model: Model) => void,
     auth: AuthHeaders,
-    onProgress?: ProgressCallback,
-    signal?: AbortSignal,
-    textures?: Promise<unknown>,
+    { onProgress, signal, textures }: ShowOptions = {},
   ): Promise<ModelSwitchResult<Model | null>> {
     const generation = this.invalidateDisplay();
     const abort = new AbortController();
@@ -171,13 +176,12 @@ export class ModelManager {
     if (signal?.aborted) onOuterAbort();
 
     try {
-      const targetModel = this.findModel(modelId) ?? this.models.find((m) => m.main) ?? null;
+      const targetModel = this.targetOf(modelId);
       if (!targetModel) return { model: this.currentModel, lastSelectedTextureId: null };
 
       if (this.currentModel?.modelLoader) this.scene?.remove(this.currentModel.modelLoader);
 
-      const held = targetModel.modelLoader;
-      const kept = held && this.parsedFrom.get(held) === targetModel.model ? held : null;
+      const kept = this.keptObject(targetModel);
       const source = kept ? null : await this.getOrCreateModelSource(targetModel, auth, abort.signal, onProgress);
       // How much of them is still to come is not known.
       if (textures) onProgress?.(-1, 'downloading-texture');
@@ -185,32 +189,20 @@ export class ModelManager {
       if (generation !== this.displayGeneration) return { model: targetModel, lastSelectedTextureId: null };
       signal?.throwIfAborted(); // cancelled while the textures were waited for
 
-      const loaded = !source
-        ? this.dressAgain(targetModel, kept!, onProgress)
-        : source.isGltf
-          ? await this.loadGltfModel(targetModel, auth, source, onProgress)
-          : await this.loadObjModel(targetModel, auth, source, onProgress, abort.signal);
+      const loaded = source
+        ? await this.parseSource(targetModel, source, { auth, onProgress, signal: abort.signal })
+        : this.dressAgain(targetModel, kept!, onProgress);
 
       // Between the removal above and here the file may have been removed or another model asked for. A stale result
       // must not touch the model: assigning it to modelLoader would replace the object that a newer display already
       // put into the scene, and the scene and the model would then disagree (mishappfrontend#77).
       if (generation !== this.displayGeneration) {
         // Never on the stage: nothing of it is kept.
-        disposeReplacedObject(loaded, targetModel);
-        targetModel.forgetBaseMaterialsOf(loaded);
+        discard(loaded, targetModel);
         return { model: targetModel, lastSelectedTextureId: null };
       }
 
-      if (targetModel.modelLoader && targetModel.modelLoader !== loaded) {
-        // The file was parsed anew (it was replaced), so the previous object is
-        // garbage – but its GPU buffers stay in the renderer until disposed (DEVCR-V3 F3).
-        this.scene?.remove(targetModel.modelLoader);
-        disposeReplacedObject(targetModel.modelLoader, targetModel);
-        // Only the replaced meshes: the new object's file materials were captured while its main texture was applied
-        // and must survive, or removing the main texture would not restore them (DEVCR-V3 H1).
-        targetModel.forgetBaseMaterialsOf(targetModel.modelLoader);
-      }
-      targetModel.modelLoader = loaded;
+      this.replaceObject(targetModel, loaded);
       shadeUntextured(loaded);
       if (source) this.parsedFrom.set(loaded, source.src);
       this.keepRecent(targetModel);
@@ -224,6 +216,39 @@ export class ModelManager {
       signal?.removeEventListener('abort', onOuterAbort);
       if (this.displayAbort === abort) this.displayAbort = null;
     }
+  }
+
+  /** The model asked for, or the main one for an unknown id. */
+  private targetOf(modelId: string): Model | null {
+    return this.findModel(modelId) ?? this.models.find((m) => m.main) ?? null;
+  }
+
+  /** The object the model still has from its current file. */
+  private keptObject(model: Model): THREE.Object3D | null {
+    const held = model.modelLoader;
+    return held && this.parsedFrom.get(held) === model.model ? held : null;
+  }
+
+  private parseSource(
+    model: Model,
+    source: ModelSource,
+    { auth, onProgress, signal }: { auth: AuthHeaders; onProgress: ProgressCallback | undefined; signal: AbortSignal },
+  ): Promise<THREE.Object3D> {
+    return source.isGltf
+      ? this.loadGltfModel(model, auth, source, onProgress)
+      : this.loadObjModel(model, auth, source, onProgress, signal);
+  }
+
+  private replaceObject(model: Model, loaded: THREE.Object3D): void {
+    if (model.modelLoader && model.modelLoader !== loaded) {
+      // The file was parsed anew (it was replaced), so the previous object is
+      // garbage – but its GPU buffers stay in the renderer until disposed (DEVCR-V3 F3).
+      this.scene?.remove(model.modelLoader);
+      // Only the replaced meshes: the new object's file materials were captured while its main texture was applied
+      // and must survive, or removing the main texture would not restore them (DEVCR-V3 H1).
+      discard(model.modelLoader, model);
+    }
+    model.modelLoader = loaded;
   }
 
   /** The kept object looks as a newly parsed one: the materials of its file, the main texture over them. */
@@ -441,6 +466,12 @@ export class ModelManager {
     this.currentModel = null;
     this.modelSourceCache.clear();
   }
+}
+
+/** Frees an object that is not the model's, with what was remembered of its file materials. */
+function discard(object: THREE.Object3D, model: Model): void {
+  disposeReplacedObject(object, model);
+  model.forgetBaseMaterialsOf(object);
 }
 
 /**

@@ -13,13 +13,12 @@ import {
 import { parseAreasCsv } from '@mish/model-files';
 import { useFormat, useTranslation } from '@mish/i18n';
 import type { RemoteAppProps } from '@mish/mf-config/contract';
-import { Button } from '@mish/ui/button';
+import { Button, linkButtonClass } from '@mish/ui/button';
 import { LazySection, lazyRetry, Notification, usePageRetryFocus } from '@mish/ui/notification';
 import { failureKind, StatePage } from '@mish/remote-kit/state-page';
 import { Skeleton } from '@mish/ui/skeleton';
 import { StatusBadge } from '@mish/ui/status-badge';
 import { UnavailablePage } from '@mish/remote-kit/unavailable-page';
-import links from '../common/links.module.css';
 import { useProblemText } from '../common/problem';
 import { SignedIn } from '../common/SignedIn';
 import { useOperation } from '../common/useOperation';
@@ -95,7 +94,7 @@ function Detail({ Page, basePath, events, Waiting }: RemoteAppProps) {
         Page={Page}
         error={query.error}
         focusHeading
-        classes={{ primary: links.primaryLink, secondary: links.quietLink }}
+        classes={{ primary: linkButtonClass('primary'), secondary: linkButtonClass('secondary') }}
         back={[{ to: hrefs.list(basePath), label: t('detail.backToList') }]}
       />
     );
@@ -334,14 +333,14 @@ function Jumps({ usage }: { usage: boolean }) {
   };
   return (
     <nav aria-label={t('detail.jump.label')} className={styles.jumps}>
-      <Button variant="secondary" onPress={() => go(AREAS_ID)}>
+      <Button variant="quiet" onPress={() => go(AREAS_ID)}>
         {t('detail.jump.areas')}
       </Button>
-      <Button variant="secondary" onPress={() => go(SELECTIONS_ID)}>
+      <Button variant="quiet" onPress={() => go(SELECTIONS_ID)}>
         {t('detail.jump.selections')}
       </Button>
       {usage ? (
-        <Button variant="secondary" onPress={() => go(USAGE_ID)}>
+        <Button variant="quiet" onPress={() => go(USAGE_ID)}>
           {t('detail.usage.title')}
         </Button>
       ) : null}

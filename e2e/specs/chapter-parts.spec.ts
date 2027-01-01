@@ -35,9 +35,10 @@ const line = (page: Page, text: string) => editorBox(page).getByText(text);
 const step = (page: Page, key: 'previousOf' | 'nextOf', row: string) =>
   page.getByRole('button', { name: t.parts[key].replace('{row}', row), exact: true });
 const row = (n: number) => `${n}. ${own.subchapters[n - 1]!}`;
-/** The list is folded on a narrow screen. */
+/** The list is folded on a narrow screen; its code loads when it is first shown. */
 async function choose(page: Page, name: string) {
-  const toggle = list(page).locator('[aria-expanded]');
+  await expect(list(page)).toBeVisible();
+  const toggle = list(page).locator('.mish-parts-toggle');
   if (await toggle.isVisible()) await toggle.click();
   await list(page).getByRole('button', { name, exact: true }).click();
 }
@@ -81,6 +82,36 @@ for (const { name, width, height } of SIZES) {
     expect(violations).toEqual([]);
   });
 }
+
+test('a subchapter is moved from its menu, by Alt with an arrow and by its grip', tags, async ({ page }) => {
+  await openEditor(page, `/chapters/${own.id}/edit`);
+  await byPart(page).click();
+  await choose(page, row(1));
+  const names = list(page).locator('.mish-parts-item');
+  const [first, second, third] = own.subchapters;
+  const order = (...titles: string[]) => titles.map((title, i) => `${i + 1}. ${title}`);
+  const menu = (name: string) =>
+    list(page).getByRole('button', { name: t.parts.menuOf.replace('{row}', name), exact: true });
+  await menu(row(1)).click();
+  await page.getByRole('menuitem', { name: new RegExp(`^${t.parts.down}`) }).click();
+  await expect(names).toHaveText(order(second!, first!, third!));
+  // The keyboard stays with the moved subchapter.
+  await expect(menu(`2. ${first!}`)).toBeFocused();
+  await page.keyboard.press('Alt+ArrowDown');
+  await expect(names).toHaveText(order(second!, third!, first!));
+  await expect(line(page, 'Hlavice nese')).toBeVisible();
+  // The grip of the last one, dropped above the first.
+  const grips = list(page).locator('[data-drag-handle]');
+  await grips.last().hover();
+  // Measured after the hover, which may scroll the page.
+  const to = (await grips.first().boundingBox())!;
+  await page.mouse.down();
+  await page.mouse.move(to.x + to.width / 2, to.y, { steps: 5 });
+  await page.mouse.up();
+  await expect(names).toHaveText(order(first!, second!, third!));
+  await page.getByRole('button', { name: t.parts.undo, exact: true }).click();
+  await expect(names).toHaveText(order(second!, third!, first!));
+});
 
 test('the first letter after a switch from the list goes where the press was', tags, async ({ page }) => {
   await openEditor(page, `/chapters/${own.id}/edit`);
@@ -208,7 +239,9 @@ test(
       'ArrowRight',
     ]) {
       await page.keyboard.press(key);
-      expect(await inHidden()).toBe(false);
+      // The browser moves its caret first and the editor brings it back a moment later (WebKit does walk into a hidden
+      // block); one that stayed there would fail this.
+      await expect.poll(inHidden).toBe(false);
     }
     for (const key of ['Tab', 'Shift+Tab', 'Shift+Tab', 'Tab']) {
       await page.keyboard.press(key);
@@ -497,11 +530,18 @@ test('a finding opens its subchapter', tags, async ({ page }) => {
   await openEditor(page, `/chapters/${own.id}/edit`);
   await byPart(page).click();
   await choose(page, row(3));
-  // Subchapter 1 has no model of its own: "Assign" goes to it.
-  await page.getByRole('button', { name: t.check.assign }).first().click();
+  // Subchapter 1 has no model of its own: "Assign" goes to it. The list of the check opens only when asked, and of
+  // several findings of one kind it may show the group only.
+  const panel = page.getByRole('region', { name: t.check.title, exact: true });
+  await panel.getByRole('button', { name: t.check.list }).click();
+  const group = panel.getByRole('button', { name: /podkapitola bez modelu/ });
+  if ((await group.count()) > 0 && (await group.getAttribute('aria-expanded')) === 'false') await group.click();
+  await panel.getByRole('button', { name: t.check.assign }).first().click();
   await expect(line(page, 'Hlavice nese')).toBeVisible();
   await expect(line(page, 'Dva hrboly.')).toBeHidden();
-  await expect(page.locator('[data-row="e1"]')).toBeVisible();
+  const its = page.locator('[data-row="e1"]');
+  await expect(its).toBeInViewport();
+  await expect(its).toBeFocused();
 });
 
 test('a version conflict: the current version loads and the way of editing stays', tags, async ({ page }) => {

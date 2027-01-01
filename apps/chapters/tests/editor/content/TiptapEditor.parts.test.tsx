@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // "By subchapter" as the author sees it (CH-060): the choice of the two ways, the list, Previous/Next and the notices.
-import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createRef, useState } from 'react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -38,6 +38,7 @@ const doc: ChapterContent = {
 };
 
 function mount(start = true) {
+  startsByPart = start;
   const ref = createRef<ContentEditorHandle>();
   const onPartChange = vi.fn();
   const onByPartChange = vi.fn();
@@ -69,7 +70,12 @@ function mount(start = true) {
   return { ref, onPartChange, onByPartChange };
 }
 
-const ready = () => waitFor(() => expect(document.querySelector('[data-editor-ready="true"]')).not.toBeNull());
+let startsByPart = false;
+const ready = async () => {
+  await waitFor(() => expect(document.querySelector('[data-editor-ready="true"]')).not.toBeNull());
+  // The list is a chunk of its own, loaded when it is first shown.
+  if (startsByPart) await screen.findByRole('button', { name: '1. Alfa' });
+};
 const tiptap = () => (document.querySelector('.ProseMirror') as HTMLElement & { editor: Editor }).editor;
 const shown = () =>
   [...document.querySelector('.ProseMirror')!.children]
@@ -77,6 +83,11 @@ const shown = () =>
     .map((el) => el.textContent);
 const list = () => within(screen.getByRole('navigation', { name: 'Podkapitoly' }));
 const button = (name: string | RegExp) => screen.getByRole('button', { name });
+/** A step of a subchapter's menu. */
+async function choose(user: ReturnType<typeof userEvent.setup>, row: string | RegExp, item: string | RegExp) {
+  await user.click(list().getByRole('button', { name: typeof row === 'string' ? `Možnosti: ${row}` : row }));
+  await user.click(await screen.findByRole('menuitem', { name: item }));
+}
 
 describe('editing by subchapter', () => {
   it('starts with the introduction, its list and what stands beside', async () => {
@@ -130,7 +141,7 @@ describe('editing by subchapter', () => {
     mount();
     await ready();
     await user.click(list().getByRole('button', { name: '1. Alfa' }));
-    await user.click(button('Smazat: 1. Alfa'));
+    await choose(user, '1. Alfa', 'Smazat podkapitolu');
     const dialog = await screen.findByRole('dialog', { name: 'Smazat podkapitolu?' });
     await user.click(within(dialog).getByRole('button', { name: 'Smazat podkapitolu' }));
     expect(screen.getByRole('status').textContent).toContain('Smazáno: 1. Alfa');
@@ -144,7 +155,8 @@ describe('editing by subchapter', () => {
     mount();
     await ready();
     await user.click(list().getByRole('button', { name: '2. Beta' }));
-    await user.click(button('Smazat: 2. Beta'));
+    await choose(user, '2. Beta', 'Smazat podkapitolu');
+    await waitFor(() => expect(screen.getByRole('status').textContent).toContain('Smazáno'));
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(screen.getByRole('status').textContent).toContain('Smazáno: 2. Beta');
   });
@@ -154,10 +166,11 @@ describe('editing by subchapter', () => {
     mount();
     await ready();
     await user.click(list().getByRole('button', { name: '2. Beta' }));
-    await user.click(button('Posunout nahoru: 2. Beta'));
+    await choose(user, '2. Beta', /^Posunout nahoru/);
+    await waitFor(() => expect(screen.getByRole('status').textContent).toContain('Přesunuto: 1. Beta'));
     expect(list().getByRole('button', { name: '1. Beta' }).getAttribute('aria-current')).toBe('true');
-    expect(screen.getByRole('status').textContent).toBe('Přesunuto: 1. Beta');
-    await user.click(button('Přejmenovat: 1. Beta'));
+    await choose(user, '1. Beta', 'Přejmenovat');
+    await waitFor(() => expect(tiptap().state.selection.empty).toBe(false));
     const { from, to } = tiptap().state.selection;
     expect(tiptap().state.doc.textBetween(from, to)).toBe('Beta');
     await user.click(button('Přidat podkapitolu'));
@@ -172,6 +185,112 @@ describe('editing by subchapter', () => {
       tiptap().commands.setHeading({ level: 1 });
     });
     expect(screen.getByRole('status').textContent).toBe('Začala nová podkapitola.');
+  });
+
+  const names = () =>
+    list()
+      .getAllByRole('button', { name: /^\d\. / })
+      .map((b) => b.textContent);
+
+  it('moves with Alt+arrows on the focused subchapter, keeps the keyboard on it and takes the move back', async () => {
+    const user = userEvent.setup();
+    mount();
+    await ready();
+    await user.click(list().getByRole('button', { name: '1. Alfa' }));
+    const alfa = list().getByRole('button', { name: '1. Alfa' });
+    await waitFor(() => expect(document.activeElement).toBe(alfa));
+    await user.keyboard('{Alt>}{ArrowDown}{/Alt}');
+    expect(names()).toEqual(['1. Beta', '2. Alfa']);
+    await waitFor(() => expect(document.activeElement).toBe(list().getByRole('button', { name: '2. Alfa' })));
+    expect(screen.getByRole('status').textContent).toContain('Přesunuto: 2. Alfa');
+    // Its text went with it and it stays the shown one.
+    expect(shown()).toEqual(['Alfa', 'prvni']);
+    await user.click(button('Vrátit zpět'));
+    expect(names()).toEqual(['1. Alfa', '2. Beta']);
+    expect(shown()).toEqual(['Alfa', 'prvni']);
+    expect(screen.getByRole('status').textContent).toBe('Přesunuto: 1. Alfa');
+    // At the end of the list the key does nothing.
+    await user.click(list().getByRole('button', { name: '1. Alfa' }));
+    await user.keyboard('{Alt>}{ArrowUp}{/Alt}');
+    expect(names()).toEqual(['1. Alfa', '2. Beta']);
+  });
+
+  it('moves and deletes one that is not shown without leaving the shown one', async () => {
+    const user = userEvent.setup();
+    mount();
+    await ready();
+    await user.click(list().getByRole('button', { name: '1. Alfa' }));
+    await choose(user, '2. Beta', /^Posunout nahoru/);
+    await waitFor(() => expect(names()).toEqual(['1. Beta', '2. Alfa']));
+    expect(shown()).toEqual(['Alfa', 'prvni']);
+    await waitFor(() => expect(document.activeElement).toBe(button('Možnosti: 1. Beta')));
+    await choose(user, '1. Beta', 'Smazat podkapitolu');
+    await waitFor(() => expect(names()).toEqual(['1. Alfa']));
+    expect(shown()).toEqual(['Alfa', 'prvni']);
+  });
+
+  it('what is typed right after a move or a deletion is a step of its own', async () => {
+    const user = userEvent.setup();
+    mount();
+    await ready();
+    await user.click(list().getByRole('button', { name: '1. Alfa' }));
+    await waitFor(() => expect(document.activeElement).toBe(list().getByRole('button', { name: '1. Alfa' })));
+    const type = () =>
+      act(() => {
+        tiptap().commands.insertContent('x');
+      });
+    const undo = () =>
+      act(() => {
+        tiptap().commands.undo();
+      });
+    await user.keyboard('{Alt>}{ArrowDown}{/Alt}');
+    const moved = shown();
+    type();
+    expect(shown()).not.toEqual(moved);
+    undo();
+    expect(shown()).toEqual(moved);
+    expect(names()).toEqual(['1. Beta', '2. Alfa']);
+    await choose(user, '1. Beta', 'Smazat podkapitolu');
+    await waitFor(() => expect(names()).toEqual(['1. Alfa']));
+    type();
+    undo();
+    expect(shown()).toEqual(moved);
+    expect(names()).toEqual(['1. Alfa']);
+  });
+
+  it('a move taken back opens the subchapter the words name', async () => {
+    const user = userEvent.setup();
+    mount();
+    await ready();
+    await user.click(list().getByRole('button', { name: '1. Alfa' }));
+    await choose(user, '2. Beta', /^Posunout nahoru/);
+    await waitFor(() => expect(names()).toEqual(['1. Beta', '2. Alfa']));
+    expect(shown()).toEqual(['Alfa', 'prvni']);
+    await user.click(button('Vrátit zpět'));
+    expect(screen.getByRole('status').textContent).toBe('Přesunuto: 2. Beta');
+    expect(shown()).toEqual(['Beta']);
+  });
+
+  it('is dragged by its grip to another place; Escape leaves it where it was', async () => {
+    mount();
+    await ready();
+    await userEvent.click(list().getByRole('button', { name: '1. Alfa' }));
+    const grips = () => [...document.querySelectorAll<HTMLElement>('[data-drag-handle]')];
+    const boxes = () =>
+      [...document.querySelectorAll<HTMLElement>('[data-part]')].forEach((row, i) => {
+        row.getBoundingClientRect = () => new DOMRect(0, 100 + i * 50, 200, 40);
+      });
+    const drag = (y: number, end: () => void) => {
+      boxes();
+      fireEvent.pointerDown(grips()[0]!, { button: 0, pointerId: 1, clientY: 120 });
+      fireEvent.pointerMove(window, { pointerId: 1, buttons: 1, clientY: y });
+      end();
+    };
+    act(() => drag(400, () => fireEvent.keyDown(window, { key: 'Escape' })));
+    expect(names()).toEqual(['1. Alfa', '2. Beta']);
+    act(() => drag(400, () => fireEvent.pointerUp(window, { pointerId: 1 })));
+    expect(names()).toEqual(['1. Beta', '2. Alfa']);
+    expect(document.querySelector('[data-drop], [data-dragging]')).toBeNull();
   });
 
   it('opens the subchapter of a block asked for', async () => {
@@ -190,7 +309,7 @@ describe('editing by subchapter', () => {
     mount();
     await ready();
     await user.click(list().getByRole('button', { name: '2. Beta' }));
-    await user.click(list().getByRole('button', { name: /^Smazat: / }));
+    await choose(user, /^Možnosti: 2/, 'Smazat podkapitolu');
     await waitFor(() => expect(document.activeElement).toBe(button('Vrátit zpět')));
     act(() => {
       tiptap().commands.setTextSelection(tiptap().state.doc.content.size - 1);

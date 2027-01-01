@@ -3,16 +3,6 @@
   color: var(--mish-color-navy);
 }
 
-.barErrors {
-  color: var(--mish-color-danger);
-  font-weight: var(--mish-text-body-strong-weight);
-}
-
-.barWarnings {
-  color: var(--mish-color-warning);
-  font-weight: var(--mish-text-body-strong-weight);
-}
-
 .barHint {
   flex-basis: 100%;
   margin: 0;
@@ -158,8 +148,10 @@
   gap: var(--mish-space-1);
 }
 
-.assign select {
+.assign select,
+.axis select {
   min-block-size: var(--mish-size-target-min);
+  max-inline-size: 100%;
   padding-inline: var(--mish-space-2);
   border: var(--mish-border-width) solid var(--mish-color-border);
   border-radius: var(--mish-radius-sm);
@@ -168,7 +160,8 @@
   font: inherit;
 }
 
-.assign select:focus-visible {
+.assign select:focus-visible,
+.axis select:focus-visible {
   outline: var(--mish-focus-width) solid var(--mish-color-focus);
   outline-offset: var(--mish-focus-offset);
 }
@@ -182,25 +175,132 @@
   display: none;
 }
 
-/* "Obrázek modelu" (#674): the picture as a light and as a dark page show it. */
+/* "Jak model vypadá": the 3D preview, large, and the picture of the model beside it. */
+.look {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--mish-space-4);
+}
+
+.lookColumn {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: var(--mish-space-2);
+  min-inline-size: 0;
+}
+
+.lookColumn h3 {
+  margin: 0;
+}
+
+/* The preview with the strip of the orientation under it. */
+.stageBox {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.stageScreen,
+.sceneScreen {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: center;
+  gap: var(--mish-space-2);
+}
+
+.stageScreen {
+  min-block-size: 12rem;
+  padding: var(--mish-space-4);
+  border-radius: var(--mish-radius-md) var(--mish-radius-md) 0 0;
+  background: var(--mish-color-stage);
+  color: var(--mish-color-on-stage);
+}
+
+.stageText {
+  margin: 0;
+  text-align: center;
+}
+
+.strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--mish-space-2) var(--mish-space-4);
+  padding: var(--mish-space-2) var(--mish-space-3);
+  border-radius: 0 0 var(--mish-radius-md) var(--mish-radius-md);
+  background: var(--mish-color-stage-strong);
+  color: var(--mish-color-on-stage);
+}
+
+.stripTitle {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--mish-space-1);
+}
+
+.stripText {
+  flex: 1 1 14rem;
+  margin: 0;
+  font-size: var(--mish-text-small-size);
+  line-height: var(--mish-text-small-line-height);
+}
+
+/* The quiet buttons of the shared scale, on the dark stage. */
+.stageScreen button,
+.strip button {
+  color: var(--mish-color-on-stage);
+}
+
+.stageScreen button[data-hovered],
+.stageScreen button[data-pressed],
+.strip button[data-hovered],
+.strip button[data-pressed] {
+  background: var(--mish-color-stage-strong);
+  color: var(--mish-color-on-stage);
+}
+
+.strip button[data-hovered],
+.strip button[data-pressed] {
+  background: var(--mish-color-stage);
+}
+
+.stageScreen button[data-focus-visible],
+.strip button[data-focus-visible],
+.strip select:focus-visible {
+  outline-color: var(--mish-color-on-stage);
+}
+
+.axis {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--mish-space-2);
+}
+
+.stageScreen > .contents > button {
+  justify-self: center;
+}
+
+/* The picture on a light and on a dark page: side by side where the column is the whole row, else one under the other. */
 .pictures {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--mish-space-3);
+  gap: var(--mish-space-2);
 }
 
 .pictureFigure {
   display: grid;
-  flex: 1 1 14rem;
+  flex: 1 1 8rem;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--mish-space-1);
-  max-inline-size: 24rem;
   margin: 0;
 }
 
 .pictureLight,
 .pictureDark {
   overflow: hidden;
-  aspect-ratio: 13 / 9;
+  block-size: 9rem;
   border: var(--mish-border-width) solid var(--mish-color-border);
   border-radius: var(--mish-radius-md);
 }
@@ -216,7 +316,55 @@
 .pictureImage {
   display: block;
   inline-size: 100%;
-  block-size: auto;
+  block-size: 100%;
+  object-fit: contain;
+}
+
+@media (width >= 48rem) {
+  .stageScreen {
+    min-block-size: 18rem;
+  }
+
+  .look {
+    grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
+  }
+
+  .pictures {
+    flex-flow: column nowrap;
+  }
+
+  .pictureFigure {
+    flex: none;
+  }
+
+  .lookColumn[data-viewing] {
+    grid-column: 1 / -1;
+  }
+}
+
+/* The place of a picture that is not there: what is to be said, and what can be done, in one row. */
+.picturePlace {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--mish-space-2) var(--mish-space-3);
+  min-block-size: 9rem;
+  padding: var(--mish-space-3);
+  border: var(--mish-border-width) dashed var(--mish-color-border-strong);
+  border-radius: var(--mish-radius-md);
+}
+
+.placeText {
+  flex: 1 1 10rem;
+  margin: 0;
+  font-size: var(--mish-text-small-size);
+  line-height: var(--mish-text-small-line-height);
+}
+
+.placeTitle {
+  margin: 0;
+  font-weight: var(--mish-text-body-strong-weight);
 }
 
 .pictureState {

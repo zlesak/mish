@@ -1,4 +1,5 @@
-import { useId, useLayoutEffect, useRef, useState, type FocusEvent, type ReactNode } from 'react';
+import { useId, useLayoutEffect, useRef, useState, type FocusEvent, type MouseEvent, type ReactNode } from 'react';
+import { Button } from '../../primitives/Button/Button';
 import { Icon, type IconName } from '../../internal/Icon';
 import { cx } from '../../internal/cx';
 import hidden from '../../internal/a11y.module.css';
@@ -16,58 +17,47 @@ export interface CheckItem {
   /** What is wrong and how to fix it, e.g. "Úpony svalů: chybí CSV, oblasti v ní nepůjdou vybrat." */
   text: ReactNode;
   /** Link to the place to fix it, e.g. { label: "Přejít na soubor", href: "#g4" } or a handler that moves focus. */
-  link?: { label: string; href?: string; onPress?: () => void };
+  link?: { label: string; href?: string; onPress?: (event?: MouseEvent) => void };
   /** What sort of thing it is, in a few words, e.g. "chybějící popis obrázku"; the same words make one group. */
   kind?: string;
-  /** Part of what refused the last save: a refusal opens its group, as the groups of errors. */
-  blocks?: boolean;
+  /**
+   * Only not filled in yet, in a word, e.g. "název": an error with it is not counted nor listed, its word stands in the
+   * line of what is left and leads to `link`.
+   */
+  todo?: string | undefined;
+  /**
+   * Only waiting for something that runs, in a few words, e.g. "Soubory se nahrávají.": an error with it is not counted,
+   * stays in sight as a neutral note, and its words stand in the line instead of "all is well".
+   */
+  waiting?: string | undefined;
   /** Stays in sight while the list is closed, e.g. that the check could not be finished. */
   keep?: boolean;
 }
 
-/**
- * A long list closes to what it holds: more than {@link COLLAPSE_OVER} errors and warnings start as the counts, the
- * kinds and the first error. Once shown to the author it is never closed or opened by a change of the number.
- */
-export interface CheckCollapse {
-  /** The button that shows and hides the list, e.g. "Celý seznam"; `aria-expanded` says which it is. */
-  label: string;
-  /**
-   * False while the check still waits for what it reads: until then the number alone decides how the panel starts,
-   * unless the author has had the focus in it or pressed it.
-   */
-  ready: boolean;
-  /** The refused saves so far: each new one opens the list and its errors. */
-  refusals: number;
-}
-
-/** More errors and warnings than this start collapsed. */
-export const COLLAPSE_OVER = 5;
-
 export interface CheckPanelProps {
   /** Heading, e.g. "Kontrola". */
   title: string;
-  /** Short note next to the heading, e.g. "Průběžně podle nahraných souborů". */
-  subtitle?: string;
   items: CheckItem[];
   /** Counts as one line (from the text catalogue, ICU plurals), e.g. "2 chyby brání uložení · 2 upozornění". */
   summary: (counts: { errors: number; warnings: number }) => string;
+  /** Before the words of what is left, e.g. "Před uložením zbývá:". */
+  remaining: string;
+  /** The button that shows and hides the list, e.g. "Celý seznam"; `aria-expanded` says which it is. */
+  listLabel: string;
   /** Spoken before each item, so the severity is not told by icon and colour only, e.g. { error: "Chyba:" }. */
   severityLabels: Record<Exclude<CheckSeverity, 'info'>, string> & { info?: string };
-  /** Explanation under the list, e.g. "Dokud jsou tu chyby, model nejde uložit ani publikovat." */
+  /** Explanation under the opened list. */
   hint?: string;
   headingLevel?: 2 | 3;
   /** Anchor, e.g. for a link from the action bar. */
   id?: string;
-  /** Lets a long list be closed (the editors); without it the whole list is always there. */
-  collapse?: CheckCollapse;
 }
 
 const icon: Record<CheckSeverity, IconName> = { error: 'danger', warning: 'warning', info: 'info', ok: 'success' };
 const order: Record<CheckSeverity, number> = { error: 0, warning: 1, info: 2, ok: 3 };
 
-/** `flat`: the whole list as it is; `collapsed`: the summary; `grouped`: the list opened from the summary. */
-type View = 'flat' | 'collapsed' | 'grouped';
+/** With more errors and warnings than this, the list opens with its groups closed. */
+const SHORT = 5;
 
 /** Errors and warnings of one kind, or one item without a kind; in the order of the first of each. */
 function entriesOf(items: readonly CheckItem[]) {
@@ -84,65 +74,6 @@ function entriesOf(items: readonly CheckItem[]) {
 /** "chybějící popis obrázku 5×"; one alone needs no number. */
 const kindCount = (entry: readonly CheckItem[]) =>
   entry.length === 1 ? entry[0]!.kind! : `${entry[0]!.kind} ${entry.length}×`;
-
-/**
- * What is shown of a list that may be closed. The number of findings decides only until the author has seen the panel
- * (or pressed it); from then on a change in the number leaves it as it is, except that with nothing left to fix it
- * shows its passed checks like a short one.
- */
-function useCollapse(collapse: CheckCollapse | undefined, entries: [string, CheckItem[]][], count: number) {
-  const [view, setView] = useState<View | null>(null);
-  const [chosen, setChosen] = useState(false);
-  // The groups closed: those there were when the list was opened. One that forms later stays open: nothing the author
-  // is reading is taken from under them.
-  const [closed, setClosed] = useState<ReadonlySet<string>>(() => new Set());
-  const [refusals, setRefusals] = useState(collapse?.refusals ?? 0);
-  const auto: View = count > COLLAPSE_OVER ? 'collapsed' : 'flat';
-  const shown = view ?? auto;
-  const groups = entries.filter(([, entry]) => entry.length > 1);
-
-  // Adjusted while rendering (React's pattern for state that follows its props).
-  if (collapse && view === null && collapse.ready) setView(auto);
-  if (view === 'collapsed' && !chosen && count === 0) setView('flat');
-  if ([...closed].some((key) => !groups.some(([k]) => k === key)))
-    setClosed(new Set([...closed].filter((key) => groups.some(([k]) => k === key))));
-  if (collapse && collapse.refusals !== refusals) {
-    setRefusals(collapse.refusals);
-    // The groups that hold nothing of what refused the save.
-    const others = new Set(
-      groups.filter(([, entry]) => !entry.some((i) => i.severity === 'error' || i.blocks)).map(([key]) => key),
-    );
-    if (shown === 'collapsed') {
-      setView('grouped');
-      setClosed(others);
-    } else {
-      setView(shown);
-      setClosed(new Set([...closed].filter((key) => others.has(key))));
-    }
-  }
-
-  const current: View = !collapse || count === 0 ? 'flat' : shown;
-  return {
-    view: current,
-    /** The button is there for a long list, and stays once the list has been closed or opened from the summary. */
-    toggles: collapse !== undefined && count > 0 && (count > COLLAPSE_OVER || current !== 'flat'),
-    closed,
-    /** The author is in the panel: from now on it stays as it is, ready or not. */
-    hold() {
-      setView((was) => was ?? shown);
-    },
-    toggle() {
-      setChosen(true);
-      if (current === 'collapsed') setClosed(new Set(groups.map(([key]) => key)));
-      setView(current === 'collapsed' ? 'grouped' : 'collapsed');
-    },
-    toggleGroup(key: string) {
-      const next = new Set(closed);
-      if (!next.delete(key)) next.add(key);
-      setClosed(next);
-    },
-  };
-}
 
 /**
  * Keeps the keyboard in the panel when what has it goes away (a finding solved, a group gone): on the same finding if
@@ -179,35 +110,79 @@ function useKeptFocus() {
   };
 }
 
+/** What a finding's link does, as a link (to a place of the page) or a button. */
+const press = (link: NonNullable<CheckItem['link']>, label: ReactNode, className: string) =>
+  link.href ? (
+    <a href={link.href} onClick={link.onPress} className={className}>
+      {label}
+    </a>
+  ) : (
+    <button type="button" onClick={link.onPress} className={className}>
+      {label}
+    </button>
+  );
+
+/** What refused a save, for the summary by the buttons: each sentence leads to its place. */
+export function FindingList({ items }: { items: readonly CheckItem[] }) {
+  return (
+    <ul className={styles.findings}>
+      {items.map(({ id, text, link }) => (
+        <li key={id}>{link ? press(link, text, styles.textButton!) : text}</li>
+      ))}
+    </ul>
+  );
+}
+
 /**
- * The "Kontrola" panel of the upload and chapter editors (boards MNahrani, KEditor): errors first, then warnings,
- * then passed checks, each with a link to the place to fix it. The counts line is a polite live region, so a reader
- * hears when a check result changes; the border follows the worst severity.
+ * The quiet "Kontrola" of the editors and of the model's form: one line with what is left to fill in, or with the counts
+ * (green when all is well, red only for what is broken), and the list on demand: errors, warnings, then passed checks,
+ * each with a link to the place to fix it. The line is a polite live region, so a reader hears when a result changes.
  */
 export function CheckPanel({
   title,
-  subtitle,
   items,
   summary,
+  remaining,
+  listLabel,
   severityLabels,
   hint,
   headingLevel = 2,
   id,
-  collapse,
 }: CheckPanelProps) {
   const headingId = useId();
-  const Heading = `h${headingLevel}` as const;
-  const errors = items.filter((i) => i.severity === 'error').length;
-  const warnings = items.filter((i) => i.severity === 'warning').length;
-  const sorted = [...items].sort((a, b) => order[a.severity] - order[b.severity]);
-  const entries = entriesOf(sorted);
-  const panel = useCollapse(collapse, entries, errors + warnings);
-  const { sectionRef, headingRef, onFocus, onBlur } = useKeptFocus();
   const listId = useId();
-  const collapsed = panel.view === 'collapsed';
-  const kinds = entries.filter(([, entry]) => entry[0]!.kind !== undefined).map(([, entry]) => kindCount(entry));
-  const firstError = sorted.find((i) => i.severity === 'error');
-  const inSight = [...(firstError ? [firstError] : []), ...sorted.filter((i) => i.keep && i !== firstError)];
+  const Heading = `h${headingLevel}` as const;
+  const [asked, setAsked] = useState(false);
+  // The groups closed: those there were when the list was opened. One that forms later stays open.
+  const [closed, setClosed] = useState<ReadonlySet<string>>(() => new Set());
+  const isTodo = (i: CheckItem) => i.severity === 'error' && i.todo !== undefined;
+  // The first finding of a word is where the word leads.
+  const todo = items.filter(isTodo).filter((i, at, all) => all.findIndex((o) => o.todo === i.todo) === at);
+  const isWaiting = (i: CheckItem) => i.severity === 'error' && i.waiting !== undefined;
+  const waiting = [...new Set(items.filter(isWaiting).map((i) => i.waiting!))];
+  const sorted = items
+    .filter((i) => !isTodo(i))
+    .map((i): CheckItem => (isWaiting(i) ? { ...i, severity: 'info', keep: true } : i))
+    .sort((a, b) => order[a.severity] - order[b.severity]);
+  const errors = sorted.filter((i) => i.severity === 'error').length;
+  const warnings = sorted.filter((i) => i.severity === 'warning').length;
+  const entries = entriesOf(sorted);
+  const groups = entries.filter(([, entry]) => entry.length > 1);
+  const listed = sorted.some((i) => i.severity !== 'ok');
+  const open = asked && listed;
+  const kept = sorted.filter((i) => i.keep);
+  const { sectionRef, headingRef, onFocus, onBlur } = useKeptFocus();
+  if ([...closed].some((key) => !groups.some(([k]) => k === key)))
+    setClosed(new Set([...closed].filter((key) => groups.some(([k]) => k === key))));
+  const toggleList = () => {
+    setClosed(new Set(errors + warnings > SHORT ? groups.map(([key]) => key) : []));
+    setAsked(!open);
+  };
+  const toggleGroup = (key: string) => {
+    const next = new Set(closed);
+    if (!next.delete(key)) next.add(key);
+    setClosed(next);
+  };
 
   const itemOf = (item: CheckItem) => (
     <li key={item.id} data-stop={item.id} className={styles.item}>
@@ -216,25 +191,14 @@ export function CheckPanel({
         <span className={hidden.visuallyHidden}>{severityLabels[item.severity]} </span>
         {item.text}
         {item.link ? (
-          <>
-            {' '}
-            {item.link.href ? (
-              <a href={item.link.href} onClick={item.link.onPress} className={styles.link}>
-                {item.link.label}
-              </a>
-            ) : (
-              <button type="button" onClick={item.link.onPress} className={styles.linkButton}>
-                {item.link.label}
-              </button>
-            )}
-          </>
+          <> {press(item.link, item.link.label, (item.link.href ? styles.link : styles.textButton)!)}</>
         ) : null}
       </span>
     </li>
   );
 
   const groupOf = (key: string, entry: CheckItem[], index: number) => {
-    const open = !panel.closed.has(key);
+    const shown = !closed.has(key);
     const severity = entry[0]!.severity;
     return (
       <li key={key}>
@@ -242,9 +206,9 @@ export function CheckPanel({
           <button
             type="button"
             className={styles.group}
-            aria-expanded={open}
+            aria-expanded={shown}
             aria-controls={`${listId}-${index}`}
-            onClick={() => panel.toggleGroup(key)}
+            onClick={() => toggleGroup(key)}
           >
             <Icon name={icon[severity]} className={cx(styles.icon, styles[severity])} />
             <span>
@@ -254,7 +218,7 @@ export function CheckPanel({
             <span className={styles.chevron} aria-hidden="true" />
           </button>
         </div>
-        <ul id={`${listId}-${index}`} className={cx(styles.list, styles.grouped)} hidden={!open}>
+        <ul id={`${listId}-${index}`} className={cx(styles.list, styles.grouped)} hidden={!shown}>
           {entry.map(itemOf)}
         </ul>
       </li>
@@ -266,61 +230,50 @@ export function CheckPanel({
       ref={sectionRef}
       id={id}
       aria-labelledby={headingId}
-      onFocus={(e) => {
-        panel.hold();
-        onFocus(e);
-      }}
-      // A press as well: a browser need not give a pressed button the focus (Safari).
-      onClick={panel.hold}
+      onFocus={onFocus}
       onBlur={onBlur}
-      className={cx(styles.panel, errors ? styles.hasErrors : warnings ? styles.hasWarnings : null)}
+      className={cx(styles.panel, errors ? styles.hasErrors : null)}
     >
       <div className={styles.header}>
         <Heading ref={headingRef} id={headingId} className={styles.title} tabIndex={-1}>
           {title}
         </Heading>
-        {subtitle ? <span className={styles.subtitle}>{subtitle}</span> : null}
-      </div>
-      <p
-        role="status"
-        aria-live="polite"
-        aria-atomic="true"
-        className={cx(styles.summary, styles[errors ? 'error' : warnings ? 'warning' : 'ok'])}
-      >
-        {summary({ errors, warnings })}
-      </p>
-      {panel.toggles ? (
-        <div data-stop="toggle">
-          <button
-            type="button"
-            className={styles.toggle}
-            aria-expanded={!collapsed}
-            aria-controls={listId}
-            onClick={panel.toggle}
-          >
-            {collapse!.label}
-            <span className={styles.chevron} aria-hidden="true" />
-          </button>
+        <div role="status" aria-live="polite" aria-atomic="true" className={styles.summary}>
+          {errors || warnings || (!todo.length && !waiting.length) ? (
+            <p className={styles[errors ? 'error' : warnings ? 'warning' : 'ok']}>{summary({ errors, warnings })}</p>
+          ) : (
+            waiting.map((words) => <p key={words}>{words}</p>)
+          )}
+          {todo.length ? (
+            <p>
+              {remaining}{' '}
+              {todo.map((item, index) => (
+                <span key={item.todo} data-stop={`todo-${item.todo}`}>
+                  {index ? ', ' : null}
+                  {item.link ? press(item.link, item.todo!, styles.textButton!) : item.todo}
+                </span>
+              ))}
+            </p>
+          ) : null}
         </div>
-      ) : null}
-      {collapsed ? (
-        <>
-          {kinds.length ? <p className={styles.kinds}>{kinds.join(', ')}</p> : null}
-          {inSight.length ? <ul className={styles.list}>{inSight.map(itemOf)}</ul> : null}
-        </>
-      ) : null}
-      {sorted.length ? (
-        <ul id={listId} className={styles.list} hidden={collapsed}>
-          {collapsed
-            ? null
-            : panel.view === 'grouped'
-              ? entries.map(([key, entry], index) =>
-                  entry.length > 1 ? groupOf(key, entry, index) : itemOf(entry[0]!),
-                )
-              : sorted.map(itemOf)}
+        {listed ? (
+          <div data-stop="toggle" className={styles.toggle}>
+            <Button variant="quiet" aria-expanded={open} aria-controls={listId} onPress={toggleList}>
+              {listLabel}
+              <span className={styles.chevron} aria-hidden="true" />
+            </Button>
+          </div>
+        ) : null}
+      </div>
+      {!open && kept.length ? <ul className={styles.list}>{kept.map(itemOf)}</ul> : null}
+      {listed ? (
+        <ul id={listId} className={styles.list} hidden={!open}>
+          {open
+            ? entries.map(([key, entry], index) => (entry.length > 1 ? groupOf(key, entry, index) : itemOf(entry[0]!)))
+            : null}
         </ul>
       ) : null}
-      {hint ? <p className={styles.hint}>{hint}</p> : null}
+      {open && hint ? <p className={styles.hint}>{hint}</p> : null}
     </section>
   );
 }

@@ -79,7 +79,7 @@
         "style": "unordered",
         "items": [
           {
-            "content": "<b>Přidat podkapitolu</b> založí novou za zobrazenou. U vybrané podkapitoly jsou tlačítka <b>Nahoru</b>, <b>Dolů</b>, <b>Přejmenovat</b> a <b>Smazat</b>; před smazáním podkapitoly s textem se editor zeptá a <b>Zpět</b> ji vrátí.",
+            "content": "<b>Přidat podkapitolu</b> založí novou za zobrazenou. U každé podkapitoly v seznamu je tlačítko s třemi tečkami s nabídkou <b>Přejmenovat</b>, <b>Posunout nahoru</b>, <b>Posunout dolů</b> a <b>Smazat podkapitolu</b>. Posunout ji jde i klávesami <b>Alt + šipka nahoru</b> nebo <b>dolů</b> na podkapitole v seznamu, nebo ji přetáhněte myší či prstem za úchyt se šesti tečkami vedle názvu; <b>Vrátit zpět</b> přesun vezme zpět. Podkapitola se přesune se svým textem i modelem. Před smazáním podkapitoly s textem se editor zeptá a <b>Vrátit zpět</b> ji obnoví.",
             "meta": {},
             "items": []
           },
@@ -120,7 +120,7 @@
             "items": []
           },
           {
-            "content": "Podkapitole, která má ukázat jiný model, ho vyberte tlačítkem <b>Vybrat model</b>. Nabízejí se jen publikované modely, s hledáním podle názvu. Podkapitola bez vlastního modelu ukáže výchozí.",
+            "content": "Řádek s přiřazeným modelem má tlačítko s jeho obrázkem a názvem, podkapitola bez vlastního modelu tlačítko <b>Bez modelu, použije se výchozí</b> se znakem krychle; úvod kapitoly má tlačítko jen tehdy, když je co nabídnout. Stiskem otevřete nabídku: <b>Změnit model</b>, <b>Prohlédnout model</b> a u podkapitoly s vlastním modelem <b>Vrátit model kapitoly</b>. Podkapitole, která má ukázat jiný model, zvolte v nabídce <b>Vybrat vlastní model</b>; dokud kapitola výchozí model nemá, je to rovnou tlačítko <b>Vybrat model</b>. Nabízejí se jen publikované modely, s obrázkem, jménem toho, kdo model nahrál, a datem, a s hledáním podle názvu. Podkapitola bez vlastního modelu ukáže výchozí.",
             "meta": {},
             "items": []
           }
@@ -145,7 +145,7 @@
       "id": "p6a",
       "type": "paragraph",
       "data": {
-        "text": "U každé podkapitoly i u úvodu kapitoly můžete tlačítkem <b>Vybrat oblast</b> zvolit <b>hlavní oblast</b> modelu, který se tam ukáže; po výběru se na ni model v náhledu pro studenty natočí. Když model změníte, oblast starého modelu se odebere a <b>Vrátit zpět</b> vrátí obojí. Když oblast z modelu zmizí, Kontrola to ohlásí a před uložením vyberte jinou, nebo ji zrušte."
+        "text": "U každé podkapitoly i u úvodu kapitoly můžete v nabídce řádku volbou <b>Vybrat hlavní oblast</b> zvolit <b>hlavní oblast</b> modelu, který se tam ukáže; po výběru se na ni model v náhledu pro studenty natočí. Když model změníte, oblast starého modelu se odebere a <b>Vrátit zpět</b> vrátí obojí. Když oblast z modelu zmizí, Kontrola to ohlásí a před uložením vyberte jinou (<b>Změnit hlavní oblast</b>), nebo ji zrušte (<b>Zrušit hlavní oblast</b>)."
       }
     },
     {
@@ -204,7 +204,7 @@
         },
         "items": [
           {
-            "content": "Hotovou kapitolu uložte tlačítkem <b>Uložit koncept</b>. Je v liště u spodního okraje. Když kapitolu uložit nejde, lišta nad tlačítky řekne proč. Panel <b>Kontrola</b> předem ukáže chyby, které brání uložení (prázdný název nebo obsah, odkaz na oblast, která v modelu není, chybějící výchozí model), a upozornění. Je-li jich víc než pět, panel je při otevření sbalený: ukáže počty, druhy a první chybu. Tlačítko <b>Celý seznam</b> ho rozbalí a zase sbalí; stejné druhy jsou v něm ve skupinách, které se otevírají zvlášť. Když uložení odmítne chyba, seznam se otevře sám. Publikování popisuje návod <i>Upravit kapitolu</i>. Když chcete odejít dřív, než server potvrdí uložení, stránka se zeptá <i>Odejít během ukládání?</i>; když zůstanete, uvidíte, jak uložení dopadlo.",
+            "content": "Hotovou kapitolu uložte tlačítkem <b>Uložit koncept</b>. Je v liště u spodního okraje. Panel <b>Kontrola</b> u nové kapitoly říká, co před uložením zbývá (<i>Před uložením zbývá: název, model kapitoly, text</i>); každé slovo vede do svého pole. Co je špatně (například odkaz na oblast, která v modelu není), panel spočítá hned. Seznam chyb a upozornění otevřete tlačítkem <b>Celý seznam</b>; stejné druhy jsou v něm ve skupinách. Když kapitolu uložit nejde, nic se neodešle: lišta nad tlačítky vypíše důvody s odkazy na jejich místa a označí se pole i podkapitola, kterých se týkají. Publikování popisuje návod <i>Upravit kapitolu</i>. Když chcete odejít dřív, než server potvrdí uložení, stránka se zeptá <i>Odejít během ukládání?</i>; když zůstanete, uvidíte, jak uložení dopadlo.",
             "meta": {},
             "items": []
           }

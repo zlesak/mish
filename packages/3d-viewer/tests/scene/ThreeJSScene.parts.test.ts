@@ -76,7 +76,7 @@ function setup(csv: Record<string, string[]> = { parts: ['#d22d40'], 'parts-2': 
   /** A highlight as the worker would draw it: a canvas texture of the main one with the area in. */
   const highlight = vi.spyOn(textureManager, 'applyMaskToMainTexture').mockImplementation(async (m, ...args) => {
     // Nothing to draw over.
-    if (args[5] === 'main' && !m.loadedMainTexture) return null;
+    if ((args[3]?.base ?? 'main') === 'main' && !m.loadedMainTexture) return null;
     m.applyTexture(new THREE.CanvasTexture(document.createElement('canvas')));
     return { model: m, lastSelectedTextureId: 'parts', focus: null };
   });

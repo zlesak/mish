@@ -86,11 +86,12 @@ describe('the questions', () => {
       { type: 'questionRemoved', index: 0 },
       { type: 'questionDuplicated', index: 0, copy: texture() },
       { type: 'questionMoved', from: 0, to: 1 },
-      { type: 'modelChosen', uid: 'k1', model: { id: 'm1', name: 'Koule' } },
+      { type: 'modelChosen', uid: 't1', model: { id: 'm1', name: 'Koule' } },
       { type: 'saveAsked' },
     ];
+    const held: QuizDraftAction = { type: 'questionAdded', question: texture() };
     for (const change of changes)
-      expect(after({ type: 'serverRefused', findings: [refusal] }, change).refused, change.type).toEqual([]);
+      expect(after(held, { type: 'serverRefused', findings: [refusal] }, change).refused, change.type).toEqual([]);
     const kept: QuizDraftAction[] = [
       { type: 'cardToggled', uid: 'k1' },
       { type: 'cardsOpened', uids: ['k1'] },
@@ -159,5 +160,29 @@ describe('a save', () => {
       { type: 'olderCreateFound', quiz: { ...stored, name: 'Starší' } },
     );
     expect([next.initial.name, next.draft.name]).toEqual(['Starší', 'Novější']);
+  });
+});
+
+describe('another model for a texture question', () => {
+  const held = { ...createQuestion('TEXTURE_CLICK'), uid: 't1', modelId: 'm1', textureId: 'tx', areaId: 'a1' };
+  const choose = (state: QuizDraftState, id: string) =>
+    quizDraftReducer(state, { type: 'modelChosen', uid: 't1', model: { id, name: id } });
+  const withArea = () => after({ type: 'questionAdded', question: held });
+
+  it('the model it has changes nothing', () => {
+    const state = withArea();
+    expect(choose(state, 'm1')).toBe(state);
+  });
+
+  it('another one clears the area and says so', () => {
+    const state = choose(withArea(), 'm2');
+    expect(state.draft.questions[2]).toMatchObject({ modelId: 'm2', textureId: '', areaId: '' });
+    expect(state.cleared).toEqual(['t1']);
+  });
+
+  it('a removed question goes back to its place', () => {
+    const question = start().draft.questions[0]!;
+    const state = after({ type: 'questionRemoved', index: 0 }, { type: 'questionRestored', index: 0, question });
+    expect(uids(state)).toEqual(['k1', 'k2']);
   });
 });

@@ -3,9 +3,11 @@
 // the keyboard alone (#39). Texts of the quiz are plain text and rendered as text, never as HTML (R42, S12). An answer is
 // reported on every change (`onChange`, saved at once) or, for the open answer while typing, as a draft that is saved
 // after a pause and when the field is left (ASM-014).
-import { useCallback, useEffect, useId, useRef, useState, use } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, use, type ReactElement } from 'react';
 import { useParams } from 'react-router';
 import { useTranslation } from '@mish/i18n';
+import { useWideLayout } from '@mish/remote-kit/scene-layout';
+import { SMALL_BAR_QUERY } from './AttemptColumns';
 import { Button } from '@mish/ui/button';
 import type {
   AttemptQuestion,
@@ -283,6 +285,8 @@ export function TextureInput({
   const { gone, takesFocus, lost } = useModelGone(question.questionId, sceneRef, lettersRef);
   useNoModel(!canDraw || gone);
   const { inQuestion, slotRef, place, full, onFullscreenChange } = useSceneBox();
+  // #999: a phone, also on its side beside the model: little room, so the letters come before the long instruction.
+  const small = useWideLayout(undefined, undefined, SMALL_BAR_QUERY) || inQuestion;
   // The model may stay from one question to the next: a press on it belongs to the question it began on, so that a
   // click that ends late never answers the next one.
   const pressedRef = useRef<string>(undefined);
@@ -395,18 +399,21 @@ export function TextureInput({
   // Seen, not said: a screen reader hears the pick from the radio, and from the viewer's row after a press on the model.
   const status = (
     <p className={styles.hint}>
-      {chosen ? t('player.texture.selected', { letter: chosen }) : t('player.texture.nothing')}
+      {chosen
+        ? t('player.texture.selected', { letter: chosen })
+        : small
+          ? t('player.texture.tap')
+          : t('player.texture.nothing')}
     </p>
   );
   return (
     <>
       {announcement}
-      {/* Narrow: what is picked is said above the model, where it is seen without scrolling to the letters; how to answer
-          stands under it, so the model starts higher. */}
-      {failed ? null : inQuestion ? status : hint}
+      {/* Narrow: above the model one short line, how to answer or what is picked, seen without scrolling to the letters;
+          the whole instruction stands under them, so the model starts higher and the letters are seen with it (#999). */}
+      {failed ? null : small ? status : hint}
       {inQuestion ? <div ref={slotRef} data-scene-slot="" data-viewer-fill="" /> : null}
       {place(scene)}
-      {inQuestion && !failed ? hint : null}
       {failed ? (
         chosen ? (
           <p className={styles.hint}>{t('player.texture.answered', { letter: chosen })}</p>
@@ -414,7 +421,7 @@ export function TextureInput({
       ) : (
         <>
           {full ? null : letters}
-          {inQuestion ? null : status}
+          {small ? hint : status}
         </>
       )}
     </>
@@ -422,7 +429,7 @@ export function TextureInput({
 }
 
 /** The body of a question by its type. */
-export function QuestionInput(props: QuestionInputProps<AttemptQuestion>) {
+export function QuestionInput(props: QuestionInputProps<AttemptQuestion>): ReactElement {
   const { question } = props;
   switch (question.type) {
     case 'SINGLE_CHOICE':

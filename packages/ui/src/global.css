@@ -2,6 +2,14 @@
    style themselves with CSS Modules. The shell imports this once (`@mish/ui/global.css`). */
 @import url('@mish/tokens/tokens.css');
 
+/* The scale of buttons is for a mouse; with a finger anywhere (a touch notebook too) every control is 44 px. */
+@media (any-pointer: coarse) {
+  :root {
+    --mish-size-control: var(--mish-size-target-min);
+    --mish-size-control-quiet: var(--mish-size-target-min);
+  }
+}
+
 *,
 *::before,
 *::after {

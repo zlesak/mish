@@ -31,7 +31,6 @@
   align-items: center;
   gap: var(--mish-space-2);
   min-inline-size: 0;
-  min-block-size: var(--mish-size-target-min);
   pointer-events: auto;
 }
 
@@ -301,6 +300,55 @@
   min-inline-size: 0;
   margin: 0;
   overflow-wrap: anywhere;
+}
+
+/* #999: in the small scene of a reader the row is one line, so the model stays in sight; the whole name is still read,
+   and shown when the scene is whole. */
+/* stylelint-disable selector-pseudo-class-no-unknown -- CSS Modules :global, the mark of the host */
+:global(
+    [data-compact] > section:not(:has([data-viewer-fill] button[aria-expanded='true']:not([data-toggletip] button)))
+  )
+  .row {
+  flex-wrap: nowrap;
+}
+
+:global(
+    [data-compact] > section:not(:has([data-viewer-fill] button[aria-expanded='true']:not([data-toggletip] button)))
+  )
+  .rowText {
+  flex: 1 1 0;
+  max-inline-size: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+:global(
+    [data-compact] > section:not(:has([data-viewer-fill] button[aria-expanded='true']:not([data-toggletip] button)))
+  )
+  .rowText
+  > span {
+  display: inline;
+}
+/* stylelint-enable selector-pseudo-class-no-unknown */
+
+/* #999: on a phone a question on a model and its result keep the row small, in a corner: which area is chosen stands in
+   the page's text (the letters, the answer) and is still read from here. A note that something went wrong is shown. */
+@media (width < 40rem) {
+  /* stylelint-disable selector-pseudo-class-no-unknown -- CSS Modules :global, the mark of the host */
+  :global([data-scene-slot]) .row:not([data-empty], [data-failed], :has(.rowNote)) {
+    inset-inline-start: auto;
+    justify-self: end;
+  }
+
+  :global([data-scene-slot]) .row:not([data-failed], :has(.rowNote)) .rowText {
+    position: absolute;
+    overflow: hidden;
+    clip-path: inset(50%);
+    inline-size: var(--mish-border-width);
+    block-size: var(--mish-border-width);
+  }
+  /* stylelint-enable selector-pseudo-class-no-unknown */
 }
 
 .rowTexture,

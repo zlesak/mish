@@ -1,4 +1,5 @@
-/* Native checkbox in the system colours: box 20 px, the whole row (box + label) is a 44 px target. */
+/* Native checkbox in the system colours: box 20 px; the whole row is its label (40 px, 44 px for touch), the box lies
+   on it. */
 .checkbox {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
@@ -7,6 +8,8 @@
 }
 
 .input {
+  position: relative;
+  grid-area: 1 / 1;
   inline-size: var(--mish-size-icon);
   block-size: var(--mish-size-icon);
   margin: 0;
@@ -20,8 +23,10 @@
 
 .label {
   display: flex;
+  grid-area: 1 / 1 / auto / -1;
   align-items: center;
-  min-block-size: var(--mish-size-target-min);
+  min-block-size: var(--mish-size-control);
+  padding-inline-start: calc(var(--mish-size-icon) + var(--mish-space-2));
   color: var(--mish-color-ink);
   font-family: var(--mish-text-body-family);
   font-size: var(--mish-text-body-size);

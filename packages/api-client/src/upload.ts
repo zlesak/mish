@@ -178,7 +178,9 @@ export function isSameOrigin(url: string): boolean {
  * when `signal` aborts (also while waiting for the re-login), or @mish/auth's SessionUserChangedError.
  *
  * Never sends the token to another origin, and never sends without one: no token after the re-login is
- * UNAUTHENTICATED. At most one refresh and one re-login per call, so repeated 401s cannot loop.
+ * UNAUTHENTICATED. At most one refresh and one re-login per send, so repeated 401s cannot loop.
+ *
+ * A refusal as FILE_EMPTY of a file that is not empty is sent once more by itself (#1039), never a third time.
  */
 export async function uploadFile<T>(request: UploadRequest, session: UploadSession = defaultSession): Promise<T> {
   if (!isSameOrigin(request.url)) throw new Error(`uploadFile: ${request.url} is not on this app's origin`);
@@ -189,17 +191,27 @@ export async function uploadFile<T>(request: UploadRequest, session: UploadSessi
     if (token === null) throw unauthenticated();
     return token;
   };
-  let token = await session.getToken();
-  // No token: the session has ended (or was never there) – wait for the re-login like authFetch does.
-  if (token === null) token = await tokenAfterRelogin();
-  let answer = await send(request, token, session);
-  if (answer.status === 401) {
+  const deliver = async (what: UploadRequest) => {
+    let token = await session.getToken();
+    // No token: the session has ended (or was never there) – wait for the re-login like authFetch does.
+    if (token === null) token = await tokenAfterRelogin();
+    const answer = await send(what, token, session);
+    if (answer.status !== 401) return answer;
     // The API refused a token we thought valid (clock skew, revoked): one refresh, else the session has ended.
     const fresh = await session.refresh();
-    if (fresh !== null && fresh !== token) answer = await send(request, fresh, session);
-    else answer = await send(request, await tokenAfterRelogin(), session);
+    return send(what, fresh !== null && fresh !== token ? fresh : await tokenAfterRelogin(), session);
+  };
+  const refusal = async (answer: XhrAnswer) =>
+    answer.status < 200 || answer.status >= 300 ? toError(answer) : undefined;
+  let answer = await deliver(request);
+  let error = await refusal(answer);
+  // The browser may send a file without its content (seen in WebKit): once more, in a new body. The second try
+  // reports no progress, so the bar does not start over.
+  if (request.file.size > 0 && error?.errors?.some((e) => e.code === 'FILE_EMPTY')) {
+    answer = await deliver({ ...request, onProgress: () => undefined });
+    error = await refusal(answer);
   }
-  if (answer.status < 200 || answer.status >= 300) throw await toError(answer);
+  if (error) throw error;
   if (answer.body === '') return undefined as T;
   return JSON.parse(answer.body) as T;
 }

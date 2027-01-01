@@ -6,7 +6,7 @@
 import { useEffect, useRef, useState, type ComponentType } from 'react';
 import { Link, useParams } from 'react-router';
 import { useFormat, useTranslation } from '@mish/i18n';
-import { Button } from '@mish/ui/button';
+import { Button, linkButtonClass } from '@mish/ui/button';
 import { Notification, usePageRetryFocus } from '@mish/ui/notification';
 import { failureKind, StatePage } from '@mish/remote-kit/state-page';
 import { Skeleton } from '@mish/ui/skeleton';
@@ -111,7 +111,7 @@ export function QuizResultPage({ Page }: { Page: ComponentType<RemotePageProps> 
           Page={Page}
           error={query.error}
           focusHeading
-          classes={{ primary: styles.linkButton, secondary: styles.linkButtonSecondary }}
+          classes={{ primary: linkButtonClass('primary'), secondary: linkButtonClass('secondary') }}
           back={[{ to: RESULTS_PATH, label: t('common.toList') }]}
         />
       );
@@ -127,7 +127,7 @@ export function QuizResultPage({ Page }: { Page: ComponentType<RemotePageProps> 
             <Button id={retryFocus.retryId} onPress={(event) => retryFocus.arm(event.target, query.refetch())}>
               {t('common.retry')}
             </Button>
-            <Link className={styles.linkButtonSecondary} to=".." relative="path">
+            <Link className={linkButtonClass('secondary')} to=".." relative="path">
               {t('common.toList')}
             </Link>
           </>
@@ -316,12 +316,12 @@ export function QuizResultPage({ Page }: { Page: ComponentType<RemotePageProps> 
               {/* "Zpět na kvíz" first and the retry after it, in a place held from the start: the answer arrives later,
                   and nothing already shown may move under a finger (a press on "back" must not start an attempt). */}
               <div className={styles.actionsRow}>
-                <Link className={styles.linkButtonSecondary} to={quizPath} relative="path">
+                <Link className={linkButtonClass('secondary')} to={quizPath} relative="path">
                   {t('common.backToQuiz')}
                 </Link>
                 {canRetry ? (
                   <Link
-                    className={styles.linkButton}
+                    className={linkButtonClass('primary')}
                     to={`${quizPath}/attempt`}
                     relative="path"
                     state={START_STATE}
@@ -330,7 +330,7 @@ export function QuizResultPage({ Page }: { Page: ComponentType<RemotePageProps> 
                     {t('result.tryAgain')}
                   </Link>
                 ) : ownByStudent ? (
-                  <span className={`${styles.linkButton} ${styles.reserved}`} aria-hidden="true">
+                  <span className={linkButtonClass('primary', styles.reserved)} aria-hidden="true">
                     {t('result.tryAgain')}
                   </span>
                 ) : null}
