@@ -24,8 +24,8 @@ let card: Card | undefined;
 const load = () => loadErrorCard().then((loaded) => (card = loaded));
 /** Without its chunk the page stays as plain text with its ways out; the next state asks for it again. */
 const plain = () => undefined;
-// Fetched with the page: an outage or a lost connection then finds it here, and no request starts on a settled page.
-if (typeof window !== 'undefined') void load().catch(plain);
+// Fetched ahead, well after the first load of a route: an outage or a lost connection then finds it here.
+if (typeof window !== 'undefined') setTimeout(() => void load().catch(plain), 5000);
 
 /**
  * A page that says something is wrong or cannot be shown (#667, #756, #993): a centred card with a picture beside the
