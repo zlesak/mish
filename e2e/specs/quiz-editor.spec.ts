@@ -198,6 +198,31 @@ test(
 );
 
 test(
+  'a save in one window keeps the text typed in another, which is offered there after a reload (NAV-007, #1080)',
+  { tag: '@stack' },
+  async ({ page, context }) => {
+    const other = await context.newPage();
+    acceptLeaveQuestion(other);
+    await openQuizEditor(page, `/quizzes/${own.id}/edit`, t.edit.title);
+    await openQuizEditor(other, `/quizzes/${own.id}/edit`, t.edit.title);
+    const stored = await nameField(page).inputValue();
+    const theirs = `${stored} druhé okno`;
+    await nameField(other).fill(theirs);
+    await expect.poll(() => draftKeys(other), { timeout: 20_000 }).toHaveLength(1);
+    await nameField(page).fill(`${stored} první okno`);
+    await expect.poll(() => draftKeys(page), { timeout: 20_000 }).toHaveLength(2);
+    await page.getByRole('button', { name: t.bar.saveDraft, exact: true }).click();
+    await expect(page).toHaveURL(new RegExp(`/quizzes/${own.id}$`));
+    await expect.poll(() => draftKeys(page)).toHaveLength(1);
+    await other.reload();
+    await settle(other);
+    await expect(other.getByText(t.localDraft.outdated)).toBeVisible({ timeout: 30_000 });
+    await other.getByRole('button', { name: t.localDraft.restore }).click();
+    await expect(nameField(other)).toHaveValue(theirs);
+  },
+);
+
+test(
   'leaving with changes offers Uložit koncept, which saves and goes on (NAV-006)',
   { tag: '@stack' },
   async ({ page }) => {

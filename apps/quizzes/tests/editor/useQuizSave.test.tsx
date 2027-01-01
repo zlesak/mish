@@ -10,7 +10,7 @@ import type { LostSave, OpenCreate } from '@mish/api-client';
 import type { QuizInput, QuizWithAnswers } from '@mish/api-client/quizzes';
 import { SessionUserChangedError } from '@mish/auth';
 import { I18nextProvider, type I18n } from '@mish/i18n';
-import { draftKey, type DraftStore } from '@mish/ui/local-draft';
+import { draftKey, type DraftRecord, type DraftStore } from '@mish/ui/local-draft';
 import { showToast } from '@mish/ui/toast';
 import { fromQuiz } from '../../src/editor/draft';
 import type { ReloadResult } from '../../src/editor/saveState';
@@ -33,6 +33,12 @@ vi.mock('@mish/ui/local-draft', async (importOriginal) => {
   drafts.renew();
   return { ...actual, useLocalDraft: (o: object) => actual.useLocalDraft({ ...o, store: drafts.store! } as never) };
 });
+
+/** The copy this page wrote for an item: under a key of its own (#1080). */
+const written = (key: string) =>
+  [...(drafts.store as DraftStore & { data: Map<string, DraftRecord> }).data].find(([at]) =>
+    at.startsWith(`${key}~@`),
+  )?.[1];
 
 const question = (questionId: string) => ({
   questionId,
@@ -363,7 +369,7 @@ describe('the copy kept in the browser', () => {
     await rename(current, 'Moje');
     await run(current, 'publish');
     expect(current.save.state.conflict).toMatchObject({ about: 'publish' });
-    expect(await drafts.store!.get(key)).toMatchObject({ kept: true, body: { name: 'Moje' } });
+    expect(written(key)).toMatchObject({ kept: true, body: { name: 'Moje' } });
   });
 
   it('a quiz deleted before its publish takes the offered text with it', async () => {

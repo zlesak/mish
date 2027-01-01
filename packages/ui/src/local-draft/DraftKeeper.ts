@@ -4,16 +4,21 @@
 // Writing is `open`, `paused` (while an offer is looked for or restored) or `closed` (the editor saved; for good).
 // An edit is counted apart from a stored one, so a write that was refused or failed is made again on leaving.
 import {
+  isParked,
+  isWritten,
   keptAt,
   parkedKey,
   planKeep,
   planSetAside,
+  planSpare,
   restoreWrites,
   same,
   textReplaced,
   type Equals,
   type Offered,
   type SavedAs,
+  type SpareInput,
+  windowKey,
 } from './decisions';
 import {
   draftKey,
@@ -72,7 +77,7 @@ export type DraftPeers = Set<DraftListener>;
 const pagePeers: DraftPeers = new Set();
 
 /** This page load. */
-const PAGE = `${Date.now()}-${Math.random()}`;
+export const PAGE = `${Date.now()}-${Math.random()}`;
 
 /** Whose draft a call is about: as the render it comes from had it, which may be older than the latest one. */
 export interface DraftOwner {
@@ -135,10 +140,12 @@ export class DraftKeeper<T> {
   /** The text the form started from, or last restored: offering it again would go round. */
   private taken: unknown;
   private restoring = false;
-  /** The offered record could not be set aside and is still under the key: nothing is written over it. */
+  /** An offered record could not be set aside and is where this window writes: nothing is written over it. */
   private held = false;
   /** When the editor was left; undefined while it is open. */
   private leftAt: number | undefined;
+  /** What the last save sent, and the server's copy it was sent over. */
+  private sent: SpareInput['sent'] | undefined;
   /** A `keep` of a saved text failed: the moved record may be all there is of it, so `clear` leaves it. */
   private unkept = false;
 
@@ -192,10 +199,18 @@ export class DraftKeeper<T> {
 
   /** Before a save is sent (#715): the text it sends is stored at once, not at the next due write. */
   writeNow(owner: DraftOwner, body: unknown) {
-    if (!this.inputs?.dirty) return;
+    if (!this.inputs) return;
+    this.sent = { body, server: this.inputs.server };
+    // Now, not only once the save has worked: an editor that stays, or was left, clears nothing (#1080).
+    if (owner.key) void this.settle(owner.key, false);
+    if (!this.inputs.dirty) return;
     this.body = body;
     this.edit++;
     void this.write(owner.key);
+  }
+
+  private slot(key: string) {
+    return windowKey(key, this.page);
   }
 
   private time() {
@@ -248,7 +263,7 @@ export class DraftKeeper<T> {
       this.hasRecord = true;
       this.wroteAt = this.time();
       this.written.add(this.wroteAt);
-      await store.put(key, {
+      await store.put(this.slot(key), {
         baseVersion: server?.version ?? null,
         savedAt: this.wroteAt,
         body: this.body,
@@ -282,7 +297,7 @@ export class DraftKeeper<T> {
       this.storedEdit = this.edit;
       if (this.hasRecord && this.writing === 'open') {
         this.hasRecord = false;
-        void this.remove(key);
+        void this.remove(this.slot(key));
       }
       return;
     }
@@ -305,7 +320,7 @@ export class DraftKeeper<T> {
     if (before.key !== now.key) {
       // Only the record of "new" moves.
       if (before.key !== draftKey(now.sub, this.inputs.kind)) return;
-      void this.store.delete(before.key);
+      void this.remove(this.slot(before.key));
       void this.removeParked(before.key);
     }
     this.setPaused(false);
@@ -325,21 +340,23 @@ export class DraftKeeper<T> {
     void this.lookForOffers(store, check, check.key);
   }
 
-  /** Purges old records, sets the record to offer aside, then lists what waits for an answer. */
+  /** Purges old records, sets the records to offer aside, then lists what waits for an answer. */
   private async lookForOffers(store: DraftStore, check: Check, key: string) {
     const now = this.time();
     this.wroteAt ||= now;
     await purgeDrafts(store, { now });
-    // A record that could not be set aside: offered where it is, and nothing is written over it.
-    let held: Offered | undefined;
+    // Records that could not be set aside: offered where they are.
+    const held: Offered[] = [];
     try {
-      const seen = check.offerEnabled ? await store.get(key) : undefined;
-      if (check.cancelled) return;
-      if (seen) await this.parkStored(store, { key, time: seen.savedAt }, (found) => (held = found));
-      held = undefined;
+      const written = check.offerEnabled ? (await store.keys()).filter((at) => isWritten(key, at)) : [];
+      for (const from of written) {
+        if (check.cancelled) return;
+        await this.parkStored(store, check, { key, from }, held);
+      }
     } catch (error) {
       logDraftFailure('read', error);
     }
+    if (check.cancelled) return;
     try {
       const found = await this.listParked(store, key, held);
       if (check.cancelled) return;
@@ -348,33 +365,41 @@ export class DraftKeeper<T> {
       logDraftFailure('read', error);
     }
     if (check.cancelled) return;
-    this.held = held !== undefined;
-    if (!held) this.resume(key);
+    this.held = held.some((o) => o.at === this.slot(key));
+    if (!this.held) this.resume(key);
   }
 
   /**
-   * Sets the record under the key aside, read again with the write: another tab may have written in between. Under the
-   * first time from the record's own on where no other text is parked.
+   * Sets a written record aside, read again with the write: its window may have written in between. Under the first time
+   * from the record's own on where no other text is parked.
    */
-  private async parkStored(store: DraftStore, from: { key: string; time: number }, holds: (found: Offered) => void) {
-    const { key } = from;
-    for (let time: number | undefined = from.time; time !== undefined;) {
-      const at: number = time;
-      time = undefined;
-      await store.change([key, parkedKey(key, at)], ([record, there]) => {
-        const { server, start } = this.inputs;
-        const plan = planSetAside({ key, time: at, record, there, server, start, equals: this.equals });
-        time = plan.again;
-        if (plan.held) holds(plan.held);
-        return plan.writes;
-      });
+  private async parkStored(store: DraftStore, check: Check, at: { key: string; from: string }, held: Offered[]) {
+    const { key, from } = at;
+    let holds: Offered | undefined;
+    try {
+      let time = (await store.get(from))?.savedAt;
+      if (check.cancelled) return;
+      while (time !== undefined) {
+        const under: number = time;
+        time = undefined;
+        await store.change([from, parkedKey(key, under)], ([record, there]) => {
+          const { server, start } = this.inputs;
+          const plan = planSetAside({ key, from, time: under, record, there, server, start, equals: this.equals });
+          time = plan.again;
+          holds = plan.held;
+          return plan.writes;
+        });
+      }
+    } catch (error) {
+      logDraftFailure('read', error);
+      if (holds) held.push(holds);
     }
   }
 
-  private async listParked(store: DraftStore, key: string, held: Offered | undefined) {
-    const found: Offered[] = held ? [held] : [];
+  private async listParked(store: DraftStore, key: string, held: Offered[]) {
+    const found = [...held];
     for (const [at, record] of await store.entries()) {
-      if (!at.startsWith(`${key}~`)) continue;
+      if (!isParked(key, at)) continue;
       if (this.equals(record.body, this.inputs.start)) await store.delete(at);
       // Not the text the form has just been given, nor one that "Obnovit" replaced on this page.
       else if (record.shelvedOn !== this.page && !this.equals(record.body, this.taken)) found.push({ at, record });
@@ -384,7 +409,8 @@ export class DraftKeeper<T> {
 
   /** A save that was still running when this editor opened has worked: its text is no longer on offer. */
   private readonly peerChanged: DraftListener = (at, record) => {
-    if (at === this.owner.key && !record) this.resume(this.owner.key);
+    const { key } = this.owner;
+    if (key && at === this.slot(key) && !record) this.resume(key);
     const { offers } = this.shown;
     this.showOffers(record ? offers.map((o) => (o.at === at ? { at, record } : o)) : offers.filter((o) => o.at !== at));
   };
@@ -412,15 +438,48 @@ export class DraftKeeper<T> {
     }
   }
 
-  /** Removes what is set aside to be offered: this editor's own texts, or with `all` every one. */
-  private async removeParked(of: string, all = false) {
+  /** Removes this editor's own texts that are set aside to be offered. */
+  private async removeParked(of: string) {
     const { store } = this;
     if (!store) return;
     try {
       for (const at of await store.keys()) {
-        if (!at.startsWith(`${of}~`)) continue;
+        if (!isParked(of, at)) continue;
         const own = this.written.has(Number(at.slice(of.length + 1))) && !this.setAside.has(at);
-        if (all || own) await this.remove(at);
+        if (own) await this.remove(at);
+      }
+    } catch (error) {
+      logDraftFailure('delete', error);
+    }
+  }
+
+  /** The copies that are not where this window writes: see `planSpare`; `saved` when the save has worked. */
+  private async settle(key: string, saved: boolean) {
+    const { store, sent } = this;
+    if (!store || !sent) return;
+    const { equals } = this;
+    try {
+      for (const at of await store.keys()) {
+        const written = isWritten(key, at);
+        if (at === this.slot(key) || !(written || isParked(key, at))) continue;
+        let gone = false;
+        await store.change([at], ([record]) => {
+          const writes = planSpare({ at, record, written, sent, saved, equals });
+          gone = writes.some(([, next]) => !next);
+          return writes;
+        });
+        if (gone) this.tell(at);
+      }
+    } catch (error) {
+      logDraftFailure('delete', error);
+    }
+  }
+
+  /** The content was replaced, or the item is gone: every copy of it goes, whoever wrote it. */
+  private async removeAll(key: string) {
+    try {
+      for (const at of (await this.store?.keys()) ?? []) {
+        if (at === key || at.startsWith(`${key}~`)) await this.remove(at, isWritten(key, at) ? this.leftAt : undefined);
       }
     } catch (error) {
       logDraftFailure('delete', error);
@@ -428,12 +487,13 @@ export class DraftKeeper<T> {
   }
 
   /** Removes the moved record if this editor wrote it; one of another tab stays. */
-  private async removeMoved(at: string) {
+  private async removeMoved(key: string) {
+    const at = this.slot(key);
     try {
       await this.store?.change([at], ([record]) =>
         record && this.written.has(record.savedAt) ? [[at, undefined]] : [],
       );
-      await this.removeParked(at);
+      await this.removeParked(key);
     } catch (error) {
       logDraftFailure('delete', error);
     }
@@ -462,7 +522,8 @@ export class DraftKeeper<T> {
       time,
       page: this.page,
     });
-    const overHeld = this.held && at !== key;
+    const slot = this.slot(key);
+    const overHeld = this.held && at !== slot;
     const give = () => {
       this.storedEdit = this.edit;
       this.setPaused(false);
@@ -478,10 +539,10 @@ export class DraftKeeper<T> {
     this.cancelDue();
     // In one transaction: the offered text replaces the typed one only once that one is stored beside it.
     void store
-      .change([key], ([there]) => {
+      .change([slot], ([there]) => {
         // A record that could not be set aside, or a text another tab has written meanwhile: not written over.
         const other = there && (overHeld || this.writtenElsewhere(there, equals, record)) ? there : undefined;
-        return restoreWrites({ key, offered, next, time, other });
+        return restoreWrites({ key, slot, offered, next, time, other });
       })
       .then(
         () => {
@@ -513,7 +574,7 @@ export class DraftKeeper<T> {
   /** "Zahodit". */
   discard(owner: DraftOwner, offered: Offered | undefined) {
     if (!offered) return;
-    if (offered.at === owner.key) {
+    if (owner.key && offered.at === this.slot(owner.key)) {
       this.held = false;
       this.resume(owner.key);
     }
@@ -527,8 +588,10 @@ export class DraftKeeper<T> {
     this.cancelDue();
     const { key } = owner;
     if (!key) return;
-    void this.remove(key, this.leftAt);
-    void this.removeParked(key, offered);
+    void this.remove(this.slot(key), this.leftAt);
+    void this.removeParked(key);
+    // Without a save (the person leaves unsaved work) only this window's own goes.
+    void (offered ? this.removeAll(key) : this.settle(key, true));
     const moved = this.latestKey(owner)!;
     if (moved !== key && !this.unkept) void this.removeMoved(moved);
   }
@@ -549,7 +612,7 @@ export class DraftKeeper<T> {
     if (!store || !key || !own || this.writing === 'closed' || !dirty) return false;
     try {
       if (!saved && !left) {
-        const held = await store.get(key);
+        const held = await store.get(this.slot(key));
         if (held && held.savedAt > this.wroteAt && !same(held.body, this.body)) return false;
         return this.write(key, true);
       }
@@ -561,16 +624,18 @@ export class DraftKeeper<T> {
     }
   }
 
-  private async moveKept(store: DraftStore, own: string, saved: SavedAs | undefined) {
+  private async moveKept(store: DraftStore, key: string, saved: SavedAs | undefined) {
     // As the editor was when `keep` was called.
     const left = this.leftAt !== undefined;
     const now = this.inputs.now ?? Date.now;
-    const to = saved ? draftKey(this.inputs.sub, this.inputs.kind, saved.id) : own;
-    const aside = parkedKey(own, this.wroteAt);
+    const base = saved ? draftKey(this.inputs.sub, this.inputs.kind, saved.id) : key;
+    const own = this.slot(key);
+    const to = this.slot(base);
+    const aside = parkedKey(key, this.wroteAt);
     let stored: ReturnType<typeof planKeep>['stored'];
     await store.change([own, aside, to], (records) => {
       const { isForeign } = this;
-      const plan = planKeep({ own, aside, to, records, body: this.body, left, saved, now, isForeign });
+      const plan = planKeep({ own, aside, to, base, records, body: this.body, left, saved, now, isForeign });
       stored = plan.stored;
       return plan.writes;
     });
