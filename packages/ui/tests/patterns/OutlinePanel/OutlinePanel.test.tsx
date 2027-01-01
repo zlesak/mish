@@ -3,6 +3,7 @@ import { cleanup, render, screen, waitFor, within } from '@testing-library/react
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { LazyDialog } from '../../../src/entries/notification';
 import { OutlinePanel } from '../../../src/entries/outline-panel';
 
 function Example() {
@@ -15,6 +16,7 @@ function Example() {
       open={open}
       onOpenChange={setOpen}
       head={<button type="button">Model</button>}
+      dialog={LazyDialog}
     >
       <button type="button">1. Hlavice</button>
     </OutlinePanel>

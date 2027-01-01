@@ -7,6 +7,7 @@ import { ALT_ARROWS, altArrow, startDrag } from '@mish/remote-kit/drag-order';
 import { ModelThumb } from '@mish/remote-kit/model-thumb';
 import { MoreMenu } from '@mish/remote-kit/more-menu';
 import { Button } from '@mish/ui/button';
+import { LazyDialog } from '@mish/ui/notification';
 import { OutlinePanel, useNarrowOutline } from '@mish/ui/outline-panel';
 import { ViewSwitch } from '@mish/ui/view-switch';
 import type { ContentEditorProps } from '../adapter';
@@ -196,6 +197,7 @@ export default function PartsList({
       open={open}
       onOpenChange={onOpenChange}
       head={head}
+      dialog={LazyDialog}
     >
       <ViewSwitch
         label={t('editor.parts.view')}

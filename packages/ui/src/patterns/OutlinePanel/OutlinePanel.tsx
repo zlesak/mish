@@ -1,5 +1,5 @@
 import { useSyncExternalStore, type ReactNode } from 'react';
-import { LazyDialog } from '../LazySection/LazyDialog';
+import type { LazyDialog } from '../LazySection/LazyDialog';
 import styles from './OutlinePanel.module.css';
 
 /** Narrower than this, the outline is a panel one press away (the same width as in OutlinePanel.module.css). */
@@ -27,13 +27,19 @@ export interface OutlinePanelProps {
   /** What stands above the outline at every width, never in the panel. */
   head?: ReactNode;
   children: ReactNode;
+  /**
+   * `LazyDialog` of `@mish/ui/notification`, from the caller: imported here it would split that entry's code into more
+   * files, which every listing loads.
+   */
+  dialog: typeof LazyDialog;
 }
 
 /**
  * The outline of an editor: a column beside what is written, always in sight in a wide window, and a panel one press away
  * in a narrow one (the focus goes in and comes back to the button).
  */
-export function OutlinePanel({ title, summary, closeLabel, open, onOpenChange, head, children }: OutlinePanelProps) {
+export function OutlinePanel(props: OutlinePanelProps) {
+  const { title, summary, closeLabel, open, onOpenChange, head, children, dialog: Dialog } = props;
   const narrow = useNarrowOutline();
   return (
     <div className={styles.outline}>
@@ -55,9 +61,9 @@ export function OutlinePanel({ title, summary, closeLabel, open, onOpenChange, h
             <span className={styles.sign} aria-hidden="true" />
             <span className={styles.summary}>{summary}</span>
           </button>
-          <LazyDialog title={title} closeLabel={closeLabel} placement="sheet" isOpen={open} onOpenChange={onOpenChange}>
+          <Dialog title={title} closeLabel={closeLabel} placement="sheet" isOpen={open} onOpenChange={onOpenChange}>
             <div className={styles.panel}>{children}</div>
-          </LazyDialog>
+          </Dialog>
         </>
       ) : (
         <>
