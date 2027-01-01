@@ -2,6 +2,7 @@
 // (AR-03, AR-06). `chapters` imports `courses` (group membership for chapter access), so `courses` cannot import
 // `chapters`; it reads chapters through this port, which `chapters` provides app-wide (CourseChaptersModule).
 import type { Principal } from '@mish/service-kit';
+import type { LossGrant } from '../../shared/access-loss';
 
 export interface CourseChapterFacts {
   readonly id: string;
@@ -10,6 +11,13 @@ export interface CourseChapterFacts {
   readonly ownerId: string | null;
   /** ADR 0010 R99: the teachers with a right to the chapter (`share` or `edit`); a course grant of theirs reaches it. */
   readonly collaboratorIds: readonly string[];
+  /** The chapter's access grants; only when asked for. */
+  readonly grants?: readonly CourseChapterGrant[];
+}
+
+/** One grant of a chapter as courses need it (CRS-045, CRS-048): `courseId` of an inherited one, else null. */
+export interface CourseChapterGrant extends LossGrant {
+  readonly courseId: string | null;
 }
 
 /**
@@ -28,6 +36,9 @@ export abstract class CourseChapterDirectory {
     ids: readonly string[],
     groupIdsOf: () => Promise<readonly string[]>,
   ): Promise<ReadonlySet<string>>;
-  /** Name, state, owner and collaborators of the existing chapters among `ids` (any state, no authorization). */
-  abstract chapterFacts(ids: readonly string[]): Promise<ReadonlyMap<string, CourseChapterFacts>>;
+  /**
+   * Name, state, owner and collaborators of the existing chapters among `ids` (any state, no authorization), and with
+   * `withGrants` their access grants.
+   */
+  abstract chapterFacts(ids: readonly string[], withGrants?: boolean): Promise<ReadonlyMap<string, CourseChapterFacts>>;
 }

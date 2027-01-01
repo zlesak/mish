@@ -18,10 +18,11 @@ import {
   TransactionAbort,
   versionProblem,
 } from '@mish/service-kit';
+import { lossFrom, planLoss } from '../../shared/access-loss';
 import { listSort } from '../../shared/list-query';
 import { actionFilter } from '../../shared/action-filter';
 import { filterUses } from '../../shared/compile-filter';
-import { parseGrantInput, sameGrant, type AccessGrantInput } from '../../shared/grant-input';
+import { grantActive, parseGrantInput, sameGrant, type AccessGrantInput } from '../../shared/grant-input';
 import { literalRegex } from '../../shared/query-text';
 import { UsersPublicApi } from '../users';
 import { courseReadFilter, visibleTo, type CourseWriteCheck } from './access';
@@ -37,6 +38,7 @@ import {
   type CourseDocument,
   type CourseGrantDocument,
   type CourseGrantView,
+  type CourseImpactView,
   type CourseInput,
   type CourseListQuery,
   type CourseOwnerView,
@@ -176,9 +178,11 @@ export class CoursesService {
   ): Promise<CourseView> {
     const [readable, facts, owners] = await Promise.all([
       known ?? this.readable(principal, doc.chapterIds),
-      this.chapters.chapterFacts(doc.chapterIds),
+      // CRS-045: the chapters' grants are for the editor, so only for those who may edit the course.
+      this.chapters.chapterFacts(doc.chapterIds, withOwners),
       withOwners ? this.ownerViews(doc.ownerIds) : undefined,
     ]);
+    const now = new Date();
     const staff = principal.roles.has('teacher') || principal.roles.has('admin');
     const chapters = doc.chapterIds.flatMap((id): CourseChapterView[] => {
       const f = facts.get(id);
@@ -189,12 +193,47 @@ export class CoursesService {
           name: f.name,
           state: f.state,
           accessible: true,
+          ...(f.grants === undefined
+            ? {}
+            : { otherAccess: f.grants.some((g) => g.courseId !== doc._id && grantActive(g, now)) }),
           ...(staff ? { grantingOwnerIds: doc.ownerIds.filter((o) => reachedBy(o, f)) } : {}),
         },
       ];
     });
     const shown = new Set(chapters.map((c) => c.chapterId));
     return toCourseView(doc, shown, chapters, owners);
+  }
+
+  /**
+   * getCourseImpact (CRS-048): what students lose when the course is deleted, or `chapterId` leaves it: the students who
+   * open a published chapter through this course now and through nothing else. Counts only.
+   */
+  async impact(doc: CourseDocument, chapterId?: string): Promise<Result<CourseImpactView, AppError>> {
+    if (chapterId !== undefined && !doc.chapterIds.includes(chapterId)) return err({ code: 'NOT_FOUND' });
+    const ids = chapterId === undefined ? doc.chapterIds : [chapterId];
+    const facts = await this.chapters.chapterFacts(ids, true);
+    const published = ids.filter((id) => facts.get(id)?.state === 'published');
+    const plan = planLoss(
+      published.map((id) => {
+        const grants = facts.get(id)!.grants ?? [];
+        return {
+          lost: grants.filter((g) => g.courseId === doc._id),
+          kept: grants.filter((g) => g.courseId !== doc._id),
+        };
+      }),
+      new Date(),
+    );
+    const count = await this.groups.countLosing(plan.targets);
+    return ok({
+      students: count.students,
+      everyone: plan.everyone.size > 0,
+      from: lossFrom(plan, count.students),
+      chapters: published.flatMap((id, key) => {
+        const students = count.perKey.get(key) ?? 0;
+        const everyone = plan.everyone.has(key);
+        return students === 0 && !everyone ? [] : [{ chapterId: id, students, everyone }];
+      }),
+    });
   }
 
   /** The owners with their display names only (CRS-033, like `userName` of a chapter grant, CRS-022). */
