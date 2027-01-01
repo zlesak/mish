@@ -597,7 +597,9 @@ describe('creating a quiz (#90)', () => {
     expect(document.activeElement?.textContent).toContain(t('card.label', { n: 2 }));
     await fromMenu(u, 2, t('card.remove'));
     expect(document.activeElement?.textContent).toContain(t('card.label', { n: 1 }));
-    expect(screen.getAllByText(t('announce.removed', { n: 2 })).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(`${t('announce.removed', { n: 2 })} ${t('announce.wayBack')}`).length).toBeGreaterThan(
+      0,
+    );
   });
 
   it('a question moves from its menu and with Alt+arrows, and keeps the keyboard', async () => {
@@ -3535,6 +3537,76 @@ describe('the outline (QZ-052)', () => {
     expect(texts()[0]!.value).toBe(`${second.questionText} Víc.`);
   });
 
+  it('a deletion from a card of a wide window says where its way back is', async () => {
+    await two();
+    const u = user();
+    await u.click(row(2));
+    await fromMenu(u, 2, t('card.remove'));
+    await waitFor(() =>
+      expect(screen.getByText(`${t('announce.removed', { n: 2 })} ${t('announce.wayBack')}`)).toBeTruthy(),
+    );
+    expect(document.activeElement?.tagName).toBe('H3');
+  });
+
+  it('the choice of one question at a time is stored again', async () => {
+    await two();
+    const u = user();
+    await u.click(screen.getByRole('button', { name: t('outline.whole') }));
+    await u.click(screen.getByRole('button', { name: t('outline.byQuestion') }));
+    expect(window.localStorage.getItem('mish.quizzes.editorWhole')).toBe('0');
+  });
+
+  it('a finding about the name or a setting leads from a question to the settings', async () => {
+    await openStored(storedQuiz([single], { name: '' }));
+    const u = user();
+    await u.click(row(1));
+    expect(name()).toBeNull();
+    await u.click(screen.getByRole('button', { name: t('check.todo.name') }));
+    await waitFor(() => expect(document.activeElement).toBe(name()));
+  });
+
+  it('"Zahodit" leads from a question to the name', async () => {
+    await drafts.store!.put('alice-sub:quiz:q1', {
+      baseVersion: 3,
+      savedAt: Date.now() + 1000,
+      body: { ...fromQuiz(storedQuiz([single]) as never), name: 'Rozepsaný kvíz' },
+    });
+    await openStored();
+    const u = user();
+    const discard = await screen.findByRole('button', { name: t('localDraft.discard') });
+    await u.click(row(1));
+    expect(name()).toBeNull();
+    await u.click(discard);
+    await waitFor(() => expect(document.activeElement).toBe(name()));
+  });
+
+  it('where a fault and a warning meet, the row is marked with the fault', async () => {
+    await openStored(
+      storedQuiz([
+        {
+          questionId: 'k9',
+          type: 'TEXTURE_CLICK',
+          questionText: 'Kde?',
+          points: 1,
+          modelId: 'm2',
+          textureId: 't1',
+          key: { type: 'TEXTURE_CLICK', areaId: 'a-pol' },
+        },
+      ]),
+    );
+    // The model is a draft: a warning of the editor's own check. The server's refusal of the text is a fault.
+    await waitFor(() => expect(within(row(1)).getByRole('img').getAttribute('aria-label')).toBe(t('outline.warning')));
+    replies.update = () => problem(422, 'VALIDATION_FAILED', [{ pointer: '/questions/0/questionText', code: 'X' }]);
+    await user().click(screen.getByRole('button', { name: t('bar.saveDraft') }));
+    await waitFor(() => expect(within(row(1)).getByRole('img').getAttribute('aria-label')).toBe(t('outline.fault')));
+  });
+
+  it('a quiz with 100 questions takes no more', async () => {
+    const many = Array.from({ length: 100 }, (_, i) => ({ ...single, questionId: `n${i}` }));
+    await openStored(storedQuiz(many));
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: t('questions.add.button') }).disabled).toBe(true);
+  }, 30_000);
+
   it('the page moves to the chosen part only when its top is out of sight', async () => {
     await two();
     const u = user();
@@ -3564,7 +3636,7 @@ describe('the outline (QZ-052)', () => {
     expect(texts().map((e) => e.value)).toEqual([second.questionText]);
   });
 
-  it('adds, copies, moves and deletes from the outline; the way back stands at the row until the next change', async () => {
+  it('adds, copies, moves and deletes from the outline; the way back stands at the row', async () => {
     await two();
     const u = user();
     await addQuestion(t('questions.types.OPEN_TEXT'));
@@ -3597,9 +3669,14 @@ describe('the outline (QZ-052)', () => {
 
     await fromRow(3, t('card.remove'));
     await u.click(row(0));
-    // Choosing is no change: the way back stays until something is written.
-    expect(screen.getByRole('button', { name: t('questions.undo') })).toBeTruthy();
+    // Typing does not take the way back away (a deletion asks nothing), and what was typed stays.
     enter(name()!, '!');
+    await u.click(screen.getByRole('button', { name: t('questions.undo') }));
+    expect(order()).toEqual(before);
+    await u.click(row(0));
+    expect((name() as HTMLInputElement).value).toBe('Kosti stehna!');
+    await fromRow(3, t('card.remove'));
+    await addQuestion(t('questions.types.OPEN_TEXT'));
     expect(screen.queryByRole('button', { name: t('questions.undo') })).toBeNull();
   });
 
@@ -3654,6 +3731,10 @@ describe('the outline (QZ-052)', () => {
       // A heading, not a field: a phone's keyboard does not open by itself.
       await waitFor(() => expect(document.activeElement?.tagName).toBe('H3'));
       expect(document.activeElement?.textContent).toContain(t('card.label', { n: 2 }));
+      // The button that opens the panel again says the totals too, where a question is chosen.
+      expect(toggle().textContent).toContain(
+        `${t('card.label', { n: 2 })} · ${t('outline.questions', { count: 2 })} · ${t('outline.points', { points: 3 })}`,
+      );
     });
 
     it('a deletion is taken back in the panel, or by the text once the panel is closed', async () => {

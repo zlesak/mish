@@ -34,6 +34,7 @@ export interface OutlineProps {
   >;
   /** What the summary of the quiz says: how many questions and points. */
   counts: string;
+  points: number;
   whole: boolean;
   onWholeChange: (whole: boolean) => void;
   narrow: boolean;
@@ -164,10 +165,17 @@ export function Outline(props: OutlineProps) {
       </li>,
     );
 
+  const count = t('outline.questions', { count: total });
+  // The points beside a question's short name only: with the settings' name the line does not fit a phone of 320 px.
+  const summary =
+    at < 0
+      ? `${t('basics.title')} · ${count}`
+      : `${t('card.label', { n: at + 1 })} · ${count} · ${t('outline.points', { points: props.points })}`;
+
   return (
     <OutlinePanel
       title={t('outline.title')}
-      summary={`${at < 0 ? t('basics.title') : t('card.label', { n: at + 1 })} · ${t('outline.questions', { count: total })}`}
+      summary={summary}
       closeLabel={t('common:lazyFailed.close')}
       open={isOpen}
       onOpenChange={onOpenChange}

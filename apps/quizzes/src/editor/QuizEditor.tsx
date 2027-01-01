@@ -136,7 +136,7 @@ function QuizEditorForm(props: FormProps) {
   const publish = conflict?.about === 'publish' ? conflict : undefined;
   const write = conflict?.about === 'write' ? conflict : undefined;
   const { rootRef, blockedRef, publishFailedRef, reloadedRef, restoredRef, reloadFailedRef, ...focus } = useEditorFocus(
-    { form, save, arriveAt, reloaded: reloaded === true, restored: restored !== undefined, whole },
+    { form, save, arriveAt, reloaded: reloaded === true, restored: restored !== undefined, whole, narrow },
   );
 
   // ---- what the form shows ----
@@ -337,6 +337,7 @@ function QuizEditorForm(props: FormProps) {
               models={data.models}
               actions={focus}
               counts={counts}
+              points={totalPoints(draft)}
               whole={whole}
               onWholeChange={(next) => {
                 setWhole(next);

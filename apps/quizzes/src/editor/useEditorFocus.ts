@@ -36,9 +36,11 @@ export interface EditorFocusInput {
   restored: boolean;
   /** Every question is on the page, not only the chosen one. */
   whole: boolean;
+  /** The outline stands in a panel: the way back of a deletion is beside the content, not in the outline. */
+  narrow: boolean;
 }
 
-export function useEditorFocus({ form, save, arriveAt, reloaded, restored, whole }: EditorFocusInput) {
+export function useEditorFocus({ form, save, arriveAt, reloaded, restored, whole, narrow }: EditorFocusInput) {
   const { t } = useTranslation('quiz-editor');
   const { draft } = form;
   const [announcement, setAnnouncement] = useState('');
@@ -137,7 +139,9 @@ export function useEditorFocus({ form, save, arriveAt, reloaded, restored, whole
   function removeQuestion(index: number, place: Place) {
     const left = draft.questions.length - 1;
     form.removeQuestion(index);
-    setAnnouncement(t('announce.removed', { n: index + 1 }));
+    const said = t('announce.removed', { n: index + 1 });
+    // From a card of a wide window the keyboard goes on in the content; the way back is in the outline only.
+    setAnnouncement(place === 'card' && !narrow ? `${said} ${t('announce.wayBack')}` : said);
     // The row that was pressed is gone: its way back takes the keyboard. From the card it goes to the neighbour.
     setFocus(
       place === 'row'

@@ -337,6 +337,7 @@
     "discard": "Zahodit"
   },
   "announce": {
+    "wayBack": "Vrátit zpět je v osnově.",
     "added": "Otázka {n, number} přidána.",
     "removed": "Otázka {n, number} smazána.",
     "moved": "Otázka přesunuta na pozici {n, number} z {total, number}.",

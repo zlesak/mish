@@ -7,7 +7,7 @@ import { emptyDraft, fromQuiz, move, without, withStoredIds, type Draft, type Dr
 /** Most 3D scenes alive at once: each is a WebGL context, and a browser gives a page only a handful. */
 const MAX_SCENES = 2;
 
-/** The last move or deletion, which "Vrátit zpět" takes back until the next change of the draft. */
+/** The last move or deletion, which "Vrátit zpět" takes back until a save, an addition, a copy or a newer one. */
 export type Undo =
   { kind: 'moved'; uid: string; from: number } | { kind: 'removed'; question: DraftQuestion; index: number };
 
@@ -70,7 +70,6 @@ const changed = (state: QuizDraftState, changes: Partial<Draft>): QuizDraftState
   ...state,
   draft: { ...state.draft, ...changes },
   refused: [],
-  undo: null,
 });
 
 export function quizDraftReducer(state: QuizDraftState, action: QuizDraftAction): QuizDraftState {
@@ -81,7 +80,12 @@ export function quizDraftReducer(state: QuizDraftState, action: QuizDraftAction)
     case 'questionChanged':
       return changed(state, { questions: questions.map((q) => (q.uid === action.uid ? action.question : q)) });
     case 'questionAdded':
-      return { ...changed(state, { questions: [...questions, action.question] }), current: action.question.uid };
+      // The way back goes with a save, an addition, a copy and a newer move or deletion; typing keeps it (QZ-052).
+      return {
+        ...changed(state, { questions: [...questions, action.question] }),
+        current: action.question.uid,
+        undo: null,
+      };
     case 'questionRemoved': {
       const left = without(questions, action.index);
       const question = questions[action.index]!;
@@ -98,6 +102,7 @@ export function quizDraftReducer(state: QuizDraftState, action: QuizDraftAction)
       return {
         ...changed(state, { questions: [...questions.slice(0, after), action.copy, ...questions.slice(after)] }),
         current: action.copy.uid,
+        undo: null,
       };
     }
     case 'questionMoved': {
@@ -112,10 +117,10 @@ export function quizDraftReducer(state: QuizDraftState, action: QuizDraftAction)
       if (!undo) return state;
       if (undo.kind === 'moved') {
         const at = questions.findIndex((q) => q.uid === undo.uid);
-        return changed(state, { questions: move(questions, at, undo.from) });
+        return { ...changed(state, { questions: move(questions, at, undo.from) }), undo: null };
       }
       const back = [...questions.slice(0, undo.index), undo.question, ...questions.slice(undo.index)];
-      return { ...changed(state, { questions: back }), current: undo.question.uid };
+      return { ...changed(state, { questions: back }), current: undo.question.uid, undo: null };
     }
     case 'modelChosen': {
       const { uid, model } = action;
@@ -157,6 +162,6 @@ export function quizDraftReducer(state: QuizDraftState, action: QuizDraftAction)
         undo: null,
       };
     case 'olderCreateFound':
-      return { ...state, initial: fromQuiz(action.quiz) };
+      return { ...state, initial: fromQuiz(action.quiz), undo: null };
   }
 }

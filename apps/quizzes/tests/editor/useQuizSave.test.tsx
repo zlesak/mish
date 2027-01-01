@@ -165,6 +165,7 @@ function editor(quiz?: QuizWithAnswers) {
       reloaded: false,
       restored: false,
       whole: true,
+      narrow: false,
     });
     useLayoutEffect(() => void Object.assign(current, { form, save, focus }));
     return (

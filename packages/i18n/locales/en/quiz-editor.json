@@ -337,6 +337,7 @@
     "discard": "Discard"
   },
   "announce": {
+    "wayBack": "Undo is in the outline.",
     "added": "Question {n, number} added.",
     "removed": "Question {n, number} deleted.",
     "moved": "Question moved to position {n, number} of {total, number}.",

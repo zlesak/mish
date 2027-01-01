@@ -113,16 +113,45 @@ describe('the chosen question and the way back (QZ-052)', () => {
     expect(after({ type: 'shown', uid: 'k1' }, { type: 'questionMoved', from: 0, to: 1 }).current).toBe('k1');
   });
 
-  it('takes back a move or a deletion until the next change of the draft', () => {
-    const moved = after({ type: 'questionMoved', from: 0, to: 1 });
-    expect(uids(quizDraftReducer(moved, { type: 'undone' }))).toEqual(['k1', 'k2']);
-    expect(quizDraftReducer(moved, { type: 'basicsChanged', changes: { name: 'Jiný' } }).undo).toBeNull();
+  it('keeps the way back through typing, settings and the choice of a model, and keeps what was typed since', () => {
+    const removed = after({ type: 'questionAdded', question: texture() }, { type: 'questionRemoved', index: 0 });
+    const later = (
+      [
+        { type: 'basicsChanged', changes: { name: 'Jiný' } },
+        { type: 'questionChanged', uid: 'k2', question: { ...removed.draft.questions[0]!, text: 'Dopsáno' } },
+        { type: 'modelChosen', uid: 't1', model: { id: 'm9', name: 'Koule' } },
+        { type: 'saveAsked' },
+        { type: 'shown', uid: 'k2' },
+      ] as const
+    ).reduce(quizDraftReducer, removed);
+    expect(later.undo).toBe(removed.undo);
+    const back = quizDraftReducer(later, { type: 'undone' });
+    expect([uids(back), back.current, back.undo]).toEqual([['k1', 'k2', 't1'], 'k1', null]);
+    expect([back.draft.name, back.draft.questions[1]!.text]).toEqual(['Jiný', 'Dopsáno']);
+  });
+
+  it('takes back a move after typing too', () => {
+    const moved = after(
+      { type: 'questionMoved', from: 0, to: 1 },
+      { type: 'basicsChanged', changes: { name: 'Jiný' } },
+    );
+    const back = quizDraftReducer(moved, { type: 'undone' });
+    expect([uids(back), back.draft.name]).toEqual([['k1', 'k2'], 'Jiný']);
+  });
+
+  it('ends the way back with a save, an addition, a copy, and starts anew with a newer move or deletion', () => {
     const removed = after({ type: 'questionRemoved', index: 0 });
-    const back = quizDraftReducer(removed, { type: 'undone' });
-    expect([uids(back), back.current, back.undo]).toEqual([['k1', 'k2'], 'k1', null]);
-    // Choosing another question is no change.
-    expect(quizDraftReducer(removed, { type: 'shown', uid: 'k2' }).undo).toBe(removed.undo);
-    expect(quizDraftReducer(removed, { type: 'questionAdded', question: texture() }).undo).toBeNull();
+    const ends = (action: QuizDraftAction) => quizDraftReducer(removed, action).undo;
+    const from = removed.draft;
+    const sent = toInput(from);
+    const saved = structuredClone({ ...stored, ...sent }) as QuizWithAnswers;
+    expect(ends({ type: 'savedAndStayed', from, sent, saved })).toBeNull();
+    expect(ends({ type: 'olderCreateFound', quiz: stored })).toBeNull();
+    expect(ends({ type: 'questionAdded', question: texture() })).toBeNull();
+    expect(ends({ type: 'questionDuplicated', index: 0, copy: { ...texture(), uid: 'c1' } })).toBeNull();
+    const two = after({ type: 'questionAdded', question: texture() }, { type: 'questionRemoved', index: 0 });
+    expect(quizDraftReducer(two, { type: 'questionMoved', from: 0, to: 1 }).undo).toMatchObject({ uid: 'k2' });
+    expect(quizDraftReducer(two, { type: 'questionRemoved', index: 0 }).undo).toMatchObject({ index: 0 });
   });
 });
 
