@@ -72,6 +72,7 @@ export function TextureBody({
   onToggleScene,
 }: TextureBodyProps) {
   const { t } = useTranslation('quiz-editor');
+  const n = Number(pointer.split('/')[2]) + 1;
   const detail = model?.status === 'ready' ? model.model : undefined;
   const textures = detail ? textureAreas(detail) : [];
   const texture = textures.find((x) => x.textureId === q.textureId);
@@ -81,8 +82,7 @@ export function TextureBody({
   const textureError = fail('textureId');
   // A stored texture or area the model has no more is said at once, not only after a refused save: the key stays as it
   // is until the author chooses another.
-  const lost = (code: 'TEXTURE_NOT_FOUND' | 'AREA_NOT_FOUND') =>
-    findingText(t, { code, params: { question: Number(pointer.split('/')[2]) + 1 } });
+  const lost = (code: 'TEXTURE_NOT_FOUND' | 'AREA_NOT_FOUND') => findingText(t, { code, params: { question: n } });
   const area = texture?.areas.find((a) => a.areaId === q.areaId);
   const textureShownError = textureError ?? (detail && q.textureId && !texture ? lost('TEXTURE_NOT_FOUND') : undefined);
   // Of a texture that is gone, only the texture is said (as Kontrola does).
@@ -119,7 +119,11 @@ export function TextureBody({
             <span className={styles.label}>{t('texture.model')}</span>
             <ModelControl
               id={changeId}
-              label={q.modelId ? t('texture.optionsOf', { name: name ?? t('common.unnamed') }) : t('texture.choose')}
+              label={
+                q.modelId
+                  ? t('texture.optionsOf', { name: name ?? t('common.unnamed'), n })
+                  : t('texture.chooseOf', { n })
+              }
               model={
                 q.modelId
                   ? { id: q.modelId, name: name ?? t('common.unnamed'), pictureId: detail?.pictureId }

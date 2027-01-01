@@ -517,7 +517,7 @@ describe('creating a quiz (#90)', () => {
       await addQuestion(t('questions.types.TEXTURE_CLICK'));
       q = lastQuestion(6);
       enter(q.getByRole('textbox', { name: t('card.text') }), 'Označte rovník.');
-      await u.click(q.getByRole('button', { name: t('texture.choose') }));
+      await u.click(q.getByRole('button', { name: t('texture.chooseOf', { n: 6 }) }));
       // The picker is a lazy dialog over a fetched list: its own wait, not the default 1 s (GitHub runner, #209).
       const dialog = await screen.findByRole('dialog', {}, { timeout: PICKER_WAIT });
       await u.click(await within(dialog).findByRole('button', { name: 'Ukázková koule' }, { timeout: PICKER_WAIT }));
@@ -618,7 +618,7 @@ describe('models and publishing (R43, #46)', () => {
     await addQuestion(t('questions.types.TEXTURE_CLICK'));
     const q = lastQuestion(1);
     enter(q.getByRole('textbox', { name: t('card.text') }), 'Označte rovník.');
-    await u.click(q.getByRole('button', { name: t('texture.choose') }));
+    await u.click(q.getByRole('button', { name: t('texture.chooseOf', { n: 1 }) }));
     // The picker is a lazy dialog over a fetched list: its own wait, not the default 1 s (GitHub runner, #209).
     const dialog = await screen.findByRole('dialog', {}, { timeout: PICKER_WAIT });
     return { u, dialog };
@@ -673,7 +673,7 @@ describe('models and publishing (R43, #46)', () => {
       await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
       // One texture with areas: taken at once. The scene (stand-in) is shown on request and a click on it picks the area.
       // The scene opened by itself with the model (the model's menu now offers to hide it).
-      await u.click(screen.getByRole('button', { name: t('texture.optionsOf', { name: 'Ukázková koule' }) }));
+      await u.click(screen.getByRole('button', { name: t('texture.optionsOf', { name: 'Ukázková koule', n: 1 }) }));
       expect(await screen.findByRole('menuitem', { name: t('texture.hideScene') })).toBeTruthy();
       await u.keyboard('{Escape}');
       await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
@@ -1790,7 +1790,7 @@ describe('#443 "Zkusit znovu" of the model of a texture question', () => {
 
   /** The control of a question's model, which offers the change (#994). */
   const modelControl = () =>
-    screen.getByRole('button', { name: new RegExp(`${t('texture.optionsOf', { name: '' })}$`) });
+    screen.getByRole('button', { name: new RegExp(`${t('texture.optionsOf', { name: '', n: 1 })}$`) });
 
   it('a retry that answers "not there" (no retry button any more) puts the keyboard on the model\'s "Změnit"', async () => {
     const retry = await failedModel();

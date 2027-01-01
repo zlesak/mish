@@ -12,7 +12,11 @@ export const modelSign = (
 export function ModelThumb({ modelId, pictureId }: { modelId: string; pictureId?: string | null | undefined }) {
   return (
     <span className={styles.thumb}>
-      {pictureId ? <ModelPicture key={pictureId} modelId={modelId} pictureId={pictureId} /> : modelSign}
+      {pictureId ? (
+        <ModelPicture key={pictureId} modelId={modelId} pictureId={pictureId} fallback={modelSign} />
+      ) : (
+        modelSign
+      )}
     </span>
   );
 }

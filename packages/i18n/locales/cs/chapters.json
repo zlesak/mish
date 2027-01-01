@@ -629,6 +629,7 @@
     "mainArea": {
       "value": "Hlavní oblast: {texture} – {area}",
       "noAreas": "Model nemá oblasti, hlavní oblast nejde vybrat",
+      "noAreasMain": "Model nemá oblasti: hlavní oblast nejde vybrat v úvodu ani u podkapitol, které ho používají",
       "lost": "Hlavní oblast už v modelu není",
       "choose": "Vybrat hlavní oblast",
       "change": "Změnit hlavní oblast",

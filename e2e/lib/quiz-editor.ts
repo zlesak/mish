@@ -83,7 +83,7 @@ export function watchQuizWrites(page: Page): string[] {
 
 /** "Ukázat model" in the menu of a question's model (CH-061). */
 export async function showScene(page: Page): Promise<void> {
-  const options = t.texture.optionsOf.replace('{name}', '');
+  const options = t.texture.optionsOf.replace('{name}', '').replace('{n}', '\\d+');
   await page
     .getByRole('button', { name: new RegExp(`${options}$`) })
     .first()

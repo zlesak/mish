@@ -1,5 +1,5 @@
 // The picture of a model in a list or on the overview (MOD-041), decorative: the name stands beside it.
-import { useEffect, useRef, useState, type RefObject } from 'react';
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { retryPicture } from '@mish/api-client';
 import { useDownloadModelPicture } from '@mish/api-client/models';
 
@@ -47,10 +47,13 @@ export function ModelPicture({
   modelId,
   pictureId,
   className,
+  fallback,
 }: {
   modelId: string;
   pictureId: string;
   className?: string;
+  /** Stands in place of a picture that cannot be had or shown; without it the place stays empty. */
+  fallback?: ReactNode;
 }) {
   const ref = useRef<HTMLImageElement>(null);
   const near = useNear(ref);
@@ -58,6 +61,18 @@ export function ModelPicture({
     query: { enabled: near, staleTime: Infinity, retry: retryPicture },
   });
   useBlobSource(ref, picture.data);
+  const [broken, setBroken] = useState(false);
+  if (fallback && (broken || (picture.isError && !picture.data))) return fallback;
   // Unseen until it has its picture: a browser draws a frame around an image with a size and nothing to show.
-  return <img ref={ref} className={className} style={UNSEEN} alt="" width={780} height={540} />;
+  return (
+    <img
+      ref={ref}
+      className={className}
+      style={UNSEEN}
+      alt=""
+      width={780}
+      height={540}
+      onError={() => setBroken(true)}
+    />
+  );
 }

@@ -629,6 +629,7 @@
     "mainArea": {
       "value": "Main area: {texture} – {area}",
       "noAreas": "The model has no areas, so there is no main area to choose",
+      "noAreasMain": "The model has no areas: a main area cannot be chosen for the introduction or the subchapters that use it",
       "lost": "The main area is no longer in the model",
       "choose": "Choose main area",
       "change": "Change main area",

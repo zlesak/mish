@@ -3759,6 +3759,14 @@ describe('main area of a subchapter (#615, CH-050)', () => {
     return sent('PUT', '/api/chapters/c1')[0]!.body as { mainAreas: unknown; subchapterModels: unknown };
   };
 
+  it('#994: a model of the chapter without areas is said once, at the row of the chapter', async () => {
+    await openStored({ mainModelId: 'tibia', subchapterModels: [], content: intro() });
+    const said = await screen.findByText(t('editor.mainArea.noAreasMain'));
+    expect(panelRow('main').contains(said)).toBe(true);
+    expect(screen.queryByText(t('editor.mainArea.noAreas'))).toBeNull();
+    expect(await rowActions(rowName(1, 'Hlavice'))).not.toContain(t('editor.mainArea.choose'));
+  }, 30_000);
+
   it('is chosen for the introduction and a subchapter with the default model, and saved', async () => {
     await openStored({ content: intro() });
     await chooseArea(t('editor.models.intro'));

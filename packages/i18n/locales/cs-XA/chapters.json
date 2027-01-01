@@ -629,6 +629,7 @@
     "mainArea": {
       "value": "⟦Hláávňí óóblášť: {texture} – {area}⟧",
       "noAreas": "⟦Móóďěl ňěěmá óóblášťíí, hlávňíí óbláášť ňějďěě výbřááť⟧",
+      "noAreasMain": "⟦Móóďěl ňěěmá óóblášťíí: hlávňíí óbláášť ňějďěě výbřááť v úvóóďů ááňí ůů póďkáápíťóól, kťěřéé hó póóůžíívájíí⟧",
       "lost": "⟦Hláávňí óóblášť ůůž v móďěělů ňěěňí⟧",
       "choose": "⟦Výýbřáť hláávňí óóblášť⟧",
       "change": "⟦Žměěňíť hláávňí óóblášť⟧",

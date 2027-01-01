@@ -74,18 +74,21 @@ export function ModelsPanel(props: ModelsPanelProps) {
     run: () => setPreviewId((current) => (current === id ? null : id)),
   });
 
+  /** The model is read and has no area to offer. */
+  const withoutAreas = (modelId: string | null) =>
+    props.areasReady && props.models.some((m) => m.id === modelId) && !props.choices.some((c) => c.modelId === modelId);
+
   /** "Hlavní oblast" of the model a row shows (CH-050): its actions, and what is said about it under the control. */
   const mainArea = (key: string, row: string, modelId: string | null, own: boolean) => {
     const area = areaAt(props.mainAreas, key);
     const offered = props.choices.filter((c) => c.modelId === modelId);
-    const known = props.areasReady && props.models.some((m) => m.id === modelId);
     const chosen = area && offered.find((c) => c.textureId === area.textureId && c.areaId === area.areaId);
     let text = '';
     if (chosen) text = t('editor.mainArea.value', { texture: chosen.textureName, area: chosen.areaName });
     // Not read (loading, or the lookup failed): nothing is said about what the model has.
     else if (area) text = props.areasReady ? t('editor.mainArea.lost') : t('editor.mainArea.pending');
-    // Of the chapter's model the rows would all repeat it: said at a model of the row's own.
-    else if (known && !offered.length && own) text = t('editor.mainArea.noAreas');
+    // Of the chapter's model the rows would all repeat it: the chapter's row says it for them.
+    else if (own && withoutAreas(modelId)) text = t('editor.mainArea.noAreas');
     const actions: ModelControlAction[] = [];
     if (modelId && offered.length)
       actions.push({
@@ -213,6 +216,10 @@ export function ModelsPanel(props: ModelsPanelProps) {
             ],
             props.mainMissing,
           )}
+          {withoutAreas(mainModelId) &&
+          (props.intro || rows.some((row) => !Object.hasOwn(subchapterModels, row.id))) ? (
+            <span className={`${styles.mainArea} ${styles.muted}`}>{t('editor.mainArea.noAreasMain')}</span>
+          ) : null}
         </li>
         {props.intro && (props.only ?? '') === '' ? introRow() : null}
         {rows.map((row, index) => {
