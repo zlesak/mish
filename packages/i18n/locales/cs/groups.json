@@ -15,7 +15,8 @@
     },
     "empty": {
       "title": "Zatím nemáte žádnou skupinu",
-      "text": "Založte skupinu, přidejte do ní studenty nebo jim dejte kód pro zápis a pak jí zpřístupněte kurz nebo kapitolu."
+      "text": "Založte skupinu, přidejte do ní studenty nebo jim dejte kód pro zápis a pak jí zpřístupněte kurz nebo kapitolu.",
+      "textReadOnly": "Skupiny zakládají vyučující. Zatím žádnou nezaložili."
     },
     "create": {
       "open": "Nová skupina",

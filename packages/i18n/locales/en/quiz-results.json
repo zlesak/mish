@@ -248,6 +248,10 @@
       "title": "No student matches the search",
       "text": "Try another name or clear the filters."
     },
-    "counting": "Counting students…"
+    "counting": "Counting students…",
+    "noScope": {
+      "title": "{scope, select, group {Nobody of this group has an attempt} course {Nobody of this course has an attempt} other {Nobody of this group in this course has an attempt}}",
+      "text": "Choose another group or course."
+    }
   }
 }

@@ -134,19 +134,6 @@
   overflow-wrap: break-word;
 }
 
-.pager {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--mish-space-3);
-  align-items: center;
-  justify-content: space-between;
-}
-
-.range {
-  margin: 0;
-  color: var(--mish-color-ink-muted);
-}
-
 .card {
   display: grid;
   gap: var(--mish-space-4);

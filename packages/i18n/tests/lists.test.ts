@@ -48,6 +48,19 @@ const LISTS: readonly List[] = [
   },
 ];
 
+/** What has rows, a search or page links without being a list of items, each with its reason. */
+const NOT_LISTS: readonly string[] = [
+  // The guides: a few static texts with a search of titles, without filters, sorting or pages.
+  'shell/src/docs/DocsOverviewPage.tsx',
+  // The search in the text of a chapter.
+  'chapters/src/reader/ReaderText.tsx',
+  // The search of students to add to a group.
+  'courses/src/groups/MembersSection.tsx',
+];
+
+/** A part of a list, shared or built by hand. */
+const LIST_PART = /<(FilterBar|ListingBody|EntityList|Pagination|SearchField)\b|type="search"/;
+
 const read = (file: string) => readFileSync(path.join(apps, file), 'utf8');
 
 describe('the order of a list', () => {
@@ -60,8 +73,8 @@ describe('the order of a list', () => {
           (file) => `${app}/src/${file.split(path.sep).join('/')}`,
         );
       })
-      .filter((file) => file.endsWith('.tsx') && /<(FilterBar|ListingBody)\b/.test(read(file)));
-    expect(found.sort()).toEqual(LISTS.map((l) => l.file).sort());
+      .filter((file) => file.endsWith('.tsx') && LIST_PART.test(read(file)));
+    expect(found.sort()).toEqual([...LISTS.map((l) => l.file), ...NOT_LISTS].sort());
   });
 
   it.each(LISTS)('$file: filter bar, notice, rows', ({ file, without = [] }) => {

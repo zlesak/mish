@@ -253,7 +253,7 @@ function Listing({ Page, basePath }: RemoteAppProps) {
             ) : (
               <EmptyState
                 title={t('list.empty.title')}
-                description={t('list.empty.text')}
+                description={canCreate ? t('list.empty.text') : t('list.empty.textReadOnly')}
                 {...(canCreate
                   ? { action: <Button onPress={() => setCreating(true)}>{t('list.create.open')}</Button> }
                   : {})}

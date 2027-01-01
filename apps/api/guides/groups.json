@@ -21,7 +21,7 @@
         },
         "items": [
           {
-            "content": "V hlavní navigaci zvolte <b>Kurzy</b> a ve výpisu kurzů <b>Skupiny</b>. Stránka vypíše vaše skupiny s popisem a počtem členů; zúžit je jde hledáním podle názvu a v <b>Filtry</b> podle zdroje (<b>Ruční</b>, <b>Z Moodlu</b>).",
+            "content": "V hlavní navigaci zvolte <b>Kurzy</b> a ve výpisu kurzů <b>Skupiny</b>. Stránka vypíše vaše skupiny s popisem a počtem členů; zúžit je jde hledáním podle názvu a přes <b>Filtry</b> podle zdroje (<b>Ruční</b>, <b>Z Moodlu</b>).",
             "meta": {},
             "items": []
           },

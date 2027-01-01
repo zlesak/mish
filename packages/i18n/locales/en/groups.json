@@ -15,7 +15,8 @@
     },
     "empty": {
       "title": "You have no group yet",
-      "text": "Create a group, add students or give them a join code, then grant a course or a chapter to the group."
+      "text": "Create a group, add students or give them a join code, then grant a course or a chapter to the group.",
+      "textReadOnly": "Teachers create groups. There is none yet."
     },
     "create": {
       "open": "New group",

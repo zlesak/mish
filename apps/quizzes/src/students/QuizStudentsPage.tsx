@@ -49,7 +49,8 @@ export function QuizStudentsPage({
   const name = useQuizNames([quizId])(quizId);
 
   const total = query.data?.total ?? 0;
-  const narrowed = values.q !== '' || values.group !== '' || values.course !== '';
+  // The group or course of the table without a search: nothing is filtered, there is just no attempt of theirs.
+  const scope = values.group && values.course ? 'both' : values.group ? 'group' : values.course ? 'course' : null;
   const sortLabels = {
     userName: t('students.sort.userName'),
     lastSubmitted: t('students.sort.lastSubmitted'),
@@ -111,7 +112,7 @@ export function QuizStudentsPage({
           link: (last) => t('results.pastEnd.link', { page: last }),
         }}
         empty={
-          narrowed ? (
+          values.q ? (
             <EmptyState
               kind="no-match"
               title={t('students.noMatch.title')}
@@ -121,6 +122,12 @@ export function QuizStudentsPage({
                   {t('results.filters.clearAll')}
                 </Button>
               }
+            />
+          ) : scope ? (
+            <EmptyState
+              kind="no-match"
+              title={t('students.noScope.title', { scope })}
+              description={t('students.noScope.text')}
             />
           ) : (
             <EmptyState kind="no-content" title={t('students.empty.title')} description={t('students.empty.text')} />

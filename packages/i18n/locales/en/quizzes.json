@@ -30,8 +30,8 @@
       "text": "Try another search or remove some filters."
     },
     "pastEnd": {
-      "title": "This page of the listing does not exist",
-      "text": "The listing has fewer pages than the link says.",
+      "title": "This page of the list does not exist",
+      "text": "The list has fewer pages than the link says.",
       "link": "Go to page {page, number}"
     },
     "state": {

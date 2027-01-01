@@ -56,6 +56,16 @@ describe('students of a quiz: states (#1000)', () => {
     expect(await screen.findByText(t('students.empty.title'))).toBeTruthy();
   });
 
+  it('a group or course without an attempt is no search: nothing to clear', async () => {
+    total = 0;
+    for (const scope of ['group', 'course']) {
+      render(remote(i18n, `${PATH}?${scope}=x1`));
+      expect(await screen.findByText(t('students.noScope.title', { scope }))).toBeTruthy();
+      expect(screen.queryByRole('button', { name: t('results.filters.clearAll') })).toBeNull();
+      cleanup();
+    }
+  });
+
   it('a refused read says so with a retry; a search over 200 characters is said to be shortened', async () => {
     refused = true;
     render(remote(i18n, `${PATH}?q=${'a'.repeat(201)}`));

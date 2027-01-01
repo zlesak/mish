@@ -248,6 +248,10 @@
       "title": "Žádný student neodpovídá hledání",
       "text": "Zkuste jiné jméno nebo zrušte filtry."
     },
-    "counting": "Počítám studenty…"
+    "counting": "Počítám studenty…",
+    "noScope": {
+      "title": "{scope, select, group {Nikdo z této skupiny nemá pokus} course {Nikdo z tohoto kurzu nemá pokus} other {Nikdo z této skupiny v tomto kurzu nemá pokus}}",
+      "text": "Zvolte jinou skupinu nebo kurz."
+    }
   }
 }
