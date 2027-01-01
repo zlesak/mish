@@ -10,7 +10,12 @@ import { outsideLinks, watchOutsideLinks } from '../../src/links/outsideLinks';
 let i18n: I18n;
 let open: ReturnType<typeof vi.fn>;
 
+/** Past the time in which a press is still the second of a double click. */
+const later = () => act(() => new Promise<void>((done) => setTimeout(done, 600)));
+
 beforeAll(async () => {
+  // Loaded ahead: the first load of the dialog's modules can take longer than a test waits.
+  await import('../../src/links/OutsideLinkDialog');
   i18n = await createI18n({ namespaces: ['shell'] });
   watchOutsideLinks();
 });
@@ -85,6 +90,7 @@ describe('NAV-031: links out of MISH', () => {
     const box = page(`<a href="${OUT}">atlas</a>`);
     activate(box.querySelector('a')!);
     await dialog();
+    await later();
     fireEvent.click(screen.getByRole('button', { name: 'Otevřít v novém okně' }));
     expect(open).toHaveBeenCalledExactlyOnceWith(OUT, '_blank', 'noopener,noreferrer');
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
@@ -94,11 +100,44 @@ describe('NAV-031: links out of MISH', () => {
     const box = page(`<a href="${OUT}">atlas</a>`);
     activate(box.querySelector('a')!);
     const shown = await dialog();
+    await later();
     if (way === 'button') fireEvent.click(screen.getByRole('button', { name: 'Zůstat v MISH' }));
     else fireEvent.keyDown(shown, { key: 'Escape' });
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     await waitFor(() => expect(document.activeElement).toBe(box.querySelector('a')));
     expect(open).not.toHaveBeenCalled();
+  });
+
+  function pressBeside(shown: HTMLElement) {
+    const beside = shown.closest('[data-mish-dialog]')!.parentElement!.parentElement!;
+    fireEvent.pointerDown(beside, { button: 0, pointerType: 'mouse' });
+    fireEvent.pointerUp(beside, { button: 0, pointerType: 'mouse' });
+    fireEvent.click(beside, { button: 0 });
+  }
+
+  it('is not answered by the second press of a double click; a later press beside stays', async () => {
+    const box = page(`<a href="${OUT}">atlas</a>`);
+    activate(box.querySelector('a')!);
+    const shown = await dialog();
+    pressBeside(shown);
+    fireEvent.click(screen.getByRole('button', { name: 'Otevřít v novém okně' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Zůstat v MISH' }));
+    expect(screen.getByRole('dialog')).toBe(shown);
+    expect(open).not.toHaveBeenCalled();
+    await later();
+    pressBeside(shown);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(open).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['a link in text that is not edited', `<div contenteditable="false"><a href="${OUT}">atlas</a></div>`, 'a'],
+    ['an area of an image map', `<map name="m"><area href="${OUT}" alt="atlas"></map>`, 'area'],
+    ['an SVG link with xlink:href', `<svg><a xlink:href="${OUT}"><text>atlas</text></a></svg>`, 'text'],
+  ])('asks for %s', async (_name, html, pressed) => {
+    const box = page(html);
+    expect(activate(box.querySelector(pressed)!)).toBe(true);
+    expect((await dialog()).textContent).toContain(OUT);
   });
 
   it.each([

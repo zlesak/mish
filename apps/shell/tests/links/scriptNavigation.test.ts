@@ -9,7 +9,12 @@ const root = fileURLToPath(new URL('../../../../', import.meta.url));
 
 /** window.open, assigning the location, a form posted elsewhere, an embedded page, a link made and clicked. */
 const OPENS =
-  /\bwindow\.open\b|\bglobalThis\.open\b|location\.(assign|replace)\(|(window|document|globalThis)\.location(\.href)?\s*=[^=]|createElement\(('a'|"a")\)|<iframe\b|<form[^>]*\saction=/;
+  /\b(window|globalThis)\.open\b|location\.(assign|replace)\(|location\.href\s*=(?!=)|(window|document|globalThis)\.location\s*=(?!=)|createElement\(('a'|"a")\)|<iframe\b|<form\b(=>|[^>])*\s(action|formAction)=/;
+/** `open(address)` without `window`; a file with an `open` of its own means that one. */
+const BARE_OPEN = /(?<![\w.$#]|function )open\((?!\))/;
+const OWN_OPEN = /\b(function|const|let|var)\s+open\b|[{,]\s*open\s*[,}:=]/;
+
+const opens = (code: string) => OPENS.test(code) || (BARE_OPEN.test(code) && !OWN_OPEN.test(code));
 
 const ALLOWED = [
   // The dialog itself, after the confirmation.
@@ -35,9 +40,28 @@ const sources = ['apps', 'packages'].flatMap((group) =>
 );
 
 describe('NAV-031: no way around the question', () => {
+  it.each([
+    'window.open(url)',
+    'open(url)',
+    "open(url, '_blank')",
+    'location.href = url',
+    'window.location = url',
+    'location.assign(url)',
+    '<form onSubmit={() => send()} action={url}>',
+  ])('finds %s', (code) => expect(opens(code)).toBe(true));
+
+  it.each([
+    'const location = useLocation()',
+    'if (location.href === url) return',
+    'actions.open(id)',
+    'function open(id: string) {}',
+    'const open = (id: string) => go(id); open(id)',
+    '<form onSubmit={() => send()}>',
+  ])('lets %s be', (code) => expect(opens(code)).toBe(false));
+
   it('opens pages by script only where the list says', () => {
     expect(sources.length).toBeGreaterThan(100);
-    const found = sources.filter((file) => OPENS.test(readFileSync(path.join(root, file), 'utf8')));
+    const found = sources.filter((file) => opens(readFileSync(path.join(root, file), 'utf8')));
     expect(found.sort()).toEqual([...ALLOWED].sort());
   });
 });

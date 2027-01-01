@@ -1,6 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { useTranslation } from '@mish/i18n';
 import { showToast } from '@mish/ui/toast';
+import { reloadForRetry } from '../errors/retry';
 import { outsideLinks } from './outsideLinks';
 
 type Loaded = typeof import('./OutsideLinkDialog');
@@ -15,7 +16,12 @@ export function OutsideLinkGuard() {
     void import('./OutsideLinkDialog').then(setLoaded, (error: unknown) => {
       console.warn('loading the question about a link failed', error);
       outsideLinks.clear();
-      showToast({ tone: 'danger', title: t('outsideLink.failed') });
+      // A module that failed to load may be kept as failed until the page is loaded anew (errors/retry.ts).
+      showToast({
+        tone: 'danger',
+        title: t('outsideLink.failed'),
+        action: { label: t('outsideLink.reload'), onPress: reloadForRetry },
+      });
     });
   }, [link, loaded, t]);
   if (!link || !loaded) return null;

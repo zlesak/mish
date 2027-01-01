@@ -26,11 +26,18 @@ export const outsideLinks = {
   },
 };
 
+const XLINK = 'http://www.w3.org/1999/xlink';
+
+/** `a[href]`, `area[href]` and the SVG link that names its address the older way (`xlink:href`). */
+const isLink = (node: EventTarget): node is Element =>
+  node instanceof Element &&
+  (node.matches('a[href], area[href]') || (node.localName === 'a' && node.hasAttributeNS(XLINK, 'href')));
+
 /** An http(s) address of another origin that this link leads to, or null. */
 function leadsOut(anchor: Element): URL | null {
   let url: URL;
   try {
-    url = new URL(anchor.getAttribute('href')!, anchor.baseURI);
+    url = new URL(anchor.getAttribute('href') ?? anchor.getAttributeNS(XLINK, 'href')!, anchor.baseURI);
   } catch {
     return null;
   }
@@ -41,9 +48,7 @@ function leadsOut(anchor: Element): URL | null {
 function catchLink(event: MouseEvent) {
   // The primary button, however held or pressed (Enter, a tap), and the middle one.
   if (event.defaultPrevented || event.button !== (event.type === 'auxclick' ? 1 : 0)) return;
-  const anchor = event
-    .composedPath()
-    .find((node): node is Element => node instanceof Element && node.matches('a[href], area[href]'));
+  const anchor = event.composedPath().find(isLink);
   if (!anchor) return;
   // A link in edited text is not followed by the browser (the click places the caret).
   const editable = anchor.closest('[contenteditable]');
@@ -54,7 +59,10 @@ function catchLink(event: MouseEvent) {
   tell({ url, anchor: anchor as HTMLElement });
 }
 
-/** Once for the page, before the first render: also a link of the pre-rendered markup is caught. */
+/**
+ * Once for the page, at start-up. Until the scripts run, a link of the pre-rendered markup is the browser's own (the
+ * faculty logos open a new window by their `target`).
+ */
 export function watchOutsideLinks(): void {
   window.addEventListener('click', catchLink, true);
   window.addEventListener('auxclick', catchLink, true);

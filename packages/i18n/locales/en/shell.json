@@ -142,6 +142,7 @@
     "text": "The page at this address is not a part of MISH.",
     "open": "Open in a new window",
     "stay": "Stay in MISH",
-    "failed": "The question before opening the link did not load. Check your connection and try again."
+    "failed": "The question before opening the link did not load. Check your connection and reload the page.",
+    "reload": "Reload the page"
   }
 }

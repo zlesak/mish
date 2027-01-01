@@ -107,7 +107,7 @@ it('leaves the focus on the link of the pre-rendered page that had it', async ()
   expect(document.activeElement).toBe(document.querySelector('a'));
 }, 30_000);
 
-// NAV-031: the links are watched before the first render, so one of the pre-rendered page asks too.
+// NAV-031: the links are watched from the start-up on, one already in the page included.
 it('catches a link out of MISH from the start', async () => {
   vi.resetModules();
   render.mockClear();

@@ -142,6 +142,7 @@
     "text": "Stránka na této adrese není součástí MISH.",
     "open": "Otevřít v novém okně",
     "stay": "Zůstat v MISH",
-    "failed": "Dotaz před otevřením odkazu se nenačetl. Zkontrolujte připojení a zkuste to znovu."
+    "failed": "Dotaz před otevřením odkazu se nenačetl. Zkontrolujte připojení a načtěte stránku znovu.",
+    "reload": "Načíst stránku znovu"
   }
 }

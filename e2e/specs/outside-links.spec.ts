@@ -32,6 +32,8 @@ test('the middle button asks; the confirmation opens a new window without an ope
   await logo(page).click({ button: 'middle' });
   await expect(question(page)).toBeVisible();
   expect(context.pages()).toHaveLength(1);
+  // A press this soon after the question appears counts as the second of a double click.
+  await page.waitForTimeout(600);
   const opened = context.waitForEvent('page');
   await question(page).getByRole('button', { name: shell.outsideLink.open }).click();
   const other = await opened;
