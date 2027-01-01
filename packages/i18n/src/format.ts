@@ -1,5 +1,6 @@
 // Numbers, percentages and dates only through Intl (ADR 0004 R11, I18N-006, I18N-007): locale = UI language of
 // @mish/i18n, time zone = the browser's. The API sends numbers as numbers and instants as UTC ISO 8601.
+import { shownPercent } from '@mish/quiz-core/pass';
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -23,21 +24,24 @@ export function formatNumber(
 
 /**
  * A percentage as the API sends it (0–100, `percentage: 33.333…`) → `33,33 %` in cs, `33.33%` in en (I18N-007).
- * Rounded to at most `maximumFractionDigits` (default 2). `wholeDown`: whole percent rounded DOWN, for a score next to
- * its verbal grade (ASM-045: 89.6 % is "good", so it must not read "90 %"; DEVCR-M3-9 NIT-8, DEVCR-M3-12 NIT-6) –
- * the one rule for every page that shows a quiz result; a small epsilon keeps float noise (28.999999999999996 = 29
- * points of 100) at the whole number.
+ * Rounded to at most `maximumFractionDigits` (default 2). `score`: a quiz score as the whole percent of
+ * {@link shownPercent} (ASM-045), with the limit of the result (`passPercent`).
  */
 export function formatPercentage(
   percentage: number,
   { locale }: Pick<FormatContext, 'locale'>,
-  { maximumFractionDigits = 2, wholeDown = false }: { maximumFractionDigits?: number; wholeDown?: boolean } = {},
+  { maximumFractionDigits = 2, score }: PercentageOptions = {},
 ) {
-  const value = wholeDown ? Math.floor(percentage + 1e-9) : percentage;
+  const value = score === undefined ? percentage : shownPercent(percentage, score.passPercent);
   return new Intl.NumberFormat(locale, {
     style: 'percent',
-    maximumFractionDigits: wholeDown ? 0 : maximumFractionDigits,
+    maximumFractionDigits: score === undefined ? maximumFractionDigits : 0,
   }).format(value / 100);
+}
+
+export interface PercentageOptions {
+  maximumFractionDigits?: number;
+  score?: { passPercent?: number | undefined };
 }
 
 const zoned = /(Z|[+-]\d{2}:\d{2})$/i;
@@ -75,8 +79,7 @@ export function formattersFor(context: FormatContext) {
   return {
     ...context,
     number: (value: number, options?: Intl.NumberFormatOptions) => formatNumber(value, context, options),
-    percentage: (percentage: number, options?: { maximumFractionDigits?: number; wholeDown?: boolean }) =>
-      formatPercentage(percentage, context, options),
+    percentage: (percentage: number, options?: PercentageOptions) => formatPercentage(percentage, context, options),
     date: (instant: Date | string) => formatDate(instant, context),
     dateTime: (instant: Date | string) => formatDateTime(instant, context),
   };

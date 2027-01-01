@@ -197,6 +197,7 @@ describe('starting and resuming (R44, R48)', () => {
             questionCount: 8,
             answeredCount: 4,
             resultId: null,
+            passPercent: 80,
           },
         }),
       'GET /api/attempts/a1': () =>
@@ -211,6 +212,7 @@ describe('starting and resuming (R44, R48)', () => {
     render(started(i18n, PATH));
     expect(await screen.findByRole('heading', { level: 2, name: t('player.resume.title') })).toBeTruthy();
     expect(screen.getByText(t('player.resume.text', { answered: 4, total: 8 }))).toBeTruthy();
+    expect(screen.getByText(t('result.passMark', { percent: '80 %' }))).toBeTruthy();
     expect(screen.getByText(t('player.resume.time', { time: '5:00' }))).toBeTruthy();
     expect(screen.getByText(t('player.resume.time', { time: '5 minut' }))).toBeTruthy(); // the same in words (#450)
     await user.click(screen.getByRole('button', { name: t('player.resume.continue') }));

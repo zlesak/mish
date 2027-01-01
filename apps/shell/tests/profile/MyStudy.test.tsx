@@ -163,7 +163,7 @@ describe('Moje studium in the profile (AN-6)', () => {
     const weak = within(await section()).getByRole('region', { name: t('weak.title') });
     expect(await within(weak).findByText('Kvíz o mozku')).toBeTruthy();
     expect(
-      within(weak).getByText((text) => plain(text) === plain(t('weak.result', { percentage: '45 %' }))),
+      within(weak).getByText((text) => plain(text) === plain(t('weak.result', { percentage: '46 %' }))),
     ).toBeTruthy();
     expect(within(weak).queryByText(/Oblasti k procvičení/)).toBeNull();
     expect(
@@ -171,7 +171,7 @@ describe('Moje studium in the profile (AN-6)', () => {
         .getByRole('link', { name: /Kvíz o mozku/ })
         .getAttribute('href'),
     ).toBe('/quizzes/q1');
-    expect(within(weak).getByText(t('weak.intro', { threshold: '60 %' }))).toBeTruthy();
+    expect(within(weak).getByText(t('weak.intro'))).toBeTruthy();
   });
 
   it('a weak spot with areas lists them with their model', async () => {
@@ -182,7 +182,8 @@ describe('Moje studium in the profile (AN-6)', () => {
             {
               quizId: 'q1',
               quizName: 'Kvíz o mozku',
-              percentage: 30,
+              percentage: 79.6,
+              passPercent: 80,
               areas: [
                 { modelId: 'm1', modelName: 'Model mozku', areaName: 'Lalok čelní' },
                 { modelId: 'm1', modelName: 'Model mozku', areaName: 'Mozeček' },
@@ -200,6 +201,7 @@ describe('Moje studium in the profile (AN-6)', () => {
       ].join(', '),
     });
     expect(await within(weak).findByText(new RegExp(areas.replaceAll('(', '\\(').replaceAll(')', '\\)')))).toBeTruthy();
+    expect(plain(weak.textContent)).toContain(plain(t('weak.result', { percentage: '79 %' })));
   });
 
   it('results: a table with a caption; the average only as a 5-point band, "Zatím málo dat" below 5 students; never a rank', async () => {
@@ -207,7 +209,7 @@ describe('Moje studium in the profile (AN-6)', () => {
       json(
         studySummary({
           quizAverages: [
-            { quizId: 'q1', quizName: 'Kvíz o mozku', own: 72.4, cohort: 70 },
+            { quizId: 'q1', quizName: 'Kvíz o mozku', own: 79.6, passPercent: 80, cohort: 70 },
             { quizId: 'q2', quizName: 'Kvíz o srdci', own: 90, cohort: null },
           ],
         }),
@@ -223,7 +225,7 @@ describe('Moje studium in the profile (AN-6)', () => {
         .map((c) => plain(c.lastElementChild!.textContent)),
     );
     expect(cells).toEqual([
-      ['72 %', plain(t('results.band', { from: 70, to: 75 }))],
+      ['79 %', plain(t('results.band', { from: 70, to: 75 }))],
       ['90 %', t('results.fewData')],
     ]);
     expect(within(table).getByRole('rowheader', { name: 'Kvíz o mozku' })).toBeTruthy();
@@ -271,7 +273,7 @@ describe('Moje studium in the profile (AN-6)', () => {
     cleanup();
     body = () => json(studySummary({ quizAverages: [{ quizId: 'q1', quizName: 'Kvíz', own: 88, cohort: null }] }));
     await renderProfile();
-    expect(await within(await section()).findByText(t('tips.emptyGood', { threshold: '60 %' }))).toBeTruthy();
+    expect(await within(await section()).findByText(t('tips.emptyGood'))).toBeTruthy();
     cleanup();
     body = () =>
       json(

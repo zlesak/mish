@@ -218,6 +218,8 @@ export const listQuizzesResponseTwoElementsItemTwoTimeLimitMax = 600;
 
 export const listQuizzesResponseTwoElementsItemTwoMaxAttemptsMax = 20;
 
+export const listQuizzesResponseTwoElementsItemTwoPassPercentMax = 100;
+
 export const listQuizzesResponseTwoElementsItemTwoQuestionCountMin = 0;
 
 export const listQuizzesResponseTwoElementsItemTwoMaxScoreMin = 0;
@@ -314,6 +316,14 @@ export const ListQuizzesResponse = zod
                 .describe(
                   '„Po odeslání ukázat studentům správné odpovědi“ (R47, ASM-053); výchozí vypnuto. Rozhoduje hodnota\nv okamžiku zobrazení výsledku.\n',
                 ),
+              passPercent: zod
+                .int()
+                .min(1)
+                .max(listQuizzesResponseTwoElementsItemTwoPassPercentMax)
+                .optional()
+                .describe(
+                  'Kolik procent bodů je potřeba ke splnění (ASM-075). Server ho posílá vždy; bez hodnoty platí 60.\n',
+                ),
               questionCount: zod
                 .int()
                 .min(listQuizzesResponseTwoElementsItemTwoQuestionCountMin)
@@ -368,6 +378,8 @@ export const createQuizBodyTimeLimitMin = 0;
 export const createQuizBodyTimeLimitMax = 600;
 
 export const createQuizBodyMaxAttemptsMax = 20;
+
+export const createQuizBodyPassPercentMax = 100;
 
 export const createQuizBodyQuestionsItemOneOneOneQuestionIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 export const createQuizBodyQuestionsItemOneOneOneQuestionTextMax = 2000;
@@ -478,6 +490,14 @@ export const CreateQuizBody = zod
     showCorrectAnswers: zod
       .boolean()
       .describe('Po odeslání ukázat studentům správné odpovědi (R47); editor předvyplní `false`.'),
+    passPercent: zod
+      .int()
+      .min(1)
+      .max(createQuizBodyPassPercentMax)
+      .optional()
+      .describe(
+        'Hranice splnění v procentech bodů, celé číslo (ASM-075; mimo rozsah `422 VALIDATION_FAILED`,\n`pointer /passPercent`). Bez hodnoty dostane nový kvíz 60 a upravovaný si nechá svou.\n',
+      ),
     questions: zod
       .array(
         zod
@@ -987,6 +1007,8 @@ export const createQuizResponseOneTwoTimeLimitMax = 600;
 
 export const createQuizResponseOneTwoMaxAttemptsMax = 20;
 
+export const createQuizResponseOneTwoPassPercentMax = 100;
+
 export const createQuizResponseOneTwoQuestionCountMin = 0;
 
 export const createQuizResponseOneTwoMaxScoreMin = 0;
@@ -1161,6 +1183,12 @@ export const CreateQuizResponse = zod
         .describe(
           '„Po odeslání ukázat studentům správné odpovědi“ (R47, ASM-053); výchozí vypnuto. Rozhoduje hodnota\nv okamžiku zobrazení výsledku.\n',
         ),
+      passPercent: zod
+        .int()
+        .min(1)
+        .max(createQuizResponseOneTwoPassPercentMax)
+        .optional()
+        .describe('Kolik procent bodů je potřeba ke splnění (ASM-075). Server ho posílá vždy; bez hodnoty platí 60.\n'),
       questionCount: zod.int().min(createQuizResponseOneTwoQuestionCountMin).describe('Počet otázek.'),
       maxScore: zod.int().min(createQuizResponseOneTwoMaxScoreMin).describe('Součet bodů otázek (QZ-032).'),
       hasTextureQuestion: zod
@@ -1731,6 +1759,8 @@ export const getQuizResponseOneTwoTimeLimitMax = 600;
 
 export const getQuizResponseOneTwoMaxAttemptsMax = 20;
 
+export const getQuizResponseOneTwoPassPercentMax = 100;
+
 export const getQuizResponseOneTwoQuestionCountMin = 0;
 
 export const getQuizResponseOneTwoMaxScoreMin = 0;
@@ -1885,6 +1915,12 @@ export const GetQuizResponse = zod
         .describe(
           '„Po odeslání ukázat studentům správné odpovědi“ (R47, ASM-053); výchozí vypnuto. Rozhoduje hodnota\nv okamžiku zobrazení výsledku.\n',
         ),
+      passPercent: zod
+        .int()
+        .min(1)
+        .max(getQuizResponseOneTwoPassPercentMax)
+        .optional()
+        .describe('Kolik procent bodů je potřeba ke splnění (ASM-075). Server ho posílá vždy; bez hodnoty platí 60.\n'),
       questionCount: zod.int().min(getQuizResponseOneTwoQuestionCountMin).describe('Počet otázek.'),
       maxScore: zod.int().min(getQuizResponseOneTwoMaxScoreMin).describe('Součet bodů otázek (QZ-032).'),
       hasTextureQuestion: zod
@@ -2305,6 +2341,8 @@ export const updateQuizBodyOneTimeLimitMax = 600;
 
 export const updateQuizBodyOneMaxAttemptsMax = 20;
 
+export const updateQuizBodyOnePassPercentMax = 100;
+
 export const updateQuizBodyOneQuestionsItemOneOneOneQuestionIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 export const updateQuizBodyOneQuestionsItemOneOneOneQuestionTextMax = 2000;
 
@@ -2418,6 +2456,14 @@ export const UpdateQuizBody = zod
     showCorrectAnswers: zod
       .boolean()
       .describe('Po odeslání ukázat studentům správné odpovědi (R47); editor předvyplní `false`.'),
+    passPercent: zod
+      .int()
+      .min(1)
+      .max(updateQuizBodyOnePassPercentMax)
+      .optional()
+      .describe(
+        'Hranice splnění v procentech bodů, celé číslo (ASM-075; mimo rozsah `422 VALIDATION_FAILED`,\n`pointer /passPercent`). Bez hodnoty dostane nový kvíz 60 a upravovaný si nechá svou.\n',
+      ),
     questions: zod
       .array(
         zod
@@ -2940,6 +2986,8 @@ export const updateQuizResponseOneTwoTimeLimitMax = 600;
 
 export const updateQuizResponseOneTwoMaxAttemptsMax = 20;
 
+export const updateQuizResponseOneTwoPassPercentMax = 100;
+
 export const updateQuizResponseOneTwoQuestionCountMin = 0;
 
 export const updateQuizResponseOneTwoMaxScoreMin = 0;
@@ -3114,6 +3162,12 @@ export const UpdateQuizResponse = zod
         .describe(
           '„Po odeslání ukázat studentům správné odpovědi“ (R47, ASM-053); výchozí vypnuto. Rozhoduje hodnota\nv okamžiku zobrazení výsledku.\n',
         ),
+      passPercent: zod
+        .int()
+        .min(1)
+        .max(updateQuizResponseOneTwoPassPercentMax)
+        .optional()
+        .describe('Kolik procent bodů je potřeba ke splnění (ASM-075). Server ho posílá vždy; bez hodnoty platí 60.\n'),
       questionCount: zod.int().min(updateQuizResponseOneTwoQuestionCountMin).describe('Počet otázek.'),
       maxScore: zod.int().min(updateQuizResponseOneTwoMaxScoreMin).describe('Součet bodů otázek (QZ-032).'),
       hasTextureQuestion: zod
@@ -3711,6 +3765,8 @@ export const getQuizSummaryResponseTwoTimeLimitMax = 600;
 
 export const getQuizSummaryResponseTwoMaxAttemptsMax = 20;
 
+export const getQuizSummaryResponseTwoPassPercentMax = 100;
+
 export const getQuizSummaryResponseTwoQuestionCountMin = 0;
 
 export const getQuizSummaryResponseTwoMaxScoreMin = 0;
@@ -3793,6 +3849,12 @@ export const GetQuizSummaryResponse = zod
         .describe(
           '„Po odeslání ukázat studentům správné odpovědi“ (R47, ASM-053); výchozí vypnuto. Rozhoduje hodnota\nv okamžiku zobrazení výsledku.\n',
         ),
+      passPercent: zod
+        .int()
+        .min(1)
+        .max(getQuizSummaryResponseTwoPassPercentMax)
+        .optional()
+        .describe('Kolik procent bodů je potřeba ke splnění (ASM-075). Server ho posílá vždy; bez hodnoty platí 60.\n'),
       questionCount: zod.int().min(getQuizSummaryResponseTwoQuestionCountMin).describe('Počet otázek.'),
       maxScore: zod.int().min(getQuizSummaryResponseTwoMaxScoreMin).describe('Součet bodů otázek (QZ-032).'),
       hasTextureQuestion: zod
@@ -3828,6 +3890,8 @@ export const getQuizWithAnswersResponseOneTwoTimeLimitMin = 0;
 export const getQuizWithAnswersResponseOneTwoTimeLimitMax = 600;
 
 export const getQuizWithAnswersResponseOneTwoMaxAttemptsMax = 20;
+
+export const getQuizWithAnswersResponseOneTwoPassPercentMax = 100;
 
 export const getQuizWithAnswersResponseOneTwoQuestionCountMin = 0;
 
@@ -4019,6 +4083,12 @@ export const GetQuizWithAnswersResponse = zod
         .describe(
           '„Po odeslání ukázat studentům správné odpovědi“ (R47, ASM-053); výchozí vypnuto. Rozhoduje hodnota\nv okamžiku zobrazení výsledku.\n',
         ),
+      passPercent: zod
+        .int()
+        .min(1)
+        .max(getQuizWithAnswersResponseOneTwoPassPercentMax)
+        .optional()
+        .describe('Kolik procent bodů je potřeba ke splnění (ASM-075). Server ho posílá vždy; bez hodnoty platí 60.\n'),
       questionCount: zod.int().min(getQuizWithAnswersResponseOneTwoQuestionCountMin).describe('Počet otázek.'),
       maxScore: zod.int().min(getQuizWithAnswersResponseOneTwoMaxScoreMin).describe('Součet bodů otázek (QZ-032).'),
       hasTextureQuestion: zod
@@ -4601,6 +4671,8 @@ export const publishQuizResponseTwoTimeLimitMax = 600;
 
 export const publishQuizResponseTwoMaxAttemptsMax = 20;
 
+export const publishQuizResponseTwoPassPercentMax = 100;
+
 export const publishQuizResponseTwoQuestionCountMin = 0;
 
 export const publishQuizResponseTwoMaxScoreMin = 0;
@@ -4683,6 +4755,12 @@ export const PublishQuizResponse = zod
         .describe(
           '„Po odeslání ukázat studentům správné odpovědi“ (R47, ASM-053); výchozí vypnuto. Rozhoduje hodnota\nv okamžiku zobrazení výsledku.\n',
         ),
+      passPercent: zod
+        .int()
+        .min(1)
+        .max(publishQuizResponseTwoPassPercentMax)
+        .optional()
+        .describe('Kolik procent bodů je potřeba ke splnění (ASM-075). Server ho posílá vždy; bez hodnoty platí 60.\n'),
       questionCount: zod.int().min(publishQuizResponseTwoQuestionCountMin).describe('Počet otázek.'),
       maxScore: zod.int().min(publishQuizResponseTwoMaxScoreMin).describe('Součet bodů otázek (QZ-032).'),
       hasTextureQuestion: zod
@@ -4730,6 +4808,8 @@ export const unpublishQuizResponseTwoTimeLimitMin = 0;
 export const unpublishQuizResponseTwoTimeLimitMax = 600;
 
 export const unpublishQuizResponseTwoMaxAttemptsMax = 20;
+
+export const unpublishQuizResponseTwoPassPercentMax = 100;
 
 export const unpublishQuizResponseTwoQuestionCountMin = 0;
 
@@ -4813,6 +4893,12 @@ export const UnpublishQuizResponse = zod
         .describe(
           '„Po odeslání ukázat studentům správné odpovědi“ (R47, ASM-053); výchozí vypnuto. Rozhoduje hodnota\nv okamžiku zobrazení výsledku.\n',
         ),
+      passPercent: zod
+        .int()
+        .min(1)
+        .max(unpublishQuizResponseTwoPassPercentMax)
+        .optional()
+        .describe('Kolik procent bodů je potřeba ke splnění (ASM-075). Server ho posílá vždy; bez hodnoty platí 60.\n'),
       questionCount: zod.int().min(unpublishQuizResponseTwoQuestionCountMin).describe('Počet otázek.'),
       maxScore: zod.int().min(unpublishQuizResponseTwoMaxScoreMin).describe('Součet bodů otázek (QZ-032).'),
       hasTextureQuestion: zod
@@ -4870,6 +4956,8 @@ export const changeQuizOwnerResponseTwoTimeLimitMin = 0;
 export const changeQuizOwnerResponseTwoTimeLimitMax = 600;
 
 export const changeQuizOwnerResponseTwoMaxAttemptsMax = 20;
+
+export const changeQuizOwnerResponseTwoPassPercentMax = 100;
 
 export const changeQuizOwnerResponseTwoQuestionCountMin = 0;
 
@@ -4953,6 +5041,12 @@ export const ChangeQuizOwnerResponse = zod
         .describe(
           '„Po odeslání ukázat studentům správné odpovědi“ (R47, ASM-053); výchozí vypnuto. Rozhoduje hodnota\nv okamžiku zobrazení výsledku.\n',
         ),
+      passPercent: zod
+        .int()
+        .min(1)
+        .max(changeQuizOwnerResponseTwoPassPercentMax)
+        .optional()
+        .describe('Kolik procent bodů je potřeba ke splnění (ASM-075). Server ho posílá vždy; bez hodnoty platí 60.\n'),
       questionCount: zod.int().min(changeQuizOwnerResponseTwoQuestionCountMin).describe('Počet otázek.'),
       maxScore: zod.int().min(changeQuizOwnerResponseTwoMaxScoreMin).describe('Součet bodů otázek (QZ-032).'),
       hasTextureQuestion: zod
