@@ -198,7 +198,7 @@ test(
 );
 
 test(
-  'leaving with changes offers Uložit jako koncept, which saves and goes on (NAV-006)',
+  'leaving with changes offers Uložit koncept, which saves and goes on (NAV-006)',
   { tag: '@stack' },
   async ({ page }) => {
     await openQuizEditor(page, `/quizzes/${own.id}/edit`, t.edit.title);
@@ -223,7 +223,7 @@ test(
   { tag: ['@stack', '@cross-browser'] },
   async ({ page }) => {
     await openQuizEditor(page, `/quizzes/${own.id}/edit`, t.edit.title);
-    // Zrušit goes to the detail and Back returns: the editor now has an entry of the app after it, for Forward.
+    // Zrušit úpravy goes to the detail and Back returns: the editor now has an entry of the app after it, for Forward.
     await page.getByRole('button', { name: t.bar.cancel, exact: true }).click();
     await expect(page).toHaveURL(new RegExp(`/quizzes/${own.id}$`));
     await page.goBack();

@@ -89,7 +89,7 @@
         },
         "width": 1150,
         "height": 288,
-        "alt": "Část Anatomická orientace s osou +Z dopředu, osou −X nahoru a tlačítkem Smazat orientaci",
+        "alt": "Část Anatomická orientace s osou +Z dopředu, osou −X nahoru a tlačítkem Odebrat orientaci",
         "caption": "Anatomická orientace modelu",
         "withBorder": true
       }
@@ -178,12 +178,12 @@
         },
         "items": [
           {
-            "content": "Zvolte <b>Uložit jako koncept</b>, nebo <b>Publikovat</b>. Koncept studenti nevidí, publikovaný model uvidí každý, kdo je přihlášený; formulář to před publikováním napíše u tlačítek. Obě tlačítka jsou v liště u spodního okraje; na telefonu je <b>Zrušit</b> v nabídce <b>Další akce</b>. Když chcete odejít dřív, než server potvrdí uložení, stránka se zeptá <i>Odejít během ukládání?</i>; když zůstanete, uvidíte, jak uložení dopadlo.",
+            "content": "Zvolte <b>Uložit koncept</b>, nebo <b>Publikovat</b>. Koncept studenti nevidí, publikovaný model uvidí každý, kdo je přihlášený; formulář to před publikováním napíše u tlačítek. Obě tlačítka jsou v liště u spodního okraje; na telefonu je <b>Zrušit úpravy</b> v nabídce <b>Další akce</b>. Když chcete odejít dřív, než server potvrdí uložení, stránka se zeptá <i>Odejít během ukládání?</i>; když zůstanete, uvidíte, jak uložení dopadlo.",
             "meta": {},
             "items": []
           },
           {
-            "content": "Jsou-li v Kontrole upozornění, zeptá se formulář před publikováním ještě jednou a vypíše je. Zvolte <b>Přesto publikovat</b>, <b>Uložit jako koncept</b>, nebo <b>Zpět k úpravám</b>.",
+            "content": "Jsou-li v Kontrole upozornění, zeptá se formulář před publikováním ještě jednou a vypíše je. Zvolte <b>Přesto publikovat</b>, <b>Uložit koncept</b>, nebo <b>Zpět k úpravám</b>.",
             "meta": {},
             "items": []
           }
@@ -199,7 +199,7 @@
         },
         "width": 560,
         "height": 336,
-        "alt": "Dialog Publikovat model s upozorněními? se seznamem upozornění a tlačítky Zpět k úpravám, Uložit jako koncept a Přesto publikovat",
+        "alt": "Dialog Publikovat model s upozorněními? se seznamem upozornění a tlačítky Zpět k úpravám, Uložit koncept a Přesto publikovat",
         "caption": "Dotaz před publikováním s upozorněními",
         "withBorder": true
       }

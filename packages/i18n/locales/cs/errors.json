@@ -5,7 +5,7 @@
   "NOT_PERMITTED": "Na tuto akci nemáte oprávnění.",
   "NOT_FOUND": "Hledaný obsah neexistuje nebo k němu nemáte přístup.",
   "VERSION_CONFLICT": "Obsah mezitím upravil někdo jiný. Načtěte aktuální verzi a změny proveďte znovu.",
-  "MODEL_IN_USE": "{hasParams, select, no {Model nelze smazat, protože ho používají kapitoly nebo kvízy.} other {Model nelze smazat, protože ho používá {chaptersCount, plural, one {# kapitola} few {# kapitoly} other {# kapitol}} a {quizzesCount, plural, one {# kvíz} few {# kvízy} other {# kvízů}}.}}",
+  "MODEL_IN_USE": "{hasParams, select, no {Model nelze smazat, protože ho používají kapitoly nebo kvízy.} other {Model nelze smazat, protože ho používá {chaptersCount, plural, =0 {{quizzesCount, plural, one {# kvíz} few {# kvízy} other {# kvízů}}} one {# kapitola{quizzesCount, plural, =0 {} one { a # kvíz} few { a # kvízy} other { a # kvízů}}} few {# kapitoly{quizzesCount, plural, =0 {} one { a # kvíz} few { a # kvízy} other { a # kvízů}}} other {# kapitol{quizzesCount, plural, =0 {} one { a # kvíz} few { a # kvízy} other { a # kvízů}}}}.}}",
   "VALIDATION_FAILED": "Některé údaje nejsou vyplněné správně. Opravte označená pole.",
   "ATTEMPT_CLOSED": "Pokus o kvíz už je uzavřený, odpověď se neuložila. Výsledek najdete v přehledu výsledků.",
   "ATTEMPT_LIMIT_REACHED": "{hasParams, select, no {Tento kvíz už nemůžete vyplnit znovu, vyčerpali jste všechny pokusy.} other {Tento kvíz už nemůžete vyplnit znovu, vyčerpali jste {maxAttempts, plural, one {# pokus} few {# pokusy} other {# pokusů}}.}}",

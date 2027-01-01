@@ -709,7 +709,7 @@ describe('the detail', () => {
     const user = userEvent.setup();
     render(remote(i18n, '/courses/groups/g1'));
     await user.click(await screen.findByRole('button', { name: t('detail.delete.button') }));
-    const dialog = await screen.findByRole('alertdialog', { name: t('detail.delete.title') });
+    const dialog = await screen.findByRole('alertdialog', { name: /^Smazat skupinu „.+“\?$/ });
     expect(calls('DELETE')).toHaveLength(0);
     await user.click(within(dialog).getByRole('button', { name: t('detail.delete.confirm') }));
     await waitFor(() => expect(calls('DELETE', '/api/groups/g1')).toHaveLength(1));
@@ -1095,7 +1095,7 @@ describe('a request that ends after the author left the page (#584)', () => {
     const user = userEvent.setup();
     render(remote(i18n, '/courses/groups/g1'));
     await user.click(await screen.findByRole('button', { name: t('detail.delete.button') }));
-    const dialog = await screen.findByRole('alertdialog', { name: t('detail.delete.title') });
+    const dialog = await screen.findByRole('alertdialog', { name: /^Smazat skupinu „.+“\?$/ });
     await user.click(within(dialog).getByRole('button', { name: t('detail.delete.confirm') }));
   };
   const G = '/api/groups/g1';
@@ -1155,7 +1155,7 @@ describe('a request that ends after the author left the page (#584)', () => {
       await screen.findByRole('heading', { level: 1, name: 'Fyziologie' });
       await act(async () => void (await goTo('/courses/groups/g1')));
       await user.click(await screen.findByRole('button', { name: t('detail.delete.button') }));
-      const dialog = await screen.findByRole('alertdialog', { name: t('detail.delete.title') });
+      const dialog = await screen.findByRole('alertdialog', { name: /^Smazat skupinu „.+“\?$/ });
       await user.click(within(dialog).getByRole('button', { name: t('detail.delete.confirm') }));
       await act(async () => void (await goTo('/courses/groups/g2')));
       vi.mocked(showToast).mockClear();
@@ -2057,7 +2057,7 @@ describe('#638: a group action without an answer is not called a failure', () =>
     const user = await open();
     lose('DELETE');
     await user.click(screen.getByRole('button', { name: t('detail.delete.button') }));
-    const dialog = await screen.findByRole('alertdialog', { name: t('detail.delete.title') });
+    const dialog = await screen.findByRole('alertdialog', { name: /^Smazat skupinu „.+“\?$/ });
     await user.click(within(dialog).getByRole('button', { name: t('detail.delete.confirm') }));
     expect((await within(dialog).findByRole('alert')).textContent).toBe(said('left.deleteUnknown'));
   });

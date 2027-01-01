@@ -106,8 +106,8 @@
   },
   "editor": {
     "createTitle": "Nový kurz",
-    "editTitle": "Úprava kurzu",
-    "editNamed": "Úprava kurzu: {name}",
+    "editTitle": "Upravit kurz",
+    "editNamed": "Upravit kurz: {name}",
     "nameRequired": "Vyplňte název kurzu.",
     "created": "Kurz je založený jako koncept",
     "saved": "Kurz je uložený",
@@ -142,19 +142,21 @@
       "removeShort": "Odebrat"
     },
     "pending": "Ukládám",
-    "save": "Uložit kurz",
-    "create": "Založit kurz",
+    "save": "Uložit změny",
     "open": "Zobrazit kurz",
     "bar": "Uložení kurzu",
     "delete": {
       "button": "Smazat kurz",
-      "title": "Smazat kurz?",
-      "text": "Kurz {name} se smaže i se svými zpřístupněními. Kapitoly zůstanou a jejich vlastní zpřístupnění také.",
-      "close": "Zavřít",
-      "cancel": "Ponechat",
-      "confirm": "Smazat",
-      "pending": "Mažu",
-      "done": "Kurz je smazaný"
+      "title": "Smazat kurz „{name}“?",
+      "confirm": "Smazat kurz",
+      "done": "Kurz je smazaný",
+      "goes": {
+        "course": "Kurz a jeho zpřístupnění, i to, které z něj zdědily kapitoly"
+      },
+      "stays": {
+        "chapters": "Kapitoly a jejich vlastní zpřístupnění",
+        "results": "Kvízy, postup čtení a výsledky studentů"
+      }
     },
     "leave": {
       "title": "Odejít bez uložení?",
@@ -179,7 +181,9 @@
       "title": "Tento kurz může upravit jen jeho vlastník nebo správce",
       "text": "Kurz si můžete otevřít.",
       "back": "Zpět na kurz"
-    }
+    },
+    "saveDraft": "Uložit koncept",
+    "publish": "Publikovat"
   },
   "errors": {
     "LAST_OWNER": "Kurz musí mít aspoň jednoho vlastníka.",
@@ -243,7 +247,7 @@
     "title": "Zpřístupnění kurzu",
     "intro": "Zpřístupnění kurzu se propíše do kapitol, které vlastníte nebo které vám vlastník nasdílel, i do těch přidaných později. Ostatní kapitoly zpřístupňuje jejich vlastník.",
     "introAdmin": "Zpřístupnění kurzu, které založíte jako správce, se propíše do všech kapitol kurzu, i těch přidaných později. Zpřístupnění od vlastníků kurzu platí jen pro kapitoly, které vlastní nebo které jim vlastník nasdílel.",
-    "savedAtOnce": "Ukládá se hned, bez tlačítka „Uložit kurz“.",
+    "savedAtOnce": "Ukládá se hned, bez ukládání kurzu.",
     "loading": "Načítám zpřístupnění",
     "error": "Zpřístupnění se nepodařilo načíst",
     "list": "Zpřístupnění kurzu",

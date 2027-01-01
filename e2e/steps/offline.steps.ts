@@ -198,7 +198,9 @@ Then('v prohlížeči nečeká žádná odpověď', async ({ page }) => {
 Then('v prohlížeči nezůstala databáze odpovědí', async ({ page }) => {
   // Back from Keycloak's end-session page on the app's origin.
   await expect.poll(() => new URL(page.url()).pathname).toBe('/');
-  expect(await hasLocalQueueDatabase(page)).toBe(false);
+  // The app waits for the deletion half a second at most before it leaves, and asks for it again on the way back,
+  // after the address is already "/": the database goes then at the latest.
+  await expect.poll(() => hasLocalQueueDatabase(page)).toBe(false);
 });
 
 When('server pokus mezitím uzavře po termínu a toleranci', async ({ quiz }) => {

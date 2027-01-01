@@ -142,19 +142,21 @@
       "removeShort": "Remove"
     },
     "pending": "Saving",
-    "save": "Save course",
-    "create": "Create course",
+    "save": "Save changes",
     "open": "View course",
     "bar": "Saving the course",
     "delete": {
       "button": "Delete course",
-      "title": "Delete the course?",
-      "text": "Course {name} is deleted with its grants. The chapters stay, and so do their own grants.",
-      "close": "Close",
-      "cancel": "Keep",
-      "confirm": "Delete",
-      "pending": "Deleting",
-      "done": "The course is deleted"
+      "title": "Delete the course “{name}”?",
+      "confirm": "Delete course",
+      "done": "The course is deleted",
+      "goes": {
+        "course": "The course and its access, also what its chapters inherited from it"
+      },
+      "stays": {
+        "chapters": "The chapters and their own access",
+        "results": "Quizzes, reading progress and students' results"
+      }
     },
     "leave": {
       "title": "Leave without saving?",
@@ -179,7 +181,9 @@
       "title": "Only the course's owner or an administrator can edit it",
       "text": "You can open the course.",
       "back": "Back to the course"
-    }
+    },
+    "saveDraft": "Save draft",
+    "publish": "Publish"
   },
   "errors": {
     "LAST_OWNER": "A course needs at least one owner.",
@@ -243,7 +247,7 @@
     "title": "Course access",
     "intro": "A course grant applies to the chapters you own or that their owner shared with you, including ones added later. Other chapters are granted by their owners.",
     "introAdmin": "A course grant you make as an administrator applies to every chapter of the course, including ones added later. Grants made by the course's owners apply only to chapters they own or that their owner shared with them.",
-    "savedAtOnce": "Saved at once, without “Save course”.",
+    "savedAtOnce": "Saved at once, without saving the course.",
     "loading": "Loading grants",
     "error": "The grants could not be loaded",
     "list": "Grants of the course",

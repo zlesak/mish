@@ -26,7 +26,7 @@
             "items": []
           },
           {
-            "content": "Změňte text, modely podkapitol nebo odkazy na oblasti stejně jako při tvorbě (návod <i>Vytvořit kapitolu</i>). Když přepíšete nadpis podkapitoly, model podkapitoly jí zůstane; když nadpis smažete, Kontrola upozorní, že se přiřazení modelu odebere. Dlouhou kapitolu můžete upravovat i <b>Po podkapitolách</b> (návod <i>Vytvořit kapitolu</i>).",
+            "content": "Změňte text, modely podkapitol nebo odkazy na oblasti stejně jako při tvorbě (návod <i>Nová kapitola</i>). Když přepíšete nadpis podkapitoly, model podkapitoly jí zůstane; když nadpis smažete, Kontrola upozorní, že se přiřazení modelu odebere. Dlouhou kapitolu můžete upravovat i <b>Po podkapitolách</b> (návod <i>Nová kapitola</i>).",
             "meta": {},
             "items": []
           }
@@ -42,7 +42,7 @@
         },
         "width": 1280,
         "height": 800,
-        "alt": "Editor publikované kapitoly Stehenní kost: proximální konec: tlačítka Historie verzí, Importovat z Moodle a Smazat kapitolu, vlevo model kapitoly a osnova, vpravo název, popis a text, v liště u spodního okraje Kontrola bez chyb, stav Publikováno a tlačítka Zrušit, Náhled pro studenty a Uložit a publikovat",
+        "alt": "Editor publikované kapitoly Stehenní kost: proximální konec: tlačítka Historie verzí, Importovat z Moodle a Smazat kapitolu, vlevo model kapitoly a osnova, vpravo název, popis a text, v liště u spodního okraje Kontrola bez chyb, stav Publikováno a tlačítka Zrušit úpravy, Náhled pro studenty a Uložit změny",
         "caption": "Úprava kapitoly",
         "withBorder": true
       }
@@ -203,7 +203,7 @@
         },
         "items": [
           {
-            "content": "Koncept uložíte tlačítkem <b>Uložit koncept</b>, publikujete tlačítkem <b>Publikovat</b>. U publikované kapitoly je tlačítko <b>Uložit a publikovat</b> a studenti uvidí změny hned po uložení. Tlačítka jsou v liště u spodního okraje.",
+            "content": "Koncept uložíte tlačítkem <b>Uložit koncept</b>, publikujete tlačítkem <b>Publikovat</b>. U publikované kapitoly je tlačítko <b>Uložit změny</b> a studenti uvidí změny hned po uložení. Tlačítka jsou v liště u spodního okraje.",
             "meta": {},
             "items": []
           },
@@ -251,7 +251,7 @@
       "id": "p17",
       "type": "paragraph",
       "data": {
-        "text": "Když kapitolu mezitím uložil někdo jiný, editor ukáže dialog <i>Kapitola se mezitím změnila</i>; vaše uložení by jeho změny přepsalo. Odchod z editoru s neuloženými změnami se zeptá: <b>Zůstat</b>, <b>Odejít bez uložení</b>, nebo <b>Uložit jako koncept</b> (u publikované kapitoly <b>Uložit změny</b>). Rozepsanou verzi si editor průběžně ukládá v tomto prohlížeči: když okno zavřete nebo spadne, po návratu nabídne <b>Obnovit rozepsanou verzi</b>. Rozepsaná verze se smaže po uložení, po odhlášení a po sedmi dnech. Když během ukládání píšete dál, zůstanete v editoru: uloženo je to, co bylo ve formuláři při stisku tlačítka, a novější změny uložíte znovu. Když chcete odejít dřív, než server potvrdí uložení, stránka se zeptá <i>Odejít během ukládání?</i>; když zůstanete, uvidíte, jak uložení dopadlo."
+        "text": "Když kapitolu mezitím uložil někdo jiný, editor ukáže dialog <i>Kapitola se mezitím změnila</i>; vaše uložení by jeho změny přepsalo. Odchod z editoru s neuloženými změnami se zeptá: <b>Zůstat</b>, <b>Odejít bez uložení</b>, nebo <b>Uložit koncept</b> (u publikované kapitoly <b>Uložit změny</b>). Rozepsanou verzi si editor průběžně ukládá v tomto prohlížeči: když okno zavřete nebo spadne, po návratu nabídne <b>Obnovit rozepsanou verzi</b>. Rozepsaná verze se smaže po uložení, po odhlášení a po sedmi dnech. Když během ukládání píšete dál, zůstanete v editoru: uloženo je to, co bylo ve formuláři při stisku tlačítka, a novější změny uložíte znovu. Když chcete odejít dřív, než server potvrdí uložení, stránka se zeptá <i>Odejít během ukládání?</i>; když zůstanete, uvidíte, jak uložení dopadlo."
       }
     },
     {

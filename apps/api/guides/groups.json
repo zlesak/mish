@@ -156,7 +156,7 @@
       "id": "p11",
       "type": "paragraph",
       "data": {
-        "text": "Kód sám přístup ke kurzům ani kapitolám nedává, jen členství ve skupině. Po deseti chybných pokusech za hodinu musí student chvíli počkat. Smazání skupiny (<b>Smazat skupinu</b>) odebere i její zpřístupnění kurzů a kapitol."
+        "text": "Kód sám přístup ke kurzům ani kapitolám nedává, jen členství ve skupině. Po deseti chybných pokusech za hodinu musí student chvíli počkat. Smazání skupiny (<b>Smazat skupinu</b>) odebere i její zpřístupnění kurzů a kapitol; dialog se zeptá na skupinu jménem a nabídne <b>Ponechat</b>, nebo <b>Smazat skupinu</b>."
       }
     }
   ]

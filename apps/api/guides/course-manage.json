@@ -61,7 +61,7 @@
         },
         "items": [
           {
-            "content": "Zvolte <b>Nový kurz</b>, vyplňte <b>Název</b> a <b>Popis</b> a zvolte <b>Založit kurz</b>. Popis může mít víc řádků: stránka kurzu i výpis zalomení zachovají (výpis vynechá prázdné řádky a ukáže nejvýš dva). Bez názvu se kurz neuloží; lišta to řekne a odkaz v ní vede do pole <b>Název</b>. Nový kurz je koncept; publikovat ho můžete po uložení. Existující kurz otevřete odkazem <b>Upravit</b> v jeho řádku.",
+            "content": "Zvolte <b>Nový kurz</b>, vyplňte <b>Název</b> a <b>Popis</b> a zvolte <b>Uložit koncept</b>. Popis může mít víc řádků: stránka kurzu i výpis zalomení zachovají (výpis vynechá prázdné řádky a ukáže nejvýš dva). Bez názvu se kurz neuloží; lišta to řekne a odkaz v ní vede do pole <b>Název</b>. Nový kurz je koncept; publikovat ho můžete po uložení. Existující kurz otevřete odkazem <b>Upravit</b> v jeho řádku.",
             "meta": {},
             "items": []
           }
@@ -97,7 +97,7 @@
             "items": []
           },
           {
-            "content": "V poli <b>Stav</b> zvolte <b>Publikováno</b>: publikovaný kurz uvidí studenti, kteří smějí číst aspoň jednu jeho kapitolu. Změny uložte tlačítkem <b>Uložit kurz</b> v liště u spodního okraje; <b>Zobrazit kurz</b> ukáže kurz tak, jak ho vidí studenti, a <b>Zpět na kurzy</b> vede na seznam. Na telefonu jsou obě v nabídce <b>Další akce</b>. Když chcete odejít dřív, než server potvrdí uložení, stránka se zeptá <i>Odejít během ukládání?</i>; když zůstanete, uvidíte, jak uložení dopadlo.",
+            "content": "V poli <b>Stav</b> zvolte <b>Publikováno</b>: publikovaný kurz uvidí studenti, kteří smějí číst aspoň jednu jeho kapitolu. U konceptu pak lišta nabízí <b>Publikovat</b> (jinak <b>Uložit koncept</b>), u publikovaného kurzu <b>Uložit změny</b>; <b>Zobrazit kurz</b> ukáže kurz tak, jak ho vidí studenti, a <b>Zpět na kurzy</b> vede na seznam. Na telefonu jsou obě v nabídce <b>Další akce</b>. Když chcete odejít dřív, než server potvrdí uložení, stránka se zeptá <i>Odejít během ukládání?</i>; když zůstanete, uvidíte, jak uložení dopadlo.",
             "meta": {},
             "items": []
           }
@@ -177,7 +177,7 @@
         },
         "items": [
           {
-            "content": "Část <b>Zpřístupnění kurzu</b> stojí pod lištou uložení: co v ní změníte, se ukládá hned, bez tlačítka <b>Uložit kurz</b>. Zvolte v ní <b>Přidat zpřístupnění</b> a vyberte, komu: skupině, jednomu studentovi, nebo všem přihlášeným, volitelně jen na období <b>Od</b> a <b>Do</b> (nedopsané datum formulář zastaví). Totéž se podruhé nepřidá: když už v seznamu je vaše zpřístupnění (u správce zpřístupnění od kteréhokoli správce) pro stejného příjemce a stejné dny, aplikace to oznámí. Jiné dny přidají další řádek. Dal-li zpřístupnění někdo jiný než vy, řádek říká kdo (například <i>Zpřístupňuje Jan Novák</i>, u správce <i>Založil správce</i>): dva stejné řádky od dvou vlastníků kurzu tak rozeznáte. Každý z nich platí sám, takže po odebrání jednoho mohou příjemci kapitoly dál číst díky druhému. Odeberete ho tlačítkem <b>Odebrat</b>.",
+            "content": "Část <b>Zpřístupnění kurzu</b> stojí pod lištou uložení: co v ní změníte, se ukládá hned, bez ukládání kurzu. Zvolte v ní <b>Přidat zpřístupnění</b> a vyberte, komu: skupině, jednomu studentovi, nebo všem přihlášeným, volitelně jen na období <b>Od</b> a <b>Do</b> (nedopsané datum formulář zastaví). Totéž se podruhé nepřidá: když už v seznamu je vaše zpřístupnění (u správce zpřístupnění od kteréhokoli správce) pro stejného příjemce a stejné dny, aplikace to oznámí. Jiné dny přidají další řádek. Dal-li zpřístupnění někdo jiný než vy, řádek říká kdo (například <i>Zpřístupňuje Jan Novák</i>, u správce <i>Založil správce</i>): dva stejné řádky od dvou vlastníků kurzu tak rozeznáte. Každý z nich platí sám, takže po odebrání jednoho mohou příjemci kapitoly dál číst díky druhému. Odeberete ho tlačítkem <b>Odebrat</b>.",
             "meta": {},
             "items": []
           }
@@ -209,7 +209,7 @@
       "id": "p16",
       "type": "paragraph",
       "data": {
-        "text": "Kurz smažete tlačítkem <b>Smazat kurz</b> na konci stránky editoru, pod zpřístupněním. Kurz se smaže i se svými zpřístupněními; kapitoly zůstanou."
+        "text": "Kurz smažete tlačítkem <b>Smazat kurz</b> na konci stránky editoru, pod zpřístupněním. Dialog se zeptá na kurz jménem: smaže se kurz i se svými zpřístupněními, kapitoly, kvízy a výsledky zůstanou. Potvrďte <b>Smazat kurz</b>, nebo zvolte <b>Ponechat</b>."
       }
     }
   ]

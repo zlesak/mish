@@ -29,7 +29,7 @@
         },
         "items": [
           {
-            "content": "Otevřete kvíz z výpisu <b>Kvízy</b> a zvolte <b>Upravit</b>. Editor ukáže vlevo <b>Osnovu</b> (na úzkém displeji ji otevřete tlačítkem nad obsahem), vedle ní <b>Název a nastavení</b> nebo zvolenou otázku a v liště u spodního okraje kontrolu. Koncept v detailu pod tlačítky píše, kdo ho po publikování uvidí; kvíz bez kapitoly tam nabízí <b>Spojit s kapitolou</b>, které otevře editor.",
+            "content": "Otevřete kvíz z výpisu <b>Kvízy</b> a zvolte <b>Upravit kvíz</b>. Editor ukáže vlevo <b>Osnovu</b> (na úzkém displeji ji otevřete tlačítkem nad obsahem), vedle ní <b>Název a nastavení</b> nebo zvolenou otázku a v liště u spodního okraje kontrolu. Koncept v detailu pod tlačítky píše, kdo ho po publikování uvidí; kvíz bez kapitoly tam nabízí <b>Spojit s kapitolou</b>, které otevře editor.",
             "meta": {},
             "items": []
           }
@@ -45,7 +45,7 @@
         },
         "width": 1200,
         "height": 478,
-        "alt": "Detail kvízu pro učitele s tlačítky Výsledky studentů, Upravit, Zrušit publikování a Smazat",
+        "alt": "Detail kvízu pro učitele s tlačítky Výsledky studentů, Upravit kvíz, Zrušit publikování a Smazat kvíz",
         "caption": "Detail kvízu pro autora",
         "withBorder": true
       }
@@ -59,7 +59,7 @@
         },
         "width": 1280,
         "height": 1500,
-        "alt": "Editor kvízu s nadpisem Úprava kvízu, osnovou vlevo a kartou zvolené otázky",
+        "alt": "Editor kvízu s nadpisem Upravit kvíz, osnovou vlevo a kartou zvolené otázky",
         "caption": "Editor kvízu",
         "withBorder": true
       }
@@ -75,7 +75,7 @@
         },
         "items": [
           {
-            "content": "Změňte, co potřebujete, a uložte tlačítkem <b>Uložit změny</b> (u konceptu <b>Uložit jako koncept</b>) v liště u spodního okraje. Jestli někdo jiný kvíz mezitím uložil, editor to řekne dialogem a nic nepřepíše: zůstanete v editoru, nebo si načtete aktuální verzi.",
+            "content": "Změňte, co potřebujete, a uložte tlačítkem <b>Uložit změny</b> (u konceptu <b>Uložit koncept</b>) v liště u spodního okraje. Jestli někdo jiný kvíz mezitím uložil, editor to řekne dialogem a nic nepřepíše: zůstanete v editoru, nebo si načtete aktuální verzi.",
             "meta": {},
             "items": []
           }
@@ -193,7 +193,7 @@
       "id": "p15",
       "type": "paragraph",
       "data": {
-        "text": "Odchod z editoru s neuloženými změnami se zeptá: <b>Zůstat</b>, <b>Odejít bez uložení</b>, nebo uložit (u konceptu <b>Uložit jako koncept</b>, u publikovaného kvízu <b>Uložit změny</b>). Rozepsanou verzi si editor průběžně ukládá v tomto prohlížeči a po zavření nebo pádu okna nabídne <b>Obnovit rozepsanou verzi</b>; smaže se po uložení, po odhlášení a po sedmi dnech. Když během ukládání píšete dál, zůstanete v editoru: uloženo je to, co bylo ve formuláři při stisku tlačítka, a novější změny uložíte znovu. Když chcete odejít dřív, než server potvrdí uložení, stránka se zeptá <i>Odejít během ukládání?</i>; když zůstanete, uvidíte, jak uložení dopadlo."
+        "text": "Odchod z editoru s neuloženými změnami se zeptá: <b>Zůstat</b>, <b>Odejít bez uložení</b>, nebo uložit (u konceptu <b>Uložit koncept</b>, u publikovaného kvízu <b>Uložit změny</b>). Rozepsanou verzi si editor průběžně ukládá v tomto prohlížeči a po zavření nebo pádu okna nabídne <b>Obnovit rozepsanou verzi</b>; smaže se po uložení, po odhlášení a po sedmi dnech. Když během ukládání píšete dál, zůstanete v editoru: uloženo je to, co bylo ve formuláři při stisku tlačítka, a novější změny uložíte znovu. Když chcete odejít dřív, než server potvrdí uložení, stránka se zeptá <i>Odejít během ukládání?</i>; když zůstanete, uvidíte, jak uložení dopadlo."
       }
     }
   ]

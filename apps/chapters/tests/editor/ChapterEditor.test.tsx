@@ -1246,7 +1246,7 @@ describe('editing a chapter', () => {
     expect(await screen.findByText(t('editor.findings.DOCUMENT_TOO_LARGE'))).toBeTruthy();
   });
 
-  it('a published chapter saves with "Uložit a publikovat" and is not published again', async () => {
+  it('a published chapter saves with "Uložit změny" and is not published again', async () => {
     await openStored({
       state: 'published',
       subchapterModels: [
@@ -1264,7 +1264,7 @@ describe('editing a chapter', () => {
   it('deleting asks in a dialog and sends the version (R36); then the listing', async () => {
     await openStored();
     await user().click(screen.getByRole('button', { name: t('editor.actions.delete') }));
-    const dialog = await screen.findByRole('alertdialog', { name: t('editor.deleteDialog.title') });
+    const dialog = await screen.findByRole('alertdialog', { name: /^Smazat kapitolu „.+“\?$/ });
     await user().click(within(dialog).getByRole('button', { name: t('editor.deleteDialog.confirm') }));
     await waitFor(() => expect(sent('DELETE', '/api/chapters/c1')).toHaveLength(1));
     expect(sent('DELETE', '/api/chapters/c1')[0]!.url.searchParams.get('version')).toBe('3');
@@ -1421,7 +1421,7 @@ describe('leaving and the local draft (#67, R57, NAV-006, NAV-007)', () => {
   });
   const nameField = () => screen.getByRole('textbox', { name: new RegExp(t('editor.basics.name')) });
 
-  it('NAV-006: a draft chapter offers Zůstat, Odejít bez uložení and Uložit jako koncept; the last saves, then goes on', async () => {
+  it('NAV-006: a draft chapter offers Zůstat, Odejít bez uložení and Uložit koncept; the last saves, then goes on', async () => {
     await openStored();
     await user().type(nameField(), ' II');
     await user().click(screen.getByRole('button', { name: t('editor.actions.cancel') }));
@@ -1443,7 +1443,7 @@ describe('leaving and the local draft (#67, R57, NAV-006, NAV-007)', () => {
     expect(within(dialog).queryByRole('button', { name: t('editor.leave.saveDraft') })).toBeNull();
   });
 
-  it('NAV-006: Uložit jako koncept that is refused by the check keeps the user in the editor', async () => {
+  it('NAV-006: Uložit koncept that is refused by the check keeps the user in the editor', async () => {
     await openStored();
     await user().clear(nameField());
     await user().click(screen.getByRole('button', { name: t('editor.actions.cancel') }));
@@ -2198,12 +2198,12 @@ describe('PV-13: version history, restore, the conflict’s differences and the 
     quizTotal = 12;
     await openStored();
     await user().click(screen.getByRole('button', { name: t('editor.actions.delete') }));
-    const dialog = await screen.findByRole('alertdialog', { name: t('editor.deleteDialog.title') });
+    const dialog = await screen.findByRole('alertdialog', { name: /^Smazat kapitolu „.+“\?$/ });
     expect(await within(dialog).findByText(t('editor.deleteDialog.quizzes', { count: 12 }))).toBeTruthy();
     expect(within(dialog).getByText('Kvíz o hlavici')).toBeTruthy();
     expect(within(dialog).getByText('Kvíz o těle')).toBeTruthy();
     expect(within(dialog).getByText(t('editor.deleteDialog.quizzesMore', { count: 10 }))).toBeTruthy();
-    expect(within(dialog).getByText(t('editor.deleteDialog.history'))).toBeTruthy();
+    expect(within(dialog).getByText(t('editor.deleteDialog.goes.text'))).toBeTruthy();
     // #681: a short list is part of what is read with the question.
     const read = () =>
       (dialog.getAttribute('aria-describedby') ?? '')
@@ -2219,9 +2219,9 @@ describe('PV-13: version history, restore, the conflict’s differences and the 
     await openStored();
     expect(sent('GET', '/api/quizzes')).toHaveLength(0);
     await user().click(screen.getByRole('button', { name: t('editor.actions.delete') }));
-    const dialog = await screen.findByRole('alertdialog', { name: t('editor.deleteDialog.title') });
+    const dialog = await screen.findByRole('alertdialog', { name: /^Smazat kapitolu „.+“\?$/ });
     await waitFor(() => expect(sent('GET', '/api/quizzes')).toHaveLength(1));
-    expect(within(dialog).queryByText(/kvíz/i)).toBeNull();
+    expect(within(dialog).queryByText(/navázan/i)).toBeNull();
   });
 });
 
@@ -2297,7 +2297,7 @@ describe('ADR 0010 R106, O1, O3 (#394): the co-author in the editor', () => {
     deleteStatus = 403;
     await openStored();
     await user().click(screen.getByRole('button', { name: t('editor.actions.delete') }));
-    const dialog = await screen.findByRole('alertdialog', { name: t('editor.deleteDialog.title') });
+    const dialog = await screen.findByRole('alertdialog', { name: /^Smazat kapitolu „.+“\?$/ });
     await user().click(within(dialog).getByRole('button', { name: t('editor.deleteDialog.confirm') }));
     await waitFor(() => expect(sent('DELETE', '/api/chapters/c1')).toHaveLength(1));
     expect(await screen.findByText(t('editor.deleteFailed'))).toBeTruthy();
@@ -3043,7 +3043,7 @@ describe('what the editor says after a publish that did not end well', () => {
   const saveDraft = () => user().click(screen.getByRole('button', { name: t('editor.actions.saveDraft') }));
   async function deleteIt() {
     await user().click(screen.getByRole('button', { name: t('editor.actions.delete') }));
-    const dialog = await screen.findByRole('alertdialog', { name: t('editor.deleteDialog.title') });
+    const dialog = await screen.findByRole('alertdialog', { name: /^Smazat kapitolu „.+“\?$/ });
     await user().click(within(dialog).getByRole('button', { name: t('editor.deleteDialog.confirm') }));
   }
   const conflictDialog = () => screen.findByRole('alertdialog', { name: t('editor.conflict.title') });
@@ -3323,7 +3323,7 @@ describe('a delete or restore that fails after the author left the editor (#616)
       path: '/api/chapters/c1',
       run: async () => {
         await user().click(screen.getByRole('button', { name: t('editor.actions.delete') }));
-        const dialog = await screen.findByRole('alertdialog', { name: t('editor.deleteDialog.title') });
+        const dialog = await screen.findByRole('alertdialog', { name: /^Smazat kapitolu „.+“\?$/ });
         await user().click(within(dialog).getByRole('button', { name: t('editor.deleteDialog.confirm') }));
       },
       refused: 'editor.left.notDeleted',
@@ -4688,7 +4688,7 @@ describe('the wiring of the editor’s parts (#552)', () => {
     });
     await openStored();
     await press(t('editor.actions.delete'));
-    const dialog = await screen.findByRole('alertdialog', { name: t('editor.deleteDialog.title') });
+    const dialog = await screen.findByRole('alertdialog', { name: /^Smazat kapitolu „.+“\?$/ });
     const confirm = () => within(dialog).getByRole('button', { name: new RegExp(t('editor.deleteDialog.confirm')) });
     await user().click(confirm());
     expect(within(confirm()).getByRole('progressbar')).toBeTruthy();

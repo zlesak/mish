@@ -14,7 +14,7 @@
     "about": "⟦Ňěěmáťěě ůňíívěřžííťňí úúčěť? Přóó kóhóó jě MÍÍŠH⟧"
   },
   "list": {
-    "create": "⟦Výýťvóřííť kvíž⟧",
+    "create": "⟦Ňóóvý kvííž⟧",
     "count": "⟦{count,plural,one{# kvííž} few{# kvíížý} other{# kvíížů} =0{Žááďňý kvííž}}⟧",
     "counting": "⟦Póóčíťáám kvížýý…⟧",
     "range": "⟦Žóóbřážěěňó {from, number}–{to, number} ž {total, number}⟧",
@@ -148,7 +148,7 @@
         "published": "⟦Půůblíkóóváňóó⟧",
         "draft": "⟦Kóóňčěpť⟧"
       },
-      "edit": "⟦ŮŮpřávííť⟧",
+      "edit": "⟦ŮŮpřávííť kvíž⟧",
       "results": "⟦Výýšlěďkýý šťůďěěňťů⟧",
       "publish": "⟦Půůblíkóóváť⟧",
       "publishing": "⟦Půůblíkůůjí…⟧",
@@ -156,11 +156,10 @@
       "unpublish": "⟦Žřůůšíť půůblíkóóváňíí⟧",
       "unpublishing": "⟦Řůůším půůblíkóóváňíí…⟧",
       "unpublished": "⟦Půůblíkóóváňíí kvížůů „{name}“ jěě žřůšěěňó⟧",
-      "delete": "⟦Šmáážáť⟧",
+      "delete": "⟦Šmáážáť kvííž⟧",
       "deleting": "⟦Máážů…⟧",
       "deleted": "⟦Kvííž „{name}“ býýl šmážááň. Výšlěěďký šťůůďěňťůů žůšťáálý žááčhóvááňé.⟧",
       "close": "⟦Žáávříť⟧",
-      "cancel": "⟦Žřůůšíť⟧",
       "actionFailed": "⟦ÁÁkčí šěě ňěpóóďářííló přóóvéšť⟧",
       "reloaded": "⟦Kvííž jšmě ňááčěťlíí žňóvůů, žkóňťřóólůjťěě hó áá ákčíí přóvěěďťě žňóóvů.⟧",
       "unpublishDialog": {
@@ -169,8 +168,16 @@
         "keep": "⟦Póóňěčhááť půblííkóvááňý⟧"
       },
       "deleteDialog": {
-        "title": "⟦Šmáážáť kvííž⟧",
-        "text": "⟦ÓÓpřávďůů čhčěťěě šmážááť kvíž „{name}“? Kvííž ůž ňěěpůjďěě špůšťííť. Výšlěěďký šťůůďěňťůů žůšťááňóůů číťěělňé.⟧"
+        "title": "⟦Šmáážáť kvííž „{name}“?⟧",
+        "confirm": "⟦Šmáážáť kvííž⟧",
+        "goes": {
+          "quiz": "⟦Kvííž í š óóťážkáámí; ňóóvý póókůš ůůž ňěpůůjďě špůůšťíť⟧"
+        },
+        "stays": {
+          "results": "⟦Výýšlěďkýý šťůďěěňťů⟧",
+          "attempts": "⟦Řóóžběhňůůťé póókůšýý půjďěě ďókóóňčíť⟧",
+          "content": "⟦Móóďělýý á káápíťóólá kvíížů⟧"
+        }
       },
       "modelNotPublished": {
         "title": "⟦Kvííž ňělžěě půblííkóvááť⟧",

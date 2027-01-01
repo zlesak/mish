@@ -34,7 +34,7 @@ function Form() {
         closeLabel="Zavřít"
         stayLabel="Zůstat"
         leaveLabel="Odejít bez uložení"
-        saveLabel="Uložit jako koncept"
+        saveLabel="Uložit koncept"
         onStay={own.stay}
         onLeave={own.leave}
         onSave={() =>
@@ -192,10 +192,10 @@ describe('useLeaveGuard: Back and Forward', () => {
     expect(at()).toBe('/b');
   });
 
-  it('Uložit jako koncept saves, then takes the step', async () => {
+  it('Uložit koncept saves, then takes the step', async () => {
     await onTheForm();
     await go(-1);
-    await press('Uložit jako koncept');
+    await press('Uložit koncept');
     expect(at()).toBe('/b');
   });
 
@@ -204,7 +204,7 @@ describe('useLeaveGuard: Back and Forward', () => {
     save = () => new Promise<void>((resolve) => void (end = resolve));
     await onTheForm();
     await go(-1);
-    await press('Uložit jako koncept');
+    await press('Uložit koncept');
     await go(1);
     expect(dialog()).not.toBeNull();
     await press('Zůstat');
