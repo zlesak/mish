@@ -114,3 +114,13 @@ describe('the phone foot, the cookie strip and the way to the summary (#999)', (
     expect(view.indexOf('styles.summaryStep')).toBeGreaterThan(view.indexOf('</ol>'));
   });
 });
+
+describe('the scene of a question on a phone on its side (#999)', () => {
+  it('grows with the notes under the model, they do not fall off its colour', () => {
+    const css = fs.readFileSync(path.join(__dirname, '../../src/player/AttemptColumns.module.css'), 'utf8');
+    const side = css.slice(css.indexOf('/* #999: a phone on its side'), css.indexOf('/* #999: a phone keeps the time'));
+    const stage = /\n {2}\.stage \{[^}]*\}/.exec(side)![0];
+    expect(stage).toMatch(/min-block-size: max\(15rem,/);
+    expect(stage).not.toMatch(/\n {4}block-size:/);
+  });
+});

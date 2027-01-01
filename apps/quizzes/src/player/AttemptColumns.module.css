@@ -353,8 +353,9 @@
   .stage {
     position: relative;
     align-self: start;
-    block-size: max(15rem, calc(100svh - var(--mish-size-header) - var(--quiz-bar, 0rem)));
-    min-block-size: 0;
+
+    /* At least as high as the window leaves; it grows with the viewer's notes under the model, which keep its colour. */
+    min-block-size: max(15rem, calc(100svh - var(--mish-size-header) - var(--quiz-bar, 0rem)));
   }
 
   /* The viewer's section holds 20rem for its chunk: here the stage alone says how high it is. */

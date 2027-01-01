@@ -295,7 +295,7 @@
       "id": "p19",
       "type": "paragraph",
       "data": {
-        "text": "Zbývající čas je stále vidět nad otázkami. Minutu před koncem se objeví upozornění. Po vypršení limitu se kvíz odešle sám včetně odpovědí, které jste měli rozepsané, a ukáže se výsledek s poznámkou <i>Odesláno po vypršení času</i>. Čas řídí server, takže ho nejde prodloužit zavřením okna ani přehráním hodin v počítači."
+        "text": "Zbývající čas je stále vidět: nad otázkami, na telefonu na šířku dole mezi tlačítky <b>Předchozí</b> a <b>Další</b>. Minutu před koncem se objeví upozornění. Po vypršení limitu se kvíz odešle sám včetně odpovědí, které jste měli rozepsané, a ukáže se výsledek s poznámkou <i>Odesláno po vypršení času</i>. Čas řídí server, takže ho nejde prodloužit zavřením okna ani přehráním hodin v počítači."
       }
     },
     {
