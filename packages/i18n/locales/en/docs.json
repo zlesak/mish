@@ -1,6 +1,6 @@
 {
   "title": "Documentation",
-  "intro": "Guides for working with MISH. You see the ones meant for your role.",
+  "intro": "Guides for working with MISH, written in Czech. You see the ones meant for your role.",
   "loading": "Loading guides…",
   "failed": "The guides could not be loaded.",
   "guideFailed": "The guide could not be loaded.",
@@ -26,13 +26,17 @@
     "admin": "For administrators"
   },
   "count": "{count, plural, =0 {No guides} one {# guide} other {# guides}}",
+  "partial": "No guide has all the words; the closest {count, plural, one {# guide} other {# guides}}:",
+  "results": "Guides found",
+  "searchingTexts": "Searching the text of the guides too…",
+  "textsFailed": "{count, plural, one {The text of # guide did not load; only its title and summary are searched.} other {The text of # guides did not load; only their titles and summaries are searched.}} Clear the search and type it again.",
   "empty": {
     "title": "Guides are being prepared",
     "text": "There is no guide for your role yet. Please check back later."
   },
   "noMatch": {
     "title": "Nothing found",
-    "text": "Try another word or clear the area."
+    "text": "Try another or a shorter word, fewer words, or clear the area."
   },
   "breadcrumb": "Path to the guide",
   "related": "Related guides",

@@ -31,11 +31,11 @@ export function loaded<T>(query: UseQueryResult<T>): Retryable<T> {
   return query.data === undefined ? { status: 'loading', retry } : { status: 'ready', data: query.data, retry };
 }
 
-/** One static JSON file of the release (`/docs/...`); 404 is "missing", anything else that fails is "failed". */
-export function useDocsJson<T>(url: string | null): Retryable<T> {
-  const query = useQuery({
+/** The request for one static JSON file of the release; 404 answers null. */
+export function docsFileQuery<T>(url: string | null) {
+  return {
     queryKey: ['docs-file', url],
-    queryFn: async ({ signal }) => {
+    queryFn: async ({ signal }: { signal: AbortSignal }) => {
       const response = await fetch(url!, { signal });
       if (response.status === 404) return null;
       if (!response.ok) throw new Error(`docs file ${response.status}`);
@@ -47,7 +47,12 @@ export function useDocsJson<T>(url: string | null): Retryable<T> {
     // visit starts with "loading" and an old page is never replaced by an error.
     gcTime: 0,
     staleTime: Infinity,
-  });
+  };
+}
+
+/** One static JSON file of the release (`/docs/...`); 404 is "missing", anything else that fails is "failed". */
+export function useDocsJson<T>(url: string | null): Retryable<T> {
+  const query = useQuery(docsFileQuery<T>(url));
   const result = loaded(query);
   // A 404 is an answer, not an error to react-query: say "loading" while it is asked again, as `loaded` does.
   if (result.status === 'ready' && result.data === null)

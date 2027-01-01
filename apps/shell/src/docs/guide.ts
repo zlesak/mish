@@ -74,10 +74,47 @@ export const fold = (text: string) =>
     .replace(/[\p{M}\u00AD\u200B-\u200F\u202A-\u202E\u2060-\u2064\u2066-\u2069\uFEFF]+/gu, '')
     .toLowerCase();
 
+/** Endings of Czech nouns and adjectives (folded): what changes from one form of a word to another. */
+const ENDING = /(?:ami|emi|ymi|imi|ach|ech|ich|ych|eho|emu|ou|am|em|um|ym|im|[aeiouy])$/;
+/** A word shorter than this, or a stem, says too little to be cut. */
+const MIN_STEM = 3;
+/** The longest ending a found word may carry after the stem. */
+const MAX_ENDING = 3;
+
+/**
+ * A word of the query is in the text as typed, or as another form of it: its stem starts a word of the text that is not
+ * much longer („skupinu“ finds „skupiny“ and „skupinách“, not „skupování“).
+ */
+export function hasWord(haystack: string, words: readonly string[], word: string): boolean {
+  if (haystack.includes(word)) return true;
+  const stem = word.replace(ENDING, '');
+  if (stem === word || stem.length < MIN_STEM) return false;
+  return words.some((other) => other.startsWith(stem) && other.length <= stem.length + MAX_ENDING);
+}
+
+/** A searched word this long may also differ at its very end in more than an ending („spolupráce“, „spolupracovníci“). */
+const LONG_WORD = 7;
+/** What of a long word is compared at least, and how much of its end is left out at most. */
+const LOOSE_STEM = 6;
+const LOOSE_END = 2;
+/** From this length a letter more is left out („studentovi“, „studenta“). */
+const VERY_LONG_WORD = 9;
+
+/** How a word of the query is in the text: `close` (as `hasWord`), `loose` (a long word without its end) or not. */
+export function matchWord(haystack: string, words: readonly string[], word: string): 'close' | 'loose' | null {
+  if (hasWord(haystack, words, word)) return 'close';
+  if (word.length < LONG_WORD) return null;
+  const stem = word.slice(0, Math.max(LOOSE_STEM, word.length - LOOSE_END - (word.length >= VERY_LONG_WORD ? 1 : 0)));
+  return words.some((other) => other.startsWith(stem)) ? 'loose' : null;
+}
+
 export function matchesQuery(entry: Pick<DocsEntry, 'title' | 'summary'>, query: string): boolean {
-  const words = fold(query).split(/\s+/).filter(Boolean);
   const haystack = fold(`${entry.title} ${entry.summary}`);
-  return words.every((word) => haystack.includes(word));
+  const words = haystack.split(/[^\p{L}\p{N}]+/u);
+  return fold(query)
+    .split(/\s+/)
+    .filter(Boolean)
+    .every((word) => matchWord(haystack, words, word) !== null);
 }
 
 /** Previous and next guide in the manifest order among the ones the user sees; related = explicit, else same area. */
