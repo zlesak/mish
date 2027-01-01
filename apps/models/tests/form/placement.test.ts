@@ -252,6 +252,39 @@ const table: Row[] = [
     },
     expected: { modeAfter: undefined },
   },
+  {
+    title: 'areas replaced while they have no texture yet take none along, and keep what the added one has',
+    input: {
+      candidate: added('skin.csv', 'csv', { csvOf: 'image' }),
+      entries: [entry('areas', 'skin.csv', 'csv')],
+      found: same(entry('areas', 'skin.csv', 'csv')),
+      choice: 'replace',
+    },
+    expected: { at: 0, removed: ['areas'] },
+    takes: { csvOf: 'image' },
+  },
+  {
+    title: 'a JPEG replaces its namesake under the same name for students',
+    input: {
+      candidate: added('skin.jpg', 'jpeg'),
+      entries: [entry('image', 'skin.jpg', 'jpeg', { label: 'Povrch' })],
+      found: same(entry('image', 'skin.jpg', 'jpeg', { label: 'Povrch' })),
+      choice: 'replace',
+    },
+    expected: { at: 0, removed: ['image'] },
+    takes: { label: 'Povrch' },
+  },
+  {
+    title: 'the answer about a GLB goes on to a corrected OBJ too',
+    input: {
+      candidate: added('a.obj', 'obj'),
+      entries: [refused('r1', 'a.obj', 'obj')],
+      spent: [refused('r1', 'a.obj', 'obj')],
+      mode: 'replace',
+    },
+    expected: { at: 0, removed: ['r1'] },
+    takes: { answer: 'replace' },
+  },
 ];
 
 describe('resolvePlacement', () => {
