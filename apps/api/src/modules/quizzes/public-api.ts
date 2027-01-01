@@ -28,7 +28,7 @@ export interface QuizForAttempt {
   readonly quiz: Quiz;
   /**
    * modelId → ModelRef (getModelForQuiz files/version/textures + getAreas areas) for PUBLISHED models only, filled only
-   * for a published quiz. A missing model makes snapshotForAttempt report MODEL_NOT_FOUND → QUIZ_NEEDS_REPAIR (QZ-043).
+   * for a published quiz (a trial asks for every model, `anyModel`). A missing model makes snapshotForAttempt report MODEL_NOT_FOUND → QUIZ_NEEDS_REPAIR (QZ-043).
    */
   readonly models: ReadonlyMap<string, ModelRef>;
   /** checkQuizRefs(quiz, current models, 'publish'): non-empty → the quiz needs repair (R43). */
@@ -62,7 +62,11 @@ export abstract class QuizzesPublicApi {
    * permissions.yaml) over the facts of the same read (quizFacts / its loader) before using `quiz`; never start an
    * attempt from the result alone (DEVCR-M3-4 NIT-2).
    */
-  abstract getQuizForAttempt(quizId: string, principal: Principal): Promise<QuizForAttempt | null>;
+  abstract getQuizForAttempt(
+    quizId: string,
+    principal: Principal,
+    options?: { readonly anyModel?: boolean },
+  ): Promise<QuizForAttempt | null>;
   /** The current `showCorrectAnswers` (R47); null = the quiz was deleted (use the attempt's snapshot). */
   abstract showCorrectAnswers(quizId: string): Promise<boolean | null>;
   /** Settings of up to QUIZ_SETTINGS_LIMIT quizzes; deleted ones are absent. More ids is a programming error (throws). */
@@ -101,7 +105,11 @@ export class QuizzesPublicApiImpl extends QuizzesPublicApi {
     return { ...facts, entity: { id: doc._id, state: doc.state } };
   }
 
-  async getQuizForAttempt(quizId: string, principal: Principal): Promise<QuizForAttempt | null> {
+  async getQuizForAttempt(
+    quizId: string,
+    principal: Principal,
+    { anyModel = false }: { readonly anyModel?: boolean } = {},
+  ): Promise<QuizForAttempt | null> {
     const doc = await this.load(quizId);
     if (doc === null) return null;
     const chapterAccess = await hasChapterAccess(doc, principal, this.chapters);
@@ -111,9 +119,9 @@ export class QuizzesPublicApiImpl extends QuizzesPublicApi {
     const quiz = toCoreQuiz(doc);
     const refs = await this.quizzes.modelRefs(doc.modelIds);
     const models = new Map<string, ModelRef>();
-    if (doc.state === 'published') {
+    if (doc.state === 'published' || anyModel) {
       for (const [id, ref] of refs) {
-        if (!ref.published) continue;
+        if (!ref.published && !anyModel) continue;
         const files = await this.models.getModelForQuiz(id);
         if (files === null) continue;
         models.set(id, { fileId: files.fileId, version: files.version, textures: files.textures, areas: ref.areas });

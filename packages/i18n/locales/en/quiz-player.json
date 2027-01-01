@@ -242,5 +242,16 @@
     "choices": "Options",
     "onlyDiacritics": "It differs from an accepted answer only in diacritics (accents). Diacritics count.",
     "openChapter": "Open the chapter {name}"
+  },
+  "trial": {
+    "title": "Quiz trial",
+    "mark": "Trial: nothing is saved",
+    "unscored": "This quiz does not show the correct answers, so the trial ends without an evaluation.",
+    "again": "Try again",
+    "empty": "There is nothing to try yet: no question of the quiz is complete.",
+    "changed": "The quiz has changed meanwhile, the trial cannot be scored. Start again.",
+    "leftOutTitle": "The trial is not complete",
+    "leftOut": "{count, plural, one {Question {numbers} is not complete or its model is missing, the trial left it out.} other {Questions {numbers} are not complete or their model is missing, the trial left them out.}}",
+    "hiddenFromStudents": "Students are not shown the correct answers of this quiz."
   }
 }

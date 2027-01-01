@@ -14,6 +14,7 @@ const QuizList = lazy(() => import('./list/QuizList').then((m) => ({ default: m.
 const QuizDetail = lazy(() => import('./detail/QuizDetail').then((m) => ({ default: m.QuizDetail })));
 const QuizEditorPage = lazy(() => import('./editor/QuizEditorPage').then((m) => ({ default: m.QuizEditorPage })));
 const QuizPlayerPage = lazy(() => import('./player/QuizPlayerPage').then((m) => ({ default: m.QuizPlayerPage })));
+const TrialPage = lazy(() => import('./trial/TrialPage').then((m) => ({ default: m.TrialPage })));
 const QuizResultPage = lazy(() => import('./result/QuizResultPage').then((m) => ({ default: m.QuizResultPage })));
 const MyResultsPage = lazy(() => import('./results/MyResultsPage').then((m) => ({ default: m.MyResultsPage })));
 const QuizOverviewPage = lazy(() =>
@@ -24,7 +25,7 @@ const QuizStudentsPage = lazy(() =>
   import('./students/QuizStudentsPage').then((m) => ({ default: m.QuizStudentsPage })),
 );
 
-type ListedTitle = 'page' | 'attempt' | 'results' | 'result' | 'detail';
+type ListedTitle = 'page' | 'attempt' | 'results' | 'result' | 'detail' | 'trial';
 
 /**
  * A page for any signed-in user, with its texts from the `quizzes` catalogue: an anonymous visitor gets the sign-in
@@ -39,6 +40,7 @@ function ListedPage({ of, children, ...props }: RemoteAppProps & { of: ListedTit
     results: t('quizzes:results.title'),
     result: t('quizzes:result.title'),
     detail: t('quizzes:detail.title'),
+    trial: t('quizzes:trial.title'),
   };
   return (
     <SignedIn Page={props.Page} title={titles[of]}>
@@ -118,6 +120,20 @@ export default function QuizzesApp(props: RemoteAppProps) {
             </RequireRole>,
             'attempt',
           )}
+        />
+        {/* A trial of the quiz: as the overview, a teacher or an admin; the API decides per quiz (403). */}
+        <Route
+          path={routes.trial.path}
+          element={
+            <OverviewGuard {...props}>
+              {listedPage(
+                <SceneWaitContext value={props.Waiting}>
+                  <TrialPage Page={Page} />
+                </SceneWaitContext>,
+                'trial',
+              )}
+            </OverviewGuard>
+          }
         />
         <Route
           path={routes.results.path}

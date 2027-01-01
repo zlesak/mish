@@ -24,9 +24,21 @@ export interface QuizForAttempt {
   readonly issues: readonly Finding[];
 }
 
+/**
+ * `anyModel`: `models` also of a draft quiz and of unpublished models, for a trial (QZ-081). Only for a caller who may
+ * read every model (model.read-published: teacher and admin).
+ */
+export interface QuizReadOptions {
+  readonly anyModel?: boolean;
+}
+
 export abstract class QuizzesForAssessment {
   /** null = the quiz does not exist or the principal may not see it (the access of getQuizSummary, D7). */
-  abstract getQuizForAttempt(quizId: string, principal: Principal): Promise<QuizForAttempt | null>;
+  abstract getQuizForAttempt(
+    quizId: string,
+    principal: Principal,
+    options?: QuizReadOptions,
+  ): Promise<QuizForAttempt | null>;
   /** The quiz's showCorrectAnswers right now (R47 "at display time"); null = the quiz was deleted. */
   abstract showCorrectAnswers(quizId: string): Promise<boolean | null>;
 }

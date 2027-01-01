@@ -1302,6 +1302,8 @@ const OPS = [
   'getQuizResult',
   'getQuizResultSummary',
   'getQuizResultsOverview',
+  'startQuizTrial',
+  'scoreQuizTrial',
 ];
 const cases = OPS.flatMap((op) => cellCases(matrix, op, { complementary: [['published', 'draft']] }));
 
@@ -1406,6 +1408,30 @@ async function callCase(c: CellCase) {
       return h.http().get('/api/results/res-1/summary').set(headers);
     case 'getQuizResultsOverview':
       return h.http().get('/api/results/overview?quizId=quiz-1').set(headers);
+    case 'startQuizTrial':
+      return h.http().post('/api/attempts/trials').set(headers).send({ quizId: 'quiz-1' });
+    case 'scoreQuizTrial': {
+      // Another teacher is scored only where the quiz shows its answers (ASM-091, trial.test.ts): the cell is the matrix's.
+      const stored = h.quizzes.quizzes.get('quiz-1');
+      if (stored) stored.quiz = { ...stored.quiz, showCorrectAnswers: true };
+      // What a trial of this quiz shows, read as its owner: the cell under test is the score alone.
+      const seen = await h
+        .http()
+        .post('/api/attempts/trials')
+        .set(await h.auth('root', ['admin']))
+        .send({ quizId: 'quiz-1' });
+      type Shown = { questionId: string; items?: { itemId: string }[]; letters?: unknown[] };
+      const presentation = (seen.body as { questions: Shown[] }).questions.map((q) => ({
+        questionId: q.questionId,
+        ...(q.items ? { order: q.items.map((i) => i.itemId) } : {}),
+        ...(q.letters ? { letters: q.letters } : {}),
+      }));
+      return h
+        .http()
+        .post('/api/attempts/trials/score')
+        .set(headers)
+        .send({ quizId: 'quiz-1', quizVersion: 1, presentation, answers: [] });
+    }
     default:
       throw new Error(`no call for ${c.operationId}`);
   }

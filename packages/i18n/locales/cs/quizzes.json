@@ -217,7 +217,8 @@
       "resultsOwner": {
         "named": "Výsledky studentů vidí jen vlastník kvízu ({name}) a správce.",
         "unnamed": "Výsledky studentů vidí jen vlastník kvízu a správce."
-      }
+      },
+      "try": "Vyzkoušet nanečisto"
     },
     "owner": {
       "loading": "Načítám učitele…",
@@ -266,5 +267,8 @@
   },
   "result": {
     "title": "Výsledek kvízu"
+  },
+  "trial": {
+    "title": "Zkouška kvízu"
   }
 }

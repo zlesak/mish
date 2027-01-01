@@ -242,5 +242,16 @@
     "choices": "Možnosti",
     "onlyDiacritics": "Od uznávané odpovědi se liší jen diakritikou. Diakritika se počítá.",
     "openChapter": "Otevřít kapitolu {name}"
+  },
+  "trial": {
+    "title": "Zkouška kvízu",
+    "mark": "Zkouška: nic se neukládá",
+    "unscored": "Tento kvíz správné odpovědi neukazuje, proto zkouška končí bez vyhodnocení.",
+    "again": "Zkusit znovu",
+    "empty": "Zatím není co zkoušet: žádná otázka kvízu není hotová.",
+    "changed": "Kvíz se mezitím změnil, zkoušku už nejde vyhodnotit. Začněte znovu.",
+    "leftOutTitle": "Zkouška není úplná",
+    "leftOut": "{count, plural, one {Otázka {numbers} není hotová nebo jí chybí model, zkouška ji vynechala.} few {Otázky {numbers} nejsou hotové nebo jim chybí model, zkouška je vynechala.} other {Otázky {numbers} nejsou hotové nebo jim chybí model, zkouška je vynechala.}}",
+    "hiddenFromStudents": "Studentům se správné odpovědi u tohoto kvízu neukazují."
   }
 }
