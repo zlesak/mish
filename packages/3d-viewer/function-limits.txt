@@ -1,4 +1,4 @@
-src/adapter/modelDetail.ts: fromModelDetail: complexity 22 stays: a field by field mapping of the API answer: most branches are defaults of missing fields
+src/adapter/modelDetail.ts: fromModelDetail: complexity 22
 src/react/AppearancePanel.tsx: AppearancePanel: lines 158
 src/react/ModelViewer.tsx: ViewerScene: complexity 84
 src/react/ModelViewer.tsx: ViewerScene: lines 354

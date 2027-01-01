@@ -2,8 +2,8 @@
 // function-limits.txt (mish/function-limits in eslint.config.js). It never raises a size, and adds an entry only in place
 // of a vanished one that was at least as big: the same name in another file (moved), or another name in the same file
 // (renamed). A function still in its file keeps its entry to itself, also once it is within the limit. Anything else over
-// a limit, a listed function that grew and a lasting entry without a reason are printed and the command fails. It prints
-// how many entries are ordinary and how many stay.
+// a limit, a listed function that grew and a lasting entry without a reason are printed and the command fails; while one
+// is not listed, no list is written. It prints how many entries are ordinary and how many stay.
 import { existsSync, globSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { ESLint } from 'eslint';
@@ -88,6 +88,15 @@ export function shrink(listed: readonly Entry[], found: readonly Found[]) {
   return { next, moved, grown, refused: unmatched };
 }
 
+/** `shrink`, and the new text of each workspace's list (empty: the list goes). While a function is refused, nothing is
+ * written: its old line, which it may still take over by hand, would be lost. */
+export function update(listed: readonly Entry[], found: readonly Found[]) {
+  const result = shrink(listed, found);
+  const workspaces = new Set(result.refused.length ? [] : listed.concat(result.next).map((e) => e.workspace));
+  const writes = new Map([...workspaces].map((w) => [w, formatEntries(result.next.filter((e) => e.workspace === w))]));
+  return { ...result, writes };
+}
+
 async function measure(): Promise<Found[]> {
   const files = '{apps,packages,tools}/*/src/**/*.{ts,tsx,mts}';
   const eslint = new ESLint({
@@ -123,16 +132,15 @@ async function main(): Promise<void> {
   const listed = baselines.flatMap((file) =>
     parseEntries(file.slice(0, -LIMITS_FILE.length - 1), readFileSync(inRepo(file), 'utf8')),
   );
-  const { next, moved, grown, refused } = shrink(listed, await measure());
-  for (const workspace of new Set(listed.concat(next).map((e) => e.workspace))) {
+  const { next, moved, grown, refused, writes } = update(listed, await measure());
+  for (const [workspace, text] of writes) {
     const path = inRepo(`${workspace}/${LIMITS_FILE}`);
-    const text = formatEntries(next.filter((e) => e.workspace === workspace));
     if (text) writeFileSync(path, text);
     else if (existsSync(path)) rmSync(path);
   }
   const say = (e: Entry) => `${e.workspace}/${e.file}: ${e.name}: ${e.metric} ${e.value}${e.tail ? ` ${e.tail}` : ''}`;
   for (const { from, to } of moved) console.log(`moved: ${say(from)} -> ${say(to)}`);
-  console.log(`${listed.length} entries before, ${next.length} now: ${summary(next)}`);
+  if (!refused.length) console.log(`${listed.length} entries before, ${next.length} now: ${summary(next)}`);
   const fail = (title: string, lines: string[]) => {
     if (!lines.length) return;
     console.error(`${title}\n${lines.map((line) => `  ${line}`).join('\n')}`);
@@ -147,8 +155,8 @@ async function main(): Promise<void> {
     grown.map(({ from, to }) => `${say(to)} (listed with ${from.value})`),
   );
   fail(
-    'Over a limit and not listed; split them (AR-06). One that was renamed and moved at once is not recognised: change' +
-      ' the file and the name on its line by hand, keep the number and run this again.',
+    'Nothing was written. Over a limit and not listed; split them (AR-06). One that was renamed and moved at once is not' +
+      ' recognised: change the file and the name on its line by hand, keep the number and run this again.',
     refused.map(say),
   );
 }

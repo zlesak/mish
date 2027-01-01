@@ -29,7 +29,7 @@ mít 150 řádků, ostatní funkce 100, složitost 20 (celý `switch` je jedna v
 Řádek zmizelé funkce přepíše nejvýš na jednu jinou, stejně velkou nebo menší: se stejným jménem v jiném souboru
 (přesun), nebo s jiným jménem v témže souboru (přejmenování); pozor, to platí i pro novou funkci vedle smazané. Dokud
 v souboru zůstává funkce toho jména (i zmenšená pod limit, třeba jen v jedné z obou měr), žádný její řádek se
-nepřepíše; platí to i pro více funkcí stejného jména. Vyrostlé a nezapsané funkce vypíše a skončí chybou.
+nepřepíše; platí to i pro více funkcí stejného jména. Vyrostlé a nezapsané funkce vypíše a skončí chybou. Dokud je některá nezapsaná, nezapíše žádný seznam, takže řádky zůstanou k ruční úpravě.
 
 **Trvalá položka** má za číslem `stays: <důvod>`, například `src/a.ts: kindOf: complexity 22 stays: jeden řádek na kód`.
 Patří jen plochému `switch` nebo tabulce, kterým by rozdělení nic neobjasnilo. Píše se ručně; nesmí růst o nic víc než

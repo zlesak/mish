@@ -3,7 +3,7 @@
 import { existsSync, globSync, readFileSync } from 'node:fs';
 import { ESLint } from 'eslint';
 import { describe, expect, it } from 'vitest';
-import { formatEntries, parseEntries, shrink, summary, type Entry } from '../src/function-limits';
+import { formatEntries, parseEntries, shrink, summary, update, type Entry } from '../src/function-limits';
 import { inRepo, repoRoot } from '../src/repo';
 
 const RULE = 'mish/function-limits';
@@ -301,6 +301,26 @@ describe('pnpm lint:limits', () => {
 
   it('keeps the reason of a lasting function that grew, with its old number', () => {
     expect(shrink([stays(entry('a', 150))], [entry('a', 160)]).next).toEqual([stays(entry('a', 150))]);
+  });
+
+  it.each([
+    ['renamed and moved at once', entry('b', 150, 'src/b.ts')],
+    ['renamed and grown', entry('b', 152)],
+  ])('writes nothing when a function, here %s, is refused, so its line stays', (_, found) => {
+    for (const line of [entry('a', 150), stays(entry('a', 150))]) {
+      // `c` shrank: not even that is written.
+      const result = update([line, entry('c', 130)], [found, entry('c', 120)]);
+      expect(result.refused).toEqual([found]);
+      expect([...result.writes]).toEqual([]);
+    }
+  });
+
+  it('writes each list, an empty one too, when nothing is refused', () => {
+    const { writes } = update([entry('a', 150), entry('b', 130, 'src/a.ts', 'packages/ui')], [entry('a', 160)]);
+    expect([...writes]).toEqual([
+      ['apps/models', 'src/a.ts: a: lines 150\n'],
+      ['packages/ui', ''],
+    ]);
   });
 
   it('counts ordinary and lasting entries apart, also a line without a reason', () => {
