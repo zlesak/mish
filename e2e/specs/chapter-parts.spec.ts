@@ -35,8 +35,9 @@ const line = (page: Page, text: string) => editorBox(page).getByText(text);
 const step = (page: Page, key: 'previousOf' | 'nextOf', row: string) =>
   page.getByRole('button', { name: t.parts[key].replace('{row}', row), exact: true });
 const row = (n: number) => `${n}. ${own.subchapters[n - 1]!}`;
-/** The list is folded on a narrow screen. */
+/** The list is folded on a narrow screen; its code loads when it is first shown. */
 async function choose(page: Page, name: string) {
+  await expect(list(page)).toBeVisible();
   const toggle = list(page).locator('.mish-parts-toggle');
   if (await toggle.isVisible()) await toggle.click();
   await list(page).getByRole('button', { name, exact: true }).click();
