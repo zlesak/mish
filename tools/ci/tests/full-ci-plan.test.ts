@@ -306,9 +306,11 @@ describe('workflows (variant B)', () => {
     }
   });
 
-  it('ci-alert.yml watches every workflow that runs on main without a PR (weekly, by hand) and Full CI itself', () => {
+  it('ci-alert.yml watches every workflow that runs on main without a PR (weekly, by hand), Full CI and Coverage', () => {
     const watched = workflow('ci-alert.yml').on.workflow_run?.workflows ?? [];
-    const names = ['e2e.yml', 'full-ci.yml', ...Object.values(CHECKS)].map((file) => workflow(file).name);
+    const names = ['coverage.yml', 'e2e.yml', 'full-ci.yml', ...Object.values(CHECKS)].map(
+      (file) => workflow(file).name,
+    );
     expect([...watched].sort()).toEqual(names.sort());
     // A job over its time limit ends the run as cancelled.
     expect(readFileSync(path.join(root, '.github/workflows/ci-alert.yml'), 'utf8')).toMatch(/"timed_out", "cancelled"/);

@@ -183,5 +183,7 @@ export class StuckRunReporter implements Reporter {
  */
 export function serverSuite(name: string, test: TestOptions): TestOptions {
   if (!process.env['CI']) return test;
-  return ciTimeouts({ name, reporters: [...configDefaults.reporters, new StuckRunReporter()], ...test });
+  // Measuring coverage (tools/ci/coverage.mjs) slows a run down: it gets twice the time in total.
+  const limits = process.env['MISH_COVERAGE'] ? { totalMs: 2 * STUCK_LIMITS.totalMs } : {};
+  return ciTimeouts({ name, reporters: [...configDefaults.reporters, new StuckRunReporter(limits)], ...test });
 }
