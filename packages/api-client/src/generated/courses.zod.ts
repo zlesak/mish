@@ -748,7 +748,7 @@ export const UpdateCourseBody = zod
         .int()
         .min(1)
         .describe(
-          'Hodnota `version` z naposledy načtené verze entity. Server změnu provede jen tehdy,\nkdyž se shoduje s aktuální verzí (atomicky se zápisem); jinak nic nezmění a vrátí\n`409` s kódem `VERSION_CONFLICT` a `params.currentVersion`.\n',
+          'Hodnota `version` z naposledy načtené verze entity. Server změnu provede jen tehdy,\nkdyž se shoduje s aktuální verzí (atomicky se zápisem); jinak nic nezmění a vrátí\n`409` s kódem `VERSION_CONFLICT` a `params.currentVersion`. Ví-li se, kdo aktuální verzi uložil, nese\nodpověď i `params.savedBySelf: true` (volající sám, například v jiném okně), nebo `params.savedByName`\n(zobrazované jméno známého uživatele). Odpověď dostane jen ten, komu zápis oprávnění dovolilo.\n',
         ),
     }),
   )
@@ -1093,6 +1093,24 @@ export const ListCourseAccessGrantsResponseItem = zod
         .describe(
           'Zpřístupnění založil správce, proto se rozepíše na všechny kapitoly kurzu; jinak jen na kapitoly,\nkteré zakladatel vlastní nebo na nich má právo `share`/`edit` ([ADR 0010](../adr/0010-spoluprace-na-kapitolach.md) R100, CRS-035).\n',
         ),
+      groupName: zod
+        .string()
+        .nullish()
+        .describe(
+          'Jen u cíle `group`: název skupiny, i cizí (CRS-019); `null` = skupina už neexistuje. Výpis čtou jen ti,\nkdo smějí zpřístupnění kurzu spravovat.\n',
+        ),
+      groupOwnerName: zod
+        .string()
+        .nullish()
+        .describe(
+          'Jen u cíle `group`, jejíž vlastník není volající: zobrazované jméno vlastníka; `null` = není mezi\nznámými uživateli. U vlastní a u neexistující skupiny pole chybí. Členy, kód ani popis skupiny\nzpřístupnění nenese a skupina se jím neotevírá (CRS-019).\n',
+        ),
+      userName: zod
+        .string()
+        .nullish()
+        .describe(
+          'Jen u cíle `user`: zobrazované jméno uživatele (CRS-022); `null` = ještě se nepřihlásil nebo byl\nvymazán (#110). Žádný další osobní údaj.\n',
+        ),
       unreachedChapterIds: zod
         .array(
           zod
@@ -1276,6 +1294,24 @@ export const CreateCourseAccessGrantResponse = zod
         .optional()
         .describe(
           'Zpřístupnění založil správce, proto se rozepíše na všechny kapitoly kurzu; jinak jen na kapitoly,\nkteré zakladatel vlastní nebo na nich má právo `share`/`edit` ([ADR 0010](../adr/0010-spoluprace-na-kapitolach.md) R100, CRS-035).\n',
+        ),
+      groupName: zod
+        .string()
+        .nullish()
+        .describe(
+          'Jen u cíle `group`: název skupiny, i cizí (CRS-019); `null` = skupina už neexistuje. Výpis čtou jen ti,\nkdo smějí zpřístupnění kurzu spravovat.\n',
+        ),
+      groupOwnerName: zod
+        .string()
+        .nullish()
+        .describe(
+          'Jen u cíle `group`, jejíž vlastník není volající: zobrazované jméno vlastníka; `null` = není mezi\nznámými uživateli. U vlastní a u neexistující skupiny pole chybí. Členy, kód ani popis skupiny\nzpřístupnění nenese a skupina se jím neotevírá (CRS-019).\n',
+        ),
+      userName: zod
+        .string()
+        .nullish()
+        .describe(
+          'Jen u cíle `user`: zobrazované jméno uživatele (CRS-022); `null` = ještě se nepřihlásil nebo byl\nvymazán (#110). Žádný další osobní údaj.\n',
         ),
       unreachedChapterIds: zod
         .array(
@@ -2100,7 +2136,7 @@ export const UpdateGroupBody = zod
         .int()
         .min(1)
         .describe(
-          'Hodnota `version` z naposledy načtené verze entity. Server změnu provede jen tehdy,\nkdyž se shoduje s aktuální verzí (atomicky se zápisem); jinak nic nezmění a vrátí\n`409` s kódem `VERSION_CONFLICT` a `params.currentVersion`.\n',
+          'Hodnota `version` z naposledy načtené verze entity. Server změnu provede jen tehdy,\nkdyž se shoduje s aktuální verzí (atomicky se zápisem); jinak nic nezmění a vrátí\n`409` s kódem `VERSION_CONFLICT` a `params.currentVersion`. Ví-li se, kdo aktuální verzi uložil, nese\nodpověď i `params.savedBySelf: true` (volající sám, například v jiném okně), nebo `params.savedByName`\n(zobrazované jméno známého uživatele). Odpověď dostane jen ten, komu zápis oprávnění dovolilo.\n',
         ),
     }),
   )
@@ -2287,7 +2323,7 @@ export const ChangeGroupOwnerBody = zod
       .int()
       .min(1)
       .describe(
-        'Hodnota `version` z naposledy načtené verze entity. Server změnu provede jen tehdy,\nkdyž se shoduje s aktuální verzí (atomicky se zápisem); jinak nic nezmění a vrátí\n`409` s kódem `VERSION_CONFLICT` a `params.currentVersion`.\n',
+        'Hodnota `version` z naposledy načtené verze entity. Server změnu provede jen tehdy,\nkdyž se shoduje s aktuální verzí (atomicky se zápisem); jinak nic nezmění a vrátí\n`409` s kódem `VERSION_CONFLICT` a `params.currentVersion`. Ví-li se, kdo aktuální verzi uložil, nese\nodpověď i `params.savedBySelf: true` (volající sám, například v jiném okně), nebo `params.savedByName`\n(zobrazované jméno známého uživatele). Odpověď dostane jen ten, komu zápis oprávnění dovolilo.\n',
       ),
   })
   .describe(

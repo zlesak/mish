@@ -4,6 +4,7 @@ import {
   noteIdempotentWrite,
   transact,
   TransactionAbort,
+  lastSave,
   versionProblem,
   type AppError,
   type Result,
@@ -104,7 +105,8 @@ export class ChapterStore {
     const after = await this.pool.collection.findOneAndUpdate(
       { _id: before._id, version: before.version },
       {
-        $set: { ...set, updated: new Date() },
+        // `savedBy` of a content save also names a save made by a job, which has no signed-in caller.
+        $set: { ...set, updated: new Date(), ...lastSave(before.version + 1, set.savedBy) },
         $inc: { version: 1 },
         ...(pushGrants.length === 0 ? {} : { $push: { accessGrants: { $each: [...pushGrants] } } }),
       },

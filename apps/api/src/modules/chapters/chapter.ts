@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { SUBJECT_MAX_LENGTH, subjectSchema } from '@mish/service-kit';
+import { SUBJECT_MAX_LENGTH, subjectSchema, type LastSave } from '@mish/service-kit';
 import { queryText } from '../../shared/query-text';
 import type { ChapterContent, MainArea } from '@mish/content';
 import { queryValues } from '../../shared/query-values';
@@ -90,6 +90,8 @@ export interface ChapterDocument {
   updated: Date;
   /** F18 / CH-023: optimistic locking, 1 for a new chapter, +1 on every write. */
   version: number;
+  /** Who wrote `version` (named in a save conflict); absent where nobody did. */
+  lastSave?: LastSave;
   accessGrants: AccessGrantDocument[];
   /**
    * ADR 0010 R99 (CRS-034): teachers the owner shares the chapter with, each once, never the owner (R105). Missing =
@@ -180,6 +182,8 @@ export interface AccessGrantView {
   readonly active: boolean;
   /** Only for a `group` target (v1.1): the group's name from `courses`; null = the group no longer exists (CRS-020). */
   readonly groupName?: string | null;
+  /** Only for a group of another than the caller: its owner's name; null = not known (CRS-019). */
+  readonly groupOwnerName?: string | null;
   /** Only for a `user` target (#234, CRS-022): the user's display name from `users`; null = unknown or erased. */
   readonly userName?: string | null;
   readonly creatorId: string;

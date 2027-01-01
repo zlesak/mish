@@ -16,7 +16,7 @@ export interface UnpublishChapterDialogProps {
   /** The chapter is a draft now: its new version. */
   onUnpublished: (chapter: Chapter) => void;
   /** Somebody saved the chapter meanwhile. */
-  onConflict: () => void;
+  onConflict: (error: unknown) => void;
   /** No answer and the chapter does not show it: the next save reads it first. */
   onUnknown: () => void;
   /** Runs the request with no save beside it. */
@@ -58,7 +58,7 @@ export default function UnpublishChapterDialog(props: UnpublishChapterDialogProp
       // eslint-disable-next-line mish/no-dropped-rejection -- not read is "unknown" below
       const found = await answerWithin(getChapter(chapter.id!)).catch(() => undefined);
       if (found?.state === 'draft' && found.version === version + 1) return done(found);
-      if (isOpen() && (conflict || (found && found.version !== version))) return onConflict();
+      if (isOpen() && (conflict || (found && found.version !== version))) return onConflict(error);
       onUnknown();
       fail(error);
     }

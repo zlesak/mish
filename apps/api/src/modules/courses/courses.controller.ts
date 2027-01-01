@@ -131,8 +131,11 @@ export class CoursesController {
 
   @Get(':courseId/access-grants')
   @Operation('listCourseAccessGrants', { load: CourseLoader })
-  listGrants(@LoadedResource() resource: ResourceFacts): Promise<CourseGrantView[]> {
-    return this.courses.listGrants(loaded(resource).course);
+  listGrants(
+    @LoadedResource() resource: ResourceFacts,
+    @CurrentPrincipal() principal: Principal,
+  ): Promise<CourseGrantView[]> {
+    return this.courses.listGrants(loaded(resource).course, principal);
   }
 
   @Post(':courseId/access-grants')

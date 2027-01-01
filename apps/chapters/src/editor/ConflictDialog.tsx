@@ -1,4 +1,5 @@
 import type { ChapterContent } from '@mish/content';
+import { type SavedBy } from '@mish/api-client';
 import { useTranslation } from '@mish/i18n';
 import { Button } from '@mish/ui/button';
 import { LazySection, lazyRetry, LazyDialog } from '@mish/ui/notification';
@@ -18,6 +19,8 @@ export interface ConflictDialogProps {
    * Null: about a save or a delete.
    */
   unsettled: { unknown: boolean } | null;
+  /** Who saved meanwhile; absent where the server does not say. */
+  by?: SavedBy | undefined;
   /** Nothing was sent: after an unknown publish the chapter turned out to be published or changed. */
   moved: boolean;
   /** The unsaved text is stored in the browser. */
@@ -34,6 +37,7 @@ export interface ConflictDialogProps {
 export function ConflictDialog(props: ConflictDialogProps) {
   const { unsettled, kept, chapterId, showDiff, onClose, onReload } = props;
   const { t } = useTranslation('chapters');
+  const by = { who: 'other', name: '', ...props.by };
   return (
     <LazyDialog
       isOpen={props.isOpen}
@@ -58,10 +62,10 @@ export function ConflictDialog(props: ConflictDialogProps) {
       )}
     >
       {unsettled ? (
-        <p>{unsettled.unknown ? t('editor.publishUnknown.text') : t('editor.publishConflict.text')}</p>
+        <p>{unsettled.unknown ? t('editor.publishUnknown.text') : t('editor.publishConflict.text', by)}</p>
       ) : (
         <>
-          <p>{props.moved ? t('editor.conflict.movedText') : t('editor.conflict.text')}</p>
+          <p>{props.moved ? t('editor.conflict.movedText') : t('editor.conflict.text', by)}</p>
           {kept || props.dirty ? <p>{kept ? t('editor.conflict.reloadNote') : t('editor.conflict.lostNote')}</p> : null}
         </>
       )}

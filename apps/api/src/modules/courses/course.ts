@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import { subjectSchema } from '@mish/service-kit';
+import { subjectSchema, type LastSave } from '@mish/service-kit';
+import { grantGroupFields, type GrantedGroup } from '../../shared/grant-group';
 import { queryText } from '../../shared/query-text';
 import { idSchema, nameKey } from './group';
 
@@ -68,6 +69,8 @@ export interface CourseDocument {
   updated: Date;
   /** Optimistic lock of updateCourse (name, description, state, chapters, owners). Grants do not change it. */
   version: number;
+  /** Who wrote `version` (named in a save conflict); absent where nobody did. */
+  lastSave?: LastSave;
   /**
    * Order of the course's events (docs/events.md `version` of Course* events): +1 on every write that publishes one
    * (create, update, grant, revoke); CourseDeleted carries revision + 1 (the tombstone). Separate from `version`, so
@@ -141,6 +144,12 @@ export interface CourseGrantView {
   readonly created: string;
   /** CRS-039: the course's chapters this grant does not reach (CRS-035); always empty for an admin's grant. */
   readonly unreachedChapterIds: readonly string[];
+  /** Only for a `group` target: its name; null = the group no longer exists. */
+  readonly groupName?: string | null;
+  /** Only for a group of another than the caller: its owner's name; null = not known (CRS-019). */
+  readonly groupOwnerName?: string | null;
+  /** Only for a `user` target: the user's display name; null = unknown or erased. */
+  readonly userName?: string | null;
 }
 
 /** A course as the caller sees it: `chapterIds` are only the chapters the caller may read now (CRS-006). */
@@ -167,11 +176,18 @@ export function toCourseView(
   };
 }
 
+/** What names a course grant's view needs: users (givers, students, group owners), groups, and who is looking. */
+export interface GrantNames {
+  readonly names: ReadonlyMap<string, string>;
+  readonly groups: ReadonlyMap<string, GrantedGroup>;
+  readonly viewer: string;
+}
+
 export function toGrantView(
   courseId: string,
   g: CourseGrantDocument,
   unreachedChapterIds: readonly string[],
-  names: ReadonlyMap<string, string>,
+  { names, groups, viewer }: GrantNames,
 ): CourseGrantView {
   return {
     id: g.id,
@@ -184,6 +200,8 @@ export function toGrantView(
     createdByAdmin: g.createdByAdmin,
     created: g.created.toISOString(),
     unreachedChapterIds: [...unreachedChapterIds],
+    ...(g.target.type === 'group' ? grantGroupFields(groups.get(g.target.groupId ?? ''), names, viewer) : {}),
+    ...(g.target.type === 'user' ? { userName: names.get(g.target.userId ?? '') ?? null } : {}),
   };
 }
 

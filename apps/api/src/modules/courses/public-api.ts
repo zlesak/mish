@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import type { Principal } from '@mish/service-kit';
 import type { LossCount, LossTarget } from '../../shared/access-loss';
+import type { GrantedGroup } from '../../shared/grant-group';
 import { visibleTo } from './access';
 import { CoursesService, type CourseStudentScope } from './courses.service';
 import { GroupsService } from './groups.service';
@@ -21,11 +22,10 @@ export abstract class CoursesPublicApi {
    */
   abstract grantableGroup(principal: Principal, groupId: string): Promise<{ id: string; name: string } | null>;
   /**
-   * id → name of the groups among `ids` that exist and `principal` may see (own groups; an admin all), for
-   * listChapterAccessGrants `groupName` (CRS-019, DEVCR-V11-1 N6): another teacher's group is left out like a missing
-   * one, so its name never reaches a teacher through a chapter's grant list.
+   * id → name and owner of the groups among `ids` that exist, of any owner: for the grants of a chapter the caller may
+   * manage (listChapterAccessGrants, CRS-019), which the caller authorized. Never the members or the code.
    */
-  abstract groupNames(principal: Principal, ids: readonly string[]): Promise<ReadonlyMap<string, string>>;
+  abstract grantedGroups(ids: readonly string[]): Promise<ReadonlyMap<string, GrantedGroup>>;
   /**
    * The current members of a group `viewer` may see (own group; an admin any), for the result filter by group (PV-5,
    * R87, CRS-016); null = no such group or another teacher's (Q14 B: the caller answers 404).
@@ -102,7 +102,7 @@ export class CoursesPublicApiImpl extends CoursesPublicApi {
     return doc === null || !visibleTo(doc, principal) ? null : { id: doc._id, name: doc.name };
   }
 
-  groupNames(principal: Principal, ids: readonly string[]): Promise<ReadonlyMap<string, string>> {
-    return this.groups.names(ids, principal.roles.has('admin') ? undefined : principal.sub);
+  grantedGroups(ids: readonly string[]): Promise<ReadonlyMap<string, GrantedGroup>> {
+    return this.groups.granted(ids);
   }
 }

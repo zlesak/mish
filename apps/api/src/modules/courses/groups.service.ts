@@ -13,9 +13,11 @@ import {
   type Principal,
   type Result,
   noteIdempotentWrite,
+  lastSave,
   versionProblem,
   withTransaction,
 } from '@mish/service-kit';
+import type { GrantedGroup } from '../../shared/grant-group';
 import { literalRegex } from '../../shared/query-text';
 import { KEY_SPAN, type LossCount, type LossTarget } from '../../shared/access-loss';
 import { UsersPublicApi } from '../users';
@@ -196,13 +198,17 @@ export class GroupsService {
     };
   }
 
-  /** id → name of existing groups among `ids`; with `ownerId` only that owner's groups (access.ts visibleTo). */
-  async names(ids: readonly string[], ownerId?: string): Promise<ReadonlyMap<string, string>> {
+  /**
+   * id → name and owner of the groups among `ids` that exist, of any owner, for the grants of a chapter or course the
+   * caller may manage (CRS-019): the caller authorized that.
+   */
+  async granted(ids: readonly string[]): Promise<ReadonlyMap<string, GrantedGroup>> {
     const unique = [...new Set(ids)];
     if (unique.length === 0) return new Map();
-    const where = ownerId === undefined ? { _id: { $in: unique } } : { _id: { $in: unique }, ownerId };
-    const docs = await this.collection.find(where, { projection: { name: 1 } }).toArray();
-    return new Map(docs.map((d) => [d._id, d.name]));
+    const docs = await this.collection
+      .find({ _id: { $in: unique } }, { projection: { name: 1, ownerId: 1 } })
+      .toArray();
+    return new Map(docs.map((d) => [d._id, { name: d.name, ownerId: d.ownerId }]));
   }
 
   // -------------------------------------------------------------------------------------------------------- writes
@@ -257,7 +263,7 @@ export class GroupsService {
     if (!fields.ok) return fields;
     const after = await this.collection.findOneAndUpdate(
       { _id: current._id, source: 'manual', version: input.version },
-      { $set: { ...fields.value, updated: this.clock() }, $inc: { version: 1 } },
+      { $set: { ...fields.value, updated: this.clock(), ...lastSave(input.version + 1) }, $inc: { version: 1 } },
       { returnDocument: 'after' },
     );
     if (after === null) return err(await this.whyNot(current._id));
@@ -285,7 +291,7 @@ export class GroupsService {
     }
     const after = await this.collection.findOneAndUpdate(
       { _id: current._id, source: 'manual', version },
-      { $set: { ownerId, updated: this.clock() }, $inc: { version: 1 } },
+      { $set: { ownerId, updated: this.clock(), ...lastSave(version + 1) }, $inc: { version: 1 } },
       { returnDocument: 'after' },
     );
     if (after === null) return err(await this.whyNot(current._id));

@@ -1144,6 +1144,25 @@ components:
               description: |
                 Zpřístupnění založil správce, proto se rozepíše na všechny kapitoly kurzu; jinak jen na kapitoly,
                 které zakladatel vlastní nebo na nich má právo `share`/`edit` ([ADR 0010](../adr/0010-spoluprace-na-kapitolach.md) R100, CRS-035).
+            groupName:
+              type: [string, 'null']
+              readOnly: true
+              description: |
+                Jen u cíle `group`: název skupiny, i cizí (CRS-019); `null` = skupina už neexistuje. Výpis čtou jen ti,
+                kdo smějí zpřístupnění kurzu spravovat.
+            groupOwnerName:
+              type: [string, 'null']
+              readOnly: true
+              description: |
+                Jen u cíle `group`, jejíž vlastník není volající: zobrazované jméno vlastníka; `null` = není mezi
+                známými uživateli. U vlastní a u neexistující skupiny pole chybí. Členy, kód ani popis skupiny
+                zpřístupnění nenese a skupina se jím neotevírá (CRS-019).
+            userName:
+              type: [string, 'null']
+              readOnly: true
+              description: |
+                Jen u cíle `user`: zobrazované jméno uživatele (CRS-022); `null` = ještě se nepřihlásil nebo byl
+                vymazán (#110). Žádný další osobní údaj.
             unreachedChapterIds:
               type: array
               maxItems: 100
