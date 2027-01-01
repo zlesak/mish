@@ -33,7 +33,7 @@ import { usePartialNote, useTranslation } from '@mish/i18n';
 import { LeaveGuardDialog, useIsOpen, useLeaveGuard } from '@mish/ui/leave-guard';
 import { SaveBar } from '@mish/ui/save-bar';
 import type { RemoteAppProps } from '@mish/mf-config/contract';
-import { Button } from '@mish/ui/button';
+import { Button, linkButtonClass } from '@mish/ui/button';
 import { Notification, usePageRetryFocus, LazySection, lazyRetry, LazyDialog } from '@mish/ui/notification';
 import { Select } from '@mish/ui/select';
 import { Skeleton } from '@mish/ui/skeleton';
@@ -49,7 +49,6 @@ import { SignedIn } from './common/SignedIn';
 import { unanswered } from './common/unanswered';
 import { useViewer } from './common/viewer';
 import { hrefs } from './routes';
-import links from './common/links.module.css';
 import { ADD_CHAPTER_ID, ChapterOrder } from './ChapterOrder';
 import { CourseAccess } from './CourseAccess';
 import { isCourseMissing, useCourseManager, useDebounced } from './manage';
@@ -120,7 +119,7 @@ function EditorLoader(props: RemoteAppProps) {
           Page={Page}
           error={query.error}
           focusHeading
-          classes={{ primary: links.primaryLink, secondary: links.quietLink }}
+          classes={{ primary: linkButtonClass('primary'), secondary: linkButtonClass('secondary') }}
           back={[{ to: hrefs.list(basePath), label: t('page.backToList') }]}
         />
       );
@@ -134,7 +133,7 @@ function EditorLoader(props: RemoteAppProps) {
           focusHeading
           text={t('editor.notOwner.text')}
           actions={
-            <Link className={links.primaryLink} to={hrefs.detail(basePath, courseId)}>
+            <Link className={linkButtonClass('primary')} to={hrefs.detail(basePath, courseId)}>
               {t('editor.notOwner.back')}
             </Link>
           }
@@ -152,7 +151,7 @@ function EditorLoader(props: RemoteAppProps) {
             <Button id={retryFocus.retryId} onPress={(event) => retryFocus.arm(event.target, query.refetch())}>
               {t('retry')}
             </Button>
-            <Link className={links.quietLink} to={hrefs.list(basePath)}>
+            <Link className={linkButtonClass('secondary')} to={hrefs.list(basePath)}>
               {t('page.backToList')}
             </Link>
           </>
@@ -521,7 +520,7 @@ function EditorForm({
     label: t('page.backToList'),
     onAction: () => guard.go(hrefs.list(basePath)),
     control: (
-      <Link className={links.quietLink} to={hrefs.list(basePath)}>
+      <Link className={linkButtonClass('secondary')} to={hrefs.list(basePath)}>
         {t('page.backToList')}
       </Link>
     ),
@@ -531,7 +530,7 @@ function EditorForm({
     label: t('editor.open'),
     onAction: () => guard.go(hrefs.detail(basePath, id)),
     control: (
-      <Link className={links.quietLink} to={hrefs.detail(basePath, id)}>
+      <Link className={linkButtonClass('secondary')} to={hrefs.detail(basePath, id)}>
         {t('editor.open')}
       </Link>
     ),

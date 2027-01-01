@@ -8,7 +8,7 @@ import { useListQuizResults, useListQuizResultStudents, type QuizResultStudent }
 import { MAX_SEARCH_TEXT, shortenQuery } from '@mish/api-client';
 import { useFormat, useTranslation } from '@mish/i18n';
 import type { RemotePageProps } from '@mish/mf-config/contract';
-import { Button } from '@mish/ui/button';
+import { Button, linkButtonClass } from '@mish/ui/button';
 import { EmptyState } from '@mish/ui/empty-state';
 import { FilterBar, SearchNotice, useFilterState, useSearchShortenedText } from '@mish/ui/filter-bar';
 import { LazySection, lazyRetry, Notification, usePageRetryFocus } from '@mish/ui/notification';
@@ -21,7 +21,6 @@ import { gradeOf, gradeTone, type Grade } from '../common/grade';
 import { useQuizNames } from '../common/useChapterNames';
 import { useViewer } from '../common/viewer';
 import { hrefs } from '../routes';
-import links from '../results/links.module.css';
 import { filterSchema, pageOf, PAGE_SIZE, sorts, studentsParams, type StudentFilters } from './filters';
 import styles from './Students.module.css';
 
@@ -171,7 +170,7 @@ export function QuizStudentsPage({
   return (
     <Page title={name ? t('students.heading', { name }) : t('students.title')}>
       <p>
-        <Link className={links.quietLink} to={hrefs.overview(basePath, quizId)}>
+        <Link className={linkButtonClass('secondary')} to={hrefs.overview(basePath, quizId)}>
           {t('results.overviewLink')}
         </Link>
       </p>
@@ -326,7 +325,7 @@ function Attempts({
       </ul>
       {total > elements.length ? (
         <Link
-          className={links.quietLink}
+          className={linkButtonClass('secondary')}
           to={`${hrefs.results(basePath)}?${new URLSearchParams({ quiz: quizId, student: userId }).toString()}`}
         >
           {t('students.more')}

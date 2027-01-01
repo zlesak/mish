@@ -61,6 +61,8 @@
   --mish-focus-width: 2px;
   --mish-focus-offset: 2px;
   --mish-size-target-min: 44px;
+  --mish-size-control: 40px;
+  --mish-size-control-quiet: 32px;
   --mish-size-header: 60px;
   --mish-size-stage-narrow: 40svh;
   --mish-size-icon: 20px;

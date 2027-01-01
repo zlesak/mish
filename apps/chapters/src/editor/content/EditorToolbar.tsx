@@ -3,7 +3,8 @@
 // a tooltip with the shortcut on every icon, and an overflow: what does not fit in the row moves into "Další", the row
 // never wraps and the page never scrolls sideways. No font, size, colour or alignment tools: chapters have no text
 // styling (M2), the students' renderer would ignore it. Entering a table moves nothing: the row is always measured
-// with the room for its tools, and where they have none, they are the first items of "Další". In a long chapter the row
+// with the room for its tools, and where they have none, they are the first items of "Další", which then holds at least
+// the last icon too, so that it is there outside a table as well. In a long chapter the row
 // stays at the top of the window (editor.css). The editor commands stay in TiptapEditor.tsx.
 import {
   useCallback,
@@ -193,9 +194,10 @@ export function EditorToolbar({ ready, tools, blockType, insertItems, tableItems
   // The row's width and height, and the width of "Vložit": a change of the text size alone shows in its words.
   const [size, setSize] = useState('');
   const [fit, setFit] = useState(Number.POSITIVE_INFINITY);
-  const shown = Math.min(fit, tools.length);
-  const hasTableMenu = tableItems.some((item) => !item.hidden);
   const [tableFolded, setTableFolded] = useState(false);
+  // With the table tools folded at least one icon goes with them: "Další" is then shown outside a table too.
+  const shown = Math.min(fit, tableFolded ? tools.length - 1 : tools.length);
+  const hasTableMenu = tableItems.some((item) => !item.hidden);
 
   useEffect(() => {
     const bar = barRef.current;

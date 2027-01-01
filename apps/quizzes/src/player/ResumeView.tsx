@@ -10,7 +10,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ComponentType } from 'react';
 import { Link } from 'react-router';
 import { useTranslation } from '@mish/i18n';
-import { Button } from '@mish/ui/button';
+import { Button, linkButtonClass } from '@mish/ui/button';
 import type { RemotePageProps } from '@mish/mf-config/contract';
 import { isApiError } from '@mish/api-client';
 import { getAuthClient } from '@mish/auth';
@@ -214,7 +214,7 @@ export function ResumeView({
           <Button variant="accent" isDisabled={busy} onPress={onContinue}>
             {t('player.resume.continue')}
           </Button>
-          <Link className={styles.linkButtonSecondary} to=".." relative="path">
+          <Link className={linkButtonClass('secondary')} to=".." relative="path">
             {t('common.backToQuiz')}
           </Link>
         </div>

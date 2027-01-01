@@ -7,13 +7,12 @@ import { getGetModelQueryKey, useGetModel, type Model, type ModelOrientation } f
 import { useTranslation } from '@mish/i18n';
 import type { RemoteAppProps } from '@mish/mf-config/contract';
 import { parseAreasCsv } from '@mish/model-files';
-import { Button } from '@mish/ui/button';
+import { Button, linkButtonClass } from '@mish/ui/button';
 import { useCreatedForm } from '@mish/ui/leave-guard';
 import { usePageRetryFocus } from '@mish/ui/notification';
 import { failureKind, StatePage } from '@mish/remote-kit/state-page';
 import { Skeleton } from '@mish/ui/skeleton';
 import { UnavailablePage } from '@mish/remote-kit/unavailable-page';
-import links from '../common/links.module.css';
 import { useProblemText } from '../common/problem';
 import { useViewer } from '../common/viewer';
 import { hrefs } from '../routes';
@@ -77,7 +76,7 @@ export function ModelFormPage(props: RemoteAppProps) {
         Page={Page}
         error={query.error}
         focusHeading
-        classes={{ primary: links.primaryLink, secondary: links.quietLink }}
+        classes={{ primary: linkButtonClass('primary'), secondary: linkButtonClass('secondary') }}
         back={[{ to: hrefs.list(basePath), label: t('detail.backToList') }]}
       />
     );
@@ -115,7 +114,7 @@ export function ModelFormPage(props: RemoteAppProps) {
         focusHeading
         text={t('edit.notOwner.text')}
         actions={
-          <Link className={links.primaryLink} to={hrefs.detail(basePath, modelId)}>
+          <Link className={linkButtonClass('primary')} to={hrefs.detail(basePath, modelId)}>
             {t('edit.backToDetail')}
           </Link>
         }

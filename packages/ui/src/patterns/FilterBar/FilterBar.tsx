@@ -5,6 +5,7 @@ import { cx } from '../../internal/cx';
 import { Chip } from '../../primitives/Chip/Chip';
 import field from '../../primitives/Field/Field.module.css';
 import hidden from '../../internal/a11y.module.css';
+import { ViewSwitch } from '../../primitives/ViewSwitch/ViewSwitch';
 import styles from './FilterBar.module.css';
 
 export interface FilterOption {
@@ -151,22 +152,7 @@ export function FilterBar({
   }, [chipIds, chips]);
 
   // The quick switch and the sorting: in the row, or – on a narrow bar – on top of the open panel.
-  const scopeField =
-    scope && scope.options.length > 0 ? (
-      <div role="group" aria-label={scope.label} className={styles.segment}>
-        {scope.options.map((option) => (
-          <button
-            key={option.id}
-            type="button"
-            aria-pressed={option.id === scope.value}
-            className={styles.segmentButton}
-            onClick={() => scope.onChange(option.id)}
-          >
-            {option.label}
-          </button>
-        ))}
-      </div>
-    ) : null;
+  const scopeField = scope && scope.options.length > 0 ? <ViewSwitch {...scope} className={styles.segment} /> : null;
   const sortField = sort ? (
     <div className={styles.sort}>
       <label htmlFor={sortId} className={styles.sortLabel}>

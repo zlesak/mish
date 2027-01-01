@@ -7,7 +7,7 @@ import { useListChapters } from '@mish/api-client/chapters';
 import { useListQuizzes, type QuickQuiz } from '@mish/api-client/quizzes';
 import { useListQuizResults } from '@mish/api-client/assessment';
 import { useFormat, useTranslation } from '@mish/i18n';
-import { Button } from '@mish/ui/button';
+import { Button, linkButtonClass } from '@mish/ui/button';
 import { EmptyState } from '@mish/ui/empty-state';
 import { EntityList, EntityRow } from '@mish/ui/entity-row';
 import {
@@ -43,7 +43,6 @@ import {
   type QuizFilters,
   type Scope,
 } from './filters';
-import links from '../common/links.module.css';
 import { useChapterNames } from '../common/useChapterNames';
 import styles from './QuizList.module.css';
 
@@ -75,7 +74,7 @@ function Listing({ Page, basePath }: PageProps) {
   // Whoever sees drafts (R49: a teacher, an admin) gets the state badges and the Stav filter; a student never has a draft.
   const staff = teacher || viewer.isAdmin;
   const createLink = (
-    <Link className={links.primaryLink} to={hrefs.create(basePath)} data-tour="quizzes-create">
+    <Link className={linkButtonClass('primary')} to={hrefs.create(basePath)} data-tour="quizzes-create">
       {t('list.create')}
     </Link>
   );

@@ -1,6 +1,6 @@
 import { useListChapterAccessGrants } from '@mish/api-client/chapters';
 import { useTranslation } from '@mish/i18n';
-import links from '../common/links.module.css';
+import { linkButtonClass } from '@mish/ui/button';
 import { needsGrantWarning } from './access-grants';
 import styles from './Reader.module.css';
 
@@ -15,7 +15,7 @@ export function NoReaderNote({ chapterId }: { chapterId: string }) {
   return (
     <p className={styles.description}>
       {t('reader.nobody.text')}{' '}
-      <a className={links.quietLink} href="#access-title">
+      <a className={linkButtonClass('secondary')} href="#access-title">
         {t('reader.nobody.link')}
       </a>
     </p>

@@ -19,7 +19,7 @@ import { ContentView } from '@mish/content/react';
 import { renderChapterImage } from '../common/ChapterImageById';
 import { useTranslation } from '@mish/i18n';
 import type { RemoteAppProps } from '@mish/mf-config/contract';
-import { Button } from '@mish/ui/button';
+import { Button, linkButtonClass } from '@mish/ui/button';
 import { Notification, usePageRetryFocus, useRetryFocus, LazySection, lazyRetry } from '@mish/ui/notification';
 import { PAGE_TITLE_ID, useHeadingFocusWhen } from '@mish/ui/page';
 import { failureKind, StatePage } from '@mish/remote-kit/state-page';
@@ -28,7 +28,6 @@ import { UnavailablePage } from '@mish/remote-kit/unavailable-page';
 import { useProblemText } from '../common/problem';
 import { SignedIn } from '../common/SignedIn';
 import { useViewer } from '../common/viewer';
-import links from '../common/links.module.css';
 import { COURSE_PARAM, hrefs, SUBCHAPTER_PARAM } from '../routes';
 import { courseHref } from '@mish/course-context';
 import { areaColorOf, shownAreaColor } from './areaColor';
@@ -151,7 +150,7 @@ function Loader(props: RemoteAppProps) {
         <UnavailablePage
           Page={Page}
           error={query.error}
-          classes={{ primary: styles.primaryLink, secondary: links.quietLink }}
+          classes={{ primary: linkButtonClass('primary'), secondary: linkButtonClass('secondary') }}
           back={[
             // #389: in a course the way back to it comes first.
             ...(courseId ? [{ to: courseHref(courseId), label: t('reader.course.back') }] : []),
@@ -172,11 +171,11 @@ function Loader(props: RemoteAppProps) {
               {t('common.retry')}
             </Button>
             {courseId ? (
-              <Link className={links.quietLink} to={courseHref(courseId)}>
+              <Link className={linkButtonClass('secondary')} to={courseHref(courseId)}>
                 {t('reader.course.back')}
               </Link>
             ) : null}
-            <Link className={links.quietLink} to={hrefs.list(basePath)}>
+            <Link className={linkButtonClass('secondary')} to={hrefs.list(basePath)}>
               {t('reader.backToList')}
             </Link>
           </>
@@ -692,7 +691,7 @@ function Reading({
     (viewer.canEdit(chapter) && chapter.id) || viewer.isAdmin ? (
       <div className={styles.actions}>
         {viewer.canEdit(chapter) && chapter.id ? (
-          <Link className={links.quietLink} to={hrefs.edit(basePath, chapter.id)}>
+          <Link className={linkButtonClass('secondary')} to={hrefs.edit(basePath, chapter.id)}>
             {t('reader.edit')}
           </Link>
         ) : null}

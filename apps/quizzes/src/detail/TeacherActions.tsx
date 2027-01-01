@@ -11,7 +11,7 @@ import {
   type QuickQuiz,
 } from '@mish/api-client/quizzes';
 import { useTranslation } from '@mish/i18n';
-import { Button } from '@mish/ui/button';
+import { Button, linkButtonClass } from '@mish/ui/button';
 import { useIsOpen } from '@mish/ui/leave-guard';
 import { showToast } from '@mish/ui/toast';
 import { LazyDialog } from '@mish/ui/notification';
@@ -19,7 +19,6 @@ import { hrefs, JOIN_STATE } from '../routes';
 import { useViewer } from '../common/viewer';
 import { useProblemText } from '../common/problem';
 import { ChangeOwner } from './ChangeOwner';
-import links from '../common/links.module.css';
 import styles from './Detail.module.css';
 
 type Dialog = null | 'unpublish' | 'delete';
@@ -128,11 +127,11 @@ export function TeacherActions({
       {manage ? (
         <>
           {viewer.isTeacher ? (
-            <Link className={links.quietLink} to={hrefs.overview(basePath, id)}>
+            <Link className={linkButtonClass('secondary')} to={hrefs.overview(basePath, id)}>
               {t('detail.teacher.results')}
             </Link>
           ) : null}
-          <Link className={links.quietLink} to={hrefs.edit(basePath, id)}>
+          <Link className={linkButtonClass('secondary')} to={hrefs.edit(basePath, id)}>
             {t('detail.teacher.edit')}
           </Link>
           {quiz.state === 'published' ? (

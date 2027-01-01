@@ -671,29 +671,11 @@
   margin: 0;
 }
 
-.primaryLink {
-  display: inline-flex;
-  align-items: center;
-  min-block-size: var(--mish-size-target-min);
-  padding-inline: var(--mish-space-4);
-  border-radius: var(--mish-radius-md);
-  background: var(--mish-color-navy);
-  color: var(--mish-color-on-navy);
-  font-family: var(--mish-text-label-family);
-  font-weight: var(--mish-text-label-weight);
-  text-decoration: none;
-}
-
-.primaryLink:hover {
-  background: var(--mish-color-navy-strong);
-}
-
 /* Focus ring of every control of the reader (after their own rules: no-descending-specificity). */
 .segment:focus-visible,
 .tocItem:focus-visible,
 .section:focus-visible,
 .article:focus-visible,
-.primaryLink:focus-visible,
 .nextPrev a:focus-visible {
   outline: var(--mish-focus-width) solid var(--mish-color-focus);
   outline-offset: var(--mish-focus-offset);

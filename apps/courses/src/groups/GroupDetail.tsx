@@ -14,7 +14,7 @@ import { useTranslation } from '@mish/i18n';
 import { LeaveGuardDialog, useIsOpen, useLeaveGuard } from '@mish/ui/leave-guard';
 import type { RemoteAppProps } from '@mish/mf-config/contract';
 import { failureKind, StatePage } from '@mish/remote-kit/state-page';
-import { Button } from '@mish/ui/button';
+import { Button, linkButtonClass } from '@mish/ui/button';
 import { Notification, usePageRetryFocus, LazyDialog } from '@mish/ui/notification';
 import { Skeleton } from '@mish/ui/skeleton';
 import { TextField } from '@mish/ui/text-field';
@@ -28,7 +28,6 @@ import { unanswered } from '../common/unanswered';
 import { hrefs } from '../routes';
 import { JoinCodeSection } from './JoinCodeSection';
 import { MembersSection } from './MembersSection';
-import links from '../common/links.module.css';
 import styles from './groups.module.css';
 import { isServerFault } from '@mish/api-client';
 
@@ -84,7 +83,7 @@ function Loader(props: RemoteAppProps) {
           Page={Page}
           error={query.error}
           focusHeading
-          classes={{ primary: links.primaryLink, secondary: links.quietLink }}
+          classes={{ primary: linkButtonClass('primary'), secondary: linkButtonClass('secondary') }}
           back={[{ to: hrefs.groups(basePath), label: t('detail.backToList') }]}
         />
       );
@@ -100,7 +99,7 @@ function Loader(props: RemoteAppProps) {
             <Button id={retryFocus.retryId} onPress={(event) => retryFocus.arm(event.target, query.refetch())}>
               {t('detail.retry')}
             </Button>
-            <Link className={links.quietLink} to={hrefs.groups(basePath)}>
+            <Link className={linkButtonClass('secondary')} to={hrefs.groups(basePath)}>
               {t('detail.backToList')}
             </Link>
           </>
@@ -365,7 +364,7 @@ function Detail({ Page, basePath, group, stale }: RemoteAppProps & { group: Grou
         <MembersSection group={group} manual={manual} onChanged={reload} />
 
         <div className={styles.footer}>
-          <Link className={links.quietLink} to={hrefs.groups(basePath)}>
+          <Link className={linkButtonClass('secondary')} to={hrefs.groups(basePath)}>
             {t('detail.backToList')}
           </Link>
           {manual ? (
