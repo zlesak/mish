@@ -10,6 +10,8 @@ export interface AreaLinkDialogProps {
   /** Open with the link the caret is in (null for a new link); closed when undefined. */
   request: { current: AreaRef | null } | undefined;
   choices: readonly AreaChoice[];
+  /** The choices are of the chapter's models of now, not kept from before a change of them. */
+  fresh: boolean;
   /**
    * The main area of a subchapter (CH-050): the choices are of the one model it shows, so only the texture and the
    * area are asked, under a title and a confirm button of their own.
@@ -37,6 +39,7 @@ const unique = <T,>(items: readonly T[], key: (item: T) => string) => {
 function AreaForm({
   current,
   choices,
+  fresh,
   oneModel,
   onConfirm,
   onClose,
@@ -53,12 +56,12 @@ function AreaForm({
   const [areaId, setAreaId] = useState(known?.areaId ?? '');
   const models = unique(choices, (c) => c.modelId);
   // The only one there is, is chosen (derived: the choices may come after the dialog).
-  const modelId = pickedModel || (oneModel || models.length === 1 ? (models[0]?.modelId ?? '') : '');
+  const modelId = pickedModel || (oneModel || (fresh && models.length === 1) ? (models[0]?.modelId ?? '') : '');
   const textures = unique(
     choices.filter((c) => c.modelId === modelId),
     (c) => c.textureId,
   );
-  const textureId = pickedTexture || (textures.length === 1 ? textures[0]!.textureId : '');
+  const textureId = pickedTexture || (fresh && textures.length === 1 ? textures[0]!.textureId : '');
   const areas = choices.filter((c) => c.modelId === modelId && c.textureId === textureId);
   const chosen = areas.find((c) => c.areaId === areaId);
 

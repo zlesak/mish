@@ -113,7 +113,8 @@ export function PublishDialog(props: PublishDialogProps) {
       )}
     >
       {/* The count is said even where the list is too long to be read with it (#681). */}
-      {said.length > 0 ? <p>{t('editor.publishDialog.warnings', { count: said.length })}</p> : null}
+      {/* As many as the check panel counts: each subchapter, though the sentence about them is said once. */}
+      {warnings.length > 0 ? <p>{t('editor.publishDialog.warnings', { count: warnings.length })}</p> : null}
       {warnings.length > 0 ? (
         <ul className={styles.dialogList}>
           {said.map(({ key, text }) => (
