@@ -765,6 +765,29 @@ export interface ChapterCollaboratorList {
   elements: ChapterCollaborator[];
 }
 
+export type CollaboratorImpactCoursesItem = {
+  courseId: Id;
+  name: string;
+  /** @minimum 0 */
+  students: number;
+  everyone: boolean;
+};
+
+/**
+ * Co vezme odebrání spolupracovníka (CRS-049).
+ */
+export interface CollaboratorImpact {
+  /**
+   * Studenti, kteří kapitolu přestanou číst, každý jednou.
+   * @minimum 0
+   */
+  students: number;
+  /** Některý kurz ji otevíral všem přihlášeným, počet studentů tedy není známý. */
+  everyone: boolean;
+  /** Kurzy, jejichž zpřístupnění na kapitolu přestane dosahovat, podle názvu. */
+  courses: CollaboratorImpactCoursesItem[];
+}
+
 /**
  * Předchozí vlastník zůstane spoluautorem (`edit`); bez pole nedostane nic.
  */

@@ -1,5 +1,6 @@
 import type { ClientSession, Db, MongoClient } from 'mongodb';
 import { err, ok, transact, TransactionAbort, type AppError, type AuditLog, type Result } from '@mish/service-kit';
+import { planLoss } from '../../shared/access-loss';
 import type { AccessCheck, ChapterAccessFields } from './access';
 import {
   CHAPTERS_COLLECTION,
@@ -9,8 +10,13 @@ import {
   type CollaboratorRight,
 } from './chapter';
 import { requireAllowed } from './chapter-writes';
-import { reconcileChapter } from './course-grants';
-import type { OwnerDirectory } from './ports';
+import {
+  COURSE_PROJECTION_COLLECTION,
+  inheritedGrants,
+  reconcileChapter,
+  type CourseProjectionDocument,
+} from './course-grants';
+import type { GroupDirectory, OwnerDirectory } from './ports';
 
 /**
  * The write of a collaborator change after its read (ADR 0010, CRS-037): the new list, then the chapter's inherited
@@ -39,13 +45,79 @@ export interface ChapterCollaboratorView {
   readonly right: CollaboratorRight;
 }
 
+/**
+ * CRS-049: the courses whose access stops reaching the chapter without the collaborator, and the students who lose the
+ * chapter by it; `everyone` = the number is not known.
+ */
+export interface CollaboratorImpactView {
+  readonly students: number;
+  readonly everyone: boolean;
+  readonly courses: readonly {
+    readonly courseId: string;
+    readonly name: string;
+    readonly students: number;
+    readonly everyone: boolean;
+  }[];
+}
+
 /** The collaborators of a chapter (ADR 0010, CRS-034, CRS-037). */
 export class ChapterCollaborators {
   constructor(
     private readonly mongo: MongoClient,
     private readonly audit: AuditLog,
     private readonly owners: OwnerDirectory,
+    private readonly groups: GroupDirectory,
   ) {}
+
+  /**
+   * getChapterCollaboratorImpact (CRS-049): the chapter's grants as `delete` would leave them (`inheritedGrants` from
+   * the same course projections, CRS-037) against those it holds now. A draft is read by no student.
+   */
+  async impact(doc: ChapterDocument, userId: string): Promise<CollaboratorImpactView> {
+    const projections = await this.mongo
+      .db()
+      .collection<CourseProjectionDocument>(COURSE_PROJECTION_COLLECTION)
+      .find({ chapterIds: doc._id })
+      .toArray();
+    const without = {
+      ownerId: doc.ownerId,
+      collaborators: (doc.collaborators ?? []).filter((c) => c.userId !== userId),
+    };
+    const staying = new Set<string>();
+    const after = [
+      ...doc.accessGrants.filter((g) => g.origin.type === 'direct'),
+      ...projections.flatMap((p) => {
+        const grants = inheritedGrants(p, doc._id, without);
+        for (const g of grants) staying.add(`${p._id}:${g.id}`);
+        return grants;
+      }),
+    ];
+    const going = new Map<string, ChapterDocument['accessGrants']>();
+    for (const g of doc.accessGrants) {
+      const { type, courseId } = g.origin;
+      if (type !== 'course' || courseId === undefined || staying.has(`${courseId}:${g.id}`)) continue;
+      going.set(courseId, [...(going.get(courseId) ?? []), g]);
+    }
+    const names = await this.groups.courseNames([...going.keys()]);
+    const courses = [...going.keys()].filter((id) => names.has(id));
+    const plan = planLoss(
+      doc.state === 'published' ? courses.map((id) => ({ lost: going.get(id)!, kept: after })) : [],
+      new Date(),
+    );
+    const count = await this.groups.countLosing(plan.targets);
+    return {
+      students: count.students,
+      everyone: plan.everyone.size > 0,
+      courses: courses
+        .map((courseId, key) => ({
+          courseId,
+          name: names.get(courseId)!,
+          students: count.perKey.get(key) ?? 0,
+          everyone: plan.everyone.has(key),
+        }))
+        .sort((a, b) => a.name.localeCompare(b.name, 'cs') || a.courseId.localeCompare(b.courseId)),
+    };
+  }
 
   /**
    * listChapterCollaborators (CRS-034, ADR 0010 R103): name and login from the known users (null when unknown or

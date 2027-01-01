@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { useTranslation } from '@mish/i18n';
 import { Button } from '@mish/ui/button';
 import { LazyDialog } from '@mish/ui/notification';
@@ -63,6 +63,7 @@ export function ChapterOrder({
   reachesAll = false,
   seen,
   removalWarning,
+  removalImpact,
   onChange,
 }: {
   items: readonly EditorChapter[];
@@ -72,6 +73,8 @@ export function ChapterOrder({
   seen?: (chapter: EditorChapter) => Seen | null;
   /** What removing the chapter takes from students, said before it; null = nothing, so it goes at once. */
   removalWarning?: (chapter: EditorChapter) => readonly string[] | null;
+  /** How many students lose it (CRS-048), under the warning. */
+  removalImpact?: (chapterId: string) => ReactNode;
   onChange: (items: readonly EditorChapter[]) => void;
 }) {
   const { t } = useTranslation('courses');
@@ -146,6 +149,7 @@ export function ChapterOrder({
   const seenText: Record<Seen, string> = {
     draft: t('editor.chapters.seen.draft'),
     yes: t('editor.chapters.seen.yes'),
+    other: t('editor.chapters.seen.other'),
     courseDraft: t('editor.chapters.seen.courseDraft'),
     no: t('editor.chapters.seen.no'),
   };
@@ -272,6 +276,7 @@ export function ChapterOrder({
         {asked?.lines.map((line) => (
           <p key={line}>{line}</p>
         ))}
+        {asked ? removalImpact?.(asked.chapterId) : null}
       </LazyDialog>
       <p id="course-order-live" role="status" aria-live="polite" className={styles.live}>
         {announcement}

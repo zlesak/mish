@@ -144,7 +144,8 @@
         "draft": "Studenti ji neuvidí: je to koncept",
         "yes": "Studenti z kurzu ji uvidí",
         "courseDraft": "V kurzu ji uvidí po jeho publikování",
-        "no": "Kurz ji teď nikomu nezpřístupňuje"
+        "no": "Kurz ji teď nikomu nezpřístupňuje",
+        "other": "Studentům je zpřístupněná jinak než tímto kurzem"
       },
       "removeDialog": {
         "title": "Odebrat „{name}“ z kurzu?",
@@ -207,7 +208,16 @@
     },
     "saveDraft": "Uložit koncept",
     "publish": "Publikovat",
-    "dirty": "Změny nejsou uložené"
+    "dirty": "Změny nejsou uložené",
+    "impact": {
+      "loading": "Zjišťuji, kolik studentů o přístup přijde…",
+      "unknown": "Kolik studentů o přístup přijde, se nepodařilo zjistit.",
+      "none": "Teď tím o přístup nepřijde žádný student.",
+      "students": "{count, plural, one {Teď tím o přístup přijde # student.} few {Teď tím o přístup přijdou # studenti.} other {Teď tím o přístup přijde # studentů.}}",
+      "everyone": "Přístup z kurzu mají teď všichni přihlášení, počet studentů proto nejde říct.",
+      "chapter": "„{name}“: {count, plural, one {# student} few {# studenti} other {# studentů}}",
+      "chapterEveryone": "„{name}“: všichni, kdo ji čtou jen díky kurzu"
+    }
   },
   "errors": {
     "LAST_OWNER": "Kurz musí mít aspoň jednoho vlastníka.",

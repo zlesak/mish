@@ -144,7 +144,8 @@
         "draft": "Students will not see it: it is a draft",
         "yes": "Students of the course will see it",
         "courseDraft": "Seen in the course once it is published",
-        "no": "The course grants it to nobody now"
+        "no": "The course grants it to nobody now",
+        "other": "Students have access to it another way than through this course"
       },
       "removeDialog": {
         "title": "Remove “{name}” from the course?",
@@ -207,7 +208,16 @@
     },
     "saveDraft": "Save draft",
     "publish": "Publish",
-    "dirty": "Changes are not saved"
+    "dirty": "Changes are not saved",
+    "impact": {
+      "loading": "Finding out how many students lose access…",
+      "unknown": "It could not be found out how many students lose access.",
+      "none": "No student loses access by this now.",
+      "students": "{count, plural, one {# student loses access by this now.} other {# students lose access by this now.}}",
+      "everyone": "The course now gives access to all signed-in users, so the number of students cannot be told.",
+      "chapter": "“{name}”: {count, plural, one {# student} other {# students}}",
+      "chapterEveryone": "“{name}”: everyone who reads it only through the course"
+    }
   },
   "errors": {
     "LAST_OWNER": "A course needs at least one owner.",
