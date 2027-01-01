@@ -48,13 +48,25 @@ describe('useChapterSearch takes ?q= from the URL (PV-11)', () => {
     expect(onReveal).not.toHaveBeenCalled();
   });
 
-  it('no occurrence in the current step: the query is set, nothing is active; without the parameter nothing happens', async () => {
-    const root = { current: chapterDom(['chocholík'], ['nic']) };
-    const { result } = renderHook(() => useChapterSearch(root, 1, vi.fn(), null), {
+  it('#1058: the word is only in another step: the first one becomes active and its step is shown', async () => {
+    const root = { current: chapterDom(['nic'], ['chocholík'], ['chocholík']) };
+    const onReveal = vi.fn();
+    const { result } = renderHook(() => useChapterSearch(root, 0, onReveal, null), {
       wrapper: at('/chapters/c1?q=chocholik'),
     });
-    await waitFor(() => expect(result.current.occurrences).toHaveLength(1));
-    expect(result.current.active).toBeNull();
+    await waitFor(() => expect(result.current.active).toBe(0));
+    expect(onReveal).toHaveBeenCalledWith(1);
+  });
+
+  it('#1058: a word the text does not have (only the name does): no search; without the parameter neither', async () => {
+    const root = { current: chapterDom(['chocholík'], ['nic']) };
+    const onReveal = vi.fn();
+    const { result } = renderHook(() => useChapterSearch(root, 1, onReveal, null), {
+      wrapper: at('/chapters/c1?q=patella'),
+    });
+    expect(result.current.query).toBe('');
+    expect(result.current.occurrences).toEqual([]);
+    expect(onReveal).not.toHaveBeenCalled();
     cleanup();
     const plain = renderHook(() => useChapterSearch(root, 0, vi.fn(), null), { wrapper: at('/chapters/c1') });
     expect(plain.result.current.query).toBe('');

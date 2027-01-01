@@ -132,7 +132,7 @@
     "title": "Nový kvíz",
     "area": "quiz",
     "roles": ["teacher", "admin"],
-    "summary": "Název a nastavení, otázky, Kontrola, uložení konceptu a publikování kvízu.",
+    "summary": "Jak vytvořit kvíz: název a nastavení, otázky, Kontrola, uložení konceptu a publikování kvízu.",
     "status": "ready"
   },
   {
