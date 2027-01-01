@@ -25,7 +25,7 @@ export interface ModelControlProps {
   model?: { id: string; name: string; pictureId?: string | null | undefined } | undefined;
   /** Shown in place of the name without a model. */
   empty: string;
-  /** A line under `empty`. */
+  /** A line under `empty`; read as the description of the control, it is not in its name. */
   hint?: string | undefined;
   /** With one action a press runs it; with more it opens a menu of them. */
   actions: readonly ModelControlAction[];
@@ -57,6 +57,9 @@ export function ModelControl({ id, label, model, empty, hint, actions, invalid }
   const className = [styles.control, model ? '' : styles.empty, invalid ? styles.invalid : '']
     .filter(Boolean)
     .join(' ');
+  // With a line under it the name is a text of its own in the button: an `aria-label` would have to hold that line too
+  // (WCAG 2.5.3), and it is the description already.
+  const named = !menu && !model && !!hint;
   const content = (
     <>
       {model ? (
@@ -65,9 +68,12 @@ export function ModelControl({ id, label, model, empty, hint, actions, invalid }
         <span className={styles.sign}>{modelSign}</span>
       )}
       <span className={styles.text}>
-        <span className={styles.name}>{model ? model.name : empty}</span>
+        {named ? <span className={styles.label}>{label}</span> : null}
+        <span className={styles.name} aria-hidden={named || undefined}>
+          {model ? model.name : empty}
+        </span>
         {!model && hint ? (
-          <span id={hintId} className={styles.hint}>
+          <span id={hintId} className={styles.hint} aria-hidden="true">
             {hint}
           </span>
         ) : null}
@@ -80,7 +86,7 @@ export function ModelControl({ id, label, model, empty, hint, actions, invalid }
       type="button"
       id={id}
       className={className}
-      aria-label={label}
+      aria-label={named ? undefined : label}
       aria-haspopup={menu ? 'menu' : 'dialog'}
       aria-expanded={menu ? false : undefined}
       aria-describedby={!model && hint ? hintId : undefined}

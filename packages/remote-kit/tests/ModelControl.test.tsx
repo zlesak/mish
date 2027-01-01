@@ -31,6 +31,11 @@ describe('ModelControl', () => {
     const button = screen.getByRole('button', { name: 'Vybrat model: Kapitola' });
     expect(button.getAttribute('aria-haspopup')).toBe('dialog');
     expect(button.textContent).toContain('Zatím žádný');
+    // The name is the text itself, not a label in its place, and the line under is the description (WCAG 2.5.3).
+    expect(button.hasAttribute('aria-label')).toBe(false);
+    const hint = screen.getByText('Zatím žádný');
+    expect(hint.getAttribute('aria-hidden')).toBe('true');
+    expect(button.getAttribute('aria-describedby')).toBe(hint.id);
     fireEvent.click(button);
     expect(run).toHaveBeenCalledOnce();
     expect(screen.queryByRole('menu')).toBeNull();
