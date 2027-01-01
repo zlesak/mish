@@ -92,11 +92,12 @@ const fakeScanner: VirusScanner = {
     scanner.scans++;
     // Like ClamdScanner with a clamd that takes the bytes and never answers: it ends only when told to.
     if (scanner.mode === 'hanging')
-      return new Promise<ScanVerdict>((resolve) =>
-        signal?.addEventListener('abort', () =>
-          resolve({ verdict: 'error', reason: 'unavailable', detail: 'timeout' }),
-        ),
-      );
+      return new Promise<ScanVerdict>((resolve) => {
+        const stop = () => resolve({ verdict: 'error', reason: 'unavailable', detail: 'timeout' });
+        // On a slow machine the limit can be over before the scan starts.
+        if (signal?.aborted) stop();
+        else signal?.addEventListener('abort', stop, { once: true });
+      });
     if (scanner.mode === 'down') return { verdict: 'error', reason: 'unavailable', detail: 'test' } as ScanVerdict;
     const bytes = Buffer.isBuffer(content) ? content : Buffer.alloc(0);
     return bytes.includes(EICAR) ? { verdict: 'infected', signature: 'Eicar-Test-Signature' } : { verdict: 'clean' };
