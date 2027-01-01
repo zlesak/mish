@@ -1,11 +1,13 @@
 // Which wording of a question an answer was given to (ASM-080, #1059). Two results share it only when the student saw
-// the same question and the same answer was right: type, text, hint, the offered items (their order aside, it is
-// shuffled or does not matter) and the key. Points, the order of questions and the model's version do not count.
+// the same question and the same answer was right: type, text, hint, the offered items and the key. The options of a
+// choice are never shuffled (R41), so their order counts; ordering and matching items do not depend on an order.
+// Points, the order of questions and the model's version do not count.
 import { createHash } from 'node:crypto';
 import { foldAnswer, type CorrectAnswer, type Item, type Question } from '@mish/quiz-core';
 import type { StudentQuestion } from '@mish/quiz-core/attempt';
 import type { GradedItem } from '@mish/quiz-core/grading';
 
+const inOrder = (list: readonly Item[] | undefined) => (list ?? []).map((i) => [i.itemId, i.text] as const);
 const byId = (list: readonly Item[] | undefined) =>
   (list ?? []).map((i) => [i.itemId, i.text] as const).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
 const sorted = (list: readonly string[] | undefined) => [...(list ?? [])].sort();
@@ -29,9 +31,9 @@ export function wordingOfResult(item: {
   const head = [q.type, q.questionText];
   switch (q.type) {
     case 'SINGLE_CHOICE':
-      return idOf([...head, byId(q.options), key.type === 'SINGLE_CHOICE' ? key.itemId : null]);
+      return idOf([...head, inOrder(q.options), key.type === 'SINGLE_CHOICE' ? key.itemId : null]);
     case 'MULTIPLE_CHOICE':
-      return idOf([...head, byId(q.options), sorted(key.type === 'MULTIPLE_CHOICE' ? key.itemIds : [])]);
+      return idOf([...head, inOrder(q.options), sorted(key.type === 'MULTIPLE_CHOICE' ? key.itemIds : [])]);
     case 'OPEN_TEXT': {
       const k = key.type === 'OPEN_TEXT' ? key : undefined;
       const exact = k?.exactMatch === true;
@@ -52,9 +54,9 @@ export function wordingOfQuestion(q: Question): string {
   const head = [q.type, q.questionText];
   switch (q.type) {
     case 'SINGLE_CHOICE':
-      return idOf([...head, byId(q.options), q.key?.correctItemId]);
+      return idOf([...head, inOrder(q.options), q.key?.correctItemId]);
     case 'MULTIPLE_CHOICE':
-      return idOf([...head, byId(q.options), sorted(q.key?.correctItemIds)]);
+      return idOf([...head, inOrder(q.options), sorted(q.key?.correctItemIds)]);
     case 'OPEN_TEXT': {
       const exact = q.key?.exactMatch === true;
       return idOf([...head, q.placeholder ?? '', exact, accepted(q.key?.acceptableAnswers, exact)]);

@@ -492,6 +492,23 @@ describe('edited questions: each wording is analysed on its own (ASM-080)', () =
   });
 });
 
+describe('thresholds of a split question count only the first attempts with that very wording (ASM-080)', () => {
+  it('10 attempts without the question, 1 with wording a and 1 with wording b: both are below every threshold', () => {
+    const rs = [
+      ...Array.from({ length: 10 }, (_, i) => result(`without${i}`, 100 - i, [])),
+      result('a', 50, [{ ...single('incorrect', 'w1'), wording: 'a' }]),
+      result('b', 40, [{ ...single('incorrect', 'w1'), wording: 'b' }]),
+    ];
+    const out = analyseRaw(rs);
+    for (const wording of ['a', 'b'])
+      expect(out.get(analysisKey('q1', wording))).toMatchObject({
+        analysedStudents: 1,
+        discrimination: null,
+        wrongAnswers: [],
+      });
+  });
+});
+
 describe('the phases of the analysis', () => {
   const first = (rs: readonly AnalysisInput[]) => {
     const c = new FirstAttemptCollector();

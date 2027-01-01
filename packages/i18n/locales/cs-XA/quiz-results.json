@@ -154,7 +154,8 @@
         "TEXTURE_CLICK": "⟦ÓÓžňáčěěňí ňáá móďěělů⟧"
       },
       "earlier": "⟦Ďříívějšíí žňěňíí⟧",
-      "changed": "⟦Ňěěkťěřéé óťáážký šěě pó óóďěvžďááňí žměěňílýý (žňěňíí, móžňóóšťí ňěěbó špřáávňá óóďpóvěěď) ňěbóó ž kvížůů žmížěělý. Ďříívějšíí žňěňíí šťójíí žvlášť, šěě švýmíí pókůůšý áá číšlýý.⟧"
+      "changed": "⟦Ňěěkťěřéé óťáážký šěě pó óóďěvžďááňí žměěňílýý (žňěňíí, móžňóóšťí ňěěbó špřáávňá óóďpóvěěď) ňěbóó ž kvížůů žmížěělý. Ďříívějšíí žňěňíí šťójíí žvlášť, šěě švýmíí pókůůšý áá číšlýý.⟧",
+      "earlierNumbered": "⟦Ďříívějšíí žňěňíí {version, number}⟧"
     },
     "quality": {
       "title": "⟦Kváálíťáá óťáážěk⟧",
@@ -187,7 +188,8 @@
         "itemUnknown": "⟦Móóžňóšť {id}⟧",
         "text": "⟦Ťěěxť: „{text}“⟧",
         "none": "⟦Žááďňá špááťňá óóďpóvěěď šě ňěěópáákůjěě.⟧",
-        "tooFew": "⟦Póóďřóbňóóšťí óóďpóvěěďí šěě ůkáážóůů óď {count, number} šťůůďěňťůů, ábýý ňěšlóó póžňááť jěďňóóťlívčěě.⟧"
+        "tooFew": "⟦Póóďřóbňóóšťí óóďpóvěěďí šěě ůkáážóůů óď {count, number} šťůůďěňťůů, ábýý ňěšlóó póžňááť jěďňóóťlívčěě.⟧",
+        "captionEarlier": "⟦Ňěějčášťěější špááťňé óóďpóvěěďí ňáá óťáážků {number, number} ({wording})⟧"
       },
       "confusion": {
         "title": "⟦Kťěěřóůů óbláášť šťůďěěňťí výýbířáálí⟧",
@@ -196,10 +198,11 @@
         "count": "⟦Póóčěť⟧",
         "unknownArea": "⟦ÓÓblášť ůůž v móďěělů ňěěňí⟧",
         "none": "⟦Žááťím ňííkďó žááďňóůů óbláášť ňěvýýbřál.⟧",
-        "tooFew": "⟦Přěěhlěď výýběřůů šě ůůkážěě óď {count, number} šťůůďěňťůů.⟧"
+        "tooFew": "⟦Přěěhlěď výýběřůů šě ůůkážěě óď {count, number} šťůůďěňťůů.⟧",
+        "captionEarlier": "⟦Výýbřáňéé óbláášťí ůů óťáážký {number, number} ({wording}): póóčěť výýběřůů⟧"
       },
-      "expandEarlier": "⟦Žóóbřážííť póďřóóbňóšťíí óťáážký {number, number}, ďříívějšíí žňěňíí {version, number}⟧",
-      "collapseEarlier": "⟦Škřýýť póďřóóbňóšťíí óťáážký {number, number}, ďříívějšíí žňěňíí {version, number}⟧"
+      "expandEarlier": "⟦Žóóbřážííť póďřóóbňóšťíí óťáážký {number, number} ({wording})⟧",
+      "collapseEarlier": "⟦Škřýýť póďřóóbňóšťíí óťáážký {number, number} ({wording})⟧"
     },
     "study": {
       "title": "⟦Šťůůďíůům á výýšlěďěěk⟧",

@@ -3345,7 +3345,7 @@ export const GetQuizResultsOverviewResponse = zod
             .string()
             .max(getQuizResultsOverviewResponseQuestionsItemWordingIdMax)
             .describe(
-              'Neprůhledný klíč znění (ASM-080): stejný, když se neliší typ, text, nápověda, nabízené položky (bez\nohledu na pořadí) ani správná odpověď. Body a pořadí otázek ho nemění.\n',
+              'Neprůhledný klíč znění (ASM-080): stejný, když se neliší typ, text, nápověda, nabízené položky (u výběru\ni jejich pořadí) ani správná odpověď. Body a pořadí otázek ho nemění.\n',
             ),
           earlierWording: zod
             .boolean()
@@ -3372,7 +3372,7 @@ export const GetQuizResultsOverviewResponse = zod
             .min(getQuizResultsOverviewResponseQuestionsItemAnalysedStudentsMin)
             .optional()
             .describe(
-              'Jen u otázky s více zněními: počet prvních pokusů, nad kterými se analýza tohoto znění počítá a\nposuzují prahy (všechny kromě těch, které viděly jiné znění; ASM-080).\n',
+              'Jen u otázky s více zněními: počet prvních pokusů, nad kterými se analýza tohoto znění počítá a\nposuzují prahy: jen ty, které obsahovaly právě toto znění (ASM-080).\n',
             ),
           type: zod
             .enum(['SINGLE_CHOICE', 'MULTIPLE_CHOICE', 'OPEN_TEXT', 'MATCHING', 'ORDERING', 'TEXTURE_CLICK'])

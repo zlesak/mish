@@ -261,17 +261,15 @@ function countDetail(a: QuestionCounts, i: CompactItem, r: CompactResult): void 
 }
 
 /**
- * For every wording the students it is analysed over: all of them, less those who saw another wording of the question
- * (ASM-080). With one wording that is everybody, as the thresholds of AN-020…AN-023 say.
+ * For every wording the students it is analysed over (ASM-080): a question with one wording keeps everybody, as the
+ * thresholds of AN-020…AN-023 say; a split one counts only the first attempts that contained this very wording.
  */
 function populations(results: readonly CompactResult[]): (key: string, questionId: string) => readonly CompactResult[] {
   const wordings = new Map<string, Set<string>>();
   for (const r of results)
     for (const i of r.items) wordings.set(i.questionId, (wordings.get(i.questionId) ?? new Set()).add(i.key));
   return (key, questionId) =>
-    wordings.get(questionId)!.size === 1
-      ? results
-      : results.filter((r) => r.items.every((i) => i.questionId !== questionId || i.key === key));
+    wordings.get(questionId)!.size === 1 ? results : results.filter((r) => r.items.some((i) => i.key === key));
 }
 
 /** The counting phase, over the first attempts in the collector's order: best first. */

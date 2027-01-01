@@ -2,10 +2,11 @@
 // saw. The results are graded by quiz-core from a snapshot, as a submission does; Mongo and the quizzes module are
 // stand-ins.
 import { describe, expect, it } from 'vitest';
-import { snapshotForAttempt } from '@mish/quiz-core/attempt';
+import { createAttemptPlan, snapshotForAttempt, type ModelRef } from '@mish/quiz-core/attempt';
 import { grade } from '@mish/quiz-core/grading';
 import type { Question, Quiz } from '@mish/quiz-core';
 import { ResultsService } from '../../../src/modules/assessment/results.service';
+import { wordingOfQuestion, wordingOfResult } from '../../../src/modules/assessment/wording';
 
 const items = (...texts: string[]) => texts.map((text, i) => ({ itemId: `o${i + 1}`, text }));
 const single = {
@@ -92,10 +93,19 @@ describe('overview after a question was changed (#1059, ASM-080)', () => {
     expect(of(o, 'q1')).toMatchObject([{ earlierWording: true, questionText: 'Nejdelší kost?', correctShare: 1 }]);
   });
 
-  it('the order of questions and options, the points and another writing of an accepted answer do not split', async () => {
+  it('the order of the options of a choice is something the student saw: another order splits', async () => {
+    const after = changed({ options: [...single.options].reverse() });
+    const o = await overviewOf(after, [result('a', before, 'o1'), result('b', after, 'o1')]);
+    expect(of(o, 'q1')).toMatchObject([
+      { earlierWording: false, resultCount: 1 },
+      { earlierWording: true, resultCount: 1 },
+    ]);
+  });
+
+  it('the order of questions, the points and another writing of an accepted answer do not split', async () => {
     const after = quizOf(
       { ...other, key: { acceptableAnswers: ['femur', 'Femur'], exactMatch: false } },
-      { ...single, points: 5, options: [...single.options].reverse() },
+      { ...single, points: 5 },
     );
     const o = await overviewOf(after, [result('a', before, 'o1'), result('b', after, 'o1')]);
     expect(o.questions.map((q) => [q.questionId, q.earlierWording, q.resultCount])).toEqual([
@@ -135,5 +145,85 @@ describe('overview after a question was changed (#1059, ASM-080)', () => {
     expect(then).toMatchObject({ analysedStudents: 5, wrongAnswers: [{ kind: 'item', itemId: 'o2', count: 5 }] });
     // One student of the new wording is below the 5 a detail needs, whatever the quiz has.
     expect(now).toMatchObject({ analysedStudents: 1, wrongAnswers: [] });
+  });
+});
+
+// The wording of a stored result and that of the quiz's question now are built from two shapes; each pair has to agree
+// when nothing changed and to differ, on both sides alike, when something the student saw or was graded by changed.
+describe('wording of a question: the snapshot and the quiz now (ASM-080)', () => {
+  const pairs = (n: number) => items(...Array.from({ length: n }, (_, i) => `T${i + 1}`));
+  const hint = { ...other, placeholder: 'latinsky' } as const satisfies Question;
+  const ordering = {
+    questionId: 'q3',
+    type: 'ORDERING',
+    questionText: 'Seřaď',
+    points: 1,
+    items: pairs(4),
+    key: { correctOrder: ['o2', 'o1', 'o4', 'o3'] },
+  } as const satisfies Question;
+  const matching = {
+    questionId: 'q4',
+    type: 'MATCHING',
+    questionText: 'Přiřaď',
+    points: 1,
+    leftItems: pairs(3),
+    rightItems: pairs(3),
+    key: { correctMatches: { o1: 'o2', o2: 'o3', o3: 'o1' } },
+  } as const satisfies Question;
+  const texture = {
+    questionId: 'q5',
+    type: 'TEXTURE_CLICK',
+    questionText: 'Klikni',
+    points: 1,
+    modelId: 'm1',
+    textureId: 't1',
+    key: { areaId: 'a1' },
+  } as const satisfies Question;
+  const areas = [
+    { areaId: 'a1', color: '#ff0000', name: 'Lalok' },
+    { areaId: 'a2', color: '#00ff00', name: 'Krk' },
+  ];
+  const models = new Map<string, ModelRef>([
+    ['m1', { fileId: 'f1', version: 1, textures: [], areas: { t1: areas, t2: areas } }],
+  ]);
+
+  /** The wording of the result of an attempt that started over `q`, with a shuffled plan. */
+  function seen(q: Question): string {
+    const snap = snapshotForAttempt(quizOf(q), models);
+    if (!snap.ok) throw new Error(JSON.stringify(snap.findings));
+    let seed = 0.9;
+    const plan = createAttemptPlan(snap.snapshot, () => (seed = (seed * 7.3) % 1));
+    return wordingOfResult(grade(snap.snapshot, plan, []).items[0]!);
+  }
+
+  it.each<[string, Question]>([
+    ['single choice', single],
+    ['open with a hint', hint],
+    ['ordering', ordering],
+    ['matching', matching],
+    ['texture', texture],
+  ])('%s: unchanged, both are the same', (_type, q) => {
+    expect(seen(q)).toBe(wordingOfQuestion(q));
+  });
+
+  it.each<[string, Question, Question]>([
+    ['the hint', hint, { ...hint, placeholder: 'česky' }],
+    ['a removed hint', hint, other],
+    ['the ordering key', ordering, { ...ordering, key: { correctOrder: ['o1', 'o2', 'o3', 'o4'] } }],
+    ['a matching pair', matching, { ...matching, key: { correctMatches: { o1: 'o1', o2: 'o3', o3: 'o2' } } }],
+    ['the correct area', texture, { ...texture, key: { areaId: 'a2' } }],
+    ['the texture', texture, { ...texture, textureId: 't2' }],
+  ])('a change of %s is another wording on both sides', (_what, was, is) => {
+    expect(wordingOfQuestion(is)).not.toBe(wordingOfQuestion(was));
+    expect(seen(is)).not.toBe(seen(was));
+    expect(seen(is)).toBe(wordingOfQuestion(is));
+  });
+
+  it.each<[string, Question, Question]>([
+    ['ordering items', ordering, { ...ordering, items: [...ordering.items].reverse() }],
+    ['the matching right column', matching, { ...matching, rightItems: [...matching.rightItems].reverse() }],
+  ])('the author order of %s, which the attempt shuffles, changes nothing', (_what, was, is) => {
+    expect(wordingOfQuestion(is)).toBe(wordingOfQuestion(was));
+    expect(seen(is)).toBe(wordingOfQuestion(was));
   });
 });

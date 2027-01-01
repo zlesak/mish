@@ -306,11 +306,18 @@ function Overview({
               </tr>
             </thead>
             <tbody role="rowgroup">
-              {numbered(overview.questions).map(({ question, key, number, earlier }) => (
+              {numbered(overview.questions).map(({ question, key, number, earlier, version }) => (
                 <tr role="row" key={key}>
                   <th role="rowheader" scope="row">
                     <span className={styles.questionNumber}>{number}.</span> {question.questionText}
-                    {earlier ? <span className={styles.earlier}> {t('overview.questions.earlier')}</span> : null}
+                    {earlier ? (
+                      <span className={styles.earlier}>
+                        {' '}
+                        {version
+                          ? t('overview.questions.earlierNumbered', { version })
+                          : t('overview.questions.earlier')}
+                      </span>
+                    ) : null}
                   </th>
                   <td role="cell">{typeLabel(question.type, t)}</td>
                   <td role="cell" className={styles.number}>

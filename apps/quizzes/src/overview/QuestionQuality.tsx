@@ -69,16 +69,22 @@ export default function QuestionQuality({ overview }: { overview: QuizResultsOve
             </tr>
           </thead>
           <tbody role="rowgroup">
-            {numbered(overview.questions).map(({ question, key, number, earlier }, index) => {
+            {numbered(overview.questions).map(({ question, key, number, earlier, version }, index) => {
               const isOpen = open.has(key);
               const panelId = `quality-detail-${index}`;
               const analysed = question.analysedStudents ?? students;
+              // One name of an earlier wording for the row, its button and the captions of its details.
+              const wording = !earlier
+                ? undefined
+                : version
+                  ? t('overview.questions.earlierNumbered', { version })
+                  : t('overview.questions.earlier');
               return (
                 <Fragment key={key}>
                   <tr role="row">
                     <th role="rowheader" scope="row">
                       <span className={styles.questionNumber}>{number}.</span> {question.questionText}
-                      {earlier ? <span className={styles.earlier}> {t('overview.questions.earlier')}</span> : null}
+                      {wording ? <span className={styles.earlier}> {wording}</span> : null}
                     </th>
                     <td role="cell" className={styles.number}>
                       <span className={styles.cellLabel} aria-hidden="true">
@@ -125,10 +131,10 @@ export default function QuestionQuality({ overview }: { overview: QuizResultsOve
                         aria-expanded={isOpen}
                         aria-controls={isOpen ? panelId : undefined}
                         aria-label={
-                          earlier
+                          wording
                             ? isOpen
-                              ? t('overview.quality.collapseEarlier', { number, version: earlier })
-                              : t('overview.quality.expandEarlier', { number, version: earlier })
+                              ? t('overview.quality.collapseEarlier', { number, wording })
+                              : t('overview.quality.expandEarlier', { number, wording })
                             : isOpen
                               ? t('overview.quality.collapse', { number })
                               : t('overview.quality.expand', { number })
@@ -142,7 +148,7 @@ export default function QuestionQuality({ overview }: { overview: QuizResultsOve
                   {isOpen ? (
                     <tr role="row" id={panelId}>
                       <td role="cell" colSpan={6} className={styles.detail}>
-                        <QuestionDetail question={question} number={number} students={analysed} />
+                        <QuestionDetail question={question} number={number} students={analysed} wording={wording} />
                       </td>
                     </tr>
                   ) : null}
@@ -173,10 +179,12 @@ function QuestionDetail({
   question,
   number,
   students,
+  wording,
 }: {
   question: QuizResultsOverviewQuestionsItem;
   number: number;
   students: number;
+  wording: string | undefined;
 }) {
   const { t } = useTranslation('quiz-results');
   const format = useFormat();
@@ -195,7 +203,11 @@ function QuestionDetail({
             <p className={styles.note}>{t('overview.quality.wrong.none')}</p>
           ) : (
             <table className={styles.table}>
-              <caption className={styles.caption}>{t('overview.quality.wrong.caption', { number })}</caption>
+              <caption className={styles.caption}>
+                {wording
+                  ? t('overview.quality.wrong.captionEarlier', { number, wording })
+                  : t('overview.quality.wrong.caption', { number })}
+              </caption>
               <thead>
                 <tr>
                   <th scope="col">{t('overview.quality.wrong.answer')}</th>
@@ -231,7 +243,11 @@ function QuestionDetail({
             <p className={styles.note}>{t('overview.quality.confusion.none')}</p>
           ) : (
             <table className={styles.table}>
-              <caption className={styles.caption}>{t('overview.quality.confusion.caption', { number })}</caption>
+              <caption className={styles.caption}>
+                {wording
+                  ? t('overview.quality.confusion.captionEarlier', { number, wording })
+                  : t('overview.quality.confusion.caption', { number })}
+              </caption>
               <thead>
                 <tr>
                   <th scope="col">{t('overview.quality.confusion.area')}</th>

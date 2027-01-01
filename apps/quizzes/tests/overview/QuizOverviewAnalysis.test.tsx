@@ -218,13 +218,49 @@ describe('"Kvalita otázek"', () => {
     expect(screen.getByText(t('overview.questions.changed'))).toBeTruthy();
     // The thresholds of a wording are its own students', not the quiz's 12.
     await user.click(
-      screen.getByRole('button', { name: t('overview.quality.expandEarlier', { number: 1, version: 1 }) }),
+      screen.getByRole('button', {
+        name: t('overview.quality.expandEarlier', { number: 1, wording: t('overview.questions.earlier') }),
+      }),
     );
     expect(await screen.findByText(t('overview.quality.wrong.tooFew', { count: 5 }))).toBeTruthy();
     await user.click(screen.getByRole('button', { name: t('overview.quality.expand', { number: 1 }) }));
     expect(await screen.findByText(t('overview.quality.wrong.item', { text: 'Holenní' }))).toBeTruthy();
     // The words of the options come with the overview: the quiz as it is now is never asked.
     expect(requests('/api/quizzes/q1')).toHaveLength(0);
+  });
+
+  it('several earlier wordings are numbered alike in the row, the button and the captions; each row opens alone', async () => {
+    const errors = vi.spyOn(console, 'error');
+    const row = (wordingId: string, over: Record<string, unknown> = {}) => ({
+      ...questions[0],
+      wordingId,
+      earlierWording: true,
+      ...over,
+    });
+    setup({}, [row('w3', { earlierWording: false }), row('w2'), row('w1')]);
+    const user = userEvent.setup();
+    render(remote(i18n, '/quizzes/q1/results'));
+    const quality = await screen.findByRole('table', { name: t('overview.quality.caption') });
+    const named = (version: number) => t('overview.questions.earlierNumbered', { version });
+    for (const table of [quality, screen.getByRole('table', { name: t('overview.questions.caption') })]) {
+      const marks = within(table)
+        .getAllByRole('rowheader')
+        .map((h) => h.textContent);
+      expect(marks[1]).toContain(named(1));
+      expect(marks[2]).toContain(named(2));
+    }
+    await user.click(
+      screen.getByRole('button', { name: t('overview.quality.expandEarlier', { number: 1, wording: named(2) }) }),
+    );
+    expect(
+      await screen.findByRole('table', {
+        name: t('overview.quality.wrong.captionEarlier', { number: 1, wording: named(2) }),
+      }),
+    ).toBeTruthy();
+    // Only the pressed wording's row opened: rows are told apart by their wording, not by the question.
+    expect(screen.getAllByRole('button', { expanded: true })).toHaveLength(1);
+    expect(errors.mock.calls.filter((c) => String(c[0]).includes('same key'))).toEqual([]);
+    errors.mockRestore();
   });
 
   it('without a changed question nothing is said about wordings', async () => {

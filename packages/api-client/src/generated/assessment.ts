@@ -827,8 +827,8 @@ export interface AreaConfusion {
 export type QuizResultsOverviewQuestionsItem = {
   questionId: QuestionId;
   /**
-   * Neprůhledný klíč znění (ASM-080): stejný, když se neliší typ, text, nápověda, nabízené položky (bez
-   * ohledu na pořadí) ani správná odpověď. Body a pořadí otázek ho nemění.
+   * Neprůhledný klíč znění (ASM-080): stejný, když se neliší typ, text, nápověda, nabízené položky (u výběru
+   * i jejich pořadí) ani správná odpověď. Body a pořadí otázek ho nemění.
    * @maxLength 64
    */
   wordingId: string;
@@ -843,7 +843,7 @@ export type QuizResultsOverviewQuestionsItem = {
   options?: QuizResultsOverviewQuestionsItemOptionsItem[];
   /**
    * Jen u otázky s více zněními: počet prvních pokusů, nad kterými se analýza tohoto znění počítá a
-   * posuzují prahy (všechny kromě těch, které viděly jiné znění; ASM-080).
+   * posuzují prahy: jen ty, které obsahovaly právě toto znění (ASM-080).
    * @minimum 0
    */
   analysedStudents?: number;
