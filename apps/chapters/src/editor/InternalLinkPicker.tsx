@@ -11,7 +11,7 @@ import type { InternalTarget, InternalTargetKind } from '@mish/content';
 import { usePartialNote, useTranslation } from '@mish/i18n';
 import { Select } from '@mish/ui/select';
 import { TextField } from '@mish/ui/text-field';
-import { targetQuery } from './useLinkTargets';
+import { targetQuery } from '../common/useLinkTargets';
 
 const SEARCH_DELAY_MS = 250;
 const PAGE_SIZE = 20;

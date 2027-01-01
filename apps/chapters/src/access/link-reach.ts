@@ -3,7 +3,7 @@
 import { useMemo } from 'react';
 import { useGetChapterLinkReach, type ChapterAccessGrant } from '@mish/api-client/chapters';
 import { targetKey, type ChapterContent } from '@mish/content';
-import { distinctTargets } from '../editor/useLinkTargets';
+import { distinctTargets } from '../common/useLinkTargets';
 import { audienceOf, readersOf, type PublishChoice } from './publish-choice';
 
 /** The endpoint's limit of groups; with more, the targets are compared as for single students. */

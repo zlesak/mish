@@ -5,7 +5,7 @@ import type { ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { ApiError } from '@mish/api-client';
 import type { ChapterContent } from '@mish/content';
-import { distinctTargets, MAX_TARGET_LOOKUPS, useTargetStates } from '../../src/editor/useLinkTargets';
+import { distinctTargets, MAX_TARGET_LOOKUPS, useTargetStates } from '../../src/common/useLinkTargets';
 
 const lookups = vi.hoisted(() => ({ chapter: vi.fn(), model: vi.fn(), quiz: vi.fn() }));
 vi.mock('@mish/api-client/chapters', () => ({ getChapterSummary: lookups.chapter }));

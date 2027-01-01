@@ -3,7 +3,7 @@ import { internalLinks, targetKey, type ChapterContent } from '@mish/content';
 import { useTranslation } from '@mish/i18n';
 import { Notification } from '@mish/ui/notification';
 import { linkReaders, useRestrictedTargets } from '../access/link-reach';
-import { hasUnjudgedTargets, useTargetStates } from '../editor/useLinkTargets';
+import { hasUnjudgedTargets, useTargetStates } from '../common/useLinkTargets';
 
 /** CH-070, beside the chapter's access: the links of its text that the readers may not open. */
 export function LinkReachNote({ chapter, grants }: { chapter: Chapter; grants: readonly ChapterAccessGrant[] }) {

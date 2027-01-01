@@ -8,7 +8,7 @@ import type { ChapterAccessGrant } from '@mish/api-client/chapters';
 import type { ChapterContent } from '@mish/content';
 import { linkReaders, useRestrictedTargets } from '../../src/access/link-reach';
 import { DEFAULT_CHOICE } from '../../src/access/publish-choice';
-import { hasUnjudgedTargets, MAX_TARGET_LOOKUPS } from '../../src/editor/useLinkTargets';
+import { hasUnjudgedTargets, MAX_TARGET_LOOKUPS } from '../../src/common/useLinkTargets';
 
 const asked = vi.hoisted(() => vi.fn());
 vi.mock('@mish/api-client/chapters', () => ({

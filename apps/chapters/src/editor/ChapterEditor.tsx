@@ -26,7 +26,7 @@ import { findingText } from './findingText';
 import { activeAreas, areaAt, checkEditor, type EditorFinding } from './findings';
 import { ModelPicker, type PickerTarget } from '../common/ModelPicker';
 import { ModelsPanel, modelRowId } from './ModelsPanel';
-import { distinctTargets, hasUnjudgedTargets, useTargetStates } from './useLinkTargets';
+import { distinctTargets, hasUnjudgedTargets, useTargetStates } from '../common/useLinkTargets';
 import { linkReaders, useRestrictedTargets } from '../access/link-reach';
 import { useChapterModels } from './useChapterModels';
 import { ConflictDialog } from './ConflictDialog';
