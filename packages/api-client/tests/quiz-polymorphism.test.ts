@@ -17,6 +17,7 @@ const quiz = (questions: unknown[]) => ({
   showCorrectAnswers: false,
   questions,
 });
+const many = <T>(n: number, of: (i: number) => T) => Array.from({ length: n }, (_, i) => of(i));
 const openText = (key: unknown) => ({ ...base, type: 'OPEN_TEXT', key });
 const okKey = { type: 'OPEN_TEXT', acceptableAnswers: ['22'], exactMatch: false };
 
@@ -60,8 +61,18 @@ describe('quiz.yaml polymorphism (type)', () => {
     ['unknown type', { ...base, type: 'ESSAY', key: okKey }],
     ['variant without its required field', { ...base, type: 'MULTIPLE_CHOICE', key: okKey }],
     [
-      'variant field below its minimum',
-      { ...base, type: 'SINGLE_CHOICE', options: [ab[0]], key: { type: 'SINGLE_CHOICE', correctItemId: 'a' } },
+      // The minima are gone, a draft may be unfinished (QZ-070); the limits stay.
+      'variant field over its maximum',
+      {
+        ...base,
+        type: 'SINGLE_CHOICE',
+        options: many(21, (i) => ({ itemId: `o${i}`, text: 'o' })),
+        key: { type: 'SINGLE_CHOICE', correctItemId: 'o0' },
+      },
+    ],
+    [
+      'variant field of another type',
+      { ...base, type: 'SINGLE_CHOICE', options: 'a', key: { type: 'SINGLE_CHOICE', correctItemId: 'a' } },
     ],
     ['no type', { ...base, key: okKey }],
     ['no key', { ...base, type: 'OPEN_TEXT' }],
@@ -72,7 +83,8 @@ describe('quiz.yaml polymorphism (type)', () => {
 
   it('keys are polymorphic too: each variant with its fields, exactMatch required (R40)', () => {
     expect(CreateQuizBody.safeParse(quiz([openText(okKey)])).success).toBe(true);
-    expect(CreateQuizBody.safeParse(quiz([openText({ ...okKey, acceptableAnswers: [] })])).success).toBe(false);
+    for (const acceptableAnswers of [many(21, String), [''], '22'])
+      expect(CreateQuizBody.safeParse(quiz([openText({ ...okKey, acceptableAnswers })])).success).toBe(false);
     const { exactMatch: _dropped, ...noExactMatch } = okKey;
     expect(CreateQuizBody.safeParse(quiz([openText(noExactMatch)])).success).toBe(false);
   });
