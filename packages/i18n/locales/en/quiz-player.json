@@ -46,7 +46,6 @@
       "summaryShort": "Summary",
       "previous": "Previous",
       "next": "Next question",
-      "toSummary": "To the summary",
       "position": "{n} / {total}"
     },
     "heading": "Question {n} of {total}",
@@ -114,6 +113,7 @@
       "lettersHint": "The letters are only marks; they say nothing about the correct answer.",
       "selected": "Area {letter} selected.",
       "nothing": "Nothing selected yet.",
+      "tap": "Tap an area, or pick a letter.",
       "scene": "3D model for the question",
       "loadingScene": "Loading the model…",
       "noModelTitle": "This question cannot be answered in this browser",

@@ -1,7 +1,7 @@
 import { useTranslation } from '@mish/i18n';
 import { SHORTCUT_LABELS, type ShortcutCommand, type ViewPreset } from '../scene/CameraActions';
 import { CUBE_VIEWS, validOrientation, type ViewOrientation } from './cubeGeometry';
-import { useMediaQuery } from './useMediaQuery';
+import { NO_KEYBOARD, useMediaQuery } from './useMediaQuery';
 import { useViewNames } from './viewNames';
 import styles from './ControlHelp.module.css';
 
@@ -21,6 +21,12 @@ interface Row {
   keys?: readonly string[];
 }
 
+/** Without a keyboard: no row, and no group, that has nothing but keys to say. */
+const withoutKeys = (groups: { title: string; rows: Row[] }[]) =>
+  groups
+    .map(({ title, rows }) => ({ title, rows: rows.filter((row) => row.touch || row.mouse) }))
+    .filter((group) => group.rows.length > 0);
+
 /** One key cap per key of "Shift + ↑". */
 const caps = (label: string) =>
   label.split(' + ').map((key, index) => (
@@ -37,6 +43,7 @@ const caps = (label: string) =>
 export function ControlHelp({ callouts, orientation }: ControlHelpProps) {
   const { t } = useTranslation('viewer');
   const touchFirst = useMediaQuery('(pointer: coarse)');
+  const noKeyboard = useMediaQuery(NO_KEYBOARD);
 
   const named = validOrientation(orientation) ? orientation : undefined;
   const { latinName, fromName } = useViewNames(named);
@@ -127,22 +134,23 @@ export function ControlHelp({ callouts, orientation }: ControlHelpProps) {
     ) : null;
     const labels = row.commands?.map((command) => ({ id: command, label: SHORTCUT_LABELS[command] }));
     const keys = labels ?? row.keys?.map((label) => ({ id: label, label }));
-    const byKeys = keys ? (
-      <span key="keys" className={styles.way}>
-        {t('help.byKeys')}{' '}
-        {keys.map(({ id, label }) => (
-          <span key={id} className={styles.combo} data-command={row.commands ? id : undefined}>
-            {caps(label)}
-          </span>
-        ))}
-      </span>
-    ) : null;
+    const byKeys =
+      keys && !noKeyboard ? (
+        <span key="keys" className={styles.way}>
+          {t('help.byKeys')}{' '}
+          {keys.map(({ id, label }) => (
+            <span key={id} className={styles.combo} data-command={row.commands ? id : undefined}>
+              {caps(label)}
+            </span>
+          ))}
+        </span>
+      ) : null;
     return touchFirst ? [touch, mouse, byKeys] : [byKeys, mouse, touch];
   };
 
   return (
     <div data-control-help="">
-      {groups.map((group) => (
+      {(noKeyboard ? withoutKeys(groups) : groups).map((group) => (
         <section key={group.title}>
           <h3 className={styles.title}>{group.title}</h3>
           <dl className={styles.list}>

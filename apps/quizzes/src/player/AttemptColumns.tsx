@@ -5,10 +5,19 @@
 // down the column first, then into the scene beside it.
 import { useCallback, useLayoutEffect, useRef, useState, type FocusEvent, type ReactNode } from 'react';
 import { useTranslation } from '@mish/i18n';
-import { looseSceneRule, useWideColumns } from '@mish/remote-kit/scene-layout';
+import { looseSceneRule, useWideColumns, useWideLayout } from '@mish/remote-kit/scene-layout';
 import { SidePanelEdge } from '@mish/remote-kit/side-panel';
 import { NoModelContext, SceneStageContext } from './sceneStage';
 import styles from './AttemptColumns.module.css';
+
+/** #999: a phone, upright or on its side: the bar of an attempt is one row (the stylesheets' small bar). */
+export const SMALL_BAR_QUERY = '(width < 40rem), (width < 64rem) and (height < 35rem)';
+
+/** #999: a window too low for a stuck bar: the time and the state of saving stand in the foot, which stays. */
+export const LOW_QUERY = '(width < 64rem) and (height < 35rem)';
+
+/** The model stands beside the question: a computer, and a phone on its side (#999; AttemptColumns.module.css). */
+const BESIDE_QUERY = '(width >= 64rem), (width >= 40rem) and (height < 35rem) and (orientation: landscape)';
 
 /** What gets the keyboard must not stay under a bar, the stuck scene or the foot of the page. */
 function revealFocused(root: HTMLElement, target: HTMLElement, again = true) {
@@ -66,9 +75,14 @@ export function AttemptColumns({
   const [stage, setStage] = useState<HTMLElement | null>(null);
   const { t } = useTranslation('quiz-player');
   // #995: from the edge the keyboard goes, in the other layout, to the question.
-  const wide = useWideColumns(rootRef, (lost) =>
-    lost.closest('[data-side-panel-edge]') ? rootRef.current?.querySelector<HTMLElement>('#quiz-step') : null,
+  const wide = useWideColumns(
+    rootRef,
+    (lost) =>
+      lost.closest('[data-side-panel-edge]') ? rootRef.current?.querySelector<HTMLElement>('#quiz-step') : null,
+    BESIDE_QUERY,
   );
+  // The edge that sets the column's width and folds the question is a computer's.
+  const computer = useWideLayout();
   const [withoutModel, setWithoutModel] = useState(0);
   const sayNoModel = useCallback(() => {
     setWithoutModel((count) => count + 1);
@@ -78,7 +92,7 @@ export function AttemptColumns({
   // #995: a folded question stays folded until another one is shown (its number in the bar).
   const [foldedOn, setFoldedOn] = useState<string | null>(null);
   if (foldedOn !== null && foldedOn !== model) setFoldedOn(null);
-  const beside = wide && model !== null && withoutModel === 0;
+  const beside = computer && wide && model !== null && withoutModel === 0;
   const folded = beside && foldedOn === model;
 
   // Heights the styles need: the bar's, and the stuck narrow scene's (looseSceneRule says whether it sticks). Nothing is
@@ -87,12 +101,14 @@ export function AttemptColumns({
     const root = rootRef.current;
     if (!root) return undefined;
     const slot = root.querySelector<HTMLElement>('[data-scene-slot]');
+    const foot = root.querySelector<HTMLElement>('[data-foot]');
     const isLoose = looseSceneRule();
     let frame = 0;
     const measure = () => {
       const loose = isLoose();
       root.toggleAttribute('data-loose', loose);
       root.style.setProperty('--quiz-bar', `${barRef.current?.getBoundingClientRect().height ?? 0}px`);
+      root.style.setProperty('--quiz-foot', `${foot?.getBoundingClientRect().height ?? 0}px`);
       root.style.setProperty('--quiz-scene', `${loose || !slot ? 0 : slot.getBoundingClientRect().height}px`);
     };
     measure();
@@ -101,7 +117,7 @@ export function AttemptColumns({
       frame = requestAnimationFrame(measure);
     };
     const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(later);
-    for (const element of [slot, barRef.current, probeRef.current]) if (element) observer?.observe(element);
+    for (const element of [slot, foot, barRef.current, probeRef.current]) if (element) observer?.observe(element);
     window.addEventListener('resize', measure);
     return () => {
       cancelAnimationFrame(frame);

@@ -9,6 +9,7 @@ import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState, 
 import { useTranslation } from '@mish/i18n';
 import { ApiError, isApiError } from '@mish/api-client';
 import { useAuth } from '@mish/auth';
+import { useWideLayout } from '@mish/remote-kit/scene-layout';
 import { Button } from '@mish/ui/button';
 import { SIGN_OUT_CHECK_EVENT, useIsOpen, type SignOutCheck } from '@mish/ui/leave-guard';
 import { Notification, LazySection, lazyRetry } from '@mish/ui/notification';
@@ -31,7 +32,7 @@ import { useTypeLabel } from './labels';
 import { TimeWarningContext, useTimeWarning } from './timeWarning';
 import { loginPutOff } from './loginPutOff';
 import type { Ending, LostReason } from './EndingDialog';
-import { AttemptColumns } from './AttemptColumns';
+import { AttemptColumns, LOW_QUERY, SMALL_BAR_QUERY } from './AttemptColumns';
 import { reachScrolled } from './sceneStage';
 import styles from './Player.module.css';
 
@@ -43,8 +44,6 @@ const RESYNC_MIN_MS = 5000;
 const READ_BEFORE_HAND_IN_MS = 3000;
 /** A notice that takes the focus is read by that: not announced as well. */
 const FOCUSED = { live: 'off' } as const;
-/** The summary's number in the row of questions (a symbol, its accessible name comes from the catalogue). */
-const SUMMARY_MARK = '✓';
 
 /** What to say about a submission whose page is gone; `withdraw` takes back what was said. */
 export type LeftSubmission =
@@ -114,6 +113,8 @@ export function AttemptView({
   const [attempt, setAttempt] = useState(initial);
   const [, rerender] = useReducer((n: number) => n + 1, 0);
   const [step, setStep] = useState(0);
+  const smallBar = useWideLayout(undefined, undefined, SMALL_BAR_QUERY);
+  const lowWindow = useWideLayout(undefined, undefined, LOW_QUERY);
   /** The step on screen, for the handlers outside render (the automatic submission leaves it too). */
   const stepRef = useRef(0);
   // After a move to another step the new question's legend takes the focus: reading continues there, not at the top.
@@ -125,7 +126,7 @@ export function AttemptView({
     document.getElementById('quiz-step')?.focus();
   }, [step]);
   // The numbers stand in one row: the one on screen is brought into it.
-  const numbersRef = useRef<HTMLElement>(null);
+  const numbersRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const row = numbersRef.current;
     const current = row?.querySelector<HTMLElement>('[aria-current]');
@@ -681,6 +682,13 @@ export function AttemptView({
     setStep(index);
   };
 
+  // #999: the save state, by the time in the small bar of a phone, else under the question. One copy, so it is said once.
+  const saveState = current ? (
+    <p key={current.questionId} className={styles.saveState} aria-live="polite">
+      {saveText(saver.status(current.questionId))}
+    </p>
+  ) : null;
+
   return (
     <Page
       title={attempt.quizName}
@@ -689,54 +697,51 @@ export function AttemptView({
           <AttemptColumns
             bar={
               <>
-                <div className={styles.barName}>
+                <div className={`${styles.barName} ${styles.attemptName}`} data-attempt="">
                   {heading}
                   <span className={styles.progressText}>{t('player.progress', { answered, total })}</span>
                 </div>
-                <nav ref={numbersRef} aria-label={t('player.nav.label')} className={styles.barNumbers}>
-                  <ol className={styles.steps}>
-                    {questions.map((q, index) => {
-                      const done = counts(q.questionId);
-                      return (
-                        <li key={q.questionId}>
-                          <button
-                            type="button"
-                            className={styles.step}
-                            data-done={done || undefined}
-                            aria-current={index === step ? 'step' : undefined}
-                            aria-label={
-                              done
-                                ? t('player.nav.questionAnswered', { n: q.number })
-                                : t('player.nav.questionUnanswered', { n: q.number })
-                            }
-                            onClick={() => goTo(index)}
-                          >
-                            {q.number}
-                          </button>
-                        </li>
-                      );
-                    })}
-                    <li>
-                      <button
-                        type="button"
-                        className={styles.step}
-                        aria-current={onSummary ? 'step' : undefined}
-                        aria-label={t('player.nav.summary')}
-                        onClick={() => goTo(total)}
-                      >
-                        {SUMMARY_MARK}
-                      </button>
-                    </li>
-                  </ol>
+                <nav aria-label={t('player.nav.label')} className={`${styles.barNumbers} ${styles.attemptNumbers}`}>
+                  <div ref={numbersRef} className={styles.numbersScroll}>
+                    <ol className={styles.steps}>
+                      {questions.map((q, index) => {
+                        const done = counts(q.questionId);
+                        return (
+                          <li key={q.questionId}>
+                            <button
+                              type="button"
+                              className={styles.step}
+                              data-done={done || undefined}
+                              aria-current={index === step ? 'step' : undefined}
+                              aria-label={
+                                done
+                                  ? t('player.nav.questionAnswered', { n: q.number })
+                                  : t('player.nav.questionUnanswered', { n: q.number })
+                              }
+                              onClick={() => goTo(index)}
+                            >
+                              {q.number}
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ol>
+                  </div>
+                  {/* Outside what scrolls: the way to the summary is always in sight (#999). */}
+                  <button
+                    type="button"
+                    className={`${styles.step} ${styles.summaryStep}`}
+                    aria-current={onSummary ? 'step' : undefined}
+                    aria-label={t('player.nav.summary')}
+                    onClick={() => goTo(total)}
+                  >
+                    {t('player.nav.summaryShort')}
+                  </button>
                 </nav>
 
-                <div className={styles.barActions}>
-                  <QuizTimer countdown={countdown} />
-                  {!onSummary ? (
-                    <Button variant="accent" onPress={() => goTo(total)}>
-                      {t('player.submit.button')}
-                    </Button>
-                  ) : null}
+                <div className={`${styles.barActions} ${styles.attemptActions}`}>
+                  {lowWindow ? null : <QuizTimer countdown={countdown} />}
+                  {smallBar && !lowWindow ? saveState : null}
                 </div>
                 <div
                   className={styles.barTrack}
@@ -754,13 +759,26 @@ export function AttemptView({
             model={current?.type === 'TEXTURE_CLICK' ? current.questionId : null}
             quizModel={questions.some((q) => q.type === 'TEXTURE_CLICK')}
             foot={
-              <div className={styles.stepButtons}>
-                <Button variant="secondary" isDisabled={step === 0} onPress={() => goTo(step - 1)}>
-                  {t('player.nav.previous')}
+              <div className={lowWindow ? `${styles.stepButtons} ${styles.lowSteps}` : styles.stepButtons}>
+                {/* #999: in a low window arrows with their names, so the time fits between them in one row. */}
+                <Button
+                  variant="secondary"
+                  isDisabled={step === 0}
+                  onPress={() => goTo(step - 1)}
+                  {...(lowWindow ? { 'aria-label': t('player.nav.previous'), className: styles.stepArrow } : {})}
+                >
+                  {lowWindow ? '‹' : t('player.nav.previous')}
                 </Button>
-                <span className={styles.muted}>
-                  {onSummary ? t('player.nav.summaryShort') : t('player.nav.position', { n: step + 1, total })}
-                </span>
+                {lowWindow ? (
+                  <div className={styles.footState}>
+                    <QuizTimer countdown={countdown} />
+                    {saveState}
+                  </div>
+                ) : (
+                  <span className={styles.muted}>
+                    {onSummary ? t('player.nav.summaryShort') : t('player.nav.position', { n: step + 1, total })}
+                  </span>
+                )}
                 {/* A key: React Aria keeps the id a button was mounted with, and this place held "Next". */}
                 {onSummary ? (
                   <Button
@@ -779,8 +797,13 @@ export function AttemptView({
                           : t('player.submit.button')}
                   </Button>
                 ) : (
-                  <Button onPress={() => goTo(step + 1)}>
-                    {step === total - 1 ? t('player.nav.toSummary') : t('player.nav.next')}
+                  <Button
+                    onPress={() => goTo(step + 1)}
+                    {...(lowWindow && step < total - 1
+                      ? { 'aria-label': t('player.nav.next'), className: styles.stepArrow }
+                      : {})}
+                  >
+                    {step === total - 1 ? t('player.nav.summaryShort') : lowWindow ? '›' : t('player.nav.next')}
                   </Button>
                 )}
               </div>
@@ -915,9 +938,7 @@ export function AttemptView({
                   onFlush={() => saver.flush(current.questionId)}
                   disabled={sending || !!ending}
                 />
-                <p key={current.questionId} className={styles.saveState} aria-live="polite">
-                  {saveText(saver.status(current.questionId))}
-                </p>
+                {smallBar || lowWindow ? null : saveState}
               </fieldset>
             ) : (
               <section

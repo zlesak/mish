@@ -173,10 +173,12 @@ describe('#615 a highlight that cannot be drawn (its worker does not load)', () 
     expect(screen.queryByText('Model se nepodařilo zobrazit')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Zkusit znovu' })).toBeNull();
     expect(screen.getByText(/Vybraná oblast: Hlavice \(není zvýrazněná, zvýraznění se nepodařilo\)/)).toBeTruthy();
+    expect(screen.getByTestId('selection-row').getAttribute('data-failed')).toBe('true');
     expect(onError).toHaveBeenCalledWith(error);
 
     await chooseArea(user, 'Krček');
     expect(screen.queryByText(/není zvýrazněná/)).toBeNull();
+    expect(screen.getByTestId('selection-row').hasAttribute('data-failed')).toBe(false);
     await chooseArea(user, 'Hlavice');
     expect(screen.queryByText(/není zvýrazněná/)).toBeNull();
   });

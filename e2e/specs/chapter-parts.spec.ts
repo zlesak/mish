@@ -208,7 +208,9 @@ test(
       'ArrowRight',
     ]) {
       await page.keyboard.press(key);
-      expect(await inHidden()).toBe(false);
+      // The browser moves its caret first and the editor brings it back a moment later (WebKit does walk into a hidden
+      // block); one that stayed there would fail this.
+      await expect.poll(inHidden).toBe(false);
     }
     for (const key of ['Tab', 'Shift+Tab', 'Shift+Tab', 'Tab']) {
       await page.keyboard.press(key);

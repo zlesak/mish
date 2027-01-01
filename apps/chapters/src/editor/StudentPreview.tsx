@@ -11,7 +11,7 @@ import { areaColorOf, shownAreaColor } from '../reader/areaColor';
 import { ReaderColumns, useSceneSize } from '../reader/ReaderColumns';
 import { Scene } from '../reader/Scene';
 import { useAreaMarks } from '../reader/useAreaMarks';
-import { readingSteps } from '../reader/steps';
+import { readingSteps, subchapterCount, subchapterNumber } from '../reader/steps';
 import { useStepArea } from '../reader/useStepArea';
 import { STEP_CONTENT_ATTR } from '../reader/useChapterSearch';
 import readerStyles from '../reader/Reader.module.css';
@@ -55,6 +55,7 @@ export function StudentPreview({
     () =>
       readingSteps({
         name: name.trim() || t('common.unnamed'),
+        introTitle: t('reader.progress.intro'),
         content,
         mainModelId: mainModelId ?? undefined,
         subchapterModels: Object.entries(subchapterModels).map(([headingBlockId, modelId]) => ({
@@ -93,6 +94,10 @@ export function StudentPreview({
   const available = models.some((m) => m.id === step.modelId);
   const modelName = models.find((m) => m.id === step.modelId)?.name ?? undefined;
 
+  const number = subchapterNumber(steps, current);
+  const stepLabel = (s: (typeof steps)[number], i: number) =>
+    s.id === null ? s.title : t('reader.progress.step', { number: subchapterNumber(steps, i)!, title: s.title });
+
   const text = (inline: ReactNode) => (
     <>
       {description.trim() ? <p className={readerStyles.description}>{description.trim()}</p> : null}
@@ -105,8 +110,8 @@ export function StudentPreview({
                   type="button"
                   className={readerStyles.segment}
                   aria-current={i === current ? 'step' : undefined}
-                  aria-label={t('reader.progress.step', { number: i + 1, title: s.title })}
-                  title={t('reader.progress.step', { number: i + 1, title: s.title })}
+                  aria-label={stepLabel(s, i)}
+                  title={stepLabel(s, i)}
                   onClick={() => setIndex(i)}
                 />
               </li>
@@ -116,7 +121,9 @@ export function StudentPreview({
       ) : null}
       <p className={readerStyles.position}>
         <span className={readerStyles.current}>{step.title}</span>
-        <span>{t('reader.progress.position', { current: current + 1, total: steps.length })}</span>
+        {number === null ? null : (
+          <span>{t('reader.progress.position', { current: number, total: subchapterCount(steps) })}</span>
+        )}
       </p>
       {inline}
       <div className={readerStyles.article} role="region" aria-label={t('reader.text', { title: step.title })}>

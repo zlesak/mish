@@ -38,9 +38,16 @@ describe('the viewer filling a column of a host (#613)', () => {
     expect(fill).toMatch(
       /> \.progress \{\s*margin-block: var\(--mish-space-1\);\s*padding-block: var\(--mish-space-2\);/,
     );
-    // The row of the selection has its room from the start, two lines of a name and its texture, also under a panel.
-    expect(fill).toMatch(/\.dock:has\(> \[data-selection-row\]\[data-empty\]\)::before \{[^}]*block-size: 4\.75rem;/);
     expect(fill).toContain('grid-template-rows: minmax(min(12rem, 30svh), 1fr) auto;');
+  });
+
+  it('#999: on a phone no room is kept for a selection that is not there, and one that comes moves nothing', () => {
+    expect(css).not.toContain('[data-selection-row][data-empty])::before');
+    const over = css.slice(css.indexOf('@media (width < 30rem), (width < 40rem) and (height >= 30rem)'));
+    // Out of the flow, over the bottom of the model.
+    expect(over.slice(0, over.indexOf('\n}'))).toMatch(
+      /\.dock \[data-selection-row\]:not\(\[data-empty\]\) \{\s*position: absolute;[^}]*translate: 0 calc\(-100%/,
+    );
   });
 
   it('#825: a low window below two columns (a phone turned): the stage leaves room for the text under it', () => {
@@ -139,5 +146,40 @@ describe('#1001 the focus rings around the view cube, on the navy stage', () => 
   it('are the light ring of the stage, on the cube and on its two buttons', () => {
     expect(css).toMatch(/\.cubeSpace \{[^}]*outline: var\(--mish-focus-width\) solid var\(--mish-color-on-stage\);/);
     expect(css).toMatch(/\.cubeTool\.cubeTool:focus-visible \{\s*outline-color: var\(--mish-color-on-stage\);/);
+  });
+});
+
+describe('the row of the selection in the small scene (#999)', () => {
+  it('is one line with an ellipsis; a whole scene and an opened panel show the whole name', () => {
+    // As one line, however the formatter breaks the long selector.
+    const css = fs
+      .readFileSync(path.join(__dirname, '../../src/react/SpecimenPanel.module.css'), 'utf8')
+      .replace(/\s+/g, ' ')
+      .replace(/:global\( /g, ':global(')
+      .replace(/ \) \./g, ') .');
+    const small =
+      ":global([data-compact] > section:not(:has([data-viewer-fill] button[aria-expanded='true']:not([data-toggletip] button))))";
+    expect(css).toContain(`${small} .row { flex-wrap: nowrap;`);
+    const text = css.slice(css.indexOf(`${small} .rowText {`));
+    expect(text).toMatch(/^[^}]*overflow: hidden;\s*text-overflow: ellipsis;\s*white-space: nowrap;/);
+  });
+});
+
+describe('the viewer’s notes in a quiz’s box for the model (#999)', () => {
+  it('are in the stage’s ink in a low window too', () => {
+    const css = fs.readFileSync(path.join(__dirname, '../../src/react/ModelViewer.module.css'), 'utf8');
+    expect(css).toMatch(
+      /\n:global\(:is\(\[data-stage\], \[data-scene-slot\]\)\) \.viewer > :is\(\.hint, \.correctNote\) \{\s*color: var\(--mish-color-on-stage\);/,
+    );
+  });
+});
+
+describe('the row of the selection of a question on a phone (#999)', () => {
+  it('is a small chip whose words are still read; a failure is shown', () => {
+    const css = fs.readFileSync(path.join(__dirname, '../../src/react/SpecimenPanel.module.css'), 'utf8');
+    expect(css).toMatch(
+      /\[data-scene-slot\]\) \.row:not\(\[data-failed\], :has\(\.rowNote\)\) \.rowText \{[^}]*clip-path: inset\(50%\);/,
+    );
+    expect(css).not.toMatch(/\.rowText \{[^}]*display: none/);
   });
 });

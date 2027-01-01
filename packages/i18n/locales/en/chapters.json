@@ -102,7 +102,9 @@
       "label": "Subchapters: {current, number} of {total, number}",
       "step": "{number, number}. {title}",
       "stepRead": "{number, number}. {title} (read)",
-      "position": "{current, number} / {total, number}",
+      "position": "{current, number} of {total, number}",
+      "intro": "Introduction",
+      "labelIntro": "Subchapters: introduction",
       "count": "Read {read, number} of {total, number}"
     },
     "toc": {
@@ -117,6 +119,7 @@
       "placeholder": "e.g. trochanter",
       "count": "“{query}”: {count, plural, one {# match} other {# matches}} {steps, plural, one {in # subchapter} other {in # subchapters}}",
       "at": "Match {index, number} of {count, number}, subchapter {step, number}",
+      "atIntro": "Match {index, number} of {count, number}, introduction",
       "none": "Nothing for “{query}”. All subchapters are searched, ignoring case and diacritics.",
       "previous": "Previous match",
       "next": "Next match",

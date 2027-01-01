@@ -37,7 +37,7 @@ const item = data.items[at]!;
 const serve = (body = data) => vi.stubGlobal('fetch', fakeApi({ 'GET /api/results/r1': () => json(body) }).api);
 const wideWindow = (wide: boolean) =>
   vi.stubGlobal('matchMedia', (query: string) => ({
-    matches: wide && query === '(width >= 64rem)',
+    matches: wide && query.startsWith('(width >= 64rem)'),
     media: query,
     addEventListener: () => {},
     removeEventListener: () => {},
@@ -109,7 +109,7 @@ describe('the layout of a result', () => {
     const listeners = new Set<() => void>();
     vi.stubGlobal('matchMedia', (query: string) => ({
       get matches() {
-        return wide && query === '(width >= 64rem)';
+        return wide && query.startsWith('(width >= 64rem)');
       },
       media: query,
       addEventListener: (_: string, listener: () => void) => listeners.add(listener),

@@ -29,6 +29,7 @@ import {
 import { TIP_DELAY_MS } from './useHoverIntent';
 import { useViewNames } from './viewNames';
 import { IconButton, PadIcon } from './ViewerControls';
+import { NO_KEYBOARD, useMediaQuery } from './useMediaQuery';
 import styles from './ModelViewer.module.css';
 
 /** What the viewer tells the cube. */
@@ -129,6 +130,7 @@ function writeCurrent(cube: HTMLElement | null, id: string | null, last: { curre
  */
 export function ViewCube({ actions, orientation, inert, ref }: ViewCubeProps) {
   const { t } = useTranslation('viewer');
+  const noKeyboard = useMediaQuery(NO_KEYBOARD);
   const cubeRef = useRef<HTMLDivElement>(null);
   const facesRef = useRef<Partial<Record<ViewPreset, HTMLButtonElement | null>>>({});
   const buttonsRef = useRef<Record<string, HTMLButtonElement | null>>({});
@@ -269,7 +271,7 @@ export function ViewCube({ actions, orientation, inert, ref }: ViewCubeProps) {
     const target = viewById(id);
     const key = target.kind === 'face' ? SHORTCUT_LABELS[`view:${id as ViewPreset}`] : null;
     // Edges and corners have no key of their own: the name alone.
-    return key ? t('controls.shortcut', { label: faceName(id as ViewPreset), key }) : viewName(target);
+    return key && !noKeyboard ? t('controls.shortcut', { label: faceName(id as ViewPreset), key }) : viewName(target);
   };
 
   // Roving focus (#290): the arrow keys and PageUp/PageDown move between the 26 views, along the model's axes.
