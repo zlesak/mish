@@ -463,6 +463,10 @@ export class ChaptersService {
 
   // ----------------------------------------------------------------------------- collaborators (ChapterCollaborators)
 
+  collaboratorImpact(doc: ChapterDocument, userId: string) {
+    return this.collaborators().impact(doc, userId);
+  }
+
   listCollaborators(doc: Pick<ChapterDocument, 'collaborators'>) {
     return this.collaborators().list(doc);
   }
@@ -476,7 +480,7 @@ export class ChaptersService {
   }
 
   private collaborators(): ChapterCollaborators {
-    return new ChapterCollaborators(this.mongo, this.audit, this.owners);
+    return new ChapterCollaborators(this.mongo, this.audit, this.owners, this.groups);
   }
 
   // ------------------------------------------------------------------------------ access grants (ChapterAccessGrants)

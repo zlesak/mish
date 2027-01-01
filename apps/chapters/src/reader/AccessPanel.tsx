@@ -237,9 +237,13 @@ export default function AccessPanel({ chapter }: { chapter: Chapter }) {
       >
         {removing ? <p>{t('remove.target', { target: labelOf(removing) })}</p> : null}
         <p>{t('remove.text')}</p>
-        {/* A teacher is told no name of another's group (CRS-019), and cannot grant to it again. */}
-        {removing?.target.type === 'group' && !removing.groupName && !isAdmin ? (
-          <p>{t('remove.foreignGroup')}</p>
+        {/* Another teacher's group (CRS-019): whose it is, and that a teacher cannot grant to it again. */}
+        {removing?.target.type === 'group' && removing.groupOwnerName !== undefined && !isAdmin ? (
+          <p>
+            {removing.groupOwnerName
+              ? t('remove.foreignGroup', { owner: removing.groupOwnerName })
+              : t('remove.foreignGroupUnknown')}
+          </p>
         ) : null}
         {removeError ? <p role="alert">{removeError}</p> : null}
       </LazyDialog>

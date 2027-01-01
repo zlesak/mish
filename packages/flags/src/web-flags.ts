@@ -42,6 +42,13 @@ export const WEB_FLAGS = {
     issue: '#33',
     removeWhen: 'DPO approval (#110) + one semester without incident.',
   },
+  'analytics.reading-time': {
+    default: true,
+    web: true,
+    description: 'Reading time of subchapters (T2, AN-047): off = not sent, not stored, shown as not measured.',
+    issue: '#1003',
+    removeWhen: 'Never: a setting of the operator.',
+  },
 } as const satisfies Record<string, FlagDefinition & { readonly web: true }>;
 
 export type WebFlagName = keyof typeof WEB_FLAGS;

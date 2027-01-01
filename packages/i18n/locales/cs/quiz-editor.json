@@ -78,7 +78,7 @@
   "saveFailed": "Kvíz se nepodařilo uložit",
   "publishConflict": {
     "title": "Kvíz je uložený, ale mezitím ho změnil někdo jiný",
-    "text": "Kvíz je uložený, ale mezitím ho změnil někdo jiný. Načtěte aktuální verzi a zkontrolujte ji."
+    "text": "{who, select, self {Kvíz je uložený, ale mezitím jste ho změnili vy v jiném okně. Načtěte aktuální verzi a zkontrolujte ji.} named {Kvíz je uložený, ale mezitím ho změnil jiný uživatel: {name}. Načtěte aktuální verzi a zkontrolujte ji.} other {Kvíz je uložený, ale mezitím ho změnil někdo jiný. Načtěte aktuální verzi a zkontrolujte ji.}}"
   },
   "publishFailed": {
     "title": "Kvíz je uložený, ale nepublikovaný",
@@ -316,7 +316,7 @@
   "conflict": {
     "title": "Kvíz se mezitím změnil",
     "close": "Zavřít upozornění",
-    "text": "Někdo jiný kvíz uložil dřív než vy. Vaše uložení se neprovedlo, aby se jeho změny nepřepsaly.",
+    "text": "{who, select, self {Kvíz jste mezitím uložili vy v jiném okně. Toto uložení se neprovedlo, aby se ty změny nepřepsaly.} named {Mezitím kvíz uložil jiný uživatel: {name}. Vaše uložení se neprovedlo, aby se tyto změny nepřepsaly.} other {Někdo jiný kvíz uložil dřív než vy. Vaše uložení se neprovedlo, aby se jeho změny nepřepsaly.}}",
     "reloadNote": "Načtením aktuální verze se vrátíte k uloženému kvízu. Své neuložené změny pak můžete obnovit.",
     "back": "Zůstat v editoru",
     "reload": "Načíst aktuální verzi",

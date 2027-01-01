@@ -26,7 +26,7 @@
             "items": []
           },
           {
-            "content": "Vyplňte <b>Název modelu</b> a podle potřeby <b>Popis pro studenty</b>. Popis čte odečítač a uvidí ho student, kterému se model nezobrazí.",
+            "content": "Vyplňte <b>Název modelu</b> a podle potřeby <b>Popis pro studenty</b>. Popis čte odečítač a uvidí ho student, kterému se model nezobrazí. V části <b>Původ díla</b> uveďte <b>Autora díla</b> (kdo model vytvořil, nemusí to být ten, kdo ho nahrává), <b>Zdroj</b> a <b>Licenci</b> (běžné licence jsou v nabídce, jinou napíšete). Všechno je nepovinné; bez autora díla nebo licence na to Kontrola upozorní a formulář se před publikováním zeptá.",
             "meta": {},
             "items": []
           },

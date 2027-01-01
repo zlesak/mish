@@ -1,6 +1,6 @@
 import { useId, useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router';
-import { failureOutcome, isApiError, useAction } from '@mish/api-client';
+import { failureOutcome, isApiError, useAction, savedBy } from '@mish/api-client';
 import { deleteModel, publishModel, unpublishModel, type Model, type ModelUsage } from '@mish/api-client/models';
 import { useTranslation } from '@mish/i18n';
 import { DeleteDialog } from '@mish/remote-kit/delete-dialog';
@@ -53,6 +53,7 @@ export function DetailActions({
   const isOpen = useIsOpen();
   const problemText = useProblemText();
   const [open, setOpen] = useState<Open>(null);
+  const [conflictBy, setConflictBy] = useState(() => savedBy(undefined));
   const whoId = useId();
   const request = useAction();
   const busy = request.pending !== null;
@@ -70,6 +71,7 @@ export function DetailActions({
   const fail = (failure: unknown, unanswered: string) => {
     if (isApiError(failure) && failure.code === 'VERSION_CONFLICT') {
       setFailed(null);
+      setConflictBy(savedBy(failure));
       setOpen('conflict');
     } else setFailed({ error: failure, unanswered });
   };
@@ -268,7 +270,7 @@ export function DetailActions({
           </Button>
         )}
       >
-        <p>{t('conflict.text', { name })}</p>
+        <p>{t('conflict.text', { name, who: conflictBy.who, author: conflictBy.name })}</p>
       </LazyDialog>
     </div>
   );

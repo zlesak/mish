@@ -192,6 +192,34 @@ export interface ChapterCollaboratorList {
   elements: ChapterCollaborator[];
 }
 
+export type CollaboratorImpactCoursesItem = {
+  courseId: Id;
+  name: string;
+  /** @minimum 0 */
+  students: number;
+  everyone: boolean;
+};
+
+/**
+ * Co vezme odebrání spolupracovníka (CRS-049).
+ */
+export interface CollaboratorImpact {
+  /**
+   * Studenti, kteří kapitolu přestanou číst, každý jednou.
+   * @minimum 0
+   */
+  students: number;
+  /** Některý kurz ji otevíral všem přihlášeným, počet studentů tedy není známý. */
+  everyone: boolean;
+  /**
+   * Všechen přístup, o který se přijde, teprve začne; toto je jeho nejdřívější začátek. Jinak `null`.
+   * @nullable
+   */
+  from: string | null;
+  /** Kurzy, jejichž zpřístupnění na kapitolu přestane dosahovat, podle názvu. */
+  courses: CollaboratorImpactCoursesItem[];
+}
+
 /**
  * Předchozí vlastník zůstane spoluautorem (`edit`); bez pole nedostane nic.
  */
@@ -205,7 +233,9 @@ export const ChapterOwnerChangeKeepPreviousOwnerAs = {
 /**
  * Hodnota `version` z naposledy načtené verze entity. Server změnu provede jen tehdy,
  * když se shoduje s aktuální verzí (atomicky se zápisem); jinak nic nezmění a vrátí
- * `409` s kódem `VERSION_CONFLICT` a `params.currentVersion`.
+ * `409` s kódem `VERSION_CONFLICT` a `params.currentVersion`. Ví-li se, kdo aktuální verzi uložil, nese
+ * odpověď i `params.savedBySelf: true` (volající sám, například v jiném okně), nebo `params.savedByName`
+ * (zobrazované jméno známého uživatele). Odpověď dostane jen ten, komu zápis oprávnění dovolilo.
  * @minimum 1
  */
 export type ExpectedVersion = number;
@@ -560,12 +590,19 @@ export type ChapterAccessGrant = AccessGrantInput & {
   /** Platí právě teď (uvnitř intervalu od–do). */
   readonly active?: boolean;
   /**
-   * Jen u cíle `group` (v1.1, V11-7): název skupiny z modulu `courses`; `null` = skupina už neexistuje
-   * (CRS-020), nebo ji volající nevidí – cizí skupina učitele, správce vidí název každé (CRS-019). Neutrální
-   * popisek ukáže UI.
+   * Jen u cíle `group` (v1.1, V11-7): název skupiny z modulu `courses`, i cizí (CRS-019: výpis čtou jen ti,
+   * kdo smějí zpřístupnění kapitoly spravovat); `null` = skupina už neexistuje (CRS-020). Neutrální popisek
+   * ukáže UI.
    * @nullable
    */
   readonly groupName?: string | null;
+  /**
+   * Jen u cíle `group`, jejíž vlastník není volající: zobrazované jméno vlastníka; `null` = není mezi
+   * známými uživateli. U vlastní a u neexistující skupiny pole chybí. Členy, kód ani popis skupiny
+   * zpřístupnění nenese a skupina se jím neotevírá (CRS-019).
+   * @nullable
+   */
+  readonly groupOwnerName?: string | null;
   /**
    * Jen u cíle `user` (zlesak/mish#234, aditivní): zobrazované jméno uživatele z modulu `users`, aby UI
    * neukazovalo jen id. Žádný další osobní údaj (login, e-mail, role). `null` = uživatel se ještě nepřihlásil
@@ -3421,6 +3458,161 @@ export const useDeleteChapterCollaborator = <TError = Problem, TContext = unknow
 > => {
   return useMutation(getDeleteChapterCollaboratorMutationOptions(options), queryClient);
 };
+
+export const getGetChapterCollaboratorImpactUrl = (chapterId: string, userId: string) => {
+  return `/api/chapters/${chapterId}/collaborators/${userId}/impact`;
+};
+
+/**
+ * **CRS-049 (#1062).** Které kurzy na kapitolu přestanou dosahovat, když se učitel odebere ze spolupracovníků,
+ * a kolik studentů tím o publikovanou kapitolu přijde, teď nebo od pozdějšího začátku (CRS-048). Jen počty studentů, nikdy jména. Učitel, který
+ * spolupracovníkem není, dostane prázdnou odpověď. Kdo smí: jako `deleteChapterCollaborator`.
+ * @summary O co kurzy a studenti přijdou odebráním spolupracovníka (CRS-049)
+ */
+export const getChapterCollaboratorImpact = async (
+  chapterId: string,
+  userId: string,
+  options?: Parameters<typeof apiFetch>[1],
+): Promise<CollaboratorImpact> => {
+  return apiFetch<CollaboratorImpact>(getGetChapterCollaboratorImpactUrl(chapterId, userId), {
+    ...options,
+    method: 'GET',
+  });
+};
+
+export const getGetChapterCollaboratorImpactQueryKey = (chapterId: string, userId: string) => {
+  return [`/api/chapters/${chapterId}/collaborators/${userId}/impact`] as const;
+};
+
+export const getGetChapterCollaboratorImpactQueryOptions = <
+  TData = Awaited<ReturnType<typeof getChapterCollaboratorImpact>>,
+  TError = Problem,
+>(
+  chapterId: string,
+  userId: string,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getChapterCollaboratorImpact>>, TError, TData>>;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetChapterCollaboratorImpactQueryKey(chapterId, userId);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getChapterCollaboratorImpact>>> = ({ signal }) =>
+    getChapterCollaboratorImpact(chapterId, userId, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: chapterId !== null && chapterId !== undefined && userId !== null && userId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<Awaited<ReturnType<typeof getChapterCollaboratorImpact>>, TError, TData> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+};
+
+export type GetChapterCollaboratorImpactQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getChapterCollaboratorImpact>>
+>;
+export type GetChapterCollaboratorImpactQueryError = Problem;
+
+/**
+ * **CRS-049 (#1062).** Které kurzy na kapitolu přestanou dosahovat, když se učitel odebere ze spolupracovníků,
+ * a kolik studentů tím o publikovanou kapitolu přijde, teď nebo od pozdějšího začátku (CRS-048). Jen počty studentů, nikdy jména. Učitel, který
+ * spolupracovníkem není, dostane prázdnou odpověď. Kdo smí: jako `deleteChapterCollaborator`.
+ * @summary O co kurzy a studenti přijdou odebráním spolupracovníka (CRS-049)
+ */
+export function useGetChapterCollaboratorImpact<
+  TData = Awaited<ReturnType<typeof getChapterCollaboratorImpact>>,
+  TError = Problem,
+>(
+  chapterId: string,
+  userId: string,
+  options: {
+    query: Partial<UseQueryOptions<Awaited<ReturnType<typeof getChapterCollaboratorImpact>>, TError, TData>> &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getChapterCollaboratorImpact>>,
+          TError,
+          Awaited<ReturnType<typeof getChapterCollaboratorImpact>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * **CRS-049 (#1062).** Které kurzy na kapitolu přestanou dosahovat, když se učitel odebere ze spolupracovníků,
+ * a kolik studentů tím o publikovanou kapitolu přijde, teď nebo od pozdějšího začátku (CRS-048). Jen počty studentů, nikdy jména. Učitel, který
+ * spolupracovníkem není, dostane prázdnou odpověď. Kdo smí: jako `deleteChapterCollaborator`.
+ * @summary O co kurzy a studenti přijdou odebráním spolupracovníka (CRS-049)
+ */
+export function useGetChapterCollaboratorImpact<
+  TData = Awaited<ReturnType<typeof getChapterCollaboratorImpact>>,
+  TError = Problem,
+>(
+  chapterId: string,
+  userId: string,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getChapterCollaboratorImpact>>, TError, TData>> &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getChapterCollaboratorImpact>>,
+          TError,
+          Awaited<ReturnType<typeof getChapterCollaboratorImpact>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * **CRS-049 (#1062).** Které kurzy na kapitolu přestanou dosahovat, když se učitel odebere ze spolupracovníků,
+ * a kolik studentů tím o publikovanou kapitolu přijde, teď nebo od pozdějšího začátku (CRS-048). Jen počty studentů, nikdy jména. Učitel, který
+ * spolupracovníkem není, dostane prázdnou odpověď. Kdo smí: jako `deleteChapterCollaborator`.
+ * @summary O co kurzy a studenti přijdou odebráním spolupracovníka (CRS-049)
+ */
+export function useGetChapterCollaboratorImpact<
+  TData = Awaited<ReturnType<typeof getChapterCollaboratorImpact>>,
+  TError = Problem,
+>(
+  chapterId: string,
+  userId: string,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getChapterCollaboratorImpact>>, TError, TData>>;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * **CRS-049 (#1062).** Které kurzy na kapitolu přestanou dosahovat, když se učitel odebere ze spolupracovníků,
+ * a kolik studentů tím o publikovanou kapitolu přijde, teď nebo od pozdějšího začátku (CRS-048). Jen počty studentů, nikdy jména. Učitel, který
+ * spolupracovníkem není, dostane prázdnou odpověď. Kdo smí: jako `deleteChapterCollaborator`.
+ * @summary O co kurzy a studenti přijdou odebráním spolupracovníka (CRS-049)
+ */
+export function useGetChapterCollaboratorImpact<
+  TData = Awaited<ReturnType<typeof getChapterCollaboratorImpact>>,
+  TError = Problem,
+>(
+  chapterId: string,
+  userId: string,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getChapterCollaboratorImpact>>, TError, TData>>;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getGetChapterCollaboratorImpactQueryOptions(chapterId, userId, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
 
 export const getListChapterVersionsUrl = (chapterId: string, params?: ListChapterVersionsParams) => {
   const normalizedParams = new URLSearchParams();

@@ -26,6 +26,7 @@ interface Grant {
   origin: { type: string; courseId?: string };
   active: boolean;
   groupName?: string | null;
+  groupOwnerName?: string | null;
   userName?: string | null;
   validFrom?: string | null;
   validTo?: string | null;
@@ -141,11 +142,12 @@ function panel(c: Chapter = chapter) {
 const calls = (method: string) => fetchSpy.mock.calls.filter(([, init]) => (init?.method ?? 'GET') === method);
 
 describe('the list', () => {
-  it('names who may read: everyone, a group by name, a group the caller does not see neutrally, a student by id tail', async () => {
+  it('names who may read: everyone, own and another’s group, a deleted one, a student by id tail', async () => {
     grants = [
       grant('a'),
       grant('b', { target: { type: 'group', groupId: 'g1' }, groupName: 'Anatomie 1. ročník' }),
       grant('c', { target: { type: 'group', groupId: 'gx' }, groupName: null }),
+      grant('e', { target: { type: 'group', groupId: 'gy' }, groupName: 'Kruh 7', groupOwnerName: 'Dana Nováková' }),
       grant('d', { target: { type: 'user', userId: 'user-abcdef123456' }, active: false }),
     ];
     panel();
@@ -153,9 +155,10 @@ describe('the list', () => {
     const text = list.textContent ?? '';
     expect(text).toContain(t('target.all'));
     expect(text).toContain(t('target.group', { name: 'Anatomie 1. ročník' }));
-    expect(text).toContain(t('target.groupHidden'));
+    expect(text).toContain(t('target.groupGone'));
+    expect(text).toContain(t('target.groupOwned', { name: 'Kruh 7', owner: 'Dana Nováková' }));
     expect(text).toContain(t('target.userUnknown', { tail: '123456' }));
-    expect(within(list).getAllByText(t('status.active'))).toHaveLength(3);
+    expect(within(list).getAllByText(t('status.active'))).toHaveLength(4);
     expect(within(list).getAllByText(t('status.inactive'))).toHaveLength(1);
     expect(screen.queryByText(t('warning.title'))).toBeNull();
   });
@@ -264,10 +267,10 @@ describe('removing', () => {
 });
 
 describe('removing another teacher’s group', () => {
-  it('says before it that the group cannot be granted again; not for one’s own', async () => {
+  it('says before it whose the group is and that it cannot be granted again; not for one’s own', async () => {
     const user = userEvent.setup();
     grants = [
-      grant('c', { target: { type: 'group', groupId: 'gx' }, groupName: null }),
+      grant('c', { target: { type: 'group', groupId: 'gx' }, groupName: 'Kruh 7', groupOwnerName: 'Dana Nováková' }),
       grant('b', { target: { type: 'group', groupId: 'g1' }, groupName: 'Kruh' }),
     ];
     panel();
@@ -275,12 +278,12 @@ describe('removing another teacher’s group', () => {
       await user.click(await screen.findByRole('button', { name: t('remove.label', { target }) }));
       return screen.findByRole('alertdialog', { name: t('remove.title') });
     };
-    const foreign = await press(t('target.groupHidden'));
-    expect(within(foreign).getByText(t('remove.foreignGroup'))).toBeTruthy();
+    const foreign = await press(t('target.groupOwned', { name: 'Kruh 7', owner: 'Dana Nováková' }));
+    expect(within(foreign).getByText(t('remove.foreignGroup', { owner: 'Dana Nováková' }))).toBeTruthy();
     await user.click(within(foreign).getByRole('button', { name: t('remove.cancel') }));
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
     const own = await press(t('target.group', { name: 'Kruh' }));
-    expect(within(own).queryByText(t('remove.foreignGroup'))).toBeNull();
+    expect(within(own).queryByText(/Dana Nováková/)).toBeNull();
   });
 });
 

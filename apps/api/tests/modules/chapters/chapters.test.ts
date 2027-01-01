@@ -639,7 +639,7 @@ describe('update, versions and delete (CH-007, CH-009, CH-010, CH-016, CH-023, R
       .delete(`/api/chapters/${id}?version=1`)
       .set(await alice());
     expect(stale.status).toBe(409);
-    expect(stale.body.params).toEqual({ currentVersion: 2 });
+    expect(stale.body.params).toEqual({ currentVersion: 2, savedBySelf: true });
     expect(await chapters().countDocuments({ _id: id })).toBe(1);
     expect(
       (
@@ -1388,6 +1388,8 @@ const CHAPTER_OPS = [
   'listChapterCollaborators',
   'putChapterCollaborator',
   'deleteChapterCollaborator',
+  // CRS-049 (#1062): asked before a removal, by those who may remove.
+  'getChapterCollaboratorImpact',
 ];
 /** Covered by images/images.test.ts (V11-5, R58). */
 const IMAGE_OPS = new Set(['uploadChapterImage', 'getChapterImage']);
@@ -1589,6 +1591,8 @@ async function callCase(c: CellCase) {
         return http().put(`${base}/collaborators/dana`).set(headers).send({ right: 'share' });
       case 'deleteChapterCollaborator':
         return http().delete(`${base}/collaborators/dana`).set(headers);
+      case 'getChapterCollaboratorImpact':
+        return http().get(`${base}/collaborators/dana/impact`).set(headers);
       default:
         throw new Error(`no call for ${c.operationId}`);
     }
@@ -1905,7 +1909,7 @@ describe('DEVCR MINOR-1: publish checks exactly the version it publishes (#47)',
       release();
     }
     const res = await pub;
-    expect([res.status, res.body.params]).toEqual([409, { currentVersion: 2 }]);
+    expect([res.status, res.body.params]).toEqual([409, { currentVersion: 2, savedBySelf: true }]);
     expect((await chapters().findOne({ _id: id }))!.state).toBe('draft');
   });
 
@@ -2642,7 +2646,7 @@ describe('T-B7-15 (ADR 0010 R106, #394): a co-author’s save is decided again i
     expect([second.status, second.body.code, second.body.params]).toEqual([
       409,
       'VERSION_CONFLICT',
-      { currentVersion: 2 },
+      { currentVersion: 2, savedByName: 'alice' },
     ]);
     expect((await chapters().findOne({ _id: doc._id }))!.name).toBe('Alice');
   });

@@ -2,7 +2,7 @@
 // of each end: notices, the fields, the cached copies and the address. No hooks here.
 import type { Dispatch, RefObject, SetStateAction } from 'react';
 import type { QueryClient } from '@tanstack/react-query';
-import { editorQueryKey, isApiError, type LostSave, type OpenCreate } from '@mish/api-client';
+import { editorQueryKey, isApiError, type LostSave, type OpenCreate, savedBy, type SavedBy } from '@mish/api-client';
 import {
   createCourse,
   getCourse,
@@ -38,6 +38,7 @@ export const toItems = (course: Course | null): EditorChapter[] =>
     name: c.name,
     state: c.state,
     ...(c.grantingOwnerIds === undefined ? {} : { grantingOwnerIds: c.grantingOwnerIds }),
+    ...(c.otherAccess === undefined ? {} : { otherAccess: c.otherAccess }),
   }));
 
 export const sameIds = (a: readonly string[], b: readonly string[]) =>
@@ -71,7 +72,8 @@ export interface CourseWrite {
   setOwnerIds: Dispatch<SetStateAction<readonly string[]>>;
   setServerNames: Dispatch<SetStateAction<ReadonlyMap<string, string>>>;
   setSending: Dispatch<SetStateAction<boolean>>;
-  setConflict: Dispatch<SetStateAction<boolean>>;
+  /** Opens the conflict dialog; `by`: who saved, as far as the refusal says. */
+  metConflict: (by: SavedBy) => void;
   setFailures: Dispatch<SetStateAction<string[]>>;
 }
 
@@ -152,7 +154,7 @@ function failed(ctx: CourseWrite, outcome: Failed, target: Course | null, name: 
     warnLeftStore(outcome, texts, name);
   } else if (conflicted && target?.id) {
     // The typed text stays; the dialog offers the other editor's course.
-    ctx.setConflict(true);
+    ctx.metConflict(savedBy(error));
     // The page's heading and the access panel follow the server; the fields do not. Not awaited: the save is over.
     void reloadCourse(ctx.queryClient, target.id);
   } else ctx.setFailures(ctx.explain(error));

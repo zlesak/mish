@@ -551,6 +551,12 @@ components:
         - type: object
           required: [questions, issues]
           properties:
+            ownerName:
+              type: [string, 'null']
+              readOnly: true
+              description: |
+                Zobrazované jméno vlastníka pro učitele, který kvíz spravovat nesmí (výsledky zůstávají vlastníkovi,
+                ASM-055); `null` = bez vlastníka nebo není mezi známými uživateli. Vlastníkovi a správci pole chybí.
             questions:
               type: array
               items:

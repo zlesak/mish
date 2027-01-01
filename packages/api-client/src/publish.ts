@@ -43,11 +43,16 @@ export async function publishSaved(
   publish: () => Promise<unknown>,
   read: () => Promise<{ version?: number; state?: string }>,
   version: number,
+  /** The refusal of a publish over another version: it may say who saved (`savedBy`). */
+  onConflict?: (error: unknown) => void,
 ): Promise<'published' | 'changed' | 'unknown'> {
   try {
     await answerWithin(publish());
   } catch (error) {
-    if (isApiError(error) && error.code === 'VERSION_CONFLICT') return 'changed';
+    if (isApiError(error) && error.code === 'VERSION_CONFLICT') {
+      onConflict?.(error);
+      return 'changed';
+    }
     if (failureOutcome(error) !== 'unanswered') throw error;
     // eslint-disable-next-line mish/no-dropped-rejection -- no answer is 'unknown' below
     const found = await answerWithin(read()).catch(() => undefined);

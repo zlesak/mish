@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import type { MongoClient } from 'mongodb';
 import { buildOutline } from '@mish/content';
+import type { ServerFlags } from '@mish/flags/server';
 import {
   KIT_LOGGER,
   KIT_MONGO,
@@ -13,6 +14,7 @@ import {
   type Principal,
 } from '@mish/service-kit';
 import { AssessmentPublicApi } from '../../assessment';
+import { FEATURE_FLAGS } from '../../flags';
 import { ChaptersPublicApi } from '../../chapters';
 import { ModelsPublicApi } from '../../models';
 import { preferencesOf } from '../preferences';
@@ -58,6 +60,7 @@ export class LearningIngestService {
     private readonly chapters: ChaptersPublicApi,
     private readonly models: ModelsPublicApi,
     private readonly assessment: AssessmentPublicApi,
+    @Inject(FEATURE_FLAGS) private readonly flags: ServerFlags,
   ) {}
 
   async ingest(principal: Principal, batch: LearningBatch): Promise<IngestOutcome> {
@@ -85,10 +88,14 @@ export class LearningIngestService {
     if ((await preferencesOf(db).countDocuments({ _id: k, objection: true }, { limit: 1 })) > 0)
       return { stored: 0, dropped: 0, ignored: 'objection' };
 
-    const check = await this.readable(principal, batch.events);
+    // AN-047: reading time the operator does not measure is not stored, whatever the browser sends.
+    const events = (await this.flags.isEnabled('analytics.reading-time'))
+      ? batch.events
+      : batch.events.filter((e) => e.kind !== 'subchapter-dwell');
+    const check = await this.readable(principal, events);
     const now = new Date();
     const docs: LearningStatement[] = [];
-    for (const event of batch.events) {
+    for (const event of events) {
       const data = check(event);
       if (data === null) continue;
       // The kit's closed schema once more: the record has exactly the shape T1 records have (AN-002).
