@@ -1,7 +1,7 @@
 name: CI alert
 
-# Red runs on main that no PR shows (docs/runbooks/ci.md): the nightly run of full-ci.yml, the weekly
-# runs and runs started by hand. GitHub notifies nobody reliably about them;
+# Red runs on main that no PR shows (docs/runbooks/ci.md): the nightly runs of full-ci.yml and coverage.yml, the
+# weekly runs and runs started by hand. GitHub notifies nobody reliably about them;
 # this keeps one open issue per workflow, labelled `ci`, updated on every red run and closed by the next green one
 # (the same pattern as audit-nightly.yml). It checks nothing out and runs no repository code.
 on:
@@ -14,6 +14,7 @@ on:
       - Security scan
       - Backup and restore
       - Full CI
+      - Coverage
     types: [completed]
 
 permissions:
