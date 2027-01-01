@@ -149,10 +149,13 @@ export default function AccessForm({
     ...(s.login && s.name ? { secondary: s.login } : {}),
   }));
   const tooMany = (groups.data?.total ?? 0) > (groups.data?.elements.length ?? 0);
+  // An admin is listed every group with its owner's name (CRS-043); a teacher only her own, without one.
+  const groupLabel = (g: { name?: string | null | undefined; ownerName?: string | null | undefined }) =>
+    g.ownerName ? t('add.group.ownedBy', { name: g.name ?? '', owner: g.ownerName }) : (g.name ?? '');
   const groupItems = (groupSearch.data?.elements ?? []).flatMap((g) =>
-    g.id ? [{ id: g.id, label: g.name ?? '' }] : [],
+    g.id ? [{ id: g.id, label: groupLabel(g) }] : [],
   );
-  const groupOptions = (groups.data?.elements ?? []).flatMap((g) => (g.id ? [{ id: g.id, label: g.name ?? '' }] : []));
+  const groupOptions = (groups.data?.elements ?? []).flatMap((g) => (g.id ? [{ id: g.id, label: groupLabel(g) }] : []));
 
   return (
     <form
