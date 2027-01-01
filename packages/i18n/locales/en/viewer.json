@@ -2,7 +2,8 @@
   "scene": {
     "label": "Interactive 3D scene",
     "labelWithName": "Interactive 3D scene: {name}",
-    "hint": "Arrows rotate the model. All controls are described in Controls help."
+    "hint": "Arrows rotate the model. All controls are described in Controls help.",
+    "hintTouch": "Drag with a finger to rotate the model. All controls are described in Controls help."
   },
   "controls": {
     "group": "Model controls",

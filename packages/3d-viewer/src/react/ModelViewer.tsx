@@ -28,6 +28,7 @@ import { ViewerFallback } from './ViewerFallback';
 import { ViewerFailed, ViewerNotices } from './ViewerNotices';
 import { settingsOf, type ModelViewerProps, type ViewerSettings } from './viewerProps';
 import { isWebGL2Available } from './webgl';
+import { NO_KEYBOARD, useMediaQuery } from './useMediaQuery';
 import styles from './ModelViewer.module.css';
 
 export { isModelUnavailable } from './useViewerController';
@@ -140,6 +141,7 @@ function ViewerScene(
     ref,
   } = props;
   const { t } = useTranslation('viewer');
+  const noKeyboard = useMediaQuery(NO_KEYBOARD);
   const hintId = useId();
   // On a phone what the bar's buttons open stands after all of them: one place for each, in their order.
   const [belowPanel, setBelowPanel] = useState<HTMLElement | null>(null);
@@ -478,7 +480,7 @@ function ViewerScene(
         </div>
         {/* The canvas's short description; the whole help is in the panel of the "?" button (#857). */}
         <p id={hintId} className={styles.visuallyHidden}>
-          {t('scene.hint')}
+          {noKeyboard ? t('scene.hintTouch') : t('scene.hint')}
         </p>
         {fullscreen.active && props.fullscreenContent ? (
           <FullscreenContent onFocusLost={() => canvasRef.current?.focus()}>

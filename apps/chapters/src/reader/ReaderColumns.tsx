@@ -198,20 +198,10 @@ export interface ReaderColumnsProps {
   title: string;
   titleId: string;
   titleRef?: Ref<HTMLHeadingElement>;
-  sceneRef?: Ref<HTMLElement>;
   size: SceneSize;
 }
 
-export function ReaderColumns({
-  text,
-  scene,
-  notice = false,
-  title,
-  titleId,
-  titleRef,
-  sceneRef,
-  size,
-}: ReaderColumnsProps) {
+export function ReaderColumns({ text, scene, notice = false, title, titleId, titleRef, size }: ReaderColumnsProps) {
   const { t } = useTranslation('chapters');
   const rootRef = useRef<HTMLDivElement>(null);
   const wide = useWideColumns(rootRef);
@@ -227,9 +217,13 @@ export function ReaderColumns({
   const pressed = useCollapseMove({ textRef, barRef, handleRef, size });
 
   const probeRef = useRef<HTMLSpanElement>(null);
+  const compactProbeRef = useRef<HTMLSpanElement>(null);
   // Whether the narrow scene sticks: looseSceneRule. Its height only keeps the text clear of it, and that of the bar at
   // the end of the text says where the stuck scene has to leave, so the bar never lies on it. Nothing is written in the
   // report of an observer (a "ResizeObserver loop").
+  // #999: once the text has been scrolled under the stuck scene up to where the smaller scene ends, the scene gets that
+  // small (`data-compact`). It keeps its place in the page (a margin under it), so no line of the text moves, and what
+  // was behind its lower part comes into sight.
   const hasScene = scene !== null;
   useLayoutEffect(() => {
     const root = rootRef.current;
@@ -238,14 +232,35 @@ export function ReaderColumns({
     const bar = root.querySelector<HTMLElement>(`.${styles.nextPrev}`);
     const isLoose = looseSceneRule();
     let frame = 0;
+    /** The height of the scene at its whole size. */
+    let full = 0;
+    let loose = false;
+    const compact = () => {
+      const style = getComputedStyle(model);
+      const small = compactProbeRef.current?.offsetHeight ?? 0;
+      const can =
+        !loose &&
+        style.position === 'sticky' &&
+        !window.matchMedia?.(WIDE_QUERY).matches &&
+        root.matches(':not([data-plain], [data-collapsed], [data-enlarged], [data-notice])') &&
+        small > 0 &&
+        full > small;
+      const scrolled = (parseFloat(style.top) || 0) - root.getBoundingClientRect().top;
+      root.toggleAttribute('data-compact', can && scrolled >= full - small);
+      // What is scrolled to lands under the smaller scene: everything in the text is far enough for it.
+      root.style.setProperty('--reader-scene', `${loose ? 0 : can ? small : full}px`);
+    };
     const measure = () => {
-      const loose = isLoose();
+      loose = isLoose();
       root.toggleAttribute('data-loose', loose);
-      root.style.setProperty('--reader-scene', `${loose ? 0 : model.getBoundingClientRect().height}px`);
+      root.removeAttribute('data-compact');
+      full = model.getBoundingClientRect().height;
+      root.style.setProperty('--reader-full', `${full}px`);
       if (bar?.parentElement) {
         const under = parseFloat(getComputedStyle(bar.parentElement).paddingBlockEnd) || 0;
         root.style.setProperty('--reader-end', `${bar.offsetHeight + under}px`);
       }
+      compact();
     };
     measure();
     const later = () => {
@@ -259,12 +274,14 @@ export function ReaderColumns({
     // else resizes it.
     if (probeRef.current) observer?.observe(probeRef.current);
     window.addEventListener('resize', measure);
+    window.addEventListener('scroll', compact, { passive: true });
     return () => {
       cancelAnimationFrame(frame);
       observer?.disconnect();
       window.removeEventListener('resize', measure);
+      window.removeEventListener('scroll', compact);
     };
-  }, [hasScene]);
+  }, [hasScene, collapsed, size.enlarged, notice]);
 
   // The enlarged scene is brought to the top of the window; the text comes back where it was read. Another step only
   // shows its text (its own move follows).
@@ -292,7 +309,7 @@ export function ReaderColumns({
 
   const sceneColumn =
     scene === null ? null : (
-      <section key="scene" ref={sceneRef} className={styles.model} aria-labelledby={titleId}>
+      <section key="scene" className={styles.model} aria-labelledby={titleId}>
         <div
           ref={barRef}
           className={styles.sceneBar}
@@ -356,14 +373,13 @@ export function ReaderColumns({
     >
       <Button
         variant="secondary"
-        aria-label={t('reader.model.expand')}
         aria-expanded={false}
         onPress={() => {
           pressed();
           size.setCollapsed(false);
         }}
       >
-        <span aria-hidden="true">›</span>
+        {t('reader.model.expand')}
       </Button>
     </span>
   );
@@ -399,7 +415,12 @@ export function ReaderColumns({
       data-page-column={columns ? undefined : ''}
       onFocus={(event: FocusEvent) => {
         const root = rootRef.current;
-        if (!wide) revealUnderScene(event, root?.querySelector<HTMLElement>(`:scope > .${styles.model}`));
+        // Under the stuck scene, or under the bar that brings a collapsed model back.
+        if (!wide)
+          revealUnderScene(
+            event,
+            root?.querySelector<HTMLElement>(collapsed ? `:scope > .${styles.handle}` : `:scope > .${styles.model}`),
+          );
         clearOfBar(event.target);
       }}
     >
@@ -419,6 +440,7 @@ export function ReaderColumns({
       {/* One flat list, so no column mounts again when the scene comes or the layout changes. */}
       {[
         <span key="probe" ref={probeRef} className={styles.textProbe} aria-hidden="true" />,
+        <span key="compactProbe" ref={compactProbeRef} className={styles.compactProbe} aria-hidden="true" />,
         ...(collapsed ? [handle] : []),
         ...(!columns ? [textColumn] : wide ? [textColumn, edge, sceneColumn] : [sceneColumn, textColumn]),
       ]}

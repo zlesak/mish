@@ -54,3 +54,26 @@ describe('a long option of a matching question (#983)', () => {
     expect(css).toMatch(/\.pairs \{[^}]*grid-template-columns: minmax\(0, 1fr\);/);
   });
 });
+
+describe('a question on a model on a phone (#999)', () => {
+  const player = fs.readFileSync(path.join(__dirname, '../../src/player/Player.module.css'), 'utf8');
+  const columns = fs.readFileSync(path.join(__dirname, '../../src/player/AttemptColumns.module.css'), 'utf8');
+
+  it('the bar of the attempt is one row that stays: numbers, time and saving; the name is only said', () => {
+    expect(player).toMatch(/\.attemptName \{[^}]*clip-path: inset\(50%\);/);
+    expect(columns).toMatch(
+      /@media screen and \(width < 40rem\) and \(height >= 35rem\) \{\s*\.layout:has\(\[data-attempt\]\) \.bar \{\s*position: sticky;/,
+    );
+  });
+
+  it('on its side the model stands beside the question, and nothing is stuck', () => {
+    expect(columns).toContain('(width >= 40rem) and (height < 35rem) and (orientation: landscape)');
+    expect(columns).toMatch(/\.layout:has\(\.stage:not\(:empty\)\) \.bar \{\s*position: static;/);
+  });
+
+  it('the letters stay 44 px to the finger', () => {
+    expect(player).toMatch(
+      /\.letterOption \{[^}]*min-inline-size: var\(--mish-size-target-min\);\s*min-block-size: var\(--mish-size-target-min\);/,
+    );
+  });
+});

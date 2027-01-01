@@ -37,6 +37,8 @@ export interface StepInput {
   mainModelId: string | undefined;
   subchapterModels: readonly { headingBlockId: string; modelId: string }[] | undefined;
   mainAreas?: readonly MainArea[] | undefined;
+  /** The introduction's name where subchapters follow it (#999); without it the chapter's. */
+  introTitle?: string;
 }
 
 /** The chapter as reading steps; a chapter with no content at all is one empty step. */
@@ -46,6 +48,7 @@ export function readingSteps({
   mainModelId,
   subchapterModels = [],
   mainAreas = [],
+  introTitle,
 }: StepInput): ReadingStep[] {
   const blocks = Array.isArray(content?.blocks) ? content.blocks : [];
   const byId = new Map(blocks.map((b) => [b.id, b] as const));
@@ -73,11 +76,22 @@ export function readingSteps({
   };
   const steps: ReadingStep[] = [];
   if (outline.introBlockIds.length > 0 || outline.subchapters.length === 0)
-    steps.push(step(null, name, main, [], outline.introBlockIds));
+    steps.push(step(null, (outline.subchapters.length && introTitle) || name, main, [], outline.introBlockIds));
   for (const sub of outline.subchapters)
     steps.push(step(sub.id, sub.title, sub.modelId ?? main, sub.sections, sub.blockIds));
   return steps;
 }
+
+/**
+ * #999: one way of counting. Subchapters are numbered from 1 and counted alone, as "Přečteno" counts them; the
+ * introduction before them has no number (`null`).
+ */
+export function subchapterNumber(steps: readonly ReadingStep[], index: number): number | null {
+  if (!steps[index]?.id) return null;
+  return index + 1 - steps.slice(0, index + 1).filter((step) => !step.id).length;
+}
+
+export const subchapterCount = (steps: readonly ReadingStep[]): number => steps.filter((step) => step.id).length;
 
 /** The step a `?subchapter=` value names; an unknown or missing id is the start of the chapter (no error). */
 export function stepIndexOf(steps: readonly ReadingStep[], subchapterId: string | null): number {

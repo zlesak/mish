@@ -162,7 +162,7 @@ for (const scheme of ['light', 'dark'] as const)
     test.use({ viewport: { width: 320, height: 640 }, colorScheme: scheme });
 
     test(
-      `#249, #255, #613: the model stays on top, the bar never over it; both links in one row; no horizontal scroll (${scheme})`,
+      `#249, #255, #999: the model stays on top, the bar at the end of the subchapter; both links in one row; no horizontal scroll (${scheme})`,
       {
         tag: ['@chapters', '@stack'],
       },
@@ -172,17 +172,17 @@ for (const scheme of ['light', 'dark'] as const)
           await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth),
         ).toBe(0);
         await page.evaluate(() => window.scrollTo(0, 1500));
-        await expect(nav(page)).toHaveAttribute('data-floating', '');
+        await expect(nav(page)).not.toHaveAttribute('data-floating', '');
+        // The model is kept on screen above the text: smaller than at its top, once the text is read under it (#999).
+        const scene = await box(model(page));
+        expect(scene.y).toBeGreaterThanOrEqual(0);
+        expect(scene.height).toBeLessThanOrEqual(640 * 0.45);
+        await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
         const links = nav(page).getByRole('link');
         await expect(links).toHaveCount(2);
         const [prev, next] = [await box(links.nth(0)), await box(links.nth(1))];
         expect(Math.abs(prev.y - next.y)).toBeLessThan(1); // #255: same row, same height
         expect(Math.abs(prev.height - next.height)).toBeLessThan(1);
-        // The model is kept on screen above the text, and the bar floats below it.
-        const scene = await box(model(page));
-        expect(scene.y).toBeGreaterThanOrEqual(0);
-        // 40 % of the window, more where the rows of the viewer need it, never much more than half of it.
-        expect(scene.height).toBeLessThanOrEqual(640 * 0.55);
         expect((await box(nav(page))).y).toBeGreaterThanOrEqual(scene.y + scene.height);
       },
     );
@@ -252,7 +252,7 @@ test.describe('the size of the scene across widths', () => {
       await open(page);
       await skipWithoutScene(page);
       await expect.poll(() => topWhenScrolled(page)).toBeGreaterThanOrEqual(0);
-      for (const height of [580, 520, 580, 640]) {
+      for (const height of [600, 560, 600, 640]) {
         await page.setViewportSize({ width: 390, height });
         await expect(model(page)).toHaveCSS('position', 'sticky');
         expect(await topWhenScrolled(page)).toBeGreaterThanOrEqual(0);
@@ -426,8 +426,8 @@ for (const [width, height] of [
     );
   });
 
-// #858: a phone. The collapsed model comes back from anywhere, the line being read stays; "Předchozí / Další" are away
-// while the reader scrolls back up.
+// #858: a phone. The collapsed model comes back from anywhere, the line being read stays; "Předchozí / Další" are at the
+// end of the subchapter (#999).
 for (const [width, height] of [
   [320, 568],
   [390, 844],
@@ -487,11 +487,11 @@ for (const [width, height] of [
           await expect(handle).toBeFocused();
           await expect(model(page)).toBeHidden();
           if (sticks) expect(await lineOff(page)).toBeLessThanOrEqual(2);
+          // #999: a button by its name over the whole width; the text starts below it and keeps its width.
           const at = await box(handle);
-          expect(at.x).toBe(0);
-          expect(Math.min(at.width, at.height)).toBeGreaterThanOrEqual(44);
-          // Nothing of the text lies under it.
-          expect((await box(text(page).locator('section:not([hidden]) p').first())).x).toBeGreaterThanOrEqual(at.width);
+          expect(at.width).toBeGreaterThan(width * 0.8);
+          expect(at.height).toBeGreaterThanOrEqual(44);
+          expect((await box(text(page).locator('section:not([hidden]) p').first())).x).toBeLessThan(44);
           expect(
             await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth),
           ).toBe(0);
@@ -519,46 +519,16 @@ for (const [width, height] of [
       );
 
       test(
-        `#858: the buttons hide scrolling up, show scrolling down and at the end (${width} px, ${scheme})`,
+        `#999: the buttons stand at the end of the subchapter and lie on nothing (${width} px, ${scheme})`,
         { tag: ['@chapters', '@stack', '@cross-browser'] },
         async ({ page }) => {
           await open(page, 2);
-          const to = async (y: number) => {
-            await page.evaluate((top) => window.scrollTo(0, top), y);
-            // The page hears of a scroll with the next frame.
-            await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
-          };
-          await expect(nav(page)).toHaveCSS('opacity', '1');
-          await to(1500);
-          await expect(nav(page)).toHaveAttribute('data-floating', '');
-          await expect(nav(page)).toHaveCSS('opacity', '1');
-          const docTop = () => text(page).evaluate((el) => el.getBoundingClientRect().height);
-          const tall = await docTop();
-          await to(1200);
-          await expect(nav(page)).toHaveCSS('opacity', '0');
-          expect(await docTop()).toBe(tall);
-          await to(1220);
-          await to(1210);
-          await expect(nav(page)).toHaveCSS('opacity', '0');
-          await to(1400);
-          await expect(nav(page)).toHaveCSS('opacity', '1');
-          // Above the cookie bar (NAV-013).
-          const cookies = page.getByRole('region', { name: catalogText('shell:cookies.label') });
-          await expect
-            .poll(async () => (await box(nav(page))).y + (await box(nav(page))).height)
-            .toBeLessThanOrEqual((await box(cookies)).y);
-          await to(1100);
-          await expect(nav(page)).toHaveCSS('opacity', '0');
-          // A keyboard reaches a hidden button, which brings them back.
-          await nav(page).getByRole('link').first().focus();
-          await expect(nav(page)).toHaveCSS('opacity', '1');
-          await nav(page).getByRole('link').first().blur();
-          await expect(nav(page)).toHaveCSS('opacity', '0');
-          // The end of the text, also reached upwards from below it.
-          await to(100_000);
-          const end = await page.evaluate(() => window.scrollY);
-          await to(end - 100);
-          await expect(nav(page)).toHaveCSS('opacity', '1');
+          await page.evaluate(() => window.scrollTo(0, 1500));
+          await expect(nav(page)).not.toHaveAttribute('data-floating', '');
+          await expect(nav(page)).not.toBeInViewport();
+          await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+          const article = await box(text(page));
+          expect((await box(nav(page))).y).toBeGreaterThanOrEqual(article.y + article.height);
         },
       );
     });
@@ -571,7 +541,7 @@ test.describe('from 1024 px nothing changes (#858)', () => {
     await page.evaluate(() => window.scrollTo(0, 1500));
     await expect(nav(page)).toHaveAttribute('data-floating', '');
     await page.evaluate(() => window.scrollTo(0, 1000));
-    await expect(nav(page)).toHaveAttribute('data-away', '');
+    await expect(nav(page)).toHaveAttribute('data-floating', '');
     await expect(nav(page)).toHaveCSS('opacity', '1');
     await expect(page.getByRole('button', { name: catalogText('chapters:reader.model.expand') })).toHaveCount(0);
   });

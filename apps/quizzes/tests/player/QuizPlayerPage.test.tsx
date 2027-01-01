@@ -1922,7 +1922,7 @@ describe('summary and submission (ASM-024, ASM-025, ASM-022)', () => {
     render(started(i18n, PATH));
     const q1 = await question('Která kost je nejdelší?');
     await user.click(within(q1).getByRole('radio', { name: 'Femur' }));
-    await user.click(screen.getByRole('button', { name: t('player.submit.button') }));
+    await user.click(screen.getByRole('button', { name: t('player.nav.summary') }));
     expect(
       await screen.findByRole('heading', { level: 2, name: t('player.summary.missingTitle', { count: 5 }) }),
     ).toBeTruthy();
@@ -1942,6 +1942,21 @@ describe('summary and submission (ASM-024, ASM-025, ASM-022)', () => {
     await user.click(await screen.findByRole('button', { name: t('player.submit.confirm') }));
     await waitFor(() => expect(currentLocation()).toBe('/quizzes/results/r1'));
     expect(submitCalls(fake)).toHaveLength(1);
+  });
+
+  it('#999: only the summary has "Odeslat kvíz"; a question leads there by the name "Shrnutí"', async () => {
+    vi.stubGlobal('fetch', api().api);
+    const user = userEvent.setup();
+    render(started(i18n, PATH));
+    await question('Která kost je nejdelší?');
+    expect(screen.queryByRole('button', { name: t('player.submit.button') })).toBeNull();
+    expect(screen.getByRole('button', { name: t('player.nav.summary') }).textContent).toBe(
+      t('player.nav.summaryShort'),
+    );
+    await user.click(screen.getByRole('button', { name: t('player.nav.questionUnanswered', { n: 6 }) }));
+    await user.click(screen.getByRole('button', { name: t('player.nav.summaryShort') }));
+    expect(await screen.findByRole('button', { name: t('player.submit.confirm') })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: t('player.submit.button') })).toBeNull();
   });
 
   it('ASM-025: with everything answered the summary says so and the button is "Odeslat kvíz"', async () => {

@@ -1032,8 +1032,21 @@
   /* stylelint-enable selector-pseudo-class-no-unknown */
 }
 
-/* A phone: what lies below the model keeps its height and the model takes the rest. The row of the selection has its
-   room from the start (two lines of a name, then its texture), so a choice does not change the height of the scene. */
+/* A phone: the row of the selection lies over the bottom of the model, as on a wider stage: no room is kept for a
+   selection that is not there, and one that comes moves nothing. It is out of the flow, just above the bar (the static
+   place of the bar's first part, drawn one row higher). Not in a small phone turned to landscape, where the model is
+   beside the bar. */
+@media (width < 30rem), (width < 40rem) and (height >= 30rem) {
+  .dock [data-selection-row]:not([data-empty]) {
+    position: absolute;
+    inset-inline: 0;
+    align-self: flex-start;
+    margin: 0 var(--mish-space-2);
+    translate: 0 calc(-100% - var(--mish-space-2));
+  }
+}
+
+/* A phone: what lies below the model keeps its height and the model takes the rest. */
 @media (width < 40rem) and (height >= 30rem) {
   /* stylelint-disable selector-pseudo-class-no-unknown -- CSS Modules :global, the mark of the host */
   :global([data-viewer-fill]) .stage:not([data-fullscreen]) {
@@ -1050,13 +1063,6 @@
     padding-block: var(--mish-space-1);
   }
 
-  :global([data-viewer-fill]) .stage:not([data-fullscreen]) .dock:has(> [data-selection-row][data-empty])::before {
-    content: '';
-    flex: 1 1 100%;
-    order: -1;
-    block-size: 4.75rem;
-  }
-
   /* With a panel opened the column grows; the model keeps a part of it. */
   :global([data-viewer-fill])
     .stage:not([data-fullscreen]):has(button[aria-expanded='true']:not([data-toggletip] button)) {
@@ -1069,15 +1075,6 @@
     padding-block: var(--mish-space-2);
   }
 
-  /* The row of the selection lies flush between the model and the bar. */
-  :global([data-viewer-fill]) .stage:not([data-fullscreen]) [data-selection-row]:not([data-empty]) {
-    margin-block-start: calc(-1 * var(--mish-space-1));
-    min-block-size: 4.75rem;
-    justify-self: stretch;
-    max-inline-size: none;
-    border-radius: 0;
-    box-shadow: none;
-  }
   /* stylelint-enable selector-pseudo-class-no-unknown */
 }
 

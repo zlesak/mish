@@ -38,7 +38,7 @@ import NextInCourse from './NextInCourse';
 import { ReaderColumns, useSceneSize } from './ReaderColumns';
 import { Scene } from './Scene';
 import { searchQuery } from './search';
-import { readingSteps, resumeStepId, stepIndexOf, type ReadingStep } from './steps';
+import { readingSteps, resumeStepId, stepIndexOf, subchapterCount, subchapterNumber, type ReadingStep } from './steps';
 import { STEP_CONTENT_ATTR, useChapterSearch } from './useChapterSearch';
 import { STEP_END_ATTR, useReadingProgress } from './useReadingProgress';
 import { useFloatingNav, useWideLayout } from './useFloatingNav';
@@ -288,16 +288,18 @@ function useVersionAfterDialog(fresh: Chapter | undefined): Chapter | undefined 
 function useSteps(chapter: Chapter): ReadingStep[] {
   const { t } = useTranslation('chapters');
   const name = chapter.name?.trim() || t('common.unnamed');
+  const introTitle = t('reader.progress.intro');
   return useMemo(
     () =>
       readingSteps({
         name,
+        introTitle,
         content: chapter.content as Parameters<typeof readingSteps>[0]['content'],
         mainModelId: chapter.mainModelId,
         subchapterModels: chapter.subchapterModels,
         mainAreas: chapter.mainAreas,
       }),
-    [name, chapter.content, chapter.mainModelId, chapter.subchapterModels, chapter.mainAreas],
+    [name, introTitle, chapter.content, chapter.mainModelId, chapter.subchapterModels, chapter.mainAreas],
   );
 }
 
@@ -408,12 +410,11 @@ function Reading({
   const articleRef = useRef<HTMLDivElement>(null);
   const viewerRef = useRef<ModelViewerHandle>(null);
   const progressRef = useRef<HTMLDivElement>(null);
-  const modelRef = useRef<HTMLElement>(null);
   const navRef = useRef<HTMLElement>(null);
   // #249: "Předchozí / Další" stays at the bottom of the screen once the progress bar is scrolled away.
   const wide = useWideLayout();
   const stepKey = `${step.id ?? 'intro'}:${step.modelId ?? ''}`;
-  const floating = useFloatingNav(progressRef, modelRef, stepKey, wide, navRef);
+  const floating = useFloatingNav(progressRef, stepKey, wide, navRef);
   const size = useSceneSize(step.id);
   const tocButtonRef = useRef<HTMLDivElement>(null);
   const tocPanelRef = useRef<HTMLDivElement>(null);
@@ -503,6 +504,9 @@ function Reading({
     [models.data, size],
   );
 
+  const number = subchapterNumber(steps, current);
+  const subchapters = subchapterCount(steps);
+
   const query = searchQuery(search);
   const total = found.occurrences.length;
   const matchedSteps = found.perStep.size;
@@ -553,24 +557,22 @@ function Reading({
     toSearchBarRef.current = false;
     navRef.current?.querySelector<HTMLButtonElement>('[data-search-next] button')?.focus({ preventScroll: true });
   }, [searching]);
+  const foundIn = found.active === null ? null : subchapterNumber(steps, found.occurrences[found.active]?.step ?? 0);
   const searchAt =
     found.active === null
       ? ''
-      : t('reader.search.at', {
-          index: found.active + 1,
-          count: total,
-          step: (found.occurrences[found.active]?.step ?? 0) + 1,
-        });
+      : foundIn === null
+        ? t('reader.search.atIntro', { index: found.active + 1, count: total })
+        : t('reader.search.at', { index: found.active + 1, count: total, step: foundIn });
   const endSearch = () => {
     found.setQuery('');
     articleRef.current?.focus({ preventScroll: true });
   };
 
   const stepLabel = (s: ReadingStep, index: number) => {
-    const values = { number: index + 1, title: s.title };
-    return s.id !== null && reading.read.has(s.id)
-      ? t('reader.progress.stepRead', values)
-      : t('reader.progress.step', values);
+    if (s.id === null) return s.title;
+    const values = { number: subchapterNumber(steps, index)!, title: s.title };
+    return reading.read.has(s.id) ? t('reader.progress.stepRead', values) : t('reader.progress.step', values);
   };
 
   const nextPrev = (
@@ -715,7 +717,11 @@ function Reading({
         {steps.length > 1 ? (
           <nav
             className={styles.progress}
-            aria-label={t('reader.progress.label', { current: current + 1, total: steps.length })}
+            aria-label={
+              number === null
+                ? t('reader.progress.labelIntro')
+                : t('reader.progress.label', { current: number, total: subchapters })
+            }
           >
             <ol className={styles.segments}>
               {steps.map((s, index) => (
@@ -748,7 +754,9 @@ function Reading({
         </div>
         <p className={styles.position}>
           <span className={styles.current}>{step.title}</span>
-          <span>{t('reader.progress.position', { current: current + 1, total: steps.length })}</span>
+          {number === null ? null : (
+            <span>{t('reader.progress.position', { current: number, total: subchapters })}</span>
+          )}
           {reading.total > 0 ? (
             <span>{t('reader.progress.count', { read: reading.readCount, total: reading.total })}</span>
           ) : null}
@@ -830,7 +838,7 @@ function Reading({
                         goTo(index, { target: stepTarget(s) });
                       }}
                     >
-                      <span className={styles.tocNumber}>{index + 1}</span>
+                      <span className={styles.tocNumber}>{subchapterNumber(steps, index)}</span>
                       <span className={styles.tocTitle}>{s.title}</span>
                       {hits > 0 ? <span className={styles.hits}>{t('reader.toc.hits', { count: hits })}</span> : null}
                     </button>
@@ -913,7 +921,6 @@ function Reading({
             title={modelName ? t('reader.model.title', { name: modelName }) : t('reader.model.untitled')}
             titleId={`${tocId}-model`}
             titleRef={modelHeadingRef}
-            sceneRef={modelRef}
             size={size}
           />
           {/* The page has no floating "Nahoru" (the scene reaches the window's edge): the footer's link stays. */}

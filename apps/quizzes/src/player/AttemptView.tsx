@@ -9,6 +9,7 @@ import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState, 
 import { useTranslation } from '@mish/i18n';
 import { ApiError, isApiError } from '@mish/api-client';
 import { useAuth } from '@mish/auth';
+import { useWideLayout } from '@mish/remote-kit/scene-layout';
 import { Button } from '@mish/ui/button';
 import { SIGN_OUT_CHECK_EVENT, useIsOpen, type SignOutCheck } from '@mish/ui/leave-guard';
 import { Notification, LazySection, lazyRetry } from '@mish/ui/notification';
@@ -31,7 +32,7 @@ import { useTypeLabel } from './labels';
 import { TimeWarningContext, useTimeWarning } from './timeWarning';
 import { loginPutOff } from './loginPutOff';
 import type { Ending, LostReason } from './EndingDialog';
-import { AttemptColumns } from './AttemptColumns';
+import { AttemptColumns, SMALL_BAR_QUERY } from './AttemptColumns';
 import { reachScrolled } from './sceneStage';
 import styles from './Player.module.css';
 
@@ -43,8 +44,6 @@ const RESYNC_MIN_MS = 5000;
 const READ_BEFORE_HAND_IN_MS = 3000;
 /** A notice that takes the focus is read by that: not announced as well. */
 const FOCUSED = { live: 'off' } as const;
-/** The summary's number in the row of questions (a symbol, its accessible name comes from the catalogue). */
-const SUMMARY_MARK = '✓';
 
 /** What to say about a submission whose page is gone; `withdraw` takes back what was said. */
 export type LeftSubmission =
@@ -114,6 +113,7 @@ export function AttemptView({
   const [attempt, setAttempt] = useState(initial);
   const [, rerender] = useReducer((n: number) => n + 1, 0);
   const [step, setStep] = useState(0);
+  const smallBar = useWideLayout(undefined, undefined, SMALL_BAR_QUERY);
   /** The step on screen, for the handlers outside render (the automatic submission leaves it too). */
   const stepRef = useRef(0);
   // After a move to another step the new question's legend takes the focus: reading continues there, not at the top.
@@ -681,6 +681,13 @@ export function AttemptView({
     setStep(index);
   };
 
+  // #999: the save state, by the time in the small bar of a phone, else under the question. One copy, so it is said once.
+  const saveState = current ? (
+    <p key={current.questionId} className={styles.saveState} aria-live="polite">
+      {saveText(saver.status(current.questionId))}
+    </p>
+  ) : null;
+
   return (
     <Page
       title={attempt.quizName}
@@ -689,7 +696,7 @@ export function AttemptView({
           <AttemptColumns
             bar={
               <>
-                <div className={styles.barName}>
+                <div className={`${styles.barName} ${styles.attemptName}`} data-attempt="">
                   {heading}
                   <span className={styles.progressText}>{t('player.progress', { answered, total })}</span>
                 </div>
@@ -719,24 +726,20 @@ export function AttemptView({
                     <li>
                       <button
                         type="button"
-                        className={styles.step}
+                        className={`${styles.step} ${styles.summaryStep}`}
                         aria-current={onSummary ? 'step' : undefined}
                         aria-label={t('player.nav.summary')}
                         onClick={() => goTo(total)}
                       >
-                        {SUMMARY_MARK}
+                        {t('player.nav.summaryShort')}
                       </button>
                     </li>
                   </ol>
                 </nav>
 
-                <div className={styles.barActions}>
+                <div className={`${styles.barActions} ${styles.attemptActions}`}>
                   <QuizTimer countdown={countdown} />
-                  {!onSummary ? (
-                    <Button variant="accent" onPress={() => goTo(total)}>
-                      {t('player.submit.button')}
-                    </Button>
-                  ) : null}
+                  {smallBar ? saveState : null}
                 </div>
                 <div
                   className={styles.barTrack}
@@ -780,7 +783,7 @@ export function AttemptView({
                   </Button>
                 ) : (
                   <Button onPress={() => goTo(step + 1)}>
-                    {step === total - 1 ? t('player.nav.toSummary') : t('player.nav.next')}
+                    {step === total - 1 ? t('player.nav.summaryShort') : t('player.nav.next')}
                   </Button>
                 )}
               </div>
@@ -915,9 +918,7 @@ export function AttemptView({
                   onFlush={() => saver.flush(current.questionId)}
                   disabled={sending || !!ending}
                 />
-                <p key={current.questionId} className={styles.saveState} aria-live="polite">
-                  {saveText(saver.status(current.questionId))}
-                </p>
+                {smallBar ? null : saveState}
               </fieldset>
             ) : (
               <section

@@ -190,7 +190,7 @@ describe('Náhled pro studenty', () => {
     );
     const visible = () => document.querySelector('section[data-step-content]:not([hidden])')!.textContent;
     expect(visible()).toContain('Úvod');
-    await userEvent.setup().click(screen.getByRole('button', { name: '3. Tělo' }));
+    await userEvent.setup().click(screen.getByRole('button', { name: '2. Tělo' }));
     expect(visible()).toContain('Citát');
   });
 

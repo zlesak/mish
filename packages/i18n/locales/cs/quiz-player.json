@@ -46,7 +46,6 @@
       "summaryShort": "Shrnutí",
       "previous": "Předchozí",
       "next": "Další otázka",
-      "toSummary": "Na shrnutí",
       "position": "{n} / {total}"
     },
     "heading": "Otázka {n} z {total}",
@@ -114,6 +113,7 @@
       "lettersHint": "Písmena jsou jen značky, o správnosti nic neříkají.",
       "selected": "Vybrána oblast {letter}.",
       "nothing": "Zatím nic nevybráno.",
+      "tap": "Klepněte na oblast, nebo vyberte písmeno.",
       "scene": "3D model k otázce",
       "loadingScene": "Načítám model…",
       "noModelTitle": "Na tuto otázku v tomto prohlížeči nejde odpovědět",

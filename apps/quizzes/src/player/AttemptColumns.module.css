@@ -199,11 +199,15 @@
 @media screen and (width < 40rem) and (height >= 30rem) {
   /* A short phone leaves a long question fewer lines, so the model stays in the window. */
   .layout[data-model] [data-prompt] {
-    max-block-size: clamp(4.5rem, 100svh - 32rem - var(--mish-cookie-bar-height, 0rem), 25svh);
+    max-block-size: clamp(3.5rem, 100svh - 32rem - var(--mish-cookie-bar-height, 0rem), 25svh);
   }
 
   .main [data-scene-slot] {
-    block-size: clamp(19.5rem, calc(100svh - 24rem - var(--mish-cookie-bar-height, 0rem)), 40rem);
+    block-size: clamp(14.5rem, calc(100svh - 25.5rem - var(--mish-cookie-bar-height, 0rem)), 40rem);
+  }
+
+  .main [data-scene-slot] > * > * {
+    min-block-size: 0;
   }
 
   .main [data-scene-slot]:has(button[aria-expanded='true']) {
@@ -212,11 +216,11 @@
 
   .main [data-scene-slot]:has([data-viewer-state] > p) {
     block-size: auto;
-    min-block-size: clamp(19.5rem, calc(100svh - 24rem - var(--mish-cookie-bar-height, 0rem)), 40rem);
+    min-block-size: clamp(14.5rem, calc(100svh - 25.5rem - var(--mish-cookie-bar-height, 0rem)), 40rem);
   }
 }
 
-@media screen and (width >= 64rem) {
+@media screen and (width >= 64rem), screen and (width >= 40rem) and (height < 35rem) and (orientation: landscape) {
   .bar {
     position: sticky;
     z-index: var(--mish-z-header);
@@ -304,6 +308,62 @@
   .stage {
     grid-area: stage;
     min-block-size: 20rem;
+  }
+}
+
+/* #999: a phone on its side: the model beside the question, as tall as the window leaves under the bars. The page scrolls
+   as a whole; only Previous / Next stay at the window's foot, as upright. */
+@media screen and (width >= 40rem) and (width < 64rem) and (height < 35rem) and (orientation: landscape) {
+  .layout:has(.stage:not(:empty)) .bar {
+    position: static;
+  }
+
+  .layout:has(.stage:not(:empty)) {
+    grid-template:
+      'bar bar' auto
+      'messages stage' auto
+      'main stage' minmax(0, 1fr)
+      'foot stage' auto
+      / minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .layout:has(.stage:not(:empty)) :is(.main, .foot) {
+    padding-inline: var(--mish-space-3);
+  }
+
+  /* Over the whole column, or it could not stick: a grid item sticks within its own area. */
+  .layout:has(.stage:not(:empty)) .foot {
+    grid-area: 2 / 1 / -1;
+    align-self: end;
+  }
+
+  .layout:has(.stage:not(:empty)) .main {
+    padding-block-end: calc(var(--mish-size-target-min) + var(--mish-space-6));
+  }
+
+  .stage {
+    position: relative;
+    align-self: start;
+    block-size: max(15rem, calc(100svh - var(--mish-size-header) - var(--quiz-bar, 0rem)));
+    min-block-size: 0;
+  }
+
+  /* The viewer's section holds 20rem for its chunk: here the stage alone says how high it is. */
+  .stage > * > * {
+    min-block-size: 0;
+  }
+}
+
+/* #999: a phone keeps the time, the state of saving and the numbers at hand, in one row under the header. */
+@media screen and (width < 40rem) and (height >= 35rem) {
+  .layout:has([data-attempt]) .bar {
+    position: sticky;
+    z-index: var(--mish-z-header);
+    inset-block-start: var(--mish-header-offset, 0);
+  }
+
+  .layout:has([data-attempt]) .main :is(h2, legend, a, button, input, select, textarea, [tabindex]) {
+    scroll-margin-block-start: calc(var(--mish-header-offset, 0rem) + var(--quiz-bar, 0rem) + var(--mish-space-2));
   }
 }
 
