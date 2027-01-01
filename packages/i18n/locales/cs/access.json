@@ -47,7 +47,8 @@
     "done": "Zpřístupnění odebráno.",
     "gone": "Zpřístupnění už neexistuje, seznam je znovu načtený.",
     "inherited": "Toto zpřístupnění je zděděné z kurzu, odebírá se v kurzu.",
-    "unknown": "Nepodařilo se zjistit, jestli bylo zpřístupnění odebráno"
+    "unknown": "Nepodařilo se zjistit, jestli bylo zpřístupnění odebráno",
+    "foreignGroup": "Skupina není vaše, znovu ji zpřístupnit nemůžete."
   },
   "add": {
     "title": "Přidat zpřístupnění",
@@ -76,7 +77,8 @@
       "button": "Vybrat skupinu",
       "change": "Změnit skupinu",
       "chosen": "Vybraná skupina: {name}",
-      "none": "Skupina není vybraná"
+      "none": "Skupina není vybraná",
+      "ownedBy": "{name} (vlastní {owner})"
     },
     "from": "Od (nepovinné)",
     "to": "Do (nepovinné)",
@@ -200,7 +202,7 @@
       "button": "Odebrat",
       "label": "Odebrat spolupracovníka {name}",
       "title": "Odebrat spolupracovníka?",
-      "text": "{name} kapitolu už nebude moci přidávat do svých kurzů a jeho zpřístupnění kurzů pro ni hned přestanou platit. V jeho kurzech kapitola zůstane.",
+      "text": "{name} už tuto kapitolu nebude moci přidávat do svých kurzů a dosavadní zpřístupnění z těchto kurzů pro ni hned přestanou platit. Studenti, kteří ji četli jen díky nim, ji přestanou vidět. V kurzech, kde už je, kapitola zůstane.",
       "close": "Zavřít",
       "cancel": "Ponechat",
       "confirm": "Odebrat",

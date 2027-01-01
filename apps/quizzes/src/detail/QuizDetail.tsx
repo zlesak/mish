@@ -132,6 +132,15 @@ function Detail({ Page, basePath, quiz, onChanged }: PageProps & { quiz: DetailQ
       <div className={styles.detail}>
         {actionError ? <ActionError {...actionError} problemText={problemText} /> : null}
         {staff && issues.length > 0 ? <Repair quiz={quiz} issues={issues} /> : null}
+        {/* Results stay with the quiz's owner (ASM-055): said where a colleague would look for them. The owner's name
+            is the author's while she still owns the quiz; the quiz carries no owner's name. */}
+        {viewer.isTeacher && !viewer.canManage(quiz) ? (
+          <p className={styles.muted}>
+            {quiz.creatorName && quiz.creatorId === quiz.ownerId
+              ? t('detail.teacher.resultsOwner.named', { name: quiz.creatorName })
+              : t('detail.teacher.resultsOwner.unnamed')}
+          </p>
+        ) : null}
         <div className={staff ? undefined : styles.split}>
           <section className={styles.panel} aria-labelledby="quiz-about">
             <h2 id="quiz-about">{t('detail.about')}</h2>

@@ -2,15 +2,11 @@ import { useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { isApiError } from '@mish/api-client';
 import { useConfirmedWrite, useListFocus } from '@mish/access';
-import { useFurtherPages } from '@mish/api-client/further-pages';
 import {
   createCourseAccessGrant,
   deleteCourseAccessGrant,
   getListCourseAccessGrantsQueryKey,
-  getListGroupsQueryOptions,
   listCourseAccessGrants,
-  useListCourseAccessGrants,
-  useListGroups,
   type CourseAccessGrant,
   type CourseChapter,
 } from '@mish/api-client/courses';
@@ -22,13 +18,12 @@ import { Skeleton } from '@mish/ui/skeleton';
 import { showToast } from '@mish/ui/toast';
 import { useProblemText } from './common/problem';
 import { unanswered } from './common/unanswered';
+import { useCourseGrants } from './courseGrants';
+import { gives, isOver } from './order';
 import styles from './courses.module.css';
 
 // The same form as a chapter's "Přidat zpřístupnění" (@mish/access, its own chunk, loaded when first opened).
 const AccessForm = lazyRetry(() => import('@mish/access/form'));
-
-/** Pages of 100 groups read at most for their names (#724). */
-const GROUP_PAGES = 10;
 
 const ADD_ID = 'course-access-add';
 const removeId = (grantId: string) => `course-access-remove-${grantId}`;
@@ -46,11 +41,14 @@ const grantLimit = (error: unknown) =>
  */
 export function CourseAccess({
   courseId,
+  draft = false,
   chapters = [],
   groupsHref,
   onChanged,
 }: {
   courseId: string;
+  /** The saved course is a draft: students do not see it yet. */
+  draft?: boolean;
   /** "Založit skupinu" of the form (no group yet): the groups page of this remote (#457). */
   groupsHref: string;
   /** The course's saved chapters (names of the unreached ones, and the M of "N z M"). */
@@ -62,20 +60,13 @@ export function CourseAccess({
   const problemText = useProblemText();
   const queryClient = useQueryClient();
   const { isAdmin, user } = useViewer();
-  const grants = useListCourseAccessGrants(courseId);
-  // Group names for the list (a course grant carries only the group's id): the groups the caller may see.
-  const needsGroups = !!grants.data?.some((g) => g.target.type === 'group');
-  const groups = useListGroups({ size: 100 }, { query: { enabled: needsGroups } });
-  const { elements: knownGroups, read: groupsRead } = useFurtherPages(
-    groups.data,
-    (page) => getListGroupsQueryOptions({ page, size: 100 }),
-    { maxPages: GROUP_PAGES, enabled: needsGroups },
-  );
   const partialNote = usePartialNote();
   const [adding, setAdding] = useState(false);
+  const [now] = useState(() => Date.now());
   const removal = useConfirmedWrite<CourseAccessGrant>();
   const { target: removing, setTarget: setRemoving, error: removeError, setError: setRemoveError } = removal;
   const [names, setNames] = useState<ReadonlyMap<string, string>>(() => new Map());
+  const { grants, fresh, knownGroups, groupsRead, targetLabel, isForeignGroup } = useCourseGrants(courseId, names);
   // The removed row takes the "Odebrat" the dialog would return focus to (useListFocus). React Aria's own return (a
   // frame after the dialog closes) only acts on <body>, so it does not fight this. When the list cannot be reloaded,
   // its error notice replaces the rows: the add button.
@@ -95,19 +86,6 @@ export function CourseAccess({
   const reload = async () => {
     await queryClient.invalidateQueries({ queryKey: getListCourseAccessGrantsQueryKey(courseId) });
     onChanged();
-  };
-
-  const targetLabel = (grant: CourseAccessGrant) => {
-    const { target } = grant;
-    if (target.type === 'all-authenticated') return t('access.target.all');
-    if (target.type === 'group') {
-      const name = knownGroups.find((g) => g.id === target.groupId)?.name;
-      return name ? t('access.target.group', { name }) : t('access.target.groupHidden');
-    }
-    const name = names.get(target.userId ?? '');
-    return name
-      ? t('access.target.user', { name })
-      : t('access.target.userUnknown', { tail: (target.userId ?? '').slice(-6) });
   };
 
   const intervalLabel = (grant: CourseAccessGrant) => {
@@ -143,19 +121,35 @@ export function CourseAccess({
   };
 
   // CRS-039: "Platí pro N z M kapitol" when the grant misses some of the course's chapters (an admin's never does).
-  const unreached = (grant: CourseAccessGrant) => {
-    const ids = new Set(grant.unreachedChapterIds ?? []);
-    return chapters.filter((c) => ids.has(c.chapterId));
+  // Nothing is said of the reach while the grants are being read again: the old answer is of other chapters.
+  const split = (grant: CourseAccessGrant) => {
+    const current = fresh?.find((g) => g.id === grant.id);
+    if (!current) return { reached: [], unreached: [] };
+    const ids = new Set(current.unreachedChapterIds ?? []);
+    return {
+      reached: chapters.filter((c) => !ids.has(c.chapterId)),
+      unreached: chapters.filter((c) => ids.has(c.chapterId)),
+    };
   };
   const reachLabel = (grant: CourseAccessGrant) => {
-    const missed = unreached(grant).length;
-    if (chapters.length === 0 || missed === 0) return '';
-    return t('access.reach.count', { reached: chapters.length - missed, total: chapters.length });
+    const { reached, unreached } = split(grant);
+    if (unreached.length === 0) return '';
+    return t('access.reach.count', { reached: reached.length, total: chapters.length });
   };
-  const unreachedNames = (grant: CourseAccessGrant) =>
-    unreached(grant)
-      .map((c) => c.name.trim() || t('common.unnamed'))
-      .join(', ');
+  const nameList = (list: readonly CourseChapter[]) => list.map((c) => c.name.trim() || t('common.unnamed')).join(', ');
+  const unreachedNames = (grant: CourseAccessGrant) => nameList(split(grant).unreached);
+  /** What removing the grant takes from its target, of the saved chapters. */
+  const removalLines = (grant: CourseAccessGrant) => {
+    const current = fresh?.find((g) => g.id === grant.id);
+    if (!current) return [];
+    if (isOver(current, now)) return [t('access.remove.over')];
+    const given = chapters.map((c) => ({ chapter: c, ...gives(c, [current], now) }));
+    const names = (when: 'now' | 'later') => nameList(given.filter((g) => g.when === when).map((g) => g.chapter));
+    const lines = names('now') ? [t('access.remove.chapters', { names: names('now') })] : [];
+    if (names('later'))
+      lines.push(t('access.remove.later', { date: format.date(current.validFrom!), names: names('later') }));
+    return lines;
+  };
 
   const closeRemove = () => {
     // The row left the list while the dialog was open: its button cannot take the keyboard back.
@@ -208,6 +202,7 @@ export function CourseAccess({
       </h2>
       {/* CRS-035: the grant an admin makes spreads to every chapter of the course; a teacher's to her own and shared. */}
       <p className={styles.muted}>{isAdmin ? t('access.introAdmin') : t('access.intro')}</p>
+      {draft ? <p className={styles.muted}>{t('access.draft')}</p> : null}
       {/* It stands below the save bar, and nothing in it waits for "Uložit kurz". */}
       <p className={styles.atOnce}>
         {t('access.savedAtOnce')} {t('access.delay')}
@@ -266,6 +261,7 @@ export function CourseAccess({
         </ul>
       )}
       {namesNote ? <p className={styles.muted}>{namesNote}</p> : null}
+      <p className={styles.muted}>{t('people.progress')}</p>
       <div className={styles.actions}>
         <Button
           id={ADD_ID}
@@ -320,6 +316,8 @@ export function CourseAccess({
       >
         {removing ? <p>{t('access.remove.target', { target: grantLabel(removing) })}</p> : null}
         <p>{t('access.remove.text')}</p>
+        {removing ? removalLines(removing).map((line) => <p key={line}>{line}</p>) : null}
+        {removing && isForeignGroup(removing) ? <p>{t('access.remove.foreignGroup')}</p> : null}
         {removeError ? <p role="alert">{removeError}</p> : null}
       </LazyDialog>
     </section>

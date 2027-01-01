@@ -2,13 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { KIT_MATRIX, pendingFilterFor, type PermissionMatrix, type Principal } from '@mish/service-kit';
 import { areasOf } from '@mish/model-files';
 import { ModelsService } from './models.service';
-import {
-  MODEL_NAME_SEARCH_LIMIT,
-  ModelsPublicApi,
-  type ModelAreas,
-  type ModelForQuiz,
-  type PublishedModelRef,
-} from './public-api';
+import { ModelsPublicApi, type ModelAreas, type ModelForQuiz, type PublishedModelRef } from './public-api';
 
 /** The module's public API for `chapters` (index.ts, AR-03). Reads primary data, no authorization (the caller's job). */
 @Injectable()
@@ -33,9 +27,8 @@ export class ModelsPublicApiImpl extends ModelsPublicApi {
     return doc === null ? null : areasOf(doc);
   }
 
-  override findModelIdsByName(q: string, limit = MODEL_NAME_SEARCH_LIMIT): Promise<readonly string[]> {
-    const bound = Math.max(1, Math.min(MODEL_NAME_SEARCH_LIMIT, Math.floor(limit)));
-    return this.models.findIdsByName(q, bound);
+  override findModelIdsByName(q: string): Promise<readonly string[]> {
+    return this.models.findIdsByName(q);
   }
 
   override getModelNames(ids: readonly string[]): Promise<ReadonlyMap<string, string>> {
