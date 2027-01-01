@@ -49,10 +49,10 @@ const texts = {
 /**
  * Last-resort 500 page when the shell itself fails to render (the top-level boundary in Root), in the states' template
  * without the header. It depends on nothing that could have failed (no router, no lazily loaded component, no
- * catalogue) and reads well without the style sheets: one h1, one sentence, the code of a failed request when the
- * error names one, and plain actions.
+ * catalogue) and reads well without the style sheets: one h1, one sentence, the code of the fault, and plain
+ * actions.
  */
-export function AppError({ error }: { error?: unknown }) {
+export function AppError({ error, code }: { error?: unknown; code?: string | undefined }) {
   const text = texts[storedLanguage() === 'en' ? 'en' : 'cs'];
   const headingRef = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
@@ -71,6 +71,7 @@ export function AppError({ error }: { error?: unknown }) {
           }
           text={text.text}
           error={error}
+          code={code}
           labels={text.fault}
           actions={
             <>

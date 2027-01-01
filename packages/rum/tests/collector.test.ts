@@ -175,3 +175,27 @@ describe('RUM collector (FE-07)', () => {
     vi.restoreAllMocks();
   });
 });
+
+describe('#993: the code of a fault', () => {
+  it('goes with the boundary error, which is sent at once', async () => {
+    const t = setup();
+    t.rum.reportError(new TypeError('x'), '3F9A-C21B');
+    expect((await t.settle())[0]!.body['events']).toEqual([
+      { type: 'error', source: 'boundary', name: 'TypeError', message: 'x', fault: '3F9A-C21B' },
+    ]);
+  });
+
+  it('is left out when it does not have its form', async () => {
+    const t = setup();
+    t.rum.reportError(new TypeError('x'), 'jan.novak');
+    hide();
+    expect(JSON.stringify(await t.settle())).not.toContain('jan.novak');
+  });
+
+  it('is sent also after the page used up its errors', async () => {
+    const t = setup();
+    for (let i = 0; i < 25; i++) t.rum.reportError(new Error('again'));
+    t.rum.reportError(new TypeError('x'), '3F9A-C21B');
+    expect(JSON.stringify(await t.settle())).toContain('3F9A-C21B');
+  });
+});

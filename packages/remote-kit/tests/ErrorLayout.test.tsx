@@ -60,6 +60,19 @@ describe('ErrorLayout', () => {
   });
 });
 
+describe('#993: the code of a fault', () => {
+  it('without a request of its own stands under the card', async () => {
+    const { createI18n, I18nextProvider } = await import('@mish/i18n');
+    const i18n = await createI18n({ namespaces: [] });
+    render(
+      <I18nextProvider i18n={i18n}>
+        <ErrorLayout kind="part" heading={<h1>Heading</h1>} text="Text" code="7B1E-00FA" />
+      </I18nextProvider>,
+    );
+    expect((await screen.findByText('7B1E-00FA', undefined, { timeout: 5000 })).tagName).toBe('CODE');
+  });
+});
+
 describe('StatePage', () => {
   const Page = ({ title, sceneContent }: { title: string; sceneContent?: (h: React.ReactNode) => React.ReactNode }) => (
     <main>

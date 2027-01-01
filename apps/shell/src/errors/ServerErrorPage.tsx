@@ -16,14 +16,16 @@ export function correlationIdOf(error: unknown): string | undefined {
 }
 
 /**
- * 500 (#64): something failed on our side. With the code of the failed request when its error names one, so the
- * administrator finds it in the log (the same X-Request-Id as the API's ECS log line).
+ * 500 (#64): something failed on our side. With the code of the failed request when its error names one (the same
+ * X-Request-Id as in the log), else the `code` reported with the fault.
  */
 export function ServerErrorPage({
   error,
+  code,
   atMountPoint = false,
 }: {
   error?: unknown;
+  code?: string | undefined;
   /** Shown by a remote's boundary at its mount point (RUM gets the mount point, not /unmatched). */
   atMountPoint?: boolean;
 }) {
@@ -35,6 +37,7 @@ export function ServerErrorPage({
       title={t('error.title')}
       text={saved ? t('error.textSaved') : t('error.text')}
       error={error}
+      code={code}
       atMountPoint={atMountPoint}
     >
       <button type="button" className={`${actions.button} ${actions.primary}`} onClick={reloadForRetry}>

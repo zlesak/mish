@@ -74,12 +74,12 @@ export function RemoteRoute({
       resetOn={pathname}
       // Code that did not arrive is "this part did not load" (#667). Anything thrown while the remote is shown is the
       // 500 page, with the correlation id of a failed API request (5xx with X-Request-Id) when the error carries one.
-      fallback={(error) => {
+      fallback={(error, code) => {
         const correlationId = correlationIdOf(error);
         return !correlationId && didNotLoad(error) ? (
-          <PageFailed atMountPoint />
+          <PageFailed atMountPoint code={code} />
         ) : (
-          <ServerErrorPage error={error} atMountPoint />
+          <ServerErrorPage error={error} code={code} atMountPoint />
         );
       }}
     >

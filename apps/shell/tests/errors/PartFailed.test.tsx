@@ -46,6 +46,16 @@ describe('a lazy part of the shell that does not load', () => {
       </I18nextProvider>,
     );
 
+  it('#993: a page that did not load shows the code reported with it', async () => {
+    reloads();
+    app();
+    await waitFor(() => expect(document.querySelector('code')).not.toBeNull(), { timeout: 5000 });
+    expect(reportBoundaryError).toHaveBeenLastCalledWith(
+      expect.any(Error),
+      document.querySelector('code')!.textContent,
+    );
+  });
+
   it('#667: the page is the error template: the heading has the focus, the retry is the main way out', async () => {
     reloads();
     app();
@@ -157,6 +167,6 @@ describe('a lazy part of the shell that does not load', () => {
     expect(screen.getByText('the rest')).toBeDefined();
     fireEvent.click(screen.getByRole('button', { name: t('error.retry') }));
     expect(reload).toHaveBeenCalledOnce();
-    expect(reportBoundaryError).toHaveBeenLastCalledWith(expect.objectContaining({ message: 'chunk' }));
+    expect(reportBoundaryError).toHaveBeenLastCalledWith(expect.objectContaining({ message: 'chunk' }), undefined);
   });
 });
