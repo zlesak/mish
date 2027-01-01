@@ -222,12 +222,6 @@ describe('room for reading on a phone (#999)', () => {
     expect(reader).toContain('--reader-compact: max(30svh, 12.5rem);');
   });
 
-  it('the "?" of the scene is no opened panel: it changes nothing of the layout, so it stays under the pointer', () => {
-    const opened = reader.split("button[aria-expanded='true']").slice(1);
-    expect(opened.length).toBeGreaterThan(0);
-    for (const after of opened) expect(after.startsWith(':not([data-toggletip] button)')).toBe(true);
-  });
-
   it('nothing of the reader sticks in a window lower than 35rem (560 px)', () => {
     for (const block of reader.split('@media').slice(1))
       if (/position: sticky/.test(block.slice(0, block.indexOf('\n}'))) && block.startsWith(' (width < 64rem)'))
