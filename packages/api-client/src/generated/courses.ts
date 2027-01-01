@@ -242,7 +242,9 @@ export interface CourseInput {
 /**
  * Hodnota `version` z naposledy načtené verze entity. Server změnu provede jen tehdy,
  * když se shoduje s aktuální verzí (atomicky se zápisem); jinak nic nezmění a vrátí
- * `409` s kódem `VERSION_CONFLICT` a `params.currentVersion`.
+ * `409` s kódem `VERSION_CONFLICT` a `params.currentVersion`. Ví-li se, kdo aktuální verzi uložil, nese
+ * odpověď i `params.savedBySelf: true` (volající sám, například v jiném okně), nebo `params.savedByName`
+ * (zobrazované jméno známého uživatele). Odpověď dostane jen ten, komu zápis oprávnění dovolilo.
  * @minimum 1
  */
 export type ExpectedVersion = number;
@@ -347,6 +349,25 @@ export type CourseAccessGrant = AccessGrantInput & {
    * které zakladatel vlastní nebo na nich má právo `share`/`edit` ([ADR 0010](../adr/0010-spoluprace-na-kapitolach.md) R100, CRS-035).
    */
   readonly createdByAdmin?: boolean;
+  /**
+   * Jen u cíle `group`: název skupiny, i cizí (CRS-019); `null` = skupina už neexistuje. Výpis čtou jen ti,
+   * kdo smějí zpřístupnění kurzu spravovat.
+   * @nullable
+   */
+  readonly groupName?: string | null;
+  /**
+   * Jen u cíle `group`, jejíž vlastník není volající: zobrazované jméno vlastníka; `null` = není mezi
+   * známými uživateli. U vlastní a u neexistující skupiny pole chybí. Členy, kód ani popis skupiny
+   * zpřístupnění nenese a skupina se jím neotevírá (CRS-019).
+   * @nullable
+   */
+  readonly groupOwnerName?: string | null;
+  /**
+   * Jen u cíle `user`: zobrazované jméno uživatele (CRS-022); `null` = ještě se nepřihlásil nebo byl
+   * vymazán (#110). Žádný další osobní údaj.
+   * @nullable
+   */
+  readonly userName?: string | null;
   /**
    * Kapitoly kurzu, na které toto zpřístupnění nedosáhne (CRS-039): zakladatel je nevlastní a nemá na nich
    * právo. U zpřístupnění správce vždy prázdné. UI z něj ukáže „Platí pro N z M kapitol“.

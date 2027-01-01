@@ -16,12 +16,14 @@ import {
   noteIdempotentWrite,
   transact,
   TransactionAbort,
+  lastSave,
   versionProblem,
 } from '@mish/service-kit';
 import { lossFrom, planLoss } from '../../shared/access-loss';
 import { listSort } from '../../shared/list-query';
 import { actionFilter } from '../../shared/action-filter';
 import { filterUses } from '../../shared/compile-filter';
+import { otherGroupOwners } from '../../shared/grant-group';
 import { grantActive, parseGrantInput, sameGrant, type AccessGrantInput } from '../../shared/grant-input';
 import { literalRegex } from '../../shared/query-text';
 import { UsersPublicApi } from '../users';
@@ -34,6 +36,7 @@ import {
   MAX_COURSES_PER_OWNER,
   toCourseView,
   toGrantView,
+  type GrantNames,
   type CourseChapterView,
   type CourseDocument,
   type CourseGrantDocument,
@@ -243,21 +246,32 @@ export class CoursesService {
   }
 
   /**
-   * listCourseAccessGrants: each grant with the course's chapters it does not reach (CRS-039) and the name of the
-   * teacher who gave it (CRS-044).
+   * listCourseAccessGrants: each grant with the course's chapters it does not reach (CRS-039), the teacher who gave it
+   * (CRS-044) and whom it is for (CRS-019).
    */
-  async listGrants(doc: CourseDocument): Promise<CourseGrantView[]> {
+  async listGrants(doc: CourseDocument, principal: Principal): Promise<CourseGrantView[]> {
     const [facts, names] = await Promise.all([
       this.chapters.chapterFacts(doc.chapterIds),
-      this.giverNames(doc.accessGrants),
+      this.grantNames(doc.accessGrants, principal.sub),
     ]);
     return doc.accessGrants.map((g) => toGrantView(doc._id, g, unreached(g, doc.chapterIds, facts), names));
   }
 
-  /** CRS-044: the display names of the teachers among the grants' creators, in one read; an admin is not named. */
-  private async giverNames(grants: readonly CourseGrantDocument[]): Promise<ReadonlyMap<string, string>> {
-    const ids = grants.filter((g) => !g.createdByAdmin).map((g) => g.creatorId);
-    return ids.length === 0 ? new Map() : this.users.displayNames(ids);
+  /**
+   * The names of the grants' views, one read of groups and one of users: the teachers who gave them (CRS-044; an admin
+   * is not named), the students and the owners of others' groups (CRS-019; only who manages the course gets here).
+   */
+  private async grantNames(grants: readonly CourseGrantDocument[], viewer: string): Promise<GrantNames> {
+    const groups = await this.groups.granted(
+      grants.flatMap((g) => (g.target.type === 'group' && g.target.groupId ? [g.target.groupId] : [])),
+    );
+    const ids = [
+      ...grants.filter((g) => !g.createdByAdmin).map((g) => g.creatorId),
+      ...grants.flatMap((g) => (g.target.type === 'user' && g.target.userId ? [g.target.userId] : [])),
+      ...otherGroupOwners(groups, viewer),
+    ];
+    const names = ids.length === 0 ? new Map<string, string>() : await this.users.displayNames(ids);
+    return { names, groups, viewer };
   }
 
   // -------------------------------------------------------------------------------------------------------- writes
@@ -348,6 +362,7 @@ export class CoursesService {
             ownerIds,
             chapterIds: chapterIds.value,
             updated: new Date(),
+            ...lastSave(input.version + 1),
           },
           $inc: { version: 1, revision: layoutChanged ? 1 : 0 },
         },
@@ -472,7 +487,7 @@ export class CoursesService {
       });
     }
     const facts = await this.chapters.chapterFacts(after.chapterIds);
-    const names = await this.giverNames([stored]);
+    const names = await this.grantNames([stored], principal.sub);
     return ok(toGrantView(after._id, stored, unreached(stored, after.chapterIds, facts), names));
   }
 

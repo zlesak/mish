@@ -16,9 +16,11 @@
   "target": {
     "all": "All signed-in users",
     "group": "Group {name}",
-    "groupHidden": "Another teacher's group",
     "user": "Student {name}",
-    "userUnknown": "Student (ID …{tail})"
+    "userUnknown": "Student (ID …{tail})",
+    "groupOwned": "Group {name} (owned by {owner})",
+    "groupOwnerUnknown": "Group {name} (owner not known)",
+    "groupGone": "Deleted group"
   },
   "interval": {
     "always": "No time limit",
@@ -48,7 +50,8 @@
     "gone": "This access no longer exists, the list has been reloaded.",
     "inherited": "This access is inherited from a course and is removed in the course.",
     "unknown": "We could not tell whether the access was removed",
-    "foreignGroup": "The group is not yours; you cannot grant it again."
+    "foreignGroup": "The group belongs to {owner}. It is not yours; you cannot grant it again.",
+    "foreignGroupUnknown": "The group is not yours and its owner is not known. You cannot grant it again."
   },
   "add": {
     "title": "Add access",

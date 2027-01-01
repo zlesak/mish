@@ -10,6 +10,7 @@ import {
   type Principal,
   type Result,
 } from '@mish/service-kit';
+import { grantGroupFields, otherGroupOwners, type GrantedGroup } from '../../shared/grant-group';
 import { parseGrantInput, grantActive, sameGrant, type AccessGrantInput } from '../../shared/grant-input';
 import type { AccessCheck } from './access';
 import {
@@ -40,23 +41,26 @@ export class ChapterAccessGrants {
   }
 
   /**
-   * listChapterAccessGrants: a group grant names its group (`groupName`) only for a group the caller may see (own; an
-   * admin all); null once the group is gone (CRS-020) or when it is another teacher's (CRS-019, DEVCR-V11-1 N6). A user
-   * grant names its user (`userName`, CRS-022, #234): the display name only, null for an unknown or erased user.
+   * listChapterAccessGrants, for who manages the chapter: a group grant names its group (`groupName`, null once the
+   * group is gone, CRS-020) and, for another's group, its owner (`groupOwnerName`, CRS-019); a user grant names its
+   * user (`userName`, CRS-022, #234). Display names only.
    */
   async list(doc: ChapterDocument, principal: Principal): Promise<AccessGrantView[]> {
     const now = new Date();
-    const groupIds = doc.accessGrants.flatMap((g) =>
-      g.target.type === 'group' && g.target.groupId ? [g.target.groupId] : [],
-    );
-    const userIds = doc.accessGrants.flatMap((g) =>
-      g.target.type === 'user' && g.target.userId ? [g.target.userId] : [],
-    );
-    const [names, users] = await Promise.all([
-      groupIds.length === 0 ? new Map<string, string>() : this.groups.groupNames(principal, groupIds),
-      userIds.length === 0 ? new Map<string, string>() : this.owners.displayNames(userIds),
-    ]);
-    return doc.accessGrants.map((g) => grantView(doc._id, g, now, names, users));
+    const names = await this.grantNames(doc.accessGrants, principal.sub);
+    return doc.accessGrants.map((g) => grantView(doc._id, g, now, names));
+  }
+
+  /** One read of groups and one of users (students, owners of others' groups). */
+  private async grantNames(grants: readonly AccessGrantDocument[], viewer: string): Promise<GrantNames> {
+    const groupIds = grants.flatMap((g) => (g.target.type === 'group' && g.target.groupId ? [g.target.groupId] : []));
+    const groups = groupIds.length === 0 ? new Map<string, GrantedGroup>() : await this.groups.grantedGroups(groupIds);
+    const ids = [
+      ...grants.flatMap((g) => (g.target.type === 'user' && g.target.userId ? [g.target.userId] : [])),
+      ...otherGroupOwners(groups, viewer),
+    ];
+    const names = ids.length === 0 ? new Map<string, string>() : await this.owners.displayNames(ids);
+    return { names, groups, viewer };
   }
 
   /**
@@ -125,9 +129,7 @@ export class ChapterAccessGrants {
     if (stored.id === grant.id) {
       this.audit.record({ action: 'create', outcome: 'success', entity: { type: 'access-grant', id: grant.id } });
     }
-    const names = group === null ? undefined : new Map([[group.id, group.name]]);
-    const users = stored.target.type === 'user' ? await this.owners.displayNames([stored.target.userId!]) : undefined;
-    return ok(grantView(doc._id, stored, new Date(), names, users));
+    return ok(grantView(doc._id, stored, new Date(), await this.grantNames([stored], principal.sub)));
   }
 
   /**
@@ -203,12 +205,17 @@ export function directGrant(
   return chapter.accessGrants.find((held) => held.origin.type === 'direct' && sameGrant(held, grant));
 }
 
+interface GrantNames {
+  readonly names: ReadonlyMap<string, string>;
+  readonly groups: ReadonlyMap<string, GrantedGroup>;
+  readonly viewer: string;
+}
+
 function grantView(
   chapterId: string,
   g: AccessGrantDocument,
   now: Date,
-  groupNames?: ReadonlyMap<string, string>,
-  userNames?: ReadonlyMap<string, string>,
+  { names, groups, viewer }: GrantNames,
 ): AccessGrantView {
   return {
     id: g.id,
@@ -218,8 +225,8 @@ function grantView(
     validTo: g.validTo?.toISOString() ?? null,
     origin: g.origin,
     active: grantActive(g, now),
-    ...(g.target.type === 'group' ? { groupName: groupNames?.get(g.target.groupId ?? '') ?? null } : {}),
-    ...(g.target.type === 'user' ? { userName: userNames?.get(g.target.userId ?? '') ?? null } : {}),
+    ...(g.target.type === 'group' ? grantGroupFields(groups.get(g.target.groupId ?? ''), names, viewer) : {}),
+    ...(g.target.type === 'user' ? { userName: names.get(g.target.userId ?? '') ?? null } : {}),
     creatorId: g.creatorId,
     created: g.created.toISOString(),
   };

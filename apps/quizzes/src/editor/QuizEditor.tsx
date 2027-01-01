@@ -135,6 +135,7 @@ function QuizEditorForm(props: FormProps) {
   // What the dialog of a conflict is about.
   const publish = conflict?.about === 'publish' ? conflict : undefined;
   const write = conflict?.about === 'write' ? conflict : undefined;
+  const savedByValues = { who: 'other', name: '', ...conflict?.by };
   const { rootRef, blockedRef, publishFailedRef, reloadedRef, restoredRef, reloadFailedRef, ...focus } = useEditorFocus(
     { form, save, arriveAt, reloaded: reloaded === true, restored: restored !== undefined, whole, narrow },
   );
@@ -550,10 +551,10 @@ function QuizEditorForm(props: FormProps) {
         )}
       >
         {publish ? (
-          <p>{publish.unknown ? t('publishUnknown.text') : t('publishConflict.text')}</p>
+          <p>{publish.unknown ? t('publishUnknown.text') : t('publishConflict.text', savedByValues)}</p>
         ) : (
           <>
-            <p>{write?.moved ? t('conflict.movedText') : t('conflict.text')}</p>
+            <p>{write?.moved ? t('conflict.movedText') : t('conflict.text', savedByValues)}</p>
             {write?.kept || dirty ? <p>{write?.kept ? t('conflict.reloadNote') : t('conflict.lostNote')}</p> : null}
           </>
         )}

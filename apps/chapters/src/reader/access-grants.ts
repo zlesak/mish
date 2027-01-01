@@ -23,8 +23,14 @@ export const idTail = (id: string): string => id.slice(-6);
 export function targetLabel(t: TFunction, grant: ChapterAccessGrant, name?: string): string {
   const { target } = grant;
   if (target.type === 'all-authenticated') return t('access:target.all');
-  if (target.type === 'group')
-    return grant.groupName ? t('access:target.group', { name: grant.groupName }) : t('access:target.groupHidden');
+  if (target.type === 'group') {
+    const { groupName, groupOwnerName } = grant;
+    if (!groupName) return t('access:target.groupGone');
+    if (groupOwnerName === undefined) return t('access:target.group', { name: groupName });
+    return groupOwnerName
+      ? t('access:target.groupOwned', { name: groupName, owner: groupOwnerName })
+      : t('access:target.groupOwnerUnknown', { name: groupName });
+  }
   const student = grant.userName || name;
   return student
     ? t('access:target.user', { name: student })
