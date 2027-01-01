@@ -97,6 +97,7 @@
     "open": "Otevřít",
     "overviewLink": "Přehled kvízu",
     "note": "Výsledek smazaného kvízu zůstává čitelný; jen nejde kvíz spustit znovu.",
+    "noteAdmin": "Jako správce vidíte výsledky všech kvízů. Výsledek smazaného kvízu zůstává čitelný.",
     "noteTeacher": "Vidíte výsledky kvízů, které právě vlastníte. Výsledek smazaného kvízu zůstává čitelný."
   },
   "overview": {

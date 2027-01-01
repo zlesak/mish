@@ -206,6 +206,9 @@ function Overview({
   const peak = Math.max(1, ...overview.distribution.map((band) => band.count));
   return (
     <div className={styles.overview}>
+      {overview.studentCount < FEW_STUDENTS ? (
+        <p className={styles.note}>{t('overview.fewStudents', { count: overview.studentCount })}</p>
+      ) : null}
       <dl className={styles.summary}>
         <div className={styles.stat}>
           <dt>{t('overview.summary.attempts')}</dt>
@@ -222,9 +225,6 @@ function Overview({
           </dd>
         </div>
       </dl>
-      {overview.studentCount < FEW_STUDENTS ? (
-        <p className={styles.note}>{t('overview.fewStudents', { count: overview.studentCount })}</p>
-      ) : null}
       <p>
         <Link
           className={linkButtonClass('secondary')}

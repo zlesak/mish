@@ -73,12 +73,16 @@ afterEach(() => {
 });
 
 describe('overview of a quiz', () => {
-  it('ASM-078: says that numbers of one or few students may speak of a particular person', async () => {
-    answer = () => json({ ...overview, studentCount: 1 });
-    render(remote(i18n, '/quizzes/q1/results'));
-    expect(await screen.findByText(t('overview.fewStudents', { count: 1 }))).toBeTruthy();
-    expect(t('overview.fewStudents', { count: 1 })).toContain('studenta');
-  });
+  it.each([1, 4])(
+    'ASM-078: says above the numbers that those of %i student(s) may speak of a particular person',
+    async (studentCount) => {
+      answer = () => json({ ...overview, studentCount });
+      render(remote(i18n, '/quizzes/q1/results'));
+      const note = await screen.findByText(t('overview.fewStudents', { count: studentCount }));
+      const numbers = screen.getByText(t('overview.summary.average'));
+      expect(note.compareDocumentPosition(numbers) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    },
+  );
 
   it('ASM-078: says nothing of the kind from five students on', async () => {
     answer = () => json({ ...overview, studentCount: 5 });

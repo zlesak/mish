@@ -97,6 +97,7 @@
     "open": "Open",
     "overviewLink": "Quiz overview",
     "note": "The result of a deleted quiz stays readable; the quiz just cannot be taken again.",
+    "noteAdmin": "As an administrator you see the results of all quizzes. The result of a deleted quiz stays readable.",
     "noteTeacher": "You see the results of the quizzes you currently own. The result of a deleted quiz stays readable."
   },
   "overview": {

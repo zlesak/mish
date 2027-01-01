@@ -70,12 +70,22 @@
         },
         "items": [
           {
-            "content": "U každého modelu, kapitoly, kvízu a skupiny, které mají zůstat, zvolte <b>Změnit vlastníka</b> a vyberte nového učitele. Nabízejí se učitelé, kteří se do MISH aspoň jednou přihlásili.",
+            "content": "Začněte kapitolami: u každé, která má zůstat, zvolte <b>Změnit vlastníka</b>, vyberte nového učitele a zaškrtněte <b>Ponechat předchozímu vlastníkovi právo upravovat</b> (samo zaškrtnuté není). Bez toho přestanou pro kapitolu platit zpřístupnění kurzů, která založil odcházející učitel, a studenti, kteří ji mají jen z nich, o ni přijdou. Nabízejí se učitelé, kteří se do MISH aspoň jednou přihlásili.",
             "meta": {},
             "items": []
           },
           {
-            "content": "U kurzů se vlastník takhle nemění: v editoru kurzu v části <b>Vlastníci</b> přidejte nového učitele, odeberte odcházejícího a kurz uložte.",
+            "content": "Modely a kvízy, které mají zůstat: u každého zvolte <b>Změnit vlastníka</b>.",
+            "meta": {},
+            "items": []
+          },
+          {
+            "content": "Kurzy: vlastník se tu takhle nemění. V editoru kurzu v části <b>Vlastníci</b> přidejte nového učitele, odeberte odcházejícího a kurz uložte.",
+            "meta": {},
+            "items": []
+          },
+          {
+            "content": "Skupiny: na stránce skupiny zvolte <b>Změnit vlastníka</b>. Skupinu z Moodlu předat nelze.",
             "meta": {},
             "items": []
           }
@@ -86,7 +96,7 @@
       "id": "p6",
       "type": "paragraph",
       "data": {
-        "text": "Předávejte, dokud má odcházející učitel ještě roli učitele. Výsledky kvízu po předání vidí nový vlastník. Co se přitom stane se sdílením a zpřístupněním, popisují návody <i>Změnit vlastníka</i> (pro správce) a <i>Vytvořit a spravovat kurz</i>."
+        "text": "Právo upravovat jde kapitole ponechat, jen dokud má odcházející učitel v MISH roli učitele. Kapitoly proto předejte dřív, než mu ji někdo odebere. Ponechané právo mu neodebírejte, dokud nový vlastník kurzu nezaloží v kurzu nová zpřístupnění se stejnými cíli a termíny; postup popisuje návod <i>Změnit vlastníka</i> (pro správce). Výsledky kvízu po předání vidí nový vlastník."
       }
     }
   ]
