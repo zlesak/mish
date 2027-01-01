@@ -5,6 +5,13 @@
   "roles": ["student"],
   "blocks": [
     {
+      "id": "p-notice",
+      "type": "paragraph",
+      "data": {
+        "text": "Po prvním přihlášení vám totéž krátce řekne upozornění na Přehledu; jeho tlačítko <b>Podat námitku</b> vás přivede sem. Student, který už námitku podal, upozornění nevidí."
+      }
+    },
+    {
       "id": "p1",
       "type": "paragraph",
       "data": {
@@ -91,7 +98,7 @@
         },
         "items": [
           {
-            "content": "MISH zaznamenává, jak aplikaci při učení používáte, aby učitelé mohli zlepšovat kvízy a studijní texty a abyste vy viděli, co si zopakovat. Záznamy místo jména nesou jen pseudonym. Co jste četli a prohlíželi, učitelé vidí jen v souhrnech, a ty se ukážou až od pěti studentů. Souhrny z kvízů na pět studentů nečekají a výsledky svých kvízů vidí učitelé i u jednotlivých studentů.",
+            "content": "MISH zaznamenává, jak aplikaci při učení používáte, aby učitelé mohli zlepšovat kvízy a studijní texty a abyste vy viděli, co si zopakovat. Záznamy místo jména nesou jen pseudonym. Co jste četli a prohlíželi, učitelé vidí jen v souhrnech, a ty se ukážou až od pěti studentů. Souhrny z kvízů na pět studentů nečekají a výsledky kvízů vidí i u jednotlivých studentů vyučující daného kvízu a správce.",
             "meta": {},
             "items": []
           },

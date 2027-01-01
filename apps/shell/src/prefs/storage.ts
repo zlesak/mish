@@ -6,6 +6,7 @@
 export const THEME_KEY = 'mish.theme';
 export const LANGUAGE_KEY = 'mish.language';
 export const COOKIES_KEY = 'mish.cookies-ack';
+// AN-070: the notice about the data on learning is `mish.data-notice.<user id>` (dataNotice/state.ts).
 // #456: the guided tour's seen state is `mish.tour-seen.<user id>` (per user and tour version), kept by @mish/ui/tour.
 
 export function readPref(key: string): string | null {

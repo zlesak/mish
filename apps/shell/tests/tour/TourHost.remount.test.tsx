@@ -34,6 +34,8 @@ beforeAll(async () => {
 });
 beforeEach(() => {
   window.localStorage.clear();
+  // The notice about the data on learning (AN-070) comes before the offer: put away here.
+  window.localStorage.setItem(`mish.data-notice.${TEACHER}`, '1');
   Element.prototype.scrollIntoView = () => undefined;
   window.scrollTo = vi.fn() as typeof window.scrollTo;
   // A wide header: jsdom applies no stylesheet, so the phone's menu button (#655) is told to be hidden.

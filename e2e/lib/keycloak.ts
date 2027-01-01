@@ -4,6 +4,7 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { expect, type Page } from '@playwright/test';
+import { putDataNoticeAway } from './data-notice';
 
 export type TestUser = 'alice' | 'bart' | 'carol' | 'dana' | 'erik';
 
@@ -35,6 +36,7 @@ export class SignInRejected extends Error {}
  * out", old system #60 after a restart): it is submitted once more, as the old suite measured that to be enough.
  */
 export async function signIn(page: Page, username: string, password = passwordOf(username as TestUser)): Promise<void> {
+  await putDataNoticeAway(page.context());
   for (let attempt = 1; ; attempt++) {
     await page.waitForURL(KEYCLOAK_LOGIN);
     await page.locator('#username').fill(username);
