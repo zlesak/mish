@@ -32,7 +32,12 @@ describe('GET /api/flags (public, R22)', () => {
     const { http } = await start({ FEATURE_FLAGS: '{"rum":false}' });
     const res = await http().get('/api/flags');
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ rum: false, 'chapters.moodle-import': true, 'analytics.client': false });
+    expect(res.body).toEqual({
+      rum: false,
+      'chapters.moodle-import': true,
+      'analytics.client': false,
+      'analytics.reading-time': true,
+    });
     expect(res.headers['cache-control']).toBe('public, max-age=60');
   });
 
@@ -42,6 +47,7 @@ describe('GET /api/flags (public, R22)', () => {
       rum: true,
       'chapters.moodle-import': true,
       'analytics.client': false,
+      'analytics.reading-time': true,
     });
   });
 

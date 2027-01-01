@@ -9,7 +9,7 @@ import styles from './ReachPanel.module.css';
 
 /**
  * "Dosah kapitoly" under the text for whoever manages the chapter (AN-5, ADR 0008 R75 point 3): how many students opened
- * and finished each subchapter and the median reading time. The page holds no privacy logic: the API sends nothing below
+ * and finished each subchapter and the median reading time (with the time not measured only who finished, AN-047). The page holds no privacy logic: the API sends nothing below
  * 5 students (not even the count, R91) and a `null` for any figure that would identify someone (AN-026), and this shows
  * what it gets, as a table first (the bars are only for the eye, `aria-hidden`). It is a group trend, not an assessment
  * of a student.
@@ -27,7 +27,9 @@ export default function ReachPanel({ chapterId }: { chapterId: string }) {
       <h2 id="reach-title" className={styles.title}>
         {t('reach.title')}
       </h2>
-      <p className={styles.intro}>{t('reach.intro')}</p>
+      <p className={styles.intro}>
+        {data?.readingTimeMeasured === false ? t('reach.introWithoutTime') : t('reach.intro')}
+      </p>
       {data ? (
         <>
           {learners === null ? null : <p className={styles.count}>{t('reach.learners', { count: learners })}</p>}
@@ -41,33 +43,38 @@ export default function ReachPanel({ chapterId }: { chapterId: string }) {
             <ScrollRegion aria-labelledby={captionId}>
               <table className={styles.table}>
                 <caption id={captionId} className={styles.caption}>
-                  {t('reach.caption')}
+                  {data.readingTimeMeasured ? t('reach.caption') : t('reach.captionWithoutTime')}
                 </caption>
                 <thead>
                   <tr>
                     <th scope="col">{t('reach.subchapter')}</th>
-                    <th scope="col" className={styles.number}>
-                      {t('reach.opened')}
-                    </th>
+                    {data.readingTimeMeasured ? (
+                      <th scope="col" className={styles.number}>
+                        {t('reach.opened')}
+                      </th>
+                    ) : null}
                     <th scope="col" className={styles.number}>
                       {t('reach.completed')}
                     </th>
                     <th scope="col">
                       <span className={styles.visuallyHidden}>{t('reach.chart')}</span>
                     </th>
-                    <th scope="col" className={styles.number}>
-                      {t('reach.median')}
-                    </th>
+                    {data.readingTimeMeasured ? (
+                      <th scope="col" className={styles.number}>
+                        {t('reach.median')}
+                      </th>
+                    ) : null}
                   </tr>
                 </thead>
                 <tbody>
                   {data.subchapters.map((s) => (
-                    <SubchapterRow key={s.subchapterId} s={s} total={learners} />
+                    <SubchapterRow key={s.subchapterId} s={s} total={learners} timed={data.readingTimeMeasured} />
                   ))}
                 </tbody>
               </table>
             </ScrollRegion>
           )}
+          {data.readingTimeMeasured ? null : <p>{t('reach.timeNotMeasured')}</p>}
         </>
       ) : reach.isError ? (
         <Notification tone="danger" title={t('reach.error')}>
@@ -80,7 +87,7 @@ export default function ReachPanel({ chapterId }: { chapterId: string }) {
   );
 }
 
-function SubchapterRow({ s, total }: { s: ChapterReachSubchaptersItem; total: number }) {
+function SubchapterRow({ s, total, timed }: { s: ChapterReachSubchaptersItem; total: number; timed: boolean }) {
   const { t } = useTranslation('analytics');
   const hidden = (
     <>
@@ -97,7 +104,9 @@ function SubchapterRow({ s, total }: { s: ChapterReachSubchaptersItem; total: nu
   return (
     <tr>
       <th scope="row">{s.title}</th>
-      <td className={styles.number}>{s.opened === null ? hidden : t('reach.share', { count: s.opened, total })}</td>
+      {timed ? (
+        <td className={styles.number}>{s.opened === null ? hidden : t('reach.share', { count: s.opened, total })}</td>
+      ) : null}
       <td className={styles.number}>
         {s.completed === null ? hidden : t('reach.share', { count: s.completed, total })}
       </td>
@@ -107,7 +116,7 @@ function SubchapterRow({ s, total }: { s: ChapterReachSubchaptersItem; total: nu
           <meter min={0} max={total} value={s.completed} aria-hidden="true" tabIndex={-1} />
         )}
       </td>
-      <td className={styles.number}>{s.medianDwellMs === null ? hidden : dwell}</td>
+      {timed ? <td className={styles.number}>{s.medianDwellMs === null ? hidden : dwell}</td> : null}
     </tr>
   );
 }

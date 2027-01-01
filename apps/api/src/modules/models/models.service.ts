@@ -346,6 +346,7 @@ export class ModelsService {
         otherTextures: [],
         hasTextures: false,
         orientation: input.orientation ?? null,
+        origin: input.origin ?? null,
         picture: null,
         pictureView: null,
         pending: { files: input.files, operationId: operation.id, ...(picture === undefined ? {} : { picture }) },
@@ -404,6 +405,7 @@ export class ModelsService {
         studentDescription: input.studentDescription ?? null,
         // MOD-034: absent = unchanged, null = deleted.
         ...(input.orientation === undefined ? {} : { orientation: input.orientation }),
+        ...(input.origin === undefined ? {} : { origin: input.origin }),
         updated: new Date(),
       };
       let operation: OperationView;

@@ -52,7 +52,13 @@ Then(
       const body = (await (await api.get(path)).json()) as { learnerCount: number | null; sufficient: boolean };
       expect(body.sufficient).toBe(false);
       expect(body.learnerCount).toBeNull();
-      expect(Object.keys(body).sort()).toEqual(['chapterId', 'learnerCount', 'subchapters', 'sufficient']);
+      expect(Object.keys(body).sort()).toEqual([
+        'chapterId',
+        'learnerCount',
+        'readingTimeMeasured',
+        'subchapters',
+        'sufficient',
+      ]);
     } finally {
       await api.dispose();
     }

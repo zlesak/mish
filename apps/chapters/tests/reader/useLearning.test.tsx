@@ -12,7 +12,9 @@ const fake = vi.hoisted(() => ({
   /** What the next timer.take() returns. */
   visible: [] as number[],
   timers: 0,
+  readingTime: true,
 }));
+vi.mock('@mish/flags/web', () => ({ useFlag: () => fake.readingTime }));
 vi.mock('@mish/learning', () => ({ useLearningCollector: () => fake.collector }));
 
 const { useLearning, MAX_DWELL_MS } = await import('../../src/reader/useLearning');
@@ -22,6 +24,7 @@ beforeEach(() => {
   fake.hooks.clear();
   fake.visible = [];
   fake.timers = 0;
+  fake.readingTime = true;
   fake.collector = {
     push: (e) => void fake.pushed.push(e),
     beforeFlush: (hook) => (fake.hooks.add(hook), () => fake.hooks.delete(hook)),
@@ -70,6 +73,14 @@ describe('useLearning – reading time of the subchapter on screen (AN-046)', ()
   it('the introduction (no subchapter id) and an unsaved chapter are not recorded', () => {
     renderHook(() => useLearning('ch-1', null)).unmount();
     renderHook(() => useLearning('', 's-1')).unmount();
+    expect(fake.timers).toBe(0);
+    expect(fake.pushed).toEqual([]);
+  });
+
+  it('AN-047: with reading time switched off nothing is measured or sent', () => {
+    fake.readingTime = false;
+    fake.visible.push(42_000);
+    renderHook(() => useLearning('ch-1', 's-1')).unmount();
     expect(fake.timers).toBe(0);
     expect(fake.pushed).toEqual([]);
   });
