@@ -231,7 +231,7 @@ describe('what signing out would lose', () => {
 });
 
 describe('publishing with warnings (#46): "Publikovat model s upozorněními?"', () => {
-  it('asks first; Zpět k úpravám saves nothing; Uložit jako koncept creates without publishing', async () => {
+  it('asks first; Zpět k úpravám saves nothing; Uložit koncept creates without publishing', async () => {
     const user = await fillForm(objWithoutUv());
     await user.click(screen.getByRole('button', { name: t('form.publish') }));
     const dialog = await screen.findByRole('alertdialog', { name: t('form.warningsDialog.title') });
@@ -257,7 +257,7 @@ describe('publishing with warnings (#46): "Publikovat model s upozorněními?"',
     expect(calls('POST', '/api/models/m9/publish')).toBe(0);
   });
 
-  it('"Uložit jako koncept" of the dialog puts the keyboard on the draft button that waits (#764)', async () => {
+  it('"Uložit koncept" of the dialog puts the keyboard on the draft button that waits (#764)', async () => {
     const user = await fillForm(objWithoutUv());
     const real = api.getMockImplementation()!;
     onTestFinished(() => void api.mockImplementation(real));

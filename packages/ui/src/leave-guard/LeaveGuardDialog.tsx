@@ -11,14 +11,14 @@ export interface LeaveGuardDialogProps {
   closeLabel: string;
   stayLabel: string;
   leaveLabel: string;
-  /** The third choice ("Uložit jako koncept" / "Uložit změny"); absent = a two-choice dialog. */
+  /** The third choice ("Uložit koncept" / "Uložit změny"); absent = a two-choice dialog. */
   saveLabel?: string | undefined;
   onStay: () => void;
   onLeave: () => void;
   onSave?: (() => void) | undefined;
 }
 
-/** "Odejít bez uložení?" with Zůstat / Odejít bez uložení / Uložit jako koncept (NAV-006). Renders nothing while closed. */
+/** "Odejít bez uložení?" with Zůstat / Odejít bez uložení / Uložit koncept (NAV-006). Renders nothing while closed. */
 export function LeaveGuardDialog(props: LeaveGuardDialogProps) {
   if (!props.isOpen) return null;
   const actions: DialogProps['actions'] = () => (

@@ -124,7 +124,7 @@ function useSaveAnswers({ dispatch, button, reload, ...waiting }: Answering) {
     /** "Zůstat", the close button or Escape: back to the button whose save met the conflict (#590, #638). */
     dismissConflict: () => dispatch({ type: 'conflictDismissed', button: button.current }),
     closePublishQuestion: () => dispatch({ type: 'publishAsked', open: false }),
-    /** "Uložit jako koncept" of the dialog of warnings. */
+    /** "Uložit koncept" of the dialog of warnings. */
     saveDraftFromQuestion() {
       void requestSave(false);
       // #764: the dialog would give the focus back to "Publikovat", which the save disables.

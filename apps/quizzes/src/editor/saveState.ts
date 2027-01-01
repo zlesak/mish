@@ -3,7 +3,7 @@
 import { isApiError } from '@mish/api-client';
 
 export type Intent = 'save' | 'publish';
-/** The button of the action bar that started a save: "Uložit jako koncept", or the main one (publish, save changes). */
+/** The button of the action bar that started a save: "Uložit koncept", or the main one (publish, save changes). */
 export type SaveButton = 'draft' | 'main';
 
 /**

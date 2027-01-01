@@ -1246,7 +1246,7 @@ describe('editing a chapter', () => {
     expect(await screen.findByText(t('editor.findings.DOCUMENT_TOO_LARGE'))).toBeTruthy();
   });
 
-  it('a published chapter saves with "Uložit a publikovat" and is not published again', async () => {
+  it('a published chapter saves with "Uložit změny" and is not published again', async () => {
     await openStored({
       state: 'published',
       subchapterModels: [
@@ -1421,7 +1421,7 @@ describe('leaving and the local draft (#67, R57, NAV-006, NAV-007)', () => {
   });
   const nameField = () => screen.getByRole('textbox', { name: new RegExp(t('editor.basics.name')) });
 
-  it('NAV-006: a draft chapter offers Zůstat, Odejít bez uložení and Uložit jako koncept; the last saves, then goes on', async () => {
+  it('NAV-006: a draft chapter offers Zůstat, Odejít bez uložení and Uložit koncept; the last saves, then goes on', async () => {
     await openStored();
     await user().type(nameField(), ' II');
     await user().click(screen.getByRole('button', { name: t('editor.actions.cancel') }));
@@ -1443,7 +1443,7 @@ describe('leaving and the local draft (#67, R57, NAV-006, NAV-007)', () => {
     expect(within(dialog).queryByRole('button', { name: t('editor.leave.saveDraft') })).toBeNull();
   });
 
-  it('NAV-006: Uložit jako koncept that is refused by the check keeps the user in the editor', async () => {
+  it('NAV-006: Uložit koncept that is refused by the check keeps the user in the editor', async () => {
     await openStored();
     await user().clear(nameField());
     await user().click(screen.getByRole('button', { name: t('editor.actions.cancel') }));
