@@ -1179,11 +1179,7 @@ describe('what a retry and late answers leave behind (#617)', () => {
         'mask',
         '#ff0000',
         expect.anything(),
-        0.5,
-        null,
-        'main',
-        expect.anything(),
-        expect.anything(),
+        expect.objectContaining({ opacity: 0.5, correct: null, base: 'main' }),
       ),
     );
     expect(screen.getAllByText('Vybraná oblast: Hlavice').length).toBeGreaterThan(0);

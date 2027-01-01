@@ -258,7 +258,7 @@ describe('TextureManager', () => {
     const manager = new TextureManager(() => new WorkerMock() as unknown as Worker);
 
     const renderFn = vi.fn();
-    const result = await manager.applyMaskToMainTexture(model, 'mask-1', '#ff0000', renderFn, 0.25);
+    const result = await manager.applyMaskToMainTexture(model, 'mask-1', '#ff0000', renderFn, { opacity: 0.25 });
 
     expect(result?.lastSelectedTextureId).toBe('mask-1');
     expect(result?.focus).toBeNull(); // no view given: no focus asked for
@@ -442,15 +442,11 @@ describe('#251 mask of another size than the main texture', () => {
     model.addOtherTexture('oblasti', maskTexture);
     vi.spyOn(model, 'applyTexture').mockImplementation(() => undefined);
     const manager = new TextureManager(() => new WorkerMock() as unknown as Worker);
-    await manager.applyMaskToMainTexture(
-      model,
-      'oblasti',
-      '#ff0000',
-      vi.fn(),
-      0.5,
-      correct ? { textureId: 'oblasti', color: '#00ff00' } : null,
+    await manager.applyMaskToMainTexture(model, 'oblasti', '#ff0000', vi.fn(), {
+      opacity: 0.5,
+      correct: correct ? { textureId: 'oblasti', color: '#00ff00' } : null,
       base,
-    );
+    });
     const result = canvases[0]!.buffer!;
     if (!main) return { result, smoothed, request: lastRequest! };
     let changed = 0;
@@ -582,7 +578,7 @@ describe('#268 area focus through the mask worker', () => {
     const manager = new TextureManager(start);
     const renderFn = vi.fn();
 
-    const pending = manager.applyMaskToMainTexture(model, 'oblasti', '#ff0000', renderFn, 0.5, null, 'main', VIEW);
+    const pending = manager.applyMaskToMainTexture(model, 'oblasti', '#ff0000', renderFn, { view: VIEW });
     await vi.waitFor(() => expect(renderFn).toHaveBeenCalledTimes(1));
     expect(applyTexture).toHaveBeenCalledTimes(1); // the highlight is on screen, the focus still being computed
     const focusRequest = state.payload!.focus!;
@@ -613,16 +609,11 @@ describe('#268 area focus through the mask worker', () => {
       const { state, start } = controlledWorker();
       canvases();
       const manager = new TextureManager(start);
-      const result = await manager.applyMaskToMainTexture(
-        model,
-        'oblasti',
-        selected,
-        vi.fn(),
-        0.5,
-        right,
-        'shown',
-        VIEW,
-      );
+      const result = await manager.applyMaskToMainTexture(model, 'oblasti', selected, vi.fn(), {
+        correct: right,
+        base: 'shown',
+        view: VIEW,
+      });
       await state.answerFocus();
       return { selected: await result?.focus, correct: await result?.correctFocus };
     };
@@ -645,12 +636,12 @@ describe('#268 area focus through the mask worker', () => {
     const first = controlledWorker();
     const manager = new TextureManager(first.start);
     canvases();
-    const a = await manager.applyMaskToMainTexture(model, 'oblasti', '#ff0000', vi.fn(), 0.5, null, 'main', VIEW);
+    const a = await manager.applyMaskToMainTexture(model, 'oblasti', '#ff0000', vi.fn(), { view: VIEW });
 
     const second = controlledWorker();
     (manager as unknown as { startWorker: () => Worker }).startWorker = second.start;
     canvases();
-    const b = await manager.applyMaskToMainTexture(model, 'oblasti', '#ff0000', vi.fn(), 0.5, null, 'main', VIEW);
+    const b = await manager.applyMaskToMainTexture(model, 'oblasti', '#ff0000', vi.fn(), { view: VIEW });
     expect(await a?.focus).toBeNull();
     expect(first.state.worker!.terminate).toHaveBeenCalled();
     expect(second.state.worker!.terminate).not.toHaveBeenCalled();
@@ -666,7 +657,7 @@ describe('#268 area focus through the mask worker', () => {
     const { state, start } = controlledWorker();
     const manager = new TextureManager(start);
     canvases();
-    const result = await manager.applyMaskToMainTexture(model, 'oblasti', '#ff0000', vi.fn(), 0.5, null, 'main', VIEW);
+    const result = await manager.applyMaskToMainTexture(model, 'oblasti', '#ff0000', vi.fn(), { view: VIEW });
     manager.cancelPendingFocus();
     expect(await result?.focus).toBeNull();
     expect(state.worker!.terminate).toHaveBeenCalled();
@@ -682,17 +673,10 @@ describe('#268 area focus through the mask worker', () => {
     const { state, start } = controlledWorker();
     const scene = new AbortController();
     canvases();
-    const result = await new TextureManager(start).applyMaskToMainTexture(
-      model,
-      'oblasti',
-      '#ff0000',
-      vi.fn(),
-      0.5,
-      null,
-      'main',
-      VIEW,
-      scene.signal,
-    );
+    const result = await new TextureManager(start).applyMaskToMainTexture(model, 'oblasti', '#ff0000', vi.fn(), {
+      view: VIEW,
+      signal: scene.signal,
+    });
     scene.abort();
     expect(await result?.focus).toBeNull();
     expect(state.worker!.terminate).toHaveBeenCalled();
@@ -714,26 +698,16 @@ describe('#268 area focus through the mask worker', () => {
       'oblasti',
       '#ff0000',
       vi.fn(),
-      0.5,
-      null,
-      'main',
-      VIEW,
+      { view: VIEW },
     );
     expect(await late?.focus).toBeNull();
     expect(silent.state.worker!.terminate).toHaveBeenCalled();
 
     canvases();
     const failing = controlledWorker();
-    const pending = new TextureManager(failing.start).applyMaskToMainTexture(
-      model,
-      'oblasti',
-      '#ff0000',
-      vi.fn(),
-      0.5,
-      null,
-      'main',
-      VIEW,
-    );
+    const pending = new TextureManager(failing.start).applyMaskToMainTexture(model, 'oblasti', '#ff0000', vi.fn(), {
+      view: VIEW,
+    });
     const failed = await pending;
     await failing.state.answerFocus({ focusError: 'boom' });
     expect(await failed?.focus).toBeNull();
@@ -748,16 +722,11 @@ describe('#268 area focus through the mask worker', () => {
     const run = async (color: string | null, view: typeof VIEW | null, base: 'main' | 'shown' = 'main') => {
       canvases();
       const { state, start } = controlledWorker();
-      const pending = new TextureManager(start, 50).applyMaskToMainTexture(
-        model,
-        'oblasti',
-        color,
-        vi.fn(),
-        0.5,
-        color ? null : { textureId: 'oblasti', color: '#ff0000' },
+      const pending = new TextureManager(start, 50).applyMaskToMainTexture(model, 'oblasti', color, vi.fn(), {
+        correct: color ? null : { textureId: 'oblasti', color: '#ff0000' },
         base,
         view,
-      );
+      });
       const result = await pending;
       const asked = !!state.payload!.focus;
       if (asked) await state.answerFocus();
@@ -792,7 +761,7 @@ describe('#268 area focus through the mask worker', () => {
       canvases();
       const { state, start } = controlledWorker();
       (manager as unknown as { startWorker: () => Worker }).startWorker = start;
-      await manager.applyMaskToMainTexture(model, 'oblasti', '#ff0000', vi.fn(), 0.5, null, 'main', VIEW);
+      await manager.applyMaskToMainTexture(model, 'oblasti', '#ff0000', vi.fn(), { view: VIEW });
       payloads.push(state.payload!);
     }
     expect(Array.from(payloads[0]!.focus!.meshes[0]!.positions)).toEqual([
@@ -1059,7 +1028,7 @@ describe('#286 area anchors through the worker', () => {
     const added = vi.spyOn(scene.signal, 'addEventListener');
     const removed = vi.spyOn(scene.signal, 'removeEventListener');
     const highlight = () =>
-      manager.applyMaskToMainTexture(model, 'mask-1', '#ff0000', vi.fn(), 0.5, null, 'main', null, scene.signal);
+      manager.applyMaskToMainTexture(model, 'mask-1', '#ff0000', vi.fn(), { signal: scene.signal });
 
     worker.answers = true;
     await highlight();
@@ -1085,8 +1054,7 @@ it.each([
   ],
   [
     'other',
-    (m: TextureManager, model: Model, signal: AbortSignal) =>
-      m.addOtherTexture('/t.png', 'a', model, {}, undefined, signal),
+    (m: TextureManager, model: Model, signal: AbortSignal) => m.addOtherTexture('/t.png', 'a', model, {}, { signal }),
   ],
 ])('#805 a %s texture decoded after its load was given up is freed, not kept', async (_name, add) => {
   const manager = new TextureManager();
