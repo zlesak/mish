@@ -23,7 +23,7 @@ function Broken({ error = new Error('render failed') }: { error?: unknown }): ne
 const top = (error?: unknown) =>
   render(
     <I18nextProvider i18n={i18n}>
-      <ErrorBoundary name="shell" fallback={(caught) => <AppError error={caught} />}>
+      <ErrorBoundary name="shell" fallback={(caught, code) => <AppError error={caught} code={code} />}>
         <Broken error={error} />
       </ErrorBoundary>
     </I18nextProvider>,
@@ -37,8 +37,6 @@ describe('shell error boundaries', () => {
     expect(screen.getByRole('alert').textContent).toContain(i18n.t('error.text', { ns: 'shell' }));
     expect(screen.getByRole('link').getAttribute('href')).toBe('/');
     expect(screen.getByRole('button', { name: i18n.t('error.retry', { ns: 'shell' }) })).toBeTruthy();
-    // A render bug has no request to correlate: no code is shown.
-    expect(screen.queryByText(i18n.t('error.code', { ns: 'shell' }), { exact: false })).toBeNull();
     await vi.waitFor(() => expect(document.title).toBe(`MISH – ${i18n.t('error.title', { ns: 'shell' })}`));
   });
 
@@ -55,13 +53,14 @@ describe('shell error boundaries', () => {
     ['an ended session', { status: 401, instance: '0000aaaa-1111-4222-8333-444455556666' }],
     ["a gateway's answer without a request id", { status: 502 }],
     ['free text in instance', { status: 500, instance: 'jan.novak@example.invalid' }],
-  ])('shows no code for %s', async (_, error) => {
+  ])('#993: %s has no request to name: the code is the application’s own', async (_, error) => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const report = vi.spyOn(rum, 'reportBoundaryError');
     top(error);
-    // The card has arrived: the picture and the code of a fault come together.
-    await vi.waitFor(() => expect(document.querySelector('svg')).not.toBeNull());
-    expect(screen.queryByRole('code')).toBeNull();
-    expect(document.querySelector('code')).toBeNull();
+    await vi.waitFor(() => expect(document.querySelector('code')).not.toBeNull());
+    const shown = document.querySelector('code')!.textContent!;
+    expect(shown).not.toBe('0000-AAAA');
+    expect(report).toHaveBeenLastCalledWith(error, shown);
   });
 
   it('#667: the crash page needs no translations: it shows its own texts, the same as the catalogue', async () => {
@@ -98,7 +97,36 @@ describe('shell error boundaries', () => {
     const report = vi.spyOn(rum, 'reportBoundaryError');
     const error = new Error('render failed');
     top(error);
-    expect(report).toHaveBeenCalledWith(error);
+    expect(report).toHaveBeenCalledWith(error, expect.stringMatching(/^[0-9A-F]{4}-[0-9A-F]{4}$/));
+  });
+
+  it('#993: a crash shows a code, the same one that goes with its report; another crash has another', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const report = vi.spyOn(rum, 'reportBoundaryError');
+    const codes: string[] = [];
+    for (let i = 0; i < 2; i++) {
+      const view = top(new TypeError('x is undefined'));
+      await vi.waitFor(() => expect(document.querySelector('code')).not.toBeNull());
+      codes.push(document.querySelector('code')!.textContent!);
+      expect(report).toHaveBeenLastCalledWith(expect.any(TypeError), codes[i]);
+      view.unmount();
+    }
+    expect(codes[0]).not.toBe(codes[1]);
+  });
+
+  it('#993: a failed request has its own code, and none is made for it or for a view that is no page', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const report = vi.spyOn(rum, 'reportBoundaryError');
+    const error = { status: 502, instance: '1889c3ba6db11d3564dd0a2cc7ec4193' };
+    top(error);
+    expect(report).toHaveBeenLastCalledWith(error, undefined);
+    cleanup();
+    render(
+      <ErrorBoundary name="x" fallback={<p>fallback</p>}>
+        <Broken />
+      </ErrorBoundary>,
+    );
+    expect(report).toHaveBeenLastCalledWith(expect.any(Error), undefined);
   });
 
   it('renders the children while nothing fails', () => {

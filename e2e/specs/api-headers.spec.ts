@@ -1,7 +1,7 @@
 // Default response headers of the API through the real gateway (zlesak/mish#367): a JSON answer and a problem+json
 // answer of the app carry Cache-Control: no-store, an operation with its own policy keeps it, and no answer names the
 // framework (X-Powered-By). Only answers of the app itself: answers nginx writes on its own (rate limits, its 401/413
-// in front of the chapter and upload locations) are the gateway's business.
+// in front of the chapter and upload locations) are the gateway's business, except that each names its request (#993).
 import { randomUUID } from 'node:crypto';
 import { expect, test, type APIResponse } from '@playwright/test';
 import { apiAs } from '../lib/api';
@@ -55,5 +55,23 @@ test(
       await alice.dispose();
       await bart.dispose();
     }
+  },
+);
+
+test(
+  '#993: an answer of the app names its own request, one the gateway writes itself the gateway’s',
+  { tag: ['@platform', '@stack'] },
+  async ({ request }) => {
+    const ids = (response: APIResponse) =>
+      response
+        .headersArray()
+        .filter((h) => h.name.toLowerCase() === 'x-request-id')
+        .map((h) => h.value);
+    const app = await request.get('/api/health', { headers: { 'X-Request-Id': 'e2e-993' } });
+    expect(ids(app)).toEqual(['e2e-993']);
+    // Refused by nginx in front of the location, without Authorization: the app never sees it.
+    const gateway = await request.post('/api/chapters/images', { data: 'x' });
+    expect(gateway.status()).toBe(401);
+    expect(ids(gateway)).toEqual([expect.stringMatching(/^[0-9a-f]{32}$/)]);
   },
 );

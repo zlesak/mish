@@ -13,6 +13,8 @@ export interface ErrorViewProps {
   hint?: ReactNode;
   /** The failed request, for the code of the fault. */
   error?: unknown;
+  /** The code of a fault the application reported itself. */
+  code?: string | undefined;
   /** Shown at a remote's mount point instead of the remote (RUM route = the mount point). */
   atMountPoint?: boolean;
   /** See ShellPage. */
@@ -42,6 +44,7 @@ export function ErrorView({
   text,
   hint,
   error,
+  code,
   atMountPoint,
   saysSignInOutage,
   children,
@@ -54,7 +57,7 @@ export function ErrorView({
       atMountPoint={atMountPoint}
       saysSignInOutage={saysSignInOutage}
       sceneContent={(heading) => (
-        <ErrorLayout kind={kind} heading={heading} text={text} actions={children} error={error}>
+        <ErrorLayout kind={kind} heading={heading} text={text} actions={children} error={error} code={code}>
           {hint ? <p className={actions.hint}>{hint}</p> : null}
         </ErrorLayout>
       )}
