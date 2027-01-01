@@ -113,6 +113,8 @@
     "description": "⟦Póópíš přóó šťůďěěňťý⟧",
     "chapters": "⟦Káápíťóólý š ťíímťó móóďělěěm⟧",
     "allChapters": "⟦Všěěčhňý káápíťóólý š ťíímťó móóďělěěm ({count})⟧",
+    "quizzes": "⟦Kvíížý š ťíímťó móóďělěěm⟧",
+    "quizzesShown": "⟦Žóóbřážěěňó přvňííčh {shown} kvíížů ž {count}.⟧",
     "usage": {
       "title": "⟦Kďěě šě móóďěl póóůžíívá⟧",
       "none": "⟦Móóďěl žááťím ňěěpóůůžíváá žáďňáá kápííťóláá áňíí kvíž.⟧",

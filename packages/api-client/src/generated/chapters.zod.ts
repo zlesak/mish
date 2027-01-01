@@ -167,7 +167,9 @@ export const ListChaptersQueryParams = zod.object({
     .string()
     .max(listChaptersQueryModelNameMax)
     .optional()
-    .describe('Část názvu modelu, který kapitola musí obsahovat. Nejvýš 200 znaků (#414).'),
+    .describe(
+      'Část názvu modelu, který kapitola musí obsahovat. Nejvýš 200 znaků (#414). Platí všechny odpovídající\nmodely, ať je jich kolik chce: výpis i `total` jsou úplné.\n',
+    ),
   hasIssues: zod
     .boolean()
     .optional()
