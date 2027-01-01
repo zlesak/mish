@@ -34,6 +34,7 @@ import { AttemptsService } from './attempts.service';
 import { AttemptLoader, QuizResultsLoader, QuizTakeLoader, ResultDetailLoader, ResultLoader } from './loaders';
 import type { QuizForAttempt } from './ports';
 import { ResultScope } from './result-scope';
+import { resultStudentsQuerySchema, ResultStudentsService } from './result-students';
 import { resultListQuerySchema, ResultsService } from './results.service';
 
 /** Query parameters: 400 REQUEST_INVALID naming the parameter (after authorization, like the body). */
@@ -159,7 +160,21 @@ export class ResultsController {
   constructor(
     private readonly results: ResultsService,
     private readonly scope: ResultScope,
+    private readonly students: ResultStudentsService,
   ) {}
+
+  /** The attempts of listQuizResults grouped by student (#1000): the same permission and filter. */
+  @Get('students')
+  @Operation('listQuizResultStudents', { filter: true })
+  async byStudent(
+    @Query() raw: Record<string, unknown>,
+    @ListFilter() filter: PendingFilter,
+    @CurrentPrincipal() principal: Principal,
+  ) {
+    const query = parseQuery(resultStudentsQuerySchema, raw);
+    const students = await this.scope.studentsOf(query, principal, 'listQuizResultStudents');
+    return this.students.list(query, filter, principal, students);
+  }
 
   /** The guard has applied the results permission (step 1); the group / course filter is decided here (PV-5, R87). */
   @Get()

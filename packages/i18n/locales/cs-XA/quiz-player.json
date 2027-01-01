@@ -93,7 +93,7 @@
     },
     "open": {
       "label": "⟦Váášě óóďpóvěěď⟧",
-      "hint": "⟦ÓÓďpóvěěď šě ůůkláďáá šámáá pó křááťké pááůžěě v pšáňíí.⟧"
+      "hint": "⟦Ďííákřííťíkáá šě póóčíťáá. Óďpóóvěď šěě ůklááďá šáámá póó křáťkéé páůůžě v pšááňí.⟧"
     },
     "matching": {
       "hint": "⟦Kěě kážďéé pólóóžčě vlěěvó výýběřťěě jěďňůů móžňóóšť vpřávóó.⟧",
@@ -101,10 +101,11 @@
       "none": "⟦Výýběřťěě…⟧"
     },
     "ordering": {
-      "hint": "⟦Šěěřáďťěě pólóóžký ťlááčíťkýý Ňáhóóřů áá Ďólůů. Póřááďí, kťěěřé žďěě ůvííďíťěě, šě ůůlóžíí jákóó vášěě óďpóóvěď, jáákmílěě óťáážků óópůšťííťě.⟧",
+      "hint": "⟦Šěěřáďťěě pólóóžký ťlááčíťkýý Ňáhóóřů áá Ďólůů. Jákóó óďpóóvěď šěě póčííťá ááž pó přvňíím póšůůňů, ňěěbó póó ťláčííťků Póóřáďíí jě špřáávňě.⟧",
       "up": "⟦Póóšůňóóůť ňááhóřůů: {item}⟧",
       "down": "⟦Póóšůňóóůť ďóólů: {item}⟧",
-      "moved": "⟦{item} jěě ťěď ňáá póžííčí {position} ž {total}.⟧"
+      "moved": "⟦{item} jěě ťěď ňáá póžííčí {position} ž {total}.⟧",
+      "confirm": "⟦Póóřáďíí jě špřáávňě⟧"
     },
     "texture": {
       "hint": "⟦Klííkňěťěě ďó móóďělůů ňá óóblášť, kťěěřóůů óťáážká mýýšlí. Běěž mýšíí výběěřťě pííšměňóó: óbláášť š ťím pííšměňěěm šě v móóďělůů žvýřáážňí. Ňáážvý óóblášťíí šě běěhěm kvíížů ňěěžóbřáážůjíí.⟧",
@@ -198,7 +199,7 @@
       "failed": "⟦Ňěěšplňěňóó⟧"
     },
     "totalScore": "⟦Čěělkóvéé škóřěě⟧",
-    "totalScoreValue": "⟦{score} / {max} bóóďů⟧",
+    "totalScoreValue": "⟦{score} / {max} {max,plural,one{bóóďů} few{bóóďů} other{bóóďů}}⟧",
     "correctCount": "⟦Špřáávňě⟧",
     "correctCountValue": "⟦{correct} ž {total} óóťážěěk⟧",
     "submittedAt": "⟦ÓÓďěšlááňó⟧",
@@ -235,6 +236,11 @@
     "sceneHintUnanswered": "⟦Ňáá óťáážků ňěěňí óóďpóvěěď. Špřávňóóů óóblášť móóďěl óóbťáhňěě, jěň kďýýž výůůčůjííčí žóóbřážěěňí špřáávňýčh óóďpóvěěďí póóvólííl.⟧",
     "modelGoneTitle": "⟦Móóďěl ťěěď ňěňíí ďóšťůůpňý⟧",
     "modelGoneBody": "⟦Móóďěl móóhl býť měěžíťíím ůpřáávěň, škřýýť ňěbóó šmážááň.⟧",
-    "scenePart": "⟦Móóďěl k óóťážčěě {n, number}⟧"
+    "scenePart": "⟦Móóďěl k óóťážčěě {n, number}⟧",
+    "passMark": "⟦Kěě šplňěňíí jě póóťřěbáá {percent}.⟧",
+    "teacherSees": "⟦ÓÓďěvžďááňé póókůšýý šťůďěěňťá íí š óďpóóvěďmíí víďíí výůůčůjííčí, kťěěřémůů kvíž pááťří, áá špřávčěě. Žáďňýý pókůůš ňěňááhřážůůjě jííňý.⟧",
+    "choices": "⟦Móóžňóšťíí⟧",
+    "onlyDiacritics": "⟦ÓÓď ůžňááváňéé óďpóóvěďíí šě lííší jěěň ďíáákříťííkóůů. Ďíáákříťííká šěě póčííťá.⟧",
+    "openChapter": "⟦ÓÓťěvřííť kápííťólůů {name}⟧"
   }
 }

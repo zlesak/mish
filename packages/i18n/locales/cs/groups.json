@@ -6,7 +6,7 @@
     "retry": "Zkusit znovu",
     "listLabel": "Skupiny",
     "meta": {
-      "members": "Členové"
+      "members": "{count, plural, one {# člen} few {# členové} other {# členů}}"
     },
     "source": {
       "manual": "Ruční",
@@ -110,7 +110,7 @@
       "empty": "Skupina zatím nemá žádné členy. Přidejte je hledáním, nebo jim dejte kód pro zápis.",
       "emptySynced": "Členové přicházejí z Moodlu, zatím tu žádný není.",
       "unnamed": "Smazaný uživatel",
-      "login": "login {login}",
+      "login": "přihlašovací jméno {login}",
       "remove": "Odebrat",
       "removeLabel": "Odebrat ze skupiny: {name}",
       "removed": "Člen je odebrán.",
@@ -124,7 +124,7 @@
     },
     "add": {
       "title": "Přidat studenty",
-      "label": "Hledat studenta podle jména nebo loginu",
+      "label": "Hledat studenta podle jména nebo přihlašovacího jména",
       "help": "Hledat jde od 3 znaků, najdou se jen studenti, kteří se už aspoň jednou přihlásili. Ostatní se zapíší kódem.",
       "short": "Zadejte aspoň 3 znaky.",
       "searching": "Hledám",

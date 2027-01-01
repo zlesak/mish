@@ -117,6 +117,20 @@ describe('teacher overview: blocks (NAV-005)', () => {
     expect(screen.getByRole('main').firstElementChild).toBe(offer);
   });
 
+  it('on a phone the offer is under the h1', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query === '(width < 48rem)',
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }));
+    renderDashboard();
+    const h1 = await screen.findByRole('heading', { level: 1 });
+    const offer = screen.getByRole('region', { name: i18n.t('tour:offer.title') });
+    expect(h1.compareDocumentPosition(offer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    vi.unstubAllGlobals();
+    vi.stubGlobal('fetch', api.spy);
+  });
+
   it('"Moje koncepty": own drafts of chapters and quizzes, asked with the caller’s own id (never someone else’s drafts)', async () => {
     chapters = (u) => (isDraft(u) ? json(page([chapter('c1', 'Svaly stehna', { state: 'draft' })])) : json(page([])));
     quizzes = (u) =>

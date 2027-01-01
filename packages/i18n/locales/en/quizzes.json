@@ -39,7 +39,6 @@
       "draft": "Draft"
     },
     "timed": "{minutes, number} min",
-    "lastResult": "Last time {percent}",
     "findings": "{count, plural, one {# finding to check} other {# findings to check}}",
     "meta": {
       "chapter": "Chapter:",
@@ -92,7 +91,9 @@
         "to": "Updated to {date}",
         "issues": "With findings to check"
       }
-    }
+    },
+    "lastPassed": "Last passed, {percent}",
+    "lastFailed": "Last not passed, {percent}"
   },
   "detail": {
     "title": "Quiz",
@@ -107,8 +108,6 @@
       "timeLimit": "Time limit",
       "timeLimitValue": "{minutes, plural, one {# minute} other {# minutes}}",
       "noLimit": "No limit",
-      "questions": "Questions",
-      "points": "Total points",
       "chapter": "Chapter",
       "noChapter": "Not linked to a chapter",
       "attempts": "Attempts",
@@ -121,7 +120,9 @@
       "no": "no",
       "author": "Author",
       "created": "Created",
-      "updated": "Updated"
+      "updated": "Updated",
+      "pass": "To pass",
+      "passValue": "at least {percent}"
     },
     "start": {
       "button": "Start the quiz",
@@ -135,11 +136,11 @@
     },
     "last": {
       "title": "Last result",
-      "score": "{score, number} / {max, number} points · {percent}",
+      "score": "{score, number} / {max, plural, one {# point} other {# points}} · {percent}",
       "expired": "submitted after time ran out",
       "link": "Show the result",
       "all": "All results",
-      "none": "You have not taken this quiz yet.",
+      "none": "You have not submitted an attempt yet.",
       "error": "The last result could not be loaded"
     },
     "teacher": {
@@ -235,6 +236,14 @@
       "offline": "You are offline, so nothing was sent. Try again once you are connected.",
       "earlier": "Your earlier try already changed the owner: it is now {owner}. To choose somebody else, confirm the change again.",
       "conflict": "Someone else changed this content in the meantime. The current version is loaded, confirm the change again."
+    },
+    "facts": {
+      "questions": "{count, plural, one {# question} other {# questions}}",
+      "time": "{minutes, plural, one {# minute} other {# minutes}}",
+      "noTime": "no time limit",
+      "attemptsUnlimited": "unlimited attempts",
+      "attemptsUsed": "{used, number} used",
+      "points": "{count, plural, one {# point} other {# points}}"
     }
   },
   "attempt": {

@@ -46,7 +46,7 @@
   },
   "check": {
     "title": "Kontrola",
-    "summary": "{errors, plural, =0 {Bez chyb} one {# chyba brání uložení} few {# chyby brání uložení} other {# chyb brání uložení}} · {warnings, plural, =0 {bez omezení publikování} one {# věc brání publikování} few {# věci brání publikování} other {# věcí brání publikování}}",
+    "summary": "{errors, plural, =0 {Bez chyb} one {# chyba brání uložení} few {# chyby brání uložení} other {# chyb brání uložení}} · {warnings, plural, =0 {publikovat jde} one {# věc brání publikování} few {# věci brání publikování} other {# věcí brání publikování}}",
     "hint": "Dokud jsou tu chyby, kvíz nejde uložit. To, co brání jen publikování, nebrání uložení konceptu.",
     "goTo": "Ukázat",
     "checkingModels": "Kontroluji modely otázek s označením na modelu…",
@@ -123,7 +123,8 @@
       "legend": "Po odeslání kvízu",
       "label": "Ukázat studentům správné odpovědi",
       "hint": "Výchozí je vypnuto: student uvidí jen svou odpověď a jestli byla správně. Zapněte, pokud kvíz slouží k procvičování, ne ke zkoušení. Student, který kvíz odevzdal, může správné odpovědi předat spolužákům. Název oblasti, kterou student u otázky na modelu sám vybral, uvidí vždy, název správné oblasti jen se správnými odpověďmi."
-    }
+    },
+    "passNote": "Kvíz je splněný od {percent} bodů. Hranice je u všech kvízů stejná."
   },
   "questions": {
     "title": "Otázky",

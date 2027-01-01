@@ -10,6 +10,7 @@ import { QuizOwnersConsumer } from './owners.consumer';
 import { QuizzesForAssessment } from './ports';
 import { AssessmentPublicApi, AssessmentPublicApiImpl } from './public-api';
 import { ResultScope } from './result-scope';
+import { ResultStudentsService } from './result-students';
 import { ResultsService } from './results.service';
 import { AttemptSnapshotFilesModule } from './snapshot-files';
 import { ASSESSMENT_CLOCK, type Clock } from './time';
@@ -29,6 +30,7 @@ import { ASSESSMENT_CLOCK, type Clock } from './time';
     AttemptsService,
     ResultsService,
     ResultScope,
+    ResultStudentsService,
     QuizOwnersConsumer,
     QuizTakeLoader,
     AttemptLoader,

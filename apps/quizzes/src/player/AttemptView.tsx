@@ -24,7 +24,7 @@ import { AUTO_SUBMIT_AT_SECONDS, Countdown, playerClock } from './countdown';
 import { pendingPresses, leftPages, Submission, type SubmissionPage, type SubmissionState } from './submission';
 import { QuizTimer } from './TimeLeft';
 import { useProblemText } from './problem';
-import { QuestionInput, shownOrder } from './questions';
+import { QuestionInput } from './questions';
 import { AnswerSaver, type SaveStatus } from './saves';
 import { isExpired, notCounted, type AttemptQueue, type QueuedAnswers } from './localQueue';
 import { useTypeLabel } from './labels';
@@ -294,30 +294,6 @@ export function AttemptView({
     if (queued) saver.restore(queued);
   }, [saver, queued]);
 
-  /**
-   * ASM-026 (#250): an ordering question is answered when the student has opened it and leaves it (another question,
-   * the summary, the submission – automatic too): the order shown is saved as the answer then, unless it is the answer
-   * already. A question never opened stays unanswered. Leaving by the submission keeps it as a draft (`send` false):
-   * the submission carries it, and a save of its own could reach the server after the submission closed the attempt
-   * and show "submitted elsewhere" (DEVCR-quiz-empty NIT-1).
-   */
-  const leaveStep = useCallback(
-    (send = true) => {
-      const q = initial.questions[stepRef.current];
-      if (q?.type !== 'ORDERING' || finishedRef.current) return;
-      const answer = saver.answer(q.questionId);
-      const order = shownOrder(q, answer);
-      const same =
-        answer?.type === 'ORDERING' &&
-        answer.order.length === order.length &&
-        answer.order.every((id, i) => id === order[i]);
-      if (same) return;
-      if (send) saver.set(q.questionId, { type: 'ORDERING', order });
-      else saver.draft(q.questionId, { type: 'ORDERING', order });
-    },
-    [initial.questions, saver],
-  );
-
   const uncountedOf = useCallback(
     // Past deadline + 15 s the server closed the attempt from its saved answers and dropped these (ASM-063): the ones
     // its result does not hold were not counted.
@@ -333,7 +309,7 @@ export function AttemptView({
     [numbersOf],
   );
 
-  /** A draft kept for the submission (the ordering step left by it, NIT-1) is saved after a failed one. */
+  /** A draft on the question shown (an open answer being typed) is saved after a failed submission. */
   const flushStep = useCallback(() => {
     const left = initial.questions[stepRef.current];
     if (left) saver.flush(left.questionId);
@@ -434,12 +410,11 @@ export function AttemptView({
   const submit = useCallback(
     (auto: boolean) => {
       if (finishedRef.current) return;
-      leaveStep(false);
       // Handed in now: that it was not, no longer holds.
       setStale((shown) => (shown === 'held' ? 'loaded' : shown === 'replaced' ? 'gaveWay' : shown));
       join(Submission.create(initial.attemptId, auto));
     },
-    [initial.attemptId, join, leaveStep],
+    [initial.attemptId, join],
   );
   // A press hands in only what was seen (#716): answers another window stored meanwhile are shown first. A read that
   // fails or takes long changes nothing – the submission says what is wrong.
@@ -701,7 +676,6 @@ export function AttemptView({
   const timeWarning = countdown.hasLimit ? { up: warningUp, speak: warned === 'full', onFullscreen } : null;
 
   const goTo = (index: number) => {
-    if (index !== stepRef.current) leaveStep();
     stepRef.current = index;
     focusStepRef.current = true;
     setStep(index);

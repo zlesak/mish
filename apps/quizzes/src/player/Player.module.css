@@ -88,6 +88,87 @@
   cursor: pointer;
 }
 
+.stepNumber,
+.stepMark {
+  line-height: 1;
+}
+
+.step[data-outcome] {
+  align-content: center;
+  gap: var(--mish-space-1);
+}
+
+.choices {
+  display: grid;
+  gap: var(--mish-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.choice {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mish-space-2);
+  align-items: center;
+  padding: var(--mish-space-2) var(--mish-space-3);
+  border: var(--mish-border-width) solid var(--mish-color-border);
+  border-radius: var(--mish-radius-sm);
+  overflow-wrap: anywhere;
+}
+
+.choice > span:first-child {
+  flex: 1 1 10rem;
+}
+
+.choice[data-chosen] {
+  border: var(--mish-border-width-strong) solid var(--mish-color-navy);
+  background: var(--mish-color-surface-tint);
+}
+
+.choice[data-right] {
+  border: var(--mish-border-width-strong) solid var(--mish-color-success);
+}
+
+.cellLabel {
+  display: none;
+}
+
+/* #1000: on a phone a matching pair is a block, so that no word breaks in a narrow column. */
+@media screen and (width < 30rem) {
+  .stacked thead {
+    position: absolute;
+    clip-path: inset(50%);
+    block-size: var(--mish-border-width);
+    overflow: hidden;
+  }
+
+  .stacked,
+  .stacked tbody,
+  .stacked tr,
+  .stacked th,
+  .stacked td {
+    display: block;
+  }
+
+  .stacked tr {
+    padding-block: var(--mish-space-2);
+    border-block-start: var(--mish-border-width) solid var(--mish-color-border);
+  }
+
+  .stacked th,
+  .stacked td {
+    padding-block: var(--mish-space-1);
+    border: 0;
+  }
+
+  .cellLabel {
+    display: block;
+    color: var(--mish-color-ink-muted);
+    font-size: var(--mish-text-small-size);
+  }
+}
+
 .step[data-done] {
   border-color: var(--mish-color-navy);
   background: var(--mish-color-navy);
@@ -125,6 +206,9 @@
   border: var(--mish-border-width) solid var(--mish-color-border);
   border-radius: var(--mish-radius-md);
   background: var(--mish-color-surface);
+
+  --scroll-cover: var(--mish-color-surface);
+
   grid-template-columns: minmax(0, 1fr);
 }
 
@@ -184,6 +268,10 @@ fieldset.card {
   background: var(--mish-color-surface-tint);
   color: var(--mish-color-ink);
   font-weight: var(--mish-font-weight-semibold);
+}
+
+.chosenTag {
+  border: var(--mish-border-width) solid var(--mish-color-navy);
 }
 
 .tag[data-tone='done'],

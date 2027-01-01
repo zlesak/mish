@@ -444,6 +444,8 @@ describe('creating a quiz (#90)', () => {
     const points = field(t('card.points')) as HTMLInputElement;
     // maxLength 3 used to cut a pasted "1000" to a valid "100" without a word; the field now keeps all four digits.
     expect(Number(points.getAttribute('maxlength'))).toBeGreaterThanOrEqual(4);
+    // #1000: the editor says the limit to pass.
+    expect(screen.getByText(t('basics.passNote', { percent: '60 %' }))).toBeTruthy();
     for (const label of [t('basics.timeLimit'), t('basics.maxAttempts')]) {
       const input = screen.getByRole('textbox', {
         name: new RegExp(`^${label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`),

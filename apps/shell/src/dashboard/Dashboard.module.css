@@ -187,15 +187,100 @@
   grid-column: 2;
 }
 
-@media (width <= 37.5rem) {
-  .item {
-    grid-template-columns: minmax(0, 1fr);
+/* What only a phone shows. */
+.row.phoneOnly {
+  display: none;
+}
+
+/*
+ * A phone: a shorter overview. A block has three rows and the link to all of them (a running attempt always stays), and
+ * the whole row leads on: the row's one link, drawn as an arrow, covers it. The chapter to go on with keeps its button.
+ */
+@media screen and (width < 48rem) {
+  .grid {
+    gap: var(--mish-space-2);
   }
 
-  .act {
-    grid-row: auto;
-    grid-column: 1;
-    justify-self: start;
+  .grid .panel {
+    gap: var(--mish-space-1);
+    min-block-size: 7rem;
+    padding-block: var(--mish-space-2);
+  }
+
+  .grid .panel:not(.quiet) {
+    padding-inline: var(--mish-space-3);
+  }
+
+  .grid .quiet {
+    min-block-size: 0;
+  }
+
+  .grid .list > li:nth-child(n + 4):not([data-keep]) {
+    display: none;
+  }
+
+  .grid .item {
+    position: relative;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0 var(--mish-space-2);
+    padding-block: var(--mish-space-1);
+    min-block-size: var(--mish-size-target-min);
+  }
+
+  .grid .more,
+  .grid .row > a {
+    display: inline-flex;
+    align-items: center;
+    min-block-size: var(--mish-size-target-min);
+  }
+
+  .grid .act a {
+    min-inline-size: var(--mish-size-target-min);
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--mish-color-navy);
+    font-size: 0;
+  }
+
+  .grid .act a::before {
+    content: '';
+    inline-size: 0.6rem;
+    block-size: 0.6rem;
+    border-block-start: var(--mish-focus-width) solid;
+    border-inline-end: var(--mish-focus-width) solid;
+    rotate: 45deg;
+  }
+
+  .grid .act a::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+  }
+
+  .grid .act a:focus-visible {
+    outline-color: transparent;
+  }
+
+  .grid .act a:focus-visible::after {
+    outline: var(--mish-focus-width) solid var(--mish-color-focus);
+    outline-offset: calc(-1 * var(--mish-focus-width));
+  }
+
+  .grid .first {
+    gap: var(--mish-space-2);
+    padding-block-end: var(--mish-space-2);
+  }
+
+  .grid .act {
+    grid-row: 1 / span 2;
+    grid-column: 2;
+    justify-self: end;
+  }
+
+  .grid .row.phoneOnly {
+    display: flex;
+    column-gap: var(--mish-space-4);
   }
 }
 
@@ -308,13 +393,13 @@
 @media (width <= 37.5rem) {
   .panel:has(.specimen) {
     padding-inline-start: var(--mish-space-6);
-    padding-block-start: calc(9rem + var(--mish-space-4));
+    padding-block-start: calc(5rem + var(--mish-space-3));
   }
 
   .specimen {
     inset-block: 0 auto;
     inline-size: 100%;
-    block-size: 9rem;
+    block-size: 5rem;
     border-start-end-radius: calc(var(--mish-radius-lg) - var(--mish-border-width-strong));
     border-end-start-radius: 0;
   }

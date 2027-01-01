@@ -88,7 +88,7 @@
       "unknownStudent": "neznámý student",
       "submitted": "Odesláno:",
       "score": "Skóre:",
-      "scoreValue": "{score, number} / {max, number} bodů",
+      "scoreValue": "{score, number} / {max, number} {max, plural, one {bodu} few {bodů} other {bodů}}",
       "attempt": "Pokus:",
       "chapter": "Kapitola:",
       "noChapter": "Není vázáno na kapitolu",
@@ -213,5 +213,41 @@
       "notEnough": "Zatím málo dat: porovnání se ukáže, až bude v obou skupinách aspoň 5 studentů.",
       "noChapter": "Kvíz nemá kapitolu, nemá se s čím porovnávat."
     }
+  },
+  "students": {
+    "title": "Studenti",
+    "heading": "Studenti: {name}",
+    "loading": "Načítám studenty",
+    "error": "Studenty se nepodařilo načíst",
+    "label": "Hledání a řazení studentů",
+    "search": "Hledat studenta",
+    "searchPlaceholder": "Jméno studenta",
+    "count": "{count, plural, =0 {Žádný student} one {# student} few {# studenti} other {# studentů}}",
+    "note": "Jeden řádek na studenta, jen pokusy studentů. Žádný pokus nenahrazuje jiný.",
+    "caption": "Výsledky kvízu po studentech",
+    "student": "Student",
+    "last": "Poslední",
+    "best": "Nejlepší",
+    "attempts": "Pokusů",
+    "submitted": "Odesláno",
+    "attemptList": "Pokusy studenta {name}",
+    "attempt": "Pokus {number, number}",
+    "more": "Všechny pokusy ve výpisu výsledků",
+    "sort": {
+      "label": "Řadit",
+      "userName": "Podle jména",
+      "lastSubmitted": "Naposledy odevzdané",
+      "bestPercentage": "Nejlepší výsledek",
+      "lastPercentage": "Poslední výsledek"
+    },
+    "empty": {
+      "title": "Zatím žádný student",
+      "text": "Tabulka se naplní po prvním odevzdaném pokusu studenta. Vidíte jen studenty kvízů, které vlastníte."
+    },
+    "noMatch": {
+      "title": "Žádný student neodpovídá hledání",
+      "text": "Zkuste jiné jméno nebo hledání zrušte."
+    },
+    "clear": "Zrušit hledání"
   }
 }

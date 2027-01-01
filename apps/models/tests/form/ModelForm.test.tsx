@@ -198,6 +198,14 @@ const openList = async () => {
   if (toggle.getAttribute('aria-expanded') === 'false') await userEvent.click(toggle);
 };
 
+describe('the bar of an empty form', () => {
+  it('counts no files while there is none', async () => {
+    render(remote(i18n, '/models/new'));
+    const bar = await screen.findByRole('region', { name: t('form.bar') });
+    expect(bar.textContent).not.toContain(t('form.files', { count: 0, size: '' }).replace(/ · $/, ''));
+  });
+});
+
 describe("#993: someone else's model", () => {
   it('is the card of a whole-page state, its title the h1, with the way back to the model', async () => {
     server = { ...server, ownerId: 'dana-sub' };

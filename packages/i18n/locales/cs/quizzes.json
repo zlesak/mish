@@ -39,7 +39,6 @@
       "draft": "Koncept"
     },
     "timed": "{minutes, number} min",
-    "lastResult": "Naposledy {percent}",
     "findings": "{count, plural, one {# nález ke kontrole} few {# nálezy ke kontrole} other {# nálezů ke kontrole}}",
     "meta": {
       "chapter": "Kapitola:",
@@ -92,7 +91,9 @@
         "to": "Upraveno do {date}",
         "issues": "S nálezy ke kontrole"
       }
-    }
+    },
+    "lastPassed": "Naposledy splněno, {percent}",
+    "lastFailed": "Naposledy nesplněno, {percent}"
   },
   "detail": {
     "title": "Kvíz",
@@ -107,8 +108,6 @@
       "timeLimit": "Časový limit",
       "timeLimitValue": "{minutes, plural, one {# minuta} few {# minuty} other {# minut}}",
       "noLimit": "Bez limitu",
-      "questions": "Otázek",
-      "points": "Bodů celkem",
       "chapter": "Kapitola",
       "noChapter": "Není vázáno na kapitolu",
       "attempts": "Počet pokusů",
@@ -121,7 +120,9 @@
       "no": "ne",
       "author": "Autor",
       "created": "Vytvořeno",
-      "updated": "Aktualizováno"
+      "updated": "Aktualizováno",
+      "pass": "Splnění",
+      "passValue": "od {percent}"
     },
     "start": {
       "button": "Spustit kvíz",
@@ -135,11 +136,11 @@
     },
     "last": {
       "title": "Poslední výsledek",
-      "score": "{score, number} / {max, number} bodů · {percent}",
+      "score": "{score, number} / {max, number} {max, plural, one {bodu} few {bodů} other {bodů}} · {percent}",
       "expired": "odesláno po vypršení času",
       "link": "Zobrazit výsledek",
       "all": "Všechny výsledky",
-      "none": "Kvíz jste zatím nepsali.",
+      "none": "Zatím nemáte odeslaný pokus.",
       "error": "Poslední výsledek se nepodařilo načíst"
     },
     "teacher": {
@@ -235,6 +236,14 @@
       "offline": "Jste offline, takže se nic neodeslalo. Zkuste to po připojení.",
       "earlier": "Vlastníka už změnil váš předchozí pokus: teď je to {owner}. Chcete-li určit někoho jiného, potvrďte změnu znovu.",
       "conflict": "Obsah mezitím upravil někdo jiný. Aktuální verze je načtená, potvrďte změnu znovu."
+    },
+    "facts": {
+      "questions": "{count, plural, one {# otázka} few {# otázky} other {# otázek}}",
+      "time": "{minutes, plural, one {# minuta} few {# minuty} other {# minut}}",
+      "noTime": "bez časového limitu",
+      "attemptsUnlimited": "bez omezení pokusů",
+      "attemptsUsed": "využito {used, number}",
+      "points": "{count, plural, one {# bod} few {# body} other {# bodů}}"
     }
   },
   "attempt": {

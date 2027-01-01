@@ -21,7 +21,7 @@ import {
   type Group,
   type GroupInput,
 } from '@mish/api-client/courses';
-import { useFormat, useTranslation } from '@mish/i18n';
+import { useTranslation } from '@mish/i18n';
 import { LeaveGuardDialog, useIsOpen, useLeaveGuard } from '@mish/ui/leave-guard';
 import type { RemoteAppProps } from '@mish/mf-config/contract';
 import { Button, linkButtonClass } from '@mish/ui/button';
@@ -55,7 +55,6 @@ export function GroupListPage(props: RemoteAppProps) {
 
 function Listing({ Page, basePath }: RemoteAppProps) {
   const { t } = useTranslation('groups');
-  const format = useFormat();
   const problemText = useProblemText();
   const viewer = useViewer();
   const navigate = useNavigate();
@@ -332,7 +331,7 @@ function Listing({ Page, basePath }: RemoteAppProps) {
                     />,
                   ]}
                   description={group.description}
-                  meta={[{ label: t('list.meta.members'), value: format.number(group.memberCount ?? 0) }]}
+                  meta={[{ value: t('list.meta.members', { count: group.memberCount ?? 0 }) }]}
                 />
               ))}
             </EntityList>
