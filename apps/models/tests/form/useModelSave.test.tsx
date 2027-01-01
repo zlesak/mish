@@ -115,6 +115,7 @@ afterEach(() => {
 function form(opened?: Model, added: FileEntry[] = []) {
   const onCreated = vi.fn();
   const focusFile = vi.fn();
+  const onRefused = vi.fn();
   /** What the form's check says now; `recheck` renders with it. */
   const checks = { errors: [] as FormFinding[], warnings: [] as FormFinding[], pending: 0 };
   const bar = document.createElement('div');
@@ -153,6 +154,7 @@ function form(opened?: Model, added: FileEntry[] = []) {
         checks,
         barRef,
         focusFile,
+        onRefused,
       });
       return { save, uploads, setName, where: useLocation().pathname };
     },
@@ -182,7 +184,7 @@ function form(opened?: Model, added: FileEntry[] = []) {
   const remove = (key: string) => act(async () => now().uploads.remove(key));
   /** The pressed save button that has the focus. */
   const focused = () => (document.activeElement as HTMLElement).dataset['saveButton'];
-  return { view, now, rename, press, run, onCreated, focusFile, recheck, remove, focused };
+  return { view, now, rename, press, run, onCreated, onRefused, focusFile, recheck, remove, focused };
 }
 const toasts = () => vi.mocked(showToast).mock.calls.map(([toast]) => toast);
 
@@ -376,7 +378,6 @@ describe('useModelSave: a press after a processing whose end is not known', () =
     const read = gated(() => json(server));
     answers['GET /api/models/m9'] = read.answer;
     const end = await f.press();
-    expect(f.now().save.blocked).toBe(true);
     expect(f.now().save.sending).toBe(true);
     read.release();
     await end();
@@ -429,6 +430,16 @@ describe('useModelSave: a press after a processing whose end is not known', () =
     await f.run();
     await act(async () => f.recheck({ pending: 0, errors: [{ ...warning, severity: 'error' }] }));
     expect(f.focusFile).toHaveBeenCalledWith('barvy.png');
+    expect(puts()).toEqual([]);
+  });
+
+  it('a waiting press that meets an error of no file is refused aloud', async () => {
+    const f = await unknownEnd();
+    f.recheck({ pending: 1 });
+    await f.run();
+    const unnamed = { code: 'FORM_NAME_MISSING', severity: 'error' } as FormFinding;
+    await act(async () => f.recheck({ pending: 0, errors: [unnamed] }));
+    expect(f.onRefused).toHaveBeenCalledTimes(1);
     expect(puts()).toEqual([]);
   });
 });

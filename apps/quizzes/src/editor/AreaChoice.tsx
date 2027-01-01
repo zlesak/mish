@@ -163,7 +163,7 @@ export function AreaChoice({ pointer, areas, value, onChange, errorMessage, said
       {chosen ? (
         <div>
           <Button
-            variant="secondary"
+            variant="quiet"
             onPress={() => {
               inputRef.current?.focus();
               onChange('');

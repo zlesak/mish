@@ -30,11 +30,6 @@
   outline-offset: var(--mish-focus-offset);
 }
 
-.danger {
-  color: var(--mish-color-danger);
-  font-weight: var(--mish-font-weight-semibold);
-}
-
 .panel {
   display: grid;
   gap: var(--mish-space-3);
@@ -447,16 +442,6 @@
     /* Scrolled to with the focus, the buttons come with it. */
     scroll-margin-block-end: 6rem;
   }
-}
-
-/* A reason in the bar why saving is blocked: a link to the field it names. */
-.findingLink {
-  color: inherit;
-}
-
-.dialogList {
-  margin: 0 0 var(--mish-space-3);
-  padding-inline-start: var(--mish-space-4);
 }
 
 .visuallyHidden {

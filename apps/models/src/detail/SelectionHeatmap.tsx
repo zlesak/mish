@@ -70,7 +70,7 @@ export default function SelectionHeatmap({ model }: { model: Model }) {
       </h2>
       <p className={styles.intro}>{t('heatmap.intro')}</p>
       <div className={styles.controls}>
-        <Button variant="secondary" aria-pressed={on} onPress={() => setOn((v) => !v)}>
+        <Button variant="quiet" aria-pressed={on} onPress={() => setOn((v) => !v)}>
           {t('heatmap.show')}
         </Button>
         {on && textures.length > 1 ? (

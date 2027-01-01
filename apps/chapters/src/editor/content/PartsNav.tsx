@@ -33,7 +33,12 @@ export function usePartNames(parts: readonly Part[]) {
   };
 }
 
-export function PartsList({ parts, current, actions }: PartsProps & { actions: PartsActions }) {
+export function PartsList({
+  parts,
+  current,
+  actions,
+  faulty,
+}: PartsProps & { actions: PartsActions; faulty?: ReadonlySet<string> | undefined }) {
   const { t } = useTranslation('chapters');
   const { titled, title, name } = usePartNames(parts);
   // Narrow windows show the list only when asked (editor.css).
@@ -85,6 +90,9 @@ export function PartsList({ parts, current, actions }: PartsProps & { actions: P
                 }}
               >
                 {name(part)}
+                {faulty?.has(part.key) ? (
+                  <span role="img" aria-label={t('editor.models.faulty')} className="mish-parts-fault" />
+                ) : null}
               </button>
               {part.key === current && part.key !== '' ? (
                 <div className="mish-parts-actions">
@@ -136,7 +144,7 @@ export function PartsList({ parts, current, actions }: PartsProps & { actions: P
         </ol>
         <div className="mish-parts-actions">
           <Button
-            variant="secondary"
+            variant="quiet"
             onPress={() => {
               setOpen(false);
               actions.add();
@@ -177,7 +185,7 @@ export function PartsSteps({ parts, current, onOpen }: PartsProps & { onOpen: (p
     const label = part ? name(part) : '';
     return (
       <Button
-        variant="secondary"
+        variant="quiet"
         data-step={by}
         isDisabled={!part}
         {...(part ? { 'aria-label': names[by < 0 ? 0 : 1](label) } : null)}

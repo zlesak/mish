@@ -407,17 +407,13 @@
   outline-offset: var(--mish-focus-offset);
 }
 
-/* Editing by subchapter (CH-060, parts.ts): the choice of the two ways, the list, and the hidden blocks. */
-.mish-editor-view {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--mish-space-1);
-}
+/* Editing by subchapter (CH-060, parts.ts): the list, and the hidden blocks. */
 
-.mish-editor-view > button[aria-pressed='true'] {
-  background: var(--mish-color-surface-sunken);
-  border-block-end: var(--mish-border-width-strong) solid var(--mish-color-navy);
-  font-weight: var(--mish-font-weight-semibold);
+/* A subchapter that holds what refused the last save. */
+.mish-parts-fault::after {
+  content: '\2297';
+  margin-inline-start: var(--mish-space-2);
+  color: var(--mish-color-danger);
 }
 
 .mish-parts {

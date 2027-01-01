@@ -740,14 +740,14 @@
   }
 }
 
-/* Folded: the orientation icon alone, 2.5rem, in the stage's corner. */
+/* Folded: the orientation icon alone, the size of a button, in the stage's corner. */
 .viewCube[data-open='false'] .cubeCorner {
   position: static;
 }
 
 .viewCube[data-open='false'] .cubeToggle.cubeToggle {
-  min-inline-size: 2.5rem;
-  min-block-size: 2.5rem;
+  min-inline-size: var(--mish-size-control);
+  min-block-size: var(--mish-size-control);
   border-radius: var(--mish-radius-md);
   box-shadow: var(--mish-shadow-raised);
 }

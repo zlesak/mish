@@ -4,8 +4,6 @@ import { MAX_SEARCH_TEXT, shortenQuery } from '@mish/api-client';
 import type { ListQuizResultStudentsParams } from '@mish/api-client/assessment';
 import { pageOf } from '@mish/remote-kit/listing';
 
-export { pageOf } from '@mish/remote-kit/listing';
-
 export const PAGE_SIZE = 20;
 
 /** Names A to Z; the latest and the highest first. */

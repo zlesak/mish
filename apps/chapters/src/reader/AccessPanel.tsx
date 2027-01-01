@@ -173,7 +173,7 @@ export default function AccessPanel({ chapter }: { chapter: Chapter }) {
                   </div>
                   {isRemovable(grant) ? (
                     <Button
-                      variant="secondary"
+                      variant="quiet"
                       aria-label={t('remove.label', { target: labelOf(grant) })}
                       onPress={() => setRemoving(grant)}
                     >
@@ -190,7 +190,7 @@ export default function AccessPanel({ chapter }: { chapter: Chapter }) {
       <div className={styles.toolbar}>
         <Button
           id="access-add"
-          variant="secondary"
+          variant="quiet"
           aria-expanded={adding}
           aria-controls="access-form"
           onPress={() => setAdding(!adding)}

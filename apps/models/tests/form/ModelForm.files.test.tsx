@@ -230,11 +230,18 @@ const glb = (images: number) => {
   return new File([bytes], 'femur.glb');
 };
 
+/** The findings are listed only when asked (CH-059). */
+const openList = async () => {
+  const toggle = await screen.findByRole('button', { name: t('check.list') });
+  if (toggle.getAttribute('aria-expanded') === 'false') await userEvent.click(toggle);
+};
+
 describe('#241 main texture, preview and "Přejít na soubor"', () => {
   it('the first image is the main one until the teacher chooses another; the tree sent follows the choice', async () => {
     const user = await uploadFemur();
     expect((mainRadio('femur.1001-parts1.jpg') as HTMLInputElement).checked).toBe(true);
     // The CSV of the (wrong) main texture is an error with a link to its file.
+    await openList();
     expect(
       screen.getByText(t('check.UNPLACED_CSV_FOR_MAIN_TEXTURE', { file: 'femur.1001-parts1.csv' }), { exact: false }),
     ).toBeTruthy();
@@ -289,6 +296,7 @@ describe('#241 main texture, preview and "Přejít na soubor"', () => {
 
   it('"Přejít na soubor" focuses the row of the file and marks it', async () => {
     const user = await uploadFemur();
+    await openList();
     const link = screen.getAllByRole('link', { name: t('check.goToFile') })[0]!;
     await user.click(link);
     const row = within(screen.getByRole('list', { name: t('form.group.areas') }))
@@ -388,7 +396,8 @@ describe('#244 editing keeps the stored files', () => {
     await waitFor(() =>
       expect(screen.getByRole('list', { name: t('form.group.model') }).textContent).not.toContain('femur.obj'),
     );
-    expect(screen.getAllByText(t('check.FORM_MODEL_MISSING'), { exact: false }).length).toBeGreaterThan(0);
+    // Only not filled in now (CH-059): a word in the line of what is left.
+    expect(screen.getByRole('button', { name: t('check.todo.file') })).toBeTruthy();
   });
 
   it('a stored texture is removed at once (no dialog); its CSV texture becoming the main one is an error to fix', async () => {
@@ -396,14 +405,14 @@ describe('#244 editing keeps the stored files', () => {
     await user.click(removeButton('Povrch'));
     expect(screen.queryByRole('alertdialog')).toBeNull();
     expect(screen.getByRole('list', { name: t('form.group.textures') }).textContent).not.toContain('Povrch');
+    await openList();
     expect(
       screen.getAllByText(t('check.UNPLACED_CSV_FOR_MAIN_TEXTURE', { file: 'femur.1001-parts1.csv' }), { exact: false })
         .length,
     ).toBeGreaterThan(0);
-    expect(
-      screen.getByRole('button', { name: t('form.save') }).hasAttribute('disabled') ||
-        screen.getByRole('button', { name: t('form.save') }).getAttribute('aria-disabled') === 'true',
-    ).toBe(true);
+    await user.click(screen.getByRole('button', { name: t('form.save') }));
+    expect(screen.getByRole('alert').textContent).toContain(t('form.blocked'));
+    expect(sent('PUT', '/api/models/m9')).toHaveLength(0);
   });
 
   it('a picture of areas with the name of a stored one offers to replace it; the areas file stays with it', async () => {
@@ -623,6 +632,7 @@ describe('#244 editing keeps the stored files', () => {
     await screen.findByRole('textbox', { name: t('form.name') });
     expect(await screen.findByText(t('check.recognisedStored', { count: 2 }))).toBeTruthy();
     // #1001: a model without an orientation is said to lack it, as a note that is neither an error nor a warning.
+    await openList();
     const note = screen.getByText(t('check.noOrientation')).closest('li')!;
     expect(note.textContent).toContain(t('check.info'));
     expect(screen.queryByText(t('check.recognised', { type: 'GLB', count: 0 }))).toBeNull();
@@ -1077,9 +1087,13 @@ describe('a save that leaves the form open, or ends unknown', () => {
     });
     await pressSave(user);
     await user.clear(screen.getByRole('textbox', { name: t('form.name') }));
-    release();
-    await waitFor(() => expect(screen.queryByText(t('form.saveUnknown.text'))).toBeNull());
-    await new Promise((resolve) => setTimeout(resolve, 300));
+    // Inside act: the refusal takes the focus, which user-event's listeners meet with an act() of their own.
+    await act(async () => {
+      release();
+      await new Promise((resolve) => setTimeout(resolve, 300));
+    });
+    expect(screen.queryByText(t('form.saveUnknown.text'))).toBeNull();
+    expect(screen.getByText(t('form.blocked'))).toBeTruthy();
     expect(puts()).toHaveLength(1);
   });
 
@@ -1585,8 +1599,10 @@ describe('a picked file that is still being checked (#732)', () => {
     const { user } = await pick('velka.jpg');
     expect(removeButton('velka.jpg')).toBeTruthy();
     expect(screen.getByText(t('file.status.checking'))).toBeTruthy();
-    expect(save().disabled).toBe(true);
-    expect((screen.getByRole('button', { name: t('form.publish') }) as HTMLButtonElement).disabled).toBe(true);
+    // Pressing says why not; nothing is sent.
+    await user.click(save());
+    expect(await screen.findByRole('alert')).toBeTruthy();
+    expect(sent('PUT', '/api/models/m9')).toHaveLength(0);
     // Only the file is unsaved once the name is back.
     await user.type(screen.getByRole('textbox', { name: t('form.name') }), '{Backspace}');
     expect(reloadAsks()).toBe(true);
@@ -1723,6 +1739,7 @@ describe('removing a model file the form took: asked unless the server refused i
     await pickModel();
     await screen.findByText(t('file.status.interrupted'));
     const reason = problemMessage(i18n, { code: 'INTERNAL_ERROR' });
+    await openList();
     expect(screen.getByText(t('check.FILE_FAILED', { file: 'femur.obj', reason }))).toBeTruthy();
     expect(screen.queryByText(t('check.FILE_INTERRUPTED', { file: 'femur.obj' }))).toBeNull();
   });
@@ -1735,6 +1752,7 @@ describe('removing a model file the form took: asked unless the server refused i
     await screen.findByText(t('file.status.interrupted'));
     const reason = t('file.tooSlow');
     expect(screen.getByText(reason)).toBeTruthy();
+    await openList();
     expect(screen.getByText(t('check.FILE_FAILED', { file: 'femur.obj', reason }))).toBeTruthy();
     expect(screen.getByRole('button', { name: (n) => n.startsWith(t('file.retry')) })).toBeTruthy();
   });
@@ -2055,6 +2073,7 @@ describe('#921 a file added under the name of a refused or failed one takes its 
     await screen.findByText(t('file.status.rejected'));
     const errors = () => screen.getAllByText(t('check.error'));
     const own = () => [rowOf('textures', 'Povrch.jpg').textContent, errors().length];
+    await openList();
     expect(own()).toEqual([expect.not.stringContaining(t('file.isMain')), 1]);
     await user.upload(fileInput(), new File([], 'Povrch.jpg'));
     await waitFor(() => expect(names('invalid')).toEqual(['Povrch.jpg']));

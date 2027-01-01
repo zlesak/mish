@@ -499,11 +499,18 @@ test('a finding opens its subchapter', tags, async ({ page }) => {
   await openEditor(page, `/chapters/${own.id}/edit`);
   await byPart(page).click();
   await choose(page, row(3));
-  // Subchapter 1 has no model of its own: "Assign" goes to it.
-  await page.getByRole('button', { name: t.check.assign }).first().click();
+  // Subchapter 1 has no model of its own: "Assign" goes to it. The list of the check opens only when asked, and of
+  // several findings of one kind it may show the group only.
+  const panel = page.getByRole('region', { name: t.check.title, exact: true });
+  await panel.getByRole('button', { name: t.check.list }).click();
+  const group = panel.getByRole('button', { name: /podkapitola bez modelu/ });
+  if ((await group.count()) > 0 && (await group.getAttribute('aria-expanded')) === 'false') await group.click();
+  await panel.getByRole('button', { name: t.check.assign }).first().click();
   await expect(line(page, 'Hlavice nese')).toBeVisible();
   await expect(line(page, 'Dva hrboly.')).toBeHidden();
-  await expect(page.locator('[data-row="e1"]')).toBeVisible();
+  const its = page.locator('[data-row="e1"]');
+  await expect(its).toBeInViewport();
+  await expect(its).toBeFocused();
 });
 
 test('a version conflict: the current version loads and the way of editing stays', tags, async ({ page }) => {

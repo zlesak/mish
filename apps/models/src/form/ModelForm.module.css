@@ -3,16 +3,6 @@
   color: var(--mish-color-navy);
 }
 
-.barErrors {
-  color: var(--mish-color-danger);
-  font-weight: var(--mish-text-body-strong-weight);
-}
-
-.barWarnings {
-  color: var(--mish-color-warning);
-  font-weight: var(--mish-text-body-strong-weight);
-}
-
 .barHint {
   flex-basis: 100%;
   margin: 0;

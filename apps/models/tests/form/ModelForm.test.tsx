@@ -192,6 +192,12 @@ beforeAll(async () => {
 }, 60_000);
 
 // #676: signing out asks every form before it drops anything.
+/** The findings are listed only when asked (CH-059). */
+const openList = async () => {
+  const toggle = await screen.findByRole('button', { name: t('check.list') });
+  if (toggle.getAttribute('aria-expanded') === 'false') await userEvent.click(toggle);
+};
+
 describe('the bar of an empty form', () => {
   it('counts no files while there is none', async () => {
     render(remote(i18n, '/models/new'));
@@ -502,6 +508,7 @@ describe('the colour check of areas (#43): warnings in Kontrola and before publi
       name: 'Hlavice',
       texture: 'parts1',
     });
+    await openList();
     expect(await screen.findByText(text)).toBeTruthy();
     expect(GreenMaskWorker.requests).toHaveLength(1);
     expect(GreenMaskWorker.requests[0]).toMatchObject({ width: 64, height: 64 });
@@ -526,6 +533,7 @@ describe('a colour of several areas (MOD-043)', () => {
     const advice = t('check.CSV_COLOR_DUPLICATE_ADVICE');
     const names = 'Hlavice; Krček';
     const text = t('check.CSV_COLOR_DUPLICATE', { file: 'parts1.csv', color: '#ff0000', names, advice });
+    await openList();
     expect(await screen.findByText(text)).toBeTruthy();
     await user.click(screen.getByRole('button', { name: t('form.saveDraft') }));
     expect(calls('POST', '/api/models')).toBe(0);
@@ -554,6 +562,7 @@ describe('a refused areas file (#909)', () => {
     expect(screen.queryByText(missing())).toBeNull();
     const user = userEvent.setup();
     await user.click(screen.getByRole('button', { name: new RegExp(`^${t('file.remove')}\\s*parts1\\.csv$`) }));
+    await openList();
     expect(await screen.findByText(missing())).toBeTruthy();
   });
 
@@ -2773,5 +2782,78 @@ describe('the browser’s Back leaving the model form', () => {
     await user.click(await screen.findByRole('button', { name: t('form.leave.leave') }));
     await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/models'));
     expect(window.location.pathname).toBe('/models');
+  });
+});
+
+describe('the quiet check of the form (#994)', () => {
+  const panel = () => within(screen.getByRole('region', { name: t('check.title') }));
+
+  it('a new form says neutrally what is left; a refused save lists it by the buttons and marks the name', async () => {
+    const user = userEvent.setup();
+    render(remote(i18n, '/models/new'));
+    const name = await screen.findByRole('textbox', { name: t('form.name') });
+    const left = `${t('check.remaining')} ${t('check.todo.name')}, ${t('check.todo.file')}`;
+    expect(panel().getByRole('status').textContent).toBe(left);
+    expect(panel().queryByRole('button', { name: t('check.list') })).toBeNull();
+    expect(name.getAttribute('aria-invalid')).toBeNull();
+    await user.click(panel().getByRole('button', { name: t('check.todo.name') }));
+    expect(document.activeElement).toBe(name);
+
+    const save = screen.getByRole<HTMLButtonElement>('button', { name: t('form.saveDraft') });
+    expect(save.disabled).toBe(false);
+    await user.click(save);
+    const alert = screen.getByRole('alert');
+    expect(alert.textContent).toContain(t('form.blocked'));
+    expect(document.activeElement?.contains(alert)).toBe(true);
+    expect(within(alert).getByRole('button', { name: t('check.FORM_MODEL_MISSING') })).toBeTruthy();
+    expect(name.getAttribute('aria-invalid')).toBe('true');
+    expect(calls('POST', '/api/models')).toBe(0);
+
+    await user.click(within(alert).getByRole('button', { name: t('check.FORM_NAME_MISSING') }));
+    expect(document.activeElement).toBe(name);
+  });
+
+  /** The upload of the next file ends when the returned function is called. */
+  function heldUpload() {
+    const real = vi.mocked(uploadFile).getMockImplementation()!;
+    let end!: () => void;
+    vi.mocked(uploadFile).mockImplementationOnce(
+      (...args) => new Promise((done, failed) => (end = () => void real(...args).then(done, failed))),
+    );
+    return () => act(async () => end());
+  }
+  async function namedWithFile() {
+    const user = userEvent.setup();
+    render(remote(i18n, '/models/new'));
+    await user.type(await screen.findByRole('textbox', { name: t('form.name') }), 'n');
+    await user.upload(document.querySelector<HTMLInputElement>('input[type="file"]')!, objWithUv());
+    return user;
+  }
+
+  it('a file on its way is said neutrally, not counted as an error', async () => {
+    heldUpload();
+    await namedWithFile();
+    expect(await panel().findByText(t('check.waiting'))).toBeTruthy();
+    expect(panel().getByRole('status').textContent).not.toContain(t('form.checkSummary', { errors: 1, warnings: 0 }));
+  });
+
+  it('the refusal of a save during an upload goes away with it; the keyboard goes back to the pressed button', async () => {
+    const end = heldUpload();
+    const user = await namedWithFile();
+    const draft = screen.getByRole('button', { name: t('form.saveDraft') });
+    await user.click(draft);
+    expect(document.activeElement!.contains(screen.getByRole('alert'))).toBe(true);
+    await end();
+    await waitFor(() => expect(screen.queryByText(t('form.blocked'))).toBeNull());
+    expect(document.activeElement).toBe(draft);
+  });
+
+  it('with errors the line of the check says only the errors', () => {
+    expect(t('form.checkSummary', { errors: 2, warnings: 0 })).toBe('2 chyby brání uložení');
+  });
+
+  it('a model without a texture is said in words', () => {
+    expect(t('check.recognised', { type: 'OBJ', count: 0 })).toBe('Model rozpoznán: OBJ bez textury');
+    expect(t('check.recognised', { type: 'OBJ', count: 2 })).toBe('Model rozpoznán: OBJ s 2 texturami');
   });
 });

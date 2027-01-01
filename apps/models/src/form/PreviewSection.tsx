@@ -54,7 +54,7 @@ export function PreviewSection({
       {previewAvailable ? (
         <KeepFocus fallbackRef={previewHeadingRef}>
           <Button
-            variant="secondary"
+            variant="quiet"
             aria-expanded={previewOpen}
             onPress={() => {
               setPreviewSeen(true);

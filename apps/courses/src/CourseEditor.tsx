@@ -684,7 +684,7 @@ function EditorForm({
         {course?.id ? (
           <div className={`${styles.actions} ${styles.apart}`}>
             <Button
-              variant="secondary"
+              variant="quiet"
               onPress={() => {
                 setDeleteError('');
                 setDeleting(true);

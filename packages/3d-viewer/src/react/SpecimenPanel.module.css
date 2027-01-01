@@ -31,7 +31,6 @@
   align-items: center;
   gap: var(--mish-space-2);
   min-inline-size: 0;
-  min-block-size: var(--mish-size-target-min);
   pointer-events: auto;
 }
 

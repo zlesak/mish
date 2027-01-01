@@ -595,7 +595,8 @@ export function formFindings({
   const live = entries.filter(usable);
   // #244: the stored files are entries too, so a model needs a model file among them – stored or new.
   void hasStoredFiles;
-  if (!modelEntry(live)) errors.push({ code: 'FORM_MODEL_MISSING', severity: 'error' });
+  // A picked file not yet read may be the model.
+  if (!modelEntry(live) && picked.length === 0) errors.push({ code: 'FORM_MODEL_MISSING', severity: 'error' });
   let pending = picked.length;
   for (const { key, file } of picked)
     errors.push({ code: 'FILE_CHECKING', severity: 'error', fileKey: key, fileName: file.name });
@@ -619,6 +620,8 @@ export function formFindings({
     if (entry.status !== 'invalid')
       for (const finding of entry.check.warnings) warnings.push({ ...finding, ...about(entry) });
   }
+  // What depends on other files is judged once none is on its way: the missing one may be the one still coming.
+  if (pending > 0) return { errors, warnings, pending };
   const { tree, unplaced } = buildTree(entries, mode, mainKey);
   for (const { key, reason } of unplaced) {
     const entry = entries.find((e) => e.key === key);

@@ -253,7 +253,13 @@ export function JoinCodeSection({
           </p>
         ) : null}
         <div className={styles.actions}>
-          <Button id={GENERATE_ID} type="submit" isPending={busy} pendingLabel={t('detail.code.generatePending')}>
+          <Button
+            variant="secondary"
+            id={GENERATE_ID}
+            type="submit"
+            isPending={busy}
+            pendingLabel={t('detail.code.generatePending')}
+          >
             {t('detail.code.generate')}
           </Button>
         </div>
@@ -272,7 +278,9 @@ export function JoinCodeSection({
               <Button variant="secondary" onPress={closeIssued}>
                 {t('detail.code.done')}
               </Button>
-              <Button onPress={() => void copy()}>{t('detail.code.copy')}</Button>
+              <Button variant="secondary" onPress={() => void copy()}>
+                {t('detail.code.copy')}
+              </Button>
             </>
           )}
         >

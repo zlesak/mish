@@ -43,6 +43,9 @@ export interface ModelsPanelProps {
   onRemove: (headingId: string) => void;
   /** Editing by subchapter (CH-060): the row of this one only (`''` = the introduction), with the chapter's model. */
   only?: string | undefined;
+  /** After a refused save: the rows that hold what refused it, and whether the chapter's model is missing. */
+  faulty?: ReadonlySet<string> | undefined;
+  mainMissing?: boolean;
 }
 
 /** The row of a subchapter (or of the introduction, `''`), to give it the focus. */
@@ -61,7 +64,10 @@ export function ModelsPanel(props: ModelsPanelProps) {
   const onAreas = useCallback(() => undefined, []);
   const { rows, mainModelId, subchapterModels, nameOf } = props;
 
-  const modelCell = (id: string | undefined, empty: string) =>
+  const fault = (key: string) =>
+    props.faulty?.has(key) ? <span className={styles.lost}>{t('editor.models.faulty')}</span> : null;
+
+  const modelCell = (id: string | undefined, empty: string, tone = styles.muted) =>
     id ? (
       <span className={styles.modelName}>
         <span className={styles.itemName}>{nameOf(id)}</span>
@@ -75,7 +81,7 @@ export function ModelsPanel(props: ModelsPanelProps) {
         </Button>
       </span>
     ) : (
-      <span className={styles.muted}>{empty}</span>
+      <span className={tone}>{empty}</span>
     );
 
   /** "Hlavní oblast" of the model a row shows (CH-050): chosen, lost with its model, or not there to choose. */
@@ -162,7 +168,11 @@ export function ModelsPanel(props: ModelsPanelProps) {
       <ul className={styles.modelRows}>
         <li className={styles.modelRow} data-row="main">
           <span className={styles.rowTitle}>{t('editor.models.main')}</span>
-          {modelCell(mainModelId ?? undefined, t('editor.models.mainMissing'))}
+          {modelCell(
+            mainModelId ?? undefined,
+            t('editor.models.mainMissing'),
+            props.mainMissing ? styles.lost : styles.muted,
+          )}
           <span className={styles.rowActions}>
             <Button
               variant={mainModelId ? 'quiet' : 'secondary'}
@@ -181,7 +191,9 @@ export function ModelsPanel(props: ModelsPanelProps) {
         </li>
         {props.intro && (props.only ?? '') === '' ? (
           <li id={modelRowId(props.id, '')} className={styles.modelRow} data-row="intro" tabIndex={-1}>
-            <span className={styles.rowTitle}>{t('editor.models.intro')}</span>
+            <span className={styles.rowTitle}>
+              {t('editor.models.intro')} {fault('')}
+            </span>
             <span className={styles.muted}>{t('editor.models.none')}</span>
             {mainArea('', t('editor.models.intro'), mainModelId)}
           </li>
@@ -199,7 +211,9 @@ export function ModelsPanel(props: ModelsPanelProps) {
               data-row={row.id}
               tabIndex={-1}
             >
-              <span className={styles.rowTitle}>{label}</span>
+              <span className={styles.rowTitle}>
+                {label} {fault(row.id)}
+              </span>
               {modelCell(own, t('editor.models.none'))}
               <span className={styles.rowActions}>
                 <Button

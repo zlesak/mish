@@ -43,6 +43,8 @@ const editor: {
   focused: string[];
   focusedLinks: unknown[];
   shownBlocks: string[];
+  /** The real editor says which part it shows a few renders after it was asked: here this many ms. */
+  showLater?: number;
 } = {
   current: { blocks: [] },
   inserted: [],
@@ -79,7 +81,8 @@ vi.mock('../../src/editor/content', () => ({
       lostPictures: () => editor.lost,
       showBlock: (id: string) => {
         editor.shownBlocks.push(id);
-        props.onPartChange(id);
+        if (editor.showLater) window.setTimeout(() => props.onPartChange(id), editor.showLater);
+        else props.onPartChange(id);
       },
       insertAreaLink: (area: unknown) => editor.inserted.push(area),
     }));
@@ -361,6 +364,12 @@ beforeAll(async () => {
   }
 }, 60_000);
 
+/** The check no longer waits for the areas of the models. */
+const areasRead = () => waitFor(() => expect(screen.queryByText(t('editor.check.checkingAreas'))).toBeNull());
+
+/** The findings are listed only when asked (CH-059). */
+const openList = async () => user().click(await screen.findByRole('button', { name: t('editor.check.list') }));
+
 async function openNew() {
   render(remote(i18n, '/chapters/new'));
   await screen.findByRole('heading', { level: 1, name: t('editor.title.create') });
@@ -625,6 +634,7 @@ describe('creating a chapter (#25, #50)', () => {
     await u.click(screen.getByRole('button', { name: t('editor.actions.publish') }));
     expect(sent('POST', '/api/chapters')).toHaveLength(0);
     // Kontrola links to the block, through the adapter, and names the broken link to select there (#390).
+    await openList();
     await u.click(screen.getAllByRole('button', { name: t('editor.check.goTo') })[0]!);
     expect(editor.focused).toEqual(['p1']);
     expect(editor.focusedLinks).toEqual([
@@ -641,6 +651,7 @@ describe('creating a chapter (#25, #50)', () => {
       ],
     });
     const missing = t('editor.findings.INTERNAL_LINK_MISSING', { text: 'kapitola', kind: 'chapter' });
+    await openList();
     expect((await screen.findAllByText(missing)).length).toBeGreaterThan(0);
     expect(screen.queryByText(t('editor.findings.INTERNAL_LINK_MISSING', { text: 'model', kind: 'model' }))).toBeNull();
     // It is a warning: publishing asks first, saving is not blocked by it.
@@ -713,6 +724,7 @@ describe('editing a chapter', () => {
 
     await type({ blocks: renamed.blocks.filter((b) => b.id !== 's2' && b.id !== 'p2') });
     const warning = t('editor.findings.SUBCHAPTER_MODEL_ORPHANED', { title: 'Diafýza', model: 'Holenní kost' });
+    await openList();
     await waitFor(() => expect(screen.getAllByText(warning).length).toBeGreaterThanOrEqual(2));
     await user().click(screen.getByRole('button', { name: t('editor.actions.publish') }));
     const dialog = await screen.findByRole('dialog', { name: t('editor.publishDialog.title') });
@@ -730,6 +742,7 @@ describe('editing a chapter', () => {
     await waitFor(() => expect(within(panelRow('s2')).getByText('Holenní kost')).toBeTruthy());
     await type({ blocks: threeSubchapters().blocks.filter((b) => b.id !== 's2' && b.id !== 'p2') });
     const warning = t('editor.findings.SUBCHAPTER_MODEL_ORPHANED', { title: 'Tělo kosti', model: 'Holenní kost' });
+    await openList();
     await waitFor(() => expect(screen.getAllByText(warning).length).toBeGreaterThanOrEqual(2));
     await user().click(screen.getByRole('button', { name: t('editor.actions.savePublished') }));
     const dialog = await screen.findByRole('alertdialog', { name: t('editor.publishDialog.title') });
@@ -797,6 +810,7 @@ describe('editing a chapter', () => {
     await user().click(
       within(panelRow('s1')).getByRole('button', { name: new RegExp(`^${t('editor.models.remove')}`) }),
     );
+    await openList();
     await waitFor(() => expect(screen.getAllByText(missing).length).toBeGreaterThan(0));
   });
 
@@ -2114,7 +2128,7 @@ describe('a save or publish that ends after the author left the editor (#574)', 
     // A record the next editor's purge leaves alone: only the end of the save takes it away.
     await drafts.store!.put('alice-sub:chapter:c1', { baseVersion: 3, savedAt: Date.now(), body: {} });
     // The models' names are read: a save before that is refused as not checked yet.
-    await screen.findByText(t('editor.check.areasOk'));
+    await areasRead();
     await user().click(
       screen.getByRole('button', { name: t(publish ? 'editor.actions.publish' : 'editor.actions.saveDraft') }),
     );
@@ -2235,7 +2249,7 @@ describe('a save or publish that ends after the author left the editor (#574)', 
         expect(nameField().value).toBe('Stehenní kost moje');
 
         const saved = stored!['version'];
-        await screen.findByText(t('editor.check.areasOk'));
+        await areasRead();
         await user().click(screen.getByRole('button', { name: t('editor.actions.saveDraft') }));
         expect(await screen.findByRole('alertdialog', { name: t('editor.conflict.title') })).toBeTruthy();
         expect(sent('PUT', '/api/chapters/c1').at(-1)!.body).toMatchObject({ version: 3 });
@@ -2279,7 +2293,7 @@ describe('a save that fails after the author left the editor (#584)', () => {
 
   const save = async () => {
     await openStored({ subchapterModels: [], modelIds: ['femur'], content: { blocks: [p('p1', 'Text.')] } });
-    await screen.findByText(t('editor.check.areasOk'));
+    await areasRead();
     await user().type(nameField(), ' nově');
     await user().click(screen.getByRole('button', { name: t('editor.actions.saveDraft') }));
   };
@@ -2397,7 +2411,7 @@ describe('#815: the notice of what blocks a save takes the focus once it is on t
 
   it('refused by the check of the editor', async () => {
     await openStored({ subchapterModels: [], modelIds: ['femur'], content: { blocks: [p('p1', 'Text.')] } });
-    await screen.findByText(t('editor.check.areasOk'));
+    await areasRead();
     await user().clear(screen.getByRole('textbox', { name: new RegExp(t('editor.basics.name')) }));
     await saveAndLook();
     expect(sent('PUT', '/api/chapters/c1')).toHaveLength(0);
@@ -2405,7 +2419,7 @@ describe('#815: the notice of what blocks a save takes the focus once it is on t
 
   it('and again when the next press is refused', async () => {
     await openStored({ subchapterModels: [], modelIds: ['femur'], content: { blocks: [p('p1', 'Text.')] } });
-    await screen.findByText(t('editor.check.areasOk'));
+    await areasRead();
     const name = screen.getByRole('textbox', { name: new RegExp(t('editor.basics.name')) });
     await user().clear(name);
     await saveAndLook();
@@ -2417,7 +2431,7 @@ describe('#815: the notice of what blocks a save takes the focus once it is on t
   /** A press that the check refuses, with the frames held back: they run only when the test says so. */
   async function refusedWithFramesHeld() {
     await openStored({ subchapterModels: [], modelIds: ['femur'], content: { blocks: [p('p1', 'Text.')] } });
-    await screen.findByText(t('editor.check.areasOk'));
+    await areasRead();
     await user().clear(screen.getByRole('textbox', { name: new RegExp(t('editor.basics.name')) }));
     const waiting = new Map<number, FrameRequestCallback>();
     let next = 0;
@@ -2453,7 +2467,7 @@ describe('#815: the notice of what blocks a save takes the focus once it is on t
         : usual(input, init),
     );
     await openStored({ subchapterModels: [], modelIds: ['femur'], content: { blocks: [p('p1', 'Text.')] } });
-    await screen.findByText(t('editor.check.areasOk'));
+    await areasRead();
     await saveAndLook();
   });
 });
@@ -2488,7 +2502,7 @@ describe('what the editor says after a publish that did not end well', () => {
   const open = (chapter: Record<string, unknown> = {}) =>
     openStored({ subchapterModels: [], modelIds: ['femur'], content: { blocks: [p('p1', 'Text.')] }, ...chapter });
   async function publish() {
-    await screen.findByText(t('editor.check.areasOk'));
+    await areasRead();
     await user().click(screen.getByRole('button', { name: t('editor.actions.publish') }));
     const dialog = await screen.findByRole('dialog', { name: t('editor.publishDialog.titlePlain') });
     await within(dialog).findByText(i18n.t('access:publish.quizzes'));
@@ -2583,7 +2597,7 @@ describe('what the editor says after a publish that did not end well', () => {
     await u.type(nameField(), 'Nová');
     await pickModel(t('editor.models.chooseOf', { row: t('editor.models.main') }), 'Stehenní kost');
     await type({ blocks: [p('p1', 'Text.')] });
-    await screen.findByText(t('editor.check.areasOk'));
+    await areasRead();
     await u.click(screen.getByRole('button', { name: t('editor.actions.publish') }));
     const dialog = await screen.findByRole('dialog', { name: t('editor.publishDialog.titlePlain') });
     await within(dialog).findByText(i18n.t('access:publish.quizzes'));
@@ -2675,7 +2689,7 @@ describe('what the editor says after a publish that did not end well', () => {
     writesConflict();
     await open();
     await user().type(nameField(), ' moje');
-    await screen.findByText(t('editor.check.areasOk'));
+    await areasRead();
     await saveDraft();
     const dialog = await conflictDialog();
     expect(dialog.textContent).toContain(t('editor.conflict.lostNote'));
@@ -2817,7 +2831,7 @@ describe('what the editor says after a publish that did not end well', () => {
     const ta = (key: string, options: Record<string, unknown> = {}) => i18n.t(`access:${key}`, options);
     async function publishForGroup() {
       const u = user();
-      await screen.findByText(t('editor.check.areasOk'));
+      await areasRead();
       await u.click(screen.getByRole('button', { name: t('editor.actions.publish') }));
       const dialog = await screen.findByRole('dialog', { name: t('editor.publishDialog.titlePlain') });
       await u.click(await within(dialog).findByRole('button', { name: new RegExp(ta('publish.audience')) }));
@@ -2830,7 +2844,7 @@ describe('what the editor says after a publish that did not end well', () => {
       await u.click(within(dialog).getByRole('button', { name: t('editor.publishDialog.confirmPlain') }));
     }
     async function theGroupIsStillChosen() {
-      await screen.findByText(t('editor.check.areasOk'));
+      await areasRead();
       await user().click(screen.getByRole('button', { name: t('editor.actions.publish') }));
       const dialog = await screen.findByRole('dialog', { name: t('editor.publishDialog.titlePlain') });
       const chosen = await within(dialog).findByRole('list', { name: ta('publish.chosen') });
@@ -3148,7 +3162,7 @@ describe('text typed while a save runs, and a save without an answer (#590, #583
   const plain = { subchapterModels: [], modelIds: ['femur'], content: { blocks: [p('p1', 'Text.')] } };
   const open = async () => {
     await openStored(plain);
-    await screen.findByText(t('editor.check.areasOk'));
+    await areasRead();
   };
   const hold = () => {
     let release!: () => void;
@@ -3212,7 +3226,7 @@ describe('text typed while a save runs, and a save without an answer (#590, #583
     await user().type(nameField(), 'Nová');
     await type({ blocks: [p('p1', 'Text.')] });
     await pickModel(t('editor.models.chooseOf', { row: t('editor.models.main') }), 'Stehenní kost');
-    await screen.findByText(t('editor.check.areasOk'));
+    await areasRead();
     const answer = hold();
     await start();
     await waitFor(() => expect(sent('POST', '/api/chapters')).toHaveLength(1));
@@ -3404,7 +3418,7 @@ describe('a new chapter under the shell’s router', () => {
     await user().type(nameField(), 'Nová');
     await type({ blocks: [p('p1', 'Text.')] });
     await pickModel(t('editor.models.chooseOf', { row: t('editor.models.main') }), 'Stehenní kost');
-    await screen.findByText(t('editor.check.areasOk'));
+    await areasRead();
     let release!: () => void;
     gate = new Promise((resolve) => (release = resolve));
     await user().click(screen.getByRole('button', { name: t('editor.actions.saveDraft') }));
@@ -3504,7 +3518,7 @@ describe('a chapter left while its save runs, and what is said after a save (#59
   };
   const open = async () => {
     await openStored({ subchapterModels: [], modelIds: ['femur'], content: { blocks: [p('p1', 'Text.')] } });
-    await screen.findByText(t('editor.check.areasOk'));
+    await areasRead();
   };
 
   it('a new chapter: the typed text belongs to it, not to "new"', async () => {
@@ -3512,7 +3526,7 @@ describe('a chapter left while its save runs, and what is said after a save (#59
     await user().type(nameField(), 'Nová');
     await type({ blocks: [p('p1', 'Text.')] });
     await pickModel(t('editor.models.chooseOf', { row: t('editor.models.main') }), 'Stehenní kost');
-    await screen.findByText(t('editor.check.areasOk'));
+    await areasRead();
     const answer = hold();
     await press('editor.actions.saveDraft');
     await waitFor(() => expect(sent('POST', '/api/chapters')).toHaveLength(1));
@@ -3590,7 +3604,7 @@ describe('a chapter deleted between its save and its publish is said to be gone'
     const u = user();
     if (id === 'c1') {
       await openStored({ subchapterModels: [], modelIds: ['femur'], content: { blocks: [p('p1', 'Text.')] } });
-      await screen.findByText(t('editor.check.areasOk'));
+      await areasRead();
     } else {
       await openNew();
       await u.type(nameField(), 'Nová');
@@ -3622,7 +3636,7 @@ describe('a chapter deleted between its save and its publish is said to be gone'
       return problem(404, 'NOT_FOUND');
     });
     await openStored({ subchapterModels: [], modelIds: ['femur'], content: { blocks: [p('p1', 'Text.')] } });
-    await screen.findByText(t('editor.check.areasOk'));
+    await areasRead();
     await user().click(screen.getByRole('button', { name: t('editor.actions.publish') }));
     const dialog = await screen.findByRole('dialog', { name: t('editor.publishDialog.titlePlain') });
     await user().click(within(dialog).getByRole('button', { name: t('editor.publishDialog.confirmPlain') }));
@@ -3750,6 +3764,7 @@ describe('main area of a subchapter (#615, CH-050)', () => {
     await waitFor(() => expect(within(panelRow('s1')).getByText(value())).toBeTruthy());
     await type({ blocks: threeSubchapters().blocks.filter((b) => b.id !== 's1') });
     const warning = t('editor.findings.SUBCHAPTER_MAIN_AREA_ORPHANED', { title: 'Hlavice', area: 'Velký chocholík' });
+    await openList();
     await waitFor(() => expect(screen.getAllByText(warning).length).toBeGreaterThanOrEqual(2));
     await type(threeSubchapters());
     await waitFor(() => expect(within(panelRow('s1')).getByText(value())).toBeTruthy());
@@ -3760,6 +3775,7 @@ describe('main area of a subchapter (#615, CH-050)', () => {
   it('a lost area is named at its row, blocks saving and another can be chosen', async () => {
     await openStored({ mainAreas: [{ headingBlockId: 's1', textureId: 'mask', areaId: 'a-gone' }] });
     const lost = t('editor.findings.MAIN_AREA_MISSING', { place: 'subchapter', title: 'Hlavice' });
+    await openList();
     await waitFor(() => expect(screen.getAllByText(lost).length).toBeGreaterThan(0));
     expect(within(panelRow('s1')).getByText(t('editor.mainArea.lost'))).toBeTruthy();
     // The hint under "Kontrola" names it among what blocks saving.
@@ -3968,6 +3984,7 @@ describe('main area of a subchapter (#615, CH-050)', () => {
     expect(listed(rowName(1, 'Hlavice'))).toBeNull();
     const warning = t('editor.findings.SUBCHAPTER_MAIN_AREA_ORPHANED', { title: 'Hlavice', area: 'Velký chocholík' });
     // One warning, shown in "Kontrola" and in the panel of models.
+    await openList();
     await waitFor(() => expect(screen.getAllByText(new RegExp(warning.slice(0, 30)))).toHaveLength(2));
   }, 30_000);
 
@@ -3983,6 +4000,7 @@ describe('main area of a subchapter (#615, CH-050)', () => {
     await type({ blocks: threeSubchapters().blocks.filter((b) => b.id !== 's1') });
     const warning = t('editor.findings.SUBCHAPTER_MAIN_AREA_ORPHANED', { title: 'Hlavice', area: 'Velký chocholík' });
     // One warning, shown in "Kontrola" and in the panel of models.
+    await openList();
     await waitFor(() => expect(screen.getAllByText(new RegExp(warning.slice(0, 30)))).toHaveLength(2));
   }, 30_000);
 
@@ -4003,6 +4021,7 @@ describe('main area of a subchapter (#615, CH-050)', () => {
     await type({ blocks: threeSubchapters().blocks.slice(2) });
     const warning = t('editor.findings.SUBCHAPTER_MAIN_AREA_ORPHANED', { title: 'Hlavice', area: 'Velký chocholík' });
     // One warning, shown in "Kontrola" and in the panel of models.
+    await openList();
     await waitFor(() => expect(screen.getAllByText(new RegExp(warning.slice(0, 30)))).toHaveLength(2));
     expect(screen.queryByText(new RegExp(t('editor.mainArea.unknown')))).toBeNull();
   }, 30_000);
@@ -4100,6 +4119,7 @@ describe('main area of a subchapter (#615, CH-050)', () => {
     await saveDraft();
     const lost = t('editor.findings.MAIN_AREA_MISSING', { place: 'subchapter', title: 'Hlavice' });
     await waitFor(() => expect(screen.getAllByText(new RegExp(lost)).length).toBeGreaterThan(0));
+    await openList();
     await user().click(screen.getByRole('button', { name: t('editor.check.goTo') }));
     expect(document.activeElement).toBe(panelRow('s1'));
     await change(main(), 'Holenní kost');
@@ -4134,6 +4154,7 @@ describe('main area of a subchapter (#615, CH-050)', () => {
       mainAreas: [{ headingBlockId: 's1', textureId: 'mask', areaId: 'a-gone' }],
     });
     const lost = t('editor.findings.MAIN_AREA_MISSING', { place: 'untitled', title: '' });
+    await openList();
     await waitFor(() => expect(screen.getAllByText(lost).length).toBeGreaterThan(0));
     expect(lost).not.toBe(t('editor.findings.MAIN_AREA_MISSING', { place: 'intro', title: '' }));
   }, 30_000);
@@ -4220,7 +4241,7 @@ describe('the wiring of the editor’s parts (#552)', () => {
     editor.current = { blocks: [p('p1', 'Text v editoru.')] };
     await user().type(nameBox(), 'Nov');
     await pickModel(t('editor.models.chooseOf', { row: t('editor.models.main') }), 'Stehenní kost');
-    await screen.findByText(t('editor.check.areasOk'));
+    await areasRead();
     await press(t('editor.actions.saveDraft'));
     await screen.findByText(t('editor.saveFailed'));
     // As the chapter read back holds it: only its content differs from the form, which was never typed into.
@@ -4315,7 +4336,7 @@ describe('CH-033: a pasted picture that fails while a save waits for it stops th
   const press = (key: string) => user().click(screen.getByRole('button', { name: t(key) }));
   const open = async (chapter: Record<string, unknown> = {}) => {
     await openStored({ subchapterModels: [], modelIds: ['femur'], content: without, ...chapter });
-    await screen.findByText(t('editor.check.areasOk'));
+    await areasRead();
   };
   /** A picture is in the text and on its way; returns what makes its upload fail. */
   async function uploading() {
@@ -4424,71 +4445,70 @@ describe('CH-033: a pasted picture that fails while a save waits for it stops th
   });
 });
 
-describe('a long check (#867)', () => {
-  /** Subchapters without a model of their own: a warning each. */
-  const bare = (n: number) =>
-    Array.from({ length: n }, (_, i) => [h1(`h${i}`, `Část ${i}`), p(`t${i}`, 'Text.')]).flat();
+describe('the quiet check (#994, CH-059)', () => {
   const lost = p('x', `Leží tu ${area('a-gone')}.`);
   const panel = () => within(screen.getByRole('region', { name: t('editor.check.title') }));
   const toggle = () => panel().queryByRole('button', { name: t('editor.check.list') });
-  const expanded = () => toggle()!.getAttribute('aria-expanded');
   const long = (blocks: unknown[]) => openStored({ subchapterModels: [], content: { blocks } });
+  const save = () => user().click(screen.getByRole('button', { name: t('editor.actions.saveDraft') }));
+  const remaining = () => panel().queryByText(new RegExp(`^${t('editor.check.remaining')}`));
 
-  it('starts closed to the counts, the kinds in words and the first error with its link', async () => {
-    await long([lost, ...bare(6)]);
-    await waitFor(() => expect(panel().getByText(/podkapitola bez modelu 6×/)).toBeTruthy());
-    expect(expanded()).toBe('false');
-    expect(panel().getByText(/^odkaz na chybějící oblast, podkapitola bez/)).toBeTruthy();
-    expect(panel().getByRole('status').textContent).toBe(t('editor.check.summary', { errors: 1, warnings: 6 }));
-    expect(panel().getAllByRole('listitem')).toHaveLength(1);
-    await user().click(panel().getByRole('button', { name: t('editor.check.goTo') }));
-    expect(editor.focused).toEqual(['x']);
+  it('a new chapter says neutrally what is left, and each word leads to its field', async () => {
+    await openNew();
+    expect(remaining()!.textContent).toBe(
+      `${t('editor.check.remaining')} ${t('editor.check.todo.name')}, ${t('editor.check.todo.model')}, ${t('editor.check.todo.text')}`,
+    );
+    expect(panel().getByRole('status').textContent).toBe(remaining()!.textContent);
+    expect(toggle()).toBeNull();
+    expect(screen.queryByText(t('editor.findings.CHAPTER_TITLE_EMPTY'))).toBeNull();
+    await user().click(panel().getByRole('button', { name: t('editor.check.todo.name') }));
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole('textbox', { name: new RegExp(t('editor.basics.name')) })),
+    );
   });
 
-  it('a refused save opens the list, and the keyboard goes to the notice as before', async () => {
-    await long([lost, ...bare(6)]);
-    await waitFor(() => expect(expanded()).toBe('false'));
-    await user().click(screen.getByRole('button', { name: t('editor.actions.saveDraft') }));
+  it('a refused save lists every error by the buttons and says it at the text', async () => {
+    await openNew();
+    await save();
     const notice = await screen.findByText(t('editor.blocked.title'));
-    await waitFor(() => expect(expanded()).toBe('true'));
     expect(document.activeElement?.contains(notice)).toBe(true);
-    expect(document.activeElement).not.toBe(document.body);
+    for (const code of ['CHAPTER_TITLE_EMPTY', 'CHAPTER_MAIN_MODEL_MISSING'] as const) {
+      const bar = notice.closest<HTMLElement>('[data-mish-save-bar]')!;
+      expect(within(bar).getByRole('button', { name: t(`editor.findings.${code}`) })).toBeTruthy();
+    }
+    // At the editor itself, beside the list by the buttons.
+    expect(screen.getByText(t('editor.findings.CHAPTER_CONTENT_EMPTY'), { selector: 'p' })).toBeTruthy();
+    expect(remaining()).toBeNull();
+    expect(panel().getByRole('status').textContent).toBe(t('editor.check.summary', { errors: 3, warnings: 0 }));
+  });
+
+  it('marks the subchapter that holds what refused the save', async () => {
+    await long([h1('s1', 'Hlavice'), lost]);
+    expect(screen.queryByRole('img', { name: t('editor.models.faulty') })).toBeNull();
+    expect(within(panelRow('s1')).queryByText(t('editor.models.faulty'))).toBeNull();
+    await save();
+    expect(await screen.findByText(t('editor.blocked.title'))).toBeTruthy();
+    expect(within(panelRow('s1')).getByText(t('editor.models.faulty'))).toBeTruthy();
+  });
+
+  it('is closed to the counts however little there is, and opens only when asked', async () => {
+    await long([lost]);
+    await waitFor(() => expect(toggle()).not.toBeNull());
+    expect(toggle()!.getAttribute('aria-expanded')).toBe('false');
+    expect(panel().getByRole('status').textContent).toBe(t('editor.check.summary', { errors: 1, warnings: 0 }));
+    await save();
+    expect(await screen.findByText(t('editor.blocked.title'))).toBeTruthy();
+    expect(toggle()!.getAttribute('aria-expanded')).toBe('false');
     expect(sent('PUT', '/api/chapters/c1')).toHaveLength(0);
   });
 
-  it('stays as it is while the number crosses the limit under the author’s hands', async () => {
-    await long(bare(2));
-    await type({ blocks: bare(8) });
-    expect(expanded()).toBe('true');
-    expect(panel().getAllByRole('listitem').length).toBeGreaterThanOrEqual(8);
-    await user().click(toggle()!);
-    await type({ blocks: bare(3) });
-    expect(expanded()).toBe('false');
-  });
-
-  it('a finding solved while the list is closed leaves the keyboard on the next one', async () => {
-    const second = p('y', `A ${area('a-gone2')}.`);
-    await long([lost, second, ...bare(6)]);
-    await waitFor(() => expect(expanded()).toBe('false'));
-    const goTo = () => panel().getByRole('button', { name: t('editor.check.goTo') });
-    goTo().focus();
-    await type({ blocks: [second, ...bare(6)] });
-    expect(document.activeElement).toBe(goTo());
-    expect(panel().getByRole('status').textContent).toBe(t('editor.check.summary', { errors: 1, warnings: 6 }));
-  });
-
-  it('waits for the lookups of internal links before it decides how to start', async () => {
-    let answer!: () => void;
-    summaryGate = new Promise<void>((resolve) => (answer = resolve));
-    const gone = ['chapters', 'quizzes', 'models']
-      .map((kind, i) => `<a href="/${kind}/neexistuje${i}">Cíl ${i}</a>`)
-      .join(' ');
-    await long([...bare(4), p('g', gone)]);
-    await waitFor(() => expect(panel().getAllByRole('listitem')).toHaveLength(5));
-    expect(toggle()).toBeNull();
-    await act(async () => answer());
-    await waitFor(() => expect(expanded()).toBe('false'));
-    expect(panel().getByText(/odkaz na chybějící cíl 3×/)).toBeTruthy();
+  it('says all is well in one line, with no list', async () => {
+    await openStored({
+      subchapterModels: ['s1', 's2', 's3'].map((headingBlockId) => ({ headingBlockId, modelId: 'femur' })),
+    });
+    await areasRead();
+    await waitFor(() => expect(toggle()).toBeNull());
+    expect(panel().getByRole('status').textContent).toBe(t('editor.check.summary', { errors: 0, warnings: 0 }));
   });
 
   it('every kind of finding has its words', () => {
@@ -4531,10 +4551,22 @@ describe('editing by subchapter (CH-060)', () => {
     window.localStorage.setItem('mish.chapters.editorByPart', '1');
     await openStored({ subchapterModels: [] });
     await show('s3');
+    await openList();
     const assign = await screen.findAllByRole('button', { name: t('editor.check.assign') });
+    // A frame that comes after the render, as in a browser (this file's frames run at once).
+    vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => window.setTimeout(() => cb(0), 20));
+    editor.showLater = 60;
     await user().click(assign[0]!);
     expect(editor.shownBlocks).toEqual(['s1']);
-    expect(rows()).toEqual(['main', 's1']);
+    await waitFor(() => expect(rows()).toEqual(['main', 's1']));
+    editor.showLater = 0;
+    // At the subchapter's row, not at the whole panel.
+    await waitFor(() => expect((document.activeElement as HTMLElement).dataset['row']).toBe('s1'));
+    vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => (cb(0), 0));
+  });
+
+  it('with errors the line of the check says only the errors', () => {
+    expect(t('editor.check.summary', { errors: 2, warnings: 0 })).toBe('2 chyby brání uložení');
   });
 
   it('keeps the way of editing when the local draft is restored', async () => {
