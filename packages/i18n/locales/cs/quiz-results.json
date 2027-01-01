@@ -98,6 +98,7 @@
     "open": "Otevřít",
     "overviewLink": "Přehled kvízu",
     "note": "Výsledek smazaného kvízu zůstává čitelný; jen nejde kvíz spustit znovu.",
+    "noteAdmin": "Jako správce vidíte výsledky všech kvízů. Výsledek smazaného kvízu zůstává čitelný.",
     "noteTeacher": "Vidíte výsledky kvízů, které právě vlastníte. Výsledek smazaného kvízu zůstává čitelný."
   },
   "overview": {
@@ -127,6 +128,7 @@
       "students": "Studentů",
       "average": "Průměrná úspěšnost"
     },
+    "fewStudents": "Čísla vycházejí jen z {count, plural, one {pokusů jednoho studenta} few {pokusů # studentů} other {pokusů # studentů}}, mohou tedy vypovídat o konkrétním člověku.",
     "studentsLink": "Výsledky jednotlivých studentů",
     "distribution": {
       "title": "Rozložení výsledků",

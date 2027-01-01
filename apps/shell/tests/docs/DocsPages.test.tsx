@@ -1073,3 +1073,23 @@ describe('data that never arrive (#716)', () => {
     vi.useRealTimers();
   });
 });
+
+describe('a guide while the application is in English (#1056)', () => {
+  afterEach(() => i18n.changeLanguage('cs'));
+
+  it.each([
+    ['/help/chapter-find', ['student']],
+    ['/help/chapter-edit', ['teacher']],
+  ])('%s says that the guides are in Czech', async (address, as) => {
+    await i18n.changeLanguage('en');
+    await page(address, as);
+    expect(await screen.findByText(i18n.t('czechOnly', { ns: 'docs', lng: 'en' }))).toBeTruthy();
+    expect(screen.getByText(/in Czech only/)).toBeTruthy();
+  });
+
+  it('says nothing of the kind in Czech', async () => {
+    await page('/help/chapter-find');
+    await screen.findByRole('heading', { level: 1, name: 'Jak najít kapitolu' });
+    expect(screen.queryByText(t('czechOnly'))).toBeNull();
+  });
+});

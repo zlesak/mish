@@ -187,7 +187,9 @@ function Listing({ basePath, teacher, viewer }: { basePath: string; teacher: boo
           ))}
         </ul>
       </ListingBody>
-      <p className={styles.note}>{teacher ? t('results.noteTeacher') : t('results.note')}</p>
+      <p className={styles.note}>
+        {viewer.isAdmin ? t('results.noteAdmin') : teacher ? t('results.noteTeacher') : t('results.note')}
+      </p>
     </>
   );
 }
