@@ -1,14 +1,21 @@
 // @vitest-environment jsdom
 // The overview after sign-in whose code does not load: a message in the page, under the header.
-import { act, render, screen } from '@testing-library/react';
+import { act, cleanup, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
-import { expect, it, vi } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import { createI18n, I18nextProvider } from '@mish/i18n';
 import { paths } from '../../src/paths';
 import { freshAuth, tokensFor } from '../auth';
 
 vi.mock('../../src/dashboard/DashboardPage', () => {
   throw new Error('Loading chunk 3 failed.');
+});
+
+// Nothing of the page may outlive the test's window: what React has scheduled runs first (#994).
+afterEach(async () => {
+  cleanup();
+  await new Promise((resolve) => setTimeout(resolve));
+  vi.unstubAllGlobals();
 });
 
 it('keeps the header and says so', async () => {

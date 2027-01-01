@@ -361,9 +361,9 @@
       "close": "Zavřít"
     },
     "preview": {
-      "note": "Takto kapitolu uvidí studenti. Změny zatím nejsou uložené.",
+      "failed": "Náhled se nepodařilo zobrazit. Text v editoru zůstal.",
+      "unsaved": "změny nejsou uložené",
       "invalid": "Náhled nejde zobrazit, dokud obsah obsahuje blok, který nejde uložit.",
-      "steps": "Podkapitoly náhledu",
       "loading": "Načítám náhled"
     },
     "publishDialog": {
