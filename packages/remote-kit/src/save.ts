@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { isApiError, isUnanswered } from '@mish/api-client';
 import { showToast } from '@mish/ui/toast';
+import type { SaveFailure } from './storeItem';
 
 /** One save of a form at a time: while `run`'s `save` is on its way, another press does nothing. */
 export function useSaveRun() {
@@ -43,6 +44,24 @@ export function warnLeftSave(error: unknown, sent: boolean, texts: LeftSaveTexts
     : isUnanswered(error)
       ? texts.saveUnknown
       : isApiError(error) && error.code === 'VERSION_CONFLICT'
+        ? texts.saveConflict
+        : texts.notSaved;
+  warnLeft(title, description);
+}
+
+/**
+ * The warning of a failed `storeItem` after its form was left. It says no more than `failure` knows: "not saved" only
+ * when nothing was sent or the server said no.
+ */
+export function warnLeftStore(
+  { failure: { known }, sent }: { failure: SaveFailure; sent: boolean },
+  texts: LeftSaveTexts,
+  description: string,
+) {
+  const title =
+    known === 'unknown' || known === 'otherUser'
+      ? texts.saveUnknown
+      : known === 'conflict' && sent
         ? texts.saveConflict
         : texts.notSaved;
   warnLeft(title, description);

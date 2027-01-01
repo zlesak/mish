@@ -77,6 +77,17 @@ describe('useLocalDraft', () => {
     expect(store.data.size).toBe(0);
   });
 
+  /** #1050: the save was pressed on the new item, the answer comes when the form is over the stored one. */
+  it('#1050: clear() of a render before the text moved to its item removes it there too', async () => {
+    const store = createMemoryStore();
+    const { rerender } = render(<Harness store={store} current={{ text: 'a' }} dirty />);
+    const pressed = api;
+    rerender(<Harness store={store} id="c1" server={{ version: 1, updated: null }} current={{ text: 'a' }} dirty />);
+    await waitFor(() => expect(store.data.has('u1:chapter:c1')).toBe(true));
+    act(() => pressed.clear());
+    await waitFor(() => expect([...store.data.keys()]).toEqual([]));
+  });
+
   it('NAV-007: writes nothing without a user id', async () => {
     const store = createMemoryStore();
     render(<Harness store={store} current={{ text: 'a' }} dirty sub={undefined} />);

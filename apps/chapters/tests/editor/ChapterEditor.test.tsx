@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { getAuthClient } from '@mish/auth';
 import { act, cleanup, configure, fireEvent, getConfig, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { focusManager, onlineManager } from '@tanstack/react-query';
@@ -692,6 +693,71 @@ describe('creating a chapter (#25, #50)', () => {
     await waitFor(() => expect(sent('PUT', '/api/chapters/new1')).toHaveLength(1));
     // Under "new" it would be offered there, and saving it would create the chapter again.
     await waitFor(() => expect([...drafts.store!.data.keys()]).toEqual(['alice-sub:chapter:new1']));
+  }, 30_000);
+
+  it.each([
+    ['a create already done, not named', 409, 'REQUEST_ALREADY_DONE', false],
+    ['a repeated create refused for being signed out', 401, 'UNAUTHENTICATED', true],
+  ] as const)(
+    'left, %s: not known (#1050)',
+    async (_, status, code, repeated) => {
+      lostCreates = repeated ? 1 : 0;
+      const usual = fetchSpy.getMockImplementation()!;
+      onTestFinished(() => void fetchSpy.mockImplementation(usual));
+      let release!: () => void;
+      const held = new Promise<void>((resolve) => (release = resolve));
+      let posts = 0;
+      fetchSpy.mockImplementation(async (input, init) => {
+        const path = new URL(String(input), 'https://app').pathname;
+        if (path !== '/api/chapters' || init?.method !== 'POST' || ++posts < (repeated ? 2 : 1))
+          return usual(input, init);
+        await held;
+        return problem(status, code);
+      });
+      const save = () => user().click(screen.getByRole('button', { name: t('editor.actions.saveDraft') }));
+      await openNew();
+      await user().type(screen.getByRole('textbox', { name: new RegExp(t('editor.basics.name')) }), 'Femur');
+      await type(threeSubchapters());
+      await pickModel(t('editor.models.main'), 'Stehenní kost');
+      await save();
+      if (repeated) {
+        await screen.findByRole('alert');
+        await save();
+      }
+      await waitFor(() => expect(posts).toBe(repeated ? 2 : 1));
+      await act(async () => void (await goTo('/chapters')));
+      vi.mocked(showToast).mockClear();
+      await act(async () => {
+        release();
+        await giveUpSigningIn();
+      });
+      expect(vi.mocked(showToast).mock.calls.map(([toast]) => toast.title)).toEqual([t('editor.left.saveUnknown')]);
+    },
+    30_000,
+  );
+
+  it('the text saved over the found chapter leaves no draft of it behind (#1050)', async () => {
+    lostCreates = 1;
+    const usual = fetchSpy.getMockImplementation()!;
+    onTestFinished(() => void fetchSpy.mockImplementation(usual));
+    fetchSpy.mockImplementation(async (input, init) => {
+      const response = await usual(input, init);
+      if (init?.method === 'PUT') await new Promise((resolve) => setTimeout(resolve, 200));
+      return response;
+    });
+    const name = () => screen.getByRole('textbox', { name: new RegExp(t('editor.basics.name')) });
+    const save = () => user().click(screen.getByRole('button', { name: t('editor.actions.saveDraft') }));
+    await openNew();
+    await user().type(name(), 'Femur');
+    await type(threeSubchapters());
+    await pickModel(t('editor.models.main'), 'Stehenní kost');
+    await save();
+    await screen.findByRole('alert');
+    await user().type(name(), ' dál');
+    await save();
+    await waitFor(() => expect(currentLocation()).toBe('/chapters/new1'));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect([...drafts.store!.data.keys()]).toEqual([]);
   }, 30_000);
 
   it('empty name, empty content and a link to a missing area block saving: nothing is sent (mishappfrontend#79)', async () => {
@@ -2334,6 +2400,14 @@ describe('a save or publish that ends after the author left the editor (#574)', 
   );
 });
 
+/** #1050: the author closes the dialog of the ended sign-in, so the waiting request gets its 401; then signs in again. */
+async function giveUpSigningIn() {
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  getAuthClient().dismissReauthentication();
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  await fakeAuth(tokensFor('alice-sub', ['teacher'], 'alice')).restore();
+}
+
 describe('a save that fails after the author left the editor (#584)', () => {
   const nameField = () => screen.getByRole<HTMLInputElement>('textbox', { name: new RegExp(t('editor.basics.name')) });
   const record = () => drafts.store!.data.get('alice-sub:chapter:c1')?.body as { name: string } | undefined;
@@ -2408,9 +2482,15 @@ describe('a save that fails after the author left the editor (#584)', () => {
       reply: () => ((readStatus = 500), lost()),
       title: 'editor.left.saveUnknown',
     },
+    {
+      what: 'without an answer, then signed out (#1050)',
+      reply: () => ((readStatus = 401), lost()),
+      title: 'editor.left.saveUnknown',
+    },
   ])('a save $what: a warning names the chapter, and its draft is offered again', async ({ reply, title }) => {
     const open = await leaveBeforeTheAnswer('PUT', '/api/chapters/c1', reply, save);
     await open();
+    await act(giveUpSigningIn);
     await waitFor(() =>
       expect(vi.mocked(showToast).mock.calls).toStrictEqual([
         [{ tone: 'warning', title: t(title), description: t('editor.left.draft', { name: 'Stehenní kost nově' }) }],
@@ -3292,6 +3372,28 @@ describe('text typed while a save runs, and a save without an answer (#590, #583
     stored = { ...stored, state: 'published', version: 5 };
     await press('editor.actions.savePublished');
     await waitFor(() => expect(puts()[1]).toMatchObject({ name: 'Stehenní kost dál', version: 5 }));
+  });
+
+  /** #1050: only the own publishing changed the chapter, unless someone else did afterwards. */
+  it.each([
+    ['only published by this save', 5, false],
+    ['changed by someone else as well', 6, true],
+  ])('published, typed on and left, %s: the draft says so truly', async (_, version, outdated) => {
+    publish = () => json({ chapter: stored, warnings: [] });
+    await open();
+    const answer = hold();
+    await confirmPublish();
+    await waitFor(() => expect(puts()).toHaveLength(1));
+    await user().type(nameField(), ' dál');
+    await act(async () => void (await goTo('/chapters/new')));
+    await screen.findByRole('heading', { level: 1, name: t('editor.title.create') });
+    await answer();
+    await waitFor(() => expect(toasts()).toHaveLength(1));
+    stored = { ...stored, state: 'published', version };
+    await act(async () => void (await goTo('/chapters/c1/edit')));
+    await screen.findByRole('button', { name: t('editor.localDraft.restore') });
+    expect(screen.queryByText(t('editor.localDraft.outdated')) !== null).toBe(outdated);
+    expect(await drafts.store!.entries()).toHaveLength(1);
   });
 
   async function createAndType(start: () => Promise<void>) {

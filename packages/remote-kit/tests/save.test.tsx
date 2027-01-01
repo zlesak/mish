@@ -4,7 +4,8 @@ import { renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '@mish/api-client';
 import { showToast } from '@mish/ui/toast';
-import { toastSaved, useSaveRun, warnLeftSave } from '../src/save';
+import { toastSaved, useSaveRun, warnLeftSave, warnLeftStore } from '../src/save';
+import type { SaveFailure } from '../src/storeItem';
 
 vi.mock('@mish/ui/toast', () => ({ showToast: vi.fn() }));
 beforeEach(() => void vi.mocked(showToast).mockClear());
@@ -50,5 +51,22 @@ describe('the message of a save after its form was left', () => {
       [{ tone: 'success', title: 'Saved' }],
       [{ tone: 'success', title: 'Saved', description: 'Kost' }],
     ]);
+  });
+});
+
+describe('warnLeftStore (#1050)', () => {
+  const texts = { notSaved: 'not saved', saveUnknown: 'not known', saveConflict: 'conflict' };
+  it.each<[SaveFailure['known'], boolean, string]>([
+    ['unknown', true, 'not known'],
+    ['unknown', false, 'not known'],
+    ['otherUser', true, 'not known'],
+    ['conflict', true, 'conflict'],
+    ['conflict', false, 'not saved'],
+    ['refused', true, 'not saved'],
+    ['notStored', true, 'not saved'],
+    ['notStored', false, 'not saved'],
+  ])('%s, sent %s: %s', (known, sent, title) => {
+    warnLeftStore({ failure: { known } as SaveFailure, sent }, texts, 'Femur');
+    expect(showToast).toHaveBeenCalledWith({ tone: 'warning', title, description: 'Femur' });
   });
 });

@@ -11,7 +11,7 @@ import {
   type QuizWithAnswers,
 } from '@mish/api-client/quizzes';
 import type { TFunction } from '@mish/i18n';
-import { toastSaved, warnLeft, warnLeftSave } from '@mish/remote-kit/save';
+import { toastSaved, warnLeft, warnLeftStore } from '@mish/remote-kit/save';
 import { storeItem, type StoreOutcome } from '@mish/remote-kit/store-item';
 import type { useLeaveGuard } from '@mish/ui/leave-guard';
 import type { useLocalDraft } from '@mish/ui/local-draft';
@@ -126,7 +126,7 @@ async function notStored(ctx: QuizWrite, attempt: Attempt, outcome: Failed) {
       saveConflict: t('quiz-editor:left.saveConflict'),
     };
     const kept = await keepText();
-    warnLeftSave(error, sent, texts, kept ? t('quiz-editor:left.draft', { name: body.name }) : body.name);
+    warnLeftStore(outcome, texts, kept ? t('quiz-editor:left.draft', { name: body.name }) : body.name);
   } else if (failure.known === 'conflict') {
     const kept = await keepText();
     dispatch({ type: 'conflictMet', conflict: { about: 'write', from: button, moved: !sent, kept } });

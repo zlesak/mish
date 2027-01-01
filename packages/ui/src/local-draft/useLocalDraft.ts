@@ -488,8 +488,12 @@ export function useLocalDraft<T>(options: UseLocalDraftOptions<T>): LocalDraft {
       if (timerRef.current !== undefined) clearTimeout(timerRef.current);
       timerRef.current = undefined;
       if (!key) return;
-      void remove(key, leftAtRef.current);
-      void removeParked(key, offered);
+      // A save that moved the text to its new item (#1050) may end with the `clear` of a render before the move.
+      const now = storedRef.current;
+      for (const of of new Set([key, now.sub === sub ? now.key! : key])) {
+        void remove(of, leftAtRef.current);
+        void removeParked(of, offered);
+      }
     },
     keep: async (saved) => {
       const { dirty: unsaved, now } = latestRef.current;

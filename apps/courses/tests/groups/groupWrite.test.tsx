@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
 // Storing a group (#1009): a create without an answer is compared with the group as it is read, not with what was sent.
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { getAuthClient } from '@mish/auth';
 import type { I18n } from '@mish/i18n';
 import { showToast } from '@mish/ui/toast';
 import { fakeAuth, tokensFor } from '../auth';
-import { currentLocation, loadI18n, remote } from '../render';
+import { currentLocation, goTo, loadI18n, remote } from '../render';
 
 vi.mock('@mish/ui/toast', async (original) => ({
   ...(await original<typeof import('@mish/ui/toast')>()),
@@ -103,6 +104,69 @@ describe('a create without an answer, repeated', () => {
     await arrived();
     expect(puts).toEqual([]);
     expect(vi.mocked(showToast).mock.calls).toEqual([[{ tone: 'success', title: t('list.create.done') }]]);
+  });
+});
+
+/** #1050: the author closes the dialog of the ended sign-in, so the waiting request gets its 401; then signs in again. */
+async function giveUpSigningIn() {
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  getAuthClient().dismissReauthentication();
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  await fakeAuth(tokensFor('alice-sub', ['student', 'teacher'], 'alice')).restore();
+}
+
+const signedOut = () => json({ type: 'x', title: 'x', status: 401, code: 'UNAUTHENTICATED' }, 401);
+const warned = (key: string, description: string) =>
+  waitFor(() => expect(vi.mocked(showToast).mock.calls).toEqual([[{ tone: 'warning', title: t(key), description }]]));
+/** Holds `method`, leaves for the courses, then answers it as `reply` does. */
+async function leftDuring(method: string, send: () => Promise<unknown>, reply: () => Response | Promise<Response>) {
+  const usual = fetchSpy.getMockImplementation()!;
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  fetchSpy.mockImplementation(async (input, init) => {
+    if ((init?.method ?? 'GET') !== method) return usual(input, init);
+    await held;
+    return reply();
+  });
+  await send();
+  await act(async () => void (await goTo('/courses')));
+  await waitFor(() => expect(currentLocation()).toBe('/courses'));
+  vi.mocked(showToast).mockClear();
+  await act(async () => {
+    release();
+    await giveUpSigningIn();
+  });
+  return () => fetchSpy.mockImplementation(usual);
+}
+
+describe('left during a save that may have stored it (#1050)', () => {
+  it.each([
+    ['refused for being signed out', signedOut],
+    ['already done, not named', () => json({ type: 'x', title: 'x', status: 409, code: 'REQUEST_ALREADY_DONE' }, 409)],
+  ])('a repeated create %s: not known', async (_, reply) => {
+    const { send } = await lostCreate();
+    const restore = await leftDuring('POST', send, reply);
+    await warned('left.createUnknown', 'Anatomie');
+    restore();
+  });
+
+  it('a save without an answer, then signed out: not known', async () => {
+    stored = { id: 'g1', version: 1, source: 'manual', members: [], name: 'Anatomie', description: null };
+    const user = userEvent.setup();
+    render(remote(i18n, '/courses/groups/g1'));
+    await user.type(await screen.findByRole('textbox', { name: (n) => n.startsWith(t('detail.edit.name')) }), ' 2');
+    const usual = fetchSpy.getMockImplementation()!;
+    const restore = await leftDuring(
+      'PUT',
+      () => user.click(screen.getByRole('button', { name: t('detail.edit.submit') })),
+      () => {
+        fetchSpy.mockImplementation(async () => signedOut());
+        throw new TypeError('Failed to fetch');
+      },
+    );
+    await warned('left.saveUnknown', 'Anatomie 2');
+    restore();
+    fetchSpy.mockImplementation(usual);
   });
 });
 

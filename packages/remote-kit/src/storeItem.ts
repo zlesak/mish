@@ -125,10 +125,13 @@ export async function storeItem<B, T extends VersionedItem>(item: StoreItem<B, T
     memory.unknownPublish.current = undefined;
     return { stored };
   } catch (error) {
-    // A create stays open while its end is not known. A lost write's check may end with the sign-in, which says nothing.
-    const open = target
-      ? written !== undefined && memory.lost.current === written && failureOutcome(error) === null
-      : memory.create.current !== undefined;
+    // A create stays open while its end is not known. A lost write's check may end with the sign-in, which says nothing;
+    // and one of an earlier save that failed before this write leaves that save unaccounted for.
+    const open = !target
+      ? memory.create.current !== undefined
+      : written
+        ? memory.lost.current === written && failureOutcome(error) === null
+        : memory.lost.current !== undefined && failureOutcome(error) !== 'refused';
     return { failure: failureOf(error, sent, open), error, sent, found };
   }
 }
