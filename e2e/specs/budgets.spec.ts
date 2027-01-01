@@ -15,6 +15,7 @@ import {
 } from '@mish/mf-config/checks';
 import { remoteList, remotes } from '../../apps/shell/src/remotes';
 import { STAGE_ARMED_MARK, STAGE_MARKS } from '../../apps/shell/src/landing/stageGate';
+import { lateScripts } from '../lib/late-scripts';
 import { measure, recordJs, startTitle, texts, uiEntriesIn } from '../lib/release';
 import type { TestUser } from '../lib/keycloak';
 import { readSeed, SEED_MODEL_NAME } from '../lib/seed';
@@ -159,7 +160,7 @@ for (const route of routes) {
       expect.soft(armedAt, 'the stage is armed only after the load event').toBeGreaterThan(loadEnd);
     }
     const firstLoad = armedAt === null ? requested : await requestedBefore(page, requested, armedAt);
-    const late = firstLoad.slice(Math.min(idle, firstLoad.length));
+    const late = lateScripts(firstLoad, idle);
 
     const files = measure(firstLoad);
     const result = checkRouteBudget(routePath, files);
