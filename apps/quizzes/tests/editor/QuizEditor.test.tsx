@@ -368,16 +368,14 @@ describe('creating a quiz (#90)', () => {
     expect((document.activeElement as HTMLTextAreaElement).value).toBe('');
   });
 
-  it('QZ-071: opened for a missing area, the keyboard is on the list of areas once the model has come', async () => {
-    let answer!: () => void;
-    modelGate = new Promise<void>((resolve) => (answer = resolve));
+  const openForArea = async (modelId: string) => {
     stored = storedQuiz([
       {
         questionId: 'k9',
         type: 'TEXTURE_CLICK',
         questionText: 'Kde?',
         points: 1,
-        modelId: 'm1',
+        modelId,
         textureId: 't1',
         key: { type: 'TEXTURE_CLICK', areaId: '' },
       },
@@ -388,9 +386,52 @@ describe('creating a quiz (#90)', () => {
     );
     render(remote(i18n, entry.pathname, undefined, Linked));
     await screen.findByRole('heading', { level: 1, name: t('edit.title') });
-    const areas = await screen.findByRole('combobox', { name: t('texture.area') });
-    await act(async () => answer());
+    return screen.findByRole<HTMLInputElement>('combobox', { name: t('texture.area') });
+  };
+  const holdModel = () => {
+    let answer!: () => void;
+    modelGate = new Promise<void>((resolve) => (answer = resolve));
+    return () => act(async () => answer());
+  };
+  /** Past the task in which the arrival moves the keyboard. */
+  const settled = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 20)));
+
+  it('QZ-071: opened for a missing area, the keyboard is on the list of areas once the model has come', async () => {
+    const answer = holdModel();
+    const areas = await openForArea('m1');
+    await settled();
+    expect(areas.disabled).toBe(true);
+    expect(document.activeElement).not.toBe(areas);
+    await answer();
     await waitFor(() => expect(document.activeElement).toBe(areas));
+  });
+
+  it('QZ-071: a model that comes late leaves the keyboard where the author types', async () => {
+    const answer = holdModel();
+    const areas = await openForArea('m1');
+    const name = field(t('basics.name'));
+    act(() => name.focus());
+    await answer();
+    await waitFor(() => expect(areas.disabled).toBe(false));
+    await settled();
+    expect(document.activeElement).toBe(name);
+  });
+
+  it('QZ-071: the arrival happens once: another model chosen later does not bring the keyboard back', async () => {
+    const areas = await openForArea('m2');
+    await waitFor(() => expect(document.activeElement).toBe(areas));
+    const u = user();
+    const answer = holdModel();
+    await u.click(screen.getByRole('button', { name: t('texture.changeOf', { name: 'Koncept koule', n: 1 }) }));
+    const dialog = await screen.findByRole('dialog');
+    await u.click(await within(dialog).findByRole('button', { name: 'Ukázková koule' }, { timeout: PICKER_WAIT }));
+    await u.click(within(dialog).getByRole('button', { name: t('picker.confirm') }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    const name = field(t('basics.name'));
+    act(() => name.focus());
+    await answer();
+    await settled();
+    expect(document.activeElement).toBe(name);
   });
 
   it('a published quiz whose chapter is taken away says who will see it once saved', async () => {
