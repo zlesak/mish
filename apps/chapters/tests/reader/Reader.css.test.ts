@@ -142,9 +142,10 @@ describe('reader layout', () => {
     expect(declarations(narrow, `${stuck} .textColumn`)['margin-block-start']).toBe('calc(-1 * var(--reader-end))');
     // An opened panel makes the scene tall: the bar rests in its place meanwhile.
     expect(
-      declarations(narrow, `.columns:has(.sceneBody button[aria-expanded='true']) .nextPrev[data-floating]`)[
-        'position'
-      ],
+      declarations(
+        narrow,
+        `.columns:has(.sceneBody button[aria-expanded='true']:not([data-toggletip] button)) .nextPrev[data-floating]`,
+      )['position'],
     ).toBe('static');
   });
 
@@ -214,7 +215,7 @@ describe('room for reading on a phone (#999)', () => {
   it('the smaller scene keeps the room of the whole one, so no line moves', () => {
     const compact = declarations(
       stuck,
-      ".columns[data-compact]:not([data-plain], [data-collapsed], [data-enlarged], [data-notice])\n    .model:not(:has(.sceneBody button[aria-expanded='true']))",
+      ".columns[data-compact]:not([data-plain], [data-collapsed], [data-enlarged], [data-notice])\n    .model:not(:has(.sceneBody button[aria-expanded='true']:not([data-toggletip] button)))",
     );
     expect(compact['block-size']).toBe('var(--reader-compact)');
     expect(compact['margin-block-end']).toBe('calc(var(--reader-end) + var(--reader-full) - var(--reader-compact))');

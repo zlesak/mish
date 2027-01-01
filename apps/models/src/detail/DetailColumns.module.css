@@ -170,7 +170,7 @@
   }
 
   /* An opened panel of the viewer needs more room than that. */
-  .layout:not([data-plain], [data-loose]) .stage:has(button[aria-expanded='true']) {
+  .layout:not([data-plain], [data-loose]) .stage:has(button[aria-expanded='true']:not([data-toggletip] button)) {
     max-block-size: var(--mish-scene-height, 100svh);
   }
 
@@ -193,7 +193,7 @@
 
 /* In a lower window the open panel scrolls inside, so some of the text stays in sight under the scene. */
 @media screen and (width >= 40rem) and (width < 64rem) and (height >= 30rem) and (height < 44rem) {
-  .layout:not([data-plain], [data-loose]) .stage:has(button[aria-expanded='true']) {
+  .layout:not([data-plain], [data-loose]) .stage:has(button[aria-expanded='true']:not([data-toggletip] button)) {
     max-block-size: min(var(--mish-scene-height, 100svh), 100svh - var(--mish-header-offset, 0rem) - 6.5rem);
   }
 }
