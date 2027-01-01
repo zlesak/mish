@@ -19,11 +19,6 @@ describe('#665: a new code on paper and in forced colours', () => {
     expect(print).toMatch(/color-scheme: light/);
     expect(print).toMatch(/:has\(\.issued\) \* \{[^}]*color: CanvasText;[^}]*background: Canvas;/);
   });
-
-  it('a link that looks like a button keeps an edge in forced colours', () => {
-    const forced = read('common/links.module.css').split('@media (forced-colors: active)')[1];
-    expect(forced).toMatch(/\.primaryLink \{[^}]*border: var\(--mish-border-width\) solid transparent/);
-  });
 });
 
 describe('#665: the field for a code', () => {

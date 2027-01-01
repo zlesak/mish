@@ -17,7 +17,7 @@ import { useIsOpen } from '@mish/ui/leave-guard';
 import { closeToast, showToast } from '@mish/ui/toast';
 import { failureKind, StatePage } from '@mish/remote-kit/state-page';
 import { Skeleton } from '@mish/ui/skeleton';
-import { Button } from '@mish/ui/button';
+import { Button, linkButtonClass } from '@mish/ui/button';
 import type { RemotePageProps } from '@mish/mf-config/contract';
 import {
   getQuizAttempt,
@@ -397,7 +397,7 @@ function Player({ Page, quizId }: { Page: ComponentType<RemotePageProps>; quizId
             Page={Page}
             error={phase.error}
             focusHeading
-            classes={{ primary: styles.linkButton, secondary: styles.linkButtonSecondary }}
+            classes={{ primary: linkButtonClass('primary'), secondary: linkButtonClass('secondary') }}
             back={[{ to: LIST_PATH, label: t('common.toList') }]}
           />
         );
@@ -426,10 +426,14 @@ function Player({ Page, quizId }: { Page: ComponentType<RemotePageProps>; quizId
                   {t('common.retry')}
                 </Button>
               )}
-              <Link className={refused ? styles.linkButton : styles.linkButtonSecondary} to=".." relative="path">
+              <Link
+                className={refused ? linkButtonClass('primary') : linkButtonClass('secondary')}
+                to=".."
+                relative="path"
+              >
                 {t('common.backToQuiz')}
               </Link>
-              <Link className={styles.linkButtonSecondary} to="../.." relative="path">
+              <Link className={linkButtonClass('secondary')} to="../.." relative="path">
                 {t('common.toList')}
               </Link>
             </>
@@ -465,7 +469,7 @@ function Player({ Page, quizId }: { Page: ComponentType<RemotePageProps>; quizId
       return (
         <Page title={title}>
           <div className={styles.actionsRow}>
-            <Link className={styles.linkButtonSecondary} to=".." relative="path">
+            <Link className={linkButtonClass('secondary')} to=".." relative="path">
               {t('common.backToQuiz')}
             </Link>
           </div>
@@ -492,11 +496,11 @@ function Player({ Page, quizId }: { Page: ComponentType<RemotePageProps>; quizId
             </p>
             <div className={styles.actionsRow}>
               {phase.resultId ? (
-                <Link className={styles.linkButton} to={resultPath(phase.resultId)} relative="path" replace>
+                <Link className={linkButtonClass('primary')} to={resultPath(phase.resultId)} relative="path" replace>
                   {t('player.lost.show')}
                 </Link>
               ) : null}
-              <Link className={styles.linkButtonSecondary} to=".." relative="path">
+              <Link className={linkButtonClass('secondary')} to=".." relative="path">
                 {t('common.backToQuiz')}
               </Link>
             </div>

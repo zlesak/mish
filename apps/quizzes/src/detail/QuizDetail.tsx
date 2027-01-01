@@ -4,7 +4,7 @@ import { isApiError, useDropGone } from '@mish/api-client';
 import { useGetQuizAttemptState, useListQuizResults } from '@mish/api-client/assessment';
 import { useGetQuiz, useGetQuizSummary, type ProblemFieldError, type QuickQuiz } from '@mish/api-client/quizzes';
 import { useFormat, useTranslation } from '@mish/i18n';
-import { Button } from '@mish/ui/button';
+import { Button, linkButtonClass } from '@mish/ui/button';
 import { Notification, usePageRetryFocus } from '@mish/ui/notification';
 import { failureKind, StatePage } from '@mish/remote-kit/state-page';
 import { Skeleton } from '@mish/ui/skeleton';
@@ -18,7 +18,6 @@ import { SignedIn } from '../common/SignedIn';
 import { useViewer } from '../common/viewer';
 import { hrefs, pressOnce, START_STATE } from '../routes';
 import { TeacherActions } from './TeacherActions';
-import links from '../common/links.module.css';
 import styles from './Detail.module.css';
 
 /** A quiz that is not there for this reader: unknown, a draft for a student (D7), or a malformed id. */
@@ -73,7 +72,7 @@ function Loader(props: PageProps) {
           Page={Page}
           error={query.error}
           focusHeading
-          classes={{ primary: links.primaryLink, secondary: links.quietLink }}
+          classes={{ primary: linkButtonClass('primary'), secondary: linkButtonClass('secondary') }}
           back={[{ to: hrefs.list(basePath), label: t('detail.backToList') }]}
         />
       );
@@ -89,7 +88,7 @@ function Loader(props: PageProps) {
             <Button id={retryFocus.retryId} onPress={(event) => retryFocus.arm(event.target, query.refetch())}>
               {t('common.retry')}
             </Button>
-            <Link className={links.quietLink} to={hrefs.list(basePath)}>
+            <Link className={linkButtonClass('secondary')} to={hrefs.list(basePath)}>
               {t('detail.backToList')}
             </Link>
           </>
@@ -370,7 +369,7 @@ function Start({
   if (running)
     return (
       <div className={styles.start}>
-        <Link className={links.accentLink} to={hrefs.attempt(basePath, id)} onClick={pressOnce}>
+        <Link className={linkButtonClass('accent')} to={hrefs.attempt(basePath, id)} onClick={pressOnce}>
           {t('detail.start.resume')}
         </Link>
         <span className={styles.hint}>
@@ -384,7 +383,12 @@ function Start({
   if (needsRepair) return null;
   return (
     <div className={styles.start}>
-      <Link className={links.accentLink} to={hrefs.attempt(basePath, id)} state={START_STATE} onClick={pressOnce}>
+      <Link
+        className={linkButtonClass('accent')}
+        to={hrefs.attempt(basePath, id)}
+        state={START_STATE}
+        onClick={pressOnce}
+      >
         {t('detail.start.button')}
       </Link>
       {quiz.timeLimit > 0 ? (
@@ -421,10 +425,10 @@ function LastResult({ quizId, basePath }: { quizId: string; basePath: string }) 
             {last.completion === 'expired' ? ` · ${t('detail.last.expired')}` : null}
           </p>
           <div className={styles.start}>
-            <Link className={links.quietLink} to={hrefs.result(basePath, last.id ?? '')}>
+            <Link className={linkButtonClass('secondary')} to={hrefs.result(basePath, last.id ?? '')}>
               {t('detail.last.link')}
             </Link>
-            <Link className={links.quietLink} to={hrefs.results(basePath)}>
+            <Link className={linkButtonClass('secondary')} to={hrefs.results(basePath)}>
               {t('detail.last.all')}
             </Link>
           </div>

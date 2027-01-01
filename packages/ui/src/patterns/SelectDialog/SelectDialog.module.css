@@ -28,7 +28,7 @@
   gap: 0 var(--mish-space-2);
   align-items: baseline;
   inline-size: 100%;
-  min-block-size: var(--mish-size-target-min);
+  min-block-size: var(--mish-size-control);
   padding: var(--mish-space-2) calc(var(--mish-space-3) - var(--mish-border-width));
   border: var(--mish-border-width-strong) solid transparent;
   border-radius: var(--mish-radius-md);

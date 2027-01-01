@@ -8,7 +8,7 @@ import {
 } from '@mish/api-client/assessment';
 import { useFormat, useTranslation } from '@mish/i18n';
 import type { RemotePageProps } from '@mish/mf-config/contract';
-import { Button } from '@mish/ui/button';
+import { Button, linkButtonClass } from '@mish/ui/button';
 import { EmptyState } from '@mish/ui/empty-state';
 import { usePageRetryFocus, LazySection, lazyRetry } from '@mish/ui/notification';
 import { ScrollRegion } from '@mish/ui/scroll-region';
@@ -16,7 +16,6 @@ import { Skeleton } from '@mish/ui/skeleton';
 import { useViewer } from '../common/viewer';
 import { hrefs } from '../routes';
 import { useProblemText } from '../common/problem';
-import links from '../results/links.module.css';
 import styles from './Overview.module.css';
 import { UnavailablePage } from '@mish/remote-kit/unavailable-page';
 import { failureKind, StatePage } from '@mish/remote-kit/state-page';
@@ -109,7 +108,7 @@ export function QuizOverviewPage({
             Page={Page}
             error={error}
             focusHeading
-            classes={{ primary: links.primaryLink, secondary: links.quietLink }}
+            classes={{ primary: linkButtonClass('primary'), secondary: linkButtonClass('secondary') }}
             back={[{ to: hrefs.list(basePath), label: t('overview.crumbQuizzes') }]}
           />
         );
@@ -219,7 +218,10 @@ function Overview({
         </div>
       </dl>
       <p>
-        <Link className={links.quietLink} to={`${hrefs.students(basePath, quizId)}${studentsQuery(scope)}`}>
+        <Link
+          className={linkButtonClass('secondary')}
+          to={`${hrefs.students(basePath, quizId)}${studentsQuery(scope)}`}
+        >
           {t('overview.studentsLink')}
         </Link>
       </p>

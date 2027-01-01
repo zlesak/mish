@@ -11,7 +11,7 @@ import { EntityList, EntityRow } from '@mish/ui/entity-row';
 import { FilterBar, SearchNotice } from '@mish/ui/filter-bar';
 import { LazySection, lazyRetry } from '@mish/ui/notification';
 import { StatusBadge } from '@mish/ui/status-badge';
-import { Button } from '@mish/ui/button';
+import { Button, linkButtonClass } from '@mish/ui/button';
 import { useProblemText } from '../common/problem';
 import { SignedIn } from '../common/SignedIn';
 import { useViewer } from '../common/viewer';
@@ -28,7 +28,6 @@ import {
   type ModelFilters,
   type Scope,
 } from './filters';
-import links from '../common/links.module.css';
 
 // The panel's fields (date fields above all) load on the first open of "Filtry", never with the listing: the listing
 // budget (nfr.md, M2-3) holds only without them.
@@ -73,7 +72,7 @@ function Listing({ Page, basePath }: RemoteAppProps) {
       title={t('page.title')}
       actions={
         teacher ? (
-          <Link className={links.primaryLink} to={hrefs.create(basePath)} data-tour="models-create">
+          <Link className={linkButtonClass('primary')} to={hrefs.create(basePath)} data-tour="models-create">
             {t('list.upload')}
           </Link>
         ) : undefined
@@ -158,7 +157,7 @@ function Listing({ Page, basePath }: RemoteAppProps) {
               description={teacher ? t('list.empty.teacher') : t('list.empty.student')}
               action={
                 teacher ? (
-                  <Link className={links.primaryLink} to={hrefs.create(basePath)}>
+                  <Link className={linkButtonClass('primary')} to={hrefs.create(basePath)}>
                     {t('list.upload')}
                   </Link>
                 ) : undefined

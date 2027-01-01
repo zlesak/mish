@@ -1261,6 +1261,44 @@ describe('Tiptap adapter', () => {
     }
   });
 
+  it('#917: where only the table tools have to fold, "Další" is shown in and out of a table alike', async () => {
+    // jsdom has no layout: icons 44 px, "Úpravy tabulky" 130 px, "Další" 60 px, the rest 300 px. In 880 px the eleven
+    // icons with the table tools' button are too wide (914), with "Další" in its place they fit (844).
+    const isBar = (el: Element) => el.classList.contains('mish-editor-toolbar');
+    Object.defineProperty(HTMLElement.prototype, 'clientWidth', {
+      configurable: true,
+      get(this: HTMLElement) {
+        return isBar(this) ? 880 : 0;
+      },
+    });
+    Object.defineProperty(HTMLElement.prototype, 'scrollWidth', {
+      configurable: true,
+      get(this: HTMLElement) {
+        if (!isBar(this)) return 0;
+        const has = (id: string) => (this.querySelector(`[data-tool-wrap="${id}"]`) ? 1 : 0);
+        return (
+          this.querySelectorAll('.mish-editor-tool').length * 44 + 300 + has('tableTools') * 130 + has('more') * 60
+        );
+      },
+    });
+    try {
+      mount();
+      await ready();
+      const toolbar = screen.getByRole('toolbar');
+      const row = () =>
+        [...toolbar.querySelectorAll('select, button')]
+          .filter((el) => !el.closest('[inert]'))
+          .map((el) => el.getAttribute('aria-label') ?? el.textContent);
+      const outside = row();
+      expect(within(toolbar).getByRole('button', { name: t('editor.toolbar.more') })).toBeTruthy();
+      act(() => void tiptap().commands.insertTable({ rows: 2, cols: 2 }));
+      expect(row()).toEqual(outside);
+    } finally {
+      delete (HTMLElement.prototype as { clientWidth?: unknown }).clientWidth;
+      delete (HTMLElement.prototype as { scrollWidth?: unknown }).scrollWidth;
+    }
+  });
+
   it('the roving Tab stop follows the focus onto the menu triggers; a menu gives the focus back on Escape', async () => {
     mount();
     await ready();
