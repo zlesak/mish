@@ -3,7 +3,7 @@
 // the keyboard alone (#39). Texts of the quiz are plain text and rendered as text, never as HTML (R42, S12). An answer is
 // reported on every change (`onChange`, saved at once) or, for the open answer while typing, as a draft that is saved
 // after a pause and when the field is left (ASM-014).
-import { useCallback, useEffect, useId, useRef, useState, use } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, use, type ReactElement } from 'react';
 import { useParams } from 'react-router';
 import { useTranslation } from '@mish/i18n';
 import { useWideLayout } from '@mish/remote-kit/scene-layout';
@@ -429,7 +429,7 @@ export function TextureInput({
 }
 
 /** The body of a question by its type. */
-export function QuestionInput(props: QuestionInputProps<AttemptQuestion>) {
+export function QuestionInput(props: QuestionInputProps<AttemptQuestion>): ReactElement {
   const { question } = props;
   switch (question.type) {
     case 'SINGLE_CHOICE':
