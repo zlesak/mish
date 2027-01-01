@@ -16,12 +16,15 @@ import {
   noteIdempotentWrite,
   transact,
   TransactionAbort,
+  lastSave,
   versionProblem,
 } from '@mish/service-kit';
+import { lossFrom, planLoss } from '../../shared/access-loss';
 import { listSort } from '../../shared/list-query';
 import { actionFilter } from '../../shared/action-filter';
 import { filterUses } from '../../shared/compile-filter';
-import { parseGrantInput, sameGrant, type AccessGrantInput } from '../../shared/grant-input';
+import { otherGroupOwners } from '../../shared/grant-group';
+import { grantActive, parseGrantInput, sameGrant, type AccessGrantInput } from '../../shared/grant-input';
 import { literalRegex } from '../../shared/query-text';
 import { UsersPublicApi } from '../users';
 import { courseReadFilter, visibleTo, type CourseWriteCheck } from './access';
@@ -33,10 +36,12 @@ import {
   MAX_COURSES_PER_OWNER,
   toCourseView,
   toGrantView,
+  type GrantNames,
   type CourseChapterView,
   type CourseDocument,
   type CourseGrantDocument,
   type CourseGrantView,
+  type CourseImpactView,
   type CourseInput,
   type CourseListQuery,
   type CourseOwnerView,
@@ -230,9 +235,11 @@ export class CoursesService {
   ): Promise<CourseView> {
     const [readable, facts, owners] = await Promise.all([
       known ?? this.readable(principal, doc.chapterIds),
-      this.chapters.chapterFacts(doc.chapterIds),
+      // CRS-045: the chapters' grants are for the editor, so only for those who may edit the course.
+      this.chapters.chapterFacts(doc.chapterIds, withOwners),
       withOwners ? this.ownerViews(doc.ownerIds) : undefined,
     ]);
+    const now = new Date();
     const staff = principal.roles.has('teacher') || principal.roles.has('admin');
     const chapters = doc.chapterIds.flatMap((id): CourseChapterView[] => {
       const f = facts.get(id);
@@ -243,12 +250,47 @@ export class CoursesService {
           name: f.name,
           state: f.state,
           accessible: true,
+          ...(f.grants === undefined
+            ? {}
+            : { otherAccess: f.grants.some((g) => g.courseId !== doc._id && grantActive(g, now)) }),
           ...(staff ? { grantingOwnerIds: doc.ownerIds.filter((o) => reachedBy(o, f)) } : {}),
         },
       ];
     });
     const shown = new Set(chapters.map((c) => c.chapterId));
     return toCourseView(doc, shown, chapters, owners);
+  }
+
+  /**
+   * getCourseImpact (CRS-048): what students lose when the course is deleted, or `chapterId` leaves it: the students who
+   * open a published chapter through this course now and through nothing else. Counts only.
+   */
+  async impact(doc: CourseDocument, chapterId?: string): Promise<Result<CourseImpactView, AppError>> {
+    if (chapterId !== undefined && !doc.chapterIds.includes(chapterId)) return err({ code: 'NOT_FOUND' });
+    const ids = chapterId === undefined ? doc.chapterIds : [chapterId];
+    const facts = await this.chapters.chapterFacts(ids, true);
+    const published = ids.filter((id) => facts.get(id)?.state === 'published');
+    const plan = planLoss(
+      published.map((id) => {
+        const grants = facts.get(id)!.grants ?? [];
+        return {
+          lost: grants.filter((g) => g.courseId === doc._id),
+          kept: grants.filter((g) => g.courseId !== doc._id),
+        };
+      }),
+      new Date(),
+    );
+    const count = await this.groups.countLosing(plan.targets);
+    return ok({
+      students: count.students,
+      everyone: plan.everyone.size > 0,
+      from: lossFrom(plan, count.students),
+      chapters: published.flatMap((id, key) => {
+        const students = count.perKey.get(key) ?? 0;
+        const everyone = plan.everyone.has(key);
+        return students === 0 && !everyone ? [] : [{ chapterId: id, students, everyone }];
+      }),
+    });
   }
 
   /** The owners with their display names only (CRS-033, like `userName` of a chapter grant, CRS-022). */
@@ -258,21 +300,32 @@ export class CoursesService {
   }
 
   /**
-   * listCourseAccessGrants: each grant with the course's chapters it does not reach (CRS-039) and the name of the
-   * teacher who gave it (CRS-044).
+   * listCourseAccessGrants: each grant with the course's chapters it does not reach (CRS-039), the teacher who gave it
+   * (CRS-044) and whom it is for (CRS-019).
    */
-  async listGrants(doc: CourseDocument): Promise<CourseGrantView[]> {
+  async listGrants(doc: CourseDocument, principal: Principal): Promise<CourseGrantView[]> {
     const [facts, names] = await Promise.all([
       this.chapters.chapterFacts(doc.chapterIds),
-      this.giverNames(doc.accessGrants),
+      this.grantNames(doc.accessGrants, principal.sub),
     ]);
     return doc.accessGrants.map((g) => toGrantView(doc._id, g, unreached(g, doc.chapterIds, facts), names));
   }
 
-  /** CRS-044: the display names of the teachers among the grants' creators, in one read; an admin is not named. */
-  private async giverNames(grants: readonly CourseGrantDocument[]): Promise<ReadonlyMap<string, string>> {
-    const ids = grants.filter((g) => !g.createdByAdmin).map((g) => g.creatorId);
-    return ids.length === 0 ? new Map() : this.users.displayNames(ids);
+  /**
+   * The names of the grants' views, one read of groups and one of users: the teachers who gave them (CRS-044; an admin
+   * is not named), the students and the owners of others' groups (CRS-019; only who manages the course gets here).
+   */
+  private async grantNames(grants: readonly CourseGrantDocument[], viewer: string): Promise<GrantNames> {
+    const groups = await this.groups.granted(
+      grants.flatMap((g) => (g.target.type === 'group' && g.target.groupId ? [g.target.groupId] : [])),
+    );
+    const ids = [
+      ...grants.filter((g) => !g.createdByAdmin).map((g) => g.creatorId),
+      ...grants.flatMap((g) => (g.target.type === 'user' && g.target.userId ? [g.target.userId] : [])),
+      ...otherGroupOwners(groups, viewer),
+    ];
+    const names = ids.length === 0 ? new Map<string, string>() : await this.users.displayNames(ids);
+    return { names, groups, viewer };
   }
 
   // -------------------------------------------------------------------------------------------------------- writes
@@ -363,6 +416,7 @@ export class CoursesService {
             ownerIds,
             chapterIds: chapterIds.value,
             updated: new Date(),
+            ...lastSave(input.version + 1),
           },
           $inc: { version: 1, revision: layoutChanged ? 1 : 0 },
         },
@@ -487,7 +541,7 @@ export class CoursesService {
       });
     }
     const facts = await this.chapters.chapterFacts(after.chapterIds);
-    const names = await this.giverNames([stored]);
+    const names = await this.grantNames([stored], principal.sub);
     return ok(toGrantView(after._id, stored, unreached(stored, after.chapterIds, facts), names));
   }
 

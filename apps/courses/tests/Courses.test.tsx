@@ -624,7 +624,7 @@ describe('the editor: state, owners, conflicts (CRS-024, Q15)', () => {
         version: 5,
       };
       putAnswer = (body) => json({ ...serverCourse, ...body, version: 6 });
-      return problem(409, 'VERSION_CONFLICT', { params: { currentVersion: 5 } });
+      return problem(409, 'VERSION_CONFLICT', { params: { currentVersion: 5, savedByName: 'Dana' } });
     };
     render(remote(i18n, '/courses/K/edit'));
     await orderList();
@@ -634,14 +634,16 @@ describe('the editor: state, owners, conflicts (CRS-024, Q15)', () => {
     saveButton.focus();
     await user.keyboard('{Enter}');
     const dialog = await screen.findByRole('alertdialog', { name: t('editor.conflict.title') });
+    expect(within(dialog).getByText(t('editor.conflict.text', { who: 'named', name: 'Dana' }))).toBeTruthy();
     // Nothing typed is replaced before the author asks for it; staying keeps it.
     await user.click(within(dialog).getByRole('button', { name: t('editor.conflict.back') }));
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
     expect(field('editor.name').value).toBe('Mozek moje');
-    putAnswer = () => problem(409, 'VERSION_CONFLICT');
+    putAnswer = () => problem(409, 'VERSION_CONFLICT', { params: { savedBySelf: true } });
     saveButton.focus();
     await user.keyboard('{Enter}');
     const again = await screen.findByRole('alertdialog', { name: t('editor.conflict.title') });
+    expect(within(again).getByText(t('editor.conflict.text', { who: 'self', name: '' }))).toBeTruthy();
     expect(sent('PUT', '/api/courses/K', 1)['version']).toBe(4);
     putAnswer = (body) => json({ ...serverCourse, ...body, version: 6 });
     await user.click(within(again).getByRole('button', { name: t('editor.conflict.reload') }));

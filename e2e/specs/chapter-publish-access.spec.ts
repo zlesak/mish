@@ -69,12 +69,46 @@ test(
     try {
       const grants = (await (await alice.get(`/api/chapters/${chapter!.id}/access-grants`)).json()) as {
         target: { type: string; groupId?: string };
+        groupName?: string | null;
+        groupOwnerName?: string | null;
       }[];
       expect(grants.map((g) => g.target)).toEqual([{ type: 'group', groupId }]);
+      // Her own group: its name, no owner (CRS-019).
+      expect(grants.map((g) => [g.groupName, 'groupOwnerName' in g])).toEqual([[groupName, false]]);
       expect((await bart.get(`/api/chapters/${chapter!.id}`)).status()).toBe(200);
       expect((await erik.get(`/api/chapters/${chapter!.id}`)).status()).toBe(404);
     } finally {
       await Promise.all([alice.dispose(), bart.dispose(), erik.dispose()]);
+    }
+  },
+);
+
+test(
+  '#1062: a group given access by somebody else is named with its owner; it stays unknown elsewhere',
+  { tag: ['@chapters', '@stack'] },
+  async () => {
+    const [alice, carol, dana] = await Promise.all([apiAs('alice'), apiAs('carol'), apiAs('dana')]);
+    let foreign: string | undefined;
+    try {
+      await signInViaApi(dana);
+      const theirs = `Cizí skupina (e2e) ${run}`;
+      foreign = (await seedGroup(dana, theirs)).id;
+      const granted = await carol.post(`/api/chapters/${chapter!.id}/access-grants`, {
+        data: { target: { type: 'group', groupId: foreign } },
+      });
+      expect(granted.status()).toBe(201);
+      const grants = (await (await alice.get(`/api/chapters/${chapter!.id}/access-grants`)).json()) as {
+        target: { groupId?: string };
+        groupName?: string | null;
+        groupOwnerName?: string | null;
+      }[];
+      const grant = grants.find((g) => g.target.groupId === foreign)!;
+      expect(grant.groupName).toBe(theirs);
+      expect(grant.groupOwnerName).toEqual(expect.any(String));
+      expect((await alice.get(`/api/groups/${foreign}`)).status()).toBe(404);
+    } finally {
+      if (foreign) await dana.delete(`/api/groups/${foreign}`);
+      await Promise.all([alice.dispose(), carol.dispose(), dana.dispose()]);
     }
   },
 );

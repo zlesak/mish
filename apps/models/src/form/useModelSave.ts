@@ -144,7 +144,7 @@ function useSaveAnswers({ dispatch, button, reload, ...waiting }: Answering) {
 export function useModelSave(input: ModelSaveInput) {
   const { opened, reloaded, basePath, events, onCreated, reload, fields: typedFields, uploads } = input;
   const { built, unplaced, barRef, focusFile } = input;
-  const { name, description, orientation, mainChoice } = typedFields;
+  const { name, description, orientation, origin, mainChoice } = typedFields;
   const { errors, warnings, pending } = input.checks;
   const { entries, picked } = uploads;
   const { t } = useTranslation('models');
@@ -166,7 +166,7 @@ export function useModelSave(input: ModelSaveInput) {
   const changes = formChanges(model, filesUnknown, typedAndPicked);
   const { filesChanged, dirtyFields, dirtyForm, allSaved } = changes;
   const dirty = saving === null && dirtyForm;
-  const fields = [name, description, orientation, entries, mainChoice, picked, picture.choice];
+  const fields = [name, description, orientation, entries, mainChoice, picked, picture.choice, origin];
   const uploading = entries.some((e) => e.status === 'uploading');
   const watched = useSaveWatch(fields, state, { dirty, uploading }, pressedButton);
   const { fieldsRef, guard, sending, takesLong } = watched;
@@ -241,7 +241,7 @@ export function useModelSave(input: ModelSaveInput) {
     running.run(() => {
       const press: Press = {
         model,
-        details: detailsOf(typedFields),
+        details: detailsOf(typedFields, model),
         built,
         entries,
         filesChanged,

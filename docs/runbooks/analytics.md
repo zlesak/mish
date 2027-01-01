@@ -43,7 +43,9 @@ nechává vypnuté, protože z ní vychází i produkce; na lokálním staging-l
 3. **Prohlížeč (T2), až to pověřenec schválí zvlášť:** `FEATURE_FLAGS={"analytics.collect":true,"analytics.client":true}`
    a nasazení. Ověření: v síťovém logu studenta jde nejvýš jedna dávka `POST /api/learning-events` za 30 s
    a při skrytí stránky, s hlavičkou `Authorization`, odpověď `202`.
-4. **Vypnutí (vypínač):** odebrat příznak a nasadit. `analytics.collect` vypnutý = producenti nic nevydají a příjem
+4. **Bez doby čtení:** `"analytics.reading-time":false` ve `FEATURE_FLAGS` (výchozí je zapnuto) a nasazení. Prohlížeč
+   dobu čtení neposílá, server ji nezapíše a dosah kapitoly i profil studenta napíšou, že se neměří (AN-047).
+5. **Vypnutí (vypínač):** odebrat příznak a nasadit. `analytics.collect` vypnutý = producenti nic nevydají a příjem
    vrací `404`; `analytics.client` vypnutý = sběrač se po dalším načtení stránky nenačte a nic neposílá (AN-007); příjem na serveru řídí jen `analytics.collect`. Uložená data zůstávají a dobíhají retencí.
 
 Učitelé a správci se nikdy nezaznamenávají (AN-012), ani se zapnutými příznaky.

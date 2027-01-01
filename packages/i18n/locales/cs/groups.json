@@ -107,8 +107,8 @@
       "required": "Zadejte název skupiny.",
       "done": "Skupina je uložená.",
       "conflict": {
-        "title": "Skupinu mezitím někdo změnil",
-        "text": "Někdo jiný skupinu uložil dřív než vy. Vaše uložení se neprovedlo, aby se jeho změny nepřepsaly.",
+        "title": "Skupina se mezitím změnila",
+        "text": "{who, select, self {Skupinu jste mezitím uložili vy v jiném okně. Toto uložení se neprovedlo, aby se ty změny nepřepsaly.} named {Mezitím skupinu uložil jiný uživatel: {name}. Vaše uložení se neprovedlo, aby se tyto změny nepřepsaly.} other {Někdo jiný skupinu uložil dřív než vy. Vaše uložení se neprovedlo, aby se jeho změny nepřepsaly.}}",
         "reloadNote": "Načtením aktuální verze o své neuložené změny přijdete.",
         "back": "Zpět k úpravám",
         "reload": "Načíst aktuální verzi",

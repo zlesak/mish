@@ -4,6 +4,7 @@ import { KnownUsersInterceptor } from './known-users.interceptor';
 import { UsersPublicApi, UsersPublicApiImpl } from './public-api';
 import { UsersController } from './users.controller';
 import { USERS_CLOCK, UsersService, type Clock } from './users.service';
+import { VersionConflictInterceptor } from './version-conflict.interceptor';
 
 /**
  * The `users` module (ADR 0005 R32, #113): known users written from authenticated requests (KnownUsersInterceptor,
@@ -16,6 +17,7 @@ import { USERS_CLOCK, UsersService, type Clock } from './users.service';
     { provide: USERS_CLOCK, useValue: ((): Date => new Date()) satisfies Clock },
     UsersService,
     { provide: APP_INTERCEPTOR, useClass: KnownUsersInterceptor },
+    { provide: APP_INTERCEPTOR, useClass: VersionConflictInterceptor },
     { provide: UsersPublicApi, useClass: UsersPublicApiImpl },
   ],
   exports: [UsersPublicApi],

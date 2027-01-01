@@ -549,7 +549,7 @@ objects:
           (T-B7-15).
         change: Nové po Po v1 (ADR 0010, krok 2, #394).
       manage-collaborators:
-        operations: [listChapterCollaborators, putChapterCollaborator, deleteChapterCollaborator]
+        operations: [listChapterCollaborators, putChapterCollaborator, deleteChapterCollaborator, getChapterCollaboratorImpact]
         basis: [CRS-034, CRS-037, AUD-012, 'ADR 0010 R103', D1]
         cells:
           teacher: { effect: allow, when: [owner], note: 'jen vlastník; spolupracovník i jiný učitel 403 (R103, T-B9-10)' }
@@ -746,7 +746,8 @@ objects:
           Otázky bez klíče. Student je dostane jen v pokusu, ve studentském tvaru se zamíchanými položkami (R41):
           z otázek v autorském pořadí by šel odvodit klíč řazení (QZ-017), proto pro něj getQuiz končí 403
           ROLE_REQUIRED. Ani učitel tu autorské pořadí nedostane: položky řazení a pravý sloupec přiřazení jsou
-          seřazené podle itemId (QZ-045), klíč je jen v read-answer-key.
+          seřazené podle itemId (QZ-045), klíč je jen v read-answer-key. Učiteli, který kvíz nevlastní,
+          odpověď nese jméno vlastníka (ownerName, ASM-055).
         change: Dnes čte otázky kvízu každý přihlášený (náhled bez klíče).
       read-answer-key:
         operations: [getQuizWithAnswers]
@@ -994,7 +995,7 @@ objects:
           teacher: { effect: allow, note: 'zakladatel je prvním vlastníkem' }
           admin:   { effect: deny, note: 'D2: admin nezahrnuje teacher' }
       edit-own:
-        operations: [updateCourse]
+        operations: [updateCourse, getCourseImpact]
         basis: ['#119', '#53']
         cells:
           teacher: { effect: allow, when: [course-owner] }
@@ -1005,7 +1006,7 @@ objects:
           nekontrolují. Je to pravidlo modulu, ne podmínka buňky (buňka je nad kurzem). Správce
           (edit-others) přidá jakoukoli kapitolu.
       edit-others:
-        operations: [updateCourse]
+        operations: [updateCourse, getCourseImpact]
         basis: ['#119', '#111']
         cells:
           teacher: { effect: deny }
@@ -1041,7 +1042,8 @@ objects:
           které zakladatel vlastní nebo na nich má share/edit; spoluvlastnictví kurzu dosah nerozšiřuje. Je to pravidlo
           rozpisu v modulu, ne podmínka buňky: vlastník kurzu zpřístupnění založí vždy, kapitolu bez souhlasu jejího
           vlastníka jím ale nezpřístupní (D1). Výpis nese nedosažené kapitoly (unreachedChapterIds, CRS-039).
-          Implementuje PV-3, pravidlo dosahu #393.
+          Implementuje PV-3, pravidlo dosahu #393. Výpis jmenuje, komu zpřístupnění patří
+          (CRS-019, CRS-022): u skupiny název a u cizí jméno vlastníka (nic dalšího o ní), u studenta jméno.
 
   group:
     contract: docs/api/course.yaml
@@ -1152,6 +1154,7 @@ objects:
           Zděděné zpřístupnění (z kurzu) nejde smazat u kapitoly (409 GRANT_INHERITED); zruší se
           v kurzu. Po v1 (#121) přibude podmínka pro Instructora z Moodlu (s rolí teacher), který
           zpřístupňuje kapitolu své skupině; ve v1 ji spravuje jen vlastník kapitoly a správce.
+          Výpis jmenuje studenta (CRS-022) a skupinu, u cizí i jejího vlastníka (CRS-019).
         change: Nové ve v1 (#119).
 
   operation:

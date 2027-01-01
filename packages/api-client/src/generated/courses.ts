@@ -132,6 +132,11 @@ export interface CourseChapter {
    * @maxItems 50
    */
   grantingOwnerIds?: string[];
+  /**
+   * CRS-045 (#1062). Právě teď platí zpřístupnění kapitoly, které není z tohoto kurzu (vlastní zpřístupnění
+   * kapitoly nebo jiný kurz). Jen pro vlastníky kurzu a správce.
+   */
+  otherAccess?: boolean;
 }
 
 /**
@@ -181,6 +186,36 @@ export type Course = EntityBase & {
   readonly owners?: readonly CourseOwner[];
 };
 
+export type CourseImpactChaptersItem = {
+  chapterId: Id;
+  /** @minimum 0 */
+  students: number;
+  everyone: boolean;
+};
+
+/**
+ * Kolik studentů změnou o něco přijde (CRS-048).
+ */
+export interface CourseImpact {
+  /**
+   * Studenti, kteří přijdou aspoň o jednu kapitolu, každý jednou.
+   * @minimum 0
+   */
+  students: number;
+  /** Některou kapitolu otevíralo jen zpřístupnění všem přihlášeným, počet studentů tedy není známý. */
+  everyone: boolean;
+  /**
+   * Všechen přístup, o který se přijde, teprve začne; toto je jeho nejdřívější začátek. Jinak `null`.
+   * @nullable
+   */
+  from: string | null;
+  /**
+   * Kapitoly, o které někdo přijde, v pořadí kurzu.
+   * @maxItems 100
+   */
+  chapters: CourseImpactChaptersItem[];
+}
+
 /**
  * Data kurzu zapisovaná klientem.
  */
@@ -207,7 +242,9 @@ export interface CourseInput {
 /**
  * Hodnota `version` z naposledy načtené verze entity. Server změnu provede jen tehdy,
  * když se shoduje s aktuální verzí (atomicky se zápisem); jinak nic nezmění a vrátí
- * `409` s kódem `VERSION_CONFLICT` a `params.currentVersion`.
+ * `409` s kódem `VERSION_CONFLICT` a `params.currentVersion`. Ví-li se, kdo aktuální verzi uložil, nese
+ * odpověď i `params.savedBySelf: true` (volající sám, například v jiném okně), nebo `params.savedByName`
+ * (zobrazované jméno známého uživatele). Odpověď dostane jen ten, komu zápis oprávnění dovolilo.
  * @minimum 1
  */
 export type ExpectedVersion = number;
@@ -312,6 +349,25 @@ export type CourseAccessGrant = AccessGrantInput & {
    * které zakladatel vlastní nebo na nich má právo `share`/`edit` ([ADR 0010](../adr/0010-spoluprace-na-kapitolach.md) R100, CRS-035).
    */
   readonly createdByAdmin?: boolean;
+  /**
+   * Jen u cíle `group`: název skupiny, i cizí (CRS-019); `null` = skupina už neexistuje. Výpis čtou jen ti,
+   * kdo smějí zpřístupnění kurzu spravovat.
+   * @nullable
+   */
+  readonly groupName?: string | null;
+  /**
+   * Jen u cíle `group`, jejíž vlastník není volající: zobrazované jméno vlastníka; `null` = není mezi
+   * známými uživateli. U vlastní a u neexistující skupiny pole chybí. Členy, kód ani popis skupiny
+   * zpřístupnění nenese a skupina se jím neotevírá (CRS-019).
+   * @nullable
+   */
+  readonly groupOwnerName?: string | null;
+  /**
+   * Jen u cíle `user`: zobrazované jméno uživatele (CRS-022); `null` = ještě se nepřihlásil nebo byl
+   * vymazán (#110). Žádný další osobní údaj.
+   * @nullable
+   */
+  readonly userName?: string | null;
   /**
    * Kapitoly kurzu, na které toto zpřístupnění nedosáhne (CRS-039): zakladatel je nevlastní a nemá na nich
    * právo. U zpřístupnění správce vždy prázdné. UI z něj ukáže „Platí pro N z M kapitol“.
@@ -1166,6 +1222,11 @@ export const ListCoursesSortDir = {
   desc: 'desc',
 } as const;
 
+export type GetCourseImpactParams = {
+  /** Jen tato kapitola kurzu; bez ní všechny. */
+  chapterId?: Id;
+};
+
 export type ListGroupsParams = {
   /**
    * Číslo stránky od nuly (`PageRequest.pageNumber`).
@@ -1771,6 +1832,166 @@ export const useDeleteCourse = <TError = Problem, TContext = unknown>(
 ): UseMutationResult<Awaited<ReturnType<typeof deleteCourse>>, TError, DeleteCourseMutationVariables, TContext> => {
   return useMutation(getDeleteCourseMutationOptions(options), queryClient);
 };
+
+export const getGetCourseImpactUrl = (courseId: string, params?: GetCourseImpactParams) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value));
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/courses/${courseId}/impact?${stringifiedParams}`
+    : `/api/courses/${courseId}/impact`;
+};
+
+/**
+ * **CRS-048 (#1062).** Kolik studentů přijde o přístup ke kapitolám, když se kurz smaže, nebo když se z něj
+ * odebere kapitola `chapterId`: kdo ji teď nebo později otevře díky tomuto kurzu a
+ * žádné jiné zpřístupnění mu celou tu dobu nepokryje. Student
+ * skupiny i se zpřístupněním jemu samotnému se počítá jednou. Jen počty, nikdy jména. Kdo smí: jako změnu kurzu
+ * (vlastník kurzu, správce); kapitola, která v kurzu není, je `404`.
+ * @summary O co studenti přijdou smazáním kurzu nebo odebráním kapitoly (CRS-048)
+ */
+export const getCourseImpact = async (
+  courseId: string,
+  params?: GetCourseImpactParams,
+  options?: Parameters<typeof apiFetch>[1],
+): Promise<CourseImpact> => {
+  return apiFetch<CourseImpact>(getGetCourseImpactUrl(courseId, params), {
+    ...options,
+    method: 'GET',
+  });
+};
+
+export const getGetCourseImpactQueryKey = (courseId: string, params?: GetCourseImpactParams) => {
+  return [`/api/courses/${courseId}/impact`, ...(params ? [params] : [])] as const;
+};
+
+export const getGetCourseImpactQueryOptions = <TData = Awaited<ReturnType<typeof getCourseImpact>>, TError = Problem>(
+  courseId: string,
+  params?: GetCourseImpactParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getCourseImpact>>, TError, TData>>;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetCourseImpactQueryKey(courseId, params);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getCourseImpact>>> = ({ signal }) =>
+    getCourseImpact(courseId, params, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: courseId !== null && courseId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<Awaited<ReturnType<typeof getCourseImpact>>, TError, TData> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+};
+
+export type GetCourseImpactQueryResult = NonNullable<Awaited<ReturnType<typeof getCourseImpact>>>;
+export type GetCourseImpactQueryError = Problem;
+
+/**
+ * **CRS-048 (#1062).** Kolik studentů přijde o přístup ke kapitolám, když se kurz smaže, nebo když se z něj
+ * odebere kapitola `chapterId`: kdo ji teď nebo později otevře díky tomuto kurzu a
+ * žádné jiné zpřístupnění mu celou tu dobu nepokryje. Student
+ * skupiny i se zpřístupněním jemu samotnému se počítá jednou. Jen počty, nikdy jména. Kdo smí: jako změnu kurzu
+ * (vlastník kurzu, správce); kapitola, která v kurzu není, je `404`.
+ * @summary O co studenti přijdou smazáním kurzu nebo odebráním kapitoly (CRS-048)
+ */
+export function useGetCourseImpact<TData = Awaited<ReturnType<typeof getCourseImpact>>, TError = Problem>(
+  courseId: string,
+  params: undefined | GetCourseImpactParams,
+  options: {
+    query: Partial<UseQueryOptions<Awaited<ReturnType<typeof getCourseImpact>>, TError, TData>> &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getCourseImpact>>,
+          TError,
+          Awaited<ReturnType<typeof getCourseImpact>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * **CRS-048 (#1062).** Kolik studentů přijde o přístup ke kapitolám, když se kurz smaže, nebo když se z něj
+ * odebere kapitola `chapterId`: kdo ji teď nebo později otevře díky tomuto kurzu a
+ * žádné jiné zpřístupnění mu celou tu dobu nepokryje. Student
+ * skupiny i se zpřístupněním jemu samotnému se počítá jednou. Jen počty, nikdy jména. Kdo smí: jako změnu kurzu
+ * (vlastník kurzu, správce); kapitola, která v kurzu není, je `404`.
+ * @summary O co studenti přijdou smazáním kurzu nebo odebráním kapitoly (CRS-048)
+ */
+export function useGetCourseImpact<TData = Awaited<ReturnType<typeof getCourseImpact>>, TError = Problem>(
+  courseId: string,
+  params?: GetCourseImpactParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getCourseImpact>>, TError, TData>> &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getCourseImpact>>,
+          TError,
+          Awaited<ReturnType<typeof getCourseImpact>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * **CRS-048 (#1062).** Kolik studentů přijde o přístup ke kapitolám, když se kurz smaže, nebo když se z něj
+ * odebere kapitola `chapterId`: kdo ji teď nebo později otevře díky tomuto kurzu a
+ * žádné jiné zpřístupnění mu celou tu dobu nepokryje. Student
+ * skupiny i se zpřístupněním jemu samotnému se počítá jednou. Jen počty, nikdy jména. Kdo smí: jako změnu kurzu
+ * (vlastník kurzu, správce); kapitola, která v kurzu není, je `404`.
+ * @summary O co studenti přijdou smazáním kurzu nebo odebráním kapitoly (CRS-048)
+ */
+export function useGetCourseImpact<TData = Awaited<ReturnType<typeof getCourseImpact>>, TError = Problem>(
+  courseId: string,
+  params?: GetCourseImpactParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getCourseImpact>>, TError, TData>>;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * **CRS-048 (#1062).** Kolik studentů přijde o přístup ke kapitolám, když se kurz smaže, nebo když se z něj
+ * odebere kapitola `chapterId`: kdo ji teď nebo později otevře díky tomuto kurzu a
+ * žádné jiné zpřístupnění mu celou tu dobu nepokryje. Student
+ * skupiny i se zpřístupněním jemu samotnému se počítá jednou. Jen počty, nikdy jména. Kdo smí: jako změnu kurzu
+ * (vlastník kurzu, správce); kapitola, která v kurzu není, je `404`.
+ * @summary O co studenti přijdou smazáním kurzu nebo odebráním kapitoly (CRS-048)
+ */
+export function useGetCourseImpact<TData = Awaited<ReturnType<typeof getCourseImpact>>, TError = Problem>(
+  courseId: string,
+  params?: GetCourseImpactParams,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getCourseImpact>>, TError, TData>>;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getGetCourseImpactQueryOptions(courseId, params, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
 
 export const getListCourseAccessGrantsUrl = (courseId: string) => {
   return `/api/courses/${courseId}/access-grants`;

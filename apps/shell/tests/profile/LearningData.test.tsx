@@ -19,7 +19,7 @@ const DATA = '/api/analytics/me/data';
 const PREFS = '/api/analytics/me/preferences';
 
 const learningData = (over: Record<string, unknown> = {}) => ({
-  collection: { collect: true, client: true },
+  collection: { collect: true, client: true, readingTime: true },
   objection: { objection: false, since: null },
   retentionDays: 395,
   oldestRecord: '2026-11-02T09:00:00Z',
@@ -142,15 +142,37 @@ describe('Data o mém učení in the profile (AN-8)', () => {
 
   it('AN-051: without records it says so; with collection off or browser collection off it says that, calmly', async () => {
     data = () =>
-      json(learningData({ oldestRecord: null, collection: { collect: false, client: false }, categories: [] }));
+      json(
+        learningData({
+          oldestRecord: null,
+          collection: { collect: false, client: false, readingTime: true },
+          categories: [],
+        }),
+      );
     await renderProfile();
     const panel = await section();
     expect(await within(panel).findByText(t('collection', { state: 'off' }))).toBeTruthy();
     expect(within(panel).getByText(new RegExp(t('records.none')))).toBeTruthy();
     cleanup();
-    data = () => json(learningData({ collection: { collect: true, client: false } }));
+    data = () => json(learningData({ collection: { collect: true, client: false, readingTime: true } }));
     await renderProfile();
     expect(await within(await section()).findByText(t('collection', { state: 'server' }))).toBeTruthy();
+  });
+
+  it('AN-047: reading time that is not measured says so instead of 0', async () => {
+    data = () =>
+      json(
+        learningData({
+          collection: { collect: true, client: true, readingTime: false },
+          categories: [{ category: 'subchapter-dwell', tier: 'T2', count: 0 }],
+        }),
+      );
+    await renderProfile();
+    const panel = await section();
+    const table = await within(panel).findByRole('table');
+    const cells = [...table.querySelectorAll('tbody td')].map((c) => c.lastChild?.textContent);
+    expect(cells.at(-1)).toBe(t('records.notMeasured'));
+    expect(within(panel).getByText(t('collection', { state: 'noReadingTime' }))).toBeTruthy();
   });
 
   it('AN-050: the objection is a labelled checkbox with its effect explained; checking it saves, shows the date and tells the collectors', async () => {

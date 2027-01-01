@@ -884,6 +884,7 @@ function ChapterEditorForm(props: FormProps) {
         onClose={closeConflict}
         onReload={() => void loadCurrent()}
         unsettled={conflict.about === 'publish' ? conflict : null}
+        by={conflict.by}
         moved={conflict.about === 'write' && conflict.moved}
         kept={conflict.about === 'write' && conflict.kept}
         dirty={dirty}
@@ -902,7 +903,7 @@ function ChapterEditorForm(props: FormProps) {
           lostRef={restoreRef}
           dirty={dirty}
           onRestored={onVersionRestored}
-          onConflict={() => void save.openConflict()}
+          onConflict={(error) => void save.openConflict(error)}
           subchapterModels={savedSubchapterModels}
           mainAreas={savedMainAreas}
         />

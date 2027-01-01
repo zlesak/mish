@@ -1,0 +1,14 @@
+.line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mish-space-1) var(--mish-space-3);
+  margin: 0;
+  color: var(--mish-color-ink-muted);
+  font-size: var(--mish-text-small-size);
+  line-height: var(--mish-text-small-line-height);
+  overflow-wrap: anywhere;
+}
+
+.line a {
+  color: var(--mish-color-navy);
+}

@@ -828,6 +828,43 @@ paths:
         '404':
           $ref: './common.yaml#/components/responses/NotFound'
 
+  /chapters/{chapterId}/collaborators/{userId}/impact:
+    parameters:
+      - $ref: '#/components/parameters/ChapterId'
+      - name: userId
+        in: path
+        required: true
+        description: Claim `sub` spolupracovníka.
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 255
+    get:
+      tags: [chapters]
+      operationId: getChapterCollaboratorImpact
+      summary: O co kurzy a studenti přijdou odebráním spolupracovníka (CRS-049)
+      description: |
+        **CRS-049 (#1062).** Které kurzy na kapitolu přestanou dosahovat, když se učitel odebere ze spolupracovníků,
+        a kolik studentů tím o publikovanou kapitolu přijde, teď nebo od pozdějšího začátku (CRS-048). Jen počty studentů, nikdy jména. Učitel, který
+        spolupracovníkem není, dostane prázdnou odpověď. Kdo smí: jako `deleteChapterCollaborator`.
+      x-mish-roles: [teacher, admin]
+      x-mish-permission: [chapter.manage-collaborators]
+      responses:
+        '200':
+          description: Kurzy, které o kapitolu přijdou, a počty studentů.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CollaboratorImpact'
+        '400':
+          $ref: './common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+
   /chapters/{chapterId}/versions:
     parameters:
       - $ref: '#/components/parameters/ChapterId'
@@ -1246,6 +1283,41 @@ components:
           items:
             $ref: '#/components/schemas/ChapterCollaborator'
 
+    CollaboratorImpact:
+      type: object
+      additionalProperties: false
+      description: Co vezme odebrání spolupracovníka (CRS-049).
+      required: [students, everyone, from, courses]
+      properties:
+        students:
+          type: integer
+          minimum: 0
+          description: Studenti, kteří kapitolu přestanou číst, každý jednou.
+        everyone:
+          type: boolean
+          description: Některý kurz ji otevíral všem přihlášeným, počet studentů tedy není známý.
+        from:
+          type: [string, 'null']
+          format: date-time
+          description: Všechen přístup, o který se přijde, teprve začne; toto je jeho nejdřívější začátek. Jinak `null`.
+        courses:
+          type: array
+          description: Kurzy, jejichž zpřístupnění na kapitolu přestane dosahovat, podle názvu.
+          items:
+            type: object
+            additionalProperties: false
+            required: [courseId, name, students, everyone]
+            properties:
+              courseId:
+                $ref: './common.yaml#/components/schemas/Id'
+              name:
+                type: string
+              students:
+                type: integer
+                minimum: 0
+              everyone:
+                type: boolean
+
     ChapterOwnerChange:
       type: object
       description: |
@@ -1574,9 +1646,16 @@ components:
               type: [string, 'null']
               readOnly: true
               description: |
-                Jen u cíle `group` (v1.1, V11-7): název skupiny z modulu `courses`; `null` = skupina už neexistuje
-                (CRS-020), nebo ji volající nevidí – cizí skupina učitele, správce vidí název každé (CRS-019). Neutrální
-                popisek ukáže UI.
+                Jen u cíle `group` (v1.1, V11-7): název skupiny z modulu `courses`, i cizí (CRS-019: výpis čtou jen ti,
+                kdo smějí zpřístupnění kapitoly spravovat); `null` = skupina už neexistuje (CRS-020). Neutrální popisek
+                ukáže UI.
+            groupOwnerName:
+              type: [string, 'null']
+              readOnly: true
+              description: |
+                Jen u cíle `group`, jejíž vlastník není volající: zobrazované jméno vlastníka; `null` = není mezi
+                známými uživateli. U vlastní a u neexistující skupiny pole chybí. Členy, kód ani popis skupiny
+                zpřístupnění nenese a skupina se jím neotevírá (CRS-019).
             userName:
               type: [string, 'null']
               readOnly: true

@@ -88,10 +88,11 @@ const selector = (category: string): string =>
  * Which collection state the text names (`other` = server and browser). A standing objection wins over the flags: the
  * browser of an objector sends nothing whatever `analytics.client` says (AN-050, DEVCR-AN-8 #2).
  */
-function collectionState(data: LearningDataBody): 'off' | 'objection' | 'server' | 'all' {
+function collectionState(data: LearningDataBody): 'off' | 'objection' | 'server' | 'all' | 'noReadingTime' {
   if (!data.collection.collect) return 'off';
   if (data.objection.objection) return 'objection';
-  return data.collection.client ? 'all' : 'server';
+  if (!data.collection.client) return 'server';
+  return data.collection.readingTime ? 'all' : 'noReadingTime';
 }
 
 export function DataFull({ data }: { data: LearningDataBody }) {
@@ -143,7 +144,10 @@ export function DataFull({ data }: { data: LearningDataBody }) {
                     <span aria-hidden="true" className={styles.cellLabel}>
                       {t('data.records.count')}
                     </span>
-                    {format.number(row.count)}
+                    {/* AN-047: not measured is not "0 records"; older records are still counted. */}
+                    {row.category === 'subchapter-dwell' && row.count === 0 && !data.collection.readingTime
+                      ? t('data.records.notMeasured')
+                      : format.number(row.count)}
                   </td>
                 </tr>
               ))}

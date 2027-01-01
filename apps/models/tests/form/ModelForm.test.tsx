@@ -50,7 +50,10 @@ const json = (body: unknown, status = 200) =>
     status,
     headers: { 'Content-Type': status >= 400 ? 'application/problem+json' : 'application/json' },
   });
+/** MOD-052: with the origin said, publishing asks only about the warnings a test is about. */
+const origin = { author: 'Jan Novák', source: null, license: 'CC0 1.0' };
 const model = {
+  origin,
   id: 'm9',
   name: 'Koule',
   state: 'draft',
@@ -171,7 +174,15 @@ async function fillForm(file: File) {
   await user.type(await screen.findByRole('textbox', { name: t('form.name') }), 'Koule');
   await user.upload(document.querySelector<HTMLInputElement>('input[type="file"]')!, file);
   await screen.findByText(t('file.status.clean'));
+  await fillOrigin(user);
   return user;
+}
+
+const licenceSelect = () => screen.getByRole('combobox', { name: t('form.origin.licence') });
+
+async function fillOrigin(user: ReturnType<typeof userEvent.setup>) {
+  await user.type(screen.getByRole('textbox', { name: t('form.origin.author') }), origin.author);
+  await user.selectOptions(licenceSelect(), origin.license);
 }
 
 // The first render and the first open dialogs (React Aria, jsdom) are cold code: hundreds of ms on a fast machine,
@@ -230,6 +241,100 @@ describe('what signing out would lose', () => {
   });
 });
 
+describe('the origin of the work (MOD-052)', () => {
+  it('a model saved as typed carries it; without author or licence publishing asks, saving a draft does not', async () => {
+    const user = userEvent.setup();
+    render(remote(i18n, '/models/new'));
+    await user.type(await screen.findByRole('textbox', { name: t('form.name') }), 'Koule');
+    await user.upload(document.querySelector<HTMLInputElement>('input[type="file"]')!, objWithUv());
+    await screen.findByText(t('file.status.clean'));
+    await user.click(screen.getByRole('button', { name: t('form.publish') }));
+    const asked = await screen.findByRole('alertdialog', { name: t('form.warningsDialog.title') });
+    expect(within(asked).getByText(t('check.ORIGIN_MISSING'))).toBeTruthy();
+    await user.click(within(asked).getByRole('button', { name: t('form.warningsDialog.back') }));
+    await user.type(screen.getByRole('textbox', { name: t('form.origin.author') }), ' Jan Novák ');
+    await user.selectOptions(licenceSelect(), t('form.origin.other'));
+    await user.type(screen.getByRole('textbox', { name: t('form.origin.otherText') }), 'Jen pro výuku');
+    await user.click(screen.getByRole('button', { name: t('form.saveDraft') }));
+    const sent = () =>
+      api.mock.calls.filter(([url, init]) => String(url).endsWith('/api/models') && init?.method === 'POST');
+    await waitFor(() => expect(sent()).toHaveLength(1));
+    expect(JSON.parse(String(sent()[0]![1]!.body))).toMatchObject({
+      origin: { author: 'Jan Novák', source: null, license: 'Jen pro výuku' },
+    });
+  });
+
+  const edited = () =>
+    api.mock.calls
+      .filter(([url, init]) => String(url).endsWith('/api/models/m9') && init?.method === 'PUT')
+      .map(([, init]) => JSON.parse(String(init!.body)) as Record<string, unknown>);
+  const openStored = async () => {
+    server = model;
+    const user = userEvent.setup();
+    render(remote(i18n, '/models/m9/edit'));
+    await screen.findByRole('textbox', { name: t('form.name') });
+    return user;
+  };
+
+  it('clearing the stored origin of an existing model sends `origin: null`', async () => {
+    const user = await openStored();
+    await user.clear(screen.getByRole('textbox', { name: t('form.origin.author') }));
+    await user.selectOptions(licenceSelect(), t('form.origin.none'));
+    await user.click(screen.getByRole('button', { name: t('form.saveDraft') }));
+    await waitFor(() => expect(edited()).toHaveLength(1));
+    expect(edited()[0]).toMatchObject({ origin: null });
+  });
+
+  it('a change of the origin alone is a change and is sent', async () => {
+    const user = await openStored();
+    await user.type(screen.getByRole('textbox', { name: t('form.origin.source') }), 'Atlas');
+    await user.click(screen.getByRole('button', { name: t('form.saveDraft') }));
+    await waitFor(() => expect(edited()).toHaveLength(1));
+    expect(edited()[0]).toMatchObject({ origin: { ...origin, source: 'Atlas' } });
+  });
+
+  it.each([
+    [
+      'both: to the author of the work',
+      '',
+      false,
+      () => screen.getByRole('textbox', { name: t('form.origin.author') }),
+    ],
+    ['only the licence: to the licence', 'Jan Novák', false, licenceSelect],
+    [
+      'only the text of another licence: to that text',
+      'Jan Novák',
+      true,
+      () => screen.getByRole('textbox', { name: t('form.origin.otherText') }),
+    ],
+  ])('"Přejít" of the missing origin goes to what is missing, %s', async (_name, author, other, field) => {
+    const user = userEvent.setup();
+    render(remote(i18n, '/models/new'));
+    await user.type(await screen.findByRole('textbox', { name: t('form.name') }), 'Koule');
+    await user.upload(document.querySelector<HTMLInputElement>('input[type="file"]')!, objWithUv());
+    await screen.findByText(t('file.status.clean'));
+    if (author) await user.type(screen.getByRole('textbox', { name: t('form.origin.author') }), author);
+    if (other) {
+      await user.selectOptions(licenceSelect(), t('form.origin.other'));
+    }
+    await openList();
+    const item = screen.getByText(t('check.ORIGIN_MISSING')).closest('li')!;
+    await user.click(within(item).getByRole('button', { name: t('check.goTo') }));
+    await waitFor(() => expect(document.activeElement).toBe(field()));
+  });
+
+  it('the question before publishing says nothing about students: they do not meet a missing origin', async () => {
+    const user = userEvent.setup();
+    render(remote(i18n, '/models/new'));
+    await user.type(await screen.findByRole('textbox', { name: t('form.name') }), 'Koule');
+    await user.upload(document.querySelector<HTMLInputElement>('input[type="file"]')!, objWithUv());
+    await screen.findByText(t('file.status.clean'));
+    await user.click(screen.getByRole('button', { name: t('form.publish') }));
+    const asked = await screen.findByRole('alertdialog', { name: t('form.warningsDialog.title') });
+    expect(asked.textContent).toContain('Model jde publikovat, ale má 1 upozornění.');
+  });
+});
+
 describe('publishing with warnings (#46): "Publikovat model s upozorněními?"', () => {
   it('asks first; Zpět k úpravám saves nothing; Uložit koncept creates without publishing', async () => {
     const user = await fillForm(objWithoutUv());
@@ -243,7 +348,7 @@ describe('publishing with warnings (#46): "Publikovat model s upozorněními?"',
       .join(' ');
     expect(read).toContain(t('form.warningsDialog.text', { count: 1 }));
     expect(read).toContain(t('check.OBJ_WITHOUT_TEXTURE_COORDS', { file: 'koule.obj' }));
-    expect(read).toContain('na 1 upozornění.');
+    expect(read).toContain('má 1 upozornění.');
     await user.click(screen.getByRole('button', { name: t('form.warningsDialog.back') }));
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
     expect(calls('POST', '/api/models')).toBe(0);
@@ -353,7 +458,18 @@ describe('the Idempotency-Key of createModel (#524)', () => {
     expect(bodies('POST', '/api/models')[1]).toEqual(bodies('POST', '/api/models')[0]);
     // The files are the stored ones: not sent again.
     expect(bodies('PUT', '/api/models/m9')).toEqual([
-      { name: 'Koule 2', studentDescription: null, orientation: null, version: 1 },
+      { name: 'Koule 2', studentDescription: null, orientation: null, origin, version: 1 },
+    ]);
+  });
+
+  it('MOD-052: a stored create without an answer, then the origin cleared: the edit deletes the stored one', async () => {
+    const user = await loseCreate();
+    await user.clear(screen.getByRole('textbox', { name: t('form.origin.author') }));
+    await user.selectOptions(licenceSelect(), t('form.origin.none'));
+    await save(user, 2);
+    await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/models/m9'));
+    expect(bodies('PUT', '/api/models/m9')).toEqual([
+      { name: 'Koule', studentDescription: null, orientation: null, origin: null, version: 1 },
     ]);
   });
 
@@ -366,7 +482,7 @@ describe('the Idempotency-Key of createModel (#524)', () => {
     expect(calls('POST', '/api/models')).toBe(2);
     expect(calls('GET', '/api/operations/proc')).toBe(1);
     expect(bodies('PUT', '/api/models/m9')).toEqual([
-      { name: 'Koule 2', studentDescription: null, orientation: null, version: 1 },
+      { name: 'Koule 2', studentDescription: null, orientation: null, origin, version: 1 },
     ]);
   });
 
@@ -1697,7 +1813,7 @@ describe('a failed publish after a saved edit (#525)', () => {
       server = { ...server, name: 'Koule od Dany', version: 2 };
       await press(user, 'form.publish');
       const dialog = await conflictDialog();
-      expect(dialog.textContent).toContain(t('conflict.text', { name: 'Koule' }));
+      expect(dialog.textContent).toContain(t('conflict.text', { name: 'Koule', who: 'other' }));
       expect(server.state).toBe('draft');
     });
 
