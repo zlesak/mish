@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { PictureResult } from '@mish/3d-viewer';
 import { useTranslation, type TFunction } from '@mish/i18n';
-import { KeepFocus } from './KeepFocus';
+import { useKeptFocus } from './KeepFocus';
 import { Drawing, PictureBody } from './PictureStates';
 import type { ModelPicture } from './useModelPicture';
 import { useStoredPicture } from './useStoredPicture';
@@ -43,6 +43,7 @@ export function PictureSection({
   const { t } = useTranslation('models');
   const headingRef = useRef<HTMLHeadingElement>(null);
   const actionsRef = useRef<HTMLDivElement>(null);
+  const kept = useKeptFocus(headingRef);
   /** The button of the view takes the focus back once the scene is closed, or after "Vrátit automatický obrázek". */
   const [returned, setReturned] = useState<object>();
   useEffect(() => {
@@ -63,36 +64,40 @@ export function PictureSection({
   };
 
   return (
-    <section aria-labelledby={`${baseId}-picture`} className={styles.panel}>
-      <h2 id={`${baseId}-picture`} ref={headingRef} tabIndex={-1} className={styles.h2}>
+    <section
+      aria-labelledby={`${baseId}-picture`}
+      className={styles.lookColumn}
+      // Turning the model for a view takes the whole row: the edges of the scene are the edges of the picture.
+      data-viewing={picture.viewing || undefined}
+      {...kept}
+    >
+      <h3 id={`${baseId}-picture`} ref={headingRef} tabIndex={-1} className={styles.label}>
         {t('form.picture.title')}
-      </h2>
+      </h3>
       <p className={styles.hint}>{t('form.picture.intro')}</p>
-      <KeepFocus fallbackRef={headingRef}>
-        <PictureBody
-          picture={picture}
-          name={name}
-          src={src}
-          making={making}
-          unreadable={unreadable}
-          unsaved={unsavedText(t, picture)}
-          takeFailed={takeFailed}
-          actionsRef={actionsRef}
-          keepKeyboard={() => headingRef.current?.focus()}
-          onTaken={onTaken}
-          onViewCancelled={() => {
-            picture.closeView();
-            setReturned({});
-          }}
-          onChangeView={() => {
-            setFailedOver(undefined);
-            picture.openView();
-          }}
-          onRestored={() => setReturned({})}
-          onRetryStored={retry}
-          onBroken={setBroken}
-        />
-      </KeepFocus>
+      <PictureBody
+        picture={picture}
+        name={name}
+        src={src}
+        making={making}
+        unreadable={unreadable}
+        unsaved={unsavedText(t, picture)}
+        takeFailed={takeFailed}
+        actionsRef={actionsRef}
+        keepKeyboard={() => headingRef.current?.focus()}
+        onTaken={onTaken}
+        onViewCancelled={() => {
+          picture.closeView();
+          setReturned({});
+        }}
+        onChangeView={() => {
+          setFailedOver(undefined);
+          picture.openView();
+        }}
+        onRestored={() => setReturned({})}
+        onRetryStored={retry}
+        onBroken={setBroken}
+      />
       <p aria-live="polite" className={styles.visuallyHidden}>
         {announcedText(t, picture, { making, takeFailed, unreadable })}
       </p>
