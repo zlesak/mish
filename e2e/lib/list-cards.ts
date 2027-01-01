@@ -13,8 +13,8 @@ const boxOf = async (locator: Locator) => (await locator.boundingBox())!;
 const centre = (box: { y: number; height: number }) => box.y + box.height / 2;
 
 /**
- * On a phone the picture is as wide as the card and the badge is the first item of the line with the details; on a wide
- * screen the picture is at the left and the badge at the end of the title's line.
+ * The picture is small at the left at every width. On a phone the badge is the first item of the line with the details;
+ * on a wide screen it is at the end of the title's line.
  */
 export async function expectCard(
   row: Locator,
@@ -37,11 +37,9 @@ export async function expectCard(
       expect(Math.abs(centre(state!) - centre(detail!)), 'the details follow the badge').toBeLessThan(8);
     else expect(detail!.y, 'the details wrap under the badge').toBeGreaterThan(state!.y);
     if (frame) {
-      // The card's padding and border on both sides.
-      expect(outer!.width - frame.width).toBeLessThanOrEqual(36);
-      expect(Math.abs(frame.x + frame.width / 2 - (outer!.x + outer!.width / 2)), 'centred').toBeLessThan(2);
-      expect(frame.height).toBeLessThanOrEqual(CARD_HEIGHT / 2);
-      expect(title!.y, 'the title is under the picture').toBeGreaterThanOrEqual(frame.y + frame.height);
+      expect(frame.width).toBeLessThanOrEqual(90);
+      expect(frame.x + frame.width, 'the text is beside the picture').toBeLessThanOrEqual(title!.x);
+      expect(frame.x - outer!.x).toBeLessThanOrEqual(18);
     }
   } else {
     expect(state!.x, 'the badge is at the end of the title line').toBeGreaterThan(title!.x + title!.width);

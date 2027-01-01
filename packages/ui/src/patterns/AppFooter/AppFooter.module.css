@@ -56,6 +56,29 @@
   line-height: var(--mish-text-small-line-height);
 }
 
+/* A phone: about half the height. The contact follows the operator's sentence and the links wrap beside each other. */
+@container (width < 48rem) {
+  .inner {
+    gap: var(--mish-space-1);
+    padding-block: var(--mish-space-3);
+  }
+
+  .operator div,
+  .operator p {
+    display: inline;
+  }
+
+  .operatorName {
+    margin-inline-end: var(--mish-space-3);
+  }
+
+  .links {
+    flex-flow: row wrap;
+    column-gap: var(--mish-space-4);
+    font-size: var(--mish-text-small-size);
+  }
+}
+
 @container (min-width: 48rem) {
   .link {
     min-block-size: var(--mish-size-target-min);

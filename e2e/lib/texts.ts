@@ -62,6 +62,28 @@ export function catalogText(ref: string): string {
   return value;
 }
 
+/**
+ * A catalog message with its values put in: `{name}`, `{name, number}` (whole numbers) and a plural with branches of
+ * plain words and `#`. Anything left unfilled throws, so that no step can compare with a half made text.
+ */
+export function formatText(message: string, values: Readonly<Record<string, string | number>>): string {
+  const rules = new Intl.PluralRules('cs');
+  const value = (name: string) => {
+    if (values[name] === undefined) throw new Error(`no value for {${name}} of ${message}`);
+    return String(values[name]);
+  };
+  const text = message
+    .replace(/\{(\w+), plural, ((?:[\w=]+ \{[^{}]*\}\s*)+)\}/g, (_, name: string, branches: string) => {
+      const byForm = new Map([...branches.matchAll(/([\w=]+) \{([^{}]*)\}/g)].map((m) => [m[1], m[2]]));
+      const count = Number(value(name));
+      const branch = byForm.get(`=${count}`) ?? byForm.get(rules.select(count)) ?? byForm.get('other')!;
+      return branch.replaceAll('#', String(count));
+    })
+    .replace(/\{(\w+)(?:, number)?\}/g, (_, name: string) => value(name));
+  if (text.includes('{')) throw new Error(`cannot format ${message}`);
+  return text;
+}
+
 /** Catalog key of a remote start page's h1 where it is not `page.title` (courses: `page.*` is the course page, #381). */
 const startTitleKey: Readonly<Record<string, string>> = { courses: 'list.title' };
 

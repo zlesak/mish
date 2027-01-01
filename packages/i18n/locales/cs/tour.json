@@ -1,8 +1,8 @@
 {
   "offer": {
     "title": "Chcete si prohlédnout systém?",
+    "short": "Poprvé tady?",
     "text": "Krátká prohlídka ukáže, kde co v MISH najdete. Nic se při ní nemění a můžete ji kdykoli ukončit. Spustit ji jde i později v nabídce účtu (Prohlídka systému).",
-    "textPhone": "Krátká prohlídka ukáže, kde co v MISH najdete. Nic se při ní nemění a můžete ji kdykoli ukončit. Spustit ji jde i později z nabídky v hlavičce (Prohlídka systému).",
     "start": "Prohlédnout systém",
     "dismiss": "Teď ne"
   },

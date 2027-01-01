@@ -2,7 +2,7 @@ import { useAuth } from '@mish/auth';
 import { hasFailed, useTranslation } from '@mish/i18n';
 import { ShellPage } from '../layout/ShellPage';
 import { WithTexts } from '../texts';
-import { isOffered, TourOfferSlot } from '../tour/TourOfferSlot';
+import { isOffered, TourOfferSlot, usePhone } from '../tour/TourOfferSlot';
 import { StudentDashboard } from './StudentDashboard';
 import { TeacherDashboard } from './TeacherDashboard';
 
@@ -35,13 +35,15 @@ function Overview() {
   const { hasRole } = useAuth();
   const teacher = hasRole('teacher');
   const { t } = useTranslation('shell');
+  const phone = usePhone();
   return (
     <ShellPage
       // #855: named like its menu item; the first block follows at once, a phone's first view included.
       title={t('shell:nav.dashboard')}
-      // #474: the offer opens the page, above what the cookie bar, fixed at the bottom of a 320 px screen, covers.
-      notice={<TourOfferSlot />}
+      // #474: the offer opens the page; on a phone it is one line under the heading, above what the cookie bar covers.
+      notice={phone ? undefined : <TourOfferSlot />}
     >
+      {phone ? <TourOfferSlot /> : null}
       {teacher ? <TeacherDashboard /> : <StudentDashboard />}
     </ShellPage>
   );

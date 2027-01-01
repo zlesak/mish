@@ -369,17 +369,22 @@ function QuizRow({
         quiz.timeLimit > 0 ? (
           <StatusBadge key="time" tone="info" label={t('list.timed', { minutes: quiz.timeLimit })} />
         ) : null,
-        !staff && lastPercent !== undefined ? (
-          <StatusBadge
-            key="result"
-            tone={gradeTone[gradeOf(lastPercent)]}
-            label={
-              lastPercent >= PASS_PERCENT
-                ? t('list.lastPassed', { percent: format.percentage(lastPercent, { wholeDown: true }) })
-                : t('list.lastFailed', { percent: format.percentage(lastPercent, { wholeDown: true }) })
-            }
-          />
-        ) : null,
+        // A student's row keeps this place whether it has a result or not: the result comes with a request of its own,
+        // after the list, and nothing under it may move then.
+        staff ? null : (
+          <span key="result" className={styles.lastResult}>
+            {lastPercent === undefined ? null : (
+              <StatusBadge
+                tone={gradeTone[gradeOf(lastPercent)]}
+                label={
+                  lastPercent >= PASS_PERCENT
+                    ? t('list.lastPassed', { percent: format.percentage(lastPercent, { wholeDown: true }) })
+                    : t('list.lastFailed', { percent: format.percentage(lastPercent, { wholeDown: true }) })
+                }
+              />
+            )}
+          </span>
+        ),
       ]}
       meta={[
         {

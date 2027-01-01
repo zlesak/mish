@@ -24,6 +24,11 @@ export const links = {
   newChapter: `${chapters}/new`,
   newModel: `${models}/new`,
   quizzes,
+  /** The lists in the order of the overview's blocks, newest first. */
+  newestChapters: `${chapters}?sort=updated`,
+  newestQuizzes: `${quizzes}?sort=updated`,
+  myChapterDrafts: `${chapters}?scope=mine-drafts&sort=updated`,
+  myQuizDrafts: `${quizzes}?scope=mine-drafts&sort=updated`,
   /** The filtered lists of "Vyžaduje pozornost" (NAV-010): the remotes' filter `?issues=1` (hasIssues=true). */
   quizIssues: `${quizzes}?issues=1`,
   chapterIssues: `${chapters}?issues=1`,

@@ -5,7 +5,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { remoteNames } from '@mish/mf-config';
-import { catalogText, startTitle } from './texts';
+import { catalogText, formatText, startTitle } from './texts';
 
 const root = path.resolve(import.meta.dirname, '..');
 /** Every namespace of the cs catalogs, also those `texts` does not load (that is the mistake to catch). */
@@ -67,5 +67,17 @@ describe('the h1 of every remote start page (budgets, release stack)', () => {
     for (const name of remoteNames) expect(startTitle(name), name).toBeTruthy();
     expect(startTitle('courses')).toBe(catalogText('courses:list.title'));
     expect(startTitle('chapters')).toBe(catalogText('chapters:page.title'));
+  });
+});
+
+describe('a message with values', () => {
+  it('takes the plural branch of the count', () => {
+    const score = catalogText('quiz-results:results.meta.scoreValue');
+    expect(formatText(score, { score: 1, max: 1 })).toBe('1 / 1 bodu');
+    expect(formatText(score, { score: 1, max: 5 })).toBe('1 / 5 bodů');
+  });
+
+  it('fails rather than leaving a placeholder', () => {
+    expect(() => formatText('{a} a {b}', { a: 1 })).toThrow('{b}');
   });
 });

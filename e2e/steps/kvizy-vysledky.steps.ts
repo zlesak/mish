@@ -8,7 +8,7 @@ import { seedGroup, studentId } from '../lib/groups';
 import { createResultsFixture, RESULT_OF_BART, type ResultsFixture } from '../lib/quiz-results';
 import { settle } from '../lib/routes';
 import { useSession } from '../lib/session';
-import { catalogText } from '../lib/texts';
+import { catalogText, formatText } from '../lib/texts';
 
 /** PV-5: the groups and the course one scenario makes (by persona), deleted after it. */
 interface Scopes {
@@ -99,9 +99,10 @@ Then(
     await expect(row).toContainText(new RegExp(student, 'i'));
     await expect(row).toContainText(new RegExp(`${percent}\\s?%`));
     await expect(row).toContainText(
-      t('quiz-results:results.meta.scoreValue')
-        .replace('{score, number}', String(RESULT_OF_BART.totalScore))
-        .replace('{max, number}', String(RESULT_OF_BART.maxScore)),
+      formatText(t('quiz-results:results.meta.scoreValue'), {
+        score: RESULT_OF_BART.totalScore,
+        max: RESULT_OF_BART.maxScore,
+      }),
     );
     // The row opens the result on its own address.
     await expect(row.getByRole('link', { name: t('quiz-results:results.open') })).toHaveAttribute(
