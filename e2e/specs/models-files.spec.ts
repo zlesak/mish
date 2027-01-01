@@ -56,6 +56,8 @@ test(
     await page.getByRole('button', { name: t.form.preview.show }).click();
     await modelRendered(page);
     // The viewer's textures (VUI), in the panel "Textura a oblasti" (#668), offers the main texture and two others.
+    // Beside the pictures the preview is narrow, so the panel starts closed.
+    await page.locator('[data-panel-toggle="panel"] button').click();
     await expect(page.getByRole('group', { name: texts.viewer.textures.label }).getByRole('radio')).toHaveCount(3);
     await page.getByRole('button', { name: t.form.saveDraft }).click();
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(name, { timeout: 90_000 });
